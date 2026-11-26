@@ -577,6 +577,45 @@ export async function syncSessionFromStorage(sessionId) {
   if (!session) return restoreAgent(sessionId)
   if (session.agent.state.isStreaming) return session
 
+  // The session is resident: before materializing every stored message row
+  // (1-2s on a 30k-message session, paid on every runPrompt), decide from three
+  // index-point reads whether storage still matches what this session last
+  // persisted. All three must hold to skip the read:
+  //   1. the body revision is the one this session last persisted — any body
+  //      write bumps it (including external writeSessionValue);
+  //   2. both sides are split — otherwise the comparison below means nothing
+  //      (non-split bodies carry messages inline, covered by the revision only);
+  //   3. the stored row count and tail digest equal the last persisted ones —
+  //      catches message rows written without going through this session.
+  // When storage is unchanged the full read below would return `session`
+  // untouched, so skipping it is behaviour-preserving. Anything not provably
+  // unchanged (including a never-persisted session, where all three are null)
+  // falls through to the original path.
+  //
+  // The reads below are synchronous but they do throw (e.g. the SQLite handle
+  // is gone during shutdown), so the check gets its own guard: when it cannot
+  // decide, it must NOT short-circuit — fall through to the original path,
+  // whose own catch logs a WARN and returns the session untouched. Letting the
+  // error escape here would reject `runPrompt`, which has no guard of its own.
+  try {
+    if (session.persistedStorageRevision !== null
+      && session.persistedMessageStorage === 'split'
+      && session.persistedMessageCount !== null) {
+      const record = readSessionStateRecord(sessionId)
+      if (record
+        && record.revision === session.persistedStorageRevision
+        && record.state?.messageStorage === 'split') {
+        const stored = storedMessagesState(sessionId)
+        if (stored.count === session.persistedMessageCount
+          && stored.tailDigest === session.persistedTailDigest) {
+          return session
+        }
+      }
+    }
+  } catch {
+    // fall through to the full read
+  }
+
   try {
     const stored = await readSessionValue(sessionId)
     if (!stored || !Array.isArray(stored.messages)) return session

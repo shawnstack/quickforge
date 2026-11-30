@@ -154,7 +154,7 @@ describe('bot heartbeat instruction (proactivity contract)', () => {
 
   it('seeds a guiding template (not a scene-specific playbook)', async () => {
     const text = await heartbeatInstruction(bot)
-    // 半径三层如实描述：qf-api 自发现 + spawn 子会话。
+    // 半径三层如实描述：qf-api 自发现 + spawn 子会话（来自固定头，种子不再重复）。
     expect(text).toContain('quickforge-api')
     expect(text).toContain('spawn')
     // 记忆自我迭代与渐进披露的引导。
@@ -190,6 +190,10 @@ describe('bot heartbeat instruction (proactivity contract)', () => {
       // 派活半径同样钉死：实现不在本会话里做，重写模板也删不掉这句。
       expect(text).toContain('spawn')
       expect(text).toContain('子会话')
+      // 调研也算项目活，且必须带 --project：不带时子会话落在 bot 自己的项目里，
+      // 读不到用户项目的文件——「派出去了但它在自己目录里打转」。
+      expect(text).toContain('调研')
+      expect(text).toContain('--project <项目 id>')
       // 空模板视为无效，回退种子而不是发出空指令。
       await fs.writeFile(path.join(dir, BOT_HEARTBEAT_TEMPLATE_FILE), '   ', 'utf8')
       const fallback = await heartbeatInstruction(custom)
@@ -215,9 +219,12 @@ describe('bot heartbeat template seeding', () => {
       const seeded = await fs.readFile(file, 'utf8')
       expect(seeded).toContain('我的心跳操作模板')
       expect(seeded).toContain('不好用就改')
-      // 半径节是指令式：项目活实现一律派给子会话，不是「想深入再说」。
-      expect(seeded).toContain('子会话')
-      expect(seeded).toContain('派给')
+      // 半径不进种子：它每轮都在系统提示词的 <bot_identity> 里，这里再写一份
+      // 只是多一处会漂移的副本。种子只留 bot 自己的工作方式三节。
+      expect(seeded).toContain('## 醒来先接上上次的自己')
+      expect(seeded).toContain('## 做一件值得做的事')
+      expect(seeded).toContain('## 留痕与回滚')
+      expect(seeded).not.toContain('## 半径')
       // 引导式种子不含场景化固定步骤。
       expect(seeded).not.toContain('先看投喂')
       // bot 自己改过之后，ensure 不再覆盖。

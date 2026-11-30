@@ -226,6 +226,7 @@ describe('composer large-paste text attachment fallback', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500 })))
     const { editor, handler } = bindLargePaste('session-1')
 
+    editor.value = ''
     paste(handler, LARGE_PASTE, '')
     await new Promise((resolve) => setTimeout(resolve, 0))
 

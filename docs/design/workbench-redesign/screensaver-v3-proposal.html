@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>屏保画面设计稿 v3 · 一句话时钟</title>
+<style>
+/* ==========================================================================
+   屏保画面 v3 设计稿 · 一句话时钟（Word Clock）
+   目标与工作台相反：隔着几米也能读、长时间挂着不累。主体是一句话「它是九点半」，
+   信息降成底部一行。背景完全干净——没有 canvas、没有极光、没有颗粒。
+   现有的 4 个外观滑杆全部接上：主色 = 点亮文字的颜色，动效 = 字逐个点亮的节奏，
+   光晕 = 文字阴影强度，星尘 = 背景点阵密度。零依赖，所有选择器 scoped 在 #ss3。
+   ========================================================================== */
+:root{
+  --background:oklch(1 0 0); --foreground:oklch(0.145 0 0);
+  --muted-foreground:oklch(0.556 0 0); --border:oklch(0.922 0 0);
+  --font-sans:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New","PingFang SC","Microsoft YaHei",monospace;
+  --quickforge-dur-fast:120ms; --quickforge-dur-base:180ms; --quickforge-dur-slow:280ms;
+  --quickforge-ease-out:cubic-bezier(0.2,0,0,1);
+  --radius:0.625rem;
+}
+.dark{
+  --background:oklch(0.145 0 0); --foreground:oklch(0.985 0 0);
+  --muted-foreground:oklch(0.708 0 0); --border:oklch(0.275 0 0);
+}
+#ss3,#ss3 *{box-sizing:border-box}
+#ss3 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+#ss3 :focus-visible{outline:2px solid var(--muted-foreground);outline-offset:2px;border-radius:6px}
+body{margin:0;background:color-mix(in oklab,var(--foreground) 6%,var(--background));font:13px/1.5 var(--font-sans);color:var(--foreground)}
+
+/* ===== 设计稿导航（不属于产品） ===== */
+#ss3 .docbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;font-size:12px;color:var(--muted-foreground)}
+#ss3 .docbar b{color:var(--foreground);font-weight:600}
+#ss3 .docbar__right{margin-left:auto;display:flex;gap:6px;align-items:center}
+#ss3 .docbtn{padding:4px 10px;border-radius:calc(var(--radius) - 2px);border:1px solid var(--border);color:var(--muted-foreground);font-size:12px}
+#ss3 .docbtn:hover{background:color-mix(in oklab,var(--foreground) 8%,transparent);color:var(--foreground)}
+#ss3 .docbtn.is-on{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+#ss3 .demobadge{font:11px/1 var(--font-mono);border:1px solid var(--border);padding:3px 8px;border-radius:999px}
+
+/* ===== 控制面板：对应设置页的滑杆，让评审能看到极端值 ===== */
+#ss3 .panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 20px;padding:10px 16px 14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted-foreground)}
+#ss3 .ctl{display:flex;flex-direction:column;gap:4px}
+#ss3 .ctl label{display:flex;justify-content:space-between}
+#ss3 .ctl output{font-family:var(--font-mono);color:var(--foreground)}
+#ss3 .ctl input[type=range]{width:100%;accent-color:var(--foreground)}
+#ss3 .swatches{display:flex;gap:8px}
+#ss3 .swatch{width:22px;height:22px;border-radius:50%;border:2px solid transparent;transition:transform var(--quickforge-dur-fast) var(--quickforge-ease-out),border-color var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#ss3 .swatch:hover{transform:scale(1.1)}
+#ss3 .swatch.is-on{border-color:var(--foreground)}
+#ss3 .toggles{display:flex;gap:12px;flex-wrap:wrap;align-items:center;grid-column:1/-1}
+#ss3 .toggles label{display:inline-flex;align-items:center;gap:6px;color:var(--foreground)}
+#ss3 .toggles input{accent-color:var(--foreground)}
+
+/* ===== 画面本体：尺寸全部走容器查询单位，全屏与设置页缩略图等比 ===== */
+#ss3 .ss{
+  --accent:#3aa981;
+  --glow:.62;
+  --clock-scale:1;
+  --lit-duration:640ms;
+  --dot-gap:26px;
+  --drift-x:47s; --drift-y:61s;
+  --lit-color:var(--accent);
+  --unlit:color-mix(in oklab,var(--foreground) 14%,var(--background));
+  --unlit-soft:color-mix(in oklab,var(--foreground) 8%,var(--background));
+  position:relative;height:calc(100vh - 150px);min-height:420px;overflow:hidden;
+  background:var(--background);color:var(--foreground);
+  container-type:size;display:flex;flex-direction:column;
+  font:13px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased;user-select:none;
+}
+#ss3 .ss--embed{height:100%;border-radius:12px;border:1px solid var(--border)}
+/* 星尘 → 背景点阵：密度滑杆控制点距，很淡，只在亮色下可见一点点 */
+#ss3 .ss__dots{position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(color-mix(in oklab,var(--foreground) 14%,transparent) 1px,transparent 1.2px);
+  background-size:var(--dot-gap) var(--dot-gap)}
+#ss3 .ss__drift{position:absolute;inset:0;display:grid;place-items:center;animation:ss3-drift-x var(--drift-x) var(--quickforge-ease-out) infinite}
+#ss3 .ss__drift-y{display:grid;place-items:center;width:100%;animation:ss3-drift-y var(--drift-y) var(--quickforge-ease-out) infinite}
+#ss3 .ss.is-static .ss__drift,#ss3 .ss.is-static .ss__drift-y{animation:none}
+@keyframes ss3-drift-x{0%,100%{transform:translateX(-1.6%)}50%{transform:translateX(1.6%)}}
+@keyframes ss3-drift-y{0%,100%{transform:translateY(-1.2%)}50%{transform:translateY(1.2%)}}
+
+/* ===== 一句话时钟：按短语排版，三个槽位 [它是][小时][分钟短语]，空槽留占位，版面稳定 ===== */
+#ss3 .ss__clock{
+  display:grid;grid-template-columns:repeat(3,auto);gap:.18em .45em;justify-content:center;align-items:baseline;
+  font-size:calc(11.5cqmin * var(--clock-scale));font-weight:300;line-height:1.1;letter-spacing:.04em;
+  font-variant-numeric:tabular-nums;
+}
+#ss3 .ss__clock span{
+  color:var(--unlit);transition:color var(--lit-duration) var(--quickforge-ease-out),text-shadow var(--lit-duration) var(--quickforge-ease-out);
+  white-space:nowrap;
+}
+#ss3 .ss__clock span.is-lit{color:var(--lit-color);text-shadow:0 0 .5em color-mix(in oklab,var(--lit-color) calc(var(--glow) * 100%),transparent)}
+#ss3 .ss__clock .ss__blank{visibility:hidden}
+/* 精确到分钟的补充：主句只到 5 分钟，真实分钟数以小字挂在句尾；只在非整 5 分钟时出现 */
+#ss3 .ss__clock .ss__min{grid-column:1/-1;justify-self:end;margin-top:.3em;font-size:.2em;letter-spacing:.08em;color:var(--muted-foreground);font-family:var(--font-mono);font-weight:400;text-shadow:none;animation:ss3-in var(--lit-duration) var(--quickforge-ease-out) both}
+@keyframes ss3-in{from{opacity:0}to{opacity:1}}
+
+/* 英文：短语更长（HALF PAST / QUARTER TO / TWENTY-FIVE PAST），字距略放大、字号略收 */
+#ss3 .ss__clock[data-lang="en"]{letter-spacing:.08em;font-size:calc(9.8cqmin * var(--clock-scale))}
+
+/* ===== 底部信息行：三个可选段 ===== */
+#ss3 .ss__foot{
+  position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:0;
+  padding:0 4cqmin calc(3.2cqmin);font-size:calc(2.3cqmin * min(var(--clock-scale),1.15));color:var(--muted-foreground);
+}
+#ss3 .ss__foot:empty{display:none}
+#ss3 .ss__seg{display:flex;align-items:baseline;gap:.55em;padding:0 2.2cqmin;white-space:nowrap}
+#ss3 .ss__seg + .ss__seg{border-left:1px solid color-mix(in oklab,var(--foreground) 12%,transparent)}
+#ss3 .ss__seg b{color:var(--foreground);font-weight:500;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#ss3 .ss__seg .ss__accent{color:var(--lit-color)}
+#ss3 .ss__seg.is-overdue b{color:var(--lit-color)}
+#ss3 .ss__seg i{display:inline-block;width:.5em;height:.5em;border-radius:50%;background:var(--muted-foreground);margin-right:.5em;vertical-align:.05em}
+#ss3 .ss__seg i.is-live{background:var(--lit-color);animation:ss3-blink 1.9s ease-in-out infinite}
+@keyframes ss3-blink{0%,100%{opacity:1}50%{opacity:.25}}
+#ss3 .ss__alert{position:absolute;top:calc(3.2cqmin);left:0;right:0;text-align:center;font-size:calc(2.1cqmin * min(var(--clock-scale),1.15));color:var(--muted-foreground)}
+#ss3 .ss__alert b{color:var(--foreground);font-weight:500}
+#ss3 .ss__alert i{display:inline-block;width:.55em;height:.55em;border-radius:50%;background:#e5534b;margin-right:.6em;vertical-align:.05em}
+
+/* 退出提示：入场淡入、停留、淡到低透明度 */
+#ss3 .ss__hint{position:absolute;left:0;right:0;bottom:calc(1.1cqmin);text-align:center;font-size:calc(1.5cqmin * min(var(--clock-scale),1.15));color:var(--muted-foreground);opacity:0;pointer-events:none;animation:ss3-hint 14s var(--quickforge-ease-out) both}
+@keyframes ss3-hint{0%{opacity:0}8%{opacity:.9}70%{opacity:.9}100%{opacity:.4}}
+
+/* 缩略图（设置页嵌入）：字号有下限，不然缩到卡片里字全糊在一起 */
+@container (max-width:520px){
+  #ss3 .ss__clock{font-size:calc(13cqmin * var(--clock-scale));grid-template-columns:repeat(3,auto)}
+  #ss3 .ss__clock[data-lang="en"]{font-size:calc(11cqmin * var(--clock-scale))}
+  #ss3 .ss__foot{font-size:max(9px,calc(3.2cqmin * min(var(--clock-scale),1.15)));padding-bottom:10px}
+  #ss3 .ss__seg{padding:0 10px}
+  #ss3 .ss__hint{display:none}
+}
+@container (max-height:260px){
+  #ss3 .ss__foot{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  #ss3 *{animation:none!important;transition-duration:.001ms!important}
+  #ss3 .ss__clock span.is-lit{text-shadow:0 0 .5em color-mix(in oklab,var(--lit-color) calc(var(--glow) * 70%),transparent)}
+  #ss3 .ss__hint{opacity:.6}
+}
+</style>
+</head>
+<body>
+<div id="ss3">
+  <div class="docbar">
+    <b>屏保画面 v3 · 一句话时钟</b>
+    <span>设计稿，数据为演示值</span>
+    <span class="demobadge">评审用 · 不进产品</span>
+    <div class="docbar__right">
+      <button class="docbtn" data-doc="theme">切换深浅</button>
+      <button class="docbtn" data-doc="lang">EN / 中文</button>
+      <button class="docbtn" data-doc="time">换一个时间</button>
+      <button class="docbtn is-on" data-doc="embed">全屏 / 缩略</button>
+    </div>
+  </div>
+
+  <!-- 控制面板：一一对应设置页里的滑杆 -->
+  <div class="panel">
+    <div class="ctl">
+      <label>主色 <output id="accent-out">#3aa981</output></label>
+      <div class="swatches" id="accents"></div>
+    </div>
+    <div class="ctl">
+      <label>动效速度 <output id="motion-out">55</output></label>
+      <input id="motion" type="range" min="0" max="100" value="55">
+    </div>
+    <div class="ctl">
+      <label>光晕 <output id="glow-out">62</output></label>
+      <input id="glow" type="range" min="0" max="100" value="62">
+    </div>
+    <div class="ctl">
+      <label>星尘密度 <output id="density-out">55</output></label>
+      <input id="density" type="range" min="0" max="100" value="55">
+    </div>
+    <div class="ctl">
+      <label>时钟尺寸 <output id="clock-out">100%</output></label>
+      <input id="clock" type="range" min="70" max="150" value="100">
+    </div>
+    <div class="toggles">
+      <label><input id="drift" type="checkbox" checked> 防烧屏漂移</label>
+      <label><input id="showSchedule" type="checkbox" checked> 下一步</label>
+      <label><input id="showRunning" type="checkbox" checked> 在跑</label>
+      <label><input id="showToday" type="checkbox" checked> 今天</label>
+      <label><input id="hasError" type="checkbox"> 有异常</label>
+    </div>
+  </div>
+
+  <div class="ss" id="ss">
+    <div class="ss__dots" aria-hidden="true"></div>
+    <div class="ss__drift"><div class="ss__drift-y">
+      <div class="ss__clock" id="clockFace" data-lang="zh" role="timer" aria-live="off"></div>
+    </div></div>
+    <div class="ss__alert" id="alert" hidden><i></i><b>发布巡检</b> 心跳连续 2 次失败</div>
+    <div class="ss__foot" id="foot"></div>
+    <p class="ss__hint" id="hint">移动鼠标或按任意键退出 · 无操作 10 分钟触发</p>
+  </div>
+</div>
+
+<script>
+/* —— 评审用驱动（不属于产品）：时间换算成一句话、滑杆接到 CSS 变量 —— */
+(() => {
+  const root = document.getElementById('ss3');
+  const ss = document.getElementById('ss');
+  const clock = document.getElementById('clockFace');
+  const foot = document.getElementById('foot');
+  const hint = document.getElementById('hint');
+  const ACCENTS = ['#3aa981', '#6cb6ff', '#e8a020', '#e879b9', '#7ee787', '#ff6b57'];
+  let lang = 'zh';
+  let minutes = 9 * 60 + 30;
+  let embedded = false;
+
+  /* 中文：分钟四舍五入到 5 分钟。一句话拆成四个短语，按短语排版（不按单词）——语序才天然正确：
+       [它是] [两] [点] [半 / 一刻 / 差一刻 / 差五分 / 过二十 / 过 5 分]
+     小时用口语：两点、三点；「十二」既指正午也指午夜。超过半小时用「差」说下一小时，更符合口语。 */
+  const CN_HOUR = ['十二点', '一点', '两点', '三点', '四点', '五点', '六点', '七点', '八点', '九点', '十点', '十一点', '十二点'];
+  function cnPhrase(minutes) {
+    const rounded = Math.round(minutes / 5) * 5;
+    const h24 = Math.floor(rounded / 60) % 24;
+    const m = rounded % 60;
+    const h = h24 % 12; // 0 = 十二
+    if (m === 0) return ['它是', CN_HOUR[h], ''];
+    if (m === 15) return ['它是', CN_HOUR[h], '一刻'];
+    if (m === 30) return ['它是', CN_HOUR[h], '半'];
+    if (m === 45) return ['差一刻', CN_HOUR[(h + 1) % 12], ''];
+    if (m < 30) return ['它是', CN_HOUR[h], `过${CN_MIN(m)}`];
+    return ['差' + CN_MIN(60 - m), CN_HOUR[(h + 1) % 12], ''];
+  }
+  /* 分钟数的口语：五分 / 十分 / 二十分 / 二十五分；不是 5 的倍数的尾数（四舍五入后不会出现）兜底用数字 */
+  function CN_MIN(m) {
+    if (m === 5) return '五分';
+    if (m === 10) return '十分';
+    if (m === 20) return '二十分';
+    if (m === 25) return '二十五分';
+    return `${m} 分`;
+  }
+  /* 精确到分钟的补充：主句只到 5 分钟，真实分钟数以小字放在句尾（只在非整点 / 半 / 刻时显示）。 */
+  function cnMinuteSupplement(minutes) {
+    const exact = minutes % 60;
+    const rounded = Math.round(minutes / 5) * 5 % 60;
+    return exact === rounded ? '' : String(exact);
+  }
+  /* 英文：经典 word clock 词表，同样按短语排版：IT IS / HALF PAST / QUARTER TO / TWENTY PAST / MINUTES */
+  const EN_HOUR = ['TWELVE', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN'];
+  const EN_MIN = (m) => ({ 5: 'FIVE', 10: 'TEN', 15: 'QUARTER', 20: 'TWENTY', 25: 'TWENTY-FIVE', 30: 'HALF', 35: 'TWENTY-FIVE', 40: 'TWENTY', 45: 'QUARTER', 50: 'TEN', 55: 'FIVE' }[m] ?? String(m));
+  function enPhrase(minutes) {
+    const rounded = Math.round(minutes / 5) * 5;
+    const h24 = Math.floor(rounded / 60) % 24;
+    let m = rounded % 60;
+    let h = h24 % 12;
+    if (m === 0) return ['IT IS', EN_HOUR[h], "O'CLOCK"];
+    if (m === 30) return ['IT IS', 'HALF PAST', EN_HOUR[h]];
+    if (m === 15) return ['IT IS', 'QUARTER PAST', EN_HOUR[h]];
+    if (m < 30) return ['IT IS', EN_MIN(m) + ' PAST', EN_HOUR[h]];
+    h = (h + 1) % 12;
+    if (m === 45) return ['IT IS', 'QUARTER TO', EN_HOUR[h]];
+    return ['IT IS', EN_MIN(60 - m) + ' TO', EN_HOUR[h]];
+  }
+
+  function render() {
+    const phrase = lang === 'zh' ? cnPhrase(minutes) : enPhrase(minutes);
+    const supplement = cnMinuteSupplement(minutes);
+    clock.dataset.lang = lang;
+    clock.style.setProperty('--cols', '3');
+    clock.replaceChildren();
+    phrase.forEach((text, i) => {
+      const span = document.createElement('span');
+      if (text) {
+        span.textContent = text;
+        span.className = 'is-lit';
+      } else {
+        span.className = 'ss__blank';
+        span.innerHTML = '&nbsp;';
+      }
+      clock.appendChild(span);
+    });
+    if (supplement) {
+      const min = document.createElement('span');
+      min.className = 'ss__min';
+      min.textContent = lang === 'zh' ? `${supplement} 分` : `${supplement} MIN`;
+      clock.appendChild(min);
+    }
+    clock.setAttribute('aria-label', phrase.filter(Boolean).join(' ') + (supplement ? ` ${supplement}` : ''));
+    renderFoot();
+  }
+  function renderFoot() {
+    foot.replaceChildren();
+    const seg = (html, cls) => { const el = document.createElement('div'); el.className = 'ss__seg' + (cls ? ' ' + cls : ''); el.innerHTML = html; foot.appendChild(el); return el; };
+    if (root.querySelector('#showSchedule').checked) seg('下一件 <b>文档助手</b> · 还有 <span class="ss__accent">18 分</span>');
+    if (root.querySelector('#showRunning').checked) seg('<i class="is-live"></i>在跑 <b>2</b>');
+    if (root.querySelector('#showToday').checked) seg('今天 <b>1.3M</b> tokens · <b>18</b> 会话');
+    document.getElementById('alert').hidden = !root.querySelector('#hasError').checked;
+  }
+
+  /* 滑杆 → CSS 变量 */
+  const bind = (id, fn) => { const el = root.querySelector('#' + id); el.addEventListener('input', () => fn(el)); fn(el); };
+  const out = (id, text) => { root.querySelector('#' + id).textContent = text; };
+  const swatches = document.getElementById('accents');
+  ACCENTS.forEach((accent, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'swatch' + (i === 0 ? ' is-on' : ''); b.style.background = accent; b.title = accent;
+    b.onclick = () => { swatches.querySelectorAll('.swatch').forEach((x) => x.classList.remove('is-on')); b.classList.add('is-on'); ss.style.setProperty('--accent', accent); out('accent-out', accent); };
+    swatches.appendChild(b);
+  });
+  bind('motion', (el) => { const v = Number(el.value); ss.style.setProperty('--lit-duration', `${Math.round(900 - v * 7)}ms`); ss.style.setProperty('--drift-x', `${Math.round(70 - v * 0.4)}s`); ss.style.setProperty('--drift-y', `${Math.round(90 - v * 0.5)}s`); out('motion-out', el.value); });
+  bind('glow', (el) => { ss.style.setProperty('--glow', String(Number(el.value) / 100)); out('glow-out', el.value); });
+  bind('density', (el) => { const v = Number(el.value); ss.style.setProperty('--dot-gap', `${Math.round(64 - v * 0.4)}px`); ss.querySelector('.ss__dots').style.opacity = String(0.08 + v * 0.006); out('density-out', el.value); });
+  bind('clock', (el) => { ss.style.setProperty('--clock-scale', String(Number(el.value) / 100)); out('clock-out', el.value + '%'); });
+  root.querySelector('#drift').addEventListener('change', (e) => ss.classList.toggle('is-static', !e.target.checked));
+  ['showSchedule', 'showRunning', 'showToday', 'hasError'].forEach((id) => root.querySelector('#' + id).addEventListener('change', renderFoot));
+
+  /* 文档按钮 */
+  const byDoc = (name) => root.querySelector(`[data-doc="${name}"]`);
+  byDoc('theme').onclick = () => document.documentElement.classList.toggle('dark');
+  byDoc('lang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; byDoc('lang').classList.toggle('is-on', lang === 'en'); render(); };
+  byDoc('time').onclick = () => { minutes = (minutes + 137) % (24 * 60); render(); };
+  byDoc('embed').onclick = () => { embedded = !embedded; ss.classList.toggle('ss--embed', embedded); ss.style.height = embedded ? '320px' : ''; ss.style.width = embedded ? '560px' : ''; ss.style.margin = embedded ? '20px auto' : ''; byDoc('embed').classList.toggle('is-on', !embedded); };
+
+  render();
+})();
+</script>
+</body>
+</html>

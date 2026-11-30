@@ -1,8 +1,16 @@
 import { sendJson, readJsonBody } from '../utils/response.mjs'
 import { getLanUrls } from '../utils/network.mjs'
 import { isAuthenticatedAppClient } from '../access-policy.mjs'
+import { assertPastedFilePathsRequest, resolvePastedFilePaths } from '../pasted-file-paths.mjs'
 
 export async function handleSystemApi(req, res, url, context) {
+  if (req.method === 'POST' && url.pathname === '/api/system/pasted-file-paths') {
+    assertPastedFilePathsRequest(req, context)
+    const body = await readJsonBody(req, 16 * 1024)
+    sendJson(res, 200, await resolvePastedFilePaths(body?.names, context))
+    return
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/system/about') {
     sendJson(res, 200, await context.getPackageInfo())
     return

@@ -226,6 +226,68 @@ describe('agent persist in authoritative session state', () => {
     }
   })
 
+  it('continues from an earlier turn when fromSeq is given instead of trimming to the last user message', async () => {
+    // 两轮完整对话。重试第一轮：客户端把那一轮用户消息的绝对 seq 发过来，
+    // 服务端必须截在**那一轮**，而不是默认的最后一条用户消息。
+    const sessionId = 'cold-continue-from-seq'
+    const messages = [
+      { role: 'user', content: 'first question' },
+      { role: 'assistant', content: [{ type: 'text', text: 'first answer' }] },
+      { role: 'user', content: 'second question' },
+      { role: 'assistant', content: [{ type: 'text', text: 'second answer' }] },
+    ]
+    await evictSession(sessionId, { messages })
+    try {
+      expect(await agentManager.continueSession(sessionId, null, null, { fromSeq: 0 }))
+        .toEqual({ sessionId, status: 'running' })
+      const restored = await agentManager.restoreAgent(sessionId)
+      const next = restored.agent.state.messages
+      // 只剩第一轮的用户消息：第二轮整轮被裁掉，重新生成从第一轮开始。
+      expect(next).toEqual([messages[0]])
+      expect(restored.agent.continue).toHaveBeenCalledTimes(1)
+    } finally {
+      await agentManager.destroyAgent(sessionId)
+    }
+  })
+
+  it('resolves fromSeq on an assistant row back to the user message that started that turn', async () => {
+    const sessionId = 'cold-continue-from-assistant-seq'
+    const messages = [
+      { role: 'user', content: 'first question' },
+      { role: 'assistant', content: [{ type: 'text', text: 'first answer' }] },
+      { role: 'user', content: 'second question' },
+      { role: 'assistant', content: [{ type: 'text', text: 'second answer' }] },
+    ]
+    await evictSession(sessionId, { messages })
+    try {
+      // seq 1 是第一条回答：往前找到本轮开头的用户消息 = seq 0。
+      await agentManager.continueSession(sessionId, null, null, { fromSeq: 1 })
+      const restored = await agentManager.restoreAgent(sessionId)
+      expect(restored.agent.state.messages).toEqual([messages[0]])
+    } finally {
+      await agentManager.destroyAgent(sessionId)
+    }
+  })
+
+  it('ignores an out-of-range fromSeq and falls back to the last user message', async () => {
+    const sessionId = 'cold-continue-from-seq-invalid'
+    const messages = [
+      { role: 'user', content: 'first question' },
+      { role: 'assistant', content: [{ type: 'text', text: 'first answer' }] },
+      { role: 'user', content: 'second question' },
+      { role: 'assistant', content: [{ type: 'text', text: 'second answer' }] },
+    ]
+    await evictSession(sessionId, { messages })
+    try {
+      // 越界 / 非法的 fromSeq 不该让重试失败：退回默认行为（截到最后一条用户消息）。
+      await agentManager.continueSession(sessionId, null, null, { fromSeq: 999 })
+      const restored = await agentManager.restoreAgent(sessionId)
+      expect(restored.agent.state.messages).toEqual([messages[0], messages[1], messages[2]])
+    } finally {
+      await agentManager.destroyAgent(sessionId)
+    }
+  })
+
   it.each([[7, 7, true], [3, 2, false]])('rolls back cold compacted history at %s', async (index, count, keepCompaction) => {
     const sessionId = 'cold-rollback'
     const base = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `message-${i}` }))

@@ -229,4 +229,52 @@ describe('bots API exposes the mascot', () => {
     expect(retimed.body.bot.heartbeat.intervalMinutes).toBe(45)
     expect(retimed.body.bot.heartbeat.lastError).toBe('boom')
   })
+
+  // 存量场景：开关加上「切换即清错」之前就被关掉的 bot，记录里还留着旧错误，
+  // 而关着就永远不会有下一跳真醒来清它。侧栏已按「关着不算出错」判定，
+  // 工作台报警条却照着列表里的 lastError 亮着不退——列表出口就不该再把它当现状带出去。
+  it('stops reporting a stale heartbeat error from the list once the switch is off', async () => {
+    const created = await call('POST', 'http://localhost/api/bots', { name: 'sleeper' })
+    const url = `http://localhost/api/bots/${encodeURIComponent(created.body.bot.id)}`
+    const sleeping = await call('PATCH', url, { heartbeat: { enabled: false } })
+    expect(sleeping.body.bot.heartbeat.enabled).toBe(false)
+    // 关着的状态下带上错误（存量记录就是长这样）。
+    const tainted = await call('PATCH', url, { heartbeat: { lastError: 'boom' } })
+    expect(tainted.body.bot.heartbeat.lastError).toBe('boom')
+
+    const list = await call('GET', 'http://localhost/api/bots')
+    expect(list.status).toBe(200)
+    expect(list.body.bots).toHaveLength(1)
+    expect(list.body.bots[0].heartbeat.enabled).toBe(false)
+    expect(list.body.bots[0].heartbeat.lastError).toBeNull()
+
+    // 只挡列表出口：落盘的记录和单 bot 接口（设置抽屉「最近错误」读它）原文不动。
+    const single = await call('GET', url)
+    expect(single.body.bot.heartbeat.lastError).toBe('boom')
+  })
+
+  it('keeps reporting a heartbeat error from the list while the switch is on', async () => {
+    const created = await call('POST', 'http://localhost/api/bots', { name: 'waker' })
+    const url = `http://localhost/api/bots/${encodeURIComponent(created.body.bot.id)}`
+    const tainted = await call('PATCH', url, { heartbeat: { lastError: 'boom' } })
+    expect(tainted.body.bot.heartbeat.enabled).toBe(true)
+
+    const list = await call('GET', 'http://localhost/api/bots')
+    expect(list.body.bots[0].heartbeat.enabled).toBe(true)
+    expect(list.body.bots[0].heartbeat.lastError).toBe('boom')
+  })
+
+  it('does not hide one sleeping bot error behind another bot that is still awake', async () => {
+    const sleeper = await call('POST', 'http://localhost/api/bots', { name: 'sleeper' })
+    const sleeperUrl = `http://localhost/api/bots/${encodeURIComponent(sleeper.body.bot.id)}`
+    await call('PATCH', sleeperUrl, { heartbeat: { enabled: false } })
+    await call('PATCH', sleeperUrl, { heartbeat: { lastError: 'sleeping-boom' } })
+    const waker = await call('POST', 'http://localhost/api/bots', { name: 'waker' })
+    await call('PATCH', `http://localhost/api/bots/${encodeURIComponent(waker.body.bot.id)}`, { heartbeat: { lastError: 'awake-boom' } })
+
+    const list = await call('GET', 'http://localhost/api/bots')
+    const byName = new Map(list.body.bots.map((bot) => [bot.name, bot]))
+    expect(byName.get('sleeper').heartbeat.lastError).toBeNull()
+    expect(byName.get('waker').heartbeat.lastError).toBe('awake-boom')
+  })
 })

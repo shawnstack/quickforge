@@ -124,8 +124,8 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
     })
 
     expect(res.status).toBe(200)
-    expect(res.body.selectedSkills).toEqual(['alpha-keep', 'beta-flaky'])
-    expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'beta-flaky'])
+    expect(res.body.selectedSkills).toEqual(['alpha-keep', 'beta-flaky', 'quickforge-api'])
+    expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'beta-flaky', 'quickforge-api'])
   })
 
   it('全局技能：从没启用过的名字仍然被丢掉', async () => {
@@ -136,8 +136,8 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
     })
 
     expect(res.status).toBe(200)
-    expect(res.body.selectedSkills).toEqual(['alpha-keep'])
-    expect((await readConfig()).globalSkills).toEqual(['alpha-keep'])
+    expect(res.body.selectedSkills).toEqual(['alpha-keep', 'quickforge-api'])
+    expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'quickforge-api'])
   })
 
   it('全局技能：能加载的技能取消勾选仍然生效', async () => {
@@ -148,8 +148,8 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
     })
 
     expect(res.status).toBe(200)
-    expect(res.body.selectedSkills).toEqual(['alpha-keep'])
-    expect((await readConfig()).globalSkills).toEqual(['alpha-keep'])
+    expect(res.body.selectedSkills).toEqual(['alpha-keep', 'quickforge-api'])
+    expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'quickforge-api'])
   })
 
   it('全局技能：清空勾选也不会顺手关掉暂时加载不到的那个', async () => {
@@ -163,8 +163,8 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
 
     // 用户看不见 beta-flaky，也就无法对它表达「关掉」；把它一起清掉属于替他做决定。
     expect(res.status).toBe(200)
-    expect(res.body.selectedSkills).toEqual(['beta-flaky'])
-    expect((await readConfig()).globalSkills).toEqual(['beta-flaky'])
+    expect(res.body.selectedSkills).toEqual(['beta-flaky', 'quickforge-api'])
+    expect((await readConfig()).globalSkills).toEqual(['beta-flaky', 'quickforge-api'])
   })
 
   it('全局技能：技能恢复加载后仍然可以正常取消勾选（保留不会变成钉子）', async () => {
@@ -174,7 +174,7 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
       url: 'http://localhost/api/skills/global',
       body: { selectedSkills: ['alpha-keep'] },
     })
-    expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'beta-flaky'])
+    expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'beta-flaky', 'quickforge-api'])
 
     await writeSkill(path.join(userSkillsDir, 'beta-flaky'), 'beta-flaky')
     const res = await requestSkills({
@@ -184,8 +184,25 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
     })
 
     expect(res.status).toBe(200)
-    expect(res.body.selectedSkills).toEqual(['alpha-keep'])
-    expect((await readConfig()).globalSkills).toEqual(['alpha-keep'])
+    expect(res.body.selectedSkills).toEqual(['alpha-keep', 'quickforge-api'])
+    expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'quickforge-api'])
+  })
+
+  // 强制启用在保存这一侧的口子：请求里不带它、整个清空，两种写法落盘后它都在。
+  // 界面上没有它的开关，所以这条接口是唯一能「关掉它」的路——必须堵死。
+  // 上面「原本启用、此刻解析不出来」那组里每条请求体都没有它，期望值里却都有，
+  // 已经覆盖了「旧配置 / 旧备份里没有它，下一次保存会把它补回来」。
+  // 判据：把路由里的 withRequiredSkills 去掉，这些必须变红。
+  it('全局技能：清空名单也关不掉强制启用的那个', async () => {
+    const res = await requestSkills({
+      method: 'PUT',
+      url: 'http://localhost/api/skills/global',
+      body: { selectedSkills: [] },
+    })
+
+    expect(res.status).toBe(200)
+    expect(res.body.selectedSkills).toEqual(['quickforge-api'])
+    expect((await readConfig()).globalSkills).toEqual(['quickforge-api'])
   })
 
   it('项目技能：插件或 SKILL.md 暂时加载不到时，已启用的项目技能也不会被清掉', async () => {

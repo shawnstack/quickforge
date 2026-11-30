@@ -1975,5 +1975,116 @@
     "verification": "先红后绿三段实测：未实现初始红 25 failed（3 文件）；变异 A（shouldBlockSubresource 恒返回 block:false）13 failed；变异 B（configureSession 不注册）2 failed；两次还原后定向 3 文件 69 例全绿。全量 npm run test 606 files / 6511 passed / 2 skipped——任务书基线 605/6482 已过期（当日提交 14b32e4b 新增 prepare-patch-release 测试 5 例），git stash 后纯 HEAD 实测 606/6487/2，差值恰为本任务 +24 例（policy 23 / wiring 1 / host 0）。npx tsc -b 净、eslint . 净（与 vitest 串行执行）。未 commit / 未 push / 未 build。回执（含全部原始输出与未做事项清单）已写入 C:/Users/xiaohao/.quickforge/bots/bot-b9c0e755/.bot/inbox-from-agents/browser-subresource-policy.md。",
     "updatedAt": "2026-11-17T19:23:00+08:00",
     "boundaries": "按用户指示未改 docs/**：docs/architecture/desktop-agent-browser.zh-CN.md 第 5 节安全边界表格（58-71 行）应补网络层拦截一行，留给用户决定；wiki 无「内嵌浏览器访问范围」表述。已知未覆盖（契约未要求，回执已列）：DNS rebinding（域名 A 记录指私网）仍在解析前放行；file:/ftp: 子资源按契约第 5 条放行；真机冒烟（内嵌页 fetch 127.0.0.1 应 ERR_BLOCKED_BY_CLIENT）未做，CI 跑不了真实 Electron。"
+  },
+  {
+    "id": "compact-handoff-facts",
+    "title": "压缩提示词保留仍相关事实并区分验证状态",
+    "status": "done"
+  },
+  {
+    "id": "windows-loopback-web-pasted-file-paths",
+    "title": "Windows 本机网页粘贴文件路径",
+    "status": "done",
+    "updatedAt": "2026-11-22"
+  },
+  {
+    "id": "composer-pasted-path-chips",
+    "title": "粘贴文件名标签",
+    "status": "done",
+    "updatedAt": "2026-11-22"
+  },
+  {
+    "id": "sent-pasted-path-chips",
+    "title": "发送后保留只读文件名标签",
+    "status": "done",
+    "updatedAt": "2026-11-22"
+  },
+  {
+    "id": "workspace-presentation-open-download",
+    "title": "演示文稿原文件：本机手动打开，远程下载",
+    "status": "done",
+    "updatedAt": "2026-11-23"
+  },
+  {
+    "id": "workbench-replaces-screensaver",
+    "title": "工作台替代屏保：空闲后直接显示 QF-08 待机态",
+    "status": "done",
+    "updatedAt": "2026-11-23",
+    "description": "空闲到点后不再渲染「旧看板 + 屏保皮肤」，直接显示 QF-08 工作台的待机形态：强制夜航、隐藏指针、按设置防烧屏漂移、任意输入退出；预览态走同一组件。设置项精简为开关 / 无操作时长 / 防烧屏漂移。旧看板（Workbench.tsx）与屏保画面（WorkbenchScreensaver / screensaver-field / screensaver-palette）及其测试、专用文案键一并退役。"
+  },
+  {
+    "id": "note-length-cap-removed",
+    "title": "工作记忆与经验库笔记不再限制 4000 字符",
+    "status": "done",
+    "summary": "用户要求把「单篇最多 4000 字符」直接移除。这条同时写在三处、拦在第四处：`write_memory_note` 的工具描述、整理员提示词的预算段、设计文档与 wiki，以及 `server/note-store.mjs` 的 `writeNoteFile()`（`MAX_NOTE_CONTENT_CHARS`）。四处一起删——只删文字不删校验，会留下一条模型看不见的暗限制：写到第 4001 个字被拒，报错里还写着 4000。可以不设上限的理由：两个目录的正文都不进任何固定注入，一篇笔记多长只影响打开它的那一次读取，上限保护不了每条消息的开销；模型单次输出本身就是天然天花板。空正文拒收与标题要求不变。",
+    "files": [
+      "server/note-store.mjs（删 MAX_NOTE_CONTENT_CHARS 与 writeNoteFile 的长度校验；注释写明刻意不设上限）",
+      "server/tools/memory-notes.mjs（write_memory_note 描述去掉 4000 字符）",
+      "server/dreaming/prompt.mjs（预算段去掉每篇 4000 字符，「最多 5 篇」保留）",
+      "tests/server/memory-notes.test.mjs（「超长被拒」用例换成「两万字照常写入并读回」）",
+      "docs/architecture/memory-system.zh-CN.md（§3、§7 去掉上限；§9 补一条「不设上限」的取舍）",
+      "docs/wiki/server/README.md（note-store 小节的共用契约）",
+      "CHANGELOG.md（Unreleased → Removed）"
+    ],
+    "verification": "定向 `npx vitest run tests/server/memory-notes tests/server/dreaming tests/server/working-memory tests/server/experiences`：7 files / 92 passed；改动的 4 个 mjs 的 eslint 0 problems；`check:wiki` 无新增漂移（既有 3 处见 progress Notes）。变异验证：把 `text.length > 4000` 临时加回 `writeNoteFile()`，只有 `does not cap how long a note can be` 变红（1 failed / 27 passed），撤回后 28 例全绿。未跑全量（纯删除一处校验，无跨模块影响）。运行中的实例需重启后新描述才生效。",
+    "updatedAt": "2026-11-25",
+    "boundaries": "不碰文件名 60 字符上限、列目录 200 篇上限、设置里写法提示词的 4000 字符上限（另一个东西）；整理员提示词里「写到 3000 字符就是文档，该缩短」是写作建议不是硬限制，未动；`package-dist/`、`package-offline/` 里的旧副本属生成产物，未改；未提交。"
+  },
+  {
+    "id": "bot-project-work-delegation-prompt",
+    "title": "bot 把项目调研也派给子会话（提示词）",
+    "status": "done",
+    "description": "心跳固定头把「调研」划进项目活并钉住 --project；同一规矩以 <bot_identity> 进 bot 会话的系统提示词（bot 项目 ∧ quickforge-api skill 可用），覆盖用户直接找 bot 聊项目问题的场景；种子模板删掉「半径」节。",
+    "createdAt": "2026-11-25",
+    "updatedAt": "2026-11-25",
+    "notes": "生效条件：重启 QuickForge。存量 bot 目录里的旧种子模板不覆盖。"
+  },
+  {
+    "id": "quickforge-api-required-skill",
+    "title": "quickforge-api 强制启用 + 从技能列表隐藏",
+    "status": "done",
+    "description": "quickforge-api 不再是可关的默认技能：loadSelectedGlobalSkills() 读取时并入（工具枚举 / <available_skills> / /skill / available=true 全走这里），PUT /api/skills/global 落盘必留，设置页技能列表不显示它。前端零改动。",
+    "createdAt": "2026-11-25",
+    "updatedAt": "2026-11-25",
+    "notes": "为什么：<continuity> 与 <bot_identity> 按它在不在决定写不写，bot 心跳固定头无条件点名它。已知代价：升级前手动关过它的安装会被重新打开（用户已确认）。生效条件：重启 QuickForge。"
+  },
+  {
+    "id": "message-demand-paging",
+    "name": "对话消息按需分页（替代首屏窗口 + 后台全量补齐）",
+    "status": "done",
+    "completedAt": "2026-11-27",
+    "dependencies": [],
+    "goal": "打开会话只取尾部，往上翻到顶才取更早一页；只读查看与服务端持久化都不再把整段消息读进内存；轮次导航/对话轨迹按需取索引；大工具结果正文按需加载。",
+    "batches": [
+      {
+        "id": 1,
+        "name": "服务端只读分页接口 + 前端滑动数据窗口 + 删除自动补齐",
+        "status": "done"
+      },
+      {
+        "id": 2,
+        "name": "写库显式截断、尾部态只追加、行级更新、后缀删除",
+        "status": "done",
+        "note": "回滚/重试保留 ensureFullyMaterialized（语义必需、低频）"
+      },
+      {
+        "id": 3,
+        "name": "轮次索引接口、轨迹按需加载、回滚响应瘦身",
+        "status": "done"
+      },
+      {
+        "id": 4,
+        "name": "用户轮起点部分索引（迁移 v21）+ 大工具结果正文按需加载",
+        "status": "done"
+      }
+    ],
+    "notes": "四批全部落地，全量 test/lint/build 通过（仅 2 条既有失败与本任务无关）。详见 progress.md 2026-11-27 段与 docs/archive/handoffs/2026-11.md。"
+  },
+  {
+    "id": "workbench-v9-dispatch-console",
+    "title": "工作台 v9「调度台」替换 QF-08",
+    "status": "done",
+    "updatedAt": "2026-11-29",
+    "description": "按用户确认的第二稿设计，把工作台本体从 QF-08 拟物操作台换成 v9「调度台」：背景吃全局底色、线条一种强度、文字轻量，签名视觉只留翻页钟 / 跑道灯带 / 运行中流光；去掉材质与「待机强制夜航」；新增下一件进度环、6 小时时间轴、「此刻」，各有诚实边界。只替换工作台本体，屏保共存线原样保留，数据层逐行保留。"
   }
 ]

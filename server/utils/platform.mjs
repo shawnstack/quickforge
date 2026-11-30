@@ -181,6 +181,31 @@ export function createFileManagerOpenArgs(targetPath, isDirectory, platform = pr
   return [isDirectory ? targetPath : path.dirname(targetPath)]
 }
 
+// Keep the document path out of command text, including on Windows. ShellExecute
+// here selects the registered document association, not a command interpreter.
+export async function openPresentationFile(file, platform = process.platform, launch = spawn) {
+  const env = createExternalAppEnv()
+  let command, args
+  if (platform === 'win32') {
+    command = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    env.QUICKFORGE_PRESENTATION_FILE = file
+    args = ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference='Stop'; $p=New-Object System.Diagnostics.ProcessStartInfo; $p.UseShellExecute=$true; $p.Verb='open'; $p.FileName=$env:QUICKFORGE_PRESENTATION_FILE; [void][System.Diagnostics.Process]::Start($p)"]
+  } else if (platform === 'darwin') {
+    command = '/usr/bin/open'
+    args = [file]
+  } else if (platform === 'linux') {
+    command = 'gio'
+    args = ['open', file]
+  } else {
+    throw Object.assign(new Error('Unsupported platform for opening presentations'), { statusCode: 501 })
+  }
+  await new Promise((resolve, reject) => {
+    const child = launch(command, args, { shell: false, windowsHide: true, stdio: 'ignore', env })
+    child.once('error', reject)
+    child.once('close', code => code === 0 ? resolve() : reject(new Error('Could not open the presentation with the default application')))
+  })
+}
+
 export async function openPathInFileManager(targetPath) {
   const resolved = path.resolve(String(targetPath || ''))
   const stat = await fs.stat(resolved).catch(() => null)

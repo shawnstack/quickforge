@@ -245,8 +245,8 @@ export function createMessageQueuePanelController({
     if (next) items = next
   }
 
-  function enqueueTextValue(text: string): QueuedMessage | null {
-    const next = enqueueQueuedMessage(items, text)
+  function enqueueTextValue(text: string, pastedFilePaths?: unknown): QueuedMessage | null {
+    const next = enqueueQueuedMessage(items, text, pastedFilePaths)
     if (!next) return null
     items = next
     notify()
@@ -294,7 +294,7 @@ export function createMessageQueuePanelController({
       if (event.isComposing || event.key === 'Process') return
       if (event.key !== 'Enter' || event.shiftKey) return
       if (!isStreaming()) return
-      const value = textarea.value ?? ''
+      const value = (editor as { value?: string })?.value ?? textarea.value ?? ''
       if (!value.trim()) return
       // A pending ask_user owns the composer: the text is the answer to the
       // card, not a queued message. Steering would only be drained at the next
@@ -308,7 +308,7 @@ export function createMessageQueuePanelController({
       }
       event.preventDefault()
       event.stopPropagation()
-      enqueueTextValue(value)
+      enqueueTextValue(value, (editor as { pastedFilePaths?: unknown })?.pastedFilePaths)
       consumeComposer()
     }
     textarea.addEventListener('keydown', keydownHandler, true)

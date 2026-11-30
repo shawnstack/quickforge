@@ -4,10 +4,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * 屏保两个工作台视图的键盘焦点收口（#6 a11y）：
+ * 工作台 QF-08 的键盘焦点收口（#6 a11y）：
  *
- * - QF-08（WorkbenchAnalog，默认视图）与塔台（WorkbenchTower）的根 dialog 都是 aria-modal，
- *   Tab 必须在视图内循环（useDialogFocusTrap，复用仓库唯一实现，不写第三套陷阱）；
+ * - 根 dialog 是 aria-modal，Tab 必须在视图内循环（useDialogFocusTrap，复用仓库唯一实现，不写第三套陷阱）；
  * - 抽屉是「假模态」：开着时同屏的根列表仍可交互，所以语义改成 role=region（去 aria-modal），
  *   两个陷阱互斥——抽屉开着时根陷阱让位，Tab 只在抽屉里循环；
  * - QF-08 的抽屉关态只靠 CSS opacity 隐藏、仍留在 DOM 里，透明面板的可聚焦元素必须被 inert
@@ -33,7 +32,7 @@ const uiStub = vi.hoisted(() => ({
   state: {
     requestOpenSession: () => {},
     workbenchScreensaverMode: 'off',
-    workbenchScreensaver: { mode: 'off' },
+    workbenchScreensaver: { enabled: true, idleMinutes: 10, drift: true },
   },
 }))
 
@@ -59,7 +58,6 @@ vi.mock('@/components/workbench/workbench-analog-data', async (importOriginal) =
 }))
 
 import type { BotSummary } from '../../src/components/bots/bots-data'
-import { WorkbenchTower } from '../../src/components/workbench/Workbench'
 import { WorkbenchAnalog } from '../../src/components/workbench/WorkbenchAnalog'
 import { DIALOG_FOCUSABLE_SELECTOR } from '../../src/hooks/useDialogFocusTrap'
 
@@ -166,15 +164,17 @@ async function mountLoaded(element: ReactElement): Promise<void> {
 }
 
 function analogRoot(): HTMLElement {
-  return must(document.querySelector('.qf-wba'))
+  return must(document.querySelector('.qf-wb9'))
 }
 
 function analogDrawer(): HTMLElement {
-  return must(document.querySelector('aside.qf-wba__drawer'))
+  return must(document.querySelector('aside.qf-wb9__drawer'))
 }
 
 function openAnalogDrawer(): void {
-  const row = must(document.querySelector('button.qf-wba__p-row'))
+  // 「全部 bot」名单里的第一行：数据 mock 给了一只 bot，这一行点开就是它的抽屉
+  const fleetHeading = Array.from(document.querySelectorAll('.qf-wb9__card__head h2')).find((h) => h.textContent === 'wbFleet')
+  const row = must(fleetHeading?.closest('.qf-wb9__card')?.querySelector<HTMLButtonElement>('button.qf-wb9__itemrow'))
   act(() => {
     row.click()
   })
@@ -230,7 +230,7 @@ describe('QF-08 拟物工作台：焦点陷阱与抽屉语义', () => {
 
     const aside = analogDrawer()
     expect(aside.hasAttribute('inert')).toBe(false)
-    const closeBtn = must(aside.querySelector('.qf-wba__drawer__top button'))
+    const closeBtn = must(aside.querySelector('.qf-wb9__drawer__head button'))
     expect(document.activeElement).toBe(closeBtn)
     expect(document.activeElement).not.toBe(outside)
   })
@@ -269,31 +269,5 @@ describe('QF-08 拟物工作台：焦点陷阱与抽屉语义', () => {
     unmounted = true
     await flush(10)
     expect(document.activeElement).toBe(outside)
-  })
-})
-
-describe('塔台工作台（屏保渲染器）：根 dialog 焦点陷阱', () => {
-  it('根 dialog 末位 Tab 回首位', async () => {
-    await mountLoaded(createElement(WorkbenchTower, { onClose: () => {} }))
-    const dialog = must(document.querySelector('.qf-wb'))
-    expect(dialog.getAttribute('role')).toBe('dialog')
-    expect(dialog.getAttribute('aria-modal')).toBe('true')
-
-    const focusables = focusablesOf(dialog)
-    expect(focusables.length).toBeGreaterThan(1)
-    act(() => focusables[focusables.length - 1].focus())
-
-    expect(pressTab()).toBe(true)
-    expect(document.activeElement).toBe(focusables[0])
-  })
-
-  it('焦点已被挪到根 dialog 外时，下一次 Tab 拉回根首位', async () => {
-    await mountLoaded(createElement(WorkbenchTower, { onClose: () => {} }))
-    const dialog = must(document.querySelector('.qf-wb'))
-    const first = focusablesOf(dialog)[0]
-    act(() => outside.focus())
-
-    expect(pressTab()).toBe(true)
-    expect(document.activeElement).toBe(first)
   })
 })

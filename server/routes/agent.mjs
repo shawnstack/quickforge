@@ -6,7 +6,7 @@ import { isCommandLogPath, readCommandLog } from '../utils/command-log.mjs'
 import { logger } from '../utils/logger.mjs'
 import { toSseWireEvent } from '../utils/sse-wire.mjs'
 import { projectEventForClient, projectMessagesForClient, projectStateForClient, sessionAttachmentUrlFor } from '../client-attachments.mjs'
-import { createConnectionProjector } from '../message-log.mjs'
+import { createConnectionProjector, projectSessionSnapshot } from '../message-log.mjs'
 import { globalEventLog } from '../event-log.mjs'
 import { resolveModelBinding } from '../model-catalog.mjs'
 import {
@@ -26,6 +26,7 @@ import {
   restoreAgent,
   touchSession,
   listSessions,
+  ensureFullyMaterialized,
   updateSessionAccessMode,
   updateSessionTitle,
   updateSessionYoloMode,
@@ -49,6 +50,7 @@ import {
   getSessionLease,
   canWriteSession,
 } from '../agent-session-lease.mjs'
+import { agentSessions } from '../agent-session-store.mjs'
 import { isGoalAction } from '../agent-goal-state.mjs'
 import {
   createSseUpdateThrottle,
@@ -488,6 +490,15 @@ export async function handleAgentApi(req, res, url, context = {}) {
       error.statusCode = 404
       throw error
     }
+    // `from` is an ABSOLUTE seq and the array index is that seq, so paging
+    // from 0 on a session that restored only its tail would hand back the
+    // tail mislabelled as seq 0.. Make the transcript whole first. Only a
+    // resident session with an explicit unmaterialized prefix needs it.
+    const resident = agentSessions.get(sessionId)
+    if (resident && Number.isInteger(resident.unmaterializedPrefixCount) && resident.unmaterializedPrefixCount > 0) {
+      await ensureFullyMaterialized(resident)
+      state = getSessionState(sessionId)
+    }
     const messages = Array.isArray(state.messages) ? state.messages : []
     const params = new URLSearchParams(url.search)
     const fromParam = Number(params.get('from') ?? params.get('after'))
@@ -504,7 +515,7 @@ export async function handleAgentApi(req, res, url, context = {}) {
       total: messages.length,
       logVersion: Number.isInteger(state.logVersion) ? state.logVersion : 0,
       hasMore: from + page.length < messages.length,
-      messages: projectMessagesForClient(page, sessionAttachmentUrlFor(sessionId)),
+      messages: projectMessagesForClient(page, sessionAttachmentUrlFor(sessionId), { sessionId, baseSeq: from }),
     })
     return
   }
@@ -632,10 +643,14 @@ export async function handleAgentApi(req, res, url, context = {}) {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
     const result = await rollbackSessionMessages(sessionId, body?.messageIndex)
+    // 响应里的会话历史只带**尾部窗口**（与 `/state`、`/view` 同一口径：
+    // `messagesAfter` + `messagesSummary`），不再回传截断后的完整数组。回滚保留的
+    // 前缀可能仍有几万条；客户端拿到 `messagesAfter > 0` 就知道更早的还在，
+    // 需要时按需翻页。客户端采纳逻辑见 `rollback-actions.ts`。
     sendJson(res, 200, {
       ok: true,
       rollbackIndex: result.rollbackIndex,
-      session: projectStateForClient(result.session, sessionAttachmentUrlFor(sessionId)),
+      session: projectStateForClient(projectSessionSnapshot(result.session), sessionAttachmentUrlFor(sessionId)),
     })
     return
   }
@@ -643,10 +658,12 @@ export async function handleAgentApi(req, res, url, context = {}) {
   // POST /api/agents/:sessionId/continue — continue generation from last message (retry)
   // An optional body { message } retries by appending that user message instead of
   // trimming the transcript, used when the failed turn already produced tool results.
+  // An optional body { fromSeq } retries from an earlier turn: the server trims to
+  // the last user message at or before that absolute seq instead of the last one.
   if (req.method === 'POST' && subPath === 'continue') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
-    const result = await continueSession(sessionId, context, body?.message)
+    const result = await continueSession(sessionId, context, body?.message, { fromSeq: body?.fromSeq })
     sendJson(res, 200, result)
     return
   }

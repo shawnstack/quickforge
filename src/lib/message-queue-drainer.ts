@@ -14,6 +14,7 @@ import {
   loadStoredMessageQueueState,
   removeQueuedMessage,
   saveStoredMessageQueueState,
+  queuedMessagePrompt,
 } from './message-queue'
 
 export interface QueueDrainAgent {
@@ -22,7 +23,7 @@ export interface QueueDrainAgent {
    * 发出去返回 `true`；**明确没发出去**（已销毁 / 无写租约 / 已在流式 / HTTP 失败）
    * 返回 `false`。返回 `void` 视为成功仅为兼容既有实现，真实 agent 必须给明确结果。
    */
-  prompt(text: string): Promise<boolean | void>
+  prompt(text: string | { role: 'user'; content: string; timestamp: number; details: Record<string, unknown> }): Promise<boolean | void>
 }
 
 const activeDrains = new Map<string, Promise<void>>()
@@ -36,7 +37,7 @@ async function runStoredQueueDrain(sessionId: string, agent: QueueDrainAgent): P
     let accepted: boolean
     try {
       // 「promise 没 reject」不等于发出去了：静默不发送必须按失败处理。
-      accepted = (await agent.prompt(item.text)) !== false
+      accepted = (await agent.prompt(queuedMessagePrompt(item))) !== false
     } catch {
       accepted = false
     }

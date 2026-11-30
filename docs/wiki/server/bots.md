@@ -84,7 +84,11 @@
 
 ### 4.1 心跳指令:固定头 + 可自我修改的操作模板 + 固定尾
 
-指令 = 服务端拼的固定头(处境 + botPath + **自进化授权**:模板和记忆都可以自己改 + **项目活派活半径**:发现/拆解/派活/验收自己做,实现一律 spawn 给绑定该项目的子会话) + `.bot/heartbeat.md`(bot 的操作模板,创建时播种、可自我修改、缺失回退种子) + 固定尾(`[报告]` 契约、不 commit、不提问)。分界口诀:每次醒来都一样的放指令模板,每次醒来会变的放记忆;丢了会坏机制([报告]/不 commit/授权入口/派活半径)的钉在服务端。种子保持引导式给判断标准,不写场景化步骤(防过拟合)。文案全文见 [Bot 主动性设计](../../architecture/bot-proactivity.zh-CN.md) §3.2。
+指令 = 服务端拼的固定头(处境 + botPath + **自进化授权**:模板和记忆都可以自己改 + **项目活派活半径**:发现/拆解/派活/验收自己做,**调研和实现**一律 spawn 给绑定该项目的子会话,且必须带 `--project <项目 id>`) + `.bot/heartbeat.md`(bot 的操作模板,创建时播种、可自我修改、缺失回退种子) + 固定尾(`[报告]` 契约、不 commit、不提问)。分界口诀:每次醒来都一样的放指令模板,每次醒来会变的放记忆;丢了会坏机制([报告]/不 commit/授权入口/派活半径)的钉在服务端。种子保持引导式给判断标准,不写场景化步骤(防过拟合)。文案全文见 [Bot 主动性设计](../../architecture/bot-proactivity.zh-CN.md) §3.2。
+
+**半径同时写进了系统提示词(2026-11-25)。** 心跳指令只在心跳轮出现;用户直接找 bot 聊项目问题时没有心跳,那一轮里原先没有任何一句告诉它「项目活要派出去」,全靠 bot 自己从记忆里学。所以 `composeSystemPrompt()` 现在对 `kind: 'bot'` 的项目注入 `<bot_identity>`(常驻身份 + 项目活派给子会话 + `--project` + 自己验收),由 `buildInstructionsPayload()` 的 `botIdentity` 标记驱动,**且只在 quickforge-api skill 可用时渲染**(同 `<continuity>` 的条件:没有 skill 还写这段话,就是在教模型用不存在的东西)。普通项目会话自己就在项目目录里,没有「派给子会话」这回事,不注入。相应地,种子模板里的「半径」一节删掉了——规矩每轮都在系统提示词里,种子再写一份只是多一处会漂移的副本;种子只留 bot 自己的工作方式(接上上次的自己 / 做一件值得做的事 / 留痕与回滚)。
+
+为什么把「调研」也划进项目活:原先只写「实现不在本会话里做(探索、只读可以直接走 API)」,而「只读走 API」指的是 qf-api 的会话/状态查询,**不是读项目代码**。bot 要读用户项目源码只有两条路——`run_command`(绕过沙箱)或 `run_subagent`(子 agent 的工作目录是 bot 自己的目录,碰不到用户项目,也没有 skill 工具)。写明「读代码、查调用链、跑测试都算项目活」并钉住 `--project`(不带时 spawn 落在 bot 自己的项目里,子会话读不到用户项目的文件),两条歧路一起堵。
 
 存量 bot 也有:`runBotHeartbeat` 每次开头跑一次幂等的 `ensureBotWorkspace`——建于模板化之前的 bot,下一次被 runner 扫到(最多 30 秒,或手动催醒)就会补上模板文件,已有记忆与已演化的模板不会被碰。
 
@@ -161,7 +165,8 @@
 - `mascot-anim.css` 与 `mascot-geometry.ts` 是**生成文件**，来自 `docs/design/bot-mascot/generate-bot-gif.py` 的 `emit_web()`（`--emit-web`）。关键帧和缓动**逐字照搬设计稿 `mascot-v3.html`**（脚本里的 `V3_WEB`）：变换原点在球心 `(256,258)`，用设计稿原样的 `ease-in-out` / `cubic-bezier`，左右眼共用一套。眼型是唯一按验收稿（`expressions-preview.html`）偏离的一处：豆豆眼 `18×32`、中心上移到 `y=262`。同文件还输出互动（`V3_INTERACT_*`）、张望（`V3_LOOK_*`）与状态小符号（`V3_SYMBOL_*`）三段。GIF 仍由 `pose_*` 采样，是旧动作，两者暂不一致。
 - 换色只改两个 CSS 变量（`--qf-mascot-body` / `--qf-mascot-eye`），不重新生成任何素材；这就是没用 GIF 当界面素材的原因。用的是默认墨黑配色（`#0B0B0C` / `#FFFFFF`）时组件不写内联颜色、只标 `data-look='default'`，由 CSS 按主题取色：深色主题下换成白身黑眼，否则黑球和背景几乎同色。代价是深色主题下特意选了墨黑也会显示成白色。
 - 动作由 `resolveMascotState()`（纯函数，`mascot-state.ts`）从现有信号推导，优先级：出错 / 等审批 → `alert`，工具执行 → `working`，流式 → `thinking`，刚完成 → `happy`（`useMascotState` 只对这一种保持 1.8s），心跳关掉 → `sleepy`，其余 `idle`。
-- 侧栏行没有当前会话的细粒度状态，只用 bot 自身字段拼：`heartbeat.lastError` → `alert`、`busy` → `working`、心跳关 → `sleepy`。原来那个 1.5px 状态圆点已被吉祥物取代。
+- 侧栏行没有当前会话的细粒度状态，只用 bot 自身字段拼：`heartbeat.lastError`（心跳关着时不算，见下）→ `alert`、`busy` → `working`、心跳关 → `sleepy`。原来那个 1.5px 状态圆点已被吉祥物取代。
+- 「出错」是现状不是历史：`lastError` 靠下一跳真醒成功才清，心跳关掉后这条清除路径不存在了。所以**读取方一律按 `lastError && heartbeat.enabled !== false` 判**（`enabled` 缺失的旧记录仍算出错）——侧栏 `botStatusSummary()` / 吉祥物如此，工作台 NOTAM 报警条、POWER 灯和「最近完成」也走同一口径（`WorkbenchAnalog.tsx` 的 `botHeartbeatError()`）。列表出口 `GET /api/bots` 另做了一道兜底：心跳关着的 bot 不再把 `lastError` 发出去（`presentHeartbeat()`，`routes/bots.mjs`），落盘记录和单 bot 接口原样不动，设置抽屉的「最近错误」仍读得到原文。存量记录里这类旧错误不少——开关的「切换即清错」是后来才加的，在那之前就关掉心跳的 bot 没有任何路径会清它，工作台的报警条曾因此永远不退。
 - 侧栏 24px 的尺寸（球径 14px）只够看出「在动」，眼睛动作演不出来，所以**状态靠文字讲**：行右侧那截小字由 `botStatusSummary()`（`bots-data.ts`）算，优先级 出错 > 在忙 > 睡了 > 上次醒来多久前 > 还没醒过，隔一分钟重算一次；`hover` 时让位给设置按钮。设计规范里「运行状态应保留文字」说的就是这件事。
 - 关掉动画（设置里的开关）或系统 `prefers-reduced-motion: reduce` 时，动画整体停住、停在初始姿态。
 - 输入框那只**默认安静**：只有 `mascotState === 'idle'` 时才可能散步，由 `useMascotStroll` 控制节奏（隔 20 秒走一轮 9 秒，其余时间站定），横向路线在 `mascot-stroll.css`（手写，播 1 次不是无限循环，末帧回到原点所以不会跳）。有状态（思考/干活/提醒/完成）时**不走路**，站定演那个状态。
@@ -178,9 +183,11 @@ bot 会话的标题就是 bot 的名字：`bot-session.mjs` 建会话时写 `tit
 
 ## 8. 测试
 
-- `tests/server/bots.test.mjs`：记录规范化、名字校验、心跳时间推进、`inspectBotWork` 的信号判定、心跳指令契约（固定头自进化授权 / 模板三分支：存在用模板、缺失回退种子、bot 重写后 `[报告]` 与不 commit 仍在场）、种子模板引导式（无场景化步骤）与播种不覆盖、`parseHeartbeatReport` 的首行契约、会话 id 前缀判定（`bot-` 算 bot 会话，`scheduled-` / 普通会话 / 空值不算）、`findBotBySessionId` 的正查与 `heartbeat.lastSessionId` 兜底。
+- `tests/server/bots.test.mjs`：记录规范化、名字校验、心跳时间推进、`inspectBotWork` 的信号判定、心跳指令契约（固定头自进化授权 / 派活半径含「调研」与 `--project`，bot 重写模板后仍在场 / 模板三分支：存在用模板、缺失回退种子、bot 重写后 `[报告]` 与不 commit 仍在场）、种子模板引导式（无场景化步骤；半径不进种子）与播种不覆盖、`parseHeartbeatReport` 的首行契约、会话 id 前缀判定（`bot-` 算 bot 会话，`scheduled-` / 普通会话 / 空值不算）、`findBotBySessionId` 的正查与 `heartbeat.lastSessionId` 兜底。
+- `tests/server/system-prompt.test.mjs`：`<bot_identity>` 的两个门——只给 bot 会话、且只在 quickforge-api skill 可用时渲染;普通会话即便开着 skill 也不注入。
+- `tests/server/bot-memory-read.test.mjs`：bot 会话注入自己的 `MEMORY.md`、不借用户全局记忆;`botIdentity` 标记由项目 `kind === 'bot'` 决定(普通项目为 `false`)。
 - `tests/server/agent-compaction.test.mjs`：`/clear` 的标题结局——普通会话复位成默认标题并留给下次提问生成；bot 会话（`bot-` 前缀）把标题写回 bot 名、`titleSource` 为 `manual`、存量被复位过的标题也一并修回，但查不到 bot 记录时保留现状；两种情况下 `titleGenerationId` 都照样自增。
-- `tests/server/bot-mascot.test.mjs`：吉祥物外观的归一化（默认值、大小写、部分合并、非法颜色退回、`animated` / `showOnComposer` 只认显式 `true`）与接口往返（POST/GET/列表都带 `mascot`，PATCH 只改一色不影响另一色、只改显示开关不重置动画）。
+- `tests/server/bot-mascot.test.mjs`：吉祥物外观的归一化（默认值、大小写、部分合并、非法颜色退回、`animated` / `showOnComposer` 只认显式 `true`）与接口往返（POST/GET/列表都带 `mascot`，PATCH 只改一色不影响另一色、只改显示开关不重置动画）；切换心跳开关清旧错误（两个方向都清、只改间隔不清）；列表出口对心跳关着的 bot 不再带出 `lastError`（心跳开着的照常带、两个 bot 各算各的、单 bot 接口原文不动）。
 - `tests/frontend/bot-mascot.test.ts`：状态映射优先级（纯函数）＋ 生成 CSS 的契约（6 状态 × 身体/左右眼关键帧、时长与几何数据一致、`prefers-reduced-motion` 与静态开关、弯月眼只在 `happy` 出现）＋ 组件用 CSS 变量换色 ＋ 溜达是单次动画而不是无限循环 ＋ 表情增强（豆豆眼几何、张望挂 `data-ambient`、八个符号的关键帧与绑定、关动画/减弱动效的降级）。
 - `tests/frontend/mascot-interactions.test.ts`：悬停 / 戳 / 连点转晕与东张西望的时机逻辑（纯控制器 + 假时钟：随机间隔 5~9s、一段 3.3s、悬停/点击立即打断、忙状态不张望）。
 - `tests/frontend/bot-mascot-composer-toggle.test.ts`：「在输入框上方显示」开关的接线契约（服务端默认值、前端类型、App 判据 `!== false`、弹窗里的开关与草稿默认值、三处开关共用 SwitchRow、双语文案）。

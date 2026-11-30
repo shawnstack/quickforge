@@ -14,6 +14,8 @@ import {
   listProjectSkillSummaries,
   skillSearchPaths,
   summarizeSkills,
+  withRequiredSkills,
+  withoutRequiredSkills,
 } from '../skills.mjs'
 
 function getProject(config, projectId) {
@@ -55,6 +57,8 @@ export async function handleSkillsApi(req, res, url) {
       // skills always, plus project enabled skills (including plugin
       // contributions) when a valid project is in scope. Mirrors the merge in
       // loadSkillToolContext / activeSkillsForContext (project overrides global).
+      // 强制启用的 skill 照常出现在这里：这是 AI 实际能用的清单（输入框「/」菜单同源），
+      // 「不显示」只针对设置页的技能开关列表。
       const project = projectId ? getProject(config, projectId) : null
       const workspaceRoot = await projectWorkspaceRoot(project?.id)
       const globalSkills = await loadSelectedGlobalSkills(selectedGlobalSkills(config))
@@ -71,7 +75,7 @@ export async function handleSkillsApi(req, res, url) {
     if (scope === 'global') {
       sendJson(res, 200, {
         scope: 'global',
-        skills: await listGlobalSkillSummaries(),
+        skills: withoutRequiredSkills(await listGlobalSkillSummaries()),
         selectedSkills: selectedGlobalSkills(config),
         searchPaths: skillSearchPaths.global,
       })
@@ -157,7 +161,9 @@ export async function handleSkillsApi(req, res, url) {
     const body = await readJsonBody(req)
     // 传入当前已启用的名单：此刻加载不到的技能（写到一半、被占用、插件停用）要被保住，
     // 否则保存任何一个勾选都会把它从配置里永久抹掉。
-    const selectedSkills = await filterKnownGlobalSkillNames(body?.selectedSkills, selectedGlobalSkills(config))
+    const selectedSkills = withRequiredSkills(
+      await filterKnownGlobalSkillNames(body?.selectedSkills, selectedGlobalSkills(config)),
+    )
     const updated = await atomicProjectConfigUpdate((cfg) => {
       cfg.globalSkills = selectedSkills
       return cfg

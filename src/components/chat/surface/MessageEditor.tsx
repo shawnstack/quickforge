@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- exports the MessageEditor component plus pure keyboard/limit helpers; the re-exported attachment loader is covered by tests. */
-import { memo, useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Loader2, Paperclip, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t, type AppTextKey } from '@/lib/i18n'
@@ -9,6 +9,10 @@ import { thinkingLevelLabel, toThinkingLevel } from '@/lib/thinking-levels'
 import type { Api, Attachment, Model, ThinkingLevel } from './ChatTypes'
 import { AttachmentTile } from './AttachmentTile'
 import { loadSurfaceAttachment } from './attachment-loader'
+import { isDesktopApp } from '@/lib/desktop-app'
+import { getDesktopPastedFilePaths } from '@/lib/desktop-file-bridge'
+import { canResolveWebPastedPaths, resolveWebPastedPaths } from '@/lib/web-pasted-file-paths'
+import { editedRange, expandPathBatches, splicePathBatches, type PathBatch } from './composer-path-chips'
 import { useComposerAttachments, useComposerText, type ComposerStore } from './composer-store'
 
 // Re-exported so the surface barrel keeps `loadSurfaceAttachment` on MessageEditor.
@@ -36,6 +40,19 @@ export const DEFAULT_MAX_FILES = 10
 export const DEFAULT_MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
 export const DEFAULT_ACCEPTED_TYPES =
   'image/*,application/pdf,.docx,.pptx,.xlsx,.xls,.txt,.md,.json,.xml,.html,.css,.js,.ts,.jsx,.tsx,.yml,.yaml'
+
+export { formatPastedFilePaths } from './composer-path-chips'
+
+/** 在当前选区插入路径文本，并返回新的光标位置。 */
+export function insertPastedText(textarea: HTMLTextAreaElement, text: string): string {
+  const start = textarea.selectionStart ?? textarea.value.length
+  const end = textarea.selectionEnd ?? start
+  const next = `${textarea.value.slice(0, start)}${text}${textarea.value.slice(end)}`
+  const cursor = start + text.length
+  textarea.value = next
+  textarea.setSelectionRange(cursor, cursor)
+  return next
+}
 
 /** Minimal keyboard-event shape so the decision logic is unit-testable. */
 export interface EditorKeyEventLike {
@@ -152,6 +169,7 @@ export interface MessageEditorProps {
    * （`模型 · 高`），真正的修改入口在模型弹层底部的滑杆里。
    */
   thinkingLevel?: ThinkingLevel
+  allowWebPathPaste?: boolean
   showAttachmentButton?: boolean
   showModelSelector?: boolean
   /**
@@ -236,9 +254,46 @@ const ComposerTextarea = memo(function ComposerTextarea({
   onSend?: (input: string, attachments: Attachment[]) => void
   onAbort?: () => void
   /** Paste belongs to the attachment pipeline, which the parent owns. */
-  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void
+  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>, insertPaths: (paths: string[]) => void) => void
 }) {
   const value = useComposerText(store)
+  const nextId = useRef(0)
+  const [projection, setProjection] = useState<{ text: string; canonical: string; batches: PathBatch[] } | null>(null)
+  // Metadata is disposable: an external store write (restore, clear, etc.)
+  // is already complete text and must never have old paths expanded into it.
+  const localValue = useRef<string | null>(null)
+  useLayoutEffect(() => store.subscribeText(() => {
+    if (localValue.current !== store.getText()) setProjection(null)
+  }), [store])
+  const current = projection?.canonical === value ? projection : null
+  const visible = current?.text ?? value
+  const batches = current?.batches ?? []
+
+  const commit = (text: string, groups: PathBatch[]) => {
+    const ranges: { start: number; end: number }[] = []
+    const canonical = expandPathBatches(text, groups, ranges)
+    setProjection(groups.length ? { text, canonical, batches: groups } : null)
+    localValue.current = canonical
+    store.setText(canonical, ranges)
+    localValue.current = null
+    onInput?.(canonical)
+  }
+
+  const insertPaths = (paths: string[]) => {
+    const textarea = textareaRef.current!
+    const { selectionStart: start, selectionEnd: end } = textarea
+    const batch = { id: ++nextId.current, at: start, paths: paths.map(path => ({ id: ++nextId.current, path })) }
+    const text = insertPastedText(textarea, '')
+    commit(text, splicePathBatches(batches, start, end, 0, batch))
+  }
+
+  const removePath = (batchId: number, pathId: number) => {
+    const groups = batches.map(batch => batch.id !== batchId ? batch : {
+      ...batch, paths: batch.paths.filter(item => item.id !== pathId),
+    }).filter(batch => batch.paths.length)
+    commit(visible, groups)
+    textareaRef.current?.focus()
+  }
   const hasAttachments = useComposerAttachments(store).length > 0
   const canSend = !!value.trim() || hasAttachments
 
@@ -258,15 +313,26 @@ const ComposerTextarea = memo(function ComposerTextarea({
   }
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-    // Single write: the store is the source of truth and the DOM already holds
-    // the typed value, so no state->DOM write-back is needed (the old path wrote
-    // textarea.value here and React wrote it again on commit).
     const next = event.currentTarget.value
-    store.setText(next)
-    onInput?.(next)
+    if (!current) {
+      store.setText(next)
+      onInput?.(next)
+      return
+    }
+    const { start, end, insertedLength } = editedRange(visible, next, event.currentTarget.selectionStart)
+    commit(next, splicePathBatches(batches, start, end, insertedLength))
   }
 
-  return (
+  return (<>
+    {batches.length > 0 && <div className="flex flex-wrap gap-1 px-4 pt-3">
+      {batches.flatMap(batch => batch.paths.map(({ id, path }) => (
+        <span key={id} className="quickforge-context-chip" title={path}>
+          <span className="quickforge-context-chip-label">{path.split(/[\\/]/).at(-1)}</span>
+          <button type="button" className="quickforge-context-chip-remove" disabled={readOnly}
+            aria-label={t('removeFileReference', { path })} onClick={() => removePath(batch.id, id)}>×</button>
+        </span>
+      )))}
+    </div>}
     <textarea
       ref={textareaRef}
       className="w-full resize-none overflow-y-auto bg-transparent p-4 text-foreground placeholder-muted-foreground outline-none"
@@ -275,14 +341,14 @@ const ComposerTextarea = memo(function ComposerTextarea({
       aria-label={t('composerInputLabel')}
       rows={1}
       style={textareaStyle}
-      value={value}
+      value={visible}
       readOnly={readOnly}
       aria-readonly={readOnly || undefined}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
-      onPaste={onPaste}
+      onPaste={event => onPaste(event, insertPaths)}
     />
-  )
+  </>)
 })
 
 /**
@@ -425,6 +491,7 @@ export function MessageEditor({
   isWaiting = false,
   currentModel,
   thinkingLevel,
+  allowWebPathPaste = false,
   showAttachmentButton = true,
   showModelSelector = true,
   leadingControls,
@@ -444,7 +511,19 @@ export function MessageEditor({
   onFilesChange,
   loadAttachmentFile = loadSurfaceAttachment,
 }: MessageEditorProps) {
-  const [processingFiles, setProcessingFiles] = useState(false)
+  const [processingBatches, setProcessingBatches] = useState(0)
+  const processingFiles = processingBatches > 0
+  const pasteRevision = useRef(0)
+  const invalidatePaste = useCallback(() => { pasteRevision.current++ }, [])
+  useLayoutEffect(() => {
+    const unsubscribeText = store.subscribeText(invalidatePaste)
+    const unsubscribeAttachments = store.subscribeAttachments(invalidatePaste)
+    return () => {
+      invalidatePaste()
+      unsubscribeText()
+      unsubscribeAttachments()
+    }
+  }, [store, allowWebPathPaste, composerReadOnly, composerControlsDisabled, invalidatePaste])
   const [isDragging, setIsDragging] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -490,7 +569,7 @@ export function MessageEditor({
    * used to provide.
    */
   const addFiles = useCallback(
-    async (files: File[]): Promise<void> => {
+    async (files: File[], stillCurrent?: () => boolean): Promise<void> => {
       if (files.length === 0) return
 
       const decision = filterFilesByLimits(files, store.getAttachments().length, maxFiles, maxFileSize)
@@ -504,13 +583,17 @@ export function MessageEditor({
       if (oversizedMessages.length > 0) void showAlert(oversizedMessages.join('\n'))
       if (decision.accepted.length === 0) return
 
-      setProcessingFiles(true)
+      setProcessingBatches((count) => count + 1)
       const newAttachments: Attachment[] = []
       for (const file of decision.accepted) {
         try {
           newAttachments.push(await loadAttachmentFile(file))
         } catch (error) {
-          void showAlert(t('composerFileFailed', { name: file.name, error: String(error) }))
+          if (!stillCurrent || stillCurrent()) void showAlert(t('composerFileFailed', { name: file.name, error: String(error) }))
+        }
+        if (stillCurrent && !stillCurrent()) {
+          setProcessingBatches((count) => count - 1)
+          return
         }
       }
       // The parses above may have outlived composer changes (deleted files,
@@ -525,28 +608,42 @@ export function MessageEditor({
         store.setAttachments(merged)
         onFilesChange?.(merged)
       }
-      setProcessingFiles(false)
+      setProcessingBatches((count) => count - 1)
     },
     [store, loadAttachmentFile, maxFiles, maxFileSize, onFilesChange],
   )
 
-  const handlePaste = async (event: ClipboardEvent<HTMLTextAreaElement>) => {
+  const handlePaste = async (event: ClipboardEvent<HTMLTextAreaElement>, insertPaths: (paths: string[]) => void) => {
     if (composerReadOnly) return
     const items = event.clipboardData?.items
     if (!items) return
 
-    const imageFiles: File[] = []
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i]
-      if (item.type.startsWith('image/')) {
-        const file = item.getAsFile()
-        if (file) imageFiles.push(file)
-      }
+    const textarea = event.currentTarget
+    const desktopPaths = isDesktopApp() && getDesktopPastedFilePaths(items)
+    if (desktopPaths) {
+      event.preventDefault()
+      insertPaths(desktopPaths)
+      return
     }
 
-    if (imageFiles.length > 0) {
+    // Clipboard items become unreadable once dispatch ends. Keep File objects, not the event.
+    const fileItems = Array.from(items).filter(item => item.kind === 'file')
+    const files = fileItems.map(item => item.getAsFile())
+    const images = files.filter((file, i): file is File => !!file && fileItems[i].type.startsWith('image/'))
+    if (allowWebPathPaste && !composerControlsDisabled && files.length && files.every((file): file is File => !!file?.name)
+      && canResolveWebPastedPaths()) {
       event.preventDefault()
-      await addFiles(imageFiles)
+      const revision = pasteRevision.current
+      const { value, selectionStart, selectionEnd } = textarea
+      const stillCurrent = () => pasteRevision.current === revision && textareaRef.current === textarea
+        && !textarea.readOnly && textarea.value === value && textarea.selectionStart === selectionStart && textarea.selectionEnd === selectionEnd
+      const paths = await resolveWebPastedPaths(files.map(file => file.name))
+      if (!stillCurrent()) return
+      if (paths) insertPaths(paths)
+      else await addFiles(images, stillCurrent)
+    } else if (images.length) {
+      event.preventDefault()
+      await addFiles(images)
     }
   }
 
@@ -600,6 +697,7 @@ export function MessageEditor({
     // card). Drag handlers stay on the wrapper so the whole composer reacts.
     <div
       className="qf-message-editor"
+      onPasteCapture={invalidatePaste}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}

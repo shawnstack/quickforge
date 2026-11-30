@@ -14,6 +14,27 @@ import {
 import { emitSessionEvent } from './agent-session-events.mjs'
 import { goalMetadataSummary } from './agent-goal-state.mjs'
 
+// Data-loss guard (candidate A): a session restored with only its tail holds
+// `messages.length === storedCount - unmaterializedPrefixCount`, and persisting
+// that array makes `messageStoragePlan` read it as a truncation and REPLACE
+// the stored rows — deleting the prefix. The transcript must be whole before
+// it is read here.
+//
+// The backfill itself lives in agent-session-lifecycle.mjs (it owns the
+// restore-time prefix bookkeeping), and that module already imports this one
+// for persistSession. To avoid a require cycle it is injected here once at
+// module load via configureTranscriptMaterializer.
+let materializeTranscript = null
+
+export function configureTranscriptMaterializer(fn) {
+  materializeTranscript = typeof fn === 'function' ? fn : null
+}
+
+function pendingPrefixCount(session) {
+  const value = session?.unmaterializedPrefixCount
+  return Number.isInteger(value) && value > 0 ? value : 0
+}
+
 function messageTimestampMs(message) {
   const timestamp = message?.timestamp
   if (typeof timestamp === 'number' && Number.isFinite(timestamp)) return timestamp
@@ -143,6 +164,7 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
         metadata: mergedMetadata,
         expectedRevision: session.persistedStorageRevision ?? existing?.revision ?? 0,
         forceMessagesReplace: options.forceMessagesReplace === true,
+        messagesBaseSeq: options.messagesBaseSeq ?? 0,
         canPersist: options.canPersist,
       })
       if (!saved) return null
@@ -162,6 +184,23 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
       clearPersistDegraded(session)
       return { ...saved, metadata: mergedMetadata }
     } catch (error) {
+      if (error?.errorCode === 'SESSION_TAIL_NEEDS_MATERIALIZE') {
+        // 存储层判定「这次写必须整表重写」，但内存里只有尾部。先把前缀读回来
+        // （物化），再以全量语义重试——绝不拿着尾部数组去 replace。物化失败
+        // 与守卫失败同口径：跳过这次持久化，下一次生命周期写入重试。
+        try {
+          if (!materializeTranscript) throw new Error('transcript materializer is not configured', { cause: error })
+          await materializeTranscript(session)
+        } catch (materializeError) {
+          logger.error(`Skipped persist for session ${sessionId}: the transcript prefix could not be materialized for a full rewrite`, materializeError, { sessionId })
+          return null
+        }
+        sessionData = { ...sessionData, messages: session.agent.state.messages }
+        options = { ...options, messagesBaseSeq: 0 }
+        attempt -= 1 // 这次没算一次 CAS 冲突；给它完整的三次机会
+        if (attempt < maxAttempts) continue
+        return null
+      }
       if (error?.errorCode !== 'SESSION_STATE_CONFLICT') throw error
       lastConflict = error
       const current = readSessionStateRecord(sessionId)
@@ -196,7 +235,42 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
  */
 async function persistSessionUnlocked(session, options = {}, diagnostics = null) {
   const { sessionId, agent, scope, projectId, source, title, titleSource, createdAt, lastModified: storedLastModified, status, startedAt, finishedAt, model, modelRef, thinkingLevel, accessMode, yoloMode, contextCompaction } = session
+  // Data-loss guard (candidate A). Only the tail is in memory: writing it as a
+  // whole would delete the stored prefix. Two ways this persist is safe without
+  // materializing first:
+  //   1. the caller handed a complete array in `options.messages` (rollback,
+  //      compaction, goal marker edits) — its intent is explicit;
+  //   2. the session is tail-only AND the caller did not force a replace — the
+  //      storage plan appends only the rows beyond the stored count and the
+  //      prefix is reconciled by COUNT, never read (see `messageStoragePlan`).
+  // Anything else still materializes the transcript first: no exception.
+  const tailOnly = pendingPrefixCount(session) > 0
+  // 尾部态能否直接追加，要先和库对账：内存末尾（`baseSeq + 内存条数`）必须
+  // ≥ 库里行数。库里更长（外部写过 / 并发改动）时内存那个「短」不是「没新增」，
+  // 盲目写会删掉库里多出来的行——这种情况必须先物化，走全量语义。
+  let canAppendTail = tailOnly && options.forceMessagesReplace !== true && !(options.messages instanceof Array)
+  if (canAppendTail) {
+    const inMemory = Array.isArray(agent.state.messages) ? agent.state.messages.length : 0
+    const memoryEnd = pendingPrefixCount(session) + inMemory
+    if (memoryEnd < storedMessagesState(sessionId).count) canAppendTail = false
+  }
+  if (tailOnly && !canAppendTail) {
+    try {
+      if (!materializeTranscript) throw new Error('transcript materializer is not configured')
+      await materializeTranscript(session)
+    } catch (error) {
+      // Could not make the transcript whole (backfill AND full read failed).
+      // Writing the partial array would destroy the stored prefix, so this
+      // persist is skipped; the next lifecycle persist retries.
+      logger.error(`Skipped persist for session ${sessionId}: the transcript prefix could not be materialized`, error, { sessionId })
+      return null
+    }
+  }
   const messages = options.messages ?? agent.state.messages
+  // 尾部态追加时把内存数组的绝对起点交给存储层：它据此只追加新增行，并把
+  // 「内存末尾 vs 库里行数」对账，而不是拿长度猜截断。物化过或本来就是全量
+  // 时为 0，存储层走旧语义。
+  const messagesBaseSeq = canAppendTail ? pendingPrefixCount(session) : 0
   const goalBody = options.goal === undefined ? session.goal || null : options.goal
 
   // Empty sessions are cleaned up — except when a goal exists: a goal (and the
@@ -318,7 +392,7 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
   try {
     const replacement = session.pendingMessageReplacement
     const saved = await persistAuthoritativeSessionState(session, sessionData, metadata,
-      replacement ? { ...options, forceMessagesReplace: true } : options)
+      replacement ? { ...options, forceMessagesReplace: true, messagesBaseSeq: 0 } : { ...options, messagesBaseSeq })
     if (!saved) return null
     if (replacement && session.pendingMessageReplacement === replacement && messages === agent.state.messages) {
       session.pendingMessageReplacement = null

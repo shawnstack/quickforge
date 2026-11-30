@@ -101,4 +101,34 @@ describe('bot memory is readable by the session that owns it', () => {
     expect(payload.globalMemory.content).toContain('GL0BAL-USER-9c1')
     expect(payload.globalMemory.source).toBe('~/.quickforge/memory/MEMORY.md')
   })
+
+  it('marks only the bot session with botIdentity, and the required skill makes the block render', async () => {
+    // 身份块「常驻 bot + 项目活派给子会话」原先只存在于心跳指令里：用户直接找 bot
+    // 聊项目问题时没有心跳，那一轮没有任何一句告诉它要派出去。标记由项目 kind 决定，
+    // 普通项目会话自己就在项目目录里，没有「派给子会话」这回事。
+    const botWorkspace = path.join(tmpDir, 'bot-identity-ws')
+    const userWorkspace = path.join(tmpDir, 'user-identity-ws')
+    await mkdir(botWorkspace, { recursive: true })
+    await mkdir(userWorkspace, { recursive: true })
+    await registerProjects([
+      botProject('bot-identity', botWorkspace),
+      { id: 'user-identity', name: 'user', path: userWorkspace, skills: [], commandDir: '' },
+    ])
+
+    const { buildInstructionsPayload } = await import('../../server/project-config.mjs')
+    const botPayload = await buildInstructionsPayload('bot-identity')
+    const userPayload = await buildInstructionsPayload('user-identity')
+
+    expect(botPayload.botIdentity).toBe(true)
+    expect(userPayload.botIdentity).toBe(false)
+
+    // quickforge-api 现在是强制启用的：配置里没勾它，bot 会话的技能清单里也有它
+    // （见 skills.mjs 的 requiredGlobalSkillNames）。所以「bot 标记为真就一定渲染出身份块」——
+    // 心跳固定头里那句「用 quickforge-api 派给子会话」终于不会指向一个不存在的技能。
+    // 渲染层「没有 skill 就不渲染」那条分支由 system-prompt.test.mjs 直接构造 skills 覆盖。
+    expect(botPayload.skills.map((skill) => skill.name)).toContain('quickforge-api')
+    const { composeSystemPrompt } = await import('../../server/system-prompt.mjs')
+    expect(composeSystemPrompt(botPayload)).toContain('<bot_identity>')
+    expect(composeSystemPrompt({ ...userPayload })).not.toContain('<bot_identity>')
+  })
 })

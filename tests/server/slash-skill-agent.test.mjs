@@ -256,6 +256,8 @@ describe('slash /skill, /agent, and /commit command state', () => {
     }
   })
 
+  // quickforge-api 是强制启用的（skills.mjs 的 requiredGlobalSkillNames），/skill 的
+  // 「已启用技能」清单走同一个按名单取技能的函数，所以下面每条清单里都有它。
   it('reports usage and enabled skills when /skill has no name', async () => {
     await enableGlobalSkill('skill-creator')
     const session = await createSession('slash-skill-usage')
@@ -265,14 +267,14 @@ describe('slash /skill, /agent, and /commit command state', () => {
       await runPrompt(session.sessionId, '/skill')
 
       const text = assistantText(lastAssistant(session))
-      expect(text).toBe('Usage: /skill <name> [task]\n\nEnabled skills: skill-creator.')
+      expect(text).toBe('Usage: /skill <name> [task]\n\nEnabled skills: skill-creator, quickforge-api.')
     } finally {
       const { destroyAgent } = await import('../../server/agent-manager.mjs')
       await destroyAgent(session.sessionId)
     }
   })
 
-  it('reports no enabled skills when the session has none selected', async () => {
+  it('reports only the required skill when the session has none selected', async () => {
     const session = await createSession('slash-skill-none')
 
     try {
@@ -280,12 +282,15 @@ describe('slash /skill, /agent, and /commit command state', () => {
       await runPrompt(session.sessionId, '/skill')
 
       const text = assistantText(lastAssistant(session))
-      expect(text).toBe('Usage: /skill <name> [task]\n\nNo skills are currently enabled.')
+      expect(text).toBe('Usage: /skill <name> [task]\n\nEnabled skills: quickforge-api.')
     } finally {
       const { destroyAgent } = await import('../../server/agent-manager.mjs')
       await destroyAgent(session.sessionId)
     }
   })
+
+  // enabledSkillsLine 的「No skills are currently enabled.」分支没动，但在真实会话里已经
+  // 走不到（强制的那个永远在）——不再为它造 mock，分支由函数本身保证。
 
   it('rejects /skill for an unknown or disabled skill', async () => {
     await enableGlobalSkill('skill-creator')
@@ -301,9 +306,28 @@ describe('slash /skill, /agent, and /commit command state', () => {
         '',
         'Usage: /skill <name> [task]',
         '',
-        'Enabled skills: skill-creator.',
+        'Enabled skills: skill-creator, quickforge-api.',
       ].join('\n'))
     } finally {
+      const { destroyAgent } = await import('../../server/agent-manager.mjs')
+      await destroyAgent(session.sessionId)
+    }
+  })
+
+  // 强制启用的 skill 在配置里没勾时，/skill 仍然认得它——这是 AI 触发它的入口之一。
+  // 判据：把 loadSelectedGlobalSkills 里的 appendRequiredSkillObjects 去掉，这条变红。
+  it('resolves /skill for the required skill even when it is not in the saved selection', async () => {
+    const session = await createSession('slash-skill-required')
+
+    try {
+      const { runPrompt } = await import('../../server/agent-manager.mjs')
+      await runPrompt(session.sessionId, '/skill quickforge-api check my context usage')
+
+      expect(session.activeCommandName).toBe('skill')
+      expect(session.activeCommandPrompt).toContain('quickforge-api')
+      expect(session.activeCommandPrompt).toContain('Task:\ncheck my context usage')
+    } finally {
+      MockAgent.instances.at(-1)?.resolvePrompt?.()
       const { destroyAgent } = await import('../../server/agent-manager.mjs')
       await destroyAgent(session.sessionId)
     }

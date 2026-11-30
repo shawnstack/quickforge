@@ -1,4 +1,5 @@
 import type { AgentMessage, AssistantMessage as AssistantMessageType, ToolCall, ToolResultMessage } from './ChatTypes'
+import { isBackgroundCommandMessage } from '../conversation-message-visibility'
 
 /**
  * Pure render projections for the self-hosted chat surface.
@@ -32,7 +33,8 @@ export type RenderableMessage = Extract<AgentMessage, { role: 'user' | 'user-wit
 
 /** True when a message gets its own row in the message list. */
 export function isRenderableMessage(message: AgentMessage): message is RenderableMessage {
-  return message.role === 'user' || message.role === 'user-with-attachments' || message.role === 'assistant'
+  return !isBackgroundCommandMessage(message)
+    && (message.role === 'user' || message.role === 'user-with-attachments' || message.role === 'assistant')
 }
 
 /**

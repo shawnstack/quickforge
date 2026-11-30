@@ -1035,6 +1035,9 @@ export function ChatPanelHost({
 
     const scrollBottomButton = createScrollToBottomButton({
       panel,
+      // 窗口不再覆盖尾部时（读者往回翻过页），点击不是滚 scrollHeight，而是
+      // 让 surface 重新钉回尾部窗口——滚动到渲染行的末尾会停在半截会话上。
+      returnToTail: () => surfaceRef.current?.returnToTail(),
       onJumpSettled: () => {
         // Only resume tail-following when the jump actually landed near the
         // bottom; anything else means the user redirected the scroll.

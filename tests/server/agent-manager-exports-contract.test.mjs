@@ -19,6 +19,7 @@ const EXPECTED_EXPORTS = [
   'continueSession',
   'createAgent',
   'destroyAgent',
+  'ensureFullyMaterialized', // C-3 candidate A: makes a tail-only restored transcript whole (routes/agent /messages gate)
   'followUpAgent',
   'getPendingAskForSession',
   'getSessionEventBus',

@@ -9,8 +9,9 @@ import { fmtHm, fmtSpan, pad } from './workbench-format'
 import './workbench-screensaver.css'
 
 /**
- * 工作台屏保：无操作到点后接管全屏，任意输入立即退出（预览模式只认点击与按键）。
- * 数据由工作台已有的轮询喂进来，屏保自己不发请求；设置页的缩略预览复用同一组件与样式。
+ * 经典屏保画面：用户在设置里把「待机画面」选成屏保时，无操作到点后由它接管全屏，任意输入立即退出
+ * （预览模式只认点击与按键）。数据由宿主从工作台同源的端点喂进来，屏保自己不发请求；
+ * 设置页的缩略预览复用同一组件与样式。外观参数只对这张画面有意义。
  */
 
 export type ScreensaverData = {
@@ -62,7 +63,7 @@ export function WorkbenchScreensaver({
 }: {
   settings: WorkbenchScreensaverSettings
   data: ScreensaverData
-  mode: 'idle' | 'preview'
+  mode: 'screensaver' | 'preview'
   embedded?: boolean
   onExit?: () => void
 }) {

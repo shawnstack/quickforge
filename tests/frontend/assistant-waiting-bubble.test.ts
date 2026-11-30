@@ -200,6 +200,36 @@ describe('waiting bubble rendering', () => {
     expect(children[children.length - 2].className).toContain('qf-user-message')
   })
 
+  it('does not treat a compaction summary or a heartbeat as the user turn the bubble waits on', () => {
+    // 会话尾部：用户问了 → 助手答了 → 一条心跳（或压缩摘要）。此刻并没有等待中的
+    // 回答：最后一条真实用户消息早已被答复。把系统行当成「刚发的用户消息」会让
+    // 气泡挂在心跳下面、永远等不到。
+    const heartbeat = {
+      role: 'user',
+      content: '[心跳] 你自己醒了一次',
+      timestamp: 5,
+      details: { quickforgeBotHeartbeat: { version: 1 } },
+    } as unknown as AgentMessage
+    expect(resolve([userMessage('q'), assistantMessage([{ type: 'text', text: 'a' }]), heartbeat])).toBe(-1)
+    expect(resolve([userMessage('q'), assistantMessage([{ type: 'text', text: 'a' }]), compactionMessage()])).toBe(-1)
+    // 旧数据（没有标记，只有正文前缀）同样不算。
+    expect(resolve([userMessage('q'), assistantMessage([{ type: 'text', text: 'a' }]), { role: 'user', content: '[心跳] 旧的', timestamp: 6 } as AgentMessage])).toBe(-1)
+  })
+
+  it('still waits right after a real user message that follows a heartbeat', () => {
+    // 心跳之后用户真的发了话：气泡必须出现在这条用户消息之后，而不是被心跳挡住。
+    const heartbeat = {
+      role: 'user',
+      content: '[心跳] 你自己醒了一次',
+      timestamp: 5,
+      details: { quickforgeBotHeartbeat: { version: 1 } },
+    } as unknown as AgentMessage
+    const messages = [userMessage('q'), assistantMessage([{ type: 'text', text: 'a' }]), heartbeat, userMessage('after wake')]
+    const waitingRow = resolve(messages)
+    // 渲染行：q(0) a(1) 心跳(2) 用户(3) → 气泡在索引 4。
+    expect(waitingRow).toBe(4)
+  })
+
   it('keeps both the compaction row and the bubble at the tail', () => {
     const messages = [userMessage('only'), compactionMessage()]
     act(() => {

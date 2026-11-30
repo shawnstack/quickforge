@@ -37,6 +37,11 @@ export function inferArtifactKind(path: string): ArtifactKind {
   return 'unknown'
 }
 
+// Presentations support an explicit open/download action, never an inline or live preview.
+export function isPresentationPath(path: string) {
+  return /\.pptx?$/i.test(path)
+}
+
 export function documentFormatFromPath(path: string): DocumentFormat | undefined {
   const kind = inferArtifactKind(path)
   if (kind === 'pdf' || kind === 'docx' || kind === 'excel') return kind
@@ -160,7 +165,7 @@ export function presentArtifacts(artifacts: AiTurnArtifact[]): PresentedArtifact
 // 输入是单次 `tool_execution_end` 的产物（不是全量消息列表），因此不存在
 // 「历史 vs 新产物」的歧义；多个候选时按 artifacts 时序取最后一个。
 export function findBestPreviewableArtifact(artifacts: AiTurnArtifact[]): PresentedArtifact | undefined {
-  const candidates = presentArtifacts(artifacts).filter((artifact) => artifact.preview && artifact.explicit)
+  const candidates = presentArtifacts(artifacts).filter((artifact) => artifact.preview && artifact.explicit && !isPresentationPath(artifact.path))
   if (candidates.length <= 1) return candidates[0]
   // 多个候选时，按各自最新的 toolCallId 在原始 artifacts 中的出现位置排序，取最新的。
   // toolCallId 出现越靠后 = 越新的工具调用，应优先自动预览。

@@ -14,7 +14,7 @@ import { MonacoDiffViewer } from './MonacoDiffViewer'
 import { countDiffLines } from './diff-line-counts'
 import { FileIcon } from './file-icon'
 import { openWorkspaceExternal } from './workspace-api'
-import { artifactFileName, isBrowserPreviewablePath, isDocumentPreviewablePath, presentArtifacts } from './artifact-preview-utils'
+import { artifactFileName, isBrowserPreviewablePath, isDocumentPreviewablePath, isPresentationPath, presentArtifacts } from './artifact-preview-utils'
 import { normalizeWorkspacePath } from './workspace-path-utils'
 import type { ReaderMode, ReaderTab } from './workspace-inspector-tabs'
 import type { GitFileDiffResponse, WorkspaceFileResponse } from './workspace-types'
@@ -306,7 +306,7 @@ export function WorkspaceOverview({ project, artifacts, changesCount, changedPat
                       <button
                         type="button"
                         className="min-w-0 flex-1 truncate text-left font-medium"
-                        onClick={() => canPreview ? onPreviewFile(path) : canViewDiff ? onSelectDiff(path) : onSelectFile(path)}
+                        onClick={() => canPreview || isPresentationPath(path) ? onPreviewFile(path) : canViewDiff ? onSelectDiff(path) : onSelectFile(path)}
                         title={path}
                       >
                         {artifact.title || artifactFileName(path)}

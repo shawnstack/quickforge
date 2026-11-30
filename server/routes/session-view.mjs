@@ -1,6 +1,7 @@
 import { sendJson, decodeSegment } from '../utils/response.mjs'
 import { getSessionState } from '../agent-manager.mjs'
-import { readSessionStateTail } from '../session-state-service.mjs'
+import { agentSessions } from '../agent-session-store.mjs'
+import { readSessionStateTail, readSessionMessageAt } from '../session-state-service.mjs'
 import { findSessionAttachment } from '../message-attachment-lookup.mjs'
 import { projectStateForClient, sessionAttachmentUrlFor } from '../client-attachments.mjs'
 import { sendMessageAttachment } from './message-attachments.mjs'
@@ -126,6 +127,31 @@ export async function handleSessionViewApi(req, res, url) {
     const error = new Error('Missing session ID')
     error.statusCode = 400
     throw error
+  }
+
+  if (action === 'messages') {
+    const seq = Number(parts[4])
+    if (parts[5] !== 'tool-result' || !Number.isInteger(seq) || seq < 0) {
+      const error = new Error('Not found')
+      error.statusCode = 404
+      throw error
+    }
+    const shell = agentSessions.get(sessionId)
+    const authoritative = shell?.agent?.state?.messages
+    let message = Array.isArray(authoritative) && seq < authoritative.length
+      ? authoritative[seq]
+      : readSessionMessageAt(sessionId, seq)?.message
+    if (!message || message.role !== 'toolResult' || !Array.isArray(message.content)) {
+      const error = new Error('Not a tool result')
+      error.statusCode = 404
+      throw error
+    }
+    const text = message.content
+      .filter((block) => block && typeof block === 'object' && block.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text)
+      .join('\n')
+    sendJson(res, 200, { seq, text })
+    return
   }
 
   if (action === 'attachments') {

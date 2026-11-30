@@ -65,6 +65,7 @@ export {
   destroyAgent,
   restoreAgent,
   syncSessionFromStorage,
+  ensureFullyMaterialized,
   listSessions,
   shutdown,
   resetStaleTaskStatuses,

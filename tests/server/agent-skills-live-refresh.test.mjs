@@ -7,6 +7,11 @@ import os from 'node:os'
 // 一轮需要一致的视图——错的是快照曾经永不更新，导致设置页开关之后，活跃会话
 // 的 activate_skill 枚举与 <available_skills> 目录停在创建时刻。现在每个轮界
 // （runPrompt / continueSession / goal 轮）都会用 refreshSessionRuntime 对账。
+//
+// `quickforge-api` 是强制启用的（skills.mjs 的 requiredGlobalSkillNames）：它不在这份
+// 对账里——名单怎么变它都在，所以下面凡是断言「完整枚举值」的地方都要把它算进去。
+const REQUIRED = ['quickforge-api']
+const withRequired = (...names) => [...names, ...REQUIRED]
 
 let tmpDir
 let workspaceDir
@@ -73,7 +78,8 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       model: { provider: 'mock', id: 'mock-model' },
       systemPrompt: '',
     })
-    expect(activateEnum(session)).toBeNull()
+    // 名单是空的，枚举里只有强制的那个。
+    expect(activateEnum(session)).toEqual(REQUIRED)
 
     await atomicProjectConfigUpdate((cfg) => {
       cfg.globalSkills = ['alpha-live']
@@ -81,8 +87,9 @@ describe('skill selection changes reach a live session at the turn boundary', ()
     })
     await refreshSessionRuntime(session)
 
-    expect(activateEnum(session)).toEqual(['alpha-live'])
+    expect(activateEnum(session)).toEqual(withRequired('alpha-live'))
     expect(session.agent.state.tools.some((tool) => tool.name === 'read_skill_resource')).toBe(true)
+    // 会话上记的仍是配置里的名单，强制并入发生在「按名单取技能」那一步，不写回名单。
     expect(session.globalSkillNames).toEqual(['alpha-live'])
   })
 
@@ -101,7 +108,7 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       model: { provider: 'mock', id: 'mock-model' },
       systemPrompt: '',
     })
-    expect(activateEnum(session)).toEqual(['alpha-live'])
+    expect(activateEnum(session)).toEqual(withRequired('alpha-live'))
 
     // Nothing changed: the reconciliation must not rebuild the tool set.
     const toolsBefore = session.agent.state.tools
@@ -113,7 +120,8 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       return cfg
     })
     await refreshSessionRuntime(session)
-    expect(activateEnum(session)).toBeNull()
+    // 取消勾选生效；强制的那个留下。
+    expect(activateEnum(session)).toEqual(REQUIRED)
     expect(session.globalSkillNames).toEqual([])
   })
 
@@ -132,7 +140,11 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       scope: 'global',
       model: { provider: 'mock', id: 'mock-model' },
     })
-    expect(session.agent.state.systemPrompt).not.toContain('<available_skills>')
+    // 名单为空时目录里仍有强制的那个——所以 <available_skills> 一定在，<continuity> 也是。
+    expect(session.agent.state.systemPrompt).toContain('<available_skills>')
+    expect(session.agent.state.systemPrompt).toContain('<name>quickforge-api</name>')
+    expect(session.agent.state.systemPrompt).toContain('<continuity>')
+    expect(session.agent.state.systemPrompt).not.toContain('alpha-live')
 
     await atomicProjectConfigUpdate((cfg) => {
       cfg.globalSkills = ['alpha-live']

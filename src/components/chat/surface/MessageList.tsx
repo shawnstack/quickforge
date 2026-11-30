@@ -10,6 +10,7 @@ import { CompactionMessage } from './CompactionMessage'
 import { isCompactionMessage } from './compaction-message'
 import { BotHeartbeatMessage } from './BotHeartbeatMessage'
 import { isBotHeartbeatMessage } from './bot-heartbeat-message'
+import { isBackgroundCommandMessage } from '../conversation-message-visibility'
 import { ContextCompactionStatusRow } from './ContextCompactionStatusRow'
 import { AssistantWaitingBubble } from './AssistantWaitingBubble'
 import { t } from '@/lib/i18n'
@@ -102,6 +103,7 @@ export function MessageList({ messages, messageIndexOffset = 0, tools, pendingTo
     const elements = listRef.current?.querySelectorAll<HTMLElement>(':scope > .qf-user-message, :scope > .qf-assistant-message')
     let ordinal = 0
     messages.forEach((message, index) => {
+      if (isBackgroundCommandMessage(message)) return
       if (message.role !== 'user' && message.role !== 'user-with-attachments' && message.role !== 'assistant') return
       const element = elements?.[ordinal++]
       if (!element) return

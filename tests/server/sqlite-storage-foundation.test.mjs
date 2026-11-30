@@ -167,10 +167,11 @@ describe('SQLite storage foundation', () => {
       'share_tokens',
     ])
 
-    // The 12 indexes declared by the migration list.
+    // The 13 indexes declared by the migration list.
     expect(indexes.map((row) => row.name)).toEqual([
       'idx_dreaming_runs_started',
       'idx_session_messages_session_id',
+      'idx_session_messages_turn_start',
       'idx_sessions_list',
       'idx_sessions_pinned',
       'idx_sessions_session_id',

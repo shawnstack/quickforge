@@ -80,7 +80,7 @@ Never archive an experience just because it is old. An unused procedure is not a
 
 ## Budget
 
-At most 5 notes written in this run, and each note at most 4000 characters. When you run out of budget, stop and leave the rest for the next run. Doing less well beats doing more badly.
+At most 5 notes written in this run. When you run out of budget, stop and leave the rest for the next run. Doing less well beats doing more badly.
 
 ## Reply
 

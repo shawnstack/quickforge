@@ -9,7 +9,7 @@
 1. **缓存只存定稿内容**：流式中的 Markdown / 数学预处理 / 代码高亮不写模块级内容缓存；`message_end` 之后才写一次。
 2. **流式帧只传一份完整消息**：`message_update` 在 SSE 边界收敛为单份 `message`，删掉 `assistantMessageEvent.partial` 副本。
 3. **浏览器消息体只含描述**：历史附件只带 `assetUrl`，字节按需从本机服务读取；只有小缩略图 `preview` 允许内联。
-4. **渲染窗口有界，滚动锚点优先**：只保留读者附近的行；数据层保持权威全量。
+4. **渲染窗口有界，滚动锚点优先**：只保留读者附近的行；数据层也按需——`state.messages` 是一段连续的滑动窗口（起点 `baseSeq` 可大于 0），更早的历史翻到顶才取（2026-11-27 起，见下文 §3）。
 5. **首屏只加载壳**：终端、模型运行时等重依赖不得进入首屏执行图。
 
 ## 2. 流式渲染
@@ -30,7 +30,7 @@
 - `loadMore()` 前移起点；超限时**前移终点**（丢弃视口下方较新的轮次），阅读位置不动。
 - `loadNewer()` 后移终点；超限时**前移起点**（丢弃视口上方较旧的轮次），`ChatSurface.loadNewerMessages` 用 `readScrollAnchor` / `anchoredScrollTop` 补偿滚动位置。
 - 轮次导航 `showMessageIndex` 仍以目标轮为中心、遵守同一上限。
-- `ServerAgent.state.messages` 保持全量；usage/todo/压缩标记/goal 标记等派生逻辑不需要改。
+- `ServerAgent.state.messages` **2026-11-27 起是按需的滑动窗口**：打开会话只带尾部，往上翻到顶才取更早一页（`prepend`），翻远了可从一端逐出（`evict`）；`baseSeq` 仍是唯一坐标，usage/todo/压缩标记/goal 标记等派生逻辑按绝对 seq 工作、不需要改。轮次导航与轨迹总览改读服务端的轮次索引（`GET /api/sessions/:id/turns`），不再依赖本地全量。旧的「首屏后后台补齐全量」已删除。
 
 ## 4. 会话快照缓存（已移除，2026-11-02）
 

@@ -28,6 +28,7 @@ const BASELINE_TABLES = [
 const BASELINE_INDEXES = [
   'idx_dreaming_runs_started',
   'idx_session_messages_session_id',
+  'idx_session_messages_turn_start',
   'idx_sessions_list',
   'idx_sessions_pinned',
   'idx_sessions_session_id',
@@ -155,7 +156,7 @@ describe('legacy SQLite auto-upgrade', () => {
     expect(Number(storage.prepare('PRAGMA auto_vacuum').get().auto_vacuum)).toBe(2)
 
     const backups = (await readdir(temporaryDirectory))
-      .filter((name) => name.startsWith('legacy-init.sqlite3.pre-v20-from-v12-') && name.endsWith('.bak'))
+      .filter((name) => name.startsWith(`legacy-init.sqlite3.pre-v${LATEST_SCHEMA_VERSION}-from-v12-`) && name.endsWith('.bak'))
     expect(backups).toHaveLength(1)
 
     const backup = new DatabaseSync(path.join(temporaryDirectory, backups[0]), { readOnly: true })

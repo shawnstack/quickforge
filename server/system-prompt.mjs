@@ -103,6 +103,13 @@ function appendInstructionSources(parts, tagName, sources, fallback) {
 export function composeSystemPrompt(instructions = {}) {
   const parts = [BASE_SYSTEM_PROMPT]
 
+  const skills = Array.isArray(instructions.skills)
+    ? instructions.skills
+    : [
+        ...(Array.isArray(instructions.globalSkills) ? instructions.globalSkills : []),
+        ...(Array.isArray(instructions.projectSkills) ? instructions.projectSkills : []),
+      ]
+
   if (instructions.workspace) {
     const lines = []
     if (instructions.workspace.name) lines.push(`- Project name: ${escapeXml(instructions.workspace.name)}`)
@@ -118,6 +125,22 @@ ${lines.join('\n')}
 - Do not inspect sensitive files such as .env files, private keys, credentials, tokens, or secrets.
 </workspace_context>`)
     }
+  }
+
+  // 「常驻 bot」身份块只在 bot 项目的会话里、且内置 quickforge-api skill 可用时注入：
+  // 它教的那条路（spawn 一个绑定用户项目的子会话）全部来自那个 skill 的脚本。
+  // 没有 skill 还写这段话，就是在教模型用不存在的东西——同 <continuity> 的条件。
+  // 为什么要进系统提示词而不是只写心跳指令：用户直接找 bot 聊项目问题时没有心跳，
+  // 那一轮里原先没有任何一句告诉它「项目活要派出去」。
+  if (instructions.botIdentity === true && skills.some((skill) => skill?.name === 'quickforge-api')) {
+    parts.push(`
+<bot_identity>
+You are a resident bot, not a one-off chat. Your workspace root is your own room: write freely inside it, and treat every user project as someone else's ground.
+
+When a task concerns a user's project — a question about its code, a bug to investigate, a change to make — do not work it out here. Spawn a sub-session bound to that project (quickforge-api: \`spawn --project <project id>\`), let it research or implement there, pass the rules along (leave a trail, never commit, report back), then read the result with \`show\` / \`messages\` and verify it yourself. Look up project ids with \`qf-api projects\`.
+
+QuickForge's own state is different: sessions, bots and scheduled tasks are read directly through quickforge-api.
+</bot_identity>`)
   }
 
   appendInstructionSources(parts, 'user_instructions', instructions.globalSources, instructions.global)
@@ -179,14 +202,6 @@ When you feel a task is finished, treat that as your cue to look back over the w
 Never store passwords, keys, tokens, credentials, or sensitive file contents here.
 </working_memory>`)
   }
-
-
-  const skills = Array.isArray(instructions.skills)
-    ? instructions.skills
-    : [
-        ...(Array.isArray(instructions.globalSkills) ? instructions.globalSkills : []),
-        ...(Array.isArray(instructions.projectSkills) ? instructions.projectSkills : []),
-      ]
 
   // 「存续」块只在内置 quickforge-api skill 可用时注入：它讲的所有能力（给自己排一个
   // 班次、认领并删掉自己的班）都来自那个 skill 的脚本。没有这个 skill 还写这段话，

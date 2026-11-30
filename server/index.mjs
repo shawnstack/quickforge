@@ -488,7 +488,7 @@ async function handleApi(req, res, url, requestContext = {}) {
   }
 
   // Project workspace inspector routes
-  if (pathname === '/api/workspace/children' || pathname === '/api/workspace/search' || pathname === '/api/workspace/mention-children' || pathname === '/api/workspace/file' || pathname === '/api/workspace/resolve-path' || pathname === '/api/workspace/open-external' || pathname.startsWith('/api/workspace/preview/')) {
+  if (pathname === '/api/workspace/children' || pathname === '/api/workspace/search' || pathname === '/api/workspace/mention-children' || pathname === '/api/workspace/file' || pathname === '/api/workspace/resolve-path' || pathname === '/api/workspace/open-external' || pathname === '/api/workspace/presentation-download' || pathname.startsWith('/api/workspace/preview/')) {
     await handleWorkspaceApi(req, res, url, requestContext)
     return
   }
@@ -541,7 +541,7 @@ async function handleApi(req, res, url, requestContext = {}) {
   }
 
   // System routes
-  if (pathname === '/api/system/restart' || pathname === '/api/system/network' || pathname === '/api/system/network-proxy' || pathname === '/api/system/network-proxy/refresh' || pathname === '/api/system/terminal-shell' || pathname === '/api/system/about' || pathname === '/api/system/update/check' || pathname === '/api/system/update') {
+  if (pathname === '/api/system/restart' || pathname === '/api/system/network' || pathname === '/api/system/network-proxy' || pathname === '/api/system/network-proxy/refresh' || pathname === '/api/system/terminal-shell' || pathname === '/api/system/about' || pathname === '/api/system/update/check' || pathname === '/api/system/update' || pathname === '/api/system/pasted-file-paths') {
     await handleSystemApi(req, res, url, {
       requestRestart,
       getPackageInfo: () => getPackageInfo(projectRoot),
@@ -558,6 +558,7 @@ async function handleApi(req, res, url, requestContext = {}) {
       refreshSystemProxy,
       host,
       port,
+      vitePort: isDev ? vitePort : undefined,
       remoteEnabled: host !== '127.0.0.1' && host !== 'localhost',
     })
     return

@@ -22,6 +22,13 @@ const defaultGlobalSkillNames = ['skill-creator', 'plugin-creator', 'quickforge-
 // 存在的全部意义就是「取消后不要重开」。以后再加默认 skill 时，在这里登记并
 // 升 marker 版本。
 const defaultSkillsIntroducedInV2 = ['quickforge-api']
+// 强制启用的内置 skill：不进技能页列表（用户看不到开关），也不受「已启用」名单控制——
+// 每次按名单取技能时都并进来。它不是用户偏好，而是产品能力：`<continuity>` 与
+// `<bot_identity>` 这两段提示词教的路（给自己排班、把项目活派给子会话）全在它的脚本里，
+// 而系统提示词是按「它在不在这份名单里」决定写不写的。名单一旦能被清空，那两段就成了
+// 教模型用不存在的东西，或者干脆消失。
+// 以后再加强制 skill 在这里登记；技能页列表与保存两条路都会自动跟上。
+const requiredGlobalSkillNames = ['quickforge-api']
 const defaultEntry = 'SKILL.md'
 const resourceDirs = ['scripts', 'references', 'assets', 'agents', 'eval-viewer']
 const maxResourceFiles = 200
@@ -312,6 +319,17 @@ function filterKnownNames(skillNames, skills, retainedNames) {
   return kept
 }
 
+// 强制启用的 skill 始终在场：名单里没有它也要并进来。用户级目录里的同名 skill
+// 仍按既有覆盖规则生效（loadGlobalSkills 已排好优先级），这里只负责「它一定被选中」。
+// `all` 必须是同一轮 loadGlobalSkills() 的结果——两次扫描之间用户可能正好改了文件。
+function appendRequiredSkillObjects(selected, all) {
+  const present = new Set(selected.map((skill) => skill.name))
+  const missing = requiredGlobalSkillNames.filter((name) => !present.has(name))
+  if (missing.length === 0) return selected
+  const byName = new Map(all.map((skill) => [skill.name, skill]))
+  return [...selected, ...missing.map((name) => byName.get(name)).filter(Boolean)]
+}
+
 function selectSkills(skillNames, skills) {
   const selected = normalizeSkillNames(skillNames)
   if (selected.length === 0) return []
@@ -390,6 +408,19 @@ export async function ensureDefaultGlobalSkills() {
   return true
 }
 
+// 名字层面的两个出口，给路由层用：列表隐藏谁、保存时必须留下谁。
+// 都只动名字，不碰加载——路由拿到的是摘要列表和字符串名单。
+export function withoutRequiredSkills(skills) {
+  const required = new Set(requiredGlobalSkillNames)
+  return (Array.isArray(skills) ? skills : []).filter((skill) => !required.has(normalizeSkillName(skill?.name)))
+}
+
+export function withRequiredSkills(selectedNames) {
+  const names = normalizeSkillNames(selectedNames)
+  const present = new Set(names)
+  return normalizeSkillNames([...names, ...requiredGlobalSkillNames.filter((name) => !present.has(name))])
+}
+
 export async function loadProjectSkills(workspaceRoot) {
   const pluginSkills = await loadPluginSkills(workspaceRoot)
   const projectSkills = await loadSkillsFromSources([
@@ -433,8 +464,10 @@ export async function filterKnownProjectSkillNames(skillNames, workspaceRoot, re
   return filterKnownNames(skillNames, await loadProjectSkills(workspaceRoot), retainedNames)
 }
 
+// 强制启用的 skill 在这里并入：无论调用方传的名单里有没有它，结果里都有。
 export async function loadSelectedGlobalSkills(skillNames) {
-  return selectSkills(skillNames, await loadGlobalSkills())
+  const skills = await loadGlobalSkills()
+  return appendRequiredSkillObjects(selectSkills(skillNames, skills), skills)
 }
 
 export async function loadSelectedProjectSkills(skillNames, workspaceRoot) {

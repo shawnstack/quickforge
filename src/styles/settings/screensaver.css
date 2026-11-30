@@ -1,5 +1,7 @@
 /* ------------------------------------------------------------------ */
-/* Workbench screensaver settings: live preview + parameter column */
+/* Idle screen settings (workbench standby or classic screensaver)      */
+/* Single column for the shared controls; a live thumbnail column when   */
+/* the screensaver picture is selected (its appearance params live here) */
 
 .quickforge-screensaver {
   padding: 0.875rem;
@@ -41,10 +43,6 @@
   font-size: 0.6875rem;
 }
 
-.quickforge-screensaver-fullpreview {
-  gap: 0.375rem;
-}
-
 .quickforge-screensaver-saved {
   color: var(--success);
   font-size: 0.6875rem;
@@ -55,6 +53,25 @@
   min-width: 0;
   flex-direction: column;
   gap: 0.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 40%, transparent) transparent;
+}
+
+.quickforge-screensaver-controls::-webkit-scrollbar {
+  width: 6px;
+}
+
+.quickforge-screensaver-controls::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.quickforge-screensaver-controls::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--muted-foreground) 34%, transparent);
+}
+
+.quickforge-screensaver-controls::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
 }
 
 .quickforge-screensaver-field {
@@ -184,6 +201,11 @@
   padding-top: 0.375rem;
 }
 
+/* Without a thumbnail column the full-screen button sits on its own row under the controls. */
+.quickforge-screensaver-actions--full {
+  padding-top: 0.625rem;
+}
+
 .quickforge-screensaver-actions .quickforge-settings-button,
 .quickforge-screensaver-fullpreview {
   min-height: 1.875rem;
@@ -196,29 +218,6 @@
 
 .quickforge-screensaver-actions .quickforge-settings-button:active {
   transform: scale(0.97);
-}
-
-/* 参数区在窄屏自己滚，滚动条沿用设置页的弱化配色而不是浏览器默认件。 */
-.quickforge-screensaver-controls {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 40%, transparent) transparent;
-}
-
-.quickforge-screensaver-controls::-webkit-scrollbar {
-  width: 6px;
-}
-
-.quickforge-screensaver-controls::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.quickforge-screensaver-controls::-webkit-scrollbar-thumb {
-  border-radius: 3px;
-  background: color-mix(in oklab, var(--muted-foreground) 34%, transparent);
-}
-
-.quickforge-screensaver-controls::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
 }
 
 @media (max-width: 900px) {

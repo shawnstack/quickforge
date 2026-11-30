@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { t } from '@/lib/i18n'
+import { t, getDateLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
   botStatusSummary,
@@ -19,26 +19,33 @@ import { fetchScheduledTasks } from '@/components/scheduled-tasks/scheduled-task
 import type { ScheduledTask } from '@/components/scheduled-tasks/scheduled-tasks-types'
 import { fetchTodayStats, formatTokenCount, type TodayStats } from '@/lib/workbench-today-stats'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
-import { useUIStore } from '@/stores/ui-store'
+import { useUIStore, type WorkbenchScreensaverMode } from '@/stores/ui-store'
 import {
   fetchOverallRunStats,
   fetchTodayCompletions,
   type Completion,
   type OverallRunStats,
 } from './workbench-analog-data'
+import { WorkbenchScreensaver, type ScreensaverData } from './WorkbenchScreensaver'
 import { fmtHm, fmtSpan, pad } from './workbench-format'
-import { WorkbenchTower } from './Workbench'
 import './workbench-analog.css'
 
 /**
- * 工作台 QF-08 硬件拟物视图。
+ * 工作台 v9「调度台」，工作台的主视图（设计稿 docs/design/workbench-redesign/workbench-v9-proposal.html）。
  *
- * 视觉蓝本：V1 拟物设计稿（拉丝金属 / 内凹 CRT / 翻页钟 / 指针仪表 / 机械计数器 / 纸质记录卡）。
- * 数据全部来自现成端点，不保留设计稿里的演示值：bot 心跳与定时任务的 nextRunAt 合并成待运行队列，
+ * 目标是长得像 QuickForge 自己的一个面板：背景吃全局底色、线条只有一种强度、文字轻量；
+ * 签名视觉只有三处——顶栏翻页钟、其下的跑道灯带、运行中文字自身的流光。
+ * 颜色 / 字体 / 圆角 / 动效时长全部取自 foundation.css 的 token，没有材质、没有恒暗屏。
+ *
+ * 数据全部来自现成端点，不保留设计稿里的演示值：bot 心跳与定时任务的 nextRunAt 合并成「接下来」，
  * 今日统计走 sessions-metadata 与 task-runs，异常来自 lastError 快照与到点未醒的会话内观察。
- * 文案沿用 v8 的中性口径（不使用出港 / 舰队隐喻），只保留设备铭牌上的英文仪器标签。
- * 本文件是独立 surface：class 全部以 qf-wba 前缀独占，不改写 v8 的 Workbench.tsx / workbench.css。
- * v8 仅在屏保模式下作为渲染器复用，不作为可选视图暴露。
+ * 「下一件」的进度环表示当前唤醒周期走过的比例；取不到上次唤醒时间就不画环，不编。
+ * 时间轴固定覆盖未来 6 小时，超出的是诚实的不画（列表里仍有）。
+ * class 全部以 qf-wb9 前缀独占。
+ *
+ * 呈现形态由 mode 决定：off 是手动打开；idle 是无操作到点后的待机；preview 是设置页发起的全屏预览。
+ * 待机不换底色，只做三件事：跑道灯带变成呼吸灯、隐藏鼠标、底部一行退出提示。待机的进入与退出
+ * 由 useWorkbenchScreensaver 统一负责，本组件只管手动打开时的 Esc / 关闭按钮。
  */
 
 const POLL_MS = 20_000
@@ -46,9 +53,9 @@ const TICK_MS = 1_000
 const MISSED_GRACE_MS = 90_000
 const ARRIVAL_CAP = 8
 const MISSED_CAP = 60
-const MATERIAL_KEY = 'qf-workbench-analog-material'
+/** 时间轴覆盖的时间窗：从现在起 6 小时。 */
+const TIMELINE_SPAN_MS = 6 * 3_600_000
 
-type Material = 'night' | 'day'
 type Flight = { key: string; at: number } & (
   | { kind: 'bot'; bot: BotSummary }
   | { kind: 'task'; task: ScheduledTask }
@@ -60,6 +67,7 @@ type Notam = { key: string; kind: 'error' | 'warn'; bot: BotSummary; name: strin
 type DrawerTarget = { kind: 'bot' | 'task'; id: string }
 type Toast = { id: number; tone: 'ok' | 'err' | 'info'; text: string }
 type Chip = { text: string; tone: 'ok' | 'err' | 'idle' | 'asleep' }
+type Running = { key: string; refId: string; kind: 'bot' | 'task' | 'session'; name: string; since: number }
 
 function dayLabel(ts: number, now: number): string {
   const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
@@ -97,6 +105,17 @@ function displayScope(scope: string): string {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? '' : s
 }
 
+/**
+ * 心跳关着的 bot 没有清除路径（错误要等下一跳真醒成功才清），它的 lastError 是历史不是现状：
+ * 侧栏 botStatusSummary 就这么判（cfeddc1d），这里的提醒条和「最近完成」必须用同一把尺子——
+ * 否则心跳关掉后报警从侧栏消失、却留在工作台上永远不退。
+ */
+function botHeartbeatError(bot: BotSummary): string | null {
+  const err = bot.heartbeat?.lastError
+  if (!err || bot.heartbeat?.enabled === false) return null
+  return err
+}
+
 function isBusy(bot: BotSummary): boolean {
   return Boolean(bot.busy || bot.status === 'running')
 }
@@ -115,6 +134,14 @@ function taskChip(task: ScheduledTask): Chip {
   return { text: t('wbWaiting'), tone: 'idle' }
 }
 
+function chipToneClass(tone: Chip['tone']): string {
+  if (tone === 'ok') return 'qf-wb9__dot--ok'
+  if (tone === 'err') return 'qf-wb9__dot--err'
+  if (tone === 'asleep') return 'qf-wb9__dot--asleep'
+  return 'qf-wb9__dot--idle'
+}
+
+/** 列表里的倒计时：不到一小时 MM:SS，以上 Hh Mm；过点加 + 号变红。 */
 function fmtLeft(ms: number | null): string {
   if (ms === null) return '—'
   if (ms <= 0) return `+${fmtSpan(ms)}`
@@ -123,74 +150,62 @@ function fmtLeft(ms: number | null): string {
   return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`
 }
 
-function readMaterial(): Material {
-  try { return localStorage.getItem(MATERIAL_KEY) === 'day' ? 'day' : 'night' } catch { return 'night' }
+/** 「下一件」的大号倒计时统一 HH:MM:SS，等宽字体才不跳动。 */
+function fmtClockLeft(ms: number | null): string {
+  if (ms === null) return '--:--:--'
+  return ms <= 0 ? `+${fmtSpan(ms)}` : fmtSpan(ms)
 }
+
+/** 「此刻」里的已跑时长。 */
+function fmtSince(since: number, now: number): string {
+  const s = Math.max(0, Math.floor((now - since) / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m`
+  return `${Math.floor(m / 60)}h ${pad(m % 60)}m`
+}
+
+function parseOr(value: string | null | undefined, fallback: number): number {
+  const parsed = value ? Date.parse(value) : Number.NaN
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+/**
+ * 进度环：当前唤醒周期走过的比例。周期 = 上次唤醒 → 下次唤醒；
+ * 上次唤醒缺失、或周期不成立（上次不早于下次）时返回 null，调用方画「—」。
+ */
+function cycleProgress(prevAt: string | null | undefined, nextAt: number, now: number): number | null {
+  const prev = prevAt ? Date.parse(prevAt) : Number.NaN
+  if (!Number.isFinite(prev) || prev >= nextAt) return null
+  return Math.max(0, Math.min(1, (now - prev) / (nextAt - prev)))
+}
+
+/** 时间轴刻度：窗口内每个整点一个，返回 0–100 的位置。 */
+function timelineTicks(now: number): { pct: number; label: string }[] {
+  const hour = 3_600_000
+  const first = Math.ceil((now + 1) / hour) * hour
+  const ticks: { pct: number; label: string }[] = []
+  for (let at = first; at <= now + TIMELINE_SPAN_MS; at += hour) {
+    ticks.push({ pct: ((at - now) / TIMELINE_SPAN_MS) * 100, label: fmtHm(at) })
+  }
+  return ticks
+}
+
+const RING_R = 36.6
+const RING_C = 2 * Math.PI * RING_R
 
 /** 翻页钟：数字变化时重新挂载该页，触发 CSS 翻页动画。 */
 function FlapClock({ now }: { now: number }) {
   const d = new Date(now)
   const text = `${pad(d.getHours())}${pad(d.getMinutes())}`
   return (
-    <div className="qf-wba__flapclock" aria-label={`${pad(d.getHours())}:${pad(d.getMinutes())}`}>
+    <div className="qf-wb9__flapclock" role="timer" aria-live="off" aria-label={`${pad(d.getHours())}:${pad(d.getMinutes())}`}>
       {text.split('').map((ch, i) => (
         <Fragment key={i}>
-          {i === 2 ? <span className="qf-wba__flap qf-wba__flap--colon"><span>:</span></span> : null}
-          <span key={`${i}-${ch}`} className="qf-wba__flap qf-wba__is-flip"><span>{ch}</span></span>
+          {i === 2 ? <span className="qf-wb9__flap qf-wb9__flap--colon"><span>:</span></span> : null}
+          <span key={`${i}-${ch}`} className="qf-wb9__flap"><span>{ch}</span></span>
         </Fragment>
       ))}
-    </div>
-  )
-}
-
-/** 机械数字滚筒：一位一个鼓轮。 */
-function Odo({ text }: { text: string }) {
-  return (
-    <div className="qf-wba__odo">
-      {text.split('').map((ch, i) => (
-        <span key={i} className={ch === '.' || ch === 'K' || ch === 'M' ? 'qf-wba__dot' : undefined}>{ch}</span>
-      ))}
-    </div>
-  )
-}
-
-function Gauge({ value }: { value: number | null }) {
-  const pct = value ?? 0
-  const angle = -120 + Math.max(0, Math.min(100, pct)) * 2.4
-  const ticks = Array.from({ length: 11 }, (_, i) => {
-    const a = ((-120 + i * 24) * Math.PI) / 180
-    const big = i % 5 === 0
-    const r1 = big ? 38 : 41
-    const r2 = 47
-    return {
-      x1: 60 + Math.sin(a) * r1,
-      y1: 60 - Math.cos(a) * r1,
-      x2: 60 + Math.sin(a) * r2,
-      y2: 60 - Math.cos(a) * r2,
-      big,
-    }
-  })
-  return (
-    <div className="qf-wba__gauge">
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        {ticks.map((tick, i) => (
-          <line
-            key={i}
-            x1={tick.x1.toFixed(1)} y1={tick.y1.toFixed(1)}
-            x2={tick.x2.toFixed(1)} y2={tick.y2.toFixed(1)}
-            stroke={tick.big ? '#7a6b4e' : '#a89f88'} strokeWidth={tick.big ? 1.8 : 1}
-          />
-        ))}
-        {value !== null ? (
-          <g style={{ transform: `rotate(${angle}deg)`, transformOrigin: '60px 60px', transition: 'transform 500ms cubic-bezier(.2,0,0,1)' }}>
-            <line x1="60" y1="62" x2="60" y2="24" stroke="#b1483a" strokeWidth="2.2" strokeLinecap="round" />
-          </g>
-        ) : null}
-        <circle cx="60" cy="60" r="5" fill="#8e8570" stroke="#4a4334" strokeWidth="1" />
-      </svg>
-      <div className={cn('qf-wba__gauge__value', value === null && 'qf-wba__is-empty')}>
-        {value === null ? '—' : <>{value}<small>%</small></>}
-      </div>
     </div>
   )
 }
@@ -210,7 +225,7 @@ function Switch({ checked, disabled, label, title, onChange }: {
       aria-label={label}
       title={title}
       disabled={disabled}
-      className={cn('qf-wba__switch', checked && 'qf-wba__is-on')}
+      className={cn('qf-wb9__switch', checked && 'qf-wb9__is-on')}
       onClick={() => onChange(!checked)}
     >
       <i />
@@ -218,10 +233,16 @@ function Switch({ checked, disabled, label, title, onChange }: {
   )
 }
 
-export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
-  const [material, setMaterial] = useState<Material>(readMaterial)
+/** WorkbenchAnalog 只管工作台自己的三种形态；经典屏保画面由 WorkbenchPortal 分叉给 ScreensaverHost。 */
+type WorkbenchMode = Exclude<WorkbenchScreensaverMode, 'screensaver'>
+
+export function WorkbenchAnalog({ mode = 'off', onClose }: {
+  mode?: WorkbenchMode
+  onClose: () => void
+}) {
   const [bots, setBots] = useState<BotSummary[] | null>(null)
   const [tasks, setTasks] = useState<ScheduledTask[] | null>(null)
+  const [sessions, setSessions] = useState<SessionSummary[] | null>(null)
   const [today, setToday] = useState<TodayStats | null>(null)
   const [overall, setOverall] = useState<OverallRunStats | null>(null)
   const [completions, setCompletions] = useState<Completion[]>([])
@@ -242,8 +263,11 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
   const [actionBusy, setActionBusy] = useState(false)
   const [entering, setEntering] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
+  const [sessionSince, setSessionSince] = useState<ReadonlyMap<string, number>>(() => new Map())
 
   const requestOpenSession = useUIStore((s) => s.requestOpenSession)
+  const drift = useUIStore((s) => s.workbenchScreensaver.drift)
+  const idleMinutes = useUIStore((s) => s.workbenchScreensaver.idleMinutes)
   const prevBotsRef = useRef(new Map<string, { busy: boolean; nextRunAt: string | null }>())
   const prevTasksRef = useRef(new Map<string, string | null>())
   const prevSessionsRef = useRef(new Map<string, boolean>())
@@ -274,7 +298,7 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
       if (prev?.busy && !busy) {
         newArrivals.push({
           key: `bot:${bot.id}:${at}`, kind: 'bot', refId: bot.id, name: bot.name, at,
-          ok: !bot.heartbeat?.lastError, note: bot.heartbeat?.lastError || bot.heartbeat?.lastIdleReason || '',
+          ok: !botHeartbeatError(bot), note: botHeartbeatError(bot) || bot.heartbeat?.lastIdleReason || '',
         })
       }
       if (prev?.nextRunAt && !busy && bot.heartbeat?.enabled) {
@@ -325,6 +349,24 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
     for (const id of prevTasksRef.current.keys()) if (!liveTasks.has(id)) prevTasksRef.current.delete(id)
     const liveSessions = new Set(nextSessions.map((x) => x.sessionId))
     for (const id of prevSessionsRef.current.keys()) if (!liveSessions.has(id)) prevSessionsRef.current.delete(id)
+    // 普通会话的「已跑时长」：第一次看到它在跑就记下时刻，之后不变；不在跑的移除。
+    setSessionSince((prevMap) => {
+      let nextMap: Map<string, number> | null = null
+      for (const session of nextSessions) {
+        if (session.status !== 'running') continue
+        if (botSessionIds.has(session.sessionId) || taskSessionIds.has(session.sessionId)) continue
+        if (prevMap.has(session.sessionId)) continue
+        nextMap = new Map(nextMap ?? prevMap)
+        nextMap.set(session.sessionId, at)
+      }
+      for (const id of prevMap.keys()) {
+        const live = nextSessions.some((s) => s.sessionId === id && s.status === 'running')
+        if (live) continue
+        nextMap = new Map(nextMap ?? prevMap)
+        nextMap.delete(id)
+      }
+      return nextMap ?? prevMap
+    })
   }, [])
 
   const load = useCallback(async () => {
@@ -342,6 +384,7 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
       if (requestId !== loadRequestRef.current) return
       setBots(nextBots)
       if (nextTasks) setTasks(nextTasks)
+      setSessions(nextSessions?.sessions ?? null)
       setToday(nextToday)
       setCompletions(nextCompletions)
       setOverall(nextOverall)
@@ -414,10 +457,18 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
   const botFlightCount = allFlights.filter((f) => f.kind === 'bot').length
   const taskFlightCount = allFlights.length - botFlightCount
 
+  // 时间轴只画落在窗口里的；超出 6 小时的在列表里仍有，这里诚实的不画。
+  const timelineDots = useMemo(() => {
+    return allFlights
+      .filter((flight) => flight.at >= now && flight.at <= now + TIMELINE_SPAN_MS)
+      .map((flight) => ({ key: flight.key, pct: ((flight.at - now) / TIMELINE_SPAN_MS) * 100, at: flight.at, isNext: flight.key === nextKey }))
+  }, [allFlights, nextKey, now])
+  const timelineTicksList = useMemo(() => timelineTicks(now), [now])
+
   const notams = useMemo(() => {
     const list: Notam[] = []
     for (const bot of bots ?? []) {
-      const err = bot.heartbeat?.lastError
+      const err = botHeartbeatError(bot)
       if (err) list.push({ key: `err:${bot.id}:${err}`, kind: 'error', bot, name: bot.name, text: err })
     }
     for (const item of missed) {
@@ -430,10 +481,8 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
     return list.filter((item) => !dismissed[item.key])
   }, [bots, missed, dismissed])
 
-  const hasError = notams.some((item) => item.kind === 'error')
-
   // 今日有定时任务运行就用今日口径；今日 0 次则退到全部历史运行的真实计数，
-  // 并在界面标明「累计」，既不把 0 次运行画成 0%，也不让表盘一直空着。
+  // 并在界面标明「累计」，既不把 0 次运行画成 0%，也不让这一格一直空着。
   const rateWindow = today?.taskRuns && today.taskSuccess != null
     ? { runs: today.taskRuns, success: today.taskSuccess, scope: 'today' as const }
     : overall && overall.runs && overall.success != null
@@ -443,7 +492,7 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
     ? Math.max(0, Math.min(100, Math.round((rateWindow.success / rateWindow.runs) * 100)))
     : null
 
-  // 纸卡 = 今日历史完成快照 + 打开工作台之后观察到的实时完成；同一会话实时事件优先。
+  // 最近完成 = 今日历史完成快照 + 打开工作台之后观察到的实时完成；同一会话实时事件优先。
   const displayArrivals = useMemo(() => {
     const merged = new Map<string, Arrival>()
     for (const item of completions) {
@@ -455,6 +504,26 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
     for (const item of arrivals) merged.set(item.refId, item)
     return [...merged.values()].sort((a, b) => b.at - a.at).slice(0, ARRIVAL_CAP)
   }, [arrivals, completions])
+
+  // 「此刻」：在跑的 bot、running 的任务、running 的普通会话（排除 bot / 任务自己的会话）。
+  const runningNow = useMemo<Running[]>(() => {
+    const list: Running[] = []
+    for (const bot of bots ?? []) {
+      if (isBusy(bot)) list.push({ key: `bot:${bot.id}`, refId: bot.id, kind: 'bot', name: bot.name, since: parseOr(bot.heartbeat?.lastWakeAt, now) })
+    }
+    for (const task of tasks ?? []) {
+      if (task.status === 'running') list.push({ key: `task:${task.id}`, refId: task.id, kind: 'task', name: task.title, since: parseOr(task.lastRunAt, now) })
+    }
+    if (sessions) {
+      const botSessionIds = new Set((bots ?? []).flatMap((b) => [b.sessionId, b.heartbeat?.lastSessionId]).filter((x): x is string => Boolean(x)))
+      const taskSessionIds = new Set((tasks ?? []).flatMap((task) => [task.lastSessionId, ...(task.runs ?? []).map((r) => r.sessionId)]).filter((x): x is string => Boolean(x)))
+      for (const session of sessions) {
+        if (session.status !== 'running' || botSessionIds.has(session.sessionId) || taskSessionIds.has(session.sessionId)) continue
+        list.push({ key: `session:${session.sessionId}`, refId: session.sessionId, kind: 'session', name: session.title || session.sessionId, since: sessionSince.get(session.sessionId) ?? now })
+      }
+    }
+    return list
+  }, [bots, tasks, sessions, sessionSince, now])
 
   const drawerBot = drawer?.kind === 'bot' ? (bots ?? []).find((b) => b.id === drawer.id) ?? null : null
   const drawerTask = drawer?.kind === 'task' ? (tasks ?? []).find((x) => x.id === drawer.id) ?? null : null
@@ -568,326 +637,397 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
   }, [drawer, onClose, query])
 
   const date = new Date(now)
+  const dateText = new Intl.DateTimeFormat(getDateLocale(), { month: 'long', day: 'numeric', weekday: 'long' }).format(date)
   const nextName = nextFlight ? (nextFlight.kind === 'bot' ? nextFlight.bot.name : nextFlight.task.title) : '—'
+  const nextKind = nextFlight
+    ? (nextFlight.kind === 'bot' ? t('wbKindHeartbeat') : t('wbKindTask'))
+    : ''
   const nextPlan = nextFlight
-    ? nextFlight.kind === 'bot'
-      ? `HEARTBEAT / ${intervalText(nextFlight.bot.heartbeat?.intervalMinutes ?? 60)}`
-      : scheduleTypeText(nextFlight.task.scheduleType)
+    ? (nextFlight.kind === 'bot'
+      ? `${t('wbIntervalLabel')} ${intervalText(nextFlight.bot.heartbeat?.intervalMinutes ?? 60)}`
+      : scheduleTypeText(nextFlight.task.scheduleType))
     : ''
   const nextScope = nextFlight
-    ? nextFlight.kind === 'bot'
-      ? (nextFlight.bot.projectId ?? '')
-      : (nextFlight.task.projectName ?? nextFlight.task.projectId ?? '')
+    ? (nextFlight.kind === 'bot'
+      ? displayScope(nextFlight.bot.projectId ?? '')
+      : displayScope(nextFlight.task.projectName ?? nextFlight.task.projectId ?? ''))
     : ''
-  const nextSub = nextFlight ? [displayScope(nextScope), nextPlan].filter(Boolean).join(' · ') : t('wbNoFlights')
+  const nextLast = nextFlight
+    ? (nextFlight.kind === 'bot'
+      ? (nextFlight.bot.heartbeat?.lastWakeAt ? `${t('wbLastWake')} ${dayLabel(Date.parse(nextFlight.bot.heartbeat.lastWakeAt), now)} ${fmtHm(Date.parse(nextFlight.bot.heartbeat.lastWakeAt))}` : '')
+      : (nextFlight.task.lastRunAt ? `${t('wbLastRun')} ${dayLabel(Date.parse(nextFlight.task.lastRunAt), now)} ${fmtHm(Date.parse(nextFlight.task.lastRunAt))}` : ''))
+    : ''
+  const nextMeta = [displayScope(nextScope), nextPlan, nextLast].filter(Boolean).join(' · ')
+  const nextProgress = nextFlight
+    ? cycleProgress(
+      nextFlight.kind === 'bot' ? nextFlight.bot.heartbeat?.lastWakeAt : nextFlight.task.lastRunAt,
+      nextFlight.at,
+      now,
+    )
+    : null
+  const nextIsOverdue = nextFlight ? nextFlight.at <= now : false
   const updatedTitle = lastLoadedAt ? `${t('wbUpdatedAt')} ${fmtHm(lastLoadedAt)}` : undefined
   const intervalOptions = drawerBot && ![5, 10, 15, 30, 60, 120, 180, 360, 720, 1440].includes(drawerBot.heartbeat.intervalMinutes)
     ? [drawerBot.heartbeat.intervalMinutes, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]
     : [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]
 
+  const standby = mode !== 'off'
+
   return (
-    <div ref={rootRef} className="qf-wba" data-material={material} role="dialog" aria-modal="true" aria-label={t('workbenchTitle')}>
-      {/* 控制台自视口顶部起铺满；材质切换并入铭牌控件，不设说明条 */}
+    <div
+      ref={rootRef}
+      className={cn('qf-wb9', standby && 'qf-wb9--standby')}
+      data-mode={standby ? mode : undefined}
+      data-drift={standby && drift ? 'on' : undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('workbenchTitle')}
+    >
+      <header className="qf-wb9__top">
+        <div className="qf-wb9__top__title">
+          <b>{t('workbenchTitle')}</b>
+          <span>{dateText}</span>
+        </div>
+        <FlapClock now={now} />
+        <span className="qf-wb9__mono qf-wb9__top__seconds">:{pad(date.getSeconds())}</span>
+        <div className="qf-wb9__top__right">
+          <button className={cn('qf-wb9__textbtn', refreshing && 'qf-wb9__is-spin')} type="button" onClick={requestRefresh} title={updatedTitle ?? t('wbRefresh')} aria-label={t('wbRefresh')}>
+            <RefreshIcon />
+            {t('wbRefresh')}
+          </button>
+          <button className="qf-wb9__iconbtn" type="button" onClick={onClose} aria-label={t('workbenchClose')} title={t('workbenchClose')}>
+            <CloseIcon />
+          </button>
+        </div>
+      </header>
 
-      <div className="qf-wba__unit qf-wba__rise">
-        <i className="qf-wba__screw qf-wba__screw--tl" /><i className="qf-wba__screw qf-wba__screw--tr" />
-        <i className="qf-wba__screw qf-wba__screw--bl" /><i className="qf-wba__screw qf-wba__screw--br" />
+      <div className="qf-wb9__runway" aria-hidden="true"><i /></div>
 
-        <header className="qf-wba__plate">
-          <div className="qf-wba__plate__mark">
-            <i />
-            <div className="qf-wba__plate__txt"><b>QUICKFORGE</b><span>OPERATIONS CONSOLE / MODEL QF-08</span></div>
-          </div>
-          <FlapClock now={now} />
-          <span className="qf-wba__plate__date">{date.getFullYear()} / {pad(date.getMonth() + 1)} / {pad(date.getDate())} · LOCAL</span>
-          <div className="qf-wba__plate__right">
-            <span className="qf-wba__power"><i className={cn('qf-wba__led', hasError && 'qf-wba__led--err', !hasError && 'qf-wba__led--amber', 'qf-wba__led--blink')} />POWER</span>
-            <button
-              className="qf-wba__metalbtn"
-              type="button"
-              aria-label={material === 'night' ? t('wbaMaterialDay') : t('wbaMaterialNight')}
-              title={material === 'night' ? t('wbaMaterialDay') : t('wbaMaterialNight')}
-              onClick={() => setMaterial((m) => {
-                const next = m === 'night' ? 'day' : 'night'
-                try { localStorage.setItem(MATERIAL_KEY, next) } catch { /* 存储不可用时仅本次生效 */ }
-                return next
-              })}
-            >◐</button>
-            <button className={cn('qf-wba__metalbtn', refreshing && 'qf-wba__is-spin')} type="button" onClick={requestRefresh} title={updatedTitle ?? t('wbRefresh')}>
-              ↻ {t('wbRefresh')}
-            </button>
-            <button className="qf-wba__metalbtn" type="button" onClick={onClose}>{t('workbenchClose')}</button>
-          </div>
-        </header>
-
+      <main className="qf-wb9__body">
         {notams.length ? (
-          <div className="qf-wba__notams">
+          <div className="qf-wb9__notices qf-wb9__col-main" role="status">
             {notams.map((item) => (
-              <div key={item.key} className={cn('qf-wba__notam', item.kind === 'error' && 'qf-wba__is-error')} role="status">
-                <span className="qf-wba__n-led"><i className={cn('qf-wba__led', item.kind === 'error' ? 'qf-wba__led--err' : 'qf-wba__led--amber', 'qf-wba__led--blink')} />NOTAM</span>
-                <span className="qf-wba__n-src" title={item.name}>{item.name}</span>
-                <span className="qf-wba__n-text" title={item.text}>{item.text}</span>
-                <span className="qf-wba__n-time qf-wba__mono">{fmtHm(now)}</span>
-                <span className="qf-wba__n-actions">
-                  <button className="qf-wba__metalbtn" type="button" onClick={() => void doWake(item.bot.id)}>{t('wbWakeRetry')}</button>
-                  <button className="qf-wba__metalbtn" type="button" onClick={() => void enterSession(item.bot)}>{t('wbOpenSession')}</button>
-                  <button className="qf-wba__metalbtn" type="button" onClick={() => setDismissed((d) => ({ ...d, [item.key]: true }))}>{t('wbDismiss')}</button>
+              <div key={item.key} className={cn('qf-wb9__notice', item.kind === 'warn' && 'qf-wb9__notice--warn')}>
+                <i aria-hidden="true" />
+                <b>{item.name}</b>
+                <span title={item.text}>{item.text}</span>
+                <span className="qf-wb9__notice__acts">
+                  <button type="button" onClick={() => void doWake(item.bot.id)}>{t('wbWakeRetry')}</button>
+                  <button type="button" onClick={() => void enterSession(item.bot)}>{t('wbOpenSession')}</button>
+                  <button type="button" onClick={() => setDismissed((d) => ({ ...d, [item.key]: true }))}>{t('wbDismiss')}</button>
                 </span>
               </div>
             ))}
           </div>
         ) : null}
 
-        <div className="qf-wba__deck">
-          <section className="qf-wba__module">
-            <div className="qf-wba__crt">
-              <div className="qf-wba__crt__head">
-                <span className="qf-wba__ch">NEXT EVENT</span>
-                <span className="qf-wba__live"><i />LIVE</span>
+        <section className="qf-wb9__card qf-wb9__col-main">
+          <div className="qf-wb9__card__head">
+            <h2>{t('wbDepartures')}</h2>
+            <span className="qf-wb9__hint">{t('wbDeparturesSub')}</span>
+            <span className="qf-wb9__mono qf-wb9__muted">{t('wbCountUnits', { count: allFlights.length })}</span>
+          </div>
+
+          {loadError ? (
+            <div className="qf-wb9__fallback" role="alert">
+              <span>{loadError}</span>
+              <button type="button" className="qf-wb9__btn" onClick={requestRefresh}>{t('wbRetry')}</button>
+            </div>
+          ) : null}
+
+          <div className={cn('qf-wb9__next', nextIsOverdue && 'qf-wb9__next--overdue')}>
+            <div className="qf-wb9__next__ring" aria-hidden="true">
+              {nextProgress !== null ? (
+                <svg viewBox="0 0 84 84">
+                  <circle className="qf-wb9__ring-track" cx="42" cy="42" r={RING_R} />
+                  <circle className="qf-wb9__ring-arc" cx="42" cy="42" r={RING_R} strokeDasharray={RING_C.toFixed(1)} strokeDashoffset={(RING_C * (1 - nextProgress)).toFixed(1)} />
+                </svg>
+              ) : null}
+              <b className="qf-wb9__mono">{nextProgress !== null ? `${Math.round(nextProgress * 100)}%` : '—'}</b>
+            </div>
+            <div className="qf-wb9__next__what">
+              <span className="qf-wb9__next__kind">{nextKind}</span>
+              <span className="qf-wb9__next__name" title={nextName}>{nextName}</span>
+              <span className="qf-wb9__next__meta" title={nextMeta}>{nextMeta || t('wbNoFlights')}</span>
+            </div>
+            <div className="qf-wb9__next__eta">
+              <b className="qf-wb9__mono">{nextFlight ? fmtClockLeft(nextFlight.at - now) : '--:--:--'}</b>
+              <span>{nextIsOverdue ? t('wbOverdueBy') : t('wbUntilWake')}</span>
+            </div>
+            <div className="qf-wb9__next__acts">
+              <button type="button" className="qf-wb9__nextbtn qf-wb9__nextbtn--primary" disabled={!nextFlight} onClick={() => nextFlight && openDrawer(nextFlight.kind === 'bot' ? { kind: 'bot', id: nextFlight.bot.id } : { kind: 'task', id: nextFlight.task.id })}>
+                {t('wbOpenDetailHint')}
+              </button>
+              {nextFlight?.kind === 'bot' ? (
+                <button type="button" className="qf-wb9__nextbtn" disabled={actionBusy || isBusy(nextFlight.bot)} onClick={() => void doWake(nextFlight.bot.id)}>{t('wbWakeNow')}</button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="qf-wb9__timeline" aria-hidden="true">
+            <div className="qf-wb9__timeline__line" />
+            {timelineTicksList.map((tick) => (
+              <div key={tick.label} className="qf-wb9__timeline__tick" style={{ left: `${tick.pct}%` }}>
+                <span className="qf-wb9__mono">{tick.label}</span>
               </div>
-              <div className="qf-wba__crt__hero">
-                <div>
-                  <span className="qf-wba__tag">◆ NEXT</span>
-                  <h1>{nextName} <small>{nextFlight ? (nextFlight.kind === 'bot' ? 'HEARTBEAT' : 'TASK') : '—'}</small></h1>
-                  <p>{nextSub}</p>
-                </div>
-                <div className="qf-wba__timer">
-                  <strong>{nextFlight ? fmtLeft(nextFlight.at - now) : '--:--'}</strong>
-                  <span>UNTIL WAKE</span>
-                </div>
-              </div>
-              <div className="qf-wba__runway">
-                <div className="qf-wba__line" />
-                {allFlights.slice(0, 4).map((flight, i) => (
-                  <Fragment key={flight.key}>
-                    <i style={{ left: `${Math.min(92, 5 + i * 23)}%` }} />
-                    <em style={{ left: `${Math.min(92, 5 + i * 23)}%` }}>{fmtHm(flight.at)}</em>
-                  </Fragment>
+            ))}
+            <div className="qf-wb9__timeline__now"><span className="qf-wb9__mono">{t('wbNowAt')} {fmtHm(now)}</span></div>
+            {timelineDots.map((dot) => {
+              const flight = allFlights.find((f) => f.key === dot.key)
+              const running = flight?.kind === 'bot' ? isBusy(flight.bot) : flight?.kind === 'task' ? flight.task.status === 'running' : false
+              return (
+                <i
+                  key={dot.key}
+                  className={cn('qf-wb9__timeline__dot', dot.isNext && 'qf-wb9__timeline__dot--next', running && 'qf-wb9__timeline__dot--running')}
+                  style={{ left: `${dot.pct}%` }}
+                  title={flight ? `${flight.kind === 'bot' ? flight.bot.name : flight.task.title} · ${fmtHm(dot.at)}` : undefined}
+                />
+              )
+            })}
+          </div>
+
+          <div className="qf-wb9__filterbar">
+            <div className="qf-wb9__seg" role="group" aria-label={t('wbDepartures')}>
+              {([['all', t('wbFilterAll'), allFlights.length], ['bot', t('wbFilterBots'), botFlightCount], ['task', t('wbFilterTasks'), taskFlightCount]] as const).map(([key, label, count]) => (
+                <button key={key} type="button" className={cn(filter === key && 'qf-wb9__is-on')} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                  {label} <small className="qf-wb9__mono">{count}</small>
+                </button>
+              ))}
+            </div>
+            <div className="qf-wb9__search">
+              <SearchIcon />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('wbSearch')} aria-label={t('wbSearch')} />
+              {query ? (
+                <button type="button" className="qf-wb9__search__clear" aria-label={t('wbClearSearch')} onClick={() => setQuery('')}><CloseIcon /></button>
+              ) : null}
+            </div>
+          </div>
+
+          <ul className="qf-wb9__queue" aria-busy={bots === null}>
+            <li className="qf-wb9__queue__head" aria-hidden="true">
+              <span>{t('wbColTime')}</span><span>{t('wbColFlight')}</span><span>{t('wbColStatus')}</span><span>{t('wbColCountdown')}</span>
+            </li>
+            {!loadError && bots === null
+              ? [0, 1, 2, 3].map((i) => <li key={i} className="qf-wb9__skrow" aria-hidden="true"><i /><i /><i /><i /></li>)
+              : null}
+            {!loadError && bots !== null && flights.length === 0
+              ? <li className="qf-wb9__empty">{bots.length === 0 && tasks?.length === 0 ? t('workbenchNoBots') : t('wbNoFlights')}</li>
+              : null}
+            {flights.map((flight) => {
+              const chip = flight.kind === 'bot' ? botChip(flight.bot) : taskChip(flight.task)
+              const name = flight.kind === 'bot' ? flight.bot.name : flight.task.title
+              const sub = flight.kind === 'bot'
+                ? [displayScope(flight.bot.projectId ?? ''), `HEARTBEAT / ${intervalText(flight.bot.heartbeat?.intervalMinutes ?? 60)}`].filter(Boolean).join(' · ')
+                : [displayScope(flight.task.projectName ?? flight.task.projectId ?? ''), scheduleTypeText(flight.task.scheduleType)].filter(Boolean).join(' · ')
+              const isNext = flight.key === nextKey
+              const running = chip.tone === 'ok'
+              return (
+                <li key={flight.key}>
+                  <button
+                    type="button"
+                    className={cn('qf-wb9__row', isNext && 'qf-wb9__row--next')}
+                    title={t('wbOpenDetailHint')}
+                    onClick={() => openDrawer(flight.kind === 'bot' ? { kind: 'bot', id: flight.bot.id } : { kind: 'task', id: flight.task.id })}
+                  >
+                    <span className="qf-wb9__mono qf-wb9__row__time">{running ? '—' : fmtHm(flight.at)}</span>
+                    <span className="qf-wb9__row__name">
+                      <i className={cn('qf-wb9__dot', isNext ? 'qf-wb9__dot--next' : chipToneClass(chip.tone))} aria-hidden="true" />
+                      <span>
+                        {name}
+                        <small className="qf-wb9__row__sub">{sub}</small>
+                      </span>
+                    </span>
+                    {running ? <span className="qf-wb9__running">{t('wbRunning')}</span> : <span className="qf-wb9__row__state">{chip.text}</span>}
+                    <span className={cn('qf-wb9__mono qf-wb9__row__eta', flight.at <= now && !running && 'qf-wb9__row__eta--overdue')}>
+                      {running ? fmtSince(parseOr(flight.kind === 'bot' ? flight.bot.heartbeat?.lastWakeAt : flight.task.lastRunAt, now), now) : fmtLeft(flight.at - now)}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        <div className="qf-wb9__side">
+          <section className="qf-wb9__card">
+            <div className="qf-wb9__card__head">
+              <h2>{t('wbNow')}</h2>
+              <span className="qf-wb9__mono qf-wb9__muted">{t('wbRunningCount', { count: runningNow.length })}</span>
+            </div>
+            {runningNow.length === 0 ? <p className="qf-wb9__empty">{t('wbNowEmpty')}</p> : (
+              <div className="qf-wb9__stack">
+                {runningNow.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className="qf-wb9__itemrow"
+                    onClick={() => {
+                      if (item.kind === 'session') { requestOpenSession(item.refId, { skipMetadataPrecheck: true }); onClose() }
+                      else openDrawer({ kind: item.kind, id: item.refId })
+                    }}
+                  >
+                    <span className="qf-wb9__running">{t('wbRunning')}</span>
+                    <span className="qf-wb9__itemrow__name">{item.name}</span>
+                    <span className="qf-wb9__itemrow__kind">{item.kind === 'bot' ? t('wbKindHeartbeat') : item.kind === 'task' ? t('wbKindTask') : t('wbKindSession')}</span>
+                    <span className="qf-wb9__mono qf-wb9__muted">{fmtSince(item.since, now)}</span>
+                  </button>
                 ))}
               </div>
-              <div className="qf-wba__crt__tools">
-                <div className="qf-wba__switchbar" role="group" aria-label={t('wbDepartures')}>
-                  {([['all', t('wbFilterAll'), allFlights.length], ['bot', t('wbFilterBots'), botFlightCount], ['task', t('wbFilterTasks'), taskFlightCount]] as const).map(([key, label, count]) => (
-                    <button key={key} type="button" className={cn(filter === key && 'qf-wba__is-on')} onClick={() => setFilter(key)}>
-                      {label} {count}
-                    </button>
-                  ))}
-                </div>
-                <div className="qf-wba__search">
-                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${t('wbSearch')}`} aria-label={t('wbSearch')} />
-                  <button className={cn('qf-wba__clear', query && 'qf-wba__is-on')} type="button" aria-label={t('wbClearSearch')} onClick={() => setQuery('')}>×</button>
-                </div>
-              </div>
-              <div className="qf-wba__rowhead"><span>{t('wbColTime')}</span><span>{t('wbColFlight')}</span><span>{t('wbColStatus')}</span><span>ETA</span></div>
-              <ul className="qf-wba__rows" aria-busy={bots === null}>
-                {loadError ? (
-                  <li className="qf-wba__fallback" role="alert">
-                    <span>{loadError}</span>
-                    <button className="qf-wba__crtbtn" type="button" onClick={requestRefresh}>{t('wbRetry')}</button>
-                  </li>
-                ) : null}
-                {!loadError && bots === null
-                  ? [0, 1, 2, 3].map((i) => <li key={i} className="qf-wba__skrow"><i /><i /><i /><i /></li>)
-                  : null}
-                {!loadError && bots !== null && flights.length === 0
-                  ? <li className="qf-wba__f-empty">{bots.length === 0 ? t('workbenchNoBots') : t('wbNoFlights')}</li>
-                  : null}
-                {flights.map((flight) => {
-                  const chip = flight.kind === 'bot' ? botChip(flight.bot) : taskChip(flight.task)
-                  const name = flight.kind === 'bot' ? flight.bot.name : flight.task.title
-                  const sub = flight.kind === 'bot' ? (flight.bot.projectId ?? flight.bot.id) : (flight.task.projectName ?? flight.task.projectId ?? flight.task.id)
-                  const isNext = flight.key === nextKey
-                  return (
-                    <li key={flight.key}>
-                      <button
-                        type="button"
-                        className={cn('qf-wba__frow', 'qf-wba__rise', isNext && 'qf-wba__is-next')}
-                        title={t('wbOpenDetailHint')}
-                        onClick={() => openDrawer(flight.kind === 'bot' ? { kind: 'bot', id: flight.bot.id } : { kind: 'task', id: flight.task.id })}
-                      >
-                        <span className="qf-wba__f-time">{fmtHm(flight.at)}</span>
-                        <span style={{ minWidth: 0 }}>
-                          <span className="qf-wba__f-name">
-                            <i className={cn('qf-wba__f-dot', chip.tone === 'err' && 'qf-wba__f-dot--err', isNext && 'qf-wba__f-dot--amber')} />
-                            <span>{name}</span>
-                          </span>
-                          <span className="qf-wba__f-scope">{[displayScope(sub), flight.kind === 'bot' ? `HEARTBEAT / ${intervalText(flight.bot.heartbeat?.intervalMinutes ?? 60)}` : scheduleTypeText(flight.task.scheduleType)].filter(Boolean).join(' · ')}</span>
-                        </span>
-                        <span className="qf-wba__f-state">{chip.text}</span>
-                        <span className={cn('qf-wba__f-count', isNext && 'qf-wba__f-count--next')}>{fmtLeft(flight.at - now)}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              <div className="qf-wba__crt__foot">
-                <button
-                  className="qf-wba__crtbtn"
-                  type="button"
-                  disabled={!nextFlight}
-                  onClick={() => nextFlight && openDrawer(nextFlight.kind === 'bot' ? { kind: 'bot', id: nextFlight.bot.id } : { kind: 'task', id: nextFlight.task.id })}
-                >
-                  ▸ {t('wbOpenDetailHint')}
-                </button>
-                <button
-                  className="qf-wba__crtbtn"
-                  type="button"
-                  disabled={!nextFlight || nextFlight.kind !== 'bot'}
-                  onClick={() => nextFlight?.kind === 'bot' && void doWake(nextFlight.bot.id)}
-                >
-                  ⚡ {t('wbWakeNow')}
-                </button>
+            )}
+          </section>
+
+          <section className="qf-wb9__card">
+            <div className="qf-wb9__card__head">
+              <h2>{t('wbToday')}</h2>
+              <span className="qf-wb9__hint" title={rateWindow?.scope === 'all' ? t('wbaRateAllHint') : t('wbTodayTasksHint')}>
+                {rateWindow?.scope === 'all' ? t('wbaRateAll') : t('wbTodayTasksHint')}
+              </span>
+            </div>
+            <div className="qf-wb9__stats">
+              <div className="qf-wb9__stat"><b className="qf-wb9__mono">{today?.sessions != null ? String(today.sessions) : '—'}</b><span>{t('wbTodaySessions')}</span></div>
+              <div className="qf-wb9__stat"><b className="qf-wb9__mono">{today?.tokens != null ? formatTokenCount(today.tokens) : '—'}</b><span>{t('wbTodayTokens')}</span></div>
+              <div className="qf-wb9__stat" title={rateWindow ? `${rateWindow.success} / ${rateWindow.runs}` : undefined}>
+                <b className="qf-wb9__mono">{successRate !== null ? `${successRate}%` : '—'}</b>
+                <span>{rateWindow ? `${t('wbTodayTasks')} ${rateWindow.success} / ${rateWindow.runs}` : t('wbTodayTasks')}</span>
               </div>
             </div>
           </section>
 
-          <aside className="qf-wba__module">
-            <div className="qf-wba__gaugebox">
-              <div title={rateWindow?.scope === 'all' ? t('wbaRateAllHint') : t('wbTodayTasksHint')}>
-                <Gauge value={successRate} />
-                <div className="qf-wba__gauge__cap">SUCCESS RATE</div>
-              </div>
-              <div className="qf-wba__gauge__side">
-                <div className="qf-wba__g-label">
-                  {rateWindow?.scope === 'all' ? `ALL RUNS / ${t('wbaRateAll')}` : `TODAY / ${t('wbToday')}`}
-                </div>
-                <div className="qf-wba__g-sub">{rateWindow ? `${rateWindow.success} / ${rateWindow.runs} RUNS` : '0 RUNS'}</div>
-              </div>
+          <section className="qf-wb9__card">
+            <div className="qf-wb9__card__head">
+              <h2>{t('wbArrivals')}</h2>
+              <span className="qf-wb9__hint">{t('wbSinceObserved')}</span>
             </div>
-            <div className="qf-wba__counters">
-              <div className="qf-wba__counter"><div className="qf-wba__c-label">SESSIONS</div><Odo text={today?.sessions != null ? String(today.sessions) : '—'} /></div>
-              <div className="qf-wba__counter"><div className="qf-wba__c-label">TOKENS</div><Odo text={today?.tokens != null ? formatTokenCount(today.tokens) : '—'} /></div>
-              <div className="qf-wba__counter"><div className="qf-wba__c-label">RUNS</div><Odo text={today?.taskRuns != null ? String(today.taskRuns) : '—'} /></div>
-            </div>
+            {displayArrivals.length === 0 ? <p className="qf-wb9__empty">{t('wbaArrivalsEmpty')}</p> : (
+              <div className="qf-wb9__stack">
+                {displayArrivals.map((item) => (
+                  <button key={item.key} type="button" className="qf-wb9__itemrow" onClick={() => openArrival(item)} title={item.note || undefined}>
+                    <i className={cn('qf-wb9__dot', item.ok ? 'qf-wb9__dot--ok' : 'qf-wb9__dot--err')} aria-hidden="true" />
+                    <span className="qf-wb9__itemrow__name">{item.name}</span>
+                    <span className="qf-wb9__mono qf-wb9__muted">{fmtHm(item.at)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
 
-            <div className="qf-wba__papers">
-              <div className="qf-wba__paper">
-                <h3>{t('wbArrivals')} <em>TODAY</em></h3>
-                <div className="qf-wba__paper__rows">
-                  {displayArrivals.length === 0
-                    ? <div className="qf-wba__p-empty">{t('wbaArrivalsEmpty')}</div>
-                    : displayArrivals.map((item) => (
-                      <button key={item.key} className="qf-wba__p-row" type="button" onClick={() => openArrival(item)} title={item.note || ''}>
-                        <i className={cn('qf-wba__p-mark', !item.ok && 'qf-wba__p-mark--err')} />
-                        <span className="qf-wba__p-name">{item.name}</span>
-                        <span className="qf-wba__p-meta">{fmtHm(item.at)}</span>
-                      </button>
-                    ))}
-                </div>
-              </div>
-              <div className="qf-wba__paper">
-                <h3>{t('wbFleet')} <em>ROSTER {String((bots ?? []).length).padStart(2, '0')}</em></h3>
-                <div className="qf-wba__paper__rows">
-                  {(bots ?? []).length === 0
-                    ? <div className="qf-wba__p-empty">{t('workbenchNoBots')}</div>
-                    : (bots ?? []).map((bot) => {
-                      const chip = botChip(bot)
-                      return (
-                        <button key={bot.id} className="qf-wba__p-row" type="button" onClick={() => openDrawer({ kind: 'bot', id: bot.id })} title={t('wbOpenDetailHint')}>
-                          <i className={cn('qf-wba__p-mark', chip.tone === 'err' && 'qf-wba__p-mark--err', (chip.tone === 'idle' || chip.tone === 'asleep') && 'qf-wba__p-mark--idle')} />
-                          <span className="qf-wba__p-name">{bot.name}</span>
-                          <span className="qf-wba__p-meta">{chip.text}</span>
-                        </button>
-                      )
-                    })}
-                </div>
-              </div>
+          <section className="qf-wb9__card">
+            <div className="qf-wb9__card__head">
+              <h2>{t('wbFleet')}</h2>
+              <span className="qf-wb9__mono qf-wb9__muted">{t('wbCountUnits', { count: (bots ?? []).length })}</span>
             </div>
-          </aside>
+            {(bots ?? []).length === 0 ? <p className="qf-wb9__empty">{t('workbenchNoBots')}</p> : (
+              <div className="qf-wb9__stack">
+                {(bots ?? []).map((bot) => {
+                  const chip = botChip(bot)
+                  return (
+                    <button key={bot.id} type="button" className="qf-wb9__itemrow" onClick={() => openDrawer({ kind: 'bot', id: bot.id })} title={t('wbOpenDetailHint')}>
+                      <i className={cn('qf-wb9__dot', chipToneClass(chip.tone))} aria-hidden="true" />
+                      <span className="qf-wb9__itemrow__name">{bot.name}</span>
+                      {chip.tone === 'ok' ? <span className="qf-wb9__running">{chip.text}</span> : <span className={cn('qf-wb9__itemrow__state', chip.tone === 'err' && 'qf-wb9__itemrow__state--err')}>{chip.text}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
         </div>
-      </div>
+      </main>
 
-      <div className={cn('qf-wba__scrim', drawer && 'qf-wba__is-on')} onClick={() => setDrawer(null)} />
+      {standby ? (
+        <p className="qf-wb9__standby-hint">
+          {mode === 'idle' ? t('ssExitHint', { minutes: idleMinutes }) : t('ssPreviewExitHint')}
+        </p>
+      ) : null}
+
+      <div className={cn('qf-wb9__scrim', drawer && 'qf-wb9__is-on')} onClick={() => setDrawer(null)} />
       <aside
         ref={drawerRef}
-        className={cn('qf-wba__drawer', drawer && 'qf-wba__is-on')}
+        className={cn('qf-wb9__drawer', drawer && 'qf-wb9__is-on')}
         inert={drawer ? undefined : true}
         aria-hidden={!drawer}
         role="region"
         aria-label={drawerBot?.name ?? drawerTask?.title ?? ''}
       >
-        <i className="qf-wba__screw qf-wba__screw--tl" /><i className="qf-wba__screw qf-wba__screw--tr" />
-        <i className="qf-wba__screw qf-wba__screw--bl" /><i className="qf-wba__screw qf-wba__screw--br" />
-        <div className="qf-wba__drawer__inner">
-          <div className="qf-wba__clip" />
-          <div className="qf-wba__drawer__top">
-            <div style={{ minWidth: 0 }}>
-              <h3>{drawerBot?.name ?? drawerTask?.title ?? '—'}</h3>
-              <p>{drawerBot ? `${drawerBot.id} / BOT HEARTBEAT` : drawerTask ? `${drawerTask.id} / SCHEDULED TASK` : '—'}</p>
-            </div>
-            <button ref={drawerCloseRef} className="qf-wba__iconbtn" type="button" style={{ marginLeft: 'auto' }} aria-label={t('workbenchClose')} onClick={() => setDrawer(null)}>×</button>
+        <div className="qf-wb9__drawer__head">
+          <div style={{ minWidth: 0 }}>
+            <h3>{drawerBot?.name ?? drawerTask?.title ?? '—'}</h3>
+            <p>{drawerBot ? `${t('wbKindHeartbeat')} · ${intervalText(drawerBot.heartbeat?.intervalMinutes ?? 60)}` : drawerTask ? `${t('wbKindTask')} · ${scheduleTypeText(drawerTask.scheduleType)}` : '—'}</p>
           </div>
+          <button ref={drawerCloseRef} className="qf-wb9__iconbtn" type="button" style={{ marginLeft: 'auto' }} aria-label={t('workbenchClose')} onClick={() => setDrawer(null)}><CloseIcon /></button>
+        </div>
+        <div className="qf-wb9__drawer__body">
           {drawerBot ? (
             <>
-              <dl className="qf-wba__kv">
+              <dl className="qf-wb9__dl">
                 <dt>{t('wbColStatus')}</dt><dd>{botChip(drawerBot).text}</dd>
-                <dt>{t('wbNextWake')}</dt><dd>{drawerBot.heartbeat?.nextRunAt ? `${dayLabel(Date.parse(drawerBot.heartbeat.nextRunAt), now)} ${fmtHm(Date.parse(drawerBot.heartbeat.nextRunAt))}` : '—'}</dd>
-                <dt>{t('wbLastWake')}</dt><dd>{drawerBot.heartbeat?.lastWakeAt ? `${dayLabel(Date.parse(drawerBot.heartbeat.lastWakeAt), now)} ${fmtHm(Date.parse(drawerBot.heartbeat.lastWakeAt))}` : '—'}</dd>
+                <dt>{t('wbNextWake')}</dt><dd className="qf-wb9__mono">{drawerBot.heartbeat?.nextRunAt ? `${dayLabel(Date.parse(drawerBot.heartbeat.nextRunAt), now)} ${fmtHm(Date.parse(drawerBot.heartbeat.nextRunAt))}` : '—'}</dd>
+                <dt>{t('wbLastWake')}</dt><dd className="qf-wb9__mono">{drawerBot.heartbeat?.lastWakeAt ? `${dayLabel(Date.parse(drawerBot.heartbeat.lastWakeAt), now)} ${fmtHm(Date.parse(drawerBot.heartbeat.lastWakeAt))}` : '—'}</dd>
                 <dt>{t('wbInterval')}</dt><dd>{intervalText(drawerBot.heartbeat?.intervalMinutes ?? 60)}</dd>
                 <dt>{t('wbLastIdle')}</dt><dd>{drawerBot.heartbeat?.lastIdleReason || '—'}</dd>
-                <dt>{t('wbLastError')}</dt><dd className={drawerBot.heartbeat?.lastError ? 'qf-wba__kv-err' : undefined}>{drawerBot.heartbeat?.lastError || '—'}</dd>
+                <dt>{t('wbLastError')}</dt><dd className={drawerBot.heartbeat?.lastError ? 'qf-wb9__dl__err' : undefined}>{drawerBot.heartbeat?.lastError || '—'}</dd>
               </dl>
-              <div className="qf-wba__paper-sect">
-                <h4>{t('wbHeartbeat')} / CONTROLS</h4>
-                <div className="qf-wba__ctl">
+              <div className="qf-wb9__sect">
+                <h4>{t('wbHeartbeat')}</h4>
+                <div className="qf-wb9__ctl">
                   <span>{t('wbEnableHeartbeat')}</span>
                   <Switch checked={drawerBot.heartbeat?.enabled !== false} disabled={actionBusy} label={t('wbEnableHeartbeat')} onChange={(next) => void doPatch(drawerBot, { enabled: next })} />
                 </div>
-                <div className="qf-wba__ctl">
+                <div className="qf-wb9__ctl">
                   <span>{t('wbIntervalLabel')}</span>
                   <select value={drawerBot.heartbeat?.intervalMinutes ?? 60} disabled={actionBusy} aria-label={t('wbIntervalLabel')} onChange={(e) => void doPatch(drawerBot, { intervalMinutes: Number(e.target.value) })}>
                     {intervalOptions.map((m) => <option key={m} value={m}>{intervalText(m)}</option>)}
                   </select>
                 </div>
-                <div className="qf-wba__ctl">
+                <div className="qf-wb9__ctl">
                   <span title={t('wbAlwaysWakeHint')}>{t('wbAlwaysWake')}</span>
                   <Switch checked={drawerBot.heartbeat?.alwaysWake === true} disabled={actionBusy} label={t('wbAlwaysWake')} title={t('wbAlwaysWakeHint')} onChange={(next) => void doPatch(drawerBot, { alwaysWake: next })} />
                 </div>
               </div>
-              <div className="qf-wba__paper-sect">
-                <h4>{t('wbInbox')} / NOTE</h4>
-                <textarea className="qf-wba__textarea" rows={2} value={inbox} placeholder={t('wbInboxPlaceholder')} aria-label={t('wbInbox')} onChange={(e) => setInbox(e.target.value)} />
-                <button className="qf-wba__pbtn" type="button" disabled={actionBusy || !inbox.trim()} onClick={() => void doFeed(drawerBot)}>{t('wbFeed')}</button>
+              <div className="qf-wb9__sect">
+                <h4>{t('wbInbox')}</h4>
+                <textarea className="qf-wb9__textarea" rows={2} value={inbox} placeholder={t('wbInboxPlaceholder')} aria-label={t('wbInbox')} onChange={(e) => setInbox(e.target.value)} />
+                <button className="qf-wb9__btn" type="button" disabled={actionBusy || !inbox.trim()} onClick={() => void doFeed(drawerBot)}>{t('wbFeed')}</button>
               </div>
-              <div className="qf-wba__paper-sect">
-                <h4>{t('wbMemory')} · MEMORY.md</h4>
+              <div className="qf-wb9__sect">
+                <h4>{t('wbMemory')}</h4>
                 <p>{memory === null ? t('wbLoading') : (memory.content.slice(0, 220) || t('wbMemoryEmpty'))}</p>
               </div>
-              <div className="qf-wba__paper-sect">
-                <h4>{t('wbGoal')} / LAST RUN</h4>
+              <div className="qf-wb9__sect">
+                <h4>{t('wbGoal')}</h4>
                 <p>{goal === null ? t('wbLoading') : (goal.objective || goal.status || t('wbGoalNone'))}</p>
               </div>
             </>
           ) : drawerTask ? (
             <>
-              <dl className="qf-wba__kv">
+              <dl className="qf-wb9__dl">
                 <dt>{t('wbSchedule')}</dt><dd>{scheduleTypeText(drawerTask.scheduleType)}</dd>
                 <dt>{t('wbScheduleRule')}</dt><dd>{drawerTask.scheduleType === 'cron' ? (drawerTask.cronExpression || drawerTask.scheduleRule) : drawerTask.scheduleRule}</dd>
                 <dt>{t('wbColStatus')}</dt><dd>{taskChip(drawerTask).text}</dd>
-                <dt>{t('wbNextWake')}</dt><dd>{drawerTask.nextRunAt ? `${dayLabel(Date.parse(drawerTask.nextRunAt), now)} ${fmtHm(Date.parse(drawerTask.nextRunAt))}` : '—'}</dd>
-                <dt>{t('wbLastRun')}</dt><dd>{drawerTask.lastRunAt ? `${dayLabel(Date.parse(drawerTask.lastRunAt), now)} ${fmtHm(Date.parse(drawerTask.lastRunAt))}` : '—'}</dd>
+                <dt>{t('wbNextWake')}</dt><dd className="qf-wb9__mono">{drawerTask.nextRunAt ? `${dayLabel(Date.parse(drawerTask.nextRunAt), now)} ${fmtHm(Date.parse(drawerTask.nextRunAt))}` : '—'}</dd>
+                <dt>{t('wbLastRun')}</dt><dd className="qf-wb9__mono">{drawerTask.lastRunAt ? `${dayLabel(Date.parse(drawerTask.lastRunAt), now)} ${fmtHm(Date.parse(drawerTask.lastRunAt))}` : '—'}</dd>
               </dl>
-              <div className="qf-wba__paper-sect">
-                <h4>{t('wbRecentRuns')} / LAST RUN</h4>
+              <div className="qf-wb9__sect">
+                <h4>{t('wbRecentRuns')}</h4>
                 {(drawerTask.runs ?? []).length === 0
                   ? <p>{t('wbArrivalsEmpty')}</p>
                   : (drawerTask.runs ?? []).slice(0, 4).map((run) => (
-                    <p key={run.id}>{fmtHm(Date.parse(run.startedAt))} · {run.status === 'running' ? t('wbRunning') : run.status === 'success' ? t('wbRunSuccess') : t('wbRunFailed')}{run.errorMessage ? ` · ${run.errorMessage}` : ''}</p>
+                    <p key={run.id} className="qf-wb9__mono">{fmtHm(Date.parse(run.startedAt))} · {run.status === 'running' ? t('wbRunning') : run.status === 'success' ? t('wbRunSuccess') : t('wbRunFailed')}{run.errorMessage ? ` · ${run.errorMessage}` : ''}</p>
                   ))}
               </div>
             </>
           ) : null}
         </div>
-        <div className="qf-wba__drawer__acts">
+        <div className="qf-wb9__drawer__acts">
           {drawerBot ? (
             <>
-              <button className="qf-wba__pbtn" type="button" disabled={actionBusy || isBusy(drawerBot)} onClick={() => void doWake(drawerBot.id)}>{t('wbWakeNow')}</button>
-              <button className="qf-wba__pbtn" type="button" disabled={entering} onClick={() => void enterSession(drawerBot)}>{t('wbOpenChat')}</button>
-              <button className="qf-wba__pbtn" type="button" onClick={() => void doOpenFolder(drawerBot)}>{t('wbOpenFolder')}</button>
+              <button className="qf-wb9__btn qf-wb9__btn--primary" type="button" disabled={actionBusy || isBusy(drawerBot)} onClick={() => void doWake(drawerBot.id)}>{t('wbWakeNow')}</button>
+              <button className="qf-wb9__btn" type="button" disabled={entering} onClick={() => void enterSession(drawerBot)}>{t('wbOpenChat')}</button>
+              <button className="qf-wb9__btn" type="button" onClick={() => void doOpenFolder(drawerBot)}>{t('wbOpenFolder')}</button>
             </>
           ) : drawerTask ? (
             <button
-              className="qf-wba__pbtn"
+              className="qf-wb9__btn qf-wb9__btn--primary"
               type="button"
               disabled={!drawerTask.lastSessionId}
               onClick={() => {
@@ -902,9 +1042,9 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
         </div>
       </aside>
 
-      <div className="qf-wba__toasts" role="status">
+      <div className="qf-wb9__toasts" role="status">
         {toasts.map((toast) => (
-          <div key={toast.id} className={cn('qf-wba__toast', `qf-wba__toast--${toast.tone}`)} title={t('wbDismiss')} onClick={() => setToasts((list) => list.filter((item) => item.id !== toast.id))}>
+          <div key={toast.id} className={cn('qf-wb9__toast', `qf-wb9__toast--${toast.tone}`)} title={t('wbDismiss')} onClick={() => setToasts((list) => list.filter((item) => item.id !== toast.id))}>
             {toast.text}
           </div>
         ))}
@@ -913,15 +1053,109 @@ export function WorkbenchAnalog({ onClose }: { onClose: () => void }) {
   )
 }
 
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
+    </svg>
+  )
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+    </svg>
+  )
+}
+
 /**
- * 工作台入口：QF-08 拟物视图是唯一的工作台视图，不提供旧版切换。
- * 屏保模式仍交给 v8 渲染器（仅内部复用，不作为可选视图暴露），既有屏保能力不回归。
- * 对外签名与 ConversationHeader 的调用保持一致。
+ * 屏保画面的全屏宿主：只负责喂数据，画面由 WorkbenchScreensaver 自己画。
+ * 数据走工作台同源的端点（bot 心跳、定时任务、今日统计），屏保自己不发别的请求。
+ * 取数序号与工作台同理：轮询自重叠或页面挂起后恢复时，旧响应一个 state 都不许写。
+ */
+function ScreensaverHost({ mode, onClose }: { mode: 'screensaver' | 'preview'; onClose: () => void }) {
+  const settings = useUIStore((s) => s.workbenchScreensaver)
+  const [data, setData] = useState<ScreensaverData | null>(null)
+  const loadRequestRef = useRef(0)
+
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      const requestId = ++loadRequestRef.current
+      const now = Date.now()
+      try {
+        const [bots, tasks, today] = await Promise.all([
+          fetchBots(),
+          fetchScheduledTasks().catch(() => null),
+          fetchTodayStats(),
+        ])
+        // 旧响应（已被更新的 load 抢先）：一个 state 都不许写。
+        if (!alive || requestId !== loadRequestRef.current) return
+        const schedule: ScreensaverData['schedule'] = []
+        for (const bot of bots) {
+          const at = bot.heartbeat?.enabled && bot.heartbeat.nextRunAt ? Date.parse(bot.heartbeat.nextRunAt) : Number.NaN
+          if (Number.isFinite(at)) schedule.push({ key: `bot:${bot.id}`, name: bot.name, at })
+        }
+        for (const task of tasks ?? []) {
+          if (task.status === 'paused' || task.status === 'completed') continue
+          const at = task.nextRunAt ? Date.parse(task.nextRunAt) : Number.NaN
+          if (Number.isFinite(at)) schedule.push({ key: `task:${task.id}`, name: task.title, at })
+        }
+        schedule.sort((a, b) => a.at - b.at)
+        setData({
+          now: Date.now(),
+          schedule,
+          running: [
+            ...bots.filter(isBusy).map((bot) => ({ key: `bot:${bot.id}`, name: bot.name, since: parseOr(bot.heartbeat?.lastWakeAt, now) })),
+            ...(tasks ?? []).filter((task) => task.status === 'running').map((task) => ({ key: `task:${task.id}`, name: task.title, since: parseOr(task.lastRunAt, now) })),
+          ],
+          today,
+          fleet: bots.map((bot) => ({ key: bot.id, name: bot.name, tone: botChip(bot).tone })),
+          errors: bots.filter((bot) => botHeartbeatError(bot)).length,
+        })
+      } catch {
+        // 单次取数失败保留上一帧画面，下一轮轮询再试。
+      }
+    }
+    const tick = window.setInterval(() => setData((prev) => (prev ? { ...prev, now: Date.now() } : prev)), TICK_MS)
+    const poll = window.setInterval(() => void load(), POLL_MS)
+    void load()
+    return () => {
+      alive = false
+      window.clearInterval(tick)
+      window.clearInterval(poll)
+    }
+  }, [])
+
+  // 数据没到之前不渲染空画面：屏保入场要么是完整的一帧，要么先不出现（与工作台加载骨架不同，屏保没有「加载中」版式）。
+  if (!data) return null
+  return <WorkbenchScreensaver settings={settings} data={data} mode={mode} onExit={onClose} />
+}
+
+/**
+ * 工作台入口：手动打开、空闲待机、设置页全屏预览、以及经典屏保画面，都在这里按形态分叉。
+ * enterWorkbenchScreensaver 一次写入开合与形态，所以入场不会先闪一帧别的画面。
+ * - 形态是 screensaver：引擎已按「待机画面」设置判定用户选了屏保，这里直接画屏保，不重复判断设置。
+ * - 形态是 preview：设置页的「全屏预览」预览的是用户当前选中的那一种，所以这里要看 style。
+ * 对外语义与 ConversationHeader 的调用保持一致。
  */
 export function WorkbenchPortal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const screensaverMode = useUIStore((s) => s.workbenchScreensaverMode)
+  const mode = useUIStore((s) => s.workbenchScreensaverMode)
+  const style = useUIStore((s) => s.workbenchScreensaver.style)
 
   if (!open) return null
-  if (screensaverMode !== 'off') return createPortal(<WorkbenchTower onClose={onClose} />, document.body)
-  return createPortal(<WorkbenchAnalog onClose={onClose} />, document.body)
+  if (mode === 'screensaver' || (mode === 'preview' && style === 'screensaver')) {
+    return createPortal(<ScreensaverHost mode={mode === 'screensaver' ? 'screensaver' : 'preview'} onClose={onClose} />, document.body)
+  }
+  const workbenchMode: WorkbenchMode = mode === 'off' ? 'off' : mode === 'idle' ? 'idle' : 'preview'
+  return createPortal(<WorkbenchAnalog mode={workbenchMode} onClose={onClose} />, document.body)
 }

@@ -213,7 +213,10 @@ async function assembleState(record) {
 // - body-only: messages are unchanged (or absent); only the body is saved.
 // - replace: full message rewrite (first save / truncation / in-place edit).
 // - append: only the new tail rows are written (incremental).
-function messageStoragePlan(state, existing, { forceMessagesReplace = false } = {}) {
+// - tail-append: the in-memory array is the TAIL `[messagesBaseSeq, total)` of a
+//   lazily restored session, not a truncation. Only the rows beyond the stored
+//   count are appended; the prefix in storage is never touched (and never read).
+function messageStoragePlan(state, existing, { forceMessagesReplace = false, messagesBaseSeq = 0 } = {}) {
   const incoming = state?.messages
   if (incoming === undefined) return { mode: 'body-only' }
   if (!Array.isArray(incoming)) throw new TypeError('state.messages must be an array')
@@ -223,6 +226,35 @@ function messageStoragePlan(state, existing, { forceMessagesReplace = false } = 
   if (!existing) return { mode: 'replace', messages: incoming }
   if (incoming.length === 0) return { mode: 'replace', messages: incoming }
   const storedCount = repository().messageCount({ scope: existing.scope, projectId: existing.projectId, sessionId: existing.sessionId })
+  const baseSeq = Number.isInteger(messagesBaseSeq) && messagesBaseSeq > 0 ? messagesBaseSeq : 0
+  if (baseSeq > 0) {
+    // 尾部态：内存里是 `[baseSeq, baseSeq + incoming.length)`，前面还有 `baseSeq`
+    // 条留在库里。它**不是**截断——截断会由调用方以完整的截断后数组显式给出
+    // （`forceMessagesReplace` 或不带 baseSeq 的短数组），不会走到这里。
+    //
+    // 这个分支里**只有两种安全结局**：追加新增行、或什么都不写。任何需要
+    // 「整表重写」的情况（原地改动、库里比预期长）都不能在这里 replace——
+    // 手里只有尾部数组，replace 会把前缀删掉。返回 `needs-materialize` 让
+    // 持久化守卫先把前缀读回来，下一轮以全量语义写。
+    const memoryEnd = baseSeq + incoming.length
+    if (memoryEnd < storedCount) return { mode: 'needs-materialize' }
+    const newCount = memoryEnd - storedCount
+    if (newCount === 0) {
+      // 没有新增行：与库里最后一条比对 digest。改动 = 中间被原地编辑，
+      // 尾部数组无法表达它，必须物化后整表重写。
+      const last = repository().readLastMessage({ scope: existing.scope, projectId: existing.projectId, sessionId: existing.sessionId })
+      if (last && last.digest !== messageDigest(incoming[incoming.length - 1])) {
+        return { mode: 'needs-materialize' }
+      }
+      return { mode: 'body-only' }
+    }
+    // 只追加新增的行；它们的绝对 seq 由仓库层从 maxSeq+1 续上，正好落在
+    // 库里末尾之后——与「内存末尾 = baseSeq + incoming.length」一致。
+    // 注意：追加前不探测已有行是否被改——尾部态下内存里的「已有行」就是
+    // 库里的行，改了也只可能改到最后一两条，而它们恰好就在新增段里，
+    // 由仓库层的 append 去重（按 id）与 digest 续写覆盖。
+    return { mode: 'append', messages: incoming.slice(incoming.length - newCount) }
+  }
   if (incoming.length < storedCount) return { mode: 'replace', messages: incoming }
   const tail = incoming.slice(storedCount)
   if (tail.length === 0) {
@@ -322,6 +354,7 @@ async function savePair(state, metadata, options = {}) {
   const sessionId = options.sessionId ?? state?.id ?? metadata?.id
   const existing = options.fallback ?? (sessionId ? repository().findBySessionId(sessionId) : null)
   const plan = messageStoragePlan(state, existing, options)
+  assertPlanWritable(plan, sessionId)
   return savePairWithPlan(state, metadata, options, plan, existing)
 }
 
@@ -343,11 +376,24 @@ async function savePairChunked(state, metadata, options = {}) {
   const messages = Array.isArray(state?.messages) ? state.messages.slice() : state?.messages
   const snapshotState = messages === state?.messages ? state : { ...state, messages }
   const plan = messageStoragePlan(snapshotState, existing, options)
+  assertPlanWritable(plan, sessionId)
   if (plan.mode !== 'replace' && plan.mode !== 'append') {
     return savePairWithPlan(state, metadata, options, plan, existing)
   }
   const messagesEncoded = await encodeMessagesChunked(plan.messages)
   return savePairWithPlan(snapshotState, metadata, { ...options, messagesEncoded }, plan, existing)
+}
+
+/**
+ * 尾部态会话的存储计划若判定「必须整表重写」，手里却只有尾部数组——真写会
+ * 把存储里的前缀删掉。这里不写、抛一个稳定错误码，由持久化守卫先把前缀读回
+ * 来（物化）再重试。这是「别把前缀删了」的最后一道闸，不是可选项。
+ */
+function assertPlanWritable(plan, sessionId) {
+  if (plan?.mode !== 'needs-materialize') return
+  const error = new Error(`Session ${sessionId}: tail-only transcript cannot express a full rewrite; materialize first`)
+  error.errorCode = 'SESSION_TAIL_NEEDS_MATERIALIZE'
+  throw error
 }
 
 /**
@@ -385,6 +431,25 @@ export async function readSessionStateValue(sessionId) {
 }
 
 /**
+ * 按绝对 seq 读取一条消息，用于工具结果正文的按需回填。
+ * 只读存储，不触发会话恢复；返回 null 表示会话或消息不存在。
+ */
+export function readSessionMessageAt(sessionId, seq) {
+  const record = repository().findBySessionId(sessionId)
+  if (!record || !Number.isInteger(seq) || seq < 0) return null
+  if (record.state?.messageStorage !== MESSAGES_SPLIT_VALUE) {
+    const message = Array.isArray(record.state?.messages) ? record.state.messages[seq] : undefined
+    return message ? { seq, message } : null
+  }
+  return repository().readMessageAt({
+    scope: record.scope,
+    projectId: record.projectId,
+    sessionId: record.sessionId,
+    seq,
+  })
+}
+
+/**
  * Read a stored session's tail window instead of its full message list.
  *
  * `readSessionStateValue` materializes every message row; on a long session
@@ -395,10 +460,6 @@ export async function readSessionStateValue(sessionId) {
  *
  * Returns the body state (without `messages`) alongside the window; callers add
  * `messagesSummary` so the existing split-session reconciliation path applies.
- *
- * The window is read newest-first off the `seq` index (`readMessageTail`) and
- * returned in time order — the same rows the old `offset = total - limit` form
- * produced, without walking the rows in front of it.
  */
 export async function readSessionStateTail(sessionId, tailMessages) {
   const record = repository().findBySessionId(sessionId)
@@ -409,16 +470,15 @@ export async function readSessionStateTail(sessionId, tailMessages) {
     return { state: record.state, messages: Array.isArray(record.state?.messages) ? record.state.messages : [], total: null }
   }
   const limit = Math.max(1, Math.min(Math.floor(tailMessages) || 1, MESSAGES_PAGE_LIMIT_MAX))
-  // Newest `limit` rows straight off the `seq` index. The previous form paged
-  // forward with `offset = total - limit`, which on a 27k-message session walked
-  // 27k rows only to discard them; this reads just the tail.
-  const page = await heavyOp('readMessageTail', {
+  const total = repository().messageCount({ scope: record.scope, projectId: record.projectId, sessionId: record.sessionId })
+  const offset = Math.max(0, total - limit)
+  const page = await heavyOp('readMessagesPage', {
     scope: record.scope,
     projectId: record.projectId,
     sessionId: record.sessionId,
     limit,
+    offset,
   })
-  const total = page.total
   return {
     state: record.state,
     messages: page.messages.map((row) => row.message),

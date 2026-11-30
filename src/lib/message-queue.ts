@@ -11,14 +11,57 @@
  * persistence (survives reloads mid-turn, same spirit as composer drafts).
  */
 
+import { validPastedPathRanges, type PastedPathRange } from './pasted-path-ranges'
+
 export const MAX_QUEUED_MESSAGES = 20
 export const MAX_QUEUED_MESSAGE_TEXT_LENGTH = 2000
 const MESSAGE_QUEUE_STORAGE_KEY = 'quickforge:message-queue:v1'
 const MAX_STORED_MESSAGE_QUEUE_SESSIONS = 50
 
+export type QueuedMessageDetails = {
+  pastedFilePaths?: PastedPathRange[]
+}
+
 export type QueuedMessage = {
   id: string
   text: string
+  details?: QueuedMessageDetails
+}
+
+export type QueuedMessagePrompt = {
+  role: 'user'
+  content: string
+  timestamp: number
+  details: QueuedMessageDetails
+}
+
+function canonicalPastedFilePaths(text: string, raw: unknown): PastedPathRange[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const leading = text.length - text.trimStart().length
+  const canonicalText = text.trim()
+  const shifted = raw.map((range) => {
+    if (!range || typeof range !== 'object' || Array.isArray(range)) return range
+    const record = range as Record<string, unknown>
+    if (typeof record.start !== 'number' || typeof record.end !== 'number') return range
+    return { ...record, start: record.start - leading, end: record.end - leading }
+  })
+  const ranges = validPastedPathRanges(canonicalText, shifted)
+  return ranges.length > 0 ? ranges : undefined
+}
+
+function detailsForText(text: string, raw: unknown): QueuedMessageDetails | undefined {
+  const pastedFilePaths = canonicalPastedFilePaths(text, raw)
+  return pastedFilePaths ? { pastedFilePaths } : undefined
+}
+
+export function queuedMessagePrompt(item: QueuedMessage): string | QueuedMessagePrompt {
+  if (!item.details?.pastedFilePaths?.length) return item.text
+  return {
+    role: 'user',
+    content: item.text,
+    timestamp: Date.now(),
+    details: { pastedFilePaths: item.details.pastedFilePaths },
+  }
 }
 
 export type MessageQueueState = {
@@ -28,16 +71,20 @@ export type MessageQueueState = {
 
 let idCounter = 0
 
-export function createQueuedMessage(text: string): QueuedMessage | null {
+export function createQueuedMessage(text: string, pastedFilePaths?: unknown): QueuedMessage | null {
   const trimmed = String(text ?? '').trim()
   if (!trimmed || trimmed.length > MAX_QUEUED_MESSAGE_TEXT_LENGTH) return null
   idCounter += 1
-  return { id: `mq-${Date.now().toString(36)}-${idCounter}`, text: trimmed }
+  return {
+    id: `mq-${Date.now().toString(36)}-${idCounter}`,
+    text: trimmed,
+    details: detailsForText(String(text ?? ''), pastedFilePaths),
+  }
 }
 
 /** Returns a new array; null when the queue is full or the text is invalid. */
-export function enqueueQueuedMessage(items: readonly QueuedMessage[], text: string): QueuedMessage[] | null {
-  const item = createQueuedMessage(text)
+export function enqueueQueuedMessage(items: readonly QueuedMessage[], text: string, pastedFilePaths?: unknown): QueuedMessage[] | null {
+  const item = createQueuedMessage(text, pastedFilePaths)
   if (!item) return null
   if (items.length >= MAX_QUEUED_MESSAGES) return null
   return [...items, item]
@@ -54,7 +101,7 @@ export function replaceQueuedMessageText(items: readonly QueuedMessage[], id: st
   const next = items.map((item) => {
     if (item.id !== id) return item
     found = true
-    return { ...item, text: trimmed }
+    return { ...item, text: trimmed, details: undefined }
   })
   return found ? next : null
 }
@@ -87,7 +134,11 @@ function normalizeStoredItems(value: unknown): QueuedMessage[] {
     if (typeof record.text !== 'string') continue
     const text = record.text.trim()
     if (!text || text.length > MAX_QUEUED_MESSAGE_TEXT_LENGTH) continue
-    items.push({ id: record.id, text })
+    const details = record.details && typeof record.details === 'object' && !Array.isArray(record.details)
+      ? record.details as Record<string, unknown>
+      : undefined
+    const pastedFilePaths = detailsForText(record.text, details?.pastedFilePaths)?.pastedFilePaths
+    items.push({ id: record.id, text, ...(pastedFilePaths ? { details: { pastedFilePaths } } : {}) })
   }
   return items
 }

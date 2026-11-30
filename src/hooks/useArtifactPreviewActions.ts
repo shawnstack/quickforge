@@ -1,9 +1,10 @@
 import { useCallback, useEffect } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { WorkspaceExternalOpenTarget } from '@/components/workspace/workspace-api'
+import { openPresentationFromClick } from '@/components/workspace/workspace-presentation'
 import { openWorkspaceExternal } from '@/components/workspace/workspace-api'
 import type { WorkspaceInspectorOpenRequest, WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
-import { artifactPreviewMode, documentFormatFromPath, findBestPreviewableArtifact, workspaceArtifactDiskPath } from '@/components/workspace/artifact-preview-utils'
+import { artifactPreviewMode, documentFormatFromPath, findBestPreviewableArtifact, isPresentationPath, workspaceArtifactDiskPath } from '@/components/workspace/artifact-preview-utils'
 import { t } from '@/lib/i18n'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { ProjectInfo } from '@/lib/types'
@@ -42,8 +43,13 @@ export function useArtifactPreviewActions(context: {
 
   const openArtifactPreview = useCallback((projectId: string, path: string, kind?: Parameters<typeof artifactPreviewMode>[1]) => {
     const project = currentToolProject
+    if (!project || project.id !== projectId) return
+    if (isPresentationPath(path)) {
+      void openPresentationFromClick(projectId, path)
+      return
+    }
     const mode = artifactPreviewMode(path, kind)
-    if (!project || project.id !== projectId || !mode) return
+    if (!mode) return
     setArtifactPreviewOpen(false)
     if (mode === 'reader') {
       requestWorkspaceInspector({ projectId, kind: 'reader', path })

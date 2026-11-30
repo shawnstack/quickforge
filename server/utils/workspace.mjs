@@ -109,6 +109,7 @@ async function assertSafeWorkspacePathWithRoot(fullPath, context, workspaceReal,
   if (!options.allowSensitive && isSensitiveWorkspacePath(targetReal, { workspaceRoot: workspaceReal })) {
     throw sensitivePathError(fullPath, context)
   }
+  return targetReal
 }
 
 export async function createWorkspacePathValidator(context) {

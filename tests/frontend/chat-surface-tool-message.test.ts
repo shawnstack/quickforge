@@ -126,4 +126,29 @@ describe('chat surface ToolMessage memoization', () => {
     // what actually makes the memo effective (R1 F1a snapshot identity reuse).
     expect((ToolMessage as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.memo'))
   })
+
+  it('renders a truncated tool result with its head text and a "load full output" button instead of the full body', () => {
+    const truncated: ToolResultMessage = {
+      role: 'toolResult', toolCallId: 'call-x', toolName: 'run_command', isError: false, timestamp: 1,
+      content: [{
+        type: 'text',
+        text: 'first 4k of output…\n\n…[输出过长，已截断]',
+        truncated: true,
+        originalLength: 150660,
+        fullTextUrl: '/api/sessions/s/messages/12/tool-result',
+      } as never],
+    }
+    const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('run_command'), result: truncated }))
+    expect(markup).toContain('first 4k of output')
+    expect(markup).toContain('quickforge-tool-load-full')
+    expect(markup).toContain('Load full output')
+    // 占位而不是全文：按钮在、正文只有开头。
+    expect(markup).not.toContain('FULL_BODY_SHOULD_NOT_BE_HERE')
+  })
+
+  it('renders a non-truncated tool result as before (no button)', () => {
+    const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('plain output') }))
+    expect(markup).toContain('plain output')
+    expect(markup).not.toContain('quickforge-tool-load-full')
+  })
 })

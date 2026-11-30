@@ -560,6 +560,8 @@ export async function buildInstructionsPayload(projectId) {
     globalSources: globalInstructionSources,
     projectSources: projectInstructionSources,
     globalMemory,
+    // bot 项目的会话（kind === 'bot'）才带身份块；普通项目与全局会话不带。
+    botIdentity: project?.kind === 'bot',
     experiences,
     workingMemory,
     globalSkills: globalSkills.map(stripRuntimeFields),

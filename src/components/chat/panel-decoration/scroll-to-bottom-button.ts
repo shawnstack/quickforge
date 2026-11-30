@@ -8,10 +8,34 @@ import { t } from '@/lib/i18n'
  * hide near) so the button never flickers around a single threshold, mirroring
  * how scroll-sync treats "near bottom".  Assistant messages that arrive while
  * the button is visible accumulate into an unread badge that clears on return.
+ *
+ * The button's promise is "back to the NEWEST message", not "to the bottom of
+ * what happens to be mounted".  In a long conversation only a window of turns
+ * is rendered; after paging up, the newer turns below the reader are evicted,
+ * so the scroll container's bottom edge is the end of that window, not the end
+ * of the conversation.  `canFollowTail` tells the two apart: while it is false
+ * a click goes through `returnToTail` (the surface re-slices to the tail
+ * window) instead of scrolling to `scrollHeight`, which used to park the
+ * viewport on the end of the rendered rows.
  */
 
 type ScrollToBottomButtonOptions = {
   panel: HTMLElement
+  /**
+   * Whether the rendered window's right edge reaches the conversation tail.
+   *
+   * When false, newer turns are unmounted below the viewport and the
+   * container's `scrollHeight` is not "the bottom" — neither for the jump
+   * target nor for the distance the visibility band is measured against.
+   * Optional so that hosts without a windowed surface keep the plain
+   * container-scroll behaviour.
+   */
+  canFollowTail?: () => boolean
+  /**
+   * Explicit "go back to the newest message": the host asks the surface to
+   * return to the tail window.  Only used while `canFollowTail` is false.
+   */
+  returnToTail: () => void
   /**
    * Fired when a jump finishes without user interruption so the host can
    * re-enable tail-following (auto-scroll).
@@ -26,7 +50,12 @@ const JUMP_SETTLE_MS = 900
 const BOTTOM_ARROW_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></svg>'
 
-export function createScrollToBottomButton({ panel, onJumpSettled }: ScrollToBottomButtonOptions) {
+export function createScrollToBottomButton({
+  panel,
+  canFollowTail,
+  returnToTail,
+  onJumpSettled,
+}: ScrollToBottomButtonOptions) {
   let button: HTMLButtonElement | null = null
   let badge: HTMLElement | null = null
   let scrollContainer: HTMLElement | null = null
@@ -39,6 +68,9 @@ export function createScrollToBottomButton({ panel, onJumpSettled }: ScrollToBot
 
   const findScrollContainer = () =>
     panel.querySelector<HTMLElement>('.qf-chat-panel .qf-scroll-container')
+
+  /** True while the scroll container's bottom edge IS the end of the conversation. */
+  const coversTail = () => canFollowTail?.() ?? true
 
   const stopObserving = () => {
     resizeObserver?.disconnect()
@@ -55,9 +87,24 @@ export function createScrollToBottomButton({ panel, onJumpSettled }: ScrollToBot
     measuredDistance = scrollContainer.scrollHeight - scrollContainer.scrollTop - scrollContainer.clientHeight
   }
 
+  /**
+   * Distance to the newest message as the button needs to know it, or `null`
+   * when nothing has been measured yet.
+   *
+   * While the window does not cover the tail the container's own distance is
+   * meaningless (it stops at the end of the rendered rows), so it is replaced
+   * by a value beyond the show threshold: the newest message is always further
+   * away than that.
+   */
+  const distanceToTail = (): number | null => {
+    if (measuredDistance === null) return null
+    return coversTail() ? measuredDistance : Infinity
+  }
+
   const applyVisibility = () => {
-    if (measuredDistance === null) return
-    setVisible(visible ? measuredDistance > HIDE_DISTANCE_PX : measuredDistance > SHOW_DISTANCE_PX)
+    const distance = distanceToTail()
+    if (distance === null) return
+    setVisible(visible ? distance > HIDE_DISTANCE_PX : distance > SHOW_DISTANCE_PX)
   }
 
   const handleScroll = () => {
@@ -91,6 +138,15 @@ export function createScrollToBottomButton({ panel, onJumpSettled }: ScrollToBot
     if (!container) return
     unread = 0
     renderBadge()
+    // A paged-back window has unmounted turns below: scrolling to the
+    // container's bottom edge would land on the end of the rendered rows, not
+    // on the newest message. Re-slice to the tail window instead; the surface
+    // re-arms tail-following and pins the viewport in the commit that mounts it.
+    if (!coversTail()) {
+      setVisible(false)
+      returnToTail()
+      return
+    }
     setVisible(false)
     const target = container.scrollHeight - container.clientHeight
     const reducedMotion =

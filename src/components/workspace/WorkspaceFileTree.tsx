@@ -2,7 +2,7 @@ import { ChevronRight, Eye, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { t } from '@/lib/i18n'
 import { DirectoryIcon, FileIcon } from './file-icon'
-import { inferArtifactKind, isBrowserPreviewablePath, isDocumentPreviewablePath, workspacePreviewUrl } from './artifact-preview-utils'
+import { inferArtifactKind, isBrowserPreviewablePath, isDocumentPreviewablePath, isPresentationPath, workspacePreviewUrl } from './artifact-preview-utils'
 import {
   normalizeWorkspaceTreePath,
   workspaceTreeCanLoadMore,
@@ -84,7 +84,7 @@ function WorkspaceTreeRows({ entries, depth, props }: {
           onClick={() => {
             if (canExpandDirectory) props.onToggleDirectory(nodePath)
             else if (isDirectory) return
-            else if ((isImage || isDocumentPreviewablePath(node.path)) && props.onPreviewFile) props.onPreviewFile(node.path)
+            else if ((isImage || isDocumentPreviewablePath(node.path) || isPresentationPath(node.path)) && props.onPreviewFile) props.onPreviewFile(node.path)
             else props.onSelectFile(node.path)
           }}
           title={node.path}

@@ -197,17 +197,30 @@ export class DeferredSessionAgent {
   }
 
   /**
-   * 本地乐观截断尾部（与 `ServerAgent.trimTrailingMessages` 同义）。
-   *
-   * 未提案的会话只有内存里的草稿消息，直接截断即可；提出后由真实 agent 接手。
+   * 本地乐观截断尾部（与 `ServerAgent.trimTrailingMessages` 同义，坐标也是
+   * 会话绝对 seq）。未提案的会话没有更早的历史，`messageOffset` 恒为 0，
+   * 绝对 seq 就是本地下标；提出后由真实 agent 接手。
    */
-  trimTrailingMessages(keepCount: number): void {
-    const limit = Number.isFinite(keepCount) ? Math.max(0, Math.trunc(keepCount)) : this.state.messages.length
+  get messageOffset(): number {
+    return 0
+  }
+
+  async ensureMessagesLoaded(): Promise<boolean> {
+    // 未提案的会话只有内存里的消息：目标要么已经在本地，要么不存在。
+    return this.state.messages.length > 0
+  }
+
+  trimTrailingMessages(keepUntilSeq: number): void {
+    const limit = Number.isFinite(keepUntilSeq) ? Math.max(0, Math.trunc(keepUntilSeq)) : this.state.messages.length
     this.state.messages = this.state.messages.slice(0, Math.min(limit, this.state.messages.length))
   }
 
   async continue(appendMessage?: AgentMessage): Promise<void> {
     const realAgent = await this.ensureRealAgent()
+    // `fromSeq` 续跑还没在真实 agent 上落地：`ServerAgent.continue` /
+    // `continueAgentRun` 目前只接受「待追加的消息」，多传一个参数会被运行时
+    // 静默忽略——签名对上了、行为却是假的。要支持从服务端续跑，先给
+    // ServerAgent 补上 fromSeq，再在这里加可选参数并透传。
     await realAgent.continue(appendMessage)
   }
 

@@ -235,7 +235,8 @@
   │     未命中 → readSessionStateTail（SQLite 只取末 N 条 + total）
   ├─ 首帧渲染（窗口消息已到手）
   ├─ 后台 GET /state 校准 ←── 冷会话此时才 restore，用户已看到内容
-  └─ 后台 hydrateFullHistory() ←── 补齐全量，界面才能滚到开头
+  └─ （不再后台补齐全量）读者翻到顶才 GET /view?beforeSeq=<baseSeq> 取更早一页
+        ← 2026-11-27 起；按字节封顶、整轮对齐，见 render-memory-and-attachment-boundary §3
 ```
 
 #### 实测数据（本机，2026-10-21）

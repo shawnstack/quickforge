@@ -84,15 +84,66 @@ export async function resolveAttachmentsForDraft(attachments?: Attachment[]): Pr
 /**
  * Rehydrate projected messages before they are sent back to the server
  * (fork upload, shared-conversation draft).
+ *
+ * 同时还原被出站投影截断的工具结果正文：fork 的新会话必须是完整历史，不能把
+ * 「…[输出过长，已截断]」占位当成真内容写进去。
  */
 export async function resolveMessagesForUpload(messages: AgentMessage[]): Promise<AgentMessage[]> {
   let changed = false
   const next = await Promise.all(messages.map(async (message) => {
-    if (message.role !== 'user-with-attachments' || !Array.isArray(message.attachments) || message.attachments.length === 0) {
-      return message
+    if (message.role === 'user-with-attachments' && Array.isArray(message.attachments) && message.attachments.length > 0) {
+      changed = true
+      return { ...message, attachments: await resolveAttachmentsForDraft(message.attachments) }
     }
-    changed = true
-    return { ...message, attachments: await resolveAttachmentsForDraft(message.attachments) }
+    if (isTruncatedToolResult(message)) {
+      changed = true
+      return resolveTruncatedToolResult(message)
+    }
+    return message
   }))
   return changed ? next : messages
+}
+
+/** 与服务端 `client-attachments.mjs` 的出站占位同形。 */
+type TruncatedTextBlock = { type: 'text'; text: string; truncated: true; fullTextUrl: string }
+
+function isTruncatedToolResultBlock(block: unknown): block is TruncatedTextBlock {
+  return Boolean(block && typeof block === 'object' && (block as { truncated?: unknown }).truncated === true
+    && typeof (block as { fullTextUrl?: unknown }).fullTextUrl === 'string')
+}
+
+export function isTruncatedToolResult(message: AgentMessage): boolean {
+  if (message.role !== 'toolResult') return false
+  const content = (message as { content?: unknown }).content
+  return Array.isArray(content) && content.some(isTruncatedToolResultBlock)
+}
+
+/** 取回一条工具结果的完整正文；任一块取不到就保留占位（不丢消息、不伪造）。 */
+export async function resolveTruncatedToolResult(message: AgentMessage): Promise<AgentMessage> {
+  const content = (message as { content?: unknown }).content
+  if (!Array.isArray(content)) return message
+  const nextContent = await Promise.all(content.map(async (block: unknown) => {
+    if (!isTruncatedToolResultBlock(block)) return block
+    const full = await fetchToolResultFullText(block.fullTextUrl)
+    return full === null ? block : { type: 'text', text: full }
+  }))
+  return { ...message, content: nextContent } as AgentMessage
+}
+
+/** 模块级缓存：同一条结果反复展开 / 折叠不重复请求；正文不变（`seq` 定位）。 */
+const fullTextCache = new Map<string, Promise<string | null>>()
+
+export function fetchToolResultFullText(url: string): Promise<string | null> {
+  let pending = fullTextCache.get(url)
+  if (!pending) {
+    pending = fetch(url, { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) return null
+        const payload = await response.json() as { text?: unknown }
+        return typeof payload?.text === 'string' ? payload.text : null
+      })
+      .catch(() => null)
+    fullTextCache.set(url, pending)
+  }
+  return pending
 }

@@ -6,7 +6,7 @@ import { HIGHLIGHT_TOKEN_CLASSES, highlightCode } from '@/lib/code-highlight'
 import { copyTextToClipboard } from '@/lib/message-utils'
 import { getCachedToolDisplaySettings } from '@/lib/tool-display-settings'
 import { type QuickForgeToolTiming } from '@/lib/tool-execution-events'
-import { artifactFileName, artifactPreviewMode, type ArtifactKind } from '@/components/workspace/artifact-preview-utils'
+import { artifactFileName, artifactPreviewMode, isPresentationPath, type ArtifactKind } from '@/components/workspace/artifact-preview-utils'
 import { FileIcon } from '@/components/workspace/file-icon'
 import { formatManageGlobalMemoryOutput } from '@/lib/global-memory-tool-output'
 import { ToolMarqueeController, type ToolMarqueeEnv, type ToolMarqueeView } from '@/lib/tool-marquee'
@@ -569,7 +569,7 @@ function previewableArtifact(path: string, kind?: string): PreviewableArtifact |
   const normalizedKind = kind === 'html' || kind === 'image' || kind === 'markdown' || kind === 'code' || kind === 'unknown'
     ? kind
     : undefined
-  return artifactPreviewMode(path, normalizedKind) ? { path, kind: normalizedKind } : undefined
+  return isPresentationPath(path) || artifactPreviewMode(path, normalizedKind) ? { path, kind: normalizedKind } : undefined
 }
 
 /** read_file 摘要点击预览的绝对路径护栏（兼容 / 与 \ 分隔符、盘符与 ~ 前缀）。 */

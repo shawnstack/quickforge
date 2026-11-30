@@ -289,3 +289,25 @@ html.dark .quickforge-diff-row-del .quickforge-diff-code {
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8);
 }
 
+/* 「加载完整输出」：出站投影截断了大工具结果正文，展开时按需取全文。
+   视觉与轨迹视图的 .quickforge-trace-action 同一套（透明底、hover 浅色），
+   不引入带透明度修饰的 Tailwind 语义色类（见 semantic-color-class-parity）。 */
+.quickforge-tool-load-full {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    opacity var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-tool-load-full:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.quickforge-tool-load-full:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+

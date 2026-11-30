@@ -10,8 +10,11 @@ export type ConversationViewScope = { scopeId: string; view: 'chat' | 'trace' }
 export type SkillsDialogRequest = { scope: SkillsScope; project?: ProjectInfo }
 /** 工具卡片预览请求的 kind（与 artifactPreviewMode 的入参一致）。 */
 export type ArtifactPreviewKind = ArtifactKind
-/** 工作台当前呈现形态：off 是看板，idle 是无操作触发的屏保，preview 是设置页发起的预览。 */
-export type WorkbenchScreensaverMode = 'off' | 'idle' | 'preview'
+/**
+ * 工作台全屏接管时的呈现形态：off 是手动打开的看板；idle 是无操作到点后的工作台待机；
+ * preview 是设置页发起的工作台全屏预览；screensaver 是无操作到点或预览时的经典屏保画面。
+ */
+export type WorkbenchScreensaverMode = 'off' | 'idle' | 'preview' | 'screensaver'
 
 interface UIStore {
   sidebarOpen: boolean
@@ -26,9 +29,9 @@ interface UIStore {
   conversationMenuOpen: boolean
   /** 工作台开合：入口为侧栏左上角 QuickForge logo，顶栏不再放单独按钮。 */
   workbenchOpen: boolean
-  /** 工作台屏保配置（设置持久化）：开关、idle 时长与外观参数。 */
+  /** 工作台待机（原屏保）配置（设置持久化）：开关、idle 时长、到点显示哪种画面、防烧屏漂移、屏保外观。 */
   workbenchScreensaver: WorkbenchScreensaverSettings
-  /** 屏保呈现形态；关闭工作台时归 off，手动打开永远是看板。 */
+  /** 工作台呈现形态，见 WorkbenchScreensaverMode；关闭时归 off。 */
   workbenchScreensaverMode: WorkbenchScreensaverMode
   workspaceInspectorRequest: WorkspaceInspectorOpenRequest | undefined
   /** 工作区检查器的「打开者」scope（在哪个 runtimeScope 里打开的）；派生 open = scopeId 与当前 scope 相等。 */

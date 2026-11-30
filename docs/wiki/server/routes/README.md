@@ -12,13 +12,13 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `agent.mjs` | 978 | Agent 会话管理、消息流式处理；SSE 传输已外提至 `sse-transport.mjs`（见下行），此处保留 re-export 以兼容既有导入 |
+| `agent.mjs` | 995 | Agent 会话管理、消息流式处理；SSE 传输已外提至 `sse-transport.mjs`（见下行），此处保留 re-export 以兼容既有导入 |
 | `sse-transport.mjs` | 129 | Agent SSE 传输机制：流式增量 trailing 合并节流、背压丢弃、keep-alive、帧序列化缓存与写出；自 agent.mjs 外提，agent.mjs 底部 re-export 保持既有导入兼容 |
 | `storage.mjs` | 426 | 存储 CRUD 操作 |
 | `project.mjs` | 242 | 项目管理 |
 | `filesystem.mjs` | 172 | 文件系统浏览与目录创建 |
 | `tools.mjs` | 117 | 工具定义和执行 |
-| `skills.mjs` | 219 | Skills 管理 |
+| `skills.mjs` | 225 | Skills 管理 |
 | `agent-profiles.mjs` | 234 | Agent Profile 管理 API，支持 AI 填充基础定义 |
 | `models.mjs` | 140 | 统一模型目录、模型连接测试与提供商级模型发现 |
 | `hooks.mjs` | 52 | Hooks 手动测试与最近执行记录查询 |
@@ -30,20 +30,21 @@
 | `backup.mjs` | 865 | 数据备份和恢复（普通 HTTP 入口仅允许 settings sections；权威会话/分享/LAN 访问备份由内部 capability + maintenance 路径使用） |
 | `lan-access.mjs` | 432 | LAN 共享访问管理 |
 | `instructions.mjs` | 20 | 系统提示词 |
-| `system.mjs` | 117 | 系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
-| `workspace.mjs` | 557 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
+| `system.mjs` | 125 | 本机 Windows 文件粘贴路径、系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
+| `workspace.mjs` | 565 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
 | `workspace-git-service.mjs` | 691 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
 | `workspace-browser-service.mjs` | 527 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
-| `workspace-file-service.mjs` | 222 | 文本读取、语言/MIME、预览安全校验与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |
+| `workspace-presentation-service.mjs` | 62 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |
+| `workspace-file-service.mjs` | 228 | 文本读取、语言/MIME、预览安全校验与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |
 | `workspace-request-control.mjs` | 42 | 请求取消信号和清理、AbortError识别、原进程树终止；Git/browser共同使用 |
 | `static.mjs` | 160 | 静态文件服务；`index.html` 与可替换的 APK 下载使用 `no-cache`，其余构建资产长期缓存 |
-| `bots.mjs` | 352 | Bots 常驻伴生会话管理（/api/bots*：列表、详情、创建、唤醒、消息查看） |
+| `bots.mjs` | 365 | Bots 常驻伴生会话管理（/api/bots*：列表、详情、创建、唤醒、消息查看）；列表出口对心跳关着的 bot 不再带出旧 `lastError`（`presentHeartbeat`） |
 | `dreaming.mjs` | 216 | 记忆整理（Dreaming）设置、手动 run、经验与运行历史路由（/api/dreaming/*） |
 | `mcp.mjs` | 50 | MCP 服务器配置与连接状态查询（/api/mcp*） |
 | `memory.mjs` | 32 | 全局记忆 MEMORY.md 读写（/api/memory） |
 | `message-attachments.mjs` | 34 | 会话附件读取（?raw=1 返回字节，默认 JSON 返回 content 与元数据） |
 | `plugins.mjs` | 146 | 本地插件管理、重载、UI 资源与审计（/api/plugins*） |
-| `session-view.mjs` | 223 | 只读会话视图（/api/sessions/:id/view，尾部消息窗口投影） |
+| `session-view.mjs` | 393 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
 | `terminal.mjs` | 158 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
 | `working-memory.mjs` | 91 | 工作记忆（beta）设置与笔记路由（/api/working-memory*） |
 
@@ -59,7 +60,7 @@
 
 ---
 
-## agent.mjs (978 行)
+## agent.mjs (995 行)
 
 冷会话的 continue/rollback/access-mode/yolo-mode/model/thinking-level 操作由 manager 按需恢复，不要求客户端先调用 restore。主 model 路由在读取当前模型和解析 binding 前恢复，保留当前隐藏模型可继续使用的 `allowCurrentHidden` 规则；主路由、共享路由与 ACP 均等待异步 model/thinking setter。真正缺失仍 404；恢复失败为 500 / `SESSION_RESTORE_FAILED`（响应 `code`），已有 503 原样传播；SSE 在恢复完成前不发送流头。共享 rollback 的存储 fallback 仍仅接受 404，不吞掉恢复故障。
 
@@ -82,7 +83,7 @@ Agent 会话管理核心路由。
 - `POST /api/agents/:sessionId/title` — 手动重命名会话；同步更新服务端活跃状态与持久化数据，优先于待完成的 AI 标题
 - `POST /api/agents/:sessionId/abort` — 中止运行
 - `POST /api/agents/:sessionId/steer` — 引导 Agent；只入队，由 agent loop 在**轮边界**（`getSteeringMessages`）消费。ask_user 待答期间这一轮永远走不到轮边界，此时发起的 steer 要等该提问结算（作答/跳过/超时）后模型才看得到；因此前端在待答时把输入框文本直接交给提问卡，不再走 steer（见 `src/components` wiki 的「待答期间的输入框归属」）
-- `POST /api/agents/:sessionId/continue` — 重试/续跑；无 body 时截断最后 user message 之后的内容原地重生成，带 `{message}` 时保留整段历史并在末尾追加该 user 消息后继续运行（只采用客户端的 role/content/timestamp/attachments，details 由服务端按 canonical capabilities/contextReferences 覆盖，非 user 或空正文返回 400），用于失败轮已产生 `toolResult` 的场景
+- `POST /api/agents/:sessionId/continue` — 重试/续跑；无 body 时截断最后 user message 之后的内容原地重生成，带 `{message}` 时保留整段历史并在末尾追加该 user 消息后继续运行（只采用客户端的 role/content/timestamp/attachments，details 由服务端按 canonical capabilities/contextReferences 覆盖，非 user 或空正文返回 400），用于失败轮已产生 `toolResult` 的场景；可选 `{fromSeq}`（会话绝对 seq）把截断点改为「≤ fromSeq 的最近一条 user message」，供客户端重试历史里的某一轮（落在回答行上回退到本轮开头；越界退回默认行为，可与 `{message}` 并存）
 - `POST /api/agents/:sessionId/follow-up` — 后续处理
 - `DELETE /api/agents/:sessionId` — 销毁 Agent
 - `POST /api/agents/:sessionId/access-mode` — 切换 Agent 权限模式（`default` / `full-access`）
@@ -169,17 +170,17 @@ roots 为 Home/Desktop/Documents/Current project/盘符（Windows 枚举 A-Z 存
 - `POST /api/projects/:projectId/tools/:name` — 在项目上下文中执行工具
 - 按 Agent 权限模式执行审批检查
 
-## skills.mjs (219 行)
+## skills.mjs (225 行)
 
 Skills 管理路由。
 
 **主要端点**:
-- `GET /api/skills?scope=global|project` — 获取技能列表、已选项和搜索路径
-- `GET /api/skills?available=true[&projectId=...]` — 返回当前会话可用的已启用技能合并视图（全局已启用 + 项目已启用，含插件技能；按名称去重、项目覆盖全局，与 `loadSkillToolContext` 口径一致；无 projectId 时仅全局已启用，projectId 无效时项目侧为空）。响应 `{ available: true, skills }`，摘要不含 instructions，不影响既有 scope 响应
-- `GET /api/skills/content?scope=global|project&name=...` — 获取 Skill 正文与元数据
+- `GET /api/skills?scope=global|project` — 获取技能列表、已选项和搜索路径。**设置页的技能开关列表**：全局域经 `withoutRequiredSkills()` 过滤掉强制启用的内置 skill（当前只有 `quickforge-api`），所以它没有行、没有开关，也不计入「内置」分组；`selectedSkills` 仍原样返回配置里的名单
+- `GET /api/skills?available=true[&projectId=...]` — 返回当前会话可用的已启用技能合并视图（全局已启用 + 项目已启用，含插件技能；按名称去重、项目覆盖全局，与 `loadSkillToolContext` 口径一致；无 projectId 时仅全局已启用，projectId 无效时项目侧为空）。响应 `{ available: true, skills }`，摘要不含 instructions，不影响既有 scope 响应。**强制启用的 skill 照常出现在这里**（输入框「/」菜单与 AI 的可用清单同源）——「不显示」只针对设置页列表
+- `GET /api/skills/content?scope=global|project&name=...` — 获取 Skill 正文与元数据（不拦强制启用的 skill：按名读说明书仍可用）
 - `GET /api/skills/global` / `GET /api/skills/project` — 获取对应作用域的已选 Skills
-- `PUT /api/skills/global` — 更新全局已选 Skills
-- `PUT /api/skills/project` — 更新指定项目的已选 Skills
+- `PUT /api/skills/global` — 更新全局已选 Skills。落盘前经 `withRequiredSkills()`：请求里不带强制启用的 skill、或整个清空，它都会被留下；旧配置 / 旧备份里没有它，下一次保存任何勾选就补回来。这是界面上唯一能「关掉它」的路，所以必须堵死
+- `PUT /api/skills/project` — 更新指定项目的已选 Skills（强制名单只管全局域，这里不并入）
 - 支持项目级技能发现；内置 `skill-creator` 首次运行时默认加入全局已选项
 
 两个 `PUT` 都拿「当前加载得到的技能」给 `selectedSkills` 做白名单，但会把**原本已启用、此刻解析不出来**的名字留住：SKILL.md 正被编辑器写到一半、文件被占用、插件临时停用，loader 都把这个技能当成不存在，若照样整表覆盖，用户保存任意一次勾选（甚至只是清空）就会把它永久关掉，故障恢复也回不来。保留项等技能重新加载出来后自然回到勾选列表，用户那时再取消即可；从没启用过的野名字仍然被丢掉。
@@ -316,7 +317,9 @@ LAN 共享访问管理路由。
 
 **用途**: 提供系统提示词 API。返回基础提示词、指令和 Skills 目录。
 
-## system.mjs (117 行)
+## system.mjs (125 行)
+
+`POST /api/system/pasted-file-paths` 接收本次粘贴的一组文件名。仅接受本机网页的动作请求，只查 Windows 文件列表格式；整批文件名按顺序一致才返回路径，不读取文件内容。
 
 **主要端点**:
 - `GET /api/system/network` — 网络信息
@@ -331,6 +334,7 @@ Workspace Inspector 后端 API，同时也是工作区文件与 Git 能力路由
 
 **读取端点（Inspector / Composer）**:
 
+- `GET /api/workspace/presentation-download?projectId=...&path=...` — 远程用户手动点击演示文稿时使用。仅允许本机或已认证的应用客户端读取已注册项目内的 `.ppt` / `.pptx` 普通文件；以 `Content-Disposition: attachment` 返回原文件，不转换，也不启动服务器上的应用。
 - `GET /api/workspace/children?projectId=...&path=.&limit=&cursor=` — 按需列出一个目录的直接子节点，目录优先并使用大小写不敏感主排序及确定性次级排序；相对路径统一使用 `/`。`cursor` 是当前排序结果中的 offset 编码，不是目录快照，目录在分页间变化时可能出现重复或跳过；响应必含 `root/path/entries/nextCursor/truncated`。单个超大目录仍需读取并排序整层后才能分页
 - `GET /api/workspace/search?projectId=...&query=&limit=` — 独立搜索整个项目并按名称/相对路径匹配，不依赖前端已加载节点；至少 2 个字符，结果有上限。底层优先 ripgrep：`rg --files --hidden --no-ignore`（内置 `@vscode/ripgrep` 优先，回退系统 `rg`）拿全量候选清单，Node 侧做与旧遍历一致的路径子串匹配——隐藏文件、敏感文件可见与不尊重 `.gitignore` 均为既有行为，`node_modules`/`.git` 通过 glob 排除对齐 SKIP_DIRS，目录条目从文件路径的父目录推导，Windows 路径归一化为 `/` 风格；带 60 秒超时（超时杀进程树并 504）与 200k 行输出护栏。rg 不可用或执行失败时回退原有栈式遍历（保留每目录 `readdir` 前 realpath validator 与 TOCTOU 缩窗口语义，同样支持取消）。客户端断开（`req` aborted / 连接提前关闭）会中止 rg 子进程或遍历。`truncated: true` 表示还有额外匹配或达到安全上限；rg 不跟随符号链接目录（旧遍历会跟随工作区内安全链接），空目录条目在 rg 路径下不可见
 - `GET /api/workspace/mention-children?projectId=...&path=.` — Composer `@` 文件引用专用目录浏览；`projectId` 必须对应仍存在的已注册项目，未知或已删除项目返回 HTTP 404 / `PROJECT_NOT_FOUND`，不会回退默认 workspace。只读取 `path` 的直接子节点并一次返回当前层全部安全文件/目录（目录优先排序），不递归、不分页；始终启用 mention 级敏感路径与 realpath/符号链接边界检查，排除 `.env*`、密钥/证书、credentials/secrets、`.git` 及指向敏感或项目外目标的链接。目录只用于逐层导航，不能成为 context reference
@@ -342,7 +346,7 @@ Workspace Inspector 后端 API，同时也是工作区文件与 Git 能力路由
 **写入与打开端点（Git 写操作、外部打开）**:
 
 - `POST /api/workspace/resolve-path` — 将绝对路径解析为当前项目内的相对路径。
-- `POST /api/workspace/open-external` — 在资源管理器中打开选中变更文件所在目录，或在 VS Code / IntelliJ IDEA 中直接打开工作区内的选中文件；路径经过工作区边界校验。
+- `POST /api/workspace/open-external` — 仅接受本机请求（远程返回 403）。除在资源管理器中定位文件、用 VS Code / IntelliJ IDEA 打开工作区文件外，本机用户还可手动打开演示文稿：传入 `{projectId, path, target: 'presentation'}`，校验文件位于已注册项目内且为 `.ppt` / `.pptx` 普通文件后，交给系统默认应用打开原文件。无需新增依赖；助手生成或展示产物时不会自动启动应用。
 - `POST /api/git/stage` — 暂存单个变更文件。
 - `POST /api/git/stage-all` — 暂存全部工作区变更。
 - `POST /api/git/unstage` — 将单个已暂存文件退回未暂存。

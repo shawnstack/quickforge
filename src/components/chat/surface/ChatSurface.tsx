@@ -54,6 +54,7 @@ import { buildGoalControlStripView } from '../panel-decoration/goal-control-stri
  */
 
 export interface SendMessageContext {
+  pastedFilePaths?: import('@/lib/pasted-path-ranges').PastedPathRange[]
   /** Read the locally stored provider API key (`@/storage` providerKeys). */
   getApiKey: (provider: string) => Promise<string | null>
   onApiKeyRequired?: (provider: string) => Promise<boolean>
@@ -70,7 +71,7 @@ export interface SendMessageContext {
    * the server (HTTP failure, write-lease conflict, disposed session); only
    * real exceptions reject.
    */
-  prompt: (message: string | UserMessageWithAttachments) => Promise<boolean | void>
+  prompt: (message: string | UserMessageWithAttachments | { role: 'user'; content: string; timestamp: number; details: { pastedFilePaths: NonNullable<SendMessageContext['pastedFilePaths']> } }) => Promise<boolean | void>
   onError?: (message: string) => void
 }
 
@@ -129,14 +130,16 @@ export async function runSendMessage(input: string, attachments: Attachment[] | 
   // above, so a refused send has to give the draft back exactly like a
   // rejection does — otherwise the user's text disappears silently.
   try {
+    const details = context.pastedFilePaths?.length ? { pastedFilePaths: context.pastedFilePaths } : undefined
     const result = hasAttachments
       ? await context.prompt({
           role: 'user-with-attachments',
           content: input,
+          ...(details ? { details } : {}),
           attachments: attachments as Attachment[],
           timestamp: Date.now(),
         })
-      : await context.prompt(input)
+      : await context.prompt(details ? { role: 'user', content: input, timestamp: Date.now(), details } : input)
     if (result === false) {
       context.restoreEditor?.(input, attachments)
       context.onError?.(t('chatSendFailedNotAccepted'))
@@ -754,6 +757,15 @@ export type WindowedChatSurfaceHandle = ChatSurfaceHandle & {  getWindowMessages
   /** Whether the rendered window's right edge reaches the conversation tail. */
   coversTail: () => boolean
   /**
+   * Re-pin the rendered window to the tail and re-arm tail-following.
+   *
+   * For explicit "back to the newest message" actions (the scroll-to-bottom
+   * button while the window no longer covers the tail). Unlike `setAutoScroll`
+   * this collapses the window back to it, so a reader who paged 9 turns back
+   * is not left with an ever-growing DOM.
+   */
+  returnToTail: () => void
+  /**
    * Extend the rendered window one page back (towards older turns).
    *
    * Runs as a window transaction: the viewport is reported first (eviction can
@@ -1339,6 +1351,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       },
       isFollowing: () => autoScrollRef.current,
       coversTail: () => windowController.coversTail(),
+      returnToTail: () => resumeTail(),
       getWindowMessages: () => committedWindowRef.current.messages,
       getWindowStart: () => committedWindowRef.current.start,
       getMessageAt: (fullIndex: number) => {
@@ -1366,7 +1379,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
         }
       },
     }),
-    [applyEditorText, applyEditorAttachments, runWindowTransaction, windowController],
+    [applyEditorText, applyEditorAttachments, resumeTail, runWindowTransaction, windowController],
   )
 
   /**
@@ -1418,7 +1431,9 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   const sendMessage = useCallback(
     async (input: string, attachments?: Attachment[]) => {
       if (!agent) throw new Error('No agent set on ChatSurface')
+      const ranges = input === composerStore.getText() ? composerStore.getPastedFilePaths() : undefined
       await runSendMessage(input, attachments, {
+        pastedFilePaths: ranges,
         getApiKey: (provider) => getAppStorage().providerKeys.get(provider),
         onApiKeyRequired,
         onBeforeSend,
@@ -1429,7 +1444,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
           applyEditorAttachments([])
         },
         restoreEditor: (input, attachments) => {
-          applyEditorText(input)
+          composerStore.setText(input, ranges)
           applyEditorAttachments(attachments ?? [])
         },
         enableAutoScroll: resumeTail,
@@ -1447,7 +1462,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
         },
       })
     },
-    [agent, onApiKeyRequired, onBeforeSend, applyEditorText, applyEditorAttachments, resumeTail],
+    [agent, composerStore, onApiKeyRequired, onBeforeSend, applyEditorText, applyEditorAttachments, resumeTail],
   )
 
   const sendMessageRef = useRef(sendMessage)
@@ -1478,6 +1493,8 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       get: () => composerStore.getText(),
       set: (text: unknown) => applyEditorText(typeof text === 'string' ? text : ''),
     })
+    define('pastedFilePaths', { get: () => composerStore.getPastedFilePaths() })
+    define('pastedFilePaths', { get: () => composerStore.getPastedFilePaths() })
     define('attachments', {
       get: () => composerStore.getAttachments(),
       set: (files: unknown) => applyEditorAttachments(Array.isArray(files) ? files : []),
@@ -1625,6 +1642,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                 // `pickAttachment`). The decoration layer hid this button on every
                 // pass via `.quickforge-native-attachment-hidden`; React simply
                 // does not render it while the "+" menu is present.
+                allowWebPathPaste={enableAttachments && !composerControlsDisabled && !('shareId' in agent)}
                 showAttachmentButton={enableAttachments && !activePlusMenu}
                 showModelSelector={enableModelSelector}
                 // Notification only: the store already holds the new text. The

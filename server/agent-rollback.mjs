@@ -20,6 +20,9 @@ import { persistSession } from './agent-persistence.mjs'
 // getSessionState 是 agent-manager.mjs 里唯一的查询工厂实例（组合根），
 // 这里经 facade 取同一实例，避免第二份闭包状态。
 import { getSessionState } from './agent-manager.mjs'
+// The rollback index is an index into the FULL transcript; on a session that
+// restored only its tail it would address the wrong message.
+import { ensureFullyMaterialized } from './agent-session-lifecycle.mjs'
 
 /**
  * 回滚起点：删除该索引处的消息及其之后的所有消息。
@@ -96,6 +99,9 @@ export async function rollbackSessionMessages(sessionId, rollbackMessageIndex) {
     }
   }
 
+  // The rollback index counts from the FIRST message; a tail-only array would
+  // make it address a different message than the client clicked.
+  await ensureFullyMaterialized(session)
   const messages = Array.isArray(session.agent.state.messages) ? session.agent.state.messages : []
   // 回滚不再有「没有可回滚的对话轮次」的拒绝路径：索引已由
   // rollbackStartIndexFromMessage clamp 到有效范围；空会话（-1）视为无操作，

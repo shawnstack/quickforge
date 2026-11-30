@@ -100,7 +100,7 @@ quickforge/
 |------|------|
 | [工作流编排架构](../architecture/workflow-orchestration.zh-CN.md) | `run_workflow` 脚本编排 Agent 与工具（hook 契约、并发与审批、worker 隔离） |
 | [Bot 模式（已落地）](server/bots.md) | 一个 bot = 一条持久会话 + 独占目录 `~/.quickforge/bots/bot-<id 前 8 位>` + 独立 `MEMORY.md` + 可开关心跳；左上角「对话 / BOT」分段切换（仅侧栏展开时显示，折叠态只留展开侧栏按钮）。目录名跟显示名解耦：名字可随时改、可含中文。bot 目录是 `kind: 'bot'` 的注册项目，但不算「用户的当前项目」；bot 模式下主区不显示项目/分支 |
-| [Bot 主动性](../architecture/bot-proactivity.zh-CN.md) | 设计文档（**已落地**）：提示词驱动为主轴——心跳指令 = 固定头（自进化授权 + 项目活派活半径：实现一律 spawn 给绑定该项目的子会话）+ bot 可自我修改的操作模板 `.bot/heartbeat.md`（种子引导式防过拟合，缺失回退）+ 固定尾（`[报告]` 首行、不 commit、不提问）；`[报告]` 标记 → `bot_heartbeat_notification` → 现有 toast/桌面通知；催醒按钮、`POST /api/bots/:id/inbox` 投喂口；项目半径零代码复用 qf-api（`sessions` 自发现 + `spawn` 绑定项目的子会话）；判活扩展/单跳超时等列为阶段 3 可选 |
+| [Bot 主动性](../architecture/bot-proactivity.zh-CN.md) | 设计文档（**已落地**）：提示词驱动为主轴——心跳指令 = 固定头（自进化授权 + 项目活派活半径：调研和实现一律 spawn 给绑定该项目的子会话，必须带 `--project`）+ bot 可自我修改的操作模板 `.bot/heartbeat.md`（种子引导式防过拟合，缺失回退；半径不进种子）+ 固定尾（`[报告]` 首行、不 commit、不提问）；同一半径另以 `<bot_identity>` 进 bot 会话的系统提示词（只在 bot 项目 ∧ quickforge-api skill 可用时注入），覆盖「用户直接找 bot 聊项目问题」这种没有心跳的场景；`[报告]` 标记 → `bot_heartbeat_notification` → 现有 toast/桌面通知；催醒按钮、`POST /api/bots/:id/inbox` 投喂口；项目半径零代码复用 qf-api（`sessions` 自发现 + `spawn` 绑定项目的子会话）；判活扩展/单跳超时等列为阶段 3 可选 |
 | [自进化回路](../architecture/self-evolution-loop.zh-CN.md) | 设计文档（**部分落地**）：把「让 AI 自己改进自己」拆成六环回路（目标→感知→诊断→生成→验证→准入 + 回滚/预算横切），给出三条架构约束（最弱环决定上限、验证者必须与生成者隔离、准入按影响半径而非对错分级）与 R0/R1/R2 三档半径闸门；§10 记录 2026-11-10 落地的 `<continuity>` 提示词块与自约任务删除边界，以及「服务端识别不了调用方时改用声明式校验」这条取舍 |
 | [会话消息实时一致性](../architecture/message-log-consistency.zh-CN.md) | 消息日志版本、连接级投递游标、SSE 续传与 `applyLog` 单一投影（双端一致契约） |
 | [会话存储 v2](../architecture/session-storage-v2.zh-CN.md) | 会话域存储的当前事实源（SQLite 单一权威、baseline v19 三表、写入/删除/空间回收、备份恢复入口） |
@@ -117,7 +117,7 @@ quickforge/
 | [对话渲染性能与内存评审](../architecture/chat-render-perf-review.zh-CN.md) | 流式稳定块冻结、工具事件合并、装饰固定成本、缓存字节预算与序列化共享（含 5 项否决候选与理由） |
 | [对话轨迹](../architecture/conversation-trace.zh-CN.md) | 对话区的只读运行时视图（Turn→Step→Tool 投影、三轨时间总览、检查器、不虚构耗时） |
 | [记忆体系：工作记忆 + 经验库](../architecture/memory-system.zh-CN.md) | 三层记忆（`MEMORY.md` 偏好 / `working-memory/` 活笔记 / `experiences/` 经验库）+ 生成式索引的渐进式披露 + 记忆整理员「一次一个会话」逐轮起 agent + 整目录快照回滚 |
-| [QuickForge 本地 API Skill](../architecture/quickforge-api-skill.zh-CN.md) | 内置 `quickforge-api`：Agent 通过本机 HTTP API 自省与自我操作。为什么是 skill 而不是通用 HTTP 工具、`run_command` 的环境变量身份注入、白名单端点与不给出口的破坏性端点 |
+| [QuickForge 本地 API Skill](../architecture/quickforge-api-skill.zh-CN.md) | 内置 `quickforge-api`：Agent 通过本机 HTTP API 自省与自我操作。为什么是 skill 而不是通用 HTTP 工具、`run_command` 的环境变量身份注入、白名单端点与不给出口的破坏性端点；以及它为什么是**强制启用、不进技能列表**的（两段系统提示词按它在不在决定写不写） |
 | [前端状态管理迁移（Zustand）](../architecture/zustand-migration.zh-CN.md) | App 级状态迁入 `src/stores/` 的 10 个 zustand store（兼容层模式、请求信号替代 window 事件桥、迁移守则与测试适配） |
 | [日志系统设计](../architecture/logging-design.zh-CN.md) | 日志分级、落盘与清理 |
 | [Android 远程客户端](../architecture/android-remote-client.zh-CN.md) | Capacitor 薄壳、Tailscale 直连与通知 |

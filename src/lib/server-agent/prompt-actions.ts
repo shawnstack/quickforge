@@ -6,6 +6,20 @@ import type { FileContextReference } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
 import { appendAssistantErrorMessageOnce, serverErrorMessage, type ServerErrorPayload } from './errors'
 
+/** `/compact` / `/summary` 需要等待服务端完成摘要，使用更长的请求超时。 */
+const PROMPT_TIMEOUT_MS = 30_000
+const LONG_RUNNING_COMMAND_TIMEOUT_MS = 5 * 60_000
+const LONG_RUNNING_COMMAND_NAMES = new Set(['compact', 'summary'])
+
+function promptTimeoutMs(message: unknown): number {
+  const content = (message as { content?: unknown } | null | undefined)?.content
+  const text = typeof content === 'string' ? content : ''
+  const match = text.trim().match(/^\/([A-Za-z0-9][A-Za-z0-9-]*)(?:\s[\s\S]*)?$/)
+  return match && LONG_RUNNING_COMMAND_NAMES.has(match[1].toLowerCase())
+    ? LONG_RUNNING_COMMAND_TIMEOUT_MS
+    : PROMPT_TIMEOUT_MS
+}
+
 /**
  * 发送一条用户消息（原 `ServerAgent.prompt`，逐字迁出）。
  *
@@ -91,9 +105,8 @@ export async function serverAgentPrompt(
   }
 
   // Send to server (with timeout to avoid hanging indefinitely)
-  const PROMPT_TIMEOUT_MS = 30_000
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), PROMPT_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => controller.abort(), promptTimeoutMs(agentMessage))
   const url = `${core.baseUrl}/api/agents/${encodeURIComponent(core.sessionId)}/prompt`
   core.startStateWatchdog()
   try {

@@ -14,7 +14,7 @@ QuickForge 的本地 API 已经覆盖了「创建会话 → 发消息 → 读消
 
 1. **本机回环即认证，没有 token。** 任何能在本机发 HTTP 的进程都被信任，包括 `run_command` 拉起的脚本。所以安全边界只能画在脚本层（白名单）和提示词层（红线），不能指望鉴权。
 2. **给自己发 prompt 必然 409 `GENERATION_ALREADY_RUNNING`。** 「自己操作自己」不是自我对话循环，实际价值是：自省、改自己的标题/模型/思考档/goal、派生子会话干活、回看自己实际收到的提示词。
-3. **内置 ≠ 启用。** skill 存在于 `skills/` 只代表能被发现，进 `config.globalSkills` 才算启用。因此 `defaultGlobalSkillNames` 增加 `quickforge-api`，并把迁移标记升到 `.default-skills-v2`——否则存量安装永远看不到它（v1 marker 已经存在，不会重跑）。
+3. **内置 ≠ 启用——但 `quickforge-api` 是例外。** skill 存在于 `skills/` 只代表能被发现，进 `config.globalSkills` 才算启用。因此 `defaultGlobalSkillNames` 增加 `quickforge-api`，并把迁移标记升到 `.default-skills-v2`——否则存量安装永远看不到它（v1 marker 已经存在，不会重跑）。**2026-11-25 起它进一步变成强制启用**（`skills.mjs` 的 `requiredGlobalSkillNames`）：理由与实现见 §3.3。
 
 ## 3. 组件
 
@@ -26,6 +26,8 @@ QuickForge 的本地 API 已经覆盖了「创建会话 → 发消息 → 读消
 | `server/runtime-info.mjs` | 进程内记录 `{ host, port, baseUrl }`，并提供 `buildChildProcessEnv(context)` |
 | `server/index.mjs` | listen 回调里 `setRuntimeInfo({ host, port: boundPort })` |
 | `server/tools/run-command.mjs` | `toolRunCommand` 的 `spawn` 传 `env: buildChildProcessEnv(context)` |
+| `server/skills.mjs` | `requiredGlobalSkillNames`（强制名单）+ `loadSelectedGlobalSkills()` 读取时并入 + `withRequiredSkills()` / `withoutRequiredSkills()` 两个名字出口 |
+| `server/routes/skills.mjs` | 设置页列表过滤强制 skill；`PUT /api/skills/global` 落盘时保留它 |
 
 ### 3.1 身份自省：环境变量注入
 
@@ -51,6 +53,24 @@ QuickForge 的本地 API 已经覆盖了「创建会话 → 发消息 → 读消
 3. 唯一可用实例。
 
 pid 文件**只是优先级，不是门槛**：应用内重启不会更新它，实测本机 pid 文件停在 54436、真实进程是 69209。硬校验会把能用的实例挡掉（这是实现期间踩到的真实坑），所以不匹配时降级为 warning 输出在 `whoami` 里。
+
+### 3.3 强制启用：它不归用户偏好管（2026-11-25）
+
+**为什么。** 这个 skill 不只是一份「可选的说明书」——有两段系统提示词是按它在不在技能清单里决定写不写的：`<continuity>`（给自己排班）和 `<bot_identity>`（bot 把项目活派给子会话）。bot 的心跳固定头里还钉着一句「用 quickforge-api 的 spawn 派给子会话」，那句不看开关。于是只要名单能被清空，三种坏结局都成立：两段提示词消失；心跳指令让 bot 去用一个它没有的技能；用户以为关掉的是一个普通开关，实际关掉的是产品的一整类能力。所以它被定为产品能力，不是用户偏好。
+
+**三条路一起堵**（`server/skills.mjs` 的 `requiredGlobalSkillNames`，当前只有它一个）：
+
+| 路 | 实现 | 堵的是什么 |
+|---|---|---|
+| 读 | `loadSelectedGlobalSkills()` 末尾 `appendRequiredSkillObjects()` | 名单里没有它也并进来——会话的工具枚举、`<available_skills>`、`/skill`、`available=true` 全走这里 |
+| 写 | `PUT /api/skills/global` 经 `withRequiredSkills()` | 请求不带它、或整个清空，落盘都有它；旧配置 / 旧备份里没有它，下次保存任何勾选就补回来 |
+| 显示 | `GET /api/skills?scope=global` 经 `withoutRequiredSkills()` | 设置页列表里没有它的行和开关，用户不会去找一个「关不掉的开关」 |
+
+**刻意不做的**：不删 `config.globalSkills` 里的存法（备份 / 恢复 / 导出格式不变）；不拦 `/api/skills/content`（按名读说明书仍可用）；强制并入不写回会话的 `globalSkillNames`（对账比较的是配置文件，所以不会每轮重建工具集）；项目域 `PUT /api/skills/project` 不并入（强制名单只管全局）。
+
+**代价**：升级前手动关过它的安装，升级后会被重新打开。这是「强制」的直接后果，已和用户确认。
+
+**判据**（写进测试，改坏必红）：去掉 `appendRequiredSkillObjects` → 技能/实时生效/接口三组里 8 条红，`/skill` 那组 4 条红；去掉路由的 `withRequiredSkills` → 6 条红；去掉路由的 `withoutRequiredSkills` → 1 条红。
 
 ## 4. 安全边界
 

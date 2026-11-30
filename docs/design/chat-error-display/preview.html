@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>对话报错显示 · 方案预览</title>
+<style>
+/* ==========================================================================
+   对话报错显示 · 方案预览（单文件，双击打开）
+   目的：把「对话运行时出错的显示」现状和几种改法并排摆开，按产品实际尺寸对照。
+   左半（现状）的尺寸、颜色、间距都抄自产品样式：foundation.css 的主题 token、
+   runtime-notices.css 的错误行、goal-workflow.css 的工作流错误块、tool-summary.css /
+   process.css / process-timeline.css 的工具行与过程组。改法一侧标了「新」的样式是提案。
+   页面本身的外框（标题、卡片标签、开关）不属于产品。
+   ========================================================================== */
+
+/* ---- 产品主题 token（逐字抄自 src/styles/foundation.css） ---- */
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --primary: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --warning: oklch(0.7 0.15 70);
+  --quickforge-warn-strong: #d97706;
+  --border: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "PingFang SC", "Microsoft YaHei", monospace;
+  --quickforge-dur-fast: 120ms;
+  --quickforge-dur-base: 180ms;
+  --quickforge-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  /* 产品默认：界面 13px、消息 13px（settings 的 font-size-settings） */
+  --quickforge-message-font-size: 13px;
+  --chat-content-max-width: 56rem;
+}
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --popover: oklch(0.269 0 0);
+  --primary: oklch(0.922 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --warning: oklch(0.78 0.14 75);
+  --border: oklch(0.275 0 0);
+  --ring: oklch(0.556 0 0);
+}
+
+* { box-sizing: border-box; }
+html { font-size: 13px; }
+body {
+  margin: 0;
+  padding: 24px 20px 60px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- 页面外框（非产品） ---- */
+.page-head { max-width: 1480px; margin: 0 auto 20px; }
+.page-head h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: .01em; }
+.page-head p { margin: 0; color: var(--muted-foreground); max-width: 72ch; }
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+}
+.toolbar .spacer { flex: 1 1 auto; }
+.toolbar label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: .875rem; cursor: pointer; }
+.toolbar input[type=range] { width: 140px; accent-color: var(--primary); }
+.toolbar .val { font-variant-numeric: tabular-nums; color: var(--foreground); min-width: 3.2em; }
+.btn {
+  font: inherit; font-size: .8125rem; cursor: pointer; color: var(--foreground);
+  background: var(--background); border: 1px solid var(--border); border-radius: .4rem;
+  padding: 3px 11px; transition: background var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+.btn:hover { background: var(--muted); }
+.btn[aria-pressed="true"] { background: var(--primary); color: var(--background); border-color: var(--primary); }
+
+h2.sec {
+  max-width: 1480px; margin: 40px auto 6px; font-size: 15px; font-weight: 600;
+}
+.sec-note { max-width: 1480px; margin: 0 auto 14px; color: var(--muted-foreground); max-width: 92ch; }
+
+/* 并排对照台：每个格子里是一块「对话区」，按产品实际宽度 */
+.grid { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 18px; }
+.cell { min-width: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.cell-head {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 8px 14px; border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 42%, var(--background));
+}
+.cell-head .name { font-weight: 600; }
+.cell-head .tag {
+  font-size: .75rem; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted-foreground);
+}
+.cell-head .tag.now { border-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent); }
+.cell-head .tag.new { border-color: color-mix(in oklab, var(--info, #2f5aa8) 55%, transparent); color: var(--info, #2f5aa8); }
+.cell-head .desc { color: var(--muted-foreground); font-size: .8125rem; }
+.cell-body { padding: 18px 0 22px; }
+
+/* ---- 对话区（产品的消息列） ---- */
+.chat {
+  width: 100%; max-width: min(var(--chat-content-max-width), calc(100% - 2rem));
+  margin: 0 auto; min-width: 0;
+  font-size: var(--quickforge-message-font-size);
+  line-height: 1.625;
+}
+.msg-user {
+  display: flex !important; flex-direction: column !important;
+  margin: 0 1rem 14px;
+}
+.msg-user .bubble {
+  order: 1; align-self: flex-end; max-width: min(78%, 45rem);
+  border: 1px solid color-mix(in oklab, var(--primary) 12%, var(--border));
+  border-radius: 1.125rem 1.125rem .375rem 1.125rem;
+  background: color-mix(in oklab, var(--primary) 3%, var(--card));
+  padding: 12px 16px;
+}
+.dark .msg-user .bubble { background: color-mix(in oklab, var(--primary) 6%, var(--card)); }
+.msg-assistant {
+  display: flex !important; flex-direction: column !important;
+  min-width: 0; max-width: 100%;
+  margin: 0 0 16px;
+}
+.msg-assistant > .body { padding: 0 1rem; display: flex; flex-direction: column; gap: .375rem; }
+.msg-assistant p { margin: 0; }
+.mono { font-family: var(--font-mono); }
+.muted { color: var(--muted-foreground); }
+.small { font-size: .8125rem; }
+.dim-line { color: var(--muted-foreground); font-size: .8125rem; }
+
+/* ---- 现状：回合错误行（runtime-notices.css .quickforge-error-* 逐条抄录） ---- */
+.quickforge-error-line {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem;
+  margin: .5rem 1rem 0; padding-left: 1rem;
+  font-size: .8125rem; line-height: 1.5;
+}
+.quickforge-error-icon { display: inline-flex; width: .875rem; height: .875rem; flex: none; color: var(--destructive); }
+.quickforge-error-icon svg { width: 100%; height: 100%; }
+.quickforge-error-text { color: color-mix(in oklab, var(--destructive) 80%, var(--foreground)); }
+.quickforge-error-retry {
+  font: inherit; font-size: .75rem; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem;
+  color: var(--foreground); background: var(--background); border: 1px solid var(--border);
+  border-radius: .4rem; padding: 1px 9px; transition: background .12s ease;
+}
+.quickforge-error-retry svg { width: .75rem; height: .75rem; }
+.quickforge-error-retry:hover:not(:disabled) { background: var(--muted); }
+.quickforge-error-details-toggle {
+  font: inherit; font-size: .75rem; cursor: pointer; display: inline-flex; align-items: center; gap: .15rem;
+  padding: 0 .15rem; border: 0; background: transparent; color: var(--muted-foreground); transition: color .12s ease;
+}
+.quickforge-error-details-toggle:hover { color: var(--foreground); }
+.quickforge-error-details-toggle svg { width: .7rem; height: .7rem; }
+.quickforge-error-escalate {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .35rem;
+  margin: .25rem 0 0 2.5rem; font-size: .75rem; line-height: 1.5;
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 88%, var(--foreground));
+}
+.quickforge-error-switch-model {
+  font: inherit; font-size: .75rem; cursor: pointer; padding: 0; border: 0; background: transparent;
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 92%, var(--foreground));
+  text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklab, var(--quickforge-warn-strong) 45%, transparent);
+}
+.quickforge-error-details {
+  margin: .25rem 0 0 2.5rem; max-width: 34rem;
+  border: 1px solid color-mix(in oklab, var(--border) 55%, transparent); border-radius: .75rem;
+  background: color-mix(in oklab, var(--background) 65%, var(--muted)); padding: .4rem .6rem;
+}
+.quickforge-error-details pre {
+  margin: 0; font-family: var(--font-mono); font-size: .7rem; line-height: 1.55;
+  color: color-mix(in oklab, var(--foreground) 82%, transparent); white-space: pre-wrap; word-break: break-all;
+}
+/* 现状：工作流无 details 失败块（goal-workflow.css .quickforge-workflow-error） */
+.quickforge-workflow-error {
+  display: flex; align-items: flex-start; gap: .375rem; margin-top: .125rem;
+  border-left: 2px solid var(--destructive); border-radius: 0 .375rem .375rem 0;
+  background: color-mix(in oklab, var(--destructive) 6%, transparent);
+  padding: .1875rem .3125rem .1875rem .375rem;
+}
+.wf-err-icon { display: inline-flex; width: 1.25rem; height: 1.25rem; align-items: center; justify-content: center; color: var(--destructive); }
+.wf-err-icon svg { width: 13px; height: 13px; }
+.quickforge-workflow-error-text {
+  display: block; flex: 1 1 auto; min-width: 0; max-height: 40vh; overflow: auto;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+/* 现状：被隐藏的 React 红块（AssistantMessage.tsx:139-141）——装饰层没跑到时才可见 */
+.hidden-red-block {
+  display: block; margin: .75rem 1rem 0; overflow: hidden; border-radius: .5rem;
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  padding: .75rem; font-size: 1rem; color: var(--destructive);
+}
+/* 现状：已停止标签（messages.css .quickforge-message-stopped-label） */
+.quickforge-message-stopped-label { display: block; margin-top: 6px; padding: 0 1rem; color: var(--muted-foreground); }
+
+/* ---- 现状：过程组头（process.css） ---- */
+.quickforge-process-group { display: block; color: var(--muted-foreground); }
+.quickforge-process-summary {
+  display: flex; width: 100%; align-items: center; gap: .25rem;
+  padding: .125rem 0 .5rem; border: 0; border-bottom: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+  background: transparent; color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+  cursor: pointer; font-size: calc(var(--quickforge-message-font-size) * .875); line-height: 1.5; text-align: left;
+  font-family: var(--font-sans);
+}
+.quickforge-process-label, .quickforge-process-stage-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quickforge-process-chevron {
+  display: inline-flex; width: 1rem; height: 1rem; flex: 0 0 auto; align-items: center; justify-content: center;
+  opacity: .62;
+}
+.quickforge-process-group[data-expanded="true"] > .quickforge-process-summary .quickforge-process-chevron { transform: rotate(90deg); }
+.quickforge-process-body { display: grid; grid-template-rows: 1fr; width: 100%; gap: .25rem; }
+.quickforge-process-group[data-expanded="false"] > .quickforge-process-body { display: none; }
+.quickforge-process-stage, .quickforge-process-step { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: .25rem; }
+.quickforge-process-stage-body { margin-left: .5rem; padding-left: .625rem; border-left: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
+.quickforge-process-stage-summary {
+  display: flex; width: 100%; min-height: 1.625rem; align-items: center; gap: .375rem;
+  border: 0; background: transparent; color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+  cursor: pointer; font-size: calc(var(--quickforge-message-font-size) * .875); line-height: 1.5; text-align: left;
+  font-family: var(--font-sans);
+}
+/* 现状：工具行（tool-summary.css / process-timeline.css / running-state.css） */
+.qf-tool-message { width: 100%; min-width: 0; }
+.quickforge-tool-summary {
+  display: flex; width: 100%; cursor: pointer; list-style: none; align-items: center; gap: .5rem;
+  text-align: left; color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+  font-family: var(--font-sans); font-size: calc(var(--quickforge-message-font-size) * .875);
+  font-weight: 400; line-height: 1.5; min-height: 1.625rem; box-sizing: border-box;
+}
+.quickforge-tool-summary::-webkit-details-marker { display: none; }
+.quickforge-tool-type-icon { flex: none; }
+.quickforge-tool-type-icon svg { width: 14px; height: 14px; color: color-mix(in oklab, var(--muted-foreground) 58%, transparent); }
+.quickforge-tool-summary:hover .quickforge-tool-type-icon svg { color: color-mix(in oklab, var(--muted-foreground) 82%, transparent); }
+.quickforge-tool-title { display: inline-flex; min-width: 0; align-items: center; gap: .25rem; flex: 0 1 auto; max-width: 100%; }
+.quickforge-tool-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.quickforge-tool-summary-detail { font-family: var(--font-mono); font-weight: 400; color: var(--muted-foreground); }
+.quickforge-command-summary { display: inline; white-space: pre; vertical-align: bottom; }
+.quickforge-tool-chevron { width: .875rem; height: .875rem; flex: 0 0 auto; opacity: .62; }
+.quickforge-tool-status { display: inline-flex; align-items: center; gap: .375rem; flex: none; margin-left: auto; color: var(--muted-foreground); }
+.quickforge-tool-status.is-error { color: var(--destructive); }
+.quickforge-tool-status svg { width: 14px; height: 14px; }
+.quickforge-tool-status .t { font-family: var(--font-mono); font-size: .75rem; }
+.quickforge-tool-panel { display: none; margin: .375rem 0 .125rem; }
+details[open] > .quickforge-tool-summary + .quickforge-tool-panel,
+.shell[data-open="true"] .quickforge-tool-panel { display: block; }
+.qf-console-block {
+  width: 100%; min-width: 0; overflow: hidden; border-radius: .375rem; border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 30%, transparent); color: var(--foreground);
+  font-family: var(--font-mono); font-size: .75rem;
+}
+.qf-console-block.is-error { border-color: color-mix(in oklab, var(--destructive) 50%, transparent); background: color-mix(in oklab, var(--destructive) 10%, transparent); color: var(--destructive); }
+.qf-console-block .bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .25rem .75rem; }
+.qf-console-block .bar .lbl { color: var(--muted-foreground); }
+.qf-console-block pre {
+  margin: 0; padding: .75rem; max-height: 24rem; overflow: auto; white-space: pre;
+  font-family: var(--font-mono); font-size: inherit;
+}
+.qf-code-label { margin: 0 0 .25rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 500; }
+.qf-code-label + .qf-console-block { margin-bottom: .75rem; }
+
+/* 现状：运行中提示（ConnectionNotices / model retry） */
+.quickforge-model-retry {
+  display: flex; align-items: center; justify-content: center; gap: .45rem;
+  margin: .25rem 0; padding: .2rem 0; font-size: .75rem; line-height: 1.5; color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.spin { display: inline-flex; width: .875rem; height: .875rem; flex: none; animation: qf-spin .9s linear infinite; }
+.spin svg { width: 100%; height: 100%; }
+.spin circle { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 40 21; }
+@keyframes qf-spin { to { transform: rotate(360deg); } }
+
+/* ==========================================================================
+   新方案样式（提案，未落地）。与现状的差别：
+   ① 分类：从报错原文里认出「限流 / 鉴权 / 额度 / 上下文超长 / 网络 / 超时 / 服务端」，
+      给每类一个图标 + 一句中文结论；认不出的归「其它」。
+   ② 结论与原文分层：默认只显示结论一句，原文收进「原文」折叠；原文默认单行省略。
+   ③ 操作按类别给：限流→稍等后重试；鉴权→检查密钥；额度→换模型；超长→压缩后继续；认不出→重试 + 原文。
+   ④ 工具失败：行尾状态改成「失败 · 一句原因」（现在是只有一个红圈图标）；原因来自工具返回的文本首行。
+   ⑤ 过程组头：有失败时状态词着色（现在和成功一样是灰的）。
+   ⑥ 统一「运行提示」与「终态失败」的版式：同一套图标位 + 文案位 + 操作位。
+   所有尺寸沿用产品 token（消息字号基准 ×0.875 / ×0.75、muted/destructive/warn 配方），
+   没有新增颜色、阴影、大面积底色。
+   ========================================================================== */
+:root { --info: oklch(0.4 0.18 240); }
+.dark { --info: oklch(0.75 0.14 240); }
+
+/* 新 · 错误行外壳：左侧 2px 色条按类别区分，无底色、无边框 */
+.ev-row {
+  --ev-tone: var(--destructive);
+  display: flex; align-items: flex-start; gap: .5rem;
+  margin: .5rem 1rem 0; padding: .125rem 0 .125rem .75rem;
+  border-left: 2px solid color-mix(in oklab, var(--ev-tone) 70%, transparent);
+  font-size: calc(var(--quickforge-message-font-size) * .875);
+  line-height: 1.5;
+}
+.ev-icon { display: inline-flex; width: 1rem; height: 1.5em; flex: none; align-items: center; color: var(--ev-tone); }
+.ev-icon svg { width: .875rem; height: .875rem; }
+.ev-main { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: .125rem; }
+.ev-head { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .5rem; min-width: 0; }
+.ev-title { font-weight: 500; color: var(--foreground); }
+.ev-cause { color: color-mix(in oklab, var(--ev-tone) 88%, var(--foreground)); }
+.ev-raw {
+  display: block; min-width: 0; max-width: 100%; margin: 0;
+  font-family: var(--font-mono); font-size: calc(var(--quickforge-message-font-size) * .75);
+  color: color-mix(in oklab, var(--muted-foreground) 92%, transparent);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ev-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; margin-top: .125rem; }
+.ev-btn {
+  font: inherit; font-size: calc(var(--quickforge-message-font-size) * .75); cursor: pointer;
+  display: inline-flex; align-items: center; gap: .3rem;
+  color: var(--foreground); background: var(--background); border: 1px solid var(--border);
+  border-radius: .4rem; padding: 1px 9px;
+  transition: background var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+.ev-btn svg { width: .75rem; height: .75rem; }
+.ev-btn:hover { background: var(--muted); }
+.ev-btn.quiet { border-color: transparent; background: transparent; color: var(--muted-foreground); padding: 1px 5px; }
+.ev-btn.quiet:hover { color: var(--foreground); }
+.ev-btn.quiet svg { transition: transform var(--quickforge-dur-fast) var(--quickforge-ease-out); }
+.ev-btn.quiet[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ev-hint { color: var(--muted-foreground); font-size: calc(var(--quickforge-message-font-size) * .75); }
+.ev-detail {
+  display: none; margin-top: .25rem; max-width: 40rem;
+  border: 1px solid color-mix(in oklab, var(--border) 55%, transparent); border-radius: .5rem;
+  background: color-mix(in oklab, var(--background) 65%, var(--muted)); padding: .4rem .6rem;
+}
+.ev-detail[data-open="true"] { display: block; }
+.ev-detail pre {
+  margin: 0; font-family: var(--font-mono); font-size: calc(var(--quickforge-message-font-size) * .75);
+  line-height: 1.55; color: color-mix(in oklab, var(--foreground) 82%, transparent);
+  white-space: pre-wrap; word-break: break-all; max-height: 18rem; overflow: auto;
+}
+.ev-escalate {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .35rem;
+  margin: .125rem 0 0; font-size: calc(var(--quickforge-message-font-size) * .75);
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 88%, var(--foreground));
+}
+.ev-link {
+  font: inherit; cursor: pointer; padding: 0; border: 0; background: transparent;
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 92%, var(--foreground));
+  text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklab, var(--quickforge-warn-strong) 45%, transparent);
+}
+.ev-row[data-retrying="true"] { --ev-tone: var(--muted-foreground); border-left-color: transparent; }
+.ev-row[data-retrying="true"] .ev-icon svg { animation: qf-spin .9s linear infinite; }
+.ev-row[data-retrying="true"] .ev-title { color: var(--muted-foreground); font-weight: 400; }
+/* 认不出类别的：色条用中性灰，不滥用红色 */
+.ev-row[data-kind="unknown"] { --ev-tone: var(--muted-foreground); }
+.ev-row[data-kind="unknown"] .ev-cause { color: var(--muted-foreground); }
+
+/* 新 · 工具失败行：行尾「失败 · 原因」（替代现状的单个红圈） */
+.tool-fail { display: inline-flex; align-items: center; gap: .375rem; flex: none; margin-left: auto; max-width: 60%; color: var(--destructive); }
+.tool-fail .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-fail svg { width: 14px; height: 14px; flex: none; }
+
+/* 新 · 过程组头：有失败时状态词着色 */
+.proc-fail { color: var(--destructive); }
+/* 新 · 运行中提示：与终态失败同一版式（图标位 + 文案位），居中 */
+.ev-live {
+  display: flex; align-items: center; justify-content: center; gap: .45rem;
+  margin: .25rem 0; padding: .2rem 0;
+  font-size: calc(var(--quickforge-message-font-size) * .75); line-height: 1.5;
+  color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+.ev-live .n { color: color-mix(in oklab, var(--foreground) 82%, transparent); }
+.ev-live svg.w { width: .875rem; height: .875rem; color: var(--warning); flex: none; }
+/* 折叠动画与 reduced-motion 降级（产品 token：进 base / 出 exit） */
+.ev-detail[data-open="true"] { animation: ev-in var(--quickforge-dur-base) var(--quickforge-ease-out); }
+@keyframes ev-in { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .spin, .ev-row[data-retrying="true"] .ev-icon svg { animation: none; }
+  .ev-detail[data-open="true"] { animation: none; }
+  .ev-btn, .ev-btn.quiet svg { transition: none; }
+}
+
+/* ---- 页面外框补充（非产品） ---- */
+.legend {
+  max-width: 1480px; margin: 0 auto 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px 20px; color: var(--muted-foreground); font-size: .8125rem;
+}
+.legend b { color: var(--foreground); font-weight: 500; }
+.checklist {
+  max-width: 1480px; margin: 10px auto 0; padding: 14px 18px;
+  border: 1px solid var(--border); border-radius: 12px;
+}
+.checklist h3 { margin: 0 0 8px; font-size: 14px; }
+.checklist ol { margin: 0; padding-left: 1.3em; }
+.checklist li { margin: 4px 0; }
+.checklist .opt { color: var(--muted-foreground); }
+.note-code {
+  max-width: 1480px; margin: 8px auto 0; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 10px;
+  font-family: var(--font-mono); font-size: .75rem; color: var(--muted-foreground); white-space: pre-wrap; word-break: break-all;
+  max-height: 8.5em; overflow: auto;
+}
+.facts { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.facts .f { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.facts .f h4 { margin: 0 0 6px; font-size: 13px; }
+.facts .f ul { margin: 0; padding-left: 1.2em; color: var(--muted-foreground); }
+.facts .f li { margin: 3px 0; }
+.facts .f li b { color: var(--foreground); font-weight: 500; }
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>对话报错显示 · 方案预览</h1>
+  <p>左边是<b>现状</b>（按产品样式 1:1 复刻），右边是<b>改法</b>。每个格子的宽度就是对话列的实际宽度，字号也是实际字号。先看结论，再定下面几件事。</p>
+  <div class="toolbar">
+    <button class="btn" id="themeBtn" type="button">切到深色</button>
+    <label>消息字号 <input id="fontRange" type="range" min="12" max="18" step="1" value="13"><span class="val" id="fontVal">13px</span></label>
+    <label>对话列宽 <input id="widthRange" type="range" min="520" max="1100" step="10" value="896"><span class="val" id="widthVal">896px</span></label>
+    <span class="spacer"></span>
+    <span class="small muted">「原文」折叠可点，悬停行能看到完整原文</span>
+  </div>
+</header>
+
+<h2 class="sec">一、先说现状的问题（看完这节再看对照）</h2>
+<div class="facts">
+  <div class="f">
+    <h4>1. 所有失败长一个样</h4>
+    <ul>
+      <li>限流、密钥错、欠费、上下文超长、网络断、超时——界面<b>不分类</b>，都是「⚠ 生成失败 · 一串英文」。</li>
+      <li>只有 7 种固定英文报错被翻成中文；其余（包括 401/429/5xx）原样显示英文原文。</li>
+    </ul>
+  </div>
+  <div class="f">
+    <h4>2. 该给的操作没给</h4>
+    <ul>
+      <li>认不出的错只有「重试」。<b>密钥错、欠费重试一百次也不会好</b>，但界面只给这一个按钮。</li>
+      <li>上下文超长没有「压缩后继续」的入口，只能自己去敲 /compact。</li>
+      <li>错误行<b>没有复制</b>（报错给客服/自己排查要用）。</li>
+    </ul>
+  </div>
+  <div class="f">
+    <h4>3. 工具失败几乎看不见</h4>
+    <ul>
+      <li>工具行失败时行尾只有一个红色小圈，<b>原因要点开才知道</b>。</li>
+      <li>过程组头「处理出错」和成功态「已执行」一样是灰字。</li>
+      <li>「N 项失败」混在阶段摘要里，也是灰字。</li>
+    </ul>
+  </div>
+  <div class="f">
+    <h4>4. 版式不统一</h4>
+    <ul>
+      <li>模型失败 = 一行小字；工作流失败 = 红竖条 + 淡红底块；命令输出失败 = 红边红底整块。三种样子。</li>
+      <li>运行中的「模型连接重试中… 2/5」和终态失败是两套写法。</li>
+    </ul>
+  </div>
+</div>
+
+<h2 class="sec">二、模型请求失败：现状 vs 改法</h2>
+<p class="sec-note">同一条真实报错，左右对照。右侧的结论、图标和按钮都按<b>报错原文自动识别</b>得出。</p>
+<div class="grid" id="grid-model"></div>
+<p class="sec-note" style="margin-top:12px">说明：「原文」默认折叠成一行，点开看全文并可复制。认不出类别的见下一组「其它」。</p>
+
+<h2 class="sec">三、工具 / 子代理 / 工作流失败：现状 vs 改法</h2>
+<p class="sec-note">失败的工具行在行尾直接写出原因，过程组头把「失败」标出来；展开后仍是原来的输出块。</p>
+<div class="grid" id="grid-tool"></div>
+
+<h2 class="sec">四、重试过程：现状 vs 改法</h2>
+<p class="sec-note">点「重试」看完整过程（重试中 → 仍失败 → 升级提示）。左右两块各自独立演示。</p>
+<div class="grid" id="grid-retry"></div>
+
+<h2 class="sec">五、请定几件事</h2>
+<div class="checklist">
+  <h3>需要你拍板</h3>
+  <ol>
+    <li><b>认不出类别的报错</b>：色条用中性灰（不吓人，但和真故障不好区分）还是也用红色？<span class="opt">我建议灰：红色只留给「确定是故障」的，否则天天红色等于没有颜色。</span></li>
+    <li><b>工具行失败原因</b>：行尾写出来（信息多，行会变长）还是保持只放图标、悬停再看？<span class="opt">我建议写出来：「命令失败了但不知道为什么」是这次最值得解决的。</span></li>
+    <li><b>原文默认</b>：折叠成一行（现在右边这样）还是完全隐藏、点「原文」才出现？<span class="opt">我建议一行：排查时不用多点一下，平时也不占地方。</span></li>
+    <li><b>压缩后继续</b>：上下文超长时的主按钮。它会先压缩对话历史再续跑，要不要做？</li>
+    <li><b>按钮文字</b>：「稍后重试」「检查密钥」「换模型」这种带动作方向的，还是统一都叫「重试」？</li>
+  </ol>
+</div>
+
+<p class="sec-note" style="margin-top:26px">实现时对应的产品文件：<span class="mono small">src/components/chat/panel-decoration/turn-error-row.ts</span>、<span class="mono small">src/lib/error-messages.ts</span>、<span class="mono small">src/lib/tool-renderers/shared.tsx</span>、<span class="mono small">process-folding.ts</span>、<span class="mono small">src/styles/chat/runtime-notices.css</span>。</p>
+
+<script>
+/* ==========================================================================
+   预览页脚本：数据 → DOM。分类规则与 i18n 文案是提案，产品里尚未存在。
+   ========================================================================== */
+(function () {
+  const SVG = {
+    warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+    retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15.36-5.64L21 9"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15.36 5.64L3 15"/></svg>',
+    circleX: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+    key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
+    coins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
+    shrink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 14 6 6"/><path d="M20 10l-6-6"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>',
+    wifiOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.182-3.043"/><path d="m2 2 20 20"/></svg>',
+    server: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 5V3"/><path d="M12 21v-2"/><path d="m5.6 7.6-1.4-1.4"/><path d="m19.8 19.8-1.4-1.4"/><path d="M5 12H3"/><path d="M21 12h-2"/><path d="m5.6 16.4-1.4 1.4"/><path d="m19.8 4.2-1.4 1.4"/></svg>',
+    cmd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>',
+    subagent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="14" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>',
+    workflow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>',
+  };
+
+  /* 分类规则：按顺序首条命中。参照 pi-ai 自带但项目没用上的两个判定函数
+     （isRetryableAssistantError / isContextOverflow）的思路，收成展示层的规则表。
+     顺序有讲究——**具体关键词必须排在裸状态码前面**：真实报错是「状态码在前、
+     正文在后」（如 `403 {..."insufficient_quota"...}`、`529 {..."overloaded_error"}`），
+     先按状态码分就会把「额度用完」误判成「没权限」。所以：
+       ① 先看正文里有没有各家的专属词（quota / overloaded / context_length …）
+       ② 再看状态码（401/403 鉴权、429 限流、5xx 服务端）
+       ③ 都没有 → 归「其它」 */
+  const RULES = [
+    { kind: 'quota',   icon: 'coins',   title: '额度用完或账户欠费',
+      hint: '重试不会好：换一个模型，或去服务商那边充值',
+      test: /insufficient_quota|exceeded your current quota|credit balance is|billing|payment required|out of credits|balance is too|(?<!\d)402(?!\d)/i,
+      actions: ['model', 'copy', 'raw'] },
+    { kind: 'context', icon: 'shrink',  title: '对话太长，超出这个模型能接收的长度',
+      hint: '先把前面的对话压缩成摘要，再从断的地方继续',
+      test: /context.?length|prompt is too long|too many tokens|maximum context|exceeds the context|context.?window|request_too_large|input length and/i,
+      actions: ['compact', 'copy', 'raw'] },
+    { kind: 'blocked', icon: 'spark',   title: '请求被模型服务拒绝（内容或参数不合要求）',
+      hint: '改一下措辞或参数再发；也可以换个模型试试',
+      test: /content_filter|safety|refus|invalid.?request|bad request|unsupported|not found model|does not exist/i,
+      actions: ['model', 'copy', 'raw'] },
+    { kind: 'auth',    icon: 'key',     title: '密钥无效或没有权限',
+      hint: '重试不会好：去设置里检查这个模型的密钥',
+      test: /invalid.?api.?key|incorrect api key|api key not valid|no api key|unauthori[sz]ed|authentication|permission denied|forbidden|(?<!\d)(401|403)(?!\d)/i,
+      actions: ['settings', 'copy', 'raw'] },
+    { kind: 'rate',    icon: 'clock',   title: '请求太频繁，被模型服务限流了',
+      hint: '通常是并发或频率超了，等一会儿再试',
+      test: /rate.?limit|too many requests|requests per (minute|day)|throttl|(?<!\d)429(?!\d)/i,
+      actions: ['retry-wait', 'copy', 'raw'], tone: 'warn' },
+    { kind: 'server',  icon: 'server',  title: '模型服务那边出错了（过载 / 5xx）',
+      hint: '不是你的问题，稍后重试一般能恢复',
+      test: /overloaded|internal server error|bad gateway|service unavailable|gateway timeout|upstream connect|(?<!\d)(500|502|503|504|529)(?!\d)/i,
+      actions: ['retry', 'copy', 'raw'], tone: 'warn' },
+    { kind: 'timeout', icon: 'clock',   title: '等模型响应超时',
+      hint: '模型半天没回一个字，或中途停住超过 3 分钟',
+      test: /timeout|timed out|ETIMEDOUT/i,
+      actions: ['retry', 'copy', 'raw'], tone: 'warn' },
+    { kind: 'network', icon: 'wifiOff', title: '连不上模型服务（网络问题）',
+      hint: '检查网络或代理；恢复后再重试',
+      test: /fetch failed|ECONNRESET|ECONNREFUSED|ENOTFOUND|ETLS|socket hang up|network error|getaddrinfo|certificate|unreachable|ERR_PROXY|ERR_CONNECTION/i,
+      actions: ['retry', 'copy', 'raw'], tone: 'warn' },
+  ];
+
+  const ACTION_LABELS = {
+    'retry': '重试',
+    'retry-wait': '稍后重试',
+    'settings': '检查密钥',
+    'model': '换模型',
+    'compact': '压缩后继续',
+    'copy': '复制',
+    'raw': '原文',
+  };
+
+  function classify(raw) {
+    const text = String(raw ?? '');
+    for (const rule of RULES) {
+      if (rule.test.test(text)) return rule;
+    }
+    return { kind: 'unknown', icon: 'warn', title: '模型返回了一个没见过的错误', hint: '', actions: ['retry', 'copy', 'raw'] };
+  }
+
+  /* ---------- 通用小件 ---------- */
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const cell = (name, tag, tagClass, desc) =>
+    `<div class="cell"><div class="cell-head"><span class="name">${esc(name)}</span><span class="tag ${tagClass}">${esc(tag)}</span><span class="desc">${desc}</span></div><div class="cell-body"><div class="chat">`;
+  const CELL_END = '</div></div></div>';
+
+  const statusIcon = (svg) => `<span class="quickforge-tool-status is-error">${svg}</span>`;
+  const ICON = {
+    circleX: SVG.circleX, warn: SVG.warn, retry: SVG.retry, chevron: SVG.chevron,
+  };
+  const iconEl = (name) => `<span class="ev-icon">${SVG[name] || SVG.warn}</span>`;
+
+  /* ---------- 现状：错误行 ---------- */
+  function currentErrorLine(raw, translated) {
+    const display = translated || raw;
+    const hasDetails = Boolean(translated) && translated !== raw;
+    return `
+      <div class="quickforge-error-line">
+        <span class="quickforge-error-icon">${SVG.warn}</span>
+        <span class="quickforge-error-text">生成失败 · ${esc(display)}</span>
+        ${hasDetails ? `<button class="quickforge-error-details-toggle" type="button" title="详情" aria-expanded="false">${SVG.chevron}详情</button>` : ''}
+        <button class="quickforge-error-retry" type="button" title="重试">${SVG.retry}重试</button>
+      </div>`;
+  }
+  function currentModelError(raw, translated) {
+    return `
+      <div class="msg-user"><div class="bubble">帮我把登录页的表单校验补一下</div></div>
+      <div class="msg-assistant">
+        <div class="body">
+          <p>好的，我先看一下现有表单的实现。</p>
+          ${currentErrorLine(raw, translated)}
+        </div>
+      </div>`;
+  }
+
+  /* ---------- 新方案：错误卡片 ---------- */
+  function newErrorRow(raw, opts = {}) {
+    const rule = classify(raw);
+    const tone = rule.tone === 'warn' ? 'var(--warning)' : 'var(--destructive)';
+    if (opts.retrying) {
+      return `<div class="ev-row" data-retrying="true">
+        ${iconEl('retry')}
+        <div class="ev-main">
+          <div class="ev-head"><span class="ev-title">正在重试…</span></div>
+        </div>
+      </div>`;
+    }
+    const actions = (rule.actions || []).map((a) => {
+      if (a === 'raw') return `<button class="ev-btn quiet" type="button" data-act="raw" aria-expanded="false">${SVG.chevron}原文</button>`;
+      if (a === 'copy') return `<button class="ev-btn quiet" type="button" data-act="copy" title="复制报错原文">${SVG.copy}复制</button>`;
+      const withIcon = (a === 'retry' || a === 'retry-wait') ? SVG.retry : '';
+      return `<button class="ev-btn" type="button" data-act="${a}">${withIcon}${ACTION_LABELS[a]}</button>`;
+    }).join('');
+    const rawLine = `<pre class="ev-raw" title="${esc(raw)}">${esc(raw)}</pre>`;
+    return `<div class="ev-row" data-kind="${rule.kind}" style="--ev-tone:${tone}">
+      ${iconEl(rule.icon)}
+      <div class="ev-main">
+        <div class="ev-head">
+          <span class="ev-title">${esc(rule.title)}</span>
+        </div>
+        ${rawLine}
+        ${rule.hint ? `<div class="ev-hint">${esc(rule.hint)}</div>` : ''}
+        <div class="ev-actions">${actions}
+          <span class="ev-hint" style="margin-left:auto">${esc(opts.meta || '')}</span>
+        </div>
+        <div class="ev-detail" data-open="false"><pre>${esc(raw)}</pre></div>
+      </div>
+    </div>`;
+  }
+  function newModelError(raw, opts) {
+    return `
+      <div class="msg-user"><div class="bubble">帮我把登录页的表单校验补一下</div></div>
+      <div class="msg-assistant">
+        <div class="body">
+          <p>好的，我先看一下现有表单的实现。</p>
+          ${newErrorRow(raw, opts)}
+        </div>
+      </div>`;
+  }
+
+  /* ---------- 场景数据（报错原文均为按产品代码推断的示意形态） ---------- */
+  const CASES = [
+    { name: '限流 429', raw: '429 {"error":{"message":"Rate limit reached for requests","type":"requests","param":null,"code":"rate_limit_exceeded"}}' },
+    { name: '密钥错误 401', raw: '401 Incorrect API key provided: sk-proj-****. You can find your API key at https://platform.example.com/api-keys.' },
+    { name: '额度用完', raw: '403 {"type":"error","error":{"type":"permission_error","message":"You exceeded your current quota, please check your plan and billing details.","code":"insufficient_quota"}}' },
+    { name: '上下文太长', raw: '400 {"error":{"message":"This model\'s maximum context length is 128000 tokens. However, your messages resulted in 131204 tokens.","type":"invalid_request_error","param":"messages","code":"context_length_exceeded"}}' },
+    { name: '网络不通', raw: 'fetch failed', translated: '网络请求失败。' },
+    { name: '流空闲超时', raw: 'AI stream idle timeout after 180000ms', translated: '模型连接空闲超时（180000ms 无响应）。' },
+    { name: '服务端 5xx / 过载', raw: '529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}' },
+    { name: '内容被拦', raw: 'Provider finish_reason: content_filter' },
+    { name: '没见过的报错', raw: 'Provider finish_reason: unexpected_finish' },
+    { name: '长英文原文', raw: '429 Too many requests. Please retry after 20s. Refer to https://docs.example.com/rate-limits for details about the limit.' },
+  ];
+
+  /* ---------- 渲染：模型请求失败 ---------- */
+  function renderModelGrid() {
+    const g = document.getElementById('grid-model');
+    g.innerHTML = CASES.map((c) => {
+      const left = cell(`现状 · ${c.name}`, '现状', 'now', '所有失败同一个样子')
+        + currentModelError(c.raw, c.translated || '') + CELL_END;
+      const right = cell(`改法 · ${c.name}`, '改法', 'new', '按原文认出类别，给对应的操作')
+        + newModelError(c.raw, {}) + CELL_END;
+      return left + right;
+    }).join('');
+  }
+
+  /* ---------- 现状 / 改法：工具失败 ---------- */
+  const chevronSvg = '<svg class="quickforge-tool-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  const CMD_ICON = SVG.cmd;
+  const EDIT_ICON = SVG.edit;
+  const SUBAGENT_ICON = SVG.subagent;
+  const WORKFLOW_ICON = SVG.workflow;
+
+  function toolRow(opts) {
+    const icon = opts.icon;
+    const status = opts.failed
+      ? (opts.newStyle
+        ? `<span class="tool-fail" title="${esc(opts.reason)}">${SVG.circleX}<span class="t">失败 · ${esc(opts.reason)}</span></span>`
+        : `<span class="quickforge-tool-status is-error" title="错误">${SVG.circleX}</span>`)
+      : '';
+    const panel = opts.panel || '';
+    return `<div class="qf-tool-message"><div class="shell" data-open="${opts.open ? 'true' : 'false'}">
+      <details class="quickforge-local-tool"${opts.open ? ' open' : ''}>
+        <summary class="quickforge-tool-summary">
+          <span class="quickforge-tool-type-icon">${icon}</span>
+          <span class="quickforge-tool-title">
+            <span class="quickforge-tool-label">${esc(opts.label)}</span>
+            ${opts.summary ? `<span class="quickforge-tool-summary-detail"> · ${esc(opts.summary)}</span>` : ''}
+            ${chevronSvg}
+            ${status}
+          </span>
+        </summary>
+      </details>
+      <div class="quickforge-tool-panel">${panel}</div>
+    </div></div>`;
+  }
+  const CONSOLE_ERR = '<div class="qf-code-label">输出</div><div class="qf-console-block is-error"><div class="bar"><span class="lbl">控制台</span><span class="muted small">复制输出</span></div><pre>Command: npm test\nExit code: 1\nDuration: 2s (2410ms)\n\nSTDERR preview:\nError: 1 tests failed</pre></div>';
+  const CODE_ERR = '<div class="qf-code-label">输出</div><div class="qf-console-block"><div class="bar"><span class="lbl">text</span></div><pre>oldText not found in file. Make sure it matches exactly once.</pre></div>';
+  const CODE_ERR_PATH = '<div class="qf-code-label">输出</div><div class="qf-console-block"><div class="bar"><span class="lbl">text</span></div><pre>Path is outside the selected project: C:\\Users\\me\\secret.txt</pre></div>';
+
+  function processGroup(opts) {
+    const stageLabel = opts.stageLabel;
+    return `<div class="quickforge-process-group" data-expanded="${opts.expanded ? 'true' : 'false'}">
+      <button class="quickforge-process-summary" type="button">
+        <span class="quickforge-process-label">${opts.failWord ? '<span class="proc-fail">处理出错</span>' : esc(opts.label)}</span>
+        <span class="quickforge-process-chevron">${SVG.chevron}</span>
+      </button>
+      <div class="quickforge-process-body">
+        <div class="quickforge-process-stage">
+          <button class="quickforge-process-stage-summary" type="button"><span class="quickforge-process-stage-label">${esc(stageLabel)}</span></button>
+          <div class="quickforge-process-stage-body">${opts.rows.join('')}</div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function toolScene(newStyle) {
+    const reason = (text) => text.split('\n')[0].replace(/^(Error:|error:)\s*/i, '').slice(0, 70);
+    const rows = [
+      toolRow({ icon: CMD_ICON, label: '运行命令', summary: 'npm test', open: true, failed: false, panel: '<div class="qf-code-label">输出</div><div class="qf-console-block"><div class="bar"><span class="lbl">控制台</span></div><pre>> test\n\n625 files / 623 passed</pre></div>' }),
+      toolRow({ icon: EDIT_ICON, label: '编辑文件', summary: 'src/login/Form.tsx', open: false, failed: true, newStyle, reason: '要替换的原文在文件里找不到', panel: CODE_ERR }),
+      toolRow({ icon: EDIT_ICON, label: '写入文件', summary: '../outside.txt', open: false, failed: true, newStyle, reason: '路径不在当前项目内', panel: CODE_ERR_PATH }),
+    ];
+    return `
+      <div class="msg-user"><div class="bubble">把登录表单的校验补一下，然后跑测试</div></div>
+      <div class="msg-assistant"><div class="body">
+        ${processGroup({
+          expanded: true,
+          label: '处理出错 · 12s',
+          failWord: newStyle,
+          stageLabel: '已执行  5 个工具调用 · 1 条命令 · 1 个文件 · 2 项失败',
+          rows,
+        })}
+        <p>有两步没成功，我换一种写法再试。</p>
+      </div></div>`;
+  }
+
+  function subagentScene(newStyle) {
+    const wfErr = `<div class="quickforge-workflow-error"><span class="wf-err-icon">${SVG.warn}</span><span class="quickforge-workflow-error-text">Workflow script failed: TypeError: Cannot read properties of undefined (reading 'map')\n    at workflow:12:18</span></div>`;
+    const wfRow = newStyle
+      ? `<div class="qf-tool-message"><div class="shell" data-open="false">
+          <button class="quickforge-tool-summary" type="button">
+            <span class="quickforge-tool-type-icon">${WORKFLOW_ICON}</span>
+            <span class="quickforge-tool-title"><span class="quickforge-tool-label">运行工作流</span>
+              ${chevronSvg}
+              <span class="tool-fail" title="第 3 步参数校验失败：script is required">${SVG.circleX}<span class="t">失败 · 第 3 步参数校验失败</span></span>
+            </span>
+          </button>
+        </div></div>`
+      : `<div class="qf-tool-message"><div class="shell" data-open="false">
+          <div class="quickforge-workflow-preparing" style="display:flex;align-items:center;gap:.5rem;color:var(--muted-foreground);font-size:calc(var(--quickforge-message-font-size)*.875)">
+            <span class="quickforge-tool-type-icon">${WORKFLOW_ICON}</span><span>工作流失败</span>
+            <span class="quickforge-tool-status is-error">${SVG.circleX}</span>
+          </div>
+          ${wfErr}
+        </div></div>`;
+    const saRow = newStyle
+      ? `<div class="qf-tool-message"><div class="shell" data-open="false">
+          <button class="quickforge-tool-summary" type="button">
+            <span class="quickforge-tool-type-icon">${SUBAGENT_ICON}</span>
+            <span class="quickforge-tool-title"><span class="quickforge-tool-label">调研</span>
+              <span class="tool-fail" title="Subagent explore timed out after 120 minutes.">${SVG.circleX}<span class="t">失败 · 运行超时（120 分钟）</span></span>
+            </span>
+          </button>
+        </div></div>`
+      : `<div class="qf-tool-message"><div class="shell" data-open="false">
+          <button class="quickforge-tool-summary" type="button">
+            <span class="quickforge-tool-type-icon">${SUBAGENT_ICON}</span>
+            <span class="quickforge-tool-title"><span class="quickforge-tool-label">调研 失败</span></span>
+            <span class="quickforge-tool-status is-error">${SVG.circleX}</span>
+          </button>
+        </div></div>`;
+    return `
+      <div class="msg-user"><div class="bubble">调研一下报错显示的现状</div></div>
+      <div class="msg-assistant"><div class="body">
+        ${saRow}
+        ${wfRow}
+        <p>工作流没跑起来，我先直接看代码。</p>
+      </div></div>`;
+  }
+
+  function renderToolGrid() {
+    document.getElementById('grid-tool').innerHTML =
+      cell('现状 · 工具失败', '现状', 'now', '行尾只有一个红圈，要点开才知道原因')
+      + toolScene(false) + CELL_END
+      + cell('改法 · 工具失败', '改法', 'new', '行尾直接写原因；组头把「出错」标出来')
+      + toolScene(true) + CELL_END
+      + cell('现状 · 子代理 / 工作流', '现状', 'now', '「失败」两个字 + 红圈；工作流另起一个红竖条块')
+      + subagentScene(false) + CELL_END
+      + cell('改法 · 子代理 / 工作流', '改法', 'new', '同一套「失败 · 原因」；工作流红竖条块收进行内')
+      + subagentScene(true) + CELL_END;
+  }
+
+  /* ---------- 重试过程 ---------- */
+  function retryScene(newStyle) {
+    const raw = 'fetch failed';
+    const translated = '网络请求失败。';
+    const wrap = (inner) => `
+      <div class="msg-user"><div class="bubble">帮我把登录页的表单校验补一下</div></div>
+      <div class="msg-assistant"><div class="body">
+        <p>好的，我先看一下现有表单的实现。</p>
+        ${inner}
+      </div></div>
+      <div class="small muted" data-role="state" style="margin:8px 1rem 0">当前：出错（第 1 次）</div>`;
+    if (newStyle) {
+      return wrap(`<div data-role="slot">${newErrorRow(raw, { meta: '第 1 次' })}</div>`);
+    }
+    return wrap(`<div data-role="slot">${currentErrorLine(raw, translated)}</div>`);
+  }
+  function renderRetryGrid() {
+    document.getElementById('grid-retry').innerHTML =
+      cell('现状 · 重试过程', '现状', 'now', '点「重试」看过程')
+      + retryScene(false) + CELL_END
+      + cell('改法 · 重试过程', '改法', 'new', '点「重试」看过程；次数与升级提示在同一张卡里')
+      + retryScene(true) + CELL_END;
+  }
+
+  /* ---------- 交互 ---------- */
+  function runRetryDemo(scope, newStyle) {
+    const slot = scope.querySelector('[data-role="slot"]');
+    const state = scope.querySelector('[data-role="state"]');
+    const raw = 'fetch failed';
+    const translated = '网络请求失败。';
+    let count = 0;
+    let busy = false;
+    const paint = () => {
+      if (newStyle) {
+        if (busy) slot.innerHTML = newErrorRow(raw, { retrying: true, meta: `第 ${count} 次` });
+        else slot.innerHTML = newErrorRow(raw, { meta: `第 ${count} 次` }) + (count >= 2
+          ? `<div class="ev-escalate">已重试 ${count - 1} 次仍失败，可能是网络或当前模型不稳定 <button class="ev-link" type="button">切换模型</button></div>`
+          : '');
+      } else {
+        const retryingHtml = `<div class="quickforge-error-line quickforge-error-retrying"><span class="quickforge-error-icon">${SVG.retry}</span><span class="quickforge-error-text">正在重试…</span></div>`;
+        const escalated = `<div class="quickforge-error-escalate">已重试 ${count - 1} 次仍失败，可能是网络或当前模型不稳定 <button class="quickforge-error-switch-model" type="button">切换模型</button></div>`;
+        const retryingCss = busy ? retryingHtml : currentErrorLine(raw, translated) + (count >= 2 ? escalated : '');
+        slot.innerHTML = retryingCss;
+      }
+      state.textContent = busy ? '当前：正在重试…' : `当前：出错（第 ${count} 次）`;
+      if (busy) {
+        setTimeout(() => { busy = false; paint(); bind(); }, 1400);
+      }
+    };
+    function bind() {
+      slot.querySelectorAll('button').forEach((b) => {
+        b.onclick = (e) => {
+          e.stopPropagation();
+          const act = b.dataset.act || (b.classList.contains('quickforge-error-retry') ? 'retry' : '');
+          if (act === 'retry' || act === 'retry-wait') { count += 1; busy = true; paint(); }
+          if (act === 'raw') {
+            const detail = slot.querySelector('.ev-detail');
+            if (detail) {
+              const open = detail.dataset.open !== 'true';
+              detail.dataset.open = String(open);
+              b.setAttribute('aria-expanded', String(open));
+            }
+          }
+          if (act === 'copy') {
+            const ok = window.isSecureContext && navigator.clipboard;
+            const done = () => { const old = b.innerHTML; b.innerHTML = SVG.check + '已复制'; setTimeout(() => { b.innerHTML = old; bind(); }, 1500); };
+            if (ok) navigator.clipboard.writeText(raw).then(done, done); else done();
+          }
+        };
+      });
+    }
+    paint();
+  }
+
+  function initInteractions() {
+    // 详情折叠 / 复制（非重试演示区）
+    document.querySelectorAll('.ev-row').forEach((row) => {
+      if (row.closest('[data-role="slot"]')) return;
+      row.querySelectorAll('button[data-act]').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (b.dataset.act === 'raw') {
+            const detail = row.querySelector('.ev-detail');
+            const open = detail.dataset.open !== 'true';
+            detail.dataset.open = String(open);
+            b.setAttribute('aria-expanded', String(open));
+          }
+          if (b.dataset.act === 'copy') {
+            const raw = row.querySelector('.ev-raw').getAttribute('title');
+            const done = () => { const old = b.innerHTML; b.innerHTML = SVG.check + '已复制'; setTimeout(() => { b.innerHTML = old; }, 1500); };
+            if (navigator.clipboard) navigator.clipboard.writeText(raw).then(done, done); else done();
+          }
+        });
+      });
+    });
+    document.querySelectorAll('#grid-retry .cell').forEach((c) => {
+      runRetryDemo(c.querySelector('.chat'), c.querySelector('.tag').classList.contains('new'));
+    });
+  }
+
+  function initToolbar() {
+    const themeBtn = document.getElementById('themeBtn');
+    const applyTheme = (dark) => {
+      document.documentElement.classList.toggle('dark', dark);
+      document.body.classList.toggle('light', !dark);
+      themeBtn.textContent = dark ? '切到浅色' : '切到深色';
+    };
+    themeBtn.addEventListener('click', () => applyTheme(!document.documentElement.classList.contains('dark')));
+    // 支持 ?theme=dark 直接打开深色版
+    const params = new URLSearchParams(location.search);
+    if (params.get('theme') === 'dark') applyTheme(true);
+    const fontRange = document.getElementById('fontRange');
+    const fontVal = document.getElementById('fontVal');
+    fontRange.addEventListener('input', () => {
+      document.documentElement.style.setProperty('--quickforge-message-font-size', fontRange.value + 'px');
+      fontVal.textContent = fontRange.value + 'px';
+    });
+    const widthRange = document.getElementById('widthRange');
+    const widthVal = document.getElementById('widthVal');
+    widthRange.addEventListener('input', () => {
+      document.documentElement.style.setProperty('--chat-content-max-width', widthRange.value + 'px');
+      widthVal.textContent = widthRange.value + 'px';
+    });
+  }
+
+  /* ---------- 启动 ---------- */
+  renderModelGrid();
+  renderToolGrid();
+  renderRetryGrid();
+  initInteractions();
+  initToolbar();
+})();
+</script>
+</body>
+</html>

@@ -173,4 +173,31 @@ describe('system prompt', () => {
     expect(prompt).toContain('do not delete yourself')
     expect(prompt).toContain('A standing shift is never deleted by you')
   })
+
+  it('injects the bot identity block only for a bot session that has the quickforge-api skill', () => {
+    // 身份块教的那条路（spawn 一个绑定用户项目的子会话）全在那个 skill 的脚本里：
+    // bot 会话但没有 skill，就不该出现——同 <continuity> 的条件。
+    expect(composeSystemPrompt({ botIdentity: true, skills: [] })).not.toContain('<bot_identity>')
+    expect(composeSystemPrompt({ botIdentity: true, skills: [{ name: 'skill-creator' }] })).not.toContain('<bot_identity>')
+
+    const prompt = composeSystemPrompt({ botIdentity: true, skills: [{ name: 'quickforge-api' }] })
+    expect(prompt).toContain('<bot_identity>')
+    expect(prompt).toContain('You are a resident bot, not a one-off chat')
+    // 调研和实现都算项目活：只写「实现」时，bot 会把读代码留在本会话里做。
+    expect(prompt).toContain('a question about its code, a bug to investigate, a change to make')
+    expect(prompt).toContain('let it research or implement there')
+    // 必须带 --project：不带时子会话落在 bot 自己的项目里，读不到用户项目的文件。
+    expect(prompt).toContain('spawn --project <project id>')
+    expect(prompt).toContain('verify it yourself')
+  })
+
+  it('keeps the bot identity block out of ordinary sessions even when the skill is on', () => {
+    // 普通项目会话自己就在项目目录里，没有「派给子会话」这回事。
+    const withSkill = composeSystemPrompt({ skills: [{ name: 'quickforge-api' }] })
+    expect(withSkill).toContain('<continuity>')
+    expect(withSkill).not.toContain('<bot_identity>')
+
+    const noArgs = composeSystemPrompt()
+    expect(noArgs).not.toContain('<bot_identity>')
+  })
 })

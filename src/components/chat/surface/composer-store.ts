@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
+import type { PastedPathRange } from '@/lib/pasted-path-ranges'
 import type { Attachment } from './ChatTypes'
 
 /**
@@ -32,7 +33,8 @@ import type { Attachment } from './ChatTypes'
 export type ComposerStore = {
   getText(): string
   /** Replace the text. No-op when unchanged (keeps the snapshot identity). */
-  setText(text: string): void
+  setText(text: string, pastedPaths?: PastedPathRange[]): void
+  getPastedFilePaths(): PastedPathRange[]
   subscribeText(listener: () => void): () => void
   getAttachments(): Attachment[]
   /** Replace the attachment list. No-op when the same array is passed back. */
@@ -47,6 +49,7 @@ export type ComposerStoreInit = {
 
 export function createComposerStore(init: ComposerStoreInit = {}): ComposerStore {
   let text = String(init.text ?? '')
+  let pastedPaths: PastedPathRange[] = []
   // Stable identity: this exact array is handed out until a write replaces it.
   let attachments: Attachment[] = init.attachments ? [...init.attachments] : []
   const textListeners = new Set<() => void>()
@@ -59,8 +62,10 @@ export function createComposerStore(init: ComposerStoreInit = {}): ComposerStore
 
   return {
     getText: () => text,
-    setText(next: string) {
+    getPastedFilePaths: () => pastedPaths,
+    setText(next: string, ranges?: PastedPathRange[]) {
       const value = String(next ?? '')
+      if (ranges || value !== text) pastedPaths = ranges ?? []
       if (value === text) return
       text = value
       notify(textListeners)

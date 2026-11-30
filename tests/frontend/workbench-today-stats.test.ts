@@ -8,8 +8,7 @@ import {
   type TodaySessionEntry,
 } from '../../src/lib/workbench-today-stats'
 
-const componentSource = readFileSync(new URL('../../src/components/workbench/Workbench.tsx', import.meta.url), 'utf8')
-const cssSource = readFileSync(new URL('../../src/components/workbench/workbench.css', import.meta.url), 'utf8')
+const componentSource = readFileSync(new URL('../../src/components/workbench/WorkbenchAnalog.tsx', import.meta.url), 'utf8')
 const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
 
 const NOW = new Date(2026, 10, 13, 15, 30, 0).getTime()
@@ -152,24 +151,25 @@ describe('fetchTodayStats（现成端点，失败分源降级）', () => {
     expect(stats.sessions).toBe(1)
     expect(stats.tokens).toBe(700)
   })
-describe('工作台 TODAY 统计带接线契约', () => {
-  it('load 并行拉取统计并渲染统计带，token 走紧凑格式', () => {
+describe('工作台 TODAY 统计接线契约', () => {
+  it('load 并行拉取统计并渲染三格数字，token 走紧凑格式', () => {
     expect(componentSource).toContain("import { fetchTodayStats, formatTokenCount, type TodayStats } from '@/lib/workbench-today-stats'")
     expect(componentSource).toContain('fetchTodayStats(),')
     expect(componentSource).toContain('setToday(nextToday)')
-    expect(componentSource).toContain('className="qf-wb__today"')
-    expect(componentSource).toContain("today?.tokens != null ? formatTokenCount(today.tokens) : '—'")
-    expect(componentSource).toContain("title={t('wbTodayTasksHint')}")
+    expect(componentSource).toContain("{today?.sessions != null ? String(today.sessions) : '—'}")
+    expect(componentSource).toContain("{today?.tokens != null ? formatTokenCount(today.tokens) : '—'}")
+    // v9 的第三格是成功率，分母用今日运行数；口径与数字来自同一份 rateWindow
+    expect(componentSource).toContain("${t('wbTodayTasks')} ${rateWindow.success} / ${rateWindow.runs}")
   })
 
-  it('CSS：统计带恒暗仪器色，数字用翻牌铂金，窄屏收紧', () => {
-    expect(cssSource).toContain('.qf-wb__today {')
-    expect(cssSource).toContain('.qf-wb__today-item > b { font: 600 17px/1 var(--font-mono); color: var(--qf-wb-numeral);')
-    expect(cssSource).toContain('.qf-wb__today { padding: 8px 10px; gap: 6px 18px; }')
+  it('今日没有任务运行时退到累计口径并标明，不把 0 次运行画成 0%', () => {
+    expect(componentSource).toContain("scope: 'all' as const")
+    expect(componentSource).toContain("rateWindow?.scope === 'all' ? t('wbaRateAll') : t('wbTodayTasksHint')")
+    expect(componentSource).toContain("title={rateWindow?.scope === 'all' ? t('wbaRateAllHint') : t('wbTodayTasksHint')}")
   })
 
-  it('i18n：统计带键 en/zh 双份齐全', () => {
-    for (const key of ['wbTodaySessions', 'wbTodayTokens', 'wbTodayTasks', 'wbTodayTasksHint']) {
+  it('i18n：口径标签键 en/zh 双份齐全', () => {
+    for (const key of ['wbTodayTasksHint', 'wbaRateAll', 'wbaRateAllHint']) {
       expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length).toBe(2)
     }
   })

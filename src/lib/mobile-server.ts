@@ -173,7 +173,7 @@ export function isMobileShell(): boolean {
 }
 
 export function isRemoteQuickForgeClient(): boolean {
-  return !['localhost', '127.0.0.1', '::1'].includes(location.hostname)
+  return !['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname)
 }
 
 /** 跳回原生壳的连接页（https://localhost）；[tab] 指定初始选中项（servers=局域网设备）。 */

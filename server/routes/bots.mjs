@@ -50,6 +50,18 @@ function publicBot(bot) {
   }
 }
 
+/**
+ * 列表出口的「现状」口径：心跳关着的 bot 没有清错路径（错误要等下一跳真醒成功才清，
+ * 而关着就永远不醒），它的 lastError 是历史不是现状，不该再当报警发给界面。
+ * 存量记录里这类旧错误不少（开关是后来才加清错的），在出口统一挡掉，落盘的记录不动。
+ * 代价：读列表的一方（工作台抽屉的「最近错误」）对这类 bot 会看到空值；
+ * bot 设置抽屉读的是单个 bot 接口（publicBot 原样带出），原文仍可在那里查。
+ */
+export function presentHeartbeat(heartbeat) {
+  if (!heartbeat || heartbeat.enabled !== false || !heartbeat.lastError) return heartbeat
+  return { ...heartbeat, lastError: null }
+}
+
 /** 会话不在内存时（重启 / 空闲回收），从持久化 metadata 取最后活动时间。 */
 function storedLastModified(sessionId) {
   if (!sessionId) return null
@@ -70,6 +82,7 @@ async function buildBotList() {
     const session = bot.sessionId ? getSessionStatus(bot.sessionId) : null
     return {
       ...publicBot(bot),
+      heartbeat: presentHeartbeat(bot.heartbeat),
       busy: bot.sessionId ? isSessionFileRollbackBusy(bot.sessionId) : false,
       status: session?.status ?? 'idle',
       // 会话最后活动时间（用户直聊、心跳真醒都会刷新）：侧栏「X 分钟前」用它，

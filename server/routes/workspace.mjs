@@ -9,6 +9,8 @@ import { promises as fs } from 'node:fs'
 import { logger } from '../utils/logger.mjs'
 import { resolveModelBinding } from '../model-catalog.mjs'
 import { createRequestAbortState, isAbortError } from './workspace-request-control.mjs'
+import { sendPresentationAttachment } from './workspace-presentation-service.mjs'
+import { isAuthenticatedAppClient } from '../access-policy.mjs'
 import {
   listGitStatus,
   listGitBranches,
@@ -237,7 +239,7 @@ async function handleWorkspaceOpenExternal(req, res) {
     error.statusCode = 400
     throw error
   }
-  const context = await projectContextFromId(projectId)
+  const context = body?.target === 'presentation' ? await registeredProjectContextFromId(projectId) : await projectContextFromId(projectId)
   sendJson(res, 200, await openWorkspaceExternalPath(context, body?.path, body?.target))
 }
 
@@ -460,6 +462,12 @@ export async function handleWorkspaceApi(req, res, url, requestContext = {}) {
   }
   if (req.method === 'GET' && url.pathname === '/api/workspace/file') {
     await handleWorkspaceFile(req, res, url)
+    return
+  }
+  if (req.method === 'GET' && url.pathname === '/api/workspace/presentation-download') {
+    if (!isAuthenticatedAppClient(requestContext)) throw Object.assign(new Error('Access denied'), { statusCode: 403 })
+    const context = await registeredProjectContextFromId(url.searchParams.get('projectId'))
+    await sendPresentationAttachment(res, context, url.searchParams.get('path'))
     return
   }
   if (req.method === 'GET' && url.pathname.startsWith('/api/workspace/preview/')) {

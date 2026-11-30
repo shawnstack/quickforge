@@ -6,6 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   agentSessions: new Map(),
   restoreAgent: vi.fn(),
+  // C-3 candidate A: rollback needs the whole transcript (its index counts
+  // from the first message). These tests never restore a tail-only session, so
+  // the real backfill would be a no-op; the stub mirrors that contract.
+  ensureFullyMaterialized: vi.fn(async (session) => session.agent.state.messages),
   activeGoalStatus: vi.fn(),
   readProjectConfig: vi.fn(),
   updateSessionMessages: vi.fn(),
@@ -19,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../../server/agent-session-store.mjs', () => ({ agentSessions: mocks.agentSessions }))
-vi.mock('../../server/agent-session-lifecycle.mjs', () => ({ restoreAgent: mocks.restoreAgent }))
+vi.mock('../../server/agent-session-lifecycle.mjs', () => ({ restoreAgent: mocks.restoreAgent, ensureFullyMaterialized: mocks.ensureFullyMaterialized }))
 vi.mock('../../server/goal/engine.mjs', () => ({ activeGoalStatus: mocks.activeGoalStatus }))
 vi.mock('../../server/project-config.mjs', () => ({ readProjectConfig: mocks.readProjectConfig }))
 vi.mock('../../server/agent-session-events.mjs', () => ({

@@ -1,7 +1,8 @@
 import path from 'node:path'
 import { resolveWorkspacePath, assertSafeWorkspacePath, toWorkspaceRelative } from '../utils/workspace.mjs'
 import { promises as fs } from 'node:fs'
-import { openPathInFileManager, openPathInVSCode, openPathInIDEA } from '../utils/platform.mjs'
+import { openPathInFileManager, openPathInVSCode, openPathInIDEA, openPresentationFile } from '../utils/platform.mjs'
+import { inspectPresentation } from './workspace-presentation-service.mjs'
 
 const MAX_PREVIEW_BYTES = 50 * 1024 * 1024
 
@@ -183,6 +184,11 @@ export function ifNoneMatchSatisfied(headerValue, etag) {
 }
 
 export async function openWorkspaceExternalPath(context, inputPath, target, openers = {}) {
+  if (target === 'presentation') {
+    const { file } = await inspectPresentation(context, inputPath)
+    await (openers.presentation ?? openPresentationFile)(file)
+    return { ok: true, opened: 'file', target }
+  }
   const relativePath = typeof inputPath === 'string' ? inputPath.trim() : ''
   if (!relativePath) {
     const error = new Error('path is required')

@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作台设计稿 v9 · 调度台</title>
+<style>
+/* ==========================================================================
+   工作台 v9 设计稿 · 调度台（第二稿）
+   第一稿太素：没有重心、没有层次、没有身份。这一稿把辨识度加回来，但不回到拟物：
+   - 重心：「下一件」是带底色的主区块，大号等宽倒计时 + 进度弧；
+   - 层次：主要区块是卡片底 + 细边，卡片内部不再画线；
+   - 身份：翻页钟 + 跑道灯带（v8 评审认可过的两处签名），只此两处，且不再决定布局。
+   颜色全部取自 src/styles/foundation.css 已登记的 token；动效走统一时长。零依赖。
+   ========================================================================== */
+:root{
+  --background:oklch(1 0 0); --foreground:oklch(0.145 0 0);
+  --card:oklch(1 0 0); --muted:oklch(0.97 0 0); --muted-foreground:oklch(0.556 0 0);
+  --border:oklch(0.922 0 0); --ring:oklch(0.708 0 0);
+  --success:oklch(0.55 0.13 158); --warning:oklch(0.7 0.15 70);
+  --info:oklch(0.4 0.18 240); --destructive:oklch(0.577 0.245 27.325);
+  --quickforge-warn-strong:#d97706;
+  --radius:0.625rem;
+  --font-sans:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New","PingFang SC","Microsoft YaHei",monospace;
+  --quickforge-dur-fast:120ms; --quickforge-dur-base:180ms; --quickforge-dur-slow:280ms;
+  --quickforge-ease-out:cubic-bezier(0.2,0,0,1);
+  /* 本稿新增的唯一取值：面板底，浅色 = 侧栏色，深色 = 卡片色，均在 foundation.css 已登记 */
+  --panel:oklch(0.985 0 0);
+  --panel-inset:oklch(0.97 0 0);
+  --line:color-mix(in oklab,var(--border) 60%,transparent);
+  --emphasis:var(--quickforge-warn-strong);
+  --on-emphasis:oklch(1 0 0);
+  --runway-track:oklch(0.922 0 0);
+  --runway-light:oklch(0.55 0.13 158);
+}
+.dark{
+  --background:oklch(0.145 0 0); --foreground:oklch(0.985 0 0);
+  --card:oklch(0.205 0 0); --muted:oklch(0.269 0 0); --muted-foreground:oklch(0.708 0 0);
+  --border:oklch(0.275 0 0); --ring:oklch(0.556 0 0);
+  --success:oklch(0.75 0.15 160); --warning:oklch(0.78 0.14 75);
+  --info:oklch(0.75 0.14 240); --destructive:oklch(0.704 0.191 22.216);
+  --panel:oklch(0.205 0 0);
+  --panel-inset:oklch(0.185 0 0);
+  --emphasis:oklch(0.78 0.14 75);
+  --on-emphasis:oklch(0.145 0 0);
+  --runway-track:oklch(0.275 0 0);
+  --runway-light:oklch(0.75 0.15 160);
+}
+#wb9,#wb9 *{box-sizing:border-box}
+#wb9 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+#wb9 :focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:6px}
+#wb9{
+  min-height:100vh; display:flex; flex-direction:column;
+  background:var(--background); color:var(--foreground);
+  font:13px/1.55 var(--font-sans); -webkit-font-smoothing:antialiased;
+}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+
+/* ===== 设计稿导航（不属于产品） ===== */
+#wb9 .docbar{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted-foreground)}
+#wb9 .docbar b{color:var(--foreground);font-weight:600}
+#wb9 .docbar__right{margin-left:auto;display:flex;gap:6px}
+#wb9 .docbtn{padding:4px 10px;border-radius:calc(var(--radius) - 2px);border:1px solid var(--border);color:var(--muted-foreground);font-size:12px;transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .docbtn:hover{background:var(--muted);color:var(--foreground)}
+#wb9 .demobadge{font:11px/1 var(--font-mono);color:var(--emphasis);border:1px solid color-mix(in oklab,var(--emphasis) 45%,transparent);padding:3px 8px;border-radius:999px}
+
+/* ===== 顶栏 + 签名视觉 ①：翻页钟 ===== */
+#wb9 .top{flex:none;display:flex;align-items:center;gap:16px;padding:10px 20px}
+#wb9 .top__title{font-size:14px;font-weight:600;letter-spacing:.2px}
+#wb9 .top__sub{font-size:12px;color:var(--muted-foreground)}
+#wb9 .flapclock{display:flex;align-items:center;gap:3px}
+#wb9 .flap{position:relative;width:26px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;background:var(--foreground);perspective:120px}
+#wb9 .flap>span{font:600 20px/1 var(--font-mono);color:var(--background);display:block}
+#wb9 .flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:color-mix(in oklab,var(--background) 55%,transparent)}
+#wb9 .flap--colon{background:none;width:10px} #wb9 .flap--colon::after{display:none}
+#wb9 .flap--colon>span{color:var(--muted-foreground);animation:wb9-blink 2s steps(1,end) infinite}
+@keyframes wb9-blink{50%{opacity:.3}}
+#wb9 .top__date{font-size:12px;color:var(--muted-foreground)}
+#wb9 .top__right{margin-left:auto;display:flex;align-items:center;gap:4px}
+#wb9 .iconbtn{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:calc(var(--radius) - 2px);color:var(--muted-foreground);transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .iconbtn:hover{background:var(--muted);color:var(--foreground)}
+#wb9 .iconbtn svg{width:15px;height:15px}
+#wb9 .textbtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:calc(var(--radius) - 2px);font-size:12.5px;color:var(--muted-foreground);transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .textbtn:hover{background:var(--muted);color:var(--foreground)}
+#wb9 .textbtn svg{width:14px;height:14px}
+
+/* ===== 签名视觉 ②：跑道灯带（一条 10px 追光分隔线，全页唯一氛围装饰） ===== */
+#wb9 .runway{flex:none;height:10px;position:relative;overflow:hidden;background:var(--runway-track)}
+#wb9 .runway::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 14px,color-mix(in oklab,var(--background) 90%,transparent) 14px 16px)}
+#wb9 .runway i{position:absolute;top:0;bottom:0;width:90px;background:linear-gradient(90deg,transparent,var(--runway-light),transparent);animation:wb9-sweep 4.2s linear infinite;opacity:.9}
+@keyframes wb9-sweep{from{left:-90px}to{left:100%}}
+
+/* ===== 提醒 ===== */
+#wb9 .notices{flex:none;margin:14px 20px 0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;animation:wb9-in var(--quickforge-dur-base) var(--quickforge-ease-out) both}
+#wb9 .notice{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:12.5px}
+#wb9 .notice + .notice{border-top:1px solid var(--line)}
+#wb9 .notice i{width:6px;height:6px;border-radius:50%;flex:none;background:var(--destructive)}
+#wb9 .notice.is-warn i{background:var(--warning)}
+#wb9 .notice b{font-weight:500}
+#wb9 .notice span{color:var(--muted-foreground)}
+#wb9 .notice button{margin-left:auto;font-size:12px;color:var(--muted-foreground);padding:3px 8px;border-radius:calc(var(--radius) - 4px)}
+#wb9 .notice button + button{margin-left:0}
+#wb9 .notice button:hover{background:var(--muted);color:var(--foreground)}
+
+/* ===== 主体：卡片底 + 细边，内部无线 ===== */
+#wb9 .body{flex:1;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:16px;padding:14px 20px 24px;min-height:0;align-items:start}
+#wb9 .card{background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--radius) + 4px);padding:16px 18px;min-width:0}
+#wb9 .card__head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+#wb9 .card__head h2{margin:0;font-size:12.5px;font-weight:600;letter-spacing:.3px}
+#wb9 .card__head .hint{margin-left:2px}
+#wb9 .card__head .mono{margin-left:auto;font-size:12px;color:var(--muted-foreground)}
+#wb9 .hint{color:var(--muted-foreground);font-size:12px}
+
+/* —— 重心：「下一件」主区块 —— */
+#wb9 .next{display:flex;align-items:center;gap:22px;padding:14px 18px;border-radius:var(--radius);background:var(--foreground);color:var(--background);animation:wb9-in var(--quickforge-dur-base) var(--quickforge-ease-out) both}
+#wb9 .next__ring{position:relative;width:84px;height:84px;flex:none}
+#wb9 .next__ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+#wb9 .next__ring circle{fill:none;stroke-width:5}
+#wb9 .next__ring .track{stroke:color-mix(in oklab,var(--background) 22%,transparent)}
+#wb9 .next__ring .arc{stroke:var(--success);stroke-linecap:round;stroke-dasharray:230;stroke-dashoffset:150;transition:stroke-dashoffset 600ms var(--quickforge-ease-out)}
+#wb9 .next__ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:500 20px/1 var(--font-mono);letter-spacing:-.5px}
+#wb9 .next__what{display:flex;flex-direction:column;gap:3px;min-width:0}
+#wb9 .next__kind{font-size:12px;color:color-mix(in oklab,var(--background) 65%,transparent)}
+#wb9 .next__name{font-size:21px;font-weight:600;line-height:1.25;letter-spacing:-.1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wb9 .next__meta{font-size:12.5px;color:color-mix(in oklab,var(--background) 65%,transparent)}
+#wb9 .next__eta{margin-left:auto;text-align:right;flex:none}
+#wb9 .next__eta b{display:block;font:500 34px/1.05 var(--font-mono);letter-spacing:-1px;font-variant-numeric:tabular-nums}
+#wb9 .next__eta span{font-size:12px;color:color-mix(in oklab,var(--background) 65%,transparent)}
+#wb9 .next__acts{display:flex;flex-direction:column;gap:6px;flex:none}
+#wb9 .next__acts button{height:28px;padding:0 12px;border-radius:calc(var(--radius) - 2px);font-size:12.5px;border:1px solid color-mix(in oklab,var(--background) 35%,transparent);color:var(--background);transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .next__acts button:hover{background:color-mix(in oklab,var(--background) 14%,transparent)}
+#wb9 .next__acts button.is-primary{background:var(--background);color:var(--foreground);border-color:var(--background)}
+#wb9 .next__acts button.is-primary:hover{opacity:.88;background:var(--background)}
+
+/* —— 时间轴：真实时刻按比例定位 —— */
+#wb9 .timeline{position:relative;height:44px;margin:14px 2px 4px}
+#wb9 .timeline__line{position:absolute;left:0;right:0;top:14px;height:1px;background:var(--line)}
+#wb9 .timeline__tick{position:absolute;top:10px;width:1px;height:9px;background:var(--border)}
+#wb9 .timeline__tick span{position:absolute;top:13px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--muted-foreground);white-space:nowrap}
+#wb9 .timeline__now{position:absolute;top:7px;width:1px;height:15px;background:var(--foreground)}
+#wb9 .timeline__now span{position:absolute;top:18px;left:0;font-size:11px;font-weight:500;color:var(--foreground);white-space:nowrap}
+#wb9 .timeline__dot{position:absolute;top:11px;width:7px;height:7px;margin-left:-3px;border-radius:50%;background:var(--panel);border:1.5px solid var(--muted-foreground);transition:transform var(--quickforge-dur-fast) var(--quickforge-ease-out),border-color var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .timeline__dot.is-next{border-color:var(--foreground);background:var(--foreground)}
+#wb9 .timeline__dot.is-running{border-color:var(--success);background:var(--success)}
+#wb9 .timeline__dot:hover{transform:scale(1.35);border-color:var(--foreground)}
+
+/* —— 筛选 / 搜索 —— */
+#wb9 .filterbar{display:flex;align-items:center;gap:8px;margin-top:10px}
+#wb9 .seg{display:inline-flex;background:var(--panel-inset);border-radius:calc(var(--radius) + 2px);padding:4px;gap:2px}
+#wb9 .seg button{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:calc(var(--radius) - 2px);font-size:12px;color:var(--muted-foreground);transition:background var(--quickforge-dur-base) var(--quickforge-ease-out),color var(--quickforge-dur-base) var(--quickforge-ease-out)}
+#wb9 .seg button:hover{color:var(--foreground)}
+#wb9 .seg button.is-on{background:var(--background);color:var(--foreground);box-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1),0 1px 2px -1px rgb(0 0 0 / 0.1)}
+#wb9 .seg small{font-size:11px;color:var(--muted-foreground)}
+#wb9 .search{margin-left:auto;position:relative;width:210px}
+#wb9 .search input{width:100%;height:28px;padding:0 10px 0 28px;border-radius:calc(var(--radius) + 2px);border:1px solid var(--border);background:var(--background);color:var(--foreground);font-size:12.5px;box-shadow:0 10px 26px -18px rgb(15 23 42 / 0.48);transition:box-shadow var(--quickforge-dur-fast) var(--quickforge-ease-out),border-color var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .search input:focus{outline:none;border-color:var(--ring);box-shadow:0 0 0 2px var(--ring),0 10px 26px -18px rgb(15 23 42 / 0.48)}
+#wb9 .search input::placeholder{color:var(--muted-foreground)}
+#wb9 .search svg{position:absolute;left:9px;top:50%;width:13px;height:13px;transform:translateY(-50%);color:var(--muted-foreground)}
+
+/* —— 队列：行是 button，整行可点 —— */
+#wb9 .queue{margin-top:10px;border-top:1px solid var(--line)}
+#wb9 .queue__head,#wb9 .row{display:grid;grid-template-columns:52px minmax(0,1fr) 92px 84px;gap:12px;align-items:center}
+#wb9 .queue__head{padding:6px 8px;font-size:11.5px;color:var(--muted-foreground)}
+#wb9 .queue__head span:last-child{text-align:right}
+#wb9 .row{width:100%;padding:8px;border-radius:calc(var(--radius) - 2px);border-bottom:1px solid var(--line);text-align:left;transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .row:hover{background:var(--panel-inset)}
+#wb9 .row:last-child{border-bottom:0}
+#wb9 .row.is-next{background:var(--panel-inset)}
+#wb9 .row__time{font-size:12.5px;color:var(--muted-foreground)}
+#wb9 .row.is-next .row__time{color:var(--foreground)}
+#wb9 .row__name{display:flex;align-items:flex-start;gap:8px;min-width:0}
+#wb9 .row__name > .dot{margin-top:7px}
+#wb9 .row__name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wb9 .row__sub{display:block;font-size:11.5px;color:var(--muted-foreground);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wb9 .dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--muted-foreground)}
+#wb9 .dot.ok{background:var(--success)} #wb9 .dot.warn{background:var(--warning)} #wb9 .dot.err{background:var(--destructive)} #wb9 .dot.idle{background:var(--muted-foreground);opacity:.55}
+#wb9 .state{font-size:12px;color:var(--muted-foreground)}
+#wb9 .row__eta{text-align:right;font-size:12.5px;color:var(--muted-foreground)}
+#wb9 .row.is-next .row__eta{color:var(--foreground);font-weight:500}
+/* 签名视觉 ③：运行中用文字自身的流光 */
+#wb9 .running{position:relative;display:inline-flex;align-items:center;gap:7px;color:var(--success);background:linear-gradient(90deg,currentColor,color-mix(in oklab,currentColor 35%,var(--background)),currentColor) 0 0 / 200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:wb9-shimmer 1.6s linear infinite}
+#wb9 .running::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--success);-webkit-text-fill-color:initial;flex:none}
+@keyframes wb9-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* ===== 右栏：一张卡片，内部分段用淡底而不是线 ===== */
+#wb9 .side{display:flex;flex-direction:column;gap:10px}
+#wb9 .side .card{padding:12px 14px}
+#wb9 .side .card + .card{margin-top:0}
+#wb9 .stack{display:flex;flex-direction:column;gap:1px}
+#wb9 .itemrow{display:flex;align-items:center;gap:8px;padding:6px 8px;margin:0 -8px;border-radius:calc(var(--radius) - 2px);font-size:12.5px;text-align:left;transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .itemrow:hover{background:var(--panel-inset)}
+#wb9 .itemrow span.name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wb9 .itemrow .kind{font-size:11.5px;color:var(--muted-foreground);flex:none}
+#wb9 .itemrow .right{margin-left:auto;font-size:12px;color:var(--muted-foreground);flex:none}
+#wb9 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#wb9 .stat{padding:10px 12px;border-radius:var(--radius);background:var(--panel-inset);display:flex;flex-direction:column;gap:3px}
+#wb9 .stat b{font:500 18px/1.2 var(--font-mono);font-variant-numeric:tabular-nums}
+#wb9 .stat span{font-size:11.5px;color:var(--muted-foreground)}
+#wb9 .empty{padding:6px 2px;font-size:12.5px;color:var(--muted-foreground)}
+
+/* ===== 抽屉：从右侧滑入，面板底 + 细边 ===== */
+#wb9 .scrim{position:fixed;inset:0;background:color-mix(in oklab,var(--foreground) 14%,transparent);opacity:0;pointer-events:none;transition:opacity var(--quickforge-dur-base) var(--quickforge-ease-out);z-index:19}
+#wb9 .scrim.is-on{opacity:1;pointer-events:auto}
+#wb9 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,92vw);background:var(--panel);border-left:1px solid var(--line);box-shadow:-18px 0 30px -24px rgb(15 23 42 / 0.45);transform:translateX(100%);transition:transform var(--quickforge-dur-slow) var(--quickforge-ease-out);display:flex;flex-direction:column;z-index:20}
+#wb9 .drawer.is-open{transform:none}
+#wb9 .drawer__head{display:flex;align-items:flex-start;gap:12px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+#wb9 .drawer__head h3{margin:0;font-size:14px;font-weight:600}
+#wb9 .drawer__head p{margin:2px 0 0;font-size:12px;color:var(--muted-foreground)}
+#wb9 .drawer__body{flex:1;overflow:auto;padding:6px 16px 16px}
+#wb9 .dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:8px 0;font-size:12.5px}
+#wb9 .dl dt{color:var(--muted-foreground)} #wb9 .dl dd{margin:0;text-align:right}
+#wb9 .quote{margin:0;padding:10px 12px;border-radius:var(--radius);background:var(--panel-inset);font-size:12.5px;color:var(--muted-foreground)}
+#wb9 .divider{border-top:1px solid var(--line);margin:12px 0}
+#wb9 .ctl{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;font-size:12.5px}
+#wb9 .switch{position:relative;width:32px;height:18px;border-radius:999px;background:var(--border);transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out);flex:none}
+#wb9 .switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--background);box-shadow:0 1px 2px rgb(0 0 0 / 0.2);transition:transform var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .switch[aria-checked="true"]{background:var(--foreground)} #wb9 .switch[aria-checked="true"]::after{transform:translateX(14px)}
+#wb9 select{height:28px;padding:0 8px;border-radius:calc(var(--radius) - 2px);border:1px solid var(--border);background:var(--background);color:var(--foreground);font-size:12.5px}
+#wb9 .drawer__acts{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
+#wb9 .btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:calc(var(--radius) - 2px);border:1px solid var(--border);font-size:12.5px;background:var(--background);transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out)}
+#wb9 .btn:hover{background:var(--muted)} #wb9 .btn:active{transform:scale(0.97)}
+#wb9 .btn--primary{background:var(--foreground);color:var(--background);border-color:var(--foreground)} #wb9 .btn--primary:hover{opacity:.9;background:var(--foreground)}
+
+/* ===== 待机（原屏保）：信息全保留，不换底色，只做三件事 ===== */
+/*   ① 跑道灯带常亮成呼吸灯  ② 隐藏鼠标  ③ 底部一行退出提示                  */
+#wb9.is-standby,#wb9.is-standby *{cursor:none}
+#wb9.is-standby .docbar,#wb9.is-standby .top__right,#wb9.is-standby .filterbar,#wb9.is-standby .next__acts{visibility:hidden}
+#wb9.is-standby .runway{height:14px;animation:wb9-breathe 3.2s ease-in-out infinite}
+#wb9.is-standby .runway i{animation-duration:2.6s}
+#wb9.is-standby .next{animation:wb9-in var(--quickforge-dur-slow) var(--quickforge-ease-out) both}
+@keyframes wb9-breathe{0%,100%{opacity:.65}50%{opacity:1}}
+#wb9 .standby-hint{display:none;position:fixed;left:0;right:0;bottom:16px;text-align:center;font-size:12px;color:var(--muted-foreground);pointer-events:none}
+#wb9.is-standby .standby-hint{display:block;animation:wb9-hint 12s var(--quickforge-ease-out) both}
+@keyframes wb9-hint{0%{opacity:0}8%{opacity:1}75%{opacity:1}100%{opacity:.5}}
+
+@keyframes wb9-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (max-width:900px){
+  #wb9 .body{grid-template-columns:1fr;gap:12px}
+  #wb9 .next{flex-wrap:wrap}
+  #wb9 .next__eta{margin-left:0;text-align:left}
+  #wb9 .search{width:150px}
+}
+@media (prefers-reduced-motion:reduce){
+  #wb9 *{animation:none!important;transition:none!important}
+  #wb9 .runway i{left:30%;opacity:.5}
+  #wb9 .running{-webkit-text-fill-color:initial;color:var(--success)}
+}
+</style>
+</head>
+<body>
+<div id="wb9">
+
+<div class="docbar">
+  <b>工作台 v9 · 调度台</b>
+  <span>第二稿 · 数据为演示值</span>
+  <span class="demobadge">评审用 · 不进产品</span>
+  <div class="docbar__right">
+    <button class="docbtn" data-doc="theme">切换深浅</button>
+    <button class="docbtn" data-doc="drawer">打开详情抽屉</button>
+    <button class="docbtn" data-doc="standby">进入待机</button>
+  </div>
+</div>
+
+<header class="top">
+  <div>
+    <div class="top__title">工作台</div>
+    <div class="top__sub">11 月 29 日 · 周六</div>
+  </div>
+  <div class="flapclock" aria-label="14:32">
+    <span class="flap"><span>1</span></span><span class="flap"><span>4</span></span>
+    <span class="flap flap--colon"><span>:</span></span>
+    <span class="flap"><span>3</span></span><span class="flap"><span>2</span></span>
+  </div>
+  <span class="top__date mono">:08</span>
+  <div class="top__right">
+    <button class="textbtn" title="更新于 14:32">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      刷新
+    </button>
+    <button class="iconbtn" aria-label="关闭工作台">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="runway" aria-hidden="true"><i></i></div>
+
+<div class="notices">
+  <div class="notice">
+    <i></i><b>发布巡检</b><span>心跳连续 2 次失败 · No route to provider</span>
+    <button>催醒重试</button><button>进入会话</button><button>忽略</button>
+  </div>
+  <div class="notice is-warn">
+    <i></i><b>周报整理</b><span>到点未醒 · 已晚 12 分钟</span>
+    <button>催醒重试</button><button>忽略</button>
+  </div>
+</div>
+
+<main class="body">
+
+  <section class="card">
+    <div class="card__head">
+      <h2>接下来</h2>
+      <span class="hint">bot 心跳与定时任务，按下一次唤醒时间合并</span>
+      <span class="mono">共 6 件</span>
+    </div>
+
+    <div class="next">
+      <div class="next__ring" aria-hidden="true">
+        <svg viewBox="0 0 84 84"><circle class="track" cx="42" cy="42" r="36.6"/><circle class="arc" cx="42" cy="42" r="36.6"/></svg>
+        <b>65%</b>
+      </div>
+      <div class="next__what">
+        <span class="next__kind">定时任务 · 每天</span>
+        <span class="next__name">发布巡检</span>
+        <span class="next__meta">quickforge · 上次 11-28 14:50 成功</span>
+      </div>
+      <div class="next__eta"><b>00:18:42</b><span>后唤醒</span></div>
+      <div class="next__acts">
+        <button class="is-primary">查看详情</button>
+        <button>立即运行</button>
+      </div>
+    </div>
+
+    <div class="timeline" aria-label="未来六小时的时间轴">
+      <div class="timeline__line"></div>
+      <div class="timeline__now" style="left:0%"><span>现在 14:32</span></div>
+      <div class="timeline__tick" style="left:16.7%"><span>15:30</span></div>
+      <div class="timeline__tick" style="left:33.3%"><span>16:30</span></div>
+      <div class="timeline__tick" style="left:50%"><span>17:30</span></div>
+      <div class="timeline__tick" style="left:66.7%"><span>18:30</span></div>
+      <div class="timeline__tick" style="left:83.3%"><span>19:30</span></div>
+      <div class="timeline__dot is-running" style="left:1%" title="文档助手 · 运行中"></div>
+      <div class="timeline__dot is-next" style="left:5.2%" title="发布巡检 · 14:51"></div>
+      <div class="timeline__dot" style="left:12.6%" title="主助手 · 15:08"></div>
+      <div class="timeline__dot" style="left:41%" title="周报整理 · 18:19"></div>
+      <div class="timeline__dot" style="left:74%" title="依赖审计 · 21:07"></div>
+    </div>
+
+    <div class="filterbar">
+      <div class="seg" role="group" aria-label="筛选">
+        <button class="is-on">全部 <small>6</small></button>
+        <button>心跳 <small>4</small></button>
+        <button>任务 <small>2</small></button>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" placeholder="搜索名称或项目" aria-label="搜索">
+      </div>
+    </div>
+
+    <div class="queue">
+      <div class="queue__head"><span>时间</span><span>名称</span><span>状态</span><span>倒计时</span></div>
+
+      <button class="row is-next">
+        <span class="row__time mono">14:51</span>
+        <span class="row__name"><i class="dot"></i><span>发布巡检<small class="row__sub">每天 · quickforge</small></span></span>
+        <span class="state">待唤醒</span>
+        <span class="row__eta mono">00:18:42</span>
+      </button>
+      <button class="row">
+        <span class="row__time mono">15:08</span>
+        <span class="row__name"><i class="dot idle"></i><span>主助手<small class="row__sub">心跳 · 每 30 分钟 · quickforge</small></span></span>
+        <span class="state">待唤醒</span>
+        <span class="row__eta mono">00:35:10</span>
+      </button>
+      <button class="row">
+        <span class="row__time mono">—</span>
+        <span class="row__name"><i class="dot ok"></i><span>文档助手<small class="row__sub">心跳 · 每 2 小时 · docs-site</small></span></span>
+        <span class="running">运行中</span>
+        <span class="row__eta mono">已 3 分</span>
+      </button>
+      <button class="row">
+        <span class="row__time mono">18:19</span>
+        <span class="row__name"><i class="dot warn"></i><span>周报整理<small class="row__sub">每周六 · workspace</small></span></span>
+        <span class="state">到点未醒</span>
+        <span class="row__eta mono">03:46:52</span>
+      </button>
+      <button class="row">
+        <span class="row__time mono">—</span>
+        <span class="row__name"><i class="dot idle"></i><span>接口巡检<small class="row__sub">心跳已关闭 · api-gateway</small></span></span>
+        <span class="state">休眠</span>
+        <span class="row__eta mono">—</span>
+      </button>
+      <button class="row">
+        <span class="row__time mono">21:07</span>
+        <span class="row__name"><i class="dot idle"></i><span>依赖审计<small class="row__sub">每周六 · 全部项目</small></span></span>
+        <span class="state">待唤醒</span>
+        <span class="row__eta mono">06:34:52</span>
+      </button>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <div class="card__head"><h2>此刻</h2><span class="mono">1 个在跑</span></div>
+      <div class="stack">
+        <button class="itemrow"><span class="running">运行中</span><span class="name">文档助手</span><span class="kind">心跳</span><span class="right mono">3 分</span></button>
+        <button class="itemrow"><span class="running">运行中</span><span class="name">修复登录态丢失</span><span class="kind">会话</span><span class="right mono">41 分</span></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card__head"><h2>今天</h2><span class="hint">成功率按已完成运行计</span></div>
+      <div class="stats">
+        <div class="stat"><b>18</b><span>会话</span></div>
+        <div class="stat"><b>1.28M</b><span>Tokens</span></div>
+        <div class="stat"><b>96%</b><span>任务 25 / 26</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card__head"><h2>最近完成</h2><span class="hint">自打开工作台起</span></div>
+      <div class="stack">
+        <button class="itemrow"><i class="dot ok"></i><span class="name">主助手 · 日常巡检</span><span class="right mono">14:02</span></button>
+        <button class="itemrow"><i class="dot ok"></i><span class="name">每日简报</span><span class="right mono">13:30</span></button>
+        <button class="itemrow"><i class="dot err"></i><span class="name">发布巡检</span><span class="right mono">09:00</span></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card__head"><h2>全部 bot</h2><span class="mono">5 个</span></div>
+      <div class="stack">
+        <button class="itemrow"><i class="dot ok"></i><span class="name">主助手</span><span class="right mono">下次 15:08</span></button>
+        <button class="itemrow"><i class="dot ok"></i><span class="name">文档助手</span><span class="right">运行中</span></button>
+        <button class="itemrow"><i class="dot err"></i><span class="name">发布巡检</span><span class="right">心跳失败</span></button>
+        <button class="itemrow"><i class="dot warn"></i><span class="name">周报整理</span><span class="right">到点未醒</span></button>
+        <button class="itemrow"><i class="dot idle"></i><span class="name">接口巡检</span><span class="right">休眠</span></button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<p class="standby-hint">移动鼠标或按任意键退出 · 无操作 10 分钟触发</p>
+
+<div class="scrim"></div>
+<aside class="drawer" aria-label="详情" aria-hidden="true">
+  <div class="drawer__head">
+    <div><h3>发布巡检</h3><p>定时任务 · 每天 14:50 · quickforge</p></div>
+    <button class="iconbtn" aria-label="关闭" style="margin-left:auto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="drawer__body">
+    <dl class="dl">
+      <dt>状态</dt><dd>待唤醒</dd>
+      <dt>下次唤醒</dt><dd class="mono">今天 14:51</dd>
+      <dt>上次运行</dt><dd class="mono">11-28 14:50 · 成功</dd>
+      <dt>规则</dt><dd>每天 14:50</dd>
+    </dl>
+    <div class="divider"></div>
+    <div class="ctl"><span>最近一次输出</span></div>
+    <p class="quote">检查了 12 个端点，其中 /api/agents 偶发 502，已记录到 known-issues.md。</p>
+    <div class="divider"></div>
+    <div class="ctl"><span>并行执行</span><div class="switch" role="switch" aria-checked="false" tabindex="0"></div></div>
+  </div>
+  <div class="drawer__acts">
+    <button class="btn btn--primary">立即运行</button>
+    <button class="btn">进入会话</button>
+    <button class="btn">打开目录</button>
+  </div>
+</aside>
+
+</div>
+<script>
+(() => {
+  const root = document.getElementById('wb9');
+  const drawer = root.querySelector('.drawer');
+  const scrim = root.querySelector('.scrim');
+  const byDoc = (name) => root.querySelector(`[data-doc="${name}"]`);
+  const setDrawer = (open) => {
+    drawer.classList.toggle('is-open', open);
+    scrim.classList.toggle('is-on', open);
+    drawer.setAttribute('aria-hidden', String(!open));
+  };
+  const exitStandby = () => { root.classList.remove('is-standby'); };
+  byDoc('theme').onclick = () => document.documentElement.classList.toggle('dark');
+  byDoc('drawer').onclick = () => setDrawer(!drawer.classList.contains('is-open'));
+  byDoc('standby').onclick = () => { setDrawer(false); root.classList.add('is-standby'); };
+  scrim.onclick = () => setDrawer(false);
+  root.addEventListener('pointermove', () => { if (root.classList.contains('is-standby')) exitStandby(); });
+  window.addEventListener('keydown', () => { if (root.classList.contains('is-standby')) exitStandby(); });
+})();
+</script>
+</body>
+</html>

@@ -153,7 +153,7 @@ describe('message queue source contracts', () => {
     expect(hostSource).toContain("endedStatus === 'aborted' || endedStatus === 'error'")
     // Steering goes through ServerAgent.steer with a client timestamp so the
     // optimistic copy reconciles with the server echo by role+timestamp.
-    expect(hostSource).toContain("await serverAgent.steer({ role: 'user', content: item.text, timestamp: Date.now() })")
+    expect(hostSource).toContain("await serverAgent.steer({ role: 'user', content: item.text, timestamp: Date.now(), ...(item.details ? { details: item.details } : {}) })")
     expect(hostSource).not.toContain('steerSessionMessage')
     expect(hostSource).toContain('queuedPromptTimer = window.setTimeout(')
     expect(hostSource).toContain('const head = messageQueue.getState().items[0]')
@@ -165,7 +165,7 @@ describe('message queue source contracts', () => {
   it('intercepts streaming Enter at capture phase and syncs the placeholder', () => {
     expect(controllerSource).toContain("textarea.addEventListener('keydown', keydownHandler, true)")
     expect(controllerSource).toContain("event.key === 'Process'")
-    expect(controllerSource).toContain('enqueueTextValue(value)')
+    expect(controllerSource).toMatch(/enqueueTextValue\(value,.*pastedFilePaths/)
     expect(controllerSource).toContain("t('messageQueuePlaceholder')")
     expect(controllerSource).toContain('quickforge-msg-queue')
   })

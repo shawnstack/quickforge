@@ -2,9 +2,10 @@ import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HookLifecycle, deferred, flushPromises } from './helpers/hook-lifecycle'
 
-// 工作台的两条并发来源：20s 轮询 / 刷新按钮让取数 effect 重跑。两轮请求同时在飞时，
-// 先发的旧响应可能后到，把新数据整块盖回旧快照（同族：AGENTS.md Definition of Done 第 5 条）。
+// 工作台 QF-08 的两条并发来源：20s 轮询 / 刷新按钮让取数 effect 重跑。两轮请求同时在飞时，
+// 先发的旧响应可能后到，把新数据整块盖回旧快照（同族：AGENTS.md Definition of Done「晚到的旧响应不得覆盖新状态」）。
 // 本文件只做一件事：主动构造「先发后到」的时序，断言旧响应一个 state 都不许写。
+// 待机（原屏保）与手动打开渲染的是同一个组件、同一份取数，所以一条用例覆盖全部形态。
 
 vi.mock('react', async (importOriginal) => ({
   ...await importOriginal<typeof import('react')>(),
@@ -23,7 +24,7 @@ const uiStub = vi.hoisted(() => ({
   state: {
     requestOpenSession: () => {},
     workbenchScreensaverMode: 'off',
-    workbenchScreensaver: { mode: 'off' },
+    workbenchScreensaver: { enabled: true, idleMinutes: 10, drift: true },
   },
 }))
 
@@ -49,9 +50,8 @@ vi.mock('@/components/workbench/workbench-analog-data', async (importOriginal) =
 }))
 
 import type { BotSummary } from '../../src/components/bots/bots-data'
-import { WorkbenchTower } from '../../src/components/workbench/Workbench'
 import { WorkbenchAnalog } from '../../src/components/workbench/WorkbenchAnalog'
-import { fmtClock, fmtHm } from '../../src/components/workbench/workbench-format'
+import { fmtHm } from '../../src/components/workbench/workbench-format'
 
 type Node = ReactElement<Record<string, unknown>>
 
@@ -84,23 +84,6 @@ function hasClass(node: Node, className: string): boolean {
   return typeof value === 'string' && value.split(/\s+/).includes(className)
 }
 
-function nodesWithClass(tree: unknown, className: string): Node[] {
-  return collect(tree).filter((node) => hasClass(node, className))
-}
-
-/** 工作台的「更新于」只挂在 LIVE 徽标与刷新按钮的 title 上，二者都直接由 lastLoadedAt 派生。 */
-function workbenchLiveTitle(tree: unknown): string | undefined {
-  const live = nodesWithClass(tree, 'qf-wb__live')[0]
-  const title = live?.props.title
-  return typeof title === 'string' ? title : undefined
-}
-
-function workbenchRefreshButton(tree: unknown): Node {
-  const button = collect(tree).find((node) => node.props['aria-label'] === 'wbRefresh')
-  if (!button) throw new Error('workbench refresh button not found')
-  return button
-}
-
 /** 模拟工作台的刷新按钮：拿到当次渲染里的 onClick 并触发。 */
 function clickRefresh(button: Node) {
   const onClick = button.props.onClick
@@ -110,7 +93,7 @@ function clickRefresh(button: Node) {
 
 function analogRefreshButton(tree: unknown): Node {
   const button = collect(tree).find(
-    (node) => hasClass(node, 'qf-wba__metalbtn') && textOf(node).includes('wbRefresh'),
+    (node) => hasClass(node, 'qf-wb9__textbtn') && textOf(node).includes('wbRefresh'),
   )
   if (!button) throw new Error('analog refresh button not found')
   return button
@@ -226,56 +209,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderTower() {
-  return lifecycle.render(() => WorkbenchTower({ onClose: () => {} }))
-}
-
 function renderAnalog() {
   return lifecycle.render(() => WorkbenchAnalog({ onClose: () => {} }))
 }
-
-describe('工作台：晚到的旧响应不许覆盖新数据', () => {
-  it('刷新触发的第二轮先落地后，先发的那轮（旧快照）一个 state 都不许写', async () => {
-    // 第 1 轮：首跳 kickoff
-    const first = renderTower()
-    env.runTimeouts()
-
-    // 用户点刷新：refreshing=true、refreshTick+1 → 取数 effect 重跑 → 立刻再发一轮
-    clickRefresh(workbenchRefreshButton(first))
-    renderTower()
-    env.runTimeouts()
-
-    // 时序前提：两轮请求同时在飞（不是「单次 load 成功」）
-    expect(pendingBots.length).toBe(2)
-
-    // 新数据先到
-    clock = NEW_LOADED_AT
-    pendingBots[1].resolve([bot('NEW-BOT')])
-    await flushPromises()
-    const afterNew = renderTower()
-    expect(textOf(afterNew)).toContain('NEW-BOT')
-    expect(workbenchLiveTitle(afterNew)).toBe(`wbUpdatedAt ${fmtClock(NEW_LOADED_AT)}`)
-
-    // 第三轮起飞（refreshing 重新为 true），此时旧响应才到
-    clickRefresh(workbenchRefreshButton(afterNew))
-    const refreshingTree = renderTower()
-    env.runTimeouts()
-    expect(workbenchRefreshButton(refreshingTree).props.className).toContain('is-spin')
-
-    clock = STALE_LOADED_AT
-    pendingBots[0].resolve([bot('OLD-BOT')])
-    await flushPromises()
-    const afterStale = renderTower()
-
-    // 旧快照没有盖回列表
-    expect(textOf(afterStale)).toContain('NEW-BOT')
-    expect(textOf(afterStale)).not.toContain('OLD-BOT')
-    // lastLoadedAt 仍指向新数据那轮（旧响应若写，会变成晚 10 分钟的时间）
-    expect(workbenchLiveTitle(afterStale)).toBe(`wbUpdatedAt ${fmtClock(NEW_LOADED_AT)}`)
-    // 旧响应的 finally 也没把正在进行的第三轮刷新提前结束
-    expect(workbenchRefreshButton(afterStale).props.className).toContain('is-spin')
-  })
-})
 
 describe('工作台模拟面板：轮询自重叠时，晚到的旧响应不许覆盖新数据', () => {
   it('轮询第 2 跳先落地后，第 1 跳（旧快照）一个 state 都不许写', async () => {
@@ -296,7 +232,7 @@ describe('工作台模拟面板：轮询自重叠时，晚到的旧响应不许�
     clickRefresh(analogRefreshButton(afterNew))
     const refreshingTree = renderAnalog()
     env.runTimeouts()
-    expect(hasClass(analogRefreshButton(refreshingTree), 'qf-wba__is-spin')).toBe(true)
+    expect(hasClass(analogRefreshButton(refreshingTree), 'qf-wb9__is-spin')).toBe(true)
 
     clock = STALE_LOADED_AT
     pendingBots[0].resolve([bot('OLD-BOT')])
@@ -306,6 +242,6 @@ describe('工作台模拟面板：轮询自重叠时，晚到的旧响应不许�
     expect(textOf(afterStale)).toContain('NEW-BOT')
     expect(textOf(afterStale)).not.toContain('OLD-BOT')
     expect(analogRefreshTitle(afterStale)).toBe(`wbUpdatedAt ${fmtHm(NEW_LOADED_AT)}`)
-    expect(hasClass(analogRefreshButton(afterStale), 'qf-wba__is-spin')).toBe(true)
+    expect(hasClass(analogRefreshButton(afterStale), 'qf-wb9__is-spin')).toBe(true)
   })
 })

@@ -9,6 +9,7 @@ import {
   syncSessionFromStorage,
   restoreAgent,
   refreshSessionRuntime,
+  ensureFullyMaterialized,
 } from './agent-session-lifecycle.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { resolveCommandState } from './agent-prompt-commands.mjs'
@@ -343,11 +344,14 @@ export async function requestSessionCompaction(sessionId, options = {}) {
   }
 
   assertWriteAccess?.()
+  // An idle compaction rewrites the transcript around its compaction point; it
+  // must see the whole history, not the tail a lazy restore left in memory.
+  await ensureFullyMaterialized(session)
   const result = await compactSessionNow(session, { usage: usageBefore })
   return { sessionId, scheduled: false, usageBefore, ...result }
 }
 
-export async function continueSession(sessionId, modelAccessContext = null, appendMessage = null) {
+export async function continueSession(sessionId, modelAccessContext = null, appendMessage = null, options = {}) {
   let session = agentSessions.get(sessionId)
   if (!session) session = await restoreAgent(sessionId)
   if (!session) {
@@ -377,12 +381,22 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
   // turn and must see current settings (previously only the model binding was
   // refreshed here).
   await refreshSessionRuntime(session)
+  // The retry trims by an index into the FULL transcript; a tail-only array
+  // would trim the wrong messages and the persist would store that as a
+  // truncation.
+  await ensureFullyMaterialized(session)
 
   const messages = Array.isArray(session.agent.state.messages) ? session.agent.state.messages : []
 
-  // Find the last user message and trim everything after it (the assistant response)
+  // 截断点：客户端指定了 `fromSeq`（会话绝对 seq）时，从它往前找最近的一条
+  // 用户消息——重试历史里的某一轮才截在那一轮；没指定时取最后一条用户消息
+  // （原有行为）。`fromSeq` 处不是用户消息也不报错：往前找到本轮开头的用户
+  // 消息即可（与回滚的锚点解析同义）。
+  const fromSeq = Number.isInteger(options?.fromSeq) && options.fromSeq >= 0 && options.fromSeq < messages.length
+    ? options.fromSeq
+    : -1
   let lastUserIndex = -1
-  for (let i = messages.length - 1; i >= 0; i--) {
+  for (let i = fromSeq >= 0 ? fromSeq : messages.length - 1; i >= 0; i--) {
     if (messages[i].role === 'user' || messages[i].role === 'user-with-attachments') {
       lastUserIndex = i
       break

@@ -132,12 +132,16 @@ export function bindEditorCallbacks(options: {
     }
     if (sessionId) {
       editor.__quickforgeLargePasteHandler = (event: ClipboardEvent) => {
+        // 文件粘贴由 MessageEditor 处理：桌面端插入真实路径，截图等无路径
+        // 图片继续走原有附件逻辑。不能让这里的长文本捕获器先把它上传成文本附件。
+        const hasFiles = [...(event.clipboardData?.items ?? [])].some((item) => item.kind === 'file')
+        if (hasFiles) return
         const text = event.clipboardData?.getData('text/plain') ?? ''
         if (text.length < LARGE_PASTE_ATTACHMENT_THRESHOLD || text.length > 2_000_000) return
         event.preventDefault()
         event.stopPropagation()
         const target = event.target as HTMLTextAreaElement | null
-        const currentText = target?.value ?? editor.value ?? ''
+        const currentText = editor.value ?? target?.value ?? ''
         void fetch(`/api/agents/${encodeURIComponent(sessionId)}/text-attachment`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ text, fileName: `pasted-content-${new Date().toISOString().slice(0, 10)}.txt` }),

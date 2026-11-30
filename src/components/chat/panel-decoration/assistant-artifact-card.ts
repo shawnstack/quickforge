@@ -1,6 +1,8 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { extractTurnArtifacts, turnRollbackKey, type AiTurnArtifact, type AiTurnArtifactKind } from '@/lib/tool-artifacts'
 import { t } from '@/lib/i18n'
+import { isPresentationPath } from '../../workspace/artifact-preview-utils'
+import { canOpenPresentationLocally } from '../../workspace/workspace-presentation'
 import { fileIconUrl } from '../../workspace/file-icon-assets'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import fileManagerIconUrl from '@/assets/icons/file-manager.svg'
@@ -212,19 +214,28 @@ function createOpenMenuControl(artifact: AiTurnArtifact, deps: ArtifactCardDeps,
   wrapper.className = 'quickforge-assistant-open-action'
 
   const canPreview = Boolean(onOpenFilePreview && artifact.path)
+  const presentation = isPresentationPath(artifact.path)
+  const download = presentation && !canOpenPresentationLocally()
+  if (download && !canPreview) return null
+  const primaryTitle = presentation ? t(download ? 'download' : 'presentationOpen') : t('assistantArtifactPreview')
 
   if (canPreview) {
     const main = document.createElement('button')
     main.type = 'button'
     main.className = `quickforge-assistant-artifact-card-open quickforge-assistant-open-main${compact ? ' quickforge-assistant-open-compact' : ''}`
-    main.title = t('assistantArtifactPreview')
+    main.title = primaryTitle
     const label = document.createElement('span')
-    label.textContent = t('assistantArtifactOpen')
+    label.textContent = download ? t('download') : t('assistantArtifactOpen')
     main.append(label)
     main.addEventListener('click', (event) => {
       event.stopPropagation()
       onOpenFilePreview?.(artifact.path ?? '')
     })
+    if (download) {
+      main.classList.remove('quickforge-assistant-open-main')
+      wrapper.append(main)
+      return wrapper
+    }
     wrapper.append(main)
   } else {
     wrapper.classList.add('quickforge-assistant-open-single')
@@ -268,7 +279,7 @@ function createOpenMenuControl(artifact: AiTurnArtifact, deps: ArtifactCardDeps,
     const items: Array<{ label: string; icon: HTMLElement | SVGElement; action: () => void }> = []
     if (onOpenFilePreview && artifact.path) {
       items.push({
-        label: t('assistantArtifactPreview'),
+        label: primaryTitle,
         icon: createStrokeMenuIcon('<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>'),
         action: () => onOpenFilePreview(artifact.path ?? ''),
       })

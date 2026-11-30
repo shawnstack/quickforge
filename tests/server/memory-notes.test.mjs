@@ -14,7 +14,6 @@ import {
   writeExperience,
 } from '../../server/experiences.mjs'
 import {
-  MAX_NOTE_CONTENT_CHARS,
   NoteStoreError,
   normalizeNoteName,
   noteTitleOfName,
@@ -88,10 +87,19 @@ describe('working memory notes', () => {
     })
   })
 
-  it('requires a title line and enforces the size cap', async () => {
+  it('requires a title line', async () => {
     await expect(writeWorkingMemoryNote(options(), '无标题', '正文')).rejects.toThrow(/# title/)
-    await expect(writeWorkingMemoryNote(options(), '过长', `# 过长\n\n${'字'.repeat(MAX_NOTE_CONTENT_CHARS)}`))
-      .rejects.toThrow(/longer than/)
+  })
+
+  it('does not cap how long a note can be', async () => {
+    // A note's body never enters a prompt, so its length only costs the one read
+    // that opens it. Bringing a cap back has to turn this red, not pass silently.
+    const body = '字'.repeat(20000)
+    const written = await writeWorkingMemoryNote(options(), '长笔记', `# 长笔记\n\n${body}`)
+    expect(written.chars).toBe(body.length + '# 长笔记\n\n'.length)
+    await expect(readWorkingMemoryNote(options(), '长笔记')).resolves.toMatchObject({
+      content: expect.stringContaining(body),
+    })
   })
 
   it('retires a note into _archive instead of deleting it', async () => {

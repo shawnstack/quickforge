@@ -77,6 +77,10 @@ vi.mock('../../../server/agent-manager.mjs', () => ({
   releaseSse: mocks.releaseSse,
   requestSessionCompaction: mocks.requestSessionCompaction,
   restoreAgent: mocks.restoreAgent,
+  // The /messages route makes a tail-only restored session whole before it
+  // pages by absolute seq. These tests never restore such a session, so the
+  // gate does not fire; the export must exist for the named import to bind.
+  ensureFullyMaterialized: vi.fn(async (session) => session.agent.state.messages),
   rollbackSessionMessages: mocks.rollbackSessionMessages,
   runPrompt: mocks.runPrompt,
   steerAgent: vi.fn(),

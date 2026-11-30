@@ -12,6 +12,7 @@
 
 import { logger } from '@/lib/logger'
 import {
+  queuedMessagePrompt,
   loadStoredMessageQueueState,
   saveStoredMessageQueueState,
   type QueuedMessage,
@@ -79,7 +80,7 @@ export function setupMessageQueueWiring(deps: MessageQueueWiringDeps): MessageQu
     }
     queuedPromptInFlight = item
     void Promise.resolve()
-      .then(() => serverAgent.prompt(item.text))
+      .then(() => serverAgent.prompt(queuedMessagePrompt(item)))
       .then((accepted: boolean) => {
         if (deps.isDisposed()) return
         queuedPromptInFlight = undefined
@@ -149,7 +150,7 @@ export function setupMessageQueueWiring(deps: MessageQueueWiringDeps): MessageQu
         return
       }
       try {
-        const accepted = await serverAgent.steer({ role: 'user', content: item.text, timestamp: Date.now() })
+        const accepted = await serverAgent.steer({ role: 'user', content: item.text, timestamp: Date.now(), ...(item.details ? { details: item.details } : {}) })
         if (deps.isDisposed()) return
         if (accepted === false) {
           // 没交给服务端（无写租约 / 已销毁）：消息留在队列里并暂停，绝不悄悄删掉。

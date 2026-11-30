@@ -17,6 +17,7 @@ import { createCapabilityChip } from '../capability-suggestions'
 import { selectedCapabilitiesFromDetails } from '@/lib/selected-capabilities'
 import { syncAssistantArtifactCard } from './assistant-artifact-card'
 
+import { isBackgroundCommandMessage } from '../conversation-message-visibility'
 import { syncGoalInternalMessage } from './goal-internal-message'
 import { isCompactionMessage } from '../surface/compaction-message'
 import { isBotHeartbeatMessage } from '../surface/bot-heartbeat-message'
@@ -487,6 +488,7 @@ export function decorateMessages(deps: MessageDecorationDeps) {
   const displayEntries = messagesSnapshot
     .map((message, index) => ({ message, index: index + messageIndexOffset }))
     .filter(({ message }) => {
+      if (isBackgroundCommandMessage(message)) return false
       return message.role === 'user' || message.role === 'user-with-attachments' || message.role === 'assistant'
     })
 

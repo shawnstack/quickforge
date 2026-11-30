@@ -514,7 +514,7 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
 
   const removePrefix = () => {
     if (!invocation || !editor || !textarea) return
-    const text = textarea.value ?? ''
+    const text = editor.value ?? textarea.value ?? ''
     if (!slashInvocationPrefixMatches(text, invocation.cmd)) {
       teardown()
       return

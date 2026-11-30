@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import type { Attachment, UserMessage as UserMessageType, UserMessageWithAttachments } from './ChatTypes'
+import { pathFromRange, validPastedPathRanges } from '@/lib/pasted-path-ranges'
 import { MarkdownBlock } from './Markdown'
 import { AttachmentTile } from './AttachmentTile'
 
@@ -23,6 +24,15 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
       ? message.content
       : message.content.find((chunk) => chunk.type === 'text')?.text || ''
 
+  const details = (message as { details?: { pastedFilePaths?: unknown } }).details
+  const ranges = validPastedPathRanges(content, details?.pastedFilePaths)
+  let cursor = 0
+  const body = ranges.map(({ start, end }) => {
+    const before = content.slice(cursor, start)
+    cursor = end
+    return before + ' '
+  }).join('') + content.slice(cursor)
+
   const attachments: Attachment[] =
     message.role === 'user-with-attachments' && message.attachments && message.attachments.length > 0
       ? message.attachments
@@ -34,7 +44,15 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
           it is a test/style hook class (tests/frontend/message-actions.test.ts
           queries it) — keep it when refactoring the bubble markup. */}
       <div className="user-message-container qf-user-message-bubble rounded-xl px-4 py-2">
-        <MarkdownBlock content={content} />
+        {body.trim() && <MarkdownBlock content={body} />}
+        {ranges.length > 0 && <div className="flex flex-wrap gap-1">
+          {ranges.map(range => {
+            const path = pathFromRange(content, range)
+            return <span key={range.start} title={path} className="quickforge-context-chip">
+              <span className="quickforge-context-chip-label">{path.split(/[\\/]/).at(-1)}</span>
+            </span>
+          })}
+        </div>}
         {attachments.length > 0 ? (
           <div className="mt-3 flex flex-wrap gap-2">
             {attachments.map((attachment) => (

@@ -51,6 +51,7 @@ import {
   persistSession,
   stripStorageOwnedStateFields,
   canonicalStateJson,
+  configureTranscriptMaterializer,
 } from './agent-persistence.mjs'
 import { clearSessionLease } from './agent-session-lease.mjs'
 import { stopBackgroundCommandTasksForSession } from './tools/index.mjs'
@@ -571,6 +572,53 @@ function storedMessagesExtendLocalHistory(localMessages, storedMessages) {
     return JSON.stringify(local) === JSON.stringify(stored)
   })
 }
+
+/**
+ * 惰性尾恢复（candidate A）的回填入口：把只恢复了尾部的 transcript 补成全量。
+ *
+ * 目前 `restoreAgent` 仍一次读全量，`unmaterializedPrefixCount` 恒为 0，所以这里
+ * 等价 no-op；但持久化层在整表覆盖写之前（agent-persistence 的数据丢失防护）和
+ * `GET /messages` 之前都会调它，必须存在、幂等、并且对并发调用去重。
+ *
+ * 回填期间 `agent.state.messages` 一直是原尾部数组，读完才一次性替换：读者要么
+ * 看到完整尾部、要么看到全量，不会看到拼了一半的数组。
+ */
+const pendingMaterializations = new WeakMap()
+
+export async function ensureFullyMaterialized(session) {
+  const localMessages = Array.isArray(session?.agent?.state?.messages) ? session.agent.state.messages : []
+  const missingPrefix = session?.unmaterializedPrefixCount
+  if (!Number.isInteger(missingPrefix) || missingPrefix <= 0) return localMessages
+
+  const inFlight = pendingMaterializations.get(session)
+  if (inFlight) return inFlight
+
+  const materialization = (async () => {
+    const stored = await readSessionValue(session.sessionId)
+    if (!stored || !Array.isArray(stored.messages)) {
+      throw new Error(`Cannot materialize session ${session.sessionId}: stored transcript is unreadable`)
+    }
+    const current = Array.isArray(session.agent.state.messages) ? session.agent.state.messages : []
+    // 内存数组是存储的尾部：缺的前缀取存储的前段，再接上内存尾部——尾部可能已被
+    // 本轮编辑过、还没落盘，整段覆盖会把它丢掉。
+    const prefixLength = Math.max(0, stored.messages.length - current.length)
+    session.agent.state.messages = prefixLength > 0
+      ? [...stored.messages.slice(0, prefixLength), ...current]
+      : current
+    session.unmaterializedPrefixCount = 0
+    return session.agent.state.messages
+  })()
+
+  pendingMaterializations.set(session, materialization)
+  try {
+    return await materialization
+  } finally {
+    pendingMaterializations.delete(session)
+  }
+}
+
+// 持久化层为避免循环依赖只接受注入，这里是唯一的注册点。
+configureTranscriptMaterializer(ensureFullyMaterialized)
 
 export async function syncSessionFromStorage(sessionId) {
   let session = agentSessions.get(sessionId)

@@ -87,11 +87,21 @@ export function getCommandLog(sessionId: string, path: string, signal?: AbortSig
 
 export type WorkspaceExternalOpenTarget = 'explorer' | 'vscode' | 'idea'
 
-export function openWorkspaceExternal(projectId: string, path: string, target: WorkspaceExternalOpenTarget) {
-  return postJson<{ ok: true; opened: 'file' | 'directory'; target: WorkspaceExternalOpenTarget }>(
+export function openWorkspaceExternal(projectId: string, path: string, target: WorkspaceExternalOpenTarget | 'presentation') {
+  return postJson<{ ok: true; opened: 'file' | 'directory'; target: typeof target }>(
     '/api/workspace/open-external',
     { projectId, path, target },
   )
+}
+
+export async function downloadWorkspacePresentation(projectId: string, path: string) {
+  const params = new URLSearchParams({ projectId, path })
+  const response = await fetch(`/api/workspace/presentation-download?${params}`, { cache: 'no-store' })
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw new Error(payload?.error || `HTTP ${response.status}`)
+  }
+  return response.blob()
 }
 
 // 大仓库（海量未跟踪文件 + numstat）的 git status 可运行数分钟；HTTP/1.1 同源

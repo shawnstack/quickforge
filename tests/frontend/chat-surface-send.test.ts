@@ -71,6 +71,12 @@ describe('chat surface sendMessage flow', () => {
     expect(message.timestamp).toBeTypeOf('number')
   })
 
+  it.each([[], [attachment('a')]])('keeps pasted ranges alongside unchanged user content', async (...files) => {
+    const env = createContext({ pastedFilePaths: [{ start: 4, end: 8 }] })
+    await runSendMessage('see /a.x', files, env.context)
+    expect(env.prompt).toHaveBeenCalledWith(expect.objectContaining({ content: 'see /a.x', details: { pastedFilePaths: [{ start: 4, end: 8 }] } }))
+  })
+
   it('aborts without prompting when the key is missing and onApiKeyRequired resolves false', async () => {
     const env = createContext({ getApiKey: vi.fn(async () => null) })
     const onApiKeyRequired = vi.fn(async () => false)

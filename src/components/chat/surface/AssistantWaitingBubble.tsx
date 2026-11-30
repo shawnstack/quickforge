@@ -2,6 +2,8 @@
 import { t } from '@/lib/i18n'
 import type { AgentMessage } from './ChatTypes'
 import { isCompactionMessage } from './compaction-message'
+import { isBackgroundCommandMessage } from '../conversation-message-visibility'
+import { isBotHeartbeatMessage } from './bot-heartbeat-message'
 import { assistantText } from '@/lib/message-utils'
 
 /**
@@ -70,8 +72,11 @@ export function resolveAssistantWaitingRow(options: {
   let lastUserIndex = -1
   for (let index = messages.length - 1; index >= 0; index--) {
     const role = messages[index]?.role
-    // 压缩摘要消息不是用户输入，不能把等待气泡锚到它后面。
-    if ((role === 'user' || role === 'user-with-attachments') && !isCompactionMessage(messages[index])) {
+    // 压缩摘要和后台命令回调都不是用户输入，不能把等待气泡锚到它们后面。
+    if ((role === 'user' || role === 'user-with-attachments')
+      && !isCompactionMessage(messages[index])
+      && !isBackgroundCommandMessage(messages[index])
+      && !isBotHeartbeatMessage(messages[index])) {
       lastUserIndex = index
       break
     }

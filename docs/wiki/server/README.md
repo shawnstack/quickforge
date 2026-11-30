@@ -46,7 +46,7 @@ goal 路由错误补机器码：`POST /api/agents/:sessionId/goal` 对非法 act
 
 ```
 server/
-├── index.mjs                 # 服务器入口 (1040 行)
+├── index.mjs                 # 服务器入口 (1041 行)
 ├── health-redaction.mjs      # `/api/health` 的本机路径收口：远程客户端看到的 `*Dir` / `workspaceRoot` / `project.path` 一律 null (31 行)
 ├── log-file-name.mjs         # 日志文件名的日期口径（本地日期；服务端轮转与 CLI 打印/监听共用一份实现，别各写一遍）(26 行)
 ├── agent-manager.mjs         # Agent 生命周期编排 + facade (137 行；压缩/命令/审批/subagent/持久化已拆至 agent-* 模块)
@@ -89,7 +89,7 @@ server/
 ├── storage.mjs               # 文件存储层 (1375 行)
 ├── sqlite/                   # node:sqlite 基础连接、事务、health 与 append-only migration
 ├── network-proxy.mjs         # 直连、真实系统代理与手动 HTTP(S) 代理运行时
-├── skills.mjs                # Agent Skills 管理和加载 (553 行)
+├── skills.mjs                # Agent Skills 管理和加载 (586 行)
 ├── hooks/                    # Hooks 事件钩子（设置规范化 / 事件引擎 / 命令与 Webhook 执行器）
 ├── mcp/                      # MCP Client 配置、连接和工具适配
 ├── plugins/                  # 本地插件 manifest、加载和工具适配
@@ -101,7 +101,7 @@ server/
 ├── working-memory.mjs        # 工作记忆（beta）：设置、笔记文件夹与大白话笔记提示词
 ├── note-store.mjs            # 两个记忆目录共用的文件操作：命名校验 / 读 / 写 / 归档式移动
 ├── experiences.mjs           # 经验库：目录、扫描生成 index.md、注入块
-├── project-config.mjs        # 项目配置管理 (570 行)
+├── project-config.mjs        # 项目配置管理 (572 行)
 ├── conversation-compaction.mjs # 对话历史压缩 (389 行)
 ├── context-references.mjs      # @ 文件引用请求校验、canonical details 与本轮路径提示
 ├── selected-capabilities.mjs   # 本轮插件选择规范化、持久化快照与模型临时提示 (76 行)
@@ -127,7 +127,7 @@ server/
 
 ## 核心模块
 
-### index.mjs (1040 行)
+### index.mjs (1041 行)
 
 **用途**: 服务器入口 / 主路由分发。启动 HTTP 服务器，注册所有 API 路由。
 
@@ -185,7 +185,7 @@ server/
 - Git 提交信息 AI 生成同样接收 `modelRef` 并通过统一 resolver；客户端提交的完整模型仅作兼容识别，不能覆盖 Provider Base URL。
 - 默认工作目录：全局会话（无 `projectId`）会合成默认 workspace 上下文（`defaultGlobalWorkspaceContext`，根目录 `~/.quickforge/workspace`，合成 project id 为 `default`），使「对话」与「项目」享有相同的文件工具（读/写/编辑/grep/命令）、工作区面板、终端和 Git 能力；文件操作受该目录沙箱约束，默认权限下读类工具放行、写入/命令/MCP/Plugin 等可能影响系统的工具走审批，完全访问权限则在既有沙箱与敏感文件限制内自动执行；`projectContextFromId` 找不到项目时同样回落到该默认 workspace。`@` 文件引用是更窄的项目会话契约，不支持合成默认 workspace/global 会话
 - 工作区敏感路径保护：默认（`allowSensitive` 未开启）按大小写不敏感规则拦截 `.git`、`.env*`、密钥/证书、token、credentials/secrets 等；完成 realpath 与 workspace 边界检查后还会对真实目标再检查一次，防止内部符号链接伪装指向敏感文件。显式 `allowSensitive:true` 的既有 Workspace Inspector search/children/Reader 行为保持不变
-- 消息运行（`runPrompt`）：执行 AI 对话，管理消息历史。可选 `contextReferences` 仅接受最多 8 个项目文件引用；`server/context-references.mjs` 以已恢复 session 的 `projectId/projectContext.workspaceRoot` 为权威，校验 POSIX 项目相对路径、普通文件、非敏感、realpath 不逃逸并去重，绝不读取正文。canonical `{type:'file',projectId,path,name}` 覆盖客户端伪造 details 后持久化到用户消息；本轮 transient prompt 只列相对路径并要求相关时用 `read_file` 精确读取。顶层 `selectedCapabilities` 同样不信任消息 details：`server/selected-capabilities.mjs` 仅接收合法对象/字符串，裁剪长度、按 `type+pluginName+name` 去重、保持顺序且最多 4 项，以请求体 canonical 结果覆盖实际 user message `details.selectedCapabilities`（快照只持久化 type/pluginName/name/label；空数组删除伪造或陈旧字段，保留 contextReferences 等其他 details），并由同一规范化结果生成可含 description 的本轮 capability prompt；details 经 `message-converters.mjs` 在 LLM 转换时统一剥离，用户正文、标题和复制逻辑不混入插件标签。两类本轮提示可共存且 finally 清理。retry/continue 从对应最后 user message details 读取并重新规范化 selectedCapabilities、重新校验 contextReferences，再重建两类提示后生成，因此复用原插件与文件；失效文件在改写历史前失败。重试有两种模式：默认（请求体无 `message`）截断最后 user message 之后的内容原地重生成；当该轮已产生 `toolResult` 时客户端改传 `POST /continue { message }` 走追加模式——保留整段历史（含已完成的工具调用与 `toolResult`），把这条「继续」消息经同一套 canonical details 覆盖后追加到末尾再续跑，避免模型丢失已执行的工具副作用而重复改文件或重跑命令；追加消息只采用客户端的 role/content/timestamp 与 attachments，`quickforgeClientMessageId` 由服务端新铸，因此不会复用上一轮的幂等键。Shared 非空文件引用明确拒绝；共享输出仍剥离 `details.contextReferences`，但明确保留 `selectedCapabilities` 供分享页显示历史插件标签
+- 消息运行（`runPrompt`）：执行 AI 对话，管理消息历史。可选 `contextReferences` 仅接受最多 8 个项目文件引用；`server/context-references.mjs` 以已恢复 session 的 `projectId/projectContext.workspaceRoot` 为权威，校验 POSIX 项目相对路径、普通文件、非敏感、realpath 不逃逸并去重，绝不读取正文。canonical `{type:'file',projectId,path,name}` 覆盖客户端伪造 details 后持久化到用户消息；本轮 transient prompt 只列相对路径并要求相关时用 `read_file` 精确读取。顶层 `selectedCapabilities` 同样不信任消息 details：`server/selected-capabilities.mjs` 仅接收合法对象/字符串，裁剪长度、按 `type+pluginName+name` 去重、保持顺序且最多 4 项，以请求体 canonical 结果覆盖实际 user message `details.selectedCapabilities`（快照只持久化 type/pluginName/name/label；空数组删除伪造或陈旧字段，保留 contextReferences 等其他 details），并由同一规范化结果生成可含 description 的本轮 capability prompt；details 经 `message-converters.mjs` 在 LLM 转换时统一剥离，用户正文、标题和复制逻辑不混入插件标签。两类本轮提示可共存且 finally 清理。retry/continue 从对应最后 user message details 读取并重新规范化 selectedCapabilities、重新校验 contextReferences，再重建两类提示后生成，因此复用原插件与文件；失效文件在改写历史前失败。重试有两种模式：默认（请求体无 `message`）截断最后 user message 之后的内容原地重生成；当该轮已产生 `toolResult` 时客户端改传 `POST /continue { message }` 走追加模式——保留整段历史（含已完成的工具调用与 `toolResult`），把这条「继续」消息经同一套 canonical details 覆盖后追加到末尾再续跑，避免模型丢失已执行的工具副作用而重复改文件或重跑命令；追加消息只采用客户端的 role/content/timestamp 与 attachments，`quickforgeClientMessageId` 由服务端新铸，因此不会复用上一轮的幂等键。**按位置重试（2026-11-29）**：请求体可带可选 `fromSeq`（会话绝对 seq，`continueSession(…, { fromSeq })`），截断点改为「`≤ fromSeq` 的最近一条 user message」而不是最后一条——客户端重试历史里的某一轮时用它；`fromSeq` 落在回答行上会往前找到本轮开头的用户消息（与回滚的锚点解析同义），越界 / 非法时退回默认行为。Shared 非空文件引用明确拒绝；共享输出仍剥离 `details.contextReferences`，但明确保留 `selectedCapabilities` 供分享页显示历史插件标签
 - turnId 生命周期（per-turn-artifact-cards）：`runPrompt` 与 `continueSession` 重试均生成独立 `randomUUID` 轮标识（同一归因规则：重试 run 是自己的一轮，前端把它与原 run 的 turnId 归为同一轮集合），记入模块级 `sessionTurnIds` Map（导出 `currentSessionTurnId(sessionId)`，无轮为 `null`）；toolContext 每会话构建一次，其 `turnId` 必须以 `Object.defineProperty` 访问器注入（`attachTurnIdGetter`）才能跟随每轮变化——用对象展开 `...{ get turnId(){} }` 会立即求值并固化成构建时的静态值（主 Agent 路径恒为 null 的历史 bug），该访问器把 turnId 暴露给 write/edit 备份版本记录与 toolResult `details.turnId`；`agent_end` / catch / finally 清除。一轮 = 一组 turnId（原 run + 重试 run），轮级回滚按集合归因。合成路径（`textResponse`、`/summary`、`/compact` 等非主 run 消息）不生成 turnId；`agent-subagent-runner.mjs` 中 subagent 写盘归因父会话时透传父轮 turnId（`getTurnId: () => currentSessionTurnId(parentSession.sessionId)`）。
 - SSE 事件流管理：向连接的客户端广播 Agent 事件；session/global 两类 SSE 的 keepalive/event 写失败与 request/response socket error 均记录结构化 WARN（仅 stream scope、sessionId、failure type、error name，不记录 event payload）；连接级幂等守卫确保同一连接故障只 WARN 一次、cleanup/release/end 只执行一次，正常 close 只 cleanup、不记录 failure，不改变 SSE 帧协议；`message_update` 走 50ms trailing 合并（`SSE_MESSAGE_UPDATE_THROTTLE_MS`，任何非 message_update 事件到达前先 flush pending 以保证顺序，cleanup 时 dispose），`res.writableLength` 超 4MB（`SSE_BACKPRESSURE_BYTES`）时丢弃可丢弃帧（`message_update`/`tool_execution_update`/keepalive ping），终态帧永不丢弃、不 await drain
 - 后台任务运行（`runTask` / `abortTask`）
@@ -333,7 +333,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `scheduled-runs-backup.mjs` 保持 backup version 1：权威模式将 SQLite runs 逻辑挂回 scheduledTasks；restore 拆分 metadata/runs，使用维护 gate、补偿和持久化计划文件。
 - `session-index-repository.mjs`（存储 v2 重写）为 `sessions` 表的**只读直查层**：`session_index` 派生表已退役（migration v11 RENAME），权威表自身携带提升列表列；提供 LIMIT/OFFSET `listPage` 与 count（scope/archive/pinned 过滤 + 排序）。**`lastModified` 排序不是单键**：先按置顶分组 `(pinned_at IS NOT NULL) DESC, pinned_at DESC`，再按 `json_extract(meta_json, '$.lastModified')` 倒序（保持历史列表序）；只写最后一级键会把置顶会话顶到最前，按「越界即收手」翻页的调用方（如工作台 TODAY 统计带）会在第一页就整段归零。无 sync/shadow/rebuild。`session-index-service.mjs` 相应为直查消费层，不再从 JSON buckets rebuild 或经 storage hook 增量同步。
 - `session-state-repository.mjs`（存储 v2 重写）以复合 bucket key 写入 `sessions` 小行 + `session_messages` 消息行，单个 immediate 事务内原子提交（CAS revision/stateVersion → UPSERT sessions 行 → 消息写入 → 同事务重算 message_count）；`save` 统一抽取任何 body 携带的 `messages` 数组（body_json 永不内联消息、带 `messageStorage:'split'` 标记），`replaceMessages`/`appendMessages` 提供 replace/append 两种行写入模式（append 按 `message_id` IN 分批去重，无 id 整批尾 digest 一致时跳过重试批）；`readMessagesPage`（seq 稳定排序，offset/afterSeq，≤5000 行/页）、`messageCount`、`exportSnapshot`/`verifyIntegrity`（快照 digest 覆盖消息表）；delete 走 FK CASCADE 级联删消息行 + 墓碑 + 事务外 best-effort `incremental_vacuum(512)` 回收空间。消息编码经 `sqlite/canonical-json.mjs` 单遍 canonical 序列化器（与旧 round-trip+canonicalize+stringify 流水线字节级等价，差分测试 `tests/server/canonical-json.test.mjs` 钉死），`encodeMessagesChunked` 分批（默认 50 条）编码并在批间 `setImmediate` 让出事件循环，replace 输入可携带对齐的 `messagesEncoded` 预编码行跳过事务内同步编码（该旁路仅读 messages 长度做对齐校验，不对 messages 做深拷贝——编码产物字符串在编码瞬间即为不可变快照），`normalizeRecord` 对 body 仍深拷贝——大会话持久化的编码 CPU 不再一次性独占事件循环（SQLite 事务本身仍同步原子）。
-- `session-state-service.mjs`（存储 v2）恒走 SQLite repository（无 phase 路由、无 mirror drain）；`messageStoragePlan` 决定增量写计划（body-only / replace / append：长度对齐时尾 digest + 中部采样校验，防中部原位编辑丢失）；**body-only 只写 body**：消息数组在交给 repository 之前摘掉（`messageStorage` 标记仍补上，否则读侧不再拼回消息行），否则 `normalizeRecord` 会把每条消息重新编码一遍、repository 又按 replace 把全部行重写一遍——15000 条的会话每次 body-only 要 ~260ms，摘掉后 ~2ms；批量 set 走同一把尺子：`applySessionBatch`（前端 `SessionsStore.save()` 归档/恢复会话即 `POST /api/storage/batch`）的 body-only 分支也必须摘掉 `messages`，否则同一份 `record` 会让 repository 重编码并把全部行按 replace 重写——15000 条会话实测 230ms vs 1ms；`saveSessionStatePair` 为 async 且带 `expectedRevision`（CAS 保护）时走 `savePairChunked`：入口对 messages 浅拷贝冻结调用时快照（防让出间隙调用方 push 进后续编码批次），先分批让出式编码（`encodeMessagesChunked`，仍在主线程、保快照契约）再把预编码行交 `heavyOp` 在 worker 线程跑事务，yield 间隙的并发写入由 revision CAS 转为 conflict 重试；`synchronize` 只深拷贝 body、messages 仅浅拷贝（写入字节与全量深拷贝路径一致）；无 CAS 的调用方同样经 `heavyOp`（worker 或 kill-switch 直连）。重操作方法（`saveSessionBody/saveSessionMetadata/deleteSessionState/updateSessionMetadataBucket/replaceSessionStateStore/applySessionBatch/exportSessionStateSnapshot/replaceSessionStateSnapshot/getSessionStateDiagnostics/readSessionStateStore/readSessionStateValue` 及内部 `savePair*`/`assembleState`）均为 async 并路由 worker（见上条）；小读（`readSessionStateRecord/storedMessagesState/readSessionKeys/hasSession/readSessionIdentityRows/readSessionMetadataBuckets/readSessionStorageState`）保持同步主线程。异步化打开的 pin-vs-persist 交错窗口由两侧 CAS 有界重试兜底（`atomicSessionMetadataStateUpdate` 重试须 `return await` 才能捕获异步 conflict；storage.mjs 的 `atomicSessionMetadataBucketUpdateViaFacade` 按 service 同款 maxRetries=3 用新鲜桶状态重算 updateFn）。返回 `messageStoragePlan`/`messageCount`/`messagePlanRows`（本次计划真正写入的行数：body-only 为 0，其余等于计划交给事务的行数；`messageCount` 是写后存储总数，单看它分不清「整表重写」与「追加一行」），`storedMessagesState`（行数 + 尾部行 digest）供 agent-manager 冲突检测；`readSessionMetadataBuckets` 只读 `meta_json` 投影（不物化正文与消息行）；`readSessionStorageState` 返回常量 `authoritative` + 实时会话数。启动链见下条 import。
+- `session-state-service.mjs`（存储 v2）恒走 SQLite repository（无 phase 路由、无 mirror drain）；`messageStoragePlan` 决定增量写计划（body-only / replace / append：长度对齐时尾 digest + 中部采样校验，防中部原位编辑丢失）；**body-only 只写 body**：消息数组在交给 repository 之前摘掉（`messageStorage` 标记仍补上，否则读侧不再拼回消息行），否则 `normalizeRecord` 会把每条消息重新编码一遍、repository 又按 replace 把全部行重写一遍——15000 条的会话每次 body-only 要 ~260ms，摘掉后 ~2ms；批量 set 走同一把尺子：`applySessionBatch`（前端 `SessionsStore.save()` 归档/恢复会话即 `POST /api/storage/batch`）的 body-only 分支也必须摘掉 `messages`，否则同一份 `record` 会让 repository 重编码并把全部行按 replace 重写——15000 条会话实测 230ms vs 1ms；`saveSessionStatePair` 为 async 且带 `expectedRevision`（CAS 保护）时走 `savePairChunked`：入口对 messages 浅拷贝冻结调用时快照（防让出间隙调用方 push 进后续编码批次），先分批让出式编码（`encodeMessagesChunked`，仍在主线程、保快照契约）再把预编码行交 `heavyOp` 在 worker 线程跑事务，yield 间隙的并发写入由 revision CAS 转为 conflict 重试；`synchronize` 只深拷贝 body、messages 仅浅拷贝（写入字节与全量深拷贝路径一致）；无 CAS 的调用方同样经 `heavyOp`（worker 或 kill-switch 直连）。重操作方法（`saveSessionBody/saveSessionMetadata/deleteSessionState/updateSessionMetadataBucket/replaceSessionStateStore/applySessionBatch/exportSessionStateSnapshot/replaceSessionStateSnapshot/getSessionStateDiagnostics/readSessionStateStore/readSessionStateValue` 及内部 `savePair*`/`assembleState`）均为 async 并路由 worker（见上条）；小读（`readSessionStateRecord/storedMessagesState/readSessionKeys/hasSession/readSessionIdentityRows/readSessionMetadataBuckets/readSessionStorageState`）保持同步主线程。异步化打开的 pin-vs-persist 交错窗口由两侧 CAS 有界重试兜底（`atomicSessionMetadataStateUpdate` 重试须 `return await` 才能捕获异步 conflict；storage.mjs 的 `atomicSessionMetadataBucketUpdateViaFacade` 按 service 同款 maxRetries=3 用新鲜桶状态重算 updateFn）。返回 `messageStoragePlan`/`messageCount`/`messagePlanRows`（本次计划真正写入的行数：body-only 为 0，其余等于计划交给事务的行数；`messageCount` 是写后存储总数，单看它分不清「整表重写」与「追加一行」），`storedMessagesState`（行数 + 尾部行 digest）供 agent-manager 冲突检测；`readSessionMetadataBuckets` 只读 `meta_json` 投影（不物化正文与消息行）；`readSessionStorageState` 返回常量 `authoritative` + 实时会话数。启动链见下条 import。**轮次索引的跨页合并**（`readSessionTurnIndex`，供 `GET /turns`）：分页扫库时页首若不是「用户真正说出的消息」（`conversation-user-message.mjs` 的口径，与前端一致），这一页开头到第一条用户消息之前的所有行都属于上一轮的后半——由 `turn-index.mjs` 的 `extendLastTurnWithRows` 把助手文本与 `endSeq` 并回上一轮；整页没有任何用户消息（一个跑了几千次工具调用的 agent 轮）同样整页并回。对接只认存储行的绝对 seq。旧实现依赖 `pageTurns[0].seq === 上一轮 endSeq`，而页内投影在第二页起从 0 重新计数、且页首无用户消息时不产出任何轮，合并等于从未生效——被页切开的那一轮回答在轨道上悬停预览为空。
 - `session-state-import.mjs`（存储 v2 新增）执行一次性 JSON 导入：空库 + 物理会话 JSON 文件存在时（`server/index.mjs` 启动链在维护窗口内触发），流式遍历旧 JSON 树、每会话一个事务幂等 `repository.save`、失败条目 skipped + diagnostics 不中断整体、结束 WAL checkpoint；JSON 全程只读。用户重导路径 = 删库文件（及 `-wal`/`-shm`）重启。`session-state-maintenance.mjs`（自退役的 cutover 模块抽出）持有 `session_state_maintenance_lock` 跨进程维护锁（owner 存活 + fencing + TTL 心跳），供 restore/verify 维护操作串行。
 - `agent-manager.mjs`（Phase 3）维护 `persistedMessageStorage`/`persistedMessageCount`/`persistedTailDigest`：权威保存显式按 plan 传 delta（append/replace），CAS 冲突按拆分表示（body 规范化 + 消息行 count/tail digest）判定 agent-owned 变更；`getSessionState` 增加 `messageStorage` 字段；拆分会话的 SSE `state`/`message_end`/`agent_end`/`messages_replaced` 帧只发 `messagesSummary` 与增量尾部（`messagesAfter`/`messagesIncremental`），不再携带全量 messages；路由新增 `GET /api/agents/:id/messages?after=N` 分页拉取，`GET /state`、`POST /restore` 与 SSE 初始 state 帧对拆分会话下发轻量 summary（stateVersion 语义不变）。存储 v2 下所有会话均为拆分表示（消息恒在 `session_messages`）。
 - `GET /api/agents/:id/context-usage`（上下文预算「油表」）：只读，返回 `{ sessionId, modelId, modelRef, messageCount, usage }`，`usage` 来自 `estimateSessionContextUsage`（`inputTokens` / `inputTokenSource` / `contextWindow` / `percent` / `remainingTokens` 由调用方算 / `breakdown`），会话不在内存时先尝试 `restoreAgent` 再 404。**刻意不并进 `/status`**：那条快照被客户端在流式期间轮询，而估算器要遍历全部消息；单独一条路由让热路径保持便宜。也不并进 `/state`，因为 `/state` 会回整段消息，而调用方只想看数字决定「还能干活」还是「该收尾交接」。
@@ -406,7 +406,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 **用途**: 两个记忆目录共用的文件层（`note-store.mjs`）与经验库的索引/注入（`experiences.mjs`）。
 
-- 共用契约：一个 `.md` 一件事、**文件名就是结论那句话**、正文第一行 `# 标题` 必须与文件名一致、单篇 ≤ 4000 字符。
+- 共用契约：一个 `.md` 一件事、**文件名就是结论那句话**、正文第一行 `# 标题` 必须与文件名一致；正文长度不设上限。
 - **没有删除**。退休一篇笔记 = `move_memory_note` 挪进 `_archive/`。归档可逆，删除不可逆，所以这一层干脆不提供删除。
 - `moveNoteFile()` 改名时会把 front matter 的 `title` 一起改掉（只改那一行的值，含 ` #` 之类的值自动加引号，其余字节不动）：`writeNoteFile()` 要求两者逐字相同，只搬文件会让这篇笔记此后再也写不进去，而改名通常是「先改名、再更新内容」的前半步。返回值里的 `titleSynced` 报告这次有没有改写（`null` = 本来没有或不用改，`true` = 已改，`false` = 需要改但没改成：写盘失败，或标题是 `title: |` 多行块标量——值不在键行上，硬改会留下孤立的旧标题，所以整份文件不动）。`false` 时 `toolMoveMemoryNote` 的回复会带一句「再写会被拒，先读出这篇把 `title:` 行改成新名再存」——返回值只有模型看得到，工具文案是它唯一能被告知的地方，静默降级等于悄悄退回修复前的状态。没有 front matter 的笔记（工作记忆的 `# 标题` 写法）内容一字不动，也不会被塞进一个 front matter 头。
 - `normalizeNoteName()`：拒绝 `/ \ : * ? " < > |`、控制字符、以点开头、含 `..`；`.md` 后缀可省略。`writeNoteFile()` 拒绝空正文——「写空 = 删除」是最容易被一次截断回复触发的破坏，直接不给。
@@ -462,7 +462,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 提供 AI 填充能力，生成 Agent 名称、显示名称、描述和系统提示词，工具权限仍由用户手动配置。
 - 内置 Agent 的覆盖项（`config/agent-profile-overrides.json`）在**同一个写队列里一次 read-modify-write** 落盘：文件一时读不出来（半截 JSON、被占用、权限不足）就**直接报错**，不再被当成空表整表覆盖 —— 否则「改一个 agent 的思考档」会把别的 agent 的 `model` / `thinkingLevel` 覆盖一起清掉，接口还返回 200。
 
-### skills.mjs (553 行)
+### skills.mjs (586 行)
 
 **用途**: Agent Skills 的发现、加载和管理。
 
@@ -482,7 +482,9 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 9. `<workspace>/.quickforge/skills/` — 项目级 QuickForge skills
 10. 启用插件贡献的 `contributes.skills` — 插件打包 skills
 
-内置 `skill-creator` / `plugin-creator` / `quickforge-api` 会在首次运行新版本时自动加入全局已选 Skills；迁移标记写入 `~/.quickforge/config/.default-skills-v2`（v2 用于把 `quickforge-api` 推给存量安装），因此用户后续取消后不会在重启时被重新启用。用户级目录按上述顺序覆盖同名内置 Skill，其中 `~/.quickforge/skills` 优先级最高；Runtime 更新只替换内置副本，不覆盖用户文件。上游来源、固定 commit 和许可证记录在 `skills/skill-creator/UPSTREAM.md`。
+内置 `skill-creator` / `plugin-creator` / `quickforge-api` 会在首次运行新版本时自动加入全局已选 Skills；迁移标记写入 `~/.quickforge/config/.default-skills-v2`（v2 用于把 `quickforge-api` 推给存量安装），因此用户后续取消后不会在重启时被重新启用（`quickforge-api` 除外，见下一段）。用户级目录按上述顺序覆盖同名内置 Skill，其中 `~/.quickforge/skills` 优先级最高；Runtime 更新只替换内置副本，不覆盖用户文件。上游来源、固定 commit 和许可证记录在 `skills/skill-creator/UPSTREAM.md`。
+
+**强制启用的内置 skill（`requiredGlobalSkillNames`，当前只有 `quickforge-api`）**：它不是用户偏好而是产品能力——`<continuity>` 与 `<bot_identity>` 两段系统提示词教的路（给自己排班、把项目活派给子会话）全在它的脚本里，而那两段是按「它在不在这份技能清单里」决定写不写的。名单一旦能被清空，要么两段提示词教模型用不存在的东西，要么干脆消失。所以三条路一起堵：①`loadSelectedGlobalSkills()` 无论调用方传的名单里有没有它都并进来（会话的工具枚举、`<available_skills>`、`/skill`、`available=true` 都走这里，用户级同名覆盖仍按原优先级生效）；②`PUT /api/skills/global` 经 `withRequiredSkills()` 落盘时一定留下它（旧配置 / 旧备份里没有它，下一次保存任何勾选就补回来）；③`GET /api/skills?scope=global` 经 `withoutRequiredSkills()` 把它从设置页列表里去掉——用户看不到它的行和开关，「内置」分组计数也随之少 1。它不写回会话上的 `globalSkillNames`（对账比较的仍是配置文件里的名单），所以不会让每轮都重建工具集。技能详情接口（`/api/skills/content`）不拦：按名读说明书仍可用。以后再加强制 skill 在 `requiredGlobalSkillNames` 登记，三条路自动跟上。
 
 `quickforge-api` 是本项目自己的 skill：`SKILL.md` 讲什么时候用、哪些端点绝对不给出口，`scripts/qf-api.mjs` 是零依赖的最小客户端（每个子命令映射一个写死的端点，不接受任意 method/path），`references/endpoints.md` 是白名单速查。它能成立的前提是 `server/runtime-info.mjs`：`server/index.mjs` 在 listen 回调里 `setRuntimeInfo()`，`toolRunCommand` 再通过 `buildChildProcessEnv(context)` 给每个子进程注入 `QUICKFORGE_API_BASE` / `QUICKFORGE_SESSION_ID` / `QUICKFORGE_PROJECT_ID` / `QUICKFORGE_WORKSPACE_ROOT`。运行时信息只存进程内存不落盘——dev 与正式实例、自定义端口共用同一个文件只会互相覆盖。详见 [QuickForge 本地 API Skill](../../architecture/quickforge-api-skill.zh-CN.md)。
 
@@ -704,9 +706,9 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 会话工具函数：构建系统提示词、生成会话标题。
 
-### system-prompt.mjs (276 行)
+### system-prompt.mjs (291 行)
 
-合成系统提示词。将基础提示词、workspace 上下文、多来源用户/项目指令（兼容 `~/.claude/CLAUDE.md`、`~/.opencode/AGENTS.md`、项目 `CLAUDE.md` / `AGENTS.md` 等）、Skills 目录和 Subagents 目录组装成完整的系统提示词。基础提示词要求命令在可行时优先通过 `run_command` 的 `run_in_background` 后台运行，并禁止用 shell 语法自行后台化；Subagents 目录会引导主 Agent 在需要文件发现、源码搜索、调用链追踪、测试/文档/wiki 发现或影响面分析时优先委托 `explore` 做只读仓库调研。全局记忆开启时追加 `<memory_policy>` / `<global_user_memory>`（全文）；经验库非空时追加 `<experiences>`（**只放扫描生成的 `index.md`**，并明确说明索引只是指针、要看正文得自己 `read_memory_note`）；工作记忆（beta）开启时在记忆段之后追加 `<working_memory>`（笔记目录 + 使用规则 + 用户可编辑的笔记提示词，**不含笔记内容**），关闭时整段不出现。
+合成系统提示词。将基础提示词、workspace 上下文、多来源用户/项目指令（兼容 `~/.claude/CLAUDE.md`、`~/.opencode/AGENTS.md`、项目 `CLAUDE.md` / `AGENTS.md` 等）、Skills 目录和 Subagents 目录组装成完整的系统提示词。基础提示词要求命令在可行时优先通过 `run_command` 的 `run_in_background` 后台运行，并禁止用 shell 语法自行后台化；Subagents 目录会引导主 Agent 在需要文件发现、源码搜索、调用链追踪、测试/文档/wiki 发现或影响面分析时优先委托 `explore` 做只读仓库调研。全局记忆开启时追加 `<memory_policy>` / `<global_user_memory>`（全文）；经验库非空时追加 `<experiences>`（**只放扫描生成的 `index.md`**，并明确说明索引只是指针、要看正文得自己 `read_memory_note`）；工作记忆（beta）开启时在记忆段之后追加 `<working_memory>`（笔记目录 + 使用规则 + 用户可编辑的笔记提示词，**不含笔记内容**），关闭时整段不出现。`kind: 'bot'` 项目的会话（`instructions.botIdentity === true`）在 `<workspace_context>` 之后追加 `<bot_identity>`（常驻 bot 身份 + 用户项目的调研/实现一律 `spawn --project` 派给子会话），**且只在 quickforge-api skill 可用时渲染**——与 `<continuity>` 同一个条件：没有 skill 还写这段话，就是在教模型用不存在的东西；普通项目会话不注入。
 
 ### project-config.mjs
 
@@ -787,7 +789,7 @@ Dreaming 的 `/api/dreaming/*` 同样采用前缀分发（`server/index.mjs` 的
 ## 流式帧与附件出站投影（2026-10-29）
 
 - `server/utils/sse-wire.mjs#toSseWireEvent` 在 SSE 写出边界删除 `message_update` 的 `assistantMessageEvent.partial` 副本；进程内事件（ACP / Goal / Hooks）不受影响。50ms trailing 合并不变。
-- `server/client-attachments.mjs` 统一投影出站消息：附件删除 `content` 与 `extractedText`、仅保留 ≤128KB 的 `preview`、追加 `assetUrl`。作用于 `/state`、`/restore`、`/messages`、`/rollback` 的 session、agent SSE、`/api/sessions/:id/view`、shared payload 与 shared SSE。
+- `server/client-attachments.mjs` 统一投影出站消息：附件删除 `content` 与 `extractedText`、仅保留 ≤128KB 的 `preview`、追加 `assetUrl`；**工具结果正文超过 `MAX_INLINE_TOOL_RESULT_CHARS`(64KB) 时换成前 4KB + 占位 + `truncated:true` + `fullTextUrl`（`/api/sessions/:id/messages/:seq/tool-result`），`details` 原样保留**——实测字节的 75% 是工具结果，一页撞上几条大的就还是 MB 级。坐标靠 `baseSeq`（快照的 `messagesAfter` 自动推；`/messages?from=` 显式传）；`sessionAttachmentUrlFor` 把 `sessionId` 挂在工厂上，无 `sessionId` 的入口（分享页）不裁；**单条 SSE 定稿帧不裁**（帧里 `messagesAfter` 是尾窗首条的 seq，不是 `event.message` 自己的）。作用于 `/state`、`/restore`、`/messages`、`/rollback` 的 session、agent SSE、`/api/sessions/:id/view`（含 `?beforeSeq=`），shared payload 与 shared SSE 只做附件投影。
 - 新增 `GET /api/sessions/:sessionId/attachments/:attachmentId` 与 `GET /api/shared/:shareId/attachments/:attachmentId`（share 走既有 cookie/token 鉴权）；`?raw=1` 返回字节，默认 JSON 返回 `content` / `extractedText` / 元数据。
 - 查找：热会话扫 `getSessionState`；冷会话用 `session_messages` 的 `instr(message_json, JSON.stringify(attachmentId))`，命中后再校验精确 id（`server/message-attachment-lookup.mjs`、`session-state-service#findSessionAttachmentRecord`）。
 - 存储与 `serverConvertToLlm` 不变：模型请求仍从已存储的 base64 组多模态内容。

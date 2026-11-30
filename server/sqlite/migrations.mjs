@@ -275,6 +275,21 @@ export const SQLITE_MIGRATIONS = Object.freeze([
       database.exec('DROP TABLE IF EXISTS dreaming_note_stats')
     },
   }),
+  Object.freeze({
+    version: BASELINE_VERSION + 2,
+    name: 'session_messages_turn_starts',
+    up(database) {
+      // 用户轮起点的部分表达式索引：按需分页要「找 seq < ? 之前最近的 N 条用户
+      // 消息」来定页边界；没有它就得把整页 JSON 读出来解析 role。只索引用户
+      // 消息（role 为 user / user-with-attachments），索引体积远小于全表。
+      // `json_extract` 是确定性的，SQLite 允许在表达式上建索引；partial index
+      // 的 WHERE 必须与查询字面一致才能被选用，查询侧见
+      // `session-state-repository.mjs` 的 `TURN_START_WHERE`。
+      database.exec(`CREATE INDEX IF NOT EXISTS idx_session_messages_turn_start
+        ON session_messages (scope, project_id, session_id, seq)
+        WHERE json_extract(message_json, '$.role') IN ('user', 'user-with-attachments')`)
+    },
+  }),
 ])
 
 function readUserVersion(database) {

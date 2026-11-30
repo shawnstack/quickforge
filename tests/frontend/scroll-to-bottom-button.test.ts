@@ -160,7 +160,7 @@ describe('scroll-to-bottom button', () => {
   it('stays hidden near the bottom and appears beyond the show threshold', () => {
     const env = createEnv()
     const onJumpSettled = vi.fn()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled })
 
     env.setDistance(50)
     controller.setup()
@@ -197,7 +197,7 @@ describe('scroll-to-bottom button', () => {
     vi.stubGlobal('ResizeObserver', TestResizeObserver)
     try {
       const env = createEnv()
-      const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled: vi.fn() })
+      const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled: vi.fn() })
       controller.setup()
       const observer = TestResizeObserver.latest
       expect(observer).not.toBeNull()
@@ -220,7 +220,7 @@ describe('scroll-to-bottom button', () => {
 
   it('uses a hysteresis band so the threshold never flickers', () => {
     const env = createEnv()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled: vi.fn() })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled: vi.fn() })
 
     const visibleAt = (distance: number) => {
       env.setDistance(distance)
@@ -237,7 +237,7 @@ describe('scroll-to-bottom button', () => {
 
   it('counts unread assistant messages only while visible and clears on return', () => {
     const env = createEnv()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled: vi.fn() })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled: vi.fn() })
 
     controller.setup()
     controller.notifyNewAssistantMessage()
@@ -263,7 +263,7 @@ describe('scroll-to-bottom button', () => {
   it('jump hides the button, smooth-scrolls, then resumes tail-following', () => {
     const env = createEnv()
     const onJumpSettled = vi.fn()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled })
 
     controller.setup()
     env.setDistance(400)
@@ -280,10 +280,71 @@ describe('scroll-to-bottom button', () => {
     expect(onJumpSettled).toHaveBeenCalledTimes(1)
   })
 
+  it('jump while the window is paged back returns to the tail window instead of scrolling to the rendered bottom', () => {
+    // Regression: the button scrolled to `scrollHeight - clientHeight`. After
+    // paging up in a long conversation the newer turns are unmounted, so that
+    // is the end of the RENDERED rows, not the newest message — the click
+    // "did nothing visible" or landed on a page boundary.
+    const env = createEnv()
+    const onJumpSettled = vi.fn()
+    const returnToTail = vi.fn()
+    let coversTail = false
+    const controller = createScrollToBottomButton({
+      panel: env.panel,
+      canFollowTail: () => coversTail,
+      returnToTail,
+      onJumpSettled,
+    })
+
+    controller.setup()
+    // The reader is far from the end of the rendered rows too, so the plain
+    // distance would have hidden the button.
+    env.setDistance(50)
+    env.scrollContainer.dispatch('scroll')
+    // Paged back: the newest message is unmounted, so the button must offer
+    // the way back regardless of how close the rendered bottom is.
+    expect(env.button()!.classList.contains('is-visible')).toBe(true)
+
+    env.button()!.dispatch('click')
+
+    // Must NOT scroll the container: that is the rendered bottom, not the tail.
+    expect(env.scrollContainer.scrollTo).not.toHaveBeenCalled()
+    expect(env.scrollContainer.scrollTop).toBe(env.scrollContainer.scrollHeight - env.scrollContainer.clientHeight - 50)
+    expect(returnToTail).toHaveBeenCalledTimes(1)
+    expect(env.button()!.classList.contains('is-visible')).toBe(false)
+    // The tail window comes back mounted and the viewport lands on the tail:
+    // following resumes as part of the return, not through a scroll settle.
+    flushTimeouts()
+    expect(onJumpSettled).not.toHaveBeenCalled()
+    coversTail = true
+    env.setDistance(0)
+    env.scrollContainer.dispatch('scroll')
+    expect(env.button()!.classList.contains('is-visible')).toBe(false)
+  })
+
+  it('a paged-back window keeps the button visible even with nothing scrolled', () => {
+    // A jump into an early turn (turn navigation) leaves the window's bottom
+    // edge far below the viewport without any scroll distance inside the
+    // rendered rows: distance 0 inside the window, newest message still
+    // unmounted.
+    const env = createEnv()
+    const controller = createScrollToBottomButton({
+      panel: env.panel,
+      canFollowTail: () => false,
+      returnToTail: vi.fn(),
+      onJumpSettled: vi.fn(),
+    })
+
+    controller.setup()
+    env.setDistance(0)
+    env.scrollContainer.dispatch('scroll')
+    expect(env.button()!.classList.contains('is-visible')).toBe(true)
+  })
+
   it('a wheel-up during the jump cancels the resume of tail-following', () => {
     const env = createEnv()
     const onJumpSettled = vi.fn()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled })
 
     controller.setup()
     env.setDistance(400)
@@ -299,7 +360,7 @@ describe('scroll-to-bottom button', () => {
     const env = createEnv()
     currentMatchMedia = vi.fn(() => ({ matches: true }))
     const onJumpSettled = vi.fn()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled })
 
     controller.setup()
     env.setDistance(400)
@@ -313,7 +374,7 @@ describe('scroll-to-bottom button', () => {
 
   it('restores the visible state when the composer dock is rebuilt', () => {
     const env = createEnv()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled: vi.fn() })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled: vi.fn() })
 
     controller.setup()
     env.setDistance(400)
@@ -330,7 +391,7 @@ describe('scroll-to-bottom button', () => {
 
   it('removes the button when the composer dock is gone (read-only sessions)', () => {
     const env = createEnv()
-    const controller = createScrollToBottomButton({ panel: env.panel, onJumpSettled: vi.fn() })
+    const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled: vi.fn() })
 
     controller.setup()
     expect(env.shell.children.length).toBe(1)

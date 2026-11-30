@@ -11,8 +11,8 @@ import { openPathInFileManager } from './utils/platform.mjs'
  * sentence". They live outside the workspace, so the agent can only reach them
  * through the `*_memory_note` tools, which are locked to these two directories.
  * That is the whole point of this module: every write goes through one place that
- * validates the name and the size, so no tool can escape the folder or blank a
- * note by accident.
+ * validates the name, so no tool can escape the folder or blank a note by
+ * accident.
  *
  * There is deliberately no delete. Retiring a note means moving it into the
  * `_archive/` subfolder, so a bad Dreaming run can always be undone by hand.
@@ -21,7 +21,6 @@ import { openPathInFileManager } from './utils/platform.mjs'
 export const NOTE_FILE_EXTENSION = '.md'
 export const ARCHIVE_DIR_NAME = '_archive'
 export const MAX_NOTE_NAME_CHARS = 60
-export const MAX_NOTE_CONTENT_CHARS = 4000
 export const MAX_NOTES_PER_SCOPE = 200
 
 // Characters that are illegal in a file name on at least one of the three
@@ -237,14 +236,14 @@ export async function revealNoteFile(dir, name, options = {}) {
  * Empty content is rejected: "delete by writing nothing" is the one destructive
  * operation this layer refuses to offer, because a truncated model reply would
  * otherwise silently erase a note.
+ *
+ * There is deliberately no length cap: a note's body is never injected into a
+ * prompt, so its length only costs the one read that opens it.
  */
 export async function writeNoteFile(dir, name, content) {
   const fileName = normalizeNoteName(name)
   const text = String(content ?? '').replace(/\r\n/g, '\n').trim()
   if (!text) throw new NoteStoreError('Note content is required; writing an empty note would erase it.')
-  if (text.length > MAX_NOTE_CONTENT_CHARS) {
-    throw new NoteStoreError(`Note content is longer than ${MAX_NOTE_CONTENT_CHARS} characters (got ${text.length}).`)
-  }
   if (!/^#\s+\S+/m.test(text) && !noteFrontmatterTitleOf(text)) {
     throw new NoteStoreError(
       'Note content must carry a title: a "# title" line or a front matter `title:`. The title is the file name in one sentence.',

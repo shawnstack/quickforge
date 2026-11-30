@@ -579,7 +579,7 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         </section>
       </div>
 
-      <WorkbenchScreensaverSettings active={active} onError={setError} />
+      <WorkbenchScreensaverSettings onError={setError} />
 
       <div className="quickforge-settings-group">
         <h3 className="quickforge-settings-group-title">{t('settingsSectionInteraction')}</h3>

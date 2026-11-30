@@ -66,7 +66,7 @@ export const readMemoryNoteTool = {
 export const writeMemoryNoteTool = {
   name: 'write_memory_note',
   label: 'Write memory note',
-  description: 'Create or replace one memory note. The file name is the note\'s one-sentence summary, so pass a name that reads like the conclusion; the content must start with a "# title" line and is capped at 4000 characters. Writing an empty body is refused — to retire a note, move it into _archive/ instead.',
+  description: 'Create or replace one memory note. The file name is the note\'s one-sentence summary, so pass a name that reads like the conclusion; the content must start with a "# title" line. Writing an empty body is refused — to retire a note, move it into _archive/ instead.',
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
     name: Type.String({ description: 'File name without the .md suffix; it must be the note\'s summary in one sentence.' }),

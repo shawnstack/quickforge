@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
+import { isBackgroundCommandMessage } from './conversation-message-visibility'
 
 export const TURN_NAVIGATION_MIN_TURNS = 5
 
@@ -49,6 +50,11 @@ export function buildConversationTurns(messages: AgentMessage[], isStreaming: bo
   for (let messageIndex = 0; messageIndex < messages.length; messageIndex++) {
     const message = messages[messageIndex]
     if (!isTurnUserMessage(message)) continue
+    // 后台命令退出通知（正文即 `<task-notification>`）是内部轮次，界面上也
+    // 不渲染气泡（`MessageList` 用同一个判定跳过它），所以它不占导航刻度。
+    // 但它仍然是轮次边界：下面扫描终答时按 `isTurnUserMessage` 停下，通知
+    // 之后那段 assistant 输出不会被并进上一轮的预览。
+    if (isBackgroundCommandMessage(message)) continue
 
     let finalAnswerText = ''
     for (let index = messageIndex + 1; index < messages.length; index++) {

@@ -73,6 +73,49 @@ describe('conversation turn navigation', () => {
     ])
   })
 
+  it('does not spend a navigation tick on a background command notification', () => {
+    const turns = buildConversationTurns([
+      user('first question'),
+      assistant('first final answer'),
+      {
+        role: 'user',
+        content: '<task-notification>\nbuild finished',
+        timestamp: 0,
+        details: { quickforgeBackgroundCommand: { taskId: 'task-1' } },
+      },
+      assistant('reacted to the notification'),
+      user('second question'),
+      assistant('second final answer'),
+    ] as never[], false)
+
+    // 通知不产生刻度（否则会出现一条 `<task-notification>` 预览）；
+    // 同时它仍是轮次边界：上一轮的终答停在通知之前，不被通知后的输出顶掉。
+    expect(turns).toEqual([
+      { messageIndex: 0, userText: 'first question', finalAnswerText: 'first final answer', isGenerating: false },
+      { messageIndex: 4, userText: 'second question', finalAnswerText: 'second final answer', isGenerating: false },
+    ])
+  })
+
+  it('counts only real turns towards the rail threshold', () => {
+    const notification = {
+      role: 'user',
+      content: '<task-notification>\ntask finished',
+      timestamp: 0,
+      details: { quickforgeBackgroundCommand: { taskId: 'task-2' } },
+    }
+    const messages = [
+      user('q1'), assistant('a1'),
+      user('q2'), assistant('a2'),
+      notification,
+      user('q3'), assistant('a3'),
+      user('q4'), assistant('a4'),
+    ]
+
+    // 5 条 user 消息里只有 4 条是真实提问：rail 不得因此显示（旧实现会显示 5 刻度）。
+    expect(buildConversationTurns(messages as never[], false)).toHaveLength(4)
+    expect(shouldShowTurnNavigation(buildConversationTurns(messages as never[], false).length)).toBe(false)
+  })
+
   it('reuses the turn model while the message array and streaming flag are unchanged', () => {
     const resolveTurns = createConversationTurnResolver()
     let contentReads = 0

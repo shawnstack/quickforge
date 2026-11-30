@@ -11,6 +11,6 @@
 - 改动文件：`src/components/chat/turn-navigation-data.ts`、`tests/frontend/turn-navigation.test.ts`（新增 2 例）、`docs/wiki/src/components/README.md`（轮次导航条目口径）、`progress.md`。
 - 判据：禁用过滤 → 新增 2 例红、既有 13 例绿；把判定挪进 `isTurnUserMessage` → 1 例红（终答被通知后输出顶掉）；还原后 15 例全绿。
 - 验证：定向 vitest（turn-navigation + chat-surface-message-list）34 passed；改动文件 eslint 无问题；`npx tsc -b` 通过；`npm run check:wiki` 无新增 DRIFT。
-- 未提交、未发布；未触碰 `dist/`、`package-dist/`、`package-offline/`、`feature_list.json`（无对应 feature，已为空）。
+- 已提交并推送到 `origin/dev`（`a93389f1`）；未触碰 `dist/`、`package-dist/`、`package-offline/`、`feature_list.json`（无对应 feature，已为空）。
 - blocker：无。工作区仍有前几轮未提交改动（聊天/bot 按需分页等），本轮未处理。
 - 下一步：在一段含后台命令通知的真实会话里看一眼 rail 是否干净；若也想隐藏 goal 续跑提示那一格，在同一处加 `isGoalInternalUserMessage` 并补一条同形态用例。

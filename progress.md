@@ -12,7 +12,7 @@
 - 测试：`tests/frontend/turn-navigation.test.ts` 新增 2 例（通知不产生刻度且不吞上一轮终答；只有 4 条真实提问时 rail 不显示）。变异验证：禁用过滤 → 恰 2 红、其余 13 绿；把判定挪进 `isTurnUserMessage` → 终答被通知后输出顶掉那 1 例红。
 - 文档：`docs/wiki/src/components/README.md` 轮次导航条目同步（哪些消息生成刻度、通知为什么被跳过）。
 - 验证：`npx vitest run tests/frontend/turn-navigation.test.ts tests/frontend/chat-surface-message-list.test.ts` → 34 passed；改动文件 eslint 通过；`npx tsc -b` 通过；`npm run check:wiki` 无新增 DRIFT（既有 23 处 DRIFT / 2 处 unresolved 均为本工作区在途改动）。
-- 未提交、未发布；未触碰 `dist/`、`package-dist/`、`package-offline/`。
+- 已提交并推送到 `origin/dev`（`a93389f1`）；未触碰 `dist/`、`package-dist/`、`package-offline/`。
 
 ## Notes
 

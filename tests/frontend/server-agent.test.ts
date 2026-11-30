@@ -1464,21 +1464,30 @@ describe('ServerAgent', () => {
     type Page = { fromSeq: number; toSeq: number; hasMore: boolean }
     const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
 
-    function viewFetch(pages: Record<string, Page> | ((beforeSeq: number) => Page | 'fail' | Promise<Page>), opts: { failOlder?: boolean } = {}) {
+    function viewFetch(pages: Record<string, Page> | ((olderKey: number) => Page | 'fail' | Promise<Page>), opts: { failOlder?: boolean } = {}) {
       return vi.fn(async (url: string) => {
         const text = String(url)
-        if (text.includes('beforeSeq=')) {
-          const beforeSeq = Number(new URL(text, 'http://localhost').searchParams.get('beforeSeq'))
+        // 取更早一页走现成的 `/messages?from=&limit=`：`from` 是绝对 seq，
+        // `limit` 是一页的条数上限。`pages` 按「这一页的结束 seq」（from+limit）
+        // 索引——也就是客户端的头部坐标。
+        if (text.includes('/messages?')) {
           if (opts.failOlder) throw new TypeError('network down')
-          const resolved = typeof pages === 'function' ? pages(beforeSeq) : pages[String(beforeSeq)]
+          const params = new URL(text, 'http://localhost').searchParams
+          const from = Number(params.get('from'))
+          const limit = Number(params.get('limit'))
+          const key = from + limit
+          const resolved = typeof pages === 'function' ? pages(key) : pages[String(key)]
           const page = resolved instanceof Promise ? await resolved : resolved
           if (page === 'fail') throw new TypeError('network down')
+          // 服务端只回「它有的那段」：这里允许返回比 limit 更短的一页（历史被清理过）。
           return ok({
             sessionId: 'pager',
             logVersion: 1,
             messages: transcript.slice(page.fromSeq, page.toSeq),
             messagesAfter: page.fromSeq,
-            olderPage: page,
+            from,
+            total: transcript.length,
+            hasMore: page.hasMore,
           })
         }
         // 首屏只读视图：尾部 [8, 10)，总数 10。
@@ -1507,7 +1516,7 @@ describe('ServerAgent', () => {
       const agent = await openWindowed(viewFetch({}))
       try {
         // 只读了首屏；没有任何「取更早一页」或「取全量」的请求。
-        const olderCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('beforeSeq=') || String(url).includes('/messages'))
+        const olderCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/messages'))
         expect(olderCalls).toEqual([])
         expect(agent.state.messages).toHaveLength(2)
         expect(agent.messageOffset).toBe(8)
@@ -1640,51 +1649,52 @@ describe('ServerAgent', () => {
       }
     })
 
-    it('evicts from the tail on request and keeps absolute coordinates intact', async () => {
-      const agent = await openWindowed(viewFetch({ 8: { fromSeq: 4, toSeq: 8, hasMore: true } }))
+    it('keeps absolute coordinates stable across two pages (nobody swallows the middle)', async () => {
+      // 连续取两页：第一页把头部移到 4，第二页再移到 0。中间那条（m4）不能被吞，
+      // 而且同一条消息在两页之间始终是同一个绝对 seq。
+      const agent = await openWindowed(viewFetch((key) => (
+        key === 8
+          ? { fromSeq: 4, toSeq: 8, hasMore: true }
+          : { fromSeq: 0, toSeq: 4, hasMore: false }
+      )))
       try {
         await agent.loadOlderMessages()
-        expect(agent.messageWindowSize()).toBe(6)
-        const evicted = agent.evictMessageWindow('tail', 2)
-        expect(evicted).toBe(2)
-        // 头部不动、坐标不漂：seq 4 仍是本地第 0 条。
         expect(agent.messageOffset).toBe(4)
-        expect(agent.state.messages.map((entry) => (entry as { content: string }).content)).toEqual(['m4', 'm5', 'm6', 'm7'])
-      } finally {
-        agent.dispose()
-      }
-    })
-
-    it('re-opens the paging entry after evicting from the head', async () => {
-      const fetchMock = viewFetch({ 8: { fromSeq: 0, toSeq: 8, hasMore: false } })
-      const agent = await openWindowed(fetchMock)
-      try {
+        expect(agent.state.messages.map((entry) => (entry as { content: string }).content)).toEqual(['m4', 'm5', 'm6', 'm7', 'm8', 'm9'])
         await agent.loadOlderMessages()
-        expect(agent.hasOlderMessages).toBe(false)
-        // 从头部逐出 3 条：被逐出的那段又是「更早的历史」了，入口必须重新打开。
-        agent.evictMessageWindow('head', 3)
-        expect(agent.messageOffset).toBe(3)
-        expect(agent.hasOlderMessages).toBe(true)
+        expect(agent.messageOffset).toBe(0)
+        expect(agent.state.messages.map((entry) => (entry as { content: string }).content))
+          .toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9'])
       } finally {
         agent.dispose()
       }
     })
 
-    it('stops asking even while the head is not at the beginning once the server said there is nothing older', async () => {
+    it('stops asking once the server answers with an empty page, even while the head is not at 0', async () => {
       // 服务端可以明确说「没有更早的了」而页起点仍 > 0（例如上游历史被清理过）。
       // 这时入口必须关死：`baseSeq > 0` 不再等于「还有更早的」。
-      const fetchMock = viewFetch({ 8: { fromSeq: 3, toSeq: 8, hasMore: false } })
+      const fetchMock = viewFetch((key) => (
+        key === 8
+          ? { fromSeq: 6, toSeq: 8, hasMore: true }
+          // 第二次请求（key = 6）：更早的那段已经被清理，服务端返回空页。
+          : { fromSeq: 6, toSeq: 6, hasMore: false }
+      ))
       const agent = await openWindowed(fetchMock)
       try {
         const first = await agent.loadOlderMessages()
         expect(first.applied).toBe(true)
-        expect(agent.messageOffset).toBe(3)
+        expect(agent.messageOffset).toBe(6)
+        expect(agent.hasOlderMessages).toBe(true)
+        const second = await agent.loadOlderMessages()
+        expect(second.applied).toBe(false)
+        expect(second.hasMore).toBe(false)
+        expect(agent.messageOffset).toBe(6)
         expect(agent.hasOlderMessages).toBe(false)
-        const callsAfterFirst = fetchMock.mock.calls.length
+        const callsAfterSecond = fetchMock.mock.calls.length
         const again = await agent.loadOlderMessages()
         expect(again.applied).toBe(false)
         // 头部不在开头，但服务端已说到头：不再发请求。
-        expect(fetchMock.mock.calls.length).toBe(callsAfterFirst)
+        expect(fetchMock.mock.calls.length).toBe(callsAfterSecond)
       } finally {
         agent.dispose()
       }

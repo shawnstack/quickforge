@@ -827,10 +827,6 @@ export function ChatPanelHost({
     let observer: MutationObserver | undefined
     setReplyWaiting(agent.state.isStreaming)
     let cancelInitialRenderReady: (() => void) | undefined
-    /** 后台补齐历史的取消句柄（idle callback 或 timeout），与首帧通知分开管理。 */
-    let cancelHydration: (() => void) | undefined
-    let idleHandle: number | undefined
-    let hydrationTimer: number | undefined
 
     // Draft capture/flush (including the "kept view left the screen" rule) is
     // owned by `composerInput`; see `panel-wiring/composer-input.ts`.
@@ -840,9 +836,7 @@ export function ChatPanelHost({
      *
      * Two callers, and the second one is load-bearing:
      *
-     * 1. Panel initialization, after the surface's first paint. Also schedules
-     *    the background full-history hydration (the read-only view only carries
-     *    a tail window).
+     * 1. Panel initialization, after the surface's first paint.
      * 2. Reactivation of a **kept** view (see the activity subscription below).
      *
      * Caller 2 exists because a kept view never re-runs this effect. When the
@@ -857,31 +851,15 @@ export function ChatPanelHost({
      * Safe to call more than once: `handleSessionInitialRenderReady` ignores any
      * session that is not the one currently transitioning, so a late or racing
      * publish cannot dismiss someone else's overlay.
-     */
-    let pendingHistoryHydration = false
-    let historyHydrated = false
-    /**
-     * 页面重新可见 / 网络恢复时再收敛一次。
      *
-     * 手机被系统挂起后，退避重试的定时器可能已经跑完并放弃，也可能根本没跑；
-     * 但窗口仍然是尾部 200 条。`ensureFullHistory` 是幂等的（`baseSeq === 0`
-     * 直接返回），所以这里可以无脑触发，不会重复拉取。
+     * 这里**不再**顺带补齐全量历史：只读视图只带尾部窗口，更早的历史由读者翻到
+     * 顶部时按需取一页（`onLoadOlderPage` → `agent.loadOlderMessages`）。首帧后
+     * 自动拉全量在大会话上是 10MB 级请求，而且把数据层撑成全量——渲染窗口再小
+     * 也白搭，「上翻一页却把全部历史都加载出来」就是它。
      */
-    const rehydrateOnVisible = () => {
-      if (disposed) return
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      const ensure = (agent as { ensureFullHistory?: (beforeReplace?: () => (() => void) | void) => Promise<boolean> }).ensureFullHistory
-      if (typeof ensure !== 'function') return
-      void ensure.call(agent, () => surfaceRef.current?.captureScrollAnchor()).catch(() => {})
-    }
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', rehydrateOnVisible)
-      window.addEventListener('online', rehydrateOnVisible)
-    }
     const publishViewReady = () => {
       if (disposed) return
-      // A newer publish supersedes one that has not painted yet. It must not
-      // drop the hydration request: the flag below is read at paint time.
+      // A newer publish supersedes one that has not painted yet.
       cancelInitialRenderReady?.()
       cancelInitialRenderReady = scheduleAfterPaint(() => {
         cancelInitialRenderReady = undefined
@@ -889,42 +867,6 @@ export function ChatPanelHost({
         // 埋点：会话内容首帧已上屏（遮罩开始淡出的时刻）。
         markSessionOpen(sessionId, 'first-paint')
         propsRef.current.onInitialRenderReady?.(sessionId)
-        if (!pendingHistoryHydration || historyHydrated) return
-        historyHydrated = true
-        pendingHistoryHydration = false
-
-        // 只读视图只带回尾部窗口，首帧之后补齐更早的历史，界面才能滚到开头。
-        // 补齐是在头部插入内容：锚点在真正替换的前一刻由 `hydrateFullHistory`
-        // 回调捕获（不是现在），否则用户在这几秒内滚动就用的是过期位置。
-        //
-        // 必须延到空闲时再拉：实测这条全量请求有 10MB / 186ms，直接在
-        // first-paint 回调里发起会与用户首次交互抢主线程。`requestIdleCallback`
-        // 让浏览器先处理输入和绘制；`timeout` 兜底保证补齐最终一定发生。
-        // 注意用独立句柄：`cancelInitialRenderReady` 是首帧通知的取消函数，
-        // 覆盖它会让就绪通知无法在卸载时取消。
-        //
-        // 走 `ensureFullHistory`（幂等 + 退避重试），不再直接调一次
-        // `hydrateFullHistory`：手机经 Tailscale 拉全量经常超时/被挂起，一次性
-        // 调用失败就等于该端永久停在尾部 200 条。
-        const hydrate = (agent as { ensureFullHistory?: (beforeReplace?: () => (() => void) | void) => Promise<boolean> }).ensureFullHistory
-        if (typeof hydrate !== 'function') return
-        const runHydration = () => {
-          if (disposed) return
-          void hydrate.call(agent, () => surfaceRef.current?.captureScrollAnchor())
-            .catch((error: unknown) => logger.debug('Background history hydration failed:', error))
-        }
-        if (typeof window.requestIdleCallback === 'function') {
-          cancelHydration = () => {
-            // `cancelIdleCallback` 判定 pending 无效，重复取消是安全的。
-            if (idleHandle !== undefined) window.cancelIdleCallback?.(idleHandle)
-          }
-          idleHandle = window.requestIdleCallback(runHydration, { timeout: 2000 })
-        } else {
-          hydrationTimer = window.setTimeout(runHydration, 300)
-          cancelHydration = () => {
-            if (hydrationTimer !== undefined) window.clearTimeout(hydrationTimer)
-          }
-        }
       })
     }
 
@@ -1015,13 +957,11 @@ export function ChatPanelHost({
       getFollowing: () => surfaceRef.current?.isFollowing() ?? true,
       canFollowTail: () => surfaceRef.current?.coversTail() ?? true,
       onReachTop: () => {
-        // End the guard after loadMoreMessages restores scrollTop in the
-        // window-commit layout callback, or immediately if it no-ops.
-        // beginProgrammaticScroll is refcounted, so a no-op loadMore that
-        // resolves immediately still pairs begin/end correctly even if
-        // another page is in flight.
-        const endProgrammaticScroll = scrollSync.beginProgrammaticScroll()
-        void Promise.resolve(surfaceRef.current?.loadMoreMessages()).finally(endProgrammaticScroll)
+        // 网络等待期间不进入 programmatic scroll 状态：`loadMoreMessages` 在本地
+        // 数据到头时会去后端取一页（`beforeApply` 才捕获阅读锚点），等待期间用户
+        // 的滚动必须照常生效，不能被当成本程序的滚动而吞掉。窗口提交时的
+        // 锚点恢复由 surface 自己在同一条事务里完成。
+        void Promise.resolve(surfaceRef.current?.loadMoreMessages())
       },
       onReachBottom: () => {
         // Mirror of onReachTop: the window's right edge stops where the reader
@@ -1467,15 +1407,7 @@ export function ChatPanelHost({
         decoratePipeline.runDecorate()
       })
 
-      const notifyInitialRenderReady = () => {
-        if (disposed) return
-        // Panel initialization is the first occasion this view needs the full
-        // history; reactivation reuses the same publish path but must not
-        // hydrate twice.
-        pendingHistoryHydration = true
-        publishViewReady()
-      }
-      notifyInitialRenderReady()
+      publishViewReady()
     }, (error: unknown) => {
       if (disposed) return
       logger.error('Failed to initialize chat panel:', error)
@@ -1622,15 +1554,10 @@ export function ChatPanelHost({
 
     return () => {
       disposed = true
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', rehydrateOnVisible)
-        window.removeEventListener('online', rehydrateOnVisible)
-      }
       draftRestoreGuard.invalidate()
       cancelRestoredDraftRestore()
       cancelPendingDraftSave()
       cancelInitialRenderReady?.()
-      cancelHydration?.()
       unsubscribeActivity()
       composerInput.flushComposerDraft()
       cleanupSuggestions()
@@ -1699,6 +1626,31 @@ export function ChatPanelHost({
     restoreDraftForSession(panel as HTMLElement, draft, sessionId, draftKeyRef.current)
   }, [sideChatMode, restoredDraft, agent, restoreDraftForSession])
 
+  /**
+   * 请服务端取一页更早的历史（surface 发现渲染窗口贴到本地数据头部时调用）。
+   *
+   * 网络等待期间**不进入** programmatic scroll 状态：`beforeApply` 在页到手、
+   * 头部插入之前一刻才捕获阅读锚点，等待期间用户的滚动必须照常生效。锚点的应用
+   * 由 surface 的提交 effect 完成（`pendingAnchorRef`）。
+   */
+  const loadOlderPageForSurface = useCallback(async (): Promise<boolean> => {
+    const loadOlder = (agent as {
+      loadOlderMessages?: (options?: { beforeApply?: () => (() => void) | void }) => Promise<{ applied?: boolean }>
+    }).loadOlderMessages
+    if (typeof loadOlder !== 'function') return false
+    // 服务端已明确说到头：不必再问一次（`hasOlderMessages` 是它的权威答案）。
+    if ((agent as { hasOlderMessages?: boolean }).hasOlderMessages === false) return false
+    try {
+      const result = await loadOlder.call(agent, {
+        beforeApply: () => surfaceRef.current?.captureScrollAnchor(),
+      })
+      return result?.applied === true
+    } catch (error) {
+      logger.debug('Load older page failed:', error)
+      return false
+    }
+  }, [agent])
+
   return (
     <div
       ref={hostRef}
@@ -1714,6 +1666,9 @@ export function ChatPanelHost({
           ref={surfaceRef}
           onWindowChanged={requestSurfaceDecorate}
           onProcessGroupsReleased={requestSurfaceDecorateNow}
+          // 翻到本地数据头部时的取页入口；表面自己判断「是不是真的到头了」。
+          onLoadOlderPage={loadOlderPageForSurface}
+          messageOffset={(agent as { messageOffset?: number }).messageOffset}
           agent={agent as unknown as ChatSurfaceProps['agent']}
           enableAttachments={effectiveCapabilities.attachments}
           // Side Chat keeps the model trigger rendered (the shared decoration

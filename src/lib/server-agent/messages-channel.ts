@@ -23,6 +23,25 @@ export async function fetchSessionMessagesPage(baseUrl: string, sessionId: strin
   return { messages: body?.messages ?? [], count: body?.count ?? after, hasMore: Boolean(body?.hasMore) }
 }
 
+/**
+ * 取一段**更早**的消息 `[from, from + limit)`。
+ *
+ * 「加载更早一页」用它：本地窗口头部的绝对 seq 就是翻页游标，往前取一页即可，
+ * 不需要新增服务端端点（`/messages` 的 `from` 本来就是绝对 seq）。响应里的
+ * `hasMore` 是「后面还有」，与「前面还有」无关——后者由调用方按 `from > 0` 判断。
+ */
+export async function fetchSessionMessagesRange(
+  baseUrl: string,
+  sessionId: string,
+  from: number,
+  limit: number,
+): Promise<SessionMessagesPage | null> {
+  const url = `${baseUrl}/api/agents/${encodeURIComponent(sessionId)}/messages?from=${from}&limit=${limit}`
+  const { response, body } = await fetchJsonWithTimeout<{ messages?: AgentMessage[]; count?: number; hasMore?: boolean }>(url, STATE_REQUEST_TIMEOUT_MS)
+  if (!response.ok) return null
+  return { messages: body?.messages ?? [], count: body?.count ?? from, hasMore: Boolean(body?.hasMore) }
+}
+
 export async function fetchAllSessionMessages(baseUrl: string, sessionId: string): Promise<AgentMessage[]> {
   const all: AgentMessage[] = []
   let after = 0

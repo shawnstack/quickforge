@@ -213,20 +213,20 @@ describe('reading anchor across background history hydration', () => {
     const scrollOwnerSource = readFileSync(new URL('../../src/components/chat/scroll-owner.ts', import.meta.url), 'utf8')
     expect(scrollOwnerSource).toContain('anchoredScrollTop(container, anchor, { requireMessageIndex: true })')
     expect(scrollOwnerSource).toContain('if (!retained) return \'blocked\'')
-    expect(scrollOwnerSource).toContain('if (anchor.messageIndex !== undefined && !indexedRow) return \'blocked\'')
+    expect(scrollOwnerSource).toContain('if (anchor.messageSeq !== undefined && !indexedRow) return \'blocked\'')
     expect(chatSurfaceSource).toContain("apply({ kind: 'anchor', anchor })")
     expect(chatSurfaceSource).not.toContain('container.scrollHeight - heightBefore')
   })
 
-  it('identifies the anchor by absolute message index, falling back to ordinal', () => {
-    // Prepending shifts every ordinal, so the absolute `data-message-index` is
-    // the primary handle (window offset stays 0, so an index identifies the same
-    // message across the prepend). Folded process groups carry no index, so the
-    // rendered ordinal is the fallback for them.
+  it('identifies the anchor by absolute seq, falling back to ordinal', () => {
+    // Prepending shifts every ordinal, so the absolute `data-message-seq` is the
+    // primary handle (the local window index shifts when a page is inserted
+    // above). Folded process groups carry no seq, so the rendered ordinal is the
+    // fallback for them.
     const anchorSource = readFileSync(new URL('../../src/components/chat/scroll-anchor.ts', import.meta.url), 'utf8')
-    expect(anchorSource).toContain('messageIndex: anchor.dataset.messageIndex')
+    expect(anchorSource).toContain('messageSeq: anchor.dataset.messageSeq')
     expect(anchorSource).toContain('ordinal: rows.indexOf(anchor)')
-    expect(anchorSource).toContain('if (byIndex) return byIndex')
+    expect(anchorSource).toContain('if (bySeq) return bySeq')
   })
 
   it('does NOT auto-hydrate the full history after the first paint (on-demand paging replaced it)', () => {

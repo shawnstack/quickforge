@@ -461,3 +461,91 @@ html:not(.dark) .quickforge-subagent-task.quickforge-input-clamp {
   pointer-events: none;
 }
 
+/* ------------------------------------------------------------------ */
+/* 上翻一页：顶部加载指示器 + 新挂载行淡入                               */
+/*                                                                     */
+/* 指示器绝对定位于 `.qf-chat-panel` 顶部（面板加了 relative），不进文档流： */
+/* 出现/消失都不改变 scrollHeight，所以不会和阅读锚点（`scroll-owner`）打架。 */
+/* 若把它做成 `.qf-message-list` 的第一行，每次出现都会把内容整体下推一次， */
+/* 锚点再补回来，观感就是「上翻时先抖一下」。                            */
+/* ------------------------------------------------------------------ */
+.quickforge-older-loader {
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  margin: 0 auto;
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--card) 92%, transparent);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: 0 10px 26px -20px rgb(15 23 42 / 0.4);
+  backdrop-filter: blur(10px);
+  /* 绝不拦滚动、选中或点击：它盖在第一条消息上方。 */
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-0.25rem);
+  transition:
+    opacity var(--quickforge-dur-base) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-older-loader[data-visible='true'] {
+  opacity: 1;
+  transform: none;
+}
+
+.quickforge-older-loader-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: 0 0 auto;
+  animation: quickforge-older-loader-spin 1s linear infinite;
+}
+
+@keyframes quickforge-older-loader-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 分页上翻时新挂载的行淡入。只动不透明度：overflow 容器内的行不位移，
+   避免刚出现的行被容器边缘裁掉一截（DESIGN_LANGUAGE「进入范式」）。 */
+@keyframes quickforge-row-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.qf-message-row-fresh {
+  animation: quickforge-row-reveal var(--quickforge-dur-base) var(--quickforge-ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickforge-older-loader {
+    transition: none;
+  }
+
+  .quickforge-older-loader-icon {
+    animation: none;
+  }
+
+  .qf-message-row-fresh {
+    animation: none;
+  }
+}
+

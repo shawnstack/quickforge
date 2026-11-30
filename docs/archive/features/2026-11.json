@@ -2086,5 +2086,48 @@
     "status": "done",
     "updatedAt": "2026-11-29",
     "description": "按用户确认的第二稿设计，把工作台本体从 QF-08 拟物操作台换成 v9「调度台」：背景吃全局底色、线条一种强度、文字轻量，签名视觉只留翻页钟 / 跑道灯带 / 运行中流光；去掉材质与「待机强制夜航」；新增下一件进度环、6 小时时间轴、「此刻」，各有诚实边界。只替换工作台本体，屏保共存线原样保留，数据层逐行保留。"
+  },
+  {
+    "id": "conversation-trace-hydration-guard",
+    "title": "轨迹查看暂停后台全量历史补齐",
+    "status": "superseded",
+    "summary": "被 chat-on-demand-older-paging 取代：聊天面板不再有「首帧后后台补齐全量」，因此不需要在轨迹模式下单独暂停它；allowFullHistoryHydration 开关已删除，轨迹视图继续复用 ChatPanelHost 与既有窗口化。",
+    "files": [
+      "src/components/app/AppMain.tsx",
+      "src/components/chat/ChatPanelHost.tsx",
+      "src/components/chat/trace/ConversationTraceView.tsx"
+    ],
+    "verification": "已由新 feature 的验证覆盖；轨迹契约测试改为反向断言「不存在后台补齐开关」。",
+    "updatedAt": "2026-11-30",
+    "boundaries": "轨迹专用摘要/分页仍是后续阶段，未在本次改动内。"
+  },
+  {
+    "id": "chat-on-demand-older-paging",
+    "title": "聊天/ bot 模式历史按需分页（去掉后台全量补齐）",
+    "status": "done",
+    "summary": "修复「上翻一页却把上面全部历史一点点加载出来」：删除 ChatPanelHost 首帧后的后台全量补齐（ensureFullHistory / requestIdleCallback / visibilitychange 重试 / allowFullHistoryHydration），改为读者翻到数据头部时向服务端取一页更早历史（ServerAgent.loadOlderMessages → GET /api/agents/:id/messages?from=&limit=200），头部前置并保持 baseSeq 唯一坐标。渲染层窗口在头部插入时按消息身份整体平移，DOM 的 data-message-index 改用绝对会话下标，尾部快照（SSE state 帧 / 非强制 /state 刷新）用 keepHead 合并，避免把读者翻出来的头部盖掉。",
+    "files": [
+      "src/lib/server-agent/older-page.ts",
+      "src/lib/server-agent/messages-channel.ts",
+      "src/lib/server-agent/agent.ts",
+      "src/lib/server-agent/core.ts",
+      "src/lib/server-agent/sse-state-frame.ts",
+      "src/lib/server-agent/state-sync.ts",
+      "src/lib/message-log.ts",
+      "src/components/chat/windowed-messages.ts",
+      "src/components/chat/surface/ChatSurface.tsx",
+      "src/components/chat/ChatPanelHost.tsx",
+      "src/components/app/AppMain.tsx",
+      "tests/frontend/server-agent.test.ts",
+      "tests/frontend/conversation-trace-contract.test.ts",
+      "docs/architecture/render-memory-and-attachment-boundary.zh-CN.md",
+      "docs/architecture/message-log-consistency.zh-CN.md",
+      "docs/architecture/session-open-fast-path.zh-CN.md",
+      "docs/architecture/conversation-trace.zh-CN.md",
+      "docs/wiki/src/lib/README.md"
+    ],
+    "verification": "npx tsc --noEmit -p tsconfig.app.json 通过；针对性 vitest（server-agent / windowed-messages / scroll-sync / message-log / scroll-anchor / 对齐与轨迹契约）针对性用例全绿；全量 48 个失败文件本轮之前就红（40 个 tests/server/**、前端 fill-guard/turn index/对齐签名/窗口化动作/回滚采纳/tool-message/workbench）；改动文件 eslint 通过。",
+    "updatedAt": "2026-11-30",
+    "boundaries": "数据层不主动逐出（渲染窗口已有界；逐出会让 SSE 增量落进空洞需要整段重拉）。取页走现成 /messages 端点，未新增服务端路由。"
   }
 ]

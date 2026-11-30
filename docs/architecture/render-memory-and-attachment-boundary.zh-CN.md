@@ -30,7 +30,12 @@
 - `loadMore()` 前移起点；超限时**前移终点**（丢弃视口下方较新的轮次），阅读位置不动。
 - `loadNewer()` 后移终点；超限时**前移起点**（丢弃视口上方较旧的轮次），`ChatSurface.loadNewerMessages` 用 `readScrollAnchor` / `anchoredScrollTop` 补偿滚动位置。
 - 轮次导航 `showMessageIndex` 仍以目标轮为中心、遵守同一上限。
-- `ServerAgent.state.messages` **2026-11-27 起是按需的滑动窗口**：打开会话只带尾部，往上翻到顶才取更早一页（`prepend`），翻远了可从一端逐出（`evict`）；`baseSeq` 仍是唯一坐标，usage/todo/压缩标记/goal 标记等派生逻辑按绝对 seq 工作、不需要改。轮次导航与轨迹总览改读服务端的轮次索引（`GET /api/sessions/:id/turns`），不再依赖本地全量。旧的「首屏后后台补齐全量」已删除。
+- `ServerAgent.state.messages` 是**按需滑动的数据窗口**（2026-11-30 重新落地，取代前一轮被回退的实现）：打开会话只带尾部 200 条（`/view`），读者翻到数据头部才取更早一页（`ServerAgent.loadOlderMessages` → `GET /api/agents/:id/messages?from=&limit=200`，按 `baseSeq - 200` 前置）。`baseSeq` 仍是唯一坐标（usage/todo/压缩标记/goal 标记等派生逻辑按绝对 seq 工作，无需改动）。
+  - 首帧之后的「后台补齐全量」已删除：大会话上它是 10MB 级请求，还会把数据层撑成全量——表现就是「上翻一页却把上面全部历史一点点加载出来」。有测试反向钉住（`chat-surface-behavior-alignment` 的 `not.toContain('ensureFullHistory')`）。
+  - 取页的三条数据保证：重复触发返回同一个 Promise（不重复请求）；请求在飞期间头部被回滚/重载改写时整页作废（晚到的旧页不盖新状态）；失败不等于「没有更早的了」（入口保持开放）。
+  - 头部插入会在渲染层按「原来窗口第一条消息」的**身份**平移窗口（`setFullMessages`），否则 ordinal 位移会让视口跳到老历史上。
+  - 行上写两套坐标：`data-message-index` 是**本地窗口下标**（动作按钮按它回算 `state.messages` 的位置，装饰层用同一套坐标），`data-message-seq` 是**绝对会话 seq**（只给阅读锚点用，`scroll-anchor` / `scroll-owner` 读它）。头部插入一页之后绝对 seq 不变，锚点因此仍认得同一条消息；测量视口只做边界钳制（`toLocalViewportRange`）。
+  - 数据层**暂不主动逐出**：渲染窗口已经有界，而逐出尾部会让 SSE 增量落进空洞、被迫整段重拉。要彻底封顶数据层时，逐出必须和「下一次 append 的 gap 处理」一起设计，不在本轮范围内。
 
 ## 4. 会话快照缓存（已移除，2026-11-02）
 

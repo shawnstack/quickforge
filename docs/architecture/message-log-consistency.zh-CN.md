@@ -98,9 +98,13 @@ op 只有四种：`snapshot` / `append` / `replace` / `update`。
 
 - **实时**：同一会话的每个连接各自按游标投递，互不干扰。
 - **重连**：`Last-Event-ID` 重放 + `resync` 兜底。
-- **历史补齐**：`ensureFullHistory()`（幂等 + 退避 `[0, 1s, 3s, 8s, 20s]`），
-  由首帧、`visibilitychange`、`online` 触发；拉取期间若有新帧落地，
-  以服务端全量为基底、保留本地更新的尾部（不再整段丢弃）。
+- **历史补齐**：2026-11-30 起不再有「首帧后自动补齐全量」。打开会话只带尾部 200 条
+  （`/view`）；更早的历史由读者翻到数据头部时按需取一页
+  （`ServerAgent.loadOlderMessages` → `GET /api/agents/:id/messages?from=&limit=200`，
+  取回后按 `baseSeq - 页长` 前置）。三条保证：重复触发返回同一个 Promise；请求在飞
+  期间头部被回滚/重载改写则整页作废（晚到的旧页不盖新状态）；失败不等于「没有更早
+  的了」。窗口整体被换掉（回滚 / 尾部窗口重载）时，尾部快照用 `keepHead` 合并，
+  不会把读者已经翻出来的头部盖掉。
 - **页面刷新**：先 `GET /api/sessions/:id/view`（只读通道）上屏，再由 `/state` 对账；2026-11-02 起不再有 IndexedDB 消息快照，`/view` 失败直接走 `POST /restore`。
 
 一致性等级：**同一 logVersion ⇒ 相同消息数组**；不同 logVersion 之间允许短暂滞后，

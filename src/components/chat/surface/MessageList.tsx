@@ -58,7 +58,28 @@ import type { ServerAgentCompactionNotice } from '@/lib/server-agent'
 
 type MessageListProps = {
   messages: AgentMessage[]
+  /**
+   * 本地窗口坐标：`messages[0]` 在整个**本地消息数组**里的下标。
+   *
+   * 动作按钮（回滚/重试/复制）按它把行换算回 `state.messages` 的下标，装饰层
+   * 用的是同一套坐标。
+   */
   messageIndexOffset?: number
+  /**
+   * 会话绝对 seq：`messages[0]` 的绝对下标（`messageOffset + messageIndexOffset`）。
+   *
+   * 只给阅读锚点用：加载更早一页会在**头部插入**消息，本地下标整体位移，而绝对
+   * seq 不变——锚点靠它才能认出「同一条消息」。
+   */
+  messageSeqOffset?: number
+  /**
+   * 本次窗口里「刚由分页插入的老消息」条数（数组前 N 条）。
+   *
+   * 上翻一页时新行是挂在视口**上方**的：位置由阅读锚点补偿，观感却仍然是
+   * 「凭空多出一截」。这些行挂载时做一次不透明度淡入（`.qf-message-row-fresh`），
+   * 把插入变成「浮现」。计数只由窗口起点前移量决定，见 `ChatSurface.publishWindow`。
+   */
+  freshRowCount?: number
   tools?: AgentTool[]
   pendingToolCalls?: ReadonlySet<string>
   /**
@@ -97,8 +118,10 @@ export function collectToolResultsById(messages: AgentMessage[]): Map<string, To
 /** Messages the list renders standalone (artifact/toolResult are excluded). */
 type RenderableMessage = Extract<AgentMessage, { role: 'user' | 'user-with-attachments' | 'assistant' }>
 
-export function MessageList({ messages, messageIndexOffset = 0, tools, pendingToolCalls, streamingAssistant, onCostClick, persistDegraded = false, assistantWaitingRow, compactionNotice = null }: MessageListProps) {
+export function MessageList({ messages, messageIndexOffset = 0, messageSeqOffset, freshRowCount = 0, tools, pendingToolCalls, streamingAssistant, onCostClick, persistDegraded = false, assistantWaitingRow, compactionNotice = null }: MessageListProps) {
   const listRef = useRef<HTMLDivElement>(null)
+  // 绝对 seq 基：没传时（装饰/测试里的独立用法）退化成「本地下标」。
+  const seqBase = messageSeqOffset ?? messageIndexOffset
   useLayoutEffect(() => {
     const elements = listRef.current?.querySelectorAll<HTMLElement>(':scope > .qf-user-message, :scope > .qf-assistant-message')
     let ordinal = 0
@@ -109,8 +132,17 @@ export function MessageList({ messages, messageIndexOffset = 0, tools, pendingTo
       if (!element) return
       const nextIndex = String(messageIndexOffset + index)
       if (element.dataset.messageIndex !== nextIndex) element.dataset.messageIndex = nextIndex
+      const nextSeq = String(seqBase + index)
+      if (element.dataset.messageSeq !== nextSeq) element.dataset.messageSeq = nextSeq
+      // 分页上翻的新行淡入（见 `freshRowCount`）。写在 data 之外用 class：动画由
+      // CSS 一次性播放，重复提交不会重放；行组件的 className 是常量，React 的
+      // 后续提交不会把它覆盖掉。
+      const fresh = index < freshRowCount
+      if (element.classList.contains('qf-message-row-fresh') !== fresh) {
+        element.classList.toggle('qf-message-row-fresh', fresh)
+      }
     })
-  }, [messages, messageIndexOffset])
+  }, [messages, messageIndexOffset, seqBase, freshRowCount])
   // Memoized on `messages` (R1 F1b): a fresh Map per render would defeat the
   // memoized AssistantMessage rows below on every list re-render (streaming
   // events re-render this list via MessageArea's streamingAssistant prop).

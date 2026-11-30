@@ -49,7 +49,7 @@ export type MessageLogWindow<T> = {
  */
 export type MessageLogOp<T> =
   /** 快照：整表替换，`baseSeq` 由服务端给出（只读视图 / `/state`）。 */
-  | { kind: 'snapshot'; baseSeq: number; messages: T[]; logVersion?: number }
+  | { kind: 'snapshot'; baseSeq: number; messages: T[]; logVersion?: number; keepHead?: boolean }
   /** 增量：服务端 `[after, after+messages.length)` 这一段。 */
   | { kind: 'append'; after: number; messages: T[]; logVersion?: number }
   /** 替换：回滚 / 压缩 / 清理后的新列表（旧前缀语义已失效）。 */
@@ -99,11 +99,22 @@ function sameMessage<T>(left: T | undefined, right: T): boolean {
 }
 
 function applySnapshot<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>, { kind: 'snapshot' }>): MessageLogApplyResult<T> {
-  const messages = Array.isArray(op.messages) ? op.messages : []
+  const incoming = Array.isArray(op.messages) ? op.messages : []
   const baseSeq = Number.isInteger(op.baseSeq) && op.baseSeq > 0 ? op.baseSeq : 0
+  let messages = incoming
+  let nextBaseSeq = baseSeq
+  // `keepHead`：这份快照只代表**尾部**（SSE state 帧、`/state` 刷新都只带尾窗）。
+  // 本地可能已经向前翻过页，整表替换会把读者翻出来的头部整段盖掉；此时快照只
+  // 覆盖它的后半段，本地更早的部分原样留在前面，坐标停在本地起点。
+  if (op.keepHead === true && baseSeq > window.baseSeq && window.messages.length > 0
+    && baseSeq <= window.baseSeq + window.messages.length) {
+    const headLength = Math.min(baseSeq - window.baseSeq, window.messages.length)
+    messages = [...window.messages.slice(0, headLength), ...incoming]
+    nextBaseSeq = window.baseSeq
+  }
   return {
     window: {
-      baseSeq,
+      baseSeq: nextBaseSeq,
       messages,
       logVersion: Number.isInteger(op.logVersion) ? (op.logVersion as number) : window.logVersion,
     },

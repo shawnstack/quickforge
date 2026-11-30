@@ -39,6 +39,9 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
         baseSeq: snapshotBaseSeq,
         messages: s.messages,
         logVersion: s.logVersion,
+        // `state` 帧只带尾部窗口（或整份快照）：本地已翻出更早的头部时，
+        // 快照只更新后半段，不能把读者翻出来的历史盖掉。
+        keepHead: true,
       })
       core.stateVersion++
       core.notifyMessageMetadataChanged()

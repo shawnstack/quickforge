@@ -140,9 +140,7 @@ export function ConversationTraceView({
   const [query, setQuery] = useState('')
   const [selection, setSelection] = useState<Selection | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  // 只记录用户主动展开的轮次；未记录的轮次默认收起。
-  // 这样分页加载新轮次不需要通过 effect 再 setState，也不会造成连续更新。
-  const [expandedTurns, setExpandedTurns] = useState<ReadonlySet<number>>(() => new Set())
+  const [collapsedTurns, setCollapsedTurns] = useState<ReadonlySet<number>>(() => new Set())
   const [collapsedSteps, setCollapsedSteps] = useState<ReadonlySet<string>>(() => new Set())
   const [hover, setHover] = useState<{ row: TraceRow; x: number; y: number } | null>(null)
   // 服务端取页只在本地窗口已经到最早一条时发生；请求进行中禁止重入，
@@ -185,10 +183,10 @@ export function ConversationTraceView({
   const revealRow = (id: string) => {
     const row = rows.find((item) => item.id === id)
     if (!row) return
-    setExpandedTurns((current) => {
-      if (current.has(row.turnIndex)) return current
+    setCollapsedTurns((current) => {
+      if (!current.has(row.turnIndex)) return current
       const next = new Set(current)
-      next.add(row.turnIndex)
+      next.delete(row.turnIndex)
       return next
     })
     if (row.kind === 'tool') {
@@ -211,7 +209,7 @@ export function ConversationTraceView({
   }
 
   const toggleTurn = (index: number) => {
-    setExpandedTurns((current) => {
+    setCollapsedTurns((current) => {
       const next = new Set(current)
       if (next.has(index)) next.delete(index)
       else next.add(index)
@@ -229,15 +227,15 @@ export function ConversationTraceView({
   }
 
   const allCollapsed = model.turns.length > 0
-    && model.turns.every((turn) => !expandedTurns.has(turn.index))
+    && model.turns.every((turn) => collapsedTurns.has(turn.index))
 
   const toggleAll = () => {
     if (allCollapsed) {
-      setExpandedTurns(new Set(model.turns.map((turn) => turn.index)))
+      setCollapsedTurns(new Set())
       setCollapsedSteps(new Set())
       return
     }
-    setExpandedTurns(new Set())
+    setCollapsedTurns(new Set(model.turns.map((turn) => turn.index)))
     setCollapsedSteps(new Set(model.turns.flatMap((turn) => turn.steps.map((step) => step.id))))
   }
 
@@ -335,7 +333,7 @@ export function ConversationTraceView({
                 model.turns.map((turn) => {
                   const turnRows = visibleRows.filter((row) => row.turnIndex === turn.index)
                   if (!turnRows.length) return null
-                  const collapsed = !expandedTurns.has(turn.index)
+                  const collapsed = collapsedTurns.has(turn.index)
                   const toolCount = turnRows.filter((row) => row.kind === 'tool').length
                   return (
                     <section className="quickforge-trace-turn" key={turn.index}>

@@ -38,7 +38,6 @@ import { registerAgentAccessMenuCloser } from '../panel-decoration/agent-access-
 import { ModelRetryNotice, ReconnectNotice, SessionLeaseStrip, UnreachableStrip, useSseConnectionStatus, type ModelRetryInfo } from './ConnectionNotices'
 import type { ContextCompactionState } from './ContextCompactionNotice'
 import { resolveAssistantWaitingRow } from './AssistantWaitingBubble'
-import { OlderMessagesLoader } from './OlderMessagesLoader'
 import { isRenderableMessage, messageRenderKeys } from './content-parts'
 import { CommandActionsEnabledContext, LocalFilePathHandlerContext } from './surface-context'
 import { createComposerStore } from './composer-store'
@@ -48,23 +47,6 @@ import {
   type TodoWriteSnapshot,
 } from '../panel-decoration/todo-write-summary'
 import { buildGoalControlStripView } from '../panel-decoration/goal-control-strip'
-
-/**
- * 向上翻页时顶部指示器的最短可见时长。
- *
- * 本地窗口扩展是一次同步 commit：指示器亮起后内容立刻出现，收起若也跟着立刻
- * 发生，读者看到的只是一次闪烁。留一个最短可见窗口后，快速连翻多页时指示器
- * 持续亮着（「一直在加载」），而不是每页闪一下。
- */
-const OLDER_LOADING_MIN_VISIBLE_MS = 240
-
-/** `performance.now()` 的降级：测试与非浏览器环境里没有 `performance`。 */
-function monotonicNow(): number {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now()
-}
-
 
 /**
  * Chat surface for one `Agent` session: message list, streaming container,
@@ -632,10 +614,6 @@ type MessageAreaProps = {
   /** Message-snapshot inputs; anything else must not re-render this subtree. */
   messages: AgentMessage[]
   messageIndexOffset: number
-  /** 绝对 seq 基（阅读锚点用；见 `MessageList` 的 `messageSeqOffset`）。 */
-  messageSeqOffset?: number
-  /** 刚由分页插入的老消息条数（淡入；见 `MessageList` 的 `freshRowCount`）。 */
-  freshRowCount: number
   atTail: boolean
   tools: AgentTool[]
   pendingToolCalls: ReadonlySet<string>
@@ -679,8 +657,6 @@ const MessageArea = memo(function MessageArea({
   onProcessGroupsReleased,
   messages,
   messageIndexOffset,
-  messageSeqOffset,
-  freshRowCount,
   atTail,
   tools,
   pendingToolCalls,
@@ -728,8 +704,6 @@ const MessageArea = memo(function MessageArea({
           <MessageList
             messages={messages}
             messageIndexOffset={messageIndexOffset}
-            messageSeqOffset={messageSeqOffset}
-            freshRowCount={freshRowCount}
             tools={tools}
             pendingToolCalls={pendingToolCalls}
             streamingAssistant={rendersStreamingRow ? streamingAssistant : undefined}
@@ -910,22 +884,6 @@ type WindowedChatSurfaceProps = ChatSurfaceProps & {
   onTakeOverLease?: () => Promise<boolean> | boolean
   /** 降级时的手动重试（用户不必干等 20s 心跳）。 */
   onRetryLease?: () => Promise<boolean> | boolean
-  /**
-   * 本地消息窗口头部的**绝对 seq**（`ServerAgent.messageOffset`）。
-   *
-   * 行上除了本地下标（`data-message-index`，动作按钮按它回算 `state.messages`
-   * 的位置）还写一个绝对 seq（`data-message-seq` = 这个偏移 + 本地下标），只给
-   * 阅读锚点用：加载更早一页会在头部插入消息，本地下标整体位移，只有绝对 seq
-   * 能让锚点认出「同一条消息」。
-   */
-  messageOffset?: number
-  /**
-   * 请宿主取一页更早的历史插到数据头部（`ServerAgent.loadOlderMessages`）。
-   *
-   * 触发点在 surface：只有它知道渲染窗口是否已经贴到本地数据的第一条。方法
-   * 本身由宿主持有（surface 对 agent 类型零依赖）。返回是否真的取到了。
-   */
-  onLoadOlderPage?: () => Promise<boolean>
 }
 
 type WindowSnapshot = {
@@ -1006,8 +964,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     leaseFailureStatus,
     onTakeOverLease,
     onRetryLease,
-    messageOffset,
-    onLoadOlderPage,
   },
   ref,
 ) {
@@ -1076,90 +1032,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
    * other's guard while its promise is still pending.
    */
   const fillInFlightRef = useRef(false)
-  /**
-   * 「取一页更早的历史」在飞标志。
-   *
-   * 与上面两个分开：这条路径是一次网络往返（可能几秒），期间滚轮/滚动/填充守卫
-   * 都可能再问一次；它们必须拿到同一个答案，而不是各发一个请求。
-   */
-  const olderPageInFlightRef = useRef(false)
-  /**
-   * 顶部「正在加载更早的对话」指示器（浮动在消息区上方，不进文档流）。
-   *
-   * 向上翻页有两段等待，读者看到的必须是同一种反馈：先亮指示器，再让内容出现。
-   * 网络取页天然有等待；本地窗口扩展是一个同步 commit，所以那条路径把提交推到
-   * 下一帧（`olderWindowFrameRef`），否则指示器和内容同时出现，观感仍然是
-   * 「内容凭空多了一截」。
-   */
-  const [olderLoading, setOlderLoading] = useState(false)
-  /** 指示器本轮亮起的时刻：最短可见时长的基准。 */
-  const olderLoadingStartedAtRef = useRef(0)
-  const olderLoadingHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  /** 等「指示器先上屏」的那一帧。同一时刻只排一帧。 */
-  const olderWindowFrameRef = useRef<number | null>(null)
-  /**
-   * 刚由分页插入的老消息条数（窗口起点前移量），交给 `MessageList` 做淡入。
-   *
-   * 只在头部插入时增大：这些行的动画只播一次，后续提交改这个数字只是把淡入
-   * 重新分配给更靠前的一批（见 `publishWindow`）。
-   */
-  const [freshRowCount, setFreshRowCount] = useState(0)
-
-  const showOlderLoading = useCallback(() => {
-    if (olderLoadingHideTimerRef.current !== null) {
-      clearTimeout(olderLoadingHideTimerRef.current)
-      olderLoadingHideTimerRef.current = null
-    }
-    if (olderLoadingStartedAtRef.current === 0) olderLoadingStartedAtRef.current = monotonicNow()
-    setOlderLoading(true)
-  }, [])
-
-  /**
-   * 收起指示器。
-   *
-   * `immediate` 用于「其实没取到东西」（已到历史开头 / 请求失败）：那种情况不该
-   * 再留一段假的加载尾巴。
-   */
-  const hideOlderLoading = useCallback((immediate = false) => {
-    const startedAt = olderLoadingStartedAtRef.current
-    olderLoadingStartedAtRef.current = 0
-    if (olderLoadingHideTimerRef.current !== null) {
-      clearTimeout(olderLoadingHideTimerRef.current)
-      olderLoadingHideTimerRef.current = null
-    }
-    if (startedAt === 0 || immediate) {
-      setOlderLoading(false)
-      return
-    }
-    const remaining = OLDER_LOADING_MIN_VISIBLE_MS - (monotonicNow() - startedAt)
-    if (remaining <= 0) {
-      setOlderLoading(false)
-      return
-    }
-    olderLoadingHideTimerRef.current = setTimeout(() => {
-      olderLoadingHideTimerRef.current = null
-      setOlderLoading(false)
-    }, remaining)
-  }, [])
-  /**
-   * 本地消息窗口头部的绝对 seq（`ServerAgent.messageOffset`）。
-   *
-   * 行上的 `data-message-index` 仍是**本地下标**（动作按钮按它回算
-   * `state.messages` 的位置，装饰层用同一套坐标）；绝对 seq 单独写在
-   * `data-message-seq` 上，只给阅读锚点用——头部插入一页后绝对 seq 不变。
-   */
-  const agentMessageOffset = (agent as { messageOffset?: number } | null | undefined)?.messageOffset
-  const dataOffset = typeof agentMessageOffset === 'number' ? agentMessageOffset : (messageOffset ?? 0)
-  /**
-   * 宿主持有的取页函数，按 render 更新。
-   *
-   * 用 ref 而不是把它塞进每个 effect 的依赖：换会话会换掉 `agent`，但取页路径
-   * 本身的语义不变，重建回调只会让滚动处理器多一次闭包失效。
-   */
-  const loadOlderPageRef = useRef(onLoadOlderPage)
-  loadOlderPageRef.current = onLoadOlderPage
-  /** 渲染窗口是否已经贴到本地数据的第一条（再往上是服务端的事）。 */
-  const isAtLocalStart = useCallback(() => windowController.getWindowStart() === 0, [windowController])
   /**
    * Composer hot-path state, deliberately held outside React's render inputs.
    *
@@ -1297,12 +1169,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       return
     }
     publishedWindowRef.current = next
-    // 起点前移 = 这次在头部插入的行数：交给 `MessageList` 做淡入。起点后移
-    // （回到底部、向前翻页逐出旧行、数据层头部插入导致坐标整体位移）不算新内容，
-    // 顺手清零——否则那些行下次挂载时会拿着旧计数一起淡入。
-    const prepended = last.start - next.start
-    if (prepended > 0) setFreshRowCount(prepended)
-    else if (prepended < 0) setFreshRowCount(0)
     setMessageWindow(next)
   }, [windowController])
 
@@ -1329,23 +1195,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
    * scroll event: one rect read per mounted row, and only paging needs the
    * answer.
    */
-  /**
-   * 把 DOM 上测到的行下标收敛到本地窗口坐标的合法范围。
-   *
-   * 行上的 `data-message-index` 是**本地窗口下标**（动作按钮按它回算
-   * `state.messages` 的位置），所以这里只做边界钳制：测量与窗口操作之间可能刚
-   * 提交过一次分页，越界的下标必须落回 `fullMessagesRef.current` 的范围内，否则
-   * 逐出保护会落空。阅读锚点用的是另一套坐标（行上的 `data-message-seq`，绝对
-   * seq），它不受头部插入影响。
-   */
-  const toLocalViewportRange = useCallback((range: { start: number; end: number }) => {
-    const last = fullMessagesRef.current.length - 1
-    if (last < 0) return null
-    const startMessageIndex = Math.max(0, Math.min(range.start, last))
-    const endMessageIndex = Math.max(startMessageIndex, Math.min(range.end, last))
-    return { startMessageIndex, endMessageIndex }
-  }, [])
-
   const measureViewport = useCallback(() => {
     const container = scrollContainerRef.current
     const list = container?.querySelector<HTMLElement>('.qf-message-list')
@@ -1363,8 +1212,8 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       if (end === undefined || index > end) end = index
     }
     if (start === undefined || end === undefined) return null
-    return toLocalViewportRange({ start, end })
-  }, [toLocalViewportRange])
+    return { startMessageIndex: start, endMessageIndex: end }
+  }, [])
 
   /** Single writer for `scrollTop` (anchor restore + tail pin live here). */
   const scrollOwnerRef = useRef<ScrollOwner | null>(null)
@@ -1415,66 +1264,12 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     })
   }, [measureViewport, publishWindow, windowController])
 
-  /**
-   * 渲染窗口已经贴到本地数据头部时，向服务端要一页更早的历史。
-   *
-   * 这条路径与「挪渲染窗口」是两件事：数据里还有未渲染的轮时只挪窗口（零网络），
-   * 只有连数据的第一条都露出来了才发请求。取回后立刻把渲染窗口往前扩一页，
-   * 否则这一页虽然到手、读者却看不到任何变化。
-   */
-  const loadOlderPageIntoWindow = useCallback(async (): Promise<void> => {
-    const load = loadOlderPageRef.current
-    if (!load || olderPageInFlightRef.current) return
-    if (!isAtLocalStart()) return
-    olderPageInFlightRef.current = true
-    showOlderLoading()
-    let completed = false
-    try {
-      const applied = await load()
-      if (!applied) return
-      // 头部插入完成：同一条事务里挪窗口、捕获并恢复阅读锚点。
-      if (windowController.hasMore()) {
-        await runWindowTransaction(() => windowController.loadMore() !== null)
-      }
-      completed = true
-    } finally {
-      olderPageInFlightRef.current = false
-      // 没取到（到头 / 失败）就直接收，不留假的加载尾巴。
-      hideOlderLoading(!completed)
-    }
-  }, [hideOlderLoading, isAtLocalStart, runWindowTransaction, showOlderLoading, windowController])
-
-  /**
-   * 本地还有未渲染的轮：先让顶部指示器上屏一帧，再提交窗口。
-   *
-   * 同一任务里的 `setState` 不会产生中间画面（绘制发生在任务结束之后），所以
-   * 想做到「先看到加载、再看到内容」就必须跨帧。一帧 ≈ 16ms，对读者的滚动
-   * 没有体感影响，而重轮次（工具卡 / 长 Markdown）的挂载恰好落在这之后，
-   * 读者看到的是「指示器亮着 → 内容浮现」而不是一次卡顿。
-   *
-   * 已排了一帧或已有一页在飞时直接返回：到顶的 scroll 事件每帧都会来一次。
-   */
-  const pageOlderInNextFrame = useCallback((): Promise<void> => {
-    if (olderWindowFrameRef.current !== null) return Promise.resolve()
-    if (!windowController.hasMore()) return Promise.resolve()
-    showOlderLoading()
-    return new Promise<void>((resolve) => {
-      olderWindowFrameRef.current = window.requestAnimationFrame(() => {
-        olderWindowFrameRef.current = null
-        void runWindowTransaction(() => windowController.loadMore() !== null).finally(() => {
-          hideOlderLoading()
-          resolve()
-        })
-      })
-    })
-  }, [hideOlderLoading, runWindowTransaction, showOlderLoading, windowController])
-
   useLayoutEffect(() => {
     committedWindowRef.current = messageWindow
     const callbacks = windowCommitCallbacksRef.current.splice(0)
-    // Apply a reading anchor captured right before a change that inserted content
-    // above the viewport (loading an older page, or a clamped paging restore):
-    // this commit is where the prepended rows become real.
+    // Apply a reading anchor captured by `hydrateFullHistory` (or by a clamped
+    // paging restore) right before it replaced the list: this commit is where
+    // the prepended rows become real.
     const anchor = pendingAnchorRef.current
     if (anchor) {
       pendingAnchorRef.current = null
@@ -1516,17 +1311,12 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     // Only while tail-following: a user reading a specific row must not have
     // content prepended above it.
     if (!autoScrollRef.current) return
+    if (!windowController.hasMore()) return
     // A kept-but-hidden view has no layout box (scrollHeight/clientHeight read 0),
     // which would look like "shorter than viewport" and extend the window forever.
     if (isInsideHiddenView(container)) return
     if (container.clientHeight <= 0) return
     if (container.scrollHeight > container.clientHeight) return
-    // 本地数据已到头（整段历史都比一屏短）：请宿主取一页更早的。守卫一次只问
-    // 一页，落地后新行会撑出滚动范围，下一次提交再决定还要不要继续。
-    if (!windowController.hasMore()) {
-      void loadOlderPageIntoWindow()
-      return
-    }
     fillInFlightRef.current = true
     // Same viewport protection as a scroll-driven page: the fill guard also
     // widens the window, and it must not evict anything that is on screen.
@@ -1537,20 +1327,10 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       fillInFlightRef.current = false
     })
     publishWindow()
-  }, [measureViewport, messageWindow, publishWindow, windowController, loadOlderPageIntoWindow])
+  }, [measureViewport, messageWindow, publishWindow, windowController])
 
   useEffect(() => () => {
     windowCommitCallbacksRef.current.splice(0).forEach((callback) => callback())
-    // 卸载时把「等指示器上屏」的那一帧与收起定时器一起清掉：留着它们会在
-    // 组件消失后再跑一次 setState 与窗口事务。
-    if (olderWindowFrameRef.current !== null) {
-      window.cancelAnimationFrame(olderWindowFrameRef.current)
-      olderWindowFrameRef.current = null
-    }
-    if (olderLoadingHideTimerRef.current !== null) {
-      clearTimeout(olderLoadingHideTimerRef.current)
-      olderLoadingHideTimerRef.current = null
-    }
   }, [])
 
   useImperativeHandle(
@@ -1579,13 +1359,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
         const localIndex = fullIndex - window.start
         return localIndex >= 0 && localIndex < window.messages.length ? window.messages[localIndex] : undefined
       },
-      loadMoreMessages: () => (
-        windowController.hasMore()
-          // 本地还有未渲染的轮：先亮指示器，下一帧再挪窗口（见该函数的注释）。
-          ? pageOlderInNextFrame()
-          // 本地数据也到头了：这一页要从服务端取。
-          : loadOlderPageIntoWindow()
-      ),
+      loadMoreMessages: () => runWindowTransaction(() => windowController.loadMore() !== null),
       showMessageIndex: (index: number) => runWindowTransaction(
         () => windowController.showMessageIndex(index) !== null,
         // The jump target is measured by the caller after this commit; there is
@@ -1605,7 +1379,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
         }
       },
     }),
-    [applyEditorText, applyEditorAttachments, resumeTail, runWindowTransaction, windowController, loadOlderPageIntoWindow, pageOlderInNextFrame],
+    [applyEditorText, applyEditorAttachments, resumeTail, runWindowTransaction, windowController],
   )
 
   /**
@@ -1781,10 +1555,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   return (
     <CommandActionsEnabledContext.Provider value={commandActionsEnabled}>
       <LocalFilePathHandlerContext.Provider value={onOpenLocalFilePath ?? null}>
-      <div className="qf-chat-panel relative flex h-full min-h-0 flex-col bg-background text-foreground">
-        {/* 上翻一页的加载指示器：绝对定位于面板顶部、不进文档流，所以出现和
-            消失都不会改变 scrollHeight，不会和阅读锚点抢滚动位置。 */}
-        <OlderMessagesLoader visible={olderLoading} />
+      <div className="qf-chat-panel flex h-full min-h-0 flex-col bg-background text-foreground">
         {/* Messages area */}
         <div className="qf-scroll-container flex-1 overflow-y-auto" ref={scrollContainerRef}>
           <MessageArea
@@ -1793,8 +1564,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
             onProcessGroupsReleased={onProcessGroupsReleased}
             messages={messageWindow.messages}
             messageIndexOffset={messageWindow.start}
-            messageSeqOffset={dataOffset + messageWindow.start}
-            freshRowCount={freshRowCount}
             atTail={messageWindow.atTail}
             tools={snapshot.tools}
             pendingToolCalls={snapshot.pendingToolCalls}

@@ -78,9 +78,6 @@ describe('auto-scroll ownership', () => {
     // window and used to yank the viewport to the bottom).
     expect(chatSurfaceSource).toContain("scrollOwnerRef.current?.apply({ kind: 'tail' })")
     expect(chatSurfaceSource).not.toContain('messageWindow.atTail &&')
-    expect(hostSource).not.toContain('beginProgrammaticScroll()')
-    expect(hostSource).toContain('beforeApply')
-    expect(chatSurfaceSource).toContain('loadMoreMessages: () => Promise<WindowPageResult>')
   })
 
   it('lets the surface own the follow flag and the tail edge', () => {
@@ -213,56 +210,20 @@ describe('reading anchor across background history hydration', () => {
     const scrollOwnerSource = readFileSync(new URL('../../src/components/chat/scroll-owner.ts', import.meta.url), 'utf8')
     expect(scrollOwnerSource).toContain('anchoredScrollTop(container, anchor, { requireMessageIndex: true })')
     expect(scrollOwnerSource).toContain('if (!retained) return \'blocked\'')
-    expect(scrollOwnerSource).toContain('if (anchor.messageSeq !== undefined && !indexedRow) return \'blocked\'')
+    expect(scrollOwnerSource).toContain('if (anchor.messageIndex !== undefined && !indexedRow) return \'blocked\'')
     expect(chatSurfaceSource).toContain("apply({ kind: 'anchor', anchor })")
     expect(chatSurfaceSource).not.toContain('container.scrollHeight - heightBefore')
   })
 
-  it('identifies the anchor by absolute seq, falling back to ordinal', () => {
-    // Prepending shifts every ordinal, so the absolute `data-message-seq` is the
-    // primary handle (the local window index shifts when a page is inserted
-    // above). Folded process groups carry no seq, so the rendered ordinal is the
-    // fallback for them.
+  it('identifies the anchor by absolute message index, falling back to ordinal', () => {
+    // Prepending shifts every ordinal, so the absolute `data-message-index` is
+    // the primary handle (window offset stays 0, so an index identifies the same
+    // message across the prepend). Folded process groups carry no index, so the
+    // rendered ordinal is the fallback for them.
     const anchorSource = readFileSync(new URL('../../src/components/chat/scroll-anchor.ts', import.meta.url), 'utf8')
-    expect(anchorSource).toContain('messageSeq: anchor.dataset.messageSeq')
+    expect(anchorSource).toContain('messageIndex: anchor.dataset.messageIndex')
     expect(anchorSource).toContain('ordinal: rows.indexOf(anchor)')
-    expect(anchorSource).toContain('if (bySeq) return bySeq')
-  })
-
-  it('does NOT auto-hydrate the full history after the first paint (on-demand paging replaced it)', () => {
-    // 旧机制：首帧后在空闲槽位把整段历史拉下来（实测 10MB / 140-190ms）。按需
-    // 分页后这整段被删除——读者翻到顶才取一页，不翻就不取。这里反向钉住补齐
-    // **特有**的标识：谁要是把自动补齐加回来，`ensureFullHistory`（触发）、
-    // `cancelHydration`（取消句柄）、`pendingHistoryHydration`（挂载时 arm 的标志）
-    // 三者至少会回来一个。不禁 `requestIdleCallback` 本身——产物提取也在用它。
-    expect(hostSource).not.toContain('ensureFullHistory')
-    expect(hostSource).not.toContain('cancelHydration')
-    expect(hostSource).not.toContain('pendingHistoryHydration')
-    // 首帧通知只剩一个职责：告诉宿主「内容已上屏」。
-    expect(hostSource).toContain('const publishViewReady = () => {')
-  })
-
-  it('keeps absolute DOM coordinates separate from local window coordinates', () => {
-    const surfaceSource = readFileSync(new URL('../../src/components/chat/surface/ChatSurface.tsx', import.meta.url), 'utf8')
-    expect(surfaceSource).toContain('toLocalViewportRange(')
-    expect(surfaceSource).toContain('fullMessagesRef.current.length')
-  })
-
-  it('hands older-page loading to the surface through a host-injected callback', () => {
-    // 取页的触发点在 surface（它知道窗口是否贴到本地开头），但 `ServerAgent` 的
-    // 方法只有宿主持有：宿主注入 `onLoadOlderPage`，surface 对 agent 类型零依赖。
-    expect(hostSource).toContain('onLoadOlderPage={loadOlderPageForSurface}')
-    expect(hostSource).toContain('loadOlderMessages')
-    const surfaceSource = readFileSync(new URL('../../src/components/chat/surface/ChatSurface.tsx', import.meta.url), 'utf8')
-    // surface 只在「本地已到头」才调它；本地还有未渲染的轮只挪窗口。
-    expect(surfaceSource).toContain('isAtLocalStart()')
-    expect(surfaceSource).toContain('loadOlderPageRef.current')
-  })
-
-  it('does not hold a programmatic scroll lock while older history is fetched', () => {
-    expect(hostSource).not.toContain('scrollSync.beginProgrammaticScroll()')
-    expect(hostSource).toContain('网络等待期间不进入 programmatic scroll 状态')
-    expect(hostSource).toContain('beforeApply')
+    expect(anchorSource).toContain('if (byIndex) return byIndex')
   })
 
   it('captures the reading anchor right before the older page lands, not at request time', () => {
@@ -299,12 +260,6 @@ describe('readiness is republished on view reactivation', () => {
     expect(hostSource).toMatch(/decorateFnRef\.current\?\.\(\)[\s\S]{0,600}?publishViewReady\(\)\s*\n\s*\},/)
   })
 
-  it('the mount-time path no longer arms any hydration flag', () => {
-    // 旧的 `pendingHistoryHydration` / `historyHydrated` 两个标志随自动补齐一起删除；
-    // 挂载路径只负责发布就绪信号。谁要是把标志加回来，这条先红。
-    expect(hostSource).not.toContain('pendingHistoryHydration')
-    expect(hostSource).not.toContain('historyHydrated')
-  })
 })
 
 describe('structural release ownership (no pre-release outside the boundary)', () => {

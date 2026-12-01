@@ -46,7 +46,6 @@ import {
   replayGoalIterationMarkers as replayGoalIterationMarkersAction,
 } from './goal-iteration-markers'
 import { ensureFullHistory as ensureFullHistoryAction, hydrateFullHistory as hydrateFullHistoryAction, reconcileMessagesFromSummary as reconcileMessagesAction } from './history-reconcile'
-import { loadOlderMessages as loadOlderMessagesAction, type LoadOlderPageOptions, type LoadOlderPageResult } from './older-page'
 import {
   abortAgentRun,
   continueAgentRun,
@@ -123,20 +122,6 @@ export class ServerAgent {
   private messageLogVersion = 0
   /** `ensureFullHistory` 的可中断等待句柄；dispose 时立即放行并清定时器。 */
   private historyHydrateWaiter: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | null = null
-  /**
-   * 「加载更早一页」的在飞 Promise。
-   *
-   * 同一个 Promise 直接返回给重复触发方（`loadOlderMessages` 的去重是对象身份，
-   * 不是时间窗）：翻到顶时滚动、滚轮、填充守卫可能在同一帧里各问一次。
-   */
-  private olderPagePromise: Promise<{ applied: boolean; hasMore: boolean }> | null = null
-  /**
-   * 服务端已明确回答「没有更早的了」。
-   *
-   * 不能只看 `messageBaseSeq > 0`：上游历史被清理过时，头部不在 0 却真的没有更早
-   * 的消息，否则每次翻到顶都会白问一次。
-   */
-  private olderExhausted = false
   /**
    * Goal-specific change watermark, independent of the message `stateVersion`.
    * Every applied goal snapshot that actually changes the goal increments it, so
@@ -290,10 +275,6 @@ export class ServerAgent {
       set messageReconcileRetryTimer(value) { agent.messageReconcileRetryTimer = value },
       get historyHydrateWaiter() { return agent.historyHydrateWaiter },
       set historyHydrateWaiter(value) { agent.historyHydrateWaiter = value },
-      get olderPagePromise() { return agent.olderPagePromise },
-      set olderPagePromise(value) { agent.olderPagePromise = value },
-      get olderExhausted() { return agent.olderExhausted },
-      set olderExhausted(value) { agent.olderExhausted = value },
       get latestGoalIterationMarkers() { return agent.latestGoalIterationMarkers },
       set latestGoalIterationMarkers(value) { agent.latestGoalIterationMarkers = value },
       get goalStateController() { return agent.goalStateController },
@@ -536,7 +517,6 @@ export class ServerAgent {
     this.state.messages = []
     this.messageBaseSeq = 0
     this.messageLogVersion = 0
-    this.olderExhausted = false
     this.state.errorMessage = undefined
     this.pendingPrompt = false
     this.state.isStreaming = false
@@ -776,11 +756,6 @@ export class ServerAgent {
     if (result.outcome === 'applied') {
       this.messageBaseSeq = result.window.baseSeq
       this.state.messages = result.window.messages
-      // 窗口整体被换掉（尾部窗口重载 / 回滚后重建）时重新开放头部入口：
-      // 「没有更早的了」只对当时那份列表成立，换了一批消息就得重新问。
-      if ((op.kind === 'snapshot' || op.kind === 'replace') && this.messageBaseSeq > 0) {
-        this.olderExhausted = false
-      }
     }
     return result
   }
@@ -876,25 +851,6 @@ export class ServerAgent {
    */
   async ensureFullHistory(beforeReplace?: () => (() => void) | void): Promise<boolean> {
     return ensureFullHistoryAction(this.core, beforeReplace)
-  }
-
-  /**
-   * 头部之外是否还有更早的历史（「还能往上翻」）。
-   *
-   * 渲染层据此决定翻到顶时是「只挪渲染窗口」还是「向服务端取一页」。
-   */
-  get hasOlderMessages(): boolean {
-    return this.messageBaseSeq > 0 && !this.olderExhausted
-  }
-
-  /**
-   * 取一页更早的历史并插到头部（实现见 `server-agent/older-page.ts`）。
-   *
-   * 返回同一个 Promise 给重复触发方；`beforeApply` 在页到手、插入之前同步调用，
-   * 供宿主捕获阅读锚点。
-   */
-  loadOlderMessages(options?: LoadOlderPageOptions): Promise<LoadOlderPageResult> {
-    return loadOlderMessagesAction(this.core, options)
   }
 
   private async refreshStateFromServer(options?: { notify?: boolean; forceMessages?: boolean }) {

@@ -94,10 +94,6 @@ export interface ServerAgentCore {
   messageReconcileRetryTimer: ReturnType<typeof setTimeout> | null
   /** `ensureFullHistory` 的可中断等待句柄；dispose 时立即放行。 */
   historyHydrateWaiter: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | null
-  /** 「加载更早一页」的在飞 Promise：去重靠它的对象身份（见 `older-page.ts`）。 */
-  olderPagePromise: Promise<{ applied: boolean; hasMore: boolean }> | null
-  /** 服务端已明确说过「没有更早的了」：头部入口关死，不再发请求。 */
-  olderExhausted: boolean
   /** 最新已接受的 goal marker 快照（identity 供 reconcile 竞态比对）。 */
   latestGoalIterationMarkers: GoalIterationMarkerSnapshot[] | undefined
 

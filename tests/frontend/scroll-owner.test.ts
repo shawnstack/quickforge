@@ -20,7 +20,7 @@ class FakeRow {
 
   constructor(readonly label: string, top: number, height: number, messageIndex?: string) {
     this.rect = { top, bottom: top + height }
-    if (messageIndex !== undefined) this.dataset.messageSeq = messageIndex
+    if (messageIndex !== undefined) this.dataset.messageIndex = messageIndex
   }
 
   getBoundingClientRect(): Rect {
@@ -47,17 +47,17 @@ class FakeContainer {
       }
       return list as unknown as T
     }
-    const bySeq = /\[data-message-seq="([^"]+)"\]/.exec(selector)
-    if (bySeq) {
-      const found = this.rows.find((row) => row.dataset.messageSeq === bySeq[1])
+    const byIndex = /\[data-message-index="([^"]+)"\]/.exec(selector)
+    if (byIndex) {
+      const found = this.rows.find((row) => row.dataset.messageIndex === byIndex[1])
       return (found ?? null) as unknown as T
     }
     return null
   }
 
   querySelectorAll<T>(selector: string): T[] {
-    if (selector.endsWith('[data-message-seq]')) {
-      return this.rows.filter((row) => row.dataset.messageSeq !== undefined) as unknown as T[]
+    if (selector.endsWith('[data-message-index]')) {
+      return this.rows.filter((row) => row.dataset.messageIndex !== undefined) as unknown as T[]
     }
     return []
   }
@@ -101,7 +101,7 @@ describe('createScrollOwner', () => {
     const container = new FakeContainer()
     container.scrollTop = 500
     container.rows = [new FakeRow('anchor', 280, 100, '5')]
-    const anchor = { messageSeq: '5', ordinal: 0, offsetFromTop: -20, scrollTop: 500 }
+    const anchor = { messageIndex: '5', ordinal: 0, offsetFromTop: -20, scrollTop: 500 }
 
     expect(owner(container).apply({ kind: 'anchor', anchor })).toBe('applied')
     expect(container.scrollTop).toBe(800)
@@ -115,7 +115,7 @@ describe('createScrollOwner', () => {
     container.scrollTop = 500
     container.scrollHeight = 700
     container.rows = [new FakeRow('other', 0, 100, '9')]
-    const anchor = { messageSeq: '5', ordinal: 0, offsetFromTop: -20, scrollTop: 500 }
+    const anchor = { messageIndex: '5', ordinal: 0, offsetFromTop: -20, scrollTop: 500 }
 
     expect(owner(container).apply({ kind: 'anchor', anchor })).toBe('blocked')
     expect(container.scrollTop).toBe(500)
@@ -130,7 +130,7 @@ describe('createScrollOwner', () => {
     container.scrollHeight = 600
     container.clientHeight = 400
     container.rows = [new FakeRow('anchor', 300, 100, '5')]
-    const anchor = { messageSeq: '5', ordinal: 0, offsetFromTop: -20, scrollTop: 500 }
+    const anchor = { messageIndex: '5', ordinal: 0, offsetFromTop: -20, scrollTop: 500 }
 
     expect(owner(container).apply({ kind: 'anchor', anchor })).toBe('clamped')
     expect(container.scrollTop).toBe(200)
@@ -144,7 +144,7 @@ describe('createScrollOwner', () => {
     expect(container.scrollTop).toBe(321)
   })
 
-  it('captures an absolute message seq, never a decoration-owned row', () => {
+  it('captures an absolute message index, never a decoration-owned row', () => {
     const container = new FakeContainer()
     container.rows = [
       new FakeRow('decoration', -20, 100),
@@ -152,7 +152,7 @@ describe('createScrollOwner', () => {
     ]
 
     const anchor = owner(container).capture()
-    expect(anchor?.messageSeq).toBe('12')
+    expect(anchor?.messageIndex).toBe('12')
     expect(anchor?.offsetFromTop).toBe(80)
   })
 })

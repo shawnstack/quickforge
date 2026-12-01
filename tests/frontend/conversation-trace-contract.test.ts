@@ -122,11 +122,6 @@ describe('inspector default', () => {
     expect(host).toContain("data-turn-navigation={hideTurnNavigation ? 'hidden' : undefined}")
     // App ties it to the view, not to a session or a manual toggle.
     expect(app).toContain("hideTurnNavigation={botMode || conversationView === 'trace'}")
-    // Entering trace keeps the chat subtree mounted; it does not need to pause any
-    // background history loading, because there is none — older history is fetched
-    // on demand (`onLoadOlderPage`) only when the reader scrolls to the local head.
-    expect(app).not.toContain('allowFullHistoryHydration')
-    expect(host).not.toContain('allowFullHistoryHydration')
     // CSS actually hides both the rail and its body-mounted tooltip.
     expect(globalCss).toMatch(/\.quickforge-chat-panel-host\[data-turn-navigation='hidden'\] \.quickforge-turn-navigation \{\s*display: none !important;/)
     expect(globalCss).toMatch(/body:has\(\.quickforge-chat-panel-host\[data-turn-navigation='hidden'\]\) \.quickforge-turn-navigation-tooltip \{\s*display: none !important;/)

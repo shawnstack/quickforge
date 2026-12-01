@@ -202,14 +202,13 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
     expect(afterFill).toBeGreaterThan(6)
 
     // 守卫跑完之后，正常的滚动翻页仍然可用（在飞标志没有卡在 true）。
-    // `loadMoreMessages` 的 Promise 在窗口提交时 resolve，而窗口提交排在下一帧
-    // （先让顶部加载指示器上屏，见 `pageOlderInNextFrame`）。不能写成
+    // `loadMoreMessages` 的 Promise 在窗口提交时 resolve。不能写成
     // `await act(async () => { await loadMoreMessages() })`：它的 resolve 依赖
     // `act` 自己 flush 提交，而 `act` 又在等它 —— 互相等待。先起调用，再用
-    // 独立的 `act` 片段推一帧。
+    // 独立的 `act` 片段推进提交。
     const before = surfaceRef.current!.getWindowStart()
     const pending = surfaceRef.current!.loadMoreMessages()
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
     await pending
     expect(surfaceRef.current!.getWindowStart()).toBeLessThan(before)
   })

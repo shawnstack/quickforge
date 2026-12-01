@@ -94,11 +94,6 @@ describe('ConversationTraceView', () => {
 
   const q = <T extends Element>(selector: string) => container.querySelector<T>(selector)
   const qa = (selector: string) => Array.from(container.querySelectorAll<HTMLElement>(selector))
-  const expandAllTurns = () => {
-    act(() => {
-      for (const head of qa('.quickforge-trace-turn-head')) head.click()
-    })
-  }
 
   it('renders the empty state only when no model request was recorded', () => {
     render({ agent: agent([]) })
@@ -113,7 +108,6 @@ describe('ConversationTraceView', () => {
 
   it('still lists a text-only exchange (no tools) — the request and tokens are the point', () => {
     render({ agent: agent([user('hi', 1000), assistant(1100, { text: 'hello' })]) })
-    expandAllTurns()
 
     expect(q('.quickforge-trace-empty')).toBeNull()
     expect(qa('.quickforge-trace-row[data-kind="user"]')).toHaveLength(1)
@@ -131,7 +125,6 @@ describe('ConversationTraceView', () => {
         toolResult('c1', 'run_command', 3000, { text: 'ok', timing: { startedAt: 1200, finishedAt: 2900, durationMs: 1700 } }),
       ]),
     })
-    expandAllTurns()
 
     expect(qa('.quickforge-trace-turn')).toHaveLength(1)
     expect(qa('.quickforge-trace-row[data-kind="user"]')).toHaveLength(1)
@@ -161,7 +154,6 @@ describe('ConversationTraceView', () => {
         ['live'],
       ),
     })
-    expandAllTurns()
 
     expect(q('[data-trace-row="ok"]')?.getAttribute('data-status')).toBe('done')
     expect(q('[data-trace-row="bad"]')?.getAttribute('data-status')).toBe('error')
@@ -177,7 +169,6 @@ describe('ConversationTraceView', () => {
         toolResult('c1', 'run_command', 2000, { text: 'ok' }),
       ]),
     })
-    expandAllTurns()
 
     expect(q('.quickforge-trace-inspector')).toBeNull()
 
@@ -199,7 +190,6 @@ describe('ConversationTraceView', () => {
         assistant(1100, { toolCalls: [{ id: 'c1', name: 'run_command' }] }),
       ]),
     })
-    expandAllTurns()
 
     act(() => {
       q<HTMLElement>('[data-trace-row="c1"]')?.click()
@@ -247,7 +237,6 @@ describe('ConversationTraceView', () => {
         assistant(5100, { toolCalls: [{ id: 'c2', name: 'grep_files', arguments: { query: 'needle' } }] }),
       ]),
     })
-    expandAllTurns()
 
     const input = q<HTMLInputElement>('.quickforge-trace-search input')
     expect(input).not.toBeNull()
@@ -265,74 +254,23 @@ describe('ConversationTraceView', () => {
     expect(container.textContent).toContain('trace.matchCount')
   })
 
-  it('collapses turns by default and expands them from their headers', () => {
+  it('collapses and expands a whole turn from its header', () => {
     render({
       agent: agent([
         user('a', 1000),
         assistant(1100, { toolCalls: [{ id: 'c1', name: 'read_file' }] }),
-        user('b', 3000),
-        assistant(3100, { toolCalls: [{ id: 'c2', name: 'grep_files' }] }),
       ]),
     })
 
-    const heads = qa('.quickforge-trace-turn-head')
-    expect(heads).toHaveLength(2)
-    expect(heads.map((head) => head.getAttribute('aria-expanded'))).toEqual(['false', 'false'])
+    const head = q<HTMLElement>('.quickforge-trace-turn-head')
+    expect(head?.getAttribute('aria-expanded')).toBe('true')
+
+    act(() => {
+      head?.click()
+    })
+
+    expect(q('.quickforge-trace-turn-head')?.getAttribute('aria-expanded')).toBe('false')
     expect(q('[data-trace-row="c1"]')).toBeNull()
-    expect(q('[data-trace-row="c2"]')).toBeNull()
-
-    act(() => {
-      heads[0].click()
-    })
-
-    expect(heads[0].getAttribute('aria-expanded')).toBe('true')
-    expect(q('[data-trace-row="c1"]')).not.toBeNull()
-    expect(q('[data-trace-row="c2"]')).toBeNull()
-
-    act(() => {
-      heads[0].click()
-    })
-
-    expect(heads[0].getAttribute('aria-expanded')).toBe('false')
-    expect(q('[data-trace-row="c1"]')).toBeNull()
-  })
-
-  it('keeps existing expansion and collapses a newly arrived turn', () => {
-    const traceAgent = agent([
-      user('a', 1000),
-      assistant(1100, { toolCalls: [{ id: 'c1', name: 'read_file' }] }),
-    ])
-    render({ agent: traceAgent })
-
-    act(() => {
-      q<HTMLElement>('.quickforge-trace-turn-head')?.click()
-    })
-    expect(q<HTMLElement>('.quickforge-trace-turn-head')?.getAttribute('aria-expanded')).toBe('true')
-
-    traceAgent.state.messages = [
-      ...traceAgent.state.messages,
-      user('b', 3000),
-      assistant(3100, { toolCalls: [{ id: 'c2', name: 'grep_files' }] }),
-    ]
-    render({ agent: traceAgent })
-
-    const heads = qa('.quickforge-trace-turn-head')
-    expect(heads.map((head) => head.getAttribute('aria-expanded'))).toEqual(['true', 'false'])
-    expect(q('[data-trace-row="c1"]')).not.toBeNull()
-    expect(q('[data-trace-row="c2"]')).toBeNull()
-  })
-
-  it('renders a large number of turns without recursive state updates', () => {
-    const messages = Array.from({ length: 200 }, (_, index) => [
-      user(`request-${index}`, index * 2_000),
-      assistant(index * 2_000 + 100, { toolCalls: [{ id: `call-${index}`, name: 'read_file' }] }),
-    ]).flat()
-
-    render({ agent: agent(messages) })
-
-    const heads = qa('.quickforge-trace-turn-head')
-    expect(heads).toHaveLength(200)
-    expect(heads.every((head) => head.getAttribute('aria-expanded') === 'false')).toBe(true)
   })
 
   it('renders a step without tools as a non-collapsible row', () => {
@@ -343,7 +281,6 @@ describe('ConversationTraceView', () => {
         assistant(2000, { toolCalls: [{ id: 'c1', name: 'read_file' }] }),
       ]),
     })
-    expandAllTurns()
 
     const toggles = qa('.quickforge-trace-step-toggle')
     expect(toggles).toHaveLength(2)

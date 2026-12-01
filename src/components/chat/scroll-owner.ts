@@ -84,16 +84,16 @@ export function createScrollOwner({ getContainer, canFollowTail }: ScrollOwnerOp
       }
 
       const anchor = intent.anchor
-      // A captured absolute seq is an identity: if that row is gone the eviction
-      // removed it, and the rendered ordinal now points at a DIFFERENT message.
-      // Falling back to it would compensate against the wrong row (and every
-      // wrong compensation is a visible jump), so a seq-anchored capture is
-      // resolved by seq only.
+      // A captured message index is an absolute identity: if that row is gone
+      // the eviction removed it, and the rendered ordinal now points at a
+      // DIFFERENT message. Falling back to it would compensate against the
+      // wrong row (and every wrong compensation is a visible jump), so an
+      // indexed anchor is resolved by index only.
       const list = container.querySelector<HTMLElement>('.qf-message-list')
-      const indexedRow = anchor.messageSeq === undefined || !list
+      const indexedRow = anchor.messageIndex === undefined || !list
         ? null
-        : container.querySelector<HTMLElement>(`.qf-message-list > [data-message-seq="${anchor.messageSeq}"]`)
-      if (anchor.messageSeq !== undefined && !indexedRow) return 'blocked'
+        : container.querySelector<HTMLElement>(`.qf-message-list > [data-message-index="${anchor.messageIndex}"]`)
+      if (anchor.messageIndex !== undefined && !indexedRow) return 'blocked'
       const retained = indexedRow ?? resolveAnchorRow(container, anchor)
       // The row is gone: the eviction removed the row the reader was on. Writing
       // anything here would be a guess, and every guess is a visible jump.

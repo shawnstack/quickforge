@@ -363,10 +363,6 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
       // bottom). Scrolling forward is what advances it, one page at a time
       // (`loadNewer`).
       const wasAtEnd = endOrdinal >= turnStarts.length
-      // 头部插入前的第一行（对象身份）：见下面的重定位。
-      const prevFirst = windowMessages[0]
-      const prevStart = startOrdinal
-      const prevEnd = endOrdinal
       allMessages = messages
       turnStarts = collectTurnStarts(messages)
       const turnCount = turnStarts.length
@@ -385,25 +381,6 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
         return messages
       }
       lastEviction = null
-      // 加载更早一页 = 在数组头部插入消息：同一批行整体后移。ordinal 是数组下标，
-      // 头部一变它就不再指同一批行——照搬会让视口跳到一段老历史上（并且把读者
-      // 真正在看的那几行卸载掉）。所以按「原来窗口第一条消息」的身份重新定位，
-      // 整段窗口跟着平移同样的距离。消息对象在窗口合并里是复用的，身份可用；
-      // 整表重建（回滚 / 全量替换）时找不到，退回下面的原逻辑。
-      if (prevFirst) {
-        const remappedIndex = allMessages.indexOf(prevFirst)
-        if (remappedIndex >= 0) {
-          const ordinal = ordinalForMessage(remappedIndex)
-          if (ordinal !== prevStart) {
-            const delta = ordinal - prevStart
-            startOrdinal = Math.max(0, Math.min(prevStart + delta, tailOrdinal(turnCount)))
-            endOrdinal = Math.max(startOrdinal + 1, Math.min(prevEnd + delta, turnCount))
-            pinned = true
-            rebuild()
-            return windowMessages
-          }
-        }
-      }
       if (!pinned) {
         startOrdinal = tailOrdinal(turnCount)
         endOrdinal = turnCount

@@ -156,10 +156,6 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
           baseSeq: snapshotBaseSeq,
           messages: state.messages,
           logVersion: state.logVersion,
-          // 强刷（gap 恢复 / 显式 sync）也可能只带回尾窗：只要服务端没有变短
-          // （`serverTotal >= localEnd`），就只为尾部对齐，不能把已翻开的头部
-          // 盖掉；服务端真的更短（回滚/清理）才整表替换。
-          keepHead: serverTotal >= localEnd,
         })
         core.stateVersion++
         core.notifyMessageMetadataChanged()

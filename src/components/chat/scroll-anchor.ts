@@ -11,23 +11,19 @@
  *
  * 两个已核实的设计选择：
  *
- * 1. **用行上的绝对 seq（`data-message-seq`）作为首选标识，ordinal 作为回退。**
- *    插入内容会让所有 ordinal 位移；本地窗口下标（`data-message-index`，动作按钮
- *    用它回算 `state.messages` 的位置）也会因为「加载更早一页」在头部插入而整体
- *    位移。只有 `data-message-seq` 是会话绝对 seq（`messageOffset + 窗口下标`），
- *    插入后同一条消息仍是同一个值。折叠过程组这类非消息行没有该属性，只能退回
- *    ordinal。
+ * 1. **用绝对 `data-message-index` 作为首选标识，ordinal 作为回退。** 插入内容会
+ *    让所有 ordinal 位移，但 `data-message-index` 是消息在全量列表中的绝对下标
+ *    （`messageIndexOffset` 恒为 0），插入后同一条消息仍是同一个值。而折叠过程组
+ *    这类非消息行没有该属性，只能退回 ordinal。
  * 2. **不用 `offsetTop`。** 它在插入行的最终高度确定之前就被读取，算出的 delta
  *    是错的（实测复现过）。改用「相对容器顶边的视口偏移」，两侧用同一个基准。
  */
 
 const MESSAGE_LIST_SELECTOR = '.qf-message-list'
-/** 行上的绝对会话 seq（见 `MessageList` 的 `messageSeqOffset`）。 */
-const MESSAGE_SEQ_ATTR = 'data-message-seq'
 
 export type ScrollAnchor = {
-  /** 目标行在会话中的绝对 seq；非消息行（折叠组等）为 undefined。 */
-  messageSeq: string | undefined
+  /** 目标行在全量消息列表中的绝对下标；非消息行（折叠组等）为 undefined。 */
+  messageIndex: string | undefined
   /** 目标行在渲染行列表中的位置（回退标识）。 */
   ordinal: number
   /** 目标行顶边相对滚动容器顶边的偏移（px）。 */
@@ -38,7 +34,7 @@ export type ScrollAnchor = {
 
 type ReadAnchorOptions = {
   /**
-   * 只在带绝对 seq 的行里选锚点。
+   * 只在带 `data-message-index` 的行里选锚点。
    *
    * 「加载更早一页」需要这一点：它必须落回一条真实消息，不能拿折叠组当锚点
    * （分页后折叠组会被重建）。补齐历史则允许任意行，因为目标只是保持视觉位置。
@@ -50,7 +46,7 @@ function candidateRows(container: HTMLElement, options: ReadAnchorOptions): HTML
   const list = container.querySelector<HTMLElement>(MESSAGE_LIST_SELECTOR)
   if (!list) return []
   if (options.requireMessageIndex) {
-    return Array.from(list.querySelectorAll<HTMLElement>(`:scope > [${MESSAGE_SEQ_ATTR}]`))
+    return Array.from(list.querySelectorAll<HTMLElement>(':scope > [data-message-index]'))
   }
   return Array.from(list.children as HTMLCollectionOf<HTMLElement>)
 }
@@ -65,7 +61,7 @@ export function readScrollAnchor(container: HTMLElement, options: ReadAnchorOpti
   const anchor = rows.find((row) => row.getBoundingClientRect().bottom > containerTop)
   if (!anchor) return null
   return {
-    messageSeq: anchor.dataset.messageSeq,
+    messageIndex: anchor.dataset.messageIndex,
     ordinal: rows.indexOf(anchor),
     offsetFromTop: anchor.getBoundingClientRect().top - containerTop,
     scrollTop: container.scrollTop,
@@ -73,18 +69,18 @@ export function readScrollAnchor(container: HTMLElement, options: ReadAnchorOpti
 }
 
 /**
- * 变更后重新定位锚点行。优先按绝对 seq 找，找不到再按 ordinal 回退。
+ * 变更后重新定位锚点行。优先按绝对下标找，找不到再按 ordinal 回退。
  */
 export function resolveAnchorRow(
   container: HTMLElement,
   anchor: ScrollAnchor,
   options: ReadAnchorOptions = {},
 ): HTMLElement | null {
-  if (anchor.messageSeq !== undefined) {
-    const bySeq = container.querySelector<HTMLElement>(
-      `${MESSAGE_LIST_SELECTOR} > [${MESSAGE_SEQ_ATTR}="${anchor.messageSeq}"]`,
+  if (anchor.messageIndex !== undefined) {
+    const byIndex = container.querySelector<HTMLElement>(
+      `${MESSAGE_LIST_SELECTOR} > [data-message-index="${anchor.messageIndex}"]`,
     )
-    if (bySeq) return bySeq
+    if (byIndex) return byIndex
   }
   const rows = candidateRows(container, options)
   return (rows[anchor.ordinal] as HTMLElement | undefined) ?? null

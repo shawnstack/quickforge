@@ -25,12 +25,12 @@
 
 `src/components/chat/windowed-messages.ts`：
 
-- 首屏仍只挂最近 3 轮；翻页仍按 3 轮。
-- 新增 `WINDOW_MAX_TURNS = 12`、`WINDOW_MAX_CHARS = 160_000`。
+- 首屏仍只挂最近 3 轮；上翻每次扩 6 轮。
+- 上限 `WINDOW_MAX_TURNS = 18`、`WINDOW_MAX_CHARS = 240_000`。
 - `loadMore()` 前移起点；超限时**前移终点**（丢弃视口下方较新的轮次），阅读位置不动。
 - `loadNewer()` 后移终点；超限时**前移起点**（丢弃视口上方较旧的轮次），`ChatSurface.loadNewerMessages` 用 `readScrollAnchor` / `anchoredScrollTop` 补偿滚动位置。
 - 轮次导航 `showMessageIndex` 仍以目标轮为中心、遵守同一上限。
-- `ServerAgent.state.messages` **2026-11-27 起是按需的滑动窗口**：打开会话只带尾部，往上翻到顶才取更早一页（`prepend`），翻远了可从一端逐出（`evict`）；`baseSeq` 仍是唯一坐标，usage/todo/压缩标记/goal 标记等派生逻辑按绝对 seq 工作、不需要改。轮次导航与轨迹总览改读服务端的轮次索引（`GET /api/sessions/:id/turns`），不再依赖本地全量。旧的「首屏后后台补齐全量」已删除。
+- `ServerAgent.state.messages` 是「首屏尾部窗口 + 后台补齐全量」：`GET /view` 只带尾部 200 条并给出 `messagesAfter`（绝对起点）与 `logVersion`，首帧之后在空闲时经 `ensureFullHistory`（幂等 + 退避重试，替换前一刻捕获滚动锚点）做一次全量替换并把起点归零；`baseSeq`（`messageOffset`）仍是唯一坐标，usage/todo/压缩标记/goal 标记等派生逻辑按绝对 seq 工作、不需要改。2026-12-01 已撤回 2026-11-27 引入的按需分页（往上翻到顶取一页 + 两端逐出），回到全量补齐模型。
 
 ## 4. 会话快照缓存（已移除，2026-11-02）
 

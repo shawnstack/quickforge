@@ -50,21 +50,6 @@ export type ConversationTraceViewProps = {
   /** Switch back to the chat view (used by the inspector's "locate in chat" action). */
   onOpenChat?: () => void
   className?: string
-  /**
-   * 服务端是否还有更早的历史。本地渲染窗口已经到最早一条时，由宿主向服务端取页；
-   * false（或未提供）时不渲染「加载更早」入口。
-   */
-  hasOlderMessages?: boolean
-  /**
-   * 向服务端取更早一页历史。返回是否真的加载到了新消息——false 表示已经到头，
-   * 调用方据此不重复请求。
-   */
-  onLoadOlderPage?: () => Promise<boolean>
-  /**
-   * 当前渲染窗口相对整段会话的起始偏移。由宿主维护，视图只做对齐用途，
-   * 不参与本地渲染决策。
-   */
-  messageOffset?: number
 }
 
 const TRACE_EVENTS = new Set([
@@ -116,8 +101,6 @@ export function ConversationTraceView({
   agent,
   onOpenChat,
   className,
-  hasOlderMessages,
-  onLoadOlderPage,
 }: ConversationTraceViewProps) {
   const revision = useAgentRevision(agent)
   // A fresh Set per revision: the agent mutates `state.pendingToolCalls` in place,
@@ -143,18 +126,6 @@ export function ConversationTraceView({
   const [collapsedTurns, setCollapsedTurns] = useState<ReadonlySet<number>>(() => new Set())
   const [collapsedSteps, setCollapsedSteps] = useState<ReadonlySet<string>>(() => new Set())
   const [hover, setHover] = useState<{ row: TraceRow; x: number; y: number } | null>(null)
-  // 服务端取页只在本地窗口已经到最早一条时发生；请求进行中禁止重入，
-  // 否则连点会向同一个 offset 并发发多次、回来的顺序还可能反过来。
-  const [loadingOlder, setLoadingOlder] = useState(false)
-  const loadOlder = async () => {
-    if (!onLoadOlderPage || loadingOlder) return
-    setLoadingOlder(true)
-    try {
-      await onLoadOlderPage()
-    } finally {
-      setLoadingOlder(false)
-    }
-  }
 
   const rows = useMemo(() => traceRows(model), [model])
   const selected = useMemo(() => rows.find((row) => row.id === selectedId) ?? null, [rows, selectedId])
@@ -312,16 +283,6 @@ export function ConversationTraceView({
 
           <div className="quickforge-trace-body">
             <div className="quickforge-trace-ledger" ref={ledgerRef}>
-              {hasOlderMessages ? (
-                <button
-                  className="quickforge-trace-action quickforge-trace-earlier"
-                  type="button"
-                  disabled={loadingOlder}
-                  onClick={() => { void loadOlder() }}
-                >
-                  {t('trace.loadEarlierMessages')}
-                </button>
-              ) : null}
               {visibleRows.length === 0 ? (
                 <div className="quickforge-trace-empty quickforge-trace-empty-inline">
                   <p className="quickforge-trace-empty-title">{t('trace.noMatchTitle')}</p>

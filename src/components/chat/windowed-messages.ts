@@ -16,7 +16,7 @@ export const WINDOW_TURNS = 3
  * whole window forward instead would unmount every rendered row, which breaks
  * the scroll anchor and lands the viewport at the bottom of the swapped page.
  */
-export const WINDOW_PAGE_TURNS = 3
+export const WINDOW_PAGE_TURNS = 6
 /**
  * Upper bound for the mounted window once the reader pages through history.
  *
@@ -31,14 +31,14 @@ export const WINDOW_PAGE_TURNS = 3
  * looking at unloads the scroll anchor and bounces the viewport, which is far
  * worse than mounting a few more subtrees.
  */
-export const WINDOW_MAX_TURNS = 12
+export const WINDOW_MAX_TURNS = 18
 /**
  * Content budget for the paged window; bounds a few pathologically large turns.
  *
  * Same rule as `WINDOW_MAX_TURNS`: a soft target, never paid for with a row
  * that is currently on screen.
  */
-export const WINDOW_MAX_CHARS = 160_000
+export const WINDOW_MAX_CHARS = 240_000
 
 type MessageWindowOptions = {
   /** Disable windowing and pass the complete message array through unchanged. */

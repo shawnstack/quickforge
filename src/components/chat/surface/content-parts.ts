@@ -1,5 +1,4 @@
 import type { AgentMessage, AssistantMessage as AssistantMessageType, ToolCall, ToolResultMessage } from './ChatTypes'
-import { isBackgroundCommandMessage } from '../conversation-message-visibility'
 
 /**
  * Pure render projections for the self-hosted chat surface.
@@ -31,10 +30,17 @@ import { isBackgroundCommandMessage } from '../conversation-message-visibility'
 /** Message roles the message list renders standalone (artifact/toolResult are excluded). */
 export type RenderableMessage = Extract<AgentMessage, { role: 'user' | 'user-with-attachments' | 'assistant' }>
 
-/** True when a message gets its own row in the message list. */
+/**
+ * True when a message gets its own row in the message list.
+ *
+ * 后台命令回调（`details.quickforgeBackgroundCommand`，role 同样是 `user`）也独占
+ * 一行 —— `MessageList` 把它分派给 `BackgroundCommandNotice`。这里不再排除它：
+ * 已渲染行序列同时被行序号（`data-message-index`）、等待气泡的位置与折叠组释放门
+ * 读取，必须与 `MessageList` 真正渲染的行逐行对齐。装饰层（编辑/回滚等动作）另有
+ * 自己的枚举行集合并继续跳过这一条。
+ */
 export function isRenderableMessage(message: AgentMessage): message is RenderableMessage {
-  return !isBackgroundCommandMessage(message)
-    && (message.role === 'user' || message.role === 'user-with-attachments' || message.role === 'assistant')
+  return message.role === 'user' || message.role === 'user-with-attachments' || message.role === 'assistant'
 }
 
 /**

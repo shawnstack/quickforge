@@ -231,3 +231,30 @@ describe('process folding: final reply after tool + thinking stays visible', () 
     expect(insideProcessGroup(text)).toBe(false)
   })
 })
+
+describe('process folding: a background command callback starts a new turn', () => {
+  it('keeps the assistant output after the notice out of the previous turn group', () => {
+    document.body.innerHTML = ''
+    const { panel, list } = buildPanel()
+    const user = el('div', 'qf-user-message')
+    user.textContent = 'run the build in the background'
+    const before = buildAssistant({ thinking: 'first turn work', toolCall: true })
+    const notice = el('div', 'qf-user-message quickforge-background-command-notice')
+    notice.setAttribute('data-quickforge-background-command', 'true')
+    const after = buildAssistant({ thinking: 'second turn work', toolCall: true, text: 'second answer' })
+    list.append(user, before, notice, after)
+
+    decorateProcessBlocks(panel, [user, before, notice, after], false)
+
+    // 两轮 → 两个过程组。回调行不被当成轮次边界时，两个 assistant 会被并进同一组，
+    // 上面那轮的「最终回复」也会被重算到这一轮的输出上。
+    expect(panel.querySelectorAll('.quickforge-process-group')).toHaveLength(2)
+    const beforeGroup = before.querySelector('.qf-thinking-block')?.closest('.quickforge-process-group')
+    const afterGroup = after.querySelector('.qf-thinking-block')?.closest('.quickforge-process-group')
+    expect(beforeGroup).not.toBeNull()
+    expect(afterGroup).not.toBeNull()
+    expect(beforeGroup).not.toBe(afterGroup)
+    // 回调之后那轮的最终回复仍然留在组外。
+    expect(insideProcessGroup(after.querySelector('.qf-markdown-block') as HTMLElement)).toBe(false)
+  })
+})

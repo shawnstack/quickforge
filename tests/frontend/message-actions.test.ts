@@ -369,6 +369,48 @@ describe('assistant message actions', () => {
     expect(internal.querySelector('.quickforge-message-actions')).toBeNull()
   })
 
+  it('keeps the background command callback row as a turn boundary without attaching actions', () => {
+    // 这一行必须是消息行（过程折叠按 `.qf-user-message` 切轮，漏了它回调之后的
+    // assistant 输出会被并进上一轮），但装饰层要按标记提前返回、不给动作。
+    const user = createUserMessageElement().element
+    const before = createAssistantMessageHost()
+    const notice = createUserMessageHost()
+    notice.className = 'qf-user-message quickforge-background-command-notice'
+    notice.setAttribute('data-quickforge-background-command', 'true')
+    const after = createAssistantMessageHost()
+    const messageList = createMessageListElement()
+    messageList.append(user, before, notice, after)
+    const panel = createFakeElement('div')
+    panel.append(messageList)
+    const messages = [
+      { role: 'user', content: 'run the build in the background' },
+      { role: 'assistant', content: [{ type: 'text', text: 'started' }] },
+      {
+        role: 'user',
+        content: '<task-notification> build finished',
+        details: { quickforgeBackgroundCommand: { taskId: 'task-1', toolCallId: 'call-1', status: 'completed' } },
+      },
+      { role: 'assistant', content: [{ type: 'text', text: 'build is green' }] },
+    ]
+    decorateMessages({
+      panel: panel as unknown as HTMLElement,
+      getMessages: () => messages as never,
+      messageIndexOffset: 10,
+      isStreaming: () => false,
+      onCopyAnswer: vi.fn(),
+      onRollbackFromMessage: vi.fn(),
+      onForkFromMessage: vi.fn(),
+      onRetryFromMessage: vi.fn(),
+    })
+
+    // 行枚举与消息投影必须一一对应：回调行在两边都在，否则后面每行都会配错。
+    expect(vi.mocked(decorateProcessBlocks).mock.calls.at(-1)?.[1]).toEqual([user, before, notice, after])
+    expect(notice.querySelector('.quickforge-message-actions')).toBeNull()
+    // 两轮各自都有「本轮最终回复」的动作（回调行把轮次切开）。
+    expect(before.querySelector('button[data-quickforge-action="copy"]')).not.toBeNull()
+    expect(after.querySelector('button[data-quickforge-action="copy"]')).not.toBeNull()
+  })
+
   it('only shows actions on the final assistant message of each completed turn', () => {
     const indexes = assistantActionDisplayIndexes([
       { role: 'user' },

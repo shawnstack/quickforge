@@ -10,6 +10,8 @@ import { CompactionMessage } from './CompactionMessage'
 import { isCompactionMessage } from './compaction-message'
 import { BotHeartbeatMessage } from './BotHeartbeatMessage'
 import { isBotHeartbeatMessage } from './bot-heartbeat-message'
+import { BackgroundCommandNotice } from './BackgroundCommandNotice'
+import { backgroundCommandNoticeDetailsOf } from './background-command-notice'
 import { isBackgroundCommandMessage } from '../conversation-message-visibility'
 import { ContextCompactionStatusRow } from './ContextCompactionStatusRow'
 import { AssistantWaitingBubble } from './AssistantWaitingBubble'
@@ -25,6 +27,10 @@ import type { ServerAgentCompactionNotice } from '@/lib/server-agent'
  *   collected into a `toolCallId → result` map and inlined into the assistant
  *   message that issued the tool call.
  * - `user` / `user-with-attachments` render as `UserMessage`.
+ * - 后台命令回调（`details.quickforgeBackgroundCommand`）同为 `user` 角色，渲染成
+ *   `BackgroundCommandNotice` 那行系统提示；它带 `.qf-user-message`，因此和心跳行
+ *   一样是过程折叠的轮次边界（装饰层按 `data-quickforge-background-command` 提前返回，
+ *   不给它挂动作）。
  * - `assistant` renders as `AssistantMessage`. Pending tool calls stay
  *   rendered in the list — before, during and after `message_end` — so a
  *   long-running tool row (spinner) keeps its DOM node across the streaming
@@ -103,7 +109,8 @@ export function MessageList({ messages, messageIndexOffset = 0, tools, pendingTo
     const elements = listRef.current?.querySelectorAll<HTMLElement>(':scope > .qf-user-message, :scope > .qf-assistant-message')
     let ordinal = 0
     messages.forEach((message, index) => {
-      if (isBackgroundCommandMessage(message)) return
+      // 后台命令回调行也是消息行（带 `.qf-user-message`，是过程折叠的轮次边界），
+      // 照常参与绝对下标配对；它不出现在动作行里，是因为装饰层按标记提前返回。
       if (message.role !== 'user' && message.role !== 'user-with-attachments' && message.role !== 'assistant') return
       const element = elements?.[ordinal++]
       if (!element) return
@@ -165,6 +172,17 @@ export function MessageList({ messages, messageIndexOffset = 0, tools, pendingTo
     // 而那些字用户从来没打过（见 server/bot-runner.mjs）。
     if (isBotHeartbeatMessage(message)) {
       return <BotHeartbeatMessage key={key} message={message} />
+    }
+    // 后台命令回调同样是 user 角色、同样不是用户打的字：分派给系统提示行。
+    if (isBackgroundCommandMessage(message)) {
+      const toolCallId = backgroundCommandNoticeDetailsOf(message)?.toolCallId
+      return (
+        <BackgroundCommandNotice
+          key={key}
+          message={message}
+          toolResult={toolCallId ? toolResultsById.get(toolCallId) : undefined}
+        />
+      )
     }
     if (message.role === 'user' || message.role === 'user-with-attachments') {
       return <UserMessage key={key} message={message} />

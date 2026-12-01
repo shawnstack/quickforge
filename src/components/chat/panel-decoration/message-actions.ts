@@ -485,10 +485,11 @@ export function decorateMessages(deps: MessageDecorationDeps) {
   } = deps
 
   const messagesSnapshot = getMessages()
+  // 后台命令回调行同样占一行（`.qf-user-message`）且是过程折叠的轮次边界，必须留在
+  // 这里与 DOM 行一一配对；它不给动作，由下方 `backgroundCommandMessage` 提前返回。
   const displayEntries = messagesSnapshot
     .map((message, index) => ({ message, index: index + messageIndexOffset }))
     .filter(({ message }) => {
-      if (isBackgroundCommandMessage(message)) return false
       return message.role === 'user' || message.role === 'user-with-attachments' || message.role === 'assistant'
     })
 
@@ -500,6 +501,9 @@ export function decorateMessages(deps: MessageDecorationDeps) {
 
   const lastUserDisplayIndex = (() => {
     for (let i = displayEntries.length - 1; i >= 0; i--) {
+      // 后台命令回调不是用户输入：它可以是本会话最后一条非 assistant 消息，但
+      // 「最后一条用户消息」不能落到它头上（重试/回滚会指错轮）。
+      if (isBackgroundCommandMessage(displayEntries[i].message)) continue
       if (displayEntries[i].message.role !== 'assistant') return i
     }
     return -1
@@ -600,6 +604,8 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     const compactionMessage = isCompactionMessage(rawMessage)
     // 心跳唤醒同样不是用户输入：不给编辑/回滚/重试，这一行只自带展开。
     const botHeartbeatMessage = isBotHeartbeatMessage(rawMessage)
+    // 后台命令回调是服务端写进来的内部轮次：同样只当轮次边界与下标锚点，不给动作。
+    const backgroundCommandMessage = isBackgroundCommandMessage(rawMessage)
     if (!entry) return
     // 就地编辑中的行保持原样：不要重建动作行或重写 dataset key，
     // 否则用户正在输入的编辑框会被装饰层冲掉。
@@ -630,7 +636,7 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     element.dataset[DECORATED_KEY_FLAG] = decorationKey
     // Keep the user-message host as a process-turn boundary and index anchor.
     // Its divider is synced below even when there is no assistant in this run.
-    if (internalGoalMessage || compactionMessage || botHeartbeatMessage) {
+    if (internalGoalMessage || compactionMessage || botHeartbeatMessage || backgroundCommandMessage) {
       element.querySelector('.quickforge-message-actions')?.remove()
       return
     }

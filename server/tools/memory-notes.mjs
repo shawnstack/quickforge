@@ -126,12 +126,27 @@ export async function toolListMemoryNotes(params = {}) {
   }
 }
 
-export async function toolReadMemoryNote(params = {}) {
+export async function toolReadMemoryNote(params = {}, options = {}) {
   const scope = normalizeScope(params.scope)
   const name = String(params.name ?? '').trim()
+  // `dataDir` 只给测试用：生产调用方不传，两个读取函数就落到默认目录。
+  const noteOptions = options.dataDir ? { dataDir: options.dataDir } : {}
   const note = scope === 'experience'
-    ? await readExperience({}, name)
-    : await readWorkingMemoryNote({}, name)
+    ? await readExperience(noteOptions, name)
+    : await readWorkingMemoryNote(noteOptions, name)
+  // 使用计数是旁路：存储没初始化、表缺失都不该让「读一篇经验」失败。
+  // 用 note.name（规范化后的真名）记账，避免 `foo` 和 `foo.md` 记成两行。
+  //
+  // 动态加载而不是顶层 import：笔记是纯文件，读它不该因为「SQLite 那份依赖链
+  // 在当前进程里加载不了」（例如只 mock 了部分 logger 的调用方）而整个模块起不来。
+  if (scope === 'experience' && options.countUsage !== false) {
+    try {
+      const { createExperienceUsageRepository } = await import('../sqlite/experience-usage-repository.mjs')
+      createExperienceUsageRepository().recordRead(note.name)
+    } catch {
+      // 记账失败就算了，读到的内容才是调用方要的。
+    }
+  }
   return {
     content: note.content,
     details: {

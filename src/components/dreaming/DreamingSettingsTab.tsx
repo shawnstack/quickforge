@@ -695,6 +695,14 @@ export function DreamingSettingsTab() {
                       <span className="text-xs text-muted-foreground">
                         {t('dreamingExperienceMeta', { chars: entry.chars, when: formatDreamingTimestamp(entry.updatedAt) })}
                       </span>
+                      <span className="text-xs text-muted-foreground">
+                        {(entry.readCount ?? 0) > 0
+                          ? t('dreamingExperienceUsage', {
+                            count: entry.readCount ?? 0,
+                            when: formatDreamingTimestamp(entry.lastReadAt ?? entry.updatedAt),
+                          })
+                          : t('dreamingExperienceNeverUsed')}
+                      </span>
                     </div>
                     <div className="quickforge-settings-list-item-actions">
                       <Button

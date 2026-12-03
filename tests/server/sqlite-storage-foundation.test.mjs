@@ -149,9 +149,11 @@ describe('SQLite storage foundation', () => {
     expect(rowsAfter).toEqual(SQLITE_MIGRATIONS.map((migration) => ({ version: migration.version, name: migration.name })))
 
     // Exactly the tables the migration list leaves behind: the run log, the
-    // session store and the per-feature lock/state tables.
+    // experience usage counters, the session store and the per-feature
+    // lock/state tables.
     expect(tables.map((row) => row.name)).toEqual([
       'dreaming_runs',
+      'experience_reads',
       'lan_access_maintenance_lock',
       'lan_access_state',
       'lan_access_tokens',

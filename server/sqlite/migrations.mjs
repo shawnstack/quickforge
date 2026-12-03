@@ -290,6 +290,27 @@ export const SQLITE_MIGRATIONS = Object.freeze([
         WHERE json_extract(message_json, '$.role') IN ('user', 'user-with-attachments')`)
     },
   }),
+  Object.freeze({
+    version: BASELINE_VERSION + 3,
+    name: 'experience_reads',
+    up(database) {
+      // 一条经验一行：读过几次、最后一次读取是哪个时刻。
+      //
+      // 存聚合而不是逐次追加：唯一的消费者是设置页列表（「用过几次 · 上次什么时候」），
+      // 没人需要逐次历史，而追加写会跟着使用次数无限增长。
+      //
+      // 写入方只有 `read_memory_note`（scope = "experience"），也就是
+      // `toolReadMemoryNote`。v18 曾经有过一张 `dreaming_note_stats`
+      // （recall_count / last_recalled_at），v20 因为「已无写入方」被删掉；这张表
+      // 的写入挂在读取工具本身上，只要工具还在就永远有写入方。整理员的读取不计入
+      // （见 dreaming/curator.mjs），那是维护而不是使用。
+      database.exec(`CREATE TABLE IF NOT EXISTS experience_reads (
+        name TEXT PRIMARY KEY CHECK (length(trim(name)) > 0),
+        read_count INTEGER NOT NULL CHECK (read_count > 0),
+        last_read_at INTEGER NOT NULL CHECK (last_read_at >= 0)
+      )`)
+    },
+  }),
 ])
 
 function readUserVersion(database) {

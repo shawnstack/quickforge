@@ -110,6 +110,10 @@ export type DreamingExperience = {
   candidateSkill: boolean
   chars: number
   updatedAt: number
+  /** How many times a session opened this file. 0 = never read since tracking started. */
+  readCount?: number
+  /** Epoch ms of the last read, or null when it was never opened. */
+  lastReadAt?: number | null
 }
 
 export type DreamingModelOption = {

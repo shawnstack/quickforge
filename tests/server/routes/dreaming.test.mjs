@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeSqliteStorage, initializeSqliteStorage } from '../../../server/sqlite/database.mjs'
 import { handleDreamingApi } from '../../../server/routes/dreaming.mjs'
 import { createDreamingRepository } from '../../../server/sqlite/dreaming-repository.mjs'
+import { createExperienceUsageRepository } from '../../../server/sqlite/experience-usage-repository.mjs'
 import { normalizeDreamingSettings } from '../../../server/dreaming/settings.mjs'
 
 // The settings module writes the real `settings` store, which resolves its path
@@ -147,6 +148,24 @@ describe('GET /api/dreaming/experiences', () => {
     expect(json.experiences).toHaveLength(1)
     expect(json.index).toContain('- 一 —— 某天')
     expect(json.archived).toBe(0)
+    // 没读过也要显式给 0 / null：界面靠这两个值区分「没用过」和「还没开始记」。
+    expect(json.experiences[0]).toMatchObject({ readCount: 0, lastReadAt: null })
+  })
+
+  it('reports how often each experience was opened and when', async () => {
+    experiencesState.entries = [
+      { name: '一.md', title: '一', whenToUse: '某天', candidateSkill: false, chars: 10, updatedAt: 1 },
+      { name: '二.md', title: '二', whenToUse: '另一天', candidateSkill: false, chars: 10, updatedAt: 2 },
+    ]
+    const repository = createExperienceUsageRepository()
+    repository.recordRead('一.md', 1_700_000_000_000)
+    repository.recordRead('一.md', 1_700_000_100_000)
+
+    const { json } = await call('GET', '/api/dreaming/experiences')
+    expect(json.experiences.find((entry) => entry.name === '一.md'))
+      .toMatchObject({ readCount: 2, lastReadAt: 1_700_000_100_000 })
+    expect(json.experiences.find((entry) => entry.name === '二.md'))
+      .toMatchObject({ readCount: 0, lastReadAt: null })
   })
 })
 

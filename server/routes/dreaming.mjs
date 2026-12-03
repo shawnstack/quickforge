@@ -6,6 +6,7 @@ import { restoreMemorySnapshot } from '../dreaming/snapshot.mjs'
 import { listModelCatalog, modelReferenceFromSnapshot, resolveModelBinding } from '../model-catalog.mjs'
 import { readGlobalMemory } from '../global-memory.mjs'
 import { listArchivedExperiences, listExperiences, openExperience, openExperiencesFolder, readExperienceIndex } from '../experiences.mjs'
+import { createExperienceUsageRepository } from '../sqlite/experience-usage-repository.mjs'
 import { logger } from '../utils/logger.mjs'
 
 const MAX_DREAMING_REQUEST_BYTES = 32 * 1024
@@ -169,8 +170,22 @@ export async function handleDreamingApi(req, res, url, options = {}) {
         listExperiences(),
         readExperienceIndex(),
       ])
+      // 使用计数是旁路：存储没初始化时列表照常返回，只是每条都显示「还没被打开过」。
+      let usage = new Map()
+      try {
+        usage = createExperienceUsageRepository().listUsage()
+      } catch {
+        // 忽略：统计缺失不影响这个页面本来要读的内容。
+      }
       sendJson(res, 200, {
-        experiences,
+        experiences: experiences.map((entry) => {
+          const seen = usage.get(entry.name)
+          return {
+            ...entry,
+            readCount: seen?.readCount ?? 0,
+            lastReadAt: seen?.lastReadAt ?? null,
+          }
+        }),
         index: index.markdown,
         archived: (await listArchivedExperiences().catch(() => [])).length,
       })

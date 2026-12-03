@@ -146,3 +146,30 @@ describe('Dreaming experience library pager', () => {
     expect(rowTitles()).toEqual(EXPERIENCES.slice(0, PAGE_SIZE).map((entry) => entry.name))
   })
 })
+
+describe('Dreaming experience usage line', () => {
+  const entries = [
+    { name: 'used.md', title: 'used', description: '', general: true, candidateSkill: false, chars: 10, updatedAt: Date.UTC(2024, 0, 1), readCount: 3, lastReadAt: Date.UTC(2024, 0, 5) },
+    { name: 'fresh.md', title: 'fresh', description: '', general: true, candidateSkill: false, chars: 10, updatedAt: Date.UTC(2024, 0, 2), readCount: 0, lastReadAt: null },
+  ]
+
+  it('shows how often each entry was opened, and says so when it never was', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost')
+      if (url.pathname === '/api/dreaming') return response(OVERVIEW)
+      if (url.pathname === '/api/dreaming/runs') return response({ runs: [], page: 1, pageSize: 20, total: 0 })
+      if (url.pathname === '/api/dreaming/experiences') return response({ experiences: entries, index: '', archived: 0 })
+      return response({ ok: true })
+    }))
+    harness.begin()
+    render()
+    harness.effects.forEach((effect) => effect())
+    await vi.waitFor(() => expect(rowTitles()).toHaveLength(2))
+
+    const rendered = render().map((node) => text(node))
+    // 用过的那条带次数；没用过的那条必须明说「还没被打开过」，而不是显示 0 次
+    // （0 次和「统计还没开始」在界面上是两种不同的意思）。
+    expect(rendered.some((value) => value.startsWith('dreamingExperienceUsage:') && value.includes('"count":3'))).toBe(true)
+    expect(rendered).toContain('dreamingExperienceNeverUsed')
+  })
+})

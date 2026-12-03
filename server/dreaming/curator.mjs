@@ -29,7 +29,9 @@ export const CURATOR_TIMEOUT_MS = 10 * 60 * 1000
 
 const CURATOR_HANDLERS = {
   list_memory_notes: toolListMemoryNotes,
-  read_memory_note: toolReadMemoryNote,
+  // 整理员读经验是为了改写和去重，不是「照着某条经验解决了问题」；计进去会把
+  // 每一次整理都算成使用，让设置页上的「用过几次」失去意义。
+  read_memory_note: (params) => toolReadMemoryNote(params, { countUsage: false }),
   write_memory_note: toolWriteMemoryNote,
   move_memory_note: toolMoveMemoryNote,
 }

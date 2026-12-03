@@ -176,7 +176,9 @@ ${escapeXml(instructions.globalMemory.content)}
     parts.push(`
 <experiences>
 The experience library is a shared folder outside this workspace: ${escapeXml(instructions.experiences.displayPath || instructions.experiences.path)}
-Its index is index.md — one file name per line, and the name is that experience's conclusion. When a task looks familiar, read it yourself with list_memory_notes (scope "experience"), then open the ones that fit with read_memory_note.
+Its index is index.md — one file name per line, and the name is that experience's conclusion, so a listing is enough to decide what to open.
+
+Before you start something that looks like you may have solved it before, list it (list_memory_notes, scope "experience") and open the entries whose names fit — a procedure someone already worked out is cheaper than deriving it again. If none fit, go ahead without them; most tasks need nothing here.
 
 An entry ending in （特殊） belongs to one project: replace its file names, paths and commands before reusing it. Entries marked ★ could become an Agent Skill, but that needs a human to say yes.
 </experiences>`)
@@ -191,7 +193,10 @@ An entry ending in （特殊） belongs to one project: replace its file names, 
 Working memory is a shared folder of short notes outside this workspace: ${escapeXml(instructions.workingMemory.displayPath || instructions.workingMemory.path)}
 It and the experience library both live under ~/.quickforge/memory/, next to the user memory file.
 It is shared across every project, not scoped to this one: sessions in other projects see the same folder, so a note that only makes sense here has to name the project it is about.
-Each file is one note, and its file name is the note's summary in one sentence, so listing the folder is the cheapest way to see what is already known. Open only the notes whose names look relevant. Keep the file name free of / \\ : * ? " < > | so the note stays openable everywhere.
+Each file is one note, and its file name is the note's summary in one sentence, so a listing tells you what is already known without opening anything. Keep the file name free of / \\ : * ? " < > | so the note stays openable everywhere.
+
+This folder has two moments, one at each end of a task: look before you start, write when you stop.
+Before you start, list it (list_memory_notes, scope "working") and open the notes whose names look related — one left by an earlier session is cheaper than working the same thing out again. If nothing looks related, do not browse further; most tasks need nothing here.
 
 Reach it with the memory tools, not the workspace ones: list_memory_notes, read_memory_note, write_memory_note, move_memory_note, all with scope "working". read_file / write_file / edit_file cannot reach this folder because it is outside the workspace.
 

@@ -130,7 +130,13 @@ describe('system prompt', () => {
     expect(prompt).toContain('/tmp/qf/working-memory')
     expect(prompt).toContain("its file name is the note's summary in one sentence")
     expect(prompt).toContain('Reach it with the memory tools, not the workspace ones')
-    expect(prompt).toContain('Open only the notes whose names look relevant')
+    // 「干活前看」是这一块唯一的读触发点。只写「列目录最便宜」不足以让它发生：
+    // 模型会把整个目录当成事后备查的资料，等任务做完才想起来。
+    expect(prompt).toContain('look before you start, write when you stop')
+    expect(prompt).toContain('Before you start, list it (list_memory_notes, scope "working")')
+    expect(prompt).toContain('open the notes whose names look related')
+    // 有触发点就必须配一个抑制条件，否则每个小任务都要先翻一遍目录。
+    expect(prompt).toContain('If nothing looks related, do not browse further')
     // The folder is outside the workspace, so the workspace tools cannot reach it
     // and the prompt has to say so — otherwise the model tries read_file.
     expect(prompt).toContain('read_file / write_file / edit_file cannot reach this folder')
@@ -152,6 +158,32 @@ describe('system prompt', () => {
     const prompt = composeSystemPrompt({ workingMemory: null })
     expect(prompt).not.toContain('<working_memory>')
     expect(prompt).not.toContain('Working memory is a shared folder')
+  })
+
+  it('injects the experience library as a pointer plus a "look before you start" cue', () => {
+    const prompt = composeSystemPrompt({
+      experiences: { path: '/tmp/qf/experiences', displayPath: '~/.quickforge/memory/experiences', count: 3 },
+    })
+
+    expect(prompt).toContain('<experiences>')
+    expect(prompt).toContain('~/.quickforge/memory/experiences')
+    // 索引正文不注入：这个块只给指针，付的是「每条消息一次」的固定成本。
+    expect(prompt).toContain("Its index is index.md")
+    expect(prompt).not.toContain('- 构建失败先清 dist 再重新跑')
+    // 经验库和工作记忆同一个时机：动手之前。只写「任务看起来熟悉时自己读」的版本，
+    // 等于把触发点交给模型自己判断熟悉与否，实际等于不触发。
+    expect(prompt).toContain('Before you start something that looks like you may have solved it before')
+    expect(prompt).toContain('list_memory_notes, scope "experience"')
+    // 有触发点就得有抑制条件，否则每个任务都要先翻一遍经验库。
+    expect(prompt).toContain('If none fit, go ahead without them')
+    // 两条标记的说明必须还在：它们是这个块里唯一「别照着做」的信号。
+    expect(prompt).toContain('（特殊）')
+    expect(prompt).toContain('★')
+  })
+
+  it('keeps the experience section out of the prompt when the library is empty', () => {
+    // readExperiencesPrompt() 在没有任何经验时返回 null，整段不该出现。
+    expect(composeSystemPrompt({ experiences: null })).not.toContain('<experiences>')
   })
 
   it('injects the continuity block only when the quickforge-api skill is available', () => {

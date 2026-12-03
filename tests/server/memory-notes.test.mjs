@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EXPERIENCE_INDEX_FILE_NAME,
   buildExperienceIndex,
@@ -18,7 +18,7 @@ import {
   normalizeNoteName,
   noteTitleOfName,
 } from '../../server/note-store.mjs'
-import { describeMovedNote } from '../../server/tools/memory-notes.mjs'
+import { describeMovedNote, toolReadMemoryNote } from '../../server/tools/memory-notes.mjs'
 import {
   listWorkingMemoryNotes,
   moveWorkingMemoryNote,
@@ -34,6 +34,20 @@ import {
  */
 
 let directory
+
+// 记账本身单测在 `experience-usage-repository.test.mjs`；这里只关心「谁触发记账」，
+// 所以把仓库换成记录器，绝不碰真实数据库。
+const recordedReads = vi.hoisted(() => [])
+
+vi.mock('../../server/sqlite/experience-usage-repository.mjs', () => ({
+  createExperienceUsageRepository: () => ({
+    recordRead(name) {
+      recordedReads.push(name)
+      return { name, readAt: Date.now() }
+    },
+    listUsage: () => new Map(),
+  }),
+}))
 
 beforeEach(async () => {
   directory = await mkdtemp(path.join(os.tmpdir(), 'qf-memory-notes-'))
@@ -410,5 +424,33 @@ describe('rename messages', () => {
     expect(stale).toContain('Renamed to "新结论".')
     expect(stale).toContain('cannot be written again')
     expect(stale).toContain('single `title:` line equal to "新结论"')
+  })
+})
+
+describe('experience usage recording', () => {
+  beforeEach(() => {
+    recordedReads.length = 0
+  })
+
+  it('counts a read of an experience', async () => {
+    const name = '读一次经验算一次'
+    await writeExperience(options(), name, EXPERIENCE_BODY(name, '别人说这条能用'))
+    await toolReadMemoryNote({ scope: 'experience', name }, options())
+    // 记的是规范化后的真名，不是调用方传进来的写法（`x` 与 `x.md` 必须是一行）。
+    expect(recordedReads).toEqual([`${name}.md`])
+  })
+
+  it('does not count a working-memory note', async () => {
+    await writeWorkingMemoryNote(options(), '随手记', '# 随手记\n\n内容\n')
+    await toolReadMemoryNote({ scope: 'working', name: '随手记' }, options())
+    expect(recordedReads).toEqual([])
+  })
+
+  it('does not count the curator, whose reads are maintenance', async () => {
+    // 整理员每轮为了去重会打开很多篇；计进去会把「使用」变成「维护」。
+    const name = '整理员不算使用'
+    await writeExperience(options(), name, EXPERIENCE_BODY(name, '去重时打开'))
+    await toolReadMemoryNote({ scope: 'experience', name }, { ...options(), countUsage: false })
+    expect(recordedReads).toEqual([])
   })
 })

@@ -400,7 +400,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 记忆分三块，各管各的：`MEMORY.md` 是用户写的（设置页走 `GET`/`PUT /api/memory`，Agent 走只写的 `manage_global_memory`）；`~/.quickforge/memory/notes/` 是「这件事现在是什么样」的活笔记；`~/.quickforge/memory/experiences/` 是「以后遇到同类问题怎么做」的经验库。三者都是纯 Markdown 文件，互不覆盖，因此不需要标记、不需要保存时重拼。
 - bot 会话的落点不是全局文件：bot 的系统提示注入的是自己工作区根上的 `MEMORY.md`（`buildInstructionsPayload()` 在 `project.kind === 'bot'` 时用它顶掉全局记忆块），所以同一个 `manage_global_memory` 在 bot 会话里写 `<workspaceRoot>/MEMORY.md`（`writeWorkspaceMemory()`，与全局那份共用同一套校验、敏感信息拒收与写锁），其余会话照旧写全局。落点判据只来自会话上下文（`scope` + 项目记录的 `kind`，缺失才按 `projectId` 查一次项目记录），判不出来就抛 `Bot memory file is unavailable for this session.`——**绝不悄悄退回写全局**，那个回退正是 bot 整篇覆盖用户记忆的成因。
 - 读方向同一条规矩（2026-11-16 修）：`readWorkspaceMemoryPrompt()` 返回的是 `{ source, content, enabled }`，**不是裸字符串**——`composeSystemPrompt()` 判 `globalMemory.enabled`，返回字符串时整段 `<memory_policy>` / `<global_user_memory>` 会被跳过（bot 写进自己的记忆、醒来一个字看不到），`?? readGlobalMemoryPrompt()` 那层回退则会让「还没写记忆的 bot」在提示词里看到用户的全局记忆。现在 bot 分支只读自己那份，没有文件就给空文档；普通会话不受影响。
-- 注入策略分三级：`readGlobalMemoryPrompt()` → `<global_user_memory>`（全文）；`readExperiencesPrompt()` → `<experiences>`（**只有扫描生成的索引**，正文按需读）；`readWorkingMemoryPrompt()` → `<working_memory>`（**只有路径和写法规则**，不注入内容）。完整设计见 [记忆体系：工作记忆 + 经验库](../../architecture/memory-system.zh-CN.md)。
+- 注入策略分三级：`readGlobalMemoryPrompt()` → `<global_user_memory>`（全文）；`readExperiencesPrompt()` → `<experiences>`（**只有目录路径 + 一句「索引在哪、什么时候去读」**——索引本体不注入，正文按需 `list_memory_notes` / `read_memory_note`）；`readWorkingMemoryPrompt()` → `<working_memory>`（**只有路径和写法规则**，不注入内容）。完整设计见 [记忆体系：工作记忆 + 经验库](../../architecture/memory-system.zh-CN.md)。
 
 ### note-store.mjs / experiences.mjs — 笔记文件与经验库
 
@@ -413,6 +413,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `index.md` 由 `readExperienceIndex()` 每次读取时扫描目录重建（写入只在内容变化时发生）：一行一条，**只放文件名**；`candidate_skill: true` 的条目前加 `★`，`general: false` 的行尾加 `（特殊）`。去掉 `—— 何时用` 是有意的：文件名本来就是结论句，再抄一遍 `description` 等于为同一句话付两次钱。上限 200 行 / 20000 字符（按最宽的一行算，200 行约 1.4 万字符，所以先撞到的是行数上限），超出的旧条目掉出索引但文件仍在——索引是指针，不是副本。
 - 经验的文件头是 front matter（`title` / `description` / `general` / `candidate_skill`），由 `experienceMetaOf()` 交给 `frontmatter.mjs` 的 `parseFrontmatter()` 解析——那个子集解析器本来就在给 agent profile 用，不引依赖。`general` 缺省 `true`，`candidate_skill` 在代码里与 `general` 做与运算：技能会加载进所有项目，特殊经验不能是候选。
 - `readExperiencesPrompt()` 在没有经验时返回 `null`（不注入空块）。
+- 使用统计在 `sqlite/experience-usage-repository.mjs`：`experience_reads` 一条经验一行（`read_count` / `last_read_at`），由 `read_memory_note`（scope `experience`）读取成功后单行 upsert（计数在 SQL 里 `+1`、时间取 `MAX`，所以并发读不会少算、晚到的旧时间戳也不会盖掉新的）；SQLite 未初始化时静默跳过，绝不让记账失败影响「读一篇经验」。**整理员那一侧显式传 `{ countUsage: false }`**：它每轮为了去重会打开很多篇，那是维护不是使用。`GET /api/dreaming/experiences` 每条带上 `readCount` / `lastReadAt`（没读过是 `0` / `null`），设置页列表显示「用过 N 次 · 上次 X」或「还没被打开过」。
 
 ### dreaming/ — 记忆整理员
 
@@ -440,7 +441,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 设置项保存在 `settings['notes-settings']`（`{ enabled, prompt }`），默认关闭；设置页入口为「设置 → 记忆 → 工作记忆」，与「用户记忆」「记忆整理」同组，导航项带 Beta 徽章。
 - 笔记目录固定为 `~/.quickforge/memory/notes/`，开启时自动创建（`ensureWorkingMemoryDir()`）。一个 `.md` 文件只记一件事，**文件名就是内容的一句话总结**。
 - 读写走四个记忆工具（`list_memory_notes` / `read_memory_note` / `write_memory_note` / `move_memory_note`，`scope=working`），不再用 `run_command`：目录在 workspace 之外，工具把路径锁死在这两个目录里，既不用放宽沙箱，也不用每次审批。
-- 开启时 `buildInstructionsPayload()` 返回 `workingMemory`，`composeSystemPrompt()` 注入 `<working_memory>`：绝对路径 + 少量原则（先列目录挑相关文件、**觉得任务做完时回头检查有没有值得留的东西**、允许什么都不写、文件名=一句话总结、不删只归档、禁存敏感信息）+ 笔记提示词。
+- 开启时 `buildInstructionsPayload()` 返回 `workingMemory`，`composeSystemPrompt()` 注入 `<working_memory>`：绝对路径 + 少量原则（**开工前先 `list_memory_notes` 列目录、只打开名字相关的笔记，都不相关就别继续翻**、**觉得任务做完时回头检查有没有值得留的东西**、允许什么都不写、文件名=一句话总结、不删只归档、禁存敏感信息）+ 笔记提示词。读触发点和写触发点写在同一块里成对出现（`look before you start, write when you stop`）：只有写触发点的版本会让模型把这个目录当成事后备查的档案，永远不会在动手之前想起它。
 - 笔记提示词 `DEFAULT_WORKING_MEMORY_PROMPT` 以 `conversation-compaction.mjs` 的 `COMPACT_SYSTEM_PROMPT` 为底本改写成大白话，只保留少量原则：短句、一个文件一件事、第一行即总结兼文件名、过时的改写或合并；**不给固定小节模板**（避免笔记写成填表）。它是内部契约，设置页既不展示也不接受修改；`settings.json` 里的 `prompt` 仅作为工程师调试口，最大 4000 字符。
 - `GET /api/working-memory` 只返回 `{ enabled, path }`；`PUT /api/working-memory` 只接受 `{ enabled }`，带 `prompt` 或非布尔开关返回 400（提示词不通过设置页泄露）。
 - 设置页的笔记列表是只读的，走两条独立端点：`GET /api/working-memory/notes?page=1&pageSize=20` 返回 `{ notes: [{ name, title, updatedAt }], page, pageSize, total }`（**不含正文**，`listNotePage()` 只 `stat` 不读文件，避免 200 篇笔记被整篇读进内存），`page` 最小 1、`pageSize` 夹在 1–100；`POST /api/working-memory/notes/open`（body `{ name }`）在系统文件管理器里选中该笔记，路径由服务端用 `workingMemoryDir()` + `normalizeNoteName()` 拼出，**不接受客户端传路径**，文件不存在返回 404。
@@ -706,9 +707,9 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 会话工具函数：构建系统提示词、生成会话标题。
 
-### system-prompt.mjs (291 行)
+### system-prompt.mjs (296 行)
 
-合成系统提示词。将基础提示词、workspace 上下文、多来源用户/项目指令（兼容 `~/.claude/CLAUDE.md`、`~/.opencode/AGENTS.md`、项目 `CLAUDE.md` / `AGENTS.md` 等）、Skills 目录和 Subagents 目录组装成完整的系统提示词。基础提示词要求命令在可行时优先通过 `run_command` 的 `run_in_background` 后台运行，并禁止用 shell 语法自行后台化；Subagents 目录会引导主 Agent 在需要文件发现、源码搜索、调用链追踪、测试/文档/wiki 发现或影响面分析时优先委托 `explore` 做只读仓库调研。全局记忆开启时追加 `<memory_policy>` / `<global_user_memory>`（全文）；经验库非空时追加 `<experiences>`（**只放扫描生成的 `index.md`**，并明确说明索引只是指针、要看正文得自己 `read_memory_note`）；工作记忆（beta）开启时在记忆段之后追加 `<working_memory>`（笔记目录 + 使用规则 + 用户可编辑的笔记提示词，**不含笔记内容**），关闭时整段不出现。`kind: 'bot'` 项目的会话（`instructions.botIdentity === true`）在 `<workspace_context>` 之后追加 `<bot_identity>`（常驻 bot 身份 + 用户项目的调研/实现一律 `spawn --project` 派给子会话），**且只在 quickforge-api skill 可用时渲染**——与 `<continuity>` 同一个条件：没有 skill 还写这段话，就是在教模型用不存在的东西；普通项目会话不注入。
+合成系统提示词。将基础提示词、workspace 上下文、多来源用户/项目指令（兼容 `~/.claude/CLAUDE.md`、`~/.opencode/AGENTS.md`、项目 `CLAUDE.md` / `AGENTS.md` 等）、Skills 目录和 Subagents 目录组装成完整的系统提示词。基础提示词要求命令在可行时优先通过 `run_command` 的 `run_in_background` 后台运行，并禁止用 shell 语法自行后台化；Subagents 目录会引导主 Agent 在需要文件发现、源码搜索、调用链追踪、测试/文档/wiki 发现或影响面分析时优先委托 `explore` 做只读仓库调研。全局记忆开启时追加 `<memory_policy>` / `<global_user_memory>`（全文）；经验库非空时追加 `<experiences>`（**只有目录路径 + 一句「索引是 `index.md`、名字就是那条经验的结论」**，索引本体和正文都不注入，并给出「动手前先列一次目录挑名字对得上的、都对不上就别翻」这一对触发点与抑制条件）；工作记忆（beta）开启时在记忆段之后追加 `<working_memory>`（笔记目录 + 使用规则 + 用户可编辑的笔记提示词，**不含笔记内容**，同样成对给出「look before you start, write when you stop」），关闭时整段不出现。`kind: 'bot'` 项目的会话（`instructions.botIdentity === true`）在 `<workspace_context>` 之后追加 `<bot_identity>`（常驻 bot 身份 + 用户项目的调研/实现一律 `spawn --project` 派给子会话），**且只在 quickforge-api skill 可用时渲染**——与 `<continuity>` 同一个条件：没有 skill 还写这段话，就是在教模型用不存在的东西；普通项目会话不注入。
 
 ### project-config.mjs
 

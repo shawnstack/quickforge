@@ -3,14 +3,16 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：后台命令回调消息在对话里显示（2026-12-01）
+## 本轮：记忆提示词补「开工前看」+ 经验库使用统计（2026-12-02）
 
-- 当前目标（已完成）：让 `run_in_background` 的命令退出时服务端回调的那条 `<task-notification>` 消息在对话流里可见。
-- 做法：新增 `surface/BackgroundCommandNotice.tsx` + `surface/background-command-notice.ts`，`MessageList` 分派渲染，`isRenderableMessage` 不再排除它；i18n 5 个状态键。详见 `progress.md` 同日段落。
-- 改动文件：`src/components/chat/surface/BackgroundCommandNotice.tsx`（新）、`src/components/chat/surface/background-command-notice.ts`（新）、`src/components/chat/surface/MessageList.tsx`、`src/components/chat/surface/content-parts.ts`、`src/lib/i18n.ts`、`tests/frontend/background-command-notice.test.ts`（新）、`docs/wiki/src/components/README.md`、`docs/wiki/src/lib/README.md`、`progress.md`、本文件。均**未提交**。
-- 追加（用户报边界问题，已修）：这一行原本刻意不带 `.qf-user-message`，导致过程折叠把回调之后的 assistant 输出并进上一轮。现在它是真正的消息行（带 `.qf-user-message` + `data-message-index`），动作由 `message-actions` 按标记提前返回；`lastUserDisplayIndex` 也跳过它。改动文件追加 `src/components/chat/panel-decoration/message-actions.ts`、`tests/frontend/message-actions.test.ts`、`tests/frontend/process-folding-final-reply.test.ts`。
-- 验证：新增 9 例 + 相关 18 个前端文件 269 例全过；`tsc -b` 通过（24s）；改动文件 eslint 通过；全量测试 32 红 / 6761 绿，红均为既有未落地线（清单见 progress.md）。
-- 下一步：`npm run dev` + `Ctrl+Shift+R`，让模型跑一个 `run_in_background` 的命令，确认对话里出现「后台命令已完成 · 命令 · 退出码 · 耗时」一行，展开能看到服务端原文。若想调整这一行的文案/密度，只动 `BackgroundCommandNotice.tsx` 与那 5 个 i18n 键。
-- 可选项（未做，等用户决定）：后台命令完成时的 toast + 系统通知（监听已有但前端无人消费的 `task-notification` SSE 帧），覆盖「用户已切到别的会话/项目」的场景。
-- blocker：无。工作区另有上一轮遗留的未提交改动（`ConversationTraceView.tsx`、`windowed-messages.ts` 与相关 docs），本轮未触碰。
+- 当前目标（已完成）：①开启工作记忆时提示词要能看出「干活前可以看、干完可以写」，经验库也要在动手前去看；②调用经验库时记录调用时间，据此反馈「这条经验是否需要改进」。
+- ①：`<working_memory>` 用 `look before you start, write when you stop` 点出两个时机 + 开工前 `list_memory_notes` 的动作；`<experiences>` 用 `Before you start something that looks like you may have solved it before…` + 同样的抑制条件（都对不上就别翻）。
+- ②：新表 `experience_reads`（migration 到 schema 22），`read_memory_note`（scope `experience`）读成功后单行 upsert（`read_count + 1`、`last_read_at = MAX`），整理员传 `{ countUsage: false }` 不计；`GET /api/dreaming/experiences` 每条带 `readCount` / `lastReadAt`，设置页经验列表显示「用过 N 次 · 上次 X」或「还没被打开过」。**不做**按次数自动判定该改进（读 0 次可能是没再遇到，现有准则 `unused ≠ wrong` 不变）。
+- 改动文件：`server/system-prompt.mjs`、`server/sqlite/migrations.mjs`、`server/sqlite/experience-usage-repository.mjs`（新）、`server/tools/memory-notes.mjs`、`server/dreaming/curator.mjs`、`server/routes/dreaming.mjs`、`src/components/dreaming/DreamingSettingsTab.tsx`、`src/components/dreaming/dreaming-data.ts`、`src/lib/i18n.ts`、`tests/server/system-prompt.test.mjs`、`tests/server/memory-notes.test.mjs`、`tests/server/experience-usage-repository.test.mjs`（新）、`tests/server/routes/dreaming.test.mjs`、`tests/server/sqlite-storage-foundation.test.mjs`、`tests/server/sqlite-legacy-upgrade.test.mjs`、`tests/frontend/dreaming-experiences-pager.test.ts`、`docs/wiki/README.md`、`docs/wiki/server/README.md`、`docs/wiki/server/routes/README.md`、`docs/wiki/server/tools/README.md`、`docs/wiki/src/components/README.md`、`docs/wiki/src/lib/README.md`、`docs/architecture/memory-system.zh-CN.md`、`progress.md`、本文件。均**未提交**。
+- 验证：定向 10 个文件 128 例全过；`npx tsc -b` 通过；改动文件 eslint 0；`check:wiki` bad=19；全量 `npm run test` 32 红 / 6773 绿 / 2 跳过（红与上一轮基线同名同数，全是既有未落地线；新增 12 例全绿）。三条「删掉就红」实测过（工作记忆 timing 句、经验库触发句、`recordRead` 调用）。
+- 下一步：`npm run dev` → 设置·记忆里开启工作记忆 → 发一条新消息（`refreshSessionRuntime()` 在轮界对账重建提示词）→ 用 quickforge-api 的 `prompt` 命令确认两个块都在；再让模型读一条经验，打开设置·记忆整理的经验列表确认那条显示「用过 1 次 · 上次 …」。
+- 可选项（未做）：99 天没被打开的弱标记；历史调用回填（库里约 378 条痕迹，参数结构不稳，建议做成一次性脚本而不是 migration）。
+- blocker：无。
+
+
 

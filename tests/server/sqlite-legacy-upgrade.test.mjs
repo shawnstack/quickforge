@@ -10,6 +10,7 @@ import { LEGACY_MIGRATIONS } from '../../server/sqlite/legacy-migrations.mjs'
 
 const BASELINE_TABLES = [
   'dreaming_runs',
+  'experience_reads',
   'lan_access_maintenance_lock',
   'lan_access_state',
   'lan_access_tokens',
@@ -118,7 +119,10 @@ describe('legacy SQLite auto-upgrade', () => {
         const state = applySqliteMigrations(database)
         expect(state.userVersion).toBe(LATEST_SCHEMA_VERSION)
         expect(state.legacy).toBe(false)
-        expect(database.prepare('SELECT version, name FROM schema_migrations').all())
+        // 必须显式 ORDER BY version：表和 name 上都有唯一索引，优化器会选那个
+        // 覆盖索引来回答不带 ORDER BY 的查询，返回顺序是名字的字母序。旧的三条
+        // 恰好两种排序一致，换一条名字靠前的迁移就会「顺序不对」。
+        expect(database.prepare('SELECT version, name FROM schema_migrations ORDER BY version').all())
           .toEqual(SQLITE_MIGRATIONS.map((migration) => ({ version: migration.version, name: migration.name })))
         expect(schemaNames(database, 'table')).toEqual(BASELINE_TABLES)
         expect(indexNames(database)).toEqual(BASELINE_INDEXES)

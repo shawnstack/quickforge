@@ -339,6 +339,30 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
     lastEviction = { side, start: evictedFrom, end: evictedTo }
   }
 
+  /**
+   * Trim the window back to its budget while the reader follows the tail.
+   *
+   * The caps used to be enforced by paging only, so a pinned window (one
+   * `loadMore` — including the fill-the-viewport pass) whose right edge was back
+   * at the tail grew by one turn on every new turn while the left edge stayed
+   * put: a 60-turn session ended up mounting all 60 turns, exactly the DOM cost
+   * windowing exists to avoid.
+   *
+   * Only legal here when both facts hold:
+   * - the reader follows the tail, so the viewport sits on the window's right
+   *   edge and whole turns above it can go;
+   * - a viewport has been reported. With none, `trimPagedWindow` treats the
+   *   window as if nothing were on screen and would evict rows under the reader
+   *   — the one thing eviction must never do.
+   */
+  const trimFollowedTail = () => {
+    if (!viewport) return
+    // O(1) gate: once the window is back inside the budget this returns on every
+    // streaming snapshot without walking the window for characters.
+    if (endOrdinal - startOrdinal <= maxTurns) return
+    trimPagedWindow('older')
+  }
+
   const rebuild = () => {
     // Window covers turns [startOrdinal, endOrdinal). If it reaches all the way
     // back to the first turn, include any leading non-user messages (artifacts
@@ -391,9 +415,14 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
         // following. Extending during streaming would otherwise re-render every
         // row of a large window on every token, and moving an early window to the
         // tail would replace the content under the viewport.
-        endOrdinal = wasAtEnd && followTail
+        const followsTail = wasAtEnd && followTail
+        endOrdinal = followsTail
           ? turnCount
           : Math.max(startOrdinal + 1, Math.min(endOrdinal, turnCount))
+        // Following the tail moves the right edge forward on every new turn, so
+        // the window grows unless something trims it back — and nothing did, the
+        // caps were only applied by `loadMore` / `loadNewer`.
+        if (followsTail) trimFollowedTail()
       }
       rebuild()
       return windowMessages

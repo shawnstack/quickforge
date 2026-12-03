@@ -3,16 +3,17 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：记忆提示词补「开工前看」+ 经验库使用统计（2026-12-02）
+## 本轮：窗口翻页 v2 设计定稿 + P1 已提交，重构待执行（2026-12-03）
 
-- 当前目标（已完成）：①开启工作记忆时提示词要能看出「干活前可以看、干完可以写」，经验库也要在动手前去看；②调用经验库时记录调用时间，据此反馈「这条经验是否需要改进」。
-- ①：`<working_memory>` 用 `look before you start, write when you stop` 点出两个时机 + 开工前 `list_memory_notes` 的动作；`<experiences>` 用 `Before you start something that looks like you may have solved it before…` + 同样的抑制条件（都对不上就别翻）。
-- ②：新表 `experience_reads`（migration 到 schema 22），`read_memory_note`（scope `experience`）读成功后单行 upsert（`read_count + 1`、`last_read_at = MAX`），整理员传 `{ countUsage: false }` 不计；`GET /api/dreaming/experiences` 每条带 `readCount` / `lastReadAt`，设置页经验列表显示「用过 N 次 · 上次 X」或「还没被打开过」。**不做**按次数自动判定该改进（读 0 次可能是没再遇到，现有准则 `unused ≠ wrong` 不变）。
-- 改动文件：`server/system-prompt.mjs`、`server/sqlite/migrations.mjs`、`server/sqlite/experience-usage-repository.mjs`（新）、`server/tools/memory-notes.mjs`、`server/dreaming/curator.mjs`、`server/routes/dreaming.mjs`、`src/components/dreaming/DreamingSettingsTab.tsx`、`src/components/dreaming/dreaming-data.ts`、`src/lib/i18n.ts`、`tests/server/system-prompt.test.mjs`、`tests/server/memory-notes.test.mjs`、`tests/server/experience-usage-repository.test.mjs`（新）、`tests/server/routes/dreaming.test.mjs`、`tests/server/sqlite-storage-foundation.test.mjs`、`tests/server/sqlite-legacy-upgrade.test.mjs`、`tests/frontend/dreaming-experiences-pager.test.ts`、`docs/wiki/README.md`、`docs/wiki/server/README.md`、`docs/wiki/server/routes/README.md`、`docs/wiki/server/tools/README.md`、`docs/wiki/src/components/README.md`、`docs/wiki/src/lib/README.md`、`docs/architecture/memory-system.zh-CN.md`、`progress.md`、本文件。已提交并推送（`bba72976`）。
-- 验证：定向 10 个文件 128 例全过；`npx tsc -b` 通过；改动文件 eslint 0；`check:wiki` bad=19；全量 `npm run test` 32 红 / 6773 绿 / 2 跳过（红与上一轮基线同名同数，全是既有未落地线；新增 12 例全绿）。三条「删掉就红」实测过（工作记忆 timing 句、经验库触发句、`recordRead` 调用）。
-- 下一步：`npm run dev` → 设置·记忆里开启工作记忆 → 发一条新消息（`refreshSessionRuntime()` 在轮界对账重建提示词）→ 用 quickforge-api 的 `prompt` 命令确认两个块都在；再让模型读一条经验，打开设置·记忆整理的经验列表确认那条显示「用过 1 次 · 上次 …」。
-- 可选项（未做）：99 天没被打开的弱标记；历史调用回填（库里约 378 条痕迹，参数结构不稳，建议做成一次性脚本而不是 migration）。
+> **压缩上下文后从这里接**：读 `docs/design/chat-window-redesign.html`（v2 定稿设计）→ `docs/design/chat-window-redesign-plan.md`（五步执行清单 + 硬规则 + 测试判据）→ 直接开工，不用再问设计。
+
+- 当前目标：把对话渲染窗口重构成「像素目标 + 轮粒度」的 reducer 模型，修掉「对话多时往上翻一页就自动连翻加载」。设计已定稿并经用户确认；**本轮只做设计 + 提交，未动实现代码**。
+- 状态：`docs/design/chat-window-redesign.html`（v2，含 5 张图与 v1→v2 修正记录）、`docs/design/chat-window-redesign-plan.md`（执行清单）已写入并提交。上一版 `chat-window-paging-review.html` 是 v1 视角的评审图，**已过时，别照着做**。
+- 上一轮已完成的 P1（`trimFollowedTail` + 提交后重报 viewport）：已提交。它是止血性质，会被 v2 第 3/5 步整体取代——v2 删掉 `pinned` 之后 `trimFollowedTail` 并入 `trim`。
+- v2 的三条硬规则（违反就白做）：①扩页原子性（`protected` 不可裁）②裁剪只用真实高度、不许估算 ③余量用 O(1) 标量算。设计文档里有反面图。
+- 参数：`maxScreens = 3`（用户未最终拍板，先按 3，改动只需一个常量）、扩页粒度 8 轮、滚动中最多 3 pass、首屏不限 pass。
+- 五步顺序与验收见 plan；**第 3、4 步必须同批发布**（只改一边会留下混合态）。
+- 已知红：`chat-surface-fill-guard` 5 条（布局盒唤醒线），是本次重构的直接产物，必须转绿，不许带红上线。
+- 风险：装饰层（`data-window-start` / `getMessageAt` / `messageIndexOffset`）耦合按「引用清零」估会少一半工作量。
 - blocker：无。
-
-
 

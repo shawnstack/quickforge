@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>对话窗口：像素目标 + 轮粒度的窗口 reducer（v2）</title>
+<style>
+  :root {
+    --ink:#1f2937; --muted:#6b7280; --line:#cbd5e1; --box:#f8fafc;
+    --good:#047857; --good-bg:#ecfdf5; --good-br:#a7f3d0;
+    --bad:#b91c1c; --bad-bg:#fef2f2; --bad-br:#fca5a5;
+    --warn:#b45309; --warn-bg:#fffbeb; --warn-br:#fde68a;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:44px 32px 80px; background:#fff; color:var(--ink);
+    font-family: system-ui,"Segoe UI","Microsoft YaHei",sans-serif; line-height:1.65; }
+  .wrap { max-width:1240px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 8px; }
+  .lede { color:var(--muted); font-size:14px; margin:0 0 8px; }
+  h2 { font-size:17px; margin:46px 0 6px; padding-top:10px; border-top:1px solid #eef2f7; }
+  h3 { font-size:14px; margin:22px 0 8px; }
+  p, li { font-size:13.5px; }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 14px; }
+  figure { margin:0; }
+  svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:12.5px; margin-top:10px; }
+  code { font-family: ui-monospace,Consolas,monospace; font-size:12.5px; background:#f1f5f9; padding:1px 5px; border-radius:4px; }
+  pre { margin:12px 0 0; padding:14px 16px; background:#0f172a; color:#e2e8f0; border-radius:10px;
+    font-family: ui-monospace,Consolas,monospace; font-size:12.5px; line-height:1.7; overflow-x:auto; }
+  pre .c { color:#94a3b8; }
+  pre .k { color:#7dd3fc; }
+  table { border-collapse:collapse; width:100%; margin:12px 0 0; font-size:13px; }
+  th, td { border:1px solid #e2e8f0; padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:#f8fafc; font-weight:600; font-size:12.5px; color:#334155; }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); margin-top:14px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:14px 16px; background:var(--box); }
+  .card h3 { margin:0 0 8px; font-size:13.5px; }
+  .card p,.card li { font-size:13px; color:#374151; margin:0; }
+  .card ul { margin:6px 0 0; padding-left:18px; }
+  .rule { border-left:3px solid var(--good); background:var(--good-bg); padding:11px 15px; border-radius:0 8px 8px 0; margin:14px 0 0; }
+  .rule p { margin:0; font-size:13px; color:#065f46; }
+  .redline { border-left:3px solid var(--bad); background:var(--bad-bg); padding:11px 15px; border-radius:0 8px 8px 0; margin:14px 0 0; }
+  .redline p { margin:0; font-size:13px; color:#7f1d1d; }
+  .tag { display:inline-block; font-size:11.5px; padding:1px 7px; border-radius:999px; margin-right:6px; vertical-align:1px; }
+  .tag.g { background:var(--good-bg); color:var(--good); border:1px solid var(--good-br); }
+  .tag.b { background:var(--bad-bg); color:var(--bad); border:1px solid var(--bad-br); }
+  .tag.w { background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-br); }
+  .tag.n { background:#f1f5f9; color:#475569; border:1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>对话窗口：像素目标 + 轮粒度（v2）</h1>
+<p class="lede">v1 把「估算高度」放进了控制回路，这是结构性错误。v2 整个拆掉估算器：目标用像素，操作粒度用轮，窗口由一个纯 reducer 维护，裁剪只用真实测量值。</p>
+
+<h2>1. v1 错在哪</h2>
+<p class="sub">自审发现两处会让设计失效的问题，根源是同一个。</p>
+<table>
+  <tr><th style="width:26%">v1 的做法</th><th style="width:38%">后果</th><th>根源</th></tr>
+  <tr><td>用「已挂载轮的平均高度」外推未挂载轮</td><td>窗口挂什么由估算决定，估算又依赖窗口挂什么 → 反馈回路，窗口震荡</td><td rowspan="2"><strong>估算进了控制回路</strong></td></tr>
+  <tr><td>超预算时从远端裁整轮</td><td>刚扩进来的一轮可能立刻被裁掉 → 扩了等于没扩 → 每次 commit 重建 DOM</td></tr>
+</table>
+<div class="redline">
+  <p><strong>v1 的自我美化</strong>：我写「估算只进决策、不进布局，所以安全」。但「决策」本身就是控制回路的一部分，估算进决策 = 进回路。震荡不是实现 bug，是设计缺陷。</p>
+</div>
+
+<h2>2. 一条总原则</h2>
+<div class="rule">
+  <p><strong>目标用像素，操作粒度用轮。</strong>旧设计的错误不是「用了轮」，而是把轮当成了目标 —— 于是「一页」到底是多高，没有任何一层知道。<br>
+  v2 里「轮」只出现在两个地方：切片的边界、一次扩几轮。所有「够不够」的判断都用像素。</p>
+</div>
+<p style="margin-top:12px;font-size:13px;color:#475569">推论：<strong>不需要估算高度。</strong>因为不再问「还要扩几轮才能到一屏」，而是「扩 8 轮、测、不够再扩」。扩多少不需要预测，测了才知道 —— 这就是估算器被整个删掉的原因。</p>
+
+<h2>3. 四层，窗口层是一个纯 reducer</h2>
+
+<figure>
+<svg viewBox="0 0 1200 620" role="img" aria-label="v2 四层与调节回路">
+  <defs>
+    <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#047857"/>
+    </marker>
+  </defs>
+
+  <rect x="60" y="36" width="180" height="80" rx="9" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="150" y="64" text-anchor="middle" font-size="13" font-weight="600">数据层</text>
+  <text x="150" y="84" text-anchor="middle" font-size="11" fill="#64748b">messages（不变）</text>
+  <text x="150" y="102" text-anchor="middle" font-size="11" fill="#64748b">全量在内存</text>
+  <rect x="270" y="36" width="470" height="80" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="286" y="62" font-size="12.5">首屏尾部 200 条 + 空闲全量替换，本次不动</text>
+  <text x="286" y="84" font-size="12.5" fill="#64748b">窗口层只读它，不拥有它</text>
+  <text x="286" y="106" font-size="12.5" fill="#64748b">数据层逐出是独立 feature</text>
+
+  <rect x="60" y="140" width="180" height="116" rx="9" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="150" y="170" text-anchor="middle" font-size="13" font-weight="600" fill="#047857">窗口层</text>
+  <text x="150" y="190" text-anchor="middle" font-size="11" fill="#047857">windowReducer()</text>
+  <text x="150" y="210" text-anchor="middle" font-size="11" fill="#047857">纯函数 · 无估算</text>
+  <text x="150" y="232" text-anchor="middle" font-size="11" fill="#047857">4 个 action</text>
+  <rect x="270" y="140" width="470" height="116" rx="9" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="286" y="166" font-size="12.5" font-weight="600">state：{ startOrdinal, endOrdinal, protected[] }</text>
+  <text x="286" y="188" font-size="12.5">expand(side)　向外扩固定 8 轮，并把新区间记入 protected</text>
+  <text x="286" y="210" font-size="12.5">trim(measured, viewport, budget)　用<strong>真实高度</strong>裁到预算，跳过 protected</text>
+  <text x="286" y="232" font-size="12.5">focus(ordinal) / reset()　跳转与回尾</text>
+  <text x="286" y="252" font-size="12.5" fill="#065f46">没有「页」、没有 pinned、没有「一屏等于几轮」</text>
+
+  <rect x="60" y="280" width="180" height="140" rx="9" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="150" y="310" text-anchor="middle" font-size="13" font-weight="600" fill="#047857">宿主层</text>
+  <text x="150" y="330" text-anchor="middle" font-size="11" fill="#047857">ChatSurface</text>
+  <text x="150" y="352" text-anchor="middle" font-size="11" fill="#047857">循环 + 事务</text>
+  <rect x="270" y="280" width="470" height="140" rx="9" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="286" y="306" font-size="12.5" font-weight="600">循环：扩 8 轮 → commit → 测余量 → 不够再扩（有上限）</text>
+  <text x="286" y="328" font-size="12.5">事务：capture 锚点 → mutate → commit → 恢复 → clamp 就回滚</text>
+  <text x="286" y="350" font-size="12.5" fill="#065f46">余量用 scrollHeight / scrollTop / clientHeight 三个标量算，O(1)</text>
+  <text x="286" y="372" font-size="12.5" fill="#065f46">逐行 rect 只在「确定要扩或要裁」时测一次</text>
+  <text x="286" y="394" font-size="12.5" fill="#065f46">首屏不分帧（无锚点约束）；滚动中每次最多 3 轮循环</text>
+
+  <rect x="60" y="444" width="180" height="110" rx="9" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="150" y="474" text-anchor="middle" font-size="13" font-weight="600">写入层</text>
+  <text x="150" y="494" text-anchor="middle" font-size="11" fill="#64748b">scroll-owner</text>
+  <text x="150" y="514" text-anchor="middle" font-size="11" fill="#64748b">+ lastWrite</text>
+  <rect x="270" y="444" width="470" height="110" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="286" y="470" font-size="12.5">scrollTop 唯一写者：anchor / tail / hold（语义不动）</text>
+  <text x="286" y="492" font-size="12.5" font-weight="600">新增：写入时记 lastWrite，一次性消费，一帧后失效</text>
+  <text x="286" y="514" font-size="12.5" fill="#64748b">「一次性」是必须的：补偿被 clamp 时不派发 scroll 事件，</text>
+  <text x="286" y="536" font-size="12.5" fill="#64748b">标记会残留；用户恰好滚回同值就会被误吞一次补页</text>
+
+  <line x1="150" y1="116" x2="150" y2="138" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#b1)"/>
+  <line x1="150" y1="256" x2="150" y2="278" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#b1)"/>
+  <line x1="150" y1="420" x2="150" y2="442" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#b1)"/>
+
+  <path d="M760,498 C830,498 830,198 762,198" fill="none" stroke="#047857" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b2)"/>
+  <text x="806" y="348" font-size="11.5" fill="#047857" transform="rotate(90 806 348)" text-anchor="middle">余量(px) → 决定还扩不扩</text>
+
+  <rect x="880" y="140" width="290" height="140" rx="9" fill="#fff" stroke="#cbd5e1"/>
+  <text x="896" y="164" font-size="12" font-weight="700" fill="#334155">为什么没有估算器</text>
+  <text x="896" y="186" font-size="11.5" fill="#475569">不再问「还要扩几轮才够一屏」，</text>
+  <text x="896" y="204" font-size="11.5" fill="#475569">而是「扩 8 轮 → 测 → 不够再扩」。</text>
+  <text x="896" y="226" font-size="11.5" fill="#475569">扩多少不需要预测，测了才知道。</text>
+  <text x="896" y="248" font-size="11.5" fill="#475569">v1 的震荡、滞回参数、基准漂移</text>
+  <text x="896" y="266" font-size="11.5" fill="#475569">随之整块消失。</text>
+
+  <rect x="880" y="300" width="290" height="150" rx="9" fill="#fff" stroke="#cbd5e1"/>
+  <text x="896" y="324" font-size="12" font-weight="700" fill="#334155">为什么 reducer 而不是「f(输入)」</text>
+  <text x="896" y="346" font-size="11.5" fill="#475569">v1 想让窗口成为输入的纯函数，</text>
+  <text x="896" y="364" font-size="11.5" fill="#475569">结果必须引入估算才能算出来。</text>
+  <text x="896" y="386" font-size="11.5" fill="#475569">reducer 保留纯函数性（可单测、无</text>
+  <text x="896" y="404" font-size="11.5" fill="#475569">副作用），又不需要预测：状态是</text>
+  <text x="896" y="422" font-size="11.5" fill="#475569">「已经扩到哪」，不是「应该扩到哪」。</text>
+  <text x="896" y="442" font-size="11.5" fill="#475569">这是 v2 相对 v1 最本质的一处改动。</text>
+</svg>
+<figcaption>四层。窗口层从「计算窗口」变成「按事件演进窗口」，代价是状态留在 reducer 里，收益是不需要任何预测。</figcaption>
+</figure>
+
+<h2>4. 窗口几何：预算 3 屏</h2>
+
+<figure>
+<svg viewBox="0 0 1200 420" role="img" aria-label="窗口几何">
+  <text x="60" y="32" font-size="13" font-weight="600" fill="#334155">情形 A：读者停在历史里</text>
+  <rect x="60" y="50" width="200" height="78" rx="6" fill="#ecfdf5" stroke="#047857"/>
+  <text x="160" y="82" text-anchor="middle" font-size="12" fill="#047857">上缓冲 ≥ 1 屏</text>
+  <text x="160" y="102" text-anchor="middle" font-size="11" fill="#047857">由「扩→测→再扩」得到</text>
+  <rect x="264" y="50" width="200" height="78" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="364" y="82" text-anchor="middle" font-size="12" fill="#075985">视口 1 屏</text>
+  <text x="364" y="102" text-anchor="middle" font-size="11" fill="#075985">这些轮永不裁</text>
+  <rect x="468" y="50" width="200" height="78" rx="6" fill="#ecfdf5" stroke="#047857"/>
+  <text x="568" y="82" text-anchor="middle" font-size="12" fill="#047857">下缓冲 ≥ 1 屏</text>
+  <text x="568" y="102" text-anchor="middle" font-size="11" fill="#047857">同上</text>
+  <rect x="672" y="50" width="180" height="78" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+  <text x="762" y="82" text-anchor="middle" font-size="12" fill="#64748b">未挂载</text>
+  <text x="762" y="102" text-anchor="middle" font-size="11" fill="#64748b">更旧 / 更新</text>
+  <line x1="60" y1="38" x2="660" y2="38" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="360" y="30" text-anchor="middle" font-size="11.5" fill="#475569">总预算 = 3 屏</text>
+  <text x="60" y="152" font-size="11.5" fill="#6b7280">超预算时从离视口更远的一侧裁整轮；视口内的轮、以及本次刚扩进来的轮，都不参与裁剪。</text>
+
+  <text x="60" y="216" font-size="13" font-weight="600" fill="#334155">情形 B：读者贴在底部</text>
+  <rect x="60" y="234" width="200" height="78" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+  <text x="160" y="266" text-anchor="middle" font-size="12" fill="#64748b">更旧（未挂载）</text>
+  <text x="160" y="286" text-anchor="middle" font-size="11" fill="#64748b">滚到顶才扩</text>
+  <rect x="264" y="234" width="200" height="78" rx="6" fill="#ecfdf5" stroke="#047857"/>
+  <text x="364" y="266" text-anchor="middle" font-size="12" fill="#047857">上缓冲 2 屏</text>
+  <text x="364" y="286" text-anchor="middle" font-size="11" fill="#047857">预算全给上侧</text>
+  <rect x="468" y="234" width="200" height="78" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="568" y="266" text-anchor="middle" font-size="12" fill="#075985">视口（贴底）</text>
+  <text x="568" y="286" text-anchor="middle" font-size="11" fill="#075985">下侧没有余量</text>
+  <rect x="672" y="234" width="180" height="78" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+  <text x="762" y="266" text-anchor="middle" font-size="12" fill="#64748b">没有更新内容</text>
+  <text x="762" y="286" text-anchor="middle" font-size="11" fill="#64748b">endOrdinal = turnCount</text>
+  <text x="60" y="342" font-size="11.5" fill="#6b7280">「贴底」不是状态位，是「视口下边缘 = 内容下边缘」这个几何事实。预算分配由它推出，不需要 pinned。</text>
+  <text x="60" y="364" font-size="11.5" fill="#6b7280">isFollowing 只决定「新消息到达时要不要把视口带下去」，不参与窗口演进。</text>
+</svg>
+<figcaption>预算永远是 3 屏，区别只是这 3 屏怎么分配；分配方式由视口位置决定，不由任何状态位决定。</figcaption>
+</figure>
+
+<h2>5. 三条硬规则</h2>
+<p class="sub">这三条不写成规则，第 3 步实现时必然踩；它们替代了 v1 的估算器与滞回参数。</p>
+
+<h3>规则一：扩页原子性</h3>
+<figure>
+<svg viewBox="0 0 1200 300" role="img" aria-label="扩页原子性">
+  <rect x="40" y="30" width="540" height="230" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="60" y="58" font-size="13" font-weight="700" fill="#b91c1c">错：扩进来的轮参与同一次裁剪</text>
+  <rect x="70" y="76" width="120" height="56" rx="5" fill="#fff" stroke="#cbd5e1"/>
+  <text x="130" y="100" text-anchor="middle" font-size="11.5" fill="#64748b">旧轮</text>
+  <text x="130" y="118" text-anchor="middle" font-size="11" fill="#94a3b8">5 屏高</text>
+  <rect x="198" y="76" width="120" height="56" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="258" y="100" text-anchor="middle" font-size="11.5" fill="#075985">视口</text>
+  <text x="258" y="118" text-anchor="middle" font-size="11" fill="#075985">1 屏</text>
+  <rect x="326" y="76" width="120" height="56" rx="5" fill="#fde68a" stroke="#b45309"/>
+  <text x="386" y="100" text-anchor="middle" font-size="11.5" fill="#92400e">刚扩进来</text>
+  <text x="386" y="118" text-anchor="middle" font-size="11" fill="#92400e">5 屏高</text>
+  <text x="70" y="160" font-size="11.5" fill="#7f1d1d">总高 11 屏 &gt; 3 屏预算 → 裁远端 = 裁掉「刚扩进来」那一轮</text>
+  <text x="70" y="182" font-size="11.5" fill="#7f1d1d">→ 扩了等于没扩 → 下次 commit 再扩 → 再裁</text>
+  <text x="70" y="210" font-size="12" font-weight="600" fill="#b91c1c">每次 commit 重建一次 DOM，滚动卡死</text>
+  <text x="70" y="234" font-size="11.5" fill="#94a3b8">这就是 v1 的自审问题 S1</text>
+
+  <rect x="620" y="30" width="540" height="230" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="640" y="58" font-size="13" font-weight="700" fill="#047857">对：本次扩进来的区间受保护</text>
+  <rect x="650" y="76" width="120" height="56" rx="5" fill="#fff" stroke="#cbd5e1"/>
+  <text x="710" y="100" text-anchor="middle" font-size="11.5" fill="#64748b">旧轮（可裁）</text>
+  <text x="710" y="118" text-anchor="middle" font-size="11" fill="#94a3b8">离视口最远</text>
+  <rect x="778" y="76" width="120" height="56" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="838" y="100" text-anchor="middle" font-size="11.5" fill="#075985">视口</text>
+  <text x="838" y="118" text-anchor="middle" font-size="11" fill="#075985">永不裁</text>
+  <rect x="906" y="76" width="120" height="56" rx="5" fill="#bbf7d0" stroke="#047857" stroke-width="2"/>
+  <text x="966" y="100" text-anchor="middle" font-size="11.5" fill="#065f46">刚扩进来</text>
+  <text x="966" y="118" text-anchor="middle" font-size="11" fill="#065f46">protected</text>
+  <text x="650" y="160" font-size="11.5" fill="#065f46">总高仍超预算 → 从「旧轮」那一侧裁（离视口最远且不受保护）</text>
+  <text x="650" y="182" font-size="11.5" fill="#065f46">→ 余量真的增加了 → 循环终止</text>
+  <text x="650" y="210" font-size="12" font-weight="600" fill="#047857">每次扩页都必然推进，不会原地打转</text>
+  <text x="650" y="234" font-size="11.5" fill="#94a3b8">protected 在下次 expand / focus / reset 时清空</text>
+</svg>
+<figcaption>规则一。没有它，超预算场景下扩页是空操作；有了它，扩页的单调性可以写成测试。</figcaption>
+</figure>
+
+<h3>规则二：裁剪只用真实高度</h3>
+<p style="font-size:13px;color:#475569;margin:8px 0 0">窗口里的每一轮都已经挂载过（要么是当前窗口内的，要么是上一帧窗口内留下的），所以裁剪判断用的高度全部是 <code>getBoundingClientRect()</code> 的实测值。唯一读不到的情况是「首帧一条都没挂载」，而那时也还没有可裁的内容。<strong>估算在这个设计里没有存在的位置。</strong></p>
+
+<h3>规则三：余量用标量算，不逐行测</h3>
+<p style="font-size:13px;color:#475569;margin:8px 0 0">余量 = <code>scrollHeight − scrollTop − clientHeight</code>（下方）与 <code>scrollTop</code>（上方）。三个标量，O(1)，可以在 rAF 里每帧读。逐行 rect 只在「确定要扩或要裁」时做一次 —— 这是 v1 没写清、容易被实现成每帧扫全部行的地方。</p>
+
+<h2>6. 宿主循环：扩 → 测 → 再扩</h2>
+<pre><span class="c">// 每次需要时（滚动停止 / 新消息 / 补页后）走同一条路</span>
+<span class="k">function</span> reconcile() {
+  <span class="k">if</span> (mutating) <span class="k">return</span>
+  <span class="k">const</span> container = scrollContainer()
+  <span class="k">if</span> (!container || container.clientHeight &lt;= 0) <span class="k">return</span>   <span class="c">// 隐藏态：没有布局就不决策</span>
+
+  <span class="k">let</span> passes = 0
+  <span class="k">while</span> (passes++ &lt; MAX_PASSES) {
+    <span class="k">const</span> margin = marginPx(container)               <span class="c">// O(1) 标量</span>
+    <span class="k">if</span> (margin.ok) <span class="k">break</span>
+    <span class="k">const</span> side = margin.deficitSide               <span class="c">// 'older' | 'newer'</span>
+    <span class="k">if</span> (!canExpand(side)) <span class="k">break</span>
+
+    <span class="k">const</span> anchor = scrollOwner.capture()          <span class="c">// 消息身份 + 像素偏移</span>
+    state = windowReducer(state, { type: <span class="c">'expand'</span>, side })   <span class="c">// +8 轮，记 protected</span>
+    state = windowReducer(state, { type: <span class="c">'trim'</span>, measured, viewport, budget })
+    <span class="k">await</span> commit(state)                            <span class="c">// React 渲染 + 布局</span>
+    scrollOwner.restore(anchor)                     <span class="c">// clamp 就回滚本次裁剪，再渲染一次</span>
+    measured = measureTurns()                       <span class="c">// 逐行 rect，只在这里做</span>
+  }
+}</pre>
+<div class="grid">
+  <div class="card">
+    <h3>MAX_PASSES</h3>
+    <p>首屏 = 不限（没有锚点约束，慢一点没收益）；滚动中 = 3。矮轮次会话靠多 pass 收敛，而不是靠估算一次到位。</p>
+  </div>
+  <div class="card">
+    <h3>为什么不是「一次补够」</h3>
+    <p>v1 想一次算准，所以需要估算。v2 承认算不准，改成「补一次、测一次」，用迭代换掉预测 —— 这是整套设计的核心取舍。</p>
+  </div>
+</div>
+
+<h2>7. 写入自识别：一次性 + 一帧失效</h2>
+<pre>container.scrollTop = next
+lastWrite = { top: next, frame: ++frameId }
+
+<span class="c">// scroll 处理</span>
+<span class="k">if</span> (lastWrite
+    &amp;&amp; Math.abs(e.target.scrollTop - lastWrite.top) &lt;= 1
+    &amp;&amp; frameId - lastWrite.frame &lt;= 1) {
+  lastWrite = <span class="k">null</span>       <span class="c">// 消费掉，一次性</span>
+  <span class="k">return</span>
+}
+lastWrite = <span class="k">null</span>           <span class="c">// 对不上就是用户滚的，顺手清掉</span>
+<span class="c">// …正常处理</span></pre>
+<div class="redline">
+  <p><strong>v1 的错误</strong>：我说「不依赖时间戳」，只靠值匹配。但补偿写入被浏览器 clamp 成原值时不派发 scroll 事件，标记会残留；用户之后恰好滚回同一个值（±1px）就会被误吞一次补页。所以必须「一次性 + 一帧内有效」两个条件同时成立。</p>
+</div>
+
+<h2>8. 状态：三个量，没有第四个真相</h2>
+
+<figure>
+<svg viewBox="0 0 1200 280" role="img" aria-label="状态对比">
+  <rect x="40" y="24" width="520" height="220" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="60" y="52" font-size="13" font-weight="700" fill="#b91c1c">旧：5 层 / 4 个局部真相 / 2 个隐式态</text>
+  <text x="60" y="80" font-size="12" fill="#7f1d1d">hasMore()、coversTail()、isFollowing()、距底&lt;80px</text>
+  <text x="60" y="102" font-size="12" fill="#7f1d1d">pinned（loadMore 的副作用）</text>
+  <text x="60" y="124" font-size="12" fill="#7f1d1d">programmaticScrollDepth（promise 生命周期）</text>
+  <text x="60" y="152" font-size="12" fill="#7f1d1d">能组合出「跟随 + 不覆盖尾部 + 距底 0」这类</text>
+  <text x="60" y="172" font-size="12" fill="#7f1d1d">自相矛盾的状态，且没有一层负责裁决。</text>
+  <text x="60" y="204" font-size="12" fill="#7f1d1d">每个判据单独看都对，合起来互相打架。</text>
+
+  <rect x="600" y="24" width="560" height="220" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="620" y="52" font-size="13" font-weight="700" fill="#047857">v2：4 层 / 3 个量</text>
+  <text x="620" y="80" font-size="12" fill="#065f46">1. windowState { start, end, protected[] }</text>
+  <text x="620" y="102" font-size="12" fill="#065f46">2. isFollowing（只决定新消息是否贴底）</text>
+  <text x="620" y="124" font-size="12" fill="#065f46">3. lastWrite（只用来忽略自己写的滚动）</text>
+  <text x="620" y="152" font-size="12" fill="#065f46">「还有没有更旧」= state.start &gt; 0</text>
+  <text x="620" y="172" font-size="12" fill="#065f46">「还有没有更新」= state.end &lt; turnCount</text>
+  <text x="620" y="194" font-size="12" fill="#065f46">「贴底」= 视口下边缘 = 内容下边缘（几何事实）</text>
+  <text x="620" y="222" font-size="12" fill="#065f46">判据都是同一份状态推出来的，不可能互相矛盾。</text>
+</svg>
+<figcaption>收敛的不是代码行数，是「需要人为保持一致」的隐式约定。旧设计有 6 处需要同步，新设计有 3 处且互不重叠。</figcaption>
+</figure>
+
+<h2>9. 一次上翻的完整路径</h2>
+<figure>
+<svg viewBox="0 0 1200 360" role="img" aria-label="一次上翻的时序">
+  <defs>
+    <marker id="b3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <text x="120" y="28" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">用户滚动</text>
+  <text x="420" y="28" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">reconcile 循环</text>
+  <text x="720" y="28" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">reducer / DOM</text>
+  <text x="1020" y="28" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">scroll-owner</text>
+  <line x1="120" y1="40" x2="120" y2="330" stroke="#e2e8f0" stroke-width="1.4"/>
+  <line x1="420" y1="40" x2="420" y2="330" stroke="#e2e8f0" stroke-width="1.4"/>
+  <line x1="720" y1="40" x2="720" y2="330" stroke="#e2e8f0" stroke-width="1.4"/>
+  <line x1="1020" y1="40" x2="1020" y2="330" stroke="#e2e8f0" stroke-width="1.4"/>
+
+  <text x="50" y="72" font-size="12" fill="#475569">scroll（rAF 节流）</text>
+  <line x1="120" y1="78" x2="410" y2="78" stroke="#475569" stroke-width="1.4" marker-end="url(#b3)"/>
+  <text x="50" y="104" font-size="11.5" fill="#94a3b8">若是自己写的 → 丢弃</text>
+
+  <text x="360" y="132" font-size="12" fill="#475569">测余量（O(1) 标量）</text>
+  <line x1="420" y1="138" x2="710" y2="138" stroke="#475569" stroke-width="1.4" marker-end="url(#b3)"/>
+  <text x="750" y="142" font-size="11.5" fill="#64748b">不够 1 屏 → 进入循环</text>
+
+  <text x="360" y="172" font-size="12" fill="#475569">expand(+8 轮)</text>
+  <rect x="390" y="182" width="180" height="32" rx="6" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="480" y="203" text-anchor="middle" font-size="11.5" fill="#047857">记入 protected</text>
+
+  <text x="360" y="240" font-size="12" fill="#475569">trim（真实高度）</text>
+  <rect x="390" y="250" width="180" height="32" rx="6" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="480" y="271" text-anchor="middle" font-size="11.5" fill="#047857">跳过 protected</text>
+
+  <line x1="620" y1="200" x2="710" y2="200" stroke="#475569" stroke-width="1.4" marker-end="url(#b3)"/>
+  <text x="680" y="188" font-size="11.5" fill="#64748b">commit</text>
+  <line x1="720" y1="290" x2="1010" y2="290" stroke="#047857" stroke-width="1.4" marker-end="url(#b3)"/>
+  <text x="750" y="282" font-size="11.5" fill="#047857">恢复锚点 + 记 lastWrite</text>
+  <path d="M1020,310 C1020,340 420,340 420,300" fill="none" stroke="#047857" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#b3)"/>
+  <text x="720" y="348" text-anchor="middle" font-size="11.5" fill="#047857">再测一次余量：够了就退出，不够再来一轮（滚动中最多 3 轮）</text>
+</svg>
+<figcaption>整条路径上没有「页」，也没有「滚到边就补」。补多少由余量决定，用户再滚多少完全由他自己决定。</figcaption>
+</figure>
+
+<h2>10. 失败模式与对策</h2>
+<table>
+  <tr><th style="width:30%">失败模式</th><th>对策</th></tr>
+  <tr><td>扩页后仍超预算</td><td>规则一：protected 不可裁，从远端旧轮裁 → 扩页单调推进</td></tr>
+  <tr><td>矮轮次（一屏要 30 轮）</td><td>多 pass 收敛：每次 8 轮，滚动中最多 3 pass，首屏不限 pass</td></tr>
+  <tr><td>首屏打开「一点点长出来」</td><td>首屏不限 pass（无锚点约束），一次性补到预算；这是 v1 漏掉的</td></tr>
+  <tr><td>单轮超过 3 屏</td><td>保留该轮（轮不可分割）；预算自动抬到「视口 + 该轮」</td></tr>
+  <tr><td>隐藏态 clientHeight = 0</td><td>早退，不决策；可见后第一次 scroll/commit 自然触发</td></tr>
+  <tr><td>补偿被 clamp 成原值</td><td>lastWrite 一帧后失效，不会残留到下一次真实滚动</td></tr>
+  <tr><td>回滚 / 压缩使轮数减少</td><td>reducer 的 reset/trim 输入是新数组，区间自动收敛</td></tr>
+  <tr><td>流式 token 高频</td><td>轮数不变就早退，不进 reconcile</td></tr>
+  <tr><td>内容短于 3 屏</td><td>挂全量，不窗口化（等价现在的 enabled=false）</td></tr>
+  <tr><td>跳转到很远的一轮</td><td><code>focus(ordinal)</code>：先按目标轮重排窗口再滚动，滚完交回正常演进</td></tr>
+</table>
+
+<h2>11. 迁移：五步，一次发布</h2>
+<table>
+  <tr><th style="width:8%">步</th><th style="width:42%">动作</th><th>验收</th></tr>
+  <tr><td>1</td><td>新增 <code>window-reducer.ts</code>：四个 action + protected 语义，纯函数无 DOM</td><td>reducer 单测：扩/裁/focus/reset，含「扩了不被裁」</td></tr>
+  <tr><td>2</td><td>新增 <code>window-metrics.ts</code>：逐行 rect → 每轮高度；只做测量，不做估算</td><td>测量器单测（jsdom 假 rect）</td></tr>
+  <tr><td>3</td><td><code>ChatSurface</code> 换成 reducer + reconcile 循环；删 <code>setViewport</code> / pinned；合并两个 in-flight 标志为 <code>mutating</code></td><td>行为对齐测试全绿；fill-guard 5 条已知红必须转绿</td></tr>
+  <tr><td>4</td><td><code>scroll-sync</code> 删掉 onReachTop/onReachBottom 的补页触发，只留 <code>isFollowing</code> 与贴底恢复；余量判据搬到 surface</td><td>补「被动 scroll 不触发补页」用例</td></tr>
+  <tr><td>5</td><td>删除 <code>windowed-messages.ts</code> 控制器；宿主接口去掉 <code>loadMoreMessages</code> / <code>loadNewerMessages</code>；<code>showMessageIndex</code> 改为 focus + 滚动</td><td>grep 无残留；tsc + 全量 vitest + eslint + build</td></tr>
+</table>
+<p style="margin-top:10px;font-size:13px;color:#b45309">第 3、4 步必须同批：只改一边会留下「窗口按像素演进、触发按事件补页」的混合态，比现状更难排查。</p>
+
+<h2>12. 测试策略</h2>
+<table>
+  <tr><th style="width:26%">锁什么</th><th style="width:40%">用例</th><th>换回旧写法应红</th></tr>
+  <tr><td>扩页单调性</td><td>超预算时 expand 后窗口内容确实增加</td><td>去掉 protected → 红</td></tr>
+  <tr><td>不裁视口内轮</td><td>视口覆盖的轮在任意预算下都保留</td><td>改成「超预算就从远端裁」→ 红</td></tr>
+  <tr><td>余量驱动</td><td>一次手势只补到 ≥ 1 屏；再补需真实滚动</td><td>改回「触顶补 6 轮」→ 红</td></tr>
+  <tr><td>自识别</td><td>补偿写入的 scroll 事件不触发补页；一帧后同值不误吞</td><td>去掉一次性或过期 → 红</td></tr>
+  <tr><td>隐藏态</td><td>clientHeight = 0 时不扩、不报错</td><td>去掉早退 → 红</td></tr>
+  <tr><td>几何不变量</td><td>随机视口 × 随机轮高：视口 ⊆ 窗口，窗口 ≤ max(3 屏, 视口+1 轮)</td><td>性质测试</td></tr>
+  <tr><td>锚点不跳</td><td>扩页前后锚点行的 viewport 偏移不变（±1px）</td><td>沿用 scroll-owner 用例</td></tr>
+</table>
+
+<h2>13. 不做 · 风险</h2>
+<div class="grid">
+  <div class="card">
+    <h3><span class="tag n">不做</span>清单</h3>
+    <ul>
+      <li>高度估算器（v1 有，v2 删）</li>
+      <li>滞回双阈值（估算没了就不需要）</li>
+      <li>手势状态机 / 方向令牌</li>
+      <li>虚拟列表库、像素占位</li>
+      <li>数据层逐出（独立 feature）</li>
+      <li>改锚点 / clamp / 回滚事务</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><span class="tag b">风险</span>登记</h3>
+    <ul>
+      <li><strong>高</strong>：一次动 5 个文件 + 公开 API，第 3、4 步同批发布</li>
+      <li><strong>中</strong>：矮轮次多 pass 的视觉抖动，靠首屏不限 pass 缓解，实测再调</li>
+      <li><strong>中</strong>：装饰层依赖 <code>data-window-start</code> / <code>getMessageAt</code>，工作量按现状估会少一半</li>
+      <li><strong>低</strong>：fill-guard 5 条已知红，本次必须转绿</li>
+    </ul>
+  </div>
+</div>
+
+<h2>14. v1 → v2 的三处修正</h2>
+<table>
+  <tr><th style="width:22%">修正</th><th style="width:39%">v1</th><th>v2</th></tr>
+  <tr><td>删掉估算器</td><td>用平均高度外推，进控制回路 → 震荡</td><td>扩 8 轮 → 测 → 不够再扩；不预测</td></tr>
+  <tr><td>加扩页原子性</td><td>扩进来可能立刻被裁 → 热循环</td><td>protected 区间不可裁，扩页单调</td></tr>
+  <tr><td>诚实描述触发</td><td>「不需要触发器，只需要余量」</td><td>仍需 scroll 监听，<strong>换的是判据</strong>：从「到边」到「余量不足」</td></tr>
+</table>
+<p style="margin-top:12px;font-size:13px;color:#475569">净复杂度这次是真的降了：v1 的「纯函数 + 估算器 + 滞回 + focus」四个机制，v2 是「reducer + focus」两个。代价是窗口状态从「推导出来的」变成「演进出来的」—— 换来的是不需要任何预测。</p>
+
+<h2>15. 一句话</h2>
+<p style="font-size:14px;color:#1f2937;background:#ecfdf5;border-left:3px solid #047857;border-radius:0 8px 8px 0;padding:12px 16px">
+<strong>目标用像素，粒度用轮。</strong>窗口由纯 reducer 按事件演进（扩 / 裁 / 聚焦 / 回尾），裁剪只用真实高度且保护刚扩进来的区间，补多少由宿主循环「扩—测—再扩」决定，谁写的 scrollTop 由写入层自己标记。<strong>不预测，只迭代。</strong>
+</p>
+
+</div>
+</body>
+</html>

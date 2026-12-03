@@ -29,6 +29,7 @@
 - 上限 `WINDOW_MAX_TURNS = 18`、`WINDOW_MAX_CHARS = 240_000`。
 - `loadMore()` 前移起点；超限时**前移终点**（丢弃视口下方较新的轮次），阅读位置不动。
 - `loadNewer()` 后移终点；超限时**前移起点**（丢弃视口上方较旧的轮次），`ChatSurface.loadNewerMessages` 用 `readScrollAnchor` / `anchoredScrollTop` 补偿滚动位置。
+- 预算不只由分页执行：`setFullMessages` 的「读者跟随尾部」分支在超出 `WINDOW_MAX_TURNS` 时裁剪视口上方的更旧轮次（`trimFollowedTail`），否则 pinned 窗口会随每轮新消息一路涨到整段会话；`ChatSurface` 在每次窗口 commit 后重新上报 `setViewport`，让裁剪依据是当前可见区间而不是上一次分页时的旧值。
 - 轮次导航 `showMessageIndex` 仍以目标轮为中心、遵守同一上限。
 - `ServerAgent.state.messages` 是「首屏尾部窗口 + 后台补齐全量」：`GET /view` 只带尾部 200 条并给出 `messagesAfter`（绝对起点）与 `logVersion`，首帧之后在空闲时经 `ensureFullHistory`（幂等 + 退避重试，替换前一刻捕获滚动锚点）做一次全量替换并把起点归零；`baseSeq`（`messageOffset`）仍是唯一坐标，usage/todo/压缩标记/goal 标记等派生逻辑按绝对 seq 工作、不需要改。2026-12-01 已撤回 2026-11-27 引入的按需分页（往上翻到顶取一页 + 两端逐出），回到全量补齐模型。
 

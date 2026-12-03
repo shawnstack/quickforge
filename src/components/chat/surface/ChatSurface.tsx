@@ -1291,8 +1291,17 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     if (autoScrollRef.current && container && !isInsideHiddenView(container)) {
       scrollOwnerRef.current?.apply({ kind: 'tail' })
     }
+    // Re-report the visible range now that the window and the position are both
+    // final. A report made before a paging mutation is already stale by the next
+    // snapshot, and the follow-tail budget trim is only allowed outside the
+    // reported range: a stale one either blocks that trim or, when the reader
+    // moved, allows eviction above rows they can see. A hidden view reports
+    // `null` ("nothing is visible" is not a fact we can measure there).
+    windowController.setViewport(
+      container && !isInsideHiddenView(container) ? measureViewport() : null,
+    )
     onWindowChanged?.()
-  }, [messageWindow, onWindowChanged])
+  }, [measureViewport, messageWindow, onWindowChanged, windowController])
 
   /**
    * Window fill guard.

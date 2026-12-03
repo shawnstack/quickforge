@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>虚拟窗口翻页 · 设计评审</title>
+<style>
+  :root {
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #cbd5e1;
+    --lane: #e2e8f0;
+    --box: #f8fafc;
+    --bad: #b91c1c;
+    --bad-bg: #fef2f2;
+    --good: #047857;
+    --good-bg: #ecfdf5;
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 32px 72px;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: .2px; }
+  .lede { color: var(--muted); font-size: 14px; margin: 0 0 32px; }
+  h2 { font-size: 16px; margin: 40px 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+  figure { margin: 0; }
+  svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  .notes { margin-top: 36px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: var(--box); }
+  .card h3 { font-size: 13.5px; margin: 0 0 8px; }
+  .card p { font-size: 13px; margin: 0; color: #374151; }
+  .card ul { margin: 0; padding-left: 18px; font-size: 13px; color: #374151; }
+  .card li { margin: 3px 0; }
+  .tag { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; margin-right: 6px; vertical-align: 1px; }
+  .tag.must { background: var(--good-bg); color: var(--good); border: 1px solid #a7f3d0; }
+  .tag.opt { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+  .tag.no { background: #f1f5f9; color: #475569; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>虚拟窗口翻页 · 设计评审</h1>
+  <p class="lede">现象：对话很多时，往上翻一页就自己一直在加载。根因不在某一行代码，而在两层用了两套度量单位、闸门只覆盖了「在飞」没有覆盖「手势」。</p>
+
+  <h2>一、现状：一页 = 6 轮，手势 = 像素</h2>
+  <p class="sub">五个层次各自成立，组合起来错位。右侧四个病灶按代码位置标注。</p>
+
+  <figure>
+  <svg viewBox="0 0 1200 700" role="img" aria-label="现状架构与四个病灶">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+      </marker>
+      <marker id="arBad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+      </marker>
+    </defs>
+
+    <!-- lane 1 -->
+    <rect x="40" y="84" width="150" height="70" rx="8" fill="#e2e8f0"/>
+    <text x="115" y="112" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">数据层</text>
+    <text x="115" y="132" text-anchor="middle" font-size="11" fill="#475569">ServerAgent</text>
+    <rect x="206" y="84" width="674" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="222" y="110" font-size="12.5" fill="#1f2937">首屏 <tspan font-family="ui-monospace, Consolas, monospace">GET /view</tspan> 只带尾部 200 条；空闲时 <tspan font-family="ui-monospace, Consolas, monospace">ensureFullHistory</tspan> 全量替换</text>
+    <text x="222" y="132" font-size="12.5" fill="#475569">全量常驻内存；数据层不逐出（已列入另一个 feature，本轮不动）</text>
+
+    <!-- lane 2 -->
+    <rect x="40" y="178" width="150" height="96" rx="8" fill="#e2e8f0"/>
+    <text x="115" y="216" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">窗口模型</text>
+    <text x="115" y="236" text-anchor="middle" font-size="11" fill="#475569">windowed-messages.ts</text>
+    <text x="115" y="252" text-anchor="middle" font-size="11" fill="#475569">纯控制器 · 不碰 DOM</text>
+    <rect x="206" y="178" width="674" height="96" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="222" y="202" font-size="12.5" fill="#1f2937">turn 切片：初始 3 轮，每页 <tspan font-weight="600">+6 轮</tspan>；预算 18 轮 / 240k 字符</text>
+    <text x="222" y="224" font-size="12.5" fill="#475569">loadMore / loadNewer / showMessageIndex / trimPagedWindow</text>
+    <text x="222" y="246" font-size="12.5" fill="#b45309">pinned：loadMore 的隐式副作用，决定后续所有快照的右边界</text>
+    <text x="222" y="266" font-size="12.5" fill="#475569">预算执行有两条路径：分页 trim、跟随尾部增长 trim</text>
+
+    <!-- lane 3 -->
+    <rect x="40" y="298" width="150" height="110" rx="8" fill="#e2e8f0"/>
+    <text x="115" y="342" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">事务</text>
+    <text x="115" y="362" text-anchor="middle" font-size="11" fill="#475569">ChatSurface</text>
+    <text x="115" y="378" text-anchor="middle" font-size="11" fill="#475569">唯一知道像素的一层</text>
+    <rect x="206" y="298" width="674" height="110" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="222" y="322" font-size="12.5" fill="#1f2937">runWindowTransaction：setViewport → capture 锚点 → mutate → commit 恢复 → clamp 回滚</text>
+    <text x="222" y="344" font-size="12.5" fill="#475569">fill guard：内容不足一屏才补页，且只在跟随态</text>
+    <text x="222" y="366" font-size="12.5" fill="#475569">setViewport 上报可见区间 —— 驱逐的唯一保护</text>
+    <text x="222" y="388" font-size="12.5" fill="#475569">scrollTop 写入收敛到 scroll-owner（anchor / tail / hold）</text>
+
+    <!-- lane 4 -->
+    <rect x="40" y="432" width="150" height="100" rx="8" fill="#e2e8f0"/>
+    <text x="115" y="472" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">意图</text>
+    <text x="115" y="492" text-anchor="middle" font-size="11" fill="#475569">scroll-sync</text>
+    <text x="115" y="508" text-anchor="middle" font-size="11" fill="#475569">ChatPanelHost</text>
+    <rect x="206" y="432" width="674" height="100" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="222" y="456" font-size="12.5" fill="#1f2937">wheel / scroll → onReachTop / onReachBottom</text>
+    <text x="222" y="478" font-size="12.5" fill="#1f2937">触顶判据 <tspan font-family="ui-monospace, Consolas, monospace">scrollTop ≤ 0</tspan>；触底判据 <tspan font-family="ui-monospace, Consolas, monospace">距底 &lt; 80px</tspan></text>
+    <text x="222" y="500" font-size="12.5" fill="#b91c1c">唯一闸门 programmaticScrollDepth：只在一次加载的 promise 期间有效</text>
+    <text x="222" y="520" font-size="12.5" fill="#475569">跟随标志 autoScrollRef 在 surface，脱离 / 恢复在这里判</text>
+
+    <!-- lane 5 -->
+    <rect x="40" y="556" width="150" height="60" rx="8" fill="#e2e8f0"/>
+    <text x="115" y="582" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">写入</text>
+    <text x="115" y="600" text-anchor="middle" font-size="11" fill="#475569">scroll-owner.ts</text>
+    <rect x="206" y="556" width="674" height="60" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="222" y="580" font-size="12.5" fill="#1f2937">scrollTop 唯一写者：anchor 按绝对索引解析（行没了就不写）/ tail 只在覆盖尾部时贴底</text>
+    <text x="222" y="602" font-size="12.5" fill="#475569">这一层的语义已验证有效，本轮不动</text>
+
+    <!-- flow arrows -->
+    <line x1="115" y1="154" x2="115" y2="176" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar)" marker-start="url(#ar)"/>
+    <line x1="115" y1="274" x2="115" y2="296" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar)" marker-start="url(#ar)"/>
+    <line x1="115" y1="408" x2="115" y2="430" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar)" marker-start="url(#ar)"/>
+    <line x1="115" y1="532" x2="115" y2="554" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar)" marker-start="url(#ar)"/>
+
+    <!-- problems -->
+    <g>
+      <rect x="900" y="120" width="270" height="98" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+      <text x="914" y="142" font-size="12" font-weight="700" fill="#b91c1c">① 单位错配</text>
+      <text x="914" y="162" font-size="11.5" fill="#7f1d1d">窗口按「轮」补页，滚动按「像素」</text>
+      <text x="914" y="180" font-size="11.5" fill="#7f1d1d">发生。短轮次时一页 &lt; 一次手势，</text>
+      <text x="914" y="198" font-size="11.5" fill="#7f1d1d">于是一次上滑连补 2–4 页。</text>
+      <line x1="898" y1="169" x2="884" y2="200" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arBad)"/>
+    </g>
+    <g>
+      <rect x="900" y="232" width="270" height="116" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+      <text x="914" y="254" font-size="12" font-weight="700" fill="#b91c1c">② 闸门缺口</text>
+      <text x="914" y="274" font-size="11.5" fill="#7f1d1d">只有「在飞」锁，没有「手势」概念：</text>
+      <text x="914" y="292" font-size="11.5" fill="#7f1d1d">commit 一落地立刻可再触发。</text>
+      <text x="914" y="310" font-size="11.5" fill="#7f1d1d">2026-11-27 那版的边缘锁 / 方向令牌</text>
+      <text x="914" y="328" font-size="11.5" fill="#7f1d1d">在 12-01 撤回按需分页时丢失。</text>
+      <line x1="898" y1="482" x2="884" y2="482" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arBad)"/>
+      <path d="M898,290 C888,290 886,470 884,480" fill="none" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arBad)"/>
+    </g>
+    <g>
+      <rect x="900" y="362" width="270" height="106" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+      <text x="914" y="384" font-size="12" font-weight="700" fill="#b91c1c">③ 判据分散</text>
+      <text x="914" y="404" font-size="11.5" fill="#7f1d1d">hasMore / coversTail / isFollowing /</text>
+      <text x="914" y="422" font-size="11.5" fill="#7f1d1d">距底&lt;80 四个局部真相，能组合出</text>
+      <text x="914" y="440" font-size="11.5" fill="#7f1d1d">「跟随 + 不覆盖尾部 + 距底 0」这类</text>
+      <text x="914" y="458" font-size="11.5" fill="#7f1d1d">自相矛盾的状态。</text>
+      <line x1="898" y1="400" x2="884" y2="360" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arBad)"/>
+    </g>
+    <g>
+      <rect x="900" y="482" width="270" height="86" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+      <text x="914" y="504" font-size="12" font-weight="700" fill="#b91c1c">④ 预算双路径</text>
+      <text x="914" y="524" font-size="11.5" fill="#7f1d1d">分页 trim 与「跟随尾部增长」trim</text>
+      <text x="914" y="542" font-size="11.5" fill="#7f1d1d">语义不同却共用一个函数，靠调用点</text>
+      <text x="914" y="560" font-size="11.5" fill="#7f1d1d">各自记得守规则。</text>
+      <line x1="898" y1="524" x2="884" y2="274" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arBad)"/>
+    </g>
+
+    <text x="40" y="664" font-size="12" fill="#6b7280">实测量级：40 轮会话，上翻第 3 页起窗口恒定 18 轮（36 条）—— 每次上翻顶部 +6 轮、底部同时裁掉 6 轮，scrollHeight 不变，</text>
+    <text x="40" y="684" font-size="12" fill="#6b7280">所以每次补偿只给出「一页」的滚动余量，滚过这一页就又触顶。</text>
+  </svg>
+  <figcaption>现状：五层职责清晰，但「补多少」由窗口层按轮决定，「滚多远」由浏览器按像素决定，两者之间没有换算；闸门只覆盖单次加载。</figcaption>
+  </figure>
+
+  <h2>二、目标：一页 = 一屏，一次手势一页</h2>
+  <p class="sub">只改两处必做项；第三项可选（消除双路径）；其余三层不动。</p>
+
+  <figure>
+  <svg viewBox="0 0 1200 800" role="img" aria-label="目标架构与改动分级">
+    <defs>
+      <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+      </marker>
+      <marker id="arGood" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#047857"/>
+      </marker>
+      <marker id="arWarn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#b45309"/>
+      </marker>
+    </defs>
+
+    <!-- lane 1 -->
+    <rect x="40" y="84" width="150" height="62" rx="8" fill="#f1f5f9"/>
+    <text x="115" y="110" text-anchor="middle" font-size="13" font-weight="600" fill="#334155">数据层</text>
+    <text x="115" y="130" text-anchor="middle" font-size="11" fill="#64748b">不动</text>
+    <rect x="206" y="84" width="674" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 3"/>
+    <text x="222" y="110" font-size="12.5" fill="#334155">尾部 200 条 + 空闲全量替换，保持现状</text>
+    <text x="222" y="132" font-size="12.5" fill="#64748b">数据层逐出是独立 feature，不和渲染窗口绑在一起做</text>
+
+    <!-- lane 2 -->
+    <rect x="40" y="170" width="150" height="96" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+    <text x="115" y="208" text-anchor="middle" font-size="13" font-weight="600" fill="#92400e">窗口模型</text>
+    <text x="115" y="228" text-anchor="middle" font-size="11" fill="#a16207">只回答边界</text>
+    <text x="115" y="244" text-anchor="middle" font-size="11" fill="#a16207">可选 C</text>
+    <rect x="206" y="170" width="674" height="96" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+    <text x="222" y="194" font-size="12.5" fill="#1f2937">保留：turn 切片、18 轮 / 240k 预算、loadPage / loadPageBack、showMessageIndex</text>
+    <text x="222" y="216" font-size="12.5" fill="#1f2937">暴露：hasOlder / hasNewer / coversTail —— 只回答「还有没有」，不决定「补多少」</text>
+    <text x="222" y="238" font-size="12.5" fill="#b45309">C：pinned → 显式 mode: 'follow' | 'history'，一条状态取代隐式副作用，</text>
+    <text x="222" y="258" font-size="12.5" fill="#b45309">　 两条 trim 路径随之并回一处</text>
+
+    <!-- lane 3 -->
+    <rect x="40" y="290" width="150" height="104" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <text x="115" y="330" text-anchor="middle" font-size="13" font-weight="600" fill="#047857">事务</text>
+    <text x="115" y="350" text-anchor="middle" font-size="11" fill="#047857">按像素决定补多少</text>
+    <text x="115" y="366" text-anchor="middle" font-size="11" fill="#047857">必做 B</text>
+    <rect x="206" y="290" width="674" height="104" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <text x="222" y="314" font-size="12.5" fill="#1f2937">ensureScrollable()：循环 loadPage，直到「补偿后剩余可滚动量 ≥ 1 屏」或 !hasOlder</text>
+    <text x="222" y="336" font-size="12.5" fill="#1f2937">= 把现在的 fill guard 从特例提升为通用规则（不再只在跟随态生效）</text>
+    <text x="222" y="358" font-size="12.5" fill="#475569">runWindowTransaction 不动：锚点 / clamp 回滚 / setViewport 已验证有效</text>
+    <text x="222" y="380" font-size="12.5" fill="#475569">补页量由这一层决定 —— 它是唯一知道 clientHeight 的地方</text>
+
+    <!-- lane 4 -->
+    <rect x="40" y="418" width="150" height="104" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <text x="115" y="458" text-anchor="middle" font-size="13" font-weight="600" fill="#047857">意图</text>
+    <text x="115" y="478" text-anchor="middle" font-size="11" fill="#047857">显式手势状态机</text>
+    <text x="115" y="494" text-anchor="middle" font-size="11" fill="#047857">必做 A</text>
+    <rect x="206" y="418" width="674" height="104" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <text x="222" y="442" font-size="12.5" fill="#1f2937">idle → paging → settle：paging 期间吞掉所有补页请求</text>
+    <text x="222" y="464" font-size="12.5" fill="#1f2937">settle 必须观察到「位置离开边缘」才回 idle —— 一次手势最多一页</text>
+    <text x="222" y="486" font-size="12.5" fill="#475569">触底只做「恢复跟随」，不再兼做补页触发器</text>
+    <text x="222" y="508" font-size="12.5" fill="#475569">三态手写，不引状态机库；手势结束用 200ms 空闲判定</text>
+
+    <!-- lane 5 -->
+    <rect x="40" y="546" width="150" height="62" rx="8" fill="#f1f5f9"/>
+    <text x="115" y="572" text-anchor="middle" font-size="13" font-weight="600" fill="#334155">写入</text>
+    <text x="115" y="592" text-anchor="middle" font-size="11" fill="#64748b">不动</text>
+    <rect x="206" y="546" width="674" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 3"/>
+    <text x="222" y="572" font-size="12.5" fill="#334155">scroll-owner：anchor 按绝对索引、行没了就不写；tail 只在覆盖尾部时贴底</text>
+    <text x="222" y="594" font-size="12.5" fill="#64748b">「绝不猜位置」这条规则是上一轮反复跳位修出来的，别动</text>
+
+    <line x1="115" y1="146" x2="115" y2="168" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar2)" marker-start="url(#ar2)"/>
+    <line x1="115" y1="266" x2="115" y2="288" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar2)" marker-start="url(#ar2)"/>
+    <line x1="115" y1="394" x2="115" y2="416" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar2)" marker-start="url(#ar2)"/>
+    <line x1="115" y1="522" x2="115" y2="544" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ar2)" marker-start="url(#ar2)"/>
+
+    <!-- right column: grading -->
+    <rect x="900" y="120" width="270" height="90" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <text x="914" y="142" font-size="12" font-weight="700" fill="#047857">A 必做 · 手势闸门</text>
+    <text x="914" y="162" font-size="11.5" fill="#065f46">把「一次手势一页」写成显式契约，</text>
+    <text x="914" y="180" font-size="11.5" fill="#065f46">而不是靠 promise 生命周期碰巧挡住。</text>
+    <line x1="898" y1="165" x2="884" y2="460" stroke="#047857" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arGood)"/>
+
+    <rect x="900" y="226" width="270" height="108" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <text x="914" y="248" font-size="12" font-weight="700" fill="#047857">B 必做 · 补页量按像素</text>
+    <text x="914" y="268" font-size="11.5" fill="#065f46">补到「够滚一屏」为止，而不是固定</text>
+    <text x="914" y="286" font-size="11.5" fill="#065f46">+6 轮。一次手势的惯性消耗在已有</text>
+    <text x="914" y="304" font-size="11.5" fill="#065f46">内容里，自然不再连翻。</text>
+    <text x="914" y="322" font-size="11.5" fill="#065f46">A 与 B 独立生效，可分开上。</text>
+    <line x1="898" y1="290" x2="884" y2="330" stroke="#047857" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arGood)"/>
+
+    <rect x="900" y="350" width="270" height="112" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+    <text x="914" y="372" font-size="12" font-weight="700" fill="#b45309">C 可选 · 消除双路径</text>
+    <text x="914" y="392" font-size="11.5" fill="#92400e">pinned 是 loadMore 的副作用，却被</text>
+    <text x="914" y="410" font-size="11.5" fill="#92400e">当成「读者在历史里」的真相。</text>
+    <text x="914" y="428" font-size="11.5" fill="#92400e">改成显式 mode 后，两条 trim 路径</text>
+    <text x="914" y="446" font-size="11.5" fill="#92400e">并回一处；不做也不影响 A/B。</text>
+    <line x1="898" y1="406" x2="884" y2="240" stroke="#b45309" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arWarn)"/>
+
+    <rect x="900" y="478" width="270" height="118" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="914" y="500" font-size="12" font-weight="700" fill="#475569">明确不做</text>
+    <text x="914" y="520" font-size="11.5" fill="#475569">· 虚拟列表库（可变高 + 流式尾行）</text>
+    <text x="914" y="538" font-size="11.5" fill="#475569">· 像素高度估算 / 占位（破坏锚定）</text>
+    <text x="914" y="556" font-size="11.5" fill="#475569">· 数据层逐出（另一个 feature）</text>
+    <text x="914" y="574" font-size="11.5" fill="#475569">· 状态机库（三态手写够用）</text>
+    <text x="914" y="592" font-size="11.5" fill="#475569">· 改锚点 / 回滚 / clamp 事务</text>
+
+    <!-- state machine -->
+    <text x="40" y="656" font-size="13" font-weight="600" fill="#1f2937">意图层的手势状态机（A 的全部内容）</text>
+
+    <circle cx="120" cy="716" r="34" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="120" y="712" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2937">idle</text>
+    <text x="120" y="730" text-anchor="middle" font-size="10.5" fill="#64748b">可补页</text>
+
+    <circle cx="430" cy="716" r="34" fill="#ecfdf5" stroke="#047857"/>
+    <text x="430" y="712" text-anchor="middle" font-size="12" font-weight="600" fill="#047857">paging</text>
+    <text x="430" y="730" text-anchor="middle" font-size="10.5" fill="#047857">请求在飞</text>
+
+    <circle cx="740" cy="716" r="34" fill="#fffbeb" stroke="#b45309"/>
+    <text x="740" y="712" text-anchor="middle" font-size="12" font-weight="600" fill="#b45309">settle</text>
+    <text x="740" y="730" text-anchor="middle" font-size="10.5" fill="#b45309">吞掉补页</text>
+
+    <line x1="158" y1="716" x2="390" y2="716" stroke="#047857" stroke-width="1.5" marker-end="url(#arGood)"/>
+    <text x="274" y="700" text-anchor="middle" font-size="11" fill="#065f46">到边界 + 用户方向令牌</text>
+    <line x1="468" y1="716" x2="700" y2="716" stroke="#b45309" stroke-width="1.5" marker-end="url(#arWarn)"/>
+    <text x="584" y="700" text-anchor="middle" font-size="11" fill="#92400e">commit 落地</text>
+    <path d="M740,750 C740,790 120,790 120,752" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#ar2)"/>
+    <text x="430" y="786" text-anchor="middle" font-size="11" fill="#475569">位置离开边缘（或手势空闲 200ms）才重新武装</text>
+
+    <text x="900" y="716" font-size="11.5" fill="#6b7280">一次手势的完整生命周期只允许</text>
+    <text x="900" y="734" font-size="11.5" fill="#6b7280">补一页；用户必须自己再滚一次。</text>
+    <text x="900" y="752" font-size="11.5" fill="#6b7280">这是「往上翻一页」的字面语义。</text>
+  </svg>
+  <figcaption>目标：补多少由事务层按像素决定，允不允许补由意图层按手势决定，窗口层只回答「还有没有」。</figcaption>
+  </figure>
+
+  <div class="notes">
+    <div class="card">
+      <h3><span class="tag must">必做 A</span>手势闸门</h3>
+      <p>落在 <code>scroll-sync</code>：三态取代现在的单一 <code>programmaticScrollDepth</code>。判据从「promise 结束了没有」换成「用户是否已经把手势用掉」。</p>
+      <ul>
+        <li>改一个文件，不新增 API</li>
+        <li>能独立验证：一次手势最多触发一次 onReachTop</li>
+        <li>顺带补回 2026-12-01 丢失的护栏</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="tag must">必做 B</span>补页量按像素</h3>
+      <p>落在 <code>ChatSurface</code>：把 fill guard 的判据「内容不足一屏就补」扩展成「补偿后剩余可滚动量不足一屏就补」，并允许在历史态生效。</p>
+      <ul>
+        <li>循环调用现有的 <code>loadPage</code>，不改控制器签名</li>
+        <li>一次手势的惯性被已有内容吸收</li>
+        <li>轮次矮的会话自然一次补得多</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="tag opt">可选 C</span>pinned → 显式 mode</h3>
+      <p>落在 <code>windowed-messages</code>：把 <code>pinned</code> 这个隐式副作用换成 surface 显式声明的 <code>mode</code>，两条 trim 路径并回一处。</p>
+      <ul>
+        <li>纯整理，A/B 不依赖它</li>
+        <li>做了之后上一轮的 <code>trimFollowedTail</code> 可以并回 <code>trimPagedWindow</code></li>
+        <li>不做也行，只是「预算双路径」这条债留着</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="tag no">不动</span>数据层 / 写入层 / 锚点事务</h3>
+      <p>这三处的语义已经被历史 bug 反复打磨过（「绝不猜位置」「行没了就不写」「只在覆盖尾部时贴底」），本轮不碰。</p>
+      <ul>
+        <li>数据层逐出要和 append 的 gap 一起设计，单独一个 feature</li>
+        <li>锚点 / clamp / restoreEviction 已有测试锁定</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

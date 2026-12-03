@@ -1,0 +1,17 @@
+[
+  {
+    "id": "chat-window-follow-tail-budget-trim",
+    "title": "虚拟窗口翻页：跟随尾部时按预算裁剪，修掉 pinned 后窗口无界膨胀",
+    "status": "done",
+    "summary": "审查发现 WINDOW_MAX_TURNS 只在 loadMore/loadNewer 里执行：一次 loadMore（含「填满视口兜底」那一遍）就把窗口置为 pinned，读者回到尾部后右边界每来一轮 +1、左边界不动，窗口一路涨到整段会话（探针实测 60 轮全挂载 120 条，上限本应 18 轮）。改法：控制器新增 trimFollowedTail()，setFullMessages 的跟随分支（wasAtEnd && followTail）在超出轮次预算时从视口上方裁掉更旧轮次；viewport 未上报时一律不裁（「不知道屏幕上有什么」不能当成「什么都没有」，否则会驱逐读者正在看的行）。因为裁剪依据是上报的可见区间，ChatSurface 在每次窗口 commit（贴底之后）重新 setViewport(measureViewport())，隐藏态报 null，避免旧区间让裁剪失效或裁过头。",
+    "files": [
+      "src/components/chat/windowed-messages.ts（新增 trimFollowedTail；setFullMessages 跟随分支调用）",
+      "src/components/chat/surface/ChatSurface.tsx（窗口 commit 的 layout effect 里重报 setViewport）",
+      "tests/frontend/windowed-messages.test.ts（新增 3 例：跟随尾部裁剪回预算 / 未上报视口不裁 / 视口覆盖整窗时不裁）",
+      "docs/wiki/src/components/README.md（「窗口只增不减」补「不等于无界」与裁剪口径）",
+      "docs/architecture/render-memory-and-attachment-boundary.zh-CN.md（§3 增加快照路径裁剪与视口重报）"
+    ],
+    "verification": "定向 npx vitest run 9 个窗口/滚动文件 → 142 例，137 passed / 5 failed；5 红全是既有基线（chat-surface-fill-guard 的布局盒唤醒线，git stash 掉 surface 改动后同名同数同断言）。npx tsc -b 通过；三个改动文件 eslint 0。两条「删掉就红」实测：注掉 trimFollowedTail() 调用 → 「expected 68 to be less than or equal to 8」；注掉 trimFollowedTail 里的 if (!viewport) return → 「expected 32 to be 12」。",
+    "updatedAt": "2026-12-03"
+  }
+]

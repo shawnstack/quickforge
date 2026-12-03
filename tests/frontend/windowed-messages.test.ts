@@ -345,6 +345,67 @@ describe('message windowing (by turns)', () => {
     expect(window.getWindowStart()).toBe(pinnedStart - WINDOW_PAGE_TURNS * 2)
   })
 
+  it('trims the window back to its turn budget once the tail is followed again', () => {
+    // Regression: the caps were enforced by paging only. One `loadMore` (the
+    // fill-the-viewport pass does it too) pins the window, and once its right
+    // edge follows the tail again every new turn widened the window by one while
+    // the left edge stayed put — a long session re-mounted the whole history,
+    // exactly the DOM cost windowing exists to avoid.
+    const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 4 })
+    let full = turns(10)
+    window.setFullMessages(full)
+    window.setViewport({ startMessageIndex: full.length - 4, endMessageIndex: full.length - 1 })
+    window.loadMore()
+    expect(window.getWindowStart()).toBeLessThan(full.length - 4)
+
+    for (let turn = 10; turn < 40; turn += 1) {
+      // `ChatSurface` re-reports the visible range on every window commit; the
+      // reader is at the tail, so that report is the newest turn.
+      window.setViewport({ startMessageIndex: full.length - 4, endMessageIndex: full.length - 1 })
+      full = [...full, userMessage(turn), assistantMessage(turn)]
+      window.setFullMessages(full, true)
+    }
+
+    expect(window.getWindowMessages().length).toBeLessThanOrEqual(4 * 2)
+    expect(window.coversTail()).toBe(true)
+  })
+
+  it('does not trim while no viewport has been reported', () => {
+    // An unreported viewport means "we cannot tell what is on screen", and
+    // eviction is only legal outside a known viewport. The follow-tail trim has
+    // to honour the same rule instead of reading "unknown" as "nothing visible".
+    const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 4 })
+    let full = turns(10)
+    window.setFullMessages(full)
+    window.loadMore()
+    const start = window.getWindowStart()
+
+    for (let turn = 10; turn < 20; turn += 1) {
+      full = [...full, userMessage(turn), assistantMessage(turn)]
+      window.setFullMessages(full, true)
+    }
+
+    expect(window.getWindowStart()).toBe(start)
+  })
+
+  it('never trims a turn that is inside the reported viewport', () => {
+    // A viewport that covers the whole window means every mounted row is being
+    // read: the budget stays a target and nothing is dropped.
+    const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 4 })
+    let full = turns(10)
+    window.setFullMessages(full)
+    window.loadMore()
+    const start = window.getWindowStart()
+    window.setViewport({ startMessageIndex: start, endMessageIndex: full.length - 1 })
+
+    for (let turn = 10; turn < 30; turn += 1) {
+      full = [...full, userMessage(turn), assistantMessage(turn)]
+      window.setFullMessages(full, true)
+    }
+
+    expect(window.getWindowStart()).toBe(start)
+  })
+
   it('follows the tail again after resetToTail', () => {
     const window = createMessageWindow()
     const full = turns(50)

@@ -115,7 +115,7 @@ quickforge/
 | [会话打开快路径](../architecture/session-open-fast-path.zh-CN.md) | 打开历史会话的耗时构成、交互契约红线、内容寻址渲染缓存与后续里程碑 |
 | [渲染内存与附件边界](../architecture/render-memory-and-attachment-boundary.zh-CN.md) | 流式单份帧、定稿缓存、有界渲染窗口、附件引用与按需读取、首屏压缩 |
 | [对话渲染性能与内存评审](../architecture/chat-render-perf-review.zh-CN.md) | 流式稳定块冻结、工具事件合并、装饰固定成本、缓存字节预算与序列化共享（含 5 项否决候选与理由） |
-| [对话轨迹](../architecture/conversation-trace.zh-CN.md) | 对话区的只读运行时视图（Turn→Step→Tool 投影、三轨时间总览、检查器、不虚构耗时） |
+| [对话轨迹](../architecture/conversation-trace.zh-CN.md) | 对话区的只读运行时视图（Turn→Step→Tool 投影、三轨时间总览、检查器、不虚构耗时）；入口是设置项「通用 → 交互 → 对话轨迹」，默认关闭，视图按需懒加载 |
 | [记忆体系：工作记忆 + 经验库](../architecture/memory-system.zh-CN.md) | 三层记忆（`MEMORY.md` 偏好 / `working-memory/` 活笔记 / `experiences/` 经验库）+ 生成式索引的渐进式披露 + 记忆整理员「一次一个会话」逐轮起 agent + 整目录快照回滚 |
 | [QuickForge 本地 API Skill](../architecture/quickforge-api-skill.zh-CN.md) | 内置 `quickforge-api`：Agent 通过本机 HTTP API 自省与自我操作。为什么是 skill 而不是通用 HTTP 工具、`run_command` 的环境变量身份注入、白名单端点与不给出口的破坏性端点；以及它为什么是**强制启用、不进技能列表**的（两段系统提示词按它在不在决定写不写） |
 | [前端状态管理迁移（Zustand）](../architecture/zustand-migration.zh-CN.md) | App 级状态迁入 `src/stores/` 的 10 个 zustand store（兼容层模式、请求信号替代 window 事件桥、迁移守则与测试适配） |

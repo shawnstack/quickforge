@@ -28,6 +28,7 @@ export class TodoWriteToolRenderer {
     params: Record<string, unknown> | undefined,
     result: ToolResultLike | undefined,
     isStreaming?: boolean,
+    options?: { toolCallId?: string },
   ) {
     const viewModel = buildTodoWriteHistoryViewModel({ result, isStreaming })
     const status = viewModel.status
@@ -45,15 +46,18 @@ export class TodoWriteToolRenderer {
           <ToolDetails
             className="group/tool quickforge-local-tool quickforge-todo-history-tool"
             initiallyOpen={false}
+            stateKey={options?.toolCallId}
+            summary={
+              <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
+                {renderToolIcon('todo_write')}
+                <span className="quickforge-tool-title min-w-0">
+                  <span className="quickforge-tool-label">{t(viewModel.summaryKey, viewModel.summaryParams)}</span>
+                  {renderToolChevron()}
+                  {renderStatus(status, timing)}
+                </span>
+              </summary>
+            }
           >
-            <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
-              {renderToolIcon('todo_write')}
-              <span className="quickforge-tool-title min-w-0">
-                <span className="quickforge-tool-label">{t(viewModel.summaryKey, viewModel.summaryParams)}</span>
-                {renderToolChevron()}
-                {renderStatus(status, timing)}
-              </span>
-            </summary>
             <div className="mt-3 space-y-3">
               {todos ? (
                 <ul className={todos.length > 5 ? 'quickforge-todo-history-list quickforge-todo-history-list--scrollable text-xs' : 'quickforge-todo-history-list text-xs'}>

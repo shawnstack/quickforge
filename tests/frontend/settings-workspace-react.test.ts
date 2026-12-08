@@ -150,6 +150,18 @@ describe('React settings workspace navigation', () => {
     expect(tree.some((node) => node.type === 'button' && text(node) === 'en:appearance')).toBe(true)
   })
 
+  it('finds the general tab when searching for the conversation trace switch in either language', () => {
+    // 「对话轨迹」开关住在「通用 → 交互」，不在独立的 tab 里；搜索要能靠关键词把人带到那一页。
+    for (const query of ['轨迹', 'trace']) {
+      let tree = render('appearance')
+      const search = tree.find((node) => node.type === 'input' && node.props['aria-label'] === 'en:searchSettings')!
+      ;(search.props.onChange as (event: { currentTarget: { value: string } }) => void)({ currentTarget: { value: query } })
+      tree = render('appearance')
+      expect(tree.some((node) => node.type === 'button' && text(node) === 'en:defaultOptions'), query).toBe(true)
+      expect(tree.some((node) => node.type === 'button' && text(node) === 'en:appearance'), query).toBe(false)
+    }
+  })
+
   it('disables browser autofill on both search inputs', () => {
     const tree = render('defaults')
     const inputs = tree.filter((node) => node.type === 'input' && node.props['aria-label'] === 'en:searchSettings')

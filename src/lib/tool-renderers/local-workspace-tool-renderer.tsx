@@ -5,7 +5,9 @@ import {
   detailsWithoutDiffText,
   getDiffDetails,
   isRecord,
-  ToolDetails,
+  ToolDetailsBound,
+  ToolDetailsProvider,
+  ToolPanel,
   renderCodeBlock,
   renderConsoleBlock,
   renderDiff,
@@ -60,7 +62,7 @@ export class LocalWorkspaceToolRenderer {
     this.labelKey = labelKey
   }
 
-  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean) {
+  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean, options?: { toolCallId?: string }) {
     const status = toolStatus(result, isStreaming)
     const timing = extractQuickForgeTiming(result?.details)
     // write_file / edit_file / read_file 摘要区渲染 FileIcon + basename 的整体元素，
@@ -98,36 +100,42 @@ export class LocalWorkspaceToolRenderer {
       // before the DOM decoration pass moves the tool into the Process group.
       isCustom: true,
       content: (
-        <div className="quickforge-local-tool-shell">
-          {/* 标题行与展开面板分层：details 只包 summary，展开区作为兄弟节点铺满整行。
-              标题行才能按内容收缩，让运行中的终止按钮始终紧跟摘要末尾（包括展开看日志时）。 */}
-          <div className="quickforge-tool-header">
-            <ToolDetails
-              className="group/tool quickforge-local-tool"
-              initiallyOpen={false}
-              aria-busy={status === 'running' ? 'true' : undefined}
-            >
-              <summary className={this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true ? 'quickforge-tool-summary quickforge-background-command flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none' : 'quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none'}>
-                {renderToolIcon(this.toolName)}
-                <span className="quickforge-tool-title min-w-0">
-                  <span className={status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true ? 'quickforge-tool-label line-through' : 'quickforge-tool-label'}>{t(this.labelKey)}{summary ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {summary}</span> : null}</span>
-                  {renderToolChevron()}
-                  {(this.toolName === 'write_file' || this.toolName === 'edit_file') ? renderInlineDiffStats(diff) : null}
-                  {status === 'running' ? null : renderStatus(status, timing)}
-                </span>
-              </summary>
-            </ToolDetails>
-            <span className="quickforge-tool-actions inline-flex shrink-0 items-center gap-1">
-              {renderTerminateCommandButton(this.toolName, status, result?.details)}
-            </span>
+        <ToolDetailsProvider initiallyOpen={false} stateKey={options?.toolCallId}>
+          <div className="quickforge-local-tool-shell">
+            {/* 标题行与展开面板分层：details 只包 summary，展开区作为兄弟节点铺满整行。
+                标题行才能按内容收缩，让运行中的终止按钮始终紧跟摘要末尾（包括展开看日志时）。
+                开合状态由外层 Provider 持有，details 与兄弟面板读同一份：面板收起时不生成。 */}
+            <div className="quickforge-tool-header">
+              <ToolDetailsBound
+                className="group/tool quickforge-local-tool"
+                initiallyOpen={false}
+                aria-busy={status === 'running' ? 'true' : undefined}
+                summary={
+                  <summary className={this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true ? 'quickforge-tool-summary quickforge-background-command flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none' : 'quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none'}>
+                    {renderToolIcon(this.toolName)}
+                    <span className="quickforge-tool-title min-w-0">
+                      <span className={status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true ? 'quickforge-tool-label line-through' : 'quickforge-tool-label'}>{t(this.labelKey)}{summary ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {summary}</span> : null}</span>
+                      {renderToolChevron()}
+                      {(this.toolName === 'write_file' || this.toolName === 'edit_file') ? renderInlineDiffStats(diff) : null}
+                      {status === 'running' ? null : renderStatus(status, timing)}
+                    </span>
+                  </summary>
+                }
+              />
+              <span className="quickforge-tool-actions inline-flex shrink-0 items-center gap-1">
+                {renderTerminateCommandButton(this.toolName, status, result?.details)}
+              </span>
+            </div>
+            <ToolPanel>
+              <div className="quickforge-tool-panel mt-3 min-w-0 max-w-full space-y-3">
+                {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
+                {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{this.toolName === 'run_command' ? renderConsoleBlock(output, variant, runCommandLogContext(params, result)) : renderCodeBlock(output, 'text')}</div> : null}
+                {typeof diff?.text === 'string' ? renderDiff(diff, isNewFile) : null}
+                {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}
+              </div>
+            </ToolPanel>
           </div>
-          <div className="quickforge-tool-panel mt-3 min-w-0 max-w-full space-y-3">
-            {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
-            {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{this.toolName === 'run_command' ? renderConsoleBlock(output, variant, runCommandLogContext(params, result)) : renderCodeBlock(output, 'text')}</div> : null}
-            {typeof diff?.text === 'string' ? renderDiff(diff, isNewFile) : null}
-            {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}
-          </div>
-        </div>
+        </ToolDetailsProvider>
       ),
     }
   }

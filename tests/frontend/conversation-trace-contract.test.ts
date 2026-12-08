@@ -51,6 +51,29 @@ describe('trace view mounting', () => {
     expect(app).not.toMatch(/useEffect\(\(\) => \{\s*setConversationViewScope/)
   })
 
+  it('gates the entry and the view behind the "conversation trace" setting, off by default', () => {
+    // 轨迹入口是设置项（设置 → 通用 → 交互），默认关闭：没打开的用户既看不到切换器，
+    // 也不会挂载轨迹层。开关只管入口，数据记录（quickforgeTiming）不受影响。
+    const settings = readFileSync(new URL('../../src/lib/tool-display-settings.ts', import.meta.url), 'utf8')
+    expect(settings).toContain('showConversationTrace: false')
+    // 顶栏切换器同时要求「有会话」与「开关已开」。
+    expect(app).toContain('showViewSwitch={showConversationTrace && Boolean(agentManager.currentSessionId)}')
+    // 视图是纯派生：开关关闭时恒为 chat —— 正在看轨迹时关掉开关，轨迹层立即卸载，
+    // 不靠 effect 里 setState 去重置（那会被 react-hooks/set-state-in-effect 判 error）。
+    expect(app).toMatch(/const conversationView: 'chat' \| 'trace' =\s*showConversationTrace && ui\.conversationViewScope\?\.scopeId === agentManager\.currentRuntimeScopeId/)
+    expect(app).toContain('const showConversationTrace = useToolDisplaySettings().showConversationTrace')
+    // 开关值经 useSyncExternalStore 订阅，拨动后即时生效，不需要刷新页面。
+    expect(settings).toContain('useSyncExternalStore(subscribeToolDisplaySettings, getCachedToolDisplaySettings, getCachedToolDisplaySettings)')
+  })
+
+  it('lazy-loads the trace view so a disabled entry ships neither its script nor its CSS', () => {
+    // 轨迹视图自带一千多行 CSS；关着的功能不该进首屏包。首次点「轨迹」才下载。
+    expect(app).toMatch(/const ConversationTraceView = lazy\(\(\) =>\s*import\('@\/components\/chat\/trace\/ConversationTraceView'\)/)
+    expect(app).not.toMatch(/import \{ ConversationTraceView[^\n]*\} from '@\/components\/chat\/trace\/ConversationTraceView'/)
+    // 懒加载必须有自己的 Suspense 边界，不能落到外层那个兜底上。
+    expect(app).toMatch(/<div className="quickforge-trace-layer">[\s\S]{0,200}<Suspense fallback=\{<LazyPanelFallback \/>\}>[\s\S]{0,200}<ConversationTraceView/)
+  })
+
   it('renders the view switcher as a plain two-way toggle, without a count badge', () => {
     // The switcher only answers "which view am I in" — a tool count belongs in the
     // trace itself, not in the header (it made the toggle look like a filter chip).

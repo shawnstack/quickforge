@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ChatSurface, type WindowedChatSurfaceHandle } from '../../src/components/chat/surface/ChatSurface'
 import type { AgentEvent, AgentMessage } from '../../src/components/chat/surface/ChatTypes'
+import { WINDOW_TURNS } from '../../src/components/chat/windowed-messages'
+
+/** 尾窗行数：每轮 2 条，首屏挂 `WINDOW_TURNS` 轮。 */
+const TAIL_ROWS = WINDOW_TURNS * 2
 
 /**
  * 「视口填满守卫」在面板**还没有布局尺寸**时被唤醒（回归：翻到顶翻不动）。
@@ -19,10 +23,14 @@ import type { AgentEvent, AgentMessage } from '../../src/components/chat/surface
  * 这组用例钉住：尺寸出现后守卫必须重新评估，把窗口撑到填满视口。
  */
 
-const VIEWPORT = 800
+const VIEWPORT = 1600
 const ROW_HEIGHT = 60
 
-/** 20 轮、每轮 2 条：尾窗 3 轮只有 6 行（360px），不足一屏；前面还有大量未渲染的轮。 */
+/**
+ * 20 轮、每轮 2 条：尾窗 `WINDOW_TURNS`(12) 轮只有 24 行（1440px），不足一屏（1600px）；
+ * 前面还有 8 轮未渲染。视口高度是按「尾窗必须不足一屏」反推的——改 `WINDOW_TURNS`
+ * 时同步调这里，否则「布局盒出现后守卫要把窗口撑到填满视口」这条前提就不成立。
+ */
 function conversation(): AgentMessage[] {
   const all: AgentMessage[] = []
   for (let turn = 0; turn < 20; turn += 1) {
@@ -125,13 +133,13 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
     await mountSurface(conversation())
     await settle()
     // 没有尺寸时不该乱撑窗口：此时任何测量都是无意义的。
-    expect(mountedRows()).toBeLessThanOrEqual(6)
+    expect(mountedRows()).toBeLessThanOrEqual(TAIL_ROWS)
   })
 
   it('extends the window until the content fills the viewport once a layout box appears', async () => {
     await mountSurface(conversation())
     await settle()
-    expect(mountedRows()).toBeLessThanOrEqual(6)
+    expect(mountedRows()).toBeLessThanOrEqual(TAIL_ROWS)
 
     // 面板变为可见（保活池切回 / 入场动画结束）：布局盒出现。
     hasLayout = true
@@ -199,7 +207,7 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
     await act(async () => { resize.fire() })
     await settle()
     const afterFill = mountedRows()
-    expect(afterFill).toBeGreaterThan(6)
+    expect(afterFill).toBeGreaterThan(TAIL_ROWS)
 
     // 守卫跑完之后，正常的滚动翻页仍然可用（在飞标志没有卡在 true）。
     // `loadMoreMessages` 的 Promise 在窗口提交时 resolve。不能写成

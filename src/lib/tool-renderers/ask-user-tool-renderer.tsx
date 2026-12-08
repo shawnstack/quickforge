@@ -94,7 +94,7 @@ function askUserSkipReasonText(skipReason: string | undefined): string {
 }
 
 export class AskUserToolRenderer {
-  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean) {
+  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean, options?: { toolCallId?: string }) {
     const status = toolStatus(result, isStreaming)
     const timing = extractQuickForgeTiming(result?.details)
     const questions = askUserQuestionsFromParams(params)
@@ -129,15 +129,18 @@ export class AskUserToolRenderer {
           <ToolDetails
             className="group/tool quickforge-local-tool"
             initiallyOpen={false}
+            stateKey={options?.toolCallId}
+            summary={
+              <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
+                {renderToolIcon('ask_user')}
+                <span className="quickforge-tool-title min-w-0">
+                  <span className="quickforge-tool-label">{t('askUserTitle')}{summary ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {summary}</span> : null}</span>
+                  {renderToolChevron()}
+                  {renderStatus(status, timing)}
+                </span>
+              </summary>
+            }
           >
-            <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
-              {renderToolIcon('ask_user')}
-              <span className="quickforge-tool-title min-w-0">
-                <span className="quickforge-tool-label">{t('askUserTitle')}{summary ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {summary}</span> : null}</span>
-                {renderToolChevron()}
-                {renderStatus(status, timing)}
-              </span>
-            </summary>
             <div className="mt-3 space-y-3">
               {reviewRows.length ? (
                 <div className="quickforge-ask-review">

@@ -6,7 +6,7 @@ export const settingsTabGroupDefinitions = [
 ] as const
 
 export const settingsTabDefinitions = [
-  { key: 'defaults', name: 'defaultOptions', description: 'defaultOptionsDescription', group: 'basic', keywords: '通用 常规 general preferences language 语言 tool 工具 notification 通知 context 上下文 compact 压缩 archive 归档 terminal shell 终端' },
+  { key: 'defaults', name: 'defaultOptions', description: 'defaultOptionsDescription', group: 'basic', keywords: '通用 常规 general preferences language 语言 tool 工具 notification 通知 context 上下文 compact 压缩 archive 归档 terminal shell 终端 trace 轨迹' },
   { key: 'appearance', name: 'appearance', description: 'appearanceDescription', group: 'basic', keywords: '外观 appearance theme 主题 light 浅色 dark 深色 font 字体 size 字号' },
   { key: 'memory', name: 'memory', description: 'memoryDescription', group: 'memory', keywords: '记忆 memory 偏好 习惯 用户 user' },
   { key: 'workingMemory', name: 'workingMemory', description: 'workingMemoryDescription', group: 'memory', beta: true, keywords: '工作记忆 working memory notes 笔记 跨项目 共享 beta' },

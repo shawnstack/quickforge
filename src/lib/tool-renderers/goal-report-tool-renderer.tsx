@@ -28,7 +28,7 @@ function criterionStatusIcon(status: string) {
 }
 
 export class GoalReportToolRenderer {
-  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean) {
+  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean, options?: { toolCallId?: string }) {
     const view = buildGoalReportHistoryViewModel(params, result, isStreaming)
     const timing = extractQuickForgeTiming(result?.details)
     const detailed = toolDisplayDetailed()
@@ -45,15 +45,18 @@ export class GoalReportToolRenderer {
           <ToolDetails
             className="group/tool quickforge-local-tool quickforge-goal-report-tool"
             initiallyOpen={false}
+            stateKey={options?.toolCallId}
+            summary={
+              <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
+                {goalReportIcon()}
+                <span className="quickforge-tool-title min-w-0">
+                  <span className="quickforge-tool-label">{t(view.summaryKey)}<span className="quickforge-tool-summary-detail text-muted-foreground"> · {t(view.actionKey)}{view.actionKey === 'goalReportAction' && view.action ? ` · ${view.action}` : ''}</span></span>
+                  {renderToolChevron()}
+                  {renderStatus(view.status, timing)}
+                </span>
+              </summary>
+            }
           >
-            <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
-              {goalReportIcon()}
-              <span className="quickforge-tool-title min-w-0">
-                <span className="quickforge-tool-label">{t(view.summaryKey)}<span className="quickforge-tool-summary-detail text-muted-foreground"> · {t(view.actionKey)}{view.actionKey === 'goalReportAction' && view.action ? ` · ${view.action}` : ''}</span></span>
-                {renderToolChevron()}
-                {renderStatus(view.status, timing)}
-              </span>
-            </summary>
             <div className="quickforge-goal-report-tool-body mt-3 space-y-3 min-w-0 [overflow-wrap:anywhere]">
               <div className="text-xs text-muted-foreground">{t(view.resultKey)}</div>
               {view.summary ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('goalSummaryLabel')}</div><div className="whitespace-pre-wrap">{view.summary}</div></div> : null}

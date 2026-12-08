@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAppStorage } from '@/storage'
 import {
+  getCachedToolDisplaySettings,
   loadToolDisplaySettings,
   saveToolDisplaySettings,
   type ToolDisplayMode,
@@ -80,6 +81,7 @@ function DeleteIcon() {
 export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {}) {
   const [toolDisplayMode, setToolDisplayMode] = useState<ToolDisplayMode>('compact')
   const [showContextUsage, setShowContextUsage] = useState(false)
+  const [showConversationTrace, setShowConversationTrace] = useState(false)
   const [autoCompactEnabled, setAutoCompactEnabled] = useState(true)
   const [autoCompactThresholdPercent, setAutoCompactThresholdPercent] = useState(80)
   const [autoCompactThresholdPercentInput, setAutoCompactThresholdPercentInput] = useState('80')
@@ -101,6 +103,7 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   // 保存排队/最新状态镜像：仅加载与事件回调更新，渲染读取 React state。
   const toolDisplayModeRef = useRef(toolDisplayMode)
   const showContextUsageRef = useRef(showContextUsage)
+  const showConversationTraceRef = useRef(showConversationTrace)
   const autoCompactRef = useRef({ enabled: autoCompactEnabled, thresholdPercent: autoCompactThresholdPercent })
   const goalMaxIterationsRef = useRef(goalMaxIterations)
   const autoArchiveEnabledRef = useRef(autoArchiveEnabled)
@@ -129,7 +132,18 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     }
   }
 
+  // 加载请求序号 + 完成标记：await 回来后若已过时（期间用户拨过开关，或又发起
+  // 了新的加载），这份结果直接丢弃——否则「切回 tab 触发的加载」晚到时会盖掉用户刚拨的值。
+  const loadRequestRef = useRef(0)
+  /** 当前是否有一次加载尚未返回（首屏 loading 态与「切回 tab 的后台重载」都算）。 */
+  const loadPendingRef = useRef(false)
+  /** 用户是否在本轮加载返回前动过 tool-display 开关；动过则本次加载结果里这部分作废。 */
+  const toolDisplayEditedBeforeLoadRef = useRef(false)
+
   const loadSettings = async () => {
+    const requestId = ++loadRequestRef.current
+    loadPendingRef.current = true
+    toolDisplayEditedBeforeLoadRef.current = false
     try {
       const storage = getAppStorage()
       const [toolDisplaySettings, autoCompactSettings, goalSettings, autoArchiveSettings] = await Promise.all([
@@ -138,16 +152,25 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         loadGoalSettings(storage),
         loadAutoArchiveSettings(storage),
       ])
-      setToolDisplayMode(toolDisplaySettings.toolDisplayMode)
-      setShowContextUsage(toolDisplaySettings.showContextUsage)
+      // 晚到的旧加载：用户已经在等待期间拨过开关，保留用户的值。
+      const toolDisplayStale = requestId !== loadRequestRef.current || toolDisplayEditedBeforeLoadRef.current
+      if (requestId !== loadRequestRef.current) return
+      if (!toolDisplayStale) {
+        setToolDisplayMode(toolDisplaySettings.toolDisplayMode)
+        setShowContextUsage(toolDisplaySettings.showContextUsage)
+        setShowConversationTrace(toolDisplaySettings.showConversationTrace)
+        toolDisplayModeRef.current = toolDisplaySettings.toolDisplayMode
+        showContextUsageRef.current = toolDisplaySettings.showContextUsage
+        showConversationTraceRef.current = toolDisplaySettings.showConversationTrace
+      }
+      // tool-display 状态只在这一个同步块里落定，之后到达的用户改动不会再被本函数覆盖。
+      toolDisplayEditedBeforeLoadRef.current = false
       setAutoCompactEnabled(autoCompactSettings.enabled)
       setAutoCompactThresholdPercent(autoCompactSettings.thresholdPercent)
       setAutoCompactThresholdPercentInput(String(autoCompactSettings.thresholdPercent))
       setGoalMaxIterations(goalSettings.maxIterations)
       setGoalMaxIterationsInput(String(goalSettings.maxIterations))
       setAutoArchiveEnabled(autoArchiveSettings.enabled)
-      toolDisplayModeRef.current = toolDisplaySettings.toolDisplayMode
-      showContextUsageRef.current = toolDisplaySettings.showContextUsage
       autoCompactRef.current = autoCompactSettings
       goalMaxIterationsRef.current = goalSettings.maxIterations
       autoArchiveEnabledRef.current = autoArchiveSettings.enabled
@@ -164,7 +187,11 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     } catch (err) {
       setError(err instanceof Error ? err.message : t('requestFailed'))
     } finally {
-      setLoading(false)
+      // 只让「最新一次」加载收尾：被取代的旧请求不清标志，否则会把新请求的等待态抹掉。
+      if (requestId === loadRequestRef.current) {
+        loadPendingRef.current = false
+        setLoading(false)
+      }
     }
   }
 
@@ -185,8 +212,14 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     void applyAppLanguage(getAppStorage(), next)
   }
 
+  /** 加载还没返回时拨过开关：晚到的加载结果不许盖掉用户的值。 */
+  const markToolDisplayEdited = () => {
+    if (loadPendingRef.current) toolDisplayEditedBeforeLoadRef.current = true
+  }
+
   const updateToolDisplayMode = (next: ToolDisplayMode) => {
     if (toolDisplayMode === next) return
+    markToolDisplayEdited()
     setToolDisplayMode(next)
     toolDisplayModeRef.current = next
     setSaved(false)
@@ -194,8 +227,17 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   }
 
   const updateShowContextUsage = (checked: boolean) => {
+    markToolDisplayEdited()
     setShowContextUsage(checked)
     showContextUsageRef.current = checked
+    setSaved(false)
+    void saveToolDisplayOptions()
+  }
+
+  const updateShowConversationTrace = (checked: boolean) => {
+    markToolDisplayEdited()
+    setShowConversationTrace(checked)
+    showConversationTraceRef.current = checked
     setSaved(false)
     void saveToolDisplayOptions()
   }
@@ -397,9 +439,18 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
       await saveToolDisplaySettings(getAppStorage(), {
         toolDisplayMode: toolDisplayModeRef.current,
         showContextUsage: showContextUsageRef.current,
+        showConversationTrace: showConversationTraceRef.current,
       })
       markSaved()
     } catch (err) {
+      // 保存失败：开关回退到缓存里的真实值，不让界面停在「看着已开、其实没存」。
+      const persisted = getCachedToolDisplaySettings()
+      setToolDisplayMode(persisted.toolDisplayMode)
+      setShowContextUsage(persisted.showContextUsage)
+      setShowConversationTrace(persisted.showConversationTrace)
+      toolDisplayModeRef.current = persisted.toolDisplayMode
+      showContextUsageRef.current = persisted.showContextUsage
+      showConversationTraceRef.current = persisted.showConversationTrace
       setError(err instanceof Error ? err.message : t('requestFailed'))
     }
   }
@@ -631,6 +682,18 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
           </div>
           <div className="quickforge-settings-row-control">
             <SettingsSwitch checked={showContextUsage} onChange={updateShowContextUsage} />
+          </div>
+        </div>
+
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">
+              {t('showConversationTrace')}
+              <InfoTip label={t('showConversationTraceDescription')} />
+            </div>
+          </div>
+          <div className="quickforge-settings-row-control">
+            <SettingsSwitch checked={showConversationTrace} onChange={updateShowConversationTrace} />
           </div>
         </div>
         </section>

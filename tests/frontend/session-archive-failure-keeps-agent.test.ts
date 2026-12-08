@@ -57,12 +57,11 @@ function useArchiveEnv(saveImpl: () => Promise<void>) {
     storageRef: { current: storage } as never,
     taskMapRef: { current: taskMap } as never,
     currentSessionIdRef: { current: null } as never,
+    agentRef: { current: null } as never,
     loadAgentSession: vi.fn() as never,
-    setCurrentTitleRef: vi.fn(),
     refreshSessions: vi.fn(async () => undefined),
     removeSession,
     notifySessionsChanged,
-    updateSessionTitle: vi.fn(),
     closeWorkspacePage: vi.fn(),
     startNewGlobalChat: vi.fn(async () => undefined),
   })

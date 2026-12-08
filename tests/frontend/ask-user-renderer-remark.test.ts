@@ -18,6 +18,7 @@ vi.mock('@/lib/i18n', () => ({
 }))
 
 import { AskUserToolRenderer, askUserReviewRowsFromDetails } from '../../src/lib/tool-renderers/ask-user-tool-renderer'
+import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import type { ReactElement } from 'react'
 
 const questions = [
@@ -27,13 +28,21 @@ const questions = [
 
 const params = { questions }
 
+// 回执行是折叠卡的**展开态**正文（收起时不生成，见 ToolDetails），所以断言
+// 一律走展开：预存一条「打开」的开合记忆并作为 toolCallId 传给渲染器。
+const OPEN_CALL_ID = 'c1-open-for-receipt'
 function render(details: Record<string, unknown> | undefined, detailed = false) {
   toolDisplay.mode = detailed ? 'detailed' : 'default'
-  const result = details === undefined
-    ? { role: 'toolResult', content: [{ type: 'text', text: '' }], toolCallId: 'c1', toolName: 'ask_user', timestamp: 0 }
-    : { role: 'toolResult', content: [{ type: 'text', text: '' }], toolCallId: 'c1', toolName: 'ask_user', timestamp: 0, details }
-  const rendered = new AskUserToolRenderer().render(params as Record<string, unknown>, result as never, false)
-  return renderToStaticMarkup(rendered.content as ReactElement)
+  rememberToolDetailsOpen(OPEN_CALL_ID, true)
+  try {
+    const result = details === undefined
+      ? { role: 'toolResult', content: [{ type: 'text', text: '' }], toolCallId: 'c1', toolName: 'ask_user', timestamp: 0 }
+      : { role: 'toolResult', content: [{ type: 'text', text: '' }], toolCallId: 'c1', toolName: 'ask_user', timestamp: 0, details }
+    const rendered = new AskUserToolRenderer().render(params as Record<string, unknown>, result as never, false, { toolCallId: OPEN_CALL_ID })
+    return renderToStaticMarkup(rendered.content as ReactElement)
+  } finally {
+    toolDetailsOpenMemory.delete(OPEN_CALL_ID)
+  }
 }
 
 describe('ask_user history receipt renders the review-step note', () => {

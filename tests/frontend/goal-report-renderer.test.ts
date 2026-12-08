@@ -14,6 +14,7 @@ vi.mock('@/lib/tool-display-settings', () => ({
 
 import { buildGoalReportHistoryViewModel as build } from '../../src/lib/goal-report-history'
 import { applyAppLanguageFromSnapshot, t } from '../../src/lib/i18n'
+import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import { GoalReportToolRenderer } from '../../src/lib/tool-renderers/goal-report-tool-renderer'
 
 // T4：渲染器已 React 化（tool-renderers/goal-report-tool-renderer.tsx），
@@ -28,11 +29,26 @@ applyAppLanguageFromSnapshot('en')
 
 // Execute the real React renderer and serialize its output (server rendering,
 // no browser DOM needed; handlers are inert under renderToStaticMarkup).
-function render(params: unknown, output: unknown, streaming = false, detailed = false) {
+// `open` 为 true 时走展开态：静态渲染改不了 state，而正文只在展开时生成，
+// 所以断言正文（判定、范围、原始 JSON）的用例必须传 open。做法是预存一条
+// 「打开」的开合记忆并把它作为 toolCallId 传给渲染器——这同时锁住了
+// 「记忆同步命中、首帧即展开、不闪」。
+const OPEN_CALL_ID = 'call-open-for-test'
+function render(params: unknown, output: unknown, streaming = false, detailed = false, open = false) {
   toolDisplay.mode = detailed ? 'detailed' : 'default'
-  const rendered = new GoalReportToolRenderer().render(params as Record<string, unknown> | undefined, output as Parameters<GoalReportToolRenderer['render']>[1], streaming)
-  const markup = renderToStaticMarkup(rendered.content as ReactElement)
-  return { rendered, markup, codeBlocks: markup.match(/class="qf-code-block\b/g) ?? [] }
+  if (open) rememberToolDetailsOpen(OPEN_CALL_ID, true)
+  try {
+    const rendered = new GoalReportToolRenderer().render(
+      params as Record<string, unknown> | undefined,
+      output as Parameters<GoalReportToolRenderer['render']>[1],
+      streaming,
+      { toolCallId: open ? OPEN_CALL_ID : undefined },
+    )
+    const markup = renderToStaticMarkup(rendered.content as ReactElement)
+    return { rendered, markup, codeBlocks: markup.match(/class="qf-code-block\b/g) ?? [] }
+  } finally {
+    toolDetailsOpenMemory.delete(OPEN_CALL_ID)
+  }
 }
 
 describe('goal_report history view model', () => {
@@ -133,13 +149,21 @@ describe('goal_report history view model', () => {
 describe('goal_report registered renderer', () => {
   it('registers a custom renderer with shared shell, status, and collapsed-by-default structured content', () => {
     expect(localToolsSource).toContain("registerToolRenderer('goal_report', new GoalReportToolRenderer())")
-    const view = render({ action: 'plan' }, result())
-    expect(view.rendered.isCustom).toBe(true)
-    expect(view.markup).toContain('quickforge-local-tool-shell')
-    expect(view.markup).toContain('quickforge-tool-summary')
+    // 收起态：摘要行常驻，结构化正文不生成（打开才渲染）。
+    const collapsed = render({ action: 'plan' }, result())
+    expect(collapsed.rendered.isCustom).toBe(true)
+    expect(collapsed.markup).toContain('quickforge-local-tool-shell')
+    expect(collapsed.markup).toContain('quickforge-tool-summary')
+    // 摘要文案就是视图模型给的 summaryKey（此处是有摘要、有判定的 plan）。
+    expect(collapsed.markup).toContain(t(build({ action: 'plan' }, result()).summaryKey))
     // default collapsed, same as other tools: React omits the open attribute
-    expect(view.markup).toContain('<details class="group/tool quickforge-local-tool quickforge-goal-report-tool"')
-    expect(view.markup).not.toContain('open=')
+    expect(collapsed.markup).toContain('<details class="group/tool quickforge-local-tool quickforge-goal-report-tool"')
+    expect(collapsed.markup).not.toContain('open=')
+    expect(collapsed.markup).not.toContain('Tests pass')
+
+    // 展开态：记忆里的「打开」首帧同步命中，正文直接生成。
+    const view = render({ action: 'plan' }, result(), false, false, true)
+    expect(view.markup).toContain('open=""')
     expect(view.markup).toContain(t('goalReportWasWaiting'))
     expect(view.markup).toContain('Tests pass')
     expect(view.markup).toContain('Renderer only')
@@ -159,7 +183,7 @@ describe('goal_report registered renderer', () => {
       { description: 'Failed', status: 'failed' },
       { description: 'Review', status: 'needs_review' },
       { description: 'Pending', status: 'bogus' },
-    ]}))
+    ]}), false, false, true)
     expect(view.markup).toContain('d="m8 12 2.5 2.5L16 9"')
     expect(view.markup).toContain('M15 9l-6 6')
     expect(view.markup).toContain('M12 8v4')
@@ -177,7 +201,8 @@ describe('goal_report registered renderer', () => {
     [result(), true, 'running', 'goalReportRunning'],
     [{ isError: true, content: [{ type: 'text', text: 'Plan rejected' }] }, false, 'error', 'goalReportFailed'],
   ])('renders pending/error status without a generated-plan title (%s)', (output, streaming, status, title) => {
-    const view = render({ action: 'plan' }, output, streaming)
+    // 展开态断言：收起时正文本来就不生成，「不该出现」只有打开后才有约束力。
+    const view = render({ action: 'plan' }, output, streaming, false, true)
     // 状态图标 aria-label 携带状态词条，标题使用中性 goal_report 文案
     expect(view.markup).toContain(`aria-label="${t(status as 'called' | 'running' | 'error')}"`)
     expect(view.markup).toContain(t(title as 'goalReportTitle'))
@@ -187,7 +212,7 @@ describe('goal_report registered renderer', () => {
   })
 
   it('limits raw input/details/output JSON to detailed mode', () => {
-    const view = render({ action: 'plan', raw: 'request' }, result(), false, true)
+    const view = render({ action: 'plan', raw: 'request' }, result(), false, true, true)
     expect(view.codeBlocks).toHaveLength(3)
     expect(view.markup).toContain('goal_report_result')
     expect(view.markup).toContain('request')
@@ -197,12 +222,22 @@ describe('goal_report registered renderer', () => {
   it('keeps its details collapsed by default even in detailed mode', () => {
     // 细节固定默认收起、不随设置变化；detailed 模式也只控制内容渲染，不默认展开。
     expect(render({ action: 'plan' }, result()).markup).not.toContain('open=')
-    expect(render({ action: 'plan' }, result(), false, true).markup).not.toContain('open=')
+    const detailedCollapsed = render({ action: 'plan', raw: 'request' }, result(), false, true)
+    expect(detailedCollapsed.markup).not.toContain('open=')
+    // 收起时即使开了详细模式也不生成原始 JSON：detailed 只决定「展开后有没有」。
+    expect(detailedCollapsed.codeBlocks).toEqual([])
+    expect(detailedCollapsed.markup).not.toContain('request')
   })
 
   it('binds untrusted HTML as text, with wrap-safe layout rather than HTML parsing', () => {
     const unsafe = '<img src=x onerror=alert(1)>' + 'x'.repeat(10000)
-    const view = render({ action: 'plan' }, result({ ...plan, summary: unsafe, criteria: [{ description: unsafe }], scope: [unsafe] }))
+    const input = result({ ...plan, summary: unsafe, criteria: [{ description: unsafe }], scope: [unsafe] })
+    // 收起态：正文不生成，不可信内容根本没进 DOM。
+    const collapsed = render({ action: 'plan' }, input)
+    expect(collapsed.markup).not.toContain('<img')
+    expect(collapsed.markup).not.toContain('onerror')
+    // 展开态：不可信内容照旧当文本绑定、不被当 HTML 解析。
+    const view = render({ action: 'plan' }, input, false, false, true)
     expect(view.markup).not.toContain('<img')
     expect(view.markup).toContain('&lt;img')
     expect(view.markup).toContain('[overflow-wrap:anywhere]')

@@ -17,6 +17,7 @@ import { t } from '@/lib/i18n'
 import { resolveShareRouteId } from '@/lib/app-route'
 import { invalidateSlashCatalog } from '@/lib/slash-catalog'
 import { isBotProject } from '@/lib/bot-project'
+import { useToolDisplaySettings } from '@/lib/tool-display-settings'
 import { BOT_CHAT_CAPABILITIES, QUICKFORGE_CHAT_CAPABILITIES } from '@/lib/chat-capabilities'
 import { cn } from '@/lib/utils'
 import { buildBackgroundTasks } from '@/lib/background-tasks-model'
@@ -367,8 +368,10 @@ function MainApp() {
   )
 
   // 对话区视图：只有「打开视图的会话」仍是当前会话时才生效，切会话自动回对话。
+  // 「对话轨迹」入口开关关闭时恒为 chat —— 正在看轨迹时关掉开关，轨迹层立即卸载。
+  const showConversationTrace = useToolDisplaySettings().showConversationTrace
   const conversationView: 'chat' | 'trace' =
-    ui.conversationViewScope?.scopeId === agentManager.currentRuntimeScopeId
+    showConversationTrace && ui.conversationViewScope?.scopeId === agentManager.currentRuntimeScopeId
       ? ui.conversationViewScope.view
       : 'chat'
   const setConversationViewScope = ui.setConversationViewScope
@@ -388,7 +391,6 @@ function MainApp() {
     syncSessionUI,
     updateCurrentAgentModel,
     setChatPanelRevision,
-    setCurrentTitleRef,
     // Refs (stable, lint-friendly when accessed directly)
     agentRef,
     taskMapRef,
@@ -699,12 +701,11 @@ function MainApp() {
     storageRef,
     taskMapRef,
     currentSessionIdRef,
+    agentRef,
     loadAgentSession,
-    setCurrentTitleRef,
     refreshSessions,
     removeSession,
     notifySessionsChanged,
-    updateSessionTitle,
     closeWorkspacePage,
     startNewGlobalChat: startNewGlobalChatWithInspectorReset,
   })
@@ -869,7 +870,11 @@ function MainApp() {
     const sessionId = agentManager.currentSessionId
     if (!sessionId) return
     ui.setConversationMenuOpen(false)
-    void renameSession(sessionId, agentManager.currentTitle)
+    // 失败要落到用户看得见的地方：标题栏不变而控制台多一条报错，用户只会以为「点了没反应」。
+    void renameSession(sessionId, agentManager.currentTitle).catch((error) => {
+      logger.error('Failed to rename session:', error)
+      void showAlert(t('renameSessionFailed'))
+    })
   }, [agentManager.currentSessionId, agentManager.currentTitle, renameSession, ui])
 
   const handleShareCurrentSession = useCallback(() => {
@@ -1229,6 +1234,7 @@ function MainApp() {
         openWorkspaceGitChanges={openWorkspaceGitChanges}
         conversationView={conversationView}
         setConversationView={setConversationView}
+        showConversationTrace={showConversationTrace}
         needsModelSetup={needsModelSetup}
         currentSessionPinned={currentSessionPinned}
         handleToggleCurrentSessionPinned={handleToggleCurrentSessionPinned}

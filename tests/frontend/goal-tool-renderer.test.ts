@@ -10,6 +10,7 @@ vi.mock('@/lib/tool-display-settings', () => ({
 
 import { buildGoalToolHistoryViewModel as build } from '../../src/lib/goal-tool-history'
 import { applyAppLanguageFromSnapshot, t } from '../../src/lib/i18n'
+import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import { GoalToolRenderer } from '../../src/lib/tool-renderers/goal-tool-renderer'
 
 const localToolsSource = readFileSync(new URL('../../src/lib/local-tools.ts', import.meta.url), 'utf8')
@@ -30,11 +31,24 @@ const payload = (value: unknown = { goal, activation: 'armed' }) => ({
   content: [{ type: 'text', text: JSON.stringify(value) }],
 })
 
-function render(toolName: string, params: unknown, output: unknown, streaming = false, detailed = false) {
+// `open` 为 true 时走展开态：正文只在展开时生成，断言正文的用例必须传 open
+// （预存一条「打开」的开合记忆并作为 toolCallId 传入，首帧同步命中）。
+const OPEN_CALL_ID = 'call-open-for-test'
+function render(toolName: string, params: unknown, output: unknown, streaming = false, detailed = false, open = false) {
   toolDisplay.mode = detailed ? 'detailed' : 'default'
-  const rendered = new GoalToolRenderer(toolName).render(params as Record<string, unknown> | undefined, output as Parameters<GoalToolRenderer['render']>[1], streaming)
-  const markup = renderToStaticMarkup(rendered.content as ReactElement)
-  return { rendered, markup, codeBlocks: markup.match(/class="qf-code-block\b/g) ?? [] }
+  if (open) rememberToolDetailsOpen(OPEN_CALL_ID, true)
+  try {
+    const rendered = new GoalToolRenderer(toolName).render(
+      params as Record<string, unknown> | undefined,
+      output as Parameters<GoalToolRenderer['render']>[1],
+      streaming,
+      { toolCallId: open ? OPEN_CALL_ID : undefined },
+    )
+    const markup = renderToStaticMarkup(rendered.content as ReactElement)
+    return { rendered, markup, codeBlocks: markup.match(/class="qf-code-block\b/g) ?? [] }
+  } finally {
+    toolDetailsOpenMemory.delete(OPEN_CALL_ID)
+  }
 }
 
 describe('goal tool history view model', () => {
@@ -98,16 +112,23 @@ describe('goal tool registered renderer', () => {
       expect(localToolsSource).toContain(`registerToolRenderer(name, new GoalToolRenderer(name))`)
       expect(localToolsSource).toContain(`'${name}'`)
     }
-    const view = render('update_goal', { action: 'blocked', blocked_reason: 'Need a decision' }, payload({
+    const input = payload({
       goal: { ...goal, phase: 'blocked', blockedReason: { code: 'model_reported', message: 'Need a decision' } },
       activation: 'disarmed',
-    }))
-    expect(view.rendered.isCustom).toBe(true)
-    expect(view.markup).toContain('quickforge-local-tool-shell')
-    expect(view.markup).toContain('<details class="group/tool quickforge-local-tool quickforge-goal-tool"')
-    expect(view.markup).not.toContain('open=')
-    expect(view.markup).toContain(t('goalToolUpdate'))
-    expect(view.markup).toContain(`${t('goalToolActionBlocked')} · ${t('goalToolPhaseBlocked')} · ${goal.objective}`)
+    })
+    // 收起态：摘要行带着动作 / 阶段 / 目标原文，正文（阻塞原因、轮次）不生成。
+    const collapsed = render('update_goal', { action: 'blocked', blocked_reason: 'Need a decision' }, input)
+    expect(collapsed.rendered.isCustom).toBe(true)
+    expect(collapsed.markup).toContain('quickforge-local-tool-shell')
+    expect(collapsed.markup).toContain('<details class="group/tool quickforge-local-tool quickforge-goal-tool"')
+    expect(collapsed.markup).not.toContain('open=')
+    expect(collapsed.markup).toContain(t('goalToolUpdate'))
+    expect(collapsed.markup).toContain(`${t('goalToolActionBlocked')} · ${t('goalToolPhaseBlocked')} · ${goal.objective}`)
+    expect(collapsed.markup).not.toContain('quickforge-goal-report-blocker')
+
+    // 展开态：记忆里的「打开」首帧同步命中。
+    const view = render('update_goal', { action: 'blocked', blocked_reason: 'Need a decision' }, input, false, false, true)
+    expect(view.markup).toContain('open=""')
     expect(view.markup).toContain('Need a decision')
     expect(view.markup).toContain('quickforge-goal-report-blocker')
     expect(view.markup).toContain('0/1')
@@ -119,8 +140,10 @@ describe('goal tool registered renderer', () => {
   })
 
   it('shows raw json only in detailed mode and keeps both languages paired', () => {
-    const view = render('get_goal', {}, payload(), false, true)
-    expect(view.codeBlocks).toHaveLength(2)
+    // 展开后：detailed 模式才生成原始 JSON；收起时连 detailed 也不生成。
+    const opened = render('get_goal', {}, payload(), false, true, true)
+    expect(opened.codeBlocks).toHaveLength(2)
+    expect(render('get_goal', {}, payload(), false, true).codeBlocks).toEqual([])
     expect(render('get_goal', {}, payload()).codeBlocks).toEqual([])
     for (const key of ['goalToolRead', 'goalToolCreate', 'goalToolUpdate', 'goalToolNone', 'goalToolPhaseActive', 'goalToolDisarmed']) {
       expect(i18n).toContain(`${key}:`)

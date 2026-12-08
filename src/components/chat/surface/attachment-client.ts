@@ -143,6 +143,12 @@ export function fetchToolResultFullText(url: string): Promise<string | null> {
         return typeof payload?.text === 'string' ? payload.text : null
       })
       .catch(() => null)
+      .then((text) => {
+        // 只缓存成功：失败（网络抖动、临时 5xx）不进缓存，否则「重试」
+        // 拿回的是同一个已失败的 Promise，按钮形同虚设。
+        if (text === null) fullTextCache.delete(url)
+        return text
+      })
     fullTextCache.set(url, pending)
   }
   return pending

@@ -135,6 +135,31 @@ describe('ServerAgent session lease', () => {
     agent.dispose()
   })
 
+  it('sends the client id header when renaming so the lease guard accepts it', async () => {
+    const agent = createAgent()
+    agent.enableSessionLease()
+    await vi.waitFor(() => expect(agent.canWrite()).toBe(true))
+
+    await expect(agent.renameSession('New name')).resolves.toBe(true)
+
+    const renameCall = fetchMock.mock.calls.find(([url]) => url === '/api/agents/session-1/title')
+    expect(renameCall).toBeTruthy()
+    expect(renameCall[1].method).toBe('POST')
+    expect(renameCall[1].body).toBe(JSON.stringify({ title: 'New name' }))
+    // title 路由同样有 assertSessionWriteAccess 守卫。这条请求曾经是 hook 里的裸 fetch，
+    // 从不带客户端头：主面板一挂载就持有租约，于是哪怕单窗口重命名也必 409。
+    expect(renameCall[1].headers['x-quickforge-client-id']).toBe('client-a')
+    agent.dispose()
+  })
+
+  it('surfaces the server error message when renaming is rejected', async () => {
+    const agent = createAgent()
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: 'Title is too long' }) })
+
+    await expect(agent.renameSession('x'.repeat(201))).rejects.toThrow('Title is too long')
+    agent.dispose()
+  })
+
   it('sends the client id header when continuing (retry) without an appended message', async () => {
     const agent = createAgent()
     agent.enableSessionLease()
@@ -193,6 +218,8 @@ describe('ServerAgent session lease', () => {
     await agent.updateAccessMode('full-access')
     await agent.updateModel({ id: 'm', provider: 'p' })
     await agent.updateThinkingLevel('high')
+    // 重命名走同一个写入口：旁观者必须本地拦截，而不是发出去再被服务端 409。
+    await expect(agent.renameSession('New name')).resolves.toBe(false)
     await expect(agent.rollback(0)).rejects.toThrow()
     // 消息「重试」走 continue：旁观者必须本地拦截，否则会先乐观追加「继续」
     // 消息再被服务端 409 打回，界面闪一下。

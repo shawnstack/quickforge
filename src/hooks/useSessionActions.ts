@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import type { AgentManager } from '@/hooks/useAgentManager'
+import { ServerAgent } from '@/lib/server-agent'
 import type { QuickForgeSessionData, QuickForgeSessionMetadata } from '@/lib/types'
 import { initializePiStorage } from '@/lib/pi-chat'
 import { t } from '@/lib/i18n'
@@ -10,12 +11,11 @@ type UseSessionActionsOptions = {
   storageRef: React.MutableRefObject<Awaited<ReturnType<typeof initializePiStorage>> | null>
   taskMapRef: AgentManager['taskMapRef']
   currentSessionIdRef: AgentManager['currentSessionIdRef']
+  agentRef: AgentManager['agentRef']
   loadAgentSession: AgentManager['loadSession']
-  setCurrentTitleRef: AgentManager['setCurrentTitleRef']
   refreshSessions: (opts?: { broadcast?: boolean }) => Promise<void>
   removeSession: (sessionId: string) => void
   notifySessionsChanged: () => void
-  updateSessionTitle: (sessionId: string, title: string) => void
   closeWorkspacePage: () => void
   startNewGlobalChat: () => Promise<unknown>
 }
@@ -24,12 +24,11 @@ export function useSessionActions({
   storageRef,
   taskMapRef,
   currentSessionIdRef,
+  agentRef,
   loadAgentSession,
-  setCurrentTitleRef,
   refreshSessions,
   removeSession,
   notifySessionsChanged,
-  updateSessionTitle,
   closeWorkspacePage,
   startNewGlobalChat,
 }: UseSessionActionsOptions) {
@@ -49,17 +48,13 @@ export function useSessionActions({
       cancelLabel: t('cancel'),
     })
     if (!newTitle || newTitle === currentTitle) return
-    const response = await fetch(`/api/agents/${encodeURIComponent(sessionId)}/title`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ title: newTitle }),
-    })
-    if (!response.ok) throw new Error(`Failed to rename session: HTTP ${response.status}`)
-    updateSessionTitle(sessionId, newTitle)
-    if (currentSessionIdRef.current === sessionId) {
-      setCurrentTitleRef(newTitle)
-    }
-  }, [currentSessionIdRef, setCurrentTitleRef, storageRef, updateSessionTitle])
+    // 写请求走当前 agent：由它携带会话写租约头，非持有者窗口在本地就被拦下。
+    const agent = agentRef.current
+    if (!(agent instanceof ServerAgent) || agent.sessionId !== sessionId) return
+    await agent.renameSession(newTitle)
+    // 服务端是标题的权威来源，`title_updated` 事件会把它广播回列表与标题栏；
+    // 这里不先行改写本地标题，避免请求失败或被拦下时界面显示一个并未生效的名字。
+  }, [agentRef, storageRef])
 
   const togglePinSession = useCallback(async (sessionId: string) => {
     const storage = storageRef.current

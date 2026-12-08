@@ -64,7 +64,7 @@ export class McpToolRenderer {
     this.label = label
   }
 
-  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean) {
+  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean, options?: { toolCallId?: string }) {
     const status = toolStatus(result, isStreaming)
     const timing = extractQuickForgeTiming(result?.details)
     const info = mcpToolInfo(this.toolName, result?.details) ?? parseMcpToolName(this.toolName)
@@ -88,15 +88,18 @@ export class McpToolRenderer {
         <ToolDetails
           className="group/tool quickforge-mcp-tool"
           initiallyOpen={false}
+          stateKey={options?.toolCallId}
+          summary={
+            <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
+              {renderToolIcon(this.toolName)}
+              <span className="quickforge-tool-title min-w-0">
+                <span className="quickforge-tool-label">MCP{serverName ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {serverName}</span> : null}<span className="quickforge-tool-summary-detail text-muted-foreground"> · {title}</span>{summary ? <span className="quickforge-command-summary text-muted-foreground"> · {summary}</span> : null}</span>
+                {renderToolChevron()}
+                {renderStatus(status, timing)}
+              </span>
+            </summary>
+          }
         >
-          <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
-            {renderToolIcon(this.toolName)}
-            <span className="quickforge-tool-title min-w-0">
-              <span className="quickforge-tool-label">MCP{serverName ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {serverName}</span> : null}<span className="quickforge-tool-summary-detail text-muted-foreground"> · {title}</span>{summary ? <span className="quickforge-command-summary text-muted-foreground"> · {summary}</span> : null}</span>
-              {renderToolChevron()}
-              {renderStatus(status, timing)}
-            </span>
-          </summary>
           <div className="mt-3 space-y-3">
             {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
             {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{renderCodeBlock(output, outputLanguageFromText(output))}</div> : null}

@@ -4,7 +4,6 @@ import { ConversationHeader } from '@/components/app/ConversationHeader'
 import { ConversationLoadingScreen } from '@/components/app/StartupScreens'
 import { BotMascot } from '@/components/bots/mascot/BotMascot'
 import { ChatConversationSurface } from '@/components/chat/ChatConversationSurface'
-import { ConversationTraceView, type TraceAgentLike } from '@/components/chat/trace/ConversationTraceView'
 import { SessionViewPool } from '@/components/chat/SessionViewPool'
 import { ModelSetupEmptyState } from '@/components/chat/ModelSetupEmptyState'
 import { NewChatProjectPicker } from '@/components/chat/NewChatProjectPicker'
@@ -38,6 +37,12 @@ const ChatPanelHost = lazy(() =>
 const TerminalDock = lazy(() =>
   import('@/components/terminal/TerminalDock').then((m) => ({ default: m.TerminalDock })),
 )
+// 轨迹视图默认关闭（设置 → 通用 → 交互）：没打开的用户不下载它的 JS 与 1100 多行 CSS，
+// 首次点「轨迹」才加载。
+const ConversationTraceView = lazy(() =>
+  import('@/components/chat/trace/ConversationTraceView').then((m) => ({ default: m.ConversationTraceView })),
+)
+type TraceAgentLike = ComponentProps<typeof ConversationTraceView>['agent']
 
 export function LazyPanelFallback() {
   return <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">{t('loading')}</div>
@@ -77,6 +82,8 @@ type AppMainProps = {
   openWorkspaceGitChanges: HeaderProps['onOpenChanges']
   conversationView: HeaderProps['conversationView']
   setConversationView: HeaderProps['onSetConversationView']
+  /** 设置 → 通用 → 交互「对话轨迹」开关：关掉即隐藏顶栏切换器，轨迹视图恒不挂载。 */
+  showConversationTrace: boolean
   needsModelSetup: boolean
   currentSessionPinned: HeaderProps['currentSessionPinned']
   handleToggleCurrentSessionPinned: HeaderProps['onTogglePinned']
@@ -160,6 +167,7 @@ export function AppMain(props: AppMainProps) {
     openWorkspaceGitChanges,
     conversationView,
     setConversationView,
+    showConversationTrace,
     needsModelSetup,
     currentSessionPinned,
     handleToggleCurrentSessionPinned,
@@ -251,7 +259,7 @@ export function AppMain(props: AppMainProps) {
           setBranchMenuOpen(false)
           openWorkspaceGitChanges()
         }}
-        showViewSwitch={Boolean(agentManager.currentSessionId)}
+        showViewSwitch={showConversationTrace && Boolean(agentManager.currentSessionId)}
         conversationView={conversationView}
         onSetConversationView={setConversationView}
         conversationMenuDisabled={!agentManager.currentSessionId || needsModelSetup}
@@ -291,10 +299,14 @@ export function AppMain(props: AppMainProps) {
                 */}
                 {conversationView === 'trace' && agentManager.agent ? (
                   <div className="quickforge-trace-layer">
-                    <ConversationTraceView
-                      agent={agentManager.agent as unknown as TraceAgentLike}
-                      onOpenChat={() => setConversationView('chat')}
-                    />
+                    <ErrorBoundary>
+                      <Suspense fallback={<LazyPanelFallback />}>
+                        <ConversationTraceView
+                          agent={agentManager.agent as TraceAgentLike}
+                          onOpenChat={() => setConversationView('chat')}
+                        />
+                      </Suspense>
+                    </ErrorBoundary>
                   </div>
                 ) : null}
                 {showNewChatEmptyState ? (

@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>对话界面 v3 设计</title>
+<style>
+  :root { color-scheme: light dark; --fg:#171717; --muted:#737373; --line:#e5e5e5; --soft:#f5f5f5; --paper:#ffffff; --rule:#d4d4d4;
+    --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --accent:#2563eb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#ededed; --muted:#a3a3a3; --line:#404040; --soft:#262626; --paper:#1e1e1e; --rule:#525252;
+    --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --accent:#60a5fa; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--fg); font-family:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size:15px; line-height:1.8; }
+  main { max-width:980px; margin:0 auto; padding:56px 32px 120px; }
+  h1 { font-size:30px; line-height:1.3; font-weight:600; margin:0 0 20px; letter-spacing:-0.01em; }
+  h2 { font-size:21px; font-weight:600; margin:64px 0 14px; padding-top:24px; border-top:1px solid var(--line); }
+  h3 { font-size:16px; font-weight:600; margin:30px 0 8px; }
+  p { margin:0 0 14px; }
+  strong { font-weight:600; }
+  code { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace; font-size:.86em; background:var(--soft); padding:1px 5px; border-radius:4px; }
+  pre { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace; font-size:12.5px; line-height:1.7; background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:14px 18px; overflow-x:auto; margin:14px 0 18px; }
+  pre code { background:none; padding:0; font-size:inherit; }
+  table { width:100%; border-collapse:collapse; margin:12px 0 20px; font-size:14px; }
+  th, td { text-align:left; vertical-align:top; padding:8px 14px 8px 0; border-bottom:1px solid var(--line); }
+  th { font-weight:600; color:var(--muted); font-size:13px; }
+  ul, ol { margin:0 0 14px; padding-left:22px; }
+  li { margin:4px 0; }
+  figure { margin:22px 0 28px; }
+  figure svg { display:block; width:100%; height:auto; color:var(--muted); }
+  figcaption { font-size:13px; color:var(--muted); margin-top:8px; }
+  .note { background:var(--soft); border-radius:8px; padding:12px 18px; margin:16px 0; font-size:14px; }
+</style>
+</head>
+<body><main>
+<h1>对话界面 v3 设计</h1>
+<div class="note">状态：设计稿，待用户确认。未动实现代码。<br>关联：<code>chat-window-redesign.html</code>（窗口层 v2，已定稿待执行）—— 本设计把它作为「窗口层」收编，不推翻。</div>
+<h2 id="0">0. 一句话</h2>
+<p><strong>输入区、消息区、每行的内容各自独立；看得到的才画，画过的才裁，裁多少不靠猜。</strong></p>
+<h2 id="1">1. 现状对照（以源码为准）</h2>
+<table><thead><tr><th>能力</th><th>现状</th><th>结论</th><th>依据</th></tr></thead><tbody>
+<tr><td>输入与消息区隔离</td><td>输入文字存在 React 之外，只有输入框订阅；消息区整体跳过</td><td><strong>已做</strong></td><td><code>surface/composer-store.ts</code>、<code>ChatSurface.tsx:654</code> 的 <code>MessageArea</code> memo</td></tr>
+<tr><td>Markdown 定稿缓存</td><td>定稿后按内容缓存元素树；流式期间稳定块查表、只解析尾块</td><td><strong>已做</strong></td><td><code>surface/Markdown.tsx</code>、<code>markdown-stream-chunks.ts</code></td></tr>
+<tr><td>滚动位置保持</td><td>单一写入者；扩页前后锚点不动；裁多了撤回</td><td><strong>已做</strong></td><td><code>scroll-owner.ts</code>、<code>scroll-anchor.ts</code></td></tr>
+<tr><td>消息窗口</td><td>按轮切片：超 6 轮启用、每次扩 6 轮、上限 18 轮；窗口内<strong>全部挂载</strong></td><td>部分</td><td><code>windowed-messages.ts</code></td></tr>
+<tr><td>工具调用折叠</td><td>摘要 + 折叠形态已有；但细节在折叠时就<strong>全部生成</strong>，只是藏起来</td><td>部分</td><td><code>surface/ToolMessage.tsx</code>、<code>tool-renderers/shared.tsx</code></td></tr>
+<tr><td>命令输出</td><td>服务端裁成结尾 200 行 / 1 万字符；「看完整」是跳到另一个面板</td><td>部分</td><td><code>server/tools/run-command.mjs</code>、<code>shared.tsx</code></td></tr>
+<tr><td>屏幕外消息</td><td>不做任何处理</td><td><strong>未做</strong></td><td>—</td></tr>
+<tr><td>窗口边界</td><td>靠「滚到边」事件补页，一次手势可连翻多页</td><td><strong>有问题</strong></td><td><code>scroll-sync.ts</code> 的 <code>onReachTop</code></td></tr>
+<tr><td>填充满守卫</td><td>面板隐藏期间不重试，5 条测试红</td><td><strong>有问题</strong></td><td><code>chat-surface-fill-guard.test.ts</code></td></tr>
+</tbody></table>
+<p>两个结论：</p>
+<ol>
+<li>这次要做的<strong>不是「加虚拟列表」</strong>。欠账只有四个点：屏幕外不画、折叠不做实、输出不按需、窗口靠事件触发。</li>
+<li>四个点互相咬合：屏幕外不画要求滚回来能原样恢复；折叠做实了挂载量才下得去；窗口控制不换，挂载量降了也会被「一次手势连翻」吃掉。</li>
+</ol>
+<h2 id="2">2. 总原则与三条硬规则</h2>
+<p><strong>看得到的才画，画过的才裁，裁多少不靠猜。</strong></p>
+<table><thead><tr><th>原则</th><th>机制</th><th>解决什么</th></tr></thead><tbody>
+<tr><td>看得到的才画</td><td>屏幕外行保留外壳、跳过内容渲染；滚回来恢复</td><td>几百轮文字与代码块的渲染开销</td></tr>
+<tr><td>画过的才裁</td><td>工具详情、命令输出：摘要常驻，内容展开时才生成</td><td>一张卡里几千行日志</td></tr>
+<tr><td>裁多少不靠猜</td><td>补 8 轮 → 量一次 → 不够再补；补多少看像素</td><td>一次手势连翻多页</td></tr>
+</tbody></table>
+<p>窗口层沿用 v2 的三条硬规则（违反任意一条，重构就白做）：</p>
+<ol>
+<li><strong>扩页原子性</strong>：本次扩进来的区间不可被同一次裁剪裁掉。</li>
+<li><strong>裁剪只用真实高度</strong>：实测值，不估算。</li>
+<li><strong>余量用标量算</strong>：<code>scrollHeight − scrollTop − clientHeight</code>，每帧可读；逐行测量只在确定要扩/要裁时做。</li>
+</ol>
+<h2 id="3">3. 四层结构</h2>
+<p><figure><svg viewBox="0 0 920 446" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif" role="img">
+<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect x="18" y="18" width="300" height="104" rx="7" fill="var(--paper)" stroke="var(--ok)" stroke-width="1.4"/>
+<text x="30" y="44" font-size="13.5" font-weight="600" fill="var(--ok)">输入区</text>
+<text x="30" y="64" font-size="12.5"  fill="var(--muted)">文字 · 附件 · 草稿</text>
+<text x="30" y="84" font-size="12.5"  fill="var(--muted)">状态存在 React 之外</text>
+<text x="30" y="104" font-size="12.5"  fill="var(--muted)">已做，不动</text>
+<rect x="332" y="18" width="544" height="104" rx="7" fill="var(--paper)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="344" y="44" font-size="13.5" font-weight="600" fill="var(--fg)">消息区</text>
+<text x="344" y="64" font-size="12.5"  fill="var(--muted)">只接收「消息快照」这一个输入；输入框的任何状态不走这条路</text>
+<line x1="640" y1="134" x2="640" y2="156" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#arw)"/>
+<text x="650" y="149" font-size="12" fill="var(--muted)">发送</text>
+<rect x="18" y="168" width="560" height="104" rx="7" fill="var(--paper)" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="30" y="194" font-size="13.5" font-weight="600" fill="var(--warn)">窗口层：哪些轮在页面里</text>
+<text x="30" y="214" font-size="12.5"  fill="var(--muted)">记「已经挂到哪」：补 8 轮 → 量一次 → 不够再补</text>
+<text x="30" y="234" font-size="12.5"  fill="var(--muted)">补多少看像素，不估算；裁剪只裁远端旧轮</text>
+<text x="30" y="254" font-size="12.5"  fill="var(--muted)">滚动位置只有一个写入者</text>
+<rect x="592" y="168" width="284" height="104" rx="7" fill="var(--paper)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="604" y="194" font-size="12.5"  fill="var(--muted)">上一轮已定稿</text>
+<text x="604" y="214" font-size="12.5"  fill="var(--muted)">五步待执行</text>
+<rect x="18" y="284" width="560" height="144" rx="7" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="30" y="310" font-size="13.5" font-weight="600" fill="var(--accent)">行层：每一行画到什么程度</text>
+<text x="30" y="330" font-size="12.5"  fill="var(--muted)">外壳常驻：高度、锚点、装饰层要的节点</text>
+<text x="30" y="350" font-size="12.5"  fill="var(--muted)">内容按需：进入「可视区 ± 1 屏」才画</text>
+<text x="30" y="370" font-size="12.5"  fill="var(--muted)">过程组：摘要常驻，详情展开才生成</text>
+<text x="30" y="390" font-size="12.5"  fill="var(--muted)">工具详情：折叠时不生成</text>
+<text x="30" y="410" font-size="12.5"  fill="var(--muted)">命令输出：先结尾一段，点击才加载全部</text>
+<rect x="592" y="284" width="284" height="144" rx="7" fill="var(--paper)" stroke="var(--ok)" stroke-width="1.4"/>
+<text x="604" y="310" font-size="13.5" font-weight="600" fill="var(--ok)">已有，保留</text>
+<text x="604" y="330" font-size="12.5"  fill="var(--muted)">行与行互不重画</text>
+<text x="604" y="350" font-size="12.5"  fill="var(--muted)">Markdown 定稿缓存</text>
+<text x="604" y="370" font-size="12.5"  fill="var(--muted)">滚动锚点事务</text>
+</svg><figcaption>四层。输入区与消息区之间没有共享的渲染状态；消息区内部，窗口层决定「哪些轮在页面里」，行层决定「每一行画到什么程度」。蓝虚线 = 新建，橙虚线 = 重写，绿实线 = 已有。</figcaption></figure></p>
+<p>每一层只回答一个问题，层与层之间只通过少数几个接口相连。</p>
+<ul>
+<li><strong>输入区 ↔ 消息区</strong>：没有共享的渲染状态。打字时消息区连重画都不会发生。</li>
+<li><strong>窗口层 → 行层</strong>：只传「挂哪些轮」；行层不知道窗口存在。</li>
+<li><strong>行层 → 装饰层</strong>：装饰层要的节点（<code>.qf-thinking-block</code> / <code>.qf-tool-message</code> 等）由行层常驻提供，所以折叠组始终成立。</li>
+</ul>
+<h2 id="4">4. 输入区与消息区隔离（已做，补一条测试钉死）</h2>
+<p>现状已经满足要求：打字只重画输入框。新设计<strong>不改代码</strong>，但补一条回归测试：</p>
+<ul>
+<li>用例：在输入框打字 N 次，断言消息区的渲染次数为 0。</li>
+<li>判据：把输入文字挪回 <code>ChatSurface</code> 的 <code>useState</code>，这条测试必须变红。</li>
+</ul>
+<h2 id="5">5. 消息区窗口层（沿用上一轮的方案，不重新设计）</h2>
+<p><figure><svg viewBox="0 0 880 228" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif" role="img">
+<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="18" y="32" font-size="12.5" fill="var(--muted)">现在：滚到边就补 6 轮，一次手势可以连翻好几页</text>
+<rect x="18" y="44" width="150" height="64" rx="7" fill="var(--soft)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="30" y="70" font-size="12.5"  fill="var(--muted)">滚到边</text>
+<rect x="182" y="44" width="150" height="64" rx="7" fill="var(--soft)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="194" y="70" font-size="12.5"  fill="var(--muted)">补 6 轮</text>
+<rect x="346" y="44" width="150" height="64" rx="7" fill="var(--paper)" stroke="var(--bad)" stroke-width="1.4"/>
+<text x="358" y="70" font-size="12.5"  fill="var(--muted)">还在边</text>
+<rect x="510" y="44" width="150" height="64" rx="7" fill="var(--soft)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="522" y="70" font-size="12.5"  fill="var(--muted)">又补 6 轮</text>
+<rect x="674" y="44" width="150" height="64" rx="7" fill="var(--paper)" stroke="var(--bad)" stroke-width="1.4"/>
+<text x="686" y="70" font-size="12.5"  fill="var(--muted)">停不下来</text>
+<text x="18" y="134" font-size="12.5" fill="var(--muted)">新设计：补多少看「还差多少像素」，补一轮量一次</text>
+<rect x="18" y="146" width="198" height="64" rx="7" fill="var(--soft)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="30" y="172" font-size="12.5"  fill="var(--muted)">上方余量不足</text>
+<rect x="230" y="146" width="198" height="64" rx="7" fill="var(--paper)" stroke="var(--ok)" stroke-width="1.4"/>
+<text x="242" y="172" font-size="12.5"  fill="var(--muted)">补 8 轮</text>
+<rect x="442" y="146" width="198" height="64" rx="7" fill="var(--paper)" stroke="var(--ok)" stroke-width="1.4"/>
+<text x="454" y="172" font-size="12.5"  fill="var(--muted)">量一次</text>
+<rect x="654" y="146" width="198" height="64" rx="7" fill="var(--paper)" stroke="var(--ok)" stroke-width="1.4"/>
+<text x="666" y="172" font-size="12.5"  fill="var(--muted)">够了 → 停</text>
+</svg><figcaption>窗口边界：从「滚到边就补」改成「余量不足才补，补了就量」。</figcaption></figure></p>
+<p>你这次说「不要管历史的逻辑」，所以这一层不展开，只说明衔接关系：</p>
+<ul>
+<li>上一轮的五步照原计划执行，本设计不新增要求。</li>
+<li>五步的最后一步会删掉 <code>windowed-messages.ts</code> 控制器。删的时候 <code>restoreEviction</code>（裁多了撤回）这个能力不能丢——它属于滚动锚点事务，不属于窗口控制。</li>
+<li>屏幕外不画（第 6 节）做在行层，<strong>不依赖</strong>窗口层先落地；但两者都动消息列表的子树，窗口层先落、行层后落，可以避免同一段代码改两遍。</li>
+</ul>
+<p><strong>行层做了「屏幕外不画」之后，窗口层还要不要？</strong> 要。两层管的东西不一样：</p>
+<table><thead><tr><th></th><th>窗口层</th><th>行层</th></tr></thead><tbody>
+<tr><td>决定什么</td><td>哪些轮的<strong>外壳</strong>存在于页面</td><td>已存在的轮里，哪些行<strong>画内容</strong></td></tr>
+<tr><td>不管时会怎样</td><td>几百轮的外壳全在页面里（每轮至少一个容器 + 思考块壳 + 工具卡壳）</td><td>外壳在，但内容全是空的——滚回来才画</td></tr>
+<tr><td>触发方式</td><td>余量不足 → 扩轮</td><td>进入「可视区 ± 1 屏」→ 画</td></tr>
+</tbody></table>
+<p>外壳本身不便宜：一轮里有十几个工具调用，外壳就有十几个节点，还要被装饰层搬来搬去。所以两层都要，窗口层管「轮在不在」，行层管「画不画」。</p>
+<h2 id="6">6. 行层：普通消息进入可视区才渲染</h2>
+<h3>6.1 为什么不用浏览器自带的 <code>content-visibility</code></h3>
+<p>三个原因，任何一个单独成立都够：</p>
+<ol>
+<li>它靠<strong>估算高度</strong>占位，滚动条长度会跳；项目里已有测试禁止在消息宿主上用它（<code>message-actions.test.ts:522</code>，起因是回滚浮层曾被裁掉）。</li>
+<li>这个项目的装饰层会把思考块、工具节点<strong>搬进</strong>「已执行 N 个工具调用」的折叠组。行内容没画出来，装饰层就没有节点可搬，折叠组不成立。</li>
+<li>它是浏览器自动的，React 不知道哪些行被跳过了，无法在「滚回来」时做恢复逻辑（比如重新量高度、触发装饰）。</li>
+</ol>
+<h3>6.2 做法：外壳常驻 + 内容按需</h3>
+<p><figure><svg viewBox="0 0 880 314" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif" role="img">
+<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="18" y="32" font-size="12.5" fill="var(--muted)">一条长对话，从上往下滚。浅色 = 画了内容，白色 = 只有外壳</text>
+<rect x="18" y="44" width="260" height="104" rx="7" fill="var(--soft)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="30" y="70" font-size="12.5"  fill="var(--muted)">第 31 轮</text>
+<text x="30" y="90" font-size="12.5"  fill="var(--muted)">文字 + 代码块</text>
+<text x="30" y="110" font-size="12.5"  fill="var(--muted)">（已画）</text>
+<rect x="292" y="44" width="260" height="104" rx="7" fill="var(--soft)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="304" y="70" font-size="12.5"  fill="var(--muted)">第 32 轮</text>
+<text x="304" y="90" font-size="12.5"  fill="var(--muted)">三条工具调用</text>
+<text x="304" y="110" font-size="12.5"  fill="var(--muted)">（已画）</text>
+<rect x="566" y="44" width="260" height="104" rx="7" fill="var(--soft)" stroke="var(--line)" stroke-width="1.4"/>
+<text x="578" y="70" font-size="12.5"  fill="var(--muted)">第 33 轮</text>
+<text x="578" y="90" font-size="12.5"  fill="var(--muted)">（已画）</text>
+<text x="18" y="174" font-size="12.5" fill="var(--muted)">—— 屏幕下沿再往下 1 屏：到这里为止都画 ——</text>
+<rect x="18" y="186" width="260" height="84" rx="7" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="30" y="212" font-size="12.5"  fill="var(--muted)">第 34 轮</text>
+<text x="30" y="232" font-size="12.5"  fill="var(--muted)">（外壳，高度记住）</text>
+<rect x="292" y="186" width="260" height="84" rx="7" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="304" y="212" font-size="12.5"  fill="var(--muted)">第 35 轮</text>
+<text x="304" y="232" font-size="12.5"  fill="var(--muted)">（外壳）</text>
+<rect x="566" y="186" width="260" height="84" rx="7" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="578" y="212" font-size="12.5"  fill="var(--muted)">第 36 轮</text>
+<text x="578" y="232" font-size="12.5"  fill="var(--muted)">（外壳）</text>
+<text x="18" y="296" font-size="12.5" fill="var(--muted)">再往下：轮本身不在页面里（窗口层管）</text>
+</svg><figcaption>屏幕外的行只留外壳。高度由外壳记住，滚回来时内容重新挂载。</figcaption></figure></p>
+<p>每一行分两部分：</p>
+<table><thead><tr><th>部分</th><th>什么时候存在</th><th>放什么</th></tr></thead><tbody>
+<tr><td><strong>外壳</strong></td><td>行在窗口里就常驻</td><td>行容器、<code>data-message-index</code>、消息身份、过程组的节点壳</td></tr>
+<tr><td><strong>内容</strong></td><td>进入「可视区 + 上下各 1 屏」才挂载</td><td>文字、Markdown、代码块、附件</td></tr>
+</tbody></table>
+<p>滚出这个范围后内容卸载，<strong>高度由行容器记住</strong>（见 6.4）。滚回来时内容重新挂载，高度恢复。</p>
+<h3>6.3 可见性怎么判</h3>
+<ul>
+<li>用一个 <code>IntersectionObserver</code> 观察所有行外壳，<code>rootMargin</code> 取 1 屏（上下各 <code>clientHeight</code>）。</li>
+<li>观察对象是<strong>行容器</strong>，不是内容：内容卸载后容器还在，观察关系不断。</li>
+<li>判定阈值 0：只要与「可视区 ± 1 屏」有交叠就算可见。</li>
+</ul>
+<h3>6.4 高度怎么不跳</h3>
+<p>这是这一节唯一有风险的地方，规则如下：</p>
+<ul>
+<li>内容卸载前量一次行高，写进行容器的 <code>style.height</code>；卸载后的行就是个空壳，高度不变。</li>
+<li>滚回来时内容重新挂载，<strong>挂载的同一帧</strong>在布局阶段量出新高度、改回自然高度，并算出高度差。</li>
+<li>高度差不为 0 且该行在视口上方时，视口里的内容会整体移动——<strong>就在这一帧</strong>用现有的滚动锚点事务把偏移补回去，视口里那行看起来没动。</li>
+<li>该行在视口下方或视口内时不用补：下方的行变高不影响滚动位置；视口内的行变高是用户正看着的内容在长出来，属于正常现象。</li>
+</ul>
+<pre><code>屏幕外行（内容已卸载，高度 = 记忆值）
+   │
+   ▼
+滚入「可视区 ± 1 屏」
+   │
+   ├─ 布局阶段：挂载内容 → 量新高度 → 改回自然高度 → 得到高度差
+   │
+   ├─ 该行在视口上方 且 高度差 ≠ 0  → 同一帧锚点补偿，视口里那行不动
+   └─ 其余情况                         → 不补偿</code></pre>
+<p>为什么不需要「手势进行中先不补、结束再补」：内容挂载发生在滚动过程里，如果等手势结束再补，视口里的内容会在手势进行中就跳走。就地补和补页时的锚点恢复是同一套事务（<code>scroll-owner</code> 的 anchor 模式），不需要新写滚动逻辑。</p>
+<p>高度差只在一种情况下会明显：记忆高度量取时内容还没加载完（比如图片、附件预览）。这类内容在卸载前没定稿就不记高度，下次挂载按新内容处理，不做补偿。</p>
+<h3>6.5 真正省下来的是什么</h3>
+<p>说清楚：这一步省的是<strong>渲染和布局</strong>，不是内存。消息数据本来就在内存里，Markdown 定稿缓存按内容存，内容卸载不影响缓存命中。</p>
+<table><thead><tr><th>开销</th><th>卸载内容后</th><th>说明</th></tr></thead><tbody>
+<tr><td>页面节点数</td><td>降</td><td>主要收益：长回答、大代码块、表格的节点数远超行数</td></tr>
+<tr><td>样式计算与布局</td><td>降</td><td>窗口内屏幕外的行不再参与</td></tr>
+<tr><td>内存</td><td>基本不变</td><td>数据与缓存都还在</td></tr>
+<tr><td>初次打开会话</td><td>降</td><td>窗口内屏幕外的行不渲染内容</td></tr>
+</tbody></table>
+<h3>6.6 不做的变体</h3>
+<ul>
+<li><strong>不做行级虚拟列表库</strong>：可变高、流式尾行、装饰层搬节点，三者都和库的假设冲突。</li>
+<li><strong>不做「窗口内只挂可视行」</strong>：窗口层按轮切片是为了轮次边界稳定；行层再切一次会让「一轮」在两层里有两种边界。</li>
+<li><strong>不给流式尾行做卸载</strong>：贴底跟随时它永远在可视区，没有卸载的机会。</li>
+</ul>
+<h2 id="7">7. 行层：工具调用——摘要常驻，详情按需</h2>
+<h3>7.1 现状的问题</h3>
+<p>折叠是藏起来的：<code>&lt;details&gt;</code> 关着，但里面的输入、输出早就生成了。一张跑了几千行日志的命令卡，折叠着也占着几千个文本节点。</p>
+<h3>7.2 新结构</h3>
+<p><figure><svg viewBox="0 0 880 390" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif" role="img">
+<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="18" y="32" font-size="12.5" fill="var(--muted)">现在：折叠只是藏起来</text>
+<rect x="18" y="44" width="480" height="84" rx="7" fill="var(--paper)" stroke="var(--bad)" stroke-width="1.4"/>
+<text x="30" y="70" font-size="13.5" font-weight="600" fill="var(--bad)">▸ 读取 src/app.ts                        0.3s</text>
+<text x="30" y="90" font-size="12.5"  fill="var(--muted)">输入   &lt;pre&gt;…&lt;/pre&gt;        已生成，看不见</text>
+<text x="30" y="110" font-size="12.5"  fill="var(--muted)">输出   &lt;pre&gt;…3000 行…&lt;/pre&gt;  已生成，看不见</text>
+<text x="18" y="154" font-size="12.5" fill="var(--muted)">新设计：折叠时下面什么都不生成</text>
+<rect x="18" y="166" width="480" height="64" rx="7" fill="var(--paper)" stroke="var(--ok)" stroke-width="1.4"/>
+<text x="30" y="192" font-size="13.5" font-weight="600" fill="var(--ok)">▸ 读取 src/app.ts                        0.3s</text>
+<text x="30" y="212" font-size="12.5"  fill="var(--muted)">（无）</text>
+<text x="18" y="256" font-size="12.5" fill="var(--muted)">展开后</text>
+<rect x="18" y="268" width="480" height="104" rx="7" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="30" y="294" font-size="13.5" font-weight="600" fill="var(--accent)">▾ 读取 src/app.ts                        0.3s</text>
+<text x="30" y="314" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">输入   { path: &quot;src/app.ts&quot; }</text>
+<text x="30" y="334" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">输出   结尾一段…      [加载完整输出]</text>
+<text x="30" y="354" font-size="12.5"  fill="var(--muted)">耗时   0.3s</text>
+</svg><figcaption>工具卡：摘要行常驻，详情展开才生成。</figcaption></figure></p>
+<ul>
+<li>摘要行永远渲染（图标、状态文案、工具名、耗时）。</li>
+<li>详情区在打开时才渲染；关闭即卸载。</li>
+<li>开合记忆沿用现有的 <code>toolDetailsOpenMemory</code>（100 条，最旧先淘汰）；重新挂载时如果记忆是「打开」，直接渲染详情，不闪。</li>
+</ul>
+<h3>7.3 和装饰层的兼容</h3>
+<p>装饰层在每次界面更新前把折叠组释放（搬回原位），更新后重新折叠。详情按需渲染不影响这个过程：装饰层搬的是<strong>工具卡的外壳</strong>（<code>.qf-tool-message</code>），外壳常驻；详情在壳里面，渲染与否不改变外壳的位置和身份。</p>
+<h2 id="8">8. 行层：命令输出——先给结尾，点击才给全部</h2>
+<h3>8.1 现状</h3>
+<ul>
+<li>服务端把输出裁成结尾 200 行 / 1 万字符，塞在工具结果里。</li>
+<li>「查看完整日志」是跳到工作区检查器打开文件，离开了对话上下文。</li>
+</ul>
+<h3>8.2 新交互</h3>
+<p><figure><svg viewBox="0 0 880 442" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif" role="img">
+<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="18" y="32" font-size="12.5" fill="var(--muted)">默认：命令 + 结尾一段</text>
+<rect x="18" y="44" width="620" height="124" rx="7" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="30" y="70" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">[加载完整输出]  （前面还有 1,842 行）</text>
+<text x="30" y="90" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">$ npm test</text>
+<text x="30" y="110" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">PASS tests/frontend/a.test.ts</text>
+<text x="30" y="130" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">Done in 4.2s                    复制（复制结尾一段）</text>
+<line x1="60" y1="180" x2="60" y2="202" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#arw)"/>
+<text x="70" y="195" font-size="12" fill="var(--muted)">点击</text>
+<text x="18" y="228" font-size="12.5" fill="var(--muted)">卡片内就地展开，分块加载，滚到底再读下一块</text>
+<rect x="18" y="240" width="620" height="184" rx="7" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="30" y="266" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">[收起]</text>
+<text x="30" y="286" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">$ npm test</text>
+<text x="30" y="306" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">&gt; vitest run</text>
+<text x="30" y="326" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">RUN  v3.0.0 D:/quickforge</text>
+<text x="30" y="346" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">…（第 1 块，256KB）</text>
+<text x="30" y="366" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">…（滚到底自动读第 2 块）</text>
+<text x="30" y="386" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace" fill="var(--muted)">Done in 4.2s                    复制（复制全部）</text>
+</svg><figcaption>命令输出：默认只给结尾一段，点击后在卡片内分块加载。</figcaption></figure></p>
+<table><thead><tr><th>状态</th><th>显示</th><th>操作</th></tr></thead><tbody>
+<tr><td>默认</td><td>命令本身 + 结尾一段（沿用服务端现有的 200 行上限）</td><td>有完整日志时显示「加载完整输出」</td></tr>
+<tr><td>点击后</td><td>卡片内就地展开完整内容，入口变成「收起」</td><td>收起后回到结尾一段</td></tr>
+<tr><td>加载失败</td><td>保持结尾一段，入口显示「加载失败 · 重试」</td><td>重试</td></tr>
+</tbody></table>
+<h3>8.3 数据从哪来</h3>
+<ul>
+<li>现有结果里已经有 <code>outputFile</code>（完整日志路径）和 <code>sessionId</code>。</li>
+<li>需要一个<strong>按范围读文件</strong>的接口：卡片内不一次性拉整个文件，分块读（每次 256KB），滚动到底再读下一块。</li>
+<li>完整输出超过一定行数时，展开区域内再做一层「前 N 行折叠」，避免一次性生成几万个节点。</li>
+</ul>
+<h3>8.4 边界</h3>
+<ul>
+<li>没有完整日志（命令没产生日志文件）：不显示入口。</li>
+<li>日志文件已被清理：走「加载失败 · 重试」，不弹错误窗。</li>
+<li>复制按钮：默认复制的是<strong>结尾一段</strong>；展开后复制全部。文案跟着变（「复制」/「复制全部」），否则用户会以为复制了完整内容。</li>
+<li>原有的「在工作区检查器打开」入口保留，作为看超大日志的兜底。</li>
+</ul>
+<h2 id="9-markdown">9. Markdown：已做，说明边界</h2>
+<table><thead><tr><th>阶段</th><th>现状</th><th>结论</th></tr></thead><tbody>
+<tr><td>流式期间</td><td>稳定块查表、只解析尾块</td><td>不动</td></tr>
+<tr><td>定稿后</td><td>按内容缓存元素树（300 条 / 8MB）</td><td>不动</td></tr>
+<tr><td>定稿行滚出屏幕再滚回</td><td>内容卸载后重新挂载，缓存命中，不重新解析</td><td>与第 6 节兼容</td></tr>
+</tbody></table>
+<p>注意：第 6 节卸载内容<strong>不等于</strong>清缓存。缓存键是内容，不是组件实例；内容卸载后缓存还在，滚回来直接拿。</p>
+<h2 id="10">10. 输入区：已做，守住两条约定</h2>
+<ol>
+<li>消息区只接收消息快照作为输入，输入框的任何状态不走这条路。</li>
+<li>输入框的状态存在 React 之外（<code>composer-store</code>），订阅方只有输入框内的叶子组件。</li>
+</ol>
+<p>补一条测试：打字 N 次，消息区渲染次数为 0。判据：把输入文字挪回 <code>ChatSurface</code> 的 <code>useState</code>，测试必须变红。</p>
+<h2 id="11">11. 与现有契约的冲突清单</h2>
+<p>动手前必须逐条核对，任何一条处理不了，对应章节就要改设计。</p>
+<table><thead><tr><th>契约</th><th>来源</th><th>影响</th><th>处理</th></tr></thead><tbody>
+<tr><td>消息宿主不得用 <code>content-visibility</code></td><td><code>message-actions.test.ts:522</code></td><td>第 6 节</td><td>不用该属性；用自己的外壳 + 定高</td></tr>
+<tr><td>装饰层搬节点，更新前释放</td><td><code>process-folding.ts</code>、<code>ChatSurface.tsx:557</code></td><td>第 6、7 节</td><td>节点外壳常驻；只卸载壳里的内容</td></tr>
+<tr><td><code>data-message-index</code> 由 <code>MessageList</code> 写在行上</td><td><code>MessageList.tsx:108</code></td><td>第 6 节</td><td>外壳就是行容器，属性不受影响</td></tr>
+<tr><td>控制台每次渲染后置底</td><td><code>shared.tsx:902</code></td><td>第 8 节</td><td>展开后置底一次；后续分块追加时保持位置，不强行置底</td></tr>
+<tr><td>回滚浮层挂在消息行上</td><td><code>message-actions.ts</code></td><td>第 6 节</td><td>浮层打开时该行视为「钉住」，不卸载</td></tr>
+<tr><td>隐藏态高度为 0</td><td><code>ChatSurface.tsx:1327</code></td><td>第 6 节</td><td>隐藏态不产生交叠；可见后重新评估</td></tr>
+</tbody></table>
+<h2 id="12">12. 实施顺序</h2>
+<p>四步，第 2、3 步互不依赖，也不依赖第 1 步，可以先做。第 4 步必须在第 1 步之后。</p>
+<table><thead><tr><th>步</th><th>内容</th><th>验收</th></tr></thead><tbody>
+<tr><td>1</td><td>执行窗口层方案（上一轮已定的五步）；那 5 条红测试转绿</td><td>按上一轮的计划</td></tr>
+<tr><td>2</td><td>工具详情按需渲染（第 7 节）</td><td>折叠状态下工具卡内无详情节点；展开后有；开合记忆保留</td></tr>
+<tr><td>3</td><td>命令输出按需加载（第 8 节）</td><td>默认只有结尾一段；点击后卡片内加载；分块读取</td></tr>
+<tr><td>4</td><td>屏幕外行不画（第 6 节）</td><td>屏幕外行无内容节点；滚回后恢复；高度不跳（1 像素内）</td></tr>
+</tbody></table>
+<p>建议顺序 2 → 3 → 1 → 4：</p>
+<ul>
+<li><strong>2、3 先做</strong>：不碰滚动、不碰窗口，收益直接（每张工具卡的节点数下降）。就算后面的步骤出问题回滚，这两步的收益也留着。</li>
+<li><strong>1 再做</strong>：它修的是用户已经报上来的问题（往上翻一页就连着加载），而且有 5 条红测试压着。</li>
+<li><strong>4 最后做</strong>：它是四步里唯一同时碰滚动和装饰层的，放在窗口层稳定之后，出问题时容易判断是哪一层引入的。</li>
+</ul>
+<h2 id="13">13. 测试判据</h2>
+<p>每条都要满足「换回旧写法就红」。</p>
+<table><thead><tr><th>锁什么</th><th>用例</th><th>换回旧写法应红</th></tr></thead><tbody>
+<tr><td>输入隔离</td><td>打字 N 次，消息区渲染 0 次</td><td>输入文字挪回 <code>useState</code></td></tr>
+<tr><td>折叠不生成</td><td>工具卡折叠时，卡内没有输出节点</td><td>恢复「折叠但内容已渲染」</td></tr>
+<tr><td>开合记忆</td><td>手动打开 → 重新挂载 → 仍是打开且不闪</td><td>去掉记忆恢复</td></tr>
+<tr><td>输出按需</td><td>默认状态没有请求；点击才发</td><td>改成挂载即请求</td></tr>
+<tr><td>输出分块</td><td>第一次只读第一块；滚到底读下一块</td><td>改成一次读全量</td></tr>
+<tr><td>晚到的旧输出</td><td>先点 A 卡、再点 B 卡，A 的响应后到，不写进 B</td><td>去掉请求序号校验</td></tr>
+<tr><td>屏幕外不画</td><td>屏幕外行无内容节点</td><td>恢复「窗口内全量渲染」</td></tr>
+<tr><td>滚回恢复</td><td>滚回后内容回来，文字一致</td><td>卸载时丢了数据</td></tr>
+<tr><td>高度不跳</td><td>上方行滚回屏幕时高度变高 200px，视口内首行的位置偏移不超过 1 像素</td><td>去掉定高或去掉同帧补偿</td></tr>
+<tr><td>下方不补偿</td><td>下方行滚回屏幕时高度变化，滚动位置保持不变（不做多余补偿）</td><td>改成「高度一变就补」</td></tr>
+<tr><td>浮层钉住</td><td>回滚浮层打开时，行滚出屏幕不卸载</td><td>去掉钉住逻辑</td></tr>
+<tr><td>隐藏态</td><td>面板隐藏时不报错；可见后正常评估</td><td>去掉隐藏态守卫</td></tr>
+</tbody></table>
+<h2 id="14">14. 不做</h2>
+<ul>
+<li>行级虚拟列表库</li>
+<li><code>content-visibility</code> / CSS containment</li>
+<li>数据层逐出（独立 feature）</li>
+<li>流式 Markdown 的增量解析（现有稳定块方案已够）</li>
+<li>输入区的任何改动</li>
+<li>历史分页（本次明确不管；窗口层按上一轮的方案执行）</li>
+</ul>
+<h2 id="15">15. 风险</h2>
+<table><thead><tr><th>风险</th><th>等级</th><th>对策</th></tr></thead><tbody>
+<tr><td>屏幕外行卸载后高度变化，引起滚动跳动</td><td>中</td><td>外壳记住高度；滚回时同一帧锚点补偿；上线前用长会话实测</td></tr>
+<tr><td>装饰层找不到被卸载的节点</td><td>中</td><td>只卸载壳内内容，外壳常驻；用现有的装饰层测试兜底</td></tr>
+<tr><td>命令输出的按范围读文件接口是新接口</td><td>低</td><td>只读日志目录，路径校验沿用现有规则</td></tr>
+<tr><td>「详细模式」默认展开的卡会晚一帧</td><td>低</td><td>默认展开时首帧就渲染，不走懒挂载</td></tr>
+</tbody></table>
+<h2 id="16">16. 一句话收尾</h2>
+<p><strong>输入区、消息区、每行的内容各自独立；看得到的才画，画过的才裁，裁多少不靠猜。</strong></p>
+</main></body></html>

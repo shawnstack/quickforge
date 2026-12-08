@@ -25,8 +25,8 @@
 
 `src/components/chat/windowed-messages.ts`：
 
-- 首屏仍只挂最近 3 轮；上翻每次扩 6 轮。
-- 上限 `WINDOW_MAX_TURNS = 18`、`WINDOW_MAX_CHARS = 240_000`。
+- 首屏挂最近 12 轮（`WINDOW_TURNS`，2026-12-08 由 3 调大：长会话打开即有足够历史可读，不必先翻页）；上翻每次扩 12 轮。
+- 上限 `WINDOW_MAX_TURNS = 36`、`WINDOW_MAX_CHARS = 480_000`（2026-12-08 由 18 / 240_000 翻倍，`WINDOW_PAGE_TURNS` 6→12）。
 - `loadMore()` 前移起点；超限时**前移终点**（丢弃视口下方较新的轮次），阅读位置不动。
 - `loadNewer()` 后移终点；超限时**前移起点**（丢弃视口上方较旧的轮次），`ChatSurface.loadNewerMessages` 用 `readScrollAnchor` / `anchoredScrollTop` 补偿滚动位置。
 - 预算不只由分页执行：`setFullMessages` 的「读者跟随尾部」分支在超出 `WINDOW_MAX_TURNS` 时裁剪视口上方的更旧轮次（`trimFollowedTail`），否则 pinned 窗口会随每轮新消息一路涨到整段会话；`ChatSurface` 在每次窗口 commit 后重新上报 `setViewport`，让裁剪依据是当前可见区间而不是上一次分页时的旧值。

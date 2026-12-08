@@ -1,6 +1,7 @@
 # 对话轨迹（Conversation Trace）设计
 
 > 状态：已实现（2026-10-23）。视图、投影与测试均已落地；未改变服务端存储与事件协议。
+> **2026-12-08 入口改为设置项**：顶栏切换器默认隐藏，由「设置 → 通用 → 交互 → 对话轨迹」开关控制；视图改为按需懒加载。见 §8.1。
 > **2026-11-25 规模修正**：§2 的「单会话 ≤200 个工具」假设对普通会话成立（全库 97.9% 的会话 ≤500 轨迹行），但被常驻 bot 会话打破——主助手会话达 27,013 行（711 轮 / 12,497 步 / 13,805 工具）。Ledger 改为窗口化、时间总览改为合并重叠 span，见 §6 与 §5；「打开会话即全量恢复」不在本视图范围内，见 §10。
 
 ## 1. 问题陈述
@@ -180,6 +181,35 @@ src/components/chat/trace/ConversationTraceView.tsx
 - App 派生 `conversationView = scope.scopeId === currentRuntimeScopeId ? scope.view : 'chat'`。
 - 效果：切到别的会话自动回到对话视图，且不需要 `useEffect` 里 `setState` 重置（那会被 `react-hooks/set-state-in-effect` 判 error）。这与 `workspaceInspectorOpenScopeId` 的既有模式一致（该状态后来又在 scope 变化的渲染里同步清空记录，使切回曾展开面板的会话也不会重新弹开；`conversationViewScope` 只记最新值，无需这层清理）。
 
+### 8.1 入口开关（2026-12-08）
+
+轨迹是偏调试 / 复盘用的视图，日常聊天不需要每条会话的顶栏都常驻一个「对话 / 轨迹」切换器。所以入口做成设置项：
+
+| 项 | 取值 |
+|---|---|
+| 位置 | 设置 → 通用 → 交互 →「对话轨迹」，紧跟「显示上下文用量」 |
+| 存储键 | `tool-display-settings.showConversationTrace`（与 Tool 显示模式、上下文用量同一个键） |
+| 默认值 | `false`（关闭） |
+| 搜索 | 设置搜索框的关键词含「轨迹 / trace」，命中「通用」页 |
+| 文案 | 中：「对话轨迹」/「在会话顶栏显示「对话 / 轨迹」切换器，用来查看每轮的模型请求、工具调用与耗时。关闭后仅隐藏入口，不影响数据记录。」；英：`Conversation trace` / `Show the Chat / Trace switch in the conversation header to inspect model requests, tool calls, and timing per turn. Turning it off only hides the entry; recorded data is kept.` |
+
+行为：
+
+- **入口**：顶栏 `showViewSwitch = showConversationTrace && Boolean(currentSessionId)`，拨动开关后立即显隐，不需要刷新页面。
+- **视图**：`conversationView` 的派生以开关为前置条件，关闭时恒为 `'chat'`。所以**正停在轨迹页时关掉开关，轨迹层立即卸载**（轮次导航条随之恢复），同样不靠 effect 重置。重新打开只恢复入口，停在对话视图，等用户再点「轨迹」。
+- **数据不受影响**：轨迹是纯客户端投影，读的是已持久化的 `details.quickforgeTiming`（§3）。开关只管入口；之后随时打开都能回看历史会话的轨迹。服务端零改动。
+- **懒加载**：`ConversationTraceView` 在 `AppMain.tsx` 里是 `lazy(() => import(...))`，自带 `ErrorBoundary` + `Suspense`。组件内部 import 自己的一千多行 CSS，所以没打开开关的用户首屏包里既没有它的 JS 也没有样式，首次点「轨迹」才下载。
+- **不影响的场景**：窄屏（<768px）切换器本就隐藏；分享页（`SharedConversationPage`）与侧聊（`SideChatTabContent`）不经 `ConversationHeader`，本来就没有轨迹入口。
+
+为什么复用 `tool-display-settings` 而不新开一个键：这个键已经放着同一分区的两个对话区显示开关，并且已经接入了启动快照缓存（`app-settings-cache.ts` + `useAppBootstrap.ts` 的 stale-while-revalidate），复用它可以让启动时不出现「先闪出切换器再消失」。
+
+**即时生效怎么来的**：`tool-display-settings.ts` 的缓存是模块级变量，原先没有任何变更通知——渲染期同步读 `getCachedToolDisplaySettings()` 的消费方改设置后不会重渲染（`ChatPanelHost` 的上下文用量圆环就是这个既有行为，要面板重建才更新）。这次给该模块加了订阅：`subscribeToolDisplaySettings` + `useToolDisplaySettings()`（`useSyncExternalStore`），三个写缓存的入口统一经 `writeCache` 通知。`App.tsx` 用这个 hook 读开关，所以拨动即生效。
+
+**保存的两个边界**（设置页 `DefaultOptionsSettingsTab`）：
+
+1. **晚到的旧加载不得覆盖新值**。切回设置页会触发一次后台重载；若用户在它返回前拨了开关，旧加载带回的磁盘值会把开关盖回去。做法是加载请求序号 + 「本轮返回前是否编辑过 tool-display 这一组」标记：被取代的加载整份丢弃；用户编辑过时只让 tool-display 这一组让位，自动压缩等别的分组照常刷新。
+2. **保存失败要回滚**。`saveToolDisplaySettings` 先落盘成功才写缓存；失败时设置页把三个开关退回 `getCachedToolDisplaySettings()` 的真实值并报错，不停在「看着已开、其实没存」。三处开关共用一条保存，靠 ref 镜像把三项一起传全——`saveToolDisplaySettings` 对缺失字段是**回默认、不与磁盘合并**，这条契约被测试钉死（合并会带来经典的「整表读出再写回、吞掉另一处刚写的字段」）。
+
 ## 9. 视觉约束（对齐 DESIGN_LANGUAGE）
 
 - 分割线：`1px` + `color-mix(in oklab, var(--border) 60%, transparent)`，与主结构同一配方。
@@ -199,16 +229,24 @@ src/components/chat/trace/ConversationTraceView.tsx
 
 ## 11. 测试与验证清单
 
+> 2026-12-08 校正：下表的用例数按当前工作区实测（`git log` 可见 `ab31b218` 的分页渲染已被 `ba70b057` 回退、`ad1075bd` 清掉了死代码）；旧表里的「Ledger 窗口化」「总览合并」相关用例随那次回退一并移除，§10 对应两条叙述尚未同步，以源码与测试为准。
+
 | 层 | 文件 | 覆盖 |
 |---|---|---|
-| 投影纯函数 | `tests/frontend/conversation-trace.test.ts`（34 例） | 轮次边界、seeded 会话、附件消息、artifact 跳过、timing 读取、「下一步起点」的边界（同毫秒兄弟 / 轮次起点 / 乱序时间戳）、running/interrupted 判定、并行组、尾步不虚构、三模式布局、span 合并（无重叠原样返回 / 只合同轨相邻 / 块不超成员并集 / bot 规模收缩）、格式化、搜索匹配 |
-| 组件渲染 | `tests/frontend/conversation-trace-view.test.ts`（19 例） | 空状态、三层行结构、四种状态标记、Inspector 默认隐藏与页签、模式切换、搜索淡化、轮次折叠、无工具步骤不可折叠、Ledger 窗口化（不窗口化小会话 / 只渲染最近 30 轮 / 加宽不丢已显示节点 / 能翻到第 1 轮 / 运行中跟尾 / 从总览选中窗口外记录）、总览合并（不合并放得下的轨道 / 过载轨道折成块 / 点块打开组内最慢记录） |
-| 源码契约 | `tests/frontend/conversation-trace-contract.test.ts`（28 例） | 挂载在对话区内而非弹窗、覆盖而不卸载会话、scope 绑定视图、DOM+百分比而非 SVG、三轨三模式、拖选只在时钟模式、Inspector 默认隐藏、Esc 关闭、耗时只来自记录、CSS token 与 reduced-motion 降级 |
+| 投影纯函数 | `tests/frontend/conversation-trace.test.ts`（27 例） | 轮次边界、seeded 会话、附件消息、artifact 跳过、timing 读取、「下一步起点」的边界（同毫秒兄弟 / 轮次起点 / 乱序时间戳）、running/interrupted 判定、并行组、尾步不虚构、三模式布局、格式化、搜索匹配 |
+| 组件渲染 | `tests/frontend/conversation-trace-view.test.ts`（10 例） | 空状态、三层行结构、四种状态标记、Inspector 默认隐藏与页签、模式切换、搜索淡化、轮次折叠、无工具步骤不可折叠 |
+| 源码契约 | `tests/frontend/conversation-trace-contract.test.ts`（30 例） | 挂载在对话区内而非弹窗、覆盖而不卸载会话、scope 绑定视图、**入口与视图受「对话轨迹」开关门禁且默认关闭**、**轨迹视图懒加载**、DOM+百分比而非 SVG、三轨三模式、拖选只在时钟模式、Inspector 默认隐藏、Esc 关闭、耗时只来自记录、CSS token 与 reduced-motion 降级 |
+| 设置归一化 | `tests/frontend/settings-normalizers.test.ts` | `showConversationTrace` 默认关闭、只认布尔 `true`、`save` 缺字段回默认不合并、订阅只在落盘成功后通知 |
+| 设置页回调 | `tests/frontend/default-options-settings-react.test.ts` | 拨开关不丢兄弟字段、**先发后到的旧加载不得盖掉用户刚拨的值**、被取代的加载整份丢弃、别的分组照常刷新、**保存失败回退到已落盘的值** |
+| 设置搜索 | `tests/frontend/settings-workspace-react.test.ts` | 搜「轨迹 / trace」命中「通用」页 |
+
+「换回旧写法就红」逐项实测过（各让对应用例一对一变红）：去掉晚到加载保护 → 2 红；保存失败不回滚 → 1 红；保存时漏传新字段 → 4 红；视图派生不看开关 → 1 红；顶栏入口不看开关 → 1 红；轨迹视图改回静态 import → 1 红；缓存更新不通知订阅者 → 1 红。
 
 验证命令：
 
 ```bash
 npx vitest run tests/frontend/conversation-trace.test.ts tests/frontend/conversation-trace-view.test.ts tests/frontend/conversation-trace-contract.test.ts
+npx vitest run tests/frontend/settings-normalizers.test.ts tests/frontend/default-options-settings-react.test.ts
 npx tsc --noEmit -p tsconfig.app.json
 npm run lint
 npm run build
@@ -219,10 +257,14 @@ npm run build
 | 文件 | 职责 |
 |---|---|
 | `src/lib/conversation-trace.ts` | 纯投影 + 布局计算 + 格式化 |
-| `src/components/chat/trace/ConversationTraceView.tsx` | 视图、时间总览、Ledger、Inspector |
+| `src/components/chat/trace/ConversationTraceView.tsx` | 视图、时间总览、Ledger、Inspector（`AppMain.tsx` 里懒加载） |
 | `src/components/chat/trace/conversation-trace.css` | 轨迹样式（独立文件，组件自 import） |
 | `src/hooks/useUIState.ts` | `conversationViewScope` 视图状态 |
-| `src/App.tsx` | 顶部视图切换器、轨迹层挂载、scope 派生 |
-| `src/lib/i18n.ts` | 64 个 `trace.*` 中英文案 key |
+| `src/App.tsx` | `conversationView` 派生（含开关门禁）、订阅 `useToolDisplaySettings` |
+| `src/components/app/AppMain.tsx` | 顶栏切换器传参、轨迹层挂载与懒加载边界 |
+| `src/components/app/ConversationHeader.tsx` | 「对话 / 轨迹」切换器本体 |
+| `src/lib/tool-display-settings.ts` | `showConversationTrace` 的存储、归一化、缓存与订阅 |
+| `src/components/settings/tabs/DefaultOptionsSettingsTab.tsx` | 「对话轨迹」开关行与保存 |
+| `src/lib/i18n.ts` | `trace.*` 中英文案 key，另加 `showConversationTrace` / `showConversationTraceDescription` |
 
 参考实现：`src/components/workspace/WorkflowRunDetailContent.tsx`（时间轴 DOM+百分比契约）、`src/components/chat/panel-decoration/process-folding.ts`（轮次切分语义）、`src/lib/tool-execution-events.ts`（`quickforgeTiming` 契约）。

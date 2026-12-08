@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 
 // Real component state/effects with only host nodes mocked (no DOM dependency):
 // shared.tsx 的 useState/useRef/useEffect 走 HookLifecycle，宿主节点用最小
@@ -22,7 +22,7 @@ function nodes(tree: unknown): TestNode[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return []
   const node = tree as TestNode
-  return [node, ...nodes(node.props.children)]
+  return [node, ...nodes(node.props.children), ...nodes(node.props.summary)]
 }
 
 beforeEach(() => {
@@ -386,13 +386,23 @@ describe('renderConsoleBlock auto-scroll', () => {
 
 describe('ToolDetails open-state memory', () => {
   /** Minimal .qf-tool-message host bridge + details node pair. */
-  function mountToolDetails(initiallyOpen: boolean, host: unknown, stateKey?: string) {
+  function mountToolDetails(
+    initiallyOpen: boolean,
+    host: unknown,
+    stateKey?: string,
+    body: { summary?: unknown; children?: unknown } = {},
+  ) {
     const lifecycle = new HookLifecycle()
     const details = { open: initiallyOpen, closest: () => host } as unknown as HTMLDetailsElement
     let tree!: TestNode
     const render = () => {
       lifecycle.render(() => {
-        tree = ToolDetails({ initiallyOpen, ...(stateKey !== undefined ? { stateKey } : {}) }) as unknown as TestNode
+        tree = ToolDetails({
+          initiallyOpen,
+          ...(stateKey !== undefined ? { stateKey } : {}),
+          summary: body.summary ?? null,
+          children: body.children ?? null,
+        }) as unknown as TestNode
         ;(tree.props as { ref: { current: unknown } }).ref.current = details
         return tree
       })
@@ -402,6 +412,11 @@ describe('ToolDetails open-state memory', () => {
     return {
       render,
       tree: () => tree,
+      /** 正文节点（展开时才有）：summary 之后、真实存在的子节点（收起时只剩一个 null 占位，React 不会为它建节点）。 */
+      body: () => {
+        const children = tree.props.children as unknown[]
+        return children.slice(1).filter((child) => child !== null && child !== undefined && child !== false)
+      },
       toggle(open: boolean) {
         details.open = open
         ;(tree.props as { onToggle: (event: { currentTarget: HTMLDetailsElement }) => void }).onToggle({ currentTarget: details })
@@ -414,6 +429,40 @@ describe('ToolDetails open-state memory', () => {
     const box = mountToolDetails(false, { toolCall: { id: 'call-none' } })
     box.render()
     expect((box.tree().props as { open?: boolean }).open).toBe(false)
+  })
+
+  it('keeps the summary but generates the body only while open', () => {
+    // 摘要常驻、正文按需：折叠着的卡不为输出预先建好页面节点。
+    const SUMMARY_TOKEN = createElement('summary', null, 'SUMMARY')
+    const BODY_TOKEN = createElement('pre', null, 'BODY')
+    const box = mountToolDetails(false, { toolCall: { id: 'call-lazy' } }, undefined, { summary: SUMMARY_TOKEN, children: BODY_TOKEN })
+    const summaryOf = () => (box.tree().props.children as unknown[])[0]
+    expect(summaryOf()).toBe(SUMMARY_TOKEN)
+
+    // 收起：只有摘要，正文不生成（没有真实子节点）。
+    expect(box.body()).toEqual([])
+
+    // 展开：正文出现。
+    box.toggle(true)
+    box.render()
+    expect(summaryOf()).toBe(SUMMARY_TOKEN)
+    expect(box.body()).toEqual([BODY_TOKEN])
+
+    // 再收起：正文再次卸载（不是 display:none，是节点不存在）。
+    box.toggle(false)
+    box.render()
+    expect(box.body()).toEqual([])
+  })
+
+  it('applies a remembered open state on the very first render when stateKey is given', () => {
+    // 正文改成「打开才生成」后，如果记忆要等 effect 才恢复，「上次打开」的卡
+    // 会先画一帧收起态（正文缺失）、下一帧才长出来。显式 stateKey 必须首帧命中。
+    rememberToolDetailsOpen('call-sync', true)
+    const BODY_TOKEN = createElement('pre', null, 'BODY')
+    const box = mountToolDetails(false, { toolCall: { id: 'call-sync' } }, 'call-sync', { children: BODY_TOKEN })
+    // mountToolDetails 内部已经 render 过一次：首帧就得是打开 + 有正文。
+    expect((box.tree().props as { open?: boolean }).open).toBe(true)
+    expect(box.body()).toEqual([BODY_TOKEN])
   })
 
   it('manual toggle memory wins over the default collapsed state (initiallyOpen=false)', () => {

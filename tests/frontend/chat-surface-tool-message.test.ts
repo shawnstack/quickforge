@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { registerToolRenderer, type ToolRenderer } from '../../src/lib/tool-renderer-registry'
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import { applyToolDisplaySettingsValue } from '../../src/lib/tool-display-settings'
+import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import { ToolMessage } from '../../src/components/chat/surface/ToolMessage'
 import type { ToolCall, ToolResultMessage } from '../../src/components/chat/surface/ChatTypes'
 
@@ -55,8 +56,24 @@ describe('chat surface ToolMessage registry consumption', () => {
     // （React 对 open={false} 省略 open 属性）。
     expect(markup).toContain('<details')
     expect(markup).not.toContain('open=')
-    expect(markup).toMatch(/<details[^>]*>[\s\S]*tool ran fine[\s\S]*<\/details>/)
-    expect(markup).toContain('a.ts')
+    // 摘要常驻：收起态也能看到工具名。
+    expect(markup).toContain('quickforge-tool-summary')
+    // 正文按需：收起时不生成，折叠着的卡不再为输出预先建好页面节点。
+    expect(markup).not.toContain('tool ran fine')
+    expect(markup).not.toContain('a.ts')
+  })
+
+  it('generates the default card body only once it is opened', () => {
+    // 记忆里预先记为打开 → 首帧同步命中，不需要先画一帧收起态。
+    rememberToolDetailsOpen('call-unknown_tool', true)
+    try {
+      const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('tool ran fine') }))
+      expect(markup).toContain('open=""')
+      expect(markup).toContain('a.ts')
+      expect(markup).toMatch(/<details[^>]*open=""[^>]*>[\s\S]*tool ran fine[\s\S]*<\/details>/)
+    } finally {
+      toolDetailsOpenMemory.delete('call-unknown_tool')
+    }
   })
 
   it('keeps the default card details collapsed regardless of tool display settings', () => {
@@ -71,19 +88,38 @@ describe('chat surface ToolMessage registry consumption', () => {
   })
 
   it('treats an aborted call without a result as an error result', () => {
-    const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), aborted: true }))
-    expect(markup).toContain('text-destructive')
-    expect(markup).toContain('(no output)')
+    // 收起态：错误色在摘要图标上，正文不生成。
+    const collapsed = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), aborted: true }))
+    expect(collapsed).toContain('text-destructive')
+    expect(collapsed).not.toContain('(no output)')
+    // 展开后：无结果的中止调用显示为「（无输出）」的错误结果。
+    rememberToolDetailsOpen('call-unknown_tool', true)
+    try {
+      const opened = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), aborted: true }))
+      expect(opened).toContain('(no output)')
+    } finally {
+      toolDetailsOpenMemory.delete('call-unknown_tool')
+    }
   })
 
   it('renders the default tool card copy in the active language', () => {
     applyAppLanguageFromSnapshot('zh')
-    const markup = renderToStaticMarkup(
+    // 摘要文案在收起态可见；「输入 / （无输出）」属于展开后的正文。
+    const collapsed = renderToStaticMarkup(
       createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('') }),
     )
-    expect(markup).toContain('工具调用')
-    expect(markup).toContain('输入')
-    expect(markup).toContain('（无输出）')
+    expect(collapsed).toContain('工具调用')
+    expect(collapsed).not.toContain('输入')
+    rememberToolDetailsOpen('call-unknown_tool', true)
+    try {
+      const opened = renderToStaticMarkup(
+        createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('') }),
+      )
+      expect(opened).toContain('输入')
+      expect(opened).toContain('（无输出）')
+    } finally {
+      toolDetailsOpenMemory.delete('call-unknown_tool')
+    }
   })
 })
 
@@ -146,9 +182,36 @@ describe('chat surface ToolMessage memoization', () => {
     expect(markup).not.toContain('FULL_BODY_SHOULD_NOT_BE_HERE')
   })
 
+  it('clamps the truncated head by line count only, without a hand-computed max height', () => {
+    // 高度只能有一个来源：line-clamp 既裁行也定高。再写一个按行高手算的
+    // max-h，行数一改就会露出半行或裁掉内容。
+    const markup = renderToStaticMarkup(createElement(ToolMessage, {
+      toolCall: toolCall('run_command'),
+      result: {
+        role: 'toolResult', toolCallId: 'call-x', toolName: 'run_command', isError: false, timestamp: 1,
+        content: [{ type: 'text', text: 'HEAD_CLAMP', truncated: true, fullTextUrl: '/api/sessions/s/messages/1/tool-result?case=clamp' } as never],
+      } as never,
+    }))
+    const start = markup.indexOf('<pre')
+    expect(start).toBeGreaterThanOrEqual(0)
+    const openTag = markup.slice(start, markup.indexOf('>', start) + 1)
+    expect(openTag).toContain('-webkit-line-clamp:6')
+    expect(openTag).not.toContain('max-h-')
+    expect(markup).toContain('data-truncated-head-lines="6"')
+  })
+
   it('renders a non-truncated tool result as before (no button)', () => {
-    const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('plain output') }))
-    expect(markup).toContain('plain output')
-    expect(markup).not.toContain('quickforge-tool-load-full')
+    // 没有截断占位就没有加载入口；正文照常走「打开才生成」。
+    const collapsed = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('plain output') }))
+    expect(collapsed).not.toContain('quickforge-tool-load-full')
+    expect(collapsed).not.toContain('quickforge-tool-truncated')
+    rememberToolDetailsOpen('call-unknown_tool', true)
+    try {
+      const opened = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('plain output') }))
+      expect(opened).toContain('plain output')
+      expect(opened).not.toContain('quickforge-tool-load-full')
+    } finally {
+      toolDetailsOpenMemory.delete('call-unknown_tool')
+    }
   })
 })

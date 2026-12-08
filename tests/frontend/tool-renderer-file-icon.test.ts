@@ -27,7 +27,7 @@ function nodes(tree: unknown): TestNode[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return []
   const node = tree as TestNode
-  return [node, ...nodes(node.props.children)]
+  return [node, ...nodes(node.props.children), ...nodes(node.props.summary)]
 }
 
 function classNameOf(node: TestNode) {

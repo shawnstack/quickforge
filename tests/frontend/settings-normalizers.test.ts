@@ -40,8 +40,10 @@ import {
 } from '../../src/lib/font-size-settings'
 import {
   DEFAULT_TOOL_DISPLAY_SETTINGS,
+  getCachedToolDisplaySettings,
   loadToolDisplaySettings,
   saveToolDisplaySettings,
+  subscribeToolDisplaySettings,
 } from '../../src/lib/tool-display-settings'
 import {
   DEFAULT_UPDATE_CHECK_SETTINGS,
@@ -152,6 +154,7 @@ describe('settings normalizers', () => {
     expect(DEFAULT_TOOL_DISPLAY_SETTINGS).toEqual({
       toolDisplayMode: 'compact',
       showContextUsage: false,
+      showConversationTrace: false,
     })
 
     const empty = createStorage()
@@ -171,6 +174,7 @@ describe('settings normalizers', () => {
     await expect(loadToolDisplaySettings(legacy.storage)).resolves.toEqual({
       toolDisplayMode: 'compact',
       showContextUsage: true,
+      showConversationTrace: false,
     })
 
     // 非法 toolDisplayMode 回默认。
@@ -192,7 +196,89 @@ describe('settings normalizers', () => {
     expect(legacy.values.get('tool-display-settings')).toEqual({
       toolDisplayMode: 'detailed',
       showContextUsage: true,
+      showConversationTrace: false,
     })
+  })
+
+  it('keeps the conversation trace entry off by default and only accepts a real true', async () => {
+    // 轨迹入口默认关闭：没存过、存了非布尔、存了字符串 'true'，都不能让它自己打开。
+    for (const stored of [undefined, null, {}, { showConversationTrace: 1 }, { showConversationTrace: 'true' }]) {
+      const { storage } = createStorage(stored === undefined ? {} : { 'tool-display-settings': stored })
+      const loaded = await loadToolDisplaySettings(storage)
+      expect(loaded.showConversationTrace).toBe(false)
+      expect(getCachedToolDisplaySettings().showConversationTrace).toBe(false)
+    }
+
+    const enabled = createStorage({ 'tool-display-settings': { showConversationTrace: true } })
+    await expect(loadToolDisplaySettings(enabled.storage)).resolves.toMatchObject({ showConversationTrace: true })
+    expect(getCachedToolDisplaySettings().showConversationTrace).toBe(true)
+  })
+
+  it('saves the conversation trace switch without dropping its sibling tool display fields', async () => {
+    // 设置页三处开关共用同一条保存，且 saveToolDisplaySettings 对缺失字段一律回默认、
+    // 从不与磁盘旧值合并——所以调用方（设置页）必须把三项一起传全。
+    const { storage, values } = createStorage({
+      'tool-display-settings': { toolDisplayMode: 'detailed', showContextUsage: true },
+    })
+    const loaded = await loadToolDisplaySettings(storage)
+    await saveToolDisplaySettings(storage, { ...loaded, showConversationTrace: true })
+    expect(values.get('tool-display-settings')).toEqual({
+      toolDisplayMode: 'detailed',
+      showContextUsage: true,
+      showConversationTrace: true,
+    })
+  })
+
+  it('treats a partial save as "missing fields go back to default", never a merge with stored data', async () => {
+    // 把这条契约钉死：如果哪天有人把 save 改成「读-改-写合并」，这里会红。
+    // 合并会带来经典的并发覆盖问题（整表读出再写回，吞掉另一处刚写的字段）。
+    const { storage, values } = createStorage({
+      'tool-display-settings': { toolDisplayMode: 'detailed', showContextUsage: true, showConversationTrace: true },
+    })
+    await loadToolDisplaySettings(storage)
+    await saveToolDisplaySettings(storage, { showContextUsage: false })
+    expect(values.get('tool-display-settings')).toEqual({
+      toolDisplayMode: 'compact',
+      showContextUsage: false,
+      showConversationTrace: false,
+    })
+    await loadToolDisplaySettings(createStorage().storage)
+  })
+
+  it('notifies tool display subscribers only after a save actually persisted', async () => {
+    // 顶栏的轨迹入口靠订阅即时显隐。保存失败（服务不可达）时缓存必须纹丝不动、也不通知，
+    // 否则界面会显示「已关闭」而实际没存。
+    const { storage, values } = createStorage({ 'tool-display-settings': { showConversationTrace: true } })
+    await loadToolDisplaySettings(storage)
+    expect(getCachedToolDisplaySettings().showConversationTrace).toBe(true)
+
+    let notified = 0
+    const unsubscribe = subscribeToolDisplaySettings(() => { notified += 1 })
+    try {
+      const failing = {
+        settings: {
+          get: storage.settings.get,
+          set: async () => { throw new Error('offline') },
+        },
+      } as unknown as typeof storage
+      await expect(saveToolDisplaySettings(failing, { showConversationTrace: false })).rejects.toThrow('offline')
+      expect(getCachedToolDisplaySettings().showConversationTrace).toBe(true)
+      expect(notified).toBe(0)
+
+      notified = 0
+      await saveToolDisplaySettings(storage, { showConversationTrace: false })
+      expect(values.get('tool-display-settings')).toMatchObject({ showConversationTrace: false })
+      expect(getCachedToolDisplaySettings().showConversationTrace).toBe(false)
+      expect(notified).toBe(1)
+    } finally {
+      unsubscribe()
+    }
+    // 退订后不再收到通知。
+    notified = 0
+    await saveToolDisplaySettings(storage, { showConversationTrace: true })
+    expect(notified).toBe(0)
+    // 复位，避免影响同文件其它用例读到的模块缓存。
+    await loadToolDisplaySettings(createStorage().storage)
   })
 
   it('normalizes appearance settings and is a no-op in node without document', async () => {

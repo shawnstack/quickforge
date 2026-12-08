@@ -7,8 +7,14 @@ export const WINDOW_ENABLE_TURNS = 6
 export const WINDOW_ENABLE_MESSAGES = 48
 /** Approximate content characters before a short-turn conversation is windowed. */
 export const WINDOW_ENABLE_CONTENT_CHARS = 80_000
-/** Initial window width: how many recent turns are rendered before paging. */
-export const WINDOW_TURNS = 3
+/**
+ * Initial window width: how many recent turns are rendered before paging.
+ *
+ * Also the width of the window a turn-navigation jump lands on. Raised 3 → 12
+ * on 2026-12-08 together with the paging caps, so a long conversation opens with
+ * enough history to read without paging at all.
+ */
+export const WINDOW_TURNS = 12
 /**
  * How many older turns are added each time the user scrolls to the top.
  *
@@ -16,7 +22,7 @@ export const WINDOW_TURNS = 3
  * whole window forward instead would unmount every rendered row, which breaks
  * the scroll anchor and lands the viewport at the bottom of the swapped page.
  */
-export const WINDOW_PAGE_TURNS = 6
+export const WINDOW_PAGE_TURNS = 12
 /**
  * Upper bound for the mounted window once the reader pages through history.
  *
@@ -31,14 +37,14 @@ export const WINDOW_PAGE_TURNS = 6
  * looking at unloads the scroll anchor and bounces the viewport, which is far
  * worse than mounting a few more subtrees.
  */
-export const WINDOW_MAX_TURNS = 18
+export const WINDOW_MAX_TURNS = 36
 /**
  * Content budget for the paged window; bounds a few pathologically large turns.
  *
  * Same rule as `WINDOW_MAX_TURNS`: a soft target, never paid for with a row
  * that is currently on screen.
  */
-export const WINDOW_MAX_CHARS = 240_000
+export const WINDOW_MAX_CHARS = 480_000
 
 type MessageWindowOptions = {
   /** Disable windowing and pass the complete message array through unchanged. */

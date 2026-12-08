@@ -63,6 +63,7 @@ import {
 } from './rollback-actions'
 import { handleServerAgentSseEvent } from './sse-dispatch'
 import { doRefreshStateFromServer, doRefreshStatusFromServer } from './state-sync'
+import { renameSession as renameSessionAction } from './session-actions'
 import { createSession, loadSessionView, restoreSession, type AgentFactoryHooks } from './factories'
 
 // ---------------------------------------------------------------------------
@@ -552,6 +553,14 @@ export class ServerAgent {
    */
   async updateYoloMode(yoloMode: boolean): Promise<void> {
     await this.updateAccessMode(yoloMode ? 'full-access' : 'default')
+  }
+
+  /**
+   * 重命名会话。标题以服务端为准：成功后由 `title_updated` 事件广播回来，
+   * 这里不写本地 state（实现见 `server-agent/session-actions.ts`）。
+   */
+  async renameSession(title: string): Promise<boolean> {
+    return renameSessionAction(this.core, title)
   }
 
   /**

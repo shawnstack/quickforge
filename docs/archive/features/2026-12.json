@@ -13,5 +13,72 @@
     ],
     "verification": "定向 npx vitest run 9 个窗口/滚动文件 → 142 例，137 passed / 5 failed；5 红全是既有基线（chat-surface-fill-guard 的布局盒唤醒线，git stash 掉 surface 改动后同名同数同断言）。npx tsc -b 通过；三个改动文件 eslint 0。两条「删掉就红」实测：注掉 trimFollowedTail() 调用 → 「expected 68 to be less than or equal to 8」；注掉 trimFollowedTail 里的 if (!viewport) return → 「expected 32 to be 12」。",
     "updatedAt": "2026-12-03"
+  },
+  {
+    "id": "chat-transcript-v3-lazy-tool-details",
+    "title": "对话界面 v3 第 2、3 步：工具卡详情打开才生成 + 截断结果点击才取全文",
+    "status": "done",
+    "summary": "设计稿 docs/design/chat-transcript-v3.md 的第 7、8 节落地。第 7 节：ToolDetails 拆成「摘要行走 summary 属性、始终渲染」和「正文 children 只在展开时生成、收起即卸载」——此前折叠着的工具卡也为几千行输出预先建好了页面节点。六个渲染器（local-workspace / mcp / ask-user / todo-write / goal / goal-report）与默认卡统一接入；本地工作区卡的面板是 <details> 的兄弟节点（标题行要按内容收缩、终止按钮紧跟摘要），所以用 ToolDetailsProvider 把开合状态提到外壳，ToolDetailsBound 与兄弟面板 ToolPanel 读同一份。开合记忆不闪：ToolMessage 调渲染器时把 toolCall.id 作为 render() 第四个参数 options.toolCallId 传入，渲染器转成 stateKey，useToolOpenState 的初值同步查记忆——只靠 DOM 读 key 的话，重新挂载的卡会先画一帧收起态再长出正文。初值函数里只读 Map、不写 ref（渲染期写 ref 会被 react-hooks/refs 拦，StrictMode 下渲染跑两遍），重试 effect 用常量 syncMemoryHit 跳过。第 8 节：服务端早已把超长工具结果裁成开头 4KB 并打截断标记（server/client-attachments.mjs，注释写着「客户端据此显示展开入口」），取全文的接口与 fetchToolResultFullText 也都在，唯独卡片上的入口从未提交——两条测试因此一直红。现在 ToolMessage 检测到截断标记后在卡片末尾渲染「开头几行（限 6 行）+ 加载完整输出」按钮，折叠态也可见（被截断这件事不该藏在展开面板里）；不点不请求；全文到手后替换 displayResult、提示块消失；失败保留开头、不伪造全文、按钮变可重试。顺带修掉一个真实缺陷：fetchToolResultFullText 把失败的 Promise 也缓存了，「重试」拿回的是同一个已失败结果、按钮形同虚设——改成失败不进缓存。按钮卸载后到达的响应由 aliveRef 丢弃。适用于所有工具，不限命令输出。「换回旧写法就红」实测：正文改回无条件渲染 → 8 条红；初值改回不查记忆 → 首帧命中那条红；三处守卫（卸载 / 点击才请求 / 失败不缓存）同时回退 → 恰好对应 3 条红。验证：npm run lint 0 problem、npm run build 通过、tsc -b 通过；全量测试 6774 passed / 40 failed，其中 7 条是本次一度弄红（ask-user-renderer-remark 5 + chat-surface-message-list 2，断言的是展开态正文）已改为走展开态且断言未改；修好 2 条改动前就红的旧灯；剩 31 条经 git stash 基线对比确认为既有红（清单见 progress.md Notes）。 【2026-12-04 评审后补强】自评审发现四处并处理：①「加载全文后摘要行会不会跳」——源码确认摘要（summarizeParams）只读 params 与 details、从不读 content，而全文替换只动 content，所以不会跳；但这只是结构上的巧合，补了一条用真实渲染器走整张卡的测试锁住它。这条测试第一版是废的：用带 description 的 run_command，摘要只读 params，把 details 抹掉它也绿；改用 params.query 留空的 grep_files（摘要回退去读 details.query）后才有约束力。②截断提示块的限高原是「line-clamp: 6 + 手算的 max-h: 9.75rem」两个来源，行数一改就会露出半行，删掉 max-h，只留行数。③「重试」没有上限：服务端真坏了时用户可以无限点下去，改成连续失败 3 次后按钮变不可点的终态（新文案 toolLoadFullExhausted，中英各一），开头那段保留。④上一轮缺「最终代码的完整全量」，这轮补跑并从 vitest 的 JSON 报告读数：6785 passed / 32 failed（31 条既有红逐文件对得上 + 1 个不稳定文件 subagent-run-detail-react），无新增红；基线时超时的 __probe-trace 这次跑过了。tsc、lint 均通过。三处「换回旧写法就红」逐个回退验证：去掉上限 → 重试上限那条红；加回 max-h → 限高那条红；替换时抹掉 details → 摘要不跳那条红（第一版测试在此处是「没有测试变红」）。",
+    "files": [
+      "src/lib/tool-renderers/shared.tsx（ToolDetails：summary 属性 + children 按需；新增 ToolDetailsProvider / ToolDetailsBound / ToolPanel；useToolOpenState 同步查记忆）",
+      "src/lib/tool-renderers/local-workspace-tool-renderer.tsx（ToolDetailsProvider + ToolDetailsBound + ToolPanel；render 接 options.toolCallId）",
+      "src/lib/tool-renderers/mcp-tool-renderer.tsx、ask-user-tool-renderer.tsx、todo-write-tool-renderer.tsx、goal-tool-renderer.tsx、goal-report-tool-renderer.tsx（summary 提为属性；render 接 options.toolCallId 转 stateKey）",
+      "src/lib/tool-renderer-registry.ts（ToolRenderer.render 加第四个参数 options?: { toolCallId?: string }）",
+      "src/components/chat/surface/ToolMessage.tsx（默认卡接新接口并传 stateKey；新增 TruncatedOutputNotice / LoadFullOutputButton / truncatedBlockOf；截断结果按需取全文）",
+      "src/components/chat/surface/attachment-client.ts（fetchToolResultFullText：失败不进缓存）",
+      "src/lib/i18n.ts（新增 toolLoadFullOutput / toolLoadingFullOutput / toolLoadFullFailed，中英各一）",
+      "tests/frontend/tool-message-load-full.test.ts（新增：点击才请求且挂载不请求 / 失败保留开头且重试真的再请求 / 卸载后丢弃迟到响应）",
+      "tests/frontend/tool-renderer-shared-state.test.ts（新增：摘要常驻正文按需 / 显式 stateKey 首帧命中；nodes() 遍历 summary 属性）",
+      "tests/frontend/chat-surface-tool-message.test.ts、goal-report-renderer.test.ts、goal-tool-renderer.test.ts、ask-user-renderer-remark.test.ts、chat-surface-message-list.test.ts（断言展开态正文的用例改为走展开态，断言本身未改；两条旧红转绿）",
+      "tests/frontend/tool-renderer-file-icon.test.ts（nodes() 遍历 summary 属性）",
+      "docs/design/chat-transcript-v3.md（新增：设计稿；第 8 节按实际落地重写，「按范围读日志文件」明确不做）",
+      "docs/design/chat-transcript-v3.html、build-chat-transcript-v3.cjs、check-chat-transcript-v3.cjs（带图版的生成脚本与结构校验）",
+      "docs/wiki/src/lib/README.md、docs/wiki/src/components/README.md（折叠状态记忆与 registry 的描述对上正文按需 + toolCallId；删掉与源码不符的 workflow stateKey 说法；i18n.ts 行数 4999 → 5005）",
+      "src/components/chat/surface/ToolMessage.tsx（评审补强：重试上限 LOAD_FULL_MAX_ATTEMPTS=3 与终态 exhausted；TruncatedOutputNotice 去掉手算 max-h，只留 line-clamp）",
+      "src/lib/i18n.ts（新增 toolLoadFullExhausted，中英各一；文件 5007 行）",
+      "tests/frontend/tool-message-load-full.test.ts（评审补强：连续失败 3 次后停手；全文接管正文但摘要不变——用真正读 details 的 grep_files）",
+      "tests/frontend/chat-surface-tool-message.test.ts（评审补强：截断开头只按行数限高、没有手算 max-h）",
+      "docs/design/chat-transcript-v3.md（评审同步：交互表加「连续失败 3 次」终态行；刻意的设计补「高度只由行数决定」「全文接管正文不动摘要」；边界补「重试有上限」）",
+      "docs/wiki/src/components/README.md、docs/wiki/src/lib/README.md（加载按钮描述补重试上限与摘要不变；i18n.ts 行数 5005 → 5007）"
+    ]
+  },
+  {
+    "id": "session-rename-lease-header",
+    "title": "修复：重命名对话一律 409（title 写请求从未携带会话租约头）",
+    "status": "done",
+    "summary": "现象：会话头菜单「重命名对话」保存后无任何反应，控制台 409 SESSION_LEASE_HELD + unhandled rejection。根因：src/hooks/useSessionActions.ts 里重命名是 hook 内裸 fetch POST /api/agents/:id/title，从 2026-07 引入起就只带 content-type；2026-10-22 decb5d63 给该路由加了 assertSessionWriteAccess 租约守卫（按 x-quickforge-client-id 判定），但漏改这个调用方；2026-11-19 6e288f10 放开多窗口后主面板挂载即申领租约，于是单窗口重命名也必 409（服务端把不带头的请求当成匿名窗口）。该路由唯一能产生 409 的分支就是租约守卫。修法：ServerAgent 新增公开 renameSession(title) → 委托新模块 src/lib/server-agent/session-actions.ts，与 updateAccessMode 同形：canWrite() 为假（旁观窗口）本地返回 false 不发请求，否则经 core.writeHeaders() 携带客户端头；非 2xx 抛服务端错误文案。hook 改为取 agentRef.current，instanceof ServerAgent 且 sessionId 一致才调用，否则静默返回（弹窗还开着时用户已切会话，不能用另一个会话的身份改名）。hook 不再先行写本地标题：服务端是权威，title_updated 事件已经同时驱动标题栏（useAgentManager setCurrentTitle）与列表（updateSessionTitle），先写会让被拒绝 / 未落盘的名字显示在界面上；因此 useSessionActions 的 setCurrentTitleRef / updateSessionTitle 两个入参删除，App.tsx 同步去掉。App.tsx 的 void renameSession 补 .catch：logger.error + showAlert(t(renameSessionFailed))，不再只留一条控制台报错。i18n 新增 renameSessionFailed（中英）。服务端零改动。「换回旧写法就红」实测：把 hook 还原为裸 fetch 后新测试 4/6 变红（经 agent 走 / 不写本地 / 错误上抛 / 跨会话拦截），cancelled 与同名两条本就该 no-op 所以仍绿；agent 层另加「rename 必须带客户端头」「旁观者 rename 返回 false 不发请求」「非 2xx 抛服务端文案」三条。验证：相关 6 个测试文件 120 passed；改动文件 eslint 0 problem；tsc 无新增错误（App.tsx 的 showConversationTrace 一条是工作区既有在途问题，git stash 基线对比确认）。顺带发现未处理：4 处 abort-tool 裸 fetch 不带租约头，但该路由无守卫，目前不受影响；persistSession 的 revision CAS 冲突时跳过写入且不抛错，updateSessionTitle 不检查返回值，可能出现接口 200 但标题未落盘。",
+    "files": [
+      "src/lib/server-agent/session-actions.ts（新增：title 写请求，带租约头 + 非持有者拦截）",
+      "src/lib/server-agent/agent.ts（新增公开 renameSession，委托 session-actions）",
+      "src/hooks/useSessionActions.ts（重命名改走 agent；删 setCurrentTitleRef / updateSessionTitle 入参）",
+      "src/App.tsx（传 agentRef；handleRenameCurrentSession 补 catch + showAlert；删未用的 setCurrentTitleRef 解构）",
+      "src/lib/i18n.ts（renameSessionFailed 中英）",
+      "tests/frontend/session-rename-goes-through-agent.test.ts（新增）",
+      "tests/frontend/server-agent-session-lease.test.ts（补 rename 带头 / 旁观拦截 / 错误文案）",
+      "tests/frontend/session-archive-failure-keeps-agent.test.ts、session-state-clear-actions.test.ts（适配入参）",
+      "docs/wiki/src/lib/README.md（canWrite 门禁清单补 renameSession）"
+    ]
+  },
+  {
+    "id": "conversation-trace-setting-toggle",
+    "title": "对话轨迹入口改成设置开关（默认关闭）+ 轨迹视图懒加载",
+    "status": "done",
+    "dependsOn": "",
+    "summary": "用户诉求：轨迹功能希望能在设置里打开/关闭。做法：设置 → 通用 → 交互新增「对话轨迹」开关（紧跟「显示上下文用量」），存 tool-display-settings.showConversationTrace，默认 false。入口与视图都以它为前置条件：顶栏 showViewSwitch = 开关 && 有会话；App.tsx 的 conversationView 派生加上开关条件，关着时恒为 chat——正停在轨迹页时关掉开关，轨迹层立即卸载（纯派生，不在 effect 里 setState）。开关只管入口，轨迹数据（服务端写的 quickforgeTiming）照常记录，历史会话可回看。即时生效：给 tool-display-settings.ts 补了订阅（subscribeToolDisplaySettings + useToolDisplaySettings，useSyncExternalStore；原先只有模块级缓存、无变更通知，改设置后不重渲染）；save 先落盘成功才写缓存并通知，失败时缓存不动、不通知。顺手把 ConversationTraceView 从静态 import 改成 AppMain.tsx 里的 lazy + ErrorBoundary + Suspense（组件自带 1100 多行 CSS，关着的功能不进首屏包；wiki 此前称它为「懒加载 surface」但实际是静态 import，现在对上了）。设置页两条边界：①晚到的旧加载不得盖掉用户刚拨的值——加载请求序号 + 「本轮返回前编辑过 tool-display 组」标记，被取代的加载整份丢弃，用户编辑过时只让 tool-display 这一组让位、自动压缩等别的分组照常刷新；②保存失败把三个开关退回 getCachedToolDisplaySettings() 的真实值并报错。三处开关共用一条保存，靠 ref 镜像传全三项（saveToolDisplaySettings 对缺失字段是回默认、不与磁盘合并，这条契约用测试钉死）。设置搜索关键词补「轨迹 trace」。服务端零改动；窄屏切换器本就隐藏、分享页与侧聊本就无入口，均不受影响。文案：中「对话轨迹」/「在会话顶栏显示「对话 / 轨迹」切换器，用来查看每轮的模型请求、工具调用与耗时。关闭后仅隐藏入口，不影响数据记录。」，英 Conversation trace / Show the Chat / Trace switch in the conversation header to inspect model requests, tool calls, and timing per turn. Turning it off only hides the entry; recorded data is kept.",
+    "files": [
+      "src/lib/tool-display-settings.ts（showConversationTrace 字段、归一化、writeCache 统一通知、useToolDisplaySettings）",
+      "src/components/settings/tabs/DefaultOptionsSettingsTab.tsx（开关行、状态与 ref、加载序号保护、保存失败回滚）",
+      "src/lib/settings-tab-definitions.ts（defaults 关键词补 trace 轨迹）",
+      "src/lib/i18n.ts（showConversationTrace / showConversationTraceDescription 中英）",
+      "src/App.tsx（订阅开关；conversationView 派生加门禁；向 AppMain 传 showConversationTrace）",
+      "src/components/app/AppMain.tsx（showViewSwitch 加门禁；ConversationTraceView 改 lazy + ErrorBoundary + Suspense）",
+      "tests/frontend/settings-normalizers.test.ts（默认关闭/只认布尔 true/缺字段回默认不合并/订阅只在落盘成功后通知）",
+      "tests/frontend/default-options-settings-react.test.ts（不丢兄弟字段/先发后到/被取代的加载整份丢弃/别的分组照常刷新/保存失败回滚）",
+      "tests/frontend/conversation-trace-contract.test.ts（入口门禁与懒加载两条契约）",
+      "tests/frontend/settings-workspace-react.test.ts（搜「轨迹 / trace」命中通用页）",
+      "docs/architecture/conversation-trace.zh-CN.md（新增 §8.1 入口开关；校正 §11 用例数与 §12 相关文件）",
+      "docs/wiki/README.md、docs/wiki/src/README.md、docs/wiki/src/components/README.md、docs/wiki/src/lib/README.md"
+    ],
+    "verification": "针对性 13 个测试文件全部通过。tsc -b 通过；lint 0 problem；npm run check:wiki 本轮造成的 7 处漂移已清零（余 20 处为既有，见 progress.md Notes）。「换回旧写法就红」七项逐一实测、从 JSON 报告读用例名确认一对一：去掉晚到加载保护 → 2 红；保存失败不回滚 → 1 红；保存漏传新字段 → 4 红；视图派生不看开关 → 1 红；顶栏入口不看开关 → 1 红；轨迹视图改回静态 import → 1 红；缓存更新不通知订阅者 → 1 红。全量测试与 build 结果见 progress.md 本轮段落。"
   }
 ]

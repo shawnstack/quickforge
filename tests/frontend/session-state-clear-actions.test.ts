@@ -27,12 +27,11 @@ function useActionsEnv(metadata: Record<string, unknown>) {
     storageRef: { current: storage } as never,
     taskMapRef: { current: new Map() } as never,
     currentSessionIdRef: { current: null } as never,
+    agentRef: { current: null } as never,
     loadAgentSession: vi.fn() as never,
-    setCurrentTitleRef: vi.fn(),
     refreshSessions,
     removeSession: vi.fn(),
     notifySessionsChanged: vi.fn(),
-    updateSessionTitle: vi.fn(),
     closeWorkspacePage: vi.fn(),
     startNewGlobalChat: vi.fn(async () => undefined),
   })

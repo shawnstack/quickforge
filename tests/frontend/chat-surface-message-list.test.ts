@@ -10,6 +10,7 @@ import type {
   Usage,
 } from '../../src/components/chat/surface/ChatTypes'
 import { collectToolResultsById, MessageList } from '../../src/components/chat/surface/MessageList'
+import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import { assistantContentParts, messageRenderIdentity, messageRenderKeys } from '../../src/components/chat/surface/content-parts'
 
 // Surface copy comes from i18n (language falls back to navigator.language).
@@ -73,11 +74,17 @@ describe('chat surface MessageList build rules', () => {
       toolResult('call-1', 'file output body'),
     ]
 
-    const markup = renderToStaticMarkup(createElement(MessageList, { messages }))
+    // 工具卡正文打开才生成：预存「打开」的开合记忆，才数得到正文出现几次。
+    rememberToolDetailsOpen('call-1', true)
+    try {
+      const markup = renderToStaticMarkup(createElement(MessageList, { messages }))
 
-    // Inlined once via the tool card output — not duplicated as a standalone body.
-    expect(markup).toContain('file output body')
-    expect(markup.split('file output body')).toHaveLength(2)
+      // Inlined once via the tool card output — not duplicated as a standalone body.
+      expect(markup).toContain('file output body')
+      expect(markup.split('file output body')).toHaveLength(2)
+    } finally {
+      toolDetailsOpenMemory.delete('call-1')
+    }
   })
 
   it('renders user and user-with-attachments messages', () => {
@@ -147,11 +154,17 @@ describe('chat surface MessageList build rules', () => {
     // it no longer hides them behind a streaming flag (the separate streaming
     // container hides its own copy instead), so a long-running call's DOM node
     // — and its `animate-spin` spinner — never migrates between subtrees.
-    const markup = renderToStaticMarkup(
-      createElement(MessageList, { messages, pendingToolCalls: new Set(['pending-call']) }),
-    )
-    expect(markup.split('qf-tool-message')).toHaveLength(3)
-    expect(markup).toContain('done output')
+    // 完成的那张卡打开才生成正文：预存「打开」的开合记忆。
+    rememberToolDetailsOpen('done-call', true)
+    try {
+      const markup = renderToStaticMarkup(
+        createElement(MessageList, { messages, pendingToolCalls: new Set(['pending-call']) }),
+      )
+      expect(markup.split('qf-tool-message')).toHaveLength(3)
+      expect(markup).toContain('done output')
+    } finally {
+      toolDetailsOpenMemory.delete('done-call')
+    }
   })
 
   it('renders the usage footer, error and aborted hints', () => {

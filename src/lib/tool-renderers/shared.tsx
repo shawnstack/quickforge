@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- exports React node factories and shared helpers consumed by the tool renderer modules. */
-import { createElement, Fragment, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { createContext, createElement, Fragment, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type SyntheticEvent } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { HIGHLIGHT_TOKEN_CLASSES, highlightCode } from '@/lib/code-highlight'
@@ -739,37 +739,133 @@ type ToolDetailsProps = Omit<ComponentProps<'details'>, 'open' | 'onToggle'> & {
   initiallyOpen: boolean
   /** 显式开合记忆 key；缺省回退最近 `.qf-tool-message` 的 toolCall id，空字符串表示不记忆。 */
   stateKey?: string
+  /**
+   * 摘要行：始终渲染。折叠头不能跟着正文一起消失，否则卡片整张是空的、
+   * 也没法点开。原先摘要作为普通子节点传入，改成本属性后 `<details>` 里
+   * 永远只有「summary + （展开时的）children」。
+   */
+  summary: ReactNode
+  /**
+   * 详情正文：只在展开时才生成。折叠着的工具卡不再为几千行日志预先建好
+   * 页面节点——这是「摘要常驻、详情按需」的落点。所有渲染器共用这一个
+   * 开关，不各自实现条件渲染（否则开合记忆和装饰层契约要逐个对齐）。
+   */
+  children?: ReactNode
 }
 
-export function ToolDetails({ initiallyOpen, stateKey, ...props }: ToolDetailsProps) {
-  const [open, setOpen] = useState(initiallyOpen)
+/**
+ * 开合状态的共享通道。本地工具卡的面板是 `<details>` 的**兄弟**节点
+ * （标题行要按内容收缩、终止按钮紧跟摘要，面板不能被 details 包住），
+ * 所以状态得提到两者共同的父级：`ToolDetailsProvider` 持有，`<details>`
+ * 和 `ToolPanel` 从同一处读。
+ */
+const ToolOpenContext = createContext<ReturnType<typeof useToolOpenState> | null>(null)
+
+/**
+ * 开合状态的唯一实现：初值同步查记忆，之后由 effect 兜底重试。
+ *
+ * 同步查记忆是必要的：正文改成「打开才生成」后，如果等 effect 再恢复记忆，
+ * 「上次打开」的卡会先以收起态画一帧、下一帧才长出正文。记忆 key 由
+ * stateKey 显式给定时这里就能命中；只能从 DOM 读 key 的情况仍走 effect
+ * 重试（会有一帧收起，与改动前一致）。
+ *
+ * `enabled=false` 时是一份空状态：`ToolDetails` 渲染在 Provider 内时状态由
+ * 外壳持有，本地这份不能再去读 DOM 记忆——两个 ref 指向同一个节点，会
+ * 各读各的、互相覆盖。
+ */
+function useToolOpenState(initiallyOpen: boolean, stateKey: string | undefined, enabled = true) {
   const detailsRef = useRef<HTMLDetailsElement | null>(null)
+  // 记忆已经用上（用户手动切换过，或下面的重试 effect 命中过）：之后不再查。
+  // 只在事件回调和 effect 里写，渲染期不碰。
   const memoryAppliedRef = useRef(false)
+
+  // 初值同步查记忆。只读模块级 Map、不写任何 ref：渲染期不能产生副作用
+  // （StrictMode 下渲染会跑两遍），所以「这次是用哪个 key 命中的」记成常量，
+  // 由下面的 effect 据此判断还要不要重试。
+  const syncMemoryHit = enabled && stateKey !== undefined && toolDetailsOpenMemory.has(stateKey)
+  const [open, setOpen] = useState(() => {
+    if (!enabled) return initiallyOpen
+    const remembered = stateKey === undefined ? undefined : toolDetailsOpenMemory.get(stateKey)
+    return remembered === undefined ? initiallyOpen : remembered
+  })
 
   // remount 后优先取记忆（无记忆时保持 initiallyOpen）；用户已手动 toggle
   // 则不再覆盖本次会话内的最新操作。effect 保持无依赖：子组件 effect 先于
   // 宿主桥接 effect 执行，key 可能到下一次 commit 才可读，需重试到成功。
+  // 首帧已靠 stateKey 同步命中的不用再查。
   // eslint-disable-next-line react-hooks/exhaustive-deps -- memoryAppliedRef guards the retry loop; setOpen fires at most once.
   useEffect(() => {
-    if (memoryAppliedRef.current) return
+    if (!enabled || memoryAppliedRef.current || syncMemoryHit) return
     const remembered = toolDetailsOpenMemory.get(toolDetailsStateKey(detailsRef.current, stateKey))
     if (remembered === undefined) return
     memoryAppliedRef.current = true
     setOpen(remembered)
   })
 
+  return { detailsRef, memoryAppliedRef, open, setOpen }
+}
+
+/** 本地工具卡的外壳：持有开合状态，供 `<details>` 与兄弟面板共用。 */
+export function ToolDetailsProvider({ initiallyOpen, stateKey, children }: {
+  initiallyOpen: boolean
+  stateKey?: string
+  children: ReactNode
+}) {
+  const state = useToolOpenState(initiallyOpen, stateKey)
+  return <ToolOpenContext.Provider value={state}>{children}</ToolOpenContext.Provider>
+}
+
+/** 兄弟面板：收起时不生成。必须渲染在 ToolDetailsProvider 内。 */
+export function ToolPanel({ children }: { children: ReactNode }) {
+  const state = useContext(ToolOpenContext)
+  if (!state) throw new Error('ToolPanel must be rendered inside a ToolDetailsProvider')
+  return state.open ? <>{children}</> : null
+}
+
+/**
+ * 开合 + 记忆 + 切换回调：`<details>` 元素需要的全部状态。
+ * `state` 给定时用外壳的（Provider 内），否则本地持有。
+ */
+function useToolDetailsState(initiallyOpen: boolean, stateKey: string | undefined, state?: ReturnType<typeof useToolOpenState>) {
+  const local = useToolOpenState(initiallyOpen, stateKey, state === undefined)
+  const { detailsRef, memoryAppliedRef, open, setOpen } = state ?? local
+  const onToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    // 只记录用户手动开合（React 重设 open 属性触发的 toggle 写回同值，无副作用）。
+    rememberToolDetailsOpen(toolDetailsStateKey(event.currentTarget, stateKey), event.currentTarget.open)
+    memoryAppliedRef.current = true
+    setOpen(event.currentTarget.open)
+  }
+  return { detailsRef, onToggle, open }
+}
+
+/**
+ * 独立使用的折叠卡：自己持有开合状态，直接返回 `<details>`。
+ * 不读 context——它不渲染在 Provider 里，多查一次只会让脱离渲染器的
+ * 调用方（测试直接调函数）拿到 null。
+ */
+export function ToolDetails({ initiallyOpen, stateKey, summary, children, ...props }: ToolDetailsProps) {
+  const { detailsRef, onToggle, open } = useToolDetailsState(initiallyOpen, stateKey)
   return (
-    <details
-      {...props}
-      ref={detailsRef}
-      open={open}
-      onToggle={(event) => {
-        // 只记录用户手动开合（React 重设 open 属性触发的 toggle 写回同值，无副作用）。
-        rememberToolDetailsOpen(toolDetailsStateKey(event.currentTarget, stateKey), event.currentTarget.open)
-        memoryAppliedRef.current = true
-        setOpen(event.currentTarget.open)
-      }}
-    />
+    <details {...props} ref={detailsRef} open={open} onToggle={onToggle}>
+      {summary}
+      {open ? children : null}
+    </details>
+  )
+}
+
+/**
+ * 渲染在 ToolDetailsProvider 内的折叠头：状态来自外壳，兄弟面板 ToolPanel
+ * 读的是同一份，所以「打开才生成」对两者同时成立。
+ */
+export function ToolDetailsBound({ initiallyOpen, stateKey, summary, children, ...props }: ToolDetailsProps) {
+  const state = useContext(ToolOpenContext)
+  if (!state) throw new Error('ToolDetailsBound must be rendered inside a ToolDetailsProvider')
+  const { detailsRef, onToggle, open } = useToolDetailsState(initiallyOpen, stateKey, state)
+  return (
+    <details {...props} ref={detailsRef} open={open} onToggle={onToggle}>
+      {summary}
+      {open ? children : null}
+    </details>
   )
 }
 

@@ -1,4 +1,16 @@
 {
   "archive": "docs/archive/features/",
-  "features": []
+  "features": [
+    {
+      "id": "chat-transcript-v3-offscreen-rows",
+      "title": "对话界面 v3 第 6 步：屏幕外的消息行不画内容（依赖窗口层先落地）",
+      "status": "pending",
+      "dependsOn": "chat-window-redesign（docs/design/chat-window-redesign.html 的五步，第 1、4 步尚未执行）",
+      "summary": "设计稿 docs/design/chat-transcript-v3.md 第 6 节。目标：窗口内但不在「可视区 ± 1 屏」的消息行只留外壳（行容器、data-message-index、过程组的节点壳），内容（文字 / Markdown / 代码块 / 附件）卸载；滚回来时重新挂载。不能用 content-visibility：靠估算高度占位会让滚动条跳，项目有测试禁止在消息宿主上用它，且装饰层 process-folding 要搬思考块 / 工具节点，行内容没画出来就没有节点可搬。高度不跳的做法：卸载前量一次行高写进行容器，重新挂载的同一帧改回自然高度并算出高度差，该行在视口上方且高度差不为 0 时同一帧用现有 scroll-owner 的 anchor 事务补偿（不要等手势结束再补，那样视口内容会在手势中就跳走）。Markdown 定稿缓存按内容键，卸载内容不清缓存，滚回直接命中。省的是渲染和布局，不是内存（数据层全量常驻）。",
+      "files": [
+        "docs/design/chat-transcript-v3.md（第 6 节：做法 / 可见性判定 / 高度不跳 / 不做的变体）",
+        "docs/design/chat-window-redesign-plan.md（前置：窗口层五步）"
+      ]
+    }
+  ]
 }

@@ -107,7 +107,6 @@ describe('transcript projection', () => {
     expect(collected.transcript).toContain('user: 实现 dreaming 功能')
     expect(collected.transcript).toContain('assistant: 测试全部通过')
     expect(collected.transcript).toContain('assistant: 已按方案改完')
-    // Tool calls and their output must never reach the prompt.
     expect(collected.transcript).not.toContain('tool(run_command)')
     expect(collected.transcript).not.toContain('RESULT_START')
     expect(collected.sessions[0].preview.length).toBeLessThanOrEqual(1300)
@@ -154,8 +153,6 @@ describe('per-session collection for the curator', () => {
   })
 
   it('does not drop a session just because earlier ones were long', () => {
-    // The merged-transcript budget used to cut sessions off. The curator handles
-    // them one at a time, so every session in the window must be reachable.
     for (let index = 0; index < 5; index += 1) {
       insertSession({
         sessionId: `long-${index}`,
@@ -189,7 +186,6 @@ describe('layered session quota', () => {
         updatedAtMs: 9000 + index,
       })
     }
-    // The scheduled-run prefix is capped the same way, and is the newest of all.
     insertSession({ sessionId: 'scheduled-task-1-xyz', messages: [{ role: 'user', content: '定时任务' }], updatedAtMs: 9005 })
     insertSession({ sessionId: 'user-a', messages: [{ role: 'user', content: '先问的' }], updatedAtMs: 1000 })
     insertSession({ sessionId: 'user-b', messages: [{ role: 'user', content: '后问的' }], updatedAtMs: 2000 })
@@ -198,7 +194,6 @@ describe('layered session quota', () => {
     const ids = collected.sessions.map((session) => session.sessionId)
     expect(ids).toContain('user-a')
     expect(ids).toContain('user-b')
-    // Only the two newest bot/task sessions survive.
     expect(ids.filter(isBotSession)).toEqual(['scheduled-task-1-xyz', 'bot-4-abc'])
     expect(collected.totalSessions).toBe(4)
   })
@@ -225,8 +220,6 @@ describe('layered session quota', () => {
   })
 
   it('caps bot sessions at a fifth of the transcript budget', () => {
-    // Newest first, so the user session takes the first block and the bot share
-    // is then enforced on what follows.
     insertSession({ sessionId: 'user-tiny', messages: [{ role: 'user', content: '一句话' }], updatedAtMs: 9000 })
     insertSession({ sessionId: 'bot-a', messages: fillerMessages(6), updatedAtMs: 8000 })
     insertSession({ sessionId: 'bot-b', messages: fillerMessages(6), updatedAtMs: 7000 })
@@ -236,10 +229,8 @@ describe('layered session quota', () => {
       .filter((session) => isBotSession(session.sessionId))
       .reduce((total, session) => total + session.chars, 0)
     expect(botChars).toBeLessThanOrEqual(100_000 * MAX_BOT_CHAR_RATIO)
-    // Both fit under the fifth, so the cap itself is not what drops them here.
     expect(collected.sessions.filter((session) => isBotSession(session.sessionId))).toHaveLength(2)
 
-    // A single oversized bot session is dropped instead of eating the budget.
     const squeezed = collectTranscript({ from: 0, to: 10_000, maxSessions: 40, maxTotalChars: 20_000 })
     expect(squeezed.sessions.filter((session) => isBotSession(session.sessionId))).toHaveLength(0)
     expect(squeezed.sessionCount).toBe(1)

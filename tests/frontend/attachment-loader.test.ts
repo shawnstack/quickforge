@@ -9,11 +9,6 @@ import {
 } from '../../src/components/chat/surface/attachment-loader'
 import { filterFilesByLimits } from '../../src/components/chat/surface/MessageEditor'
 
-/**
- * `pdfjs-dist` only ships a browser build (it needs `DOMMatrix`/canvas), so the
- * PDF branch is exercised against a mocked loader; the document branches run
- * against real JSZip / SheetJS payloads built in the test.
- */
 const pdfjsMock = vi.hoisted(() => ({ getDocument: vi.fn() }))
 vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: '' },
@@ -101,7 +96,6 @@ describe('loadSurfaceAttachment PDF', () => {
     expect(attachment.extractedText).toContain('<page number="1">\npage one words\n</page>')
     expect(attachment.extractedText).toContain('<page number="2">\npage two words\n</page>')
     expect(attachment.extractedText?.endsWith('\n</pdf>')).toBe(true)
-    // No DOM canvas in the test environment: preview is optional, not fatal.
     expect(attachment.preview).toBeUndefined()
   })
 
@@ -203,8 +197,6 @@ describe('loadSurfaceAttachment XLSX/XLS', () => {
     const file = fileFromBytes(new TextEncoder().encode('not a workbook at all'), 'notes.xlsx')
     const attachment = await loadSurfaceAttachment(file)
 
-    // SheetJS falls back to text parsing instead of throwing; the attachment
-    // still carries usable extractedText rather than failing the batch entry.
     expect(attachment.type).toBe('document')
     expect(attachment.extractedText).toContain('not a workbook at all')
   })
@@ -263,7 +255,6 @@ describe('attachment zip decompression limits', () => {
     const fortyMb = 40 * 1024 * 1024
     expect(accumulateZipEntryBudget('ppt/slides/slide1.xml', fortyMb, 0)).toBe(fortyMb)
     expect(accumulateZipEntryBudget('ppt/slides/slide2.xml', fortyMb, fortyMb)).toBe(2 * fortyMb)
-    // 40 + 40 + 40 > 100MB cumulative budget.
     expect(() => accumulateZipEntryBudget('ppt/slides/slide3.xml', fortyMb, 2 * fortyMb)).toThrow(
       'Zip contents declare more than 104857600 uncompressed bytes in total',
     )

@@ -1,6 +1,3 @@
-/* Queued composer messages: shown while the agent is streaming so Enter can
-   queue follow-ups instead of dropping them. Sits in the composer shell right
-   before the suggestion menus. */
 .quickforge-msg-queue {
   width: 100%;
   flex: none;
@@ -224,7 +221,6 @@
   }
 }
 
-/* Drag reorder affordances for the queued-messages panel */
 .quickforge-msg-queue-handle {
   display: inline-flex;
   align-items: center;
@@ -236,8 +232,6 @@
   opacity: 0.45;
   color: var(--muted-foreground);
   cursor: grab;
-  /* Pointer capture lives on window listeners; keep native scroll gestures out
-     of the way so touch dragging works inside a scrollable composer dock. */
   touch-action: none;
   transition: opacity 140ms ease;
 }
@@ -336,7 +330,6 @@
   stroke: currentColor;
   stroke-width: 2.6;
   stroke-linecap: round;
-  /* r=7.5 → 周长约 47，留约三分之一缺口形成旋转 spinner */
   stroke-dasharray: 40 21;
   transform-origin: center;
   animation: quickforge-reconnect-spin 0.9s linear infinite;
@@ -400,11 +393,6 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   border-color: color-mix(in oklab, var(--quickforge-warn-strong) 40%, var(--border));
 }
 
-/* Turn terminal error: one-line lightweight row.
-   Rewrites the surface's red error block (bg-destructive/10) in place into the same
-   lightweight-row vocabulary as the stopped label / reconnect notice — red stays only
-   on the warning icon and the single line of text; escalation reuses the
-   persist-degraded amber; the retrying transition reuses the reconnect spinner. */
 .quickforge-error-line {
   display: flex;
   align-items: center;
@@ -491,7 +479,6 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   transform: rotate(90deg);
 }
 
-/* 重试中过渡：复用 reconnect 的 spinner 词汇，文字转 muted。 */
 .quickforge-error-line.quickforge-error-retrying .quickforge-error-icon {
   color: var(--muted-foreground);
 }
@@ -504,7 +491,6 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   color: var(--muted-foreground);
 }
 
-/* 升级提示（重试后仍失败）：persist-degraded 琥珀。 */
 .quickforge-error-escalate {
   display: flex;
   align-items: center;
@@ -533,7 +519,6 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   color: var(--quickforge-warn-strong);
 }
 
-/* 详情就地展开：mono 原文（数据层 errorMessage），默认收起。 */
 .quickforge-error-details {
   display: none;
   margin: 0.25rem 0 0 2.5rem;
@@ -572,8 +557,6 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   }
 }
 
-/* 不可达即时态（Tier1）：琥珀双行 + 立即重试按钮。标题/图标配方与 failed 态
-   一致（#d97706 88%），图标为静态三角（不旋转、无 spinner）。 */
 .quickforge-reconnect[data-state='unreachable'] {
   flex-direction: column;
   gap: 2px;
@@ -603,8 +586,6 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   color: var(--muted-foreground);
 }
 
-/* 持续不可达 ≥30s 升级为 composer 上方常驻琥珀状态条（Tier2，位于滚动容器
-   外、任何滚动位置可见）。琥珀配方复用 persist-degraded：35% 边框 + 8% 背景。 */
 .quickforge-unreachable-strip {
   flex: none;
   display: flex;
@@ -700,4 +681,3 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
     animation: none;
   }
 }
-

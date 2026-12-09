@@ -27,8 +27,6 @@ type DialogAction = {
   onClick: () => void
   variant?: ButtonProps['variant']
   autoFocus?: boolean
-  // When false, this action is not triggered by the Enter key. Defaults to true.
-  // Used to avoid confirming destructive actions via a stray Enter press.
   enter?: boolean
 }
 
@@ -47,8 +45,6 @@ function MessageDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const resolvedRef = useRef(false)
 
-  // Tab 焦点陷阱搬进共用钩子（行为等价）；焦点归还仍由 renderMessageDialog 统一负责，
-  // 所以这里不开 restoreFocus，免得同一处聚焦两次。
   useDialogFocusTrap(dialogRef)
   useModalIsolation(dialogRef)
 
@@ -69,9 +65,6 @@ function MessageDialog({
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') resolveCancelOnce()
       if (event.key === 'Enter') {
-        // Trigger the last action that is still reachable via Enter.
-        // Actions with `enter: false` (e.g. destructive confirm) are skipped
-        // so a stray Enter press cannot confirm an irreversible operation.
         let primary: DialogAction | undefined
         for (let i = actions.length - 1; i >= 0; i--) {
           if (actions[i].enter !== false) {
@@ -126,9 +119,6 @@ function MessageDialog({
   )
 }
 
-// Module-level mutex: message dialogs are modal, so a second dialog must never
-// stack on top of a live one. Rapid double clicks on a destructive entry point
-// used to open two overlapping dialogs that could both be confirmed.
 let messageDialogActive = false
 
 function renderMessageDialog<T>(
@@ -136,16 +126,12 @@ function renderMessageDialog<T>(
   build: (resolve: (value: T) => void) => ReactElement,
 ): Promise<T> {
   if (messageDialogActive) {
-    // Another message dialog is already open: treat this request as cancelled
-    // instead of stacking a second modal layer.
     return Promise.resolve(rejectedWith())
   }
   messageDialogActive = true
   return new Promise((resolve) => {
     const container = document.createElement('div')
     document.body.appendChild(container)
-    // Restore focus to the trigger when the dialog closes; without this the
-    // focus fell back to <body> and keyboard users lost their place.
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
 
@@ -186,8 +172,6 @@ export function showConfirm(options: ConfirmOptions): Promise<boolean> {
           label: options.cancelLabel ?? 'Cancel',
           variant: 'outline',
           onClick: () => resolve(false),
-          // Focus the cancel button first for destructive actions so an
-          // accidental Enter does not perform an irreversible operation.
           autoFocus: options.variant === 'destructive',
         },
         {

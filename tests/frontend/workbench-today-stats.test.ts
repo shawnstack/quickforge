@@ -158,7 +158,6 @@ describe('工作台 TODAY 统计接线契约', () => {
     expect(componentSource).toContain('setToday(nextToday)')
     expect(componentSource).toContain("{today?.sessions != null ? String(today.sessions) : '—'}")
     expect(componentSource).toContain("{today?.tokens != null ? formatTokenCount(today.tokens) : '—'}")
-    // v9 的第三格是成功率，分母用今日运行数；口径与数字来自同一份 rateWindow
     expect(componentSource).toContain("${t('wbTodayTasks')} ${rateWindow.success} / ${rateWindow.runs}")
   })
 

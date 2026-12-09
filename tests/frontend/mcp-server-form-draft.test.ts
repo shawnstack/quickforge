@@ -14,7 +14,6 @@ vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
  */
 function Host({ initial, external }: { initial: McpServerFormData; external?: McpServerFormData }) {
   const [value, setValue] = useState(initial)
-  // external 非空 = 父组件从外部换了编辑对象（比如点了另一台服务器），此时应重置草稿。
   const effective = external ?? value
   return createElement(
     'div',
@@ -24,7 +23,6 @@ function Host({ initial, external }: { initial: McpServerFormData; external?: Mc
   )
 }
 
-/** 绕过 React 的 value tracker，受控 textarea 才会真的收到一次 input 事件。 */
 const setNativeValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
 
 describe('McpServerForm 文本框不再吞掉中间态输入', () => {
@@ -65,16 +63,13 @@ describe('McpServerForm 文本框不再吞掉中间态输入', () => {
   it('args：刚敲下的换行不会被立刻吃掉', () => {
     mount({ ...emptyMcpDraft(), command: 'npx', args: ['--foo'] })
     type(areas()[0], '--foo\n')
-    // 现状：textToArgs 过滤空行 → 父 value 回到 ['--foo'] → 受控回写把换行抹掉。
     expect(areas()[0].value).toBe('--foo\n')
-    // 显示留原文，数据照旧提交解析值，保存不会丢参数。
     expect(committed().args).toEqual(['--foo'])
   })
 
   it('env：还没敲等号的键不会整行消失', () => {
     mount(emptyMcpDraft())
     type(areas()[1], 'FOO')
-    // 现状：textToEnv 丢掉没有 `=` 的行 → 受控回写把这一行抹掉。
     expect(areas()[1].value).toBe('FOO')
     expect(committed().env).toEqual({})
   })

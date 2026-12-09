@@ -20,8 +20,6 @@ export function useMascotInteractions(enabled: boolean, ambientEnabled = false):
 } {
   const [interact, setInteract] = useState<MascotInteract | null>(null)
   const [ambient, setAmbient] = useState<MascotAmbient>(null)
-  // 控制器只创建一次、之后不再更新：用 useState 惰性初始化持有
-  // （setState 引用稳定，可以安全捕获；不要用 useRef 懒初始化，渲染期读 .current 会触发 react-hooks/refs）。
   const [controller] = useState(() => createMascotInteractController(setInteract, { setAmbient }))
 
   useEffect(() => {

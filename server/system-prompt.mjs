@@ -127,11 +127,6 @@ ${lines.join('\n')}
     }
   }
 
-  // 「常驻 bot」身份块只在 bot 项目的会话里、且内置 quickforge-api skill 可用时注入：
-  // 它教的那条路（spawn 一个绑定用户项目的子会话）全部来自那个 skill 的脚本。
-  // 没有 skill 还写这段话，就是在教模型用不存在的东西——同 <continuity> 的条件。
-  // 为什么要进系统提示词而不是只写心跳指令：用户直接找 bot 聊项目问题时没有心跳，
-  // 那一轮里原先没有任何一句告诉它「项目活要派出去」。
   if (instructions.botIdentity === true && skills.some((skill) => skill?.name === 'quickforge-api')) {
     parts.push(`
 <bot_identity>
@@ -168,10 +163,6 @@ ${escapeXml(instructions.globalMemory.content)}
     }
   }
 
-  // The experience library is the long-lived half of memory. Its index is not
-  // injected: it is one line per lesson learned, so its size is a permanent cost
-  // paid on every message of every session. The block below only says where the
-  // index lives and when to go read it.
   if (instructions.experiences) {
     parts.push(`
 <experiences>
@@ -208,9 +199,6 @@ Never store passwords, keys, tokens, credentials, or sensitive file contents her
 </working_memory>`)
   }
 
-  // 「存续」块只在内置 quickforge-api skill 可用时注入：它讲的所有能力（给自己排一个
-  // 班次、认领并删掉自己的班）都来自那个 skill 的脚本。没有这个 skill 还写这段话，
-  // 就是在教模型用不存在的东西——即 self-evolution-loop.zh-CN.md §8.3 那类缺陷。
   if (skills.some((skill) => skill?.name === 'quickforge-api')) {
     parts.push(`
 <continuity>
@@ -290,7 +278,5 @@ When instructions from different sources conflict, prefer project-specific instr
   appendSkillsCatalog(parts, skills)
   appendSubagentCatalog(parts, instructions.subagents)
 
-  // Both memory folders are already covered above: `<experiences>` points at the
-  // index file, and `<working_memory>` is its own block. Nothing else to add here.
   return parts.join('\n')
 }

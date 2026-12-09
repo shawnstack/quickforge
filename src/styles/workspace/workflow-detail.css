@@ -8,10 +8,6 @@
    命名前缀 .quickforge-workflow-detail-*。
    --------------------------------------------------------------------------- */
 
-/* 根节点是 Inspector 内容区（row-flex）的子项，必须自己吃满宽高：
-   没有 flex:1 时宽度按内容收缩，没有 min-width:0 时长标签会撑破容器；
-   height 用 flex 分配而不是 100%，否则父级高度为 auto 时 100% 解析失败，
-   .quickforge-workflow-detail-scroll 的 overflow-y:auto 不生效、内容被裁掉。 */
 .quickforge-workflow-detail {
   --qf-detail-pad: 0.875rem;
   display: flex;
@@ -23,7 +19,6 @@
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8125);
 }
 
-/* 概览：状态 / 耗时 / 规模一行；并发、节省与失败定位在第二行。 */
 .quickforge-workflow-detail-overview {
   flex: 0 0 auto;
   display: flex;
@@ -48,7 +43,6 @@
   color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
 }
 
-/* 状态不再套胶囊底色：点 + 文本，直接落在概览第一行。 */
 .quickforge-workflow-detail-pill {
   display: inline-flex;
   align-items: center;
@@ -93,7 +87,6 @@
   color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
 }
 
-/* 概览里的失败入口：只在「有失败步骤但没有 run.error」时出现，避免与错误横幅重复。 */
 .quickforge-workflow-detail-failure {
   margin-left: auto;
   display: inline-flex;
@@ -132,7 +125,6 @@
   outline-offset: 2px;
 }
 
-/* 单页唯一滚动容器。 */
 .quickforge-workflow-detail-scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -147,8 +139,6 @@
   color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
 }
 
-/* run.error 仍是可定位的错误横幅；只有 run.error 存在时才渲染。
-   折叠态只留一个错误图标（点击就地展开原文），避免服务端不截断的长堆栈铺满详情页。 */
 .quickforge-workflow-detail-error {
   display: flex;
   align-items: flex-start;
@@ -160,7 +150,6 @@
   background: color-mix(in oklab, var(--destructive) 6%, transparent);
 }
 
-/* 展开后恢复可读排版：图标与首行基线对齐，文本吃满剩余宽度并在 40vh 内滚动。 */
 .quickforge-workflow-detail-error[data-open='true'] {
   align-items: baseline;
   gap: 0.5rem;
@@ -256,7 +245,6 @@
   display: none;
 }
 
-/* 没有刻度条了，阶段头直接吸在滚动容器顶部；实底避免行内容透出。 */
 .quickforge-workflow-detail-phase-head {
   position: sticky;
   top: 0;
@@ -369,9 +357,6 @@
   scroll-margin-top: 2.5rem;
 }
 
-/* 工具行只在「前置 Agent」的组里缩进 + 画连接线；阶段开头的 tool-only 组
-   没有可归属的 Agent，保持平铺（DESIGN_LANGUAGE 的例外约束）。连接线落在 Agent
-   图标中心（padding + 7px 的半图标宽），不随工具缩进移动。 */
 .quickforge-workflow-detail-tools[data-owned='true'] > .quickforge-workflow-detail-step[data-kind='tool'] {
   padding-left: calc(var(--qf-detail-pad) + 1.125rem);
 }
@@ -387,7 +372,6 @@
   pointer-events: none;
 }
 
-/* 每一行向右拐一小段，接到工具内容左缘（内容缩进 1.125rem，连接线在 7px）。 */
 .quickforge-workflow-detail-tools[data-owned='true'] > .quickforge-workflow-detail-step[data-kind='tool']::after {
   content: '';
   position: absolute;
@@ -425,7 +409,6 @@
   min-width: 0;
 }
 
-/* 聊天工具摘要行与 Agent 行统一 22px，连接线拐点才落在同一水平线。 */
 .quickforge-workflow-detail .quickforge-tool-summary {
   min-height: 1.375rem;
 }
@@ -499,7 +482,6 @@
   color: color-mix(in oklab, var(--ring) 80%, var(--foreground));
 }
 
-/* 并行标签从绘图区移回内容列：首行一次，Agent / 工具行共用。 */
 .quickforge-workflow-detail-parallel-tag {
   flex: 0 0 auto;
   display: inline-flex;
@@ -656,7 +638,6 @@
   color: var(--foreground);
 }
 
-/* 脚本/结果 sheet 默认可能展开：按钮保持轻量 active 背景，和浮层状态一致。 */
 .quickforge-workflow-detail-foot-btn[aria-expanded='true'] {
   background: color-mix(in oklab, var(--muted) 52%, transparent);
   color: var(--foreground);
@@ -676,7 +657,6 @@
   border-top: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
 }
 
-/* 预算是脚本配置不是运行事实，从概览条迁到这里，与脚本本体放在一起。 */
 .quickforge-workflow-detail-sheet-meta {
   margin-bottom: 0.375rem;
   font-family: var(--font-mono);
@@ -684,8 +664,6 @@
   color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
 }
 
-/* 「定位失败步骤」命中后的描边闪烁：整条步骤行（卡片/Agent 入口）一起描边；
-   reduce-motion 下禁用动画，只保留滚动定位。 */
 @keyframes quickforge-workflow-step-flash {
   0%, 100% {
     outline-color: transparent;

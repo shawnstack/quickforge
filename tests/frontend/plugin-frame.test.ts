@@ -5,11 +5,6 @@ import { PluginFrame, PluginPanelDialog } from '../../src/components/plugins/Plu
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import type { PluginUiPanel } from '../../src/lib/plugin-ui-types'
 
-// The sandbox attribute is the whole security story for L2: `allow-scripts`
-// gives the panel JS, and the *absence* of `allow-same-origin` is what makes its
-// origin opaque (no host localStorage, no same-origin fetch). A refactor that
-// adds allow-same-origin must fail here, not in production.
-
 const panel: PluginUiPanel = {
   id: 'hello',
   title: 'Hello panel',
@@ -31,8 +26,6 @@ describe('PluginFrame sandbox', () => {
   })
 
   it('keeps the panel isolated from the host referrer', () => {
-    // React 19 SSR keeps the camelCase spelling (`referrerPolicy`); browsers
-    // treat HTML attribute names case-insensitively, so match loosely.
     expect(renderFrame()).toMatch(/referrerpolicy="no-referrer"/i)
   })
 
@@ -51,7 +44,6 @@ describe('PluginFrame chrome', () => {
   })
 
   it('shows a loading state until the frame reports load', () => {
-    // onLoad never fires during SSR, so the spinner branch is what renders.
     expect(renderFrame()).toContain('animate-spin')
   })
 })

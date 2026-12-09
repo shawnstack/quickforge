@@ -1,15 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * Node-environment regression tests for the shared message dialog.
- *
- * The dialog mounts through an imperative createRoot + portal, so these tests
- * fake the small DOM surface renderMessageDialog touches (createElement /
- * body.appendChild / activeElement) and capture the rendered element tree via
- * a mocked react-dom. Focus-trap and keyboard behaviour that need a real DOM
- * are covered by the browser review round instead.
- */
-
 class FakeHTMLElement {
   tag: string
   removed = false
@@ -94,14 +84,11 @@ describe('message dialog mutex (no stacked dialogs)', () => {
     const first = showConfirm({ description: 'first' })
     expect(renderedRoots).toHaveLength(1)
 
-    // Second request while the first dialog is still open resolves as
-    // cancelled immediately and must not create another modal layer.
     const second = await showConfirm({ description: 'second' })
     expect(second).toBe(false)
     expect(renderedRoots).toHaveLength(1)
     expect(createdElements).toHaveLength(1)
 
-    // First dialog still works: its cancel resolves false and releases the mutex.
     lastDialogProps().onCancel()
     await expect(first).resolves.toBe(false)
   })
@@ -149,7 +136,6 @@ describe('message dialog mutex (no stacked dialogs)', () => {
     lastDialogProps().onCancel()
     await expect(promise).resolves.toBe(false)
 
-    // Cleanup (container removal + focus restore) runs on the next macrotask.
     expect(trigger?.focusCalls).toBe(0)
     vi.advanceTimersByTime(1)
     expect(trigger?.focusCalls).toBe(1)

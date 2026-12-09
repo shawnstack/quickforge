@@ -119,8 +119,6 @@ describe('Dreaming experience library open actions', () => {
   it('badges only the project-specific experiences', async () => {
     await mount()
 
-    // Two rows, one `general: false`: exactly one 「特殊」 badge, so a reader knows
-    // which entry has to be adapted rather than followed as written.
     expect(render().filter((node) => text(node) === 'dreamingExperienceSpecific')).toHaveLength(1)
   })
 })

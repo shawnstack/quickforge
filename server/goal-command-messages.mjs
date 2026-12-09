@@ -1,12 +1,6 @@
 import { readStore } from './storage.mjs'
 import { GOAL_MAX_OBJECTIVE_CHARS } from './agent-goal-state.mjs'
 
-/**
- * Localized `/goal` command error texts, keyed by the errorCode returned from
- * `startGoalPlanning`. The `en` entries exist for parity review only: the
- * English message always comes from `result.error` (the runner composes it
- * with runtime context, e.g. the active status), so only `zh` is looked up.
- */
 export const GOAL_COMMAND_MESSAGES = Object.freeze({
   en: Object.freeze({
     GOAL_COMMAND_USAGE: 'Usage: /goal <objective>',

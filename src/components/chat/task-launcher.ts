@@ -59,8 +59,6 @@ export function createTaskLauncherActions(options: Options) {
       if (!options.capabilitiesEnabled) state = 'unsupported'
       else if (!options.capabilities.availablePluginRows().some((row) => row.pluginName === plugin)) state = 'unavailable'
     }
-    // Only a committed replacement changes template-owned chips. Synchronize the
-    // controller before restore triggers the editor's onInput/onFilesChange callbacks.
     const selectedCapabilities = options.capabilities.replaceTemplatePlugin(
       draft.selectedCapabilities ?? [], state === 'filled' ? plugin : undefined,
     )

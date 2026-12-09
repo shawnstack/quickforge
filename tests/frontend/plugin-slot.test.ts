@@ -117,7 +117,6 @@ describe('snapshot refresh and per-plugin overrides', () => {
     })
     expect(renderSlot('composer.actions')).toContain('BeforeReload')
 
-    // What the plugins page triggers after POST /api/plugins/reload.
     await loadSnapshot({
       slots: { 'session.header': [{ plugin: 'demo', nodes: [{ type: 'badge', label: 'AfterReload' }] }] },
       plugins: [pluginEntry()],

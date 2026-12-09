@@ -324,7 +324,6 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
   color: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
 }
 
-/* 搜索框自身 `outline: 0`，焦点环由容器承接（与 settings/skills.css 的搜索框同套配方）。 */
 .quickforge-project-picker-search:focus-within {
   border-radius: calc(var(--radius) - 0.125rem);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 55%, transparent);
@@ -610,7 +609,6 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
     padding-inline: 0 !important;
   }
 
-  /* icon-only 形态下所有控件连续排列、行内/行间间距统一 0.5rem，发送按钮保持右缘 */
   .quickforge-composer > div:first-child > .px-2.pb-2 {
     justify-content: flex-start !important;
     gap: 0.5rem;
@@ -664,4 +662,3 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
     width: min(22rem, calc(100vw - 1.5rem));
   }
 }
-

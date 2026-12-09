@@ -7,17 +7,12 @@ import { useDesktopTitlebarMenu } from '../../src/hooks/useDesktopTitlebarMenu'
 
 type TitlebarMenuApi = ReturnType<typeof useDesktopTitlebarMenu>
 
-/**
- * 键盘可达性回归：桌面标题栏菜单打开后，window 上的 keydown Escape 必须收起；
- * 其他按键（Enter）不得误关。此前该 hook 零测试引用，这两条是新守护。
- */
 describe('useDesktopTitlebarMenu Escape', () => {
   let container: HTMLDivElement
   let root: Root
   let api: TitlebarMenuApi
 
   function Harness() {
-    // 每次渲染把最新 api 投影给测试断言；Esc 的真身是 effect 挂在 window 的监听。
     api = useDesktopTitlebarMenu({ openAboutSettings: () => {} })
     return null
   }
@@ -43,7 +38,6 @@ describe('useDesktopTitlebarMenu Escape', () => {
     })
     expect(api.desktopTitlebarMenuOpen).toBe(true)
 
-    // 防误关：非 Esc 按键不得把菜单一刀切关闭。
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     })

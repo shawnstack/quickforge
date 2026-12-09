@@ -12,13 +12,6 @@ import {
   traceTurnMarkers,
 } from '../../src/lib/conversation-trace'
 
-/**
- * The projection is the whole feature's correctness surface: the view only draws
- * what this fold returns. These tests pin the four contracts that matter —
- * turn boundaries, honest timing, error/interrupted status, and the timeline
- * layouts — instead of snapshotting markup.
- */
-
 type AnyMessage = Parameters<typeof buildConversationTrace>[0][number]
 
 function user(text: string, timestamp: number): AnyMessage {
@@ -246,8 +239,6 @@ describe('buildConversationTrace — honest timing', () => {
       { pendingToolCalls: new Set(['c1']), now: 9000 },
     )
 
-    // The running tool stretches the step to "now", but the tool itself keeps
-    // durationMs undefined — the inspector renders the in-flight wording.
     const tool = model.turns[0].steps[0].tools[0]
     expect(tool.durationMs).toBeUndefined()
     expect(tool.finishedAt).toBeUndefined()
@@ -300,7 +291,6 @@ describe('timeline layouts', () => {
     const toolSpan = spans.find((span) => span.id === 'c1')
 
     expect(userSpan?.left).toBe(0)
-    // 2100ms into a 1600ms-wide window is past the end, so the bar is clamped.
     expect(toolSpan?.left).toBeGreaterThan(0)
     expect((toolSpan?.left ?? 0) + (toolSpan?.width ?? 0)).toBeLessThanOrEqual(100.0001)
   })

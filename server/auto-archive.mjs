@@ -75,16 +75,6 @@ async function archiveInactiveSessionsUnlocked(options = {}) {
   const metadataStore = await storage.readStore('sessions-metadata')
   const candidates = []
 
-  // Metadata-first scan: metadata alone decides activeness whenever it carries
-  // any timestamp, so the common case never loads the session body (loading and
-  // JSON.parsing every 2.9GB-library body is what stalled the event loop for
-  // ~minutes on startup). The body is only read when metadata has no usable
-  // timestamp at all. The scan is therefore deliberately conservative — a body
-  // newer than its (stale) metadata is treated as a candidate — which is safe:
-  // a wrongly suspected candidate is rejected by the full-state re-check inside
-  // the archive transactions below, and a missed candidate is simply picked up
-  // by the next scan. persistSession refreshes metadata timestamps on every
-  // save, so active sessions always stay fresh in metadata.
   for (const [sessionId, metadata] of Object.entries(metadataStore)) {
     if (!metadata || metadata.archivedAt || metadata.messageCount === 0 || metadata.taskStatus === 'running') continue
     const metadataActivityTime = sessionActivityTime(metadata)
@@ -93,7 +83,6 @@ async function archiveInactiveSessionsUnlocked(options = {}) {
       candidates.push(sessionId)
       continue
     }
-    // Metadata carries no timestamp at all: fall back to the body.
     const session = await storage.readSessionValue(sessionId)
     if (!session || session.archivedAt) continue
     const activityTime = sessionActivityTime(metadata, session)
@@ -102,12 +91,8 @@ async function archiveInactiveSessionsUnlocked(options = {}) {
   }
 
   const archivedSessionIds = []
-  // Authoritative: archive body + metadata in one SQLite transaction (CAS
-  // retried on concurrent metadata-only changes), so no half-archived state.
   if (typeof storage.atomicSessionRecordUpdate === 'function') {
     for (const [index, sessionId] of candidates.entries()) {
-      // Let pending requests run between archive transactions (not before the
-      // first candidate — nothing to yield from yet).
       if (index > 0) await yieldToEventLoop()
       const updated = await storage.atomicSessionRecordUpdate(sessionId, ({ state, metadata }) => {
         const activityTime = sessionActivityTime(metadata, state)
@@ -118,8 +103,6 @@ async function archiveInactiveSessionsUnlocked(options = {}) {
     }
   } else {
     for (const [index, sessionId] of candidates.entries()) {
-      // Let pending requests run between archive transactions (not before the
-      // first candidate — nothing to yield from yet).
       if (index > 0) await yieldToEventLoop()
       const updatedSession = await storage.atomicSessionValueUpdate(sessionId, (session) => {
         const activityTime = sessionActivityTime(session)
@@ -175,10 +158,6 @@ export function startAutoArchiveRunner(options = {}) {
     archiveInactiveSessions(options).catch((error) => logger.error('Automatic conversation archive failed:', error))
   }, AUTO_ARCHIVE_CHECK_INTERVAL_MS)
   autoArchiveTimer.unref?.()
-  // Delay the first pass off the startup path: right after listen() the server
-  // is absorbing the browser's initial request burst, and the scan + archive
-  // transactions on a large library can block the event loop for a long
-  // stretch. The timer is unref'd so it never keeps the process alive.
   autoArchiveInitialTimer = setTimeout(() => {
     autoArchiveInitialTimer = null
     archiveInactiveSessions(options).catch((error) => logger.error('Initial automatic conversation archive failed:', error))

@@ -15,11 +15,6 @@ import { buildWorkflowRunView } from '../../src/lib/workflow-run-detail'
 import { WorkflowToolRenderer } from '../../src/lib/tool-renderers/workflow-tool-renderer'
 import { WorkflowRunDetailContent } from '../../src/components/workspace/WorkflowRunDetailContent'
 
-/**
- * 工作流卡的交互契约：聊天区只有一行入口（button，不是 <details>），点击派发
- * `quickforge:open-workflow-run` 并携带已回填的载荷；详情面板状态通过
- * `activeWorkflowRunStore` 回显为「已打开」。
- */
 const details = {
   workflow: true,
   runId: 'wf',
@@ -86,12 +81,10 @@ describe('workflow card interaction', () => {
     expect(card).toBeTruthy()
     expect(card?.tagName).toBe('BUTTON')
     expect(card?.getAttribute('aria-expanded')).toBe('false')
-    // 内联阶段 / Agent / 工具行 / 结果区都不再渲染。
     expect(container.querySelector('.quickforge-workflow-phase')).toBeNull()
     expect(container.querySelector('.quickforge-workflow-tool-zone')).toBeNull()
     expect(container.querySelector('.quickforge-workflow-agent')).toBeNull()
     expect(container.querySelector('.quickforge-workflow-result-section')).toBeNull()
-    // 摘要卡整行可点，不再有阶段刻度与「查看详情」入口。
     expect(container.querySelectorAll('.quickforge-workflow-tick')).toHaveLength(0)
     expect(container.querySelector('.quickforge-workflow-affordance')).toBeNull()
   })
@@ -111,7 +104,6 @@ describe('workflow card interaction', () => {
     expect(detail.payload.runId).toBe('wf')
     expect(detail.payload.view.status).toBe('done')
     expect(detail.payload.script).toBe('return 1')
-    // 点击时把渲染帧回填进 store，历史会话首帧也能打开完整详情。
     expect(workflowRunStore.get('wf')?.runId).toBe('wf')
     window.removeEventListener(OPEN_WORKFLOW_RUN_EVENT, listener)
   })
@@ -126,7 +118,6 @@ describe('workflow card interaction', () => {
     renderWorkflow(details)
     const card = container.querySelector<HTMLButtonElement>('.quickforge-workflow-card')!
     expect(card.dataset.open).toBe('false')
-    // 「查看详情 / 已打开」只进 aria-label（可访问名称），不再占视觉位。
     expect(card.textContent).not.toContain('View details')
     expect(card.getAttribute('aria-label')).toContain('View details')
 
@@ -144,11 +135,9 @@ describe('workflow card interaction', () => {
     const first = workflowRunStore.get('wf')
     expect(first?.view.status).toBe('running')
 
-    // 终态帧覆盖运行中帧。
     renderWorkflow(details)
     expect(workflowRunStore.get('wf')?.view.status).toBe('done')
 
-    // 迟到的运行中帧不得回退已终态的快照。
     renderWorkflow({ ...details, status: 'running', durationMs: 999 })
     expect(workflowRunStore.get('wf')?.view.status).toBe('done')
   })
@@ -201,7 +190,6 @@ describe('workflow agent details from the panel', () => {
         },
       },
     })
-    // store 保留最新快照，面板里的「运行详情 ↗」直接复用，不再另建通道。
     expect(subagentRunStore.get('wf:agent:agent-1')?.traceMessages).toHaveLength(3)
     publisher.dispose()
   })
@@ -222,7 +210,6 @@ describe('workflow agent details from the panel', () => {
         },
       },
     })
-    // queued 与 running 同属「未完成」，载荷照常发布供卡片显示进度。
     expect(subagentRunStore.get('wf:agent:agent-1')?.status).toBe('running')
     publisher.dispose()
   })
@@ -281,7 +268,6 @@ describe('workflow detail agent entry', () => {
     const agent = container.querySelector<HTMLButtonElement>('.quickforge-workflow-detail-agent')
     expect(agent).toBeTruthy()
     expect(agent?.disabled).toBe(false)
-    // 只做入口：没有 chat 摘要卡、当前工具跑马灯或内部 trace。
     expect(container.querySelector('.quickforge-subagent-tool')).toBeNull()
     expect(container.querySelector('.quickforge-subagent-marquee')).toBeNull()
 
@@ -326,5 +312,4 @@ describe('workflow detail agent entry', () => {
   })
 })
 
-// 保持 vitest 的未使用导入告警安静：vi 在部分环境里用于 mock 前置准备。
 void vi

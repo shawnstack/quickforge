@@ -99,8 +99,6 @@ export function LanAccessSettingsTab({ active }: { active?: boolean } = {}) {
   }
 
   useEffect(() => {
-    // 旧版元素常驻、切走仅 detach：重新激活时重新加载状态（password/passwordVisible 等草稿保留）。
-    // 无 props（active === undefined）视为激活，保持既有直接调用语义。
     if (active === false) return
     let cancelled = false
     void (async () => {

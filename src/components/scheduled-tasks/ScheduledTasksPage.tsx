@@ -115,7 +115,6 @@ export function ScheduledTasksPage({ onOpenSession }: ScheduledTasksPageProps) {
     setError('')
     try {
       const payload = await fetchScheduledTaskHistory(filters)
-      // 翻页/改筛选可以连着点，先发的请求可能后到；旧数据不许盖掉新查询的结果。
       if (requestId !== historyRequestRef.current) return
       setHistoryPayload(payload)
     } catch (err) {
@@ -165,8 +164,6 @@ export function ScheduledTasksPage({ onOpenSession }: ScheduledTasksPageProps) {
   useEffect(() => {
     let cancelled = false
     const refresh = async () => {
-      // Keep polling while the page is visible; a hidden tab should not keep
-      // hitting the API (mobile browsers can keep timers alive for a long time).
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       try {
         const nextTasks = await fetchScheduledTasks()
@@ -433,8 +430,6 @@ export function ScheduledTasksPage({ onOpenSession }: ScheduledTasksPageProps) {
     }
   }
 
-  // The three view renderers only build elements; the handler closures they
-  // receive are invoked from events, never while rendering.
   /* eslint-disable react-hooks/refs */
   let view
   if (dialogOpen) {

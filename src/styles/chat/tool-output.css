@@ -1,5 +1,3 @@
-/* Retain message hosts for ordering/turn boundaries, but no internal bubble,
-   actions or blank space. A run without an assistant can put its divider here. */
 .qf-user-message.quickforge-goal-internal-user-message:not(:has(> .quickforge-goal-iteration-divider)),
 .quickforge-process-source-empty:not(:has(> .quickforge-goal-iteration-divider)) {
   display: none !important;
@@ -43,9 +41,6 @@
   color: rgb(185 28 28);
 }
 
-/* 命令控制台锁在对话列宽内。长命令不换行、不撑开对话框：
-   滚动发生在控制台内部。H5 不用 mask 裁字，横向溢出也不再加两侧内阴影
-   （`data-overflow-start/end` 仍由 SyncConsoleScrollFades 写，但不再有视觉效果）。 */
 .qf-chat-panel .qf-tool-message,
 .qf-chat-panel .quickforge-process-body,
 .qf-chat-panel .quickforge-process-body-inner,
@@ -80,7 +75,6 @@
   touch-action: pan-x pan-y;
   scrollbar-width: thin;
 }
-
 
 .quickforge-diff-view {
   display: flex;
@@ -117,8 +111,6 @@
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
   scrollbar-width: thin;
-  /* 整块单一 grid：代码列至少占满可视宽度，长行在块内横向滚动。
-     行背景跟共享列一起铺满，右滑不露底。 */
   display: grid;
   grid-template-columns: 3.1rem minmax(0, 1fr);
   font-family: var(--font-mono);
@@ -126,8 +118,6 @@
   line-height: 1.45;
 }
 
-/* 结构化 diff 行：单列智能行号 + 代码列；+/- 前缀已剥离，变更语义由底色承载。
-   行盒让渡给块级 grid（display:contents），两个单元格直接参与共享列。 */
 .quickforge-diff-row {
   display: contents;
 }
@@ -166,7 +156,6 @@
   color: rgb(153 27 27);
 }
 
-/* hunk 间隙省略行：可访问名称保留省略数量，可见内容仅为省略号。 */
 .quickforge-diff-gap {
   grid-column: 1 / -1;
   display: flex;
@@ -199,11 +188,6 @@ html.dark .quickforge-diff-row-del .quickforge-diff-code {
   color: rgb(252 165 165);
 }
 
-/* recall_experience 工具卡展开体的经验列表。
-   结构 = 元信息行（kind · scope · ×recallCount）+ 正文 + 质量指标行。
-   行结构与交互复刻 todo_write 历史列表（.quickforge-todo-history-item）：无分隔线、
-   hover 仅轻背景（muted 55% 配方）、无位移无边框无阴影；字号跟随消息字号基准，
-   不引入新字号体系。正文不做行数截断——用户展开卡片就是为了读全文。 */
 .quickforge-recall-list {
   margin: 0;
   padding: 0;
@@ -228,7 +212,6 @@ html.dark .quickforge-diff-row-del .quickforge-diff-code {
   background: color-mix(in oklab, var(--muted) 55%, transparent);
 }
 
-/* 元信息行：技术摘要保持弱化色，kind 略提亮一档以承担「这是什么类型的经验」。 */
 .quickforge-recall-meta,
 .quickforge-recall-metrics {
   display: flex;
@@ -256,8 +239,6 @@ html.dark .quickforge-diff-row-del .quickforge-diff-code {
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
 }
 
-/* 质量指标（置信度 · 强度 · 会话数 · 更新时间）是辅助信息：默认更弱，hover 提到
-   正文可读级别，避免与正文抢层级。 */
 .quickforge-recall-metrics {
   color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
   transition: color 140ms ease;
@@ -271,27 +252,21 @@ html.dark .quickforge-diff-row-del .quickforge-diff-code {
   opacity: 0.55;
 }
 
-/* 摘要行右侧的命中计数：数字等宽，不随内容宽度抖动。 */
 .quickforge-recall-count {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* 0 命中是正常结果，不是错误：中性灰字说明，不用 destructive。 */
 .quickforge-recall-empty {
   color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8);
   line-height: 1.5;
 }
 
-/* input/details 的 .text-xs 标签跟随消息字号（与 todo_write 卡同一契约）。 */
 .quickforge-recall-tool > div .text-xs {
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8);
 }
 
-/* 「加载完整输出」：出站投影截断了大工具结果正文，展开时按需取全文。
-   视觉与轨迹视图的 .quickforge-trace-action 同一套（透明底、hover 浅色），
-   不引入带透明度修饰的 Tailwind 语义色类（见 semantic-color-class-parity）。 */
 .quickforge-tool-load-full {
   border: 1px solid var(--border);
   background: transparent;
@@ -310,4 +285,3 @@ html.dark .quickforge-diff-row-del .quickforge-diff-code {
   opacity: 0.45;
   cursor: default;
 }
-

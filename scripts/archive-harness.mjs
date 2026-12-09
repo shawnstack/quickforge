@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Harness 状态文件归档脚本（无第三方依赖）。
- *
- * 规则见 AGENTS.md「归档」一节：
- * - feature_list.json：status 为 done / superseded 的 feature 移入 docs/archive/features/YYYY-MM.json（按 updatedAt 分月）。
- * - progress.md：只保留日期最新的一段与所有 Notes 段，其余移入 docs/archive/progress/YYYY-MM.md（按段落标题日期分月）。
- * - session-handoff.md：只保留日期最新的一轮，其余移入 docs/archive/handoffs/YYYY-MM.md。
- *
- * 用法：node scripts/archive-harness.mjs [--dry-run]
- * 幂等：重复执行不产生重复归档（feature 按 id 去重、md 段落按标题去重）。
- */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

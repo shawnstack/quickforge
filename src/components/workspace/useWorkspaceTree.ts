@@ -31,10 +31,6 @@ import {
 import type { WorkspaceInspectorProjectGuard } from './workspace-inspector-tabs'
 import type { GitChangedFile, WorkspaceTreeNode } from './workspace-types'
 
-/**
- * 项目切换时需要一并重置的 Git 视图状态。这里只接收 useState setter（身份稳定），
- * 以保持原组件中「项目切换重置」effect 的依赖集合不变。
- */
 type WorkspaceTreeProjectReset = {
   gitControllerRef: RefObject<AbortController | null>
   setChanges: Dispatch<SetStateAction<GitChangedFile[]>>
@@ -61,7 +57,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
 
   const [filter, setFilter] = useState('')
 
-  // 本次挂载内已恢复 expandedPaths 的项目：防止重复恢复（项目切换后自然允许新项目恢复）。
   const restoredExpandedProjectRef = useRef<string | undefined>(undefined)
 
   const treeGenerationRef = useRef(0)
@@ -101,8 +96,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     const projectToken = projectGuardRef.current.token(projectId)
     dispatchTree({ type: 'request', path: directoryPath, generation, append: options.append, cursor: appendCursor })
     try {
-      // 刷新后首次加载（idle）时读目录缓存 seed：TTL 内直接采用缓存（零网络）；
-      // 已过期则先用缓存渲染再走原有网络刷新（SWR），后续 success 会自然覆盖 seed。
       if (!options.force && !options.append && current.status === 'idle') {
         const cached = await readWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath)
         if (cached && projectGuardRef.current.isCurrent(projectToken) && !controller.signal.aborted) {
@@ -123,7 +116,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
         } while (cursor && !workspaceTreeRefreshCoverageSatisfied(current, refreshedEntries, nextCursor))
 
         dispatchTree({ type: 'success', path: directoryPath, generation, entries: refreshedEntries, nextCursor })
-        // 仅聚合到完整目录（无下一页）才写缓存；部分页不写。
         if (nextCursor === null) {
           void writeWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath, refreshedEntries, nextCursor, false)
         }
@@ -144,7 +136,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
         const response = await getWorkspaceChildren(projectId, directoryPath, { cursor: options.append ? appendCursor : undefined, signal: controller.signal })
         if (!projectGuardRef.current.isCurrent(projectToken) || controller.signal.aborted) return false
         dispatchTree({ type: 'success', path: directoryPath, generation, entries: response.entries, nextCursor: response.nextCursor, append: options.append })
-        // 仅完整单页（非 append、无下一页、未截断）才写缓存。
         if (!options.append && response.nextCursor === null && !response.truncated) {
           void writeWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath, response.entries, response.nextCursor, response.truncated)
         }
@@ -180,7 +171,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     if (expanded) next.delete(normalized)
     else next.add(normalized)
     setExpandedPaths(next)
-    // 展开状态变更即时同步缓存（含收起删除），供下次打开 Inspector 时恢复目录树。
     if (projectId) void writeWorkspaceExpandedCache(resolveServerCacheKey(), projectId, [...next])
     if (!expanded) void loadTreeDirectory(normalized)
   }
@@ -244,7 +234,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
 
   useEffect(() => {
     if (!projectId || !shouldLoadWorkspaceTreeRoot(open, workspaceTreeDirectory(treeState, '.').status)) return
-    // 行为保持：与拆分前的组件内 effect 完全一致，同步触发首屏目录加载。
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTreeDirectory('.')
   }, [loadTreeDirectory, open, projectId, treeState])
@@ -253,7 +242,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     const query = filter.trim()
     searchControllerRef.current?.abort()
     if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
-    // 行为保持：query 变化时先同步清空搜索态（拆分前在组件内 effect 中执行）。
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSearchState(beginWorkspaceSearch(query))
     if (!projectId || query.length < 2) {
@@ -275,7 +263,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
 
   useEffect(() => {
     dispatchTree({ type: 'reset' })
-    // 行为保持：项目切换时同步重置全部项目作用域状态（拆分前在组件内 effect 中执行）。
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setExpandedPaths(new Set())
     setTreeRefreshing(false)
@@ -296,8 +283,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     gitControllerRef.current?.abort()
   }, [gitControllerRef, projectId, setChanges, setGitBranch, setGitError, setGitLoadStatus, setIsGitRepository])
 
-  // 恢复上次会话的目录树展开状态：打开且项目有效时仅做一次（ref 防重复）。
-  // 已缓存的目录会命中 loadTreeDirectory 的缓存 seed；缓存 miss 的目录走网络（可接受）。
   useEffect(() => {
     if (!projectId || !open) return
     if (restoredExpandedProjectRef.current === projectId) return

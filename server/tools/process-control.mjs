@@ -1,14 +1,3 @@
-/**
- * Child-process control shared by the tool modules.
- *
- * killProcessTree terminates a spawned process tree (Windows taskkill /T /F,
- * process-group signaling elsewhere). It is used by both file-search (the
- * ripgrep child) and run-command (user commands).
- *
- * The two registries track per-toolCallId stop callbacks for running
- * commands and bounded records for background tasks, so agent-manager can
- * abort a running command and stop a session's background tasks on teardown.
- */
 import { spawn } from 'node:child_process'
 
 export function killProcessTree(child, signal = 'SIGTERM') {
@@ -32,7 +21,6 @@ export function killProcessTree(child, signal = 'SIGTERM') {
   }
 }
 
-// --- running command registry (abort by toolCallId) ---
 const runningCommands = new Map()
 
 export function registerRunningCommand(toolCallId, stop) {
@@ -53,7 +41,6 @@ export function abortRunningCommand(toolCallId) {
   return true
 }
 
-// --- background task registry ---
 const backgroundTasks = new Map()
 const MAX_TRACKED_BACKGROUND_TASKS = 200
 

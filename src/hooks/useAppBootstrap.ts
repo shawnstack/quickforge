@@ -44,8 +44,6 @@ type UseAppBootstrapOptions = {
   onStorageReady?: (storage: Awaited<ReturnType<typeof initializePiStorage>>) => void
 }
 
-// Startup failure shown by the error card. `detail` carries the server-side
-// startupError verbatim when /api/health reports a failed startup chain.
 type StartupError = {
   message: string
   detail?: string
@@ -84,7 +82,6 @@ export function useAppBootstrap({
   const [startupError, setStartupError] = useState<StartupError>()
   const [retryNonce, setRetryNonce] = useState(0)
 
-  // Keep callbacks in refs so the bootstrap effect runs exactly once
   const depsRef = useRef({
     refreshSessions,
     loadProject,
@@ -124,10 +121,6 @@ export function useAppBootstrap({
         setReady(false)
         setStartupError(undefined)
 
-        // Stale-while-revalidate：启动第一步（任何 await 之前）发起本地快照
-        // 读取，命中即预应用语言/外观/字号/工具展示；异步 IndexedDB 读取不
-        // 阻塞下方校准序列，服务器值到达后由 initializeAppLanguage / load*
-        // 自然覆盖。预应用逐键 best-effort，任何失败不影响启动。
         const settingsServerKey = resolveServerCacheKey()
         void Promise.all([
           readAppSettingSnapshotValue(settingsServerKey, 'language'),
@@ -182,8 +175,6 @@ export function useAppBootstrap({
         const startupModel = initialModel
         if (initialModel) activeModelRef.current = initialModel
 
-        // New sessions inherit the user's last explicit choice (model + thinking
-        // level); the settings page no longer stores defaults.
         const savedThinkingLevel = await loadActiveThinkingLevel(storage)
         const startupThinkingLevel = resolveNewSessionThinkingLevel(initialModel ?? undefined, savedThinkingLevel)
 
@@ -201,11 +192,6 @@ export function useAppBootstrap({
             if (startupModel) await createStartupSession()
           } else {
             setModelSetup(false)
-            // 刷新后 URL ?session= 恢复的可能是 bot 的会话：会话内容回来了，
-            // 但 botMode 是纯内存状态、刷新即归零，侧栏会错亮「对话」。恢复
-            // 完成就按会话的真实项目把模式拨回 bot，主区与侧栏保持一致
-            // （bot 列表由 App 侧监听 botMode 的 effect 自行加载）。只在启动
-            // 路径做这一次，不与「退出 bot 模式」的补偿逻辑冲突。
             if (isBotProject(useAgentSessionStore.getState().currentToolProject)) {
               useUIStore.getState().setBotMode(true)
             }
@@ -215,9 +201,6 @@ export function useAppBootstrap({
           if (startupModel) await createStartupSession()
         }
 
-        // Revalidate 侧：把服务器校准后的值写回本地快照（best-effort、
-        // fire-and-forget，不阻塞 ready），供下次启动预应用。只在成功路径
-        // 写入；启动整体失败走总 catch，不落盘。
         void writeAppSettingSnapshotValue(settingsServerKey, 'language', language)
         void writeAppSettingSnapshotValue(settingsServerKey, 'appearance-settings', appearanceSettings)
         void writeAppSettingSnapshotValue(settingsServerKey, 'font-size-settings', fontSizeSettings)
@@ -227,9 +210,6 @@ export function useAppBootstrap({
       } catch (error) {
         logger.error('Failed to bootstrap QuickForge:', error)
         if (cancelled) return
-        // A failed startup chain keeps /api/health at ok:false with the server
-        // side error text, so the error card can explain the failure instead of
-        // showing the generic service-unavailable wording.
         const detail = await readStartupFailureDetail()
         if (cancelled) return
         setStartupError({ message: t('localServiceUnavailableDescription'), detail })

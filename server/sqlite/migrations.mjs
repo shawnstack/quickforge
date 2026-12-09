@@ -1,16 +1,3 @@
-// SQLite schema baseline.
-//
-// The compat-era migration chain (v1..v18: JSON→SQLite cutover phases, mirror
-// queues, *_v10_backup rollback tables) is retired from the live schema.
-// Schema changes are applied append-only from BASELINE_VERSION onwards: each
-// entry runs in its own immediate transaction, records itself in
-// schema_migrations and bumps PRAGMA user_version.
-//
-// Existing databases still on the retired chain are upgraded automatically:
-// the frozen v1..v18 list in legacy-migrations.mjs catches the database up,
-// compat-era objects and retired columns are dropped, and the result is
-// stamped as BASELINE_VERSION. database.mjs writes a pre-upgrade backup first.
-
 import { LEGACY_COMPAT_TABLES, LEGACY_DROPPED_COLUMNS, LEGACY_MIGRATIONS } from './legacy-migrations.mjs'
 
 export const BASELINE_VERSION = 19
@@ -279,12 +266,6 @@ export const SQLITE_MIGRATIONS = Object.freeze([
     version: BASELINE_VERSION + 2,
     name: 'session_messages_turn_starts',
     up(database) {
-      // 用户轮起点的部分表达式索引：按需分页要「找 seq < ? 之前最近的 N 条用户
-      // 消息」来定页边界；没有它就得把整页 JSON 读出来解析 role。只索引用户
-      // 消息（role 为 user / user-with-attachments），索引体积远小于全表。
-      // `json_extract` 是确定性的，SQLite 允许在表达式上建索引；partial index
-      // 的 WHERE 必须与查询字面一致才能被选用，查询侧见
-      // `session-state-repository.mjs` 的 `TURN_START_WHERE`。
       database.exec(`CREATE INDEX IF NOT EXISTS idx_session_messages_turn_start
         ON session_messages (scope, project_id, session_id, seq)
         WHERE json_extract(message_json, '$.role') IN ('user', 'user-with-attachments')`)
@@ -294,16 +275,6 @@ export const SQLITE_MIGRATIONS = Object.freeze([
     version: BASELINE_VERSION + 3,
     name: 'experience_reads',
     up(database) {
-      // 一条经验一行：读过几次、最后一次读取是哪个时刻。
-      //
-      // 存聚合而不是逐次追加：唯一的消费者是设置页列表（「用过几次 · 上次什么时候」），
-      // 没人需要逐次历史，而追加写会跟着使用次数无限增长。
-      //
-      // 写入方只有 `read_memory_note`（scope = "experience"），也就是
-      // `toolReadMemoryNote`。v18 曾经有过一张 `dreaming_note_stats`
-      // （recall_count / last_recalled_at），v20 因为「已无写入方」被删掉；这张表
-      // 的写入挂在读取工具本身上，只要工具还在就永远有写入方。整理员的读取不计入
-      // （见 dreaming/curator.mjs），那是维护而不是使用。
       database.exec(`CREATE TABLE IF NOT EXISTS experience_reads (
         name TEXT PRIMARY KEY CHECK (length(trim(name)) > 0),
         read_count INTEGER NOT NULL CHECK (read_count > 0),
@@ -419,8 +390,6 @@ export function inspectSqliteMigrationState(database, { migrations = SQLITE_MIGR
   if (userVersion > 0 && !tableExists) {
     throw new Error(`SQLite migration metadata is inconsistent: user_version is ${userVersion} but schema_migrations is missing`)
   }
-  // Pre-baseline layouts are still on the retired chain: inspect reports them
-  // as-is, applySqliteMigrations upgrades them in place.
   if (userVersion > 0 && userVersion < baseVersion) {
     validateMigrationList(legacyMigrations)
     assertLegacyMigrationMetadata(applied, { userVersion, legacyMigrations })
@@ -464,8 +433,6 @@ export function applySqliteMigrations(database, { migrations = SQLITE_MIGRATIONS
     database.exec('BEGIN IMMEDIATE')
     transactionOpen = true
 
-    // Read after taking the write lock: a concurrent process may have already
-    // upgraded this database while we were waiting for BEGIN IMMEDIATE.
     const startingVersion = readUserVersion(database)
     if (startingVersion > 0 && startingVersion < migrations[0].version) {
       validateMigrationList(legacyMigrations)

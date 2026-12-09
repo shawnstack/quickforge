@@ -11,9 +11,6 @@ const { toolWriteFile, toolEditFile } = await import('../../server/tools/index.m
 const workspaces = []
 afterEach(() => vi.restoreAllMocks())
 afterAll(async () => {
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-  // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-  // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   await fs.rm(dataDir, { recursive: true, force: true })
@@ -134,9 +131,7 @@ describe('per-turn rollback (versioned backup entries)', () => {
     expect(preview.files.every((file) => typeof file.revision === 'string')).toBe(true)
     expect(preview.files.find((file) => file.relativePath === 'd.txt')).toMatchObject({ beforeBytes: 0, afterBytes: 4 })
     expect((await f.previewTurn(['turn-1'])).revision).toBe(preview.revision)
-    // The later turn only lists its own write, restorable to the turn-1 result.
     expect(await f.previewTurn(['turn-2'])).toMatchObject({ files: [{ relativePath: 'a.txt', safe: true, action: 'restore', created: false }] })
-    // Unknown turns have no journaled writes: an empty list is a valid answer.
     expect(await f.previewTurn(['unknown-turn'])).toMatchObject({ turnIds: ['unknown-turn'], canRollback: true, files: [] })
     const empty = await f.previewTurn(['unknown-turn'])
     expect(await f.rollbackTurn(['unknown-turn'], empty.revision)).toMatchObject({ status: 'completed', rolledBack: [], conflicts: [] })
@@ -148,12 +143,8 @@ describe('per-turn rollback (versioned backup entries)', () => {
     await f.writeTurn('a.txt', 'original-run', 'turn-1')
     await f.writeTurn('a.txt', 'retry-run', 'turn-1r')
     await f.writeTurn('new.txt', 'created-by-retry', 'turn-1r')
-    // A single id only sees part of the group: the retry superseded the
-    // original run's write on a.txt.
     expect(await f.previewTurn(['turn-1'])).toMatchObject({ turnIds: ['turn-1'], files: [{ relativePath: 'a.txt', safe: false, reason: 'modified-after-turn' }] })
     expect(await f.previewTurn(['turn-1r'])).toMatchObject({ turnIds: ['turn-1r'], canRollback: true })
-    // The whole group hits every version of the turn and restores each file
-    // to its state before the group's first matching version.
     const preview = await f.previewTurn(['turn-1', 'turn-1r'])
     expect(preview).toMatchObject({ turnIds: ['turn-1', 'turn-1r'], canRollback: true })
     expect(preview.files.map(({ relativePath, safe }) => ({ relativePath, safe }))).toEqual([
@@ -212,7 +203,6 @@ describe('per-turn rollback (versioned backup entries)', () => {
     })
     expect(await fs.readFile(f.file('a.txt'), 'utf8')).toBe('before')
     await expect(fs.stat(f.file('new.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
-    // Rolled-back entries leave the turn preview; the old revision is stale.
     expect((await f.previewTurn(['turn-1'])).files).toEqual([])
     expect(await f.rollbackTurn(['turn-1'], preview.revision)).toMatchObject({ status: 'blocked', rolledBack: [] })
     expect((await indexFor(f)).entries.every((entry) => entry.rollbackState === 'completed')).toBe(true)
@@ -233,7 +223,6 @@ describe('per-turn rollback (versioned backup entries)', () => {
     })
     expect(await fs.readFile(f.file('a.txt'), 'utf8')).toBe('a-t2')
     expect(await fs.readFile(f.file('b.txt'), 'utf8')).toBe('b-before')
-    // The later turn is unaffected and still rolls back onto the turn-1 result.
     expect(await f.rollbackTurn(['turn-2'], (await f.previewTurn(['turn-2'])).revision)).toMatchObject({ status: 'completed' })
     expect(await fs.readFile(f.file('a.txt'), 'utf8')).toBe('a-t1')
   })
@@ -245,12 +234,9 @@ describe('per-turn rollback (versioned backup entries)', () => {
     const index = await indexFor(f)
     delete index.entries[0].versions
     await fs.writeFile(f.indexPath, JSON.stringify(index))
-    // Legacy entries carry no turn attribution: invisible to turn lookups.
     expect((await f.previewTurn(['turn-1'])).files).toEqual([])
     expect(await fs.readFile(f.file('a.txt'), 'utf8')).toBe('AI')
 
-    // An active legacy entry (simulate by stripping versions) is materialized
-    // as an implicit null-turn version on the next write.
     await f.writeTurn('a.txt', 'user + AI', 'turn-2')
     const stripped = await indexFor(f)
     delete stripped.entries[0].versions

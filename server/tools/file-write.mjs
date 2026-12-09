@@ -1,10 +1,3 @@
-/**
- * write_file and edit_file tools: workspace text writes.
- *
- * Both run under the session file lock, journal a backup before writing
- * (failure blocks the write), emit a pre-write partial update for streaming
- * ±line counts, and return the text diff in details.
- */
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { resolveWorkspacePath, toWorkspaceRelative, assertSafeWorkspacePath, getToolWorkspaceRoot } from '../utils/workspace.mjs'
@@ -40,15 +33,11 @@ async function writeFileLocked(params, context, runtime) {
   }
   const diff = createTextDiff(oldText, content, relativePath, { oldExists: existed })
 
-  // 写盘前先发一次 partial update，让前端在 running 阶段就能滚动显示 ±行数。
   runtime.onUpdate?.({
     content: [{ type: 'text', text: `${existed ? 'Writing' : 'Creating'} ${relativePath} (+${diff.addedLines} -${diff.removedLines})` }],
     details: { running: true, path: relativePath, project: context?.project, diff: { addedLines: diff.addedLines, removedLines: diff.removedLines } },
   })
 
-  // Journal persistence is mandatory: failure blocks this tool write.
-  // turnId groups this write under the current runPrompt turn for per-turn
-  // rollback; unattributed writes (no active run) stay invisible to turn lookups.
   await backupFileBeforeWrite(context?.sessionId, file, existed ? oldText : null, {
     relativePath, workspaceRoot: getToolWorkspaceRoot(context), afterContent: content,
     turnId: context?.turnId ?? null, toolCallId: runtime?.toolCallId ?? null,
@@ -113,14 +102,10 @@ async function editFileLocked(params, context, runtime) {
     throw error
   }
 
-  // 替换串必须走函数体：直接传字符串时 String.prototype.replace 会把 $$ / $& / $` / $' / $n
-  // 当替换语义解释。newText 是模型给的任意正文（模板串里的 $$、正则里的 '\$&'、文档里讲
-  // Math 的 $...$），按字符串传会把写进文件的内容静默换掉。
   const nextText = text.replace(oldText, () => newText)
   const relativePath = toWorkspaceRelative(file, context)
   const diff = createTextDiff(text, nextText, relativePath)
 
-  // 写盘前先发一次 partial update，让前端在 running 阶段就能滚动显示 ±行数。
   runtime.onUpdate?.({
     content: [{ type: 'text', text: `Editing ${relativePath} (+${diff.addedLines} -${diff.removedLines})` }],
     details: { running: true, path: relativePath, project: context?.project, diff: { addedLines: diff.addedLines, removedLines: diff.removedLines } },

@@ -11,7 +11,6 @@ export type SaveGoalObjectiveOptions = {
   update: (action: GoalAction, objective?: string) => Promise<unknown>
   confirmPause: boolean
   signal?: AbortSignal
-  /** Bounds read-only settling, not an already dispatched mutation's HTTP lifetime. */
   timeoutMs?: number
   pollIntervalMs?: number
 }
@@ -48,8 +47,6 @@ export async function saveGoalObjective(options: SaveGoalObjectiveOptions): Prom
     return { ...current, goal: current.goal }
   }
 
-  // Only read-only work races this deadline/abort. Mutation requests own their
-  // HTTP timeout and must settle before the shared lock can be released.
   let refreshedStreaming: boolean | undefined
   const wait = async (read?: SaveGoalObjectiveOptions['refresh']) => {
     check()
@@ -92,7 +89,6 @@ export async function saveGoalObjective(options: SaveGoalObjectiveOptions): Prom
     throw new Error(t('goalSaveNotEditable'))
   }
 
-  // After pause, always refresh even if the POST/SSE already says paused.
   let mustRefresh = needsPause
   while (true) {
     if (mustRefresh) await wait(refresh)
@@ -100,7 +96,6 @@ export async function saveGoalObjective(options: SaveGoalObjectiveOptions): Prom
     const status = current.goal.status
     const ready = needsPause ? status === 'paused' : goalIsEditable(status)
     if (ready && !(refreshedStreaming ?? current.isStreaming)) {
-      // No async gap between final identity/baseline check and dispatch.
       await update('revise', objective)
       checkCancelled()
       const settled = getCurrent()

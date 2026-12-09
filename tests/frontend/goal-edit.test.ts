@@ -106,7 +106,6 @@ describe('saveGoalObjective', () => {
       if (change === 'objective') current.goal.objective = 'external'
       if (change === 'terminal') current.goal.status = 'completed'
     })
-    // The callback is captured by the helper: keep a live indirection for missing.
     const getCurrent = options.getCurrent
     if (change === 'missing') options.getCurrent = () => current.goal.status === 'paused' ? null : getCurrent()
     await expect(saveGoalObjective(options)).rejects.toThrow()

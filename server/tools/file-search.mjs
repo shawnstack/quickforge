@@ -1,13 +1,3 @@
-/**
- * Read-only file tools: read_file and grep_files.
- *
- * read_file supports offset/limit paging and reads command log files by
- * absolute path (isCommandLogPath). grep_files prefers the bundled ripgrep
- * (JSON events, glob filters, context lines, limit short-circuit) and falls
- * back to a Node implementation when ripgrep is unavailable or the regex
- * uses JavaScript-only features. Both children are killed through
- * killProcessTree from process-control.
- */
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -26,11 +16,6 @@ export async function toolReadFile(params, context) {
 
   const text = await fs.readFile(file, 'utf8')
   const lines = splitLines(text)
-  // Paging params go through clampNumber like grep_files' limit/context: a model
-  // occasionally writes "abc" or 2.7, and Math.max(1, NaN) is still NaN — which
-  // degraded slice() to "cut from the start" while prefixing every returned line
-  // with "NaN: ". `|| undefined` keeps the legacy "empty string / 0 / null means
-  // not provided" behavior (defaults: offset 1, limit 200).
   const offset = clampNumber(params?.offset || undefined, 1, 1, Number.MAX_SAFE_INTEGER)
   const limit = clampNumber(params?.limit || undefined, 200, 1, 2000)
   const selected = lines.slice(offset - 1, offset - 1 + limit)
@@ -49,8 +34,6 @@ export async function toolReadFile(params, context) {
     },
   }
 }
-
-// --- grep_files ---
 
 const RIPGREP_MAX_FILESIZE = '1M'
 const RIPGREP_TIMEOUT_MS = 60 * 1000
@@ -365,7 +348,6 @@ async function grepFilesWithNode(options, context, extraDetails = {}) {
   const files = await walkFiles(options.root, [], context)
   const matches = []
 
-  // Stat and filter files in parallel, then grep in parallel batches.
   const candidateResults = await poolMap(files, async (file) => {
     try {
       const stat = await fs.stat(file)
@@ -378,7 +360,6 @@ async function grepFilesWithNode(options, context, extraDetails = {}) {
 
   const candidates = candidateResults.filter((r) => !r.skip).map((r) => r.file)
 
-  // Grep with bounded concurrency — short-circuit when limit reached.
   let matchCount = 0
   const filesWithMatches = new Set()
   for (let batchStart = 0; batchStart < candidates.length && matchCount < options.limit; batchStart += 20) {

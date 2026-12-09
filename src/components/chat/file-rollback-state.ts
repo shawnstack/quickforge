@@ -1,9 +1,5 @@
 import type { ServerTurnRollbackPreview, ServerTurnRollbackResult } from '@/lib/server-agent'
 
-// ---------------------------------------------------------------------------
-// Turn rollback（每轮产物卡「撤销本轮」）：整轮原子预检 + 整轮执行，无单文件入口。
-// ---------------------------------------------------------------------------
-
 export type TurnRollbackState = {
   phase: 'loading' | 'ready' | 'executing' | 'conflict' | 'partial' | 'failed' | 'unconfirmed' | 'preview-error' | 'completed'
   preview?: ServerTurnRollbackPreview
@@ -57,7 +53,6 @@ export function createTurnRollbackController(
     async preview() {
       if (disposed || state.phase === 'executing') return
       const { id, signal } = begin()
-      // Preserve execution feedback until the user has inspected a fresh preview.
       publish({ phase: 'loading', result: state.result })
       try {
         const preview = await client.getTurnRollbackPreview(turnIds, signal)
@@ -74,17 +69,13 @@ export function createTurnRollbackController(
       try {
         const result = await client.rollbackTurn(turnIds, revision, signal)
         if (!current(id)) return
-        // completed 与 partial 均算该轮已撤销；partial 的冲突文件留在反馈里，
-        // 重新检查拿到新预览后才能再次执行。
         publish({ phase: result.status, preview: state.preview, result })
         onCompleted()
       } catch (error) {
         if (!current(id)) return
         if ((error as { status?: number }).status === 409) {
-          // revision 过期：预览已失效，保留旧列表仅供对照，重新检查后才能再次执行。
           publish({ phase: 'conflict', preview: state.preview })
         } else {
-          // 超时/中断无法确认服务端是否已写入：按未确认处理，禁止再执行。
           publish({ phase: 'unconfirmed', preview: state.preview, result: state.result })
         }
       }

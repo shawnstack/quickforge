@@ -1,29 +1,9 @@
-/**
- * Goal completion waiter registry for the legacy (v1) engine — the owner of the
- * three process-local registries (durable terminal snapshots, stopped sessions,
- * per-session completion waiters) plus waitForGoalCompletion. Legacy callers
- * reach this mutable state only through the accessors exported here. Carved
- * verbatim from agent-goal-runner.mjs (zero behavior change).
- *
- * The v2 engine deliberately keeps its OWN copies of the same three registries
- * in server/goal/runner.mjs, and the two waiters are not interchangeable: THIS
- * one also waits for `goalRunSettling` to clear (v2 has no such flag and checks
- * only `goalRun`), and v2 records a durable snapshot on `phase === 'complete'`
- * while this module gates on `isGoalTerminalStatus(status)`. Pointing the legacy
- * path at v2's waiter would silently drop the settling guard; unifying them
- * needs both differences carried over explicitly.
- */
-
 import { agentEvents } from './agent-session-events.mjs'
 import { agentSessions } from './agent-session-store.mjs'
 import * as goalState from './agent-goal-state.mjs'
 import { GOAL_CONTINUATION_POLL_MS } from './goal-policy.mjs'
 import { waitForGoalIdle } from './goal-session-state.mjs'
 
-
-// A goal_updated event is not itself a durability acknowledgement (failed
-// commits emit it too). Retain only terminal snapshots behind the runner's
-// existing commit barriers, independently of live goal object identity.
 const durableTerminalGoals = new WeakMap()
 const stoppedGoalSessions = new WeakSet()
 const goalCompletionWaiters = new Map()
@@ -37,7 +17,6 @@ export function recordDurableGoal(session, goal) {
 export function hasGoalCompletionWaiter(sessionId) {
   return Boolean(goalCompletionWaiters.get(sessionId)?.size)
 }
-
 
 export function markGoalSessionStopped(session) {
   stoppedGoalSessions.add(session)
@@ -76,8 +55,6 @@ export function waitForGoalCompletion(sessionId, goalId) {
     const dispose = () => {
       if (finished) return
       cleanup()
-      // Retain the original session even after removal/replacement. Never release
-      // a caller's serial slot until its underlying Agent has actually stopped.
       void Promise.resolve().then(async () => {
         while (!await waitForGoalIdle(session)) { /* keep waiting for abort */ }
         reject(new Error('Goal session was removed before completion.'))
@@ -97,8 +74,6 @@ export function waitForGoalCompletion(sessionId, goalId) {
       }
       checking = true
       try {
-        // No wall-clock deadline: releasing a serial slot while an aborted tool
-        // is still executing would allow overlapping workspace mutations.
         while (!finished) {
           const idle = await waitForGoalIdle(session)
           if (finished) return

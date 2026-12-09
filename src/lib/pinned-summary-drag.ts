@@ -29,7 +29,6 @@ type PinnedSummaryLayout = {
 export const PINNED_SUMMARY_INITIAL_GAP = 10
 export const PINNED_SUMMARY_INITIAL_RIGHT_INSET = 12
 const PINNED_SUMMARY_VIEWPORT_INSET = 12
-// 40px drag header + enough room for one compact section/row and its bottom padding.
 export const PINNED_SUMMARY_PANEL_MIN_HEIGHT = 180
 
 function finiteOr(value: number, fallback: number) {

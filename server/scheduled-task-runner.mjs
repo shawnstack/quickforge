@@ -15,12 +15,6 @@ import {
 } from './scheduled-task-store.mjs'
 import { executeTask, hasActiveTaskRuns, hasInFlightRuns } from './scheduled-task-executor.mjs'
 
-// 常驻调度守护循环（从 routes/scheduled-tasks.mjs 拆出，god-module-decomposition ①）：
-// 每 30 秒 tick 一次检查到期任务并派发 executeTask；start/stop 由 server/index.mjs
-// 启动链调用；启动恢复（recoverStaleScheduledTaskRuns）把上次进程中断留下的
-// running run 判为失败；scheduled-runs 维护窗口通过 runtime hooks 暂停/恢复本循环。
-// 与 bot-runner.mjs / auto-archive.mjs 同属「常驻循环放 server 根目录」一族。
-
 const RUN_CHECK_INTERVAL_MS = 30 * 1000
 let schedulerTimer = null
 let runnerDesired = false

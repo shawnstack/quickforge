@@ -3,8 +3,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// promptApiKey mounts through an imperative createRoot; mock it (same pattern
-// as confirm-dialog.test.ts) so the dialog wiring can be inspected in Node.
 const { roots } = vi.hoisted(() => {
   const roots: Array<{ container: unknown; element: unknown; unmounted: boolean }> = []
   return { roots }
@@ -68,8 +66,6 @@ class FakeElement {
 }
 
 let appendedContainers: FakeElement[]
-// Element focused before `promptApiKey` opened; the prompt must focus it again
-// when it closes (legacy modal base did the same).
 let previouslyFocused: FakeElement
 
 function stubDocument() {
@@ -88,9 +84,6 @@ function stubDocument() {
       },
     },
   })
-  // `promptApiKey` records `document.activeElement` behind an `instanceof
-  // HTMLElement` check (same as confirm-dialog.tsx), so the class must exist in
-  // the Node test environment too.
   vi.stubGlobal('HTMLElement', FakeElement)
 }
 
@@ -112,7 +105,6 @@ function stubCustomProviders(providers: unknown[]) {
 }
 
 beforeEach(() => {
-  // Surface copy comes from i18n (language falls back to navigator.language).
   applyAppLanguageFromSnapshot('en')
   roots.length = 0
   stubDocument()
@@ -157,7 +149,6 @@ describe('startApiKeyPolling', () => {
     await vi.advanceTimersByTimeAsync(250)
     expect(onFound).toHaveBeenCalledTimes(1)
 
-    // A fresh poller stopped before finding anything never fires onFound.
     const onFound2 = vi.fn()
     const stop2 = startApiKeyPolling({
       provider: 'openai',
@@ -200,7 +191,6 @@ describe('promptApiKey', () => {
     const promise = promptApiKey('openai')
 
     const dialog = lastRenderedDialog()
-    // saveKey writes to the local store (wired to getAppStorage()).
     await dialog.props.saveKey('openai', 'sk-test')
     dialog.props.onResolve(true)
 
@@ -301,9 +291,6 @@ describe('verifyApiKeyBeforeSave', () => {
       },
     ])
     const fetchMock = stubFetchRoutes({
-      // The catalog entry for the same provider carries no `headers` (the
-      // server's `publicModel()` strips them), so probing it would always fail
-      // for a provider that needs custom request headers.
       catalog: [{ ...anthropicModel, provider: 'My Gateway' }],
       testConnection: { ok: true },
     })
@@ -391,7 +378,6 @@ describe('promptApiKey focus handling', () => {
     lastRenderedDialog().props.onResolve(true)
     await expect(promise).resolves.toBe(true)
 
-    // Focus restore is deferred one macrotask (confirm-dialog.tsx pattern).
     expect(previouslyFocused.focusCalls).toBe(0)
     vi.advanceTimersByTime(1)
     expect(previouslyFocused.focusCalls).toBe(1)
@@ -438,8 +424,6 @@ describe('dialog Invalid-state contract', () => {
 
 describe('tool display mode copy', () => {
   it('describes only per-row detail levels now that folding no longer depends on the mode', () => {
-    // 工具组折叠层级已移除（stage 头替代），模式只控制单行摘要的详细程度，
-    // 文案不再承诺任何默认展开行为。
     expect(t('toolDisplayModeDescription')).toBe(
       'Compact shows summaries with details collapsed. Detailed shows full parameters and details.',
     )

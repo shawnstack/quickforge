@@ -1,10 +1,3 @@
-/**
- * present_files tool: declare and classify artifact files for direct review.
- *
- * Infers the file kind so the frontend can route each file to Browser,
- * Reader or Document preview. Every known kind auto-previews, matching the
- * frontend isPreviewablePath semantics.
- */
 import { promises as fs } from 'node:fs'
 import { resolveWorkspacePath, toWorkspaceRelative, assertSafeWorkspacePath } from '../utils/workspace.mjs'
 
@@ -64,8 +57,6 @@ export async function toolPresentFiles(params, context) {
     seen.add(key)
     const kind = entry.kind || inferPresentedFileKind(relativePath)
     const isDefaultPreview = defaultPreviewInput ? relativePath === defaultPreviewInput.replace(/\\/g, '/') : false
-    // 所有已知 kind 均自动预览（与前端 isPreviewablePath 语义一致）：调用 present_files 即自动打开 tab。
-    // 渲染路径由前端按 kind 决定：html/image → browser iframe；markdown/code → 侧栏渲染。
     const autoPreviewable = kind !== 'unknown'
     files.push({
       path: relativePath,

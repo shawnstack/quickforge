@@ -32,7 +32,6 @@ export function SettingsSelect({
   const activeId = open && focused >= 0 ? `${listboxId}-option-${focused}` : undefined
   const selected = options.find((option) => option.value === value)
 
-  // A disabled control must not reopen its old menu when enabled again.
   if (disabled && expanded) {
     setExpanded(false)
     setQuery('')
@@ -114,7 +113,6 @@ export function SettingsSelect({
           close()
           break
         case 'Tab':
-          // Restore the trigger before the browser advances its normal tab order.
           close()
           break
       }
@@ -149,7 +147,6 @@ export function SettingsSelect({
           if (open || event.nativeEvent.isComposing) return
           if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
             event.preventDefault()
-            // Do not let the opening key reach the newly attached document listener.
             event.stopPropagation()
             openMenu(event.key)
           }

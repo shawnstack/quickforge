@@ -30,35 +30,11 @@ type SubagentRunDetailContentProps = {
   payload?: SubagentRunPayload
 }
 
-/**
- * Folding moves message nodes. Restore their React-owned parents before the
- * mutation phase (an effect cleanup is too late), then decorate after the child
- * messages refreshed the DOM-facing message/tool properties.
- *
- * Two guards keep the folding layer from thrashing while a run streams (the
- * server pushes a new snapshot every ~150ms):
- *
- * - `shouldComponentUpdate` bails out on Inspector re-renders that carry the
- *   same payload snapshot (tab switches, resizes, host revisions).
- * - `getSnapshotBeforeUpdate` releases only when the structure signature of the
- *   rendered messages actually changed. Releasing unconditionally dissolved the
- *   group on every commit, which (a) painted an unfolded frame and (b) dropped
- *   the group's fingerprint, making `updateProcessGroup`'s `update`/`skip` fast
- *   paths unreachable — every commit rebuilt the whole group by moving every
- *   node again (restarting CSS keyframes, re-decoding previews).
- *
- * The re-fold runs synchronously in the same commit (`componentDidUpdate`, no
- * timer/rAF): a released group must be re-folded before the browser paints, or
- * the unfolded state becomes a visible frame. Child messages mirror their
- * DOM-facing properties from `useLayoutEffect`, which React runs (child-first)
- * before this lifecycle, so the folding pass reads this commit's values.
- */
 export class SubagentTrace extends Component<{ payload: SubagentRunPayload }> {
   private root = createRef<HTMLDivElement>()
   private revision = 0
   private decorating = false
   private structure: string
-  /** 上次交给 MessageList 的 pendingToolCalls Set（内容未变时复用同一身份）。 */
   private pendingToolCalls?: ReadonlySet<string>
   private pendingToolCallIds?: string[]
 
@@ -70,8 +46,6 @@ export class SubagentTrace extends Component<{ payload: SubagentRunPayload }> {
   componentDidMount() { this.decorate() }
 
   shouldComponentUpdate(nextProps: { payload: SubagentRunPayload }) {
-    // The Inspector owns the payload snapshot: a new object means new trace
-    // content, an identical object means this commit cannot change the trace.
     return nextProps.payload !== this.props.payload
   }
 
@@ -103,17 +77,11 @@ export class SubagentTrace extends Component<{ payload: SubagentRunPayload }> {
   }
 
   private release() {
-    // Own the whole trace subtree, not just the message list: releasing is
-    // idempotent and drops nodes React already re-created, so a wider root only
-    // adds safety (no group can outlive the commit that owns it).
     const root = this.root.current
     if (root) releaseProcessGroups(root)
   }
 
   private decorate() {
-    // `revision` invalidates an interrupted pass (a newer payload, or an
-    // unmount); `decorating` is the single-flight guard — the pass moves nodes,
-    // so a nested pass must not interleave with the one that owns the DOM.
     const revision = ++this.revision
     if (this.decorating) return
     this.decorating = true
@@ -122,7 +90,6 @@ export class SubagentTrace extends Component<{ payload: SubagentRunPayload }> {
       if (!list?.isConnected) return
       const messages = Array.from(list.querySelectorAll<HTMLElement>('.qf-user-message, .qf-assistant-message'))
         .filter((node) => node.closest('.qf-message-list') === list)
-      // A nested pass may have superseded this token while the DOM was read.
       if (revision !== this.revision) return
       decorateProcessBlocks(list, messages, this.props.payload.status === 'running')
     } finally {

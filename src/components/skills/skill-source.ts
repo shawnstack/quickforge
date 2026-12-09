@@ -1,11 +1,6 @@
 import { t } from '@/lib/i18n'
 import type { SkillSummary, SkillsScope } from '@/lib/types'
 
-/**
- * Skill 来源域的纯展示映射：source 字段 → 分组、分组标签/提示、搜索路径标签。
- * 列表、工具栏、页头与详情弹窗共用，避免各视图自算一套。
- */
-
 export type SourceGroup = 'builtin' | 'personal' | 'plugin'
 export type SourceFilter = 'all' | SourceGroup
 

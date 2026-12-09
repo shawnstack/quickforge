@@ -1,13 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getSqliteStorage } from './database.mjs'
 
-/**
- * The only relational state here is the run log: when a pass ran, what window it
- * covered, what it read and what it changed. The notes themselves are Markdown
- * files in the notes and experience folders, so there is no content
- * table, no full-text index and no per-entry audit to keep in sync.
- */
-
 export const DREAMING_TRIGGERS = Object.freeze(['schedule', 'manual'])
 export const DREAMING_STATUSES = Object.freeze(['running', 'succeeded', 'failed', 'skipped'])
 
@@ -20,15 +13,12 @@ function storage() {
 
 function toRun(row) {
   if (!row) return null
-  // Normalize whatever shape was persisted, so the page never branches on a run's age.
   const rawOperations = JSON.parse(row.operations_json ?? '[]')
   const operations = !rawOperations || typeof rawOperations !== 'object' || Array.isArray(rawOperations)
     ? { sessions: [], actions: [], snapshot: null, snapshotFiles: null, stopped: null }
     : {
         sessions: Array.isArray(rawOperations.sessions) ? rawOperations.sessions : [],
         actions: Array.isArray(rawOperations.actions) ? rawOperations.actions : [],
-        // Where the pre-run copy of both folders lives. Null on runs that predate
-        // folder snapshots, which is what makes restore refuse instead of guessing.
         snapshot: typeof rawOperations.snapshot === 'string' ? rawOperations.snapshot : null,
         snapshotFiles: rawOperations.snapshotFiles && typeof rawOperations.snapshotFiles === 'object'
           ? rawOperations.snapshotFiles

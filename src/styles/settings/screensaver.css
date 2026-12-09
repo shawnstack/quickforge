@@ -1,7 +1,4 @@
 /* ------------------------------------------------------------------ */
-/* Idle screen settings (workbench standby or classic screensaver)      */
-/* Single column for the shared controls; a live thumbnail column when   */
-/* the screensaver picture is selected (its appearance params live here) */
 
 .quickforge-screensaver {
   padding: 0.875rem;
@@ -201,7 +198,6 @@
   padding-top: 0.375rem;
 }
 
-/* Without a thumbnail column the full-screen button sits on its own row under the controls. */
 .quickforge-screensaver-actions--full {
   padding-top: 0.625rem;
 }

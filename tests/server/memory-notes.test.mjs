@@ -27,16 +27,8 @@ import {
   workingMemoryDir,
 } from '../../server/working-memory.mjs'
 
-/**
- * The memory folders are plain files, so the rules that matter are the ones a
- * model cannot talk its way out of: name validation, no empty writes, no delete,
- * and an index that is derived rather than maintained.
- */
-
 let directory
 
-// 记账本身单测在 `experience-usage-repository.test.mjs`；这里只关心「谁触发记账」，
-// 所以把仓库换成记录器，绝不碰真实数据库。
 const recordedReads = vi.hoisted(() => [])
 
 vi.mock('../../server/sqlite/experience-usage-repository.mjs', () => ({
@@ -106,8 +98,6 @@ describe('working memory notes', () => {
   })
 
   it('does not cap how long a note can be', async () => {
-    // A note's body never enters a prompt, so its length only costs the one read
-    // that opens it. Bringing a cap back has to turn this red, not pass silently.
     const body = '字'.repeat(20000)
     const written = await writeWorkingMemoryNote(options(), '长笔记', `# 长笔记\n\n${body}`)
     expect(written.chars).toBe(body.length + '# 长笔记\n\n'.length)
@@ -125,8 +115,6 @@ describe('working memory notes', () => {
   })
 
   it('leaves a note without front matter byte for byte alone when it is renamed', async () => {
-    // Working-memory notes carry their title as a `# heading`, so there is no copy to
-    // update — the rename must not invent a front matter block either.
     await writeWorkingMemoryNote(options(), '旧名', '# 旧名\n\n内容')
     await expect(moveWorkingMemoryNote(options(), '旧名', '新名')).resolves.toMatchObject({
       changed: true,
@@ -153,13 +141,10 @@ describe('experience library', () => {
 
     const index = await readExperienceIndex(options())
     expect(index.entries).toHaveLength(2)
-    // Only the file name goes in: the name is the conclusion, and the description
-    // would pay twice for the same sentence.
     expect(index.markdown).toContain('- 构建失败先清 dist')
     expect(index.markdown).toContain('- 改配置前先备份')
     expect(index.markdown).not.toContain('构建报奇怪的 chunk 错时')
 
-    // The file on disk is a view of the folder, so a hand edit must not survive.
     await writeFile(path.join(experiencesDir(options()), EXPERIENCE_INDEX_FILE_NAME), 'stale', 'utf8')
     const rebuilt = await readExperienceIndex(options())
     expect(rebuilt.changed).toBe(true)
@@ -212,8 +197,6 @@ candidate_skill: false
   })
 
   it('refuses to mark a special experience as a skill candidate', async () => {
-    // Reading it as "not a candidate" would mean the file says one thing and every
-    // reader sees another, so the write has to fail instead.
     await expect(writeExperience(options(), '特殊还想当技能', `---
 title: 特殊还想当技能
 general: false
@@ -226,8 +209,6 @@ candidate_skill: true
   })
 
   it('reads 是 / 否 as booleans, because that is how the curator writes them', async () => {
-    // `general: 否` read as "no value" would fall back to the general default and
-    // quietly turn a special note into one nobody is warned about.
     await writeExperience(options(), '中文否', `---
 title: 中文否
 general: 否
@@ -250,8 +231,6 @@ general: no
   })
 
   it('defaults to general when the header is missing or unreadable', async () => {
-    // Unterminated front matter: the parser sees no header at all, so the note is
-    // read the old way instead of failing the whole listing.
     await writeExperience(options(), '坏头部', '---\ntitle: 坏头部\ngeneral: false\n\n# 坏头部\n\n- 怎么做：x')
     const [entry] = await listExperiences(options())
     expect(entry).toMatchObject({ title: '坏头部', general: true })
@@ -276,14 +255,11 @@ general: no
     }))
     const markdown = buildExperienceIndex(entries)
     const bulletLines = markdown.split('\n').filter((line) => line.startsWith('- '))
-    // 200 entries plus the "older ones not listed" footer line.
     expect(bulletLines).toHaveLength(201)
     expect(markdown).toContain('还有 10 条较旧的经验没进索引')
   })
 
   it('fits the worst-case line at the line cap without the character cap biting', () => {
-    // 60 characters is the note-name cap, and this is the widest a line can get:
-    // star + full-length title + the special mark.
     const entries = Array.from({ length: 200 }, (_, index) => ({
       name: `e${index}.md`,
       title: `经验 ${index}`.padEnd(60, '照'),
@@ -300,9 +276,6 @@ general: no
   })
 
   it('still truncates at the character cap if the line cap is ever raised', () => {
-    // Unreachable from real notes (names cap at 60 characters), so this drives the
-    // branch with hand-made entries: the guard has to keep working if the line cap
-    // grows, or the index stops being bounded by anything.
     const entries = Array.from({ length: 200 }, (_, index) => ({
       name: `e${index}.md`,
       title: '长'.repeat(400),
@@ -323,7 +296,6 @@ general: no
   it('points at the index instead of injecting it', async () => {
     await writeExperience(options(), '构建失败先清 dist', EXPERIENCE_BODY('构建失败先清 dist', '构建报错时'))
     const prompt = await readExperiencesPrompt(options())
-    // The index grows with every lesson; only the pointer is cheap enough to repeat.
     expect(prompt.index).toBeUndefined()
     expect(prompt.count).toBe(1)
     expect(prompt.displayPath).toContain('memory/experiences')
@@ -340,8 +312,6 @@ general: no
   })
 
   it('renames the front matter title together with the file, so the note stays writable', async () => {
-    // The file name is the title; the front matter copy has to follow it, or every
-    // later write of this note is rejected for a mismatch the reader cannot fix.
     await writeExperience(options(), '旧结论', `---
 title: 旧结论
 description: 某天
@@ -356,12 +326,10 @@ general: false
     const content = await readFile(path.join(experiencesDir(options()), '新结论.md'), 'utf8')
     expect(content).toContain('title: 新结论')
     expect(content).not.toContain('title: 旧结论')
-    // Only the title line changes: description, general and the body stay as they were.
     expect(content).toContain('description: 某天')
     expect(content).toContain('general: false')
     expect(content).toContain('- 怎么做：x')
 
-    // Renaming is usually the first half of "rename it, then update it".
     await expect(writeExperience(options(), '新结论', content.trimEnd())).resolves.toMatchObject({ title: '新结论' })
     const entries = await listExperiences(options())
     expect(entries.map((entry) => entry.title)).toEqual(['新结论'])
@@ -380,8 +348,6 @@ general: false
   })
 
   it('quotes the rewritten title when it would otherwise be read as a YAML comment', async () => {
-    // ` #` starts a comment, so a name carrying one has to be quoted — the same rule
-    // the curator prompt gives for hand-written headers.
     await writeExperience(options(), '旧结论', '---\ntitle: 旧结论\n---\n\n- 怎么做：x\n')
     await moveExperience(options(), '旧结论', '结论 #1')
     const content = await readFile(path.join(experiencesDir(options()), '结论 #1.md'), 'utf8')
@@ -390,9 +356,6 @@ general: false
   })
 
   it('leaves a block scalar title untouched instead of half-rewriting the header', async () => {
-    // `title: |` keeps its value on the lines below the key, so rewriting the key
-    // line would leave the old title behind as an orphaned indented line. Refusing
-    // is the honest outcome: the rename stands, the header is reported as stale.
     const original = '---\ntitle: |\n  旧结论\ngeneral: true\n---\n\n- 怎么做：x\n'
     await writeExperience(options(), '旧结论', original)
     await expect(moveExperience(options(), '旧结论', '新结论')).resolves.toMatchObject({
@@ -401,7 +364,6 @@ general: false
     })
     const content = await readFile(path.join(experiencesDir(options()), '新结论.md'), 'utf8')
     expect(content).toBe(original)
-    // Which is exactly why the caller has to be told: the note is unwritable now.
     await expect(writeExperience(options(), '新结论', content.trimEnd())).rejects.toThrow(/must equal the note name/)
   })
 
@@ -414,8 +376,6 @@ general: false
 
 describe('rename messages', () => {
   it('says out loud when the header did not follow the rename', () => {
-    // A silent `titleSynced: false` puts the note back in the state this whole
-    // feature fixed — unwritable — with nothing in the tool reply to show it.
     expect(describeMovedNote({ archived: false, name: '新结论.md', titleSynced: true }, '旧结论')).toBe('Renamed to "新结论".')
     expect(describeMovedNote({ archived: false, name: '新结论.md', titleSynced: null }, '旧结论')).toBe('Renamed to "新结论".')
     expect(describeMovedNote({ archived: true, name: '归档名.md', titleSynced: null }, '旧结论')).toBe('Retired "旧结论" into _archive/.')
@@ -436,7 +396,6 @@ describe('experience usage recording', () => {
     const name = '读一次经验算一次'
     await writeExperience(options(), name, EXPERIENCE_BODY(name, '别人说这条能用'))
     await toolReadMemoryNote({ scope: 'experience', name }, options())
-    // 记的是规范化后的真名，不是调用方传进来的写法（`x` 与 `x.md` 必须是一行）。
     expect(recordedReads).toEqual([`${name}.md`])
   })
 
@@ -447,7 +406,6 @@ describe('experience usage recording', () => {
   })
 
   it('does not count the curator, whose reads are maintenance', async () => {
-    // 整理员每轮为了去重会打开很多篇；计进去会把「使用」变成「维护」。
     const name = '整理员不算使用'
     await writeExperience(options(), name, EXPERIENCE_BODY(name, '去重时打开'))
     await toolReadMemoryNote({ scope: 'experience', name }, { ...options(), countUsage: false })

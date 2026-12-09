@@ -1,11 +1,3 @@
-/**
- * Goal v2 service: the single mutation entry point.
- *
- * Every mutation is compare-and-set on `{ id, revision }` and serialized per
- * session. `activation` and `runtime` stay process-local; the durable value is
- * the event log owned by `store.mjs`.
- */
-
 import { GoalError, GOAL_ERROR_CODES } from './errors.mjs'
 import {
   admitGoalRoundV2,
@@ -133,7 +125,6 @@ export function createGoalService(options = {}) {
         state.goal = migrated.goal
         state.tombstone = migrated.tombstone
       }
-      // A restart/fork never re-arms an active goal.
       state.activation = 'disarmed'
       state.runtime = 'idle'
       sessions.set(sessionId, state)
@@ -253,7 +244,6 @@ export function createGoalService(options = {}) {
           if (state.activation === 'armed') {
             throw new GoalError('The goal is already active and armed.', GOAL_ERROR_CODES.INVALID_TRANSITION)
           }
-          // Re-arm after a restart/fork without changing the durable phase.
           state.activation = 'armed'
           state.runtime = 'executing'
           return view(state)

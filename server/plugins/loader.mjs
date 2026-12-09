@@ -2,10 +2,6 @@ import { promises as fs } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 
-// UI hook budgets live here because the loader is the only place that owns the
-// plugin call boundary: registry decides *whether* a call is allowed, the loader
-// decides how long it may take. A cold-load `getSlots` gets a tighter budget than
-// a user-triggered action so one slow plugin cannot delay first paint.
 export const DEFAULT_UI_ACTION_TIMEOUT_MS = 5 * 1000
 export const DEFAULT_UI_SLOTS_TIMEOUT_MS = 2 * 1000
 
@@ -82,9 +78,6 @@ export async function loadPlugin(manifest, context = {}, options = {}) {
         isError: Boolean(result?.isError),
       }
     },
-    // Optional UI hooks, each wrapped with its own budget. Validation of the
-    // returned nodes stays in registry.mjs (single enforcement point for "what
-    // is allowed to reach the UI").
     getSlots: ui && typeof ui.getSlots === 'function'
       ? (slotName, props) => withUiTimeout(
         ui.getSlots.call(ui, slotName, props),

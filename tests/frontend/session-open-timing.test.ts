@@ -49,14 +49,11 @@ describe('session open timing marks', () => {
 
     const timing = readSessionOpenTiming('session-c')
     expect(timing.clickToReadyMs).toBeTypeOf('number')
-    // 没有 load-start / first-paint 时不编造数值。
     expect(timing.loadToReadyMs).toBeUndefined()
     expect(timing.clickToFirstPaintMs).toBeUndefined()
   })
 
   it('records the first decorate pass once and ignores later ones', () => {
-    // 首轮装饰决定按钮/折叠何时可用，属于打开会话的用户感知成本；流式期的后续
-    // 装饰是常规开销，混入会掩盖真实数字。
     markSessionOpen('session-d', 'click')
     recordFirstDecorateTiming('session-d', 42.34)
     recordFirstDecorateTiming('session-d', 999)

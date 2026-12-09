@@ -9,16 +9,6 @@ import {
 } from '@/lib/skills-client'
 import type { ProjectInfo, SkillSummary, SkillsScope } from '@/lib/types'
 
-/**
- * Skills 面板的完整数据层：列表/详情加载、选中集保存的乐观更新与回滚。
- * 从 skills-dialog 组件内抽出，HTTP 细节见 `@/lib/skills-client`。
- *
- * 保存编排沿用原实现的并发契约：
- * - saveQueueRef 串行队列：多个保存任务依次执行，前一个失败不阻断后一个（then(task, task)）；
- * - saveGenerationRef：任何一次保存失败即整体作废（generation+1），在途任务的结果全部丢弃并回滚到 confirmed 集；
- * - saveSequenceRef：只允许最新一次成功保存的服务端选中集覆盖本地乐观集（旧任务成功但不刷新界面）。
- */
-
 export type SkillsSavedPayload = {
   scope: SkillsScope
   project?: ProjectInfo
@@ -215,10 +205,6 @@ export function useSkillsManager({ active, scope, project, onSaved }: UseSkillsM
       try {
         const payload = await saveSkillsSelection({ scope, projectId, selectedSkills: [...next] })
         if (generation !== saveGenerationRef.current) return
-        // The save is the write path for the composer "/" catalog: invalidate
-        // here (the data layer) so every surface that saves — project dialog,
-        // embedded settings tab, bulk enable — makes the new selection visible
-        // immediately, instead of relying on each UI to remember it.
         invalidateSlashCatalog()
         const serverSelection = new Set(payload.selectedSkills)
         confirmedSkillsRef.current = serverSelection
@@ -269,25 +255,20 @@ export function useSkillsManager({ active, scope, project, onSaved }: UseSkillsM
   }, [loadSkillContent, loadSkills, showToast])
 
   return {
-    // 列表数据
     skills,
     selectedSkills,
     searchPaths,
     loading,
     refreshing,
     error,
-    // 保存状态（乐观更新期间）
     pendingNames,
     bulkSaving,
     busy,
-    // 保存结果 toast（含撤销集）
     toast,
-    // 技能详情
     selectedSkillName,
     skillContent,
     contentLoading,
     contentError,
-    // 动作
     reload: loadSkills,
     rescan,
     toggleSkill,

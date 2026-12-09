@@ -1,38 +1,3 @@
-/**
- * Slash 选中态 chip（方案 A 已定稿）。
- *
- * 职责：
- * - 纯逻辑：用户文本中 `/skill <name>` / `/agent <name>` 前缀的解析、匹配校验、
- *   消息流首文本节点的「剥前缀 + 还原」计划，以及光标对齐补偿的 spacer 宽度计算；
- * - 共享 chip 元素工厂：输入框覆盖层与消息流装饰共用同一 chip 类
- *   （quickforge-slash-chip + -skill/-agent 变体，样式见 src/styles/chat/composer-overlays.css）；
- * - 控制器工厂：选中态状态机 + 输入行内联 chip 覆盖层渲染。
- *
- * 覆盖层方案（方案 A）：textarea 原文保持 `/agent explore 任务…` 不变（服务端零
- * 改动、草稿/恢复/发送不受影响），激活时给 textarea 加 quickforge-slash-source-text
- * （文字透明、光标保留），在 .quickforge-composer-shell 内挂一层
- * quickforge-slash-overlay 镜像：chip + 定宽 spacer + 任务文本。spacer 宽度 =
- * max(0, 原前缀文本宽度 - chip 实际宽度)，使任务文本起始于原始前缀的真实宽度处，
- * 保证幽灵层换行/滚动与 textarea 一致；chip 宽于前缀的罕见情形 spacer 归 0，
- * 任务文本从 chip 尾部起排（视觉小瑕疵，接受）。
- *
- * 交互细节：
- * - IME：composition 期间覆盖层保持显示——chip 不消失，预编辑文本（拼音串）
- *   经 compositionupdate 镜像进幽灵层并以弱下划线提示输入中状态；浏览器将
- *   预编辑写入 textarea.value（透明不重绘），候选窗仍锚定真实光标；
- *   compositionend 后按最新文本走 update 校验；
- * - 光标进入前缀区域（selectionchange）→ 降级显示原文（隐藏覆盖层、卸透明 class，
- *   选中态保留），光标回到尾部自愈恢复；
- * - 点击 chip 本体（CSS pointer-events:auto + pointerdown 拦截）不穿透到前缀区：
- *   聚焦 textarea 并把光标移到文本末尾，chip 保持显示、不降级露出原文；
- * - Escape → clear()：保留文本退出选中态，并记住 dismissed 前缀——同前缀在文本
- *   变化前不再自动 engage（否则 Esc 无效）；
- * - removePrefix()：删除 cmd 前缀（含紧随一个空格）并退出，用于退格到 chip 右边界。
- *
- * 结构参考 input-clamp / tool-marquee：纯逻辑导出 + 控制器通过结构化类型注入 DOM
- * 能力（node 环境可单测，不依赖 jsdom）。
- */
-
 import { slashIcons } from './slash-icons'
 import { t } from '@/lib/i18n'
 import type { MessageEditorElement } from './chat-utils'
@@ -42,15 +7,10 @@ type SlashInvocationKind = 'skill' | 'agent'
 export type SlashInvocation = {
   kind: SlashInvocationKind
   name: string
-  /** 完整命令前缀（无尾随空格），如 "/agent explore"。 */
   cmd: string
 }
 
 const SLASH_INVOCATION_TEXT_CLASS = 'quickforge-slash-source-text'
-
-// ---------------------------------------------------------------------------
-// 纯逻辑（node 环境可直接单测）
-// ---------------------------------------------------------------------------
 
 const SLASH_INVOCATION_PATTERN = /^\/(skill|agent)[\s]+(\S+)(?=\s|$)/i
 
@@ -75,7 +35,6 @@ export function slashInvocationPrefixMatches(text: string, cmd: string): boolean
   return next === '' || /\s/.test(next)
 }
 
-/** 消息流首文本节点的剥前缀计划：prefix 为被剥掉的精确字符（含紧随一个空格），rest 为剩余正文。 */
 type SlashChipTextPlan = {
   invocation: SlashInvocation
   prefix: string
@@ -119,10 +78,6 @@ export function createSlashChipElement(invocation: SlashInvocation): HTMLElement
   )
   return chip
 }
-
-// ---------------------------------------------------------------------------
-// 控制器（浏览器路径；DOM 能力经 env 注入以便 node 单测）
-// ---------------------------------------------------------------------------
 
 type SlashChipTextMetrics = {
   fontFamily: string
@@ -271,7 +226,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
   const handleCompositionStart = (event?: { data?: string }) => {
     composing = true
     preeditText = event?.data ?? ''
-    // 覆盖层保持显示：chip 不消失，预编辑进幽灵层（render 处理镜像与下划线）。
     if (invocation) render(readText())
   }
 
@@ -287,7 +241,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     const text = readText()
     preeditText = null
     if (!invocation) return
-    // 部分浏览器 end 事件先于最后一次 value 同步：finalText 未包含时手动拼接。
     if (finalText && !text.includes(finalText)) {
       render(`${text}${finalText}`)
       return
@@ -305,9 +258,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     if (typeof textarea.isConnected === 'boolean' && !textarea.isConnected) return
     const start = textarea.selectionStart
     if (typeof start !== 'number') return
-    // 光标进入前缀区：降级为原文显示（不销毁选中态）；文本仍匹配且光标回到
-    // 尾部（继续打字/点击行尾）时自愈恢复。防御 selection 被外部程序重置的
-    // 瞬时值，也避免用户误点前缀区导致 chip 直接消失。
     if (start < invocation.cmd.length) {
       if (overlay) overlay.style.display = 'none'
       textarea.classList.remove(SLASH_INVOCATION_TEXT_CLASS)
@@ -318,7 +268,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
   }
 
   const handleChipPointerDown = (event?: { preventDefault?: () => void }) => {
-    // 点击 chip 不能穿透到 textarea 前缀区（会触发降级显示原文）。
     event?.preventDefault?.()
     if (!textarea) return
     const text = textarea.value ?? ''
@@ -390,7 +339,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     textNode?.remove()
     preeditEl?.remove()
     chipEl = createSlashChipElement(next)
-    // 仅输入框覆盖层内的 chip 可点击；消息流 chip 纯展示，不挂监听。
     chipEl.addEventListener('pointerdown', handleChipPointerDown)
     spacer = document.createElement('span')
     spacer.className = 'quickforge-slash-spacer'
@@ -441,8 +389,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     let taskText = text.slice(invocation.cmd.length)
     let preedit = ''
     if (composing && preeditText !== null) {
-      // 预编辑可能已写入 value（Chromium）或未写入（部分 WebKit），两种都按
-      // 「已提交 + 预编辑」镜像渲染，避免预编辑被透明 class 吞掉。
       if (preeditText && taskText.endsWith(preeditText)) {
         taskText = taskText.slice(0, taskText.length - preeditText.length)
       }
@@ -476,7 +422,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     if (!invocation) return
     const value = text ?? readText()
     if (composing) {
-      // composition 期间持续镜像（含预编辑），chip 与幽灵文本保持可见。
       render(value)
       return
     }
@@ -484,8 +429,6 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
       teardown()
       return
     }
-    // 自愈：外部（React/重新渲染、装饰层重跑）可能移除覆盖层或重建 textarea。
-    // 文本仍匹配时重建挂载而非放弃选中态，保证打字过程中 chip 不消失。
     if (!overlay || !overlay.isConnected || !textarea || (typeof textarea.isConnected === 'boolean' && !textarea.isConnected)) {
       detachListeners()
       if (!resolveTargets()) {

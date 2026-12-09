@@ -12,7 +12,6 @@ import { BOT_SESSION_ID_PREFIX, patchBotRecord } from './bots.mjs'
 export async function sessionExists(sessionId) {
   if (!sessionId) return false
   try {
-    // hasSession 是 async 的：必须 await，否则 throw 会变成没人接的 rejected promise。
     return await hasSession(sessionId)
   } catch {
     return false
@@ -36,15 +35,12 @@ export async function ensureBotSession(bot) {
 
   const sessionId = bot.sessionId || `${BOT_SESSION_ID_PREFIX}${bot.id}-${randomUUID().slice(0, 8)}`
   await createAgent(sessionId, {
-    // scope 'project' 让会话落进 bot 那个项目桶；projectId 同时决定工具的工作空间。
     scope: bot.projectId ? 'project' : 'global',
     projectId: bot.projectId || null,
     title: bot.name,
     titleSource: 'manual',
     thinkingLevel: bot.thinkingLevel || 'medium',
     accessMode: bot.accessMode || 'full-access',
-    // bot 会话与普通会话一样接受 10 分钟空闲回收：销毁只清内存，存储仍在；
-    // 下次心跳 / 打开时走 restoreAgent 恢复（见 agent-idle-recycler.mjs）。
     ...(bot.modelRef ? { modelRef: bot.modelRef } : {}),
     ...(bot.model ? { model: bot.model } : {}),
   })

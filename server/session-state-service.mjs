@@ -2,12 +2,6 @@ import { createSessionStateRepository, encodeMessagesChunked, MESSAGES_PAGE_LIMI
 import { getSqliteStorage } from './sqlite/database.mjs'
 import { getSessionStateHeavyRepository, isSessionStateWorkerEnabled } from './sqlite/session-state-worker-client.mjs'
 
-// Storage v2 integration: SQLite is the single authoritative session store.
-// The JSON→SQLite phase machine (cutover, mirror queue, JSON write barrier) is
-// retired; the v2 `sessions`/`session_messages`/`session_tombstones` schema
-// (migration v11) is the only representation, and legacy JSON session files are
-// consumed once by importSessionStateFromJson during startup.
-
 let repositoryInstance = null
 let repositoryInstanceHandle = null
 let initializedAt = null
@@ -36,8 +30,6 @@ function storage() {
 }
 
 function repository() {
-  // Rebuild when the process-wide SQLite handle changed (close/reopen cycles
-  // in tests and restart flows): cached statements are bound to one handle.
   const handle = storage()
   if (!repositoryInstance || (repositoryInstanceHandle !== null && repositoryInstanceHandle !== handle)) {
     repositoryInstance = createSessionStateRepository(handle)
@@ -52,8 +44,6 @@ function repository() {
 // they fall back to the synchronous in-thread repository, which resolves
 // identically through the await at the call sites.
 async function heavyOp(op, ...args) {
-  // Configured repository overrides (tests, maintenance injection) always win:
-  // they may be in-memory fakes the worker thread cannot reach.
   if (repositoryInstance && repositoryInstanceHandle === null) {
     return repositoryInstance[op](...args)
   }
@@ -153,13 +143,6 @@ function deriveMetadata(state, existing = {}) {
 
 function synchronize(stateValue, metadataValue, sessionId, fallback = null) {
   if (!isPlainObject(stateValue) || !isPlainObject(metadataValue)) throw new TypeError('Session state and metadata must be plain objects')
-  // Persist-path CPU cut: deep-clone only the body and shallow-copy the
-  // messages array instead (fresh array, same element references). The fresh
-  // array freezes the length snapshot, and encodeMessage turns each message
-  // into an immutable JSON string the instant it runs, so a caller push or
-  // in-place edit during the async chunked encode can never alter what is
-  // written — byte-identical to the previous whole-state clone. The body
-  // mutations below still land on the clone, never on the caller's object.
   const { messages: incomingMessages, ...stateBody } = stateValue
   const state = structuredClone(stateBody)
   if (incomingMessages !== undefined) state.messages = Array.isArray(incomingMessages) ? incomingMessages.slice() : incomingMessages
@@ -220,39 +203,22 @@ function messageStoragePlan(state, existing, { forceMessagesReplace = false, mes
   const incoming = state?.messages
   if (incoming === undefined) return { mode: 'body-only' }
   if (!Array.isArray(incoming)) throw new TypeError('state.messages must be an array')
-  // Explicit goal marker edits can sit outside the tail/middle probes. Only
-  // those callers request replacement; normal persists retain the cheap plan.
   if (forceMessagesReplace) return { mode: 'replace', messages: incoming }
   if (!existing) return { mode: 'replace', messages: incoming }
   if (incoming.length === 0) return { mode: 'replace', messages: incoming }
   const storedCount = repository().messageCount({ scope: existing.scope, projectId: existing.projectId, sessionId: existing.sessionId })
   const baseSeq = Number.isInteger(messagesBaseSeq) && messagesBaseSeq > 0 ? messagesBaseSeq : 0
   if (baseSeq > 0) {
-    // 尾部态：内存里是 `[baseSeq, baseSeq + incoming.length)`，前面还有 `baseSeq`
-    // 条留在库里。它**不是**截断——截断会由调用方以完整的截断后数组显式给出
-    // （`forceMessagesReplace` 或不带 baseSeq 的短数组），不会走到这里。
-    //
-    // 这个分支里**只有两种安全结局**：追加新增行、或什么都不写。任何需要
-    // 「整表重写」的情况（原地改动、库里比预期长）都不能在这里 replace——
-    // 手里只有尾部数组，replace 会把前缀删掉。返回 `needs-materialize` 让
-    // 持久化守卫先把前缀读回来，下一轮以全量语义写。
     const memoryEnd = baseSeq + incoming.length
     if (memoryEnd < storedCount) return { mode: 'needs-materialize' }
     const newCount = memoryEnd - storedCount
     if (newCount === 0) {
-      // 没有新增行：与库里最后一条比对 digest。改动 = 中间被原地编辑，
-      // 尾部数组无法表达它，必须物化后整表重写。
       const last = repository().readLastMessage({ scope: existing.scope, projectId: existing.projectId, sessionId: existing.sessionId })
       if (last && last.digest !== messageDigest(incoming[incoming.length - 1])) {
         return { mode: 'needs-materialize' }
       }
       return { mode: 'body-only' }
     }
-    // 只追加新增的行；它们的绝对 seq 由仓库层从 maxSeq+1 续上，正好落在
-    // 库里末尾之后——与「内存末尾 = baseSeq + incoming.length」一致。
-    // 注意：追加前不探测已有行是否被改——尾部态下内存里的「已有行」就是
-    // 库里的行，改了也只可能改到最后一两条，而它们恰好就在新增段里，
-    // 由仓库层的 append 去重（按 id）与 digest 续写覆盖。
     return { mode: 'append', messages: incoming.slice(incoming.length - newCount) }
   }
   if (incoming.length < storedCount) return { mode: 'replace', messages: incoming }
@@ -263,9 +229,6 @@ function messageStoragePlan(state, existing, { forceMessagesReplace = false, mes
       if (last && last.digest !== messageDigest(incoming[storedCount - 1])) {
         return { mode: 'replace', messages: incoming }
       }
-      // Same-length in-place edits in the middle keep count and tail digest
-      // identical; probe one deterministic middle row so the edit is not
-      // silently dropped. A missing row also forces the full rewrite.
       const midSeq = Math.floor(storedCount / 2)
       if (midSeq !== storedCount - 1
         && repository().readMessageDigestAt({ scope: existing.scope, projectId: existing.projectId, sessionId: existing.sessionId, seq: midSeq }) !== messageDigest(incoming[midSeq])) {
@@ -284,15 +247,11 @@ function withoutMessages(record) {
   if (!Array.isArray(record.state?.messages)) return record
   const state = { ...record.state }
   delete state.messages
-  // normalizeRecord would have set this marker while extracting the array; the
-  // body has to keep declaring split storage even when this save writes no rows,
-  // otherwise assembleState stops reattaching the stored messages on read.
   state.messageStorage = MESSAGES_SPLIT_VALUE
   return { ...record, state }
 }
 
 async function savePairWithPlan(state, metadata, options, plan, existing) {
-  // Recheck after chunked encoding yields, before dispatching the CAS write.
   if (options.canPersist && !options.canPersist()) return null
   const sessionId = options.sessionId ?? state?.id ?? metadata?.id
   const record = synchronize(state, metadata, sessionId, existing)
@@ -302,8 +261,6 @@ async function savePairWithPlan(state, metadata, options, plan, existing) {
     finalMetadata.messageCount = plan.mode === 'append' ? fullMessages.length : plan.messages.length
     if (finalMetadata.preview === undefined) finalMetadata.preview = previewFromMessages(fullMessages)
   }
-  // Pre-encoded rows from savePairChunked skip the synchronous re-encode
-  // inside normalizeRecord (internal contract: aligned with plan.messages).
   const carriesEncoded = options.messagesEncoded !== undefined && (plan.mode === 'replace' || plan.mode === 'append')
   const finalRecord = carriesEncoded
     ? { ...record, metadata: finalMetadata, messagesEncoded: options.messagesEncoded }
@@ -320,31 +277,15 @@ async function savePairWithPlan(state, metadata, options, plan, existing) {
       expectedStateVersion: options.expectedStateVersion,
     })
   } else {
-    // body-only means the plan already proved the stored rows are exactly what
-    // this save would write (count + tail digest + mid-row digest). Letting the
-    // messages array travel on defeated that: `normalizeRecord` re-encoded every
-    // message on the main thread and the repository rewrote every row as a full
-    // replace — a 15k-message session paid ~260ms per body-only persist instead
-    // of a single-row UPSERT (measured in a temp DB; decisions §40). Dropping
-    // the array here is what makes the write genuinely body-only.
     saved = await heavyOp('save', withoutMessages(finalRecord), {
       expectedRevision: options.expectedRevision,
       expectedStateVersion: options.expectedStateVersion,
     })
   }
-  // Surface the storage plan and the exact persisted message count so
-  // agent-manager can maintain its conflict-detection counters without
-  // re-reading the message table on every save.
   const totalMessageCount = repository().messageCount({ scope: saved.scope, projectId: saved.projectId, sessionId: saved.sessionId })
   return {
     ...saved,
     messageStoragePlan: plan.mode,
-    // Rows this plan actually wrote: 0 for body-only, otherwise exactly what the
-    // plan handed to the transaction. `messageCount` below is the stored total
-    // *after* the write, so a log line carrying only that cannot distinguish
-    // "rewrote 15k rows" from "appended 1 row" — the two differ by orders of
-    // magnitude, and that blind spot kept the slow-persist investigation in
-    // "maybe it's a full replace?" territory (decisions §38/§39).
     messagePlanRows: plan.mode === 'body-only' ? 0 : plan.messages.length,
     messageCount: totalMessageCount,
   }
@@ -369,10 +310,6 @@ async function savePair(state, metadata, options = {}) {
 async function savePairChunked(state, metadata, options = {}) {
   const sessionId = options.sessionId ?? state?.id ?? metadata?.id
   const existing = options.fallback ?? (sessionId ? repository().findBySessionId(sessionId) : null)
-  // Freeze the messages snapshot before the yielding encode: the plan and
-  // every encode batch read this fresh array, so a caller push during an
-  // inter-batch yield can neither extend a later batch nor change the
-  // persisted row count — the write stays at the call-time snapshot.
   const messages = Array.isArray(state?.messages) ? state.messages.slice() : state?.messages
   const snapshotState = messages === state?.messages ? state : { ...state, messages }
   const plan = messageStoragePlan(snapshotState, existing, options)
@@ -465,8 +402,6 @@ export async function readSessionStateTail(sessionId, tailMessages) {
   const record = repository().findBySessionId(sessionId)
   if (!record) return null
   if (record.state?.messageStorage !== MESSAGES_SPLIT_VALUE) {
-    // Non-split bodies carry their messages inline; return them as-is (there is
-    // nothing to page through) so behavior matches `readSessionStateValue`.
     return { state: record.state, messages: Array.isArray(record.state?.messages) ? record.state.messages : [], total: null }
   }
   const limit = Math.max(1, Math.min(Math.floor(tailMessages) || 1, MESSAGES_PAGE_LIMIT_MAX))
@@ -482,9 +417,6 @@ export async function readSessionStateTail(sessionId, tailMessages) {
   return {
     state: record.state,
     messages: page.messages.map((row) => row.message),
-    // Only report a total when the window is actually truncated. Returning the
-    // count unconditionally would make a short session look truncated, and the
-    // client would think older history exists behind it.
     total: total > page.messages.length ? total : null,
   }
 }
@@ -503,8 +435,6 @@ export async function findSessionAttachmentRecord(sessionId, attachmentId) {
   if (!record) return null
   const scope = record.scope === 'project' ? 'project' : 'global'
   const projectId = scope === 'project' ? record.projectId : ''
-  // Match the JSON-escaped id (quotes included) so ids containing quote or
-  // backslash characters cannot be mistaken for a prefix of another value.
   const needle = JSON.stringify(attachmentId)
   for (const row of repository().findMessageContaining({ scope, projectId, sessionId, needle })) {
     if (!Array.isArray(row.message?.attachments)) continue
@@ -560,8 +490,6 @@ function applyMetadataToState(existing, metadata) {
 }
 
 function metadataBucketChanges(scope, projectId, updateFn) {
-  // Metadata-only projection (readSessionMetadataBuckets shape): building the
-  // bucket's current map must never materialize state bodies or message rows.
   const current = {}
   for (const bucket of readSessionMetadataBuckets()) {
     if (scope && (bucket.scope !== scope || (scope === 'project' && bucket.projectId !== projectId))) continue
@@ -619,11 +547,6 @@ export function readSessionIdentityRows() {
 }
 
 export async function readSessionStateStore(storeName, { scope, projectId } = {}) {
-  // JSON-era provenance: 'sessions-metadata' has always been a metadata-only
-  // bucket store ({sessionId: metadata}). Loading it must never materialize
-  // state bodies or message rows — read the metadata-only projection straight
-  // from the sessions table; without a filter this returns every bucket's map
-  // merged, matching the JSON-era merged-store read contract.
   if (storeName === 'sessions-metadata') {
     const merged = {}
     for (const bucket of readSessionMetadataBuckets()) {
@@ -785,11 +708,6 @@ export async function atomicSessionMetadataStateUpdate(scope, projectId, updateF
 
 export async function applySessionBatch(operations) {
   if (!Array.isArray(operations) || operations.length === 0) throw new TypeError('Session batch operations are required')
-  // SessionsStore.delete() (src/storage/stores/sessions-store.ts) emits a
-  // `sessions` delete AND a `sessions-metadata` delete for the same key in one
-  // transaction. The metadata delete is subsumed by the grouped full delete
-  // (idempotent no-op); only a metadata delete without a paired body delete
-  // stays rejected.
   const fullDeleteKeys = new Set(
     operations
       .filter((operation) => operation?.type === 'delete' && operation?.store === 'sessions')
@@ -846,11 +764,6 @@ export async function applySessionBatch(operations) {
         }, metadata)
       : synchronize(state, metadata, entry.sessionId, existing)
     const upsert = {
-      // 与单条保存那条路（savePairWithPlan）同一个理由：body-only 已经证明存储
-      // 的行就是要写的行（行数 + 尾部 digest + 中部采样 digest 全过），再把
-      // messages 交给 repository 只会让 normalizeRecord 在主线程重编码每条消息，
-      // 而且因为 record.messages 存在，messagesMode 会被判成 replace，把全部行
-      // 删了重写——计划明明说「不用写」，实现却做了最重的那种写（decisions §41）。
       record: plan.mode === 'body-only' ? withoutMessages(record) : record,
       expectedRevision: entry.expectedRevision ?? existing?.revision ?? 0,
       expectedStateVersion: entry.expectedStateVersion,
@@ -861,8 +774,6 @@ export async function applySessionBatch(operations) {
     }
     upserts.push(upsert)
   }
-  // An idempotent batch (e.g. deleting sessions that are already gone) still
-  // succeeds instead of tripping the repository's empty-change guard.
   if (upserts.length === 0 && deletes.length === 0) return { saved: 0, deleted: 0, revisions: [] }
   const result = await heavyOp('applyBatch', { upserts, deletes })
   return { saved: result.saved.length, deleted: result.deleted.filter(Boolean).length, revisions: result.saved.map((record) => ({ sessionId: record.sessionId, revision: record.revision, stateVersion: record.stateVersion })) }
@@ -907,10 +818,6 @@ export async function getSessionStateDiagnostics() {
   const state = readSessionStorageState()
   let integrity
   try {
-    // Lightweight (SQL-level) integrity: startup diagnostics on large stores
-    // must not re-parse every stored body. The result carries
-    // `lightweight: true`; full per-row verification stays on maintenance
-    // entry points (backup export/restore, downgrade tooling).
     integrity = await heavyOp('verifyIntegrity', { quickCheck: true })
   } catch (error) {
     integrity = { ok: false, error: error?.message || String(error) }

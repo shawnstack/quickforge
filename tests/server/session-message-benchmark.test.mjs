@@ -32,8 +32,6 @@ function parseJsonLines(stdout) {
 
 describe('session message benchmark script', () => {
   it('runs an isolated smoke pass with valid output format and zero residue', async () => {
-    // Guard dir is a belt-and-braces isolation check: the script must create
-    // and clean its own mkdtemp scratch dir and never write anywhere else.
     const guard = await mkdtemp(path.join(os.tmpdir(), 'qf-bench-guard-'))
     try {
       const result = await runBenchmark(['100'], { QUICKFORGE_DATA_DIR: guard })
@@ -67,9 +65,6 @@ describe('session message benchmark script', () => {
       expect(scale.exceeded).toMatchObject({ saveMs: expect.any(Boolean), readMs: expect.any(Boolean), transport: expect.any(Boolean) })
       expect(scale.splitElimination.serializationShare).toBeGreaterThan(0)
       expect(scale.splitElimination.serializationShare).toBeLessThanOrEqual(1)
-      // F9 Phase 3 split-frame metrics: the lightweight state frame must be
-      // dramatically smaller than the whole-body frame and the incremental
-      // append frame must exist.
       expect(Number.isSafeInteger(scale.splitStateBytes) && scale.splitStateBytes > 0).toBe(true)
       expect(Number.isSafeInteger(scale.splitAppendBytes) && scale.splitAppendBytes > 0).toBe(true)
       expect(scale.splitStateBytes).toBeLessThan(scale.sseStateBytes)
@@ -78,9 +73,7 @@ describe('session message benchmark script', () => {
       expect(['split-messages-justified', 'no-evidence-keep-whole-body']).toContain(decision.recommendation)
       expect(decision.userPerceptible).toMatchObject({ saveMs: expect.any(Boolean), readMs: expect.any(Boolean), transport: expect.any(Boolean) })
 
-      // Zero residue: the benchmark's own scratch dir must be fully removed.
       await expect(stat(meta.scratchDir)).rejects.toMatchObject({ code: 'ENOENT' })
-      // And the externally provided data dir must never have been touched.
       expect(await readdir(guard)).toEqual([])
     } finally {
       await rm(guard, { recursive: true, force: true })

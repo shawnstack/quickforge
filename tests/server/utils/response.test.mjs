@@ -122,7 +122,6 @@ describe('response', () => {
     })
 
     it('throws on whitespace-only (non-empty) body', async () => {
-      // readJsonBody trims then tries JSON.parse — whitespace is not valid JSON
       const req = mockReq(['   '])
       await expect(readJsonBody(req)).rejects.toThrow('Invalid JSON request body')
     })

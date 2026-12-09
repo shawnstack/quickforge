@@ -1,8 +1,3 @@
-/**
- * 工具参数 → 摘要文案的纯函数（不依赖 DOM/框架/React/i18n 运行时，便于单元测试）。
- * 从 local-tools.ts 提取，聊天工具卡片与 subagent 当前工具跑马灯共用同一套摘要规则。
- */
-
 type ToolParamSummaryResult = {
   details?: unknown
 }
@@ -22,7 +17,6 @@ export function summarizeParams(
 ) {
   if (!params && !result?.details) return ''
   if (toolName === 'run_command') {
-    // 对话工具行/子任务跑马灯优先展示调用方提供的 description；空缺时回退命令本身。
     const description = typeof params?.description === 'string' ? params.description.replace(/\s+/g, ' ').trim() : ''
     if (description) return description
     if (typeof params?.command === 'string') return params.command.replace(/\s+/g, ' ').trim()
@@ -46,7 +40,6 @@ export function summarizeParams(
   }
   if (toolName === 'activate_skill' && typeof params?.name === 'string') return params.name
   if (toolName === 'read_skill_resource' && typeof params?.path === 'string') return params.path
-  // 记忆笔记工具：一眼能看出动了哪个目录的哪一篇。
   if (toolName === 'read_memory_note' || toolName === 'write_memory_note') {
     const scope = typeof params?.scope === 'string' ? params.scope : ''
     const name = typeof params?.name === 'string' ? params.name : ''

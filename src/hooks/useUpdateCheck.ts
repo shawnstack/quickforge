@@ -15,7 +15,6 @@ type PiStorage = Awaited<ReturnType<typeof initializePiStorage>>
 
 type UpdateCheckInfo = {
   result: UpdateCheckResult
-  /** Dismiss the current new-version reminder (persists ignoredVersion). */
   dismissUpdate: () => void
 }
 
@@ -51,7 +50,6 @@ export function useUpdateCheck(
 
       setResult((prev) => ({ ...prev, status: 'checking' }))
       try {
-        // 服务端立即返回状态快照，这里轮询到终态；任何失败静默处理。
         const outcome = await requestUpdateCheck()
         if (outcome.kind !== 'ok') {
           setResult((prev) => ({ ...prev, status: 'error' }))
@@ -75,7 +73,6 @@ export function useUpdateCheck(
           updateAvailable,
         })
       } catch (error) {
-        // Silent failure: never block startup or nag the user.
         logger.error('Startup update check failed:', error)
         setResult((prev) => ({ ...prev, status: 'error' }))
       }

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 
-// Deterministic t stub: keys are echoed verbatim.
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
 import {
@@ -137,7 +136,6 @@ describe('rollbackStartIndexFromMessage', () => {
       message('assistant', { stopReason: 'endTurn' }),
     ]
 
-    // UI 窗口数组与权威数组瞬时错位：越界索引收敛到末尾轮的 user。
     expect(rollbackStartIndexFromMessage(messages, 99)).toBe(2)
     expect(rollbackStartIndexFromMessage(messages, -7)).toBe(0)
     expect(rollbackStartIndexFromMessage(messages, 1.9)).toBe(0)
@@ -156,7 +154,6 @@ describe('fork title', () => {
     const title = generateForkTitle([message('user', { content: longText })])
 
     expect(title.startsWith(FORK_TITLE_PREFIX)).toBe(true)
-    // The 46-char budget applies to the message text only.
     expect(title.slice(FORK_TITLE_PREFIX.length)).toBe(`${'a'.repeat(43)}...`)
   })
 
@@ -169,9 +166,6 @@ describe('fork title', () => {
   })
 
   it('skips a compaction summary when picking the fork title', () => {
-    // `/summary` 生成的新会话首条就是压缩摘要（role: 'user'），标题必须取它后面
-    // 真正的用户消息，否则会话列表里会出现整句 "The previous conversation has
-    // been compacted..."。
     const summary = message('user', {
       content: 'The previous conversation has been compacted.\n<compact_summary>\nEarlier history.\n</compact_summary>',
       details: { quickforgeCompaction: { version: 1, kind: 'summary' } },

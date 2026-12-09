@@ -1,12 +1,5 @@
 import type { ActiveAgentStatus } from '../server-agent-types'
 
-// ---------------------------------------------------------------------------
-// Runtime status helpers for sidebar indicators
-// ---------------------------------------------------------------------------
-
-// 合并同一 baseUrl 在短时间窗口内的并发轮询请求（in-flight 去抖）。
-// 仅合并并发、不缓存结果数据：窗口外或请求完成后下次调用重新请求，
-// 保证侧边栏状态始终尽量实时。
 const ACTIVE_AGENT_STATUS_DEDUPE_MS = 200
 
 let activeAgentStatusInflight: {

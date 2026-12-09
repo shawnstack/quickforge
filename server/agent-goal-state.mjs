@@ -1,18 +1,3 @@
-/**
- * Goal mode state model (pure, no I/O).
- *
- * The wire contract is `GoalState` in `src/lib/goal.ts`; this module is the
- * server-side authority for every field. It owns:
- * - defensive normalization (snapshots may come from older persisted bodies),
- * - the immutable transition helpers every mutation goes through (revision +
- *   updatedAt are bumped in exactly one place),
- * - budget accounting and completion validation.
- *
- * No module here touches sessions, storage, SSE or the agent loop; the runner
- * (`agent-goal-runner.mjs`) composes these pure helpers with I/O and persistence
- * so the state machine stays testable in isolation.
- */
-
 import { randomUUID } from 'node:crypto'
 
 export const GOAL_STATUSES = [
@@ -34,8 +19,6 @@ export const GOAL_STATUSES = [
 export const GOAL_CRITERION_STATUSES = ['pending', 'passed', 'failed', 'needs_review']
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled'])
-// Statuses that mean "work is (or should be) in flight right now". A restart
-// maps all of them to `paused`: nothing is auto-replayed after boot.
 const IN_FLIGHT_STATUSES = new Set([
   'planning',
   'running',
@@ -60,8 +43,6 @@ export const GOAL_MAX_CRITERION_DESCRIPTION_CHARS = 500
 export const GOAL_MAX_EVIDENCE_DESCRIPTION_CHARS = 500
 export const GOAL_MAX_SCOPE_ENTRY_CHARS = 200
 
-// `accept` is the explicit human acceptance of a needs_review goal. It is the
-// only action that may turn a criterion into a human-accepted pass.
 const GOAL_ACTIONS = new Set(['confirm', 'pause', 'resume', 'extend_resume', 'cancel', 'revise', 'accept'])
 
 export function isGoalAction(value) {
@@ -138,8 +119,6 @@ function normalizeCriterion(raw) {
   return {
     id,
     description: text(raw.description, GOAL_MAX_CRITERION_DESCRIPTION_CHARS),
-    // Defaults to required, matching the goal_report contract ("Defaults to
-    // true") and applyGoalPlan; persisted snapshots use the same rule.
     required: raw.required !== false,
     status: isGoalCriterionStatus(raw.status) ? raw.status : 'pending',
     evidenceIds: Array.isArray(raw.evidenceIds)
@@ -178,8 +157,6 @@ function normalizeEvidence(raw) {
   return {
     id,
     description: text(raw.description, GOAL_MAX_EVIDENCE_DESCRIPTION_CHARS),
-    // Human acceptance evidence is written exclusively by the user API; the
-    // model-facing goal_report path never produces this marker.
     ...(raw.source === 'human' ? { source: 'human' } : {}),
     ...(toolCallId ? { toolCallId } : {}),
     ...(toolName ? { toolName } : {}),
@@ -286,7 +263,6 @@ export function createGoalState({ sessionId, objective, budget = null, attachmen
 export function setGoalStatus(goal, status, patch = {}, now = Date.now()) {
   const next = withGoal(goal, { ...patch, status }, now)
   if (status !== 'blocked' && patch.blocker === undefined) delete next.blocker
-  // A blocker hint is only meaningful together with the blocker it explains.
   if (patch.blockerHint === undefined) delete next.blockerHint
   return next
 }

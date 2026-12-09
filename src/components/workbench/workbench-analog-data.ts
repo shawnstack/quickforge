@@ -1,14 +1,5 @@
 import { isPinnedIndexEntry, startOfToday } from '@/lib/workbench-today-stats'
 
-/**
- * QF-08 专有数据补充，只读现成端点，不改服务端，也不改 v8 的 fetchTodayStats 口径。
- *
- * 1) 今日完成记录：sessions-metadata 索引里每条都带 taskFinishedAt / taskStatus 快照，
- *    这是「本次打开工作台之前」也存在的历史，用来回填纸卡，避免一开台就显示空卡。
- * 2) 累计成功率：今日没有定时任务运行时，仪表退到全部历史运行的真实计数，
- *    并在界面上明确标注「累计」，不把 0 次运行画成 0%，也不编造数据。
- */
-
 export type Completion = {
   key: string
   sessionId: string
@@ -27,7 +18,6 @@ type MetaEntry = {
   id?: string
   title?: string
   preview?: string
-  /** 索引排序键之一：置顶行排在 lastModified 之前，翻页判定必须认它。 */
   pinnedAt?: string | null
   lastModified?: string | null
   taskFinishedAt?: string | null
@@ -76,7 +66,6 @@ export async function fetchTodayCompletions(now: number = Date.now()): Promise<C
       let reachedPast = false
       for (const value of values) {
         const modified = value.lastModified ? Date.parse(value.lastModified) : Number.NaN
-        // 缺 lastModified / 解析不出：只跳过这一条；置顶行越界也不代表后面的都更旧。
         if (!Number.isFinite(modified)) continue
         if (modified >= dayStart) continue
         if (isPinnedIndexEntry(value)) continue

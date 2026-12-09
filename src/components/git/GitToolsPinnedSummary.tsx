@@ -21,13 +21,9 @@ type GitToolsPinnedSummaryProps = {
   finishedSubagentRuns: SubagentRunPayload[]
   backgroundCommands?: BackgroundCommandSummary[]
   onStopBackgroundCommand?: (command: BackgroundCommandSummary) => void
-  /** 打开右侧后台任务面板（置顶摘要里点标题「查看全部」或某条命令都走这里）。 */
   onOpenBackgroundTasks?: () => void
-  /** Authoritative session goal; drives the first section and the goal capsule segment. */
   goal?: GoalState | null
-  /** Session the goal belongs to (the shared pending/dirty key). */
   goalSessionId?: string
-  /** Goal action executor (`updateGoal`); the section owns the shared lock. */
   onGoalAction?: (action: GoalAction, objective?: string) => Promise<unknown>
   expanded: boolean
   suspended?: boolean
@@ -81,14 +77,11 @@ export function GitToolsPinnedSummary({
   initialAnchorRef,
 }: GitToolsPinnedSummaryProps) {
   const [expandedTasksSignature, setExpandedTasksSignature] = useState<string>()
-  // 已结束小节默认折叠；仅在摘要弹层展开期间记忆，重开弹层恢复折叠，不持久化。
   const [finishedSubagentRunsCollapsed, setFinishedSubagentRunsCollapsed] = useState(true)
   const totals = useMemo(() => gitTotals(status), [status])
   const todoCounts = useMemo(() => todoWriteCounts(todos), [todos])
   const dirtyCount = status ? (status.counts?.total ?? status.files.length) : 0
   const hasGitSection = Boolean(status?.isGitRepository && projectId)
-  // The goal section only needs a goal identity plus an action executor: it
-  // shows even when there is no git repo, todo list or subagent run.
   const hasGoalSection = Boolean(goal && goalSessionId)
   const goalView = useMemo(() => (goal && hasGoalSection ? buildGoalCardViewModel(goal) : null), [goal, hasGoalSection])
   const goalPassedCriteria = goalView ? goalView.criteria.filter((criterion) => criterion.status === 'passed').length : 0
@@ -141,8 +134,6 @@ export function GitToolsPinnedSummary({
     toggleSummaryFromToolbar,
   } = layout
 
-  // Goal-only summaries are valid: the section shows as soon as the session has
-  // a goal, even without a git repo, a todo list or a subagent run.
   if (
     !hasGoalSection
     && todos.length === 0

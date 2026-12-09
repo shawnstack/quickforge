@@ -56,7 +56,6 @@ type PinnedSummarySectionsProps = {
   setExpandedTasksSignature: (signature: string | undefined) => void
   backgroundCommands: BackgroundCommandSummary[]
   onStopBackgroundCommand?: (command: BackgroundCommandSummary) => void
-  /** 打开右侧后台任务面板（置顶摘要里点标题「查看全部」或某条命令都走这里）。 */
   onOpenBackgroundTasks?: () => void
   runningSubagentRuns: SubagentRunPayload[]
   finishedSubagentRuns: SubagentRunPayload[]

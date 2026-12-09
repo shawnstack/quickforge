@@ -2,9 +2,6 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { normalizeUiContribution } from './ui-schema.mjs'
 
-// Plugin apiVersion 2 added `contributes.ui` (declarative slots + sandboxed
-// panels). Version 1 manifests stay fully supported: everything they could do
-// in v1 behaves identically, they simply have no UI contribution.
 export const PLUGIN_API_VERSION = 2
 export const SUPPORTED_PLUGIN_API_VERSIONS = Object.freeze([1, 2])
 

@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { MarkdownBlock } from '../../src/components/chat/surface/Markdown'
 
-// Deterministic t stub — assertions pin the i18n keys, not the locale.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
@@ -13,11 +12,6 @@ function renderMarkdown(content: string) {
   return renderToStaticMarkup(createElement(MarkdownBlock, { content }))
 }
 
-/**
- * 旧 `<markdown-block>` 渲染器的对齐护栏（迁移前基线：`pi-web-ui-*.js` 的
- * markdown 渲染器）——超链接无条件 `target="_blank" rel="noopener noreferrer"`，
- * 表格外包 `overflow-x-auto my-2 border border-border rounded` 滚动容器。
- */
 describe('markdown link parity with the legacy markdown-block renderer', () => {
   it('opens every link in a new tab with the legacy rel pair', () => {
     const markup = renderMarkdown('[docs](https://example.com/docs) and [local](/workspace/notes.md)')

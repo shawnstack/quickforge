@@ -3,17 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// logs 顶层的清理闸（cleanOldLogs）。顶层有三类写入方，全在同一目录：
-//   server-*.log   —— utils/logger.mjs
-//   ai-http-*.jsonl —— ai-http-logger.mjs
-//   update-*.log   —— index.mjs 的自动更新
-// 旧实现只筛 `server-` + `.log`，另外两类永不回收（潜伏的容量缺陷）。
-// logs/commands/ 有自己的闸（cleanOldCommandLogs，14 天 / 512MB），不得越界：
-// 不递归、不删目录。
-//
-// cleanOldLogs 读模块级 logsDir（数据目录在 import 时定型），所以必须先设
-// QUICKFORGE_DATA_DIR 再动态 import。
-
 const prevDataDir = process.env.QUICKFORGE_DATA_DIR
 const prevHome = process.env.HOME
 const prevUserProfile = process.env.USERPROFILE
@@ -24,7 +13,6 @@ describe('cleanOldLogs（logs 顶层）', () => {
 
   beforeEach(async () => {
     vi.resetModules()
-    // 存下这次建的目录：afterEach 里 env 已经恢复，按 process.env 去删会删错/删空。
     tempDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'qf-logretention-'))
     process.env.QUICKFORGE_DATA_DIR = tempDataDir
     process.env.HOME = tempDataDir
@@ -32,8 +20,6 @@ describe('cleanOldLogs（logs 顶层）', () => {
   })
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (prevDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -84,14 +70,11 @@ describe('cleanOldLogs（logs 顶层）', () => {
 
   it('不递归进 logs/commands/：旧命令日志留着，目录也没被删', async () => {
     const { cleanOldLogs } = await import('../../server/storage.mjs')
-    // 10 天：过了顶层 7 天闸、还没到 commands 自己的 14 天闸。顶层闸要是递归进去，
-    // 这个文件就会被删；所以它是「不递归」的判别样本。
     const staleCommand = await seedLog('stale-command.log', 10, path.join('logs', 'commands'))
     const staleTop = await seedLog('ai-http-2026-01-01.jsonl', 10)
 
     await cleanOldLogs()
 
-    // 顶层照常回收，子目录一律不碰（那是 cleanOldCommandLogs 的地盘）。
     await expect(fs.stat(staleTop)).rejects.toThrow()
     await expect(fs.stat(staleCommand)).resolves.toBeTruthy()
     const commandsDir = await fs.stat(path.join(tempDataDir, 'logs', 'commands'))
@@ -104,8 +87,6 @@ describe('cleanOldLogs（logs 顶层）', () => {
 
     await cleanOldLogs()
 
-    // 闸按「顶层常规文件」判，而不是「server- 开头的 .log」——否则下一个新增的
-    // 顶层日志会重演这次「永不回收」的债。
     await expect(fs.stat(staleOther)).rejects.toThrow()
   })
 })

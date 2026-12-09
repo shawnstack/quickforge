@@ -1,18 +1,9 @@
 import { fetchJsonWithTimeout } from './server-agent-http'
 import type { SseConnectionStatus } from './server-agent-types'
 
-// ---------------------------------------------------------------------------
-// SSE client for receiving events from the server
-// ---------------------------------------------------------------------------
-
-// Resolve the direct backend URL for SSE connections.
-// In dev mode the API server runs on a different port than Vite. By connecting
-// SSE directly to the backend we avoid exhausting the browser's HTTP/1.1
-// per-origin connection limit (6 in Chrome) through the Vite proxy.
 declare const __QUICKFORGE_SERVER_PORT__: string | undefined
 
 function getDirectBackendUrl(): string {
-  // Vite replaces __QUICKFORGE_SERVER_PORT__ at build time via define in vite.config.ts
   const serverPort = typeof __QUICKFORGE_SERVER_PORT__ !== 'undefined' ? __QUICKFORGE_SERVER_PORT__ : ''
   if (serverPort && serverPort !== location.port) {
     return `${location.protocol}//127.0.0.1:${serverPort}`
@@ -22,11 +13,8 @@ function getDirectBackendUrl(): string {
 
 type SseHandler = (event: Record<string, unknown>) => void
 
-// 重连期间对 /api/health 的后台探测超时：后端整体是否可达（unreachable）与 bootId（重启检测）。
 const SSE_HEALTH_PROBE_TIMEOUT_MS = 5000
 
-// 自动重连上限：超过后停止退避重试并通知 UI（用户仍可手动重试）。
-// 例外：健康检查确认后端整体不可达（serverUnreachable）时不设上限，持续自动重试。
 export const MAX_SSE_RECONNECT_ATTEMPTS = 10
 
 class GlobalAgentSseClient {
@@ -36,7 +24,6 @@ class GlobalAgentSseClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private reconnectDelay = 1000
   private reconnectAttempts = 0
-  // 健康检查探测：后端整体不可达标志（true 时重连无上限）与最近一次已知 bootId 基线。
   private serverUnreachable = false
   private serverUnreachableSince: number | undefined
   private lastKnownBootId: string | undefined
@@ -108,8 +95,6 @@ class GlobalAgentSseClient {
         this.serverUnreachableSince = undefined
         this.setConnectionStatus({ status: 'connected', recovered: true })
       }
-      // 连上后取一次 bootId：与基线不同说明后端在断连期间重启过，补播 restarted 提示；
-      // 首次连接（无基线）只记录基线。连上后到达的探测结果不影响 unreachable 语义。
       this.probeBootIdAfterConnect(recovered)
     }
 
@@ -151,8 +136,6 @@ class GlobalAgentSseClient {
         const data = JSON.parse(e.data) as Record<string, unknown>
         logSseRx(data, eventType)
         const sessionId = data.sessionId as string | undefined
-        // `resync` 是全局帧（没有 sessionId）：事件环出现缺口，所有活跃会话都要
-        // 重取一次快照。先于「无 sessionId 就丢弃」的守卫处理。
         if (eventType === 'resync' || (!sessionId && data.type === 'resync')) {
           for (const id of [...this.handlersBySession.keys()]) this.emit(id, { type: 'resync', ...data })
           return
@@ -177,7 +160,6 @@ class GlobalAgentSseClient {
 
       if (this.baseUrl === this.directBaseUrl && this.fallbackBaseUrl !== this.directBaseUrl) {
         this.baseUrl = this.fallbackBaseUrl
-        // 直连后端失败切换到同源代理属于即时恢复，计一次尝试但不进入倒计时。
         this.noteReconnectAttempt(0)
         this.connect()
         return
@@ -217,7 +199,6 @@ class GlobalAgentSseClient {
   private scheduleReconnect() {
     if (this.reconnectTimer || (this.handlersBySession.size === 0 && this.globalHandlers.size === 0)) return
     if (!this.noteReconnectAttempt(this.reconnectDelay)) return
-    // 进入重连流程后 fire-and-forget 探测一次 /api/health：后端不可达时 UI 切换提示并无上限重试。
     this.probeHealthInBackground()
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
@@ -253,7 +234,6 @@ class GlobalAgentSseClient {
         this.healthProbeInFlight = false
         if (result.bootId) this.lastKnownBootId = result.bootId
         const current = this.lastConnectionStatus
-        // 竞态防护：结果返回时已不在重连中（已连上/进入 failed/已断开）则只保留 bootId 更新。
         if (current?.status !== 'reconnecting') return
         const wasUnreachable = this.serverUnreachable
         this.serverUnreachable = !result.reachable
@@ -271,7 +251,6 @@ class GlobalAgentSseClient {
         })
       },
       () => {
-        // probeHealth 自带兜底 catch，这里仅防御性复位 single-flight 标志。
         this.healthProbeInFlight = false
       },
     )

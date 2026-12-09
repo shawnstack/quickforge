@@ -20,7 +20,6 @@ describe('motion design tokens and primitives', () => {
     expect(css).toContain('.quickforge-dialog-backdrop-in {')
     expect(css).toContain('.quickforge-dialog-panel-in {')
     expect(css.match(/animation: quickforge-dialog-panel-in var\(--quickforge-dur-base\) var\(--quickforge-ease-out\) both;/g)).toHaveLength(1)
-    // Panel settles from a slight rise + scale, backdrop only fades.
     const panelKeyframes = css.slice(
       css.indexOf('@keyframes quickforge-dialog-panel-in'),
       css.indexOf('@keyframes quickforge-sidebar-label-in'),
@@ -43,16 +42,13 @@ describe('motion design tokens and primitives', () => {
     expect(css).toContain('.quickforge-sidebar-label-in {')
 
     const classes = readSource('../../src/components/sidebar/chat-sidebar/sidebar-classes.ts')
-    // Shared title class covers nav labels, session titles, project names, and footer rows.
     expect(classes).toContain("export const sidebarSessionTitleClass = 'quickforge-sidebar-label-in truncate text-sm font-[350] leading-5'")
-    // Section headers (Pinned / Projects / Tasks) ride the same fade.
     expect(classes).toContain('`quickforge-sidebar-label-in quickforge-sidebar-section-header')
   })
 
   it('gives the shared Button a token-driven press micro-interaction', () => {
     const button = readSource('../../src/components/ui/button.tsx')
     const base = button.slice(button.indexOf("'inline-flex"), button.indexOf("',\n  {"))
-    // Tailwind v4 scale utilities animate the standalone `scale` property.
     expect(base).toContain('transition-[background-color,color,border-color,scale]')
     expect(base).toContain('duration-(--quickforge-dur-fast)')
     expect(base).toContain('active:scale-[0.97]')
@@ -62,7 +58,6 @@ describe('motion design tokens and primitives', () => {
     const css = appCss
     const sweep = css.slice(css.indexOf('/* Tool-running highlight sweep'))
     expect(sweep.slice(0, sweep.indexOf('.quickforge-tool-running-sweep {'))).toContain('exempt from the motion')
-    // 复用思考 shimmer 的 keyframes 与节奏：文字内部渐变流动。
     expect(sweep).toContain('animation: shimmer 2s ease-in-out infinite')
   })
 
@@ -78,9 +73,6 @@ describe('motion design tokens and primitives', () => {
   })
 
   it('runs the shared shimmer highlight left to right', () => {
-    // 方向契约：background-size 200% 时百分比定位会被 (容器宽 - 图宽) 的负值翻折，
-    // 所以「左→右」必须写成 200% → -200%。写成递增（-200% → 200%）实际是从右往左，
-    // 与旧的覆盖层扫光（translateX(-100%) → translateX(100%)）方向相反。
     const css = appCss
     const keyframes = css.slice(css.indexOf('@keyframes shimmer'), css.indexOf('.animate-shimmer {'))
     const positions = [...keyframes.matchAll(/background-position:\s*(-?[\d.]+)%\s+0/g)].map((m) => Number(m[1]))
@@ -89,8 +81,6 @@ describe('motion design tokens and primitives', () => {
   })
 
   it('keeps the adopted process-thinking label flowing via a data attribute', () => {
-    // 接管会整体重写 label 的 class（process-folding.ts），挂在其上的流光类会被抹掉，
-    // 因此接管理由的流光只能按 data 属性命中；ThinkingBlock 必须在流式态写这个属性。
     const css = appCss
     expect(css).toContain(
       ".quickforge-process-thinking-label[data-quickforge-thinking-streaming='true'] {",
@@ -153,7 +143,6 @@ describe('motion design batch 2', () => {
     expect(toast).toContain('transition-[translate,opacity] ease-(--quickforge-ease-out) motion-reduce:transition-none')
     expect(toast).toContain("'duration-(--quickforge-dur-base) translate-x-0 opacity-100'")
     expect(toast).toContain("'duration-(--quickforge-dur-exit) translate-x-4 opacity-0'")
-    // JS unmount timeout matches the exit token.
     expect(toast).toContain('const toastExitMs = 140')
     expect(toast).not.toContain('transition-all duration-200')
   })
@@ -171,7 +160,6 @@ describe('motion design batch 2', () => {
     const sidebarModuleSource = `${sidebar}\n${sessionRow}`
     expect(sidebarModuleSource).toContain('const deleteSessionFadeMs = 140')
     expect(sidebarModuleSource).not.toContain('duration-[360ms]')
-    // 四个会话分区共用 SidebarSessionRow（wrapper + 行容器各 1 处），项目行留在装配层（同样 2 处）
     expect(sidebar.match(/duration-\(--quickforge-dur-exit\) ease-\(--quickforge-ease-out\)/g)).toHaveLength(2)
     expect(sessionRow.match(/duration-\(--quickforge-dur-exit\) ease-\(--quickforge-ease-out\)/g)).toHaveLength(2)
   })

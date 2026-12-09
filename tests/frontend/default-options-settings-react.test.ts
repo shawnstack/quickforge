@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import type { SystemNotificationPermission } from '../../src/lib/system-notifications'
 
-// Exercise the new tab's rendered callbacks and real persistence without a DOM dependency.
 const harness = vi.hoisted(() => ({ states: [] as unknown[], refs: [] as { current: unknown }[], cursor: 0, refCursor: 0, effects: [] as (() => void)[] }))
 const notifications = vi.hoisted(() => ({
   permission: vi.fn<() => Promise<SystemNotificationPermission>>(),
@@ -10,12 +9,10 @@ const notifications = vi.hoisted(() => ({
   show: vi.fn(async () => true),
 }))
 const settings = vi.hoisted(() => ({ saveToolDisplay: vi.fn(), saveAutoCompact: vi.fn() }))
-// 可控的工具展示设置加载：默认立即返回；需要构造「加载晚到」时序的用例自行替换实现。
 const toolDisplay = vi.hoisted(() => ({
   load: vi.fn<() => Promise<unknown>>(),
   cached: { toolDisplayMode: 'detailed', showContextUsage: false, showConversationTrace: false } as Record<string, unknown>,
 }))
-// 自动压缩同理：重载带回与首屏不同的阈值，才能证明「别的分组照常刷新」。
 const autoCompact = vi.hoisted(() => ({ load: vi.fn<() => Promise<unknown>>() }))
 vi.mock('@/stores/ui-store', () => ({ useUIStore: (selector: (s: unknown) => unknown) => selector({ workbenchScreensaver: { enabled: false }, setWorkbenchScreensaver: () => {}, enterWorkbenchScreensaver: () => {} }) }))
 vi.mock('react', async (importOriginal) => ({
@@ -137,7 +134,6 @@ describe('React default options notification persistence', () => {
   })
 
   it('saves the conversation trace switch together with its loaded siblings', async () => {
-    // 三处开关共用一条保存：拨「对话轨迹」不能把旁边两项写回默认。
     toolDisplay.cached = { toolDisplayMode: 'compact', showContextUsage: true, showConversationTrace: false }
     await mount()
     expect(settingsSwitch('showConversationTrace').props.checked).toBe(false)
@@ -151,15 +147,11 @@ describe('React default options notification persistence', () => {
   })
 
   it('lets a toggle issued before a reload finishes win over that reload (stale response must not overwrite)', async () => {
-    // 先发后到：切回 tab 触发的重载先发出并挂起；用户在它返回前拨了「对话轨迹」；
-    // 旧加载随后才带着磁盘上的旧值回来——不许把它盖回去。
     await mount()
     expect(settingsSwitch('showConversationTrace').props.checked).toBe(false)
 
-    // 其余三项立即返回，只让 tool-display 这一路挂起，精确卡在 Promise.all 之前。
     let releaseToolDisplay!: (value: unknown) => void
     toolDisplay.load.mockImplementationOnce(() => new Promise((done) => { releaseToolDisplay = done }))
-    // 首屏是 detailed；重载必须挂起在 Promise.all 之前，此时 compact 仍未被选中。
     expect(toolDisplayModeButtons().map((node) => node.props['aria-pressed'])).toEqual(['false', 'true'])
     reactivate()
     expect(toolDisplay.load).toHaveBeenCalledTimes(2)
@@ -167,24 +159,19 @@ describe('React default options notification persistence', () => {
     settingsSwitch('showConversationTrace').props.onChange!(true)
     expect(settings.saveToolDisplay).toHaveBeenLastCalledWith({}, { toolDisplayMode: 'detailed', showContextUsage: false, showConversationTrace: true })
 
-    // 旧加载这才落定（越过 Promise.all 后必读一次通知权限，首屏那次已计 1）。
     releaseToolDisplay({ toolDisplayMode: 'compact', showContextUsage: false, showConversationTrace: false })
     await vi.waitFor(() => expect(notifications.permission).toHaveBeenCalledTimes(2))
 
-    // 用户编辑过 tool-display 这一组：整组让位，旧加载带来的值一个都不写。
-    // 「对话轨迹」保持用户刚拨的开启，工具显示模式也保持首屏的详细而不是被改成简洁。
     expect(settingsSwitch('showConversationTrace').props.checked).toBe(true)
     expect(toolDisplayModeButtons().map((node) => node.props['aria-pressed'])).toEqual(['false', 'true'])
     expect(message('alert')).toBe('')
   })
 
   it('still refreshes settings the user has not touched while a stale tool display load is dropped', async () => {
-    // 让位只限 tool-display 这一组；别的分组（自动压缩）要照常刷新，不能被连坐。
     await mount()
     expect(settingsSwitch('autoCompactEnabled').props.checked).toBe(true)
     let releaseToolDisplay!: (value: unknown) => void
     toolDisplay.load.mockImplementationOnce(() => new Promise((done) => { releaseToolDisplay = done }))
-    // 同一份重载里，自动压缩带回一份和首屏不同的值。
     autoCompact.load.mockImplementationOnce(async () => ({ enabled: false, thresholdPercent: 50 }))
     reactivate()
     settingsSwitch('showConversationTrace').props.onChange!(true)
@@ -192,14 +179,12 @@ describe('React default options notification persistence', () => {
     releaseToolDisplay({ toolDisplayMode: 'compact', showContextUsage: false, showConversationTrace: false })
     await vi.waitFor(() => expect(settingsSwitch('autoCompactEnabled').props.checked).toBe(false))
 
-    // 用户拨的值留下；没碰过的分组刷新到了新值。
     expect(settingsSwitch('showConversationTrace').props.checked).toBe(true)
     settingsSwitch('autoCompactEnabled').props.onChange!(true)
     expect(settings.saveAutoCompact).toHaveBeenLastCalledWith({}, { enabled: true, thresholdPercent: 50 })
   })
 
   it('drops a superseded reload entirely when a newer one has taken over', async () => {
-    // 两次重载先后发出、先发的后到：旧的那份连兄弟设置都不许写，整份丢弃。
     await mount()
     let releaseFirst!: (value: unknown) => void
     toolDisplay.load.mockImplementationOnce(() => new Promise((done) => { releaseFirst = done }))
@@ -207,22 +192,17 @@ describe('React default options notification persistence', () => {
     toolDisplay.load.mockImplementationOnce(async () => ({ toolDisplayMode: 'compact', showContextUsage: true, showConversationTrace: false }))
     reactivate()
 
-    // 新加载已落定（每次 loadSettings 都会读一次通知权限，调用次数即已越过 Promise.all 的加载数）。
     await vi.waitFor(() => expect(notifications.permission).toHaveBeenCalledTimes(2))
     expect(toolDisplayModeButtons().map((node) => node.props['aria-pressed'])).toEqual(['true', 'false'])
     expect(settingsSwitch('showContextUsage').props.checked).toBe(true)
 
-    // 旧加载此时才到，带着一份过时的值：不得覆盖新状态。
     releaseFirst({ toolDisplayMode: 'detailed', showContextUsage: false, showConversationTrace: false })
-    // 被取代的加载没有任何可观测的完成信号（它在 Promise.all 后直接 return），
-    // 留出事件循环让它彻底跑完，再确认状态纹丝未动。
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(toolDisplayModeButtons().map((node) => node.props['aria-pressed'])).toEqual(['true', 'false'])
     expect(settingsSwitch('showContextUsage').props.checked).toBe(true)
   })
 
   it('still refreshes the sibling settings from that reload', async () => {
-    // 同一份加载里，用户没碰过的兄弟设置要照常刷新——不能为了保住一个开关把整份结果丢掉。
     await mount()
     toolDisplay.load.mockImplementationOnce(async () => ({ toolDisplayMode: 'compact', showContextUsage: true, showConversationTrace: false }))
     reactivate()
@@ -232,14 +212,12 @@ describe('React default options notification persistence', () => {
   })
 
   it('reverts the tool display switches to the persisted value when the save fails', async () => {
-    // 保存失败：界面不能停在「看着已开、其实没存」，要退回缓存里的真实值并报错。
     await mount()
     settings.saveToolDisplay.mockRejectedValueOnce(new Error('offline'))
     settingsSwitch('showConversationTrace').props.onChange!(true)
     expect(settingsSwitch('showConversationTrace').props.checked).toBe(true)
     await vi.waitFor(() => expect(message('alert')).toBe('offline'))
     expect(settingsSwitch('showConversationTrace').props.checked).toBe(false)
-    // 失败后镜像 ref 同步回退：紧接着再拨别的开关不会把没存成功的值捎带出去。
     settingsSwitch('showContextUsage').props.onChange!(true)
     expect(settings.saveToolDisplay).toHaveBeenLastCalledWith({}, {
       toolDisplayMode: 'detailed',
@@ -250,7 +228,6 @@ describe('React default options notification persistence', () => {
 
   it('no longer renders the retired expand-process-stage-default switch', async () => {
     await mount()
-    // 「工具调用列表默认展开」已固化为渲染常量，设置页不再提供开关。
     const labels = render()
       .filter((node) => node.props.className === 'quickforge-settings-row')
       .map((node) => text(node))

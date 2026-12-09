@@ -1,29 +1,15 @@
-/**
- * 思考等级滑杆（模型选择弹层底部的控制区）。
- *
- * 三种表现都由本模块自持，外部只需要给 `level` 和 `onChange`：
- * - **翻滚数值**：五个档位的文字常驻一列，用 `translateY` 滚到当前档。
- *   不用「新节点入场 + 旧节点退场」，因为快速连续换档时退场定时器还没跑完，
- *   多个绝对定位节点会叠在一起。
- * - **拖动条**：渐变轨道 + 单个白色圆圈，没有档位刻度文字（滚动本身就是刻度）。
- * - **粒子**：canvas 叠在轨道内，随档位改变密度与流速，并按圆角裁剪，
- *   保证粒子不会溢出滑动条。`prefers-reduced-motion` 下完全不启用。
- */
 import { toThinkingLevel } from '@/lib/thinking-levels'
 
 export type ThinkingSliderLevel = 'off' | 'low' | 'medium' | 'high' | 'xhigh'
 
 export const THINKING_SLIDER_LEVELS: ThinkingSliderLevel[] = ['off', 'low', 'medium', 'high', 'xhigh']
 
-/** 档位在轨道上的位置（0..1）。首末档留出圆心不掉出圆角的余量。 */
 const LEVEL_POSITIONS = [0.05, 0.275, 0.5, 0.725, 0.95]
 
-/** 每档三段配置：粒子上限 / 每帧补充量 / 流速倍率。超高明显更密更快。 */
 const LEVEL_CAP = [4, 16, 38, 82, 160]
 const LEVEL_RATE = [0.02, 0.12, 0.36, 0.8, 1.7]
 const LEVEL_SPEED = [0.72, 0.84, 1, 1.28, 1.85]
 
-/** 与 `.quickforge-thinking-slider-track` 的背景渐变停点一致，粒子按所处位置取色。 */
 const GRADIENT_STOPS: Array<[number, [number, number, number]]> = [
   [0, [10, 143, 132]],
   [0.15, [15, 157, 148]],
@@ -59,13 +45,10 @@ export type ThinkingSliderHandle = {
 
 export type ThinkingSliderOptions = {
   level: ThinkingSliderLevel
-  /** 档位到展示文案的映射，由调用方注入以复用 i18n。 */
   labelFor: (level: ThinkingSliderLevel) => string
   onChange: (level: ThinkingSliderLevel) => void
   disabled?: boolean
-  /** 标题文案（"思考等级"）。 */
   title: string
-  /** 无障碍标签，默认与标题一致。 */
   ariaLabel?: string
 }
 
@@ -131,7 +114,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
   sliderWrap.append(track)
   element.append(head, sliderWrap)
 
-  /* ---------------- 翻滚数值 ---------------- */
   const rows = THINKING_SLIDER_LEVELS.map((item) => {
     const row = document.createElement('span')
     row.textContent = options.labelFor(item)
@@ -139,7 +121,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
     return row
   })
 
-  /** 与 `.quickforge-model-thinking-value` 的 `--quickforge-thinking-line` 保持一致。 */
   const FALLBACK_LINE_REM = 1.2
 
   function fallbackLineHeight() {
@@ -160,7 +141,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
     return rows[0]?.offsetHeight || 0
   }
 
-  /** 最近一次定位时实测到的行高（0 = 当时还没布局，用的是兜底值）。 */
   let appliedLine = 0
 
   /**
@@ -177,7 +157,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
     appliedLine = measuredLineHeight()
     stack.dataset.instant = instant ? 'true' : 'false'
     if (instant) {
-      // 首帧与布局校正都不能带动画，否则会从上一档滑进来。
       requestAnimationFrame(() => { stack.dataset.instant = 'false' })
     }
     stack.style.transform = `translateY(${(-target * line).toFixed(2)}px)`
@@ -204,7 +183,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
     knob.style.left = `${(LEVEL_POSITIONS[index] * 100).toFixed(2)}%`
   }
 
-  /* ---------------- 粒子 ---------------- */
   let particles: Particle[] = []
   let rafId = 0
   let dragging = false
@@ -217,7 +195,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
   try {
     context = canvas.getContext('2d')
   } catch {
-    // jsdom 等无 canvas 实现的环境：滑杆仍然可用，只是没有粒子。
     context = null
   }
 
@@ -256,8 +233,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
 
   function levelIndex() {
     const index = THINKING_SLIDER_LEVELS.indexOf(level)
-    // 非法值（例如快照缺字段导致的 undefined）不能退化成 -1：那会让
-    // translateY 变成整列正向偏移一行、圆圈 left 变成 NaN。
     return index >= 0 ? index : 0
   }
 
@@ -363,8 +338,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
   function startFlow() {
     if (reducedMotion || !context) return
     resizeFx()
-    // 元素还没进 DOM 时尺寸是 0：不启动循环（否则 rAF 会立刻因 knobX<=6 停掉，
-    // 之后再也没有机会恢复）。等 ResizeObserver 拿到真实尺寸再启动。
     if (!hasLayout()) return
     flowOn = true
     if (!particles.length) {
@@ -418,7 +391,6 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
     resizeFx()
     dragging = true
     sliderWrap.classList.add('is-dragging')
-    // jsdom / 老浏览器可能没有 setPointerCapture，缺失时退化为 window 监听。
     if (typeof track.setPointerCapture === 'function' && event.pointerId !== undefined) {
       try {
         track.setPointerCapture(event.pointerId)
@@ -469,15 +441,10 @@ export function createThinkingSlider(options: ThinkingSliderOptions): ThinkingSl
   track.addEventListener('pointerdown', onPointerDown as EventListener)
   track.addEventListener('keydown', onKeyDown as EventListener)
 
-  // 滑杆在被 append 到弹层之前就已创建，此时没有布局尺寸。用一个
-  // ResizeObserver 等轨道拿到真实尺寸后再启动粒子循环；同时负责窗口/布局
-  // 变化后的画布尺寸同步（弹层打开前 display 为 none、字体加载、缩放都会变）。
   let observer: ResizeObserver | null = null
   if (typeof ResizeObserver === 'function') {
     observer = new ResizeObserver(() => {
       const hadLayout = hasLayout()
-      // 先校正文字列位置：不依赖 canvas 是否可用（无 canvas 时 resizeFx 会
-      // 提前返回、fxW 恒为 0，若把校正放在 hasLayout 之后就会永远跑不到）。
       syncStackToLayout()
       resizeFx()
       if (!hasLayout()) return

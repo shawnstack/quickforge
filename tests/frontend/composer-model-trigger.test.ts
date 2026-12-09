@@ -6,23 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MessageEditor } from '../../src/components/chat/surface/MessageEditor'
 import { createComposerStore } from '../../src/components/chat/surface/composer-store'
 
-/**
- * The composer's model button used to be tagged by `decorateModelButtonLabel`,
- * which ran on every decoration pass: it located the button by scanning the
- * right-hand control row for the button whose text contained the current model
- * id, added `quickforge-model-trigger`, set `aria-haspopup`, and derived
- * `aria-expanded` from a document-wide `.quickforge-model-menu` lookup.
- *
- * React owns the tag now, so these cases assert the rendered contract instead of
- * the injection:
- * - the trigger class and `aria-haspopup` exist on the button itself;
- * - `aria-expanded` is NOT declared by React (the custom model menu owns that
- *   attribute: it sets "true" on open and "false" on close, and a
- *   React-declared value would be re-applied on every surface re-render,
- *   wiping the open highlight);
- * - the trigger is absent when the model selector is disabled or no model is
- *   set, matching the previous "no model button found" branch.
- */
 describe('composer model trigger', () => {
   let container: HTMLDivElement
   let root: Root
@@ -40,9 +23,6 @@ describe('composer model trigger', () => {
   })
 
   function render(props: Record<string, unknown>) {
-    // Text/attachments now live in a ComposerStore rather than in props; a
-    // fresh store per render matches how each case starts from an empty
-    // composer.
     act(() => {
       root.render(createElement(MessageEditor, { store: createComposerStore(), ...props }))
     })
@@ -66,18 +46,14 @@ describe('composer model trigger', () => {
   it('leaves aria-expanded to the model menu', () => {
     render({ currentModel: model })
 
-    // React must not declare the attribute at all: `Button` renders no
-    // aria-expanded, so the first open can set it without a re-render fight.
     expect(trigger()!.hasAttribute('aria-expanded')).toBe(false)
 
-    // The menu writes it, and a re-render must not reset it back.
     trigger()!.setAttribute('aria-expanded', 'true')
     render({ currentModel: model })
     expect(trigger()!.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('renders the model trigger disabled for inert composer controls', () => {
-    // Side Chat: visible but not pressable (the decoration set `disabled`).
     render({ currentModel: model, composerControlsDisabled: true })
 
     expect(trigger()!.disabled).toBe(true)
@@ -95,10 +71,6 @@ describe('composer model trigger', () => {
     expect(trigger()).toBeNull()
   })
 
-  /**
-   * 显示优化：按钮文案从「模型 ID」扩成「模型 ID · 思考等级」。
-   * 等级是只读展示（修改入口在弹层底部滑杆），所以这里只锁定渲染结果。
-   */
   describe('thinking level suffix', () => {
     const reasoningModel = { id: 'model-1', name: 'Model 1', provider: 'test', reasoning: true } as never
 
@@ -110,10 +82,7 @@ describe('composer model trigger', () => {
       render({ currentModel: reasoningModel, thinkingLevel: 'high' })
 
       expect(suffix()).not.toBeNull()
-      // 该用例走真实 i18n（本文件未 mock），英文环境下 High 是最终用户文案。
       expect(suffix()!.textContent).toContain('High')
-      // 等级必须是模型名 span 的子节点：紧凑态/移动端只把那个 span sr-only 化，
-      // 兄妹节点会在 2rem 图标形态下继续显示并撑破按钮。
       expect(suffix()!.parentElement?.classList.contains('ml-1')).toBe(true)
     })
 
@@ -125,7 +94,6 @@ describe('composer model trigger', () => {
     })
 
     it('hides the suffix for non-reasoning models', () => {
-      // 切到非推理模型时等级会被强制成 off；显示「关」会让人误以为是用户关掉的。
       render({ currentModel: model, thinkingLevel: 'off' })
 
       expect(suffix()).toBeNull()
@@ -137,7 +105,6 @@ describe('composer model trigger', () => {
       ['medium', 'Medium'],
       ['high', 'High'],
       ['xhigh', 'XHigh'],
-      // 上游 ThinkingLevel 含滑杆没有的 minimal：落到相邻的 low，不能显示成「关」。
       ['minimal', 'Low'],
       ['bogus', 'Off'],
     ])('maps %s to %s', (level, expectedLabel) => {
@@ -149,7 +116,6 @@ describe('composer model trigger', () => {
     it('separates the level from the model name with a middot', () => {
       render({ currentModel: reasoningModel, thinkingLevel: 'medium' })
 
-      // 与工具卡「label · detail」同款分隔写法，避免读出「model-1medium」。
       expect(suffix()!.textContent).toBe(' · Medium')
     })
   })

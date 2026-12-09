@@ -42,8 +42,6 @@ async function createDeferredAgent(
 }
 
 function createRealAgent(handoffMessages: AgentMessage[] = []) {
-  // 真实 agent 的 state 由 useAgentManager 的 handoff 装载；prompt 收到
-  // messageAlreadyInState 时不再重复追加（与 ServerAgent.prompt 同语义）。
   const state = { messages: [...handoffMessages] }
   const prompt = vi.fn(async (message: AgentMessage, options?: { messageAlreadyInState?: boolean }) => {
     const last = state.messages[state.messages.length - 1]
@@ -91,13 +89,10 @@ describe('DeferredSessionAgent', () => {
 
     const promptPromise = agent.prompt('hello')
     const optimisticMessage = agent.state.messages[0]
-    // useAgentManager 负责把交接消息装进真实 agent（这里显式模拟）。
     const realAgent = createRealAgent(handoffMessages)
     pendingAgent.resolve(realAgent)
     await promptPromise
 
-    // 真实 agent 必须带着这条消息上屏：attach 之后的第一帧不能是「0 条消息」
-    // 的空会话（那会被当成全新空对话，触发自动落项目、回到欢迎页）。
     expect(handoffMessages).toEqual([optimisticMessage])
     expect(realAgent.state.messages).toEqual([optimisticMessage])
     expect(realAgent.prompt).toHaveBeenCalledWith(optimisticMessage, { messageAlreadyInState: true })

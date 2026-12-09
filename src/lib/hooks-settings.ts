@@ -47,7 +47,6 @@ export type HookExecutionRecord = {
   id: string
   hookId: string
   hookName: string
-  /** 手动测试运行（POST /api/hooks/test）使用合成事件 'test'，不会出现在执行日志里。 */
   event: HookEvent | 'test'
   startedAt: string
   durationMs: number

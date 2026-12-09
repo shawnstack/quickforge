@@ -81,10 +81,6 @@ describe('attachment client resolution', () => {
   })
 })
 
-/**
- * 大工具结果按需加载：出站投影截断正文，fork 前必须还原——新会话不能把
- * 「…[输出过长，已截断]」占位当成真内容写进去。取不到时保留占位、不丢消息。
- */
 describe('truncated tool result resolution (fork upload)', () => {
   function truncatedToolResult(url = '/api/sessions/s/messages/7/tool-result') {
     return {

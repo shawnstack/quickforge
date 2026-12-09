@@ -6,14 +6,6 @@ import { createShareRepository, normalizeShareRecord, shareSnapshotDigest } from
 import { currentShareMaintenanceContext, runShareMaintenance } from './share-maintenance.mjs'
 import { storageDir } from './storage.mjs'
 
-// Share backup/restore (SQLite is the single authoritative store). Exports run
-// under the share maintenance lock with quick_check + verifyIntegrity +
-// exportSnapshot (count/digest fail closed). Restores run under the same lock,
-// persist a crash-recoverable plan file and compensate back to the exact
-// before-state if the apply or its verification fails. Only
-// share_sessions/share_tokens are touched;
-// scheduled_task_runs, session_index and session_messages are never modified
-// here.
 const RESTORE_PLAN_FILE = path.join(storageDir, 'share-restore-plan.json')
 const ROLL_FORWARD_STATUSES = new Set(['prepared', 'applying', 'target_applied'])
 const ROLL_BACK_STATUSES = new Set(['compensating', 'compensation_failed'])
@@ -178,8 +170,6 @@ export async function restoreShareStateSnapshot(values, options = {}) {
     const merged = mode === 'merge'
       ? { ...beforeValues.shares, ...values.shares }
       : values.shares
-    // Normalize once before writing the plan: validation failures (invalid
-    // records, duplicate ids) surface here and never leave a plan file.
     const targetRecords = buildShareJsonSnapshot(merged).records
     const targetValues = shareValuesFromRecords(targetRecords)
     const beforeCount = before.count

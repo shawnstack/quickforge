@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest'
 import * as agentManager from '../../server/agent-manager.mjs'
 import { agentSessions } from '../../server/agent-session-store.mjs'
 
-// agent-manager 模块拆分（agent-manager-module-split）的导出面契约：
-// 拆分全程 agent-manager.mjs 作为 facade re-export 同名符号，消费方零改动。
-// 本清单锁定导出符号集合——任何增删都必须是拆分完成后的显式决策，不允许悄悄变化。
 const EXPECTED_EXPORTS = [
   'abortRun',
   'abortToolCall',
@@ -58,8 +55,6 @@ const EXPECTED_EXPORTS = [
   'updateSessionYoloMode',
 ]
 
-// 内部共享导出（拆分期间临时暴露给被抽出模块使用，随对应块迁移后收回）。
-// 增删任何内部共享导出都必须显式更新本清单并说明理由。
 const INTERNAL_SHARED_EXPORTS = [
   'resetIdleTimer', // agent-compaction 使用
   'createServerTools', // agent-subagent-runner 使用；工具构建块迁移后收回

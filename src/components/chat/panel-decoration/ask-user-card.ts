@@ -2,25 +2,10 @@ import { t } from '@/lib/i18n'
 import type { ServerAgentAskAnswer, ServerAgentPendingAsk } from '@/lib/server-agent'
 import { escapeHtml } from './html'
 
-/**
- * Ask-user card — the interactive counterpart of the approval card. Injected
- * at the message-list bottom while an `ask_user` tool call is pending; the
- * tool's execute blocks server-side until the card submits (or skips).
- *
- * Wizard interaction (per approved mockup):
- * single-select questions advance automatically on pick, multi-select and
- * free-form inputs require an explicit "next" step, and the final step is a
- * review summary that submits every answer together.
- */
-
 export type AskUserCardDeps = {
   panel: HTMLElement
   disabled?: boolean
   disabledReason?: string
-  /**
-   * `remark` is the card-level free-form note typed on the review step. It is
-   * kept outside `answers` because it is not tied to any single question.
-   */
   onSubmit: (answers: ServerAgentAskAnswer[], remark?: string) => Promise<void> | void
   onSkip: () => Promise<void> | void
 }
@@ -34,7 +19,6 @@ export function isAskAnswered(answer: ServerAgentAskAnswer | undefined): boolean
   return typeof answer.custom === 'string' && answer.custom.trim().length > 0
 }
 
-/** Structured answer segments for the receipt: choices and free-form note stay separate. */
 export type AskAnswerSegments = {
   choices: string[]
   custom: string
@@ -71,16 +55,6 @@ export function buildAskDisplaySignature(ask: ServerAgentPendingAsk, disabled: b
   return JSON.stringify({ askId: ask.askId, count: ask.questions.length, disabled })
 }
 
-/**
- * Live composer-text entry points, keyed by the injected card element.
- *
- * While an ask is pending the composer is the natural place to type the
- * answer, but the wizard state (`answers` / `step` / `remark`) lives in this
- * closure. The host therefore hands the typed text back to the card instead of
- * steering it into the agent's message queue — see `submitAskTextToPendingAsk`.
- * Keyed by element (not by module global) so a rebuilt card never answers with
- * the previous card's state.
- */
 const cardTextHandlers = new WeakMap<HTMLElement, (text: string) => boolean>()
 
 export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPendingAsk) {
@@ -88,8 +62,6 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
   const disabled = deps.disabled === true
   const signature = buildAskDisplaySignature(ask, disabled)
 
-  // The wizard mutates its own DOM between decoration passes; only rebuild
-  // when the ask identity (or disabled state) actually changed.
   const existing = panel.querySelector<HTMLElement>(`${ASK_CARD_SELECTOR}[data-ask-id="${CSS.escape(ask.askId)}"]`)
   if (existing?.dataset.displaySignature === signature) return
 
@@ -97,10 +69,7 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
 
   const questions = ask.questions
   const answers: ServerAgentAskAnswer[] = questions.map(() => ({}))
-  let step = 0 // 0..questions.length-1 = question steps, questions.length = review step
-  // Card-level free-form note for the review step, submitted alongside the
-  // answers. It lives on the card (not on a question) because it qualifies the
-  // whole submission rather than answering anything.
+  let step = 0
   let remark = ''
 
   const card = document.createElement('section')
@@ -190,8 +159,6 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
           </div>
         </div>
       `
-      // The remark row looks like one more receipt line, but it edits the
-      // card-level note instead of jumping back to a question.
       const remarkInput = body.querySelector<HTMLTextAreaElement>('.quickforge-ask-remark-input')
       if (remarkInput) {
         remarkInput.value = remark
@@ -204,13 +171,8 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
           remark = remarkInput.value
           grow()
         })
-        // A multi-line note is normal here, so Enter stays a newline (unlike
-        // the per-question supplement box, which advances on Enter) — there is
-        // deliberately no keydown handler.
         if (remark) grow()
       }
-      // The review summary re-enters any question directly — same renderStep
-      // path as the back button, no extra animation state.
       body.querySelectorAll<HTMLButtonElement>('.quickforge-ask-review-edit').forEach((editBtn) => {
         editBtn.addEventListener('click', () => {
           const index = Number(editBtn.dataset.reviewIndex)
@@ -227,8 +189,6 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
 
     const multi = question.multiSelect === true
     const allowCustom = question.allowCustom !== false
-    // A note that was already typed is kept visible: the toggle carries a
-    // "filled in" hint and the box opens pre-expanded.
     const customFilled = typeof answers[step].custom === 'string' && (answers[step].custom ?? '').trim().length > 0
     note.textContent = multi ? t('askUserMultiHint') : t('askUserAutoAdvanceHint')
     body.innerHTML = `
@@ -278,8 +238,6 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
     const customToggle = body.querySelector<HTMLButtonElement>('.quickforge-ask-custom-toggle')
     const customBox = body.querySelector<HTMLElement>('.quickforge-ask-custom')
     const customInput = body.querySelector<HTMLTextAreaElement>('.quickforge-ask-custom-input')
-    // Back-fill after render, not only on toggle: a pre-expanded box must show
-    // the note it was expanded for.
     if (customInput && customBox && !customBox.hidden) {
       customInput.value = answers[step].custom ?? ''
       customInput.disabled = disabled
@@ -298,10 +256,6 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
       answers[step].custom = customInput.value
     })
     customInput?.addEventListener('keydown', (e) => {
-      // Enter confirms and advances like the bottom-row Next button; Shift+Enter
-      // keeps the default newline. IME composition (Chinese/Japanese input) also
-      // emits Enter to commit the candidate — that must not advance the wizard,
-      // otherwise the just-typed character is dropped.
       if (e.isComposing || (e as KeyboardEvent).keyCode === 229) return
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault()
@@ -314,9 +268,6 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
     })
   }
 
-  // Skipping discards every answer, so it needs a two-step confirm: the first
-  // click only arms the button (confirm label), reverting after 5s; any other
-  // wizard interaction disarms it.
   let skipArmed = false
   let skipArmTimer: number | undefined
   const disarmSkip = () => {
@@ -387,8 +338,6 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
     return advance()
   }
 
-  // Bound once at injection — the closure reads the current step/answers; the
-  // button lives in the bottom actions row, one row with Back.
   nextBtn.addEventListener('click', () => {
     if (!isAskAnswered(answers[step])) {
       showMessage(t('askUserNeedAnswer'))

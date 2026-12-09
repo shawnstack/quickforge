@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createScreensaverField } from '../../src/components/workbench/screensaver-field'
 
-// 无 DOM 环境下用假 canvas / 假 rAF 队列跑真实循环：验证尺寸、单循环、销毁与降级。
-
 type Gradient = { addColorStop: (offset: number, color: string) => void }
 
 function makeContext() {

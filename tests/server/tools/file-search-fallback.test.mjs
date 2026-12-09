@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-// 数据目录指到本进程专属空临时目录（与 tools/index.test.mjs 同一套路）：避免任何
-// 传递依赖摸到用户真实的 ~/.quickforge。
 const testDataDir = vi.hoisted(() => {
   const previous = process.env.QUICKFORGE_DATA_DIR
   if (previous) return { dir: null, previous }
@@ -11,9 +9,6 @@ const testDataDir = vi.hoisted(() => {
   return { dir, previous }
 })
 
-// ripgrep 在这台机器上是能用的，所以「Node 回落」这条路径此前从没被真正跑到过：
-// tools/index.test.mjs 那组用例自己也在注释里承认「接受 ripgrep 或 node 任一后端」。
-// 把解析函数钉成 null，断言才真正落在回落实现上。
 vi.mock('../../../server/utils/ripgrep.mjs', () => ({
   resolveRipgrepExecutable: vi.fn(async () => null),
 }))
@@ -36,8 +31,6 @@ beforeAll(async () => {
   await fs.mkdir(path.join(tmpDir, 'nested'), { recursive: true })
   await fs.writeFile(path.join(tmpDir, 'nested', 'deep.txt'), 'needle in nested\n', 'utf8')
 
-  // 与 ripgrep 后端 SENSITIVE_EXCLUDE_GLOBS 对应的文件：内容里放一个独特标记，
-  // 两个后端一致的判据就是「这个标记一条都不许出现在结果里」。
   await fs.writeFile(path.join(tmpDir, '.env'), 'API_KEY=sk-live-secret\n', 'utf8')
   await fs.writeFile(path.join(tmpDir, '.env.local'), 'API_KEY=sk-live-secret\n', 'utf8')
   await fs.writeFile(path.join(tmpDir, 'id_rsa'), 'sk-live-secret\n', 'utf8')

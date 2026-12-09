@@ -66,10 +66,6 @@ function recordsDigest(records) {
 function snapshotValues(snapshot) {
   return {
     sessions: Object.fromEntries(snapshot.records.map((record) => [record.sessionId, record.state?.messageStorage === 'split'
-      // Records from exportSnapshot carry the stripped body + a separate
-      // `messages` array; records from normalizeSessionSnapshotValues carry the
-      // already-assembled body (marker + messages inline). Keep whichever
-      // representation is present — never drop the messages.
       ? { ...record.state, messages: Array.isArray(record.state.messages) ? record.state.messages : (record.messages ?? []) }
       : record.state])),
     sessionsMetadata: Object.fromEntries(snapshot.records.map((record) => [record.sessionId, record.metadata])),
@@ -87,8 +83,6 @@ export async function exportSessionStateForBackup(options = {}) {
     const integrity = repository.verifyIntegrity({ quickCheck: true })
     if (!integrity.ok) throw new Error('Session state integrity verification failed during backup export')
     const snapshot = repository.exportSnapshot()
-    // The lightweight integrity result has no digest (null); the count
-    // cross-check plus exportSnapshot's own digest computation stay.
     if (snapshot.count !== integrity.count) {
       throw new Error('Session state backup count verification failed')
     }
@@ -117,8 +111,6 @@ export async function verifySessionStateIntegrityForMaintenance(options = {}) {
   const operation = async () => {
     const repository = options.repository || repositoryRequired()
     const startedAt = Date.now()
-    // forceQuickCheck: a manual maintenance trigger must run a real quick_check
-    // scan, never the process-cache/marker shortcut.
     const integrity = repository.verifyIntegrity({ quickCheck: options.full !== true, forceQuickCheck: options.forceQuickCheck === true })
     return { ...integrity, full: options.full === true, durationMs: Date.now() - startedAt }
   }
@@ -144,9 +136,6 @@ async function writePlan(plan, planFile = RESTORE_PLAN_FILE) {
   const temporary = `${planFile}.${process.pid}.${randomUUID()}.tmp`
   try {
     await fs.writeFile(temporary, `${JSON.stringify(plan, null, 2)}\n`, 'utf8')
-    // Windows AV can briefly hold the freshly written tmp file between
-    // writeFile and rename (EPERM/EBUSY); the same bounded retry as
-    // writeJsonAtomic closes that window without losing rename atomicity.
     const delays = [25, 50, 100]
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -225,8 +214,6 @@ export async function restoreSessionStateSnapshot(values, options = {}) {
           sessionsMetadata: { ...beforeValues.sessionsMetadata, ...values.sessionsMetadata },
         }
       : values
-    // Normalize once before writing the plan: validation failures (invalid
-    // bodies, metadata-only orphans) surface here and never leave a plan file.
     const targetRecords = normalizeSessionSnapshotValues(merged)
     const targetValues = snapshotValues({ records: targetRecords })
     const beforeCount = before.count

@@ -1,16 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * 「思考过程之后马上接最终的模型回复，对话界面看不到最新 AI 回复（刷新才出现）」
- * 的复现防线（OpenAI 系 reasoning + 普通对话）。
- *
- * 服务端数据完好、刷新可恢复 → 断点只能在 SSE 事件 → ServerAgent.handleEvent →
- * state.messages 合入链。本文件按真实事件序列走完整链路，钉住三种消息形态：
- * A. reasoning 与正文同一条消息（content blocks）
- * B. reasoning 与正文拆成两条连续 assistant 消息（命中 upsertMessage 同 role 兜底）
- * C. split 会话 agent_end 增量尾合入
- */
 class MockEventSource {
   static instances: MockEventSource[] = []
 
@@ -152,7 +142,6 @@ describe('thinking → final reply visibility (was: hidden until refresh)', () =
     } as unknown as AgentMessage
 
     source.emit('agent_start', { sessionId: 'session-1', stateVersion: 2 })
-    // 思考流式 → 提交思考消息 → 紧接最终回复消息（「马上接」）
     source.emit('message_update', { sessionId: 'session-1', stateVersion: 2, message: thinkingMessage })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2, message: thinkingMessage })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2, message: textMessage })
@@ -164,7 +153,6 @@ describe('thinking → final reply visibility (was: hidden until refresh)', () =
     const text = agent.state.messages.at(-1) as unknown as { content: Array<{ type: string; text?: string }> }
     expect(thinking?.content?.[0]?.type).toBe('thinking')
     expect(text?.content?.some((block) => block.type === 'text' && block.text === 'the final answer')).toBe(true)
-    // 数据合入后必须通知订阅者（ChatSurface 靠它刷新窗口），否则 UI 停留旧态
     expect(notified.filter((type) => type === 'message_end')).toHaveLength(2)
     expect(notified).toContain('agent_end')
   })
@@ -188,7 +176,6 @@ describe('thinking → final reply visibility (was: hidden until refresh)', () =
     } as unknown as AgentMessage
 
     source.emit('agent_start', { sessionId: 'session-1', stateVersion: 2 })
-    // pi 的 message_end 只带 message 单体（直通）；agent_end 带 split 裁剪尾
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2, message: thinkingMessage })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2, message: textMessage })
     source.emit('agent_end', {
@@ -251,7 +238,6 @@ describe('thinking → final reply visibility (was: hidden until refresh)', () =
       toolName: 'run_command',
       result: { content: [{ type: 'text', text: 'file-a\nfile-b' }] },
     })
-    // 思考过程 → 紧接着最终消息（用户精确描述的复现序列）
     source.emit('message_update', { sessionId: 'session-1', stateVersion: 2, message: thinkingMessage })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2, message: thinkingMessage })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2, message: finalText })
@@ -303,13 +289,11 @@ describe('thinking → final reply visibility (was: hidden until refresh)', () =
     const notified: string[] = []
     agent.subscribe((event) => notified.push((event as { type: string }).type))
 
-    // —— 镜像 [sse-frame] 日志的精确帧序 ——
     source.emit('agent_start', { sessionId: 'session-1', stateVersion: 2500 })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2510, message: assistantToolCall })
     source.emit('tool_execution_end', { sessionId: 'session-1', stateVersion: 2520, toolCallId: 'call-1', toolName: 'run_command', result: { content: [{ type: 'text', text: 'file-a\nfile-b' }] } })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2526, message: toolResult })
     source.emit('turn_end', { sessionId: 'session-1', stateVersion: 2527 })          // 无 messages → 触发无 force refresh
-    // 最终消息流式（v2527 → v2926 之间的 tick 们）
     source.emit('message_update', { sessionId: 'session-1', stateVersion: 2600, message: thinkingPartial })
     source.emit('message_update', { sessionId: 'session-1', stateVersion: 2925, message: fullFinal })
     source.emit('message_end', { sessionId: 'session-1', stateVersion: 2926, message: fullFinal })

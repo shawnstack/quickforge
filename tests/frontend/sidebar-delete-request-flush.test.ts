@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HookLifecycle } from './helpers/hook-lifecycle'
 
-// ChatSidebar 直连两个 zustand store 且渲染期调用 dnd-kit 的 hooks；在 node 里
-// 用 hook-lifecycle 的同步渲染模型挂载，store / dnd-kit / 子组件全部 mock 掉，
-// 只让 ChatSidebar 自己的删除调度逻辑真实执行。
 const sidebarStores = vi.hoisted(() => {
   const noop = () => {}
   return {
@@ -19,7 +16,6 @@ const sidebarStores = vi.hoisted(() => {
       setMobileSidebarOpen: noop,
     },
     orderingState: {
-      // timeline 视图让会话行直接渲染在 section 里（不经过 SortableProjectItem 的 render-prop）
       sidebarSectionOrder: ['projects', 'tasks'],
       handleSidebarSectionReorder: noop,
       sidebarSessionViewMode: 'timeline',
@@ -211,10 +207,8 @@ describe('ChatSidebar session delete dispatch', () => {
     rowFor(tree, 'session-1').onRequestDelete(fakeEvent, 'session-1')
     expect(rowFor(renderSidebar(props), 'session-1').confirmingDelete).toBe(true)
     rowFor(renderSidebar(props), 'session-1').onConfirmDelete(fakeEvent, 'session-1')
-    // 缺陷形态：请求被塞进 140ms 动画定时器里，此刻一个请求都还没发出
     expect(props.onDeleteSession).toHaveBeenCalledTimes(1)
     expect(props.onDeleteSession).toHaveBeenCalledWith('session-1')
-    // 定时器仍负责动画状态收尾：140ms 后确认态复位，删除态保持到父级移除该行
     vi.advanceTimersByTime(140)
     const settled = rowFor(renderSidebar(props), 'session-1')
     expect(settled.confirmingDelete).toBe(false)
@@ -227,7 +221,6 @@ describe('ChatSidebar session delete dispatch', () => {
     renderSidebar(props)
     rowFor(renderSidebar(props), 'session-1').onConfirmDelete(fakeEvent, 'session-1')
     rowFor(renderSidebar(props), 'session-2').onConfirmDelete(fakeEvent, 'session-2')
-    // 缺陷形态：第二个确认 clearTimeout 掉第一个动画定时器，第一个请求永远发不出
     expect(props.onDeleteSession.mock.calls).toEqual([['session-1'], ['session-2']])
     vi.advanceTimersByTime(140)
     expect(props.onDeleteSession).toHaveBeenCalledTimes(2)

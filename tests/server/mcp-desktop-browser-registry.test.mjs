@@ -1,12 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-/**
- * 桌面浏览器 MCP 的服务端链路端到端：env → 内置配置 → registry 连接 → 工具定义（含 annotations）→ 审批判定 → 工具调用。
- * 链路里真正影响安全的是 isReadOnlyMcpTool：审批层靠它豁免只读工具的逐次确认。
- * 注解若在 config → registry 的某一跳被丢掉，豁免会静默失效（弹窗变多，用户会去开完全访问），
- * 所以这里用真实连接覆盖，而不是只做源码字符串断言。
- */
-
 const mocks = vi.hoisted(() => ({ stores: new Map() }))
 vi.mock('../../server/storage.mjs', () => ({
   readStore: vi.fn(async (name) => structuredClone(mocks.stores.get(name) ?? {})),

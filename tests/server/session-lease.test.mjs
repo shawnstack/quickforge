@@ -2,13 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { SESSION_LEASE_TTL_MS, createSessionLeaseStore } from '../../server/session-lease.mjs'
 
-/**
- * 会话写入租约的纯逻辑契约。
- *
- * 这里覆盖的是「谁可以写」的判定本身：租约的获取/续约/接管/释放、TTL 过期后
- * 可被抢占、非持有者被拒，以及广播只发生在易主时。路由层如何把 409 抛给
- * 客户端由 tests/server/routes/agent.test.mjs 覆盖。
- */
 describe('session lease store', () => {
   function createStore(now = 1_000) {
     const published = []
@@ -35,7 +28,6 @@ describe('session lease store', () => {
     expect(renewed.ok).toBe(true)
     expect(renewed.acquired).toBe(false)
     expect(renewed.lease.expiresAt).toBe(new Date(2_000 + SESSION_LEASE_TTL_MS).toISOString())
-    // 续约不改变持有者，因此不广播：旁观者的只读态没有变化。
     expect(published).toHaveLength(1)
   })
 
@@ -55,7 +47,6 @@ describe('session lease store', () => {
     const { store } = createStore()
     store.acquire('session-1', 'client-a', 1_000)
 
-    // 刚好到期即可抢占：客户端崩溃/关标签页不能把会话永久锁死。
     const result = store.acquire('session-1', 'client-b', 1_000 + SESSION_LEASE_TTL_MS)
 
     expect(result.ok).toBe(true)
@@ -69,7 +60,6 @@ describe('session lease store', () => {
     const afterExpiry = 1_000 + SESSION_LEASE_TTL_MS + 1
 
     expect(store.get('session-1', afterExpiry)).toBeNull()
-    // 无有效租约 = 沿用旧的「谁都能写」行为，不会因为一份过期记录卡住写入。
     expect(store.canWrite('session-1', 'client-b', afterExpiry)).toMatchObject({ ok: true })
   })
 
@@ -119,8 +109,6 @@ describe('session lease store', () => {
     const { store } = createStore()
     store.acquire('session-1', 'client-a', 1_000)
 
-    // 后台调用方（ACP / 定时任务）不带 clientId；只要有人持有租约就不该写，
-    // 否则租约形同虚设。
     expect(store.canWrite('session-1', null, 1_000)).toMatchObject({ ok: false, holder: 'client-a' })
   })
 
@@ -128,8 +116,6 @@ describe('session lease store', () => {
     const { store } = createStore()
     store.acquire('session-1', 'client-a', 1_000)
 
-    // 注释承诺「只允许持有者释放」，没有身份就不是持有者。放行等于任何不带
-    // clientId 的后台调用方都能摘掉正在写的窗口的租约。
     expect(store.release('session-1', null)).toMatchObject({ ok: false, reason: 'held', holder: 'client-a' })
     expect(store.get('session-1', 1_000)).toMatchObject({ clientId: 'client-a' })
   })
@@ -138,7 +124,6 @@ describe('session lease store', () => {
     const { store } = createStore()
     const acquired = store.acquire('session-1', 'client-a', 1_000)
 
-    // 跨代误释放：旧连接的 fence 与当前不一致时不能清掉新租约。
     expect(store.clear('session-1', { fence: acquired.lease.fence - 1 })).toBe(false)
     expect(store.get('session-1', 1_000)).toMatchObject({ clientId: 'client-a' })
 
@@ -150,9 +135,6 @@ describe('session lease store', () => {
     const { store } = createStore()
     store.acquire('session-1', 'client-a', 1_000)
 
-    // 既没 fence 也没 force 的 clear 证明不了自己与当前租约同代。旧实现用
-    // Number.isFinite(fence) 做前置判断，参数缺失时整段校验短路，结果落到
-    // 「无条件删除」分支——force 遂成摆设，而注释恰恰承诺要防跨代误释放。
     expect(store.clear('session-1')).toBe(false)
     expect(store.clear('session-1', {})).toBe(false)
     expect(store.get('session-1', 1_000)).toMatchObject({ clientId: 'client-a' })

@@ -1,14 +1,5 @@
 import type { AgentMessage, Attachment } from './ChatTypes'
 
-/**
- * Client side of the attachment transport boundary.
- *
- * Historical messages carry `assetUrl` instead of inline base64. Bytes are
- * pulled on demand: the overlay resolves the full payload, the tile renders a
- * small canvas thumbnail, and draft/fork flows rehydrate only the attachments
- * they are about to send back to the server.
- */
-
 type AttachmentPayload = {
   content?: string
   extractedText?: string
@@ -104,7 +95,6 @@ export async function resolveMessagesForUpload(messages: AgentMessage[]): Promis
   return changed ? next : messages
 }
 
-/** 与服务端 `client-attachments.mjs` 的出站占位同形。 */
 type TruncatedTextBlock = { type: 'text'; text: string; truncated: true; fullTextUrl: string }
 
 function isTruncatedToolResultBlock(block: unknown): block is TruncatedTextBlock {
@@ -130,7 +120,6 @@ export async function resolveTruncatedToolResult(message: AgentMessage): Promise
   return { ...message, content: nextContent } as AgentMessage
 }
 
-/** 模块级缓存：同一条结果反复展开 / 折叠不重复请求；正文不变（`seq` 定位）。 */
 const fullTextCache = new Map<string, Promise<string | null>>()
 
 export function fetchToolResultFullText(url: string): Promise<string | null> {
@@ -144,8 +133,6 @@ export function fetchToolResultFullText(url: string): Promise<string | null> {
       })
       .catch(() => null)
       .then((text) => {
-        // 只缓存成功：失败（网络抖动、临时 5xx）不进缓存，否则「重试」
-        // 拿回的是同一个已失败的 Promise，按钮形同虚设。
         if (text === null) fullTextCache.delete(url)
         return text
       })

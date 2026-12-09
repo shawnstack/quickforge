@@ -13,8 +13,6 @@ export async function handleHooksApi(req, res, url, context = { isLocalRequest: 
   }
 
   if (req.method === 'GET' && url.pathname === '/api/hooks/executions') {
-    // Pagination params are best-effort: absent or unparsable values fall
-    // back to the engine defaults (limit 20, offset 0) inside the pager.
     const limitParam = url.searchParams.get('limit')
     const offsetParam = url.searchParams.get('offset')
     sendJson(res, 200, getHookExecutionsPage({
@@ -32,8 +30,6 @@ export async function handleHooksApi(req, res, url, context = { isLocalRequest: 
       error.statusCode = 400
       throw error
     }
-    // Manual test runs use a synthetic context and never enter the in-memory
-    // execution log.
     const execution = await executeHook(hook, {
       event: 'test',
       sessionId: '',

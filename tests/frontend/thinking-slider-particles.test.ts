@@ -5,18 +5,6 @@ import { createThinkingSlider, type ThinkingSliderHandle } from '../../src/lib/t
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
-/**
- * 粒子是否真的画出来。
- *
- * 这类问题 jsdom 默认抓不到：没有 canvas 实现时 `getContext` 抛错、`getBoundingClientRect`
- * 恒为 0，代码看起来「正常运行」，但真实浏览器里一个像素都没画。
- *
- * 真实故障：滑杆在 append 到弹层之前就调用了 `startFlow()`，那一刻轨道尺寸是 0。
- * 旧实现仍然排了一帧 rAF，该帧里 `knobX = 0` 使续跑条件 `knobX > 6` 为假，
- * 循环就此永久停止且再无恢复机会——现象就是用户看到的「完全没有粒子」。
- * 现在改为等 ResizeObserver 报告真实尺寸后才启动，这些用例锁定该行为。
- */
-
 type Stats = { arcs: number; fills: number; cleared: number }
 
 let stats: Stats
@@ -79,7 +67,6 @@ function runDrawFrames(count: number) {
     const callback = rafQueue.shift()!
     const before = stats.cleared
     callback(performance.now())
-    // 绘制帧一定会 clearRect；instant 回调不会。
     if (stats.cleared > before) executed += 1
   }
 }
@@ -108,9 +95,6 @@ describe('thinking slider particles', () => {
   it('does not paint anything before the track has a size', () => {
     mount('xhigh')
 
-    // 尺寸为 0 时不排绘制帧，避免"排一帧 → 条件不成立 → 永久停摆"。
-    // （`renderValue(true)` 会排一个翻转数值的收尾回调，那不是绘制帧，
-    //  所以这里按「有没有 clearRect」判断，而不是按队列长度。）
     runDrawFrames(3)
     expect(stats.arcs).toBe(0)
     expect(stats.cleared).toBe(0)

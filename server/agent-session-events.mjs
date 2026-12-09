@@ -1,8 +1,3 @@
-// agent-manager 模块拆分（agent-manager-module-split）共享事件核心：
-// 会话事件发射/分帧转换、上下文用量估算与消息构造 helper 从 agent-manager.mjs
-// 逐字符搬移至此；agent-manager.mjs 继续作为 facade re-export 公共符号，
-// 消费方零改动。公共 API 与注释语义保持不变。
-
 import { EventEmitter } from 'node:events'
 import { mergeQuickForgeTiming } from './tool-wiring.mjs'
 import { estimateSessionContextUsage } from './auto-compaction.mjs'
@@ -131,9 +126,6 @@ function emitSessionEvent(session, event) {
   agentEvents.emit('agent_event', { sessionId: session.sessionId, ...wireEvent })
 }
 
-// SSE 帧流水日志（thinking→final-reply 丢失取证）：只记关键帧，跳过高频
-// message_update 流式帧。每行：会话短 id + 帧类型 + 决定性统计，用于对照
-// 「服务端发了什么」与「前端收到什么」（前端断帧时此日志仍完整）。
 const SSE_FRAME_LOG_TYPES = new Set(['message_end', 'agent_end', 'messages_replaced', 'state', 'tool_execution_end', 'turn_end'])
 
 function logSseFrame(session, wireEvent) {

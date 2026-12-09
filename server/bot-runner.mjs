@@ -20,22 +20,8 @@ import {
   patchBotRecord,
 } from './bots.mjs'
 
-// ---------------------------------------------------------------------------
-// Bot 心跳
-//
-// 与「定时任务」的区别：
-//   1. 唤醒同一个会话，不新建。这就是「一个 bot 只有一条会话」。
-//   2. 没有信号就不叫醒模型 —— 闲着的班次只在记录里记一笔，
-//      不往对话里写任何东西，否则一天几十条「我醒了」会把会话淹掉。
-// ---------------------------------------------------------------------------
-
 export const BOT_CHECK_INTERVAL_MS = 30 * 1000
 
-// ---------------------------------------------------------------------------
-// [报告] 首行契约：心跳轮回复的首行以 [报告] 开头才算有事要通知用户。
-// 这是服务端发 bot_heartbeat_notification 的唯一依据；无标记、idle 跳、
-// 心跳自身报错都不发。
-// ---------------------------------------------------------------------------
 export const BOT_HEARTBEAT_REPORT_PREFIX = '[报告]'
 
 const BOT_HEARTBEAT_WATCH_TIMEOUT_MS = 60 * 60 * 1000
@@ -116,9 +102,6 @@ export async function heartbeatInstruction(bot) {
     '',
     '你的两份东西都可以自己改：操作模板 .bot/heartbeat.md（你每次醒来怎么干活）、记忆 MEMORY.md（你是谁、在做什么）。觉得不好用就改，改完下一跳生效——改它们本身就是自我进化的一部分。',
     '',
-    // 调研也算项目活：读代码、查调用链、跑测试一样要把人放进项目目录，留在本会话
-    // 做就只剩 run_command（绕沙箱）和 run_subagent（工作目录在 bot 自己这儿）两条路。
-    // 必须带 --project：不带时 spawn 落在 bot 自己的项目里，子会话读不到用户项目的文件。
     '用户的项目的活，你负责发现、拆解、派活、验收：调研和实现都不在本会话里做——读代码、查调用链、跑测试都算项目活，用 quickforge-api 的 spawn 派给绑定该项目的子会话，必须带 --project <项目 id>（不带就落在你自己的目录，读不到项目文件）；派活时把规矩带过去（留痕、不 commit、回报结果），用 show / messages 收结果再验收。',
     '',
     body,
@@ -151,12 +134,8 @@ export async function runBotHeartbeat(bot, options = {}) {
   if (running.has(bot.id)) {
     return { woke: false, reason: 'already-waking' }
   }
-  // 补播种（幂等）：存量的 bot 建于模板化之前，目录里还没有 .bot/heartbeat.md；
-  // ensureBotWorkspace 只在文件缺失时写，不会覆盖它已有的演化。
   await ensureBotWorkspace(bot).catch(() => {})
   if (!bot?.sessionId || !(await sessionExists(bot.sessionId))) {
-    // 会话可能在上次创建时没建起来（比如当时没配模型）。这里补一次，
-    // 补不上就当作这一班没醒，不写错误进记录。
     try {
       bot = await ensureBotSession(bot)
     } catch (error) {
@@ -168,12 +147,9 @@ export async function runBotHeartbeat(bot, options = {}) {
     return { woke: false, reason: 'no-session' }
   }
   if (isSessionFileRollbackBusy(bot.sessionId)) {
-    // 你正在跟它说话，或者上一班还没结束：这一班直接跳过，不排队、不抢占上下文。
     return markIdle(bot, 'busy')
   }
 
-  // 到点必醒（alwaysWake）：用户明确选择跳过判活、每一跳都真醒（每次都会花模型调用），
-  // 所以这里和手动触发走同一条路；默认关闭，走原来的 inspectBotWork 判活。
   if (!options.manual && bot?.heartbeat?.alwaysWake !== true) {
     const work = await inspectBotWork(bot)
     if (!work.hasWork) return markIdle(bot, work.reason)
@@ -182,9 +158,6 @@ export async function runBotHeartbeat(bot, options = {}) {
   running.add(bot.id)
   try {
     const startedAt = new Date().toISOString()
-    // 走普通 prompt 通道，落库后 role 就是 user。带上 details 标记，前端才分得清
-    // 「它自己醒的」和「用户说的」——不然一打开会话就是一串用户没说过的话。
-    // watcher 必须在 runPrompt 之前挂好，避免极快收跳的竞态。
     watchBotHeartbeatReport(bot, bot.sessionId, `${bot.id}:${startedAt}`)
     await runPrompt(bot.sessionId, {
       role: 'user',
@@ -204,7 +177,6 @@ export async function runBotHeartbeat(bot, options = {}) {
     logger.info(`Bot heartbeat woke ${bot.name} (${bot.id})`, { manual: Boolean(options.manual) })
     return { woke: true, reason: options.manual ? 'manual' : 'signal', nextRunAt: heartbeat.nextRunAt }
   } catch (error) {
-    // 409（会话正在生成）是正常的抢跑，不算失败，也不该把错误写进记录。
     const code = error?.statusCode === 409 || error?.errorCode === 'GENERATION_ALREADY_RUNNING'
     const heartbeat = {
       ...bot.heartbeat,

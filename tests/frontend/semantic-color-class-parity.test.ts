@@ -3,19 +3,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-/**
- * 语义色透明度类 ⇄ 旧产物渲染能力 护栏。
- *
- * 背景：QuickForge 的语义色（`--color-*`）来自设计 token 映射，旧版本由 pi-web-ui 的
- * 预构建 CSS 提供，只有固定数量的半透明档位真的被生成。若源码用了旧产物里不存在的
- * `/NN` 档位，就会出现「同一份源码在旧 / 新构建下浓淡不一致」的静默回归（用户反馈的
- * 「文字变淡」即由此而来）。
- *
- * 白名单来源：旧产物 `package-dist/dist/assets/index-B1G0LqYR.css`（v2.1.0 构建时
- * pi-web-ui 预构建 CSS 自带、且实际参与渲染的 78 个语义色工具类，含变体前缀）。
- * 新增用法必须落在白名单内；需要半透明时改用白名单里已有的档位，或使用
- * `*-[color-mix(in_oklab,var(--x)_NN%,transparent)]` 这类旧产物已支持的任意值写法。
- */
 const ALIVE_SEMANTIC_COLOR_CLASSES = [
   '[&>svg]:text-destructive',
   '[&>svg]:text-foreground',
@@ -99,7 +86,6 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
 
 const ALIVE = new Set<string>(ALIVE_SEMANTIC_COLOR_CLASSES)
 
-/** 语义色 token（长 token 在前，避免 `muted-foreground` 被 `muted` 抢先匹配）。 */
 const SEMANTIC_COLOR_TOKENS = [
   'sidebar-foreground',
   'sidebar',
@@ -146,11 +132,6 @@ const COLOR_UTILITIES = [
 const SRC_ROOT = fileURLToPath(new URL('../../src', import.meta.url))
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.css'])
 
-/**
- * 匹配「带 `/NN` 透明度修饰的语义色工具类」，含 Tailwind 变体前缀
- * （`hover:` / `focus-visible:` / `[&>svg]:` / `data-[state=checked]:` …）与 CSS 里的
- * 转义写法（`.dark\:bg-input\/30`）。非语义色（`bg-black/50`）与尺寸分数（`w-1/2`）不匹配。
- */
 const SEMANTIC_COLOR_OPACITY_PATTERN = new RegExp(
   "(?:^|[\\s\"'`().,])" +
     "((?:[A-Za-z0-9\\-\\[\\]&>.*=_,'@!\\\\]+:)*" +
@@ -201,7 +182,6 @@ describe('semantic color opacity class parity with legacy build', () => {
   })
 
   it('扫描器覆盖全部语义色工具类用法（防静默失效）', () => {
-    // 这些用法在旧产物中真实存在，扫描器必须能识别，否则上面的断言会假通过。
     for (const sentinel of ['bg-destructive/10', 'bg-primary/10', 'bg-background/95', 'text-muted-foreground/50']) {
       expect(scan.classes.has(sentinel)).toBe(true)
     }

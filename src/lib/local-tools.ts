@@ -22,9 +22,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
 
-// MCP 渲染器先到先得：getLocalWorkspaceTools 随每次状态同步重复调用，Set
-// 去重避免重建渲染器实例；已注册工具的 label 不随后续元数据刷新（有意与
-// registerToolRenderer 的“同名覆盖”语义不同），页面刷新后才会取新 label。
 const registeredMcpToolRenderers = new Set<string>()
 
 function registerMcpToolRenderers(tools: unknown[]) {
@@ -59,7 +56,6 @@ export function ensureMcpToolRendererRegistered(toolName: string): boolean {
   return true
 }
 
-// Register renderers at import time
 for (const [name, label] of [
   ['manage_global_memory', 'manageGlobalMemory'],
   ['read_file', 'readFile'],

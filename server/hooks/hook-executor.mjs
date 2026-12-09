@@ -69,9 +69,6 @@ function executeCommandHook(hook, ctx, record, startedAtMs) {
 
     const timer = setTimeout(() => {
       timedOut = true
-      // terminateProcessTree escalates SIGTERM→SIGKILL (taskkill /T on
-      // Windows) and always settles, so even a wedged child cannot leave the
-      // promise dangling forever.
       terminateProcessTree(child)
         .catch(() => {})
         .then(() => settle())

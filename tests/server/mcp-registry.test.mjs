@@ -237,11 +237,9 @@ describe('MCP registry lifecycle', () => {
   })
 
   it('returns a cached snapshot immediately when waitForConnections is false, then converges in the background', async () => {
-    // Date is faked here so the 30s error retry cooldown can elapse deterministically.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const registry = await import('../../server/mcp/registry.mjs')
 
-    // Seed an error connection past its retry cooldown.
     mocks.connectBehavior = 'pending'
     const seed = registry.refreshMcpConnections()
     await vi.advanceTimersByTimeAsync(15_000)
@@ -251,7 +249,6 @@ describe('MCP registry lifecycle', () => {
     ])
     await vi.advanceTimersByTimeAsync(30_000)
 
-    // Snapshot mode returns immediately without waiting for the retry connect.
     mocks.connectBehavior = 'controlled'
     const snapshot = await registry.createMcpToolDefinitions({ waitForConnections: false })
     expect(snapshot).toEqual([])
@@ -259,7 +256,6 @@ describe('MCP registry lifecycle', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.connectControls.has('mock-mcp-demo')).toBe(true)
 
-    // The fire-and-forget background refresh completes and exposes the tool.
     mocks.connectControls.get('mock-mcp-demo').resolve()
     await vi.advanceTimersByTimeAsync(0)
     await expect(registry.getMcpStatus()).resolves.toEqual([
@@ -275,7 +271,6 @@ describe('MCP registry lifecycle', () => {
     await registry.refreshMcpConnections()
     expect(mocks.clients).toHaveLength(1)
 
-    // Simulate a server-side transport close (no error status).
     mocks.transports[0].onclose()
     await expect(registry.getMcpStatus()).resolves.toEqual([
       expect.objectContaining({ name: 'demo', status: 'disconnected' }),

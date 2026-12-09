@@ -1,17 +1,3 @@
-/**
- * Decoration scheduling subsystem for `ChatPanelHost`.
- *
- * Owns everything that decides *when* a decoration pass runs: the rAF
- * scheduler, the single-flight guard, the MutationObserver over the message
- * area, the streaming fast path, the process-handoff double pass, and the
- * observer-suppression window that keeps decoration's own DOM writes from
- * feeding back into the observer.
- *
- * It is a plain setup function (no React hooks): the host calls it once per
- * main effect and disposes it from the effect cleanup, so the host's effect
- * count and ordering stay unchanged.
- */
-
 import { logger } from '@/lib/logger'
 import { recordFirstDecorateTiming } from '@/lib/session-open-timing'
 import { isInsideHiddenView } from '@/lib/session-view-activity'
@@ -21,9 +7,7 @@ export type DecoratePipelineDeps = {
   panel: HTMLElement
   host: HTMLElement
   sessionId: string
-  /** Full decoration body (messages, editor, approvals, scroll). */
   decorate: () => void
-  /** Streaming fast path: process folding + scroll-button threshold. */
   decorateStreaming: () => void
   decorateFnRef: { current: (() => void) | null }
   decorateInFlightRef: { current: boolean }
@@ -36,12 +20,9 @@ export type DecoratePipelineDeps = {
 export type DecoratePipeline = {
   schedule: (mode?: ChatDecorateMode) => void
   runDecorate: () => void
-  /** A new run started / a new assistant message began: void the pending handoff generation. */
   resetProcessHandoff: () => void
   scheduleToolInterfaceUpdate: (mode?: ChatDecorateMode) => void
-  /** Two-frame re-fold around the end of an assistant message. */
   scheduleProcessHandoff: () => void
-  /** Called from panel initialization, once the surface should be observed. */
   startObserver: () => MutationObserver
   cleanup: () => void
 }
@@ -63,18 +44,7 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
 
   const runDecorate = () => {
     if (deps.isDisposed()) return
-    // A kept (hidden) view must not decorate: its layout box is `display:none`,
-    // so every `getBoundingClientRect`/`offsetHeight` it reads is 0 and the
-    // results it would write back (compact class, fold state, scroll position)
-    // are meaningless. It also has no user to serve. Decoration resumes from
-    // the activity subscription in the host when the view becomes visible again.
-    // Judged from the DOM rather than the activity signal: the signal is
-    // published in a layout effect, so on the commit that reveals this view the
-    // signal may still name the previous one and the first (authoritative) pass
-    // would be skipped.
     if (isInsideHiddenView(host)) return
-    // Single-flight: `decorate` moves nodes around, so a nested pass must not
-    // interleave with the one that owns the DOM (same guard as SubagentTrace).
     if (deps.decorateInFlightRef.current) return
     deps.decorateInFlightRef.current = true
     suppressObserverMutations = true
@@ -84,8 +54,6 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
     } finally {
       clearObserverSuppression()
       deps.decorateInFlightRef.current = false
-      // 第一轮装饰在 ready 之后才跑（它在 `scheduleAfterPaint` 之后由 rAF 触发），
-      // 但它决定按钮/折叠何时可用，属于用户感知成本，单独记一次。
       recordFirstDecorateTiming(deps.sessionId, performance.now() - decorateStartedAt)
     }
   }
@@ -119,7 +87,6 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
     (handle) => window.cancelAnimationFrame(handle),
   )
   const scheduleDecorate = decorateScheduler.schedule
-  // Expose for the decoration trigger effect
   deps.decorateFnRef.current = runDecorate
 
   const scheduleToolInterfaceUpdate = (mode: ChatDecorateMode = 'full') => {
@@ -129,12 +96,6 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
       toolUpdateScheduled = false
       if (deps.isDisposed()) return
       deps.syncProcessStreamingState()
-      // The React surface re-renders from agent snapshots on its own; the
-      // rAF gives that commit time to land before decoration re-aligns.
-      //
-      // 走同一个 scheduler，而不是在这里直接 `runDecorate()`：旧实现先同步跑
-      // 一遍 full pass，调用方再 `scheduleDecorate()` 排一遍，同一次工具事件
-      // 在一帧里做了两遍完整装饰（querySelectorAll + 折叠对账 + 强制布局）。
       scheduleDecorate(mode)
       if (deps.isScrollFollowing()) deps.scheduleScrollToBottom()
     })
@@ -191,8 +152,6 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
   const startObserver = () => {
     const observer = new MutationObserver((records) => {
       if (suppressObserverMutations) return
-      // `added`/`removed` cover nodes re-parented by process folding (the group
-      // itself may be the added node while the original parent is gone).
       const relevant = records.some((record) => isMessageAreaNode(record.target)
         || Array.from(record.addedNodes).some(isMessageAreaNode)
         || Array.from(record.removedNodes).some(isMessageAreaNode))

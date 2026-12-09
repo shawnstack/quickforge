@@ -1,11 +1,3 @@
-/**
- * User-facing goal actions — handleGoalAction and the private action table
- * (confirm/pause/resume/extend/cancel/revise/accept), clearTerminalGoal, the
- * approval/ask/abort notification hooks and stopGoalForSession. Shared
- * waiters state is reached only through goal-waiters accessors. Carved
- * verbatim from agent-goal-runner.mjs (zero behavior change).
- */
-
 import { runtimePendingToolCalls } from './agent-session-events.mjs'
 import { getPendingApprovalForSession } from './approval-store.mjs'
 import { getPendingAskForSession } from './ask-store.mjs'
@@ -16,7 +8,6 @@ import { clearGoalTermination, goalStats, goalTerminationIntent, isGoalModeAvail
 import { deleteDurableTerminalGoal, getGoalCompletionWaiterSet, markGoalSessionStopped } from './goal-waiters.mjs'
 import { assertGoalBudget } from './goal-budget.mjs'
 import { commitGoal, scheduleGoalContinuation } from './goal-run-orchestration.mjs'
-
 
 // ---------------------------------------------------------------------------
 // User actions
@@ -86,7 +77,6 @@ async function extendResumeGoal(session, options) {
     if (!goalState.goalBudgetExhausted(goal).exhausted) {
       throw requestError('Goal budget is not exhausted. Use resume instead.', 409, 'GOAL_BUDGET_NOT_EXHAUSTED')
     }
-    // Each extension adds one full settings-configured tranche (default budget).
     const extendBy = await resolveGoalMaxIterations()
     const budget = { ...goal.budget }
     if (goal.usage.iterations >= budget.maxIterations) budget.maxIterations += extendBy
@@ -110,8 +100,6 @@ async function confirmGoal(session, goal) {
   }
   assertQuiescent(session)
   await withSessionGoalAdmission(session, async () => {
-    // Re-check under the session lock: a concurrent action may have moved the
-    // goal (or cancelled it) while we waited for admission.
     if (!goalState.goalCanConfirm(session.goal?.status)) {
       throw requestError(`Cannot confirm a goal in status ${session.goal?.status ?? goal.status}.`, 409, 'GOAL_ACTION_INVALID')
     }
@@ -154,8 +142,6 @@ async function resumeGoal(session, goal) {
   assertQuiescent(session)
   const budget = goalState.goalBudgetExhausted(withUnlimitedTime(goal))
   if (budget.exhausted) {
-    // Resuming would burn the next round and immediately pause again. The
-    // accumulated usage is never reset (revise must not bypass the budget).
     throw requestError(
       `Goal budget exhausted (${budget.reason}). ${GOAL_BUDGET_HINT}`,
       409,
@@ -208,19 +194,10 @@ async function cancelGoal(session, goal) {
   const previousIntent = goalTerminationIntent(session)
   const previousGeneration = session.goalAbortGeneration || 0
   stats.pauseRequested = true
-  // Record the terminal intent before committing so an in-flight settlement
-  // (abort or run-end) can observe it and is refused from overwriting the
-  // cancelled state with paused/running. The generation bump also makes that
-  // settlement skip its continuation.
   markGoalTermination(session, 'cancel')
-  // Fail closed: the run/watchdog are only torn down after the cancelled state
-  // is durable. If the persist fails the goal stays active with its live run,
-  // and the user can simply retry cancel instead of being stuck.
   try {
     await commitGoal(session, goalState.setGoalStatus(goal, 'cancelled'), { revertOnFailure: true })
   } catch (error) {
-    // Roll the intent back: the goal is still active and must keep running, so a
-    // later settlement must not treat this as a user termination.
     session.goalTerminationKind = previousIntent
     session.goalAbortGeneration = previousGeneration
     stats.pauseRequested = previousPauseRequested
@@ -256,7 +233,6 @@ async function reviseGoal(session, goal, objective) {
     const revised = withUnlimitedTime(session.goal)
     assertGoalBudget(revised)
     resetGoalStats(session)
-    // Replanning is read-only; cumulative iteration usage is preserved.
     await commitGoal(session, goalState.resetGoalPlan(revised, text), { revertOnFailure: true })
   })
   resetGoalToolEvidence(session)
@@ -337,9 +313,6 @@ export async function notifyGoalAbort(session) {
   const settling = Boolean(session.goalRunSettling)
   if (!hadRun && !pendingContinuation && !settling) return
   goalStats(session).pauseRequested = true
-  // Record the abort intent and bump the generation so a settlement already
-  // awaiting its final persist can observe the abort, refuse to schedule the
-  // next round, and settle with a truthful `user_aborted` blocker.
   markGoalTermination(session, 'abort')
   if (settling) return
   if (hadRun) {
@@ -347,8 +320,6 @@ export async function notifyGoalAbort(session) {
     await commitGoal(session, goalState.setGoalStatus(goal, 'pausing'))
     return
   }
-  // No run to settle: go straight to paused so the pending continuation cannot
-  // start a new round.
   session.goalContinuationPending = false
   await commitGoal(session, goalState.setGoalStatus(goal, 'paused', { blocker: 'user_aborted' }))
 }

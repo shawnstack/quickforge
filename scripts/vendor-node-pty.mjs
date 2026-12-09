@@ -1,12 +1,3 @@
-// Syncs the minimal node-pty runtime into vendor/node-pty:
-//   lib/*.js      (runtime only, no tests / sourcemaps)
-//   prebuilds/**  (all bundled platforms, no .pdb debug symbols)
-//   LICENSE       (upstream MIT)
-//
-// vendor/node-pty/licenses/ holds third-party license texts that upstream does
-// not ship in the npm tarball (winpty / conpty) and is preserved as-is.
-// Regenerate after bumping the node-pty devDependency:
-//   npm install && node scripts/vendor-node-pty.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -61,9 +52,6 @@ const lib = copyTree(path.join(sourceDir, 'lib'), path.join(vendorDir, 'lib'), (
 const prebuilds = copyTree(prebuildsDir, path.join(vendorDir, 'prebuilds'), (entry) =>
   !entry.name.endsWith('.pdb'))
 
-// On macOS node-pty posix_spawns the spawn-helper binary directly; it must keep
-// the executable bit. Best-effort (a no-op for exec bits when run on Windows,
-// where the runtime self-heal in terminal-manager covers npm-installed copies).
 for (const platform of platforms) {
   if (!platform.startsWith('darwin-')) continue
   const helper = path.join(vendorDir, 'prebuilds', platform, 'spawn-helper')
@@ -75,9 +63,6 @@ for (const platform of platforms) {
 }
 fs.copyFileSync(path.join(sourceDir, 'LICENSE'), path.join(vendorDir, 'LICENSE'))
 
-// The repo package.json sets "type": "module" while node-pty's lib is CommonJS;
-// this marker restores CJS resolution for everything under vendor/node-pty.
-// It travels as a plain file inside our npm tarball and declares no dependency.
 fs.writeFileSync(path.join(vendorDir, 'package.json'), JSON.stringify({
   type: 'commonjs',
   private: true,

@@ -1,7 +1,3 @@
-// network-proxy.mjs 的纯函数（normalize/validate）已由 network-proxy.test.mjs 覆盖；
-// 本文件覆盖状态机部分：initialize/get/update/refresh/status 与 fetch 补丁。
-// 通过 registerHostNetworkRuntime 注入 mock 运行时，避免触碰真实 undici
-// dispatcher 与 @vscode/os-proxy-resolver 原生系统代理解析。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../server/storage.mjs', () => ({
@@ -63,7 +59,6 @@ describe('network proxy runtime state', () => {
     expect(result.status.configuredMode).toBe('manual')
     expect(result.status.effectiveMode).toBe('manual')
 
-    // 幂等：二次初始化不再读取配置或应用
     await mod.initializeNetworkProxy()
     expect(runtime.apply).toHaveBeenCalledTimes(1)
   })
@@ -125,7 +120,6 @@ describe('network proxy runtime state', () => {
 
     await expect(mod.updateNetworkProxyConfig({ mode: 'direct' })).rejects.toThrow('disk full')
 
-    // 应用序列：初始 manual → 更新 direct → 持久化失败回滚 manual
     expect(runtime.apply.mock.calls.map((call) => call[0])).toEqual([
       { mode: 'manual', proxyUrl: 'http://127.0.0.1:7890' },
       { mode: 'direct', proxyUrl: '' },

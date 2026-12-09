@@ -36,14 +36,11 @@
   transition: border-color var(--quickforge-dur-fast) var(--quickforge-ease-out), background var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
-/* 整行可点（状态词与目标各自是按钮），hover 只提示「这里能点」。 */
 .quickforge-goal-strip:hover {
   border-color: color-mix(in oklab, var(--border) 40%, var(--muted-foreground) 22%);
   background: color-mix(in oklab, var(--background) 90%, var(--muted));
 }
 
-/* stateTone → 一个颜色变量。working 是默认（蓝），attention/blocked 是琥珀，
-   idle 走中性灰，success 走完成绿，danger 走 destructive。 */
 .quickforge-goal-strip[data-tone="working"] { --quickforge-goal-tone: #3478d4; }
 .quickforge-goal-strip[data-tone="attention"] { --quickforge-goal-tone: #c2740b; }
 .quickforge-goal-strip[data-tone="blocked"] { --quickforge-goal-tone: #c2740b; }
@@ -51,7 +48,6 @@
 .quickforge-goal-strip[data-tone="success"] { --quickforge-goal-tone: rgb(4 143 101); }
 .quickforge-goal-strip[data-tone="danger"] { --quickforge-goal-tone: var(--destructive); }
 
-/* goal 身份图标：恒定靶心、中性灰。绝不换成状态字形——状态由旁边的词表达。 */
 .quickforge-goal-strip-icon {
   display: inline-flex;
   width: 0.875rem;
@@ -70,8 +66,6 @@
   stroke-linejoin: round;
 }
 
-/* 6px 呼吸点：与 3px 的验收分段条同一粗细档位，不和 16px 图标抢重量。
-   它是条带上唯一的「活着」信号——不再另配旋转弧，同一个事实不画两遍。 */
 .quickforge-goal-strip-dot {
   width: 0.375rem;
   height: 0.375rem;
@@ -94,8 +88,6 @@
   50% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--quickforge-goal-tone) 4%, transparent); }
 }
 
-/* 状态词：5 个用户可见状态（13 个服务器状态已收敛），是这一行唯一的强调色文字。
-   它是按钮（点开 Inspector），但外观必须是文字，不能看起来像按钮。 */
 .quickforge-goal-strip-label {
   flex: 0 0 auto;
   padding: 0;
@@ -118,7 +110,6 @@
   border-radius: 3px;
 }
 
-/* 目标：整行唯一可伸缩的元素，单行截断。暂停态整体降一档色，读起来"不活跃"。 */
 .quickforge-goal-strip-objective {
   min-width: 0;
   flex: 1 1 auto;
@@ -174,7 +165,6 @@
   white-space: nowrap;
 }
 
-/* 验收进度：分段条 + 2/3。窄屏先退成纯数字、再窄整组隐藏。 */
 .quickforge-goal-strip-progress {
   display: inline-flex;
   flex: 0 0 auto;
@@ -198,8 +188,6 @@
 .quickforge-goal-strip-seg[data-status="passed"] { background: var(--workflow-done); }
 .quickforge-goal-strip-seg[data-status="failed"] { background: color-mix(in oklab, var(--destructive) 55%, transparent); }
 
-/* 「已耗尽」chip：固定警示色，不吃 tone —— 预算耗尽时 phase 仍是 active，
-   吃 tone 就会变成蓝色的"状态装饰"，警示读不出来。 */
 .quickforge-goal-strip-chip {
   --quickforge-goal-chip: #c2740b;
   padding: 0 0.3125rem;
@@ -211,7 +199,6 @@
   white-space: nowrap;
 }
 
-/* 唯一主操作：纯图标（文字进 aria-label / title）。24px 命中区，实心 tone。 */
 .quickforge-goal-strip-primary {
   display: inline-flex;
   width: 1.5rem;
@@ -248,7 +235,6 @@
 
 .quickforge-goal-strip-primary:disabled { cursor: not-allowed; opacity: 0.45; }
 
-/* 图标按钮：⋯ 与编辑态的保存/取消。 */
 .quickforge-goal-strip-action {
   display: inline-flex;
   width: 1.5rem;
@@ -287,7 +273,6 @@
 
 .quickforge-goal-strip-action:disabled { cursor: not-allowed; opacity: 0.45; }
 
-/* 「⋯」菜单：锚定在条带上缘向上生长（下方是输入框，不能压住）。 */
 .quickforge-goal-strip-menu {
   position: absolute;
   right: 0.375rem;
@@ -309,7 +294,6 @@
   to { opacity: 1; transform: none; }
 }
 
-/* 单行不再打印的阶段说明（轮次 / 用时 / 状态细节）：只读，不是控件。 */
 .quickforge-goal-strip-menu-meta {
   margin: 0 0 0.1875rem;
   padding: 0.25rem 0.5rem 0.3125rem;
@@ -357,12 +341,10 @@
   stroke-width: 2;
 }
 
-/* 危险动作默认不红，只在 hover 时变红（DESIGN_LANGUAGE 危险色约定）。 */
 .quickforge-goal-strip-menu-item--danger:hover:not(:disabled) { color: var(--destructive); }
 
 .quickforge-goal-strip-menu-item:disabled { cursor: not-allowed; opacity: 0.45; }
 
-/* 清除确认：锚定 popover，不改变条带布局。 */
 .quickforge-goal-strip-confirm-pop {
   position: absolute;
   right: 0.375rem;
@@ -404,8 +386,6 @@
   color: var(--destructive);
 }
 
-/* 窄屏：验收分段条先退成纯数字（.prog 只剩 count），再窄整组隐藏。
-   目标是唯一可伸缩的元素，永远不隐藏。 */
 @media (max-width: 560px) {
   .quickforge-goal-strip-segs { display: none; }
 }
@@ -424,7 +404,6 @@
   .quickforge-goal-strip-confirm-pop { animation: none; }
 }
 
-/* 「去处理」的高亮：条带滚动到对话里的审批/提问卡时，短暂描边把它指出来。 */
 .quickforge-approval-card[data-goal-attention="true"],
 .quickforge-ask-card[data-goal-attention="true"] {
   outline: 2px solid color-mix(in oklab, var(--ring) 55%, transparent);
@@ -436,23 +415,13 @@
    mono scope chip、blocker 警示条。quickforge-goal-report-tool 仅作标记 class
    （模板契约与测试锚点），不承载卡片样式。 */
 .quickforge-goal-report-tool-body {
-  /* 展开内容框：复用 React 代码块的框配方（border + rounded-lg，见
-     surface/CodeBlock.tsx 与 tool-renderers/shared.tsx#renderCodeBlock 的
-     `qf-code-block` 框），
-     无背景无阴影；details 收起时内容隐藏，框仅点开后可见。 */
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0.625rem 0.875rem;
-  /* Goal 工具展开结果与普通工具正文统一为消息字号 ×0.8。 */
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8);
   line-height: 1.5;
 }
 
-/* 计划工具卡（goal_report / todo_write）body 内节标签沿用 text-xs utility 类，
-   此处以 unlayered 规则覆盖其字号，统一收敛到消息字号基准 ×0.8
-   （13px 下 9.75px → 10.4px，越过 10px 可读下限）。summary 行内的状态/耗时
-   text-xs 不在 body 容器内，不受影响。unlayered 覆盖 utility 遵循文件末尾记录的惯例。
-   设计稿：goal 计划工具卡 body 字号对齐（S02）。 */
 .quickforge-goal-report-tool-body .text-xs,
 .quickforge-todo-history-tool > div .text-xs {
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8);
@@ -516,13 +485,6 @@ html.dark .quickforge-goal-report-criterion[data-status="passed"] .quickforge-go
   padding: 0.25rem 0.625rem;
 }
 
-/* todo_write 工具卡展开体的结构化任务列表（行结构复刻置顶摘要任务小节
-   GitToolsPinnedSummary.tsx:802-809：状态图标 + sr-only 状态 + 任务文本）。
-    列表容器挂 text-xs，由上方 .quickforge-todo-history-tool > div .text-xs 契约
-    跟随消息字号（×0.8）缩放，不引入新字号体系。图标/文字色复用聊天内 todo 胶囊
-    （.quickforge-todo-summary-item--*）的既有配方；hover 仅轻背景
-    （settings 下拉选项已验证的 muted 55% 配方），无位移无边框无阴影。
-    设计稿：todo 工具卡结构化列表（状态图标 + 列表行）。 */
 .quickforge-todo-history-list {
   margin: 0;
   padding: 0;
@@ -532,8 +494,6 @@ html.dark .quickforge-goal-report-criterion[data-status="passed"] .quickforge-go
   gap: 0.125rem;
 }
 
-/* 项数 >5 时限高滚动；历史卡保持紧凑的 7.5rem 基准（composer 上方的
-   .quickforge-todo-summary-list 已迁入悬停浮层，改用更大的 14rem 上限） */
 .quickforge-todo-history-list--scrollable {
   max-height: 7.5rem;
   overflow-y: auto;
@@ -570,13 +530,10 @@ html.dark .quickforge-goal-report-criterion[data-status="passed"] .quickforge-go
   display: block;
 }
 
-/* in_progress：半填充圆 + accent（胶囊 .quickforge-todo-summary-item--in_progress
-   同配方），文字保持正常字重不加粗 */
 .quickforge-todo-history-item--in_progress .quickforge-todo-history-status-icon {
   color: color-mix(in oklab, var(--primary) 78%, var(--foreground));
 }
 
-/* completed：实心勾与置顶摘要 / 胶囊共用 emerald 完成语义，文字弱化 + 删除线 */
 .quickforge-todo-history-item--completed .quickforge-todo-history-status-icon {
   color: rgb(4 143 101);
 }
@@ -597,11 +554,6 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
   text-decoration-thickness: 1px;
 }
 
-/* run_workflow 摘要卡：聊天区只保留一行入口，明细全部在右侧 Workspace Inspector
-   的独立 Tab 里（时间轴 / 阶段 / 日志）。配色复用既有语义：运行中 = 强调色，
-   完成 = done（emerald），失败 = destructive，排队/未开始 = muted。
-   字号跟随消息字号基准，不引入新字号体系。 */
-
 .quickforge-workflow-preparing {
   display: flex;
   align-items: center;
@@ -610,8 +562,6 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
 }
 
-/* 摘要卡是一个整行 button：点击打开/聚焦右侧详情 Tab，不再内联展开。
-   与 subagent 摘要行同一交互范式（整行可点 + 浅背景反馈 + 可访问焦点环）。 */
 .quickforge-workflow-card {
   display: flex;
   align-items: center;
@@ -650,8 +600,6 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
 .quickforge-workflow-title {
   flex: 0 1 auto;
   min-width: 0;
-  /* 吃掉剩余空间：没有跑马灯时把末尾状态/耗时推到右侧（阶段刻度已移除）。
-     有跑马灯时它的 flex-grow 会先吃掉自由空间，auto margin 归零，不影响跑马灯宽度。 */
   margin-right: auto;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -661,8 +609,6 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
   color: color-mix(in oklab, var(--foreground) 88%, transparent);
 }
 
-/* 运行中摘要（跑马灯）：固定单行，占标题与右侧状态之间的剩余宽度；溢出交给
-   ToolMarqueeController 横向滚动，短文本静止，reduced-motion 退化为省略号。 */
 .quickforge-workflow-marquee {
   display: inline-flex;
   flex: 1 1 auto;
@@ -701,18 +647,11 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
   pointer-events: none;
 }
 
-/* 卡片右侧只留状态图标 + 耗时（运行中隐藏）：整行已是 button，点击即可打开
-   Inspector 详情，因此不再渲染「查看详情」入口提示与阶段刻度短条。 */
-
-/* 运行中脉冲：Inspector 概览条的状态 pill 仍在使用（摘要卡的阶段刻度已移除）。 */
 @keyframes quickforge-workflow-tick-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
 
-/* 错误块：无 details 的失败帧（审批拒绝、参数校验失败）仍要在聊天里透出原因。
-   折叠态只留一个错误图标，点击就地展开原文（展开后 40vh 内滚动），
-   避免服务端不截断的长错误铺满消息流。 */
 .quickforge-workflow-error {
   display: flex;
   align-items: flex-start;
@@ -769,4 +708,3 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
     transition: none;
   }
 }
-

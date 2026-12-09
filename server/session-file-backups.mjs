@@ -9,7 +9,6 @@ export const sessionBackupsDir = path.join(cacheDir, 'global', 'session-backups'
 const BACKUP_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000
 let lastSweepAt = 0
-// A failed journal commit must never expose an older trustworthy after in-process.
 const unavailableSessions = new Set()
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // Windows spelling aliases share a key, but a key collision alone is NOT proof
@@ -19,8 +18,6 @@ const pathKey = (value) => process.platform === 'win32' ? path.resolve(value).to
 async function findTargetEntry(entries, absolutePath) {
   const entry = entries.find((candidate) => pathKey(candidate.path) === pathKey(absolutePath))
   if (!entry || entry.path === absolutePath) return entry
-  // Do not merge distinct files (or missing/unverifiable aliases). Reject the
-  // new write instead of introducing two rollback operations for one target.
   await validatePath(entry)
   const [savedReal, targetReal, savedStat, targetStat] = await Promise.all([
     fs.realpath(entry.path), fs.realpath(absolutePath), fs.lstat(entry.path), fs.lstat(absolutePath),
@@ -47,11 +44,7 @@ async function readIndex(sessionId) {
     if (!parsed || !Array.isArray(parsed.entries) || parsed.entries.some((entry) => !entry || typeof entry.path !== 'string')) {
       throw new Error('Invalid backup index')
     }
-    // Includes legacy indexes with Windows spelling aliases. Fail the entire
-    // batch before any mutation rather than risk partial rollback of one entity.
     if (new Set(parsed.entries.map((entry) => pathKey(entry.path))).size !== parsed.entries.length) throw new Error('Duplicate backup paths')
-    // Independent durable intent also survives a failed first index commit or
-    // final cleanup commit. Never treat a leftover marker as a retryable batch.
     try {
       await fs.lstat(path.join(sessionDir(sessionId), 'rollback-intent'))
       parsed.rollbackStarted = true
@@ -147,7 +140,6 @@ function appendWriteVersion(entry, oldContent, meta) {
     toolCallId: typeof meta.toolCallId === 'string' && meta.toolCallId ? meta.toolCallId : null,
     created: !existed,
     beforeHash: existed ? hash(String(oldContent)) : null,
-    // The first version of a fresh entry shares the entry-level blob.
     blobName: existed ? (entry.versions.length === 0 && entry.backupName) || `${randomUUID()}.txt` : null,
     beforeBytes: existed ? Buffer.byteLength(String(oldContent), 'utf8') : 0,
     afterBytes: typeof meta.afterContent === 'string' ? Buffer.byteLength(meta.afterContent, 'utf8') : null,
@@ -172,8 +164,6 @@ export async function backupFileBeforeWrite(sessionId, absolutePath, oldContent,
   if (index.completed) index = { entries: [] }
   let entry = await findTargetEntry(index.entries, absolutePath)
   if (entry?.rollbackState === 'completed') {
-    // A successfully undone item starts a new history at this write's before.
-    // Leave its old blob on disk for TTL recovery, not in the active index.
     index.entries = index.entries.filter((candidate) => candidate !== entry)
     entry = undefined
   }
@@ -189,9 +179,6 @@ export async function backupFileBeforeWrite(sessionId, absolutePath, oldContent,
     else if (!entry.afterHash || !entry.workspaceRoot) entry.unsafeReason ||= 'legacy_backup'
     else if (oldContent == null || hash(String(oldContent)) !== entry.afterHash) entry.unsafeReason ||= 'external_modified'
     if (entry.workspaceReal !== workspaceReal || !entry.realPath || !metadata.realPath || pathKey(entry.realPath) !== pathKey(metadata.realPath)) entry.unsafeReason ||= 'unsafe_path'
-    // Entries written before version chains exist keep working: their
-    // entry-level snapshot becomes an implicit version with a null turnId,
-    // so legacy writes stay invisible to per-turn lookups.
     if (!Array.isArray(entry.versions)) entry.versions = [implicitEntryVersion(entry)]
   } else {
     entry = {
@@ -206,14 +193,9 @@ export async function backupFileBeforeWrite(sessionId, absolutePath, oldContent,
     index.entries.push(entry)
   }
   const version = appendWriteVersion(entry, oldContent, meta)
-  // Entry-local generation prevents ABA (including same-content tool writes),
-  // without invalidating confirmations for unrelated entries.
   entry.generation = randomUUID()
   entry.pending = true
   entry.intendedHash = typeof meta.afterContent === 'string' ? hash(meta.afterContent) : null
-  // Persist intent before the first blob write. A blob failure/crash now leaves
-  // a durable pending entry, even after this process's unavailable set is gone.
-  // writeIndex owns mkdir and its failure guard; never create the blob first.
   try {
     await writeIndex(sessionId, index)
     if (version.blobName) {
@@ -231,9 +213,6 @@ export async function recordFileAfterWrite(sessionId, absolutePath) {
   if (!entry?.pending || !entry.intendedHash) throw new Error('incomplete_write')
   entry.afterHash = entry.intendedHash
   entry.pending = false
-  // The in-flight write is always the newest version (writes are serialized
-  // under the session file lock); legacy entries without a chain keep the
-  // entry-level-only behavior.
   const versions = Array.isArray(entry.versions) ? entry.versions : null
   const lastVersion = versions ? versions[versions.length - 1] : null
   if (lastVersion) lastVersion.afterHash = entry.afterHash
@@ -282,9 +261,6 @@ async function inspectTurnEntry(sessionId, entry, turnIds) {
   file.action = file.created ? 'delete' : 'restore'
   file.beforeBytes = file.created ? 0 : (Number.isFinite(first.beforeBytes) ? first.beforeBytes : null)
   file.afterBytes = Number.isFinite(lastOfTurn.afterBytes) ? lastOfTurn.afterBytes : null
-  // Any write after the group's first matching version that belongs to a run
-  // outside the group (a later turn, or an unattributed write) moved the file
-  // on; restoring here would silently undo work outside this turn.
   if (versions.some((version, index) => index > matches[0] && version && !turnIds.has(version.turnId))) {
     file.reason = 'modified-after-turn'
     return result
@@ -311,8 +287,6 @@ async function inspectTurnEntry(sessionId, entry, turnIds) {
   try {
     result.current = await readCurrent(entry)
   } catch {
-    // Includes externally deleted targets: the disk state can no longer be
-    // proven to match the turn's last write.
     file.reason = 'external-change'
     return result
   }
@@ -361,9 +335,6 @@ async function inspectTurnBatch(sessionId, turnIds, options = {}) {
   if (options.isSessionBusy?.()) reason = 'session_busy'
   else if (unavailableSessions.has(sessionId)) reason = 'backup_unavailable'
   else if (index.rollbackStarted) reason = 'incomplete_write'
-  // Unlike the whole-batch preview an empty file list is a valid answer here:
-  // the turn group simply recorded no journaled writes (frontend prompts
-  // instead).
   const preview = { revision, turnIds: normalized, canRollback: !reason, files, ...(reason ? { reason } : {}) }
   return { index, inspected, preview }
 }
@@ -397,8 +368,6 @@ async function rollbackTurnSelection(sessionId, options = {}) {
     return { ...result, preview }
   }
   if (!selection.allowed) return { ...result, conflicts: selection.conflicts, preview }
-  // Same double-preflight and journal discipline as the batch rollback: stop
-  // on the first error, never compensate, keep completed-item states.
   const checked = await inspectTurnBatch(sessionId, turnIds, options)
   const confirmed = selectTurnRollback(checked)
   if (!confirmed.allowed || confirmed.revision !== selection.revision) {
@@ -422,7 +391,6 @@ async function rollbackTurnSelection(sessionId, options = {}) {
       if (!fresh?.file.safe || fresh.file.revision !== expected.file.revision) throw new Error(fresh?.file.reason || 'batch_changed')
       entry.rollbackState = 'pending'
       await writeIndex(sessionId, index)
-      // Narrow the journal-I/O race window too; no automatic retry after failure.
       const current = await readCurrent(entry)
       if (JSON.stringify(current) !== JSON.stringify(fresh.current)) throw new Error('external_modified')
       if (options.isSessionBusy?.()) throw new Error('session_busy')
@@ -435,8 +403,6 @@ async function rollbackTurnSelection(sessionId, options = {}) {
       await writeIndex(sessionId, index)
       result.rolledBack.push({ path: expected.file.path, action: expected.file.action })
     }
-    // Keep blobs until TTL; the separate intent stays authoritative until the
-    // final cleanup commit also succeeds.
     index.completed = index.entries.every((entry) => entry.rollbackState === 'completed')
     delete index.rollbackStarted
     await writeIndex(sessionId, index)

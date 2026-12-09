@@ -11,8 +11,6 @@ export function handleToolExecutionStart(core: ServerAgentCore, event: Record<st
   if (toolEvent.toolCallId) {
     core.state.messages = upsertToolResult(core.state.messages, toolStartEventWithPartialResult(toolEvent, core.sessionId), true)
     core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, toolEvent.toolCallId])
-    // 工具开始执行意味着对应审批已落定：权威清除审批态（CAS 同
-    // approveToolCall/rejectToolCall，避免误杀期间到达的新审批）。
     const settledApproval = core.state.pendingToolApproval
     if (settledApproval && settledApproval.toolCallId === toolEvent.toolCallId) {
       core.state.pendingToolApproval = null

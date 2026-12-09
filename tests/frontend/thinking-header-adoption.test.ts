@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-// i18n / tool display settings 由调用方注入（与 process-folding.test.ts 同形状）。
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }), { virtual: true })
 vi.mock('@/lib/tool-display-settings', () => ({
   getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'compact', showContextUsage: false }),
@@ -93,9 +92,7 @@ class FakeNode {
   connectedRoot = false
   private html = ''
   private text = ''
-  /** 每次赋值 textContent 都视为销毁重建文本节点（真实 DOM 语义）；幂等断言用它确认文本节点未被替换。 */
   textIdentity: object | null = null
-  /** append/prepend 对子级列表的写入次数；幂等断言用它确认子级未被移动。 */
 
   childListWrites = 0
 
@@ -233,7 +230,6 @@ class FakeNode {
   }
 }
 
-/** 真实 DOM 语义：SVGElement 与 HTMLElement 是兄弟类，互不 instanceof。 */
 class FakeHTMLElement extends FakeNode {}
 class FakeSvgElement extends FakeNode {}
 
@@ -308,7 +304,6 @@ describe('thinking header adoption (React DOM shape)', () => {
   it('fails the guard on a header whose chevron is the <svg> itself', () => {
     const tree = reactThinkingTree()
 
-    // 前提：装饰层只接管已被搬进过程组（进而 .quickforge-process-body）的块。
     expect(tree.thinkingBlock.closest('.quickforge-process-group')).toBe(tree.group)
     expect(tree.chevron instanceof FakeHTMLElement).toBe(false)
 
@@ -332,7 +327,6 @@ describe('thinking header adoption (React DOM shape)', () => {
     expect(chevron).toBe(tree.chevron)
     expect(chevron?.dataset.quickforgeThinkingRole).toBe('chevron')
     expect(chevron?.getAttribute('class')).toBe('quickforge-process-thinking-chevron')
-    // 第四槽位：尾行提示（quickforge-tool-marquee 自定义元素），初始隐藏（无流式 bridge）。
     expect(hint?.dataset.quickforgeThinkingRole).toBe('hint')
     expect(hint?.className).toBe('quickforge-process-thinking-hint')
     expect(hint?.getAttribute('aria-hidden')).toBe('true')
@@ -343,8 +337,6 @@ describe('thinking header adoption (React DOM shape)', () => {
 
     decorateProcessThinkingBlocks(tree.group)
 
-    // 真实 DOM 里 SVGElement.className 是只读的 SVGAnimatedString：接管必须走
-    // setAttribute，而不是把 rotate-90 留在 className 上或直接赋值 className。
     expect(tree.chevron.getAttribute('class')).toBe(
       'quickforge-process-thinking-chevron quickforge-process-thinking-chevron-expanded',
     )
@@ -373,7 +365,6 @@ describe('thinking header adoption (React DOM shape)', () => {
     const labelTextNode = tree.label.textIdentity
     const headerChildListWrites = tree.header.childListWrites
 
-    // 思考段结束：React 重渲染整体重写 label 的 shimmer 类与 chevron 的 rotate-90 形态。
     tree.label.setAttribute('class', 'animate-shimmer bg-gradient-to-r from-muted-foreground via-foreground')
     tree.chevron.setAttribute('class', 'inline-block size-4 transition-transform rotate-90')
 
@@ -383,9 +374,6 @@ describe('thinking header adoption (React DOM shape)', () => {
     expect(tree.chevron.getAttribute('class')).toBe(
       'quickforge-process-thinking-chevron quickforge-process-thinking-chevron-expanded',
     )
-    // 关键：恢复装饰状态只写属性/文案，不得重建文本节点、不得重排子级——移动节点会
-    // 重启子级上正在跑的 CSS 动画（hint 淡入 / 跑马灯滚入），「思考过程结束」那一帧的
-    // 整行抖动正是旧实现的无条件 textContent 重写 + prepend/append 造成的。
     expect(tree.label.textIdentity).toBe(labelTextNode)
     expect(tree.header.childListWrites).toBe(headerChildListWrites)
     expect(tree.header.children.map((child) => child.tagName)).toEqual(['SPAN', 'SPAN', 'SVG', 'QUICKFORGE-TOOL-MARQUEE'])
@@ -400,8 +388,6 @@ describe('thinking header adoption (React DOM shape)', () => {
 
     decorateProcessThinkingBlocks(tree.group)
 
-    // 幂等短路：label 文本节点未被销毁重建（身份引用不变）、header 子级未被
-    // append/prepend 重排 —— 流式期间每帧重跑不再与点击事件派发竞态。
     expect(tree.label.textIdentity).toBe(labelTextNode)
     expect(tree.header.childListWrites).toBe(headerChildListWrites)
     expect(tree.header.children.map((child) => child.tagName)).toEqual(['SPAN', 'SPAN', 'SVG', 'QUICKFORGE-TOOL-MARQUEE'])

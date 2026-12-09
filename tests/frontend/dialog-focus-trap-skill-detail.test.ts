@@ -8,10 +8,6 @@ import type { SkillSummary } from '@/lib/types'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
-/**
- * 调用方回归：技能详情弹窗一直是 aria-modal，但此前只有遮罩点击和关闭按钮能退出。
- * 这条守住两件事：Tab 留在弹窗里、Esc 能关。
- */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 const skill = {

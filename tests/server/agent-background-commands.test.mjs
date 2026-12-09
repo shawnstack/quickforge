@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 后台命令退出通知的分流逻辑：落定 toolResult → 推事件 → 决定这条通知是
-// 立刻开跑（prompt）、塞进当前流（followUp）、还是挂起到 goal 结束。分支多、
-// 每条都影响「模型的下一句话从哪来」，所以逐条锁住。
 const mocks = vi.hoisted(() => ({
   emitSessionEvent: vi.fn(),
   scheduleSessionPersist: vi.fn(),
@@ -82,14 +79,12 @@ describe('deliverBackgroundCommandNotification', () => {
     const settled = session.agent.state.messages[0]
     expect(settled.content).toEqual([{ type: 'text', text: 'exit 0' }])
     expect(settled.details).toMatchObject({ background: false, running: false, toolCallId: 'call-1', exitCode: 0 })
-    // 原有 details 不被覆盖掉。
     expect(settled.details.command).toBe('npm test')
     expect(settled.isError).toBe(false)
 
     const backgroundEvent = mocks.emitSessionEvent.mock.calls[0][1]
     expect(backgroundEvent.type).toBe('background_commands')
     expect(backgroundEvent.messages).toBe(session.agent.state.messages)
-    // 落定过才落盘。
     expect(mocks.scheduleSessionPersist).toHaveBeenCalledWith(session)
   })
 

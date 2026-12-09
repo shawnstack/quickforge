@@ -1,8 +1,3 @@
-/**
- * 屏保配色：从主色派生同族深底与两个邻色，让氛围场的渐变跨越真实不同的色相，
- * 而不是把同一个颜色调亮调暗。暖色数码管白与冷灰文字是固定中性色，不随主色漂移。
- */
-
 export type ScreensaverPalette = {
   accent: string
   companion: string

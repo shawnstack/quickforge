@@ -15,8 +15,6 @@ describe('Electron autostart security structure', () => {
     expect(preloadSource).toContain("ipcRenderer.invoke(AUTOSTART_REQUEST_CHANNEL, { type: 'get-state' })")
     expect(preloadSource).toContain("ipcRenderer.invoke(AUTOSTART_REQUEST_CHANNEL, { type: 'set-enabled', enabled: Boolean(enabled) })")
     expect(preloadSource).not.toContain('ipcRenderer.send(')
-    // 登录项的参数、路径、注册表细节一律留在主进程：preload 出现这些字眼就说明
-    // 「让某个程序开机自启」的能力漏到了页面手上。
     expect(preloadSource).not.toContain('openAtLogin')
     expect(preloadSource).not.toContain('setLoginItemSettings')
     expect(preloadSource).not.toMatch(/exposeInMainWorld\([^,]+,\s*ipcRenderer/)
@@ -29,8 +27,6 @@ describe('Electron autostart security structure', () => {
     expect(handler).toContain('parseAutostartRequest(request)')
     expect(mainSource).toContain('registerDesktopAutostartHandler()')
 
-    // 读写登录项都必须走 contract 的 path/args 推导：无参调用在 Windows 上匹配不到
-    // 带 --hidden 的那一条，开关会点完自己弹回去。
     expect(mainSource).toContain('buildLoginItemQuery({ platform: process.platform')
     expect(mainSource).toContain('buildLoginItemSettings({')
     expect(mainSource).not.toContain('app.getLoginItemSettings()')
@@ -39,7 +35,6 @@ describe('Electron autostart security structure', () => {
     const write = mainFunction('writeAutostartEnabled')
     expect(write).toContain('readAutostartState()')
 
-    // 开发模式的 execPath 是 electron.exe，写进登录项会在开机时拉起一个空壳 Electron。
     expect(mainSource).toContain('isAutostartSupported() && app.isPackaged')
   })
 

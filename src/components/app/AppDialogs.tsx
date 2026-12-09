@@ -9,16 +9,6 @@ import { ToastContainer } from '@/components/ui/toast'
 import type { ProjectInfo } from '@/lib/types'
 import type { SkillsDialogRequest } from '@/stores/ui-store'
 
-// App.tsx 的「对话框层」，按原 JSX 的两处落点拆成两个导出，DOM 顺序与搬出来之前一致：
-//   - AppGitDialogs：主区 div 内（Git 图形 / 提交）
-//   - AppOverlays：StartupSplash 之后（目录选择 / 技能 / 新建 bot / bot 设置 / 分享 / toast）
-// 全部是 props 透传，自身不持有状态、不加条件渲染（开合条件仍由 App.tsx 传进来的状态决定）。
-//
-// 注意：TurnRollbackDialog 与 StartupSplash 故意留在 App.tsx —— 它们被
-// tests/frontend 的源码子串断言钉住，不在这一层里；AppOverlays 排回它们之后，
-// 只为让 DOM 顺序与搬出之前逐字一致。TurnRollbackDialog 是原生 showModal 模态、
-// 层级来自 top layer，与 DOM 顺序无关——这里追求的是结构保真，不是层级。
-
 type GitDialogsProps = {
   graphOpen: boolean
   onGraphOpenChange: (open: boolean) => void

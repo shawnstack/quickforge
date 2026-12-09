@@ -49,8 +49,6 @@ describe('runtime-info', () => {
   it('injects identity variables without mutating the environment it was handed', () => {
     setRuntimeInfo({ host: '0.0.0.0', port: 5176 })
     const baseEnv = { PATH: '/usr/bin' }
-    // Snapshot instead of asserting `undefined`: whoever runs the suite may already be
-    // inside a QuickForge shell, where these names are legitimately set for real.
     const before = {
       sessionId: process.env.QUICKFORGE_SESSION_ID,
       projectId: process.env.QUICKFORGE_PROJECT_ID,
@@ -68,8 +66,6 @@ describe('runtime-info', () => {
       QUICKFORGE_PROJECT_ID: 'project-1',
       QUICKFORGE_WORKSPACE_ROOT: '/tmp/workspace',
     })
-    // The identity belongs to the returned copy: leaking it into the base env or into
-    // process.env would hand a stale session id to every later spawn.
     expect(baseEnv).toEqual({ PATH: '/usr/bin' })
     expect(process.env.QUICKFORGE_SESSION_ID).toBe(before.sessionId)
     expect(process.env.QUICKFORGE_PROJECT_ID).toBe(before.projectId)
@@ -125,16 +121,11 @@ describe('quickforge-api skill', () => {
 
   it('keeps the endpoint surface read/write-safe: the only DELETE is the self-scheduled one', async () => {
     const source = await fs.readFile(scriptPath, 'utf8')
-    // 本机回环即认证：任何多余的 DELETE 都会放大成事故。唯一的例外是「收掉自己
-    // --self-scheduled 排的班」——它必须带 selfScheduledOnly=1，服务端据此只放行
-    // createdBy === 'agent' 的任务，用户建的和存量任务一律 403。所以这里不禁止
-    // DELETE，而是钉死它只能有一处、且必须带那道查询参数。
     expect(source.match(/'DELETE'/g) || []).toHaveLength(1)
     expect(source).toMatch(/selfScheduledOnly=1/)
     for (const forbidden of ['/api/terminal', '/api/backup', '/api/lan-access', '/api/plugins', '/api/mcp', '/access-mode', '/yolo-mode']) {
       expect(source).not.toContain(forbidden)
     }
-    // 给自己发 prompt 必然 409，脚本必须提前拦住。
     expect(source).toContain('GENERATION_ALREADY_RUNNING')
   })
 

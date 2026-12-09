@@ -9,7 +9,6 @@ import {
   type TurnRollbackState,
 } from './file-rollback-state'
 
-/** 轮级预检的冲突原因码 → 文案（未知/空原因保守解释为无法确认安全性）。 */
 const TURN_REASONS: Record<string, AppTextKey> = {
   'modified-after-turn': 'turnRollbackModifiedAfterTurn',
   'external-change': 'turnRollbackExternalChange',

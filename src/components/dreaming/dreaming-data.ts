@@ -1,11 +1,3 @@
-/**
- * Dreaming (memory curator) — transport types and fetchers.
- *
- * Each finished session gets its own agent turn that edits the working-memory
- * folder and, when warranted, promotes something into the experience library. A
- * run is therefore described as "what each session did", and the experience
- * library is what you browse.
- */
 import { t } from '@/lib/i18n'
 
 export type DreamingTrigger = 'schedule' | 'manual'
@@ -30,7 +22,6 @@ export type DreamingSettings = {
 
 export type MemoryScope = 'working' | 'experience'
 
-/** One note the curator created, renamed or retired during a run. */
 export type DreamingAction = {
   kind: 'write' | 'rename' | 'archive'
   scope: MemoryScope
@@ -41,7 +32,6 @@ export type DreamingAction = {
   sessionId?: string
 }
 
-/** What one session's curator turn concluded. */
 export type DreamingSessionResult = {
   ok: boolean
   sessionId: string
@@ -56,10 +46,8 @@ export type DreamingSessionResult = {
 export type DreamingRunOperations = {
   sessions?: DreamingSessionResult[]
   actions?: DreamingAction[]
-  /** Directory of the pre-run copy of both folders, or null on older runs. */
   snapshot?: string | null
   snapshotFiles?: { workingMemory: number; experiences: number } | null
-  /** Set when the run stopped early, e.g. the wall-clock budget ran out. */
   stopped?: string | null
 }
 
@@ -98,21 +86,15 @@ export type DreamingRun = {
   durationMs: number | null
 }
 
-/** One file in the experience library. */
 export type DreamingExperience = {
   name: string
   title: string
-  /** Front matter `description`: when someone should open this file. */
   description: string
-  /** False means the procedure is special to one project and must be adapted. */
   general: boolean
-  /** Marked by the curator as worth turning into an Agent Skill (a human decides). */
   candidateSkill: boolean
   chars: number
   updatedAt: number
-  /** How many times a session opened this file. 0 = never read since tracking started. */
   readCount?: number
-  /** Epoch ms of the last read, or null when it was never opened. */
   lastReadAt?: number | null
 }
 
@@ -124,23 +106,18 @@ export type DreamingModelOption = {
 }
 
 export type DreamingEffectiveModel = {
-  /** "provider/model" of the model a run would use right now, or null. */
   effective: string | null
-  /** explicit = pinned; active = follows the last chat model; catalog = first entry; none = no model. */
   source: 'explicit' | 'active' | 'catalog' | 'none'
   available: DreamingModelOption[]
 }
 
 export type DreamingOverview = {
   settings: DreamingSettings
-  /** Optional because a server older than the model-picker feature omits it;
-   *  the page must degrade to "no model info" instead of crashing. */
   model?: DreamingEffectiveModel
   running: boolean
   nextRunAt: number | null
   lastRun: DreamingRun | null
   counts: { experiences: number; candidateSkills: number; runs: number }
-  /** The generated index, i.e. exactly what every session's system prompt sees. */
   experienceIndex: string
   manual: string
 }

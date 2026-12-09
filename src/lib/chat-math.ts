@@ -1,26 +1,6 @@
 import type { Element, ElementContent, Parent, Root, RootContent } from 'hast'
 import { ContentCache, memoizeContent } from '@/lib/render-cache'
 
-/**
- * Chat math pipeline (KaTeX parity with the removed pi-web-ui marked layer).
- *
- * Three stages, kept in this pure-TS module so they stay unit-testable:
- *
- * 1. `preprocessLatexDelimiters` runs *before* react-markdown: markdown treats
- *    the backslash of `\(`/`\[` as an escape and would eat it, so `\(...\)`
- *    and `\[...\]` are swapped for placeholder tokens (`QFMTHI<hex>` inline /
- *    `QFMTHB<hex>` display) that survive markdown untouched; the LaTeX lives
- *    in the returned token map. Code regions (fenced, indented and inline
- *    code) are left verbatim.
- * 2. `rehypeQfMath` runs as a rehype plugin on the hast tree: it turns the
- *    placeholders plus the `$...$` / `$$...$$` rules into
- *    `<qf-math latex display>` elements (again skipping code/pre subtrees).
- *    The `$$` block rule matches anywhere, including mid-line `a $$x$$ b`,
- *    matching the old marked block extension (see `findBlockHit`).
- * 3. The `qf-math` elements are rendered by the KatexMath component
- *    (src/components/chat/surface/KatexMath.tsx).
- */
-
 export type MathToken = { latex: string; display: boolean }
 export type MathTokenMap = Map<string, MathToken>
 export type PreprocessedMath = { content: string; tokens: MathTokenMap }
@@ -63,7 +43,6 @@ function classifyLines(content: string): LineRun[] {
       if (close && close[1][0] === fence.marker && close[1].length >= fence.length) fence = null
     } else {
       const open = FENCE_OPEN_RE.exec(line)
-      // CommonMark: a backtick fence's info string cannot contain backticks.
       if (open && (open[1][0] === '~' || !open[2].includes('`'))) {
         fence = { marker: open[1][0], length: open[1].length }
         code = true
@@ -89,9 +68,6 @@ function replaceDelimitersInRun(text: string, tokens: MathTokenMap): string {
   while (i < text.length) {
     const ch = text[i]
     if (ch === '`') {
-      // Inline code span: an opening backtick run closed by an equal-length
-      // run on the same line is emitted verbatim. Without a same-line close
-      // the run itself is literal text.
       let length = 1
       while (text[i + length] === '`') length++
       const lineEnd = text.indexOf('\n', i + length)
@@ -138,11 +114,6 @@ function replaceDelimitersInRun(text: string, tokens: MathTokenMap): string {
   return out
 }
 
-/**
- * 预处理结果缓存。切换会话会整树 remount，组件级 useMemo 失效，历史消息的
- * 定界符扫描原本会被重复执行；产物只取决于输入内容，因此按内容寻址复用。
- * 命中返回同一个对象（含同一个 token Map），调用方只读使用。
- */
 const preprocessedMathCache = new ContentCache<PreprocessedMath>(500, 4 * 1024 * 1024)
 
 /**
@@ -260,9 +231,6 @@ function splitByMath(value: string, tokens: MathTokenMap): Array<MathPart | Text
 }
 
 function mathElement(latex: string, display: boolean): Element {
-  // `display` is not the HTML presentation attribute here — it is the math
-  // display-mode flag passed straight to the qf-math component — hence the
-  // cast past hast's known-attribute typing.
   const properties = { latex, display } as unknown as Element['properties']
   return { type: 'element', tagName: 'qf-math', properties, children: [] }
 }

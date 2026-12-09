@@ -6,12 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MarkdownBlock } from '../../src/components/chat/surface/Markdown'
 import { LocalFilePathHandlerContext } from '../../src/components/chat/surface/surface-context'
 
-/**
- * The rehype plugin that turns local paths into `<qf-file-path>` elements must
- * not re-enter its own output: the element's child text is the same path, so a
- * naive "walk every element again" pass would keep splitting it. The contract
- * is "one element per path, no nesting".
- */
 describe('local file path markdown integration', () => {
   let container: HTMLDivElement
   let root: Root
@@ -41,7 +35,6 @@ describe('local file path markdown integration', () => {
     const links = Array.from(container.querySelectorAll('.quickforge-file-path-link'))
     expect(links).toHaveLength(2)
     expect(links.map((link) => link.dataset.quickforgeFilePath)).toEqual(['src/App.tsx', 'D:\\repo\\index.css'])
-    // No link nested inside another: the plugin must not re-split its output.
     expect(container.querySelector('.quickforge-file-path-link .quickforge-file-path-link')).toBeNull()
     expect(container.textContent).toBe('see App.tsx and index.css now')
   })

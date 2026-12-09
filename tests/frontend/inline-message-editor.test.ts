@@ -45,7 +45,6 @@ describe('inline message editor', () => {
     const textarea = row.querySelector('textarea') as HTMLTextAreaElement
     expect(textarea.value).toBe('把 retry 抽成独立函数')
 
-    // 代价前置：后续行就地变淡 + 虚线说明
     expect(assistant.classList.contains(MESSAGE_DOOMED_CLASS)).toBe(true)
     expect(following.classList.contains(MESSAGE_DOOMED_CLASS)).toBe(true)
     const divider = list.querySelector(`.${REMOVAL_DIVIDER_CLASS}`)
@@ -165,7 +164,6 @@ describe('inline message editor', () => {
     expect(hasInlineMessageEditor(list)).toBe(true)
     expect(row.querySelector('textarea')?.value).toBe('把 retry 抽成独立函数')
 
-    // 二次点击同一图标 = 取消编辑
     rollback?.click()
     expect(row.dataset.quickforgeEditing).toBeUndefined()
     expect(list.querySelector(`.${INLINE_EDITOR_CLASS}`)).toBeNull()

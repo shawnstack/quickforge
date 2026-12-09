@@ -3,8 +3,6 @@ import { bindEditorCallbacks, decorateComposerTextAttachmentTile } from '../../s
 import type { MessageEditorElement } from '../../src/components/chat/chat-utils'
 import { applyAppLanguageFromSnapshot, t } from '../../src/lib/i18n'
 
-// Copy comes from i18n and the language falls back to navigator.language, so
-// pin it: assertions below must not depend on the host locale.
 beforeEach(() => {
   applyAppLanguageFromSnapshot('en')
 })
@@ -110,7 +108,6 @@ describe('composer text attachment tile decoration', () => {
       onOpenLocalFilePath,
     )
 
-    // React has not committed the attachment list yet: nothing applied, retries armed.
     expect(tile.attributes.size).toBe(0)
     expect(tile.listeners).toEqual([])
     expect(frames).toHaveLength(1)
@@ -123,7 +120,6 @@ describe('composer text attachment tile decoration', () => {
     expect(tile.dataset.quickforgeTextAttachmentPath).toBe('/tmp/pasted.txt')
     expect(tile.dataset.quickforgeTextAttachmentBound).toBe('1')
     expect(tile.listeners).toEqual(['click'])
-    // Applied → every armed retry is cleared, and a late retry is a no-op.
     expect(windowStub.clearTimeout).toHaveBeenCalledTimes(5)
     expect(windowStub.cancelAnimationFrame).toHaveBeenCalledTimes(1)
     timeouts.forEach((entry) => entry.handler())
@@ -152,7 +148,6 @@ describe('composer text attachment tile decoration', () => {
     decorateComposerTextAttachmentTile(editorWith(tile, () => true), '/tmp/pasted.txt', onOpenLocalFilePath)
 
     const [handler] = tile.handlers
-    // 捕获阶段的 stopPropagation 会让按钮永远收不到点击，这里必须放行。
     const removeTarget = {
       closest: (selector: string) => (selector === '.qf-attachment-tile-remove' ? {} : null),
     } as unknown as Element
@@ -162,7 +157,6 @@ describe('composer text attachment tile decoration', () => {
     expect(stopOnRemove).not.toHaveBeenCalled()
     expect(onOpenLocalFilePath).not.toHaveBeenCalled()
 
-    // 点 tile 主体仍然是「在文件管理器中打开」。
     const previewTarget = { closest: () => null } as unknown as Element
     const stopOnPreview = vi.fn()
     handler({ target: previewTarget, stopPropagation: stopOnPreview })
@@ -173,7 +167,6 @@ describe('composer text attachment tile decoration', () => {
 })
 
 describe('composer large-paste text attachment fallback', () => {
-  // Must clear LARGE_PASTE_ATTACHMENT_THRESHOLD (3000 chars) to hit the handler.
   const LARGE_PASTE = 'pasted line\n'.repeat(300)
 
   function bindLargePaste(sessionId?: string) {
@@ -215,8 +208,6 @@ describe('composer large-paste text attachment fallback', () => {
     paste(handler, LARGE_PASTE)
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    // Regression: the separator used to be the literal two-character sequence
-    // "\n\n" (`'\\n\\n'`), so the fallback pasted visible backslash-n text.
     expect(editor.value).toBe(`existing draft\n\n${LARGE_PASTE}`)
     expect(editor.value).not.toContain('\\n')
     expect(requestUpdate).toHaveBeenCalled()

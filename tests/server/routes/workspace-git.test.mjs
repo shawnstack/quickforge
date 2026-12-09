@@ -8,7 +8,6 @@ import { promisify } from 'node:util'
 import { commitAndPushGitChanges, handleGitApi, listGitStatus } from '../../../server/routes/workspace.mjs'
 import { getDefaultWorkspaceRoot, setDefaultWorkspaceRoot } from '../../../server/project-config.mjs'
 
-// 路由级 abort 用例用可控假子进程替换 spawn；默认透传真实 spawn，其余用例不受影响
 const spawnControl = vi.hoisted(() => ({ impl: null }))
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -233,8 +232,6 @@ describe('workspace git status branch header and light mode', () => {
   it('keeps the non-repository response shape', async () => {
     const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'quickforge-git-'))
     tempDirs.push(workspaceRoot)
-    // 用户主目录可能本身是 Git 仓库（C:\Users\<user>\.git），tmpdir 下的空目录会被当成它的
-    // 工作区并扫描整棵树；用 ceiling 阻止向上发现，让「非仓库」用例快速且确定。
     process.env.GIT_CEILING_DIRECTORIES = tmpdir()
 
     await expect(listGitStatus({ workspaceRoot })).resolves.toEqual({ isGitRepository: false, files: [] })
@@ -269,7 +266,6 @@ describe('workspace git routes abort', () => {
     tempDirs.push(workspaceRoot)
     setDefaultWorkspaceRoot(workspaceRoot)
 
-    // 假 git 子进程永不自行退出，直到 abort 触发进程树清理，保证时序确定不 flaky
     const gitChild = fakeChild(4321)
     const killer = fakeChild(8765)
     const spawned = []
@@ -296,14 +292,12 @@ describe('workspace git routes abort', () => {
   it.each([
     ['branches', '/api/git/branches?projectId=unknown'],
     ['log', '/api/git/log?projectId=unknown'],
-    // file-diff 必须带 path=，否则先命中 400 分支，轮不到 git 子进程
     ['file-diff', '/api/git/file-diff?projectId=unknown&path=tracked.txt'],
   ])('aborts %s git children when the client disconnects', async (_route, pathname) => {
     const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'quickforge-git-'))
     tempDirs.push(workspaceRoot)
     setDefaultWorkspaceRoot(workspaceRoot)
 
-    // 假 git 子进程永不自行退出，直到 abort 触发进程树清理，保证时序确定不 flaky
     const gitChild = fakeChild(4321)
     const killer = fakeChild(8765)
     const spawned = []

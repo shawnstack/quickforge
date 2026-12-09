@@ -4,8 +4,6 @@ import { emitSessionEvent, stripSplitSessionState } from '../../server/agent-ses
 import { appendAssistantErrorMessageOnce } from '../../server/agent-manager.mjs'
 import { createConnectionProjector, projectSessionSnapshot } from '../../server/message-log.mjs'
 
-// 自 agent-harness.test.mjs 迁移（该文件随 harness 概念删除）；本用例只覆盖
-// agent-session-events 的通用错误消息追加行为，与 harness 无关。
 describe('agent session events', () => {
   it('does not append a duplicate assistant error message', () => {
     const existing = [{ role: 'assistant', stopReason: 'error', errorMessage: 'failed' }]
@@ -35,20 +33,15 @@ describe('split final-answer delivery', () => {
 
     emitSessionEvent(session, { type: 'agent_end', messages })
 
-    // emit 层发完整事件：裁剪是连接层的职责，不是会话的职责。
-    // 旧实现在这里用会话级 `deliveredMessageCount` 切尾，两个客户端共享同一
-    // 个游标，后加入者会从别人的进度开始收增量（漏消息）。
     expect(frame.messages).toHaveLength(3)
     expect(frame.logVersion).toBe(1)
 
-    // 新连接：拿到尾部窗口，其中包含最终回答。
     const fresh = createConnectionProjector({ limit: 200 })
     const forFresh = fresh.project('s1', frame)
     expect(forFresh.messagesAfter).toBe(0)
     expect(forFresh.messages).toHaveLength(3)
     expect(forFresh.messages[2].content).toEqual([{ type: 'text', text: 'final summary' }])
 
-    // 已经同步到 3 条的连接：不重复收消息体。
     const synced = createConnectionProjector({ limit: 200 })
     synced.seed('s1', 3, 0)
     const forSynced = synced.project('s1', frame)
@@ -68,7 +61,6 @@ describe('split final-answer delivery', () => {
 
     emitSessionEvent(session, { type: 'message_end', messages: [...messages, { role: 'assistant', content: 'yo' }] })
     expect(frames[2].logVersion).toBe(2)
-    // stateVersion 每个事件都推进，两套水位互不影响。
     expect(frames.map((frame) => frame.stateVersion)).toEqual([1, 2, 3])
   })
 })
@@ -87,9 +79,7 @@ describe('split goal iteration metadata snapshots', () => {
     expect(wire.goalIterationMarkers).toEqual(expected)
     expect(wire.messagesSummary).toEqual({ count: 2, logVersion: 0 })
     expect(wire.messagesAfter).toBe(0)
-    // 新契约：快照自带尾部窗口，客户端一次请求就能自洽渲染。
     expect(wire.messages).toEqual(messages)
-    // markers 本身仍然只是稀疏元数据，不带历史正文/私有 details。
     expect(JSON.stringify(wire.goalIterationMarkers)).not.toContain('PRIVATE DETAIL')
     expect(JSON.stringify(wire.goalIterationMarkers)).not.toContain('PRIVATE HISTORY')
   })
@@ -103,7 +93,6 @@ describe('split goal iteration metadata snapshots', () => {
     expect(wire.messagesAfter).toBe(1)
     expect(JSON.stringify(wire.messages)).not.toContain('PRIVATE HISTORY')
 
-    // state 帧同样由连接层裁剪：已同步的连接拿不到任何消息体。
     const session = { sessionId: 's1', persistedMessageStorage: 'split', stateVersion: 3, eventBus: new EventEmitter() }
     let frame
     session.eventBus.on('agent_event', (event) => { frame = event })

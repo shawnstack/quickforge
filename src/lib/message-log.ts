@@ -1,19 +1,3 @@
-/**
- * 消息日志窗口投影（客户端侧）。
- *
- * 这里只做一件事：把服务端的「带绝对 seq 的增量」应用到本地消息窗口，并且
- * **只有这一处**决定 `baseSeq`（本地首条消息对应的服务端绝对下标）怎么变。
- *
- * 为什么要有它：
- * - 旧实现有三套坐标假设并存：`mergeIncrementalMessages` 假设本地从 0 开始、
- *   `mergeWindowedMessages` 才处理窗口偏移、8 处「整体替换」分支则完全不碰
- *   `messageWindowOffset`。于是窗口态下收到增量帧就会错位、重复或丢消息。
- * - 现在所有来源（只读视图快照 / `/state` 快照 / SSE 增量 / 回滚替换 / 单条
- *   更新）都换算成同一种 `MessageLogOp`，由本模块统一落位。`baseSeq` 是唯一
- *   坐标，数组下标只在窗口内部使用（`localIndex = seq - baseSeq`）。
- */
-
-/** 取出消息身份时只看这几个字段（与 server/message-log.mjs 同构）。 */
 export type MessageIdentitySource = {
   id?: unknown
   role?: unknown
@@ -35,20 +19,13 @@ export function messageIdentity(message: MessageIdentitySource | null | undefine
   return `${role}:${timestamp}`
 }
 
-/** 本地消息窗口：`baseSeq` 是唯一权威坐标。 */
 export type MessageLogWindow<T> = {
-  /** 本地 `messages[0]` 对应的服务端绝对 seq。 */
   baseSeq: number
   messages: T[]
-  /** 服务端消息日志版本；0 表示未知（冷启动读存储时没有版本）。 */
   logVersion: number
 }
 
-/**
- * 消息日志操作：所有来源都必须先换算成这四种之一。
- */
 export type MessageLogOp<T> =
-  /** 快照：整表替换，`baseSeq` 由服务端给出（只读视图 / `/state`）。 */
   | { kind: 'snapshot'; baseSeq: number; messages: T[]; logVersion?: number }
   /** 增量：服务端 `[after, after+messages.length)` 这一段。 */
   | { kind: 'append'; after: number; messages: T[]; logVersion?: number }
@@ -62,7 +39,6 @@ export type MessageLogOutcome = 'applied' | 'noop' | 'gap'
 export type MessageLogApplyResult<T> = {
   window: MessageLogWindow<T>
   outcome: MessageLogOutcome
-  /** `outcome === 'gap'` 时：本地缺失区间的起始绝对 seq，调用方据此补拉。 */
   gapFrom?: number
 }
 
@@ -112,7 +88,6 @@ function applySnapshot<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<
 }
 
 function applyReplace<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>, { kind: 'replace' }>): MessageLogApplyResult<T> {
-  // 替换语义与快照一致：旧前缀作废，以服务端给的 baseSeq 重建。
   return applySnapshot(window, { kind: 'snapshot', baseSeq: op.baseSeq, messages: op.messages, logVersion: op.logVersion })
 }
 
@@ -125,7 +100,6 @@ function applyAppend<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>
     return { window: versioned, outcome: 'noop' }
   }
 
-  // 本地空窗口：直接以服务端起点为准（首屏只有尾部窗口时就是这条路径）。
   if (versioned.messages.length === 0) {
     return {
       window: { baseSeq: after, messages: incoming.slice(), logVersion: versioned.logVersion },
@@ -135,18 +109,14 @@ function applyAppend<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>
 
   const endSeq = messageWindowEnd(versioned)
 
-  // 缺口：增量起点比本地末尾还远，中间那段没收到（断线、或被窗口跳过）。
-  // 交给调用方按 `gapFrom` 补拉，绝不猜测拼接。
   if (after > endSeq) {
     return { window: versioned, outcome: 'gap', gapFrom: endSeq }
   }
 
-  // 全部落在窗口之前：本地已有更新的内容，丢弃这段陈旧增量。
   if (after + incoming.length <= versioned.baseSeq) {
     return { window: versioned, outcome: 'noop' }
   }
 
-  // 落在窗口起点之前的条目属于被省略的前缀，跳过。
   const skip = Math.max(0, versioned.baseSeq - after)
   const startIndex = Math.max(0, after + skip - versioned.baseSeq)
   const messages = versioned.messages.slice()
@@ -161,8 +131,6 @@ function applyAppend<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>
       changed = true
       continue
     }
-    // 中间出现空洞（本地缺少 position 之前的内容）：不能 push 到末尾，否则
-    // 后面所有消息都会整体前移。交给调用方补拉。
     if (position !== messages.length) {
       return { window: versioned, outcome: 'gap', gapFrom: endSeq }
     }
@@ -170,7 +138,6 @@ function applyAppend<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>
     changed = true
   }
 
-  // 完全相同的一段重复投递（例如重放）不该触发重渲染。
   if (!changed) return { window: versioned, outcome: 'noop' }
 
   return {
@@ -182,8 +149,6 @@ function applyAppend<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>
 function applyUpdate<T>(window: MessageLogWindow<T>, op: Extract<MessageLogOp<T>, { kind: 'update' }>): MessageLogApplyResult<T> {
   const index = localIndexForSeq(window, op.seq)
   if (index < 0) {
-    // 目标不在窗口内：可能是被省略的前缀，也可能还没收到。不是本次能修的，
-    // 忽略即可（后续 gap / 对账会补齐）。
     return { window, outcome: 'noop' }
   }
   if (sameMessage(window.messages[index], op.message)) {

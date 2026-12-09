@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rewriteReadmeVersion } from '../../scripts/prepare-patch-release.cjs'
 
-// 对应 prepare-patch-release.cjs 里 README 版本号改写的四种形态：
-// 老 README 的静态 badge / 安装命令 / 离线包名，加上动态徽章化后仅存的
-// 明文「当前版本 **X.Y.Z**」（v2.5.0 发版时三正则全部失配、这一行只能人工手改）。
-// 每条用例都断言 changed=true 且只把 2.4.9 换成 2.5.0——把任一正则删掉，对应用例必须变红。
 const FORMS = [
   ['静态 badge', '[![version](https://img.shields.io/badge/version-2.4.9-blue)]'],
   ['安装命令', 'npm install -g @shawnstack/quickforge@2.4.9'],

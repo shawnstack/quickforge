@@ -115,7 +115,6 @@ function makeTask(title: string, status: string, nextRunAt: number): ScheduledTa
   } as unknown as ScheduledTask
 }
 
-/** jsdom 不布局：`offsetParent` 恒为 null，陷阱会把里面所有控件判成不可见，这里给个替身。 */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 function must<T extends Element>(el: T | null | undefined): T {
@@ -144,7 +143,6 @@ beforeEach(() => {
       return this.ownerDocument?.body ?? null
     },
   })
-  // 屏保画面启动时读一次系统「减弱动效」：jsdom 没有 matchMedia，补一个「未开启」的替身。
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
     matches: false,
     media: query,
@@ -241,7 +239,6 @@ describe('工作台入口与文案契约', () => {
     expect(analogSource).toContain('const MISSED_GRACE_MS = 90_000')
     expect(analogSource).toContain('const ARRIVAL_CAP = 8')
     expect(analogSource).toContain('const TIMELINE_SPAN_MS = 6 * 3_600_000')
-    // 进度环：上次唤醒缺失或周期不成立就返回 null，调用方画「—」，不编一个比例
     expect(analogSource).toContain('if (!Number.isFinite(prev) || prev >= nextAt) return null')
   })
 
@@ -274,7 +271,6 @@ describe('工作台入口与文案契约', () => {
     expect(analogCss).toContain('--panel:var(--card);')
     expect(analogCss).toContain('--line:color-mix(in oklab,var(--border) 60%,transparent);')
     expect(analogCss).toContain('background:var(--background);color:var(--foreground);')
-    // 跑道灯带用成功色而不是另造一个琥珀；「运行中」流光同理
     expect(analogCss).toContain('linear-gradient(90deg,transparent,var(--success),transparent)')
     expect(analogCss).not.toContain('#ffb454')
     expect(analogCss).not.toContain('#ffc879')
@@ -286,9 +282,7 @@ describe('工作台入口与文案契约', () => {
     expect(analogCss).toContain('@keyframes qf-wb9-drift')
     expect(analogCss).toContain('.qf-wb9[data-mode]{overflow:hidden}')
     expect(analogCss).toContain('.qf-wb9[data-mode] .qf-wb9__body{animation:none;translate:none}')
-    // 待机不换底色：没有给 [data-mode] 另写 background
     expect(analogCss).not.toMatch(/\.qf-wb9\[data-mode[^\]]*\]\{[^}]*background/)
-    // 待机只隐藏操作，信息全部保留
     expect(analogCss).toContain('.qf-wb9[data-mode] .qf-wb9__top__right,.qf-wb9[data-mode] .qf-wb9__filterbar,.qf-wb9[data-mode] .qf-wb9__next__acts,.qf-wb9[data-mode] .qf-wb9__notice__acts{visibility:hidden}')
     expect(analogCss).toContain('@keyframes qf-wb9-breathe')
   })
@@ -315,7 +309,6 @@ describe('工作台待机三态：渲染的都是同一张调度台，只改显�
     expect(dialog.getAttribute('data-drift')).toBe('on')
     expect(standbyHint()).toContain('ssExitHint')
     expect(standbyHint()).toContain('"minutes":10')
-    // 信息保留：下一件、时间轴、队列、右栏都还在
     expect(dialog.querySelector('.qf-wb9__next')).not.toBeNull()
     expect(dialog.querySelector('.qf-wb9__timeline')).not.toBeNull()
     expect(dialog.querySelectorAll('.qf-wb9__row').length).toBeGreaterThan(0)
@@ -350,7 +343,6 @@ describe('工作台待机三态：渲染的都是同一张调度台，只改显�
   it('待机退出（卸载）后焦点回到进入前的元素', async () => {
     act(() => outside.focus())
     await mountLoaded(createElement(WorkbenchAnalog, { mode: 'idle', onClose: () => {} }))
-    // 先把焦点挪进工作台：「谁拿着焦点」和「要还给谁」得是两个元素，否则删掉归还断言照样绿
     const first = focusablesOf(analogRoot())[0]
     act(() => first.focus())
     expect(document.activeElement).toBe(first)
@@ -446,7 +438,6 @@ describe('Portal 按待机画面分叉：工作台待机与经典屏保共存', 
 
     const cards = Array.from(document.querySelectorAll('.qf-ss__card'))
     const nextCard = must(cards.find((card) => card.getAttribute('aria-label') === 'ssNextUp'))
-    // 「下一步」卡轮播最早的排期：按时间排序后 NEXT-BOT（30 分钟后）排在 ACTIVE-TASK 之前
     expect(nextCard.textContent).toContain('NEXT-BOT')
     const runningCard = must(cards.find((card) => card.getAttribute('aria-label') === 'wbNow'))
     expect(runningCard.textContent).toContain('RUNNING-BOT')
@@ -483,7 +474,6 @@ describe('待运行队列：只列真实 nextRunAt，暂停 / 完成的任务不
     expect(rows[1]).toContain('ACTIVE-TASK')
     expect(rows[2]).toContain('LATE-BOT')
 
-    // 最早的一件是 NEXT
     const next = must(document.querySelector('button.qf-wb9__row.qf-wb9__row--next'))
     expect(next.textContent).toContain('RUNNING-TASK')
     expect(document.body.textContent).not.toContain('PAUSED-TASK')
@@ -528,7 +518,6 @@ describe('v9 派生值的诚实边界', () => {
     expect(must(document.querySelector('.qf-wb9__next')).querySelector('svg')).toBe(null)
     unmountNow()
 
-    // 上次 09:00、下次 11:00、现在 09:30 → 走过 25%
     root = createRoot(container)
     unmounted = false
     vi.useFakeTimers({ toFake: ['Date'], now: BASE + 30 * 60_000 })
@@ -583,12 +572,10 @@ describe('v9 派生值的诚实边界', () => {
 
       const dots = Array.from(document.querySelectorAll('.qf-wb9__timeline__dot'))
       expect(dots).toHaveLength(1)
-      // 30 分钟 / 6 小时 ≈ 8.33%（按数值比，不比浮点末位）
       expect(parseFloat(dots[0].style.left)).toBeCloseTo((30 / 360) * 100, 6)
       expect(document.querySelectorAll('button.qf-wb9__row')).toHaveLength(2)
 
       const tickLabels = Array.from(document.querySelectorAll('.qf-wb9__timeline__tick span')).map((el) => el.textContent)
-      // 09:00 起 6 小时：10:00 到 15:00 共 6 个整点
       expect(tickLabels).toEqual(['10:00', '11:00', '12:00', '13:00', '14:00', '15:00'])
     } finally {
       vi.useRealTimers()
@@ -669,7 +656,6 @@ describe('v9 派生值的诚实边界', () => {
     dataMocks.fetchOverallRunStats.mockResolvedValue({ runs: 10, success: 9 })
     await mountLoaded(createElement(WorkbenchAnalog, { onClose: () => {} }))
     const all = cardTitled('wbToday')
-    // formatTokenCount 的真实口径是一位小数
     expect(all.textContent).toContain('1.3M')
     expect(all.textContent).toContain('90%')
     expect(all.textContent).toContain('wbaRateAll')
@@ -703,10 +689,8 @@ describe('v9 派生值的诚实边界', () => {
       expect(taskFilter.getAttribute('aria-pressed')).toBe('true')
       expect(queue()).toHaveLength(1)
       expect(queue()[0].textContent).toContain('TASK-ONE')
-      // 「下一件」仍按全量算（最早的是 TASK-ONE，不受筛选影响）；时间轴上的点也不受影响
       expect(must(document.querySelector('.qf-wb9__next')).textContent).toContain('TASK-ONE')
       expect(document.querySelectorAll('.qf-wb9__timeline__dot')).toHaveLength(2)
-      // 「全部 bot」是名单不是队列：筛选不该把它藏起来
       expect(cardTitled('wbFleet').textContent).toContain('BOT-ONE')
 
       const search = must(document.querySelector<HTMLInputElement>('.qf-wb9__search input'))
@@ -732,13 +716,6 @@ function fireEventInput(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-/**
- * 报警条 / 「最近完成」对 bot 旧错误的判定，必须与侧栏 botStatusSummary 同一把尺子：
- * 心跳关着时 lastError 是历史（没有清除路径），不算现状。
- *
- * 回归背景：侧栏在 cfeddc1d 补了「心跳关着不算出错」，工作台漏改，于是用户关掉某 bot 的心跳后
- * 报警从侧栏消失、却留在工作台上永远不退（「忽略」只在内存里，重开工作台又回来）。
- */
 describe('NOTAM 报警条：心跳关着的 bot 不把旧错误当报警', () => {
   const errorNotams = () => Array.from(document.querySelectorAll<HTMLElement>('.qf-wb9__notice:not(.qf-wb9__notice--warn)'))
   /** v9 没有 POWER 灯：承担「界面亮红灯」这个语义的是报警条里的红点。 */
@@ -749,7 +726,6 @@ describe('NOTAM 报警条：心跳关着的 bot 不把旧错误当报警', () =>
     return Array.from(cardTitled('wbArrivals').querySelectorAll<HTMLElement>('.qf-wb9__itemrow'))
   }
 
-  // 轮询间隔是组件内部常量：从源码声明里取，取不到就早失败（而不是用假定时器空等到超时）。
   const pollMs = Number(/const POLL_MS = ([\d_]+)/.exec(analogSource)?.[1]?.replaceAll('_', ''))
   if (!Number.isFinite(pollMs) || pollMs <= 0) throw new Error('POLL_MS not found in WorkbenchAnalog.tsx')
 
@@ -758,7 +734,6 @@ describe('NOTAM 报警条：心跳关着的 bot 不把旧错误当报警', () =>
     await act(async () => {
       root.render(element)
     })
-    // 多推几轮：让 0ms 的 kickoff、它后面排的 rAF / 短定时器和状态提交依次落地。
     for (let i = 0; i < 4; i++) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(25)
@@ -826,7 +801,6 @@ describe('NOTAM 报警条：心跳关着的 bot 不把旧错误当报警', () =>
     await mountTick(createElement(WorkbenchAnalog, { onClose: () => {} }))
     expect(errorNotams()).toHaveLength(1)
 
-    // 服务端出口对心跳关着的 bot 不再带出旧错误；前端判定也不能依赖它一定被挡掉。
     dataMocks.fetchBots.mockResolvedValue([{ ...bot, heartbeat: { ...bot.heartbeat!, enabled: false, nextRunAt: null } }])
     await nextPoll()
 

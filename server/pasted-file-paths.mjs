@@ -9,9 +9,6 @@ export const PASTED_FILE_PATHS_MAX_NAMES = 128
 export const PASTED_FILE_PATHS_MAX_OUTPUT_BYTES = 256 * 1024
 export const PASTED_FILE_PATHS_TIMEOUT_MS = 1500
 
-// Deliberately fixed: there is no user-controlled text in this command. It asks
-// Windows Forms for the file-drop clipboard format only; text/HTML/image clipboard
-// contents are never read. JSON is used so paths are not split on spaces.
 export const POWERSHELL_FILE_DROP_COMMAND = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $data=[Windows.Forms.Clipboard]::GetDataObject(); if ($null -eq $data -or -not $data.GetDataPresent([Windows.Forms.DataFormats]::FileDrop,$false)) { exit 0 }; ConvertTo-Json -Compress -InputObject @($data.GetData([Windows.Forms.DataFormats]::FileDrop,$false))"
 
 const WINDOWS_POWERSHELL_SUFFIX = path.win32.join('System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
@@ -107,8 +104,6 @@ export async function readPastedFilePaths({
     })
     return parseFileDropOutput(stdout)
   } catch {
-    // Clipboard access is intentionally best-effort. Do not log or include
-    // PowerShell's error text: it can contain clipboard file paths.
     return []
   } finally {
     clipboardReadInFlight = false
@@ -166,7 +161,6 @@ function isSafeBrowserRequest(req, { port, vitePort } = {}) {
   if (!hasOrigin || !hasReferer || !origin || origin !== referer) return false
   if (/^\/share(?:\/|$)/.test(new URL(req.headers.referer).pathname)) return false
   if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') return false
-  // The loopback-only Vite dev proxy rewrites Host to the API socket's Host.
   return origin === `http://${req.headers.host}` || (vitePort && vitePort !== port && new URL(origin).port === String(vitePort))
 }
 
@@ -191,9 +185,6 @@ export async function resolvePastedFilePaths(names, options = {}) {
     const paths = await (options.readFilePaths || readPastedFilePaths)(options)
     return matchPastedFilePaths(names, paths)
   } catch {
-    // Keep clipboard/provider failures indistinguishable from an unsupported or
-    // mismatched clipboard. In particular, never surface provider error text,
-    // which may contain one of the clipboard paths.
     return emptyResult()
   }
 }

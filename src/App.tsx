@@ -86,9 +86,6 @@ import { useAgentApprovalActions } from '@/hooks/useAgentApprovalActions'
 import { useTurnFileRollback } from '@/hooks/useTurnFileRollback'
 import { useMobileSidebar } from '@/hooks/useMobileSidebar'
 
-// --- Code-split secondary views (only loaded when first opened) ---
-// These are conditionally-mounted routes/panels; lazy loading keeps heavy
-// dependencies out of the initial bundle. Props types are inferred.
 const SharedConversationPage = lazy(() =>
   import('@/components/share/SharedConversationPage').then((m) => ({ default: m.SharedConversationPage })),
 )
@@ -110,7 +107,6 @@ function MainApp() {
   const mobileServerAlias = mobileShell ? readMobileServerAliasFromUrl() : undefined
   // 移动壳“返回连接页”入口：直连回局域网/Tailscale 服务器列表。
   const openServerPicker = () => openMobileServerPicker('servers')
-  // --- Top-level refs (owned by App) ---
   const storageRef = useRef<Awaited<ReturnType<typeof initializePiStorage>> | null>(null)
   const activeModelRef = useRef<Model<Api>>(buildConnectionModel(DEFAULT_CONNECTION))
   const agentAccessModeRef = useRef<AgentAccessMode>('default')
@@ -118,7 +114,6 @@ function MainApp() {
   const defaultWorkspaceRef = useRef<ProjectInfo | undefined>(undefined)
   const conversationHeaderRef = useRef<HTMLElement | null>(null)
 
-  // --- Project hook ---
   const {
     activeProject,
     projects,
@@ -140,17 +135,14 @@ function MainApp() {
     setExpandedProjectIds,
   } = useProject()
 
-  // --- Agent access mode hook ---
   const { agentAccessMode, setAgentAccessMode, initialize: initAgentAccessMode } = useAgentAccessMode()
 
-  // --- Pure UI state (sidebar, dialogs, overlays, inspector, reader) ---
   const ui = useUIState()
   const {
     setArtifactPreviewOpen,
     setWorkspaceInspectorRequest,
   } = ui
 
-  // --- UI state shared with other hooks ---
   const [needsModelSetup, setNeedsModelSetup] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState<RestoredDraft>()
   const terminalState = useAppTerminalState()
@@ -161,8 +153,6 @@ function MainApp() {
     sessionId?: string
     artifacts: AiTurnArtifact[]
   }>({ artifacts: [] })
-  // 侧栏视图/排序模式（带持久化）；区块顺序与回调由 ChatSidebar 直连
-  // sidebar-ordering-store 订阅（桌面/移动两处实例共享）。
   const { sidebarSessionViewMode, sidebarSessionSortMode } = useSidebarOrdering()
   const [currentSessionHoverInfo, setCurrentSessionHoverInfo] = useState<(ContextUsageDisplayInfo & { sessionId?: string }) | undefined>()
   const gitState = useAppGitState()
@@ -189,7 +179,6 @@ function MainApp() {
   }, [addTaskCompletionToast])
   const closeWorkspacePage = useCallback(() => undefined, [])
 
-  // --- Session list + cross-tab sync ---
   const crossTabRef = useRef<ReturnType<typeof useCrossTabSync> | null>(null)
 
   const backendRef = useRef<HttpStorageBackend | null>(null)
@@ -239,7 +228,6 @@ function MainApp() {
     },
   })
 
-  // --- Sync refs ---
   useEffect(() => {
     agentAccessModeRef.current = agentAccessMode
   }, [agentAccessMode])
@@ -267,7 +255,6 @@ function MainApp() {
     })
   }, [])
 
-  // --- Agent manager ---
   const agentManager = useAgentManager({
     storageRef,
     activeModelRef,
@@ -290,24 +277,8 @@ function MainApp() {
   useLayoutEffect(() => {
     workspaceInspectorScopeRef.current = workspaceInspectorScope
   }, [workspaceInspectorScope])
-  // 面板开合是页面生命周期内的瞬时选择，默认收起，不做任何跨会话记忆；tab 列表仍按
-  // (projectId, sessionId) 持久化恢复。
-  //
-  // 这里记的不是布尔值，而是「在哪个 runtimeScope 里打开的」：`workspaceInspectorOpen`
-  // 由它和当前 scope 派生。`WorkspaceInspector` 的 key 是 `projectId:runtimeScopeId`，
-  // 切 session 只会让子组件重挂载、不会重置 App 级开合状态，所以用布尔量时用户手动
-  // 展开过的面板会跨会话残留（表现为「切过去自己弹出来」）。改成按 scope 记之后，
-  // scope 一变派生值就是 false。但只按 scope 记仍会记住每个会话的开合——切走再切回
-  // 曾展开的会话会重新弹开；因此下方在 scope 变化的渲染里同步清空记录，切换会话后
-  // 一律默认收起，开合不做任何记忆。
-  // 「打开者」scope 与左栏宽度均为 App 级 UI 状态，权威源在 ui-store（zustand
-  // 迁移守则：selector 订阅、Dispatch 兼容 setter）；App 只读消费，不再本地
-  // useState 重建第二份。
   const workspaceInspectorOpenScopeId = useUIStore((s) => s.workspaceInspectorOpenScopeId)
   const setWorkspaceInspectorOpenScopeId = useUIStore((s) => s.setWorkspaceInspectorOpenScopeId)
-  // scope 变化时在渲染期同步清空「打开者」记录（React 官方的 render 期调态模式，
-  // 避免 effect 级联渲染，也绕开 react-hooks/set-state-in-effect）。observed 记录
-  // 只是「上次见到的 scope」派生辅助量（非权威状态），留在本地；清空写入 store。
   const [workspaceInspectorObservedScopeId, setWorkspaceInspectorObservedScopeId] = useState(workspaceInspectorRuntimeScopeId)
   if (workspaceInspectorObservedScopeId !== workspaceInspectorRuntimeScopeId) {
     setWorkspaceInspectorObservedScopeId(workspaceInspectorRuntimeScopeId)
@@ -319,10 +290,6 @@ function MainApp() {
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
   const handleSidebarWidthChange = useCallback((width: number) => setSidebarWidth(width), [setSidebarWidth])
 
-  // 1024px 对应 Tailwind lg 断点，与 WorkspaceInspector 的窄视口判定保持一致。
-  // 不用 lazy initializer 读取 window.matchMedia：渲染期调用全局/有副作用的 API 会让
-  // React Compiler 跳过整个组件优化并触发 preserve-manual-memoization；初值由 effect 内
-  // update() 立即校准。防御式写法兼容 vitest node 环境无 matchMedia。
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined
     const query = window.matchMedia('(min-width: 1024px)')
@@ -356,8 +323,6 @@ function MainApp() {
     currentSessionId: agentManager.currentSessionId,
   })
 
-  // 后台任务统一视图：运行中来自 backgroundCommands 快照，已完成/失败/超时/已停止
-  // 派生自 toolResult 消息（settleBackgroundCommandToolResult 回灌的终态 details）。
   const backgroundTasks = useMemo(
     () => buildBackgroundTasks({
       running: pinnedSummaryBackgroundCommands,
@@ -367,8 +332,6 @@ function MainApp() {
     [agentManager.currentSessionId, pinnedSummaryBackgroundCommands, pinnedSummaryMessages],
   )
 
-  // 对话区视图：只有「打开视图的会话」仍是当前会话时才生效，切会话自动回对话。
-  // 「对话轨迹」入口开关关闭时恒为 chat —— 正在看轨迹时关掉开关，轨迹层立即卸载。
   const showConversationTrace = useToolDisplaySettings().showConversationTrace
   const conversationView: 'chat' | 'trace' =
     showConversationTrace && ui.conversationViewScope?.scopeId === agentManager.currentRuntimeScopeId
@@ -379,11 +342,8 @@ function MainApp() {
     setConversationViewScope({ scopeId: agentManager.currentRuntimeScopeId, view })
   }, [setConversationViewScope, agentManager.currentRuntimeScopeId])
 
-  // Goal 分区与 ChatPanelHost 的 Goal 卡同源、同门禁；ACP 排除与共享 store
-  // 的草稿/dirty 清理由 usePinnedSummaryModel 统一处理。
   useAppLoadingEffects({ ...loadingState, loadingSessionId: agentManager.loadingSessionId })
 
-  // Destructure stable values for use in dependency arrays
   const {
     createAgent,
     startDeferredSession,
@@ -391,7 +351,6 @@ function MainApp() {
     syncSessionUI,
     updateCurrentAgentModel,
     setChatPanelRevision,
-    // Refs (stable, lint-friendly when accessed directly)
     agentRef,
     taskMapRef,
     currentSessionIdRef,
@@ -491,7 +450,6 @@ function MainApp() {
     setWorkspaceInspectorRequest,
   })
 
-  // 每轮产物卡「撤销本轮」：目标收集 + 会话切换静默关闭 + 轮键记账（见 useTurnFileRollback）。
   const {
     rolledBackTurns,
     fileRollbackTarget,
@@ -504,8 +462,6 @@ function MainApp() {
     projectId: agentManager.currentToolProject?.id,
   })
 
-  // Goal 动作只走 agent.updateGoal：共享锁由 Inspector / 控制条的
-  // goal-ui wrapper 持有，这里不重复包一层。
   const handlePinnedGoalAction = useCallback(async (action: GoalAction, objective?: string, options?: GoalActionOptions) => {
     const agent = agentRef.current
     if (!agent || typeof agent.updateGoal !== 'function' || agent.sessionId !== pinnedSummaryGoalSessionId || agent.state.goal?.id !== pinnedSummaryGoal?.id || agent.state.goal?.sessionId !== pinnedSummaryGoalSessionId) throw new Error(t('goalUnavailable'))
@@ -582,10 +538,6 @@ function MainApp() {
     }
   }, [ready, expandedProjectIds, projectLoaded, projectLoading, loadProjectSessions])
 
-  // bot 的会话就是它的长期记忆：能力位里关掉 fork / 回滚 / 重试（文件回滚
-  // `/rollback-turn` 不在此列，照常可用），服务端 `rollbackSessionMessages`
-  // 另有无条件 403 兜底。判据用「侧栏在 bot 模式」或「当前会话落在 bot 项目」：
-  // 后者是数据真相，前者覆盖刚切模式、项目还没切过来的那一瞬。
   const botMode = useUIStore((s) => s.botMode)
   useWorkbenchScreensaver()
   const chatCapabilities = botMode || isBotProject(agentManager.currentToolProject)
@@ -621,7 +573,6 @@ function MainApp() {
   })
 
   const handleWorkspaceInspectorOpenChange = useCallback((open: boolean) => {
-    // 打开时把当前会话记为「打开者」，关闭时清空；关闭不会影响别的会话。
     setWorkspaceInspectorOpenScopeId(open ? workspaceInspectorRuntimeScopeId : null)
   }, [setWorkspaceInspectorOpenScopeId, workspaceInspectorRuntimeScopeId])
 
@@ -685,7 +636,6 @@ function MainApp() {
     notifySettingsChanged: crossTab.notifySettingsChanged,
   })
 
-  // 工具审批 / ask_user 应答统一出口（见 useAgentApprovalActions）。
   const {
     handleApproveToolCall,
     handleRejectToolCall,
@@ -750,8 +700,6 @@ function MainApp() {
     }
   }, [activateConfiguredModel, agentRef, needsModelSetup, ui])
 
-  // 定时任务历史「查看对话」与系统通知点击共用的跳转：预检会话存在性，
-  // 不存在时留在当前页提示；存在时关闭设置页再加载会话（加载失败兜底提示）。
   const handleOpenSessionFromSettings = useCallback(
     (sessionId: string, options?: { skipMetadataPrecheck?: boolean }) => {
       void openSessionFromSettings({
@@ -768,16 +716,11 @@ function MainApp() {
     [closeSettingsPage, loadAgentSession, scheduleSessionLoad],
   )
 
-  // 设置页/OS 系统通知/工作台打开会话的桥接请求（react-settings-tabs、system-notifications、
-  // Workbench 经 useUIStore 发起，原 window CustomEvent 桥已由 ui-store 的请求信号替代）。
-  // 消费它的 effect 在 useBotWorkspace 之后（要用 botShell.bots 判定侧栏模式）。
   const openSessionRequest = useUIStore((s) => s.openSessionRequest)
 
-  // 桌面标题栏菜单（关于 / 检查更新 / 退出），开合状态与动作见 useDesktopTitlebarMenu。
   const { desktopTitlebarMenuOpen, setDesktopTitlebarMenuOpen, openDesktopAbout, openDesktopUpdatePage, exitDesktopApp } =
     useDesktopTitlebarMenu({ openAboutSettings })
 
-  // --- Derived data ---
   const visibleSessions = useMemo(() => allLoadedSessions, [allLoadedSessions])
   const currentSessionMetadata = useMemo(() => {
     if (!agentManager.currentSessionId) return undefined
@@ -786,9 +729,6 @@ function MainApp() {
   const currentSessionPinned = Boolean(currentSessionMetadata?.pinnedAt)
   const { statuses: visibleRuntimeStatuses, completedSessionIds, markSessionRead } = useVisibleRuntimeStatuses(visibleSessions)
 
-  // ChatSidebar is memoized. An inline `onLoadSession` here would invalidate it
-  // on every App render (structural agent events included) and re-render every
-  // visible session row for nothing.
   const handleDesktopSidebarLoadSession = useCallback((sessionId: string) => {
     markSessionRead(sessionId)
     loadSessionWithTransition(sessionId)
@@ -801,8 +741,6 @@ function MainApp() {
       ?? 'idle'
   }, [agentManager.taskStatuses, visibleRuntimeStatuses])
 
-  // Read through stable locals: depending on the whole `ui` object would
-  // re-attach these window listeners on every App render.
   const { conversationMenuOpen, setConversationMenuOpen } = ui
 
   useEffect(() => {
@@ -850,9 +788,6 @@ function MainApp() {
       })
   }, [addToast, agentManager.currentSessionId, agentManager.currentToolProject?.id])
 
-  // 「新对话空态」= 真的没有会话：判定与新建路由见 useNewChatEmptyState；
-  // 这里只保留 first-use 引导与既有 JSX 装配。
-
   const showFirstUseGuide = Boolean(storage)
     && !ui.firstUseGuideDismissed
     && !showNewChatEmptyState
@@ -870,7 +805,6 @@ function MainApp() {
     const sessionId = agentManager.currentSessionId
     if (!sessionId) return
     ui.setConversationMenuOpen(false)
-    // 失败要落到用户看得见的地方：标题栏不变而控制台多一条报错，用户只会以为「点了没反应」。
     void renameSession(sessionId, agentManager.currentTitle).catch((error) => {
       logger.error('Failed to rename session:', error)
       void showAlert(t('renameSessionFailed'))
@@ -889,9 +823,6 @@ function MainApp() {
     void archiveSession(sessionId)
   }, [agentManager.currentSessionId, archiveSession, ui])
 
-  // Stable UI setters used by the desktop sidebar handlers below.  Destructuring
-  // them keeps the callbacks referentially stable (a store action never changes)
-  // without dragging the whole `ui` object into the dependency array.
   const { setSkillsDialog } = ui
 
   const openGlobalSkills = useCallback(() => {
@@ -910,11 +841,6 @@ function MainApp() {
     openSettingsPage('scheduledTasks')
   }, [openSettingsPage])
 
-  // ---------------------------------------------------------------- bot 模式
-  // 一个 bot = 一条持久会话 + 一个独占目录。侧栏换成 bot 列表，主区仍然复用
-  // 普通会话视图 —— 所以「bot 的对话界面和普通对话一样」是零成本的。
-  // 列表加载 / 增删改 / 模式切换补偿 / 吉祥物派生见 useBotWorkspace；
-  // botMode 本身仍在上方读（历史动作的能力表要用）。
   const {
     botShell,
     activeBot,
@@ -940,16 +866,12 @@ function MainApp() {
     startNewDefaultSession,
   })
 
-  // 消费上面的 openSessionRequest：设置页 / OS 系统通知 / 工作台点开的会话都从这里进。
-  // 放在 useBotWorkspace 之后是因为下面要读 botShell.bots（判定是不是 bot 会话）。
   useEffect(() => {
     const request = openSessionRequest
     if (!request) return
     handleOpenSessionFromSettings(request.sessionId, {
       skipMetadataPrecheck: request.skipMetadataPrecheck === true,
     })
-    // 侧栏模式跟随当前会话（双向，见 syncSidebarModeToSession）：这些入口不经过侧栏的
-    // 模式切换按钮，不在这里联动就会出现「右侧是 bot 对话、左侧还是普通会话列表」。
     syncSidebarModeToSession(request.sessionId, botShell.bots, useUIStore)
     useUIStore.getState().clearOpenSessionRequest()
   }, [openSessionRequest, handleOpenSessionFromSettings, botShell.bots])
@@ -958,7 +880,6 @@ function MainApp() {
     setSkillsDialog({ scope: 'project', project })
   }, [setSkillsDialog])
 
-  // 「在资源管理器 / VS Code / IDEA 中打开项目」（见 useProjectExternalOpen）。
   const {
     openProjectInExplorer,
     openProjectInExplorerWithFeedback,
@@ -966,8 +887,6 @@ function MainApp() {
     openProjectInIDEAWithFeedback,
   } = useProjectExternalOpen()
 
-  // 移动端侧栏抽屉（Escape/焦点管理 + 先收抽屉再转发桌面动作的 `*FromSidebar` 包装，
-  // 见 useMobileSidebar）。
   const {
     closeMobileSidebar,
     mobileSidebarDrawerRef,
@@ -1007,7 +926,6 @@ function MainApp() {
     crossTab.notifyProjectsChanged()
   }, [crossTab, setActiveProject, setProjects, ui])
 
-  // --- Loading state ---
   if (startupError) {
     return <StartupErrorScreen startupError={startupError} onRetry={retryBootstrap} />
   }
@@ -1016,9 +934,6 @@ function MainApp() {
     return <StartupSplash />
   }
 
-  // Desktop and mobile drawers render the same sidebar; only the entry-point
-  // callbacks differ (mobile closes the drawer first). Shared here so the two
-  // prop lists cannot drift apart.
   const sidebarCommonProps = {
     botShell,
     projects,
@@ -1063,16 +978,12 @@ function MainApp() {
     currentSessionHoverInfo,
   }
 
-  // bot 目录是注册项目（工具要它的 path 当 workspaceRoot），但它不是「用户的
-  // 项目」：顶栏项目胶囊、分支菜单和空态项目胶囊都不该把它当项目显示。
-  // bot 模式下连普通项目也不显示——那时主区属于 bot，项目/分支是另一套语境的控件。
   const headerProject = botMode || isBotProject(agentManager.currentToolProject)
     ? undefined
     : agentManager.currentToolProject
   const headerGitRepository = !botMode && Boolean(titleGitStatus?.isGitRepository)
   const headerGitBranch = headerGitRepository ? titleGitStatus?.branch : undefined
   const headerGitDirtyCount = headerGitRepository ? (titleGitStatus?.counts?.total ?? 0) : 0
-  // 空态胶囊同理：只在「普通项目会话」里成立。
   const emptyStateProject = agentManager.chatScope === 'project' && !botMode && !isBotProject(agentManager.currentToolProject)
     ? agentManager.currentToolProject
     : undefined

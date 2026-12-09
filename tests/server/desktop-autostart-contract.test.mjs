@@ -17,8 +17,6 @@ describe('desktop autostart IPC contract', () => {
   })
 
   it('never lets the renderer choose what gets started at login', () => {
-    // 白名单之外的任何字段都必须整条丢弃：path/args 一旦能从渲染进程传进来，
-    // 就等于把「让任意程序开机自启」的能力交给页面。
     expect(parseAutostartRequest({ type: 'set-enabled', enabled: true, path: 'C:\\evil.exe' })).toBeNull()
     expect(parseAutostartRequest({ type: 'set-enabled', enabled: true, args: ['--x'] })).toBeNull()
     expect(parseAutostartRequest({ type: 'get-state', path: 'C:\\evil.exe' })).toBeNull()
@@ -39,7 +37,6 @@ describe('desktop autostart login item parameters', () => {
   })
 
   it('prefers the portable launcher over the throwaway unpacked path', () => {
-    // portable 版每次启动都解包到新的临时目录，写进登录项后下次开机就失效。
     expect(resolveLoginItemPath({
       executablePath: 'C:\\Users\\me\\AppData\\Local\\Temp\\2b93\\QuickForge.exe',
       portableExecutableFile: 'D:\\Apps\\QuickForge-Portable.exe',
@@ -54,8 +51,6 @@ describe('desktop autostart login item parameters', () => {
     const written = buildLoginItemSettings({ enabled: true, platform: 'win32', executablePath })
     expect(written).toEqual({ openAtLogin: true, path: executablePath, args: [AUTOSTART_HIDDEN_ARGUMENT] })
 
-    // Electron 在 Windows 上按 path + args 匹配注册表项：读的时候用默认参数（path=execPath、
-    // args=[]）永远匹配不到带 --hidden 的那一条，开关会点完自己弹回去。
     const query = buildLoginItemQuery({ platform: 'win32', executablePath })
     expect(query).toEqual({ path: written.path, args: written.args })
   })
@@ -79,8 +74,6 @@ describe('desktop autostart startup visibility', () => {
   })
 
   it('does not trust the Windows login-item flag for visibility', () => {
-    // wasOpenedAtLogin 只有 macOS 有意义；Windows 上它可能为 true（进程由登录项拉起），
-    // 但判断依据必须是命令行参数，否则手动双击也会被吞成「静默启动」。
     expect(shouldStartHidden({
       platform: 'win32',
       argv: ['QuickForge.exe'],

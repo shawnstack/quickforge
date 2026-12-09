@@ -20,8 +20,6 @@ import { DreamingSettingsTab } from '../../src/components/dreaming/DreamingSetti
 
 const PAGE_SIZE = 20
 
-// The first MATCHING titles share "exp" so a search narrows the list to 25
-// rows (two pages); the rest exist only to push past one page.
 const TOTAL = 45
 const MATCHING = 25
 
@@ -55,8 +53,6 @@ function stubFetch() {
   const fetchMock = vi.fn(async (input: string) => {
     const url = new URL(input, 'http://localhost')
     if (url.pathname === '/api/dreaming') return response(OVERVIEW)
-    // An empty runs page keeps the runs pager out of the way: both lists reuse
-    // the same dreamingPrev/dreamingNext button labels.
     if (url.pathname === '/api/dreaming/runs') return response({ runs: [], page: 1, pageSize: 20, total: 0 })
     if (url.pathname === '/api/dreaming/experiences') return response({ experiences: EXPERIENCES, index: '', archived: 0 })
     return response({ ok: true })
@@ -103,18 +99,15 @@ describe('Dreaming experience library pager', () => {
   it('pages the list twenty rows at a time, keeping the short tail page', async () => {
     await mount()
 
-    // First page: full page, label, prev disabled.
     expect(rowTitles()).toEqual(EXPERIENCES.slice(0, PAGE_SIZE).map((entry) => entry.name))
     expect(text(pageLabel())).toBe('dreamingPage:{"page":1,"total":3}')
     expect(buttonNamed('dreamingPrev')?.props.disabled).toBe(true)
     expect(buttonNamed('dreamingNext')?.props.disabled).toBe(false)
 
-    // Second page starts at row 21 — slicing the list, not re-listing page one.
     clickNext()
     expect(rowTitles()[0]).toBe('exp-21.md')
     expect(rowTitles()).toHaveLength(PAGE_SIZE)
 
-    // Third page holds the remaining five rows; nothing from the tail is lost.
     clickNext()
     expect(rowTitles()).toEqual(EXPERIENCES.slice(40).map((entry) => entry.name))
     expect(buttonNamed('dreamingNext')?.props.disabled).toBe(true)
@@ -123,8 +116,6 @@ describe('Dreaming experience library pager', () => {
   it('hides the pager when everything fits on one page', async () => {
     await mount()
 
-    // 45 rows span three pages here, so instead shrink the list by searching
-    // down to a single row: one page means no pager at all.
     searchInput()?.props.onChange({ currentTarget: { value: 'exp-13' } })
     expect(rowTitles()).toEqual(['exp-13.md'])
     expect(buttonNamed('dreamingNext')).toBeUndefined()
@@ -133,15 +124,12 @@ describe('Dreaming experience library pager', () => {
   it('starts a new search from its first page', async () => {
     await mount()
 
-    // Park the reader on page three, then narrow the list to two pages.
     clickNext()
     clickNext()
     expect(text(pageLabel())).toBe('dreamingPage:{"page":3,"total":3}')
 
     searchInput()?.props.onChange({ currentTarget: { value: 'exp' } })
 
-    // The search result opens on page one of its own pagination, not clamped
-    // onto the tail of the old one.
     expect(text(pageLabel())).toBe('dreamingPage:{"page":1,"total":2}')
     expect(rowTitles()).toEqual(EXPERIENCES.slice(0, PAGE_SIZE).map((entry) => entry.name))
   })
@@ -167,8 +155,6 @@ describe('Dreaming experience usage line', () => {
     await vi.waitFor(() => expect(rowTitles()).toHaveLength(2))
 
     const rendered = render().map((node) => text(node))
-    // 用过的那条带次数；没用过的那条必须明说「还没被打开过」，而不是显示 0 次
-    // （0 次和「统计还没开始」在界面上是两种不同的意思）。
     expect(rendered.some((value) => value.startsWith('dreamingExperienceUsage:') && value.includes('"count":3'))).toBe(true)
     expect(rendered).toContain('dreamingExperienceNeverUsed')
   })

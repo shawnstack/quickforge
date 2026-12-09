@@ -14,7 +14,6 @@ describe('Goal inspector close lifecycle contract', () => {
     expect(effect).toContain('saveController.current = null')
     expect(effect).not.toContain('setTimeout')
     expect(effect).not.toContain('setGoalUiDraft')
-    // View switches do not cancel the controller or discard the retained draft.
     expect(effect).not.toContain('view')
   })
 
@@ -55,7 +54,6 @@ describe('Goal inspector structure', () => {
     expect(content).toMatch(/aria-pressed=\{view === 'progress'\}/)
     expect(content).toMatch(/aria-pressed=\{view === 'edit'\}/)
     expect(content).toContain('quickforge-goal-inspector-seg')
-    // Action buttons come from the shared Button component, not the seg styles.
     expect(content).toContain("from '@/components/ui/button'")
   })
 })

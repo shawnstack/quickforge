@@ -8,52 +8,18 @@ import { createMermaidSvgDataUrl, isMermaidLanguage, renderMermaidSvg } from '@/
 import { cn } from '@/lib/utils'
 import { useAssistantStreaming, useCommandActionsEnabled } from './surface-context'
 
-/**
- * React code block for chat messages. Every code-block capability is rendered
- * here directly by React, per fenced code block:
- *  - a title bar with the fenced language + a copy button,
- *  - the source rendered with the self-hosted lightweight highlighter
- *    (`src/lib/code-highlight.ts`, no dependency): known languages get
- *    `qf-hl-<token>` spans inside `pre>code`; an unregistered language name
- *    gets the highlighter's conservative generic pass (comments/strings/
- *    numbers/common keywords, standing in for the legacy `highlightAuto`),
- *    while `text`/`plaintext`, a missing language and oversized blocks fall
- *    back to plain verbatim text,
- *  - a `svg` preview panel (rendered image + enlarge lightbox + ⋯ menu with
- *    preview/source toggle, copy-source and download),
- *  - a `mermaid` diagram preview (rendered via `mermaid-renderer` + ⋯ menu),
- *  - a "run in terminal" button for shell languages that dispatches the
- *    `quickforge:execute-markdown-command` window event.
- */
-
-/** Fenced languages that get the "run in terminal" affordance. */
 const SHELL_CODE_LANGUAGES = new Set([
   'bash', 'sh', 'shell', 'zsh', 'fish', 'cmd', 'bat', 'batch', 'powershell', 'ps1', 'terminal', 'console',
 ])
 
-/** Commands that require an extra confirmation before running in the terminal. */
 const DANGEROUS_COMMAND_PATTERN = /\b(rm\s+-rf|sudo|chmod\b|chown\b|npm\s+publish|pnpm\s+publish|yarn\s+publish|git\s+push|curl\b[^\n|;]*\|\s*(sh|bash)|wget\b[^\n|;]*\|\s*(sh|bash))\b/i
 
-/** Active/external SVG content is never inlined into the preview image. */
 const SVG_PREVIEW_UNSAFE_PATTERN = /<\s*(script|foreignObject)\b|\son[a-z]+\s*=|javascript\s*:/i
 
-/** Hardcoded aria-label for the SVG preview (no i18n key exists for it). */
 const SVG_PREVIEW_LABEL = 'SVG preview'
-/** How long the title-bar copy button keeps its "copied" state. */
 const COPY_BUTTON_FEEDBACK_MS = 2000
-/**
- * How long ⋯ menu copy-source actions keep their "copied" state — shorter than
- * the title bar's, since the menu stays open.
- */
 const MENU_COPY_FEEDBACK_MS = 1200
 
-/**
- * Broadcast fired when a code-block menu opens; every other open menu in the
- * same markdown block (`details` scoped to `.qf-markdown-block`, falling back
- * to `document` when rendered outside one) listens and closes itself.
- * Firing from the native `<details>` `toggle` → `onToggle` → effect path is
- * what makes keyboard opens participate in that mutual exclusion.
- */
 const CODE_BLOCK_MENU_OPEN_EVENT = 'quickforge:code-block-menu-open'
 
 /** Extract the fenced language from a react-markdown `code` element `className`. */
@@ -141,10 +107,6 @@ type CodeBlockMenuAction = {
   action: string
   label: string
   icon: ReactNode
-  /**
-   * Copy-source actions keep the menu open so the item's "copied" feedback stays
-   * visible; download and preview/source mode toggles close it.
-   */
   keepsMenuOpen?: boolean
   onSelect: () => void
 }
@@ -176,11 +138,6 @@ function CodeBlockMenu({ actions, copiedAction }: { actions: CodeBlockMenuAction
       if ((event as CustomEvent).detail === detailsRef.current) return
       if (detailsRef.current?.open) detailsRef.current.open = false
     }
-    // Mutual exclusion: announce this menu inside the owning markdown block
-    // (`.qf-markdown-block`, falling back to `document`), then listen
-    // for later opens. The dispatch below happens before the listener is
-    // attached, so a menu never closes itself; the already-open instances hear
-    // it synchronously. Outside pointerdown / Escape stay document-wide.
     const scope: EventTarget = detailsRef.current?.closest('.qf-markdown-block') ?? document
     scope.dispatchEvent(new CustomEvent(CODE_BLOCK_MENU_OPEN_EVENT, { detail: detailsRef.current }))
     document.addEventListener('pointerdown', closeOnOutsideEvent, true)
@@ -240,12 +197,8 @@ export function CodeBlockCopyButton({ copied, onCopy }: { copied: boolean; onCop
       data-qf-action="copy-code"
       className={cn(
         'pointer-events-auto inline-flex items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground',
-        // Idle: square icon button sized like the run button. Copied: the legacy
-        // button grew to fit the visible feedback text (existing button/text classes).
         copied ? 'h-7 gap-1 px-1.5 text-xs text-emerald-600 hover:text-emerald-600' : 'size-7',
       )}
-      // Legacy title was constant (`Copy code`) across both states; only the icon
-      // and the appended visible text changed.
       title={t('copyCode')}
       aria-label={t('copyCode')}
       onClick={onCopy}
@@ -259,16 +212,6 @@ export function CodeBlockCopyButton({ copied, onCopy }: { copied: boolean; onCop
 export type CodeBlockProps = {
   language?: string
   source: string
-  /**
-   * Context overrides. `isAssistant` falls back to a mount-time DOM probe
-   * (`.qf-assistant-message` ancestor), which mirrors the legacy decoration
-   * layer's selector gate while keeping `MarkdownBlock` props-free.
-   * `isStreaming` and `commandActionsEnabled` come from the enclosing surface
-   * context instead (`AssistantStreamingContext` / `CommandActionsEnabledContext`,
-   * provided by `ChatSurface` and by the subagent run-detail trace) — whether a
-   * message is still streaming, and whether terminal command actions are
-   * available, are host/message decisions rather than DOM-shape inferences.
-   */
   isAssistant?: boolean
   isStreaming?: boolean
   commandActionsEnabled?: boolean
@@ -291,8 +234,6 @@ export const CodeBlock = memo(function CodeBlock({ language, source, isAssistant
   const [detected, setDetected] = useState<DetectedContext | null>(null)
   const [mode, setMode] = useState<'preview' | 'source'>('preview')
   const [mermaid, setMermaid] = useState<MermaidRender | null>(null)
-  // `durationMs` remembers which legacy path fired the feedback: the title-bar
-  // button (2000ms) or a ⋯ menu copy action (1200ms).
   const [copyFeedback, setCopyFeedback] = useState<{ action: string; nonce: number; durationMs: number } | null>(null)
   const [lightbox, setLightbox] = useState<{ src: string; label: string } | null>(null)
   const lightboxRef = useRef<HTMLDivElement | null>(null)
@@ -301,31 +242,18 @@ export const CodeBlock = memo(function CodeBlock({ language, source, isAssistant
     const element = rootRef.current
     if (!element) return
     setDetected({
-      // The assistant-message ancestor is a structural placement signal that is
-      // still cheaper to probe than to thread through the Markdown pipeline.
       assistant: Boolean(element.closest('.qf-assistant-message')),
     })
   }, [])
 
   const assistant = isAssistant ?? detected?.assistant ?? false
-  // Streaming comes from the enclosing surface (local streaming container /
-  // running subagent trace), never from a `.qf-streaming-message` DOM probe:
-  // the subagent trace has no such ancestor, so probing it re-rendered every
-  // mermaid/SVG preview on each in-flight code block update.
   const contextStreaming = useAssistantStreaming()
   const streaming = isStreaming ?? contextStreaming
-  // Terminal command actions come from the surface context (`!sideChat &&
-  // !readOnly` at the host — the legacy `enableTerminalCommandActions` gate).
-  // The composer-presence DOM probe that used to stand in for it wrongly
-  // enabled the button in Side Chat, which also renders a composer. An
-  // explicit prop still wins (tests / direct embedding).
   const contextCommandActions = useCommandActionsEnabled()
   const runInTerminalEnabled = commandActionsEnabled ?? contextCommandActions
 
   const label = codeBlockLanguageLabel(language)
   const shellBlock = isShellCodeLanguage(language)
-  // Capability gates stay case-insensitive (legacy decorators lowercased the
-  // language); only the displayed label keeps the fenced spelling.
   const svgSource = (language ?? '').trim().toLowerCase() === 'svg' ? source.trim() : ''
   const svgPreviewEnabled = Boolean(svgSource) && isPreviewableSvg(svgSource) && assistant && !streaming
   const mermaidPreviewEnabled = isMermaidLanguage(language) && assistant && !streaming
@@ -348,18 +276,12 @@ export const CodeBlock = memo(function CodeBlock({ language, source, isAssistant
 
   useEffect(() => {
     if (!copyFeedback) return
-    // Per-path duration: 2000ms for the title-bar button, 1200ms for menu copies.
     const timer = window.setTimeout(() => setCopyFeedback(null), copyFeedback.durationMs)
     return () => window.clearTimeout(timer)
   }, [copyFeedback])
 
   useEffect(() => {
     if (!lightbox) return
-    // `aria-modal="true"` 声明了「弹层之外不可交互」，可这个 lightbox 里只有一个 <img>，
-    // 没有任何可聚焦元素：焦点仍留在背后的对话上，读屏念完 aria-label 就落空了。
-    // 所以容器自己做「可落点」（tabIndex={-1}）并主动接住焦点。
-    // 这里**不**挂 `useDialogFocusTrap`——里面没有可循环的焦点，挂了只是空转；
-    // 真正需要的键盘通道是下面这条 Esc（也是这条弹层唯一的键盘退出方式）。
     lightboxRef.current?.focus()
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setLightbox(null)
@@ -373,19 +295,10 @@ export const CodeBlock = memo(function CodeBlock({ language, source, isAssistant
   }, [])
 
   const copy = useCallback((action: string, text: string, durationMs: number) => {
-    // `copyTextToClipboard` uses `navigator.clipboard` (patched by
-    // `clipboard-polyfill` for non-secure HTTP contexts) with an
-    // execCommand fallback. `durationMs` keeps the legacy split: 2000ms for
-    // the title-bar button, 1200ms for the ⋯ menu copy-source actions.
     void copyTextToClipboard(text).then(() => flashCopied(action, durationMs)).catch(() => {})
   }, [flashCopied])
 
   const copiedAction = copyFeedback?.action ?? null
-  // Highlighted segments are memoized per source; plain runs render as bare
-  // text nodes so the `pre>code` text (copy/selection target) stays verbatim —
-  // the copy button keeps binding the raw `source`, not the highlighted spans.
-  // While the block streams, `source` changes every frame: tokenize without
-  // touching the module cache, then cache the finalized source once.
   const highlightSegments = useMemo(
     () => highlightCode(source, language, { cache: !streaming }),
     [source, language, streaming],

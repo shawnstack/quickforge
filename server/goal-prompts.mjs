@@ -1,15 +1,4 @@
-/**
- * Goal prompt assembly — planning/continuation prompt text, visible turn
- * labels and XML-attribute escaping. Carved verbatim from
- * agent-goal-runner.mjs (zero behavior change).
- */
-
 import { existsSync } from 'node:fs'
-
-
-// ---------------------------------------------------------------------------
-// Prompts
-// ---------------------------------------------------------------------------
 
 export const GOAL_CHAT_OUTPUT_RULES = `The UI owns goal status and iteration announcements. Do not repeat the round number, announce continuing or replanning, or narrate submitting complete / waiting for settlement in chat.
 Keep substantive analysis, necessary questions, concrete blockers, and a concise final summary of actual work and verification. Never claim the goal is completed before the server's normal-end and persistence barrier.`

@@ -125,12 +125,9 @@ describe('SQLite startup quick_check gate', () => {
     expect(second).toMatchObject({ ok: true, skipped: 'process', lastOkAt: first.lastOkAt })
     expect(calls.quickCheck).toBe(1)
 
-    // The process cache wins even when the marker file disappears.
     await rm(markerPathFor(databasePath), { force: true })
     expect(runSharedSqliteQuickCheck(handle).skipped).toBe('process')
 
-    // After the reset the marker layer is consulted again; a missing marker
-    // means a fresh real scan.
     resetSharedQuickCheckCache()
     expect(runSharedSqliteQuickCheck(handle).skipped).toBeNull()
     expect(calls.quickCheck).toBe(2)
@@ -152,7 +149,6 @@ describe('SQLite startup quick_check gate', () => {
     expect(() => runSharedSqliteQuickCheck(handle)).toThrow(/SQLite quick_check failed/)
     expect(existsSync(markerPathFor(databasePath))).toBe(false)
 
-    // Failures are never cached: the next call scans (and fails) again.
     expect(() => runSharedSqliteQuickCheck(handle)).toThrow(/SQLite quick_check failed/)
     expect(calls.quickCheck).toBe(2)
   })
@@ -191,29 +187,19 @@ describe('SQLite startup quick_check gate', () => {
     const { handle, calls } = spyStorage(storage)
     await writeMarker(databasePath, Date.now())
 
-    // All three domain repositories share the gate: the fresh marker skips
-    // their real scans while SQL-level checks keep running.
-    // The session and share repositories return ok on an empty library; the
-    // lan-access repository reports a domain-level "no config yet" (ok:false)
-    // — either way the quick_check layer was skipped, not scanned.
     for (const repository of [createSessionStateRepository(handle), createShareRepository(handle)]) {
       expect(repository.verifyIntegrity({ quickCheck: true }).ok).toBe(true)
     }
     expect(createLanAccessRepository(handle).verifyIntegrity({ quickCheck: true }).ok).toBe(false)
     expect(calls.quickCheck).toBe(0)
 
-    // forceQuickCheck is the manual-maintenance escape hatch: real scan.
     createShareRepository(handle).verifyIntegrity({ quickCheck: true, forceQuickCheck: true })
     expect(calls.quickCheck).toBe(1)
 
-    // health({ quickCheck: true }) rides the same gate: with the marker gone
-    // and the cache reset it performs the real scan itself and writes a fresh
-    // marker...
     await rm(markerPathFor(databasePath), { force: true })
     resetSharedQuickCheckCache()
     expect(storage.health({ quickCheck: true })).toMatchObject({ quickCheck: 'ok' })
     expect(existsSync(markerPathFor(databasePath))).toBe(true)
-    // ...and the shared process cache now holds that fresh result.
     expect(runSharedSqliteQuickCheck(handle).skipped).toBe('process')
   })
 })

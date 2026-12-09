@@ -39,9 +39,7 @@ type ConnectionForm = {
   modelId: string
   contextWindow: number
   maxTokens: number
-  /** Whether the model supports thinking/reasoning (DeepSeek V4, Qwen, etc.). */
   reasoning?: boolean
-  /** Whether the model supports image input. Disabled models omit images before sending. */
   supportsImages?: boolean
 }
 
@@ -111,11 +109,6 @@ function inferCustomThinkingFormat(provider: string, baseUrl: string): NonNullab
     return 'zai'
   }
 
-  // Provider names in QuickForge are user-facing labels.  A custom proxy can be
-  // named "OpenRouter" while still expecting the OpenAI-compatible
-  // `reasoning_effort` parameter.  Pin the default to OpenAI format so pi-ai's
-  // provider-name auto-detection does not accidentally switch such proxies to
-  // OpenRouter's nested `reasoning: { effort }` request shape.
   return 'openai'
 }
 
@@ -184,7 +177,6 @@ export function buildConnectionModel(form: ConnectionForm): Model<'openai-comple
       supportsUsageInStreaming: false,
       supportsStrictMode: false,
       maxTokensField: 'max_tokens',
-      // DeepSeek V4 requires reasoning_content on assistant messages in tool-call rounds
       ...(isDeepSeekThinking ? deepSeekThinkingCompat() : {}),
     },
   } satisfies Model<'openai-completions'>
@@ -218,13 +210,6 @@ async function createStorageBackend(options?: ConstructorParameters<typeof HttpS
 
 type InitializePiStorageOptions = { blockedStores?: Iterable<string> }
 
-// 幂等守卫：全局 AppStorage 只由首次成功调用创建并 setAppStorage。
-// 后续懒加载调用点（AgentProfilesPage / GitCommitPushDialog /
-// ScheduledTasksPage 等）复用首个实例，不再重建 4 Store+backend，
-// 也不再重复 setAppStorage——否则会静默顶掉外部安装的特化实例
-// （如 SharedConversationPage 的 installSharedPageStorage），并让
-// 各处缓存的 store 引用与全局实例脱钩（provider-keys-cache 依赖此语义）。
-// 首次失败不缓存：服务暂不可用时，后续调用仍可重试。
 let initializedStorage: AppStorage | null = null
 let initializedOptionsKey: string | null = null
 let initializeStorageInFlight: Promise<AppStorage> | null = null
@@ -235,8 +220,6 @@ function initializeOptionsKey(options: InitializePiStorageOptions): string {
 
 export async function initializePiStorage(options: InitializePiStorageOptions = {}): Promise<AppStorage> {
   if (initializedStorage) {
-    // 首建实例优先（first-writer-wins）：静默按新 options 重建等于复活
-    // 被覆盖的全局状态 bug，故仅告警并返回首个实例。
     if (initializeOptionsKey(options) !== initializedOptionsKey) {
       logger.warn('initializePiStorage was called again with different options; returning the first initialized instance.')
     }
@@ -438,8 +421,6 @@ export async function saveAgentAccessMode(storage: AppStorage, mode: AgentAccess
   const key = projectId ? `${AGENT_ACCESS_MODE_PROJECT_PREFIX}${projectId}` : AGENT_ACCESS_MODE_SETTING_KEY
   await storage.settings.set(key, normalized)
 
-  // Keep the legacy setting in sync so older QuickForge versions and persisted
-  // sessions continue to interpret the selected permission mode correctly.
   const legacyKey = projectId ? `${YOLO_MODE_PROJECT_PREFIX}${projectId}` : YOLO_MODE_SETTING_KEY
   await storage.settings.set(legacyKey, agentAccessModeToYoloMode(normalized))
 }
@@ -494,4 +475,3 @@ export async function saveConnectionProfile(
   clearModelListCache()
   return id
 }
-

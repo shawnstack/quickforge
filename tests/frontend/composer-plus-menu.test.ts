@@ -151,7 +151,6 @@ describe('composer plus menu', () => {
       items()[1].dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
     })
     expect(container.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddPlugins')
-    // Back row first, then the capability rows.
     const pluginItems = items()
     expect(pluginItems[0].className).toContain('quickforge-plus-popover-back')
     expect(pluginItems).toHaveLength(2)
@@ -181,7 +180,6 @@ describe('composer plus menu', () => {
   })
 
   it('renders the trigger in its disabled state and ignores presses', () => {
-    // Side Chat keeps the control visible but inert (`disableComposerControls`).
     render({ composerDisabled: true })
 
     expect(trigger()!.disabled).toBe(true)

@@ -10,7 +10,6 @@ const SLASH_ICON_COMPONENTS = {
   agent: Bot,
 } satisfies Record<SlashIconKind, LucideIcon>
 
-/** Existing Lucide category icons reused by every Slash surface. */
 export const slashIcons: Record<SlashIconKind, string> = Object.fromEntries(
   Object.entries(SLASH_ICON_COMPONENTS).map(([kind, Icon]) => [
     kind,

@@ -24,13 +24,11 @@ export function SettingsSwitch({
     const input = inputRef.current
     if (!input) return
     if (label || ariaLabel || ariaLabelledBy) {
-      // Effect cleanup may have removed the previous inferred relationship after commit.
       if (ariaLabelledBy) input.setAttribute('aria-labelledby', ariaLabelledBy)
       return
     }
     const title = input.closest('.quickforge-settings-row')?.querySelector<HTMLElement>('.quickforge-settings-row-title')
     if (!title) return
-    // Associate the visible label rather than duplicating text that may change language.
     if (!title.id) title.id = titleId
     input.setAttribute('aria-labelledby', title.id)
     return () => input.removeAttribute('aria-labelledby')

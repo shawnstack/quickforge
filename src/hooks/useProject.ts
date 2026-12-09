@@ -43,15 +43,8 @@ export function useProject() {
   const setSelectingProject = useProjectStore((s) => s.setSelectingProject)
   const setProjectPickerOpen = useProjectStore((s) => s.setProjectPickerOpen)
 
-  // 项目切换的请求序号：先点 A 后点 B 时 A 的响应可能后到，旧的那次不许写回当前项目。
   const switchRequestRef = useRef(0)
 
-  /** 写「当前项目」的唯一出口：bot 目录永远不进来。
-   *
-   *  bot 目录是注册项目，会话和文件工具需要它；但它是「某个 bot 的家」，
-   *  不是用户待会儿要新建对话的地方。服务端对 bot 项目也不再改写
-   *  activeProjectId（见 `server/routes/project.mjs`），这里是同一约束的前端半边。
-   */
   const applyActiveProject = useCallback(
     (project: ProjectInfo | undefined) => {
       setActiveProject((current) => (isBotProject(project) ? current : project))
@@ -63,7 +56,6 @@ export function useProject() {
     (payload: ProjectListPayload) => {
       applyActiveProject(payload.project)
       setProjects(Array.isArray(payload.projects) ? payload.projects : [])
-      // Default workspace used as the synthetic project for global conversations.
       setDefaultWorkspace(
         typeof payload.defaultWorkspaceRoot === 'string' && payload.defaultWorkspaceRoot
           ? { id: 'default', name: 'workspace', path: payload.defaultWorkspaceRoot, lastOpenedAt: '' }
@@ -115,10 +107,6 @@ export function useProject() {
 
       const project = payload.project as ProjectInfo
 
-      // 服务端对 bot 项目只返回项目本身、不改写 activeProjectId；前端同样不能
-      // 把它当「当前项目」——返回值的用途是当这条会话的 project（工具工作空间）。
-      // 所以晚到的响应仍然要把自己的 project 返回给调用方，只是不许再动当前项目
-      // 和项目列表：那是「最后一次点击」才有的权力。
       if (requestId !== switchRequestRef.current) return project
       applyActiveProject(project)
       setProjects(Array.isArray(payload.projects) ? payload.projects : [])
@@ -216,17 +204,14 @@ export function useProject() {
   const toggleAllProjectsExpanded = useCallback(() => {
     setExpandedProjectIds((current) => {
       if (current.size === projects.length && projects.length > 0) {
-        // All expanded → collapse all
         return new Set()
       }
-      // Not all expanded (or empty) → expand all
       return new Set(projects.map((p) => p.id))
     })
   }, [projects, setExpandedProjectIds])
 
   const reorderProjects = useCallback(
     async (orderedIds: string[]) => {
-      // Optimistic update
       setProjects((current) => {
         const idToProject = new Map(current.map((p) => [p.id, p]))
         const reordered: ProjectInfo[] = []

@@ -80,7 +80,6 @@ describe('scroll sync programmatic navigation', () => {
 
     expect(env.setAutoScroll).toHaveBeenCalledWith(true)
 
-    // Real user scroll-up (wheel + scroll while away from the bottom).
     env.dispatch('wheel', { deltaY: -1 } as Partial<WheelEvent>)
     env.scrollContainer.scrollTop = 0
     env.dispatch('scroll')
@@ -113,10 +112,6 @@ describe('scroll sync programmatic navigation', () => {
   })
 
   it('pages at the bottom without re-arming the follow while newer turns are unmounted', () => {
-    // Regression: reaching the bottom edge both re-armed the follow AND asked
-    // for the next page. Inside a windowed list the "bottom" is the end of the
-    // MOUNTED rows, so re-arming pinned the viewport there and chained page
-    // after page — "scroll down" ran straight to the newest message.
     const env = createEnv()
     const onReachBottom = vi.fn()
     const sync = createScrollSync({
@@ -164,9 +159,6 @@ describe('scroll sync programmatic navigation', () => {
       sync.setup()
       expect(sync.isEnabled).toBe(true)
 
-      // A process stage/group/thinking block was toggled inside the panel: the
-      // event bubbles to the panel listener and must disable tail-following so
-      // the next resize/event frame does not scroll past the opened content.
       env.dispatchPanel('quickforge:reading-intent')
 
       expect(sync.isEnabled).toBe(false)
@@ -187,7 +179,6 @@ describe('scroll sync programmatic navigation', () => {
       env.dispatchPanel('quickforge:reading-intent')
       expect(sync.isEnabled).toBe(false)
 
-      // 用户读完后滚回尾部（距底 5px）→ 跟随恢复（无用户滚动意图窗口限制）。
       now = 9000
       env.scrollContainer.scrollTop = 895
       env.dispatch('scroll')
@@ -208,22 +199,20 @@ describe('scroll sync programmatic navigation', () => {
     })
   })
 
-  // pi-web-ui parity: `_handleScroll` only released `_autoScroll` once the
-  // container was more than 50px from the tail, and re-armed it below 10px.
   it('keeps tail-following while a user scroll-up stays within 50px of the tail', () => {
     const env = createEnv()
     const sync = createScrollSync({ panel: env.panel, setAutoScroll: env.setAutoScroll })
     sync.setup()
 
-    env.scrollContainer.scrollTop = 900 // distance 0
+    env.scrollContainer.scrollTop = 900
     env.dispatch('scroll')
     env.dispatch('wheel', { deltaY: -1 } as Partial<WheelEvent>)
-    env.scrollContainer.scrollTop = 870 // distance 30, scrolled up
+    env.scrollContainer.scrollTop = 870
     env.dispatch('scroll')
     expect(sync.isEnabled).toBe(true)
 
     env.dispatch('wheel', { deltaY: -1 } as Partial<WheelEvent>)
-    env.scrollContainer.scrollTop = 800 // distance 100, scrolled up
+    env.scrollContainer.scrollTop = 800
     env.dispatch('scroll')
     expect(sync.isEnabled).toBe(false)
   })
@@ -244,8 +233,8 @@ describe('scroll sync programmatic navigation', () => {
     env.dispatch('scroll')
     expect(sync.isEnabled).toBe(false)
 
-    now = 5000 // the 500ms user-scroll intent window has long expired
-    env.scrollContainer.scrollTop = 895 // distance 5
+    now = 5000
+    env.scrollContainer.scrollTop = 895
     env.dispatch('scroll')
 
     expect(sync.isEnabled).toBe(true)
@@ -337,8 +326,6 @@ describe('scroll sync sent-message anchor', () => {
       }),
       cancelAnimationFrame: vi.fn(),
     })
-    // One flushed frame == one 60fps tick; the wait loop's 1000ms timeout
-    // expires after ~63 flushed frames.
     flushFrame = () => {
       now += 16
       const callbacks = frames.splice(0)
@@ -373,9 +360,6 @@ describe('scroll sync sent-message anchor', () => {
     const sync = createScrollSync({ panel: env.panel })
     anchor(sync)
 
-    // Message top offset 900, only 80px of content below it: the spacer pads
-    // the remaining viewport (clientHeight 200 - 80) plus the 12px top-margin
-    // offset so maxScrollTop === 888 (message top - 12).
     expect(env.column.appendChild).toHaveBeenCalledWith(env.spacer)
     expect(env.spacer.style.height).toBe('108px')
     expect(env.spacer.setAttribute).toHaveBeenCalledWith('data-quickforge-anchor-spacer', '')
@@ -389,13 +373,10 @@ describe('scroll sync sent-message anchor', () => {
     sync.setup()
     sync.enableWithAnchor()
 
-    // The optimistic append is late (busy main thread): the old fixed
-    // double-rAF deadline has passed and nothing must be anchored yet.
     flushFrame()
     flushFrame()
     expect(env.column.appendChild).not.toHaveBeenCalled()
 
-    // The message lands on a later frame; the wait loop still picks it up.
     env.appendUserMessage()
     flushFrame()
     expect(env.column.appendChild).toHaveBeenCalledWith(env.spacer)
@@ -408,7 +389,6 @@ describe('scroll sync sent-message anchor', () => {
     sync.setup()
     sync.enableWithAnchor()
 
-    // >1000ms of frames without the message: fallback to enable().
     for (let i = 0; i < 70; i += 1) flushFrame()
     expect(env.column.appendChild).not.toHaveBeenCalled()
     expect(sync.isEnabled).toBe(true)
@@ -419,9 +399,6 @@ describe('scroll sync sent-message anchor', () => {
     const sync = createScrollSync({ panel: env.panel })
     anchor(sync)
 
-    // Process groups above the message re-fold: content shrinks by 60px and
-    // the message document offset moves up by the same amount. (The mock's
-    // scrollHeight is the total including the 108px spacer.)
     env.scrollContainer.scrollHeight = 1028
     env.shiftMessageDocTop(840)
     resizeCallback?.([], {} as ResizeObserver)
@@ -430,7 +407,6 @@ describe('scroll sync sent-message anchor', () => {
     expect(env.userMessage.getBoundingClientRect().top).toBe(12)
     expect(env.spacer.remove).not.toHaveBeenCalled()
 
-    // The groups expand back: the viewport re-follows the new position.
     env.scrollContainer.scrollHeight = 1088
     env.shiftMessageDocTop(900)
     resizeCallback?.([], {} as ResizeObserver)
@@ -442,18 +418,15 @@ describe('scroll sync sent-message anchor', () => {
     const sync = createScrollSync({ panel: env.panel })
     anchor(sync)
 
-    // Reply grows below the message (content 980→1032, spacer still 108).
     env.scrollContainer.scrollHeight = 1140
     resizeCallback?.([], {} as ResizeObserver)
     expect(env.spacer.style.height).toBe('56px')
     expect(env.spacer.remove).not.toHaveBeenCalled()
 
-    // Growth past exhaustion (content 1124 ≥ anchorScrollTop 888 + viewport 200).
     env.scrollContainer.scrollHeight = 1180
     resizeCallback?.([], {} as ResizeObserver)
     expect(env.spacer.remove).toHaveBeenCalled()
     expect(sync.isEnabled).toBe(true)
-    // Tail-following resumed from the removal point.
     flushFrame()
     expect(env.scrollContainer.scrollTop).toBe(1180)
   })
@@ -467,8 +440,6 @@ describe('scroll sync sent-message anchor', () => {
 
     env.scrollContainer.scrollHeight = 1140
     resizeCallback?.([], {} as ResizeObserver)
-    // The spacer still absorbs content growth (stable total height, no jump),
-    // but the anchored scroll position is left untouched while disabled.
     expect(env.spacer.style.height).toBe('56px')
     expect(env.spacer.remove).not.toHaveBeenCalled()
     flushFrame()
@@ -476,15 +447,10 @@ describe('scroll sync sent-message anchor', () => {
   })
 
   it('writes no spacer when the sent message is taller than the viewport', () => {
-    // Message spans content offsets 380..980 (600px tall > 200px viewport).
     env = createAnchorEnv({ messageDocTop: 380 })
     const sync = createScrollSync({ panel: env.panel })
     anchor(sync)
 
-    // The 600px of content below the message top exceeds the 200px viewport,
-    // so the anchor target is reachable without padding: the anchor exits
-    // immediately and plain tail-following owns the position (the mock does
-    // not clamp scrollTop, a real browser pins to maxScrollTop).
     expect(env.column.appendChild).not.toHaveBeenCalled()
     expect(env.scrollContainer.scrollTop).toBe(980)
     expect(sync.isEnabled).toBe(true)
@@ -498,7 +464,6 @@ describe('scroll sync sent-message anchor', () => {
     expect(() => resizeCallback?.([], {} as ResizeObserver)).not.toThrow()
     expect(env.spacer.remove).toHaveBeenCalled()
     expect(sync.isEnabled).toBe(true)
-    // No dangling anchor state: later updates take the plain follow path.
     expect(() => resizeCallback?.([], {} as ResizeObserver)).not.toThrow()
   })
 
@@ -507,8 +472,6 @@ describe('scroll sync sent-message anchor', () => {
     anchor(sync)
     expect(env.scrollContainer.scrollTop).toBe(888)
 
-    // A second send before any cleanup: the active spacer is torn down and
-    // the wait restarts against the *current* last user message.
     sync.enableWithAnchor()
     expect(env.spacer.remove).toHaveBeenCalled()
 

@@ -320,11 +320,6 @@ export async function updateBuiltinAgentOverrides(id, patch = {}) {
   const current = await getAgentProfile(id)
   if (!current) throw requestError('Agent not found', 404)
   if (!current.builtin) throw requestError('Only built-in agents support overrides', 400)
-  // 这里曾经是 `readStore(...).catch(() => ({}))` + `writeStore(next)`：config store 的
-  // writeStore 不先读、直接整表覆盖，所以覆盖项文件一时读不出来（半截 JSON、被杀软或别的
-  // 进程占着、权限不足）时 base 会变成空表，写回去只剩本次这一条 —— 别的内置 agent 的
-  // model / thinkingLevel 覆盖被永久清掉，接口还返 200。改成同一写队列里的一次
-  // read-modify-write：读失败就让它抛，宁可报错，也不替用户清数据。
   const next = await atomicUpdate(BUILTIN_OVERRIDES_STORE, (data) => {
     const base = data && typeof data === 'object' ? data : {}
     const entry = { ...(base[current.name] && typeof base[current.name] === 'object' ? base[current.name] : {}) }
@@ -397,8 +392,6 @@ export function agentProfileSnapshot(profile) {
 export { AGENT_PROFILE_TOOL_NAMES } from './agent-profile-schema.mjs'
 
 export async function listAvailableAgentTools() {
-  // 工作记忆关闭时笔记工具不该出现在勾选列表里：注册层已经不给它们，这里
-  // 再列出来只会让用户勾一个永远不生效的选项。
   const workingMemoryEnabled = await isWorkingMemoryEnabled()
   const labels = {
     read_file: 'Read file',
@@ -410,9 +403,6 @@ export async function listAvailableAgentTools() {
     read_memory_note: 'Read memory note',
   }
   const risks = new Set(['write_file', 'edit_file', 'run_command'])
-  // Note tools live outside `workspaceTools` (they reach folders that are not in
-  // the project), but they are valid profile tools, so they have to be listed
-  // here as well — `allowedToolNames` is what keeps write/move out of the UI.
   return [...workspaceTools, ...(workingMemoryEnabled ? memoryNoteTools : [])]
     .filter((tool) => allowedToolNames.has(tool.name))
     .map((tool) => ({

@@ -80,7 +80,6 @@ describe('model selector thinking sync', () => {
 
   it('positions the rolling column on the provided level at open time', () => {
     openSelector('high')
-    // 打开弹层首帧就必须在 high（下标 3），不能停在第一行「关」。
     expect(track()!.getAttribute('aria-valuenow')).toBe('3')
     expect(stack()!.style.transform).not.toBe('')
     expect(stack()!.style.transform).not.toBe('translateY(0.00px)')

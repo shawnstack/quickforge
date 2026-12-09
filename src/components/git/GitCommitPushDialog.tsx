@@ -63,11 +63,7 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
   const detached = isDetachedGitStatus(status)
   const canCommit = !refreshing && canCommitGitChanges(status, includeUnstaged, message)
 
-  // Esc 由下面那个 window keydown 负责（提交进行中故意不关），这里只管 Tab：
-  // `aria-modal="true"` 已经声明「对话框之外的界面不可交互」，键盘不跟着守住的话，
-  // 读屏用户会被 Tab 带进背后那块自己念作不可交互、实际却能聚焦的对话界面。
   useDialogFocusTrap(dialogRef)
-  // 无障碍树那条线：沿途兄弟置 inert，兑现 aria-modal 的「之外不可交互」。
   useModalIsolation(dialogRef)
 
   useEffect(() => {

@@ -40,7 +40,6 @@ describe('sanitizeMcpToolName', () => {
 
   it('keeps alphanumerics, underscores, and hyphens untouched', () => {
     expect(sanitizeMcpToolName('a__b-c')).toBe('a__b-c')
-    // Hyphens are not stripped even at the edges (only underscores are).
     expect(sanitizeMcpToolName('-tool-')).toBe('-tool-')
   })
 

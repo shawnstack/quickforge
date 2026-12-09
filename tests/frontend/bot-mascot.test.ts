@@ -62,7 +62,6 @@ describe('吉祥物动画样式契约', () => {
     for (const state of Object.keys(MASCOT_DURATIONS)) {
       expect(css).toContain(`@keyframes qf-mascot-body-${state}`)
     }
-    // 开心（弯月眼）和走路两态眼睛不动，与设计稿一致
     for (const state of ['idle', 'thinking', 'working', 'sleepy', 'alert']) {
       expect(css).toContain(`@keyframes qf-mascot-eye-${state}`)
       expect(css).toContain(`.qf-mascot[data-state='${state}'] .qf-mascot__eye-l,`)
@@ -107,7 +106,6 @@ describe('吉祥物动画样式契约', () => {
 })
 
 describe('尺寸下限：球径太小就看不出 squash & stretch', () => {
-  // 画布 512 里球只占 300（余量留给跳跃、歪头），所以球径 = size × 300/512 = 58.6%。
   const BALL_RATIO = 300 / 512
   const ballDiameter = (source: string) => {
     const size = Number(/<BotMascot[\s\S]{0,600}?size=\{(\d+)\}/.exec(source)?.[1])
@@ -117,8 +115,6 @@ describe('尺寸下限：球径太小就看不出 squash & stretch', () => {
 
   it('输入框那只的球径不小于 46px（给过 64 → 37px，用户反馈「不如设计稿生动」）', () => {
     const appSource = readAppSource()
-    // 46px 是「10% 的压扁拉伸 ≈ 4.6px」的下限；再小就只剩抖动。
-    // 上界由用户的眼睛定：104（球径 61px）被否过「太大了」，别往那个方向加。
     expect(ballDiameter(appSource)).toBeGreaterThanOrEqual(46)
   })
 
@@ -143,7 +139,6 @@ describe('在输入框顶上溜达', () => {
     expect(strollCss).toContain('@keyframes qf-mascot-stroll')
     expect(strollCss).toContain('translateX')
     expect(strollCss).toMatch(/animation: qf-mascot-stroll 9s ease-in-out 1;/)
-    // 曾经的写法是 9s 无限循环，bot 只要闲着就一直左右晃
     expect(strollCss).not.toContain('infinite')
   })
 
@@ -153,7 +148,6 @@ describe('在输入框顶上溜达', () => {
 
   it('空闲不再被强行切成走路，只有散步窗口里才演 walk', () => {
     const appSource = readAppSource()
-    // 散步窗口判定随 bot 块迁入 useBotWorkspace；App 侧只接渲染 props。
     const botWorkspaceSource = readFileSync(new URL('../../src/hooks/useBotWorkspace.ts', import.meta.url), 'utf8')
     expect(appSource).not.toContain("mascotState === 'idle' ? 'walk'")
     expect(botWorkspaceSource).toContain('useMascotStroll(botMode && mascotState')
@@ -170,14 +164,12 @@ describe('在输入框顶上溜达', () => {
     expect(hookSource).toContain('MASCOT_STROLL_DURATION_MS = 9_000')
     expect(hookSource).toContain('MASCOT_STROLL_FIRST_DELAY_MS = 2_500')
     expect(hookSource).toContain('scheduleWalk(MASCOT_STROLL_FIRST_DELAY_MS)')
-    // 不散步的原因不止一个：有状态、退出 bot 模式、系统要求减弱动效
     expect(hookSource).toContain('prefers-reduced-motion: reduce')
   })
 
   it('传了 stroll 就常驻包裹层，只切 data 属性；关掉动画时不溜达', () => {
     expect(componentSource).toContain("className=\"qf-mascot-stroll\"")
     expect(componentSource).toContain("data-strolling={stroll && animated ? 'true' : 'false'}")
-    // 条件渲染会让 SVG 在走完那一刻重挂载，动画从 0% 重来
     expect(componentSource).not.toContain('if (!stroll) return svg')
     expect(componentSource).toContain('if (stroll === undefined) return svg')
   })
@@ -263,7 +255,6 @@ describe('互动动作（hover / poke / dizzy）', () => {
 
 describe('表情增强：豆豆眼 / 东张西望 / 状态小符号', () => {
   it('眼型是验收定稿的豆豆眼：18×32，位置上移到 262', () => {
-    // 三个尺寸（输入框 79 / 侧栏 24 / 设置预览 44）共用这一份几何数据，全局生效。
     expect(MASCOT_EYE_SHAPE).toEqual({ dx: 46, cy: 262, rx: 18, ry: 32 })
   })
 
@@ -310,7 +301,6 @@ describe('表情增强：豆豆眼 / 东张西望 / 状态小符号', () => {
     expect(componentSource).toContain('data-ambient={ambient ?? undefined}')
     expect(componentSource).toContain('const showSymbols = Boolean(interactive) && animated')
     expect(componentSource).toContain('{showSymbols && (')
-    // 配色规则：符号用球身色、汗滴用眼色（组件里眼色 fill 只该有两处：眼睛 + 汗滴）
     expect(componentSource.match(/fill="var\(--qf-mascot-eye\)"/g)).toHaveLength(2)
   })
 })
@@ -324,7 +314,6 @@ describe('动作组（peek / wave / stretch / yawn / pleased / surprise）', () 
         `.qf-mascot[data-state='${state}'] .qf-mascot__body { animation: qf-mascot-body-${state} ${MASCOT_DURATIONS[state as keyof typeof MASCOT_DURATIONS].toFixed(2)}s `,
       )
     }
-    // wave / pleased 是弯月笑眼，其余四个是椭圆眼
     for (const state of ['peek', 'stretch', 'yawn', 'surprise']) {
       expect(css).toContain(`@keyframes qf-mascot-eye-${state}`)
     }
@@ -365,12 +354,10 @@ describe('动作组（peek / wave / stretch / yawn / pleased / surprise）', () 
       new URL('../../src/components/bots/mascot/use-mascot-actions.ts', import.meta.url),
       'utf8',
     )
-    // 两层保险：触发要求 idle，渲染层再 gate 一次
     expect(hookSource).toContain("businessState === 'idle' && !strolling")
     expect(hookSource).toContain("pendingPraise && businessState === 'happy'")
     expect(hookSource).toContain('MASCOT_PEEK_LINGER_MS')
     expect(hookSource).toContain('.quickforge-composer')
-    // 发送文本回调从 ChatPanelHost 穿透到 useBotWorkspace 的夸奖计数
     expect(hookSource).toContain('containsPraise')
   })
 })

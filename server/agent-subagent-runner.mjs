@@ -1,8 +1,3 @@
-// agent-manager 模块拆分（agent-manager-module-split）：run_subagent 生命周期
-// （临时 subagent profile、超时/中止摘要、错误 details、trace 截尾）从
-// agent-manager.mjs 逐字符搬移至此；行为与注释语义保持不变。
-// createServerTools 仍由 agent-manager.mjs 提供（内部共享导出）。
-
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -35,13 +30,10 @@ import { emitSessionEvent } from './agent-session-events.mjs'
 import { createServerTools, currentSessionTurnId } from './agent-manager.mjs'
 import { isWorkingMemoryEnabled } from './working-memory.mjs'
 
-const SUBAGENT_DEFAULT_TIMEOUT_MS = 2 * 60 * 60 * 1000 // 2 hours
+const SUBAGENT_DEFAULT_TIMEOUT_MS = 2 * 60 * 60 * 1000
 const SUBAGENT_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000
 const SUBAGENT_TRACE_THROTTLE_MS = 150
-// 运行期 trace update 的 details.messages 只携带最近 N 条消息（截尾），
-// 并附 messagesTotal 总条数；终态 toolResult.details.messages 保持全量。
 const SUBAGENT_TRACE_MESSAGES_LIMIT = 50
-// 超时错误正文中最后一条 assistant 文本的截断长度（半角字符）。
 const SUBAGENT_TIMEOUT_LAST_MESSAGE_LIMIT = 600
 
 const tempSubagentNameRegex = /^[a-z][a-z0-9_-]{1,39}$/
@@ -203,14 +195,6 @@ function buildSubagentAbortedErrorMessage(name, progress) {
   return `Subagent ${name} aborted with parent run. Progress before abort: ${subagentProgressSegments(progress).join('; ')}.`
 }
 
-/**
- * 部分成果回传（partial work report）：subagent 无论成功还是终止（运行期失败/超时/
- * 父运行中止），都把已产生的工具调用清单与全量 assistant 正文追加到 toolResult 正文
- * 回传父模型，父模型可据此了解 subagent 内部行为、续接部分成果或只重派剩余工作。
- * 不做条数/行数限制；唯一截断是工具参数的单行摘要化（避免 write_file 整文件内容
- * 回显成一行）。全量 messages 仍只进 toolResult.details（omitDetailsForLlm 不送
- * LLM），本报告是父模型了解过程的唯一通道。
- */
 const SUBAGENT_TOOL_ARGS_SUMMARY_LIMIT = 200
 
 function collapseInlineText(value) {
@@ -346,8 +330,6 @@ export async function runWorkflowSubagent(parentSession, toolCallId, params, par
   if (params?.model !== undefined) definition.model = validateModelReference(normalizeModelReference(params.model))
   if (Number.isFinite(params?.maxRuntimeMs)) definition.maxRuntimeMs = params.maxRuntimeMs
   if (Number.isFinite(params?.maxToolCalls)) definition.maxToolCalls = params.maxToolCalls
-  // Give the subagent the schema contract up front; post-validation alone often
-  // yields prose that cannot match it.
   const schemaHint = params?.schema && typeof params.schema === 'object' && !Array.isArray(params.schema)
     ? `Return only a JSON value that satisfies this JSON Schema:\n${JSON.stringify(params.schema)}`
     : undefined
@@ -370,9 +352,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     error.statusCode = 400
     throw error
   }
-  // A workflow deadline or parent abort can land during the async setup below
-  // (profile/model resolution, skill loading, MCP waits). Check again after
-  // setup so an already-cancelled step never starts a prompt.
   if (parentSignal?.aborted) {
     const error = new Error(`Subagent ${definition.name} aborted with parent run before start.`)
     error.statusCode = 409
@@ -397,9 +376,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     (definition.allowMcpTools === true && isMcpToolName(toolName))
     || (definition.allowAgentSkills === true && (toolName === 'activate_skill' || toolName === 'read_skill_resource'))
   ))
-  // 工作记忆关闭时父 Agent 那边根本不注册笔记工具，子 Agent 的白名单也必须
-  // 一起收紧：否则提示词的 Allowed tools 会列出一批不存在的工具，模型每次都要
-  // 先撞一次 "not allowed" 才改道。
   const workingMemoryEnabled = await isWorkingMemoryEnabled()
   const effectiveAllowedTools = [...new Set([...definition.allowedTools, ...inheritedToolNames])]
     .filter((toolName) => workingMemoryEnabled || !MEMORY_READ_TOOL_NAMES.includes(toolName))
@@ -439,8 +415,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       parentSession.modelAccessContext || {},
     )
     const subagentThinkingLevel = resolveAgentProfileThinkingLevel(definition, parentSession.thinkingLevel, subagentModel)
-    // 运行环境元信息：继承模型时 subagentModelInfo 不含实际模型标识，这里合并解析后的
-    // 模型 provider/id/name，并带上已算好的思考等级，供前端运行详情「运行信息」行展示。
     const subagentRuntimeDetails = {
       model: {
         ...subagentModelInfo,
@@ -473,7 +447,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         includeMcpTools: definition.allowMcpTools === true,
         includePluginTools: false,
         includeSkillTools: definition.allowAgentSkills === true,
-        // 子 Agent 的文件写入归因到父会话，纳入父会话的变更摘要与回滚。
         sessionId: parentSession.sessionId,
         scope: parentSession.scope,
         // subagent 写盘同样归因到父会话的当前轮，纳入轮级撤销。
@@ -495,10 +468,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       tracePending = false
       lastTraceAt = Date.now()
       if (options.trace === false) {
-        // Workflow steps do not stream into the parent chat, but the workflow
-        // card opens this same run in the Inspector. Send the bounded trace the
-        // runner already keeps for the finished step, so a running agent shows
-        // the same tool cards instead of an empty summary.
         onUpdate?.({
           content: [],
           details: {
@@ -640,9 +609,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
             ...(options.workflowLabel ? { workflowLabel: options.workflowLabel } : {}),
             sessionId: subagentSessionId,
           }, {
-            // A workflow timeout/parent abort must also reject a pending tool
-            // approval; the parent session signal alone would leave it waiting
-            // for the 5-minute approval timeout.
             signal: subagent.signal || parentSignal,
           })
         }
@@ -720,8 +686,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         throw abortedError
       }
 
-      // 成功回传 = 最终回复 + 部分成果报告（工具调用清单 + 全量 assistant 正文，
-      // 仅按索引跳过已作为最终回复回传的那一条防重复），父模型可了解结果怎么来的。
       const finalEntry = lastAssistantTextEntry(subagent.state.messages)
       const content = finalEntry?.text || `Subagent ${definition.name} completed without a text response.`
       const workReport = buildSubagentWorkReport({
@@ -756,12 +720,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         },
       }
     } catch (error) {
-      // 其余运行期失败（模型流错误等）统一附带终态 details，并把已产生的部分成果
-      // 追加到错误正文回传父模型。首行保持上游原文：前端 subagent trace 去重以
-      // pi-agent-core handleRunFailure 快照进 trace 终态的上游原文做精确比较，
-      // 追加段不影响其自洽；追加段经 toolResult output 块在运行详情展示。details
-      // 另携全量 messages 供持久化与 Inspector 恢复展示；不带 timedOut/aborted
-      // 标记，状态由 isError 驱动。
       if (error && typeof error === 'object' && !error.quickforgeSubagentDetails) {
         error.quickforgeSubagentDetails = buildTerminalSubagentDetails({})
         if (typeof error.message === 'string' && options.workReport !== false) {

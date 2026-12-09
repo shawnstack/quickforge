@@ -65,7 +65,6 @@ export function serverConvertToLlm(messages) {
       }
       converted.push(omitDetailsForLlm(m))
     } else if (m.role === 'toolResult') {
-      // 孤儿 toolResult（无前导 assistant tool_calls）直接丢弃，避免上游 400
       if (!m.toolCallId || !pendingToolCallIds.has(m.toolCallId)) continue
       pendingToolCallIds.delete(m.toolCallId)
       converted.push(omitDetailsForLlm(m))

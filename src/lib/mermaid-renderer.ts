@@ -10,11 +10,6 @@ const EXTERNAL_CSS_IMPORT_PATTERN = /@import\s+(?:url\(\s*)?["']?\s*(?:https?:)?
 let mermaidPromise: Promise<typeof import('mermaid').default> | null = null
 let renderSequence = 0
 
-/**
- * 渲染结果缓存（内容寻址）。Mermaid 渲染是异步且相对昂贵，切换会话会整树
- * remount，组件级 state 全部丢失，同一张图会被重新渲染。缓存以源码为 key，
- * 跨 mount 复用同一 SVG 字符串；失败结果不入缓存（错误态由调用方处理）。
- */
 const mermaidCache = new ContentCache<string>(60, 8 * 1024 * 1024)
 const mermaidInflight = new Map<string, { parts: string[]; promise: Promise<string> }>()
 

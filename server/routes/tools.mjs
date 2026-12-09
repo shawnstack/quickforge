@@ -101,8 +101,6 @@ export async function handleToolApi(req, res, url) {
     throw error
   }
 
-  // 工作记忆关闭时笔记工具在 agent 侧已经不注册；直接 HTTP 调用这条旁路也要
-  // 一起关掉，否则「设置里关了」照样能通过 /api/tools/write_memory_note 写盘。
   if (MEMORY_NOTE_TOOL_NAMES.includes(name) && !(await isWorkingMemoryEnabled())) {
     const error = new Error(`Working memory is disabled: ${name} is unavailable`)
     error.statusCode = 403

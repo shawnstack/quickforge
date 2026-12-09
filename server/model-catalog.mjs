@@ -106,8 +106,6 @@ export function normalizeModelReference(value) {
 }
 
 export async function listModelCatalog({
-  // `context` is accepted for API compatibility (callers thread request context
-  // through); it no longer influences the custom-model catalog.
   context: _context = {},
   includeHidden = false,
   currentModel = null,

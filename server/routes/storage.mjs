@@ -17,10 +17,6 @@ const MAX_METADATA_INDEX_CACHE_ENTRIES = 50
 const METADATA_INDEX_CACHE_TTL_MS = 1000
 const SESSION_QUERY_INDEXES = new Set(['createdAt', 'lastModified', 'pinnedAt'])
 
-// In-memory agent disposal used when sessions are deleted from storage.
-// destroyAgent performs a final persist, so deletions must destroy the agent
-// BEFORE removing persisted state — otherwise the final persist resurrects
-// the deleted row. Tests inject a spy through configureStorageSessionAgentDisposal.
 let destroyAgentForSession = destroyAgent
 
 export function configureStorageSessionAgentDisposal({ destroy } = {}) {
@@ -180,9 +176,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
 
   const store = decodeSegment(parts[2])
 
-  // Session batch transaction endpoint: one request commits a set/delete mix
-  // across `sessions` and `sessions-metadata` as a single SQLite transaction
-  // (authoritative). expectedStateVersion is optional per operation.
   if (req.method === 'POST' && parts.length === 3 && store === 'batch') {
     if (isSessionStateMaintenanceActive()) {
       const error = new Error('Session storage maintenance is in progress')
@@ -198,9 +191,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
       throw error
     }
     try {
-      // Destroy in-memory agents for deleted sessions BEFORE removing the
-      // persisted state: destroyAgent's final persist would otherwise
-      // resurrect the deleted row right after the batch commit.
       for (const operation of operations) {
         if (operation?.type !== 'delete' || operation?.store !== 'sessions') continue
         try {
@@ -226,13 +216,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
     return
   }
 
-  // Manual session state integrity verification (design review suggestion
-  // 9): startup only runs the lightweight SQL-level check, so per-row digest
-  // rot would stay invisible until an offline full verification. POST with
-  // { full: true } runs the complete per-row digest recomputation under the
-  // session state maintenance lock (same pattern as the authoritative backup
-  // export); the response carries only summary counters and the elapsed
-  // time, never row payloads.
   if (req.method === 'POST' && parts.length === 4 && store === 'maintenance' && parts[3] === 'verify-session-integrity') {
     if (!isSessionStateAuthoritative()) {
       const error = new Error('Session state integrity verification requires authoritative SQLite storage')
@@ -247,8 +230,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
       throw error
     }
     const body = await readJsonBody(req)
-    // forceQuickCheck: the manual endpoint always runs a real quick_check scan
-    // (never the startup process-cache/marker shortcut).
     const result = await verifySessionStateIntegrityForMaintenance({ full: body?.full === true, forceQuickCheck: true, maintenance: true })
     sendJson(res, 200, result)
     return
@@ -277,10 +258,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
     const sqlOptions = sqlSessionQueryOptions({
       store, indexName, directionParam, scope, projectId, archived, pinned, limitParam, offsetParam,
     })
-    // Storage v2: sessions-metadata queries eligible for SQL LIMIT/OFFSET are
-    // served straight from the authoritative sessions table (no JSON shadow —
-    // the SQLite projection IS the store). Everything else keeps the legacy
-    // read+sort path (which also reads from SQLite through the facade).
     if (sqlOptions) {
       const sqlResult = await querySessionIndexPage(sqlOptions)
       if (sqlResult.ok) {
@@ -305,8 +282,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
 
   if (req.method === 'DELETE' && parts.length === 3) {
     if (store === 'sessions') {
-      // Clear all persisted sessions only after every live agent has been
-      // destroyed; destroyAgent's final persist would otherwise resurrect it.
       for (const { sessionId } of listSessions()) {
         try {
           await destroyAgentForSession(sessionId)
@@ -356,8 +331,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
     if (req.method === 'PUT') {
       const body = await readJsonBody(req)
       if (store === 'sessions') {
-        // Single-session PUT writes the body and derives/merges metadata so it
-        // never leaves a body orphaned (one SQLite transaction when authoritative).
         await writeSessionValueWithMetadata(key, body?.value)
         sendJson(res, 200, { ok: true })
         return
@@ -370,8 +343,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
       if (store === 'settings' && key === AUTO_ARCHIVE_SETTINGS_KEY && normalizeAutoArchiveSettings(body?.value).enabled) {
         await archiveInactiveSessions()
       }
-      // Hooks engine settings cache refresh: fail-open so a broken settings
-      // payload never fails the storage write itself (auto-archive precedent).
       if (store === 'settings' && key === HOOKS_SETTINGS_KEY) {
         try {
           await refreshHooksSettings()
@@ -392,8 +363,6 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
 
     if (req.method === 'DELETE') {
       if (store === 'sessions') {
-        // Destroy the in-memory agent first: its final persist would
-        // otherwise resurrect the row right after the delete.
         try {
           await destroyAgentForSession(key)
         } catch (error) {

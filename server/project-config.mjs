@@ -248,10 +248,6 @@ export async function resolveTerminalShellProfile(profileId) {
 }
 
 export function getActiveProject(config) {
-  // bot 目录也是注册项目（文件工具要它的 path 当 workspaceRoot），但它不是
-  // 「用户的当前项目」：activeProjectId 或 projects[0] 的兜底一旦落到 bot 上，
-  // 终端默认目录、全局技能解析、无 projectId 的会话都会跑进 bot 目录里。
-  // 优先返回真正的项目；实在没有（只有 bot）才退回第一个，保持原兜底语义。
   return config.projects.find((project) => project.id === config.activeProjectId && project.kind !== 'bot')
     || config.projects.find((project) => project.kind !== 'bot')
     || config.projects[0]
@@ -266,8 +262,6 @@ export async function setActiveProjectPath(inputPath) {
 
   const updated = await atomicProjectConfigUpdate((config) => {
     project = config.projects.find((item) => sameProjectPath(item.path, resolved))
-    // bot 目录不是用户的项目：不活化、也不改名（名字属于那个 bot）。
-    // 仍然把项目原样返回，调用方（bot 会话）需要它的 path 当工具工作空间。
     if (project?.kind === 'bot') return config
     if (!project) {
       project = {
@@ -287,10 +281,6 @@ export async function setActiveProjectPath(inputPath) {
     }
 
     config.activeProjectId = project.id
-    // 这里曾经有一句 `if (config.projects.length > 20) config.projects = config.projects.slice(-20)`：
-    // 打开第 21 个目录就会按数组下标静默删掉最前面那条项目配置，连 skills / commandDir 一起没，
-    // 而 bot 目录同样登记在 projects 里（文件工具拿它当 workspaceRoot），切到的 bot 会跟着失根。
-    // 项目一律保留；要「最近打开」就在展示层按 lastOpenedAt 排，别拿配置当滑动窗口。
     return config
   })
 
@@ -301,9 +291,6 @@ export async function setActiveProjectPath(inputPath) {
   return { project, projects: updated.projects }
 }
 
-// Name validation shared by "create project in workspace" and any future entry.
-// Rejects path separators / Windows-reserved characters / traversal names so the
-// created directory always stays a direct child of the default workspace root.
 const INVALID_PROJECT_NAME_CHARS = /[\\/:*?"<>|]/
 
 function hasControlCharacter(value) {
@@ -349,8 +336,6 @@ export async function createProjectInDefaultWorkspace(inputName) {
 
   const parent = path.resolve(defaultWorkspaceRoot)
   const target = path.join(parent, name)
-  // Defensive: validateProjectFolderName already rejects separators, keep the
-  // containment check so a future caller cannot escape the workspace root.
   const relative = path.relative(parent, target)
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
     const error = new Error('Project name is required')
@@ -383,8 +368,6 @@ export async function createProjectInDefaultWorkspace(inputName) {
     const result = await setActiveProjectPath(target)
     return { ...result, createdPath: target }
   } catch (error) {
-    // Directory was created but registration failed — surface the path so the
-    // caller can offer "use existing folder" instead of leaving an orphan.
     if (error && typeof error === 'object') {
       error.createdPath = target
       error.errorCode = error.errorCode || 'PROJECT_REGISTER_FAILED'
@@ -407,8 +390,6 @@ export async function initializeActiveProject() {
     }
   }
 
-  // No project configured — fall back to the default workspace root so global
-  // conversations still have a working directory and the filesystem browser works.
   setWorkspaceRoot(defaultWorkspaceRoot)
 }
 
@@ -432,9 +413,6 @@ export async function projectContextFromId(projectId) {
     return await registeredProjectContextFromId(projectId)
   } catch (error) {
     if (error?.errorCode !== 'PROJECT_NOT_FOUND') throw error
-    // Unknown or removed project (e.g. a global conversation's synthetic id) —
-    // fall back to the default workspace so workspace/git REST endpoints keep
-    // working for global conversations.
     return defaultGlobalWorkspaceContext()
   }
 }
@@ -447,8 +425,6 @@ const WORKSPACE_MEMORY_SOURCE = 'bot workspace MEMORY.md'
  */
 async function readWorkspaceMemoryPrompt(workspaceRoot) {
   if (!workspaceRoot) return null
-  // 与全局那份同一个开关：写侧（writeWorkspaceMemory）走 assertMemoryEnabled，
-  // 读侧不跟就会变成「设置里关了记忆，bot 的提示词里还有一整段」的半开组合。
   if (!(await isGlobalMemoryEnabled())) return null
 
   let content = null
@@ -459,9 +435,6 @@ async function readWorkspaceMemoryPrompt(workspaceRoot) {
     // 看到别人的记忆，就是这个 bug 的读侧（2026-11-16 实测：新建 bot 的
     // <global_user_memory> 里装的正是用户的偏好）。
   }
-  // 形状必须和 readGlobalMemoryPrompt() 完全一致：`composeSystemPrompt()` 判的是
-  // `globalMemory.enabled`，返回值是裸字符串时整段 <memory_policy> 与
-  // <global_user_memory> 会被跳过——bot 写进自己的记忆，下一次醒来一个字也看不到。
   return { source: WORKSPACE_MEMORY_SOURCE, content, enabled: true }
 }
 
@@ -535,11 +508,6 @@ export async function buildInstructionsPayload(projectId) {
     ? await loadSelectedProjectSkills(project.skills, project.path)
     : []
   const activeSkills = mergeSkills(globalSkills, projectSkills)
-  // Bot 有自己的 MEMORY.md，就放在它工作空间的根上。有就用它顶掉全局记忆块：
-  // 一个 bot 的记忆只属于它，不该和别的 bot（或全局那份）混在一起。
-  // 两条分支各自返回 { source, content, enabled }，**没有 `?? 全局` 这一层**：那层会让
-  // 「还没写记忆的 bot」在提示词里看到用户的记忆，也会让「已有记忆的 bot」因为之前
-  // 返回值是裸字符串而被渲染层整段跳过（2026-11-16 实测）。
   const globalMemory = project?.kind === 'bot'
     ? await readWorkspaceMemoryPrompt(projectWorkspaceRoot)
     : await readGlobalMemoryPrompt()
@@ -560,7 +528,6 @@ export async function buildInstructionsPayload(projectId) {
     globalSources: globalInstructionSources,
     projectSources: projectInstructionSources,
     globalMemory,
-    // bot 项目的会话（kind === 'bot'）才带身份块；普通项目与全局会话不带。
     botIdentity: project?.kind === 'bot',
     experiences,
     workingMemory,
@@ -569,4 +536,3 @@ export async function buildInstructionsPayload(projectId) {
     skills: activeSkills.map(stripRuntimeFields),
   }
 }
-

@@ -18,12 +18,6 @@ export type SessionLeaseControllerOptions = {
   isDisposed: () => boolean
 }
 
-/**
- * Owns the session write-lease heartbeat, claim/retry/takeover state machine and
- * the client-id write header. `ServerAgent` keeps the public API and applies the
- * resulting snapshot to its reactive state; this collaborator only talks to the
- * lease endpoint and decides when a snapshot should be adopted.
- */
 export class SessionLeaseController {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
   private enabled = false
@@ -76,8 +70,6 @@ export class SessionLeaseController {
     this.disposed = true
     this.stopHeartbeat()
     if (this.enabled) {
-      // Hand the lease back so another window can take over immediately instead
-      // of waiting out the TTL. Fire-and-forget: dispose must stay synchronous.
       void releaseLease(this.options.baseUrl, this.options.sessionId).catch(() => {})
       this.enabled = false
     }

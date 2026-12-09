@@ -156,9 +156,6 @@ describe('manifest integration', () => {
     for (let index = 0; index < UI_LIMITS.maxSlotsPerPlugin + 1; index += 1) {
       slots['composer.actions'] = [node()]
     }
-    // Distinct slot names are required to reach the limit check; the known-slot
-    // check fires first for anything else, so assert the declared-count guard
-    // through duplicate-free known names below.
     expect(Object.keys(slots)).toHaveLength(1)
     expect(() => normalizeUiContribution({ slots: { 'composer.actions': [node()], 'session.header': [node()] } }, {
       pluginName: 'demo',

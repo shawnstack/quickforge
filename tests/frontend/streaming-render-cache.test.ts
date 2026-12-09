@@ -65,11 +65,9 @@ describe('streaming render cache policy', () => {
 
     renderBlock(first, false)
     const afterFirst = markdownRenderCalls.length
-    // 第一帧：两个稳定块 + 尾块各解析一次。
     expect(afterFirst).toBe(3)
 
     renderBlock(second, false)
-    // 第二帧：两个稳定块命中缓存，只有尾块重新解析。
     expect(markdownRenderCalls.length - afterFirst).toBe(1)
   })
 })

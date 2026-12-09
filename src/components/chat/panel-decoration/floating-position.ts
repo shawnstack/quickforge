@@ -6,7 +6,6 @@
 export function positionFixedDropdown(trigger: HTMLElement, dropdown: HTMLElement, margin = 4) {
   const rect = trigger.getBoundingClientRect()
   dropdown.style.position = 'fixed'
-  // 先复位再测量，避免上次定位的 inline 坐标影响 offsetWidth/offsetHeight。
   dropdown.style.left = '0px'
   dropdown.style.top = '0px'
   const viewportWidth = window.innerWidth || document.documentElement.clientWidth

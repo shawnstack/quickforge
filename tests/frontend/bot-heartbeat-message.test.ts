@@ -11,13 +11,6 @@ import {
   isBotHeartbeatMessage,
 } from '../../src/components/chat/surface/bot-heartbeat-message'
 
-/**
- * 心跳唤醒那一行。
- *
- * 守卫的是「谁在说」这件事：心跳走普通 prompt 通道，落库后 role 是 user，
- * 一旦判定漏了，它就变成一条用户从没打过的用户消息。
- */
-
 beforeEach(() => applyAppLanguageFromSnapshot('en'))
 
 const HEARTBEAT_TEXT = '[心跳] 你自己醒了一次，这不是用户在跟你说话。'
@@ -57,9 +50,7 @@ describe('BotHeartbeatMessage', () => {
     )
     expect(html).toContain('data-quickforge-bot-heartbeat="true"')
     expect(html).toContain('woke on its own')
-    // 用户气泡是「这是你说的话」的视觉承诺，心跳不能借用它。
     expect(html).not.toContain('user-message-container')
-    // 指令原文默认收起，否则一小时一次的正文会把流淹掉。
     expect(html).not.toContain('这不是用户在跟你说话')
   })
 
@@ -77,12 +68,8 @@ describe('MessageList dispatch', () => {
     const html = renderToStaticMarkup(createElement(MessageList, { messages }))
 
     expect(html).toContain('data-quickforge-bot-heartbeat="true"')
-    // 真正的用户消息仍然走气泡。
     expect(html).toContain('user-message-container')
-    // 两行都要带 `.qf-user-message` 宿主：MessageList 用它们给行写 data-message-index，
-    // 少一个宿主后面所有行的序号都会错位（装饰层、回滚都按这个索引说话）。
     expect(html.match(/class="qf-user-message/g) ?? []).toHaveLength(2)
-    // 心跳指令原文不上屏。
     expect(html).not.toContain('这不是用户在跟你说话')
   })
 })

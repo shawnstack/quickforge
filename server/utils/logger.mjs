@@ -3,7 +3,6 @@ import path from 'node:path'
 import { logsDir } from '../storage.mjs'
 import { localDateKey, serverLogFileName } from '../log-file-name.mjs'
 
-// --- Level control ---
 const LEVELS = { ERROR: 0, WARN: 1, INFO: 2, DEBUG: 3 }
 
 const envLevel = (process.env.QUICKFORGE_LOG_LEVEL || '').toUpperCase()
@@ -30,7 +29,6 @@ function logFile() {
   return path.join(logsDir, serverLogFileName())
 }
 
-// --- File write stream (async, buffered) ---
 let stream = null
 let streamDate = null
 let flushTimer = null
@@ -41,7 +39,6 @@ function getStream() {
   const date = localDateKey()
   if (stream && streamDate === date) return stream
 
-  // Rotate: close old stream
   if (stream) {
     const old = stream
     stream = null
@@ -49,7 +46,6 @@ function getStream() {
     try { old.end() } catch { /* ignore */ }
   }
 
-  // Ensure log dir exists
   try { fs.mkdirSync(logsDir, { recursive: true }) } catch { /* ignore */ }
 
   stream = fs.createWriteStream(logFile(), { flags: 'a' })
@@ -129,11 +125,9 @@ function writeLog(level, context, ...args) {
   const { msg, extra } = parseArgs(args)
   const merged = { ...context, ...extra }
 
-  // stderr: human-readable
   const stderrLine = `${ts} [${level}] ${msg}${formatExtra(merged)}\n`
   process.stderr.write(stderrLine)
 
-  // file: JSON Lines
   const jsonObj = { ts, level }
   if (msg) jsonObj.msg = msg
   for (const [k, v] of Object.entries(merged)) {

@@ -1,11 +1,3 @@
-/**
- * Animation-frame scheduler for chat decoration.
- *
- * Streaming frames only need process folding; structural events need the full
- * pass. Coalescing keeps at most one pass per frame (the screen paints once per
- * frame anyway), and a pending full pass always wins over a streaming one.
- */
-
 export type ChatDecorateMode = 'streaming' | 'full'
 
 export type ChatDecorateScheduler = {

@@ -13,7 +13,6 @@ import { collectToolResultsById, MessageList } from '../../src/components/chat/s
 import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import { assistantContentParts, messageRenderIdentity, messageRenderKeys } from '../../src/components/chat/surface/content-parts'
 
-// Surface copy comes from i18n (language falls back to navigator.language).
 beforeEach(() => applyAppLanguageFromSnapshot('en'))
 
 function usage(overrides: Partial<Usage> = {}): Usage {
@@ -74,12 +73,10 @@ describe('chat surface MessageList build rules', () => {
       toolResult('call-1', 'file output body'),
     ]
 
-    // 工具卡正文打开才生成：预存「打开」的开合记忆，才数得到正文出现几次。
     rememberToolDetailsOpen('call-1', true)
     try {
       const markup = renderToStaticMarkup(createElement(MessageList, { messages }))
 
-      // Inlined once via the tool card output — not duplicated as a standalone body.
       expect(markup).toContain('file output body')
       expect(markup.split('file output body')).toHaveLength(2)
     } finally {
@@ -150,11 +147,6 @@ describe('chat surface MessageList build rules', () => {
     })
     const messages: AgentMessage[] = [assistant, toolResult('done-call', 'done output')]
 
-    // MessageList owns pending tool rows before, during and after `message_end`:
-    // it no longer hides them behind a streaming flag (the separate streaming
-    // container hides its own copy instead), so a long-running call's DOM node
-    // — and its `animate-spin` spinner — never migrates between subtrees.
-    // 完成的那张卡打开才生成正文：预存「打开」的开合记忆。
     rememberToolDetailsOpen('done-call', true)
     try {
       const markup = renderToStaticMarkup(
@@ -218,12 +210,6 @@ describe('chat surface MessageList build rules', () => {
   })
 })
 
-/**
- * Row/part React keys are the flicker contract: index-based keys re-key every
- * row to a different message when a sliding window drops its leading entry, and
- * `text-<ordinal>` part keys shift whenever an earlier (filtered) chunk appears,
- * unmounting every later Markdown/Thinking/Code block.
- */
 describe('chat surface render keys', () => {
   it('keeps the key of a message that survives a sliding window', () => {
     const first = assistantMessage({ content: [{ type: 'text', text: 'one' }], timestamp: 1 })
@@ -235,7 +221,6 @@ describe('chat surface render keys', () => {
 
     expect(after[0]).toBe(before[1])
     expect(after[1]).not.toBe(before[0])
-    // Identity is role + timestamp, not the array position.
     expect(before[0]).toContain('assistant:1')
   })
 
@@ -257,9 +242,6 @@ describe('chat surface render keys', () => {
     const partial = { role: 'assistant', content: [{ type: 'text', text: 'Fix the spinner flicker' }] } as unknown as AgentMessage
     const question = { role: 'user', content: 'run the long task' } as unknown as AgentMessage
 
-    // Front insertion (session merge / messages_replaced) and the server-side
-    // `slice(-N)` trace window shift every array position; surviving rows must
-    // keep their keys or React remounts them (restarting CSS animations).
     const before = messageRenderKeys([partial, question])
     const after = messageRenderKeys([{ role: 'user', content: 'merged history' } as AgentMessage, partial, question])
 
@@ -269,8 +251,6 @@ describe('chat surface render keys', () => {
   })
 
   it('keeps a streaming partial\'s identity while its trailing content grows', () => {
-    // Prefix longer than the fingerprint bound: later growth (longer text,
-    // appended tool calls) must not re-key the row on every trace tick.
     const seed = 'A'.repeat(80)
     const early = { role: 'assistant', content: [{ type: 'text', text: seed }] } as unknown as AgentMessage
     const grown = {
@@ -316,7 +296,6 @@ describe('chat surface render keys', () => {
       ],
     })
 
-    // The trailing text keeps its key: the filtered chunk no longer shifts it.
     expect(assistantContentParts(withEmptyThinking).map((part) => part.key)).toEqual(['text:0', 'text:2'])
     expect(assistantContentParts(withFilledThinking).map((part) => part.key)).toEqual(['text:0', 'thinking:1', 'text:2'])
   })
@@ -339,8 +318,6 @@ describe('chat surface render keys', () => {
   })
 
   it('falls back to the source index for tool calls that carry no id', () => {
-    // A raw (untyped) trace payload can omit the tool-call id; keying those by
-    // `tool:undefined` would make every such part collide in one render pass.
     const raw = {
       role: 'assistant',
       content: [
@@ -354,8 +331,6 @@ describe('chat surface render keys', () => {
   })
 
   it('keeps a numeric tool-call id from colliding with the no-id fallback', () => {
-    // A tool call whose id is literally `1` keys as `tool:1`; the no-id fallback
-    // at source index 1 must therefore use a different `tool#` separator.
     const raw = {
       role: 'assistant',
       content: [

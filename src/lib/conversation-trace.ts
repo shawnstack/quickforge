@@ -4,27 +4,10 @@ import type { ToolResultMessage } from '@earendil-works/pi-ai'
 import { summarizeToolArgs } from '@/components/chat/panel-decoration/approval-card'
 import { extractQuickForgeTiming } from '@/lib/tool-execution-events'
 
-/**
- * Conversation trace projection.
- *
- * A read-only fold of `agent.state.messages` into `Turn → Step → Tool`. It adds
- * no data: every timestamp and duration comes from what is already persisted
- * (`message.timestamp`, `usage`, `details.quickforgeTiming`). Anything the
- * session never recorded stays `undefined` — the UI renders `—` instead of
- * inventing a number (see docs/architecture/conversation-trace.zh-CN.md §5).
- *
- * Turn boundaries mirror `panel-decoration/process-folding.ts`: a `user` message
- * flushes the previous turn and opens a new one; every `assistant` message after
- * it belongs to that turn. A step is one assistant message (= one model
- * request). Tools are the `toolCall` parts of that message, joined with their
- * `toolResult` by `toolCallId`.
- */
-
 export type TraceToolStatus = 'running' | 'done' | 'error' | 'interrupted'
 
 export type TraceTool = {
   kind: 'tool'
-  /** `toolCall.id` — stable across streaming updates and history reloads. */
   id: string
   name: string
   args: Record<string, unknown>
@@ -32,28 +15,19 @@ export type TraceTool = {
   resultText: string
   isError: boolean
   status: TraceToolStatus
-  /** Earliest position we can defend: the recorded `startedAt`, else the step's timestamp. */
   at: number
   startedAt?: number
   finishedAt?: number
   durationMs?: number
-  /** Index into `messages` of the assistant message carrying this call. */
   messageIndex: number
-  /** Set when the assistant message issued several calls at once. */
   parallelGroupId?: string
 }
 
 export type TraceStep = {
   kind: 'step'
-  /** `assistant-${messageIndex}`. */
   id: string
   messageIndex: number
   at: number
-  /**
-   * Wall-clock span of the step: up to the next step / turn boundary, or to the
-   * last tool end when the step is the tail. Undefined when nothing follows yet
-   * and no tool ever finished (in-flight request).
-   */
   endAt?: number
   durationMs?: number
   model: string
@@ -74,7 +48,6 @@ export type TraceTurn = {
   index: number
   startAt: number
   endAt: number
-  /** Empty when the turn opened with an assistant message (seeded / resumed session). */
   userText: string
   userMessageIndex?: number
   steps: TraceStep[]
@@ -93,9 +66,7 @@ export type TraceModel = {
 }
 
 export type BuildTraceOptions = {
-  /** Ids the agent is still executing; disambiguates "running" from "interrupted". */
   pendingToolCalls?: ReadonlySet<string> | readonly string[]
-  /** Clock used for in-flight spans. Injected so tests stay deterministic. */
   now?: number
 }
 
@@ -150,8 +121,6 @@ function toolStatusOf(
   pending: ReadonlySet<string>,
 ): TraceToolStatus {
   if (result) return result.isError ? 'error' : 'done'
-  // A call with no result that the agent is not working on any more was cut off
-  // (abort, crash, or a step that closed before the tool reported).
   return pending.has(toolCallId) ? 'running' : 'interrupted'
 }
 
@@ -232,7 +201,6 @@ export function buildConversationTrace(
 
   const turns: TraceTurn[] = []
   let current: TraceTurn | null = null
-  /** Raw steps per turn, resolved into `endAt` once the walk knows what follows. */
   const rawSteps: { turn: TraceTurn; step: TraceStep; nextAt?: number }[] = []
 
   const flush = () => {
@@ -268,7 +236,6 @@ export function buildConversationTrace(
     if (message.role !== 'assistant') return
 
     if (!current) {
-      // Resumed / seeded sessions can open with an assistant message.
       current = {
         kind: 'turn',
         index: turns.length + 1,
@@ -307,9 +274,6 @@ export function buildConversationTrace(
   })
   flush()
 
-  // Second pass: a step's span runs to whatever starts next (the following step,
-  // or the next turn's user message). The tail step falls back to its last tool
-  // end; if nothing finished there is no honest number, so it stays undefined.
   const allStarts: number[] = []
   for (const turn of turns) {
     if (turn.userMessageIndex !== undefined) allStarts.push(turn.startAt)
@@ -368,18 +332,12 @@ export function buildConversationTrace(
   return { turns, toolCount, errorCount, runningCount, startAt, endAt, inputTokens, outputTokens, costTotal }
 }
 
-/* -------------------------------------------------------------------------- */
-/* Timeline layout                                                            */
-/* -------------------------------------------------------------------------- */
-
 export type TraceLayoutMode = 'sequence' | 'duration' | 'time'
 export type TraceLane = 'input' | 'model' | 'tools'
 
 export type TraceSpan = {
-  /** Record id (`tool` id, `step` id, or `user-<turnIndex>`). */
   id: string
   lane: TraceLane
-  /** Percentages of the plot width, 0–100. */
   left: number
   width: number
 }
@@ -517,7 +475,6 @@ export function formatTraceTokens(tokens: number | undefined): string {
   return String(tokens)
 }
 
-/** Rows the ledger renders, in order. Used by the search + selection filters. */
 export type TraceRow =
   | { kind: 'user'; id: string; turnIndex: number; at: number; endAt: number; text: string; messageIndex?: number }
   | { kind: 'step'; id: string; turnIndex: number; at: number; endAt: number; step: TraceStep }

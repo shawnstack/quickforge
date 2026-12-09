@@ -66,28 +66,15 @@ import { doRefreshStateFromServer, doRefreshStatusFromServer } from './state-syn
 import { renameSession as renameSessionAction } from './session-actions'
 import { createSession, loadSessionView, restoreSession, type AgentFactoryHooks } from './factories'
 
-// ---------------------------------------------------------------------------
-// ServerAgent - Agent-compatible proxy that delegates to the server
-// ---------------------------------------------------------------------------
-
 const SSE_WATCHDOG_INTERVAL_MS = 5000
 const SSE_SILENCE_RECOVERY_MS = 15000
 
 export class ServerAgent {
-  // --- Public state (mutable, AgentInterface-compatible) ---
   state: ServerAgentState
   getApiKey?: (provider: string) => Promise<string | undefined>
   sessionId: string
-  /**
-   * Session source from the authoritative server snapshot. `'acp'` marks
-   * OpenCode/ACP clients, where the server disables goal mode entirely
-   * (`isGoalModeAvailable`); the card gate reads this instead of relying on
-   * `readOnly`/capabilities alone.
-   */
   sessionSource?: string
 
-  // One identity-keyed collection preserves Set deduplication, insertion order,
-  // live iteration and unsubscribe semantics across both subscription APIs.
   private listeners = new Map<
     ((event: AgentEvent) => void) | ((event: ServerAgentEvent) => void),
     (event: ServerAgentEvent) => void
@@ -100,36 +87,12 @@ export class ServerAgent {
   private pollTimer: ReturnType<typeof setInterval> | null = null
   private refreshPromise: Promise<void> | null = null
   private statusPromise: Promise<void> | null = null
-  /** 拉尾恢复的重试定时器：dispose 或任一次成功/版本接管后清理。 */
   private messageReconcileRetryTimer: ReturnType<typeof setTimeout> | null = null
   private lastSseEventAt = Date.now()
   private lastServerStateVersion = 0
-  /**
-   * 本地 `state.messages` 里第一条消息对应的服务端**绝对 seq**。
-   *
-   * 这是本次重构后唯一的消息坐标。正常 restore/create 路径为 0（本地就是
-   * 全量）。只读视图（`loadView`）返回尾部窗口时，它等于服务端给的
-   * `messagesAfter`。任何「本地数组长度 == 服务端下标」的假设都必须换成
-   * `messageBaseSeq + index`，否则窗口态会拉错位置或误判截断。
-   *
-   * 读写都只经过 `applyLog()`：它保证 `messages` 与 `baseSeq` 成对更新，
-   * 不再有「只换了数组、忘了偏移」的半截状态。
-   */
   private messageBaseSeq = 0
-  /**
-   * 服务端消息日志版本（见 `server/message-log.mjs`）：只在消息数组真的变化
-   * 时递增，与 `stateVersion`（每个事件都 +1）分离。0 表示未知。
-   */
   private messageLogVersion = 0
-  /** `ensureFullHistory` 的可中断等待句柄；dispose 时立即放行并清定时器。 */
   private historyHydrateWaiter: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | null = null
-  /**
-   * Goal-specific change watermark, independent of the message `stateVersion`.
-   * Every applied goal snapshot that actually changes the goal increments it, so
-   * an async response (goal action / `/state`) captured before the request can
-   * detect that a newer goal update superseded it — including cross-id
-   * replacements and explicit `null` clears where revisions are meaningless.
-   */
   private readonly goalStateController: GoalStateController
   private nextPromptCapabilities: PromptCapabilitySelection[] = []
   private nextPromptContextReferences: FileContextReference[] = []
@@ -137,55 +100,20 @@ export class ServerAgent {
   private planMode = false
   private onPlanModeConsumed?: () => void
 
-  /**
-   * tool_execution_start/update/end SSE 事件 → subagentRunStore 的实时发布器：
-   * 按 toolCallId 缓存 run_subagent 的 args/toolName，start/update/end 每次发布最新
-   * 载荷到 subagentRunStore（与 tool-renderers/subagent-tool-renderer 的聊天渲染回填解耦），end 后清理缓存。
-   */
   private readonly subagentRunPublisher = new SubagentRunEventPublisher({
     t,
     getToolDisplayMode: () => getCachedToolDisplaySettings().toolDisplayMode,
   })
 
-  /**
-   * run_workflow SSE → subagentRunStore 的实时发布器：把 details.agents 中每个
-   * agent 的 subagentRun 按 `${workflowRunId}:agent:${id}` 发布，使 Inspector 中
-   * workflow agent 详情与 run_subagent 卡片拥有同一条实时通路（不依赖卡片渲染）。
-   */
   private readonly workflowAgentRunPublisher = new WorkflowAgentRunEventPublisher({
     t,
     getToolDisplayMode: () => getCachedToolDisplaySettings().toolDisplayMode,
   })
 
-  /**
-   * Monotonically increasing version counter for state writes.
-   * Poll responses that carry an older version are discarded, preventing
-   * stale data from overwriting fresher SSE-driven updates.
-   */
   private stateVersion = 0
-  /**
-   * 本地已经发起、但服务端还没确认「本轮已开始」的回合。
-   *
-   * `isStreaming` 是**服务端会话的运行状态**，客户端只在「点发送到服务端确认」
-   * 这几百毫秒里乐观地先置 true。问题在于另一条连接上可能还有上一个回合的
-   * 收尾帧（回滚、停止都会广播 `agent_end`）在飞：它描述的是「上一轮结束了」，
-   * 客户端此刻却已经开了新的一轮。没有这个标记时，那条迟到的结束帧会把刚点
-   * 亮的按钮打回「发送」，而服务端的新一轮正在照常输出，表现为「按钮不转、
-   * 对话却有回复」。
-   *
-   * 规则只有一条：任何「结束」在标记为 true 期间都不属于当前这一轮，忽略；
-   * 收到任何权威的「正在运行」信号（或本地失败/重置）才清除标记。
-   */
   private pendingPrompt = false
-  // Retain accepted marker metadata for identity-checked replay as anchors arrive;
-  // goal_updated deliberately does not advance either message guard.
   private latestGoalIterationMarkers?: GoalIterationMarkerSnapshot[]
 
-  /**
-   * 内部协作面：把私有状态以受控方式开放给 `server-agent/` 目录内的职责
-   * 模块（事件分发、状态同步、历史补齐、HTTP 动作）。构建一次、终身复用，
-   * 成员全部是本类字段/方法的引用，不复制任何状态。
-   */
   private readonly core: ServerAgentCore
 
   constructor(config: ServerAgentConfig) {
@@ -217,7 +145,6 @@ export class ServerAgent {
       goal: normalizeGoalState(init.goal),
     }
 
-    // Proxy that auto-syncs thinkingLevel changes to the server
     this.state = new Proxy(rawState, {
       set: (target, prop, value) => {
         const oldValue = target[prop as keyof typeof target]
@@ -369,9 +296,6 @@ export class ServerAgent {
     }
     this.state.sessionLease = next
     this.stateVersion++
-    // `session_lease` is a local notification: the surface re-reads the whole
-    // snapshot on it (the flag lives on `state`), and the host uses it to
-    // re-render the composer gate without subscribing to a new event type.
     this.emitToListeners({ type: 'session_lease', lease: next })
   }
 
@@ -383,8 +307,6 @@ export class ServerAgent {
    * anonymous (non-owning) client. Read requests never need it.
    */
   private writeHeaders(): Record<string, string> {
-    // HTTP-only tests construct a prototype instance without the constructor;
-    // an absent controller is equivalent to the pre-lease behavior (no header).
     return this.sessionLeaseController ? this.sessionLeaseController.writeHeaders() : {}
   }
 
@@ -397,8 +319,6 @@ export class ServerAgent {
    */
   subscribe(listener: (event: AgentEvent) => void): () => void {
     if (!this.listeners.has(listener)) {
-      // The sole unsafe legacy event boundary: preserve the old callback contract
-      // and original object, without claiming the wire event has been validated.
       this.listeners.set(listener, (event) => { listener(event as AgentEvent) })
     }
     return () => { this.listeners.delete(listener) }
@@ -513,8 +433,6 @@ export class ServerAgent {
   }
 
   reset(): void {
-    // 清空会话必须同时清坐标：否则复用实例时 baseSeq 还停在旧窗口起点，
-    // 下一次增量会把消息写进不存在的下标（旧实现的半截状态之一）。
     this.state.messages = []
     this.messageBaseSeq = 0
     this.messageLogVersion = 0
@@ -715,7 +633,6 @@ export class ServerAgent {
       this.messageReconcileRetryTimer = null
     }
     if (this.historyHydrateWaiter !== null) {
-      // 放行挂起的 `ensureFullHistory`，让它在下一轮 `disposed` 检查里退出。
       clearTimeout(this.historyHydrateWaiter.timer)
       this.historyHydrateWaiter.resolve()
       this.historyHydrateWaiter = null
@@ -863,7 +780,6 @@ export class ServerAgent {
   }
 
   private async refreshStateFromServer(options?: { notify?: boolean; forceMessages?: boolean }) {
-    // Deduplicate concurrent refresh requests
     if (this.refreshPromise) return this.refreshPromise
     this.refreshPromise = doRefreshStateFromServer(this.core, options).finally(() => {
       this.refreshPromise = null
@@ -894,7 +810,6 @@ export class ServerAgent {
     agent.messageLogVersion = typeof snapshot.logVersion === 'number' ? snapshot.logVersion : 0
   }
 
-  /** 工厂钩子：实例化与坐标落地必须留在类上（坐标是私有字段）。 */
   private static readonly factoryHooks: AgentFactoryHooks<ServerAgent> = {
     create: (config) => new ServerAgent(config),
     applyCoordinates: (agent, snapshot) => ServerAgent.applySnapshotCoordinates(agent, snapshot),

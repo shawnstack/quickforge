@@ -5,26 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ThinkingBlock } from '../../src/components/chat/surface/ThinkingBlock'
 import { decorateProcessThinkingBlocks } from '../../src/components/chat/panel-decoration/process-folding'
-// 注册 `quickforge-tool-marquee` 自定义元素：hint 的真实宿主（跑马灯双视图在它内部创建）。
 import '../../src/lib/tool-renderers/shared'
 
-/**
- * 「同一句重复显示两次」的真实 DOM 回归（装饰层 → 自定义元素 → ToolMarqueeController 全链路）。
- *
- * 症状：思考行右侧尾行提示在流式「同一行内增长」时被反复整行滚入（旧文上滚出 + 新文下滚入
- * 两个视图同时可见），而两个视图的内容是同一句（只差几个字）→ 观感就是同一句话上下两份。
- *
- * 这条用例把之前只在纯逻辑层（`tool-marquee.test.ts`）和 fake DOM 层（`thinking-hint.test.ts`）
- * 覆盖的两半串起来：真 React 渲染 + 真自定义元素 + 真装饰层写序，然后断言
- * 「同一行内增长只留一个可见视图、且不产生任何纵向滚入动画」，行切换仍照旧滚入。
- * 旧实现（growth 也走 beginRoll）在第一条断言上即红灯。
- */
-
-/**
- * `marqueeEnv.animate` 是 `(target, keyframes, options) => target.animate(keyframes, options)` 的
- * 适配层，因此桩收到的实参是 `(keyframes, options)`：纵向滚入的 keyframes 以 `translateY` 开头，
- * 横向跑马灯以 `translateX` 开头，用它区分「是否发生了整行滚入」。
- */
 type AnimateCall = [Array<{ transform: string }>, KeyframeAnimationOptions]
 
 function styleOf(element: Element | null | undefined): CSSStyleDeclaration {
@@ -54,7 +36,6 @@ describe('thinking tail hint: same-line growth stays in place (no duplicate sent
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    // jsdom 无 WAAPI：桩住动画即可观察「是否发生滚入」，并让滚入停在飞行中（两视图都可写断言）。
     animate = vi.fn(() => ({ finished: new Promise(() => undefined), cancel: () => undefined }))
     ;(Element.prototype as unknown as { animate: unknown }).animate = animate
     container = document.createElement('div')
@@ -90,7 +71,6 @@ describe('thinking tail hint: same-line growth stays in place (no duplicate sent
                   createElement(
                     'div',
                     { className: 'quickforge-process-body' },
-                    // 真实 ThinkingBlock：header 子级就是 [svg, span]，装饰层据此接管。
                     createElement(ThinkingBlock, { content: 'first line\nsecond', isStreaming: true }),
                   ),
                 ),
@@ -126,27 +106,23 @@ describe('thinking tail hint: same-line growth stays in place (no duplicate sent
     streamTo('first line\nsecond')
     const hint = decorate()
 
-    // 接管后 hint 就是 attribute 驱动的自定义元素，内部有且只有两个等价视图。
     expect(hint.tagName.toLowerCase()).toBe('quickforge-tool-marquee')
     expect(marqueeViews(hint)).toHaveLength(2)
     expect(hint.getAttribute('text')).toBe('second')
     expect(visibleViews(hint)).toHaveLength(1)
 
-    // 同一行内增长（节流窗口过后）：文本就地追平，仍然只有一个可见视图、零纵向滚入动画。
     vi.setSystemTime(1000)
     streamTo('first line\nsecond line grows')
     const grown = decorate()
 
     expect(grown).toBe(hint)
     expect(hint.getAttribute('text')).toBe('second line grows')
-    // 症状级断言先行：同行增长不得产生整行滚入（旧实现两次 animate）、只留一个可见视图。
     expect(rollCalls(animate)).toHaveLength(0)
     expect(visibleViews(hint)).toHaveLength(1)
     expect(hint.getAttribute('roll')).toBe('false')
     expect(visibleViews(hint)[0].querySelector('.quickforge-marquee-static')?.textContent)
       .toBe('second line grows')
 
-    // 再看一帧增长：仍然零滚入（这是此前每 ~300ms 触发一次的重复显示来源）。
     vi.setSystemTime(2000)
     streamTo('first line\nsecond line grows more')
     decorate()
@@ -154,7 +130,6 @@ describe('thinking tail hint: same-line growth stays in place (no duplicate sent
     expect(rollCalls(animate)).toHaveLength(0)
     expect(visibleViews(hint)).toHaveLength(1)
 
-    // 行切换（新一行思考开始）仍走整行滚入：两个视图分别摆到滚出/滚入起点。
     streamTo('first line\nsecond line grows more\nthird')
     expect(decorate()).toBe(hint)
 
@@ -165,7 +140,6 @@ describe('thinking tail hint: same-line growth stays in place (no duplicate sent
     expect(styleOf(marqueeViews(hint)[1]).transform).toBe('translateY(100%)')
     expect(marqueeViews(hint)[1].querySelector('.quickforge-marquee-static')?.textContent).toBe('third')
 
-    // 流式结束：整体淡出（hint 隐藏），文本清空。
     streamTo('first line\nsecond line grows more\nthird', false)
     decorate()
 

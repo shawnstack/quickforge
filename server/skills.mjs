@@ -17,17 +17,7 @@ const opencodeUserSkillsDir = path.join(os.homedir(), '.opencode', 'skills')
 const defaultSkillsMarkerFile = path.join(configDir, '.default-skills-v2')
 const legacyDefaultSkillsMarkerFile = path.join(configDir, '.default-skills-v1')
 const defaultGlobalSkillNames = ['skill-creator', 'plugin-creator', 'quickforge-api']
-// 每个 marker 版本**新增**的默认 skill。存量安装只补这些，不重放整份名单：
-// 用户可能早已手动取消过 `plugin-creator`，重放会把他的选择覆盖掉，而 v1 marker
-// 存在的全部意义就是「取消后不要重开」。以后再加默认 skill 时，在这里登记并
-// 升 marker 版本。
 const defaultSkillsIntroducedInV2 = ['quickforge-api']
-// 强制启用的内置 skill：不进技能页列表（用户看不到开关），也不受「已启用」名单控制——
-// 每次按名单取技能时都并进来。它不是用户偏好，而是产品能力：`<continuity>` 与
-// `<bot_identity>` 这两段提示词教的路（给自己排班、把项目活派给子会话）全在它的脚本里，
-// 而系统提示词是按「它在不在这份名单里」决定写不写的。名单一旦能被清空，那两段就成了
-// 教模型用不存在的东西，或者干脆消失。
-// 以后再加强制 skill 在这里登记；技能页列表与保存两条路都会自动跟上。
 const requiredGlobalSkillNames = ['quickforge-api']
 const defaultEntry = 'SKILL.md'
 const resourceDirs = ['scripts', 'references', 'assets', 'agents', 'eval-viewer']
@@ -123,8 +113,6 @@ function normalizeMetadata(value) {
   const metadata = {}
   for (const [key, item] of Object.entries(value)) {
     if (!key || item === undefined || item === null) continue
-    // 数组（YAML 短横线列表）压成逗号串：metadata 在 API/前端是 Record<string, string>，
-    // tags / triggers 再由 splitMetadataList 按逗号切回来。
     if (Array.isArray(item)) {
       metadata[key] = item.map((entry) => String(entry ?? '')).join(', ')
       continue
@@ -385,8 +373,6 @@ export async function loadGlobalSkills() {
 export async function ensureDefaultGlobalSkills() {
   if (existsSync(defaultSkillsMarkerFile)) return false
 
-  // 存量安装（v1 marker 还在）说明默认 skill 已经初始化过一次：只补本版本新增的
-  // 那一个，不重放整份名单，否则用户手动取消过的旧默认会被重新打开。
   const alreadyInitialized = existsSync(legacyDefaultSkillsMarkerFile)
   const pendingNames = alreadyInitialized ? defaultSkillsIntroducedInV2 : defaultGlobalSkillNames
 
@@ -561,12 +547,6 @@ export async function readSkillResource(skill, resourcePath, options = {}) {
 
   const text = await fs.readFile(file, 'utf8')
   const lines = text.split(/\r?\n/)
-  // Paging params go through the same clampNumber as read_file / grep_files: a
-  // model occasionally writes "abc" or 2.7, and `Math.max(1, NaN)` is still NaN —
-  // which degraded slice() to "cut from the start" while prefixing every returned
-  // line with "NaN: ", and a non-numeric limit made the whole page empty.
-  // `|| undefined` keeps the legacy "empty string / 0 / null means not provided"
-  // behavior (defaults: offset 1, limit 200; limit capped at 2000).
   const offset = clampNumber(options.offset || undefined, 1, 1, Number.MAX_SAFE_INTEGER)
   const limit = clampNumber(options.limit || undefined, 200, 1, 2000)
   const selected = lines.slice(offset - 1, offset - 1 + limit)

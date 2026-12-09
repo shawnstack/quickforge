@@ -1,11 +1,6 @@
 import { createShareRepository } from './sqlite/share-repository.mjs'
 import { getSqliteStorage } from './sqlite/database.mjs'
 
-// Storage v2: SQLite is the single authoritative share store. The historical
-// JSON→SQLite phase machine (cutover, JSON-authoritative window, mirror queue
-// drain) is deleted; `share_sessions`/`share_tokens` are the only
-// representation and every read/write goes through the share repository.
-
 let repositoryInstance = null
 let repositoryInstanceHandle = null
 let initializedAt = null
@@ -15,8 +10,6 @@ function storage() {
 }
 
 function repository() {
-  // Rebuild when the process-wide SQLite handle changed (close/reopen cycles in
-  // tests and restart flows): cached statements are bound to one handle.
   const handle = storage()
   if (!repositoryInstance || (repositoryInstanceHandle !== null && repositoryInstanceHandle !== handle)) {
     repositoryInstance = createShareRepository(handle)

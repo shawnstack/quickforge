@@ -61,7 +61,6 @@ describe('manage_global_memory tool output', () => {
     }
     expect(formatManageGlobalMemoryOutput(workspaceWrite, false, translate('zh'))).toBe('本 bot 的记忆已保存。')
     expect(formatManageGlobalMemoryOutput(workspaceWrite, false, translate('en'))).toBe('Bot memory saved.')
-    // 历史消息没有 target 字段（那一版工具只会写全局），仍按全局文案渲染。
     expect(formatManageGlobalMemoryOutput({
       details: { action: 'write', status: 'saved', markdown: '# 用户信息\n' },
     }, false, translate('zh'))).toBe('全局记忆已保存。')

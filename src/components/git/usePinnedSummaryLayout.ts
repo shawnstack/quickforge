@@ -10,8 +10,6 @@ import {
 
 export const PINNED_SUMMARY_PANEL_ID = 'quickforge-pinned-summary-panel'
 const PINNED_SUMMARY_DESKTOP_QUERY = '(min-width: 768px)'
-// 分支菜单旁挂弹层的几何契约：宽度与 GitBranchMenu w-[340px] 一致，左右留 4px 间距，
-// 距 viewport 边缘至少 12px；垂直方向 22rem 上限并在下方不足时收缩（内部列表自身滚动）。
 const PINNED_BRANCH_MENU_WIDTH = 340
 const PINNED_BRANCH_MENU_GAP = 4
 const PINNED_BRANCH_MENU_VIEWPORT_INSET = 12
@@ -63,9 +61,7 @@ export type UsePinnedSummaryLayoutOptions = {
   mobileShell: boolean
   onExpandedChange: (expanded: boolean) => void
   initialAnchorRef: RefObject<HTMLElement | null>
-  /** Clears the content-owned collapse state (task expansion, finished runs). */
   onResetDetails: () => void
-  /** Content-owned booleans that must re-trigger the measurement effects. */
   finishedSubagentRunsCollapsed: boolean
   showAllTasks: boolean
 }
@@ -394,7 +390,6 @@ export function usePinnedSummaryLayout({
     return () => query.removeEventListener('change', update)
   }, [])
 
-  // 桌面/移动形态切换时旁挂菜单的定位口径失效，直接收起。
   useEffect(() => {
     queueMicrotask(() => setBranchMenuOpen(false))
   }, [desktopDraggable])

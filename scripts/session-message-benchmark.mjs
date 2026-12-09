@@ -1,40 +1,4 @@
 #!/usr/bin/env node
-/**
- * F9 phase 1 benchmark — whole-body session messages storage.
- *
- * Decision-first: before splitting `messages` out of the session body, measure
- * whether whole-body read/write/transport is a user-perceptible bottleneck.
- * This script runs against an isolated mkdtemp data dir ONLY and never touches
- * the real ~/.quickforge. It is a developer tool; it does not enter runtime or
- * regular CI.
- *
- * Metrics per scale (message count):
- *  - saveMs:      authoritative saveSessionStatePair single commit
- *                 (synchronize + canonical JSON serialize + SHA-256 digest +
- *                  BEGIN IMMEDIATE INSERT INTO sessions +
- *                  session_messages row extraction — storage v2)
- *  - encodeMs:    canonical JSON + digest portion alone (replicates the
- *                 repository jsonAndDigest algorithm for decomposition)
- *  - readMs:      readSessionStateValue full-state deserialization
- *                 (SQL SELECT + JSON.parse of body_json + message rows)
- *  - stateBytes / sseStateBytes: GET /state wire bytes and the SSE initial
- *                 `event: state` frame bytes (transport amplification)
- *  - jsonWriteMs: v1 JSON layout write via the offline escape-hatch writer
- *                 writeSessionStateJsonBody (pretty JSON, tmp + rename
- *                 atomic write) — storage v2 keeps SQLite authoritative
- *  - messagesShare / split elimination estimates: share of bytes that
- *                 incremental message storage would remove from the body
- *
- * Usage:
- *   node scripts/session-message-benchmark.mjs [count...] [--contentChars N] [--runs N] [--reads N]
- *
- * Examples:
- *   node scripts/session-message-benchmark.mjs                        # 500 2000 (defaults)
- *   node scripts/session-message-benchmark.mjs 100 500 2000 5000 --runs 3
- *
- * Output: one JSON line per scale + a meta line + a decision line on stdout;
- * a readable summary on stderr.
- */
 
 import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -157,7 +121,7 @@ function sseFrameBytes(event, data) {
   const lines = payload.split('\n')
   let bytes = Buffer.byteLength(`event: ${event}\n`, 'utf8')
   for (const line of lines) bytes += Buffer.byteLength(`data: ${line}\n`, 'utf8')
-  bytes += 2 // trailing blank line (\n\n)
+  bytes += 2
   return bytes
 }
 
@@ -201,12 +165,6 @@ async function main() {
   const { counts, contentChars, runs, reads } = parseArgs()
 
   const directory = await mkdtemp(path.join(os.tmpdir(), 'quickforge-session-message-benchmark-'))
-  // Route every storage path (storage.mjs dataDir AND the process-wide SQLite
-  // handle) into the isolated scratch dir BEFORE any project module loads.
-  // All project imports are dynamic for this reason: server/utils/logger.mjs
-  // statically imports storage.mjs, so a static import would evaluate
-  // storage.mjs with the parent environment's QUICKFORGE_DATA_DIR
-  // (potentially the real data dir).
   process.env.QUICKFORGE_DATA_DIR = directory
   const [{ initializeSqliteStorage, closeSqliteStorage }, { createSessionStateRepository }, { configureSessionStateService, readSessionStateValue, saveSessionStatePair }, { writeSessionStateJsonBody }] = await Promise.all([
     import('../server/sqlite/database.mjs'),
@@ -219,11 +177,6 @@ async function main() {
   let schemaVersion = null
   try {
     for (const count of counts) {
-      // Storage v2: session-state-service resolves its repository through the
-      // process-wide getSqliteStorage(), so the benchmark must initialize (and
-      // close) SQLite through initializeSqliteStorage per scale — a bare
-      // DatabaseSync handle is no longer enough even with an injected
-      // repository.
       const storage = await initializeSqliteStorage({ databasePath: path.join(directory, `bench-${count}.sqlite3`) })
       try {
         schemaVersion = storage.health().schemaVersion
@@ -254,9 +207,6 @@ async function main() {
         const canonicalJsonBytes = Buffer.byteLength(encoded.json, 'utf8')
         const messagesShare = stateBytes === 0 ? 0 : messagesBytes / stateBytes
 
-        // v1 JSON layout write — storage v2 keeps SQLite authoritative, so the
-        // JSON write under measurement is the offline escape-hatch writer
-        // (per-session body file, pretty JSON, tmp + rename atomic write).
         const bucket = { scope: 'global', projectId: null }
         const jsonWriteTimings = await measureJsonWrites(async (writeSessionId, writeState) => {
           await writeSessionStateJsonBody(bucket, writeSessionId, writeState)
@@ -278,11 +228,6 @@ async function main() {
           saveMsMin: round1(Math.min(...saveTimings)),
           saveMsMax: round1(Math.max(...saveTimings)),
           encodeMs: round1(encodeMs),
-          // Derived, not measured: saveMs is the whole save while encodeMs is a
-          // separately measured canonical encode of the same payload. A save
-          // path that legitimately skips encoding (body-only, decisions §40)
-          // lands *below* the standalone encode, so clamp at zero — a negative
-          // duration is not a reading, it's arithmetic noise.
           sqliteCommitMs: round1(Math.max(0, saveMs - encodeMs)),
           readMs: round1(readMs),
           readMsMin: round1(Math.min(...readTimings)),
@@ -303,11 +248,6 @@ async function main() {
             saveTimeLowerBound: round4(messagesShare * (encodeMs / saveMs)),
           },
         }
-        // F9 Phase 3: measure the lightweight state frame a split session
-        // ships after the messages move into session_messages (summary instead
-        // of the full list) and the incremental message_end frame. Storage v2
-        // splits EVERY session, so a fresh save of any size exercises the
-        // message-row path.
         {
           const splitCount = Math.max(count, 2)
           const splitMessages = buildMessages(splitCount, contentChars, startTime)

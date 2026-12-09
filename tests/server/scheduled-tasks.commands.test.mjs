@@ -3,8 +3,6 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-// Keep the route, manager, command/skill resolvers, model catalog and storage real.
-// Only the model loop and external integrations are replaced; no provider is called.
 class MockAgent {
   static onPrompt = null
   static onTurn = null
@@ -98,9 +96,6 @@ const previousEnvironment = new Map()
 beforeAll(async () => {
   fixtureRoot = await mkdtemp(path.join(process.cwd(), '.tmp-scheduled-commands-'))
   for (const name of environment) previousEnvironment.set(name, process.env[name])
-  // storage caches QUICKFORGE_DATA_DIR at import; skills/profiles/instructions use
-  // os.homedir(). Set both before importing any server module. SQLite's default
-  // path and storage's config/cache/log/workspace initialization stay in this root.
   process.env.QUICKFORGE_DATA_DIR = path.join(fixtureRoot, 'data')
   process.env.HOME = fixtureRoot
   process.env.USERPROFILE = fixtureRoot
@@ -238,8 +233,6 @@ async function completeGoal(agent) {
 async function taskState(taskId) {
   const task = (await storage.readStore('scheduled-tasks'))[taskId]
   if (!task) return task
-  // Runs live in SQLite now: the JSON metadata stays runs-free, so merge the
-  // authoritative rows back in for assertions written against the old shape.
   return { ...task, runs: runsFor(taskId) }
 }
 
@@ -288,7 +281,6 @@ describe('scheduled goals through the real manager and runner', () => {
     }
     const id = await createTask('/goal automatically verify the report')
     expect(await taskState(id)).toMatchObject({ status: 'enabled', runs: [] })
-    // No manual /run request or timer advancement: this must use the initial tick.
     const runner = await import('../../server/scheduled-task-runner.mjs')
     try {
       runner.startScheduledTaskRunner()
@@ -332,8 +324,6 @@ describe('scheduled goals through the real manager and runner', () => {
     const id = await start('/goal verify the report')
     try {
       await vi.waitFor(() => expect(seen).toHaveLength(2))
-      // Also allow a synchronous persistence implementation: success must only
-      // become observable after its promise is released.
       await entered.promise
       expect((await taskState(id)).runs[0].status).toBe('running')
       release.resolve()
@@ -386,7 +376,6 @@ describe('scheduled goals through the real manager and runner', () => {
     expect(task.runs[0].status).toBe('running')
     expect(task.currentRunIds).toContain(task.runs[0].id)
     await expect(routes.handleScheduledTasksApi({ method: 'POST' }, {}, new URL(`http://localhost/api/scheduled-tasks/${id}/run`))).rejects.toMatchObject({ statusCode: 409 })
-    // syncSessionFromStorage normalizes stored goals into new objects.
     session.goal = structuredClone(session.goal)
     const runner = await import('../../server/agent-goal-runner.mjs')
     expect(runner.hasGoalCompletionWaiter(session.sessionId)).toBe(true)
@@ -518,8 +507,6 @@ describe('scheduled goals through the real manager and runner', () => {
     if (maxRuntimeMs) {
       const profiles = await import('../../server/agent-profiles.mjs')
       agentId = 'scheduled-timeout'
-      // Profile discovery is not under test: isolate its fixture while keeping
-      // scheduler timeout selection and the manager/command/goal runner real.
       profileLookup = vi.spyOn(profiles, 'getAgentProfile').mockResolvedValue({
         id: agentId, name: agentId, label: 'Scheduled timeout', maxRuntimeMs,
         allowedTools: ['read_file', 'grep_files'], capabilityPolicy: 'readonly-research',

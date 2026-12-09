@@ -1,15 +1,3 @@
-// Shared protocol between the main-thread heavy-op client
-// (session-state-worker-client.mjs) and the worker_threads entry
-// (session-state-worker.mjs). Both sides import this module so the operation
-// whitelist and the error wire format cannot drift apart.
-//
-// The whitelist covers the session-state repository operations whose cost is
-// dominated by message encoding (canonical JSON + sha256) and/or large
-// synchronous SQLite transactions — the work that stalls the main event loop
-// when a long session persists. Small point reads (get/findBySessionId/
-// messageCount/readLastMessage/...) stay on the main-thread connection and
-// are deliberately NOT routed here.
-
 export const SESSION_STATE_WORKER_OPS = Object.freeze([
   'save',
   'saveMany',

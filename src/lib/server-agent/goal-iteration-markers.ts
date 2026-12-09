@@ -18,8 +18,6 @@ export function mergeGoalIterationMarkers(messages: AgentMessage[], markers: Goa
     if (!marker || typeof marker !== 'object' || Array.isArray(marker)
       || (marker.kind !== undefined && marker.kind !== 'planning' && marker.kind !== 'execution')) continue
     const currentMarker = message.details?.quickforgeGoalIteration as Record<string, unknown> | undefined
-    // A later message may already carry newer metadata. During replay only
-    // replace an existing marker when the snapshot proves it finished later.
     if (currentMarker && replay && !(typeof currentMarker.finishedAt === 'number' && typeof marker.finishedAt === 'number'
       && marker.finishedAt > currentMarker.finishedAt)) continue
     if (currentMarker && typeof currentMarker.finishedAt === 'number' && typeof marker.finishedAt === 'number'
@@ -58,10 +56,6 @@ export function replayGoalIterationMarkers(core: ServerAgentCore): void {
 }
 
 function applyGoalIterationMarkers(core: ServerAgentCore, markers?: GoalIterationMarkerSnapshot[], replay = false): void {
-  // marker 的 `index`/`seq` 是**会话绝对位置**；本地数组是窗口，必须减去
-  // baseSeq 才是可达下标。窗口外的 marker 直接丢弃——滚动到更早历史时会随
-  // 新快照重新下发。旧实现直接把绝对下标写进窗口数组，窗口态下标记会落到
-  // 无关消息上（或静默越界）。
   const relative = Array.isArray(markers)
     ? markers
         .map((marker) => {

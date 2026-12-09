@@ -47,8 +47,6 @@
       const id = String(++seq)
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject })
-        // targetOrigin must be '*' from an opaque origin; the host verifies
-        // event.source instead of origin.
         parent.postMessage({ type: 'qf:call', id, method, args }, '*')
         setTimeout(() => {
           if (pending.delete(id)) reject(new Error('bridge timeout'))

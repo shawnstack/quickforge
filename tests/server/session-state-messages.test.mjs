@@ -112,8 +112,6 @@ describe('schema v11 message row storage', () => {
   })
 
   it('stores every session row-per-message regardless of how the messages arrived', () => {
-    // Inline save (legacy "inline" plan), replaceMessages (legacy "replace"
-    // plan) and split-marked bodies all land in session_messages now.
     repository.save(record('inline', 2), { expectedRevision: 0 })
     repository.replaceMessages(record('split', 2), messages(2), { expectedRevision: 0 })
     const legacy = record('legacy-split', 2)
@@ -124,15 +122,11 @@ describe('schema v11 message row storage', () => {
       expect(repository.findBySessionId(sessionId).state).not.toHaveProperty('messages')
       expect(repository.findBySessionId(sessionId).state.messageStorage).toBe('split')
     }
-    // Unified representation: re-saving the same messages through the replace
-    // path (body rebuilt from the stored marker body) reproduces the exact
-    // same body digest — inline vs split no longer changes the stored shape.
     const viaInline = repository.save(record('one', 2), { expectedRevision: 0 })
     const viaReplace = repository.replaceMessages(repository.findBySessionId('one'), messages(2), { expectedRevision: 1 })
     expect(viaReplace.stateDigest).toBe(viaInline.stateDigest)
     expect(repository.messageCount({ scope: 'global', sessionId: 'one' })).toBe(2)
 
-    // An empty message array clears the rows and keeps the session.
     repository.replaceMessages(repository.findBySessionId('inline'), [], { expectedRevision: 1 })
     expect(repository.messageCount({ scope: 'global', sessionId: 'inline' })).toBe(0)
     expect(repository.findBySessionId('inline')).not.toBeNull()
@@ -165,22 +159,16 @@ describe('schema v11 message row storage', () => {
 
   it('skips an exact id-less tail batch retry but appends new or partial id-less batches', () => {
     repository.replaceMessages(record('one'), messages(3), { expectedRevision: 0 })
-    // Retry of an append whose payload exactly equals the stored tail: the
-    // rows already persisted, so the batch is skipped wholesale.
     repository.appendMessages(repository.findBySessionId('one'), messages(2, 1), { expectedRevision: 1 })
     expect(repository.messageCount({ scope: 'global', sessionId: 'one' })).toBe(3)
     expect(repository.readMessagesPage({ scope: 'global', sessionId: 'one', limit: 10 }).messages.map((row) => row.message.content)).toEqual(['m0', 'm1', 'm2'])
 
-    // Only a partial overlap with the tail: not a retry, appended as usual.
     const fresh = { role: 'user', content: 'fresh', timestamp: '2026-01-01T00:00:01.000Z' }
     repository.appendMessages(repository.findBySessionId('one'), [messages(1, 2)[0], fresh], { expectedRevision: 2 })
     expect(repository.messageCount({ scope: 'global', sessionId: 'one' })).toBe(5)
 
-    // Documented conservative edge: a single id-less message identical to the
-    // current tail is indistinguishable from a retry and is skipped...
     repository.appendMessages(repository.findBySessionId('one'), [fresh], { expectedRevision: 3 })
     expect(repository.messageCount({ scope: 'global', sessionId: 'one' })).toBe(5)
-    // ...while any newer id-less content still appends.
     repository.appendMessages(repository.findBySessionId('one'), [{ role: 'assistant', content: 'newer', timestamp: '2026-01-01T00:00:02.000Z' }], { expectedRevision: 4 })
     expect(repository.messageCount({ scope: 'global', sessionId: 'one' })).toBe(6)
     expect(repository.verifyIntegrity()).toMatchObject({ ok: true })
@@ -256,10 +244,7 @@ describe('schema v11 message row storage', () => {
       ...Array.from({ length: 600 }, (_, index) => ({ role: 'user', content: `n${index}`, id: `n${index}` })),
     ]
     loggingRepository.appendMessages(loggingRepository.findBySessionId('one'), incoming, { expectedRevision: 1 })
-    // The stored-id duplicate is skipped; everything else lands exactly once.
     expect(loggingRepository.messageCount({ scope: 'global', sessionId: 'one' })).toBe(602)
-    // The dedup probe targets only the incoming ids (601 unique ids -> two
-    // chunks of <=500) instead of scanning the whole stored id set.
     expect(sqlLog.filter((sql) => sql.includes('message_id IN'))).toHaveLength(2)
     expect(sqlLog.some((sql) => sql.includes('message_id IS NOT NULL'))).toBe(false)
     expect(loggingRepository.verifyIntegrity()).toMatchObject({ ok: true })

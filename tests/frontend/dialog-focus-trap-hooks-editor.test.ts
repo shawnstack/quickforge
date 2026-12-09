@@ -3,10 +3,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * 调用方回归：设置页 hooks 编辑器面板（`role="dialog"` + `aria-modal`）补上 Tab 循环。
- * Esc 原本绑在遮罩的 onKeyDown 上（靠事件冒泡），这里一并守住「补陷阱之后 Esc 仍然关得掉」。
- */
 const { storageValues } = vi.hoisted(() => ({ storageValues: new Map<string, unknown>() }))
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))

@@ -1,12 +1,3 @@
-/**
- * Slash menu catalog client.
- *
- * Loads the skill and agent-profile entries shown in the composer "/" menu
- * (groups: skills + subagents). Both endpoints are fetched in parallel; any
- * failure, non-200 response, or malformed payload degrades silently to a
- * commands-only menu (null result) without blocking the composer.
- */
-
 type SlashCatalogSkill = {
   name: string
   description?: string
@@ -23,11 +14,6 @@ export type SlashCatalog = {
   agents: SlashCatalogAgent[]
 }
 
-// Module-level cache keyed by projectId ("" when absent). Only successful
-// catalogs are cached; failures stay uncached so the next slash-menu open can
-// retry, and a different projectId simply fetches under its own key. The cache
-// is invalidated by the selection write paths (`invalidateSlashCatalog`), so a
-// freshly saved selection is visible the next time the menu opens.
 const catalogCache = new Map<string, SlashCatalog>()
 
 async function fetchJsonPayload(url: string): Promise<unknown> {
@@ -61,7 +47,6 @@ function normalizeAgents(payload: unknown): SlashCatalogAgent[] | null {
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue
     const record = item as Record<string, unknown>
-    // Only profiles explicitly enabled as subagents join the slash menu.
     if (record.enabledAsSubagent !== true) continue
     if (typeof record.name !== 'string' || !record.name) continue
     agents.push({
@@ -100,10 +85,6 @@ export async function fetchSlashCatalog(projectId?: string): Promise<SlashCatalo
 }
 
 export function invalidateSlashCatalog() {
-  // The catalog mirrors server-side selections (skills + enabled subagents).
-  // Any write path that changes those selections must drop the cache so the
-  // next slash-menu open refetches — a permanent cache is what made a freshly
-  // enabled skill invisible in the composer until a full page reload.
   catalogCache.clear()
 }
 

@@ -3,23 +3,11 @@ import { readFileSync } from 'node:fs'
 import { isBotSession, syncSidebarModeToSession } from '../../src/lib/session-sidebar-mode'
 import { useUIStore } from '../../src/stores/ui-store'
 
-/**
- * 侧栏模式跟随当前会话（双向）。
- *
- * 场景：从工作台 / 设置页 / 系统通知点一个会话，这些入口只发 `requestOpenSession`
- * 请求，不经过侧栏的模式切换按钮；不联动 `botMode` 就会出现「右侧是 bot 对话、
- * 左侧还是普通会话列表」。
- *
- * 这里覆盖三件事：① 判定（bot 列表命中 / `bot-` 前缀兜底 / 非 bot 前缀不误判）；
- * ② 联动本身对真实 ui-store 的写入结果；③ App 的消费 effect 确实按这个顺序接线。
- */
-
 const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
 
 describe('isBotSession 判定', () => {
   it('bots 列表里有人的 sessionId 就是它 → bot 会话（数据真相优先于 id 形状）', () => {
     expect(isBotSession('bot-1-abcdef12', [])).toBe(true)
-    // 将来服务端改了 id 规则，列表命中依然成立。
     expect(isBotSession('legacy-bot-session', [{ sessionId: 'legacy-bot-session' }])).toBe(true)
   })
 
@@ -32,7 +20,6 @@ describe('isBotSession 判定', () => {
     const uuid = '4f3e6f1a-2b7c-4d5e-8f90-112233445566'
     expect(isBotSession(uuid, [])).toBe(false)
     expect(isBotSession(uuid, [{ sessionId: 'bot-1-abcdef12' }])).toBe(false)
-    // 只是「以 bot 开头」不算：必须带约定里的连字符。
     expect(isBotSession('botanical-garden', [])).toBe(false)
     expect(isBotSession('bot', [])).toBe(false)
     expect(isBotSession('bottom-up-notes', [])).toBe(false)
@@ -98,7 +85,6 @@ describe('App 的 openSessionRequest 消费 effect', () => {
   })
 
   it('判定用的是 App 已有的 bots 数据源，不新增全局请求', () => {
-    // botShell.bots 来自 useBotWorkspace（列表命中）＋ id 前缀兜底，都在 App 内部完成。
     expect(effectSource).toContain('botShell.bots')
     expect(appSource).toContain('}, [openSessionRequest, handleOpenSessionFromSettings, botShell.bots])')
   })

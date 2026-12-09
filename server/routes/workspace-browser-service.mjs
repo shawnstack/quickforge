@@ -23,14 +23,11 @@ const MAX_SEARCH_VISITED_ENTRIES = 50000
 
 const SKIP_DIRS = new Set(['.git', 'node_modules'])
 
-// rg 文件名搜索的护栏：60s 超时（大仓库/网络盘上 rg 可能长期不返回）+ 输出行数上限
-// （防极端仓库 stdout 无界，超限即 kill 子进程并按截断结算）
 const WORKSPACE_SEARCH_TIMEOUT_MS = 60_000
 
 const WORKSPACE_SEARCH_MAX_OUTPUT_LINES = 200_000
 
 function workspaceSearchAbortError() {
-  // 客户端断开/调用方取消时按标准 AbortError 结算（非超时，不带 504）
   return Object.assign(new Error('workspace search aborted'), { code: 'ABORT_ERR', name: 'AbortError' })
 }
 
@@ -261,12 +258,10 @@ function searchWorkspaceWithRipgrep(executable, context, normalizedQuery, option
         finish(() => resolve({ results, truncated }))
         return
       }
-      // rg 在 Windows 输出 `\` 分隔的相对路径，归一化为与 BFS（toWorkspaceRelative）一致的 `/` 风格
       const relativePath = line.replace(/\\/g, '/')
       if (relativePath.toLocaleLowerCase().includes(normalizedQuery)) {
         results.push({ name: relativePath.split('/').pop(), path: relativePath, type: 'file' })
       }
-      // 父目录路径全集去重累积，扫描结束后统一推导 directory 条目（与 BFS 目录条目语义对齐）
       let separatorIndex = relativePath.lastIndexOf('/')
       while (separatorIndex > 0) {
         parentDirectories.add(relativePath.slice(0, separatorIndex))
@@ -287,17 +282,14 @@ function searchWorkspaceWithRipgrep(executable, context, normalizedQuery, option
         newlineIndex = stdoutBuffer.indexOf('\n')
       }
     })
-    // 排空 stderr，避免管道写满反向阻塞 rg
     child.stderr.on('data', () => {})
 
     child.once('error', () => {
-      // spawn 失败（如 ENOENT）：返回 null 由上层回退 BFS
       finish(() => resolve(null))
     })
 
     child.once('close', (code) => {
       if (settled) return
-      // rg 退出码 1 = --files 未列出任何文件（no matches 语义），输出为空时按空结果结算而非失败
       if (!killedByUs && code !== 0 && (code !== 1 || lineCount > 0)) {
         finish(() => resolve(null))
         return
@@ -331,7 +323,6 @@ export async function searchWorkspace(context, rawQuery, options = {}) {
   await validateWorkspacePath(context.workspaceRoot, { allowSensitive: true })
   const normalizedQuery = query.toLocaleLowerCase()
 
-  // 优先 ripgrep（全量 --files 清单 + Node 侧子串匹配，保真 BFS 行为）；rg 不可用/失败时回退 BFS
   const executable = await resolveRipgrepExecutable()
   if (executable) {
     const ripgrepResult = await searchWorkspaceWithRipgrep(executable, context, normalizedQuery, options)

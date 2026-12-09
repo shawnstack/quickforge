@@ -25,8 +25,6 @@ async function withTempStorage(testFn) {
     await testFn({ storage, projectConfig, tmpDir })
   } finally {
     await database.closeSqliteStorage().catch(() => {})
-    // logger 的刷盘定时器还挂在临时目录上：不先 flush + 恢复 env 就 rm，Windows 上会
-    // 留下 %TEMP% 空壳目录（这条坑见 tests/server/storage-config-split.test.mjs 同款注释）。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR

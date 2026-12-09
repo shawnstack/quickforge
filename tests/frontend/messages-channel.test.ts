@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 分页拉消息：唯一的风险是**循环条件**——页码推错了会拉重、拉漏，或者
-// 服务端一直说「还有」时不设上限地转圈。这里把 fetchJsonWithTimeout 桩掉，
-// 只验请求怎么拼、循环怎么收。
 const mocks = vi.hoisted(() => ({
   fetchJsonWithTimeout: vi.fn(),
 }))
@@ -60,7 +57,6 @@ describe('fetchAllSessionMessages', () => {
     const all = await fetchAllSessionMessages('http://host', 's1')
 
     expect(all.map((message) => (message as { id: number }).id)).toEqual([0, 1, 2])
-    // 第二次请求的 offset 必须等于已拉到的条数。
     expect(mocks.fetchJsonWithTimeout.mock.calls[1][0]).toBe('http://host/api/agents/s1/messages?after=2')
   })
 

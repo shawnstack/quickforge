@@ -39,10 +39,6 @@ function turnRollbackApiError(status: number, message: string): Error & { status
   return error
 }
 
-/**
- * 轻量 HTTP 目标：轮级回滚的两个方法只依赖这三项，测试里存在不经构造函数的
- * 原型实例（无租约控制器时 `writeHeaders()` 退化为无头，行为不变）。
- */
 export type AgentHttpTarget = {
   baseUrl: string
   sessionId: string
@@ -51,7 +47,6 @@ export type AgentHttpTarget = {
 
 /** 每轮产物卡「撤销本轮」预检：只读安全检查；执行必须使用预检返回的 revision。 */
 export async function fetchTurnRollbackPreview(target: AgentHttpTarget, turnIds: string[], signal?: AbortSignal): Promise<ServerTurnRollbackPreview> {
-  // 空集合防御：无 turnId 的轮不该发起请求，直接按预检失败拒绝。
   if (turnIds.length === 0) return Promise.reject(new Error('Turn rollback requires at least one turn id'))
   const url = `${target.baseUrl}/api/agents/${encodeURIComponent(target.sessionId)}/rollback-turn/preview?turnIds=${encodeURIComponent(turnIds.join(','))}`
   const { response, body } = await fetchJsonWithTimeout<ServerTurnRollbackPreview & ServerErrorPayload>(url, 30_000, { signal })
@@ -66,7 +61,6 @@ export async function fetchTurnRollbackPreview(target: AgentHttpTarget, turnIds:
  * 500 = 失败。网络/超时异常无法确认服务端是否已写入，同样按错误抛出（带 status）。
  */
 export async function executeTurnRollback(target: AgentHttpTarget, turnIds: string[], revision: string, signal?: AbortSignal): Promise<ServerTurnRollbackResult> {
-  // 空集合防御：与预检同口径，空轮不发起执行请求。
   if (turnIds.length === 0) return Promise.reject(new Error('Turn rollback requires at least one turn id'))
   const url = `${target.baseUrl}/api/agents/${encodeURIComponent(target.sessionId)}/rollback-turn`
   const { response, body } = await fetchJsonWithTimeout<ServerTurnRollbackResult & ServerErrorPayload>(url, 60_000, {
@@ -92,9 +86,6 @@ export async function executeTurnRollback(target: AgentHttpTarget, turnIds: stri
  */
 export async function rollbackSession(core: ServerAgentCore, messageIndex: number): Promise<ServerRollbackResult> {
   if (!core.canWrite()) throw new Error('Another window is writing to this session')
-  // 调用方给的是**本地数组下标**（渲染层坐标）。服务端要的是会话绝对 seq；
-  // 窗口态下两者相差 `messageBaseSeq`，少了这一步换算会回滚到错误的轮次
-  // ——旧实现直接把本地下标发给服务端，窗口会话必然删错消息。
   const absoluteIndex = core.messageBaseSeq + messageIndex
   const url = `${core.baseUrl}/api/agents/${encodeURIComponent(core.sessionId)}/rollback`
   const res = await fetch(url, {

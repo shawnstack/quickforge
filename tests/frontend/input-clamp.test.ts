@@ -137,7 +137,6 @@ describe('InputClampController', () => {
     expect(style.maxHeight).toBe('none')
 
     controller.setExpanded(false)
-    // 收起路径：先回到含安全区的布局自然高度，读一次 offsetHeight 强制 reflow，再落到含安全区的 CSS 定高。
     expect(reflowReads()).toBeGreaterThanOrEqual(1)
     expect(style.maxHeight).toBe('193px')
     expect(attrs.get('data-quickforge-clamped')).toBe('true')
@@ -169,7 +168,6 @@ describe('InputClampController', () => {
     controller.setExpanded(true)
     expect(pendingTimers()).toBe(1)
     controller.setExpanded(true)
-    // 同值重复调用走 sync：直接应用终态并清掉待续定时器（不再等待过渡兜底）。
     expect(pendingTimers()).toBe(0)
     expect(style.maxHeight).toBe('none')
   })

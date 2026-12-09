@@ -3,10 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// LAN access storage: SQLite is the single authoritative store. Every test uses
-// an isolated dataDir + SQLite database and asserts the store reads/writes the
-// repository only (no security/lan-access.json, no mirror, no phase gate).
-// Authentication is a security gate: no path may ever fail open.
 describe('lan-access-store single-path storage', () => {
   let tmpDir
   let dataDir
@@ -37,9 +33,6 @@ describe('lan-access-store single-path storage', () => {
     service.configureLanAccessService({ repository: null })
     service.stopLanAccessService()
     await databaseModule.closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -60,7 +53,6 @@ describe('lan-access-store single-path storage', () => {
     expect(status.activeDevices[0]).toMatchObject({ address: '192.168.1.20', userAgent: 'Browser One' })
     expect(status.activeDevices[0]).not.toHaveProperty('tokenHash')
 
-    // A password change bumps authVersion and clears every token atomically.
     const changed = await store.updateLanAccessSettings({ enabled: true, password: 'newpassword456', sessionTtlHours: 12 })
     expect(changed.authVersion).toBe(created.authVersion + 1)
     expect(changed.activeTokenCount).toBe(0)
@@ -70,20 +62,17 @@ describe('lan-access-store single-path storage', () => {
     const third = await store.issueLanAccessToken('newpassword456')
     expect(await store.verifyLanAccessToken(third.token)).toBe(true)
 
-    // revoke-all bumps authVersion and invalidates everything.
     const revoked = await store.revokeLanAccessTokens()
     expect(revoked.authVersion).toBe(changed.authVersion + 1)
     expect(revoked.activeTokenCount).toBe(0)
     expect(await store.verifyLanAccessToken(third.token)).toBe(false)
 
-    // logout is version-gated and takes the raw cookie token.
     const fourth = await store.issueLanAccessToken('newpassword456')
     expect(await store.revokeLanAccessToken(`999.${fourth.token.split('.')[1]}`)).toBe(false)
     expect(await store.revokeLanAccessToken(fourth.token)).toBe(true)
     expect(await store.revokeLanAccessToken(fourth.token)).toBe(false)
     expect(await store.verifyLanAccessToken(fourth.token)).toBe(false)
 
-    // revoke by unknown id stays 404.
     await expect(store.revokeLanAccessTokenById('does-not-exist')).rejects.toMatchObject({ statusCode: 404 })
   })
 
@@ -126,7 +115,6 @@ describe('lan-access-store single-path storage', () => {
     await expect(store.revokeLanAccessTokenById('any-id')).rejects.toMatchObject({ statusCode: 423 })
     expect(maintenance.releaseLanAccessMaintenanceLock(database, lease)).toBe(true)
 
-    // Writes resume once the lock is released.
     await expect(store.issueLanAccessToken('password123')).resolves.toMatchObject({ maxAge: expect.any(Number) })
   })
 
@@ -146,14 +134,12 @@ describe('lan-access-store single-path storage', () => {
     await store.updateLanAccessSettings({ enabled: true, password: 'password123', sessionTtlHours: 12 })
 
     const first = await store.issueLanAccessToken('password123')
-    // Fill to 100 directly through the repository to avoid 100 password checks.
     for (let index = 1; index < 100; index += 1) repository.issueToken({ remoteAddress: `192.168.1.${index}` })
     expect((await store.readLanAccessStatus()).activeTokenCount).toBe(100)
 
     await store.issueLanAccessToken('password123', { remoteAddress: '192.168.1.250' })
     const status = await store.readLanAccessStatus()
     expect(status.activeTokenCount).toBe(100)
-    // The oldest token fell out of the cap, the newest is addressable.
     expect(status.activeDevices.some((device) => device.id === repository.getConfig().tokens.at(-1).id)).toBe(true)
     expect(await store.verifyLanAccessToken(first.token)).toBe(false)
   })

@@ -10,7 +10,6 @@ import { McpServersPanel } from '../../src/components/mcp-servers-dialog'
 
 const fetchMock = vi.fn(async () => new Response(JSON.stringify({ servers: [] }), { status: 200 }))
 
-// 用户从 README / 别处整段粘贴的典型形状：两台服务器。
 const multiServerText = JSON.stringify(
   {
     mcpServers: {
@@ -38,8 +37,6 @@ describe('McpServersPanel 在 JSON 视图保存多服务器配置', () => {
     vi.stubGlobal('fetch', fetchMock)
   })
 
-  // 草稿只装得下一台服务器（jsonToDraft 取 mcpServers 第一条），所以「照常保存」＝
-  // 其余服务器静默消失。这条用例要的是「不发请求 + 明确告诉用户一次只能存一台」。
   it('多服务器配置点保存时不发 PUT，而是给出明确提示', async () => {
     button('mcpAddServer')!.props.onClick()
     render()

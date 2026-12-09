@@ -8,12 +8,6 @@ import { ReconnectNotice, unreachableStripOwns } from '../../src/components/chat
 import type { SseConnectionStatus } from '../../src/lib/server-agent'
 import { appCss } from '../helpers/app-css'
 
-/**
- * The inline reconnect row renders inside the surface. These cases drive the
- * component with connection statuses and assert the rendered row (countdown,
- * dismissal timing, and ownership of the unreachable strip above it).
- */
-
 type MockStatus = SseConnectionStatus
 
 const connectionState = vi.hoisted(() => ({
@@ -51,7 +45,6 @@ vi.mock('@/lib/i18n', () => ({
   },
 }))
 
-// Source reads use cwd-relative paths: under jsdom `import.meta.url` is not a file URL.
 const hostSource = readFileSync('src/components/chat/ChatPanelHost.tsx', 'utf8')
 const surfaceSource = readFileSync('src/components/chat/surface/ChatSurface.tsx', 'utf8')
 const noticesSource = readFileSync('src/components/chat/surface/ConnectionNotices.tsx', 'utf8')
@@ -127,7 +120,6 @@ describe('reconnect notice rendering', () => {
 
     render(reconnecting({ attempt: 2, nextRetryAt: Date.now() }))
 
-    // Same node: the CSS enter animation must not restart per attempt.
     expect(notice()).toBe(first)
     expect(notice()!.querySelector('.quickforge-reconnect-count')!.textContent).toBe('2/10')
   })
@@ -155,12 +147,10 @@ describe('reconnect notice rendering', () => {
       unreachableSince: Date.now(),
     }))
 
-    // Dedicated Tier-1 state: it must not reuse the plain reconnecting row.
     expect(notice()!.dataset.state).toBe('unreachable')
     expect(notice()!.getAttribute('role')).toBe('status')
     expect(notice()!.querySelector('.quickforge-reconnect-title')!.textContent).toBe("Can't reach the local service")
     expect(notice()!.querySelector('.quickforge-reconnect-sub')!.textContent).toBe('Health check failed · retrying in 3s')
-    // No attempt counter and no spinner copy in this state.
     expect(notice()!.querySelector('.quickforge-reconnect-count')).toBeNull()
     expect(notice()!.querySelector('.quickforge-reconnect-text')).toBeNull()
 
@@ -181,11 +171,9 @@ describe('reconnect notice rendering', () => {
     act(() => { vi.advanceTimersByTime(29000) })
     expect(notice()).not.toBeNull()
 
-    // The 1s tick re-checks the threshold, so the hand-over needs no new event.
     act(() => { vi.advanceTimersByTime(1000) })
     expect(notice()).toBeNull()
 
-    // A later broadcast must not rebuild the inline row.
     render(reconnecting({
       attempt: 3,
       nextRetryAt: Date.now() + 30000,
@@ -196,7 +184,6 @@ describe('reconnect notice rendering', () => {
   })
 
   it('keeps the inline unreachable row when unreachableSince is missing', () => {
-    // Defensive edge: without a start time the tier decision cannot be made.
     render(reconnecting({ attempt: 1, nextRetryAt: Date.now() + 60000, unreachable: true }))
     act(() => { vi.advanceTimersByTime(60000) })
     expect(notice()).not.toBeNull()
@@ -211,8 +198,6 @@ describe('reconnect notice rendering', () => {
     render({ status: 'connected', recovered: true, restarted: true })
     expect(notice()!.querySelector('.quickforge-reconnect-text')!.textContent).toBe('Reconnected · server restarted')
 
-    // The hold restarts at the upgrade and lasts 4s (the original 2.2s hold is
-    // cancelled by the effect cleanup).
     act(() => { vi.advanceTimersByTime(3999) })
     expect(notice()!.classList.contains('quickforge-reconnect-leaving')).toBe(false)
     act(() => { vi.advanceTimersByTime(1) })
@@ -225,7 +210,6 @@ describe('reconnect notice rendering', () => {
     act(() => { vi.advanceTimersByTime(2200 + 340) })
     expect(notice()).toBeNull()
 
-    // Acceptable edge: a late/replayed restarted upgrade cannot resurrect it.
     render({ status: 'connected', recovered: true, restarted: true })
     expect(notice()).toBeNull()
   })
@@ -303,11 +287,9 @@ describe('reconnect notice source contracts', () => {
     ]) {
       expect(i18nSource.match(new RegExp(`${key}: '`))).not.toBeNull()
     }
-    // 旧 key 已被 sseUnreachable* 系列取代。
     expect(i18nSource).not.toContain('sseServerUnreachableLabel')
     expect((i18nSource.match(/sseReconnectingLabel: '/g) ?? []).length).toBe(2)
     expect((i18nSource.match(/sseUnreachableTitle: '/g) ?? []).length).toBe(2)
-    // 精修删除的 HelpAuto key 不应残留。
     expect(i18nSource).not.toContain('sseUnreachableHelpAuto')
     expect((i18nSource.match(/sseReconnectedRestarted: '/g) ?? []).length).toBe(2)
     expect(i18nSource).toContain("sseReconnectingLabel: '重新连接中…'")
@@ -327,7 +309,6 @@ describe('reconnect notice source contracts', () => {
     expect(cssSource).toContain('.quickforge-reconnect-retry:hover')
     const reconnectSlice = cssSource.slice(cssSource.indexOf('/* SSE reconnect notice'))
     expect(reconnectSlice).toContain('@media (prefers-reduced-motion: reduce)')
-    // 重连样式段必须位于 TodoWrite 摘要注释之前（todo-write-renderer 无界切片契约）。
     expect(cssSource.indexOf('/* SSE reconnect notice')).toBeLessThan(cssSource.indexOf('/* TodoWrite task summary'))
   })
 })

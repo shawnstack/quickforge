@@ -2,9 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HttpStorageBackend } from '../../src/lib/http-storage-backend'
 import type { SessionPage } from '../../src/lib/session-list-updates'
 
-// react mock：同步测试模型（无渲染器，effect 立即执行）。分页状态已迁入
-// zustand store，其 react 绑定（esm/react.mjs 经 `import React from 'react'`）
-// 需要 useSyncExternalStore / useDebugValue 与 default 导出，故一并提供。
 vi.mock('react', () => {
   const stub = {
     useCallback<T>(callback: T) {
@@ -65,7 +62,6 @@ function session(id: string, scope: 'global' | 'project' = 'global', projectId?:
 
 describe('session pagination bootstrap', () => {
   beforeEach(() => {
-    // 分页状态在模块级 zustand store 中，跨测试持久，需在每条用例前复位。
     useSessionsStore.setState({
       pinnedPage: { items: [], total: 0, loading: false } satisfies SessionPage,
       globalPage: { items: [], total: 0, loading: false } satisfies SessionPage,
@@ -106,7 +102,6 @@ describe('session pagination bootstrap', () => {
 
     await Promise.resolve()
     expect(fetchPaginatedFromIndex).toHaveBeenCalledTimes(2)
-    // 置顶列表仍以 pinned=only 拉取；全局/项目/时间线列表以 pinned=exclude 过滤置顶会话
     const requestedPinnedValues = fetchPaginatedFromIndex.mock.calls.map((call) => (call[2] as { pinned?: string }).pinned)
     expect(requestedPinnedValues.filter((pinned) => pinned === 'only')).toHaveLength(1)
     expect(requestedPinnedValues.filter((pinned) => pinned === 'exclude')).toHaveLength(1)
@@ -352,8 +347,6 @@ describe('session pagination bootstrap', () => {
     void pagination.refreshSessions()
     await flushMicrotasks()
 
-    // Refocus refresh in flight: loading true, appending false — mounted "show more"
-    // buttons read appending, so they must not flip to spinner.
     expect(useSessionsStore.getState().globalPage).toEqual({
       items: [globalSession],
       total: 1,
@@ -428,7 +421,6 @@ describe('session pagination bootstrap', () => {
 
     const first = pagination.refreshSessions()
     const second = pagination.refreshSessions()
-    // 同一轮请求：pinned + global 各一次，第二次调用不再发请求且复用同一个 promise
     expect(second).toBe(first)
     expect(fetchPaginatedFromIndex).toHaveBeenCalledTimes(4)
 
@@ -459,12 +451,10 @@ describe('session pagination bootstrap', () => {
     const second = pagination.refreshSessions({ broadcast: true })
     const third = pagination.refreshSessions({ broadcast: true })
     await flushMicrotasks()
-    // 仍在飞行中：广播只在整轮结束时执行
     expect(onBroadcastSessionsChanged).not.toHaveBeenCalled()
 
     pending.resolve({ values: [], total: 0 })
     await Promise.all([first, second, third])
-    // 多次合并广播只触发一次，且不会丢失
     expect(onBroadcastSessionsChanged).toHaveBeenCalledTimes(1)
   })
 

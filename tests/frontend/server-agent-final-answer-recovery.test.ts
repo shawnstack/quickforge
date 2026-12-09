@@ -71,15 +71,6 @@ function latestEventSource(): MockEventSource {
   return eventSource
 }
 
-/**
- * 「final answer 偶发看不见、刷新才看到」的回归防线。
- *
- * 触发链：SSE 断连窗口吞掉最终 assistant 的 message_end/agent_end（服务端已
- * 持久化，本地 messages 停在流式前，正文只在 streamingMessage）→ 重连后的
- * state 帧报告 isStreaming=false（UI 停止转圈）并触发 /messages 拉尾 →
- * 拉尾恰好瞬时失败。修复前这里静默放弃、watchdog 已停，最终回答永久缺失；
- * 修复后按退避表重试，瞬时失败可自愈，刷新不再是唯一恢复手段。
- */
 describe('ServerAgent final-answer recovery across SSE reconnect', () => {
   beforeEach(() => {
     vi.resetModules()
@@ -167,14 +158,11 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
       emitReconnectStateFrame()
       await vi.advanceTimersByTimeAsync(0)
 
-      // UI 认为回合结束，但最终回答还没进消息列表（首拉失败）。
       expect(agent.state.isStreaming).toBe(false)
-      // 修复附带：state 帧报告结束时不再残留流式 partial。
       expect(agent.state.streamingMessage).toBeUndefined()
       expect(messageFetchCalls.length).toBe(1)
       expect(agent.state.messages).toHaveLength(1)
 
-      // 退避重试：1s → 2s → 4s，第三次重试成功。
       await vi.advanceTimersByTimeAsync(1_000)
       expect(messageFetchCalls.length).toBe(2)
       await vi.advanceTimersByTimeAsync(2_000)
@@ -213,12 +201,10 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(messageFetchCalls.length).toBe(1)
 
-      // 推进整个退避表（1+2+4+8+16s）之后：1 次首拉 + 5 次重试 = 6 次。
       await vi.advanceTimersByTimeAsync(31_000)
       expect(messageFetchCalls.length).toBe(6)
       expect(agent.state.messages).toHaveLength(1)
 
-      // 再等很久也不再发请求（耗尽即放弃；恢复交给 reconnect-notice/watchdog 兜底）。
       await vi.advanceTimersByTimeAsync(60_000)
       expect(messageFetchCalls.length).toBe(6)
     } finally {
@@ -292,12 +278,6 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
     }
   })
 
-  /**
-   * 拉尾成功后 UI 必须收到事件：state 帧路径的 agent_end 在拉尾前同步发出
-   * （当时读到的还是旧消息列表），ChatSurface 只靠订阅事件重渲染，合入后
-   * 若无 message_metadata_updated 补发，最终回答会停留在内存里不显示，
-   * 直到刷新页面重新初始化。
-   */
   it('broadcasts message_metadata_updated after the state-frame tail lands (was: silent until refresh)', async () => {
     const fetchMock = vi.fn((url: string | URL) => {
       const href = String(url)
@@ -328,7 +308,6 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
       expect(agent.state.messages).toHaveLength(2)
       expect(received).toContain('agent_end')
       expect(received).toContain('message_metadata_updated')
-      // 合入通知必须晚于（补齐数据前的）agent_end，二者顺序不可颠倒。
       expect(received.indexOf('message_metadata_updated')).toBeGreaterThan(received.indexOf('agent_end'))
     } finally {
       unsubscribe()
@@ -336,7 +315,6 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
     }
   })
 
-  /** 断连窗口丢的消息超过单页上限（500）时，尾部跨页：整体重跑续拉下一页。 */
   it('keeps fetching when the reconnect tail spans multiple pages', async () => {
     const middleAnswer: AgentMessage = {
       role: 'assistant',
@@ -394,7 +372,6 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
     }
   })
 
-  /** 回滚/清理场景（服务端条数少于本地）走全量重拉；重拉失败同样进退避重试。 */
   it('retries the full refetch after a rollback when the refetch fails transiently', async () => {
     vi.useFakeTimers()
     let failuresLeft = 1
@@ -421,7 +398,6 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
     })
 
     try {
-      // 服务端已回滚到只剩 1 条：summary.count < localCount 触发全量重拉。
       latestEventSource().emit('state', {
         sessionId: 'session-1',
         stateVersion: 7,
@@ -430,7 +406,6 @@ describe('ServerAgent final-answer recovery across SSE reconnect', () => {
       })
       await vi.advanceTimersByTimeAsync(0)
       expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/agents/session-1/messages')).length).toBe(1)
-      // 全量重拉首拉失败：退避 1s 后重试成功，本地列表被服务端版本替换。
       await vi.advanceTimersByTimeAsync(1_000)
       expect(agent.state.messages).toHaveLength(1)
       expect(agent.state.messages[0]).toBe(userMessage)

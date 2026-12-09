@@ -33,17 +33,12 @@ const LEGACY_BUNDLED_PLUGIN_NAMES = {
   'openai-spreadsheets': 'spreadsheets',
 }
 export const DEFAULT_PLUGIN_TOOL_TIMEOUT_MS = 2 * 60 * 1000
-// UI action budget is owned by the loader (see loader.mjs). Re-exported so
-// existing callers/tests keep a single import path.
 export const PLUGIN_UI_ACTION_TIMEOUT_MS = DEFAULT_UI_ACTION_TIMEOUT_MS
 export const PLUGIN_UI_ACTION_MAX_CONCURRENCY = 4
 const uiActionConcurrency = new Map()
 let cachedCatalog = null
 let cachedCatalogKey = null
 let catalogDirty = false
-// Cold-load snapshot of the *slot nodes* only. `getSlots` is a plugin hook, so
-// recomputing it on every `GET /api/plugins/ui` (one per page load, per window)
-// is wasted work; the metadata/state half is cheap and stays fresh.
 let cachedUiSlotsSnapshot = null
 const UI_SLOT_SNAPSHOT_TTL_MS = 2000
 let refreshPromise = null
@@ -138,10 +133,6 @@ function normalizePluginStore(store) {
     enabled: isPlainObject(source.enabled) ? { ...source.enabled } : {},
     config: isPlainObject(source.config) ? { ...source.config } : {},
   }
-  // Per-plugin key/value scratch space for UI contributions. Lives in the same
-  // store as `enabled`/`config` on purpose: no new file and no migration. The
-  // key is only materialised once a plugin actually stores something, so an
-  // untouched plugins.json keeps its exact previous shape.
   if (isPlainObject(source.kv) && Object.keys(source.kv).length > 0) {
     next.kv = { ...source.kv }
   }
@@ -259,8 +250,6 @@ async function loadEnabledPlugins(projectContext, previousCatalog = null) {
       ui: buildUiEntry(manifest),
     }
 
-    // A plugin needs an instance when it provides tools *or* any UI behaviour:
-    // a UI-only plugin (static slots, getSlots, handle) must not be skipped.
     const needsInstance = entry.tools.length > 0 || Boolean(entry.ui)
     if (enabled && needsInstance) {
       try {
@@ -308,8 +297,6 @@ export async function refreshPlugins(projectContext = null) {
       cachedCatalog = catalog
       cachedCatalogKey = key
       catalogDirty = false
-      // A new catalog means new plugin instances: any cached getSlots output is
-      // stale by definition.
       invalidateUiSlotsSnapshot()
       await disposeHandlers(previousCatalog, new Set(catalog.handlers.values()))
       return catalog
@@ -487,7 +474,6 @@ export async function callPluginTool(toolName, params = {}, toolContext = {}) {
 // The registry is the single enforcement point for action allow-lists,
 // permissions, concurrency and response validation.
 
-
 async function readPluginKvMap() {
   const store = await readPluginStore()
   return isPlainObject(store.kv) ? store.kv : {}
@@ -531,9 +517,6 @@ function panelAssetUrl(pluginName, entry) {
   return `/api/plugins/${encodeURIComponent(pluginName)}/assets/${encoded}`
 }
 
-// Sandboxed panel assets. Only a plugin that declares `contributes.ui.panels`
-// can serve files, only from inside its own directory, and only well-known
-// static types - an extension point is not a general file server.
 const PLUGIN_ASSET_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
@@ -644,7 +627,6 @@ async function computeUiSlots(catalog) {
       contributed[slotName] = staticNodes
       if (typeof handler?.getSlots !== 'function') continue
       try {
-        // The budget is enforced by the loader (it owns the call boundary).
         const dynamicNodes = await handler.getSlots(slotName, {})
         if (dynamicNodes !== undefined) {
           contributed[slotName] = normalizeUiNodes(dynamicNodes, { pluginName: plugin.name, slot: slotName }).nodes
@@ -717,7 +699,6 @@ export async function dispatchUiAction(name, body = {}, options = {}) {
     const kv = await getPluginKv(name)
     let result = {}
     if (typeof handler?.handleUiAction === 'function') {
-      // Budget enforced by the loader; the registry only decides whether it runs.
       result = await handler.handleUiAction(action, payload, {
         slot,
         props,
@@ -749,7 +730,6 @@ export async function dispatchUiAction(name, body = {}, options = {}) {
       }
     }
 
-    // The action may have changed what `getSlots` would return next time.
     invalidateUiSlotsSnapshot()
     await recordPluginAudit({ plugin: name, slot, action, outcome: 'ok', durationMs: Date.now() - startedAt })
     return response

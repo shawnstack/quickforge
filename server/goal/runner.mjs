@@ -1,20 +1,3 @@
-/**
- * Goal v2 round driver — DSH-aligned same-session automatic continuation.
- *
- * DSH contract (fully replicated):
- * - Every round is an execution round with objective + round number. No
- *   separate planning phase, no criteria/evidence gate for completion.
- * - The model marks complete/blocked via `update_goal` only; the driver stops
- *   immediately on those terminal phases. `goal_report` remains a legacy (v1)
- *   tool and is deliberately not mounted on v2 sessions: its plan/evidence
- *   precondition can never be satisfied here, so offering it only made the
- *   model report completion into a rejected call while the driver kept going.
- * - Errors disarm continuation (no retry, no blocking reason).
- * - No no-progress detection, no repeated-failure pause, no settlement
- *   barrier: a round that ends normally schedules the next round directly.
- * - Restart/fork keeps the durable phase but disarms; the user must resume.
- */
-
 import { logger } from '../utils/logger.mjs'
 import { agentEvents, emitSessionEvent } from '../agent-session-events.mjs'
 import { persistSession } from '../agent-persistence.mjs'
@@ -43,11 +26,6 @@ export function configureGoalRunner(deps = {}) {
 }
 
 const services = new Map()
-// Completion-waiter state for the v2 engine, mirroring server/goal-waiters.mjs
-// (legacy) on purpose. Not the same waiter: v2 has no `goalRunSettling` flag
-// (legacy waits for it to clear before resolving) and records a durable snapshot
-// on `phase === 'complete'` instead of the legacy terminal-status set. Read that
-// file's header before touching either copy.
 const durableTerminalGoals = new WeakMap()
 const stoppedGoalSessions = new WeakSet()
 const goalCompletionWaiters = new Map()
@@ -129,7 +107,6 @@ export function sessionGoal(session) {
 }
 
 export function isGoalPlanning(_session) {
-  // DSH has no planning phase; every round is an execution round.
   return false
 }
 
@@ -138,7 +115,6 @@ function requestError(message, statusCode = 409, errorCode = 'GOAL_CONFLICT') {
 }
 
 export async function startGoalPlanning(session, objective, requestSource = null, { attachments = [] } = {}) {
-  // DSH: creating a goal just creates it; the driver starts the first round.
   const text = typeof objective === 'string' ? objective.trim() : ''
   if (!text) return { error: 'Usage: /goal <objective>', errorCode: 'GOAL_COMMAND_USAGE' }
   if (!isGoalModeAvailable(session, requestSource)) {
@@ -156,7 +132,6 @@ export async function startGoalPlanning(session, objective, requestSource = null
   } catch (error) {
     return error.errorCode || error.code ? { error: error.message, errorCode: error.errorCode || error.code } : { error: error.message }
   }
-  // The first round starts immediately after this command turn settles.
   scheduleGoalContinuation(session, 'execution')
   return { goal: session.goal }
 }
@@ -239,12 +214,7 @@ export async function beginGoalRun(session, _kind = 'execution') {
   if (!session?.goal) return null
   if (session.goalRun) return session.goalRun
   const service = serviceFor(session)
-  // The goal this round is admitted for, read before the awaits below: a cancel
-  // landing while the admission persists clears session.goal, and the round must
-  // not be attached to a goal that no longer exists (or to a newer one that
-  // replaced it) — that dereferenced a null goal and threw out of the driver.
   const admittedFor = session.goal.id
-  // DSH: every round is an execution round; reserve it atomically.
   const admitted = await service.admitRound(session.sessionId, goalRef(session))
   syncGoal(session)
   if (!await persistGoal(session)) {
@@ -253,10 +223,6 @@ export async function beginGoalRun(session, _kind = 'execution') {
   emitGoalUpdated(session)
   const goal = session.goal
   if (!goal || goal.id !== admittedFor) {
-    // The goal was cleared or replaced while this round was being admitted. The
-    // round stays consumed (its admission is already durable, exactly like a
-    // round that ran), but no run is registered: nothing is left waiting for an
-    // agent_end that would never come, and no runtime is flipped to executing.
     return null
   }
   const run = {
@@ -300,10 +266,6 @@ function canStartGoalRun(session) {
 
 async function startGoalRun(session) {
   if (!canStartGoalRun(session)) return false
-  // Termination intents reach the driver as a generation bump (notifyGoalAbort),
-  // so capturing it here tells the guard below whether *this* round was stopped.
-  // It has to be read before the round is admitted: admission is a real await, so
-  // a Stop landing in that window would otherwise be invisible to the guard.
   const abortGeneration = session.goalAbortGeneration || 0
   const run = await beginGoalRun(session, 'execution')
   if (!run) return false
@@ -328,25 +290,10 @@ async function startGoalRun(session) {
 
   let promptPromise = null
   try {
-    // Goal rounds call agent.prompt directly (not runPrompt), so the same
-    // turn-boundary reconciliation has to happen here: a settings change made
-    // while a goal runs must reach the next round too.
     await runnerDeps.refreshRuntime(session)
-    // The refresh above is a real await while beginGoalRun already registered
-    // this round as session.goalRun. A cancel (clear) or Stop landing in that
-    // window aborts an agent that has no live run yet, so nothing downstream
-    // would stop this round: it would still be dispatched for a goal the user
-    // already stopped — and in v2 cancel does not even clear goalRun, so the
-    // dangling run would outlive the goal. Refuse to dispatch a round that is no
-    // longer current, whose goal is no longer active, or that was terminated.
     if (session.goalRun !== run
       || session.goal?.phase !== 'active'
       || (session.goalAbortGeneration || 0) !== abortGeneration) {
-      // A registered round that is never dispatched has no agent_end coming, so
-      // it has to be settled right here: Stop leaves the goal active with this
-      // run, and without the settlement the goal would sit on a live run that
-      // nothing can finish. Cancel already cleared the service goal, so the
-      // settlement's pause step is skipped and only the run is dropped.
       if (session.goalRun === run) await finishGoalRun(session, { status: 'aborted' })
       return false
     }
@@ -383,12 +330,6 @@ function scheduleGoalContinuation(session, _kind) {
         const idle = await waitForGoalIdle(session)
         session.goalContinuationPending = false
         if (!idle) {
-          // The idle deadline expired, so this round was never dispatched and
-          // nothing else will ever schedule one: `canStartGoalRun` keeps
-          // refusing while the session is busy, and an active goal that is
-          // still `armed` cannot be resumed (service.resume rejects it). The
-          // card would look alive over a chain that is dead. Hand control back
-          // exactly like the driver-failure branch below does.
           logger.warn(`Goal continuation for session ${session.sessionId} could not reach idle; disarming`, { sessionId: session.sessionId })
           serviceFor(session).disarm(session.sessionId)
           syncGoal(session)
@@ -400,7 +341,6 @@ function scheduleGoalContinuation(session, _kind) {
       } catch (error) {
         session.goalContinuationPending = false
         logger.error(`Failed to continue goal for session ${session.sessionId}:`, error, { sessionId: session.sessionId })
-        // DSH: unexpected driver failures disarm; they don't block.
         serviceFor(session).disarm(session.sessionId)
         syncGoal(session)
         emitGoalUpdated(session)
@@ -419,7 +359,6 @@ export async function finishGoalRun(session, info = {}) {
     const goal = service.get(session.sessionId)
     if (!goal) return
 
-    // DSH: check terminal state first — complete/blocked stop immediately.
     if (goal.phase === 'complete' || goal.phase === 'blocked') {
       recordDurableGoal(session)
       syncGoal(session)
@@ -429,7 +368,6 @@ export async function finishGoalRun(session, info = {}) {
 
     const endStatus = info.status || 'idle'
 
-    // DSH: user abort pauses the goal.
     if (endStatus === 'aborted' || session.abortPending) {
       if (goal.phase === 'active') {
         await service.pause(session.sessionId, goalRef(session))
@@ -440,7 +378,6 @@ export async function finishGoalRun(session, info = {}) {
       return
     }
 
-    // DSH: errors disarm; they don't block or retry. The user can resume.
     if (endStatus === 'error' || info.error) {
       serviceFor(session).disarm(session.sessionId)
       syncGoal(session)
@@ -448,7 +385,6 @@ export async function finishGoalRun(session, info = {}) {
       return
     }
 
-    // DSH: normal end. Round limit check, then schedule the next round.
     syncGoal(session)
     await commitGoal(session)
     if (stoppedGoalSessions.has(session)) return
@@ -476,7 +412,6 @@ export async function failGoalRunOnPersist(session) {
   try {
     const goal = service.get(session.sessionId)
     if (goal?.phase === 'active') {
-      // DSH: persist failure disarms.
       service.disarm(session.sessionId)
       syncGoal(session)
       emitGoalUpdated(session)
@@ -491,8 +426,6 @@ export async function failGoalRunOnPersist(session) {
 // ---------------------------------------------------------------------------
 
 export function createGoalControlTools(session) {
-  // Tool assembly can still be in flight when destroy evicts this session's service.
-  // Never look it up for the old object, even if its id has since been restored.
   if (stoppedGoalSessions.has(session)) return []
   const requestAllowed = () => session?.modelAccessContext?.source !== 'shared'
   return createGoalTools({
@@ -524,12 +457,10 @@ export function createGoalControlTools(session) {
 }
 
 export function goalPlanningToolBlockReason(_session, _toolName, _args = {}) {
-  // DSH has no planning phase; no tool blocking.
   return null
 }
 
 export function goalRunSettlementToolBlockReason(_session, _toolName) {
-  // DSH has no settlement window; no tool blocking.
   return null
 }
 
@@ -539,16 +470,9 @@ export function goalRunSettlementToolBlockReason(_session, _toolName) {
 
 export async function notifyGoalAbort(session) {
   if (!session?.goal) return
-  // Termination intents reach the driver as a generation bump: every round
-  // captures the generation when it starts, so a Stop landing anywhere inside
-  // that round makes the dispatch guard below refuse it.
   session.goalTerminationKind = 'abort'
   session.goalAbortGeneration = (session.goalAbortGeneration || 0) + 1
   if (session.goalRun) return
-  // No live run to settle: the user pressed Stop between rounds (or while the
-  // next round was still being admitted). The pending continuation would
-  // otherwise dispatch that round and swallow the Stop, so drop it and pause the
-  // goal here — exactly the state the run settlement would have produced.
   session.goalContinuationPending = false
   if (session.goal.phase !== 'active') return
   await serviceFor(session).pause(session.sessionId, goalRef(session))
@@ -591,11 +515,6 @@ export function stopGoalForSession(session) {
   session.goalRun = null
   session.goalContinuationPending = false
   stoppedGoalSessions.add(session)
-  // destroyAgent is the only caller; the session is leaving the process for
-  // good, so drop its folded event-log state from the service cache too.
-  // serviceFor() lazily rebuilds it (from the persisted events) if this
-  // session is ever restored; a reused service would otherwise keep serving
-  // stale pre-destroy goal state and never shrink the cache.
   services.delete(session.sessionId)
 }
 

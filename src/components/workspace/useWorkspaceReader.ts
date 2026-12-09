@@ -41,7 +41,6 @@ type UseWorkspaceReaderOptions = {
   openPanelTab: (kind: WorkspacePanelPrimaryTabKind, nextView?: WorkspacePanelView, options?: { url?: string; readerTab?: ReaderTab }) => WorkspacePanelTab
   updatePanelTab: (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => void
   onPreviewArtifact?: (projectId: string, path: string) => void
-  /** 由 Inspector 持有，便于请求 effect 在 hook 调用之前就能引用同一批 ref。 */
   openFileTabRef: MutableRefObject<((path: string) => void) | undefined>
   openCommandLogTabRef: MutableRefObject<((logPath: string, logSessionId: string, label?: string) => void) | undefined>
   openDocumentTabRef: MutableRefObject<((path: string, format: DocumentFormat) => void) | undefined>
@@ -50,12 +49,8 @@ type UseWorkspaceReaderOptions = {
 
 export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setPanelTabs, setActivePanelTabId, activePanelTab, activeReaderTab, createPanelTab, createReaderPanelTab, openPanelTab, updatePanelTab, onPreviewArtifact, openFileTabRef, openCommandLogTabRef, openDocumentTabRef, openDiffTabRef }: UseWorkspaceReaderOptions) {
   const loadingReaderKeysRef = useRef<Set<string>>(new Set())
-  // refreshWorkspace 强制置 loading 的 reader id：加载 effect 据此绕过缓存读（刷新=权威）。
   const refreshedReaderIdsRef = useRef<Set<string>>(new Set())
 
-  // 文件读取统一入口：先读缓存快照——命中则立即写回 tab 并后台用 meta 校准
-  // （一致即结束；不一致再全量重拉并覆写缓存）；未命中则直接请求并写缓存。
-  // bypassCacheRead 供“刷新=权威”路径跳过缓存读、成功后覆写缓存。
   const loadReaderFileFromCacheOrServer = useCallback(async (panelTabId: string, readerId: string, filePath: string, projectToken: WorkspaceInspectorProjectToken, options: { bypassCacheRead?: boolean } = {}) => {
     if (!projectId) return
     const serverKey = resolveServerCacheKey()
@@ -103,7 +98,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
 
-  // 命令日志读取：独立于工作区文件缓存，失败信息直接落到 tab error。
   const loadCommandLogIntoReaderTab = useCallback(async (panelTabId: string, readerId: string, logPath: string, logSessionId: string, projectToken: WorkspaceInspectorProjectToken) => {
     const apply = (reader: Partial<ReaderTab>) => {
       updatePanelTab(panelTabId, (tab) => ({
@@ -140,7 +134,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       if (loadingReaderKeysRef.current.has(key)) continue
       loadingReaderKeysRef.current.add(key)
       const projectToken = projectGuardRef.current.token(projectId)
-      // refreshWorkspace 强制置 loading 的 reader 绕过缓存读，直接全量重拉。
       const bypassCacheRead = refreshedReaderIdsRef.current.has(reader.id)
       refreshedReaderIdsRef.current.delete(reader.id)
       void loadReaderFileFromCacheOrServer(panelTabId, reader.id, reader.path, projectToken, { bypassCacheRead })
@@ -158,7 +151,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     const id = readerTabId('file', logPath)
     const existingPanelTab = panelTabs.find((tab) => tab.kind === 'reader' && tab.readerTabs?.some((item) => item.id === id))
     if (existingPanelTab) {
-      // 重复点同一条日志：激活并重新拉取，因为后台命令的日志还在增长。
       setActivePanelTabId(existingPanelTab.id)
       updatePanelTab(existingPanelTab.id, (tab) => ({
         ...tab,
@@ -201,7 +193,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     const id = readerTabId('file', path)
     const existingReaderTab = panelTabs.find((tab) => tab.kind === 'reader' && tab.readerTabs?.some((item) => item.id === id))
     if (existingReaderTab) {
-      // 重复预览同一文件：复用已有 tab，置为 loading 并清除 error，由下方加载 effect 重新读取。
       setActivePanelTabId(existingReaderTab.id)
       updatePanelTab(existingReaderTab.id, (tab) => ({
         ...tab,
@@ -214,7 +205,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     const targetTab = createReaderPanelTab(newTab)
     setPanelTabs((prev) => [...prev, targetTab])
     setActivePanelTabId(targetTab.id)
-    // 统一走缓存优先的文件读取；注册 loading key 避免加载 effect 重复发起。
     const loadingKey = `${projectId}:${id}`
     loadingReaderKeysRef.current.add(loadingKey)
     try {
@@ -252,7 +242,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       updatePanelTab(panelTabId, (tab) => ({ ...tab, readerTabs: (tab.readerTabs || []).map((item) => item.id === readerId ? { ...item, diff, loading: false, error: undefined, noChanges: undefined } : item) }))
     } catch (err) {
       if (!projectGuardRef.current.isCurrent(projectToken)) return
-      // 会话累计口径的文件被 commit/revert 后 Git 工作区已无变更：404 转为友好空态。
       const noChanges = isNoWorkingTreeChangesError(err)
       updatePanelTab(panelTabId, (tab) => ({ ...tab, readerTabs: (tab.readerTabs || []).map((item) => item.id === readerId ? (noChanges
         ? { ...item, loading: false, error: undefined, noChanges: true }
@@ -272,8 +261,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     const id = readerTabId('diff', path)
     const existingReader = targetTab.readerTabs?.find((tab) => tab.id === id)
     if (existingReader) {
-      // 在途请求只激活不重复发起；已是终态（diff/error/noChanges，含产物被删除后的
-      // 空态）则重置为 loading 重新拉取，保证再次点「审查」能恢复而不是永远复用旧结果。
       if (existingReader.loading) {
         updatePanelTab(targetTab.id, (tab) => ({ ...tab, activeReaderTabId: id }))
         return
@@ -300,8 +287,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
   async function refreshActiveReader() {
     if (!activePanelTab || activeReaderTab?.mode !== 'file') return
     const readerId = activeReaderTab.id
-    // 命令日志 reader 不走工作区加载 effect（那里按 source 过滤掉了），
-    // 这里直接重拉，否则「刷新」会把它永久置成 loading。
     if (activeReaderTab.source === 'command-log' && activeReaderTab.sessionId) {
       updatePanelTab(activePanelTab.id, (tab) => ({
         ...tab,
@@ -312,7 +297,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       await loadCommandLogIntoReaderTab(activePanelTab.id, readerId, activeReaderTab.path, activeReaderTab.sessionId, projectGuardRef.current.token(projectId as string))
       return
     }
-    // 刷新=权威：标记该 reader 绕过缓存读，由加载 effect 直接全量重拉并覆写缓存。
     if (!activeReaderTab.loading) refreshedReaderIdsRef.current.add(readerId)
     updatePanelTab(activePanelTab.id, (tab) => ({
       ...tab,

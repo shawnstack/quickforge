@@ -13,8 +13,6 @@ import { useSessionsStore } from '@/stores/sessions-store'
 
 const PAGE_SIZE = 20
 
-// refreshSessions 合并窗口：同一 hook 实例内的并发刷新在该窗口内复用同一轮请求，
-// 避免 agent_end 等多个事件源在同一时刻重复拉取会话列表。
 export const REFRESH_SESSIONS_MERGE_MS = 250
 
 function isValidPinnedAt(value?: string) {
@@ -216,11 +214,8 @@ export function useSessionPagination({
   const refreshSessions = useCallback((opts?: { broadcast?: boolean }): Promise<void> => {
     if (!backendRef.current) return Promise.resolve()
 
-    // 合并窗口内复用正在跑的那一轮：多个事件源（如 agent_end）可能在同一时刻触发刷新，
-    // 重复请求只会放大 sessions-metadata 各索引的读取压力。
     const existing = refreshRoundRef.current
     if (existing && Date.now() - existing.startedAt < REFRESH_SESSIONS_MERGE_MS) {
-      // 被合并的调用若要求广播，记在正在跑的那一轮上，结尾只广播一次。
       if (opts?.broadcast) existing.pendingBroadcast = true
       return existing.promise
     }
@@ -235,7 +230,6 @@ export function useSessionPagination({
     round.promise = (async () => {
       try {
         const version = nextRequestVersion()
-        // Reset and reload the visible initial pages.
         await Promise.all([
           loadPinnedSessions(0, version),
           loadGlobalSessions(0, version),
@@ -276,8 +270,6 @@ export function useSessionPagination({
   }, [backendRef, isCurrentRequest, loadGlobalSessions, loadPinnedSessions, loadProjectSessions, loadProjectTimelineSessions, nextRequestVersion, onBroadcastSessionsChanged, setProjectPages, setProjectTimelinePage, viewMode])
 
   const upsertSessionMetadata = useCallback((session: QuickForgeSessionMetadata) => {
-    // 置顶会话只进置顶分区：其余列表以 pinned=exclude 拉取，不持有置顶会话；
-    // 取消置顶后由 refreshSessions 收敛各列表。
     if (isValidPinnedAt(session.pinnedAt)) {
       setPinnedPage((page) => upsertSessionPage(page, session, sortMode))
       return
@@ -332,7 +324,7 @@ export function useSessionPagination({
 
   const projectHasMore = useCallback((projectId: string) => {
     const page = projectPages[projectId]
-    if (!page) return true // not yet loaded
+    if (!page) return true
     return page.items.length < page.total
   }, [projectPages])
 

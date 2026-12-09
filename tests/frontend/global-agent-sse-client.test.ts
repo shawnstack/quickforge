@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SseConnectionStatus } from '../../src/lib/server-agent-types'
 
-// Keep the legacy entry import real; only isolate its unrelated browser UI dependency.
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
 class MockEventSource {

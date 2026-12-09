@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-// i18n 由调用方注入（与 process-folding.test.ts 同形状）。
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }), { virtual: true })
 
 import { decorateProcessBlocks, decorateProcessThinkingBlocks } from '../../src/components/chat/panel-decoration/process-folding'
@@ -338,14 +337,10 @@ describe('process folding incremental suffix fold (full path, surviving group)',
 
     decorateProcessBlocks(panel, [assistant], true)
     const group = content.querySelector('.quickforge-process-group')
-    // 纯思考回合：组内没有 stage 头（空统计的「已执行」没有信息量），
-    // 思考块直接挂顶层组 body 的 step。
     expect(group).toBeTruthy()
     expect(group?.querySelector('.quickforge-process-stage')).toBeNull()
     expect(thinking.closest('.quickforge-process-group')).toBe(group)
 
-    // 工具行到来：结构从「无 stage 直挂」变为「段内有工具 → 包 stage」，
-    // 非纯工具后缀追加，走全量重建。
     const assistant2 = list.append(el('div', 'qf-assistant-message'))
     const content2 = assistant2.append(el('div', 'px-4 flex flex-col'))
     const tool = content2.append(toolRow('cmd-1'))
@@ -394,8 +389,6 @@ describe('process folding incremental suffix fold (full path, surviving group)',
 
     decorateProcessBlocks(panel, [assistant], true)
     const group = content.querySelector('.quickforge-process-group')
-    // 思考折走后容器里只剩过程组。流式提交把工具行插到组前面
-    // （React prepend / insertBefore），过期的 nextSibling 不能再当还原位置。
     const tool = el('div', 'qf-tool-message')
     Object.assign(tool, { toolCall: { id: 'cmd-1', name: 'run_command', arguments: {} } })
     content.insertBefore(tool, group)
@@ -442,20 +435,15 @@ describe('process folding incremental suffix fold (full path, surviving group)',
     const step = rowsStepOf(group)
     const fingerprint = group?.dataset.quickforgeProcessFp
     expect(group?.parentNode).toBe(tree.content)
-    // 工具组层级已移除：回合（无中间 Markdown）首段也包进 stage，工具行直接挂 step。
     expect(group?.querySelector('.quickforge-process-tools')).toBeNull()
     expect(step.children).toEqual([tree.tool1, tree.tool2])
 
-    // 结构变化但没有释放（React 只在消息列表层追加了一条新 assistant 行）：
-    // 新回合消息带来第三条工具行。
     const assistant2 = tree.list.append(el('div', 'qf-assistant-message'))
     const content2 = assistant2.append(el('div', 'px-4 flex flex-col'))
     const tool3 = content2.append(toolRow('cmd-3'))
 
     decorateProcessBlocks(tree.panel, [tree.assistant, assistant2], true)
 
-    // 同一个组、同一个 step 容器：已有行节点一次都没有被搬动（搬动会重启
-    // 行内 CSS keyframes），只有新行被增量插入。
     expect(group?.parentNode).toBe(tree.content)
     expect(tree.tool1.parentNode).toBe(step)
     expect(tree.tool2.parentNode).toBe(step)
@@ -464,8 +452,6 @@ describe('process folding incremental suffix fold (full path, surviving group)',
     expect(tool3.hasAttribute('data-quickforge-process-folded')).toBe(true)
     expect(group?.dataset.quickforgeProcessFp).not.toBe(fingerprint)
 
-    // R13 门控未回退：结构不再变化时（纯文本/标签 tick）走 update 快路径，
-    // 任何节点都不再被搬动。
     decorateProcessBlocks(tree.panel, [tree.assistant, assistant2], true)
     expect(group?.parentNode).toBe(tree.content)
     expect(tree.tool1.parentNode).toBe(step)
@@ -480,7 +466,6 @@ describe('process folding incremental suffix fold (full path, surviving group)',
     const step = rowsStepOf(group)
     expect(step.children).toEqual([tree.tool1, tree.tool2])
 
-    // 末尾新增的不是工具行而是思考块：纯后缀追加无法表达，必须全量重建。
     const assistant2 = tree.list.append(el('div', 'qf-assistant-message'))
     const thinking = assistant2.append(el('div', 'px-4 flex flex-col')).append(el('div', 'qf-thinking-block thinking-block'))
 
@@ -507,8 +492,6 @@ describe('process folding incremental suffix fold (full path, surviving group)',
     const step = rowsStepOf(group)
     expect(step.children).toEqual([tree.tool1, tree.tool2, tool3])
 
-    // 尾部整条消息（连同其工具行）被移除：当前序列短于前次序列，
-    // 增量路径拒绝，回到全量重建。
     assistant2.remove()
     decorateProcessBlocks(tree.panel, [tree.assistant], true)
 
@@ -520,17 +503,6 @@ describe('process folding incremental suffix fold (full path, surviving group)',
   })
 })
 
-/**
- * 跨 assistant 折叠下的思考节点序号（ordinal）：源 assistant 渲染的思考节点被搬进
- * 其它 assistant 的组后已不在其子树内，但它的序号仍属于源 assistant 的思考序列，
- * 必须参与「新渲染节点接续编号」的 seed——否则新节点从 0 重新编号并与被搬走的旧
- * 节点撞号，尾行提示（thinking-hint 按 `thinkingSources.index` 取段）会取到别的
- * 思考段。
- *
- * 直接调 decorateProcessThinkingBlocks：本文件 fake DOM 不解析 summary innerHTML，
- * updateProcessGroup 在 label 刷新前提前 return（见文件头说明），折叠路径与序号
- * 记账（collectProcessTimeline 在装饰前完成）不受影响。
- */
 describe('final answer stays outside a collapsed process group', () => {
   function markdown(text: string) {
     const node = el('div', 'qf-markdown-block')
@@ -595,11 +567,9 @@ describe('cross-assistant folded thinking keeps its source ordinal', () => {
     const contentB = assistantB.append(el('div', 'px-4 flex flex-col'))
     const firstThinking = contentB.append(thinkingBlock())
 
-    // 第一段思考被折叠进 A 的组（跨 assistant 折叠：锚点落在 A）。
     decorateProcessBlocks(panel, [assistantA, assistantB], true)
     expect(firstThinking.closest('.quickforge-process-group')).toBeTruthy()
 
-    // B 渲染出第二段思考块（React 追加子节点，旧节点仍在 A 的组里）。
     assistantB.message = {
       role: 'assistant',
       content: [
@@ -614,7 +584,6 @@ describe('cross-assistant folded thinking keeps its source ordinal', () => {
     panel.querySelectorAll('.quickforge-process-group').forEach((group) => {
       decorateProcessThinkingBlocks(group as never)
     })
-    // 第二段思考块必须映射到第二段文本；撞号（序号 0）会退化成 'first line'。
     expect(hintTextOf(secondThinking)).toBe('second line')
   })
 })

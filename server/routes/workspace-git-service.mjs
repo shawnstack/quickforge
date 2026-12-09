@@ -23,7 +23,6 @@ const MAX_GIT_LINE_COUNT_TOTAL_BYTES = 10 * 1024 * 1024
 const GIT_LINE_COUNT_CONCURRENCY = 6
 
 function gitAbortError() {
-  // 客户端断开/调用方取消时按标准 AbortError 结算（非超时，不带 504）
   return Object.assign(new Error('git request aborted'), { code: 'ABORT_ERR', name: 'AbortError' })
 }
 
@@ -112,7 +111,6 @@ function parseGitStatusHead(buffer) {
     const branch = rest.slice('No commits yet on '.length).trim()
     return { branch: branch || undefined, detached: false }
   }
-  // 有 upstream 时形如 `dev...origin/dev [ahead 3]`；分支名不允许含 `..`，按 `...` 取前段
   const branch = rest.split('...')[0].trim()
   return { branch: branch || undefined, detached: false }
 }
@@ -377,7 +375,6 @@ async function collectWorkspaceLineCounts(context, files) {
 
 export async function listGitStatus(context, options = {}) {
   const signal = options.signal
-  // `git status` 的退出码同时用于判定仓库（非仓库为 128），省掉一次 rev-parse 子进程
   const result = await git(
     ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--branch'],
     context.workspaceRoot,
@@ -404,7 +401,6 @@ export async function listGitStatus(context, options = {}) {
     }
   }
   const parsedHead = parseGitStatusHead(result.stdout)
-  // 分离 HEAD 的头记录只有 `HEAD (no branch)`：保留既有 `HEAD <short-sha>` 标签
   const head = !parsedHead || parsedHead.detached ? await currentGitHead(context.workspaceRoot, signal) : parsedHead
   return {
     isGitRepository: true,
@@ -422,8 +418,6 @@ async function assertGitRepository(context) {
   throw error
 }
 
-// 提交信息上限。超长时**报错**而不是截断：`.slice(0, 4000)` 会让 git 历史里留下的
-// 和用户敲的不是同一段文字，界面上又毫无提示——静默丢数据比拒绝更糟。
 const MAX_COMMIT_MESSAGE_CHARS = 4000
 
 export function normalizeCommitMessage(value) {

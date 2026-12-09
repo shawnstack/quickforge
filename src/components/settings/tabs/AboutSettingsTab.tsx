@@ -89,8 +89,6 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   }
 
   useEffect(() => {
-    // 旧版元素常驻、切走仅 detach：重新激活时重新加载版本信息（message/进行中提示保留）。
-    // 无 props（active === undefined）视为激活，保持既有直接调用语义。
     if (active === false) return
     let cancelled = false
     void (async () => {
@@ -140,7 +138,6 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
     setError('')
 
     try {
-      // 手动检查带 force=1 跳过服务端缓存；接口立即返回快照，这里轮询到终态。
       const outcome = await requestUpdateCheck({
         force: true,
         intervalMs: POLL_INTERVAL_MS,

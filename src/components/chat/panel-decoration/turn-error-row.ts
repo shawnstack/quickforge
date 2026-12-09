@@ -45,17 +45,11 @@ const ERROR_DETAILS_OPEN_CLASS = 'quickforge-error-details-open'
 
 type TurnErrorRowOptions = {
   message: MessageWithUsage
-  /** 尾部终态错误：唯一挂载重试 / 详情 / 升级提示的位置 */
   terminal: boolean
-  /** readOnly / side-chat / 流式期间禁用重试按钮 */
   disabled: boolean
-  /** 重试循环状态（decorateMessages 每周期经 tracker.observe 计算一次） */
   view: TurnErrorView
-  /** 重试计数状态机（记录点击以驱动 retrying / escalated 呈现） */
   tracker?: TurnErrorTracker
-  /** 点击「重试」（已含发送失败重发 → 裁剪重生成的统一语义） */
   onRetry: (() => void) | null
-  /** 升级提示里「切换模型」内联链接（anchor 用于锚定模型选择菜单） */
   onSwitchModel?: (anchor?: HTMLElement) => void
 }
 
@@ -88,7 +82,6 @@ function createRetryButton(options: TurnErrorRowOptions): HTMLElement {
     event.stopPropagation()
     if (button.disabled) return
     options.tracker?.noteRetryClicked(turnErrorKeyOf(options.message))
-    // 立即切换到「正在重试…」呈现（后续 decorate 周期经 view 维持同一状态）。
     const host = button.closest<HTMLElement>('assistant-message, .qf-assistant-message')
     if (host) {
       decorateTurnErrorRow(host, {
@@ -170,7 +163,6 @@ export function decorateTurnErrorRow(element: HTMLElement, options: TurnErrorRow
 
   const existingRow = element.querySelector<HTMLElement>(`.${ERROR_LINE_CLASS}`)
   if (!isErrorMessage(message)) {
-    // 消息不再是错误（React 移除了红块）：清掉装饰层自建的伴随元素与行。
     existingRow?.remove()
     element.querySelector(`.${ERROR_ESCALATE_CLASS}`)?.remove()
     element.querySelector(`.${ERROR_DETAILS_CLASS}`)?.remove()
@@ -181,13 +173,9 @@ export function decorateTurnErrorRow(element: HTMLElement, options: TurnErrorRow
   const translated = translateErrorMessage(raw)
   const display = translated || raw
 
-  // React 渲染的红块归 React 所有：只读它、仅用内联样式隐藏，绝不改写其
-  // 子节点 / className，也不从 React 容器里移除 / 替换它（否则 React 卸载或
-  // 重渲染时 removeChild 会抛 NotFoundError）。
   const block = element.querySelector<HTMLElement>('.bg-destructive\\/10')
   if (block) block.style.display = 'none'
 
-  // 行本体是装饰层自建节点（红块的兄弟节点）：首次 decorate 创建，之后复用。
   const row = existingRow ?? document.createElement('div')
   if (!existingRow) {
     row.className = ERROR_LINE_CLASS
@@ -198,12 +186,9 @@ export function decorateTurnErrorRow(element: HTMLElement, options: TurnErrorRow
   if (row.dataset.quickforgeErrorSignature !== signature) {
     row.dataset.quickforgeErrorSignature = signature
     applyRowChildren(row, options, display, translated !== raw)
-    // 行按新形态重建（新错误 / 升级态 / 语言切换）：详情折叠回默认收起。
     element.querySelector(`.${ERROR_DETAILS_CLASS}`)?.classList.remove(ERROR_DETAILS_OPEN_CLASS)
   }
 
-  // 伴随元素挂在 assistant 渲染根（React 的 div.qf-assistant-message）末尾：
-  // 行 → 升级提示 → 详情，均为装饰层自建节点，不动 React 自己的子节点。
   const host = row.parentElement ?? element
   const previousEscalate = element.querySelector<HTMLElement>(`.${ERROR_ESCALATE_CLASS}`)
   const previousDetails = element.querySelector<HTMLElement>(`.${ERROR_DETAILS_CLASS}`)

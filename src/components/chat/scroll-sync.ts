@@ -1,26 +1,7 @@
-/**
- * Scroll synchronization for the chat surface.
- *
- * Manages auto-scroll behavior: scrolls to bottom on new content unless the
- * user has explicitly scrolled up.  Re-enables auto-scroll when the user
- * scrolls back to the bottom.
- */
-
-/** Fixed gap kept between the anchored message top and the viewport top (px). */
 const ANCHOR_TOP_OFFSET = 12
 
-/** Upper bound for the per-frame wait of the freshly sent user message. */
 const ANCHOR_WAIT_TIMEOUT_MS = 1000
 
-/**
- * DOM event a fold disclosure (process group / stage / thinking block) emits
- * when the user toggles it. Expanding grows the content below the viewport, so
- * both the content ResizeObserver and the per-event `scheduleScrollToBottom`
- * would otherwise pin the tail again on the next frame — yanking the viewport
- * past what the user just opened ("expand → jump to bottom" flash). The panel
- * treats the event as a reading intent: tail-following detaches immediately and
- * re-arms the usual way (scrolling back within `repinFollowDistancePx`).
- */
 export const READING_INTENT_EVENT = 'quickforge:reading-intent'
 
 /**
@@ -37,35 +18,10 @@ export function emitReadingIntent(target?: { dispatchEvent?: (event: Event) => b
 
 type ScrollSyncOptions = {
   panel: HTMLElement
-  /** Forward the auto-scroll flag to the React ChatSurface handle. */
   setAutoScroll?: (enabled: boolean) => void
-  /**
-   * Read the follow flag from its owner (the chat surface).
-   *
-   * The surface is the single writer; this module only detects intent and
-   * reports it through `setAutoScroll`. Keeping a second copy here is what let
-   * the two flags drift (a programmatic scroll used to clear the surface's
-   * reading position as a side effect).
-   */
   getFollowing?: () => boolean
-  /**
-   * Whether the rendered window's right edge reaches the conversation tail.
-   *
-   * While the window ends before the last turn, `scrollHeight` is not the end
-   * of the conversation: pinning to it hides the unmounted turns and makes
-   * "scroll down" jump straight to the newest message. Bottom-edge scrolling
-   * must then page the window forward instead of re-arming the follow.
-   */
   canFollowTail?: () => boolean
   onReachTop?: () => void
-  /**
-   * The viewport reached the bottom edge. The surface uses it to page the
-   * rendered window forward: a window that was moved back to an early turn ends
-   * there, so without this the reader hits the end of the rendered rows with the
-   * rest of the conversation never mounted.
-   *
-   * Called on every bottom-edge scroll event; the surface guards re-entry.
-   */
   onReachBottom?: () => void
 }
 
@@ -80,20 +36,9 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
   let programmaticScrollDepth = 0
 
   const userScrollIntentMs = 500
-  // Hysteresis parity with the removed pi-web-ui `AgentInterface`
-  // (`_handleScroll`): a user scroll-up detaches tail-following only once the
-  // tail is more than 50px away; a viewport back within 10px of the tail
-  // re-arms the follow immediately, whatever moved it there.
   const releaseFollowDistancePx = 50
   const repinFollowDistancePx = 10
 
-  /**
-   * 缓存的滚动容器。
-   *
-   * `handleScroll` / `markUserScrollUp` / `scrollToBottom` 每个滚动事件都会调用
-   * 这里，而 `panel.querySelector` 在面板子树里是真实开销。缓存只在元素仍挂载时
-   * 命中；没有 `isConnected` 的环境（测试桩）退化为每次查询，行为与旧实现一致。
-   */
   let boundScrollContainer: HTMLElement | undefined
   const findScrollContainer = () => {
     if (boundScrollContainer?.isConnected === true) return boundScrollContainer
@@ -138,12 +83,6 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
 
   const markUserScrollUp = () => {
     lastUserScrollUpAt = window.performance.now()
-    // Distance-gated like pi-web-ui's `_handleScroll`: an upward tick that
-    // stays inside the hysteresis band keeps following the tail. Exception:
-    // while the sent-message anchor is active the viewport sits on the
-    // spacer-padded maxScrollTop (distance-to-bottom stays ~0), so the band
-    // would swallow every upward tick and keep re-anchoring against the
-    // user - detach immediately instead.
     const scrollContainer = findScrollContainer()
     if (
       !scrollContainer ||
@@ -161,18 +100,7 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
   const scrollToBottom = () => {
     const scrollContainer = findScrollContainer()
     if (!scrollContainer || !isFollowing()) return
-    // A window whose right edge is not the conversation tail has unmounted
-    // turns below: its `scrollHeight` is not "the bottom", and pinning to it is
-    // what made paging down land on the newest message. The reader is scrolling
-    // through pages, not following the tail.
     if (!canPinToTail()) return
-    // Skip the layout-invalidating write when already pinned to the bottom.
-    // On very large chat DOMs a redundant `scrollTop =` forces a synchronous
-    // reflow each frame even though the position does not change.
-    //
-    // Reads are ordered so `scrollTop` (the cheapest, already-known value on
-    // most engines) is compared before `scrollHeight`, which is the property
-    // that forces layout invalidation.
     const currentTop = scrollContainer.scrollTop
     const maxScroll = scrollContainer.scrollHeight - scrollContainer.clientHeight
     if (Math.abs(currentTop - maxScroll) <= 1) {
@@ -198,39 +126,6 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     scheduleScrollToBottom()
   }
 
-  // --- Sent-message anchor (opt-in, main chat only) ---
-  //
-  // The freshly sent user message is the last element of the content column,
-  // so its top can never reach the viewport top: scrollTop clamps to
-  // `scrollHeight - clientHeight`, which pins the message *bottom* to the
-  // viewport bottom. A transparent spacer appended after the content column
-  // pads the scroll height exactly enough to make the anchored target
-  // reachable (`maxScrollTop === userTop - ANCHOR_TOP_OFFSET`).
-  //
-  // Two send-time races used to strand the message off-screen; both are
-  // handled here:
-  // - The optimistic append may commit later than any fixed double-rAF wait
-  //   (busy main thread), which used to make the anchor grab the *previous*
-  //   turn's message. `enableWithAnchor` instead records the pre-send last
-  //   user message and polls per animation frame until a different element
-  //   holds the last `.qf-user-message` slot (or the first one appears in a
-  //   fresh chat), falling back to plain bottom-following on timeout.
-  // - The anchor never pins a scroll position captured at send time: every
-  //   update re-derives the target from the message's *live* geometry, so
-  //   layout shifts around the send (process-fold release → re-fold,
-  //   decoration injections, content changes above the message) are absorbed
-  //   on the next update instead of leaving the viewport pinned to a stale
-  //   document offset. The invariant is always "content bottom pinned to the
-  //   viewport bottom with the message top ANCHOR_TOP_OFFSET below the
-  //   viewport top": spacer = max(0, target + clientHeight − contentHeight)
-  //   and scrollTop = target. When the spacer reaches 0, the content below
-  //   the message already fills the viewport: the spacer is removed and
-  //   plain tail-following resumes (the message is pushed up naturally).
-  //
-  // The spacer carries no message content, so `data-message-index` anchors
-  // and windowed rendering stay unaffected. `src/styles/chat/messages.css` additionally
-  // disables the browser's native overflow-anchor on the scroll container so
-  // it cannot counter-shift these scrollTop writes.
   let anchorSpacer: HTMLDivElement | undefined
   let anchorSpacerHeight = 0
   let anchorMessage: HTMLElement | undefined
@@ -257,19 +152,13 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
   const refreshAnchor = (scrollContainer: HTMLElement) => {
     if (!anchorMessage) return
     if (!anchorMessage.isConnected) {
-      // The node was replaced or the session rebuilt: drop the anchor
-      // quietly and let plain tail-following take over.
       exitAnchor(true)
       return
     }
     const containerTop = scrollContainer.getBoundingClientRect().top
     const messageTop = anchorMessage.getBoundingClientRect().top
-    // Document-space top of the message: invariant under scrolling, shifts
-    // when layout above the message changes. Re-derived on every update.
     const messageTopDoc = messageTop - containerTop + scrollContainer.scrollTop
     const anchorTarget = Math.max(0, messageTopDoc - ANCHOR_TOP_OFFSET)
-    // Scroll height without the spacer = content that must fit
-    // `anchorTarget + clientHeight` for the message to stay pinned.
     const contentHeight = scrollContainer.scrollHeight - anchorSpacerHeight
     const nextSpacerHeight = Math.max(0, anchorTarget + scrollContainer.clientHeight - contentHeight)
     if (nextSpacerHeight === 0) {
@@ -290,9 +179,6 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
       anchorSpacerHeight = nextSpacerHeight
       anchorSpacer.style.height = `${nextSpacerHeight}px`
     }
-    // Bottom-pinning write: with the spacer in place maxScrollTop ===
-    // anchorTarget, so this is exactly the tail-following position. Skipped
-    // while the user scrolled away (the spacer still compensates).
     if (autoScrollEnabled && Math.abs(scrollContainer.scrollTop - anchorTarget) > 0.5) {
       scrollContainer.scrollTop = anchorTarget
       lastScrollTop = scrollContainer.scrollTop
@@ -310,15 +196,12 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
   const enableWithAnchor = () => {
     cancelPendingAnchor?.()
     cancelPendingAnchor = undefined
-    // Reset any residual anchor state from a previous turn before waiting.
     exitAnchor(false)
     const scrollContainer = findScrollContainer()
     if (!scrollContainer) {
       enableAutoScroll()
       return
     }
-    // The message appended by this send must differ from the last user
-    // message that already existed when the send started.
     const previousMessages = scrollContainer.querySelectorAll<HTMLElement>('.qf-user-message')
     const previousLast = previousMessages[previousMessages.length - 1]
     const startedAt = window.performance.now()
@@ -333,9 +216,6 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     cancelPendingAnchor = stopWaiting
     const poll = () => {
       frame = undefined
-      // A newer wait (or cleanup) replaced this one: stand down. The token
-      // check also covers hosts where cancelAnimationFrame cannot retract an
-      // already-queued callback.
       if (cancelPendingAnchor !== stopWaiting) return
       if (window.performance.now() - startedAt >= ANCHOR_WAIT_TIMEOUT_MS) {
         stopWaiting()
@@ -377,39 +257,22 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     const userInitiatedScrollUp = scrollingUp && recentlyUserScrolled()
     if (scrollingUp && isFollowing() && !userInitiatedScrollUp && !isNearBottom(scrollContainer)) {
       lastScrollTop = currentScrollTop
-      // Only re-pin when the rendered window really ends at the tail. Otherwise
-      // the height change came from a page being mounted/evicted, and pinning
-      // would undo the position the reader is at.
       if (canPinToTail()) scheduleScrollToBottom()
       return
     }
     if (distance < repinFollowDistancePx) {
-      // Touching the bottom re-arms the follow — but only when the bottom of the
-      // rendered window IS the bottom of the conversation. While newer turns are
-      // still unmounted, reaching the edge only means "mount the next page";
-      // re-arming there pinned the viewport to the end of the mounted rows and
-      // chained page after page until the newest message.
       if (canPinToTail() && !isFollowing()) {
         setPanelAutoScroll(true)
         scheduleScrollToBottom()
       }
-      // Ask for the next page every time the bottom edge is touched: a window
-      // that was moved back to an early turn ends there, and only this gets the
-      // rest of the conversation mounted. The surface guards re-entry, and a
-      // successful page grows the content, so `distance` leaves the band.
       if (programmaticScrollDepth === 0) onReachBottom?.()
     } else if (
       userInitiatedScrollUp &&
       (anchorMessage !== undefined || distance > releaseFollowDistancePx)
     ) {
-      // pi-web-ui parity: a user scroll-up inside the hysteresis band keeps
-      // following; only a scroll-up past 50px from the tail detaches
-      // (anchor-active scroll-ups detach immediately - see markUserScrollUp).
       disableAutoScroll()
       if (currentScrollTop <= 0 && lastScrollTop > 0) onReachTop?.()
     } else if (currentScrollTop > lastScrollTop + 1 && recentlyUserScrolled() && isNearBottom(scrollContainer)) {
-      // Scroll-down near the tail re-arms the follow. Only on the transition:
-      // calling the host setter every frame of a scroll-down is pure churn.
       if (canPinToTail() && !isFollowing()) {
         setPanelAutoScroll(true)
       }
@@ -421,12 +284,9 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     markPossibleUserScroll()
     if (event.deltaY < 0) {
       markUserScrollUp()
-      // Short pages may already be at the top and cannot emit a scroll event.
       if ((findScrollContainer()?.scrollTop ?? 1) <= 0 && programmaticScrollDepth === 0) onReachTop?.()
       return
     }
-    // Symmetric case: a window shorter than the viewport has no scroll range, so
-    // scrolling down never emits `scroll` and the next page would never load.
     const container = findScrollContainer()
     if (
       container
@@ -459,9 +319,6 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
   }
 
   const handleReadingIntent = () => {
-    // A fold disclosure was toggled: the user is reading there, so detach
-    // tail-following (see READING_INTENT_EVENT) instead of letting the next
-    // resize/event frame scroll past the freshly opened content.
     disableAutoScroll()
   }
 
@@ -487,14 +344,8 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     scrollContainer.addEventListener('keydown', handleKeyDown)
     scrollContainer.addEventListener('touchstart', handleTouchStart, { passive: true })
     scrollContainer.addEventListener('touchmove', handleTouchMove, { passive: true })
-    // Reading intent bubbles from any fold disclosure inside the panel.
     panel.addEventListener(READING_INTENT_EVENT, handleReadingIntent)
     scrollResizeObserver = new ResizeObserver(() => {
-      // While the anchor is active, re-derive the target from the message's
-      // live position first: layout shifts above the message (fold release /
-      // re-fold, decorations) and content growth below it are both absorbed
-      // here, and the bottom-pinning write below lands on the compensated
-      // maxScrollTop (the anchored message top) instead of pushing past it.
       if (anchorMessage) {
         const observed = findScrollContainer()
         if (observed) refreshAnchor(observed)

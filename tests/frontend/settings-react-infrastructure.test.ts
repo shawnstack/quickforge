@@ -15,7 +15,6 @@ import { SettingsSwitch } from '../../src/components/settings/tabs/shared'
 import { InfoTip } from '../../src/components/ui/info-tip'
 import { positionSettingsSelect } from '../../src/components/settings/settings-select-state'
 
-// Real component callbacks/effect lifecycles, with only host nodes mocked (no DOM dependency).
 type TestNode = ReactElement<Record<string, unknown> & { children?: unknown; ref?: { current: unknown } }>
 function nodes(tree: unknown): TestNode[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes)

@@ -1,6 +1,3 @@
-/** 由 docs/design/bot-mascot/generate-bot-gif.py --emit-web 生成，勿手改。
- *  改造型请改生成脚本后重新导出。 */
-
 export const MASCOT_VIEW_BOX = 512
 
 export const MASCOT_BODY_SHAPE = { cx: 256, cy: 258, r: 150 }
@@ -14,7 +11,6 @@ export const MASCOT_EYE_SHAPE = {
 
 export const MASCOT_ARC = { d: 'M -18 6 Q 0 -17 18 6', width: 11 }
 
-/** 状态与动作的循环时长（秒）；动作（peek/wave/…）由 use-mascot-actions 触发，详见生成脚本。 */
 export const MASCOT_DURATIONS = {
   idle: 1.60,
   thinking: 1.80,
@@ -33,7 +29,6 @@ export const MASCOT_DURATIONS = {
 
 export type MascotStateId = keyof typeof MASCOT_DURATIONS
 
-/** 状态的中文名，界面上的 aria-label 用它。 */
 export const MASCOT_STATE_LABELS_ZH: Record<MascotStateId, string> = {
   idle: '待机',
   thinking: '思考',
@@ -63,7 +58,6 @@ export const MASCOT_PALETTES: MascotPalette[] = [
   { id: 'slate', body: '#4A5568', eye: '#F7FAFC' },
 ]
 
-/** 质感层几何（quality-proposal.html 拍板 2026-11-13）；图层由 BotMascot.tsx 渲染。 */
 export const MASCOT_QUALITY = {
   sheen: { cx: 210, cy: 170, r: 172 },
   shade: { cy: 150, r: 390 },

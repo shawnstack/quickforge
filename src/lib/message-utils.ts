@@ -102,17 +102,9 @@ export async function copyTextToClipboard(text: string) {
   textarea.remove()
 }
 
-/**
- * Marker prepended to the title of a forked session so the conversation list
- * makes the origin obvious. Kept language-neutral on purpose: the same prefix
- * in every UI language keeps forked sessions easy to spot and to search.
- */
 export const FORK_TITLE_PREFIX = '[fork] '
 
 export function generateTitle(messages: AgentMessage[], prefix = '') {
-  // 压缩摘要也是一条 role: 'user' 的消息（方案 B），但它不是用户说的话。
-  // `/summary` 生成的新会话首条就是它，直接取首条 user 会把标题变成
-  // 「The previous conversation has been compacted...」，fork 出来的列表项尤其明显。
   const firstUser = messages.find(
     (message) => (message.role === 'user' || message.role === 'user-with-attachments')
       && !isCompactionMessage(message),
@@ -127,8 +119,6 @@ export function generateTitle(messages: AgentMessage[], prefix = '') {
 
   const normalized = text.trim().replace(/\s+/g, ' ')
   if (!normalized) return `${prefix}New chat`
-  // The prefix is a marker, not content: the 46-char budget still applies to the
-  // message text on its own so a fork never shows less of the real question.
   return `${prefix}${normalized.length > 46 ? `${normalized.slice(0, 43)}...` : normalized}`
 }
 
@@ -147,5 +137,3 @@ export function hasUserMessage(messages: AgentMessage[]) {
 export function shouldSaveSession(messages: AgentMessage[]) {
   return hasUserMessage(messages) && messages.some((message) => message.role === 'assistant')
 }
-
-

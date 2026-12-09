@@ -1,23 +1,6 @@
-/**
- * Per-session goal bookkeeping — mode availability, goal/stats/termination
- * accounting, trusted-tool-evidence records, the single per-session admission
- * lock and the agent idle-wait poll. Carved verbatim from
- * agent-goal-runner.mjs (zero behavior change).
- */
-
 import * as goalState from './agent-goal-state.mjs'
 import { GOAL_CONTINUATION_IDLE_WAIT_MS, GOAL_CONTINUATION_POLL_MS, GOAL_EVIDENCE_ALLOWED_TOOLS } from './goal-policy.mjs'
 
-
-// ---------------------------------------------------------------------------
-// Session helpers
-// ---------------------------------------------------------------------------
-
-// `shared` is a request-scoped model access overlay written by the shared
-// conversation route on every prompt. It must never become the session's
-// permanent identity, otherwise the owner's main chat would lose goal mode for
-// good after any shared visitor typed a message. Scheduled sessions use the same
-// goal runner as main chats; ACP sources stay rejected.
 const REQUEST_SCOPED_MODEL_SOURCES = new Set(['shared'])
 
 /**
@@ -65,7 +48,6 @@ export function goalTerminationIntent(session) {
 }
 
 export function markGoalTermination(session, kind) {
-  // Never downgrade an explicit cancel to an abort/pause.
   if (session.goalTerminationKind === 'cancel') return false
   session.goalTerminationKind = kind
   session.goalAbortGeneration = (session.goalAbortGeneration || 0) + 1
@@ -130,14 +112,6 @@ function goalToolExecutionIsVerified(event, toolName) {
   return true
 }
 
-// ---------------------------------------------------------------------------
-// Session goal admission
-// ---------------------------------------------------------------------------
-
-// Per-session admission queue: `re-check session.goal` + `commitGoal` is a
-// read-modify-write over the session's goal, so start/confirm/resume/revise must
-// run strictly one at a time for the same session. Different sessions never
-// share a key and therefore never block each other (goals run in parallel).
 const sessionGoalQueues = new Map()
 
 function withGoalSessionLock(key, operation) {

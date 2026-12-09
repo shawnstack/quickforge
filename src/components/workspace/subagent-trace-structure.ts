@@ -51,10 +51,7 @@ export function subagentTraceStructureSignature(messages: readonly unknown[]): s
   messages.forEach((message) => {
     if (!isRecord(message)) return
     const role = typeof message.role === 'string' ? message.role : ''
-    // Artifacts and standalone tool results are not rendered as rows.
     if (role === 'artifact' || role === 'toolResult') return
-    // Row identity is part of the structure: the renderer keys rows by it, so a
-    // window slide that swaps in a different row of the same shape must release.
     const identity = messageRenderIdentity(message as unknown as AgentMessage)
     if (role === 'assistant') {
       const content = Array.isArray(message.content) ? (message.content as AssistantMessage['content']) : []

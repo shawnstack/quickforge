@@ -7,8 +7,6 @@ async function withTempStorage(testFn) {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'qf-auto-archive-test-'))
   const previous = process.env.QUICKFORGE_DATA_DIR
   process.env.QUICKFORGE_DATA_DIR = tmpDir
-  // storage / logger 都是「import 时定型 logsDir」的模块：不重置模块图，第二个及之后
-  // 的用例仍把日志写进第一个用例的目录，teardown 的 flush 会把它重新建出来。
   vi.resetModules()
   const database = await import('../../server/sqlite/database.mjs')
   try {
@@ -21,9 +19,6 @@ async function withTempStorage(testFn) {
     await testFn(storage, autoArchive, service)
   } finally {
     await database.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -66,8 +61,6 @@ async function flushRealEventLoop(turns = 30) {
   }
 }
 
-// Real-timer sleep usable while fake timers own globalThis.setTimeout
-// (captured at import time, before any vi.useFakeTimers call).
 const realSetTimeout = globalThis.setTimeout
 const sleepReal = (ms) => new Promise((resolve) => realSetTimeout(resolve, ms))
 
@@ -174,9 +167,6 @@ describe('automatic conversation archive', () => {
         scope: 'global',
         createdAt: daysAgo(now, 60),
         lastModified: daysAgo(now, 40),
-        // Storage v2: metadata owns the lastModified projection onto the body,
-        // so a fresher body timestamp cannot survive a stale metadata write.
-        // A recent message timestamp is the body-owned freshness signal.
         messages: [{ role: 'user', timestamp: now - 5 * 24 * 60 * 60 * 1000 }],
       })
       await seedSession(storage, {
@@ -252,7 +242,6 @@ describe('automatic conversation archive', () => {
       }
 
       await expect(archiveInactiveSessions({ now, storage: wrappedStorage })).resolves.toMatchObject({ archivedCount: 0 })
-      // 走到过权威记录更新这一步，才说明是事务内复核拦下的，而不是更早就放弃了。
       expect(metadataUpdates).toBe(1)
       expect((await storage.readStore('sessions-metadata')).race.archivedAt).toBeUndefined()
       expect((await storage.readSessionValue('race')).archivedAt).toBeUndefined()
@@ -354,10 +343,6 @@ describe('automatic conversation archive', () => {
     await withTempStorage(async (storage, { archiveInactiveSessions }, service) => {
       const now = Date.UTC(2026, 0, 31)
       await enableAutoArchive(storage)
-      // No createdAt/lastModified on metadata: the storage facade always
-      // derives them, so timestamp-less metadata is only reachable through a
-      // direct repository-shaped save (legacy imports); the scan must then
-      // load the body.
       await service.saveSessionStatePair({
         state: { id: 'no-timestamps-stale-body', scope: 'global', createdAt: daysAgo(now, 40), messages: [{ role: 'user', content: 'stale' }] },
         metadata: { id: 'no-timestamps-stale-body', scope: 'global', messageCount: 1 },
@@ -380,9 +365,6 @@ describe('automatic conversation archive', () => {
     await withTempStorage(async (storage, { archiveInactiveSessions }) => {
       const now = Date.UTC(2026, 0, 31)
       await enableAutoArchive(storage)
-      // Metadata says stale, the body is fresh: the metadata-first scan turns
-      // this into a candidate, and only the in-transaction full-state re-check
-      // can reject it.
       await seedSession(storage, {
         id: 'stale-metadata-fresh-body',
         scope: 'global',
@@ -394,9 +376,6 @@ describe('automatic conversation archive', () => {
         scope: 'global',
         createdAt: daysAgo(now, 60),
         lastModified: daysAgo(now, 40),
-        // Metadata owns the lastModified projection onto the body in storage
-        // v2, so body freshness that must survive a stale metadata write is
-        // expressed through message timestamps.
         messages: [{ role: 'user', timestamp: now - 5 * 24 * 60 * 60 * 1000 }],
       })
 
@@ -445,14 +424,8 @@ describe('automatic conversation archive', () => {
         createdAt: daysAgo(seededAt, 40),
         lastModified: daysAgo(seededAt, 40),
       })
-      // Let the OS settle on the freshly written files (Windows Defender can
-      // hold them briefly, which makes writeJsonAtomic's rename-over fail).
       await sleepReal(200)
 
-      // Observe when the runner's first archive run starts touching storage
-      // (first storage access of a run is the settings read) and capture the
-      // run's final metadata write so the test can await it instead of polling
-      // the file (reads collide with writeJsonAtomic's rename on Windows).
       let firstArchiveTouchClock = null
       let archiveMetadataWrite = null
       const trackingStorage = {
@@ -475,25 +448,17 @@ describe('automatic conversation archive', () => {
         },
       }
 
-      // Fake only the timer APIs + Date: setImmediate stays real so the test
-      // can still flush genuine file I/O through the event loop. Inject the
-      // test's storage so the runner works on this temp dir.
       const clockAtStart = seededAt
       vi.useFakeTimers({ now: clockAtStart, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
       try {
         startAutoArchiveRunner({ storage: trackingStorage })
         await flushRealEventLoop()
-        // No immediate first pass on startup: only a delayed run is scheduled.
         expect(firstArchiveTouchClock).toBeNull()
         expect((await storage.readStore('sessions-metadata')).stale.archivedAt).toBeUndefined()
 
         await vi.advanceTimersByTimeAsync(AUTO_ARCHIVE_INITIAL_DELAY_MS)
-        // The delayed timer fired exactly at the initial delay (clock still
-        // frozen at +30s) and started the first archive run.
         expect(firstArchiveTouchClock).toBe(clockAtStart + AUTO_ARCHIVE_INITIAL_DELAY_MS)
 
-        // Let the fire-and-forget archive's final metadata write settle, then
-        // verify it took effect.
         const metadataWriteStarted = await waitForRealCondition(() => archiveMetadataWrite !== null)
         expect(metadataWriteStarted).toBe(true)
         await archiveMetadataWrite.catch(() => {})

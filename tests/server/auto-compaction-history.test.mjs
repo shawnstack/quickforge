@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 
-// Keep the real helpers (compactionMessageDetails / extractCompactSummaryText),
-// stub only the model round-trip and the on-disk backup.
 vi.mock('../../server/conversation-compaction.mjs', async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -41,11 +39,6 @@ function createSession(messages) {
   }
 }
 
-/**
- * pi-agent-core runs on a copy of the messages taken when the run starts. When
- * that copy already holds a summary from an earlier run, a compaction during
- * this run lands only in state, so the copy's last summary is the stale one.
- */
 describe('compaction during a run whose snapshot already holds an older summary', () => {
   function startRun() {
     const oldSummary = summaryStub('old summary')
@@ -100,8 +93,6 @@ describe('compaction during a run whose snapshot already holds an older summary'
     await compactSessionInPlace({ session, messages: snapshot, reason: 'auto_compact' })
     appendToRun(session, snapshot, assistantWithUsage('continued work', 1234))
 
-    // Same accounting the threshold check uses on the loop's copy. Getting the
-    // compaction point wrong here reads as "unknown" and stops compaction.
     const usage = estimateSessionContextUsage(session, snapshot)
     expect(usage.inputTokenSource).toBe('provider')
     expect(usage.inputTokens).toBe(1234)
@@ -137,11 +128,6 @@ describe('compaction during a run whose snapshot already holds an older summary'
   })
 })
 
-/**
- * Rolling compaction appends one record per pass instead of overwriting the
- * single record, so the timeline can render one divider per compaction at the
- * moment each one really happened.
- */
 describe('contextCompaction.history', () => {
   it('appends one entry per compaction with the physical position it ran at', async () => {
     const messages = [textMessage('user', 'question', 1), textMessage('assistant', 'answer', 2)]
@@ -155,8 +141,6 @@ describe('contextCompaction.history', () => {
     expect(first.compacted).toBe(true)
     const firstHistory = session.contextCompaction.history
     expect(firstHistory).toHaveLength(1)
-    // The divider anchor is the messages length at the instant it ran; with the
-    // cut anchored at the compaction point the boundary is the same coordinate.
     expect(firstHistory[0].occurredAtIndex).toBe(2)
     expect(firstHistory[0].boundaryIndex).toBe(2)
     expect(typeof firstHistory[0].compactedAt).toBe('string')
@@ -174,12 +158,9 @@ describe('contextCompaction.history', () => {
     })
     expect(second.compacted).toBe(true)
     const history = session.contextCompaction.history
-    // The first line is never replaced: a second compaction adds a line.
     expect(history).toHaveLength(2)
     expect(history[0].occurredAtIndex).toBe(2)
     expect(history[1].occurredAtIndex).toBe(5)
-    // Legacy single-record fields still describe the newest compaction.
-    // 插入压缩消息后 tail 的起点是「压缩消息下标 + 1」。
     expect(session.contextCompaction.compactedUpToIndex).toBe(6)
     expect(session.contextCompaction.compactedAt).toBe(history[1].compactedAt)
   })
@@ -201,8 +182,6 @@ describe('contextCompaction.history', () => {
 
     expect(result.compacted).toBe(true)
     const entry = session.contextCompaction.history[0]
-    // 压缩点 = 当时数组末尾（index 4）：线锚与摘要边界是同一个坐标，
-    // 用户回合不再被整轮保留在线下方。
     expect(entry.occurredAtIndex).toBe(4)
     expect(entry.boundaryIndex).toBe(4)
     const inserted = session.agent.state.messages[4]
@@ -211,9 +190,6 @@ describe('contextCompaction.history', () => {
   })
 
   it('still compacts a single-user-turn session with an empty tail', async () => {
-    // The only user turn starts at index 0 and the whole history (including it)
-    // is summarized. Compaction must run instead of returning
-    // `not_enough_history` forever.
     const messages = [
       textMessage('user', 'question', 1),
       textMessage('assistant', 'answer', 2),
@@ -251,10 +227,8 @@ describe('contextCompaction.history', () => {
     await compactSessionInPlace({ session, messages, reason: 'auto_compact' })
 
     const history = session.contextCompaction.history
-    // 每一次压缩都是独立过程：不截断、不覆盖，最新一条追加在末尾。
     expect(history).toHaveLength(EXISTING + 1)
     expect(history[0].occurredAtIndex).toBe(100)
-    // 旧记录自带当次摘要，回滚删掉消息后仍然保留。
     expect(history[0].summaryMessage).toBeDefined()
     expect(history.at(-1).occurredAtIndex).toBe(2)
     expect(history.at(-1).summaryMessage).toBe(session.contextCompaction.summaryMessage)

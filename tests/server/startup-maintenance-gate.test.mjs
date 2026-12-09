@@ -59,7 +59,6 @@ describe('startup recovery guidance', () => {
     expect(message).not.toContain('/api/migration-status')
     expect(message).not.toContain('downgrade-session-state-v1.mjs')
     expect(message).not.toContain('export-session-state-v1.mjs')
-    // Multi-line: the original message and the guidance stay separate paragraphs.
     expect(message.split('\n').length).toBeGreaterThan(3)
   })
 

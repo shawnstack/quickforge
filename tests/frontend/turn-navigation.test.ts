@@ -88,8 +88,6 @@ describe('conversation turn navigation', () => {
       assistant('second final answer'),
     ] as never[], false)
 
-    // 通知不产生刻度（否则会出现一条 `<task-notification>` 预览）；
-    // 同时它仍是轮次边界：上一轮的终答停在通知之前，不被通知后的输出顶掉。
     expect(turns).toEqual([
       { messageIndex: 0, userText: 'first question', finalAnswerText: 'first final answer', isGenerating: false },
       { messageIndex: 4, userText: 'second question', finalAnswerText: 'second final answer', isGenerating: false },
@@ -111,7 +109,6 @@ describe('conversation turn navigation', () => {
       user('q4'), assistant('a4'),
     ]
 
-    // 5 条 user 消息里只有 4 条是真实提问：rail 不得因此显示（旧实现会显示 5 刻度）。
     expect(buildConversationTurns(messages as never[], false)).toHaveLength(4)
     expect(shouldShowTurnNavigation(buildConversationTurns(messages as never[], false).length)).toBe(false)
   })
@@ -127,20 +124,14 @@ describe('conversation turn navigation', () => {
     const first = resolveTurns(messages, false)
     expect(contentReads).toBe(1)
 
-    // Idle decoration passes must not re-extract every text block.
     expect(resolveTurns(messages, false)).toBe(first)
     expect(contentReads).toBe(1)
 
-    // A replaced array or a streaming flip is a real input change.
     expect(resolveTurns(messages.slice(), false)).not.toBe(first)
     expect(contentReads).toBe(2)
     expect(resolveTurns(messages.slice(), true)[0].isGenerating).toBe(true)
   })
 })
-
-// ---------------------------------------------------------------------------
-// 滚动测量（updateActiveFromScroll）：rAF 合帧 + 输入缓存（P1-A）
-// ---------------------------------------------------------------------------
 
 type FakeElement = {
   tagName: string
@@ -156,7 +147,6 @@ type FakeElement = {
   scrollTo?: (options: { top: number }) => void
   children: FakeElement[]
   parentElement: FakeElement | null
-  /** 显式标记行已脱离文档（模拟 React 重建行）；未设置时按存活处理。 */
   isConnected?: boolean
   listeners: Record<string, Array<(event?: unknown) => void>>
   getBoundingClientRect: () => { top: number }
@@ -305,8 +295,6 @@ function createScrollEnv(hiddenUserTurns: number[] = []) {
   const messages: Array<Record<string, unknown>> = []
   const userRows: FakeElement[] = []
   const answerRows: FakeElement[] = []
-  // 可视性判定（`getClientRects`）只在缓存失效时逐行发生，正好可以用来观察
-  // 「锚点解析是否重扫」。缓存命中时滚动只读 `getBoundingClientRect`。
   let layoutProbes = 0
   const list = createFakeElement('div')
   list.className = 'qf-message-list'
@@ -319,8 +307,6 @@ function createScrollEnv(hiddenUserTurns: number[] = []) {
     const row = createFakeElement('div')
     row.className = 'qf-user-message'
     row.dataset.messageIndex = String(userIndex)
-    // `display: none` 的行没有布局盒，rect 读出来是全 0（这正是隐藏行被误当
-    // 锚点时的行为）。
     if (hiddenUserTurns.includes(turn)) {
       row.clientRects = []
       row.getBoundingClientRect = () => ({ top: 0 })
@@ -436,21 +422,16 @@ describe('turn navigation scroll measurement', () => {
     env.navigation.update()
     const baseline = env.getLayoutProbes()
     const rafCallsBefore = env.requestAnimationFrame.mock.calls.length
-    // update() 同步测量一次后，活动节点已按可见窗口标注。
-    // 阈值 = 容器顶 + min(120, clientHeight * 0.2) = 20；行顶 0/10/20 <= 20。
     expect(env.activeOrdinals()).toEqual([2])
 
-    // 第三个 user 行移出阈值（帧执行时按最新几何信息计算，活动节点应前移）。
     env.userRows[2].getBoundingClientRect = () => ({ top: 100 })
     env.dispatchScroll()
     env.dispatchScroll()
     env.dispatchScroll()
-    // 同帧多次 scroll 事件只排队一个 rAF 回调。
     expect(env.requestAnimationFrame.mock.calls.length).toBe(rafCallsBefore + 1)
     expect(env.rafQueue.size).toBe(1)
     env.flushRaf()
 
-    // 布局无关输入未变（缓存命中）：合帧测量复用锚点解析，只重读几何信息。
     expect(env.activeOrdinals()).toEqual([1])
     expect(env.getLayoutProbes()).toBe(baseline)
     env.navigation.cleanup()
@@ -461,12 +442,10 @@ describe('turn navigation scroll measurement', () => {
     env.navigation.update()
     const baseline = env.getLayoutProbes()
 
-    // 输入未变（messages 引用 / windowStart / turns 均稳定）→ 缓存命中，不重扫 DOM。
     env.dispatchScroll()
     env.flushRaf()
     expect(env.getLayoutProbes()).toBe(baseline)
 
-    // messages 数组引用变化（React 表面重建窗口）→ 缓存失效，重新解析锚点。
     env.replaceMessages(Array.from({ length: 10 }, (_, index) => ({ role: index % 2 === 0 ? 'user' : 'assistant', content: `m${index}`, timestamp: index })))
     env.dispatchScroll()
     env.flushRaf()
@@ -479,14 +458,10 @@ describe('turn navigation scroll measurement', () => {
     env.navigation.update()
     const baseline = env.getLayoutProbes()
 
-    // 输入未变 → 缓存命中，不重扫 DOM。
     env.dispatchScroll()
     env.flushRaf()
     expect(env.getLayoutProbes()).toBe(baseline)
 
-    // 装饰周期重建了行（元素脱离 DOM），但 messages 引用与轮次签名都没变：
-    // 旧实现只在 update() 里无脑清缓存，滚动路径会继续用脱离的锚点。现在由
-    // 存活判据精确失效，代价是一次 isConnected 属性读。
     env.userRows[1].isConnected = false
     env.dispatchScroll()
     env.flushRaf()
@@ -495,13 +470,9 @@ describe('turn navigation scroll measurement', () => {
   })
 
   it('never marks a display:none user row as the active turn', () => {
-    // 第 3 轮是 goal 续跑/后台通知这类被 CSS 隐藏的 user 行（rect 恒为 0）。
-    // 旧实现用 "第 n 个 .qf-user-message" 的序号算术，隐藏行 `0 <= 阈值`
-    // 恒成立，会把活动节点推进到它身上。
     const env = createScrollEnv([2])
     env.navigation.update()
 
-    // 视口停在第 2 轮，第 3 轮隐藏、第 4 轮在阈值之下。
     env.userRows[0].getBoundingClientRect = () => ({ top: -100 })
     env.userRows[1].getBoundingClientRect = () => ({ top: -50 })
     env.userRows[3].getBoundingClientRect = () => ({ top: 40 })
@@ -509,7 +480,6 @@ describe('turn navigation scroll measurement', () => {
     env.dispatchScroll()
     env.flushRaf()
 
-    // 隐藏轮次不得被选中：可见轮次是第 2 轮（ordinal 1）。
     expect(env.activeOrdinals()).toEqual([1])
     env.navigation.cleanup()
   })
@@ -518,19 +488,15 @@ describe('turn navigation scroll measurement', () => {
     const env = createScrollEnv([2])
     env.navigation.update()
 
-    // 记录 scrollTo 的目标：定位必须来自真实可见行，不能是隐藏行的 0 几何。
     const scrollTargets: number[] = []
     env.container.scrollTo = (options) => { scrollTargets.push(options.top) }
     env.container.scrollTop = 100
 
-    // 第 3 轮（ordinal 2）的 user 行被隐藏，紧随其后的 assistant 行可见。
     env.answerRows[2].getBoundingClientRect = () => ({ top: 60 })
     env.trackNodes()[2].listeners.click[0]()
     env.flushRaf()
 
     expect(scrollTargets).toHaveLength(1)
-    // 100 (scrollTop) + 60 (紧随可见行顶相对容器) - 0 (容器顶) - 24 (留白) = 136
-    // 旧实现会选中隐藏行，算出 100 + 0 - 0 - 24 = 76（与内容无关）。
     expect(scrollTargets[0]).toBe(136)
     env.navigation.cleanup()
   })
@@ -544,7 +510,6 @@ describe('turn navigation scroll measurement', () => {
     expect(env.rafQueue.size).toBe(1)
     env.navigation.cleanup()
     expect(env.cancelAnimationFrame).toHaveBeenCalled()
-    // 已取消的帧不再执行测量。
     env.flushRaf()
     expect(env.getLayoutProbes()).toBe(baseline)
   })

@@ -21,17 +21,6 @@ import { WorkbenchScreensaver, type ScreensaverData } from '@/components/workben
 import { SettingsNumberInput } from './SettingsNumberInput'
 import { SettingsSwitch } from './shared'
 
-/**
- * 待机画面设置：无操作到点后由哪种画面接管全屏（工作台待机 / 经典屏保），开关、时长、防烧屏漂移共用；
- * 选了屏保再展开它的外观参数与缩略预览——左侧缩略预览与右侧参数区同屏，任何一项改动立刻反映到预览上。
- * 预览用示例数据（真实数据要等工作台轮询），全屏预览按钮走真数据，预览的是当前选中的画面。
- *
- * 外观参数无论选了哪种画面都保留：切过去就要能用，不该因为当前选的是工作台而被清掉。
- *
- * 写入走 300ms 防抖；卸载（切 tab / 关设置页）时落在防抖窗口里的待写值必须补写出去，
- * 不能只 clearTimeout——否则界面显示已保存，值却没落库。
- */
-
 const ACCENT_LABEL_KEYS = ['ssAccentJade', 'ssAccentBlue', 'ssAccentAmber', 'ssAccentMagenta', 'ssAccentAcid', 'ssAccentCoral'] as const
 const STYLE_LABEL_KEYS: Record<ScreensaverStyle, AppTextKey> = {
   workbench: 'workbenchScreensaverStyleWorkbench',
@@ -118,7 +107,6 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   const dirtyRef = useRef(false)
   const timerRef = useRef(0)
 
-  // 缩略预览的秒针：只在选了屏保时走，选工作台时没有缩略图可动，不空转定时器。
   useEffect(() => {
     if (settings.style !== 'screensaver') return undefined
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -137,8 +125,6 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
     }
   }, [onError])
 
-  // 卸载补写。本组件的另一个 effect（缩略预览的秒针）没有待写值，也不会动 timerRef，
-  // 所以不存在「它的 cleanup 抢先清掉 timer、让这里误以为没有待写值」的顺序问题。
   useEffect(() => () => {
     window.clearTimeout(timerRef.current)
     if (dirtyRef.current) void saveWorkbenchScreensaverSettings(pendingRef.current).catch(() => {})
@@ -167,7 +153,6 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   ]
   const screensaverStyle = settings.style === 'screensaver'
 
-  // 全屏预览进的是 preview 形态：画工作台还是屏保，由 Portal 按「待机画面」设置决定——预览的就是到点会看到的那一种。
   const fullPreviewButton = (
     <button
       type="button"

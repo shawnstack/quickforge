@@ -87,7 +87,6 @@ describe('projectSessionSnapshot', () => {
     expect(snapshot.logVersion).toBe(3)
     expect(snapshot.messagesSummary).toEqual({ count: 5, logVersion: 3 })
     expect(snapshot.messages.map((message) => message.content)).toEqual(['PRIVATE-3', 'PRIVATE-4'])
-    // 前缀仍然不离开进程：窗口之外的历史不能被序列化出去。
     expect(JSON.stringify(snapshot.messages)).not.toContain('PRIVATE-0')
   })
 
@@ -131,14 +130,12 @@ describe('createConnectionProjector', () => {
     const projectorA = createConnectionProjector({ limit: 10 })
     const projectorB = createConnectionProjector({ limit: 10 })
 
-    // A 已经收到 4 条，B 刚刚连上、什么都没收到。
     projectorA.seed('s1', 4, 1)
 
     const next = frame(5)
     const forA = projectorA.project('s1', next)
     const forB = projectorB.project('s1', next)
 
-    // A 只补新增的第 5 条；B 拿到完整尾部窗口。
     expect(forA.messages.map((message) => message.content)).toEqual(['m4'])
     expect(forA.messagesAfter).toBe(4)
     expect(forB.messages).toHaveLength(5)
@@ -165,7 +162,6 @@ describe('createConnectionProjector', () => {
     const projector = createConnectionProjector({ limit: 2 })
     projector.seed('s1', 1, 1)
     const projected = projector.project('s1', frame(5))
-    // 已见 1 条，窗口下界 3 → 从 3 开始，仍带绝对起点 3。
     expect(projected.messagesAfter).toBe(3)
     expect(projected.messages).toHaveLength(2)
   })

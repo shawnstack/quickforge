@@ -1,32 +1,6 @@
-/**
- * Project stored messages onto the client wire.
- *
- * Stored `user-with-attachments` messages keep the uploaded bytes inline
- * (`attachments[].content` is base64, `preview` used to be a second copy of the
- * same bytes). Shipping that to the browser makes every historical image cost
- * tens of MB of JS heap and is copied again into the IndexedDB snapshot.
- *
- * The client only needs the attachment identity: bytes are fetched on demand
- * from `/api/sessions/:id/attachments/:attachmentId` (and the share-scoped
- * equivalent). The LLM request path still reads the stored inline payload.
- *
- * A small `preview` is kept inline because it is already a thumbnail (PDF first
- * page, images downscaled by the composer); large legacy previews (the old
- * full-image duplicate) are dropped and resolved lazily by the client.
- */
-
 export const MAX_INLINE_PREVIEW_CHARS = 128 * 1024
 
-/**
- * 工具结果正文允许内联出站的最大字符数。
- *
- * 实测一个 3.4 万条的会话里，字节的 75% 是工具结果，单条超过 128KB 的有六百多
- * 条、最大一条 150KB。按需分页把「翻多少给多少」做了，但一页里只要撞上几条
- * 大结果，这一页就还是 MB 级。超过此阈值的正文只发开头一段 + 取回 URL，展开时
- * 再取全文——与附件同一模式。
- */
 export const MAX_INLINE_TOOL_RESULT_CHARS = 64 * 1024
-/** 截断后保留在出站消息里的开头字符数（够读者认出这是什么输出）。 */
 export const TOOL_RESULT_INLINE_HEAD_CHARS = 4 * 1024
 
 function toolResultFullTextUrlFor(sessionId, seq) {
@@ -66,8 +40,6 @@ export function projectToolResultForClient(message, sessionId, seq) {
 
 function projectAttachment(attachment, attachmentUrlFor) {
   if (!attachment || typeof attachment !== 'object') return attachment
-  // `extractedText` can be megabytes for long documents and is only needed by
-  // the overlay / draft / fork paths, all of which resolve it on demand.
   const { content: _content, extractedText: _extractedText, preview, ...rest } = attachment
   const next = { ...rest }
   if (typeof preview === 'string' && preview.length <= MAX_INLINE_PREVIEW_CHARS) {
@@ -87,7 +59,6 @@ export function projectMessageForClient(message, attachmentUrlFor, context = {})
       attachments: message.attachments.map((attachment) => projectAttachment(attachment, attachmentUrlFor)),
     }
   }
-  // 工具结果正文裁剪：需要会话 id 与该消息的绝对 seq 来构造取回 URL。
   if (typeof context.sessionId === 'string' && Number.isInteger(context.seq)) {
     next = projectToolResultForClient(next, context.sessionId, context.seq)
   }
@@ -116,7 +87,6 @@ export function projectMessagesForClient(messages, attachmentUrlFor, options = {
 
 export function projectStateForClient(state, attachmentUrlFor, options = {}) {
   if (!state || !Array.isArray(state.messages)) return state
-  // 快照自带窗口起点时以它为准（`/view`、`/state`、回滚响应都是这个形状）。
   const baseSeq = Number.isInteger(state.messagesAfter) && state.messagesAfter > 0
     ? state.messagesAfter
     : (options.baseSeq ?? 0)
@@ -130,9 +100,6 @@ export function projectEventForClient(event, attachmentUrlFor, options = {}) {
   let next = event
   const sessionId = options.sessionId ?? attachmentUrlFor?.sessionId
   if (event.message) {
-    // 单条定稿帧**不裁工具结果**：帧里的 `messagesAfter` 是 `messages[]` 尾窗首条的
-    // seq，不是 `event.message` 自己的，拿它算会指向别的消息。一条刚生成的输出
-    // 不会很大；真大了，随后的 `/state` 快照会按正确坐标裁剪。
     const message = projectMessageForClient(event.message, attachmentUrlFor, { sessionId: undefined, seq: undefined })
     if (message !== event.message) next = { ...next, message }
   }

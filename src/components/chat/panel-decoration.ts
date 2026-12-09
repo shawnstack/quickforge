@@ -1,11 +1,3 @@
-/**
- * Message and editor decoration for the ChatPanel.
- *
- * Handles injecting action buttons (copy, rollback, fork) below messages,
- * and decorating the composer area (Send/Stop toggle, Agent access selector, placeholder,
- * command bindings).
- */
-
 export {
   readComposerDraft,
   captureComposerDraft,
@@ -56,9 +48,4 @@ export {
   setupSubagentRunningIndicator,
 } from './panel-decoration/subagent-running-indicator'
 
-// Inline local file path link decoration lives in ./panel-decoration/local-file-path-links.
-
 export { decorateEditor, disableComposerControls } from './panel-decoration/editor-decorations'
-
-// Draft helpers and tool approval card rendering live in focused modules and are
-// re-exported at the top of this compatibility entrypoint.

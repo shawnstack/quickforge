@@ -1,17 +1,3 @@
-/**
- * Goal v2 pure state model.
- *
- * Durable goal state has exactly four phases:
- *   active | paused | blocked | complete
- *
- * `activation` (armed/disarmed) is process-local and is intentionally NOT part
- * of this module's goal document. `runtime` (planning/executing/verifying/...)
- * is derived from the live agent loop and is also not persisted here.
- *
- * The QuickForge acceptance policy (plan + criteria + evidence) remains part of
- * the goal document; it is data, not a lifecycle phase.
- */
-
 import {
   GOAL_MAX_BLOCKER_CHARS,
   GOAL_MAX_CRITERIA,
@@ -310,7 +296,6 @@ export function editGoalV2(goal, { objective, maxRounds } = {}, now = Date.now()
     if (!next) throw new GoalError('A revised goal requires a non-empty objective.', GOAL_ERROR_CODES.INVALID_INPUT, 400)
     if (next !== goal.objective) {
       patch.objective = next
-      // Changing what is being pursued invalidates the old plan and every pass.
       patch.plan = null
       patch.evidence = []
       patch.blocker = null

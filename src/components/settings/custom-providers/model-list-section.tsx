@@ -11,13 +11,11 @@ export type ModelListSectionProps = {
   provider: CustomProvider
   notice: string
   discovering: boolean
-  /** 草稿态尚未落库，不能从服务器拉取模型。 */
   canDiscover: boolean
   onSaveModel: (index: number | 'new', draft: ModelDraft) => Promise<boolean>
   onRemoveModel: (index: number) => void
   onToggleVisible: (index: number) => void
   onTestModel: (index: number | 'new', draft: ModelDraft) => Promise<ModelTestOutcome>
-  /** 行内一键测试：用已保存的模型配置直接探测连通性。 */
   onQuickTest: (index: number) => Promise<ModelTestOutcome>
   onDiscover: () => void
 }

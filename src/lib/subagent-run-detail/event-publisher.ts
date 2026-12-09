@@ -5,25 +5,11 @@ import { subagentRunStore, type SubagentRunStore } from './store'
 import { type SubagentRunI18n, type SubagentRunPayload, type SubagentToolDisplayMode } from './types'
 
 type SubagentRunEventPublisherOptions = {
-  /** 数据 store；默认全局 subagentRunStore（测试可传入独立实例，避免污染全局单例）。 */
   store?: SubagentRunStore
-  /** i18n；默认返回 key 本身，真实调用方（ServerAgent / tool-renderers/subagent-tool-renderer）传入全局 t。 */
   t?: SubagentRunI18n
-  /** 当前工具显示模式；默认 concise。 */
   getToolDisplayMode?: () => SubagentToolDisplayMode
 }
 
-/**
- * tool_execution_start/update/end SSE 事件 → subagentRunStore 的实时发布器。
- * ServerAgent 持有它并在 tool_execution_* 分支调用，与 tool-renderers/subagent-tool-renderer
- * 的聊天渲染回填完全解耦（发布不依赖 ToolRenderer.render 被调用）。
- * - start：仅 run_subagent 参与；按 toolCallId 缓存 args 与 toolName，并用
- *   toolStartEventWithPartialResult 生成带 partialResult 的规范事件再构建载荷；
- * - update：事件缺 args/toolName 时回填缓存；previous payload 取 store 中同 runId
- *   的上一次载荷，避免运行中丢失 startedAt，并在终态空 details 时保留 trace/元数据；
- * - end：发布终态后清理该 toolCallId 的缓存；
- * - 非 run_subagent 或无法取得 toolCallId/args 的事件直接忽略，不影响其他工具。
- */
 export class SubagentRunEventPublisher {
   private readonly store: SubagentRunStore
   private readonly t: SubagentRunI18n

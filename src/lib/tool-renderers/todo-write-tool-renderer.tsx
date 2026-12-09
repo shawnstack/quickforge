@@ -14,15 +14,6 @@ import {
   type ToolResultLike,
 } from './shared'
 
-/**
- * todo_write 渲染器（T4 由原 html`` 模板迁为 React，class 链保持不变）：
- * 历史摘要仅一行（视图模型见 todo-write-history），展开体为结构化任务列表
- * （compact 模式即有内容，修复展开为空）；detailed 模式列表在上、原始
- * input/details JSON 在下；默认折叠。
- *
- * 状态图标与文案统一来自 `src/lib/todo-status.ts` / `todo-status-icon.tsx`
- * （与 Composer 胶囊、置顶摘要共用），此处不再维护第三套图标与 label 映射。
- */
 export class TodoWriteToolRenderer {
   render(
     params: Record<string, unknown> | undefined,
@@ -36,7 +27,6 @@ export class TodoWriteToolRenderer {
     const detailed = toolDisplayDetailed()
     const input = detailed ? stringifyValue(params) : ''
     const details = detailed ? stringifyValue(result?.details) : ''
-    // snapshot 缺失/为空（null 或清空后的 []）时不渲染列表，回退现状。
     const todos = viewModel.snapshot && viewModel.snapshot.length > 0 ? viewModel.snapshot : null
 
     return {

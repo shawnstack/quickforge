@@ -58,10 +58,6 @@ const SETTINGS_TAB_ICONS = {
   about: Info,
 } satisfies Record<SettingsInitialTab, LucideIcon>
 
-// 旧版设置页里 tab 元素实例常驻、切走仅 detach，页内中间态跨切换保留；
-// 这些 tab 内部有旧版同样保留的中间态（表单草稿、筛选条件、错误/进度提示等），
-// 首次激活后保持挂载、仅以 hidden（display:none）隐藏即可对齐该语义。
-// 其余 tab 旧版同样是重新 attach 即覆盖全部状态，保持切换即卸载。
 const STATE_PRESERVING_TAB_KEYS = new Set<SettingsInitialTab>([
   'customModels',
   'defaults',
@@ -71,8 +67,6 @@ const STATE_PRESERVING_TAB_KEYS = new Set<SettingsInitialTab>([
   'about',
 ])
 
-// 浏览器（尤其 Chromium）会把无 name 的文本框当作可自动填充字段，
-// 偶发把历史网址/账号填进设置搜索框；这里用非语义 name + off 切断推断。
 const SETTINGS_SEARCH_INPUT_PROPS = {
   type: 'text',
   name: 'qf-settings-search',
@@ -86,7 +80,6 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
   const settings = useMemo(() => createSettingsTabs(customProvider), [customProvider])
   const defaultTabIndex = Math.max(0, settings.indexOf(initialTab))
   const [selectedTabIndex, setSelectedTabIndex] = useState<number | undefined>()
-  // 移动端钻取导航：null = 主菜单，非 null = 二级页（对应 tab index）
   const [mobileDetail, setMobileDetail] = useState<number | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const activeTabIndex = selectedTabIndex ?? defaultTabIndex
@@ -111,19 +104,15 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
   const aboutVisible = Boolean(aboutItem && matchesSearch(aboutItem))
   const hasNoResults = Boolean(normalizedQuery) && visibleGroups.length === 0 && !aboutVisible
 
-  // 有页内中间态的 tab：首次激活后保持挂载，切走时仅以 hidden 隐藏而非卸载，
-  // 对齐旧版 tab 元素常驻、切回仅刷新数据的语义；其它 tab 维持切换即卸载的现状。
   const [visitedStatePreservingTabs, setVisitedStatePreservingTabs] = useState<ReadonlySet<SettingsInitialTab>>(() => new Set())
   const activeKey = activeItem?.key
   const activeStatePreservingTabKey = activeKey && STATE_PRESERVING_TAB_KEYS.has(activeKey) ? activeKey : undefined
-  // 渲染期记忆（React 认可的"无需 effect"模式）：激活过一次后保持挂载标记
   if (activeStatePreservingTabKey && !visitedStatePreservingTabs.has(activeStatePreservingTabKey)) {
     setVisitedStatePreservingTabs(new Set([...visitedStatePreservingTabs, activeStatePreservingTabKey]))
   }
 
   const contentRef = useRef<HTMLElement>(null)
   const [showToTop, setShowToTop] = useState(false)
-  // 切换 tab / 进入二级页时内容区滚动复位
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 })
   }, [activeTabIndex, mobileDetail])
@@ -133,17 +122,12 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
     setSearchQuery('')
   }
 
-  // Cross-tab jump. Dreaming lives under "Automation" while memory lives under
-  // "Basic"; without this the memory page can only *describe* Dreaming, never
-  // take you there.（原 window CustomEvent 桥已由 ui-store 请求信号替代，
-  // MemorySettingsTab 经 useUIStore.getState().requestSettingsTab 发起。）
   const settingsTabRequest = useUIStore((s) => s.settingsTabRequest)
   useEffect(() => {
     const request = settingsTabRequest
     if (!request) return
     useUIStore.getState().clearSettingsTabRequest()
     const index = settings.indexOf(request.tab)
-    // 响应外部一次性信号（等价旧 window 事件回调的异步时机），非级联渲染。
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (index >= 0) selectTab(index)
   }, [settingsTabRequest, settings])
@@ -359,8 +343,6 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
                   const isActive = item.key === activeItem.key
                   if (STATE_PRESERVING_TAB_KEYS.has(item.key)) {
                     if (!isActive && !visitedStatePreservingTabs.has(item.key)) return null
-                    // 常驻 tab 始终保持挂载：hidden 只是视觉隐藏，React state 不丢；
-                    // active 用于让 tab 在非激活时停掉后台工作、重新激活时重载数据。
                     return (
                       <div key={item.key} hidden={!isActive}>
                         {cloneElement(item.content, { active: isActive })}

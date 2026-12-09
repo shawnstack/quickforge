@@ -11,7 +11,6 @@ describe('password-auth', () => {
   describe('createRandomToken', () => {
     it('returns a base64url string of the expected length', () => {
       const token = createRandomToken()
-      // 24 bytes → 32 base64url characters (no padding)
       expect(token).toBeDefined()
       expect(typeof token).toBe('string')
       expect(token.length).toBeGreaterThan(0)

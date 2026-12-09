@@ -1,18 +1,9 @@
-// Process-wide startup state shared by server/index.mjs (maintenance gate and
-// /api/health) and its tests.
-//
-// Storage is SQLite-authoritative by construction: there is no JSON→SQLite
-// migration window any more, so the only states are 'starting' (the startup
-// initialization chain is still running), 'ready' and 'failed'.
-
 export const STARTUP_STATES = Object.freeze({
   STARTING: 'starting',
   READY: 'ready',
   FAILED: 'failed',
 })
 
-// Read-only endpoint that stays reachable while the maintenance gate refuses
-// every other /api/* route, so CLI/Desktop clients can observe startup.
 export const MAINTENANCE_API_WHITELIST = Object.freeze([
   '/api/health',
 ])
@@ -36,10 +27,6 @@ export function setStartupState(state, errorMessage = null) {
     : null
 }
 
-// Actionable recovery guidance appended to startup errors (fail-closed
-// startup, review §5.1). The original exception text stays intact; the
-// guidance is an additional multi-line paragraph shown verbatim by the
-// frontend failed page (whitespace-pre-wrap).
 export const STARTUP_RECOVERY_GUIDANCE = [
   'Recovery guidance:',
   '1. Stop all QuickForge processes so no data files are being changed or locked.',

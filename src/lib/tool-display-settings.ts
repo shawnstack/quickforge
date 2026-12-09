@@ -8,7 +8,6 @@ export type ToolDisplayMode = 'compact' | 'detailed'
 export type ToolDisplaySettings = {
   toolDisplayMode: ToolDisplayMode
   showContextUsage: boolean
-  /** 对话轨迹入口开关：只控制顶栏「对话 / 轨迹」切换器显隐，不影响轨迹数据记录。 */
   showConversationTrace: boolean
 }
 

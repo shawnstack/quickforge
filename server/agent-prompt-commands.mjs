@@ -1,8 +1,3 @@
-// agent-manager 模块拆分（agent-manager-module-split）：斜杠命令状态解析与
-// 内置命令 prompt 模板（/plan /init /review /commit /skill /agent 及自定义命令）
-// 从 agent-manager.mjs 逐字符搬移至此；仅对外导出 resolveCommandState，
-// 行为与注释语义保持不变。
-
 import { loadSkillToolContext } from './tools/index.mjs'
 import { sessionSkillsContext } from './tool-wiring.mjs'
 import { mergeSkills, normalizeSkillNames } from './skills.mjs'
@@ -48,9 +43,6 @@ function messageWithPromptCommand(message, command) {
 function internalInvocationForPromptCommand(userMessage, command) {
   const normalized = normalizedPromptCommand(command)
   if (normalized?.type === 'plan') {
-    // Derive the task from the message text. Strip a leading "/plan" so that
-    // toggling plan mode while typing "/plan <task>" yields the clean task —
-    // matching the slash-command parse path and avoiding a redundant prefix.
     const raw = messageText(userMessage).trim()
     const planPrefix = raw.match(/^\/plan(?:\s+([\s\S]*))?$/i)
     return { type: 'plan', args: planPrefix ? (planPrefix[1] || '').trim() : raw }
@@ -114,12 +106,9 @@ async function goalCommandState(session, userMessage, args, requestSource = null
     attachments: Array.isArray(userMessage?.attachments) ? userMessage.attachments : [],
   })
   if (result?.error) return { textResponse: await goalCommandText(result) }
-  // DSH: /goal creates the goal; the driver starts the first round after this
-  // command turn settles. No planning model turn, no commandPrompt.
   if (session.goal?.phase) {
     return { textResponse: goalStatusText(session) }
   }
-  // Legacy: run the read-only planning turn.
   return {
     userMessage,
     commandPrompt: result.commandPrompt,
@@ -137,8 +126,6 @@ function parseSlashNameAndTask(args) {
 }
 
 async function enabledSkillsForSession(session) {
-  // Same sources as the activate_skill tool (loadSkillToolContext), resolved
-  // from the session's captured skill selections and workspace.
   const skillContext = await loadSkillToolContext({
     ...sessionSkillsContext(session),
     workspaceRoot: session.projectContext?.workspaceRoot,
@@ -220,8 +207,6 @@ async function agentCommandState(session, userMessage, args) {
 export async function resolveCommandState(session, userMessage, promptCommand = null, requestSource = null) {
   const command = normalizedPromptCommand(promptCommand) || promptCommandFromMessage(userMessage)
   const internalInvocation = internalInvocationForPromptCommand(userMessage, command)
-  // /skill and /agent need session context (enabled skills, workspace-rooted
-  // agent profiles), so they are resolved here before handleInternalCommand.
   if (internalInvocation?.type === 'skill') return skillCommandState(session, userMessage, internalInvocation.args)
   if (internalInvocation?.type === 'agent') return agentCommandState(session, userMessage, internalInvocation.args)
   const internalResponse = await handleInternalCommand(
@@ -266,7 +251,6 @@ export async function resolveCommandState(session, userMessage, promptCommand = 
   }
 
   if (!session.projectContext?.workspaceRoot) {
-    // Even without a project, user-level custom commands (~/.quickforge/commands/) are available
     const invocation = await resolveCustomCommandInvocation(
       userMessage,
       null,

@@ -3,18 +3,6 @@ import { useCallback, useEffect, useRef, useState, type ReactElement, type RefOb
 import { t } from '@/lib/i18n'
 import type { CapabilitySuggestion } from '../capability-suggestions'
 
-/**
- * Composer "+" menu: a trigger in the editor's left control row and a popover in
- * flow, right before the editor card.
- *
- * The two halves sit at two different DOM positions, so this module exposes them
- * as two components sharing one controller hook:
- * - `ComposerPlusTrigger` goes into `MessageEditor`'s `leadingControls`;
- * - `ComposerPlusPopover` renders next to the editor card — the CSS
- *   (`.quickforge-plus-popover`) is written for that position, so relocating it
- *   breaks the popover layout.
- */
-
 const PlusIcon = (
   <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 5v14" />
@@ -40,9 +28,6 @@ const BackIcon = (
   </svg>
 )
 
-// Icons for capability rows, mirroring the iconKind mapping used by @ mentions.
-// Rows produced for plugins only ever carry these kinds; the generic plugins
-// icon covers any plugin without a dedicated builtin icon.
 const PLUGIN_ROW_ICONS: Record<CapabilitySuggestion['iconKind'], ReactElement> = {
   plugin: PluginsIcon,
   document: (
@@ -93,7 +78,6 @@ export function useComposerPlusMenu(onBeforeOpen?: () => void): ComposerPlusMenu
       onBeforeOpen?.()
       return true
     })
-    // Every open starts on the main view, like the decoration.
     setViewState('main')
   }, [onBeforeOpen])
   const setView = useCallback((next: ComposerPlusView) => setViewState(next), [])
@@ -103,7 +87,6 @@ export function useComposerPlusMenu(onBeforeOpen?: () => void): ComposerPlusMenu
 
 export type ComposerPlusTriggerProps = {
   controller: ComposerPlusMenuController
-  /** Side Chat keeps the trigger visible but inert. */
   disabled?: boolean
 }
 
@@ -119,8 +102,6 @@ export function ComposerPlusTrigger({ controller, disabled = false }: ComposerPl
       aria-haspopup="menu"
       aria-expanded={open}
       disabled={disabled}
-      // Opening happens on pointerdown so the textarea keeps its selection and
-      // focus (the decoration did the same).
       onPointerDown={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -178,7 +159,6 @@ export type ComposerPlusPopoverProps = {
   pluginsEnabled: boolean
   availablePluginRows: () => CapabilitySuggestion[]
   selectPluginCapability: (pluginName: string) => void
-  /** Opens the editor's native file input. */
   onPickAttachment: () => void
 }
 

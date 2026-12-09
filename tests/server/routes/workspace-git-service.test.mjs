@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeCommitMessage } from '../../../server/routes/workspace-git-service.mjs'
 
-// 提交信息超长时曾经 `.slice(0, 4000)`：尾巴被悄悄截掉，git 历史里留下的和用户写的
-// 不是同一段文字，界面上也没有任何提示。这类「静默丢数据」改成报错，让用户自己决定怎么缩短。
 describe('normalizeCommitMessage', () => {
   it('超长提交信息报 400，并把实际长度报出来', () => {
     let outcome

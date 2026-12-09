@@ -86,13 +86,9 @@ export function applyFontSizeSettings(settings: FontSizeSettings) {
   const messageUnchanged =
     root.style.getPropertyValue('--quickforge-message-font-size').trim() === messageValue
   if (interfaceUnchanged && messageUnchanged) return
-  // The interface font size drives the root font-size, so every rem-based token
-  // (including `--text-sm: 1rem`) scales automatically — no per-token overrides needed.
   root.style.fontSize = interfaceValue
   root.style.setProperty('--quickforge-message-font-size', messageValue)
   root.style.setProperty('--quickforge-message-line-height', '1.625')
-  // Event consumers (useCodeFontMetrics / TerminalPane) only derive metrics from the
-  // interface font size — the message size flows through CSS variables without an event.
   if (!interfaceUnchanged) {
     window.dispatchEvent(new CustomEvent(FONT_SIZE_SETTINGS_CHANGED_EVENT, { detail: normalized }))
   }

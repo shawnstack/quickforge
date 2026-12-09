@@ -1,6 +1,3 @@
-/* Persist-degraded warning: non-blocking banner pinned to the top of the
-   message list when the server skipped an authoritative persist after CAS
-   conflicts. Warning tone matches the approval card (#d97706). */
 .quickforge-persist-degraded-notice {
   display: flex;
   align-items: center;
@@ -23,9 +20,6 @@
   background: var(--quickforge-warn-strong);
 }
 
-/* Session write lease: read-only observer strip, pinned above the composer.
-   Amber/informational tone (same family as the unreachable strip) because this
-   is a state notice, not an error; the takeover button is the only action. */
 .quickforge-lease-strip {
   margin: 0 auto 0.5rem;
   max-width: 48rem;

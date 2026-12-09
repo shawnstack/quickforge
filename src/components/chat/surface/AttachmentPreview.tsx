@@ -6,19 +6,6 @@ import { RefreshCw } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-/**
- * Inline previews for chat attachments, mirroring the document renderers of
- * `src/components/workspace/WorkspaceDocumentContent.tsx` but decoupled from
- * `projectId` / `path`: the bytes come from the `Attachment.content` base64
- * payload instead of a workspace fetch. PDF pages, DOCX layout and Excel
- * sheets are rendered; PPTX stays text-only (extracted in the loader) and is
- * handled by the overlay.
- *
- * Rendered attachment markup is untrusted: docx output is sanitized after
- * every render (hyperlink and image scheme allowlists plus style scanning)
- * and base64 decoding happens in effects, never during render.
- */
-
 const PDF_PREVIEW_SCALE = 1.5
 const PDF_RENDER_MARGIN = '900px 0px'
 const EXCEL_MAX_ROWS = 5000
@@ -57,11 +44,6 @@ function useDecodedAttachmentBytes(content: string): { data?: Uint8Array; error:
   return { data, error }
 }
 
-// ---------------------------------------------------------------------------
-// Post-render sanitization of docx-preview output (XSS hardening)
-// ---------------------------------------------------------------------------
-
-/** Hyperlink schemes allowed to survive an attachment render. */
 const ATTACHMENT_ALLOWED_LINK_SCHEMES = new Set(['http:', 'https:', 'mailto:'])
 
 /** Strip the ASCII control/space characters browsers ignore when parsing URLs. */
@@ -82,17 +64,15 @@ function normalizeHrefForSchemeCheck(href: string): string {
 export function isAllowedAttachmentHref(href: string): boolean {
   const normalized = normalizeHrefForSchemeCheck(href)
   const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(normalized)
-  if (!schemeMatch) return true // relative path, query or `#anchor`
+  if (!schemeMatch) return true
   return ATTACHMENT_ALLOWED_LINK_SCHEMES.has(`${schemeMatch[1].toLowerCase()}:`)
 }
 
-/** Minimal structural surface of an anchor element (satisfied by the DOM and test fakes). */
 export type SanitizableAnchor = {
   getAttribute(name: string): string | null
   setAttribute(name: string, value: string): void
 }
 
-/** Minimal structural surface of a query root such as an element. */
 export type AttachmentSanitizeRoot<T> = {
   querySelectorAll(selector: string): Iterable<T>
 }
@@ -114,7 +94,6 @@ export function sanitizeAttachmentLinks(root: AttachmentSanitizeRoot<Sanitizable
   return sanitized
 }
 
-/** Image source schemes allowed to survive an attachment render. */
 const ATTACHMENT_ALLOWED_IMAGE_SCHEMES = new Set(['http:', 'https:', 'blob:'])
 
 /**
@@ -126,15 +105,12 @@ const ATTACHMENT_ALLOWED_IMAGE_SCHEMES = new Set(['http:', 'https:', 'blob:'])
 export function isAllowedAttachmentImageSrc(src: string): boolean {
   const normalized = normalizeHrefForSchemeCheck(src)
   const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(normalized)
-  if (!schemeMatch) return true // relative path
+  if (!schemeMatch) return true
   const scheme = `${schemeMatch[1].toLowerCase()}:`
-  // `data:` is narrowed to images: an <img> only renders image payloads, so
-  // `data:text/html` and friends are conservatively dropped.
   if (scheme === 'data:') return /^data:image\//i.test(normalized)
   return ATTACHMENT_ALLOWED_IMAGE_SCHEMES.has(scheme)
 }
 
-/** Minimal structural surface of an image element (satisfied by the DOM and test fakes). */
 export type SanitizableImage = {
   getAttribute(name: string): string | null
   removeAttribute(name: string): void
@@ -155,7 +131,6 @@ export function sanitizeAttachmentImages(root: AttachmentSanitizeRoot<Sanitizabl
   return sanitized
 }
 
-/** Minimal structural surface of an injected `<style>` element. */
 export type SanitizableStyle = {
   textContent: string | null
   remove(): void
@@ -193,7 +168,6 @@ function PreviewLoading() {
 function PdfAttachmentPage({ pdf, pageNumber }: { pdf: Pick<PDFDocumentProxy, 'getPage'>; pageNumber: number }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  // Only render pages near the viewport (same heuristic as WorkspaceDocumentContent).
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined')
   const [rendered, setRendered] = useState(false)
   const [error, setError] = useState('')
@@ -320,8 +294,6 @@ export function DocxAttachmentPreview({ content }: { content: string }) {
       ignoreHeight: false,
       useBase64URL: false,
     })).then(() => {
-      // docx-preview renders untrusted document markup; sanitize the result
-      // (hyperlink + image schemes, injected styles) before it becomes interactive.
       if (disposed) return
       sanitizeAttachmentLinks(body)
       sanitizeAttachmentImages(body)

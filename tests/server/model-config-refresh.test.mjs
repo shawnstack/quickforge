@@ -101,9 +101,6 @@ describe('model config refresh for active sessions', () => {
   })
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -176,7 +173,6 @@ describe('model config refresh for active sessions', () => {
     try {
       await writeStore('custom-providers', { [PROVIDER_ID]: providerWithModel(3000) })
 
-      // Streaming sessions are skipped; runPrompt re-resolves on the next message.
       session.agent.state.isStreaming = true
       await refreshAllSessionModels()
       expect(session.model.maxTokens).toBe(1000)
@@ -205,7 +201,6 @@ describe('model config refresh for active sessions', () => {
         new URL(`http://localhost/api/storage/custom-providers/key/${encodeURIComponent(PROVIDER_ID)}`),
       )
       expect(res._status).toBe(200)
-      // The model could not be re-resolved; the session keeps its last binding.
       expect(session.model.maxTokens).toBe(1000)
       expect(events.filter((event) => event.type === 'state' && event.sessionId === sessionId)).toHaveLength(0)
     } finally {

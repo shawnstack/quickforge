@@ -194,7 +194,6 @@ type ExcelSheet = {
 
 function ExcelDocument({ data }: { data: ArrayBuffer }) {
   const [sheets, setSheets] = useState<ExcelSheet[]>([])
-  // sheet/页码状态锚定到当前 data：数据重新加载后自动回到第 0 个 sheet、第 0 页，避免 effect 中重置。
   const [sheetState, setSheetState] = useState({ data, sheet: 0, page: 0 })
   const [error, setError] = useState('')
   const activeSheet = sheetState.data === data ? sheetState.sheet : 0
@@ -280,7 +279,6 @@ function ExcelDocument({ data }: { data: ArrayBuffer }) {
 export function WorkspaceDocumentContent({ projectId, path, format, reloadNonce = 0 }: WorkspaceDocumentContentProps) {
   const [manualNonce, setManualNonce] = useState(reloadNonce)
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
-  // revision 由 prop reloadNonce 与手动刷新序号派生，Tab 复用时递增的 reloadNonce 能直接触发重新加载。
   const revision = Math.max(reloadNonce, manualNonce)
   const previewUrl = workspacePreviewUrl(projectId, path, revision)
 

@@ -24,7 +24,6 @@ describe('Goal summary navigation', () => {
     expect(html).toContain('aria-labelledby="pinned-goal-title"')
     expect(html).toContain('id="pinned-goal-title"')
     expect(html).toContain('<span>目标</span>')
-    // The passed/total count moved into the group header, tasks-style.
     expect(html).toContain('<span>1/2</span>')
     expect(html.match(/<button\b/g)).toHaveLength(1)
     expect(html).toContain('执行中')
@@ -32,7 +31,6 @@ describe('Goal summary navigation', () => {
     expect(html).toContain('class="quickforge-goal-icon size-3.5 shrink-0"')
     expect(html).not.toContain('lucide-target')
     expect(html).toContain(goal.summary)
-    // The planned criteria render as read-only rows inside the group.
     expect(html).toContain('构建通过')
     expect(html).toContain('窄屏可用')
     expect(html).not.toMatch(/textarea|progressbar|<details/)

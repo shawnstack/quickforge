@@ -7,12 +7,6 @@ import { ShareLinksSettingsPage } from '@/components/share/ShareLinksSettingsPag
 import { t } from '@/lib/i18n'
 import type { ConversationShare } from '@/lib/share-client'
 
-/**
- * 调用方回归：分享管理的底部弹层（`ShareActionsSheet`）声明了 `aria-modal="true"`，
- * 却只有「点遮罩关闭」一条路——既没有 Tab 循环，也没有 Esc。
- * 这里守住两条键盘通道，同时守住边界：遮罩点击那条路不该被合并掉。
- */
-
 const SHARE: ConversationShare = {
   id: 'share-1',
   sessionId: 'session-1',
@@ -23,7 +17,6 @@ const SHARE: ConversationShare = {
   accessCount: 0,
 }
 
-// 只替换列表读取；`conversationShareStatus` 等纯函数保持真实实现。
 vi.mock('@/lib/share-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/share-client')>()
   return {

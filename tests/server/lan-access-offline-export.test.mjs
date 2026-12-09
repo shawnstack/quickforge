@@ -7,10 +7,6 @@ import { closeSqliteStorage, initializeSqliteStorage } from '../../server/sqlite
 import { createLanAccessRepository } from '../../server/sqlite/lan-access-repository.mjs'
 import { restoreLanAccessStateSnapshot } from '../../server/lan-access-backup.mjs'
 
-// Offline lan-access escape hatch: export-lan-access-v1.mjs must produce a
-// shutdown-time v1 export from the authoritative SQLite store (token hashes
-// only, no repository revision, count/digest fail closed, maintenance lock held)
-// and the exported envelope must round-trip through the restore path.
 const projectRoot = path.resolve(import.meta.dirname, '../..')
 const exportScript = path.join(projectRoot, 'server', 'maintenance', 'export-lan-access-v1.mjs')
 
@@ -105,7 +101,6 @@ describe('offline lan-access v1 export', () => {
   it('fails closed without partial output when the authoritative state is damaged', async () => {
     const directory = await buildLanAccessDataDir({ seedToken: true })
     directories.push(directory)
-    // Orphan token rows (no config row) make verifyIntegrity fail closed.
     const storage = await initializeSqliteStorage({ dataDir: directory })
     storage.prepare('DELETE FROM lan_access_state').run()
     await closeSqliteStorage()

@@ -32,8 +32,6 @@ export function setupPlanModeControls(
     planTextarea.removeEventListener('keydown', planTextarea.__quickforgePlanModeHandler, true)
   }
 
-  // Capture phase so Shift+Tab never reaches the browser's focus navigation
-  // (which would move focus out of the composer) or any bubble-phase handler.
   planTextarea.__quickforgePlanModeHandler = (event: KeyboardEvent) => {
     if (event.isComposing || event.key === 'Process') return
     if (event.key !== 'Tab' || !event.shiftKey) return

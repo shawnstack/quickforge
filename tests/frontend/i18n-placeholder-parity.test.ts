@@ -15,12 +15,6 @@ function placeholders(text: string): string[] {
 
 const keys = Object.keys(appTranslations.en) as Array<keyof typeof appTranslations.en>
 
-/**
- * t() 的实现是「params 里有哪个名就替换哪个，缺的原样留下 {name}」。
- * 所以只要两种语言的占位符集合不一致，切到另一种语言时就会有人看到裸花括号
- * （或者该显示的数字整个不见）——这类错编译期查不出、运行时不报错，
- * 只会在某个语言下静静显示成 {count}。
- */
 describe('i18n 表的跨语言结构约束', () => {
   it('两种语言的键集合完全一致', () => {
     expect(Object.keys(appTranslations.zh).sort()).toEqual([...keys].sort())

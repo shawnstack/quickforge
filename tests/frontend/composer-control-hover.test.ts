@@ -3,8 +3,6 @@ import { appCss } from '../helpers/app-css'
 
 const css = appCss
 
-// 剥掉注释，避免规则前的中文注释被朴素的选择器匹配正则吸入 selector 文本
-// （与 tests/frontend/chat-compact-controls.test.ts 的 ruleFor 同一处理）。
 const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 function ruleFor(selector: string) {
@@ -22,8 +20,6 @@ describe('composer control hover feedback', () => {
     expect(ruleFor('.quickforge-composer button:hover:not(:disabled)').body).toMatch(/transform:\s*translateY\(-1px\)/)
 
     const neutralHover = ruleFor('.quickforge-composer .quickforge-plus-inline:hover:not(:disabled)')
-    // `.quickforge-thinking-inline` 已随「思考等级并入模型弹层滑杆」一起移除
-    // （控件本体见 lib/thinking-slider.ts），因此这里只剩 4 个 composer 控件。
     expect(neutralHover.selectors).toEqual([
       '.quickforge-composer .quickforge-plus-inline:hover:not(:disabled)',
       '.quickforge-composer .quickforge-agent-access-inline:hover:not(:disabled)',
@@ -42,18 +38,9 @@ describe('composer control hover feedback', () => {
     expect(triggerHover).toMatch(/transform:\s*none\s*!important/)
   })
 
-  /**
-   * 模型触发按钮的「· 思考等级」后缀要比模型名更浅一档。
-   *
-   * 用 `color-mix(... var(--muted-foreground) 72%, transparent)` 而不是
-   * Tailwind 语义色透明度：DESIGN_LANGUAGE 明确禁止凭感觉造「更浅」
-   * （`border-border/75`、`bg-muted/20` 曾导致实际更深）。父级已经是
-   * `--muted-foreground`，所以子级必须真的比它弱。
-   */
   it('renders the thinking suffix one step lighter than the model name', () => {
     const suffix = ruleFor('.quickforge-model-trigger-thinking')
     expect(suffix.body).toMatch(/color:\s*color-mix\(in oklab,\s*var\(--muted-foreground\)\s+72%,\s*transparent\)/)
-    // 不能用 !important 抢过父级的 hover / 展开态重着色。
     expect(suffix.body).not.toMatch(/!important/)
   })
 

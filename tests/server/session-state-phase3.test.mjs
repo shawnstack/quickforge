@@ -67,15 +67,12 @@ describe('F9 Phase 3 service integration (split session full chain, storage v2)'
   })
 
   it('savePair reports the storage plan and exact persisted message count', async () => {
-    // Storage v2: every session splits on its first save — the inline
-    // threshold is gone; the plan for a fresh session is 'replace'.
     const first = await saveSessionStatePair({ state: state('one', 5), metadata: metadata('one', 5) })
     expect(first.messageStoragePlan).toBe('replace')
     expect(first.messageCount).toBe(5)
     expect(first.state.messageStorage).toBe('split')
     expect(first.state).not.toHaveProperty('messages')
 
-    // A growing split session appends only the tail.
     const grown = messages(20, 0)
     const appended = await saveSessionStatePair({
       state: state('one', grown.length),
@@ -87,7 +84,6 @@ describe('F9 Phase 3 service integration (split session full chain, storage v2)'
     expect(repository.messageCount({ scope: 'global', sessionId: 'one' })).toBe(20)
     expect((await readSessionStateValue('one')).messages).toHaveLength(20)
 
-    // Same-length in-place edits rewrite in full (replace), truncations too.
     const edited = await saveSessionStatePair({
       state: state('one', 20),
       metadata: metadata('one', 20),
@@ -118,7 +114,6 @@ describe('F9 Phase 3 service integration (split session full chain, storage v2)'
 
     const exported = await exportSessionStateForBackup()
     expect(exported.count).toBe(2)
-    // The exported snapshot reassembles split messages into the body.
     expect(exported.sessions.big.messages).toHaveLength(210)
     expect(exported.sessions.small.messages).toHaveLength(3)
 
@@ -127,7 +122,6 @@ describe('F9 Phase 3 service integration (split session full chain, storage v2)'
       { mode: 'replace' },
     )
     expect(restored.sessions).toBe(2)
-    // Exact representation roundtrip: stored digest is unchanged after restore.
     const after = repository.exportSnapshot()
     expect(after.count).toBe(2)
     expect(after.digest).toBe(exported.digest)

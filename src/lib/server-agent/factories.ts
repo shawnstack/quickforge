@@ -17,10 +17,6 @@ import { mergeGoalIterationMarkers } from './goal-iteration-markers'
 import { fetchAllSessionMessages } from './messages-channel'
 import { initialStateFromSnapshot } from './snapshot'
 
-/**
- * 构造钩子：实例化与快照坐标落地留在类上（`applySnapshotCoordinates` 读写
- * 类的私有消息坐标），工厂函数负责 HTTP、快照规范化与日志。
- */
 export type AgentFactoryHooks<TAgent extends { messageOffset: number }> = {
   create(config: ServerAgentConfig): TAgent
   applyCoordinates(agent: TAgent, snapshot: ServerAgentStateSnapshot): void
@@ -59,8 +55,6 @@ export async function loadSessionView<TAgent extends { messageOffset: number }>(
     baseUrl,
     initialState: initialStateFromSnapshot(snapshot),
   })
-  // 尾部窗口：服务端直接给 `messagesAfter`（绝对 seq），比「总数 - 本地条数」
-  // 更可靠 —— 后者在服务端窗口策略变化时会算错。
   hooks.applyCoordinates(agent, snapshot)
   logger.debug('Loaded session view', {
     sessionId,
@@ -92,9 +86,6 @@ export async function restoreSession<TAgent extends { messageOffset: number }>(
   if (config.signal?.aborted) throw config.signal.reason ?? new DOMException('Aborted', 'AbortError')
 
   const snapshot = body ?? {}
-  // Split sessions answer /restore with a lightweight summary instead of the
-  // full message list; materialize the conversation through the paginated
-  // messages channel so the restore frame itself stays small.
   if (!Array.isArray(snapshot.messages) && snapshot.messagesSummary) {
     snapshot.messages = mergeGoalIterationMarkers(await fetchAllSessionMessages(baseUrl, sessionId), snapshot.goalIterationMarkers)
   }
@@ -103,7 +94,6 @@ export async function restoreSession<TAgent extends { messageOffset: number }>(
     baseUrl,
     initialState: initialStateFromSnapshot(snapshot),
   })
-  // 服务端可能只返回尾部窗口（`projectSessionSnapshot`），坐标必须一起落。
   hooks.applyCoordinates(agent, snapshot)
   logger.debug('Restored ServerAgent', {
     sessionId,
@@ -160,7 +150,6 @@ export async function createSession<TAgent extends { messageOffset: number }>(
     throw new Error(err.error || 'Failed to create agent')
   }
 
-  // Fetch initial state
   let serverState: Record<string, unknown> = {}
   try {
     const { response: stateRes, body } = await fetchJsonWithTimeout<Record<string, unknown>>(
@@ -196,8 +185,6 @@ export async function createSession<TAgent extends { messageOffset: number }>(
       stateVersion: serverState.stateVersion as number | undefined,
     },
   })
-  // 新建会话通常是空消息，但服务端仍按统一快照形状回复（可能带尾部窗口），
-  // 坐标一并落地，避免复用实例时的半截状态。
   hooks.applyCoordinates(agent, serverState as ServerAgentStateSnapshot)
   return agent
 }

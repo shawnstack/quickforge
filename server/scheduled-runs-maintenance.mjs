@@ -3,15 +3,6 @@ import { randomUUID } from 'node:crypto'
 import { getSqliteStorage } from './sqlite/database.mjs'
 import { createScheduledTaskRunsRepository } from './sqlite/scheduled-task-runs-repository.mjs'
 
-// Scheduled-runs domain maintenance lock (extracted from the retired
-// scheduled-runs-cutover.mjs when the JSON→SQLite phase machine was removed):
-// backup export and restore serialize across processes through the
-// `scheduled_runs_maintenance_lock` table (created by the SQLite migrations),
-// with owner liveness, fencing tokens and a TTL renewed by heartbeat while an
-// operation runs. SQLite is the only authoritative scheduled-runs store, so
-// this module owns nothing but the lock, the runtime pause hooks and the
-// constant storage state surfaced by /api/migration-status.
-
 const DEFAULT_LOCK_TTL_MS = 60_000
 const DEFAULT_WAIT_TIMEOUT_MS = 65_000
 const LOCK_OPERATION_BACKUP_EXPORT = 'scheduled-runs-backup-export'
@@ -258,9 +249,6 @@ export async function runScheduledRunsMaintenance(operation, options = {}) {
     throw error
   } finally {
     if (retainedMaintenance?.lease !== lease) {
-      // Reset any stale retained flag from an earlier retain: this branch
-      // releases the lock normally, so retainedMaintenance must only stay set
-      // while a retained lease is genuinely still held.
       retainedMaintenance = null
       clearInterval(timer)
       releaseScheduledRunsMaintenanceLock(storage, lease)

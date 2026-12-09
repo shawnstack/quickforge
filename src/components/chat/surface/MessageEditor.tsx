@@ -15,29 +15,10 @@ import { canResolveWebPastedPaths, resolveWebPastedPaths } from '@/lib/web-paste
 import { editedRange, expandPathBatches, splicePathBatches, type PathBatch } from './composer-path-chips'
 import { useComposerAttachments, useComposerText, type ComposerStore } from './composer-store'
 
-// Re-exported so the surface barrel keeps `loadSurfaceAttachment` on MessageEditor.
 export { loadSurfaceAttachment }
 
-/**
- * Message composer.
- *
- * Composer contract:
- * - the text and attachment list live in a `ComposerStore` (see
- *   `composer-store.ts`), NOT in a parent component's state. The parent
- *   (`ChatSurface`) therefore does not re-render per keystroke; only the three
- *   leaf components below subscribe to the slice they actually read.
- * - Enter sends, Shift+Enter inserts a newline, IME composition never
- *   triggers send, Escape aborts while streaming.
- * - Paste/drop/file-picker accept attachments; `maxFiles` / `maxFileSize`
- *   are enforced (defaults 10 files / 20MB).
- *
- * `onInput` / `onFilesChange` are **notifications**, not value sources: they
- * tell the host (draft persistence + the suggestion controllers) what the user
- * just did. The store is already updated by the time they fire.
- */
-
 export const DEFAULT_MAX_FILES = 10
-export const DEFAULT_MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
+export const DEFAULT_MAX_FILE_SIZE = 20 * 1024 * 1024
 export const DEFAULT_ACCEPTED_TYPES =
   'image/*,application/pdf,.docx,.pptx,.xlsx,.xls,.txt,.md,.json,.xml,.html,.css,.js,.ts,.jsx,.tsx,.yml,.yaml'
 
@@ -54,18 +35,15 @@ export function insertPastedText(textarea: HTMLTextAreaElement, text: string): s
   return next
 }
 
-/** Minimal keyboard-event shape so the decision logic is unit-testable. */
 export interface EditorKeyEventLike {
   key: string
   shiftKey?: boolean
-  /** IME composition flag (KeyboardEvent.isComposing); "Process" keys are Safari's variant. */
   isComposing?: boolean
 }
 
 export interface EditorKeyDownContext {
   isStreaming: boolean
   processingFiles: boolean
-  /** Parent-computed sendability: non-empty text or at least one attachment. */
   canSend: boolean
 }
 
@@ -82,7 +60,6 @@ export interface EditorKeyDownDecision {
  * - Escape aborts (and prevents default) while streaming.
  */
 export function resolveEditorKeyDown(event: EditorKeyEventLike, context: EditorKeyDownContext): EditorKeyDownDecision {
-  // Ignore key events during IME composition (e.g. CJK input).
   if (event.isComposing || event.key === 'Process') {
     return { action: 'none', preventDefault: false }
   }
@@ -99,21 +76,13 @@ export function resolveEditorKeyDown(event: EditorKeyEventLike, context: EditorK
   return { action: 'none', preventDefault: false }
 }
 
-/**
- * Minimal file shape so limit checks are unit-testable without real Files and
- * work for both `File` and persisted `Attachment` values (which expose
- * `fileName` instead of `name`).
- */
 export interface EditorFileLike {
   size: number
 }
 
 export interface FileLimitDecision<TFile extends EditorFileLike> {
-  /** Files that pass both the count and size limits. */
   accepted: TFile[]
-  /** True when the whole batch was rejected because of the max-file limit. */
   countExceeded: boolean
-  /** Files within the count limit but larger than maxFileSize. */
   oversized: TFile[]
 }
 
@@ -150,79 +119,29 @@ const textareaStyle = {
 } as CSSProperties
 
 export interface MessageEditorProps {
-  /**
-   * Composer hot-path state. Created once by the parent (`ChatSurface`) and
-   * stable for the surface's lifetime, so this component and its leaves never
-   * re-render because of a prop identity change.
-   */
   store: ComposerStore
   isStreaming?: boolean
-  /**
-   * Streaming but no assistant output yet. Drives the waiting ring on the stop
-   * button. React owns this class so the decoration layer no longer has to
-   * toggle it (which used to write a class onto React-owned DOM every pass).
-   */
   isWaiting?: boolean
   currentModel?: Model<Api>
-  /**
-   * 当前会话的思考等级。仅用于在模型触发按钮上做只读展示
-   * （`模型 · 高`），真正的修改入口在模型弹层底部的滑杆里。
-   */
   thinkingLevel?: ThinkingLevel
   allowWebPathPaste?: boolean
   showAttachmentButton?: boolean
   showModelSelector?: boolean
-  /**
-   * Left-hand control row prefix. The QuickForge "+" menu is rendered here by
-   * React; the decoration layer used to prepend it into this row on every pass.
-   */
   leadingControls?: ReactNode
-  /** Right-hand control row suffix (the QuickForge thinking selector). */
   trailingControls?: ReactNode
-  /** Exposes the hidden file input so a sibling control can open the picker. */
   pickAttachment?: (open: () => void) => void
-  /**
-   * Render the QuickForge composer controls disabled (Side Chat keeps them
-   * visible but inert). The model trigger uses this; the "+" and thinking
-   * controls receive it as their own `disabled` prop.
-   */
   composerControlsDisabled?: boolean
-  /**
-   * 会话写入租约：本页不是持有者时作曲区只读。
-   *
-   * 与 `composerControlsDisabled` 的区别是语义：后者让控件「可见但 inert」
-   * （Side Chat），这里连输入与发送都必须失效 —— 服务端会以 409
-   * `SESSION_LEASE_HELD` 拒绝任何写请求，所以本页不能让人以为能发。
-   */
   composerReadOnly?: boolean
-  /**
-   * 只读时的占位文案键。旁观者（别的窗口在写）和降级（拿不到租约）是两件
-   * 不同的事，共用一句「另一个窗口正在写入」会让人以为是自己多开了窗口。
-   */
   composerReadOnlyPlaceholderKey?: AppTextKey
   maxFiles?: number
   maxFileSize?: number
   acceptedTypes?: string
-  /**
-   * Notification only — the store is already updated. The host uses it for the
-   * draft map and the three suggestion controllers, exactly like the legacy
-   * `onInput` bridge property.
-   */
   onInput?: (value: string) => void
   onSend?: (input: string, attachments: Attachment[]) => void
   onAbort?: () => void
-  /**
-   * Clear any open command/mention suggestion popover before aborting.
-   *
-   * The decoration layer used to call this from its capture-phase stop handler:
-   * aborting while a `@`/`/` popover is open used to leave the popover floating
-   * over the stopped conversation.
-   */
   onBeforeAbort?: () => void
   onModelSelect?: () => void
-  /** Notification only — the store is already updated. */
   onFilesChange?: (files: Attachment[]) => void
-  /** Injectable loader (tests pass a fake; defaults to the local loader). */
   loadAttachmentFile?: (file: File) => Promise<Attachment>
 }
 
@@ -248,19 +167,15 @@ const ComposerTextarea = memo(function ComposerTextarea({
   isStreaming: boolean
   processingFiles: boolean
   readOnly?: boolean
-  /** 只读时的占位文案键：旁观者与「无法确认写入权限」的原因不同，措辞也不同。 */
   readOnlyPlaceholderKey?: AppTextKey
   onInput?: (value: string) => void
   onSend?: (input: string, attachments: Attachment[]) => void
   onAbort?: () => void
-  /** Paste belongs to the attachment pipeline, which the parent owns. */
   onPaste: (event: ClipboardEvent<HTMLTextAreaElement>, insertPaths: (paths: string[]) => void) => void
 }) {
   const value = useComposerText(store)
   const nextId = useRef(0)
   const [projection, setProjection] = useState<{ text: string; canonical: string; batches: PathBatch[] } | null>(null)
-  // Metadata is disposable: an external store write (restore, clear, etc.)
-  // is already complete text and must never have old paths expanded into it.
   const localValue = useRef<string | null>(null)
   useLayoutEffect(() => store.subscribeText(() => {
     if (localValue.current !== store.getText()) setProjection(null)
@@ -299,7 +214,6 @@ const ComposerTextarea = memo(function ComposerTextarea({
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (readOnly) {
-      // 只读：回车不能发送，但也不拦截默认行为以外的东西（Escape 等无效）。
       if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
       return
     }
@@ -337,7 +251,6 @@ const ComposerTextarea = memo(function ComposerTextarea({
       ref={textareaRef}
       className="w-full resize-none overflow-y-auto bg-transparent p-4 text-foreground placeholder-muted-foreground outline-none"
       placeholder={readOnly ? t(readOnlyPlaceholderKey) : t('composerPlaceholder')}
-      // 可访问名称与占位文案分开：占位符只在空值时可见，读屏用户输入后仍需知道这是消息输入框。
       aria-label={t('composerInputLabel')}
       rows={1}
       style={textareaStyle}
@@ -416,21 +329,11 @@ const ComposerActionButton = memo(function ComposerActionButton({
         variant="ghost"
         className={cn(
           'quickforge-stop-button h-8 w-8',
-          // The waiting ring used to be toggled by the panel decoration on
-          // every pass; React owns it now so the decoration only reads state.
           isWaiting && 'quickforge-stop-button--waiting',
         )}
         size="icon"
-        // Literal "Stop" (not `t('stop')`) because that is what the
-        // decoration layer has always written into `title`/`aria-label`
-        // while streaming. Rendering the translated string instead would
-        // change the visible tooltip in non-English locales.
         title="Stop"
         aria-label="Stop"
-        // Abort on pointerdown in the capture phase: the decoration used
-        // to install a capture listener so the abort fired before any
-        // bubble-phase handler could run. `stopImmediatePropagation` then
-        // guarantees no other pointerdown handler reacts to this press.
         onPointerDownCapture={(event) => {
           event.preventDefault()
           event.stopPropagation()
@@ -528,46 +431,18 @@ export function MessageEditor({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  /**
-   * 触发按钮上展示的思考等级文案。
-   *
-   * 只管展示，不参与任何写回：修改入口仍是弹层底部的滑杆。
-   * - 非推理模型（`reasoning !== true`）不显示 —— 切到这类模型时
-   *   `useModelActions` 会把等级强制成 `off`，显示「关」只会造成「模型不支持
-   *   思考」与「思考被关掉」的混淆。
-   * - 档位先过 `toThinkingLevel()`：上游 `ThinkingLevel` 含滑杆没有的 `minimal`，
-   *   直接喂给 `thinkingLevelLabel()` 会落到「关」，显示错的等级。
-   */
   const thinkingLabel = currentModel?.reasoning === true && thinkingLevel
     ? thinkingLevelLabel(toThinkingLevel(thinkingLevel))
     : null
 
-  // Mount-time focus, mirroring the legacy `<message-editor>`'s
-  // `firstUpdated()` → `textarea.focus()`. The surface is keyed per session,
-  // so this also re-focuses on session switches. Mount-only (`[]` deps): a
-  // per-render focus would steal focus from dialogs and menus opened later.
-  // Focus is not motion, so reduced-motion users are unaffected; the textarea
-  // is the panel's primary input, so taking focus on mount matches the
-  // package behavior (read-only surfaces never mount this composer at all).
   useEffect(() => {
     textareaRef.current?.focus()
   }, [])
 
-  // Let a sibling control (the QuickForge "+" menu) open the file picker. The
-  // input element stays owned by this component, so no DOM lookup is needed —
-  // the decoration used to click `input[type=file]` found by querySelector.
   useEffect(() => {
     pickAttachment?.(() => fileInputRef.current?.click())
   }, [pickAttachment])
 
-  /**
-   * Merge a parsed batch into the store. Reads the *current* attachments at
-   * flush time (`store.getAttachments()`) instead of a batch-start snapshot:
-   * `loadAttachmentFile` awaits document parses that can run for seconds (PDF /
-   * DOCX up to 30s), during which the user may delete tiles or start another
-   * batch. Merging against the live list is what the `attachmentsRef` mirror
-   * used to provide.
-   */
   const addFiles = useCallback(
     async (files: File[], stillCurrent?: () => boolean): Promise<void> => {
       if (files.length === 0) return
@@ -596,9 +471,6 @@ export function MessageEditor({
           return
         }
       }
-      // The parses above may have outlived composer changes (deleted files,
-      // other completed batches): re-check the limits and merge against the
-      // freshest attachment list instead of the batch-start snapshot.
       const current = store.getAttachments()
       const settled = filterFilesByLimits(newAttachments, current.length, maxFiles, maxFileSize)
       if (settled.countExceeded) {
@@ -626,7 +498,6 @@ export function MessageEditor({
       return
     }
 
-    // Clipboard items become unreadable once dispatch ends. Keep File objects, not the event.
     const fileItems = Array.from(items).filter(item => item.kind === 'file')
     const files = fileItems.map(item => item.getAsFile())
     const images = files.filter((file, i): file is File => !!file && fileItems[i].type.startsWith('image/'))
@@ -671,7 +542,6 @@ export function MessageEditor({
     if (composerReadOnly) return
     event.preventDefault()
     event.stopPropagation()
-    // Only clear the highlight when leaving the component bounds entirely.
     const rect = event.currentTarget.getBoundingClientRect()
     const { clientX: x, clientY: y } = event
     if (x <= rect.left || x >= rect.right || y <= rect.top || y >= rect.bottom) {
@@ -688,13 +558,6 @@ export function MessageEditor({
   }
 
   return (
-    // DOM contract with src/styles/chat/composer.css: the panel decoration adds
-    // `quickforge-composer` to this `.qf-message-editor` node, and the composer
-    // card styles are anchored on `.quickforge-composer > div:first-child`
-    // (the card) plus `.quickforge-composer > div:first-child > .px-2.pb-2`
-    // (the control row). The card therefore has to be the first child div of
-    // this wrapper — never a sibling (drag/attachment rows live inside the
-    // card). Drag handlers stay on the wrapper so the whole composer reacts.
     <div
       className="qf-message-editor"
       onPasteCapture={invalidatePaste}
@@ -769,24 +632,11 @@ export function MessageEditor({
             {showModelSelector && currentModel ? (
               <Button
                 variant="ghost"
-                // The decoration layer used to tag this button with
-                // `quickforge-model-trigger` on every pass and derive
-                // `aria-expanded` from a document-wide menu lookup. React owns
-                // the tag now. `aria-expanded` is deliberately NOT declared
-                // here: the custom model menu (lib/custom-model-selector.ts)
-                // sets it to "true" when it opens and "false" when it closes,
-                // and a React-declared value would be re-applied on every
-                // surface re-render (streaming events), wiping out the open
-                // highlight.
                 className="quickforge-model-trigger h-8 truncate text-xs"
                 aria-haspopup="menu"
                 size="sm"
-                // Side Chat renders the trigger in a native disabled state (the
-                // decoration used to set `button.disabled`); without this the
-                // click would still open the model selector there.
                 disabled={composerControlsDisabled}
                 onClick={() => {
-                  // Focus the textarea first so focus returns after the dialog closes.
                   textareaRef.current?.focus()
                   requestAnimationFrame(() => onModelSelect?.())
                 }}

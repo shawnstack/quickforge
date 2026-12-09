@@ -146,7 +146,6 @@ describe('PluginListItem', () => {
       })
     )
 
-    // Locale-independent: slot names and permission strings are identifiers.
     expect(html).toContain('composer.actions')
     expect(html).toContain('session.header')
     expect(html).toContain('ui:composer')
@@ -170,7 +169,6 @@ describe('PluginListItem', () => {
     )
 
     expect(html).toContain(t('pluginUiWarnings', { count: 1 }))
-    // The detail is a tooltip, not a wall of text on the row.
     expect(html).toContain('Ignored forbidden UI node attribute')
   })
 

@@ -1,28 +1,4 @@
 #!/usr/bin/env node
-/**
- * synchronous=NORMAL vs FULL benchmark — session save hot path.
- *
- * Decision-first: the design review (§3.3) flagged that WAL+synchronous=NORMAL
- * trades an OS-crash/power-loss durability window for speed, but the actual
- * cost of FULL was never measured. This script measures both settings against
- * the session save hot path so the PRAGMA decision in
- * docs/architecture/sqlite-storage-foundation.zh-CN.md is evidence-based.
- *
- * It runs against an isolated mkdtemp directory ONLY and never touches the
- * real ~/.quickforge. It is a developer tool; it does not enter runtime or
- * regular CI.
- *
- * Workloads (both against a table shaped like session_states):
- *  a. small-tx:   N single-row upserts, each in its own transaction
- *                 (simulates one save per message, state_json ~50KB)
- *  b. bulk-tx:    N upserts inside ONE transaction (simulates cutover import)
- *
- * Usage:
- *   node scripts/sqlite-synchronous-benchmark.mjs [--ops N] [--runs N] [--stateKb N]
- *
- * Output: a readable table on stdout with per-config totals, per-op averages,
- * and the FULL/NORMAL ratio per workload.
- */
 
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
@@ -113,7 +89,6 @@ function measureConfig(directory, synchronous, { ops, runs, stateKb }) {
   const smallTx = []
   const bulkTx = []
   for (let run = 0; run < runs; run += 1) {
-    // Fresh database file per run so WAL/checkpoint state does not skew runs.
     const databasePath = path.join(directory, `bench-${synchronous.toLowerCase()}-${run}.db`)
     const database = openDatabase(databasePath, synchronous)
     const upsert = database.prepare(`

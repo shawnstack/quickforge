@@ -44,8 +44,6 @@ export async function handleWorkingMemoryApi(req, res, options = {}) {
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
         throw requestError('Working memory settings are required.')
       }
-      // The note-writing prompt is an internal contract; Settings can only toggle
-      // the feature. Rejecting is clearer than silently ignoring the field.
       if (body.prompt !== undefined) {
         throw requestError('Working memory prompt is not editable from Settings.')
       }
@@ -60,15 +58,12 @@ export async function handleWorkingMemoryApi(req, res, options = {}) {
     throw requestError('Method not allowed', 405)
   }
 
-  // POST /api/working-memory/open-folder — reveal the notes folder itself, the
-  // same action the experience library offers.
   if (rest.length === 1 && rest[0] === 'open-folder') {
     if (req.method !== 'POST') throw requestError('Method not allowed', 405)
     sendJson(res, 200, await openWorkingMemoryFolder(options))
     return
   }
 
-  // GET /api/working-memory/notes?page=1&pageSize=20 — titles and times only.
   if (rest.length === 1 && rest[0] === 'notes') {
     if (req.method !== 'GET') throw requestError('Method not allowed', 405)
     const { page, pageSize, offset } = paginationOf(url)
@@ -77,7 +72,6 @@ export async function handleWorkingMemoryApi(req, res, options = {}) {
     return
   }
 
-  // POST /api/working-memory/notes/open — reveal one note in the file manager.
   if (rest.length === 2 && rest[0] === 'notes' && rest[1] === 'open') {
     if (req.method !== 'POST') throw requestError('Method not allowed', 405)
     const body = await readJsonBody(req, MAX_WORKING_MEMORY_REQUEST_BYTES)

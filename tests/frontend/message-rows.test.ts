@@ -2,22 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { readMessageRows } from '../../src/components/chat/panel-decoration/message-rows'
 
-/**
- * `readMessageRows` 是装饰层唯一的消息行枚举实现。此前 4 个装饰器各写一份
- * `querySelectorAll('.qf-user-message, .qf-assistant-message')` + `closest` 过滤，
- * 于是一次装饰 pass 会对同一张列表重复做多遍全表扫描。
- *
- * 这些用例锁定两件事：枚举语义（只保留本列表的行、跳过流式尾行）与
- * 「一次调用只扫一次」。
- */
 type FakeRow = {
   isStreaming?: boolean
   owner: 'list' | 'other' | null
   closest(...args: unknown[]): unknown
 }
 
-/** Shared identity tokens: `closest()` must return the SAME object the panel's
- * `querySelector('.qf-message-list')` hands out, or the ownership check fails. */
 let messageList: unknown
 let otherList: unknown
 
@@ -67,8 +57,6 @@ describe('readMessageRows', () => {
   })
 
   it('performs exactly one full-table scan per call', () => {
-    // The whole point of the shared helper: callers inside one decoration pass
-    // share a single enumeration instead of each re-scanning.
     const { panel, querySelectorAll } = makePanel([makeRow()])
 
     readMessageRows(panel)

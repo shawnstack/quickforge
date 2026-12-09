@@ -6,15 +6,6 @@ import { createLanAccessRepository, lanAccessConfigDigest, normalizeLanAccessCon
 import { currentLanAccessMaintenanceContext, runLanAccessMaintenance } from './lan-access-maintenance.mjs'
 import { storageDir } from './storage.mjs'
 
-// LAN access backup/restore over the authoritative SQLite store. Exports run
-// under the lan-access maintenance lock with quick_check + verifyIntegrity +
-// exportSnapshot (count/digest fail closed). Restores run under the same lock,
-// persist a crash-recoverable plan file and compensate back to the exact
-// before-state if the apply or its verification fails. Only lan_access_state /
-// lan_access_tokens are touched; scheduled_task_runs, session_index,
-// session_messages and share_sessions are never modified here. The exported
-// config keeps token hashes only (raw secrets never leave the issuer) and strips
-// the repository-internal revision.
 const RESTORE_PLAN_FILE = path.join(storageDir, 'lan-access-restore-plan.json')
 const ROLL_FORWARD_STATUSES = new Set(['prepared', 'applying', 'target_applied'])
 const ROLL_BACK_STATUSES = new Set(['compensating', 'compensation_failed'])
@@ -161,9 +152,6 @@ export async function restoreLanAccessStateSnapshot(values, options = {}) {
     const merged = mode === 'merge'
       ? { ...beforeConfig, ...values.lanAccess }
       : values.lanAccess
-    // Normalize once before writing the plan: validation failures (invalid
-    // config, enabled-without-password, malformed tokens) surface here and
-    // never leave a plan file.
     const targetSnapshot = buildLanAccessJsonSnapshot(merged)
     const targetConfig = publicLanAccessConfig(targetSnapshot.config)
     const beforeCount = before.tokenCount

@@ -1,10 +1,3 @@
-/**
- * Goal v2 prompts.
- *
- * Planning remains read-only; execution rounds restate the durable plan and
- * evidence so the model does not have to guess what was already accepted.
- */
-
 const CHAT_OUTPUT_RULES = `The UI owns goal status and round announcements. Do not repeat the round number, announce continuing or replanning, or narrate submitting complete / waiting for settlement in chat.
 Keep substantive analysis, necessary questions, concrete blockers, and a concise final summary of actual work and verification. Never claim the goal is completed before the server's normal-end and persistence barrier.`
 

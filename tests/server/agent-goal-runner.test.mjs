@@ -189,8 +189,6 @@ async function confirmedGoal(session) {
   await startedGoal(session)
   await planGoal(session)
   await handleGoalAction(session, 'confirm')
-  // Let the first continuation run and settle it deterministically: the run
-  // hook is what normally clears goalRun at agent_end.
   await vi.waitFor(() => expect(session.agent.prompt).toHaveBeenCalledTimes(1))
   session.agent.state.isStreaming = false
   session.goalContinuationPending = true
@@ -258,7 +256,6 @@ describe('goal runner', () => {
       expect(agentEvents.listenerCount('agent_event')).toBe(listeners + 1)
       stopGoalForSession(session)
     }
-    // destroyAgent can await its final persist while this session is still live.
     expect(agentSessions.get(session.sessionId)).toBe(session)
     expect(hasGoalCompletionWaiter(session.sessionId)).toBe(false)
     expect(agentEvents.listenerCount('agent_event')).toBe(listeners)
@@ -411,9 +408,6 @@ describe('goal runner', () => {
     const session = makeSession()
     await confirmedGoal(session)
     expect(mocks.refreshRuntime).toHaveBeenCalledWith(session)
-    // The reconciliation belongs to the turn boundary: it must settle before
-    // agent.prompt starts the round, so a settings change made while the goal
-    // was waiting lands on this round instead of a later one.
     expect(mocks.refreshRuntime.mock.invocationCallOrder[0]).toBeLessThan(
       session.agent.prompt.mock.invocationCallOrder[0],
     )
@@ -495,8 +489,6 @@ describe('goal runner', () => {
     const live = session.agent.state.messages
     const contents = live.map((message) => message.content)
     const allowed = staged.canPersist()
-    // Even if a write was already dispatched, settlement must not publish or
-    // replace live messages. The safe fallback persists only the current live state.
     gate.resolve({ id: 'saved' })
     await finishing
     expect(allowed).toBe(false)
@@ -737,7 +729,7 @@ describe('goal runner', () => {
     const session = await reportedRun()
     session.goal.usage.iterations = session.goal.budget.maxIterations
     if (ending === 'duration' || ending === 'both') {
-      session.goal.budget.maxActiveDurationMs = 7200000 // Legacy live finite budget.
+      session.goal.budget.maxActiveDurationMs = 7200000
       session.goal.usage.activeDurationMs = 7200000
     }
     if (ending === 'duration') session.goal.usage.iterations = 2
@@ -778,8 +770,8 @@ describe('goal runner', () => {
     await startedGoal(session)
     await planGoal(session)
     session.goal.status = 'paused'
-    session.goal.planConfirmed = true // Fixture represents an already confirmed execution plan.
-    session.goal.budget.maxActiveDurationMs = 7200000 // Legacy limit is removed, not extended.
+    session.goal.planConfirmed = true
+    session.goal.budget.maxActiveDurationMs = 7200000
     session.goal.usage = { iterations: dimension === 'duration' ? 2 : 20, activeDurationMs: dimension === 'iterations' ? 100 : 7200000 }
     session.goal.evidence = [{ id: 'e1', description: 'Saved result' }]
     const previous = structuredClone(session.goal)
@@ -908,7 +900,7 @@ describe('goal runner', () => {
     await startedGoal(session)
     await planGoal(session)
     session.goal.status = 'needs_review'
-    session.goal.planConfirmed = true // Review is reached after confirmed execution.
+    session.goal.planConfirmed = true
     session.goal.usage = { iterations: 20, activeDurationMs: 1200 }
     const gate = deferred()
     mocks.persistSession.mockImplementationOnce(() => gate.promise)
@@ -1021,8 +1013,6 @@ describe('goal runner', () => {
     await startedGoal(session)
     expect((await startGoalPlanning(session, 'another')).error).toContain('already has an active goal')
 
-    // Another session owns its own goal: global chats share the same synthetic
-    // default workspace, and goals now run in parallel instead of exclusivity.
     const other = makeSession({ sessionId: 'goal-session-2' })
     const result = await startGoalPlanning(other, 'concurrent')
     expect(result.error).toBeUndefined()
@@ -1070,13 +1060,10 @@ describe('goal runner', () => {
     await startedGoal(session)
     expect(goalPlanningToolBlockReason(session, 'run_command')).toContain('read-only')
     expect(goalPlanningToolBlockReason(session, 'write_file')).toContain('read-only')
-    // todo_write is gated by the shared /plan whitelist; the goal planning
-    // whitelist must agree instead of claiming a capability that never worked.
     expect(goalPlanningToolBlockReason(session, 'todo_write')).toContain('read-only')
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { capabilityPolicy: 'code-edit' } })).toContain('read-only subagents')
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { capabilityPolicy: 'docs-edit' } })).toContain('read-only subagents')
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { capabilityPolicy: 'readonly-research' } })).toBeNull()
-    // Named profiles: only the built-in read-only explore profile is allowed.
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: 'general' })).toContain('not read-only')
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: 'explore' })).toBeNull()
     expect(goalPlanningToolBlockReason(session, 'goal_report')).toBeNull()
@@ -1104,7 +1091,6 @@ describe('goal runner', () => {
     expect(promptArg.content).toContain('继续执行目标')
     expect(promptTextDuringRun).toContain('<goal_continuation')
     expect(session.goal.usage.iterations).toBe(1)
-    // The continuation never truncates history.
     expect(session.agent.state.messages).toEqual([])
   })
 
@@ -1125,7 +1111,6 @@ describe('goal runner', () => {
     expect(unknownEvidence.isError).toBe(true)
     expect(unknownEvidence.content[0].text).toContain('unknown toolCallId')
     expect(unknownEvidence.details).toEqual({ type: 'goal_report_error', code: 'GOAL_REPORT_EVIDENCE_UNKNOWN' })
-    // A criterion cannot be passed by claim alone, even with a valid tool id.
     trustTool(session, 'tool-1')
     const unverifiedClaim = await tool.execute('call-3', {
       action: 'complete',
@@ -1169,19 +1154,16 @@ describe('goal runner', () => {
     })
     await finishGoalRun(session, { status: 'idle' })
     expect(session.goal.status).toBe('blocked')
-    session.goal.status = 'needs_review' // Persisted legacy review remains compatible with accept.
+    session.goal.status = 'needs_review'
     session.agent.prompt.mockClear()
     const goal = await handleGoalAction(session, 'accept')
     expect(goal.status).toBe('completed')
     expect(goal.humanAcceptedAt).toEqual(expect.any(String))
-    // Only the criterion that still needed human judgement is accepted; the
-    // tool-verified one keeps its tool evidence.
     expect(goal.acceptedCriterionIds).toEqual(['c2'])
     expect(goal.criteria[0].status).toBe('passed')
     expect(goal.criteria[1].status).toBe('passed')
     const humanEvidence = goal.evidence.find((entry) => entry.source === 'human')
     expect(humanEvidence).toBeDefined()
-    // Human evidence is distinct from tool evidence: no fabricated toolCallId.
     expect(humanEvidence.toolCallId).toBeUndefined()
     expect(session.agent.prompt).not.toHaveBeenCalled()
   })
@@ -1264,8 +1246,6 @@ describe('goal runner', () => {
     beginGoalRun(session, 'execution')
     session.agent.state.isStreaming = false
 
-    // Hold the settlement's final persist open to model the exact window where
-    // goalRun is already cleared but no continuation is pending yet.
     const persistGate = deferred()
     mocks.persistSession.mockReturnValueOnce(persistGate.promise)
     const finishing = finishGoalRun(session, { status: 'idle' })
@@ -1300,7 +1280,7 @@ describe('goal runner', () => {
     const session = makeSession()
     await confirmedGoal(session)
     session.goal = { ...session.goal, usage: { iterations: 19, activeDurationMs: 0 } }
-    session.goalContinuationPending = true // isolate the accounting from scheduling
+    session.goalContinuationPending = true
     resetRunStats(session)
     beginGoalRun(session, 'execution')
     expect(session.goal.usage.iterations).toBe(20)
@@ -1416,14 +1396,11 @@ describe('goal runner', () => {
 
   it('rejects goal mode only for the request that carries a shared source, never permanently', async () => {
     const session = makeSession({ sessionId: 'shared-session', modelAccessContext: { source: 'shared' } })
-    // The shared request itself is rejected: it carries the request-scoped source.
     expect(isGoalModeAvailable(session, 'shared')).toBe(false)
     expect((await startGoalPlanning(session, 'nope', 'shared')).error).toContain('QuickForge main chat')
     await expect(handleGoalAction(session, 'confirm', undefined, 'shared')).rejects.toMatchObject({ statusCode: 409, errorCode: 'GOAL_UNAVAILABLE' })
     expect(session.goal).toBeNull()
 
-    // The overlay must not lock the owner out: without a request source the same
-    // session keeps full goal access.
     expect(isGoalModeAvailable(session)).toBe(true)
     expect((await startGoalPlanning(session, 'Ship goal mode')).error).toBeUndefined()
     expect(session.goal).toMatchObject({ status: 'planning' })
@@ -1463,8 +1440,6 @@ describe('goal runner', () => {
   it('rejects evidence taken from arbitrary earlier tool history', async () => {
     const session = makeSession()
     await confirmedGoal(session)
-    // The transcript contains an old successful tool result, but no
-    // tool_execution_end was recorded for the current goal version.
     session.agent.state.messages = [toolResult('tool-old')]
     const result = await createGoalReportTool(session).execute('call-1', {
       action: 'progress',
@@ -1501,13 +1476,11 @@ describe('goal runner', () => {
     const session = makeSession()
     await confirmedGoal(session)
     trustTool(session, 'ok-1')
-    // Real event shape: isError=false but the exit code/termination is not clean.
     trustTool(session, 'code-1', { result: commandResult({ code: 1 }) })
     trustTool(session, 'code-null', { result: commandResult({ code: null }) })
     trustTool(session, 'signal-1', { result: commandResult({ signal: 'SIGTERM' }) })
     trustTool(session, 'timeout-1', { result: commandResult({ code: null, timedOut: true }) })
     trustTool(session, 'abort-1', { result: commandResult({ code: 0, aborted: true }) })
-    // A transport success without a result must not become evidence either.
     recordGoalToolExecution(session, { toolCallId: 'no-result', toolName: 'run_command', isError: false })
 
     const tool = createGoalReportTool(session)
@@ -1540,7 +1513,6 @@ describe('goal runner', () => {
       evidence: [{ id: 'e1', description: 'x', toolCallId: 'read-1' }, { id: 'e2', description: 'x', toolCallId: 'grep-1' }],
     })).resolves.toBeDefined()
   })
-
 
   it('persists the trusted tool name on evidence and rejects fabricated human evidence', async () => {
     const session = makeSession()
@@ -1598,8 +1570,6 @@ describe('goal runner', () => {
     expect(session.goalRun).toBe(run)
     expect(run.watchdog).toBeNull()
     expect(session.goalContinuationPending).toBe(false)
-    // The termination intent must roll back too: a later settlement must not
-    // treat the failed cancel as a user stop.
     expect(session.goalTerminationKind).toBeNull()
     expect(session.goalAbortGeneration).toBe(0)
   })
@@ -1612,8 +1582,6 @@ describe('goal runner', () => {
     beginGoalRun(session, 'execution')
     session.agent.state.isStreaming = false
 
-    // Hold the settlement's final persist open: goalRun is already cleared and
-    // the run is settling while the user cancels.
     const finishGate = deferred()
     mocks.persistSession.mockReturnValueOnce(finishGate.promise)
     const finishing = finishGoalRun(session, { status: 'idle' })
@@ -1628,7 +1596,6 @@ describe('goal runner', () => {
 
     finishGate.resolve({ id: 'persisted' })
     await finishing
-    // The old settlement must not downgrade cancelled back to running/paused.
     expect(session.goal.status).toBe('cancelled')
 
     cancelGate.resolve({ id: 'persisted' })
@@ -1651,8 +1618,6 @@ describe('goal runner', () => {
     const cancelling = handleGoalAction(session, 'cancel')
     expect(session.goal.status).toBe('cancelled')
 
-    // An abort arriving after the cancel must be a no-op, never a downgrade to
-    // paused/user_aborted.
     await notifyGoalAbort(session)
     expect(session.goal.status).toBe('cancelled')
     expect(session.goalTerminationKind).toBe('cancel')
@@ -1754,7 +1719,6 @@ describe('goal runner', () => {
     expect(failures).toHaveLength(1)
     expect(failures[0].error).toContain('already has an active goal')
     expect(results.filter((result) => result.commandPrompt)).toHaveLength(1)
-    // The loser must not have overwritten the committed goal.
     expect(session.goal).toMatchObject({ status: 'planning', sessionId: session.sessionId })
     expect(['first', 'second']).toContain(session.goal.objective)
     expect(mocks.persistSession).toHaveBeenCalledTimes(1)

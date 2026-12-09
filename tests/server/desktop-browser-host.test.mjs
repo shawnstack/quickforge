@@ -59,7 +59,6 @@ const electron = vi.hoisted(() => {
       entry.setPermissionCheckHandler = (handler) => { entry.permissionCheck = handler }
       entry.setDisplayMediaRequestHandler = (handler) => { entry.displayMedia = handler }
       entry.on = (name, handler) => { entry.listeners.set(name, handler) }
-      // webRequest.onBeforeRequest 的语义是「设置即替换前一个 listener」。
       entry.webRequest = { onBeforeRequest: (listener) => { entry.beforeRequest = listener } }
       created.sessions.push(entry)
       return entry
@@ -188,7 +187,6 @@ describe('desktop browser host', () => {
     const download = { preventDefault: vi.fn() }
     ses.listeners.get('will-download')(download)
     expect(download.preventDefault).toHaveBeenCalled()
-    // 网络层拦截已接线：页面内请求打到本机回环要被 cancel，公网放行。
     const cancel = vi.fn()
     ses.beforeRequest({ url: 'http://127.0.0.1:5176/api/health' }, cancel)
     expect(cancel).toHaveBeenCalledWith({ cancel: true })
@@ -253,7 +251,6 @@ describe('desktop browser host', () => {
         view.webContents.debugger.sendCommand = () => new Promise(() => {})
       }
       const pending = host.execute('snapshot')
-      // 微任务推进到视图已创建后挂钩。
       await Promise.resolve()
       hook(electron.created.views[0])
       const assertion = expect(pending).resolves.toMatchObject({ nodeCount: 0 })

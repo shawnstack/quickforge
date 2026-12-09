@@ -22,14 +22,6 @@ export const agentAccessChevronIcon = '<svg class="quickforge-agent-access-chevr
 export const errorWarningIcon = '<svg class="quickforge-error-warning-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'
 export const errorDetailsChevronIcon = '<svg class="quickforge-error-chevron-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>'
 
-/**
- * Status icon per goal tone, used by the PINNED SUMMARY and the goal tool cards.
- *
- * NOT used by the composer strip any more (方案 A): the strip keeps one neutral
- * identity glyph (`components/goal-icon.tsx`) and lets the state word carry the
- * state. Keying the strip's glyph off the tone painted a paused goal with the
- * planning checklist and a waiting goal with the running clock.
- */
 export const goalStatusIcon: Record<GoalCardTone, string> = {
   info: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>',
   active: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',

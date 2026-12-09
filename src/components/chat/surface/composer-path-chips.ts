@@ -1,7 +1,5 @@
 import type { PastedPathRange } from '@/lib/pasted-path-ranges'
 
-/** One paste batch has a zero-width anchor in the native textarea. Separators
- * belong to the batch, not the surrounding draft, so removal leaves no spaces. */
 export interface PathBatch {
   id: number
   at: number

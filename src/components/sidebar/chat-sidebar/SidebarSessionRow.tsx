@@ -20,11 +20,6 @@ import {
 } from './sidebar-classes'
 import { SessionTitleMarquee } from './SessionTitleMarquee'
 
-/** 四种会话行的差异全部集中在这个变体判别上：
- *  - pinned：div[role=button]（键盘 Enter/Space）+ unpin 图标 + pinnedAt 时间；
- *  - timeline：与 project/global 一致，运行/未读状态替换时间文本；
- *  - project：行加 gap-1 与 pl-8 缩进；
- *  - global：基准形态。 */
 export type SidebarSessionRowVariant = 'pinned' | 'timeline' | 'project' | 'global'
 
 type SidebarSessionRowProps = {
@@ -36,7 +31,6 @@ type SidebarSessionRowProps = {
   actionsSuppressed: boolean
   confirmingDelete: boolean
   sidebarOpen: boolean
-  /** 已格式化的时间文本；运行/未读时由状态指示器替换。 */
   timeText: string
   sessionTaskStatus: (session: QuickForgeSessionMetadata) => BackgroundTaskStatus
   completedSessionIds: Set<string>

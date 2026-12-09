@@ -181,8 +181,6 @@ describe('git status callers release connections', () => {
 
   it('App title refresh aborts the previous request and passes its own signal', () => {
     expect(appGitSource).toContain('titleGitAbortRef.current?.abort()\n    const controller = new AbortController()')
-    // 工具执行结束后的刷新绕过 1s 结果缓存（force）；titleGitStatus 同时供
-    // GitToolsPinnedSummary / GitCommitPushDialog 消费，需要 files[].additions/deletions，故走 full。
     expect(appGitSource).toContain('getGitStatus(projectId, controller.signal, { force })')
     expect(appGitSource).toContain('if (controller.signal.aborted) return undefined')
   })
@@ -192,8 +190,6 @@ describe('git status callers release connections', () => {
   })
 
   it('App reuses the cached project list when the tab becomes visible again', () => {
-    // loadProject() 走 15s 缓存、不重复请求 /api/project；invalidateSlashCatalog
-    // 是纯内存 Map.clear（skills 选择变化后的目录失效），同样不发请求。
     expect(appSource).toContain('onProjectsChanged: () => { loadProject(); invalidateSlashCatalog() }')
   })
 

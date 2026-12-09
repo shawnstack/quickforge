@@ -39,15 +39,11 @@ async function withTempModules(testFn) {
     await database.initializeSqliteStorage()
     const storage = await import('../../../server/storage.mjs')
     await storage.ensureStorage()
-    // The route reads the in-memory session first; with no restore it must miss.
     const agentManager = await import('../../../server/agent-manager.mjs')
     const routes = await import('../../../server/routes/session-view.mjs')
     await testFn({ storage, agentManager, routes })
   } finally {
     await database.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -98,7 +94,6 @@ describe('GET /api/sessions/:sessionId/view', () => {
       expect(body.messages).toHaveLength(2)
       expect(body.messages[0].content).toBe('hello')
       expect(body.readonly).toBe(true)
-      // 关键断言：读路径没有触碰运行时。
       expect(restore).not.toHaveBeenCalled()
     })
   })
@@ -117,7 +112,6 @@ describe('GET /api/sessions/:sessionId/view', () => {
       )
 
       const body = JSON.parse(res.body)
-      // 渲染层直接消费这些字段；缺任何一个都会让历史消息渲染退化。
       for (const field of [
         'sessionId', 'scope', 'projectId', 'accessMode', 'yoloMode', 'model',
         'thinkingLevel', 'title', 'createdAt', 'lastModified', 'stateVersion',
@@ -128,7 +122,6 @@ describe('GET /api/sessions/:sessionId/view', () => {
       expect(Array.isArray(body.messages)).toBe(true)
       expect(Array.isArray(body.tools)).toBe(true)
       expect(Array.isArray(body.pendingToolCalls)).toBe(true)
-      // 系统提示词不参与历史渲染，只读视图不回传（避免大字段空转）。
       expect(body.systemPrompt).toBe('')
     })
   })
@@ -151,12 +144,9 @@ describe('GET /api/sessions/:sessionId/view', () => {
 
       const body = JSON.parse(res.body)
       expect(body.messages).toHaveLength(10)
-      // The window is the TAIL, not the head: the surface opens at the bottom.
       expect(body.messages[0].content).toBe('m20')
       expect(body.messages[9].content).toBe('m29')
-      // The total count tells the client how much history exists behind it.
       expect(body.messagesSummary).toEqual({ count: 30, logVersion: 0 })
-      // 窗口起点是绝对 seq：客户端据此对齐下标，不需要用本地长度反推。
       expect(body.messagesAfter).toBe(20)
     })
   })
@@ -179,16 +169,11 @@ describe('GET /api/sessions/:sessionId/view', () => {
 
       const body = JSON.parse(res.body)
       expect(body.messages).toHaveLength(2)
-      // No truncation happened, so the client must not think older history exists.
       expect(body.messagesSummary).toBeUndefined()
     })
   })
 
   it('serves an ACTIVE session through the same tail window', async () => {
-    // The memory-hit branch used to return `getSessionState` wholesale, which
-    // carries the full message list. On a 1200-message live session that meant a
-    // ~9MB response and every row rendered before the first paint — the read-only
-    // endpoint then provided no benefit exactly where it mattered most.
     await withTempModules(async ({ agentManager, routes }) => {
       const messages = Array.from({ length: 300 }, (_, index) => ({
         role: index % 2 === 0 ? 'user' : 'assistant',
@@ -214,11 +199,9 @@ describe('GET /api/sessions/:sessionId/view', () => {
 
       const body = JSON.parse(res.body)
       expect(body.messages).toHaveLength(50)
-      // The window is the TAIL, not the head.
       expect(body.messages[49].content).toBe('live-299')
       expect(body.messagesSummary).toEqual({ count: 300, logVersion: 0 })
       expect(body.messagesAfter).toBe(250)
-      // Runtime-only fields survive: a live session knows things storage does not.
       expect(body.tools).toEqual([{ name: 'read_file' }])
     })
   })
@@ -280,7 +263,6 @@ describe('GET /api/sessions/:sessionId/view', () => {
         new URL('http://localhost/api/sessions/any/other'),
       )).rejects.toMatchObject({ statusCode: 404 })
 
-      // No action segment at all.
       await expect(routes.handleSessionViewApi(
         { method: 'GET', headers: {} },
         mockResponse(),

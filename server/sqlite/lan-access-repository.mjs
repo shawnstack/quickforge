@@ -2,13 +2,6 @@ import { createHash } from 'node:crypto'
 import { getSqliteStorage, runSharedSqliteQuickCheck } from './database.mjs'
 import { createRandomToken, safeHashEqual, sha256Base64Url } from '../utils/password-auth.mjs'
 
-// F11 LAN access storage: `lan_access_state` (single config row with a fixed
-// `singleton = 1` primary key, strict column mapping + `extra_json` for
-// opaque/unknown fields) and `lan_access_tokens` (independent token table with
-// PK token_id and a ≤100 cap enforced at write time, keeping the newest tokens
-// by insertion order — the same `slice(-100)` semantics as lan-access-store).
-// The snapshot digest algorithm is shared with the JSON cutover side so a JSON
-// import and its SQLite copy always hash identically.
 export const LAN_TOKEN_MAX_COUNT = 100
 export const DEFAULT_SESSION_TTL_HOURS = 12
 
@@ -21,9 +14,6 @@ const TOKEN_COLUMNS = `
   token_id, seq, token_hash, issued_at, expires_at, auth_version, remote_address, user_agent
 `
 
-// Fields modeled as config columns; anything else on the JSON config is
-// preserved verbatim in `extra_json` and restored on read/export (opaque
-// roundtrip). Token-level records use fixed columns only (same as share_tokens).
 const KNOWN_CONFIG_FIELDS = new Set([
   'enabled', 'passwordHash', 'passwordSalt', 'passwordVersion', 'authVersion',
   'sessionTtlHours', 'updatedAt', 'tokens',
@@ -156,9 +146,6 @@ function normalizeLanAccessToken(entry, configAuthVersion) {
   return {
     id: lanAccessTokenId(entry),
     tokenHash,
-    // Deterministic sentinel for records that omit issuedAt: the tokens table
-    // column is NOT NULL, so stored rows always carry a value (same rule as
-    // share_tokens so cutover/backup digests stay stable for legacy imports).
     issuedAt: optionalTimestamp(entry.issuedAt, 'token issuedAt') ?? '1970-01-01T00:00:00.000Z',
     expiresAt: optionalTimestamp(entry.expiresAt, 'token expiresAt'),
     authVersion: tokenAuthVersion,
@@ -382,9 +369,6 @@ export function createLanAccessRepository(storageHandle, { now = () => new Date(
         remoteAddress: normalizeLanAccessAddress(remoteAddress),
         userAgent: normalizeLanAccessText(userAgent, 300),
       }
-      // Prune expired tokens and keep only the newest 100 by insertion order
-      // (same `slice(-100)` semantics as the JSON store) in this same
-      // transaction along with the config update.
       database.prepare(`DELETE FROM lan_access_tokens WHERE expires_at IS NOT NULL AND expires_at <= ?`)
         .run(new Date(Date.now()).toISOString())
       const nextSeq = Number(database.prepare('SELECT COALESCE(MAX(seq), -1) AS seq FROM lan_access_tokens').get().seq) + 1
@@ -501,9 +485,6 @@ export function createLanAccessRepository(storageHandle, { now = () => new Date(
 
   function verifyIntegrity({ quickCheck = false, forceQuickCheck = false } = {}) {
     if (quickCheck) {
-      // Shared quick_check gate (process cache + marker cadence) — see
-      // runSharedSqliteQuickCheck in database.mjs; `forceQuickCheck` is the
-      // manual-maintenance escape hatch that always runs a real scan.
       runSharedSqliteQuickCheck(storage, { force: forceQuickCheck === true })
     }
     const row = currentConfigRow(storage)

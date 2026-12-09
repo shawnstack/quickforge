@@ -2,13 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { getSqliteStorage } from './sqlite/database.mjs'
 
-// Session-domain maintenance lock (extracted from the retired
-// session-state-cutover.mjs when the JSON→SQLite phase machine was removed):
-// restore/verify operations serialize across processes through the
-// `session_state_maintenance_lock` table (created by SQLite migration v6 and
-// kept by schema v11), with owner liveness, fencing tokens and a TTL renewed
-// by heartbeat while an operation runs.
-
 const DEFAULT_LOCK_TTL_MS = 60_000
 const DEFAULT_WAIT_TIMEOUT_MS = 65_000
 const maintenanceContext = new AsyncLocalStorage()

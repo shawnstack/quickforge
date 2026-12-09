@@ -13,9 +13,6 @@ import {
   DEFAULT_AI_MAX_RETRIES,
 } from '../../../server/ai-provider-options.mjs'
 
-// 这些路由接口的 HTTP 响应需要同步等模型跑完，测试锁定各自的 totalTimeoutMs 场景预算
-// （不沿用 20min 默认档），并顺带锁定 maxTokens/maxRetries 等关键参数防回归。
-
 const state = vi.hoisted(() => ({ workspaceRoot: '' }))
 const mocks = vi.hoisted(() => ({ streamSimple: vi.fn() }))
 
@@ -115,7 +112,6 @@ beforeAll(async () => {
   await writeFile(path.join(gitRepoRoot, 'tracked.txt'), 'one\n')
   await execFileAsync('git', ['add', '-A'], { cwd: gitRepoRoot })
   await execFileAsync('git', ['commit', '-m', 'init'], { cwd: gitRepoRoot })
-  // 二次修改并 stage，保证 generate-commit-message 有 staged 变更可总结
   await writeFile(path.join(gitRepoRoot, 'tracked.txt'), 'two\n')
   await execFileAsync('git', ['add', '-A'], { cwd: gitRepoRoot })
   state.workspaceRoot = gitRepoRoot

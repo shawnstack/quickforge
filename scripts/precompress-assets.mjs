@@ -1,15 +1,3 @@
-/**
- * Emit `.br` / `.gz` siblings for the build output.
- *
- * The local server serves static assets without a reverse proxy, so first
- * paint used to ship the entire JS/CSS payload uncompressed. Compressing at
- * build time keeps request handling CPU-free and makes the compressed bytes
- * immutable along with their source asset.
- *
- * Only text-like files are compressed; binary assets (images/fonts) are already
- * compressed. Files smaller than `MIN_BYTES` are skipped because the framing
- * overhead outweighs the gain.
- */
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,8 +24,6 @@ async function emitCompressed(filePath, source) {
   const [br, gz] = await Promise.all([
     brotli(source, {
       params: {
-        // Quality 9 keeps build time reasonable on this asset graph while
-        // staying close to the maximum ratio.
         [constants.BROTLI_PARAM_QUALITY]: 9,
       },
     }),

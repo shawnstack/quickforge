@@ -1,5 +1,3 @@
-// npm and the detached server are in-process event mocks inside a preloaded
-// Node child. No PATH shim, shell, npm install or actual server is executed.
 import { describe, expect, it } from 'vitest'
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'

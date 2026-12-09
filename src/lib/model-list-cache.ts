@@ -66,7 +66,6 @@ export function clearModelListCache() {
   }
 }
 
-// 跨标签页同步：其它标签页写入或清除缓存时，丢弃本页内存副本
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY) memoryCache = null

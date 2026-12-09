@@ -19,19 +19,12 @@ export function handleAutoCompactCompleted(core: ServerAgentCore, event: Record<
 }
 
 export function handleAutoCompactState(core: ServerAgentCore, event: Record<string, unknown>): boolean {
-  // Authoritative in-flight phase (see COMPACTION_NOTICE_PHASES on the
-  // server). Adopting it here — rather than deriving the row from
-  // approval/completion events — is what makes the notice impossible to
-  // desync: every server enter/exit publishes the complete state, and
-  // `null` unambiguously means "nothing running".
   const noticeEvent = event as { compactionNotice?: ServerAgentCompactionNotice | null }
   core.state.compactionNotice = noticeEvent.compactionNotice ?? null
   return true
 }
 
 export function handlePersistDegraded(core: ServerAgentCore, event: Record<string, unknown>): boolean {
-  // Authoritative persist was skipped after CAS conflicts (or recovered).
-  // Update the flag and forward so the panel can show/hide the warning.
   const degradedEvent = event as { persistDegraded?: unknown }
   core.state.persistDegraded = degradedEvent.persistDegraded === true ? true : undefined
   return true

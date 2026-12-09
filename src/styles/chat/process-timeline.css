@@ -1,6 +1,3 @@
-/* Restore plain readable text when motion is reduced: no static gradient
-   running state is left behind. 放在流光规则之后，同特异性下按顺序覆盖；父级不再
-   有 text-clip，detail 及其内层必须一起回到实色，否则透明文字直接消失。 */
 @media (prefers-reduced-motion: reduce) {
   .quickforge-tool-running-sweep {
     background-color: transparent;
@@ -36,8 +33,6 @@
   color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
 }
 
-/* 两个等价视图绝对铺满容器：text 切换时对视图做 translateY(±100%) 纵向滚动（旧文滚出、
-   新文滚入），非当前视图由控制器置 visibility:hidden。 */
 .quickforge-subagent-marquee .quickforge-marquee-view {
   position: absolute;
   inset: 0;
@@ -109,21 +104,6 @@
   outline-offset: 2px;
 }
 
-/* 「接管失败必须可见」（fail-visible，勿破坏）：思考 header 的可见性完全交给装饰层接管
- * （decorateProcessThinkingBlocks 给过程组内的 header 补 .quickforge-process-thinking-header），
- * 这里不设任何 display:none 兜底。
- *
- * 历史教训（R9/R11 的面板级隐藏、R11 的 `.qf-chat-panel .quickforge-process-body
- * .qf-thinking-block > .thinking-header:not(.quickforge-process-thinking-header)` 过程组级隐藏）
- * 都建立在「装饰层一定会接管」这一假设上，而接管曾因 chevron 识别不到（React header 的
- * 子级就是 <svg> 本体，既非 HTMLElement 也 querySelector 不到自身）而静默 return，
- * 于是被隐藏的原生头永远不会被接管 —— 整块思考永久消失（R10 起默认折叠只渲染 header）。
- * 所以：宁可让未接管的原生头显示一行 React 原生「Thinking...」，也不要静默隐藏。
- * 隐藏规则一旦回流，就会把「接管失败」重新变成「思考消失」这种无声故障。 */
-
-/* 未接管的自带 header 的兜底观感（面板外如 Subagent 运行详情，以及面板内装饰层未接管的
- * 原生 header）：文字弱化、悬停回暖，chevron 仅在悬停/聚焦时浮现——写法对齐装饰层接管版，
- * :not(.quickforge-process-thinking-header) 保证不影响已接管的 header。 */
 .qf-thinking-block > .thinking-header:not(.quickforge-process-thinking-header) {
   color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
   transition: color 160ms ease;
@@ -149,11 +129,6 @@
   transition-delay: 0s;
 }
 
-/* 接管后的思考行跟随「消息字号」基准（×0.875），与工具行（3439 起）同一表达式，
- * 避免两套字号体系在设置分开调整时漂移；默认 R=M=13px 下 = 11.375px，与原 0.875rem
- * 数值相同（零视觉回归）。装饰层已把 header className 重置为
- * `thinking-header quickforge-process-thinking-header`，无 text-sm 等 utility 竞争，
- * 且本规则 unlayered（优先于 @layer utilities），故不再需要 !important。 */
 .quickforge-process-body .qf-thinking-block > .quickforge-process-thinking-header {
   display: flex;
   width: 100%;
@@ -204,12 +179,6 @@
   white-space: nowrap;
 }
 
-/* 思考过程流式态（被过程组接管）：与 `.quickforge-tool-running-sweep` 同一套
-   文字流光配方。这里不依赖 class —— 接管会把 label 的 class 整体重写为
-   `quickforge-process-thinking-label`（process-folding.ts），React 原本挂在
-   label 上的 `animate-shimmer` 等流光类会被抹掉，只有 data 属性能活过接管。
-   底色兜底同工具流光：渐变只覆盖 200% 幅面的一部分，端点相位会让整段文字
-   短暂不可见，两端颜色与底色一致所以无接缝。 */
 .quickforge-process-thinking-label[data-quickforge-thinking-streaming='true'] {
   background-color: var(--muted-foreground);
   background-image: linear-gradient(
@@ -258,14 +227,6 @@
   transition-delay: 0s;
 }
 
-/* 思考行「尾行提示」（header 第四槽位，装饰层 process-folding.ts 接管时追加的
- * quickforge-tool-marquee 元素）：该思考段仍在流式增长且思考块收起时显示最新一行
- * 完整思考文字；思考过程一结束（不再是 content 末块 / 整轮结束）或展开时整体淡出
- * （保留占位，只动 opacity/visibility，不触发布局）。进入用 --quickforge-dur-base、
- * 退出用更快的 --quickforge-dur-exit，
- * 缓动 --quickforge-ease-out；淡入淡出切换（hint-in）也走 base 时长。
- * 溢出滚动复用 quickforge-tool-marquee：滚动/滚入时序由 ToolMarqueeController 承担，
- * 与 tool-running sweep / shimmer 同属长循环豁免时长刻度，不进 duration token 体系。 */
 .quickforge-process-thinking-hint {
   display: inline-flex;
   flex: 1 1 auto;
@@ -273,9 +234,6 @@
   position: relative;
   align-items: center;
   overflow: hidden;
-  /* header 是 <button>，UA 把 text-align 定为 center 并向下继承：静态度省略文本、
-     行切换纵向滚入的 static 视图都会居中显示。思考文字必须从左边开始（与工具行
-     一致的阅读起点），滚动视图 .quickforge-marquee-moving 本就绝对定位在 left:0。 */
   text-align: left;
   white-space: nowrap;
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
@@ -298,7 +256,6 @@
     visibility 0s linear 0s;
 }
 
-/* 行切换的进入动画由装饰层移除/重加该类重触发（见 process-folding.ts）。 */
 .quickforge-process-thinking-hint-in {
   animation: quickforge-thinking-hint-in var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
@@ -309,8 +266,6 @@
   }
 }
 
-/* 跑马灯双视图（QuickForgeToolMarquee 注入）：结构/度量与 subagent 跑马灯一致
- * （.quickforge-subagent-marquee），按 hint 上下文取更小字号（消息字号 ×0.75）。 */
 .quickforge-process-thinking-hint .quickforge-marquee-view {
   position: absolute;
   inset: 0;
@@ -335,7 +290,6 @@
   pointer-events: none;
 }
 
-/* reduced-motion：淡入淡出瞬时（跑马灯由控制器自身降级为静态，见 tool-marquee.ts）。 */
 @media (prefers-reduced-motion: reduce) {
   .quickforge-process-thinking-hint,
   .quickforge-process-thinking-hint-visible,
@@ -345,10 +299,6 @@
   }
 }
 
-/* 工具行压平（React 结构迁移后卡框类在 .qf-tool-message 根上，不再有内层卡 div）：
- * 摘要行工具（local / MCP / subagent）的渲染器以 isCustom 输出，根本身无卡框——
- * 等价于旧版 `> div:first-child` 重置后的扁平无边框行；无渲染器的兜底工具卡在
- * 面板内保留卡片外观，仅在被过程折叠组收进 .quickforge-process-body 时压平。 */
 .quickforge-process-body .qf-tool-message {
   padding: 0 !important;
   border: 0 !important;
@@ -358,8 +308,6 @@
   color: inherit;
 }
 
-/* 压平连带清除兜底卡内部的 pre 卡框（border / p-2 / bg-muted），否则压平后的
- * 组里会浮出无外框的灰色代码块；渲染器自己的代码块在 details 展开区内，不受影响。 */
 .quickforge-process-body .qf-tool-message > .space-y-2 pre {
   padding: 0 !important;
   border: 0 !important;
@@ -367,10 +315,6 @@
   background: transparent !important;
 }
 
-/* 工具摘要行统一行高（R9）：不再按元素类型区分——details>summary、subagent 的
- * button 与兜底卡的首行 div 都挂 .quickforge-tool-summary，
- * 面板内（组内 + 组外）统一 1.625rem，与过程思考头行对齐；面板外（运行详情
- * 等）维持内容自适应。 */
 .qf-chat-panel .quickforge-tool-summary {
   box-sizing: border-box;
   min-height: 1.625rem;
@@ -419,8 +363,6 @@ details:focus-within > .quickforge-tool-summary .quickforge-tool-meta-hover {
   line-height: 1.6;
 }
 
-/* 收起态（退出）：grid 行 track 塌到 0fr，visibility 延迟到收起完成后再隐藏
-   （0fr 区内的按钮不可被 Tab 聚焦）；退出比展开快（DESIGN_LANGUAGE）。 */
 .quickforge-process-stage[data-expanded="false"] > .quickforge-process-stage-body {
   grid-template-rows: 0fr;
   visibility: hidden;
@@ -437,7 +379,6 @@ details:focus-within > .quickforge-tool-summary .quickforge-tool-meta-hover {
     visibility 0s linear var(--quickforge-dur-exit);
 }
 
-/* 收起态下 inner 随高度一起淡出，同样用更快的退出时长。 */
 .quickforge-process-stage[data-expanded="false"] > .quickforge-process-stage-body > .quickforge-process-body-inner,
 .quickforge-process-group[data-expanded="false"] > .quickforge-process-body > .quickforge-process-body-inner {
   opacity: 0;
@@ -455,4 +396,3 @@ details:focus-within > .quickforge-tool-summary .quickforge-tool-meta-hover {
 .qf-assistant-message :is(.qf-thinking-block, .qf-tool-message, .qf-markdown-block)[data-quickforge-process-folded="true"]:not([data-quickforge-process-final-summary="true"]):not(.quickforge-process-body :is(.qf-thinking-block, .qf-tool-message, .qf-markdown-block)) {
   display: none !important;
 }
-

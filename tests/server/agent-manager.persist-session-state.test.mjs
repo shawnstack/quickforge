@@ -44,16 +44,7 @@ vi.mock('../../server/plugins/registry.mjs', () => ({
   isPluginToolName: vi.fn(() => false),
 }))
 
-// Fault injection for saveSessionStatePair: while `remaining` > 0 every save
-// throws a SESSION_STATE_CONFLICT so the CAS merge-retry loop in agent-manager
-// can be driven to exhaustion deterministically.
 const saveConflictFault = vi.hoisted(() => ({ remaining: 0 }))
-// vi.resetModules() clears the module registry but NOT factory mocks: a plain
-// `{ ...actual }` spread captured on first load would keep binding the first
-// test's (already closed) SQLite storage handle for every later test. The
-// production session-state paths that read buckets via storage() would then
-// see a closed handle, so delegate every property lookup to the CURRENT
-// actual instance, refreshed by each beforeEach below.
 const sessionStateActual = vi.hoisted(() => ({ module: null }))
 vi.mock('../../server/session-state-service.mjs', async (importActual) => {
   const actual = await importActual()
@@ -67,8 +58,6 @@ vi.mock('../../server/session-state-service.mjs', async (importActual) => {
     }
     return sessionStateActual.module.saveSessionStatePair(...args)
   }
-  // Own enumerable getters (one per actual export) keep named imports valid
-  // while delegating every access to the CURRENT actual instance.
   const delegated = {}
   for (const key of Object.keys(actual)) {
     Object.defineProperty(delegated, key, {
@@ -104,8 +93,6 @@ describe('agent persist in authoritative session state', () => {
     process.env.QUICKFORGE_DATA_DIR = path.join(tmpDir, 'data')
     await mkdir(path.join(tmpDir, 'workspace'))
     vi.resetModules()
-    // Rebind the mocked session-state-service to this test's fresh module
-    // instance (see the comment above the vi.mock factory).
     sessionStateActual.module = await vi.importActual('../../server/session-state-service.mjs')
 
     const { initializeSqliteStorage } = await import('../../server/sqlite/database.mjs')
@@ -113,8 +100,6 @@ describe('agent persist in authoritative session state', () => {
     const { configureSessionStateService } = await import('../../server/session-state-service.mjs')
     database = await initializeSqliteStorage({ databasePath: path.join(tmpDir, 'state.sqlite3') })
     repository = createSessionStateRepository(database)
-    // Storage v2: SQLite is authoritative by construction; only the
-    // repository override remains testable (json/mirror/phase are ignored).
     configureSessionStateService({ repository })
 
     const { setDefaultWorkspaceRoot } = await import('../../server/project-config.mjs')
@@ -128,9 +113,6 @@ describe('agent persist in authoritative session state', () => {
     configureSessionStateService({ repository: null })
     const { closeSqliteStorage } = await import('../../server/sqlite/database.mjs')
     await closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -154,9 +136,6 @@ describe('agent persist in authoritative session state', () => {
       await agentManager.persistSessionState(session)
       const record = repository.findBySessionId(sessionId)
       expect(record).not.toBeNull()
-      // Storage v2: bodies never store the messages array inline (rows are
-      // authoritative in session_messages); the reassembled read view keeps
-      // the full body shape callers expect.
       expect(record.state).toMatchObject({ id: sessionId, title: 'Agent title' })
       expect(record.state).not.toHaveProperty('messages')
       const { readSessionStateValue } = await import('../../server/session-state-service.mjs')
@@ -227,8 +206,6 @@ describe('agent persist in authoritative session state', () => {
   })
 
   it('continues from an earlier turn when fromSeq is given instead of trimming to the last user message', async () => {
-    // 两轮完整对话。重试第一轮：客户端把那一轮用户消息的绝对 seq 发过来，
-    // 服务端必须截在**那一轮**，而不是默认的最后一条用户消息。
     const sessionId = 'cold-continue-from-seq'
     const messages = [
       { role: 'user', content: 'first question' },
@@ -242,7 +219,6 @@ describe('agent persist in authoritative session state', () => {
         .toEqual({ sessionId, status: 'running' })
       const restored = await agentManager.restoreAgent(sessionId)
       const next = restored.agent.state.messages
-      // 只剩第一轮的用户消息：第二轮整轮被裁掉，重新生成从第一轮开始。
       expect(next).toEqual([messages[0]])
       expect(restored.agent.continue).toHaveBeenCalledTimes(1)
     } finally {
@@ -260,7 +236,6 @@ describe('agent persist in authoritative session state', () => {
     ]
     await evictSession(sessionId, { messages })
     try {
-      // seq 1 是第一条回答：往前找到本轮开头的用户消息 = seq 0。
       await agentManager.continueSession(sessionId, null, null, { fromSeq: 1 })
       const restored = await agentManager.restoreAgent(sessionId)
       expect(restored.agent.state.messages).toEqual([messages[0]])
@@ -279,7 +254,6 @@ describe('agent persist in authoritative session state', () => {
     ]
     await evictSession(sessionId, { messages })
     try {
-      // 越界 / 非法的 fromSeq 不该让重试失败：退回默认行为（截到最后一条用户消息）。
       await agentManager.continueSession(sessionId, null, null, { fromSeq: 999 })
       const restored = await agentManager.restoreAgent(sessionId)
       expect(restored.agent.state.messages).toEqual([messages[0], messages[1], messages[2]])
@@ -291,7 +265,6 @@ describe('agent persist in authoritative session state', () => {
   it.each([[7, 7, true], [3, 2, false]])('rolls back cold compacted history at %s', async (index, count, keepCompaction) => {
     const sessionId = 'cold-rollback'
     const base = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `message-${i}` }))
-    // 方案 B：压缩点是一条真实消息，restore 不再需要迁移插入。
     const summary = {
       role: 'user',
       content: [{ type: 'text', text: '<compact_summary>\nsummary\n</compact_summary>' }],
@@ -304,7 +277,6 @@ describe('agent persist in authoritative session state', () => {
       expect(result.rollbackIndex).toBe(count)
       expect(result.session.messages).toEqual(messages.slice(0, count))
       const restored = await agentManager.restoreAgent(sessionId)
-      // 派生下标 = 压缩消息下标 + 1（方案 B 下位置由消息给出）。
       if (keepCompaction) expect(restored.contextCompaction.compactedUpToIndex).toBe(5)
       else expect(restored.contextCompaction).toBeNull()
       expect(restored.agent.continue).not.toHaveBeenCalled()
@@ -445,9 +417,6 @@ describe('agent persist in authoritative session state', () => {
     await agentManager.persistSessionState(session)
     await agentManager.destroyAgent(sessionId)
 
-    // Concurrent route handlers (POST /restore, GET /state, GET /messages,
-    // SSE) restore the same session in parallel; they must share one
-    // in-flight restore instead of building racing agent instances.
     const [a, b, c] = await Promise.all([
       agentManager.restoreAgent(sessionId),
       agentManager.restoreAgent(sessionId),
@@ -459,7 +428,6 @@ describe('agent persist in authoritative session state', () => {
       expect(a.sessionId).toBe(sessionId)
       expect(await agentManager.restoreAgent(sessionId)).toBe(a)
 
-      // A failed restore must not leave a cached promise behind.
       const missing = await Promise.all([
         agentManager.restoreAgent('agent-not-persisted'),
         agentManager.restoreAgent('agent-not-persisted'),
@@ -486,9 +454,6 @@ describe('agent persist in authoritative session state', () => {
     const registryMock = await import('../../server/mcp/registry.mjs')
     registryMock.createMcpToolDefinitions.mockClear()
 
-    // The restore critical path (POST /restore, GET /state fallback, SSE)
-    // must not block on MCP (re)connects: it takes the current snapshot
-    // (waitForConnections:false) and converges via the background refresh.
     const restored = await agentManager.restoreAgent(sessionId)
     try {
       expect(restored).not.toBeNull()
@@ -513,13 +478,10 @@ describe('agent persist in authoritative session state', () => {
     try {
       await agentManager.persistSessionState(session)
       const first = repository.findBySessionId(sessionId)
-      // Sidebar pin: a concurrent metadata-only update bumps the revision.
       const { saveSessionMetadata } = await import('../../server/session-state-service.mjs')
       await saveSessionMetadata(sessionId, { pinnedAt: PINNED_AT })
       expect(repository.findBySessionId(sessionId).revision).toBe(first.revision + 1)
 
-      // The run appends messages and persists again: revision CAS must merge
-      // the storage-owned pin and retry instead of dropping the whole persist.
       session.agent.state.messages.push({ role: 'assistant', content: 'done', timestamp: '2026-01-02T00:00:00.000Z' })
       await agentManager.persistSessionState(session)
       const after = repository.findBySessionId(sessionId)
@@ -551,7 +513,6 @@ describe('agent persist in authoritative session state', () => {
     try {
       await agentManager.persistSessionState(session)
       const first = repository.findBySessionId(sessionId)
-      // Another writer changed agent-owned fields (messages) concurrently.
       repository.save({
         ...first,
         state: { ...first.state, messages: [{ role: 'user', content: 'external write' }] },
@@ -605,14 +566,11 @@ describe('agent persist in authoritative session state', () => {
       await agentManager.persistSessionState(session)
       const { saveSessionMetadata } = await import('../../server/session-state-service.mjs')
       await saveSessionMetadata(sessionId, { archivedAt: '2026-02-01T00:00:00.000Z' })
-      // Unknown state fields adopted from storage (e.g. written by a plugin or
-      // carried over from a previous cutover) must survive the agent's rebuild.
       const withArchive = repository.findBySessionId(sessionId)
       repository.save({
         ...withArchive,
         state: { ...withArchive.state, storageUnknown: { keep: true } },
       }, { expectedRevision: withArchive.revision })
-      // The session acknowledges the adopted baseline before persisting again.
       session.persistedStorageRevision = repository.findBySessionId(sessionId).revision
 
       session.agent.state.messages.push({ role: 'assistant', content: 'second', timestamp: '2026-01-04T00:00:00.000Z' })
@@ -660,8 +618,6 @@ describe('agent persist in authoritative session state', () => {
       expect(session.persistedMessageCount).toBe(210)
       expect(session.persistedTailDigest).toMatch(/^[0-9a-f]{64}$/)
 
-      // Incremental append: the agent adds 5 tail messages; the save must route
-      // through the append plan and keep the stored rows in sync.
       for (let index = 210; index < 215; index += 1) {
         session.agent.state.messages.push({ role: 'user', content: `tail${index}`, timestamp: `2026-01-02T00:00:00.${String(index).padStart(3, '0')}Z` })
       }
@@ -721,8 +677,6 @@ describe('agent persist in authoritative session state', () => {
       expect(session.persistDegraded).toBeNull()
       expect(agentManager.getSessionState(sessionId).persistDegraded).toBeUndefined()
 
-      // Every save conflicts with an unchanged body, so the merge-retry loop
-      // adopts the fresh baseline and retries until the attempt budget runs out.
       saveConflictFault.remaining = 10
       session.agent.state.messages.push({ role: 'assistant', content: 'at risk', timestamp: '2026-01-05T00:00:00.000Z' })
       await agentManager.persistSessionState(session)
@@ -732,7 +686,6 @@ describe('agent persist in authoritative session state', () => {
       expect(agentManager.getSessionState(sessionId).persistDegraded).toBe(true)
       expect(agentManager.getSessionStatus(sessionId).persistDegraded).toBe(true)
 
-      // A later successful persist clears the degradation marker everywhere.
       saveConflictFault.remaining = 0
       session.agent.state.messages.push({ role: 'user', content: 'recovered', timestamp: '2026-01-06T00:00:00.000Z' })
       await agentManager.persistSessionState(session)
@@ -795,19 +748,12 @@ describe('agent persist in authoritative session state', () => {
     })
 
     try {
-      // Written by createAgent itself — no follow-up message or explicit
-      // persistSessionState call. This is what makes the fork appear in the
-      // sidebar right away.
       const record = repository.findBySessionId(sessionId)
       expect(record).not.toBeNull()
       expect(record.metadata).toMatchObject({ id: sessionId, title: '[fork] source question', messageCount: 2 })
 
-      // Seeded messages carry the source conversation's old timestamps; the
-      // session's own updated time must still be "now", otherwise the fork
-      // sorts below the conversation it branched from.
       expect(new Date(record.metadata.lastModified).getTime()).toBeGreaterThan(Date.parse(sourceTimestamp))
       expect(record.state.createdAt).toBe(session.createdAt)
-      // Creation must not consume a stateVersion: no event was emitted.
       expect(record.metadata.stateVersion).toBe(0)
     } finally {
       await agentManager.destroyAgent(sessionId)
@@ -846,8 +792,6 @@ describe('agent persist in authoritative session state', () => {
 
     try {
       const after = repository.findBySessionId(sessionId)
-      // Same revision proves the restore path did not re-enter the create-time
-      // seed write (which would bump the row on every open).
       expect(after.revision).toBe(before.revision)
       expect(restored.sessionCreatedEmitted).toBe(true)
     } finally {
@@ -872,17 +816,12 @@ describe('agent persist in authoritative session state', () => {
     try {
       await agentManager.persistSessionState(session)
       const first = repository.findBySessionId(sessionId)
-      // Another writer (e.g. share-store rollback or a second agent process)
-      // appends a message: the split body is UNCHANGED, so only the row-level
-      // message comparison can detect the conflict.
       repository.appendMessages(first, [{ role: 'user', content: 'external append', timestamp: '2026-01-03T00:00:00.000Z' }], { expectedRevision: first.revision })
 
       session.agent.state.messages.push({ role: 'assistant', content: 'agent message', timestamp: '2026-01-04T00:00:00.000Z' })
       await agentManager.persistSessionState(session)
 
       const after = repository.findBySessionId(sessionId)
-      // The other writer's append must survive; the agent must not clobber it —
-      // the row revision stays the one the external append produced.
       expect(after.revision).toBe(first.revision + 1)
       expect(repository.messageCount({ scope: 'global', sessionId })).toBe(211)
       const stored = repository.readMessagesPage({ scope: 'global', sessionId, limit: 5000 })

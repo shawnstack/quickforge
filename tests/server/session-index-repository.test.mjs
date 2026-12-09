@@ -99,8 +99,6 @@ describe('session index repository (read-only query layer over sessions)', () =>
 
   it('filters scopes/archive/pinned/message_count and preserves legacy sorting/NULL placement', () => {
     seed(stateRepository, 'global-null', { lastModified: undefined, messages: [{ role: 'user', content: 'x' }] })
-    // A session whose metadata carries no lastModified: json_extract yields
-    // NULL, which sorts last under DESC (matching the retired index column).
     database.prepare("UPDATE sessions SET meta_json = json_remove(meta_json, '$.lastModified'), updated_at_ms = updated_at_ms + 1, revision = revision WHERE session_id = 'global-null'").run()
     seed(stateRepository, 'global-zero', { slot: 1, messages: [] })
     seed(stateRepository, 'global-normal', { slot: 2, lastModified: '2026-08-04T00:00:00.000Z' })
@@ -139,9 +137,6 @@ describe('session index repository (read-only query layer over sessions)', () =>
 
   it('detects aggregate duplicates and complete sort ties, scoped duplicates stay eligible', () => {
     seed(stateRepository, 'same', { slot: 1 })
-    // Cross-bucket duplicate ids are blocked by the service write path, but
-    // historical rows (or direct SQL) can still carry them; the analysis
-    // guards pagination against them.
     const row = database.prepare("SELECT body_json, meta_json, created_at, updated_at, message_count, state_version, revision, updated_at_ms FROM sessions WHERE session_id = 'same'").get()
     database.prepare(`INSERT INTO sessions (
       scope, project_id, session_id, title, created_at, updated_at, message_count, state_version,
@@ -155,7 +150,6 @@ describe('session index repository (read-only query layer over sessions)', () =>
   })
 
   it('sorts by metadata lastModified (not the wall-clock updated_at)', () => {
-    // Backdated session: metadata.lastModified is old while updated_at is now.
     seed(stateRepository, 'backdated', { lastModified: '2020-01-01T00:00:00.000Z' })
     seed(stateRepository, 'fresh', { lastModified: '2026-08-05T00:00:00.000Z' })
     expect(repository.listPage(query({ scopeMode: 'global' })).values.map((value) => value.id)).toEqual(['fresh', 'backdated'])

@@ -1,7 +1,5 @@
-/** bot 会话 id 的约定前缀：`server/bot-session.mjs` 生成 `bot-<bot.id>-<uuid8>`。 */
 const BOT_SESSION_ID_PREFIX = 'bot-'
 
-/** 只要够用的形状：`BotSummary` / `botShell.bots` 都满足。 */
 export type BotSessionLike = { sessionId?: string | null }
 
 /**
@@ -20,7 +18,6 @@ export function isBotSession(sessionId: string, bots: readonly BotSessionLike[])
   return sessionId.startsWith(BOT_SESSION_ID_PREFIX)
 }
 
-/** 只取用得到的 store 形状（真实 `useUIStore` 满足，测试里可以塞假对象）。 */
 export type SidebarModeStore = {
   getState: () => { botMode: boolean; setBotMode: (value: boolean) => void }
 }

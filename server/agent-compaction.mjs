@@ -1,7 +1,3 @@
-// agent-manager 模块拆分（agent-manager-module-split）：会话压缩/摘要/清空业务
-// （/summary、/compact、/clear）从 agent-manager.mjs 逐字符搬移至此；
-// agent-manager.mjs 继续作为 facade，公共行为与注释语义保持不变。
-
 import { randomUUID } from 'node:crypto'
 import {
   assistantTextMessage,
@@ -29,8 +25,6 @@ import {
   setCompactionNotice,
 } from './auto-compaction.mjs'
 import { generateAiTitle } from './session-utils.mjs'
-// createAgent/persistSession/resetIdleTimer 属会话生命周期编排，仍由 agent-manager.mjs
-// 提供（函数作用域引用，ESM live binding 安全）。
 import { createAgent, resetIdleTimer } from './agent-manager.mjs'
 import { persistSession } from './agent-persistence.mjs'
 import { findBotBySessionId, isBotOwnedSessionId } from './bots.mjs'
@@ -39,9 +33,6 @@ export function resetSessionCompaction(session) {
   session.contextCompaction = null
   session.lastTransformedContextMessages = null
   session.autoCompacting = false
-  // A rolled-back / cleared session must not keep a notice about history that no
-  // longer exists. The projection is emitted so an attached client drops the row
-  // immediately instead of waiting for the next run to overwrite it.
   clearCompactionNotice(session, emitSessionEvent)
 }
 
@@ -227,7 +218,6 @@ export async function compactSessionNow(session, { usage: usageHint, reason = 'a
   session.agent.state.errorMessage = undefined
   emitSessionEvent(session, { type: 'agent_start' })
 
-  // 与 /compact、自动压缩同一套投影：进行中发布「正在整理上下文」，finally 清除。
   setCompactionNotice(session, {
     phase: COMPACTION_NOTICE_PHASES.SUMMARIZING,
     usage,
@@ -322,11 +312,6 @@ export async function compactSession(session, initialUserMessage, compactOptions
     const messages = session.agent.state.messages.slice()
     const settings = await readAutoCompactSettings().catch(() => DEFAULT_AUTO_COMPACT_SETTINGS)
     const usage = getSessionContextUsage(session)
-    // 手动压缩同样要等一次完整的摘要调用。自动压缩（maybeAutoCompactSession）
-    // 进入时发布这条提示、所有退出路径清除；这里照同一套投影发布，前端才会
-    // 显示「正在整理上下文」。早退分支（正在生成 / 参数不支持）是即时回执，
-    // 不发 agent_start，也不发布提示。finally 负责清除，成功 / 跳过 / 抛错
-    // 三条路径都走它，且不改各路径原有的 message_end / agent_end / error 顺序。
     setCompactionNotice(session, {
       phase: COMPACTION_NOTICE_PHASES.SUMMARIZING,
       usage,
@@ -400,10 +385,6 @@ export async function clearSession(session) {
   session.status = 'idle'
   session.startedAt = null
   session.finishedAt = new Date().toISOString()
-  // bot 会话（`bot-<id>-<rand>`）的标题就是 bot 的名字，也是它在侧栏上的身份：
-  // /clear 只清聊天记录，标题要回到 bot 名的权威值——否则下一条心跳指令会被当成标题
-  // 生成出来，侧栏那个名字就变成指令原文了。查不到记录（存储抖动、记录已删）时保留现状，
-  // 顺带保证「清空」这件事本身不会因为查不到 bot 而失败。
   if (isBotOwnedSessionId(session.sessionId)) {
     const bot = await findBotBySessionId(session.sessionId).catch(() => null)
     if (bot?.name) {
@@ -414,7 +395,6 @@ export async function clearSession(session) {
     session.title = 'New chat'
     session.titleSource = 'default'
   }
-  // 标题来源变了也要作废在途的标题生成，否则清空后可能被更早开始的那次生成覆盖。
   session.titleGenerationId += 1
   session.agent.state.isStreaming = false
   session.agent.state.streamingMessage = undefined

@@ -47,7 +47,6 @@ describe('extractLatestTodoWriteSnapshot', () => {
     ])
 
     expect(first?.key).toBe('quickforge:first')
-    // Same content, different key: the renderer needs this to tell rounds apart.
     expect(second?.key).toBe('quickforge:second')
     expect(second?.snapshot).toEqual(first?.snapshot)
   })
@@ -65,10 +64,8 @@ describe('shouldRetireTodoSummary', () => {
 
   it('retires a fully completed list once the agent is idle', () => {
     expect(shouldRetireTodoSummary({ todos: done, idle: true })).toBe(true)
-    // Still streaming: the round is not over, however many items are done.
     expect(shouldRetireTodoSummary({ todos: done, idle: false })).toBe(false)
     expect(shouldRetireTodoSummary({ todos: unfinished, idle: true })).toBe(false)
-    // An empty list is "cleared", not "finished".
     expect(shouldRetireTodoSummary({ todos: [], idle: true })).toBe(false)
   })
 })
@@ -90,8 +87,6 @@ describe('TodoWrite pill and hover popover', () => {
   })
 
   function render(messages: TodoWriteMessage[], options: { idle?: boolean } = {}) {
-    // The component receives the pre-resolved snapshot (the surface derives it
-    // once per agent snapshot and caches it by message-array identity).
     const snapshot = readLatestTodoWriteSnapshot(messages)
     act(() => {
       root.render(createElement(TodoWriteSummary, { snapshot, idle: options.idle ?? false }))
@@ -132,8 +127,6 @@ describe('TodoWrite pill and hover popover', () => {
       'quickforge-todo-summary-toggle',
       'quickforge-todo-summary-popover',
     ])
-    // The pill carries the ring and the tally; the heading, the stats sentence,
-    // the "updated" marker and the chevron are gone for good.
     expect(Array.from(pill()!.children).map((child) => child.className)).toEqual([
       'quickforge-todo-summary-ring',
       'quickforge-todo-summary-count',
@@ -148,7 +141,6 @@ describe('TodoWrite pill and hover popover', () => {
     expect(pill()!.getAttribute('aria-expanded')).toBe('false')
     expect(pill()!.getAttribute('aria-controls')).toBe(popover()!.id)
     expect(summary()!.dataset.expanded).toBe('false')
-    // Closed, not unmounted: the collapse is a CSS transition.
     expect(popover()!.dataset.open).toBe('false')
     expect(items()).toHaveLength(2)
   })
@@ -164,7 +156,6 @@ describe('TodoWrite pill and hover popover', () => {
     expect(container.querySelector('.quickforge-todo-summary-updated')).toBeNull()
     expect(container.querySelector('.quickforge-todo-summary-status-label')!.className).toBe('quickforge-todo-summary-status-label')
 
-    // Every row is icon + (visually hidden) status + task text.
     expect(items().map((item) => Array.from(item.children).map((child) => child.className))).toEqual([
       ['quickforge-todo-summary-status-icon', 'quickforge-todo-summary-status-label', 'quickforge-todo-summary-content'],
       ['quickforge-todo-summary-status-icon', 'quickforge-todo-summary-status-label', 'quickforge-todo-summary-content'],
@@ -173,8 +164,6 @@ describe('TodoWrite pill and hover popover', () => {
     expect(items().map((item) => item.querySelector('.quickforge-todo-summary-content')!.textContent)).toEqual([
       'Done', 'Running', 'Queued',
     ])
-    // The status word stays available to screen readers only: the glyph is the
-    // single visual status signal.
     expect(items()[1].querySelector('.quickforge-todo-summary-status-label')!.textContent).toBe('todoWriteStatusInProgress')
   })
 
@@ -183,11 +172,7 @@ describe('TodoWrite pill and hover popover', () => {
 
     const glyphs = items().map((item) => item.querySelector('.quickforge-todo-summary-status-icon svg')!)
     expect(glyphs).toHaveLength(3)
-    // completed uses a mask to knock the check out of the filled circle.
     expect(glyphs[0].querySelector('mask')).not.toBeNull()
-    // in_progress is a dimmed track plus a spinning quarter arc: the arc lives in
-    // its own group so only it rotates (a spinning whole glyph reads as a blank
-    // circle at this size).
     expect(glyphs[1].querySelector('.quickforge-todo-spin-track')).not.toBeNull()
     expect(glyphs[1].querySelector('.quickforge-todo-spin-arc path')).not.toBeNull()
     expect(glyphs[2].querySelector('mask')).toBeNull()
@@ -219,8 +204,6 @@ describe('TodoWrite pill and hover popover', () => {
       expect(pill()!.getAttribute('aria-expanded')).toBe('true')
 
       pointer('pointerout', trigger()!)
-      // A short grace before the collapse, so a pointer clipping the edge for a
-      // frame does not flicker the list.
       expect(popover()!.dataset.open).toBe('true')
       act(() => { vi.advanceTimersByTime(120) })
       expect(popover()!.dataset.open).toBe('false')
@@ -233,8 +216,6 @@ describe('TodoWrite pill and hover popover', () => {
   it('ignores the hover-latched state for touch pointers', () => {
     render([quickForgeResult([todo('One', 'in_progress')])])
 
-    // Touch taps also emit pointerover but never a matching pointerout, so they
-    // must go through the click latch instead of pinning the popover open.
     pointer('pointerover', trigger()!, 'touch')
     expect(popover()!.dataset.open).toBe('false')
   })
@@ -271,7 +252,6 @@ describe('TodoWrite pill and hover popover', () => {
       quickForgeResult([todo('One', 'completed')], { toolCallId: 'second' }),
     ])
 
-    // Same nodes ⇒ the CSS transition sees the previous offset and animates.
     expect(ring()).toBe(firstRing)
     expect(pill()).toBe(firstPill)
     expect(firstRing!.style.getPropertyValue('--quickforge-todo-ring-offset')).toBe('0.00')
@@ -284,8 +264,6 @@ describe('TodoWrite pill and hover popover', () => {
       quickForgeResult([todo('One', 'in_progress')], { toolCallId: 'first' }),
       quickForgeResult([todo('One', 'completed'), todo('Two', 'pending')], { toolCallId: 'second' }),
     ])
-    // The list is no longer resident in the composer, so a new round must not
-    // pop it open on its own.
     expect(pill()!.getAttribute('aria-expanded')).toBe('false')
     expect(popover()!.dataset.open).toBe('false')
   })
@@ -294,16 +272,13 @@ describe('TodoWrite pill and hover popover', () => {
     vi.useFakeTimers()
     try {
       render([quickForgeResult([todo('One', 'completed')], { toolCallId: 'first' })])
-      // A finished list is still shown: the user gets to read the confirmation.
       expect(summary()).not.toBeNull()
       expect(summary()!.dataset.complete).toBe('true')
 
       render([quickForgeResult([todo('One', 'completed')], { toolCallId: 'first' })], { idle: true })
-      // Turn ended: one exit fade first, so the composer dock does not jump…
       expect(summary()!.dataset.fading).toBe('true')
 
       act(() => { vi.advanceTimersByTime(140) })
-      // …then the capsule is gone from the composer.
       expect(summary()).toBeNull()
     } finally {
       vi.useRealTimers()
@@ -325,9 +300,6 @@ describe('TodoWrite pill and hover popover', () => {
   it('retires a finished list on an idle agent even when no agent_end was seen', () => {
     vi.useFakeTimers()
     try {
-      // Reload / session switch / resume: `isStreaming` is false from the start
-      // and no live `agent_end` ever arrives. A completed list must still leave
-      // the composer instead of sitting there for the rest of the session.
       render([quickForgeResult([todo('One', 'completed'), todo('Two', 'completed')], { toolCallId: 'first' })], { idle: true })
       expect(summary()).not.toBeNull()
       expect(summary()!.dataset.fading).toBe('true')
@@ -355,12 +327,9 @@ describe('TodoWrite pill and hover popover', () => {
       act(() => { vi.advanceTimersByTime(140) })
       expect(summary()).toBeNull()
 
-      // The user sends a new message: `idle` flips to false. The finished list
-      // must stay gone rather than reappear for the duration of the round.
       render(messages, { idle: false })
       expect(summary()).toBeNull()
 
-      // …and it stays gone when that round ends without new todos.
       render(messages, { idle: true })
       expect(summary()).toBeNull()
 
@@ -396,14 +365,8 @@ describe('TodoWrite pill and hover popover', () => {
       const messages = [quickForgeResult([todo('One', 'completed'), todo('Two', 'completed')], { toolCallId: 'first' })]
 
       render(messages, { idle: true })
-      // The exit is already running (140ms fade before unmount)…
       expect(summary()!.dataset.fading).toBe('true')
 
-      // …and the next round starts inside that window: goal continuation, a
-      // queued message or a background task notification flips `idle` back to
-      // false immediately after `agent_end`. The exit must not be cancelled —
-      // otherwise the completed list re-arms at full opacity and a session with
-      // back-to-back rounds never gets rid of it.
       render(messages, { idle: false })
       expect(summary()).not.toBeNull()
       expect(summary()!.dataset.fading).toBe('true')
@@ -411,7 +374,6 @@ describe('TodoWrite pill and hover popover', () => {
       act(() => { vi.advanceTimersByTime(140) })
       expect(summary()).toBeNull()
 
-      // Later rounds without a new todo_write keep it gone.
       render(messages, { idle: true })
       expect(summary()).toBeNull()
     } finally {
@@ -443,8 +405,6 @@ describe('TodoWrite pill and hover popover', () => {
     expect(summary()).toBeNull()
 
     render([quickForgeResult([todo('Fresh', 'pending')], { toolCallId: 'fresh' })])
-    // The open flags were dropped with the old snapshot: the new pill starts
-    // collapsed instead of inheriting the previous focus-latched state.
     expect(popover()!.dataset.open).toBe('false')
   })
 })

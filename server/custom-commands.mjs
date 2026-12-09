@@ -9,12 +9,6 @@ const commandsRelativeDirs = ['.claude/commands', '.opencode/commands', '.ai/com
 const commandsRelativeDir = '.ai/commands'
 const commandNamePattern = /^(?!.*--)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 
-/**
- * Centralized metadata for all built-in slash commands.
- * This is the single source of truth used by /help output.
- * Front-end i18n descriptions (i18n.ts) should be kept in sync with the
- * `description` values here.
- */
 const builtinCommandCatalog = [
   {
     name: 'init',
@@ -244,17 +238,14 @@ async function listUserCommands() {
 export async function listProjectCommands(workspaceRoot, commandDir) {
   const byName = new Map()
 
-  // 1. Plugin commands (lowest priority)
   for (const command of (await listPluginCommands(workspaceRoot)).sort((a, b) => a.name.localeCompare(b.name))) {
     byName.set(command.name, command)
   }
 
-  // 2. User-level commands (~/.quickforge/commands/) — override plugins, overridden by project
   for (const command of (await listUserCommands()).sort((a, b) => a.name.localeCompare(b.name))) {
     byName.set(command.name, command)
   }
 
-  // 3. Project directories: .claude → .opencode → .ai → configured (highest priority)
   for (const dir of commandDirectories(workspaceRoot, commandDir)) {
     const commands = await listCommandsFromDirectory(dir)
     for (const command of commands.sort((a, b) => a.name.localeCompare(b.name))) {
@@ -279,9 +270,6 @@ export async function resolveCustomCommandInvocation(message, workspaceRoot, com
   const command = await findProjectCommand(workspaceRoot, invocation.name, commandDir)
   if (!command) return null
 
-  // 替换串必须走函数体：invocation.arguments 是用户原文，里面可能带 $& $$ $` $' $1，
-  // 以字符串形式传给 String.prototype.replace 会被当成替换语义解释——落进提示词的就不是
-  // 用户写的字，而且没有任何报错（与 edit_file 的 925cf0ac 同族）。
   const expandedBody = command.body.replace(/\$ARGUMENTS/g, () => invocation.arguments)
   const permissions = {
     allowEdit: command.allowEdit !== false,
@@ -399,8 +387,6 @@ export async function handleInternalCommand(invocation, workspaceRoot, commandDi
   }
 
   if (invocation.type === 'goal') {
-    // Bare `/goal` is a status read; `goalCommandState` distinguishes it from
-    // create/pause/resume/clear/edit.
     return { goal: true, args: invocation.args }
   }
 
@@ -435,7 +421,6 @@ export async function handleInternalCommand(invocation, workspaceRoot, commandDi
     return formatHelpText(await listProjectCommands(workspaceRoot, commandDir))
   }
 
-  // /commands and /help work without a project (user-level commands are global)
   if (invocation.type === 'list') {
     return formatCommandList(await listProjectCommands(workspaceRoot, commandDir))
   }

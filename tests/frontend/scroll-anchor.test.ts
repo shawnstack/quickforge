@@ -2,14 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { anchoredScrollTop, readScrollAnchor, resolveAnchorRow } from '../../src/components/chat/scroll-anchor'
 
-/**
- * `scroll-anchor` 是「在视口上方插入/移除内容后保持阅读位置」的唯一实现，
- * 由两处调用：后台补齐历史（`hydrateFullHistory`）与加载更早一页
- * （`loadMoreMessages`）。此前两者各写一遍同样的公式。
- *
- * 这里用一个最小化的假 DOM 验证接口契约：真实浏览器行为已由 Playwright
- * 实测覆盖（补齐时 topText 不变、scrollTop 精确补偿）。
- */
 type Rect = { top: number; bottom: number }
 
 class FakeRow {
@@ -38,8 +30,6 @@ class FakeContainer {
 
   querySelector<T>(selector: string): T | null {
     if (selector === '.qf-message-list') {
-      // Mirror the real DOM: the list element itself supports the child queries
-      // used by candidateRows.
       const list = {
         children: this.rows,
         querySelectorAll: (childSelector: string) => this.querySelectorAll(childSelector),
@@ -94,8 +84,6 @@ describe('readScrollAnchor', () => {
   })
 
   it('honours requireMessageIndex by skipping rows without an index', () => {
-    // Row 0 is a folded process group (no data-message-index); paging must not
-    // anchor on it because the page rebuilds those groups.
     const rows = [
       new FakeRow('group', -20, 100),
       new FakeRow('msg', 80, 100, '7'),
@@ -135,8 +123,6 @@ describe('resolveAnchorRow', () => {
 
 describe('anchoredScrollTop', () => {
   it('returns the compensated scrollTop after content is prepended above', () => {
-    // Anchor row sat at viewport -20 with scrollTop 500. After 300px of history
-    // is prepended it sits at +280, so the viewport must move down by 300.
     const rows = [new FakeRow('anchor', 280, 100, '5')]
     const anchor = { messageIndex: '5', ordinal: 0, offsetFromTop: -20, scrollTop: 500 }
 

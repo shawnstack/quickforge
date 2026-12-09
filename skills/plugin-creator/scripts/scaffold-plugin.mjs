@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// Scaffolds a QuickForge plugin directory.
-//
-//   node skills/plugin-creator/scripts/scaffold-plugin.mjs <targetDir> \
-//     --name my-plugin --template ui|tool|panel
-//
-// Writes plugin.json, index.mjs and (for the panel template) panel/index.html.
-// Refuses to overwrite an existing directory so it is safe to re-run.
 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'

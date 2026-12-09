@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 工具装配里两块能脱离真实工具集单独验的逻辑：
-//   1) turnId 访问器必须**活着**（每次读都取当前值），不能在建上下文时被求值固化；
-//   2) 目标工具必须按「会话引擎 + 目标阶段」挂载，否则 v1 的 goal_report 会漏进
-//      v2 会话，模型的完成报告会被一路拒绝而轮次驱动还在排下一轮。
 const mocks = vi.hoisted(() => ({
   activeGoalStatus: vi.fn(),
   createGoalReportTool: vi.fn(),
@@ -63,7 +59,6 @@ describe('attachTurnIdGetter', () => {
 
     expect(context.turnId).toBeNull()
 
-    // 这一条是那个坑本身：用对象展开会把 getter 求值并固化成普通属性。
     turn = 'turn-2'
     expect(context.turnId).toBe('turn-2')
   })
@@ -97,7 +92,6 @@ describe('appendGoalTools', () => {
   })
 
   function makeSession(overrides = {}) {
-    // 不带 source（或 source === 'scheduled'）才会挂目标工具；其它来源一律跳过。
     return {
       sessionId: 'session-1',
       goalEngine: 'legacy',

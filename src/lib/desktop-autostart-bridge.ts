@@ -1,9 +1,7 @@
 import { isDesktopApp } from '@/lib/desktop-app'
 
 export type DesktopAutostartState = {
-  /** 当前平台是否允许应用读写系统登录项（Windows / macOS）；Linux 上恒为 false。 */
   supported: boolean
-  /** 系统里是否已经为本应用设置了登录时启动。 */
   openAtLogin: boolean
 }
 
@@ -23,12 +21,6 @@ export function normalizeDesktopAutostartState(value: unknown): DesktopAutostart
   return { supported, openAtLogin: supported && record.openAtLogin === true }
 }
 
-/**
- * preload 暴露的窄桥（见 desktop/electron-preload.cjs）。
- *
- * 渲染进程只能问「系统里现在是开还是关」和「帮我改成开/关」，路径、启动参数、
- * 注册表细节全部留在主进程 —— 否则就等于把「随便指定一个程序开机跑」的能力交给了页面。
- */
 export type DesktopAutostartBridge = {
   getState(): Promise<DesktopAutostartState>
   setEnabled(enabled: boolean): Promise<DesktopAutostartState>

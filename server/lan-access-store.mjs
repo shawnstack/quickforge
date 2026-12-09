@@ -187,8 +187,6 @@ export async function verifyLanAccessToken(token) {
   try {
     return repository().verifyToken(token)
   } catch {
-    // Fail closed on any storage error or malformed input: LAN access is
-    // denied rather than accidentally allowed.
     return false
   }
 }

@@ -1,20 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { harness, nodes, text } from './settings-react-harness'
 
-/**
- * 待机画面设置页：写入时机 + 「待机画面」二选一。
- *
- * 改动走 300ms 防抖。卸载（切 tab / 关设置页）时如果防抖还没到期，待写值必须补写出去——
- * 否则界面显示的是新值，库里还是旧值（AGENTS.md Definition of Done「延迟写的动作在卸载路径上必须补写」）。
- * 判据可验：把卸载补写删掉、或改成卸载后再起一个定时器去写，下面「防抖窗口内卸载」三条必须变红。
- *
- * 「待机画面」是两种画面共存的开关：选了屏保才展开外观参数与缩略预览，但外观参数无论选哪种都原样保留。
- * 判据可验：把「切到工作台」写成「顺手清掉外观参数」，或把外观区写成永远显示，对应用例必须变红。
- *
- * harness.effects 只把 effect 收进数组、不执行也不替你调 cleanup：卸载语义必须自己还原（照
- * project-commands-settings-tab.test.ts 的 mountWithCleanups）。
- */
-
 const storage = vi.hoisted(() => {
   const saved: unknown[] = []
   return {
@@ -117,7 +103,6 @@ describe('工作台待机设置：写入时机', () => {
     const unmount = mountWithCleanups()
 
     numberInput().props.onCommit('25')
-    // 300ms 防抖还没到期：此刻库里什么都没有
     expect(storage.set).not.toHaveBeenCalled()
 
     unmount.forEach((cleanup) => cleanup())
@@ -255,11 +240,9 @@ describe('待机画面设置：工作台与屏保二选一', () => {
     expect(styleOptions()).toEqual({ workbenchScreensaverStyleWorkbench: true, workbenchScreensaverStyleScreensaver: false })
     expect(hasThumb()).toBe(false)
     expect(hasAccentSwatches()).toBe(false)
-    // 只有时长预设，没有信息卡的开关
     expect(chips()).toEqual(['5', '10', '15', '30', '60'])
   })
 
-  /** 判据可验：把外观区写成「不管选了什么都显示」，或把缩略预览写成常驻，这条必须变红。 */
   it('切到屏保：外观参数与缩略预览展开，时长预设仍在；落库的是 style: screensaver', async () => {
     mountWithCleanups()
 
@@ -274,10 +257,6 @@ describe('待机画面设置：工作台与屏保二选一', () => {
     expect(storage.saved).toEqual([{ ...store.defaults, style: 'screensaver' }])
   })
 
-  /**
-   * 外观参数是屏保画面的一部分：切回工作台时不能被顺手清掉，否则用户来回切一次主色就丢了。
-   * 判据可验：把「切到工作台」写成 update({ style, ...外观默认值 })，这条必须变红。
-   */
   it('改了主色再切回工作台：外观参数收起但原样保留；再切回屏保，主色还是改过的那个', () => {
     store.workbenchScreensaver = { ...store.defaults, style: 'screensaver', accent: '#e8a020', showToday: false }
     mountWithCleanups()
@@ -291,7 +270,6 @@ describe('待机画面设置：工作台与屏保二选一', () => {
     clickStyle('workbenchScreensaverStyleScreensaver')
     expect(store.workbenchScreensaver.accent).toBe('#e8a020')
     expect(store.workbenchScreensaver.showToday).toBe(false)
-    // 缩略预览拿到的就是当前设置：主色变量来自改过的琥珀
     const thumb = must(render().find((node) => node.type === WorkbenchScreensaver), 'thumbnail')
     expect(thumb.props.settings).toMatchObject({ accent: '#e8a020', showToday: false })
     expect(thumb.props.mode).toBe('preview')
@@ -320,7 +298,6 @@ describe('待机画面设置：工作台与屏保二选一', () => {
     expect(storage.saved).toEqual([{ ...store.defaults, style: 'screensaver', showToday: false }])
   })
 
-  /** 判据可验：把恢复默认写成「连 style 一起重置」，或写成「把开关也重置」，这条必须变红。 */
   it('屏保模式下的「恢复默认」：只重置外观与时长，画面选择和开关保持不变', async () => {
     store.workbenchScreensaver = { ...store.defaults, enabled: false, style: 'screensaver', idleMinutes: 33, accent: '#e8a020', clockScale: 140 }
     mountWithCleanups()
@@ -345,26 +322,18 @@ describe('待机画面设置：工作台与屏保二选一', () => {
     expect(store.workbenchScreensaver.idleMinutes).toBe(10)
   })
 
-  /**
-   * 缩略预览的秒针是个定时器：选工作台时没有缩略图可动，不该空转；选了屏保才挂，卸载时必须清掉。
-   * 卸载语义要自己从 harness 收集 effect 的 cleanup（它不替你调）。
-   */
   it('缩略预览的秒针只在选了屏保时走：卸载时清掉，不留空转的定时器', () => {
     mountWithCleanups()
-    // 没有任何改动：此刻除了不该有的东西，没有定时器
     expect(vi.getTimerCount(), '选工作台时不起秒针').toBe(0)
 
     clickStyle('workbenchScreensaverStyleScreensaver')
-    // 重新渲染一次，把组件声明的 effect 按顺序执行并收集各自的 cleanup。
     const effects = (() => {
       harness.begin()
       render()
       return harness.effects.map((effect) => effect()).filter((cleanup): cleanup is () => void => typeof cleanup === 'function')
     })()
-    // 防抖 1 个 + 秒针 1 个
     expect(vi.getTimerCount(), '选屏保后：防抖 + 秒针').toBe(2)
 
-    // React 卸载按 effect 声明顺序正向跑 cleanup：先清秒针，再走卸载补写
     for (const cleanup of effects) cleanup()
     expect(vi.getTimerCount(), '卸载后防抖被清、秒针被清；补写是同步落库，不再起定时器').toBe(0)
     expect(storage.saved).toEqual([{ ...store.defaults, style: 'screensaver' }])

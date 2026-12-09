@@ -103,7 +103,6 @@ describe('buildBackgroundTasks', () => {
         finish({ taskId: 'failed', command: 'boom', code: 2 }),
         finish({ taskId: 'timed-out', command: 'slow', code: null, timedOut: true }),
         finish({ taskId: 'aborted', command: 'cancel', code: null, aborted: true }),
-        // aborted 优先于 timedOut
         finish({ taskId: 'aborted-wins', command: 'cancel', aborted: true, timedOut: true }),
       ],
     })
@@ -144,9 +143,7 @@ describe('buildBackgroundTasks', () => {
         finish({ command: 'no task id' }),
         finish({ taskId: '', command: 'empty task id' }),
         finish({ taskId: 123, command: 'numeric task id' }),
-        // running 仍为 true 的消息不是终态
         toolResult({ taskId: 'still-running', running: true, command: 'x' }),
-        // 非 toolResult 角色忽略
         { role: 'assistant', details: { taskId: 'assistant', running: false } },
         finish({ taskId: 'real', command: 'ls' }),
       ],

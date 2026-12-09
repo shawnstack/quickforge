@@ -17,16 +17,11 @@ describe('session view pool policy', () => {
   it('keeps the active view plus one inactive view by default', () => {
     expect(DEFAULT_MAX_INACTIVE_VIEWS).toBe(1)
     const entries = [entry('a', 100, 1), entry('b', 100, 2), entry('c', 100, 3)]
-    // `b` is the most recent inactive view; `a` is dropped.
     expect(selectSessionViews(entries, 'c')).toEqual(['b', 'c'])
   })
 
   it('always keeps the active view even when it alone exceeds the budget', () => {
     const entries = [entry('huge', 50000, 1), entry('small', 100, 2)]
-    // The active view is charged against the budget first, so an oversized
-    // active view leaves no room and the pool degrades to today's behaviour
-    // (only the active view mounted). Crucially it never evicts the active view
-    // itself — that would unmount the panel the user is looking at.
     expect(selectSessionViews(entries, 'huge')).toEqual(['huge'])
   })
 
@@ -42,9 +37,6 @@ describe('session view pool policy', () => {
       entry('recent-huge', 900, 3),
       entry('older-small', 50, 2),
     ]
-    // `continue` (not `break`): an oversized recent view must not starve a
-    // cheaper older one, otherwise one giant conversation would disable
-    // keep-alive for every other session.
     expect(selectSessionViews(entries, 'active')).toEqual(['active', 'older-small'])
   })
 

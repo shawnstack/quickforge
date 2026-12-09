@@ -1,12 +1,3 @@
-/* Legacy `panel-decoration/code-blocks.ts:320/539` tagged decorated SVG/Mermaid
- * blocks with `quickforge-svg-code-block` and `src/index.css` (pre-removal
- * L2375) dropped the inner card frame for them; `CodeBlock.tsx` still emits the
- * class, so the frameless card is restored on the element that now *is* the
- * card. The sibling rules the legacy file had at L2382/L2391/L2395 targeted the
- * removed pi-web-ui title bar (`quickforge-svg-code-toolbar-floating`): preview
- * mode renders no title bar at all, the ⋯ menu is pinned with
- * `top-[0.75rem] right-[0.35rem]`, and the label `<span>` no longer exists —
- * only the title-bar padding reset below has a counterpart. */
 .quickforge-svg-code-block {
   position: relative;
   border: 0 !important;
@@ -73,4 +64,3 @@
   display: inline-flex;
   pointer-events: auto;
 }
-

@@ -11,8 +11,6 @@ import { WebPreviewContent } from '@/components/preview/WebPreviewContent'
 import { AgentBrowserPanel } from '@/components/browser/AgentBrowserPanel'
 import { openWorkspaceExternal } from './workspace-api'
 import { WorkspaceDocumentContent } from './WorkspaceDocumentContent'
-// The inspector is open by default but the terminal is not: a static import
-// would pull xterm into first paint. Load it when the terminal tab first opens.
 const TerminalDock = lazy(() =>
   import('@/components/terminal/TerminalDock').then((m) => ({ default: m.TerminalDock })),
 )
@@ -99,28 +97,23 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
 
   const handledRequestIdRef = useRef<number | undefined>(undefined)
   const projectGuardRef = useRef(createWorkspaceInspectorProjectGuard())
-  // reader 打开入口由 useWorkspaceReader 赋值；请求 effect 只读取 ref，先于 hook 调用声明。
   const openFileTabRef = useRef<((path: string) => void) | undefined>(undefined)
   const openCommandLogTabRef = useRef<((logPath: string, logSessionId: string, label?: string) => void) | undefined>(undefined)
   const openDocumentTabRef = useRef<((path: string, format: DocumentFormat) => void) | undefined>(undefined)
   const openDiffTabRef = useRef<((path: string, switchToChanges: boolean) => void) | undefined>(undefined)
 
-  // 窄视口检测：1024px 对应 Tailwind lg 断点，<lg 时 Inspector 以全屏覆盖展示。
-  // 防御式写法是为了兼容 vitest node 环境下无 matchMedia。
   useInspectorViewport({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: undefined, activeReaderTabId: undefined })
 
   useEffect(() => {
     const guard = projectGuardRef.current
     return () => {
       guard.invalidate()
-      // Abort the latest controller at cleanup, not a render-time snapshot.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       gitControllerRef.current?.abort()
     }
   }, [gitControllerRef])
 
   const projectId = project?.id
-  // 项目守卫按 render 时的 projectId 轮换 epoch（沿用拆分前的写法）。
   // eslint-disable-next-line react-hooks/refs
   if (projectId) projectGuardRef.current.token(projectId)
   const activePanelTab = useMemo(
@@ -128,7 +121,6 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
     [activePanelTabId, panelTabs],
   )
 
-  // 把「当前激活的工作流详情 Tab」广播回聊天区，让摘要卡显示「已打开」。
   useEffect(() => {
     const runId = open && activePanelTab?.kind === 'workflow' ? activePanelTab.workflowRun?.runId : undefined
     activeWorkflowRunStore.set(runId)
@@ -151,7 +143,6 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
 
   const { gitStatuses, changedPaths, gitLoading, reviewFiles, selectedReviewFile, handleStageFile, handleStageAll, handleUnstageFile, handleUnstageAll, handleRestoreFile, handleRestoreAll, loadGitStatus, toggleReviewDiff } = useInspectorGit({ ...gitState, projectId, projectGuardRef, lastRunPaths })
 
-  // 目录树/搜索状态，以及项目切换时项目作用域重置（含 Git 视图状态）。
   const {
     treeState,
     expandedPaths,
@@ -234,8 +225,6 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
     handledRequestIdRef.current = request.id
     if (request.kind === 'review') {
       openPanelTabRef.current?.('review', request.view)
-      // 指定文件时（如聊天文件卡「审查」）直达该文件的 diff tab，并收起右侧
-      // 文件列表导航，让审查视图只展示 diff 本身。
       if (request.path) {
         openDiffTabRef.current?.(request.path, false)
         setReaderNavigationVisible(false)
@@ -257,11 +246,9 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
         setActivePanelTabId(upsertGoalTab([], identity).activePanelTabId)
       }
     } else if (request.kind === 'subagent') {
-      // 优先取 store 中最新快照（SSE 实时路径可能已比请求 payload 更新），无则用请求 payload。
       const latest = subagentRunStore.get(request.payload.runId) ?? request.payload
       openSubagentRunTabRef.current?.(latest)
     } else if (request.kind === 'workflow') {
-      // 与 subagent 同构：store 快照是实时权威，请求载荷只作首帧兜底。
       const latest = workflowRunStore.get(request.payload.runId) ?? request.payload
       openWorkflowRunTabRef.current?.(latest)
     } else if (request.kind !== 'side-chat' || sideChatEnabled) {
@@ -269,7 +256,6 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
     }
     onRequestHandled?.(request.id)
   }, [goalBinding, onRequestHandled, open, openAgentBrowserTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
-  // 持久化工作区宽度：拖拽或自动展开后都写入，刷新后保持上次宽度
   useInspectorWidth({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
 
   // 窗口尺寸变化时把已存宽度重新夹到当前视口允许的上限内（全屏/窄视口覆盖模式下不动）。
@@ -287,7 +273,6 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
 
   useInspectorTabsEffects({ ...tabState, projectId, sessionId })
 
-  // reader 打开/加载 effect 保持在 tabs 持久化 effect 之后，与原组件顺序一致。
   const {
     openFileTab,
     selectDiffInPlace,
@@ -395,8 +380,6 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
           ) : activePanelTab.kind === 'subagent' ? (
             <SubagentRunDetailContent payload={activePanelTab.subagentRun} />
           ) : activePanelTab.kind === 'workflow' ? (
-            // Agent 行复用聊天 run_subagent 摘要卡，点击由卡片自身经
-            // OPEN_SUBAGENT_RUN_EVENT 打开运行详情（store 实时快照优先），无需再接线。
             <WorkflowRunDetailContent payload={activePanelTab.workflowRun} />
           ) : activePanelTab.kind === 'side-chat' ? (
             <SideChatTabContent

@@ -8,10 +8,6 @@ import { SidebarSearchDialog, type SidebarSearchResult } from '@/components/side
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
-/**
- * 调用方回归：确认 `useDialogFocusTrap` 真的挂在了搜索弹窗上（钩子自身的行为
- * 在 use-dialog-focus-trap.test.ts 里覆盖）。这条路径以前 Tab 会跑到背后的侧栏。
- */
 const results: SidebarSearchResult[] = [
   { session: { id: 's1', title: 'alpha', lastModified: Date.now() } as never, projectName: 'quickforge' },
   { session: { id: 's2', title: 'beta', lastModified: Date.now() } as never, projectName: 'quickforge' },

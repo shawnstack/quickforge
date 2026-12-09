@@ -7,13 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ModelRetryNotice } from '../../src/components/chat/surface/ConnectionNotices'
 import { appCss } from '../helpers/app-css'
 
-/**
- * The model stream retry row renders inside the surface and the host owns its
- * visibility state. The DOM cases assert the rendered contract; the source cases
- * assert the host drives it instead of a controller re-appending the row after
- * every list rebuild.
- */
-
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => {
     const map: Record<string, string> = {
@@ -23,8 +16,6 @@ vi.mock('@/lib/i18n', () => ({
   },
 }))
 
-// Source reads use cwd-relative paths: this file runs under jsdom, where
-// `import.meta.url` is an http(s) URL and `readFileSync(new URL(...))` rejects it.
 const hostSource = readFileSync('src/components/chat/ChatPanelHost.tsx', 'utf8')
 const surfaceSource = readFileSync('src/components/chat/surface/ChatSurface.tsx', 'utf8')
 const noticesSource = readFileSync('src/components/chat/surface/ConnectionNotices.tsx', 'utf8')
@@ -75,7 +66,6 @@ describe('model retry notice rendering', () => {
 
     render({ attempt: 2, maxAttempts: 2 })
 
-    // Same node: the CSS enter animation must not restart on every attempt.
     expect(notice()).toBe(first)
     expect(notice()!.querySelector('.quickforge-reconnect-count')!.textContent).toBe('2/2')
   })
@@ -88,7 +78,6 @@ describe('model retry notice rendering', () => {
     act(() => {
       root.render(createElement(ModelRetryNotice, { info: null }))
     })
-    // The text must survive the fade, so the row stays mounted while leaving.
     expect(notice()).not.toBeNull()
     expect(notice()!.classList.contains('quickforge-model-retry-leaving')).toBe(true)
     expect(notice()!.querySelector('.quickforge-reconnect-count')!.textContent).toBe('2/2')
@@ -109,7 +98,6 @@ describe('model retry notice source contracts', () => {
     expect(hostSource).toContain('setModelRetryInfo({ attempt: retryEvent.attempt, maxAttempts: retryEvent.maxAttempts })')
     expect(hostSource).toContain('setModelRetryInfo(null)')
     expect(hostSource).toContain('modelRetryInfo={modelRetryInfo}')
-    // No decoration controller left to sync/destroy.
     expect(hostSource).not.toContain('createModelRetryNoticeController')
     expect(surfaceSource).toContain('<ModelRetryNotice info={modelRetryInfo} />')
   })
@@ -123,9 +111,6 @@ describe('model retry notice source contracts', () => {
   })
 
   it('agent-manager injects onStreamRetry into both Agent streamFn sites', () => {
-    // 主 Agent streamFn 在 agent-session-lifecycle.mjs（createAgent 随
-    // god-module-decomposition ⑤ 迁出 agent-manager.mjs，行为不变）；
-    // subagent streamFn 已随 runSubagent 迁至 agent-subagent-runner.mjs，两处注入都在。
     expect(agentManagerSource).toContain("emitSessionEvent(session, { type: 'model_stream_retry', ...info })")
     const subagentRunnerSource = readFileSync('server/agent-subagent-runner.mjs', 'utf8')
     expect(subagentRunnerSource).toContain("emitSessionEvent(parentSession, { type: 'model_stream_retry', ...info })")
@@ -140,8 +125,6 @@ describe('model retry notice source contracts', () => {
   })
 
   it('the row is rendered as JSX text, never through innerHTML', () => {
-    // React escapes interpolated text, so the old `innerHTML = SPINNER_SVG`
-    // constraint is replaced by "no raw HTML assignment at all for the label".
     expect(noticesSource).toContain('modelStreamRetryingLabel')
     expect(noticesSource).not.toContain('dangerouslySetInnerHTML')
   })

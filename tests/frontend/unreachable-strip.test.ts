@@ -12,12 +12,6 @@ import {
 import type { SseConnectionStatus } from '../../src/lib/server-agent'
 import { appCss } from '../helpers/app-css'
 
-/**
- * The Tier-2 unreachable strip renders inside the surface. These cases drive the
- * component with connection statuses and assert the rendered strip (help rows,
- * duration formatting, dismissal).
- */
-
 const connectionState = vi.hoisted(() => ({ retryNowCalls: 0 }))
 
 const env = vi.hoisted(() => ({ desktopBodyClass: false, mobileShell: false, remoteClient: false }))
@@ -52,7 +46,6 @@ vi.mock('@/lib/i18n', () => ({
   },
 }))
 
-// Source reads use cwd-relative paths: under jsdom `import.meta.url` is not a file URL.
 const hostSource = readFileSync('src/components/chat/ChatPanelHost.tsx', 'utf8')
 const surfaceSource = readFileSync('src/components/chat/surface/ChatSurface.tsx', 'utf8')
 const noticesSource = readFileSync('src/components/chat/surface/ConnectionNotices.tsx', 'utf8')
@@ -124,7 +117,6 @@ describe('unreachable strip rendering', () => {
     act(() => { vi.advanceTimersByTime(29999) })
     expect(strip()).toBeNull()
 
-    // No new broadcast: the shared 1s tick crosses the threshold on its own.
     act(() => { vi.advanceTimersByTime(1) })
     expect(strip()).not.toBeNull()
     expect(strip()!.getAttribute('role')).toBe('alert')
@@ -156,9 +148,6 @@ describe('unreachable strip rendering', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('true')
     expect(toggle().textContent).toContain('⌃')
 
-    // Re-render (a status tick) must not collapse the guide: the open flag is
-    // component state, which is exactly what the controller had to restore by
-    // hand after a list rebuild.
     act(() => { vi.advanceTimersByTime(1000) })
     expect(help().dataset.open).toBe('true')
 
@@ -179,13 +168,11 @@ describe('unreachable strip rendering', () => {
 
     render(reconnectingUnreachable(Date.now()))
     act(() => { vi.advanceTimersByTime(30000) })
-    // Default (browser / CLI): CLI action + logs only, never all three.
     expect(rowTexts()).toEqual([
       'Run qf restart',
       'Server logs: ~/.quickforge/logs/',
     ])
 
-    // Desktop app: the body class marks it (checked before the UA fallback).
     document.body.classList.add('quickforge-desktop-app')
     try {
       remount()
@@ -197,7 +184,6 @@ describe('unreachable strip rendering', () => {
       document.body.classList.remove('quickforge-desktop-app')
     }
 
-    // Mobile shell / remote client: the remote action row.
     env.mobileShell = true
     remount()
     expect(rowTexts()).toEqual([
@@ -222,7 +208,6 @@ describe('unreachable strip rendering', () => {
     render({ status: 'connected', recovered: true, restarted: true })
     expect(strip()).toBeNull()
 
-    // No pending interval survives the unmount.
     act(() => { vi.advanceTimersByTime(60000) })
     expect(strip()).toBeNull()
   })

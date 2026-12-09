@@ -99,9 +99,6 @@ describe('approval card display model', () => {
   it('builds the tool-approval copy from the shared translation table', () => {
     const model = buildApprovalCardDisplayModel({ toolName: 'run_command', args: {}, translate })
 
-    // The `info` tone (and its auto-compact copy overrides) is gone: the
-    // compaction decision is a React row now, so this card only ever renders a
-    // tool approval.
     expect(model).toMatchObject({
       status: 'Confirmation required',
       approveLabel: 'Allow once',

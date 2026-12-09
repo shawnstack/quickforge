@@ -38,8 +38,6 @@ import {
   exportLanAccessStateForBackup,
   restoreLanAccessStateSnapshot,
 } from '../../server/lan-access-backup.mjs'
-// Full-chain smoke: requires QUICKFORGE_DATA_DIR to be set by the runner so
-// storage.mjs resolves into an isolated temp dir.
 const directory = process.env.QUICKFORGE_DATA_DIR
 if (!directory) throw new Error('QUICKFORGE_DATA_DIR is required')
 
@@ -94,31 +92,22 @@ try {
   await writeFile(path.join(globalDir, 'sessions-metadata.json'), `${JSON.stringify({ seed: seedMetadata })}\n`, 'utf8')
 
   const storage = await initializeSqliteStorage({ dataDir: directory })
-  // Guard on structural consistency (the migration rows line up with the
-  // stamped user_version) rather than on a literal latest version, so appending
-  // a migration does not require editing this fixture.
   const initialHealth = storage.health()
   if (!initialHealth.ok || initialHealth.schemaVersion !== initialHealth.latestSchemaVersion) {
     throw new Error(`inconsistent sqlite migration state: ${JSON.stringify(initialHealth)}`)
   }
   const repository = createSessionStateRepository(storage)
-  // Storage v2: SQLite is authoritative by construction; only the repository
-  // override remains testable (mirror/phase are ignored).
   configureSessionStateService({ repository })
 
-  // Startup import: JSON tree → authoritative SQLite store (idempotent,
-  // read-only over the JSON files, WAL checkpoint at the end).
   const imported = await importSessionStateFromJson()
   if (imported.imported !== 1 || imported.skipped !== 0) {
     throw new Error(`unexpected import result: ${JSON.stringify(imported)}`)
   }
 
-  // Session save / read / delete.
   await saveSessionBody('smoke', { messages: [{ role: 'user', content: 'hello' }], title: 'Smoke' })
   const readBack = await readSessionStateValue('smoke')
   if (!readBack || readBack.messages.length !== 1 || readBack.title !== 'Smoke') throw new Error('session save/read failed')
 
-  // CAS 409 on a stale expectedRevision.
   let conflicted = false
   try {
     await saveSessionBody('smoke', { messages: [] }, { expectedRevision: 0 })
@@ -127,10 +116,6 @@ try {
   }
   if (!conflicted) throw new Error('CAS conflict was not raised as SESSION_STATE_CONFLICT')
 
-  // F9 split path: a message-heavy session is stored incrementally in
-  // session_messages; reads reassemble body + messages. The state frame the
-  // routes would ship is asserted to be lightweight (summary instead of the
-  // full message list).
   await saveSessionBody('big', { messages: bigMessages(210), title: 'Big' })
   const readBig = await readSessionStateValue('big')
   if (!readBig || readBig.messages.length !== 210 || readBig.title !== 'Big') throw new Error('split session read/assembly failed')
@@ -144,9 +129,6 @@ try {
   const deleted = await deleteSessionState('smoke')
   if (!deleted || (await readSessionStateValue('smoke')) !== null) throw new Error('session delete failed')
 
-  // Authoritative backup/restore with a split session present: the exported
-  // snapshot must reassemble messages; restoring the exported values must
-  // reproduce the exact stored digest (representation roundtrip).
   await saveSessionBody('big2', { messages: bigMessages(210), title: 'Big 2' })
   const exported = await exportSessionStateForBackup()
   if (exported.count !== 2 || exported.phase !== 'authoritative' || !exported.digest) throw new Error('authoritative export failed')
@@ -161,16 +143,11 @@ try {
   const readBig2 = await readSessionStateValue('big2')
   if (!readBig2 || readBig2.messages.length !== 210) throw new Error('split session restore reassembly failed')
 
-  // Scheduled runs must not regress while session state is authoritative.
   const runsRepository = createScheduledTaskRunsRepository(storage)
   runsRepository.create('smoke-task', { id: 'run-1', status: 'success', startedAt: '2026-01-01T00:00:00.000Z' })
   const listed = runsRepository.list({ taskIds: ['smoke-task'], page: 1, pageSize: 10 })
   if (listed.total !== 1 || listed.runs[0].id !== 'run-1') throw new Error('scheduled runs regression detected')
 
-  // === share storage full chain (SQLite is the only store) ===
-  // Drive create/read/token/revoke through the real share-store → repository
-  // path, prove backup/restore reproduces the exact digest, and prove runtime
-  // writes never materialize a JSON store any more.
   const sharesFile = path.join(directory, 'storage', 'shares', 'conversation-shares.json')
   const shareRepository = createShareRepository(storage)
   configureShareService({ repository: shareRepository })
@@ -200,10 +177,6 @@ try {
   try { await readFile(sharesFile, 'utf8') } catch { shareJsonWritten = false }
   if (shareJsonWritten) throw new Error('runtime share writes materialized a JSON store')
 
-  // === lan-access storage full chain (SQLite is the only store) ===
-  // Settings/token lifecycle through the real store, then a repository
-  // exportSnapshot → backup/restore digest roundtrip. Runtime writes never
-  // materialize security/lan-access.json any more.
   const lanAccessFile = path.join(directory, 'storage', 'security', 'lan-access.json')
   const lanAccessRepository = createLanAccessRepository(storage)
   configureLanAccessService({ repository: lanAccessRepository })
@@ -216,8 +189,6 @@ try {
   if (!(await lanAccessStore.verifyLanAccessToken(lanStoreIssued.token))) throw new Error('lan-access store issue/verify failed')
   if (await lanAccessStore.verifyLanAccessToken(`999.${lanStoreIssued.token.split('.')[1]}`)) throw new Error('lan-access store verify failed open on version mismatch')
 
-  // Authoritative backup/restore roundtrip: the exported snapshot must not leak
-  // the token secret and restoring it must reproduce the exact digest.
   const lanBackup = await exportLanAccessStateForBackup()
   if (lanBackup.count !== 1 || !lanBackup.digest) throw new Error('lan-access authoritative export failed')
   if (lanBackup.lanAccess.tokens[0].tokenHash.includes(lanStoreIssued.token.split('.')[1])) throw new Error('lan-access backup leaked the token secret')
@@ -237,9 +208,6 @@ try {
   if (lanJsonWritten) throw new Error('runtime lan-access writes materialized a JSON store')
   stopLanAccessService()
 
-  // Runtime saves never touch the JSON tree; the offline export tools are the
-  // escape hatch (they open the database in their own process after the fixture
-  // closes it).
   await saveSessionBody('big3', { messages: bigMessages(210), title: 'Big 3' })
   const big3Json = path.join(sessionsDir, 'big3.json')
   let big3Written = true
@@ -248,7 +216,6 @@ try {
   stopShareService()
   await closeSqliteStorage()
 
-  // Offline lan-access export: authoritative export from a closed DB.
   const lanAccessExportScript = path.join(projectRoot, 'server', 'maintenance', 'export-lan-access-v1.mjs')
   const lanOfflineExport = await spawnTool(lanAccessExportScript, [path.join(directory, 'lan-access-export.json')])
   if (lanOfflineExport.code !== 0) throw new Error(`lan-access offline export failed: ${lanOfflineExport.stderr}`)
@@ -257,7 +224,6 @@ try {
     throw new Error('lan-access offline export envelope mismatch')
   }
 
-  // Offline share export: same escape hatch for the share domain.
   const shareExportScript = path.join(projectRoot, 'server', 'maintenance', 'export-share-v1.mjs')
   const shareOfflineExport = await spawnTool(shareExportScript, [path.join(directory, 'share-export.json')])
   if (shareOfflineExport.code !== 0) throw new Error(`share offline export failed: ${shareOfflineExport.stderr}`)

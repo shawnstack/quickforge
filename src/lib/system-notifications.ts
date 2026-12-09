@@ -30,7 +30,6 @@ type NotificationPayload = {
   title: string
   status: BackgroundTaskStatus
   force?: boolean
-  /** 有具体内容时优先展示（如 bot [报告] 的摘要），否则退回按状态生成的通用文案。 */
   message?: string
 }
 
@@ -50,7 +49,6 @@ function registerNativeSessionOpener(): void {
   if (typeof window === 'undefined') return
   const nativeWindow = window as Window & { __quickforgeOpenSession?: (sessionId: string) => void }
   if (nativeWindow.__quickforgeOpenSession) return
-  // Called by the Android shell after a task notification tap to open the session.
   nativeWindow.__quickforgeOpenSession = (sessionId: string) => {
     openSession(sessionId)
   }
@@ -109,8 +107,6 @@ function openSession(sessionId?: string): void {
   if (typeof window === 'undefined') return
   window.focus()
   if (!sessionId) return
-  // OS 通知回调完全在 React 树外：经 ui-store 请求信号转发给 App
-  //（原 window CustomEvent 桥 quickforge:open-session-from-settings）。
   useUIStore.getState().requestOpenSession(sessionId)
 }
 
@@ -236,8 +232,6 @@ export async function requestSystemNotificationPermission(): Promise<SystemNotif
 }
 
 export async function initializeSystemNotifications(): Promise<void> {
-  // Restore the native polling service on startup so background notifications
-  // survive page reloads and app restarts.
   syncNativeNotificationService()
   const desktopBridge = desktopNotificationBridge()
   if (!desktopListenerInitialized && desktopBridge) {
@@ -272,8 +266,6 @@ export async function initializeSystemNotifications(): Promise<void> {
 
 export async function showTaskSystemNotification(payload: NotificationPayload): Promise<boolean> {
   if (!isSystemNotificationsEnabled()) return false
-  // Terminal states (idle/error/aborted) always notify, even in the foreground;
-  // only suppress "running" notifications while the page is visible and focused.
   const foregroundSuppressed = !payload.force
     && payload.status === 'running'
     && typeof document !== 'undefined'

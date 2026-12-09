@@ -13,10 +13,6 @@ vi.mock('@/components/chat/surface/AttachmentPreview', () => ({
   PdfAttachmentPreview: () => null,
 }))
 
-/**
- * 调用方回归：附件预览是整屏 aria-modal 弹窗，且内部还有一层 role="alertdialog" 的
- * 兜底界面。两处都必须把 Tab 关在里面，否则焦点会漏到背后的对话流。
- */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 const imageAttachment = {

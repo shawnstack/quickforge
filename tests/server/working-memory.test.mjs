@@ -37,8 +37,6 @@ describe('working memory settings', () => {
       enabled: false,
       prompt: DEFAULT_WORKING_MEMORY_PROMPT,
     })
-    // The default prompt is a colloquial rewrite, not the compaction summary prompt,
-    // and it states principles instead of a fixed section template.
     expect(DEFAULT_WORKING_MEMORY_PROMPT).toContain('plain words, short lines')
     expect(DEFAULT_WORKING_MEMORY_PROMPT).toContain('One note per topic')
     expect(DEFAULT_WORKING_MEMORY_PROMPT).toContain('The first line is the summary and also the file name')
@@ -72,7 +70,6 @@ describe('working memory settings', () => {
 
     expect(await migrateNotesSettingsKey({ readSettings: async () => store, writeSettings })).toBe(true)
     expect(store).toEqual({ 'notes-settings': { enabled: true, prompt: '写短点' }, unrelated: 1 })
-    // Second run is a no-op: the old key is gone, not read as a fallback.
     expect(await migrateNotesSettingsKey({ readSettings: async () => store, writeSettings })).toBe(false)
   })
 })

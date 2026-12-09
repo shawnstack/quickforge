@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseBrowserRequest } from '../../desktop/browser/ipc-contract.mjs'
 
-/**
- * 窄桥解析是渲染进程 → 主进程的安全边界：这里只放行白名单形状，
- * 任何多字段、错类型、非法矩形都必须被丢弃（主进程随后直接 return null）。
- */
 describe('desktop browser IPC request contract', () => {
   it('accepts the two argument-free requests', () => {
     expect(parseBrowserRequest({ type: 'is-available' })).toEqual({ type: 'is-available' })

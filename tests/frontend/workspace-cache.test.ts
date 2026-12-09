@@ -6,8 +6,6 @@ vi.mock('@/lib/backend-url', () => ({
   getDirectBackendBaseUrl: () => backendUrlState.direct,
 }))
 
-// --- Minimal fake IndexedDB (shared shape with indexeddb-cache.test.ts) ----
-
 class FakeIDBRequest<T = unknown> {
   onsuccess: ((event: unknown) => void) | null = null
   onerror: ((event: unknown) => void) | null = null
@@ -114,7 +112,6 @@ class FakeFactory {
       if (!db) {
         db = new FakeDatabase()
         this.dbs.set(name, db)
-        // Real IndexedDB exposes request.result during onupgradeneeded.
         request.result = db
         request.onupgradeneeded?.({})
       }
@@ -182,7 +179,6 @@ describe('workspace-cache', () => {
     expect(store).toBeDefined()
     const key = [...store!.entries.keys()][0]
     const wrapper = store!.entries.get(key) as { value: unknown }
-    // Corrupt the cached value: entries is not an array of tree nodes.
     wrapper.value = { schemaVersion: 1, projectId: 'project-1', path: 'src', entries: 'not-an-array', nextCursor: null, truncated: false, fetchedAt: Date.now() }
 
     expect(await mod.readWorkspaceDirectoryCache('server-a', 'project-1', 'src')).toBeNull()

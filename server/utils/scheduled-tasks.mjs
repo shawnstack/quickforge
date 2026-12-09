@@ -78,7 +78,6 @@ export function nextWeeklyDaysRun(weekDays, executeTime, base = new Date()) {
 }
 
 export function normalizeInterval(task) {
-  // Historical tasks only stored a Chinese rule. Explicit fields always take precedence.
   const legacy = String(task.scheduleRule || '').match(/每隔\s*(\d+)\s*(分钟|小时|天)/)
   const intervalValue = task.intervalValue !== undefined ? task.intervalValue : Number(legacy?.[1] ?? 30)
   const intervalUnit = task.intervalUnit !== undefined ? task.intervalUnit : ({ 分钟: 'minute', 小时: 'hour', 天: 'day' }[legacy?.[2]] || 'minute')
@@ -93,7 +92,6 @@ export function nextIntervalRun(task, base = new Date()) {
   const { intervalMs } = normalizeInterval(task)
   const anchor = new Date(task.executeAt ?? task.nextRunAt ?? base).getTime()
   if (!Number.isFinite(anchor)) throw requestError('executeAt is invalid')
-  // A future anchor is not enough: the first recurring slot must also be representable.
   if (!Number.isFinite(new Date(anchor + intervalMs).getTime())) throw requestError('interval is out of range')
   const steps = anchor > base.getTime() ? 0 : Math.floor((base.getTime() - anchor) / intervalMs) + 1
   const next = new Date(anchor + steps * intervalMs)
@@ -134,7 +132,6 @@ function parseCronField(field, min, max, strict) {
     } else if (/^\d+-\d+$/.test(part)) {
       const [start, end] = part.split('-').map(Number)
       if (strict && (start < min || end > max || start > end)) return null
-      // Historical schedules clipped ranges (notably weekday 0-7) to the field bounds.
       for (let value = Math.max(start, min); value <= Math.min(end, max); value += 1) values.add(value)
     } else if (/^\d+$/.test(part)) {
       const value = Number(part)

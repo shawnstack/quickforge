@@ -3,13 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The startup order exercised by server/index.mjs is now a single SQLite path:
-//   initializeSqliteStorage → initializeShareService → recoverShareRestorePlan
-// There is no JSON→SQLite cutover and no mirror drain any more, so the share
-// store is usable immediately after the repository is wired. Storage-dependent
-// modules pin storageDir at module evaluation, so every module must be imported
-// from one fresh graph after QUICKFORGE_DATA_DIR is set.
-
 let sequence = 0
 function shareId() {
   sequence += 1
@@ -62,9 +55,6 @@ describe('share lifecycle (startup wiring, single store path, shutdown)', () => 
 
   afterEach(async () => {
     await databaseModule.closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -80,7 +70,6 @@ describe('share lifecycle (startup wiring, single store path, shutdown)', () => 
     expect(repository.get(share.id)).toMatchObject({ sessionId: 'startup-session', permission: 'read' })
     expect(service.readShareStorageState().shareCount).toBe(1)
 
-    // The retired JSON store is never created or written again.
     await expect(access(path.join(directory, 'storage', 'shares', 'conversation-shares.json'))).rejects
       .toMatchObject({ code: 'ENOENT' })
   })

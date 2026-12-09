@@ -24,7 +24,6 @@ import { botStatusSummary } from './bots-data'
 import { BotMascot } from './mascot/BotMascot'
 import { resolveMascotState } from './mascot/mascot-state'
 
-/** dnd 的 listeners/attributes，类型直接取自 SortableProjectItem 的 render-prop 约定。 */
 type SortableRowProps = Parameters<
   NonNullable<ComponentProps<typeof SortableProjectItem>['children']>
 >[0]
@@ -41,7 +40,6 @@ function sidebarMascotState(bot: BotSummary) {
   })
 }
 
-/** 状态文字的配色：只有「出错」跳出来，其余按次要文字处理。 */
 const STATUS_TONE_CLASS: Record<BotStatusTone, string> = {
   busy: 'text-muted-foreground',
   error: 'text-destructive',
@@ -49,7 +47,6 @@ const STATUS_TONE_CLASS: Record<BotStatusTone, string> = {
   idle: 'text-muted-foreground/50',
 }
 
-/** 「3 分钟前」这种相对时间，一分钟重算一次足够。 */
 const STATUS_TICK_MS = 60_000
 
 /**
@@ -100,8 +97,6 @@ function BotRow({
       >
         <BotMascot
           state={sidebarMascotState(bot)}
-          // 行高由这只会话行内容撑起（py-1.5 + 24px），比原来的状态圆点大一圈。
-          // 再小就只能当色点用 —— 18px 时球径 10px，眼睛 2px，演不出任何动作。
           size={24}
           look={bot.mascot}
           className="shrink-0"
@@ -167,11 +162,9 @@ export function BotSidebarList({
   onSelectBot: (bot: BotSummary) => void
   onOpenBotSettings: (bot: BotSummary) => void
   onWakeBot: (bot: BotSummary) => void
-  /** 拖动排序：给出新顺序的 id 列表，由宿主乐观应用并落盘。没传就不可拖。 */
   onReorderBots?: (orderedIds: string[]) => void
 }) {
   const rowClass = sidebarRowClass(sidebarOpen)
-  // 状态文字里带相对时间，隔一分钟刷新一次（列表很短，这点重渲染不值一提）。
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -179,7 +172,6 @@ export function BotSidebarList({
     return () => window.clearInterval(tick)
   }, [])
 
-  // 只有一个 bot 时拖动没有意义，保持纯列表。
   const sortable = Boolean(onReorderBots) && bots.length > 1
   const botIds = useMemo(() => bots.map((bot) => bot.id), [bots])
   const dragSensors = useSensors(

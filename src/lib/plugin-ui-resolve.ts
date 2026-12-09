@@ -1,8 +1,3 @@
-// Pure `$slot.*` / `$state.*` substitution for declarative plugin UI.
-//
-// Lives outside the component file so the renderer stays a component-only
-// module (react-refresh) and so the resolution rules can be unit-tested without
-// React.
 import type { PluginUiEvent, PluginUiSlotProps } from './plugin-ui-types'
 
 export function resolvePluginUiPayload(

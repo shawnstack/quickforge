@@ -5,14 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { CodeBlock } from '@/components/chat/surface/CodeBlock'
 
-/**
- * 调用方回归：SVG/mermaid 的放大 lightbox 声明了 `aria-modal="true"`，
- * 但里面只有一个 `<img>`——没有任何可聚焦元素。焦点留在背后的对话上，
- * 读屏念完 `aria-label` 就落空了，所以容器必须自己做「可落点」并接住焦点。
- * 注意：这里不该挂 `useDialogFocusTrap`（没有可循环的焦点，Tab 循环是空转），
- * 真正的键盘退出通道是 Esc。
- */
-
 const SVG_SOURCE = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" /></svg>'
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 

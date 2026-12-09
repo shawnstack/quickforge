@@ -95,8 +95,6 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
   })
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
     const { flushLogger } = await import('../../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -161,7 +159,6 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
       body: { selectedSkills: [] },
     })
 
-    // 用户看不见 beta-flaky，也就无法对它表达「关掉」；把它一起清掉属于替他做决定。
     expect(res.status).toBe(200)
     expect(res.body.selectedSkills).toEqual(['beta-flaky', 'quickforge-api'])
     expect((await readConfig()).globalSkills).toEqual(['beta-flaky', 'quickforge-api'])
@@ -188,11 +185,6 @@ describe('保存技能勾选时保留暂时加载不到的名字', () => {
     expect((await readConfig()).globalSkills).toEqual(['alpha-keep', 'quickforge-api'])
   })
 
-  // 强制启用在保存这一侧的口子：请求里不带它、整个清空，两种写法落盘后它都在。
-  // 界面上没有它的开关，所以这条接口是唯一能「关掉它」的路——必须堵死。
-  // 上面「原本启用、此刻解析不出来」那组里每条请求体都没有它，期望值里却都有，
-  // 已经覆盖了「旧配置 / 旧备份里没有它，下一次保存会把它补回来」。
-  // 判据：把路由里的 withRequiredSkills 去掉，这些必须变红。
   it('全局技能：清空名单也关不掉强制启用的那个', async () => {
     const res = await requestSkills({
       method: 'PUT',

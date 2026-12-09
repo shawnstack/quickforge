@@ -104,13 +104,11 @@ describe('ToolMarqueeController', () => {
 
     env.fireTimer(0)
     expect(env.animations).toHaveLength(1)
-    // 首次出现（无旧文本）不滚动：唯一的动画是当前视图的横向滚动。
     expect(env.animations[0].target).toBe(env.views[0].movingSpan)
     expect(env.views[0].staticSpan.style.visibility).toBe('hidden')
     expect(env.views[0].movingSpan.style.display).toBe('inline-block')
     expect(env.views[0].staticSpan.textContent).toBe('run_command · npm run test')
     expect(env.views[0].movingSpan.textContent).toBe('run_command · npm run test')
-    // 另一视图初始隐藏为滚入位。
     expect(env.views[1].el.style.visibility).toBe('hidden')
   })
 
@@ -161,9 +159,7 @@ describe('ToolMarqueeController', () => {
     const horizontal = env.animations[0]
 
     env.controller.sync('tool B', true)
-    // 横向动画在纵向滚动期间不中断。
     expect(horizontal.cancelled).toBe(false)
-    // 新增两条 roll 动画：旧视图 0 滚出、新视图 1 滚入。
     expect(env.animations).toHaveLength(3)
     const [outRoll, inRoll] = env.animations.slice(1)
     expect(outRoll.target).toBe(env.views[0].el)
@@ -180,7 +176,6 @@ describe('ToolMarqueeController', () => {
     expect(outOptions).toEqual({ duration: MARQUEE_ROLL_DURATION_MS, fill: 'forwards' })
     expect(inOptions).toEqual({ duration: MARQUEE_ROLL_DURATION_MS, fill: 'forwards' })
 
-    // 新文本已就位于滚入视图并解除隐藏，滚出前先摆好起点。
     expect(env.views[1].staticSpan.textContent).toBe('tool B')
     expect(env.views[1].el.style.visibility).toBe('')
     expect(env.views[1].el.style.transform).toBe('translateY(100%)')
@@ -197,12 +192,10 @@ describe('ToolMarqueeController', () => {
 
     await env.settleRoll(rollAnimations)
 
-    // 旧视图横向动画停掉并隐藏为下一个滚入位；新视图就位为当前视图。
     expect(horizontal.cancelled).toBe(true)
     expect(env.views[0].el.style.visibility).toBe('hidden')
     expect(env.views[0].el.style.transform).toBe('')
     expect(env.views[1].el.style.transform).toBe('')
-    // 新文本按既有起始延迟重建横向循环。
     expect(env.timers).toHaveLength(2)
     expect(env.timers[1].ms).toBe(MARQUEE_START_DELAY_MS)
     expect(env.timers[0].cleared).toBe(false)
@@ -221,8 +214,6 @@ describe('ToolMarqueeController', () => {
 
     env.controller.sync('tool A · grows', true, false, false)
 
-    // 不新增纵向滚动动画：文本就地在当前视图更新，另一视图保持隐藏
-    //（两个视图同显 = 同一句上下重复显示两次，正是同行增长要避免的观感）。
     expect(env.animations).toHaveLength(1)
     expect(env.animations[0]).toBe(horizontal)
     expect(env.views[0].staticSpan.textContent).toBe('tool A · grows')
@@ -231,12 +222,10 @@ describe('ToolMarqueeController', () => {
     expect(env.views[0].el.style.transform).toBe('')
     expect(env.views[1].el.style.visibility).toBe('hidden')
     expect(env.views[1].staticSpan.textContent).toBe('')
-    // 文本变化后按既有起始延迟重建横向循环（与 applyInstant / 滚动结算同口径）。
     expect(horizontal.cancelled).toBe(true)
     expect(env.timers).toHaveLength(2)
     expect(env.timers[1].ms).toBe(MARQUEE_START_DELAY_MS)
 
-    // 行切换（roll 默认 true）仍走整行滚入。
     env.controller.sync('new line', true)
     expect(env.animations).toHaveLength(3)
     expect(env.animations[1].target).toBe(env.views[0].el)
@@ -280,7 +269,6 @@ describe('ToolMarqueeController', () => {
     expect(env.animations).toHaveLength(3)
     const [outRoll, inRoll] = env.animations.slice(1)
 
-    // 同值刷新（SSE 高频、工具间隙保持）：不打断进行中的横向动画与纵向滚动。
     env.controller.sync('tool B', true)
     expect(env.animations).toHaveLength(3)
     expect(outRoll.cancelled).toBe(false)
@@ -343,10 +331,8 @@ describe('ToolMarqueeController', () => {
     env.controller.sync('tool B', true)
     const firstRoll = env.animations.slice(1)
 
-    // 滚动进行中收到更新的文本：先就地结算（视图已完成一次交换），再从新当前视图滚向最新文本。
     env.controller.sync('tool C', true)
     expect(firstRoll.map((animation) => animation.cancelled)).toEqual([true, true])
-    // 结算后 view1（展示 tool B）成为当前视图，随即作为第二次滚动的滚出方保持可见。
     expect(env.views[1].el.style.visibility).toBe('')
     expect(env.views[1].staticSpan.textContent).toBe('tool B')
     expect(env.animations).toHaveLength(5)
@@ -367,7 +353,6 @@ describe('ToolMarqueeController', () => {
     const env = createEnv()
     env.controller.sync('tool A', true)
 
-    // 起始延迟期内 dispose：排程的 timer 被清除，不再产生任何动画。
     env.controller.dispose()
     expect(env.timers[0].cleared).toBe(true)
     expect(env.animations).toHaveLength(0)
@@ -401,7 +386,6 @@ describe('ToolMarqueeController', () => {
 })
 
 const cssSource = appCss
-// T4：QuickForgeToolMarquee 已随渲染器公共构件迁至 tool-renderers/shared.tsx。
 const sharedRendererSource = readFileSync(new URL('../../src/lib/tool-renderers/shared.tsx', import.meta.url), 'utf8')
 
 function cssRule(selector: string) {
@@ -494,8 +478,6 @@ function quickForgeToolMarqueeClass() {
   }
   const factory = new Function(
     'HTMLElement',
-    // shared.tsx 中自定义元素统一继承模块级 customElementBase（node 环境兜底空基类），
-    // 提取出的类文本需注入同一符号才能在测试内求值。
     'customElementBase',
     'document',
     'ResizeObserver',
@@ -565,22 +547,18 @@ describe('QuickForgeToolMarquee wiring regressions', () => {
     element.setAttribute('running', 'true')
     element.connectedCallback()
     const controller = controllerInstances[0]
-    // 无标记时默认整行滚入。
     expect(controller.sync).toHaveBeenLastCalledWith('line A', true, false, true)
 
-    // 同一行内增长：装饰层先写 roll="false" 再写 text → 就地更新（roll=false）。
     element.setAttribute('roll', 'false')
     element.attributeChangedCallback('roll')
     element.setAttribute('text', 'line A grows')
     element.attributeChangedCallback('text')
     expect(controller.sync).toHaveBeenLastCalledWith('line A grows', true, false, false)
 
-    // 标记只用一次：下一次 text 同步回到默认整行滚入（残留标记会让行切换误判成就地更新）。
     element.setAttribute('text', 'line B')
     element.attributeChangedCallback('text')
     expect(controller.sync).toHaveBeenLastCalledWith('line B', true, false, true)
 
-    // 行切换：装饰层显式写 roll="true"。
     element.setAttribute('roll', 'true')
     element.attributeChangedCallback('roll')
     element.setAttribute('text', 'line C')

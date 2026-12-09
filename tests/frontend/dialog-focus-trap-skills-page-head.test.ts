@@ -7,10 +7,6 @@ import { SkillsPageHead } from '@/components/skills/SkillsPageHead'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
-/**
- * 调用方回归：技能页头的搜索路径弹层声明了 role="dialog"，Tab 必须留在弹层里
- * （此前会飘到页头的「重新扫描」按钮上），Esc 收起弹层。
- */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 describe('SkillsPageHead focus trap', () => {

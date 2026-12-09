@@ -1,19 +1,7 @@
 import type { MascotStateId } from './mascot-geometry'
 
-/**
- * 互动动作与待机小剧场的纯逻辑（不含 React）：
- * 悬停 / 戳 / 连戳转晕 / 待机东张西望。
- *
- * 时机规则：互动只在「待机 / 犯困」时响应——思考、干活、提醒、开心是
- * 要让用户看清的状态，走路（溜达）时目标还在横向移动，都不理人。
- * 张望只在「待机」来：犯困时在打瞌睡，东张西望会自相矛盾。
- * 由调用方算好两个开关传入；CSS 见 mascot-anim.css 的 data-interact / data-ambient 段。
- */
-
-/** 允许互动的状态。 */
 export const MASCOT_INTERACTIVE_STATES: readonly MascotStateId[] = ['idle', 'sleepy']
 
-/** 会来一段「东张西望」的状态。 */
 export const MASCOT_LOOK_STATES: readonly MascotStateId[] = ['idle']
 
 export type MascotInteract = 'hover' | 'hover-exit' | 'poke' | 'dizzy' | 'surprise'
@@ -22,16 +10,12 @@ export type MascotAmbient = 'look' | null
 export const MASCOT_POKE_MS = 600
 export const MASCOT_DIZZY_MS = 1500
 export const MASCOT_HOVER_EXIT_MS = 320
-/** 连点窗口：在这个窗口内点满 MASCOT_DIZZY_CLICKS 下就转晕。 */
 export const MASCOT_DIZZY_WINDOW_MS = 1600
 export const MASCOT_DIZZY_CLICKS = 5
-/** 连点梯度：1 击=被戳，3 击=惊讶（瞪眼后仰），5 击=转晕。 */
 export const MASCOT_SURPRISE_MS = 1200
 export const MASCOT_SURPRISE_CLICKS = 3
 
-/** 一段张望的时长，与 mascot-anim.css 的 qf-mascot-gaze-look 3.30s 一致。 */
 export const MASCOT_LOOK_MS = 3300
-/** 两段张望之间的间隔：随机取 [min, max]。准点张望会显得像坏了。 */
 export const MASCOT_LOOK_GAP_MIN_MS = 5000
 export const MASCOT_LOOK_GAP_MAX_MS = 9000
 
@@ -42,13 +26,9 @@ export type MascotInteractHandlers = {
 }
 
 export type MascotInteractController = MascotInteractHandlers & {
-  /** 互动响应开关。关掉后指针事件全部无效。 */
   setEnabled: (enabled: boolean) => void
-  /** 张望开关（独立于互动：犯困时互动还在、张望停了）。 */
   setAmbientEnabled: (enabled: boolean) => void
-  /** 立即清空互动与张望（置 null、停一次性动画、取消定时器）。 */
   reset: () => void
-  /** 卸载时清定时器。 */
   dispose: () => void
 }
 
@@ -96,7 +76,6 @@ export function createMascotInteractController(
   }
   const finishOneShot = () => {
     acting = null
-    // 播完时指针还停在球上就回到 hover 姿态，否则归位
     apply(hovering ? 'hover' : null)
   }
 
@@ -114,7 +93,6 @@ export function createMascotInteractController(
     if (ambientTimer !== undefined || looking) return
     ambientTimer = schedule(() => {
       ambientTimer = undefined
-      // 正忙着（互动中 / 悬停中）就等下一轮
       if (!ambientEnabled || !enabled || acting || hovering || current !== null) {
         scheduleLook()
         return
@@ -163,7 +141,6 @@ export function createMascotInteractController(
       clearAmbientTimer()
       apply(null)
       setAmbient(null)
-      // reset 不动两个开关：还开着张望就从新的间隔继续
       if (ambientEnabled) scheduleLook()
     },
 
@@ -177,7 +154,6 @@ export function createMascotInteractController(
       if (looking) stopLook()
       hovering = true
       if (acting) return // 一次性动画播完会自己落到 hover
-      // 悬停退出还没走完就又回来了：取消收尾，直接回 hover
       clearEndTimer()
       apply('hover')
     },

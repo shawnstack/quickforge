@@ -84,10 +84,6 @@ export function setFrontmatterScalar(text, keys, value) {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index].match(/^([A-Za-z0-9_.-]+):(?:[ \t]*(.*))?$/)
     if (!line || !names.includes(line[1])) continue
-    // A block scalar (`title: |` plus indented lines) keeps its value below the
-    // key, not on it. Rewriting just this line would leave the old value behind as
-    // orphaned indented lines, so refuse the whole edit instead of producing a
-    // header where the text and the value disagree.
     if (/^[|>][0-9+-]*$/.test(stripInlineComment(line[2] ?? ''))) return null
     const next = `${line[1]}: ${formatted}`
     if (lines[index] !== next) {
@@ -96,8 +92,6 @@ export function setFrontmatterScalar(text, keys, value) {
     }
   }
   if (!changed) return null
-  // Everything from the closing `---` onwards is copied verbatim, so the body keeps
-  // its own indentation, blank lines and trailing newline.
   return `${bom}${openToken[0]}${lines.join(eol)}${normalized.slice(openToken[0].length + block.length)}`
 }
 
@@ -194,9 +188,6 @@ export function parseSimpleYamlMap(text, options = {}) {
     const [, key, rawValue = ''] = match
     const value = rawValue.trim()
 
-    // YAML 块标量头允许带 chomping 指示符（`-` / `+`）和缩进指示符（`1`-`9`），
-    // 例如 `description: |-`。只认裸 `|` / `>` 时，头会被当成字面量 "-"，紧接着整段正文
-    // 以「缩进过深、不属于任何键」为由被逐行丢掉：值只剩 "|-"，一个字都不剩，也没有错误标记。
     const blockHeader = parseBlockScalarHeader(value)
     if (blockHeader) {
       const { block, nextIndex } = collectIndentedBlock(lines, index + 1, 0)
@@ -211,8 +202,6 @@ export function parseSimpleYamlMap(text, options = {}) {
       continue
     }
 
-    // 短横线列表（YAML seq）：`key:` 后面跟 `- item`，项可以与键同缩进也可以更深。
-    // 仓库自带的插件 SKILL.md 就用这种写法写 metadata.tags；不认它就会读成空串。
     const seqStart = firstContentIndex(lines, index + 1)
     if (seqStart !== -1) {
       const seqIndent = leadingIndent(lines[seqStart])

@@ -49,7 +49,6 @@ describe('createSseUpdateThrottle', () => {
     const written = []
     const throttle = createSseUpdateThrottle({ write: (event) => written.push(event), windowMs: 50 })
 
-    // tool 先到、message 后到且交错——单槽实现会让后到者顶掉前者。
     throttle.push({ type: 'tool_execution_update', step: 1 })
     throttle.push({ type: 'message_update', step: 1 })
     throttle.push({ type: 'tool_execution_update', step: 2 })
@@ -70,7 +69,6 @@ describe('createSseUpdateThrottle', () => {
     throttle.push({ type: 'message_update', step: 2 })
     throttle.push({ type: 'message_end', step: 3 })
 
-    // 顺序保证：迟到帧不能让客户端先按终态清空容器再收到它。
     expect(written).toEqual([
       { type: 'message_update', step: 2 },
       { type: 'message_end', step: 3 },
@@ -89,7 +87,6 @@ describe('createSseUpdateThrottle', () => {
     throttle.flush()
     expect(written).toEqual([{ type: 'message_update', step: 2 }])
 
-    // 旧计时器已被丢弃，flush 后不会再多写一帧。
     vi.advanceTimersByTime(1_000)
     expect(written).toHaveLength(1)
 
@@ -123,7 +120,6 @@ describe('createSseUpdateThrottle', () => {
     vi.advanceTimersByTime(1_000)
     expect(written).toEqual([])
 
-    // dispose 之后再 push 仍能工作（计时器已重建）。
     throttle.push({ type: 'message_update', step: 2 })
     vi.advanceTimersByTime(50)
     expect(written).toEqual([{ type: 'message_update', step: 2 }])
@@ -192,7 +188,6 @@ describe('writeSseEvent', () => {
     const second = makeRes()
     writeSseEvent(first, 'message_update', event)
     writeSseEvent(second, 'message_update', event)
-    // 序列化结果按对象身份共享，两连接写出的字节必须完全一致。
     expect(second.frames).toEqual(first.frames)
   })
 

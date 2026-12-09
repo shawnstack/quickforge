@@ -101,8 +101,6 @@ type ChatSidebarProps = {
   projectTimelineSessions: QuickForgeSessionMetadata[]
   projectTimelineHasMore: boolean
   projectTimelineLoading: boolean
-  /** True only while a user-triggered "show more" append is in flight; silent refocus
-      refreshes keep loading props true but appending false so the button stays static. */
   projectTimelineAppending: boolean
   globalHasMore: boolean
   globalAppending: boolean
@@ -153,11 +151,9 @@ type ChatSidebarProps = {
       title: string
     }
   }
-  /** bot 模式：侧栏整块换成 bot 列表（一个 bot 一条会话，所以不需要展开层级）。 */
   botShell?: BotSidebarProps
 }
 
-// Session delete exit duration; matches the --quickforge-dur-exit motion token.
 const deleteSessionFadeMs = 140
 const sessionHoverTipDelayMs = 400
 
@@ -222,9 +218,6 @@ export const ChatSidebar = memo(function ChatSidebar({
 }: ChatSidebarProps) {
   const isMobile = variant === 'mobile'
 
-  // UI 开合 / 排序状态直连 ui-store 与 sidebar-ordering-store（原 props 已去除；
-  // 桌面与移动两个实例天然共享同一份状态）。内部变量名保持与原 props 一致，
-  // 契约测试（sidebar-section-order）锁定的调用形式不变。
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
   const projectsCollapsed = useUIStore((s) => s.projectsCollapsed)
   const pinnedCollapsed = useUIStore((s) => s.pinnedCollapsed)
@@ -244,9 +237,6 @@ export const ChatSidebar = memo(function ChatSidebar({
   const closeMobileSidebarDrawer = useCallback(() => setMobileSidebarOpen(false), [setMobileSidebarOpen])
   const onToggleSidebar = isMobile ? closeMobileSidebarDrawer : toggleDesktopSidebar
   const onTogglePinnedCollapsed = togglePinnedCollapsed
-  // storeToggleProjects/ConversationsCollapsed（裸 toggle）在下方作为
-  // useSidebarSessionDisplay 的入参传入，其返回的包装版（带 show-more 失效
-  // 逻辑）才是 JSX 实际调用的 toggleXxxCollapsed()。
 
   const { asideRef, sidebarWidth, isResizing, startResizing, resizeSidebar, stopResizing, resetSidebarWidth } =
     useSidebarResize({ isMobile, sidebarOpen })
@@ -473,7 +463,6 @@ export const ChatSidebar = memo(function ChatSidebar({
   }
   const showSessionHoverTip = (event: React.MouseEvent<HTMLElement>, sessionId: string) => {
     if (isMobile) return
-    // 同步读取位置：React 合成事件进入异步回调后 currentTarget 会被回收为 null
     const rect = event.currentTarget.getBoundingClientRect()
     const x = Math.max(8, Math.min(rect.right + 8, window.innerWidth - 392))
     const y = rect.top + rect.height / 2
@@ -554,8 +543,6 @@ export const ChatSidebar = memo(function ChatSidebar({
     setProjectMenuId(null)
     setProjectMenuPosition(null)
     setDeletingProjectId(projectId)
-    // 删除请求必须同步发出：放进 fade 定时器里的话，卸载或连点第二个项目都会把
-    // 前一个请求 clearTimeout 掉，删除就静默丢了。定时器只负责动画状态收尾。
     void Promise.resolve(onDeleteProject(projectId)).catch(() => {
       setDeletingProjectId((current) => current === projectId ? null : current)
     })
@@ -582,8 +569,6 @@ export const ChatSidebar = memo(function ChatSidebar({
     event.stopPropagation()
     setDeletingSessionId(sessionId)
     hideSessionHoverTip(sessionId)
-    // 删除请求必须同步发出：放进 fade 定时器里的话，卸载或连点第二个会话都会把
-    // 前一个请求 clearTimeout 掉，删除就静默丢了。定时器只负责动画状态收尾。
     void Promise.resolve(onDeleteSession(sessionId)).catch(() => {
       setDeletingSessionId((current) => current === sessionId ? null : current)
     })
@@ -995,10 +980,6 @@ export const ChatSidebar = memo(function ChatSidebar({
                                                         <div className={collapseInnerClass}>
                                                           <div className="mt-0.5 space-y-0.5">
                                                             {projectSessions.length === 0 && !loaded ? (
-                                                              // Hidden while collapsed: the collapsed panel only hides
-                                                              // visually (grid-rows 0fr), and this placeholder would
-                                                              // otherwise stay exposed to screen readers for every
-                                                              // not-yet-loaded project.
                                                               expanded ? (
                                                                 <div className={cn('flex items-center px-2 py-1.5 text-xs', sidebarOpen && 'pl-8')}>
                                                                   <Loader2 className="mr-1.5 size-3 animate-spin" />

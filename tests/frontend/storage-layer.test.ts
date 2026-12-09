@@ -7,7 +7,6 @@ import { SessionsStore } from '../../src/storage/stores/sessions-store'
 import { SettingsStore } from '../../src/storage/stores/settings-store'
 import type { StorageBackend, StorageTransaction } from '../../src/storage/types'
 
-/** 测试用内存 backend：完整实现 StorageBackend 契约，记录事务调用 */
 class MemoryStorageBackend implements StorageBackend {
   private readonly stores = new Map<string, Map<string, unknown>>()
   readonly transactions: string[][] = []
@@ -23,8 +22,6 @@ class MemoryStorageBackend implements StorageBackend {
   }
 
   async get<T = unknown>(storeName: string, key: string): Promise<T | null> {
-    // 快照语义：真实 backend 经 HTTP/序列化返回新对象，调用方的就地修改
-    // 不会直接泄漏进底层存储（事务失败不落盘断言依赖此语义）
     const value = this.store(storeName).get(key) ?? null
     return value === null ? null : (structuredClone(value) as T)
   }
@@ -46,7 +43,6 @@ class MemoryStorageBackend implements StorageBackend {
     _indexName: string,
     direction: 'asc' | 'desc' = 'asc',
   ): Promise<T[]> {
-    // 语义近似：按插入顺序返回（测试按时间升序写入），desc 反转
     const values = [...this.store(storeName).values()] as T[]
     return direction === 'desc' ? values.reverse() : values
   }
@@ -65,7 +61,6 @@ class MemoryStorageBackend implements StorageBackend {
     operation: (tx: StorageTransaction) => Promise<T>,
   ): Promise<T> {
     this.transactions.push([...storeNames])
-    // 队列+整体提交：operation 失败则不落任何写（对齐服务端 batch 的原子语义）
     const pending: Array<() => void> = []
     const tx: StorageTransaction = {
       get: <Value = unknown>(storeName: string, key: string) => this.get<Value>(storeName, key),
@@ -139,7 +134,6 @@ function createStoreBundle(backend: MemoryStorageBackend = new MemoryStorageBack
   return { backend, stores }
 }
 
-/** 失败注入 backend：读取 sessions store 时抛错，模拟事务中途故障 */
 class FailingSessionsReadBackend extends MemoryStorageBackend {
   failSessionsReads = false
 
@@ -260,7 +254,6 @@ describe('SessionsStore', () => {
 
     await stores.sessions.updateTitle('s4', 'Renamed')
 
-    // 复用 save()/delete() 的 batch 事务路径：两处写必须在同一事务内
     expect(backend.transactions).toHaveLength(1)
     expect(backend.transactions[0]).toEqual(['sessions', 'sessions-metadata'])
     expect(await stores.sessions.getMetadata('s4')).toMatchObject({ title: 'Renamed' })
@@ -272,7 +265,6 @@ describe('SessionsStore', () => {
     const { stores } = createStoreBundle(backend)
     await stores.sessions.save(sessionData('s5', '2026-01-01T00:00:00.000Z'), sessionMetadata('s5', '2026-01-01T00:00:00.000Z'))
 
-    // 事务中途故障：metadata 写已排队，sessions 读失败 → 整体不落盘
     backend.failSessionsReads = true
     await expect(stores.sessions.updateTitle('s5', 'Should Not Land')).rejects.toThrow('simulated storage failure')
 
@@ -284,7 +276,6 @@ describe('SessionsStore', () => {
 
 describe('AppStorage singleton', () => {
   const restoreSingleton = () => {
-    // 单例为模块级状态；测试间保持原值
     const previous = singletonOrNull()
     return () => {
       if (previous) setAppStorage(previous)
@@ -347,7 +338,6 @@ describe('historical custom messages', () => {
       { role: 'artifact', action: 'delete', filename: 'report.md', timestamp: artifact.timestamp },
     ]
     const data = { ...sessionData('history', artifact.timestamp), messages }
-    // Simulate a historical JSON payload, not in-memory object identity.
     await stores.sessions.save(JSON.parse(JSON.stringify(data)), sessionMetadata('history', artifact.timestamp))
     const restored = await stores.sessions.loadSession('history')
     expect(restored?.messages).toEqual(messages)
@@ -426,7 +416,6 @@ describe('initializePiStorage 幂等守卫', () => {
 
     const first = await initializePiStorage()
 
-    // 模拟 SharedConversationPage 的 installSharedPageStorage：外部安装特化实例
     const stores = {
       settings: new SettingsStore(),
       providerKeys: new ProviderKeysStore(),
@@ -437,7 +426,6 @@ describe('initializePiStorage 幂等守卫', () => {
     } as StorageBackend)
     setAppStorage(specialized)
 
-    // 后续懒加载调用点只能拿到首个实例，且不得再 setAppStorage 覆盖特化实例
     const again = await initializePiStorage()
     expect(again).toBe(first)
     expect(getAppStorage()).toBe(specialized)

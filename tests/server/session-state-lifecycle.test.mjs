@@ -30,10 +30,6 @@ function seedJsonSession(dataDir, sessionId, overrides = {}) {
   return { dir, state }
 }
 
-// The startup order exercised by server/index.mjs (storage v2):
-//   initializeSqliteStorage → initializeSessionStateService →
-//   (empty store + JSON files present?) importSessionStateFromJson →
-//   recoverSessionStateRestorePlan
 describe('session state lifecycle (startup order, import, shutdown)', () => {
   let directory
   let previousDataDir
@@ -57,9 +53,6 @@ describe('session state lifecycle (startup order, import, shutdown)', () => {
     configureSessionStateService({ repository: null })
     stopSessionStateService()
     await closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -85,7 +78,6 @@ describe('session state lifecycle (startup order, import, shutdown)', () => {
     expect(result).toMatchObject({ imported: 1, skipped: 0 })
     expect(logger.info).toHaveBeenCalled()
 
-    // The storage facade reads the imported session from SQLite, not JSON.
     expect(await storageModule.isSessionStateAuthoritative()).toBe(true)
     const sessions = await storageModule.readStore('sessions')
     expect(sessions.one).toMatchObject({ id: 'one', title: 'Session one' })
@@ -104,9 +96,6 @@ describe('session state lifecycle (startup order, import, shutdown)', () => {
       metadata: { id: 'live', scope: 'global', stateVersion: 1, title: 'Live', messageCount: 0 },
     }, { expectedRevision: 0 })
 
-    // No JSON session files exist: the importer walks the (empty) physical
-    // tree and changes nothing. This is the same predicate server/index.mjs
-    // uses on the populated-store fast path (count > 0 → never import).
     const result = await importSessionStateFromJson({ storage: storageModule, logger: { info: () => {}, warn: () => {} } })
     expect(result.imported).toBe(0)
     expect(repository.findBySessionId('live').state.title).toBe('Live')

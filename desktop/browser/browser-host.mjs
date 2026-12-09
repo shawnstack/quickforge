@@ -5,7 +5,6 @@ import { PageActions } from './page-actions.mjs'
 import { BROWSER_SESSION_PARTITION, normalizeNavigableUrl, shouldBlockSubresource } from './policy.mjs'
 import { DEFAULT_BOUNDS, clampBounds, isFiniteRect } from './layout.mjs'
 
-/** 新视图等待渲染进程就绪（首个 dom-ready）的上限。 */
 const VIEW_READINESS_TIMEOUT_MS = 15_000
 
 /**
@@ -57,7 +56,6 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
     view = null
     cdp = null
     actions = null
-    // 唤醒还卡在就绪门里的调用，让它们立即失败而不是白等满 15 秒。
     wakeReadiness?.()
     wakeReadiness = null
     emitState()
@@ -70,16 +68,9 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
 
   function configureSession() {
     const ses = electronSession.fromPartition(BROWSER_SESSION_PARTITION)
-    // 内嵌浏览器与主窗口 cookie 隔离：绝不共享登录态，否则被诱导的页面能带着
-    // 用户身份访问本机服务。
     ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
     ses.setPermissionCheckHandler(() => false)
     ses.setDisplayMediaRequestHandler?.((_request, callback) => callback({}))
-    // 网络层拦截：will-navigate 只看得到「谁在导航」，页面自己发起的 fetch/XHR/
-    // WebSocket 以及重定向不走那条路，必须按同一份 host 网段表（policy.mjs）拦下。
-    // webRequest 的语义是「设置即替换前一个 listener」，而 configureSession() 在每次
-    // ensureView() 都会执行，重复注册天然幂等——故意不用 flag 去防重：flag 只会引入
-    // 「上次注册失败也被记住」的新状态。listener 保持同步、只做纯函数判定。
     ses.webRequest.onBeforeRequest((details, callback) => {
       callback({ cancel: shouldBlockSubresource(details.url).block })
     })
@@ -101,7 +92,6 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
         nodeIntegration: false,
         webviewTag: false,
         devTools: false,
-        // 内嵌页永远拿不到 preload / Node / Electron 桥。
         preload: undefined,
       },
     })
@@ -134,12 +124,10 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
     wc.on('page-title-updated', emitState)
     wc.on('render-process-gone', (_event, details) => {
       lastError = `Browser renderer exited (${details?.reason || 'unknown'})`
-      // 渲染进程已死：视图整体作废，下次调用全新重建，绝不复用僵尸 webContents。
       discardView()
     })
     cdp.on('detach', ({ reason }) => {
       lastError = `Debugger detached (${reason || 'unknown'})`
-      // 外部断开（崩溃、被占用等）：同样作废整套视图，自愈而非报错后卡死。
       discardView()
     })
     return view
@@ -153,7 +141,6 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
   function waitForViewReadiness() {
     if (!view) return null
     const wc = view.webContents
-    // 查不到加载状态（测试替身/异常环境）时不阻塞，由命令超时熔断兜底。
     if (typeof wc.isLoadingMainFrame !== 'function') return null
     if (wc.isLoadingMainFrame() === false) return null
     const waitedView = view
@@ -166,7 +153,6 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
         resolve()
       }
       timer = setTimeout(() => {
-        // 等待期间视图被作废（崩溃/断开）时不写错误、不阻塞重建后的下一次调用。
         if (view === waitedView) lastError = 'Browser view readiness wait timed out'
         done()
       }, VIEW_READINESS_TIMEOUT_MS)
@@ -266,10 +252,6 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
       try {
         result = await withOperationalView(call)
       } catch (error) {
-        // 只有 CDP 会话坏死才值得整套重建后重试；策略拒绝、参数错误等
-        // 业务失败会以 { ok: false } 返回，根本不会走到这里。超时路径上
-        // CdpClient 已主动断开调试器并可能触发 discardView，这里幂等地
-        // 再作废一次，然后从全新视图重试。
         if (!(error instanceof CdpTimeoutError)) throw error
         lastError = `${error.message} — recreating browser view and retrying once`
         emitState()
@@ -280,8 +262,6 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
       emitState()
       return result
     } catch (error) {
-      // 会话坏死时调试器已被 CdpClient 主动断开，这里补一刀把视图作废，
-      // 保证下一次调用从全新视图开始，而不是继续在坏会话上排队。
       if (error instanceof CdpTimeoutError) discardView()
       lastError = error instanceof Error ? error.message : String(error)
       emitState()

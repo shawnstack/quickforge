@@ -84,7 +84,6 @@ describe('createTextDiff', () => {
     const oldText = 'a\nb\nc\nd\ne\nf\ng\n'
     const newText = 'a\nb\nC\nd\ne\nf\ng\n'
     const result = createTextDiff(oldText, newText, 'ctx.txt', { contextLines: 2 })
-    // "c" is on line 3, changed to "C". With 2 context lines, we expect lines 1-5 visible.
     expect(result.text).toContain(' a')
     expect(result.text).toContain(' b')
     expect(result.text).toContain('-c')
@@ -97,7 +96,6 @@ describe('createTextDiff', () => {
     const newText = 'a\nb\nC\nd\ne\n'
     const result = createTextDiff(oldText, newText, 'no-ctx.txt', { contextLines: 0 })
     const lines = result.text.split('\n')
-    // Only the changed line and hunk header, no context
     expect(lines.some((l) => l === '-c')).toBe(true)
     expect(lines.some((l) => l === '+C')).toBe(true)
     expect(lines.some((l) => l === ' b')).toBe(false)
@@ -143,7 +141,6 @@ describe('createTextDiff', () => {
     const oldText = 'a\nb\nc\n'
     const newText = 'A\nB\nC\n'
     const result = createTextDiff(oldText, newText, 'overlap.txt', { contextLines: 3 })
-    // All changes are within 3 lines of each other, should produce a single hunk
     const hunkCount = (result.text.match(/@@/g) || []).length
     expect(hunkCount).toBe(2) // 2 occurrences per hunk header (@@ ... @@)
   })

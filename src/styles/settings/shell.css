@@ -1,5 +1,4 @@
 /* ------------------------------------------------------------------ */
-/* Settings list layout */
 
 .quickforge-settings-stack {
   display: flex;
@@ -9,7 +8,6 @@
   gap: 1.5rem;
 }
 
-/* List-first settings pages need the extra room for filter toolbars and rows. */
 .quickforge-settings-stack-wide {
   max-width: 72rem;
 }
@@ -57,4 +55,3 @@
   border-bottom-color: var(--foreground);
   color: var(--foreground);
 }
-

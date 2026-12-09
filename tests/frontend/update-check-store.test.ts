@@ -14,7 +14,6 @@ describe('updateCheckStore', () => {
   })
 
   it('setResult 兼容函数式更新（checking → done 流转）与直接赋值', () => {
-    // 启动检查语义：保留其余字段，仅切换 status
     useUpdateCheckStore.getState().setResult((prev) => ({ ...prev, status: 'checking' }))
     expect(useUpdateCheckStore.getState().result.status).toBe('checking')
 
@@ -31,7 +30,6 @@ describe('updateCheckStore', () => {
       updateAvailable: true,
     })
 
-    // 失败语义：保留版本字段，仅置 error
     useUpdateCheckStore.getState().setResult((prev) => ({ ...prev, status: 'error' }))
     expect(useUpdateCheckStore.getState().result).toMatchObject({ status: 'error', latestVersion: '1.1.0' })
   })

@@ -6,17 +6,6 @@ import { experiencesDir } from '../experiences.mjs'
 import { workingMemoryDir } from '../working-memory.mjs'
 import { logger } from '../utils/logger.mjs'
 
-/**
- * Filesystem snapshots for a Dreaming run.
- *
- * The curator is an agent with write access to two folders, so "it made a mess"
- * has to be a recoverable state. Every run copies both folders before the first
- * session is processed, and a run can be undone from Settings. The notes
- * themselves are not versioned anywhere else, which is exactly why this is a copy
- * and not a log of operations: a copy is the only thing that survives a partial
- * write, a crash, or a bug in the curator.
- */
-
 export const SNAPSHOT_DIR_NAME = 'snapshots'
 export const MAX_SNAPSHOTS = 10
 
@@ -39,9 +28,6 @@ export async function snapshotMemory({ runId, dataDir: baseDir } = {}) {
   const root = snapshotDirOf(runId, { dataDir: baseDir })
   const workingTarget = path.join(root, 'notes')
   const experiencesTarget = path.join(root, 'experiences')
-  // Both targets are created even when the source folder is missing: restoring a
-  // first-ever run has to be able to bring memory back to *empty*, and a snapshot
-  // that only holds the folder that happened to exist cannot express that.
   await Promise.all([
     fs.mkdir(workingTarget, { recursive: true }),
     fs.mkdir(experiencesTarget, { recursive: true }),

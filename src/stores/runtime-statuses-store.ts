@@ -9,12 +9,6 @@ interface RuntimeStatusesStore {
   setCompletedSessionIds: Dispatch<SetStateAction<Set<string>>>
 }
 
-/** 可见会话运行态的 App 级单一数据源。
- *
- *  setter 与 useState 的 Dispatch<SetStateAction<T>> 签名兼容（支持函数式更新），
- *  action 引用恒定；轮询 / SSE / visibilitychange 等副作用逻辑仍留在
- *  `useVisibleRuntimeStatuses` 兼容层内，经 selector 消费本 store。
- */
 export const useRuntimeStatusesStore = create<RuntimeStatusesStore>((set) => ({
   statuses: {},
   completedSessionIds: new Set<string>(),

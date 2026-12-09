@@ -14,8 +14,6 @@ function reject(message, statusCode) {
 
 function presentationExtension(input) {
   if (typeof input !== 'string' || !input) reject('path is required', 400)
-  // Only an absolute Windows drive prefix may contain a colon. Reject ADS,
-  // device namespaces and DOS device names before any filesystem operation.
   const tail = process.platform === 'win32' ? input.replace(/^[a-z]:(?=[\\/])/i, '') : input
   if (/^[\\/]{2}/.test(input) || tail.includes(':') || Array.from(input).some(c => c.charCodeAt(0) < 32)
     || tail.split(/[\\/]/).some(part => /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(part))) {

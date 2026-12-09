@@ -1,14 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 消息回滚是**破坏性**操作：算错一个下标就删掉用户没打算删的对话，而压缩点
-// 与 bot 会话这两块又是「删了之后修不回来」的。所以这里把下标算术和四道拒绝
-// 门逐条锁住。
 const mocks = vi.hoisted(() => ({
   agentSessions: new Map(),
   restoreAgent: vi.fn(),
-  // C-3 candidate A: rollback needs the whole transcript (its index counts
-  // from the first message). These tests never restore a tail-only session, so
-  // the real backfill would be a no-op; the stub mirrors that contract.
   ensureFullyMaterialized: vi.fn(async (session) => session.agent.state.messages),
   activeGoalStatus: vi.fn(),
   readProjectConfig: vi.fn(),
@@ -85,7 +79,6 @@ describe('rollbackStartIndexFromMessage', () => {
   })
 
   it('walks back to the opening user message of the turn for non-user roles', () => {
-    // 点 assistant a2 → 回退到 u2，而不是只删 a2。
     expect(rollbackStartIndexFromMessage(conversation(), 3)).toBe(2)
   })
 
@@ -96,7 +89,6 @@ describe('rollbackStartIndexFromMessage', () => {
 
   it('clamps out-of-range and fractional indexes', () => {
     const messages = conversation()
-    // 99 先夹到末条（assistant），再按规则回退到本轮开头的 user。
     expect(rollbackStartIndexFromMessage(messages, 99)).toBe(2)
     expect(rollbackStartIndexFromMessage(messages, -5)).toBe(0)
     expect(rollbackStartIndexFromMessage(messages, 2.9)).toBe(2)

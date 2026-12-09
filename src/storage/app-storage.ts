@@ -4,10 +4,6 @@ import type { SessionsStore } from './stores/sessions-store'
 import type { SettingsStore } from './stores/settings-store'
 import type { StorageBackend } from './types'
 
-/**
- * High-level storage API providing access to all storage operations.
- * Subclasses can extend this to add domain-specific stores.
- */
 export class AppStorage {
   readonly backend: StorageBackend
   readonly settings: SettingsStore

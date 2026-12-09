@@ -108,7 +108,6 @@ describe('ACP model visibility', () => {
     mocks.getSessionState.mockReturnValue({ model: hiddenModel, thinkingLevel: 'high', messages: [] })
     const { createQuickForgeAcpAgent } = await import('../../../server/acp/server.mjs')
     const agent = await createQuickForgeAcpAgent()
-    // Read the public value encoding instead of duplicating the ACP model ID format.
     const workspace = path.join(tmpDir, 'workspace')
     await fs.mkdir(workspace)
     mocks.restoreAgent.mockResolvedValue({ projectId: null })

@@ -24,9 +24,7 @@ import {
 } from '@/components/settings/custom-providers/shared'
 
 export type CustomProvidersSettingsTabProps = {
-  /** 打开设置页后自动选中该名称供应商（自定义模型入口跳转用）。 */
   customProvider?: string
-  /** 设置页切换 tab 时的激活标记；false = 已切走（停掉加载），undefined 视为激活。 */
   active?: boolean
 }
 
@@ -68,14 +66,11 @@ export function CustomProvidersSettingsTab({ customProvider, active }: CustomPro
   const [modelsNotice, setModelsNotice] = useState('')
   const [discovering, setDiscovering] = useState(false)
   const [loading, setLoading] = useState(true)
-  // 窄屏：详情以抽屉覆盖列表；桌面布局忽略该标记。
   const [detailOpen, setDetailOpen] = useState(false)
 
-  // 表单状态经 ref 供异步流程（保存、测试、发现）读取最新值。
   const providersRef = useRef(providers)
   const draftRef = useRef(draftProvider)
   const selectedIdRef = useRef(selectedId)
-  // 深链自动选中只消费一次，否则每次重新激活都会覆盖用户当前选中项。
   const autoEditConsumedRef = useRef(false)
   useEffect(() => {
     providersRef.current = providers
@@ -408,7 +403,6 @@ export function CustomProvidersSettingsTab({ customProvider, active }: CustomPro
   }
 
   const deleteProvider = async (provider: CustomProvider) => {
-    // 草稿提供商虽未落库，但连接/模型可能已填了一半，同样走破坏性二次确认。
     if (provider.id === DRAFT_ID) {
       const confirmed = await showConfirm({
         description: t('confirmDiscardDraft', {
@@ -455,8 +449,6 @@ export function CustomProvidersSettingsTab({ customProvider, active }: CustomPro
   }
 
   useEffect(() => {
-    // 旧版 Lit tab 元素常驻、切走仅 detach：每次重新激活（connectedCallback）都重新拉取供应商列表。
-    // 无 props（active === undefined）视为激活，保持既有直接调用语义。
     if (active === false) return
     let cancelled = false
     void (async () => {
@@ -469,7 +461,6 @@ export function CustomProvidersSettingsTab({ customProvider, active }: CustomPro
           selectProvider(provider.id)
         }
       } else if (selectedIdRef.current === null) {
-        // 恢复上次最后访问的提供商：id 命中优先，改名后按名称兜底；不自动展开窄屏抽屉。
         const last = readLastSelected()
         const restored = last
           ? providersRef.current.find((candidate) => candidate.id === last.id)

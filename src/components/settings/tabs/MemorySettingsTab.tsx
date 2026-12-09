@@ -22,8 +22,6 @@ export function MemorySettingsTab() {
   const [memoryPath, setMemoryPath] = useState('~/.quickforge/memory/MEMORY.md')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  // The experience library lives in its own folder; this only decides whether to
-  // show the "that is not edited here" hint.
   const [hasExperiences, setHasExperiences] = useState(false)
 
   const loadDocument = async (showMessage = false) => {

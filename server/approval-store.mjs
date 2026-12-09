@@ -1,20 +1,4 @@
-/**
- * Tool approval store — shared state and permission helpers.
- *
- * Manages the pending tool-approval queue and command-tool permission checks.
- * The Promise-based approval functions (createApprovalPromise) remain in
- * agent-manager.mjs because they depend on the agent event buses.
- */
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-export const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000 // 5 minutes for tool approval
-
-// ---------------------------------------------------------------------------
-// Tool categories
-// ---------------------------------------------------------------------------
+export const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000
 
 export const commandRestrictedTools = new Set([
   'write_file',
@@ -28,33 +12,22 @@ export const commandRestrictedTools = new Set([
 export const planAllowedTools = new Set([
   'read_file',
   'grep_files',
-  // Read-only like the two above; reading a past decision is exactly what a
-  // read-only planning turn wants, and subagents inherit the same boundary.
   'list_memory_notes',
   'read_memory_note',
   'activate_skill',
   'read_skill_resource',
   'run_subagent',
   'ask_user',
-  // Goal planning runs reuse the /plan whitelist; goal_report is how the
-  // read-only planning turn hands back criteria/scope/summary.
   'goal_report',
 ])
 
 export const safeReadTools = new Set([
   'read_file',
   'grep_files',
-  // The note tools are locked to two folders and have no delete; an unattended
-  // subagent reading them must not queue an approval nobody will answer.
   'list_memory_notes',
   'read_memory_note',
 ])
 
-// ---------------------------------------------------------------------------
-// Pending approval queues
-// ---------------------------------------------------------------------------
-
-/** toolCallId → { resolve, reject, sessionId, toolName, args, source, timeout, requestedAt, expiresAt } */
 export const pendingApprovals = new Map()
 
 export function getPendingApprovalForSession(sessionId) {

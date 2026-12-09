@@ -65,7 +65,6 @@ function statusDotState(overview: DreamingOverview | null): 'on' | 'off' | 'runn
   return 'on'
 }
 
-/** The same state, spelled out next to the dot so color alone never carries meaning. */
 const STATE_TEXT_KEY = {
   on: 'dreamingStateOn',
   off: 'dreamingStateOff',
@@ -331,10 +330,6 @@ function RunDetail({ runId, onBack }: { runId: string; onBack: () => void }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Tab
-// ---------------------------------------------------------------------------
-
 type TabView = 'experiences' | 'runs'
 
 export function DreamingSettingsTab() {
@@ -418,8 +413,6 @@ export function DreamingSettingsTab() {
       setMessage(result.skipped ? t('dreamingRunSkipped') : t('dreamingRunQueued'))
       await loadOverview()
       await Promise.all([loadRuns(1), loadExperiences()])
-      // Same reset the runs list gets after a rerun: fresh entries land at the
-      // top, so park the reader back on page one.
       setExperiencePage(1)
       if (!result.skipped) setView('runs')
     } catch (err) {
@@ -464,10 +457,6 @@ export function DreamingSettingsTab() {
     ))
   }, [experienceQuery, experiences])
 
-  // Client-side pagination: the list endpoint already reads every file's front
-  // matter to build rows (and the search box filters client-side too), so a
-  // second server round-trip per page would buy nothing. Falling back to the
-  // last valid page keeps the pager honest when a filter shrinks the list.
   const totalExperiencePages = Math.max(1, Math.ceil(filteredExperiences.length / pageSize))
   const experiencePageSafe = Math.min(experiencePage, totalExperiencePages)
   const pagedExperiences = filteredExperiences.slice(
@@ -476,14 +465,10 @@ export function DreamingSettingsTab() {
   )
 
   const modelOptions = useMemo(() => {
-    // Models without a resolvable reference cannot be pinned (their empty key
-    // would collide with "follow chat"), so they are not listed.
     const options = (overview?.model?.available ?? []).filter((model) => model.ref)
     return [
       {
         value: '',
-        // Naming the resolved model in the option keeps "follow chat" meaningful
-        // without a separate status row.
         label: overview?.model?.effective
           ? `${t('dreamingModelFollowChat')} · ${overview.model.effective}`
           : t('dreamingModelFollowChat'),
@@ -646,8 +631,6 @@ export function DreamingSettingsTab() {
                 aria-label={t('dreamingExperienceSearchPlaceholder')}
                 onChange={(event) => {
                   setExperienceQuery(event.currentTarget.value)
-                  // A new query must start from its first page, or the pager
-                  // could park the reader on the clamped tail of a shorter list.
                   setExperiencePage(1)
                 }}
               />

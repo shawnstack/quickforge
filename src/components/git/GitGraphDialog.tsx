@@ -59,9 +59,7 @@ export function GitGraphDialog({ projectId, projectName, onClose }: GitGraphDial
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
 
-  // Esc 已在下面的键盘 effect 里处理；这里补 Tab 循环，并把 aria-modal 声明补上。
   useDialogFocusTrap(dialogRef)
-  // 无障碍树那条线：沿途兄弟置 inert，兑现 aria-modal 的「之外不可交互」。
   useModalIsolation(dialogRef)
 
   const refresh = useCallback(async () => {

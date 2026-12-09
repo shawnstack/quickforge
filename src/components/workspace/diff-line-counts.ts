@@ -13,10 +13,8 @@ export function countDiffLines(
   const m = a.length
   const n = b.length
 
-  // O(m*n) 复杂度，超过阈值则放弃，避免拖慢界面
   if (m * n > 4_000_000) return undefined
 
-  // 滚动数组，空间 O(n)
   let prev = new Array<number>(n + 1).fill(0)
   let curr = new Array<number>(n + 1).fill(0)
   for (let i = 1; i <= m; i++) {

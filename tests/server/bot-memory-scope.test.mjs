@@ -3,17 +3,6 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-/**
- * `manage_global_memory` 的落点由会话决定，不能由「这个工具叫什么」决定。
- *
- * bot 会话的系统提示注入的是它自己工作区根上的 MEMORY.md（
- * server/project-config.mjs 里 kind === 'bot' 时顶掉全局记忆块），所以 bot 调这个
- * 工具必须写 <workspaceRoot>/MEMORY.md；否则它整篇覆盖的是用户的全局记忆。
- * 反过来，非 bot 会话的行为一个字都不能变。
- *
- * 这里刻意用临时数据目录 + 临时工作区，绝不碰真实的 ~/.quickforge。
- */
-
 let tmpDir
 let previousDataDir
 
@@ -25,7 +14,6 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：先刷完关流，再删目录。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -95,15 +83,12 @@ describe('manage_global_memory lands on the file the session actually owns', () 
 
     const first = await manageGlobalMemory({ markdown: '# bot memory\n\n第一条。\n' }, context)
 
-    // 今天的 bug：全局文件被 bot 整篇替换。这两条断言必须红在「全局文件被写了」，
-    // 所以放在最前面——先红在别的（返回值文案）上就说明没测到这个 bug。
     await expect(exists(globalMemoryFile())).resolves.toBe(false)
     await expect(readFile(botMemoryFile(), 'utf8')).resolves.toBe('# bot memory\n\n第一条。\n')
 
     expect(first.content).toBe('Bot workspace memory saved.')
     expect(first.details).toMatchObject({ action: 'write', status: 'saved', target: 'workspace', path: 'bot workspace MEMORY.md' })
 
-    // 全局那份已经有用户内容时，bot 再写一次也必须一个字都不动（内容 + mtime）。
     await mkdir(path.dirname(globalMemoryFile()), { recursive: true })
     const userMemory = '# 用户偏好\n\n用中文交互。\n'
     await writeFile(globalMemoryFile(), userMemory, 'utf8')
@@ -121,7 +106,6 @@ describe('manage_global_memory lands on the file the session actually owns', () 
   it('keeps an ordinary project session writing the global file', async () => {
     const workspace = path.join(tmpDir, 'user-project')
     await mkdir(workspace, { recursive: true })
-    // 普通项目没有 kind 字段——正是要靠 projectId 查一次项目记录才判得出来。
     const project = { id: 'user-project', name: 'user', path: workspace, skills: [], commandDir: '' }
     await registerProject(project)
 
@@ -138,7 +122,6 @@ describe('manage_global_memory lands on the file the session actually owns', () 
 
   it('throws instead of falling back to the global file when a bot has no workspace root', async () => {
     await registerProject({ id: 'bot-project', name: 'bot', path: botWorkspace(), skills: [], commandDir: '', kind: 'bot' })
-    // 拿不到 workspaceRoot，也没有可解析的项目 path：不许悄悄写全局。
     const context = sessionContext({ project: { id: 'bot-project', name: 'bot', kind: 'bot' }, workspaceRoot: null })
 
     await expect(manageGlobalMemory({ markdown: '# bot memory\n' }, context))
@@ -148,7 +131,6 @@ describe('manage_global_memory lands on the file the session actually owns', () 
   })
 
   it('throws instead of falling back to the global file when the project record is gone', async () => {
-    // project 记录已删（会话还活着）：既证明不了是 bot，也不许把用户文件覆盖掉。
     await registerProject({ id: 'some-other-project', name: 'other', path: path.join(tmpDir, 'other'), skills: [], commandDir: '' })
     const context = sessionContext({ project: undefined, workspaceRoot: path.join(tmpDir, 'gone'), projectId: 'gone-project' })
 

@@ -4,11 +4,6 @@ function read(relative: string) {
   return readFileSync(new URL(`../../../${relative}`, import.meta.url), 'utf8')
 }
 
-/**
- * App 装配层拆分后的统一源码入口：装配与状态仍由 src/App.tsx 持有
- * （hooks 装配、侧栏、详情面板、对话框层），主区 `<main>`（会话顶栏 + 对话区 + 全局终端坞）
- * 在 src/components/app/AppMain.tsx。源码契约测试统一从这里读取，不必每个测试各自拼路径。
- */
 export const appAssembly = {
   app: read('src/App.tsx'),
   appMain: read('src/components/app/AppMain.tsx'),

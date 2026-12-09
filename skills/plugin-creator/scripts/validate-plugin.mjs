@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Validates a plugin directory with the *real* server normaliser.
-//
-//   node skills/plugin-creator/scripts/validate-plugin.mjs <pluginDir>
-//
-// Exit code 0 = loadable, 1 = the server would reject this manifest (or the
-// plugin directory is missing required pieces). No dependencies, no network.
 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -115,7 +109,6 @@ async function main() {
       if (!declaredSlots.has(slotName)) fail(`unknown slot ${slotName}`)
     }
 
-    // Action coverage: every action referenced by a node should be declared.
     const referenced = new Set()
     const visit = (nodes) => {
       for (const node of nodes || []) {

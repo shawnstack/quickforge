@@ -70,14 +70,10 @@
 .qf-hl-property { color: var(--qf-hl-property); }
 .qf-hl-tag { color: var(--qf-hl-tag); }
 .qf-hl-attr { color: var(--qf-hl-attr); }
-/* Legacy `.hljs-section`: heading colour + a bold glyph that survives even if
- * the colour variable is missing. */
 .qf-hl-heading { color: var(--qf-hl-heading); font-weight: 700; }
 .qf-hl-list { color: var(--qf-hl-list); }
 .qf-hl-quote { color: var(--qf-hl-quote); }
-/* Legacy `.hljs-strong` / `.hljs-emphasis`: glyph-only (see the header comment). */
 .qf-hl-strong { font-weight: 700; }
 .qf-hl-emphasis { font-style: italic; }
 .qf-hl-addition { color: var(--qf-hl-addition-fg); background-color: var(--qf-hl-addition-bg); }
 .qf-hl-deletion { color: var(--qf-hl-deletion-fg); background-color: var(--qf-hl-deletion-bg); }
-

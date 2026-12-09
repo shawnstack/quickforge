@@ -8,12 +8,6 @@ export type GoalStateControllerOptions = {
   notifyChanged: () => void
 }
 
-/**
- * Owns the goal-snapshot ordering rules: same-id revision monotonicity and the
- * cross-id/null watermark used by async responses. `ServerAgent` keeps the HTTP
- * actions and message/streaming guards; this collaborator decides only whether
- * an incoming goal snapshot may replace the current one.
- */
 export class GoalStateController {
   private seq = 0
   private readonly options: GoalStateControllerOptions

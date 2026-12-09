@@ -9,8 +9,6 @@ export type HeaderRow = { key: string; value: string }
 
 export type PresetKey = 'openai' | 'deepseek' | 'glm' | 'ollama' | 'litellm' | 'custom'
 
-// Preset values that get filled into the connection layer. Labels for the
-// picker come from i18n; these are the concrete provider/model values.
 export const PROVIDER_PRESETS: Record<Exclude<PresetKey, 'custom'>, {
   name: string
   baseUrl: string
@@ -135,7 +133,6 @@ export function buildModelFromDrafts(
             supportsUsageInStreaming: false,
             supportsStrictMode: false,
             maxTokensField: 'max_tokens',
-            // DeepSeek V4 requires reasoning_content on assistant messages in tool-call rounds
             ...(isDeepSeek && isReasoningModel
               ? {
                   requiresReasoningContentOnAssistantMessages: true,

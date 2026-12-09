@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 
-// 这里用确定性桩回显 key 与插值参数，便于同时校验两者。
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, string | number>) =>
     (params ? `${key} ${JSON.stringify(params)}` : key),
@@ -45,11 +44,8 @@ describe('known error translation wiring contracts', () => {
     const source = readFileSync(new URL('../../src/components/chat/panel-decoration/turn-error-row.ts', import.meta.url), 'utf8')
     expect(source).toContain("querySelector<HTMLElement>('.bg-destructive\\\\/10')")
     expect(source).toContain('const translated = translateErrorMessage(raw)')
-    // 数据层 errorMessage 原文不动：行内展示译文（命中规则时），详情折叠区收原文。
     expect(source).toMatch(/details\.querySelector\('pre'\)/)
-    // 幂等：呈现签名不变则跳过；语言切换（译文变化）签名变化触发重建。
     expect(source).toContain('row.dataset.quickforgeErrorSignature !== signature')
-    // 旧红块改写（message-actions 不再保留独立的错误文本翻译装饰器）。
     const actionsSource = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
     expect(actionsSource).not.toContain('function decorateAssistantErrorText')
     expect(actionsSource).toMatch(/decorateTurnErrorRow\(element, \{/)

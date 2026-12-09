@@ -1,19 +1,3 @@
-/**
- * 消息就地编辑器（取代回滚的二次确认弹窗）。
- *
- * 交互契约：
- * - 点用户消息上的回滚图标 → 气泡原地变为输入框，预填该条消息原文；
- * - 该行之后的消息就地变淡（`quickforge-message-doomed`）并插入一条虚线说明，
- *   把「将被移除」的代价前置呈现，因此不再需要确认弹窗；
- * - Enter / 「发送」= 提交（截断 + 以新内容重新提问），Shift+Enter 换行，
- *   Esc / 「取消」原样退出，不改动历史。
- *
- * 该模块只负责 DOM 与输入态，不直接调用 agent：提交交给 `onSubmit`，
- * 返回 true 表示上层已完成截断并开始发送，编辑器随即关闭。
- *
- * 状态挂在 DOM 上（host class / data 属性），不引入模块级单例副作用，
- * 便于装饰层在重建、流式开始、只读切换时统一 `closeInlineMessageEditor`。
- */
 import { t } from '@/lib/i18n'
 
 export const INLINE_EDITOR_HOST_CLASS = 'quickforge-inline-editor-host'
@@ -38,7 +22,6 @@ type EditorElements = {
   submit: HTMLButtonElement
   divider: HTMLElement | null
   followers: HTMLElement[]
-  /** 解绑编辑器内部挂到 document 的监听（关闭时调用，避免泄漏）。 */
   dispose: () => void
 }
 
@@ -47,7 +30,6 @@ const editors = new WeakMap<HTMLElement, EditorElements>()
 export type InlineMessageEditorOptions = {
   row: HTMLElement
   initialText: string
-  /** 提交：返回 true 表示已成功截断并开始发送，编辑器随后关闭。 */
   onSubmit: (text: string) => Promise<boolean>
 }
 
@@ -68,8 +50,6 @@ function collectFollowers(row: HTMLElement): HTMLElement[] {
 function resizeTextarea(textarea: HTMLTextAreaElement) {
   textarea.style.height = 'auto'
   const contentHeight = textarea.scrollHeight
-  // 尊重 CSS 的 min-height：内容只有一行时也保留默认书写高度，
-  // 避免编辑区缩成一条细缝。
   const minHeight = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
     ? Number.parseFloat(window.getComputedStyle(textarea).minHeight) || 0
     : 0
@@ -117,7 +97,6 @@ export function closeInlineMessageEditors(panel: HTMLElement): void {
   panel.querySelectorAll<HTMLElement>(EDITING_SELECTOR).forEach((row) => {
     closeInlineMessageEditor(row)
   })
-  // 兜底：DOM 上残留的编辑器节点（例如 React 重渲染后丢了 WeakMap 记录）。
   panel.querySelectorAll<HTMLElement>(`.${INLINE_EDITOR_CLASS}`).forEach((node) => {
     const row = node.closest<HTMLElement>(ROW_SELECTOR)
     if (row && editors.has(row)) closeInlineMessageEditor(row)
@@ -146,8 +125,6 @@ export function openInlineMessageEditor(options: InlineMessageEditorOptions): vo
   const footer = document.createElement('div')
   footer.className = `${INLINE_EDITOR_CLASS}-footer`
 
-  // 说明与快捷键收进 ⓘ 提示里：footer 只留图标与两个按钮，避免长文案
-  // （「这条消息及之后 119 条会被移除…」）抢走视线。
   const tip = document.createElement('span')
   tip.className = `${INLINE_EDITOR_CLASS}-tip`
 
@@ -297,7 +274,6 @@ export function openInlineMessageEditor(options: InlineMessageEditorOptions): vo
 
   resizeTextarea(textarea)
   textarea.focus()
-  // 光标落到末尾，避免整段被选中后误删。
   const end = textarea.value.length
   textarea.setSelectionRange(end, end)
 }

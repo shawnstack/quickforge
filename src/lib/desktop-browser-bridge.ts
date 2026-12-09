@@ -11,13 +11,6 @@ export type DesktopBrowserState = {
   error: string | null
 }
 
-/**
- * preload 暴露的窄桥（见 desktop/electron-preload.cjs）。
- *
- * 渲染进程只能：报告「原生视图该放在哪」「要不要显示」「当前状态是什么」。
- * 它既拿不到 webContents，也读不到网页内容 —— 内嵌浏览器的一切操作都发生在
- * 主进程，由 MCP 工具驱动。
- */
 export type DesktopBrowserBridge = {
   isAvailable(): Promise<boolean>
   getState(): Promise<DesktopBrowserState | null>

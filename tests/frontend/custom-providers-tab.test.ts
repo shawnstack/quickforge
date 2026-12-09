@@ -142,7 +142,6 @@ describe('custom providers layered settings tab', () => {
     stubFetch()
     const key = 'quickforge:custom-providers:last-selected:v1'
 
-    // 上次最后访问 p2：打开即恢复选中
     store[key] = JSON.stringify({ id: 'p2', name: 'LiteLLM' })
     let tree = await loadTab()
     expect(findByType(tree, ProviderListPane).props.selectedId).toBe('p2')
@@ -151,7 +150,6 @@ describe('custom providers layered settings tab', () => {
     ;(findByType(tree, ProviderListPane).props.onSelect as (id: string) => void)('p1')
     expect(JSON.parse(store[key])).toMatchObject({ id: 'p1', name: 'DeepSeek' })
 
-    // id 失效（如换了数据目录）→ 按名称兜底恢复
     store[key] = JSON.stringify({ id: 'gone', name: 'LiteLLM' })
     lifecycle.unmount()
     lifecycle = new HookLifecycle()
@@ -183,10 +181,8 @@ describe('custom providers layered settings tab', () => {
     expect(storage.customProviders.set).toHaveBeenCalledTimes(1)
     const saved = storage.customProviders.set.mock.calls[0][0]
     expect(saved).toMatchObject({ id: 'p1', name: 'DeepSeek 2', type: 'openai-completions' })
-    // 模型随连接层重建：provider 同步、请求头下发，ID 与能力不变
     expect(saved.models).toHaveLength(2)
     expect(saved.models[0]).toMatchObject({ id: 'deepseek-chat', provider: 'DeepSeek 2', headers: { 'X-Title': 'QuickForge' } })
-    // 密钥迁移：旧名删除、新名重写，不因表单留空而丢失
     expect(storage.providerKeys.delete).toHaveBeenCalledWith('DeepSeek')
     expect(storage.providerKeys.set).toHaveBeenCalledWith('DeepSeek 2', 'sk-old')
 
@@ -207,7 +203,6 @@ describe('custom providers layered settings tab', () => {
     expect(storage.customProviders.set).toHaveBeenCalledTimes(1)
     expect(storage.customProviders.set.mock.calls[0][0]).toMatchObject({ id: 'p1', apiKey: 'sk-new' })
 
-    // 清空密钥：删除存储并撤掉镜像
     await (findByType(renderTab({ customProvider: 'DeepSeek' }), ConnectionSection).props.onSaveKey as (value: string) => Promise<boolean>)('')
     expect(storage.providerKeys.delete).toHaveBeenCalledWith('DeepSeek')
     expect(storage.customProviders.set.mock.calls[1][0].apiKey).toBeUndefined()
@@ -306,14 +301,12 @@ describe('custom providers layered settings tab', () => {
     const draft = findByType(tree, ProviderListPane).props.draftProvider
     expect(draft).not.toBeNull()
 
-    // 取消：草稿保留
     await (findByType(tree, ProviderListPane).props.onDelete as (provider: unknown) => Promise<void>)(draft)
     expect(confirmDialog.confirm).toHaveBeenCalledOnce()
     expect(confirmDialog.confirm.mock.calls[0][0]).toMatchObject({ variant: 'destructive' })
     tree = renderTab()
     expect(findByType(tree, ProviderListPane).props.draftProvider).not.toBeNull()
 
-    // 确认：草稿丢弃、选中回落
     confirmDialog.confirm.mockResolvedValue(true)
     await (findByType(tree, ProviderListPane).props.onDelete as (provider: unknown) => Promise<void>)(draft)
     tree = renderTab()
@@ -333,7 +326,6 @@ describe('custom providers layered settings tab', () => {
     expect(confirmDialog.confirm).toHaveBeenCalledOnce()
     expect(storage.customProviders.delete).toHaveBeenCalledWith('p1')
     expect(storage.providerKeys.delete).toHaveBeenCalledWith('DeepSeek')
-    // 删除后清空选中
     tree = renderTab({ customProvider: 'DeepSeek' })
     expect(findByType(tree, ProviderListPane).props.selectedId).toBeNull()
   })
@@ -354,7 +346,6 @@ describe('custom providers connection section (child render)', () => {
     let tree = renderChild(() => ConnectionSection(props))
     const eye = () => tree.find((node) => node.type === 'button' && node.props['aria-label'] === 'en:showApiKey')!
 
-    // 已保存的密钥不回填输入框，但占位文案提示可点眼睛查看
     let keyInput = tree.find((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')!
     expect(keyInput.props.value).toBe('')
     expect(keyInput.props.placeholder).toBe('en:storedKeyHiddenHint')
@@ -363,15 +354,12 @@ describe('custom providers connection section (child render)', () => {
     await flush()
     tree = renderChild(() => ConnectionSection(props))
 
-    // 按需拉取明文并切成 text 类型，明文可见
     expect(props.onRevealKey).toHaveBeenCalledTimes(1)
     keyInput = tree.find((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')!
     expect(keyInput.props.value).toBe('sk-stored')
     expect(keyInput.props.type).toBe('text')
-    // 回显内容不算用户改动：脏标记条不出现
     expect(text(tree)).not.toContain('en:connectionDirty')
 
-    // 已回显后再次点击只切回密码态，不重复读取
     click(tree.find((node) => node.type === 'button' && node.props['aria-label'] === 'en:hideApiKey')!)
     await flush()
     tree = renderChild(() => ConnectionSection(props))
@@ -381,25 +369,21 @@ describe('custom providers connection section (child render)', () => {
   it('keeps password managers away and saves the typed key with the connection', () => {
     const props = sectionProps()
     let tree = renderChild(() => ConnectionSection(props))
-    // API 格式下拉：选项带端点说明（SettingsSelect 是不透明子组件，断言元素 props）
     const formatSelect = findByType(tree, SettingsSelect)
     expect(formatSelect.props.value).toBe('openai-completions')
     expect(formatSelect.props.options).toEqual([
       { value: 'openai-completions', label: 'en:apiFormatChatCompletions' },
       { value: 'anthropic-messages', label: 'en:apiFormatAnthropicMessages' },
     ])
-    // 密钥输入框常驻，状态徽标同行，清除入口可见
     expect(text(tree)).toContain('en:keyConfigured')
     expect(text(tree)).toContain('en:clearKey')
     const keyInput = tree.find((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')!
     expect(keyInput.props.autoComplete).toBe('new-password')
     expect(keyInput.props.type).toBe('password')
 
-    // 清除密钥立即生效（复用 onSaveKey('')，不依赖连接保存）
     click(tree.find((node) => node.type === 'button' && text(node) === 'en:clearKey')!)
     expect(props.onSaveKey).toHaveBeenCalledWith('')
 
-    // 输入新密钥 → 计入连接层脏状态，随「保存连接」提交
     change(keyInput, 'sk-new')
     tree = renderChild(() => ConnectionSection(props))
     expect(text(tree)).toContain('en:connectionDirty')
@@ -423,7 +407,6 @@ describe('custom providers connection section (child render)', () => {
     expect(draft).toMatchObject({ name: 'DeepSeek 2', baseUrl: 'https://api.deepseek.com/v1' })
     expect(apiKey).toBe('')
 
-    // 保存成功后脏标记消失（保存是异步流程，先等它完成）
     await flush()
     tree = renderChild(() => ConnectionSection(props))
     expect(text(tree)).not.toContain('en:connectionDirty')
@@ -458,10 +441,8 @@ describe('custom providers model row (child render)', () => {
     expect(props.onQuickTest).toHaveBeenCalledWith(0)
     await flush()
     tree = renderChild(() => ModelRow(props))
-    // 失败：行内出现 ✗ 徽标，错误详情放 title 提示
     expect(tree.find((node) => node.props?.title === 'ECONNREFUSED')).toBeTruthy()
 
-    // 再测成功 → ✓ 徽标
     props.onQuickTest.mockResolvedValueOnce({ ok: true })
     tree = renderChild(() => ModelRow(props))
     click(tree.find((node) => node.type === 'button' && node.props['aria-label'] === 'en:testThisModel')!)
@@ -487,7 +468,6 @@ describe('custom providers list pane (child render)', () => {
     const props = paneProps()
     let tree = renderChild(() => ProviderListPane(props))
     expect(text(tree)).toContain('en:providersListTitle')
-    // 行渲染在 ProviderRow 子组件里：密钥未配置的状态经 props 下发
     expect(tree.some((node) => node.props?.keyConfigured === false)).toBe(true)
 
     click(tree.find((node) => node.type === 'button' && text(node) === 'en:addProvider')!)

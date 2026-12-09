@@ -1,10 +1,5 @@
 import { afterAll, describe, it, expect, vi } from 'vitest'
 
-// 这些用例只读临时工作目录，不关心用户真实的 ~/.quickforge。数据目录指到本进程
-// 专属的空临时目录：否则首个触碰 storage 的用例（`loads standard project skills
-// with uppercase names and directories`）要替整个进程跑一次 ensureStorage()——扫
-// 真实 logs/（本机 4000+ 个日志文件，实测 ~0.65s）、重跑配置迁移、还要和十几个
-// worker 抢同一批真实文件。满负载时这段 I/O 会把该用例拖过 15s 超时。空目录 ~0.05s。
 const testDataDir = vi.hoisted(() => {
   const previous = process.env.QUICKFORGE_DATA_DIR
   if (previous) return { dir: null, previous }
@@ -16,21 +11,12 @@ const testDataDir = vi.hoisted(() => {
 
 afterAll(async () => {
   if (!testDataDir.dir) return
-  // logger 的 5s 刷盘定时器还挂在刚建的那个临时目录上：留着它会在删完之后把
-  // data/logs 重新建出来，顺手留下一个 %TEMP% 残骸。刷完关流再删。
   const { flushLogger } = await import('../../../server/utils/logger.mjs')
   flushLogger()
   delete process.env.QUICKFORGE_DATA_DIR
   await fs.rm(testDataDir.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 })
 })
 
-// ---------------------------------------------------------------------------
-// These tests cover the internally exported pure functions from tools/index.mjs
-// and the tool handlers (toolReadFile, toolWriteFile, toolEditFile, etc.)
-// using a real temporary directory as the workspace root.
-// ---------------------------------------------------------------------------
-
-// We need to import workspace functions to set up the workspace root for tests.
 import { setWorkspaceRoot } from '../../../server/utils/workspace.mjs'
 
 import {
@@ -59,10 +45,6 @@ async function createTempDir() {
 function makeContext(workspaceRoot) {
   return { workspaceRoot, project: 'test-project' }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe('skills name normalization', () => {
   it('normalizes uppercase skill names to lowercase canonical names', () => {
@@ -358,9 +340,6 @@ describe('toolEditFile', () => {
     expect(updates[0].details.diff.removedLines).toBe(result.details.diff.removedLines)
   })
 
-  // String.prototype.replace 会把替换串里的 $$ / $& / $` / $' / $n 当语义解释：
-  // newText 是模型给的任意正文，一旦含有这些组合（模板串里的 $${n}、正则里的 '\\$&'、
-  // 文档里讲 Math 的 $...$），写进文件的内容就被悄悄换掉。
   it('treats replacement metacharacters in newText literally', async () => {
     await fs.writeFile(path.join(tmpDir, 'metachar.txt'), 'cost = formatCost(n)\nescaped = escaped\n', 'utf8')
     await toolHandlers.edit_file(
@@ -445,9 +424,6 @@ describe('toolPresentFiles', () => {
   })
 })
 
-// 这组用例走的是「有 ripgrep 就用 ripgrep」的正常路径；Node 回落（ripgrep 缺失、
-// 或正则含 JS 专有特性）由 file-search-fallback.test.mjs 把解析函数钉成 null 后单独
-// 覆盖——那边才断言 details.backend === 'node'，别在这里加回落断言。
 describe('toolGrepFiles', () => {
   let tmpDir
   let context
@@ -472,7 +448,6 @@ describe('toolGrepFiles', () => {
       { query: 'function', path: '.' },
       context,
     )
-    // Both app.js and util.ts contain "function"
     expect(result.content).not.toBe('No matches found.')
     expect(result.details.count).toBeGreaterThan(0)
   })
@@ -490,7 +465,6 @@ describe('toolGrepFiles', () => {
       { query: 'CONSOLE' },
       context,
     )
-    // Should find console.log despite uppercase query
     expect(result.details.count).toBeGreaterThanOrEqual(1)
   })
 
@@ -499,7 +473,6 @@ describe('toolGrepFiles', () => {
       { query: 'CONSOLE', caseSensitive: true },
       context,
     )
-    // Uppercase CONSOLE won't match lowercase console.log
     expect(result.content).toBe('No matches found.')
   })
 
@@ -529,7 +502,6 @@ describe('toolGrepFiles', () => {
       context,
     )
     expect(result.details.count).toBeGreaterThanOrEqual(1)
-    // In filesWithMatches mode, content should contain file paths, not line content
     expect(result.content).toMatch(/\.\w+/)
   })
 })
@@ -588,7 +560,6 @@ describe('toolReadSkillResource', () => {
 
 describe('abortRunningCommand', () => {
   it('returns false for unknown toolCallId', async () => {
-    // Dynamic import to get the function
     const { abortRunningCommand } = await import('../../../server/tools/index.mjs')
     expect(abortRunningCommand('nonexistent-id')).toBe(false)
   })

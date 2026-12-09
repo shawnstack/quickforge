@@ -45,8 +45,6 @@ export function ProjectDirectoryPicker({
 }: ProjectDirectoryPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const newFolderInputRef = useRef<HTMLInputElement>(null)
-  // 目录导航的请求序号：弹窗关掉只是 return null（仍然挂载），重开再点别的目录时，
-  // 上一次的响应回来会把列表换回旧内容，这个序号把它挡掉。
   const loadDirectoryRequestRef = useRef(0)
   const [roots, setRoots] = useState<FilesystemRoot[]>([])
   const [currentPath, setCurrentPath] = useState('')

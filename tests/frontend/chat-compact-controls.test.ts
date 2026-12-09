@@ -5,7 +5,6 @@ import { appCss } from '../helpers/app-css'
 const css = appCss
 const hostSource = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')
 
-// 剥掉注释，避免规则前的中文注释被朴素的选择器匹配正则吸入 selector 文本
 const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 function ruleFor(selector: string) {
@@ -77,7 +76,6 @@ describe('chat area compact controls (narrow chat host)', () => {
       expect(shrink.body).toMatch(/gap:\s*0/)
       expect(shrink.body).toMatch(/padding-inline:\s*0\s*!important/)
 
-      // :is() 参数表内的逗号会让朴素的选择器 split 失配，改用精确规则文本断言
       expect(cssRules).toContain(
         `${compactPrefix} .quickforge-agent-access-inline :is(.quickforge-agent-access-label, .quickforge-agent-access-chevron) {\n  display: none;\n}`,
       )

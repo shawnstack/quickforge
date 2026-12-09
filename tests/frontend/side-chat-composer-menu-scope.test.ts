@@ -151,9 +151,6 @@ describe('Side Chat scoped composer menu cleanup', () => {
     expect(body.querySelector('.quickforge-model-menu')).toBe(mainModelMenu)
     expect(mainAccess.getAttribute('aria-expanded')).toBe('true')
     expect(mainModel.getAttribute('aria-expanded')).toBe('true')
-    // The "+" and thinking triggers are React-rendered now, so disabling them is
-    // a surface concern (`enableAttachments` / `disabledControls`) rather than a
-    // decoration write. The controls this pass still owns are disabled here.
     expect(side.model.disabled).toBe(true)
     expect(side.access.disabled).toBe(true)
     expect(side.plan.disabled).toBe(true)
@@ -162,9 +159,6 @@ describe('Side Chat scoped composer menu cleanup', () => {
   })
 
   it('closes a menu owned by the same panel through the surface handshake', () => {
-    // The menu is a React node now, so the cleanup path must not remove it: it
-    // asks the owning surface to close (see agent-access-menu.ts). A node left in
-    // the fake DOM is therefore expected — what matters is that the closer ran.
     const closer = vi.fn()
     registerAgentAccessMenuCloser(closer)
 

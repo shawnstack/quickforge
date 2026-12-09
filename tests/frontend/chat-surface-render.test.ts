@@ -6,7 +6,6 @@ import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import { ChatSurface, isSnapshotRefreshEvent, readAgentSnapshot } from '../../src/components/chat/surface/ChatSurface'
 import type { Agent, AgentMessage, AssistantMessage as AssistantMessageType } from '../../src/components/chat/surface/ChatTypes'
 
-// Surface copy comes from i18n (language falls back to navigator.language).
 beforeEach(() => applyAppLanguageFromSnapshot('en'))
 
 function assistantMessage(): AssistantMessageType {
@@ -103,8 +102,6 @@ describe('chat surface snapshot identity reuse (R1 F1a)', () => {
     const first = readAgentSnapshot(agent as Agent)
     const second = readAgentSnapshot(agent as Agent, first)
 
-    // Stable identities keep every downstream memo comparison valid across
-    // events that only touch state.streamingMessage.
     expect(second.messages).toBe(first.messages)
     expect(second.tools).toBe(first.tools)
     expect(second.pendingToolCalls).toBe(first.pendingToolCalls)
@@ -112,8 +109,6 @@ describe('chat surface snapshot identity reuse (R1 F1a)', () => {
   })
 
   it('reuses the previous messages identity for a fresh container with the same element references', () => {
-    // Agent writers always swap in fresh containers (upsertMessage etc.); the
-    // reuse check is element-wise, not container-identity based.
     const agent = fakeAgent([{ role: 'user', content: 'hi', timestamp: 1 }])
     const first = readAgentSnapshot(agent)
     agent.state.messages = [...agent.state.messages]
@@ -169,17 +164,11 @@ describe('chat surface snapshot refresh events', () => {
   })
 
   it('refreshes on messages_replaced (rollback/clear/compaction) and message_metadata_updated', () => {
-    // ServerAgent mutates state.messages in place for messages_replaced and
-    // emits a local message_metadata_updated for metadata-only changes; both
-    // must re-run readAgentSnapshot or the surface renders a stale list.
     expect(isSnapshotRefreshEvent('messages_replaced')).toBe(true)
     expect(isSnapshotRefreshEvent('message_metadata_updated')).toBe(true)
   })
 
   it('refreshes on tool_execution frames so tool cards appear while running', () => {
-    // ServerAgent upserts tool results into state.messages / pendingToolCalls
-    // on these frames; without a snapshot refresh the React surface would not
-    // re-render until the next message event.
     for (const type of ['tool_execution_start', 'tool_execution_update', 'tool_execution_end', 'background_commands']) {
       expect(isSnapshotRefreshEvent(type)).toBe(true)
     }
@@ -218,17 +207,12 @@ describe('chat surface rendering', () => {
 
     expect(markup).toContain('qf-chat-panel')
     expect(markup).toContain('qf-message-list')
-    // 窗口化接线：窗口偏移必须透传成 `data-window-start`（消息序号与面板装饰层
-    // 共用该偏移）；`data-message-index` 由 useLayoutEffect 在提交后写入，SSR
-    // 标记里不会出现，故只锁定列表根上的偏移。
     expect(markup).toContain('data-window-start="0"')
     expect(markup).toContain('user asks something')
     expect(markup).toContain('assistant reply body')
     expect(markup).toContain('qf-message-editor')
     expect(markup).toContain('claude-test')
     expect(markup).toContain('↑10 ↓20')
-    // 布局占位：用量统计行删了，但 composer dock 底部那 20px（h-5）留白必须还在，
-    // 否则输入框会贴底——用户明确要求「只不要显示，不要动布局」。
     expect(markup).toContain('qf-usage-spacer h-5')
   })
 
@@ -250,17 +234,10 @@ describe('chat surface rendering', () => {
 
     expect(markup).toContain('qf-streaming-message')
     expect(markup).toContain('animate-pulse')
-    // Usage footer is hidden while the assistant message is still streaming.
     expect(markup).not.toContain('↑10')
   })
 
   it('renders the streaming assistant as the message list last row, ahead of the cursor container', () => {
-    // The streaming partial renders inside `.qf-message-list` under the same
-    // render identity (`assistant:<timestamp>`) the committed row will use, so
-    // `message_end` commits the row in place — no unmount/remount between two
-    // React subtrees (which used to drop the thinking disclosure state and
-    // restart code highlights/animations). The cursor container outside the
-    // list self-hides via `.qf-streaming-message:has(> span.animate-pulse:only-child)`.
     const streaming: AssistantMessageType = {
       ...assistantMessage(),
       timestamp: 42,
@@ -285,9 +262,7 @@ describe('chat surface rendering', () => {
     const streamingRowIndex = markup.indexOf('qf-assistant-message')
     const cursorIndex = markup.indexOf('qf-streaming-message')
     expect(listIndex).toBeGreaterThanOrEqual(0)
-    // The streaming row lives inside the message list...
     expect(streamingRowIndex).toBeGreaterThan(listIndex)
-    // ...before the cursor container, and renders its thinking + text parts.
     expect(streamingRowIndex).toBeLessThan(cursorIndex)
     expect(markup).toContain('qf-thinking-block')
     expect(markup).toContain('in flight')
@@ -295,10 +270,6 @@ describe('chat surface rendering', () => {
   })
 
   it('renders streaming text but no pending tool cards in the streaming container', () => {
-    // The streaming container owns text/thinking output only: its pending tool
-    // calls stay hidden (hidePendingToolCalls) so the row mounts once in the
-    // message list at message_end instead of migrating between subtrees — the
-    // migration unmounted/remounted the row and restarted its spinner.
     const streaming: AssistantMessageType = {
       ...assistantMessage(),
       content: [
@@ -323,17 +294,10 @@ describe('chat surface rendering', () => {
 
     expect(markup).toContain('qf-streaming-message')
     expect(markup).toContain('delegating to the subagent')
-    // Not rendered anywhere yet: the call is still part of the streaming
-    // partial and the message list does not have the message.
     expect(markup).not.toContain('qf-tool-message')
   })
 
   it('renders the committed pending tool card from the message list while the turn keeps streaming', () => {
-    // message_end committed the assistant into `messages`; the turn is still
-    // live (isStreaming stays true until agent_end) and the next assistant
-    // message streams. The pending card must live in the message list — the
-    // same container that rendered rows before and renders them after — so its
-    // DOM node (and the spinner) survives every subsequent round.
     const committed: AssistantMessageType = {
       ...assistantMessage(),
       timestamp: 2,
@@ -368,9 +332,7 @@ describe('chat surface rendering', () => {
     const cardIndex = markup.indexOf('qf-tool-message')
     const streamingIndex = markup.indexOf('qf-streaming-message')
     expect(cardIndex).toBeGreaterThanOrEqual(0)
-    // The card is owned by the message list, before the streaming container.
     expect(cardIndex).toBeLessThan(streamingIndex)
-    // Pending call renders with the running spinner state.
     expect(markup).toContain('animate-spin')
     expect(markup).toContain('waiting on the tool')
   })
@@ -388,9 +350,6 @@ describe('chat surface rendering', () => {
     const markup = renderToStaticMarkup(createElement(ChatSurface, { agent }))
 
     expect(markup).toContain('qf-thinking-block')
-    // ThinkingBlock defaults to collapsed: the header label (thinkingBlockLabel)
-    // is part of the default render, the reasoning markdown is not — the
-    // header click remains the opt-in.
     expect(markup).toContain('Thinking...')
     expect(markup).not.toContain('internal reasoning trace')
   })

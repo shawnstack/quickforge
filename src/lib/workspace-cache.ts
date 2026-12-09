@@ -1,19 +1,9 @@
-/**
- * Workspace 文件树 / 文件内容只读快照缓存（IndexedDB 持久化）。
- *
- * 用途：刷新页面或重新打开 Inspector 时，先用本地快照立即渲染目录树与
- * 文件内容，再后台校准（目录 SWR；文件用 size+mtimeMs 元信息校验）。
- * 服务器永远是唯一权威，本缓存只是加速层：IndexedDB 不可用、条目损坏、
- * 版本回退时全部静默降级（风格对齐 IndexedDB 缓存层）。
- */
 import type { WorkspaceTreeNode } from '@/components/workspace/workspace-types'
 import { computeCacheKey, IndexedDbCache } from '@/lib/indexeddb-cache'
 import { resolveServerCacheKey } from '@/lib/server-cache-key'
 
 const WORKSPACE_CACHE_SCHEMA_VERSION = 1
-/** 目录快照新鲜阈值：TTL 内直接采用缓存（零网络），过期则先渲染再后台校准。 */
 export const DIRECTORY_TTL_MS = 30_000
-/** 内容超过该长度的文件不写入缓存，防止字节预算被超大文件耗尽。 */
 export const WORKSPACE_FILE_MAX_CACHE_CONTENT_LENGTH = 1024 * 1024
 
 const WORKSPACE_CACHE_MAX_ENTRIES = 240
@@ -46,7 +36,6 @@ type WorkspaceFileCacheEntry = {
   fetchedAt: number
 }
 
-/** 文件元信息（来自 GET /file 或 GET /file?meta=1），用于校验缓存快照。 */
 type WorkspaceFileMetaLike = {
   size?: number
   mtimeMs?: number

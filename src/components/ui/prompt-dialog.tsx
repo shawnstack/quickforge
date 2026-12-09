@@ -31,7 +31,6 @@ function PromptDialogInner({
   const descriptionId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
 
-  // 命令式弹窗没有外层容器接管焦点，陷阱与「关掉后还给原处」都交给钩子。
   useDialogFocusTrap(dialogRef, { restoreFocus: true })
   useModalIsolation(dialogRef)
 
@@ -39,13 +38,11 @@ function PromptDialogInner({
     valueRef.current = value
   }, [value])
 
-  // Initial focus + select once on mount
   useEffect(() => {
     inputRef.current?.focus()
     inputRef.current?.select()
   }, [])
 
-  // Keyboard shortcuts with latest value via ref
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onResolve(null)

@@ -23,9 +23,7 @@ type WorkspaceFileTreeProps = {
   onLoadMore: (path: string) => void
   onSelectFile: (path: string) => void
   directoriesExpandable?: boolean
-  /** 可预览入口（👁）。点击图片文件名 / Eye 按钮都会走这里。 */
   onPreviewFile?: (path: string) => void
-  /** 当前项目 id；提供时图片行展示真实缩略图，否则回退为类型图标。 */
   projectId?: string
 }
 

@@ -1,10 +1,6 @@
 import { Store } from '../store'
 import type { StoreConfig } from '../types'
 
-/**
- * Store for application settings (theme, proxy config, etc.).
- * Uses out-of-line keys.
- */
 export class SettingsStore extends Store {
   getConfig(): StoreConfig {
     return {

@@ -17,13 +17,11 @@ import {
   sanitizeAttachmentStyles,
 } from '../../src/components/chat/surface/AttachmentPreview'
 
-// Deterministic t stub — assertions pin the i18n keys, not the locale.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, string | number>) =>
     params ? `${key} ${Object.entries(params).map(([name, value]) => `${name}=${value}`).join(',')}` : key,
 }))
 
-/** Structural anchor double covering the sanitizer surface. */
 class FakeAnchor {
   private readonly attributes = new Map<string, string>()
 
@@ -140,8 +138,6 @@ describe('attachment hyperlink sanitization', () => {
 
 describe('attachment preview render safety', () => {
   it('renders previews of invalid base64 payloads without decoding during render', () => {
-    // Static rendering never runs effects, so a malformed payload must not
-    // reach atob during render — each preview degrades to its loading state.
     const pdf = renderToStaticMarkup(createElement(PdfAttachmentPreview, { content: 'not@@valid!!base64' }))
     expect(pdf).toContain('attachmentPreviewLoading')
 

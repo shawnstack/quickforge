@@ -1,11 +1,3 @@
-// Contract for the L2 postMessage bridge.
-//
-// A sandboxed panel (`sandbox="allow-scripts"`, no `allow-same-origin`) has an
-// opaque origin: it cannot read host storage and its fetches are blocked by
-// CORS. Everything it wants must arrive through this closed method list, so the
-// list and the tool-name guard live here as pure functions that can be unit
-// tested without React or a DOM.
-
 export type PluginUiBridgeMethod = 'kv.get' | 'kv.set' | 'notify' | 'callTool'
 
 export const PLUGIN_UI_BRIDGE_METHODS: readonly PluginUiBridgeMethod[] = Object.freeze([
@@ -15,7 +7,6 @@ export const PLUGIN_UI_BRIDGE_METHODS: readonly PluginUiBridgeMethod[] = Object.
   'callTool',
 ])
 
-/** Per-method budget. Tool calls reuse the server's 2-minute plugin tool budget. */
 export const PLUGIN_UI_BRIDGE_TIMEOUT_MS = 5000
 export const PLUGIN_UI_BRIDGE_TOOL_TIMEOUT_MS = 2 * 60 * 1000
 

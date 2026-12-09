@@ -96,7 +96,6 @@ describe('React project commands settings', () => {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (!url.endsWith('/command-dir')) return json({ commands: [] })
       const dir = JSON.parse(String(init?.body)).commandDir
-      // 服务端 `commandDir.trim()` 后存库并原样回传
       return json({ project: { id: 'project-1', name: 'Project', commandDir: String(dir).trim() } })
     })
     const editor = () => render().find((node) => node.type === 'textarea')!
@@ -129,7 +128,6 @@ describe('React project commands settings', () => {
       ? json({ project: { id: 'project-1', name: 'Project', commandDir: 'initial' } })
       : json({ commands: [] })))
     render().find((node) => node.type === 'textarea')!.props.onChange({ currentTarget: { value: 'typed-then-left' } })
-    // 卸载（切 tab / 关设置页）：800ms 防抖还没到期，这是最后一次把改动写出去的机会
     unmount.forEach((cleanup) => cleanup())
     const puts = fetchMock.mock.calls
       .filter(([url]) => url.endsWith('/command-dir'))

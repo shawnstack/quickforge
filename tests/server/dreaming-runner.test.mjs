@@ -12,7 +12,6 @@ import {
 } from '../../server/dreaming/runner.mjs'
 import { normalizeDreamingSettings } from '../../server/dreaming/settings.mjs'
 
-// Hermetic settings: the real module writes `~/.quickforge/config/settings.json`.
 const settingsState = { current: normalizeDreamingSettings(null) }
 vi.mock('../../server/dreaming/settings.mjs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -26,8 +25,6 @@ vi.mock('../../server/dreaming/settings.mjs', async (importOriginal) => {
   }
 })
 
-// Model resolution decides which provider a run bills. The mock keeps the three
-// sources separate so tests can assert the precedence order.
 const modelState = { catalog: null, active: null, explicit: null, bindingThrows: false }
 vi.mock('../../server/model-catalog.mjs', () => ({
   resolveModelBinding: async () => {
@@ -49,9 +46,6 @@ vi.mock('../../server/global-memory.mjs', async (importOriginal) => {
   return { ...actual, isGlobalMemoryEnabled: async () => true }
 })
 
-// The index rebuild and the folder copy both land on the real data directory, so
-// they are replaced here; the real filesystem behaviour is covered by
-// tests/server/dreaming-snapshot.test.mjs and tests/server/memory-notes.test.mjs.
 const snapshotCalls = []
 const snapshotState = { fail: null }
 vi.mock('../../server/dreaming/snapshot.mjs', () => ({
@@ -176,7 +170,6 @@ describe('runDreaming', () => {
     }
     const result = await runDreaming({ trigger: 'manual', now: 10_000, repository, curator })
     order.push(...snapshotCalls.map(() => 'snapshot'))
-    // The snapshot is recorded before the turn runs, so the first entry is the copy.
     expect(snapshotCalls).toHaveLength(1)
     expect(snapshotCalls[0]).toBe(result.run.id)
     expect(order).toContain('curator')
@@ -188,7 +181,6 @@ describe('runDreaming', () => {
     snapshotState.fail = 'disk full'
     const curator = createCuratorStub()
     const result = await runDreaming({ trigger: 'manual', now: 10_000, repository, curator })
-    // An agent editing memory with no way back is worse than a night of no curation.
     expect(curator.calls).toEqual([])
     expect(result.run.status).toBe('failed')
     expect(result.run.error).toContain('disk full')
@@ -251,7 +243,6 @@ describe('runDreaming', () => {
     const result = await runDreaming({ trigger: 'manual', now: 10_000, repository, curator, maxRunMs: -1 })
     expect(curator.calls).toEqual([])
     expect(result.run.operations.stopped).toContain('时间预算用尽')
-    // Nothing was attempted, so this is a skip rather than a failure.
     expect(result.run.status).toBe('skipped')
   })
 

@@ -1,11 +1,5 @@
 import type { AppTextKey } from '@/lib/i18n'
 
-/**
- * run_workflow 的纯视图模型：把服务端持久化/流式的 details 归一成渲染器需要的
- * 阶段、Agent、日志与结果。保持无 React / 无 i18n 状态依赖，便于单测；翻译键
- * 只作为字面量返回，由渲染器调用 t()。
- */
-
 export type WorkflowRunStatus = 'running' | 'done' | 'error' | 'aborted'
 export type WorkflowAgentStatus = 'queued' | 'running' | 'done' | 'error' | 'aborted'
 
@@ -16,23 +10,16 @@ export type WorkflowAgentView = {
   profile: string
   phase: string
   status: WorkflowAgentStatus
-  /** Agent 开始时间（ms epoch），与 run_subagent 的 quickforgeTiming.startedAt 对齐。 */
   startedAt?: number
   durationMs: number
   toolCalls: number
   schemaValidated: boolean
   promptPreview: string
-  /** `agent()` 的 context/expectedOutput（服务端 bounded 透传），用于 Inspector 任务说明与 run_subagent 对齐。 */
   context: string
   expectedOutput: string
   resultPreview: string
   error: string
-  /** Subagent run trace captured by the workflow runner (never trimmed). */
   subagentRun?: Record<string, unknown>
-  /**
-   * 运行中帧省略了该 Agent 的 trace（只带仍运行中的 Agent trace），
-   * 前端复用上一次可见快照，不视为内容丢失。
-   */
   subagentRunDeferred: boolean
 }
 
@@ -43,7 +30,6 @@ export type WorkflowToolView = {
   label: string
   phase: string
   status: WorkflowAgentStatus
-  /** 工具开始时间（ms epoch）；旧帧可能缺失，时间轴按 seq 顺序兜底。 */
   startedAt?: number
   durationMs: number
   args?: Record<string, unknown>
@@ -66,10 +52,6 @@ export type WorkflowPhaseView = {
   logs: WorkflowLogView[]
 }
 
-/**
- * 阶段内的展示级步骤：连续的 `tool()` 调用合并为一段嵌套的「工具行区」，
- * 让工具行在视觉上从属于它前面那个 Agent 步骤，而不是与 Agent 平级。
- */
 export type WorkflowPhaseStep =
   | { kind: 'agent'; seq: number; agent: WorkflowAgentView }
   | { kind: 'tools'; seq: number; tools: WorkflowToolView[] }
@@ -78,9 +60,7 @@ export type WorkflowRunView = {
   runId: string
   status: WorkflowRunStatus
   durationMs: number
-  /** 运行开始时间（ms epoch）；时间轴用它换算相对偏移。 */
   runStartedAt?: number
-  /** 服务端生效的预算与并发，用于概览条展示。 */
   maxAgents: number
   maxTools: number
   concurrency: number
@@ -235,8 +215,6 @@ export function buildWorkflowRunView(result: WorkflowResultLike | undefined, isS
   const timedOut = details.timedOut === true
   const failedAgentCount = agents.filter((agent) => agent.status === 'error' || agent.status === 'aborted').length
   let status: WorkflowRunStatus
-  // Aborted results are tool errors too; check the explicit abort marker first
-  // so a user stop is not reported as a failure.
   if (aborted) status = 'aborted'
   else if (timedOut || rawStatus === 'error' || result?.isError === true) status = 'error'
   else if (rawStatus === 'done') status = 'done'
@@ -278,7 +256,6 @@ export function workflowStatusLabelKey(status: WorkflowRunStatus): AppTextKey {
   return 'workflowRunning'
 }
 
-/** 调用方注入的翻译函数（与 i18n 的 `t` 同签名，便于纯逻辑单测）。 */
 export type WorkflowTranslate = (key: AppTextKey, params?: Record<string, string | number>) => string
 
 /**
@@ -354,7 +331,6 @@ export function workflowPhaseSteps(phase: WorkflowPhaseView): WorkflowPhaseStep[
   return steps
 }
 
-/** 时间轴上的一个步骤：Agent 或工具调用，带相对运行开始的起止时间。 */
 export type WorkflowTimelineEntry = {
   id: string
   kind: 'agent' | 'tool'
@@ -362,24 +338,17 @@ export type WorkflowTimelineEntry = {
   label: string
   phase: string
   status: WorkflowAgentStatus
-  /** 相对运行开始的偏移（ms）。缺失 startedAt 的旧帧按 seq 顺序顺延兜底。 */
   startOffsetMs: number
   durationMs: number
-  /** 与另一个步骤在时间上重叠 —— 只有并行编排才会出现。 */
   parallel: boolean
-  /** 并行组内 seq 最小的那一条，渲染时用它画「并行」标注。 */
   parallelGroupStart: boolean
-  /** 所属并行组的成员数（含自身）；非并行恒为 1。供组标注「并行×N」。 */
   parallelGroupSize: number
 }
 
 export type WorkflowTimeline = {
   entries: WorkflowTimelineEntry[]
-  /** 时间轴总跨度（ms），恒 >= 1，可直接做分母。 */
   totalMs: number
-  /** 观测到的并发峰值；1 表示纯串行。 */
   peakConcurrency: number
-  /** 相对串行执行节省的时间（ms），纯串行时为 0。 */
   savedMs: number
 }
 
@@ -434,7 +403,6 @@ export function workflowTimeline(view: WorkflowRunView): WorkflowTimeline {
     ? Math.min(...knownStarts)
     : (view.runStartedAt ?? 0)
 
-  // 缺失 startedAt 的步骤按 seq 顺序顺延到「已有最大终点」，保持串行语义。
   let cursor = 0
   const positioned = sources.map((source) => {
     const start = typeof source.startedAt === 'number' && Number.isFinite(source.startedAt)
@@ -504,7 +472,6 @@ export function workflowTimeline(view: WorkflowRunView): WorkflowTimeline {
   const spanEnd = entries.reduce((max, entry) => Math.max(max, entry.startOffsetMs + entry.durationMs), 0)
   const totalMs = Math.max(1, spanEnd, view.durationMs)
 
-  // 并发峰值：+1 / -1 扫描线，同一时刻先结束后开始（边界不算并发）。
   const events = entries.flatMap((entry) => {
     if (entry.durationMs <= 0) return []
     return [
@@ -528,7 +495,6 @@ export function workflowTimeline(view: WorkflowRunView): WorkflowTimeline {
   }
 }
 
-/** 阶段在时间轴上的跨度（相对运行开始）。没有可定位步骤的阶段返回 null。 */
 export type WorkflowPhaseSpan = {
   startOffsetMs: number
   endOffsetMs: number
@@ -546,4 +512,3 @@ export function workflowPhaseSpan(phase: WorkflowPhaseView, timeline: WorkflowTi
   const endOffsetMs = Math.max(...entries.map((entry) => entry.startOffsetMs + entry.durationMs))
   return { startOffsetMs, endOffsetMs }
 }
-

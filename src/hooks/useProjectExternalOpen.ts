@@ -34,7 +34,6 @@ export function useProjectExternalOpen() {
     throw new Error(payload?.error || t('openInIDEAFailed'))
   }, [])
 
-  // --- Desktop handlers (stable; do not auto-close the sidebar) ---
   const openProjectInExplorerWithFeedback = useCallback((project: ProjectInfo) => {
     void openProjectInExplorer(project).catch((error) => {
       logger.error('Failed to open project in explorer:', error)

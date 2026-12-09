@@ -7,8 +7,6 @@ const MAX_SERVERS = 50
 const MAX_ARGS = 100
 const MAX_ENV_KEYS = 100
 const PLAYWRIGHT_PRESET = { name: 'playwright', enabled: false, command: 'npx', args: ['-y', '@playwright/mcp@latest'] }
-// 桌面端内嵌浏览器：MCP server 跑在 Electron 主进程，随进程启动生成随机端口与
-// 一次性 token 并通过 env 传给本服务。它不写死在配置里，也不可能手工编辑。
 const DESKTOP_BROWSER_NAME = 'desktop-browser'
 
 function desktopBrowserServer() {

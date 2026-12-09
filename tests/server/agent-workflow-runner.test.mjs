@@ -57,7 +57,6 @@ describe('run_workflow worker orchestration', () => {
       failedAgentCount: 0,
     })
     expect(result.details.agents.map((agent) => agent.label)).toEqual(['Alpha', 'Beta'])
-    // context/expectedOutput 随 details 透传，供 Inspector 与 run_subagent 详情对齐。
     expect(result.details.agents[0]).toMatchObject({ context: 'repo map', expectedOutput: 'short answer' })
     expect(result.details.agents.every((agent) => agent.status === 'done')).toBe(true)
     expect(result.details.phases.map((phase) => phase.title)).toEqual(['Research'])
@@ -158,8 +157,6 @@ describe('run_workflow worker orchestration', () => {
   it('streams tool partial output into the running details', async () => {
     const runTool = vi.fn(async (_session, _toolset, _toolCallId, _request, _signal, onUpdate) => {
       onUpdate?.({ content: [{ type: 'text', text: 'partial output' }], details: {} })
-      // Let the 200ms progress throttle flush the partial frame before the
-      // tool settles and the final frame replaces it.
       await new Promise((resolve) => setTimeout(resolve, 250))
       return { content: 'final output' }
     })
@@ -518,8 +515,6 @@ describe('run_workflow worker orchestration', () => {
     expect(run.messages[0].content[0]).toMatchObject({ type: 'toolCall', id: 'call-1', name: 'run_command' })
     expect(run.messages[1].toolCallId).toBe('call-1')
     expect(run.messages[1].details.durationMs).toBe(40)
-    // The terminal trace is not trimmed: a workflow step shows the same full
-    // history a direct run_subagent persists.
     expect(run.messages[1].content[0].text).toBe(toolOutput)
     expect(run.messages[2].content[0].text).toBe('MULTI_A_OK')
   })
@@ -588,8 +583,6 @@ describe('run_workflow worker orchestration', () => {
       'return [a, b, c]',
     ].join('\n'), { runAgent })
 
-    // No total-details budget trimming: every agent keeps its whole trace and
-    // the Inspector never has to warn about an incomplete process.
     expect(result.details.detailsTruncated).toBeUndefined()
     const agents = result.details.agents
     expect(agents).toHaveLength(3)
@@ -632,14 +625,11 @@ describe('run_workflow worker orchestration', () => {
     const withFastSettled = frames.find((details) => details.status === 'running'
       && details.agents.some((agent) => agent.status === 'done' && agent.subagentRunDeferred === true))
     expect(withFastSettled).toBeTruthy()
-    // The deferred flag only applies to the settled agent; the running one keeps
-    // streaming its trace in the same frame.
     const settledAgent = withFastSettled.agents.find((agent) => agent.status === 'done')
     expect(settledAgent?.subagentRunDeferred).toBe(true)
     expect(settledAgent?.subagentRun).toBeUndefined()
     const runningAgent = withFastSettled.agents.find((agent) => agent.status === 'running')
     expect(runningAgent?.subagentRunDeferred).toBeUndefined()
-    // The terminal frame restores every trace.
     for (const agent of result.details.agents) {
       expect(agent.subagentRun.messages).toHaveLength(5)
       expect(agent.subagentRunDeferred).toBeUndefined()
@@ -670,8 +660,6 @@ describe('run_workflow worker orchestration', () => {
     const result = await runWorkflowScript('return { payload: "z".repeat(120000) }', {})
     const payload = 'z'.repeat(120_000)
 
-    // Nothing is windowed on the way out: the model receives the full JSON and
-    // the Inspector preview is the same string.
     expect(result.content).toContain(`"payload": "${payload}"`)
     expect(result.details.resultPreview).toContain(payload)
     expect(result.details.resultTruncated).toBeUndefined()

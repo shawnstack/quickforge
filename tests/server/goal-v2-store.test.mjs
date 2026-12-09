@@ -11,8 +11,6 @@ const AT = new Date(NOW).toISOString()
 
 function lifecycle() {
   const created = createGoalV2({ sessionId: 's1', objective: 'Ship it', maxRounds: 3, now: NOW })
-  // v2 has no plan writer any more; the `change` event still carries a plan
-  // because restored legacy snapshots must keep folding/projecting it.
   const planned = {
     ...created,
     revision: created.revision + 1,

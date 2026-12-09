@@ -1,15 +1,3 @@
-/**
- * Background drain for persisted message queues.
- *
- * The panel host only auto-sends queued messages for the session it displays;
- * after the user switches away, `agent_end` still fires on the background task
- * (see useAgentManager) but nothing owns that session's in-memory queue. This
- * module drains the *persisted* queue straight from localStorage so queued
- * composer messages keep auto-sending in the background. Aborted / failed
- * turns pause the queue instead (user stays in control — same policy as the
- * panel host's agent_end handling).
- */
-
 import {
   loadStoredMessageQueueState,
   removeQueuedMessage,
@@ -36,19 +24,15 @@ async function runStoredQueueDrain(sessionId: string, agent: QueueDrainAgent): P
     const item = state.items[0]
     let accepted: boolean
     try {
-      // 「promise 没 reject」不等于发出去了：静默不发送必须按失败处理。
       accepted = (await agent.prompt(queuedMessagePrompt(item))) !== false
     } catch {
       accepted = false
     }
     if (!accepted) {
-      // 回合正在跑：不是失败，只是还不能发。保留队首，等下一次 agent_end。
       if (agent.state.isStreaming) return
-      // 没发出去就绝不删条目：保留队首并暂停，等用户重试。
       saveStoredMessageQueueState(sessionId, { ...loadStoredMessageQueueState(sessionId), paused: true })
       return
     }
-    // Re-read before writing: enqueues made during the prompt must survive.
     const current = loadStoredMessageQueueState(sessionId)
     saveStoredMessageQueueState(sessionId, { ...current, items: removeQueuedMessage(current.items, item.id) })
   }

@@ -6,9 +6,6 @@ import { closeSqliteStorage, initializeSqliteStorage } from '../../server/sqlite
 import { createSessionStateRepository } from '../../server/sqlite/session-state-repository.mjs'
 import { configureSessionStateService, readSessionStateValue } from '../../server/session-state-service.mjs'
 
-// share-store falls back to direct storage writes only when the session is not
-// loaded in the agent manager; simulate that path without pulling the full
-// agent runtime into this test.
 vi.mock('../../server/agent-manager.mjs', () => ({
   rollbackSessionMessages: vi.fn(async () => {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })
@@ -65,8 +62,6 @@ describe('shared conversation rollback in authoritative mode', () => {
     database = await initializeSqliteStorage({ databasePath: path.join(tmpDir, 'state.sqlite3') })
     repository = createSessionStateRepository(database)
     counts = { save: 0, replaceMessages: 0, appendMessages: 0, applyBatch: 0 }
-    // Storage v2: SQLite is authoritative by construction; only the
-    // repository override remains testable (mirror/phase are ignored).
     configureSessionStateService({ repository: trackedRepository(repository, counts) })
     const testId = `${Date.now()}-${Math.random()}`
     storageModule = await import(/* @vite-ignore */ new URL(`../../server/storage.mjs?test=${testId}`, import.meta.url).href)
@@ -76,9 +71,6 @@ describe('shared conversation rollback in authoritative mode', () => {
   afterEach(async () => {
     configureSessionStateService({ repository: null })
     await closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -116,12 +108,8 @@ describe('shared conversation rollback in authoritative mode', () => {
 
     expect(result.rollbackIndex).toBe(2)
     expect(result.session.messages).toHaveLength(2)
-    // One atomic record write (replaceMessages under storage v2) keeps body +
-    // metadata consistent (no half state).
     expect(atomicWrites() - saveBefore).toBe(1)
     const record = repository.findBySessionId(sessionId)
-    // Storage v2: bodies never store messages inline; the reassembled read
-    // view carries the truncated message list.
     expect(record.state).not.toHaveProperty('messages')
     expect((await readSessionStateValue(sessionId)).messages).toEqual(messages.slice(0, 2))
     expect(record.metadata).toMatchObject({ messageCount: 2, preview: 'reply a1' })

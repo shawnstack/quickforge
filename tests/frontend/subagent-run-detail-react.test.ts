@@ -3,9 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubagentRunPayload } from '../../src/lib/subagent-run-detail'
 
-// The removed UI runtime is uninstalled, so its absence is enforced by the
-// module graph itself (an import would no longer resolve). The structural
-// assertions below keep the contract: only real React DOM, never custom elements.
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 vi.mock('@/lib/tool-display-settings', () => ({ getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'concise' }) }))
 

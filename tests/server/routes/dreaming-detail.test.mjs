@@ -41,16 +41,12 @@ vi.mock('../../../server/experiences.mjs', async (importOriginal) => {
   }
 })
 
-// Rolling back is a filesystem operation with its own test
-// (tests/server/dreaming-snapshot.test.mjs); here the route contract is what
-// matters: it must pass the run id through and report what came back.
 const restoreCalls = []
 const restoreState = { error: null, failure: null }
 vi.mock('../../../server/dreaming/snapshot.mjs', () => ({
   snapshotMemory: async ({ runId }) => ({ dir: `/tmp/${runId}`, workingMemoryFiles: 0, experienceFiles: 0 }),
   restoreMemorySnapshot: async (runId) => {
     restoreCalls.push(runId)
-    // `failure` stands in for what `note-store.mjs` actually throws mid-restore.
     if (restoreState.failure) throw Object.assign(new Error(restoreState.failure.message), restoreState.failure)
     if (restoreState.error) throw Object.assign(new Error(restoreState.error), { statusCode: 409 })
     return { workingMemoryFiles: 3, experienceFiles: 1 }
@@ -180,14 +176,12 @@ describe('GET /api/dreaming/runs/:id', () => {
     const { json } = await call('GET', `/api/dreaming/runs/${run.id}`)
     expect(json.run.operations.sessions[0]).toMatchObject({ sessionId: 's1', ok: true, toolCalls: 4 })
     expect(json.run.operations.actions).toHaveLength(2)
-    // The page enables "roll back" only when this is present.
     expect(json.run.operations.snapshot).toBe('/tmp/snap/run-1')
     expect(json.run.operations.snapshotFiles).toEqual({ workingMemory: 2, experiences: 0 })
   })
 
   it('normalises runs recorded before folder snapshots existed', async () => {
     const run = seedRun()
-    // Simulate an old row by rewriting its operations blob.
     storage.prepare('UPDATE dreaming_runs SET operations_json = ? WHERE id = ?')
       .run(JSON.stringify({ added: ['旧笔记'], removed: [], notesAfter: ['旧笔记'] }), run.id)
     const { json } = await call('GET', `/api/dreaming/runs/${run.id}`)
@@ -214,10 +208,6 @@ describe('POST /api/dreaming/runs/:id/restore', () => {
     await expect(call('POST', '/api/dreaming/runs/nope/restore')).rejects.toMatchObject({ statusCode: 404 })
   })
 
-  // A bare 500 left the user guessing whether their notes were deleted, half replaced,
-  // or untouched. The two folders are now restored in parallel and each one atomically,
-  // so the honest sentence is "unfinished, snapshot intact, retry converges" — not
-  // "nothing moved", which the server cannot promise across both folders.
   it('says in the body that the restore is unfinished, the snapshot is intact, and a retry is safe', async () => {
     const run = seedRun()
     restoreState.failure = {
@@ -231,9 +221,7 @@ describe('POST /api/dreaming/runs/:id/restore', () => {
     expect(json.error).toContain('恢复失败')
     expect(json.error).toContain('快照仍然完整')
     expect(json.error).toContain('可以直接重试')
-    // The one claim the wording must not make: that both folders were left alone.
     expect(json.error).not.toContain('没有被清空或留下半套文件')
-    // No absolute path, no `fs` reason, no stack frame.
     expect(json.error).not.toContain(directory)
     expect(json.error).not.toMatch(/[A-Za-z]:[\\/]|\.mjs|\.js:\d|\bat\s+\S+:\d+/)
   })

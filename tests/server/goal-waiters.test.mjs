@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// goal-waiters reaches the process-global event bus; give this file an
-// isolated emitter so leaked listeners from other suites cannot interfere.
 vi.mock('../../server/agent-session-events.mjs', async () => ({
   agentEvents: new (await import('node:events')).EventEmitter(),
   emitSessionEvent: vi.fn(),

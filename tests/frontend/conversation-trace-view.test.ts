@@ -101,7 +101,6 @@ describe('ConversationTraceView', () => {
     expect(q('.quickforge-trace')).not.toBeNull()
     expect(q('.quickforge-trace-empty')).not.toBeNull()
     expect(container.textContent).toContain('trace.emptyTitle')
-    // The overview + ledger only exist when there is something to draw.
     expect(q('.quickforge-trace-overview')).toBeNull()
     expect(q('.quickforge-trace-ledger')).toBeNull()
   })
@@ -112,7 +111,6 @@ describe('ConversationTraceView', () => {
     expect(q('.quickforge-trace-empty')).toBeNull()
     expect(qa('.quickforge-trace-row[data-kind="user"]')).toHaveLength(1)
     expect(qa('.quickforge-trace-row[data-kind="step"]')).toHaveLength(1)
-    // No tool call ⇒ the tool lane stays empty, but the lane itself exists.
     expect(qa('.quickforge-trace-row[data-kind="tool"]')).toHaveLength(0)
     expect(q('.quickforge-trace-lane[data-lane="tools"]')).not.toBeNull()
   })
@@ -131,7 +129,6 @@ describe('ConversationTraceView', () => {
     expect(qa('.quickforge-trace-row[data-kind="step"]')).toHaveLength(1)
     expect(qa('.quickforge-trace-row[data-kind="tool"]')).toHaveLength(1)
     expect(q('[data-trace-row="c1"]')?.getAttribute('data-status')).toBe('done')
-    // The duration column shows the recorded 1.7s, not a derived guess.
     expect(q('[data-trace-row="c1"] .quickforge-trace-row-duration')?.textContent).toBe('1.7s')
   })
 
@@ -224,7 +221,6 @@ describe('ConversationTraceView', () => {
       clockButton?.click()
     })
     expect(clockButton?.getAttribute('aria-pressed')).toBe('true')
-    // Clock mode is the only one that draws turn dividers.
     expect(qa('.quickforge-trace-marker').length).toBeGreaterThan(0)
   })
 
@@ -242,8 +238,6 @@ describe('ConversationTraceView', () => {
     expect(input).not.toBeNull()
 
     act(() => {
-      // React tracks the previous value on the DOM node; assigning `.value`
-      // directly is swallowed, so go through the prototype setter.
       const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
       setValue?.call(input, 'needle')
       input!.dispatchEvent(new Event('input', { bubbles: true }))

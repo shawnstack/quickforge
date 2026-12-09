@@ -10,13 +10,6 @@ vi.mock('@/components/workspace/workspace-api', () => ({
   getGitLog: vi.fn(async () => ({ commits: [] })),
 }))
 
-/**
- * 调用方回归：提交图是 portal 出来的 aria-modal 弹窗。Tab 必须留在弹窗内，
- * Esc 关闭（Esc 是既有行为，这里一并守住不许退化）。
- *
- * 取样口径：首帧是 loading、刷新按钮 disabled 不参与 Tab 循环，所以先等数据落地
- * （两个 act：一次挂载、一次让 refresh 的异步链跑完），再按 `:not([disabled])` 取样。
- */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 describe('GitGraphDialog focus trap', () => {

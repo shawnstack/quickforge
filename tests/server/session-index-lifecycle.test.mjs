@@ -11,8 +11,6 @@ const autoArchiveSourceUrl = new URL('../../server/auto-archive.mjs', import.met
 describe('session index F7 lifecycle and query boundary', () => {
   it('initializes after stale task reset and before runners/listen on Server', async () => {
     const source = await readFile(serverSourceUrl, 'utf8')
-    // Startup steps are wrapped in timedStartupStep('<label>', ...) for slow-step
-    // logging; assert on the stable label literals instead of the raw call text.
     const staleReset = source.indexOf("timedStartupStep('reset-stale-task-statuses'")
     const initialize = source.indexOf("timedStartupStep('session-index'")
     const runner = source.indexOf('startScheduledTaskRunner()')

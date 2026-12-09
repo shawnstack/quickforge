@@ -1,28 +1,11 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-// 交互层测试只关心 header 按钮的事件处理器：mock 掉 markdown / 图标 / i18n，
-// 避免拉起 react-markdown、katex 等重依赖。
 vi.mock('lucide-react', () => ({ ChevronRight: () => null }))
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 vi.mock('../../src/components/chat/surface/Markdown', () => ({ MarkdownBlock: () => null }))
 
 import { ThinkingBlock } from '../../src/components/chat/surface/ThinkingBlock'
-
-/**
- * 回归护栏：流式期间点击「思考过程」文字必须能展开（历史上装饰层每帧重排
- * header 子级与 click 派发竞态，click 打在文字上不触发 React onClick；修复为
- * pointerdown 优先切换、真实鼠标 click（e.detail > 0）忽略，与
- * shouldToggleProcessSummary 的先例对齐）。
- *
- * 测试方式限制：本仓库 vitest 跑 node 环境（无 jsdom），renderToStaticMarkup
- * 也不序列化事件处理器，无法合成真实 pointer→click 事件序列。这里沿用仓库
- * 「手写最小 fake 表面」的既有约定（见 thinking-header-adoption.test.ts）：直调
- * 组件函数拿到 React 元素，从 header 按钮的 props 上取出 onPointerDown /
- * onClick 手动调用；组件内的 useState 通过 React development 构建暴露的
- * client internals（hook 调度器 H）注入最小桩——状态恒为 false、setter 捕获
- * updater，以「是否发起切换请求」作为断言口径。
- */
 
 type ToggleRequest = (previous: boolean) => boolean
 
@@ -90,7 +73,6 @@ describe('ThinkingBlock header interaction (pointerdown-first during streaming)'
     onPointerDown({ preventDefault: () => {} })
     onClick({ detail: 1 })
 
-    // 一次鼠标点击只切换一次：pointerdown 已处理，随后的真实 click 被忽略。
     expect(toggleRequests).toHaveLength(1)
   })
 
@@ -111,9 +93,6 @@ describe('ThinkingBlock header interaction (pointerdown-first during streaming)'
     onPointerDown({ preventDefault: () => {}, currentTarget })
     onClick({ detail: 0, currentTarget })
 
-    // 展开思考过程 = 阅读意图：两条切换路径都要发出 READING_INTENT_EVENT
-    //（冒泡到面板由 scroll-sync 解除贴底跟随），否则展开内容下一帧就被
-    // resize/事件跟随滚动拉出视口（「展开后滚动跳」）。
     expect(captured.map((event) => (event as CustomEvent).type)).toEqual([
       'quickforge:reading-intent',
       'quickforge:reading-intent',

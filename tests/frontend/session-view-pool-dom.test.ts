@@ -5,13 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { SessionViewPool } from '../../src/components/chat/SessionViewPool'
 
-/**
- * 会话视图保活池的 DOM 契约。
- *
- * 这些用例锁定的是「切换会话时子树不被卸载」——也就是本方案唯一的技术前提。
- * 断言方式是**节点身份**（`toBe`），因为节点身份是 React 是否复用了同一批
- * fiber 的直接证据：只要重新挂载，节点一定是新对象，无论渲染结果多相似。
- */
 describe('SessionViewPool keep-alive', () => {
   let container: HTMLDivElement
   let root: Root
@@ -53,14 +46,10 @@ describe('SessionViewPool keep-alive', () => {
 
   it('keeps the outgoing view mounted instead of unmounting it', () => {
     renderPool('a')
-    // The row nodes are not wrapped in extra boxes: `display: contents` must
-    // leave the panel a direct flex child of whatever wraps the surface.
     expect(container.querySelector('[data-quickforge-view="a"]')?.getAttribute('data-quickforge-view-active')).toBe('true')
     const firstRow = container.querySelector('.view-body[data-label="a"] .row')
     expect(container.querySelectorAll('.row')).toHaveLength(3)
 
-    // Switch to `b` with the *same element shape* for `a`: a rebuilt pool would
-    // hand back a brand-new node, so identity is the decisive assertion.
     const keptBefore = container.querySelector('.view-body[data-label="a"]')
     renderPool('b')
 
@@ -77,7 +66,6 @@ describe('SessionViewPool keep-alive', () => {
     const activeWrappers = wrappers.filter((wrapper) => wrapper.dataset.quickforgeViewActive === 'true')
     expect(activeWrappers).toHaveLength(1)
     expect(activeWrappers[0].dataset.quickforgeView).toBe('b')
-    // `display: contents` keeps the active panel a direct flex child.
     expect(activeWrappers[0].style.display).toBe('contents')
     const keptWrapper = wrappers.find((wrapper) => wrapper.dataset.quickforgeView === 'a')!
     expect(keptWrapper.style.display).toBe('none')
@@ -92,7 +80,6 @@ describe('SessionViewPool keep-alive', () => {
     renderPool('a')
 
     expect(container.querySelector('.view-body[data-label="a"]')).toBe(keptA)
-    // `b` is now the kept one, and it is the same node it was while active.
     expect(container.querySelector('.view-body[data-label="b"]')).toBe(keptB)
     expect(container.querySelectorAll('[data-quickforge-view]')).toHaveLength(2)
   })
@@ -116,8 +103,6 @@ describe('SessionViewPool keep-alive', () => {
   })
 
   it('never keeps an inactive view that does not fit the weight budget', () => {
-    // Active alone already fills the budget, so the pool degrades to today's
-    // behaviour: only the active view is mounted.
     renderPool('a', { weightBudget: 3 })
     renderPool('b', { weightBudget: 3 })
 
@@ -134,8 +119,6 @@ describe('SessionViewPool keep-alive', () => {
     const orderAfter = Array.from(container.querySelectorAll('[data-quickforge-view]'))
       .map((wrapper) => wrapper.getAttribute('data-quickforge-view'))
 
-    // A kept view must never be relocated in the sibling list: moving a keyed
-    // sibling makes React move the DOM node inside a large scroll container.
     expect(orderAfter).toEqual(orderBefore)
   })
 

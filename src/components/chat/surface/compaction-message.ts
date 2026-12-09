@@ -1,11 +1,3 @@
-
-/**
- * 压缩摘要消息（方案 B：压缩点就是消息本身）。
- *
- * 契约来自 server/conversation-compaction.mjs：`details.quickforgeCompaction`，
- * kind 为 summary（摘要）或 notice（旧的助手提示行）。手动 /compact 生成的会话里
- * 早就在用同一条契约，这里只是为了渲染与装饰层跳过而复用它。
- */
 export type CompactionMessageDetails = {
   kind?: string
   compactedAt?: string

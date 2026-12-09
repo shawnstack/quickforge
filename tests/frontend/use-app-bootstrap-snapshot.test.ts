@@ -128,7 +128,6 @@ function localModel() {
   return { id: 'local', provider: 'custom' } as Model<Api>
 }
 
-/** 快照值与服务器校准值刻意不同，便于断言来源。 */
 const SNAPSHOT_VALUES: Record<string, unknown> = {
   'language': 'en',
   'appearance-settings': { theme: 'light' },
@@ -202,7 +201,6 @@ describe('useAppBootstrap settings snapshot (stale-while-revalidate)', () => {
     const { createAgent } = useBootstrapEnv()
     await flushMicrotasks()
 
-    // 快照读取与预应用都发生在存储初始化（health+构造后端）完成之前。
     expect(callOrder).toEqual([
       'read:language',
       'read:appearance-settings',
@@ -221,7 +219,6 @@ describe('useAppBootstrap settings snapshot (stale-while-revalidate)', () => {
       toolDisplayMode: 'compact',
       showContextUsage: false,
     })
-    // initializePiStorage 尚未 resolve：ready 仍为 false。
     expect(reactStub.states[0]).toBe(false)
 
     storageReady.resolve({ backend: {} })
@@ -282,7 +279,6 @@ describe('useAppBootstrap settings snapshot (stale-while-revalidate)', () => {
     const { createAgent } = useBootstrapEnv()
     await flushMicrotasks()
 
-    // 抛错的键被吞掉，其余键照常预应用，启动流程不受影响。
     expect(i18nMocks.applyAppLanguageFromSnapshot).toHaveBeenCalledWith('en')
     expect(toolDisplayMocks.applyToolDisplaySettingsValue).toHaveBeenCalledTimes(1)
     expect(piMocks.initializePiStorage).toHaveBeenCalledTimes(1)

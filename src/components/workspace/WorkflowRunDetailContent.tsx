@@ -101,7 +101,6 @@ function workflowToolResult(tool: WorkflowToolView): ToolResultMessage | undefin
           },
         }
       : undefined,
-    // 合成结果只用于展示（渲染器从不读时间戳），保持 0 维持 render 纯度。
     timestamp: 0,
   }
 }
@@ -223,8 +222,6 @@ function PhaseSection({
   const steps = workflowPhaseSteps(phase)
   const tone = phaseTone(phase)
   const stepCount = phase.agents.length + phase.tools.length
-  // 服务端理论上可能给出没有标题的阶段桶（日志/步骤的 phase 是空串）：
-  // 合并成单页后这里就是「不属于任何阶段」的那一段，用专门的标题而不是「阶段 N」。
   const title = phase.title || t('workflowDetailRunLogs')
   const pending = tone === 'pending' && stepCount > 0
   return (
@@ -262,8 +259,6 @@ function PhaseSection({
                 />
               )
             }
-            // 只有前置 Agent 的 tool() 组才缩进 + 画连接线；阶段开头的 tool-only
-            // 组没有可归属的 Agent，保持平铺（DESIGN_LANGUAGE 的例外约束）。
             const ownedByAgent = index > 0 && steps[index - 1]?.kind === 'agent'
             return (
               <div
@@ -329,8 +324,6 @@ function WorkflowErrorBanner({ error, onLocate }: { error: string; onLocate: () 
 }
 
 export function WorkflowRunDetailContent({ payload }: WorkflowRunDetailContentProps) {
-  // 脚本是运行详情的主要阅读内容之一：payload 带 script 时默认展开脚本 sheet；
-  // 用户点击底部按钮自行切换。
   const [sheet, setSheet] = useState<'script' | 'result' | undefined>(() => (payload?.script ? 'script' : undefined))
   const scrollRef = useRef<HTMLDivElement>(null)
   const timeline = useMemo(() => (payload ? workflowTimeline(payload.view) : undefined), [payload])

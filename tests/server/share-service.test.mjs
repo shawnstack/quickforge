@@ -3,10 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// storage.mjs fixes `storageDir` at module evaluation (via the logger chain),
-// so every storage-dependent module must be imported AFTER QUICKFORGE_DATA_DIR
-// is set, with vi.resetModules() keeping a single fresh module graph per test.
-
 let tmpDir
 let previousDataDir
 let databaseModule
@@ -53,9 +49,6 @@ describe('share storage service', () => {
 
   afterEach(async () => {
     await databaseModule.closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -70,7 +63,6 @@ describe('share storage service', () => {
     service.configureShareService({ repository })
     expect(service.getShareRepository()).toBe(repository)
 
-    // An unrelated option object leaves the injected repository in place.
     service.configureShareService({})
     expect(service.getShareRepository()).toBe(repository)
   })
@@ -92,8 +84,6 @@ describe('share storage service', () => {
     expect(initialized.updatedAt).toBeTruthy()
     expect(service.readShareStorageState().updatedAt).toBe(initialized.updatedAt)
 
-    // Diagnostics never fail the status endpoint: a closed store only degrades
-    // the live count to null.
     service.stopShareService()
     return databaseModule.closeSqliteStorage().then(() => {
       expect(service.readShareStorageState()).toMatchObject({ phase: 'authoritative', shareCount: null })

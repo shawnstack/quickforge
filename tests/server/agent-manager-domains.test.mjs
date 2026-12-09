@@ -52,8 +52,6 @@ describe('agent manager domain contracts before and after extraction', () => {
   })
 
   it('reports the context budget for a live session', () => {
-    // The "fuel gauge": a model can read its own remaining room instead of
-    // waiting for auto-compaction to surprise it.
     const value = session()
     value.model = { id: 'test-model', contextWindow: 1000 }
     const budget = manager.getSessionContextBudget(id)

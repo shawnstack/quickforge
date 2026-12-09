@@ -54,8 +54,6 @@ function progressText(panel: HTMLElement): string | null {
 describe('composer text routed into a pending ask card', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    // jsdom implements neither: the card scrolls itself into view and escapes
-    // the ask id for the display-signature selector.
     Element.prototype.scrollIntoView = () => {}
     const css = (globalThis as unknown as { CSS?: { escape?: (value: string) => string } }).CSS
       ?? ((globalThis as unknown as { CSS: unknown }).CSS = {})
@@ -78,7 +76,6 @@ describe('composer text routed into a pending ask card', () => {
     expect(submitAskTextToPendingAsk(panel, '  用 B 方案  ')).toBe(true)
     await vi.advanceTimersByTimeAsync(200)
 
-    // Same wizard step the card's own Enter handler produces.
     expect(progressText(panel)).toBe('askUserReviewTitle')
     const submit = panel.querySelector<HTMLButtonElement>('.quickforge-ask-button--primary')
     submit?.click()
@@ -93,7 +90,6 @@ describe('composer text routed into a pending ask card', () => {
     })
     const { onSubmit } = inject(panel, ask)
 
-    // 无法映射的文本交回宿主（继续按原逻辑入队），不能被静默吞掉。
     expect(submitAskTextToPendingAsk(panel, '随便写点什么')).toBe(false)
     expect(progressText(panel)).toBe('askUserProgress')
 

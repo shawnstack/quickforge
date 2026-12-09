@@ -77,7 +77,6 @@ describe('session state service facade (storage v2)', () => {
     if (cas) {
       await expect(saveSessionStatePair({ state, expectedRevision: first.revision, forceMessagesReplace: true })).rejects.toMatchObject({ errorCode: 'SESSION_STATE_CONFLICT' })
     }
-    // Ordinary unchanged saves retain the cheap body-only path.
     expect((await saveSessionStatePair({ state, expectedRevision: saved.revision })).messageStoragePlan).toBe('body-only')
   })
 
@@ -122,8 +121,6 @@ describe('session state service facade (storage v2)', () => {
       newOpaque: ['kept'],
       pinnedAt: '2026-01-01T00:00:00.000Z',
     })
-    // Storage v2: the body never carries the messages array inline — the rows
-    // are authoritative and reads reassemble them.
     expect(saved.state).not.toHaveProperty('messages')
     expect(saved.state.messageStorage).toBe('split')
     expect((await readSessionStateValue('one')).messages).toEqual([expect.objectContaining({ anotherUnknown: true })])
@@ -210,8 +207,6 @@ describe('session state service facade (storage v2)', () => {
     expect(await readSessionStateStore('sessions-metadata', { scope: 'project', projectId: 'p1' })).toEqual({ 'project-one': projectMetadata })
     expect(await readSessionStateStore('sessions-metadata', { scope: 'project', projectId: 'other' })).toEqual({})
 
-    // Metadata reads and bucket updates stay metadata-only: no exportSnapshot
-    // (full state bodies + message rows) on either path, even with a filter.
     await updateSessionMetadataBucket('project', 'p1', (current) => ({ ...current, 'project-one': { ...current['project-one'], taskStatus: 'idle' } }))
     expect(calls).toBe(0)
     expect(repository.findBySessionId('project-one').metadata).toMatchObject({ taskStatus: 'idle' })
@@ -230,10 +225,6 @@ describe('session state service facade (storage v2)', () => {
     for (let index = 0; index < 120; index += 1) messages.push({ id: `m${index}`, role: 'user', content: `message ${index}` })
     const state = { id: 'snapshot', scope: 'global', stateVersion: 1, title: 'Snapshot', messages }
     const metadata = { id: 'snapshot', scope: 'global', stateVersion: 1, createdAt: '2026-01-01T00:00:00.000Z' }
-    // This immediate is queued BEFORE the first inter-batch yield of the
-    // chunked encode (FIFO immediates), so the push and the in-place edit
-    // land in the source array exactly between encode batches — the
-    // torn-read window (batch size 50 < 120 messages guarantees a yield).
     const injection = new Promise((resolve) => setImmediate(() => {
       messages.push({ id: 'late', role: 'user', content: 'pushed during encode' })
       messages[0].content = 'mutated after its batch was encoded'
@@ -241,8 +232,6 @@ describe('session state service facade (storage v2)', () => {
     }))
     const saved = await saveSessionStatePair({ state, metadata, expectedRevision: 0 })
     await injection
-    // The persisted rows stay at the call-time snapshot: row count, contents,
-    // and the already-encoded first message are all frozen at call time.
     expect(saved.messageStoragePlan).toBe('replace')
     expect(saved.messageCount).toBe(120)
     expect(repository.messageCount({ scope: 'global', sessionId: 'snapshot' })).toBe(120)

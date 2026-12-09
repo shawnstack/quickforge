@@ -47,9 +47,6 @@ async function withAuthoritativeShareBackup(seedShares, testFn) {
     const maintenance = await import('../../server/share-maintenance.mjs')
     await storage.ensureStorage()
     const sqliteStorage = await database.initializeSqliteStorage({ dataDir: tmpDir })
-    // Real startup materializes the disabled LAN-access config row; the backup
-    // builder always exports that domain, so a fresh database must look the
-    // same here or the LAN integrity check fails before share data is reached.
     lanAccessService.configureLanAccessService({ repository: lanAccessRepoModule.createLanAccessRepository(sqliteStorage) })
     await lanAccessService.initializeLanAccessService()
     const repository = repoModule.createShareRepository(sqliteStorage)
@@ -58,9 +55,6 @@ async function withAuthoritativeShareBackup(seedShares, testFn) {
     await testFn(backup, storage, sqliteStorage, repository, maintenance)
   } finally {
     await database.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -167,7 +161,6 @@ describe('backup route — authoritative share state', () => {
       expect(repository.get(importId).titleSnapshot).toBe('Imported')
       expect(repository.get(seedShare.id)).toBeNull()
       expect(repository.verifyIntegrity()).toMatchObject({ ok: true, count: 1 })
-      // F5 scheduled_task_runs must not be touched by a share restore.
       expect(runsRepository.list({ taskIds: ['task-a'], page: 1, pageSize: 10 }).total).toBe(1)
     })
   })
@@ -277,7 +270,6 @@ describe('backup route — authoritative share state', () => {
       expect(replaced.json.summary.shares).toBe(0)
       expect(repository.count()).toBe(0)
 
-      // Re-seed through the repository so merge has something to preserve.
       const seeded = record({ id: shareId(), sessionId: 'seeded', titleSnapshot: 'Seeded' })
       repository.replaceAll([record({ ...seeded })], {})
       const keep = {

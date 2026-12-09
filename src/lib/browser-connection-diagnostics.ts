@@ -1,48 +1,15 @@
-/**
- * 浏览器侧连接池 / 请求排队诊断采集器。
- *
- * 目的：在 DevTools 控制台执行 `window.__quickforgePerf()` 就能区分
- * 「浏览器 HTTP/1.1 同源 6 连接池耗尽（请求在浏览器侧排队）」与「服务端阻塞」：
- * - 排队时长取 PerformanceResourceTiming 的 `requestStart - startTime`；
- * - 常驻长连接数 = 包装后的 `window.fetch`（NDJSON 等流式响应）+ 包装后的
- *   `window.EventSource`（SSE 不经过 fetch，必须单独包，否则看不到
- *   `/api/agents/events` 这条每窗口唯一的常驻连接）；
- * - 排队超过阈值的请求会 console.warn，同 path 在节流窗口内只告警一次。
- *
- * 约束：
- * - 所有外部依赖（performance / PerformanceObserver / fetch / console / 计时器 / now）
- *   都可通过 options 注入，默认取全局，便于单测；
- * - `VITE_QUICKFORGE_DIAGNOSTICS=0` 时 start 直接 no-op（报告显示采集已关闭）；
- * - 重复调用 start 复用同一会话，fetch 包装幂等，不会叠加多层包装。
- */
-
-/** 排队超过该阈值即视为「慢排队」并告警（ms）。 */
 const DIAGNOSTICS_SLOW_QUEUE_MS = 500
-/** 同一 path 的告警节流窗口（ms）。 */
 export const DIAGNOSTICS_WARN_THROTTLE_MS = 30_000
-/** 会话内保留的最近慢排队样本条数。 */
 const DIAGNOSTICS_SLOW_SAMPLE_LIMIT = 50
-/** 报告中「慢排队 / 慢请求 / 按路径」榜单条数。 */
 const DIAGNOSTICS_REPORT_TOP_LIMIT = 5
-/** 告警节流表清理间隔（ms）。 */
 const DIAGNOSTICS_WARN_PRUNE_INTERVAL_MS = 60_000
-/**
- * `byPath` 聚合表的条数上限。key 是 URL 的 pathname，而本应用把会话 id 编进路径
- * （如 `/api/agents/<id>/state`），采集器启动后从不 stop：没有上限则每开一个会话
- * 就多几条、只增不减，长期运行会无限增长。超出后淘汰请求数最少的路径（保留热点）。
- */
 const DIAGNOSTICS_PATH_STAT_LIMIT = 200
 
-/** 包装后的 fetch 上的标记，用于保证重复包装幂等。 */
 const FETCH_WRAPPED_FLAG = '__quickforgeConnectionDiagnostics'
-/** 已包装过的 EventSource 构造器（Proxy 无法安全挂自有属性，用 WeakSet 记）。 */
 const instrumentedEventSources = new WeakSet<object>()
-/** 视为常驻长连接的响应 content-type 片段。 */
 const LONG_LIVED_CONTENT_TYPES = ['text/event-stream', 'application/x-ndjson']
-/** 无需依赖 base 即可判定为「本机服务」的 hostname（dev 下前端 :5176 与 API :32176 端口不同）。 */
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 
-/** 采集所需的最小 PerformanceResourceTiming 结构（便于注入与单测）。 */
 export type DiagnosticsResourceEntry = {
   name: string
   startTime: number
@@ -50,23 +17,16 @@ export type DiagnosticsResourceEntry = {
   duration: number
 }
 
-/** 单条请求样本。 */
 type DiagnosticsSample = {
-  /** 请求路径（URL 的 pathname，解析失败时退化为原始 URL）。 */
   path: string
-  /** 原始 URL。 */
   url: string
-  /** 浏览器侧排队时长 `requestStart - startTime`（ms，负数按 0 计）。 */
   queueMs: number
-  /** 请求总耗时（ms）。 */
   durationMs: number
 }
 
-/** 按路径聚合的统计。 */
 type DiagnosticsPathStat = {
   path: string
   count: number
-  /** 累计排队时长（ms，即各次 queueMs 之和）。 */
   totalMs: number
   maxQueueMs: number
   maxDurationMs: number
@@ -98,12 +58,10 @@ type DiagnosticsConsole = {
   warn: (...args: unknown[]) => void
 }
 
-/** PerformanceObserver 回调参数的最小结构。 */
 export type DiagnosticsObserverEntryList = {
   getEntries(): readonly unknown[]
 }
 
-/** PerformanceObserver 的最小结构（便于注入）。 */
 type DiagnosticsObserverHandle = {
   observe(options: { type: 'resource'; buffered?: boolean }): void
   disconnect(): void
@@ -114,29 +72,20 @@ export type DiagnosticsObserverFactory = (
 ) => DiagnosticsObserverHandle | null
 
 export type BrowserConnectionDiagnosticsOptions = {
-  /** 采集开关，默认取 `VITE_QUICKFORGE_DIAGNOSTICS !== '0'`。 */
   enabled?: boolean
-  /** 同源判定基准，默认 `location.href`（不可用时忽略同源判定）。 */
   base?: string
   slowQueueMs?: number
   warnThrottleMs?: number
   slowSampleLimit?: number
   reportTopLimit?: number
-  /** 计时来源，默认 globalThis.performance。 */
   performance?: { now(): number }
-  /** PerformanceObserver 工厂，默认用全局 PerformanceObserver；不可用/传 null 时跳过排队采集。 */
   performanceObserver?: DiagnosticsObserverFactory | null
-  /** 被包装的 fetch，默认 globalThis.fetch；传 null 表示不包装。 */
   fetch?: typeof fetch | null
-  /** 被包装的 EventSource 构造器，默认 globalThis.EventSource；传 null 表示不包装。 */
   eventSource?: typeof EventSource | null
-  /** 告警输出，默认 globalThis.console。 */
   console?: DiagnosticsConsole
   setTimeout?: (handler: () => void, timeoutMs: number) => number
   clearTimeout?: (handle: number) => void
-  /** 时钟（ms），默认 performance.now()。 */
   now?: () => number
-  /** 自定义过滤，默认 isTrackedUrl(url, base)。 */
   isTracked?: (url: string) => boolean
 }
 
@@ -156,20 +105,14 @@ type DiagnosticsState = {
   queueWarnCount: number
   maxQueueMs: number
   inFlight: number
-  /** 当前存活的常驻长连接数（fetch 流式响应 + SSE）。 */
   activeLongLived: number
-  /** 最近慢排队样本（环形，最多 slowSampleLimit 条）。 */
   slowQueue: DiagnosticsSample[]
-  /** 慢请求榜单（按 durationMs 降序，最多 reportTopLimit 条）。 */
   slowRequests: DiagnosticsSample[]
   byPath: Map<string, DiagnosticsPathStat>
-  /** path -> 上次告警时间，用于节流。 */
   warnedAt: Map<string, number>
 }
 
-/** 当前（或最近一次）采集状态，供 formatDiagnosticsReport 读取。 */
 let activeState: DiagnosticsState | null = null
-/** 当前会话：重复 start 时复用，避免重复注册 observer。 */
 let activeSession: BrowserConnectionDiagnosticsSession | null = null
 
 const NOOP_SESSION: BrowserConnectionDiagnosticsSession = {
@@ -269,12 +212,10 @@ export function startBrowserConnectionDiagnostics(
       })
       observer?.observe({ type: 'resource', buffered: true })
     } catch {
-      // observer 不可用（如沙箱/旧浏览器）时仍保留 fetch 连接统计
       observer = null
     }
   }
 
-  // --- 告警节流表清理：避免长期运行时 Map 无限增长 ------------------------
   let pruneHandle: number | null = null
   const schedulePrune = () => {
     pruneHandle = schedule(() => {
@@ -286,9 +227,7 @@ export function startBrowserConnectionDiagnostics(
   }
   schedulePrune()
 
-  // --- fetch 包装：in-flight + 常驻长连接 ---------------------------------
   const restoreFetch = installFetchTracking(state, options)
-  // --- EventSource 包装：SSE 不经过 fetch，单独统计常驻连接 --------------
   const restoreEventSource = installEventSourceTracking(state, options)
 
   const session: BrowserConnectionDiagnosticsSession = {
@@ -316,7 +255,6 @@ export function startBrowserConnectionDiagnostics(
 
 /** 生成可读的多行诊断报告（供 `window.__quickforgePerf()` 使用）。 */
 export function formatDiagnosticsReport(): string {
-  // 环境变量关闭优先于会话状态：此时 start 是 no-op，报告应明确显示采集已关闭
   if (!isBrowserDiagnosticsEnabled()) {
     return ['[QuickForge] 浏览器连接池诊断', '采集：已关闭（VITE_QUICKFORGE_DIAGNOSTICS=0）'].join('\n')
   }
@@ -382,7 +320,6 @@ function toSample(entry: DiagnosticsResourceEntry): DiagnosticsSample {
 
 function queueMsOf(entry: DiagnosticsResourceEntry): number {
   if (!Number.isFinite(entry.startTime) || !Number.isFinite(entry.requestStart)) return 0
-  // 跨域未带 Timing-Allow-Origin 时 requestStart 为 0：视为不可测量
   if (entry.requestStart <= 0) return 0
   return Math.max(0, entry.requestStart - entry.startTime)
 }
@@ -547,7 +484,6 @@ function installFetchTracking(
   try {
     globalThis.fetch = wrapped
   } catch {
-    // 只读环境（部分沙箱）下忽略，连接统计退化为不可用
     return null
   }
 
@@ -604,7 +540,6 @@ function installEventSourceTracking(
           if (instance.readyState === 2) release()
         })
       } catch {
-        // 实例不可写（极端沙箱）：不计这条连接，避免计数永远漏减
         release()
       }
       return instance

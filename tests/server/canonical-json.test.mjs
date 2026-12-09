@@ -81,8 +81,6 @@ describe('canonicalJsonStringify differential equivalence', () => {
   })
 
   it('sorts keys in UTF-16 code unit order like Array#sort', () => {
-    // 中 is a single code unit (U+4E2D = 20013) and sorts before 🚀 whose
-    // first surrogate unit is U+D83D (55357); valid pairs are not escaped.
     expect(canonicalJsonStringify({ b: 1, A: 2, a: 3, '🚀': 4, '中': 5 })).toBe('{"A":2,"a":3,"b":1,"中":5,"🚀":4}')
   })
 

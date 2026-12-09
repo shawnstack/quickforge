@@ -3,16 +3,6 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-/**
- * `readProjectConfigData` 是 agent 创建热路径上被读三次的入口（
- * `createAgent` → `readProjectConfig` / `projectContextFromId` /
- * `buildInstructionsPayload`）。这里锁定它的缓存语义：
- *
- * - 重复读取结果一致（读缓存不影响返回值）
- * - 外部直接改文件后重新读取能看到新值（(mtime, size) 校验生效）
- * - 通过 `writeProjectConfigData` 写入后立即读取能看到新值（写入主动失效）
- * - 调用方修改返回值不会污染后续读取（每次返回深拷贝）
- */
 describe('project config read cache', () => {
   const createdDirs = []
 
@@ -23,8 +13,6 @@ describe('project config read cache', () => {
   }
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 %TEMP% 空壳目录）。先刷完关流。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     for (const dir of createdDirs.splice(0)) {
@@ -61,8 +49,6 @@ describe('project config read cache', () => {
     await storage.ensureStorage()
     await storage.readProjectConfigData()
 
-    // Write a distinctly larger config directly to disk (bypassing the writer
-    // API) so both size and mtime change.
     const file = path.join(dataDir, 'config', 'projects.json')
     const changed = {
       activeProjectId: 'external-project',

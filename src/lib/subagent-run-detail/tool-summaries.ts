@@ -26,15 +26,8 @@ export function currentSubagentToolSummaries(payload: SubagentRunPayload): strin
   return summaries
 }
 
-/** 「当前工具」摘要记忆的运行数上限：超过后按插入顺序淘汰最旧运行，防长期会话内存泄漏。 */
 export const MAX_SUBAGENT_TOOL_SUMMARY_RUNS = 100
 
-/**
- * running 期间「上一个工具」摘要的有界记忆（纯内存，便于单元测试）。
- * 工具结束到下一个工具开始（或运行收尾文本生成）之间存在 pendingToolCalls 为空的
- * 间隙，直接渲染空列表会让摘要卡跑马灯闪空消失；该记忆在 fresh 摘要非空时更新，
- * fresh 为空且运行未结束时回放该 run 最近一次非空摘要，保持工作过程展示连续。
- */
 export class SubagentToolSummaryMemory {
   private readonly summariesByRunId = new Map<string, string[]>()
 

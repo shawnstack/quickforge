@@ -177,7 +177,6 @@ export function createFileManagerOpenArgs(targetPath, isDirectory, platform = pr
   if (platform === 'darwin') {
     return isDirectory ? [targetPath] : ['-R', targetPath]
   }
-  // No cross-desktop "reveal file" standard on Linux: open the parent folder.
   return [isDirectory ? targetPath : path.dirname(targetPath)]
 }
 
@@ -340,9 +339,6 @@ export function openBrowser(url) {
 
   const command = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open'
   const args = process.platform === 'win32' ? ['/c', 'start', '""', url] : [url]
-  // `start` returns immediately, so unref() is enough on Windows; keeping detached
-  // off is what makes windowsHide work (DETACHED_PROCESS ignores CREATE_NO_WINDOW)
-  // and stops a stray console window from flashing on every app launch.
   const child = spawn(command, args, {
     detached: process.platform !== 'win32',
     stdio: 'ignore',

@@ -1,11 +1,3 @@
-/*
- * Working memory (Settings > Memory).
- *
- * The note list is read-only: compact rows with one title, one timestamp and an
- * "open" action that reveals the file in the system file manager. Rows reuse the
- * shared settings list item, only tightened up here because a 20-row page would
- * otherwise run far past the settings viewport.
- */
 .quickforge-working-memory-list > .quickforge-settings-list-item {
   min-height: 3.25rem;
   gap: 1rem;

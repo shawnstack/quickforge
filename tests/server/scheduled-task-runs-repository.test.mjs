@@ -60,9 +60,6 @@ describe('scheduled task runs repository baseline schema', () => {
 
   it('creates the composite-key table, lock table, and global stable indexes', () => {
     expect(storage.health()).toMatchObject({ ok: true })
-    // Registered migration names must match the migration module in order:
-    // this catches renames/duplicates that would break existing databases,
-    // without pinning a version number that every schema bump rewrites.
     expect(storage.prepare('SELECT version, name FROM schema_migrations ORDER BY version').all())
       .toEqual(SQLITE_MIGRATIONS.map((migration) => ({ version: migration.version, name: migration.name })))
     const columns = storage.prepare('PRAGMA table_info(scheduled_task_runs)').all()
@@ -71,7 +68,6 @@ describe('scheduled task runs repository baseline schema', () => {
     expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining(['extra_json', 'legacy_json', 'source', 'updated_at']))
     expect(storage.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'scheduled_runs_maintenance_lock'").get())
       .toEqual({ name: 'scheduled_runs_maintenance_lock' })
-    // The compat-era phase table belongs to the retired v1..v18 chain.
     expect(storage.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'scheduled_runs_state'").get()).toBeUndefined()
     const indexes = storage.prepare("SELECT sql FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'scheduled_task_runs' AND sql IS NOT NULL").all()
     expect(indexes.some((row) => /started_at DESC, id DESC, task_id DESC/.test(row.sql))).toBe(true)

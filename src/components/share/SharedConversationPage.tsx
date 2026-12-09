@@ -20,8 +20,6 @@ import type { SharedSessionState } from '@/lib/shared-server-agent'
 import type { RestoredDraft } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-// 与 ShareConversationDialog（e71b6c38）同族：Error.message 是服务端原文（恒定、非译文），
-// 只有非 Error 兜底才走 i18n 键；渲染侧现取译文，语言切换立即生效。
 type SharedPageError =
   | { kind: 'message'; text: string }
   | { kind: 'key'; key: 'sharedUnlockFailed' | 'sharedUpdateModelFailed' | 'conversationLoadFailed' | 'fetchModelsFailed' | 'rollbackFailed' }
@@ -191,7 +189,6 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
     }
 
     const rollbackIndex = rollbackStartIndexFromMessage(agent.state.messages, messageIndex)
-    // -1 仅在空会话时出现：没有可删的消息，静默返回。
     if (rollbackIndex < 0) return
     const rollbackMessage = agent.state.messages[rollbackIndex]
 
@@ -211,10 +208,6 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
     }
   }, [agent])
 
-  /**
-   * 就地编辑「发送」的截断半步（分享页同款交互）：只移除该条及之后的历史，
-   * 新文案交给 composer 立即发送。
-   */
   const rollbackForResend = useCallback(async (messageIndex: number): Promise<boolean> => {
     if (!agent || agent.permission !== 'operate') return false
     setError(undefined)
@@ -224,7 +217,6 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
     }
 
     const rollbackIndex = rollbackStartIndexFromMessage(agent.state.messages, messageIndex)
-    // -1 仅在空会话时出现：没有可删的消息，静默返回。
     if (rollbackIndex < 0) return false
 
     try {

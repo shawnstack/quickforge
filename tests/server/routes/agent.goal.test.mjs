@@ -14,8 +14,6 @@ vi.mock('../../../server/goal/engine.mjs', () => ({
 }))
 vi.mock('../../../server/agent-goal-state.mjs', () => ({ isGoalAction: mocks.isGoalAction }))
 
-// Minimal agent-manager facade: the goal route only needs restoreAgent, but the
-// module imports the full named export list.
 vi.mock('../../../server/agent-manager.mjs', () => ({
   abortRun: vi.fn(),
   abortToolCall: vi.fn(),
@@ -148,9 +146,6 @@ describe('agent goal route', () => {
   })
 
   it('allows goal actions after a shared request left a request-scoped source on the session', async () => {
-    // A shared visitor's prompt sets modelAccessContext.source = 'shared', but
-    // that overlay is request-scoped: it must never permanently lock the owner
-    // out of the goal card.
     const session = {
       sessionId: 'session-1',
       goal: { id: 'goal_1' },

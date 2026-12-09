@@ -61,7 +61,6 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     }
 
     case 'title_updated': {
-      // Title was updated by server AI generation — no state change needed
       forward = true
       break
     }
@@ -114,7 +113,6 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     case 'auto_compact_failed':
     case 'message_start':
     case 'turn_start':
-      // Forward as-is
       forward = true
       break
 
@@ -144,11 +142,9 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     }
 
     default:
-      // Unknown event types are forwarded as-is (legacy boundary contract).
       forward = true
       break
   }
 
-  // Forward event to subscribers
   if (forward) core.forwardWireEvent(event)
 }

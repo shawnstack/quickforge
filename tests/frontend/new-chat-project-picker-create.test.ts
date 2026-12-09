@@ -93,7 +93,6 @@ describe('create project in default workspace', () => {
     const createRules = emptyStateCss.slice(emptyStateCss.indexOf('.quickforge-project-create {'))
     expect(createRules).toContain('.quickforge-project-create-submit')
     expect(createRules).toContain('.quickforge-project-create-message-error')
-    // Only the input keeps a tiny focus shadow; the panel itself must stay flat.
     const panelRule = emptyStateCss.match(/\.quickforge-project-create \{([^}]*)\}/)?.[1] ?? ''
     expect(panelRule).not.toContain('box-shadow')
     expect(panelRule).not.toContain('border')

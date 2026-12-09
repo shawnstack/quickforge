@@ -1,77 +1,29 @@
-/**
- * Shared Goal UI store — the single client-side owner of "a goal action is in
- * flight", "this goal has an unsaved draft" and the retained draft text for
- * every Goal surface (the pinned-summary section, the composer control bar, the
- * legacy goal card).
- *
- * Why a module-level store instead of component state: the Goal section lives
- * in the pinned summary and can be hidden/minimized while another surface (the
- * composer control bar) still needs to render the same pending/dirty truth. A
- * single store keyed by `sessionId` + `goalId` also guarantees that a late
- * response for an old goal can never unlock or overwrite the current one.
- *
- * The draft itself also lives here (see `GoalUiDraft`): the pinned summary is
- * remounted when it closes/reopens or when the responsive desktop/mobile tree
- * changes, and a component-local draft would be lost (and its dirty lock
- * stranded) across that unmount. A mounted surface pins its key with
- * `retainGoalUi`/`releaseGoalUi`; the store keeps the draft while the surface is
- * gone and reclaims the oldest ones with a small LRU so a long-lived page cannot
- * leak goal drafts.
- *
- * The store is deliberately DOM-free (no window/document access at module
- * scope) so it can be unit tested in the node vitest environment and imported
- * by any surface.
- */
-
 import { t, type AppTextKey } from '@/lib/i18n'
 import { type GoalAction, type GoalState } from '@/lib/goal'
 
-/** Bridge event: a Goal surface asks the app shell to reveal the pinned summary. */
 export const OPEN_GOAL_SUMMARY_EVENT = 'quickforge:open-goal-summary'
 
-/** `OPEN_GOAL_SUMMARY_EVENT` detail; the shell only honours the current session/goal. */
 export type GoalSummaryOpenDetail = {
   sessionId: string
   goalId: string
   view?: 'progress' | 'edit'
 }
 
-/**
- * Retained objective draft for one goal key. The server objective is the
- * baseline: `text` is what the user typed and `editing` whether the editor is
- * open. It lives in the store (not the component) so a full close or a
- * responsive remount re-opens the same editor with the same text and keeps the
- * shared dirty lock, instead of stranding the goal behind a draft nobody can
- * reach.
- */
 type GoalUiDraft = {
-  /** Server baseline; a mismatch is a retained conflict, never safe to overwrite. */
   objective: string
-  /** Live textarea text (equal to `objective` until the first edit). */
   text: string
-  /** Whether the objective editor is open on a mounted surface. */
   editing: boolean
 }
 
 type GoalUiState = {
-  /** A real request is in flight: no surface may start another one. */
   pending: boolean
-  /** An unsaved draft blocks confirm/resume/accept, never pause/cancel/revise. */
   dirty: boolean
-  /** Last failure, the reason an action was refused, or null. */
   error: string | null
-  /**
-   * Retained objective draft, or null. The composer strip's
-   * `GoalControlStripUiState` (pending/dirty/error) stays a structural subset of
-   * this snapshot, so adding the field does not break existing consumers.
-   */
   draft: GoalUiDraft | null
 }
 
-/** Stable idle snapshot: shared by every key so React state stays referentially stable. */
 const IDLE_GOAL_UI_STATE: GoalUiState = { pending: false, dirty: false, error: null, draft: null }
 
-/** Why the last error is on screen: a draft refusal is not a request failure. */
 type GoalUiErrorKind = 'dirty' | 'failure'
 
 type GoalUiEntry = {
@@ -80,31 +32,15 @@ type GoalUiEntry = {
   error: string | null
   errorKind: GoalUiErrorKind | null
   draft: GoalUiDraft | null
-  /** Mounted surfaces currently rendering this key; a pinned key is never reclaimed. */
   retains: number
-  /** Monotonic token isolating async settlements of the same key. */
   token: number
   listeners: Set<() => void>
-  /** Cached snapshot; recreated only when the observable state actually changes. */
   state: GoalUiState
 }
 
-/**
- * One entry per (session, goal). Entries are reclaimable: an idle entry without
- * subscribers, draft or error is dropped, so a long session that walks through
- * many goals does not accumulate state. An error is kept only while a surface
- * is mounted to show it; the last `releaseGoalUi` discards a request failure.
- */
 const entries = new Map<string, GoalUiEntry>()
 
-/**
- * Small LRU bound for drafts whose surface is gone. Mounted surfaces pin their
- * key, so only the current session's recent unsaved drafts are held; the oldest
- * are reclaimed (dropping the draft and its dirty lock) so a long-lived page
- * cannot leak goal drafts forever.
- */
 export const MAX_RETAINED_GOAL_DRAFTS = 6
-/** Keys with a retained draft and no mounted surface, oldest first. */
 const retainedDraftOrder: string[] = []
 
 /** Empty session/goal ids are invalid: callers degrade to a no-op. */
@@ -262,9 +198,6 @@ export function releaseGoalUi(sessionId: string, goalId: string): void {
   if (entry.retains > 0) entry.retains -= 1
   if (entry.retains > 0) return
   if (!entry.draft) {
-    // Nobody is rendering this key any more, so a request failure has no
-    // reader left: drop it here (publish rebuilds the snapshot and reclaims the
-    // entry). A draft refusal is not ours to clear — it belongs to the draft.
     if (entry.errorKind === 'failure') {
       entry.error = null
       entry.errorKind = null
@@ -370,8 +303,6 @@ export function syncGoalUiState(sessionId: string, goal: GoalState | null | unde
   }
 }
 
-// Machine error codes the goal action endpoint reports with its HTTP error
-// body; a known code replaces the server's English message with localized copy.
 const GOAL_ACTION_ERROR_KEY: Record<string, AppTextKey> = {
   GOAL_ACTIVE: 'goalErrorActive',
   GOAL_SESSION_BUSY: 'goalErrorSessionBusy',
@@ -422,7 +353,6 @@ export async function runGoalUiAction(
     return
   }
   const entry = ensureEntry(key)
-  // Synchronous lock: a second click in the same tick cannot start a request.
   if (entry.pending) return
   if (entry.dirty && action !== 'revise' && action !== 'pause' && action !== 'cancel') {
     entry.error = t('goalUnsavedChanges')
@@ -444,7 +374,6 @@ export async function runGoalUiAction(
     failure = goalActionErrorMessage(error)
   }
 
-  // A newer request owns this key now: the late settlement must not unlock it.
   if (entry.token !== token) return
 
   entry.pending = false

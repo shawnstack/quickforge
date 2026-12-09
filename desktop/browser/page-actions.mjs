@@ -47,11 +47,6 @@ function truncate(value, max = MAX_EVALUATE_CHARS) {
   return text.length > max ? `${text.slice(0, max)}\n… [truncated ${text.length - max} characters]` : text
 }
 
-/**
- * 页面动作层：只做「CDP 调用 → 结构化结果」，不持有窗口/视图生命周期。
- * 每个动作都返回字符串结果（给模型读）而不是抛错误，错误以 `{ ok: false }` 表达，
- * 这样 MCP 层能统一转成 isError 文本。
- */
 export class PageActions {
   constructor({ cdp, webContents, screenshotDir }) {
     this.cdp = cdp
@@ -65,7 +60,6 @@ export class PageActions {
   }
 
   bindInvalidation() {
-    // 主 frame 导航、执行上下文重建 → 旧 ref 一律作废（世代 +1）。
     this.cdp.on('Page.frameNavigated', (params) => {
       if (params?.frame?.parentId) return
       this.invalidateSnapshot()
@@ -162,7 +156,6 @@ export class PageActions {
     } catch {
       // 元素可能已脱离文档；交给下面 getContentQuads 给出更准确的错误。
     }
-    // 元素可能已脱离文档；拿不到布局盒就明确报错，绝不猜坐标。
     const quads = await this.cdp.send('DOM.getContentQuads', { backendNodeId })
       .then((result) => result?.quads || [])
       .catch(() => [])

@@ -89,7 +89,6 @@ afterEach(() => vi.unstubAllGlobals())
 describe('React hooks settings tab', () => {
   it('renders hook rows with badges and mono summary, and executions (no master switch)', async () => {
     await mount()
-    // 总开关已移除：列表内开关与 Hook 一一对应。
     const switches = render().filter((node) => node.type === SettingsSwitch)
     expect(switches).toHaveLength(1)
     expect(switches[0].props.checked).toBe(true)

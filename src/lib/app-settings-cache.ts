@@ -1,25 +1,14 @@
-/**
- * 启动 Settings 快照缓存（stale-while-revalidate 加速层，F14）。
- *
- * 用途：启动时先用本地快照预应用语言/外观/字号/工具展示设置，再由
- * useAppBootstrap 的服务器校准序列覆盖。服务器永远是唯一权威；IndexedDB
- * 不可用、条目损坏、超限值全部静默降级（风格对齐 IndexedDB 缓存层）。
- * import 期零副作用：不在模块加载时读取 indexedDB / window / location。
- */
 import { computeCacheKey, IndexedDbCache } from '@/lib/indexeddb-cache'
 import { resolveServerCacheKey } from '@/lib/server-cache-key'
 
 const APP_SETTINGS_SNAPSHOT_SCHEMA_VERSION = 1
-/** 追踪的 settings 键白名单：只缓存启动预应用需要的四个键。 */
 const APP_SETTING_SNAPSHOT_KEYS = ['language', 'appearance-settings', 'font-size-settings', 'tool-display-settings'] as const
 type AppSettingSnapshotKey = (typeof APP_SETTING_SNAPSHOT_KEYS)[number]
-/** 单值 JSON 序列化超过该长度则跳写，避免条目预算被超大值占满。 */
 export const APP_SETTING_SNAPSHOT_MAX_VALUE_BYTES = 4 * 1024
 
 type AppSettingSnapshotEntry = {
   schemaVersion: number
   key: AppSettingSnapshotKey
-  /** 允许任意 JSON 值（含 null），合法性由各消费方的 normalize 兜底。 */
   value: unknown
   savedAt: number
 }
@@ -84,7 +73,6 @@ export async function writeAppSettingSnapshotValue(serverKey: string, key: strin
   if (!cache) return
   try {
     const serialized = JSON.stringify(value)
-    // 序列化抛错（循环引用）进 catch；undefined 序列化为 undefined 同样跳写。
     if (typeof serialized !== 'string' || serialized.length > APP_SETTING_SNAPSHOT_MAX_VALUE_BYTES) return
     const entry: AppSettingSnapshotEntry = {
       schemaVersion: APP_SETTINGS_SNAPSHOT_SCHEMA_VERSION,

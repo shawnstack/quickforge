@@ -1,14 +1,3 @@
-// body-only 计划必须真的「只写 body」。
-//
-// 这个计划能成立，是因为存储的消息行已经和要写的一模一样（行数 + 尾部行 digest +
-// 中部采样行 digest 三重校验都过）；既然如此，再把整份 messages 交给 repository
-// 就是双倍浪费：主线程要把每条消息重新 canonical 编码一遍，repository 又按
-// replace 把全部行重写一遍。实测（临时库、15000 条消息的会话）：body-only 每次
-// 260ms，而 append 1 行只要 15ms——差值全是这两件事（decisions §40）。
-//
-// 观测手法：先破坏一条**既不参与尾部也不参与中部校验**的存储行（seq 0，3 条消息时
-// 尾部是 2、中部是 1），再跑一次 body-only 保存。行没被重写 ⇒ 那条仍是坏的；
-// 行被重写 ⇒ 它会被内存里的真消息盖回来。
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -83,9 +72,7 @@ describe('body-only 计划不重写消息行（存储 v2）', () => {
     })
 
     expect(saved.messageStoragePlan).toBe('body-only')
-    // 行没被重写：那条被我破坏的行必须原样还在。
     expect(rowJson(storage, 0)).toContain(CORRUPTED)
-    // 但 body 真的写进去了（不然这个计划就成了「什么都不做」）。
     const record = repository.findBySessionId('s-body-only')
     expect(record.state.title).toBe('Renamed')
     expect(record.state.messageStorage).toBe('split')
@@ -111,7 +98,6 @@ describe('body-only 计划不重写消息行（存储 v2）', () => {
     corruptRow(storage, 0)
     const revision = repository.findBySessionId('s-body-only').revision
 
-    // 前端 SessionsStore.save() 的形状：一次 batch 里 sessions 体 + metadata 成对写。
     const result = await applySessionBatch([
       {
         store: 'sessions',
@@ -124,7 +110,6 @@ describe('body-only 计划不重写消息行（存储 v2）', () => {
     ])
 
     expect(result.saved).toBe(1)
-    // 计划若真是 body-only，旧行就该原封不动。
     expect(rowJson(storage, 0)).toContain(CORRUPTED)
     const record = repository.findBySessionId('s-body-only')
     expect(record.state.title).toBe('Batch renamed')

@@ -47,14 +47,12 @@ interface AgentManagerDeps {
 }
 
 export interface AgentManager {
-  // Refs (stable across renders)
   agentRef: React.MutableRefObject<ServerAgent | DeferredSessionAgent | null>
   taskMapRef: React.MutableRefObject<Map<string, BackgroundTask>>
   currentSessionIdRef: React.MutableRefObject<string | undefined>
   currentRuntimeScopeIdRef: React.MutableRefObject<string>
   currentChatScopeRef: React.MutableRefObject<ChatScope>
 
-  // State (may change each render)
   agent: ServerAgent | DeferredSessionAgent | null
   currentSessionId: string | undefined
   currentRuntimeScopeId: string
@@ -65,7 +63,6 @@ export interface AgentManager {
   chatPanelRevision: number
   loadingSessionId: string | undefined
 
-  // Stable callbacks
   createAgent: (
     initialState?: Partial<AgentState> & { contextCompaction?: ServerAgentContextCompaction | null },
     sessionId?: string,
@@ -80,7 +77,6 @@ export interface AgentManager {
   updateCurrentAgentModel: (model: Model<Api>) => void
   setCurrentTitleRef: (title: string) => void
 
-  // Stable state setters
   setChatPanelRevision: React.Dispatch<React.SetStateAction<number>>
 }
 
@@ -97,12 +93,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     updateSessionTitle,
   } = deps
 
-  // --- Refs (stable) ---
-  // 可序列化会话域状态已迁入 useAgentSessionStore（见下），但以下 ref 镜像保留：
-  // 它们是 AgentManager 公共接口的一部分（useChatActions 等依赖注入方在稳定
-  // 回调里读取），且 zustand 的 set 同步应用，`useAgentSessionStore.getState()`
-  // 读到的恒为最新值——ref 与 store 在每个写入点同步更新，行为与迁移前完全
-  // 等价（选择保留 ref：改动最小，接口签名不变）。
   const agentRef = useRef<ServerAgent | DeferredSessionAgent | null>(null)
   const taskMapRef = useRef<Map<string, BackgroundTask>>(new Map())
   const currentChatScopeRef = useRef<ChatScope>('global')
@@ -125,14 +115,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     loadSessionAbortRef.current?.abort()
   }, [])
 
-  // --- State ---
-  // agent 实例保留 useState：ServerAgent / DeferredSessionAgent 不可序列化、
-  // 含 dispose / unsubscribe 生命周期，属于 hook 实例而非可共享的域状态。
   const [agent, setAgent] = useState<ServerAgent | DeferredSessionAgent | null>(null)
-  // 其余可序列化会话域状态已迁入 useAgentSessionStore（zustand）；本 hook 为
-  // 兼容层：经 selector 订阅返回，字段与旧 useState 实现完全一致。setter 从
-  // getState() 解构一次——action 引用恒定（store 工厂创建后不变），等价于旧
-  // useState setter 的稳定性，可在任意回调（含 agent 事件订阅）中直接调用。
   const currentSessionId = useAgentSessionStore((s) => s.currentSessionId)
   const currentRuntimeScopeId = useAgentSessionStore((s) => s.currentRuntimeScopeId)
   const currentTitle = useAgentSessionStore((s) => s.currentTitle)
@@ -178,7 +161,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     if (!isTrackedTaskAgent) currentAgent.dispose()
   }, [taskMapRef])
 
-  // --- Sync session UI after agent events ---
   const syncSessionUI = useCallback(
     async (task: BackgroundTask) => {
       if (currentSessionIdRef.current === task.sessionId) {
@@ -196,7 +178,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     [refreshSessions, setCurrentTitle],
   )
 
-  // --- Attach a task to the current view ---
   const attachTaskToView = useCallback((task: BackgroundTask, runtimeScopeId = task.sessionId) => {
     disposeDetachedAgent(agentRef.current, task.agent)
     touchAgentTask(task)
@@ -218,7 +199,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     window.history.replaceState({}, '', url)
   }, [disposeDetachedAgent, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject])
 
-  // --- Create or retrieve an agent ---
   const createAgent = useCallback(
     async (
       initialState?: Partial<AgentState> & { contextCompaction?: ServerAgentContextCompaction | null },
@@ -262,8 +242,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
             storage,
             requestedOrDefaultModel as Model<Api>,
           )
-      // No "default thinking level" setting: new sessions start from the level
-      // the user last picked (stored as `active-thinking-level`).
       const savedThinkingLevel = storage ? await loadActiveThinkingLevel(storage) : null
       const resolvedThinkingLevel = requestedThinkingLevel
         ?? resolveNewSessionThinkingLevel(resolvedModel, savedThinkingLevel)
@@ -289,10 +267,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         nextAgent.state.contextCompaction = restInitialState.contextCompaction
       }
 
-      // Deferred 会话交接：把用户已经看到的乐观消息装进真实 agent。
-      // 只写前端 state，不走 `ServerAgent.create` 的 messages（那会被服务端
-      // 持久化，紧接着的 prompt 又会再发一次）。这样真实 agent attach 上屏的
-      // 第一帧就带着消息，不会以「0 条消息」的空会话形态出现。
       if (options?.handoffMessages?.length) {
         nextAgent.state.messages = [...nextAgent.state.messages, ...options.handoffMessages]
       }
@@ -339,10 +313,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
           task.finishedAt = new Date().toISOString()
           touchAgentTask(task)
           setTaskStatuses((current) => ({ ...current, [task.sessionId]: task.status }))
-          // NOTE: Do NOT bump chatPanelRevision here — the ChatPanel is already
-          // showing the latest messages via the agent state.  Destroying /
-          // recreating the panel on every agent_end causes a visual flash where
-          // messages disappear then reappear.
           syncSessionUI(task).catch((err) => logger.error('Failed to sync session UI:', err))
           if (wasRunning) {
             onTaskCompleteRef.current?.(task.sessionId, task.title, task.status)
@@ -468,13 +438,10 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     const url = new URL(window.location.href)
     url.searchParams.delete('session')
     window.history.replaceState({}, '', url)
-    // 切到空白新会话后立刻回收上一个空闲会话（running/streaming 的照旧保留），
-    // 否则它会滞留在 taskMap 里直到下一次 create/load 事件。
     pruneIdleTasks(undefined)
     return deferredAgent
   }, [activeModelRef, createAgent, defaultWorkspaceRef, disposeDetachedAgent, pruneIdleTasks, storageRef, agentAccessModeRef, setChatPanelRevision, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject])
 
-  // --- Load a persisted session ---
   const performLoadSession = useCallback(
     async (
       sessionId: string,
@@ -491,9 +458,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         if (!isLatestRequest()) return false
 
         const runningTask = taskMapRef.current.get(sessionId)
-        // 同会话重复点击（如重复点同一个 bot）：视图已是该会话且 agent 引用
-        // 未变，加载是纯重复操作，直接早退。与 beginSessionTransition 的过渡
-        // 遮罩短路语义对齐（session-open-fast-path §2.2）。
         if (shouldSkipSessionReload({ sessionId, runningTask, currentSessionId: currentSessionIdRef.current, viewAgent: agentRef.current })) {
           return true
         }
@@ -515,14 +479,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
 
         let restoredAgent: ServerAgent
         let snapshot: Awaited<ReturnType<typeof ServerAgent.restore>>['snapshot']
-        // 首屏优先走只读视图通道：`GET /api/sessions/:id/view` 只读存储，
-        // 不触发服务端 agent 运行时重建（system prompt / 工具集 / MCP）。
-        // 任何失败（404、网络、老服务端没有该端点）都退回到完整 restore，
-        // 因此这是一条纯快路径，不是替代路径。
-        //
-        // 只读视图不带 `tools`（存储层没有工具定义）。历史工具卡不依赖它：
-        // 渲染器按 `toolCall.name` 静态解析，MCP 卡由名字自解析兜底。工具集
-        // 在后台 attach 时补齐，此时用户已经看到内容。
         let loadedViaView = false
         try {
           const loaded = await ServerAgent.loadView(sessionId, { signal: controller.signal })
@@ -616,10 +572,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
             syncSessionUI(task).catch((err) => logger.error('Failed to sync session UI:', err))
             if (wasRunning) onTaskCompleteRef.current?.(task.sessionId, task.title, task.status)
             pruneIdleTasks(currentSessionIdRef.current)
-            // Background task (user switched away): the panel host only drains
-            // the queue of the agent on screen, so keep auto-sending the
-            // persisted queue here; aborted / errored turns pause it — same
-            // policy as the panel host agent_end handling.
             if (task.agent !== agentRef.current) {
               const endedStatus = endEvent.status
               if (endedStatus === 'aborted' || endedStatus === 'error') pauseStoredMessageQueue(sessionId)
@@ -668,11 +620,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         if (task.status !== 'idle') setTaskStatuses((current) => ({ ...current, [task.sessionId]: task.status }))
         attachTaskToView(task)
         pruneIdleTasks(sessionId)
-        // 只读视图只带持久化字段：系统中没有运行时能力（工具集、待审批、
-        // 流式状态、上下文用量）。首帧上屏之后在后台补一次 GET /state 校准，
-        // 冷会话这次请求会让服务端 restore——但用户此时已经看到内容，不在
-        // 关键路径上。放在 `attachTaskToView` 之后，确保状态事件作用于当前
-        // 视图；`isLatestRequest` 守卫防止切走后仍污染新会话。
         if (loadedViaView) {
           void restoredAgent.syncState()
             .then(() => {
@@ -710,7 +657,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     loadSessionRef.current = loadSession
   }, [loadSession])
 
-  // --- Mutations (exposed for App.tsx callbacks) ---
   const updateCurrentAgentModel = useCallback((model: Model<Api>) => {
     if (agentRef.current) {
       agentRef.current.state.model = model

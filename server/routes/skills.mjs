@@ -53,12 +53,6 @@ export async function handleSkillsApi(req, res, url) {
 
   if (req.method === 'GET' && url.pathname === '/api/skills') {
     if (url.searchParams.get('available') === 'true') {
-      // Merged view of what the current session can activate: global enabled
-      // skills always, plus project enabled skills (including plugin
-      // contributions) when a valid project is in scope. Mirrors the merge in
-      // loadSkillToolContext / activeSkillsForContext (project overrides global).
-      // 强制启用的 skill 照常出现在这里：这是 AI 实际能用的清单（输入框「/」菜单同源），
-      // 「不显示」只针对设置页的技能开关列表。
       const project = projectId ? getProject(config, projectId) : null
       const workspaceRoot = await projectWorkspaceRoot(project?.id)
       const globalSkills = await loadSelectedGlobalSkills(selectedGlobalSkills(config))
@@ -159,8 +153,6 @@ export async function handleSkillsApi(req, res, url) {
 
   if (req.method === 'PUT' && url.pathname === '/api/skills/global') {
     const body = await readJsonBody(req)
-    // 传入当前已启用的名单：此刻加载不到的技能（写到一半、被占用、插件停用）要被保住，
-    // 否则保存任何一个勾选都会把它从配置里永久抹掉。
     const selectedSkills = withRequiredSkills(
       await filterKnownGlobalSkillNames(body?.selectedSkills, selectedGlobalSkills(config)),
     )

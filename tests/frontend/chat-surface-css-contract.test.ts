@@ -15,14 +15,6 @@ import type {
 import { getLocalWorkspaceTools } from '../../src/lib/local-tools'
 import { appCss } from '../helpers/app-css'
 
-/**
- * CSS ⇄ DOM 结构契约（T5 迁移后的结构回归）。
- *
- * `src/styles/` 里按「消息根的直接子级」书写的规则（每条消息的用量行隐藏、
- * 用户气泡靠右）只有在 React 组件渲染出同样层级时才生效；旧 DOM 的层级选择器
- * 不会报错，只会静默失效。这里对同一份契约同时断言 CSS 与真实渲染结构。
- */
-
 const css = appCss
 
 function usage(): Usage {
@@ -52,7 +44,6 @@ function assistantMessage(overrides: Partial<AssistantMessageType> = {}): Assist
 
 describe('per-message usage line contract', () => {
   it('renders the usage line as a direct child of div.qf-assistant-message', () => {
-    // 无正文时根的直接子级只有用量行：`根 > 用量元素` 两级结构。
     const markup = renderToStaticMarkup(createElement(AssistantMessage, { message: assistantMessage() }))
 
     expect(markup).toMatch(/^<div class="qf-assistant-message"><div class="qf-usage-line [^>]*>[^<]*<\/div><\/div>$/)
@@ -66,27 +57,20 @@ describe('per-message usage line contract', () => {
       }),
     )
 
-    // 正文容器与用量行是同一个父级（根）的相邻兄弟，而不是父子。
-    // gap-1.5 对齐过程组内 0.375rem 的节奏（R9 回归修复）。
     expect(markup).toContain('<div class="qf-assistant-message"><div class="flex flex-col gap-1.5 px-4">')
     expect(markup).toMatch(/<\/div><div class="qf-usage-line [^>]*>↑10 ↓20 R100 W5 \$0\.0030<\/div><\/div>$/)
   })
 
   it('hides the usage line with a selector that matches that DOM shape', () => {
     expect(css).toMatch(/\.qf-assistant-message > \.qf-usage-line,[\s\S]*?\{\s*display: none !important;/)
-    // subagent 过程列表复用同一套消息组件，需要同样的隐藏分支（后代形式容忍包裹层级）。
     expect(css).toMatch(
       /\[data-quickforge-subagent-process="true"\] \.qf-assistant-message \.qf-usage-line/,
     )
-    // 旧 DOM（根 > div > 用量元素 / message-list + assistant-message 标签）选择器
-    // 对现 DOM 静默失效，不得回流。
     expect(css).not.toContain('> div > .px-4.mt-2.text-xs.text-muted-foreground')
     expect(css).not.toMatch(/message-list\s+assistant-message/)
   })
 
   it('does not resurrect the removed composer stats row selector', () => {
-    // composer 下方的汇总统计行已整体移除：usage 行节点不再渲染，旧锚定规则
-    // 不得回流（否则又会命中不存在或语义不明的节点）。
     expect(css).not.toContain('qf-usage-bar')
   })
 })
@@ -97,18 +81,15 @@ describe('user message bubble alignment contract', () => {
       createElement(UserMessage, { message: { role: 'user', content: 'hello', timestamp: 1 } }),
     )
 
-    // 行容器（flex justify-start）就是消息根，气泡容器是它的直接子级。
     expect(markup).toContain('<div class="qf-user-message flex justify-start mx-4"><div class="user-message-container ')
   })
 
   it('right-aligns the bubble from the current DOM shape', () => {
     expect(css).toMatch(/\.qf-user-message > \.user-message-container \{\s*order: 1;\s*align-self: flex-end;\s*\}/)
-    // 旧 DOM 的内层行容器选择器不得回流（否则右对齐再次静默失效）。
     expect(css).not.toContain('.quickforge-user-message > div.flex.justify-start')
   })
 
   it('keeps the existing max-width ceiling for the bubble', () => {
-    // 右对齐只改主轴位置与收缩，不放大宽度上限。
     const bubbleRule = css.match(/\.qf-user-message \.user-message-container,[\s\S]*?\n\}/)?.[0] ?? ''
     expect(bubbleRule).toContain('max-width: min(78%, 45rem) !important')
     expect(css).toMatch(/@media \(width < 48rem\) \{\s*\.quickforge-user-message \.user-message-container,\s*\.qf-user-message \.user-message-container \{\s*max-width: min\(86%, 45rem\) !important;/)
@@ -134,19 +115,13 @@ describe('chat markdown typography contract', () => {
   })
 
   it('keeps the markdown link hover guarded by hover-capable media with a color-mix fallback', () => {
-    // 对齐旧 `.markdown-content a:hover` 的结构：外层 @media(hover:hover) 避免
-    // 触屏（hover:none）设备点击后残留粘滞变色；内部先回退 var(--primary)，
-    // 支持 color-mix 的浏览器再经 @supports 渐进增强为 80% 透明度。
     expect(css).toMatch(
       /@media \(hover: hover\) \{\s*\.qf-markdown-block a:hover \{\s*color: var\(--primary\);\s*\}\s*@supports \(color: color-mix\(in lab, red, red\)\) \{\s*\.qf-markdown-block a:hover \{\s*color: color-mix\(in oklab, var\(--primary\) 80%, transparent\);\s*\}\s*\}/,
     )
-    // 脱离 hover 媒体查询的裸规则（触屏会粘滞变色）不得回归。
     expect(css).not.toMatch(/\n\.qf-markdown-block a:hover \{/)
   })
 
   it('keeps the inline code line-height aligned with the legacy markdown rule', () => {
-    // 行内 code 的字号/行高对齐旧 `.markdown-content code:not(.hljs)` 的取值
-    // （text-sm + --text-sm--line-height），迁移后不得丢失行高。
     expect(css).toMatch(
       /\.qf-markdown-block :not\(pre\) > code \{[\s\S]*?font-size: var\(--text-sm, 0\.875rem\);\s*line-height: var\(--text-sm--line-height\);/,
     )
@@ -170,8 +145,6 @@ describe('tool row flattening contract', () => {
     ])
     const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('mcp__contract__echo') }))
 
-    // 旧版把 isCustom 工具卡的卡框（padding/border/radius/bg/shadow）重置清零成扁平行；
-    // React 迁移后等价契约是根本身不带头像卡框类。
     expect(markup).toContain('class="qf-tool-message"')
     expect(markup).toContain('quickforge-mcp-tool')
     expect(markup).toContain('quickforge-tool-summary')
@@ -194,20 +167,15 @@ describe('tool row flattening contract', () => {
   })
 
   it('hides the running status icon on the subagent run summary while the run is streaming', () => {
-    // 运行中隐藏状态区（icon+耗时，与 local-workspace 渲染器一致）：
-    // 运行态由 statusLabel 文案 + 跑马灯表达，摘要卡自身不再出现旋转 spinner。
     const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('run_subagent'), pending: true }))
 
     expect(markup).toContain('quickforge-subagent-tool')
-    // 运行态文案（statusLabel）仍在标签 span 中表达（语言无关的非空断言）。
     expect(markup).toMatch(/quickforge-subagent-label">[^<]+</)
     expect(markup).not.toContain('quickforge-tool-status-icon')
     expect(markup).not.toContain('animate-spin')
   })
 
   it('shrinks a long subagent title instead of splitting leftover space with the command marquee', () => {
-    // 标题与跑马灯同为 flex:1 时，长标题会和后续命令平分剩余宽度，中间空出一段。
-    // 标题按内容收缩（长了才省略），剩余空间留给命令。
     expect(css).toMatch(/\.quickforge-subagent-label \{\s*flex: 0 1 auto;\s*max-width: 100%;\s*\}/)
     expect(css).toMatch(/\.quickforge-subagent-marquee \{\s*display: inline-flex;\s*flex: 0 0 auto;/)
   })
@@ -217,8 +185,6 @@ describe('tool row flattening contract', () => {
     expect(markup).toContain('bg-card')
     expect(markup).toContain('border-border')
 
-    // 卡框在根上：压平重置必须锚定 .qf-tool-message 根（仅过程折叠组内），
-    // 旧结构的 `> div:first-child` 选择器对现 DOM 静默失效，不得回流。
     expect(css).toMatch(
       /\.quickforge-process-body \.qf-tool-message \{\s*padding: 0 !important;\s*border: 0 !important;\s*border-radius: 0 !important;\s*background: transparent !important;\s*box-shadow: none !important;\s*color: inherit;\s*\}/,
     )
@@ -230,14 +196,10 @@ describe('code highlight palette contract', () => {
   /** 变量在文件里的全部取值，文档顺序即主题顺序（`:root` 亮色在前、`.dark` 在后）。 */
   function oklchValues(name: string): string[] {
     const pattern = new RegExp(`--${name}:\\s*([^;]+);`, 'g')
-    // 旧包 CSS 用 `.029` 式简写小数，当前文件写 `0.029`；比较前统一去掉前导零。
     return [...css.matchAll(pattern)].map((match) => (match[1] ?? '').trim().replace(/ 0\./g, ' .'))
   }
 
   it('keeps the diff fg/bg pair at the pre-removal highlight.js values in both themes', () => {
-    // 旧值锁定：移除前 highlight.js 时代的构建产物
-    // `package-dist/dist/assets/index-B1G0LqYR.css` 里的
-    // `--syntax-addition-*` / `--syntax-deletion-*`（亮色 `:root` 与暗色 `.dark`）。
     const legacyPairs: Array<[string, string, string]> = [
       ['qf-hl-addition-bg', 'oklch(98.4% .029 166.113)', 'oklch(18.8% .06 166.113)'],
       ['qf-hl-addition-fg', 'oklch(40.3% .111 145.348)', 'oklch(87% .147 145.348)'],
@@ -250,8 +212,6 @@ describe('code highlight palette contract', () => {
   })
 
   it('declares both color and background-color on the diff token rules', () => {
-    // 旧 `.hljs-addition` / `.hljs-deletion` 都是前景 + 底色成对声明；只留其一
-    // 会在亮色或暗色下丢掉可读性。
     for (const token of ['addition', 'deletion'] as const) {
       const rule = css.match(new RegExp(`\\.qf-hl-${token} \\{[^}]*\\}`))?.[0] ?? ''
       expect(rule).toContain(`color: var(--qf-hl-${token}-fg);`)
@@ -260,13 +220,11 @@ describe('code highlight palette contract', () => {
   })
 
   it('keeps punctuation uncolored: no punct variable and no punct rule', () => {
-    // 标点与旧版一致继承正文字色（旧调色板里也没有 `.hljs-punctuation` 规则）。
     expect(css).not.toMatch(/--qf-hl-punct\s*:/)
     expect(css).not.toMatch(/\.qf-hl-punct\s*\{/)
   })
 
   it('re-declares the legacy heading / list / code / quote values in both themes', () => {
-    // 旧 `--syntax-heading` / `--syntax-list` / `--syntax-comment` / `--syntax-tag`。
     const legacy: Array<[string, string, string]> = [
       ['qf-hl-heading', 'oklch(43.5% .141 237.016)', 'oklch(52.3% .181 237.016)'],
       ['qf-hl-list', 'oklch(53.7% .108 88.766)', 'oklch(86.6% .141 88.766)'],
@@ -280,10 +238,6 @@ describe('code highlight palette contract', () => {
   })
 
   it('keeps the legacy glyph effects that never depended on a color variable', () => {
-    // 旧 `.hljs-section` 除 `--syntax-heading` 外还声明 font-weight:700；
-    // `.hljs-strong`(font-weight:700) / `.hljs-emphasis`(font-style:italic) 只声明
-    // 字形（旧 `color: var(--color-text-primary)` 的变量在产物里不存在 → 继承
-    // 正文字色），因此新规则同样不得声明颜色变量。
     expect(css).toMatch(/\.qf-hl-heading \{[^}]*font-weight: 700;/)
     expect(css).toMatch(/\.qf-hl-strong \{ font-weight: 700; \}/)
     expect(css).toMatch(/\.qf-hl-emphasis \{ font-style: italic; \}/)
@@ -299,23 +253,15 @@ describe('code highlight palette contract', () => {
 
 describe('svg/mermaid code block frame contract', () => {
   it('keeps the decorated SVG block frameless like the pre-removal card reset', () => {
-    // 旧样式表 L2375（pi `<code-block>` 内层卡片）：
-    // `position: relative; border: 0 !important; background: transparent !important;
-    //  box-shadow: none !important`。React 里该元素本身就是卡片，类名仍在输出
-    // （CodeBlock.tsx `supportedPreview && 'quickforge-svg-code-block'`）。
     expect(css).toMatch(
       /\.quickforge-svg-code-block \{\s*position: relative;\s*border: 0 !important;\s*background: transparent !important;\s*box-shadow: none !important;\s*\}/,
     )
-    // 旧 L2395：SVG 代码块的标题栏左右内边距为 0。
     expect(css).toMatch(
       /\.quickforge-svg-code-block > div:first-child \{\s*padding-left: 0 !important;\s*padding-right: 0 !important;\s*\}/,
     )
   })
 
   it('does not resurrect the removed pi-web-ui toolbar classes', () => {
-    // 旧 L2382/L2391 的 `quickforge-svg-code-toolbar-floating` 选择器依赖已删除的
-    // pi-web-ui 标题栏 DOM（源码 0 处输出该类），补回来只会是死规则。注释里可以
-    // 提到该名字（迁移记录），但不得出现选择器。
     expect(css).not.toMatch(/\.quickforge-svg-code-toolbar-floating\s*[,{]/)
     expect(css).not.toMatch(/\.quickforge-svg-code-toolbar-floating\s*>/)
   })
@@ -323,25 +269,17 @@ describe('svg/mermaid code block frame contract', () => {
 
 describe('thinking header visibility contract', () => {
   it('never hides a raw thinking header: adoption failures must stay visible', () => {
-    // 历史 bug（R11/R12）：装饰层「接管思考头」曾因 chevron 识别不到而静默 return，
-    // 而面板/过程组级 `display: none` 又把未接管的原生头永久隐藏 —— 默认折叠（只渲染
-    // header）的思考块整块消失。fail-visible 契约：不得有任何规则对 .thinking-header 声明
-    // display:none（R11 的 `.qf-chat-panel .quickforge-process-body .qf-thinking-block >
-    // .thinking-header:not(.quickforge-process-thinking-header)` 尤其不得回流）。
     expect(css).not.toMatch(/\.thinking-header\b[^{}]*\{[^}]*display:\s*none/)
     expect(css).not.toContain('.qf-chat-panel .quickforge-process-body .qf-thinking-block > .thinking-header')
   })
 
   it('keeps the raw header fallback visible outside process bodies', () => {
-    // 兜底规则只改色/hover/chevron（无 display 声明），未接管的原生头保持可见。
     expect(css).toMatch(
       /\n\.qf-thinking-block > \.thinking-header:not\(\.quickforge-process-thinking-header\) \{\s*color: color-mix\(in oklab, var\(--muted-foreground\) 88%, transparent\);\s*transition: color 160ms ease;\s*\}/,
     )
   })
 
   it('gives the native button full width so absolute hint views have flex space', () => {
-    // 原生 button 即使 display:flex 仍会 shrink-to-fit；hint 的双视图绝对定位，
-    // 不贡献固有宽度，header 未显式撑满时 hint 会被压成 0px。
     const headerRule = css.match(
       /\.quickforge-process-body \.qf-thinking-block > \.quickforge-process-thinking-header \{[^}]*\}/,
     )?.[0] ?? ''
@@ -354,9 +292,6 @@ describe('thinking header visibility contract', () => {
     expect(hintRule).toContain('flex: 1 1 auto;')
     expect(hintRule).toContain('min-width: 0;')
     expect(hintRule).toContain('overflow: hidden;')
-    // header 是 <button>：UA 的 text-align: center 会继承到静态度省略文本与行切换
-    // 纵向滚入的 static 视图上（思考文字会居中）。hint 必须显式靠左，与滚动视图
-    // .quickforge-marquee-moving 的 left: 0 保持一致。
     expect(hintRule).toContain('text-align: left;')
     expect(css).toMatch(
       /\.quickforge-process-thinking-hint \.quickforge-marquee-view \{\s*position: absolute;\s*inset: 0;/,
@@ -364,11 +299,6 @@ describe('thinking header visibility contract', () => {
   })
 
   it('covers the adopted header wherever the decoration layer can place it', () => {
-    // 装饰层只在 header 是 .qf-thinking-block 直接子级时接管
-    // （`thinkingBlock.querySelector(':scope.qf-thinking-block > .thinking-header')`），
-    // 搬入的 thinking 块必然落在 .quickforge-process-body 之内（populateProcessGroup 与
-    // populateProcessContainer 把节点 append 进 body / stage-body / tools-body），
-    // 因此接管后的可见性规则无需放宽祖先层级——这里同时钉住 CSS 与渲染结构两侧。
     expect(css).toMatch(
       /\.quickforge-process-body \.qf-thinking-block > \.quickforge-process-thinking-header \{\s*display: flex;/,
     )
@@ -409,8 +339,6 @@ describe('chat row font scale contract', () => {
   })
 
   it('covers the tool rows whose summary line carries the text-sm escape hatch', () => {
-    // 兜底工具卡（DefaultToolCardBody 首行）自带 text-sm（=1rem）而逃逸到界面字号；
-    // 必须与其余工具行同处一个规则，取消息字号基准。
     const block = declarationBlock('.quickforge-local-tool > .quickforge-tool-summary,')
     expect(block).toContain('.quickforge-tool-message > .space-y-2 > .quickforge-default-tool > .quickforge-tool-summary')
     expect(block).toContain(MESSAGE_FONT_SCALE)
@@ -423,7 +351,6 @@ describe('chat row font scale contract', () => {
 
     const chain = declarationBlock('.qf-chat-panel .qf-tool-message,')
     expect(chain).toContain('.qf-chat-panel .quickforge-local-tool > .mt-3')
-    // 本地工具卡的展开面板已移出 details（quickforge-tool-panel），同样要锁在对话列宽内。
     expect(chain).toContain('.qf-chat-panel .quickforge-tool-panel')
     expect(chain).toContain('min-width: 0;')
     expect(chain).toContain('max-width: 100%;')
@@ -446,9 +373,6 @@ describe('chat row font scale contract', () => {
     expect(scroll).not.toContain('mask-image')
     expect(scroll).not.toContain('pre-wrap')
 
-    // The horizontal-overflow hint was removed deliberately (feature
-    // console-scroll-shadow-remove): the data attributes remain for future
-    // hints, but no visual box-shadow / mask is applied.
     expect(declarationBlock('.qf-console-scroll[data-overflow-start="true"][data-overflow-end="true"] {')).toBe('')
     expect(declarationBlock('.qf-console-scroll[data-overflow-start="true"] {')).toBe('')
     expect(declarationBlock('.qf-console-scroll[data-overflow-end="true"] {')).toBe('')
@@ -466,18 +390,11 @@ describe('chat row font scale contract', () => {
   })
 
   it('keeps the message scroller vertical-only and scrolls wide display math in place', () => {
-    // 主滚动容器只允许纵向滚动：overflow-y-auto 的另一轴默认被计算为 auto，
-    // 撑宽消息列的内容会在 H5 底部浮出横向滑动条，这里用 overflow-x:hidden 兜底。
     const scroller = declarationBlock('.qf-chat-panel > .qf-scroll-container {')
     expect(scroller).toContain('overflow-anchor: none;')
     expect(scroller).toContain('overflow-x: hidden;')
-    // 竖向滚动条占位：内容列居中（mx-auto max-w-3xl），classic 8px 滚动条在
-    // 「内容刚过一屏」时出现、折叠回去时消失，会让 clientWidth −10px、整列左右
-    // 平移约 5px（展开普通工具卡最容易触发）。必须两侧各留 gutter，只用
-    // `stable` 会把列恒定偏左 5px，等于把抖动换成永久偏移。
     expect(scroller).toContain('scrollbar-gutter: stable both-edges;')
 
-    // 宽 KaTeX 展示公式在自己的块内横滑（隐藏滚动条、可触摸），不再撑破消息列。
     const katexScroll = declarationBlock('.quickforge-katex-scroll {')
     expect(katexScroll).toContain('overflow-x: auto;')
     expect(katexScroll).toContain('overflow-y: hidden;')
@@ -495,16 +412,6 @@ describe('chat row font scale contract', () => {
 
 describe('process fold hierarchy contract', () => {
   it('indents stage children with a soft left guide line, keeping the top-level body flat', () => {
-    // 折叠子级层级（process-fold-hierarchy）：只有 stage body（阶段头的展开区）带
-    // 左缩进 + 1px 弱化连接线，表达 stage 头 → 子内容（思考块/工具行）的从属；
-    // 顶层组 body 不缩进（用户反馈：组头 → stage 这一层不要缩进和细线），
-    // 纯思考段直挂顶层 body 的 step 因此与组头同层。
-    //
-    // 这里断言「语义」而不是具体刻度：连接线必须用统一配方，横向缩进必须存在且非零。
-    // padding-left 与 margin-left 各取多少属于视觉微调（用户反馈过“内容别贴线”），
-    // 改刻度不该让契约失败；把线删掉或把缩进归零才会。
-    // `.quickforge-process-stage-body` 出现多次（动画壳层、展开态等），
-    // 取带连接线的那一条来断言。
     const stageBodyRules = [...css.matchAll(/\n\.quickforge-process-stage-body \{[\s\S]*?\n\}/g)].map((match) => match[0])
     const indentRule = stageBodyRules.find((rule) => rule.includes('border-left')) ?? ''
     expect(indentRule).not.toBe('')
@@ -512,12 +419,10 @@ describe('process fold hierarchy contract', () => {
     const indent = indentRule.match(/(?:padding|margin)-left: ([0-9.]+)rem/)
     expect(indent).not.toBeNull()
     expect(Number(indent?.[1])).toBeGreaterThan(0)
-    // 共享布局规则恢复原样：顶层组 body 不得再带缩进/连接线。
     const sharedRule = css.match(/\.quickforge-process-body,\s*\.quickforge-process-stage-body \{[\s\S]*?\n\}/)?.[0] ?? ''
     expect(sharedRule).not.toContain('padding-left')
     expect(sharedRule).not.toContain('border-left')
     expect(css).not.toMatch(/^\.quickforge-process-body \{[^}]*\b(?:padding|border)-left/m)
-    // 连接线只挂在 stage body 展开区上，不落到 step / 工具行等叶子节点。
     expect(css).not.toMatch(/\.quickforge-process-step[^{]*\{[^}]*border-left/)
   })
 })

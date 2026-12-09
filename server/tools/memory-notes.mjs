@@ -15,16 +15,6 @@ import {
 } from '../working-memory.mjs'
 import { noteTitleOfName } from '../note-store.mjs'
 
-/**
- * The four tools that reach the memory folders.
- *
- * They exist because the folders live outside the workspace, and a background
- * agent cannot be handed a shell: `run_command` would mean "approve every call"
- * (nobody is awake at 03:00) or "give it the whole disk". These tools are locked
- * to the two directories, and there is no delete among them on purpose — retiring
- * a note means moving it into `_archive/`, which stays readable.
- */
-
 export const MEMORY_NOTE_SCOPES = Object.freeze(['working', 'experience'])
 
 const SCOPE_DESCRIPTION = 'Which folder: "working" = the notes folder (~/.quickforge/memory/notes), "experience" = the experience library (~/.quickforge/memory/experiences). Both are shared across every project.'
@@ -129,16 +119,10 @@ export async function toolListMemoryNotes(params = {}) {
 export async function toolReadMemoryNote(params = {}, options = {}) {
   const scope = normalizeScope(params.scope)
   const name = String(params.name ?? '').trim()
-  // `dataDir` 只给测试用：生产调用方不传，两个读取函数就落到默认目录。
   const noteOptions = options.dataDir ? { dataDir: options.dataDir } : {}
   const note = scope === 'experience'
     ? await readExperience(noteOptions, name)
     : await readWorkingMemoryNote(noteOptions, name)
-  // 使用计数是旁路：存储没初始化、表缺失都不该让「读一篇经验」失败。
-  // 用 note.name（规范化后的真名）记账，避免 `foo` 和 `foo.md` 记成两行。
-  //
-  // 动态加载而不是顶层 import：笔记是纯文件，读它不该因为「SQLite 那份依赖链
-  // 在当前进程里加载不了」（例如只 mock 了部分 logger 的调用方）而整个模块起不来。
   if (scope === 'experience' && options.countUsage !== false) {
     try {
       const { createExperienceUsageRepository } = await import('../sqlite/experience-usage-repository.mjs')

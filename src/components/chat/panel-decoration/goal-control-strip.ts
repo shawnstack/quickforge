@@ -15,35 +15,12 @@ import {
 } from '@/lib/goal'
 import { buildGoalBlockerText, type GoalCardTone } from './goal-card'
 
-/**
- * Goal control strip view projection (the DOM controller that used to live here
- * was replaced by `src/components/chat/surface/GoalControlStrip.tsx`).
- *
- * 方案 A（目标卡）把这条 affordance 从「单行 + 4 个同权重图标」改成三段结构：
- *
- * 1. 身份行：状态图标 + **5 个用户可见状态词**之一 + 次要阶段说明 + 唯一主操作；
- * 2. 目标行：objective（两行截断），编辑态替换成输入框；
- * 3. 进度行：验收分段条 + `3/5` + 轮次 + 累计用时。
- *
- * 点击展开后在原位显示验收清单、预算与低频操作，低频/危险动作（编辑、清除、
- * 打开完整面板）收进「⋯」菜单，不再与主操作同权重相邻。
- *
- * 服务器仍然是唯一权威：投影只读 `GoalState`，动作由 `src/lib/goal-ui.ts` 的
- * 共享锁包住后 POST，条带自身不持有任何 goal 状态。
- */
-
-/** Shared lock/dirty/error state as published by `src/lib/goal-ui.ts`. */
 export type GoalControlStripUiState = {
   pending: boolean
   dirty: boolean
   error: string | null
 }
 
-/**
- * The subset of the shared `src/lib/goal-ui.ts` contract the strip consumes.
- * The surface imports the module functions directly; this alias stays as the
- * documented shape of that contract.
- */
 export type GoalControlStripGoalUi = {
   requestOpenGoalSummary: (sessionId: string, goalId: string, view?: 'progress' | 'edit') => void
   getGoalUiState: (sessionId: string, goalId: string) => GoalControlStripUiState
@@ -56,65 +33,32 @@ export type GoalControlStripGoalUi = {
   ) => Promise<void>
 }
 
-/**
- * The single primary action the strip may offer.
- * - `pause` / `resume`: POST the goal action.
- * - `attention`: the engine is waiting for the user (tool approval / question);
- *   the strip scrolls to that card instead of opening another surface.
- */
 export type GoalControlStripAction = 'pause' | 'resume' | 'attention' | 'none'
 
 export type GoalControlStripView = {
   id: string
   revision: number
   status: GoalStatus
-  /**
-   * The five user-facing state words (方案 A3). Every server status/phase/runtime
-   * combination collapses into one of them; the precise machine state stays in
-   * `statusKey` and in the secondary `phaseDetail` line.
-   */
   statusWordKey: AppTextKey
-  /** Raw per-status key (13 values); kept for callers that show the exact state. */
   statusKey: AppTextKey
-  /**
-   * Attention color, derived from the state word (not from the card tone).
-   * `attention` is the one signal the strip carries in color; the identity icon
-   * stays neutral so the icon never has to re-encode the state.
-   */
   stateTone: GoalControlStripTone
-  /** The goal card tone, kept for callers that mirror the card's palette. */
   tone: GoalCardTone
-  /** Goal v2 phase/activation/runtime, when the server uses the v2 engine. */
   phase?: GoalPhase
   activation?: GoalActivation
   runtime?: GoalRuntime
-  /** Secondary, lower-emphasis line: round + what the engine is doing now. */
   phaseDetail: string
   roundText?: string
   objective?: string
   primaryAction: GoalControlStripAction
-  /** Label of the single solid primary button (icon-only, so aria/title only). */
   primaryLabelKey: AppTextKey
-  /**
-   * `true` when the primary action cannot be dispatched inline and must be
-   * confirmed in the inspector (budget extension is CAS-bound to a revision).
-   */
   primaryOpensInspector: boolean
   budgetExhausted: boolean
-  /** True when the goal is editable without pausing first (v2). */
   inlineEditable: boolean
   criteriaPassed: number
   criteriaTotal: number
-  /** Whole minutes of recorded active time; 0 hides the segment. */
   durationMinutes: number
 }
 
-/**
- * The strip's own attention palette. Deliberately smaller than `GoalCardTone`:
- * the strip never shows "info" (a planning-era color that made a paused goal
- * look like a checklist) and treats waiting-on-user as `attention` because it is
- * the only state that needs the user to act.
- */
 export type GoalControlStripTone = 'working' | 'attention' | 'idle' | 'blocked' | 'success' | 'danger'
 
 const STATUS_KEY: Record<GoalStatus, AppTextKey> = {
@@ -169,9 +113,6 @@ function v2Tone(goal: GoalState): GoalCardTone {
 }
 
 function v2PrimaryAction(goal: GoalState): GoalControlStripAction {
-  // Waiting on the user outranks pausing: the row shows one primary action and
-  // the state word already says "needs you", so the button must be the thing that
-  // resolves it.
   if (isWaitingOnUser(goal)) return 'attention'
   if (goal.phase === 'active' && goal.activation !== 'disarmed') {
     return goalV2CanPause(goal) ? 'pause' : 'none'
@@ -299,8 +240,6 @@ function buildGoalControlStripViewV2(goal: GoalState): GoalControlStripView | nu
     objective: goal.objective,
     primaryAction,
     primaryLabelKey: primaryLabelFor(primaryAction, extension.exhausted),
-    // Budget extension is CAS-bound to `{goalId, expectedRevision}`, so the strip
-    // routes it to the inspector confirmation instead of firing a bare resume.
     primaryOpensInspector: primaryAction === 'resume' && extension.exhausted,
     inlineEditable: true,
   }
@@ -335,12 +274,6 @@ export function buildGoalControlStripView(goal: GoalState): GoalControlStripView
     primaryAction,
     primaryLabelKey: primaryLabelFor(primaryAction, goalBudgetExtension(goal).exhausted),
     primaryOpensInspector: primaryAction === 'resume' && goalBudgetExtension(goal).exhausted,
-    // Legacy goals must pause before the server accepts a revise.
     inlineEditable: false,
   }
 }
-
-// The imperative controller that used to live here was replaced by
-// `src/components/chat/surface/GoalControlStrip.tsx`: React renders the row and
-// owns the child order, edit mode, the expanded panel and the menu. Only the
-// pure view projection above stays in the decoration layer.

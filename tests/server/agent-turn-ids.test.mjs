@@ -7,12 +7,6 @@ import {
   sessionTurnIds,
 } from '../../server/agent-turn-ids.mjs'
 
-/**
- * 轮级归因：一轮用户请求 = 一个 turnId，这一轮里所有落盘写入都带着它，前端靠
- * 「共享同一条 user 消息的那组 id」回滚。风险全在**清理时机**：goal 续行会比
- * 上一轮的 finally 清理更早开始，若无条件删就会把新一轮的登记误删，回滚目标
- * 随之丢失。
- */
 describe('session turn ids', () => {
   beforeEach(() => {
     sessionTurnIds.clear()
@@ -50,7 +44,6 @@ describe('session turn ids', () => {
 
   it('only clears when the registered turn is the one being ended', () => {
     const stale = beginSessionTurn('session-1')
-    // 上一轮的清理晚于新一轮启动：必须无操作，否则新一轮的归因就丢了。
     const fresh = beginSessionTurn('session-1')
 
     endSessionTurn('session-1', stale)

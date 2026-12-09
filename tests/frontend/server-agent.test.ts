@@ -76,7 +76,6 @@ vi.mock('@/lib/tool-execution-events', async () => {
   return actual
 }, { virtual: true })
 
-
 async function createServerAgent(config: ConstructorParameters<typeof import('../../src/lib/server-agent').ServerAgent>[0]) {
   const { ServerAgent } = await import('../../src/lib/server-agent')
   return new ServerAgent(config)
@@ -162,8 +161,6 @@ describe('ServerAgent', () => {
   it('reuses a handed-off optimistic message instead of appending it twice', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
     vi.stubGlobal('fetch', fetchMock)
-    // Deferred 会话交接来的消息已经在 state 里（见 useAgentManager 的
-    // handoffMessages），prompt 不能再追加一遍，否则同一句话会出现两条。
     const handedOff = { role: 'user', content: 'hello', timestamp: 1 } as AgentMessage
     const agent = await createServerAgent({
       sessionId: 'session-handoff',
@@ -301,7 +298,6 @@ describe('ServerAgent', () => {
       const continuation = { role: 'user', content: '继续', timestamp: 1_700_000_000_000 } as AgentMessage
       await agent.continue(continuation)
 
-      // The failed turn is kept and the continuation is appended instead of trimming.
       expect(agent.state.messages).toHaveLength(5)
       expect(agent.state.messages[2]).toMatchObject({ role: 'toolResult', toolCallId: 'call-1' })
       expect(agent.state.messages[4]).toMatchObject({ role: 'user', content: '继续', timestamp: 1_700_000_000_000 })
@@ -368,16 +364,12 @@ describe('ServerAgent', () => {
     agent.subscribe((event) => events.push(event as unknown as Record<string, unknown>))
 
     try {
-      // Seed a live partial from an SSE stream: the failed prompt path must
-      // clear it together with the rest of the optimistic streaming state.
       latestEventSource().emit('message_update', {
         sessionId: 'session-1',
         message: { role: 'assistant', content: [{ type: 'text', text: 'stale partial' }] },
       })
       expect(agent.state.streamingMessage).toMatchObject({ role: 'assistant' })
 
-      // prompt 现在等得到服务端的明确答复：HTTP 失败即返回 false，
-      // 乐观消息同时被回滚（不再靠微任务先后顺序）。
       await expect(agent.prompt('hello')).resolves.toBe(false)
 
       await vi.waitFor(() => {
@@ -433,7 +425,6 @@ describe('ServerAgent', () => {
     })
 
     try {
-      // 2xx 是「发出去了」的唯一依据：排队消息据此才会删条目。
       await expect(agent.prompt('hello')).resolves.toBe(true)
       expect(fetchMock).toHaveBeenCalled()
     } finally {
@@ -698,8 +689,6 @@ describe('ServerAgent', () => {
       const steered = { role: 'user', content: 'jump ahead', timestamp: 4242 } as unknown as AgentMessage
       await agent.steer(steered)
 
-      // Optimistic: the message is appended and the panel is notified before
-      // the server has injected anything.
       expect(agent.state.messages.at(-1)).toBe(steered)
       expect(seenEvents).toContain('message_start')
       expect(fetchMock).toHaveBeenCalledWith('/api/agents/session-1/steer', {
@@ -708,9 +697,6 @@ describe('ServerAgent', () => {
         body: JSON.stringify({ message: steered }),
       })
 
-      // The server drains the steering queue at the next tool-round boundary
-      // and echoes the identical message; the copy is replaced in place, not
-      // duplicated.
       latestEventSource().emit('message_end', { sessionId: 'session-1', message: steered })
       expect(agent.state.messages.filter((message) => (message as { timestamp?: number }).timestamp === 4242)).toHaveLength(1)
       expect(agent.state.messages).toHaveLength(3)
@@ -738,9 +724,7 @@ describe('ServerAgent', () => {
       const steered = { role: 'user', content: 'jump ahead', timestamp: 99 } as unknown as AgentMessage
       await expect(agent.steer(steered)).rejects.toThrow('Failed to steer: HTTP 409')
 
-      // The UI must never keep a message the server never accepted.
       expect(agent.state.messages).toEqual(before)
-      // A second message_start nudges the panel to re-render without it.
       expect(seenEvents.filter((type) => type === 'message_start')).toHaveLength(2)
     } finally {
       agent.dispose()
@@ -785,7 +769,6 @@ describe('ServerAgent', () => {
       source.emit('message_update', { sessionId: 'session-1', stateVersion: 2, message: partial })
       expect(agent.state.streamingMessage).toStrictEqual(partial)
 
-      // A frame without `message` (older server) never clobbers the stream.
       source.emit('message_update', { sessionId: 'session-1', stateVersion: 2 })
       expect(agent.state.streamingMessage).toStrictEqual(partial)
 
@@ -794,7 +777,6 @@ describe('ServerAgent', () => {
       expect(agent.state.messages.at(-1)).toStrictEqual(final)
       expect(agent.state.streamingMessage).toBeUndefined()
 
-      // agent_end keeps the cleanup invariant.
       source.emit('agent_end', { sessionId: 'session-1', stateVersion: 4, messages: [...agent.state.messages] })
       expect(agent.state.streamingMessage).toBeUndefined()
     } finally {
@@ -1113,24 +1095,17 @@ describe('ServerAgent', () => {
     const append = (after: number, tail: AgentMessage[], window = createMessageLogWindow(0, base, 0)) =>
       applyMessageLogOp(window, { kind: 'append' as const, after, messages: tail })
 
-    // Pure append: positions beyond the current length are pushed.
     expect(append(2, [{ role: 'user', content: 'c' }]).window.messages.map((message) => message.content))
       .toEqual(['a', 'b', 'c'])
 
-    // Overlapping tail (already applied via message_end upserts) is skipped.
     expect(append(1, [
       { role: 'assistant', content: 'b' },
       { role: 'user', content: 'c' },
     ]).window.messages.map((message) => message.content)).toEqual(['a', 'b', 'c'])
 
-    // Same-position content change replaces the local version.
     expect(append(1, [{ role: 'assistant', content: 'b-edited' }]).window.messages.map((message) => message.content))
       .toEqual(['a', 'b-edited'])
 
-    // Same message id but different content = the final assistant text arrived
-    // after the streamed (thinking-only) version with the same id. The server's
-    // version must replace the local partial or the final reply stays hidden
-    // until a full refresh.
     const withIds = [{ role: 'user', content: 'old', id: 'm1' }] as AgentMessage[]
     const finalText = applyMessageLogOp(createMessageLogWindow(0, withIds, 0), {
       kind: 'append',
@@ -1247,7 +1222,6 @@ describe('ServerAgent', () => {
         messagesSummary: { count: 3 },
       })
       expect(agent.state.messages.map((message) => message.content)).toEqual(['first', 'second', 'third'])
-      // The incremental frame must not trigger a state refresh or message fetch.
       expect(fetchMock).not.toHaveBeenCalled()
     } finally {
       agent.dispose()
@@ -1363,7 +1337,6 @@ describe('ServerAgent', () => {
 
       await flushAllAsync()
       const urls = fetchMock.mock.calls.map(([url]) => String(url))
-      // 关键契约：只读通道绝不打 POST /restore（那会重建整个 agent 运行时）。
       expect(urls.some((url) => url.endsWith('/restore'))).toBe(false)
       expect(urls.some((url) => url.includes('/sessions/view-session/view'))).toBe(true)
     } finally {
@@ -1394,13 +1367,11 @@ describe('ServerAgent', () => {
             sessionId: 'window-session',
             title: 'Windowed',
             stateVersion: 1,
-            // Tail window: only the last two messages, count says six exist.
             messages: full.slice(4),
             messagesSummary: { count: 6 },
           }),
         }
       }
-      // /messages pages used by hydrateFullHistory.
       return {
         ok: true,
         status: 200,
@@ -1416,8 +1387,6 @@ describe('ServerAgent', () => {
 
       await agent.hydrateFullHistory()
 
-      // The omitted prefix must come back — otherwise the surface can never
-      // scroll above the window and silently hides older history.
       expect(agent.state.messages).toHaveLength(6)
       expect((agent.state.messages[0] as { content?: string }).content).toBe('m0')
     } finally {
@@ -1444,7 +1413,6 @@ describe('ServerAgent', () => {
     try {
       const callsBefore = fetchMock.mock.calls.length
       await agent.hydrateFullHistory()
-      // Nothing is windowed, so no extra /messages round trip is issued.
       expect(fetchMock.mock.calls.length).toBe(callsBefore)
       expect(agent.state.messages).toHaveLength(1)
     } finally {
@@ -1452,10 +1420,6 @@ describe('ServerAgent', () => {
     }
   })
 
-  /**
-   * 轮次索引（`GET /api/sessions/:id/turns`）：按 `logVersion` 缓存、并发去重、
-   * 失败返回空而不是抛。
-   */
   describe('loadTurnIndex (turn index for the navigation rail)', () => {
     const full = Array.from({ length: 4 }, (_, index) => ({ role: index % 2 === 0 ? 'user' : 'assistant', content: `m${index}`, timestamp: index }))
     const turnsBody = { turns: [{ seq: 0, userText: 'm0', answerText: 'm1', endSeq: 2 }, { seq: 2, userText: 'm2', answerText: 'm3', endSeq: 4 }], total: 4, logVersion: 1 }
@@ -1496,7 +1460,6 @@ describe('ServerAgent', () => {
       try {
         await agent.loadTurnIndex()
         expect(agent.peekTurnIndex()).not.toBeNull()
-        // 新消息到达：logVersion 推进，索引过期。
         latestEventSource().emit('message_end', {
           sessionId: 'idx',
           stateVersion: 2,
@@ -1567,7 +1530,6 @@ describe('ServerAgent', () => {
       source.emit('state', { sessionId: 'session-1', stateVersion: 2, persistDegraded: true })
       expect(agent.state.persistDegraded).toBe(true)
 
-      // Full state snapshots are authoritative: no flag means healthy again.
       source.emit('state', { sessionId: 'session-1', stateVersion: 3 })
       expect(agent.state.persistDegraded).toBeUndefined()
     } finally {
@@ -1857,7 +1819,6 @@ describe('ServerAgent', () => {
         source.emit('state', { sessionId: 'session-1', stateVersion: 3, goal: null })
         expect(agent.state.goal).toBeNull()
 
-        // Older servers may omit the field entirely; keep the last known goal.
         source.emit('state', { sessionId: 'session-1', stateVersion: 4, goal: sampleGoal })
         source.emit('state', { sessionId: 'session-1', stateVersion: 5 })
         expect(agent.state.goal).toMatchObject({ id: 'goal-1' })
@@ -2128,7 +2089,6 @@ describe('ServerAgent', () => {
         const failingFetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ error: 'goal update failed' }) }))
         vi.stubGlobal('fetch', failingFetch)
         await expect(agent.updateGoal('confirm')).rejects.toThrow('goal update failed')
-        // The previous authoritative goal stays on screen.
         expect(agent.state.goal).toMatchObject({ objective: 'New scope', revision: 5 })
       } finally {
         agent.dispose()
@@ -2176,7 +2136,6 @@ describe('ServerAgent', () => {
         await flushAllAsync()
         expect(releaseGoal).not.toBeNull()
 
-        // A different goal replaces goal-1 while the request is in flight.
         source.emit('goal_updated', {
           sessionId: 'session-1',
           goal: { ...sampleGoal, id: 'goal-2', status: 'running', revision: 1 },
@@ -2185,7 +2144,6 @@ describe('ServerAgent', () => {
 
         releaseGoal?.()
         const goal = await pending
-        // The stale goal-1 response is rejected by the goal watermark.
         expect(agent.state.goal).toMatchObject({ id: 'goal-2', status: 'running' })
         expect(goal).toMatchObject({ id: 'goal-2' })
       } finally {
@@ -2238,7 +2196,6 @@ describe('ServerAgent', () => {
     it('times out a hung goal action instead of leaving the card pending forever', async () => {
       const agent = await createServerAgent({ sessionId: 'session-1' })
       try {
-        // The request never resolves; only the bounded timeout can reject it.
         const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
         }))
@@ -2283,7 +2240,6 @@ describe('ServerAgent', () => {
 
         releaseState?.()
         await pending
-        // The snapshot's null goal is superseded; the SSE goal stays.
         expect(agent.state.goal).toMatchObject({ id: 'goal-1', revision: 2 })
       } finally {
         agent.dispose()
@@ -2387,8 +2343,6 @@ describe('ServerAgent', () => {
         await flushAllAsync()
         expect(releaseMessages).not.toBeNull()
 
-        // goal_updated must NOT bump the message stateVersion; if it did, the
-        // reconcile below would discard the fetched tail (lost messages).
         source.emit('goal_updated', { sessionId: 'session-1', goal: { ...sampleGoal, revision: 7 } })
         releaseMessages?.()
         await flushAllAsync()
@@ -2420,32 +2374,25 @@ describe('ServerAgent', () => {
         const source = latestEventSource()
         expect(goalEvents()).toHaveLength(0)
 
-        // Resting snapshot: the frame touches nothing but the goal, and it must
-        // still be broadcast (the state path returns without forwarding).
         source.emit('state', { sessionId: 'session-1', stateVersion: 2, goal: sampleGoal })
         expect(agent.state.goal).toMatchObject({ id: 'goal-1', revision: 2 })
         expect(goalEvents()).toHaveLength(1)
         expect(goalEvents()[0]).toMatchObject({ type: 'goal_updated', goal: { id: 'goal-1', revision: 2 } })
 
-        // Repeat snapshot and a stale revision stay silent instead of forcing a
-        // no-op re-render.
         source.emit('state', { sessionId: 'session-1', stateVersion: 3, goal: { ...sampleGoal } })
         source.emit('state', { sessionId: 'session-1', stateVersion: 4, goal: { ...sampleGoal, revision: 1 } })
         expect(agent.state.goal).toMatchObject({ revision: 2 })
         expect(goalEvents()).toHaveLength(1)
 
-        // A real transition (new revision) is broadcast again.
         source.emit('state', { sessionId: 'session-1', stateVersion: 5, goal: { ...sampleGoal, status: 'running', revision: 3 } })
         expect(goalEvents()).toHaveLength(2)
         expect(goalEvents()[1]).toMatchObject({ type: 'goal_updated', goal: { status: 'running', revision: 3 } })
 
-        // An explicit null clears the goal and notifies subscribers.
         source.emit('state', { sessionId: 'session-1', stateVersion: 6, goal: null })
         expect(agent.state.goal).toBeNull()
         expect(goalEvents()).toHaveLength(3)
         expect(goalEvents()[2]).toMatchObject({ type: 'goal_updated', goal: null })
 
-        // A repeated clear snapshot is a no-op.
         source.emit('state', { sessionId: 'session-1', stateVersion: 7, goal: null })
         expect(goalEvents()).toHaveLength(3)
       } finally {
@@ -2500,7 +2447,6 @@ describe('ServerAgent', () => {
         expect(goalEvents()).toHaveLength(1)
         expect(goalEvents()[0]).toMatchObject({ type: 'goal_updated', goal: { id: 'goal-1', revision: 2 } })
 
-        // Refreshing the identical snapshot stays silent.
         await agent.syncState()
         expect(goalEvents()).toHaveLength(1)
       } finally {
@@ -2529,7 +2475,6 @@ describe('ServerAgent', () => {
         await flushAllAsync()
         expect(releaseGoal).not.toBeNull()
 
-        // A different goal replaces goal-1 while the action response is in flight.
         source.emit('goal_updated', {
           sessionId: 'session-1',
           goal: { ...sampleGoal, id: 'goal-2', status: 'running', revision: 1 },
@@ -2538,8 +2483,6 @@ describe('ServerAgent', () => {
         const goal = await pending
         expect(goal).toMatchObject({ id: 'goal-2' })
 
-        // Only the two genuine SSE frames were broadcast: the superseded HTTP
-        // response must not re-render the card with a stale goal.
         const goalEvents = events.filter((event) => event.type === 'goal_updated')
         expect(goalEvents).toHaveLength(2)
         expect(goalEvents.at(-1)).toMatchObject({ type: 'goal_updated', goal: { id: 'goal-2' } })
@@ -2590,8 +2533,6 @@ describe('ServerAgent', () => {
         await flushAllAsync()
         expect(releaseMessages).not.toBeNull()
 
-        // The goal-only frame is broadcast WITHOUT bumping the message version;
-        // if it did, the fetched tail below would be discarded (lost messages).
         source.emit('state', { sessionId: 'session-1', stateVersion: 3, goal: sampleGoal })
         expect(events.filter((event) => event.type === 'goal_updated')).toHaveLength(1)
 
@@ -2629,8 +2570,6 @@ describe('ServerAgent', () => {
         const pending = agent.syncState()
         await flushAllAsync()
 
-        // SSE wins the race: the client keeps the frame's messages and the
-        // server version watermark moves past the in-flight snapshot.
         latestEventSource().emit('state', {
           sessionId: 'session-1',
           stateVersion: 5,
@@ -2641,9 +2580,6 @@ describe('ServerAgent', () => {
         })
         expect(agent.state.messages.map((message) => message.content)).toEqual(['cached', 'sse-newest'])
 
-        // The snapshot resolves behind that version with a paused goal at
-        // revision+1. The message list must stay SSE-newest, but the goal change
-        // must not be dropped by the version regression guard.
         stateSnapshot.resolve({
           stateVersion: 2,
           messages: [
@@ -2686,9 +2622,6 @@ describe('ServerAgent', () => {
         const pending = agent.syncState()
         await flushAllAsync()
 
-        // The frame advances BOTH the local message version and the server
-        // watermark to 5, so the snapshot below is not a server-version
-        // regression — it loses the race on the local message guard instead.
         latestEventSource().emit('state', {
           sessionId: 'session-1',
           stateVersion: 5,
@@ -2793,15 +2726,12 @@ describe('ServerAgent', () => {
             { role: 'assistant', content: 'sse-newest' },
           ],
         })
-        // A goal frame lands during the gap and advances the goal watermark.
         latestEventSource().emit('goal_updated', {
           sessionId: 'session-1',
           goal: { ...sampleGoal, status: 'running', revision: 5 },
         })
         expect(agent.state.goal).toMatchObject({ id: 'goal-1', revision: 5 })
 
-        // The snapshot's same-goal revision 6 looks newer than the local goal,
-        // but the goal watermark moved during the gap, so the capture rejects it.
         stateSnapshot.resolve({
           stateVersion: 2,
           messages: [{ role: 'user', content: 'stale' }],
@@ -2870,7 +2800,6 @@ describe('ServerAgent', () => {
 
     try {
       const instanceCount = () => MockEventSource.instances.length
-      // Backoff ladder: 1s, 2s, 4s, 8s, 16s, 30s… — advance by each delay before the next error.
       let delay = 1000
       for (let attempt = 1; attempt <= MAX_SSE_RECONNECT_ATTEMPTS; attempt++) {
         latestEventSource().onerror?.(new Event('error'))
@@ -2973,12 +2902,10 @@ describe('ServerAgent', () => {
     const unsubscribe = subscribeSseConnectionState((status) => statuses.push(status as Record<string, unknown>))
 
     try {
-      // 探测结果落地：仍处重连中 → 广播带 unreachable:true。
       latestEventSource().onerror?.(new Event('error'))
       await settleHealthProbe()
       expect(statuses.at(-1)).toMatchObject({ status: 'reconnecting', attempt: 1, unreachable: true })
 
-      // 走完退避梯子并超出 10 次上限：不可达时仍不进 failed、持续自动重连。
       let delay = 1000
       for (let attempt = 2; attempt <= MAX_SSE_RECONNECT_ATTEMPTS + 1; attempt++) {
         vi.advanceTimersByTime(delay)
@@ -3017,7 +2944,6 @@ describe('ServerAgent', () => {
       }
       latestEventSource().onerror?.(new Event('error'))
       expect(statuses.at(-1)).toEqual({ status: 'failed', maxAttempts: MAX_SSE_RECONNECT_ATTEMPTS })
-      // health 可达时所有 reconnecting 广播都不携带 unreachable 字段。
       for (const status of statuses) {
         if (status.status === 'reconnecting') expect(status.unreachable).toBeUndefined()
       }
@@ -3038,7 +2964,6 @@ describe('ServerAgent', () => {
     const unsubscribe = subscribeSseConnectionState((status) => statuses.push(status as Record<string, unknown>))
 
     try {
-      // 首次连接：仅记录 bootId 基线，不广播。
       latestEventSource().onopen?.(new Event('open'))
       await settleHealthProbe()
       expect(statuses).toHaveLength(0)
@@ -3052,7 +2977,6 @@ describe('ServerAgent', () => {
       latestEventSource().onopen?.(new Event('open'))
       expect(statuses.at(-1)).toEqual({ status: 'connected', recovered: true })
       await settleHealthProbe()
-      // 基线 boot-1 ≠ 新 boot-2 → 补播一次 restarted。
       expect(statuses.at(-1)).toEqual({ status: 'connected', recovered: true, restarted: true })
     } finally {
       unsubscribe()
@@ -3101,7 +3025,6 @@ describe('ServerAgent', () => {
       const startedAt = Date.now()
       latestEventSource().onerror?.(new Event('error'))
       await settleHealthProbe()
-      // 不可达广播携带窗口起始时间戳（false→true 沿记录一次）。
       const since = statuses.at(-1)!.unreachableSince
       expect(since).toBeTypeOf('number')
       expect(since as number).toBeGreaterThanOrEqual(startedAt)
@@ -3110,17 +3033,14 @@ describe('ServerAgent', () => {
       vi.advanceTimersByTime(1000)
       latestEventSource().onerror?.(new Event('error'))
       await settleHealthProbe()
-      // 同一轮不可达期间时间戳保持不变（后续重试广播复用）。
       expect(statuses.at(-1)!.unreachableSince).toBe(since)
 
-      // 恢复：onopen 广播 connected 并清除不可达窗口。
       reachable = true
       vi.advanceTimersByTime(2000)
       latestEventSource().onopen?.(new Event('open'))
       expect(statuses.at(-1)).toEqual({ status: 'connected', recovered: true })
       await settleHealthProbe()
 
-      // 再次断连且 health 可达：reconnecting 广播不再携带 unreachable/unreachableSince。
       latestEventSource().onerror?.(new Event('error'))
       await settleHealthProbe()
       expect(statuses.at(-1)).toMatchObject({ status: 'reconnecting', attempt: 1 })
@@ -3141,7 +3061,6 @@ describe('ServerAgent', () => {
     const unsubscribe = subscribeSseConnectionState((status) => statuses.push(status as Record<string, unknown>))
 
     try {
-      // fetch 直接抛错 → reachable:false。
       vi.stubGlobal('fetch', vi.fn(async () => {
         throw new TypeError('fetch failed')
       }))
@@ -3149,7 +3068,6 @@ describe('ServerAgent', () => {
       await settleHealthProbe()
       expect(statuses.at(-1)).toMatchObject({ status: 'reconnecting', attempt: 1, unreachable: true })
 
-      // fetch 挂起直到 abort 超时（SSE_HEALTH_PROBE_TIMEOUT_MS=5000）→ reachable:false。
       vi.advanceTimersByTime(1000)
       vi.stubGlobal('fetch', vi.fn((_input: unknown, init?: { signal?: AbortSignal }) =>
         new Promise((_resolve, reject) => {

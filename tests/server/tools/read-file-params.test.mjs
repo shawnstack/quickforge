@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-// 数据目录指到本进程专属空临时目录（与 tools/file-search-fallback.test.mjs 同一套路）：
-// 避免任何传递依赖摸到用户真实的 ~/.quickforge。
 const testDataDir = vi.hoisted(() => {
   const previous = process.env.QUICKFORGE_DATA_DIR
   if (previous) return { dir: null, previous }
@@ -24,7 +22,6 @@ beforeAll(async () => {
   tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'qf-read-file-'))
   setWorkspaceRoot(tmpDir)
   context = { workspaceRoot: tmpDir, project: 'test-project' }
-  // 行数超过默认 limit（200），才能看出「limit 没被夹紧时整页消失」。
   const lines = Array.from({ length: 300 }, (_, index) => `line ${index + 1}`)
   await fs.writeFile(path.join(tmpDir, 'lines.txt'), lines.join('\n') + '\n', 'utf8')
 })
@@ -39,8 +36,6 @@ afterAll(async () => {
 })
 
 describe('read_file 数值参数归一化', () => {
-  // 模型偶尔把数字写成非数字（"abc" / 2.7 / null）。Math.max(1, NaN) 仍是 NaN，
-  // 于是 slice(NaN, …) 退化成从头切、行号前缀变成 "NaN: "，看起来像文件坏了。
   it('offset 不是数字时退回第一行，行号前缀不是 NaN', async () => {
     const result = await toolReadFile({ path: 'lines.txt', offset: 'abc' }, context)
 

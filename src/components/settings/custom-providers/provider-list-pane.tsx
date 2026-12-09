@@ -75,7 +75,6 @@ export function ProviderListPane(props: ProviderListPaneProps) {
   const [addOpen, setAddOpen] = useState(false)
   const addAnchorRef = useRef<HTMLDivElement>(null)
 
-  // 点击弹层外任意处关闭（对齐 skills 页下拉的交互语义）；无 DOM 环境（单测）跳过。
   useEffect(() => {
     if (!addOpen || typeof document === 'undefined') return
     const onDocClick = (event: MouseEvent) => {

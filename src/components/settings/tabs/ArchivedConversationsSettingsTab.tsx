@@ -10,9 +10,6 @@ type ArchivedSessionsResponse = {
   error?: string
 }
 
-// 归档列表曾经写死 limit=1000：本机实测 archived=only 的 total 是 1790，剩下 790 条
-// 既看不到也搜不到、恢复不了，界面还一声不吭。现在按 offset 翻页取满 total，
-// 页大小与安全上限只决定「一次能翻多远」，到顶必须由界面明说，不能静默丢。
 const ARCHIVED_PAGE_SIZE = 500
 const ARCHIVED_MAX_PAGES = 20
 
@@ -67,13 +64,10 @@ export function ArchivedConversationsSettingsTab({ active }: { active?: boolean 
   const [projectFilter, setProjectFilter] = useState('all')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  // 服务端 total 与「是否真取全」分开记：只要列出的条目少于 total，界面就必须说出来。
   const [total, setTotal] = useState<number | null>(null)
   const [truncated, setTruncated] = useState(false)
 
   useEffect(() => {
-    // 旧版元素常驻、切走仅 detach：重新激活时重新加载归档列表（query/projectFilter 等中间态保留）。
-    // 无 props（active === undefined）视为激活，保持既有直接调用语义。
     if (active === false) return
     let cancelled = false
     void (async () => {
@@ -91,10 +85,8 @@ export function ArchivedConversationsSettingsTab({ active }: { active?: boolean 
           if (cancelled) return
           if (result.total !== null) orderedTotal = result.total
           collected.push(...result.values)
-          // 不满一页 = 已经到底；凑满 total = 已经取全。两种都不算截断。
           if (result.values.length < ARCHIVED_PAGE_SIZE) break
           if (orderedTotal !== null && collected.length >= orderedTotal) break
-          // 安全上限到顶：还有没取到的，标记截断让界面明说，绝不静默。
           if (page === ARCHIVED_MAX_PAGES - 1) incomplete = orderedTotal === null || collected.length < orderedTotal
         }
       } catch (err) {
@@ -104,7 +96,6 @@ export function ArchivedConversationsSettingsTab({ active }: { active?: boolean 
           setLoading(false)
           return
         }
-        // 已经取到的页照样展示，但没取到的部分必须说出来。
         incomplete = true
         setError(err instanceof Error ? err.message : t('requestFailed'))
       }
@@ -168,7 +159,6 @@ export function ArchivedConversationsSettingsTab({ active }: { active?: boolean 
       if (!session || !metadata) throw new Error(t('sessionNotFound'))
       await storage.sessions.save(withClearedArchivedAt(session), withClearedArchivedAt(metadata))
       setSessions((current) => current.filter((item) => item.id !== sessionId))
-      // 恢复走不通「多出来的那条还在归档里」，total 跟着减，免得提示开始说谎。
       setTotal((current) => (current === null ? null : Math.max(0, current - 1)))
       setMessage(t('sessionRestored'))
       notifySessionsChanged()
@@ -209,8 +199,6 @@ export function ArchivedConversationsSettingsTab({ active }: { active?: boolean 
 
   const deleteAllArchivedSessions = async () => {
     if (busySessionId || sessions.length === 0) return
-    // 「全部删除」删的是已列出的这些，而界面常常只露出其中一部分（筛选或安全上限截断）。
-    // 确认框是用户唯一会停下来读的地方，所以范围必须按当前状态说实话。
     const listedCount = sessions.length
     const visibleCount = filteredSessions().length
     const filtered = query.trim().length > 0 || projectFilter !== 'all'
@@ -240,7 +228,6 @@ export function ArchivedConversationsSettingsTab({ active }: { active?: boolean 
       const deletedCount = sessions.length
       await Promise.all(sessions.map((session) => storage.sessions.delete(session.id)))
       setSessions([])
-      // 「全部删除」只删得到已列出的这些；未列出的仍留在归档里，提示要继续说实话。
       setTotal((current) => (current === null ? null : Math.max(0, current - deletedCount)))
       setMessage(t('archivedSessionsDeleted'))
       notifySessionsChanged()

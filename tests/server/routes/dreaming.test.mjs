@@ -9,9 +9,6 @@ import { createDreamingRepository } from '../../../server/sqlite/dreaming-reposi
 import { createExperienceUsageRepository } from '../../../server/sqlite/experience-usage-repository.mjs'
 import { normalizeDreamingSettings } from '../../../server/dreaming/settings.mjs'
 
-// The settings module writes the real `settings` store, which resolves its path
-// from the process environment at import time. Mock it so route tests stay
-// hermetic and never touch the developer's ~/.quickforge config.
 const settingsState = { current: normalizeDreamingSettings(null) }
 vi.mock('../../../server/dreaming/settings.mjs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -34,9 +31,6 @@ vi.mock('../../../server/global-memory.mjs', async (importOriginal) => {
   }
 })
 
-// The experience library lives in the user's data directory; the mock keeps the
-// folder contents in memory so a route test never reads the real files. The real
-// folder behaviour is covered by tests/server/memory-notes.test.mjs.
 const experiencesState = { entries: [], index: '' }
 vi.mock('../../../server/experiences.mjs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -148,7 +142,6 @@ describe('GET /api/dreaming/experiences', () => {
     expect(json.experiences).toHaveLength(1)
     expect(json.index).toContain('- 一 —— 某天')
     expect(json.archived).toBe(0)
-    // 没读过也要显式给 0 / null：界面靠这两个值区分「没用过」和「还没开始记」。
     expect(json.experiences[0]).toMatchObject({ readCount: 0, lastReadAt: null })
   })
 

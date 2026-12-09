@@ -5,9 +5,6 @@ type Slot = { value?: unknown; setter?: Dispatch<SetStateAction<unknown>>; deps?
 let active: HookLifecycle | undefined
 const sameDeps = (a?: DependencyList, b?: DependencyList) => Boolean(a && b && a.length === b.length && a.every((value, index) => Object.is(value, b[index])))
 
-/** Minimal synchronous renderer: stable hook identities, commit-time effects and lifecycle cleanup.
- * Call render after state updates, just as an explicit act/render boundary. No DOM dependency.
- */
 export class HookLifecycle {
   private slots: Slot[] = []
   private cursor = 0
@@ -32,7 +29,6 @@ export class HookLifecycle {
 
   render<T>(render: () => T): T {
     this.cursor = 0
-    // The dispatcher tracks the renderer instance only until render returns.
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     active = this
     let value: T

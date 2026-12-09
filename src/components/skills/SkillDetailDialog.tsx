@@ -85,7 +85,6 @@ export function SkillDetailDialog({
   const detailDialogRef = useRef<HTMLDivElement>(null)
 
   if (prevSkillName !== skill.name) {
-    // 切换到另一个技能时回到概览页（渲染期间重置，避免额外 effect 提交）
     setPrevSkillName(skill.name)
     setDetailTab('overview')
   }
@@ -94,9 +93,7 @@ export function SkillDetailDialog({
     detailDialogRef.current?.focus({ preventScroll: true })
   }, [skill.name])
 
-  // 弹窗一直是 aria-modal，此前只有遮罩点击与关闭按钮能退出：补 Esc，补 Tab 循环。
   useDialogFocusTrap(detailDialogRef)
-  // 无障碍树那条线：沿途兄弟置 inert，兑现 aria-modal 的「之外不可交互」。
   useModalIsolation(detailDialogRef)
 
   useEffect(() => {

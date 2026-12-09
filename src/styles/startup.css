@@ -1,5 +1,4 @@
 /* ------------------------------------------------------------------ */
-/* Startup splash */
 
 .quickforge-startup-splash {
   position: fixed;
@@ -68,7 +67,6 @@
   animation: quickforge-startup-highlight 720ms ease-out 320ms both;
 }
 
-/* Migration progress view (startup maintenance window) */
 .quickforge-migration-dot-active {
   animation: quickforge-migration-dot-pulse 1.6s ease-in-out infinite;
 }
@@ -221,7 +219,6 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Conversation loading transition */
 
 .quickforge-conversation-loading {
   position: absolute;
@@ -391,4 +388,3 @@ body:has(.quickforge-conversation-loading) .quickforge-turn-navigation-tooltip {
     left: 27%;
   }
 }
-

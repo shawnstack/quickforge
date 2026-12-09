@@ -21,7 +21,6 @@ function TrapHarness(options: DialogFocusTrapOptions) {
   )
 }
 
-/** jsdom 没有布局，`offsetParent` 恒为 null，钩子会把所有控件判成不可见；这里让它有值。 */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 describe('useDialogFocusTrap', () => {
@@ -126,7 +125,6 @@ describe('useDialogFocusTrap', () => {
     act(() => first().focus())
 
     unmount()
-    // 归还在下一个宏任务里发生，先让出队列。
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(document.activeElement).toBe(trigger)
   })

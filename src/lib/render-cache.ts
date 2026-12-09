@@ -24,11 +24,9 @@ function fnv1a(text: string): string {
   return (hash >>> 0).toString(16)
 }
 
-/** 复合 key 的分隔符：不会出现在正常代码/文本片段中的控制字符。 */
 const KEY_SEPARATOR = '\u0000'
 
 type CacheEntry<T> = {
-  /** 原始 key 片段，用于命中时的严格比较（消除摘要碰撞）。 */
   parts: string[]
   value: T
 }
@@ -49,26 +47,11 @@ function sameParts(left: string[], right: string[]): boolean {
   return true
 }
 
-/**
- * 有界内容缓存。按插入顺序淘汰（Map 迭代序即 LRU 序：命中会先删除再插入）。
- *
- * 两个上限同时生效：条目数（防小对象无限增长）与估算字节数（防「300 条」这种
- * 按条数计的预算被几条 200KB 的代码块吃光）。字节按 key 片段估算——缓存值
- * （React 元素树 / 高亮 segment）的体积与输入内容同阶，用输入长度做代理既便宜
- * 又不需要遍历产物。
- */
 export class ContentCache<T> {
   private readonly entries = new Map<string, CacheEntry<T>>()
   private readonly maxEntries: number
   private readonly maxBytes: number
   private bytes = 0
-  /**
-   * 单槽最近命中。
-   *
-   * 历史消息每次重渲染都会用**同一个字符串引用**再查一次缓存，而按摘要查表要
-   * 对整段内容重算 FNV-1a（大代码块是 O(n)）。字符串引用相等时直接返回上次
-   * 结果，把这条最常见路径降到 O(1)。
-   */
   private lastParts: string[] | null = null
   private lastValue: T | undefined
 
@@ -88,7 +71,6 @@ export class ContentCache<T> {
     const entry = this.entries.get(digest)
     if (!entry) return undefined
     if (!sameParts(entry.parts, parts)) return undefined
-    // 提升为最近使用：Map 的迭代序即淘汰序。
     this.entries.delete(digest)
     this.entries.set(digest, entry)
     this.remember(entry.parts, entry.value)
@@ -112,7 +94,6 @@ export class ContentCache<T> {
       const evicted = this.entries.get(oldest.value)
       if (evicted) this.bytes -= entryBytes(evicted.parts)
       this.entries.delete(oldest.value)
-      // 被淘汰的条目不能继续从单槽快路径命中（否则等于没淘汰）。
       if (evicted && this.lastParts && sameParts(this.lastParts, evicted.parts)) {
         this.lastParts = null
         this.lastValue = undefined
@@ -159,8 +140,6 @@ export function memoizeContentAsync<T>(
   if (cached !== undefined) return Promise.resolve(cached)
   const digest = parts.map(fnv1a).join(KEY_SEPARATOR)
   const pending = inflight.get(digest)
-  // in-flight 去重也必须做严格比较：摘要碰撞时复用另一段内容的渲染结果
-  // 就是「画错图」，而缓存本身的约束是「碰撞只能退化为 miss」。
   if (pending && sameParts(pending.parts, parts)) return pending.promise
   const entry = {
     parts: [...parts],

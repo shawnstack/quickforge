@@ -4,9 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import { appCss } from '../helpers/app-css'
 
-
-// 显示模式按用例切换（渲染器经 tool-renderers/shared 的 toolDisplayDetailed 读取）；
-// 工具卡细节固定默认收起、不读设置。
 const toolDisplay = vi.hoisted(() => ({ mode: 'default' as 'default' | 'detailed' }))
 vi.mock('@/lib/tool-display-settings', () => ({
   getCachedToolDisplaySettings: () => ({ toolDisplayMode: toolDisplay.mode }),
@@ -17,8 +14,6 @@ import { applyAppLanguageFromSnapshot, t } from '../../src/lib/i18n'
 import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import { GoalReportToolRenderer } from '../../src/lib/tool-renderers/goal-report-tool-renderer'
 
-// T4：渲染器已 React 化（tool-renderers/goal-report-tool-renderer.tsx），
-// 注册仍在 local-tools.ts；block 是渲染器实现源码（交互面审查锚点）。
 const localToolsSource = readFileSync(new URL('../../src/lib/local-tools.ts', import.meta.url), 'utf8')
 const source = readFileSync(new URL('../../src/lib/tool-renderers/goal-report-tool-renderer.tsx', import.meta.url), 'utf8')
 const i18n = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
@@ -27,12 +22,6 @@ const result = (goal: unknown = plan) => ({ details: { type: 'goal_report_result
 
 applyAppLanguageFromSnapshot('en')
 
-// Execute the real React renderer and serialize its output (server rendering,
-// no browser DOM needed; handlers are inert under renderToStaticMarkup).
-// `open` 为 true 时走展开态：静态渲染改不了 state，而正文只在展开时生成，
-// 所以断言正文（判定、范围、原始 JSON）的用例必须传 open。做法是预存一条
-// 「打开」的开合记忆并把它作为 toolCallId 传给渲染器——这同时锁住了
-// 「记忆同步命中、首帧即展开、不闪」。
 const OPEN_CALL_ID = 'call-open-for-test'
 function render(params: unknown, output: unknown, streaming = false, detailed = false, open = false) {
   toolDisplay.mode = detailed ? 'detailed' : 'default'
@@ -120,12 +109,10 @@ describe('goal_report history view model', () => {
       details: { type: 'goal_report_error', code: 'GOAL_REPORT_NO_GOAL' },
       content: [{ type: 'text', text: 'There is no active goal in this session.' }],
     }
-    // A known machine code replaces the server's English sentence.
     expect(build({ action: 'complete' }, rejected).outputText).toBe(t('goalReportErrorNoGoal'))
     expect(build({ action: 'complete' }, rejected).outputText)
       .toBe('There is no active goal in this session.')
 
-    // Missing or unknown codes (legacy data, aborted/timed-out calls) pass through.
     const unknownCode = {
       isError: true,
       details: { type: 'goal_report_error', code: 'GOAL_REPORT_LEGACY' },
@@ -139,7 +126,6 @@ describe('goal_report history view model', () => {
     }
     expect(build({ action: 'complete' }, aborted).outputText).toBe('Call was aborted')
 
-    // The localized copy follows the app language, not the server text.
     applyAppLanguageFromSnapshot('zh')
     expect(build({ action: 'complete' }, rejected).outputText).toBe('本会话没有进行中的目标。')
     applyAppLanguageFromSnapshot('en')
@@ -149,19 +135,15 @@ describe('goal_report history view model', () => {
 describe('goal_report registered renderer', () => {
   it('registers a custom renderer with shared shell, status, and collapsed-by-default structured content', () => {
     expect(localToolsSource).toContain("registerToolRenderer('goal_report', new GoalReportToolRenderer())")
-    // 收起态：摘要行常驻，结构化正文不生成（打开才渲染）。
     const collapsed = render({ action: 'plan' }, result())
     expect(collapsed.rendered.isCustom).toBe(true)
     expect(collapsed.markup).toContain('quickforge-local-tool-shell')
     expect(collapsed.markup).toContain('quickforge-tool-summary')
-    // 摘要文案就是视图模型给的 summaryKey（此处是有摘要、有判定的 plan）。
     expect(collapsed.markup).toContain(t(build({ action: 'plan' }, result()).summaryKey))
-    // default collapsed, same as other tools: React omits the open attribute
     expect(collapsed.markup).toContain('<details class="group/tool quickforge-local-tool quickforge-goal-report-tool"')
     expect(collapsed.markup).not.toContain('open=')
     expect(collapsed.markup).not.toContain('Tests pass')
 
-    // 展开态：记忆里的「打开」首帧同步命中，正文直接生成。
     const view = render({ action: 'plan' }, result(), false, false, true)
     expect(view.markup).toContain('open=""')
     expect(view.markup).toContain(t('goalReportWasWaiting'))
@@ -201,9 +183,7 @@ describe('goal_report registered renderer', () => {
     [result(), true, 'running', 'goalReportRunning'],
     [{ isError: true, content: [{ type: 'text', text: 'Plan rejected' }] }, false, 'error', 'goalReportFailed'],
   ])('renders pending/error status without a generated-plan title (%s)', (output, streaming, status, title) => {
-    // 展开态断言：收起时正文本来就不生成，「不该出现」只有打开后才有约束力。
     const view = render({ action: 'plan' }, output, streaming, false, true)
-    // 状态图标 aria-label 携带状态词条，标题使用中性 goal_report 文案
     expect(view.markup).toContain(`aria-label="${t(status as 'called' | 'running' | 'error')}"`)
     expect(view.markup).toContain(t(title as 'goalReportTitle'))
     expect(view.markup).not.toContain(t('goalReportPlanRecorded'))
@@ -220,11 +200,9 @@ describe('goal_report registered renderer', () => {
   })
 
   it('keeps its details collapsed by default even in detailed mode', () => {
-    // 细节固定默认收起、不随设置变化；detailed 模式也只控制内容渲染，不默认展开。
     expect(render({ action: 'plan' }, result()).markup).not.toContain('open=')
     const detailedCollapsed = render({ action: 'plan', raw: 'request' }, result(), false, true)
     expect(detailedCollapsed.markup).not.toContain('open=')
-    // 收起时即使开了详细模式也不生成原始 JSON：detailed 只决定「展开后有没有」。
     expect(detailedCollapsed.codeBlocks).toEqual([])
     expect(detailedCollapsed.markup).not.toContain('request')
   })
@@ -232,11 +210,9 @@ describe('goal_report registered renderer', () => {
   it('binds untrusted HTML as text, with wrap-safe layout rather than HTML parsing', () => {
     const unsafe = '<img src=x onerror=alert(1)>' + 'x'.repeat(10000)
     const input = result({ ...plan, summary: unsafe, criteria: [{ description: unsafe }], scope: [unsafe] })
-    // 收起态：正文不生成，不可信内容根本没进 DOM。
     const collapsed = render({ action: 'plan' }, input)
     expect(collapsed.markup).not.toContain('<img')
     expect(collapsed.markup).not.toContain('onerror')
-    // 展开态：不可信内容照旧当文本绑定、不被当 HTML 解析。
     const view = render({ action: 'plan' }, input, false, false, true)
     expect(view.markup).not.toContain('<img')
     expect(view.markup).toContain('&lt;img')

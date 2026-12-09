@@ -220,8 +220,6 @@ function isProcessRunning(pid) {
 }
 
 function getLogFile() {
-  // 口径见 server/log-file-name.mjs：服务端按**本地**日期轮转，CLI 打印的路径必须同口径，
-  // 否则本地 00:00–08:00 会把用户引到一个服务端根本没在写的文件上。
   return serverLogFilePath(path.join(getDataDir(), 'logs'))
 }
 
@@ -295,9 +293,6 @@ async function waitForHealth({ expectedPid = null, previousBootId = null, requir
       if (pidMatches && bootChanged) return health
     }
     if (expectedPid && !isProcessRunning(expectedPid)) {
-      // The spawned server is gone. Give the async 'exit' event a moment to
-      // dispatch so the caller can report the real exit code/signal instead
-      // of a generic timeout.
       await sleep(300)
       return null
     }

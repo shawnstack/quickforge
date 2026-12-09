@@ -317,9 +317,7 @@ describe('agent manager subagent execution', () => {
       expect(result.details.phases.map((phase) => phase.title)).toEqual(['Research'])
       expect(updates.length).toBeGreaterThan(0)
       expect(updates.some((update) => update.details.status === 'running')).toBe(true)
-      // One parent Agent plus one subagent Agent per workflow step.
       expect(MockAgent.instances).toHaveLength(3)
-      // Workflow steps cannot recursively spawn workflows or subagents.
       const subagentToolNames = MockAgent.instances.at(-1).state.tools.map((tool) => tool.name)
       expect(subagentToolNames).not.toContain('run_workflow')
       expect(subagentToolNames).not.toContain('run_subagent')
@@ -477,8 +475,6 @@ describe('agent manager subagent execution', () => {
         new AbortController().signal,
       )
 
-      // 最终回复置顶（既有行为），其后追加工具调用清单与全量 assistant 正文；
-      // 与最终回复相同的那条正文按索引跳过防重复，其余全量回传。
       expect(result.content[0].text).toBe(
         'mock subagent completed'
         + '\n\nWork done by subagent explore during this run:\n'
@@ -734,8 +730,6 @@ describe('agent manager subagent execution', () => {
       ).then(undefined, (caught) => caught)
 
       expect(error).toBeInstanceOf(Error)
-      // 错误正文首行保持上游原文（前端 subagent trace 去重以 trace 终态错误文本
-      // 精确比较，追加段不影响其自洽），其后追加部分成果报告回传父模型。
       expect(error.message).toBe(
         'controlled subagent stream failure'
         + '\n\nWork done by subagent explore before failure:\n'
@@ -805,8 +799,6 @@ describe('agent manager subagent execution', () => {
       expect(error.message).toContain('controlled subagent stream failure\n\nWork done by subagent explore before failure:')
       expect(error.message).toContain('Tool calls (2):')
       expect(error.message).toContain('Assistant output during the run (2 messages):')
-      // 全量回传不做条数/长度截断：超长正文完整出现在报告里
-      // （唯一的单行摘要截断只用于工具参数，见 SUBAGENT_TOOL_ARGS_SUMMARY_LIMIT）。
       expect(error.message).toContain(longText)
     } finally {
       await destroyAgent(session.sessionId)
@@ -907,7 +899,6 @@ describe('agent manager subagent execution', () => {
       expect(result.details.subagent).toBe('test-finder')
       expect(result.details.lifecycle).toBe('temporary')
       expect(result.details.model).toMatchObject({ mode: 'inherit', inherited: true })
-      // 运行信息行依赖：继承时补上实际模型 provider/id，并带上解析后的思考等级。
       expect(result.details.model.provider).toBe('mock')
       expect(result.details.model.id).toBe('mock-model')
       expect(result.details.thinkingLevel).toBe('off')

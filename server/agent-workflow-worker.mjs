@@ -1,32 +1,3 @@
-// Worker-thread entry for run_workflow scripts.
-//
-// The workflow script is model-authored JavaScript. It runs in its own worker
-// thread (so an accidental synchronous loop can always be terminated by the
-// parent) and inside a dedicated vm context. The context exposes only
-// documented, guest-realm hooks: agent / parallel / pipeline / phase / log /
-// args. No Node.js globals (process, require, fetch, timers, console) are
-// injected, and no host object crosses into guest code:
-//
-// - `args` is parsed from a JSON string inside the guest realm.
-// - agent/phases/log are guest functions created by the bridge below.
-// - the only host function (`__hostCall`) is null-prototype and removed from
-//   the global object before the user script is compiled.
-// - host responses are delivered as JSON strings through a guest-side pump
-//   reference the script cannot reach.
-//
-// This removes the common host-function `constructor` escape. It is still NOT
-// a security sandbox: the worker runs in the server process, so the approval
-// prompt before a workflow starts (and full-access mode) is the trust boundary.
-//
-// Protocol (worker -> parent):
-//   { type: 'agent', requestId, prompt, options }
-//   { type: 'phase', title, at }
-//   { type: 'log', message, phase, at }
-//   { type: 'done', result }
-//   { type: 'error', error }
-// Protocol (parent -> worker):
-//   { type: 'agent-result', requestId, ok, hasValue?, value?, text?, error? }
-
 import { parentPort, workerData } from 'node:worker_threads'
 import { createContext, Script } from 'node:vm'
 
@@ -62,8 +33,6 @@ function isPlainObject(value) {
 }
 
 function errorMessage(error) {
-  // Script errors originate in the guest realm, so `instanceof Error` is false
-  // for them; read the message structurally instead.
   if (error && typeof error === 'object' && typeof error.message === 'string') return error.message || 'Unknown error'
   if (error instanceof Error) return error.message || error.name || 'Unknown error'
   if (typeof error === 'string') return error
@@ -200,10 +169,6 @@ function hostCall(type, payloadJson, requestId) {
 Object.setPrototypeOf(hostCall, null)
 Object.freeze(hostCall)
 
-// The bridge runs before the user script. It captures the host bridge in a
-// closure, parses args inside the guest realm, deletes both bootstrap globals
-// and returns the guest pump function to the host. The user script cannot
-// reach `hostCall` or `pump` afterward.
 const BRIDGE_SOURCE = `
 (() => {
   'use strict'
@@ -356,8 +321,6 @@ const BRIDGE_SOURCE = `
 const sandbox = Object.create(null)
 sandbox.__hostCall = hostCall
 sandbox.__argsJson = JSON.stringify(workerData?.args ?? null)
-// The vm context otherwise exposes a host console; scripts must use log() so
-// progress reaches the workflow card instead of the server's stdout.
 sandbox.console = undefined
 
 const context = createContext(sandbox, {
@@ -403,8 +366,6 @@ async function main() {
   const scriptText = String(workerData?.script || '')
   let compiled
   try {
-    // The script body is async so it may await agent()/parallel()/pipeline().
-    // `return <value>` is the documented result contract.
     compiled = new Script(`(async () => {\n${scriptText}\n})()`, { filename: 'quickforge-workflow.js' })
   } catch (error) {
     finish({ type: 'error', error: `Workflow script syntax error: ${errorMessage(error)}` })

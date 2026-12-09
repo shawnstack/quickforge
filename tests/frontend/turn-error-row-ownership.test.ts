@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// i18n / svg 注入与 message-actions.test.ts 同形：本用例只覆盖 DOM 所有权边界。
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 vi.mock('../../src/components/chat/chat-utils', () => ({ replaceSvg: vi.fn() }))
 
@@ -234,7 +233,6 @@ describe('turn error row ownership', () => {
     expect(host.querySelectorAll('.quickforge-error-line')).toEqual([row])
     expect(row?.children).toEqual(rowChildren)
     expect(row?.parentElement).toBe(host)
-    // 幂等周期同样不触碰 React 红块。
     expect(block.className).toBe(reactClassName)
     expect(block.children).toEqual(reactChildren)
   })
@@ -248,7 +246,6 @@ describe('turn error row ownership', () => {
     row?.querySelector('button[data-quickforge-action="error-retry"]')?.onclick?.({ stopPropagation() {} })
 
     expect(onRetry).toHaveBeenCalledTimes(1)
-    // 同步切换到「正在重试…」只改装饰层自建行。
     expect(row?.className).toContain('quickforge-error-retrying')
     expect(row?.querySelector('.quickforge-error-text')?.textContent).toBe('errorRetryingLabel')
     expect(block.className).toBe(reactClassName)
@@ -267,7 +264,6 @@ describe('turn error row ownership', () => {
     const details = host.querySelector('.quickforge-error-details')
     expect(escalate?.parentElement).toBe(host)
     expect(details?.parentElement).toBe(host)
-    // 伴随元素绝不落在 React 红块里。
     expect(block.querySelector('.quickforge-error-escalate')).toBeNull()
     expect(block.querySelector('.quickforge-error-details')).toBeNull()
   })

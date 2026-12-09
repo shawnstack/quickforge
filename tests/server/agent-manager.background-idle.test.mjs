@@ -49,8 +49,6 @@ vi.mock('../../server/plugins/registry.mjs', () => ({
 const IDLE_TIMEOUT_MS = 10 * 60 * 1000
 
 async function waitFor(predicate, { timeoutMs = 5000 } = {}) {
-  // Date/setImmediate stay real under the fake-timer config used here, so real
-  // child-process exit / taskkill / fs I/O can settle while setTimeout stays faked.
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (predicate()) return true
@@ -75,9 +73,6 @@ describe('agent manager idle eviction with background commands', () => {
 
   afterEach(async () => {
     vi.useRealTimers()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -106,15 +101,12 @@ describe('agent manager idle eviction with background commands', () => {
     expect(listBackgroundCommandTasks(bgSessionId)).toHaveLength(1)
     expect(getSessionStatus(plainSessionId)).not.toBeNull()
 
-    // Multiple idle windows must not evict the session while the command runs,
-    // while a session without background commands is still evicted.
     await vi.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS + 1000)
     expect(getSessionStatus(bgSessionId)).not.toBeNull()
     expect(getSessionStatus(plainSessionId)).toBeNull()
     await vi.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS)
     expect(getSessionStatus(bgSessionId)).not.toBeNull()
 
-    // Once the command is stopped and exits, eviction resumes.
     expect(abortRunningCommand('tool-bg-idle')).toBe(true)
     expect(await waitFor(() => listBackgroundCommandTasks(bgSessionId).length === 0)).toBe(true)
     await vi.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS + 1000)

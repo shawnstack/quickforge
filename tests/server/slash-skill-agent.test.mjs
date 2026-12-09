@@ -127,9 +127,6 @@ describe('slash /skill, /agent, and /commit command state', () => {
   afterEach(async () => {
     await databaseModule?.closeSqliteStorage().catch(() => {})
     MockAgent.reset()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -256,8 +253,6 @@ describe('slash /skill, /agent, and /commit command state', () => {
     }
   })
 
-  // quickforge-api 是强制启用的（skills.mjs 的 requiredGlobalSkillNames），/skill 的
-  // 「已启用技能」清单走同一个按名单取技能的函数，所以下面每条清单里都有它。
   it('reports usage and enabled skills when /skill has no name', async () => {
     await enableGlobalSkill('skill-creator')
     const session = await createSession('slash-skill-usage')
@@ -289,9 +284,6 @@ describe('slash /skill, /agent, and /commit command state', () => {
     }
   })
 
-  // enabledSkillsLine 的「No skills are currently enabled.」分支没动，但在真实会话里已经
-  // 走不到（强制的那个永远在）——不再为它造 mock，分支由函数本身保证。
-
   it('rejects /skill for an unknown or disabled skill', async () => {
     await enableGlobalSkill('skill-creator')
     const session = await createSession('slash-skill-unknown')
@@ -314,8 +306,6 @@ describe('slash /skill, /agent, and /commit command state', () => {
     }
   })
 
-  // 强制启用的 skill 在配置里没勾时，/skill 仍然认得它——这是 AI 触发它的入口之一。
-  // 判据：把 loadSelectedGlobalSkills 里的 appendRequiredSkillObjects 去掉，这条变红。
   it('resolves /skill for the required skill even when it is not in the saved selection', async () => {
     const session = await createSession('slash-skill-required')
 

@@ -16,9 +16,6 @@ export function createSettingsTabs(customProvider?: string) {
       key,
       group,
       keywords,
-      // Rendered as a badge in the nav and in the tab header: the feature is still
-      // settling (notes format, run semantics), so users should know before they
-      // rely on it.
       beta: (definition as { beta?: boolean }).beta === true,
       getTabName: () => t(name),
       getDescription: description ? () => t(description) : undefined,

@@ -1,20 +1,3 @@
-/**
- * Slash menu for the chat composer.
- *
- * Manages the dropdown that appears when the user types "/" in the composer.
- * Three groups in order: commands (built-in /init, /plan, /review, /commit,
- * /summary, /compact, /clear, /help plus project-level custom commands), skills, and
- * subagents. Skills/subagents are lazy-loaded on first trigger via
- * loadSlashCatalog and degrade silently to a commands-only menu when the
- * catalog is unavailable.
- *
- * Selecting a skill/subagent (Tab / click) additionally engages the slash
- * invocation chip (see slash-invocation-chip.ts, 方案 A): the composer keeps the raw
- * "/skill <name> " prefix while an inline chip overlay mirrors it visually;
- * the chip suppresses the menu while active and self-destructs when the
- * prefix stops matching.
- */
-
 import type {
   CommandSuggestionElement,
   CommandTextareaElement,
@@ -47,12 +30,9 @@ type SlashEntryKind = 'command' | 'skill' | 'agent'
 type SlashEntry = {
   kind: SlashEntryKind
   name: string
-  /** Full usage text, e.g. "/plan [task]" or "/skill patch-release". */
   usage: string
-  /** Trailing argument hint rendered as a muted span (commands only). */
   hint: string
   description: string
-  /** Text inserted when the row is chosen (always with a trailing space). */
   insertText: string
 }
 
@@ -68,23 +48,13 @@ export function createCommandSuggestions({
   restoreDraftIntoComposer,
   loadSlashCatalog,
 }: CommandSuggestionsOptions) {
-  // Catalog state machine: idle → loading → ready on resolve (even with a
-  // null catalog), or error on reject. Error allows exactly one retry the
-  // next time the menu transitions from closed to open.
   let catalogState: 'idle' | 'loading' | 'ready' | 'error' = 'idle'
   let catalog: SlashCatalog | null = null
   let menuOpenAtLastUpdate = false
   let menuDismissedUntilExplicitUpdate = false
   let documentDismissHandler: ((event: Event) => void) | null = null
-  /**
-   * Signature of the menu DOM currently in the document (query + matched entry
-   * names + loading flag). While it stays the same, `update()` is a no-op: see
-   * the reconcile block in `update` for why rebuilding per keystroke hurt.
-   * Cleared by `removeMenu()` so a re-open always renders fresh.
-   */
   let renderedSignature: string | null = null
 
-  // Slash 选中态 chip 子系统（方案 A）：选中技能/子智能体后输入框内联 chip 覆盖层。
   const chip = createSlashInvocationChip({ panel })
 
   const builtinCommands = (): CustomCommandSummary[] => [
@@ -137,7 +107,6 @@ export function createCommandSuggestions({
     const suggestions = suggestionsElement()
     if (suggestions) suggestions.__quickforgeDismissHandler = undefined
     suggestions?.remove()
-    // The rendered DOM is gone, so the next open must rebuild.
     renderedSignature = null
     menuOpenAtLastUpdate = false
   }
@@ -163,7 +132,6 @@ export function createCommandSuggestions({
       textarea.selectionEnd = text.length
     }
     removeMenu()
-    // 选中技能/子智能体进入 chip 选中态；指令维持纯文本（不 engage）。
     if (entry.kind === 'skill' || entry.kind === 'agent') {
       chip.engage({ kind: entry.kind, name: entry.name, cmd: `/${entry.kind} ${entry.name}` })
     }
@@ -348,8 +316,6 @@ export function createCommandSuggestions({
     const text = value ?? readComposerText()
     const existing = suggestionsElement()
 
-    // Slash 选中态 chip 优先于菜单：先同步覆盖层（前缀失配自毁、文本不动），再尝试
-    // 自动 engage（草稿恢复 / 手输完整命令也生效），激活时菜单不再弹出。
     chip.update(text)
     if (
       !chip.isActive() &&
@@ -375,8 +341,6 @@ export function createCommandSuggestions({
       return
     }
 
-    // A fresh open (the menu was closed at the previous update) re-arms a
-    // failed catalog load for exactly one retry.
     if (!menuOpenAtLastUpdate && catalogState === 'error') catalogState = 'idle'
     menuOpenAtLastUpdate = true
 
@@ -395,16 +359,6 @@ export function createCommandSuggestions({
       return
     }
 
-    // Reconcile by signature instead of rebuilding unconditionally.
-    //
-    // `update()` runs on EVERY keystroke while the composer starts with "/", and
-    // the old body did `innerHTML = ''` + re-create every group head, row, kbd
-    // and icon, then re-query all rows for `setActiveRow`. Typing a long
-    // command meant hundreds of node allocations per character, plus a
-    // `{childList, subtree}` mutation burst for the panel-wide decoration
-    // observer. The rendered DOM only depends on (query, matched entries,
-    // loading), so an unchanged signature is a no-op: the existing rows already
-    // show the same highlight and the same entries.
     const signature = `${loading ? '1' : '0'}\u0000${query}\u0000${groups
       .map((group) => `${group.key}:${group.entries.map((entry) => entry.name).join(',')}`)
       .join('|')}`
@@ -438,8 +392,6 @@ export function createCommandSuggestions({
     setActiveRow(visibleRows(), 0)
 
     if (!documentDismissHandler) {
-      // 菜单外任意 pointerdown（包括输入框与 Composer 控件）都收起菜单；
-      // 装饰刷新等无参数 update() 不会重开，下一次真实输入会解除抑制。
       documentDismissHandler = (event: Event) => {
         if (suggestionsElement()?.contains(event.target as Node)) return
         remove()
@@ -466,7 +418,6 @@ export function createCommandSuggestions({
       const currentText = editor?.value ?? commandTextarea.value ?? ''
       if (event.key === 'Escape') {
         if (menuOpen) remove()
-        // Esc 退出 chip 选中态（保留文本，前缀在变化前不再自动 engage）。
         if (chip.isActive()) chip.clear()
         return
       }
@@ -480,7 +431,6 @@ export function createCommandSuggestions({
         return
       }
       if (event.key === 'Backspace') {
-        // 退格到 chip 右边界：一次删除整段命令前缀（等效移除标签）。
         const invocation = chip.getInvocation()
         if (!invocation || !slashInvocationPrefixMatches(currentText, invocation.cmd)) return
         const caret = commandTextarea.selectionStart

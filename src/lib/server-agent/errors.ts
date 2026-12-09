@@ -52,8 +52,6 @@ export function appendAssistantErrorMessageOnce(
   }
   const error = assistantErrorMessage(errorMessage, model)
   if (failedPrompt) {
-    // 仅客户端可见：该错误由 prompt HTTP 失败合成，服务端从未收到这条消息，
-    // retryFailedPrompt 依赖它原样重发（「继续」语义对它没有意义）。
     (error as unknown as Record<string, unknown>).quickforgeFailedPrompt = failedPrompt
   }
   return [...messages, error]

@@ -25,8 +25,6 @@ describe('turn rollback HTTP contract', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(turnPreview))
     vi.stubGlobal('fetch', fetchMock)
     await expect(client().getTurnRollbackPreview(['turn/1', 'turn 2'])).resolves.toEqual(turnPreview)
-    // 一轮 = 原 run + 重试 run 的全部 turnId：逗号 join 后整体 encodeURIComponent
-    //（逗号编码为 %2C，服务端 query 解码后再按逗号切分）。
     expect(fetchMock).toHaveBeenCalledWith(
       'http://localhost:5176/api/agents/session%2Fa/rollback-turn/preview?turnIds=turn%2F1%2Cturn%202',
       { signal: expect.any(AbortSignal) },

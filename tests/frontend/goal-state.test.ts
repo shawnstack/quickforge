@@ -195,8 +195,6 @@ describe('normalizeGoalState', () => {
   })
 
   it('normalizes a real server acceptance payload (applyHumanAcceptance)', async () => {
-    // Read the payload the server actually produces instead of assuming a
-    // hand-written contract; a field rename on either side must fail here.
     const {
       createGoalState,
       applyGoalPlan,
@@ -228,7 +226,6 @@ describe('normalizeGoalState', () => {
     const toolEvidence = normalized!.evidence.find((entry) => entry.toolCallId === 'call-1')
     expect(toolEvidence?.toolName).toBe('run_command')
 
-    // The budget blocker the server writes alongside its hint survives too.
     const paused = setGoalStatus(createGoalState({ sessionId: 'session-1', objective: 'Ship it' }), 'paused', {
       blocker: 'duration_budget',
       blockerHint: 'Budget exhausted. Cancel this goal and start a new one.',
@@ -258,7 +255,6 @@ describe('goal status semantics', () => {
       expect(isGoalSpinning(status)).toBe([
         'running', 'verifying', 'awaiting_input', 'awaiting_approval', 'pausing',
       ].includes(status))
-      // Terminal states are never active; every non-terminal state is active.
       expect(isGoalActive(status)).toBe(!isGoalTerminal(status))
     }
     expect(isGoalStatus('nope')).toBe(false)
@@ -298,12 +294,9 @@ describe('goalAcceptanceCheck', () => {
   const failedCriterion = { id: 'c1', description: 'Builds', required: true, status: 'failed' as const, evidenceIds: [] }
 
   it('accepts needs_review as an explicit human decision when nothing required failed', () => {
-    // Machine-verified required criteria still pass the gate.
     expect(goalAcceptanceCheck(goal({ status: 'needs_review', criteria: [passedCriterion], evidence: [evidence] })))
       .toEqual({ ok: true, reason: '' })
 
-    // Pending / needs_review required criteria are exactly what the human is
-    // signing off on; the backend records human evidence for them.
     expect(goalAcceptanceCheck(goal({
       status: 'needs_review',
       criteria: [{ id: 'c1', description: 'Looks right', required: true, status: 'needs_review', evidenceIds: [] }],
@@ -313,8 +306,6 @@ describe('goalAcceptanceCheck', () => {
       criteria: [{ id: 'c1', description: 'Manual check', required: true, status: 'pending', evidenceIds: [] }],
     })).ok).toBe(true)
 
-    // Evidence is no longer required to carry a toolCallId in the UI mirror:
-    // human-accepted evidence (and the backend) is authoritative.
     expect(goalAcceptanceCheck(goal({
       status: 'needs_review',
       criteria: [passedCriterion],
@@ -327,7 +318,6 @@ describe('goalAcceptanceCheck', () => {
     expect(blocked.ok).toBe(false)
     expect(blocked.reason).toContain('c1')
 
-    // Optional failures never block an explicit human acceptance.
     expect(goalAcceptanceCheck(goal({
       status: 'needs_review',
       criteria: [{ ...failedCriterion, required: false }],

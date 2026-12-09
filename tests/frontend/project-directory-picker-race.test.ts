@@ -25,7 +25,6 @@ function directoryPayload(path: string) {
 let lifecycle = new HookLifecycle()
 
 beforeEach(() => {
-  // 组件用 window.setTimeout 聚焦输入框、用 document 挂 Esc 监听；node 环境里没有这两样。
   vi.stubGlobal('window', { setTimeout: (callback: () => void) => setTimeout(callback, 0) })
   vi.stubGlobal('document', { addEventListener: () => {}, removeEventListener: () => {} })
 })

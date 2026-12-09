@@ -11,7 +11,6 @@ import {
 } from '../../src/lib/chat-capabilities'
 
 const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-// Inspector 已拆分为 shell + 面板/hook：源码契约断言对迁移后的文件合集生效。
 const inspectorSource = [
   readFileSync(new URL('../../src/components/workspace/WorkspaceInspector.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('../../src/components/workspace/WorkspaceInspectorHeader.tsx', import.meta.url), 'utf8'),
@@ -21,8 +20,6 @@ const inspectorSource = [
 const tabSource = readFileSync(new URL('../../src/components/workspace/useInspectorTabs.ts', import.meta.url), 'utf8')
 const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
 const clientSource = readFileSync(new URL('../../src/components/workspace/side-chat-client.ts', import.meta.url), 'utf8')
-// Composer suggestion wiring moved to `panel-wiring/composer-suggestions.ts`;
-// the host still owns every ChatSurface prop asserted below.
 const hostSource = [
   readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('../../src/components/chat/panel-wiring/composer-suggestions.ts', import.meta.url), 'utf8'),
@@ -40,7 +37,6 @@ const allDisabledCapabilities = Object.fromEntries(
 
 describe('Workspace side chat tab', () => {
   it('keeps the Inspector toolbar reachable without a project on all viewport sizes', () => {
-    // 顶栏工具条 JSX 已拆入 WindowToolbar（App 装配层传 props）。
     const toolbarSource = readFileSync(new URL('../../src/components/app/WindowToolbar.tsx', import.meta.url), 'utf8')
     expect(toolbarSource).toContain('disabled={needsModelSetup}\n        aria-label={workspaceInspectorOpen')
     expect(toolbarSource).not.toContain('disabled={!currentToolProject?.id || needsModelSetup}\n        aria-label={workspaceInspectorOpen')
@@ -61,7 +57,6 @@ describe('Workspace side chat tab', () => {
   })
 
   it('keeps stable agent/text memory and clears both on destructive lifecycles', () => {
-    // 侧聊宿主状态已迁入 useSideChatPanel（App 装配层挂载 hook）。
     const sideChatPanelSource = readFileSync(new URL('../../src/hooks/useSideChatPanel.ts', import.meta.url), 'utf8')
     expect(sideChatPanelSource).toContain('useState(() => new SideChatAgent(')
     expect(sideChatPanelSource).toContain("const sideChatDraftRef = useRef('')")
@@ -125,10 +120,6 @@ describe('Workspace side chat tab', () => {
   })
 
   it('drops the package artifacts panel: no renderer isolation, artifact role never renders', () => {
-    // QuickForge never produces package artifact-role messages (tools execute
-    // server-side; no sandboxUrlProvider), so the React surface keeps only
-    // the artifact-role skip in MessageList and the old renderer-isolation dance
-    // (withPreservedArtifactsRenderer + panel.artifactsPanel removal) is gone.
     expect(hostSource).not.toContain('withPreservedArtifactsRenderer')
     expect(hostSource).not.toContain('artifactsPanel')
     expect(chatSurfaceSource).not.toContain('ArtifactsPanel')
@@ -137,12 +128,8 @@ describe('Workspace side chat tab', () => {
   it('keeps native main controls visible but disabled without disabling send or stop', () => {
     expect(hostSource).toContain('disabledControls: sideChatMode')
     expect(hostSource).toContain('allowModelControls: sideChatMode ||')
-    // The React surface renders the model trigger; the shared decoration then
-    // disables it (the decoration's allowModelControls OR is HEAD semantics).
     expect(hostSource).toContain('enableModelSelector={sideChatMode || (allowModelControls && effectiveCapabilities.modelSelection)}')
     expect(decorationSource).toContain('export function disableComposerControls')
-    // The "+" and thinking triggers are React-rendered, so the decoration no
-    // longer looks them up; it still disables the controls it owns.
     expect(decorationSource).toContain("panel.querySelector<HTMLButtonElement>('.quickforge-model-trigger')")
     expect(decorationSource).toContain("panel.querySelector<HTMLButtonElement>('.quickforge-agent-access-inline')")
     expect(decorationSource).toContain("panel.querySelector<HTMLButtonElement>('.quickforge-plan-inline')")
@@ -180,10 +167,6 @@ describe('Workspace side chat tab', () => {
   })
 
   it('hides code-block terminal command actions in side chat and read-only panels', () => {
-    // Legacy gate: enableTerminalCommandActions = !sideChat && !readOnly.
-    // The React surface receives it as a prop and hands it to CodeBlock via
-    // context — the old composer-DOM probe wrongly showed the button in side
-    // chat (which also renders a composer).
     expect(hostSource).toContain('commandActionsEnabled={!sideChatMode && !readOnly}')
     expect(hostSource).not.toMatch(/enableTerminalCommandActions\s*:/)
     expect(messageActionsSource).not.toContain('enableTerminalCommandActions')

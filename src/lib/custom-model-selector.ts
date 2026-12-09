@@ -23,21 +23,12 @@ function modelsAreEqual(a: AnyModel | null | undefined, b: AnyModel | null | und
 
 type ModelSelectorOptions = {
   anchor?: HTMLElement | null
-  /** 点击设置入口时打开自定义模型设置；仅需要该入口的场景传入 */
   onOpenModelSettings?: () => void
-  /** 覆盖模型列表项的显示文案 */
   modelLabelOverride?: (model: AnyModel) => string
-  /** 在模型列表顶部显示一个"无/继承"选项 */
   noneLabel?: string
-  /** 点击 none 选项时回调 */
   onNoneSelect?: () => void
-  /**
-   * 思考等级：同时传入 level 与 onChange 时，弹层底部渲染滑杆。
-   * 表单场景（openModelSheet / 非推理模型）不传，弹层就只显示模型列表。
-   */
   thinkingLevel?: ThinkingSliderLevel
   onThinkingLevelChange?: (level: ThinkingSliderLevel) => void
-  /** 滑杆是否禁用（写租约观察者、只读视图等）。 */
   thinkingDisabled?: boolean
 }
 
@@ -69,12 +60,7 @@ type ComposerModelMenuElement = HTMLDivElement & {
 export type ModelSelectorHandle = {
   isOpen: () => boolean
   updateModels: (models: readonly AnyModel[]) => void
-  /** 外部（如快捷键）改变档位时同步滑杆位置，避免视觉与实际不一致。 */
   setThinkingLevel?: (level: ThinkingSliderLevel) => void
-  /**
-   * 弹层保持打开期间切换模型时同步滑杆可用性：切到非推理模型后档位不再
-   * 生效，滑杆应转为禁用，避免用户拖出一个会被服务端忽略的等级。
-   */
   setThinkingDisabled?: (disabled: boolean) => void
 }
 
@@ -100,7 +86,6 @@ function getAnchor(anchor?: HTMLElement | null) {
 
 function positionMainMenu(menu: HTMLElement, anchor?: HTMLElement | null) {
   const trigger = getAnchor(anchor)
-  // 336px：分组头 + 「模型名 + 能力标签 + 勾选」三列在 260px 下会频繁截断模型 id。
   const width = Math.min(336, window.innerWidth - 24)
   menu.style.width = `${width}px`
   const measuredHeight = menu.offsetHeight || 360
@@ -127,7 +112,6 @@ function createMenuItem(options: {
   label: string
   selected?: boolean
   disabled?: boolean
-  /** 模型名后缀的能力标签（如"视觉"），文本由调用方本地化 */
   capabilityLabel?: string
   onPointerDown?: (event: PointerEvent) => void
   onPointerEnter?: () => void
@@ -155,9 +139,6 @@ function createMenuItem(options: {
   checkSlot.className = 'quickforge-model-menu-item-check-slot'
   checkSlot.innerHTML = options.selected ? agentAccessCheckIcon : ''
 
-  // 契约：`item.append(checkSlot, label)` —— 勾选槽仍在左侧、标签在右。
-  // 右侧只放能力标签，不把勾选移到右边，避免破坏 app-css 中的
-  // `grid-template-columns: 1rem minmax(0, 1fr)` 与既有断言。
   item.append(checkSlot, label)
   if (options.onPointerDown) item.onpointerdown = options.onPointerDown
   if (options.onPointerEnter) item.onpointerenter = options.onPointerEnter
@@ -165,13 +146,6 @@ function createMenuItem(options: {
   return item
 }
 
-/**
- * 模型按服务商分组：`Model.provider` 就是自定义提供商的名字（
- * `CustomProvider.name`），因此不需要额外数据源。
- *
- * 排序规则：自定义来源（`source: 'custom'`）优先，其余按服务商名升序；
- * 组内按展示文案升序。这样"我刚加的模型"总在最前面。
- */
 type ModelGroup = {
   provider: string
   models: AnyModel[]
@@ -266,8 +240,6 @@ function openMobileModelSelector(
   modelList.setAttribute('aria-label', t('model'))
 
   const modelItems = new Map<HTMLButtonElement, AnyModel>()
-  // 点击守卫：用指针位移 + 最近滚动时间判定，替代原来的固定 300ms 时间窗。
-  // 时间窗会把"滑完列表马上点"的点击直接丢掉，用户必须点第二次才生效。
   const SCROLL_SETTLE_MS = 150
   const TAP_SLOP_PX = 12
   let lastScrollAt = 0
@@ -320,8 +292,6 @@ function openMobileModelSelector(
     }
   }
 
-  // 滚动期间忽略模型行点击，避免滚动误触选中模型：记录最近滚动时间 +
-  // pointerdown 起点，点击时由 isTapGesture 判定是滑动还是点击。
   modelList.addEventListener('scroll', () => {
     lastScrollAt = Date.now()
   })
@@ -339,8 +309,6 @@ function openMobileModelSelector(
     for (const [item, itemModel] of modelItems) {
       const selected = modelsAreEqual(itemModel, model)
       item.setAttribute('aria-checked', String(selected))
-      // 勾选图标挂在左侧 check-slot 里（旧的 suffix 节点已废弃）。
-      // 这里不重写图标，抽屉保持打开期间勾选就不会跟着移动。
       const checkSlot = item.querySelector<HTMLElement>('.quickforge-model-menu-item-check-slot')
       if (checkSlot) checkSlot.innerHTML = selected ? agentAccessCheckIcon : ''
     }
@@ -349,14 +317,12 @@ function openMobileModelSelector(
 
   renderModelList()
 
-  // 顶部：自定义模型入口（与桌面菜单一致，放在最上面）
   const settingsTop = options.onOpenModelSettings ? document.createElement('div') : null
   if (settingsTop && options.onOpenModelSettings) {
     settingsTop.className = 'quickforge-model-menu-top quickforge-model-sheet-top'
     settingsTop.append(createModelSettingsButton(options.onOpenModelSettings, anchor))
   }
 
-  // 思考等级滑杆：仅调用方给了 level + onChange 时渲染
   let thinkingSlider: ThinkingSliderHandle | null = null
   if (options.thinkingLevel && options.onThinkingLevelChange) {
     const onChange = options.onThinkingLevelChange
@@ -382,7 +348,6 @@ function openMobileModelSelector(
     if (event.target === backdrop) closeComposerModelMenu(anchor)
   })
 
-  // 向下拖拽关闭：跟随手指位移，超过阈值滑出关闭，否则回弹
   let dragStartY = 0
   let dragging = false
   let dragged = false
@@ -526,7 +491,6 @@ export function openCustomOnlyModelSelector(
     thinkingSlider = null
     menu.replaceChildren()
 
-    // 顶部：自定义模型入口。放在最上面，模型列表单独滚动，入口不跟着滚。
     if (options.onOpenModelSettings) {
       const top = document.createElement('div')
       top.className = 'quickforge-model-menu-top'
@@ -579,8 +543,6 @@ export function openCustomOnlyModelSelector(
       scroll.append(note)
     }
 
-    // 底部：思考等级滑杆。只有调用方给了 level + onChange 才渲染
-    // （表单场景与非推理模型不渲染）。
     if (options.thinkingLevel && options.onThinkingLevelChange) {
       const onChange = options.onThinkingLevelChange
       thinkingSlider = createThinkingSlider({

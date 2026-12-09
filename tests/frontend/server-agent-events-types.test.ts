@@ -8,8 +8,6 @@ it('compiles event boundary contracts with actual TypeScript diagnostics', () =>
   expect(config.error).toBeUndefined()
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(configPath))
   expect(parsed.errors).toEqual([])
-  // Explicitly include the compile-only fixture: the application's include is
-  // src/, and Vitest's normal transform does not check TypeScript diagnostics.
   const program = ts.createProgram({
     rootNames: [path.resolve('tests/frontend/server-agent-events.typecheck.ts')],
     options: parsed.options,

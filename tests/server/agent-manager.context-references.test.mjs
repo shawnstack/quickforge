@@ -98,9 +98,6 @@ describe('agent file context references', () => {
     const { shutdown } = await import('../../server/agent-manager.mjs')
     await shutdown().catch(() => {})
     await databaseModule?.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -264,16 +261,12 @@ describe('agent file context references', () => {
     await vi.waitFor(() => expect(session.activeTransientContextPrompt).toBeNull())
 
     const next = getSessionState(session.sessionId).messages
-    // Nothing is trimmed: the completed tool call stays in the transcript, so the
-    // model does not redo the side effect it already performed.
     expect(next).toHaveLength(messages.length + 1)
     expect(next[1]).toMatchObject({ role: 'assistant' })
     expect(next[2]).toMatchObject({ role: 'toolResult', toolCallId: 'call-1' })
     expect(next[3]).toMatchObject({ role: 'assistant', stopReason: 'error' })
-    // The appended turn keeps the client identity but re-derives the references.
     expect(next[4]).toMatchObject({ role: 'user', content: '继续', timestamp: 1_700_000_000_000 })
     expect(next[4].details.contextReferences).toEqual(refs)
-    // The model therefore sees the whole history, tool result included.
     expect(MockAgent.instances[0].lastTransformedMessages.some((message) => message.role === 'toolResult')).toBe(true)
   })
 
@@ -289,38 +282,27 @@ describe('agent file context references', () => {
     MockAgent.onContinue = () => observed.push(currentSessionTurnId(session.sessionId))
     for (let retry = 0; retry < 2; retry++) {
       await continueSession(session.sessionId)
-      // The hook fires synchronously at the start of the run: the retry is
-      // already attributed with its own turn id.
       expect(observed[retry]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
       await vi.waitFor(() => expect(currentSessionTurnId(session.sessionId)).toBeNull())
     }
     MockAgent.onContinue = null
-    // Each retry run gets its own id; the frontend groups them into one turn.
     expect(observed).toHaveLength(2)
     expect(observed[1]).not.toBe(observed[0])
   })
 
-  // Regression: createAgent 在会话创建时内联调用 createServerTools，options
-  // 必须与 rebuildSessionTools 一样传 getTurnId——漏传会让整会话的写盘工具
-  // context 没有 turnId getter，版本记录恒为 null（轮级撤销全程不可见）。
   it('passes the live turn id getter on the createAgent tool path too', async () => {
     const { readFileSync } = await import('node:fs')
     const { fileURLToPath } = await import('node:url')
     const source = readFileSync(fileURLToPath(new URL('../../server/agent-session-lifecycle.mjs', import.meta.url)), 'utf8')
     const createAgentCall = source.slice(source.indexOf('const tools = await createServerTools'))
-    const optionsBlock = createAgentCall.slice(0, createAgentCall.indexOf('  // Resolve API key'))
+    const optionsBlock = createAgentCall.slice(0, createAgentCall.indexOf('const getApiKey = async (provider) =>'))
     expect(optionsBlock).toContain('getTurnId: () => currentSessionTurnId(sessionId)')
-    // Both the agent-profile branch and the default branch must pass it.
     const profileBranch = optionsBlock.slice(optionsBlock.indexOf('agentProfile'), optionsBlock.indexOf(': {', optionsBlock.indexOf('mcpWaitForConnections')))
     expect(profileBranch).toContain('getTurnId')
     const occurrences = optionsBlock.split('getTurnId: () => currentSessionTurnId(sessionId)').length - 1
     expect(occurrences).toBe(2)
   })
 
-  // Regression: toolContext 必须持有「活」turnId 访问器。曾用对象展开
-  // `...{ get turnId() {...} }` 注入，展开会立即求值并固化为静态值，
-  // 使每会话构建一次的 toolContext 永久停在构建时的 turnId（主 Agent 写盘
-  // details.turnId 恒为 null，轮级撤销按钮因此永不出现）。
   it('keeps toolContext.turnId a live accessor that follows the current turn', async () => {
     const { attachTurnIdGetter } = await import('../../server/agent-manager.mjs')
     let current = null
@@ -332,7 +314,6 @@ describe('agent file context references', () => {
     expect(context.turnId).toBe('turn-b')
     current = null
     expect(context.turnId).toBeNull()
-    // 无 getTurnId 时不应凭空造出 turnId 属性
     const plain = attachTurnIdGetter({ sessionId: 'no-getter' }, null)
     expect('turnId' in plain).toBe(false)
   })

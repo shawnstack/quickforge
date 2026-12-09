@@ -32,9 +32,6 @@ function composerProps(
   }
 }
 
-// The surface reads its copy from i18n and the language falls back to
-// navigator.language, so pin it: assertions below must not depend on the host
-// locale. The zh/localization coverage lives in its own test.
 beforeEach(() => {
   applyAppLanguageFromSnapshot('en')
 })
@@ -139,8 +136,6 @@ describe('chat surface MessageEditor rendering', () => {
       createElement(MessageEditor, composerProps({ text: '' }, { isStreaming: false })),
     )
     expect(markup).toContain('qf-message-editor')
-    // The composer placeholder comes from i18n (`composerPlaceholder`), which is
-    // also what the panel decoration writes onto the textarea.
     expect(markup).toContain('Describe what you want to do')
     expect(markup).toContain('disabled')
 
@@ -151,10 +146,6 @@ describe('chat surface MessageEditor rendering', () => {
   })
 
   it('renders React-owned arrow-up / stop-square icons with the base classes', () => {
-    // Ownership contract: the icon svgs and the quickforge-*-button base
-    // classes live in React. The panel decoration must stay status-only —
-    // grafting a foreign svg here used to crash React's commit with
-    // NotFoundError when isStreaming flipped.
     const send = renderToStaticMarkup(
       createElement(MessageEditor, composerProps({ text: 'hi' }, { isStreaming: false })),
     )
@@ -194,8 +185,6 @@ describe('chat surface MessageEditor rendering', () => {
   })
 
   it('no longer renders a thinking selector inside the composer', () => {
-    // 思考等级已并入模型选择弹层底部的滑杆（lib/thinking-slider.ts）。
-    // composer 里不再有第二个入口，避免同一状态出现在两处控件上。
     const reasoningModel = { id: 'reasoner', reasoning: true } as never
     const plainModel = { id: 'plain', reasoning: false } as never
 
@@ -239,28 +228,15 @@ describe('chat surface composer localization', () => {
   })
 
   it('keeps the thinking vocabulary available to the model dropdown', () => {
-    // 档位文案不再由 composer 的 <select> 渲染，改为由模型弹层滑杆按 i18n 取。
-    // 这里锁定词表本身（服务端同步与持久化共用同一套档位）。
     expect(THINKING_LEVELS).toEqual(['off', 'low', 'medium', 'high', 'xhigh'])
-    // `minimal` 不是 QuickForge 的档位（类型里有，但应用层未启用）。
     expect(THINKING_LEVELS).not.toContain('minimal')
   })
 })
 
-/**
- * The composer visual contract lives in src/styles/ and is anchored on the
- * wrapper's structure:
- *   `.quickforge-composer > div:first-child`            → the card
- *   `.quickforge-composer > div:first-child > .px-2.pb-2` → the control row
- * `quickforge-composer` is added to `.qf-message-editor` by the panel
- * decoration, so these tests walk the rendered div tree and assert the shape.
- */
 describe('chat surface composer DOM contract', () => {
   function divLevels(markup: string): Array<{ depth: number; classes: string[] }> {
     const levels: Array<{ depth: number; classes: string[] }> = []
     let depth = 0
-    // Divs only: div nesting is well-formed, so counting open/close tags
-    // yields the nesting depth of each element.
     for (const token of markup.matchAll(/<(\/?)div\b([^>]*)>/g)) {
       if (token[1] === '/') {
         depth -= 1
@@ -276,7 +252,6 @@ describe('chat surface composer DOM contract', () => {
   function composerLevels(markup: string) {
     const levels = divLevels(markup)
     expect(levels[0].classes).toContain('qf-message-editor')
-    // Exactly one direct child div of the wrapper: the card.
     expect(levels.filter((entry) => entry.depth === 2)).toHaveLength(1)
     return levels
   }
@@ -311,13 +286,6 @@ describe('chat surface composer DOM contract', () => {
   })
 })
 
-/**
- * The native paperclip button is only a fallback: on the main surface the
- * QuickForge "+" menu owns attachment picking (its "add attachment" row calls
- * `pickAttachment`), and the decoration layer used to hide the paperclip with
- * `.quickforge-native-attachment-hidden` on every decorate pass. Rendering both
- * put a second attachment affordance next to the "+" trigger.
- */
 describe('chat surface native attachment button ownership', () => {
   const attachTitle = 'Attach files'
 
@@ -329,8 +297,6 @@ describe('chat surface native attachment button ownership', () => {
   it('does not render the paperclip when the "+" menu owns attachment picking', () => {
     const markup = renderToStaticMarkup(createElement(MessageEditor, composerProps({}, { showAttachmentButton: false })))
     expect(markup).not.toContain(`title="${attachTitle}"`)
-    // The hidden file input stays mounted: the "+" menu opens it through
-    // `pickAttachment`, which resolves to this input's click().
     expect(markup).toContain('type="file"')
   })
 })

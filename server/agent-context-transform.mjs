@@ -1,9 +1,3 @@
-// agent-manager 模块拆分（god-module-decomposition ⑤）上下文压缩接线：
-// 模型请求前的上下文变换（自动压缩触发与跳过日志、压缩摘要切片、
-// 命令/能力/瞬态提示改写最后一条 user 消息）从 agent-manager.mjs 逐字
-// 搬移至此；transformSessionContext 由 createAgent 作为 transformContext
-// 注入，对外行为与注释语义不变。
-
 import { isCompactSummaryMessage } from './conversation-compaction.mjs'
 import {
   buildAutoCompactLoopMessages,
@@ -88,8 +82,6 @@ export async function transformSessionContext(session, messages, signal) {
   if (!autoCompactResult.compacted && autoCompactResult.usage && autoCompactResult.reason) {
     const reason = autoCompactResult.reason
     if (reason === 'unknown_usage') {
-      // 每次模型请求前都会命中这里（没有可用用量时自动压缩不会发生），
-      // 只提示一次，否则一轮对话里每次工具调用都会刷一条。
       if (!session._unknownUsageWarningLogged) {
         session._unknownUsageWarningLogged = true
         logger.warn(`Auto compact cannot measure context: no usable provider usage for session ${session.sessionId}; auto compaction stays off until usage arrives`, {

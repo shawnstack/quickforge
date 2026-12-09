@@ -1,7 +1,3 @@
-// agent-manager 模块拆分（agent-manager-module-split）：会话持久化（CAS 权威快照、
-// 400ms debounce、慢持久化日志、persist 降级标记）从 agent-manager.mjs 逐字符
-// 搬移至此；行为与注释语义保持不变。destroyAgent 仍由 agent-manager.mjs 提供。
-
 import { logger } from './utils/logger.mjs'
 import { withSessionPersistenceLock } from './session-persistence-lock.mjs'
 import {
@@ -14,16 +10,6 @@ import {
 import { emitSessionEvent } from './agent-session-events.mjs'
 import { goalMetadataSummary } from './agent-goal-state.mjs'
 
-// Data-loss guard (candidate A): a session restored with only its tail holds
-// `messages.length === storedCount - unmaterializedPrefixCount`, and persisting
-// that array makes `messageStoragePlan` read it as a truncation and REPLACE
-// the stored rows — deleting the prefix. The transcript must be whole before
-// it is read here.
-//
-// The backfill itself lives in agent-session-lifecycle.mjs (it owns the
-// restore-time prefix bookkeeping), and that module already imports this one
-// for persistSession. To avoid a require cycle it is injected here once at
-// module load via configureTranscriptMaterializer.
 let materializeTranscript = null
 
 export function configureTranscriptMaterializer(fn) {
@@ -69,8 +55,6 @@ function sessionLastModifiedFromMessages(messages, fallback) {
   return new Date(resolvedFallbackMs).toISOString()
 }
 
-// Fields the agent does not own; a concurrent sidebar pin/archive update is the
-// only legitimate way these change between the agent's read and its CAS save.
 const SESSION_STORAGE_OWNED_STATE_FIELDS = ['pinnedAt', 'archivedAt']
 
 export function stripStorageOwnedStateFields(state) {
@@ -169,10 +153,6 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
       })
       if (!saved) return null
       session.persistedStateJson = canonicalStateJson(stripStorageOwnedStateFields(saved.state))
-      // F9 split bookkeeping: the savePair plan tells us exactly which
-      // representation was written, so the conflict-detection counters stay in
-      // sync with the stored rows (append/replace/body-only on split sessions,
-      // inline on small sessions).
       if (saved.state?.messageStorage === 'split') {
         session.persistedMessageStorage = 'split'
         session.persistedMessageCount = saved.messageCount ?? sessionData.messages?.length ?? 0
@@ -185,9 +165,6 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
       return { ...saved, metadata: mergedMetadata }
     } catch (error) {
       if (error?.errorCode === 'SESSION_TAIL_NEEDS_MATERIALIZE') {
-        // 存储层判定「这次写必须整表重写」，但内存里只有尾部。先把前缀读回来
-        // （物化），再以全量语义重试——绝不拿着尾部数组去 replace。物化失败
-        // 与守卫失败同口径：跳过这次持久化，下一次生命周期写入重试。
         try {
           if (!materializeTranscript) throw new Error('transcript materializer is not configured', { cause: error })
           await materializeTranscript(session)
@@ -197,7 +174,7 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
         }
         sessionData = { ...sessionData, messages: session.agent.state.messages }
         options = { ...options, messagesBaseSeq: 0 }
-        attempt -= 1 // 这次没算一次 CAS 冲突；给它完整的三次机会
+        attempt -= 1
         if (attempt < maxAttempts) continue
         return null
       }
@@ -207,13 +184,8 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
       if (!current) return null
       const previous = session.persistedStateJson
       const bodyUnchanged = previous !== null && canonicalStateJson(stripStorageOwnedStateFields(current.state)) === previous
-      // Split sessions keep messages out of the body, so the body comparison
-      // alone would miss concurrent message writes. Compare the stored rows
-      // (count + tail digest) against what this session last persisted.
       const messagesUnchanged = storedMessagesMatchLastPersist(session)
       if (bodyUnchanged && messagesUnchanged) {
-        // Only storage-owned fields changed — adopt the storage row as the new
-        // baseline and retry with the fresh revision.
         session.persistedStorageRevision = current.revision
         session.persistedStateVersion = current.stateVersion
         continue
@@ -235,19 +207,7 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
  */
 async function persistSessionUnlocked(session, options = {}, diagnostics = null) {
   const { sessionId, agent, scope, projectId, source, title, titleSource, createdAt, lastModified: storedLastModified, status, startedAt, finishedAt, model, modelRef, thinkingLevel, accessMode, yoloMode, contextCompaction } = session
-  // Data-loss guard (candidate A). Only the tail is in memory: writing it as a
-  // whole would delete the stored prefix. Two ways this persist is safe without
-  // materializing first:
-  //   1. the caller handed a complete array in `options.messages` (rollback,
-  //      compaction, goal marker edits) — its intent is explicit;
-  //   2. the session is tail-only AND the caller did not force a replace — the
-  //      storage plan appends only the rows beyond the stored count and the
-  //      prefix is reconciled by COUNT, never read (see `messageStoragePlan`).
-  // Anything else still materializes the transcript first: no exception.
   const tailOnly = pendingPrefixCount(session) > 0
-  // 尾部态能否直接追加，要先和库对账：内存末尾（`baseSeq + 内存条数`）必须
-  // ≥ 库里行数。库里更长（外部写过 / 并发改动）时内存那个「短」不是「没新增」，
-  // 盲目写会删掉库里多出来的行——这种情况必须先物化，走全量语义。
   let canAppendTail = tailOnly && options.forceMessagesReplace !== true && !(options.messages instanceof Array)
   if (canAppendTail) {
     const inMemory = Array.isArray(agent.state.messages) ? agent.state.messages.length : 0
@@ -259,23 +219,14 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
       if (!materializeTranscript) throw new Error('transcript materializer is not configured')
       await materializeTranscript(session)
     } catch (error) {
-      // Could not make the transcript whole (backfill AND full read failed).
-      // Writing the partial array would destroy the stored prefix, so this
-      // persist is skipped; the next lifecycle persist retries.
       logger.error(`Skipped persist for session ${sessionId}: the transcript prefix could not be materialized`, error, { sessionId })
       return null
     }
   }
   const messages = options.messages ?? agent.state.messages
-  // 尾部态追加时把内存数组的绝对起点交给存储层：它据此只追加新增行，并把
-  // 「内存末尾 vs 库里行数」对账，而不是拿长度猜截断。物化过或本来就是全量
-  // 时为 0，存储层走旧语义。
   const messagesBaseSeq = canAppendTail ? pendingPrefixCount(session) : 0
   const goalBody = options.goal === undefined ? session.goal || null : options.goal
 
-  // Empty sessions are cleaned up — except when a goal exists: a goal (and the
-  // card the user is interacting with) must survive even before any message is
-  // written.
   if (messages.length === 0 && !goalBody) {
     try {
       await deleteSessionState(sessionId, { expectedRevision: session.persistedStorageRevision })
@@ -314,11 +265,7 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
     contextCompaction: contextCompaction || undefined,
     idleRetention: session.idleRetention || undefined,
     stateVersion: Number.isFinite(session.stateVersion) ? session.stateVersion : 0,
-    // Goal mode lives in the same authoritative session record (CAS body), so
-    // it survives restart with the exact same conflict semantics as messages.
     goal: goalBody || undefined,
-    // Goal v2 event log. The projection above is authoritative for old readers;
-    // the event log is the strict source for v2 folds and audit.
     goalEvents: Array.isArray(session.goalEvents) && session.goalEvents.length
       ? session.goalEvents
       : undefined,
@@ -326,7 +273,6 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
   }
   session.lastModified = lastModified
 
-  // Calculate usage
   let usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }
   for (const msg of messages) {
     if (msg.role === 'assistant' && msg.usage) {
@@ -338,7 +284,6 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
     }
   }
 
-  // Generate preview from last assistant message
   let preview = ''
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i].role === 'assistant') {
@@ -382,12 +327,9 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
       usageBefore: contextCompaction.usageBefore,
     } : undefined,
     idleRetention: session.idleRetention || undefined,
-    // Compact goal projection for session lists and summaries; materializing
-    // every session body is unnecessary because the body stays authoritative.
     goal: goalMetadataSummary(goalBody),
   }
 
-  // Write body + metadata as one authoritative SQLite transaction.
   let persistedMetadata
   try {
     const replacement = session.pendingMessageReplacement
@@ -400,8 +342,6 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
     session.persistedStorageRevision = saved.revision
     session.persistedStateVersion = saved.stateVersion
     persistedMetadata = saved.metadata
-    // Hand the storage plan back to persistSession so the slow-persist warning
-    // can say *what* was written, not just how long it took.
     if (diagnostics) {
       diagnostics.messageStoragePlan = saved.messageStoragePlan ?? null
       diagnostics.messagePlanRows = saved.messagePlanRows ?? null
@@ -415,18 +355,11 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
   return persistedMetadata || metadata
 }
 
-// Persist slower than this (queue wait + encode + synchronous SQLite write)
-// is worth a warning: large sessions write big synchronous transactions that
-// stall the event loop and make every in-flight request (including /restore)
-// wait. The 200ms threshold surfaces the real-world distribution, not just
-// the extreme tail, so persist optimizations stay measurable.
 const SLOW_PERSIST_LOG_MS = 200
 
 // 内部共享导出（模块拆分临时暴露，随 persistence 块迁移后收回）
 export async function persistSession(session, options = {}) {
   const startedAt = performance.now()
-  // Serialize per session (per-row revision CAS guarantees correctness);
-  // cross-session persists run independently instead of piling onto one
   // global chain that also gates destroyAgent.
   const lockKey = `session:${session.sessionId}`
   const diagnostics = {}
@@ -439,8 +372,6 @@ export async function persistSession(session, options = {}) {
     logger.warn(`Session ${session.sessionId} persist took ${Math.round(durationMs)}ms (queue wait + write)`, {
       sessionId: session.sessionId,
       durationMs: Math.round(durationMs),
-      // In-memory message count: kept for continuity with the existing log
-      // consumers. It is NOT what the write cost — see messagePlanRows.
       messageCount: session.agent?.state?.messages?.length ?? 0,
       messageStoragePlan: diagnostics.messageStoragePlan ?? null,
       messagePlanRows: diagnostics.messagePlanRows ?? null,
@@ -454,19 +385,6 @@ export async function persistSessionState(session) {
   await flushSessionPersist(session)
 }
 
-/**
- * Coalesce fire-and-forget session persists during a run.
- *
- * persistSession() serializes the ENTIRE session (all messages) on every call,
- * and the agent event loop calls it on agent_start / each message_end / agent_end.
- * Within a single run these events fire many times (one per assistant turn +
- * tool result), so writing on each one makes cumulative disk I/O O(n^2) as a
- * conversation grows. These message_end call sites are fire-and-forget
- * (crash-recovery only), so we debounce them into at most one write per
- * PERSIST_DEBOUNCE_MS. Run boundaries (agent_end) and explicit persists cancel
- * the pending timer and write the current state immediately, so the final
- * state is always durable.
- */
 const PERSIST_DEBOUNCE_MS = 400
 
 export function scheduleSessionPersist(session) {

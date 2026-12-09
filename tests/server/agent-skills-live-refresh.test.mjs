@@ -3,13 +3,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 
-// Skills 开关的实时生效契约：会话在创建时快照 runtime 设置没有错——运行中的
-// 一轮需要一致的视图——错的是快照曾经永不更新，导致设置页开关之后，活跃会话
-// 的 activate_skill 枚举与 <available_skills> 目录停在创建时刻。现在每个轮界
-// （runPrompt / continueSession / goal 轮）都会用 refreshSessionRuntime 对账。
-//
-// `quickforge-api` 是强制启用的（skills.mjs 的 requiredGlobalSkillNames）：它不在这份
-// 对账里——名单怎么变它都在，所以下面凡是断言「完整枚举值」的地方都要把它算进去。
 const REQUIRED = ['quickforge-api']
 const withRequired = (...names) => [...names, ...REQUIRED]
 
@@ -52,9 +45,6 @@ afterEach(async () => {
       // session already gone
     }
   }
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-  // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-  // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -78,7 +68,6 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       model: { provider: 'mock', id: 'mock-model' },
       systemPrompt: '',
     })
-    // 名单是空的，枚举里只有强制的那个。
     expect(activateEnum(session)).toEqual(REQUIRED)
 
     await atomicProjectConfigUpdate((cfg) => {
@@ -89,7 +78,6 @@ describe('skill selection changes reach a live session at the turn boundary', ()
 
     expect(activateEnum(session)).toEqual(withRequired('alpha-live'))
     expect(session.agent.state.tools.some((tool) => tool.name === 'read_skill_resource')).toBe(true)
-    // 会话上记的仍是配置里的名单，强制并入发生在「按名单取技能」那一步，不写回名单。
     expect(session.globalSkillNames).toEqual(['alpha-live'])
   })
 
@@ -110,7 +98,6 @@ describe('skill selection changes reach a live session at the turn boundary', ()
     })
     expect(activateEnum(session)).toEqual(withRequired('alpha-live'))
 
-    // Nothing changed: the reconciliation must not rebuild the tool set.
     const toolsBefore = session.agent.state.tools
     await refreshSessionRuntime(session)
     expect(session.agent.state.tools).toBe(toolsBefore)
@@ -120,7 +107,6 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       return cfg
     })
     await refreshSessionRuntime(session)
-    // 取消勾选生效；强制的那个留下。
     expect(activateEnum(session)).toEqual(REQUIRED)
     expect(session.globalSkillNames).toEqual([])
   })
@@ -135,12 +121,10 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       cfg.globalSkills = []
       return cfg
     })
-    // No explicit systemPrompt: the session owns a managed prompt.
     const session = await createAgent('skills-live-prompt', {
       scope: 'global',
       model: { provider: 'mock', id: 'mock-model' },
     })
-    // 名单为空时目录里仍有强制的那个——所以 <available_skills> 一定在，<continuity> 也是。
     expect(session.agent.state.systemPrompt).toContain('<available_skills>')
     expect(session.agent.state.systemPrompt).toContain('<name>quickforge-api</name>')
     expect(session.agent.state.systemPrompt).toContain('<continuity>')
@@ -172,8 +156,6 @@ describe('skill selection changes reach a live session at the turn boundary', ()
       model: { provider: 'mock', id: 'mock-model' },
       systemPrompt: '',
     })
-    // Baseline before the selection change: enabled plugins contribute skills
-    // to project sessions unconditionally, so the enum may be non-empty here.
     const baseline = activateEnum(session) ?? []
     expect(baseline).not.toContain('proj-live')
 

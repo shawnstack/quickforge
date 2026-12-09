@@ -6,26 +6,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { MessageEditor } from '../../src/components/chat/surface/MessageEditor'
 import { createComposerStore } from '../../src/components/chat/surface/composer-store'
 
-/**
- * Composer typing must not re-render the chat surface.
- *
- * The reported symptom was "typing gets laggy once the conversation has many
- * turns". The cause was ownership, not a slow component: the composer text lived
- * in `ChatSurface`'s top-level `useState`, so every keystroke re-rendered the
- * whole surface — including `TodoWriteSummary`'s backwards scan over every
- * message. That scan scales with conversation length, which is why only long
- * chats felt slow.
- *
- * The fix moves text/attachments into an external store
- * (`composer-store.ts`) subscribed only by the composer leaves. These cases
- * assert the invariant that keeps the regression from coming back:
- * - a keystroke notifies ONLY text subscribers (attachment subscribers stay
- *   untouched, so the tile list does not re-render);
- * - `MessageEditor` itself does not re-render on a keystroke — only the
- *   textarea leaf and the action button re-render;
- * - the store keeps snapshot identities stable (`Object.is`), which
- *   `useSyncExternalStore` requires to bail out.
- */
 describe('composer store isolation', () => {
   it('notifies text subscribers only when the text changes', () => {
     const store = createComposerStore()
@@ -58,8 +38,6 @@ describe('composer store isolation', () => {
     const textListener = vi.fn()
     store.subscribeText(textListener)
 
-    // `useSyncExternalStore` compares the snapshot with `Object.is`; a setter
-    // that notified on an unchanged value would re-render the leaf pointlessly.
     store.setText('same')
 
     expect(textListener).not.toHaveBeenCalled()
@@ -67,7 +45,6 @@ describe('composer store isolation', () => {
 
     const list = store.getAttachments()
     store.setAttachments(list)
-    // The getter hands out the same reference until a write replaces it.
     expect(store.getAttachments()).toBe(list)
   })
 
@@ -78,9 +55,6 @@ describe('composer store isolation', () => {
     const root: Root = createRoot(container)
     const store = createComposerStore()
 
-    // A prop that never changes: if `MessageEditor` re-rendered, React would
-    // re-invoke it and rebuild this element, so the rendered node identity is the
-    // observable proxy for "the component tree above the leaves did not re-run".
     try {
       act(() => {
         root.render(createElement(MessageEditor, { store, currentModel: undefined }))
@@ -92,8 +66,6 @@ describe('composer store isolation', () => {
 
       act(() => store.setText('typed'))
 
-      // Same nodes: only the textarea (and the action button) subscribed, so the
-      // wrapper/card were never re-created.
       expect(container.querySelector('.qf-message-editor')).toBe(editorRoot)
       expect(container.querySelector('.qf-message-editor > div')).toBe(card)
       expect(container.querySelector('textarea')).toBe(textarea)
@@ -120,8 +92,6 @@ describe('composer store isolation', () => {
 
       act(() => store.setText('hello'))
 
-      // The button subscribes to the text slice for `canSend`, so it stays in
-      // sync even though the composer card never re-rendered.
       expect(send()!.disabled).toBe(false)
     } finally {
       act(() => root.unmount())

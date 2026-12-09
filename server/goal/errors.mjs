@@ -1,10 +1,3 @@
-/**
- * Stable Goal v2 errors.
- *
- * The HTTP route, the model tools and the tests all rely on `code`; `message`
- * stays human-readable and may be localized by the caller.
- */
-
 export const GOAL_ERROR_CODES = Object.freeze({
   NOT_FOUND: 'GOAL_NOT_FOUND',
   ALREADY_EXISTS: 'GOAL_ALREADY_EXISTS',

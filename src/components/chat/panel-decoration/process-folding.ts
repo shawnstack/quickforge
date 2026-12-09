@@ -22,7 +22,6 @@ type GroupedProcessNode = {
   node: HTMLElement
   sourceAssistant: AssistantMessageElement
   sourceParent: HTMLElement | null
-  /** 折走瞬间的下一个兄弟。还原时若它前面又插入了节点，改用那个更新的兄弟。 */
   sourceNextSibling: ChildNode | null
 }
 
@@ -43,8 +42,6 @@ const MESSAGE_LIST_SCOPE_SELECTOR = 'message-list, .qf-message-list'
 
 /** Dual kind check: legacy elements (tag names) and the React chat surface (qf-* classes). */
 function isProcessNodeKind(node: Node, kind: 'tool-message' | 'thinking-block' | 'markdown-block' | 'assistant-message' | 'user-message'): boolean {
-  // 结构检查而非 instanceof HTMLElement：node 测试环境无 HTMLElement 全局，
-  // 且 fake 节点也非其实例；文本/注释节点没有 tagName，天然被排除。
   const element = node as Partial<HTMLElement> | null
   if (!element || typeof element.tagName !== 'string') return false
   if (element.tagName.toLowerCase() === kind) return true
@@ -65,11 +62,6 @@ const FILE_EDIT_TOOL_NAMES = new Set(['edit_file', 'write_file'])
 const processExpandedStates = new WeakMap<HTMLElement, Map<string, boolean>>()
 const processScopeIds = new WeakMap<HTMLElement, number>()
 const groupedProcessNodeSequences = new WeakMap<ProcessGroupElement, GroupedProcessNode[]>()
-/**
- * Folding moves process nodes under the group's anchor assistant.  Keep the
- * rendered source separately so code which runs after the move never treats
- * that host as the node's owner.
- */
 const processNodeOwners = new WeakMap<HTMLElement, AssistantMessageElement>()
 const processThinkingSources = new WeakMap<HTMLElement, { assistant: AssistantMessageElement; index: number }>()
 let nextProcessScopeId = 1
@@ -225,12 +217,7 @@ function toolNameFromMessage(toolMessage: ToolMessageElement) {
 
 export function isProcessToolsGroupMember(toolName: string, result?: unknown) {
   const details = isRecord(result) && isRecord(result.details) ? result.details : undefined
-  // Top-level interactive cards stay outside the folded process timeline:
-  // subagent opens the Inspector and workflow owns its own two-level
-  // expand/collapse UI (outer card + step rows).
   if (toolName === 'run_subagent' || toolName === 'run_workflow') return false
-  // 运行中的后台命令保持独立运行态（shared.tsx status 同款判定）；退出终态（running: false）
-  // 可折回过程组，与服务端 finish 写入的 running: false 终态 details 一致。
   if (toolName === 'run_command' && details?.background === true && details?.running !== false) return false
   return true
 }
@@ -368,9 +355,7 @@ type ProcessThinkingChild = {
   quickforgeIcon?: boolean
   markedChevron?: boolean
   markedLabel?: boolean
-  /** 子节点自身就是 chevron 的 <svg>：React `ThinkingBlock` 的 header 子级是 [svg, span]。 */
   selfSvg?: boolean
-  /** 子节点内部含 chevron 的 <svg>：旧 thinking-block 自定义元素把 svg 包在 span 里。 */
   hasSvg?: boolean
   rotated?: boolean
 }
@@ -390,22 +375,13 @@ export function processThinkingChildIndexes(children: ProcessThinkingChild[]) {
   }
 }
 
-/** 尾行提示的展示行长度上限：跑马灯按它测量滚动距离，超长行截断（按码点，不劈代理对）。 */
 const PROCESS_THINKING_HINT_MAX_CHARS = 500
-/** 同一行内文本增长的写入节流窗口：窗口内零 DOM 写；行切换 / 可见性变化立即写不受节流。 */
 const PROCESS_THINKING_HINT_THROTTLE_MS = 300
 const PROCESS_THINKING_HINT_CLASS = 'quickforge-process-thinking-hint'
 const PROCESS_THINKING_HINT_VISIBLE_CLASS = 'quickforge-process-thinking-hint-visible'
 const PROCESS_THINKING_HINT_IN_CLASS = 'quickforge-process-thinking-hint-in'
-/**
- * 尾行提示的「本次变异意图」标记（marquee 元素的 `roll` attribute，先于 `text` 写入、
- * 由随后的一次 text 同步消费）：行切换 = 整行滚入，同一行内增长 = 就地更新文本。
- * 后者必须不整行滚入——否则旧文上滚出与新文下滚入两个视图同时可见，而同一行的
- * 新旧文本只差几个字，观感就是同一句话上下重复显示两次。
- */
 const PROCESS_THINKING_HINT_ROLL_ATTRIBUTE = 'roll'
 
-/** 尾行提示的逐元素同步状态：当前展示行的身份（段行号）与上次实际写入的时间戳。 */
 type ProcessThinkingHintState = {
   lineIndex: number
   lastWriteAt: number
@@ -508,22 +484,17 @@ function syncProcessThinkingHint(header: HTMLElement, thinkingBlock: HTMLElement
   const runningChanged = hint.getAttribute('running') !== String(visible)
   const textChanged = previousText !== text
   const visibleChanged = visible !== wasVisible
-  // 行切换判定用行身份（段行号）而非文本差异：同一行内增长不重触发淡入。
   const lineSwitched = visible && wasVisible && previousText !== '' && previousLineIndex !== lineIndex
-  // 同一行内增长按时间窗节流：窗口内直接跳过（零 DOM 写），窗口过后放行一次 text 更新。
   if (visible && wasVisible && !lineSwitched && textChanged
     && now - lastWriteAt < PROCESS_THINKING_HINT_THROTTLE_MS) return
 
   if (runningChanged) hint.setAttribute('running', String(visible))
   if (textChanged) {
-    // 意图标记必须每次随 text 一起写（元素消费后即复位）：值是 'true'/'false' 而不是
-    // 「需要时才写」——残留/复用的标记会把行切换误判成就地更新（反之亦然）。
     hint.setAttribute(PROCESS_THINKING_HINT_ROLL_ATTRIBUTE, lineSwitched ? 'true' : 'false')
     hint.setAttribute('text', text)
   }
   if (visibleChanged) hint.classList.toggle(PROCESS_THINKING_HINT_VISIBLE_CLASS, visible)
   if (lineSwitched) {
-    // 行切换：移除→读一次布局使样式失效→重加，重触发进入动画（keyframes 见 src/styles/chat/process-timeline.css）。
     hint.classList.remove(PROCESS_THINKING_HINT_IN_CLASS)
     void (hint as HTMLElement & { offsetWidth?: number }).offsetWidth
     hint.classList.add(PROCESS_THINKING_HINT_IN_CLASS)
@@ -546,11 +517,6 @@ export function decorateProcessThinkingBlocks(group: ProcessGroupElement) {
     const header = thinkingBlock.querySelector<HTMLElement>(':scope > .thinking-block > .thinking-header, :scope.qf-thinking-block > .thinking-header')
     if (!header) return
 
-    // header.children 只含元素子级，这里不能用 `instanceof HTMLElement` 过滤：React
-    // `ThinkingBlock` 的 chevron 就是 <svg> 本体，而 SVGElement 不是 HTMLElement，
-    // 被过滤掉后 `querySelector('svg')` 也匹配不到自身，chevron 永远识别不到，
-    // 接管提前 return —— header 拿不到 quickforge-process-thinking-header（历史上叠加
-    // 面板级 display:none 就把整块思考永久隐藏）。
     const children = Array.from(header.children) as Array<HTMLElement | SVGElement>
     const { chevronIndex, labelIndex, chevronExpanded } = processThinkingChildIndexes(children.map((child) => ({
       quickforgeIcon: child.dataset.quickforgeThinkingRole === 'icon' || child.classList.contains('quickforge-process-thinking-icon'),
@@ -570,25 +536,8 @@ export function decorateProcessThinkingBlocks(group: ProcessGroupElement) {
     ))
     let hint = children.find((child) => child.dataset.quickforgeThinkingRole === 'hint')
 
-    /*
-     * 最小写路径（接管契约见上，勿破坏）：流式期间本函数每帧重跑，而 React 会在
-     * `isStreaming` 翻转（思考段结束/开始）等时机整体重写 chevron / label 的 class
-     * 属性（思考 shimmer、rotate-90）——此时四个槽位与子级顺序其实都已经正确。
-     * 旧实现对此无条件重写 `label.textContent`（销毁重建文本节点）并
-     * `prepend` / `append` 重排 header 子级（移动节点＝重启其 CSS 动画，例如第四槽位
-     * hint 的淡入与跑马灯滚入），于是「思考过程结束」那一帧整行抖一下；无条件重排也
-     * 与点击事件派发竞态（点击“思考过程”文字无法展开；同问题的先例见
-     * shouldToggleProcessSummary 的 pointerdown 优先策略）。
-     * 因此下面每一项都按需写：属性 / 文案只在值不同时写，子级重排只在顺序真的不对时
-     * 执行。已接管且 React 未插手的帧保持零 DOM 写（流式每帧重跑的幂等短路）。
-     * 结尾统一跑 syncProcessThinkingHint：提示文本在流式期间随最新非空段变化（同一
-     * 行内增长另有 ~300ms 节流窗口），其写入自身幂等（帧内容未变零 DOM 写）。
-     */
     if (chevron.dataset.quickforgeThinkingRole !== 'chevron') chevron.dataset.quickforgeThinkingRole = 'chevron'
     if (label.dataset.quickforgeThinkingRole !== 'label') label.dataset.quickforgeThinkingRole = 'label'
-    // SVGElement.className 是只读的 SVGAnimatedString（严格模式下赋值直接抛错），
-    // 接管必须写 class 属性：两种形态（span 包裹 / svg 本体）都适用。React 重写的
-    // rotate-90 由 chevronExpanded 折进 expanded 类（视觉等价，见 processThinkingChildIndexes）。
     const chevronClass = `quickforge-process-thinking-chevron${chevronExpanded ? ' quickforge-process-thinking-chevron-expanded' : ''}`
     if (chevron.getAttribute('class') !== chevronClass) chevron.setAttribute('class', chevronClass)
     if (label.getAttribute('class') !== 'quickforge-process-thinking-label') {
@@ -608,8 +557,6 @@ export function decorateProcessThinkingBlocks(group: ProcessGroupElement) {
     }
 
     if (!hint) {
-      // 第四槽位（尾行提示）：quickforge-tool-marquee 自定义元素（shared.tsx 注册，
-      // attribute 传参驱动），溢出滚动与行切换滚入由其内部 ToolMarqueeController 接管。
       hint = document.createElement('quickforge-tool-marquee')
       hint.dataset.quickforgeThinkingRole = 'hint'
       hint.setAttribute('aria-hidden', 'true')
@@ -698,14 +645,6 @@ export function processGroupDefaultExpanded(isAgentStreaming: boolean) {
   return isAgentStreaming
 }
 
-/**
- * 内层阶段（「已执行 N 个工具调用」stage）的默认展开值：**固定展开**。
- *
- * 该值曾经是设置项 `tool-display-settings.expandProcessStageByDefault`（默认 true），
- * 现已固化为渲染常量——展开过程组后每条工具调用直接可见，设置页不再提供开关。
- * 用户手动开合仍按回合记忆（saved state，见 `resolveProcessExpandedState`），
- * 手动收起不会被这里的默认值翻回。
- */
 export const PROCESS_STAGE_DEFAULT_EXPANDED = true
 
 export function processStageStateKey(processKey: string, index: number) {
@@ -730,8 +669,6 @@ function updateProcessStageGroups(
     const stageBodyId = `quickforge-${stageKey.replace(/[^a-z0-9_-]+/gi, '-')}`
     const previousStageKey = stage.dataset.quickforgeProcessKey
     stage.dataset.quickforgeProcessKey = stageKey
-    // stage 默认值固定展开（PROCESS_STAGE_DEFAULT_EXPANDED）；saved state（用户手动开合）
-    // 与增量 key 命中仍优先，所以手动收起不会被翻回。
     const expanded = resolveProcessExpandedState(
       getProcessExpandedStates(panel).get(stageKey),
       previousStageKey === stageKey,
@@ -743,11 +680,6 @@ function updateProcessStageGroups(
     const label = processStageLabel(summarizeProcessStageTools(
       stageBody.querySelectorAll<ToolMessageElement>('tool-message, .qf-tool-message'),
     ), stageStreaming)
-    // Assign only on change: `textContent =` replaces the text node even for
-    // an identical string, and this runs every decorate pass while streaming —
-    // the rebuild-free update path must stay a zero-DOM-write frame when the
-    // label did not change (same minimal-write precedent as the thinking
-    // header adoption path).
     if (stageLabel.textContent !== label) stageLabel.textContent = label
     stageBody.id = stageBodyId
     stageSummary.setAttribute('aria-controls', stageBodyId)
@@ -761,8 +693,6 @@ function updateProcessStageGroups(
       rememberProcessExpandedState(panel, stageKey, nextExpanded)
       stageSummary.setAttribute('aria-expanded', String(nextExpanded))
       stageSummary.setAttribute('aria-label', `${stageLabel.textContent} · ${nextExpanded ? t('collapseProcess') : t('expandProcess')}`)
-      // 手动开合 stage = 阅读意图：通知滚动层解除贴底跟随（READING_INTENT_EVENT，
-      // 见 scroll-sync），否则展开内容在下一帧就被跟随滚动拉出视口。
       emitReadingIntent(stageSummary)
     }
   })
@@ -809,7 +739,6 @@ function updateProcessGroup(
     rememberProcessExpandedState(panel, processKey, nextExpanded)
     summary.setAttribute('aria-expanded', String(nextExpanded))
     summary.setAttribute('aria-label', `${nextLabel} · ${nextExpanded ? t('collapseProcess') : t('expandProcess')}`)
-    // 与 stage 开合同理：阅读意图 → 解除贴底跟随（READING_INTENT_EVENT）。
     emitReadingIntent(summary)
   }
   summary.onpointerdown = (event) => {
@@ -932,17 +861,9 @@ function collectProcessTimeline(assistants: AssistantMessageElement[]) {
 
   const thinkingIndexes = new Map<AssistantMessageElement, number>()
   const thinkingIndexByNode = new Map<HTMLElement, number>()
-  // Re-collect can see an already moved node below the anchor assistant before
-  // it sees newly rendered nodes in the source assistant.  Existing source
-  // indexes therefore seed the suffix; when React rendered a full replacement,
-  // the direct nodes fill the complete non-empty thinking sequence from zero.
   assistants.forEach((assistant) => {
     const thinkingNodes = Array.from(assistant.querySelectorAll<HTMLElement>('thinking-block, .qf-thinking-block'))
     const directNodes = thinkingNodes.filter((node) => !previousByNode.has(node))
-    // 跨 assistant 折叠后，本 assistant 渲染的思考节点已不在其子树内（被搬进其它
-    // assistant 的组），但它们的既有序号同样属于本 assistant 的序号序列——必须一起
-    // 参与 seed，否则新渲染的节点会从 0 重新编号并与旧节点序号冲突（尾行提示会取到
-    // 别的思考段，替换判定也会误判）。
     const foldedElsewhere = Array.from(previousByNode.values())
       .filter((item) => item.sourceAssistant === assistant && isProcessNodeKind(item.node, 'thinking-block'))
       .map((item) => item.node)
@@ -965,10 +886,6 @@ function collectProcessTimeline(assistants: AssistantMessageElement[]) {
     Array.from(renderedAssistant.querySelectorAll<HTMLElement>(PROCESS_DETAIL_NODE_SELECTOR))
       .filter((node) => {
         const owner = sourceAssistantForNode(node, renderedAssistant)
-        // A node moved into another assistant remains visible below the host;
-        // collect it once, under the assistant that originally rendered it.
-        // Nested details (thinking markdown rendered inside a thinking block)
-        // are never fold units — see isFoldableProcessTimelineNode.
         return isFoldableProcessTimelineNode(node, previousByNode.has(node) || owner === renderedAssistant)
       })
       .map((node) => {
@@ -1114,12 +1031,6 @@ function restoreGroupedProcessNode(item: GroupedProcessNode, group: ProcessGroup
   setProcessFlag(node, PROCESS_FINAL_SUMMARY_ATTR, false)
 
   if (sourceParent?.isConnected) {
-    // 折走时的 nextSibling 只在它仍紧挨着「被折走的位置」时才准。React 之后把工具行
-    // 插到这个兄弟前面时，旧锚点仍是容器子节点，但已经不是思考块原来的下一个兄弟；
-    // 按它 insertBefore 会把思考块放到工具后面。此时改插到该兄弟前面最新的那个节点前，
-    // 思考块回到后出现的内容之前。锚点整个失效（含原本就是容器末尾）时，过程组若还在
-    // 这个容器里就占着被折走的位置，插到组前；组不在本容器则追加到末尾，避免把后出现
-    // 的节点插到本容器先出现的节点前面。逆序还原保持同一锚点上的源序。
     const anchor = restoreInsertionAnchor(sourceParent, sourceNextSibling)
       ?? (group.parentNode === sourceParent ? group : null)
     if (anchor) sourceParent.insertBefore(node, anchor)
@@ -1149,9 +1060,6 @@ function groupedProcessNodeHasCurrentReplacement(item: GroupedProcessNode) {
     const source = processThinkingSources.get(item.node)
     if (!source) return false
     const thinkingNodes = currentNodes.filter((node) => isProcessNodeKind(node, 'thinking-block'))
-    // A source assistant can legitimately have no direct thinking node while
-    // its old node is folded under another assistant.  Only the same source
-    // index constitutes React replacing that node.
     return thinkingNodes[source.index] !== undefined && thinkingNodes[source.index] !== item.node
   }
   return currentNodes.some((node) => {
@@ -1189,11 +1097,8 @@ function restoreProcessTurn(assistants: AssistantMessageElement[], discardStaleS
 }
 
 export type ProcessGroupReleaseStats = {
-  /** Groups dissolved by this pass. */
   groups: number
-  /** Moved nodes handed back to the position React rendered them in. */
   restored: number
-  /** Moved nodes dropped because React already replaced or unmounted them. */
   dropped: number
 }
 
@@ -1266,8 +1171,6 @@ export function shouldRestoreGroupedProcessNode(nodeConnected: boolean, nodeInsi
 function releaseGroupedProcessNode(item: GroupedProcessNode, group: ProcessGroupElement) {
   const connected = item.node.isConnected === true
   if (!shouldRestoreGroupedProcessNode(connected, connected && group.contains(item.node))) {
-    // Only drop the folding flag so CSS cannot keep hiding a node the group no
-    // longer owns; the node itself is never moved or removed here.
     if (connected) setProcessFlag(item.node, PROCESS_FOLDED_ATTR, false)
     return false
   }
@@ -1335,9 +1238,6 @@ function populateProcessGroup(group: ProcessGroupElement, items: GroupedProcessN
     items,
     (item) => isProcessNodeKind(item.node, 'markdown-block'),
   )
-  // 结构恒定：stage 默认展开已固化为常量，流式思考行不再从 stage 里拎出来（旧的
-  // detachStreamingThinking 分支只在设置可关闭 stage 默认展开时才需要）。每段含工具行
-  // 就聚合成一个 stage，其余直挂组 body。
   for (const section of sections) {
     if (section.kind === 'detail' || !processSectionNeedsStage(section.items)) {
       populateProcessContainer(body, section.items)
@@ -1401,9 +1301,6 @@ function appendProcessToolSuffix(group: ProcessGroupElement, currentNodes: Group
   if (!nodesStillOwned) return false
 
   const tail = previous[previous.length - 1].node
-  // 工具行挂在 stage-body 的动画壳层 inner 里的 step 中（见 ensureProcessBodyInner）：
-  // 校验链 tail → step → stage-inner → stage → group 与「step 的最后一个子节点是 tail」
-  // 一起，保证增量只 append 新行、已有行不被搬动（防闪烁关键路径）。
   const step = tail.parentElement
   const stageInner = step?.parentElement
   if (
@@ -1515,12 +1412,7 @@ function decorateProcessTurn(panel: HTMLElement, assistants: AssistantMessageEle
   const finalSummaryMarkdown = canFoldMarkdown
     ? findFinalSummaryMarkdown(finalSummaryTarget, isAgentStreaming)
     : null
-  // 时间线只收集一次：指纹与可折叠项都从它推导。旧实现各调一次
-  // `collectProcessTimeline`，同一 turn 的每个 assistant 因此白扫两轮 DOM
-  //（thinking + detail 各一次 querySelectorAll），而这两次之间没有任何 DOM 变更。
   const processItems = collectProcessTimeline(assistants)
-  // 指纹在终答判定之后计算并排除终答 markdown：它不参与折叠，首次出现（思考过程
-  // 结束、正文开始输出）不该被当成结构变化触发整组重建（见 processTurnFingerprint）。
   const fingerprint = processTurnFingerprintFromItems(processItems, assistants, finalSummaryMarkdown)
   const finalSummaryChanged = !isAgentStreaming && canFoldMarkdown && (
     !finalSummaryMarkdown
@@ -1529,9 +1421,6 @@ function decorateProcessTurn(panel: HTMLElement, assistants: AssistantMessageEle
   const currentNodes = collectFoldableProcessNodesFromItems(processItems, finalSummaryMarkdown, canFoldMarkdown)
   const nodeSequenceCurrent = !existingGroup
     || processNodeSequenceIsCurrent(groupedProcessNodeSequences.get(existingGroup), currentNodes)
-  // React releases folded thinking back into the message row while the folded
-  // attribute stays. The fingerprint still matches, but CSS hides the block
-  // outside the process group, so this state must rebuild instead of skip.
   const foldedNodeEscapedGroup = currentNodes.some(({ node }) => (
     node.getAttribute(PROCESS_FOLDED_ATTR) === 'true'
     && node.closest(PROCESS_GROUP_SELECTOR) !== existingGroup
@@ -1546,8 +1435,6 @@ function decorateProcessTurn(panel: HTMLElement, assistants: AssistantMessageEle
       nodeSequenceCurrent,
     )
   if (updateMode === 'skip' && !finalSummaryChanged) {
-    // skip 只跳过组重建；空源标记是行级可见性维护，终答后到达时必须重算
-    //（流式期间 text 未出现时打的 empty 不能残留，否则整行连同终答被隐藏）。
     updateEmptyProcessSources(assistants)
     return
   }
@@ -1565,8 +1452,6 @@ function decorateProcessTurn(panel: HTMLElement, assistants: AssistantMessageEle
     return
   }
 
-  // 结构变化但组仍存活时优先增量收尾：只搬新增行，已有行原地不动（避免重启其
-  // 正在运行的 CSS keyframes）。非纯后缀追加的结构变化由下方全量重建兜底。
   if (existingGroup && appendProcessToolSuffix(existingGroup, currentNodes)) {
     existingGroup.dataset.quickforgeProcessFp = fingerprint
     updateProcessGroup(panel, processKey, assistants, existingGroup, isAgentStreaming)
@@ -1595,7 +1480,6 @@ function decorateProcessTurn(panel: HTMLElement, assistants: AssistantMessageEle
   updateProcessGroup(panel, processKey, assistants, group, isAgentStreaming)
   updateEmptyProcessSources(assistants)
 }
-
 
 /** 折叠节点在其来源 assistant `message.content` 里的源序号；对不上时保持收集顺序。 */
 function contentPartIndex(node: HTMLElement, assistant: AssistantMessageElement) {
@@ -1667,10 +1551,6 @@ export function decorateProcessBlocks(
   const lastMessage = orderedMessages[orderedMessages.length - 1]
   const isLastMessageAssistant = isProcessNodeKind(lastMessage, 'assistant-message')
 
-  // Turn grouping in a single pass. This runs on every decoration pass (each
-  // streaming commit), and the previous form assigned a fresh array per turn
-  // transition even for empty runs; keeping one reused array plus a `flush`
-  // closure avoids that churn without changing the produced grouping.
   const turns: AssistantMessageElement[][] = []
   let currentAssistants: AssistantMessageElement[] = []
   const flushTurn = () => {
@@ -1689,8 +1569,6 @@ export function decorateProcessBlocks(
 
   turns.forEach((assistants, index) => {
     const isActiveTurn = isAgentStreaming && isLastMessageAssistant && index === turns.length - 1
-    // Only the live turn must keep reconciling; every other turn — streaming
-    // historical or fully static — skips when its fingerprint still matches.
     decorateProcessTurn(panel, assistants, isActiveTurn, index, !isActiveTurn)
   })
 }

@@ -1,14 +1,9 @@
-/* 对话区 icon-only 紧凑模式：对话区被左右侧栏拖宽挤压变窄时（视口宽度不变，
-   @media 视口查询覆盖不到该场景），ChatPanelHost.tsx 用 ResizeObserver 监听宿主
-   内容宽度——<640px 挂 quickforge-chat-compact、≥672px 释放（32px 滞回防拖动
-   抖动）。本段复用移动端 icon-only 形态：带文字控件收成 2rem 只留 icon。 */
 .quickforge-chat-panel-host.quickforge-chat-compact .quickforge-composer .quickforge-agent-access-inline {
   width: 2rem;
   gap: 0;
   padding-inline: 0 !important;
 }
 
-/* icon-only 形态仍保持左右分组，右侧控件组内部连续排列，发送按钮保持右缘 */
 .quickforge-chat-panel-host.quickforge-chat-compact .quickforge-composer > div:first-child > .px-2.pb-2 {
   justify-content: space-between !important;
 }
@@ -22,7 +17,6 @@
   margin-left: auto;
 }
 
-/* Context ring keeps a 32px control slot in compact mode; the ring itself stays 14px and centered. */
 .quickforge-chat-panel-host.quickforge-chat-compact .quickforge-composer .quickforge-context-usage-slot {
   display: inline-flex;
   width: 2rem;
@@ -134,4 +128,3 @@
   outline: 2px solid color-mix(in oklab, var(--foreground) 36%, transparent);
   outline-offset: 2px;
 }
-

@@ -58,7 +58,6 @@ describe('ServerAgent event boundary', () => {
     agent.subscribe(first)
     send({ type: 'future_event' })
     expect(calls.slice(-2)).toEqual(['second', 'first'])
-    // Like Set.delete(listener), an old unsubscribe removes a re-subscription.
     offFirst()
     offSecond()
     send({ type: 'future_event' })

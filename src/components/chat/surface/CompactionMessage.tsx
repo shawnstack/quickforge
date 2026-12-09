@@ -11,7 +11,6 @@ import type { AgentMessage } from './ChatTypes'
  */
 export function CompactionMessage({ message, mergedIntoLater = false }: {
   message: AgentMessage
-  /** 之后还有一次压缩，这条的摘要已并入后续版本。 */
   mergedIntoLater?: boolean
 }) {
   const details = compactionDetailsOf(message)

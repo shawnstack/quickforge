@@ -13,17 +13,6 @@ import {
 } from '../tools/memory-notes.mjs'
 import { CURATOR_SYSTEM_PROMPT, buildCuratorUserPrompt } from './prompt.mjs'
 
-/**
- * One curator turn: a real agent, given one session and the memory folders.
- *
- * This deliberately does not go through `AgentManager`. The manager exists for
- * conversations a human is watching: it persists sessions, generates titles, and
- * asks for approval on writes. A background curator needs the opposite of all
- * three, so it builds a bare `Agent` with `beforeToolCall`. The tools are the four
- * memory tools and nothing else — with no shell, "it can only touch the two
- * folders" is enforced by the tool list rather than by a prompt asking nicely.
- */
-
 export const CURATOR_MAX_TOOL_CALLS = 60
 export const CURATOR_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -128,8 +117,6 @@ export function createCuratorToolGuard({ maxToolCalls = CURATOR_MAX_TOOL_CALLS }
         state.blocked.push({ tool: toolName, reason: 'over_budget' })
         return { block: true, reason: `Tool-call budget of ${maxToolCalls} exhausted for this session.` }
       }
-      // No approval prompt: nobody is awake at 03:00, and the tools cannot reach
-      // anything except the two memory folders.
       return undefined
     },
   }

@@ -11,16 +11,9 @@ import {
 } from '../../src/components/chat/slash-invocation-chip'
 import { appCss } from '../helpers/app-css'
 
-// Deterministic t stub — slash-invocation-chip only needs t() for the chip aria-label.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
-
-// ---------------------------------------------------------------------------
-// Minimal fake DOM (node environment, no jsdom — same conventions as
-// command-suggestions.test.ts). Only the surface used by the chip controller:
-// classList, style, dataset, closest, listeners, dispatchEvent, tree helpers.
-// ---------------------------------------------------------------------------
 
 type FakeEvent = { type?: string; preventDefault?: () => void }
 
@@ -182,10 +175,6 @@ const fire = (node: FakeNode, type: string, payload: Record<string, unknown> = {
   for (const handler of [...(node.listeners[type] ?? [])]) handler({ type, ...payload })
 }
 
-// ---------------------------------------------------------------------------
-// TestEnv
-// ---------------------------------------------------------------------------
-
 type DocumentStub = {
   createElement: typeof createFakeElement
   createTextNode: (text: string) => FakeNode
@@ -321,7 +310,6 @@ describe('slash invocation prefix parsing (pure logic)', () => {
       name: 'skill-creator',
       cmd: '/skill skill-creator',
     })
-    // Multiple spaces between kind and name are tolerated.
     expect(parseSlashInvocationPrefix('/agent  explore  task')).toEqual({
       kind: 'agent',
       name: 'explore',
@@ -350,7 +338,6 @@ describe('slash invocation prefix parsing (pure logic)', () => {
     expect(slashInvocationPrefixMatches('/agent explore task', '/agent explore')).toBe(true)
     expect(slashInvocationPrefixMatches('/agent explore', '/agent explore')).toBe(true)
     expect(slashInvocationPrefixMatches('/AGENT EXPLORE task', '/agent explore')).toBe(true)
-    // A longer name sharing the prefix must invalidate the chip (no mid-name engage).
     expect(slashInvocationPrefixMatches('/agent explore-deep task', '/agent explore')).toBe(false)
     expect(slashInvocationPrefixMatches('/agentexplore', '/agent explore')).toBe(false)
     expect(slashInvocationPrefixMatches('plain text', '/agent explore')).toBe(false)
@@ -362,7 +349,6 @@ describe('slash invocation prefix parsing (pure logic)', () => {
       prefix: '/agent explore ',
       rest: 'do it',
     })
-    // End-of-line invocation: no trailing space to strip.
     expect(planSlashChipText('/skill skill-creator')).toEqual({
       invocation: { kind: 'skill', name: 'skill-creator', cmd: '/skill skill-creator' },
       prefix: '/skill skill-creator',
@@ -416,7 +402,6 @@ describe('slash invocation chip controller', () => {
     expect(overlay).not.toBeNull()
     expect(overlay!.parentElement).toBe(h.shell)
     expect(overlay!.getAttribute('aria-hidden')).toBe('true')
-    // Ghost renders chip + spacer + the task text verbatim (leading space included).
     expect(h.ghostText()).toBe(' fix the bug')
     const spacer = collectByClass(overlay!, 'quickforge-slash-spacer')[0]
     expect(spacer).toBeDefined()
@@ -499,7 +484,6 @@ describe('slash invocation chip controller', () => {
     expect(h.chip.isDismissed('/agent explore')).toBe(true)
     expect(h.chip.isDismissed('/AGENT EXPLORE')).toBe(true)
     expect(h.chip.isDismissed('/skill other')).toBe(false)
-    // Re-engaging resets the dismissal.
     h.chip.engage(agentInvocation)
     expect(h.chip.isDismissed('/agent explore')).toBe(false)
   })
@@ -511,30 +495,24 @@ describe('slash invocation chip controller', () => {
     const overlay = h.overlay()!
 
     fire(h.textarea, 'compositionstart')
-    // chip 不消失：覆盖层保持显示，透明 class 保留。
     expect(overlay.style.display ?? '').not.toBe('none')
     expect(h.textarea.classList.contains('quickforge-slash-source-text')).toBe(true)
 
-    // Chromium：预编辑已写入 value；compositionupdate 携带拼音串。
     h.setText('/agent explore renw')
     fire(h.textarea, 'compositionupdate', { data: 'renw' })
     expect(h.chip.isActive()).toBe(true)
-    // 幽灵层：已提交任务文本 + 预编辑镜像（含下划线 span）。
     expect(h.ghostText()).toBe(' ')
     const preedit = overlay.querySelector('.quickforge-slash-preedit') as { textContent?: string } | null
     expect(preedit?.textContent).toBe('renw')
 
-    // update（onInput 链路）期间持续镜像。
     h.chip.update('/agent explore renw')
     expect(h.ghostText()).toBe(' ')
     expect(preedit?.textContent).toBe('renw')
 
-    // WebKit 兼容：end 先于 value 同步时按 event.data 手动拼接一次。
     h.setText('/agent explore ')
     fire(h.textarea, 'compositionend', { data: '任务' })
     expect(h.ghostText()).toBe(' 任务')
 
-    // 正常路径：end 前 value 已含最终文本 → 直接 update。
     fire(h.textarea, 'compositionstart')
     h.setText('/agent explore 任务2')
     fire(h.textarea, 'compositionupdate', { data: '任务2' })
@@ -553,7 +531,6 @@ describe('slash invocation chip controller', () => {
     h.textarea.selectionEnd = 3
     for (const handler of [...h.documentStub.documentListeners.selectionchange ?? []]) handler({})
 
-    // 降级而非销毁：选中态保留，原文显示，等待光标回尾部自愈。
     expect(h.chip.isActive()).toBe(true)
     expect(h.overlay()).not.toBeNull()
     expect(h.overlay()?.style.display).toBe('none')
@@ -565,7 +542,6 @@ describe('slash invocation chip controller', () => {
 
     expect(h.overlay()?.style.display).toBe('')
     expect(h.textarea.classList.contains('quickforge-slash-source-text')).toBe(true)
-    // Not recorded as dismissed.
     expect(h.chip.isDismissed('/agent explore')).toBe(false)
   })
 
@@ -580,17 +556,14 @@ describe('slash invocation chip controller', () => {
     const preventDefault = vi.fn()
     fire(chipEl, 'pointerdown', { preventDefault })
 
-    // 点击 chip 不穿透到前缀区：吃掉默认行为，聚焦并把光标移到文本末尾。
     expect(preventDefault).toHaveBeenCalledTimes(1)
     expect(h.textarea.focus).toHaveBeenCalled()
     expect(h.textarea.selectionStart).toBe('/agent explore fix the bug'.length)
     expect(h.textarea.selectionEnd).toBe('/agent explore fix the bug'.length)
-    // 选中态保留：不降级显示原文。
     expect(h.chip.isActive()).toBe(true)
     expect(h.overlay()?.style.display ?? '').not.toBe('none')
     expect(h.textarea.classList.contains('quickforge-slash-source-text')).toBe(true)
 
-    // CSS 契约：只有覆盖层内的 chip 可接收点击（消息流 chip 保持纯展示）。
     const css = appCss
     expect(css).toMatch(/\.quickforge-slash-overlay \.quickforge-slash-chip\s*\{[^}]*pointer-events:\s*auto/s)
   })
@@ -607,7 +580,6 @@ describe('slash invocation chip controller', () => {
     h.setText('/agent explore task two')
     h.chip.update('/agent explore task two')
 
-    // 自愈：文本仍匹配时重建挂载，选中态不丢。
     expect(h.chip.isActive()).toBe(true)
     expect(h.overlay()).not.toBeNull()
     expect(h.overlay() === first).toBe(false)
@@ -657,8 +629,6 @@ describe('slash invocation chip controller', () => {
     expect(h.overlay()?.style.top).toBe('52px')
     expect(h.overlay()?.style.left).toBe('24px')
 
-    // A normal-flow Todo summary insertion/expansion changes shell layout while
-    // the textarea itself can keep the same size; the shell observer repositions.
     h.setGeometry({ textareaTop: 116 })
     resizeCallbacks.get(h.shell)?.()
     expect(h.overlay()?.style.top).toBe('96px')
@@ -698,10 +668,8 @@ describe('slash invocation chip controller', () => {
     h.chip.engage(agentInvocation)
     const spacer = collectByClass(h.overlay()!, 'quickforge-slash-spacer')[0]
 
-    // measure: 14 chars * 10px = 140; chip width 40 → spacer 100px.
     expect(spacer.style.width).toBe('100px')
 
-    // A chip wider than the prefix clamps to zero (documented visual trade-off).
     const wide = createEnv({ measureElementWidth: vi.fn(() => 300) })
     vi.stubGlobal('document', wide.documentStub)
     wide.setText('/agent explore task')

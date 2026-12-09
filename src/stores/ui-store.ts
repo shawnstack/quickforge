@@ -8,18 +8,12 @@ import { DEFAULT_WORKBENCH_SCREENSAVER, type WorkbenchScreensaverSettings } from
 
 export type ConversationViewScope = { scopeId: string; view: 'chat' | 'trace' }
 export type SkillsDialogRequest = { scope: SkillsScope; project?: ProjectInfo }
-/** 工具卡片预览请求的 kind（与 artifactPreviewMode 的入参一致）。 */
 export type ArtifactPreviewKind = ArtifactKind
-/**
- * 工作台全屏接管时的呈现形态：off 是手动打开的看板；idle 是无操作到点后的工作台待机；
- * preview 是设置页发起的工作台全屏预览；screensaver 是无操作到点或预览时的经典屏保画面。
- */
 export type WorkbenchScreensaverMode = 'off' | 'idle' | 'preview' | 'screensaver'
 
 interface UIStore {
   sidebarOpen: boolean
   mobileSidebarOpen: boolean
-  /** 左侧栏实测宽度（ChatSidebar 经 ResizeObserver 上报的影子值的唯一权威源）。 */
   sidebarWidth: number
   projectsCollapsed: boolean
   pinnedCollapsed: boolean
@@ -27,14 +21,10 @@ interface UIStore {
   skillsDialog: SkillsDialogRequest | undefined
   shareDialogOpen: boolean
   conversationMenuOpen: boolean
-  /** 工作台开合：入口为侧栏左上角 QuickForge logo，顶栏不再放单独按钮。 */
   workbenchOpen: boolean
-  /** 工作台待机（原屏保）配置（设置持久化）：开关、idle 时长、到点显示哪种画面、防烧屏漂移、屏保外观。 */
   workbenchScreensaver: WorkbenchScreensaverSettings
-  /** 工作台呈现形态，见 WorkbenchScreensaverMode；关闭时归 off。 */
   workbenchScreensaverMode: WorkbenchScreensaverMode
   workspaceInspectorRequest: WorkspaceInspectorOpenRequest | undefined
-  /** 工作区检查器的「打开者」scope（在哪个 runtimeScope 里打开的）；派生 open = scopeId 与当前 scope 相等。 */
   workspaceInspectorOpenScopeId: string | null
   artifactPreviewOpen: boolean
   activeArtifactPath: string | undefined
@@ -43,7 +33,6 @@ interface UIStore {
   settingsInitialTab: SettingsInitialTab
   settingsCustomProvider: string | undefined
   conversationViewScope: ConversationViewScope | null
-  /** Bot 模式：侧栏切成 bot 列表，新建按钮变成「创建 bot」。 */
   botMode: boolean
 
   setSidebarOpen: Dispatch<SetStateAction<boolean>>
@@ -57,7 +46,6 @@ interface UIStore {
   setConversationMenuOpen: Dispatch<SetStateAction<boolean>>
   setWorkbenchOpen: Dispatch<SetStateAction<boolean>>
   setWorkbenchScreensaver: Dispatch<SetStateAction<WorkbenchScreensaverSettings>>
-  /** 一次写入开合与形态，避免屏保入场时先闪一帧看板。 */
   enterWorkbenchScreensaver: (mode: Exclude<WorkbenchScreensaverMode, 'off'>) => void
   setWorkspaceInspectorRequest: Dispatch<SetStateAction<WorkspaceInspectorOpenRequest | undefined>>
   setWorkspaceInspectorOpenScopeId: Dispatch<SetStateAction<string | null>>
@@ -74,11 +62,6 @@ interface UIStore {
   togglePinnedCollapsed: () => void
   toggleConversationsCollapsed: () => void
 
-  /**
-   * 树外 / 模块级代码（tab 工厂、tool-renderer、OS 通知回调）向 React 侧
-   * 发起的请求信号，替代原 window CustomEvent 桥。
-   * nonce 保证相同 payload 的重复请求也能触发订阅方 effect。
-   */
   settingsTabRequest: { tab: SettingsInitialTab; nonce: number } | null
   requestSettingsTab: (tab: SettingsInitialTab) => void
   clearSettingsTabRequest: () => void
@@ -88,19 +71,12 @@ interface UIStore {
   clearArtifactPreviewRequest: () => void
 
   openSessionRequest: { sessionId: string; nonce: number; skipMetadataPrecheck?: boolean } | null
-  /** skipMetadataPrecheck：打开一个还没落盘的空会话（bot 的会话在第一次发言前就是这样）。 */
   requestOpenSession: (sessionId: string, options?: { skipMetadataPrecheck?: boolean }) => void
   clearOpenSessionRequest: () => void
 }
 
 let requestNonce = 0
 
-/** App 级纯 UI 状态的单一数据源（侧栏/对话框/overlay/inspector/视图切换）。
- *
- *  setter 与 useState 的 Dispatch<SetStateAction<T>> 签名兼容（支持函数式更新），
- *  action 引用恒定；React 侧经 `useUIState()` 兼容层或 selector 订阅消费，
- *  非 React 代码直接 `useUIStore.getState().xxx`。
- */
 export const useUIStore = create<UIStore>((set) => ({
   sidebarOpen: true,
   mobileSidebarOpen: false,

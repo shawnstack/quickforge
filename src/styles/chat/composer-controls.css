@@ -1,6 +1,3 @@
-/* Attachment tiles are content previews, not pill-shaped icon buttons: keep
-   their medium radius so composer tiles match message-side tiles. The remove
-   affordance stays fully round. */
 .quickforge-composer .qf-attachment-tile button:not(.qf-attachment-tile-remove) {
   border-radius: 0.5rem !important;
 }
@@ -531,9 +528,6 @@ html.dark .quickforge-subagent-running-badge {
   color: var(--foreground) !important;
 }
 
-/* 触发按钮上的思考等级后缀：只读展示，比模型名更浅一档。
-   沿用本文件已验证的弱化写法（同分组头 / 滑杆标题），不叠加 Tailwind
-   语义色透明度（DESIGN_LANGUAGE 明确禁止凭感觉造「更浅」）。 */
 .quickforge-model-trigger-thinking {
   color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
 }
@@ -592,7 +586,6 @@ html.dark .quickforge-subagent-running-badge {
   box-shadow: 0 18px 46px -26px rgb(15 23 42 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.72) inset;
 }
 
-/* 顶部「自定义模型」入口：固定在面板顶部，模型列表单独滚动 */
 .quickforge-model-menu-top {
   flex: 0 0 auto;
   padding: 0.15rem 0.4rem 0;
@@ -607,8 +600,6 @@ html.dark .quickforge-subagent-running-badge {
   overscroll-behavior: contain;
 }
 
-/* 服务商分组头：首字母徽标 + 名称 + 模型数（仓库没有品牌 logo 资源，
-   设置页也复用首字母方块，这里沿用同一手法） */
 .quickforge-model-menu-group {
   display: flex;
   align-items: center;
@@ -687,7 +678,6 @@ html.dark .quickforge-subagent-running-badge {
   transform: none !important;
 }
 
-/* 名称 + 能力标签横排；模型 id 过长时只截断名称，标签始终完整可见 */
 .quickforge-model-menu-item-label {
   display: flex;
   min-width: 0;
@@ -720,7 +710,6 @@ html.dark .quickforge-subagent-running-badge {
   color: color-mix(in oklab, var(--foreground) 88%, transparent);
 }
 
-/* 思考等级滑杆：标题 + 翻滚数值 + 纯圆圈拖动条（无档位文字、无快捷键提示） */
 .quickforge-model-thinking {
   flex: 0 0 auto;
   padding: 0.6rem 0.75rem 0.75rem;
@@ -739,7 +728,6 @@ html.dark .quickforge-subagent-running-badge {
   font-size: 0.8rem;
 }
 
-/* 翻滚数值：五档文字常驻一列，靠整列位移滚动到当前档 */
 .quickforge-model-thinking-value {
   --quickforge-thinking-line: 1.2rem;
   position: relative;
@@ -804,7 +792,6 @@ html.dark .quickforge-subagent-running-badge {
   cursor: not-allowed;
 }
 
-/* 粒子层严格等于轨道矩形，并按圆角裁剪，粒子不会溢出滑动条 */
 .quickforge-model-thinking-fx {
   position: absolute;
   inset: 0;
@@ -951,7 +938,6 @@ html.dark .quickforge-subagent-running-badge {
   font-weight: 500;
 }
 
-/* 顶部「自定义模型」入口：与桌面菜单一致放在最上面 */
 .quickforge-model-sheet-top {
   flex: 0 0 auto;
   margin: 0 0.55rem 0.15rem;
@@ -986,7 +972,6 @@ html.dark .quickforge-subagent-running-badge {
   color: var(--foreground) !important;
 }
 
-/* 移动端思考滑杆：底部固定区，跟随安全区留白 */
 .quickforge-model-sheet .quickforge-model-thinking {
   padding: 0.6rem 0.9rem max(0.75rem, env(safe-area-inset-bottom));
 }
@@ -1050,8 +1035,6 @@ html.dark .quickforge-subagent-running-badge {
   transform: none !important;
 }
 
-/* Waiting ring: run started (agent_start) but no assistant output yet.
-   Same ring form and 750ms cadence as the approval loading spinner. */
 .quickforge-composer .quickforge-stop-button--waiting {
   position: relative;
 }
@@ -1067,7 +1050,6 @@ html.dark .quickforge-subagent-running-badge {
   left: 50%;
   width: 1rem;
   height: 1rem;
-  /* Margin centering, not transform — the spin animation owns `transform`. */
   margin: -0.5rem 0 0 -0.5rem;
   border: 1.5px solid currentColor;
   border-top-color: transparent;
@@ -1099,4 +1081,3 @@ html.dark .quickforge-subagent-running-badge {
     min-height: 3.25rem !important;
   }
 }
-

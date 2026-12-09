@@ -70,20 +70,14 @@ describe('streaming row hand-off at message_end', () => {
 
     const streamingRow = list.lastElementChild as HTMLElement
     expect(streamingRow.classList.contains('qf-assistant-message')).toBe(true)
-    // The streaming row is a direct row of the message list (one sibling
-    // array), not a separate subtree.
     expect(streamingRow.parentElement).toBe(list)
     const markdownNode = streamingRow.querySelector('.qf-markdown-block')
     expect(markdownNode).not.toBeNull()
 
-    // `message_end`: the partial commits into `messages` under the same render
-    // identity and the streaming prop clears — the same commit.
     const nextList = renderList([user, assistantMessage('hello', 100)])
 
     const committedRow = nextList.lastElementChild as HTMLElement
     expect(nextList.querySelectorAll('.qf-assistant-message')).toHaveLength(1)
-    // Same DOM node ⇒ the row never unmounted: thinking-block disclosure state,
-    // code highlights and CSS animations all survive the hand-off.
     expect(committedRow).toBe(streamingRow)
     expect(committedRow.querySelector('.qf-markdown-block')).toBe(markdownNode)
     expect(committedRow.textContent).toContain('hello')
@@ -95,15 +89,10 @@ describe('streaming row hand-off at message_end', () => {
 
     const nextList = renderList([user, assistantMessage('x', 200)])
 
-    // Different identity ⇒ a genuinely different row: the node replacement the
-    // previous test rules out must remain observable here.
     expect(nextList.lastElementChild).not.toBe(streamingRow)
   })
 
   it('keeps same-identity rows unique and still commits the tail in place', () => {
-    // Same-timestamp duplicate (not produced by the agent loop): the streaming
-    // row must receive the occurrence-suffix key of its position, so React
-    // never sees duplicate keys and the hand-off still reuses the tail fiber.
     const duplicate = assistantMessage('old body', 100)
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -116,7 +105,6 @@ describe('streaming row hand-off at message_end', () => {
       const nextRows = nextList.querySelectorAll<HTMLElement>(':scope > .qf-assistant-message')
       expect(nextRows).toHaveLength(2)
       expect(nextRows[1]).toBe(streamingRow)
-      // React must not complain about duplicate keys in either pass.
       const keyComplaints = errorSpy.mock.calls.flat().filter((arg) => /key/i.test(String(arg)))
       expect(keyComplaints).toEqual([])
     } finally {

@@ -326,7 +326,6 @@ export async function compactConversation({
   const split = splitMessagesForCompaction(messages, { keepTurns })
   const transcript = buildTranscript(split.compactRange)
 
-  // 唯一跳过条件是结构性的：没有可压缩消息序列。没有字符数下限。
   if (split.compactRange.length === 0) {
     return {
       skipped: true,

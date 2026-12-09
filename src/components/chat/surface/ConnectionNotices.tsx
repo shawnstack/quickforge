@@ -10,20 +10,6 @@ import {
 } from '@/lib/server-agent'
 import { isMobileShell, isRemoteQuickForgeClient } from '@/lib/mobile-server'
 
-/**
- * SSE connection notices: the inline reconnect row, the model-retry row and the
- * unreachable strip. React owns the nodes, so placement is a JSX position (a
- * list rebuild cannot drop them) and the countdowns are component state driven
- * by one interval, not per-notice timers.
- *
- * Timing constants, class names and data attributes are load-bearing: the CSS
- * animations key off them.
- */
-
-/**
- * How long the backend must stay unreachable before the Tier-1 inline row hands
- * over to the Tier-2 persistent composer strip.
- */
 export const UNREACHABLE_STRIP_AFTER_MS = 30000
 
 const RECONNECTED_AUTO_DISMISS_MS = 2200
@@ -42,8 +28,6 @@ const COUNTDOWN_TICK_MS = 1000
 export function useSseConnectionStatus(): SseConnectionStatus | null {
   const [status, setStatus] = useState<SseConnectionStatus | null>(() => getSseConnectionState())
   useEffect(() => {
-    // Bridge an external store that can change between the lazy initializer and
-    // the subscription being installed (the client only broadcasts transitions).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStatus(getSseConnectionState())
     return subscribeSseConnectionState((next) => setStatus(next))
@@ -129,18 +113,12 @@ export function ReconnectNotice({ status }: { status: SseConnectionStatus | null
     if (!status) return undefined
     if (status.status === 'reconnecting' || status.status === 'failed') {
       sawLossRef.current = true
-      // A new outage cancels any recovery episode still on screen. The loss
-      // branches below never render the recovery row, so this reset is not a
-      // visible transition — it only has to happen when the phase is not
-      // already 'none' to avoid a pointless render.
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of an episode phase in response to external store changes
       if (recoveryPhase !== 'none') setRecoveryPhase('none')
       return undefined
     }
     if (status.status !== 'connected') return undefined
-    // Mount-time `connected` is a finished episode, not a recovery to announce.
     if (!sawLossRef.current) return undefined
-    // Already dismissed: a replayed/late `restarted` upgrade must not resurrect it.
     if (recoveryPhase === 'done') return undefined
 
     setRecoveryPhase('visible')
@@ -162,8 +140,6 @@ export function ReconnectNotice({ status }: { status: SseConnectionStatus | null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status])
 
-  // Tier 2 owns the message once the outage is long enough; the inline row hides
-  // itself so the two never stack.
   if (unreachableStripOwns(reconnecting, now)) return null
 
   if (reconnecting) {
@@ -241,12 +217,8 @@ export type ModelRetryInfo = { attempt: number; maxAttempts: number }
  * the 340ms leave animation is local.
  */
 export function ModelRetryNotice({ info }: { info: ModelRetryInfo | null }) {
-  // Keep the last info while the row animates out, so the text does not blank
-  // mid-fade (the decoration removed the node 340ms later for the same reason).
   const [lastInfo, setLastInfo] = useState<ModelRetryInfo | null>(info)
   const [leaving, setLeaving] = useState(false)
-  // Remember the info the rendered row belongs to; a changed value re-seeds the
-  // "last info" during render so the leave animation starts from the fresh text.
   const [infoRef, setInfoRef] = useState(info)
   if (infoRef !== info) {
     setInfoRef(info)
@@ -258,8 +230,6 @@ export function ModelRetryNotice({ info }: { info: ModelRetryInfo | null }) {
     }
   }
 
-  // The leave animation only ends via the timer callback (never synchronously
-  // inside the effect).
   useEffect(() => {
     if (!leaving) return undefined
     const timer = setTimeout(() => {
@@ -299,7 +269,6 @@ function isMobileEntry(): boolean {
   try {
     return isMobileShell() || isRemoteQuickForgeClient()
   } catch {
-    // mobile-server 依赖不可用时退回移动 UA 判断（与原装饰实现一致）。
     return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
   }
 }
@@ -393,12 +362,9 @@ export function SessionLeaseStrip({
   onRetry,
   retrying = false,
 }: {
-  /** 当前持有者的 clientId；`null` 表示无人持有（仅 degraded 时会出现）。 */
   holder: string | null
   degraded: boolean
-  /** 失败原因；仅 degraded 时有意义。 */
   failure?: 'network' | 'server' | 'auth' | 'unsupported'
-  /** 失败时服务端返回的状态码，用于把「HTTP 500」这类事实直接告诉用户。 */
   failureStatus?: number
   onTakeOver?: () => void
   takingOver?: boolean

@@ -6,13 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitCommitPushDialog } from '@/components/git/GitCommitPushDialog'
 import type { GitStatusResponse } from '@/components/workspace/workspace-types'
 
-/**
- * 调用方回归：提交/推送对话框声明了 `aria-modal="true"`，
- * 键盘就必须跟着守住——Tab 在框内循环，焦点若被挪到框外，下一次 Tab 拉回来。
- * Esc 归对话框自己的 window keydown（`busy` 时不关），本用例不碰它。
- */
-
-// 默认模型来自 pi 存储：与本用例无关，不打桩会把整条存储初始化拖进 jsdom。
 vi.mock('@/lib/pi-chat', () => ({
   initializePiStorage: async () => ({}),
   loadLastUsedSessionOptions: async () => ({}),

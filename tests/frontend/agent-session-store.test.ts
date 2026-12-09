@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useAgentSessionStore } from '../../src/stores/agent-session-store'
 import type { BackgroundTaskStatus, ProjectInfo } from '../../src/lib/types'
 
-// 模块创建时 currentRuntimeScopeId 即为随机 id；在任何 setState 覆盖前捕获。
 const moduleInitRuntimeScopeId = useAgentSessionStore.getState().currentRuntimeScopeId
 
 const INITIAL = {
@@ -24,7 +23,6 @@ describe('agentSessionStore', () => {
   })
 
   it('初始状态与旧 useAgentManager 的 useState 初值一致', () => {
-    // 迁移前的 useState 初值：session/title/scope/project/statuses/revision/loading。
     const state = useAgentSessionStore.getState()
     expect(state.currentSessionId).toBeUndefined()
     expect(state.currentTitle).toBe('New chat')
@@ -33,7 +31,6 @@ describe('agentSessionStore', () => {
     expect(state.taskStatuses).toEqual({})
     expect(state.chatPanelRevision).toBe(0)
     expect(state.loadingSessionId).toBeUndefined()
-    // runtimeScopeId 是模块创建时生成的一次性随机 id（旧 useState(randomId)[0]）。
     expect(typeof moduleInitRuntimeScopeId).toBe('string')
     expect(moduleInitRuntimeScopeId.length).toBeGreaterThan(0)
   })
@@ -59,7 +56,6 @@ describe('agentSessionStore', () => {
     expect(next.chatPanelRevision).toBe(3)
     expect(next.loadingSessionId).toBe('session-2')
 
-    // 可回退：undefined / 覆盖旧值（切会话、结束加载等路径依赖）。
     next.setCurrentSessionId(undefined)
     next.setCurrentToolProject(undefined)
     next.setLoadingSessionId(undefined)
@@ -90,8 +86,6 @@ describe('agentSessionStore', () => {
     store.setLoadingSessionId(() => undefined)
     expect(useAgentSessionStore.getState().loadingSessionId).toBeUndefined()
 
-    // chatPanelRevision 的递增 bump 是 useChatActions / useModelActions 等
-    // 依赖注入方的主要用法。
     store.setChatPanelRevision((current) => current + 1)
     store.setChatPanelRevision((current) => current + 1)
     expect(useAgentSessionStore.getState().chatPanelRevision).toBe(2)
@@ -108,8 +102,6 @@ describe('agentSessionStore', () => {
       's-3': 'aborted',
     })
 
-    // removeTaskStatuses 语义：删除不存在的键时 updater 返回原引用 current
-    // （changed=false 分支），切片引用不变、订阅侧跳过重渲染。
     const before = useAgentSessionStore.getState().taskStatuses
     store.setTaskStatuses((current) => {
       const next = { ...current }
@@ -131,8 +123,6 @@ describe('agentSessionStore', () => {
   })
 
   it('set 同步应用：调用返回后 getState() 立即可读到新值', () => {
-    // 旧实现靠 currentSessionIdRef 等 ref 镜像保证稳定回调同步读最新值；
-    // 迁 store 后 getState() 提供同一保证。
     useAgentSessionStore.getState().setCurrentSessionId('session-sync')
     expect(useAgentSessionStore.getState().currentSessionId).toBe('session-sync')
   })

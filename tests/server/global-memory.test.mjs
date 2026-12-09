@@ -71,8 +71,6 @@ describe('global memory', () => {
 
     await saveGlobalMemoryDocument(markdown, options)
     await expect(readGlobalMemoryPrompt(options)).resolves.toMatchObject({ content: markdown.trim() })
-    // The removed read action must not fall back to anything: without `markdown`
-    // the call is a save with no content and fails validation.
     await expect(writeGlobalMemory({ action: 'read' }, options))
       .rejects.toThrow('Memory Markdown is required')
   })

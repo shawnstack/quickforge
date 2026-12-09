@@ -27,7 +27,6 @@ describe('表单控件与弹层可访问名（#1 + #2 打包一刀）', () => {
     for (const [file, needle] of cases) {
       expect(src(file), file).toContain(needle)
     }
-    // 附带：ShareLinksSettingsPage 那个没 htmlFor 的假 label 改 span，不再抢 input 的可访问名
     const shareLinks = src('components/share/ShareLinksSettingsPage.tsx')
     expect(shareLinks).not.toContain("<label className=\"block text-sm font-medium\">{t('sharePasswordTitle')}</label>")
     expect(shareLinks).toContain("<span className=\"block text-sm font-medium\">{t('sharePasswordTitle')}</span>")
@@ -102,7 +101,6 @@ describe('表单控件与弹层可访问名（#1 + #2 打包一刀）', () => {
     expect(shareLinks).toContain('autoComplete="new-password"')
     const sharedPage = src('components/share/SharedConversationPage.tsx')
     expect(sharedPage).toContain('placeholder="密码"')
-    // 归档页与全局搜索仍不得共用 searchSettings 键
     const archived = src('components/settings/tabs/ArchivedConversationsSettingsTab.tsx')
     expect(archived).not.toContain("searchSettings")
   })

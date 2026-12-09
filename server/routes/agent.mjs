@@ -58,9 +58,6 @@ import {
   writeSseKeepAlive,
 } from './sse-transport.mjs'
 
-// Restore-only config fields are produced by the restore path (persisted goal
-// body, CAS baselines). A client must never be able to inject them through
-// POST /api/agents, so they are stripped from the request body before create.
 const RESTORE_ONLY_AGENT_CONFIG_FIELDS = [
   'restoredGoal',
   'persistedStateVersion',
@@ -77,14 +74,6 @@ function clientAgentConfig(body) {
   return config
 }
 
-// --- Session write lease (see server/session-lease.mjs) ---
-
-/**
- * Client identity for lease purposes. Sent as a header so every write route can
- * be guarded without touching its request body; absent for non-browser callers
- * (ACP, scheduled tasks, shared conversations), which therefore never hold or
- * respect a lease and keep the pre-lease behaviour.
- */
 const CLIENT_ID_HEADER = 'x-quickforge-client-id'
 
 function clientIdFromRequest(req) {
@@ -93,15 +82,6 @@ function clientIdFromRequest(req) {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
-/**
- * 「这条请求来自会话自己」的自报标识，取值为调用方所属的会话 id。
- * 只有 agent 侧脚本会带（`QUICKFORGE_SESSION_ID` 是 run_command 子进程的
- * 环境变量），浏览器窗口从不带。
- *
- * 回环即认证，本机任何进程都能伪造它——这里不把它当身份认证，只当作一条
- * 语义收窄：豁免只作用于「运行中排队一次压缩」这条无副作用的路径（见
- * requestSessionCompaction 的注释），不打开任何写库入口。
- */
 const SELF_SESSION_HEADER = 'x-quickforge-agent-session'
 
 function isSelfSessionRequest(req, sessionId) {
@@ -147,19 +127,16 @@ export async function handleAgentApi(req, res, url, context = {}) {
   const pathname = url.pathname
   const parts = pathname.split('/').filter(Boolean)
 
-  // GET /api/agents — list active sessions
   if (req.method === 'GET' && pathname === '/api/agents') {
     sendJson(res, 200, { sessions: listSessions() })
     return
   }
 
-  // GET /api/agents/events — global SSE event stream for all sessions
   if (req.method === 'GET' && pathname === '/api/agents/events') {
     handleGlobalStream(req, res, url)
     return
   }
 
-  // All other routes need a session ID: /api/agents/:sessionId/...
   if (parts.length < 3 || parts[1] !== 'agents') {
     const error = new Error('Not found')
     error.statusCode = 404
@@ -175,10 +152,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
 
   const subPath = parts.slice(3).join('/')
 
-  // --- /api/agents/:sessionId/lease — session write lease ---
-  // GET   read the current holder (never mutates)
-  // POST  acquire or renew for this client; `{ takeover: true }` force-takes
-  // DELETE release (only the holder may)
   if (subPath === 'lease') {
     if (req.method === 'GET') {
       sendJson(res, 200, { sessionId, lease: getSessionLease(sessionId) })
@@ -211,8 +184,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     }
     if (req.method === 'DELETE') {
       const clientId = clientIdFromRequest(req)
-      // 与 POST 同一口径：没有身份就证明不了自己是持有者，先按请求不完整拒掉，
-      // 而不是让它落进 store 里变成一次无主释放。
       if (!clientId) {
         const error = new Error('Missing client id for session lease')
         error.statusCode = 400
@@ -234,8 +205,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     }
   }
 
-  // GET /api/agents/:sessionId/stream — SSE event stream
-  // HEAD /api/agents/:sessionId/stream — check if SSE is available (200) or taken (409)
   if (subPath === 'stream') {
     if (req.method === 'GET') {
       await handleStream(req, res, sessionId)
@@ -247,7 +216,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     }
   }
 
-  // POST /api/agents/:sessionId/text-attachment — persist a large pasted text as a temporary attachment
   if (req.method === 'POST' && subPath === 'text-attachment') {
     const body = await readJsonBody(req)
     const attachment = await createTextAttachment({ sessionId, text: body?.text, fileName: body?.fileName })
@@ -255,7 +223,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/open-text-attachment — open a temporary text attachment in the system file manager
   if (req.method === 'POST' && subPath === 'open-text-attachment') {
     const body = await readJsonBody(req, 16 * 1024)
     const filePath = typeof body?.path === 'string' ? body.path : ''
@@ -269,11 +236,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // GET /api/agents/:sessionId/command-log?path=<abs log> — read one command log.
-  // Command logs are the only files the tools write outside the workspace, so this
-  // endpoint reuses the same isCommandLogPath guard as the read_file tool instead
-  // of widening the /api/workspace/* path checks (those reject everything outside
-  // the project root with 403).
   if (req.method === 'GET' && subPath === 'command-log') {
     const filePath = url.searchParams.get('path') || ''
     if (!isCommandLogPath(filePath)) {
@@ -288,9 +250,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // Per-turn rollback preview: a turn group (the original run's turn id plus
-  // any retry run ids) without journaled writes returns an empty file list
-  // (the frontend uses it to detect unsupported turns).
   if (req.method === 'GET' && subPath === 'rollback-turn/preview') {
     const turnIds = [...new Set((url.searchParams.get('turnIds') || '').split(',').map((id) => id.trim()).filter(Boolean))]
     if (!turnIds.length) {
@@ -305,9 +264,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/rollback-turn — undo one turn group's
-  // (original run + retries) journaled writes; unsafe files are reported as
-  // conflicts, not blockers.
   if (req.method === 'POST' && subPath === 'rollback-turn') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -326,7 +282,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/prompt — send user message
   if (req.method === 'POST' && subPath === 'prompt') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -341,7 +296,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/goal — goal mode action (confirm/pause/resume/cancel/revise/accept)
   if (req.method === 'POST' && subPath === 'goal') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -359,14 +313,7 @@ export async function handleAgentApi(req, res, url, context = {}) {
       error.errorCode = 'SESSION_NOT_FOUND'
       throw error
     }
-    // Dynamic import: the goal runner pulls in the persistence/storage chain,
-    // which non-goal requests should never pay for at module load.
     const { handleGoalAction, isGoalModeAvailable } = await import('../goal/engine.mjs')
-    // Request-entry gate: a shared conversation's sessionId can be addressed
-    // directly, and its session.source stays empty — only the request-scoped
-    // modelAccessContext marks it as shared. That overlay is request-scoped and
-    // must never permanently disable the owner's main chat, so real
-    // session-bound sources (acp/scheduled) are what reject here.
     const requestSource = context && typeof context === 'object' ? context.source ?? null : null
     if (!isGoalModeAvailable(session, requestSource)) {
       const error = new Error('Goal mode is not available for this session.')
@@ -381,7 +328,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/abort — abort current run
   if (req.method === 'POST' && subPath === 'abort') {
     assertSessionWriteAccess(req, sessionId)
     const result = await abortRun(sessionId)
@@ -389,7 +335,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/restore — restore once and return the authoritative state
   if (req.method === 'POST' && subPath === 'restore') {
     const startedAt = performance.now()
     const session = await restoreAgent(sessionId)
@@ -413,12 +358,9 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // GET /api/agents/:sessionId/state — get session state
   if (req.method === 'GET' && subPath === 'state') {
     let state = getSessionState(sessionId)
     if (!state) {
-      // Try to restore from persistent storage before giving up.
-      // This recovers sessions that were evicted by idle timeout.
       await restoreAgent(sessionId)
       state = getSessionState(sessionId)
     }
@@ -431,15 +373,9 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // GET /api/agents/:sessionId/context-usage — 上下文预算（"油表"）。
-  //
-  // 存在的理由：模型没法看见自己的上下文窗口还剩多少，只能等压缩悄悄触发，
-  // 或者到上限被截断。有了这个只读端点，它可以自己判断「该收尾交接了」还是
-  // 「还能继续干」。与 /state 分开放，因为 /state 会回整段消息，而这里只要数字。
   if (req.method === 'GET' && subPath === 'context-usage') {
     let budget = getSessionContextBudget(sessionId)
     if (!budget) {
-      // 和 /state 一样：被空闲驱逐的会话先尝试从存储恢复，再决定 404。
       await restoreAgent(sessionId)
       budget = getSessionContextBudget(sessionId)
     }
@@ -452,17 +388,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/compact — 会话主动请求压缩上下文。
-  //
-  // 存在的理由：会话看不见自己还剩多少窗口（context-usage 只是只读油表），
-  // 也没法在跑的过程中给自己发一条 /compact 消息——那条路要求会话空闲，而
-  // 请求方正是它自己。所以时机判定放在服务端：空闲就同步压完并把摘要正文回
-  // 给调用方，正在跑就登记一次性强制压缩，由下一次模型请求前生效，这一轮照
-  // 常继续。响应里的 `scheduled` 就是这两种情形的分界，调用方必须区分。
-  //
-  // 写权限不在这里一刀切：守卫以回调形式交给 requestSessionCompaction，由它
-  // 在 running 判定之后分别检查（在跑的分支只写内存标记，空闲的分支才落库）。
-  // 否则「会话在跑时压自己」永远会在入口被正在浏览它的窗口持有的租约挡掉。
   if (req.method === 'POST' && subPath === 'compact') {
     const body = await readJsonBody(req)
     const result = await requestSessionCompaction(sessionId, {
@@ -474,11 +399,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // GET /api/agents/:sessionId/messages?from=N&limit=M — 消息日志分页读取。
-  //
-  // `from` 是**绝对 seq**（服务端权威数组下标），`after` 保留为同义参数以
-  // 兼容既有调用方。响应同时给出 `logVersion` 与 `total`，让客户端能判断
-  // 「本次读取与刚才的 /state 是否同一版本」，不再靠两次请求之间的运气。
   if (req.method === 'GET' && subPath === 'messages') {
     let state = getSessionState(sessionId)
     if (!state) {
@@ -490,10 +410,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
       error.statusCode = 404
       throw error
     }
-    // `from` is an ABSOLUTE seq and the array index is that seq, so paging
-    // from 0 on a session that restored only its tail would hand back the
-    // tail mislabelled as seq 0.. Make the transcript whole first. Only a
-    // resident session with an explicit unmaterialized prefix needs it.
     const resident = agentSessions.get(sessionId)
     if (resident && Number.isInteger(resident.unmaterializedPrefixCount) && resident.unmaterializedPrefixCount > 0) {
       await ensureFullyMaterialized(resident)
@@ -504,8 +420,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     const fromParam = Number(params.get('from') ?? params.get('after'))
     const from = Number.isInteger(fromParam) && fromParam >= 0 ? fromParam : 0
     const limitParam = Number(params.get('limit'))
-    // Default to the server cap so a long session materializes in a single
-    // round trip instead of ⌈N/500⌉ serial ones.
     const limit = Number.isInteger(limitParam) && limitParam >= 1 ? Math.min(limitParam, 5000) : 5000
     const page = messages.slice(from, from + limit)
     sendJson(res, 200, {
@@ -520,12 +434,9 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // GET /api/agents/:sessionId/status - get lightweight session status
   if (req.method === 'GET' && subPath === 'status') {
     let status = getSessionStatus(sessionId)
     if (!status) {
-      // Try to restore from persistent storage before giving up.
-      // This recovers sessions that were evicted by idle timeout.
       await restoreAgent(sessionId)
       status = getSessionStatus(sessionId)
     }
@@ -538,7 +449,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId — create/ensure agent
   if (req.method === 'POST' && parts.length === 3) {
     const body = await readJsonBody(req)
     const clientConfig = clientAgentConfig(body)
@@ -562,11 +472,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // DELETE /api/agents/:sessionId — destroy agent
-  //
-  // 多窗口：销毁是终态动作，必须由会话租约持有者发起。没有租约时照常放行
-  // （单窗口/非浏览器调用方不受影响）；持有者窗口崩溃后租约按 60s TTL 自然
-  // 过期，所以不会出现「谁都删不掉」的死角。
   if (req.method === 'DELETE' && parts.length === 3) {
     assertSessionWriteAccess(req, sessionId)
     await destroyAgent(sessionId)
@@ -574,7 +479,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/title — update the authoritative session title
   if (req.method === 'POST' && subPath === 'title') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -583,7 +487,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/access-mode — update session Agent access mode
   if (req.method === 'POST' && subPath === 'access-mode') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -592,7 +495,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/yolo-mode — legacy compatibility for old clients
   if (req.method === 'POST' && subPath === 'yolo-mode') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -601,7 +503,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/model — update session model
   if (req.method === 'POST' && subPath === 'model') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -623,7 +524,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/thinking-level — update session thinking level
   if (req.method === 'POST' && subPath === 'thinking-level') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -638,15 +538,10 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/rollback — roll back from a message index on the authoritative server state
   if (req.method === 'POST' && subPath === 'rollback') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
     const result = await rollbackSessionMessages(sessionId, body?.messageIndex)
-    // 响应里的会话历史只带**尾部窗口**（与 `/state`、`/view` 同一口径：
-    // `messagesAfter` + `messagesSummary`），不再回传截断后的完整数组。回滚保留的
-    // 前缀可能仍有几万条；客户端拿到 `messagesAfter > 0` 就知道更早的还在，
-    // 需要时按需翻页。客户端采纳逻辑见 `rollback-actions.ts`。
     sendJson(res, 200, {
       ok: true,
       rollbackIndex: result.rollbackIndex,
@@ -655,11 +550,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/continue — continue generation from last message (retry)
-  // An optional body { message } retries by appending that user message instead of
-  // trimming the transcript, used when the failed turn already produced tool results.
-  // An optional body { fromSeq } retries from an earlier turn: the server trims to
-  // the last user message at or before that absolute seq instead of the last one.
   if (req.method === 'POST' && subPath === 'continue') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -668,7 +558,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/steer — queue steering message
   if (req.method === 'POST' && subPath === 'steer') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -683,7 +572,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/follow-up — queue follow-up message
   if (req.method === 'POST' && subPath === 'follow-up') {
     assertSessionWriteAccess(req, sessionId)
     const body = await readJsonBody(req)
@@ -698,7 +586,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/approve-tool — approve a pending tool call
   if (req.method === 'POST' && subPath === 'approve-tool') {
     const body = await readJsonBody(req)
     const result = approveToolCall(sessionId, body?.toolCallId)
@@ -706,7 +593,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/reject-tool — reject a pending tool call
   if (req.method === 'POST' && subPath === 'reject-tool') {
     const body = await readJsonBody(req)
     const result = rejectToolCall(sessionId, body?.toolCallId)
@@ -714,7 +600,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/answer-ask — answer or skip a pending ask_user call
   if (req.method === 'POST' && subPath === 'answer-ask') {
     const body = await readJsonBody(req)
     const result = answerAsk(sessionId, body?.askId, { answers: body?.answers, skipped: body?.skipped === true, remark: body?.remark })
@@ -722,7 +607,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
-  // POST /api/agents/:sessionId/abort-tool — abort a running run_command tool call
   if (req.method === 'POST' && subPath === 'abort-tool') {
     const body = await readJsonBody(req)
     const result = abortToolCall(sessionId, body?.toolCallId)
@@ -740,7 +624,6 @@ export async function handleAgentApi(req, res, url, context = {}) {
  * Returns 200 if available, 409 if already connected, 404 if session not found.
  */
 async function handleStreamHead(req, res, sessionId) {
-  // Ensure session exists (restore from storage if needed)
   if (!getSessionEventBus(sessionId)) {
     const restored = await restoreAgent(sessionId)
     if (!restored) {
@@ -777,8 +660,6 @@ function parseLastEventId(req, url) {
 function handleGlobalStream(req, res, url) {
   let failureLogged = false
   let cleanedUp = false
-  // 每连接一份投影游标：同一会话的两个客户端各有自己的投递位置。
-  // 旧实现的会话级 `deliveredMessageCount` 会让后加入者收到空尾。
   const projector = createConnectionProjector()
   const logFailure = (failureType, error) => {
     if (failureLogged || cleanedUp) return
@@ -795,8 +676,6 @@ function handleGlobalStream(req, res, url) {
     'connection': 'keep-alive',
     'x-accel-buffering': 'no',
   })
-  // Flush headers immediately — without a body write they would otherwise sit
-  // in the socket buffer until the first 15s ping, delaying the client's onopen.
   res.flushHeaders()
 
   const keepAlive = setInterval(() => {
@@ -819,7 +698,6 @@ function handleGlobalStream(req, res, url) {
       cleanup()
     }
   }
-  // 每个 token delta 一帧 message_update，帧内只带一份完整累积消息：trailing 合并后再写出。
   const updateThrottle = createSseUpdateThrottle({ write: writeEvent })
   const onAgentEvent = (event) => updateThrottle.push(event)
 
@@ -835,9 +713,6 @@ function handleGlobalStream(req, res, url) {
     }
   }
 
-  // 断线续传：把环里错过的轻量帧补发一遍。缺口（断线太久 / 服务重启）时
-  // 额外发一帧 `resync`，客户端据此对所有活跃会话重取一次快照。
-  // 放在订阅之前：JS 单线程，补发期间不会有新事件插队，顺序仍然正确。
   const lastEventId = parseLastEventId(req, url)
   if (lastEventId !== null) {
     try {
@@ -870,7 +745,6 @@ async function handleStream(req, res, sessionId) {
   let failureLogged = false
   let cleanedUp = false
   let sseAcquired = false
-  // 每连接一份投影游标（替代会话级 deliveredMessageCount）。
   const projector = createConnectionProjector()
   const logFailure = (failureType, error) => {
     if (failureLogged || cleanedUp) return
@@ -887,7 +761,6 @@ async function handleStream(req, res, sessionId) {
     sseAcquired = false
     releaseSse(sessionId)
   }
-  // Restore from storage if not already in memory
   let eventBus = getSessionEventBus(sessionId)
   if (!eventBus) {
     const restored = await restoreAgent(sessionId)
@@ -899,18 +772,14 @@ async function handleStream(req, res, sessionId) {
     }
   }
 
-  // Only one SSE connection per session — reject with 409 so the client can fall back
   if (!tryAcquireSse(sessionId)) {
     sendJson(res, 409, { error: 'Session is already active in another tab' })
     return
   }
   sseAcquired = true
 
-  // Arm the idle timer once on connect (identical to what restore already
-  // does); ongoing keep-alive pings above intentionally do not re-arm it.
   touchSession(sessionId)
 
-  // Set SSE headers
   res.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache, no-transform',
@@ -918,14 +787,11 @@ async function handleStream(req, res, sessionId) {
     'x-accel-buffering': 'no',
   })
 
-  // 初始快照：尾部窗口 + `messagesAfter` + `logVersion`。客户端一次请求就能
-  // 自洽渲染，之后的增量按**本连接**游标只补新增后缀。
   const state = getSessionState(sessionId)
   if (state) {
     try {
       const snapshot = projectStateForClient(stripSplitSessionState(state), sessionAttachmentUrlFor(sessionId))
       writeSseEvent(res, 'state', snapshot)
-      // 快照已把 [messagesAfter, total) 交给客户端，游标从 total 起算。
       const total = Number.isInteger(snapshot.messagesSummary?.count)
         ? snapshot.messagesSummary.count
         : (Array.isArray(state.messages) ? state.messages.length : 0)
@@ -938,10 +804,6 @@ async function handleStream(req, res, sessionId) {
     }
   }
 
-  // Keep-alive ping every 15 seconds. The ping itself must NOT touch the
-  // session: re-arming the idle timer here would pin every session a client
-  // ever opened (with its full message history) in memory for the lifetime
-  // of the app. Evicted sessions transparently restore on the next request.
   const keepAlive = setInterval(() => {
     try {
       writeSseKeepAlive(res)
@@ -962,7 +824,6 @@ async function handleStream(req, res, sessionId) {
       cleanup()
     }
   }
-  // 每个 token delta 一帧 message_update，帧内只带一份完整累积消息：trailing 合并后再写出。
   const updateThrottle = createSseUpdateThrottle({ write: writeEvent })
   const onAgentEvent = (event) => updateThrottle.push(event)
 

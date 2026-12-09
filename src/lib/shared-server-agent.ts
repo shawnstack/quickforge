@@ -380,10 +380,6 @@ export class SharedServerAgent {
         this.state.errorMessage = undefined
         break
       case 'agent_end':
-        // Do NOT replace messages from agent_end — the pi-agent-core agent
-        // loop only includes messages generated during THIS run (newMessages),
-        // not the complete session history.  Messages are already built up
-        // incrementally via message_start / message_end handlers.
         this.state.isStreaming = false
         this.state.streamingMessage = undefined
         break
@@ -406,10 +402,6 @@ export class SharedServerAgent {
       case 'message_end':
         if (event.message) {
           this.state.messages = upsertMessage(this.state.messages, event.message)
-          // Keep committed tool calls without any result pending so they keep
-          // rendering running: tool_execution_start may arrive only after this
-          // frame, and a missing pending entry would flash the idle 'called'
-          // dot for one frame before the spinner returns.
           const pendingIds = toolCallIdsWithoutToolResult(event.message, this.state.messages)
           if (pendingIds.length) {
             this.state.pendingToolCalls = new Set([...this.state.pendingToolCalls, ...pendingIds])

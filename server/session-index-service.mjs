@@ -2,14 +2,6 @@ import { createSessionIndexRepository } from './sqlite/session-index-repository.
 import { getSqliteStorage } from './sqlite/database.mjs'
 import { logger } from './utils/logger.mjs'
 
-// Storage v2 session index service. The JSON-metadata convergence machinery
-// (shadow verification, verify TTL, scheduled rebuilds, incremental
-// syncMetadataCommit) is retired together with the session_index projection
-// table: queries read the authoritative `sessions` table directly, so there is
-// no second data source that could drift. The service keeps the route-facing
-// boundary (readiness/analysis/queryPage) and the diagnostics shape the
-// /api/system status surface renders.
-
 let defaultRepository = null
 let activeService = null
 
@@ -83,8 +75,6 @@ export function createSessionIndexService({ repository, log = logger } = {}) {
   async function queryPage(options) {
     if (!diagnostics.initialized) return { ok: false, reason: 'uninitialized', readiness: getDiagnostics() }
     try {
-      // Duplicate session ids and complete sort-key ties make LIMIT/OFFSET
-      // pagination unstable; the route falls back to its legacy sorted read.
       const analysis = repository.analyzeQuery(options)
       if (analysis.duplicateSessionIdCount > 0) return { ok: false, reason: 'duplicate_session_id', analysis, readiness: readiness() }
       if (analysis.fullSortKeyTieCount > 0) return { ok: false, reason: 'sort_key_tie', analysis, readiness: readiness() }

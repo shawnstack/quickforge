@@ -157,8 +157,6 @@ describe('HttpStorageBackend settings snapshot write-through', () => {
     await backend.set('sessions', 's1', { id: 's1' })
 
     expect(calls).toHaveLength(1)
-    // storeName / 白名单键过滤在 updateAppSettingSnapshotFromStorageSet
-    // 内完成（由 app-settings-cache.test.ts 覆盖）。
     expect(settingsSnapshotMocks.updateAppSettingSnapshotFromStorageSet).toHaveBeenCalledTimes(1)
     expect(settingsSnapshotMocks.updateAppSettingSnapshotFromStorageSet).toHaveBeenCalledWith(
       'sessions',
@@ -182,8 +180,6 @@ describe('HttpStorageBackend provider keys cache', () => {
   const calls: FetchCall[] = []
 
   beforeEach(() => {
-    // 本套件不关心跨标签广播：禁用 BroadcastChannel 避免 Node 通道副作用，
-    // 同时覆盖「通道不可用静默降级」路径
     vi.stubGlobal('BroadcastChannel', undefined)
     clearProviderKeysCache()
   })
@@ -254,7 +250,6 @@ describe('HttpStorageBackend provider keys cache', () => {
     await expect(backend.has('provider-keys', 'anthropic')).resolves.toBe(false)
     expect(calls).toHaveLength(0)
 
-    // 未缓存 provider 走 HTTP，且 has 不回填缓存（下一次仍走 HTTP）
     await expect(backend.has('provider-keys', 'openai')).resolves.toBe(true)
     expect(calls).toHaveLength(1)
     await expect(backend.has('provider-keys', 'openai')).resolves.toBe(true)
@@ -266,7 +261,6 @@ describe('HttpStorageBackend provider keys cache', () => {
     const backend = new HttpStorageBackend('', { fakeProviderKeys: ['shared-provider'] })
     await expect(backend.get('provider-keys', 'shared-provider')).resolves.toBe('shared-server-managed-key')
     expect(calls).toHaveLength(0)
-    // 假 key 命中不写缓存：真实 provider 仍走 HTTP
     await expect(backend.get('provider-keys', 'anthropic')).resolves.toBe('sk-live')
     expect(calls).toHaveLength(1)
 
@@ -275,7 +269,6 @@ describe('HttpStorageBackend provider keys cache', () => {
     })
     await expect(overridden.get('provider-keys', 'openai')).resolves.toBe('override-key')
     expect(calls).toHaveLength(1)
-    // override 命中不写缓存：openai 在无 override backend 仍走 HTTP 取真值
     await expect(backend.get('provider-keys', 'openai')).resolves.toBe('sk-live')
     expect(calls).toHaveLength(2)
     expect(calls[1].url.endsWith('/api/storage/provider-keys/key/openai')).toBe(true)

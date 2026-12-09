@@ -3,22 +3,6 @@ import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * 工作台 QF-08 的键盘焦点收口（#6 a11y）：
- *
- * - 根 dialog 是 aria-modal，Tab 必须在视图内循环（useDialogFocusTrap，复用仓库唯一实现，不写第三套陷阱）；
- * - 抽屉是「假模态」：开着时同屏的根列表仍可交互，所以语义改成 role=region（去 aria-modal），
- *   两个陷阱互斥——抽屉开着时根陷阱让位，Tab 只在抽屉里循环；
- * - QF-08 的抽屉关态只靠 CSS opacity 隐藏、仍留在 DOM 里，透明面板的可聚焦元素必须被 inert
- *   挡住（aria-hidden 子树含可聚焦元素属 axe 违规）；
- * - 第 4 例钉住一个时序：开抽屉会让根陷阱的 restoreFocus cleanup 跑一次 setTimeout(0) 的
- *   焦点还原，和组件里 requestAnimationFrame 的「落点给关闭按钮」抢同一个焦点——rAF 后写
- *   必须胜出，谁赢了断言谁。
- *
- * harness 照抄 dialog-focus-trap-mobile-sidebar / git-graph：createRoot + IS_REACT_ACT_ENVIRONMENT
- * + offsetParent 属性替身（jsdom 不布局，不打替身钩子会把所有控件判成不可见）。
- */
-
 const dataMocks = vi.hoisted(() => ({
   fetchBots: vi.fn(),
   fetchBotMemory: vi.fn(async () => ({ botId: 'bot-1', content: '' })),
@@ -89,7 +73,6 @@ function makeBot(): BotSummary {
   }
 }
 
-/** jsdom 不布局：`offsetParent` 恒为 null，陷阱会把里面所有控件判成不可见，这里给个替身。 */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 function must<T extends Element>(el: T | null): T {
@@ -172,7 +155,6 @@ function analogDrawer(): HTMLElement {
 }
 
 function openAnalogDrawer(): void {
-  // 「全部 bot」名单里的第一行：数据 mock 给了一只 bot，这一行点开就是它的抽屉
   const fleetHeading = Array.from(document.querySelectorAll('.qf-wb9__card__head h2')).find((h) => h.textContent === 'wbFleet')
   const row = must(fleetHeading?.closest('.qf-wb9__card')?.querySelector<HTMLButtonElement>('button.qf-wb9__itemrow'))
   act(() => {
@@ -208,12 +190,10 @@ describe('QF-08 拟物工作台：焦点陷阱与抽屉语义', () => {
   it('关态抽屉 inert + region 语义，Tab 不被拉进 aria-hidden 的抽屉', async () => {
     await mountLoaded(createElement(WorkbenchAnalog, { onClose: () => {} }))
     const aside = analogDrawer()
-    // 关态透明面板仍在 Tab 序列可达范围内，必须 inert；假模态语义（dialog/aria-modal）已去除
     expect(aside.hasAttribute('inert')).toBe(true)
     expect(aside.getAttribute('role')).toBe('region')
     expect(aside.getAttribute('aria-modal')).toBe(null)
 
-    // 抽屉陷阱必须没开：焦点在根首位按 Tab 走默认前进，不会被劫持进关着的抽屉
     const first = focusablesOf(analogRoot())[0]
     act(() => first.focus())
     expect(pressTab()).toBe(false)
@@ -222,7 +202,6 @@ describe('QF-08 拟物工作台：焦点陷阱与抽屉语义', () => {
 
   it('开抽屉后焦点落在抽屉关闭按钮：根陷阱的还原 setTimeout 不得盖过 rAF 落点', async () => {
     dataMocks.fetchBots.mockResolvedValue([makeBot()])
-    // 打开前先把焦点放在外部按钮：根陷阱还原与组件 rAF 落点抢的就是它
     act(() => outside.focus())
     await mountLoaded(createElement(WorkbenchAnalog, { onClose: () => {} }))
     openAnalogDrawer()
@@ -248,9 +227,6 @@ describe('QF-08 拟物工作台：焦点陷阱与抽屉语义', () => {
     act(() => drawerFocusables[drawerFocusables.length - 1].focus())
 
     expect(pressTab()).toBe(true)
-    // 落点是抽屉首位（关闭按钮），不是根列表首位。红的情况（实测）：抽屉陷阱 enabled 写成
-    // 恒 false（只留根陷阱，Tab 不被拦、pressTab 返回 false）或两行 enabled 互换（落点变成
-    // 根列表首位）；「两陷阱都开着」不红——根 handler 此时是 no-op、行为等价，测不出。
     expect(document.activeElement).toBe(drawerFocusables[0])
     expect(document.activeElement).not.toBe(rootFirst)
   })
@@ -258,8 +234,6 @@ describe('QF-08 拟物工作台：焦点陷阱与抽屉语义', () => {
   it('关闭工作台（卸载）后焦点回到打开前的元素', async () => {
     act(() => outside.focus())
     await mountLoaded(createElement(WorkbenchAnalog, { onClose: () => {} }))
-    // 必须先把焦点挪进工作台内部：不挪的话卸载前后 activeElement 一直是 outside，
-    // 删掉 restoreFocus 断言照样绿——「谁拿着焦点」和「要还给谁」得是两个元素。
     const first = focusablesOf(analogRoot())[0]
     act(() => first.focus())
     expect(document.activeElement).toBe(first)

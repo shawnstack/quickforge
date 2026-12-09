@@ -7,19 +7,6 @@ import { buildGoalControlStripView } from '@/components/chat/panel-decoration/go
 import { GoalControlStrip } from '@/components/chat/surface/GoalControlStrip'
 import type { GoalAction, GoalState } from '@/lib/goal'
 
-/**
- * The goal control strip used to be a controller that built the row by hand,
- * hand-ordered its children on every paint (`desired[]` diff), restored focus
- * after removing the action button and re-subscribed to the goal-ui store per
- * session/goal. React renders it now:
- * - `buildGoalControlStripView` (still pure) decides what to show;
- * - edit mode / cancel confirmation are component state;
- * - the goal-ui subscription is an effect keyed by session + goal.
- *
- * These cases keep the view-projection coverage and replace the DOM-controller
- * assertions with render-level ones.
- */
-
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
@@ -91,7 +78,6 @@ describe('buildGoalControlStripView', () => {
       statusKey: 'goalStatusVerifying',
       primaryAction: 'pause',
     })
-    // Planning is a step the engine is actively working.
     expect(buildGoalControlStripView(goal({ status: 'planning' }))).toMatchObject({
       statusKey: 'goalStatusPlanning',
       primaryAction: 'none',
@@ -104,7 +90,6 @@ describe('buildGoalControlStripView', () => {
       primaryAction: 'resume',
       statusWordKey: 'goalStatePaused',
     })
-    // Waiting states are one state word ("needs you") with a reveal action.
     for (const status of ['awaiting_input', 'awaiting_approval'] as const) {
       expect(buildGoalControlStripView(goal({ status }))).toMatchObject({
         primaryAction: 'attention',
@@ -147,8 +132,6 @@ describe('buildGoalControlStripView', () => {
   })
 
   it('derives the attention color from the state word, not from the card tone', () => {
-    // The card tone maps paused → info; the strip must not reuse that (it painted
-    // a paused goal with the planning checklist).
     const paused = buildGoalControlStripView(goal({
       status: 'paused',
       phase: 'paused',
@@ -157,9 +140,6 @@ describe('buildGoalControlStripView', () => {
     }))
     expect(paused).toMatchObject({ statusWordKey: 'goalStatePaused', stateTone: 'idle', tone: 'info' })
 
-    // Waiting is the one state that needs the user: amber, never "active" blue.
-    // The single primary action must resolve that wait — it must not stay "pause"
-    // while the word says "needs you".
     for (const runtime of ['waiting_approval', 'waiting_input'] as const) {
       expect(buildGoalControlStripView(goal({
         status: runtime === 'waiting_approval' ? 'awaiting_approval' : 'awaiting_input',
@@ -326,12 +306,10 @@ describe('goal control strip rendering', () => {
     render(goal({ status: 'running' }))
     const running = glyphOf()
     expect(container.querySelector('.quickforge-goal-strip-icon')!.className).toBe('quickforge-goal-strip-icon')
-    // Two rings + arrow, i.e. the product's GoalIcon.
     expect(container.querySelectorAll('.quickforge-goal-strip-icon svg circle')).toHaveLength(2)
 
     render(goal({ status: 'paused' }))
     expect(glyphOf()).toBe(running)
-    // ...and the paused state no longer borrows the planning checklist.
     expect(glyphOf()).not.toContain('<rect')
   })
 
@@ -351,8 +329,6 @@ describe('goal control strip rendering', () => {
 
     const objective = q('.quickforge-goal-strip-objective')!
     expect(objective.textContent).toBe('Ship the goal UI')
-    // The single row keeps the full objective plus the demoted phase line in the
-    // tooltip, so one line never hides information. `t` is mocked to echo keys.
     expect(objective.title).toBe('Ship the goal UI\ngoalPhaseDetailRound · goalRecordedDurationMinutes')
     expect(q('.quickforge-goal-strip-progress-count')!.textContent).toBe('1/2')
     expect(container.querySelectorAll('.quickforge-goal-strip-seg')).toHaveLength(2)
@@ -368,7 +344,6 @@ describe('goal control strip rendering', () => {
       maxRounds: 12,
       roundsStarted: 4,
     }))
-    // One line: no phase text on the row itself.
     expect(q('.quickforge-goal-strip-phase')).toBeNull()
     click('.quickforge-goal-strip-action--more')
     const meta = q('.quickforge-goal-strip-menu-meta')!
@@ -378,7 +353,6 @@ describe('goal control strip rendering', () => {
   it('edits the objective from the ⋯ menu (not a standing icon)', () => {
     render(goal({ status: 'running', phase: 'active', activation: 'armed', runtime: 'executing' }))
 
-    // The edit action is not part of the always-visible row any more.
     expect(q('.quickforge-goal-strip-action--edit')).toBeNull()
     click('.quickforge-goal-strip-action--more')
 
@@ -419,7 +393,6 @@ describe('goal control strip rendering', () => {
 
     expect(goalUi.actions.at(-1)?.action).toBe('revise')
     expect(onAction).toHaveBeenCalledWith('revise', 'Ship the improved goal UI')
-    // A successful revise leaves edit mode.
     expect(strip()!.dataset.editing).toBe('false')
   })
 
@@ -490,9 +463,6 @@ describe('goal control strip rendering', () => {
       usage: { iterations: 12, activeDurationMs: 60_000 },
     }))
     const primary = q<HTMLButtonElement>('.quickforge-goal-strip-primary')!
-    // The button is icon-only, so the promise lives in the accessible name: it
-    // says "add budget and continue" instead of silently meaning the same resume
-    // icon.
     expect(primary.textContent).toBe('')
     expect(primary.getAttribute('aria-label')).toBe('goalExtendResume')
     expect(primary.disabled).toBe(false)
@@ -504,8 +474,6 @@ describe('goal control strip rendering', () => {
   it('renders the primary action as an icon-only button', () => {
     render(goal({ status: 'running' }))
     const primary = q<HTMLButtonElement>('.quickforge-goal-strip-primary')!
-    // No text node: the row is one 32px line, so a localized verb would either
-    // wrap or be truncated. The accessible name carries it instead.
     expect(primary.textContent).toBe('')
     expect(primary.querySelector('svg')).not.toBeNull()
     expect(primary.getAttribute('aria-label')).toBe('goalPause')
@@ -513,9 +481,6 @@ describe('goal control strip rendering', () => {
   })
 
   it('draws pause as two bars so it cannot be read as an I-beam', () => {
-    // Regression: the glyph shipped with a single `M9.5 6v12` path. At 12px on
-    // the filled tone button one vertical bar reads as "edit/caret", not "pause",
-    // and no assertion covered the glyph's contents.
     render(goal({ status: 'running' }))
     const glyph = q('.quickforge-goal-strip-primary')!.querySelector('svg')!
     const bars = [...glyph.querySelectorAll('path')].map((path) => path.getAttribute('d'))
@@ -533,7 +498,6 @@ describe('goal control strip rendering', () => {
     expect(goalUi.actions).toHaveLength(1)
     expect(onAction).toHaveBeenCalledWith('pause')
 
-    // A rejecting action is recorded by the shared wrapper and rendered inline.
     onAction.mockRejectedValueOnce(new Error('goalActionFailed'))
     await act(async () => {
       q<HTMLButtonElement>('.quickforge-goal-strip-action--pause')!.click()
@@ -550,7 +514,6 @@ describe('goal control strip rendering', () => {
     expect(q('.quickforge-goal-strip-label')!.textContent).toBe('goalStateNeedsYou')
     const primary = q<HTMLButtonElement>('.quickforge-goal-strip-primary')!
     expect(primary.getAttribute('aria-label')).toBe('goalAttentionAction')
-    // Revealing the waiting card never dispatches a goal action.
     click('.quickforge-goal-strip-primary')
     expect(onAction).not.toHaveBeenCalled()
   })
@@ -561,8 +524,6 @@ describe('goal control strip rendering', () => {
 
     click('.quickforge-goal-strip-menu-item--danger')
 
-    // The confirmation is an anchored popover, not a second row: the menu closes,
-    // the popover carries the note and both decisions.
     expect(q('.quickforge-goal-strip-menu')).toBeNull()
     expect(q('.quickforge-goal-strip-confirm-pop')).not.toBeNull()
     expect(q('.quickforge-goal-strip-cancel-note')).not.toBeNull()
@@ -599,15 +560,12 @@ describe('goal control strip rendering', () => {
       ],
     }))
 
-    // One row: the segments + count answer "how many are left" without opening
-    // anything, and the list itself is inspector-only now.
     expect(q('.quickforge-goal-strip-progress-count')!.textContent).toBe('1/2')
     expect(container.querySelectorAll('.quickforge-goal-strip-seg')).toHaveLength(2)
     expect(container.querySelector('.quickforge-goal-strip-seg')!.getAttribute('data-status')).toBe('passed')
     expect(q('.quickforge-goal-strip-panel')).toBeNull()
     expect(q('.quickforge-goal-strip-action--expand')).toBeNull()
     expect(q('.quickforge-goal-strip-criterion')).toBeNull()
-    // A plain render never dispatches a goal action nor requests the inspector.
     expect(onAction).not.toHaveBeenCalled()
     expect(goalUi.openSummary).toHaveLength(0)
   })
@@ -626,7 +584,6 @@ describe('goal control strip rendering', () => {
     click('.quickforge-goal-strip-action--more')
     click('.quickforge-goal-strip-menu-item.quickforge-goal-strip-action--open')
     expect(goalUi.openSummary).toEqual([{ sessionId: 'session-1', goalId: 'goal-1', view: 'progress' }])
-    // Opening a surface never dispatches a goal action.
     expect(onAction).not.toHaveBeenCalled()
   })
 
@@ -647,7 +604,6 @@ describe('goal control strip rendering', () => {
 
     render(goal({ id: 'goal-2', status: 'running', phase: 'active', activation: 'armed', runtime: 'executing' }))
 
-    // A different goal must not inherit the previous draft/menu/confirmation.
     expect(strip()!.dataset.editing).toBe('false')
     expect(q('.quickforge-goal-strip-menu')).toBeNull()
   })

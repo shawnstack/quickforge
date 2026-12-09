@@ -13,18 +13,6 @@ import {
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
-/**
- * Plan-mode toggle and agent-access selector used to be injected into the
- * composer's left control row by `panel-decoration/plan-mode-controls.ts`
- * (`syncPlanModeButton`) and `panel-decoration/agent-access-menu.ts`
- * (`setupAgentAccessMenu`). React renders both now.
- *
- * These cases pin the behaviour the controllers implemented: the plan toggle
- * reports `aria-pressed` and toggles on pointerdown/Enter/Space, the access
- * trigger mirrors `aria-expanded` and opens on pointerdown, the menu marks the
- * current mode and dispatches only on a different one, and the fixed menu
- * position is clamped into the viewport above the trigger.
- */
 describe('composer access controls', () => {
   let container: HTMLDivElement
   let root: Root
@@ -58,7 +46,6 @@ describe('composer access controls', () => {
       expect(button.getAttribute('aria-label')).toBe('planModeEnabledTitle')
       expect(button.title).toBe('planModeEnabledTitle')
       expect(button.textContent).toBe('planModeLabel')
-      // Both glyphs are rendered; CSS picks one per state.
       expect(button.querySelector('.quickforge-plan-mode-icon')).not.toBeNull()
       expect(button.querySelector('.quickforge-plan-remove-icon')).not.toBeNull()
     })
@@ -176,23 +163,18 @@ describe('composer access controls', () => {
     })
 
     it('positions above the trigger and clamps into the viewport', () => {
-      // Plenty of room above: the menu sits MENU_GAP above the trigger's top.
       expect(positionAgentAccessMenu({ left: 300, top: 400, width: 120 }, 110, { width: 1280, height: 800 }))
         .toEqual({ width: 196, left: 300, top: 282 })
 
-      // Near the top edge: clamped to the 12px inset instead of going negative.
       expect(positionAgentAccessMenu({ left: 300, top: 400, width: 120 }, 500, { width: 1280, height: 800 }).top).toBe(12)
 
-      // Near the right edge: the menu is pulled back inside the viewport.
       expect(positionAgentAccessMenu({ left: 1200, top: 400, width: 120 }, 110, { width: 1280, height: 800 }).left)
         .toBe(1280 - 196 - 12)
 
-      // Narrow viewport: the width shrinks to leave the 12px insets.
       expect(positionAgentAccessMenu({ left: 0, top: 400, width: 100 }, 110, { width: 180, height: 800 }).width).toBe(156)
     })
 
     it('falls back to the default height before the menu is measured', () => {
-      // `measuredHeight` is 0 on the first frame; the decoration used 96px.
       expect(positionAgentAccessMenu({ left: 0, top: 400, width: 100 }, 0, { width: 1280, height: 800 }).top).toBe(400 - 96 - 8)
     })
   })

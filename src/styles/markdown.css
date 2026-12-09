@@ -1,7 +1,3 @@
-/* 聊天正文排版：对齐已移除的 pi-web-ui `.markdown-content` 规则。
- * 必须写在 unlayered 里，才能压过 Tailwind preflight 对 h1–h6/p 的
- * `font-size:inherit; font-weight:inherit; margin:0` 折叠。
- * 不照搬 MarkdownReader（那是工作区阅读器字号，不是对话气泡）。 */
 .qf-markdown-block :where(h1, h2, h3, h4, h5, h6) {
   font-weight: var(--font-weight-semibold, 600);
 }
@@ -53,9 +49,6 @@
   color: var(--primary);
   text-decoration-line: underline;
 }
-/* 链接 hover 对齐旧 `.markdown-content a:hover` 的结构：外层 @media(hover:hover)
- * 让触屏（hover:none）设备点击后不残留粘滞变色；内部先回退 var(--primary)，
- * 支持 color-mix 的浏览器再经 @supports 渐进增强为 80% 透明度。 */
 @media (hover: hover) {
   .qf-markdown-block a:hover {
     color: var(--primary);
@@ -96,8 +89,6 @@
   padding-left: calc(var(--spacing, 0.25rem) * 4);
   color: var(--muted-foreground);
 }
-/* 行内 code 的行高对齐旧 `.markdown-content code:not(.hljs)`
- * 的 `line-height: var(--tw-leading, var(--text-sm--line-height))` 取值。 */
 .qf-markdown-block :not(pre) > code {
   background-color: var(--muted);
   padding-inline: calc(var(--spacing, 0.25rem) * 1.5);
@@ -113,8 +104,6 @@
   border-top: 1px solid var(--border);
 }
 
-/* 表格样式沿用旧 .markdown-content 的规则（迁移前 Tailwind border 工具类展开）：
- * th/td 右/下 1px 边框，末列清右框、末行清下框。 */
 .qf-markdown-block table {
   margin: calc(var(--spacing, 0.25rem) * 0);
   border-collapse: collapse;
@@ -159,4 +148,3 @@
 .qf-user-message .qf-markdown-block :where(p, li) {
   line-height: var(--quickforge-message-line-height, 1.625);
 }
-

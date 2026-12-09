@@ -28,7 +28,6 @@ describe('approval store constants', () => {
       'run_workflow',
       'write_file',
     ])
-    // Free-tier read tools must never appear in the restricted set.
     for (const tool of safeReadTools) {
       expect(commandRestrictedTools.has(tool)).toBe(false)
     }
@@ -54,8 +53,6 @@ describe('approval store constants', () => {
   })
 
   it('keeps the free-permission read whitelist to read-only tools', () => {
-    // Note reads are exempt from approval on purpose: an unattended subagent that
-    // had to wait for a click would just time out instead of reading the note.
     expect([...safeReadTools].sort()).toEqual(['grep_files', 'list_memory_notes', 'read_file', 'read_memory_note'])
   })
 })
@@ -105,7 +102,6 @@ describe('commandToolPermissionError', () => {
     expect(commandToolPermissionError(null, 'write_file')).toBeNull()
     expect(commandToolPermissionError({}, 'write_file')).toBeNull()
     expect(commandToolPermissionError({ activeCommandPermissions: null }, 'write_file')).toBeNull()
-    // Even an active /plan command only enforces read-only when permissions exist.
     expect(commandToolPermissionError({ activeCommandName: 'plan' }, 'write_file')).toBeNull()
   })
 
@@ -117,10 +113,8 @@ describe('commandToolPermissionError', () => {
       .toBe('Command /plan is read-only and cannot use edit_file.')
     expect(commandToolPermissionError(session, 'run_command'))
       .toBe('Command /plan is read-only and cannot use run_command.')
-    // Non-restricted but non-whitelisted tools are still blocked under /plan.
     expect(commandToolPermissionError(session, 'list_sessions'))
       .toBe('Command /plan is read-only and cannot use list_sessions.')
-    // Whitelisted tools pass the plan gate and fall through to the restricted check.
     expect(commandToolPermissionError(session, 'read_file')).toBeNull()
     expect(commandToolPermissionError(session, 'grep_files')).toBeNull()
     expect(commandToolPermissionError(session, 'read_memory_note')).toBeNull()
@@ -141,7 +135,6 @@ describe('commandToolPermissionError', () => {
       { ...base, activeCommandPermissions: { allowCommands: false } },
       'run_command',
     )).toBe('Command /review does not allow running shell commands.')
-    // Undefined (unset) means allowed — only an explicit false denies.
     expect(commandToolPermissionError(
       { ...base, activeCommandPermissions: {} },
       'run_command',
@@ -205,8 +198,6 @@ describe('commandToolPermissionError', () => {
   })
 
   it('keeps the plan whitelist ahead of explicit run_subagent permissions', () => {
-    // run_subagent is plan-whitelisted, so under /plan it falls through to the
-    // allowSubagents === false check.
     const session = { sessionId: 's1', activeCommandName: 'plan', activeCommandPermissions: { allowSubagents: false } }
     expect(commandToolPermissionError(session, 'run_subagent'))
       .toBe('Command /plan does not allow running subagents.')

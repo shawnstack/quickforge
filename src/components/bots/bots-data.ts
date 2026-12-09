@@ -2,7 +2,6 @@ import { t } from '@/lib/i18n'
 
 export type BotHeartbeat = {
   enabled: boolean
-  /** 到点必醒：跳过判活，每跳都真醒（每次都花一次模型调用）；与 server/bots.mjs 对齐，缺省 false。 */
   alwaysWake: boolean
   intervalMinutes: number
   nextRunAt: string | null
@@ -12,10 +11,6 @@ export type BotHeartbeat = {
   lastError: string | null
 }
 
-/**
- * 吉祥物外观：与服务端 `bot.mascot` 一一对应。
- * `showOnComposer` 控制主区输入框上方那只大吉祥物（侧栏行首的小吉祥物不受它管）。
- */
 export type BotMascot = {
   body: string
   eye: string
@@ -34,14 +29,11 @@ export type BotSummary = {
   accessMode: string
   heartbeat: BotHeartbeat
   mascot: BotMascot
-  /** 手动排序位（服务端 reorder 维护）；null = 老记录，按创建时间兜底。 */
   sortOrder?: number | null
   createdAt: string
   updatedAt: string
   busy?: boolean
   status?: string
-  /** 会话最后活动时间（/api/bots 由会话 metadata 带出）：用户直聊与心跳真醒都会刷新，
-   * 语义是「上次活动」；老记录/无会话时为 null，回退 heartbeat.lastWakeAt。 */
   lastActivityAt?: string | null
 }
 
@@ -126,10 +118,8 @@ export async function wakeBot(botId: string): Promise<{ woke: boolean; reason: s
   })
 }
 
-/** 心跳间隔下限，与服务端 `MIN_HEARTBEAT_MINUTES` 对齐：低于它的输入会向上夹紧。 */
 export const MIN_HEARTBEAT_MINUTES = 5
 
-/** 间隔输入的单位。服务端只认分钟，单位只是输入时的换算。 */
 export type HeartbeatIntervalUnit = 'minutes' | 'hours' | 'days'
 
 const UNIT_MINUTES: Record<HeartbeatIntervalUnit, number> = { minutes: 1, hours: 60, days: 1440 }
@@ -178,9 +168,7 @@ export async function feedBot(botId: string, text: string): Promise<void> {
 export type BotStatusTone = 'busy' | 'error' | 'asleep' | 'idle'
 
 export type BotStatusSummary = {
-  /** 侧栏行右侧那行小字。 */
   text: string
-  /** 只影响文字颜色：出错用警示色，其余弱化。 */
   tone: BotStatusTone
 }
 
@@ -213,7 +201,6 @@ export function botStatusSummary(bot: BotSummary, now = Date.now()): BotStatusSu
   }
   if (bot.busy || bot.status === 'running') return { text: t('botStatusBusy'), tone: 'busy' }
   if (bot.heartbeat?.enabled === false) return { text: t('botStatusAsleep'), tone: 'asleep' }
-  // 「X 分钟前」优先取会话最后活动（用户直聊也算），没有再回退心跳的 lastWakeAt。
   const activity = bot.lastActivityAt ? Date.parse(bot.lastActivityAt) : Number.NaN
   const lastWake = bot.heartbeat?.lastWakeAt ? Date.parse(bot.heartbeat.lastWakeAt) : Number.NaN
   const latest = Number.isFinite(activity) ? activity : lastWake
@@ -221,10 +208,6 @@ export function botStatusSummary(bot: BotSummary, now = Date.now()): BotStatusSu
   return { text: formatBotAwakeAgo(now - latest), tone: 'idle' }
 }
 
-/**
- * 侧栏在 bot 模式下需要的一切。整包传是为了不给 ChatSidebar 加八个 prop ——
- * 那个文件已经一千多行，每多一个 prop 就多三处接线。
- */
 export type BotSidebarProps = {
   mode: boolean
   bots: BotSummary[]
@@ -233,9 +216,7 @@ export type BotSidebarProps = {
   error?: string | null
   onSelect: (bot: BotSummary) => void
   onOpenSettings: (bot: BotSummary) => void
-  /** 催醒：立刻跑一跳（跳过判活）。在忙时按钮自己会禁用。 */
   onWake: (bot: BotSummary) => void
-  /** 拖动排序：给出新顺序的 bot id 列表，由宿主乐观应用并落盘。 */
   onReorder?: (orderedIds: string[]) => void
   onToggleMode: () => void
   onStartNew: () => void

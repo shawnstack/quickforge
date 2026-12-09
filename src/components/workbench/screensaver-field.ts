@@ -1,11 +1,5 @@
 import { deriveScreensaverPalette, type ScreensaverPalette } from './screensaver-palette'
 
-/**
- * 屏保氛围场：一层 canvas 画底色渐变、三团缓慢游走的极光、视差星尘与偶发流星。
- * 一个 rAF 循环驱动全部；DPR 封顶、页面隐藏即停、动效为 0 或系统减弱动效时只画一帧。
- * 拿不到 2d context 时退化成空控制器，CSS 底色仍在，屏保不会白屏。
- */
-
 export type ScreensaverFieldOptions = {
   accent: string
   motion: number

@@ -17,8 +17,6 @@ import { BASE_SCHEMA_VERSION, LATEST_SCHEMA_VERSION, NEXT_SCHEMA_VERSION } from 
 const projectRoot = path.resolve(import.meta.dirname, '../..')
 const workerScript = path.join(projectRoot, 'tests', 'fixtures', 'sqlite-init-worker.mjs')
 
-// The retired compat-era objects (v1..v18 migration chain, JSON mirror queues and
-// *_v10_backup rollback tables). The baseline must not recreate any of them.
 const LEGACY_COMPAT_TABLES = [
   'lan_access_json_mirror_queue',
   'lan_access_storage_state',
@@ -143,14 +141,8 @@ describe('SQLite storage foundation', () => {
     const indexes = reopened.prepare("SELECT name FROM sqlite_schema WHERE type = 'index' AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name").all()
 
     expect(rowsAfter).toEqual(rowsBefore)
-    // The database must record exactly the migration list, in order: this
-    // guards against partially applied or duplicated rows without restating
-    // the version number in the test.
     expect(rowsAfter).toEqual(SQLITE_MIGRATIONS.map((migration) => ({ version: migration.version, name: migration.name })))
 
-    // Exactly the tables the migration list leaves behind: the run log, the
-    // experience usage counters, the session store and the per-feature
-    // lock/state tables.
     expect(tables.map((row) => row.name)).toEqual([
       'dreaming_runs',
       'experience_reads',
@@ -169,7 +161,6 @@ describe('SQLite storage foundation', () => {
       'share_tokens',
     ])
 
-    // The 13 indexes declared by the migration list.
     expect(indexes.map((row) => row.name)).toEqual([
       'idx_dreaming_runs_started',
       'idx_session_messages_session_id',
@@ -186,7 +177,6 @@ describe('SQLite storage foundation', () => {
       'share_sessions_session_id_idx',
     ])
 
-    // Reverse guard: no retired compat-era object may come back.
     const tableNames = tables.map((row) => row.name)
     const indexNames = indexes.map((row) => row.name)
     expect(tableNames.filter((name) => LEGACY_COMPAT_TABLES.includes(name))).toEqual([])
@@ -252,8 +242,6 @@ describe('SQLite storage foundation', () => {
     }
 
     try {
-      // The baseline is already committed, so the failed append must leave the
-      // database exactly at the baseline version instead of unwinding the schema.
       applySqliteMigrations(database, { migrations: [baselineMigration] })
       expect(database.prepare('PRAGMA user_version').get().user_version).toBe(BASE_SCHEMA_VERSION)
 
@@ -305,8 +293,6 @@ describe('SQLite storage foundation', () => {
     const database = new DatabaseSync(databasePath)
     const legacyVersion = BASE_SCHEMA_VERSION - 1
     try {
-      // Shaped like the retired v18 layout, but the recorded row does not
-      // match the frozen legacy chain, so the auto-upgrade must refuse it.
       database.exec(`
         CREATE TABLE schema_migrations (
           version INTEGER PRIMARY KEY CHECK (version > 0),
@@ -321,7 +307,6 @@ describe('SQLite storage foundation', () => {
       expect(() => inspectSqliteMigrationState(database)).toThrow(/inconsistent/)
       expect(() => applySqliteMigrations(database)).toThrow(/inconsistent/)
 
-      // Refusing to migrate must leave the legacy database untouched.
       expect(database.prepare('PRAGMA user_version').get().user_version).toBe(legacyVersion)
       expect(database.prepare('SELECT version FROM schema_migrations').all()).toEqual([{ version: legacyVersion }])
       expect(database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'sessions'").all()).toEqual([])
@@ -357,8 +342,6 @@ describe('SQLite storage foundation', () => {
     expect(summaries.every((summary) => summary.ok)).toBe(true)
     const database = new DatabaseSync(databasePath)
     try {
-      // Concurrent first starts must converge on exactly one copy of each
-      // migration (the baseline), with a user_version that agrees with it.
       const applied = database.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((row) => row.version)
       expect(applied).toEqual(SQLITE_MIGRATIONS.map((migration) => migration.version))
       expect(database.prepare('PRAGMA user_version').get().user_version).toBe(LATEST_SCHEMA_VERSION)

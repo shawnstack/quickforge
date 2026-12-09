@@ -65,7 +65,6 @@ export function usePinnedSummaryModel({
     pendingToolCalls,
     getCachedToolDisplaySettings().toolDisplayMode,
     t,
-    // The pinned summary shows all finished runs; cap only as a defensive bound.
     MAX_TERMINAL_SUBAGENT_RUNS,
   // eslint-disable-next-line react-hooks/exhaustive-deps -- revision tracks in-place agent state updates.
   ), [agent, revision])
@@ -83,8 +82,6 @@ export function usePinnedSummaryModel({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- revision tracks in-place agent state updates.
   ), [agent, revision])
 
-  // Goal mode is disabled server-side for ACP sessions; the card gate must not
-  // rely on readOnly/capabilities alone.
   const goalSource = agent?.sessionSource
   const goalEnabled = goalSource !== 'acp'
   const goal = useMemo(() => (
@@ -94,8 +91,6 @@ export function usePinnedSummaryModel({
 
   const goalSessionId = agent?.sessionId ?? currentSessionId ?? goal?.sessionId ?? ''
 
-  // The server goal is authoritative: clear stale shared-store drafts/locks when
-  // the goal leaves an editable state or is replaced.
   useEffect(() => {
     syncGoalUiState(goalSessionId, goal)
   }, [goal, goalSessionId])

@@ -1,11 +1,5 @@
 import { resolveModelBinding } from './model-catalog.mjs'
 
-// Reading memory notes is offered to every policy, edit policies included: these
-// two tools are locked to the two note folders, cannot delete anything, and are
-// pure reads, so "may this agent write code" says nothing about whether it should
-// be allowed to remember why the code looks like this. Writing and moving notes
-// are deliberately absent: a subagent is short-lived and parallel, and the parent
-// session owns consolidation.
 export const MEMORY_READ_TOOL_NAMES = ['list_memory_notes', 'read_memory_note']
 
 export const AGENT_PROFILE_TOOL_NAMES = ['read_file', 'grep_files', 'write_file', 'edit_file', 'run_command', ...MEMORY_READ_TOOL_NAMES]

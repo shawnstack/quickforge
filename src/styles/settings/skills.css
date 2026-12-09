@@ -1,5 +1,4 @@
 /* ------------------------------------------------------------------ */
-/* Skills settings: master-detail browser                               */
 
 .quickforge-skills-page {
   --quickforge-skills-tone-builtin: oklch(0.5 0.035 255);
@@ -16,8 +15,6 @@
   container-name: qf-skills;
 }
 
-/* The settings content column only sizes to its children, so the browser has
-   to claim the viewport height itself to keep the master-detail card stable. */
 .quickforge-settings-tab-host .quickforge-skills-page {
   min-height: calc(100dvh - 7rem);
 }
@@ -27,8 +24,6 @@
   --quickforge-skills-tone-personal: oklch(0.78 0.1 248);
   --quickforge-skills-tone-plugin: oklch(0.78 0.12 300);
 }
-
-/* Head ------------------------------------------------------------- */
 
 .quickforge-skills-page-head {
   display: flex;
@@ -74,8 +69,6 @@
 .quickforge-skills-dropdown {
   position: relative;
 }
-
-/* Search paths popover --------------------------------------------- */
 
 .quickforge-skills-popover {
   position: absolute;
@@ -144,8 +137,6 @@
   line-height: 1.5;
 }
 
-/* Summary ---------------------------------------------------------- */
-
 .quickforge-skills-summary {
   display: flex;
   min-height: 1.5rem;
@@ -202,8 +193,6 @@
   font-size: 0.625rem;
   opacity: 0.45;
 }
-
-/* Card + toolbar --------------------------------------------------- */
 
 .quickforge-skills-card {
   display: flex;
@@ -466,8 +455,6 @@
   opacity: 0.58;
 }
 
-/* List ------------------------------------------------------------- */
-
 .quickforge-skills-list {
   min-height: 0;
   flex: 1;
@@ -729,8 +716,6 @@
   opacity: 0.78;
 }
 
-/* Detail dialog ---------------------------------------------------- */
-
 .quickforge-skills-detail-dialog {
   overscroll-behavior: contain;
 }
@@ -911,8 +896,6 @@
   font-size: 0.6875rem;
   line-height: 1.55;
 }
-
-/* Instructions ----------------------------------------------------- */
 
 .quickforge-skills-instruction-head {
   display: flex;
@@ -1111,8 +1094,6 @@
   border-radius: 0.375rem;
 }
 
-/* Metadata --------------------------------------------------------- */
-
 .quickforge-skills-meta-list {
   margin: 0;
 }
@@ -1146,8 +1127,6 @@
   font-family: var(--font-mono);
   font-size: 0.65625rem;
 }
-
-/* Toast + alert ---------------------------------------------------- */
 
 .quickforge-skills-toast {
   position: fixed;
@@ -1213,8 +1192,6 @@
   justify-content: space-between;
   gap: 0.75rem;
 }
-
-/* Dialog shell ----------------------------------------------------- */
 
 .quickforge-skills-dialog-head {
   display: flex;

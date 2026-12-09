@@ -4,15 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { isBotProject } from '../../src/lib/bot-project'
 import type { ProjectInfo } from '../../src/lib/types'
 
-/**
- * bot 目录是注册项目（工具要 workspaceRoot），但它不是「用户的项目」。
- * `project-store` 只过滤了列表这一条通道，`activeProject`、「当前会话自带的
- * project」和「git 状态按 projectId 拉取」都绕过了它。这里锁住另外三处：
- *
- * - 新对话默认项目 / 空态自动进项目会话：跳过 bot 项目；
- * - 顶栏项目胶囊、分支菜单、空态项目胶囊：bot 项目与 bot 模式都不显示；
- * - 切进 bot 模式：先等列表加载完，再自动打开第一个 bot。
- */
 const appSource = readAppSource()
 const botWorkspaceSource = readFileSync(new URL('../../src/hooks/useBotWorkspace.ts', import.meta.url), 'utf8')
 const newChatStateSource = readFileSync(new URL('../../src/hooks/useNewChatEmptyState.ts', import.meta.url), 'utf8')
@@ -63,7 +54,6 @@ describe('bot 语境不展示项目与分支', () => {
   })
 
   it('切进 bot 模式先刷新再自动打开第一个 bot', () => {
-    // bot 列表与模式切换逻辑已迁入 useBotWorkspace（App 装配层挂载 hook）。
     expect(botWorkspaceSource).toContain('const toggleBotMode = useCallback(async () => {')
     expect(botWorkspaceSource).toContain('const list = bots.length > 0 ? bots : await refreshBots()')
     expect(botWorkspaceSource).toContain('if (!belongsToBot && first) await openBotSession(first)')
@@ -85,8 +75,6 @@ describe('退出 bot 模式不把 bot 的对话留在主区', () => {
   it('补偿延后一个任务执行，避免 effect 内同步 setState', () => {
     expect(exitEffect).toContain('const timer = setTimeout(() => {')
     expect(exitEffect).toContain('clearTimeout(timer)')
-    // 反向补偿不能塞回 toggleBotMode：那里读 currentSessionId
-    // 会被 react-hooks/refs 判成 render 期间读 ref。
     const toggleBody = botWorkspaceSource.slice(
       botWorkspaceSource.indexOf('const toggleBotMode = useCallback('),
       botWorkspaceSource.indexOf('const previousBotModeRef = useRef(botMode)'),
@@ -96,12 +84,9 @@ describe('退出 bot 模式不把 bot 的对话留在主区', () => {
 })
 
 describe('删除 bot 不把它的实时对话留在主区', () => {
-  // 服务端销毁会话（destroyAgent）只停掉了 SSE 的源头；前端订阅挂在
-  // currentSessionId 上，主区若继续停留在被删 bot 的会话，残留事件
-  // 仍会被渲染。删除成功后必须主动离开这条会话。
   const deleteHandler = botWorkspaceSource.slice(
     botWorkspaceSource.indexOf('const handleDeleteBot = useCallback('),
-    botWorkspaceSource.indexOf('// 催醒：立刻跑一跳'),
+    botWorkspaceSource.indexOf('const handleWakeBot = useCallback('),
   )
 
   it('删除成功后，主区正停在被删 bot 的会话时落到新对话空态', () => {
@@ -125,8 +110,6 @@ describe('删除 bot 不把它的实时对话留在主区', () => {
 
 describe('「项目被删除」恢复不认 bot 目录', () => {
   it('App 把整个 currentToolProject 交给恢复判据（而不是只传 id）', () => {
-    // 只传 id 时判据只能问「在不在 projects 列表里」；bot 项目按设计永远不在，
-    // 会被误判成「已删除」→ 新建空会话顶掉 bot 对话（历史看起来就没了）。
     expect(appSource).toContain('currentToolProject: agentManager.currentToolProject,')
   })
 
@@ -136,9 +119,6 @@ describe('「项目被删除」恢复不认 bot 目录', () => {
 })
 
 describe('刷新后恢复 bot 会话时把模式拨回 BOT', () => {
-  // botMode 是纯内存状态（ui-store 不持久化），刷新即归零；会话内容却能经
-  // URL ?session= 恢复回来。不在启动链里对齐的话，侧栏错亮「对话」，主区
-  // 却还是 bot 的会话——用户感知就是「刷新一下跑到对话里去了」。
   it('启动恢复成功且会话项目是 bot 时 setBotMode(true)', () => {
     expect(bootstrapSource).toContain('if (isBotProject(useAgentSessionStore.getState().currentToolProject)) {')
     expect(bootstrapSource).toContain('useUIStore.getState().setBotMode(true)')
@@ -150,7 +130,6 @@ describe('刷新后恢复 bot 会话时把模式拨回 BOT', () => {
     const setBotModeAt = bootstrapSource.indexOf('useUIStore.getState().setBotMode(true)', restoredBranchAt)
     expect(restoredAt).toBeGreaterThan(-1)
     expect(restoredBranchAt).toBeGreaterThan(restoredAt)
-    // 必须出现在「恢复成功」分支内部，且全文件仅此一处。
     expect(setBotModeAt).toBeGreaterThan(restoredBranchAt)
     expect(bootstrapSource.split('setBotMode(true)').length - 1).toBe(1)
   })

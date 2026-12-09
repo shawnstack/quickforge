@@ -52,7 +52,6 @@ describe('session state heavy-op worker', () => {
     expect(saved.revision).toBe(1)
     expect(saved.messageCount).toBe(2)
 
-    // The main-thread connection must observe the worker's WAL commit.
     const mainRepository = createSessionStateRepository(getSqliteStorage())
     expect(mainRepository.messageCount({ scope: 'global', projectId: '', sessionId: 'worker-1' })).toBe(2)
 
@@ -71,8 +70,6 @@ describe('session state heavy-op worker', () => {
   it('rejects unknown ops and preserves submit order', async () => {
     const heavy = getSessionStateHeavyRepository()
     expect(isSessionStateWorkerOp('nope')).toBe(false)
-    // The frozen facade only exposes whitelisted ops, so unknown ops cannot
-    // even be submitted from the main thread.
     expect(typeof heavy.nope).toBe('undefined')
     expect(Object.keys(heavy).sort()).toEqual([
       'appendMessages',
@@ -105,17 +102,12 @@ describe('session state heavy-op worker', () => {
     const heavy = getSessionStateHeavyRepository()
     await heavy.save(sampleRecord('worker-crash'), { expectedRevision: 0 })
 
-    // A big replace keeps the worker busy past the postMessage round trip so
-    // the hard terminate deterministically lands mid-op.
     const bigMessages = Array.from({ length: 20000 }, (_, index) => ({ role: 'user', content: `message-${index}-${'x'.repeat(40)}` }))
     const inFlight = heavy.replaceMessages(sampleRecord('worker-crash', bigMessages), bigMessages, { expectedRevision: 1 })
     await new Promise((resolve) => setImmediate(resolve))
     await terminateSessionStateWorkerForTests()
     await expect(inFlight).rejects.toMatchObject({ errorCode: 'SESSION_STATE_WORKER_CRASHED' })
 
-    // The next op respawns a fresh worker against the same database. The
-    // crashed replace never committed, so the session keeps its original
-    // (message-less) state.
     const page = await heavy.readMessagesPage({ scope: 'global', projectId: '', sessionId: 'worker-crash', limit: 10, offset: 0 })
     expect(page.messages).toEqual([])
   })

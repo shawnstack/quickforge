@@ -8,12 +8,6 @@ import {
   replayGoalIterationMarkers,
 } from '../../src/lib/server-agent/goal-iteration-markers'
 
-/**
- * 目标轮次标记：把「这一轮属于目标的第几次规划/执行」贴回消息上，靠的是
- * **快照 + 位置**。位置错一位，标记就贴到别的消息上；身份校验少一道，重放时
- * 就会用旧快照覆盖更新的元数据。这条链路以前没有任何直接测试。
- */
-
 type AnyMessage = AgentMessage & { id?: string; timestamp?: number; details?: Record<string, unknown> }
 
 const message = (patch: Record<string, unknown> = {}): AnyMessage => ({ role: 'assistant', content: 'x', ...patch }) as AnyMessage
@@ -37,7 +31,6 @@ describe('mergeGoalIterationMarkers', () => {
     expect(result).not.toBe(messages)
     expect(result[0]).toBe(messages[0])
     expect(result[1].details).toEqual({ keep: true, quickforgeGoalIteration: marker() })
-    // 原消息对象保持干净。
     expect(original.details).toEqual({ keep: true })
   })
 
@@ -183,9 +176,7 @@ describe('applying snapshots to a windowed session', () => {
     const core = makeCore([message({ id: 'm0' }), message({ id: 'm1' })], 10)
 
     acceptGoalIterationMarkerSnapshot(core as never, [
-      // 绝对 9 → 相对 -1：窗口之前。
       { seq: 9, index: 9, role: 'assistant', id: 'x', quickforgeGoalIteration: marker() },
-      // 绝对 50 → 相对 40：窗口之后。
       { seq: 50, index: 50, role: 'assistant', id: 'x', quickforgeGoalIteration: marker() },
     ])
 
@@ -223,8 +214,6 @@ describe('applying snapshots to a windowed session', () => {
   })
 
   it('replays the remembered snapshot', () => {
-    // 重放只在「快照能证明这一轮更晚结束」时才覆盖本地已有标记，所以本地先放
-    // 一个较小的 finishedAt。
     const core = makeCore([message({ id: 'm0', details: { quickforgeGoalIteration: marker({ finishedAt: 100 }) } })])
     core.latestGoalIterationMarkers = [{ index: 0, role: 'assistant', id: 'm0', quickforgeGoalIteration: marker({ finishedAt: 1000 }) }]
 

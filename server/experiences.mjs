@@ -15,31 +15,10 @@ import {
 import { firstString, parseFrontmatter } from './frontmatter.mjs'
 import { openPathInFileManager } from './utils/platform.mjs'
 
-/**
- * The experience library: the long-lived, machine-curated half of memory.
- *
- * Working memory answers "what is going on in this project right now" and is
- * allowed to be messy. Experiences answer "how do I do X here, because I have
- * done it before" and are meant to be readable months later. The migration rule
- * is simple: a note that keeps earning its place in working memory gets promoted
- * into this folder, where it stops being project chatter and becomes a procedure.
- *
- * The folder is global (shared by every project) and lives next to MEMORY.md.
- * `index.md` is generated from the files, never hand-written: one bullet per note,
- * and that bullet is the file name. The name already is the conclusion in one
- * sentence, so the index repeats nothing, and because it is read from the file there
- * is nothing to keep in sync.
- */
-
 export const EXPERIENCES_DIR_NAME = 'experiences'
 export const EXPERIENCE_INDEX_FILE_NAME = 'index.md'
 export const EXPERIENCES_DISPLAY_PATH = '~/.quickforge/memory/experiences'
 export const MAX_EXPERIENCE_INDEX_LINES = 200
-// A hard ceiling on a string that is injected into every system prompt. With the
-// 200-line cap above and the 60-character file-name cap, it cannot fire from real
-// notes (200 × ~68 characters lands around 14k), so the line cap is the one that
-// binds. It stays because it bounds a per-message cost: raising the line cap, or a
-// caller passing hand-made entries, must not be able to make the index unbounded.
 export const MAX_EXPERIENCE_INDEX_CHARS = 20000
 export const EXPERIENCE_INDEX_HEADER = `# 经验库索引
 
@@ -47,18 +26,8 @@ export const EXPERIENCE_INDEX_HEADER = `# 经验库索引
 <!-- 一条一行，只放文件名：★ = 够格升级成技能；「（特殊）」= 只对某个项目或场景成立。 -->
 `
 
-// The flags used to live in the body as `- 候选技能：是` bullets. Front matter is
-// where they belong now, but the old form is still read so a half-migrated library
-// keeps working.
 const LEGACY_CANDIDATE_SKILL_PATTERN = /^\s*[-*]\s*(?:候选技能|candidate skill)\s*[:：]\s*(?:是|yes|true)/im
 
-// `firstOptionalBoolean` only knows `true` / `false`, which is the right contract for
-// the shared front matter parser. It is the wrong one for these two flags, because
-// the curator writes Chinese: `general: 否` is the most natural way to say "special",
-// and a strict parser reads it as "no value" and falls back to the `true` default —
-// silently turning a special note into a general one, which is the exact failure
-// this axis exists to prevent. The negative and positive spellings are recognised
-// here instead, next to the flags that need them.
 const NEGATIVE_FLAG = /^(?:false|no|off|0|否|不是)$/i
 const POSITIVE_FLAG = /^(?:true|yes|on|1|是)$/i
 
@@ -121,8 +90,6 @@ export function experienceEntryOf(note) {
   return {
     name: note.name,
     title: note.heading || noteTitleOfName(note.name),
-    // Front matter `description` is the current home; `whenToUse` is the bullet the
-    // older notes used, kept as the fallback so both spellings render the same line.
     description: meta.description || note.whenToUse || '',
     general: meta.general,
     candidateSkill: meta.candidateSkill,
@@ -178,8 +145,6 @@ export async function readExperienceIndex(options = {}) {
   } catch {
     changed = true
   }
-  // Regenerated on read, written only when it differs: the file exists so a human
-  // can `cat` it, but nothing depends on it being written to be correct.
   if (changed) {
     await fs.mkdir(dir, { recursive: true })
     await fs.writeFile(file, markdown, 'utf8')
@@ -219,9 +184,6 @@ export async function openExperiencesFolder(options = {}) {
 }
 
 export async function writeExperience(options = {}, name, content) {
-  // Refuse the contradiction rather than half-honour it. Silently reading a special
-  // note as a non-candidate would mean the file says one thing and every reader sees
-  // another; the note has to pick one.
   const meta = experienceMetaOf(content)
   if (meta.candidateSkillClaimed && !meta.general) {
     throw new NoteStoreError(

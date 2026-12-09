@@ -4,8 +4,6 @@ import { fetchJsonWithTimeout } from '../server-agent-http'
 import type { ServerAgentCore } from './core'
 import { STATE_REQUEST_TIMEOUT_MS } from './core'
 
-// A goal action must never hang the card: bound it so a stuck request rejects
-// (and the card's pending state is released) instead of waiting forever.
 const GOAL_ACTION_TIMEOUT_MS = 30000
 
 /**
@@ -29,8 +27,6 @@ export async function updateGoal(core: ServerAgentCore, action: GoalAction, obje
     const signal = options.signal ?? new AbortController().signal
     const snapshot = await refreshGoalForSave(core, options.goalId, signal)
     const goal = core.state.goal
-    // Cancellation only gates dispatch. Once POST starts it must settle (and
-    // reconcile failures) before the shared UI lock can be released.
     if (signal.aborted || !goal || goal.id !== options.goalId || goal.revision !== options.expectedRevision
       || snapshot.isStreaming || !['paused', 'blocked', 'needs_review'].includes(goal.status)
       || !goalBudgetExtension(goal).exhausted) throw new Error(t('goalBudgetReconfirm'))
@@ -47,9 +43,6 @@ export async function updateGoal(core: ServerAgentCore, action: GoalAction, obje
     : { action }
   if (!extending && typeof objective === 'string') body.objective = objective
   if (!core.canWrite()) throw new Error('Another window is writing to this session')
-  // Capture the goal watermark before the async gap. The response is only
-  // adopted while no newer goal update (SSE / state / another action) landed
-  // in the meantime; otherwise the newer goal already owns the card.
   const capture = core.goalStateController.capture()
   let res: Response
   let payload: { goal?: unknown; error?: string; code?: string } | undefined
@@ -65,8 +58,6 @@ export async function updateGoal(core: ServerAgentCore, action: GoalAction, obje
     ))
   } catch (error) {
     await reconcileExtension()
-    // A hung action aborts at the timeout. Surface a bounded error so the
-    // caller can clear its pending state instead of waiting forever.
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error(`Failed to update goal: timed out after ${GOAL_ACTION_TIMEOUT_MS}ms`, { cause: error })
     }
@@ -75,15 +66,11 @@ export async function updateGoal(core: ServerAgentCore, action: GoalAction, obje
   if (!res.ok) {
     await reconcileExtension()
     const error = new Error(payload?.error || `Failed to update goal: HTTP ${res.status}`)
-    // Machine error codes let the UI map the failure to localized copy.
     if (typeof payload?.code === 'string' && payload.code) (error as Error & { code?: string }).code = payload.code
     throw error
   }
   if (payload && Object.prototype.hasOwnProperty.call(payload, 'goal')) {
     const goalResult = core.goalStateController.adopt(normalizeGoalState(payload.goal), capture)
-    // A goal action is applied through HTTP even when no SSE frame follows,
-    // so a real change must be broadcast here too (a superseded response
-    // reports `changed: false` and stays silent).
     if (goalResult.changed) core.notifyGoalChanged()
   }
   return core.state.goal ?? null

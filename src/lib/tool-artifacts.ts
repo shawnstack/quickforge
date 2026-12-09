@@ -19,7 +19,6 @@ export type AiTurnArtifact = {
   description?: string
   addedLines?: number
   removedLines?: number
-  /** 轮标识（write_file/edit_file toolResult details.turnId；旧会话可能缺失）。 */
   turnId?: string
 }
 
@@ -218,18 +217,9 @@ export function extractToolExecutionArtifacts(event: ToolExecutionEvent | undefi
   return extractArtifactsFromMessages([message])
 }
 
-/** 按轮切片的产物提取结果（每轮产物卡的口径）。 */
 type AiTurnArtifacts = {
-  /**
-   * 该轮首条 user 消息（user / user-with-attachments）在完整消息数组中的下标；
-   * 首条 user 之前的残余内容（如上下文压缩后的半轮片段）归入 userIndex = -1 的前置组。
-   */
   userIndex: number
   artifacts: AiTurnArtifact[]
-  /**
-   * 该轮全部产物的 turnId 去重集合（来自 toolResult details.turnId，切片序保序）；
-   * 一轮 = 原 run + 重试 run 的全部 turnId。无任何 turnId 时为空数组。
-   */
   turnIds: string[]
 }
 
@@ -260,7 +250,6 @@ export function extractTurnArtifacts(messages: AgentMessage[] | undefined): AiTu
   const pushTurn = (userIndex: number, slice: AgentMessage[]) => {
     const artifacts = extractArtifactsFromMessages(slice)
     if (artifacts.length === 0) return
-    // 一轮 = 原 run + 重试 run：该轮全部产物的 turnId 去重（切片序保序）。
     const turnIds = [...new Set(artifacts
       .map((artifact) => artifact.turnId)
       .filter((turnId): turnId is string => Boolean(turnId)))]
@@ -269,7 +258,6 @@ export function extractTurnArtifacts(messages: AgentMessage[] | undefined): AiTu
 
   let index = 0
   if (!isTurnBoundaryMessage(messages[0])) {
-    // 前置组：首条 user 之前的全部内容（最多一个，无轮首边界）。
     let end = 0
     while (end < messages.length && !isTurnBoundaryMessage(messages[end])) end += 1
     pushTurn(-1, messages.slice(0, end))

@@ -21,7 +21,6 @@ import type { AppTextKey } from '@/lib/i18n'
  */
 export function BackgroundCommandNotice({ message, toolResult }: {
   message: AgentMessage
-  /** 同 `toolCallId` 的 toolResult（服务端退出时已换成终态），缺失时降级。 */
   toolResult?: unknown
 }) {
   const [open, setOpen] = useState(false)

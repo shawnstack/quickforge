@@ -79,8 +79,6 @@ describe('createProcessErrorHandlers', () => {
 
     expect(onFatalError).toHaveBeenCalledTimes(1)
     expect(logger.error).toHaveBeenCalledWith('Uncaught exception during fatal shutdown:', secondError)
-    // The re-entrant call exits before the first (still running) graceful
-    // shutdown finishes flushing.
     expect(exitProcess.mock.invocationCallOrder[0]).toBeLessThan(flushLogger.mock.invocationCallOrder[1])
     expect(exitProcess).toHaveBeenCalledWith(1)
   })

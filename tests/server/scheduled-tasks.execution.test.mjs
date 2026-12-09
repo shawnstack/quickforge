@@ -8,8 +8,6 @@ const mocks = vi.hoisted(() => ({
   sessions: new Map(),
   eventBuses: new Map(),
   stores: new Map(),
-  // `scheduled_task_runs` in-memory stand-in: the task JSON store now keeps
-  // metadata only, so run rows are written/read through this table.
   runs: new Map(),
   runSeq: 0,
   nextAgentMode: 'timeout',
@@ -115,8 +113,6 @@ vi.mock('../../server/storage.mjs', () => ({
   }),
 }))
 
-// Goal admission/settlement is exercised with the real manager in commands.test;
-// these scheduler-only tests intentionally isolate all prompt dependencies.
 vi.mock('../../server/custom-commands.mjs', () => ({ parseInternalCommandInvocation: vi.fn(() => null) }))
 vi.mock('../../server/goal/engine.mjs', () => ({ sessionGoal: vi.fn(() => null), waitForGoalCompletion: vi.fn() }))
 
@@ -138,7 +134,6 @@ vi.mock('../../server/agent-manager.mjs', async () => {
     getSessionEventBus: vi.fn((sessionId) => eventBusFor(sessionId)),
     runPrompt: vi.fn((sessionId, message) => {
       const session = mocks.sessions.get(sessionId)
-      // Only model dispatch is mocked here; real command parsing has its own suite.
       expect(session.agent.state.messages).toEqual([])
       session.agent.state.messages.push(message)
       if (mocks.nextAgentMode === 'dispatched') return { sessionId, status: 'running' }
@@ -326,9 +321,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers()
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-  // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-  // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -451,7 +443,6 @@ describe('scheduled task scheduler ticks', () => {
   const currentTask = () => storeSnapshot('scheduled-tasks')[taskId]
 
   beforeEach(async () => {
-    // These tests advance wall time as well as timers, unlike the manual-run suite.
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
     vi.setSystemTime(anchor)
     routes = await import('../../server/routes/scheduled-tasks.mjs')
@@ -682,10 +673,6 @@ describe('scheduled task execution lifecycle', () => {
     const firstSessionId = firstResponse.body.task.lastSessionId
     await waitFor(() => mocks.eventBuses.get(firstSessionId)?.listenerCount('agent_event') === 1, 'first parallel listener')
     vi.setSystemTime(new Date(Date.now() + 1))
-    // Date.now() is NOT faked by this suite (toFake covers timers only), and
-    // sessionId embeds a millisecond timestamp. Without crossing into the next
-    // real millisecond the two parallel runs can collide on one sessionId and
-    // share a single event bus (listenerCount 2 instead of 1).
     const firstRunMs = Date.now()
     await new Promise((resolve) => {
       const tick = () => (Date.now() > firstRunMs ? resolve() : setImmediate(tick))
@@ -700,9 +687,6 @@ describe('scheduled task execution lifecycle', () => {
       const messages = [{ role: 'assistant', content: [{ type: 'text', text: `${sessionId} 完成` }] }]
       session.agent.state.messages = messages
       mocks.eventBuses.get(sessionId).emit('agent_event', { type: 'agent_end', status: 'idle', messages })
-      // The runtime's continue() promise only settles when the agent run ends;
-      // mirror that here so executeTask's runPromise can finish without the
-      // 1000ms timeout path.
       session.agent.resolveContinue()
     }
     finish(firstSessionId)
@@ -830,8 +814,6 @@ describe('scheduled task execution lifecycle', () => {
     const executor = await import('../../server/scheduled-task-executor.mjs')
     await storage.ensureStorage()
     await createRecurringTask(storage, 'task-created-persist-failure')
-    // The very first write of a run (stage 'created') is the only one that used to
-    // escape the compensation branch below it: it sits one line above the `try`.
     mocks.syncRun.mockImplementationOnce(async () => {
       throw new Error('created sqlite failed')
     })
@@ -841,8 +823,6 @@ describe('scheduled task execution lifecycle', () => {
     const task = mocks.stores.get('scheduled-tasks')['task-created-persist-failure']
     expect(executor.hasActiveTaskRuns(task)).toBe(false)
 
-    // The leak's user-visible cost: every later manual run is answered with 409
-    // "Task is already running" for the rest of the process lifetime.
     mocks.nextAgentMode = 'success'
     await expect(runTask(routes, 'task-created-persist-failure')).resolves.toMatchObject({ status: 200 })
   })
@@ -872,8 +852,6 @@ describe('scheduled task execution lifecycle', () => {
     const agentManager = await import('../../server/agent-manager.mjs')
     await storage.ensureStorage()
     await createRecurringTask(storage, 'task-failure-persist-failure')
-    // 执行本身炸了，异常终态那次落库也炸：旧代码在这一步直接 return，跳过
-    // currentRunIds 清理，serial 任务此后永远被判为「有活跃 run」。
     agentManager.runPrompt.mockRejectedValueOnce(new Error('agent dispatch exploded'))
     mocks.syncRun.mockImplementation(async (taskId, run, options) => {
       if (options.stage === 'exception-terminal') throw new Error('exception terminal sqlite failed')
@@ -888,7 +866,6 @@ describe('scheduled task execution lifecycle', () => {
     expect(task.currentRunIds).toEqual([])
     expect(executor.hasActiveTaskRuns(task)).toBe(false)
 
-    // 残留的代价：serial 任务的手动执行与自动调度都被 409/跳过，直到进程重启。
     mocks.syncRun.mockImplementation(async (taskId, run) => saveMockRun(taskId, run))
     mocks.nextAgentMode = 'success'
     await expect(runTask(routes, 'task-failure-persist-failure')).resolves.toMatchObject({ status: 200 })

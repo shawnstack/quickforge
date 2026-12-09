@@ -12,8 +12,6 @@ import {
 
 const PACKAGE_NAME = '@shawnstack/quickforge'
 
-// 这个文件的临时目录是给 checkForUpdates 当 projectRoot / npmrc 用的，product code 不会删；
-// 用例里也从来没有 rm，所以全部记下来在 afterAll 统一清掉（否则每跑一遍就在 %TEMP% 留一批）。
 const tempDirs = []
 
 async function makeTempDir() {
@@ -214,11 +212,9 @@ describe('package update utilities', () => {
 
       const snapshot = getUpdateCheckState(projectRoot)
 
-      // 快照同步返回，不等 registry（此刻请求甚至可能尚未发起）
       expect(snapshot.status).toBe('checking')
 
       await waitForFetchCall(impl)
-      // fetch 仍挂起时再次获取快照，依然是立即返回 checking
       expect(getUpdateCheckState(projectRoot).status).toBe('checking')
 
       resolveLast({ ok: true, json: async () => ({ 'dist-tags': { latest: '2.0.0' } }) })
@@ -262,7 +258,6 @@ describe('package update utilities', () => {
 
       expect(failed.status).toBe('error')
       expect(failed.checkError).toBe('registry returned HTTP 404')
-      // 失败退避期内不自动重试
       expect(impl).toHaveBeenCalledTimes(1)
     })
 

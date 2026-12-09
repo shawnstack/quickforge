@@ -20,10 +20,6 @@ function compact(value: string) {
   return text.length > 72 ? `${text.slice(0, 72)}…` : text
 }
 
-/**
- * get_goal / create_goal / update_goal 的只读历史卡片。
- * 与 goal_report 共用无边框 summary 行，默认收起，不提供任何 goal 操作。
- */
 export class GoalToolRenderer {
   private toolName: string
 

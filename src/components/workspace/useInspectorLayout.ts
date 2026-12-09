@@ -1,4 +1,3 @@
-// Phase hooks preserve the original Inspector effect ordering and stable-ref dependencies.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorkspacePanelTab } from './workspace-inspector-tabs'
 
@@ -387,4 +386,3 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
   }, [asideRef, fullscreenAnimationRef, navResizeFrameRef, previousBodyStyleRef, resizeFrameRef])
   return { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen }
 }
-

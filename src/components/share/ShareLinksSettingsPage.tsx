@@ -191,13 +191,7 @@ function ShareActionsSheet({
   const canOpen = status === 'active'
   const sheetRef = useRef<HTMLDivElement>(null)
 
-  // 遮罩点击和 Esc 是两条独立通道，别合并成一处：触摸设备上没有 Esc，桌面键盘用户
-  // 也不该被迫去点遮罩外的空白才能退出。`aria-modal="true"` 声明了弹层之外不可交互，
-  // 所以 Tab 必须在弹层里循环——移动端这里是底部弹层、`sm:` 之上变成居中卡片，
-  // 位置靠 CSS 切换、共用同一份 DOM，陷阱对两种形态都成立。
   useDialogFocusTrap(sheetRef)
-  // 遮罩点击判定的是 `event.target === currentTarget`，关掉弹层靠的是遮罩自身，
-  // 所以隔离里没有可点兄弟；`aria-modal` 的背景隔离直接跟着焦点陷阱走。
   useModalIsolation(sheetRef)
 
   useEffect(() => {

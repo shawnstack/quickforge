@@ -6,10 +6,7 @@ import path from 'node:path'
 const QUICKFORGE_RELEASES_URL = 'https://github.com/shawnstack/quickforge/releases/latest'
 const DEFAULT_REGISTRY_URL = 'https://registry.npmjs.org/'
 
-// 外部更新检查（npm registry）是应用中最慢的调用。
 const UPDATE_CHECK_COOLDOWN_MS = 5 * 60 * 1000
-// npm 运行时检查改为进程内状态机：快照接口永不等网络，必要时在后台刷新，
-// HTTP 请求不再阻塞在 registry 调用上，网络失败也不再以 500 暴露给前端。
 const UPDATE_CHECK_ERROR_RETRY_MS = 30 * 1000
 const updateCheckStates = new Map() // key -> { status, result, error, checkedAt, promise }
 
@@ -208,7 +205,6 @@ function startUpdateCheck(entry, projectRoot) {
   })()
   entry.promise = promise
   promise.catch((error) => {
-    // 后台失败只记录状态；显式等待方（checkForUpdates / 更新流程）自行收到 rejection。
     entry.status = 'error'
     entry.error = error?.message || 'update check failed'
     entry.checkedAt = Date.now()

@@ -4,7 +4,6 @@ import { buildGoalCardViewModel } from '../../src/components/chat/panel-decorati
 import { QUICKFORGE_CHAT_CAPABILITIES, SIDE_CHAT_UI_CAPABILITIES, applyChatPagePolicy } from '../../src/lib/chat-capabilities'
 import { appCss } from '../helpers/app-css'
 
-// goal-card only needs t() at render time; the view-model projection is pure.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
@@ -116,13 +115,10 @@ describe('buildGoalCardViewModel', () => {
     expect(completed).toMatchObject({ tone: 'success', cancellable: false, resumable: false, acceptBlocked: false, continuing: false })
     expect(completed.noteKeys).toEqual(['goalCompletedNote'])
 
-    // needs_review offers only continue — there is no accept action; continuing
-    // hands the goal back to the model without accepting.
     const review = buildGoalCardViewModel(goal({ status: 'needs_review' }))
     expect(review).toMatchObject({ tone: 'warning', resumable: true, cancellable: true, acceptBlocked: false, continuing: true })
     expect(review.noteKeys).toEqual(['goalNeedsReviewContinueNote'])
 
-    // A failed required criterion still blocks acceptance; continue is offered.
     const blocked = buildGoalCardViewModel(goal({
       status: 'needs_review',
       criteria: [{ id: 'c1', description: 'Builds', required: true, status: 'failed', evidenceIds: [] }],
@@ -130,7 +126,6 @@ describe('buildGoalCardViewModel', () => {
     expect(blocked).toMatchObject({ acceptBlocked: true, continuing: true })
     expect(blocked.noteKeys).toEqual(['goalNeedsReviewContinueNote'])
 
-    // Human-accepted evidence keeps the gate open; a toolCallId is not required.
     const accepted = buildGoalCardViewModel(goal({
       status: 'needs_review',
       criteria: [{ id: 'c1', description: 'Builds', required: true, status: 'needs_review', evidenceIds: ['e1'] }],
@@ -180,7 +175,6 @@ describe('buildGoalCardViewModel', () => {
     expect(iteration.blocker).toBe('goalBlockerIterationBudget')
     expect(iteration.blockerHint).toBe('')
 
-    // Unknown blockers keep the server text as-is.
     const custom = buildGoalCardViewModel(goal({ status: 'blocked', blocker: 'Missing access' }))
     expect(custom.blocker).toBe('Missing access')
   })
@@ -203,14 +197,11 @@ describe('buildGoalCardViewModel', () => {
     for (const [code, key] of codes) {
       expect(buildGoalCardViewModel(goal({ status: 'blocked', blocker: code })).blocker).toBe(key)
     }
-    // The server's state-recovery path persists this fixed English sentence, not
-    // a machine code, so the sentence itself is matched.
     expect(buildGoalCardViewModel(goal({
       status: 'blocked',
       blocker: 'Server restarted while the goal was in flight; resume to continue.',
     })).blocker).toBe('goalBlockerRestarted')
 
-    // Unknown codes and free text keep the server string as-is.
     expect(buildGoalCardViewModel(goal({ status: 'blocked', blocker: 'missing_token' })).blocker).toBe('missing_token')
   })
 
@@ -220,7 +211,6 @@ describe('buildGoalCardViewModel', () => {
     expect(view.blocker).toBe('goalBlockerDurationBudget')
     expect(view.blockerHint).toBe('goalBlockerBudgetHint')
 
-    // Any other server hint (legacy copy included) is shown verbatim.
     expect(buildGoalCardViewModel(goal({ status: 'paused', blockerHint: 'Budget exhausted. Cancel this goal and start a new one.' })).blockerHint)
       .toBe('Budget exhausted. Cancel this goal and start a new one.')
     expect(buildGoalCardViewModel(goal({ status: 'paused' })).blockerHint).toBe('')
@@ -257,18 +247,12 @@ describe('buildGoalCardViewModel', () => {
 
 describe('goal wiring in the chat host', () => {
   it('mounts the React control strip in ChatPanelHost behind the goal capability', () => {
-    // The strip is rendered by the surface now; the host only supplies the
-    // capability gate and the action sender (no controller lifecycle left).
     expect(hostSource).not.toContain('createGoalControlStripController')
     expect(hostSource).toContain('<ChatSurface')
     expect(hostSource).toContain('enableGoalStrip={!sideChatMode')
     expect(hostSource).toContain('effectiveCapabilities.goal')
     expect(hostSource).toContain("!('shareId' in agent)")
-    // OpenCode/ACP sessions cannot use goal mode (server rejects it); the gate
-    // reads the authoritative session source, not just readOnly/capabilities.
     expect(hostSource).toContain("(agent as AgentWithGoal).sessionSource !== 'acp'")
-    // The shared goal-ui module owns the lock/dirty guard and the summary
-    // request; the strip consumes it directly instead of the host injecting it.
     expect(hostSource).toContain('target.updateGoal(action, objective)')
     expect(hostSource).toContain("if (typeof target.updateGoal !== 'function') throw new Error(t('goalUnavailable'))")
   })
@@ -281,7 +265,6 @@ describe('goal wiring in the chat host', () => {
 
   it('adds the /goal built-in command that only completes text until sent', () => {
     expect(commandsSource).toContain("{ name: 'goal', description: t('goalCommandDescription'), argumentHint: '[objective]' }")
-    // Selecting a command row inserts text; it never sends a prompt itself.
     expect(commandsSource).toContain('insertEntryIntoComposer')
   })
 
@@ -344,9 +327,6 @@ describe('goal card i18n and styling', () => {
   it('styles the control strip as a single-row goal bar with its own attention palette', () => {
     const block = css.slice(css.indexOf('/* Goal control strip'), css.indexOf('/* Goal 报告工具卡'))
     const rootRule = block.match(/\.quickforge-goal-strip\s*\{[^}]*\}/)?.[0] ?? ''
-    // One row: a fixed 32px height and the full composer width (a single line has
-    // nothing to hug, and fit-content + centering made the right-hand buttons jump
-    // with the objective's length).
     expect(rootRule).toMatch(/height:\s*2rem/)
     expect(rootRule).toMatch(/width:\s*100%/)
     expect(rootRule).toMatch(/margin:\s*0\s+auto\s+0\.375rem/)
@@ -357,19 +337,14 @@ describe('goal card i18n and styling', () => {
     expect(block).toContain('.quickforge-goal-strip-action:focus-visible')
     expect(block).toMatch(/@media \(max-width: 560px\)/)
     expect(block).toMatch(/@media \(prefers-reduced-motion: reduce\)/)
-    // 方案 A: neutral constant identity glyph, attention color driven by the
-    // state tone. The breathing dot is the only "alive" signal — no second
-    // rotating arc next to it.
     expect(block).not.toContain('.quickforge-goal-strip-spinner')
     expect(block).not.toContain('quickforge-goal-spin')
     expect(block).toContain('[data-tone="attention"]')
     expect(block).toContain('[data-tone="idle"]')
     expect(block).not.toContain('quickforge-goal-strip-icon--spinning')
-    // The two-line card is gone: no objective clamp, no expandable panel.
     expect(block).not.toContain('-webkit-line-clamp')
     expect(block).not.toContain('quickforge-goal-strip-panel')
     expect(block).not.toContain('quickforge-goal-strip-chevron')
-    // One line means the objective truncates instead of wrapping.
     expect(block).toMatch(/\.quickforge-goal-strip-objective\s*\{[^}]*text-overflow:\s*ellipsis/)
     expect(block).toMatch(/\.quickforge-goal-strip-objective\s*\{[^}]*white-space:\s*nowrap/)
   })

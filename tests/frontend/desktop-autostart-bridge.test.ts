@@ -18,7 +18,6 @@ function installBridge(bridge: unknown) {
 
 describe('desktop autostart bridge', () => {
   it('is unavailable on the web build', () => {
-    // 桥对象在浏览器里也可能被别的脚本塞进去（用户脚本、扩展），所以桌面标记才是门禁。
     ;(window as DesktopWindow).QuickForgeDesktopAutostart = {
       getState: async () => ({ supported: true, openAtLogin: true }),
       setEnabled: async () => ({ supported: true, openAtLogin: true }),
@@ -44,7 +43,6 @@ describe('desktop autostart bridge', () => {
   })
 
   it('never reports "enabled" on a platform that does not support login items', () => {
-    // 主进程在不支持的平台上仍会回 supported: false；残留的 openAtLogin 不能渲染成「已开启」。
     expect(normalizeDesktopAutostartState({ supported: false, openAtLogin: true }))
       .toEqual({ supported: false, openAtLogin: false })
     expect(normalizeDesktopAutostartState({ supported: 'true', openAtLogin: true }))

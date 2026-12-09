@@ -3,8 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-// Only the provider loop is synthetic. runPrompt, agent_end, persistence,
-// destroy and restore use their normal implementations and a temporary SQLite DB.
 vi.mock('@earendil-works/pi-agent-core', async (importOriginal) => {
   const core = await importOriginal()
   return { ...core, Agent: class extends core.Agent {
@@ -58,8 +56,6 @@ describe('bot heartbeat turn', () => {
   async function prompt(session, message, context) {
     await manager.runPrompt(sessionId, message, [], null, null, context)
     await session.activePromptPromise
-    // Drain the agent_end write without issuing a second persist that could
-    // repair a stale row and mask an incorrect first commit.
     const { withSessionPersistenceLock } = await import('../../server/session-persistence-lock.mjs')
     await withSessionPersistenceLock(() => {}, `session:${sessionId}`)
   }

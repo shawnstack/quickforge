@@ -6,21 +6,8 @@ import { isBackgroundCommandMessage } from '../conversation-message-visibility'
 import { isBotHeartbeatMessage } from './bot-heartbeat-message'
 import { assistantText } from '@/lib/message-utils'
 
-/**
- * "Assistant is working" bubble, rendered as a row inside the message list.
- *
- * Visibility is decided on the message array, not on the DOM: the bubble sits at
- * the row index `resolveAssistantWaitingRow` returns. Do not reintroduce a DOM
- * probe — asking rendered rows whether they have content is what made the old
- * bubble disagree with the view while streaming.
- *
- * `waiting` stays host-owned: it clears on the assistant's `message_start`,
- * which is *earlier* than the first content arriving (see the host comment).
- */
-
 export type AssistantWaitingBubbleProps = {
   messages: readonly AgentMessage[]
-  /** Host-owned "still waiting for the first assistant output". */
   waiting: boolean
 }
 
@@ -33,14 +20,7 @@ function assistantHasContent(message: AgentMessage): boolean {
   return content.some((part) => {
     if (!part || typeof part !== 'object') return false
     const record = part as { type?: string; thinking?: unknown }
-    // A thinking block or a tool call is a visible row inside the assistant
-    // bubble, so either one means "output started" — the decoration reached the
-    // same conclusion by finding a `.qf-thinking-block` / `.qf-tool-message`
-    // outside a process group.
     if (record.type === 'toolCall') return true
-    // An empty thinking chunk renders nothing (`content-parts` drops it), so it
-    // must not count as output either — otherwise the bubble disappears a frame
-    // before anything is visible.
     if (record.type === 'thinking') return typeof record.thinking === 'string' && record.thinking.trim().length > 0
     return false
   })
@@ -72,7 +52,6 @@ export function resolveAssistantWaitingRow(options: {
   let lastUserIndex = -1
   for (let index = messages.length - 1; index >= 0; index--) {
     const role = messages[index]?.role
-    // 压缩摘要和后台命令回调都不是用户输入，不能把等待气泡锚到它们后面。
     if ((role === 'user' || role === 'user-with-attachments')
       && !isCompactionMessage(messages[index])
       && !isBackgroundCommandMessage(messages[index])
@@ -87,13 +66,9 @@ export function resolveAssistantWaitingRow(options: {
     if (assistantHasContent(messages[index])) return -1
   }
 
-  // The index counts RENDERED rows, not array positions: toolResult and artifact
-  // messages get no row of their own (`MessageList` renders them inline or not at
-  // all), so an array index would push the bubble past the end of the rows.
   let rowIndex = 0
   for (let index = 0; index < messages.length; index++) {
     if (isRenderable(messages[index])) rowIndex += 1
-    // The bubble goes immediately after the last user row.
     if (index === lastUserIndex) return rowIndex
   }
   return rowIndex

@@ -11,14 +11,6 @@ import { logger } from '../utils/logger.mjs'
 
 const MAX_DREAMING_REQUEST_BYTES = 32 * 1024
 
-// What a failed rollback means for the folder on disk, in the words the user reads.
-// Each folder is replaced atomically, but `restoreMemorySnapshot` restores the two of
-// them in parallel, so a failure is not all-or-nothing across them: notes may already
-// be back while experiences is still the old copy. The wording below therefore says
-// only what is true — nothing was blanked or left half written, the snapshot is
-// intact, and a retry converges — instead of "neither folder moved", which we cannot
-// claim. A failed second rename is different: that one can leave the folder half
-// swapped, and it gets its own sentence.
 const RESTORE_FAILED_PRESERVED = '恢复失败：记忆目录恢复未完成；快照仍然完整，可以直接重试使 notes 和 experiences 一致。'
 const RESTORE_FAILED_UNCERTAIN = '恢复失败：记忆目录可能处于部分恢复状态，请先对照这一轮的快照确认内容，再决定是否重试。'
 
@@ -42,7 +34,6 @@ function restoreFailure(error) {
   const preserved = error?.targetPreserved === true
   const wrapped = requestError(preserved ? RESTORE_FAILED_PRESERVED : RESTORE_FAILED_UNCERTAIN, 500)
   wrapped.errorCode = 'dreaming_restore_failed'
-  // Kept for the server-side log only; `sendError` never serialises it.
   wrapped.cause = error
   return wrapped
 }
@@ -61,8 +52,6 @@ async function overview(repository) {
   const index = await readExperienceIndex().catch(() => ({ markdown: '' }))
   return {
     settings,
-    // What a run would actually use right now, and why. Without this the page
-    // can only show the pinned value, so "auto" looks like it does nothing.
     model: {
       effective: modelLabelOf(resolved.model),
       source: resolved.source,
@@ -81,8 +70,6 @@ async function overview(repository) {
       candidateSkills: experiences.filter((entry) => entry.candidateSkill).length,
       runs: repository.countRuns(),
     },
-    // The index is the only experience artefact the chat side ever sees, so it is
-    // also the only one worth showing here: if it reads badly, every session pays.
     experienceIndex: index.markdown,
     manual: (await readGlobalMemory()).markdown,
   }
@@ -91,7 +78,6 @@ async function overview(repository) {
 export async function handleDreamingApi(req, res, url, options = {}) {
   const repository = createDreamingRepository()
   const parts = url.pathname.split('/').filter(Boolean)
-  // parts = ['api', 'dreaming', ...rest]
   const rest = parts.slice(2)
 
   if (rest.length === 0) {
@@ -110,15 +96,11 @@ export async function handleDreamingApi(req, res, url, options = {}) {
     if (req.method === 'PUT') {
       const body = await readJsonBody(req, MAX_DREAMING_REQUEST_BYTES)
       if (!body || typeof body !== 'object') throw requestError('Dreaming settings payload is required.')
-      // A pinned model must resolve now, not silently degrade at 03:00 tomorrow.
       if (body.modelRef) {
         await resolveModelBinding({ modelRef: body.modelRef }, { context: { source: 'dreaming' }, forExecution: true })
       }
       const current = await readDreamingSettings()
       const next = normalizeDreamingSettings({ ...current, ...body })
-      // Enabled means "run daily at executeTime", so a target always exists; it is
-      // recomputed when the switch flips or the time changes, otherwise the
-      // runner's own advance is kept.
       if (next.enabled) {
         const needsSchedule = !current.enabled
           || current.executeTime !== next.executeTime
@@ -148,9 +130,6 @@ export async function handleDreamingApi(req, res, url, options = {}) {
   }
 
   if (rest[0] === 'experiences') {
-    // "Open" mirrors the working memory note list: one file revealed in the system
-    // file manager, or the whole folder. Both are POST because they have a side
-    // effect on the user's desktop, not on our data.
     if (rest.length === 2 && rest[1] === 'open') {
       if (req.method !== 'POST') throw requestError('Method not allowed', 405)
       const body = await readJsonBody(req, MAX_DREAMING_REQUEST_BYTES)
@@ -170,7 +149,6 @@ export async function handleDreamingApi(req, res, url, options = {}) {
         listExperiences(),
         readExperienceIndex(),
       ])
-      // 使用计数是旁路：存储没初始化时列表照常返回，只是每条都显示「还没被打开过」。
       let usage = new Map()
       try {
         usage = createExperienceUsageRepository().listUsage()
@@ -206,9 +184,6 @@ export async function handleDreamingApi(req, res, url, options = {}) {
       if (req.method !== 'POST') throw requestError('Method not allowed', 405)
       const run = repository.findRun(decodeURIComponent(rest[1]))
       if (!run) throw requestError('Dreaming run not found.', 404)
-      // Restore the folders from the pre-run snapshot. Older runs (from the
-      // bullet-list era) have no folder snapshot, and guessing their state from a
-      // recorded diff would silently lose notes.
       let restored
       try {
         restored = await restoreMemorySnapshot(run.id)
@@ -221,8 +196,6 @@ export async function handleDreamingApi(req, res, url, options = {}) {
     if (req.method !== 'GET') throw requestError('Method not allowed', 405)
     const run = repository.findRun(decodeURIComponent(rest[1]))
     if (!run) throw requestError('Dreaming run not found.', 404)
-    // Nothing else to join: the run row carries the per-session report and the
-    // snapshot path, which is everything a user can act on.
     sendJson(res, 200, { run })
     return
   }

@@ -3,7 +3,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, beforeAll } from 'vitest'
 
-
 import { GitToolsPinnedSummary } from '../../src/components/git/GitToolsPinnedSummary'
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import type { GoalState } from '../../src/lib/goal'
@@ -20,17 +19,12 @@ const goalUiSource = readFileSync(new URL('../../src/lib/goal-ui.ts', import.met
 const goalInspectorSource = readFileSync(new URL('../../src/components/workspace/GoalInspectorContent.tsx', import.meta.url), 'utf8')
 const dragSource = readFileSync(new URL('../../src/lib/pinned-summary-drag.ts', import.meta.url), 'utf8')
 const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-// 顶栏工具条 JSX 已拆入 WindowToolbar（App 装配层传 props）。
 const toolbarSource = readFileSync(new URL('../../src/components/app/WindowToolbar.tsx', import.meta.url), 'utf8')
 const pinnedSummaryModelSource = readFileSync(new URL('../../src/hooks/usePinnedSummaryModel.ts', import.meta.url), 'utf8')
 const pinnedSummaryEventsSource = readFileSync(new URL('../../src/lib/pinned-summary-events.ts', import.meta.url), 'utf8')
 const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
 const cssSource = appCss
 
-// `summarySource` is the orchestrator (props, toolbar root, mobile panel). The
-// layout state machine, floating widget, summary sections and capsule segments
-// live in sibling modules; `allSummarySources` is their union for the
-// cross-module absence/count assertions that used to target one file.
 const allSummarySources = [summarySource, layoutSource, sectionsSource, widgetSource, capsuleSource].join('\n')
 
 function desktopWidgetBlock() {
@@ -39,10 +33,6 @@ function desktopWidgetBlock() {
 
 describe('GitToolsPinnedSummary source contract', () => {
   beforeAll(() => {
-    // Pin the rendered language to zh: the i18n default follows
-    // navigator.language, which is zh on a local Chinese Windows machine but
-    // en on CI runners, so untranslated assertions must not depend on the
-    // host locale.
     applyAppLanguageFromSnapshot('zh')
   })
 
@@ -443,7 +433,6 @@ describe('GitToolsPinnedSummary source contract', () => {
     expect(sectionsSource).toContain("t('pinnedViewAllTasks'")
     expect(summarySource).toContain('setFinishedSubagentRunsCollapsed((value) => !value)')
     expect(sectionsSource).toContain('aria-expanded={!finishedSubagentRunsCollapsed}')
-    // Finished subagent rows are no longer truncated to the first 3 runs.
     expect(allSummarySources).not.toContain('finishedSubagentRuns.slice(0, 3)')
   })
 
@@ -510,7 +499,6 @@ describe('GitToolsPinnedSummary goal section', () => {
   it('stays mounted for a goal-only session and renders the goal section', () => {
     const html = renderSummary({ goal: goalState, goalSessionId: 'session-1', onGoalAction: async () => {} })
     expect(html).toContain('quickforge-goal-summary')
-    // The goal renders as a titled group like the git/tasks sections.
     expect(html).toContain('aria-labelledby="pinned-goal-title"')
     expect(html).toContain('id="pinned-goal-title"')
     expect(html).toContain('<span>1/1</span>')
@@ -519,7 +507,6 @@ describe('GitToolsPinnedSummary goal section', () => {
     expect(html).toContain('构建通过')
     expect(html).toContain('quickforge-goal-icon')
     expect(html).not.toContain('lucide-target')
-    // No git repo, todo list or subagent run is required for the summary.
     expect(toolbarSource).toContain('|| Boolean(pinnedSummaryGoal)')
     expect(toolbarSource).toContain('goal={pinnedSummaryGoal}')
     expect(toolbarSource).toContain('goalSessionId={pinnedSummaryGoalSessionId}')
@@ -535,13 +522,9 @@ describe('GitToolsPinnedSummary goal section', () => {
     expect(goalIndex).toBeGreaterThan(-1)
     expect(goalIndex).toBeLessThan(sectionsSource.indexOf('{hasGitSection && status && projectId ? ('))
     expect(sectionsSource).toContain("<GoalSummarySection goal={goal} sessionId={goalSessionId} onAction={onGoalAction} />")
-    // The goal group itself (title + criteria + navigation) is owned by the
-    // section component, matching the pinned git/tasks group structure.
     expect(goalSectionSource).toContain('<section aria-labelledby="pinned-goal-title">')
     expect(goalSectionSource).toContain('id="pinned-goal-title"')
     expect(goalSectionSource).toContain("t('pinnedGoalTitle')")
-    // Goal-first capsule with a real status and accepted-criteria count, capped
-    // density for the remaining segments.
     expect(capsuleSource.indexOf("key: 'goal'")).toBeLessThan(capsuleSource.indexOf("key: 'tasks'"))
     expect(capsuleSource).toContain("import { GoalIcon } from '@/components/goal-icon'")
     const goalCapsule = capsuleSource.slice(capsuleSource.indexOf("key: 'goal'"), capsuleSource.indexOf('if (todos.length > 0)'))
@@ -549,7 +532,6 @@ describe('GitToolsPinnedSummary goal section', () => {
     expect(allSummarySources).not.toContain('<Target')
     expect(capsuleSource).toContain("t('goalCriteriaProgress', { completed: goalPassedCriteria, total: goalView.criteria.length })")
     expect(capsuleSource).toContain('return goalView ? segments.slice(0, 3) : segments')
-    // Terminal goals stay reviewable: the section is never gated on an active status.
     expect(allSummarySources).not.toContain('isGoalActive')
   })
 
@@ -565,7 +547,6 @@ describe('GitToolsPinnedSummary goal section', () => {
     expect(goalInspectorSource).toContain('runGoalUiAction(sessionId, goal.id, action, () => onAction(action, undefined, { ...options!, signal: controller.signal }))')
     expect(goalUiSource).toContain('export const OPEN_GOAL_SUMMARY_EVENT')
     expect(allSummarySources).not.toContain('runGoalUiAction')
-    // The shell executes updateGoal once; the Inspector/controller own the lock.
     expect(appSource).toContain('await agent.updateGoal(action, objective, options)')
     expect(appSource).not.toContain('runGoalUiAction')
     expect(pinnedSummaryEventsSource).toContain("'goal_updated',")
@@ -574,7 +555,6 @@ describe('GitToolsPinnedSummary goal section', () => {
 
   it('routes goal summary navigation to the existing Inspector without a new global mode', () => {
     expect(pinnedSummaryModelSource).toContain("const goalEnabled = goalSource !== 'acp'")
-    // goal 摘要打开桥接已迁入 useAppEventBridges（App 装配层挂载 hook）。
     const bridgesSource = readFileSync(new URL('../../src/hooks/useAppEventBridges.ts', import.meta.url), 'utf8')
     const goalOpenListener = bridgesSource.indexOf('window.addEventListener(OPEN_GOAL_SUMMARY_EVENT')
     expect(goalOpenListener).toBeGreaterThan(-1)
@@ -585,7 +565,6 @@ describe('GitToolsPinnedSummary goal section', () => {
     expect(goalOpenHandler).not.toContain('setWorkspaceInspectorOpen(false)')
     expect(goalOpenHandler).not.toContain('setGitToolsExpanded(true)')
     expect(appSource).toContain('goalUnavailable')
-    // The inspector is still the only suspended/closed owner: no new mode flag.
     expect(appSource).not.toContain('goalSummaryMode')
   })
 
@@ -613,12 +592,8 @@ describe('GitToolsPinnedSummary goal section', () => {
       fingerprint: `run-${index}`,
     })
     const html = renderSummary({ finishedSubagentRuns: Array.from({ length: 5 }, (_, index) => finishedRun(index)) })
-    // The finished section stays collapsed by default in static markup, but its
-    // title counter is the real total instead of a capped 3.
     expect(html).toContain('已结束 · 5')
     expect(html).toContain('智能体')
-    // Row rendering is covered by source contract: the visible list is derived
-    // from the full finishedSubagentRuns array without truncation.
     expect(summarySource).toContain('const visibleSubagentRuns = finishedSubagentRuns')
     expect(allSummarySources).not.toContain('finishedSubagentRuns.slice(0, 3)')
   })

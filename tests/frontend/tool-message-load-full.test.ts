@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 
-// 工具卡「加载完整输出」的行为测试：真实组件状态 + effect，只桩掉网络。
-// hooks 走 HookLifecycle，与 tool-renderer-shared-state.test.ts 同一套模式（无 DOM 依赖）。
 vi.mock('react', async (importOriginal) => {
   const original = await importOriginal<typeof import('react')>()
   const { hookRuntime } = await import('./helpers/hook-lifecycle')
-  // 运行时没有 useLayoutEffect：同步渲染模型下与 useEffect 等价（同 settings-react-infrastructure.test.ts）。
   return { ...original, ...hookRuntime, useLayoutEffect: hookRuntime.useEffect }
 })
 
@@ -38,10 +35,8 @@ function loadButton(tree: unknown) {
 }
 const click = (button: TestNode) => button.props.onClick({ preventDefault: vi.fn(), stopPropagation: vi.fn() })
 
-// ToolMessage 是 memo 包装；HookLifecycle 需要直接调用原函数。
 const RenderToolMessage = (ToolMessage as unknown as { type: typeof ToolMessage }).type
 
-// fetchToolResultFullText 有模块级缓存（同一地址只请求一次），每条用例用各自的地址。
 const URL_A = '/api/sessions/s-a/messages/1/tool-result?case=on-demand'
 const URL_B = '/api/sessions/s-b/messages/1/tool-result?case=retry'
 const URL_C = '/api/sessions/s-c/messages/1/tool-result?case=late'
@@ -55,7 +50,6 @@ function truncatedResult(url: string, head: string) {
   } as never
 }
 
-/** 一个把 result 正文原样输出的渲染器，便于断言全文是否接管了卡片。 */
 const echoRenderer: ToolRenderer = {
   render: (_params, result) => ({
     isCustom: true,
@@ -110,20 +104,17 @@ describe('tool card: truncated output is loaded on demand', () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ text: 'FULL_BODY_A' }) })
     const box = mount(truncatedResult(URL_A, 'first 4k of output…\n\n…[输出过长，已截断]'))
 
-    // 挂载后：没有发请求；卡片上是开头 + 按钮，不是全文。
     await flushPromises()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(textOf(box.tree())).toContain('first 4k of output')
     expect(textOf(box.tree())).not.toContain('FULL_BODY_A')
     expect(loadButton(box.tree())).toBeDefined()
 
-    // 点击后才请求，取的是占位里带的地址；请求期间按钮是「加载中」并禁用。
     box.click()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0][0]).toBe(URL_A)
     expect(box.button().props.disabled).toBe(true)
 
-    // 全文到手：接管正文，提示块和按钮消失。
     await flushPromises()
     box.rerender()
     expect(textOf(box.tree())).toContain('ECHO:FULL_BODY_A')
@@ -138,12 +129,10 @@ describe('tool card: truncated output is loaded on demand', () => {
     await flushPromises()
     box.rerender()
 
-    // 失败：不丢开头、不伪造全文，按钮变成可重试。
     expect(textOf(box.tree())).toContain('HEAD_B')
     expect(textOf(box.tree())).not.toContain('ECHO:undefined')
     expect(textOf(box.button())).toContain('Retry')
 
-    // 重试必须真的再发一次请求（失败不进缓存），成功后正常接管。
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ text: 'FULL_BODY_B' }) })
     box.click()
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -153,7 +142,6 @@ describe('tool card: truncated output is loaded on demand', () => {
   })
 
   it('drops a response that arrives after the button unmounted', async () => {
-    // 请求还没回来卡片就卸载了（切会话、窗口重建）：不能往已经不在的组件里写。
     let resolveFetch!: (value: unknown) => void
     fetchMock.mockReturnValue(new Promise((resolve) => { resolveFetch = resolve }))
 
@@ -164,7 +152,6 @@ describe('tool card: truncated output is loaded on demand', () => {
     click(tree)
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    // 卸载：跑 effect 的 cleanup（「还活着」的标记置 false）。
     lifecycle.unmount()
 
     resolveFetch({ ok: true, json: async () => ({ text: 'LATE_BODY' }) })
@@ -176,7 +163,6 @@ describe('tool card: truncated output is loaded on demand', () => {
     fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => null })
     const box = mount(truncatedResult(URL_D, 'HEAD_D'))
 
-    // 第 1、2 次失败：仍可重试。
     box.click()
     await flushPromises()
     box.rerender()
@@ -188,7 +174,6 @@ describe('tool card: truncated output is loaded on demand', () => {
     box.rerender()
     expect(textOf(box.button())).toContain('Retry')
 
-    // 第 3 次失败：到顶，变成不可点的终态；开头那段照旧留着。
     box.click()
     await flushPromises()
     box.rerender()
@@ -200,12 +185,6 @@ describe('tool card: truncated output is loaded on demand', () => {
   })
 
   it('does not change the summary line when the full text replaces the head', async () => {
-    // 用**真实**渲染器走整张卡：加载全文只替换 content，摘要行读的是 params /
-    // details，前后必须逐字一致——「全文接管正文」不能顺带改写摘要。
-    //
-    // 选 grep_files 并留空 params.query 是有意的：它的摘要会回退去读
-    // result.details.query。这样「替换时不小心把 details 也换了」才会被这条
-    // 抓到；用带 description 的 run_command 测不出问题（摘要只读 params）。
     registerToolRenderer('grep_files', new LocalWorkspaceToolRenderer('grep_files', 'searchFiles'))
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ text: 'FULL\nBODY\n……' }) })
     const result = {
@@ -216,7 +195,6 @@ describe('tool card: truncated output is loaded on demand', () => {
     const box = mount(result, { toolName: 'grep_files', params: { path: 'src' } })
     const summaryText = () => textOf(nodes(box.tree()).find((node) => String(node.props.className ?? '').includes('quickforge-tool-summary')))
     const before = summaryText()
-    // 前提：摘要确实来自 details（否则这条测试没有约束力）。
     expect(before).toContain('needle-in-details')
 
     box.click()
@@ -224,7 +202,6 @@ describe('tool card: truncated output is loaded on demand', () => {
     box.rerender()
 
     expect(summaryText()).toBe(before)
-    // 正文确实换成了全文，提示块消失。
     expect(loadButton(box.tree())).toBeUndefined()
     expect(textOf(box.tree())).not.toContain('HEAD_F')
   })

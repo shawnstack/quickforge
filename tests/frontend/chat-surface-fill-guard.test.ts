@@ -7,21 +7,7 @@ import { ChatSurface, type WindowedChatSurfaceHandle } from '../../src/component
 import type { AgentEvent, AgentMessage } from '../../src/components/chat/surface/ChatTypes'
 import { WINDOW_TURNS } from '../../src/components/chat/windowed-messages'
 
-/** 尾窗行数：每轮 2 条，首屏挂 `WINDOW_TURNS` 轮。 */
 const TAIL_ROWS = WINDOW_TURNS * 2
-
-/**
- * 「视口填满守卫」在面板**还没有布局尺寸**时被唤醒（回归：翻到顶翻不动）。
- *
- * 现象：某些会话往上翻到顶后再也翻不动，往下滚反而一直加载、滚动条越来越短。
- * 成因：会话视图在保活池里是 `display: none`，切回来才可见；守卫在挂载那一刻
- * 读到 `clientHeight = 0` 就放弃了，而它的依赖里没有任何一项会因「尺寸出现」
- * 而变化，于是再也不重试。尾窗最后几轮很矮时首屏内容不足一屏 —— 没有可滚动
- * 范围，向上翻页的两个触发器（scroll 事件 / 脱离贴底后的滚轮）都失效；而向下
- * 翻页的触发器（距底 ≤ 80px）在这种状态下恒成立，一往下滚就加载。
- *
- * 这组用例钉住：尺寸出现后守卫必须重新评估，把窗口撑到填满视口。
- */
 
 const VIEWPORT = 1600
 const ROW_HEIGHT = 60
@@ -119,9 +105,6 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
     })
     scroller = container.querySelector<HTMLElement>('.qf-scroll-container')
     if (!scroller) throw new Error('scroll container not mounted')
-    // 受控几何：挂载在保活池里时没有布局盒（clientHeight = 0），之后才有。
-    // jsdom 的限制：首次渲染期间 effect 已读过一次原生 clientHeight（0），
-    // 所以本夹具只能表达「挂载时没尺寸、后来才有」这一种情形——正是缺陷场景。
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => (hasLayout ? VIEWPORT : 0) })
     Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => (hasLayout ? Math.max(VIEWPORT, contentHeight()) : 0) })
     return { surfaceRef, onLoadOlderPage }
@@ -132,7 +115,6 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
   it('does not extend the window while the panel has no layout box (nothing to measure)', async () => {
     await mountSurface(conversation())
     await settle()
-    // 没有尺寸时不该乱撑窗口：此时任何测量都是无意义的。
     expect(mountedRows()).toBeLessThanOrEqual(TAIL_ROWS)
   })
 
@@ -141,19 +123,16 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
     await settle()
     expect(mountedRows()).toBeLessThanOrEqual(TAIL_ROWS)
 
-    // 面板变为可见（保活池切回 / 入场动画结束）：布局盒出现。
     hasLayout = true
     await act(async () => { resize.fire() })
     await settle()
     await act(async () => { resize.fire() })
     await settle()
 
-    // 窗口被撑到至少填满一屏（800px / 60px ≈ 14 行），而不是停在尾窗的 6 行。
     expect(mountedRows()).toBeGreaterThanOrEqual(Math.ceil(VIEWPORT / ROW_HEIGHT))
   })
 
   it('stops extending at the first turn (never loops past the beginning)', async () => {
-    // 整段只有 3 轮 6 条：撑到头也只有 6 行，守卫必须停下来而不是无限重试。
     const short: AgentMessage[] = []
     for (let turn = 0; turn < 3; turn += 1) {
       short.push({ role: 'user', content: `u${turn}`, timestamp: turn * 2 } as AgentMessage)
@@ -168,7 +147,6 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
   })
 
   it('drops the ResizeObserver subscription once it has woken the guard', async () => {
-    // 只在「等尺寸」期间订阅：唤醒之后不能再挂在滚动容器上（保活池里隐藏的视图会长期存在）。
     await mountSurface(conversation())
     await settle()
     expect(resize.observing(scroller!)).toBe(true)
@@ -179,7 +157,6 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
   })
 
   it('drops the ResizeObserver subscription on unmount, even if the panel never got a layout box', async () => {
-    // 还在「等尺寸」时就被卸载（读者切走、保活池淘汰）：cleanup 必须断开订阅。
     await mountSurface(conversation())
     await settle()
     expect(resize.observing(scroller!)).toBe(true)
@@ -209,11 +186,6 @@ describe('window fill guard wakes up once the panel gets a layout box', () => {
     const afterFill = mountedRows()
     expect(afterFill).toBeGreaterThan(TAIL_ROWS)
 
-    // 守卫跑完之后，正常的滚动翻页仍然可用（在飞标志没有卡在 true）。
-    // `loadMoreMessages` 的 Promise 在窗口提交时 resolve。不能写成
-    // `await act(async () => { await loadMoreMessages() })`：它的 resolve 依赖
-    // `act` 自己 flush 提交，而 `act` 又在等它 —— 互相等待。先起调用，再用
-    // 独立的 `act` 片段推进提交。
     const before = surfaceRef.current!.getWindowStart()
     const pending = surfaceRef.current!.loadMoreMessages()
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })

@@ -25,14 +25,9 @@ function SettingsPanel({ children, wide = false }: { children: ReactNode; wide?:
 }
 
 function openScheduledTaskSession(sessionId: string) {
-  // 原 window CustomEvent 桥（quickforge:open-session-from-settings）已由
-  // ui-store 请求信号替代：tab 工厂零 props，App 订阅 useUIStore 处理。
   useUIStore.getState().requestOpenSession(sessionId)
 }
 
-// Lazy components stay module-scoped so rerendering the workspace never remounts a tab.
-// `active` mirrors the legacy tab element staying mounted while detached: the stateful
-// tabs use it to stop background work and reload data when they are reactivated.
 const tabContent = {
   appearance: () => <AppearanceSettingsTab />,
   defaults: (_customProvider?: string, active?: boolean) => <DefaultOptionsSettingsTab active={active} />,

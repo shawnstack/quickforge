@@ -1,7 +1,3 @@
-// agent-manager 模块拆分（agent-manager-module-split）：工具审批 / ask_user
-// 两类 Promise 编排从 agent-manager.mjs 逐字符搬移至此；
-// 行为与注释语义保持不变。
-
 import { randomUUID } from 'node:crypto'
 import { emitSessionEvent } from './agent-session-events.mjs'
 import {
@@ -57,10 +53,6 @@ export function createApprovalPromise(session, toolCallId, toolName, args, sourc
       pendingApprovals.delete(toolCallId)
     }
 
-    // Listen for the session run's abort (user stop) and, for workflow steps,
-    // the step's own combined signal (workflow timeout/parent abort). Without
-    // the extra signal a timed-out workflow could leave its approval pending
-    // until the 5-minute approval timeout.
     const signals = [...new Set([session.agent?.signal, options.signal].filter((signal) => signal && typeof signal.addEventListener === 'function'))]
     if (signals.length > 0) {
       onAbort = () => {
@@ -106,8 +98,6 @@ export function createApprovalPromise(session, toolCallId, toolName, args, sourc
       args,
       source,
     })
-    // Goal runs surface the wait state on the goal card (reusing this exact
-    // approval mechanism); non-goal runs are unaffected.
     void notifyGoalApprovalRequested(session)
   })
 }
@@ -132,7 +122,6 @@ export function createAskUserPromise(session, toolCallId, params) {
   }
   const queued = enqueueAskForSession(session.sessionId, () => activateAsk(session, toolCallId, questions))
   if (queued) return queued
-  // Queue full: answer the model instead of hanging behind invisible questions.
   return Promise.resolve({
     content: [{ type: 'text', text: formatAskBusyResult() }],
     details: { askId: null, skipped: true, skipReason: 'busy' },
@@ -162,8 +151,6 @@ function activateAsk(session, toolCallId, questions) {
       pendingAsks.delete(askId)
       const answers = payload.skipped ? null : payload.answers
       const remark = payload.skipped ? undefined : payload.remark
-      // A skipped (or timed-out) question during a goal run pauses the goal
-      // instead of letting it loop on assumptions.
       void notifyGoalAskOutcome(session, { skipped: !!payload.skipped, reason: payload.reason })
       resolve({
         content: [{ type: 'text', text: formatAskResult(questions, answers, payload.skipped, payload.reason, remark) }],

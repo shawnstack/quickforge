@@ -144,7 +144,6 @@ describe('createMascotInteractController', () => {
 
   it('慢速点击攒不满窗口，不会误触发 surprise / dizzy', () => {
     const { env, controller, last } = setup()
-    // 每 800ms 一下来回点：1600ms 窗口内最多同时存在 2 下，到不了 3（surprise）更到不了 5（dizzy）
     for (let i = 0; i < 6; i += 1) {
       controller.onPointerDown()
       expect(last()).toBe('poke')

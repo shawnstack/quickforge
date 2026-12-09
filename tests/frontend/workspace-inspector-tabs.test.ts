@@ -176,7 +176,6 @@ describe('workspace inspector tabs persistence', () => {
     expect(serializePanelTabs(tabs, 'reader-2').tabs).toEqual([
       { id: 'files-1', kind: 'files' },
     ])
-    // 工作区文件 reader 仍然可恢复（对照）。
     expect(serializePanelTabs([{
       id: 'reader-3',
       kind: 'reader',
@@ -242,7 +241,6 @@ describe('workspace inspector tabs persistence', () => {
     const inspectorSource = readFileSync(new URL('../../src/components/workspace/WorkspaceInspector.tsx', import.meta.url), 'utf8')
 
     expect(appSource).toContain('setWorkspaceInspectorRequest({ ...request, scope, id: workspaceInspectorRequestIdRef.current })')
-    // 聊天文件路径解析的迟到响应守卫随 openLocalFilePathFromChat 迁入 useChatFileOpener。
     expect(chatFileOpenerSource).toContain('workspaceInspectorRuntimeScopeMatches(requestScope, workspaceInspectorScopeRef.current)')
     expect(appSource).toContain('[agentManager.currentRuntimeScopeId, agentManager.currentToolProject?.id, titleGitAbortRef, titleGitRequestIdRef]')
     expect(inspectorSource).toContain("{ projectId: projectId ?? 'global-workspace', runtimeScopeId }")
@@ -297,7 +295,6 @@ describe('workspace inspector tabs persistence', () => {
   })
 
   it('renders subagent run tabs with the Bot icon reused from the subagent design', () => {
-    // 菜单与可排序 strip 已拆到 WorkspaceTabStrip.tsx，图标契约随实现迁移。
     const tabStripSource = readFileSync(new URL('../../src/components/workspace/WorkspaceTabStrip.tsx', import.meta.url), 'utf8')
 
     expect(tabStripSource).toContain("tab.kind === 'subagent' ? <Bot className=\"size-4 shrink-0\" />")

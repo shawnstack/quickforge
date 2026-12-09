@@ -29,8 +29,6 @@ import {
 } from '@/lib/plugin-ui-client'
 import type { PluginUiEvent, PluginUiNode, PluginUiSlotName, PluginUiSlotProps } from '@/lib/plugin-ui-types'
 
-// A closed icon set on purpose: plugins name an icon, they never ship SVG or a
-// component. Unknown names simply render without an icon.
 const ICONS = {
   puzzle: Puzzle,
   sparkles: Sparkles,
@@ -55,9 +53,6 @@ type RenderContext = {
 }
 
 function toneClass(tone: PluginUiNode['tone']): string {
-  // Only two visual weights exist in the design language: quiet (neutral) and
-  // accented. Everything else maps onto those two rather than inventing a new
-  // palette for plugins.
   if (tone === 'danger') return 'text-destructive'
   if (tone === 'neutral' || !tone) return 'text-muted-foreground'
   return 'text-primary'
@@ -199,8 +194,6 @@ function renderNode(node: PluginUiNode, context: RenderContext, index: number): 
         </a>
       ) : null
     default:
-      // Unknown primitive from a newer plugin apiVersion: render nothing rather
-      // than throwing and taking the whole slot down.
       return null
   }
 }
@@ -219,8 +212,6 @@ export function PluginSlot({ slot, props, className }: PluginSlotProps) {
     ensurePluginUiLoaded()
   }, [])
 
-  // Defensive: the server never sends an empty contribution, but an empty
-  // group must not leave an empty shell inside the host UI.
   const entries = (snapshot.slots[slot] || []).filter((entry) => entry.nodes.length !== 0)
   if (entries.length === 0) return null
 

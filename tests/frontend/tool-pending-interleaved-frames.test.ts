@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 
-// SharedServerAgent only references `streamSimple` as its default streamFn;
-// stub the pi-ai compat module so the test stays hermetic in node.
 vi.mock('@earendil-works/pi-ai/compat', () => ({ streamSimple: vi.fn() }))
 
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
@@ -146,9 +144,6 @@ describe('SharedServerAgent pending across interleaved message_end/tool frames',
       const statuses: ToolStatusKey[] = []
       const record = () => statuses.push(renderedToolStatus(agent, 'call-1'))
 
-      // Interleaved frame: the assistant message (with the toolCall chunk)
-      // is committed while no tool_execution_* event has arrived yet. Before
-      // the fix this frame rendered the idle 'called' gray dot for one frame.
       source.emit('message_end', { message: assistantWithToolCall('call-1') })
       record()
 
@@ -173,9 +168,6 @@ describe('SharedServerAgent pending across interleaved message_end/tool frames',
     const agent = createAgent()
     try {
       const source = latestSource()
-      // tool_execution_end arrived before message_end (the other interleave):
-      // the call already has a final result, so committing the assistant
-      // message must keep it done instead of bouncing back to running.
       source.emit('tool_execution_start', { toolCallId: 'call-2', toolName: 'read_file', args: {} })
       source.emit('tool_execution_end', {
         toolCallId: 'call-2',
@@ -205,8 +197,6 @@ describe('SharedServerAgent pending across interleaved message_end/tool frames',
       })
       expect(renderedToolStatus(agent, 'call-3')).toBe('error')
 
-      // A late/repeated message_end for the same assistant message must not
-      // push the failed call back to a running state.
       source.emit('message_end', { message: assistantWithToolCall('call-3', 'run_command') })
       expect(agent.state.pendingToolCalls.has('call-3')).toBe(false)
       expect(renderedToolStatus(agent, 'call-3')).toBe('error')

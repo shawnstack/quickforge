@@ -1,12 +1,3 @@
-/**
- * Goal engine facade.
- *
- * New goals run through the v2 engine when the deployment/session opts in;
- * legacy goals keep the old runner so existing sessions and tests stay valid
- * during the migration. The chosen engine is sticky on the session: once a v2
- * goal exists, every later hook must use v2.
- */
-
 import * as legacy from '../agent-goal-runner.mjs'
 import * as v2 from './runner.mjs'
 import { agentSessions } from '../agent-session-store.mjs'

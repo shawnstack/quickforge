@@ -81,7 +81,6 @@ describe('createApprovalPromise', () => {
     expect(mocks.notifyGoalApprovalRequested).toHaveBeenCalledTimes(1)
     expect(mocks.notifyGoalApprovalRequested).toHaveBeenCalledWith(session)
 
-    // The promise stays pending until a decision or timeout arrives.
     const sentinel = Symbol('pending')
     const stillPending = await Promise.race([promise, Promise.resolve(sentinel)])
     expect(stillPending).toBe(sentinel)
@@ -125,7 +124,6 @@ describe('createApprovalPromise', () => {
     const session = makeSession()
     const promise = createApprovalPromise(session, 'call-1', 'write_file', {}, 'agent')
 
-    // One millisecond before the deadline the approval is still pending.
     await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS - 1)
     expect(pendingApprovals.size).toBe(1)
 
@@ -144,9 +142,6 @@ describe('createApprovalPromise', () => {
     await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS)
     await expect(promise).resolves.toEqual({ block: true, reason: 'Approval timeout for write_file' })
 
-    // The promise itself never re-settles, but the stored resolve callback still
-    // emits a goal outcome notification even after the fail-closed timeout
-    // (source behavior: notifyGoalApprovalOutcome runs unconditionally).
     storedResolve(true)
     await vi.advanceTimersByTimeAsync(1000)
     await expect(promise).resolves.toEqual({ block: true, reason: 'Approval timeout for write_file' })
@@ -235,7 +230,6 @@ describe('createApprovalPromise', () => {
     firstPendingApproval().resolve(true)
     await expect(promise).resolves.toBeUndefined()
 
-    // Aborting afterwards must not produce unhandled rejections or extra outcomes.
     controller.abort()
     await vi.advanceTimersByTimeAsync(1)
     expect(mocks.notifyGoalApprovalOutcome).toHaveBeenCalledTimes(1)
@@ -315,7 +309,6 @@ describe('createAskUserPromise', () => {
     const first = createAskUserPromise(session, 'call-1', { question: 'First?' })
     const second = createAskUserPromise(session, 'call-2', { question: 'Second?' })
 
-    // Single-slot UI: only the first ask may register / emit.
     expect(pendingAsks.size).toBe(1)
     expect(mocks.emitSessionEvent).toHaveBeenCalledTimes(1)
     const [firstAskId, firstEntry] = pendingAsks.entries().next().value
@@ -325,7 +318,6 @@ describe('createAskUserPromise', () => {
     await first
     await vi.advanceTimersByTimeAsync(0)
 
-    // The queued ask becomes visible once the first one settled.
     expect(pendingAsks.size).toBe(1)
     const [secondAskId, secondEntry] = pendingAsks.entries().next().value
     expect(secondAskId).not.toBe(firstAskId)
@@ -353,7 +345,6 @@ describe('createAskUserPromise', () => {
       return result
     })
 
-    // Waiting behind another ask must not burn this ask's own 30 minutes.
     await vi.advanceTimersByTimeAsync(29 * 60 * 1000)
     expect(secondSettled).toBe(false)
 
@@ -363,7 +354,6 @@ describe('createAskUserPromise', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(secondSettled).toBe(false)
 
-    // Visible now: a full 30 minutes from this point.
     await vi.advanceTimersByTimeAsync(29 * 60 * 1000)
     expect(secondSettled).toBe(false)
     await vi.advanceTimersByTimeAsync(60 * 1000)
@@ -391,14 +381,12 @@ describe('createAskUserPromise', () => {
       createAskUserPromise(session, `call-${index + 1}`, { question: `Q${index + 1}?` })
     ))
 
-    // 1 active + ASK_QUEUE_MAX_WAITING waiting; the rest are rejected outright.
     expect(pendingAsks.size).toBe(1)
     expect(mocks.emitSessionEvent).toHaveBeenCalledTimes(1)
     const overflow = await asks[asks.length - 1]
     expect(overflow.details).toMatchObject({ askId: null, skipped: true, skipReason: 'busy' })
     expect(overflow.content[0].text).toContain('没有显示给用户')
 
-    // Drain the accepted asks so nothing is left waiting on a timer.
     for (let index = 0; index < ASK_QUEUE_MAX_WAITING + 1; index += 1) {
       const entry = pendingAsks.values().next().value
       if (!entry) break

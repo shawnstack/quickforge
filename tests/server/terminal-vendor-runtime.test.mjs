@@ -35,7 +35,6 @@ describe('vendored node-pty runtime layout', () => {
     for (const platform of manifest.platforms) {
       const dir = path.join(vendorDir, 'prebuilds', platform)
       expect(fs.existsSync(path.join(dir, 'pty.node'))).toBe(true)
-      // macOS posix_spawns this helper binary directly
       if (platform.startsWith('darwin-')) {
         expect(fs.existsSync(path.join(dir, 'spawn-helper'))).toBe(true)
       }

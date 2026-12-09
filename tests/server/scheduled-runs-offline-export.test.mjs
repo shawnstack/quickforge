@@ -44,8 +44,6 @@ describe('offline scheduled runs v1 export', () => {
     directories.push(directory)
     const metadataFile = path.join(directory, 'storage', 'conversations', 'global', 'scheduled-tasks.json')
     await mkdir(path.dirname(metadataFile), { recursive: true })
-    // Task metadata stays in JSON, runs live in SQLite: the export tool must
-    // join both halves into the v1 `scheduledTasks` shape.
     await writeFile(metadataFile, `${JSON.stringify({ 'task-a': { id: 'task-a', title: 'A' } })}\n`, 'utf8')
     const storage = await initializeSqliteStorage({ databasePath: path.join(directory, 'storage', 'quickforge.sqlite3') })
     createScheduledTaskRunsRepository(storage).upsert('task-a', run('a'), { source: 'runtime' })

@@ -8,8 +8,6 @@ import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/to
 import { ToolMessage } from '../../src/components/chat/surface/ToolMessage'
 import type { ToolCall, ToolResultMessage } from '../../src/components/chat/surface/ChatTypes'
 
-// Surface copy comes from i18n (language falls back to navigator.language).
-// 工具展示设置每例回到默认（细节默认收起）。
 beforeEach(() => {
   applyAppLanguageFromSnapshot('en')
   applyToolDisplaySettingsValue(undefined)
@@ -52,19 +50,14 @@ describe('chat surface ToolMessage registry consumption', () => {
   it('renders the default card with params/output folded into ToolDetails (collapsed by default)', () => {
     const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('tool ran fine') }))
     expect(markup).toContain('Tool Call')
-    // header 保留一行工具名摘要；params/output 细节收进 <details>，默认收起
-    // （React 对 open={false} 省略 open 属性）。
     expect(markup).toContain('<details')
     expect(markup).not.toContain('open=')
-    // 摘要常驻：收起态也能看到工具名。
     expect(markup).toContain('quickforge-tool-summary')
-    // 正文按需：收起时不生成，折叠着的卡不再为输出预先建好页面节点。
     expect(markup).not.toContain('tool ran fine')
     expect(markup).not.toContain('a.ts')
   })
 
   it('generates the default card body only once it is opened', () => {
-    // 记忆里预先记为打开 → 首帧同步命中，不需要先画一帧收起态。
     rememberToolDetailsOpen('call-unknown_tool', true)
     try {
       const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('tool ran fine') }))
@@ -77,7 +70,6 @@ describe('chat surface ToolMessage registry consumption', () => {
   })
 
   it('keeps the default card details collapsed regardless of tool display settings', () => {
-    // 细节固定默认收起，不随任何设置变化（toolDisplayMode 只控内容渲染）。
     applyToolDisplaySettingsValue({ toolDisplayMode: 'detailed' })
     try {
       const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('tool ran fine') }))
@@ -88,11 +80,9 @@ describe('chat surface ToolMessage registry consumption', () => {
   })
 
   it('treats an aborted call without a result as an error result', () => {
-    // 收起态：错误色在摘要图标上，正文不生成。
     const collapsed = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), aborted: true }))
     expect(collapsed).toContain('text-destructive')
     expect(collapsed).not.toContain('(no output)')
-    // 展开后：无结果的中止调用显示为「（无输出）」的错误结果。
     rememberToolDetailsOpen('call-unknown_tool', true)
     try {
       const opened = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), aborted: true }))
@@ -104,7 +94,6 @@ describe('chat surface ToolMessage registry consumption', () => {
 
   it('renders the default tool card copy in the active language', () => {
     applyAppLanguageFromSnapshot('zh')
-    // 摘要文案在收起态可见；「输入 / （无输出）」属于展开后的正文。
     const collapsed = renderToStaticMarkup(
       createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('') }),
     )
@@ -125,10 +114,6 @@ describe('chat surface ToolMessage registry consumption', () => {
 
 describe('chat surface ToolMessage MCP fallback without tool definitions', () => {
   it('renders the MCP card when only the tool name is known', () => {
-    // A read-only session view carries no `state.tools` (the storage layer holds
-    // no tool definitions), so an MCP row must resolve from the
-    // `mcp__server__tool` spelling alone instead of degrading to the generic
-    // "Tool Call" card.
     const markup = renderToStaticMarkup(
       createElement(ToolMessage, {
         toolCall: { type: 'toolCall', id: 'call-mcp', name: 'mcp__filesystem__read_file', arguments: { path: 'a.ts' } },
@@ -136,10 +121,8 @@ describe('chat surface ToolMessage MCP fallback without tool definitions', () =>
     )
 
     expect(markup).toContain('quickforge-mcp-tool')
-    // Server name and original tool name are parsed out of the composite name.
     expect(markup).toContain('filesystem')
     expect(markup).toContain('read_file')
-    // The generic fallback card must not appear.
     expect(markup).not.toContain('工具调用')
     expect(markup).not.toContain('Tool Call')
   })
@@ -156,10 +139,6 @@ describe('chat surface ToolMessage MCP fallback without tool definitions', () =>
 
 describe('chat surface ToolMessage memoization', () => {
   it('is wrapped in React.memo so stable props skip re-renders while one message streams', () => {
-    // A behavioural bail-out assertion needs a reconciler (no DOM in these
-    // suites), so this asserts the memo wrapper itself — the same coverage
-    // level as AssistantMessage/UserMessage, whose prop-identity stability is
-    // what actually makes the memo effective (R1 F1a snapshot identity reuse).
     expect((ToolMessage as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.memo'))
   })
 
@@ -178,13 +157,10 @@ describe('chat surface ToolMessage memoization', () => {
     expect(markup).toContain('first 4k of output')
     expect(markup).toContain('quickforge-tool-load-full')
     expect(markup).toContain('Load full output')
-    // 占位而不是全文：按钮在、正文只有开头。
     expect(markup).not.toContain('FULL_BODY_SHOULD_NOT_BE_HERE')
   })
 
   it('clamps the truncated head by line count only, without a hand-computed max height', () => {
-    // 高度只能有一个来源：line-clamp 既裁行也定高。再写一个按行高手算的
-    // max-h，行数一改就会露出半行或裁掉内容。
     const markup = renderToStaticMarkup(createElement(ToolMessage, {
       toolCall: toolCall('run_command'),
       result: {
@@ -201,7 +177,6 @@ describe('chat surface ToolMessage memoization', () => {
   })
 
   it('renders a non-truncated tool result as before (no button)', () => {
-    // 没有截断占位就没有加载入口；正文照常走「打开才生成」。
     const collapsed = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), result: toolResult('plain output') }))
     expect(collapsed).not.toContain('quickforge-tool-load-full')
     expect(collapsed).not.toContain('quickforge-tool-truncated')

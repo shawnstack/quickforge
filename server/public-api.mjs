@@ -192,9 +192,6 @@ async function waitForQuickForge(options = {}) {
     const health = await checkQuickForgeHealth(options)
     if (health) return health
     if (expectedPid && !isProcessRunning(expectedPid)) {
-      // The spawned server exited. Give the async 'exit' event a moment to
-      // dispatch so startQuickForge can report the real exit code/signal
-      // instead of a generic timeout.
       await sleep(300)
       return null
     }
@@ -251,10 +248,6 @@ export async function startQuickForge(options = {}) {
     }
   }
 
-  // The child's cwd must be a real directory on disk. The packaged desktop app
-  // keeps server/ inside app.asar, so its project root is a virtual archive path
-  // and spawning with it fails with ENOENT; inherit the caller's directory
-  // instead, which is what the CLI already does.
   const childCwd = options.cwd ? path.resolve(options.cwd) : process.cwd()
   const child = spawn(process.execPath, [serverScript], {
     cwd: childCwd,

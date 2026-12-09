@@ -29,7 +29,6 @@ function createAgent(options: {
       calls.push(text)
       options.onPrompt?.(text)
       if (options.streamOnPrompt?.(text)) {
-        // 模拟「外层判断时还没流式，微任务里回合已经开跑」。
         state.isStreaming = true
         return Promise.resolve(false)
       }
@@ -51,8 +50,6 @@ describe('drainStoredMessageQueue', () => {
       items: [{ id: 'q1', text: 'one' }, { id: 'q2', text: 'two' }, { id: 'q3', text: 'three' }],
       paused: false,
     })
-    // Every prompt sees the queue one item shorter: each success persists the
-    // removal before the next send.
     const remaining: number[] = []
     const { agent, calls } = createAgent({
       onPrompt: () => remaining.push(loadStoredMessageQueueState('s1').items.length),
@@ -70,7 +67,6 @@ describe('drainStoredMessageQueue', () => {
       paused: false,
     })
     const { agent, calls } = createAgent({ failOn: (text) => text === 'one' })
-    // Never rejects: prompt failures converge into a paused queue.
     await drainStoredMessageQueue('s1', agent)
     expect(calls).toEqual(['one'])
     expect(loadStoredMessageQueueState('s1')).toEqual({
@@ -85,8 +81,6 @@ describe('drainStoredMessageQueue', () => {
       items: [{ id: 'q1', text: 'one' }, { id: 'q2', text: 'two' }],
       paused: false,
     })
-    // 静默未发送（无写租约 / agent 已销毁）：promise 正常 resolve，但返回 false。
-    // 这条回归钉的是「没发出去也被当成成功删掉」——两条一起消失的根因。
     const { agent, calls } = createAgent({ accepted: () => false })
     await drainStoredMessageQueue('s1', agent)
     expect(calls).toEqual(['one'])
@@ -114,8 +108,6 @@ describe('drainStoredMessageQueue', () => {
   it('keeps the queue running (not paused) when the turn is merely still streaming', async () => {
     stubLocalStorage()
     saveStoredMessageQueueState('s1', { items: [{ id: 'q1', text: 'one' }], paused: false })
-    // 竞态：外层判断时还没流式，微任务里回合已经开跑 → prompt 静默返回 false。
-    // 这不是发送失败，不能把队列暂停。
     const { agent, calls } = createAgent({ streamOnPrompt: () => true })
     await drainStoredMessageQueue('s1', agent)
     expect(calls).toEqual(['one'])
@@ -194,7 +186,6 @@ describe('pauseStoredMessageQueue', () => {
     saveStoredMessageQueueState('s1', { items: [{ id: 'q1', text: 'one' }], paused: true })
     const raw = backing.get(STORAGE_KEY)
     pauseStoredMessageQueue('s1')
-    // Already paused — no rewrite (updatedAt untouched).
     expect(backing.get(STORAGE_KEY)).toBe(raw)
   })
 })

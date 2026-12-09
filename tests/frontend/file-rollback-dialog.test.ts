@@ -39,7 +39,6 @@ describe('turn rollback dialog', () => {
     expect(html).toContain('恢复为本轮开始前的内容')
     expect(html).toContain('删除本轮新建的文件')
     expect(html).toContain('本轮之后被修改')
-    // 轮级无单文件撤销入口；存在不安全文件时整轮禁用。
     expect(html).not.toContain('quickforge-file-rollback-single')
     expect(html).toMatch(/class="quickforge-file-rollback-confirm" disabled=""/)
     expect(html).toContain('本轮存在不能安全撤销的文件，本轮撤销已禁用。')

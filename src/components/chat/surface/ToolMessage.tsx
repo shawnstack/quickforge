@@ -7,17 +7,6 @@ import { parseMcpToolName, McpToolRenderer } from '@/lib/tool-renderers/mcp-tool
 import { isRecord, renderToolChevron, ToolDetails } from '@/lib/tool-renderers/shared'
 import { fetchToolResultFullText } from './attachment-client'
 import type { AgentTool, ToolCall, ToolResultMessage } from './ChatTypes'
-/**
- * Tool call card row.
- *
- * Resolves renderers through the local tool renderer registry
- * (`@/lib/tool-renderer-registry`). Missing renderers use the default React
- * tool card; registered renderers return React content directly.
- *
- * The root node carries `tool` / `toolCall` / `result` / `pending` / `aborted` as
- * element properties: the DOM-level panel-decoration layer (process folding
- * summaries) reads them off the element. Dropping them silently breaks folding.
- */
 
 type ToolMessageBridgeElement = HTMLElement & {
   tool?: { name?: string }
@@ -32,19 +21,12 @@ type ToolMessageProps = {
   tool?: AgentTool
   result?: ToolResultMessage
   pending?: boolean
-  /** True when the message was aborted and this call has no result. */
   aborted?: boolean
   isStreaming?: boolean
 }
 
 type ToolCardState = 'inprogress' | 'complete' | 'error'
 
-// ---------------------------------------------------------------------------
-// 截断的工具结果：服务端只把开头一段放进消息（见 server/client-attachments.mjs
-// 的出站投影），其余留在库里。卡片先显示开头，点一下才取全文——不点就不请求。
-// ---------------------------------------------------------------------------
-
-/** 与服务端出站占位同形；`truncated: true` 且带取全文的地址才算。 */
 type TruncatedTextBlock = { type: 'text'; text: string; truncated: true; fullTextUrl: string }
 
 function truncatedBlockOf(result: ToolResultMessage | undefined): TruncatedTextBlock | undefined {
@@ -57,7 +39,6 @@ function truncatedBlockOf(result: ToolResultMessage | undefined): TruncatedTextB
 
 type LoadFullOutputState = 'idle' | 'loading' | 'failed' | 'exhausted'
 
-/** 连续失败这么多次后停手：按钮变终态、不再可点。 */
 const LOAD_FULL_MAX_ATTEMPTS = 3
 
 /**
@@ -112,7 +93,6 @@ export function LoadFullOutputButton({ url, onLoaded }: { url: string; onLoaded:
   )
 }
 
-/** 截断结果默认露出的开头行数：够认出这是什么输出，又不把卡片撑高。 */
 const TRUNCATED_HEAD_LINES = 6
 
 /**
@@ -176,7 +156,6 @@ function DefaultToolCardBody({
   params: ToolCall['arguments']
   result: ToolResultMessage | undefined
   isStreaming: boolean
-  /** 开合记忆 key（toolCall id）：显式给出，首次渲染就能同步读到记忆，不闪。 */
   stateKey: string
 }) {
   const state: ToolCardState = result ? (result.isError ? 'error' : 'complete') : isStreaming ? 'inprogress' : 'complete'
@@ -235,13 +214,6 @@ function DefaultToolCardBody({
 export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, pending = false, aborted = false, isStreaming = false }: ToolMessageProps) {
   const toolName = tool?.name || toolCall.name
   const rootRef = useRef<HTMLDivElement | null>(null)
-  // Mirror the legacy element's data properties on the root node after every
-  // render so process-folding reads fresh values off the element.
-  //
-  // `useLayoutEffect` (not `useEffect`): the mirror must be in place before an
-  // ancestor's `componentDidUpdate` re-folds the trace synchronously (see
-  // AssistantMessage / SubagentTrace), otherwise folding would fingerprint the
-  // previous commit's tool call ids and force a full rebuild.
   useLayoutEffect(() => {
     const bridge = rootRef.current as ToolMessageBridgeElement | null
     if (!bridge) return
@@ -252,9 +224,6 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
     bridge.aborted = aborted
   })
 
-  // Mirrors the legacy tool-message element: an aborted call renders as an error result.
-  // The synthetic timestamp is display-only (never read by renderers) and
-  // kept at 0 to keep the render pure.
   const effectiveResult: ToolResultMessage | undefined = aborted
     ? {
         role: 'toolResult',
@@ -270,9 +239,6 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
     && effectiveResult.details.background === true
     && effectiveResult.details.running === true
 
-  // 截断的工具结果：折叠态就直接露出开头几行和「加载完整输出」按钮——
-  // 「被截断了」这件事本身要让用户看见，不该藏在展开面板里。全文取回后
-  // 记在 state 里替换结果，这张卡只要还挂着，折叠再展开都是全文。
   const truncated = truncatedBlockOf(effectiveResult)
   const [loadedFullText, setLoadedFullText] = useState<string | null>(null)
   const displayResult = truncated && effectiveResult && loadedFullText !== null
@@ -284,19 +250,10 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
     : effectiveResult
   const streaming = !aborted && (isStreaming || pending || backgroundRunning)
 
-  // MCP cards normally get their renderer registered from `state.tools`, but a
-  // read-only session carries no tool definitions and a toolset can arrive
-  // after the panel's initialize effect. Falling back to an on-the-spot MCP
-  // renderer (built from the `mcp__srv__tool` name) keeps the full card instead
-  // of the generic "Tool Call" fallback. Deliberately imports the renderer
-  // module directly rather than through `local-tools`: that module registers
-  // every built-in renderer on import, which would change which cards resolve.
   const renderer = getToolRenderer(toolName)
     ?? (parseMcpToolName(toolName) ? new McpToolRenderer(toolName) : undefined)
   const renderResult = renderer?.render(toolCall.arguments, displayResult, streaming, { toolCallId: toolCall.id })
 
-  // 「被截断了」的提示：开头几行 + 按钮，折叠态也可见。全文到手后整块消失，
-  // 完整正文接管卡片原有的展示位置。
   const truncatedNotice = truncated && loadedFullText === null
     ? (
         <TruncatedOutputNotice head={truncated.text}>

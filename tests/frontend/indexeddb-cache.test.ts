@@ -6,8 +6,6 @@ import {
   selectEvictionKeys,
 } from '../../src/lib/indexeddb-cache'
 
-// --- Minimal fake IndexedDB (callback model: onsuccess/onerror fire async) ---
-
 class FakeIDBRequest<T = unknown> {
   onsuccess: ((event: unknown) => void) | null = null
   onerror: ((event: unknown) => void) | null = null
@@ -130,7 +128,6 @@ class FakeFactory {
       if (!db) {
         db = new FakeDatabase()
         this.dbs.set(name, db)
-        // Real IndexedDB exposes request.result during onupgradeneeded.
         request.result = db
         request.onupgradeneeded?.({})
       }
@@ -208,7 +205,6 @@ describe('IndexedDbCache', () => {
     await cache.put('a', bigValue)
     vi.setSystemTime(Date.now() + 10)
     await cache.put('b', bigValue)
-    // 80 + 80 > 120 → oldest ('a') evicted.
     expect(storedKeys(factory)).toEqual(['b'])
 
     vi.setSystemTime(Date.now() + 10)
@@ -254,7 +250,6 @@ describe('IndexedDbCache', () => {
     vi.setSystemTime(Date.now() + 10)
     await cache.put('k4', { key: 'k4' })
 
-    // k1 was read most recently, so k2 becomes the LRU victim.
     expect(storedKeys(factory)).toEqual(['k1', 'k3', 'k4'])
   })
 

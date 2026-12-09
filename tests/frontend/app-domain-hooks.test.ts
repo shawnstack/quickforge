@@ -24,8 +24,6 @@ const { showAlert, showConfirm, getGitStatus, checkoutGitBranch, logger, listene
 vi.mock('react', async (importOriginal) => {
   const original = await importOriginal<typeof import('react')>()
   const { reactMockWithRuntime } = await import('./helpers/hook-lifecycle')
-  // default 导出必须指向带 runtime hooks 的对象：useAppGitState 兼容层经
-  // zustand useStore 消费 `import React from 'react'`。
   return reactMockWithRuntime(original)
 })
 vi.mock('@/components/ui/confirm-dialog', () => ({ showAlert, showConfirm }))
@@ -34,8 +32,6 @@ vi.mock('@/lib/logger', () => ({ logger }))
 vi.mock('@/lib/server-agent', () => ({ subscribeToAgentEvents }))
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
-// Opt-in local audit replays the pre-move source. CI always tests actual hooks;
-// it never requires the ignored baseline snapshot or a copy of the implementation.
 const baseline = process.env.QF_APP_BASELINE_TEST === '1'
   ? readFileSync('.goal-runtime-refactor-baseline/App-before-split.tsx', 'utf8')
   : null
@@ -100,8 +96,6 @@ beforeEach(() => {
   checkoutGitBranch.mockReset()
   showConfirm.mockReset()
   listeners.clear()
-  // git 域状态已迁入全局 zustand store，HookLifecycle 每用例新建 slots 但
-  // store 是模块级单例，需显式重置避免跨用例泄漏。
   useGitStore.setState({
     titleGitStatus: undefined,
     branchMenuOpen: false,
@@ -387,20 +381,14 @@ describe('App loading transitions lifecycle', () => {
     const input = props()
     const render = () => lifecycle.render(() => useLoadingFixture(input))
     render().beginSessionTransition('stuck')
-    // Commit the effect that arms the watchdog (deps change on this render).
     render()
 
-    // The panel's readiness callback is the only regular way out. If it never
-    // fires (a kept view returned to while its task is still resident used to
-    // swallow it), the watchdog is the last resort: a stuck overlay blocks the
-    // whole chat area, which is worse than revealing unready content.
     vi.advanceTimersByTime(9999)
     render()
     expect(render().renderedLoadingSessionId).toBeUndefined()
     expect(render().visibleLoadingSessionId).toBe('stuck')
 
     vi.advanceTimersByTime(1)
-    // Routed through `rendered === visible`, so the 280ms fade still runs.
     expect(render().renderedLoadingSessionId).toBe('stuck')
     expect(logger.warn).toHaveBeenCalledWith(
       'Conversation transition never reported ready, forcing the overlay down:',
@@ -418,7 +406,6 @@ describe('App loading transitions lifecycle', () => {
     render()
     render().beginSessionTransition('second')
     render()
-    // A superseded session must not force the fade for the current one.
     vi.advanceTimersByTime(9999)
     render()
     expect(render().renderedLoadingSessionId).toBeUndefined()

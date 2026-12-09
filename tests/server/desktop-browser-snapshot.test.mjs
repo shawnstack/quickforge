@@ -28,7 +28,6 @@ describe('page snapshot', () => {
     const snapshot = buildSnapshot(tree, { generation: 1 })
     const lines = snapshot.text.split('\n')
     const formIndex = lines.findIndex((line) => line.includes('- button'))
-    // form 没有可读名字，不占一行也不增加缩进，按钮直接落在顶层。
     expect(lines[formIndex]).toBe('- button - Submit form [ref=e2@g1]')
     expect(snapshot.text).not.toContain('hidden')
   })

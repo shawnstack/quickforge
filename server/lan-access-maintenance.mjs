@@ -2,12 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { getSqliteStorage } from './sqlite/database.mjs'
 
-// LAN access maintenance lock (extracted from the retired
-// lan-access-cutover.mjs when the JSON→SQLite phase machine was removed):
-// export/restore operations serialize across processes through the
-// `lan_access_maintenance_lock` table, with owner liveness, fencing tokens and a
-// TTL renewed by heartbeat while an operation runs.
-
 const DEFAULT_LOCK_TTL_MS = 60_000
 const DEFAULT_WAIT_TIMEOUT_MS = 65_000
 const maintenanceContext = new AsyncLocalStorage()

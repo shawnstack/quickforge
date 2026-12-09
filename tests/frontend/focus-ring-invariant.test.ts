@@ -3,29 +3,10 @@ import { join, relative } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
-/**
- * 焦点环不变式。
- *
- * 规则：TSX 里任何显式写了 `outline-none` 的元素，必须在同一个元素上给出
- * `focus-visible:` / `focus:` 替代，或者由容器 `focus-within` 承接 —— 后者必须登记在
- * `EXEMPTIONS` 里并写明理由。
- *
- * 为什么是「不变式 + 白名单」而不是逐个组件断言类名：断言具体实现会锁死重构
- * （改一次装配方式就要改测试），而不变式只约束「键盘用户是否还看得见焦点」，
- * 新增控件时忘了补环会立刻红，补齐后白名单自然不需要扩充。
- *
- * 已知边界：只覆盖 TSX 的 className，不覆盖 `src/styles/**` 里独立写的
- * `outline: none`（CSS 侧由 tests/frontend/css-architecture.test.ts 与人工评审兜底）。
- */
-
 type FocusRingExemption = {
-  /** 相对仓库根的 posix 路径 */
   file: string
-  /** JSX 标签名 */
   tag: string
-  /** 该元素 className 里用于精确识别的一段（避免同文件里新增的同名标签被误豁免） */
   classNameIncludes: string
-  /** 为什么可以没有自己的焦点环 */
   reason: string
 }
 
@@ -83,7 +64,6 @@ function classNameAttributeText(sourceFile: ts.SourceFile, element: ts.JsxOpenin
   for (const attribute of element.attributes.properties) {
     if (!ts.isJsxAttribute(attribute)) continue
     if (attribute.name.getText(sourceFile) !== 'className') continue
-    // 取整个属性文本（含 cn(...) 调用），这样条件类名也能被看到。
     return attribute.getText(sourceFile)
   }
   return null
@@ -100,7 +80,6 @@ function collectCandidates(): Candidate[] {
     const visit = (node: ts.Node): void => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const classNameText = classNameAttributeText(sourceFile, node)
-        // 只在「去环且没有任何焦点替代」时才算候选；focus-within 是容器方案，视为已覆盖。
         if (
           classNameText
           && /\boutline-none\b/.test(classNameText)

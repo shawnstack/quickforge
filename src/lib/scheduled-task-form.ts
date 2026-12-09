@@ -18,7 +18,6 @@ export type ScheduleFields = {
 export type ScheduleForm = {
   scheduleType: ScheduleType
   executeAt: string
-  // Inactive date drafts are restored when switching back to once / interval.
   onceExecuteAt: string
   intervalExecuteAt: string
   executeTime: string
@@ -27,7 +26,6 @@ export type ScheduleForm = {
   intervalValue: string
   intervalUnit: IntervalUnit
   cronExpression: string
-  // Allows an existing interval's original anchor to remain in the past when editing.
   originalExecuteAt: string
 }
 

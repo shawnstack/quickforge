@@ -47,21 +47,8 @@ export async function readAutoCompactSettings() {
   return normalizeAutoCompactSettings(settings?.[AUTO_COMPACT_SETTINGS_KEY])
 }
 
-/**
- * agent 主动请求的一次性强制压缩（POST /api/agents/:id/compact）。
- *
- * 为什么不「立刻压」：请求来自会话自己，而它正在跑的这一刻 `isStreaming`
- * 必然为真，同步压缩会和正在进行的生成抢同一份消息数组。所以运行中的请求
- * 只登记一个标记，由下一次模型请求前的 transformSessionContext 消费；压缩
- * 完成后这一轮继续跑，摘要就是它下一眼看到的历史。
- */
 export const FORCE_COMPACTION_TTL_MS = 10 * 60 * 1000
 
-/**
- * 强制压缩的摘要引导语。与自动压缩分开写，因为来源不同、对模型的约束也不同：
- * 这是会话自己决定的一次压缩，发生在工作途中，所以要求它留住任务状态与下一步，
- * 而不是像阈值压缩那样只求短。
- */
 export const FORCE_COMPACT_SUMMARY_INTRO = [
   'This session compacted its own context on request.',
   'Treat the following summary as the authoritative replacement for earlier history.',
@@ -87,25 +74,7 @@ export function takeForceCompactionRequest(session, now = Date.now()) {
   return request
 }
 
-/**
- * Compaction UI state (single source of truth for the chat surface).
- *
- * Compaction is an internal detail: the full transcript stays in the session
- * and in the timeline, only the context sent to the model gets shorter. It is
- * therefore never gated on a user decision — the only thing the surface needs
- * to know is "summary generation is in flight, the run is waiting on it".
- *
- * Before this projection existed the server only emitted fire-and-forget events
- * and kept `autoCompacting` as a private boolean, so a run that stalled for tens
- * of seconds on the summarization round trip rendered nothing at all and looked
- * hung.
- *
- * The notice is therefore a complete projection of the pipeline: entering the
- * phase publishes it, every exit (success, skip, throw) publishes `null`, and
- * consumers never have to infer state from the absence of events.
- */
 export const COMPACTION_NOTICE_PHASES = Object.freeze({
-  /** Summary generation is in flight; the run is blocked until it finishes. */
   SUMMARIZING: 'summarizing',
 })
 
@@ -257,7 +226,6 @@ export function buildAutoCompactLoopMessages(session, messages) {
 
   const summaryMessage = session?.contextCompaction?.summaryMessage
   if (!summaryMessage) return source
-  // 防御旧持久化数据：compactedUpToIndex 可能指向 toolResult，跳过开头的孤儿。
   let tailStart = compactedUpToIn(session, source)
   while (tailStart < source.length && isToolResultMessage(source[tailStart])) tailStart += 1
   return [summaryMessage, ...source.slice(tailStart)]
@@ -302,7 +270,6 @@ function withoutStaleProviderUsage(messages, compactedAt) {
   const next = (Array.isArray(messages) ? messages : []).map((message) => {
     if (message?.role !== 'assistant' || !message.usage) return message
     const timestamp = messageTimestampMs(message)
-    // 时间戳未知时不猜：旧数据/构造出来的消息保持原有口径，避免误伤。
     if (!(timestamp > 0) || timestamp > compactedAt) return message
     changed = true
     const { usage: _usage, ...rest } = message
@@ -313,11 +280,6 @@ function withoutStaleProviderUsage(messages, compactedAt) {
 
 function minimumProviderUsageIndex(session, messages) {
   const source = Array.isArray(messages) ? messages : []
-  // 方案 B：压缩点本身可能就是数组里的一条消息（`/summary` 生成的新会话、fork
-  // 出来的压缩会话、升级前的旧会话）。这些会话没有 `contextCompaction` 元数据，
-  // 只认元数据会返回 0，让压缩前那次请求上报的 provider usage 被当成「当前
-  // 上下文」——界面显示已压缩，占用却不下降。所以先按消息定界，与
-  // `buildAutoCompactLoopMessages` 同源。
   const compactionIndex = summaryIndexInMessages(session, source)
   const summaryMessage = compactionIndex >= 0
     ? source[compactionIndex]
@@ -360,19 +322,14 @@ export function hasNewMessagesSinceCompaction(session, messages) {
   const metadata = session?.contextCompaction
   if (compactionIndex < 0 && !metadata?.summaryMessage) return true
 
-  // 元数据里的长度基准：滚动压缩后主路径靠它判断「是否又长出来了」。
   const sourceMessageCount = Number(metadata?.sourceMessageCount)
   if (Number.isFinite(sourceMessageCount) && sourceMessageCount > 0 && source.length > sourceMessageCount) return true
 
-  // 时间戳才是「压缩之后有没有新内容」的事实来源；压缩流程自己写入的摘要与
-  // 提示行不算新内容。
   const compactedAt = compactionCutoffMs(session, source)
   if (compactedAt > 0) {
     return source.some((message) => !isCompactionMessage(message) && messageTimestampMs(message) > compactedAt)
   }
 
-  // 一条时间戳都没有（构造数据或很旧的会话）：退回长度判断。宁可多压一次，
-  // 也不要因为读不出时间戳就永远不压缩。
   if (compactionIndex >= 0) {
     return source.slice(compactionIndex + 1).some((message) => !isCompactionMessage(message))
   }
@@ -412,7 +369,6 @@ export async function compactSessionInPlace({
 }) {
   const source = Array.isArray(messages) ? messages : []
   const sourceMessages = buildCompactionSourceMessages(session, source)
-  // 上下文超过阈值就压：唯一的前置是确实存在可压缩的消息序列（至少两条）。
   if (sourceMessages.length < 2) {
     return { compacted: false, usage, reason: 'not_enough_history' }
   }
@@ -436,14 +392,10 @@ export async function compactSessionInPlace({
     result.summary,
     '</compact_summary>',
   ].join('\n'), compactionMessageDetails('summary'))
-  // 方案 B：摘要本身就是一条消息，插在压缩发生点（当时数组末尾），压缩点
-  // 从此是数组里的一个下标 —— 位置不靠坐标推断，也不会随窗口滑动漂移。
-  // 插入之后 tail 的起点是「压缩消息下标 + 1」。
   const tailStart = source.length
   const nextMessages = [...source, summaryMessage]
   replaceSessionMessages(session, nextMessages)
   const compactedUpToIndex = nextMessages.length
-  // 诊断字段：位置语义已由消息本身表达，这里只留时间线与用量快照。
   const historyEntry = {
     compactedAt,
     occurredAtIndex: tailStart,
@@ -464,8 +416,6 @@ export async function compactSessionInPlace({
     history: [...previousHistory, historyEntry],
   }
   onBeforePersist?.({ result, sourceMessages, tailStart, summaryMessage, messages: nextMessages })
-  // 摘要插在数组末尾，但 state 之前的内容可能被替换（滚动压缩重打包上一版
-  // 摘要），仍整份重写消息行，避免存储层把重排当尾部追加。
   await persistSession?.(session, { forceMessagesReplace: true })
   const contextUsage = estimateSessionContextUsage(session, nextMessages)
   emitSessionEvent?.(session, {
@@ -507,13 +457,6 @@ export function estimateSessionContextUsage(session, messages = session?.agent?.
     }
   }
 
-  // Cache by input identity. Context usage delegates message token estimation
-  // to pi-agent-core and JSON-stringifies the full tools array, but its
-  // inputs (messages, model, systemPrompt, tools, contextCompaction) are stable
-  // within a run and only change on discrete events (message_end, tool result,
-  // compaction). Reference equality makes the cache check essentially free, so
-  // the repeated calls from emitSessionEvent() on message_end/agent_end/etc.
-  // only recompute when something actually changed.
   const lastMessage = sourceMessages[sourceMessages.length - 1]
   const cacheKey = {
     messages,
@@ -562,8 +505,6 @@ export async function maybeAutoCompactSession({ session, messages, signal, emitS
   if (!session || session.autoCompacting) return { compacted: false }
   if (signal?.aborted) return { compacted: false, reason: 'aborted' }
 
-  // agent 主动请求：跳过阈值判定，但仍然尊重「用户关掉了自动压缩」——那是
-  // 用户对自己的上下文说的话，会话的一次请求不该覆盖它，只把原因回传。
   const forced = takeForceCompactionRequest(session)
 
   const settings = await readAutoCompactSettings()
@@ -577,8 +518,6 @@ export async function maybeAutoCompactSession({ session, messages, signal, emitS
     model: session.model,
     minimumProviderUsageIndex: minimumProviderUsageIndex(session, messages),
   })
-  // 强制压缩不判定阈值，但「确实有可压缩的历史」这两条前置照旧：压一个
-  // 只有一条消息的会话既无收益也会白花一次模型调用。
   const gate = forced
     ? { shouldCompact: true, reason: null }
     : evaluateContextCompactionGate(usage, settings.thresholdPercent)
@@ -627,9 +566,6 @@ export async function maybeAutoCompactSession({ session, messages, signal, emitS
     return { compacted: false, usage, reason: 'error', error }
   } finally {
     session.autoCompacting = false
-    // Terminal clear for every exit path (success, skip, throw). The surface
-    // keeps showing nothing once compaction settled; leaving the notice behind
-    // is what produced the "stuck on summarizing" state in the old design.
     setCompactionNotice(session, null, emitSessionEvent)
   }
 }

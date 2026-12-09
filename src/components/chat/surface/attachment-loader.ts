@@ -1,24 +1,7 @@
-/**
- * Local attachment loader for the self-hosted React chat surface.
- *
- * Document pipeline for composer attachments:
- * - PDF page text + first-page thumbnail,
- * - DOCX structure text (paragraphs, tables),
- * - PPTX slides plus speaker notes,
- * - XLS/XLSX every sheet as CSV.
- *
- * The `Attachment` contract is unchanged: `type` is `'image' | 'document'`,
- * `content` is raw base64 without a data-URL prefix, `extractedText` is the
- * only field the server forwards to the LLM (see `server/message-converters.mjs`)
- * and `preview` is an optional base64 thumbnail. Heavy parsers are imported
- * lazily so the composer stays light, mirroring
- * `src/components/workspace/WorkspaceDocumentContent.tsx`.
- */
 import type JSZip from 'jszip'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { Attachment } from './ChatTypes'
 
-/** Resolved file family used to pick a parser (and, in the overlay, a preview). */
 export type AttachmentKind = 'image' | 'text' | 'pdf' | 'docx' | 'pptx' | 'excel' | 'unsupported'
 
 const PDF_MIME = 'application/pdf'
@@ -37,10 +20,8 @@ const EXCEL_EXTENSIONS = ['.xlsx', '.xls']
 const PDF_PREVIEW_MAX_EDGE = 160
 const BASE64_CHUNK_SIZE = 0x8000
 
-/** Zip-bomb guards: reject entries that claim to decompress beyond these caps. */
 const ZIP_ENTRY_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 const ZIP_TOTAL_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
-/** `extractedText` is the only field forwarded to the LLM — keep it bounded. */
 const EXTRACTED_TEXT_MAX_LENGTH = 2 * 1024 * 1024
 const EXTRACTED_TEXT_TRUNCATION_MARKER = '\n[Truncated: extracted text exceeded the 2MB limit]'
 const PDF_MAX_PAGES = 500
@@ -158,7 +139,6 @@ async function loadZip(buffer: ArrayBuffer): Promise<JSZip> {
   return JSZipConstructor.loadAsync(buffer.slice(0))
 }
 
-/** Cumulative declared decompressed bytes per loaded zip (zip-bomb guard). */
 const zipDecompressedTotals = new WeakMap<JSZip, number>()
 
 /**
@@ -195,13 +175,10 @@ async function readZipText(zip: JSZip, path: string): Promise<string | undefined
   if (!entry) return undefined
   const declaredSize = zipEntryUncompressedSize(entry)
   if (declaredSize !== undefined) {
-    // Guard before decompressing so a zip bomb never materializes in memory.
     zipDecompressedTotals.set(zip, accumulateZipEntryBudget(path, declaredSize, zipDecompressedTotals.get(zip) ?? 0))
   }
   const text = await entry.async('text')
   if (declaredSize === undefined) {
-    // Fallback for archives without usable metadata: account for the actual
-    // decoded length so the cumulative cap still holds.
     zipDecompressedTotals.set(zip, accumulateZipEntryBudget(path, text.length, zipDecompressedTotals.get(zip) ?? 0))
   }
   return text

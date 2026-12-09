@@ -1,8 +1,3 @@
-// Client store for declarative plugin UI.
-//
-// One cold-load snapshot (`GET /api/plugins/ui`) plus per-action slot overrides
-// (`POST /api/plugins/:name/ui`). Kept outside React so three different mount
-// points share a single fetch and a single source of truth.
 import { useSyncExternalStore } from 'react'
 import { randomId } from './random-id'
 import type {
@@ -70,7 +65,6 @@ export async function loadPluginUi(): Promise<void> {
       loaded = true
       emit()
     } catch {
-      // Older servers (or a transient failure) simply contribute no plugin UI.
       loaded = true
     } finally {
       loadPromise = null
@@ -138,10 +132,6 @@ export async function dispatchPluginUiAction(
   }
 }
 
-// --- Toasts -----------------------------------------------------------------
-// A tiny standalone store instead of threading plugin feedback through the
-// app's task-toast system, which is tied to background task lifecycle.
-
 let toasts: PluginUiToast[] = []
 let toastVersion = 0
 const toastListeners = new Set<() => void>()
@@ -181,8 +171,6 @@ export function pushPluginUiToast(level: PluginUiToastLevel, message: string): v
   const toast: PluginUiToast = { id: randomId(), level, message: text.slice(0, 300) }
   toasts = [...toasts.slice(-2), toast]
   emitToasts()
-  // globalThis, not window: the same store runs in SSR/tests where `window`
-  // does not exist, and a throw here would surface as a failed plugin action.
   globalThis.setTimeout(() => dismissPluginUiToast(toast.id), 5000)
 }
 

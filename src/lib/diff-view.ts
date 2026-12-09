@@ -1,16 +1,8 @@
-/**
- * write_file / edit_file 工具 diff 的结构化解析：
- * 支持 unified（含无 hunk 的 pseudo-unified）与 raw 新文件文本，
- * 输出 old/new 解析行号（渲染时按行类型选择单列智能行号）及 hunk 间隙省略行。
- * 纯函数、零 DOM 依赖，renderDiff 消费其结果。
- */
-
 type DiffLineKind = 'ctx' | 'add' | 'del'
 type DiffTextFormat = 'unified' | 'raw'
 
 export interface DiffLineRow {
   kind: DiffLineKind
-  /** 已剥离 +/-/空格前缀的行内容 */
   text: string
   oldNo: number | null
   newNo: number | null
@@ -18,9 +10,7 @@ export interface DiffLineRow {
 
 interface DiffGapRow {
   kind: 'gap'
-  /** 间隙内未展示的未变更行数（由相邻 hunk 头行号差计算） */
   count: number
-  /** 文件首个 hunk 之前的省略行（无上边框） */
   first: boolean
 }
 
@@ -59,13 +49,11 @@ export function parseDiffRows(diffText: string, format: DiffTextFormat = 'unifie
   if (!diffText) return []
 
   const lines = diffText.split('\n')
-  // 仅在显式截断状态下移除精确尾标记及其分隔空行，正文同名行保持不变。
   const truncatedIndex = lines.length - 1
   if (truncated && truncatedIndex >= 0 && isDiffTruncatedMarker(lines[truncatedIndex] ?? '')) {
     lines.pop()
     if (lines[lines.length - 1] === '') lines.pop()
   }
-  // 末尾换行产生的空元素不渲染，避免多出一行带行号的空行
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
 
   if (format === 'raw') {

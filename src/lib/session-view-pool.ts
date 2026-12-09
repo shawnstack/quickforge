@@ -1,62 +1,11 @@
-/**
- * Keep-alive policy for session views.
- *
- * ## Why this exists
- *
- * Switching sessions used to destroy the whole chat subtree: React threw away
- * every fiber (a ~600-message conversation is ~10k DOM nodes) and rebuilt it
- * from scratch, then re-parsed all history Markdown. Browser measurements on
- * this repo (2026-10-21) put the cost of one small→large switch at 10 long
- * tasks / 2360ms cumulative blocking / 854ms max, dominated by fiber creation
- * for the incoming rows.
- *
- * Keeping the rendered subtree alive lets React reconcile row by row instead of
- * mounting a fresh tree; everything content-derived (Markdown trees, highlighted
- * code, KaTeX, Mermaid SVG) is already covered by `render-cache.ts`.
- *
- * ## What this policy deliberately does NOT do
- *
- * `MAX_IDLE_AGENT_TASKS` stays 0: a resident `ServerAgent` holds that session's
- * full message list (tool results and diffs reach the MB range), and keeping ~7
- * of them was explicitly rejected. A kept-alive *view* holds a rendered subtree
- * instead — a different and much smaller kind of memory — but it is still
- * bounded here so the pool cannot grow into the situation that decision avoided.
- *
- * This module is pure and deterministic so the admission rules can be tested
- * without a DOM: it only answers "given these views, which ones stay mounted".
- */
-
-/** One pooled view: a session's chat subtree that may stay mounted but hidden. */
 export type SessionViewEntry = {
-  /** Stable identity of the view (the runtime scope id of its agent). */
   key: string
-  /**
-   * Relative cost of keeping this view alive.
-   *
-   * Callers pass an approximation (rendered row count) rather than an exact DOM
-   * node count: measuring `querySelectorAll('*')` on a 10k-node subtree costs a
-   * full traversal on every switch, and only the ratio between views matters.
-   */
   weight: number
-  /** Monotonic access stamp; larger is more recent. */
   lastAccessedAt: number
 }
 
 export type SessionViewPoolOptions = {
-  /**
-   * How many *inactive* views stay mounted alongside the active one.
-   *
-   * 1 covers the dominant workflow (flip back and forth between two sessions)
-   * at the lowest memory cost. Each extra slot pins a full rendered history, so
-   * this is deliberately small rather than "a few".
-   */
   maxInactive?: number
-  /**
-   * Total weight budget for the whole pool, active view included, measured in
-   * rendered rows. Two ~600-row conversations fit; two 1500-row ones do not, in
-   * which case the pool degrades to keeping only the active view — identical to
-   * today's behaviour for those sessions.
-   */
   weightBudget?: number
 }
 
@@ -100,9 +49,6 @@ export function selectSessionViews(
   let admitted = 0
   for (const candidate of candidates) {
     if (admitted >= maxInactive) break
-    // `continue`, not `break`: an oversized recent view must not starve a
-    // cheaper older one, otherwise a single giant conversation would disable
-    // keep-alive for every other session.
     if (used + candidate.weight > weightBudget) continue
     kept.push(candidate)
     used += candidate.weight

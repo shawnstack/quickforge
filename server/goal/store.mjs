@@ -1,12 +1,3 @@
-/**
- * Goal v2 event-sourced store.
- *
- * The session log is the durable authority. Each accepted mutation appends one
- * `goal/change` event carrying the full post-change snapshot; `clear` writes a
- * tombstone. Loading folds the events with strict revision/phase/round checks,
- * so a corrupt log fails closed instead of silently repairing itself.
- */
-
 import { GoalError, GOAL_ERROR_CODES } from './errors.mjs'
 import {
   normalizeGoalV2,

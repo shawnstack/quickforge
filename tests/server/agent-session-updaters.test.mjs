@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 会话 setter 组：改标题/权限/模型/思考档，以及「全量刷新工具」「全量刷新模型」
-// 两个批量入口。这层没有业务算法，风险全在**边界与副作用**：抛什么错、先落盘
-// 还是先重建工具、什么时候才推 state 事件、单个会话失败会不会拖垮整批。
 const mocks = vi.hoisted(() => ({
   agentSessions: new Map(),
   restoreAgent: vi.fn(),
@@ -37,8 +34,6 @@ vi.mock('../../server/utils/logger.mjs', () => ({ logger: mocks.logger }))
 
 const updaters = await import('../../server/agent-session-updaters.mjs')
 
-// 模块在被导入时就订阅了一次 MCP 工具集变化。`vi.clearAllMocks()` 会清掉调用
-// 记录，所以把回调抓在模块作用域，后面几个用例直接用它。
 const mcpToolsetListener = mocks.subscribeMcpToolsetChanged.mock.calls[0]?.[0]
 
 function makeSession(overrides = {}) {
@@ -112,7 +107,6 @@ describe('updateSessionTitle', () => {
     const session = mocks.agentSessions.get('session-1')
 
     await expect(updaters.updateSessionTitle('session-1', title)).rejects.toMatchObject({ statusCode: 400 })
-    // 校验失败不能留下半截状态。
     expect(session.title).toBe('old title')
     expect(session.titleGenerationId).toBe(3)
     expect(mocks.persistSession).not.toHaveBeenCalled()
@@ -151,7 +145,6 @@ describe('updateSessionAccessMode', () => {
     expect(mocks.normalizeAccessMode).toHaveBeenCalledWith('full-access', 'default')
     expect(session.accessMode).toBe('full-access')
     expect(session.yoloMode).toBe(true)
-    // 工具重建必须在落盘之前，否则存下来的还是旧工具集。
     expect(mocks.rebuildSessionTools).toHaveBeenCalledWith(session)
     expect(mocks.rebuildSessionTools.mock.invocationCallOrder[0]).toBeLessThan(mocks.persistSession.mock.invocationCallOrder[0])
     expect(mocks.emitSessionEvent).toHaveBeenCalledWith(session, { type: 'state', snapshot: true })
@@ -222,7 +215,6 @@ describe('updateSessionModel', () => {
     expect(session.modelRef).toBe(modelRef)
     expect(session.resolvePersistedModel).toBe(true)
     expect(session.agent.state.model).toBe('model-2')
-    // 故意不落盘：等 message_end / agent_end 的生命周期事件顺带存。
     expect(mocks.persistSession).not.toHaveBeenCalled()
     expect(result).toEqual({ sessionId: 'session-1', model: 'model-2', modelRef })
   })
@@ -307,7 +299,6 @@ describe('refreshAllSessionTools', () => {
     ])
     expect(mocks.logger.error).toHaveBeenCalledTimes(1)
     expect(mocks.logger.error.mock.calls[0][1]).toBe(error)
-    // 失败的不推 state，成功的才推。
     expect(mocks.emitSessionEvent).toHaveBeenCalledTimes(1)
   })
 
@@ -370,7 +361,6 @@ describe('MCP toolset subscription', () => {
   })
 
   it('registers a listener at import time', () => {
-    // 调用记录被 beforeEach 的 clearAllMocks 清过，所以只能断言抓到的回调可用。
     expect(typeof mcpToolsetListener).toBe('function')
   })
 
@@ -389,8 +379,6 @@ describe('MCP toolset subscription', () => {
 
     expect(mocks.rebuildSessionTools).toHaveBeenCalled()
 
-    // refreshAllSessionTools 自己逐会话兜错，所以重连失败不会冒到订阅回调的
-    // .catch：它落成一条 logger.error，而不是 logger.warn。
     mocks.rebuildSessionTools.mockRejectedValue(new Error('kaboom'))
     mcpToolsetListener()
     await Promise.resolve()

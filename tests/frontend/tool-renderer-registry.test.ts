@@ -2,10 +2,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-// The removed UI runtime is uninstalled, so its absence is enforced by the
-// module graph itself (an import would no longer resolve); the local registry
-// tests below keep the contract that no package registry takes part.
-// i18n/settings are migrated independently of the registry.
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 vi.mock('@/lib/tool-display-settings', () => ({ getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'concise' }) }))
 

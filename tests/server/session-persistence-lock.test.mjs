@@ -9,9 +9,6 @@ function deferred() {
   return { promise, resolve }
 }
 
-// The module-level queue map is shared across tests in this file, so each test
-// uses a unique key and always settles its gates to avoid leaking a pending
-// chain into the next test.
 let keySeq = 0
 function nextKey(prefix) {
   keySeq += 1

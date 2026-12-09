@@ -117,8 +117,6 @@ describe('filesystem routes', () => {
   })
 
   it('rejects a parentPath outside allowed roots with 403 when constructible', async () => {
-    // POSIX 下 '/' 恒为 root，Windows 下所有已挂载盘符也在 roots 内，均无法稳定构造越界绝对路径；
-    // 仅在 Windows 存在未挂载盘符时构造越界路径断言 403，其余环境跳过（400/404 拒绝面已由上方用例覆盖）。
     let outsideRoot = null
     if (process.platform === 'win32') {
       for (const letter of ['Q', 'X', 'Y', 'Z', 'I', 'J']) {

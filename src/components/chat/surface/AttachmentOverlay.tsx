@@ -12,13 +12,6 @@ import { resolveAttachmentKind } from './attachment-loader'
 import { resolveAttachmentPayload } from './attachment-client'
 import { DocxAttachmentPreview, ExcelAttachmentPreview, PdfAttachmentPreview } from './AttachmentPreview'
 
-/**
- * Full-screen viewer dialog for a chat attachment: images render inline, PDF pages /
- * DOCX layout / Excel sheets are rendered by the local preview components,
- * PPTX and text-like documents show their extracted text, and the download /
- * close actions match the package component.
- */
-
 type AttachmentOverlayProps = {
   attachment: Attachment
   onClose: () => void
@@ -32,7 +25,6 @@ function errorMessage(error: unknown): string {
 export function AttachmentPreviewErrorFallback({ message, onClose }: { message: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
-  // 兜底界面也是一层 aria-modal：焦点同样不能漏到背后（外层 overlay 的 Esc 仍生效）。
   useDialogFocusTrap(dialogRef)
 
   return (
@@ -62,7 +54,6 @@ type AttachmentPreviewErrorBoundaryState = {
   message: string
 }
 
-/** Keeps a broken attachment preview from unmounting the whole overlay root. */
 export class AttachmentPreviewErrorBoundary extends Component<AttachmentPreviewErrorBoundaryProps, AttachmentPreviewErrorBoundaryState> {
   state: AttachmentPreviewErrorBoundaryState = { hasError: false, message: '' }
 
@@ -120,9 +111,7 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [handleKeyDown])
 
-  // Esc 在上面处理；这里只管 Tab 循环，别让焦点跑到背后的对话流里。
   useDialogFocusTrap(overlayRef)
-  // 无障碍树那条线：沿途兄弟置 inert，兑现 aria-modal 的「之外不可交互」。
   useModalIsolation(overlayRef)
 
   const [downloadError, setDownloadError] = useState('')
@@ -184,8 +173,6 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
   }
 
   return createPortal(
-    // `qf-attachment-overlay` has no CSS rule and no production querySelector:
-    // it is a test/style hook class — keep it when refactoring the overlay markup.
     <div
       ref={overlayRef}
       className="qf-attachment-overlay fixed inset-0 z-50 flex flex-col bg-black/90"
@@ -258,7 +245,6 @@ export function openAttachmentOverlay(attachment: Attachment, onClose?: () => vo
       </AttachmentPreviewErrorBoundary>,
     )
   } catch (renderError) {
-    // Synchronous render errors bypass the boundary — still clean the root up.
     console.error('Attachment overlay failed to render:', renderError)
     root.unmount()
     container.remove()

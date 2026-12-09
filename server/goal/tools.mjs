@@ -1,14 +1,3 @@
-/**
- * Model-facing goal control tools for Goal v2.
- *
- * `get_goal`, `create_goal` and `update_goal` are mounted for every v2 session,
- * including before a goal exists. Authority is enforced by the host callback:
- * create/edit/pause/resume require a direct human turn; blocked/complete are
- * also allowed during an admitted execution round. `goal_report` remains an
- * optional evidence-bearing path; `update_goal complete` is the DSH-compatible
- * model-declared completion path.
- */
-
 import { Type } from 'typebox'
 import { GoalError, GOAL_ERROR_CODES } from './errors.mjs'
 

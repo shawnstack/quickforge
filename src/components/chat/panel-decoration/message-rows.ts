@@ -1,20 +1,3 @@
-/**
- * 消息行枚举（单一实现）。
- *
- * 装饰层有 5 个模块需要「本列表直接拥有的消息行」：消息动作、过程折叠、
- * 上下文压缩横线、审批卡插入点、等待气泡。此前每个模块各写一份
- * `querySelectorAll('.qf-user-message, .qf-assistant-message')` + `closest` 过滤，
- * 于是一次装饰 pass 会对同一张列表重复做多遍全表扫描。
- *
- * 这里提供两件事：
- * - `readMessageRows`：唯一的枚举实现；
- * - `createMessageRowSnapshot`：一次装饰 pass 内复用同一结果——调用方在 pass
- *   开始时建一次快照，之后通过 `rows()` 拿同一数组（行结构被改动后调
- *   `invalidate()` 再重新枚举）。
- *
- * 语义与原实现完全一致（只保留 `closest` 命中本列表的行，跳过流式尾行）。
- */
-
 const MESSAGE_ROW_SELECTOR = 'user-message, assistant-message, .qf-user-message, .qf-assistant-message'
 const MESSAGE_LIST_SELECTOR = '.qf-message-list'
 
@@ -41,9 +24,6 @@ export function readMessageRows(panel: HTMLElement): HTMLElement[] {
   const rows: HTMLElement[] = []
   for (const element of messageList.querySelectorAll<HTMLElement>(MESSAGE_ROW_SELECTOR)) {
     if ((element as { isStreaming?: boolean }).isStreaming === true) continue
-    // Two separate lookups rather than one comma selector: the legacy tag is a
-    // separate fallback, and keeping them distinct lets a minimal DOM stub
-    // (tests) support the class form alone.
     const owner = element.closest('.qf-message-list') ?? element.closest('message-list')
     if (owner !== messageList) continue
     rows.push(element)

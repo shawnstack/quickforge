@@ -28,9 +28,6 @@ const IMPORT_UPLOAD_MAX_BYTES = Number(process.env.QUICKFORGE_IMPORT_UPLOAD_MAX_
 const backupScopes = new Set(['all', 'config', 'sessions', 'shares', 'lan-access'])
 const settingsSectionIds = ['settings', 'mcp', 'providerKeys', 'customProviders', 'scheduledTasks']
 
-// This capability is intentionally module-private. HTTP request fields/context
-// cannot manufacture it; only trusted in-process maintenance callers can opt
-// into the full backup surface.
 const INTERNAL_BACKUP_CAPABILITY = Symbol('quickforge.internalBackupCapability')
 export function createInternalBackupContext() {
   return Object.freeze({ [INTERNAL_BACKUP_CAPABILITY]: true })
@@ -50,7 +47,6 @@ function assertPublicBackupBoundary(context, operation, { scope, sections } = {}
       throw error
     }
     if (sections !== undefined && sections !== null && sections !== '') {
-      // normalizeExportSections performs the precise allow-list validation.
       normalizeExportSections(sections)
     }
     return
@@ -281,9 +277,6 @@ async function buildBackup(scope = 'all', options = {}) {
 
   if (includeSessions) {
     if (isSessionStateAuthoritative()) {
-      // Authoritative export: integrity verified under the session state
-      // maintenance lock; the envelope carries phase + count + digest so the
-      // restore path can verify the snapshot round-trips exactly.
       const snapshot = await exportSessionStateForBackup()
       Object.assign(data, {
         sessions: snapshot.sessions,
@@ -303,21 +296,12 @@ async function buildBackup(scope = 'all', options = {}) {
   }
 
   if (includeShares) {
-    // Shares are exported from the single authoritative SQLite store:
-    // integrity verified under the share maintenance lock, envelope carries
-    // count + digest so the restore path can verify the snapshot round-trips
-    // exactly. Records include tokens (hashes only — the raw secrets never
-    // leave the issuer).
     const snapshot = await exportShareStateForBackup()
     Object.assign(data, { shares: snapshot.shares })
     shareState = { count: snapshot.count, digest: snapshot.digest }
   }
 
   if (includeLanAccess) {
-    // Authoritative export: integrity verified under the lan-access
-    // maintenance lock; the envelope carries count + digest so the restore path
-    // can verify the snapshot round-trips exactly. The config keeps token
-    // hashes only and strips the repository-internal revision.
     const snapshot = await exportLanAccessStateForBackup()
     Object.assign(data, { lanAccess: snapshot.lanAccess })
     lanAccessState = { count: snapshot.count, digest: snapshot.digest }
@@ -369,7 +353,6 @@ function normalizeBackupPayload(payload) {
     lanAccess: section(data, 'lanAccess'),
   }
 
-  // Backward compat: older backups stored MCP servers inside settings.mcpServers.
   if (
     sections.mcp === undefined &&
     sections.settings && typeof sections.settings === 'object' && !Array.isArray(sections.settings) &&
@@ -646,9 +629,6 @@ function mergeRecordStore(localValue, backupValue) {
 }
 
 async function destroyActiveSessionsBeforeConversationRestore() {
-  // destroyAgent performs a final persist. Dispose every live agent before the
-  // restore transaction, otherwise an in-flight agent can resurrect old state
-  // after replace (or overwrite the restored body on shutdown).
   for (const { sessionId } of listSessions()) {
     try {
       await destroyAgent(sessionId)
@@ -703,9 +683,6 @@ async function restoreValidatedBackup(backup, mode = 'replace') {
   if (sections.sessions !== undefined || sections.sessionsMetadata !== undefined) {
     await destroyActiveSessionsBeforeConversationRestore()
     if (isSessionStateAuthoritative()) {
-      // Authoritative restore: a single maintenance-locked, compensated SQLite
-      // transaction that replaces/merges bodies and metadata together. It never
-      // touches scheduled_task_runs or JSON config stores.
       if (sections.sessions === undefined) {
         const error = new Error('Session metadata restore requires session bodies in authoritative mode')
         error.statusCode = 400
@@ -739,11 +716,6 @@ async function restoreValidatedBackup(backup, mode = 'replace') {
   }
 
   if (sections.shares !== undefined) {
-    // Restore into the single authoritative SQLite store: a maintenance-locked,
-    // compensated transaction via replaceAll. Merge keeps local-only records and
-    // lets the backup override same-key entries; replace wipes local shares
-    // first. The restore is scoped to the share tables only and never touches
-    // the scheduled-runs, session-index or message-storage data.
     try {
       const restored = await restoreShareStateSnapshot({ shares: sections.shares }, { mode })
       summary.shares = restored.shares
@@ -754,13 +726,6 @@ async function restoreValidatedBackup(backup, mode = 'replace') {
   }
 
   if (sections.lanAccess !== undefined) {
-    // Restore: a single maintenance-locked, compensated SQLite transaction via
-    // replaceAll. Merge keeps local config fields (including local tokens)
-    // while the backup overrides same-key fields; replace wipes the whole
-    // config first. The restore overwrites the `enabled` switch when the backup
-    // carries one (inspect warns), and is scoped to the lan-access tables only
-    // — never touching scheduled-runs, session-index, message-storage or share
-    // data.
     try {
       const restored = await restoreLanAccessStateSnapshot({ lanAccess: sections.lanAccess }, { mode })
       summary.lanAccess = restored.lanAccess

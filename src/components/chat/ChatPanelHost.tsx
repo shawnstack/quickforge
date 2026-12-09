@@ -117,31 +117,12 @@ type AgentWithCapabilityPrompt = AgentLike & {
 type AgentWithGoal = AgentLike & {
   state: AgentLike['state'] & { goal?: GoalState | null }
   updateGoal?: (action: GoalAction, objective?: string, options?: GoalActionOptions) => Promise<GoalState | null>
-  /** `'acp'` for OpenCode/ACP sessions, where the server disables goal mode. */
   sessionSource?: string
 }
 
-// 对话区 icon-only 紧凑模式阈值：控件行极限宽度约 530px + 余量取 640px；
-// 释放阈值比进入阈值大 32px 形成滞回，避免拖动侧栏过程中反复切换。
 const CHAT_COMPACT_WIDTH_THRESHOLD = 640
 const CHAT_COMPACT_WIDTH_RELEASE = 672
 
-/**
- * Lightweight fingerprint of the messages that contribute session artifacts.
- *
- * `extractSessionArtifacts` (+ the signature string it derives) scans every
- * message and JSON.parses present_files payloads — expensive to repeat on each
- * animation frame. Artifacts only originate from `toolResult` messages, which
- * are stable during streaming (only the trailing assistant message grows), so
- * this key lets the decorate hot-path skip recomputation until something
- * relevant actually changes. Rollback / compaction change the message set, so
- * the key naturally invalidates in those cases.
- *
- * The per-array memo below relies on the established invariant that
- * `agent.state.messages` is never mutated in place — every writer swaps in a
- * fresh array (see `readAgentSnapshot`'s identity-reuse contract). Same array
- * identity therefore means same contents, so the key can be reused verbatim.
- */
 const artifactsKeyByMessages = new WeakMap<readonly unknown[], string>()
 
 function computeArtifactsInputKey(messages: ReadonlyArray<{ role?: string; toolCallId?: string; toolName?: string }>): string {
@@ -166,25 +147,12 @@ export type SideChatComposerDraftMemory = {
   set: (text: string) => void
 }
 
-// --- ChatPanelHostProps 按职责分组的子接口 ---
-// 运行时 props 仍是同一层平铺结构（App / 分享页 / 侧聊传参不变）；分组只用于
-// 让接口可读、可导航：会话身份 / 消息操作 / 审批应答 / 产物跳转 / 视图状态。
-
-/** 会话与工作区身份：渲染哪个 agent、key 如何稳定、工具域挂在哪个项目上。 */
 type ChatPanelHostSessionProps = {
   mode?: 'main' | 'side-chat'
   agent: AgentLike | null
   sideChatInputMemory?: SideChatComposerDraftMemory
   revision: number
   agentAccessMode: AgentAccessMode
-  /**
-   * 稳定 React key 来源（useAgentManager 的 runtimeScopeId）：Deferred→Real
-   * 会话提升时 sessionId 从 `pending-*` 变成真实 id，但 runtimeScopeId 不变——
-   * ChatSurface 用它作 key 即可避免提升瞬间整树 remount（首条消息「重新加载」
-   * 观感、DOM/编辑器状态/滚动位置全部保留）。会话切换时 runtimeScopeId 跟随
-   * 目标会话 id 变化，仍保证整树重建。未传时回退 agent.sessionId（分享页/
-   * 侧聊等单 agent 场景语义不变）。
-   */
   agentRuntimeScopeId?: string
   workspaceToolsEnabled: boolean
   project?: ProjectInfo
@@ -193,14 +161,8 @@ type ChatPanelHostSessionProps = {
   capabilities?: ChatCapabilities
 }
 
-/** 消息级操作：回滚 / 重试 / 复制 / fork（发给当前 agent 的会话内动作）。 */
 type ChatPanelHostMessageActionProps = {
   onRollbackFromMessage: (messageIndex: number) => Promise<void> | void
-  /**
-   * 就地编辑提交的「截断」半步：移除该条消息及之后的会话历史（不回填输入框），
-   * 返回 true 后面板会把新文本交给 composer 重新发送。
-   * 缺省时不启用就地编辑，回滚按钮退回二次确认弹窗。
-   */
   onRollbackForResend?: (messageIndex: number) => Promise<boolean>
   onRetryFromMessage: (messageIndex: number) => void
   onCopyAnswer: (text: string) => Promise<void> | void
@@ -210,46 +172,26 @@ type ChatPanelHostMessageActionProps = {
   rollbackConfirmDescription?: string
 }
 
-/** 工具审批与 ask_user 应答（写入型，readOnly 面板由调用方不传）。 */
 type ChatPanelHostApprovalProps = {
   onApproveToolCall: (toolCallId: string) => Promise<void> | void
   onRejectToolCall: (toolCallId: string) => Promise<void> | void
   onAnswerAsk?: (askId: string, answers: ServerAgentAskAnswer[], skipped: boolean, remark?: string) => Promise<void> | void
 }
 
-/** 产物 / 文件 / 外部跳转：把对话里的产出引导到 Workspace Inspector 或系统应用。 */
 type ChatPanelHostArtifactProps = {
   onOpenWorkspaceGitChanges?: () => void
   onOpenLocalFilePath?: (path: string) => void
   onOpenFilePreview?: (relativePath: string) => void
-  /** artifact 卡片「撤销」：按该轮全部 turnId（原 run + 重试 run）撤销文件改动（readOnly 面板不传）。 */
   onRollbackTurn?: (turnIds: string[]) => void
-  /** 已撤销的轮（轮键集合）：对应轮卡片按钮置灰为「已撤销」。 */
   rolledBackTurns?: ReadonlySet<string>
-  /** artifact 卡片「审查」：打开工作区 Review 面板并直达该文件 diff。 */
   onReviewFileChanges?: (relativePath: string) => void
-  /** artifact 卡片「打开 ▾ → 在文件管理器中显示」。 */
   onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
   onArtifactsChange?: (artifacts: AiTurnArtifact[]) => void
-  /**
-   * 本次工具执行刚刚产出的文件（live 口径，仅当前活跃视图上报）。
-   * 自动预览只认这个来源：它不是状态差分，不会被历史补齐 / 缓存校准 /
-   * SSE 重连 / 回滚改写过的消息列表影响。
-   */
   onLivePresentArtifacts?: (sessionId: string, artifacts: AiTurnArtifact[]) => void
 }
 
-/** 视图状态与能力开关：模型入口、草稿恢复、只读形态、任务启动器与轮次导航。 */
 type ChatPanelHostViewProps = {
-  /**
-   * bot 模式下贴在输入框右上角的吉祥物（由 App 决定演哪个动作）。
-   * 普通会话、分享页、Side Chat 都不传，等于没有这块装饰。
-   */
   composerMascot?: React.ReactNode
-  /**
-   * 主面板发送消息时回调（拿到原始输入文本；Side Chat 不触发）。
-   * 目前只有 bot 吉祥物的「被夸」检测在用（use-mascot-actions 的夸奖词）。
-   */
   onComposerSend?: (text: string) => void
   onModelSelect?: (anchor?: HTMLElement) => void
   onAccessModeChange: (mode: AgentAccessMode) => void
@@ -264,23 +206,11 @@ type ChatPanelHostViewProps = {
   bypassClientApiKeyCheck?: boolean
   allowModelControls?: boolean
   newChatEmptyState?: boolean
-  /** Opt-in only for App's main conversation; shared and Side Chat stay unchanged. */
   taskLauncherEnabled?: boolean
-  /**
-   * 发送消息后把该条用户消息锚定到滚动可视区顶部（仅主聊天页开启；
-   * 侧边聊天 / 分享页不传，维持原贴底跟随行为）。
-   */
   anchorSentUserMessage?: boolean
   taskLauncherVisible?: boolean
   onTaskLauncherDismiss?: () => void
   showTurnNavigation?: boolean
-  /**
-   * Runtime visibility switch for the turn-navigation rail (unlike
-   * `showTurnNavigation`, which is structural and rebuilds the panel effect).
-   * The main chat passes `true` while the trace view covers the conversation:
-   * the rail is an absolutely positioned child of this host with a higher
-   * z-index than the trace layer, so it would otherwise float above it.
-   */
   hideTurnNavigation?: boolean
 }
 
@@ -290,11 +220,6 @@ type ChatPanelHostProps = ChatPanelHostSessionProps &
   ChatPanelHostArtifactProps &
   ChatPanelHostViewProps
 
-/**
- * Stable ref container for props that should NOT trigger panel recreation.
- * Updated synchronously every render so the latest value is always available
- * inside closures (e.g. MutationObserver callbacks, event handlers).
- */
 type PropsRef = {
   onCopyAnswer: (text: string) => Promise<void> | void
   onRollbackFromMessage: (messageIndex: number) => Promise<void> | void
@@ -309,13 +234,9 @@ type PropsRef = {
   onOpenWorkspaceGitChanges?: () => void
   onOpenLocalFilePath?: (path: string) => void
   onOpenFilePreview?: (relativePath: string) => void
-  /** artifact 卡片「撤销」：按该轮全部 turnId（原 run + 重试 run）撤销文件改动（readOnly 面板不传）。 */
   onRollbackTurn?: (turnIds: string[]) => void
-  /** 已撤销的轮（轮键集合）：对应轮卡片按钮置灰为「已撤销」。 */
   rolledBackTurns?: ReadonlySet<string>
-  /** artifact 卡片「审查」：打开工作区 Review 面板并直达该文件 diff。 */
   onReviewFileChanges?: (relativePath: string) => void
-  /** artifact 卡片「打开 ▾ → 在文件管理器中显示」。 */
   onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
   onArtifactsChange?: (artifacts: AiTurnArtifact[]) => void
   onLivePresentArtifacts?: (sessionId: string, artifacts: AiTurnArtifact[]) => void
@@ -397,13 +318,7 @@ export function ChatPanelHost({
   const surfaceRef = useRef<WindowedChatSurfaceHandle | null>(null)
   const surfaceSendHooksRef = useRef<{
     onBeforeSend?: () => void | Promise<void>
-    /** Dismiss an open `@`/`/` popover. Bound in the panel effect, which owns `cmdSuggestions`. */
     dismissSuggestions?: () => void
-    /**
-     * Composer "+" menu data. The capability-suggestion subsystem lives in the
-     * panel effect, but the menu is rendered by the surface, so the effect
-     * publishes the two handlers here.
-     */
     availablePluginRows?: () => CapabilitySuggestion[]
     selectPluginCapability?: (pluginName: string) => void
   } | null>(null)
@@ -422,33 +337,9 @@ export function ChatPanelHost({
   const draftRestoreGuardRef = useRef(createComposerDraftRestoreGuard())
   const [gitBranch, setGitBranch] = useState<string>()
   const [planMode, setPlanMode] = useState(false)
-  /**
-   * Streaming with no assistant output yet (drives the stop button's waiting
-   * ring). State, not a closure variable: the ring is rendered by React inside
-   * `MessageEditor` now, so the host must cause a render when it flips.
-   */
   const [replyWaiting, setReplyWaiting] = useState(false)
-  /**
-   * Active model upstream retry (`model_stream_retry`). Owned here because it
-   * arrives as an agent event, but rendered by the surface: the retry row used
-   * to be injected into the message list by a decoration controller.
-   */
   const [modelRetryInfo, setModelRetryInfo] = useState<{ attempt: number; maxAttempts: number } | null>(null)
-  /**
-   * 会话写入租约（`src/lib/session-lease-client.ts`）：本页是否为唯一写入者。
-   *
-   * 主聊天页在挂载时向 `ServerAgent` 申领租约；这里把「非持有者」翻译成
-   * 作曲区只读 + 提示条。只读视图、分享页与 Side Chat 从不启用租约
-   * （`enableSessionLease` 不存在），因此 `leaseObserver` 恒为 false，
-   * 行为与升级前一致。
-   */
   const leaseSupported = typeof (agent as { enableSessionLease?: unknown } | null)?.enableSessionLease === 'function'
-  /**
-   * 租约状态通过 `useSyncExternalStore` 读取，而不是镜像进本地 state：
-   * 变化源既有 SSE 帧（别的窗口接管）也有本页心跳结果，二者都会触发
-   * `ServerAgent` 的 `session_lease` 事件；镜像进 state 需要在 effect 里
-   * 同步 setState，会触发级联渲染。
-   */
   const agentWithLease = agent as unknown as { subscribeSessionLease?: (listener: () => void) => () => void } | null
   const sessionLease = useSyncExternalStore(
     useCallback((listener: () => void) => agentWithLease?.subscribeSessionLease?.(listener) ?? (() => {}), [agentWithLease]),
@@ -467,23 +358,11 @@ export function ChatPanelHost({
     [sideChatMode, capabilities, readOnly, disableFork],
   )
 
-  /**
-   * 主会话挂载即申领写入租约。`readOnly` / Side Chat / 分享页不申领：它们本就
-   * 不该写，申领反而会抢走真正的写入者。
-   *
-   * 申领结果不在此处同步 setState：`enableSessionLease()` 会经 `session_lease`
-   * 事件广播，`useSyncExternalStore` 的订阅随之刷新（effect 只负责与外部系统
-   * 握手，不在体内派生渲染状态）。
-   */
   useEffect(() => {
     if (!leaseSupported || readOnly || sideChatMode) return
     ;(agent as unknown as { enableSessionLease: () => void }).enableSessionLease()
   }, [agent, leaseSupported, readOnly, sideChatMode])
 
-  /**
-   * 「在此窗口接管」：强制拿到租约，成功后本页恢复可写。状态更新由
-   * `ServerAgent.applySessionLease` 通过 `session_lease` 事件广播回来。
-   */
   const takeOverLease = useCallback(async (): Promise<boolean> => {
     const withLease = agent as unknown as { takeOverSessionLease?: () => Promise<boolean> }
     if (typeof withLease.takeOverSessionLease !== 'function') return false
@@ -493,11 +372,6 @@ export function ChatPanelHost({
   const togglePlanMode = useCallback(() => setPlanMode((mode) => !mode), [])
   const clearPlanMode = useCallback(() => setPlanMode(false), [])
 
-  // Sync plan mode to the agent as a persistent flag. The /plan command is then
-  // derived inside `agent.prompt()` (which always runs when a message is sent)
-  // rather than via the editor decoration's wrapped onSend. This keeps the
-  // command marker from being lost during panel rebuild / promotion races,
-  // where the bare editor onSend bypasses the decoration layer entirely.
   useEffect(() => {
     const promptAgent = agent as AgentWithCapabilityPrompt | null
     const enabled = effectiveCapabilities.planMode && planMode
@@ -569,7 +443,6 @@ export function ChatPanelHost({
     persistDraft(key, draft, context)
   }, [persistDraft])
 
-  // --- Stable ref for props (avoids re-creating panel on callback changes) ---
   const propsRef = useRef<PropsRef>({
     onCopyAnswer,
     onRollbackFromMessage,
@@ -605,9 +478,6 @@ export function ChatPanelHost({
     capabilities: effectiveCapabilities,
     gitBranch,
   })
-  // Keep ref in sync with the latest props so closures always read fresh values.
-  // Using useEffect (instead of render-time assignment) satisfies the
-  // react-hooks/refs lint rule while still being synchronous enough.
   useEffect(() => {
     propsRef.current = {
       onCopyAnswer,
@@ -669,7 +539,6 @@ export function ChatPanelHost({
         return
       }
 
-      // 此处只消费 isGitRepository/branch，走 light（独立缓存键，跳过 numstat/行数统计）
       getGitStatus(gitProjectId, controller.signal, { light: true })
         .then((status) => {
           if (disposed) return
@@ -688,29 +557,12 @@ export function ChatPanelHost({
     }
   }, [sideChatMode, gitProjectId, revision])
 
-  // --- Refs that let the decoration trigger effect call into the active panel ---
   const decorateFnRef = useRef<(() => void) | null>(null)
   const restoreSideChatDraftRef = useRef<(() => void) | null>(null)
   const scrollSyncRef = useRef<ReturnType<typeof createScrollSync> | null>(null)
   const scheduleDecorateRef = useRef<((mode?: ChatDecorateMode) => void) | null>(null)
-  /** Set while a synchronous decorate pass owns the DOM (see `runDecorate`). */
   const decorateInFlightRef = useRef(false)
-  /**
-   * Coalesced re-decoration requests that come from the React surface instead of
-   * the mutation observer: window pagination.
-   */
   const requestSurfaceDecorate = useCallback(() => scheduleDecorateRef.current?.(), [])
-  /**
-   * Same-frame re-decoration for the process-fold ownership hand-back
-   * (`ProcessGroupReleaseBoundary`), which requests it from `componentDidUpdate`.
-   *
-   * The commit just released the folded nodes back to their natural position and
-   * the re-fold must land before the browser paints, otherwise that single frame
-   * shows the unfolded content — the flicker right after the thinking phase ends. So the host
-   * decorate pass runs synchronously here instead of through the rAF schedule;
-   * the scheduled pass stays as the fallback while the panel has no decorate
-   * function yet (early mount) or is already being decorated.
-   */
   const requestSurfaceDecorateNow = useCallback(() => {
     const decorateNow = decorateFnRef.current
     if (!decorateNow || decorateInFlightRef.current) {
@@ -724,17 +576,12 @@ export function ChatPanelHost({
     taskLauncherStateRef.current = { visible: taskLauncherVisible, dismiss: onTaskLauncherDismiss }
     scheduleDecorateRef.current?.()
   }, [taskLauncherVisible, onTaskLauncherDismiss])
-  // Current project id for lazy slash-catalog loads. Read at call time because
-  // the command-suggestions subsystem is created once per panel while the
-  // project prop may change (same source as the /api/project/commands fetch).
   const slashCatalogProjectIdRef = useRef<string | undefined>(project?.id)
 
-  // Keep the slash-catalog project source in sync with the latest props.
   useEffect(() => {
     slashCatalogProjectIdRef.current = project?.id
   }, [project?.id])
 
-  // --- Load custom commands for the current project ---
   useEffect(() => {
     let disposed = false
 
@@ -798,16 +645,6 @@ export function ChatPanelHost({
     })
   }, [cancelRestoredDraftRestore, consumeRestoredDraft])
 
-  // =========================================================================
-  // Main effect: wire up all subsystems against the React ChatSurface DOM.
-  // ONLY re-runs when `agent` changes — all other prop changes are picked up
-  // via propsRef or the decoration trigger effect below. The ChatSurface
-  // itself is keyed by `agentRuntimeScopeId ?? agent.sessionId` in JSX, so a
-  // session switch mounts a fresh DOM subtree (equivalent to the old per-agent
-  // `new ChatPanel()`), while the Deferred→Real promotion keeps the runtime
-  // scope id (`pending-*`) and therefore updates the surface in place instead
-  // of remounting it mid first message.
-  // =========================================================================
   useEffect(() => {
     const host = hostRef.current
     if (!host || !agent) return
@@ -817,9 +654,6 @@ export function ChatPanelHost({
     const readyComposerPanels = readyComposerPanelsRef.current
     setPlanMode(false)
     const sessionId = agent.sessionId
-    // 回合错误重试循环状态机（计数 / 重试中 / 升级态）：随主 effect 重建即换
-    // agent/会话重置；revision 触发的面板 DOM 重建不影响（重试后裁剪重生成正
-    // 依赖计数跨重建存活）。
     const turnErrorTracker = createTurnErrorTracker()
     const currentDraftKey = draftKeyRef.current
     const currentDraftContext = draftContextRef.current
@@ -827,37 +661,10 @@ export function ChatPanelHost({
     let observer: MutationObserver | undefined
     setReplyWaiting(agent.state.isStreaming)
     let cancelInitialRenderReady: (() => void) | undefined
-    /** 后台补齐历史的取消句柄（idle callback 或 timeout），与首帧通知分开管理。 */
     let cancelHydration: (() => void) | undefined
     let idleHandle: number | undefined
     let hydrationTimer: number | undefined
 
-    // Draft capture/flush (including the "kept view left the screen" rule) is
-    // owned by `composerInput`; see `panel-wiring/composer-input.ts`.
-
-    /**
-     * Publish "this view's content is on screen" to the host.
-     *
-     * Two callers, and the second one is load-bearing:
-     *
-     * 1. Panel initialization, after the surface's first paint. Also schedules
-     *    the background full-history hydration (the read-only view only carries
-     *    a tail window).
-     * 2. Reactivation of a **kept** view (see the activity subscription below).
-     *
-     * Caller 2 exists because a kept view never re-runs this effect. When the
-     * session's task is still resident — the case for a session that is
-     * actively streaming — switching back leaves `agent` and the runtime scope
-     * id untouched, so all that happens is `SessionViewPool` flipping
-     * `display`. The host's conversation transition overlay (`useAppLoadingTransitions`)
-     * only lowers on this signal, so without re-publishing it would wait for a
-     * ready that only the initial mount ever sent: the overlay sticks on
-     * "loading conversation" for a session whose content is right behind it.
-     *
-     * Safe to call more than once: `handleSessionInitialRenderReady` ignores any
-     * session that is not the one currently transitioning, so a late or racing
-     * publish cannot dismiss someone else's overlay.
-     */
     let pendingHistoryHydration = false
     let historyHydrated = false
     /**
@@ -880,32 +687,16 @@ export function ChatPanelHost({
     }
     const publishViewReady = () => {
       if (disposed) return
-      // A newer publish supersedes one that has not painted yet. It must not
-      // drop the hydration request: the flag below is read at paint time.
       cancelInitialRenderReady?.()
       cancelInitialRenderReady = scheduleAfterPaint(() => {
         cancelInitialRenderReady = undefined
         if (disposed) return
-        // 埋点：会话内容首帧已上屏（遮罩开始淡出的时刻）。
         markSessionOpen(sessionId, 'first-paint')
         propsRef.current.onInitialRenderReady?.(sessionId)
         if (!pendingHistoryHydration || historyHydrated) return
         historyHydrated = true
         pendingHistoryHydration = false
 
-        // 只读视图只带回尾部窗口，首帧之后补齐更早的历史，界面才能滚到开头。
-        // 补齐是在头部插入内容：锚点在真正替换的前一刻由 `hydrateFullHistory`
-        // 回调捕获（不是现在），否则用户在这几秒内滚动就用的是过期位置。
-        //
-        // 必须延到空闲时再拉：实测这条全量请求有 10MB / 186ms，直接在
-        // first-paint 回调里发起会与用户首次交互抢主线程。`requestIdleCallback`
-        // 让浏览器先处理输入和绘制；`timeout` 兜底保证补齐最终一定发生。
-        // 注意用独立句柄：`cancelInitialRenderReady` 是首帧通知的取消函数，
-        // 覆盖它会让就绪通知无法在卸载时取消。
-        //
-        // 走 `ensureFullHistory`（幂等 + 退避重试），不再直接调一次
-        // `hydrateFullHistory`：手机经 Tailscale 拉全量经常超时/被挂起，一次性
-        // 调用失败就等于该端永久停在尾部 200 条。
         const hydrate = (agent as { ensureFullHistory?: (beforeReplace?: () => (() => void) | void) => Promise<boolean> }).ensureFullHistory
         if (typeof hydrate !== 'function') return
         const runHydration = () => {
@@ -915,7 +706,6 @@ export function ChatPanelHost({
         }
         if (typeof window.requestIdleCallback === 'function') {
           cancelHydration = () => {
-            // `cancelIdleCallback` 判定 pending 无效，重复取消是安全的。
             if (idleHandle !== undefined) window.cancelIdleCallback?.(idleHandle)
           }
           idleHandle = window.requestIdleCallback(runHydration, { timeout: 2000 })
@@ -928,11 +718,6 @@ export function ChatPanelHost({
       })
     }
 
-    // Keep-alive: this view stays mounted while another session is active, so
-    // the unmount cleanup no longer fires on every switch. Flush the draft the
-    // moment this view leaves the screen instead, using the same rules.
-    // `agentRuntimeScopeId ?? sessionId` mirrors the ChatSurface key, so the
-    // activity signal and the rendered identity cannot drift apart.
     const activityKey = agentRuntimeScopeId ?? agent.sessionId
     const unsubscribeActivity = subscribeSessionViewActivity(
       activityKey,
@@ -942,36 +727,12 @@ export function ChatPanelHost({
           composerInput.flushComposerDraft()
           return
         }
-        // Returning to this view must behave exactly like the remount it used
-        // to get: the reading position resets and the panel follows the tail
-        // again (contract: "scroll position resets and sticks to bottom").
-        // A kept subtree keeps its old `scrollTop`, and when the agent object is
-        // unchanged (task still resident, so no `[agent]` effect re-run) nothing
-        // else would move it. `setAutoScroll(true)` runs the same `resumeTail`
-        // path the surface uses for this, which also drains any in-flight page
-        // request via the resulting window commit.
         surfaceRef.current?.setAutoScroll(true)
-        // Decoration is DOM-derived and only re-scans in a decorate pass. A kept
-        // view was hidden (`display: none`, zero-size layout) while it was away,
-        // so measurements taken in that window are meaningless — and if the agent
-        // object did not change, the main effect does not re-run to rebuild the
-        // decorators. Re-run one pass now that the subtree is visible again.
-        // Without this the turn-navigation rail stays empty on the active view.
         decorateFnRef.current?.()
-        // Re-publish readiness. A kept view never re-runs the main effect, so
-        // when the session's task is still resident (the normal case for a
-        // session that is actively streaming) nothing else would ever send this
-        // signal again — and the host's conversation transition only lowers on
-        // it. Without this, switching away from a running session and back
-        // leaves "loading conversation" on screen until a page reload.
         publishViewReady()
       },
     )
 
-    // Expose the panel-level send hooks to the ChatSurface props (defined in
-    // the component body). Props are bound at render time, the effect runs
-    // after mount, and user-triggered sends always happen later — so the ref
-    // handoff is always populated before the first send.
     surfaceSendHooksRef.current = {
       dismissSuggestions: () => {
         cmdSuggestions.remove()
@@ -997,14 +758,11 @@ export function ChatPanelHost({
         cmdSuggestions.remove()
         composerDraftsRef.current.delete(currentDraftKey)
         void clearComposerDraft(currentDraftKey).catch((err) => logger.error('Failed to clear composer draft:', err))
-        // 锚定开启时改为「用户消息置顶 + spacer 补偿跟随」（DOM 提交后定位，
-        // 找不到用户消息时内部回退贴底）；否则维持原贴底行为。
         if (anchorSentUserMessage) scrollSync.enableWithAnchor()
         else scrollSync.enable()
       },
     }
 
-    // --- Scroll sync subsystem ---
     const scrollSync = createScrollSync({
       panel,
       setAutoScroll: (enabled) => surfaceRef.current?.setAutoScroll(enabled),
@@ -1015,19 +773,10 @@ export function ChatPanelHost({
       getFollowing: () => surfaceRef.current?.isFollowing() ?? true,
       canFollowTail: () => surfaceRef.current?.coversTail() ?? true,
       onReachTop: () => {
-        // End the guard after loadMoreMessages restores scrollTop in the
-        // window-commit layout callback, or immediately if it no-ops.
-        // beginProgrammaticScroll is refcounted, so a no-op loadMore that
-        // resolves immediately still pairs begin/end correctly even if
-        // another page is in flight.
         const endProgrammaticScroll = scrollSync.beginProgrammaticScroll()
         void Promise.resolve(surfaceRef.current?.loadMoreMessages()).finally(endProgrammaticScroll)
       },
       onReachBottom: () => {
-        // Mirror of onReachTop: the window's right edge stops where the reader
-        // started, so reaching the bottom has to mount the next page. The surface
-        // appends it BELOW the viewport (nothing moves) and guards re-entry, so
-        // this needs no programmatic-scroll guard.
         void surfaceRef.current?.loadNewerMessages()
       },
     })
@@ -1039,26 +788,14 @@ export function ChatPanelHost({
       // 让 surface 重新钉回尾部窗口——滚动到渲染行的末尾会停在半截会话上。
       returnToTail: () => surfaceRef.current?.returnToTail(),
       onJumpSettled: () => {
-        // Only resume tail-following when the jump actually landed near the
-        // bottom; anything else means the user redirected the scroll.
         const container = panel.querySelector<HTMLElement>('.qf-chat-panel .qf-scroll-container')
         if (!container) return
         const distance = container.scrollHeight - container.scrollTop - container.clientHeight
         if (distance <= 120) scrollSync.enable()
       },
     })
-    // 目标控制条由 surface 渲染（surface/GoalControlStrip），宿主只提供
-    // 能力门禁与动作回调：它原来的 find-or-create 注入器每次装饰 pass 都要
-    // 重排子节点、恢复焦点并重新订阅 goal-ui。
-    // 全局 Agent SSE 弱网重连提示与模型重试提示由 surface 渲染（surface/ConnectionNotices）：
-    // 它们原来的 find-or-create 注入器每次装饰 pass 都要重新挂回消息列表末尾。
-    // Side Chat 使用独立 NDJSON 流、不共享该连接，surface 那边通过
-    // `enableConnectionNotices={!sideChatMode}` 关掉。
     let turnNavigation: ReturnType<typeof createTurnNavigation> | null = null
 
-    // Composer draft lifecycle is created before the suggestion wiring because
-    // the task launcher asks for its readiness flag synchronously when it
-    // renders for the first time.
     const composerInput = createComposerInputWiring({
       panel,
       hostRef,
@@ -1087,7 +824,6 @@ export function ChatPanelHost({
       scheduleDecorate: () => scheduleDecorateRef.current?.(),
     })
 
-    // --- Command / capability / file-reference suggestions + task launcher ---
     const {
       cmdSuggestions,
       capabilitySuggestions,
@@ -1115,7 +851,6 @@ export function ChatPanelHost({
       projectId: project?.id ?? projectId,
     })
 
-    // --- Queued composer messages (Enter during streaming enqueues) ---
     const messageQueueWiring = setupMessageQueueWiring({
       panel,
       sessionId,
@@ -1141,7 +876,6 @@ export function ChatPanelHost({
 
     restoreSideChatDraftRef.current = sideChatMode ? composerInput.restoreSideChatDraft : null
 
-    // --- Context usage subsystem ---
     const contextUsage = createContextUsageIndicator({
       panel,
       getContextWindow: () => agent.state.model?.contextWindow ?? 0,
@@ -1169,13 +903,6 @@ export function ChatPanelHost({
       }
     }
 
-    // --- Artifact extraction, deferred to idle time ---------------------------
-    // `extractSessionArtifacts` JSON.parses the file payload of every
-    // toolResult, which on a huge session can block the first paint for
-    // hundreds of milliseconds. Run it via requestIdleCallback and always read
-    // the latest full state when it fires; the signature check still decides
-    // whether to notify. Falls back to a synchronous run when idle callbacks
-    // are unavailable.
     let artifactsExtractionScheduled = false
     const scheduleArtifactsExtraction = () => {
       if (disposed || artifactsExtractionScheduled) return
@@ -1197,10 +924,6 @@ export function ChatPanelHost({
       }
     }
 
-    // Committed rows are stable for the whole streaming turn; the snapshot lets
-    // the streaming pass reuse them without re-running the full-table scan.
-    // Every full pass invalidates it, and full passes are what handle structural
-    // row changes (message/tool boundaries and MutationObserver records).
     const messageRowSnapshot = createMessageRowSnapshot(panel)
 
     // --- The core decoration function (called on DOM changes & prop changes) ---
@@ -1216,10 +939,6 @@ export function ChatPanelHost({
       const messageIndexOffset = surfaceRef.current?.getWindowStart() ?? 0
 
       const props = propsRef.current
-      // Enumerate the message rows ONCE per decoration pass and share the result
-      // across decorators. Several of them (message actions, compaction notice,
-      // approval boundary, waiting bubble) each used to run their own full-table
-      // `querySelectorAll` on the same list within a single pass.
       messageRowSnapshot.invalidate()
       const messageRows = messageRowSnapshot.rows()
       if (!sideChatMode) {
@@ -1230,9 +949,6 @@ export function ChatPanelHost({
         }
       }
 
-      // Wrap message/editor decoration so a failure in one does not block
-      // the approval card from rendering — the approval card is critical UI
-      // that must always appear when a tool call is pending.
       try {
         decorateMessages({
           panel,
@@ -1247,8 +963,6 @@ export function ChatPanelHost({
             ? async (messageIndex, text) => {
                 const rolledBack = await propsRef.current.onRollbackForResend!(messageIndex)
                 if (!rolledBack) return false
-                // 走 composer 既有的 onSend：复用 plan-mode 包装、发送前检查、
-                // 乐观消息与滚动锚定，避免在装饰层另起一条发送链路。
                 const send = await waitForComposerSend(panel)
                 if (!send) return false
                 send(text)
@@ -1259,8 +973,6 @@ export function ChatPanelHost({
           onForkFromMessage: props.onForkFromMessage,
           onRetryAfterError: (errorMessage, fallbackRetry) => {
             const serverAgent = agent as ServerAgent
-            // 发送失败的错误消息带原始消息 stash：原样重发；其余走裁剪重生成
-            // （fallbackRetry = retryFromMessage(最后一条用户消息)）。
             if (typeof serverAgent.retryFailedPrompt === 'function') {
               void serverAgent.retryFailedPrompt(errorMessage as import('@earendil-works/pi-agent-core').AgentMessage).then((retried) => {
                 if (retried) return
@@ -1359,9 +1071,6 @@ export function ChatPanelHost({
         // like the previous patch-thinking-selector({hideSelector:true}) setup.
       } catch { /* continue to todo summary */ }
 
-      // The TodoWrite capsule is React-rendered inside the composer
-      // (surface/TodoWriteSummary); there is no decoration pass left for it.
-      // The task launcher stays command-driven: it owns a floating panel.
       try {
         taskLauncher?.sync()
       } catch (error) {
@@ -1374,14 +1083,6 @@ export function ChatPanelHost({
         logger.warn('Failed to update queued messages panel:', error)
       }
 
-      // The goal strip is React-rendered inside the composer
-      // (surface/GoalControlStrip); no decoration pass remains for it.
-
-      // Pending approval / auto-compact / ask-user cards (see
-      // `panel-wiring/approval-cards.ts`). The approval card is critical UI, so
-      // it is reconciled every pass regardless of the message decorations.
-      // Pending state comes straight from `agent.state` — ServerAgent is the
-      // single authority (no host-side ref rebuild).
       syncPendingApprovalCards({
         panel,
         agent: agent as unknown as ApprovalCardsAgent,
@@ -1396,12 +1097,10 @@ export function ChatPanelHost({
       scrollSync.setup()
       scrollBottomButton.setup()
       if (scrollSync.isEnabled) {
-        // Auto-scroll is active → follow the tail again.
         scrollSync.scheduleScrollToBottom()
       }
     }
 
-    // --- Decoration scheduling (rAF coalescing, streaming fast path, handoff) ---
     const decoratePipeline = setupDecoratePipeline({
       panel,
       host,
@@ -1409,8 +1108,6 @@ export function ChatPanelHost({
       decorate,
       decorateStreaming: () => {
         decorateStreamingMessages(panel, messageRowSnapshot.rows(), agent.state.isStreaming)
-        // Content growth can cross the back-to-bottom threshold while the user
-        // is scrolled up (no scroll event fires in that case).
         scrollBottomButton.setup()
       },
       decorateFnRef,
@@ -1420,22 +1117,9 @@ export function ChatPanelHost({
       isScrollFollowing: () => scrollSync.isEnabled,
       scheduleScrollToBottom: () => scrollSync.scheduleScrollToBottom(),
     })
-    // Expose for the decoration trigger effect
     scheduleDecorateRef.current = decoratePipeline.schedule
 
-    // --- Initialize panel ---
-    // Register MCP tool renderers for this session's tool list (the side
-    // effect of getLocalWorkspaceTools); the React ToolMessage resolves
-    // renderers through the same registry. Display metadata comes straight
-    // from agent.state.tools, so there is no toolsFactory equivalent.
     getLocalWorkspaceTools(agent.state.tools)
-    // Barrier replacing the legacy `await agentInterface.updateComplete`:
-    // the surface's DOM is committed by the time this effect runs, and the
-    // nested rAF pair waits for the first paint to settle before the
-    // initialization body (and the `scheduleAfterPaint`-based
-    // onInitialRenderReady notify below) runs — semantically aligned with
-    // updateComplete + afterPaint. `Promise.resolve()` fired the notify on a
-    // bare microtask, before the surface had painted.
     const initializePanel = new Promise<void>((resolve) => {
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => resolve())
@@ -1445,23 +1129,12 @@ export function ChatPanelHost({
     void initializePanel.then(() => {
       if (disposed) return
 
-      // Restore queued messages persisted for this session (reload mid-turn)
-      // and, when a turn settled while the session was in the background,
-      // resume auto-sending the restored head.
       messageQueueWiring.hydrate()
 
-      // Restore the composer draft (restored draft, memory draft, or the
-      // persisted draft for this scope).
       composerInput.restoreInitialDraft()
 
-      // Observe the message area for re-decoration (the observer targets
-      // `.qf-scroll-container`, see `panel-wiring/decorate-pipeline.ts`).
       observer = decoratePipeline.startObserver()
 
-      // Defer initial decoration to the next animation frame so the React
-      // surface's first paint has settled. Without this the approval card
-      // (and other decorations) may be injected into a DOM that is not yet
-      // fully laid out, causing style discrepancies.
       window.requestAnimationFrame(() => {
         if (disposed) return
         decoratePipeline.runDecorate()
@@ -1469,9 +1142,6 @@ export function ChatPanelHost({
 
       const notifyInitialRenderReady = () => {
         if (disposed) return
-        // Panel initialization is the first occasion this view needs the full
-        // history; reactivation reuses the same publish path but must not
-        // hydrate twice.
         pendingHistoryHydration = true
         publishViewReady()
       }
@@ -1494,7 +1164,6 @@ export function ChatPanelHost({
       })
     }
 
-    // --- Subscribe to agent events for auto-scroll and tool approvals ---
     const unsubscribeScrollEvents = agent.subscribe((event) => {
       if (event.type === 'agent_start') {
         decoratePipeline.resetProcessHandoff()
@@ -1510,12 +1179,10 @@ export function ChatPanelHost({
         const eventMessage = (event as { message?: { role?: string } }).message
         if (event.type === 'message_start' && eventMessage?.role === 'assistant') {
           decoratePipeline.resetProcessHandoff()
-          // Away from the tail → surface the arrival on the back-to-bottom badge.
           scrollBottomButton.notifyNewAssistantMessage()
         }
         if (event.type === 'message_update' || eventMessage?.role === 'assistant') {
           setReplyWaiting(false)
-          // 模型流重试后新流的第一个增量到达即视为恢复。
           setModelRetryInfo(null)
         }
         scheduleDecorateRef.current?.(event.type === 'message_update' && agent.state.isStreaming ? 'streaming' : 'full')
@@ -1531,23 +1198,12 @@ export function ChatPanelHost({
         }
       }
       const eventType = (event as { type: string }).type
-      // tool_execution_start also settles a matched pending approval: the
-      // authoritative clear happens in ServerAgent's state machine (CAS by
-      // toolCallId); the tool-interface update below re-decorates so the card
-      // is removed in the same pass.
       if (eventType === 'tool_execution_update') {
-        // 高频工具输出（长命令、流式工具日志）与 token 增量同量级：只对账过程
-        // 折叠/摘要，不跑行级动作、产物卡、轮次导航与 editor 绑定。
         decoratePipeline.scheduleToolInterfaceUpdate('streaming')
       } else if (eventType === 'background_commands' || eventType === 'tool_execution_start' || eventType === 'tool_execution_end') {
-        // 结构性变化（工具卡出现/落定）：一次 full pass，由 scheduler 合并。
         decoratePipeline.scheduleToolInterfaceUpdate()
       }
       if (eventType === 'tool_execution_end' && !sideChatMode) {
-        // 自动预览的唯一来源：本次工具执行刚刚产出的文件（live 口径）。
-        // 只有当前在屏幕上的会话才上报——后台会话（被 SessionViewPool 保活的
-        // 隐藏视图）跑完 present_files 不应该抢走用户正看着的面板。
-        // 历史文件的 present_files 走消息状态，永远不进入这条路径。
         const liveArtifacts = extractToolExecutionArtifacts(event as ToolExecutionEvent)
         if (liveArtifacts.length > 0 && isSessionViewActive(activityKey)) {
           propsRef.current.onLivePresentArtifacts?.(sessionId, liveArtifacts)
@@ -1557,11 +1213,9 @@ export function ChatPanelHost({
         setModelRetryInfo(null)
       }
       if (eventType === 'persist_degraded') {
-        // Persist degradation flag changed — show/hide the warning banner.
         scheduleDecorateRef.current?.()
       }
       if (eventType === 'goal_updated') {
-        // Authoritative goal snapshot changed — re-render the goal card.
         scheduleDecorateRef.current?.()
       }
       if (eventType === 'session_lease') {
@@ -1570,8 +1224,6 @@ export function ChatPanelHost({
         // `useSyncExternalStore` 订阅承担，这里不做任何事。
       }
       if (eventType === 'model_stream_retry') {
-        // 服务端正在内部重建模型上游流 — 显示/更新重试进度；恢复或回合
-        // 终止由 message_update / agent_end / error 分支移除。
         const retryEvent = event as { attempt?: number; maxAttempts?: number; recovered?: boolean }
         if (retryEvent.recovered === true) setModelRetryInfo(null)
         else if (typeof retryEvent.attempt === 'number' && typeof retryEvent.maxAttempts === 'number') {
@@ -1583,32 +1235,15 @@ export function ChatPanelHost({
         setModelRetryInfo(null)
         syncProcessStreamingState()
         decoratePipeline.scheduleProcessHandoff()
-        // Run finished (or aborted) — ServerAgent clears the pending approval
-        // and ask in its state machine; the decorate scheduled above (message
-        // event branch) re-renders without the cards.
-        // Queue drain: a settled turn auto-sends the next queued message;
-        // aborted / errored turns pause the queue so the user stays in control.
         messageQueueWiring.onAgentEnd((event as { status?: string }).status)
       }
       if (eventType === 'auto_compact_completed' || eventType === 'messages_replaced' || eventType === 'message_metadata_updated') {
-        // 结构性释放由 React 表面内的 ProcessGroupReleaseBoundary 拥有：它先释放
-        // 折叠组、再在同一提交（componentDidUpdate）内同步重折叠，不产生「已释放
-        // 未重折叠」的绘制帧。这里不再预先 releaseStreamingProcessGroups——预释放
-        // 会让 boundary 找不到组、跳过同步重折叠，重折叠退到下一帧 rAF（历史
-        // 闪帧根因）。auto_compact_completed 服务端必跟 messages_replaced
-        //（server/auto-compaction.mjs），结构提交仍走 boundary；此处只负责补排
-        // 两次 decorate 兜底（指纹未变时为 no-op）。metadata 事件不改行结构，
-        // 也不触发上面的 messages_replaced 草稿恢复分支。
         scheduleDecorateRef.current?.()
         window.requestAnimationFrame(() => scheduleDecorateRef.current?.())
       }
       if (eventType === 'auto_compact_failed') {
-        // Keep the failure visible in diagnostics without interrupting the current answer.
         logger.warn(t('autoCompactFailed'))
       }
-      // Pending approval / ask cards render from `agent.state` (ServerAgent
-      // adopts the event into its state machine before forwarding it here), so
-      // these branches only need to trigger a re-decoration for the cards.
       if (!sideChatMode && (event as Record<string, unknown>).type === 'tool_approval_required') {
         scheduleDecorateRef.current?.()
       }
@@ -1660,9 +1295,6 @@ export function ChatPanelHost({
     host.dataset.quickforgeEmptyChat = newChatEmptyState ? 'true' : 'false'
   }, [newChatEmptyState])
 
-  // 对话区被左右侧栏拖宽挤压变窄时（视口宽度不变，@media 视口查询不会触发），
-  // 由 ResizeObserver 监听宿主内容宽度并挂/摘 quickforge-chat-compact class，
-  // 让 src/styles/chat/compact.css 中的紧凑段把 Composer 控件收成 icon-only 形态。
   useEffect(() => {
     const host = hostRef.current
     if (!host || typeof ResizeObserver === 'undefined') return undefined
@@ -1676,17 +1308,11 @@ export function ChatPanelHost({
     return () => observer.disconnect()
   }, [])
 
-  // =========================================================================
-  // Decoration trigger: re-run decoration when UI props change (without
-  // recreating the entire panel). This is the key improvement — previously
-  // all 16 dependencies caused a full panel rebuild.
-  // =========================================================================
   useEffect(() => {
     decorateFnRef.current?.()
     if (sideChatMode) restoreSideChatDraftRef.current?.()
   }, [sideChatMode, agentAccessMode, planMode, workspaceToolsEnabled, gitBranch, disableFork, readOnly, approvalReadOnly, approvalReadOnlyMessage, allowModelControls, capabilities, revision, rolledBackTurns])
 
-  // Draft restoration trigger
   useEffect(() => {
     if (sideChatMode) return
     const draft = restoredDraftRef.current
@@ -1703,9 +1329,6 @@ export function ChatPanelHost({
     <div
       ref={hostRef}
       className="quickforge-chat-panel-host min-h-0 flex-1 overflow-hidden"
-      // 轨迹视图盖在对话上时把轮次导航条一并藏掉。用 data 属性 + CSS 而不是
-      // 命令式调用：rail 是这个 host 的绝对定位子节点、z-index 高于轨迹层，
-      // 靠属性让 CSS 直接 display:none，不依赖两个 effect 的先后顺序。
       data-turn-navigation={hideTurnNavigation ? 'hidden' : undefined}
     >
       {agent ? (
@@ -1716,19 +1339,10 @@ export function ChatPanelHost({
           onProcessGroupsReleased={requestSurfaceDecorateNow}
           agent={agent as unknown as ChatSurfaceProps['agent']}
           enableAttachments={effectiveCapabilities.attachments}
-          // Side Chat keeps the model trigger rendered (the shared decoration
-          // renders it in a native disabled state) — mirrors HEAD's
-          // `allowModelControls: sideChatMode || (...)` contract.
           enableModelSelector={sideChatMode || (allowModelControls && effectiveCapabilities.modelSelection)}
-          // Context-compaction timeline divider: same gate the decoration layer
-          // used (`capabilities.compaction` and never in Side Chat).
           enableCompactionDivider={!sideChatMode && effectiveCapabilities.compaction}
           readOnly={readOnly}
-          // Host-driven snapshot refresh (model switch without agent events).
           chatPanelRevision={revision}
-          // Terminal command actions on code blocks: legacy
-          // `enableTerminalCommandActions` gate — never in Side Chat or
-          // read-only views.
           commandActionsEnabled={!sideChatMode && !readOnly}
           onApiKeyRequired={
             sideChatMode || !effectiveCapabilities.clientApiKeyCheck || bypassClientApiKeyCheck
@@ -1740,9 +1354,6 @@ export function ChatPanelHost({
           onBeforeAbort={() => surfaceSendHooksRef.current?.dismissSuggestions?.()}
           enableConnectionNotices={!sideChatMode}
           onOpenLocalFilePath={readOnly ? undefined : onOpenLocalFilePath}
-          // The "+" menu and the thinking selector are rendered by the surface
-          // now; the panel effect publishes their data through the same ref the
-          // other composer hooks use.
           enableComposerPlusMenu={Boolean(
             !readOnly
             && (effectiveCapabilities.attachments || effectiveCapabilities.capabilitySuggestions || sideChatMode),
@@ -1750,32 +1361,17 @@ export function ChatPanelHost({
           availablePluginRows={() => surfaceSendHooksRef.current?.availablePluginRows?.() ?? []}
           selectPluginCapability={(pluginName) => surfaceSendHooksRef.current?.selectPluginCapability?.(pluginName)}
           onDismissComposerSuggestions={() => surfaceSendHooksRef.current?.dismissSuggestions?.()}
-          // Plan mode + agent access: React renders both triggers into the
-          // editor's left control row (they used to be injected on every pass).
-          // Side Chat keeps every QuickForge composer control visible but inert,
-          // matching `disableComposerControls` in the decoration layer.
           planMode={planMode}
           onTogglePlanMode={() => propsRef.current.onTogglePlanMode()}
-          // Plan mode: the trigger exists only while plan mode is ON (the
-          // decoration created it on enable and removed it on disable).
           showPlanModeControl={effectiveCapabilities.planMode}
           agentAccessMode={agentAccessMode}
           onAccessModeChange={(mode) => propsRef.current.onAccessModeChange(mode)}
-          // Access mode: also requires workspace tools (without them the server
-          // rejects full access). Side Chat keeps the trigger visible but
-          // disabled, matching the old `disableComposerControls` path.
           showAgentAccessControl={sideChatMode || (effectiveCapabilities.accessMode && workspaceToolsEnabled)}
           composerControlsDisabled={sideChatMode}
           composerMascot={composerMascot}
           leaseObserver={leaseObserver}
           leaseDegraded={leaseDegraded}
           onTakeOverLease={takeOverLease}
-          // 思考等级滑杆随模型选择弹层一起渲染（见 useModelActions →
-          // openCustomOnlyModelSelector 的 thinkingLevel/onThinkingLevelChange），
-          // composer 行里不再有独立控件，所以这里也不再透传控件开关。
-          // Goal strip: same gate the decoration controller used (main chat
-          // only, goal capability, no shared page, never ACP sessions where the
-          // server rejects goal actions).
           enableGoalStrip={!sideChatMode
             && effectiveCapabilities.goal
             && !('shareId' in agent)

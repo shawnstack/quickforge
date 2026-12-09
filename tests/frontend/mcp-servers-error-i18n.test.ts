@@ -8,7 +8,6 @@ vi.mock('@/components/ui/confirm-dialog', () => ({ showConfirm: vi.fn() }))
 import { McpServersPanel } from '../../src/components/mcp-servers-dialog'
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 
-// 用户从 README / 别处整段粘贴的典型形状：两台服务器。
 const multiServerText = JSON.stringify(
   {
     mcpServers: {
@@ -41,8 +40,6 @@ function clickButton(label: string) {
   render().find((node) => node.type === 'button' && text(node) === label)!.props.onClick()
 }
 
-// 错误态只存键、渲染侧现取译文（与 e71b6c38 的 ShareConversationDialog 同判据）：
-// 错误显示后用户切语言，错误句必须跟着换，而不是冻在构造错误那一刻的语言上。
 describe('McpServersPanel 错误文案跟随语言切换', () => {
   it('多服务器保存被拦下后切语言，提示跟着换成新语言', async () => {
     clickButton('Add server')

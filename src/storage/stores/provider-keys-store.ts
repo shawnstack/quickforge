@@ -1,9 +1,6 @@
 import { Store } from '../store'
 import type { StoreConfig } from '../types'
 
-/**
- * Store for LLM provider API keys (Anthropic, OpenAI, etc.).
- */
 export class ProviderKeysStore extends Store {
   getConfig(): StoreConfig {
     return {

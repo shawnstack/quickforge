@@ -27,7 +27,6 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-// Source-level CSS contract only; this fake DOM does not perform browser layout.
 it.each(['assistant', 'user'])('orders the stage divider after %s actions in column-flex CSS', (role) => {
   const css = appCss
   const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split('}')[0]
@@ -38,8 +37,6 @@ it.each(['assistant', 'user'])('orders the stage divider after %s actions in col
   const divider = rule('.quickforge-goal-iteration-divider')
   expect(actions).toMatch(/order:\s*2;/)
   expect(divider).toMatch(/order:\s*3;/)
-  // Hidden internal user / empty assistant hosts remain block fallbacks: order
-  // does not reveal their content or interfere with the lone direct divider.
   expect(rule('user-message.quickforge-goal-internal-user-message:has(> .quickforge-goal-iteration-divider),\n.quickforge-process-source-empty:has(> .quickforge-goal-iteration-divider)'))
     .toContain('display: block !important;')
 })
@@ -141,7 +138,6 @@ it('adds completed-task planning metadata to the existing host immediately and r
   root.append(content)
   syncGoalIterationDivider(root as unknown as HTMLElement, {})
   expect(root.children).toEqual([content])
-  // The completed task delivers details after the message DOM already exists.
   const message = { role: 'user', metadata: { quickforgeGoalRun: 'planning' }, details: {
     quickforgeGoalIteration: { goalId: 'old-goal', kind: 'planning', iteration: 0, outcome: 'running' },
   } }
@@ -179,7 +175,6 @@ it('renders durable iteration metadata independently of current goal and is idem
   expect(root.lastElementChild).toBe(divider)
   expect(root.children).toHaveLength(3)
   const restoredRoot = new Element()
-  // No assistant in this run: restored internal user remains the divider host.
   const restoredMessage = JSON.parse(JSON.stringify({ role: 'user', metadata: { quickforgeGoalRun: 'execution' }, details }))
   syncGoalInternalMessage(restoredRoot as unknown as HTMLElement, restoredMessage)
   syncGoalIterationDivider(restoredRoot as unknown as HTMLElement, restoredMessage.details)

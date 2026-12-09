@@ -2,11 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getGitFileDiff } from '../../src/components/workspace/workspace-api'
 
-// 复现路径：产物卡「审查」打开的 file-diff 请求若永不 settle（连接池排队/服务端极慢），
-// reader tab 会永远停在「打开中」且再次点击只会激活死 tab；同时该无超时请求一直占用
-// 同源连接池的一个槽位，拖住其他请求。这里锁定 10s 超时与终态 tab 的重拉恢复。
 const apiSource = readFileSync(new URL('../../src/components/workspace/workspace-api.ts', import.meta.url), 'utf8')
-// openDiffTab/loadDiffIntoReaderTab 已从 Inspector 拆到 useWorkspaceReader；两处源码合并检查。
 const inspectorSource = [
   readFileSync(new URL('../../src/components/workspace/WorkspaceInspector.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('../../src/components/workspace/useWorkspaceReader.ts', import.meta.url), 'utf8'),
@@ -63,7 +59,6 @@ describe('getGitFileDiff connection-pool guard', () => {
 describe('openDiffTab recovers terminal-state reader tabs', () => {
   it('re-fetches terminal-state reader tabs instead of only re-activating them', () => {
     expect(inspectorSource).toContain('const existingReader = targetTab.readerTabs?.find((tab) => tab.id === id)')
-    // 终态（diff/error/noChanges）→ 重置为 loading 重新拉取，再次点「审查」可恢复。
     expect(inspectorSource).toContain('? { ...item, diff: undefined, loading: true, error: undefined, noChanges: undefined } : item')
     expect(inspectorSource).toMatch(/noChanges: undefined \} : item\) \}\)\)\n\s{6}await loadDiffIntoReaderTab\(targetTab\.id, id, path, projectToken\)/)
   })

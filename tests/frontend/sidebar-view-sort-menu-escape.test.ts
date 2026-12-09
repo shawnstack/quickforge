@@ -6,12 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ChatSidebar } from '../../src/components/sidebar/ChatSidebar'
 import type { ProjectInfo } from '../../src/lib/types'
 
-/**
- * 键盘可达性回归：Projects 区头 SlidersHorizontal 弹出的「视图/排序」菜单
- * （role="menu"）打开后，按 Esc 必须收起。断言只看 DOM —— 触发按钮的
- * aria-expanded 与 role="menu" 节点存在性，不碰组件内部 state；Esc 监听
- * 由 ChatSidebar 的开合 effect 挂在 window 上（与 click/blur/resize 同源）。
- */
 describe('ChatSidebar view/sort menu Escape', () => {
   let container: HTMLDivElement
   let root: Root
@@ -86,15 +80,12 @@ describe('ChatSidebar view/sort menu Escape', () => {
   it('closes the opened role="menu" on window Escape (aria-expanded back to false)', () => {
     mountSidebar()
 
-    // aria-haspopup="menu" 在整个侧栏模块内唯一（视图/排序触发按钮）。
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
     expect(trigger).not.toBeNull()
     expect(trigger!.getAttribute('aria-expanded')).toBe('false')
 
-    // 打开：触发按钮自带 stopPropagation，window 上的 click 关闭监听不会立即生效。
     act(() => trigger!.click())
     expect(trigger!.getAttribute('aria-expanded')).toBe('true')
-    // ViewSortMenu 经 createPortal 渲染到 document.body，不在容器内。
     expect(document.querySelector('[role="menu"]')).not.toBeNull()
 
     act(() => {

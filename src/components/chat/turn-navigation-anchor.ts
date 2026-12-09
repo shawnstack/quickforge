@@ -1,34 +1,10 @@
-/**
- * 轮次导航的滚动锚点解析（单一真相）。
- *
- * 导航节点来自**全量消息**（`buildConversationTurns`），而可滚动目标只有
- * `MessageList` 实际渲染出来的行。两条链路过去用「第 n 个 `.qf-user-message`」
- * 的序号算术把两者对上，遇到下面两类行就会错位：
- *
- * 1. **`display: none` 的 user 行。** goal 续跑提示（`metadata.quickforgeGoalRun`）
- *    和后台命令完成通知（`details.quickforgeBackgroundCommand`）都是
- *    `role: 'user'`，但渲染层给它们加 `quickforge-goal-internal-user-message`
- *    并把整行隐藏（见 `src/styles/chat/messages.css`）。`querySelectorAll` 不看可见性，序号
- *    计数照旧把它们算进去，于是选中的 "用户消息" 是一个零尺寸节点：它的
- *    `getBoundingClientRect().top` 恒为 0，既让 `top <= threshold` 永远成立
- *    （高亮随机跳格），也让点击跳转算出一个和视口无关的目标位置。
- * 2. **被窗口裁掉的行。** 序号只在当前窗口内有效，pin 到中间窗口时前后
- *    偏移全部漂移。
- *
- * 因此改为按 `MessageList` 写在行上的绝对 `data-message-index` 解析锚点
- * （`MessageList.tsx` 的 `useLayoutEffect`）：它是消息在全量数组里的下标，
- * 与窗口起点无关，正是 `turns[].messageIndex` 的同一套坐标。
- */
-
 import type { ConversationTurn } from './turn-navigation-data'
 
-/** 一行渲染消息：`data-message-index` 是它对应的全量消息下标。 */
 export type IndexedRow = {
   element: HTMLElement
   messageIndex: number
 }
 
-/** 一个导航节点对应的滚动目标。 */
 export type TurnAnchor = {
   ordinal: number
   element: HTMLElement

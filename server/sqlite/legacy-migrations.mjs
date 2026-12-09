@@ -1,10 +1,3 @@
-// Retired compat-era schema chain (v1..v18).
-//
-// The live schema is the single baseline migration in migrations.mjs (v19).
-// This chain is frozen history: it exists only so an existing pre-baseline
-// database can be upgraded automatically at startup. Never append to it —
-// new schema changes go to the baseline list in migrations.mjs.
-
 export const LEGACY_MIGRATIONS = Object.freeze([
   Object.freeze({
     version: 1,
@@ -468,17 +461,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // Root cause: session_states is WITHOUT ROWID, so the PK b-tree IS the
-    // table and stores the multi-MB state_json payload inline. metadata_json /
-    // metadata_digest sit AFTER state_json in the record, so every metadata
-    // read must walk the preceding state_json overflow-page chain — an
-    // implicit full-database read (2.93GB cold DB: ~45s for a metadata-only
-    // projection). This covering index carries the metadata columns next to
-    // the PK prefix, making metadata reads index-only (KB-sized entries); the
-    // planner picks it up automatically with zero query changes.
-    // Note: CREATE INDEX scans the table once — on first upgrade of a large
-    // existing database this migration is a one-time cost paid inside
-    // initializeSqliteStorage, before the server starts listening.
     version: 10,
     name: 'session_states_metadata_covering_index',
     up(database) {
@@ -489,20 +471,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // v11 session-domain rebuild (session storage v2): one small `sessions`
-    // row per session (no giant state_json column — the multi-GB bloat root
-    // cause), messages always stored row-per-message in `session_messages`
-    // (append-only, no inline/split dual mode), deletes tombstone into
-    // `session_tombstones` and space is reclaimed through incremental_vacuum
-    // (auto_vacuum=INCREMENTAL, set in database.mjs). The JSON mirror outbox
-    // chain, the session_index derived table and the session_storage_state
-    // phase machine are retired with this schema. Old session-domain tables
-    // are RENAMED (not dropped) as a rollback safety net; the maintenance
-    // lock and the share/lan-access/scheduled-runs domains are untouched.
-    // A fresh database runs v1..v11 sequentially, so every renamed table
-    // necessarily exists by the time v11 executes. Renamed tables keep their
-    // old index names (index names are schema-global), so the new tables use
-    // the idx_* naming convention to avoid collisions.
     version: 11,
     name: 'session_state_v2_storage',
     up(database) {
@@ -576,9 +544,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // Share/LAN record digests were online-derived compatibility columns. Their
-    // authoritative integrity remains snapshot-based, so remove the redundant
-    // per-row columns without rewriting the original v8/v9 migrations.
     version: 12,
     name: 'remove_share_lan_record_digests',
     up(database) {
@@ -589,7 +554,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // v13: structured memory store and its run log.
     version: 13,
     name: 'create_dreaming_memory',
     up(database) {
@@ -658,11 +622,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // Dreaming run detail: the run page has to answer "what did it read, and
-    // what exactly did the model propose", which the counters alone cannot.
-    // `sessions_json` stores one bounded preview block per session (the same
-    // text that was sent to the model, capped) so the page never has to
-    // reconstruct a transcript whose window may already be out of retention.
     version: 14,
     name: 'dreaming_run_details',
     up(database) {
@@ -675,9 +634,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // Detected output language of a run. Shown on the run page so a user writing
-    // Chinese can see at a glance whether the worker was told to answer in
-    // Chinese, instead of guessing why memories came back in English.
     version: 15,
     name: 'dreaming_run_content_language',
     up(database) {
@@ -687,16 +643,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // Semantic recall for the experience store. Vectors are produced by whatever
-    // OpenAI-compatible /embeddings endpoint the user points at (Ollama, LM Studio,
-    // llama.cpp, vLLM) and kept as raw Float32 blobs instead of a vector index:
-    // the table holds a few thousand rows at most, so scoring every candidate in
-    // Node is cheaper than shipping and verifying a SQLite extension.
-    //
-    // `model` is part of the row rather than a column on `memories` so switching
-    // the embedding model invalidates vectors by mismatch instead of requiring a
-    // migration, and `content_hash` reuses the memory fingerprint so an edited
-    // memory is re-embedded instead of silently keeping a stale vector.
     version: 16,
     name: 'create_memory_embeddings',
     up(database) {
@@ -715,11 +661,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // The structured experience store (rows + FTS index + per-entry audit +
-    // vectors) was replaced by a single LLM-owned notes block in MEMORY.md.
-    // Dropping the tables is the point: with no second store there is no
-    // dedupe/decay/retrieval pipeline to keep consistent with the notes file.
-    // v17: drops the structured memory store.
     version: 17,
     name: 'drop_structured_memory_store',
     up(database) {
@@ -732,7 +673,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
     },
   }),
   Object.freeze({
-    // v18: recall counter for notes; v20 drops it.
     version: 18,
     name: 'create_dreaming_note_stats',
     up(database) {
@@ -753,8 +693,6 @@ export const LEGACY_MIGRATIONS = Object.freeze([
   }),
 ])
 
-// Compat-era objects that the baseline retired. They are dropped after the
-// legacy chain catches up, before the database is stamped as v19.
 export const LEGACY_COMPAT_TABLES = Object.freeze([
   'lan_access_json_mirror_queue',
   'lan_access_storage_state',
@@ -771,9 +709,6 @@ export const LEGACY_COMPAT_TABLES = Object.freeze([
   'share_storage_state',
 ])
 
-// Columns that historical builds added outside the migration chain (or that
-// the baseline later retired). Dropping them aligns old databases with the
-// baseline; unknown extra columns are left untouched.
 export const LEGACY_DROPPED_COLUMNS = Object.freeze({
   sessions: Object.freeze(['harness']),
 })

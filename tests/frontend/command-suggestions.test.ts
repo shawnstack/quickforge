@@ -5,16 +5,9 @@ import type { CommandTextareaElement, CustomCommandSummary, MessageEditorElement
 import type { SlashCatalog } from '../../src/lib/slash-catalog'
 import { appCss } from '../helpers/app-css'
 
-// Deterministic t stub — command-suggestions only needs t() for group labels / descriptions.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
-
-// ---------------------------------------------------------------------------
-// Minimal fake DOM. The project's vitest setup runs in a node environment and
-// has no jsdom/happy-dom dependency, so we stub just enough of document/panel
-// for command-suggestions to render and navigate the slash menu.
-// ---------------------------------------------------------------------------
 
 type FakeEvent = { preventDefault: () => void; stopPropagation: () => void; stopImmediatePropagation: () => void }
 
@@ -132,8 +125,6 @@ function createFakeElement(tagName: string): FakeNode {
       node.parentElement = null
     },
     querySelector(selector) {
-      // innerHTML is not parsed in the fake DOM, so the name/description
-      // spans the module fills in are found (or provisioned) directly.
       if (selector === '.quickforge-command-suggestion-name' || selector === '.quickforge-command-suggestion-description') {
         const cls = selector.slice(1)
         const child = node.children.find((c) => hasClass(c, cls))
@@ -237,7 +228,6 @@ function createEnv(loadSlashCatalog?: () => Promise<SlashCatalog | null>): TestE
   editor.attachments = []
   editor.append(textarea)
 
-  // The composer shell hosts the slash chip overlay (position:relative anchor).
   const shell = createFakeElement('div')
   shell.className = 'quickforge-composer-shell'
   shell.append(editor)
@@ -327,8 +317,6 @@ const rowName = (row: FakeNode) =>
 const visibleText = (node: FakeNode): string =>
   `${node.textContent}${node.children.map(visibleText).join('')}`
 
-// Real capture-phase document listeners collected from the stubbed document,
-// so tests can replay an outside pointerdown and assert dismissal.
 let documentListeners: Record<string, Array<(event: unknown) => void>> = {}
 
 const documentPointerdown = (target: FakeNode) => {
@@ -385,11 +373,9 @@ describe('command suggestions slash menu', () => {
     expect(menu()).not.toBeNull()
     expect(menu()!.getAttribute('role')).toBe('listbox')
     expect(menu()!.getAttribute('aria-busy')).toBe('true')
-    // 9 built-in commands + 1 project custom command.
     expect(optionRows()).toHaveLength(10)
     expect(optionRows()[0].dataset.quickforgeCommandName).toBe('init')
     expect(optionRows()[9].dataset.quickforgeCommandName).toBe('deploy')
-    // Skills / subagents show a group head + 2 skeleton rows each while loading.
     expect(heads()).toHaveLength(3)
     expect(skeletonRows()).toHaveLength(4)
     expect(skeletonRows().every((row) => row.dataset.skeleton !== undefined)).toBe(true)
@@ -454,8 +440,6 @@ describe('command suggestions slash menu', () => {
     instance.update('/sk')
 
     const rows = optionRows()
-    // '/sk' matches /skill skill-creator and also /plan [task] — the usage
-    // haystack includes the argument hint.
     expect(rows).toHaveLength(2)
     expect(rows.map((row) => row.dataset.quickforgeCommandName)).toEqual(['plan', 'skill-creator'])
     expect(heads().map((head) => head.children[0].textContent)).toEqual(['slashGroupCommands', 'slashGroupSkills'])
@@ -533,7 +517,6 @@ describe('command suggestions slash menu', () => {
     await flush()
 
     const rows = optionRows()
-    // Initial active row is the first one (aria-selected).
     expect(rows[0].getAttribute('aria-selected')).toBe('true')
     expect(rows[1].getAttribute('aria-selected')).toBeNull()
 
@@ -546,14 +529,12 @@ describe('command suggestions slash menu', () => {
     expect(rows[0].getAttribute('aria-selected')).toBe('true')
     expect(rows[1].getAttribute('aria-selected')).toBeNull()
 
-    // Tab completes the active (first) row: /init.
     const tab = keydown('Tab')
     expect(tab.preventDefault).toHaveBeenCalledTimes(1)
     expect(tab.stopPropagation).toHaveBeenCalledTimes(1)
     expect(restoreDraftIntoComposer).toHaveBeenCalledTimes(1)
     expect(restoreDraftIntoComposer.mock.calls[0][0]).toMatchObject({ text: '/init ' })
 
-    // Re-open after the Tab completion removed the menu, then Escape closes it.
     setText('/')
     instance.update('/')
     expect(menu()).not.toBeNull()
@@ -561,7 +542,6 @@ describe('command suggestions slash menu', () => {
     expect(escape.preventDefault).not.toHaveBeenCalled()
     expect(menu()).toBeNull()
 
-    // Enter is never intercepted: the composer sends the raw text.
     setText('/')
     instance.update('/')
     const enter = keydown('Enter')
@@ -577,20 +557,17 @@ describe('command suggestions slash menu', () => {
     instance.update('/')
     await flush()
 
-    // No throw; the menu shows only the commands group.
     expect(menu()).not.toBeNull()
     expect(optionRows()).toHaveLength(10)
     expect(skeletonRows()).toHaveLength(0)
     expect(heads()).toHaveLength(1)
     expect(loadSlashCatalog).toHaveBeenCalledTimes(1)
 
-    // Staying within the same open menu never retries.
     setText('/de')
     instance.update('/de')
     await flush()
     expect(loadSlashCatalog).toHaveBeenCalledTimes(1)
 
-    // Closing (non-"/" text) and reopening retries exactly once.
     setText('plain text')
     instance.update('plain text')
     expect(menu()).toBeNull()
@@ -624,32 +601,22 @@ describe('command suggestions slash menu', () => {
     await flush()
     expect(menu()).not.toBeNull()
 
-    // A click on the menu itself (group head / foot live inside suggestions)
-    // keeps the menu open.
     documentPointerdown(heads()[0])
     expect(menu()).not.toBeNull()
 
-    // A click on the composer textarea — inside the editor card but outside
-    // the menu — dismisses it and detaches the document listener.
     documentPointerdown(textarea)
     expect(menu()).toBeNull()
     expect((documentListeners.pointerdown ?? []).length).toBe(0)
 
-    // Decoration/catalog refreshes use update() without an explicit value and
-    // must not immediately reopen the dismissed menu while text still starts
-    // with "/".
     instance.update()
     expect(menu()).toBeNull()
     expect((documentListeners.pointerdown ?? []).length).toBe(0)
 
-    // The next real input passes an explicit value, clears suppression, and
-    // reopens with the new filter.
     setText('/pl')
     instance.update('/pl')
     expect(menu()).not.toBeNull()
     expect((documentListeners.pointerdown ?? []).length).toBe(1)
 
-    // A click on any node outside the menu (e.g. the message area) dismisses.
     const outside = createFakeElement('div')
     panel.append(outside)
     documentPointerdown(outside)
@@ -745,7 +712,6 @@ describe('command suggestions slash menu', () => {
     expect(menu()).toBeNull()
     expect(textarea.classList.contains('quickforge-slash-source-text')).toBe(true)
 
-    // 继续输入任务文本：chip 保持，菜单不再弹出。
     setText('/agent explore fix the bug')
     instance.update('/agent explore fix the bug')
     expect(overlay()).not.toBeNull()
@@ -800,7 +766,6 @@ describe('command suggestions slash menu', () => {
 
     setText('/skill skill-creator do things')
     instance.update('/skill skill-creator do things')
-    // 光标在 chip 右边界（cmd.length）。
     textarea.selectionStart = '/skill skill-creator'.length
     textarea.selectionEnd = '/skill skill-creator'.length
     const backspace = keydown('Backspace')
@@ -808,7 +773,6 @@ describe('command suggestions slash menu', () => {
     expect(backspace.stopPropagation).toHaveBeenCalledTimes(1)
     expect(textarea.value).toBe('do things')
 
-    // 光标不在边界时退格按原生行为放行。
     setText('/skill skill-creator do things')
     instance.update('/skill skill-creator do things')
     const passthrough = keydown('Backspace')
@@ -837,12 +801,10 @@ describe('command suggestions slash menu', () => {
     expect(overlay()).toBeNull()
     expect(textarea.value).toBe('/agent explore task')
 
-    // 同前缀继续输入不再自动 engage（Esc 的 dismissed 语义）。
     setText('/agent explore task continues')
     instance.update('/agent explore task continues')
     expect(overlay()).toBeNull()
 
-    // 重新从菜单选中会重置 dismissed。
     setText('/agent ')
     instance.update('/agent ')
     const agentRowAgain = optionRows().find((row) => row.dataset.quickforgeCommandName === 'explore')
@@ -866,7 +828,6 @@ describe('command suggestions slash menu', () => {
     h.clickRow(agentRow!)
     expect(overlay()).not.toBeNull()
 
-    // 前缀被编辑 → chip 自毁（文本不动），文本仍以 / 开头时菜单恢复可弹。
     setText('/age')
     instance.update('/age')
     expect(overlay()).toBeNull()

@@ -59,8 +59,6 @@ export function isPreviewablePath(path: string) {
   return kind !== 'unknown'
 }
 
-// Browser iframe 仅支持 HTML 与可直接显示的图片类型。
-// 与 server 的 PREVIEW_ALLOWED_EXTENSIONS 图片子集对齐（不含 .bmp）。
 const BROWSER_PREVIEWABLE_IMAGE_RE = /\.(svg|png|jpe?g|webp|gif|ico)$/i
 
 export function isBrowserPreviewablePath(path: string) {
@@ -167,8 +165,6 @@ export function presentArtifacts(artifacts: AiTurnArtifact[]): PresentedArtifact
 export function findBestPreviewableArtifact(artifacts: AiTurnArtifact[]): PresentedArtifact | undefined {
   const candidates = presentArtifacts(artifacts).filter((artifact) => artifact.preview && artifact.explicit && !isPresentationPath(artifact.path))
   if (candidates.length <= 1) return candidates[0]
-  // 多个候选时，按各自最新的 toolCallId 在原始 artifacts 中的出现位置排序，取最新的。
-  // toolCallId 出现越靠后 = 越新的工具调用，应优先自动预览。
   const orderOfToolCall = new Map<string, number>()
   for (let i = 0; i < artifacts.length; i++) {
     const tcid = artifacts[i]?.toolCallId
@@ -185,7 +181,3 @@ export function findBestPreviewableArtifact(artifacts: AiTurnArtifact[]): Presen
   }
   return [...candidates].sort((a, b) => latestIndex(b) - latestIndex(a))[0]
 }
-
-// 产物统一由 live 事件驱动：`ChatPanelHost` 在 `tool_execution_end` 时用
-// `extractToolExecutionArtifacts` 抽取该次执行自己产出的文件，因此这里不再需要
-// 「消息状态差分 / 历史 toolCallId 快照」这类判定工具。

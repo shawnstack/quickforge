@@ -1,14 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * `background_commands` 帧的消息守卫。
- *
- * 服务端这个帧只带 `messages`（不含 `messagesSummary`），而本地可能刚乐观
- * 追加了一条 user 消息。快照更短时整表替换会吞掉乐观消息，因此改为按
- * `toolCallId` 就地合并：后台命令退出帧的唯一作用是把对应 toolResult 的
- * details 落成终态，不需要整表覆盖。
- */
 const wire = vi.hoisted(() => ({
   handler: undefined as ((event: Record<string, unknown>) => void) | undefined,
 }))
@@ -63,7 +55,6 @@ describe('ServerAgent background_commands frame message guard', () => {
   })
 
   it('replaces the whole list when the snapshot is longer', () => {
-    // 本地 1 条，快照 2 条：服务端领先，可以整表覆盖。
     agent.state.messages = [userMessage('local')]
     const incoming: AgentMessage[] = [userMessage('local'), userMessage('server extra')]
 
@@ -82,8 +73,6 @@ describe('ServerAgent background_commands frame message guard', () => {
   })
 
   it('merges a terminal toolResult by toolCallId when the snapshot is shorter', () => {
-    // 场景：用户刚发消息（本地乐观追加），同期后台命令退出，快照还没登记
-    // 这条 user 消息。终态 toolResult 必须落进本地列表，user 消息必须保留。
     const optimisticUser = userMessage('just sent')
     const runningResult = toolResultMessage('call-1', 'running')
     agent.state.messages = [optimisticUser, runningResult, userMessage('older')]
@@ -128,7 +117,6 @@ describe('ServerAgent background_commands frame message guard', () => {
     send({ type: 'background_commands', backgroundCommands: longer })
     expect(agent.state.backgroundCommands).toBe(longer)
 
-    // 后台命令退出：运行列表变短（甚至为空）也必须无条件落地。
     const shorter = [backgroundCommand('t1')]
     send({ type: 'background_commands', backgroundCommands: shorter })
     expect(agent.state.backgroundCommands).toBe(shorter)
@@ -137,7 +125,6 @@ describe('ServerAgent background_commands frame message guard', () => {
     send({ type: 'background_commands', backgroundCommands: empty })
     expect(agent.state.backgroundCommands).toBe(empty)
 
-    // `backgroundCommands` 缺席时保留原值（帧只带 messages）。
     send({ type: 'background_commands', messages: [] })
     expect(agent.state.backgroundCommands).toBe(empty)
   })

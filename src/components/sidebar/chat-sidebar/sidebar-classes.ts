@@ -1,6 +1,3 @@
-// 侧栏共享类名常量。静态字符串集中在此；随 sidebarOpen 变化的行级类名用工厂函数生成，
-// 保证 ChatSidebar 与各子模块拼出的类名完全一致。不要在组件里内联复制这些字符串。
-
 export const sidebarHoverBgClass = 'hover:bg-[var(--quickforge-sidebar-hover-bg)]'
 export const sidebarActiveBgClass = 'bg-[var(--quickforge-sidebar-hover-bg)]'
 
@@ -25,7 +22,6 @@ export const iconSlotClass = 'inline-flex size-6 shrink-0 items-center justify-c
 export const iconButtonClass = `size-7 shrink-0 rounded-full transition-[background-color,color,box-shadow,opacity] duration-160 ease-out ${sidebarHoverBgClass}`
 export const sectionActionButtonClass = `quickforge-sidebar-section-icon ${iconButtonClass} pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100`
 
-// 左上角「对话 / BOT」模式切换：一条轨道两个等宽选项，选中项浮到页面底色 + 细边框。
 export const modeSwitcherTrackClass = 'mt-2 flex w-full items-center gap-0.5 rounded-lg bg-muted/50 p-1'
 export const modeSwitcherOptionClass = 'flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent text-[13px] font-[350] leading-5 transition-[background-color,color,border-color] duration-160 ease-out'
 export const modeSwitcherOptionIdleClass = 'text-muted-foreground hover:text-foreground'

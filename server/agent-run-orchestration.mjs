@@ -1,9 +1,3 @@
-// agent-manager 模块拆分（god-module-decomposition ⑤）run 编排：
-// runPrompt / continueSession / requestSessionCompaction / abortRun /
-// abortToolCall / steerAgent / followUpAgent（含 goal 互斥门与重试消息
-// 规范化）从 agent-manager.mjs 逐字搬移至此；全部为公共 API 经
-// agent-manager.mjs facade re-export，行为与注释语义不变。
-
 import { agentSessions } from './agent-session-store.mjs'
 import {
   syncSessionFromStorage,
@@ -74,8 +68,6 @@ function prepareHeartbeatMessage(session, message) {
   const supersededWakeCount = messages.length - start
   if (supersededWakeCount) {
     updateSessionMessages(session, messages.slice(0, start))
-    // Even if the next assistant reply grows the transcript past its old length,
-    // its first durable write must replace the old rows, not append to them.
     session.pendingMessageReplacement = Symbol('superseded heartbeat')
   }
   return {
@@ -96,8 +88,6 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
   if (!session) {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })
   }
-  // Settlement owns the transcript even after streaming stops. Reject before
-  // command resolution: text-only /skill and /clear bypass the active-goal gate.
   if (session.agent.state.isStreaming || session.abortPending || session.goalRunSettling) {
     throw Object.assign(new Error('Generation is still running. Stop it or wait until it finishes.'), {
       statusCode: 409,
@@ -105,8 +95,6 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     })
   }
 
-  // Validate references before model refresh, memory refresh, idle timers, title,
-  // message persistence, or agent_start side effects.
   const initialUserMessage = typeof message === 'string'
     ? { role: 'user', content: message, timestamp: new Date().toISOString() }
     : message
@@ -118,15 +106,9 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
   )
 
   if (modelAccessContext) session.modelAccessContext = modelAccessContext
-  // Request-scoped source (e.g. 'shared') must gate goal mode for THIS request
-  // only; it is threaded explicitly instead of being read back from the session,
-  // which would permanently disable the owner after a shared visitor prompted.
   const requestSource = modelAccessContext && typeof modelAccessContext === 'object'
     ? modelAccessContext.source ?? null
     : null
-  // Turn boundary: reconcile the session's snapshotted runtime settings
-  // (model binding, memory switches, skill selections) with current config
-  // before the run starts, so a settings change lands on the very next turn.
   await refreshSessionRuntime(session)
   resetIdleTimer(session)
 
@@ -158,15 +140,12 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     return compactSession(session, canonicalInitialUserMessage, commandState.compact)
   }
 
-  // Goal mode is mutually exclusive with ordinary prompts and retries: an
-  // active goal owns the session until it is paused, cancelled or accepted.
   if (!commandState.goalRun && activeGoalStatus(session)) {
     throw Object.assign(new Error('This chat has an active goal. Use the goal card to pause, cancel or revise it before sending another message.'), {
       statusCode: 409,
       errorCode: 'GOAL_ACTIVE',
     })
   }
-  // A finished goal no longer occupies the card once the user moves on.
   if (!commandState.goalRun && sessionGoal(session) && isGoalTerminalStatus(session.goal.status)) {
     await clearTerminalGoal(session)
   }
@@ -176,8 +155,6 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     ? prepareHeartbeatMessage(session, resolvedUserMessage)
     : resolvedUserMessage
 
-  // Set a meaningful fallback immediately. The AI title request starts only
-  // after the first user message has been persisted by the message_end handler.
   if (session.titleSource === 'default' && session.title === 'New chat') {
     const simpleTitle = generateTitle([userMessage])
     session.titleSource = 'fallback'
@@ -196,31 +173,18 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     referencePrompt,
   ].filter(Boolean).join('\n\n') || null
 
-  // A user-triggered main run defines exactly one rollback turn: journaled
-  // writes during this run (including subagent writes attributed here) share
-  // its id. Synthetic paths above (command text responses, /clear, summary,
-  // compaction) return earlier and stay unattributed.
   const turnId = beginSessionTurn(sessionId)
-  // Ownership token: the run's cleanup must only clear command state it
-  // installed, so a goal continuation that starts before this run's `.finally`
-  // runs (immediate persist flush) keeps its own prompt/permissions.
   const commandToken = {}
   session.activeCommandToken = commandToken
   session.activeHeartbeat = requestSource === 'bot-heartbeat'
     ? { botId: modelAccessContext.botId, wakeAt: userMessage.timestamp }
     : null
 
-  // Fire and forget — events come through eventBus
   const promptPromise = session.agent.prompt(userMessage)
-  // Explicit settle barrier consumed by afterGoalRunPersisted: goal settlement
-  // waits for the prompt to settle instead of assuming the async persist flush
-  // ordered the cleanup below.
   session.activePromptPromise = promptPromise
   promptPromise.catch((err) => {
     logger.error(`Agent prompt error for session ${sessionId}:`, err, { sessionId })
     const errorMessage = err.message || 'Unknown error'
-    // Surface the failure at the end of the conversation itself so the user
-    // sees the reason in the transcript, not only via toast/notification.
     session.agent.state.messages = appendAssistantErrorMessageOnce(
       session.agent.state.messages,
       errorMessage,
@@ -234,9 +198,6 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     emitSessionEvent(session, { type: 'message_end', messages })
     emitSessionEvent(session, { type: 'error', error: errorMessage })
     emitSessionEvent(session, { type: 'agent_end', messages, errorMessage, status: 'error' })
-    // This synthetic agent_end bypasses the agent's own subscribe hook, so a
-    // goal run must be settled explicitly here — and only after the final state
-    // is persisted, exactly like the real agent_end path.
     flushSessionPersist(session)
       .then((metadata) => {
         void afterGoalRunPersisted(session, metadata, 'error')
@@ -330,8 +291,6 @@ export async function requestSessionCompaction(sessionId, options = {}) {
   const usageBefore = getSessionContextUsage(session)
   const running = Boolean(session.agent.state.isStreaming || session.abortPending)
   if (running) {
-    // selfRequest 只由路由层按「自我请求头」判定，用来收窄这条豁免：非自我
-    // 调用方在会话运行中依然要持有租约，行为与豁免前一致。
     if (!options.selfRequest) assertWriteAccess?.()
     requestForceCompaction(session, { reason: options.reason || 'agent_request' })
     return {
@@ -344,8 +303,6 @@ export async function requestSessionCompaction(sessionId, options = {}) {
   }
 
   assertWriteAccess?.()
-  // An idle compaction rewrites the transcript around its compaction point; it
-  // must see the whole history, not the tail a lazy restore left in memory.
   await ensureFullyMaterialized(session)
   const result = await compactSessionNow(session, { usage: usageBefore })
   return { sessionId, scheduled: false, usageBefore, ...result }
@@ -363,7 +320,6 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
       errorCode: 'GENERATION_ALREADY_RUNNING',
     })
   }
-  // Retrying is an ordinary run: it cannot interleave with an active goal.
   if (activeGoalStatus(session)) {
     throw Object.assign(new Error('This chat has an active goal. Use the goal card to pause, cancel or revise it before retrying.'), {
       statusCode: 409,
@@ -377,21 +333,11 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
   const requestSource = modelAccessContext && typeof modelAccessContext === 'object'
     ? modelAccessContext.source ?? null
     : null
-  // Same turn-boundary reconciliation as runPrompt: retrying counts as a new
-  // turn and must see current settings (previously only the model binding was
-  // refreshed here).
   await refreshSessionRuntime(session)
-  // The retry trims by an index into the FULL transcript; a tail-only array
-  // would trim the wrong messages and the persist would store that as a
-  // truncation.
   await ensureFullyMaterialized(session)
 
   const messages = Array.isArray(session.agent.state.messages) ? session.agent.state.messages : []
 
-  // 截断点：客户端指定了 `fromSeq`（会话绝对 seq）时，从它往前找最近的一条
-  // 用户消息——重试历史里的某一轮才截在那一轮；没指定时取最后一条用户消息
-  // （原有行为）。`fromSeq` 处不是用户消息也不报错：往前找到本轮开头的用户
-  // 消息即可（与回滚的锚点解析同义）。
   const fromSeq = Number.isInteger(options?.fromSeq) && options.fromSeq >= 0 && options.fromSeq < messages.length
     ? options.fromSeq
     : -1
@@ -414,8 +360,6 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
     canonicalSelectedCapabilities,
   )
   const commandState = await resolveCommandState(session, canonicalLastUserMessage, null, requestSource)
-  // Append mode: the client asks to keep the failed turn and add one user
-  // message after it, so the tool calls that already ran stay in the transcript.
   const appendedUserMessage = appendMessage
     ? withCanonicalSelectedCapabilities(
         withCanonicalContextReferences(normalizeRetryAppendMessage(appendMessage), canonicalContextReferences),
@@ -427,7 +371,6 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
     ? messages.concat(continuedUserMessage)
     : messages.slice(0, lastUserIndex).concat(continuedUserMessage)
   updateSessionMessages(session, trimmedMessages)
-  // 同一套判定：压缩消息还在就保留压缩，被截断就自然失效。
   const retryCompactionIndex = lastCompactionMessageIndex(trimmedMessages)
   const retryLegacyCut = Number(session.contextCompaction?.compactedUpToIndex) || 0
   if (retryCompactionIndex >= 0) {
@@ -446,8 +389,6 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
   session.activeCapabilityPrompt = selectedCapabilityPrompt(canonicalSelectedCapabilities)
   session.activeTransientContextPrompt = contextReferencesPrompt(canonicalContextReferences)
 
-  // Same attribution rule as runPrompt: a retry run is one rollback turn of
-  // its own (the frontend groups it with the original run's turn id).
   beginSessionTurn(sessionId)
 
   session.agent.continue().catch((err) => {
@@ -474,15 +415,12 @@ export async function abortRun(sessionId) {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })
   }
 
-  // Clean up any pending tool approvals for this session
   for (const [_toolCallId, approval] of pendingApprovals) {
     if (approval.sessionId === sessionId) {
       approval.reject(new Error('Run aborted'))
     }
   }
 
-  // A user stop also stops the goal: no continuation is scheduled, and the
-  // card shows pausing until the run really settles.
   await notifyGoalAbort(session)
 
   session.agent.abort()

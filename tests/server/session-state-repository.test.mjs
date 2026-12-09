@@ -134,7 +134,6 @@ describe('session state repository and baseline schema', () => {
     expect(row.updated_at_ms).toBe(Date.parse('2026-01-01T00:00:02.000Z'))
     expect(row.revision).toBe(1)
 
-    // Body-only save (no messages key) leaves the message rows untouched.
     const bodyOnly = { ...record(), state: { ...record().state }, metadata: record().metadata }
     delete bodyOnly.state.messages
     repository.save(bodyOnly, { expectedRevision: 1 })
@@ -202,8 +201,6 @@ describe('session state repository and baseline schema', () => {
     } catch (error) {
       expect(error).toMatchObject({ statusCode: 409, errorCode: 'SESSION_STATE_CONFLICT' })
     }
-    // A save (any) collects the same-key tombstone; tombstones of untouched
-    // sessions stay behind by design.
     expect(repository.save(record(), { expectedRevision: 0 }).revision).toBe(1)
     expect(database.prepare('SELECT COUNT(*) AS count FROM session_tombstones').get().count).toBe(0)
   })
@@ -228,7 +225,6 @@ describe('session state repository and baseline schema', () => {
     expect(database.prepare('SELECT COUNT(*) AS count FROM sessions WHERE session_id = ?').get('gone').count).toBe(0)
     expect(database.prepare('SELECT COUNT(*) AS count FROM session_messages WHERE session_id = ?').get('gone').count).toBe(0)
     expect(database.prepare('SELECT COUNT(*) AS count FROM session_tombstones WHERE session_id = ?').get('gone').count).toBe(1)
-    // FK cascade also holds for raw session-row deletions.
     repository.save(record('raw-delete'), { expectedRevision: 0 })
     database.prepare('DELETE FROM sessions WHERE session_id = ?').run('raw-delete')
     expect(database.prepare('SELECT COUNT(*) AS count FROM session_messages WHERE session_id = ?').get('raw-delete').count).toBe(0)
@@ -268,13 +264,10 @@ describe('session state repository and baseline schema', () => {
     expect(globalRow.messagesDigest).toMatch(/^[0-9a-f]{64}$/)
     expect(repository.messageCount({ scope: 'global', sessionId: 'global' })).toBe(1)
 
-    // exportSnapshot records re-enter through replaceAll with count + digest
-    // verification against the snapshot they came from (same extraction path).
     expect(repository.replaceAll(snapshot.records, { expectedCount: snapshot.count, expectedDigest: snapshot.digest })).toBe(2)
     expect(repository.digest()).toBe(snapshot.digest)
     expect(repository.verifyIntegrity()).toMatchObject({ ok: true, count: 2 })
 
-    // Verification failures roll the wipe back to the previous state.
     expect(() => repository.replaceAll([record('fresh')], { expectedCount: 5 })).toThrow('Session state replace count verification failed')
     expect(repository.count()).toBe(2)
     expect(repository.findBySessionId('global')).not.toBeNull()
@@ -287,25 +280,20 @@ describe('session state repository and baseline schema', () => {
     expect(repository.verifyIntegrity({ quickCheck: true })).toMatchObject({ ok: true, lightweight: true, digest: null, count: 1 })
     expect(repository.verifyIntegrity()).toMatchObject({ ok: true, count: 1, digest: expect.any(String) })
 
-    // Derived message_count drift is caught by BOTH modes.
     database.prepare('UPDATE sessions SET message_count = message_count + 1').run()
     expect(repository.verifyIntegrity({ quickCheck: true })).toMatchObject({ ok: false, messageCountMismatches: 1 })
     expect(repository.verifyIntegrity()).toMatchObject({ ok: false, messageCountMismatches: 1 })
     expect(() => repository.save(record(), { expectedRevision: 1 })).not.toThrow()
     expect(repository.verifyIntegrity({ quickCheck: true })).toMatchObject({ ok: true })
 
-    // Row-level corruption is invisible to the lightweight mode...
     database.prepare('UPDATE session_messages SET message_digest = ? WHERE seq = 0').run('f'.repeat(64))
     expect(repository.verifyIntegrity({ quickCheck: true })).toMatchObject({ ok: true })
-    // ...but fail-closes in the full mode.
     expect(repository.verifyIntegrity()).toMatchObject({ ok: false, invalidMessageDigests: 1 })
 
-    // A body carrying a messages array is a double representation.
     repository.replaceAll([record()])
     database.prepare("UPDATE sessions SET body_json = json_set(body_json, '$.messages', json_array()) WHERE session_id = 'session-a'").run()
     expect(repository.verifyIntegrity()).toMatchObject({ ok: false, invalidMessageRepresentations: 1 })
 
-    // Structural corruption: orphan message rows (FK bypassed) and duplicate ids.
     repository.replaceAll([record()])
     database.exec('PRAGMA foreign_keys = OFF')
     database.prepare(`INSERT INTO session_messages (scope, project_id, session_id, seq, message_json, message_digest)
@@ -379,10 +367,6 @@ describe('session state repository and baseline schema', () => {
     const messages = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
     const events = []
     const encode = encodeMessagesChunked(messages, { batchSize: 1 })
-    // This immediate is queued after the first batch's inter-batch yield, so
-    // FIFO immediates run it BEFORE the remaining batches finish: proof the
-    // event loop got control mid-encode. A fully synchronous encode would
-    // settle the promise (microtask) before any immediate runs.
     const external = new Promise((resolve) => setImmediate(() => {
       events.push('external')
       resolve()
@@ -423,10 +407,6 @@ describe('session state repository and baseline schema', () => {
   it('skips the state.messages deep clone when pre-encoded rows are provided', async () => {
     const message = { role: 'user', content: 'snapshot' }
     const [encoded] = await encodeMessagesChunked([message])
-    // The messagesEncoded bypass never serializes state.messages (the encoded
-    // rows are the payload) — only its length is read for alignment. The
-    // uncloneable function property proves the deep clone is gone: cloning
-    // would throw DataCloneError, the bypass must not.
     const messages = [{ ...message, fn: () => {} }]
     const saved = repository.replaceMessages(
       { ...record('no-deep-clone'), state: { ...record('no-deep-clone').state, messages }, messagesEncoded: [encoded] },

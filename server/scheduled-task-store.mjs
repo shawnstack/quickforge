@@ -17,12 +17,6 @@ import {
   timeFromDate,
 } from './utils/scheduled-tasks.mjs'
 
-// 定时任务域的共享核心：任务记录（scheduled-tasks store）的领域规则与存取。
-// 从 routes/scheduled-tasks.mjs 拆出（god-module-decomposition ①）：输入归一化、
-// 下次运行推算、任务 CRUD、运行历史（SQLite runs）装配与循环任务状态修复都在这里；
-// HTTP 路由在 routes/scheduled-tasks.mjs，执行编排在 scheduled-task-executor.mjs，
-// 调度循环在 scheduled-task-runner.mjs。纯时间算法仍集中在 utils/scheduled-tasks.mjs。
-
 export const MAX_RUN_HISTORY_PER_TASK = 200
 const STORE = 'scheduled-tasks'
 const editableScheduleTypes = new Set(['once', 'interval', 'daily', 'weekly', 'monthly'])
@@ -269,8 +263,6 @@ export async function updateTask(taskId, updater) {
     if (!data[taskId]) return data
     updated = updater(data[taskId])
     if (updated) {
-      // Runs live in SQLite (`scheduled_task_runs`); the task record keeps
-      // metadata only.
       const { runs: _runs, ...metadata } = updated
       updated = metadata
     }

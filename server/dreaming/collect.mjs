@@ -1,30 +1,15 @@
 import { getSqliteStorage } from '../sqlite/database.mjs'
 import { extractCompactSummaryText, isCompactSummaryMessage } from '../conversation-compaction.mjs'
 
-// Budget is generous because the transcript only carries user turns and the
-// assistant's final answers: nothing is spent on tool calls or tool output.
 export const MAX_SESSION_CHARS = 30_000
 export const MAX_TOTAL_CHARS = 100_000
 export const MAX_SESSIONS_PER_RUN = 40
-/**
- * Bot heartbeats and scheduled runs rewrite the session every few minutes, so a
- * plain newest-first window is mostly idle turns and squeezes out the sessions
- * the user actually started. They get a fixed small share of the transcript
- * instead: two sessions, and at most a fifth of the character budget.
- */
 export const MAX_BOT_SESSIONS = 2
 export const MAX_BOT_CHAR_RATIO = 0.2
-/**
- * The curator handles sessions one at a time, so the merged-transcript budget no
- * longer applies. This is a safety cap only: the runner is bounded by wall-clock
- * time, and a machine that accumulated more sessions than this in a day has a
- * different problem.
- */
 export const MAX_SESSIONS_PER_CURATOR_RUN = 200
 const MAX_MESSAGES_PER_SESSION = 300
 export const SESSION_PREVIEW_CHARS = 1200
 const USER_CHARS = 1500
-// Letters needed before the detected language is trusted at all.
 const MIN_LANGUAGE_SAMPLES = 12
 const ASSISTANT_CHARS = 3000
 
@@ -59,8 +44,6 @@ function hasToolCall(message) {
  */
 export function isFinalAnswer(message) {
   if (message?.role !== 'assistant') return false
-  // Same-terminal-state rule used elsewhere: an aborted or failed message is not
-  // a considered answer and must not be consolidated as one.
   if (message.stopReason === 'toolUse' || message.stopReason === 'error' || message.stopReason === 'aborted') return false
   if (hasToolCall(message)) return false
   return textOf(message.content).trim().length > 0
@@ -132,20 +115,6 @@ function readTail(handle, row, limit) {
     .map((messageRow) => ({ seq: Number(messageRow.seq), message: JSON.parse(messageRow.message_json) }))
 }
 
-/**
- * Collect the day's sessions into one bounded prompt transcript.
- *
- * Budget is enforced here, not by the model: sessions are taken newest-first and
- * dropped once the total budget is spent, so a burst of huge sessions degrades
- * into "fewer sessions processed" instead of an unbounded request. Bot and
- * scheduled sessions draw on a separate, much smaller share of that budget.
- */
-/**
- * Signals that a session contains a correction or a failure: the user pushed back
- * ("不对", "actually", "instead") or the assistant errored out. Those sessions teach
- * more per character than a session that just went well, so they are preferred
- * when the transcript budget cannot fit everything.
- */
 const CORRECTION_PATTERN = /(不对|错了|不是这|别这样|应该|重新|还是不行|又错|改成|不要|注意|回滚|实际上|说错)|\b(?:actually|instead|that's wrong|not what|revert|wrong|oops)\b/i
 
 export function correctionSignals(messages) {
@@ -184,8 +153,6 @@ export function collectTranscript({ from, to, maxSessions = MAX_SESSIONS_PER_RUN
     })
   }
 
-  // Corrections first, then newest. Without this the budget cut would drop the
-  // session where the user corrected the assistant just because it was older.
   candidates.sort((left, right) => (right.signal - left.signal)
     || (Number(right.row.updated_at_ms) - Number(left.row.updated_at_ms)))
 
@@ -196,11 +163,7 @@ export function collectTranscript({ from, to, maxSessions = MAX_SESSIONS_PER_RUN
   let botSpent = 0
   for (const { row, block, signal } of candidates) {
     const bot = isBotSession(row.session_id)
-    // Bot sessions draw on their own, much smaller share: one heartbeat that would
-    // push the bot total past it is skipped and the next candidate gets the chance.
     if (bot && botSpent + block.length > botCharBudget) continue
-    // User sessions keep the original rule: the first block is always taken, so a
-    // huge session still teaches more than an empty transcript would.
     if (!bot && spent + block.length > maxTotalChars && blocks.length > 0) break
     blocks.push(block)
     sessions.push({
@@ -211,8 +174,6 @@ export function collectTranscript({ from, to, maxSessions = MAX_SESSIONS_PER_RUN
       messageCount: Number(row.message_count),
       chars: block.length,
       correctionSignals: signal,
-      // Bounded copy of the exact text sent to the model. The window can fall out
-      // of retention, so the run page cannot re-derive it later.
       preview: block.length <= SESSION_PREVIEW_CHARS ? block : `${block.slice(0, SESSION_PREVIEW_CHARS)}\n…(preview truncated)`,
     })
     spent += block.length
@@ -225,8 +186,6 @@ export function collectTranscript({ from, to, maxSessions = MAX_SESSIONS_PER_RUN
     totalSessions: rows.length,
     chars: spent,
     sessions,
-    // `null` means "could not tell" (pure code, emoji only); the prompt then
-    // keeps the language unconstrained instead of guessing wrong.
     contentLanguage: detectContentLanguage(userTexts),
   }
 }
@@ -303,10 +262,7 @@ export function detectContentLanguage(userTexts) {
     cjk += (value.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g) ?? []).length
     latin += (value.match(/[A-Za-z]/g) ?? []).length
   }
-  // Below this there is not enough signal to speak for the user ("ok", "1+1").
   if (cjk + latin < MIN_LANGUAGE_SAMPLES) return null
-  // A CJK glyph carries roughly as much information as ~4 latin characters, so
-  // compare weighted counts instead of raw character counts.
   const cjkWeight = cjk
   const latinWeight = latin / 4
   if (cjkWeight >= latinWeight * 1.2) return 'zh'

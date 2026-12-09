@@ -74,18 +74,12 @@ async function buildAuthoritativeDataDir(sessions) {
     const storage = await initializeSqliteStorage({ dataDir: directory })
     const repository = createSessionStateRepository(storage)
     configureSessionStateService({ repository })
-    // A query-string storage instance resolves dataDir from the env at ITS
-    // evaluation, so the importer walks the temp dir's JSON tree — never any
-    // other data dir.
     const testId = `${Date.now()}-${Math.random()}`
     const storageModule = await import(/* @vite-ignore */ new URL(`../../server/storage.mjs?test=${testId}`, import.meta.url).href)
     const { imported } = await importSessionStateFromJson({ storage: storageModule })
     if (imported !== sessions.length) throw new Error(`expected ${sessions.length} imported, got ${imported}`)
     await closeSqliteStorage()
   } finally {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -99,9 +93,6 @@ describe('offline session state v1 export and downgrade (escape hatch)', () => {
   afterEach(async () => {
     configureSessionStateService({ repository: null })
     await closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
@@ -154,8 +145,6 @@ describe('offline session state v1 export and downgrade (escape hatch)', () => {
   it('reports a dry-run downgrade without writing any JSON', async () => {
     const directory = await buildAuthoritativeDataDir([sessionJson('one'), sessionJson('two')])
     directories.push(directory)
-    // No JSON mirror files exist yet (the import does not write back); a
-    // dry-run must leave it that way.
     const sessionsDir = path.join(directory, 'storage', 'conversations', 'global', 'sessions')
     await rm(sessionsDir, { recursive: true, force: true })
 
@@ -172,7 +161,6 @@ describe('offline session state v1 export and downgrade (escape hatch)', () => {
     directories.push(directory)
     const sessionsDir = path.join(directory, 'storage', 'conversations', 'global', 'sessions')
     await rm(sessionsDir, { recursive: true, force: true })
-    // A stale body file that no longer exists in the store must be removed.
     await mkdir(sessionsDir, { recursive: true })
     await writeFile(path.join(sessionsDir, 'stale.json'), '{}\n', 'utf8')
 
@@ -188,7 +176,6 @@ describe('offline session state v1 export and downgrade (escape hatch)', () => {
     expect(metadata.two).toMatchObject({ id: 'two', messageCount: 1 })
     expect(await exists(path.join(sessionsDir, 'stale.json'))).toBe(false)
 
-    // SQLite stays authoritative: reopening the store keeps the data intact.
     const storage = await initializeSqliteStorage({ dataDir: directory })
     const repository = createSessionStateRepository(storage)
     expect(repository.count()).toBe(2)

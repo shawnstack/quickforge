@@ -7,32 +7,16 @@ import { executeHook } from './hook-executor.mjs'
 
 const HOOK_EVENT_TYPES = new Set(HOOK_EVENTS)
 
-// Execution log capacity, applied to both the in-memory buffer and the
-// persisted store (trimmed from the tail, i.e. the oldest records).
 export const HOOK_EXECUTIONS_LIMIT = 300
 
-// Debounce window for persisting the execution log after a push. The
-// in-memory buffer stays the authoritative read path; the persisted store is
-// a best-effort snapshot restored on engine start.
 const HOOK_EXECUTIONS_PERSIST_DELAY_MS = 3000
 
 const HOOK_EXECUTIONS_PAGE_DEFAULT_LIMIT = 20
 const HOOK_EXECUTIONS_PAGE_MAX_LIMIT = 100
 
-// Module-level settings cache: loaded once on engine start and refreshed
-// after every successful `hooks-settings` PUT (see routes/storage.mjs). An
-// event that races a settings write simply uses the previous snapshot.
 let hooksSettings = { enabled: true, hooks: [] }
 let hookEventListener = null
 
-// One in-flight execution per hook. A hook is a real child process (or a real
-// HTTP call) with its own timeout, so a hook that runs a full build on every
-// `agent_end` with a five-minute ceiling would spawn one build per turn for an
-// agent that ends several turns inside that window — all of them writing the
-// same output directory and the same build state. Matching events that arrive
-// while their hook is still running are dropped rather than queued (a queue
-// grows with the event rate and only postpones the pile-up); the number
-// dropped rides on the record of the run it interrupted.
 const inFlightHookIds = new Set()
 const skippedEventCounts = new Map()
 
@@ -46,8 +30,6 @@ function takeSkippedEvents(hookId) {
   return skipped
 }
 
-// Execution log. ORDER CONVENTION: index 0 is the NEWEST record, so the
-// array is newest-first and pagination is a stable slice.
 const recentExecutions = []
 let persistTimer = null
 let persistPending = false
@@ -108,7 +90,6 @@ function scheduleExecutionPersist() {
     persistTimer = null
     void flushHookExecutionPersist()
   }, HOOK_EXECUTIONS_PERSIST_DELAY_MS)
-  // The debounce timer must never hold the event loop open on idle.
   if (typeof persistTimer.unref === 'function') persistTimer.unref()
 }
 
@@ -118,8 +99,6 @@ async function flushHookExecutionPersist() {
     await writeStore('hook-executions', recentExecutions.slice())
     persistPending = false
   } catch (error) {
-    // Persistence is best-effort: warn, never throw, and keep the dirty flag
-    // so a later flush (e.g. engine stop) retries the whole-buffer overwrite.
     logger.warn('Failed to persist hook executions:', error?.message || error)
   }
 }
@@ -131,8 +110,6 @@ async function loadRecentHookExecutions() {
     recentExecutions.length = 0
     recentExecutions.push(...valid)
   } catch (error) {
-    // Fail-open: an unreadable store leaves the in-memory log untouched
-    // (empty on a fresh start) instead of taking the engine down.
     logger.warn('Failed to load hook executions on engine start:', error?.message || error)
   }
 }
@@ -181,8 +158,6 @@ export function handleAgentEventForHooks(event) {
         inFlightHookIds.delete(hook.id)
         const skippedEvents = takeSkippedEvents(hook.id)
         if (skippedEvents > 0) record.skippedEvents = skippedEvents
-        // silentOnFailure keeps failed executions out of the in-memory log;
-        // successful runs are still recorded.
         if (hook.silentOnFailure && record.status !== 'success') return
         pushHookExecution(record)
       })
@@ -195,8 +170,6 @@ export function handleAgentEventForHooks(event) {
 
 export async function startHookEngine() {
   if (hookEventListener) return
-  // Initial settings load is fail-open: a broken store falls back to the
-  // defaults (see readHooksSettings) and the subscription still installs.
   try {
     await refreshHooksSettings()
   } catch (error) {
@@ -212,8 +185,6 @@ export async function stopHookEngine() {
     agentEvents.removeListener('agent_event', hookEventListener)
     hookEventListener = null
   }
-  // Cancel any pending debounce and flush once, so the last window of
-  // executions is not lost on shutdown.
   if (persistTimer) {
     clearTimeout(persistTimer)
     persistTimer = null

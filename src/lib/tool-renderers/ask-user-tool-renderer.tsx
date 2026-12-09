@@ -34,7 +34,6 @@ export type AskUserReviewRows = {
   answers: ({ choices?: string[]; custom?: string } | undefined)[]
   skipped: boolean
   skipReason?: string
-  /** Card-level free-form note typed on the review step, if any. */
   remark?: string
 }
 
@@ -52,8 +51,6 @@ export function askUserReviewRowsFromDetails(details: unknown): AskUserReviewRow
   const rawQuestions = record.questions
   const rawAnswers = record.answers
   if (!Array.isArray(rawQuestions) || rawQuestions.length === 0) return null
-  // Skipped/timeout asks persist `answers: null` (see the server orchestrator);
-  // the receipt must still render the questions, the skip reason, and any note.
   const answerList = Array.isArray(rawAnswers) ? rawAnswers : []
   const questions: Array<{ question: string }> = []
   for (const question of rawQuestions) {
@@ -62,7 +59,6 @@ export function askUserReviewRowsFromDetails(details: unknown): AskUserReviewRow
     if (typeof text !== 'string' || !text) return null
     questions.push({ question: text })
   }
-  // Answers align with questions: trailing unanswered slots stay undefined.
   const answers = questions.map((_, index) => {
     const answer = answerList[index]
     if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return undefined
@@ -100,10 +96,6 @@ export class AskUserToolRenderer {
     const questions = askUserQuestionsFromParams(params)
     const detailed = toolDisplayDetailed()
     const input = detailed ? stringifyValue(params) : ''
-    // A resolved ask_user persists its answers in details — the expanded
-    // history then reuses the read-only review receipt layout (what you saw
-    // is what was submitted) instead of the raw question list + output text.
-    // Detailed mode always keeps the raw input/output view.
     const review = askUserReviewRowsFromDetails(result?.details)
     const reviewActive = review !== null && !detailed
     const output = reviewActive ? '' : resultText(result)
@@ -114,9 +106,6 @@ export class AskUserToolRenderer {
       }))
       : []
     const reviewSkipNote = review && reviewActive && review.skipped ? askUserSkipReasonText(review.skipReason) : ''
-    // The review-step note is not a question answer, so it renders as its own
-    // trailing receipt row (dashed rail) instead of widening any answer above.
-    // Skipped asks keep it too: it is the only free-form context the user gave.
     const reviewRemark = review && reviewActive ? review.remark : undefined
     const summary = questions.length
       ? `${t('askUserSummaryCount', { count: String(questions.length) })}${questions[0] ? ` · ${questions[0]}` : ''}`

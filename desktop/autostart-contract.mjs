@@ -1,22 +1,5 @@
-/**
- * 渲染进程 → 主进程「开机自启动」窄桥的请求解析与登录项参数推导（纯函数）。
- *
- * 与 browser/ipc-contract.mjs 同一条安全线：渲染进程里任何代码都能调桥，所以按白名单
- * 逐字段校验 —— 多一个键、少一个键、类型不对一律丢弃，主进程只处理解析成功的请求。
- *
- * 登录项的「读」和「写」必须由同一个函数产出同一份 path/args，这不是风格问题：
- * Electron 在 Windows 上按 path + 参数匹配注册表启动项，用默认参数（path=execPath、
- * args=[]）去读一条带 --hidden 的项永远读到 false，开关就会点完自己弹回去；
- * 关闭时用默认参数也删不掉带参数的项，用户关不掉自启动。把两边收在一处，测试才挡得住。
- *
- * 单独成模块的原因与 browser/ipc-contract.mjs 相同：electron-main.mjs 依赖 electron，
- * 无法被单测直接导入。
- */
-
-/** 只有这两个平台的系统登录项能由 Electron 读写（Linux 上 setLoginItemSettings 是空实现）。 */
 export const AUTOSTART_SUPPORTED_PLATFORMS = ['win32', 'darwin']
 
-/** 开机自启动拉起时带上的参数：本次只驻留托盘，不弹主窗口。 */
 export const AUTOSTART_HIDDEN_ARGUMENT = '--hidden'
 
 export function isAutostartSupported(platform = process.platform) {

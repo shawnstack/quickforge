@@ -51,7 +51,6 @@ function MobileSidebarHarness() {
   )
 }
 
-/** jsdom 不布局：`offsetParent` 恒为 null，陷阱会把里面所有控件判成不可见，这里给个替身。 */
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 describe('mobile sidebar drawer focus trap', () => {

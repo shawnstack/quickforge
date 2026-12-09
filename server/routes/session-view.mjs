@@ -8,18 +8,6 @@ import { sendMessageAttachment } from './message-attachments.mjs'
 import { normalizeAccessMode, yoloModeFromAccessMode } from '../agent-access-mode.mjs'
 import { logger } from '../utils/logger.mjs'
 
-/**
- * 只读视图默认返回的尾部消息条数。
- *
- * 实测（本机 1179 条消息的会话）：全量视图单次响应 4.6MB / 57ms，而完整
- * restore 链路（restore 78KB + messages 4.5MB）共 151ms。也就是说全量视图省掉
- * 了一次串行往返，但字节数没降——大会话的瓶颈从「服务端重建运行时」变成了
- * 「单次响应过大 + 前端主线程解析」。
- *
- * 界面打开时本就贴底显示，尾部窗口足够首屏；`messagesSummary.count` 告知总数，
- * 需要更早历史时由现有 `/messages` 通道增量补齐。200 条约覆盖数个到十几个回合，
- * 与 `windowed-messages` 的窗口粒度同一量级。
- */
 const DEFAULT_VIEW_TAIL_MESSAGES = 200
 
 /**
@@ -55,25 +43,18 @@ const DEFAULT_VIEW_TAIL_MESSAGES = 200
  * 需要时再走 `/messages` 增量补齐。
  */
 function readonlySessionView(sessionId, state, messages, totalMessageCount, options = {}) {
-  // Persisted bodies carry `accessMode` and/or legacy `yoloMode`; the live
-  // session state always exposes both, so normalize here instead of letting the
-  // renderer guess.
   const accessMode = normalizeAccessMode(state.accessMode, state.yoloMode ? 'full-access' : undefined)
   const logVersion = Number.isInteger(options.logVersion) ? options.logVersion : 0
-  // 窗口内首条消息的绝对 seq：客户端据此把 `messages[0]` 对齐到正确下标。
   const messagesAfter = Number.isInteger(options.messagesAfter)
     ? options.messagesAfter
     : Math.max(0, (Number.isInteger(totalMessageCount) ? totalMessageCount : messages.length) - messages.length)
   return {
     sessionId,
     scope: state.scope,
-    // `null` (not `undefined`) so the field survives JSON serialization and the
-    // response shape stays identical to `getSessionState`.
     projectId: state.projectId ?? null,
     source: state.source || null,
     accessMode,
     yoloMode: yoloModeFromAccessMode(accessMode),
-    // 系统提示词不参与历史渲染，且体量大；只读视图不回传。
     systemPrompt: '',
     model: state.model ?? null,
     modelRef: state.modelRef || null,
@@ -83,18 +64,13 @@ function readonlySessionView(sessionId, state, messages, totalMessageCount, opti
     createdAt: state.createdAt ?? null,
     lastModified: state.lastModified ?? null,
     stateVersion: typeof state.stateVersion === 'number' ? state.stateVersion : 0,
-    // 消息日志版本：冷会话读存储时未知，按 0 处理（客户端不据此判新旧，
-    // 对齐靠 messagesAfter + total + 消息身份）。
     logVersion,
     status: state.taskStatus ?? null,
     startedAt: state.taskStartedAt ?? null,
     finishedAt: state.taskFinishedAt ?? null,
-    // 存储层不持有工具定义；工具卡渲染不依赖它（见文件头说明）。
     tools: [],
     messages,
     messagesAfter,
-    // Present only when the window is truncated, so the client can tell
-    // "this is the whole conversation" from "there are older messages".
     messagesSummary: typeof totalMessageCount === 'number' ? { count: totalMessageCount, logVersion } : undefined,
     pendingToolCalls: [],
     backgroundCommands: [],
@@ -103,7 +79,6 @@ function readonlySessionView(sessionId, state, messages, totalMessageCount, opti
     isStreaming: false,
     errorMessage: null,
     goal: state.goal ?? null,
-    // 标记这是只读视图（未 attach 运行时），供前端与调试区分。
     readonly: true,
   }
 }
@@ -116,10 +91,6 @@ export async function handleSessionViewApi(req, res, url) {
   }
 
   const parts = url.pathname.split('/').filter(Boolean)
-  // `filter(Boolean)` drops empty segments, so `/api/sessions//view` arrives as
-  // ['api','sessions','view'] and `/api/sessions/abc` has no action at all.
-  // A missing session id is therefore structurally unreachable here; the
-  // remaining guards are about the suffix.
   const sessionId = decodeSegment(parts[2])
   const action = parts[3]
 
@@ -182,21 +153,12 @@ export async function handleSessionViewApi(req, res, url) {
     throw error
   }
 
-  // Memory hit: the live session is authoritative and already carries runtime
-  // fields (pending approvals, streaming, tools) that the storage layer does not
-  // have. But it also carries the FULL message list, so returning it wholesale
-  // defeats the point of this endpoint — a 1200-message session serializes ~9MB
-  // and the client renders every row before the first paint. Apply the same tail
-  // window here so warm and cold sessions behave identically; the client fills
-  // the rest through the existing `/messages` channel.
   const active = getSessionState(sessionId)
   if (active) {
     const totalMessages = Array.isArray(active.messages) ? active.messages.length : 0
     const tailParam = Number(new URLSearchParams(url.search).get('tail'))
     const tailCount = Number.isInteger(tailParam) && tailParam >= 1 ? tailParam : DEFAULT_VIEW_TAIL_MESSAGES
     const windowed = totalMessages > tailCount
-    // 窗口起点是**绝对 seq**：客户端据此把 messages[0] 对齐到正确下标，
-    // 不再用「本地长度」反推（窗口态下那个反推一直是错的）。
     const messagesAfter = windowed ? totalMessages - tailCount : 0
     const logVersion = Number.isInteger(active.logVersion) ? active.logVersion : 0
     const view = {
@@ -212,11 +174,6 @@ export async function handleSessionViewApi(req, res, url) {
   }
 
   const startedAt = performance.now()
-  // Tail window, not the full transcript: a long session's complete message list
-  // is several MB in one response, which the client then parses on the main
-  // thread. The surface opens at the tail, so the last N messages are enough for
-  // the first screen; `messagesSummary` tells the client how many exist in total
-  // and the existing `/messages` channel fills the rest on demand.
   const tailParam = Number(new URLSearchParams(url.search).get('tail'))
   const tailMessages = Number.isInteger(tailParam) && tailParam >= 1 ? tailParam : DEFAULT_VIEW_TAIL_MESSAGES
   let stored

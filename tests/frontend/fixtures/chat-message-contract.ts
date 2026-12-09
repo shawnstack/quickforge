@@ -5,7 +5,6 @@ import type { ArtifactMessage, Attachment, UserMessageWithAttachments } from '..
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 type Assert<T extends true> = T
 
-// This file is compiled by chat-message-contract.test.ts, not merely transpiled by Vitest.
 export type MessageContract = [
   Assert<Equal<Attachment, {
     id: string

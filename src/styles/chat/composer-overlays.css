@@ -1,4 +1,3 @@
-/* Slash 选中态 chip（方案 A：输入框覆盖层 + 消息流装饰） */
 .quickforge-slash-overlay {
   position: absolute;
   overflow: hidden;
@@ -15,21 +14,17 @@
   word-break: break-word;
 }
 
-/* IME composition 预编辑镜像：拼音串以弱下划线提示输入中状态 */
 .quickforge-slash-preedit {
   text-decoration: underline;
   text-decoration-color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
   text-underline-offset: 0.18em;
 }
 
-/* 激活时 textarea 原文透明（由覆盖层镜像显示），光标保持可见 */
 .quickforge-slash-source-text {
   color: transparent;
   caret-color: var(--foreground);
 }
 
-/* 定宽 spacer：JS 按前缀文本宽度与 chip 实际宽度的差值设置，保证幽灵层任务文本
-   起始于原始前缀的真实宽度处；chip 宽于前缀时归 0（任务文本从 chip 尾部起排） */
 .quickforge-slash-spacer {
   display: inline-block;
   width: 0;
@@ -50,8 +45,6 @@
   cursor: default;
 }
 
-/* 覆盖层整体 pointer-events:none，仅输入框内 chip 可点击：pointerdown 被控制器
-   拦截并把光标移到文本末尾，避免点击穿透到前缀区降级显示原文；消息流 chip 不受影响 */
 .quickforge-slash-overlay .quickforge-slash-chip {
   pointer-events: auto;
 }
@@ -88,14 +81,12 @@ html.dark .quickforge-slash-chip-agent {
   color: rgb(110 231 183);
 }
 
-/* 消息流内 chip 尺寸微调（对齐设计稿 .msg-user .slash-chip） */
 .quickforge-slash-chip-in-message {
   margin-right: 0.3rem;
   padding: 0.12rem 0.5rem;
   font-size: 0.8rem;
 }
 
-/* @ current-project files and structured composer/message chips */
 .quickforge-file-reference-header,
 .quickforge-file-reference-status,
 .quickforge-file-reference-footer {
@@ -217,4 +208,3 @@ html.dark .quickforge-capability-chip { color: rgb(196 181 253); }
   border-radius: 999px !important;
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
-

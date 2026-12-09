@@ -29,8 +29,6 @@ import {
 } from '../../src/lib/workflow-run-payload'
 import { WorkflowToolRenderer } from '../../src/lib/tool-renderers/workflow-tool-renderer'
 import { buildWorkflowSubagentRunPayload } from '../../src/lib/workflow-subagent-detail'
-// 注册内置工具渲染器（import 副作用）：详情步骤行复用 ToolMessage，markup 断言
-// 需要真实走 local-workspace 渲染器，而不是兜底的通用卡。
 import { getLocalWorkspaceTools } from '../../src/lib/local-tools'
 import { WorkflowRunDetailContent } from '../../src/components/workspace/WorkflowRunDetailContent'
 
@@ -80,7 +78,6 @@ const runningDetails = {
   ],
 }
 
-/** 纯串行样本：每步首尾相接，用于断言时间轴不虚构并行。 */
 const serialDetails = {
   workflow: true,
   runId: 'serial-1',
@@ -96,7 +93,6 @@ const serialDetails = {
   logs: [],
 }
 
-/** 并行样本：两个 Agent 起点相同，用于断言并发峰值与并行标注。 */
 const parallelDetails = {
   workflow: true,
   runId: 'parallel-1',
@@ -149,7 +145,6 @@ describe('workflow run view model', () => {
     expect(view?.phases[1].tools.map((tool) => tool.label)).toEqual(['write fix'])
     expect(view?.phases[0].logs.map((log) => log.message)).toEqual(['scanning files'])
     expect(view?.phases[1].logs.map((log) => log.message)).toEqual(['first attempt failed'])
-    // startedAt 归一化：时间轴依赖它还原并发关系。
     expect(view?.agents[1].startedAt).toBe(2_200)
     expect(view?.tools[1].startedAt).toBe(2_600)
     if (!view) throw new Error('expected a workflow view')
@@ -256,13 +251,10 @@ describe('workflow run view model', () => {
 
   it('omits zero agent and tool counts from the summary', () => {
     const view = (details: Record<string, unknown>) => buildWorkflowRunView({ details: { workflow: true, status: 'done', ...details } }, false)!
-    // 只跑了工具、没调用 agent() 的工作流不再出现「0 个智能体」。
     expect(workflowSummaryText(view({ tools: [{ id: 't1', seq: 1, name: 'read_file', phase: 'Work', status: 'done' }] }), t))
       .toBe('Workflow completed · 1 tool')
-    // 只有 agent()、没有工具时同理省略工具片段。
     expect(workflowSummaryText(view({ agents: [{ id: 'a1', seq: 1, label: 'Scan', phase: 'Work', status: 'done' }] }), t))
       .toBe('Workflow completed · 1 agent')
-    // 两者都为 0 时只留状态，不留下孤立的「 · 」分隔符。
     expect(workflowSummaryText(view({}), t)).toBe('Workflow completed')
   })
 })
@@ -287,9 +279,7 @@ describe('workflow timeline', () => {
     expect(timeline.entries.every((entry) => entry.parallel === true)).toBe(true)
     expect(timeline.entries.filter((entry) => entry.parallelGroupStart)).toHaveLength(1)
     expect(timeline.entries.find((entry) => entry.parallelGroupStart)?.label).toBe('left')
-    // 组成员数（含自身）随条目下发，供组标注「并行×N」。
     expect(timeline.entries.every((entry) => entry.parallelGroupSize === 2)).toBe(true)
-    // 串行需要 3s，实际 2s → 节省 1s。
     expect(timeline.savedMs).toBe(1000)
   })
 
@@ -298,7 +288,6 @@ describe('workflow timeline', () => {
     if (!view) throw new Error('expected a workflow view')
     const timeline = workflowTimeline(view)
     expect(workflowPhaseSpan(view.phases[0], timeline)).toEqual({ startOffsetMs: 0, endOffsetMs: 3000 })
-    // 没有可定位条目的阶段返回 null：阶段头不画跨度条、不显示耗时。
     const sparse = buildWorkflowRunView({
       details: {
         workflow: true,
@@ -350,7 +339,6 @@ describe('workflow run payload store', () => {
     expect(store.size).toBe(1)
     expect(store.get(view.runId)).toBe(payload)
 
-    // 指纹变化（状态推进）应发布成功。
     const advanced = buildWorkflowRunPayload({ runId: view.runId, view: { ...view, durationMs: 9999 } })
     expect(store.publish(advanced)).toBe(true)
     expect(store.get(view.runId)?.view.durationMs).toBe(9999)
@@ -385,24 +373,20 @@ describe('workflow tool renderer', () => {
     const { markup } = render({ script: 'return 1' }, runningDetails, true)
     expect(markup).toContain('Workflow running · 3 agents · 2 tools')
     expect(markup).toContain('quickforge-workflow-card')
-    // 不再内联展开阶段 / Agent / 工具行 / 日志 / 结果。
     expect(markup).not.toContain('quickforge-workflow-phase')
     expect(markup).not.toContain('quickforge-workflow-tool-zone')
     expect(markup).not.toContain('quickforge-workflow-log')
     expect(markup).not.toContain('quickforge-subagent-tool')
     expect(markup).not.toContain('scanning files')
     expect(markup).not.toContain('found 2 files')
-    // 整行可点，可访问语义仍在（aria-expanded + aria-label 里的动作提示，但不占视觉位）。
     expect(markup).toContain('aria-expanded="false"')
     expect(markup).toContain('View details')
   })
 
   it('drops the visible detail affordance and phase ticks', () => {
     const { markup } = render(undefined, runningDetails, true)
-    // 「查看详情」只是 aria-label 的一部分，不再有可见文案块与箭头图标。
     expect(markup).not.toContain('quickforge-workflow-affordance')
     expect(markup).not.toContain('<span class="quickforge-workflow-affordance">')
-    // 阶段刻度已移除：折叠态靠标题流光 + 阶段跑马灯表达运行中。
     expect(markup).not.toContain('quickforge-workflow-ticks')
     expect(markup).not.toContain('quickforge-workflow-tick"')
   })
@@ -412,7 +396,6 @@ describe('workflow tool renderer', () => {
     expect(markup).toContain('quickforge-tool-running-sweep')
     expect(markup).toContain('quickforge-workflow-marquee')
 
-    // 终态不再是流光，但仍保留状态图标/耗时。
     const done = render(undefined, { ...runningDetails, status: 'done' }, false)
     expect(done.markup).not.toContain('quickforge-tool-running-sweep')
     expect(done.markup).not.toContain('quickforge-workflow-marquee')
@@ -424,7 +407,6 @@ describe('workflow tool renderer', () => {
       content: [{ type: 'text', text: 'User rejected run_workflow' }],
     }, false)
     const rejectedMarkup = renderToStaticMarkup(rejected.content as ReactElement)
-    // 折叠态只有错误图标：原文不进 DOM（点开才渲染），也不再有「Error」标签文字。
     expect(rejectedMarkup).toContain('quickforge-workflow-error')
     expect(rejectedMarkup).toContain('quickforge-workflow-error-toggle')
     expect(rejectedMarkup).toContain('aria-expanded="false"')
@@ -434,7 +416,6 @@ describe('workflow tool renderer', () => {
     expect(rejectedMarkup).not.toContain('data-open="true"')
     expect(rejectedMarkup).not.toContain('Preparing workflow')
 
-    // 长错误同样折叠：不再按长度分叉，短错误也不会直接铺开。
     const long = new WorkflowToolRenderer().render(undefined, {
       isError: true,
       content: [{ type: 'text', text: `Workflow failed\n${'at step read_file '.repeat(12)}` }],
@@ -443,7 +424,6 @@ describe('workflow tool renderer', () => {
     expect(longMarkup).toContain('quickforge-workflow-error-toggle')
     expect(longMarkup).not.toContain('at step read_file')
 
-    // 折叠是 JSX 门控（展开才渲染文本），展开态限高在样式表里。
     expect(source).toContain('quickforge-workflow-error-text')
     expect(source).toContain('workflowErrorExpand')
     expect(css).toContain('.quickforge-workflow-error-text')
@@ -460,8 +440,6 @@ describe('workflow tool renderer', () => {
     toolDisplay.mode = 'default'
     const compact = new WorkflowToolRenderer().render({ script: 'return 1' }, { details: runningDetails } as Parameters<WorkflowToolRenderer['render']>[1], true)
     expect(renderToStaticMarkup(compact.content as ReactElement)).not.toContain('Script')
-    // 脚本门控在详情面板里完成，聊天卡始终只渲染一行摘要；步骤卡的详细模式
-    // 不再由 payload.detailed 透传——聊天卡直接读全局工具显示设置（与聊天一致）。
     expect(detailSource).toContain('payload.script')
     expect(detailSource).not.toContain('payload.detailed')
   })
@@ -469,18 +447,15 @@ describe('workflow tool renderer', () => {
 
 describe('workflow run detail content', () => {
   it('merges phases, steps and logs into one scrolling page', () => {
-    // 三视图分段 tab 已移除：不再有 'timeline' | 'phase' | 'log' 的视图状态与分发。
     expect(detailSource).not.toContain("'timeline' | 'phase' | 'log'")
     expect(detailSource).not.toContain('quickforge-workflow-detail-seg')
     expect(detailSource).not.toContain('role="tablist"')
-    // 一页里同时保留阶段、步骤与日志；时间轴与时间条已整体移除。
     expect(detailSource).not.toContain('quickforge-workflow-detail-axis')
     expect(detailSource).not.toContain('quickforge-workflow-detail-bar')
     expect(detailSource).toContain('quickforge-workflow-detail-phases')
     expect(detailSource).toContain('quickforge-workflow-detail-phase-logs')
     expect(detailSource).toContain('workflowTimeline')
     expect(detailSource).toContain('workflowPhaseSteps')
-    // Agent 行是轻量入口，不再复用带当前工具跑马灯的完整摘要卡。
     expect(detailSource).toContain('quickforge-workflow-detail-agent')
     expect(detailSource).not.toContain('renderSubagentRunSummary')
   })
@@ -489,7 +464,6 @@ describe('workflow run detail content', () => {
     const view = buildWorkflowRunView({ details: runningDetails }, true)!
     const timeline = workflowTimeline(view)
     expect(timeline.entries.length).toBe(view.agents.length + view.tools.length)
-    // 时间轴只用于并发/节省统计；不再生成百分比条形。
     expect(detailSource).not.toContain('TimelineAxis')
     expect(detailSource).not.toContain('StepTrack')
     expect(detailSource).not.toContain('toPercent')
@@ -509,17 +483,14 @@ describe('workflow run detail content', () => {
         payload: buildWorkflowRunPayload({ runId: view.runId, view, detailed: true }),
       }),
     )
-    // 单页：阶段小节 + 每阶段行 + 每阶段日志同屏渲染（没有互斥分支）。
     expect(markup).toContain('quickforge-workflow-detail-scroll')
     expect(markup).toContain('quickforge-workflow-detail-phase-logs')
     expect(markup).not.toContain('quickforge-workflow-detail-axis')
-    // 两个阶段（Scan / Fix）都渲染出来；日志一律默认收起，错误日志只留头部标记点。
     expect(markup.indexOf('Scan')).toBeLessThan(markup.indexOf('Fix'))
     expect(markup).not.toContain('scanning files')
     expect(markup).not.toContain('first attempt failed')
     expect(markup).toContain('quickforge-workflow-detail-logs-flag')
     expect(markup.indexOf('Write File')).toBeGreaterThan(markup.indexOf('Fix'))
-    // 不再渲染三视图分段按钮。
     expect(markup).not.toContain('quickforge-workflow-detail-seg')
   })
 
@@ -536,7 +507,6 @@ describe('workflow run detail content', () => {
     expect(markup).not.toContain('quickforge-workflow-detail-now-chip')
     expect(markup).not.toContain('quickforge-workflow-detail-phase-track')
     expect(detailSource).toContain('workflowDetailPending')
-    // 全 queued 阶段显示 Pending，而不是伪造 done 或 0ms 时长。
     const pending = buildWorkflowRunView({
       details: {
         workflow: true,
@@ -565,7 +535,6 @@ describe('workflow run detail content', () => {
       }),
     )
     expect(markup).toContain('quickforge-workflow-detail-parallel-tag')
-    // 组标注只出现一次（组首）；没有绘图区 bracket / 虚线条形。
     expect(markup.match(/parallel ×2/g)).toHaveLength(1)
     expect(markup).not.toContain('quickforge-workflow-detail-parallel-group')
     expect(markup).not.toContain('is-parallel')
@@ -590,7 +559,6 @@ describe('workflow run detail content', () => {
       }),
     )
     expect(markup).toContain('quickforge-workflow-detail-tools')
-    // 没有前置 Agent：组不带 data-owned，因此不缩进、不画连接线。
     expect(markup).not.toContain('quickforge-workflow-detail-tools" data-owned="true"')
     expect(css).toContain(".quickforge-workflow-detail-tools[data-owned='true']")
   })
@@ -602,14 +570,12 @@ describe('workflow run detail content', () => {
         payload: buildWorkflowRunPayload({ runId: view.runId, view, detailed: true }),
       }),
     )
-    // 日志一律默认收起：error 级日志只在头部留标记点，不自动铺开正文。
     expect(markup).not.toContain('scanning files')
     expect(markup).not.toContain('first attempt failed')
     expect(markup).toContain('quickforge-workflow-detail-logs-flag')
     expect(detailSource).toContain('const [open, setOpen] = useState(false)')
     expect(detailSource).toContain('const hasError = logs.some((log) => log.level === \'error\')')
     expect(detailSource).not.toContain('LOG_FOLD_LIMIT')
-    // 长 info 日志也默认收起，不渲染具体行。
     const logs = Array.from({ length: 9 }, (_, index) => ({
       at: index + 1,
       phase: 'Only',
@@ -634,18 +600,14 @@ describe('workflow run detail content', () => {
         payload: buildWorkflowRunPayload({ runId: view.runId, view, detailed: true }),
       }),
     )
-    // 折叠态只留错误图标；「定位失败步骤」随展开态一起渲染（滚动 + 闪烁由 jumpToFailure 驱动）。
     expect(markup).toContain('quickforge-workflow-detail-error-toggle')
     expect(markup).not.toContain('Locate failed step')
     expect(detailSource).toContain('quickforge-workflow-detail-error-jump')
     expect(detailSource).toContain('jumpToFailure')
-    // 展开受控的聊天工具卡（details 在卡内）仍走原生 summary 点击，不能直接改 open。
     expect(detailSource).toContain("details.querySelector('summary')")
-    // 预算不再常驻概览条，改随「脚本」sheet 头部展示。
     expect(detailSource).not.toContain("t('workflowDetailBudget')")
     expect(detailSource).toContain('workflowDetailBudgetLine')
     expect(detailSource).toContain('quickforge-workflow-detail-sheet-meta')
-    // 派生统计行只在真实存在时渲染（并发峰值/节省，无则整行隐藏）。
     expect(detailSource).toContain('timeline.peakConcurrency > 1 || timeline.savedMs > 0')
   })
 
@@ -657,7 +619,6 @@ describe('workflow run detail content', () => {
         payload: buildWorkflowRunPayload({ runId: view.runId, view, detailed: true }),
       }),
     )
-    // 折叠态只有图标（带展开/收起 aria 文案），错误原文不进 DOM，阶段列表不再被挤出可视区。
     expect(markup).toContain('quickforge-workflow-detail-error-toggle')
     expect(markup).toContain('aria-expanded="false"')
     expect(markup).toContain('Show error details')
@@ -667,11 +628,9 @@ describe('workflow run detail content', () => {
     expect(detailSource).toContain('AlertTriangle')
     expect(css).toContain(".quickforge-workflow-detail-error[data-open='true']")
     expect(css).toContain('max-height: 40vh')
-    // 阶段里有 error 级日志也默认收起：头部仍显示「Run log」，正文不在首屏。
     expect(markup).toContain('Run log')
     expect(markup).not.toContain('first attempt failed')
 
-    // 短错误同样折叠：不再按长度分叉。
     const shortView = buildWorkflowRunView({ isError: true, details: { ...runningDetails, status: 'error', error: 'boom' } }, false)!
     const shortMarkup = renderToStaticMarkup(
       createElement(WorkflowRunDetailContent, {
@@ -716,7 +675,6 @@ describe('workflow run detail content', () => {
     expect(markup).toContain('aria-controls="quickforge-workflow-detail-script-sheet"')
     expect(markup).toContain('language-javascript')
     expect(markup).toContain('aria-expanded="true"')
-    // 无 script 时没有 sheet，也不渲染底部脚本按钮。
     const noScript = renderToStaticMarkup(
       createElement(WorkflowRunDetailContent, {
         payload: buildWorkflowRunPayload({ runId: view.runId, view, detailed: true }),
@@ -727,8 +685,6 @@ describe('workflow run detail content', () => {
   })
 
   it('reuses the chat tool cards but keeps the agent entry lightweight', () => {
-    // 工具行直接渲染普通对话的 ToolMessage；Agent 行只保留摘要 + 跳转，
-    // 不再复用带当前工具跑马灯的 run_subagent 摘要卡。
     expect(detailSource).toContain('ToolMessage')
     expect(detailSource).toContain('workflowToolCall')
     expect(detailSource).toContain('workflowToolResult')
@@ -742,8 +698,6 @@ describe('workflow run detail content', () => {
     expect(detailSource).not.toContain('argsPreview')
     expect(detailSource).not.toContain('quickforge-workflow-detail-step-body')
     expect(detailSource).not.toContain('quickforge-workflow-detail-row-label')
-    // 工具卡的耗时徽标由合成的 quickforgeTiming（startedAt/durationMs）驱动，
-    // 与聊天侧同一推导路径。
     expect(detailSource).toContain('quickforgeTiming')
     const view = buildWorkflowRunView({ details: runningDetails }, true)!
     const markup = renderToStaticMarkup(
@@ -755,10 +709,8 @@ describe('workflow run detail content', () => {
     expect(markup).toContain('src/a.ts')
     expect(markup).toContain('quickforge-workflow-detail-agent')
     expect(markup).toContain('Scan src')
-    // Agent 行没有 chat 摘要卡，也没有当前工具跑马灯。
     expect(markup).not.toContain('quickforge-subagent-tool')
     expect(markup).not.toContain('quickforge-subagent-marquee')
-    // 工具行保留 workflow 自己的内容列缩进；Agent 行没有时间轨道。
     expect(detailSource).toContain('quickforge-workflow-detail-tool-line')
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]\s*\{[\s\S]*?padding-left:\s*calc\(var\(--qf-detail-pad\) \+ 1\.125rem\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail-agent\s*\{[\s\S]*?min-height:\s*1\.375rem;/)
@@ -771,8 +723,6 @@ describe('workflow run detail content', () => {
         payload: buildWorkflowRunPayload({ runId: view.runId, view, detailed: true }),
       }),
     )
-    // 点击仍解析 store 最新快照并派发 OPEN_SUBAGENT_RUN_EVENT，打开原来的
-    // 子 Agent 运行详情；详情组件不再自己接线 onOpenAgentRun。
     expect(markup).toContain('quickforge-workflow-detail-agent')
     expect(markup).toContain('quickforge-workflow-detail-agent-link')
     expect(markup).toContain('Scan src')
@@ -782,11 +732,9 @@ describe('workflow run detail content', () => {
     expect(detailSource).toContain('resolveSubagentRunPayloadForOpen')
     expect(detailSource).toContain('subagentRunStore.get')
     expect(detailSource).not.toContain('onOpenAgentRun')
-    // 运行中的任务名不再走 chat 摘要卡的流光；queued Agent 仍禁用。
     expect(detailSource).not.toContain('quickforge-tool-running-sweep')
     expect(detailSource).toContain("agent.status === 'queued'")
     expect(markup).toContain('disabled')
-    // 载荷与发布口径和聊天里的 Agent 卡一致（store 优先回填）。
     expect(detailSource).toContain('subagentRunStore.get(`${workflowRunId || \'workflow\'}:agent:${agent.id}`)')
   })
 })
@@ -809,15 +757,12 @@ describe('workflow renderer wiring and contracts', () => {
     expect(source).toContain('OPEN_WORKFLOW_RUN_EVENT')
     expect(source).toContain('workflowRunStore')
     expect(source).toContain('buildWorkflowRunPayload')
-    // 事件桥接与 tab 打开动作已迁入 useAppEventBridges（App 装配层挂载 hook）。
     const bridgesSource = readFileSync(new URL('../../src/hooks/useAppEventBridges.ts', import.meta.url), 'utf8')
     expect(bridgesSource).toContain('OPEN_WORKFLOW_RUN_EVENT')
     expect(bridgesSource).toContain("kind: 'workflow'")
-    // Tab 去重与按 runId 就地更新。
     expect(tabSource).toContain('upsertWorkflowRunTab')
     expect(tabSource).toContain('updateWorkflowRunTab')
     expect(tabSource).toContain("tab.kind === 'workflow' && tab.workflowRun?.runId === runId")
-    // workflow tab 不持久化（运行快照无法在刷新后重建）。
     expect(tabSource).toContain("tab.kind === 'workflow'")
   })
 
@@ -879,40 +824,29 @@ describe('workflow renderer wiring and contracts', () => {
   })
 
   it('styles the no-timeline detail with list, agent entry and disclosure logs', () => {
-    // 摘要卡是一整行 button，hover/focus 用浅背景而不是改文字色。
     expect(css).toMatch(/\.quickforge-workflow-card\s*\{[\s\S]*?min-height:\s*1\.625rem;[\s\S]*?border:\s*0;/)
     expect(css).toMatch(/\.quickforge-workflow-card:hover,\s*\.quickforge-workflow-card:focus-visible\s*\{\s*background-color:\s*color-mix\(in oklab, var\(--muted\) 55%, transparent\);/)
-    // 阶段刻度与「查看详情」入口已移除：整行是 button，运行中靠标题流光表达。
     expect(css).not.toContain('.quickforge-workflow-tick')
     expect(css).not.toContain('.quickforge-workflow-affordance')
-    // 标题吃掉剩余空间，把状态/耗时推到右侧。
     expect(css).toMatch(/\.quickforge-workflow-title\s*\{[\s\S]*?margin-right:\s*auto;/)
-    // 入口卡运行中的跑马灯保持单行可滚动（详情里的 Agent 行不再用它）。
     expect(css).toMatch(/\.quickforge-workflow-marquee\s*\{[\s\S]*?overflow:\s*hidden;/)
-    // 根节点与滚动容器必须自己吃满宽高。
     expect(css).toMatch(/\.quickforge-workflow-detail\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?min-width:\s*0;[\s\S]*?min-height:\s*0;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-scroll\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?min-height:\s*0;[\s\S]*?overflow-y:\s*auto;/)
-    // 阶段头直接吸顶，不再有刻度条偏移。
     expect(css).toMatch(/\.quickforge-workflow-detail-phase-head\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?top:\s*0;[\s\S]*?background:\s*var\(--background\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail-phase-dot\s*\{[\s\S]*?border-radius:\s*999px;/)
-    // Agent 行 = 22px 轻量入口，外链箭头默认弱化、hover 增强。
     expect(css).toMatch(/\.quickforge-workflow-detail-agent\s*\{[\s\S]*?min-height:\s*1\.375rem;[\s\S]*?cursor:\s*pointer;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-agent-link\s*\{[\s\S]*?opacity:\s*0\.35;/)
-    // 只有前置 Agent 的工具组才缩进内容列；连接线固定在 Agent 图标中心轴。
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]\s*\{[\s\S]*?padding-left:\s*calc\(var\(--qf-detail-pad\) \+ 1\.125rem\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 7px\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail\s+\.quickforge-tool-summary\s*\{[\s\S]*?min-height:\s*1\.375rem;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-parallel-tag\s*\{[\s\S]*?border-radius:\s*999px;/)
-    // 概览失败入口与底部低强调操作。
     expect(css).toMatch(/\.quickforge-workflow-detail-failure\s*\{[\s\S]*?color:\s*var\(--destructive\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail-foot\s*\{[\s\S]*?border-top:/)
     expect(css).toMatch(/\.quickforge-workflow-detail-foot\s*\{[\s\S]*?background:\s*transparent;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-foot-btn\[aria-expanded='true'\]\s*\{/)
-    // 日志 = 折叠行 + 时间/消息两列，不再有描边控制台。
     expect(css).toMatch(/\.quickforge-workflow-detail-logs-head\s*\{[\s\S]*?cursor:\s*pointer;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-logs-body\s*\{[\s\S]*?font-family:\s*var\(--font-mono\);/)
     expect(css).not.toMatch(/\.quickforge-workflow-detail-phase-logs\s*\{[^}]*outline:/)
-    // 时间轴的所有几何/样式已清理。
     expect(css).not.toContain('--wf-tl-')
     expect(css).not.toContain('quickforge-workflow-detail-axis')
     expect(css).not.toContain('quickforge-workflow-detail-bar')
@@ -923,11 +857,9 @@ describe('workflow renderer wiring and contracts', () => {
     expect(css).not.toContain('quickforge-workflow-detail-grid')
     expect(css).not.toContain('quickforge-workflow-detail-row-plot')
     expect(css).not.toContain('quickforge-workflow-detail-step-body')
-    // done 语义色必须在主题变量里定义；动效 token 必须用已定义的名字。
     expect(css).toMatch(/:root\s*\{[\s\S]*?--workflow-done:\s*oklch\(0\.55 0\.13 158\);/)
     expect(css).toMatch(/\.dark\s*\{[\s\S]*?--workflow-done:\s*oklch\(0\.75 0\.15 160\);/)
     expect(css).not.toContain('var(--quickforge-ease,')
-    // 旧的三视图 / 聊天内展开样式必须清理干净。
     expect(css).not.toContain('.quickforge-workflow-detail-seg')
     expect(css).not.toContain('.quickforge-workflow-detail-pane')
     expect(css).not.toContain('.quickforge-workflow-phase {')
@@ -943,21 +875,16 @@ describe('workflow renderer wiring and contracts', () => {
   })
 
   it('keeps the tool connector and log disclosure aligned without timeline layers', () => {
-    // 工具连接线固定在 Agent 图标中心，只对前置 Agent 的组缩进内容列，不再移动轨道。
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 7px\);[\s\S]*?width:\s*1px;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]:first-child::before\s*\{\s*top:\s*-0\.6875rem;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]:last-child::before\s*\{\s*bottom:\s*calc\(100% - 0\.6875rem\);/)
-    // 阶段开头的 tool-only 组没有可归属 Agent，不缩进、不画线。
     expect(css).not.toMatch(/(?:^|\n)\.quickforge-workflow-detail-step\[data-kind='tool'\]\s*\{/)
-    // 日志默认折叠，展开箭头按 aria-expanded 旋转；没有 outline 控制台。
     expect(css).toMatch(/\.quickforge-workflow-detail-logs-head\[aria-expanded='true'\] \.quickforge-tool-chevron\s*\{\s*rotate:\s*90deg;/)
     expect(css).not.toMatch(/\.quickforge-workflow-detail-phase-logs\s*\{[^}]*outline:/)
     expect(css).not.toContain('quickforge-workflow-detail-parallel-group')
     expect(css).not.toContain('--wf-tl-')
-    // 定位失败步骤的描边闪烁 + reduce-motion 降级。
     expect(css).toMatch(/\.quickforge-workflow-detail-step\.is-flash\s*\{[\s\S]*?animation:\s*quickforge-workflow-step-flash/)
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.quickforge-workflow-detail-step\.is-flash\s*\{[\s\S]*?animation:\s*none;/)
-    // 阶段索引只定义一次。
     expect(css.match(/\.quickforge-workflow-detail-phase-index \{/g)).toHaveLength(1)
   })
 

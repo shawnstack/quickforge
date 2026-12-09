@@ -61,9 +61,6 @@ describe('agent manager rollback with compaction', () => {
   })
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -114,7 +111,6 @@ describe('agent manager rollback with compaction', () => {
     })
     compactedSession(session)
 
-    // 撤回最后一条 assistant 消息 → rollbackIndex = 6（u3），在压缩点 4 之后
     await rollbackSessionMessages('rollback-after-compact', 7)
 
     expect(session.contextCompaction).not.toBeNull()
@@ -133,7 +129,6 @@ describe('agent manager rollback with compaction', () => {
     })
     compactedSession(session)
 
-    // 撤回 a1 → rollbackIndex = 2（u1），在压缩点 4 之前
     await rollbackSessionMessages('rollback-before-compact', 3)
 
     expect(session.contextCompaction).toBeNull()
@@ -166,13 +161,10 @@ describe('agent manager rollback with compaction', () => {
       sourceMessageCount: 8,
     }
 
-    // 撤回 u1（下标 3）：secondSummary 被截掉，firstSummary 留下
     await rollbackSessionMessages('rollback-between-compactions', 3)
 
     expect(session.agent.state.messages).toHaveLength(3)
     expect(session.contextCompaction).not.toBeNull()
-    // 下一次压缩会拿 summaryMessage 当 previousSummary 重建摘要源；这里若不换回
-    // 现存的 firstSummary，已被回撤掉的内容就会重新出现在新摘要里。
     expect(session.contextCompaction.summaryMessage).toBe(firstSummary)
     expect(session.contextCompaction.compactedUpToIndex).toBe(3)
   })

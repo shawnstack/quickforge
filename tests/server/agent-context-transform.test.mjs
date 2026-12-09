@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// agent-context-transform 是每次模型请求前都要跑的接线层，但它只有一坨纯函数式
-// 改写逻辑（压缩切片 + 命令/能力/瞬态提示替换最后一条 user 消息）。这里把
-// 自动压缩与日志全部桩掉，只测「给定输入，拼出什么」和「什么时候记日志」。
 const mocks = vi.hoisted(() => ({
   isCompactSummaryMessage: vi.fn(),
   maybeAutoCompactSession: vi.fn(),
@@ -49,7 +46,6 @@ describe('transformSessionContext', () => {
     const result = await transformSessionContext(session, messages, new AbortController().signal)
 
     expect(result).toEqual(messages)
-    // 记的是「改写提示词之前」的那份，后续轮级逻辑靠它对齐。
     expect(session.lastTransformedContextMessages).toEqual(messages)
     expect(mocks.logger.warn).not.toHaveBeenCalled()
     expect(mocks.logger.info).not.toHaveBeenCalled()
@@ -66,7 +62,6 @@ describe('transformSessionContext', () => {
     expect(call.session).toBe(session)
     expect(call.messages).toBe(messages)
     expect(call.signal).toBe(signal)
-    // 依赖是显式注入的，不是模块内硬编码。
     expect(call.emitSessionEvent).toBe(mocks.emitSessionEvent)
     expect(call.persistSession).toBe(mocks.persistSession)
     expect(call.logger).toBe(mocks.logger)
@@ -114,7 +109,6 @@ describe('transformSessionContext', () => {
 
     expect(result[2]).toEqual({ role: 'user', content: 'COMMAND BODY' })
     expect(result[0]).toEqual(userMessage('first'))
-    // 不可变：原数组不被改写。
     expect(messages[2]).toEqual(userMessage('second'))
   })
 
@@ -125,7 +119,6 @@ describe('transformSessionContext', () => {
     const result = await transformSessionContext(session, messages, undefined)
 
     expect(result[0].content).toBe('COMMAND BODY')
-    // 其余字段保留。
     expect(result[0].attachments).toEqual(['a.png'])
   })
 
@@ -166,7 +159,6 @@ describe('transformSessionContext', () => {
   })
 
   it('applies the command replacement first, so the capability request quotes the command body', async () => {
-    // 顺序是契约：命令先落，能力提示读到的 visibleText 就是命令正文而不是用户原文。
     const session = makeSession({ activeCommandPrompt: 'COMMAND BODY', activeCapabilityPrompt: 'CAPA' })
     const messages = [userMessage('original ask')]
 
@@ -190,7 +182,6 @@ describe('transformSessionContext', () => {
 
     const result = await transformSessionContext(session, messages, undefined)
 
-    // 字符串 content 原样当可见文本（只有数组才按 text 块拼）。
     expect(result[0].content).toBe('CAPA\n\nUser request:\nplain string')
   })
 

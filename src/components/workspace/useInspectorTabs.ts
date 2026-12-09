@@ -52,16 +52,12 @@ type TabState = ReturnType<typeof useInspectorTabsState>
 
 export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, readerNavigationVisible, projectId, sessionId }: TabState & { projectId?: string; sessionId?: string }) {
   useEffect(() => {
-    // 实时更新订阅：ServerAgent 的 tool_execution_* SSE 与 tool-renderers/subagent-tool-renderer
-    // 的渲染回填都发布到 subagentRunStore。仅更新已打开且 runId 匹配、指纹不同的 Tab；
-    // 无匹配 Tab 时返回原数组，避免无意义的 setState。
     return subagentRunStore.subscribe((payload) => {
       setPanelTabs((current) => updateSubagentRunTab(current, payload))
     })
   }, [setPanelTabs])
 
   useEffect(() => {
-    // 工作流详情 Tab 的实时更新：与 subagent 同构，按 runId 就地替换 payload。
     return workflowRunStore.subscribe((payload) => {
       setPanelTabs((current) => updateWorkflowRunTab(current, payload))
     })
@@ -95,7 +91,6 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
   }
 
   function openPanelTab(kind: WorkspacePanelPrimaryTabKind, nextView: WorkspacePanelView = viewFromPanelKind(kind), options?: { url?: string; readerTab?: ReaderTab }) {
-    // 后台任务面板全局只有一个，重复打开应复用同一个 tab。
     const existing = kind === 'review' || kind === 'side-chat' || kind === 'background-tasks'
       ? panelTabs.find((tab) => tab.kind === kind)
       : kind === 'browser' && options?.url
@@ -107,7 +102,6 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
       updatePanelTab(existing.id, (tab) => ({ ...tab, reviewView: nextView === 'review' ? 'review' : 'changes' }))
     }
     if (existing?.kind === 'browser') {
-      // 重复预览同一文件：复用已有 tab 并递增 reloadNonce，由 WebPreviewContent 触发 iframe 重载。
       updatePanelTab(existing.id, (tab) => ({ ...tab, reloadNonce: (tab.reloadNonce ?? 0) + 1 }))
     }
     setActivePanelTabId(targetTab.id)
@@ -140,7 +134,6 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
   openWorkflowRunTabRef.current = openWorkflowRunTab
 
   function openAgentBrowserTab() {
-    // 全局只有一个内嵌浏览器视图，重复打开只切换激活，不新建 tab。
     const existing = panelTabs.find((tab) => tab.kind === 'agent-browser')
     const target = existing ?? createPanelTab('agent-browser')
     if (!existing) setPanelTabs((prev) => [...prev, target])

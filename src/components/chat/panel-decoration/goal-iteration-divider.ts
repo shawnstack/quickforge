@@ -1,21 +1,5 @@
 import { t } from '@/lib/i18n'
 
-/**
- * Goal-iteration divider: the "Planning · Ready" / "Iteration 2 · Completed" rule
- * rendered at the bottom of an assistant message that belongs to a goal round.
- *
- * ## What belongs here and what does not
- *
- * Only the pure projection (marker → label + warning mark) and the icon geometry
- * live here. Rendering is React's job (`AssistantMessage` renders the divider),
- * which is why this module no longer creates or moves DOM nodes: a command-mutating
- * version had to re-assert `element.lastElementChild === divider` on every pass
- * because other decorators append to the same message root after it.
- *
- * The icon paths are returned as data rather than markup so both call sites
- * (JSX render and the equivalence tests) read the same source of truth.
- */
-
 export type GoalIterationMarker = {
   goalId: string
   iteration: number
@@ -26,7 +10,6 @@ export type GoalIterationMarker = {
 
 export type GoalIterationDividerModel = {
   text: string
-  /** Failed/halted rounds must not wear the successful round's checkmark. */
   warning: boolean
 }
 
@@ -47,9 +30,7 @@ export function readGoalIterationMarker(details: unknown): GoalIterationMarker |
   if (!marker) return null
   const planning = marker.kind === 'planning'
   if (typeof marker.goalId !== 'string' || !marker.goalId.trim()) return null
-  // Only `planning` / `execution` (or an omitted kind, which means execution).
   if (marker.kind !== undefined && marker.kind !== 'execution' && !planning) return null
-  // Planning rounds are numbered from 0; execution rounds from 1.
   if (!Number.isSafeInteger(marker.iteration) || Number(marker.iteration) < (planning ? 0 : 1)) return null
   return {
     goalId: marker.goalId,
@@ -79,8 +60,6 @@ export function buildGoalIterationDivider(marker: GoalIterationMarker): GoalIter
             : outcome === 'needs_review' ? t('goalIterationReview')
               : outcome === 'error' ? t('goalIterationError') : t('goalIterationPaused')
   const text = `${planning ? t('goalPlanningLabel') : t('goalIterationNumber', { count: String(marker.iteration) })} · ${label}`
-  // Planning warns until it settles; execution error/blocked/cancelled read as
-  // warnings. Budget pauses stay recoverable, so they keep the checkmark.
   const warning = planning
     ? outcome !== 'running'
     : outcome === 'error' || outcome === 'blocked' || outcome === 'cancelled'

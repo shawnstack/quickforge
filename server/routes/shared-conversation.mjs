@@ -22,8 +22,6 @@ import {
 const MAX_SHARED_MESSAGE_BYTES = 64 * 1024
 const CLIENT_MESSAGE_ID_FIELD = 'quickforgeClientMessageId'
 const CLIENT_MESSAGE_ID_MAX_LENGTH = 128
-// Same shape as the internal /goal command parser; kept local so the shared
-// route does not pull the full custom-commands/plugins/storage import chain.
 const GOAL_COMMAND_PATTERN = /^\/goal(?:\s+[\s\S]*)?$/i
 
 function sanitizedClientMessageId(value) {
@@ -79,10 +77,6 @@ function sanitizeContextCompaction(compaction) {
     ...compaction,
     summaryMessage: sanitizeMessage(compaction.summaryMessage),
   }
-  // One entry per compaction (kept unbounded, one per run). Each entry
-  // carries its own summary, so the shared view must redact them the same way —
-  // otherwise a public share leaks the `contextReferences` that
-  // `sanitizeMessage` strips from the live summary.
   if (Array.isArray(compaction.history)) {
     sanitized.history = compaction.history.map((entry) => (
       entry && typeof entry === 'object' && entry.summaryMessage
@@ -108,8 +102,6 @@ function sanitizeSession(session, record) {
     systemPrompt: '',
     model: sanitizeModel(session?.model),
     thinkingLevel: session?.thinkingLevel || 'off',
-    // Goal mode is a QuickForge main-chat surface only: the goal state and its
-    // tool are never exposed to shared conversations.
     tools: Array.isArray(session?.tools) ? session.tools.filter((tool) => tool?.name !== 'goal_report') : [],
     yoloMode: Boolean(session?.yoloMode),
     messages,
@@ -414,9 +406,6 @@ export async function handleSharedConversationApi(req, res, url, context = {}) {
       })
     }
     const message = messageFromBody(body, record, req)
-    // Goal mode is a QuickForge main-chat surface only: reject /goal before
-    // restoreAgent/runPrompt so a shared visitor can never create or mutate goal
-    // state, and never leaves a request-scoped shared source on the session.
     if (typeof message.content === 'string' && GOAL_COMMAND_PATTERN.test(message.content.trim())) {
       const error = new Error('Goal mode is not available in shared conversations.')
       error.statusCode = 409

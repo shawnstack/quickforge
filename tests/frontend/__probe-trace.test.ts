@@ -10,11 +10,6 @@ import {
   traceRowMatches,
 } from '../../src/lib/conversation-trace'
 
-/**
- * Throwaway probe (not part of the suite): measures the trace projection and the
- * search scan on the biggest real bot session in the local store.
- */
-
 const SESSION = 'bot-b9c0e755-757f-4538-8c12-c9ea11d2d44d-e15fc553'
 
 function heapMb() {
@@ -77,7 +72,6 @@ it('probe', () => {
   const scanRead = scan('read_file')
   const scanDeep = scan('npm run test')
 
-  // What the view actually does per keystroke: dimmedIds + matchCount => 2 scans.
   console.log(JSON.stringify({
     messages: messages.length,
     readMs,

@@ -103,7 +103,6 @@ describe('session index service (storage v2)', () => {
     expect(first.page.total).toBe(1)
     expect(first.page.values[0]).toMatchObject({ id: 'one' })
 
-    // A later write is immediately visible — there is no projection to sync.
     seedSession(stateRepository, 'two', { slot: 2 })
     const second = await service.queryPage(PAGE)
     expect(second.page.total).toBe(2)
@@ -160,9 +159,6 @@ describe('session index service (storage v2)', () => {
   })
 
   it('reports uninitialized module diagnostics before any service exists', async () => {
-    // A fresh module state: vitest isolates test files, but the module-level
-    // service persists within this file — assert the pre-init shape through
-    // the exported default directly.
     expect(getSessionIndexDiagnostics()).toMatchObject({
       status: expect.any(String),
       initialized: expect.any(Boolean),

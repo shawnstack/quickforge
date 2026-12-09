@@ -117,7 +117,6 @@ describe('desktop browser CDP client', () => {
     const assertion = expect(pending).rejects.toThrow(CdpTimeoutError)
     await vi.advanceTimersByTimeAsync(31000)
     await assertion
-    // 超时必须主动断开调试器，坏会话不得被复用。
     expect(webContents.debugger.isAttached()).toBe(false)
     expect(webContents.debugger.detachCalls).toBe(1)
   })

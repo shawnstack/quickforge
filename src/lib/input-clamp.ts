@@ -1,37 +1,11 @@
-/**
- * 长输入内容定高收起的交互控制（设计稿已随 design-mockups/ 整体删除，规格以本文件与 src/styles/chat/messages.css 为准）。
- *
- * 两个使用方共用一套结构：
- * - 聊天用户消息气泡（message-actions 装饰 .user-message-container）；
- * - subagent 运行详情顶部任务说明块（SubagentRunDetailContent）。
- *
- * 行为约定：
- * - 收起态容器 max-height 取「行高 × INPUT_CLAMP_LINES + 纵向 padding/border + 底部按钮安全区」（按元素
- *   实际 computed line-height 计算，随字号设置缩放）；安全区由流内占位节点提供，只在 overflowing
- *   内容中显示，展开态也不会让按钮覆盖末行，fits 内容不留额外空白；
- * - 内容不足「六行正文 + 原有 chrome」保持自然高度，渐隐遮罩、占位节点与按钮 display:none；
- * - 超出定高进入收起态：底部渐隐遮罩（渐隐到容器自身背景色，见 src/styles/chat/messages.css
- *   --quickforge-input-clamp-bg）+ 框底居中「展开」pill 按钮，hover 才强化；
- * - 展开/收起为 max-height 过渡（.22s，与 src/styles/chat/messages.css 的 .quickforge-input-clamp transition
- *   保持同步），展开动画结束后置 none 以便内容继续
- *   变化；prefers-reduced-motion 直切终态；
- * - 状态用 data 属性表达（data-quickforge-clamped / expanded / fits），React 重渲染
- *   不会清除它们，注入的遮罩/按钮也不在 React 管理的节点树内，可跨实时更新存活。
- *
- * 纯逻辑与控制器部分通过结构化类型注入 DOM 能力（node 环境可单测，同 tool-marquee）；
- * decorate、sync、toggle 系列函数是浏览器路径的 DOM 装饰入口。i18n 标签同样由调用方
- * 注入（本模块不 import i18n，标签由调用方注入，保持自包含与 node 环境可测）。
- */
-
 export type InputClampLabels = {
   collapsed(): string
   expanded(): string
 }
 
 const INPUT_CLAMP_LINES = 6
-/** 展开/收起按钮占用的底部安全区；仅 overflowing 内容启用，fits 内容不留空白。 */
 export const INPUT_CLAMP_CONTROL_SAFE_AREA_PX = 30
-/** 展开过渡结束兜底（transitionend 不监听，用略长于过渡的定时器置 none）。 */
+/** 展开/收起为 max-height 过渡（.22s，与 messages.css 的 .quickforge-input-clamp transition 同步）；本超时须长于它，等动画结束再置 none。 */
 export const INPUT_CLAMP_SETTLE_TIMEOUT_MS = 320
 
 /** 六行正文预算：行高 × 行数 + 原有纵向 padding/border。无法解析时返回 0（视为不收起）。 */
@@ -64,7 +38,6 @@ export function inputClampPhase(naturalHeightPx: number, clampHeightPx: number, 
   return expanded ? 'expanded' : 'collapsed'
 }
 
-/** 控制器需要的盒子能力；测试可传假对象。 */
 export type InputClampBox = {
   readonly scrollHeight: number
   readonly offsetHeight: number
@@ -81,23 +54,13 @@ export type InputClampEnv = {
 type InputClampControllerOptions = {
   box: InputClampBox
   env: InputClampEnv
-  /** 正文定高（六行 + 原有纵向 chrome），用于判断 fits；每次同步时读取。 */
   getClampHeightPx: () => number
-  /** CSS 收起高度（正文定高 + 控制安全区）；未传时与正文定高相同。 */
   getCollapsedHeightPx?: () => number
-  /** 正文自然高度（不含控制安全区），用于 fits 判断。 */
   getNaturalHeightPx: () => number
-  /** 实际布局自然高度（含已应用的控制安全区），用于展开/收起动画。 */
   getLayoutHeightPx?: () => number
-  /** 状态应用后的回调：渲染层据此更新按钮文案 / aria。 */
   onStateApplied?: (expanded: boolean, phase: InputClampPhase) => void
 }
 
-/**
- * 单个收起盒子的状态机：管理 data 属性与内联 max-height 动画。
- * 展开路径：内联 natural px →（定时器）置 none；收起路径：内联 natural px →
- * 强制 reflow 后写入收起高度 px，避免依赖 CSS 变量切换时出现 none 跳变。
- */
 export class InputClampController {
   private expanded = false
   private settleTimer: unknown
@@ -162,7 +125,7 @@ export class InputClampController {
       this.options.box.setAttribute('data-quickforge-clamped', 'true')
       this.options.box.setAttribute('data-quickforge-expanded', 'false')
       this.options.box.style.maxHeight = `${natural}px`
-      void this.options.box.offsetHeight // 强制 reflow，让下一帧从当前高度过渡到 CSS 定高
+      void this.options.box.offsetHeight
       this.options.box.style.maxHeight = collapsed > 0 ? `${collapsed}px` : ''
     }
     this.options.onStateApplied?.(this.expanded, this.expanded ? 'expanded' : 'collapsed')
@@ -184,11 +147,6 @@ export class InputClampController {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 浏览器 DOM 装饰入口（聊天装饰与 subagent 详情共用）
-// ---------------------------------------------------------------------------
-
-/** 展开按钮的 chevron 图标（收起向下，展开态由 CSS 旋转 180°）。 */
 const INPUT_CLAMP_TOGGLE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
 
 const controllerCache = new WeakMap<HTMLElement, InputClampController>()

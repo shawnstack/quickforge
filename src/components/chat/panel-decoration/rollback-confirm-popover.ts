@@ -1,14 +1,6 @@
 import { t } from '@/lib/i18n'
 import { positionFixedDropdown } from './floating-position'
 
-/**
- * 共享的回滚确认弹层：挂在 `.quickforge-rollback-action` 包装器内，用于
- * 消息级回滚（message-actions）和会话文件撤销（assistant-artifact-card）。
- * onConfirm 为无参回调，调用方自行闭包所需上下文。弹层用 fixed 视口定位
- * （positionFixedDropdown，下方空间不足向上翻转）：卡片常位于最后一条
- * 消息底部，absolute 会被消息列表滚动容器和明细动画层裁剪。
- */
-
 type RollbackPopoverElement = HTMLElement & {
   quickforgeCleanup?: () => void
 }

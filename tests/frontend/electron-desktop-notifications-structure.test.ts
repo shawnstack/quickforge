@@ -36,9 +36,6 @@ describe('Electron desktop notification security structure', () => {
   })
 
   it('does not persistently disable the default-on preference while permission is not granted', () => {
-    // The settings tab is a React component now; assert the same contract on the
-    // live implementation: loading with a non-granted permission only flips the
-    // in-memory switch and never writes the "disabled" preference back to storage.
     const source = readFileSync(new URL('../../src/components/settings/tabs/DefaultOptionsSettingsTab.tsx', import.meta.url), 'utf8')
     const loadSettingsGuard = source.match(/if \(nextNotificationsEnabled && permission !== 'granted'\) \{([\s\S]*?)\n\s*\}/)?.[1]
 

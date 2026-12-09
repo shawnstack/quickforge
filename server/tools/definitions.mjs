@@ -16,17 +16,6 @@ const temporarySubagentSchema = Type.Object({
   allowAgentSkills: Type.Optional(Type.Boolean({ description: 'Allow Agent Skills inherited from the parent session.' })),
 })
 
-// ---------------------------------------------------------------------------
-// Canonical workspace tool definitions.
-// These are the single source of truth for tool metadata (name, label,
-// description, parameters). Both the server agent-manager (which wraps them
-// with execute handlers) and the GET /api/tools endpoint (which returns them
-// as JSON) import from here.
-//
-// When adding a new tool, add its definition here. The agent-manager connects
-// it to a handler, and the frontend can fetch definitions from /api/tools.
-// ---------------------------------------------------------------------------
-
 export const subagentTool = {
   name: 'run_subagent',
   label: 'Run subagent',
@@ -70,9 +59,6 @@ Rules: no filesystem, network, timers, console, process, require or other Node A
   executionMode: 'sequential',
 }
 
-// Write-only on purpose. The document is already injected into the system prompt
-// as <global_user_memory>, so a read action would only burn a turn to re-fetch
-// something the model can already see.
 export const globalMemoryTool = {
   name: 'manage_global_memory',
   label: 'Manage global memory',
@@ -83,9 +69,6 @@ export const globalMemoryTool = {
   executionMode: 'sequential',
 }
 
-// Memory notes (working memory + experience library). They live in their own
-// module because the same four tools are used by the chat agent and by the
-// unattended Dreaming curator, which builds its tool set independently.
 export {
   memoryNoteTools,
   listMemoryNotesTool,
@@ -129,9 +112,6 @@ export const todoWriteTool = {
   executionMode: 'sequential',
 }
 
-// Goal mode only: available exclusively while the session has an active goal.
-// It is deliberately not part of workspaceTools so it is never exposed through
-// GET /api/tools or direct REST tool calls.
 export const goalReportTool = {
   name: 'goal_report',
   label: 'Report goal progress',

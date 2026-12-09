@@ -2,16 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { createScrollOwner } from '../../src/components/chat/scroll-owner'
 
-/**
- * `scroll-owner` is the single writer for the chat container's `scrollTop`.
- *
- * The regression it exists for: when the reading anchor could not be resolved,
- * the old call sites wrote "old scrollTop + height delta". That delta is clamped
- * to 0 when the content SHRANK, so the write degenerated to "re-apply the stale
- * scrollTop", which the browser then clamped to the new maximum — the viewport
- * landed at the bottom of the freshly evicted window ("scroll up, get bounced to
- * the bottom"). The contract here is the opposite: no anchor row, no write.
- */
 type Rect = { top: number; bottom: number }
 
 class FakeRow {
@@ -96,8 +86,6 @@ describe('createScrollOwner', () => {
   })
 
   it('restores the captured row to the same viewport offset', () => {
-    // The anchor sat at viewport -20 with scrollTop 500; 300px was prepended
-    // above it, so the viewport has to move down by exactly 300.
     const container = new FakeContainer()
     container.scrollTop = 500
     container.rows = [new FakeRow('anchor', 280, 100, '5')]
@@ -108,9 +96,6 @@ describe('createScrollOwner', () => {
   })
 
   it('writes nothing when the anchor row was evicted', () => {
-    // This is the exact shape of the reported bug: the evicted window no longer
-    // contains the row, the container shrank, and any stale write gets clamped
-    // to the bottom. Nothing may be written instead.
     const container = new FakeContainer()
     container.scrollTop = 500
     container.scrollHeight = 700
@@ -122,9 +107,6 @@ describe('createScrollOwner', () => {
   })
 
   it('reports a clamp instead of silently parking the viewport', () => {
-    // The anchor is still mounted but the requested position is past the new
-    // maximum (the eviction removed more height than the page added). The
-    // surface uses `clamped` to undo the eviction.
     const container = new FakeContainer()
     container.scrollTop = 500
     container.scrollHeight = 600

@@ -1,9 +1,5 @@
 import type { StorageBackend, StoreConfig } from './types'
 
-/**
- * Base class for all storage stores.
- * Each store defines its store schema and provides domain-specific methods.
- */
 export abstract class Store {
   private backend: StorageBackend | null = null
 

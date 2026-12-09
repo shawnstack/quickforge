@@ -4,24 +4,10 @@ import type { Api, Model } from '@earendil-works/pi-ai'
 import { useChatActions } from '../../src/hooks/useChatActions'
 import { DeferredSessionAgent } from '../../src/lib/deferred-session-agent'
 
-/**
- * Regression tests for the project "new chat" blank-session reuse guard.
- *
- * The reusable check in startNewProjectChat must not only compare the UI
- * active project, it must also verify the current DeferredSessionAgent is
- * actually bound to the target project. Otherwise the blank deferred session
- * of a previously opened project is silently reused after adding/switching
- * projects without a reload, and clicking "new chat" on the project row does
- * nothing.
- */
-
-// The hook only uses useCallback; outside a React render we need the raw
-// callback implementations.
 vi.mock('react', () => ({
   useCallback: (callback: unknown) => callback,
 }))
 
-// Keep heavyweight / DOM-touching imports out of the node test environment.
 vi.mock('@/lib/pi-chat', () => ({ initializePiStorage: vi.fn() }))
 vi.mock('@/components/ui/confirm-dialog', () => ({ showAlert: vi.fn() }))
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
@@ -74,7 +60,6 @@ function useChatActionsHarness(options: {
 
 describe('project new chat reuse guard', () => {
   beforeEach(() => {
-    // Minimal fake window for clearSessionQueryParam in the node environment.
     vi.stubGlobal('window', {
       location: { href: 'http://localhost/?session=abc' },
       history: { replaceState: vi.fn() },

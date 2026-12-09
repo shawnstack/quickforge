@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 
-// i18n / tool display settings 由调用方注入：这里用与真实模块相同形状的 stub
-// （与 process-folding.test.ts 一致），让本用例只覆盖所有权释放路径。
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }), { virtual: true })
 vi.mock('@/lib/tool-display-settings', () => ({
   getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'compact', showContextUsage: false }),
@@ -68,7 +66,6 @@ class FakeElement {
   readonly attributes: Record<string, string> = {}
   parentNode: FakeElement | null = null
   children: FakeElement[] = []
-  /** 把该节点标记为文档根：其子树 isConnected 为 true。 */
   connectedRoot = false
 
   constructor(tagName: string, className = '') {
@@ -116,7 +113,6 @@ class FakeElement {
 
   insertBefore(node: FakeElement, reference: FakeElement | null) {
     if (reference && reference.parentNode !== this) {
-      // 真实 DOM（以及 React）在这里抛 NotFoundError。
       throw new Error('NotFoundError: The node before which the new node is to be inserted is not a child of this node.')
     }
     node.parentNode?.detach(node)
@@ -246,7 +242,6 @@ describe('process folding ownership release', () => {
   it('releases completed (non-streaming) groups as well, not just streaming ones', () => {
     const tree = chatTurnTree({ streaming: false })
 
-    // 旧行为（streamingOnly）会跳过已完成组；调用方必须能全量释放。
     expect(releaseProcessGroups(asElement(tree.root), true)).toEqual({ groups: 0, restored: 0, dropped: 0 })
     expect(tree.group.parentNode).toBe(tree.content)
 
@@ -283,7 +278,6 @@ describe('process folding ownership release', () => {
     const trace = root.append(new FakeElement('div', 'quickforge-subagent-trace'))
     const tree = chatTurnTree({ streaming: false, root: trace })
 
-    // SubagentTrace 用 trace 根释放：运行中的 trace 也带非流式（已完成）组。
     expect(releaseProcessGroups(asElement(trace))).toEqual({ groups: 1, restored: 2, dropped: 0 })
     expect(trace.querySelectorAll('.quickforge-process-group')).toEqual([])
     expect(tree.content.children).toEqual([tree.thinking, tree.tool])
@@ -292,7 +286,6 @@ describe('process folding ownership release', () => {
   it('drops nodes React already re-rendered in place instead of moving them', () => {
     const tree = chatTurnTree({ streaming: true })
     tree.thinking.setAttribute('data-quickforge-process-folded', 'true')
-    // 模拟 React 自己把节点重新渲染回容器：节点仍在，但已不属于该组。
     tree.group.contains = () => false
 
     const stats = releaseProcessGroups(asElement(tree.root))
@@ -305,7 +298,6 @@ describe('process folding ownership release', () => {
   it('never resurrects a node React unmounted', () => {
     const tree = chatTurnTree({ streaming: true })
     const insertBefore = vi.spyOn(tree.content, 'insertBefore')
-    // 模拟 React 已卸载该节点：不再 connected，释放必须放弃它。
     Object.defineProperty(tree.thinking, 'isConnected', { get: () => false })
 
     const stats = releaseProcessGroups(asElement(tree.root))
@@ -348,8 +340,6 @@ describe('ProcessGroupReleaseBoundary', () => {
   })
 
   it('releases when a structural commit swapped the message list', () => {
-    // 结构变化 = 行渲染身份序列变化（身份替换/删除/重排），不是数组引用变化。
-    // 纯尾部追加不释放（React 只在列表尾 appendChild，见 gate 测试）。
     const prevMessages: readonly AgentMessage[] = [{ role: 'user', content: 'hi', timestamp: 1 }]
     const nextMessages: readonly AgentMessage[] = [{ role: 'user', content: 'next turn', timestamp: 2 }]
     const tree = chatTurnTree({ streaming: false })
@@ -360,8 +350,6 @@ describe('ProcessGroupReleaseBoundary', () => {
 
     expect(tree.root.querySelectorAll('.quickforge-process-group')).toEqual([])
     expect(tree.content.children).toEqual([tree.thinking, tree.tool])
-    // 释放跑在 React 变更 DOM 之前；重折叠必须等这次提交完成（配对的
-    // componentDidUpdate，同一 task 内），否则会折到即将被卸载的节点上。
     expect(onReleased).not.toHaveBeenCalled()
     boundary.componentDidUpdate({ messages: prevMessages }, undefined, snapshot)
     expect(onReleased).toHaveBeenCalledTimes(1)
@@ -371,15 +359,11 @@ describe('ProcessGroupReleaseBoundary', () => {
     const messages: readonly AgentMessage[] = [{ role: 'user', content: 'hi', timestamp: 1 }]
     const gate = { messages }
     expect(shouldReleaseProcessGroups(gate, gate)).toBe(false)
-    // 引用变化但行身份序列不变（如 tool_execution_update 原位重插同一 toolResult
-    // 行）：不释放，否则每次 trace 节流帧都解散存活折叠组并重启其 CSS 动画。
     expect(shouldReleaseProcessGroups(gate, { messages: [...messages] })).toBe(false)
-    // 行身份替换（remount 风险）：释放。
     expect(shouldReleaseProcessGroups(
       { messages },
       { messages: [{ role: 'user', content: 'again', timestamp: 2 }] },
     )).toBe(true)
-    // 纯尾部追加：不释放（React 只在列表尾 appendChild，已有行 memo bail）。
     expect(shouldReleaseProcessGroups(
       { messages },
       { messages: [...messages, { role: 'user', content: 'again', timestamp: 2 }] },
@@ -387,17 +371,13 @@ describe('ProcessGroupReleaseBoundary', () => {
     expect(shouldReleaseProcessGroups(undefined, gate)).toBe(true)
     expect(shouldReleaseProcessGroups(gate, undefined)).toBe(true)
     expect(shouldReleaseProcessGroups(undefined, undefined)).toBe(true)
-    // 终态场景都收敛到行序列比较：abort/error 未提交就清空流式行 → 序列变短，
-    // 释放；message_end 同身份转正 → 序列不变，不释放（见下方专项用例）。
     const streamingRow = { role: 'assistant', content: 'partial', timestamp: 9 } as AgentMessage
     expect(
       shouldReleaseProcessGroups({ messages: [...messages, streamingRow] }, { messages }),
     ).toBe(true)
-    // 流式行出现（尾部追加）：不释放——React 只在列表尾 append 流式行。
     expect(
       shouldReleaseProcessGroups({ messages }, { messages: [...messages, streamingRow] }),
     ).toBe(false)
-    // 纯流式帧：partial 每帧浅拷贝出新对象，行身份（timestamp）不变 → 跳过。
     expect(
       shouldReleaseProcessGroups(
         { messages: [...messages, streamingRow] },
@@ -411,38 +391,27 @@ describe('ProcessGroupReleaseBoundary', () => {
     const streamingRow: AgentMessage = { role: 'assistant', content: 'partial', timestamp: 9 }
     const tree = chatTurnTree({ streaming: true })
     const onReleased = vi.fn()
-    // The boundary is mounted on the frame AFTER the partial was dropped
-    // (props are the new gate); getSnapshotBeforeUpdate receives the previous
-    // one, which still carried the streaming row.
     const boundary = new ProcessGroupReleaseBoundary({
       messages: userRow,
       getReleaseRoot: () => asElement(tree.root),
       onReleased,
     })
 
-    // bug 现场：组持有 thinking，React 对渲染容器 removeChild 会抛 NotFoundError。
     expect(() => reactRemoveChild(tree.content, tree.thinking)).toThrow(/NotFoundError/)
 
-    // abort / error：流式行从序列尾部消失且没有同身份行提交进来，React 要
-    // 卸载这些节点，释放必须先于变更阶段。
     const snapshot = boundary.getSnapshotBeforeUpdate({ messages: [...userRow, streamingRow] })
 
     expect(tree.group.parentNode).toBeNull()
     expect(tree.content.children).toEqual([tree.thinking, tree.tool])
-    // 释放后 React 卸载流式行子树不再抛 removeChild 错误。
     expect(() => reactRemoveChild(tree.content, tree.thinking)).not.toThrow()
     expect(() => reactRemoveChild(tree.content, tree.tool)).not.toThrow()
 
-    // 重折叠请求随这次提交的 componentDidUpdate 同帧发出（无跨帧空档）。
     expect(onReleased).not.toHaveBeenCalled()
     boundary.componentDidUpdate({ messages: [...userRow, streamingRow] }, undefined, snapshot)
     expect(onReleased).toHaveBeenCalledTimes(1)
   })
 
   it('does not release when message_end commits the streaming row under the same identity', () => {
-    // message_end 把流式 partial upsert 进 messages：提交行与流式行渲染身份
-    // 相同（timestamp 一致），行序列不变 → 折叠组原地保留，零节点搬移、零
-    // 动画重启——这正是消除「思考结束刷一下」的结构性保证。
     const streamingRow = { role: 'assistant', content: 'partial', timestamp: 9 } as AgentMessage
     const committedRow = { ...streamingRow, content: 'final answer' }
     const tree = chatTurnTree({ streaming: true })
@@ -456,7 +425,6 @@ describe('ProcessGroupReleaseBoundary', () => {
     const snapshot = boundary.getSnapshotBeforeUpdate({ messages: [streamingRow] })
 
     expect(snapshot).toBe(false)
-    // 折叠组完好：节点没有经历交还/重折叠。
     expect(tree.group.parentNode).toBe(tree.content)
     expect(onReleased).not.toHaveBeenCalled()
     boundary.componentDidUpdate({ messages: [streamingRow] }, undefined, snapshot)
@@ -473,7 +441,6 @@ describe('ProcessGroupReleaseBoundary', () => {
       onReleased,
     })
 
-    // 流式 partial 每帧浅拷贝出新对象（readAgentSnapshot），行身份不变 → 跳过释放。
     boundary.getSnapshotBeforeUpdate({ messages: [{ ...streamingRow[0], content: 'partial (tick 2)' }] })
 
     expect(tree.group.parentNode).toBe(tree.content)
@@ -486,14 +453,11 @@ describe('ProcessGroupReleaseBoundary', () => {
     const tree = chatTurnTree({ streaming: true })
     const boundary = new ProcessGroupReleaseBoundary({ getReleaseRoot: () => asElement(tree.root), onReleased })
 
-    // 重折叠请求只在提交完成后（componentDidUpdate，同一 task）发出，且仅当
-    // 本次真的交还了节点。
     const snapshot = boundary.getSnapshotBeforeUpdate()
     expect(onReleased).not.toHaveBeenCalled()
     boundary.componentDidUpdate(undefined, undefined, snapshot)
     expect(onReleased).toHaveBeenCalledTimes(1)
 
-    // 已经释放过（例如输入框打字触发的后续 commit）就不再请求装饰。
     const secondSnapshot = boundary.getSnapshotBeforeUpdate()
     boundary.componentDidUpdate(undefined, undefined, secondSnapshot)
     expect(onReleased).toHaveBeenCalledTimes(1)

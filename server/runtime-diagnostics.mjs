@@ -1,8 +1,6 @@
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { logger } from './utils/logger.mjs'
 
-// --- Configuration (read once at module load, then frozen) ---
-// Diagnostics are on by default; an explicit falsy value turns collection off.
 const disabledValues = new Set(['0', 'false', 'off', 'no'])
 
 // Sampling interval must be > 0; thresholds may be 0 (warn on every window).
@@ -23,15 +21,10 @@ const MAX_PATH_KEYS = 200
 const MAX_SLOW_REQUESTS = 20
 const MAX_SNAPSHOT_PATHS = 20
 
-// --- State ---
 let histogram = null
 let sampleTimer = null
 let lastLagWarnAtMs = 0
 let requestSeq = 0
-// Cumulative count of settled streaming responses (SSE / NDJSON). This is NOT
-// the number of currently open streams — in-flight long-lived requests stay in
-// `inFlight` until they close, and the live socket/stream counts come from the
-// snapshot's `sockets` / `sse.globalStreams` fields.
 let streamingSettledCount = 0
 
 const eventLoopStats = {
@@ -47,11 +40,8 @@ const eventLoopStats = {
   lastSampleAt: null,
 }
 
-// In-flight requests: id → { method, path, startedAtMs }.
 const inFlight = new Map()
-// Aggregated per-normalized-path timings (bounded key count).
 const pathStats = new Map()
-// Recent slow (non-streaming) requests, newest last (ring buffer).
 const slowRequests = []
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -96,7 +86,6 @@ function sampleEventLoopLag() {
   histogram.reset()
 
   eventLoopStats.samples += 1
-  // lastMs mirrors the mean delay of the most recent sampling window.
   eventLoopStats.lastMs = meanMs
   eventLoopStats.minMs = minMs
   eventLoopStats.p50Ms = p50Ms
@@ -118,7 +107,6 @@ export function startRuntimeDiagnostics() {
   if (!diagnosticsEnabled || sampleTimer) return
   try {
     histogram = monitorEventLoopDelay({ resolution: EVENT_LOOP_RESOLUTION_MS })
-    // Older/newer Node builds differ on whether the histogram starts enabled.
     histogram.enable()
   } catch {
     histogram = null

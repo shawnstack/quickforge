@@ -1,23 +1,3 @@
-/**
- * Provider keys 前端内存缓存（消除发送消息路径上的 HTTP 往返）。
- *
- * pi 库 AgentInterface.sendMessage 在乐观上屏前 await providerKeys.get(provider)，
- * HttpStorageBackend 每次都发无缓存 GET /api/storage/provider-keys/key/:provider，
- * 服务端忙时往返被拉长到可感知。本模块维护 provider→key 的模块级内存缓存：
- * null 表示「已确认无 key」（服务端 miss 语义为 200 { value: null }）。
- *
- * 缓存必须是模块级单例：全局 AppStorage 会被多处 initializePiStorage 重建，
- * backend 实例字段会随替换丢失。
- *
- * 失效路径：set/delete/clear 写穿（backend 内）、备份导入（绕过 backend 直写
- * 服务端）、跨标签 BroadcastChannel('quickforge-sync') 'provider-keys-changed'
- * 广播（与 useCrossTabSync 共用频道，未知消息类型互相忽略）。
- *
- * BroadcastChannel 惰性建立（首次产生缓存项或广播时）而非 import 期：
- * Node 测试环境下未关闭的通道会挂住事件循环（建立时 unref 兜底），
- * 且缓存为空时不存在跨标签过期窗口。BroadcastChannel 不可用/监听器异常
- * 均静默降级（风格对齐 app-settings-cache）。
- */
 import { getCrossTabSyncSourceId } from '@/lib/cross-tab-events'
 
 const SYNC_CHANNEL_NAME = 'quickforge-sync'
@@ -29,7 +9,6 @@ type ProviderKeysSyncMessage = {
   timestamp: number
 }
 
-/** Node 的 BroadcastChannel 额外提供 unref（浏览器无此方法）。 */
 type UnrefableBroadcastChannel = BroadcastChannel & { unref?: () => void }
 
 const providerKeysCache = new Map<string, string | null>()
@@ -39,7 +18,6 @@ let syncChannel: UnrefableBroadcastChannel | null | undefined
 function handleSyncMessage(event: MessageEvent<ProviderKeysSyncMessage>) {
   try {
     const message = event.data
-    // 忽略本标签自己的广播（与 useCrossTabSync 同模式）
     if (!message || message.sourceTabId === getCrossTabSyncSourceId()) return
     if (message.type === PROVIDER_KEYS_CHANGED_MESSAGE) clearProviderKeysCache()
   } catch {

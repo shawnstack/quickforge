@@ -1,16 +1,3 @@
-/**
- * Composer draft lifecycle + input handlers for `ChatPanelHost`.
- *
- * Owns the composer's draft capture/flush rules, the side-chat input memory
- * mirror, the editor input/file-change handlers, the restored-draft apply path
- * and the initial draft restore. The three flags that gate draft capture
- * (`initialComposerStateReady`, `composerInteracted`, `composerClearedForSend`)
- * live here so every path agrees on when a draft is written or cleared.
- *
- * Factory (no React hooks): the host creates it once per panel effect, then
- * calls the returned functions from the surface hooks / decoration passes.
- */
-
 import type { ComposerDraft, MessageEditorElement } from '../chat-utils'
 import { emptyDraft, hasDraft } from '../chat-utils'
 import type { ComposerDraftContext } from '@/lib/composer-drafts'
@@ -49,7 +36,6 @@ export type ComposerInputDeps = {
   persistCurrentComposerDraft: (panel: HTMLElement, key?: string, context?: ComposerDraftContext) => void
   consumeRestoredDraft: (draftId: number) => void
   restoreDraftForSession: (panel: HTMLElement, draft: RestoredDraft, sessionId: string, key: string) => void
-  /** Capability chips owned by the capability-suggestion subsystem. */
   getSelectedCapabilities: () => SelectedCapability[]
   restoreSelectedCapabilities: (capabilities: SelectedCapability[]) => void
   syncTaskLauncher: () => void
@@ -120,15 +106,6 @@ export function createComposerInputWiring(deps: ComposerInputDeps) {
     }
   }
 
-  /**
-   * Cached `.qf-message-editor` lookup.
-   *
-   * `handleEditorInput` runs on every keystroke and used to resolve the editor
-   * node (and its `<textarea>`) with two `querySelector` calls per key. The node
-   * only changes when the surface re-mounts (session switch / agent swap), so
-   * the lookup is validated with `isConnected` and reused; the query re-runs
-   * only when the cached node was detached.
-   */
   let cachedEditor: MessageEditorElement | null = null
   const resolveEditor = () => {
     if (cachedEditor?.isConnected) return cachedEditor
@@ -143,8 +120,6 @@ export function createComposerInputWiring(deps: ComposerInputDeps) {
       updateSideChatInputMemory(value)
       return
     }
-    // Draft persistence needs the attachment/context/capability slots, not the
-    // textarea: the text arrives as the argument.
     const editor = resolveEditor()
     const attachments = editor?.attachments ? [...editor.attachments] : []
     const contextReferences = editor?.contextReferences ? [...editor.contextReferences] : []

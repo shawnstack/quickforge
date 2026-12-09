@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 
-// 只替换模型摘要调用与磁盘备份，保留真实的 details / 摘要解析实现。
 const control = { failNext: false }
 vi.mock('../../server/conversation-compaction.mjs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -60,13 +59,9 @@ describe('compaction message (plan B)', () => {
     expect(result.compacted).toBe(true)
     const next = session.agent.state.messages
     expect(next).toHaveLength(5)
-    // 压缩点 = 压缩发生那一刻的数组末尾，摘要消息就是最后一行：线以上的
-    // 全部历史（含本轮用户回合）并入摘要，之后的流式消息排在线下方。
     expect(isCompactSummaryMessage(next[4])).toBe(true)
     expect(next[4].details.quickforgeCompaction.kind).toBe('summary')
-    // 插入点之前的消息原样保留（纯追加，不是重建）。
     expect(next.slice(0, 4)).toEqual(messages)
-    // 派生下标 = 压缩消息下标 + 1。
     expect(session.contextCompaction.compactedUpToIndex).toBe(5)
     expect(session.contextCompaction.sourceMessageCount).toBe(5)
   })
@@ -83,10 +78,8 @@ describe('compaction message (plan B)', () => {
 
     expect(result.compacted).toBe(true)
     const next = session.agent.state.messages
-    // run 内压缩发生在工具链之后：线在链尾，而不是被抬到用户消息上方。
     expect(isCompactSummaryMessage(next[3])).toBe(true)
     expect(next[3]).toBe(result.messages.at(-1))
-    // 模型上下文 = 摘要 + 线后新消息；线以上不再重放。
     expect(buildAutoCompactLoopMessages(session, next)).toEqual([next[3]])
   })
 
@@ -117,7 +110,6 @@ describe('compaction message (plan B)', () => {
 
     const loop = buildAutoCompactLoopMessages(session, messages)
 
-    // 只剩「最后一条压缩消息 + 它之后的回答」。
     expect(loop).toHaveLength(2)
     expect(loop[0]).toBe(second)
     expect(lastCompactionMessageIndex(messages)).toBe(3)

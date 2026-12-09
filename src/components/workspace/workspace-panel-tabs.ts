@@ -57,8 +57,6 @@ export function panelTabLabel(tab: WorkspacePanelTab, projectName: string | unde
   if (tab.kind === 'document') return artifactFileName(tab.document?.path || '')
   if (tab.kind === 'reader') {
     const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
-    // 命令日志 tab 用「命令日志 · <命令摘要>」而不是日志文件名：日志名是
-    // 时间戳 + toolCallId，对用户没有辨识度。
     if (reader?.source === 'command-log') {
       return reader.label ? t('commandLogTabLabel', { command: reader.label }) : t('commandLogTabFallback')
     }

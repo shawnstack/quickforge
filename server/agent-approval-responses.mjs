@@ -1,7 +1,6 @@
 import { pendingApprovals } from './approval-store.mjs'
 import { pendingAsks } from './ask-store.mjs'
 
-
 /**
  * Approve a pending tool call, allowing it to execute.
  *
@@ -21,7 +20,6 @@ export function approveToolCall(sessionId, toolCallId) {
   return { approved: true, toolCallId }
 }
 
-
 /**
  * Reject a pending tool call, skipping its execution.
  */
@@ -37,7 +35,6 @@ export function rejectToolCall(sessionId, toolCallId) {
   return { rejected: true, toolCallId }
 }
 
-
 /**
  * Resolve a pending ask_user call with the user's answers (or a skip).
  * `answers` is an array aligned with the ask's questions:
@@ -48,7 +45,6 @@ export function rejectToolCall(sessionId, toolCallId) {
 export function answerAsk(sessionId, askId, { answers, skipped = false, remark } = {}) {
   const ask = pendingAsks.get(askId)
   if (!ask || ask.sessionId !== sessionId) {
-    // 与审批同理：两个窗口都能看到同一个 ask，先答的那个把它消费掉了。
     throw Object.assign(new Error('No pending ask for this session'), {
       statusCode: 404,
       errorCode: 'ASK_ALREADY_SETTLED',

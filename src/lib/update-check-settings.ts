@@ -6,9 +6,7 @@ export type UpdateCheckFrequency = 'startup' | 'daily' | 'weekly' | 'off'
 
 type UpdateCheckSettings = {
   frequency: UpdateCheckFrequency
-  /** ISO timestamp of the last successful background check. */
   lastCheckAt: string | null
-  /** A version the user explicitly dismissed via "Later"; re-alert only for a newer one. */
   ignoredVersion: string | null
 }
 

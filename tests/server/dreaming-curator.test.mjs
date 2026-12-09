@@ -63,9 +63,6 @@ describe('curator prompt contract', () => {
     expect(CURATOR_SYSTEM_PROMPT).toMatch(/Old but true is not stale/)
     expect(CURATOR_SYSTEM_PROMPT).toMatch(/When unsure, keep/)
     expect(CURATOR_SYSTEM_PROMPT).toMatch(/Rewrite that status line/i)
-    // The sweep must stay scoped to working memory — experiences are never
-    // archived for being old ("Never archive an experience just because it is
-    // old"), and the two rules must not drift apart silently.
     const sweep = CURATOR_SYSTEM_PROMPT.match(/working memory only, never to the experience library/i)
     expect(sweep).not.toBeNull()
   })

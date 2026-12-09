@@ -36,7 +36,6 @@ describe('memory layout migration', () => {
     expect(await readFile(path.join(directory, 'memory', 'notes', '一.md'), 'utf8')).toContain('正文')
     expect(await readFile(path.join(directory, 'memory', 'experiences', '经验.md'), 'utf8')).toContain('怎么做')
     expect(await readdir(path.join(directory, 'memory', 'snapshots'))).toEqual(['dream_1'])
-    // The old locations are gone, not duplicated.
     await expect(readFile(path.join(directory, 'MEMORY.md'), 'utf8')).rejects.toThrow()
     await expect(readdir(path.join(directory, 'working-memory'))).rejects.toThrow()
   })

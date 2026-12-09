@@ -84,9 +84,6 @@ describe('GET /api/skills?available=true', () => {
   })
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -103,7 +100,6 @@ describe('GET /api/skills?available=true', () => {
     const res = await getSkills('http://localhost/api/skills?available=true')
 
     expect(res.status).toBe(200)
-    // quickforge-api 是强制启用的：配置里没勾它，它也在这份「AI 实际能用」的清单里。
     expect(res.body).toEqual({ available: true, skills: [expect.objectContaining({ name: 'skill-creator' }), expect.objectContaining({ name: 'quickforge-api' })] })
     expect(res.body.skills.map((skill) => skill.name)).toEqual(['skill-creator', 'quickforge-api'])
     expect(res.body.skills.every((skill) => !('instructions' in skill))).toBe(true)
@@ -116,8 +112,6 @@ describe('GET /api/skills?available=true', () => {
     expect(res.body.available).toBe(true)
     const names = res.body.skills.map((skill) => skill.name)
     expect(names).toEqual(expect.arrayContaining(['skill-creator', 'proj-skill', 'demo-plugin-skill']))
-    // Bundled plugins (documents/presentations/spreadsheets) also contribute
-    // project-scope skills for any workspace, so assert dedup instead of count.
     expect(new Set(names).size).toBe(names.length)
     expect(res.body.skills.every((skill) => !('instructions' in skill))).toBe(true)
     expect(res.body.skills.find((skill) => skill.name === 'demo-plugin-skill')).toMatchObject({
@@ -145,10 +139,6 @@ describe('GET /api/skills?available=true', () => {
     expect(project.body.selectedSkills).toEqual(['proj-skill'])
   })
 
-  // 强制启用的 skill 在设置页的技能列表里不出现：没有行、没有开关、也不计入「内置」分组。
-  // 同一个名字在 available=true（输入框「/」菜单、AI 实际能用）里照常出现——两条接口
-  // 的分工就是这个用例要钉的东西。
-  // 判据：把路由里的 withoutRequiredSkills 去掉，前两条断言必须变红。
   it('hides the required skill from the settings list but keeps it in the available list', async () => {
     const settings = await getSkills('http://localhost/api/skills?scope=global')
     const settingsNames = settings.body.skills.map((skill) => skill.name)
@@ -160,7 +150,6 @@ describe('GET /api/skills?available=true', () => {
     expect(available.body.skills.map((skill) => skill.name)).toContain('quickforge-api')
   })
 
-  // 用户级目录放了同名 skill 时，强制并入的是用户那份（覆盖规则不变），不是内置副本。
   it('still honours a user override of the required skill', async () => {
     const userDir = path.join(process.env.QUICKFORGE_DATA_DIR, 'skills', 'quickforge-api')
     await writeSkill(userDir, 'quickforge-api', 'User override for the required skill.')

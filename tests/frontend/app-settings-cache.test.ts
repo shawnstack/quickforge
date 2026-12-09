@@ -6,8 +6,6 @@ vi.mock('@/lib/backend-url', () => ({
   getDirectBackendBaseUrl: () => backendUrlState.direct,
 }))
 
-// --- Minimal fake IndexedDB (shared shape with indexeddb-cache.test.ts) ---
-
 class FakeIDBRequest<T = unknown> {
   onsuccess: ((event: unknown) => void) | null = null
   onerror: ((event: unknown) => void) | null = null
@@ -114,7 +112,6 @@ class FakeFactory {
       if (!db) {
         db = new FakeDatabase()
         this.dbs.set(name, db)
-        // Real IndexedDB exposes request.result during onupgradeneeded.
         request.result = db
         request.onupgradeneeded?.({})
       }
@@ -162,7 +159,6 @@ describe('app-settings-cache', () => {
     expect(typeof wrapper.value.savedAt).toBe('number')
 
     await expect(mod.readAppSettingSnapshotValue('server-a', 'language')).resolves.toBe('zh')
-    // 快照按 serverKey 隔离：其他服务器视为 miss。
     await expect(mod.readAppSettingSnapshotValue('server-b', 'language')).resolves.toBeNull()
   })
 
@@ -171,7 +167,6 @@ describe('app-settings-cache', () => {
     vi.stubGlobal('indexedDB', factory)
     const mod = await importAppSettingsCacheModule()
 
-    // Healthy write first so the DB and store exist.
     await mod.writeAppSettingSnapshotValue('server-a', 'language', 'zh')
     await mod.writeAppSettingSnapshotValue('server-a', 'agent-access-mode', { mode: 'yolo' })
     await expect(mod.readAppSettingSnapshotValue('server-a', 'agent-access-mode')).resolves.toBeNull()
@@ -184,7 +179,6 @@ describe('app-settings-cache', () => {
     vi.stubGlobal('indexedDB', factory)
     const mod = await importAppSettingsCacheModule()
 
-    // Healthy write first so the DB and store exist.
     await mod.writeAppSettingSnapshotValue('server-a', 'appearance-settings', { theme: 'dark' })
     const store = storeOf(factory)!
 
@@ -201,7 +195,6 @@ describe('app-settings-cache', () => {
     vi.stubGlobal('indexedDB', factory)
     const mod = await importAppSettingsCacheModule()
 
-    // Healthy write first so the DB and store exist.
     await mod.writeAppSettingSnapshotValue('server-a', 'appearance-settings', { theme: 'dark' })
     const oversized = { theme: 'dark', pad: 'x'.repeat(mod.APP_SETTING_SNAPSHOT_MAX_VALUE_BYTES) }
     await mod.writeAppSettingSnapshotValue('server-a', 'appearance-settings', oversized)
@@ -212,7 +205,6 @@ describe('app-settings-cache', () => {
   })
 
   it('is a silent no-op when IndexedDB is unavailable', async () => {
-    // node 环境默认无 indexedDB 全局。
     const mod = await importAppSettingsCacheModule()
 
     await expect(mod.readAppSettingSnapshotValue('server-a', 'language')).resolves.toBeNull()

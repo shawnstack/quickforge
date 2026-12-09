@@ -1,11 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { getSqliteStorage, runSharedSqliteQuickCheck } from './database.mjs'
 
-// F10 share storage: `share_sessions` (strictly mapped columns + `extra_json`
-// for opaque/unknown fields) and `share_tokens` (independent token table with
-// UNIQUE(share_id, token_hash) and a ≤50 cap enforced at write time). The
-// snapshot digest algorithm is shared with the JSON cutover side so a JSON
-// import and its SQLite copy always hash identically.
 export const MAX_SHARE_TOKENS = 50
 export const SHARE_ID_PREFIX = 'qfs_'
 export const SHARE_ID_PATTERN = /^qfs_[A-Za-z0-9_-]{16,80}$/
@@ -18,8 +13,6 @@ const SHARE_COLUMNS = `
   revision, deleted_at, extra_json
 `
 
-// Fields modeled as columns; anything else on the JSON record is preserved
-// verbatim in `extra_json` and restored on read/export (opaque roundtrip).
 const KNOWN_FIELDS = new Set([
   'id', 'sessionId', 'permission', 'titleSnapshot', 'scope', 'projectId',
   'passwordHash', 'passwordSalt', 'passwordVersion', 'authVersion',
@@ -121,8 +114,6 @@ export function normalizeShareRecord(input) {
   const createdAt = nonEmptyString(input.createdAt, 'createdAt')
   const updatedAt = nonEmptyString(input.updatedAt, 'updatedAt')
 
-  // `tokens` is authoritative when present; otherwise legacy single-token
-  // fields (tokenHash/tokenIssuedAt/tokenExpiresAt) are folded into one entry.
   let tokens
   if (input.tokens !== undefined) {
     if (!Array.isArray(input.tokens)) throw invalid('Share tokens must be an array')
@@ -145,10 +136,6 @@ export function normalizeShareRecord(input) {
     if (!Number.isInteger(tokenAuthVersion) || tokenAuthVersion < 1) throw invalid('Share token authVersion must be a positive integer')
     return {
       tokenHash,
-      // Deterministic sentinel for records that omit issuedAt: the tokens table
-      // column is NOT NULL, so stored rows always carry a value. Normalizing the
-      // JSON-side representation to the same sentinel keeps cutover and
-      // backup/restore digests stable for legacy v1 imports.
       issuedAt: optionalTimestamp(entry.issuedAt, 'token issuedAt') ?? '1970-01-01T00:00:00.000Z',
       expiresAt: optionalTimestamp(entry.expiresAt, 'token expiresAt'),
       authVersion: tokenAuthVersion,
@@ -410,9 +397,6 @@ export function createShareRepository(storageHandle, { now = () => new Date().to
       const current = sessionRows.find((row) => row.superseded_at === null) || sessionRows[0]
       const targetId = current ? current.share_id : (input.id ?? null)
 
-      // Supersede every other share record for the same session in this same
-      // transaction (their tokens are physically cleared; later records are
-      // revoked too).
       for (const row of sessionRows) {
         if (row.share_id === targetId) continue
         const stale = attachTokens([mapShareRow(row)], tokenRowsFor(database, [row.share_id]))[0]
@@ -711,9 +695,6 @@ export function createShareRepository(storageHandle, { now = () => new Date().to
 
   function verifyIntegrity({ quickCheck = false, forceQuickCheck = false } = {}) {
     if (quickCheck) {
-      // Shared quick_check gate (process cache + marker cadence) — see
-      // runSharedSqliteQuickCheck in database.mjs; `forceQuickCheck` is the
-      // manual-maintenance escape hatch that always runs a real scan.
       runSharedSqliteQuickCheck(storage, { force: forceQuickCheck === true })
     }
     const rows = storage.prepare(`SELECT ${SHARE_COLUMNS} FROM share_sessions`).all()

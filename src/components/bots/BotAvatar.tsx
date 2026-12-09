@@ -15,7 +15,6 @@ export function BotAvatar({
   className,
 }: {
   size?: number
-  /** 每次 +1 播一次「眨个眼 + 弹一下」；0 表示还没点过。 */
   popKey?: number
   className?: string
 }) {

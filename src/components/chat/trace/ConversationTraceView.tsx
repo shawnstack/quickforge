@@ -25,18 +25,6 @@ import { cn } from '@/lib/utils'
 
 import './conversation-trace.css'
 
-/**
- * Conversation trace view.
- *
- * Renders the projection from `@/lib/conversation-trace` — the same data the
- * chat surface already has, folded by turn. It is a read-only view of one
- * session: no extra persistence, no network, no mutation of `agent.state`.
- *
- * Layout follows `WorkflowRunDetailContent`'s timeline contract: DOM + percent
- * positioning, never a fixed-`viewBox` SVG (that scales the font down with the
- * panel width).
- */
-
 export type TraceAgentLike = {
   state: {
     messages: AgentMessage[]
@@ -47,7 +35,6 @@ export type TraceAgentLike = {
 
 export type ConversationTraceViewProps = {
   agent: TraceAgentLike | null
-  /** Switch back to the chat view (used by the inspector's "locate in chat" action). */
   onOpenChat?: () => void
   className?: string
 }
@@ -94,7 +81,6 @@ function pendingIds(agent: TraceAgentLike | null): ReadonlySet<string> {
 
 type Selection = { start: number; end: number }
 
-/** Stable identity for "no session yet" (an inline [] would re-run the projection every render). */
 const EMPTY_MESSAGES: AgentMessage[] = []
 
 export function ConversationTraceView({
@@ -103,19 +89,13 @@ export function ConversationTraceView({
   className,
 }: ConversationTraceViewProps) {
   const revision = useAgentRevision(agent)
-  // A fresh Set per revision: the agent mutates `state.pendingToolCalls` in place,
-  // so identity has to come from the revision counter for downstream memos.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- revision is the trigger
   const pending = useMemo(() => new Set(pendingIds(agent)), [agent, revision])
   const clock = useLiveClock(pending.size > 0)
 
-  // `agent?.state.messages ?? EMPTY` would be a fresh array per render and defeat the
-  // memo; the agent's own array reference is stable between commits.
   const messages = agent?.state.messages
   const model = useMemo(
     () => buildConversationTrace(messages ?? EMPTY_MESSAGES, { pendingToolCalls: pending, now: clock }),
-    // `pending` re-derives per revision (see above) and `clock` ticks only while a
-    // tool is running, so both in-place `agent.state` updates are covered here.
     [messages, pending, clock],
   )
 
@@ -210,9 +190,6 @@ export function ConversationTraceView({
     setCollapsedSteps(new Set(model.turns.flatMap((turn) => turn.steps.map((step) => step.id))))
   }
 
-  // Empty only when the session recorded no model request at all. A text-only
-  // exchange still lists its USER/ASSISTANT rows — the request, model and token
-  // counts are exactly what the trace is for.
   const empty = model.turns.every((turn) => turn.steps.length === 0)
 
   return (
@@ -614,7 +591,6 @@ function TraceRowButton({
   selected: boolean
   dimmed: boolean
   inline?: boolean
-  /** Wall clock for in-flight durations; passed in so the row stays pure. */
   now: number
   onSelect: () => void
 }) {
@@ -686,10 +662,6 @@ function TraceRowButton({
     </button>
   )
 }
-
-/* -------------------------------------------------------------------------- */
-/* Inspector                                                                  */
-/* -------------------------------------------------------------------------- */
 
 type InspectorTab = 'summary' | 'args' | 'result' | 'timing' | 'output' | 'usage' | 'raw'
 

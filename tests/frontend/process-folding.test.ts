@@ -77,17 +77,12 @@ describe('process streaming updates', () => {
   })
 
   it('skips already-grouped non-live turns when their fingerprint still matches', () => {
-    // 第一个参数在调用点是该 turn 的 isActiveTurn；canShortCircuit 由调用点以
-    // `!isActiveTurn` 传入。同一条 skip 快路径既覆盖流式中的历史 turn，
-    // 也覆盖非流式（静态）装饰下的已完成 turn：指纹命中即内容未变。
     expect(processTurnUpdateMode(false, true, true, true)).toBe('skip')
   })
 
   it('fully rebuilds when the fingerprint no longer matches or no group survives', () => {
     expect(processTurnUpdateMode(false, true, true, false)).toBe('full')
     expect(processTurnUpdateMode(false, true, false, true)).toBe('full')
-    // 函数级保守默认：调用方未提供短路标记时仍走全量重建
-    // （新语义下 canShortCircuit = !isActiveTurn，调用点不再产生该输入）。
     expect(processTurnUpdateMode(false, false, true, true)).toBe('full')
   })
 
@@ -131,7 +126,6 @@ describe('process streaming updates', () => {
   })
 
   it('defaults the top-level process group from the agent streaming state', () => {
-    // 旧语义：只有正在流式的回合默认展开，历史回合默认收起。
     expect(processGroupDefaultExpanded(true)).toBe(true)
     expect(processGroupDefaultExpanded(false)).toBe(false)
   })
@@ -258,8 +252,6 @@ describe('process folding order', () => {
   })
 
   it('recognizes a chevron that is the svg itself (React ThinkingBlock header children)', () => {
-    // React header 的子级就是 [svg(ChevronRight), span]：svg 本体不是 HTMLElement，
-    // 也 querySelector 不到自身，必须由 selfSvg 分支识别（否则接管永远提前 return）。
     expect(processThinkingChildIndexes([
       { selfSvg: true },
       { markedLabel: true },
@@ -295,10 +287,6 @@ describe('process folding order', () => {
   })
 
   it('keeps markdown rendered inside a thinking block out of the foldable timeline', () => {
-    // 回归护栏：运行中点击「思考过程」会展开思考块并在其内部渲染 MarkdownBlock。
-    // 若该节点被折叠收集搬进过程组 step，父链变化会翻转它的顶层判定，于是它每帧
-    // 在「折叠项 / 终答 markdown」之间互翻，整组每帧全量重建并搬动全部节点（页面
-    // 一直重刷/闪烁）。嵌套 detail 必须从收集阶段就排除。
     const thinkingBlock = { tagName: 'THINKING-BLOCK', closest: () => null }
     const nested = {
       closest: () => null,
@@ -308,13 +296,10 @@ describe('process folding order', () => {
 
     expect(isFoldableProcessTimelineNode(nested, true)).toBe(false)
     expect(isFoldableProcessTimelineNode(topLevel, true)).toBe(true)
-    // 既不是本 assistant 渲染的、也没有折叠追踪记录的节点本就不收集。
     expect(isFoldableProcessTimelineNode(topLevel, false)).toBe(false)
   })
 
   it('still collects folded nodes whose parents are process group scaffolding', () => {
-    // 已在过程组内的节点父链上没有 detail 祖先，仍是顶层 detail：增量追加与指纹
-    // 短路依赖它们持续参与收集，改用「位于过程组内即非顶层」会让每帧全量重建。
     const grouped = {
       closest: () => null,
       parentElement: { closest: () => null },
@@ -383,22 +368,16 @@ describe('nested process stage groups', () => {
         classList: { contains: (name: string) => name === `qf-${kind}` },
       } as unknown as HTMLElement,
     }))
-    // 纯思考段：没有工具行可聚合，不包 stage 头。
     expect(processSectionNeedsStage(fragmentOf('thinking-block', 'thinking-block'))).toBe(false)
-    // 段内出现任何工具行（含不可分组的 subagent / 生图卡）就需要 stage 头。
     expect(processSectionNeedsStage(fragmentOf('thinking-block', 'tool-message'))).toBe(true)
     expect(processSectionNeedsStage(fragmentOf('tool-message'))).toBe(true)
     expect(processSectionNeedsStage([])).toBe(false)
   })
 
   it('expands inner stages by default unconditionally, while manual/saved state still wins', () => {
-    // 固化语义：stage 默认展开恒定，与任何设置/存储值无关。
     expect(PROCESS_STAGE_DEFAULT_EXPANDED).toBe(true)
-    // 无 saved state 且非增量 key 命中 → 取默认值（展开），每条工具调用直接可见。
     expect(resolveProcessExpandedState(undefined, false, true, PROCESS_STAGE_DEFAULT_EXPANDED)).toBe(true)
-    // 增量 key 命中（同一 stage 追加工具行）保留当前开合：手动收起不被弹回。
     expect(resolveProcessExpandedState(undefined, true, false, PROCESS_STAGE_DEFAULT_EXPANDED)).toBe(false)
-    // saved state（用户手动开合记忆）优先于默认值：手动收起保持收起、手动展开保持展开。
     expect(resolveProcessExpandedState(false, false, true, PROCESS_STAGE_DEFAULT_EXPANDED)).toBe(false)
     expect(resolveProcessExpandedState(true, false, false, PROCESS_STAGE_DEFAULT_EXPANDED)).toBe(true)
   })
@@ -473,15 +452,12 @@ function fingerprintAssistant(nodes: Array<{ tagName: string; className?: string
 describe('process turn fingerprint (folded structure only)', () => {
   it('ignores the final answer markdown so its first appearance cannot trigger a full rebuild', () => {
     const streaming = fingerprintAssistant([{ tagName: 'THINKING-BLOCK' }])
-    // 思考过程结束、正文开始输出：时间线末尾多出终答 markdown。
     const withFinalAnswer = fingerprintAssistant([
       { tagName: 'THINKING-BLOCK' },
       { tagName: 'DIV', className: 'qf-markdown-block' },
     ])
 
     expect(processTurnFingerprint(streaming.assistants)).toBe('1|0:thinking-block')
-    // 不排除终答 markdown 时它被算进指纹 → 判定为结构变化 → 整组 full 重建（思考结束
-    // 瞬间「页面重新刷一下」的来源之一）。
     expect(processTurnFingerprint(withFinalAnswer.assistants)).toBe('1|0:thinking-block|0:markdown-block')
     expect(processTurnFingerprint(withFinalAnswer.assistants, withFinalAnswer.elements[1])).toBe('1|0:thinking-block')
   })
@@ -494,7 +470,6 @@ describe('process turn fingerprint (folded structure only)', () => {
       { tagName: 'DIV', className: 'qf-markdown-block' },
     ])
 
-    // 中间 markdown 是可折叠过程段：即使排除了末尾终答 markdown，它仍在指纹里。
     expect(processTurnFingerprint(withStage.assistants, withStage.elements[3])).toBe(
       '1|0:thinking-block|0:markdown-block|0:tool-message:call-1',
     )

@@ -22,11 +22,6 @@ export type TodoWriteMessage = {
 
 const TODO_WRITE_STATUSES = new Set<TodoWriteStatus>(['pending', 'in_progress', 'completed'])
 
-/**
- * Shared i18n key per status. The map itself lives in `src/lib/todo-status.ts`
- * so the composer capsule, the pinned summary and the history card cannot drift
- * apart; this re-export keeps the existing module surface intact.
- */
 export { TODO_STATUS_LABEL_KEY as TODO_WRITE_STATUS_LABEL_KEY } from '@/lib/todo-status'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -115,9 +110,7 @@ export function shouldRetireTodoSummary({
   idle,
 }: {
   todos: readonly TodoWriteItem[]
-  /** Agent is not streaming right now (historical sessions included). */
   idle: boolean
 }): boolean {
   return idle && isFinalTodoSnapshot(todos)
 }
-

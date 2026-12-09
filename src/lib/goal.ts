@@ -1,12 +1,3 @@
-/**
- * Goal mode state — the shared contract between the server session
- * snapshot/SSE frames and the frontend goal card.
- *
- * The server is authoritative. Every field is validated defensively because
- * the client must tolerate older servers that omit optional fields, and must
- * never crash the chat panel on a malformed goal payload.
- */
-
 export type GoalStatus =
   | 'planning'
   | 'awaiting_confirmation'
@@ -24,11 +15,8 @@ export type GoalStatus =
 
 export type GoalCriterionStatus = 'pending' | 'passed' | 'failed' | 'needs_review'
 
-/** Goal v2 durable phase. */
 export type GoalPhase = 'active' | 'paused' | 'blocked' | 'complete'
-/** Goal v2 process-local continuation authority. */
 export type GoalActivation = 'armed' | 'disarmed'
-/** Goal v2 derived run state (never persisted). */
 export type GoalRuntime = 'idle' | 'planning' | 'executing' | 'verifying' | 'waiting_approval' | 'waiting_input' | 'pausing'
 
 export type GoalBlocker = {
@@ -55,13 +43,9 @@ export type GoalCriterion = {
 export type GoalEvidence = {
   id: string
   description: string
-  /** Tool-result evidence: the tool call that produced it. */
   toolCallId?: string
-  /** Trusted tool name the server attached to tool-result evidence. */
   toolName?: string
-  /** Evidence origin reported by the server (e.g. `tool` / `human`). */
   source?: string
-  /** ISO timestamp of the explicit human acceptance this evidence records. */
   acceptedAt?: string
 }
 
@@ -93,17 +77,13 @@ export type GoalState = {
   objective: string
   attachments?: GoalAttachment[]
   status: GoalStatus
-  /** Goal v2 durable phase. Present when the server uses the v2 engine. */
   phase?: GoalPhase
-  /** Goal v2 process-local continuation authority. */
   activation?: GoalActivation
-  /** Goal v2 derived run state. */
   runtime?: GoalRuntime
   plan?: GoalPlan | null
   maxRounds?: number
   roundsStarted?: number
   blockerInfo?: GoalBlocker
-  /** Server-owned plan consent; optional only for legacy callers/payloads. */
   planConfirmed?: boolean
   criteria: GoalCriterion[]
   scope: string[]
@@ -112,25 +92,14 @@ export type GoalState = {
   usage: GoalUsage
   evidence: GoalEvidence[]
   blocker?: string
-  /** Human-readable explanation of the blocker (e.g. budget exhaustion). */
   blockerHint?: string
-  /** ISO timestamp set once when the user explicitly accepts the result. */
   humanAcceptedAt?: string
-  /** Criteria the user explicitly accepted, each backed by human evidence. */
   acceptedCriterionIds?: string[]
   updatedAt: string
 }
 
-/**
- * POST /api/agents/:id/goal actions.
- *
- * `accept` is the explicit human sign-off for a `needs_review` goal: the server
- * records `human` evidence for criteria the user confirms without machine
- * verification. `resume` from `needs_review` only continues execution.
- */
 export type GoalAction = 'pause' | 'resume' | 'extend_resume' | 'cancel' | 'revise' | 'accept'
 
-/** Identity and revision captured by the explicit budget confirmation. */
 export type GoalActionOptions = { goalId: string; expectedRevision: number; signal?: AbortSignal }
 
 /**
@@ -308,7 +277,6 @@ export function normalizeGoalState(raw: unknown): (GoalState & { planConfirmed: 
     ...(maxRounds ? { maxRounds } : {}),
     ...(roundsStarted ? { roundsStarted } : {}),
     ...(blockerInfo ? { blockerInfo } : {}),
-    // Match server legacy restoration, never infer consent from an action click.
     planConfirmed: raw.status === 'planning' || raw.status === 'awaiting_confirmation'
       ? false
       : typeof raw.planConfirmed === 'boolean' ? raw.planConfirmed : finiteNumber(usage.iterations) > 0,
@@ -343,11 +311,7 @@ export function normalizeGoalState(raw: unknown): (GoalState & { planConfirmed: 
   }
 }
 
-// --- Status semantics shared by the card and its tests ---------------------
-
 const TERMINAL_STATUSES = new Set<GoalStatus>(['completed', 'failed', 'cancelled'])
-// Planning shows a static checklist: the list itself does not spin — only
-// busy states (running, verifying, waiting, pausing) animate their icon.
 const SPINNING_STATUSES = new Set<GoalStatus>([
   'running',
   'verifying',

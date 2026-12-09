@@ -398,10 +398,6 @@ export function convertEventToUpdates(event, state = {}) {
     })
   }
 
-  // ACP 的 `UsageUpdate` 要 `used`（当前上下文 token）与 `size`（窗口大小），两个
-  // 都必填且为非负整数。QuickForge 的 contextUsage 用 `inputTokens` /
-  // `contextWindow` 表达同一件事；没有上报值时不推送，否则等于告诉客户端
-  // 「上下文是空的」。
   const usageForAcp = event.contextUsage
   const usedTokens = Math.max(0, Math.round(Number(usageForAcp?.inputTokens) || 0))
   const windowSize = Math.max(0, Math.round(Number(usageForAcp?.contextWindow) || 0))
@@ -498,8 +494,6 @@ async function resolveInitialModel() {
 // 'off' otherwise. There is no "default thinking level" setting any more.
 async function resolveInitialThinkingLevel(model) {
   const settings = await readStore('settings').catch(() => ({}))
-  // The value may arrive already decoded or as raw JSON text, depending on the
-  // storage backend; accept both.
   const raw = settings?.['active-thinking-level']
   const saved = isThinkingLevel(raw) ? raw : parseStoredJson(raw)
   if (model?.reasoning !== true) return 'off'

@@ -31,9 +31,7 @@ export function SessionDisplayControls({
   hasMore: boolean
   loading: boolean
   onShowMore: () => void
-  /** 与会话行一致：收起态居中、展开态 px-2。 */
   sidebarOpen?: boolean
-  /** 项目分区的会话行有 pl-8 缩进，按钮需跟随，否则左边缘比会话标题更靠左。 */
   indent?: boolean
 }) {
   const canShowMore = visibleCount < loadedCount || hasMore

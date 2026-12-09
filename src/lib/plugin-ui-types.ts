@@ -1,7 +1,3 @@
-// Types shared by the plugin UI client, the slot renderer and the plugins page.
-// Kept dependency-free so both the client store and presentational components
-// can import it without pulling anything else in.
-
 export type PluginUiNodeType =
   | 'button'
   | 'icon-button'
@@ -87,5 +83,4 @@ export type PluginUiToast = {
   message: string
 }
 
-/** Slot props are the only host data a plugin contribution can read. */
 export type PluginUiSlotProps = Record<string, unknown>

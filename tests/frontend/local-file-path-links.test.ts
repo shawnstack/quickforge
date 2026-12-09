@@ -3,13 +3,10 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// t 只影响按钮 aria-label 文案，这里桩掉保持用例纯净。
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
 
-// 图标 URL 来自 svg 资产模块；桩成确定性前缀，避免加载资产、
-// 同时验证链接把完整路径传给 fileIconUrl 并落到 img.src。
 vi.mock('@/components/workspace/file-icon-assets', () => ({
   fileIconUrl: (path: string) => `mock-file-icon:${path}`,
 }))
@@ -49,8 +46,6 @@ const onOpenLocalFilePath = vi.fn()
 
 describe('splitLocalFilePaths 全局正则状态不跨调用污染', () => {
   it('长路径命中后的短文本仍然被链接化（lastIndex 残留回归）', () => {
-    // 第一个文本含超长路径：若 test 命中后 lastIndex 未归零，
-    // 下一次调用从残留偏移开始扫描会整段漏判。
     expect(linkedPaths('已写入 D:\\workspace\\quickforge\\docs\\architecture\\patch-release-runbook.zh-CN.md 请审阅')).toEqual([
       'D:\\workspace\\quickforge\\docs\\architecture\\patch-release-runbook.zh-CN.md',
     ])
@@ -63,7 +58,6 @@ describe('splitLocalFilePaths 全局正则状态不跨调用污染', () => {
 
   it('多次调用依次处理多段文本不漏匹配', () => {
     for (let round = 0; round < 5; round += 1) {
-      // 交替「长路径在前 / 短路径在前」，暴露任何顺序下的残留偏移问题。
       const longFirst = round % 2 === 0
       const first = longFirst
         ? '报告在 /Users/dev/projects/quickforge/artifacts/reports/regression/full-suite.html 请查收'
@@ -158,9 +152,7 @@ describe('splitLocalFilePaths 路径后紧贴正文的截断', () => {
   })
 
   it('相对路径扩展名后紧贴英文的行为：短词并入扩展名（歧义取舍），长串不匹配', () => {
-    // `and` ≤8 位字母，与真实扩展名无法区分，按现状整体并入（tsxand 视作扩展名）。
     expect(linkedPaths('见 src/lib/foo.tsxand more 说明')).toEqual(['src/lib/foo.tsxand'])
-    // 超过 8 位时负向前瞻让整体匹配失败，不再截半吞字。
     expect(linkedPaths('再看 src/lib/bar.tsxabcdefghij more 说明')).toEqual([])
   })
 
@@ -226,7 +218,6 @@ describe('LocalFilePathText 渲染', () => {
     expect(img.getAttribute('alt')).toBe('')
     expect(img.getAttribute('draggable')).toBe('false')
     expect(img.getAttribute('aria-hidden')).toBe('true')
-    // The label is the basename; the full path lives in title/aria-label.
     expect(button.textContent).toBe('patch-release-runbook.zh-CN.md')
   })
 
@@ -239,8 +230,6 @@ describe('LocalFilePathText 渲染', () => {
   })
 
   it('dispatches the opener with the full path and stops the click from bubbling', () => {
-    // A React parent handler stands in for the message bubble's own click
-    // handlers: `stopPropagation` must keep the link press away from them.
     const parentClick = vi.fn()
     act(() => {
       root.render(createElement(
@@ -260,7 +249,6 @@ describe('LocalFilePathText 渲染', () => {
   it('renders plain text when the surface has no file opener', () => {
     render('入口在 src/App.tsx 与 D:\\repo\\a.ts', null)
 
-    // No dead buttons in read-only/shared views.
     expect(links()).toHaveLength(0)
     expect(container.textContent).toBe('入口在 src/App.tsx 与 D:\\repo\\a.ts')
   })

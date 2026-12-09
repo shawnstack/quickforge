@@ -7,7 +7,6 @@ const reactStub = vi.hoisted(() => ({
   refs: [] as Array<{ current: unknown }>,
   memos: [] as Array<{ deps?: unknown[]; value: unknown }>,
   effects: [] as Array<{ deps?: unknown[]; cleanup?: () => void }>,
-  // zustand useStore（useSyncExternalStore）按 cursor 槽位持有退订函数
   subscriptions: [] as Array<(() => void) | undefined>,
 }))
 
@@ -21,11 +20,6 @@ function sameDeps(previous: unknown[] | undefined, next: unknown[] | undefined) 
   return previous.every((value, index) => Object.is(value, next[index]))
 }
 
-// 与真实 React 对齐的最小测试桩：deps 不变时 effect/useMemo 不重跑，
-// useCallback 每次渲染返回新函数（真实场景中 sessions 数组身份变化即如此）。
-// 状态已迁入 zustand store，故额外提供 zustand useStore 所需的
-// useSyncExternalStore/useDebugValue 及 default 导出（esm/react.mjs 经
-// `import React from 'react'` 调用 React.* hooks）。
 vi.mock('react', () => {
   const stub = {
     useCallback<T>(callback: T) {
@@ -175,13 +169,11 @@ describe('useVisibleRuntimeStatuses', () => {
     await flushMicrotasks()
     expect(serverAgentMocks.fetchActiveAgentStatuses).toHaveBeenCalledTimes(1)
 
-    // 同一批 id、新的 sessions 数组身份（分页刷新会重建数组）——不得重复请求
     renderHook([session('session-1'), session('session-2')])
     windowEnv.runTimers()
     await flushMicrotasks()
     expect(serverAgentMocks.fetchActiveAgentStatuses).toHaveBeenCalledTimes(1)
 
-    // 对照组：id 集合变化时必须重新刷新
     renderHook([session('session-1'), session('session-2'), session('session-3')])
     windowEnv.runTimers()
     await flushMicrotasks()
@@ -230,7 +222,6 @@ describe('useVisibleRuntimeStatuses refresh ordering', () => {
     await flushMicrotasks()
     expect(useRuntimeStatusesStore.getState().statuses['session-b'], 'newer refresh should apply').toBe('running')
 
-    // 旧的那次刷新只见过 session-a，回来时不能把 session-b 的状态整块抹掉。
     older.resolve([])
     await flushMicrotasks()
     expect(useRuntimeStatusesStore.getState().statuses['session-b'], 'stale refresh must not drop the newer session status').toBe('running')

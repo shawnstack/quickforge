@@ -6,14 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MessageList } from '../../src/components/chat/surface/MessageList'
 import type { AgentMessage } from '../../src/components/chat/surface/ChatTypes'
 
-/**
- * The persist-degraded warning used to be prepended into `.qf-message-list` by a
- * command-mutating decoration (`syncPersistDegradedNotice`), which found-or-created
- * its own node on every pass and had to keep the text in sync by hand. React
- * renders it now, so these cases pin the two things that decoration was
- * responsible for: it is the list's **first** child (CSS + reading order), and it
- * disappears the moment the flag clears.
- */
 const userMessage: AgentMessage = { role: 'user', content: 'hi', timestamp: 1 }
 
 describe('persist-degraded notice', () => {
@@ -54,10 +46,7 @@ describe('persist-degraded notice', () => {
     const notice = container.querySelector('.quickforge-persist-degraded-notice')
     expect(notice).not.toBeNull()
     expect(notice!.getAttribute('role')).toBe('alert')
-    // First child matters: the CSS positions it above the conversation and the
-    // decoration this replaced prepended it.
     expect(list().firstElementChild).toBe(notice)
-    // Message rows must still be present below it.
     expect(container.querySelectorAll('.qf-user-message, .qf-message-row').length).toBeGreaterThan(0)
   })
 

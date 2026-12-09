@@ -48,29 +48,16 @@ import {
 } from '../panel-decoration/todo-write-summary'
 import { buildGoalControlStripView } from '../panel-decoration/goal-control-strip'
 
-/**
- * Chat surface for one `Agent` session: message list, streaming container,
- * composer and usage bar. Exposes `setInput` / `setAutoScroll` through its ref.
- */
-
 export interface SendMessageContext {
   pastedFilePaths?: import('@/lib/pasted-path-ranges').PastedPathRange[]
-  /** Read the locally stored provider API key (`@/storage` providerKeys). */
   getApiKey: (provider: string) => Promise<string | null>
   onApiKeyRequired?: (provider: string) => Promise<boolean>
   onBeforeSend?: () => void | Promise<void>
   isStreaming: () => boolean
-  /** Current model provider; undefined when no model is set. */
   getProvider: () => string | undefined
   clearEditor: () => void
-  /** Put a failed send's text and attachments back into the composer. */
   restoreEditor?: (input: string, attachments: Attachment[] | undefined) => void
   enableAutoScroll: () => void
-  /**
-   * Deliver the prompt. Resolves `false` when the message was not accepted by
-   * the server (HTTP failure, write-lease conflict, disposed session); only
-   * real exceptions reject.
-   */
   prompt: (message: string | UserMessageWithAttachments | { role: 'user'; content: string; timestamp: number; details: { pastedFilePaths: NonNullable<SendMessageContext['pastedFilePaths']> } }) => Promise<boolean | void>
   onError?: (message: string) => void
 }
@@ -90,8 +77,6 @@ export interface SendMessageContext {
  *   of losing the composer text.
  */
 export async function runSendMessage(input: string, attachments: Attachment[] | undefined, context: SendMessageContext): Promise<void> {
-  // `attachments` may be undefined; treat "no attachments" as absence, not
-  // `length === 0`, otherwise blank input with undefined attachments slips through.
   const hasAttachments = !!(attachments && attachments.length > 0)
   if ((!input.trim() && !hasAttachments) || context.isStreaming()) return
 
@@ -111,24 +96,15 @@ export async function runSendMessage(input: string, attachments: Attachment[] | 
     if (!success) return
   }
 
-  // The key dialog (or the storage read) can resolve long after the user
-  // pressed send; a turn may already be streaming. Drop this send instead of
-  // interleaving it with the live one — the draft is still intact because the
-  // editor is only cleared below.
   if (context.isStreaming()) return
 
   if (context.onBeforeSend) {
     await context.onBeforeSend()
   }
 
-  // Only clear the editor after we know the send can proceed.
   context.clearEditor()
   context.enableAutoScroll()
 
-  // `prompt` resolves `false` when the message never reached the server (HTTP
-  // failure, write-lease conflict, disposed session). The editor was cleared
-  // above, so a refused send has to give the draft back exactly like a
-  // rejection does — otherwise the user's text disappears silently.
   try {
     const details = context.pastedFilePaths?.length ? { pastedFilePaths: context.pastedFilePaths } : undefined
     const result = hasAttachments
@@ -145,14 +121,11 @@ export async function runSendMessage(input: string, attachments: Attachment[] | 
       context.onError?.(t('chatSendFailedNotAccepted'))
     }
   } catch (error) {
-    // Prompt rejected (network/server refusal): give the draft back to the
-    // composer and report through the host's feedback channel.
     context.restoreEditor?.(input, attachments)
     context.onError?.(t('chatSendFailed', { error: error instanceof Error ? error.message : String(error) }))
   }
 }
 
-/** Immutable view of the mutable `AgentState` used for React rendering. */
 export interface AgentSurfaceSnapshot {
   messages: AgentMessage[]
   tools: AgentTool[]
@@ -161,46 +134,11 @@ export interface AgentSurfaceSnapshot {
   streamingMessage?: AgentMessage
   model?: Model<Api>
   thinkingLevel: ThinkingLevel
-  /**
-   * The server skipped an authoritative persist after CAS conflicts. Rendered as
-   * a warning at the top of the message list (behaviour previously produced by
-   * the `persist-degraded-notice` decoration).
-   */
   persistDegraded: boolean
-  /**
-   * Session write lease (see `src/lib/session-lease-client.ts`). `undefined`
-   * when this view never enabled the lease (read-only / shared / Side Chat).
-   * Drives the "another window is writing" strip and the composer read-only
-   * gate.
-   */
   sessionLease?: SessionLeaseSnapshot
-  /**
-   * Server-side context compaction (`state.contextCompaction`). Drives the
-   * timeline divider React renders inside the message list; previously the
-   * `context-compaction` decoration read it straight off the agent on every
-   * pass.
-   */
   contextCompaction?: ContextCompactionState | null
-  /**
-   * In-flight compaction phase (`state.compactionNotice`). Drives the trailing
-   * status/decision rows inside the message list; `null` means idle. Being part
-   * of the snapshot (not a React-local state) is what makes a late-joining or
-   * reconnected client show "summarizing" instead of an idle-looking panel.
-   */
   compactionNotice?: ServerAgentCompactionNotice | null
-  /**
-   * Authoritative goal (`state.goal`). Drives the goal control strip; the
-   * decoration layer used to read it off the agent on every pass and the host
-   * re-ran that pass on `goal_updated`.
-   */
   goal?: GoalState | null
-  /**
-   * Newest valid `todo_write` result, or null. Derived here, once per snapshot
-   * commit, instead of scanning the message list backwards on every composer
-   * render: the composer area re-rendered on each keystroke before the store
-   * split. Cached by `messages` identity, so an unchanged conversation costs one
-   * WeakMap lookup.
-   */
   todoSnapshot: { snapshot: TodoWriteSnapshot; key: string } | null
 }
 
@@ -231,11 +169,6 @@ function sameSetItems<T>(previous: ReadonlySet<T> | undefined, next: ReadonlySet
 }
 
 export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot): AgentSurfaceSnapshot {
-  // Reuse the previous snapshot's array/Set identities when the state did not
-  // observably change (R1 F1a): without this, every agent event produced new
-  // `messages`/`tools`/`pendingToolCalls` identities and invalidated every
-  // downstream memo/useMemo comparison (MessageArea, message rows,
-  // toolResultsById) even for events that only touch `streamingMessage`.
   const state = agent.state
   const messages =
     previous && sameArrayItems(previous.messages, state.messages) ? previous.messages : [...state.messages]
@@ -244,31 +177,14 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
     previous && sameSetItems(previous.pendingToolCalls, state.pendingToolCalls)
       ? previous.pendingToolCalls
       : new Set(state.pendingToolCalls)
-  // The streaming partial body keeps its per-event shallow copy: every
-  // `message_update` frame carries a new message object and the growing body
-  // must re-render the streaming container on each event (see MessageArea).
   const streamingMessage = state.streamingMessage
     ? ({ ...(state.streamingMessage as object) } as AgentMessage)
     : undefined
-  // `persist_degraded` is a boolean flag. `persistDegraded` is an optional field
-  // on the server agent's state (it is `undefined` once a persist succeeds), so
-  // narrow rather than widen: the shared `AgentState` type stays untouched.
   const persistDegraded = (state as { persistDegraded?: boolean }).persistDegraded === true
-  // Session write lease: compared by the small tuple of fields that can change
-  // (`ServerAgent.applySessionLease` already dedupes no-op updates), so an
-  // unchanged lease keeps the previous snapshot identity.
   const sessionLease = (state as { sessionLease?: SessionLeaseSnapshot }).sessionLease
-  // 压缩点是一条消息（方案 B），界面不再需要把服务端坐标换算成窗口坐标。
   const contextCompaction = (state as { contextCompaction?: ContextCompactionState | null }).contextCompaction ?? null
-  // In-flight compaction notice. Compared by reference: the server agent swaps
-  // in a whole new object per phase change and `null` otherwise, so identity is
-  // enough (and identical repeats cost no render).
   const compactionNotice = (state as { compactionNotice?: ServerAgentCompactionNotice | null }).compactionNotice ?? null
-  // The goal is replaced wholesale by the server agent on `goal_updated`, so a
-  // reference comparison is enough (same reasoning as contextCompaction).
   const goal = (state as { goal?: GoalState | null }).goal ?? null
-  // Derived projection of `messages` (see `latestTodoSnapshot`): computed here,
-  // once per snapshot, and cached by array identity.
   const todoSnapshot = latestTodoSnapshot(messages)
   if (
     previous &&
@@ -287,8 +203,6 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
     previous.streamingMessage === undefined &&
     streamingMessage === undefined
   ) {
-    // Nothing observable changed: hand back the previous snapshot object so
-    // `setSnapshot` bails out and no-op events cost no render at all.
     return previous
   }
   return {
@@ -308,44 +222,15 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
   }
 }
 
-/**
- * Cached newest-`todo_write` lookup, keyed by messages-array identity.
- *
- * The capsule above the composer used to scan the message list backwards on
- * every composer render (once per keystroke once the input state lived in
- * `ChatSurface`). Caching by array identity makes that cost one WeakMap lookup
- * per commit instead of O(messages).
- */
 const todoSnapshotBySource = new WeakMap<readonly AgentMessage[], { snapshot: TodoWriteSnapshot; key: string } | null>()
 
 function latestTodoSnapshot(messages: AgentMessage[]): { snapshot: TodoWriteSnapshot; key: string } | null {
-  // A cached `null` is indistinguishable from "not cached" via `get`, so the
-  // miss is detected with `has` before the (only) backwards scan.
   if (todoSnapshotBySource.has(messages)) return todoSnapshotBySource.get(messages) ?? null
   const found = readLatestTodoWriteSnapshot(messages as unknown as TodoWriteMessage[])
   todoSnapshotBySource.set(messages, found)
   return found
 }
 
-/**
- * Streaming with no assistant output yet → the stop button shows a waiting ring.
- *
- * Kept as an explicit host-provided flag rather than derived from the snapshot.
- * The host clears it on `message_start`/`message_update` of an assistant message
- * and on `agent_end`, which is *not* the same predicate as
- * `isStreaming && !streamingMessage`: `streamingMessage` only becomes defined on
- * the first `message_update`, so a derived flag would keep the ring visible for
- * the gap between `message_start` and the first delta. Same pixels, different
- * moment — not worth the risk to a visible behaviour.
- */
-
-// `messages_replaced` (rollback/clear/compaction replaces state.messages
-// in place, see ServerAgent's wire-event handling) and
-// `message_metadata_updated` (local metadata-only refresh) must refresh the
-// snapshot too, otherwise the surface keeps rendering the pre-replacement list.
-// `tool_execution_*` frames upsert tool results into state.messages /
-// pendingToolCalls immediately, so they must refresh too or tool cards lag
-// until the next message event.
 const SUBSCRIBED_EVENTS = new Set([
   'message_start',
   'message_update',
@@ -360,20 +245,10 @@ const SUBSCRIBED_EVENTS = new Set([
   'tool_execution_update',
   'tool_execution_end',
   'background_commands',
-  // `persist_degraded` flips `state.persistDegraded`; without subscribing, the
-  // warning rendered inside the message list would never appear or clear.
   'persist_degraded',
-  // `auto_compact_completed` replaces `state.contextCompaction`; the timeline
-  // divider rendered by the message list reads it, so the snapshot must refresh
-  // for the divider to appear/disappear at the right moment.
   'auto_compact_completed',
   'auto_compact_failed',
-  // `auto_compact_state` replaces `state.compactionNotice`. The in-flight row is
-  // rendered from that snapshot field, so without subscribing the panel would
-  // neither show "summarizing" nor clear it once the pipeline settled.
   'auto_compact_state',
-  // `goal_updated` replaces `state.goal`; the goal strip rendered by the
-  // composer reads it, so the snapshot must refresh for the strip to update.
   'goal_updated',
 ])
 
@@ -382,104 +257,15 @@ export function isSnapshotRefreshEvent(eventType: string): boolean {
   return SUBSCRIBED_EVENTS.has(eventType)
 }
 
-/**
- * Ownership boundary between React and the DOM decoration layer (R6).
- *
- * Process folding re-parents React-rendered nodes (`qf-thinking-block` /
- * `qf-tool-message` / `qf-markdown-block`) into `.quickforge-process-group`.
- * React still models those nodes as direct children of the container it
- * rendered, so a commit that inserts, reorders or removes siblings while a
- * group holds them would call `removeChild` / `insertBefore` on a node that is
- * no longer React's direct child.
- *
- * `getSnapshotBeforeUpdate` is the only hook React runs before the mutation
- * phase of the whole commit, so releasing here guarantees every commit starts
- * from the DOM React rendered. The decoration layer owns re-folding and is
- * notified through `onReleased`, which keeps the "release → re-fold" pair inside
- * one unpainted interval (the host decoration pass runs on an animation frame
- * after the commit, never between the two paints around it). Unmount releases
- * too, defensively, so no decoration state can outlive the subtree it describes.
- *
- * `getSnapshotBeforeUpdate` runs for a class component whenever it re-renders.
- * The boundary sits inside the memoized `MessageArea`, so it re-renders exactly
- * when the message snapshot does — which is the only way the message DOM
- * structurally changes (child-local state like the thinking-block disclosure
- * only mutates inside an already-moved node). Composer typing and other
- * snapshot-irrelevant `ChatSurface` commits bail out at the `MessageArea`
- * memo comparison and never reach this boundary, so they cannot release (and
- * flash) folded groups. Within a `MessageArea` re-render, only commits that
- * changed the rendered row identities actually release; pure streaming frames
- * (the partial body grows in place) and the `message_end` hand-off (the
- * streaming row commits under the identity it already had) leave the groups
- * folded.
- */
-/**
- * Whether a MessageArea commit must dissolve folded process groups first.
- *
- * Groups re-parent nodes React modeled as direct children, so a commit that
- * inserts, reorders or removes message-list rows needs them handed back
- * before the mutation phase. `MessageList` keys its rows with
- * `messageRenderKeys` (`content-parts`) — streaming partial included — so that
- * key sequence is exactly the structure React reconciles at list level, and
- * the gate compares it with the same function — the gate and the renderer can
- * never drift. Array identity alone over-released: high-frequency
- * `tool_execution_update` frames (subagent tool start/end fire immediately,
- * the trace is throttled to ~150ms) upsert the *same* toolResult row — fresh
- * array, fresh row object, unchanged `toolResult:<toolCallId>` identity —
- * which inlines into the assistant's tool card and patches it in place, inside
- * a node the group already owns. Releasing those frames dissolved every live
- * group and the next decorate pass rebuilt it from scratch, moving each
- * grouped node twice per frame and restarting CSS animations like the
- * pending-tool spinner's `animate-spin`.
- *
- * The gate sees the rendered sequence (`MessageArea` appends the streaming
- * partial while it renders at the tail). `message_end` commits the partial
- * into `messages` under the same render identity the streaming row used, so
- * the sequence — and therefore the fold — survives the hand-off untouched.
- * Terminal events that drop the partial without committing it (abort, error)
- * shorten the sequence and release through the same structural comparison.
- */
 export type ProcessGroupReleaseGate = {
-  /**
-   * The rendered row sequence `MessageList` reconciles by — the committed
-   * messages plus, while a partial streams at the tail, the streaming
-   * assistant partial itself (see `MessageArea`). Structural commits swap it.
-   */
   messages?: readonly AgentMessage[]
 }
 
-/**
- * Cached `messageRenderKeys` results, keyed by messages-array identity.
- *
- * `getSnapshotBeforeUpdate` runs on every `MessageArea` re-render and needs
- * the structural key sequence of both gate arrays; the previous array is
- * always one this cache already keyed on the commit before. `messageRenderKeys`
- * allocates a Map per call, so the cache keeps the unchanged case at
- * reference-compare cost. It cannot go stale: writers never mutate a published
- * message in place and `readAgentSnapshot` reuses an array identity only when
- * no element changed, so an unchanged identity always has unchanged keys.
- * Weak keys let replaced snapshots be collected.
- */
-/**
- * Row keys the gate compares: renderable rows only.
- *
- * `MessageList` renders standalone rows for user / user-with-attachments /
- * assistant messages; `toolResult` bodies inline into the paired assistant's
- * tool card and `artifact` rows render nothing — neither swaps list-level DOM.
- * A gate over the full `messageRenderKeys` sequence treated every toolResult
- * upsert (`tool_execution_update` re-inserting the same result, a fresh
- * result landing mid-turn) as a structural change and released the folded
- * groups for a commit that never touched the row list — the full rebuild
- * then re-parented every grouped node, restarting their CSS animations and
- * replaying the "re-expanding" feel while a thinking block was left expanded.
- */
 const renderableRowKeysBySource = new WeakMap<readonly AgentMessage[], string[]>()
 
 function cachedRenderableRowKeys(messages: readonly AgentMessage[]): string[] {
   let keys = renderableRowKeysBySource.get(messages)
   if (keys === undefined) {
-    // Filter by `isRenderableMessage` before keying: the key sequence must
-    // mirror the rows React actually reconciles, never the raw array.
     keys = messageRenderKeys(messages.filter(isRenderableMessage))
     renderableRowKeysBySource.set(messages, keys)
   }
@@ -504,7 +290,6 @@ function shouldReleaseForMessageStructure(
   prevMessages: readonly AgentMessage[] | undefined,
   nextMessages: readonly AgentMessage[] | undefined,
 ): boolean {
-  // Missing identity (defensive callers / untyped updates) errs on releasing.
   if (prevMessages === undefined || nextMessages === undefined) return true
   if (prevMessages === nextMessages) return false
   const prevKeys = cachedRenderableRowKeys(prevMessages)
@@ -513,10 +298,8 @@ function shouldReleaseForMessageStructure(
     return prevKeys.some((key, index) => key !== nextKeys[index])
   }
   if (nextKeys.length > prevKeys.length) {
-    // Tail append only when every previous row identity is unchanged.
     return !prevKeys.every((key, index) => key === nextKeys[index])
   }
-  // Removal (or any other shape change) still releases.
   return true
 }
 
@@ -524,33 +307,13 @@ export function shouldReleaseProcessGroups(
   prev: ProcessGroupReleaseGate | undefined,
   next: ProcessGroupReleaseGate | undefined,
 ): boolean {
-  // Missing gate (defensive callers / untyped updates) errs on releasing.
   if (prev === undefined || next === undefined) return true
-  // Structural row-sequence change only: rows appended/removed/reordered/
-  // re-identified. The sequence includes the streaming partial while it
-  // renders at the tail, so `message_end` — which commits the partial into
-  // `messages` under the same render identity the streaming row used — keeps
-  // the sequence unchanged and the folded groups untouched (zero node moves,
-  // no restarted animations). Terminal flips that *do* drop the partial
-  // without committing it (abort/error) shorten the sequence and release.
   return shouldReleaseForMessageStructure(prev.messages, next.messages)
 }
 
 type ProcessGroupReleaseBoundaryProps = ProcessGroupReleaseGate & {
   children?: ReactNode
-  /** Root of the decorated subtree (the chat scroll container). */
   getReleaseRoot: () => HTMLElement | null
-  /**
-   * Called when a release actually dissolved groups, so the host re-decorates.
-   *
-   * The host must re-fold **synchronously**: this fires from
-   * `componentDidUpdate`, i.e. in the same task as the commit that handed the
-   * nodes back, so the browser only ever paints the folded state. Deferring the
-   * re-fold (animation frame / timer) leaves exactly one painted frame with the
-   * released nodes back in their natural position — the flicker seen when the
-   * thinking phase ends and the turn commits. `SubagentTrace` keeps the same
-   * same-commit contract.
-   */
   onReleased?: () => void
 }
 
@@ -562,10 +325,6 @@ export class ProcessGroupReleaseBoundary extends Component<ProcessGroupReleaseBo
    * re-fold runs on the matching `componentDidUpdate` and nowhere else.
    */
   getSnapshotBeforeUpdate(prevProps?: Readonly<ProcessGroupReleaseBoundaryProps>) {
-    // Skip structure-preserving commits (row render identities, streaming
-    // flag and streaming row presence all unchanged): React only patches
-    // inside nodes the groups already own, so releasing would only oscillate
-    // every folded group between frames.
     if (!shouldReleaseProcessGroups(prevProps, this.props)) return false
     return this.release()
   }
@@ -584,8 +343,6 @@ export class ProcessGroupReleaseBoundary extends Component<ProcessGroupReleaseBo
   }
 
   componentWillUnmount() {
-    // Hand the nodes back so React can detach them; an unmounting boundary has
-    // nothing left to re-fold.
     this.release()
   }
 
@@ -593,10 +350,6 @@ export class ProcessGroupReleaseBoundary extends Component<ProcessGroupReleaseBo
   private release() {
     const root = this.props.getReleaseRoot()
     if (!root) return false
-    // Re-decoration is only needed when groups were actually handed back: a
-    // re-render before any decoration folded (fresh mount, or a follow-up
-    // commit after a release that dissolved everything) finds no groups, so
-    // the host decorate pass would be a no-op anyway.
     return releaseProcessGroups(root).groups > 0
   }
 
@@ -606,12 +359,9 @@ export class ProcessGroupReleaseBoundary extends Component<ProcessGroupReleaseBo
 }
 
 type MessageAreaProps = {
-  /** Stable refs/callbacks from the surface (identity never changes per mount). */
   contentRef: RefObject<HTMLDivElement | null>
   getReleaseRoot: () => HTMLElement | null
-  /** Same-frame re-fold request for the ownership hand-back (see the boundary). */
   onProcessGroupsReleased?: () => void
-  /** Message-snapshot inputs; anything else must not re-render this subtree. */
   messages: AgentMessage[]
   messageIndexOffset: number
   atTail: boolean
@@ -620,17 +370,11 @@ type MessageAreaProps = {
   isStreaming: boolean
   streamingAssistant?: AssistantMessageType
   onCostClick?: () => void
-  /** Persist-degraded warning flag; rendered as the message list's first child. */
   persistDegraded: boolean
-  /** Context-compaction state; drives the timeline divider inside the list. */
   contextCompaction?: ContextCompactionState | null
-  /** In-flight compaction notice; drives the trailing status row. */
   compactionNotice?: ServerAgentCompactionNotice | null
-  /** Host-owned "still waiting for the first assistant output" flag. */
   assistantWaiting?: boolean
-  /** SSE connection status; drives the inline reconnect/model-retry rows. */
   connectionStatus?: SseConnectionStatus | null
-  /** Active model upstream retry; drives the retry row. */
   modelRetryInfo?: ModelRetryInfo | null
 }
 
@@ -669,25 +413,14 @@ const MessageArea = memo(function MessageArea({
   connectionStatus = null,
   modelRetryInfo = null,
 }: MessageAreaProps) {
-  // The streaming partial renders as the message list's last row (same render
-  // identity the committed row will use — see MessageList), so this is the
-  // exact row sequence React reconciles: the release gate compares it against
-  // the renderer's own keys and the `message_end` hand-off keeps it identical.
   const rendersStreamingRow = isStreaming && atTail && Boolean(streamingAssistant)
   const renderedSequence = rendersStreamingRow && streamingAssistant
     ? [...messages, streamingAssistant]
     : messages
-  // Same reasoning as the divider: the waiting bubble's position is an index into
-  // the rendered rows, resolved here so the memoized list receives a plain number.
   const assistantWaitingRow = useMemo(
     () => resolveAssistantWaitingRow({
       messages,
-      // The compaction row already explains why nothing is streaming, and it is
-      // the more specific message ("summarizing") — showing the generic waiting
-      // dots beside it would say the same thing twice.
       waiting: assistantWaiting && !compactionNotice,
-      // The decoration required `isStreaming && isActive`; keeping it means the
-      // bubble and the stop button's waiting ring stay in step.
       streaming: isStreaming,
       isRenderable: isRenderableMessage,
     }),
@@ -740,149 +473,42 @@ const MessageArea = memo(function MessageArea({
 
 export type WindowedChatSurfaceHandle = ChatSurfaceHandle & {  getWindowMessages: () => AgentMessage[]
   getWindowStart: () => number
-  /**
-   * 已提交窗口里按**全量索引**取消息（越界返回 undefined）。
-   *
-   * 装饰层的动作按钮用它现读内容：装饰为每一行冻结的偏移量会随分页/回滚过期，
-   * 只有这里读的是「此刻真的渲染着的那份窗口」。
-   */
   getMessageAt: (fullIndex: number) => AgentMessage | undefined
-  /**
-   * Whether the surface currently follows the conversation tail.
-   *
-   * The follow flag lives here (one writer: this surface) and the host's
-   * scroll-sync reads it instead of keeping a second copy that could drift.
-   */
   isFollowing: () => boolean
-  /** Whether the rendered window's right edge reaches the conversation tail. */
   coversTail: () => boolean
-  /**
-   * Re-pin the rendered window to the tail and re-arm tail-following.
-   *
-   * For explicit "back to the newest message" actions (the scroll-to-bottom
-   * button while the window no longer covers the tail). Unlike `setAutoScroll`
-   * this collapses the window back to it, so a reader who paged 9 turns back
-   * is not left with an ever-growing DOM.
-   */
   returnToTail: () => void
-  /**
-   * Extend the rendered window one page back (towards older turns).
-   *
-   * Runs as a window transaction: the viewport is reported first (eviction can
-   * never unload a visible row), tail-following is frozen, and the reading
-   * anchor is restored in the commit that mounts the new rows. A restore that
-   * would clamp undoes the eviction instead. Re-entrant calls resolve
-   * immediately (one page at a time).
-   */
   loadMoreMessages: () => Promise<void>
-  /**
-   * Extend the rendered window one page FORWARD (towards the newest turn).
-   *
-   * The mirror of `loadMoreMessages`: content is appended BELOW the viewport, so
-   * the reading position normally does not move. An anchor is still captured,
-   * because enforcing the window target can evict turns above the viewport in
-   * the same commit; if the resulting restore would clamp, the eviction is
-   * undone so the reader never gets thrown to the bottom of the window.
-   */
   loadNewerMessages: () => Promise<void>
   showMessageIndex: (index: number) => Promise<void>
-  /**
-   * Capture the current reading anchor so a change that prepends content above
-   * the viewport can restore it.
-   *
-   * Call this IMMEDIATELY BEFORE the mutation, not when loading starts:
-   * background history hydration takes a network round trip, and the user may
-   * scroll during it. A stale anchor would restore a position the user has
-   * already left.
-   *
-   * Returns a cancel function for the case where the change never lands.
-   */
   captureScrollAnchor: () => () => void
 }
 
 type WindowedChatSurfaceProps = ChatSurfaceProps & {
   onWindowChanged?: () => void
-  /**
-   * The commit handed folded process nodes back; re-run panel decoration.
-   *
-   * Must re-fold synchronously (see `ProcessGroupReleaseBoundaryProps`): it is
-   * called from `componentDidUpdate`, in the same task as the commit, so the
-   * unfolded state the release exposed never reaches a paint.
-   */
   onProcessGroupsReleased?: () => void
-  /**
-   * Render the SSE connection rows (inline reconnect notice + model-retry row).
-   * Off for Side Chat, whose NDJSON stream does not share the global SSE
-   * connection — the decoration layer skipped them there for the same reason.
-   */
   enableConnectionNotices?: boolean
-  /** Active model upstream retry, owned by the host (`model_stream_retry`). */
   modelRetryInfo?: ModelRetryInfo | null
-  /**
-   * QuickForge "+" composer menu: the trigger renders in the editor's left
-   * control row and the popover before the editor card, matching the decoration
-   * layer's two insertion points (`leftControls.prepend` / `insertBefore(editor)`).
-   */
   enableComposerPlusMenu?: boolean
   availablePluginRows?: () => CapabilitySuggestion[]
   selectPluginCapability?: (pluginName: string) => void
-  /** Close the composer suggestion popovers (they are mutually exclusive). */
   onDismissComposerSuggestions?: () => void
-  /**
-   * Render the two QuickForge composer controls ("+" and thinking) in their
-   * disabled state. Side Chat keeps them visible but inert —
-   * `disableComposerControls` disabled them rather than removing them.
-   */
   composerControlsDisabled?: boolean
-  /**
-   * bot 模式下贴在输入框右上角的吉祥物。
-   * 这里只负责位置（压在输入框上边缘）；包裹层 pointer-events-none，
-   * 事件只在球本体上重新打开（见 BotMascot 的 interactive）。演什么动作由调用方决定，
-   * 普通会话与 Side Chat 都不传。
-   */
   composerMascot?: React.ReactNode
-  /**
-   * Plan-mode toggle in the composer's left control row. The trigger renders
-   * only while plan mode is ON: the decoration created it when planMode was
-   * true and removed it when false, so plan mode off must not add a button.
-   */
   showPlanModeControl?: boolean
   planMode?: boolean
   onTogglePlanMode?: () => void
-  /**
-   * Agent-access selector in the composer's left control row. Side Chat keeps it
-   * visible but disabled (the decoration called `setupAgentAccessMenu` and then
-   * disabled the trigger), so the `disabled` branch must stay reachable.
-   */
   showAgentAccessControl?: boolean
   agentAccessMode?: AgentAccessMode
   onAccessModeChange?: (mode: AgentAccessMode) => void
-  /**
-   * Opens a local file path referenced in a message body. Omitted in read-only
-   * and shared views, where links would be dead; that is the same gate the
-   * decoration layer applied before it walked the DOM.
-   */
   onOpenLocalFilePath?: (path: string) => void
-  /**
-   * Goal control strip: session id, capability gate and the action sender.
-   * Kept on the windowed props (not `ChatSurfaceProps`) because the goal UI is
-   * an application concern; `ChatTypes` stays free of `@/lib/goal`.
-   */
   sessionId?: string
   enableGoalStrip?: boolean
   onGoalAction?: (action: GoalAction, objective?: string) => Promise<void>
-  /**
-   * 会话写入租约：本页不是持有者时显示只读提示条并禁用作曲区输入。
-   * 由宿主（ChatPanelHost）根据 `agent.canWrite()` / `state.sessionLease` 传入，
-   * `ChatSurface` 自身不触网、不读全局状态，仍是纯展示层。
-   */
   leaseObserver?: boolean
   leaseDegraded?: boolean
-  /** 降级原因（网络/未授权/服务端报错），只影响提示文案。 */
   leaseFailure?: SessionLeaseFailure
   leaseFailureStatus?: number
   onTakeOverLease?: () => Promise<boolean> | boolean
-  /** 降级时的手动重试（用户不必干等 20s 心跳）。 */
   onRetryLease?: () => Promise<boolean> | boolean
 }
 
@@ -892,19 +518,8 @@ type WindowSnapshot = {
   atTail: boolean
 }
 
-/**
- * Viewport reading anchor: the top visible row (by absolute message index when it
- * carries one, else by rendered ordinal) plus its offset from the scroll
- * container's top edge, captured before a change that prepends content above.
- */
 import type { ScrollAnchor } from '../scroll-anchor'
 
-/**
- * `readWindow` runs on every surface render (and in the paging handlers); the
- * last user turn is a full-array scan. Message arrays are replaced on write and
- * never mutated, so the index is cacheable by array identity for the same
- * reason the render-key index is.
- */
 const lastUserTurnIndexByMessages = new WeakMap<readonly AgentMessage[], number>()
 
 function lastUserTurnIndex(messages: AgentMessage[]): number {
@@ -918,7 +533,6 @@ function lastUserTurnIndex(messages: AgentMessage[]): number {
 
 function readWindow(controller: MessageWindowController, messages: AgentMessage[]): WindowSnapshot {
   const visible = controller.getWindowMessages()
-  // Extra out-of-window toolResults are lookup-only, not a tail signal.
   const lastTurn = lastUserTurnIndex(messages)
   return { messages: visible, start: controller.getWindowStart(), atTail: lastTurn < 0 || visible.includes(messages[lastTurn]) }
 }
@@ -968,18 +582,9 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   ref,
 ) {
   const [snapshot, setSnapshot] = useState<AgentSurfaceSnapshot | null>(() => (agent ? readAgentSnapshot(agent) : null))
-  // The SSE connection status is a global fact, so the surface subscribes here
-  // rather than receiving it through props on every transition.
   const connectionStatus = useSseConnectionStatus()
-  // 租约提示条的本地「接管中」态：接管是一次网络往返，按钮期间要禁用防重复点击。
   const [leaseTakeOverPending, setLeaseTakeOverPending] = useState(false)
-  // 「重试」共用同一套 pending 态：降级与接管是互斥的两种提示，不会同屏出现。
   const [leaseRetryPending, setLeaseRetryPending] = useState(false)
-  /**
-   * 租约提示条只看显式传入的 `leaseObserver` / `leaseDegraded`，不回读
-   * `snapshot.sessionLease`：这样 surface 的可见行为完全由宿主决定，
-   * 只读视图与分享页不会被这类提示污染。
-   */
   const leaseNoticeVisible = leaseObserver || leaseDegraded
   const handleTakeOverLease = useCallback(() => {
     if (!onTakeOverLease || leaseTakeOverPending) return
@@ -995,23 +600,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       .catch(() => false)
       .finally(() => setLeaseRetryPending(false))
   }, [leaseRetryPending, onRetryLease])
-  // Latest snapshot handed to React (R1 F1a). `syncSnapshot` reads it to reuse
-  // unchanged identities without depending on the `snapshot` state, which
-  // would re-create the callback and re-run the subscription effect on every
-  // agent event.
   const snapshotRef = useRef(snapshot)
-  /**
-   * Turn-windowed rendering is ON by default (see `windowed-messages.ts`):
-   * short conversations still render in full (the controller's own thresholds
-   * keep `enabled` false), while long ones only mount the most recent turns and
-   * extend upwards page by page. That is the only thing keeping a 500-message
-   * conversation from mounting 500 subtrees at once.
-   *
-   * Turn navigation used to be the reason this was disabled: it wanted the
-   * target row to already exist in the DOM. `showMessageIndex` now moves the
-   * window first and the host measures after the window commit, so the rail
-   * works against a windowed list too (see `turn-navigation.ts` jump()).
-   */
   const [windowController] = useState(() => createMessageWindow())
   const [messageWindow, setMessageWindow] = useState(() => {
     const messages = snapshot?.messages ?? []
@@ -1019,31 +608,11 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     return readWindow(windowController, messages)
   })
   const committedWindowRef = useRef(messageWindow)
-  // Last window published to React — scheduled or already committed (R1 F1c).
-  // Comparing against this (not just `committedWindowRef`) keeps two publishes
-  // inside one React batch from double-committing the same window.
   const publishedWindowRef = useRef(messageWindow)
   const fullMessagesRef = useRef(snapshot?.messages ?? [])
   const windowCommitCallbacksRef = useRef<Array<() => void>>([])
   const pageInFlightRef = useRef(false)
-  /**
-   * Separate from `pageInFlightRef`: the viewport-fill guard below extends the
-   * window without a scroll, and sharing the flag would let one path release the
-   * other's guard while its promise is still pending.
-   */
   const fillInFlightRef = useRef(false)
-  /**
-   * Composer hot-path state, deliberately held outside React's render inputs.
-   *
-   * The text used to be `useState` here, which meant every keystroke re-rendered
-   * this entire component — including the todo capsule scan over every message.
-   * That scan is now derived once per snapshot (see
-   * `AgentSurfaceSnapshot.todoSnapshot`), and only the composer leaves subscribe
-   * to the store, so typing costs one `<textarea>` render.
-   *
-   * Created once via the lazy initializer: a new store per render would reset
-   * the text and re-subscribe every consumer.
-   */
   const [composerStore] = useState(createComposerStore)
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
@@ -1051,43 +620,21 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   const composerDockRef = useRef<HTMLDivElement | null>(null)
   const editorBridgeRef = useRef<SurfaceEditorBridgeElement | null>(null)
   const autoScrollRef = useRef(true)
-  /**
-   * Reading anchor captured before a change that inserts content ABOVE the
-   * viewport (background history hydration). Applied by the next layout commit,
-   * which is when the prepended rows actually exist in the DOM.
-   */
   const pendingAnchorRef = useRef<ScrollAnchor | null>(null)
 
-  /**
-   * Write composer text. The store is the single source of truth: React never
-   * writes `textarea.value` back (that used to produce a duplicate write per
-   * keystroke, one by this callback and one by React's commit).
-   *
-   * Callers that need the caret preserved across an external write (draft
-   * restore, slash-prefix removal) go through the same entry point.
-   */
   const applyEditorText = useCallback((text: string) => {
     composerStore.setText(String(text ?? ''))
   }, [composerStore])
 
-  /** Write the composer attachment list through the store. */
   const applyEditorAttachments = useCallback((files: unknown[]) => {
     composerStore.setAttachments(Array.isArray(files) ? (files as Attachment[]) : [])
   }, [composerStore])
 
-  // The "+" menu opens the editor's file input through this indirection: the
-  // input stays owned by `MessageEditor`, so no DOM query is needed (the
-  // decoration used to click `input[type=file]` it found by selector).
   const [openAttachmentPicker, setOpenAttachmentPicker] = useState<(() => void) | null>(null)
   const pickAttachment = useCallback((open: () => void) => setOpenAttachmentPicker(() => open), [])
-  // One controller for both halves of the "+" menu: the trigger lives in the
-  // editor's left control row, the popover before the editor card. `null` when
-  // the menu is disabled (read-only / Side Chat without the capability).
   const plusMenu = useComposerPlusMenu(onDismissComposerSuggestions)
   const activePlusMenu = enableComposerPlusMenu ? plusMenu : null
 
-  // Agent-access menu: fixed-position layer measured from the trigger, same
-  // pattern as the thinking selector. `anchor` is null only on the first frame.
   const accessTriggerRef = useRef<HTMLButtonElement | null>(null)
   const accessMenuRef = useRef<HTMLDivElement | null>(null)
   const [accessMenuOpen, setAccessMenuOpen] = useState(false)
@@ -1095,17 +642,11 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   const closeAccessMenu = useCallback(() => setAccessMenuOpen(false), [])
 
   useEffect(() => {
-    // Let a decoration pass (mutually exclusive composer menus) close this
-    // menu without touching the node: React owns it, and removing a React child
-    // externally makes the later unmount throw.
     registerAgentAccessMenuCloser(() => setAccessMenuOpen(false))
     return () => registerAgentAccessMenuCloser(null)
   }, [])
 
   useEffect(() => {
-    // A gate change (read-only, workspace tools removed, mode switch) unmounts
-    // the menu; the open flag must not survive it, otherwise the menu would pop
-    // back open by itself when the gate returns.
     if (!showAgentAccessControl) setAccessMenuOpen(false)
   }, [showAgentAccessControl])
 
@@ -1123,8 +664,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       ))
     }
     reposition()
-    // The fixed layer must follow the trigger on resize/scroll (capture), like
-    // the decoration's resize/scroll listeners did.
     window.addEventListener('resize', reposition, true)
     window.addEventListener('scroll', reposition, true)
     // Dismiss on any pointerdown outside the menu and its trigger, or on Escape.
@@ -1152,18 +691,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   const publishWindow = useCallback(() => {
     const next = readWindow(windowController, fullMessagesRef.current)
     const last = publishedWindowRef.current
-    // R1 (F1c): skip the state update when the window did not observably
-    // change. Streaming events used to re-commit an identical window on every
-    // frame, re-running the commit layout effect below (window callbacks,
-    // auto-scroll and onWindowChanged → host decorate pass) for nothing. The
-    // rendered window stays valid because `readWindow` derives from the same
-    // controller state and message identities.
     if (last.messages === next.messages && last.start === next.start && last.atTail === next.atTail) {
-      // No commit will run the effect that resolves queued window callbacks
-      // (`loadMoreMessages` / `showMessageIndex` promises). Flush them on a
-      // microtask instead of inline: the callbacks may write `scrollTop`, and
-      // running them inside `publishWindow` would do it before React has
-      // committed anything (and, worse, before the rows they measure exist).
       const queued = windowCommitCallbacksRef.current.splice(0)
       if (queued.length > 0) queueMicrotask(() => queued.forEach((callback) => callback()))
       return
@@ -1172,14 +700,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     setMessageWindow(next)
   }, [windowController])
 
-  /**
-   * Return to the tail window and re-arm tail-following.
-   *
-   * For explicit "go back to the newest message" actions (sending, session
-   * activation), NOT for scrolling: `setAutoScroll(true)` only re-arms following
-   * and pages forward, so a window that was moved back to an early turn is never
-   * collapsed under the reader.
-   */
   const resumeTail = useCallback(() => {
     autoScrollRef.current = true
     windowController.resetToTail()
@@ -1187,14 +707,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     publishWindow()
   }, [publishWindow, windowController])
 
-  /**
-   * Report the message rows currently intersecting the viewport to the window
-   * model. Eviction is only legal outside that range (see `windowed-messages`).
-   *
-   * Measured on demand — right before a window mutation — instead of on every
-   * scroll event: one rect read per mounted row, and only paging needs the
-   * answer.
-   */
   const measureViewport = useCallback(() => {
     const container = scrollContainerRef.current
     const list = container?.querySelector<HTMLElement>('.qf-message-list')
@@ -1215,7 +727,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     return { startMessageIndex: start, endMessageIndex: end }
   }, [])
 
-  /** Single writer for `scrollTop` (anchor restore + tail pin live here). */
   const scrollOwnerRef = useRef<ScrollOwner | null>(null)
   if (!scrollOwnerRef.current) {
     scrollOwnerRef.current = createScrollOwner({
@@ -1224,24 +735,9 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     })
   }
 
-  /**
-   * Run one window mutation as a transaction.
-   *
-   * Invariants (see `windowed-messages` / `scroll-owner`):
-   * - the viewport is reported first, so eviction can never unload a visible row;
-   * - tail-following is frozen for the whole transaction, so a commit-time pin
-   *   cannot fight the anchor restore;
-   * - the restore runs in the commit that mounts the new rows, and a clamped
-   *   restore undoes the eviction instead of accepting the jump;
-   * - re-entry is rejected: one page at a time, and the promise resolves after
-   *   the position has been restored.
-   */
   const runWindowTransaction = useCallback((mutate: () => boolean, options: { anchor?: boolean; follow?: 'freeze' | 'keep' } = {}): Promise<void> => {
     const container = scrollContainerRef.current
     if (!container || pageInFlightRef.current) return Promise.resolve()
-    // Paging up means the reader is in history: freeze following. Paging FORWARD
-    // only appends below the viewport, so a reader who was following the tail
-    // must keep following it.
     if ((options.follow ?? 'freeze') === 'freeze') autoScrollRef.current = false
     windowController.setViewport(measureViewport())
     const anchor = options.anchor === false ? null : scrollOwnerRef.current?.capture() ?? null
@@ -1251,9 +747,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       windowCommitCallbacksRef.current.push(() => {
         const outcome = anchor ? scrollOwnerRef.current?.apply({ kind: 'anchor', anchor }) : 'noop'
         if (outcome === 'clamped' && windowController.restoreEviction()) {
-          // The eviction took away more height than the new page added: the
-          // captured position no longer exists. Put the turns back and restore
-          // the anchor on the commit that remounts them.
           pendingAnchorRef.current = anchor
           publishWindow()
         }
@@ -1267,71 +760,33 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   useLayoutEffect(() => {
     committedWindowRef.current = messageWindow
     const callbacks = windowCommitCallbacksRef.current.splice(0)
-    // Apply a reading anchor captured by `hydrateFullHistory` (or by a clamped
-    // paging restore) right before it replaced the list: this commit is where
-    // the prepended rows become real.
     const anchor = pendingAnchorRef.current
     if (anchor) {
       pendingAnchorRef.current = null
       scrollOwnerRef.current?.apply({ kind: 'anchor', anchor })
     }
     callbacks.forEach((callback) => callback())
-    // Tail pin. The gate lives inside the scroll owner: it pins only when the
-    // window's right edge covers the conversation tail. The old condition here
-    // was `messageWindow.atTail` ("the window contains the newest user turn"),
-    // which is also true for a window that still has unmounted turns below it —
-    // pinning there is what made paging down land on the newest message.
-    //
-    // Skip the write while this surface is kept (hidden). A hidden subtree has
-    // no layout box, so `scrollHeight` reads 0 and writing it would park the
-    // container at the top; the panel re-arms `autoScroll` and scrolls on
-    // activation instead. The guard only consults the computed display of the
-    // kept wrapper, so a visible surface takes the original code path unchanged.
     const container = scrollContainerRef.current
     if (autoScrollRef.current && container && !isInsideHiddenView(container)) {
       scrollOwnerRef.current?.apply({ kind: 'tail' })
     }
-    // Re-report the visible range now that the window and the position are both
-    // final. A report made before a paging mutation is already stale by the next
-    // snapshot, and the follow-tail budget trim is only allowed outside the
-    // reported range: a stale one either blocks that trim or, when the reader
-    // moved, allows eviction above rows they can see. A hidden view reports
-    // `null` ("nothing is visible" is not a fact we can measure there).
     windowController.setViewport(
       container && !isInsideHiddenView(container) ? measureViewport() : null,
     )
     onWindowChanged?.()
   }, [measureViewport, messageWindow, onWindowChanged, windowController])
 
-  /**
-   * Window fill guard.
-   *
-   * With windowing on, the first paint mounts only the recent turns. When those
-   * are shorter than the viewport the container has no scroll range at all, so
-   * nothing can ever ask for older history: the host's `onReachTop` hangs off
-   * scroll/wheel, and a non-overflowing container emits no `scroll` (touch
-   * especially). Keep extending the window while we are tail-following until the
-   * content fills the viewport or the window reaches the first turn. Each pass
-   * adds a whole page of turns, so this settles within a commit or two.
-   */
   useLayoutEffect(() => {
     const container = scrollContainerRef.current
     if (!container || fillInFlightRef.current) return
-    // Only while tail-following: a user reading a specific row must not have
-    // content prepended above it.
     if (!autoScrollRef.current) return
     if (!windowController.hasMore()) return
-    // A kept-but-hidden view has no layout box (scrollHeight/clientHeight read 0),
-    // which would look like "shorter than viewport" and extend the window forever.
     if (isInsideHiddenView(container)) return
     if (container.clientHeight <= 0) return
     if (container.scrollHeight > container.clientHeight) return
     fillInFlightRef.current = true
-    // Same viewport protection as a scroll-driven page: the fill guard also
-    // widens the window, and it must not evict anything that is on screen.
     windowController.setViewport(measureViewport())
     windowController.loadMore()
-    // Released by the next window commit, exactly like a scroll-driven page.
     windowCommitCallbacksRef.current.push(() => {
       fillInFlightRef.current = false
     })
@@ -1371,8 +826,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       loadMoreMessages: () => runWindowTransaction(() => windowController.loadMore() !== null),
       showMessageIndex: (index: number) => runWindowTransaction(
         () => windowController.showMessageIndex(index) !== null,
-        // The jump target is measured by the caller after this commit; there is
-        // no reading position to preserve.
         { anchor: false },
       ),
       loadNewerMessages: () => runWindowTransaction(
@@ -1391,28 +844,16 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     [applyEditorText, applyEditorAttachments, resumeTail, runWindowTransaction, windowController],
   )
 
-  /**
-   * Re-read the mutable `AgentState` into a snapshot (reusing the previous
-   * snapshot's identities when nothing observably changed, see
-   * `readAgentSnapshot`) and re-publish the message window. Called for
-   * subscribed agent events and for host-driven `chatPanelRevision`
-   * bumps — model switches rewrite `state.model` in place without emitting
-   * an event, so the surface needs the explicit nudge to re-render.
-   */
   const syncSnapshot = useCallback(() => {
     if (!agent) return
     const next = readAgentSnapshot(agent, snapshotRef.current ?? undefined)
     snapshotRef.current = next
     fullMessagesRef.current = next.messages
-    // `autoScrollRef` is the reader's position: while it is false the user is up
-    // in history, so a paged window keeps its right edge frozen (no row
-    // re-renders per streaming token, no content replaced under the viewport).
     windowController.setFullMessages(next.messages, autoScrollRef.current)
     setSnapshot(next)
     publishWindow()
   }, [agent, publishWindow, windowController])
 
-  // Subscribe to agent lifecycle events and refresh the snapshot copy.
   useEffect(() => {
     if (!agent) {
       snapshotRef.current = null
@@ -1427,11 +868,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     return unsubscribe
   }, [agent, syncSnapshot, windowController])
 
-  // Host-driven refresh: `chatPanelRevision` bumps when host-level state that
-  // is not an agent event changes (model switch via `updateCurrentAgentModel`
-  // assigns `state.model` directly). The legacy Lit panel re-rendered through
-  // `requestUpdate`; this effect is the React equivalent for those paths, so
-  // the composer model button text and other snapshot-derived UI stay current.
   useEffect(() => {
     if (!agent || chatPanelRevision === undefined) return
     syncSnapshot()
@@ -1479,16 +915,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     sendMessageRef.current = sendMessage
   }, [sendMessage])
 
-  // Install the legacy-compatible property surface on the `.qf-message-editor`
-  // root node (see SurfaceEditorBridgeElement). The panel-decoration layer
-  // queries that node and reads/writes these properties exactly like it did
-  // with the legacy `<message-editor>` element.
-  //
-  // The bridge is a pure ADAPTER: `value` / `attachments` read and write the
-  // composer store (no separate mirror to keep in sync), so a decoration-layer
-  // write and a keystroke land on the same single source of truth. That removes
-  // the old ref/state/DOM triple-write, and with it the "same text written 2-3
-  // times per keystroke" path.
   useEffect(() => {
     const editorNode = composerDockRef.current?.querySelector<HTMLElement>('.qf-message-editor')
     if (!editorNode) return
@@ -1524,9 +950,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     bridge.onFilesChange = undefined
     bridge.onThinkingChange = undefined
     bridge.requestUpdate = () => { /* React state is the source of truth */ }
-    // Base send handler: editor-bindings wraps this with plan-mode gating.
-    // Reset the wrap bookkeeping so a re-bound decoration always starts from
-    // the fresh base (mirrors a fresh editor instance per agent).
     bridge.__quickforgePlanBaseOnSend = undefined
     bridge.__quickforgePlanWrappedOnSend = undefined
     bridge.onSend = (input: string, attachments: unknown[]) => {
@@ -1537,8 +960,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     }
   }, [agent, applyEditorText, applyEditorAttachments, composerStore])
 
-  // Snapshot-stable callbacks for the memoized message area: fresh identities
-  // would defeat the memo comparison and re-introduce keystroke releases.
   const getReleaseRoot = useCallback(() => scrollContainerRef.current, [])
 
   if (!agent || !snapshot) {
@@ -1547,16 +968,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
 
   const streamingAssistant = snapshot.streamingMessage?.role === 'assistant' ? snapshot.streamingMessage : undefined
 
-  // Goal state shared by the strip below and the mascot placement after it.
-  // The strip renders only for a non-terminal goal, and the mascot must make
-  // the same call, so both read the same builder instead of duplicating the
-  // rule here.
   const goalState = (agent.state as { goal?: GoalState | null }).goal ?? null
-  // 用户反馈「助手形象会遮挡 goal 命令的执行」：球默认站在编辑器顶上
-  // （-translate-y-[80%]），而 goal 条占着编辑器正上方一行，球会整球压住
-  // 条右端的主操作/「⋯」按钮。条占行时球上移 2.375rem（= 条高 2rem + 条
-  // 下边距 0.375rem，goal-workflow.css），站到条顶上去；这样球对消息区的
-  // 探出量与无条时完全一致（约 46px，App.tsx 选型注释锁的量不变）。
   const goalStripOccupiesRow = Boolean(
     enableGoalStrip && sessionId && onGoalAction && goalState && buildGoalControlStripView(goalState),
   )
@@ -1644,19 +1056,10 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                 isStreaming={snapshot.isStreaming}
                 isWaiting={isReplyWaiting}
                 currentModel={snapshot.model}
-                // 只读展示：模型触发按钮显示「模型 · 思考等级」。
                 thinkingLevel={snapshot.thinkingLevel}
-                // The native paperclip button is redundant: attachment picking is
-                // owned by the QuickForge "+" menu (its "add attachment" row calls
-                // `pickAttachment`). The decoration layer hid this button on every
-                // pass via `.quickforge-native-attachment-hidden`; React simply
-                // does not render it while the "+" menu is present.
                 allowWebPathPaste={enableAttachments && !composerControlsDisabled && !('shareId' in agent)}
                 showAttachmentButton={enableAttachments && !activePlusMenu}
                 showModelSelector={enableModelSelector}
-                // Notification only: the store already holds the new text. The
-                // bridge forwards to the host, which owns draft persistence and
-                // the three suggestion controllers.
                 onInput={(value) => editorBridgeRef.current?.onInput?.(value)}
                 onSend={(input, attachments) => {
                   const bridge = editorBridgeRef.current
@@ -1668,11 +1071,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                 }}
                 onAbort={() => agent.abort()}
                 onBeforeAbort={onBeforeAbort}
-                /* No built-in model selector dialog yet: the host decides via onModelSelect. */
                 onModelSelect={onModelSelect}
-                // Notification only: `MessageEditor` already wrote the merged
-                // list to the store. Re-applying it here would be a redundant
-                // write and could clobber a concurrent removal.
                 onFilesChange={(files) => editorBridgeRef.current?.onFilesChange?.(files)}
                 pickAttachment={pickAttachment}
                 composerControlsDisabled={composerControlsDisabled || leaseObserver}

@@ -25,7 +25,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('React default settings tab', () => {
-  // 设置页不再提供「默认模型 / 默认思考等级」两项：新会话直接沿用最近一次选择。
   it('no longer renders model or thinking-level default rows', async () => {
     await mount()
     const labels = render().map((node) => node.props.label).filter(Boolean)
@@ -33,7 +32,6 @@ describe('React default settings tab', () => {
     expect(labels).not.toContain('defaultThinkingLevel')
   })
 
-  // 「工具调用列表默认展开」已固化为渲染常量（PROCESS_STAGE_DEFAULT_EXPANDED），不再可配置。
   it('no longer renders the expand-process-stage-default row', async () => {
     await mount()
     const all = render()

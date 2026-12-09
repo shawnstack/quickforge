@@ -31,7 +31,6 @@ function createHandle(database) {
 }
 
 function now() {
-  // Far in the future so issued token expiries stay valid vs the real clock.
   return '2099-01-01T00:00:00.000Z'
 }
 
@@ -58,14 +57,10 @@ describe('lan-access repository and baseline schema', () => {
       expect(database.prepare(`SELECT name FROM sqlite_schema WHERE type='table' AND name=?`).get(table)).toBeDefined()
     }
     expect(database.prepare("SELECT sql FROM sqlite_schema WHERE type='index' AND name='lan_access_tokens_issued_idx'").get()).toBeDefined()
-    // The JSON mirror queue and storage-state compat tables belong to the
-    // retired v1..v18 chain and must never be recreated.
     for (const gone of ['lan_access_json_mirror_queue', 'lan_access_storage_state']) {
       expect(database.prepare(`SELECT name FROM sqlite_schema WHERE type='table' AND name=?`).get(gone)).toBeUndefined()
     }
 
-    // A failing append-only migration must roll back completely: the existing
-    // lan-access config survives and no partial schema objects are left behind.
     const created = repository.updateSettings(
       { enabled: true, passwordHash: 'hash', passwordSalt: 'salt', passwordVersion: 1, sessionTtlHours: 12 },
       { expectedRevision: 0 },
@@ -100,8 +95,6 @@ describe('lan-access repository and baseline schema', () => {
     const issued = repository.issueToken({ remoteAddress: '::ffff:192.168.1.20', userAgent: 'Browser One' })
     expect(repository.getConfig().tokens).toHaveLength(1)
 
-    // A password change bumps authVersion and clears every token in the same
-    // transaction: the issued token must be invalid immediately after commit.
     const updated = repository.updateSettings(
       { passwordHash: 'hash-two', passwordSalt: 'salt-two', passwordVersion: 1 },
       { expectedRevision: issued.revision },
@@ -126,12 +119,9 @@ describe('lan-access repository and baseline schema', () => {
     }
     const config = repository.getConfig()
     expect(config.tokens).toHaveLength(LAN_TOKEN_MAX_COUNT)
-    // The newest token survived the trim and verifies; the first issued token
-    // was evicted so its secret no longer matches any stored hash.
     expect(repository.verifyToken(issued[issued.length - 1].token)).toBe(true)
     expect(repository.verifyToken(issued[0].token)).toBe(false)
 
-    // Manually expiring the newest stored token fails verification.
     const newestId = config.tokens[config.tokens.length - 1].id
     database.prepare('UPDATE lan_access_tokens SET expires_at = ? WHERE token_id = ?').run('2020-01-01T00:00:00.000Z', newestId)
     expect(repository.verifyToken(issued[issued.length - 1].token)).toBe(false)
@@ -162,7 +152,6 @@ describe('lan-access repository and baseline schema', () => {
       { enabled: true, passwordHash: 'hash', passwordSalt: 'salt', passwordVersion: 1, sessionTtlHours: 12 },
       { expectedRevision: 0 },
     )
-    // 首次写入落在 revision 1，下面的 409 断言依赖这个起点。
     expect(created.revision).toBe(1)
     try {
       repository.updateSettings({ sessionTtlHours: 24 }, { expectedRevision: 5 })
@@ -190,7 +179,6 @@ describe('lan-access repository and baseline schema', () => {
     const first = repository.issueToken({ remoteAddress: '192.168.1.1' })
     const second = repository.issueToken({ remoteAddress: '192.168.1.2' })
 
-    // Unknown session id: 404, nothing changes.
     expect(() => repository.revokeTokenById('does-not-exist')).toThrow(/not found/)
     expect(repository.getConfig().tokens).toHaveLength(2)
 
@@ -200,7 +188,6 @@ describe('lan-access repository and baseline schema', () => {
     expect(repository.verifyToken(first.token)).toBe(false)
     expect(repository.verifyToken(second.token)).toBe(true)
 
-    // Logout revoke takes the raw cookie token and is version-gated.
     expect(repository.revokeToken(`999.${second.token.split('.')[1]}`)).toBe(false)
     expect(repository.revokeToken(second.token)).toBe(true)
     expect(repository.verifyToken(second.token)).toBe(false)
@@ -257,7 +244,6 @@ describe('lan-access repository and baseline schema', () => {
     expect(repository.getConfig()).toMatchObject({ enabled: true, sessionTtlHours: 12, revision: created.revision })
     expect(mirrorTableExists()).toBe(false)
 
-    // A failed transaction must not change the stored config.
     expect(() => repository.updateSettings({ sessionTtlHours: 99 }, { expectedRevision: 5 })).toThrow()
     expect(repository.getConfig()).toMatchObject({ sessionTtlHours: 12, revision: created.revision })
     expect(mirrorTableExists()).toBe(false)

@@ -5,12 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { ApiKeyPromptDialog } from '@/components/chat/surface/ApiKeyPromptDialog'
 
-/**
- * 调用方回归：API key 提示框声明了 `aria-modal="true"`，键盘却只有 Esc
- * （`isDialogEscapeKey`）——Tab 能一路走到背后的对话界面。本用例只管 Tab 循环，
- * Esc 的既有语义由 `chat-surface-api-key-dialog.test.ts` 覆盖。
- */
-
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
 
 describe('ApiKeyPromptDialog focus trap', () => {
@@ -34,7 +28,6 @@ describe('ApiKeyPromptDialog focus trap', () => {
         getKey: async () => null,
         saveKey: async () => {},
         onResolve: () => {},
-        // 轮询只是对话框的既有副作用；拉长间隔免得用例跑完还在计数。
         pollIntervalMs: 60_000,
       }))
     })

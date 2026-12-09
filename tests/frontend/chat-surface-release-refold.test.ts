@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * The folding layer is the thing under test: assert *when* the re-fold is
- * requested, without a DOM (same pattern as `subagent-trace-flicker.test.ts`).
- */
 const folding = vi.hoisted(() => ({
   releaseProcessGroups: vi.fn(() => ({ groups: 0, restored: 0, dropped: 0 })),
 }))
@@ -24,7 +20,6 @@ type BoundaryProps = ProcessGroupReleaseGate & {
   onReleased?: () => void
 }
 
-/** The boundary with its lifecycle callable directly and mutable props. */
 type BoundaryInstance = {
   props: BoundaryProps
   getSnapshotBeforeUpdate(prevProps: BoundaryProps): unknown
@@ -71,19 +66,11 @@ beforeEach(() => {
   folding.releaseProcessGroups.mockReturnValue(releaseStats(0))
 })
 
-/**
- * The hand-back is a two-half contract: release *before* React mutates the
- * subtree, re-fold in the same task *after* the commit. Deferring the re-fold
- * (animation frame) leaves one painted frame with the released nodes back in
- * their natural position — the flicker right after the thinking段 ends.
- */
 describe('chat surface process-group release hand-back', () => {
   const messages: AgentMessage[] = [{ role: 'user', content: 'run it', timestamp: 1 }]
 
   it('re-folds in the same commit that handed the groups back', () => {
     const onReleased = vi.fn()
-    // A commit that structurally changes the rendered row sequence (here: an
-    // existing row re-identified) while groups hold nodes of earlier rows.
     const prev: BoundaryProps = {
       messages,
       getReleaseRoot: RELEASE_ROOT,
@@ -100,19 +87,14 @@ describe('chat surface process-group release hand-back', () => {
     instance.props = next
     const snapshot = instance.getSnapshotBeforeUpdate(prev)
     expect(folding.releaseProcessGroups).toHaveBeenCalledTimes(1)
-    // The release runs before React mutates the subtree: re-folding here would
-    // fold nodes of the outgoing DOM.
     expect(onReleased).not.toHaveBeenCalled()
 
-    // React runs the paired lifecycle right after the mutation phase, still in
-    // the same task, so the synchronous re-fold is never painted unfolded.
     instance.componentDidUpdate(prev, undefined, snapshot)
     expect(onReleased).toHaveBeenCalledTimes(1)
   })
 
   it('does not re-fold when no group was handed back', () => {
     const onReleased = vi.fn()
-    // The gate opens (row re-identified) but the release finds no folded group.
     const prev: BoundaryProps = { messages, getReleaseRoot: RELEASE_ROOT, onReleased }
     const next: BoundaryProps = {
       messages: [{ role: 'user', content: 'replaced', timestamp: 7 }],
@@ -130,9 +112,6 @@ describe('chat surface process-group release hand-back', () => {
 
   it('skips both halves on a pure streaming frame (fresh partial object, same row sequence)', () => {
     const onReleased = vi.fn()
-    // The rendered sequence carries the streaming partial as its last row; a
-    // streaming tick only shallow-copies that partial, so the row identities —
-    // and the gate — stay unchanged.
     const prev: BoundaryProps = {
       messages: [...messages, assistantMessage(9)],
       getReleaseRoot: RELEASE_ROOT,
@@ -154,9 +133,6 @@ describe('chat surface process-group release hand-back', () => {
 
   it('skips both halves when message_end commits the streaming row under the same identity', () => {
     const onReleased = vi.fn()
-    // `message_end` moves the partial into `messages`; the streaming row and
-    // the committed row share the render identity, so the sequence — and the
-    // fold — survives the hand-off without a release.
     const streaming = assistantMessage(9)
     const prev: BoundaryProps = {
       messages: [...messages, streaming],

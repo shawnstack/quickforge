@@ -89,7 +89,6 @@ public class MainActivity extends BridgeActivity {
         if (view == null || sessionId == null || sessionId.isEmpty()) return;
         pendingSessionId = null;
         String quoted = JSONObject.quote(sessionId);
-        // Retry until the React app registers the global opener, then jump to the session.
         String script = "(function(sid){" +
             "var tries=0;" +
             "function fire(){" +
@@ -137,7 +136,6 @@ public class MainActivity extends BridgeActivity {
         try {
             bridge.getActivity().startActivity(intent);
         } catch (ActivityNotFoundException ignored) {
-            // Consume the URL even when Android has no matching application.
         }
         return true;
     }
@@ -210,8 +208,6 @@ public class MainActivity extends BridgeActivity {
     private static void injectCapacitorBridgeForRemotePage(Bridge bridge, WebView view, String url) {
         if (url == null || url.startsWith("https://localhost") || url.startsWith("about:")) return;
         try {
-            // Bridge.plugins is a private HashMap<String, PluginHandle>; reflect to
-            // build the plugin proxies/headers exactly like the local injection does.
             Field field = Bridge.class.getDeclaredField("plugins");
             field.setAccessible(true);
             @SuppressWarnings("unchecked")

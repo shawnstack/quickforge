@@ -16,8 +16,6 @@ import {
 } from '@/lib/message-queue'
 import { appCss } from '../helpers/app-css'
 
-// Queue lifecycle wiring moved to `panel-wiring/message-queue.ts`; the host
-// keeps the call sites. Read both so the contract stays pinned end to end.
 const hostSource = [
   readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('../../src/components/chat/panel-wiring/message-queue.ts', import.meta.url), 'utf8'),
@@ -83,21 +81,17 @@ describe('queued message pure operations', () => {
     items = enqueueQueuedMessage(items, 'b') ?? []
     items = enqueueQueuedMessage(items, 'c') ?? []
 
-    // Move tail to head.
     let next = moveQueuedMessage(items, items[2].id, 0)
     expect(next.map((item) => item.text)).toEqual(['c', 'a', 'b'])
     expect(next[0].id).toBe(items[2].id)
 
-    // Move head to tail.
     next = moveQueuedMessage(items, items[0].id, 2)
     expect(next.map((item) => item.text)).toEqual(['b', 'c', 'a'])
 
-    // No-op same index / unknown id / clamped out-of-range indices.
     expect(moveQueuedMessage(items, items[1].id, 1)).toEqual(items)
     expect(moveQueuedMessage(items, 'missing', 0)).toEqual(items)
     expect(moveQueuedMessage(items, items[0].id, -5).map((item) => item.text)).toEqual(['a', 'b', 'c'])
     expect(moveQueuedMessage(items, items[2].id, 99).map((item) => item.text)).toEqual(['a', 'b', 'c'])
-    // Fractional indices round: 1.6 → 2, so "b" moves to the tail.
     expect(moveQueuedMessage(items, items[1].id, 1.6).map((item) => item.text)).toEqual(['a', 'c', 'b'])
   })
 
@@ -116,7 +110,6 @@ describe('queued message pure operations', () => {
 
 describe('queued message persistence', () => {
   it('is a safe no-op without localStorage and round-trips with storage', () => {
-    // No localStorage in the vitest node runtime: reads must be empty, writes silent.
     expect(loadStoredMessageQueueState('abc')).toEqual({ items: [], paused: false })
     expect(() => saveStoredMessageQueueState('abc', { items: [], paused: false })).not.toThrow()
 
@@ -128,7 +121,6 @@ describe('queued message persistence', () => {
     })
 
     try {
-      // Pending ids are never persisted nor loaded.
       expect(loadStoredMessageQueueState('pending-xyz')).toEqual({ items: [], paused: false })
       saveStoredMessageQueueState('pending-xyz', { items: [{ id: 'q1', text: 'x' }], paused: false })
       expect(backing.size).toBe(0)
@@ -151,8 +143,6 @@ describe('message queue source contracts', () => {
     expect(hostSource).toContain('createMessageQueuePanelController({')
     expect(hostSource).toContain('loadStoredMessageQueueState(sessionId)')
     expect(hostSource).toContain("endedStatus === 'aborted' || endedStatus === 'error'")
-    // Steering goes through ServerAgent.steer with a client timestamp so the
-    // optimistic copy reconciles with the server echo by role+timestamp.
     expect(hostSource).toContain("await serverAgent.steer({ role: 'user', content: item.text, timestamp: Date.now(), ...(item.details ? { details: item.details } : {}) })")
     expect(hostSource).not.toContain('steerSessionMessage')
     expect(hostSource).toContain('queuedPromptTimer = window.setTimeout(')
@@ -171,11 +161,8 @@ describe('message queue source contracts', () => {
   })
 
   it('answers the pending ask card instead of queueing while it waits', () => {
-    // 待答期间 Enter 必须落到提问卡片上：steer 只在轮边界被 drain，而 ask_user
-    // 阻塞的那一轮永远走不到轮边界，入队等于让用户的消息静默等 30 分钟超时。
     expect(controllerSource).toContain('if (isAskPending?.() && submitAskText?.(value))')
     expect(controllerSource).toContain("t('askUserComposerPlaceholder')")
-    // "立即" 同样走提问通道，而不是 steer。
     expect(hostSource).toContain('if (deps.isAskPending() && deps.submitAskText(item.text))')
     expect(hostSource).toContain('isAskPending: () => deps.isAskPending()')
     expect(hostSource).toContain('submitAskText: (text) => deps.submitAskText(text)')
@@ -186,11 +173,9 @@ describe('message queue source contracts', () => {
   it('implements drag reorder with window-level pointer tracking', () => {
     expect(controllerSource).toContain('quickforge-msg-queue-handle')
     expect(controllerSource).toContain('dragSession = beginRowDragSession({')
-    // Move/up must live on window capture — handle-scoped listeners miss the release.
     expect(controllerSource).toContain("window.addEventListener('pointermove', onMove, true)")
     expect(controllerSource).toContain("window.addEventListener('pointerup', onUp, true)")
     expect(controllerSource).toContain("window.addEventListener('pointercancel', onCancel, true)")
-    // Geometry reads stay in the rAF tick; pointerup settles the last sample.
     expect(controllerSource).not.toContain('movePlaceholder(event.clientY)')
     expect(controllerSource).toContain('if (scrollRaf === null) scrollRaf = requestAnimationFrame(tick)')
     expect(controllerSource).toContain('movePlaceholder(lastClientY)')
@@ -199,17 +184,10 @@ describe('message queue source contracts', () => {
   })
 
   it('keeps an in-flight drag alive across streaming decorate passes', () => {
-    // Decorate passes re-render the panel on every agent delta while the
-    // queue is visible; the drag owns the DOM until it ends, so renders are
-    // parked instead of cancelling the gesture (no module-global session).
     expect(controllerSource).not.toContain('let cancelActiveRowDrag')
     expect(controllerSource).toContain('renderDeferredByDrag = true')
-    // Session end rebuilds from authoritative items — cancelled gestures must
-    // not leave the rows shuffled, parked renders must not be dropped. A
-    // cancelled moved placeholder invalidates the same-state render signature.
     expect(controllerSource).toContain('if (moved) renderedSignature = null')
     expect(controllerSource).toContain('if (moved || renderDeferredByDrag) {')
-    // Controller teardown still cancels the session without rebuilding.
     expect(controllerSource).toContain('session?.cancel()')
   })
 
@@ -218,7 +196,6 @@ describe('message queue source contracts', () => {
     expect(controllerSource).toContain('const hadRoot = root?.isConnected === true')
     expect(controllerSource).toContain('renderedSignature === signature')
     expect(controllerSource).toContain('items,\n      paused,\n      streaming: isStreaming(),\n      canSteer: steeringEnabled(),\n      jumpingId,\n      editingId,')
-    // The rebuild remains available when the root was newly created or detached.
     expect(controllerSource).toContain('if (hadRoot && root.isConnected && renderedSignature === signature) return')
   })
 
@@ -228,23 +205,16 @@ describe('message queue source contracts', () => {
   })
 
   it('keeps the queue mountable next to the React-rendered todo summary', () => {
-    // The todo capsule is React-rendered inside the composer now, so the queue
-    // controller no longer has to tolerate it as a between-siblings anchor; the
-    // queue still only owns its own insertion point.
     expect(todoSource).not.toContain('quickforge-msg-queue')
     expect(controllerSource).toContain('composerShell')
     expect(barrelSource).toContain("export { createMessageQueuePanelController } from './panel-decoration/message-queue'")
   })
 
   it('keeps the queue stable when the goal strip sits between it and the editor', () => {
-    // The goal strip legally hugs the editor; the queue tolerates it as a
-    // follower instead of swapping positions on every decorate pass.
     expect(controllerSource).toContain("element.classList.contains('quickforge-goal-strip')")
   })
 
   it('treats the composer editor as a legal queue follower', () => {
-    // `classList.contains` compares bare class names; the dotted literal never
-    // matches, which would re-anchor the queue on every decorate pass.
     expect(controllerSource).toContain("element.classList.contains('qf-message-editor')")
     expect(controllerSource).not.toContain("classList.contains('.qf-message-editor')")
   })
@@ -265,9 +235,6 @@ describe('message queue source contracts', () => {
   })
 
   it('hands the just-saved queue to the background drainer on cleanup', () => {
-    // Teardown cancels the 250ms auto-send timer; when the turn already ended
-    // the persisted queue (incl. the restored head) must drain in the
-    // background — strictly after the cleanup save so the drainer reads it.
     const drainIndex = hostSource.indexOf('drainStoredMessageQueue(sessionId')
     const cleanupSaveIndex = hostSource.lastIndexOf('saveStoredMessageQueueState(sessionId, messageQueue.getState())')
     expect(drainIndex).toBeGreaterThan(cleanupSaveIndex)
@@ -276,8 +243,6 @@ describe('message queue source contracts', () => {
   })
 
   it('reschedules the restored queue drain after switching back', () => {
-    // Mount restore has no agent_end to come — reuse the regular 250ms
-    // auto-send scheduling (submitQueuedPrompt) for the hydrated head.
     const restoreIndex = hostSource.indexOf('messageQueue.hydrate(storedQueue)')
     const fallbackEnd = hostSource.indexOf('onAgentEnd(status)', restoreIndex)
     expect(restoreIndex).toBeGreaterThan(-1)
@@ -290,9 +255,6 @@ describe('message queue source contracts', () => {
   })
 
   it('drains background-task queues from the agent manager on agent_end', () => {
-    // Only background tasks (session switched away) drain here; the agent on
-    // screen keeps using the panel host's in-memory queue to avoid double
-    // writes. Aborted / errored turns pause instead — same policy as the host.
     expect(agentManagerSource).toContain('if (task.agent !== agentRef.current)')
     expect(agentManagerSource).toContain("if (endedStatus === 'aborted' || endedStatus === 'error') pauseStoredMessageQueue(sessionId)")
     expect(agentManagerSource).toContain('void drainStoredMessageQueue(sessionId, task.agent)')

@@ -180,7 +180,6 @@ describe('tool artifacts', () => {
       { role: 'assistant', content: 'no artifacts' },
     ]))
 
-    // 无产物的第三轮不返回；userIndex 为该轮首条 user 消息在完整数组中的下标。
     expect(turns.map((turn) => turn.userIndex)).toEqual([0, 3])
     expect(turns[0].artifacts).toMatchObject([{ path: 'a.html' }])
     expect(turns[1].artifacts).toMatchObject([{ path: 'b.md' }, { path: 'c.css' }])
@@ -196,7 +195,6 @@ describe('tool artifacts', () => {
       { role: 'toolResult', toolName: 'write_file', toolCallId: 'w2', details: { path: 'a.html' } },
     ]))
 
-    // 轮内同 toolCallId 去重；跨轮同路径互不影响（各自归入自己的轮）。
     expect(turns.map((turn) => turn.userIndex)).toEqual([0, 4])
     expect(turns[0].artifacts).toHaveLength(1)
     expect(turns[1].artifacts).toMatchObject([{ path: 'a.html' }])
@@ -207,7 +205,6 @@ describe('tool artifacts', () => {
       { role: 'user', content: 'first' },
       { role: 'toolResult', toolName: 'write_file', toolCallId: 'w1', details: { path: 'a.html', turnId: 'turn-1' } },
       { role: 'toolResult', toolName: 'edit_file', toolCallId: 'e1', details: { path: 'b.md', turnId: 'turn-2' } },
-      // 同一轮的重试 run：新 turnId + 与原 run 重复的 turnId。
       { role: 'toolResult', toolName: 'write_file', toolCallId: 'w2', details: { path: 'c.css', turnId: 'turn-3' } },
       { role: 'toolResult', toolName: 'write_file', toolCallId: 'w3', details: { path: 'd.txt', turnId: 'turn-1' } },
       { role: 'assistant', content: 'done' },
@@ -215,11 +212,8 @@ describe('tool artifacts', () => {
       { role: 'toolResult', toolName: 'edit_file', toolCallId: 'e2', details: { path: 'e.md' } },
     ]))
 
-    // 轮 turnIds = 该轮全部产物 turnId 的去重集合（切片序保序）；重试 run 的
-    // 新 turnId 并入同一轮。产物级 turnId 照原样保留。
     expect(turns[0].artifacts.map((artifact) => artifact.turnId)).toEqual(['turn-1', 'turn-2', 'turn-3', 'turn-1'])
     expect(turns[0].turnIds).toEqual(['turn-1', 'turn-2', 'turn-3'])
-    // 全部产物都没有 turnId（无 turnId 的历史产物路径）→ 空数组（卡片不渲染撤销按钮）。
     expect(turns[1].artifacts[0]).toMatchObject({ turnId: undefined })
     expect(turns[1].turnIds).toEqual([])
   })

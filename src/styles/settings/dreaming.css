@@ -1,14 +1,6 @@
 /* ------------------------------------------------------------------ */
-/* Dreaming settings tab                                              */
-/*                                                                    */
-/* Layout follows the shadcn settings pattern: one Card per concern   */
-/* (state, entries, runs), hairline dividers instead of nested cards, */
-/* a segmented tab track, and ghost buttons for row actions. Only     */
-/* things Tailwind cannot express inline live here: the status dot,   */
-/* the tab track state, and the scrollable code blocks.               */
 /* ------------------------------------------------------------------ */
 
-/* Status dot: the only always-visible signal of "is this on". */
 .quickforge-dreaming-dot {
   display: inline-block;
   width: 0.5rem;
@@ -56,9 +48,6 @@
   color: color-mix(in oklab, var(--destructive) 86%, var(--foreground));
 }
 
-/* Segmented tabs scoped to this page: the shared `.quickforge-settings-subtab`
-   style is underline-based and is used by other panels, so this page keeps its
-   own track instead of restyling a global class. */
 .quickforge-dreaming-tabs {
   display: inline-flex;
   align-items: center;
@@ -111,7 +100,6 @@
   font-weight: 400;
 }
 
-/* Clickable run row. */
 .quickforge-dreaming-row {
   display: flex;
   width: 100%;
@@ -175,7 +163,6 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Run detail                                                         */
 /* ------------------------------------------------------------------ */
 
 .quickforge-dreaming-stats {
@@ -185,7 +172,6 @@
 
 @media (min-width: 48rem) {
   .quickforge-dreaming-stats {
-    /* Count-agnostic: the strip has three items today and may gain or lose one. */
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   }
 }
@@ -210,8 +196,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Semantic tones reuse the exact metrics palette so "what grew / what went
-   away" reads the same in the list rows and the detail tiles. */
 .quickforge-dreaming-stat[data-tone='added'] .quickforge-dreaming-stat-value {
   color: color-mix(in oklab, #047857 80%, var(--foreground));
 }
@@ -224,8 +208,6 @@
   color: color-mix(in oklab, #b45309 78%, var(--foreground));
 }
 
-/* Failure reason: a shadcn-style destructive alert, kept as a light tint so it
-   stays within the "danger is restrained unless it is a real failure" rule. */
 .quickforge-dreaming-alert {
   display: flex;
   align-items: flex-start;
@@ -249,9 +231,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Line diff of one run: the marker carries the tone, the note text stays in
-   foreground so long lines remain readable. Row recipe mirrors the recall list
-   (no borders, muted hover only). */
 .quickforge-dreaming-diff {
   margin: 0;
   padding: 0;
@@ -358,7 +337,6 @@
   font-weight: 520;
 }
 
-/* Chevron rotates instead of swapping glyphs, so the toggle keeps one node. */
 .quickforge-dreaming-chevron {
   display: inline-flex;
   color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
@@ -381,8 +359,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Inline reveal inside the settings card: the section already has a card border,
-   so this must not introduce a second one. */
 .quickforge-dreaming-advanced-toggle {
   display: inline-flex;
   align-items: center;
@@ -423,10 +399,6 @@
   overflow-wrap: anywhere;
 }
 
-/* List rows whose right-hand action must never be squeezed by long content. */
-/* Rows sit inside a padded card, so they add vertical rhythm only: the surrounding
-   container already owns the horizontal inset. No per-row border, no settings-page
-   min-height — these rows are content-sized, like shadcn items. */
 .quickforge-dreaming-list > .quickforge-settings-list-item {
   min-height: 0;
   align-items: flex-start;
@@ -440,7 +412,6 @@
   padding-top: 0.125rem;
 }
 
-/* Beta marker: the same pill in the settings nav, the tab header and the page title. */
 .quickforge-settings-beta {
   flex-shrink: 0;
   border-radius: 0.375rem;

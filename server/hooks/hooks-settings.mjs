@@ -2,10 +2,6 @@ import { readStore } from '../storage.mjs'
 
 export const HOOKS_SETTINGS_KEY = 'hooks-settings'
 
-// Keep in sync with the frontend hooks settings schema. Server-side
-// normalization is deliberately lenient: unknown fields are ignored, hooks
-// with an unusable action are dropped, and a malformed payload falls back to
-// the defaults so a broken settings blob can never take the engine down.
 export const HOOK_EVENTS = [
   'agent_start',
   'agent_end',

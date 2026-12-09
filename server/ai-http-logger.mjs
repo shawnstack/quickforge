@@ -38,7 +38,6 @@ async function ensureLogsDir() {
 
 function writeAiHttpRecord(record) {
   if (!aiHttpLogEnabled) return
-  // Schedule async write — never blocks the event loop
   void ensureLogsDir().then(() => {
     try {
       fs.appendFile(currentLogFile(), `${JSON.stringify({ ts: new Date().toISOString(), ...record })}\n`, () => {})
@@ -247,8 +246,6 @@ function combineAbortSignals(...signals) {
   return controller.signal
 }
 
-// 流级透明重试只用于首个实质事件前的 idle 超时；一旦产出任何非 start 事件，
-// 后续 idle 直接失败，避免重建流时重放或覆盖已展示内容。
 export const MAX_STREAM_RETRIES = 2
 
 function normalizeInternalLogContext(value) {
@@ -294,7 +291,6 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
   const timeoutPromise = new Promise((_, reject) => {
     rejectTimeout = reject
   })
-  // The timeout may win async iteration before result() is observed.
   timeoutPromise.catch(() => {})
 
   let currentStream = createStream()
@@ -390,8 +386,6 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
       timeoutMs: delayMs,
       retryAttempt: streamRetries,
     })
-    // 旧 pump 靠 generation 守卫静默退出；挂起的 iterator.return() 唤醒它后不再
-    // 触发 closeIteration，外部 next() 的等待者跨重试存活，由新流继续喂。
     pumpGeneration += 1
     if (typeof iterator.return === 'function') {
       Promise.resolve(iterator.return()).catch(() => {})
@@ -409,7 +403,6 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
 
   const publish = (value) => {
     if (value?.type === 'start') {
-      // 重试产生的第二个 start 不外发（agent-loop 已为首个 start 发布过消息）。
       if (startPublished) return
       startPublished = true
     } else {
@@ -429,8 +422,6 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
     else queue.push(value)
   }
 
-  // result() 的等待者跟随「当前」流：零内容重试换流后，旧流（会因 abort 以
-  // aborted 结果 settle）不再决定 result() 的归宿，等待者迁移到新流。
   const resultWaiters = new Set()
   const followCurrentStreamResult = () => {
     if (resultWaiters.size === 0) return
@@ -466,7 +457,6 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
           if (generation !== pumpGeneration || iterationStopRequested) return
           if (iteration.done) {
             closeIteration()
-            // 流正常结束但 result() 未被消费时也结算超时状态，避免残留计时器误触发。
             void Promise.resolve(myStream.result()).then(markSettledFromResult, () => {})
             return
           }
@@ -533,8 +523,6 @@ export function streamSimpleWithAiHttpLogging(model, context, options = {}) {
     ? Math.max(1, providerOptions.idleTimeoutMs)
     : legacyDeadlineMs ?? DEFAULT_AI_STREAM_IDLE_TIMEOUT_MS
   const explicitIdleConfigured = Number.isFinite(providerOptions.idleTimeoutMs) || legacyDeadlineMs !== undefined
-  // 显式配置 idle/deadline 时它就是唯一的静默预算（两档同值，保持既有调用方语义）；
-  // 默认路径使用独立的首事件预算。
   const firstEventTimeoutMs = Number.isFinite(providerOptions.firstEventTimeoutMs)
     ? Math.max(1, providerOptions.firstEventTimeoutMs)
     : explicitIdleConfigured ? idleTimeoutMs : DEFAULT_AI_STREAM_FIRST_EVENT_TIMEOUT_MS
@@ -554,8 +542,6 @@ export function streamSimpleWithAiHttpLogging(model, context, options = {}) {
   delete baseOptions.onStreamRetry
   delete baseOptions.quickforgeInternalLogContext
 
-  // 每次尝试独立的 abort controller：零内容重试换流时打断上一次的挂起连接，
-  // 而 total timeout 的 timeoutController 跨尝试共享（总时长不因重试重置）。
   let attemptController = null
   const createStream = () => {
     attemptController?.abort()

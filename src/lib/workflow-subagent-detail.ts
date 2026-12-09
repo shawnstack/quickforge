@@ -24,13 +24,7 @@ function truncate(value: string, limit: number) {
 }
 
 type BuildWorkflowSubagentRunPayloadOptions = {
-  /** 与聊天卡片使用同一显示模式；默认读全局缓存。 */
   toolDisplayMode?: SubagentToolDisplayMode
-  /**
-   * 上一次实时快照。服务端 details 预算会整体裁掉 subagentRun（或压缩掉消息），
-   * 运行中/终态帧缺 trace 时用它回填，避免详情页闪空或永久丢过程——与
-   * run_subagent 的 previousPayload 回填语义一致。
-   */
   previous?: SubagentRunPayload
 }
 
@@ -50,9 +44,6 @@ export function buildWorkflowSubagentRunPayload(
   const previous = options.previous
   const ownMessages = Array.isArray(run?.messages) ? subagentProcessTraceMessages(run.messages) : []
   const previousTrace = previous?.traceMessages ?? []
-  // 服务端不再按预算裁剪 trace：运行中帧只省略已结束 Agent 的 trace
-  // （subagentRunDeferred），终态帧一次性带全量。缺 trace 时沿用上一次可见
-  // 快照，保证详情页不闪空，且这属于正常分帧而非内容丢失，不提示不完整。
   const deferred = agent.subagentRunDeferred === true && ownMessages.length === 0
   const traceMessages = deferred || ownMessages.length === 0 ? previousTrace : ownMessages
   const tools = Array.isArray(run?.tools) && run.tools.length > 0 ? run.tools : previous?.tools ?? []
@@ -60,15 +51,9 @@ export function buildWorkflowSubagentRunPayload(
   const pendingToolCalls = run ? stringArray(run.pendingToolCalls) : previous?.pendingToolCalls ?? []
   const isStreaming = agent.status === 'running' || agent.status === 'queued'
   const task = agent.promptPreview || (typeof run?.task === 'string' ? run.task : '')
-  // 与 run_subagent 详情同构：context/expectedOutput 来自 `agent()` 参数，服务端
-  // 随 workflow details 透传；帧缺失时用上一份快照回填，避免修剪后闪空。
   const context = agent.context || previous?.context || ''
   const expectedOutput = agent.expectedOutput || previous?.expectedOutput || ''
   const output = agent.resultPreview
-  // Feed the shared derivation a run_subagent-shaped result so a workflow step
-  // reports the same status/error source as a direct run_subagent card. The
-  // workflow record's error is exposed through details so it is never lost when
-  // the trace is missing.
   const result: ToolResultLike = {
     isError: agent.status === 'error' || agent.status === 'aborted',
     content: output ? [{ type: 'text', text: output }] : [],

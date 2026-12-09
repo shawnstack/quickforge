@@ -1,6 +1,4 @@
 /* ------------------------------------------------------------------ */
-/* 统一问号说明浮层 (quickforge-info-tip)                              */
-/* hover / focus / click 展开；弱化图标，视觉与 rollback popover 一致   */
 /* ------------------------------------------------------------------ */
 .quickforge-info-tip {
   position: relative;
@@ -34,7 +32,6 @@
   outline-offset: 2px;
 }
 
-/* 设置行标题与页头标题内由 gap 统一间距，避免与 trigger 自身 margin-left 叠加成双重间距 */
 .quickforge-settings-row-title .quickforge-info-tip-trigger,
 .quickforge-settings-title .quickforge-info-tip-trigger {
   margin-left: 0;
@@ -82,7 +79,6 @@
   transform: rotate(45deg);
 }
 
-/* 触发器贴近视口底部、弹层向上翻转时，箭头移到底边。 */
 .quickforge-rollback-popover-up .quickforge-rollback-popover-arrow {
   top: auto;
   bottom: -0.35rem;
@@ -162,4 +158,3 @@
     pointer-events: auto;
   }
 }
-

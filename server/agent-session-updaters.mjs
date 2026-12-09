@@ -1,10 +1,3 @@
-// agent-manager 模块拆分（god-module-decomposition ⑤）会话 setter 组：
-// updateSessionTitle / updateSessionAccessMode / updateSessionYoloMode /
-// updateSessionModel / updateSessionThinkingLevel 与模型/工具全量刷新
-// （refreshAllSessionModels / refreshAllSessionTools 及 MCP 工具集变化
-// 订阅接线）从 agent-manager.mjs 逐字搬移至此；全部为公共 API 经
-// agent-manager.mjs facade re-export，行为与注释语义不变。
-
 import { agentSessions } from './agent-session-store.mjs'
 import { restoreAgent, refreshSessionModelBinding } from './agent-session-lifecycle.mjs'
 import { rebuildSessionTools } from './agent-tool-assembly.mjs'
@@ -17,8 +10,6 @@ import {
   yoloModeFromAccessMode,
 } from './agent-access-mode.mjs'
 import { subscribeMcpToolsetChanged } from './mcp/registry.mjs'
-// getSessionState 是 agent-manager.mjs 里唯一的查询工厂实例（组合根），
-// 这里经 facade 取同一实例，避免第二份闭包状态。
 import { getSessionState } from './agent-manager.mjs'
 import { logger } from './utils/logger.mjs'
 
@@ -125,13 +116,6 @@ export async function refreshAllSessionTools() {
   return result
 }
 
-// MCP toolset changes (background reconnects, startup warmup) rebuild tools
-// for all active sessions so restored sessions that took a cached MCP tool
-// snapshot converge without ever blocking POST /restore. refreshAllSessionTools
-// rebuilds via the default await path — with servers already connected it only
-// reuses connections, and an unchanged toolset signature does not notify
-// again, so this never loops. registry.mjs never imports agent-manager.mjs
-// (no circular dependency).
 subscribeMcpToolsetChanged(() => {
   if (agentSessions.size === 0) return
   refreshAllSessionTools().catch((error) => {
@@ -156,9 +140,6 @@ export async function refreshAllSessionModels() {
       const state = getSessionState(sessionId)
       emitSessionEvent(session, { type: 'state', ...state })
     } catch (error) {
-      // The model may have been deleted (model_not_configured); runPrompt will
-      // surface the same error on the next message. Log and keep other
-      // sessions refreshing.
       logger.error(`Failed to refresh model for session ${sessionId}:`, error, { sessionId })
     }
   }

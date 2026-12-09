@@ -1,11 +1,3 @@
-/**
- * Goal run orchestration — the injected runnerDeps handle, commit barriers
- * (commitGoal / commitSettledGoal), run lifecycle (begin / finish / fail /
- * continue), the continuation scheduler and /goal admission. This module is
- * the sole owner of runnerDeps. Carved verbatim from agent-goal-runner.mjs
- * (zero behavior change).
- */
-
 import { logger } from './utils/logger.mjs'
 import { emitSessionEvent, runtimePendingToolCalls } from './agent-session-events.mjs'
 import { persistSession } from './agent-persistence.mjs'
@@ -20,9 +12,6 @@ import { hasGoalCompletionWaiter, recordDurableGoal } from './goal-waiters.mjs'
 import { assertGoalBudget, budgetRemainingMs, usageOnly } from './goal-budget.mjs'
 import { continuationVisibleText, goalContinuationPrompt, goalPlanningPrompt, planningVisibleText } from './goal-prompts.mjs'
 
-
-// agent-manager injects the per-session turn-id helpers so this module never
-// has to import the manager (no cycle, no extra manager exports).
 let runnerDeps = {
   beginTurn: () => null,
   endTurn: () => {},
@@ -36,7 +25,6 @@ export function configureGoalRunner(deps = {}) {
 }
 
 function emitGoalUpdated(session) {
-  // emitSessionEvent stamps stateVersion (and sessionId on the global bus).
   emitSessionEvent(session, { type: 'goal_updated', sessionId: session.sessionId, goal: session.goal || null })
 }
 
@@ -48,10 +36,6 @@ function emitGoalUpdated(session) {
  */
 export async function commitGoal(session, nextGoal, { revertOnFailure = false, forceMessagesReplace = false } = {}) {
   const previous = session.goal
-  // Cancel is terminal and must never be overwritten by an older settlement that
-  // captured a running/paused snapshot before the cancel arrived. Clearing the
-  // goal (null) and committing another terminal state stay allowed; a fresh goal
-  // resets the intent before it commits (see startGoalPlanning / beginGoalRun).
   if (session.goalTerminationKind === 'cancel'
     && nextGoal && nextGoal.status !== 'cancelled') {
     return false
@@ -125,15 +109,12 @@ async function commitSettledGoal(session, next, abortGeneration) {
     && !session.abortPending && !goalStats(session).pauseRequested
     && !goalTerminationIntent(session)
   if (!canSettle()) { await settleGoalTermination(session); return false }
-  // Capture array identity, length and item identities separately from the staged
-  // marker. Never clone message bodies or replay a stale transcript over live edits.
   const liveMessages = session.agent?.state?.messages
   const snapshot = [...(liveMessages || [])]
   const messagesUnchanged = () => session.agent?.state?.messages === liveMessages
     && (liveMessages?.length || 0) === snapshot.length
     && snapshot.every((message, index) => liveMessages[index] === message)
   const canPersist = () => canSettle() && messagesUnchanged()
-  // Keep the live goal active throughout I/O: abort/cancel still have authority.
   const messages = [...snapshot]
   const markerChanged = markGoalIteration(session, next, messages)
   let persisted = null
@@ -142,8 +123,6 @@ async function commitSettledGoal(session, next, abortGeneration) {
   }
   if (!canSettle()) { await settleGoalTermination(session); return false }
   if (!messagesUnchanged()) {
-    // A concurrent message writer invalidated the staged pair. Pause once and
-    // force-save only the current live history (even after a clear/no anchor).
     await commitGoal(session, goalState.setGoalStatus(session.goal, 'paused', { blocker: 'persist_failed' }), { forceMessagesReplace: true })
     return false
   }
@@ -176,8 +155,6 @@ export function beginGoalRun(session, kind = 'execution') {
   if (!session?.goal) return null
   if (session.goalRun) return session.goalRun
   assertGoalBudget(session.goal)
-  // A fresh run clears any termination intent left by a previous abort/pause;
-  // the generation counter is only meaningful within a single settlement.
   clearGoalTermination(session)
   const goal = session.goal
   if (kind === 'execution') session.goal = usageOnly(goal, { iterations: 1 })
@@ -267,8 +244,6 @@ async function startGoalRun(session, kind) {
     permissions: session.activeCommandPermissions,
     prompt: session.activeCommandPrompt,
   }
-  // Token ownership: a stale run's cleanup (e.g. the previous runPrompt finally
-  // racing an immediately-resolved persist flush) must not wipe this round.
   session.activeCommandName = planning ? 'plan' : 'goal'
   session.activeCommandPermissions = planning ? { ...GOAL_PLANNING_PERMISSIONS } : null
   session.activeCommandPrompt = promptText
@@ -281,27 +256,10 @@ async function startGoalRun(session, kind) {
   })
   let promptPromise = null
   try {
-    // Goal rounds call agent.prompt directly (not runPrompt), so the same
-    // turn-boundary reconciliation has to happen here: a settings change made
-    // while the goal was waiting must reach this round, not a later one.
     await runnerDeps.refreshRuntime(session)
-    // The refresh above is a real await while beginGoalRun already registered
-    // this round as session.goalRun. A cancel or Stop landing in that window
-    // aborts an agent that has no live run yet, so nothing downstream would
-    // stop this round: it would still be dispatched, run to completion for a
-    // goal the user already stopped, and settle without an iteration marker
-    // (afterGoalRunPersisted returns early once goalRun is null). Refuse to
-    // dispatch a round that is no longer the current one, or whose goal is no
-    // longer active / already terminated.
     if (session.goalRun !== run
       || goalTerminationIntent(session)
       || !goalState.isGoalActiveStatus(session.goal?.status)) {
-      // A round that is still registered but never dispatched has no agent_end
-      // coming, so it must be settled here: Stop leaves goalRun pointing at this
-      // run and moves the goal to `pausing`, and without this settlement the
-      // goal would sit in `pausing` with a live run nothing can finish (resume
-      // refuses non-paused states, only a second cancel would get out). Cancel
-      // already cleared goalRun, so finishGoalRun no-ops on that path.
       if (session.goalRun === run) await finishGoalRun(session, { status: 'aborted' })
       return false
     }
@@ -311,8 +269,6 @@ async function startGoalRun(session, kind) {
       timestamp: Date.now(),
       metadata: { quickforgeGoalRun: kind },
     })
-    // Explicit settle barrier: run settlement waits for this promise instead of
-    // assuming the async persist flush ordered the cleanup for us.
     session.activePromptPromise = promptPromise
     await promptPromise
   } catch (error) {
@@ -375,8 +331,6 @@ async function commitGoalAndContinue(session, next, kind, abortGeneration) {
     : await commitGoal(session, next)
   if (!persisted) return false
   if ((session.goalAbortGeneration || 0) !== abortGeneration) {
-    // A termination (abort or cancel) arrived while the persist was in flight:
-    // settle to the user's intent and never schedule another round.
     await settleGoalTermination(session)
     return false
   }
@@ -412,8 +366,6 @@ export async function finishGoalRun(session, info = {}) {
   if (!run) return
   const abortGeneration = session.goalAbortGeneration || 0
   session.goalRun = null
-  // Close the settlement window: goalRun is already gone, so a user abort
-  // arriving while the final state persists must still be observable.
   session.goalRunSettling = true
   session.goalSettlingRun = run
   if (run.watchdog) clearTimeout(run.watchdog)
@@ -431,8 +383,6 @@ export async function finishGoalRun(session, info = {}) {
     }
     const endStatus = info.status || 'idle'
     if (endStatus === 'aborted' || session.abortPending) {
-      // A user stop keeps any explicit blocker (budget/approval) and otherwise
-      // records the abort reason; either way the goal pauses.
       stats.pauseRequested = false
       await commitGoal(session, goalState.setGoalStatus(next, 'paused', {
         blocker: next.blocker || 'user_aborted',
@@ -442,10 +392,6 @@ export async function finishGoalRun(session, info = {}) {
     }
     if (stats.pauseRequested || next.status === 'pausing') {
       stats.pauseRequested = false
-      // A pause requested by an abort (rather than the pause button) must still
-      // record `user_aborted` even when the run itself ended with an error and
-      // carried no explicit blocker. Cancel is handled by the commit guard: the
-      // goal is already terminal and this commit is refused.
       const abortIntent = goalTerminationIntent(session) === 'abort'
       await commitGoal(session, goalState.setGoalStatus(next, 'paused', {
         ...(next.blocker ? { blocker: next.blocker } : (abortIntent ? { blocker: 'user_aborted' } : {})),
@@ -454,13 +400,10 @@ export async function finishGoalRun(session, info = {}) {
       return
     }
     const exhausted = goalState.goalBudgetExhausted(next)
-    // Duration is a hard deadline; iteration usage only gates another round.
-    // In particular, a verified success on the last admitted round may complete.
     if (next.budget.maxActiveDurationMs !== null && next.usage.activeDurationMs >= next.budget.maxActiveDurationMs) {
       await pauseGoalWithBlocker(session, 'duration_budget', next, GOAL_BUDGET_HINT)
       return
     }
-    // A verification hand-off must not turn an error/question into an automatic retry.
     if (run.verificationBlocker) {
       await commitGoal(session, goalState.setGoalStatus(next, 'blocked', { blocker: run.verificationBlocker }))
       return
@@ -514,7 +457,6 @@ export async function finishGoalRun(session, info = {}) {
       return
     }
 
-    // A submitted plan stays read-only until this normal, persisted run end.
     if (run.kind === 'planning' && next.status === 'awaiting_confirmation') {
       stats.planningAttempts = 0
       await commitGoalAndContinue(session, goalState.clearGoalBlocker(next, {
@@ -524,7 +466,6 @@ export async function finishGoalRun(session, info = {}) {
       return
     }
 
-    // Waiting states and hand-offs stop the loop.
     if (next.status === 'awaiting_confirmation' || next.status === 'needs_review' || next.status === 'blocked'
       || next.status === 'paused' || next.status === 'awaiting_input' || next.status === 'awaiting_approval') {
       if (next.status === 'awaiting_confirmation') stats.planningAttempts = 0
@@ -585,11 +526,7 @@ export async function startGoalPlanning(session, objective, requestSource = null
   }
   try {
     await withSessionGoalAdmission(session, async () => {
-      // Re-check under the session lock: a concurrent `/goal` on this same
-      // session may have committed an active goal while we waited for admission.
       const active = session.goal
-      // A terminal goal can still own a scheduled serial run until Agent idle.
-      // Do not let a replacement goal capture that run's waiter or transcript.
       if (hasGoalCompletionWaiter(session.sessionId)) {
         throw requestError('The previous goal is still settling. Wait for it to finish before starting a new one.', 409, 'GOAL_ACTIVE')
       }
@@ -600,9 +537,6 @@ export async function startGoalPlanning(session, objective, requestSource = null
           'GOAL_ACTIVE',
         )
       }
-      // A brand-new goal starts with a clean termination state: a previous cancel
-      // must not make the commit guard refuse this fresh goal. Cleared inside the
-      // lock so it can never wipe another request's termination intent.
       clearGoalTermination(session)
       const maxIterations = await resolveGoalMaxIterations()
       const next = goalState.createGoalState({
@@ -614,8 +548,6 @@ export async function startGoalPlanning(session, objective, requestSource = null
       await commitGoal(session, next, { revertOnFailure: true })
     })
   } catch (error) {
-    // requestError failures carry a stable errorCode; anything else degrades to
-    // the plain message without inventing a code.
     return error.errorCode ? { error: error.message, errorCode: error.errorCode } : { error: error.message }
   }
   resetGoalStats(session)

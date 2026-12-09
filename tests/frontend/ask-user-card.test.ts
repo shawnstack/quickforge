@@ -21,11 +21,8 @@ describe('isAskAnswered', () => {
 describe('splitAskAnswer', () => {
   it('splits choices from the free-form note and drops empty values', () => {
     expect(splitAskAnswer(undefined)).toEqual({ choices: [], custom: '' })
-    // 空串/纯空白选项不算选中项
     expect(splitAskAnswer({ choices: ['a', '', '  ', 'b'] })).toEqual({ choices: ['a', 'b'], custom: '' })
-    // 补充文本两端空白在回执里没有意义
     expect(splitAskAnswer({ custom: '  我的想法  ' })).toEqual({ choices: [], custom: '我的想法' })
-    // 两者共存时都保留，交给渲染层分段呈现
     expect(splitAskAnswer({ choices: ['a'], custom: 'x' })).toEqual({ choices: ['a'], custom: 'x' })
   })
 })
@@ -39,10 +36,6 @@ describe('buildAskDisplaySignature', () => {
 })
 
 describe('askUserReviewRowsFromDetails', () => {
-  // T4：askUserReviewRowsFromDetails 已随 AskUserToolRenderer 迁至
-  // tool-renderers/ask-user-tool-renderer.tsx（React）。该模块树经 shared.tsx
-  // 间接拉入 i18n 与 React 渲染器，无法在 node 测试直接 import，继续沿用 transpile
-  // 提取纯函数的做法。
   const askUserRendererSource = readFileSync('src/lib/tool-renderers/ask-user-tool-renderer.tsx', 'utf8')
 
   function extractTranspiledFunction(name: string): string {
@@ -119,7 +112,6 @@ describe('askUserReviewRowsFromDetails', () => {
   })
 
   it('tolerates a missing or null answers list on the skip path', () => {
-    // 服务端跳过/超时写的是 answers: null；不能因此把整条回执判成畸形。
     for (const answers of [undefined, null]) {
       const rows = askUserReviewRowsFromDetails({
         questions: [{ question: 'Q1' }],
@@ -138,8 +130,6 @@ describe('askUserReviewRowsFromDetails', () => {
 
 describe('ask-user card wiring', () => {
   const css = appCss
-  // The card injection/removal wiring moved to `panel-wiring/approval-cards.ts`;
-  // read both so the host-level and subsystem-level contracts stay pinned.
   const host = [
     readFileSync('src/components/chat/ChatPanelHost.tsx', 'utf8'),
     readFileSync('src/components/chat/panel-wiring/approval-cards.ts', 'utf8'),
@@ -149,7 +139,6 @@ describe('ask-user card wiring', () => {
   const i18n = readFileSync('src/lib/i18n.ts', 'utf8')
   const card = readFileSync('src/components/chat/panel-decoration/ask-user-card.ts', 'utf8')
   const localTools = readFileSync('src/lib/local-tools.ts', 'utf8')
-  // T4：AskUserToolRenderer 实现已迁至 tool-renderers/ask-user-tool-renderer.tsx（React）。
   const askUserRenderer = readFileSync('src/lib/tool-renderers/ask-user-tool-renderer.tsx', 'utf8')
 
   it('styles every card building block', () => {
@@ -177,8 +166,6 @@ describe('ask-user card wiring', () => {
     expect(host).toContain("'ask_user_required'")
     expect(host).toContain("'ask_user_answered'")
     expect(host).toContain('onAnswerAsk')
-    // Regression: the propsRef sync effect must keep onAnswerAsk — dropping it
-    // disabled the card ("当前视图无法作答") after the first render.
     const effectBlock = host.slice(host.indexOf('propsRef.current = {', host.indexOf('Keep ref in sync')))
     expect(effectBlock.slice(0, 900)).toContain('onAnswerAsk')
   })
@@ -186,39 +173,28 @@ describe('ask-user card wiring', () => {
   it('local-tools registers an ask_user renderer that follows tool display settings', () => {
     expect(localTools).toContain("registerToolRenderer('ask_user'")
     expect(askUserRenderer).toContain('class AskUserToolRenderer')
-    // The renderer must gate input/details on the tool display mode like the
-    // other built-in renderers (shared.tsx 的 toolDisplayDetailed() 内部即
-    // toolDisplayMode === 'detailed' 判定)。
     const rendererBlock = askUserRenderer.slice(askUserRenderer.indexOf('class AskUserToolRenderer'))
     expect(rendererBlock).toContain('const detailed = toolDisplayDetailed()')
   })
 
   it('history tool messages reuse the review receipt layout for resolved asks', () => {
-    // The renderer reads the structured answers persisted in toolResult.details
-    // and renders read-only review rows (same receipt styles as the submit
-    // step, minus the edit button) for answered and skipped calls.
     expect(askUserRenderer).toContain("import { splitAskAnswer } from '@/components/chat/panel-decoration/ask-user-card'")
     expect(askUserRenderer).toContain('const review = askUserReviewRowsFromDetails(result?.details)')
     expect(askUserRenderer).toContain('const reviewActive = review !== null && !detailed')
-    // Non-detailed resolved asks drop both the raw question list and the
-    // output text block; detailed mode keeps the raw view.
     expect(askUserRenderer).toContain("const output = reviewActive ? '' : resultText(result)")
     expect(askUserRenderer).toContain('questions.length && !detailed && review === null')
     const rendererBlock = askUserRenderer.slice(askUserRenderer.indexOf('class AskUserToolRenderer'))
     expect(rendererBlock).toContain('className="quickforge-ask-review"')
-    // 行 class 现在按跳过态动态拼接
     expect(rendererBlock).toContain('quickforge-ask-review-row${review?.skipped ? \' quickforge-ask-review-row--skipped\' : \'\'}')
     expect(rendererBlock).toContain('className="quickforge-ask-review-content"')
     expect(rendererBlock).toContain('className="quickforge-ask-review-question"')
     expect(rendererBlock).toContain('className="quickforge-ask-review-answer"')
-    // 答案分段渲染：选项成 chip、补充文本独立成块、没选选项时明说
     expect(rendererBlock).toContain('className="quickforge-ask-answer-choice"')
     expect(rendererBlock).toContain('className="quickforge-ask-answer-chip"')
     expect(rendererBlock).toContain('className="quickforge-ask-answer-extra"')
     expect(rendererBlock).toContain("t('askUserNoChoiceLabel')")
     expect(rendererBlock).toContain("t('askUserExtraLabel')")
     expect(rendererBlock).toContain('askUserSkipReasonText(review.skipReason)')
-    // History rows are read-only — the card's edit button must not appear.
     expect(rendererBlock).not.toContain('quickforge-ask-review-edit')
   })
 
@@ -237,22 +213,17 @@ describe('ask-user card wiring', () => {
   })
 
   it('renders an explicit Next for multi-select or free-form questions', () => {
-    // Single-select questions with a custom input need a forward path after
-    // typing free-form text; picking an option still auto-advances. The Next
-    // button lives in the bottom actions row, one row with Back.
     expect(card).toContain('actions.append(backBtn, nextBtn, submitBtn, skipBtn, note)')
     expect(card).toContain("nextBtn.style.display = (!isReview && (question.multiSelect === true || question.allowCustom !== false)) ? '' : 'none'")
     const nextBlock = card.slice(card.indexOf("nextBtn.addEventListener('click'"), card.indexOf("backBtn.addEventListener('click'"))
     expect(nextBlock).toContain('isAskAnswered(answers[step])')
     expect(nextBlock).toContain("t('askUserNeedAnswer')")
-    // The body template no longer carries an inline Next button, and its
-    // standalone CSS class is gone too.
     expect(card).not.toContain('quickforge-ask-next')
     expect(css).not.toContain('.quickforge-ask-next')
   })
 
   it('free-form textarea confirms with Enter and keeps Shift+Enter newline', () => {
-    const customBlock = card.slice(card.indexOf("customInput?.addEventListener('keydown'"), card.indexOf('// Skipping discards every answer'))
+    const customBlock = card.slice(card.indexOf("customInput?.addEventListener('keydown'"), card.indexOf('let skipArmed = false'))
     expect(customBlock).toContain("e.key === 'Enter' && !e.shiftKey")
     expect(customBlock).toContain('e.preventDefault()')
     expect(customBlock).toContain('isAskAnswered(answers[step])')
@@ -260,19 +231,16 @@ describe('ask-user card wiring', () => {
   })
 
   it('Enter during IME composition must not advance the wizard', () => {
-    const customBlock = card.slice(card.indexOf("customInput?.addEventListener('keydown'"), card.indexOf('// Skipping discards every answer'))
-    // 中文/日文输入法用 Enter 提交候选词，那一次 Enter 不能当成确认
+    const customBlock = card.slice(card.indexOf("customInput?.addEventListener('keydown'"), card.indexOf('let skipArmed = false'))
     expect(customBlock).toContain('e.isComposing')
     expect(customBlock).toContain('keyCode === 229')
     expect(customBlock.indexOf('e.isComposing')).toBeLessThan(customBlock.indexOf("e.key === 'Enter'"))
   })
 
   it('the custom note box remembers what was typed', () => {
-    // 已经写过的补充说明要看得出来：toggle 带「已填写」徽标，输入框预展开并回填
     expect(card).toContain('quickforge-ask-custom-toggle--filled')
     expect(card).toContain('quickforge-ask-custom-filled')
     expect(card).toContain("t('askUserFilledHint')")
-    // 有内容时补充框预展开，并在渲染后回填已输入的文本
     expect(card).toContain("customFilled ? '' : ' hidden'")
     expect(card).toContain('customInput.value = answers[step].custom ??')
   })
@@ -283,7 +251,6 @@ describe('ask-user card wiring', () => {
     expect(skipBlock).toContain("t('askUserSkipConfirm')")
     expect(skipBlock).toContain('window.setTimeout(disarmSkip, 5000)')
     expect(card).toContain('const disarmSkip = () => {')
-    // Back / submit / auto-advance must reset the armed state.
     const backBlock = card.slice(card.indexOf("backBtn.addEventListener('click'"), card.indexOf('const setSubmitting'))
     expect(backBlock).toContain('disarmSkip()')
     const submitBlock = card.slice(card.indexOf("submitBtn.addEventListener('click'"), card.indexOf("skipBtn.addEventListener('click'"))
@@ -293,7 +260,6 @@ describe('ask-user card wiring', () => {
   })
 
   it('free-form input is a supplement that keeps picked choices', () => {
-    // Opening the note box must not reset the question —「选项 + 补充」can mix.
     expect(card).not.toContain('answers[step].choices = []')
     expect(card).not.toContain("classList.remove('quickforge-ask-option--picked')")
   })
@@ -341,8 +307,6 @@ describe('ask-user card wiring', () => {
   })
 
   it('review step carries a card-level extra-note row', () => {
-    // The remark is one more receipt line (dashed rail) that edits a card-level
-    // note — not a question, so it never touches `answers`.
     expect(card).toContain('quickforge-ask-review-row--remark')
     expect(card).toContain('quickforge-ask-remark-field')
     expect(card).toContain('quickforge-ask-remark-input')
@@ -352,10 +316,8 @@ describe('ask-user card wiring', () => {
     expect(card).toContain('let remark = \'\'')
     expect(card).toContain('const trimmedRemark = remark.trim()')
     expect(card).toContain('deps.onSubmit(answers.map((answer) => ({ ...answer })), trimmedRemark || undefined)')
-    // A multi-line note keeps Enter as a newline.
     const remarkBlock = card.slice(card.indexOf("querySelector<HTMLTextAreaElement>('.quickforge-ask-remark-input')"), card.indexOf("querySelectorAll<HTMLButtonElement>('.quickforge-ask-review-edit')"))
     expect(remarkBlock).not.toContain("e.key === 'Enter'")
-    // Styles + narrow-screen adaptation.
     for (const selector of ['.quickforge-ask-remark-field', '.quickforge-ask-remark-input', '.quickforge-ask-remark-optional', '.quickforge-ask-review-row--remark']) {
       expect(css).toContain(selector)
     }

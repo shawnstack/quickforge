@@ -1,53 +1,14 @@
-/** Pure turn-based window controller; React owns rendering and scroll state. */
 import type { AgentMessage } from './surface/ChatTypes'
 
-/** Conversations with at most this many turns render exactly as before. */
 export const WINDOW_ENABLE_TURNS = 6
-/** Message-heavy conversations window even when they contain few user turns. */
 export const WINDOW_ENABLE_MESSAGES = 48
-/** Approximate content characters before a short-turn conversation is windowed. */
 export const WINDOW_ENABLE_CONTENT_CHARS = 80_000
-/**
- * Initial window width: how many recent turns are rendered before paging.
- *
- * Also the width of the window a turn-navigation jump lands on. Raised 3 → 12
- * on 2026-12-08 together with the paging caps, so a long conversation opens with
- * enough history to read without paging at all.
- */
 export const WINDOW_TURNS = 12
-/**
- * How many older turns are added each time the user scrolls to the top.
- *
- * `loadMore` WIDENS the window (start moves back, end stays put). Sliding the
- * whole window forward instead would unmount every rendered row, which breaks
- * the scroll anchor and lands the viewport at the bottom of the swapped page.
- */
 export const WINDOW_PAGE_TURNS = 12
-/**
- * Upper bound for the mounted window once the reader pages through history.
- *
- * The initial tail window and a turn-navigation jump keep their small fixed
- * width; only paging widens the window, and it must not grow without bound:
- * every turn is a full DOM subtree (tool cards, markdown, highlighted code), so
- * scrolling a long conversation used to accumulate every visited turn.
- *
- * It is a TARGET, not a hard limit: eviction is only allowed outside the
- * reported viewport (see `setViewport`). When the viewport alone fills the
- * budget the window is allowed to exceed it — dropping a row the reader is
- * looking at unloads the scroll anchor and bounces the viewport, which is far
- * worse than mounting a few more subtrees.
- */
 export const WINDOW_MAX_TURNS = 36
-/**
- * Content budget for the paged window; bounds a few pathologically large turns.
- *
- * Same rule as `WINDOW_MAX_TURNS`: a soft target, never paid for with a row
- * that is currently on screen.
- */
 export const WINDOW_MAX_CHARS = 480_000
 
 type MessageWindowOptions = {
-  /** Disable windowing and pass the complete message array through unchanged. */
   enabled?: boolean
   enableTurns?: number
   enableMessages?: number
@@ -229,33 +190,13 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
   let turnStarts: number[] = []
   let activeWindowTurns = windowTurns
   let startOrdinal = 0
-  /**
-   * Exclusive end ordinal of the rendered window.
-   *
-   * Held as state (not derived as `startOrdinal + activeWindowTurns`) because
-   * `loadMore` must WIDEN the window: extending the start while the end slides
-   * along with it replaced every rendered row with an older page, which dropped
-   * the row the user was reading from the DOM, made anchor resolution fail, and
-   * left the viewport parked at the bottom of the freshly swapped page — the
-   * "I scroll up and get thrown back down" feel.
-   */
   let endOrdinal = 0
   let windowStart = 0
   let windowMessages: AgentMessage[] = []
   let pinned = false
   let enabled = false
-  /** Turn ordinals intersecting the viewport, reported by the surface (`end` exclusive). */
   let viewport: { start: number; end: number } | null = null
-  /** Turns the last paging call evicted, so the surface can undo it when it would clamp. */
   let lastEviction: { side: 'older' | 'newer'; start: number; end: number } | null = null
-  /**
-   * Per-message character count, keyed by message identity.
-   *
-   * The window budget used to be recomputed by scanning every message of the
-   * window for each evicted turn (`O(window × messages)` on every page). Message
-   * objects are immutable snapshots, so their size can be memoized once and the
-   * window total maintained incrementally.
-   */
   const messageChars = new WeakMap<AgentMessage, number>()
 
   const tailOrdinal = (turnCount: number) => Math.max(0, turnCount - activeWindowTurns)
@@ -363,22 +304,14 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
    */
   const trimFollowedTail = () => {
     if (!viewport) return
-    // O(1) gate: once the window is back inside the budget this returns on every
-    // streaming snapshot without walking the window for characters.
     if (endOrdinal - startOrdinal <= maxTurns) return
     trimPagedWindow('older')
   }
 
   const rebuild = () => {
-    // Window covers turns [startOrdinal, endOrdinal). If it reaches all the way
-    // back to the first turn, include any leading non-user messages (artifacts
-    // etc.) from index 0.
     const start = startOrdinal === 0 ? 0 : turnStarts[startOrdinal]
     const end = endOrdinal < turnStarts.length ? turnStarts[endOrdinal] : allMessages.length
     const next = buildWindow(allMessages, start, end)
-    // Keep the previous identity when the window did not move: `ChatSurface` and
-    // `MessageList` both bail out on identity, so re-slicing an unchanged window
-    // would re-render every row (and re-run the decoration pass) for nothing.
     if (windowStart === start && sameRows(next, windowMessages)) return
     windowStart = start
     windowMessages = next
@@ -386,12 +319,6 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
 
   return {
     setFullMessages(messages, followTail = true) {
-      // Whether the window's right edge already reached the tail BEFORE this
-      // update. Only then may it keep following: a window that was moved back to
-      // an early turn must not jump to the tail on the next snapshot (that both
-      // mounts the whole conversation at once and yanks the viewport to the
-      // bottom). Scrolling forward is what advances it, one page at a time
-      // (`loadNewer`).
       const wasAtEnd = endOrdinal >= turnStarts.length
       allMessages = messages
       turnStarts = collectTurnStarts(messages)
@@ -415,19 +342,11 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
         startOrdinal = tailOrdinal(turnCount)
         endOrdinal = turnCount
       } else {
-        // Keep the pinned position, but clamp if the history shrank (rollback / compaction).
         startOrdinal = Math.max(0, Math.min(startOrdinal, tailOrdinal(turnCount)))
-        // Follow the tail only when the window was already at it AND the reader is
-        // following. Extending during streaming would otherwise re-render every
-        // row of a large window on every token, and moving an early window to the
-        // tail would replace the content under the viewport.
         const followsTail = wasAtEnd && followTail
         endOrdinal = followsTail
           ? turnCount
           : Math.max(startOrdinal + 1, Math.min(endOrdinal, turnCount))
-        // Following the tail moves the right edge forward on every new turn, so
-        // the window grows unless something trims it back — and nothing did, the
-        // caps were only applied by `loadMore` / `loadNewer`.
         if (followsTail) trimFollowedTail()
       }
       rebuild()
@@ -468,15 +387,10 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
     },
 
     isAtTail() {
-      // A disabled window renders the whole array, so it is always "at tail".
       return !enabled || startOrdinal >= tailOrdinal(turnStarts.length)
     },
 
     coversTail() {
-      // The right edge — not the left one — says whether anything is still
-      // unmounted below. `isAtTail()` answers a different question ("did the
-      // reader page back in?"), and using it as a bottom-pin condition is what
-      // made paging forward land on the newest message.
       return !enabled || endOrdinal >= turnStarts.length
     },
 
@@ -494,8 +408,6 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
       if (!enabled || startOrdinal <= 0) return null
       pinned = true
       startOrdinal = Math.max(0, startOrdinal - pageTurns)
-      // Widening the start can exceed the caps; drop newer turns below the
-      // viewport so the reading position never moves.
       trimPagedWindow('newer')
       rebuild()
       return windowMessages
@@ -503,9 +415,6 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
 
     loadNewer() {
       if (!enabled || endOrdinal >= turnStarts.length) return null
-      // Content is appended below the viewport, but enforcing the cap can drop
-      // older turns above it; the caller captures/applies a reading anchor so
-      // that case does not move the visible text.
       endOrdinal = Math.min(turnStarts.length, endOrdinal + pageTurns)
       trimPagedWindow('older')
       rebuild()
@@ -525,9 +434,6 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
       if (targetOrdinal >= startOrdinal && targetOrdinal < currentEndOrdinal) return windowMessages
 
       pinned = true
-      // A jump gets a fixed-width window around its target, so "jump to turn 3 of
-      // 50" does not mount 3..50. The reader scrolls forward page by page from
-      // there (`loadNewer`).
       startOrdinal = Math.min(targetOrdinal, tailOrdinal(turnStarts.length))
       endOrdinal = Math.min(turnStarts.length, startOrdinal + activeWindowTurns)
       rebuild()
@@ -543,4 +449,3 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
     },
   }
 }
-

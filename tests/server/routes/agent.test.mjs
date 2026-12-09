@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
   takeOverSessionLease: vi.fn(() => ({ ok: true, lease: { clientId: 'client-a' }, acquired: true })),
   releaseSessionLease: vi.fn(() => ({ ok: true, released: true })),
   getSessionLease: vi.fn(() => null),
-  // 默认放行：绝大多数用例不测租约，保持「无租约 → 谁都能写」的旧行为。
   canWriteSession: vi.fn(() => ({ ok: true })),
   agentEvents: null,
   logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
@@ -77,9 +76,6 @@ vi.mock('../../../server/agent-manager.mjs', () => ({
   releaseSse: mocks.releaseSse,
   requestSessionCompaction: mocks.requestSessionCompaction,
   restoreAgent: mocks.restoreAgent,
-  // The /messages route makes a tail-only restored session whole before it
-  // pages by absolute seq. These tests never restore such a session, so the
-  // gate does not fire; the export must exist for the named import to bind.
   ensureFullyMaterialized: vi.fn(async (session) => session.agent.state.messages),
   rollbackSessionMessages: mocks.rollbackSessionMessages,
   runPrompt: mocks.runPrompt,
@@ -635,7 +631,6 @@ describe('agent split-session state and messages routes', () => {
     res.end = vi.fn(() => { res.writableEnded = true })
 
     await handleAgentApi(req, res, new URL('http://localhost/api/agents/session-write-failure/stream'))
-    // message_update 现在经节流延迟写出，用终态事件触发同一写入失败路径。
     eventBus.emit('agent_event', { type: 'message_end', content: sensitivePayload })
     res.emit('error', new TypeError('repeated response error'))
     req.emit('error', new Error('request error after cleanup'))
@@ -714,7 +709,6 @@ describe('agent split-session state and messages routes', () => {
     }
 
     await handleAgentApi(req, res, new URL('http://localhost/api/agents/session-1/stream'))
-    // Cleanup triggers on req close, clearing the keep-alive interval.
     req.emit('close')
 
     expect(mocks.releaseSse).toHaveBeenCalledTimes(1)
@@ -819,7 +813,6 @@ describe('SSE streaming throttle and backpressure', () => {
     const frames = []
     const throttle = createSseUpdateThrottle({ write: (event) => frames.push(event) })
 
-    // 交错到达：单槽实现会让后到的 tool_execution_update 顶掉 message_update。
     throttle.push({ type: 'message_update', seq: 1 })
     throttle.push({ type: 'tool_execution_update', seq: 2 })
     throttle.push({ type: 'message_update', seq: 3 })
@@ -827,13 +820,11 @@ describe('SSE streaming throttle and backpressure', () => {
     expect(frames).toEqual([])
 
     vi.advanceTimersByTime(SSE_MESSAGE_UPDATE_THROTTLE_MS)
-    // 每类只留最后一帧，顺序按首次到达。
     expect(frames.map((event) => `${event.type}:${event.seq}`)).toEqual([
       'message_update:3',
       'tool_execution_update:4',
     ])
 
-    // 非合并事件仍然先 flush pending，再写自己（顺序契约）。
     throttle.push({ type: 'message_update', seq: 5 })
     throttle.push({ type: 'message_end', seq: 6 })
     expect(frames.map((event) => event.seq)).toEqual([3, 4, 5, 6])
@@ -870,13 +861,11 @@ describe('SSE streaming throttle and backpressure', () => {
 
     await handleAgentApi(req, res, new URL('http://localhost/api/agents/session-throttle/stream'))
 
-    // 低于阈值：写入行为与改动前一致。
     res.writableLength = 0
     eventBus.emit('agent_event', { type: 'message_update', seq: 1 })
     vi.advanceTimersByTime(SSE_MESSAGE_UPDATE_THROTTLE_MS)
     expect(chunks.join('')).toContain('event: message_update')
 
-    // 超过阈值：节流窗口到期写出的 message_update 与 tool_execution_update 被丢弃。
     chunks.length = 0
     res.writableLength = SSE_BACKPRESSURE_BYTES + 1
     eventBus.emit('agent_event', { type: 'message_update', seq: 2 })
@@ -884,7 +873,6 @@ describe('SSE streaming throttle and backpressure', () => {
     eventBus.emit('agent_event', { type: 'tool_execution_update', seq: 2 })
     expect(chunks).toEqual([])
 
-    // 终态事件永不丢弃。
     eventBus.emit('agent_event', { type: 'message_end', seq: 2 })
     eventBus.emit('agent_event', { type: 'agent_end', seq: 2 })
 
@@ -1106,8 +1094,6 @@ describe('session lease routes', () => {
     const req = request(undefined)
     req.method = 'DELETE'
 
-    // 没有 clientId 的 DELETE 不能被当成「持有者释放」：否则本机任何客户端
-    // 只要不带这个头，就能把正在写的窗口踢成只读，而它自己还以为在写。
     await expect(handleAgentApi(
       req,
       res,
@@ -1131,9 +1117,6 @@ describe('session lease routes', () => {
   })
 
   it('answers 400 when the client id itself is unusable', async () => {
-    // store 对超长 / 不可用的 clientId 回 reason: 'invalid'。若把它并进通用的
-    // 409「另一个窗口在写」，一个畸形标识会让这个窗口永远拿不到租约，而提示
-    // 指向一个并不存在的抢占者——点「接管」照样 409，无从自愈。
     mocks.acquireSessionLease.mockReturnValue({ ok: false, reason: 'invalid', lease: null, holder: null })
     const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
     const res = response()
@@ -1177,7 +1160,6 @@ describe('session lease routes', () => {
       { isLocalRequest: true },
     )).rejects.toMatchObject({ statusCode: 409, errorCode: 'SESSION_LEASE_HELD', holder: 'client-b' })
 
-    // 关键：被守卫拦下时绝不能真的开跑。
     expect(mocks.runPrompt).not.toHaveBeenCalled()
     expect(res.status).toBe(0)
   })
@@ -1200,8 +1182,6 @@ describe('session lease routes', () => {
     expect(mocks.canWriteSession).toHaveBeenCalledTimes(10)
   })
 
-  // 多窗口：销毁是终态动作，必须由租约持有者发起。没有租约时照常放行，
-  // 持有者窗口崩溃后租约按 60s TTL 过期，所以不存在「谁都删不掉」的死角。
   it('refuses to destroy a session whose lease belongs to another window', async () => {
     mocks.destroyAgent.mockReset()
     mocks.canWriteSession.mockReturnValue({ ok: false, holder: 'client-b', lease: { clientId: 'client-b' } })
@@ -1217,7 +1197,6 @@ describe('session lease routes', () => {
       { isLocalRequest: true },
     )).rejects.toMatchObject({ statusCode: 409, errorCode: 'SESSION_LEASE_HELD', holder: 'client-b' })
 
-    // 关键：被拦下时绝不能真的销毁。
     expect(mocks.destroyAgent).not.toHaveBeenCalled()
   })
 
@@ -1249,10 +1228,6 @@ describe('session lease routes', () => {
     expect(mocks.destroyAgent).toHaveBeenCalledWith('session-1')
   })
 
-  // compact 是唯一不把租约守卫放在入口的写路由：它在 running 判定之后才检查，
-  // 因为「会话在跑时压自己」那条分支只写内存标记、不落库，而此刻租约几乎必然
-  // 被正在浏览该会话的窗口持有。路由层的职责只有两件：认出这是自我请求，以及
-  // 把守卫作为回调交下去。
   describe('compact route lease handoff', () => {
     beforeEach(() => {
       mocks.requestSessionCompaction.mockClear()

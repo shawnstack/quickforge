@@ -52,7 +52,6 @@ function cacheControlFor(filePath) {
   return 'public, max-age=31536000, immutable'
 }
 
-/** Text-like assets that `scripts/precompress-assets.mjs` emits `.br`/`.gz` for. */
 const COMPRESSIBLE_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.svg', '.txt'])
 
 function isCompressible(filePath) {

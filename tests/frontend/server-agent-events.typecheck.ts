@@ -1,20 +1,10 @@
-// Compiled by server-agent-events-types.test.ts with the project's real compiler
-// options. tests/ is not included in tsconfig.app.json, so Vitest transpilation
-// or tsc -b alone would not validate these @ts-expect-error contracts.
 import type { AgentEvent, AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ServerAgent, ServerAgentEvent, ServerAgentLocalEvent, ServerAgentWireEvent } from '../../src/lib/server-agent'
-// `CustomAgentMessages` (the `user-with-attachments` / `artifact` roles) is
-// augmented by ChatTypes.ts, which the real app build picks up as part of src/.
-// This standalone program only has the fixture as a root name, so the
-// augmentation has to be imported explicitly or `AgentMessage['role']` loses
-// those members and server-agent.ts / tool-execution-events.ts fail TS2367.
 import '../../src/components/chat/surface/ChatTypes'
 
 declare const agent: ServerAgent
 declare const message: AgentMessage
 declare const wire: ServerAgentWireEvent
-// Indexed access deliberately checks the actual private local-emission boundary,
-// so widening emitToListeners to accept opaque wire also fails these negatives.
 declare const emit: ServerAgent['emitToListeners']
 const localEvent: ServerAgentLocalEvent = { type: 'agent_start' }
 emit(localEvent)
@@ -58,7 +48,6 @@ function authorLocalEvents(): void {
   emit(wire)
 }
 
-// Exact bidirectional assignability preserves the old public signature.
 const legacySubscribe: (listener: (event: AgentEvent) => void) => () => void = agent.subscribe
 const originalSubscribe: typeof agent.subscribe = legacySubscribe
 originalSubscribe((event: AgentEvent) => { void event.type })
@@ -76,7 +65,6 @@ agent.subscribeEvents((event: ServerAgentEvent) => {
   // @ts-expect-error no universal index signature
   void event.futurePayload
   if ('message' in event && typeof event.message === 'object' && event.message !== null) {
-    // Field guards are permitted, but must validate contents before treating it as AgentMessage.
     void event.message
   }
 })

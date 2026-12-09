@@ -11,12 +11,6 @@ import {
   takeOverLease,
 } from '../../src/lib/session-lease-client'
 
-/**
- * 会话写入租约的前端客户端契约。
- *
- * 重点是三件事：clientId 的标签页作用域（刷新不变、新标签页变）、
- * 409/网络失败都不允许被当成「可以写」，以及租约请求带上正确的头部。
- */
 describe('session lease client', () => {
   const fetchMock = vi.fn()
 
@@ -53,7 +47,6 @@ describe('session lease client', () => {
 
   it('falls back to a generated id when sessionStorage is unavailable', () => {
     const storage = window.sessionStorage
-    // 隐私模式下写入会抛错；此时必须仍然拿到一个可用 id 而不是崩溃。
     Object.defineProperty(window, 'sessionStorage', {
       configurable: true,
       get() { throw new Error('denied') },
@@ -123,7 +116,6 @@ describe('session lease client', () => {
       const result = await acquireLease('', 'session-1')
 
       expect(result.ok).toBe(false)
-      // 网络失败不能假装拿到租约：否则会乐观地允许发送，最后被服务端 409 打回。
       expect(result.snapshot).toMatchObject({ status: 'unknown', isOwner: false, degraded: true })
     })
 
@@ -166,8 +158,6 @@ describe('session lease client', () => {
   })
 
   it('keeps the heartbeat well below the server TTL', () => {
-    // 服务端 TTL 是 60s；心跳必须留出至少两次重试余量，否则一次网络抖动
-    // 就会让持有者丢掉租约。
     expect(LEASE_HEARTBEAT_MS).toBeLessThanOrEqual(20_000)
   })
 })

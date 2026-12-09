@@ -5,11 +5,6 @@ import {
   splitHeartbeatInterval,
 } from '../../src/components/bots/bots-data'
 
-/**
- * 心跳间隔不再只有下拉框那五档：用户要能填任意分钟数。
- * 这两个纯函数是「数值 + 单位 → 分钟」的唯一入口，规则钉在这里：
- * 回显用能整除的最大单位，非法输入返回 null（不猜），低于下限向上夹紧（和服务端一致）。
- */
 describe('heartbeat interval input', () => {
   it('splits a stored interval into the largest exact unit', () => {
     expect(splitHeartbeatInterval(1440)).toEqual({ amount: '1', unit: 'days' })

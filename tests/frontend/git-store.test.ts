@@ -54,15 +54,12 @@ describe('gitStore', () => {
     useGitStore.getState().setTitleGitStatus(first)
     expect(useGitStore.getState().titleGitStatus).toBe(first)
 
-    // 函数式更新基于当前值派生（useAppGit 的 checkout / dialog 完成回调走直接赋值，
-    // 失败 / 无项目路径走 undefined 清除，均兼容）。
     useGitStore.getState().setTitleGitStatus((current) => (current ? { ...current, branch: 'dev' } : current))
     expect(useGitStore.getState().titleGitStatus).toMatchObject({ branch: 'dev' })
 
     useGitStore.getState().setTitleGitStatus(undefined)
     expect(useGitStore.getState().titleGitStatus).toBeUndefined()
 
-    // 函数式更新返回相同引用时保持引用不变（Object.is 语义，不触发多余订阅）。
     const second = statusFixture('feature')
     useGitStore.getState().setTitleGitStatus(second)
     useGitStore.getState().setTitleGitStatus((current) => current)

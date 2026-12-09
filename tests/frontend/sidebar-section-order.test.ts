@@ -99,27 +99,19 @@ describe('ChatSidebar section reorder wiring', () => {
   })
 
   it('mounts the Pinned section on content only, not loading (refocus flash regression)', () => {
-    // visibilitychange refocus runs loadPinnedSessions, which sets loading:true while items
-    // stay empty for pin-less users; mounting on loading alone flashes an empty Pinned block
-    // above the Projects list for ~60ms and shoves the list down and back up.
     expect(sidebarSource).toContain('{pinnedSessionItems.length > 0 ? (')
     expect(sidebarSource).not.toContain('pinnedSessionItems.length > 0 || pinnedLoading')
     expect(sidebarSource).not.toContain('pinnedSessionItems.length === 0')
-    // loading still gates the load-more sentinel inside the mounted section.
     expect(sidebarSource).toContain('!pinnedCollapsed && pinnedHasMore && !pinnedLoading')
   })
 
   it('keeps show-more buttons static during silent refocus refreshes (appending-only spinner)', () => {
-    // SessionDisplayControls renders `loading ? spinner : label`; only user-triggered
-    // appends (offset>0) may flip it. Silent visibilitychange refreshes set loading
-    // with appending:false, so the three call sites must read the appending variants.
     expect(sidebarSource).toContain('loading={projectTimelineAppending}')
     expect(sidebarSource).toContain('loading={projectAppending(item.id)}')
     expect(sidebarSource).toContain('loading={globalAppending}')
     expect(sidebarSource).not.toContain('loading={globalLoading}')
     expect(sidebarSource).not.toContain('loading={projectLoading(item.id)}')
     expect(sidebarSource).not.toContain('loading={projectTimelineLoading}')
-    // Original loading getters stay wired for empty-state spinners and the sentinel.
     expect(sidebarSource).toContain('projectTimelineLoading ?')
     expect(sidebarSource).toContain('projectSessions.length === 0 && projectLoading(item.id)')
     expect(sidebarSource).toContain('!pinnedCollapsed && pinnedHasMore && !pinnedLoading')
@@ -167,8 +159,6 @@ describe('ChatSidebar section reorder wiring', () => {
     expect(pinnedHeaderSource).not.toContain('setActivatorNodeRef')
     expect(pinnedHeaderSource).not.toContain('{...listeners}')
 
-    // The header div now owns the guarded onClick (whole-row hit area), so each
-    // sortable title toggle sits right after its collapse call and stays click-free.
     const projectHeaderSource = sidebarSource.match(/toggleProjectsCollapsed\(\)\s*\}\}\s*>\s*(<button[\s\S]*?<\/button>)[\s\S]*?openViewSortMenu\(event\)/)?.[1]
     const tasksHeaderSource = sidebarSource.match(/toggleConversationsCollapsed\(\)\s*\}\}\s*>\s*(<button[\s\S]*?<\/button>)[\s\S]*?onStartNewGlobalChat\(\)/)?.[1]
 
@@ -212,9 +202,6 @@ describe('ChatSidebar section reorder wiring', () => {
     expect(tasksResetEffect).toContain('setGlobalVisibleCount(SIDEBAR_SESSION_DISPLAY_STEP)')
     expect(projectExpansionResetEffect).toContain('invalidateSidebarSessionShowMore(showMoreStateRef.current, `project:${projectId}`)')
     expect(projectExpansionResetEffect).toContain('expandedProjectIds.has(projectId)')
-    // 桌面与移动抽屉共用同一份 props 对象（sidebarCommonProps）：每项只定义一次，
-    // 两个挂载点各展开一次，避免两份手写列表漂移。UI 开合/排序状态已内联到
-    // ChatSidebar（直连 ui-store / sidebar-ordering-store），不得回到 props。
     const sharedSidebarPropsSource = appSource.match(/const sidebarCommonProps = \{[\s\S]*?\n {2}\}/)?.[0] ?? ''
     expect(sharedSidebarPropsSource).toContain('expandedProjectIds,')
     expect(sharedSidebarPropsSource).not.toContain('projectsCollapsed:')
@@ -233,7 +220,6 @@ describe('ChatSidebar section reorder wiring', () => {
     expect(controlsSource).toContain('sidebarRowClass(sidebarOpen)')
     expect(controlsSource).toContain('sidebarSessionTitleClass')
     expect(controlsSource).toContain("'w-full text-muted-foreground/50")
-    // 项目分区会话行带 pl-8 缩进，「显示更多」必须跟随，否则左边缘比会话标题更靠左。
     expect(controlsSource).toContain("indent && sidebarOpen && 'pl-8'")
     const projectShowMoreSource = sidebarSource.match(/<SessionDisplayControls\s+visibleCount=\{projectVisibleCounts[\s\S]*?\/>/)?.[0] ?? ''
     expect(projectShowMoreSource).toContain('sidebarOpen={sidebarOpen}')
@@ -244,7 +230,6 @@ describe('ChatSidebar section reorder wiring', () => {
     expect(controlsSource).not.toContain('sidebarCollapseList')
     expect(i18nSource).not.toContain('sidebarCollapseList')
     expect(i18nSource).not.toContain("sidebarShowMore: 'Show less'")
-    // 行级类名由 classes 模块的工厂生成，装配层与行组件共用同一基类
     expect(sidebarModule.classes).toContain('export function sidebarRowClass(sidebarOpen: boolean)')
     expect(sidebarModule.classes).toContain('`${sidebarSessionRowBaseClass} ${sidebarOpen')
     expect(sidebarModule.headerNav).toContain('sidebarSessionTitleClass')
@@ -342,7 +327,6 @@ describe('ChatSidebar section reorder wiring', () => {
     expect(orderingStoreSource).toContain('sidebarSectionOrder: loadSidebarSectionOrder()')
     expect(orderingStoreSource).toContain('saveSidebarSectionOrder(next)')
     expect(orderingHookSource).toContain('useSidebarOrderingStore')
-    // 两个 ChatSidebar 实例改为直连 store 订阅，App 不再逐字段下发 ordering props。
     expect(sidebarSource).toContain('useSidebarOrderingStore((s) => s.sidebarSectionOrder)')
     expect(sidebarSource).toContain('useSidebarOrderingStore((s) => s.handleSidebarSectionReorder)')
     expect(appSource.match(/\{\.\.\.sidebarCommonProps\}/g)).toHaveLength(2)

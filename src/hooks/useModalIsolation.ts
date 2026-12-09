@@ -1,15 +1,9 @@
 import { useEffect, type RefObject } from 'react'
 
 export type ModalIsolationOptions = {
-  /** 是否生效。受控弹层在关闭态仍挂着钩子时用它与 `open` 联动，默认 true。 */
   enabled?: boolean
 }
 
-/**
- * module 级引用计数表：两个弹层同时挂载时会游走到同一批兄弟节点，
- * 每个实例只认领自己那一份，减到 0 才真正摘 `inert`；`prev` 记住兄弟本来就带
- * `inert` 的情况——那是别人设的状态，卸载时不能替它摘掉。
- */
 const adopted = new Map<Element, { count: number; prev: boolean }>()
 
 /**
@@ -50,9 +44,6 @@ export function useModalIsolation<T extends HTMLElement>(
         if (sibling === node || sibling.tagName === 'SCRIPT') continue
         const record = adopted.get(sibling)
         if (record) {
-          // 已有别的弹层认领过：我只加计数，但 cleanup 时同样要还我这一份——
-          // 若只有创建者记账，创建者先卸载、我后卸载时，最后一份认领没人减，
-          // 计数净漏 1，inert 就永远摘不掉（第 3 例按 A→B 卸载实测抓到过）。
           record.count += 1
         } else {
           adopted.set(sibling, { count: 1, prev: sibling.hasAttribute('inert') })

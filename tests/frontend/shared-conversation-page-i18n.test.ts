@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 
-// SharedConversationPage 的错误兜底必须走 i18n：非 Error 的 reject 存键（渲染侧现取译文），
-// Error.message 存服务端原文（恒定、不翻译）。形态与 ShareConversationDialog 的
-// `{kind:'message'|'key'}` 判别联合同族（e71b6c38）。
-// 先红断言：unlock 与 rollback 的兜底文案必须跟随语言切换——改造前它们是硬编码英文
-// 常量，语言切到 zh 后断言必红。
 const harness = vi.hoisted(() => ({ states: [] as unknown[], refs: [] as { current: unknown }[], cursor: 0, refCursor: 0 }))
 const shareClient = vi.hoisted(() => ({
   unlockSharedConversation: vi.fn(),
@@ -20,8 +15,6 @@ const shared = vi.hoisted(() => {
     rollback: vi.fn(),
     dispose: vi.fn(),
   }
-  // function 实现：vi.fn(() => agent) 被 new 时 vitest 警告且不保证返回 agent，
-  // 构造函数返回对象才会替换实例（createAgentFromState 的 new SharedServerAgent 依赖这点）。
   const Ctor = Object.assign(vi.fn(function SharedServerAgent() { return agent }), { loadState: vi.fn() })
   return { agent, Ctor }
 })
@@ -62,7 +55,6 @@ vi.mock('@/lib/custom-model-selector', () => ({ openCustomOnlyModelSelector: vi.
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
 vi.mock('@/lib/shared-server-agent', () => ({ SharedServerAgent: shared.Ctor }))
 
-// @/lib/i18n 故意不 mock：真实的 t()/applyAppLanguageFromSnapshot 正是被测契约。
 import { SharedConversationPage } from '../../src/components/share/SharedConversationPage'
 import { Button } from '@/components/ui/button'
 import { ChatPanelHost } from '@/components/chat/ChatPanelHost'
@@ -118,7 +110,6 @@ afterEach(() => {
 
 describe('SharedConversationPage error fallbacks follow i18n', () => {
   it('unlock fallback switches with the language instead of hardcoded English', async () => {
-    // 非 Error 的 reject 必须走键分支：译文跟语言走。
     shareClient.unlockSharedConversation.mockRejectedValue('boom-not-an-error')
     await unlockExpectingFailure()
     expect(errorText()).toBe('Failed to unlock shared conversation')
@@ -140,7 +131,6 @@ describe('SharedConversationPage error fallbacks follow i18n', () => {
   })
 
   it('keeps the server-provided Error message untranslated in both languages', async () => {
-    // 判别联合的另一半：err.message 是服务端原文，任何语言下都不翻译、不吃进 t()。
     shareClient.unlockSharedConversation.mockRejectedValue(new Error('server said no'))
     await unlockExpectingFailure()
     expect(errorText()).toBe('server said no')

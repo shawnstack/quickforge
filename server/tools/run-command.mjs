@@ -1,14 +1,3 @@
-/**
- * run_command tool: shell command execution in the workspace directory.
- *
- * Streams stdout/stderr as bounded tail previews (200 lines / 10k chars
- * shared budget), persists full output to ~/.quickforge/logs/commands/,
- * supports timeouts and aborts, and can detach long-running commands into
- * background tasks (taskId + <task-notification> on exit). Termination goes
- * through utils/process-tree.mjs (SIGTERM → grace → SIGKILL, taskkill /T on
- * Windows); the running/background registries live in process-control.mjs.
- * This module only formats, logs and runs.
- */
 import { createWriteStream, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -20,15 +9,11 @@ import { registerRunningCommand, unregisterRunningCommand, getBackgroundTaskReco
 import { terminateProcessTree } from '../utils/process-tree.mjs'
 import { clampNumber } from './params.mjs'
 
-// --- run_command ---
 const DEFAULT_RUN_COMMAND_TIMEOUT_MS = 60 * 60 * 1000
 const MIN_RUN_COMMAND_TIMEOUT_MS = 1000
 const MAX_RUN_COMMAND_TIMEOUT_MS = 60 * 60 * 1000
 const COMMAND_PREVIEW_LINES = 200
 const COMMAND_PREVIEW_TOTAL_CHARS = 10000
-// 单个命令日志文件的写入上限（字节）。预览（尾窗 10k 字）不受影响；超过上限后
-// 输出文件停止追加，收尾时写一行截断标记。历史上一条跑飞的命令写出过 1.8GB
-// 的日志文件（2026-10-30），这个上限把它钉死在可诊断、不可失控的量级。
 const COMMAND_LOG_MAX_BYTES = 8 * 1024 * 1024
 
 function formatDurationMs(durationMs = 0) {
@@ -137,9 +122,6 @@ export function createBoundedCommandLog(stream, maxBytes = COMMAND_LOG_MAX_BYTES
     write(chunk) {
       if (truncated) return
       const text = String(chunk)
-      // 预算按 UTF-8 字节计，不是 code unit：上限名义上是 8MB 字节，历史上按
-      // String.length 累计时中文日志（1 汉字 = 3 字节 UTF-8）实测写到 18MB 仍
-      // 未截断，名不副实。
       const size = Buffer.byteLength(text, 'utf8')
       if (written + size > maxBytes) {
         truncated = true
@@ -248,12 +230,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
   }
 
   return new Promise((resolve) => {
-    // Windows: DETACHED_PROCESS makes CREATE_NO_WINDOW (windowsHide) a no-op, so
-    // cmd.exe allocates a fresh console and the default terminal app shows a
-    // visible window. Keep detached off on Windows and let unref() provide the
-    // "call returned, process keeps running" semantics; taskkill /T handles the
-    // process tree without needing a process group. Non-Windows keeps detached
-    // because killProcessTree signals the whole group via process.kill(-pid).
     const spawnDetached = process.platform !== 'win32'
     const child = spawn(command, {
       cwd,
@@ -261,9 +237,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       detached: spawnDetached,
-      // 让子进程知道本地 API 地址和当前会话身份，skill 脚本据此调用
-      // QuickForge 自己（见 skills/quickforge-api）。没有 listen 时只是
-      // 不注入这两个变量，不会覆盖用户已有的环境变量。
       env: buildChildProcessEnv(context),
     })
     if (runInBackground) child.unref?.()
@@ -278,9 +251,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
     let backgroundDetached = false
     let updateTimer = null
     let updatePending = false
-    // 超时定时器提前声明（不是在使用处 const）：同 tick 的 abort 可以在赋值
-    // 语句执行前就走到 finish() → cleanup() 读 timer，TDZ 会把 promise 永久
-    // 挂死；timeoutMs == null（后台模式）时保持 null，语义与原 const 写法一致。
     let timer = null
     const taskId = runInBackground ? `task_${randomUUID()}` : null
 
@@ -335,9 +305,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
         return
       }
       const details = result.details || {}
-      // 收尾块不走 wrapper.write（truncated 后会被整块丢弃），而是作为 close 的
-      // footer 参数经底层 stream 直写：截断标记在前、收尾块在后，读者在文件
-      // 末尾仍能看到 Exit code，不会只留一句「output discarded」。
       const footer = [
         '',
         '',
@@ -358,7 +325,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
       flushUpdate()
       settled = true
       cleanup()
-      // One timestamp for both durationMs and finishedAt so they never disagree.
       const finishedAt = Date.now()
       const durationMs = finishedAt - startedAt
       const pid = child.pid ?? null
@@ -430,11 +396,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
     const stopChild = (reason) => {
       if (reason === 'timeout') timedOut = true
       if (reason === 'abort') aborted = true
-      // 两阶段终止（SIGTERM → 宽限期 → SIGKILL）交给 process-tree 统一负责：
-      // 它的升级定时器活在这次调用之外，不会被同 tick 里紧随其后的
-      // finish()→cleanup() 清掉。历史上这里自维护 forceKillTimer，正好在那条
-      // 路径上被 clearTimeout，POSIX 上 SIGKILL 兜底永不执行。
-      // 不等待结果：命令结果由 child 的 close/error 决定，升级在后台完成。
       void terminateProcessTree(child).catch(() => {})
     }
 
@@ -497,10 +458,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
       finish({ signal: 'SIGTERM' })
     }, timeoutMs)
 
-    // Node 不会给「已 abort 之后才 add 的监听器」补发事件：toolRunCommand 在
-    // 创建日志流的 await 期间挂起，这个窗口里到达的 abort 会整个丢失（命令照
-    // 跑完、aborted=false）。注册前复查一次，已中止就直接走 abort 收尾——
-    // finish()/cleanup() 会同步执行，timer 已提前声明，不会踩 TDZ。
     if (runtime.signal?.aborted) onAbort()
     else runtime.signal?.addEventListener?.('abort', onAbort, { once: true })
 

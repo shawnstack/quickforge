@@ -62,7 +62,6 @@ describe('message windowing (by turns)', () => {
 
   it('passes short conversations through untouched', () => {
     const window = createMessageWindow()
-    // Exactly at the threshold → not more than it, so no windowing.
     const full = turns(WINDOW_ENABLE_TURNS)
 
     expect(window.isEnabled()).toBe(false)
@@ -107,7 +106,6 @@ describe('message windowing (by turns)', () => {
     const rendered = window.setFullMessages(full)
 
     expect(window.isEnabled()).toBe(true)
-    // 50 turns → window shows the last 3 turns: 2 messages per turn × 10.
     expect(rendered).toHaveLength(WINDOW_TURNS * 2)
     expect(rendered[0]).toBe(full[full.length - WINDOW_TURNS * 2])
     expect(rendered[rendered.length - 1]).toBe(full[full.length - 1])
@@ -143,11 +141,6 @@ describe('message windowing (by turns)', () => {
   })
 
   it('widens the window on loadMore instead of sliding it forward', () => {
-    // Regression: the window used to be [startOrdinal, startOrdinal + windowTurns),
-    // so paging older turns replaced every rendered row. The row the user was
-    // reading then left the DOM, the scroll anchor resolved to nothing, and the
-    // viewport fell back to the bottom of the freshly swapped page — reported as
-    // "scrolling up bounces me back to the bottom".
     const window = createMessageWindow()
     const full = turns(50)
     const first = window.setFullMessages(full)
@@ -155,10 +148,8 @@ describe('message windowing (by turns)', () => {
 
     const next = window.loadMore()
     expect(next).not.toBeNull()
-    // Everything that was already rendered is still rendered, in place...
     for (const message of first) expect(next).toContain(message)
     expect(next?.[next.length - 1]).toBe(lastRendered)
-    // ...and the window grew by one page of turns.
     expect(next?.length).toBe(first.length + WINDOW_PAGE_TURNS * 2)
   })
 
@@ -169,11 +160,9 @@ describe('message windowing (by turns)', () => {
     const paged = window.loadMore()
     expect(paged).not.toBeNull()
 
-    // A new turn arrives while the reader is back at the tail.
     full = [...full, userMessage(50), assistantMessage(50)]
     const next = window.setFullMessages(full, true)
 
-    // Nothing that was rendered got unloaded, and the new turn is visible.
     for (const message of paged!) expect(next).toContain(message)
     expect(next[next.length - 1]).toBe(full[full.length - 1])
   })
@@ -184,9 +173,6 @@ describe('message windowing (by turns)', () => {
     window.setFullMessages(full)
     const paged = window.loadMore()
 
-    // Streaming while the reader is reading history must not extend the window:
-    // every token would otherwise re-render (and re-decorate) every row of a
-    // large window, and could replace content under the viewport.
     full = [...full, userMessage(50), assistantMessage(50)]
     const next = window.setFullMessages(full, false)
     expect(next).toBe(paged)
@@ -196,7 +182,6 @@ describe('message windowing (by turns)', () => {
     const window = createMessageWindow()
     const full = turns(50)
     window.setFullMessages(full)
-    // Jump to the first turn: a fixed-width window that stops at its right edge.
     const jumped = window.showMessageIndex(0)
     expect(jumped).not.toBeNull()
     expect(window.hasMoreNewer()).toBe(true)
@@ -204,7 +189,6 @@ describe('message windowing (by turns)', () => {
     const next = window.loadNewer()
     expect(next).not.toBeNull()
     expect(next!.length).toBeGreaterThan(jumped!.length)
-    // Appended below: everything already rendered is still there, in place.
     for (const message of jumped!) expect(next).toContain(message)
   })
 
@@ -222,8 +206,6 @@ describe('message windowing (by turns)', () => {
     expect(window.hasMoreNewer()).toBe(false)
     expect(window.loadNewer()).toBeNull()
     const rendered = window.getWindowMessages()
-    // The right edge reaches the tail, but the window itself stays bounded:
-    // older turns are evicted above the viewport instead of staying mounted.
     expect(rendered[rendered.length - 1]).toBe(full[full.length - 1])
     expect(rendered.length).toBeLessThanOrEqual(WINDOW_MAX_TURNS * 2)
   })
@@ -245,8 +227,6 @@ describe('message windowing (by turns)', () => {
 
     expect(window.hasMore()).toBe(false)
     expect(window.getWindowStart()).toBe(0)
-    // The newest turns were evicted while paging up; scrolling down can bring
-    // them back page by page.
     expect(window.hasMoreNewer()).toBe(true)
   })
 
@@ -286,10 +266,6 @@ describe('message windowing (by turns)', () => {
   })
 
   it('does not drag an early window to the tail on the next snapshot', () => {
-    // Regression: the reader jumped to the first turn, and the next snapshot
-    // moved the right edge straight to the tail — the whole conversation mounted
-    // at once and the viewport was yanked to the newest message, so "scrolling
-    // down from the first turn" skipped everything in between.
     const window = createMessageWindow()
     let full = turns(50)
     window.setFullMessages(full)
@@ -303,10 +279,6 @@ describe('message windowing (by turns)', () => {
   })
 
   it('distinguishes the tail window from a window that merely contains the newest turn', () => {
-    // Regression: callers used to decide "already at the tail" from the rendered
-    // window containing the newest turn. That is true for every window while
-    // following the tail AND for a paged-back window, so `resumeTail` never
-    // re-sliced and the next snapshot collapsed the paged window silently.
     const window = createMessageWindow()
     const full = turns(50)
     window.setFullMessages(full)
@@ -315,7 +287,6 @@ describe('message windowing (by turns)', () => {
 
     window.loadMore()
     expect(window.isAtTail()).toBe(false)
-    // The newest turn is still rendered — that is exactly the trap.
     expect(window.getWindowMessages()).toContain(full[full.length - 1])
 
     window.resetToTail()
@@ -335,22 +306,15 @@ describe('message windowing (by turns)', () => {
     window.setFullMessages(full)
     const pinnedStart = window.getWindowStart()
 
-    // User scrolled up and loaded one page → pinned.
     window.loadMore()
     expect(window.getWindowStart()).toBeLessThan(pinnedStart)
 
-    // A new turn arrives at the tail; the pinned window must not jump.
     full = [...full, userMessage(50), assistantMessage(50)]
     window.setFullMessages(full)
     expect(window.getWindowStart()).toBe(pinnedStart - WINDOW_PAGE_TURNS * 2)
   })
 
   it('trims the window back to its turn budget once the tail is followed again', () => {
-    // Regression: the caps were enforced by paging only. One `loadMore` (the
-    // fill-the-viewport pass does it too) pins the window, and once its right
-    // edge follows the tail again every new turn widened the window by one while
-    // the left edge stayed put — a long session re-mounted the whole history,
-    // exactly the DOM cost windowing exists to avoid.
     const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 4 })
     let full = turns(10)
     window.setFullMessages(full)
@@ -359,8 +323,6 @@ describe('message windowing (by turns)', () => {
     expect(window.getWindowStart()).toBeLessThan(full.length - 4)
 
     for (let turn = 10; turn < 40; turn += 1) {
-      // `ChatSurface` re-reports the visible range on every window commit; the
-      // reader is at the tail, so that report is the newest turn.
       window.setViewport({ startMessageIndex: full.length - 4, endMessageIndex: full.length - 1 })
       full = [...full, userMessage(turn), assistantMessage(turn)]
       window.setFullMessages(full, true)
@@ -371,9 +333,6 @@ describe('message windowing (by turns)', () => {
   })
 
   it('does not trim while no viewport has been reported', () => {
-    // An unreported viewport means "we cannot tell what is on screen", and
-    // eviction is only legal outside a known viewport. The follow-tail trim has
-    // to honour the same rule instead of reading "unknown" as "nothing visible".
     const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 4 })
     let full = turns(10)
     window.setFullMessages(full)
@@ -389,8 +348,6 @@ describe('message windowing (by turns)', () => {
   })
 
   it('never trims a turn that is inside the reported viewport', () => {
-    // A viewport that covers the whole window means every mounted row is being
-    // read: the budget stays a target and nothing is dropped.
     const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 4 })
     let full = turns(10)
     window.setFullMessages(full)
@@ -416,7 +373,6 @@ describe('message windowing (by turns)', () => {
 
     const grown = [...full, userMessage(50), assistantMessage(50)]
     window.setFullMessages(grown)
-    // 51 turns → window = last 3 turns.
     expect(window.getWindowStart()).toBe(grown.length - WINDOW_TURNS * 2)
   })
 
@@ -426,17 +382,14 @@ describe('message windowing (by turns)', () => {
     window.setFullMessages(full)
     window.loadMore()
 
-    // History rolled back to 30 turns.
     const rolledBack = full.slice(0, 60)
     const rendered = window.setFullMessages(rolledBack)
     expect(rendered).toHaveLength(WINDOW_TURNS * 2)
-    // 30 turns → tail start is turn 27; clamped pinned ordinal must not exceed it.
     expect(window.getWindowStart()).toBeLessThanOrEqual(60 - WINDOW_TURNS * 2)
   })
 
   it('keeps every toolResult paired with its assistant inside the window', () => {
     const window = createMessageWindow()
-    // 30 tool-calling turns → 90 messages; window = last 3 turns.
     const full = turns(30, { withToolCalls: true })
     const rendered = window.setFullMessages(full)
 
@@ -450,7 +403,6 @@ describe('message windowing (by turns)', () => {
       .filter((chunk) => chunk?.type === 'toolCall')
       .filter((chunk) => !resultByCallId.has(chunk.id))
     expect(missing).toEqual([])
-    // The window covers exactly 3 turns (3 messages per tool-calling turn).
     expect(rendered).toHaveLength(WINDOW_TURNS * 3)
   })
 
@@ -492,20 +444,14 @@ describe('message windowing (by turns)', () => {
   })
 
   it('never evicts a turn that is on screen', () => {
-    // The cap used to be a hard limit applied from the far edge, so paging up
-    // could drop the very rows the reader was looking at: the anchor row left
-    // the DOM, resolution fell back to a wrong ordinal, and the viewport was
-    // clamped to the bottom of the new window ("scroll up, get bounced down").
     const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 3 })
     const full = turns(50)
     window.setFullMessages(full)
 
-    // The viewport covers the whole current window (the tail).
     window.setViewport({ startMessageIndex: full.length - 4, endMessageIndex: full.length - 1 })
     const paged = window.loadMore()
 
     expect(paged).not.toBeNull()
-    // Nothing on screen was dropped, even though the window is over its target.
     expect(paged).toContain(full[full.length - 4])
     expect(paged).toContain(full[full.length - 1])
     expect(paged!.length).toBeGreaterThan(3 * 2)
@@ -517,21 +463,16 @@ describe('message windowing (by turns)', () => {
     window.setFullMessages(full)
     window.loadMore()
 
-    // Reader is looking at turns 44/45 (messages 88..91); paging up must not
-    // touch them, so the eviction has to come from the newer edge.
     window.setViewport({ startMessageIndex: 88, endMessageIndex: 91 })
     const paged = window.loadMore()
 
     expect(paged).toContain(full[88])
     expect(paged).toContain(full[91])
     expect(paged!.length).toBeLessThanOrEqual(4 * 2)
-    // The newest turns were evicted, and can be paged back in.
     expect(window.hasMoreNewer()).toBe(true)
   })
 
   it('undoes the last eviction on request', () => {
-    // The surface calls this when restoring the reading position would clamp:
-    // that means the eviction took away more height than the new page added.
     const window = createMessageWindow({ windowTurns: 2, pageTurns: 2, maxTurns: 4 })
     const full = turns(50)
     window.setFullMessages(full)
@@ -545,14 +486,10 @@ describe('message windowing (by turns)', () => {
     const restored = window.getWindowMessages()
     expect(restored.length).toBeGreaterThan(capped.length)
     expect(restored[restored.length - 1]).toBe(full[full.length - 1])
-    // The eviction is consumed once.
     expect(window.restoreEviction()).toBe(false)
   })
 
   it('covers the tail only when the right edge reaches the last turn', () => {
-    // Bottom pinning must ask THIS, not `isAtTail()` ("did the reader page
-    // back in?") and not "does the window contain the newest user turn" — both
-    // are true for a window that still has unmounted turns below it.
     const window = createMessageWindow()
     const full = turns(50)
     window.setFullMessages(full)

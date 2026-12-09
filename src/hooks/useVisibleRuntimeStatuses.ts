@@ -29,8 +29,6 @@ export function useVisibleRuntimeStatuses(sessions: QuickForgeSessionMetadata[])
     return sessions.map((session) => session.id).sort().join('\n')
   }, [sessions])
 
-  // 刷新的请求序号：可见集合变化会连着发两次，先发的那次回来时闭包里只有旧集合，
-  // 直接写 store 会把新会话的运行状态整块抹掉。
   const refreshRequestRef = useRef(0)
 
   const refreshVisibleStatuses = useCallback(async () => {
@@ -70,8 +68,6 @@ export function useVisibleRuntimeStatuses(sessions: QuickForgeSessionMetadata[])
     }
   }, [visibleSessionIds, setStatuses])
 
-  // sessions 数组身份变化会重建 refreshVisibleStatuses（其闭包依赖 visibleSessionIds），
-  // 用 ref 持有最新回调，让刷新只在可见 id 集合真正变化时触发。
   const refreshVisibleStatusesRef = useRef(refreshVisibleStatuses)
 
   useEffect(() => {

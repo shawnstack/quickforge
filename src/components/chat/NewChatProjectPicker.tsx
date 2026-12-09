@@ -225,7 +225,6 @@ export function NewChatProjectPicker({
   const openCreateView = useCallback(() => {
     resetCreateForm()
     setView('create')
-    // Focus lands on the name input after the panel renders.
     window.setTimeout(() => nameInputRef.current?.focus(), 0)
   }, [resetCreateForm])
 

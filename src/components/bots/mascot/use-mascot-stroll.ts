@@ -1,25 +1,9 @@
 import { useEffect, useState } from 'react'
 
-/**
- * 一次散步的时长，与 `mascot-stroll.css` 的动画周期一致：
- * 播完一轮正好回到原位（末帧是 `translateX(0)`），所以不需要额外的收尾动画。
- */
 export const MASCOT_STROLL_DURATION_MS = 9_000
 
-/**
- * 两次散步之间的间隔。
- *
- * 这里踩过一次坑：第一版为了「安静」定成 45 秒，结果用户刷新后盯着看，头 45 秒它
- * 一动不动，反馈是「没看到 bot 有动作」。原因在于吉祥物的姿态动画是在 512 的坐标系里
- * 画的，缩到 34px 之后眼睛只移动约 1px —— 真正肉眼可见的动作只有这段横向位移。
- * 间隔取 20 秒：走动占约三成时间，既不吵，随便看一会儿也一定能看到。
- */
 export const MASCOT_STROLL_GAP_MS = 20_000
 
-/**
- * 挂载后第一次散步的延迟。只等两秒多，刷新完抬眼就看到它动一下，
- * 不用先干等一个完整间隔 —— 「是不是坏了」多半就是这么来的。
- */
 export const MASCOT_STROLL_FIRST_DELAY_MS = 2_500
 
 function prefersReducedMotion() {

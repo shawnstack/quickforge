@@ -36,7 +36,6 @@ describe('budget confirmation SSR', () => {
   it('shows plan confirmation, not running actions, after an unconfirmed resume response', () => {
     const html = render({ status: 'awaiting_confirmation', planConfirmed: false })
     expect(html).toContain('Plan ready')
-    // The scroll container and pinned bottom action bar structure (G-01).
     expect(html).toContain('quickforge-goal-inspector-scroll')
     expect(html).toContain('quickforge-goal-inspector-footer')
     expect(html).not.toMatch(/<button[^>]*>Confirm goal<\/button>/)
@@ -59,10 +58,8 @@ describe('budget confirmation SSR', () => {
     const confirmed = render()
     expect(initial).not.toContain('role="group"')
     expect(confirmed).toContain('role="group"')
-    // The grant line replaces the old raw-millisecond concatenation (G-09).
     expect(confirmed).toContain('Add 20 iterations only if exhausted; remove the legacy time limit')
     expect(confirmed).not.toContain('1800000')
-    // Structured budget meters carry the usage/limit, not raw milliseconds.
     expect(confirmed.match(/quickforge-goal-inspector-meter-fill" style="width:100%"/g)).toHaveLength(2)
     expect(confirmed.match(/quickforge-goal-inspector-chip/g)).toHaveLength(2)
     expect(confirmed).toContain('Exhausted')

@@ -14,8 +14,6 @@ import {
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import App from './App.tsx'
 
-// 浏览器侧连接池诊断：DevTools 里执行 window.__quickforgePerf() 可查看请求排队与常驻长连接；
-// 同时异步拉取服务端 GET /api/diagnostics 快照，便于区分「浏览器侧排队」与「服务端阻塞」。
 startBrowserConnectionDiagnostics()
 const diagnosticsWindow = window as Window & { __quickforgePerf?: () => string }
 diagnosticsWindow.__quickforgePerf = () => {
@@ -31,11 +29,6 @@ if (Capacitor.isNativePlatform() && isMobileShell()) {
 }
 
 // Global safety net for errors that escape React's render lifecycle
-// (async callbacks, fire-and-forget promises, native event handlers).
-// We intentionally only log here so existing flows are not disrupted by
-// unexpected toasts; this just makes previously-silent failures visible.
-// ResizeObserver loop 噪音降级为 debug（quickforge_debug=1 才可见），
-// 其余错误保持 error 级别不变。
 window.addEventListener('error', (event) => {
   if (isResizeObserverLoopError(event.message) || isResizeObserverLoopError(event.error)) {
     logger.debug('Ignored ResizeObserver loop error:', event.message)
@@ -56,8 +49,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !Capacitor.isNativeP
     navigator.serviceWorker
       .register('/sw.js')
       .then((registration) => {
-        // 发现新版本 SW：等它装完 → 让它立刻接管 → 接管后本页自动刷新。
-        // 没有 this，用户得自己硬刷两次才能换新版本，没人会这么做。
         registration.addEventListener('updatefound', () => {
           const installing = registration.installing
           if (!installing) return
@@ -67,7 +58,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !Capacitor.isNativeP
             }
           })
         })
-        // 已有 worker 在装（register 晚于 updatefound 时补一枪）
         if (registration.installing) registration.installing.postMessage('SKIP_WAITING')
         let refreshing = false
         navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -82,22 +72,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !Capacitor.isNativeP
   })
 }
 
-// Keep this entry module explicit so Vite invalidates stale HMR import timestamps.
 const root = createRoot(document.getElementById('root')!)
 
-// 多窗口：同一浏览器上下文允许同时开多个标签页（2026-11-18 起）。
-//
-// 曾经这里是 Web Locks 严格单窗口守卫，理由是「每窗口 2-4 条常驻 SSE 会占满
-// HTTP/1.1 同源 6 连接池」。该前提已不成立：channels/events 整条流已删除、
-// 会话级 stream 零调用方，如今每窗口只剩 1 条常驻 SSE（`/api/agents/events`）。
-//
-// 并发写安全由「会话写租约」承担，不需要在入口拦窗口：
-// - 同一会话同时只有一个写入者，其余窗口自动降级只读并给出「在此窗口接管」
-//   （`src/lib/session-lease-controller.ts` + `ChatSurface` 的租约提示条）；
-// - 另一个窗口可以自由查看、切换别的会话，这是多窗口的全部价值所在。
-//
-// 注意：多窗口 ≠ 多项目。`activeProjectId` / `workspaceRoot` 是服务端进程级
-// 全局量，且 `projects-changed` 会广播——两个窗口始终共享同一个当前项目。
 root.render(
   <StrictMode>
     <LucideProvider strokeWidth={1.75}>

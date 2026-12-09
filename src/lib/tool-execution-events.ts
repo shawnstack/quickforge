@@ -134,9 +134,6 @@ export function upsertToolResult(messages: AgentMessage[], event: ToolExecutionE
   const result = partial ? event.partialResult : event.result
   if (!result) return messages
 
-  // Resolve timing: prefer the new result/event, then fall back to the existing
-  // message so that incremental updates (tool_execution_update) never lose the
-  // startedAt timestamp that was set by the initial tool_execution_start event.
   let timing = extractQuickForgeTiming(result.details) ?? event.quickforgeTiming
   if (!timing) {
     const existingIndex = messages.findIndex((message) => message.role === 'toolResult' && message.toolCallId === event.toolCallId)

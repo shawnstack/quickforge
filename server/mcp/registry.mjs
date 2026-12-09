@@ -208,9 +208,6 @@ async function refreshConnections(options = {}) {
     const existing = connections.get(config.name)
     if (existing) {
       const retryError = existing.status === 'error' && Date.now() - (existing.lastAttemptAt || 0) >= RETRY_ERROR_AFTER_MS
-      // reconnectDisconnected also rebuilds 'disconnected' connections (same
-      // delete + close + reconnect path as retryable errors), so background
-      // refreshes can recover servers whose transport closed without an error.
       const shouldReconnect = retryError || (reconnectDisconnected && existing.status === 'disconnected')
       if (shouldReconnect) {
         connections.delete(config.name)
@@ -249,15 +246,11 @@ export async function refreshMcpConnections(options = {}) {
       refreshPromise = null
     })
   }
-  // Single-flight: while a refresh is already in flight, the first caller's
-  // options stay in effect; options passed by later callers joining that
-  // in-flight refresh are ignored.
   return refreshPromise
 }
 
 export async function reconnectMcpServer(name) {
   const normalizedName = String(name || '').trim()
-  // close any existing connection first (bypasses retry backoff)
   const existing = connections.get(normalizedName)
   if (existing) {
     connections.delete(normalizedName)
@@ -324,10 +317,6 @@ export async function createMcpToolDefinitions(options = {}) {
   if (waitForConnections) {
     await refreshMcpConnections()
   } else {
-    // Snapshot mode (restore path): build definitions from the current
-    // connections immediately and converge in the background — the refresh
-    // also reconnects disconnected servers, and toolset-change subscribers
-    // pick up any resulting tool differences.
     refreshMcpConnections({ reconnectDisconnected: true }).catch((error) => {
       logger.warn(`Background MCP connection refresh failed: ${error?.message || error}`)
     })
@@ -342,8 +331,6 @@ export async function createMcpToolDefinitions(options = {}) {
         description: `[MCP:${serverName}] ${tool.description || tool.name}`,
         parameters: isPlainObject(tool.inputSchema) ? tool.inputSchema : { type: 'object', properties: {} },
         mcp: { serverName, toolName: tool.name },
-        // MCP annotations 是「这个工具会不会改世界」的权威声明，审批层据此决定
-        // 是否需要打断用户；缺失即按可变（需要审批）处理。
         annotations: isPlainObject(tool.annotations) ? tool.annotations : undefined,
       })
     }
@@ -383,10 +370,6 @@ function computeToolsetSignature() {
 function notifyToolsetChanged() {
   const signature = computeToolsetSignature()
   const changed = signature !== lastToolsetSignature
-  // Always update the baseline (even with no subscribers) so the next real
-  // change is detected relative to the latest state. The first computation
-  // (baseline null) counts as a change: warmup after startup lets already
-  // active sessions pick up freshly connected MCP tools.
   lastToolsetSignature = signature
   if (!changed || toolsetChangeListeners.size === 0) return
   for (const listener of toolsetChangeListeners) {

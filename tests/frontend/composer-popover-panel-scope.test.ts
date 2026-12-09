@@ -4,17 +4,6 @@ vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
 import { disableComposerControls } from '../../src/components/chat/panel-decoration'
 
-/**
- * Two chat panels can be mounted at the same time (the main chat plus the
- * side-chat). Every composer popover is appended to `document.body` so it can
- * escape the panel's clipping context, which means ownership can only be
- * derived from an explicit marker.
- *
- * These cases pin the panel scope of the remaining decoration-owned composer
- * controls (agent access, model menu). The "+" menu and the thinking selector
- * are React-rendered inside each surface now, so they cannot leak across panels
- * at all — that class of bug is structurally gone rather than tested.
- */
 type FakeNode = FakeElement
 
 class FakeElement {
@@ -157,8 +146,6 @@ describe('per-panel composer popover scope', () => {
 
     disableComposerControls(side.panel as unknown as HTMLElement, null)
 
-    // The model trigger is React-rendered, but `disableComposerControls` still
-    // resets the mirrored attribute for the panel it was called on.
     expect(side.model.getAttribute('aria-expanded')).toBe('false')
     expect(side.model.disabled).toBe(true)
     expect(side.access.disabled).toBe(true)

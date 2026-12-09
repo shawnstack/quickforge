@@ -23,7 +23,6 @@ describe('splitStableMarkdown', () => {
   it('never splits inside an unclosed fence', () => {
     const content = `${paragraph(1)}\n\n${paragraph(2)}\n\n${paragraph(3)}\n\n\`\`\`ts\nconst a = 1\n\nconst b = 2\n`
     const chunks = splitStableMarkdown(content)
-    // 只能切在围栏之前：尾块必须包含未闭合的围栏。
     expect(chunks).not.toBeNull()
     expect(chunks!.tail.startsWith('```ts')).toBe(true)
     expect(chunks!.blocks.join('')).not.toContain('const a = 1')
@@ -32,7 +31,6 @@ describe('splitStableMarkdown', () => {
   it('does not split a loose list across a blank line', () => {
     const content = `${paragraph(1)}\n\n- 第一项\n\n- 第二项\n\n- 第三项\n`
     const chunks = splitStableMarkdown(content)
-    // 列表项之间的空行不是安全边界：切开会让它变成三个独立列表。
     if (chunks) expect(chunks!.tail.startsWith('- ')).toBe(true)
   })
 
@@ -45,7 +43,6 @@ describe('splitStableMarkdown', () => {
   it('ignores HTML start lines inside a closed fence when freezing the prefix', () => {
     const content = `${paragraph(1)}\n\n\`\`\`tsx\n<div className="x">\n  {value}\n</div>\n\`\`\`\n\n${paragraph(2)}\n\n${paragraph(3)}\n`
     const chunks = splitStableMarkdown(content)
-    // 围栏内的 `<div>` 是代码字面量，不是 HTML 块；不得因此退回整段解析。
     expect(chunks).not.toBeNull()
     expect(chunks!.blocks.join('') + chunks!.tail).toBe(content)
     expect(chunks!.blocks.join('')).toContain('<div className="x">')
@@ -86,7 +83,6 @@ describe('streaming markdown chunk rendering', () => {
   })
 
   it('actually splits the long streaming content (not a no-op pass-through)', () => {
-    // 等价性测试不能因为「切分从未发生」而恒真。
     expect(splitStableMarkdown(cases[0][1])).not.toBeNull()
     expect(splitStableMarkdown(cases[1][1])).not.toBeNull()
     expect(splitStableMarkdown(cases[2][1])).not.toBeNull()

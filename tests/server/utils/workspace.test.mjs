@@ -171,9 +171,7 @@ describe('workspace', () => {
     })
 
     it('normalizes backslashes to forward slashes', () => {
-      // On Windows-style paths, result should use forward slashes
       const result = toWorkspaceRelative('/test/project/a\\b\\c')
-      // path.relative on posix will not produce backslashes, but test the function's replace
       expect(result).not.toContain('\\')
     })
   })

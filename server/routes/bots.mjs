@@ -69,9 +69,6 @@ function storedLastModified(sessionId) {
     const lastModified = readSessionStateRecord(sessionId)?.metadata?.lastModified
     return typeof lastModified === 'string' ? lastModified : null
   } catch {
-    // SQLite 还没初始化时 getSqliteStorage() 必抛（早期启动、只读诊断、单测）。
-    // 列表接口不该被这条「锦上添花」的时间戳打成 500：拿不到就回退，
-    // 调用方会退到 heartbeat.lastWakeAt。
     return null
   }
 }
@@ -85,11 +82,6 @@ async function buildBotList() {
       heartbeat: presentHeartbeat(bot.heartbeat),
       busy: bot.sessionId ? isSessionFileRollbackBusy(bot.sessionId) : false,
       status: session?.status ?? 'idle',
-      // 会话最后活动时间（用户直聊、心跳真醒都会刷新）：侧栏「X 分钟前」用它，
-      // 比 heartbeat.lastWakeAt（只有心跳整跳完成才写）更贴近用户直觉——
-      // 否则用户刚跟 bot 说过话，侧栏还显示几小时前。
-      // getSessionStatus 只覆盖内存中的会话；重启后未加载的 bot 再也拿不到
-      // 真实活动时间，会退回更旧的 lastWakeAt，所以这里补一次落盘值。
       lastActivityAt: session?.lastModified ?? storedLastModified(bot.sessionId),
     }
   })
@@ -108,7 +100,6 @@ async function createBot(body) {
     modelRef: body?.modelRef ?? null,
     model: body?.model ?? null,
     mascot: body?.mascot,
-    // 新 bot 排在列表末尾；顺序之后可由拖动排序改写。
     sortOrder: existing.length,
   })
 
@@ -117,8 +108,6 @@ async function createBot(body) {
   bot = { ...bot, projectId: project.id }
   bot = await saveBotRecord(bot)
 
-  // 一个 bot 只有一条会话：建的时候就把这条会话建出来，心跳之后一直复用它。
-  // 建会话失败不阻断创建（比如这台机器还没配模型），下次心跳会再试。
   try {
     bot = await ensureBotSession(bot)
   } catch (error) {
@@ -165,8 +154,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
   const botId = rawId ? decodeSegment(rawId) : null
   const sub = rawSub ? decodeSegment(rawSub) : null
 
-  // PUT /api/bots/reorder：整组重排（body: { orderedIds }）。放在 :id 分发之前，
-  // 否则 'reorder' 会被当成 botId 直接 404。与 PUT /api/project/reorder 同构。
   if (rawId === 'reorder' && !sub) {
     if (req.method !== 'PUT') throw requestError('Method not allowed', 405)
     const body = await readJsonBody(req)
@@ -218,7 +205,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
       if (body?.modelRef !== undefined) patch.modelRef = body.modelRef
       if (body?.model !== undefined) patch.model = body.model
       if (body?.accessMode !== undefined) patch.accessMode = body.accessMode
-      // 只合并传入的那几项：颜色和开关可以分开改，其余沿用上一次的值。
       if (body?.mascot !== undefined) patch.mascot = body.mascot
 
       if (body?.heartbeat !== undefined) {
@@ -233,9 +219,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
         if (nextHeartbeat.enabled && !nextHeartbeat.nextRunAt) {
           nextHeartbeat.nextRunAt = nextHeartbeatAt({ heartbeat: nextHeartbeat })
         }
-        // 切换开关是开始新的一轮，运行态归零：关掉期间旧错误已不可见，重新打开后
-        // 突然冒出来更怪（而且要等下一跳成功才会消失）。两个方向都清才自洽。
-        // 只改间隔/颜色等不碰开关的 patch 不动 lastError，保持现有行为。
         if (nextHeartbeat.enabled !== existing.heartbeat.enabled) {
           nextHeartbeat.lastError = null
           nextHeartbeat.lastIdleReason = null
@@ -245,10 +228,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
 
       const bot = await patchBotRecord(botId, patch)
       if (patch.name !== undefined && patch.name !== existing.name) {
-        // 改名同步两处外部引用，都按尽力而为处理：失败不回滚改名，只记日志。
-        // ① projects.json 里 kind:'bot' 项目的显示名（ensureBotProject 原地更新）；
-        // ② 这条持久会话的标题——只在建会话时写过一次，此后不跟名字走。会话还没
-        //    落盘时 404 属正常，下次 ensureBotSession 自然用新名字。
         try {
           await ensureBotProject({ name: bot.name, workspacePath: bot.workspacePath })
         } catch (error) {
@@ -269,9 +248,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
     if (req.method === 'DELETE') {
       const existing = await removeBotRecord(botId)
       if (!existing) throw requestError('Bot not found', 404, 'BOT_NOT_FOUND')
-      // 先销毁会话再删项目登记：destroyAgent 会 abort 在途生成、停 goal/watcher、
-      // 做最终 persist 后把会话从内存移除。历史消息保留在存储里（只停机不删档），
-      // 但绝不能再留着活跃会话往 SSE 总线广播——那正是「删了 bot 实时显示还在滚」的根因。
       if (existing.sessionId) {
         try {
           await destroyAgent(existing.sessionId)
@@ -288,8 +264,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
   }
 
   if (sub === 'open-in-explorer') {
-    // bot 目录是它自己的家（记忆、投喂、工作日志都在里面），设置页给一个直达入口。
-    // 目录不存在时 openPathInFileManager 自己抛 400，不用在这里先判一次。
     if (req.method !== 'POST') throw requestError('Method not allowed', 405)
     assertLocalExternalAction(context)
     const bot = await requireBotRecord(botId)
@@ -299,11 +273,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
   }
 
   if (sub === 'session') {
-    // 打开 bot 之前先确认它那条会话还在。
-    //
-    // 为什么需要这一步：空会话在持久化时会被当作空壳清理掉，所以 bot 记录里的
-    // sessionId 只是「同一个 id 永远用它」，不保证内存/存储里此刻有它。
-    // 打开、心跳、催醒都走这个 ensure，语义才一致。
     if (req.method !== 'POST') throw requestError('Method not allowed', 405)
     const bot = await requireBotRecord(botId)
     try {
@@ -348,7 +317,6 @@ export async function handleBotsApi(req, res, url, context = {}) {
     if (!text) throw requestError('text is required')
     if (text.length > 20000) throw requestError('text is too long')
     const file = await appendBotInbox(bot, text)
-    // 只提前节拍，不直接唤醒：保持单飞约束，下一轮 runner 扫描（≤30s）即醒。
     if (bot.heartbeat?.enabled) {
       await patchBotRecord(bot.id, {
         heartbeat: { ...bot.heartbeat, nextRunAt: new Date().toISOString() },

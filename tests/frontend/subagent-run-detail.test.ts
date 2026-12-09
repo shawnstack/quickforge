@@ -164,7 +164,6 @@ describe('terminal subagent run extraction', () => {
     expect(done.name).toBe('explore')
     expect(done.label).toBe('Explore')
     expect(done.task).toBe('Find the entry point')
-    // 状态推导使用本地完整结果（details.messages 过滤后的 trace），不受轻量载荷影响。
     expect(done.status).toBe('done')
     expect(done.statusLabel).toBe('Explore completed')
     expect(done.timing?.durationMs).toBe(1200)
@@ -174,7 +173,6 @@ describe('terminal subagent run extraction', () => {
     expect(error.status).toBe('error')
     expect(error.errorMessage).toBe('build failed')
 
-    // 轻量契约：置顶摘要列表的 payload 不携带 trace/input/details。
     for (const run of runs) {
       expect(run.traceMessages).toEqual([])
       expect(run.input).toBe('')
@@ -266,7 +264,6 @@ describe('subagent run detail payload', () => {
     expect(payload.allowedTools).toEqual(['read_file', 'grep_files'])
     expect(payload.output).toBe('Done exploring')
     expect(payload.detailed).toBe(true)
-    // trace 过滤：无对应 toolCall 的 toolResult 被丢弃，只保留 assistant 消息
     expect(payload.traceMessages).toEqual([
       { role: 'assistant', content: [{ type: 'text', text: 'Plan' }] },
     ])
@@ -327,7 +324,6 @@ describe('subagent run detail payload', () => {
     expect(payload.traceMessages).toEqual([
       { role: 'assistant', content: [{ type: 'text', text: 'Found the entry' }] },
     ])
-    // 错误正文与 output 相同（errorSource=output）时不重复渲染 output 块。
     expect(subagentRunBodyBlocks(payload)).toContain('error')
     expect(subagentRunBodyBlocks(payload)).not.toContain('output')
   })
@@ -568,7 +564,6 @@ describe('subagent run detail payload', () => {
       'detailed',
       t,
     )
-    // 无对应 toolCall 的孤儿结果被丢弃，其余严格保持时间线顺序。
     expect(payload.traceMessages).toEqual([plan, firstTool, firstResult, secondTool, secondResult, summary])
   })
 
@@ -1081,7 +1076,6 @@ describe('SubagentRunStore', () => {
     for (let i = 4; i <= MAX_SUBAGENT_RUN_SNAPSHOTS + 1; i++) {
       store.publish(storePayload(`run-${i}`))
     }
-    // run-1 首次插入最早，重复发布不刷新其淘汰顺序，超上限时应先被淘汰
     expect(store.get('run-1')).toBeUndefined()
     expect(store.get('run-2')).toBeDefined()
   })
@@ -1504,16 +1498,13 @@ describe('currentSubagentToolSummariesWithMemory', () => {
 
   it('recalls the last non-empty summaries during running gaps until the next tool appears', () => {
     const memory = new SubagentToolSummaryMemory()
-    // 第一个工具运行中：fresh 非空，正常返回并被记忆。
     const runningTool = testPayload('run-1', 'running', {
       pendingToolCalls: ['t-1'],
       traceMessages: [traceWithToolCall('t-1', 'read_file', { path: 'src/a.ts' })],
     })
     expect(currentSubagentToolSummariesWithMemory(runningTool, memory)).toEqual(['read_file · src/a.ts'])
-    // 工具间隙：上一个已结束、下一个未开始（pending 为空、fresh 为空），回放最近非空摘要。
     const gap = testPayload('run-1', 'running')
     expect(currentSubagentToolSummariesWithMemory(gap, memory)).toEqual(['read_file · src/a.ts'])
-    // 下一个工具出现：切换为新 fresh 并更新记忆。
     const nextTool = testPayload('run-1', 'running', {
       pendingToolCalls: ['t-2'],
       traceMessages: [
@@ -1530,7 +1521,6 @@ describe('currentSubagentToolSummariesWithMemory', () => {
     memory.remember('run-1', ['read_file · a.ts'])
     expect(currentSubagentToolSummariesWithMemory(testPayload('run-1', 'done'), memory)).toEqual([])
     expect(currentSubagentToolSummariesWithMemory(testPayload('run-1', 'error'), memory)).toEqual([])
-    // 终态不消费也不污染记忆：同 run 恢复 running 间隙仍可回放。
     expect(currentSubagentToolSummariesWithMemory(testPayload('run-1', 'running'), memory)).toEqual(['read_file · a.ts'])
   })
 
@@ -1561,8 +1551,6 @@ describe('currentSubagentToolSummariesWithMemory', () => {
     expect(memory.recall('run-0')).toEqual([])
     expect(memory.recall('run-1')).toEqual(['tool-1'])
     expect(memory.recall('run-new')).toEqual(['tool-new'])
-    // 已存在 key 的重复 remember 不改变淘汰顺序（与 SubagentRunStore 语义一致）：
-    // run-1 仍是最旧条目，下一次插入淘汰它，而非淘汰 run-2。
     memory.remember('run-1', ['tool-1-updated'])
     memory.remember('run-extra', ['tool-extra'])
     expect(memory.recall('run-1')).toEqual([])

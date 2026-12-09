@@ -154,9 +154,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers()
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-  // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-  // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
   const { flushLogger } = await import('../../../server/utils/logger.mjs')
   flushLogger()
   if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -179,8 +176,6 @@ describe('GET /api/plugins/ui', () => {
       plugin: 'ui-test',
       nodes: [expect.objectContaining({ type: 'button', label: 'Ping' })],
     }])
-    // getSlots overrides the static session.header contribution for a slot the
-    // plugin declared (a plugin can never appear in an undeclared slot).
     const headerNodes = response.body.slots['session.header'].filter((entry) => entry.plugin === 'ui-test')
     expect(headerNodes).toEqual([{
       plugin: 'ui-test',
@@ -205,11 +200,9 @@ describe('GET /api/plugins/ui', () => {
     const afterFirst = (await readCalls()).length
     expect(afterFirst).toBeGreaterThan(0)
 
-    // Second cold load inside the TTL must be served from the snapshot cache.
     await callRoute(routes, { method: 'GET', pathname: '/api/plugins/ui' })
     expect(await readCalls()).toHaveLength(afterFirst)
 
-    // Reload builds new plugin instances, so the cache must be dropped.
     await callRoute(routes, { method: 'POST', pathname: '/api/plugins/reload' })
     await callRoute(routes, { method: 'GET', pathname: '/api/plugins/ui' })
     expect(await readCalls()).toHaveLength(afterFirst * 2)
@@ -331,7 +324,6 @@ describe('POST /api/plugins/:name/ui', () => {
       pathname: '/api/plugins/ui-test/ui',
       body: { slot: 'composer.actions', action: 'oversize' },
     })
-    // The invalid replacement is dropped, the action still succeeds.
     expect(oversized.body).toEqual({})
   })
 
@@ -391,19 +383,16 @@ describe('GET /api/plugins/:name/assets/*', () => {
     const { registry, routes } = await importModules()
     await registry.refreshPlugins({ workspaceRoot })
 
-    // No extension -> not a whitelisted static type -> treated as missing.
     await expect(callRoute(routes, {
       method: 'GET',
       pathname: '/api/plugins/ui-test/assets/panel',
     })).rejects.toMatchObject({ statusCode: 404 })
 
-    // Trailing slash resolves to the plugin dir itself: refused, not listed.
     await expect(callRoute(routes, {
       method: 'GET',
       pathname: '/api/plugins/ui-test/assets/',
     })).rejects.toMatchObject({ statusCode: 400 })
 
-    // A whitelisted extension that simply is not on disk is still a 404.
     await expect(callRoute(routes, {
       method: 'GET',
       pathname: '/api/plugins/ui-test/assets/panel/missing.html',

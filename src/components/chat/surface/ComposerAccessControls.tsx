@@ -83,8 +83,6 @@ export const AgentAccessTrigger = forwardRef<HTMLButtonElement, AgentAccessTrigg
       aria-expanded={expanded}
       data-quickforge-agent-access-mode={mode}
       disabled={disabled}
-      // `pointerdown` (not click) so opening the menu never moves focus out of
-      // the textarea — the same reason the decoration opened on pointerdown.
       onPointerDown={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -112,7 +110,6 @@ export const AgentAccessTrigger = forwardRef<HTMLButtonElement, AgentAccessTrigg
 const MENU_WIDTH = 196
 const MENU_GAP = 8
 const MENU_EDGE = 12
-/** Fallback height before the menu can be measured (2 items + padding). */
 const MENU_FALLBACK_HEIGHT = 96
 
 export type AgentAccessMenuProps = {
@@ -141,8 +138,7 @@ export function AgentAccessMenu({ mode, anchor, menuRef, onSelect }: AgentAccess
       aria-label={t('agentAccessMenuLabel')}
       style={anchor
         ? { left: `${anchor.left}px`, top: `${anchor.top}px`, width: `${anchor.width}px` }
-        : // First frame before measurement: render off-screen so the menu can be
-          // measured without flashing at the wrong place.
+        :
           { left: '-9999px', top: '-9999px', width: `${MENU_WIDTH}px` }}
       onPointerDown={(event) => event.stopPropagation()}
     >

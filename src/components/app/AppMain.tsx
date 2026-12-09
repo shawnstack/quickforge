@@ -21,24 +21,12 @@ import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { ProjectInfo, RestoredDraft } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-// App.tsx 的「主区」：`<main>`（会话顶栏 + 对话区 + 全局终端坞）原 JSX 整体搬到这里。
-// 搬的时候只把原来闭包里直接引用的值改成同名 props 解构，DOM 结构与文案逐字未动。
-// 所有状态、effect、回调和渲染顺序仍归 App.tsx；这里是纯展示层，不新增任何状态。
-//
-// 注意：LazyPanelFallback 也住在这一层并对外导出——App.tsx 在设置页/详情面板的
-// Suspense 里还要用它，两边共用一个定义，避免同一个 class 串出现两份。
-
-// --- Code-split secondary views (only loaded when first opened) ---
-// These are conditionally-mounted routes/panels; lazy loading keeps heavy
-// dependencies out of the initial bundle. Props types are inferred.
 const ChatPanelHost = lazy(() =>
   import('@/components/chat/ChatPanelHost').then((m) => ({ default: m.ChatPanelHost })),
 )
 const TerminalDock = lazy(() =>
   import('@/components/terminal/TerminalDock').then((m) => ({ default: m.TerminalDock })),
 )
-// 轨迹视图默认关闭（设置 → 通用 → 交互）：没打开的用户不下载它的 JS 与 1100 多行 CSS，
-// 首次点「轨迹」才加载。
 const ConversationTraceView = lazy(() =>
   import('@/components/chat/trace/ConversationTraceView').then((m) => ({ default: m.ConversationTraceView })),
 )
@@ -48,8 +36,6 @@ export function LazyPanelFallback() {
   return <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">{t('loading')}</div>
 }
 
-// 生命周期回调/句柄一律按「目标组件自己的 props 类型」取，不在这一层重新声明一遍签名：
-// 签名漂移会先在使用处报错，而不是被两份手写类型互相掩盖。
 type ChatPanelProps = ComponentProps<typeof ChatPanelHost>
 type HeaderProps = ComponentProps<typeof ConversationHeader>
 type ModelSetupProps = ComponentProps<typeof ModelSetupEmptyState>
@@ -82,7 +68,6 @@ type AppMainProps = {
   openWorkspaceGitChanges: HeaderProps['onOpenChanges']
   conversationView: HeaderProps['conversationView']
   setConversationView: HeaderProps['onSetConversationView']
-  /** 设置 → 通用 → 交互「对话轨迹」开关：关掉即隐藏顶栏切换器，轨迹视图恒不挂载。 */
   showConversationTrace: boolean
   needsModelSetup: boolean
   currentSessionPinned: HeaderProps['currentSessionPinned']
@@ -330,36 +315,18 @@ export function AppMain(props: AppMainProps) {
                   <ChatPanelHost
                     agent={agentManager.agent}
                     capabilities={chatCapabilities}
-                    // 稳定 key：Deferred→Real 提升不重挂载 ChatSurface，
-                    // 会话切换（scope id 变化）时由外层 SessionViewPool 决定
-                    // 是复用已保活的子树还是新建。
                     agentRuntimeScopeId={agentManager.currentRuntimeScopeId}
-                    // bot 模式下把吉祥物贴在输入框顶上：闲着的时候偶尔走一小段，
-                    // 其余时间安静站着；有状态就演思考/干活/提醒。
-                    // bot 模式下默认渲染（拿不到 activeBot 时用默认外观，免得「看不见」
-                    // 被误读成「坏了」）；bot 设置里关掉「在输入框上方显示」才不渲染。
                     composerMascot={botMode && composerMascotVisible
                       ? (
                         <BotMascot
-                          // 小动作组（打招呼/伸懒腰/打哈欠/偷看打字/被夸）只在 idle 生效，
-                          // 由 use-mascot-actions gate；散步优先级最高。
                           state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}
-                          // 画布 512 里球只占 300（余量留给跳跃），所以尺寸不等于球径：
-                          // size=79 的实际球径约 46.3px。给过 64（球径 37px）被说「没在动」，
-                          // 又给过 104（球径 61px）被说「太大了」—— 79 是球径下限 46px
-                          // （bot-mascot.test.ts 锁的）之上能取到的最小整数；
-                          // 球顶往上探约 46px，压不到最后一条消息。
                           size={79}
                           look={activeBot?.mascot}
                           stroll={mascotStrolling}
-                          // 互动彩蛋（悬停抬眼 / 点一下被戳 / 连点转晕）只给这一只：
-                          // 待机、犯困时才响应，走路和忙状态不理人；事件只挂在球本体，
-                          // 空白处照常穿透到下面的输入框。侧栏和设置预览不加。
                           interactive
                         />
                       )
                       : undefined}
-                    // 发送文本回调：bot 吉祥物的「被夸」检测（夸奖词 → 回答完演得意）
                     onComposerSend={handleComposerSend}
                     onModelSelect={openCustomModelSelector}
                     revision={agentManager.chatPanelRevision}
@@ -399,18 +366,10 @@ export function AppMain(props: AppMainProps) {
                     onRestoredDraftConsumed={consumeRestoredDraft}
                     newChatEmptyState={showNewChatEmptyState}
                     taskLauncherEnabled
-                    // 主聊天页专属：发送后把该条用户消息锚定到可视区顶部（侧聊/分享页不传）。
                     anchorSentUserMessage
                     taskLauncherVisible={taskLauncherAgent !== null && taskLauncherAgent === agentManager.agent
                       && agentManager.agent instanceof DeferredSessionAgent && !agentManager.currentSessionId && showNewChatEmptyState}
                     onTaskLauncherDismiss={invalidateTaskLauncher}
-                    // 轨迹视图盖住对话时，对话区左侧的轮次导航条要一并隐藏——
-                    // 它是 host 的绝对定位子节点（z-index 20 > 轨迹层 10），
-                    // 不隐藏会浮在轨迹面板上面。
-                    // Bot 模式也不要这条刻度：bot 的对话按「一件事一段」走，不靠轮次跳转回看，
-                    // 左侧那条竖刻度只会和 bot 侧栏的极简布局抢视觉重量。这里用运行时开关
-                    // （CSS display:none）而不是结构性的 showTurnNavigation——后者在 effect
-                    // 依赖里，切模式会把整个对话面板重建一次。
                     hideTurnNavigation={botMode || conversationView === 'trace'}
                   />
                     )}

@@ -1,19 +1,5 @@
-/**
- * run_workflow 运行详情载荷与实时 store（不依赖 DOM/React/i18n 运行时，便于单测）。
- *
- * 与 subagent-run-detail 同构：
- * - 聊天里的工作流卡只渲染一行摘要，点击派发 `quickforge:open-workflow-run`；
- * - App 监听事件后经 `requestWorkspaceInspector({ kind: 'workflow' })` 打开右侧 Tab；
- * - Workspace Inspector 订阅本 store，按 `runId` 就地更新已打开的 Tab；
- * - 渲染器在聊天重渲染时也回填 store，历史会话首帧即可打开详情。
- *
- * 载荷只带视图模型与脚本原文（不含 React 元素），因此可安全跨 store / localStorage
- * 之外的边界传递，也便于断言。
- */
-
 import type { WorkflowRunView } from '@/lib/workflow-run-detail'
 
-/** 点击工作流摘要卡时派发的桥接事件 detail。 */
 export type WorkflowRunOpenRequest = {
   runId: string
   payload?: WorkflowRunPayload
@@ -22,21 +8,15 @@ export type WorkflowRunOpenRequest = {
 export const OPEN_WORKFLOW_RUN_EVENT = 'quickforge:open-workflow-run'
 
 export type WorkflowRunPayload = {
-  /** 服务端 `details.runId`；缺省时回退到工具调用 id，保证 Tab 去重稳定。 */
   runId: string
-  /** 归一化后的运行视图（阶段 / Agent / 工具 / 日志 / 结果）。 */
   view: WorkflowRunView
-  /** `params.script` 原文，供底部「脚本」抽屉展示；空表示不可用。 */
   script: string
-  /** 聊天工具显示模式，用于「详情」抽屉门控。 */
   detailed: boolean
-  /** 内容指纹，用于去重实时更新事件。 */
   fingerprint: string
 }
 
 type WorkflowRunListener = (payload: WorkflowRunPayload) => void
 
-/** 实时快照上限：超过后按插入顺序淘汰最旧运行。 */
 export const MAX_WORKFLOW_RUN_SNAPSHOTS = 50
 
 /**
@@ -131,10 +111,6 @@ export class WorkflowRunStore {
 
 export const workflowRunStore = new WorkflowRunStore()
 
-/**
- * 「哪个工作流运行详情 Tab 当前处于激活状态」的极小广播器。
- * 聊天里的摘要卡据此显示「已打开」，不需要把 Inspector 的 tab 状态提升为全局 store。
- */
 class ActiveWorkflowRunStore {
   private runId: string | undefined
   private readonly listeners = new Set<() => void>()

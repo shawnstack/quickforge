@@ -1,17 +1,7 @@
-/* Keep ordinary Tool and Subagent rows on the same typographic rhythm as
-   the Process timeline. Technical summaries retain a monospace voice without
-   changing the typography of labels, controls, Diff, or code output. */
 .quickforge-local-tool-shell {
   position: relative;
 }
 
-/* 标题行与展开面板分层：details 只包 summary，面板作为兄弟节点铺满整行。
-   标题行在运行中的命令卡（存在终止按钮）里按内容收缩，按钮紧跟摘要末尾；
-   普通工具行没有按钮时 details 仍占满整行，保持原有点击热区。 */
-/* 交叉轴居中：摘要行有 1.625rem 最小高度（process-timeline.css），终止按钮只有
-   size-5（1.25rem）。用 center 让按钮按真实行高推导中心，不再依赖字号写死的
-   margin 补偿（曾用 align-items: flex-start + margin-top: 1px，结果偏高约 2px）。
-   无按钮的普通工具行只有 details 一个子项，两种对齐结果等价。 */
 .quickforge-tool-header {
   display: flex;
   align-items: center;
@@ -36,8 +26,6 @@
   width: auto;
 }
 
-/* 对齐交给父级 align-items: center，这里不能再补 margin（任何硬编码偏移都会
-   随摘要行高/字号漂移，导致按钮偏离视觉中心）。 */
 .quickforge-tool-header > .quickforge-tool-actions {
   display: inline-flex;
   flex: 0 0 auto;
@@ -45,7 +33,6 @@
   gap: 0.25rem;
 }
 
-/* 面板移出 details 后由 open 属性驱动可见性；展开时仍保持整行宽度。 */
 .quickforge-local-tool-shell > .quickforge-tool-panel {
   display: none;
 }
@@ -54,13 +41,6 @@
   display: block;
 }
 
-/* 工具卡摘要行字号跟随「消息字号」基准（×0.875，默认 13px 下 ≈11.4px 与旧 0.875rem 一致，
-   零视觉回归），避免与对话正文分属两套字号体系而在设置分开调整时漂移。
-   设计稿：goal 计划工具卡字号对齐（S02）。
-   后一条选择器按同级 DOM 形态（ToolMessage 兜底卡 DefaultToolCardBody 的
-   `.space-y-2 > details.quickforge-default-tool`）收拢首行：它虽自带 `text-sm` 让首行逃逸到 1rem，
-   字号须与其余工具行一致。本规则不受 `.qf-chat-panel` 限制，面板外运行详情同步取同一基准
-   （语义保持一致）。 */
 .quickforge-local-tool > .quickforge-tool-summary,
 .quickforge-mcp-tool > .quickforge-tool-summary,
 .quickforge-subagent-tool > .quickforge-tool-summary,
@@ -80,8 +60,6 @@
   gap: 0.25rem;
 }
 
-/* 普通工具标题保持按内容收缩；subagent 标题占满摘要行剩余宽度，
-   让内部绝对定位的跑马灯获得可测量的弹性空间。 */
 .quickforge-tool-title {
   flex: 0 1 auto;
   max-width: 100%;
@@ -109,17 +87,9 @@
   scrollbar-width: none;
 }
 
-/* 两条「可横向拖动的工具摘要行」（run_command 与 subagent）必须一起隐藏 webkit 滚动条：
-   不支持 `scrollbar-width: none` 的引擎（旧 Android WebView / 内嵌 Chromium、Safari <18.2）
-   会落回 foundation.css 的全局 `*::-webkit-scrollbar { width/height: 8px }`，在行底露出
-   一条常驻灰色横条，并把 subagent 行撑高 8px（跑马灯定高 1.125rem 是纵向滚动的度量前提）。
-   注意这里必须写成 unlayered 规则：`[&::-webkit-scrollbar]:hidden` 在 @layer utilities 内，
-   会被未分层的全局 `*` 规则覆盖。
-   仍保留 overflow-x: auto 的横向拖动能力（iOS 的 overlay 瞬时滚动条由系统绘制，CSS 无法隐藏）。 */
 .quickforge-tool-summary:has(.quickforge-command-summary)::-webkit-scrollbar,
 .quickforge-subagent-tool > .quickforge-tool-summary::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;
 }
-

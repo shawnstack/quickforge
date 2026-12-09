@@ -260,7 +260,6 @@ describe('custom model selector settings entry', () => {
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'next' }))
     expect(checkSlotOf(next)).not.toBe('')
     expect(checkSlotOf(previous)).toBe('')
-    // 抽屉保持打开，用户能立刻看到勾选已经移动
     expect(document.querySelector('.quickforge-model-sheet')).not.toBeNull()
   })
 

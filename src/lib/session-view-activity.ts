@@ -1,31 +1,3 @@
-/**
- * Which session view is currently on screen.
- *
- * ## Why a module-level signal
- *
- * Session views are kept mounted while hidden so switching back reuses their
- * rendered subtree. A kept view's element is frozen, which means its **props
- * stop updating** — so it cannot learn "I am no longer the active view" the
- * normal React way.
- *
- * That matters for anything a session has to do at the moment it leaves the
- * screen. The concrete case is the composer draft: the panel used to flush it
- * from the unmount cleanup (`ChatPanelHost` cleanup), and a kept view never
- * unmounts. The draft is also persisted on a 400ms debounce while typing, so
- * without this signal the last keystrokes before a switch could be lost — a
- * real, user-visible regression.
- *
- * `ChatPanelHost` subscribes by its scope key, which works whether the component
- * is rendering or frozen, because the subscription lives in an effect rather
- * than in props.
- *
- * ## Scope
- *
- * This is deliberately tiny and unopinionated: it stores one current key and
- * fans out transitions. It does not own the pool, and it must not be used to
- * route data — only to deliver "you became active / inactive" transitions.
- */
-
 type Listener = (active: boolean) => void
 
 const listeners = new Map<string, Set<Listener>>()

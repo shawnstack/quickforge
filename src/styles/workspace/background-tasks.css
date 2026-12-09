@@ -1,32 +1,5 @@
-/*
- * 后台任务右侧面板（background tasks inspector）。
- *
- * 结构：面板根 → 面板头 → 工具栏（筛选 + 搜索）→ 列表 → 详情 → 输出。
- * 颜色只取自语义 token，弱化一律 color-mix；动效只用 motion 时长/缓动 token。
- * 本文件不 @import，模块顺序由 src/styles/index.css 统一声明。
- *
- * ---- 对齐基准（改任何 padding 前先读这段）----
- * 1. 水平基准线 0.875rem（11.375px），与 workflow-detail 面板同轴，切 tab 时正文不横跳。
- *    header / toolbar / detail-header / meta / output 外框都直接落在基准线上。
- *    列表用 list 0.5rem + item 0.375rem 叠出 0.875rem；多的 0.5rem 是 hover 底色
- *    不贴面板边缘的呼吸位。列表正文再内缩一个圆点 + 间距，这是 bullet 列表的固有
- *    缩进——圆点本身仍落在基准线上，所以左缘看起来是一条线。
- * 2. 输出区是嵌套容器：外框 margin 0.875rem 对齐基准线，框内三级（标题条 / 滚动区 /
- *    底部提示）统一横向 0.5rem，形成一级内部缩进。
- * 3. 垂直节奏只用 0.0625rem 的整倍数（0.125 / 0.1875 / 0.25 / 0.375 / 0.5 / 0.75）。
- * 4. 控件同高：分段控件外框、搜索框、输出标题条、输出底部提示统一 1.625rem，
- *    工具栏内不会出现 1px 级的高低差。
- * 5. 字号只有 4 档：0.875rem（面板标题 / 空态标题）、0.8125rem（列表标题行）、
- *    0.75rem（正文，含等宽命令与元信息）、0.6875rem 仅用于紧凑徽标。
- *    面板标题必须大于 Inspector tab 标签（13px），否则层级倒挂。
- * 6. 元信息与行内操作区共用网格第三列（同一格），悬停 / 键盘焦点时只做透明度交换，
- *    不产生位移也不互相压字。选中态只让元信息常显——选中行的操作在详情区里都有。
- */
-
 /* ---------------------------------------------------------------- 面板根 */
 
-/* Inspector 的内容宿主是 flex row（WorkspaceInspector 的 `flex min-h-0 flex-1` 容器），
-   子项不自带 flex-grow 就会收缩到内容宽度。这里必须自己撑宽并允许收缩。 */
 .quickforge-background-tasks {
   display: flex;
   flex: 1;
@@ -57,7 +30,6 @@
   color: var(--foreground);
 }
 
-/* 运行中计数：紧凑徽标，只用于数字，因此可以低到 0.6875rem。 */
 .quickforge-background-tasks-count {
   display: inline-flex;
   align-items: center;
@@ -130,8 +102,6 @@
   border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 }
 
-/* 分段控件不能撑满整行：作为 column flex 的子项，默认 align-items:stretch 会把
-   底色拉通整幅，看起来像一条空槽。 */
 .quickforge-background-tasks-filters {
   align-self: flex-start;
   display: inline-flex;
@@ -170,8 +140,6 @@
   box-shadow: var(--shadow-quickforge);
 }
 
-/* 搜索行：图标绝对定位在框内，输入框文本左缘才能和面板基准线对齐，
-   否则图标占掉宽度会把文本整体右推。 */
 .quickforge-background-tasks-search-row {
   position: relative;
   display: flex;
@@ -188,7 +156,6 @@
   pointer-events: none;
 }
 
-/* 高度 1.625rem = 分段控件外框高（1.375 + 2 × 0.125），两者顶底同线。 */
 .quickforge-background-tasks-search {
   width: 100%;
   height: 1.625rem;
@@ -214,8 +181,6 @@
 /* ------------------------------------------------------------------ 列表 */
 
 .quickforge-background-tasks-list {
-  /* 详情区封顶后，剩余竖向空间归列表（任务多时列表内部滚动，
-     任务少时空白留在列表区，详情始终贴在面板底部，不随任务数量上下跳）。 */
   flex: 1 1 auto;
   min-height: 0;
   padding: 0.25rem 0.5rem;
@@ -227,8 +192,6 @@
 .quickforge-background-tasks-item {
   position: relative;
   display: grid;
-  /* 第三列给行内操作区留最小宽度：操作区是两个 1.5rem 图标按钮（≈3.375rem），
-     若不预留，它会溢出到正文列压住命令字。 */
   grid-template-columns: auto minmax(0, 1fr) minmax(3.5rem, auto);
   align-items: center;
   gap: 0.375rem;
@@ -248,13 +211,11 @@
   color: var(--foreground);
 }
 
-/* role="button" 的 div 没有原生焦点环，必须自己给；内缩 2px 避免被裁切。 */
 .quickforge-background-tasks-item:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--ring) 85%, transparent);
   outline-offset: -2px;
 }
 
-/* 状态圆点：落在面板基准线上，作为列表 bullet。 */
 .quickforge-background-tasks-dot {
   width: 0.5rem;
   height: 0.5rem;
@@ -285,8 +246,6 @@
   border: 1px solid color-mix(in oklab, var(--muted-foreground) 70%, transparent);
 }
 
-/* 行内三列内容 */
-
 .quickforge-background-tasks-item-body {
   display: flex;
   flex-direction: column;
@@ -314,9 +273,6 @@
   text-overflow: ellipsis;
 }
 
-/* 元信息与操作区共用第三列（同一格）：
-   两者显式指定 grid-column / grid-row，谁也不会挤到正文列，
-   切换时只做透明度交换，不产生位移。 */
 .quickforge-background-tasks-item-meta,
 .quickforge-background-tasks-item-actions {
   grid-column: 3;
@@ -324,7 +280,6 @@
   justify-self: end;
 }
 
-/* 元信息与描述首行对齐（align-self:start），而不是落在两行文本的中间缝上。 */
 .quickforge-background-tasks-item-meta {
   align-self: start;
   font-size: 0.75rem;
@@ -335,7 +290,6 @@
   transition: opacity var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
-/* 操作区：与元信息同格，默认透明不可点。 */
 .quickforge-background-tasks-item-actions {
   align-self: center;
   display: flex;
@@ -346,7 +300,6 @@
   transition: opacity var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
-/* 悬停 / 键盘焦点时交换：元信息淡出、操作区淡入。 */
 .quickforge-background-tasks-item:hover .quickforge-background-tasks-item-actions,
 .quickforge-background-tasks-item:focus-within .quickforge-background-tasks-item-actions {
   opacity: 1;
@@ -371,17 +324,11 @@
 .quickforge-background-tasks-detail {
   display: flex;
   flex-direction: column;
-  /* 详情按内容占位，不再吃满列表剩下的空间：以前 flex:1 会把输出区拉成半屏
-     （日志越长越明显），把任务列表挤到只剩两行。
-     现在高度上限交给输出区自己的 max-height，短命令的详情就矮、长日志才长到上限为止。
-     flex-shrink 保留 1：面板被压矮（H5 / 窄窗口）时详情跟着收缩，不会顶出可视区。 */
   flex: 0 1 auto;
   min-height: 0;
   overflow: hidden;
 }
 
-/* 命令单行截断（完整值挂在 title 上）：380px 宽面板里命令换行会把
-   复制 / 停止按钮挤到行中间，视觉上像错位。 */
 .quickforge-background-tasks-detail-header {
   display: flex;
   align-items: center;
@@ -408,7 +355,6 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.1875rem 0.5rem;
-  /* 固定高度：详情按内容占位，元信息行数由任务状态决定，不参与收缩。 */
   flex: none;
   padding: 0.375rem 0.875rem 0.5rem;
   margin: 0;
@@ -429,16 +375,9 @@
   overflow-wrap: anywhere;
 }
 
-/* 输出区：外框 → 标题条 → 滚动区 → 底部提示。
-   外框 margin 与面板基准线对齐（0.875rem），框内三级同为横向 0.5rem。
-   min-height 保证面板被压矮时输出区仍然可见，而不是被 header/meta 挤成 0。 */
-
 .quickforge-background-tasks-output {
   display: flex;
   flex-direction: column;
-  /* 输出区整体封顶 18rem（≈14~16 行 + 标题条 + 底部提示）：按内容高度占位，
-     不再 flex-grow 撑满详情区剩余空间——日志长时会把整块输出拉成半屏。
-     min-height 保证面板被压矮时输出区仍然可见，不会被 header/meta 挤成 0。 */
   flex: 0 1 auto;
   min-height: 4rem;
   max-height: 18rem;
@@ -502,9 +441,6 @@
 }
 
 .quickforge-background-tasks-output-scroll {
-  /* flex-basis 用 auto 而不是 0：详情区靠内容高度撑开（短日志只有几行、长日志才长高），
-     若写成 flex:1（basis 0）整块日志对详情高度零贡献，输出框会永远只剩 min-height 那么高。
-     内容超高时由 .quickforge-background-tasks-output 的 max-height 封顶，本项再收缩 + 内滚。 */
   flex: 1 1 auto;
   min-height: 0;
   margin: 0;
@@ -540,7 +476,6 @@
   border-top: 1px solid color-mix(in oklab, var(--border) 34%, transparent);
 }
 
-/* 提示文案单行截断，避免长路径把「打开完整日志」挤出可视区。 */
 .quickforge-background-tasks-output-footer-hint {
   flex: 1;
   min-width: 0;
@@ -630,7 +565,6 @@
 
 /* ------------------------------------------------------------------ 动效 */
 
-/* 运行中状态的呼吸脉冲：长循环，节奏独立于 motion 时长刻度。 */
 @keyframes quickforge-background-tasks-pulse {
   0%,
   100% {
@@ -641,7 +575,6 @@
   }
 }
 
-/* 触摸目标不小于 2rem：1.5rem 的图标按钮在移动端壳里偏小。 */
 @media (pointer: coarse) {
   .quickforge-background-tasks-icon-button {
     width: 2rem;

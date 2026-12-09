@@ -33,8 +33,6 @@ describe('useModalIsolation 接线面', () => {
   })
 
   it('常挂 + 条件显隐的弹层必须带 enabled：DOM 拔掉不会重跑 effect', () => {
-    // 判据本身：去掉 enabled，关闭弹层后 inert 会留在背景上——
-    // 组件没卸载、ref 变 null 也不触发 effect，计数永远不归零。
     for (const file of [
       'components/mobile/MobileServerConnectPage.tsx',
       'components/settings/tabs/HooksSettingsTab.tsx',
@@ -47,8 +45,6 @@ describe('useModalIsolation 接线面', () => {
   })
 
   it('非模态弹层不接：页头路径 popover 与代码块语言菜单', () => {
-    // SkillsPageHead 的 popover 刻意不声明 aria-modal（页头其余按钮仍可用），
-    // 接上隔离会把「重新扫描」之类一起 inert 掉；CodeBlock 的语言菜单同理。
     expect(isolationCalls(src('components/skills/SkillsPageHead.tsx'))).toEqual([])
     expect(isolationCalls(src('components/chat/surface/CodeBlock.tsx'))).toEqual([])
   })

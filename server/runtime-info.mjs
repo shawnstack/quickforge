@@ -1,17 +1,6 @@
-// 本机服务自身的运行时信息（监听端口 / 本地 API 基址）。
-//
-// 为什么需要它：只有 server/index.mjs 在 listen 回调里才知道真实端口（可能是
-// 0 让系统分配，也可能被 QUICKFORGE_PORT 覆盖）。而 run_command 拉起的子进程
-// 需要知道「本地 API 在哪个地址」才能调用 QuickForge 自己，之前只能靠猜端口。
-//
-// 为什么不落盘：dev 实例（32176）和正式实例（5176）会同时运行，自定义端口更
-// 是不可预期；写同一个文件就是互相覆盖。进程内变量天然是「谁 listen 谁写」，
-// 不会串。落盘的唯一好处是外部程序能读，那不是本次要解决的问题。
-
 let runtimeInfo = null
 
 function loopbackHostFor(host) {
-  // 绑定 0.0.0.0 / :: 时，本机访问应该走回环地址而不是通配地址。
   if (!host || host === '0.0.0.0' || host === '::' || host === '[::]') return '127.0.0.1'
   return host
 }

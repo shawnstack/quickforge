@@ -100,7 +100,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   const [customShellCommand, setCustomShellCommand] = useState('')
   const [customShellEditorOpen, setCustomShellEditorOpen] = useState(false)
 
-  // 保存排队/最新状态镜像：仅加载与事件回调更新，渲染读取 React state。
   const toolDisplayModeRef = useRef(toolDisplayMode)
   const showContextUsageRef = useRef(showContextUsage)
   const showConversationTraceRef = useRef(showConversationTrace)
@@ -132,12 +131,8 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     }
   }
 
-  // 加载请求序号 + 完成标记：await 回来后若已过时（期间用户拨过开关，或又发起
-  // 了新的加载），这份结果直接丢弃——否则「切回 tab 触发的加载」晚到时会盖掉用户刚拨的值。
   const loadRequestRef = useRef(0)
-  /** 当前是否有一次加载尚未返回（首屏 loading 态与「切回 tab 的后台重载」都算）。 */
   const loadPendingRef = useRef(false)
-  /** 用户是否在本轮加载返回前动过 tool-display 开关；动过则本次加载结果里这部分作废。 */
   const toolDisplayEditedBeforeLoadRef = useRef(false)
 
   const loadSettings = async () => {
@@ -152,7 +147,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         loadGoalSettings(storage),
         loadAutoArchiveSettings(storage),
       ])
-      // 晚到的旧加载：用户已经在等待期间拨过开关，保留用户的值。
       const toolDisplayStale = requestId !== loadRequestRef.current || toolDisplayEditedBeforeLoadRef.current
       if (requestId !== loadRequestRef.current) return
       if (!toolDisplayStale) {
@@ -163,7 +157,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         showContextUsageRef.current = toolDisplaySettings.showContextUsage
         showConversationTraceRef.current = toolDisplaySettings.showConversationTrace
       }
-      // tool-display 状态只在这一个同步块里落定，之后到达的用户改动不会再被本函数覆盖。
       toolDisplayEditedBeforeLoadRef.current = false
       setAutoCompactEnabled(autoCompactSettings.enabled)
       setAutoCompactThresholdPercent(autoCompactSettings.thresholdPercent)
@@ -177,8 +170,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
       let nextNotificationsEnabled = isSystemNotificationsEnabled()
       const permission = await getSystemNotificationPermission()
       setSystemNotificationPermission(permission)
-      // Reflect the permission in the UI only; the stored preference stays intact
-      // until the user explicitly disables notifications.
       if (nextNotificationsEnabled && permission !== 'granted') {
         nextNotificationsEnabled = false
       }
@@ -187,7 +178,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     } catch (err) {
       setError(err instanceof Error ? err.message : t('requestFailed'))
     } finally {
-      // 只让「最新一次」加载收尾：被取代的旧请求不清标志，否则会把新请求的等待态抹掉。
       if (requestId === loadRequestRef.current) {
         loadPendingRef.current = false
         setLoading(false)
@@ -196,10 +186,7 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   }
 
   useEffect(() => {
-    // 旧版元素常驻、切走仅 detach：重新激活时重新加载已保存设置（中间态由常驻组件保留）。
-    // 无 props（active === undefined）视为激活，保持既有直接调用语义。
     if (active === false) return
-    // One-shot async storage/API load; state updates report its result or failure.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadSettings()
     // 首次激活与每次重新激活时加载；编辑中的表单草稿不会被 loadSettings 重置。
@@ -268,9 +255,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         return
       }
 
-      // Persist the enabled preference before requesting permission so native
-      // initialization ordering is preserved; the switch still reflects the
-      // permission outcome without revoking the stored preference.
       persistSystemNotificationsEnabled(true)
       const permission = await requestSystemNotificationPermission()
       setSystemNotificationPermission(permission)
@@ -283,7 +267,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         setError(t('systemNotificationsUnsupported'))
       }
     } catch (err) {
-      // Keep the stored enable preference; only the UI reflects the failure.
       setSystemNotificationsEnabled(false)
       setError(err instanceof Error ? err.message : t('requestFailed'))
     } finally {
@@ -443,7 +426,6 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
       })
       markSaved()
     } catch (err) {
-      // 保存失败：开关回退到缓存里的真实值，不让界面停在「看着已开、其实没存」。
       const persisted = getCachedToolDisplaySettings()
       setToolDisplayMode(persisted.toolDisplayMode)
       setShowContextUsage(persisted.showContextUsage)

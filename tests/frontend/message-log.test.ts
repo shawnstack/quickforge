@@ -96,7 +96,6 @@ describe('applyMessageLogOp / append', () => {
   })
 
   it('refuses to push when a hole would be created', () => {
-    // 本地窗口起点 10，只有 1 条；增量从 12 开始 → 11 缺失，不能直接 append。
     const window = createMessageLogWindow(10, [msg('u10')])
     const result = apply(window, { kind: 'append', after: 12, messages: [msg('u12')] })
     expect(result.outcome).toBe('gap')

@@ -15,8 +15,6 @@ async function withTempBackup(testFn) {
   const database = await import('../../server/sqlite/database.mjs')
   try {
     await database.initializeSqliteStorage()
-    // Real startup materializes the disabled LAN-access config row; the backup
-    // builder always exports that domain, so the fixture must look the same.
     const lanAccessRepoModule = await import('../../server/sqlite/lan-access-repository.mjs')
     const lanAccessService = await import('../../server/lan-access-service.mjs')
     lanAccessService.configureLanAccessService({ repository: lanAccessRepoModule.createLanAccessRepository() })
@@ -27,9 +25,6 @@ async function withTempBackup(testFn) {
     await testFn(backup, storage)
   } finally {
     await database.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -256,7 +251,6 @@ describe('backup import — file inspect', () => {
 describe('backup import — restore modes', () => {
   it('replace mode overwrites local settings entirely', async () => {
     await withTempBackup(async (backup, storage) => {
-      // Seed local data
       await storage.writeStore('settings', { theme: 'dark', lang: 'en', legacy: true })
 
       const bk = makeBackup({ settings: { theme: 'light', fontSize: 14 } })
@@ -271,7 +265,6 @@ describe('backup import — restore modes', () => {
 
       const result = await storage.readStore('settings')
       expect(result).toEqual({ theme: 'light', fontSize: 14 })
-      // local-only key 'legacy' is gone in replace mode
       expect(result.legacy).toBeUndefined()
     })
   })
@@ -424,8 +417,6 @@ describe('backup import — mcp section', () => {
       })
 
       expect(res._status).toBe(200)
-      // The mcp store is a shallow object { mcpServers: [...] }; merge lets the
-      // backup array win for the mcpServers key (no element-level dedupe).
       const result = await storage.readStore('mcp')
       expect(result.mcpServers).toEqual([{ name: 'backup' }, { name: 'shared' }])
     })
@@ -433,7 +424,6 @@ describe('backup import — mcp section', () => {
 
   it('lifts legacy settings.mcpServers into the mcp section on import', async () => {
     await withTempBackup(async (backup, storage) => {
-      // Legacy backup shape: MCP servers nested under settings.mcpServers
       const bk = makeBackup({
         settings: { theme: 'dark', mcpServers: [{ name: 'legacy-mcp', type: 'stdio' }] },
       })
@@ -471,7 +461,6 @@ describe('backup import — safety backup', () => {
       })
 
       expect(json.safetyBackupPath).toBeTruthy()
-      // The safety backup should be a real file
       const safetyBackup = JSON.parse(await fs.readFile(json.safetyBackupPath, 'utf8'))
       expect(safetyBackup.scope).toBe('config')
       expect(safetyBackup.data.settings).toEqual({ important: 'data' })
@@ -541,7 +530,6 @@ describe('backup import — validation', () => {
         },
       }
       await storage.writeStore('scheduled-tasks', metadata)
-      // Runs live only in SQLite now; the JSON store keeps task metadata.
       const { createScheduledTaskRunsRepository } = await import('../../server/sqlite/scheduled-task-runs-repository.mjs')
       const runsRepository = createScheduledTaskRunsRepository()
       runsRepository.upsert('task-with-runs', {

@@ -10,7 +10,6 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     cleartext: true,
     allowNavigation: [
-      // 服务器直连：Tailscale MagicDNS / 100.64.0.0/10，以及用户点击的外部链接。
       '*',
       '*.ts.net',
       '*.*.ts.net',
@@ -20,11 +19,6 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
-    // The app loads remote server pages over plain http:// on the LAN/Tailscale.
-    // Capacitor's WebMessageListener bridge is origin-scoped and only exposes
-    // window.androidBridge for https:// allowNavigation rules, so remote pages
-    // would run without native capabilities. The legacy bridge injects
-    // androidBridge into every page, which is what a remote-client shell needs.
     useLegacyBridge: true,
   },
 }

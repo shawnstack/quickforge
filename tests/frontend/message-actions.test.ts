@@ -9,7 +9,6 @@ import { createTurnErrorTracker } from '../../src/components/chat/panel-decorati
 import { parseSlashInvocationPrefix, planSlashChipText } from '../../src/components/chat/slash-invocation-chip'
 import { appCss } from '../helpers/app-css'
 
-// Deterministic t stub — this suite only needs t() for the chip aria-label.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
@@ -72,8 +71,6 @@ function hasClass(node: FakeNode, name: string) {
 
 function matchesSelector(node: FakeNode, selector: string) {
   const trimmed = selector.trim()
-  // CSS 类名含 "/"（如 Tailwind 的 bg-destructive/10）在选择器里写作 \/；
-  // 真实 querySelector 会解码转义，这里对齐（去掉转义反斜杠）。
   if (trimmed.startsWith('.')) return hasClass(node, trimmed.slice(1).replace(/\\/g, ''))
   const attribute = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(trimmed)
   if (attribute) {
@@ -159,9 +156,6 @@ function createFakeElement(tagName = 'div'): FakeNode {
       return null
     },
     querySelectorAll(selector: string) {
-      // 真实 DOM 的 querySelectorAll 按文档顺序返回；逐 child 对全部选择器
-      // 匹配（而非按选择器分组拼接），否则 user/assistant 交错的元素序列会
-      // 与消息 index 错位配对。
       const alternatives = selector.split(',').map((part) => part.trim())
       const result: FakeNode[] = []
       const walk = (current: FakeNode) => {
@@ -370,8 +364,6 @@ describe('assistant message actions', () => {
   })
 
   it('keeps the background command callback row as a turn boundary without attaching actions', () => {
-    // 这一行必须是消息行（过程折叠按 `.qf-user-message` 切轮，漏了它回调之后的
-    // assistant 输出会被并进上一轮），但装饰层要按标记提前返回、不给动作。
     const user = createUserMessageElement().element
     const before = createAssistantMessageHost()
     const notice = createUserMessageHost()
@@ -403,10 +395,8 @@ describe('assistant message actions', () => {
       onRetryFromMessage: vi.fn(),
     })
 
-    // 行枚举与消息投影必须一一对应：回调行在两边都在，否则后面每行都会配错。
     expect(vi.mocked(decorateProcessBlocks).mock.calls.at(-1)?.[1]).toEqual([user, before, notice, after])
     expect(notice.querySelector('.quickforge-message-actions')).toBeNull()
-    // 两轮各自都有「本轮最终回复」的动作（回调行把轮次切开）。
     expect(before.querySelector('button[data-quickforge-action="copy"]')).not.toBeNull()
     expect(after.querySelector('button[data-quickforge-action="copy"]')).not.toBeNull()
   })
@@ -511,10 +501,8 @@ describe('assistant message actions', () => {
 
     decorateWithTurn('aborted')
     expect(user.querySelector('button[data-quickforge-action="retry"]')).toBeNull()
-    // 回滚不受停止影响，仍可用
     expect(user.querySelector('button[data-quickforge-action="rollback"]')).not.toBeNull()
 
-    // 同一会话重新装饰为正常完成的回合后，重试按钮恢复
     decorateWithTurn()
     expect(user.querySelector('button[data-quickforge-action="retry"]')).not.toBeNull()
   })
@@ -551,7 +539,6 @@ describe('assistant message actions', () => {
     const createdTime = actions?.querySelector('.quickforge-message-time')
     expect(createdTime?.textContent).toBe(formatMessageTime(1_750_000_000_000))
 
-    // 用带写入计数的替身接管时间 span（getter 返回当前期望文本）。
     const timeWrites: string[] = []
     const spyTime = createFakeElement('span')
     spyTime.className = 'quickforge-message-time'
@@ -566,7 +553,6 @@ describe('assistant message actions', () => {
     createdTime?.remove()
     actions?.prepend(spyTime)
 
-    // 新数组引用触发行重装饰，但时间文本一致 → 不写回（省一次 DOM 写入）。
     decorate([{ ...message }])
     expect(timeWrites).toEqual([])
     expect(actions?.querySelector('.quickforge-message-time')).toBe(spyTime)
@@ -595,17 +581,14 @@ describe('assistant message actions', () => {
     clamp.mockClear()
     decorate()
     expect(clamp).toHaveBeenCalledTimes(1)
-    // 同数组引用 + 同消息指纹 + 同交互状态 → 行级短路，整行跳过。
     decorate()
     decorate()
     expect(clamp).toHaveBeenCalledTimes(1)
 
-    // 原地修改 details（数组引用不变）→ 指纹变化 → 行重新装饰。
     message.details = { quickforgeGoalIteration: { goalId: 'g', kind: 'planning', iteration: 0, outcome: 'running' } }
     decorate()
     expect(clamp).toHaveBeenCalledTimes(2)
 
-    // 消息数组引用变化（React 表面重建窗口）→ 代数递增 → 重新装饰。
     currentMessages = [{ ...message }]
     decorate()
     expect(clamp).toHaveBeenCalledTimes(3)
@@ -705,14 +688,11 @@ describe('turn error row', () => {
     const { element, block } = createErrorElement()
     decorateErrorPanel([user, element], [{ role: 'user', content: 'question' }, errorMessageFixture()])
 
-    // React 红块保持原样（className / 子节点都不动），只被内联样式隐藏。
     expect(block.className).toContain('bg-destructive/10')
     expect(block.style.display).toBe('none')
-    // 行是装饰层自建节点，承载现有 UI。
     const row = element.querySelector('.quickforge-error-line')
     expect(row).not.toBeNull()
     expect(row?.parentElement).toBe(element)
-    // t 被模拟为返回 key：译文 key 拼进行文本（真实运行是本地化文案）。
     expect(row?.querySelector('.quickforge-error-text')?.textContent).toBe('errorLinePrefix · errorAiStreamIdleTimeout')
     const retry = row?.querySelector('button[data-quickforge-action="error-retry"]')
     expect(retry?.getAttribute('aria-label')).toBe('retry')
@@ -722,7 +702,6 @@ describe('turn error row', () => {
     const details = element.querySelector('.quickforge-error-details')
     expect(details?.querySelector('pre')?.textContent).toBe('AI stream idle timeout after 60000ms')
     expect(element.querySelector('.quickforge-error-escalate')).toBeNull()
-    // 旧「继续生成」icon 按钮与常显操作行不再生成。
     expect(element.querySelector('button[data-quickforge-action="continue"]')).toBeNull()
     expect(element.querySelector('.quickforge-message-actions')).toBeNull()
   })
@@ -762,13 +741,11 @@ describe('turn error row', () => {
     decorate(errorMessageFixture())
     const row = element.querySelector('.quickforge-error-line')
     row?.querySelector('button[data-quickforge-action="error-retry"]')?.onclick?.({ stopPropagation() {} })
-    // 重试失败：新错误（不同 timestamp）→ 错误行恢复 + 琥珀升级提示。
     decorate(errorMessageFixture({ timestamp: 1_750_000_100_000 }))
 
     expect(row?.className).not.toContain('quickforge-error-retrying')
     const escalate = element.querySelector('.quickforge-error-escalate')
     expect(escalate).not.toBeNull()
-    // fake DOM 的 textContent 不聚合子文本节点，dataset 记录了当前展示文案。
     expect(escalate?.dataset.quickforgeEscalateText).toContain('errorRetryEscalate')
     escalate?.querySelector('button[data-quickforge-action="error-switch-model"]')?.onclick?.({ stopPropagation() {} })
     expect(onSwitchModel).toHaveBeenCalledTimes(1)
@@ -787,7 +764,6 @@ describe('turn error row', () => {
     const firstChildren = row ? [...row.children] : []
     const reactChildren = [...block.children]
     decorate()
-    // 不重复创建、不每轮删掉重建装饰行。
     expect(element.querySelectorAll('.quickforge-error-line')).toEqual([row])
     expect(row?.children).toEqual(firstChildren)
     expect(row?.querySelector('button[data-quickforge-action="error-retry"]')).not.toBeNull()
@@ -801,7 +777,6 @@ describe('turn error row', () => {
     expect(element.querySelector('.quickforge-error-details')).not.toBeNull()
     expect(element.querySelector('.quickforge-error-line')).not.toBeNull()
 
-    // 重新渲染移除红块后，消息变为普通 assistant：行与伴随元素全部清理。
     block.remove()
     decorateErrorPanel([user, element], [
       { role: 'user', content: 'question' },
@@ -828,7 +803,6 @@ describe('turn error row', () => {
     expect(row?.querySelector('button[data-quickforge-action="error-retry"]')).toBeNull()
     expect(row?.querySelector('button[data-quickforge-action="error-details"]')).toBeNull()
     expect(element.querySelector('.quickforge-error-details')).toBeNull()
-    // 历史错误同样只隐藏 React 红块，不改写它。
     expect(block.style.display).toBe('none')
     expect(block.className).toContain('bg-destructive/10')
   })
@@ -1010,8 +984,6 @@ describe('assistant stopped label decoration', () => {
 
   it('ships the stopped-label rewrite contract: scoped discovery, class swap, and styling', () => {
     const source = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-    // 发现路径限定 assistant 渲染根的直接或一级嵌套子级（React 直接子级 /
-    // 遗留 pi 渲染根多包一层），避免误伤 tool 卡内同款 aborted 标签
     expect(source).toContain("querySelectorAll<HTMLElement>('span.text-sm.text-destructive.italic')")
     expect(source).toContain('candidate.parentElement === element || candidate.parentElement?.parentElement === element')
     expect(source).toContain("classList.remove('text-destructive', 'italic')")
@@ -1130,8 +1102,6 @@ describe('user message context chip decoration', () => {
     messageList.append(firstRow, secondRow, assistantRow)
     const panel = createFakeElement('div')
     panel.append(messageList)
-    // 已提交窗口从全对话第 2 条开始，且窗口内含不渲染的 toolResult：
-    // 行上的 entry.index（2 / 4 / 5）是绝对索引，getMessages() 只给这 4 条切片。
     const windowMessages = [
       { role: 'user', content: 'window first question' },
       { role: 'toolResult', content: 'tool output' },
@@ -1186,9 +1156,6 @@ describe('user message context chip decoration', () => {
 })
 
 describe('user message slash invocation chip decoration', () => {
-  // 消息流 DOM 断言依赖浏览器渲染（markdown-block light DOM + 文本节点），现有
-  // 测试为纯逻辑 + 源码断言；此处沿用：前缀解析/剥前缀计划已提为纯函数单测，
-  // 装饰器本身做最小源码断言（幂等还原按 chip 自带前缀，复制走原文不受影响）。
 
   it('parses message prefixes for the chip decoration', () => {
     expect(parseSlashInvocationPrefix('/agent explore ship the release')).toEqual({
@@ -1222,14 +1189,11 @@ describe('user message slash invocation chip decoration', () => {
   it('decorates user messages via decorateUserSlashInvocationChip with per-chip restore', () => {
     const source = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
 
-    // 只在 user 分支调用（与 decorateUserMessageInputClamp 相邻）。
     expect(source).toContain('decorateUserMessageInputClamp(element, inputClampLabels)')
     expect(source).toMatch(/decorateUserSlashInvocationChip\(element,\s*entry\.message/)
-    // 幂等还原：chip 自带被剥掉的前缀（data 属性），重装饰先还原再应用。
     expect(source).toContain("'data-quickforge-slash-chip-el'")
     expect(source).toContain('quickforgeSlashChipPrefix')
     expect(source).toContain('findFirstContentTextNode')
-    // 复制行为不动：copy 仍走 draftTextFromUserMessage 原文。
     expect(source).toMatch(/const text = draftTextFromUserMessage\(entry\.message/)
   })
 
@@ -1250,7 +1214,6 @@ describe('user message slash invocation chip decoration', () => {
     ]) {
       expect(css).toContain(`${selector} {`)
     }
-    // 覆盖层不拦截指针，激活时原文透明但光标可见。
     expect(css).toMatch(/\.quickforge-slash-overlay \{[^}]*pointer-events: none/s)
     expect(css).toMatch(/\.quickforge-slash-source-text \{[^}]*color: transparent[^}]*caret-color: var\(--foreground\)/s)
   })
@@ -1321,9 +1284,7 @@ describe('text attachment tile decoration', () => {
       attachments: [{ path: attachmentPath }],
     }, onOpenLocalFilePath)
 
-    // 消息内不展示路径文字行，完整路径只在 tile 的 hover 提示里。
     expect(element.querySelectorAll('.quickforge-text-attachment-path')).toHaveLength(0)
-    // i18n is stubbed key-identity in this suite (see the top-of-file mock).
     expect(tiles[0].getAttribute('title')).toBe(`openAttachmentInFileManagerHint：${attachmentPath}`)
 
     clickTile(tiles[0])
@@ -1336,7 +1297,6 @@ describe('text attachment tile decoration', () => {
     const attachmentPath = 'C:\\qf\\cache\\global\\tmp\\conversations\\s2\\pasted-content.txt'
     const { element, tiles } = createUserMessageWithTiles(1)
     const message = { role: 'user-with-attachments', content: '', attachments: [{ path: attachmentPath }] }
-    // 旧版本装饰遗留的路径行要被清掉。
     const staleRow = createFakeElement('div')
     staleRow.className = 'quickforge-text-attachment-path'
     staleRow.textContent = attachmentPath

@@ -85,7 +85,6 @@ describe('ACP event conversion', () => {
       size: 100_000,
     }])
 
-    // 没有上报值时不推送：used=0 会被客户端读成「上下文是空的」。
     expect(convertEventToUpdates({
       type: 'message_end',
       contextUsage: { inputTokens: 0, contextWindow: 100_000, inputTokenSource: 'unavailable', percent: 0 },

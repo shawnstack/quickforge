@@ -11,26 +11,9 @@ import { LocalFilePathLink } from './LocalFilePathLink'
 import { splitStableMarkdown } from './markdown-stream-chunks'
 import { rehypeQfLocalFilePaths } from './rehype-local-file-paths'
 
-/**
- * Markdown renderer for chat messages.
- *
- * Rendering chain follows the project's existing Markdown pipeline
- * (`react-markdown` + `remark-gfm`, see `MarkdownReader.tsx`). Fenced code
- * blocks are delegated to `CodeBlock` (copy button, language title bar,
- * mermaid/svg previews, run-in-terminal). Math (`$...$`, `$$...$$`, `\(...\)`,
- * `\[...\]`) goes through the chat-math pipeline (`src/lib/chat-math.ts`) and is
- * rendered as KaTeX by `KatexMath`. A `qf-markdown-block` hook class is added
- * for surface-scoped styling.
- */
-
 type MarkdownBlockProps = {
   content: string
   isThinking?: boolean
-  /**
-   * False while the message is still streaming. In-flight content changes on
-   * every frame, so it must not enter the content-addressed caches; the final
-   * body is cached once when the row commits.
-   */
   finalized?: boolean
 }
 
@@ -52,7 +35,7 @@ function codeText(children: ReactNode): string {
  */
 export function isSafeMarkdownImageSrc(src: string): boolean {
   const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(src)
-  if (!schemeMatch) return true // relative path, query or `#anchor`
+  if (!schemeMatch) return true
   const scheme = schemeMatch[1].toLowerCase()
   if (scheme === 'http' || scheme === 'https' || scheme === 'blob') return true
   return scheme === 'data' && /^image\//i.test(src.slice(schemeMatch[0].length))
@@ -69,8 +52,6 @@ const markdownComponents: Components = {
   img: ({ src, alt, title }) => (
     <img
       className="my-2 max-w-full rounded-lg"
-      // Empty/stripped or scheme-unsafe sources omit the attribute entirely
-      // (rendering `src=""` would re-request the page as an image).
       src={src && isSafeMarkdownImageSrc(src) ? src : undefined}
       alt={alt ?? ''}
       title={title}
@@ -99,8 +80,6 @@ const markdownComponents: Components = {
     if (!codeElement) return <pre className="overflow-auto px-3 pb-3 text-xs">{children}</pre>
     return (
       <CodeBlock
-        // The legacy markdown layer passed `language="text"` for fences without
-        // an info string, so the title bar showed `text` (not `plaintext`).
         language={codeBlockLanguage(codeElement.props.className) ?? 'text'}
         source={codeText(codeElement.props.children).replace(/\n$/, '')}
       />
@@ -115,9 +94,6 @@ const markdownComponents: Components = {
     ) : null,
 }
 
-// `qf-math` elements come from rehypeQfMath (src/lib/chat-math.ts) and
-// `qf-file-path` elements from rehypeQfLocalFilePaths. Neither tag is an
-// intrinsic element, so the extra keys are asserted onto Components.
 const markdownComponentsWithMath: Components = {
   ...markdownComponents,
   'qf-math': KatexMath,
@@ -127,34 +103,10 @@ const markdownComponentsWithMath: Components = {
   },
 } as Components
 
-/** Plugin lists are module-level constants: stable identities across renders. */
 const markdownRemarkPlugins = [remarkGfm]
 
-/**
- * 解析产物缓存（内容寻址）。
- *
- * 关键事实：`react-markdown` 的默认导出是**普通函数**（`Markdown(options)` →
- * `post(processor.runSync(processor.parse(file)), options)`），不是带 hook 的
- * 组件。所以可以在渲染期直接调用它拿到一棵已解析的元素树，而不是把它当组件
- * 交给 React——后者会在每次 remount 时重新执行整条 unified 流水线。
- *
- * 缓存键只需 `content`：`remarkPlugins` / `components` 都是模块级常量，
- * `rehypePlugins` 只携带由同一 `content` 决定的 math token 映射（token 由
- * `preprocessLatexDelimiters` 按内容缓存，因此同一 content 必然得到同一组
- * token，进而同一棵元素树）。
- *
- * 元素树是不可变描述：复用不会让渲染结果取决于挂载历史。外层组件（`CodeBlock`
- * 等）读取的 context 变化仍由 React 正常传播，这里跳过的只是字符串解析与
- * 插件执行。
- */
 const markdownElementCache = new ContentCache<ReactNode>(300, 8 * 1024 * 1024)
 
-/**
- * 流式稳定块的元素树缓存。
- *
- * 与 {@link markdownElementCache} 分开：块缓存的生命周期只有一回合（块文本随
- * 流式增长不断变化），单独限额可以避免它把历史消息的整段渲染挤出去。
- */
 const streamingBlockCache = new ContentCache<ReactNode>(200, 4 * 1024 * 1024)
 
 /** 清空 Markdown 元素缓存（测试隔离与内存回收）。 */
@@ -164,12 +116,7 @@ export function clearMarkdownElementCache(): void {
 }
 
 function renderMarkdownTree(content: string, cacheable: boolean): ReactNode {
-  // `\(…\)`/`\[…\]` must be swapped for placeholder tokens before markdown
-  // parsing (markdown would eat the backslash); the token map is handed to
-  // rehypeQfMath below to resolve them back into LaTeX.
   const { content: mathContent, tokens } = preprocessLatexDelimiters(content, cacheable)
-  // Called as a plain function (not `<ReactMarkdown>`): the parse result is
-  // what we want to cache, and React elements are plain objects.
   return ReactMarkdown({
     children: mathContent,
     remarkPlugins: markdownRemarkPlugins,
@@ -186,10 +133,6 @@ function renderMarkdownTree(content: string, cacheable: boolean): ReactNode {
  * but the guard keeps the component safe for standalone use).
  */
 export const MarkdownBlock = memo(function MarkdownBlock({ content, isThinking = false, finalized = true }: MarkdownBlockProps) {
-  // 流式内容按「稳定块 + 活动尾块」渲染：已闭合的块按块缓存元素树，跨帧复用；
-  // 只有尾块每帧重新解析。切分不安全时 `splitStableMarkdown` 返回 null，退回
-  // 改动前的整段解析（视觉输出逐字一致）。
-  // Hook 必须在早退之前无条件调用。
   const streamingChunks = useMemo(
     () => (finalized ? null : splitStableMarkdown(content)),
     [content, finalized],

@@ -202,8 +202,6 @@ describe('scroll-to-bottom button', () => {
       const observer = TestResizeObserver.latest
       expect(observer).not.toBeNull()
 
-      // A steady-state setup replays the cached distance: it must not pick up
-      // the new geometry synchronously (that is the forced-layout path).
       env.setDistance(400)
       controller.setup()
       expect(env.button()!.classList.contains('is-visible')).toBe(false)
@@ -281,10 +279,6 @@ describe('scroll-to-bottom button', () => {
   })
 
   it('jump while the window is paged back returns to the tail window instead of scrolling to the rendered bottom', () => {
-    // Regression: the button scrolled to `scrollHeight - clientHeight`. After
-    // paging up in a long conversation the newer turns are unmounted, so that
-    // is the end of the RENDERED rows, not the newest message — the click
-    // "did nothing visible" or landed on a page boundary.
     const env = createEnv()
     const onJumpSettled = vi.fn()
     const returnToTail = vi.fn()
@@ -297,23 +291,16 @@ describe('scroll-to-bottom button', () => {
     })
 
     controller.setup()
-    // The reader is far from the end of the rendered rows too, so the plain
-    // distance would have hidden the button.
     env.setDistance(50)
     env.scrollContainer.dispatch('scroll')
-    // Paged back: the newest message is unmounted, so the button must offer
-    // the way back regardless of how close the rendered bottom is.
     expect(env.button()!.classList.contains('is-visible')).toBe(true)
 
     env.button()!.dispatch('click')
 
-    // Must NOT scroll the container: that is the rendered bottom, not the tail.
     expect(env.scrollContainer.scrollTo).not.toHaveBeenCalled()
     expect(env.scrollContainer.scrollTop).toBe(env.scrollContainer.scrollHeight - env.scrollContainer.clientHeight - 50)
     expect(returnToTail).toHaveBeenCalledTimes(1)
     expect(env.button()!.classList.contains('is-visible')).toBe(false)
-    // The tail window comes back mounted and the viewport lands on the tail:
-    // following resumes as part of the return, not through a scroll settle.
     flushTimeouts()
     expect(onJumpSettled).not.toHaveBeenCalled()
     coversTail = true
@@ -323,10 +310,6 @@ describe('scroll-to-bottom button', () => {
   })
 
   it('a paged-back window keeps the button visible even with nothing scrolled', () => {
-    // A jump into an early turn (turn navigation) leaves the window's bottom
-    // edge far below the viewport without any scroll distance inside the
-    // rendered rows: distance 0 inside the window, newest message still
-    // unmounted.
     const env = createEnv()
     const controller = createScrollToBottomButton({
       panel: env.panel,
@@ -415,8 +398,6 @@ describe('scroll-to-bottom button wiring', () => {
   it('keeps steady-state setup off the layout path', () => {
     const source = readFileSync(new URL('../../src/components/chat/panel-decoration/scroll-to-bottom-button.ts', import.meta.url), 'utf8')
 
-    // Geometry growth must arrive through ResizeObserver; repeated decoration
-    // passes may only re-apply the cached distance.
     expect(source).toContain('new ResizeObserver(handleScroll)')
     expect(source).toContain('if (!resizeObserver || resizeObserver !== previousObserver || measuredDistance === null) handleScroll()')
     expect(source).toContain('else applyVisibility()')

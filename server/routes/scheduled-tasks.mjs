@@ -127,9 +127,6 @@ export async function handleScheduledTasksApi(req, res, url, context = {}) {
 
     if (req.method === 'DELETE' && !action) {
       const existingForDelete = await getTask(taskId)
-      // 界面删除不带 selfScheduledOnly，保持原有行为——用户永远能删自己排的日程。
-      // agent 走脚本删除时会带这个参数，服务端据此只放行它自己 --self-scheduled 建的班。
-      // 删除不可逆（会连带删运行历史），所以这条边界能由服务端判定的时候就别只靠文档自觉。
       const selfScheduledOnly = url.searchParams.get('selfScheduledOnly') === '1'
       if (selfScheduledOnly && existingForDelete && existingForDelete.createdBy !== 'agent') {
         throw requestError('Only self-scheduled tasks can be deleted', 403)
@@ -139,7 +136,6 @@ export async function handleScheduledTasksApi(req, res, url, context = {}) {
       try {
         await removeTaskRecord(taskId)
       } catch (error) {
-        // Runs are deleted first, so a failed metadata delete must restore them.
         if (before) {
           const restoredRuns = Array.isArray(before.runs) ? before.runs : []
           for (const run of restoredRuns) await persistRun(taskId, run, 'delete-compensation')

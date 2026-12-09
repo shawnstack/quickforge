@@ -1,4 +1,3 @@
-/** Offsets in the original message, including the quotes around a spaced path. */
 export interface PastedPathRange { start: number; end: number }
 
 export function pathFromRange(text: string, { start, end }: PastedPathRange): string {

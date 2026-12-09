@@ -369,8 +369,6 @@ $ARGUMENTS
   })
 
   it('reads a folded block scalar description instead of the indicator', () => {
-    // 自定义命令的 frontmatter 曾经走一份私有解析副本：`description: >-` 的多行说明被
-    // 读成字面量 ">-"，命令列表里显示的说明就是这三个字符，真正的正文一个字都不剩。
     const text = `---
 name: audit
 description: >-

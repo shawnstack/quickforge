@@ -1,18 +1,3 @@
-// Main-thread facade for the heavy session-state worker thread.
-//
-// `getSessionStateHeavyRepository()` mirrors the whitelisted repository
-// methods as async functions backed by session-state-worker.mjs. The worker
-// owns its own DatabaseSync connection to the same WAL database, so its
-// encoding and big synchronous transactions never block the main event loop.
-//
-// Lifecycle:
-// - The worker spawns lazily on the first call and is keyed to the current
-//   database path; close/reopen cycles in tests respawn it transparently.
-// - QUICKFORGE_SQLITE_WORKER=0 disables the worker entirely (kill switch);
-//   callers then fall back to the synchronous in-thread repository.
-// - registerSqliteStorageCloseHook terminates the worker when the main
-//   storage closes, after letting it close its own connection.
-
 import { Worker } from 'node:worker_threads'
 import { getSqliteDatabasePath, registerSqliteStorageCloseHook } from './database.mjs'
 import {

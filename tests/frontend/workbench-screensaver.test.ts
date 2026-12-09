@@ -2,16 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { HookLifecycle, flushPromises } from './helpers/hook-lifecycle'
 
-/**
- * 空闲接管屏幕（工作台待机 / 经典屏保）：设置模型 + 触发 / 退出引擎的行为测试。
- *
- * 触发与退出以前只有「读源码断言字符串」的测试——改个写法就红、真出时序缺陷却不一定红。
- * 这里改成真的把 hook 跑起来：拨时钟、派发输入事件，断言 store 被怎么调用。
- * 两种画面由「待机画面」设置决定、共用同一套引擎：引擎只负责「到点进哪种形态」和「有输入就关」。
- * 到点时渲染的是哪种画面，那部分在 workbench.test.ts；设置页的卸载补写在
- * workbench-screensaver-settings.test.ts。
- */
-
 const storage = vi.hoisted(() => ({
   get: vi.fn<() => Promise<unknown>>(),
   set: vi.fn(async () => {}),
@@ -28,7 +18,6 @@ const store = vi.hoisted(() => {
     setWorkbenchScreensaver: vi.fn<(value: Settings) => void>(),
     enterWorkbenchScreensaver: vi.fn<(mode: Exclude<Mode, 'off'>) => void>(),
   }
-  // 与真实 ui-store 同一套语义：关闭即归 off；进入一次写入开合与形态。
   state.setWorkbenchOpen.mockImplementation((open) => {
     state.workbenchOpen = open
     if (!open) state.workbenchScreensaverMode = 'off'
@@ -117,10 +106,6 @@ describe('工作台待机：idle 阈值', () => {
     })
   })
 
-  /**
-   * 11-23 那轮把屏保画面的外观参数「读到即丢弃」；现在两种画面共存，外观参数是屏保画面的一部分，必须保留。
-   * 判据可验：把 normalize 换回「只挑 enabled / idleMinutes / drift」的旧写法，下面第一条必须变红。
-   */
   it('屏保画面的外观参数读到即保留：切到屏保就要能用，不能因为当前选的是工作台而被清掉', () => {
     const legacy = {
       enabled: true,
@@ -138,7 +123,6 @@ describe('工作台待机：idle 阈值', () => {
     }
     expect(normalizeWorkbenchScreensaver(legacy)).toEqual(legacy)
 
-    // 当前选的是工作台，外观参数照样留着——用户切回去时主色不能被重置
     const asWorkbench = normalizeWorkbenchScreensaver({ ...legacy, style: 'workbench' })
     expect(asWorkbench.style).toBe('workbench')
     expect(asWorkbench.accent).toBe('#6cb6ff')
@@ -161,17 +145,14 @@ describe('工作台待机：idle 阈值', () => {
     expect(normalized.density).toBe(DEFAULT_WORKBENCH_SCREENSAVER.density)
     expect(normalized.clockScale).toBe(DEFAULT_WORKBENCH_SCREENSAVER.clockScale)
     expect(normalized.showSchedule).toBe(DEFAULT_WORKBENCH_SCREENSAVER.showSchedule)
-    // 候选主色按不分大小写认：存成大写的 #6CB6FF 也是电蓝
     expect(normalizeWorkbenchScreensaver({ accent: '#6CB6FF' }).accent).toBe('#6cb6ff')
   })
 
-  /** 判据可验：把 style 的读取换成「永远 workbench」，选了屏保的用户到点看到的还是工作台——这条必须变红。 */
   it('待机画面：认 screensaver，其它任何值（含旧配置里没有这一项）都回退到工作台', () => {
     expect(normalizeWorkbenchScreensaver({ style: 'screensaver' }).style).toBe('screensaver')
     for (const bad of [undefined, null, 'tower', 'SAVER', 1, true]) {
       expect(normalizeWorkbenchScreensaver({ style: bad }).style, String(bad)).toBe('workbench')
     }
-    // 11-23 之前存下的配置没有 style 字段：读出来必须是工作台，老用户不会被突然切到屏保
     expect(normalizeWorkbenchScreensaver({ enabled: true, idleMinutes: 15, drift: false }).style).toBe('workbench')
   })
 
@@ -194,7 +175,6 @@ describe('工作台待机：idle 阈值', () => {
       expect(after.showSchedule).toBe(false)
       expect(after.showRunning).toBe(false)
       expect(after.showToday).toBe(false)
-      // 主色一定换了一个：骰子不该掷出原色
       expect(after.accent).not.toBe(before.accent)
       expect(SCREENSAVER_ACCENTS).toContain(after.accent)
       expect(after.motion).toBeGreaterThanOrEqual(25)
@@ -289,7 +269,6 @@ describe('工作台待机：触发与退出', () => {
     await advance(IDLE_MS - 60_000)
     win.dispatch('pointerdown')
 
-    // 距离那次点击还差 5 秒才满时长：不触发
     await advance(IDLE_MS - 5_000)
     expect(store.enterWorkbenchScreensaver).not.toHaveBeenCalled()
 
@@ -315,10 +294,6 @@ describe('工作台待机：触发与退出', () => {
     expect(store.enterWorkbenchScreensaver).toHaveBeenCalledWith('idle')
   })
 
-  /**
-   * 两种画面共存的行为主体。判据可验：把到点那一行换回写死的 enterWorkbenchScreensaver('idle')，
-   * 下面前两条必须变红——选了屏保的用户到点看到的还是工作台。
-   */
   it('待机画面选了屏保：到点进入的是屏保形态，不是工作台待机', async () => {
     store.workbenchScreensaver = { ...DEFAULT_WORKBENCH_SCREENSAVER, style: 'screensaver' }
     renderHook()
@@ -367,7 +342,6 @@ describe('工作台待机：触发与退出', () => {
     expect(store.workbenchScreensaverMode).toBe('off')
   })
 
-  /** 判据可验：把退出判定换回「只有 idle 才退出」，屏保到点后会变成一张退不出的画面——这条必须变红。 */
   it('屏保形态中：同样是碰一下就退出（含 pointermove），形态归 off', async () => {
     vi.mocked(store.setWorkbenchOpen).mockClear()
     for (const type of ACTIVITY_EVENTS) {
@@ -381,8 +355,6 @@ describe('工作台待机：触发与退出', () => {
   })
 
   it('屏保形态的预览（设置页点的全屏预览）：鼠标划过不退出，点击 / 按键 / 滚轮 / 触摸才退出', async () => {
-    // 预览进的是 preview 形态（Portal 再按 style 决定画哪种画面），所以退出规则与工作台预览一致。
-    // 这里钉住的是：引擎不会因为「当前选了屏保」就把预览也当成到点画面、动一下鼠标就关掉。
     store.workbenchScreensaver = { ...DEFAULT_WORKBENCH_SCREENSAVER, style: 'screensaver' }
     store.enterWorkbenchScreensaver('preview')
     renderHook()
@@ -425,7 +397,6 @@ describe('工作台待机：触发与退出', () => {
     expect(store.workbenchScreensaverMode).toBe('off')
   })
 
-  /** 判据可验：把关开关的退出判定换回「只认 idle」，屏保到点后在设置里关掉开关，屏保会留在屏幕上——这条必须变红。 */
   it('屏保形态中把开关关掉：同样自动退出', async () => {
     store.enterWorkbenchScreensaver('screensaver')
     renderHook()
@@ -488,7 +459,6 @@ describe('工作台待机：触发与退出', () => {
   })
 
   it('App 启动即挂上这套引擎', () => {
-    // 引擎只在 App 根挂一次，没有可观察的「挂载行为」，这里钉住调用点本身。
     expect(appSource).toContain('useWorkbenchScreensaver()')
   })
 })
@@ -504,7 +474,6 @@ describe('工作台待机：文案契约', () => {
     for (const key of keys) {
       expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length, key).toBe(2)
     }
-    // 漂移说明不再只说「机身」：选了屏保时游走的是整个舞台
     expect(i18nSource).toContain('画面缓慢游走')
     expect(i18nSource).toContain('无操作 {minutes} 分钟后接管全屏')
     expect(i18nSource).toContain('移动鼠标或按任意键退出 · 无操作 {minutes} 分钟触发')
@@ -529,10 +498,6 @@ describe('工作台待机：文案契约', () => {
     }
   })
 
-  /**
-   * 屏保画面用到的文案键是它的硬依赖：11-23 退役屏保时这些键被一并删掉，画面若被恢复而键没跟上，
-   * 屏上就会出现一排键名。这里从组件源码里把它实际用到的键抠出来，逐个核对都存在。
-   */
   it('屏保画面实际用到的每个文案键都真实存在（否则屏上显示的是键名）', () => {
     const screensaverSource = readFileSync(new URL('../../src/components/workbench/WorkbenchScreensaver.tsx', import.meta.url), 'utf8')
     const used = new Set<string>()
@@ -544,7 +509,6 @@ describe('工作台待机：文案契约', () => {
   })
 
   it('旧看板 v8 的专用键仍退役：屏保共存不等于把 v8 带回来', () => {
-    // wbDeparturesSub / wbColCountdown 自 v9「调度台」起被重新启用（副标题 / 列名，语义已不同），不再列入退役名单。
     for (const key of ['wbOverdue', 'wbLegendBots', 'wbLegendTasks', 'wbLegendHonest', 'wbaMaterialDay', 'wbaMaterialNight']) {
       expect(i18nSource, key).not.toContain(`${key}:`)
     }

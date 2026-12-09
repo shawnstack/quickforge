@@ -4,8 +4,6 @@ import { describe, expect, it } from 'vitest'
 const sidebarSource = readFileSync(new URL('../../src/components/sidebar/ChatSidebar.tsx', import.meta.url), 'utf8')
 const rowSource = readFileSync(new URL('../../src/components/sidebar/chat-sidebar/SidebarSessionRow.tsx', import.meta.url), 'utf8')
 
-// 四个会话分区（置顶 / 时间线 / 项目组 / 全局）共用 SidebarSessionRow 一个实现：
-// 命中区契约在行组件上断言一次，装配层（sessionRowProps）的透传在 ChatSidebar 上断言。
 describe('ChatSidebar session row hit area', () => {
   it('binds session loading to the whole row container in all four session lists', () => {
     expect(sidebarSource).toContain('loading: loadingSessionId === session.id')
@@ -33,8 +31,6 @@ describe('ChatSidebar session row hit area', () => {
     expect(innerSource).toContain('aria-busy={loading}')
     expect(innerSource).not.toContain('onClick')
 
-    // The pinned row uses a div[role=button]: native divs never dispatch
-    // click for Enter/Space, so keyboard activation must stay on onKeyDown.
     const pinnedBranch = innerSource.slice(0, innerSource.indexOf(') : ('))
     expect(pinnedBranch).toContain('role="button"')
     expect(pinnedBranch).toContain('tabIndex={0}')

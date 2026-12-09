@@ -1,16 +1,3 @@
-/**
- * 无障碍树 → 供模型阅读的文本快照，并维护 `ref → backendNodeId` 引用表。
- *
- * 为什么不让模型自己写 CSS 选择器：选择器一旦写错，点击会落到别的元素上，
- * 表现为"页面动了但没点对"，模型无法自纠。这里给每个可交互/有名字的节点
- * 分配一个短引用（`e7@g3`），模型只说 `ref`，由本模块翻译成真实 DOM 节点，
- * 失败时能明确报"引用已过期，请重新快照"。
- *
- * 引用里带世代号 `g3`：任何导航、执行上下文重建都会让上一版引用失效。
- * 世代不做校验的话，旧引用会解析成新页面同位置的另一个元素 —— 静默点错，
- * 比报错难查得多。
- */
-
 const DEFAULT_MAX_NODES = 1_200
 const DEFAULT_MAX_CHARS = 24_000
 const MAX_NAME_LENGTH = 140
@@ -22,7 +9,6 @@ const SKIP_ROLES = new Set([
   'InlineTextBox',
   'LineBreak',
   'paragraph',
-  // 根节点只是文档外壳，标题由 navigate 的返回值单独提供，进快照只会让整页多缩进一级。
   'RootWebArea',
 ])
 
@@ -48,7 +34,6 @@ const INTERACTIVE_ROLES = new Set([
   'treeitem',
 ])
 
-// 这些角色自身已经带了可读文本，内部的 StaticText 是重复噪音。
 const TEXT_IN_NAME_ROLES = new Set([
   'button',
   'cell',
@@ -117,7 +102,6 @@ export function buildSnapshot(nodes, options = {}) {
         truncated = true
         return
       }
-      // 引用按实际产出密集编号：没有 backendNodeId 的节点（纯容器）不占号。
       let ref = ''
       if (Number.isFinite(node.backendDOMNodeId)) {
         const refId = `e${nextRefId++}@g${generation}`

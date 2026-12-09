@@ -4,32 +4,16 @@ import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { atomicProjectConfigUpdate, dataDir, readStore, atomicUpdate } from './storage.mjs'
 
-// ---------------------------------------------------------------------------
-// Bot 数据层
-//
-// 一个 bot = 一条记录 + 一个自己独占的目录 + 一个持久会话。
-// 记录里不存任何运行时状态以外的秘密：会话 id 是单向外键，会话侧不标记 bot，
-// 因为「从会话反查 bot」目前没有需求，而给会话加字段要动 CAS 持久化契约。
-// ---------------------------------------------------------------------------
-
 export const BOT_STORE = 'bots'
 export const BOT_DIR_NAME = 'bots'
 export const BOT_META_DIR = '.bot'
 export const BOT_MEMORY_FILE = 'MEMORY.md'
 export const BOT_INBOX_FILE = path.join(BOT_META_DIR, 'inbox.md')
-/** 心跳操作模板：bot 自己的工作方式，可自我修改；服务端在首尾拼接不可省略的契约。 */
 export const BOT_HEARTBEAT_TEMPLATE_FILE = path.join(BOT_META_DIR, 'heartbeat.md')
 export const DEFAULT_HEARTBEAT_MINUTES = 15
 export const MIN_HEARTBEAT_MINUTES = 5
-/** 无论有没有信号，至少这么久叫醒它一次——否则「不产出就没有信号」会死锁。 */
 export const MAX_IDLE_WAKE_MINUTES = 180
 
-/**
- * bot 会话 id 的约定前缀：`bot-<bot id>-<随机 8 位>`（见 bot-session.mjs）。
- *
- * 会话侧不存 bot 字段（见文件头注释），所以「这条会话属于某个 bot」只能靠前缀判断；
- * 前缀一旦写错，bot 会话就会退回普通会话的行为（例如 /clear 把标题抹成默认标题）。
- */
 export const BOT_SESSION_ID_PREFIX = 'bot-'
 
 /** 这条会话 id 是不是 bot 的持久会话（前缀约定，不读 bots store）。 */
@@ -37,9 +21,7 @@ export function isBotOwnedSessionId(sessionId) {
   return typeof sessionId === 'string' && sessionId.startsWith(BOT_SESSION_ID_PREFIX)
 }
 
-/** 吉祥物的默认外观：一个墨黑圆球 + 白色眼睛，动作开着。 */
 export const DEFAULT_MASCOT = { body: '#0B0B0C', eye: '#FFFFFF', animated: true, showOnComposer: true }
-/** 颜色只收 `#RRGGBB` —— 前端 `<input type="color">` 给的就是这个格式。 */
 const MASCOT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 
 const INVALID_NAME_CHARS = /[\\/:*?"<>|]/
@@ -199,8 +181,6 @@ function normalizeHeartbeat(input, previous = null) {
     : fallbackMinutes
   return {
     enabled: source.enabled === undefined ? (previous?.enabled ?? true) : source.enabled === true,
-    // 到点必醒：开着就跳过「有没有活」的判定，每一跳都真的叫醒模型。
-    // 老记录没有这个字段 → undefined → 沿用 previous，再没有就是 false（默认关）。
     alwaysWake: source.alwaysWake === undefined ? (previous?.alwaysWake ?? false) : source.alwaysWake === true,
     intervalMinutes,
     nextRunAt: source.nextRunAt === null
@@ -208,8 +188,6 @@ function normalizeHeartbeat(input, previous = null) {
       : (typeof source.nextRunAt === 'string' ? source.nextRunAt : (previous?.nextRunAt ?? null)),
     lastWakeAt: typeof source.lastWakeAt === 'string' ? source.lastWakeAt : (previous?.lastWakeAt ?? null),
     lastSessionId: typeof source.lastSessionId === 'string' ? source.lastSessionId : (previous?.lastSessionId ?? null),
-    // null 是显式置空（心跳成功唤醒时清掉上一跳的错误），不是「没提供」：
-    // undefined 才沿用 previous，否则旧的 lastError / lastIdleReason 永远清不掉（幽灵错误）。
     lastIdleReason: source.lastIdleReason === null
       ? null
       : (typeof source.lastIdleReason === 'string' ? source.lastIdleReason : (previous?.lastIdleReason ?? null)),
@@ -225,11 +203,9 @@ export function normalizeBotRecord(input, previous = null) {
     ? normalizeBotName(source.name ?? previous?.name)
     : previous.name
   const createdAt = previous?.createdAt ?? (typeof source.createdAt === 'string' ? source.createdAt : nowIso())
-  // id 先定下来：新记录靠它算目录名，老记录直接沿用已存的 `workspacePath`。
   const id = previous?.id ?? (typeof source.id === 'string' && source.id ? source.id : randomUUID())
   const workspacePath = previous?.workspacePath ?? (source.workspacePath || botWorkspacePath(id))
   const heartbeat = normalizeHeartbeat(source.heartbeat, previous?.heartbeat ?? null)
-  // 手动排序位（拖动排序整组重编）；老记录没有它，列表按 createdAt 兜底排序。
   const sortOrder = previous?.sortOrder !== undefined
     ? previous.sortOrder
     : (Number.isInteger(source.sortOrder) ? source.sortOrder : null)
@@ -238,9 +214,7 @@ export function normalizeBotRecord(input, previous = null) {
     name,
     workspacePath,
     memoryFile: memoryFilePath(workspacePath),
-    // 注册在 projects.json 里的项目 id；bot 目录就是它的 path。
     projectId: previous?.projectId ?? (typeof source.projectId === 'string' ? source.projectId : null),
-    // 这个 bot 唯一的那条会话。
     sessionId: previous?.sessionId ?? (typeof source.sessionId === 'string' ? source.sessionId : null),
     model: source.model ?? previous?.model ?? null,
     modelRef: source.modelRef ?? previous?.modelRef ?? null,
@@ -364,7 +338,6 @@ export async function ensureBotWorkspace(bot) {
   } catch {
     await fs.writeFile(memoryFile, defaultMemoryTemplate(bot.name, bot.workspacePath), 'utf8')
   }
-  // 操作模板同理：只在不存在时播种，绝不覆盖 bot 自己的演化。
   const heartbeatTemplateFile = path.join(bot.workspacePath, BOT_HEARTBEAT_TEMPLATE_FILE)
   try {
     await fs.access(heartbeatTemplateFile)
@@ -512,10 +485,6 @@ export async function inspectBotWork(bot) {
   }
   const newest = await newestWorkspaceEntry(bot.workspacePath, lastWakeMs)
   if (newest > lastWakeMs) return { hasWork: true, reason: 'workspace-changed' }
-  // 兜底：太久没醒就强制醒一次。
-  //
-  // 不加这条会死锁：它自己不动手 → 工作空间不会出现新文件 → 判「没事」→ 永远不醒。
-  // 真机验证过：一个只在 MEMORY.md 上打转的 bot 攒了 5 次 idle 就再也没动静了。
   if (Date.now() - lastWakeMs >= MAX_IDLE_WAKE_MINUTES * 60_000) {
     return { hasWork: true, reason: 'stale' }
   }

@@ -28,9 +28,6 @@ const actionKeys: Record<string, AppTextKey> = {
   complete: 'goalReportComplete',
 }
 
-// Machine error codes the server reports on a rejected goal_report call
-// (details.type === 'goal_report_error'); a known code replaces the server's
-// English reason text with localized copy in the history view.
 const GOAL_REPORT_ERROR_KEY: Record<string, AppTextKey> = {
   GOAL_REPORT_FIELD_REQUIRED: 'goalReportErrorFieldRequired',
   GOAL_REPORT_EVIDENCE_UNKNOWN: 'goalReportErrorEvidenceUnknown',
@@ -68,7 +65,6 @@ export function buildGoalReportHistoryViewModel(params: unknown, result: unknown
     : []
   const criteria = criteriaDetails.map((item) => item.description)
   const scope = texts(goal.scope)
-  // Do not infer a recorded plan from request arguments or a legacy prose result.
   const recordedPlan = action === 'plan' && Boolean(summary) && criteria.length > 0
   const summaryKey: AppTextKey = status === 'error' ? 'goalReportFailed'
     : status === 'running' ? 'goalReportRunning'
@@ -81,9 +77,6 @@ export function buildGoalReportHistoryViewModel(params: unknown, result: unknown
     const item = record(block)
     return item.type === 'text' ? text(item.text) : ''
   }).filter(Boolean).join('\n')
-  // A machine-rejected goal_report carries its reason code in details; a known
-  // code shows localized copy instead of the server's English sentence. Missing
-  // or unknown codes (legacy data, aborted/timed-out calls) pass through as-is.
   const errorCode = details.type === 'goal_report_error' ? text(details.code) : ''
   const errorKey = status === 'error' && errorCode ? GOAL_REPORT_ERROR_KEY[errorCode] : undefined
   if (errorKey) outputText = t(errorKey)
@@ -93,7 +86,6 @@ export function buildGoalReportHistoryViewModel(params: unknown, result: unknown
     status, summaryKey, resultKey,
     actionKey: Object.hasOwn(actionKeys, action) ? actionKeys[action] : 'goalReportAction' as AppTextKey,
     action, summary, criteria, criteriaDetails, scope, blocker: text(goal.blocker),
-    // Legacy/non-plan prose remains readable, but is not interpreted as state.
     outputText: recordedPlan || jsonOutput || status === 'running' || status === 'called' ? '' : outputText,
   }
 }

@@ -90,7 +90,6 @@ export function createCapabilityChip(capability: SelectedCapability, onRemove?: 
       event.stopPropagation()
       onRemove()
     }
-    // Keyboard activation has no pointerdown; avoid removing twice on pointer clicks.
     remove.onclick = (event) => {
       if (event.detail !== 0) return
       event.preventDefault()
@@ -112,7 +111,6 @@ export function createCapabilitySuggestions({
   let loadPromise: Promise<void> | null = null
   let loadState: 'idle' | 'loading' | 'loaded' = 'idle'
   let selected = new Map<string, SelectedCapability>()
-  // Session-local ownership only; restored drafts and manual selections are user-owned.
   let templateCapabilityKey: string | undefined
 
   const emitSelection = () => onSelectionChange?.([...selected.values()])

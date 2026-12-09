@@ -30,30 +30,11 @@ import { WorkbenchScreensaver, type ScreensaverData } from './WorkbenchScreensav
 import { fmtHm, fmtSpan, pad } from './workbench-format'
 import './workbench-analog.css'
 
-/**
- * 工作台 v9「调度台」，工作台的主视图（设计稿 docs/design/workbench-redesign/workbench-v9-proposal.html）。
- *
- * 目标是长得像 QuickForge 自己的一个面板：背景吃全局底色、线条只有一种强度、文字轻量；
- * 签名视觉只有三处——顶栏翻页钟、其下的跑道灯带、运行中文字自身的流光。
- * 颜色 / 字体 / 圆角 / 动效时长全部取自 foundation.css 的 token，没有材质、没有恒暗屏。
- *
- * 数据全部来自现成端点，不保留设计稿里的演示值：bot 心跳与定时任务的 nextRunAt 合并成「接下来」，
- * 今日统计走 sessions-metadata 与 task-runs，异常来自 lastError 快照与到点未醒的会话内观察。
- * 「下一件」的进度环表示当前唤醒周期走过的比例；取不到上次唤醒时间就不画环，不编。
- * 时间轴固定覆盖未来 6 小时，超出的是诚实的不画（列表里仍有）。
- * class 全部以 qf-wb9 前缀独占。
- *
- * 呈现形态由 mode 决定：off 是手动打开；idle 是无操作到点后的待机；preview 是设置页发起的全屏预览。
- * 待机不换底色，只做三件事：跑道灯带变成呼吸灯、隐藏鼠标、底部一行退出提示。待机的进入与退出
- * 由 useWorkbenchScreensaver 统一负责，本组件只管手动打开时的 Esc / 关闭按钮。
- */
-
 const POLL_MS = 20_000
 const TICK_MS = 1_000
 const MISSED_GRACE_MS = 90_000
 const ARRIVAL_CAP = 8
 const MISSED_CAP = 60
-/** 时间轴覆盖的时间窗：从现在起 6 小时。 */
 const TIMELINE_SPAN_MS = 6 * 3_600_000
 
 type Flight = { key: string; at: number } & (
@@ -233,7 +214,6 @@ function Switch({ checked, disabled, label, title, onChange }: {
   )
 }
 
-/** WorkbenchAnalog 只管工作台自己的三种形态；经典屏保画面由 WorkbenchPortal 分叉给 ScreensaverHost。 */
 type WorkbenchMode = Exclude<WorkbenchScreensaverMode, 'screensaver'>
 
 export function WorkbenchAnalog({ mode = 'off', onClose }: {
@@ -275,10 +255,6 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   const prevFocusRef = useRef<Element | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const drawerRef = useRef<HTMLElement | null>(null)
-  // 取数序号：20s 轮询本身会自重叠（一次取数超过 20s，或页面挂起后恢复），requestRefresh 还会让
-  // 取数 effect 重跑并立刻再发一轮。判据是「旧响应一个 state 都不许写」——不是少写几个：
-  // bots/tasks/today/overall/completions/loadError/lastLoadedAt 全在这个序号后面，finally 里的
-  // setRefreshing 同理，否则旧请求的 finally 会把新一轮的刷新状态提前结束。
   const loadRequestRef = useRef(0)
 
   const pushToast = useCallback((tone: Toast['tone'], text: string) => {
@@ -342,14 +318,12 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
         return [...list, ...newMissed.filter((item) => !seen.has(item.key))].slice(-MISSED_CAP)
       })
     }
-    // 轮询间可能有 bot / 任务 / 会话被删掉，别让观察表无限累积。
     const liveBots = new Set(nextBots.map((b) => b.id))
     for (const id of prevBotsRef.current.keys()) if (!liveBots.has(id)) prevBotsRef.current.delete(id)
     const liveTasks = new Set(nextTasks.map((x) => x.id))
     for (const id of prevTasksRef.current.keys()) if (!liveTasks.has(id)) prevTasksRef.current.delete(id)
     const liveSessions = new Set(nextSessions.map((x) => x.sessionId))
     for (const id of prevSessionsRef.current.keys()) if (!liveSessions.has(id)) prevSessionsRef.current.delete(id)
-    // 普通会话的「已跑时长」：第一次看到它在跑就记下时刻，之后不变；不在跑的移除。
     setSessionSince((prevMap) => {
       let nextMap: Map<string, number> | null = null
       for (const session of nextSessions) {
@@ -380,7 +354,6 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
         fetchTodayCompletions().catch(() => [] as Completion[]),
         fetchOverallRunStats().catch(() => null),
       ])
-      // 旧响应（已被更新的 load 抢先）：一个 state 都不许写，含 observe 的观察表。
       if (requestId !== loadRequestRef.current) return
       setBots(nextBots)
       if (nextTasks) setTasks(nextTasks)
@@ -423,7 +396,6 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     return undefined
   }, [drawer])
 
-  // 两个陷阱互斥：抽屉开着时根陷阱让位，Tab 只在抽屉里循环
   useDialogFocusTrap(rootRef, { enabled: !drawer, restoreFocus: true })
   useDialogFocusTrap(drawerRef, { enabled: Boolean(drawer) })
 
@@ -457,7 +429,6 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   const botFlightCount = allFlights.filter((f) => f.kind === 'bot').length
   const taskFlightCount = allFlights.length - botFlightCount
 
-  // 时间轴只画落在窗口里的；超出 6 小时的在列表里仍有，这里诚实的不画。
   const timelineDots = useMemo(() => {
     return allFlights
       .filter((flight) => flight.at >= now && flight.at <= now + TIMELINE_SPAN_MS)
@@ -481,8 +452,6 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     return list.filter((item) => !dismissed[item.key])
   }, [bots, missed, dismissed])
 
-  // 今日有定时任务运行就用今日口径；今日 0 次则退到全部历史运行的真实计数，
-  // 并在界面标明「累计」，既不把 0 次运行画成 0%，也不让这一格一直空着。
   const rateWindow = today?.taskRuns && today.taskSuccess != null
     ? { runs: today.taskRuns, success: today.taskSuccess, scope: 'today' as const }
     : overall && overall.runs && overall.success != null
@@ -492,7 +461,6 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     ? Math.max(0, Math.min(100, Math.round((rateWindow.success / rateWindow.runs) * 100)))
     : null
 
-  // 最近完成 = 今日历史完成快照 + 打开工作台之后观察到的实时完成；同一会话实时事件优先。
   const displayArrivals = useMemo(() => {
     const merged = new Map<string, Arrival>()
     for (const item of completions) {
@@ -505,7 +473,6 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     return [...merged.values()].sort((a, b) => b.at - a.at).slice(0, ARRIVAL_CAP)
   }, [arrivals, completions])
 
-  // 「此刻」：在跑的 bot、running 的任务、running 的普通会话（排除 bot / 任务自己的会话）。
   const runningNow = useMemo<Running[]>(() => {
     const list: Running[] = []
     for (const bot of bots ?? []) {
@@ -1098,7 +1065,6 @@ function ScreensaverHost({ mode, onClose }: { mode: 'screensaver' | 'preview'; o
           fetchScheduledTasks().catch(() => null),
           fetchTodayStats(),
         ])
-        // 旧响应（已被更新的 load 抢先）：一个 state 都不许写。
         if (!alive || requestId !== loadRequestRef.current) return
         const schedule: ScreensaverData['schedule'] = []
         for (const bot of bots) {
@@ -1136,7 +1102,6 @@ function ScreensaverHost({ mode, onClose }: { mode: 'screensaver' | 'preview'; o
     }
   }, [])
 
-  // 数据没到之前不渲染空画面：屏保入场要么是完整的一帧，要么先不出现（与工作台加载骨架不同，屏保没有「加载中」版式）。
   if (!data) return null
   return <WorkbenchScreensaver settings={settings} data={data} mode={mode} onExit={onClose} />
 }

@@ -14,8 +14,6 @@ export function moveSelectFocus(indexes: number[], focusedIndex: number, key: st
   if (key === 'End') return indexes.at(-1) ?? -1
   const delta = key === 'ArrowUp' ? -1 : 1
   const position = indexes.indexOf(focusedIndex)
-  // Unfocused: land on the edge the arrow points at (ArrowUp → last option),
-  // mirroring how `openMenu` maps ArrowUp/ArrowDown to End/Home.
   if (position < 0) return delta > 0 ? (indexes[0] ?? -1) : (indexes.at(-1) ?? -1)
   return indexes[Math.max(0, Math.min(indexes.length - 1, position + delta))] ?? -1
 }

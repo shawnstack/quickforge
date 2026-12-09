@@ -1,29 +1,8 @@
 import type { Element, ElementContent, Parent, Root, RootContent, Text } from 'hast'
 import { splitLocalFilePaths } from '../panel-decoration/local-file-path-links'
 
-/**
- * Rehype plugin: split local file paths out of plain text into
- * `<qf-file-path data-path="…">` elements.
- *
- * This runs during Markdown parsing, so the paths become React nodes with the
- * rest of the content — no post-render pass over the DOM, no per-message
- * re-walk signature.
- *
- * Subtrees whose text must stay literal are skipped: code (fenced and inline),
- * links, and anything that already renders its own affordance. The non-Markdown
- * path lives in `panel-decoration/local-file-path-links.ts` and keeps the same
- * exclusions, expressed there as CSS selectors instead of hast tags.
- */
 const SKIP_TAGS = new Set(['code', 'pre', 'a', 'button', 'textarea', 'input', 'select'])
 
-/**
- * The element this plugin emits.
- *
- * It must be in the skip set: the node's child text is the path itself, so
- * re-entering it would split it again, produce another `qf-file-path` inside,
- * and recurse until the stack overflows. (Caught by
- * `tests/frontend/local-file-path-markdown.test.ts`.)
- */
 const FILE_PATH_TAG = 'qf-file-path'
 
 function shouldSkip(parent: Element | Root): boolean {

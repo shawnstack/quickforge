@@ -46,8 +46,6 @@
   color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
 }
 
-/* "Back to bottom" floating button — centered above the composer while the
-   user is scrolled away from the tail. Reuses the composer card tokens. */
 .quickforge-scroll-bottom-button {
   position: absolute;
   left: 0;
@@ -143,7 +141,6 @@ html.dark .quickforge-scroll-bottom-badge {
   box-shadow: 0 18px 46px -28px rgb(15 23 42 / 0.38);
 }
 
-/* Project-file suggestions get a taller list than slash commands. */
 .quickforge-file-reference-suggestions {
   max-height: 20rem;
 }
@@ -296,4 +293,3 @@ html.dark .quickforge-scroll-bottom-badge {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-

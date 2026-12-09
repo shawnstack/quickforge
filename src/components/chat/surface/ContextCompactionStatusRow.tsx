@@ -1,35 +1,6 @@
 import { t } from '@/lib/i18n'
 import type { ServerAgentCompactionNotice } from '@/lib/server-agent'
 
-/**
- * In-flight compaction row ("整理上下文…").
- *
- * Why this exists
- * ---------------
- * Auto-compaction runs *inside* an active turn: it is an extra summarization LLM
- * call between two model calls, so the run stalls for tens of seconds with no
- * tokens streaming. Before this row existed the panel rendered nothing at all
- * during that window — the waiting bubble stays hidden as soon as the assistant
- * produced any content (see `resolveAssistantWaitingRow`), no text streams, and
- * the only other feedback was a divider that appeared *after* the work finished.
- * The work therefore looked like a hang.
- *
- * Design
- * ------
- * The row is a projection of `state.compactionNotice`:
- * - **impossible to desync** — the server publishes the complete phase on every
- *   enter/exit and `null` means idle, so the surface never has to infer state
- *   from the arrival (or absence) of individual events;
- * - **owned by React inside the message list**, at the position where the work
- *   happens, instead of a decoration-layer node that would need a mutation
- *   observer to stay anchored;
- * - **one phase, one row**: compaction is never gated on a user decision (the
- *   full transcript stays in the timeline, only the model context shrinks), so
- *   `summarizing` is the only phase this row has to render.
- *
- * It returns `null` when idle, so the message list's child sequence is unchanged
- * in the common case and no test-only placeholder is introduced.
- */
 export type ContextCompactionStatusRowProps = {
   notice?: ServerAgentCompactionNotice | null
 }
@@ -44,8 +15,6 @@ export function ContextCompactionStatusRow({ notice }: ContextCompactionStatusRo
   return (
     <div
       className="quickforge-context-compaction-status"
-      // `status` (not `alert`): expected work in progress, not an error. It must
-      // not interrupt a screen reader mid-sentence the way an alert would.
       role="status"
       aria-live="polite"
       aria-label={percent > 0 ? `${label} ${t('compactionSummarizingDetailWithPercent', { percent })}` : `${label} ${detail}`}

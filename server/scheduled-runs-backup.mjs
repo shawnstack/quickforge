@@ -9,11 +9,6 @@ import {
 } from './scheduled-runs-maintenance.mjs'
 import { readStore, storageDir, writeStore } from './storage.mjs'
 
-// Scheduled-runs backup/restore. SQLite is the single authoritative store: the
-// v1 backup shape keeps task metadata in `scheduledTasks` and the runs in the
-// `scheduled_task_runs` table, so export reads a consistent snapshot through
-// the repository and restore rewrites both halves inside the maintenance lock.
-
 const RESTORE_PLAN_FILE = path.join(storageDir, 'scheduled-runs-restore-plan.json')
 const ROLL_FORWARD_STATUSES = new Set(['prepared', 'applying', 'target_applied'])
 const ROLL_BACK_STATUSES = new Set(['compensating', 'compensation_failed'])

@@ -185,7 +185,6 @@ describe('authoritative session state backup/restore', () => {
     const plan = JSON.parse(await readFile(planFile, 'utf8'))
     expect(plan.status).toBe('compensation_failed')
 
-    // Recovery must roll back to the before state and clean the plan.
     configureSessionStateService({ repository })
     const recovered = await recoverSessionStateRestorePlan({ repository, planFile })
     expect(recovered).toBe(true)
@@ -252,7 +251,6 @@ describe('authoritative session state backup/restore', () => {
       operation: 'other-maintenance',
     })
     expect(lease).toBeTruthy()
-    // A held foreign lock blocks a restore (lock acquisition timeout).
     await expect(restoreSessionStateSnapshot({
       sessions: { 'fresh': { id: 'fresh', scope: 'global', stateVersion: 1, messages: [], title: 'Fresh' } },
       sessionsMetadata: {},
@@ -283,7 +281,6 @@ describe('authoritative session state backup/restore', () => {
     expect(spied.checkpointWal).toHaveBeenCalledTimes(1)
     expect(repository.findBySessionId('fresh')).not.toBeNull()
 
-    // A busy/failed checkpoint is best-effort: the restore still succeeds.
     const failing = { ...repository, checkpointWal: vi.fn(() => { throw new Error('checkpoint busy') }) }
     const second = await restoreSessionStateSnapshot(target, { mode: 'replace', repository: failing })
     expect(second).toEqual({ sessions: 1, sessionsMetadata: 1 })

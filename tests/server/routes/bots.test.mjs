@@ -3,7 +3,6 @@ import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 
-// open-in-explorer 会真的弹出系统窗口：这里把平台动作换成 spy，只验路由与本机边界。
 vi.mock('../../../server/utils/platform.mjs', async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -71,16 +70,12 @@ describe('bots API', () => {
     process.env.HOME = tmpDir
     process.env.USERPROFILE = tmpDir
     vi.resetModules()
-    // lastActivityAt 的持久化回退要读 SQLite 会话元数据；正式启动由 server/index.mjs 初始化。
     databaseModule = await import('../../../server/sqlite/database.mjs')
     await databaseModule.initializeSqliteStorage()
   })
 
   afterEach(async () => {
     await databaseModule?.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -103,16 +98,13 @@ describe('bots API', () => {
     expect(bot.heartbeat.intervalMinutes).toBe(15)
     expect(bot.heartbeat.nextRunAt).toEqual(expect.any(String))
     expect(bot).not.toHaveProperty('skills')
-    // 目录名由 id 派生，与显示名无关：名字可以是中文，路径里不会出现它
     expect(bot.workspacePath.endsWith(path.join('bots', `bot-${bot.id.replace(/-/g, '').slice(0, 8)}`))).toBe(true)
     expect(bot.workspacePath).not.toContain('小助手')
 
-    // 目录和记忆文件都真实存在
     await expect(access(bot.workspacePath)).resolves.toBeUndefined()
     const memory = await readFile(path.join(bot.workspacePath, 'MEMORY.md'), 'utf8')
     expect(memory).toContain('小助手')
 
-    // 目录被注册成一个 kind: 'bot' 的项目，工具才能落在它里面
     const { readProjectConfig } = await import('../../../server/project-config.mjs')
     const config = await readProjectConfig()
     const project = config.projects.find((item) => item.id === bot.projectId)
@@ -134,7 +126,6 @@ describe('bots API', () => {
     const bot = created.body.bot
     expect(bot.sessionId).toEqual(expect.any(String))
 
-    // 模拟「服务重启后会话尚未加载」：只有落盘的 metadata，没有内存态。
     const lastModified = new Date(Date.now() - 42 * 60_000).toISOString()
     const { writeSessionValueWithMetadata } = await import('../../../server/storage.mjs')
     await writeSessionValueWithMetadata(bot.sessionId, {
@@ -153,9 +144,6 @@ describe('bots API', () => {
   })
 
   it('keeps the list at 200 when SQLite is not initialized yet', async () => {
-    // 启动早期 window：会话存储还没打开时 getSqliteStorage() 必抛。
-    // 「最后活动时间」只是列表的附加字段，拿不到就退到 heartbeat.lastWakeAt，
-    // 不该把整条 GET /api/bots 打成 500。
     const created = await callBots('POST', 'http://localhost/api/bots', { name: 'early' })
     expect(created.status).toBe(201)
     await databaseModule.closeSqliteStorage()
@@ -163,7 +151,6 @@ describe('bots API', () => {
     const res = await callBots('GET', 'http://localhost/api/bots')
     expect(res.status).toBe(200)
     expect(res.body.bots).toHaveLength(1)
-    // 内存里没有这条会话，落盘 metadata 也读不到 → 回退成 null。
     expect(res.body.bots[0].lastActivityAt).toBeNull()
   })
 
@@ -216,7 +203,6 @@ describe('bots API', () => {
   it('persists the alwaysWake heartbeat flag, defaulting to off for new bots', async () => {
     const created = await callBots('POST', 'http://localhost/api/bots', { name: 'alarm' })
     const botId = created.body.bot.id
-    // 默认关闭：没开开关的 bot 到点仍要走「有没有活」的判活
     expect(created.body.bot.heartbeat.alwaysWake).toBe(false)
 
     const patched = await callBots(
@@ -225,12 +211,10 @@ describe('bots API', () => {
       { heartbeat: { alwaysWake: true } },
     )
     expect(patched.body.bot.heartbeat.alwaysWake).toBe(true)
-    // 单独拨这个开关不动节拍：间隔、开关原样，nextRunAt 不重排不清空
     expect(patched.body.bot.heartbeat.intervalMinutes).toBe(15)
     expect(patched.body.bot.heartbeat.enabled).toBe(true)
     expect(patched.body.bot.heartbeat.nextRunAt).toBe(created.body.bot.heartbeat.nextRunAt)
 
-    // 存储里真落了盘，不是只活在响应里
     const reread = await callBots('GET', `http://localhost/api/bots/${encodeURIComponent(botId)}`)
     expect(reread.body.bot.heartbeat.alwaysWake).toBe(true)
 
@@ -247,7 +231,6 @@ describe('bots API', () => {
     const b = (await callBots('POST', 'http://localhost/api/bots', { name: 'bravo' })).body.bot
     const c = (await callBots('POST', 'http://localhost/api/bots', { name: 'charlie' })).body.bot
 
-    // 初始顺序 = 创建顺序
     const initial = await callBots('GET', 'http://localhost/api/bots')
     expect(initial.body.bots.map((bot) => bot.name)).toEqual(['alpha', 'bravo', 'charlie'])
 
@@ -258,18 +241,15 @@ describe('bots API', () => {
     expect(reordered.body.bots.map((bot) => bot.name)).toEqual(['charlie', 'alpha', 'bravo'])
     expect(reordered.body.bots.map((bot) => bot.sortOrder)).toEqual([0, 1, 2])
 
-    // 顺序落在服务端，重新拉列表不再依赖创建时间
     const again = await callBots('GET', 'http://localhost/api/bots')
     expect(again.body.bots.map((bot) => bot.name)).toEqual(['charlie', 'alpha', 'bravo'])
 
-    // 后续 PATCH（心跳等）不能把排序位弄丢
     await callBots('PATCH', `http://localhost/api/bots/${encodeURIComponent(c.id)}`, {
       heartbeat: { enabled: false },
     })
     const afterPatch = await callBots('GET', 'http://localhost/api/bots')
     expect(afterPatch.body.bots.map((bot) => bot.name)).toEqual(['charlie', 'alpha', 'bravo'])
 
-    // 只给一部分 id：没提到的按原相对顺序追在后面；不认识的 id 忽略；非法 body 400
     const partial = await callBots('PUT', 'http://localhost/api/bots/reorder', {
       orderedIds: ['not-a-bot', b.id],
     })
@@ -293,13 +273,11 @@ describe('bots API', () => {
     expect(renamed.status).toBe(200)
     expect(renamed.body.bot.name).toBe('after')
 
-    // projects.json 里 kind:'bot' 项目的显示名跟着改（改名不能只改 bots 存储）
     const { readProjectConfig } = await import('../../../server/project-config.mjs')
     const config = await readProjectConfig()
     const project = config.projects.find((item) => item.id === renamed.body.bot.projectId)
     expect(project?.name).toBe('after')
 
-    // 重名依旧拒绝（409 BOT_NAME_TAKEN）
     await callBots('POST', 'http://localhost/api/bots', { name: 'other' })
     await expectRejection(
       callBots(
@@ -325,7 +303,6 @@ describe('bots API', () => {
     const config = await readProjectConfig()
     expect(config.projects.some((item) => item.id === bot.projectId)).toBe(false)
 
-    // 目录留下来，不删用户的文件
     await expect(access(bot.workspacePath)).resolves.toBeUndefined()
   })
 
@@ -333,7 +310,6 @@ describe('bots API', () => {
     const created = await callBots('POST', 'http://localhost/api/bots', { name: 'feeder' })
     const bot = created.body.bot
 
-    // 先把节拍推远，投喂后应被拉回到当前时间附近（下一轮扫描即醒）。
     await callBots(
       'PATCH',
       `http://localhost/api/bots/${encodeURIComponent(bot.id)}`,
@@ -354,7 +330,6 @@ describe('bots API', () => {
     expect(Number.isFinite(nextRunAt)).toBe(true)
     expect(nextRunAt - Date.now()).toBeLessThan(5 * 60 * 1000)
 
-    // 空文本拒绝；心跳关着时只落盘、不动节拍。
     await expectRejection(
       callBots('POST', `http://localhost/api/bots/${encodeURIComponent(bot.id)}/inbox`, { text: '   ' }),
       400,
@@ -384,7 +359,6 @@ describe('bots API', () => {
     expect(first.status).toBe(200)
     expect(first.body.sessionId).toBe(bot.sessionId)
 
-    // 再要一次必须还是同一条 —— 「一个 bot 只有一条会话」靠的就是这个不变性。
     const second = await callBots('POST', `http://localhost/api/bots/${encodeURIComponent(bot.id)}/session`, {})
     expect(second.body.sessionId).toBe(bot.sessionId)
   })
@@ -408,7 +382,6 @@ describe('bots API', () => {
     expect(local.body).toEqual({ ok: true, path: bot.workspacePath })
     expect(openPathInFileManager).toHaveBeenCalledWith(bot.workspacePath)
 
-    // 远端（局域网客户端）不能把窗口开到主人桌面上：403，且平台动作不被触发。
     openPathInFileManager.mockClear()
     await expectRejection(
       callBotsWithContext(

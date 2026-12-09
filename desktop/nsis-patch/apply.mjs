@@ -1,32 +1,5 @@
 #!/usr/bin/env node
-/* eslint-disable no-console */ // CLI tool: console output is its normal interface.
-/**
- * [QuickForge] Patches electron-builder's bundled NSIS templates so that an
- * upgrade never stops on something cosmetic.
- *
- * Patch 1 — include/installUtil.nsh (dialog suppression)
- *   In UninstallLoop, UninstallLoop shows
- *     MessageBox ... "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY OneMoreAttempt
- *   after 6 failed attempts, and this dialog sits BEFORE our
- *   customUnInstallCheck hook can run (so desktop/installer.nsh cannot suppress it).
- *   The patch replaces that dialog with a log line and a plain Return, so control
- *   flows to handleUninstallResult, where our hook continues with an overwrite
- *   install (self-healing upgrade, no dialogs).
- *
- * Patch 2 — installSection.nsh (non-fatal uninstaller icon)
- *   The installer writes `$INSTDIR\uninstallerIcon.ico` (a ~19 KB cosmetic file
- *   referenced by the uninstall entry's DisplayIcon) right before the app payload.
- *   A plain `File` aborts the whole upgrade with the Abort/Retry/Ignore
- *   "cannot open file for writing" dialog when that file happens to be held open
- *   for a moment by Windows (icon cache, Explorer, antivirus scan). Verified with
- *   NSIS 3.04: `File /nonfatal` silently skips the failed write and the installer
- *   continues (exit code 0, later files still written). The previous icon stays in
- *   place, which is exactly what DisplayIcon already points at.
- *
- * Idempotent: safe to run on every build. Fails loudly if a template no longer
- * matches (e.g. after an app-builder-lib upgrade) instead of silently building an
- * installer that still blocks on a dialog.
- */
+/* eslint-disable no-console */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

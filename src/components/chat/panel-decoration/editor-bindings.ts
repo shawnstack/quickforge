@@ -4,7 +4,6 @@ import { t } from '@/lib/i18n'
 
 const LARGE_PASTE_ATTACHMENT_THRESHOLD = 3000
 
-/** 命中次数不足时重试的节奏（首个 rAF 之外的兜底），全部命中即取消。 */
 const TEXT_ATTACHMENT_DECORATION_RETRY_DELAYS = [0, 50, 150, 300, 600]
 
 /**
@@ -43,12 +42,7 @@ export function decorateComposerTextAttachmentTile(
     tile.dataset.quickforgeTextAttachmentPath = path
     if (tile.dataset.quickforgeTextAttachmentBound !== '1') {
       tile.dataset.quickforgeTextAttachmentBound = '1'
-      // 持久劫持点击（不能 once：第二次点击会落回自带的附件预览），
-      // 每 tile 只安装一个读取当前路径的监听。
       tile.addEventListener('click', (clickEvent) => {
-        // 删除按钮必须保留自己的点击语义：这里是捕获阶段，tile 又在 React
-        // 事件根之下，一旦 stopPropagation，事件既到不了按钮 target 也冒泡
-        // 不回根节点，`onDelete` 永远不会执行（表现为粘贴的文本附件删不掉）。
         const target = clickEvent.target as Element | null
         if (target?.closest?.('.qf-attachment-tile-remove')) return
         clickEvent.stopPropagation()
@@ -132,8 +126,6 @@ export function bindEditorCallbacks(options: {
     }
     if (sessionId) {
       editor.__quickforgeLargePasteHandler = (event: ClipboardEvent) => {
-        // 文件粘贴由 MessageEditor 处理：桌面端插入真实路径，截图等无路径
-        // 图片继续走原有附件逻辑。不能让这里的长文本捕获器先把它上传成文本附件。
         const hasFiles = [...(event.clipboardData?.items ?? [])].some((item) => item.kind === 'file')
         if (hasFiles) return
         const text = event.clipboardData?.getData('text/plain') ?? ''
@@ -153,7 +145,6 @@ export function bindEditorCallbacks(options: {
           editor.attachments = [...(editor.attachments ?? []), payload.attachment]
           onFilesChange(editor.attachments)
           editor.requestUpdate?.()
-          // 附件列表由 React 异步提交（见函数注释）；装饰在提交后自行收敛。
           if (attachment.path) {
             decorateComposerTextAttachmentTile(editor, attachment.path, onOpenLocalFilePath)
           }

@@ -25,13 +25,11 @@ const ICONS = {
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>',
 }
 
-// ===== Drag reorder (pointer mini-sortable) =====
 const DRAG_THRESHOLD_PX = 6
 const EDGE_SCROLL_ZONE_PX = 26
 const EDGE_SCROLL_STEP_PX = 7
 
 type RowDragSession = {
-  /** Tears down listeners and the ghost; `onEnd` fires exactly once per session. */
   cancel: () => void
 }
 
@@ -135,9 +133,6 @@ function beginRowDragSession({
       moved = true
       buildGhost()
     }
-    // Geometry reads (sibling rects) and the placeholder move are coalesced
-    // into `tick`: pointermove fires faster than the compositor, and each
-    // read here would otherwise sit next to the row/ghost writes.
     if (scrollRaf === null) scrollRaf = requestAnimationFrame(tick)
     event.preventDefault()
   }
@@ -147,11 +142,7 @@ function beginRowDragSession({
       cleanup()
       return
     }
-    // The last pointer sample may not have run a frame yet; settle it before
-    // reading the drop index so the commit matches where the pointer was.
     movePlaceholder(lastClientY)
-    // Commit first: notify()'s render is parked while the session still owns
-    // the list DOM, then cleanup→onEnd performs the single rebuild.
     onCommit(placeholderIndex())
     cleanup()
   }
@@ -197,15 +188,10 @@ export function createMessageQueuePanelController({
   enabled: boolean
   isStreaming: () => boolean
   steeringEnabled: () => boolean
-  /** A pending `ask_user` card is waiting — the composer answers it, not the queue. */
   isAskPending?: () => boolean
-  /** Hand composer text to the pending ask card. Returns true when consumed. */
   submitAskText?: (text: string) => boolean
-  /** Called after every state mutation so the host persists and re-decorates. */
   onChange: () => void
-  /** The controller cleared the composer textarea; the host syncs drafts/menus. */
   onComposerCleared: () => void
-  /** Resolve = the item left the queue successfully (or was re-planned by the host). */
   submitJump: (item: QueuedMessage) => Promise<void>
   resumeQueue: () => void
 }) {
@@ -266,9 +252,6 @@ export function createMessageQueuePanelController({
     const suggestionMenu = Array.from(composerShell.children).find((element) => isSuggestionMenu(element))
     const insertionTarget = suggestionMenu ?? editor
     if (!insertionTarget) return false
-    // Stable once settled: menu / editor / todo-summary / goal strip sitting
-    // right after us are all legal followers, otherwise the anchored
-    // controllers would flip relative positions on every decorate pass.
     if (root.parentElement !== composerShell || !isQueueAnchorFollower(root.nextElementSibling)) {
       composerShell.insertBefore(root, insertionTarget)
     }
@@ -296,10 +279,6 @@ export function createMessageQueuePanelController({
       if (!isStreaming()) return
       const value = (editor as { value?: string })?.value ?? textarea.value ?? ''
       if (!value.trim()) return
-      // A pending ask_user owns the composer: the text is the answer to the
-      // card, not a queued message. Steering would only be drained at the next
-      // turn boundary, which the blocked tool call never reaches on its own —
-      // the text would sit invisible until the 30-minute ask timeout.
       if (isAskPending?.() && submitAskText?.(value)) {
         event.preventDefault()
         event.stopPropagation()
@@ -323,9 +302,6 @@ export function createMessageQueuePanelController({
 
   const render = () => {
     if (!enabled) return
-    // Decorate passes (every agent delta while streaming) call render()
-    // constantly. An in-flight drag owns the list DOM until it ends — park
-    // the rebuild instead of tearing the gesture down; onEnd applies it.
     if (dragSession) {
       renderDeferredByDrag = true
       return
@@ -339,9 +315,6 @@ export function createMessageQueuePanelController({
     if (!ensureRoot() || !root) return
     bindTextarea()
 
-    // Decorate passes can call render() for every streaming delta. Keep the
-    // existing DOM when the visible queue state is unchanged; besides avoiding
-    // flicker this preserves focus, selection, and any transient DOM state.
     const signature = JSON.stringify({
       items,
       paused,
@@ -352,9 +325,6 @@ export function createMessageQueuePanelController({
     })
     if (hadRoot && root.isConnected && renderedSignature === signature) return
 
-    // The same rebuild cadence can hit while the user is editing a queued
-    // item: capture the live input (same item only) so the rebuild carries
-    // value/focus/caret across instead of resetting to the committed text.
     const liveInput = root.querySelector<HTMLInputElement>('.quickforge-msg-queue-edit-input')
     const liveEdit = liveInput && editingId !== null && liveInput.dataset.queueItemId === editingId
       ? {
@@ -469,8 +439,6 @@ export function createMessageQueuePanelController({
         })
         actions.append(save, cancel)
         row.append(input, actions)
-        // Fresh edit rows take focus; preserved ones keep it only if the user
-        // still had it (a click elsewhere must not be overridden).
         if (!liveEdit || liveEdit.focused) {
           window.requestAnimationFrame(() => {
             input.focus()
@@ -530,7 +498,6 @@ export function createMessageQueuePanelController({
       row.append(actions)
 
       dragHandle.addEventListener('pointerdown', (pointerEvent) => {
-        // One session per controller; ignore extra pointers mid-drag.
         if (dragSession) return
         dragSession = beginRowDragSession({
           rowEl: row,
@@ -543,12 +510,6 @@ export function createMessageQueuePanelController({
           onEnd: (moved) => {
             dragSession = null
             if (disposed) return
-            // Rebuild from the authoritative items: applies state changes that
-            // arrived mid-drag, and restores the row order after a cancelled
-            // gesture leaves the DOM shuffled.
-            // A cancelled drag can leave the placeholder DOM reordered while
-            // authoritative items stay unchanged. Invalidate the signature so
-            // the final render restores the persisted order.
             if (moved) renderedSignature = null
             if (moved || renderDeferredByDrag) {
               renderDeferredByDrag = false
@@ -569,8 +530,6 @@ export function createMessageQueuePanelController({
     const editor = getEditor()
     const textarea = editor?.querySelector<HTMLTextAreaElement>('textarea')
     if (!textarea) return
-    // decorateEditor resets the placeholder to the default every pass, this
-    // runs later within the same decorate() so the queued variant wins.
     if (isAskPending?.()) textarea.placeholder = t('askUserComposerPlaceholder')
     else if (isStreaming()) textarea.placeholder = t('messageQueuePlaceholder')
   }
@@ -619,8 +578,6 @@ export function createMessageQueuePanelController({
       notify()
     },
     cleanup() {
-      // Cancel the session first, but swallow its rebuild: the whole panel is
-      // being torn down right after.
       disposed = true
       const session = dragSession
       dragSession = null

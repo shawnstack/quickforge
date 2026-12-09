@@ -2,13 +2,8 @@ import { existsSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 
-// --- Log retention ---
 const LOG_RETENTION_DAYS = 7
 const LOG_MAX_TOTAL_SIZE_MB = 100
-// 命令输出日志（logs/commands/）：每条命令一个文件，历史上单条能写出 GB 级
-// （2026-10-30 一次 1.8GB），目录曾积累 7.46GB。写入侧已加单文件 8MB 上限
-// （run-command.mjs 的 COMMAND_LOG_MAX_BYTES）；这里是目录级守门——保留期与
-// 总量双闸，随 cleanOldLogs 一起在启动时跑，不再依赖外部脚本兜底。
 const COMMAND_LOG_RETENTION_DAYS = 14
 const COMMAND_LOG_MAX_TOTAL_SIZE_MB = 512
 
@@ -27,7 +22,6 @@ export async function cleanOldLogs() {
     const fileStats = []
 
     for (const entry of entries) {
-      // 只认常规文件：目录（commands/）与软链接一律跳过。
       if (!entry.isFile()) continue
       const filePath = path.join(logsDir, entry.name)
       try {
@@ -37,14 +31,12 @@ export async function cleanOldLogs() {
       } catch { /* file may have been removed */ }
     }
 
-    // Remove files older than retention
     for (const f of fileStats) {
       if (f.mtime < cutoff) {
         try { await fs.unlink(f.path); totalSize -= f.size } catch { /* ignore */ }
       }
     }
 
-    // If still over size limit, remove oldest first
     if (totalSize > LOG_MAX_TOTAL_SIZE_MB * 1024 * 1024) {
       const remaining = fileStats.filter((f) => f.mtime >= cutoff).sort((a, b) => a.mtime - b.mtime)
       for (const f of remaining) {
@@ -100,19 +92,13 @@ export const stores = new Set([
   'sessions',
   'sessions-metadata',
   'scheduled-tasks',
-  // Root-array store (see rootArrayStores): the hook engine's bounded
-  // execution log, persisted as a plain JSON array at the file root.
   'hook-executions',
-  // Root-array store: the plugin UI audit log (see server/plugins/audit.mjs).
   'plugin-audit',
   'custom-agents',
   'agent-profile-overrides',
-  // Bot 模式：一个 bot = 一条记录 + 独占目录 + 一条持久会话。
-  // 走 bucket store，落 storage/conversations/global/bots.json。
   'bots',
 ])
 
-// Monotonic in-process revisions for cache invalidation in route-level indexes.
 const storeRevisions = new Map()
 
 function bumpStoreRevision(storeName) {
@@ -123,11 +109,6 @@ export function getStoreRevision(storeName) {
   return storeRevisions.get(storeName) || 0
 }
 
-// Each configuration store is persisted to its own file under config/.
-// "Solo" stores own a file whose root object *is* the store data.
-// "Shared" stores share one file (providers.json) keyed by section, so that
-// strongly-coupled provider definitions and their API keys stay in sync under
-// a single write queue.
 const soloConfigStores = {
   settings: 'settings.json',
   mcp: 'mcp-servers.json',
@@ -145,7 +126,6 @@ const sharedConfigGroups = {
   },
 }
 
-// Reverse index: storeName -> { file, queue, sectionKey|null }
 const configStoreLocations = (() => {
   const map = {}
   for (const [store, file] of Object.entries(soloConfigStores)) {
@@ -159,11 +139,6 @@ const configStoreLocations = (() => {
   return map
 })()
 
-// Root-array stores: unlike the config/bucket stores (keyed records), these
-// persist a plain JSON array at the file root. The hook execution log is a
-// bounded newest-first array owned by the hook engine, so it gets its own
-// flat file under storage/ and still goes through the serialized writeStore
-// queue (one queue per store, like scheduled-tasks).
 const rootArrayStores = {
   'hook-executions': 'hook-executions.json',
   'plugin-audit': 'plugin-audit.json',
@@ -190,9 +165,6 @@ function asRecord(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
 
-// Where each config store lived in the legacy unified config.json, used only as
-// a read fallback (D6 read-side safety net).  Note: `mcp` was lifted out of
-// `settings.mcpServers` — its legacy source is nested, not a direct section.
 const legacyConfigSectionReaders = {
   settings: (config) => asRecord(config.app?.settings),
   mcp: (config) => ({ mcpServers: Array.isArray(config.app?.settings?.mcpServers) ? config.app.settings.mcpServers : [] }),
@@ -215,9 +187,6 @@ async function readConfigStore(storeName) {
     return asRecord(content)
   }
 
-  // Split file missing: only fall back to the legacy section while the split
-  // migration is still pending. Once `.split-migrated` exists the split files
-  // are authoritative, so a genuinely missing file means an empty store.
   if (!existsSync(splitMigrationMarkerFile)) {
     const reader = legacyConfigSectionReaders[storeName]
     if (reader) return reader(await readConfigFile())
@@ -255,7 +224,6 @@ export const userAgentsDir = path.join(dataDir, 'agents')
 export const builtinAgentsDir = path.join(userAgentsDir, 'builtin')
 export const tempAgentsDir = path.join(cacheDir, 'global', 'tmp', 'agents')
 
-// All memory lives under one root so its shape is defined in a single place.
 export const memoryDir = path.join(dataDir, 'memory')
 export const memoryFilePath = path.join(memoryDir, 'MEMORY.md')
 export const notesDir = path.join(memoryDir, 'notes')
@@ -464,13 +432,6 @@ async function readJsonFile(file, defaultValue = {}) {
   }
 }
 
-// --- Config file read cache (mtime + size validated) -----------------------
-//
-// `readProjectConfigData` sits on the agent-creation hot path: one `createAgent`
-// used to read + parse `projects.json` three times through different callers.
-// The cache is validated against the file's (mtimeMs, size) pair, so an
-// external edit is observed on the next read; the cached value is only served
-// when the file is the exact one that produced it.
 const jsonFileCache = new Map()
 
 function invalidateJsonFileCache(file) {
@@ -505,16 +466,10 @@ async function writeJsonAtomic(file, data, compact = false) {
   await fs.mkdir(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await fs.writeFile(tmp, `${JSON.stringify(data, null, compact ? undefined : 2)}\n`, 'utf8')
-  // Windows AV (e.g. Defender real-time scan) can briefly hold the freshly
-  // written tmp file between writeFile and rename, surfacing as EPERM/EBUSY.
-  // A bounded retry closes that window; the rename stays atomic either way.
   const delays = [25, 50, 100]
   for (let attempt = 0; ; attempt += 1) {
     try {
       await fs.rename(tmp, file)
-      // Drop any (mtime, size) entry read before this write: on filesystems
-      // with coarse mtime granularity an immediate re-read could otherwise
-      // keep serving the pre-write value.
       invalidateJsonFileCache(file)
       return
     } catch (error) {
@@ -816,9 +771,6 @@ export async function atomicSessionRecordUpdate(sessionId, updateFn) {
 export async function applySessionBatch(operations) {
   if (!Array.isArray(operations) || operations.length === 0) throw new TypeError('Session batch operations are required')
   const facade = await sessionStateFacade()
-  // Resolve buckets for the deletions before the transaction so sidecar
-  // cleanup (assets) can run after the commit — best-effort, never rolling
-  // the batch back.
   const deletedRecords = []
   for (const operation of operations) {
     if (operation?.type !== 'delete' || operation?.store !== 'sessions') continue
@@ -984,7 +936,6 @@ async function migrateUnifiedConfig() {
 async function migrateSplitConfig() {
   if (existsSync(splitMigrationMarkerFile)) return
 
-  // Fresh installs have no unified config.json to split — just record marker.
   if (!existsSync(quickForgeConfigFile)) {
     await fs.writeFile(splitMigrationMarkerFile, `${new Date().toISOString()}\n`, 'utf8')
     return
@@ -992,7 +943,6 @@ async function migrateSplitConfig() {
 
   const config = await readConfigFile()
 
-  // settings.json — mcpServers is stripped out (moved to its own store below)
   if (!existsSync(path.join(configDir, 'settings.json'))) {
     const oldSettings = config.app?.settings && typeof config.app.settings === 'object'
       ? { ...config.app.settings }
@@ -1001,7 +951,6 @@ async function migrateSplitConfig() {
     await writeJsonAtomic(path.join(configDir, 'settings.json'), oldSettings)
   }
 
-  // mcp-servers.json — lifted out of settings.mcpServers
   if (!existsSync(path.join(configDir, 'mcp-servers.json'))) {
     const mcpServers = config.app?.settings?.mcpServers
     await writeJsonAtomic(path.join(configDir, 'mcp-servers.json'), {
@@ -1009,7 +958,6 @@ async function migrateSplitConfig() {
     })
   }
 
-  // providers.json — customProviders + providerKeys kept together (coupled)
   if (!existsSync(path.join(configDir, 'providers.json'))) {
     const customProviders = config.providers?.customProviders && typeof config.providers.customProviders === 'object'
       ? config.providers.customProviders
@@ -1020,7 +968,6 @@ async function migrateSplitConfig() {
     await writeJsonAtomic(path.join(configDir, 'providers.json'), { customProviders, providerKeys })
   }
 
-  // plugins.json
   if (!existsSync(path.join(configDir, 'plugins.json'))) {
     const plugins = config.extensions?.plugins && typeof config.extensions.plugins === 'object'
       ? config.extensions.plugins
@@ -1028,12 +975,10 @@ async function migrateSplitConfig() {
     await writeJsonAtomic(path.join(configDir, 'plugins.json'), plugins)
   }
 
-  // projects.json
   if (!existsSync(projectsConfigFile)) {
     await writeJsonAtomic(projectsConfigFile, normalizeProjectConfig(config.projects))
   }
 
-  // Demote config.json to metadata only.
   await writeJsonAtomic(quickForgeConfigFile, { layoutVersion: 2, migratedAt: new Date().toISOString() })
 
   await fs.writeFile(splitMigrationMarkerFile, `${new Date().toISOString()}\n`, 'utf8')
@@ -1077,8 +1022,6 @@ export async function atomicUpdate(storeName, updateFn) {
       await writeConfigStore(storeName, updated)
       return updated
     }
-    // Root-array stores（hook-executions / plugin-audit）在文件根上就是一个数组，
-    // 不能走 readSessionStore —— 那条路会把数组按 key 展开成对象、还会读写到会话桶文件去。
     if (isRootArrayStore(storeName)) {
       const stored = await readJsonFile(rootArrayStoreFilePath(storeName), [])
       const current = Array.isArray(stored) ? stored : []
@@ -1145,10 +1088,6 @@ export async function cleanOldTempAgents(retentionMs = 7 * 24 * 60 * 60 * 1000) 
   }
 }
 
-/**
- * Where each memory artefact used to live (relative to the data dir), and where it
- * lives now (relative to `memory/`).
- */
 const MEMORY_LAYOUT_MOVES = Object.freeze([
   ['MEMORY.md', 'MEMORY.md'],
   ['working-memory', 'notes'],
@@ -1224,10 +1163,6 @@ export async function migrateMemoryLayout(baseDir = dataDir) {
   return memoryLayoutMigration
 }
 
-// Cached storage-initialization promise.  ensureStorage() is idempotent (mkdir
-// recursive, one-shot migration gated by a marker file, ensureJsonFile), so once
-// it succeeds we can skip the redundant syscalls (~20 per call) every later call
-// would perform.  Reset on failure so the next call can retry.
 let storageInitPromise = null
 
 export function ensureStorage() {
@@ -1246,8 +1181,6 @@ export function ensureStorage() {
       fs.mkdir(path.join(cacheDir, 'projects'), { recursive: true }),
       fs.mkdir(path.join(storageDir, 'conversations', 'global', 'sessions'), { recursive: true }),
       fs.mkdir(path.join(storageDir, 'conversations', 'projects'), { recursive: true }),
-      // Default workspace directory for global (non-project) conversations, so
-      // they share the same file-tool capabilities as project conversations.
       fs.mkdir(path.join(dataDir, 'workspace'), { recursive: true }),
       cleanOldLogs(),
       cleanOldTempAgents(),
@@ -1261,7 +1194,6 @@ export function ensureStorage() {
       ensureJsonFile(sessionStoreFile('sessions-metadata', { scope: 'global' })),
     ])
   })()
-  // Reset on failure so the next call can retry instead of caching a rejection.
   storageInitPromise.catch(() => { storageInitPromise = null })
   return storageInitPromise
 }
@@ -1310,8 +1242,6 @@ export async function writeStore(storeName, data) {
   if (storeName === 'sessions' || storeName === 'sessions-metadata') {
     const facade = await sessionStateFacade()
     if (storeName === 'sessions') {
-      // Whole-store replace: resolve removed sessions for best-effort sidecar
-      // cleanup, then swap the store in one verified transaction.
       const removed = facade.readSessionIdentityRows().filter((row) => !Object.hasOwn(data || {}, row.session_id))
       await facade.replaceSessionStateStore(storeName, data)
       for (const row of removed) {

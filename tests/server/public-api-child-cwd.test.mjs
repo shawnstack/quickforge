@@ -1,7 +1,3 @@
-// The forked server must never start inside the package root: packaged desktop
-// builds keep server/ inside app.asar, which is a file rather than a directory,
-// and spawning with it fails with ENOENT. spawn and the health probe are mocked
-// here so no real child process or port is involved.
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import path from 'node:path'

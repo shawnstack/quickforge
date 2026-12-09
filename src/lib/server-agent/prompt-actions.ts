@@ -6,7 +6,6 @@ import type { FileContextReference } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
 import { appendAssistantErrorMessageOnce, serverErrorMessage, type ServerErrorPayload } from './errors'
 
-/** `/compact` / `/summary` 需要等待服务端完成摘要，使用更长的请求超时。 */
 const PROMPT_TIMEOUT_MS = 30_000
 const LONG_RUNNING_COMMAND_TIMEOUT_MS = 5 * 60_000
 const LONG_RUNNING_COMMAND_NAMES = new Set(['compact', 'summary'])
@@ -37,9 +36,6 @@ export async function serverAgentPrompt(
   if (core.disposed) return false
 
   if (!core.canWrite()) {
-    // Another window holds the write lease. The server would reject the
-    // request anyway (SESSION_LEASE_HELD); failing here keeps the optimistic
-    // user message out of the transcript.
     logger.warn('Ignored prompt while another window holds the session lease')
     return false
   }
@@ -49,7 +45,6 @@ export async function serverAgentPrompt(
     return false
   }
 
-  // Normalize input to a message
   let message: Record<string, unknown>
   if (typeof input === 'string') {
     message = { role: 'user', content: input, timestamp: Date.now() }
@@ -64,8 +59,6 @@ export async function serverAgentPrompt(
 
   const { selectedCapabilities, contextReferences, selectedCommand } = core.consumePromptStash()
 
-  // 交接消息：Deferred 会话把乐观消息原样交给了真实 agent，引用相等才复用；
-  // 其它任何情况（字符串输入、提前创建的真实 agent）都按新消息处理。
   const handedOffMessage = options?.messageAlreadyInState === true
     ? core.state.messages[core.state.messages.length - 1]
     : undefined
@@ -80,7 +73,6 @@ export async function serverAgentPrompt(
   if (reusesExistingMessage) {
     agentMessage = handedOffMessage
   } else {
-    // Add to local state immediately for optimistic UI.
     const optimisticDetailsMessage = withSelectedCapabilitiesSnapshot(message, selectedCapabilities)
     agentMessage = (contextReferences.length > 0
       ? {
@@ -97,14 +89,12 @@ export async function serverAgentPrompt(
   core.emitToListeners({ type: 'message_start', message: agentMessage })
 
   if (!core.state.isStreaming) {
-    // 本地乐观 + 未确认标记：服务端确认本轮开跑之前，任何「结束」都不属于它。
     core.pendingPrompt = true
     core.state.isStreaming = true
     core.state.errorMessage = undefined
     core.emitToListeners({ type: 'agent_start' })
   }
 
-  // Send to server (with timeout to avoid hanging indefinitely)
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), promptTimeoutMs(agentMessage))
   const url = `${core.baseUrl}/api/agents/${encodeURIComponent(core.sessionId)}/prompt`
@@ -121,20 +111,16 @@ export async function serverAgentPrompt(
       const payload = await response.json().catch(() => null) as ServerErrorPayload | null
       throw new Error(serverErrorMessage(payload, `Failed to send prompt: HTTP ${response.status}`))
     }
-    // 服务端已接受（2xx）：这是「发出去了」的唯一依据。
     return true
   } catch (err) {
     clearTimeout(timeoutId)
     const errorText = err instanceof Error ? err.message : String(err)
     logger.error('Failed to send prompt:', err)
-    // Roll back the optimistic message so the UI doesn't show a message
-    // that was never received by the server.
     if (core.state.messages.length === msgCountBeforeOptimistic + 1 && core.state.messages[core.state.messages.length - 1] === agentMessage) {
       core.state.messages = core.state.messages.slice(0, -1)
     }
     core.state.messages = appendAssistantErrorMessageOnce(core.state.messages, errorText, core.state.model, agentMessage)
     core.state.errorMessage = errorText
-    // 本地已知失败：这是本地结算的事实，不受「未确认回合」规则限制。
     core.pendingPrompt = false
     core.applyServerStreaming(false)
     core.state.streamingMessage = undefined
@@ -179,13 +165,8 @@ export async function retryFailedPrompt(core: ServerAgentCore, errorEntry: Agent
 
 export function abortAgentRun(core: ServerAgentCore): void {
   if (!core.canWrite()) return
-  // 用户主动停止是本地明确的结束意图：随后的 agent_end 属于本轮，照常采纳。
   core.pendingPrompt = false
   const url = `${core.baseUrl}/api/agents/${encodeURIComponent(core.sessionId)}/abort`
-  // The abort route is guarded by assertSessionWriteAccess, so it must carry
-  // the lease owner header like every other write entry; without it the
-  // server sees an anonymous client and answers 409 SESSION_LEASE_HELD,
-  // silently leaving the run alive.
   fetch(url, { method: 'POST', headers: core.writeHeaders() })
     .then((response) => {
       if (!response.ok) {
@@ -204,8 +185,6 @@ export function abortAgentRun(core: ServerAgentCore): void {
  * upsertMessage reconciles with this optimistic copy in place.
  */
 export async function steerAgentMessage(core: ServerAgentCore, message: AgentMessage): Promise<boolean> {
-  // 与 prompt 同一契约：false = 没有交给服务端，调用方必须保留这条消息
-  // （排队消息的「立即」按钮就靠这个判断，不能把没发出去的消息删掉）。
   if (core.disposed || !core.canWrite()) return false
   core.state.messages = [...core.state.messages, message]
   core.emitToListeners({ type: 'message_start', message })
@@ -222,8 +201,6 @@ export async function steerAgentMessage(core: ServerAgentCore, message: AgentMes
     return true
   } catch (err) {
     logger.error('Failed to send steer:', err)
-    // Roll back the optimistic copy so the UI never shows a message the
-    // server never accepted.
     const index = core.state.messages.indexOf(message)
     if (index >= 0) {
       core.state.messages = [...core.state.messages.slice(0, index), ...core.state.messages.slice(index + 1)]
@@ -255,8 +232,6 @@ export function followUpAgentMessage(core: ServerAgentCore, message: AgentMessag
  * `upsertMessage` via role+timestamp, exactly like `steer()`.
  */
 export async function continueAgentRun(core: ServerAgentCore, appendMessage?: AgentMessage): Promise<void> {
-  // Retry is a write entry like every other one: a non-owner tab must not
-  // optimistically append the "continue" message only to have it rejected.
   if (!core.canWrite()) throw new Error('Another window is writing to this session')
   const url = `${core.baseUrl}/api/agents/${encodeURIComponent(core.sessionId)}/continue`
   const optimistic: AgentMessage | undefined = appendMessage
@@ -265,11 +240,6 @@ export async function continueAgentRun(core: ServerAgentCore, appendMessage?: Ag
     core.emitToListeners({ type: 'message_start', message: optimistic })
   }
   try {
-    // The continue route is guarded by assertSessionWriteAccess, so the lease
-    // owner header must be sent on *both* retry shapes. Without it the server
-    // sees an anonymous client and answers 409 SESSION_LEASE_HELD even though
-    // this tab owns the lease — the "retry always fails, this session is open
-    // for writing in another window" false alarm.
     const res = await fetch(url, {
       method: 'POST',
       headers: optimistic
@@ -282,8 +252,6 @@ export async function continueAgentRun(core: ServerAgentCore, appendMessage?: Ag
       throw new Error(serverErrorMessage(payload, `Failed to continue: HTTP ${res.status}`))
     }
   } catch (error) {
-    // Roll back the optimistic copy so the UI never shows a message the
-    // server never accepted.
     if (optimistic) {
       const index = core.state.messages.indexOf(optimistic)
       if (index >= 0) {
@@ -293,7 +261,6 @@ export async function continueAgentRun(core: ServerAgentCore, appendMessage?: Ag
     }
     throw error
   }
-  // 本地乐观 + 未确认标记，同 prompt()。
   core.pendingPrompt = true
   core.state.isStreaming = true
   core.state.errorMessage = undefined

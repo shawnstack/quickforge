@@ -43,8 +43,6 @@ contextBridge.exposeInMainWorld('QuickForgeDesktopNotifications', {
   },
 })
 
-// 内嵌 AI 浏览器桥：只暴露「报告这块区域的位置」和「显示/隐藏」两件事。
-// 浏览器本身在主进程里，渲染进程既拿不到 webContents，也拿不到网页内容。
 contextBridge.exposeInMainWorld('QuickForgeDesktopBrowser', {
   isAvailable() {
     return ipcRenderer.invoke(BROWSER_REQUEST_CHANNEL, { type: 'is-available' })
@@ -78,8 +76,6 @@ contextBridge.exposeInMainWorld('QuickForgeDesktopBrowser', {
   },
 })
 
-// 开机自启动桥：渲染进程只能说「现在要不要自启动」，既拿不到注册表细节，
-// 也不能指定可执行文件路径与启动参数 —— 这些由主进程按平台决定。
 contextBridge.exposeInMainWorld('QuickForgeDesktopAutostart', {
   getState() {
     return ipcRenderer.invoke(AUTOSTART_REQUEST_CHANNEL, { type: 'get-state' })

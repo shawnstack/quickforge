@@ -87,7 +87,6 @@ function createMessageTime(timestamp: number): HTMLElement | null {
   return time
 }
 
-/** 手动停止（stopReason=aborted）assistant 消息状态行改写后的标记类。 */
 const STOPPED_LABEL_CLASS = 'quickforge-message-stopped-label'
 
 /**
@@ -111,7 +110,6 @@ function decorateAssistantStoppedText(element: HTMLElement, message: MessageWith
     span.classList.remove('text-destructive', 'italic')
     span.classList.add(STOPPED_LABEL_CLASS)
   }
-  // 重复 decorate / 语言切换幂等：dataset 记录当前文案，变化才重写。
   const label = t('messageStoppedLabel')
   if (span.dataset.quickforgeStoppedLabel === label) return
   span.dataset.quickforgeStoppedLabel = label
@@ -121,23 +119,11 @@ function decorateAssistantStoppedText(element: HTMLElement, message: MessageWith
 type RollbackPopoverDeps = {
   panel: HTMLElement
   row: HTMLElement
-  /**
-   * 该行的**全量索引**，触发时才读。
-   *
-   * 装饰不能把它冻在闭包里：按钮被复用（`message-decoration` 只在建行时创建
-   * 一次动作组），而行索引会随窗口分页/回滚重切片变化，冻结的旧索引会让回滚
-   * 截在另一条消息上。
-   */
   resolveIndex: () => number
-  /** 就地编辑器的预填文本（该条消息此刻的原文）。 */
   resolveText: () => string
   isDisabled: boolean
   title: string
   description: string
-  /**
-   * 就地编辑提交：截断该条及之后的历史并以新内容重新提问。
-   * 提供时回滚按钮直接进入就地编辑态；缺省时回退到二次确认弹窗。
-   */
   onEditSubmit?: (messageIndex: number, text: string) => Promise<boolean>
   onConfirm: (messageIndex: number) => Promise<void> | void
 }
@@ -148,7 +134,6 @@ function createRollbackAction(options: RollbackPopoverDeps) {
 
   const rollbackButton = createIconActionButton('rollback', t('editMessage'), rollbackIcon, (button) => {
     if (options.onEditSubmit) {
-      // 就地编辑：同一按钮二次点击 = 取消编辑（不再弹二次确认）。
       if (isInlineMessageEditorOpen(options.row)) {
         closeInlineMessageEditor(options.row)
         return
@@ -180,53 +165,23 @@ function createRollbackAction(options: RollbackPopoverDeps) {
 export type MessageDecorationDeps = {
   panel: HTMLElement
   getMessages: () => MessageWithUsage[]
-  /**
-   * Windowing offset: `getWindowStart()` of the committed React window, i.e. the
-   * full-array index of the first rendered message. `getMessages()` returns the
-   * window, so every row's full-conversation index is `messageIndexOffset` plus
-   * its window-local ordinal — decoration keeps adding it so actions (rollback /
-   * retry / copy) address full-conversation indices, never a window-local one.
-   *
-   * Append-only extras: the controller may append out-of-window `toolResult`
-   * messages at the END of the window array (lookup-only, never rendered), so the
-   * leading `end - start` entries keep their full-array positions.
-   */
   messageIndexOffset?: number
-  /**
-   * 按**全量索引**现读消息内容（宿主从已提交窗口取）。
-   *
-   * 复制/就地编辑要的是「这条消息此刻的正文」，不能用装饰那一刻冻结的
-   * `messageIndexOffset` 反算窗口位置——偏移过期时会读到窗口里另一条消息
-   * （复制到别人的内容）。缺省时回退到本行装饰捕获的消息对象。
-   */
   getMessageAtFullIndex?: (fullIndex: number) => MessageWithUsage | undefined
   isStreaming: () => boolean
   onCopyAnswer: (text: string) => Promise<void> | void
   onRollbackFromMessage: (messageIndex: number) => Promise<void> | void
-  /**
-   * 就地编辑提交：先截断该条及之后的历史，再以新内容重新提问。
-   * 返回 true 表示已成功发出；缺省时回滚按钮回退到二次确认弹窗。
-   */
   onEditMessageAndResend?: (messageIndex: number, text: string) => Promise<boolean>
   onRetryFromMessage: (messageIndex: number) => void
   onForkFromMessage: (messageIndex: number) => void
-  /** 终态错误旁「重试」：发送失败先重发原始消息，否则由 fallbackRetry 裁剪重生成。 */
   onRetryAfterError?: (errorMessage: MessageWithUsage, fallbackRetry: () => void) => void
-  /** 升级提示里「切换模型」内联链接（锚定模型选择菜单）。 */
   onSwitchModel?: (anchor?: HTMLElement) => void
-  /** 回合错误重试循环状态机（每聊天面板一个，随 agent 重建）。 */
   turnErrorTracker?: TurnErrorTracker
   onOpenLocalFilePath?: (path: string) => void
   onOpenFilePreview?: (relativePath: string) => void
-  /** 轮级文件撤销（artifact 卡片头部按钮，传该轮全部 turnId）；readOnly 场景由调用方不传以隐藏。 */
   onRollbackTurn?: (turnIds: string[]) => void
-  /** 已撤销的轮（轮键 = turnIds join('|') 集合，撤销后对应轮按钮置灰为「已撤销」）。 */
   rolledBackTurns?: ReadonlySet<string>
-  /** 产物卡提取源（含 toolResult 全量消息）；缺省回退 getMessages()——窗口化时调用方应传全量。 */
   getArtifactMessages?: () => MessageWithUsage[]
-  /** 审查单文件改动：打开工作区 Review 面板并直达该文件的 diff。 */
   onReviewFileChanges?: (relativePath: string) => void
-  /** 在系统文件管理器中显示文件所在目录。 */
   onRevealFile?: (relativePath: string) => void
   disableFork: boolean
   allowRollback?: boolean
@@ -235,7 +190,6 @@ export type MessageDecorationDeps = {
   readOnly?: boolean
   rollbackConfirmTitle?: string
   rollbackConfirmDescription?: string
-  /** 同一装饰 pass 内已枚举好的消息行（省去重复全表扫描）。 */
   messageRows?: HTMLElement[]
 }
 
@@ -243,11 +197,6 @@ function getPrimaryMessageElements(panel: HTMLElement) {
   return readMessageRows(panel)
 }
 
-/**
- * 行级装饰短路标记（dataset）：值 = 该行全部装饰输入的指纹。指纹未变则整行
- * 跳过，省去每行 5-10 次 DOM 查询与重复装饰（流式期每 rAF 全量扫描的主要成本）。
- * 指纹在装饰前写入：中途异常时下一周期仍会重试整行装饰。
- */
 const DECORATED_KEY_FLAG = 'quickforgeDecoratedKey'
 
 /**
@@ -299,20 +248,10 @@ function contentFingerprint(content: unknown): string {
   }).join(',')}`
 }
 
-/**
- * 每面板的装饰代数：getMessages() 数组引用（或窗口偏移）变化即递增。数组
- * 引用稳定 ⇔ React 表面未重渲染消息列表（R1 F1a），行 DOM 不变；引用变化
- * 时全行重算，覆盖 React 重建行子树的场景。行内原地变更（details/metadata）
- * 由 {@link messageDecorationFingerprint} 单独覆盖。
- */
 type DecorationPanelGate = { messages: unknown; offset: number; generation: number }
 const decorationPanelGates = new WeakMap<HTMLElement, DecorationPanelGate>()
 
 function getStreamingAssistantMessage(panel: HTMLElement) {
-  // The streaming partial renders as the message list's last row (it commits
-  // in place at `message_end`), so locate it by the `isStreaming` flag
-  // `AssistantMessage` mirrors onto its root node — not by the streaming
-  // cursor container, which no longer owns the message.
   const messageList = getPrimaryMessageList(panel)
   const assistants = messageList?.querySelectorAll<HTMLElement>(':scope > .qf-assistant-message')
   if (!assistants) return null
@@ -323,7 +262,6 @@ function getStreamingAssistantMessage(panel: HTMLElement) {
   return null
 }
 
-/** 消息流 slash chip 标记（存在即说明此前装饰过；dataset 携带被剥掉的前缀文本）。 */
 const SLASH_CHIP_ELEMENT_FLAG = 'data-quickforge-slash-chip-el'
 
 /** 深度优先查找首个非空文本节点（markdown-block 首个 p 内的正文起点）。 */
@@ -353,7 +291,6 @@ function decorateUserSlashInvocationChip(element: HTMLElement, message: Paramete
   const container = element.querySelector<HTMLElement>('.user-message-container')
   if (!container) return
 
-  // 1) 还原上一次装饰（若存在）。
   for (const chip of Array.from(container.querySelectorAll<HTMLElement>(`[${SLASH_CHIP_ELEMENT_FLAG}]`))) {
     const prefix = chip.dataset.quickforgeSlashChipPrefix ?? ''
     const sibling = chip.nextSibling
@@ -363,10 +300,8 @@ function decorateUserSlashInvocationChip(element: HTMLElement, message: Paramete
     else if (prefix && parent) parent.insertBefore(document.createTextNode(prefix), sibling ?? null)
   }
 
-  // 2) 消息原文不匹配 slash 调用前缀 → 仅还原，不装饰。
   if (!parseSlashInvocationPrefix(draftTextFromUserMessage(message))) return
 
-  // 3) 在首文本节点上应用（DOM 与原文不一致时放弃，保持原文显示）。
   const node = findFirstContentTextNode(container)
   if (!node?.parentElement) return
   const plan = planSlashChipText(node.textContent ?? '')
@@ -394,8 +329,6 @@ function contextReferencesFromMessage(message: MessageWithUsage): FileContextRef
   )).slice(0, 8)
 }
 
-// attachment-tile 宿主标记：path = 当前附件完整路径（点击时读取，路径变化无需重绑），
-// bound = 点击监听已安装（每 tile 只绑一次）。
 const TEXT_ATTACHMENT_TILE_PATH_FLAG = 'quickforgeTextAttachmentPath'
 const TEXT_ATTACHMENT_TILE_BOUND_FLAG = 'quickforgeTextAttachmentBound'
 
@@ -485,8 +418,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
   } = deps
 
   const messagesSnapshot = getMessages()
-  // 后台命令回调行同样占一行（`.qf-user-message`）且是过程折叠的轮次边界，必须留在
-  // 这里与 DOM 行一一配对；它不给动作，由下方 `backgroundCommandMessage` 提前返回。
   const displayEntries = messagesSnapshot
     .map((message, index) => ({ message, index: index + messageIndexOffset }))
     .filter(({ message }) => {
@@ -501,8 +432,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
 
   const lastUserDisplayIndex = (() => {
     for (let i = displayEntries.length - 1; i >= 0; i--) {
-      // 后台命令回调不是用户输入：它可以是本会话最后一条非 assistant 消息，但
-      // 「最后一条用户消息」不能落到它头上（重试/回滚会指错轮）。
       if (isBackgroundCommandMessage(displayEntries[i].message)) continue
       if (displayEntries[i].message.role !== 'assistant') return i
     }
@@ -510,9 +439,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
   })()
   const lastUserEntry = lastUserDisplayIndex >= 0 ? displayEntries[lastUserDisplayIndex] : undefined
 
-  // 用户主动停止的回合（尾部 assistant stopReason='aborted'）不提供重试入口：
-  // 停止是用户意图而非失败；服务端对用户停止也不再合成 "Request was aborted"
-  // 错误消息。回滚不受影响。
   const trailingTurnAborted = (() => {
     const last = displayEntries[displayEntries.length - 1]?.message
     return last?.role === 'assistant' && (last as { stopReason?: unknown }).stopReason === 'aborted'
@@ -521,12 +447,9 @@ export function decorateMessages(deps: MessageDecorationDeps) {
   const messageElements = messageRows ?? getPrimaryMessageElements(panel)
   const lastUserElement = lastUserDisplayIndex >= 0 ? messageElements[lastUserDisplayIndex] : undefined
   const streaming = isStreaming()
-  // 就地编辑期间不隐藏用户输入：流式开始或切到只读时直接收起编辑器，
-  // 避免按钮被禁用后仍停留在不可提交的编辑态。
   if (hasInlineMessageEditor(panel) && (streaming || readOnly || historyActionsDisabled)) {
     closeInlineMessageEditors(panel)
   }
-  // 回合错误重试循环状态：尾部终态错误每周期观察一次（计数 / 重试中 / 升级态）。
   const trailingMessage = displayEntries[displayEntries.length - 1]?.message
   const hasTerminalError = Boolean(trailingMessage && isErrorMessage(trailingMessage))
   const turnErrorView = turnErrorTracker
@@ -534,7 +457,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     : { retrying: false, escalated: false, retryCount: 0 }
   const assistantActionIndexes = assistantActionDisplayIndexes(displayEntries.map(({ message }) => message), streaming)
 
-  // 行级短路的会话级输入（decorate 入参中影响行装饰的全部布尔位 + 重试循环状态）。
   const rowFlagsKey = [
     streaming ? 1 : 0,
     trailingTurnAborted ? 1 : 0,
@@ -600,15 +522,10 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     const entry = displayEntries[displayIndex]
     const rawMessage = entry?.message ?? (element as HTMLElement & { message?: unknown }).message
     const internalGoalMessage = syncGoalInternalMessage(element, rawMessage)
-    // 压缩摘要不是用户输入：不加编辑/回滚/重试/输入折叠/上下文 chip，只保留 pill 自带的展开与复制。
     const compactionMessage = isCompactionMessage(rawMessage)
-    // 心跳唤醒同样不是用户输入：不给编辑/回滚/重试，这一行只自带展开。
     const botHeartbeatMessage = isBotHeartbeatMessage(rawMessage)
-    // 后台命令回调是服务端写进来的内部轮次：同样只当轮次边界与下标锚点，不给动作。
     const backgroundCommandMessage = isBackgroundCommandMessage(rawMessage)
     if (!entry) return
-    // 就地编辑中的行保持原样：不要重建动作行或重写 dataset key，
-    // 否则用户正在输入的编辑框会被装饰层冲掉。
     if (element.dataset[EDITING_ATTR] === 'true') return
     // 这一行此刻的全量索引 / 消息：动作回调进入时才求值，绝不在闭包里冻结。
     const liveIndex = () => rowMessageIndex(element, entry.index)
@@ -629,13 +546,8 @@ export function decorateMessages(deps: MessageDecorationDeps) {
       rowFlagsKey,
       messageDecorationFingerprint(entry.message),
     ].join('|')
-    // 行级短路：消息指纹与会话级交互状态都未变（且消息数组代数稳定 ⇔ React
-    // 表面未重建行）则整行跳过。跳过仅作用于行内装饰；artifact 卡 / process
-    // 折叠 / goal 分隔线等行外同步照常执行。
     if (element.dataset[DECORATED_KEY_FLAG] === decorationKey) return
     element.dataset[DECORATED_KEY_FLAG] = decorationKey
-    // Keep the user-message host as a process-turn boundary and index anchor.
-    // Its divider is synced below even when there is no assistant in this run.
     if (internalGoalMessage || compactionMessage || botHeartbeatMessage || backgroundCommandMessage) {
       element.querySelector('.quickforge-message-actions')?.remove()
       return
@@ -644,10 +556,8 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     element.classList.add('group', 'relative')
     element.classList.toggle('quickforge-assistant-message', entry.message.role === 'assistant')
     element.classList.toggle('quickforge-user-message', entry.message.role !== 'assistant')
-    // 纯文本用户消息的长内容定高收起（user-with-attachments 的附件区不参与）。
     if (entry.message.role === 'user') {
       decorateUserMessageInputClamp(element, inputClampLabels)
-      // 用户消息 slash 前缀 chip 装饰（/skill、/agent 调用；幂等，可重复调用）。
       decorateUserSlashInvocationChip(element, entry.message as Parameters<typeof draftTextFromUserMessage>[0])
     }
     if (entry.message.role === 'user' || entry.message.role === 'user-with-attachments') {
@@ -662,7 +572,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
       const existingTime = actionsContainer.querySelector<HTMLElement>('.quickforge-message-time')
       if (messageTimeValue > 0) {
         if (existingTime) {
-          // formatMessageTime 是时间戳的纯函数：文本一致时跳过写回，避免重复布局失效。
           const expectedTime = formatMessageTime(messageTimeValue)
           if (existingTime.textContent !== expectedTime) existingTime.textContent = expectedTime
           return
@@ -676,13 +585,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
       }
     }
 
-    // Local file path links are rendered by the Markdown pass now (see
-    // surface/rehype-local-file-paths.ts + LocalFilePathLink), so the decoration
-    // no longer walks the message body for them.
-
-    // 终态错误（会话最后一条消息是错误）：一行式错误行就地挂「重试 / 详情 / 升级
-    // 提示」；历史错误只改写呈现（icon + 一句话）。重试统一语义：发送失败先重发
-    // 原始消息，否则裁剪重生成（等价上方用户消息 hover 行的 ↻）。
     const isTerminalErrorEntry = displayIndex === displayEntries.length - 1 && isErrorMessage(entry.message)
     const showErrorRetryAction = isTerminalErrorEntry
       && Boolean(onRetryAfterError)
@@ -741,7 +643,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
 
       if (isStreaming()) removeRollbackConfirmPopover(panel)
 
-      // Manage retry button visibility: only show on the last user message
       const existingRetry = existingActions.querySelector<HTMLButtonElement>('button[data-quickforge-action="retry"]')
       if (existingRetry && !isLastUserRow) {
         existingRetry.remove()
@@ -822,10 +723,7 @@ export function decorateMessages(deps: MessageDecorationDeps) {
   syncAssistantArtifactCard({
     panel,
     displayEntries,
-    // 行循环不会增删消息行本身，直接复用周期开头捕获的行集合，
-    // 省去一次全列表 querySelectorAll。
     messageElements,
-    // 产物提取需要全量消息（窗口化时 getMessages 只返回可见窗口）。
     messages: getArtifactMessages?.() ?? getMessages(),
     streaming,
     onOpenFilePreview,

@@ -3,18 +3,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-/**
- * bot 会话读的是它自己工作区根上的 MEMORY.md。
- *
- * 写入侧 2026-11-16 01:22 修好了（`94d1823c`：`manage_global_memory` 落 bot 自己那份），
- * 但读侧一直是坏的：`readWorkspaceMemoryPrompt()` 返回**裸字符串**，而
- * `composeSystemPrompt()` 判 `instructions.globalMemory?.enabled`——字符串没有
- * `enabled`，于是整个 `<memory_policy>` + `<global_user_memory>` 段被跳过，
- * bot 写进自己的记忆、下一次醒来一个字也看不到。
- *
- * 这里用临时数据目录 + 临时工作区，绝不碰真实的 ~/.quickforge。
- */
-
 let tmpDir
 let previousDataDir
 
@@ -26,7 +14,6 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：先刷完关流，再删目录。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -60,7 +47,6 @@ describe('bot memory is readable by the session that owns it', () => {
     const { buildInstructionsPayload } = await import('../../server/project-config.mjs')
     const payload = await buildInstructionsPayload('bot-p')
 
-    // 形状必须和全局那份一致：渲染层判 `enabled`，裸字符串等于这段记忆谁也读不到。
     expect(payload.globalMemory).toMatchObject({ enabled: true })
     expect(payload.globalMemory.content).toContain('BOT-ONLY-7f3a')
 
@@ -82,7 +68,6 @@ describe('bot memory is readable by the session that owns it', () => {
     const { composeSystemPrompt } = await import('../../server/system-prompt.mjs')
     const prompt = composeSystemPrompt(payload)
 
-    // 还没写记忆的 bot 不该看到用户的全局记忆：它看到的必须是「自己家」的东西。
     expect(prompt).not.toContain('GL0BAL-USER-9c1')
     expect(payload.globalMemory).toMatchObject({ enabled: true, content: null })
     expect(prompt).toContain('<memory_policy>')
@@ -103,9 +88,6 @@ describe('bot memory is readable by the session that owns it', () => {
   })
 
   it('marks only the bot session with botIdentity, and the required skill makes the block render', async () => {
-    // 身份块「常驻 bot + 项目活派给子会话」原先只存在于心跳指令里：用户直接找 bot
-    // 聊项目问题时没有心跳，那一轮没有任何一句告诉它要派出去。标记由项目 kind 决定，
-    // 普通项目会话自己就在项目目录里，没有「派给子会话」这回事。
     const botWorkspace = path.join(tmpDir, 'bot-identity-ws')
     const userWorkspace = path.join(tmpDir, 'user-identity-ws')
     await mkdir(botWorkspace, { recursive: true })
@@ -122,10 +104,6 @@ describe('bot memory is readable by the session that owns it', () => {
     expect(botPayload.botIdentity).toBe(true)
     expect(userPayload.botIdentity).toBe(false)
 
-    // quickforge-api 现在是强制启用的：配置里没勾它，bot 会话的技能清单里也有它
-    // （见 skills.mjs 的 requiredGlobalSkillNames）。所以「bot 标记为真就一定渲染出身份块」——
-    // 心跳固定头里那句「用 quickforge-api 派给子会话」终于不会指向一个不存在的技能。
-    // 渲染层「没有 skill 就不渲染」那条分支由 system-prompt.test.mjs 直接构造 skills 覆盖。
     expect(botPayload.skills.map((skill) => skill.name)).toContain('quickforge-api')
     const { composeSystemPrompt } = await import('../../server/system-prompt.mjs')
     expect(composeSystemPrompt(botPayload)).toContain('<bot_identity>')

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-
 import {
   MAX_RETAINED_GOAL_DRAFTS,
   OPEN_GOAL_SUMMARY_EVENT,
@@ -78,7 +77,6 @@ describe('goal-ui pending lock', () => {
     const execute = vi.fn(() => gate.promise)
     const running = runGoalUiAction(SESSION, GOAL, 'pause', execute)
 
-    // Lock is already held in the same tick: no second request can start.
     expect(getGoalUiState(SESSION, GOAL).pending).toBe(true)
     await runGoalUiAction(SESSION, GOAL, 'pause', execute)
     expect(execute).toHaveBeenCalledTimes(1)
@@ -134,7 +132,6 @@ describe('goal-ui dirty guard', () => {
     expect(dirty).not.toBe(first)
     expect(dirty).toEqual({ pending: false, dirty: true, error: null, draft: null })
 
-    // Idempotent writes do not churn the snapshot identity.
     setGoalUiDirty(SESSION, GOAL, true)
     expect(getGoalUiState(SESSION, GOAL)).toBe(dirty)
   })
@@ -154,7 +151,6 @@ describe('goal-ui draft retention', () => {
     expect(getGoalUiState(SESSION, GOAL).dirty).toBe(true)
     expect(getGoalUiState(SESSION, GOAL).draft?.text).toBe('Ship the UI better')
 
-    // Reverting the text to the baseline clears dirty without dropping the draft.
     setGoalUiDraft(SESSION, GOAL, { objective: 'Ship the UI', text: '  Ship the UI  ', editing: true })
     expect(getGoalUiState(SESSION, GOAL).dirty).toBe(false)
     expect(getGoalUiState(SESSION, GOAL).draft).not.toBeNull()
@@ -165,15 +161,12 @@ describe('goal-ui draft retention', () => {
     setGoalUiDraft(SESSION, GOAL, { objective: 'A', text: 'A edited', editing: true })
     expect(getGoalUiState(SESSION, GOAL).dirty).toBe(true)
 
-    // Closing the panel releases the pin but must not unlock the goal or drop
-    // the text a remount needs to backfill.
     releaseGoalUi(SESSION, GOAL)
     const released = getGoalUiState(SESSION, GOAL)
     expect(released.draft).toEqual({ objective: 'A', text: 'A edited', editing: true })
     expect(released.dirty).toBe(true)
     expect(released.pending).toBe(false)
 
-    // The responsive remount re-pins the same key and still sees the draft.
     retainGoalUi(SESSION, GOAL)
     expect(getGoalUiState(SESSION, GOAL).draft?.text).toBe('A edited')
     releaseGoalUi(SESSION, GOAL)
@@ -187,8 +180,6 @@ describe('goal-ui draft retention', () => {
       releaseGoalUi(SESSION, goalId)
     }
 
-    // The oldest released draft is dropped (and its lock released); the newest
-    // is still there for its own remount.
     expect(getGoalUiState(SESSION, keys[0]).draft).toBeNull()
     expect(getGoalUiState(SESSION, keys[0]).dirty).toBe(false)
     expect(getGoalUiState(SESSION, keys[keys.length - 1]).draft?.text).toBe(`${keys[keys.length - 1]} draft`)
@@ -261,7 +252,6 @@ describe('goal-ui goal reconciliation', () => {
     expect(getGoalUiState(SESSION, GOAL).draft).toEqual({ objective: 'Old objective', text: 'Old objective edited', editing: true })
     expect(getGoalUiState(SESSION, GOAL).dirty).toBe(true)
 
-    // A missing goal (session not loaded / goal cleared) is never a cleanup.
     setGoalUiDraft(SESSION, GOAL, { objective: 'New objective', text: 'changed', editing: true })
     syncGoalUiState(SESSION, null)
     syncGoalUiState('', goalState())
@@ -282,13 +272,11 @@ describe('goal-ui failure and cleanup', () => {
   })
 
   it('maps a machine error code to localized copy and keeps unknown codes on the message', async () => {
-    // A known server code replaces the (English) message with localized copy.
     const coded = new Error('This chat already has an active goal.')
     ;(coded as Error & { code?: string }).code = 'GOAL_ACTIVE'
     await runGoalUiAction(SESSION, GOAL, 'confirm', async () => { throw coded })
     expect(getGoalUiState(SESSION, GOAL).error).toBe(t('goalErrorActive'))
 
-    // An unknown code falls back to the Error message, non-Errors to the generic key.
     const unknown = new Error('server offline')
     ;(unknown as Error & { code?: string }).code = 'GOAL_SOMETHING_NEW'
     await runGoalUiAction(SESSION, GOAL, 'confirm', async () => { throw unknown })
@@ -301,7 +289,6 @@ describe('goal-ui failure and cleanup', () => {
     retainGoalUi(SESSION, GOAL)
     await runGoalUiAction(SESSION, GOAL, 'confirm', async () => { throw new Error('server offline') })
 
-    // The panel is still open: the user must be able to read why it failed.
     expect(getGoalUiState(SESSION, GOAL).error).toBe('server offline')
     releaseGoalUi(SESSION, GOAL)
   })
@@ -313,8 +300,6 @@ describe('goal-ui failure and cleanup', () => {
     await runGoalUiAction(SESSION, GOAL, 'confirm', async () => { throw new Error('server offline') })
     expect(getGoalUiState(SESSION, GOAL).error).toBe('server offline')
 
-    // Last panel gone: nobody can see the failure any more, so the entry (and
-    // its error) is reclaimed instead of accumulating for the whole session.
     unsubscribe()
     releaseGoalUi(SESSION, GOAL)
     expect(getGoalUiState(SESSION, GOAL)).toBe(idle)
@@ -323,8 +308,6 @@ describe('goal-ui failure and cleanup', () => {
   it('never unlocks a real in-flight request on unmount, but clears draft and error', async () => {
     const gate = deferred()
     const running = runGoalUiAction(SESSION, GOAL, 'resume', () => gate.promise)
-    // A surface may flag a draft (or a refusal may be on screen) while a real
-    // request is still in flight; cleanup must not release the request lock.
     setGoalUiDirty(SESSION, GOAL, true)
 
     clearGoalUi(SESSION, GOAL)
@@ -332,7 +315,6 @@ describe('goal-ui failure and cleanup', () => {
 
     gate.resolve()
     await running
-    // The store is idle again, so a later surface starts from a clean slate.
     expect(getGoalUiState(SESSION, GOAL)).toEqual({ pending: false, dirty: false, error: null, draft: null })
   })
 
@@ -373,18 +355,15 @@ describe('goal-ui error kinds', () => {
     await runGoalUiAction(SESSION, GOAL, 'resume', execute)
     expect(getGoalUiState(SESSION, GOAL).error).toBe(t('goalUnsavedChanges'))
 
-    // A clean draft (editing, text equal to baseline) dismisses the refusal...
     setGoalUiDraft(SESSION, GOAL, { objective: 'A', text: 'A', editing: true })
     expect(getGoalUiState(SESSION, GOAL).error).toBeNull()
 
-    // ...and so does a low-level clean flag.
     setGoalUiDirty(SESSION, GOAL, true)
     await runGoalUiAction(SESSION, GOAL, 'resume', execute)
     expect(getGoalUiState(SESSION, GOAL).error).toBe(t('goalUnsavedChanges'))
     setGoalUiDirty(SESSION, GOAL, false)
     expect(getGoalUiState(SESSION, GOAL).error).toBeNull()
 
-    // A real HTTP/server error is not a refusal and must survive a clean draft.
     await runGoalUiAction(SESSION, GOAL, 'confirm', async () => { throw new Error('server offline') })
     expect(getGoalUiState(SESSION, GOAL).error).toBe('server offline')
     setGoalUiDirty(SESSION, GOAL, false)
@@ -416,7 +395,6 @@ describe('requestOpenGoalSummary', () => {
     requestOpenGoalSummary(SESSION, GOAL, 'edit')
     expect(dispatched.pop()?.detail).toEqual({ sessionId: SESSION, goalId: GOAL, view: 'edit' })
 
-    // Invalid identities are never turned into an event the shell would ignore.
     requestOpenGoalSummary('', GOAL)
     requestOpenGoalSummary(SESSION, '')
     expect(dispatched).toHaveLength(1)

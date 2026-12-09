@@ -1,15 +1,3 @@
-/**
- * 内嵌 AI 浏览器的导航策略。
- *
- * 内嵌浏览器是「Agent 手里的一台真浏览器」：它能带 cookie 访问任意站点，
- * 也能把本机服务暴露给一个被诱导的页面。因此这里的策略是**默认拒绝**：
- * 只允许公网 http(s)，本地/私网/链路本地/文件协议一律拒绝，并给出可读原因，
- * 让 Agent 能把失败原因转述给用户，而不是静默卡住。
- *
- * 策略有同一个 host 判定的两个入口：normalizeNavigableUrl 管「导航」（顶层去哪），
- * shouldBlockSubresource 管「页面内请求」（fetch/XHR/WebSocket/重定向）。
- */
-
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:'])
 
 const BLOCKED_HOSTNAMES = new Set([
@@ -20,7 +8,6 @@ const BLOCKED_HOSTNAMES = new Set([
   'metadata.google.internal',
 ])
 
-// [网络地址, 前缀长度]
 const PRIVATE_IPV4_RANGES = [
   [0x00000000, 8], // 0.0.0.0/8
   [0x0a000000, 8], // 10.0.0.0/8
@@ -35,7 +22,6 @@ const PRIVATE_IPV4_RANGES = [
 
 const PRIVATE_IPV6_PREFIXES = ['::1', '::', 'fe80:', 'fc', 'fd', 'ff']
 
-// 子资源判定里不携带 host、属于浏览器本地语义的 scheme：直接交给浏览器处理。
 const INTERNAL_SCHEMES = new Set([
   'data:',
   'blob:',
@@ -46,7 +32,6 @@ const INTERNAL_SCHEMES = new Set([
   'filesystem:',
 ])
 
-// 子资源里带 host、必须过同一份网段判定的 scheme。
 const SUBRESOURCE_HOST_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'ftp:'])
 
 export const BROWSER_SESSION_PARTITION = 'persist:quickforge-agent-browser'
@@ -78,7 +63,6 @@ function isPrivateIpv4(host) {
 function isPrivateIpv6(host) {
   const normalized = host.toLowerCase()
   if (!normalized.includes(':')) return false
-  // IPv4-mapped 地址（::ffff:127.0.0.1）按内嵌的 v4 判断，避免绕过 v4 网段规则。
   const mapped = normalized.match(/(\d{1,3}(?:\.\d{1,3}){3})$/)
   if (mapped && isPrivateIpv4(mapped[1])) return true
   return PRIVATE_IPV6_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith(prefix))
@@ -101,7 +85,6 @@ function normalizeHostname(hostname) {
  */
 function hostVerdict(hostname) {
   const host = normalizeHostname(hostname)
-  // `.localhost` 的任意子域在 Chromium 里同样解析到回环地址，必须按后缀拦。
   if (BLOCKED_HOSTNAMES.has(host) || host.endsWith('.localhost')) {
     return { blocked: true, message: `${NAVIGATION_DENIED_MESSAGE}: local host ${host} is not reachable from the agent browser` }
   }

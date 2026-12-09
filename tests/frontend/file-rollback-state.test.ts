@@ -72,7 +72,6 @@ describe('turn rollback controller', () => {
     expect(states.at(-1)).toMatchObject({ phase: 'completed', result: turnCompleted })
     expect(turnRollbackCounts(states.at(-1)!.result)).toEqual({ restored: 1, removed: 1 })
     expect(success).toHaveBeenCalledTimes(1)
-    // 完成后不可再次执行。
     await controller.confirm()
     expect(client.rollbackTurn).toHaveBeenCalledTimes(1)
   })
@@ -88,9 +87,7 @@ describe('turn rollback controller', () => {
     await controller.preview()
     await controller.confirm()
     expect(states.at(-1)).toMatchObject({ phase: 'partial', result: partial })
-    // partial 也算该轮已撤销（completed/partial 均回调 onCompleted）。
     expect(success).toHaveBeenCalledTimes(1)
-    // 但旧 revision 已消费：重新检查拿到新预览前不可再次执行。
     await controller.confirm()
     expect(client.rollbackTurn).toHaveBeenCalledTimes(1)
     client.getTurnRollbackPreview.mockResolvedValue({ ...turnPreview, revision: 'tr2' })
@@ -107,7 +104,6 @@ describe('turn rollback controller', () => {
     await controller.confirm()
     expect(states.at(-1)).toMatchObject({ phase: 'conflict', preview: turnPreview })
     expect(success).not.toHaveBeenCalled()
-    // conflict 阶段禁止再次执行（旧列表仅供对照）。
     await controller.confirm()
     expect(client.rollbackTurn).toHaveBeenCalledTimes(1)
     client.getTurnRollbackPreview.mockResolvedValue({ ...turnPreview, revision: 'tr2' })

@@ -115,12 +115,8 @@ describe('goalPlanningToolBlockReason', () => {
     for (const policy of ['code-edit', 'docs-edit']) {
       expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { capabilityPolicy: policy } })).toContain('read-only subagents')
     }
-    // Unknown policy names are not trusted: the policy falls back to a
-    // tool-inferred one, so an empty spec still resolves read-only.
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { capabilityPolicy: 'not-a-policy' } })).toBeNull()
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { capabilityPolicy: 'not-a-policy', tools: ['write_file'] } })).toContain('read-only subagents')
-    // Without an explicit policy the spec defaults to readonly-research: the
-    // requested tool list alone cannot grant write access here.
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { tools: ['read_file'] } })).toBeNull()
     expect(goalPlanningToolBlockReason(session, 'run_subagent', { subagent: { tools: ['write_file'] } })).toBeNull()
     expect(goalPlanningToolBlockReason(session, 'run_subagent', {})).toBeNull()

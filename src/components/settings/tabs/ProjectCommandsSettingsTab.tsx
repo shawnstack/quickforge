@@ -13,11 +13,6 @@ type CommandSummary = {
 
 type CreateCommandResult = { ok: boolean; reason?: string; name?: string }
 
-/**
- * 错误态只存结构化信息、渲染侧现取译文（e71b6c38 在 ShareConversationDialog 确立的
- * 判别联合）：`t()` 键走 key（渲染时现取，切语言跟随），服务端/异常原文走 message
- * （原文恒定，直显）。
- */
 type ProjectCommandsError =
   | { kind: 'message'; text: string }
   | { kind: 'key'; key: 'requestFailed' | 'commandAlreadyExists' | 'invalidCommandName'; params?: Record<string, string | number> }
@@ -73,7 +68,6 @@ export function ProjectCommandsSettingsTab() {
   const [commands, setCommands] = useState<CommandSummary[]>([])
   const [loadingCommands, setLoadingCommands] = useState(false)
 
-  // 防抖保存与并发合并需要跨渲染读取最新 project / commandDir / saving，用 ref 镜像。
   const projectRef = useRef(project)
   const commandDirRef = useRef(commandDir)
   const savingRef = useRef(saving)
@@ -117,9 +111,6 @@ export function ProjectCommandsSettingsTab() {
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => {
-      // 防抖定时器的清理与卸载 flush 由下方卸载专用 effect 独占：React 卸载时按
-      // effect 声明顺序跑 cleanup，这里若先把 timer 清空，后面的 flush 会以为
-      // 没有待写值而提前返回，改动就静默丢了。
       cancelled = true
     }
      
@@ -175,12 +166,8 @@ export function ProjectCommandsSettingsTab() {
           return copy
         })
         const nextCommandDir = typeof nextProject.commandDir === 'string' ? nextProject.commandDir : dir
-        // A response must not overwrite edits made while the request was pending.
-        // 服务端会把首尾空白 trim 掉；本地保留用户原文，否则刚敲的换行会被回写吞掉，
-        // 光标弹回第一行末尾，接着粘第二条就糊成一行（这个字段是「一行一个目录」）。
         lastSavedCommandDirRef.current = dir
         if (commandDirRef.current === dir) {
-          // 只有服务端值不等于「原文 trim 一遍」时，才说明是别处改的，需要回写。
           if (nextCommandDir !== dir.trim()) {
             setCommandDir(nextCommandDir)
             commandDirRef.current = nextCommandDir
@@ -204,7 +191,6 @@ export function ProjectCommandsSettingsTab() {
     }
   }
 
-  // 卸载 = 800ms 防抖窗口的最后一次机会：只 clearTimeout 会让「填完立刻切走」静默丢改动。
   useEffect(() => () => {
     if (saveTimerRef.current === null) return
     window.clearTimeout(saveTimerRef.current)
@@ -214,7 +200,6 @@ export function ProjectCommandsSettingsTab() {
   }, [])
 
   const selectProject = (projectId: string) => {
-    // 先把上一个项目的待写值落盘：save() 读的是尚未更新的 projectRef/commandDirRef
     if (saveTimerRef.current !== null) {
       clearSaveTimer()
       void save()

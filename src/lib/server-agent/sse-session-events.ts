@@ -25,9 +25,6 @@ export function handleBackgroundCommands(core: ServerAgentCore, event: Record<st
     if (incoming.length >= core.state.messages.length) {
       core.state.messages = incoming
     } else {
-      // 本地已乐观追加了服务端尚未登记的消息（快照更短），整表替换会吞掉它们。
-      // 改为按 toolCallId 就地合并：后台命令退出帧的作用只是把对应
-      // toolResult 的 details 落成终态，不需要整表覆盖。
       const incomingByToolCall = new Map<string, AgentMessage>()
       for (const message of incoming) {
         if (message?.role !== 'toolResult') continue
@@ -53,9 +50,6 @@ export function handleBackgroundCommands(core: ServerAgentCore, event: Record<st
 }
 
 export function handleSessionLease(core: ServerAgentCore, event: Record<string, unknown>): boolean {
-  // Another client acquired/released the write lease. Adopting this frame
-  // is what flips a secondary tab into (or out of) read-only without
-  // polling: the holder's heartbeat never broadcasts, only hand-overs do.
   const leaseEvent = event as { lease?: { clientId?: string; expiresAt?: string } | null }
   core.sessionLeaseController.applyWireLease(leaseEvent.lease ?? null)
   return false

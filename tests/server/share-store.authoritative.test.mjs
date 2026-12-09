@@ -3,9 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Single authoritative path: every share-store read/write goes through the
-// share repository (SQLite). The historical JSON file path and its mirror queue
-// drain are gone, so no conversation-shares.json is ever written.
 describe('share-store authoritative lifecycle', () => {
   let tmpDir
   let previousDataDir
@@ -32,9 +29,6 @@ describe('share-store authoritative lifecycle', () => {
 
   afterEach(async () => {
     await databaseModule.closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -55,7 +49,6 @@ describe('share-store authoritative lifecycle', () => {
     expect(share.id).toMatch(/^qfs_/)
     expect(repository.get(share.id)).toMatchObject({ sessionId: 'session-a', permission: 'read' })
 
-    // A second create for the same session updates the same record (no dupes).
     const again = await shareStore.createConversationShare({
       sessionId: 'session-a',
       permission: 'read',
@@ -65,12 +58,9 @@ describe('share-store authoritative lifecycle', () => {
     expect(again.id).toBe(share.id)
     expect(repository.list({ sessionId: 'session-a' })).toHaveLength(1)
 
-    // Issue a token and verify through the repository-backed path.
     const firstToken = await shareStore.issueConversationShareToken(share.id)
     expect(shareStore.verifyShareToken(await shareStore.readConversationShare(share.id), firstToken.token)).toBe(true)
 
-    // A second active record for the same session is superseded (single
-    // transaction) by the next create, and its tokens are cleared.
     const legacy = {
       id: 'qfs_legacy_000000000000000001',
       sessionId: 'session-a',
@@ -103,11 +93,8 @@ describe('share-store authoritative lifecycle', () => {
     const superseded = repository.get(legacy.id)
     expect(superseded.supersededAt).toBeTruthy()
     expect(superseded.revokedAt).toBeTruthy()
-    // Password change invalidates previously issued tokens.
     expect(shareStore.verifyShareToken(repository.get(share.id), firstToken.token)).toBe(false)
 
-    // Re-share without a password keeps the existing password and newly issued
-    // tokens; inherited password fields are not a password change.
     const postPasswordToken = await shareStore.issueConversationShareToken(share.id)
     expect(shareStore.verifyShareToken(await shareStore.readConversationShare(share.id), postPasswordToken.token)).toBe(true)
     const authVersionBeforeReshare = repository.get(share.id).authVersion
@@ -121,7 +108,6 @@ describe('share-store authoritative lifecycle', () => {
     expect(repository.get(share.id).authVersion).toBe(authVersionBeforeReshare)
     expect(shareStore.verifyShareToken(await shareStore.readConversationShare(share.id), postPasswordToken.token)).toBe(true)
 
-    // list includes revoked-but-not-superseded shares and excludes superseded ones.
     await shareStore.revokeConversationShare(share.id)
     const revokedList = await shareStore.listConversationShares('session-a')
     expect(revokedList.map((item) => item.id)).toContain(share.id)

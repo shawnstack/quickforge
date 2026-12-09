@@ -96,8 +96,6 @@ export class HttpStorageBackend implements StorageBackend {
       throw new Error(payload?.error || `Local storage request failed: ${response.status}`)
     }
 
-    // 2xx 但 body 非法 JSON 属协议违规：显式抛错，避免调用方在 null 载荷上
-    // 读 payload.value 时得到难定位的裸 TypeError。
     if (payload === null) {
       throw new Error(`Local storage response was not valid JSON: ${path} (status ${response.status})`)
     }
@@ -111,8 +109,6 @@ export class HttpStorageBackend implements StorageBackend {
     if (override?.get) return override.get<T>(key)
     this.assertStoreAccess(storeName)
     if (storeName === 'provider-keys') {
-      // 发送消息关键路径：缓存命中零 HTTP（null=已确认无 key，服务端 miss 语义
-      // 为 200 { value: null }）；未命中经 in-flight 去重后回填
       const cached = getCachedProviderKey(key)
       if (cached !== undefined) return cached as T | null
       const value = await resolveProviderKeyThroughCache(key, async () => {
@@ -131,14 +127,10 @@ export class HttpStorageBackend implements StorageBackend {
       method: 'PUT',
       body: JSON.stringify({ value }),
     })
-    // provider keys 写通内存缓存 + 跨标签失效广播（HttpStorageBackend 实例可被
-    // 重建，缓存放模块级，见 provider-keys-cache.ts）
     if (storeName === 'provider-keys') {
       rememberCachedProviderKey(key, value as string)
       broadcastProviderKeysChanged()
     }
-    // 启动设置快照写通（fire-and-forget）：undefined/null 归一为 null，与
-    // GET 的读取语义一致；非 settings store / 白名单外键由缓存模块过滤。
     void updateAppSettingSnapshotFromStorageSet(storeName, key, value ?? null).catch(() => {
       // 快照写通 best-effort，绝不影响 set 的返回语义与错误处理
     })
@@ -218,8 +210,6 @@ export class HttpStorageBackend implements StorageBackend {
     if (override?.has) return override.has(key)
     this.assertStoreAccess(storeName)
     if (storeName === 'provider-keys') {
-      // 仅缓存命中时短路（null=已确认无 key）；未命中走 HTTP 且不回填——
-      // has 无法区分具体值，错误缓存会让后续 get 拿到错误结果
       const cached = getCachedProviderKey(key)
       if (cached !== undefined) return cached !== null
     }
@@ -237,12 +227,6 @@ export class HttpStorageBackend implements StorageBackend {
       if (!this.storeOverrides[storeName]) this.assertStoreAccess(storeName)
     }
 
-    // Sessions are committed as a single server-side batch when the transaction
-    // only touches sessions/sessions-metadata (and none of the stores is
-    // overridden locally), so SessionsStore.save()/delete() never issue two
-    // independent commits. Any other store keeps the legacy per-operation path,
-    // which delegates to this.get/set/delete — provider-keys 内存缓存（读穿/
-    // 写穿/广播）因此在 legacy 路径自动继承。
     const sessionStores = new Set(['sessions', 'sessions-metadata'])
     const batchable = storeNames.length > 0
       && storeNames.every((storeName) => sessionStores.has(storeName))

@@ -146,8 +146,6 @@ describe('runtime diagnostics', () => {
     const diagnostics = await loadDiagnostics()
 
     diagnostics.beginHttpRequest({ method: 'POST', path: '/api/agent/chat' })
-    // Sleep well past the asserted floor: wall-clock truncation and timer
-    // jitter on loaded CI runners can shave 1-2ms off a 5ms sleep.
     await sleep(20)
 
     const snapshot = diagnostics.getRuntimeDiagnosticsSnapshot()
@@ -227,7 +225,6 @@ describe('runtime diagnostics', () => {
       const handle = diagnostics.beginHttpRequest({ method: 'GET', path: `/api/thing/route-${i}` })
       diagnostics.endHttpRequest(handle, { status: 200 })
     }
-    // Beyond the cap: these would dominate the totalMs ordering if tracked.
     for (let i = 200; i < 205; i += 1) {
       const handle = diagnostics.beginHttpRequest({ method: 'GET', path: `/api/thing/route-${i}` })
       await sleep(5)
@@ -254,8 +251,6 @@ describe('runtime diagnostics', () => {
   })
 
   it('samples event loop lag, warns once per throttle window and stops cleanly', async () => {
-    // Threshold 0 makes the warn path deterministic: every sampling window
-    // exceeds it, and the 30s throttle must still emit a single warning.
     const diagnostics = await loadDiagnostics({
       QUICKFORGE_DIAGNOSTICS_INTERVAL_MS: '50',
       QUICKFORGE_DIAGNOSTICS_LAG_WARN_MS: '0',

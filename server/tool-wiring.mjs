@@ -1,10 +1,3 @@
-/**
- * Tool definition wrapping and execution wiring.
- *
- * Wraps raw tool definitions with execution handlers that inject
- * timing metadata, permission checks, and context.
- */
-
 import { toolHandlers } from './tools/index.mjs'
 import { callMcpTool } from './mcp/registry.mjs'
 import { callPluginTool } from './plugins/registry.mjs'

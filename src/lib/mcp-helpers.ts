@@ -97,7 +97,6 @@ export function jsonToDraft(text: string): McpServerFormData {
     serverName = name
     if (isRecord(config)) serverConfig = config
   } else {
-    // Treat the object itself as a single server config
     serverConfig = payload
   }
   if (!serverConfig) throw new Error(t('mcpInvalidConfigJson'))

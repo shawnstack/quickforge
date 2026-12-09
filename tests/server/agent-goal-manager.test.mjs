@@ -115,9 +115,6 @@ describe('goal mode through the agent manager', () => {
     configureSessionStateService({ repository: null })
     const { closeSqliteStorage } = await import('../../server/sqlite/database.mjs')
     await closeSqliteStorage()
-    // 这个文件日志量很大，而 logger 的 5s 刷盘定时器还指向本次临时目录：rm 期间
-    // 触发就会把 data/logs 重新建出来（Windows 上 ENOTEMPTY）。先刷完并关流，
-    // 再让 rm 用重试窗口吃掉杀软/句柄释放的延迟。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -172,9 +169,6 @@ describe('goal mode through the agent manager', () => {
   it('runs /goal read-only planning and stops at awaiting_confirmation', async () => {
     const sessionId = 'goal-manager-plan'
     const session = await createSession(sessionId)
-    // Keep the first planning run open so the assertions below observe the
-    // planning state deterministically (the bounded retry loop is covered by
-    // the continuation test).
     session.agent.autoEnd = false
     let commandDuringRun = null
     session.agent.onPrompt = () => {
@@ -187,7 +181,6 @@ describe('goal mode through the agent manager', () => {
       expect(agentManager.getSessionState(sessionId).goal).toMatchObject({ status: 'planning' })
       expect(agentManager.getSessionStatus(sessionId).goal).toMatchObject({ status: 'planning' })
       expect(toolByName(session, 'goal_report')).toBeDefined()
-      // Planning ran with the /plan read-only whitelist.
       await vi.waitFor(() => expect(commandDuringRun).not.toBeNull())
       expect(commandDuringRun).toEqual({
         name: 'plan',
@@ -205,7 +198,6 @@ describe('goal mode through the agent manager', () => {
       expect(agentManager.getSessionState(sessionId).goal.status).toBe('awaiting_confirmation')
       expect(repository.findBySessionId(sessionId).state.goal.status).toBe('awaiting_confirmation')
 
-      // Normal persisted planning automatically starts bounded execution.
       session.agent.autoEnd = true
       await session.agent.emit({ type: 'agent_end', messages: [] })
       await vi.waitFor(() => expect(session.goal.status).toBe('paused'))
@@ -223,10 +215,6 @@ describe('goal mode through the agent manager', () => {
       await agentManager.runPrompt(sessionId, '/goal Ship goal mode')
       await toolByName(session, 'goal_report').execute('call-plan', PLAN)
 
-      // Execution starts automatically after the planning settlement.
-
-      // Two execution rounds run, each without progress, then the goal pauses
-      // instead of looping forever.
       await vi.waitFor(() => expect(session.goal.status).toBe('paused'), { timeout: 10_000 })
       expect(session.goal.blocker).toBe('no_progress')
       expect(session.goal.usage.iterations).toBe(2)
@@ -246,7 +234,6 @@ describe('goal mode through the agent manager', () => {
     const session = await createSession(sessionId)
     await agentManager.runPrompt(sessionId, '/goal Ship goal mode')
     await toolByName(session, 'goal_report').execute('call-plan', PLAN)
-    // Let the planning run settle before overriding the goal body.
     await vi.waitFor(() => expect(session.goalRun ?? null).toBeNull())
     session.goal = { ...session.goal, status: 'running', usage: { iterations: 3, activeDurationMs: 60_000 } }
     await agentManager.persistSessionState(session)
@@ -305,7 +292,6 @@ describe('goal mode through the agent manager', () => {
       })
       await expect(agentManager.continueSession(sessionId)).rejects.toMatchObject({ errorCode: 'GOAL_ACTIVE' })
       await expect(agentManager.rollbackSessionMessages(sessionId, 0)).rejects.toMatchObject({ errorCode: 'GOAL_ACTIVE' })
-      // The goal survived the rejected prompts (still owned by the card).
       expect(session.goal).not.toBeNull()
       expect(['planning', 'paused', 'blocked']).toContain(session.goal.status)
     } finally {
@@ -373,8 +359,6 @@ describe('goal mode through the agent manager', () => {
     session.agent.prompt = async () => { throw new Error('planning boom') }
     try {
       await agentManager.runPrompt(sessionId, '/goal Ship goal mode')
-      // The synthetic agent_end path (prompt rejection) must still persist and
-      // settle the run; repeated planning failures then pause the goal.
       await vi.waitFor(() => expect(session.goalRun ?? null).toBeNull(), { timeout: 10_000 })
       await vi.waitFor(() => expect(session.goal.status).toBe('paused'), { timeout: 10_000 })
       expect(['repeated_failures', 'planning_incomplete']).toContain(session.goal.blocker)
@@ -404,23 +388,13 @@ describe('goal mode through the agent manager', () => {
     const sessionId = 'goal-manager-complete-defer'
     const session = await createSession(sessionId)
     try {
-      // Settle the planning run, then keep the execution run open.
       session.agent.autoEnd = false
       await agentManager.runPrompt(sessionId, '/goal Ship goal mode')
       await toolByName(session, 'goal_report').execute('call-plan', PLAN)
       await session.agent.emit({ type: 'agent_end', messages: [] })
-      // Wait until the round is actually dispatched, not merely registered:
-      // beginGoalRun sets session.goalRun *before* startGoalRun awaits its
-      // runtime refresh and calls agent.prompt, so goalRun.kind alone can be
-      // observed a few awaits too early. Driving the settle inside that window
-      // leaves the round with no message of its own: markGoalIteration finds no
-      // anchor inside [messageStart, last], the durable iteration marker never
-      // reaches the transcript, and the late prompt lands as an unmarked last
-      // message (the read below then has nothing to read).
       await vi.waitFor(() => expect(session.agent.prompts).toHaveLength(2))
       await vi.waitFor(() => expect(session.goalRun?.kind).toBe('execution'))
 
-      // Real event path: the manager records the successful verification tool.
       await session.agent.emit({
         type: 'tool_execution_end',
         toolCallId: 'tool-1',
@@ -440,8 +414,6 @@ describe('goal mode through the agent manager', () => {
       await session.agent.emit({ type: 'agent_end', messages: [] })
       await vi.waitFor(() => expect(session.goal?.status).toBe('completed'))
       expect(session.goalRun).toBeNull()
-      // Name the regression instead of letting a missing marker surface as a
-      // TypeError on `.details`.
       const lastMessage = session.agent.state.messages.at(-1)
       expect(lastMessage?.details).toBeDefined()
       const marker = lastMessage.details.quickforgeGoalIteration
@@ -461,15 +433,11 @@ describe('goal mode through the agent manager', () => {
     const sessionId = 'goal-manager-shared'
     const session = await createSession(sessionId)
     try {
-      // Shared visitor: /goal is rejected before any goal state exists. The
-      // request-scoped model access overlay is recorded on the session, but it
-      // must stay request-scoped.
       await agentManager.runPrompt(sessionId, '/goal Ship goal mode', [], null, null, { source: 'shared' })
       expect(session.goal).toBeNull()
       expect(session.agent.prompts).toHaveLength(0)
       expect(session.modelAccessContext).toMatchObject({ source: 'shared' })
 
-      // Owner: the same session still creates (and can act on) a goal.
       await agentManager.runPrompt(sessionId, '/goal Ship goal mode')
       expect(session.goal).toMatchObject({ status: 'planning' })
       await toolByName(session, 'goal_report').execute('call-plan', PLAN)
@@ -491,9 +459,6 @@ describe('goal mode through the agent manager', () => {
       await toolByName(session, 'goal_report').execute('call-plan', PLAN)
       await vi.waitFor(() => expect(session.goal.status).toBe('paused'), { timeout: 10_000 })
 
-      // Each execution round ran with its own goal command state: a finished
-      // run's cleanup never wiped the next round even though persistence
-      // resolved immediately.
       const executionRounds = observed.filter((entry) => String(entry.content).includes('继续执行目标'))
       expect(executionRounds.length).toBeGreaterThanOrEqual(2)
       for (const entry of executionRounds) {
@@ -517,13 +482,10 @@ describe('goal mode through the agent manager', () => {
       expect(session.goal.status).toBe('awaiting_confirmation')
       expect(session.agent.prompts).toHaveLength(1)
 
-      // The planning settlement schedules the first execution round.
       session.agent.autoEnd = true
       await session.agent.emit({ type: 'agent_end', messages: [] })
       await window.windowOpened
 
-      // Inside the window the round is registered and owns the command state, but
-      // nothing has reached the agent yet.
       const run = session.goalRun
       expect(run?.kind).toBe('execution')
       expect(session.activeCommandToken).toBe(run)
@@ -534,8 +496,6 @@ describe('goal mode through the agent manager', () => {
       expect(session.goalRun).toBeNull()
 
       window.open()
-      // The round must be torn down (command state + turn released) without ever
-      // being dispatched.
       await vi.waitFor(() => expect(session.activeCommandToken).toBeNull())
       expect(session.agent.prompts).toHaveLength(1)
       expect(session.goalRun).toBeNull()
@@ -562,18 +522,12 @@ describe('goal mode through the agent manager', () => {
       expect(run?.kind).toBe('execution')
       expect(session.agent.prompts).toHaveLength(1)
 
-      // Real Stop path: POST /api/agents/<id>/abort -> abortRun -> notifyGoalAbort.
-      // It records the abort intent and moves the goal to `pausing` while this
-      // round stays registered but undispatched, so the run must be settled here:
-      // no agent_end will ever arrive to settle it.
       await agentManager.abortRun(sessionId)
       expect(session.goal.status).toBe('pausing')
       expect(session.goalRun).toBe(run)
 
       window.open()
       await vi.waitFor(() => expect(session.goalRun).toBeNull(), { timeout: 5_000 })
-      // The stopped round is never dispatched, and the goal settles truthfully
-      // instead of sticking at `pausing` with a live run nobody can finish.
       expect(session.agent.prompts).toHaveLength(1)
       expect(session.goal.status).toBe('paused')
       expect(session.goal.blocker).toBe('user_aborted')

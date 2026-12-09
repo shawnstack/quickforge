@@ -96,10 +96,6 @@ function needsShell(command) {
 function run(command, args, options = {}) {
   const cwd = options.cwd || root
   console.log(`\n$ ${commandText(command, args)}`)
-  // shell 只对 .cmd/.bat 开：npm 在 Windows 是批处理，Node 自 20.12 起对不带 shell 的 .cmd
-  // 直接抛 EINVAL（CVE-2024-27980 的加固）；反过来对 node.exe 这种带空格的完整路径开 shell，
-  // 参数会被裸拼进命令行，`"C:\Program Files\nodejs\node.exe"` 切成 `C:\Program` 就报
-  // 「不是内部或外部命令」（DEP0190 说的正是这件事）。两边都踩过，所以按命令后缀判。
   const result = spawnSync(command, args, { cwd, stdio: 'inherit', shell: needsShell(command) })
   if (result.error) throw result.error
   if (result.status !== 0) {
@@ -362,8 +358,6 @@ function main() {
   printSummary(version, branch)
 }
 
-// 直接 node 运行本文件才执行主流程：require.main 一道闸之外，再核对「进程入口就是本文件」，
-// 防止测试运行器（vitest/vite-node）包装加载时误触发发版动作；被 import 时只导出纯函数。
 const invokedAsScript =
   require.main === module && path.resolve(process.argv[1] || '') === __filename
 

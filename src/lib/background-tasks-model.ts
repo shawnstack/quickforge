@@ -1,12 +1,3 @@
-/**
- * 后台任务统一视图模型。
- *
- * 数据来源：running 任务来自 backgroundCommands 快照（客户端内存中正在运行的后台
- * 命令），finished 任务派生自会话 toolResult 消息（details.running === false 即终态，
- * 携带 code / aborted / timedOut / durationMs 等信息）。两者客户端都已持有，因此不需要
- * 服务端新增「后台任务列表」接口；同一 taskId 两边都存在时，以消息里的终态为准。
- */
-
 export type BackgroundTaskStatus = 'running' | 'completed' | 'failed' | 'timed_out' | 'aborted'
 
 export type BackgroundTaskView = {
@@ -87,7 +78,6 @@ function finishedTaskFromMessage(
     readString(details, 'description') ??
     ''
 
-  // toolCallId 优先取 details，其次回退到消息顶层字段（旧消息只带顶层）。
   const messageToolCallId = readString(message, 'toolCallId') ?? ''
 
   return {
@@ -173,7 +163,6 @@ export function buildBackgroundTasks(input: {
     })
   }
 
-  // 消息里的终态是权威来源：后写入覆盖 running 快照。
   for (const message of input.messages) {
     const finished = finishedTaskFromMessage(message, input.sessionId)
     if (!finished) continue

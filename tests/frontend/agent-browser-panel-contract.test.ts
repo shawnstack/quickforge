@@ -32,14 +32,12 @@ describe('agent browser panel contract', () => {
   it('renders inside the inspector as a programmatic tab only', () => {
     expect(inspector).toContain('<AgentBrowserPanel />')
     expect(inspector).toContain("request.kind === 'agent-browser'")
-    // 「+」菜单不新增入口：既有 tab 列表与交互保持不变。
     expect(panelTabs).not.toContain("kind: 'agent-browser'")
     expect(tabModel).toContain("tab.kind === 'agent-browser'")
     expect(tabModel).toContain("| 'agent-browser'")
   })
 
   it('opens itself when the agent starts driving the desktop browser', () => {
-    // agent-browser 自动切换已迁入 useAppEventBridges（App 装配层挂载 hook）。
     const bridges = read('src/hooks/useAppEventBridges.ts')
     expect(bridges).toContain("toolName.startsWith('mcp__desktop-browser__')")
     expect(bridges).toContain("kind: 'agent-browser'")

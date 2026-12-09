@@ -1,24 +1,5 @@
-/**
- * 会话消息日志（message log）：把「消息数组的变化」变成可对齐的帧语义。
- *
- * 设计前提（双端实时一致的地基）：
- *
- * 1. **单一真相**：会话内存里的 `agent.state.messages` 是权威数组，**下标即 seq**。
- *    所有对外投影都从这里出发，不再有「本地长度 == 服务端下标」的隐含假设。
- * 2. **`logVersion` 只随消息真的变化递增**（append / replace / truncate），与
- *    `stateVersion`（每个 SSE 事件都 +1，含 token delta）分离。前者回答「消息
- *    变了吗」，后者回答「帧新不新」，两者混用是此前多处对账误判的根源。
- * 3. **每个带消息的定稿帧都携带 `messagesAfter`**（本帧首条消息的绝对 seq），
- *    客户端据此把增量拼到自己的 `baseSeq` 上，而不是猜数组长度。
- * 4. **投递游标属于连接，不属于会话**。此前 `session.deliveredMessageCount` 是
- *    会话级单值，两个客户端共享同一个游标，后加入者会从别人的进度开始收增量，
- *    于是结构性漏消息——这是「双端内容不一致」的硬伤。
- */
-
-/** 单帧最多携带的尾部消息条数（与只读视图 / 快照缓存一致）。 */
 export const SESSION_TAIL_LIMIT = 200
 
-/** 会推进连接游标的定稿帧：消息体已定稿，可以安全地「跳过已投递前缀」。 */
 const FINAL_MESSAGE_FRAMES = new Set([
   'message_end',
   'agent_end',
@@ -113,7 +94,6 @@ export function projectSessionSnapshot(state, options = {}) {
     messagesSummary: { count: window.total, logVersion },
     logVersion,
   }
-  // goal 迭代标记按绝对 seq 标注（此前用窗口内下标，导致窗口态错位）。
   next.goalIterationMarkers = goalIterationMarkers(next.messages, window.messagesAfter)
   return next
 }
@@ -151,7 +131,6 @@ export function goalIterationMarkers(messages, baseSeq = 0) {
  */
 export function createConnectionProjector(options = {}) {
   const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : SESSION_TAIL_LIMIT
-  /** @type {Map<string, { logVersion: number, deliveredSeq: number }>} */
   const cursors = new Map()
 
   const readCursor = (sessionId) => cursors.get(sessionId) ?? null
@@ -193,15 +172,8 @@ export function createConnectionProjector(options = {}) {
       const current = readCursor(sessionId)
       const logVersion = Number.isInteger(event.logVersion) ? event.logVersion : (current?.logVersion ?? 0)
 
-      // 替换 / 回滚语义：旧前缀已经失效，游标不可信，必须以尾部窗口重建。
-      // 判据有两个：帧类型是 messages_replaced，或服务端总数比本连接已投递的
-      // 位置还少（说明被截断）。漏了这条，回滚后客户端会把「已投递到 5」当成
-      // 仍然成立，于是永远不重发前 2 条。
       const replaced = event.type === 'messages_replaced' || (current ? total < current.deliveredSeq : false)
-      // 无游标 = 该连接还没见过这条会话的历史：只给尾部窗口。
       const delivered = current ? Math.min(current.deliveredSeq, total) : floor
-      // 起点取「已投递位置」与「尾部窗口下界」的较大者：既跳过已见前缀，
-      // 又不让单帧超过窗口上限（超出部分客户端会通过 /messages 按需补齐）。
       const start = replaced ? floor : Math.min(total, Math.max(delivered, floor))
 
       cursors.set(sessionId, { logVersion, deliveredSeq: total })
@@ -214,7 +186,6 @@ export function createConnectionProjector(options = {}) {
       }
       if (replaced) next.messagesReplaced = true
       if (start >= total) {
-        // 没有新消息：不带消息体，避免重复传输。
         delete next.messages
         return next
       }

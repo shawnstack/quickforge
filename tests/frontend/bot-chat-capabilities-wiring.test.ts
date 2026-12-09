@@ -3,14 +3,6 @@ import { readAppSource } from './helpers/app-source'
 import { describe, expect, it } from 'vitest'
 import { BOT_CHAT_CAPABILITIES, QUICKFORGE_CHAT_CAPABILITIES } from '../../src/lib/chat-capabilities'
 
-/**
- * bot 的会话是它的长期记忆：fork 会复制出一份带着同样记忆和心跳指令的分身，
- * 回滚 / 重试会把历史剪短、让压缩指针悬空。这里锁住三处落点：
- *
- * - 能力矩阵：`BOT_CHAT_CAPABILITIES`（压缩必须留着）；
- * - 注入：`App.tsx` 在 bot 语境把它交给 `ChatPanelHost`，并同步给历史动作；
- * - 防御层：`useChatActions` 在真干活之前再判一次能力位。
- */
 const appSource = readAppSource()
 const chatActionsSource = readFileSync(new URL('../../src/hooks/useChatActions.ts', import.meta.url), 'utf8')
 

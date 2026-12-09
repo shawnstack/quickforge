@@ -13,7 +13,6 @@ export type ComposerDraftContext = {
 }
 
 type PersistedComposerCapabilitySelection = NonNullable<ComposerDraft['selectedCapabilities']>[number] & {
-  // Kept for drafts written before capability mentions moved out of the composer.
   mention?: string
 }
 

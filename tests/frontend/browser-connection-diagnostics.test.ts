@@ -13,8 +13,6 @@ import {
   type DiagnosticsResourceEntry,
 } from '../../src/lib/browser-connection-diagnostics'
 
-// --- Fakes -------------------------------------------------------------------
-
 type FakeObserver = {
   callback: (list: DiagnosticsObserverEntryList) => void
   observed: { type: 'resource'; buffered?: boolean }[]
@@ -76,21 +74,16 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-// --- 报告初始状态（必须保持在文件最前：其他用例启动采集后模块级状态会保留） --------
-
 describe('formatDiagnosticsReport before start', () => {
   it('未启动时给出启动提示', () => {
     expect(formatDiagnosticsReport()).toContain('采集：未启动')
   })
 })
 
-// --- isTrackedUrl ------------------------------------------------------------
-
 describe('isTrackedUrl', () => {
   it('同源或本机 hostname（不同端口）都命中', () => {
     expect(isTrackedUrl('/api/health', 'http://localhost:5176/')).toBe(true)
     expect(isTrackedUrl('http://localhost:5176/api/health', 'http://localhost:5176/')).toBe(true)
-    // dev 下前端 :5176 与 API :32176 不同端口，按 hostname 判定
     expect(isTrackedUrl('http://localhost:32176/api/agents')).toBe(true)
     expect(isTrackedUrl('http://127.0.0.1:32176/api/agents')).toBe(true)
     expect(isTrackedUrl('http://[::1]:32176/api/agents')).toBe(true)
@@ -105,8 +98,6 @@ describe('isTrackedUrl', () => {
     expect(isTrackedUrl('/api/health')).toBe(false)
   })
 })
-
-// --- startBrowserConnectionDiagnostics ---------------------------------------
 
 describe('startBrowserConnectionDiagnostics', () => {
   it('采集 resource 条目并在排队超阈值时告警，同 path 30s 内只告警一次', () => {
@@ -127,7 +118,6 @@ describe('startBrowserConnectionDiagnostics', () => {
     expect(observer.observers).toHaveLength(1)
     expect(observer.observers[0].observed).toEqual([{ type: 'resource', buffered: true }])
 
-    // 未超阈值：不告警
     observer.emit([entry('http://localhost:5176/api/fast', 0, 100, 120)])
     expect(warnings).toHaveLength(0)
 
@@ -137,15 +127,12 @@ describe('startBrowserConnectionDiagnostics', () => {
     expect(String(warnings[0][0])).toContain('/api/slow')
     expect(String(warnings[0][0])).toContain('排队 900ms')
 
-    // 同一 path 在节流窗口内不再告警
     observer.emit([slow])
     expect(warnings).toHaveLength(1)
 
-    // 其他 path 不受该 path 的节流影响
     observer.emit([entry('http://localhost:5176/api/other', 0, 700, 800)])
     expect(warnings).toHaveLength(2)
 
-    // 超过节流窗口后同一 path 再次告警
     clock += DIAGNOSTICS_WARN_THROTTLE_MS
     observer.emit([slow])
     expect(warnings).toHaveLength(3)
@@ -195,13 +182,11 @@ describe('startBrowserConnectionDiagnostics', () => {
     expect(formatDiagnosticsReport()).toContain('in-flight: 0')
     expect(formatDiagnosticsReport()).toContain('activeLongLived: 1')
 
-    // 重复 start：复用会话，不重复包装 fetch、不重复注册 observer
     const secondSession = startDiagnostics({ performanceObserver: observer.factory })
     expect(secondSession).toBe(session)
     expect(globalThis.fetch).toBe(wrappedFetch)
     expect(observer.observers).toHaveLength(1)
 
-    // 响应体结束：常驻长连接释放
     closeStream?.()
     await flushMacrotask()
     expect(formatDiagnosticsReport()).toContain('activeLongLived: 0')
@@ -242,20 +227,16 @@ describe('startBrowserConnectionDiagnostics', () => {
     const Wrapped = globalThis.EventSource
     expect(Wrapped).not.toBe(FakeEventSource)
 
-    // SSE 不经过 window.fetch —— 这是「放开多窗口后连接池够不够」唯一能看到的数
     const stream = new Wrapped('/api/agents/events') as unknown as FakeEventSource
     expect(formatDiagnosticsReport()).toContain('activeLongLived: 1')
 
-    // readyState=CONNECTING 时的 error 是自动重连中，不能当成关闭
     stream.emit('error')
     expect(formatDiagnosticsReport()).toContain('activeLongLived: 1')
 
-    // 服务端关闭且不再重连（CLOSED）→ 释放
     stream.readyState = FakeEventSource.CLOSED
     stream.emit('error')
     expect(formatDiagnosticsReport()).toContain('activeLongLived: 0')
 
-    // 显式 close() → 释放，且只减一次（重复 close 不会把计数减成负数）
     const second = new Wrapped('/api/agents/events') as unknown as FakeEventSource
     expect(formatDiagnosticsReport()).toContain('activeLongLived: 1')
     second.close()
@@ -282,7 +263,6 @@ describe('startBrowserConnectionDiagnostics', () => {
 
   it('options.fetch 注入时包装注入实现，stop 后还原', async () => {
     const observer = createFakeObserver()
-    // 占位全局 fetch：afterEach 的 unstubAllGlobals 会把它恢复回真实实现
     vi.stubGlobal('fetch', vi.fn())
     const injected = vi.fn(async () => new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } }))
 
@@ -312,7 +292,6 @@ describe('startBrowserConnectionDiagnostics', () => {
     const observer = createFakeObserver()
     let clock = 0
     const pruneTimers: Array<() => void> = []
-    // reportTopLimit 放大到覆盖全部路径：「按路径 top N」的 N 即当前 byPath 条数
     const session = startDiagnostics({
       performanceObserver: observer.factory,
       fetch: null,
@@ -324,8 +303,6 @@ describe('startBrowserConnectionDiagnostics', () => {
       },
     })
 
-    // Paths are keyed by pathname and this app encodes the session id into it,
-    // so every opened session adds a few entries. Inject more than the limit.
     const hot = ['/api/agents/session-hot/state', '/api/agents/session-hot/messages']
     const cold = Array.from({ length: 205 }, (_, index) => `/api/agents/session-${index}/state`)
     const emit = (path: string) => observer.emit([entry(`http://localhost:5176${path}`, 0, 10, 20)])
@@ -344,14 +321,11 @@ describe('startBrowserConnectionDiagnostics', () => {
 
     expect(pathCount(formatDiagnosticsReport())).toBe(207)
 
-    // First prune: trimmed to the limit, and the hot paths survive.
     runPrune()
     let report = pathSection(formatDiagnosticsReport())
     expect(pathCount(report)).toBe(200)
     expect(report).toContain('/api/agents/session-hot/state 次数 5')
     expect(report).toContain('/api/agents/session-hot/messages 次数 5')
-    // Exactly the 7 least-requested paths go (count 1 everywhere, ties broken
-    // by path order so the result is deterministic); every other path stays.
     const evicted = [...cold].sort().slice(0, 7)
     expect(evicted).toEqual([
       '/api/agents/session-0/state',
@@ -367,7 +341,6 @@ describe('startBrowserConnectionDiagnostics', () => {
       expect(report).toContain(path)
     }
 
-    // New paths arrive, but the map stays at the limit instead of growing back.
     clock += 60_000
     for (let index = 205; index < 215; index += 1) emit(`/api/agents/session-${index}/state`)
     runPrune()
@@ -404,8 +377,6 @@ describe('startBrowserConnectionDiagnostics', () => {
     expect(() => session.stop()).not.toThrow()
   })
 })
-
-// --- Source contracts --------------------------------------------------------
 
 const mainSource = readFileSync(new URL('../../src/main.tsx', import.meta.url), 'utf8')
 

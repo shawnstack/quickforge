@@ -32,8 +32,6 @@ describe('authoritative scheduled runs backup and restore', () => {
     planFile = path.join(directory, 'restore-plan.json')
     storage = await initializeSqliteStorage({ databasePath: path.join(directory, 'quickforge.sqlite3') })
     repository = createScheduledTaskRunsRepository(storage)
-    // SQLite is the single authoritative runs store, so the fixture seeds the
-    // task metadata and its runs directly instead of running a JSON cutover.
     metadata = { 'task-a': { id: 'task-a', title: 'A' } }
     repository.upsert('task-a', run('old'), { source: 'runtime' })
   })

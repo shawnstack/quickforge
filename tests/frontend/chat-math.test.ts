@@ -6,14 +6,10 @@ import type { KatexOptions } from 'katex'
 import { KatexMath, clearKatexHtmlCache } from '../../src/components/chat/surface/KatexMath'
 import { MarkdownBlock, clearMarkdownElementCache } from '../../src/components/chat/surface/Markdown'
 
-// Deterministic t stub — assertions pin the i18n keys, not the locale.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
 
-// Count how often the markdown pipeline actually runs. `react-markdown`'s
-// default export is a plain function, so wrapping it measures parse work
-// directly instead of inferring it from output equality.
 const markdownRenderCalls: unknown[] = vi.hoisted(() => [] as unknown[])
 vi.mock('react-markdown', async (importOriginal) => {
   const actual = await importOriginal<{ default: (options: unknown) => unknown }>()
@@ -25,8 +21,6 @@ vi.mock('react-markdown', async (importOriginal) => {
   return { default: wrapped }
 })
 
-// katex passthrough with an injectable failure mode, so the KatexMath catch
-// branch can be exercised without breaking real rendering elsewhere.
 const katexStub = vi.hoisted(() => ({ fail: false }))
 vi.mock('katex', async (importOriginal) => {
   const actual = await importOriginal<typeof import('katex')>()
@@ -45,18 +39,12 @@ function renderMarkdown(content: string) {
   return renderToStaticMarkup(createElement(MarkdownBlock, { content }))
 }
 
-/**
- * 旧 `<markdown-block>` 渲染器的数学公式对齐护栏（迁移前基线：pi-web-ui
- * 的 marked 数学扩展，四种定界符 `$…$` / `$$…$$` / `\(…\)` / `\[…\]`）。
- * 断言以实际渲染输出为准。
- */
 describe('chat math parity with the legacy markdown-block renderer', () => {
   it('renders inline dollar math with KaTeX', () => {
     const markup = renderMarkdown('value $x^2$ here')
 
     expect(markup).toContain('class="katex"')
     expect(markup).not.toContain('katex-display')
-    // 行内公式仍留在段落里。
     expect(markup).toContain('<p>')
   })
 
@@ -64,9 +52,7 @@ describe('chat math parity with the legacy markdown-block renderer', () => {
     const markup = renderMarkdown('$$\\int_0^1 x\\,dx$$')
 
     expect(markup).toContain('katex-display')
-    // 容器带 quickforge-katex-scroll：宽公式块内横滑，不撑破消息列。
     expect(markup).toContain('class="quickforge-katex-scroll my-4"')
-    // 块级公式不嵌在 <p> 内（div 不进 p）。
     expect(markup).not.toContain('<p><div')
   })
 
@@ -87,8 +73,6 @@ describe('chat math parity with the legacy markdown-block renderer', () => {
 
     expect(markup).toContain('katex-display')
     expect(markup).toContain('class="quickforge-katex-scroll my-4"')
-    // 旧 marked 块级扩展的 start:indexOf('$$') 在行中 $$ 处截断段落，公式成为
-    // 段落之间的块级兄弟节点，而不是嵌在 <p> 里的 div。
     expect(markup).toContain('<p>a </p>')
     expect(markup).toContain('<p> b</p>')
     expect(markup).not.toContain('<p>a <div')
@@ -104,7 +88,6 @@ describe('chat math parity with the legacy markdown-block renderer', () => {
   it('does not treat double-dollar as display math when the content holds a dollar', () => {
     const markup = renderMarkdown('a $$a$b$$ c')
 
-    // 旧 tokenizer 的内容约束是 [^$]+?：内容含 $ 时块级公式不成立。
     expect(markup).not.toContain('katex-display')
   })
 
@@ -125,8 +108,6 @@ describe('chat math parity with the legacy markdown-block renderer', () => {
   })
 
   it('falls back visibly when KaTeX cannot parse the latex', () => {
-    // throwOnError:false → KaTeX 对解析失败输出 katex-error（红色源码），
-    // 组件不崩（实测 0.16：未知命令为内联红字、语法错误为 katex-error）。
     const markup = renderMarkdown('$x^$')
 
     expect(markup).toContain('katex-error')
@@ -135,8 +116,6 @@ describe('chat math parity with the legacy markdown-block renderer', () => {
 
   it('shows the raw latex fallback when renderToString throws', () => {
     katexStub.fail = true
-    // KaTeX 输出按内容缓存（跨 mount 复用同一份 html），所以这里必须先清空，
-    // 否则前面用例缓存的 `x^2` 成功结果会让本用例走不到 fail 分支。
     clearKatexHtmlCache()
     try {
       const markup = renderToStaticMarkup(createElement(KatexMath, { latex: 'x^2' }))
@@ -157,8 +136,6 @@ describe('markdown element tree cache', () => {
     clearMarkdownElementCache()
     const first = renderToStaticMarkup(createElement(MarkdownBlock, { content: '# Heading\n\nbody text' }))
 
-    // A second render of the same content must still produce identical markup
-    // (cache hit path) — the element tree is reused rather than re-parsed.
     const second = renderToStaticMarkup(createElement(MarkdownBlock, { content: '# Heading\n\nbody text' }))
     expect(second).toBe(first)
     expect(second).toContain('<h1')
@@ -166,9 +143,6 @@ describe('markdown element tree cache', () => {
   })
 
   it('actually skips parsing on a cache hit (not just produces equal markup)', () => {
-    // Equal output alone would also hold if the tree were re-parsed every time.
-    // `react-markdown`'s default export is a plain function (not a component),
-    // so spying on the module proves how often the unified pipeline really ran.
     clearMarkdownElementCache()
     const content = 'cache-hit proof'
     const first = renderToStaticMarkup(createElement(MarkdownBlock, { content }))

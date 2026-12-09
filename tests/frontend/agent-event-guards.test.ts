@@ -6,11 +6,6 @@ import {
   isScheduledTaskStarted,
 } from '../../src/lib/agent-event-guards'
 
-/**
- * 这几个判据是 SSE 事件分流的闸门：判错一个，UI 就会把「计划任务通知」当普通
- * 消息渲染，或者把心跳通知塞进对话里。它们只做一件事——按 type 字符串分流，
- * 所以测试也只要钉住「认识哪个字符串」和「其余一律不认」。
- */
 describe('isBackgroundTaskStatus', () => {
   it.each(['idle', 'running', 'error', 'aborted'])('accepts the %s status', (status) => {
     expect(isBackgroundTaskStatus(status)).toBe(true)
@@ -44,7 +39,6 @@ describe('event type guards', () => {
   })
 
   it('does not look at any other field', () => {
-    // 额外字段再多也不影响判定：分流只看 type。
     expect(isBotHeartbeatNotification({ type: 'bot_heartbeat_notification', botId: 1, sessionId: 'x', status: 'error' })).toBe(true)
     expect(isBotHeartbeatNotification({ type: 'bot_heartbeat_notification', botId: null })).toBe(true)
   })

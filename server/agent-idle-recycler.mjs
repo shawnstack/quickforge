@@ -1,17 +1,10 @@
-// agent-manager 模块拆分（god-module-decomposition ⑤）空闲会话回收：
-// resetIdleTimer / touchSession（空闲超时销毁、运行中/后台命令重置、
-// idleRetention 保留策略）从 agent-manager.mjs 逐字搬移至此；
-// resetIdleTimer / touchSession 经 agent-manager.mjs facade re-export
-// （契约测试 INTERNAL_SHARED_EXPORTS 锁定），行为与注释语义不变。
-
 import { agentSessions } from './agent-session-store.mjs'
 import { hasGoalCompletionWaiter } from './goal/engine.mjs'
 import { listBackgroundCommandTasks } from './tools/index.mjs'
-// 会话销毁（destroyAgent）位于 agent-session-lifecycle.mjs。
 import { destroyAgent } from './agent-session-lifecycle.mjs'
 import { logger } from './utils/logger.mjs'
 
-const IDLE_TIMEOUT_MS = 10 * 60 * 1000 // 10 minutes
+const IDLE_TIMEOUT_MS = 10 * 60 * 1000
 
 function isIdleRetainedSession(session) {
   return session?.idleRetention === 'always'
@@ -28,9 +21,6 @@ export function resetIdleTimer(session) {
       resetIdleTimer(session)
       return
     }
-    // A running background command still owns this session: its exit
-    // notification (followUp / next prompt) is delivered through the live
-    // session object, and the process is only stopped by an explicit destroy.
     if (listBackgroundCommandTasks(session.sessionId).length > 0) {
       logger.info(`Session ${session.sessionId} idle timer fired but background commands are still running, resetting...`, { sessionId: session.sessionId })
       resetIdleTimer(session)

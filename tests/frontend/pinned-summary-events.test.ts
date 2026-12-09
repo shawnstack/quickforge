@@ -17,8 +17,6 @@ describe('pinned summary invalidation', () => {
   })
 
   it('does not recompute on streaming tool deltas', () => {
-    // 该事件按合并后的 ~20fps 到达，只原地增补 toolResult；投影在结构性边界
-    // 已经完整（todos/终态 run/background snapshot 都不在此期间变化）。
     expect(shouldInvalidatePinnedSummary('tool_execution_update')).toBe(false)
     expect(shouldInvalidatePinnedSummary('message_update')).toBe(false)
     expect(shouldInvalidatePinnedSummary('state')).toBe(false)

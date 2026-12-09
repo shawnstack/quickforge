@@ -3,8 +3,6 @@ import { GOAL_BUDGET_DEFAULTS } from './agent-goal-state.mjs'
 
 export const GOAL_SETTINGS_KEY = 'goal-settings'
 
-// The state-model default stays the single source: the settings fallback and
-// `GOAL_BUDGET_DEFAULTS` must never drift apart.
 export const DEFAULT_GOAL_SETTINGS = Object.freeze({
   maxIterations: GOAL_BUDGET_DEFAULTS.maxIterations,
 })

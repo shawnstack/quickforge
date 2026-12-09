@@ -196,7 +196,6 @@ export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRep
     } catch (err) {
       if (expandedDiffRequestRef.current !== requestId || !projectGuardRef.current.isCurrent(projectToken)) return
       if (isNoWorkingTreeChangesError(err)) {
-        // 同 openDiffTab：无工作区变更的 404 转为友好空态，不显示红色错误。
         setExpandedDiffError(undefined)
         setExpandedDiffNoChanges(true)
       } else {
@@ -227,4 +226,3 @@ export function useInspectorGitDemand({ gitLoadStatus, projectId, activePanelTab
     if (shouldLoadWorkspaceGit(gitLoadStatus)) void loadGitStatus()
   }, [activePanelTab?.kind, gitLoadStatus, loadGitStatus, projectId])
 }
-

@@ -215,7 +215,6 @@ export function buildApprovalCardDisplayModel({
   }
 }
 
-
 function statusIcon() {
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'
 }
@@ -259,7 +258,6 @@ export function injectApprovalCard(
   })
   const displaySignature = buildApprovalCardDisplaySignature(model)
 
-  // Prevent the MutationObserver decoration loop from recreating an unchanged card.
   const existingCard = panel.querySelector<HTMLElement>(`.quickforge-approval-card[data-tool-call-id="${CSS.escape(toolCallId)}"]`)
   if (existingCard?.dataset.displaySignature === displaySignature) return
 
@@ -370,10 +368,6 @@ export function injectApprovalCard(
   actions.append(rejectBtn, acceptBtn)
   body.append(actions)
 
-  // Tool approval cards anchor to the message list. (The auto-compact card used
-  // to land here too, with a kept-turn boundary lookup and a forced
-  // `scrollIntoView`; both are gone — that row is React-owned inside the list
-  // now, see `surface/ContextCompactionStatusRow`.)
   const messageList = panel.querySelector('.qf-message-list')
   if (messageList) {
     messageList.append(card)

@@ -80,7 +80,6 @@ describe('auto preview source contract', () => {
   it('drives auto preview from live tool_execution_end events, not message-state diffs', () => {
     expect(appSource).toContain('onLivePresentArtifacts={openLivePresentedArtifacts}')
     expect(previewActionsSource).toContain('const openLivePresentedArtifacts = useCallback(')
-    // 状态差分方案已移除：历史快照 / 差分判定 / 签名去重都不应残留。
     for (const source of [appSource, previewActionsSource]) {
       expect(source).not.toContain('autoPreviewHistoryRef')
       expect(source).not.toContain('autoPreviewSignatureRef')

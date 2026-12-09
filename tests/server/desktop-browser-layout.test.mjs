@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BOUNDS, MIN_VIEW_SIZE, clampBounds, isFiniteRect } from '../../desktop/browser/layout.mjs'
 
-/**
- * 原生视图几何：渲染进程上报的矩形必须被夹进窗口内容区。
- * 这条不变量是「不变现有交互」的保险丝——布局算错时网页会盖住整个应用，
- * 而宿主文件依赖 electron 无法直接单测，所以几何计算单独成模块。
- */
 describe('desktop browser view geometry', () => {
   const windowSize = { width: 1200, height: 800 }
 

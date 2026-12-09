@@ -1,11 +1,3 @@
-/**
- * 内嵌浏览器原生视图的几何计算（纯函数）。
- *
- * 单独成模块的原因：宿主 browser-host.mjs 依赖 electron，测试无法直接导入；
- * 而「错误的矩形绝不能盖住整个应用」是保住现有交互的关键不变量，必须可单测。
- * 这里只做数学，不碰任何 Electron API。
- */
-
 export const MIN_VIEW_SIZE = 120
 export const DEFAULT_BOUNDS = { x: 0, y: 0, width: 900, height: 720 }
 

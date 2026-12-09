@@ -79,7 +79,6 @@ describe('Working memory settings note list', () => {
 
     expect(noteTitles()).toEqual(['note-1', 'note-2', 'note-3'])
     expect(render().filter((node) => typeof node.props.onClick === 'function' && text(node) === 'workingMemoryNotesOpen')).toHaveLength(3)
-    // A single page needs no pager.
     expect(buttonNamed('workingMemoryNotesNext')).toBeUndefined()
   })
 

@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { harness, nodes, text } from './settings-react-harness'
 
-// Node-only harness: no renderer, hooks are mocked so the component can be
-// re-evaluated to read its current state.
 vi.mock('react', async (original) => ({
   ...await original<typeof import('react')>(),
   ...(await import('./settings-react-harness')).hooks,
@@ -103,7 +101,6 @@ describe('Archived conversations settings tab paging', () => {
   it('loads every archived conversation instead of stopping at one hardcoded page', async () => {
     const { calls } = await mount(1790)
 
-    // 缺陷本体：limit 写死 1000，790 条（约 44%）既看不到也搜不到。
     expect(calls.map((call) => call.offset)).toEqual([0, 500, 1000, 1500])
     expect(calls.every((call) => call.archived === 'only')).toBe(true)
     expect(sessionRows()).toHaveLength(1790)
@@ -150,7 +147,6 @@ describe('Archived conversations settings tab paging', () => {
     clickableWithText('deleteAll')?.props.onClick()
     await flush()
 
-    // 缺陷本体：搜索框只筛出 1 条，点「全部删除」却删掉 1790 条，确认框只说「所有已归档对话」。
     const description = String(confirmMock.mock.calls.at(-1)?.[0]?.description ?? '')
     expect(description).toContain('deleteAllArchivedSessionsConfirmFiltered')
     expect(description).toContain('"listed":1790')
@@ -166,7 +162,6 @@ describe('Archived conversations settings tab paging', () => {
     clickableWithText('deleteAll')?.props.onClick()
     await flush()
 
-    // 截断时「全部删除」只删得到列出的 10000 条，确认框却说「所有」。
     const description = String(confirmMock.mock.calls.at(-1)?.[0]?.description ?? '')
     expect(description).toContain('deleteAllArchivedSessionsConfirmPartial')
     expect(description).toContain('"listed":10000')

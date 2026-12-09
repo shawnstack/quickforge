@@ -31,7 +31,6 @@ describe('jsonTextForTab', () => {
     )
     const draft = jsonToDraft(userText)
     expect(draft.name).toBe('a')
-    // 单服务器的 draft 装不下第二台；旧行为（无条件 draftToJson）会把 b 整段吃掉。
     expect(draftToJson(draft)).not.toBe(userText)
     expect(jsonTextForTab(userText, '', draft)).toBe(userText)
   })

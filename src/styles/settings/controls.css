@@ -220,7 +220,6 @@
   gap: 0.5rem;
 }
 
-/* 禁用插件：主信息弱化（开关保持原样），状态一眼可辨但不过度强调 */
 .quickforge-settings-list-item[data-quickforge-plugin-disabled='true'] .quickforge-settings-list-item-main {
   opacity: 0.55;
 }
@@ -392,9 +391,6 @@
 .quickforge-settings-button {
   display: inline-flex;
   min-height: 2.5rem;
-  /* A squeezed button used to wrap CJK labels one character per line, so a
-     two-character button flipped between horizontal and vertical depending on
-     how long the neighbouring text was. */
   flex: 0 0 auto;
   white-space: nowrap;
   align-items: center;
@@ -809,4 +805,3 @@
     flex-wrap: wrap;
   }
 }
-

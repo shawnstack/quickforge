@@ -12,8 +12,6 @@ beforeEach(async () => {
   tmpDir = await mkdtemp(path.join(os.tmpdir(), 'quickforge-lan-access-store-'))
   process.env.QUICKFORGE_DATA_DIR = path.join(tmpDir, 'data')
   vi.resetModules()
-  // LAN access state lives in SQLite only: the store needs an initialized
-  // database (and the service's startup row) before it can read or write.
   databaseModule = await import('../../server/sqlite/database.mjs')
   await databaseModule.initializeSqliteStorage({ databasePath: path.join(tmpDir, 'state.sqlite3') })
   const service = await import('../../server/lan-access-service.mjs')
@@ -22,9 +20,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await databaseModule.closeSqliteStorage()
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-  // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-  // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR

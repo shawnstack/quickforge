@@ -31,8 +31,6 @@ function sharesStore(...records) {
   return Object.fromEntries(records.map((entry) => [entry.id, entry]))
 }
 
-// share-backup.mjs pins storageDir at module evaluation, so it is imported from
-// a fresh module graph after QUICKFORGE_DATA_DIR is set.
 describe('share backup snapshot helpers', () => {
   let directory
   let previousDataDir
@@ -55,9 +53,6 @@ describe('share backup snapshot helpers', () => {
 
   afterEach(async () => {
     await databaseModule.closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -80,7 +75,6 @@ describe('share backup snapshot helpers', () => {
     const mismatched = record()
     expect(() => backup.buildShareJsonSnapshot({ [mismatched.id]: { ...mismatched, id: `qfs_${String(999).padStart(18, '0')}` } })).toThrow(/mismatch/)
 
-    // Duplicate shareId across keys is rejected before anything is written.
     const first = record()
     const duplicate = { ...record(), id: first.id }
     const otherKey = `qfs_${String(888).padStart(18, '0')}`
@@ -114,7 +108,6 @@ describe('share backup snapshot helpers', () => {
     expect(exported.digest).toBe(repository.digest())
     expect(Object.keys(exported.shares)).toHaveLength(1)
     expect(exported).not.toHaveProperty('phase')
-    // The export releases the lock again.
     const { isShareMaintenanceActive } = await import('../../server/share-maintenance.mjs')
     expect(isShareMaintenanceActive(storage)).toBe(false)
   })

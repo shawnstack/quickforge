@@ -59,9 +59,6 @@ export function useAppGit({ projectId, currentSessionId, currentSessionIdRef, cu
       return undefined
     }
     try {
-      // 工具执行结束后的刷新要反映刚发生的仓库变化，必须绕过 1s 结果缓存。
-      // 注意：titleGitStatus 同时供 GitToolsPinnedSummary / GitCommitPushDialog 消费，
-      // 它们需要 files[].additions/deletions，因此这里必须走 full（不能传 light）。
       const status = await getGitStatus(projectId, controller.signal, { force })
       if (!isCurrentProjectRequest({ projectId, requestId }, currentToolProjectIdRef.current, titleGitRequestIdRef.current)) return undefined
       setTitleGitStatus(status)

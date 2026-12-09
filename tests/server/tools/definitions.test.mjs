@@ -60,8 +60,6 @@ describe('definitions', () => {
     it('is a write-only, sequential tool', () => {
       expect(globalMemoryTool.name).toBe('manage_global_memory')
       expect(globalMemoryTool.executionMode).toBe('sequential')
-      // 落点由会话决定：bot 会话写自己工作区的 MEMORY.md（见 bot-memory-scope.test.mjs），
-      // 所以描述不能再向所有会话承诺「global」。
       expect(globalMemoryTool.description).toContain('MEMORY.md this session owns')
       expect(globalMemoryTool.description).toContain('the workspace copy that belongs to a bot')
       expect(globalMemoryTool.description).not.toContain('global MEMORY.md shared by all chats')
@@ -69,7 +67,6 @@ describe('definitions', () => {
       expect(globalMemoryTool.description).toContain('current-task instructions')
       expect(globalMemoryTool.description).toContain('Do not force an update')
       expect(globalMemoryTool.description).toContain('deduplicate or update conflicting information')
-      // The document is injected into the system prompt, so there is no action to pick.
       expect(globalMemoryTool.parameters.properties).not.toHaveProperty('action')
       expect(globalMemoryTool.parameters.required).toEqual(['markdown'])
       expect(globalMemoryTool.parameters.properties).toHaveProperty('markdown')
@@ -102,8 +99,6 @@ describe('definitions', () => {
     })
 
     it('keeps the memory note tools out of the workspace set', async () => {
-      // They are global (the two folders live outside every project), so they are
-      // added by createServerTools rather than being part of workspaceTools.
       const { memoryNoteTools, MEMORY_NOTE_TOOL_NAMES } = await import('../../../server/tools/memory-notes.mjs')
       const names = memoryNoteTools.map((tool) => tool.name)
       expect(names).toEqual(['list_memory_notes', 'read_memory_note', 'write_memory_note', 'move_memory_note'])
@@ -200,7 +195,6 @@ describe('definitions', () => {
 
   describe('createSkillTools', () => {
     it('returns empty array when no skills are configured', async () => {
-      // Mock: no workspace root → no project skills, no global skill names
       const result = await createSkillTools()
       expect(result).toEqual([])
     })

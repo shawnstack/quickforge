@@ -37,9 +37,6 @@ export function SkillsPageHead({
 }: SkillsPageHeadProps) {
   const popoverRef = useRef<HTMLDivElement>(null)
 
-  // 弹层声明了 role="dialog"，键盘就得守得住：Tab 在其中循环、Esc 收起。
-  // 不补 aria-modal：这不是模态弹层——页头的「重新扫描」按钮仍可用，
-  // 声明 aria-modal 会让读屏把页头其余部分误报成不可交互。
   useDialogFocusTrap(popoverRef, { enabled: pathsOpen })
 
   useEffect(() => {

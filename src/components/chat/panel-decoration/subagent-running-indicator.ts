@@ -163,7 +163,6 @@ function renderBackgroundCommandItems(options: {
     }
     const viewLog = item.querySelector<HTMLButtonElement>('.quickforge-background-command-log')
     if (viewLog) {
-      // 后台命令仍在写同一份日志文件；打开的是当前时刻的快照，重复点击会重新拉取。
       const hasLog = Boolean(command.outputFile && (command.sessionId || sessionId))
       viewLog.hidden = !hasLog
       viewLog.setAttribute('aria-label', t('viewCommandLog'))
@@ -231,8 +230,6 @@ function renderMenuItems(options: {
       item.setAttribute('role', 'menuitem')
       item.dataset.runId = payload.runId
 
-      // 菜单项只是「详情入口」：一行 label + 已运行时长，不再平铺任务全文
-      //（完整任务在点击后的运行详情里看；aria-label 仍携带任务供读屏）。
       const top = document.createElement('span')
       top.className = 'quickforge-subagent-running-item-top'
       const label = document.createElement('span')
@@ -466,14 +463,10 @@ function setupBackgroundCommandIndicator({ panel, leftControls, enabled, command
   if (!trigger) trigger = document.createElement('button')
   trigger.type = 'button'
   trigger.className = 'quickforge-background-command-trigger relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground'
-  // 点击直接进右侧后台任务面板：浮层里的「停止 / 查看日志」在面板里都有完整版本，
-  // 两套入口并存只会让同一份数据有两种操作路径。
   trigger.removeAttribute('aria-haspopup')
   trigger.setAttribute('aria-label', t('backgroundCommandIndicatorAria', { count: commands.length }))
   trigger.title = t('backgroundCommandIndicatorAria', { count: commands.length })
   trigger.innerHTML = `<span class="quickforge-background-command-icon" aria-hidden="true">${TERMINAL_ICON_SVG}</span><span class="quickforge-background-command-badge" aria-hidden="true">${commands.length}</span>`
-  // pointerdown 只做「抢先」处理（保持既有浮层互斥手感），真正打开面板放在 click，
-  // 这样键盘 Enter / Space 也能触发，且 pointerdown + click 不会双开。
   trigger.onpointerdown = (event) => {
     event.preventDefault()
     event.stopPropagation()

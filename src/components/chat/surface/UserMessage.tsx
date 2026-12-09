@@ -4,12 +4,6 @@ import { pathFromRange, validPastedPathRanges } from '@/lib/pasted-path-ranges'
 import { MarkdownBlock } from './Markdown'
 import { AttachmentTile } from './AttachmentTile'
 
-/**
- * React replacement for the legacy `<user-message>` custom element.
- * Right-aligned user bubble (see `.qf-user-message > .user-message-container`
- * in `src/styles/chat/messages.css`) with markdown content and attachment thumbnails.
- */
-
 type UserMessageProps = {
   message: UserMessageWithAttachments | UserMessageType
 }

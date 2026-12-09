@@ -228,7 +228,6 @@ function registerDesktopBrowserHandler() {
   if (browserHandlerInitialized) return
   browserHandlerInitialized = true
   ipcMain.handle(browserRequestChannel, (event, request) => {
-    // 与通知桥同一条安全线：只接受主窗口主 frame 的请求，内嵌网页永远到不了这里。
     if (!isMainWindowMainFrame(event.senderFrame)) return null
     const parsed = parseBrowserRequest(request)
     if (!parsed) return null
@@ -263,8 +262,6 @@ function readLoginItemSettings() {
 }
 
 function autostartSupported() {
-  // 开发模式（npm run dev / electron .）的 process.execPath 是 electron.exe：写进登录项
-  // 会在开机时拉起一个空壳 Electron。这个能力只在打包后的桌面端开放。
   return isAutostartSupported() && app.isPackaged
 }
 
@@ -272,7 +269,6 @@ function readAutostartState() {
   const supported = autostartSupported()
   return {
     supported,
-    // 读回来的值才是真相：系统可能拒绝写（组策略、受限注册表），不能让界面以为已生效。
     openAtLogin: supported && readLoginItemSettings()?.openAtLogin === true,
   }
 }
@@ -303,7 +299,6 @@ function registerDesktopAutostartHandler() {
   if (autostartHandlerInitialized) return
   autostartHandlerInitialized = true
   ipcMain.handle(autostartRequestChannel, (event, request) => {
-    // 与通知/浏览器桥同一条安全线：只接受主窗口主 frame 的请求，内嵌网页到不了这里。
     if (!isMainWindowMainFrame(event.senderFrame)) return null
     const parsed = parseAutostartRequest(request)
     if (!parsed) return null
@@ -522,7 +517,6 @@ function createWindow(url) {
   })
 
   mainWindow.once('ready-to-show', () => {
-    // 开机自启动拉起时只驻留托盘：不弹窗、不抢焦点，用户从托盘或再次启动应用时才出窗口。
     if (startHidden) {
       startHidden = false
     } else {
@@ -599,7 +593,6 @@ function createWindow(url) {
   })
   mainWindow.on('hide', () => {
     updateTrayMenu()
-    // 窗口隐藏后原生视图必须同步消失，否则它会浮在别的窗口上面。
     browserHost?.suspend()
   })
   mainWindow.on('focus', updateTrayMenu)
@@ -642,12 +635,9 @@ async function startDesktopBrowserRuntime() {
     const token = randomUUID()
     const runtime = await createDesktopBrowserMcpServer({ host, token })
     browserMcpServer = runtime
-    // 服务端子进程的 env 由 buildEnv() 从 process.env 派生，所以这两个变量必须
-    // 在 startQuickForge 之前写入，否则子进程看到的是一份没有浏览器能力的配置。
     process.env.QUICKFORGE_DESKTOP_BROWSER_URL = runtime.url
     process.env.QUICKFORGE_DESKTOP_BROWSER_TOKEN = token
   } catch {
-    // 内嵌浏览器是可选能力：MCP 桥起不来时降级为「不可用」，不让整个应用启动失败。
     browserHost = null
     host.dispose()
   }
@@ -664,18 +654,10 @@ async function boot() {
     await startDesktopBrowserRuntime()
 
     const desktopRuntimeVersion = await getDesktopRuntimeVersion()
-    // The server runs in a dedicated child process by default so synchronous
-    // SQLite transactions and GC pauses cannot freeze the Electron main
-    // process. QUICKFORGE_DESKTOP_INLINE=1 opts back into the in-process
-    // server, which is required for the Chromium proxy runtime (custom PAC
-    // URLs).
     const inline = process.env.QUICKFORGE_DESKTOP_INLINE === '1'
     quickForgeInstance = await startQuickForge({
       host: process.env.QUICKFORGE_DESKTOP_HOST || '127.0.0.1',
       port: process.env.QUICKFORGE_DESKTOP_PORT || process.env.QUICKFORGE_PORT || 5177,
-      // The server child must start in a real, writable directory: the packaged
-      // app lives inside app.asar (not a directory on disk) and the install
-      // folder itself may be read-only.
       cwd: app.getPath('home'),
       dataDir: process.env.QUICKFORGE_DESKTOP_DATA_DIR,
       workspaceDir: process.env.QUICKFORGE_DESKTOP_WORKSPACE_DIR,

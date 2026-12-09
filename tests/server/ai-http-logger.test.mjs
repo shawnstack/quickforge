@@ -202,7 +202,6 @@ describe('AI stream deadline', () => {
     expect(firstSignal.aborted).toBe(true)
     expect(mocks.streamSimple.mock.calls[1][2].signal.aborted).toBe(false)
 
-    // 重试流的 start 被吞掉，消费者从 text_delta 无缝续上。
     second.publish({ type: 'start' })
     second.publish({ type: 'text_delta', delta: 'hello' })
     await expect(iterator.next()).resolves.toMatchObject({ value: { type: 'text_delta', delta: 'hello' }, done: false })
@@ -283,7 +282,6 @@ describe('AI stream deadline', () => {
     await vi.advanceTimersByTimeAsync(89_999)
     expect(mocks.streamSimple).toHaveBeenCalledTimes(1)
 
-    // 默认路径零内容静默满 90s 才触发首事件档的第一次透明重试。
     await vi.advanceTimersByTimeAsync(1)
     expect(mocks.streamSimple).toHaveBeenCalledTimes(2)
   })
@@ -434,7 +432,6 @@ describe('AI stream deadline', () => {
     const next = stream[Symbol.asyncIterator]().next()
 
     const rejection = expect(next).rejects.toThrow('AI stream idle timeout after 1000ms')
-    // 每次零内容超时触发透明重试，重试额度（2 次）用尽后才真正失败。
     const { MAX_STREAM_RETRIES } = await import('../../server/ai-http-logger.mjs')
     await vi.advanceTimersByTimeAsync((MAX_STREAM_RETRIES + 1) * 1000)
 

@@ -1,15 +1,3 @@
-/**
- * Workspace tool registry and assembly layer.
- *
- * Tool implementations live in per-responsibility modules next to this file;
- * this module only wires them into the `toolHandlers` registry consumed by
- * tool-wiring / routes / agent-manager, and re-exports the stable module
- * surface (tool handlers, the skill tool context loader, and the subprocess
- * control entry points) so importers keep using './tools/index.mjs'.
- *
- * Tool metadata (name, label, description, parameter schemas) is defined in
- * definitions.mjs; this table binds names to execution handlers.
- */
 import {
   toolListMemoryNotes,
   toolMoveMemoryNote,

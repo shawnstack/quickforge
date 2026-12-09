@@ -19,7 +19,6 @@ const useLayout = (process.env.QF_INSPECTOR_BASELINE_TEST === '1'
   ? originalInspectorDomain(readFileSync('.goal-runtime-refactor-baseline/Inspector-before-split.tsx', 'utf8'),
     [[729, 729], [731, 740], [744, 750], [774, 781], [958, 988], [1050, 1081], [1697, 1924]], [[133, 139], [245, 280]])
   : useCurrentLayout) as (props: ReturnType<typeof inputs>) => Layout
-// Narrow test interface; the executed implementation is selected directly from source.
 type Pointer = { clientX: number; pointerId: number; preventDefault: () => void; currentTarget: { setPointerCapture: () => void; releasePointerCapture: () => void } }
 type Layout = {
   width: number; leftWidth: number; mounted: boolean; visible: boolean; fullscreen: boolean; fullscreenAnimating: boolean; mobileOverlay: boolean

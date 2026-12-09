@@ -76,7 +76,6 @@ describe('getDeletedProjectRecoveryDecision', () => {
   })
 
   it('never treats a bot directory as a deleted project', () => {
-    // bot 目录被注册成项目但按设计不在 projects 列表里——「不在列表」不等于被删。
     const botProject = project('bot-1', { kind: 'bot' })
 
     expect(getDeletedProjectRecoveryDecision({
@@ -86,7 +85,6 @@ describe('getDeletedProjectRecoveryDecision', () => {
       activeProject: project('project-a'),
     })).toEqual({ type: 'none' })
 
-    // 没有真实项目可回落时也不能退化成 global——否则同样会顶掉 bot 的对话。
     expect(getDeletedProjectRecoveryDecision({
       ready: true,
       currentToolProject: botProject,

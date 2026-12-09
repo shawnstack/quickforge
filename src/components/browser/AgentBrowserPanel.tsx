@@ -18,7 +18,6 @@ import { getDesktopBrowserBridge, type DesktopBrowserState } from '@/lib/desktop
  *    会被网页吃掉。
  */
 export function AgentBrowserPanel() {
-  // 桥对象必须稳定：每次渲染新建会让下面三个 effect 反复重跑（getState 写回 state 再触发渲染）。
   const bridge = useMemo(() => getDesktopBrowserBridge(), [])
   const settingsDialogOpen = useUIStore((state) => state.settingsDialogOpen)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -83,7 +82,6 @@ export function AgentBrowserPanel() {
     document.addEventListener('visibilitychange', sync)
     return () => {
       document.removeEventListener('visibilitychange', sync)
-      // 卸载即关闭：标签切走或面板收起后原生视图不能留在屏幕上。
       void bridge.setVisible(false)
     }
   }, [bridge, settingsDialogOpen])

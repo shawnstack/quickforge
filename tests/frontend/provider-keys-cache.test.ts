@@ -10,7 +10,6 @@ import {
 
 type MessageListener = (event: { data: unknown }) => void
 
-/** 最小 BroadcastChannel 替身：postMessage 投递到所有同频道实例（含发送者）。 */
 class FakeBroadcastChannel {
   static instances: FakeBroadcastChannel[] = []
   readonly name: string
@@ -112,7 +111,6 @@ describe('provider keys memory cache', () => {
     clearProviderKeysCache()
     expect(getCachedProviderKey('anthropic')).toBeUndefined()
     expect(getCachedProviderKey('openai')).toBeUndefined()
-    // 通道已关闭，下一次缓存操作重建
     rememberCachedProviderKey('anthropic', 'sk-2')
     expect(FakeBroadcastChannel.instances).toHaveLength(1)
   })

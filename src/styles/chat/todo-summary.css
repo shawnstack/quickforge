@@ -19,22 +19,18 @@
   transition: opacity var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
 
-/* Entering: the pill fades in instead of popping when a round starts. */
 @starting-style {
   .quickforge-todo-summary {
     opacity: 0;
   }
 }
 
-/* Hover/focus target and popover anchor. It hugs the pill (not the full row) so
-   the hover hot zone matches what the eye sees. */
 .quickforge-todo-summary-trigger {
   position: relative;
   display: flex;
   justify-content: center;
 }
 
-/* Progress pill: ring + count, nothing else. */
 .quickforge-todo-summary-toggle {
   display: inline-flex;
   align-items: center;
@@ -65,8 +61,6 @@
   outline-offset: 2px;
 }
 
-/* Progress ring: the same element sits in the pill and drives the arc; the two
-   SVGs stack in one grid cell so the pill stays in normal flow. */
 .quickforge-todo-summary-ring {
   display: grid;
   width: 0.9375rem;
@@ -104,8 +98,6 @@
     opacity var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
 
-/* 完成态对勾复用 slash agent chip 的 emerald 语义色：整体单色克制，
-   绿色只用于 Todo 完成语义（行级完成图标与全部完成圆环对勾），不新增颜色体系 */
 .quickforge-todo-summary-ring-check {
   color: rgb(4 143 101);
   opacity: 0;
@@ -131,9 +123,6 @@ html.dark .quickforge-todo-summary-ring-check {
   50% { opacity: 0.6; }
 }
 
-/* The count is the only text the pill carries: it is the whole collapsed state
-   (the stats sentence and the "updated" marker were folded away with the
-   heading, since the popover now carries the tasks themselves). */
 .quickforge-todo-summary-count {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -149,8 +138,6 @@ html.dark .quickforge-todo-summary-ring-check {
   bottom: 100%;
   z-index: 30;
   width: min(24rem, calc(100vw - 3rem));
-  /* Bridge: the pill and the card are separated by this gap, and the pointer has
-     to cross it. It belongs to the popover box, so the hover target spans it. */
   padding-bottom: 0.375rem;
   opacity: 0;
   visibility: hidden;
@@ -180,24 +167,17 @@ html.dark .quickforge-todo-summary-ring-check {
   border-radius: 0.625rem;
   background: var(--popover);
   color: var(--popover-foreground);
-  /* 浮层是 DESIGN_LANGUAGE 明确允许用阴影的四处之一（输入框 / hover / active /
-     浮层）；这里只是把卡片从对话内容上抬起来，不做卡片跳出感。 */
   box-shadow:
     0 14px 30px -20px rgb(15 23 42 / 0.5),
     0 3px 8px -5px rgb(15 23 42 / 0.22);
 }
 
-/* Status glyphs carry their own fill/stroke attributes (see
-   `src/lib/todo-status-icon.tsx`), so this only sizes them. */
 .quickforge-todo-summary-status-icon svg {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-/* Shared three-state glyph colours. The pinned summary reuses the capsule's
-   recipes verbatim instead of tailwind palette classes, so the same todo never
-   renders in two different greens. */
 .quickforge-todo-glyph {
   color: var(--muted-foreground);
 }
@@ -214,9 +194,6 @@ html.dark .quickforge-todo-glyph--completed {
   color: rgb(110 231 183);
 }
 
-/* The popover body is the list, nothing else: no per-status tally and no
-   "working on" line. Each row already carries its status (icon, colour, weight)
-   and the running row is the highlighted one. */
 .quickforge-todo-summary-list {
   display: grid;
   max-height: 14rem;
@@ -240,9 +217,6 @@ html.dark .quickforge-todo-glyph--completed {
   transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
-/* Only the in-progress row carries a surface: the other two states are told
-   apart by icon + text weight/colour alone (DESIGN_LANGUAGE: hover/active tint,
-   no per-row chrome). */
 .quickforge-todo-summary-item--in_progress {
   background: color-mix(in oklab, var(--primary) 8%, transparent);
 }
@@ -258,20 +232,8 @@ html.dark .quickforge-todo-glyph--completed {
   color: color-mix(in oklab, var(--primary) 78%, var(--foreground));
 }
 
-/* In-progress: a quarter arc spins inside the (dimmed) track ring. Only the arc
-   moves, so the row's text never pulses with it. The `<svg>` stays static — the
-   rotation lives on the arc group, which is what keeps the whole glyph from
-   spinning as a blank circle at 14px.
-
-   Scoped to the two *live* surfaces (composer popover + pinned summary). The
-   history card is deliberately excluded: it renders a past snapshot, and an
-   in-progress item there is history, not work in flight — a spinner would claim
-   it is still running. */
 .quickforge-todo-summary-status-icon .quickforge-todo-spin-arc,
 .quickforge-todo-glyph.quickforge-todo-glyph--in_progress .quickforge-todo-spin-arc {
-  /* `view-box` + a centre in viewBox units: without it the origin falls back to
-     the element's own bounding box and the arc wobbles instead of spinning on
-     the ring's centre. */
   transform-box: view-box;
   transform-origin: 12px 12px;
   animation: quickforge-todo-status-spin 900ms linear infinite;
@@ -286,8 +248,6 @@ html.dark .quickforge-todo-glyph--completed {
   opacity: 0.22;
 }
 
-/* 完成项图标与置顶摘要 Todo 的 emerald 完成语义保持一致：
-   复用下方 ring-check 的 slash agent chip emerald 配方，不新增颜色体系 */
 .quickforge-todo-summary-item--completed .quickforge-todo-summary-status-icon {
   color: rgb(4 143 101);
 }
@@ -302,8 +262,6 @@ html.dark .quickforge-todo-summary-item--completed .quickforge-todo-summary-stat
   overflow-wrap: anywhere;
 }
 
-/* In progress reads as the active row: full-strength text, slightly heavier,
-   so the three states differ by weight as well as by icon and colour. */
 .quickforge-todo-summary-item--in_progress .quickforge-todo-summary-content {
   color: var(--foreground);
   font-weight: 500;
@@ -315,9 +273,6 @@ html.dark .quickforge-todo-summary-item--completed .quickforge-todo-summary-stat
   text-decoration-thickness: 1px;
 }
 
-/* The status word is no longer printed: the glyph is the only status signal on
-   screen. The text stays in the DOM, visually hidden, so screen readers still
-   hear "in progress" / "completed" instead of an unlabelled circle. */
 .quickforge-todo-summary-status-label {
   position: absolute;
   width: 1px;
@@ -330,9 +285,6 @@ html.dark .quickforge-todo-summary-item--completed .quickforge-todo-summary-stat
   border: 0;
 }
 
-/* Retiring: a finished round leaves the composer once the turn ends. The fade
-   runs first (exit token), then the section unmounts — see
-   `shouldRetireTodoSummary` and `RETIRE_DURATION_MS`. */
 .quickforge-todo-summary[data-fading="true"] {
   opacity: 0;
   transition: opacity var(--quickforge-dur-exit) var(--quickforge-ease-out);
@@ -363,7 +315,6 @@ html.dark .quickforge-todo-summary-item--completed .quickforge-todo-summary-stat
     transition: none;
   }
 
-  /* No slide, no scale: the popover only appears/disappears. */
   .quickforge-todo-summary-popover,
   .quickforge-todo-summary-popover[data-open="true"] {
     transform: translate(-50%, 0);
@@ -375,8 +326,6 @@ html.dark .quickforge-todo-summary-item--completed .quickforge-todo-summary-stat
     animation: none;
   }
 
-  /* Reduced motion: no spin, so the arc stays as a static quarter marker and the
-     track loses its dimming to read as a deliberate 3/4 ring. */
   .quickforge-todo-summary-status-icon .quickforge-todo-spin-track,
   .quickforge-todo-glyph.quickforge-todo-glyph--in_progress .quickforge-todo-spin-track {
     opacity: 0.45;

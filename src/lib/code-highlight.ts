@@ -1,67 +1,5 @@
-/**
- * Self-hosted lightweight syntax highlighting for chat code blocks.
- *
- * The legacy chat rendered code with highlight.js; that dependency was removed
- * and blocks rendered verbatim (recorded as a migration gap). This module
- * restores a restrained subset of that behavior without adding any dependency:
- * one linear, single-pass tokenizer per language family, with these invariants:
- *
- * - Monotonic scanning: every token is matched at the current index with flat,
- *   sticky (`y`) character-class regexes — no nested quantifiers, so no
- *   catastrophic backtracking, and per-block cost is O(n).
- * - Missing language names, the plaintext spellings (`text`/`plaintext`/`txt`,
- *   which legacy `hljs.getLanguage('text')` resolved to the plaintext grammar)
- *   and blocks larger than MAX_HIGHLIGHT_LENGTH return a single `plain`
- *   segment (identical to the previous no-highlight behavior).
- * - Still-unregistered language names get the conservative generic pass
- *   (`tokenizeGeneric`) instead of raw plain text — see that section for how it
- *   approximates the legacy `hljs.highlightAuto(code)` fallback and where it
- *   knowingly differs (no language guessing, no type/function detection, and a
- *   block that only matches bare numbers stays plain).
- * - Correctness is "good enough for reading": it favors never hanging or
- *   garbling text over perfect parsing. Known trade-offs:
- *   - JS/TS template literals highlight as one string; `${…}` interpolations
- *     inside them are not re-tokenized.
- *   - JS regex literals use a preceding-significant-token heuristic; regex
- *     character classes containing `/` (e.g. `/[/]/`) can end the literal early.
- *   - JSX is recognized in expression position (after `return ( { , => …`) or
- *     inside an already-open element's children; unspaced comparisons directly
- *     after `)` can be mistaken for a tag, spaced ones (`i < n`) are not.
- *   - Rust nested block comments, bash heredocs, `$()`-inner commands
- *     and YAML block scalars (`|` / `>`) are approximated.
- *   - Unterminated strings/comments while a message streams swallow to
- *     end-of-line / end-of-block and self-correct as more text arrives.
- *
- * Supported languages (see LANGUAGE_ALIASES): javascript/jsx, typescript/tsx,
- * json, bash/sh/shell, python, css/scss/less, html/xml/svg, sql, java, c,
- * cpp, go, rust, yaml, markdown, diff, toml, ini, dockerfile, makefile,
- * powershell, graphql, protobuf, nginx, apache. Everything else goes through
- * the generic pass above.
- */
-
 import { ContentCache, memoizeContent } from '@/lib/render-cache'
 
-/**
- * Finite highlight token vocabulary (mirrors the `qf-hl-*` CSS classes).
- *
- * The palette buckets are the ones the legacy highlight.js CSS declared, so the
- * token names double as the legacy class names where they differ:
- *
- * - `heading` ← `.hljs-section`, `list` ← `.hljs-bullet`, `code` ← `.hljs-code`,
- *   `quote` ← `.hljs-quote`, `strong` ← `.hljs-strong`, `emphasis` ←
- *   `.hljs-emphasis`, `link` ← `.hljs-link`.
- * - `.hljs-link` had no CSS rule in the legacy palette (the anchor URL inherited
- *   the body colour), which is why `link` has no `.qf-hl-link` rule either.
- * - Legacy classes the palette merged into its `--syntax-constant` rule
- *   (`.hljs-attr`, `.hljs-literal`, `.hljs-number`, `.hljs-selector-class`,
- *   `.hljs-selector-id`, …) have no one-to-one token: `attr` stands in for the
- *   CSS selector-class/id pair and `number` for the YAML/JSON/TOML/INI `literal`
- *   words (plus the diff `meta` headers) — same bucket, same colour.
- * - `.hljs-subst` / `.hljs-formula` are absent: the first declared an undefined
- *   `--color-text-primary` (invalid at computed-value time → inherited colour,
- *   i.e. no visible effect) and the second belonged to grammars (tex/math) that
- *   this tokenizer does not detect.
- */
 export type CodeHighlightToken =
   | 'comment'
   | 'code'
@@ -86,17 +24,10 @@ export type CodeHighlightToken =
 
 export type CodeHighlightSegment = { text: string; token: CodeHighlightToken }
 
-/** Blocks larger than this are returned as one plain segment (size guard). */
 export const MAX_HIGHLIGHT_LENGTH = 200 * 1024
 
-/**
- * 高亮结果缓存（内容寻址）。key = [language, code]，命中后返回同一 segment
- * 数组；调用方只读消费。上限按条数（不是字节），超过 200KB 的块本就不会
- * 进入缓存（上面已直接返回 plain）。
- */
 const highlightCache = new ContentCache<CodeHighlightSegment[]>(400, 12 * 1024 * 1024)
 
-/** token → CSS class on the `.qf-hl-<token>` palette in `src/styles/highlight.css`. */
 export const HIGHLIGHT_TOKEN_CLASSES: Record<CodeHighlightToken, string> = {
   comment: 'qf-hl-comment',
   code: 'qf-hl-code',
@@ -120,7 +51,6 @@ export const HIGHLIGHT_TOKEN_CLASSES: Record<CodeHighlightToken, string> = {
   plain: 'qf-hl-plain',
 }
 
-/** Fenced-language spellings that resolve to a supported tokenizer. */
 const LANGUAGE_ALIASES: Record<string, string> = {
   cjs: 'javascript',
   javascript: 'javascript',
@@ -176,26 +106,21 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   patch: 'diff',
   yaml: 'yaml',
   yml: 'yaml',
-  /* Config dialects. */
   ini: 'ini',
   toml: 'toml',
-  /* Build / container files. */
   docker: 'dockerfile',
   dockerfile: 'dockerfile',
   make: 'makefile',
   makefile: 'makefile',
   mak: 'makefile',
   mk: 'makefile',
-  /* Shell-adjacent languages. */
   powershell: 'powershell',
   ps1: 'powershell',
   pwsh: 'powershell',
-  /* Schema / API description languages. */
   gql: 'graphql',
   graphql: 'graphql',
   proto: 'protobuf',
   protobuf: 'protobuf',
-  /* Server configs. */
   apache: 'apache',
   apacheconf: 'apache',
   httpd: 'apache',
@@ -203,10 +128,6 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   nginxconf: 'nginx',
 }
 
-/**
- * Legacy plaintext registrations (`highlight.js` ships `plaintext` with the
- * `text` / `txt` aliases), which must stay uncolored.
- */
 const PLAINTEXT_LANGUAGES = new Set(['plaintext', 'text', 'txt'])
 
 /**
@@ -229,9 +150,6 @@ export function highlightCode(
   const name = (language ?? '').trim().toLowerCase()
   if (!name || PLAINTEXT_LANGUAGES.has(name)) return [{ text: code, token: 'plain' }]
   const compute = () => tokenizeForLanguage(code, name)
-  // Streaming frames produce a new source every pass; caching each intermediate
-  // would retain one segment array per frame. Callers opt out until the block
-  // is finalized, then cache once.
   return options.cache === false ? compute() : memoizeContent(highlightCache, [name, code], compute)
 }
 
@@ -241,7 +159,6 @@ function tokenizeForLanguage(code: string, name: string): CodeHighlightSegment[]
     const segments = tokenize(code)
     return segments.length ? segments : [{ text: code, token: 'plain' }]
   }
-  // Unregistered name → conservative generic pass (see `tokenizeGeneric`).
   const segments = tokenizeGeneric(code)
   return segments.some((segment) => GENERIC_STRUCTURAL_TOKENS.has(segment.token))
     ? segments
@@ -352,7 +269,6 @@ function wordSet(words: string): Set<string> {
   return new Set(words.split(/\s+/).filter(Boolean))
 }
 
-/* Shared sticky patterns (flat character classes only — no nested quantifiers). */
 const IDENT_PATTERN = /[A-Za-z_$][A-Za-z0-9_$]*/y
 const WORD_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/y
 const NUMBER_PATTERN = /(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*\.[\d_]*|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d+)?)/y
@@ -360,57 +276,33 @@ const NUMBER_SUFFIX_PATTERN = /(?:ull|llu|usize|isize|u64|u32|u16|u8|i64|i32|i16
 const PLAIN_NUMBER_PATTERN = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y
 const C_LIKE_PUNCT_PATTERN = /[{}()[\]<>=+\-*/%&|^!~?:;,.@#]+/y
 
-/* -------------------------------------------------------------------------
- * C-family tokenizer (js/ts/jsx, python, java, c/cpp, go, rust)
- * ---------------------------------------------------------------------- */
-
 type CLikeOptions = {
   keywords: Set<string>
   builtins: Set<string>
   lineComment?: string
   blockComment?: readonly [string, string]
-  /** JS/TS `` `…` `` templates with escapes, may span lines. */
   templateString?: boolean
-  /** Go raw `` `…` `` strings, no escapes, may span lines. */
   rawString?: boolean
-  /** Python `"""…"""` triple-quoted strings. */
   tripleQuoted?: boolean
-  /** Python r''/f''/b''/u'' prefixes. */
   stringPrefixes?: boolean
-  /** JS regex literals via a preceding-token heuristic. */
   regexLiteral?: boolean
-  /** JSX/TSX tags in expression position + element children. */
   jsx?: boolean
-  /** `@Decorator` / `@decorator` → builtin. */
   annotation?: boolean
-  /** C `#include`-style preprocessor directives → keyword. */
   preprocessor?: boolean
-  /** Rust `'a` lifetimes → builtin (vs char literals). */
   lifetime?: boolean
-  /** Numeric suffixes (10n, 1.5f, 42u32). */
   numberSuffix?: boolean
-  /** `ident` after a `.` → property. */
   properties?: boolean
 }
 
 const BLOCK_COMMENT: readonly [string, string] = ['/*', '*/']
 
-/** Tokens after which a `/` starts a regex literal rather than division. */
 const REGEX_CONTEXTS = new Set([
   '', '(', '[', '{', ',', ';', ':', '?', '!', '=>', '=', '&&', '||', '??', '&', '|', '+', '-', '*', '%', '~', '^',
   'return', 'case', 'typeof', 'instanceof', 'in', 'of', 'delete', 'void', 'new', 'do', 'else', 'throw',
 ])
 
-/** Tokens after which `<name` opens a JSX element rather than comparison. */
 const JSX_CONTEXTS = new Set(['', '(', '{', ',', ';', ':', '?', '=>', '=', '&&', '||', '??', '!', '}', '>', 'return', 'case', 'else'])
 
-/**
- * Cap on JSX interpolation recursion. Interpolations are re-tokenized with
- * the C-family tokenizer, which may open further JSX elements, so
- * adversarial nesting (`<a {<a {<a …`) recurses once per brace pair. Past
- * this depth the interpolation degrades to plain text instead of recursing
- * (stack safety + bounded O(depth × n) work).
- */
 const MAX_JSX_INTERPOLATION_DEPTH = 32
 
 const JSX_TAG_NAME_PATTERN = /[A-Za-z][A-Za-z0-9_.-]*/y
@@ -422,9 +314,6 @@ function tokenizeCLike(code: string, options: CLikeOptions, jsxRecursionDepth = 
   const sink = createSink()
   const { keywords, builtins } = options
   let i = 0
-  // Previous significant chunk: the punct run / identifier / keyword / marker
-  // ('"' for strings, '//' comments, '0' numbers). Drives the regex-literal,
-  // JSX and property heuristics.
   let prev = ''
   let jsxDepth = 0
 
@@ -489,7 +378,6 @@ function tokenizeCLike(code: string, options: CLikeOptions, jsxRecursionDepth = 
     }
 
     if (options.lifetime && ch === "'") {
-      // Distinguish `'a` lifetimes from `'a'` / `'\n'` char literals.
       const name = matchAt(RUST_LIFETIME_PATTERN, code, i + 1)
       if (name && code[i + 1 + name.length] !== "'") {
         sink.push(code.slice(i, i + 1 + name.length), 'builtin')
@@ -663,10 +551,6 @@ function emitJsxElement(code: string, start: number, sink: ReturnType<typeof cre
       const close = findMatching(code, i, '{', '}')
       const end = close === -1 ? code.length : close + 1
       sink.push('{', 'punct')
-      // Interpolation contents are re-tokenized as plain code, with the
-      // recursion capped (see MAX_JSX_INTERPOLATION_DEPTH); over the cap the
-      // remainder (closing brace included) stays plain instead of recursing
-      // per brace pair.
       if (jsxRecursionDepth >= MAX_JSX_INTERPOLATION_DEPTH) {
         sink.push(code.slice(i + 1, end), 'plain')
         i = end
@@ -781,10 +665,6 @@ const RUST_OPTIONS: CLikeOptions = {
   numberSuffix: true,
 }
 
-/* -------------------------------------------------------------------------
- * JSON
- * ---------------------------------------------------------------------- */
-
 const JSON_PUNCT_PATTERN = /[{}[\],:]+/y
 
 function tokenizeJson(code: string): CodeHighlightSegment[] {
@@ -817,9 +697,6 @@ function tokenizeJson(code: string): CodeHighlightSegment[] {
     }
     const word = matchAt(WORD_PATTERN, code, i)
     if (word) {
-      // Legacy `JSON` grammar: `keywords: { literal: ['true','false','null'] }`
-      // → `.hljs-literal`, which the legacy palette grouped with `.hljs-number`
-      // under `--syntax-constant`, so the words reuse the `number` token.
       sink.push(word, word === 'true' || word === 'false' || word === 'null' ? 'number' : 'plain')
       i += word.length
       continue
@@ -836,10 +713,6 @@ function tokenizeJson(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * Bash / sh
- * ---------------------------------------------------------------------- */
-
 const BASH_KEYWORDS = wordSet(`if then else elif fi for while until do done case esac function select time coproc in return break continue local declare typeset export readonly unset`)
 const BASH_COMMAND_KEYWORDS = wordSet(`then else do done esac fi in elif`)
 const BASH_BUILTINS = wordSet(`echo printf cd pwd exit eval exec shift source alias unalias set unset trap true false test read wait jobs disown hash type command let getopts pushd popd builtin caller`)
@@ -851,10 +724,7 @@ const SHELL_PUNCT_PATTERN = /[;|&()<>=/]+/y
 function tokenizeBash(code: string): CodeHighlightSegment[] {
   const sink = createSink()
   let i = 0
-  // Command position: file start, after newline/;/|/&&/(/ or control keywords.
   let commandStart = true
-  // Right after `VAR=`: the next word is the value, and the word after the
-  // value on the same line is a command again (`NODE_ENV=x npm run build`).
   let assignmentValue = false
   while (i < code.length) {
     const ch = code[i]
@@ -957,7 +827,6 @@ function tokenizeBash(code: string): CodeHighlightSegment[] {
       sink.push(run, 'punct')
       const control = run.includes(';') || run.includes('|') || run.includes('&') || run.includes('(')
       commandStart = control
-      // A bare '=' keeps the assignment-value context alive.
       if (control) assignmentValue = false
       i += run.length
       continue
@@ -968,10 +837,6 @@ function tokenizeBash(code: string): CodeHighlightSegment[] {
   }
   return sink.segments
 }
-
-/* -------------------------------------------------------------------------
- * CSS (approximates scss/less)
- * ---------------------------------------------------------------------- */
 
 const CSS_AT_RULE_PATTERN = /@[-a-zA-Z]+/y
 const CSS_SELECTOR_PATTERN = /[.#][A-Za-z_][A-Za-z0-9_-]*/y
@@ -1029,22 +894,16 @@ function tokenizeCss(code: string): CodeHighlightSegment[] {
       }
       const selector = matchAt(CSS_SELECTOR_PATTERN, code, i)
       if (selector) {
-        // Legacy `.hljs-selector-class` / `.hljs-selector-id` shared the
-        // `--syntax-constant` rule (headed by `.hljs-attr`), so `.x` / `#x`
-        // reuse the `attr` token instead of the function/builtin buckets.
         sink.push(selector, 'attr')
         i += selector.length
         continue
       }
       const pseudo = matchAt(CSS_PSEUDO_PATTERN, code, i)
       if (pseudo) {
-        // Legacy `.hljs-selector-pseudo` sat in the `--syntax-tag` bucket (not
-        // the keyword one), so pseudo selectors reuse the `tag` token.
         sink.push(pseudo, 'tag')
         i += pseudo.length
         continue
       }
-      // Numbers only appear in selector state inside at-rule conditions.
       if ((ch >= '0' && ch <= '9') || (ch === '.' && (code[i + 1] ?? '') >= '0' && (code[i + 1] ?? '') <= '9')) {
         const num = matchAt(CSS_NUMBER_PATTERN, code, i)
         if (num) {
@@ -1071,7 +930,6 @@ function tokenizeCss(code: string): CodeHighlightSegment[] {
       i++
       continue
     }
-    // Declaration state.
     if (ch === '}') {
       sink.push('}', 'punct')
       inDeclaration = false
@@ -1091,9 +949,6 @@ function tokenizeCss(code: string): CodeHighlightSegment[] {
         continue
       }
     }
-    // Nested rules (scss / @media blocks): `.child` / `#id` selectors inside a
-    // declaration block (a leading '.' before a letter is never a decimal).
-    // Same legacy selector-class/id bucket as the top-level branch above.
     if (ch === '.' || ch === '#') {
       const nested = matchAt(CSS_SELECTOR_PATTERN, code, i)
       if (nested) {
@@ -1141,10 +996,6 @@ function tokenizeCss(code: string): CodeHighlightSegment[] {
   }
   return sink.segments
 }
-
-/* -------------------------------------------------------------------------
- * HTML / XML / SVG markup
- * ---------------------------------------------------------------------- */
 
 const MARKUP_NAME_PATTERN = /[A-Za-z][A-Za-z0-9_.:-]*/y
 const MARKUP_ATTR_PATTERN = /[A-Za-z_:@-][^\s=/>"'<]*/y
@@ -1206,7 +1057,6 @@ function tokenizeMarkup(code: string): CodeHighlightSegment[] {
         i = gt + 1
         continue
       }
-      // Attribute scan until the tag's '>'.
       while (cursor < code.length) {
         const c = code[cursor]
         if (isSpace(c)) {
@@ -1235,7 +1085,6 @@ function tokenizeMarkup(code: string): CodeHighlightSegment[] {
         if (c === '=') {
           sink.push('=', 'punct')
           cursor++
-          // Unquoted attribute value (quoted ones are handled by the quote branch).
           const n = code[cursor]
           if (n && n !== '"' && n !== "'" && !isSpace(n) && n !== '>' && n !== '/') {
             let j = cursor
@@ -1259,7 +1108,6 @@ function tokenizeMarkup(code: string): CodeHighlightSegment[] {
       i = cursor
       continue
     }
-    // Text run until the next '<'.
     let end = code.indexOf('<', i + 1)
     if (end === -1) end = code.length
     sink.push(code.slice(i, end), 'plain')
@@ -1267,10 +1115,6 @@ function tokenizeMarkup(code: string): CodeHighlightSegment[] {
   }
   return sink.segments
 }
-
-/* -------------------------------------------------------------------------
- * SQL
- * ---------------------------------------------------------------------- */
 
 const SQL_KEYWORDS = wordSet(`add all alter analyze and any as asc begin between by case cast check collate column commit constraint create cross current_date current_time current_timestamp database default delete desc distinct drop else end escape except exists explain foreign from full function grant group having if in index inner insert intersect into is join key lateral left like limit localtime merge natural not null nulls offset on or order outer over partition precision primary procedure references returning right rollback rollup select set table temporary then time timestamp transaction trigger truncate union unique update values view vacuum when where with recursive materialized generated identity conflict nothing cascade window rows range unbounded preceding following current first last only top character varying integer smallint bigint decimal numeric serial text boolean date interval`)
 
@@ -1354,23 +1198,7 @@ function tokenizeSql(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * YAML
- * ---------------------------------------------------------------------- */
-
-/*
- * Legacy hljs `YAML` literals: `let t = 'true false yes no null'` plus the
- * `{ beginKeywords: t, keywords: { literal: t } }` rule → `.hljs-literal`,
- * which the legacy palette painted with `--syntax-constant` (the same rule as
- * `.hljs-number`). The vocabulary has no `literal` token, so the words reuse
- * `number`.
- */
 const YAML_LITERAL_WORDS = new Set(['true', 'false', 'yes', 'no', 'null'])
-/*
- * `on` / `off` / `~` are a local addition: the legacy grammar had no YAML
- * keyword class and read these through its bare-scalar `string` rule. Aligning
- * them needs the bare-scalar mapping first, so their bucket is left as-is.
- */
 const YAML_KEYWORDS = new Set(['on', 'off', '~'])
 const YAML_WORD_PATTERN = /[^\s:#[\]{},"'&|>]+/y
 const YAML_ANCHOR_PATTERN = /[&*][^\s:#[\]{},]+/y
@@ -1380,7 +1208,6 @@ const YAML_NUMBER_PATTERN = /^[-+]?(?:\d[\d_]*(?:\.\d+)?|0[xX][0-9a-fA-F_]+|\.\d
 function tokenizeYaml(code: string): CodeHighlightSegment[] {
   const sink = createSink()
   let i = 0
-  // Key position: at a line start (after indentation) or right after a '-'.
   let atKey = true
   let afterDash = false
   const leaveKeyPosition = () => {
@@ -1412,7 +1239,6 @@ function tokenizeYaml(code: string): CodeHighlightSegment[] {
       continue
     }
     if ((atKey || afterDash) && ch === '-' && (code[i + 1] === undefined || code[i + 1] === ' ' || code[i + 1] === '\n')) {
-      // Legacy `YAML` grammar: `{ className: 'bullet', begin: /-(?=[ ]|$)/ }`.
       sink.push('-', 'list')
       afterDash = true
       atKey = false
@@ -1436,7 +1262,6 @@ function tokenizeYaml(code: string): CodeHighlightSegment[] {
       continue
     }
     if ((atKey || afterDash) && (ch === '|' || ch === '>')) {
-      // Block scalar indicator; the body below is approximated as plain text.
       sink.push(ch, 'punct')
       leaveKeyPosition()
       i++
@@ -1446,7 +1271,6 @@ function tokenizeYaml(code: string): CodeHighlightSegment[] {
       const candidate = matchAt(YAML_WORD_PATTERN, code, i)
       let k = i + candidate.length
       while (k < code.length && (code[k] === ' ' || code[k] === '\t')) k++
-      // `key:` (a colon must be followed by space/EOL to be a mapping).
       if (candidate && code[k] === ':' && (code[k + 1] === undefined || code[k + 1] === ' ' || code[k + 1] === '\n')) {
         sink.push(candidate, 'property')
         leaveKeyPosition()
@@ -1478,19 +1302,8 @@ function tokenizeYaml(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * Markdown
- * ---------------------------------------------------------------------- */
-
 const MARKDOWN_LIST_PATTERN = /(?:[-*+]|\d{1,9}\.)(?=[ \t])/y
 const MARKDOWN_LINK_PATTERN = /\[[^\]\n]*\]\([^)\n]*\)/y
-/*
- * Legacy highlight.js `Markdown` grammar had no `<em>`/`<strong>` escapes of
- * its own either: `**`/`__` (not followed by whitespace) opened `strong` and a
- * single `*`/`_` opened `emphasis`. The legacy `end` patterns were not
- * newline-bounded; these are, so an unterminated `**` while a message streams
- * cannot swallow the rest of the block.
- */
 const MARKDOWN_STRONG_PATTERN = /\*\*(?!\s)[^*\n]+\*\*|__(?!\s)[^_\n]+__/y
 const MARKDOWN_EMPHASIS_PATTERN = /\*(?![\s*])[^*\n]+\*|_(?![\s_])[^_\n]+_/y
 
@@ -1498,13 +1311,7 @@ function tokenizeMarkdown(code: string): CodeHighlightSegment[] {
   const sink = createSink()
   let i = 0
   let lineStart = true
-  // Set while the current line opens with four spaces / a tab, i.e. the legacy
-  // `.hljs-code` indented-code-block variant. Block rules (`bullet`, headings…)
-  // are matched first, exactly like the legacy `contains` order.
   let indentedLine = false
-  // Set for any leading whitespace: the legacy `section` / `quote` patterns are
-  // anchored at the raw line start (`^#{1,6}`, `^>\s+`), so an indented line is
-  // not a heading/quote there.
   let lineIndent = false
   while (i < code.length) {
     const ch = code[i]
@@ -1530,18 +1337,12 @@ function tokenizeMarkdown(code: string): CodeHighlightSegment[] {
       let lineEnd = code.indexOf('\n', i)
       if (lineEnd === -1) lineEnd = code.length
       const rest = code.slice(i, lineEnd)
-      // `.hljs-section` (bold + `--syntax-heading`).
       if (!lineIndent && /^#{1,6}( |$)/.test(rest)) {
         sink.push(rest, 'heading')
         i = lineEnd
         lineStart = false
         continue
       }
-      // `.hljs-section` variant 2 — the zero-width lookahead
-      // `(?=^.+?\n[=-]{2,}$)`: a non-empty line followed by a `=`/`-` underline
-      // opens the section span, and the legacy core closed it right after the
-      // underline line (a mode without `end` compiles to `end = /\B|\b/`), so
-      // both lines carried the heading colour + weight.
       if (rest.length > 0) {
         const underlineEnd = code.indexOf('\n', lineEnd + 1)
         const underline = code.slice(lineEnd + 1, underlineEnd === -1 ? code.length : underlineEnd)
@@ -1573,14 +1374,12 @@ function tokenizeMarkdown(code: string): CodeHighlightSegment[] {
         lineStart = false
         continue
       }
-      // `.hljs-quote` (blockquote marker).
       if (!lineIndent && ch === '>') {
         sink.push('>', 'quote')
         lineStart = false
         i++
         continue
       }
-      // `.hljs-bullet`.
       const marker = matchAt(MARKDOWN_LIST_PATTERN, code, i)
       if (marker) {
         sink.push(marker, 'list')
@@ -1596,7 +1395,6 @@ function tokenizeMarkdown(code: string): CodeHighlightSegment[] {
       }
       lineStart = false
     }
-    // `.hljs-code`: inline code spans.
     if (ch === '`') {
       let end = code.indexOf('`', i + 1)
       end = end === -1 ? code.length : end + 1
@@ -1609,8 +1407,6 @@ function tokenizeMarkdown(code: string): CodeHighlightSegment[] {
       if (link) {
         const closeBracket = i + link.indexOf(']')
         const openParen = i + link.indexOf('(')
-        // Legacy inline link: the label is `string`, the target is `link`
-        // (unstyled in the legacy palette → inherits the body colour).
         sink.push('[', 'punct')
         sink.push(code.slice(i + 1, closeBracket), 'string')
         sink.push(']', 'punct')
@@ -1656,37 +1452,16 @@ function tokenizeMarkdown(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * Diff / patch
- * ---------------------------------------------------------------------- */
-
-/*
- * Legacy highlight.js `Diff` grammar order, kept rule by rule:
- *
- *   1. `meta` — hunk header plus the `***` / `---` range headers
- *   2. `comment` — `Index: `, `index`, `===`, `---`, `*** `, `+++`,
- *      `diff --git` (all consuming to end of line) and the 15-star separator
- *   3. `addition` — leading `+`
- *   4. `deletion` — leading `-`
- *   5. `addition` — leading `!`
- *
- * The legacy `.hljs-meta` colour is the very same `--syntax-constant` oklch
- * value as `--qf-hl-number`, so hunk headers reuse the `number` token instead
- * of adding a dedicated palette entry.
- */
 const DIFF_META_PATTERNS: readonly RegExp[] = [
   /^@@ +-\d+,\d+ +\+\d+,\d+ +@@/,
   /^\*\*\* +\d+,\d+ +\*\*\*\*$/,
   /^--- +\d+,\d+ +----$/,
 ]
 
-/** Legacy comment rules anchored at the line start. */
 const DIFF_COMMENT_ANCHORED = /^(?:index|---|\*\*\* |\+\+\+|diff --git)/
 
-/** Legacy comment rules whose begin may start mid-line (`Index: ` / `===`). */
 const DIFF_COMMENT_MIDLINE = /Index: |={3,}/
 
-/** Legacy `{ match: /^\*{15}$/ }` unified-diff separator. */
 const DIFF_COMMENT_SEPARATOR = /^\*{15}$/
 
 /** Pushes one diff line, reproducing the legacy whole-line rule semantics. */
@@ -1733,17 +1508,9 @@ function tokenizeDiff(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * TOML / INI (key/value config dialects)
- * ---------------------------------------------------------------------- */
-
-/** Dialect switches between TOML (tables, datetimes, `"""`) and INI (`;`, `:`). */
 type ConfigDialect = {
-  /** Comment lead characters (`#` for TOML, `#`/`;` for INI). */
   commentChars: string
-  /** INI also accepts `key: value` next to `key = value`. */
   colonSeparator: boolean
-  /** TOML `"""…"""` / `'''…'''` strings and `[[array.of.tables]]` headers. */
   toml: boolean
 }
 
@@ -1757,13 +1524,6 @@ const CONFIG_WORD_PATTERN = /[A-Za-z_][A-Za-z0-9_.-]*/y
 const CONFIG_NUMBER_PATTERN = /-?(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)/y
 const CONFIG_DATE_PATTERN = /\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})?)?/y
 const CONFIG_PUNCT_PATTERN = /[=[\]{},]+/y
-/*
- * Legacy hljs shipped one `TOML, also INI` grammar for both dialects, registered
- * as `ini` with the `toml` alias, whose only literal rule was
- * `{ className: 'literal', begin: /\bon|off|true|false|yes|no\b/ }` → the
- * `--syntax-constant` bucket. No `literal` token exists here, so the words reuse
- * `number`, exactly like the YAML literals above.
- */
 const TOML_LITERAL_WORDS = new Set(['true', 'false'])
 const INI_LITERAL_WORDS = new Set(['true', 'false', 'yes', 'no', 'on', 'off'])
 
@@ -1911,10 +1671,6 @@ function tokenizeConfig(code: string, dialect: ConfigDialect): CodeHighlightSegm
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * Dockerfile
- * ---------------------------------------------------------------------- */
-
 const DOCKERFILE_INSTRUCTIONS = wordSet(`add arg as cmd copy entrypoint env expose from healthcheck label maintainer onbuild run shell stopsignal user volume workdir`)
 const DOCKERFILE_WORD_PATTERN = /[A-Za-z_][A-Za-z0-9_.-]*/y
 const DOCKERFILE_FLAG_PATTERN = /--?[A-Za-z0-9][A-Za-z0-9-]*/y
@@ -1923,10 +1679,7 @@ const DOCKERFILE_PUNCT_PATTERN = /[=[\]{},:;()]+/y
 function tokenizeDockerfile(code: string): CodeHighlightSegment[] {
   const sink = createSink()
   let i = 0
-  // Instructions are the first word of a line (leading spaces included);
-  // continuation lines keep their words plain.
   let atLineStart = true
-  // Instruction of the current line, for the `FROM ... AS stage` alias.
   let instruction = ''
   while (i < code.length) {
     const ch = code[i]
@@ -1944,7 +1697,6 @@ function tokenizeDockerfile(code: string): CodeHighlightSegment[] {
       i = j
       continue
     }
-    // Only a line-leading `#` is a comment; elsewhere it is an argument.
     if (atLineStart && ch === '#') {
       let end = code.indexOf('\n', i)
       if (end === -1) end = code.length
@@ -1968,7 +1720,6 @@ function tokenizeDockerfile(code: string): CodeHighlightSegment[] {
         continue
       }
     }
-    // Flags need a token boundary, so `node:20-alpine` keeps `-alpine` plain.
     if (ch === '-' && (i === 0 || isSpace(code[i - 1]))) {
       const flag = matchAt(DOCKERFILE_FLAG_PATTERN, code, i)
       if (flag) {
@@ -1993,7 +1744,6 @@ function tokenizeDockerfile(code: string): CodeHighlightSegment[] {
         sink.push(word, 'keyword')
         instruction = lower
       } else if (instruction === 'from' && lower === 'as') {
-        // `FROM image AS stage`: the alias belongs to the FROM instruction.
         sink.push(word, 'keyword')
       } else {
         sink.push(word, 'plain')
@@ -2016,10 +1766,6 @@ function tokenizeDockerfile(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * Makefile
- * ---------------------------------------------------------------------- */
-
 const MAKEFILE_DIRECTIVES = wordSet(`define else enddef endif endef export ifdef ifeq ifndef ifneq include override private sinclude unexport vpath`)
 const MAKEFILE_WORD_PATTERN = /[A-Za-z_][A-Za-z0-9_.-]*/y
 const MAKEFILE_TARGET_PATTERN = /[A-Za-z_.%/][A-Za-z0-9_.%/-]*/y
@@ -2032,8 +1778,6 @@ function tokenizeMakefile(code: string): CodeHighlightSegment[] {
   const sink = createSink()
   let i = 0
   let atLineStart = true
-  // A leading tab opens a recipe line; `commandStart` marks the command word
-  // of that recipe (and the words after `;` / `|` / `&&`).
   let recipe = false
   let commandStart = false
   while (i < code.length) {
@@ -2095,7 +1839,6 @@ function tokenizeMakefile(code: string): CodeHighlightSegment[] {
       }
     }
     if (!recipe && atLineStart) {
-      // Rule head: `target: deps` (a `:=` assignment is not a rule).
       const target = matchAt(MAKEFILE_TARGET_PATTERN, code, i)
       if (target) {
         if (code[i + target.length] === ':' && code[i + target.length + 1] !== '=') {
@@ -2168,16 +1911,10 @@ function tokenizeMakefile(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * PowerShell
- * ---------------------------------------------------------------------- */
-
 const POWERSHELL_KEYWORDS = wordSet(`begin break catch class continue data default do dynamicparam else elseif end enum exit filter finally for foreach function hidden if in namespace param process return sequence static switch throw trap try until using var while workflow`)
-/** `-eq`/`-notmatch`/… operators, told apart from `-Parameter` arguments. */
 const POWERSHELL_OPERATORS = wordSet(`and as band bnot bor bxor contains eq ge gt in is isnot le like lt match ne not notcontains notin notlike notmatch or replace shl shr split join`)
 const POWERSHELL_VARIABLE_PATTERN = /\$(?:[A-Za-z_][A-Za-z0-9_:]*|\{[^}\n]*\}|[?!$^_]|\d+)/y
 const POWERSHELL_WORD_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/y
-/** `Verb-Noun` cmdlets (plain `foo-bar` identifiers land here too). */
 const POWERSHELL_COMMAND_PATTERN = /[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z][A-Za-z0-9]*)+/y
 const POWERSHELL_PARAMETER_PATTERN = /-[A-Za-z][A-Za-z0-9-]*/y
 const POWERSHELL_NUMBER_PATTERN = /(?:0[xX][0-9a-fA-F]+|\d[\d_]*(?:\.[\d_]+)?(?:[kKmMgGtTpP][bB]?)?)/y
@@ -2210,7 +1947,6 @@ function tokenizePowershell(code: string): CodeHighlightSegment[] {
       continue
     }
     if (ch === '@' && (code[i + 1] === '"' || code[i + 1] === "'")) {
-      // Here-strings (`@"…"@` / `@'…'@`) close on the quote + `@` at a line start.
       const quote = code[i + 1]
       const terminator = `\n${quote}@`
       const close = code.indexOf(terminator, i + 2)
@@ -2220,7 +1956,6 @@ function tokenizePowershell(code: string): CodeHighlightSegment[] {
       continue
     }
     if (ch === '"' || ch === "'") {
-      // PowerShell escapes with a backtick; single quotes are literal.
       const end = ch === '"'
         ? scanQuoted(code, i, '"', true, false, '`')
         : scanQuoted(code, i, "'", false, false)
@@ -2276,10 +2011,6 @@ function tokenizePowershell(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * GraphQL
- * ---------------------------------------------------------------------- */
-
 const GRAPHQL_KEYWORDS = wordSet(`directive enum extend fragment implements input interface mutation on query repeatable scalar schema subscription type union true false null`)
 const GRAPHQL_WORD_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/y
 const GRAPHQL_VARIABLE_PATTERN = /\$[A-Za-z_][A-Za-z0-9_]*/y
@@ -2306,7 +2037,6 @@ function tokenizeGraphql(code: string): CodeHighlightSegment[] {
       continue
     }
     if (code.startsWith('"""', i)) {
-      // Block string / description.
       let end = code.indexOf('"""', i + 3)
       end = end === -1 ? code.length : end + 3
       sink.push(code.slice(i, end), 'string')
@@ -2347,7 +2077,6 @@ function tokenizeGraphql(code: string): CodeHighlightSegment[] {
     if (word) {
       let k = i + word.length
       while (k < code.length && (code[k] === ' ' || code[k] === '\t')) k++
-      // Keyword → selection/field call → argument name → type name (capitalized).
       if (GRAPHQL_KEYWORDS.has(word)) sink.push(word, 'keyword')
       else if (code[k] === '(') sink.push(word, 'function')
       else if (code[k] === ':') sink.push(word, 'property')
@@ -2368,10 +2097,6 @@ function tokenizeGraphql(code: string): CodeHighlightSegment[] {
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * Protobuf (reuses the C-family tokenizer)
- * ---------------------------------------------------------------------- */
-
 const PROTOBUF_KEYWORDS = wordSet(`enum extend extensions false group import map max message oneof option optional package public repeated required reserved returns rpc service stream syntax to true weak`)
 const PROTOBUF_BUILTINS = wordSet(`bool bytes double fixed32 fixed64 float int32 int64 sfixed32 sfixed64 sint32 sint64 string uint32 uint64`)
 
@@ -2382,11 +2107,6 @@ const PROTOBUF_OPTIONS: CLikeOptions = {
   blockComment: BLOCK_COMMENT,
 }
 
-/* -------------------------------------------------------------------------
- * nginx / Apache httpd configs
- * ---------------------------------------------------------------------- */
-
-/** Dialect switches (Apache variables and `<Section …>` tags). */
 type ServerConfigDialect = {
   variablePattern: RegExp
   angleSections: boolean
@@ -2450,7 +2170,6 @@ function pushAngleSection(code: string, start: number, sink: ReturnType<typeof c
 function tokenizeServerConfig(code: string, dialect: ServerConfigDialect): CodeHighlightSegment[] {
   const sink = createSink()
   let i = 0
-  // Directives start a statement: at a line start, after `;` or after a brace.
   let statementStart = true
   while (i < code.length) {
     const ch = code[i]
@@ -2502,7 +2221,6 @@ function tokenizeServerConfig(code: string, dialect: ServerConfigDialect): CodeH
     }
     const word = matchAt(SERVER_DIRECTIVE_PATTERN, code, i)
     if (word) {
-      // The first word of a statement is the directive / context name.
       sink.push(word, statementStart ? 'keyword' : 'plain')
       statementStart = false
       i += word.length
@@ -2529,33 +2247,11 @@ function tokenizeServerConfig(code: string, dialect: ServerConfigDialect): CodeH
   return sink.segments
 }
 
-/* -------------------------------------------------------------------------
- * Generic pass for unregistered language names (legacy highlightAuto stand-in)
- * ---------------------------------------------------------------------- */
-
-/*
- * The legacy `<code-block>` called `hljs.highlight(code, {language})` when the
- * fence named a registered highlight.js grammar and `hljs.highlightAuto(code)`
- * otherwise, so an unregistered fence still came out colored. This module does
- * not detect languages; unregistered names instead get one conservative generic
- * scan over the signals that mean the same thing nearly everywhere: comments,
- * strings, numbers and a set of common cross-language keywords.
- *
- * Known differences from the legacy auto-detection: no language guessing, no
- * type/function/decorator tagging, and — see GENERIC_STRUCTURAL_TOKENS — a block
- * whose only matches are bare numbers stays verbatim.
- */
 const GENERIC_KEYWORDS = wordSet(`abstract and as async await break case catch class const continue default def delete do done elif else elseif end endif enum except extends false finally fn for foreach from func function goto if implements import in include interface internal is let match module namespace new nil no none not null of or override package private protected public raise return sealed self static struct super switch then this throw throws trait true try type undefined until use using var virtual void when where while with yield yes`)
 
 const GENERIC_WORD_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/y
 const GENERIC_NUMBER_PATTERN = /(?:0[xX][0-9a-fA-F_]+|\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?\d+)?)/y
 
-/**
- * Tokens that make the generic pass confident enough to claim the block. A
- * scan that only found bare numbers (a data table, an ID list, `val x = 1`)
- * renders verbatim — low confidence, and the legacy contract for such blocks
- * (`CodeBlock` / `ToolCodeBlock` render no `qf-hl-*` span) stays intact.
- */
 const GENERIC_STRUCTURAL_TOKENS: ReadonlySet<CodeHighlightToken> = new Set<CodeHighlightToken>(['comment', 'string', 'keyword'])
 
 function tokenizeGeneric(code: string): CodeHighlightSegment[] {
@@ -2570,8 +2266,6 @@ function tokenizeGeneric(code: string): CodeHighlightSegment[] {
       i = j
       continue
     }
-    // Comment markers only start a comment at a token boundary, so URLs
-    // (`https://…`) and `color:#fff` are not mistaken for comments.
     const atBoundary = i === 0 || isSpace(code[i - 1])
     if (atBoundary && ch === '/' && (code[i + 1] === '/' || code[i + 1] === '*')) {
       const block = code[i + 1] === '*'
@@ -2620,10 +2314,6 @@ function tokenizeGeneric(code: string): CodeHighlightSegment[] {
   }
   return sink.segments
 }
-
-/* -------------------------------------------------------------------------
- * Dispatch table
- * ---------------------------------------------------------------------- */
 
 const LANGUAGE_TOKENIZERS: Record<string, (code: string) => CodeHighlightSegment[]> = {
   apache: (code) => tokenizeServerConfig(code, APACHE_DIALECT),

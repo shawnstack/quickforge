@@ -190,8 +190,6 @@ export async function createConversationShare({
     }
 
     const timestamp = new Date().toISOString()
-    // Preserve the existing password when the client did not send a new one,
-    // and keep access counters intact.
     const existingPassword = current?.passwordHash
       ? { passwordHash: current.passwordHash, passwordSalt: current.passwordSalt, passwordVersion: current.passwordVersion }
       : {}
@@ -388,9 +386,6 @@ export async function rollbackSharedSessionMessages(record, rollbackMessageIndex
 
   const nextMessages = messages.slice(0, rollbackIndex)
   const lastModified = lastModifiedFromMessages(nextMessages, session.createdAt || session.lastModified)
-  // Body + metadata roll back as one atomic session record update (single
-  // SQLite transaction), so the shared page never observes a body rolled back
-  // while metadata still counts the removed messages.
   const updated = await atomicSessionRecordUpdate(record.sessionId, ({ state, metadata }) => {
     if (state.archivedAt) return null
     return {

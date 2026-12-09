@@ -7,7 +7,6 @@ vi.mock('../../server/storage.mjs', () => ({ readStore: mocks.readStore }))
 
 const { GOAL_COMMAND_MESSAGES, goalCommandText } = await import('../../server/goal-command-messages.mjs')
 
-// The runner-returned English errors (GOAL_ACTIVE is parameterized by status).
 const EN_RESULTS = {
   GOAL_COMMAND_USAGE: { error: 'Usage: /goal <objective>' },
   GOAL_COMMAND_OBJECTIVE_TOO_LONG: { error: `Goal objective must be at most ${GOAL_MAX_OBJECTIVE_CHARS} characters.` },

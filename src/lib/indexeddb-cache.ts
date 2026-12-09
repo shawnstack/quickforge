@@ -1,19 +1,7 @@
-/**
- * 通用只读快照缓存（IndexedDB 持久化）。
- *
- * 设计约束：
- * - 缓存永远不是唯一数据源：任何失败（IndexedDB 不可用、open 失败、条目
- *   schemaVersion 不符）都静默降级为 null/false，绝不向调用方抛错。
- * - import 期零副作用：不在模块加载时读取 indexedDB / window / location，
- *   factory 仅在惰性 open 时求值。
- * - 条目级 SCHEMA_VERSION：结构升级后旧条目读取即 miss，无需迁移。
- */
-
 const CACHE_DB_NAME = 'quickforge-cache'
 const CACHE_STORE_NAME = 'entries'
 export const CACHE_SCHEMA_VERSION = 1
 
-/** 淘汰策略候选条目元数据。 */
 type CacheEvictionCandidate = {
   key: string
   bytes: number
@@ -29,7 +17,6 @@ type IndexedDbCacheEntry<T = unknown> = {
   lastUsed: number
 }
 
-/** 内存淘汰索引的单条元数据（与磁盘 entry 的 bytes/lastUsed 字段对应）。 */
 type CacheEntryMeta = {
   bytes: number
   lastUsed: number
@@ -58,8 +45,6 @@ export function selectEvictionKeys(entries: CacheEvictionCandidate[], maxEntries
   }
   return evicted
 }
-
-// --- 最小结构化 IndexedDB 类型（仅覆盖本封装用到的面） ----------------------
 
 type MinimalIdbRequestLike<T = unknown> = {
   onsuccess: ((event: unknown) => void) | null
@@ -97,7 +82,6 @@ type MinimalIdbDatabaseLike = {
   onversionchange: ((event: unknown) => void) | null
 }
 
-/** factory 返回宿主 indexedDB；返回 null/undefined 视为不可用。 */
 type IndexedDbCacheFactory = () => MinimalIdbFactoryLike | null | undefined
 
 const defaultFactory: IndexedDbCacheFactory = () => {
@@ -121,7 +105,6 @@ function estimateBytes(value: unknown): number {
   }
 }
 
-/** 递归粗估的最大深度；更深或循环引用按叶节点小开销计。 */
 const ESTIMATE_MAX_DEPTH = 16
 
 /**
@@ -169,11 +152,6 @@ export class IndexedDbCache {
   private readonly maxBytes: number
   private readonly factory: IndexedDbCacheFactory
   private openPromise: Promise<MinimalIdbDatabaseLike | null> | null = null
-  /**
-   * 淘汰索引（key → bytes/lastUsed）：首次 evict 时从 store 单次 getAll 重建，
-   * 之后 put/get/delete/clear 增量维护，避免每次 put 都全量物化 store 条目。
-   * null 表示尚未构建。
-   */
   private metaIndex: Map<string, CacheEntryMeta> | null = null
 
   constructor(options: IndexedDbCacheOptions = {}) {
@@ -355,4 +333,3 @@ export class IndexedDbCache {
     for (const key of evicted) this.metaIndex.delete(key)
   }
 }
-

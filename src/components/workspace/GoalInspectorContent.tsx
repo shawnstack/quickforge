@@ -15,7 +15,6 @@ export type GoalInspectorBinding = {
   onSave: (baselineObjective: string, objective: string, confirmPause: boolean, signal: AbortSignal) => Promise<void>
 }
 
-/** One actionable hint line per status (T-A); the long notes live in the ? popover. */
 const STATUS_HINT_KEY: Record<GoalStatus, AppTextKey> = {
   planning: 'goalHintAwaitingConfirmation',
   awaiting_confirmation: 'goalHintAwaitingConfirmation',
@@ -114,8 +113,6 @@ export function GoalInspectorContent({ goal, sessionId, onAction, onSave, active
     if (!active) extendController.current?.abort()
     return () => { extendController.current?.abort() }
   }, [active, sessionId, goal.id, view])
-  // Closing retains this component during the exit animation. Cancel at commit,
-  // not delayed unmount; switching progress/edit intentionally keeps the draft.
   useLayoutEffect(() => {
     if (!active) {
       saveController.current?.abort()

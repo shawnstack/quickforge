@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { Api, Model } from '@earendil-works/pi-ai'
 
-// i18n 只用来取文案 key，桩掉能把「按 code 查表」和「原样透传」两条路分开看。
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => `t:${key}` }))
 
 const { serverErrorMessage, assistantErrorMessage, appendAssistantErrorMessageOnce } = await import(
@@ -41,7 +40,6 @@ describe('assistantErrorMessage', () => {
     expect(message).toMatchObject({ stopReason: 'error', errorMessage: 'boom' })
     expect(message.usage).toMatchObject({ input: 0, output: 0, totalTokens: 0 })
     expect(message.usage?.cost).toMatchObject({ total: 0 })
-    // 时间戳要在调用当下，不能恒定。
     expect(message.timestamp).toBeGreaterThanOrEqual(before)
   })
 

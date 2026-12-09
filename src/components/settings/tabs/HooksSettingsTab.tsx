@@ -167,10 +167,7 @@ export function HooksSettingsTab() {
   const [testError, setTestError] = useState('')
   const editorPanelRef = useRef<HTMLDivElement>(null)
 
-  // 编辑器面板声明了 aria-modal，Esc 挂在遮罩的 onKeyDown 上（依赖焦点在面板内）。
-  // 补上 Tab 循环后焦点本来就被关在面板里，那条 Esc 只会更可靠——Esc 实现不动。
   useDialogFocusTrap(editorPanelRef, { enabled: editorOpen })
-  // 面板常挂、`editorOpen` 控制显隐：DOM 拔掉不会重跑 effect，靠 enabled 归零。
   useModalIsolation(editorPanelRef, { enabled: editorOpen })
 
   const loadExecutions = async (page: number) => {
@@ -199,7 +196,6 @@ export function HooksSettingsTab() {
       setLoading(true)
       setError('')
       try {
-        // 执行记录加载自管理错误状态，失败不阻断设置加载。
         const [settings] = await Promise.all([
           loadHooksSettings(getAppStorage()),
           loadExecutions(0).catch(() => undefined),
@@ -349,7 +345,6 @@ export function HooksSettingsTab() {
         method: 'POST',
         body: JSON.stringify({ hook }),
       })
-      // server 返回 `{ execution }` 信封；缺失或非对象按请求失败处理。
       if (!payload?.execution || typeof payload.execution !== 'object') {
         throw new Error(t('requestFailed'))
       }

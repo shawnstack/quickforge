@@ -10,22 +10,8 @@ import { t } from '@/lib/i18n'
 import { loadModelCatalog } from '@/lib/model-reference'
 import { getAppStorage } from '@/storage'
 
-/**
- * API-key prompt dialog.
- *
- * `prompt(provider) => Promise<boolean>`:
- * - resolves `true` once a key for the provider appears in the local
- *   provider-keys store (the dialog polls the store, so external saves also
- *   resolve it);
- * - resolves `false` when the dialog is closed or cancelled.
- * The polling core is `startApiKeyPolling`, extracted so the semantics stay
- * unit-testable without a DOM.
- */
-
 const DEFAULT_POLL_INTERVAL_MS = 500
 
-// A failed test result clears the "✗ Invalid" badge after 5s; that dwell time
-// keeps a rejected key from looking permanently broken.
 const INVALID_STATE_RESET_MS = 5000
 
 export interface ApiKeyPollOptions {
@@ -114,7 +100,6 @@ async function readLocalProviderModels(): Promise<Model<Api>[]> {
     const providers = await getAppStorage().customProviders.getAll()
     return providers.flatMap((provider) => (Array.isArray(provider?.models) ? provider.models : []))
   } catch {
-    // Storage may be uninitialized or unavailable; the catalog fallback still runs.
     return []
   }
 }
@@ -183,12 +168,6 @@ type ApiKeyPromptDialogProps = {
   pollIntervalMs?: number
 }
 
-/**
- * 错误态只存键与插值参数、渲染侧现取译文（与 ShareConversationDialog / 桌面自启动
- * 同判据）：把 `t(...)` 的渲染结果存进 state 会把当前语言冻结，切语言后错误句
- * 不再跟随。保存失败的插值参数（`outcome.error`，`String(error)` 原文）不是译文，
- * 照常作为参数存储。
- */
 type ApiKeyPromptError = {
   key: 'apiKeyPromptSaveFailed' | 'apiKeyPromptInvalid'
   params?: Record<string, string | number>
@@ -202,15 +181,10 @@ export function ApiKeyPromptDialog({ provider, getKey, saveKey, onResolve, pollI
   const invalidResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
 
-  // Esc 归下面的 `isDialogEscapeKey` 判断（带修饰键的 Esc 不算），这里只补 Tab：
-  // `aria-modal="true"` 声明了「提示框之外的界面不可交互」，键盘不跟着守住，
-  // Tab 就能走到背后那块自己念作不可交互、实际却能聚焦的对话界面上。
   useDialogFocusTrap(dialogRef)
-  // 无障碍树那条线：沿途兄弟置 inert，兑现 aria-modal 的「之外不可交互」。
   useModalIsolation(dialogRef)
 
   useEffect(() => () => {
-    // Drop a pending "✗ Invalid" reset when the dialog goes away.
     if (invalidResetTimer.current !== null) clearTimeout(invalidResetTimer.current)
   }, [])
 
@@ -253,8 +227,6 @@ export function ApiKeyPromptDialog({ provider, getKey, saveKey, onResolve, pollI
     setError(null)
     const outcome = await saveApiKeyWithVerification({ provider, apiKey: keyInput, saveKey })
     if (outcome.status === 'saved') {
-      // The poller observes the new key and resolves the prompt with true; keep
-      // the dialog locked until then, like the legacy dialog did.
       return
     }
     setSaving(false)
@@ -262,7 +234,6 @@ export function ApiKeyPromptDialog({ provider, getKey, saveKey, onResolve, pollI
       setError({ key: 'apiKeyPromptSaveFailed', params: { error: outcome.error } })
       return
     }
-    // Rejected key: show the legacy "✗ Invalid" state and clear it after 5s.
     setError({ key: 'apiKeyPromptInvalid' })
     if (invalidResetTimer.current !== null) clearTimeout(invalidResetTimer.current)
     invalidResetTimer.current = setTimeout(() => {
@@ -332,9 +303,6 @@ export function promptApiKey(provider: string): Promise<boolean> {
     const storage = getAppStorage()
     const container = document.createElement('div')
     document.body.appendChild(container)
-    // Restore focus to whatever was focused before the prompt when it closes
-    // (the legacy modal base did the same); without this the focus fell back to
-    // <body> and keyboard users lost their place.
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     const root = createRoot(container)
@@ -342,8 +310,6 @@ export function promptApiKey(provider: string): Promise<boolean> {
       resolve(success)
       root.unmount()
       container.remove()
-      // Deferred one macrotask (same as confirm-dialog.tsx) so the DOM has
-      // settled before focusing.
       setTimeout(() => {
         if (previouslyFocused && previouslyFocused.isConnected) previouslyFocused.focus()
       }, 0)

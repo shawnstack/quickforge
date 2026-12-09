@@ -43,8 +43,6 @@ export function usePinnedSummaryCapsule({
 }: PinnedSummaryCapsuleOptions) {
   const capsuleSegments = useMemo<CapsuleSegment[]>(() => {
     const segments: CapsuleSegment[] = []
-    // Goal first: its short title + real status + accepted-criteria count are
-    // the primary answer; the other segments stay as compact counters.
     if (goalView) {
       segments.push({
         key: 'goal',
@@ -115,7 +113,6 @@ export function usePinnedSummaryCapsule({
         content: <List className="size-[18px]" aria-hidden="true" />,
       })
     }
-    // 有 Goal 时限制胶囊密度：Goal 段固定第一，其余最多再保留两段。
     return goalView ? segments.slice(0, 3) : segments
   }, [agentFinishedCount, agentRunningCount, backgroundCommandCount, goalPassedCriteria, goalView, hasGitSection, hasGitTotals, todos.length, todoCounts.completed, todoCounts.total, totals.additions, totals.deletions])
 

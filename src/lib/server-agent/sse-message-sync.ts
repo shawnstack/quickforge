@@ -10,21 +10,10 @@ import type { ServerAgentCore } from './core'
  * 分发层不得再次转发。
  */
 export function handleMessageEnd(core: ServerAgentCore, event: Record<string, unknown>): boolean {
-  // Trust the SSE event data when it carries a finalized message. Tool
-  // calls are executed after the assistant message_end event, so keeping
-  // this message in local state lets pending run_command cards render
-  // immediately instead of waiting for a full state refresh.
   const msgEvent = event as { message?: AgentMessage; messages?: AgentMessage[]; messagesAfter?: number; messagesIncremental?: boolean; messagesSummary?: { count?: number; logVersion?: number }; logVersion?: number; contextUsage?: ServerAgentContextUsage | null }
-  // The partial body this stream was rendering is finalized by this
-  // frame (carried by it or refetched below), so drop it to avoid
-  // rendering the same message twice (list + streaming container).
   core.state.streamingMessage = undefined
   if (msgEvent.message) {
     core.state.messages = upsertMessage(core.state.messages, msgEvent.message)
-    // Keep committed tool calls without any result pending so they keep
-    // rendering running: tool_execution_start may arrive only after this
-    // frame, and a missing pending entry would flash the idle 'called'
-    // dot for one frame before the spinner returns.
     const pendingIds = toolCallIdsWithoutToolResult(msgEvent.message, core.state.messages)
     if (pendingIds.length) {
       core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, ...pendingIds])
@@ -73,7 +62,6 @@ export function handleMessageEnd(core: ServerAgentCore, event: Record<string, un
     })
     return false
   }
-  // No messages in event — refresh from server as last resort
   void core.refreshStateFromServer().finally(() => {
     core.forwardWireEvent(event)
   })
@@ -87,14 +75,7 @@ export function handleMessageEnd(core: ServerAgentCore, event: Record<string, un
  * 分发层不得再次转发。
  */
 export function handleTurnEnd(core: ServerAgentCore, event: Record<string, unknown>): boolean {
-  // turn_end carries the assistant message for this turn, but by this
-  // point it is already in state and tool results may have followed it.
-  // Do not upsert event.message here, otherwise it can duplicate the
-  // assistant message after tool results.
   const msgEvent = event as { messages?: AgentMessage[]; messagesAfter?: number; logVersion?: number; contextUsage?: ServerAgentContextUsage | null }
-  // Defensive: message_end normally cleared the partial body already,
-  // but a turn_end without a preceding message_end must not leave the
-  // last streamed message duplicated in the streaming container.
   core.state.streamingMessage = undefined
   if (msgEvent.messages && msgEvent.messages.length >= core.state.messages.length) {
     core.applyLog({
@@ -119,7 +100,6 @@ export function handleTurnEnd(core: ServerAgentCore, event: Record<string, unkno
 export function handleMessagesReplaced(core: ServerAgentCore, event: Record<string, unknown>): boolean {
   const replacedEvent = event as { messages?: AgentMessage[]; messagesAfter?: number; messagesIncremental?: boolean; messagesReplaced?: boolean; messagesSummary?: { count?: number; logVersion?: number }; logVersion?: number; contextCompaction?: ServerAgentContextCompaction | null; contextUsage?: ServerAgentContextUsage | null }
   if (replacedEvent.messagesIncremental) {
-    // 旧服务端的兼容分支：替换帧带增量尾。
     core.applyLog({
       kind: 'append',
       after: typeof replacedEvent.messagesAfter === 'number' ? replacedEvent.messagesAfter : core.localMessageEndSeq(),
@@ -129,13 +109,8 @@ export function handleMessagesReplaced(core: ServerAgentCore, event: Record<stri
     core.state.streamingMessage = undefined
     core.stateVersion++
   } else if (replacedEvent.messagesSummary && !Array.isArray(replacedEvent.messages)) {
-    // Split-session rollback/clear: the server truncated the history, so
-    // refetch everything and replace the local list.
     void core.reconcileMessagesFromSummary(replacedEvent.messagesSummary)
   } else if (replacedEvent.messages) {
-    // 替换语义：旧前缀作废，baseSeq 由服务端的 `messagesAfter` 重建。
-    // 这里必须是 `replace` 而不是 `snapshot`——否则回滚后本地会保留
-    // 对「已不存在的消息」的窗口假设。
     core.applyLog({
       kind: 'replace',
       baseSeq: typeof replacedEvent.messagesAfter === 'number' ? replacedEvent.messagesAfter : 0,

@@ -1,10 +1,3 @@
-// agent-manager 模块拆分（god-module-decomposition ⑤）工具装配：
-// createServerTools、toolContext/turnId 装配、workspace 工具包装
-// （run_subagent / run_workflow / ask_user）与 goal 工具挂载、
-// rebuildSessionTools 从 agent-manager.mjs 逐字搬移至此。
-// createServerTools / attachTurnIdGetter 仍由 agent-manager.mjs facade
-// re-export（契约测试 INTERNAL_SHARED_EXPORTS 锁定），行为与注释语义不变。
-
 import {
   agentSessions,
   stashSubagentErrorDetails,
@@ -42,8 +35,6 @@ function wrapSubagentToolDefinition(definition, parentSessionId) {
           details: result.details,
         }
       } catch (error) {
-        // 超时等错误附带的 quickforgeSubagentDetails 由 afterToolCall 取回注入
-        // toolResult（pi-agent-core 对抛错 execute 只保留错误文本）。
         if (error && typeof error === 'object' && error.quickforgeSubagentDetails) {
           stashSubagentErrorDetails(toolCallId, error.quickforgeSubagentDetails)
         }
@@ -56,8 +47,6 @@ function wrapSubagentToolDefinition(definition, parentSessionId) {
 export function workflowApprovalArgs(args) {
   const record = args && typeof args === 'object' ? args : {}
   const script = typeof record.script === 'string' ? record.script : ''
-  // The runner caps scripts at 20 KB, so the approval card can show the exact
-  // code that will execute instead of a truncated preview.
   return {
     script,
     ...(record.args !== undefined ? { args: record.args } : {}),
@@ -78,8 +67,6 @@ function wrapWorkflowToolDefinition(definition, parentSessionId) {
           details: result.details,
         }
       } catch (error) {
-        // Failed workflows carry their partial phases/agents/logs; pi-agent-core
-        // only keeps the error text, so stash the details for afterToolCall.
         if (error && typeof error === 'object' && error.quickforgeWorkflowDetails) {
           stashSubagentErrorDetails(toolCallId, error.quickforgeWorkflowDetails)
         }
@@ -144,10 +131,6 @@ export async function createServerTools(projectId, projectContext, skillsContext
   const allowedTools = allowedToolNames ? new Set(allowedToolNames) : null
   const isAllowed = (definition) => !allowedTools || allowedTools.has(definition.name)
 
-  // Load the active skills once and reuse the result for both the tool
-  // definitions and the tool context. These used to be two independent scans of
-  // the same skill directories on every agent creation: identical inputs,
-  // identical output, doubled IO.
   const skillToolContext = await loadSkillToolContext({
     globalSkillNames: skillsContext.globalSkillNames,
     projectSkillNames: skillsContext.projectSkillNames,
@@ -171,8 +154,6 @@ export async function createServerTools(projectId, projectContext, skillsContext
       deliverBackgroundCommandNotification(session, notification)
     },
   }
-  // Live view of the session's current turn: the context object is built
-  // once per session, while the turn changes on every runPrompt run.
   attachTurnIdGetter(toolContext, getTurnId)
   const tools = skillTools
     .filter(isAllowed)
@@ -182,14 +163,6 @@ export async function createServerTools(projectId, projectContext, skillsContext
     tools.push(wrapToolDefinition(globalMemoryTool, toolContext, toolPermissions))
   }
 
-  // Memory notes are global: the two folders live outside every project, so they
-  // are added whether or not a workspace is bound. The tools are the only way in
-  // — they are locked to those folders and have no delete, which is why they can
-  // be handed to an unattended agent without an approval prompt.
-  //
-  // 关闭工作记忆时读写一起不注册：设置页显示「已关闭」而 agent 还能往磁盘写
-  // 笔记是最糟的组合。读也不给——读一个被关掉的目录没有意义，而且和「看不到
-  // 索引却拿得到读工具」的半开状态保持一致更简单。
   if (await isWorkingMemoryEnabled()) {
     for (const definition of memoryNoteTools) {
       if (isAllowed(definition)) tools.push(wrapToolDefinition(definition, toolContext, toolPermissions))
@@ -233,15 +206,11 @@ export function appendGoalTools(session) {
   const tools = session.agent?.state?.tools
   if (!Array.isArray(tools)) return
   const names = new Set(tools.map((tool) => tool?.name).filter(Boolean))
-  // Legacy (v1) reporting is only meaningful while the goal is still running;
-  // `createGoalReportTool` returns null for v2 sessions.
   const reportTool = activeGoalStatus(session) ? createGoalReportTool(session) : null
   if (reportTool && !names.has(reportTool.name)) {
     tools.push(reportTool)
     names.add(reportTool.name)
   }
-  // v2 control tools stay mounted for any v2 goal phase (create_goal is how the
-  // user replaces a completed goal).
   if (!(session.goalEngine === 'v2' || session.goal?.phase)) return
   for (const tool of createGoalControlTools(session)) {
     if (!names.has(tool.name)) {

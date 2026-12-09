@@ -100,9 +100,6 @@ describe('goal v2 through the agent manager', () => {
     configureSessionStateService({ repository: null })
     const { closeSqliteStorage } = await import('../../server/sqlite/database.mjs')
     await closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -164,8 +161,6 @@ describe('goal v2 through the agent manager', () => {
     let release
     const gate = new Promise((resolve) => { release = resolve })
     let armed = true
-    // The repository instance is frozen, so gate a delegate copy of it and hand
-    // that to the session-state service for the duration of this test.
     const gated = { ...repository }
     const originalSave = repository.save
     gated.save = async (record, options) => {
@@ -203,7 +198,6 @@ describe('goal v2 through the agent manager', () => {
     const session = await createSession(sessionId)
     session.agent.autoEnd = true
     try {
-      // Create directly with a small round budget via the model tool.
       session.agent.state.messages.push({ role: 'user', content: 'Ship goal v2', timestamp: Date.now() })
       await toolByName(session, 'create_goal').execute('call-create', {
         objective: 'Ship goal v2',
@@ -211,7 +205,6 @@ describe('goal v2 through the agent manager', () => {
       })
       expect(session.goal).toMatchObject({ phase: 'active', activation: 'armed', maxRounds: 3 })
 
-      // The driver starts rounds after idle; 3 rounds exhaust the budget.
       await vi.waitFor(() => expect(session.goal.phase).toBe('blocked'), { timeout: 30_000 })
       expect(session.goal.blockerInfo?.code).toBe('round_limit')
       expect(session.goal.roundsStarted).toBe(3)
@@ -230,14 +223,11 @@ describe('goal v2 through the agent manager', () => {
     const session = await createSession(sessionId)
     session.agent.autoEnd = false
     try {
-      // Create the goal via /goal.
       await agentManager.runPrompt(sessionId, '/goal Ship goal v2')
       expect(session.goal.phase).toBe('active')
 
-      // The driver schedules the first round; wait for it to start.
       await vi.waitFor(() => expect(session.goalRun?.kind).toBe('execution'), { timeout: 10_000 })
 
-      // Model marks complete directly (DSH behavior).
       const goal = session.goal
       await toolByName(session, 'update_goal').execute('call-complete', {
         goal_id: goal.id,
@@ -267,10 +257,6 @@ describe('goal v2 through the agent manager', () => {
       })
       expect(result).toMatchObject({ content: [{ type: 'text' }] })
       expect(session.goal).toMatchObject({ phase: 'active', objective: 'Finish the migration', maxRounds: 5 })
-      // v2 has exactly one completion entry (`update_goal`); the legacy
-      // `goal_report` tool is not mounted because its plan precondition can
-      // never be met here — offering it made the model report completion into
-      // a rejected call while the driver kept scheduling rounds.
       expect(toolByName(session, 'goal_report')).toBeUndefined()
       const read = await toolByName(session, 'get_goal').execute('call-read', {})
       expect(JSON.parse(read.content[0].text).goal.objective).toBe('Finish the migration')
@@ -297,9 +283,6 @@ describe('goal v2 through the agent manager', () => {
       expect(result).toMatchObject({ content: [{ type: 'text' }] })
       expect(session.goal).toMatchObject({ phase: 'complete', activation: 'disarmed' })
 
-      // A completed goal ends the round and never schedules another one: the
-      // round's own normal end must not turn the model's completion into a
-      // continuation.
       const promptCount = session.agent.prompts.length
       await session.agent.emit({ type: 'agent_end', messages: [] })
       await vi.waitFor(() => expect(session.goalRun ?? null).toBeNull())
@@ -389,16 +372,12 @@ describe('goal v2 through the agent manager', () => {
       await agentManager.runPrompt(sessionId, '/goal Ship goal v2')
       await window.windowOpened
 
-      // Inside the window the round is registered, the service says it is
-      // executing, and nothing has reached the agent yet.
       const run = session.goalRun
       expect(run?.kind).toBe('execution')
       expect(session.goal).toMatchObject({ phase: 'active', activation: 'armed', runtime: 'executing' })
       expect(session.agent.prompts).toHaveLength(0)
 
       await handleGoalAction(session, 'cancel')
-      // v2 cancel/clear only clears the service goal: the round stays registered
-      // on the session, so only a driver-side settlement can drop it.
       expect(session.goal).toBeNull()
       expect(session.goalRun).toBe(run)
 
@@ -425,10 +404,6 @@ describe('goal v2 through the agent manager', () => {
       expect(session.goalRun?.kind).toBe('execution')
       expect(session.agent.prompts).toHaveLength(0)
 
-      // Real Stop path: POST /api/agents/<id>/abort -> abortRun -> notifyGoalAbort.
-      // v2 only records the abort intent here (the goal stays active and the
-      // round stays registered), so the driver must settle the round itself: no
-      // agent_end is coming for a round that was never dispatched.
       await agentManager.abortRun(sessionId)
       expect(session.goalTerminationKind).toBe('abort')
       expect(session.goal).toMatchObject({ phase: 'active' })
@@ -436,7 +411,6 @@ describe('goal v2 through the agent manager', () => {
       window.open()
       await vi.waitFor(() => expect(session.goalRun).toBeNull(), { timeout: 5_000 })
       expect(session.agent.prompts).toHaveLength(0)
-      // v2 semantics: a user abort pauses (and disarms) instead of running on.
       expect(session.goal).toMatchObject({ phase: 'paused', activation: 'disarmed' })
       expect(session.goal.runtime).not.toBe('executing')
     } finally {
@@ -453,8 +427,6 @@ describe('goal v2 through the agent manager', () => {
     const { logger } = await import('../../server/utils/logger.mjs')
     const errorSpy = vi.spyOn(logger, 'error')
     session.agent.autoEnd = false
-    // Park the round's own persist: the round is already admitted (roundsStarted
-    // bumped, runtime executing) but not yet registered as session.goalRun.
     const gate = await armPersistenceGate((record) => persistedRoundsStarted(record) >= 1)
     try {
       await agentManager.runPrompt(sessionId, '/goal Ship goal v2')
@@ -469,7 +441,6 @@ describe('goal v2 through the agent manager', () => {
       const driverFailures = () => errorSpy.mock.calls
         .map(([message]) => String(message))
         .filter((message) => message.includes('Failed to continue goal'))
-      // Let the parked admission finish and the driver reach its decision.
       await vi.waitFor(() => expect(driverFailures()).toEqual([]), { timeout: 5_000 })
       expect(session.agent.prompts).toHaveLength(0)
       expect(session.goalRun).toBeNull()
@@ -490,8 +461,6 @@ describe('goal v2 through the agent manager', () => {
       await agentManager.runPrompt(sessionId, '/goal Ship goal v2')
       expect(session.goal).toMatchObject({ phase: 'active', activation: 'armed' })
       expect(session.goalRun).toBeNull()
-      // Hold the continuation inside its idle wait: an active goal with no round
-      // registered is exactly the window a Stop has to land in.
       session.agent.state.isStreaming = true
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(session.goalRun).toBeNull()
@@ -502,8 +471,6 @@ describe('goal v2 through the agent manager', () => {
       expect(session.goal).toMatchObject({ phase: 'paused', activation: 'disarmed' })
       expect(session.goalContinuationPending).toBe(false)
 
-      // Release the agent: the pending continuation now runs its dispatch check
-      // and must find a paused goal instead of starting the next round.
       session.agent.state.isStreaming = false
       await new Promise((resolve) => setTimeout(resolve, 400))
       expect(session.goalRun).toBeNull()
@@ -522,20 +489,12 @@ describe('goal v2 through the agent manager', () => {
     try {
       await agentManager.runPrompt(sessionId, '/goal Ship goal v2')
       expect(session.goal).toMatchObject({ phase: 'active', activation: 'armed' })
-      // Keep the session perpetually streaming: the continuation can then only
-      // leave its idle wait through the 15s deadline, so no round is dispatched.
       session.agent.state.isStreaming = true
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(session.goalContinuationPending).toBe(true)
 
-      // Real time on purpose: the driver's 200ms idle-poll timer is created
-      // before this line, so fake timers installed now could never fire it.
       await new Promise((resolve) => setTimeout(resolve, 16_500))
 
-      // Nothing can advance an active, armed goal that has no round and no
-      // pending continuation: service.resume refuses an already-armed goal, so
-      // the card would look alive while the chain is dead. The driver must hand
-      // control back to the user instead of leaving it armed.
       expect(session.agent.prompts).toHaveLength(0)
       expect(session.goalRun).toBeNull()
       expect(session.goalContinuationPending).toBe(false)
@@ -555,8 +514,6 @@ describe('goal v2 through the agent manager', () => {
     try {
       const prompting = agentManager.runPrompt(sessionId, '/goal Ship goal v2')
       await gate.enteredPromise
-      // The round is admitted (roundsStarted bumped) but not yet registered, so
-      // this Stop finds no live run to settle.
       expect(session.goalRun).toBeNull()
       expect(session.goal.roundsStarted).toBe(1)
 

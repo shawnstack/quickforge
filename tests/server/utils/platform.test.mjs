@@ -15,7 +15,6 @@ describe('file manager open arguments', () => {
       .toEqual(['/select,C:\\cache\\global\\tmp\\conversations\\s1\\pasted-content.txt'])
     expect(createFileManagerOpenArgs('/tmp/conversations/s1/pasted-content.txt', false, 'darwin'))
       .toEqual(['-R', '/tmp/conversations/s1/pasted-content.txt'])
-    // Linux has no cross-desktop reveal standard: open the parent folder.
     expect(createFileManagerOpenArgs('/tmp/conversations/s1/pasted-content.txt', false, 'linux'))
       .toEqual(['/tmp/conversations/s1'])
   })

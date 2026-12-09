@@ -86,8 +86,6 @@ async function withAuthoritativeFacade(testFn) {
     const repository = createSessionStateRepository(database)
     const counts = { save: 0, replaceMessages: 0, appendMessages: 0, applyBatch: 0 }
     const tracked = trackedRepository(repository, counts)
-    // Storage v2: SQLite is authoritative by construction; only the
-    // repository override remains testable (mirror/phase are ignored).
     configureSessionStateService({ repository: tracked })
     const testId = `${Date.now()}-${Math.random()}`
     const storageModule = await import(/* @vite-ignore */ new URL(`../../server/storage.mjs?test=${testId}`, import.meta.url).href)
@@ -96,9 +94,6 @@ async function withAuthoritativeFacade(testFn) {
   } finally {
     configureSessionStateService({ repository: null })
     await closeSqliteStorage()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -116,8 +111,6 @@ describe('storage facade delegation in authoritative mode', () => {
       expect(record).not.toBeNull()
       expect(record.state).toMatchObject({ id: 'one', title: 'Title one' })
       expect(record.metadata).toMatchObject({ id: 'one', messageCount: 1, title: 'Title one' })
-      // First save of a session routes through the replace plan (storage v2
-      // always extracts the messages array into session_messages).
       expect(counts.replaceMessages - before).toBe(1)
       expect(await storageModule.readStore('sessions-metadata')).toMatchObject({ one: { messageCount: 1 } })
     })
@@ -142,11 +135,8 @@ describe('storage facade delegation in authoritative mode', () => {
       await storageModule.writeSessionValue('one', sessionBody('one'))
       expect(await storageModule.deleteSessionWithMetadata('one')).toBe(true)
       expect(repository.findBySessionId('one')).toBeNull()
-      // The session row AND its message rows are gone in one transaction;
-      // the sidecar cleanup that follows can never resurrect them.
       expect(database.prepare('SELECT COUNT(*) AS c FROM sessions').get().c).toBe(0)
       expect(database.prepare('SELECT COUNT(*) AS c FROM session_messages').get().c).toBe(0)
-      // Second delete is a no-op but stays successful.
       expect(await storageModule.deleteSessionWithMetadata('one')).toBe(false)
     })
   })
@@ -215,8 +205,6 @@ describe('storage facade delegation in authoritative mode', () => {
         state: { ...state, messages: state.messages.slice(0, 2) },
         metadata: { ...metadata, messageCount: 2, preview: 'preview' },
       }))
-      // Message-truncating updates route through the replace plan; the
-      // persisted message count follows the stored rows.
       expect(updated.messageCount).toBe(2)
       expect(updated.messageStoragePlan).toBe('replace')
       expect(counts.replaceMessages - before).toBe(1)
@@ -291,8 +279,6 @@ describe('storage facade delegation in authoritative mode', () => {
         return data
       })
 
-      // updateFn runs once per bucket (global first), each time seeing only
-      // that bucket's sessions — never a merged cross-scope map.
       expect(seenBuckets).toEqual([['g1'], ['p1']])
       expect(result).toMatchObject({ p1: { marker: 'p1' } })
 
@@ -302,12 +288,10 @@ describe('storage facade delegation in authoritative mode', () => {
       expect(Object.keys(buckets[1].metadata)).toEqual(['p1'])
       expect(buckets[0].metadata.g1).toMatchObject({ marker: 'g1' })
       expect(buckets[1].metadata.p1).toMatchObject({ marker: 'p1', projectId: 'proj' })
-      // Cross-bucket mixing regression: project entries never land in global.
       expect(buckets[0].metadata.p1).toBeUndefined()
 
       expect(repository.get('global', null, 'g1').metadata).toMatchObject({ marker: 'g1' })
       expect(repository.get('project', 'proj', 'p1').metadata).toMatchObject({ marker: 'p1' })
-      // The merged read view still exposes every session to callers.
       expect(await storageModule.readStore('sessions-metadata')).toMatchObject({ g1: { marker: 'g1' }, p1: { marker: 'p1' } })
     })
   })
@@ -348,8 +332,6 @@ describe('batch route endpoint (POST /api/storage/batch)', () => {
 
   it('maps cross-bucket duplicates to stable 409 SESSION_STATE_DUPLICATE_ID', async () => {
     await withAuthoritativeFacade(async ({ routeModule, storageModule }) => {
-      // A batch groups operations by sessionId, so the duplicate surfaces when
-      // a second scope tries to claim an id that already exists elsewhere.
       await storageModule.writeSessionValue('dup', sessionBody('dup'))
       const response = await callRoute(routeModule, 'POST', '/api/storage/batch', {
         operations: [
@@ -373,10 +355,6 @@ describe('batch route endpoint (POST /api/storage/batch)', () => {
     })
   })
 
-  // SessionsStore.delete() commits a `sessions` delete plus a
-  // `sessions-metadata` delete for the same key in one transaction. The
-  // settings page "archived conversations" permanent delete (and the empty
-  // session rollback in useChatActions) both send this exact shape.
   it('accepts the two-operation delete as one transaction', async () => {
     await withAuthoritativeFacade(async ({ routeModule, storageModule, repository }) => {
       await storageModule.writeSessionValue('del', sessionBody('del'))
@@ -517,7 +495,6 @@ describe('auto-archive in authoritative mode (single atomic transaction)', () =>
       const result = await autoArchive.archiveInactiveSessions({ now, storage: storageModule })
 
       expect(result).toMatchObject({ archivedCount: 1, archivedSessionIds: ['old'] })
-      // One atomic record save: body and metadata archived together.
       expect(counts.save - before).toBe(1)
       const record = repository.findBySessionId('old')
       expect(record.state.archivedAt).toBe(new Date(now).toISOString())
@@ -576,8 +553,6 @@ describe('POST /api/storage/maintenance/verify-session-integrity', () => {
   it('full verification surfaces silent message-row digest rot that the lightweight check misses', async () => {
     await withAuthoritativeFacade(async ({ storageModule, routeModule, database }) => {
       await storageModule.writeSessionValue('one', sessionBody('one'))
-      // Simulate bit-rot in the storage-v2 anchor: the stored
-      // session_messages.message_digest no longer matches the message body.
       database.prepare("UPDATE session_messages SET message_digest = ? WHERE session_id = 'one'").run('f'.repeat(64))
       const quick = await callRoute(routeModule, 'POST', '/api/storage/maintenance/verify-session-integrity')
       expect(quick.payload).toMatchObject({ ok: true, lightweight: true })

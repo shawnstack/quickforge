@@ -3,7 +3,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Assert against i18n keys so the copy can change without touching contracts.
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
 import { MessageList } from '../../src/components/chat/surface/MessageList'

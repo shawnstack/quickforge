@@ -83,7 +83,6 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
     })
   }, [agent, currentSessionId, invalidateTaskLauncher, taskLauncherIntent])
 
-  // 用户在新对话空状态主动清除项目预选后，本次空状态内不再默认预选上次激活的项目。
   const [emptyStateProjectDismissed, setEmptyStateProjectDismissed] = useState(false)
   const wasNewChatEmptyStateRef = useRef(false)
 
@@ -93,13 +92,11 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
     && (agent?.state.messages.length ?? 0) === 0
     && !currentSessionId
 
-  // 随机只在进入新对话空状态时锁定一次，避免重渲染导致文案抖动。
   const newChatGreeting = useMemo(
     () => (showNewChatEmptyState ? t(pickNewChatGreetingKey()) : ''),
     [showNewChatEmptyState],
   )
 
-  // 清除标记只在离开当前新对话空状态后复位，显式 global 新建在本次空状态内保持生效。
   useEffect(() => {
     if (!showNewChatEmptyState && wasNewChatEmptyStateRef.current) {
       setEmptyStateProjectDismissed(false)
@@ -107,7 +104,6 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
     wasNewChatEmptyStateRef.current = showNewChatEmptyState
   }, [showNewChatEmptyState])
 
-  // 默认项目必须进入真实会话状态，不能只在选择器中显示为已选。
   useEffect(() => {
     if (!showNewChatEmptyState || emptyStateProjectDismissed || !activeProject || isBotProject(activeProject) || chatScope !== 'global') return
     if (taskLauncherAgent && taskLauncherAgent === agent) {
@@ -119,8 +115,6 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
 
   const startNewDefaultSession = useCallback(() => {
     setEmptyStateProjectDismissed(false)
-    // bot 目录也注册成了项目，但它不是用户可以「新建对话到这儿」的项目：
-    // 否则打开过一次 bot，之后每次点新对话都会落进 bot 的目录里。
     if (activeProject && !isBotProject(activeProject)) {
       void startNewProjectChatWithInspectorReset(activeProject)
       return

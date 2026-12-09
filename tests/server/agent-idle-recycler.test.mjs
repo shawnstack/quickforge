@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 空闲回收只有一条主线：10 分钟没事就把会话销毁，但「还在跑」「还有目标等待」
-// 「还有后台命令」三种情况必须只重置计时器。判据写反就会在用户看得见的地方把
-// 正在干活的会话连根拔掉。
 const mocks = vi.hoisted(() => ({
   agentSessions: new Map(),
   hasGoalCompletionWaiter: vi.fn(),
@@ -67,7 +64,6 @@ describe('resetIdleTimer', () => {
 
     expect(session.idleTimer).not.toBe(first)
     vi.advanceTimersByTime(TEN_MINUTES)
-    // 旧计时器已被清掉，只应该销毁一次。
     expect(mocks.destroyAgent).toHaveBeenCalledTimes(1)
   })
 
@@ -91,7 +87,6 @@ describe('resetIdleTimer', () => {
     expect(session.idleTimer).toBeTruthy()
     expect(mocks.logger.info.mock.calls[0][0]).toContain('still running')
 
-    // 跑完了，下一个窗口到点就该销毁。
     session.status = 'idle'
     vi.advanceTimersByTime(TEN_MINUTES)
     expect(mocks.destroyAgent).toHaveBeenCalledTimes(1)

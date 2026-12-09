@@ -48,7 +48,7 @@ describe('内置 agent 覆盖项：读失败不许静默清空别人', () => {
       })
 
       const overridesFile = path.join(tmpDir, 'config', 'agent-profile-overrides.json')
-      const broken = '{"general": {"thinkingLevel": "high"'  // 半截 JSON：模拟写到一半 / 被截断
+      const broken = '{"general": {"thinkingLevel": "high"'
       await fs.writeFile(overridesFile, broken, 'utf8')
 
       let outcome
@@ -59,7 +59,6 @@ describe('内置 agent 覆盖项：读失败不许静默清空别人', () => {
       }
 
       expect(outcome).toBeInstanceOf(Error)
-      // 关键：文件不能被「空表 + 本次一条」盖掉，损坏内容要原样留着等人来救
       expect(await fs.readFile(overridesFile, 'utf8')).toBe(broken)
     })
   })

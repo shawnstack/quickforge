@@ -1,14 +1,5 @@
 import { getAppStorage } from '@/storage'
 
-/**
- * 空闲接管屏幕的配置。两种画面共存，由 style 决定无操作到点后接管全屏的是哪一种：
- * - workbench：工作台以夜间待机形态接管（默认）；
- * - screensaver：经典的翻页钟屏保画面。
- *
- * 存储键沿用最初的屏保开关：最早的旧值是 boolean，normalize 会把它读成 enabled。
- * 外观参数（主色 / 动效 / 光晕 / 星尘 / 时钟尺寸 / 信息卡开关）只对屏保画面有意义，
- * 但无论选了哪种画面都保留——切过去就要能用，不该因为当前选的是工作台而被清掉。
- */
 export const WORKBENCH_SCREENSAVER_KEY = 'workbenchScreensaver'
 
 export const SCREENSAVER_IDLE_RANGE = { min: 1, max: 120 } as const
@@ -16,21 +7,16 @@ export const SCREENSAVER_PERCENT_RANGE = { min: 0, max: 100 } as const
 export const SCREENSAVER_CLOCK_RANGE = { min: 70, max: 150 } as const
 export const SCREENSAVER_IDLE_PRESETS = [5, 10, 15, 30, 60] as const
 
-/** 屏保主色候选：默认沿用工作台的苔绿。 */
 export const SCREENSAVER_ACCENTS = ['#3aa981', '#6cb6ff', '#e8a020', '#e879b9', '#7ee787', '#ff6b57'] as const
 
-/** 到点后接管全屏的画面。 */
 export const SCREENSAVER_STYLES = ['workbench', 'screensaver'] as const
 export type ScreensaverStyle = (typeof SCREENSAVER_STYLES)[number]
 
 export type WorkbenchScreensaverSettings = {
   enabled: boolean
   idleMinutes: number
-  /** 到点后显示哪种画面。 */
   style: ScreensaverStyle
-  /** 防烧屏漂移：待机时机身（屏保则是整个舞台）缓慢游走，避免同一像素长时间显示同一画面。 */
   drift: boolean
-  /** 以下仅屏保画面使用。 */
   accent: string
   motion: number
   glow: number

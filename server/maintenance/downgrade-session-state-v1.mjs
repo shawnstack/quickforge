@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// Offline downgrade escape hatch (storage v2): materializes the authoritative
-// SQLite session store back into the legacy v1 JSON layout (per-session body
-// files + per-bucket sessions-metadata.json). The old phase-machine semantics
-// are gone — SQLite stays authoritative and this tool NEVER flips authority;
-// it only exports data so an older QuickForge build (or a human) can read it.
-//
-//   node downgrade-session-state-v1.mjs --dry-run   # report only, no writes
-//   node downgrade-session-state-v1.mjs             # write the JSON layout
 import path from 'node:path'
 import { closeSqliteStorage, initializeSqliteStorage } from '../sqlite/database.mjs'
 import { createSessionStateRepository } from '../sqlite/session-state-repository.mjs'
@@ -33,14 +25,10 @@ try {
   const integrity = repository.verifyIntegrity({ quickCheck: true })
   if (!integrity.ok) throw new Error('Session state integrity verification failed')
   const snapshot = repository.exportSnapshot()
-  // Lightweight integrity has no digest; the count cross-check plus the
-  // snapshot's own digest stay authoritative.
   if (snapshot.count !== integrity.count) {
     throw new Error('Session state snapshot count verification failed')
   }
 
-  // Reassemble every record into a full v1 JSON body (split sessions carry
-  // their messages inline again) and group metadata per bucket.
   const bodiesByBucket = new Map()
   const metadataByBucket = new Map()
   for (const record of snapshot.records) {
@@ -71,8 +59,6 @@ try {
   } else {
     const adapter = createPhysicalSessionStateFsAdapter()
     for (const { bucket, bodies } of bodiesByBucket.values()) {
-      // Remove stale body files that no longer exist in the store before
-      // writing the fresh snapshot.
       for await (const sessionId of adapter.listSessionFiles(bucket)) {
         if (!bodies.has(sessionId)) await removeSessionStateJsonBody(bucket, sessionId)
       }

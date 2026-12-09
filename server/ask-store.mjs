@@ -1,36 +1,10 @@
-/**
- * Ask-user store — shared pending-question state.
- *
- * The Promise-based ask flow (createAskUserPromise) lives in
- * agent-approval-orchestrator.mjs because it depends on the agent event buses;
- * this module holds the pending queue, the per-session ask ordering chain, and
- * the pure helpers, mirroring approval-store.mjs.
- */
+export const ASK_TIMEOUT_MS = 30 * 60 * 1000
 
-// Waiting for a user decision is not a security gate — allow generous time
-// before resolving as skipped so the agent can continue on its own.
-export const ASK_TIMEOUT_MS = 30 * 60 * 1000 // 30 minutes
-
-/** askId → { finish, sessionId, toolCallId, questions, requestedAt, expiresAt } */
 export const pendingAsks = new Map()
 
-/**
- * Ask-user queue — one visible question per session at a time.
- *
- * `ask_user` blocks the agent loop while it waits (see `createAskUserPromise`),
- * so a session can legitimately have several asks in flight when the model
- * emits more than one in the same assistant message. The pending-ask
- * projection and the composer card are both single-slot, so a second ask must
- * not register itself on top of the first: the earlier one would never be
- * shown again and would sit there until its 30-minute timeout. Extra asks are
- * therefore chained behind the active one and only register (and emit
- * `ask_user_required`) once it settles.
- */
 export const ASK_QUEUE_MAX_WAITING = 3
 
-/** sessionId → tail of that session's serialized ask chain. */
 const askChains = new Map()
-/** sessionId → number of asks still waiting behind the active one. */
 const askQueueDepth = new Map()
 
 /**
@@ -53,8 +27,6 @@ export function enqueueAskForSession(sessionId, start) {
   }
   const previous = askChains.get(sessionId)
   if (!previous) {
-    // Nothing queued for this session: start right away so registering the ask
-    // and emitting `ask_user_required` stay synchronous with the tool call.
     let run
     try {
       run = Promise.resolve(start())
@@ -65,8 +37,6 @@ export function enqueueAskForSession(sessionId, start) {
   }
   askQueueDepth.set(sessionId, depth + 1)
   const run = previous.then(() => {
-    // This ask is the active one now; it stops counting as waiting. The timer
-    // for its own 30-minute budget starts here, not at enqueue time.
     const waiting = (askQueueDepth.get(sessionId) ?? 1) - 1
     if (waiting > 0) askQueueDepth.set(sessionId, waiting)
     else askQueueDepth.delete(sessionId)

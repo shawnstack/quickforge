@@ -17,12 +17,6 @@ import {
 import { BOT_HEARTBEAT_REPORT_PREFIX, heartbeatInstruction, parseHeartbeatReport } from '../../server/bot-runner.mjs'
 import { stores } from '../../server/storage.mjs'
 
-// 这个文件必须自己把数据目录挪走：用例里 saveBotRecord / ensureBotWorkspace 走真实现，
-// 而 server/storage.mjs 的 dataDir 是 **import 时求值** 的 const——在 beforeEach 里改
-// QUICKFORGE_DATA_DIR 已经太晚，静态 import 在文件加载阶段就把生产目录（~/.quickforge）
-// 定死了，于是测试记录直接写进真 bots.json、bot 目录长在 ~/.quickforge/bots/ 下。
-// vi.hoisted 的回调先于模块图加载执行，是唯一能抢在 dataDir 求值之前的位置。
-// （回调里不能引用 import 进来的东西，所以只用 process 拼临时目录。）
 const { isolatedDataDir, originalDataDir } = vi.hoisted(() => {
   const originalDataDir = process.env.QUICKFORGE_DATA_DIR
   const base = (process.env.TEMP || process.env.TMPDIR || process.env.TMP || '/tmp').replace(/[\\/]+$/, '')
@@ -32,10 +26,6 @@ const { isolatedDataDir, originalDataDir } = vi.hoisted(() => {
 })
 
 afterAll(async () => {
-  // 还原到文件加载前的值：同一个 worker 里后续测试文件不该被这次的临时目录带走。
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-  // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-  // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   if (originalDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -44,12 +34,9 @@ afterAll(async () => {
 })
 
 describe('test isolation (never touch the user data dir)', () => {
-  // 隔离的护栏：这些断言红了，说明 hoisted 里的 env 设置没抢在 dataDir 求值之前，
-  // 下面的用例又会往真实 ~/.quickforge 里写 bot 记录。
   it('points the storage layer at the throwaway data dir', async () => {
     const { dataDir } = await import('../../server/storage.mjs')
     expect(process.env.QUICKFORGE_DATA_DIR).toBe(isolatedDataDir)
-    // dataDir 是 path.resolve 过的（Windows 上分隔符会被统一成 \），比的是同一个目录。
     expect(dataDir).toBe(path.resolve(isolatedDataDir))
   })
 
@@ -75,7 +62,6 @@ describe('isBotOwnedSessionId', () => {
   })
 
   it('does not claim user, scheduled or missing session ids', () => {
-    // scheduled-* 是一次性任务会话，不是 bot 的持久会话：两者前缀不能混用。
     expect(isBotOwnedSessionId('scheduled-task-1-lx2f')).toBe(false)
     expect(isBotOwnedSessionId('session-1')).toBe(false)
     expect(isBotOwnedSessionId(null)).toBe(false)
@@ -84,8 +70,6 @@ describe('isBotOwnedSessionId', () => {
 })
 
 describe('findBotBySessionId', () => {
-  // 只 mock 掉 storage 的读写：真实落盘的话，模块图里的 dataDir 是 import 时定下的
-  // 用户数据目录（`~/.quickforge`），测试会往真 bots.json 里塞记录。
   afterEach(() => {
     vi.doUnmock('../../server/storage.mjs')
     vi.resetModules()
@@ -143,24 +127,18 @@ describe('bot heartbeat instruction (proactivity contract)', () => {
   it('injects the bot workspace path, self-evolution grant and report marker contract even without a template file', async () => {
     const text = await heartbeatInstruction(bot)
     expect(text).toContain(bot.workspacePath)
-    // 自进化授权：指令和记忆都可自己改，这是自驱动的入口，钉在固定头。
     expect(text).toContain('.bot/heartbeat.md')
     expect(text).toContain('自我进化')
-    // [报告] 首行是服务端发通知的唯一依据（runBotHeartbeat 解析首行），必须出现在指令里。
     expect(text).toContain('[报告]')
-    // 不 commit 钉在固定尾，模板里删不掉。
     expect(text).toContain('不 commit')
   })
 
   it('seeds a guiding template (not a scene-specific playbook)', async () => {
     const text = await heartbeatInstruction(bot)
-    // 半径三层如实描述：qf-api 自发现 + spawn 子会话（来自固定头，种子不再重复）。
     expect(text).toContain('quickforge-api')
     expect(text).toContain('spawn')
-    // 记忆自我迭代与渐进披露的引导。
     expect(text).toContain('MEMORY.md')
     expect(text).toContain('一屏')
-    // 判断标准在、场景步骤不在（防过拟合）。
     expect(text).toContain('自己判断')
     expect(text).not.toMatch(/^1\. /m)
     expect(text).not.toContain('不值得动')
@@ -172,29 +150,22 @@ describe('bot heartbeat instruction (proactivity contract)', () => {
     const custom = {
       ...bot,
       workspacePath: dir,
-      // memoryFile 也必须指到临时目录，默认值指向真实用户目录。
       memoryFile: path.join(dir, BOT_MEMORY_FILE),
     }
     try {
-      // bot 重写过的模板：只剩一句自己的话，契约相关的字眼一个都没有。
       const rewritten = '# 我的工作方式\n\n先看投喂，再扫清单；其余时间自由探索。'
       await fs.mkdir(path.dirname(path.join(dir, BOT_HEARTBEAT_TEMPLATE_FILE)), { recursive: true })
       await fs.writeFile(path.join(dir, BOT_HEARTBEAT_TEMPLATE_FILE), rewritten, 'utf8')
       const text = await heartbeatInstruction(custom)
       expect(text).toContain('先看投喂，再扫清单')
       expect(text).toContain(rewritten)
-      // 模板被重写，钉死的契约仍然在场。
       expect(text).toContain('[报告]')
       expect(text).toContain('不 commit')
       expect(text).toContain('.bot/heartbeat.md')
-      // 派活半径同样钉死：实现不在本会话里做，重写模板也删不掉这句。
       expect(text).toContain('spawn')
       expect(text).toContain('子会话')
-      // 调研也算项目活，且必须带 --project：不带时子会话落在 bot 自己的项目里，
-      // 读不到用户项目的文件——「派出去了但它在自己目录里打转」。
       expect(text).toContain('调研')
       expect(text).toContain('--project <项目 id>')
-      // 空模板视为无效，回退种子而不是发出空指令。
       await fs.writeFile(path.join(dir, BOT_HEARTBEAT_TEMPLATE_FILE), '   ', 'utf8')
       const fallback = await heartbeatInstruction(custom)
       expect(fallback).toContain('# 我的心跳操作模板')
@@ -219,15 +190,11 @@ describe('bot heartbeat template seeding', () => {
       const seeded = await fs.readFile(file, 'utf8')
       expect(seeded).toContain('我的心跳操作模板')
       expect(seeded).toContain('不好用就改')
-      // 半径不进种子：它每轮都在系统提示词的 <bot_identity> 里，这里再写一份
-      // 只是多一处会漂移的副本。种子只留 bot 自己的工作方式三节。
       expect(seeded).toContain('## 醒来先接上上次的自己')
       expect(seeded).toContain('## 做一件值得做的事')
       expect(seeded).toContain('## 留痕与回滚')
       expect(seeded).not.toContain('## 半径')
-      // 引导式种子不含场景化固定步骤。
       expect(seeded).not.toContain('先看投喂')
-      // bot 自己改过之后，ensure 不再覆盖。
       await fs.writeFile(file, '# 我的版本', 'utf8')
       await ensureBotWorkspace(bot)
       expect(await fs.readFile(file, 'utf8')).toBe('# 我的版本')
@@ -237,9 +204,6 @@ describe('bot heartbeat template seeding', () => {
   })
 
   it('backfills the template for legacy bots that predate it, without touching their memory', async () => {
-    // 存量 bot：目录里已有 MEMORY.md（甚至已演化过），但没有 heartbeat.md。
-    // runBotHeartbeat 每跳都会走同一个幂等 ensure——这里锁的是那个函数的行为：
-    // 只补缺的模板，不动已有记忆。
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'qf-bot-hb-legacy-'))
     const bot = {
       ...normalizeBotRecord({ name: 'old-timer' }),
@@ -272,7 +236,6 @@ describe('parseHeartbeatReport ([报告] first-line contract)', () => {
       { role: 'user', content: '[心跳] …' },
       { role: 'assistant', content: '这一跳没有值得做的事，原因：清单为空。' },
     ])).toBeNull()
-    // 标记不在首行不算：服务端只认首行，正文里出现不算报告。
     expect(parseHeartbeatReport([
       { role: 'assistant', content: `看完了。\n${BOT_HEARTBEAT_REPORT_PREFIX} 第二行不算` },
     ])).toBeNull()
@@ -297,7 +260,6 @@ describe('parseHeartbeatReport ([报告] first-line contract)', () => {
 describe('bot memory template (seed, not schema)', () => {
   it('seeds a self-owned structure with progressive disclosure pact', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'qf-bot-memory-'))
-    // memoryFile 也必须一起指到临时目录：normalizeBotRecord 的默认值指向真实用户目录。
     const bot = {
       ...normalizeBotRecord({ name: '小助手' }),
       workspacePath: dir,
@@ -306,13 +268,11 @@ describe('bot memory template (seed, not schema)', () => {
     try {
       await ensureBotWorkspace(bot)
       const memory = await fs.readFile(path.join(dir, BOT_MEMORY_FILE), 'utf8')
-      // 种子三节 + 「结构由我定」的自我迭代授权 + 渐进披露自约定。
       expect(memory).toContain('结构由我定')
       expect(memory).toContain('在做的事')
       expect(memory).toContain('等用户')
       expect(memory).toContain('踩过的坑')
       expect(memory).toContain('一屏读完')
-      // 与主动探索冲突的旧守则不应回归。
       expect(memory).not.toContain('不确定的时候先问')
     } finally {
       await fs.rm(dir, { recursive: true, force: true })
@@ -343,7 +303,6 @@ describe('normalizeBotRecord', () => {
     const bot = normalizeBotRecord({ name: 'helper' })
     expect(bot.id).toEqual(expect.any(String))
     expect(bot.name).toBe('helper')
-    // 技能不归 bot 管：会话的技能来自全局与项目配置，所以记录里不该有这个字段。
     expect(bot).not.toHaveProperty('skills')
     expect(bot.heartbeat.enabled).toBe(true)
     expect(bot.heartbeat.intervalMinutes).toBe(15)
@@ -361,9 +320,6 @@ describe('normalizeBotRecord', () => {
     expect(second.thinkingLevel).toBe('high')
   })
 
-  // 幽灵错误：心跳成功唤醒时 bot-runner 写 lastError: null / lastIdleReason: null，
-  // 意图是清掉上一跳的错误；normalizeHeartbeat 若只认字符串、否则沿用 previous，
-  // 那个 null 会被当成「没提供」，旧错误永远清不掉（界面一直摆出错表情）。
   it('clears a stale heartbeat lastError / lastIdleReason when the patch passes null', () => {
     const previous = normalizeBotRecord({
       name: 'helper',
@@ -376,8 +332,6 @@ describe('normalizeBotRecord', () => {
     expect(next.heartbeat.lastIdleReason).toBeNull()
   })
 
-  // 对照：字段缺失（undefined）不等于显式置空，必须沿用 previous，否则任何只带
-  // intervalMinutes 的普通 patch 都会顺手把错误记录抹掉。
   it('keeps the previous heartbeat lastError / lastIdleReason when the patch omits them', () => {
     const previous = normalizeBotRecord({
       name: 'helper',
@@ -394,7 +348,6 @@ describe('normalizeBotRecord', () => {
     expect(bot.heartbeat.intervalMinutes).toBe(5)
   })
 
-  // 目录名与显示名解耦：名字里可以有中文和空格，路径里不该出现它们。
   it('derives the workspace folder from the id, not from the display name', () => {
     const bot = normalizeBotRecord({ name: '总bo t' })
     const id8 = bot.id.replace(/-/g, '').slice(0, 8)
@@ -488,7 +441,6 @@ describe('inspectBotWork', () => {
   })
 
   it('forces a wake when it has idled too long', async () => {
-    // 死锁兜底：它不动手 → 没有新文件 → 判没事 → 永远不醒。
     const lastWakeAt = new Date(Date.now() - 4 * 60 * 60_000).toISOString()
     await fs.writeFile(path.join(dir, BOT_MEMORY_FILE), '# helper\n', 'utf8')
     const result = await inspectBotWork(botWith(lastWakeAt))
@@ -496,11 +448,6 @@ describe('inspectBotWork', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// runBotHeartbeat 的 alwaysWake 分支：开关开着时跳过判活，无事也真醒。
-// bot-runner 依赖 agent-manager / bot-session（真实实现会建会话、跑模型），
-// 这里用 vi.doMock 隔离模块图，只桩会话存在性与 runPrompt，其余走真实现。
-// ---------------------------------------------------------------------------
 describe('runBotHeartbeat alwaysWake', () => {
   let tmpDir
   let previousDataDir
@@ -514,8 +461,6 @@ describe('runBotHeartbeat alwaysWake', () => {
   })
 
   async function importBotRunner() {
-    // watchBotHeartbeatReport 在 eventBus 为 null 时直接返回，不会用到 agentEvents，
-    // 但模块顶部 import 了它，桩里必须给一个带 emit 的对象。
     vi.doMock('../../server/agent-manager.mjs', () => ({
       agentEvents: { emit: () => {} },
       getSessionEventBus: () => null,
@@ -537,8 +482,6 @@ describe('runBotHeartbeat alwaysWake', () => {
   async function seedBot(name, heartbeatOverrides) {
     const { normalizeBotRecord, saveBotRecord } = await import('../../server/bots.mjs')
     const base = normalizeBotRecord({ name, heartbeat: heartbeatOverrides ?? {} })
-    // runBotHeartbeat 要求 bot 自带 sessionId；这里不建真实会话，塞个假 id 即可
-    // （bot-session 已被 mock：sessionExists 恒 true，不会再走 ensureBotSession 建会话）。
     return saveBotRecord({ ...base, sessionId: `bot-${base.id}-stub` })
   }
 
@@ -553,9 +496,6 @@ describe('runBotHeartbeat alwaysWake', () => {
   })
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -572,8 +512,6 @@ describe('runBotHeartbeat alwaysWake', () => {
 
   it('skips the work inspection and wakes anyway when alwaysWake is on', async () => {
     const runBotHeartbeat = await importBotRunner()
-    // 上一醒在「未来」且工作区无新文件、无投喂：判活必判 idle。
-    // 开关开着也应跳过判活直接真醒（这一跳调用一次模型）。
     const lastWakeAt = new Date(Date.now() + 60_000).toISOString()
     const bot = await seedBot('alarm', { alwaysWake: true, lastWakeAt })
     const result = await runBotHeartbeat(bot)
@@ -595,7 +533,6 @@ describe('runBotHeartbeat alwaysWake', () => {
   it('treats a legacy heartbeat without the field as off', async () => {
     const runBotHeartbeat = await importBotRunner()
     const lastWakeAt = new Date(Date.now() + 60_000).toISOString()
-    // 老记录：字段缺失 → undefined !== true → 走判活 → idle
     const bot = await seedBot('legacy', { lastWakeAt })
     delete bot.heartbeat.alwaysWake
     const result = await runBotHeartbeat(bot)
@@ -606,8 +543,6 @@ describe('runBotHeartbeat alwaysWake', () => {
 })
 
 describe('DELETE /api/bots/:id destroys the bot session', () => {
-  // 「删了 bot 实时显示还在滚」的回归锁：删除必须销毁会话（abort 在途生成、
-  // 从 agentSessions 移除），否则 SSE 总线继续广播已删 bot 的事件。
   let tmpDir
   let previousDataDir
   let previousHome
@@ -647,9 +582,6 @@ describe('DELETE /api/bots/:id destroys the bot session', () => {
   })
 
   afterEach(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -695,7 +627,6 @@ describe('DELETE /api/bots/:id destroys the bot session', () => {
     expect(JSON.parse(res.chunks[0])).toEqual({ ok: true })
     expect(destroyAgentMock).toHaveBeenCalledTimes(1)
     expect(destroyAgentMock).toHaveBeenCalledWith('sess-doomed')
-    // 记录已删（二次删除 404）
     const res2 = mockRes()
     await expect(handleBotsApi(await deleteBotRequest(), res2, new URL(`http://localhost/api/bots/${bot.id}`), {}))
       .rejects.toMatchObject({ statusCode: 404, errorCode: 'BOT_NOT_FOUND' })
@@ -710,7 +641,6 @@ describe('DELETE /api/bots/:id destroys the bot session', () => {
     await handleBotsApi(await deleteBotRequest(), res, new URL(`http://localhost/api/bots/${bot.id}`), {})
     expect(res.writeHead).toHaveBeenCalledWith(200, expect.anything())
     expect(JSON.parse(res.chunks[0])).toEqual({ ok: true })
-    // destroyAgent 炸了不回滚删除：bot 记录仍然没了。
     const res2 = mockRes()
     await expect(handleBotsApi(await deleteBotRequest(), res2, new URL(`http://localhost/api/bots/${bot.id}`), {}))
       .rejects.toMatchObject({ statusCode: 404, errorCode: 'BOT_NOT_FOUND' })

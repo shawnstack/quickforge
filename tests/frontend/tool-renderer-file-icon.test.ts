@@ -6,13 +6,6 @@ import { fileIconUrls } from '../../src/components/workspace/file-icon-assets'
 import { useUIStore } from '../../src/stores/ui-store'
 import { LocalWorkspaceToolRenderer } from '../../src/lib/tool-renderers/local-workspace-tool-renderer'
 
-// 工具卡摘要区文件元素（write_file / edit_file / read_file，以及 present_files
-// 的每个文件）：summary 最左侧仍是工具图标（renderToolIcon），摘要文本渲染为
-// FileIcon + basename 的整体元素（可见文本不含目录，hover title 保留完整路径）。
-// 结构断言直接遍历 React 元素树（与 tool-renderer-shared-state.test.ts 同一套
-// nodes() 遍历模式，无 DOM 依赖）；window 派发用 stub 全局捕获。文件元素始终是
-// 静态 span（HTML 规范禁止 summary 内嵌交互元素）：可预览时 span 挂 click 即预览
-// 入口，hover 只在文件名上下划线；quickforge-tool-actions 里不再有眼睛按钮。
 type TestNode = ReactElement<Record<string, unknown> & { children?: unknown }>
 
 const LABEL_KEYS = {
@@ -154,8 +147,6 @@ describe('read_file summary file element', () => {
     useUIStore.setState({ artifactPreviewRequest: null })
     const content = renderToolContent('read_file', { path: 'src/lib/foo.ts', offset: 1 })
 
-    // 摘要文件名是静态 span（非交互元素，不违反「summary 内禁嵌交互元素」），
-    // 可预览时挂 click 承担鼠标预览。
     const element = fileSummaryNode(content)
     expect(classNameOf(element)).toContain('quickforge-tool-file-summary')
     expect(element.type).toBe('span')
@@ -165,8 +156,6 @@ describe('read_file summary file element', () => {
     expect(textOf(element)).not.toContain('src/lib')
     expect(fileIconMarkupSrc(renderToStaticMarkup(element as ReactElement))).toBe(fileIconUrls.typescript)
 
-    // 点击文件元素：阻断 summary 的 details 折叠开关（不冒泡、不触发默认行为）后
-    // 经 ui-store 发起预览请求（原 window CustomEvent 桥已替代）。
     const preventDefault = vi.fn()
     const stopPropagation = vi.fn()
     ;(element.props.onClick as (event: { preventDefault(): void; stopPropagation(): void }) => void)({ preventDefault, stopPropagation })
@@ -175,14 +164,10 @@ describe('read_file summary file element', () => {
     expect(stopPropagation).toHaveBeenCalledTimes(1)
     expect(useUIStore.getState().artifactPreviewRequest).toMatchObject({ path: 'src/lib/foo.ts', kind: undefined })
 
-    // 右侧动作区不再渲染眼睛按钮（文件元素是唯一预览入口）。
     expect(nodes(actionsNode(content)).filter((node) => node.type === 'button')).toHaveLength(0)
   })
 
   it('renders a static, non-clickable element for absolute or home-relative paths', () => {
-    // 预览链路（openArtifactPreview → 工作区文件 API）只认工作区内路径：工作区外
-    // 绝对路径 403、`~` 不展开，且渲染层无法区分工作区内绝对路径，统一静态展示
-    // 且不渲染右侧眼睛按钮。
     useUIStore.setState({ artifactPreviewRequest: null })
     for (const [path, basename] of [
       ['C:\\Users\\me\\.claude\\CLAUDE.md', 'CLAUDE.md'],
@@ -207,7 +192,6 @@ describe('tool summary file element preview click', () => {
     useUIStore.setState({ artifactPreviewRequest: null })
     const content = renderToolContent('write_file', { path: 'docs/guide.md', content: '# hi' })
 
-    // 摘要文件名是静态 span（非交互元素）：点击即预览，阻断 details 折叠开关（不冒泡、不触发默认行为）。
     const element = fileSummaryNode(content)
     expect(element.type).toBe('span')
     expect(typeof element.props.onClick).toBe('function')
@@ -219,7 +203,6 @@ describe('tool summary file element preview click', () => {
     expect(stopPropagation).toHaveBeenCalledTimes(1)
     expect(useUIStore.getState().artifactPreviewRequest).toMatchObject({ path: 'docs/guide.md', kind: undefined })
 
-    // 右侧动作区不再渲染眼睛按钮（文件元素是唯一预览入口）。
     expect(nodes(actionsNode(content)).filter((node) => node.type === 'button')).toHaveLength(0)
   })
 
@@ -228,7 +211,6 @@ describe('tool summary file element preview click', () => {
     const element = fileSummaryNode(content)
     expect(element.type).toBe('span')
 
-    // hover 反馈仅悬停文件名本身才下划线，整行 hover 不触发：可点击元素不变色、不变透明度。
     const clickableClass = classNameOf(element)
     expect(clickableClass).not.toContain('group')
     expect(clickableClass).toContain('cursor-pointer')
@@ -236,7 +218,6 @@ describe('tool summary file element preview click', () => {
     expect(clickableClass).not.toContain('transition-opacity')
     expect(clickableClass).not.toContain('hover:text-')
 
-    // 下划线只作用于文件名 span，不作用于图标（FileIcon 元素为函数组件）。
     const descendants = nodes(element)
     const nameSpan = descendants.find((node) => classNameOf(node).includes('quickforge-command-summary'))
     expect(nameSpan).toBeDefined()
@@ -255,7 +236,6 @@ describe('tool summary file element preview click', () => {
       defaultPreview: 'app/page.html',
     })
 
-    // 动作区不再有眼睛（预览）按钮：文件名本身就是入口。
     expect(nodes(actionsNode(content)).filter((node) => node.type === 'button')).toHaveLength(0)
 
     const files = presentedFileNodes(content)
@@ -263,7 +243,6 @@ describe('tool summary file element preview click', () => {
     expect(files.map((node) => textOf(node))).toEqual(['guide.md', 'page.html'])
     expect(files.map((node) => node.props.title)).toEqual(['docs/guide.md', 'app/page.html'])
 
-    // 可点暗示：仅文件名 span 悬停出下划线（图标不下划线、元素不变色）。
     for (const file of files) {
       expect(file.type).toBe('span')
       expect(classNameOf(file)).toContain('quickforge-tool-file-summary')
@@ -274,7 +253,6 @@ describe('tool summary file element preview click', () => {
       expect(classNameOf(nameSpan!)).toContain('hover:underline')
     }
 
-    // 每个文件名各自发起自己那个文件的预览请求（kind 来自 present_files 参数）。
     ;(files[0].props.onClick as (event: { preventDefault(): void; stopPropagation(): void }) => void)({ preventDefault: vi.fn(), stopPropagation: vi.fn() })
     expect(useUIStore.getState().artifactPreviewRequest).toMatchObject({ path: 'docs/guide.md', kind: 'markdown' })
     ;(files[1].props.onClick as (event: { preventDefault(): void; stopPropagation(): void }) => void)({ preventDefault: vi.fn(), stopPropagation: vi.fn() })
@@ -328,7 +306,6 @@ describe('tool summary file element preview click', () => {
     expect(element.props.onClick).toBeUndefined()
     expect(element.props.title).toBe('build/artifact.bin')
     expect(fileIconMarkupSrc(renderToStaticMarkup(element as ReactElement))).toBe(fileIconUrls.document)
-    // 不可预览扩展同样不渲染右侧眼睛按钮。
     expect(nodes(actionsNode(content)).filter((node) => node.type === 'button')).toHaveLength(0)
     expect(useUIStore.getState().artifactPreviewRequest).toBeNull()
   })

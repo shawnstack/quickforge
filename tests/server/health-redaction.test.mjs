@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { redactHostPathsForRemote } from '../../server/health-redaction.mjs'
 
-// `/api/health` 在局域网免密路径里（`isLanAccessBootstrapPath`），所以它返回的
-// **本机绝对路径**必须按 `isLocalRequest` 收口：远程看到 null，本地照旧。
-// 同一份 payload 里 `capabilities.*` 早就是这个规矩，这组用例把那半边的规则补齐。
 const HOST_PATH_FIELDS = ['dataDir', 'configDir', 'storageDir', 'cacheDir', 'logsDir', 'workspaceRoot']
 
 const remoteStatus = () => ({
@@ -31,7 +28,6 @@ describe('redactHostPathsForRemote', () => {
       expect(redacted[key], `${key} 不该回给局域网客户端`).toBe(null)
     }
     expect(redacted.project.path, 'project.path 也是本机绝对路径').toBe(null)
-    // 非路径字段一个都不能被动到，否则 UI 与 CLI 的探测会跟着坏。
     expect(redacted.ok).toBe(true)
     expect(redacted.pid).toBe(4242)
     expect(redacted.version).toBe('2.4.2')

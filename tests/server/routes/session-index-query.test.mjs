@@ -54,9 +54,6 @@ describe('storage session index query route', () => {
 
   afterEach(async () => {
     await databaseModule?.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -102,8 +99,6 @@ describe('storage session index query route', () => {
   ])('keeps invalid/legacy pagination and scope on the sorted-read fallback: %s', async (query) => {
     await seed([metadata('one')])
     const payload = await call(route, query)
-    // Not SQL-eligible: served by the legacy sorted read (total preserved;
-    // exotic offsets keep their legacy slice semantics).
     expect(payload.total).toBe(1)
     expect(Array.isArray(payload.values)).toBe(true)
   })
@@ -114,7 +109,6 @@ describe('storage session index query route', () => {
       metadata('b', { lastModified: '2026-01-05T00:00:00.000Z' }),
     ]
     await seed(values)
-    // No limit: not SQL-eligible, served by the sorted-read path.
     const payload = await call(route, 'direction=desc&scope=global')
     expect(payload.total).toBe(2)
     expect(payload.values.map((value) => value.id)).toEqual(['b', 'a'])
@@ -124,9 +118,6 @@ describe('storage session index query route', () => {
     const values = [
       metadata('plain', { lastModified: '2026-01-02T00:00:00.000Z' }),
       metadata('pinned', { lastModified: '2026-01-03T00:00:00.000Z', pinnedAt: '2026-01-01T00:00:00.000Z' }),
-      // Non-date pinnedAt string: excluded by the SQL `pinned_at IS NULL`
-      // predicate but kept by the legacy isValidPinnedAt filter — the
-      // discriminator proving this query was served by the SQL path.
       metadata('weird', { lastModified: '2026-01-04T00:00:00.000Z', pinnedAt: 'not-a-date' }),
     ]
     await seed(values)
@@ -142,8 +133,6 @@ describe('storage session index query route', () => {
       metadata('weird', { lastModified: '2026-01-04T00:00:00.000Z', pinnedAt: 'not-a-date' }),
     ]
     await seed(values)
-    // pinned=something-else is not SQL-eligible: the legacy sorted read keeps
-    // every session (no pinned filtering at all), pinned or not.
     const payload = await call(route, 'direction=desc&limit=10&offset=0&scope=global&pinned=sometimes')
     expect(payload.total).toBe(3)
     expect(payload.values.map((value) => value.id).sort()).toEqual(['pinned', 'plain', 'weird'])

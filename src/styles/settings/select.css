@@ -1,4 +1,3 @@
-/* 移动端模型选择：桌面保留原生 select，移动端切换为按钮 + 底部弹层 */
 .quickforge-settings-select-button {
   display: flex;
   align-items: center;
@@ -16,9 +15,6 @@
   line-height: 1;
 }
 
-/* 统一自定义下拉框 (quickforge-settings-select)：触发器复用
-   quickforge-settings-select + quickforge-settings-select-button；
-   菜单为 fixed Portal，视觉与 info-tip / rollback popover 弹层一致 */
 .quickforge-settings-select-trigger {
   font: inherit;
   -webkit-appearance: none;
@@ -149,4 +145,3 @@
     display: flex;
   }
 }
-

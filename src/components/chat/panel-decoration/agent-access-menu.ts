@@ -1,20 +1,5 @@
 import type { AgentAccessMode } from '@/lib/types'
 
-/**
- * Agent-access menu cleanup.
- *
- * The trigger and the menu are rendered by React now
- * (`surface/ComposerAccessControls.tsx`), so this module must NOT remove any
- * node: doing so makes React's later unmount throw
- * `NotFoundError: The node to be removed is not a child of this node`, which
- * takes down the whole chat panel through the error boundary. (Probed against
- * react-dom 19: an externally removed child always fails the unmount.)
- *
- * What remains here is the *request* to close. The surface owns the open state,
- * so it exposes a close callback through the same send-hooks ref the other
- * composer hooks use; the decoration calls it and React removes the node itself.
- */
-
 export type AgentAccessMenuCloser = () => void
 
 let closeRequested: AgentAccessMenuCloser | null = null

@@ -59,10 +59,6 @@ try {
     const database = new DatabaseSync(path.join(directory, `${count}.sqlite3`))
     try {
       applySqliteMigrations(database)
-      // Storage v2: the index repository is a read-only query facade over the
-      // authoritative sessions table, so rows are seeded through the state
-      // repository (metadata is a plain object; sessions.message_count is
-      // derived from the stored message rows, never trusted from metadata).
       const stateRepository = createSessionStateRepository(handle(database))
       const repository = createSessionIndexRepository(handle(database))
       const values = []

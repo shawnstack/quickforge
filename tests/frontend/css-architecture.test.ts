@@ -66,9 +66,6 @@ function topLevelSelectors(css: string): string[] {
 }
 
 describe('CSS architecture', () => {
-  // Each pair sets disjoint properties, so the cascade does not depend on
-  // module order. Keep this list explicit: a new cross-module selector means a
-  // new contract that must be reviewed instead of silently relying on order.
   const crossModuleSelectors = {
     ':root': 'foundation theme tokens + highlight palette',
     '.dark': 'foundation dark tokens + dark highlight palette',

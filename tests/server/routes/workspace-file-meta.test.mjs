@@ -185,9 +185,6 @@ describe('workspace file route', () => {
     setDefaultWorkspaceRoot(workspaceRoot)
     await writeFile(path.join(workspaceRoot, 'locked.txt'), 'secret')
 
-    // Windows 上造不出稳定的 EACCES（chmod 对属主基本无效），
-    // 这里只把 fs.stat 对目标文件的那一次调用换成真实的 EACCES 形状，
-    // 走的是与线上完全相同的映射代码路径。
     const realStat = fs.stat
     const spy = vi.spyOn(fs, 'stat').mockImplementation(async (target, ...rest) => {
       if (String(target).endsWith('locked.txt')) {

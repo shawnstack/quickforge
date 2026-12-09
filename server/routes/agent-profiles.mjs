@@ -167,9 +167,6 @@ export async function handleAgentProfilesApi(req, res, url, context = {}) {
   const parts = url.pathname.split('/').filter(Boolean)
 
   if (req.method === 'GET' && url.pathname === '/api/agent-profiles') {
-    // Optional projectId makes project-level agent files (.claude/agents,
-    // .quickforge/agents) appear alongside built-in and user profiles; an
-    // unknown/absent projectId keeps the previous default behavior.
     const workspaceRoot = await projectWorkspaceRoot(url.searchParams.get('projectId'))
     const agents = await listAgentProfiles({ includeDisabled: true, ...(workspaceRoot ? { workspaceRoot } : {}) })
     sendJson(res, 200, { agents: agents.map(agentProfileSnapshot) })

@@ -38,7 +38,6 @@ const ARTIFACT_KIND_CATEGORY_KEYS: Record<AiTurnArtifactKind, string> = {
   unknown: 'assistantArtifactCategoryFile',
 }
 
-// 打开菜单互斥：同一时刻只保留一个打开菜单（跨多张卡片）。
 let activeOpenMenuCleanup: (() => void) | null = null
 
 function closeActiveOpenMenu() {
@@ -50,21 +49,15 @@ type ArtifactCardDeps = {
   panel: HTMLElement
   displayEntries: Array<{ message: MessageWithUsage }>
   messageElements: HTMLElement[]
-  /** 完整消息列表（含 toolResult——产物提取依赖其 details；displayEntries 不含）。 */
   messages: MessageWithUsage[]
   streaming: boolean
   onOpenFilePreview?: (relativePath: string) => void
-  /** 轮级撤销：按该轮全部 turnId（原 run + 重试 run）回滚新增/修改的文件（readOnly 面板不传 → 不渲染撤销按钮）。 */
   onRollbackTurn?: (turnIds: string[]) => void
-  /** 已撤销轮（轮键 = turnIds join('|') 集合）：对应轮卡片按钮置灰为「已撤销」。 */
   rolledBackTurns?: ReadonlySet<string>
-  /** 审查单文件改动：打开工作区 Review 面板并直达该文件的 diff。 */
   onReviewFileChanges?: (relativePath: string) => void
-  /** 用系统应用打开/定位文件：资源管理器定位（explorer，默认）或 VS Code / IDEA 打开。 */
   onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
 }
 
-/** 单张 changed 聚合卡的轮级撤销上下文；null（无 turnId / 无入口）不渲染按钮。 */
 type TurnRollbackControl = {
   turnIds: string[]
   rolledBack: boolean
@@ -275,7 +268,6 @@ function createOpenMenuControl(artifact: AiTurnArtifact, deps: ArtifactCardDeps,
     menu.className = 'quickforge-assistant-open-menu'
     menu.setAttribute('role', 'menu')
 
-    // 菜单项与工作区 ProjectOpenMenu 同款图标资源（file-manager/vscode/idea）。
     const items: Array<{ label: string; icon: HTMLElement | SVGElement; action: () => void }> = []
     if (onOpenFilePreview && artifact.path) {
       items.push({
@@ -432,10 +424,8 @@ function createChangedFilesCard(
   const hasDiff = artifacts.some((artifact) => artifact.source !== 'present_files' && (
     typeof artifact.addedLines === 'number' || typeof artifact.removedLines === 'number'
   ))
-  // 统计组 margin-left:auto 推到右侧：流式 +N 增长只推动右侧，不挤压标题。
   const headerStats = document.createElement('div')
   headerStats.className = 'quickforge-assistant-artifact-card-header-stats'
-  // 净变化为 0（文件已 commit/revert，会话累计加减相抵）时不再渲染 +0 -0 统计与 diffbar。
   if (hasDiff && (total.added > 0 || total.removed > 0)) {
     headerStats.append(
       createDiffBar(total.added, total.removed),
@@ -445,9 +435,6 @@ function createChangedFilesCard(
   }
 
   header.append(chevron, heading, headerStats)
-  // 轮级撤销按钮：该轮有 turnId（服务端轮回滚支持，含同轮重试 run 的全部
-  // turnId）且面板提供入口才渲染；无 turnId（如旧会话产物）不渲染；
-  // 已撤销置灰为「已撤销」。
   if (rollback && deps.onRollbackTurn) {
     const { turnIds, rolledBack } = rollback
     const action = document.createElement('span')
@@ -461,7 +448,6 @@ function createChangedFilesCard(
     rollbackButton.setAttribute('aria-label', rollbackButton.textContent)
     rollbackButton.setAttribute('aria-haspopup', 'dialog')
     rollbackButton.disabled = rolledBack
-    // Keep the parent card's Enter/Space expansion handler from consuming button activation.
     rollbackButton.addEventListener('keydown', (event) => event.stopPropagation())
     rollbackButton.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -489,8 +475,6 @@ function createChangedFilesCard(
 
   const details = document.createElement('div')
   details.className = 'quickforge-assistant-artifact-card-details'
-  // 三层结构支撑 grid-template-rows 0fr→1fr 展开动画：外层 grid 动画行高、
-  // 中层 overflow:hidden 收缩、内层承载 padding（padding 不能放在被钳高的层上）。
   const detailsBody = document.createElement('div')
   detailsBody.className = 'quickforge-assistant-artifact-card-details-body'
   const detailsList = document.createElement('div')
@@ -548,14 +532,6 @@ type CardPlan = {
   element: HTMLElement
 }
 
-/**
- * 一轮产物卡的纯输入：签名与 DOM 都由它推导。
- *
- * 拆出来的唯一目的是让「签名先算、DOM 后建」成为可能——装饰 pass 每轮都会
- * 跑（面板任意 DOM 变化都会触发），而绝大多数轮次的产物没有变化。旧实现
- * 先 `createChangedFilesCard` 建完整棵卡片 DOM，再拿签名判断「没变」并丢弃，
- * 每个 idle pass 都在白造一遍 DOM。
- */
 type ArtifactCardInputs = {
   presented: AiTurnArtifact[]
   changed: AiTurnArtifact[]
@@ -574,9 +550,6 @@ function resolveArtifactCardInputs(
     presented,
     changed,
     total: diffTotal(changed),
-    // 撤销态进签名：rolledBackTurns 变化 → 签名变化 → 该轮卡重建为「已撤销」
-    // 禁用态；turnIds 一并进签名——重试在同轮追加新 turnId 时重建卡片，按钮
-    // 闭包才能拿到完整的 turnId 集合。
     rollback: rollbackControl && deps.onRollbackTurn ? rollbackControl : null,
   }
 }
@@ -625,13 +598,10 @@ function removeOrphanArtifactCards(panel: HTMLElement, validHosts: ReadonlySet<H
   const orphans = Array.from(panel.querySelectorAll<HTMLElement>('[data-quickforge-artifact-card]'))
     .filter((card) => !card.parentElement || !validHosts.has(card.parentElement))
   if (orphans.length === 0) return
-  // 卡片移除时同步关闭 fixed 打开菜单：菜单虽随 wrapper 从 DOM 摘除，
-  // 但 document 级关闭监听要靠 closeMenu 清理，不能等下次交互。
   closeActiveOpenMenu()
   orphans.forEach((card) => card.remove())
 }
 
-/** 展开态跨装饰保留：挂在宿主消息元素 dataset 上（元素复用，比卡片本身活得久）。 */
 const EXPANDED_FLAG = 'quickforgeArtifactCardExpanded'
 
 function syncAnchor(hostElement: HTMLElement) {
@@ -640,7 +610,6 @@ function syncAnchor(hostElement: HTMLElement) {
   return actions ?? hostElement.querySelector<HTMLElement>(':scope > .quickforge-goal-iteration-divider') ?? null
 }
 
-/** 一个轮的挂卡目标：该轮产物（已按卡片口径过滤）+ 轮标识（该轮全部 turnId，轮级撤销用）。 */
 type TurnCardTarget = {
   artifacts: AiTurnArtifact[]
   turnIds: string[]
@@ -652,13 +621,8 @@ type TurnCardTarget = {
  */
 export function syncAssistantArtifactCard(deps: ArtifactCardDeps) {
   const { panel, displayEntries, messageElements, messages, streaming } = deps
-  // 新一轮流式中不清卡：各轮已挂卡片保留到该轮流式结束，由下一个 idle sync
-  // 按轮增量更新（无新产物的轮签名一致原地不动）。
   if (streaming) return
 
-  // 每轮一张卡，显示「该轮新增」产物：按 user 边界切片提取（提取跑在完整
-  // messages 上——产物来自 toolResult.details，displayEntries 过滤掉了它们）。
-  // 轮与展示分段按边界消息对象对齐（元素复用/窗口裁剪下引用不变）。
   const turnByBoundary = new Map<MessageWithUsage, TurnCardTarget>()
   let leadingTurn: TurnCardTarget | undefined
   for (const turn of extractTurnArtifacts(messages as unknown as AgentMessage[])) {
@@ -669,9 +633,6 @@ export function syncAssistantArtifactCard(deps: ArtifactCardDeps) {
     else turnByBoundary.set(messages[turn.userIndex] as MessageWithUsage, target)
   }
 
-  // displayEntries 按同样用户消息边界切段，每段最后一个 assistant 挂该轮卡；
-  // 无 assistant（如轮首后紧跟错误/空响应）或无产物的轮不挂卡；首条 user 之前
-  // 的前置段对应 userIndex = -1 的前置组。
   const validHosts = new Set<HTMLElement>()
   const hosts: Array<{ element: HTMLElement; turn: TurnCardTarget }> = []
   let segmentStart = 0
@@ -700,23 +661,17 @@ export function syncAssistantArtifactCard(deps: ArtifactCardDeps) {
   removeOrphanArtifactCards(panel, validHosts)
 
   for (const { element: hostElement, turn } of hosts) {
-    // 展开态读宿主级标记（dataset 挂宿主元素，多卡天然互不串扰）。
     const changedExpanded = hostElement.dataset[EXPANDED_FLAG] === 'true'
     const anchor = syncAnchor(hostElement)
     const existingCards = Array.from(
       hostElement.querySelectorAll<HTMLElement>('[data-quickforge-artifact-card]'),
     ).filter((card) => card.parentElement === hostElement)
 
-    // turnIds 为空（如旧会话产物）→ 不渲染撤销按钮；已撤销轮（轮键 =
-    // turnIds join('|')）置灰为「已撤销」。
     const rollback: TurnRollbackControl = turn.turnIds.length > 0 && deps.onRollbackTurn
       ? { turnIds: turn.turnIds, rolledBack: deps.rolledBackTurns?.has(turnRollbackKey(turn.turnIds)) === true }
       : null
     const inputs = resolveArtifactCardInputs(turn.artifacts, deps, rollback)
 
-    // 签名一致时只校正位置，不重建：保留展开态、打开菜单与确认弹层（decorate
-    // 在面板任意 DOM 变化时都会重跑，重建会把瞬态交互状态全部冲掉）。
-    // 签名在这里**先于** DOM 构建算出：idle pass 命中时一个卡片元素都不创建。
     const signatures = artifactCardSignatures(inputs, deps)
     const unchanged = existingCards.length === signatures.length
       && existingCards.every((card, index) => card.dataset.quickforgeArtifactSignature === signatures[index])
@@ -736,7 +691,6 @@ export function syncAssistantArtifactCard(deps: ArtifactCardDeps) {
       },
     })
 
-    // 只重建本宿主的卡（其余轮的卡不动）；摘卡前关闭 fixed 打开菜单。
     if (existingCards.length > 0) closeActiveOpenMenu()
     existingCards.forEach((card) => card.remove())
     plans.forEach((plan) => {

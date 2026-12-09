@@ -1,17 +1,3 @@
-// Plugin UI contribution schema (plugin apiVersion 2 / "L1 declarative").
-//
-// Plugins may only *insert* into a fixed set of slots; they can never rewrite
-// host UI. Everything in this module is a pure validator (no I/O, no React, no
-// storage imports) so the exact same rules run from manifest normalisation,
-// action dispatch and tests.
-//
-// Failure model:
-//   - structural problems (not an array, too many nodes, too deep, oversized)
-//     throw and the whole slot contribution is dropped;
-//   - an unknown node type or a forbidden attribute is dropped/scrubbed with a
-//     warning instead, so a plugin that ships a newer primitive degrades to a
-//     partial render instead of taking the slot down.
-
 export const PLUGIN_UI_API_VERSION = 2
 
 export const UI_LIMITS = Object.freeze({
@@ -31,9 +17,6 @@ export const UI_LIMITS = Object.freeze({
   maxKvValueBytes: 8 * 1024,
 })
 
-// Only slots the host actually renders are declared. Adding a slot here without
-// a mount point in the UI would let plugins declare contributions that silently
-// never appear, so the list grows in step with the frontend.
 export const UI_SLOTS = Object.freeze({
   'composer.actions': Object.freeze({
     permission: 'ui:composer',
@@ -144,8 +127,6 @@ function normalizeEvent(value, pluginName, label) {
       if (!PAYLOAD_KEY_PATTERN.test(key)) continue
       if (typeof item === 'string') {
         if (item.startsWith('$')) {
-          // A value that looks like a reference but is malformed is dropped:
-          // rendering a raw placeholder to the user is worse than nothing.
           const reference = normalizeReference(item)
           if (reference) ref[key] = reference
           continue

@@ -18,8 +18,6 @@ export function createExperienceUsageRepository(handle = getSqliteStorage()) {
     throw new TypeError('Experience usage repository requires a SQLite storage handle')
   }
 
-  // The counter is incremented inside the statement: reading the old value and
-  // writing it back would lose one of two concurrent reads.
   const upsert = handle.prepare(`INSERT INTO experience_reads (name, read_count, last_read_at)
     VALUES (?, 1, ?)
     ON CONFLICT(name) DO UPDATE SET

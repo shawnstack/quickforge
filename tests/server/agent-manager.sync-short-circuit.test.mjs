@@ -3,11 +3,6 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-// These tests pin the storage-unchanged short circuit in
-// `syncSessionFromStorage`: a resident, already-persisted session must not pay
-// the full message-row read on every runPrompt when storage still matches what
-// it last persisted — and every kind of external change must still be adopted.
-
 class MockAgent {
   constructor(options = {}) {
     this.options = options
@@ -87,8 +82,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
     service?.configureSessionStateService({ repository: null })
     const { closeSqliteStorage } = await import('../../server/sqlite/database.mjs')
     await closeSqliteStorage()
-    // Same reason as agent-manager.external-sync.test.mjs: the logger's 5s
-    // flush timer would recreate data/logs under the temp dir after rm.
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -139,8 +132,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
     const revisionBefore = repository.findBySessionId(sessionId).revision
 
     try {
-      // Preconditions the short circuit relies on — if these drift the test
-      // would pass/fail for the wrong reason.
       expect(session.persistedStorageRevision).toBe(revisionBefore)
       expect(session.persistedMessageStorage).toBe('split')
       expect(session.persistedMessageCount).toBe(3)
@@ -152,8 +143,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
       expect(result).toBe(session)
       expect(reads.readMessagesPage).toBe(0)
       expect(reads.readMessageTail).toBe(0)
-      // `storedMessagesState` (the cheap check itself) reads the last row's
-      // digest on purpose; that is the ~20ms index read, not the full read.
       expect(reads.readLastMessage).toBe(1)
       expect(session.agent.state.messages).toBe(messagesBefore)
     } finally {
@@ -164,7 +153,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
   it('does not short-circuit when the session has never been persisted (null bookkeeping)', async () => {
     const sessionId = 'short-circuit-null-bookkeeping'
     const message = userMessage('never persisted', 0)
-    // createAgent with messages but without a seed write: persisted* stay null.
     await agentManager.createAgent(sessionId, {
       scope: 'global',
       model: { provider: 'mock', id: 'mock-model' },
@@ -173,8 +161,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
       title: 'Unpersisted',
       stateVersion: 1,
     })
-    // createAgent's seed write happens only for client-seeded sessions; force
-    // the null state explicitly so the test does not depend on that detail.
     const { agentSessions } = await import('../../server/agent-session-store.mjs')
     const created = agentSessions.get(sessionId)
     created.persistedStorageRevision = null
@@ -186,7 +172,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
     try {
       const result = await agentManager.syncSessionFromStorage(sessionId)
       expect(result).toBe(created)
-      // Original path: the full read really happened, and nothing changed.
       expect(reads.readMessagesPage).toBeGreaterThan(0)
       expect(created.agent.state.messages.map((entry) => entry.content)).toEqual(['never persisted'])
     } finally {
@@ -199,7 +184,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
     const firstMessage = userMessage('first', 0)
     const session = await residentSession(sessionId, [firstMessage])
 
-    // "Another process": a body write through the storage API, not this session.
     await storageModule.writeSessionValue(sessionId, {
       id: sessionId,
       title: 'External conversation',
@@ -215,7 +199,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
       const reads = countMessageRowReads()
       const result = await agentManager.syncSessionFromStorage(sessionId)
       expect(result).toBe(session)
-      // Not short-circuited: the full read ran and the new content was adopted.
       expect(reads.readMessagesPage).toBeGreaterThan(0)
       expect(session.agent.state.messages.map((entry) => entry.content)).toEqual(['first', 'reply', 'second'])
       expect(session.stateVersion).toBe(5)
@@ -228,23 +211,16 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
     const sessionId = 'short-circuit-raw-row-append'
     const session = await residentSession(sessionId, [userMessage('m0', 0), userMessage('m1', 1)])
 
-    // No repository API can do this: every write entry (save / replaceMessages /
-    // appendMessages) goes through saveInTransaction and bumps `revision`. So
-    // model the one case condition 3 exists for directly — a writer that only
-    // touches message rows (raw SQL here) and leaves the sessions row alone.
     const recordBefore = repository.findBySessionId(sessionId)
     const { messageDigest } = await import('../../server/sqlite/session-state-repository.mjs')
     const rawMessage = userMessage('raw row append', 5)
     const database = (await import('../../server/sqlite/database.mjs')).getSqliteStorage()
     database.prepare('INSERT INTO session_messages (scope, project_id, session_id, seq, message_id, message_json, message_digest) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('global', '', sessionId, 2, null, JSON.stringify(rawMessage), messageDigest(rawMessage))
-    // Keep `sessions.message_count` consistent the way writeMessages does; the
-    // revision is deliberately NOT touched.
     database.prepare('UPDATE sessions SET message_count = (SELECT COUNT(*) FROM session_messages WHERE scope = ? AND project_id = ? AND session_id = ?) WHERE scope = ? AND project_id = ? AND session_id = ?')
       .run('global', '', sessionId, 'global', '', sessionId)
 
     const recordAfter = repository.findBySessionId(sessionId)
-    // Proof that the scenario is the one the test claims to cover.
     expect(recordAfter.revision).toBe(recordBefore.revision)
     expect(service.storedMessagesState(sessionId)).toMatchObject({ count: 3 })
 
@@ -264,18 +240,15 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
     const session = await residentSession(sessionId, [userMessage('m0', 0), userMessage('m1', 1)])
 
     try {
-      // An in-memory mutation that has not been persisted yet.
       const pending = { role: 'assistant', content: 'not yet persisted', timestamp: ts(9) }
       session.agent.state.messages.push(pending)
       const reads = countMessageRowReads()
       const result = await agentManager.syncSessionFromStorage(sessionId)
       expect(result).toBe(session)
       expect(reads.readMessagesPage).toBe(0)
-      // The pending message survived the sync...
       expect(session.agent.state.messages.map((entry) => entry.content)).toEqual(['m0', 'm1', 'not yet persisted'])
       service.configureSessionStateService({ repository })
 
-      // ...and lands in storage on the next persist.
       await agentManager.persistSessionState(session)
       const stored = await storageModule.readSessionValue(sessionId)
       expect(stored.messages.map((entry) => entry.content)).toEqual(['m0', 'm1', 'not yet persisted'])
@@ -285,19 +258,11 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
     }
   })
 
-  // Regression (review round 2): the short circuit's own reads are synchronous
-  // but they DO throw — e.g. `getSqliteStorage()` throws once the database is
-  // closed during shutdown. The short circuit used to sit outside the `try`, so
-  // that error escaped `syncSessionFromStorage` and, since `runPrompt` has no
-  // guard, the user's message was lost. Before the optimisation the same
-  // failure only logged a WARN. "Cannot decide" must mean "do not short-circuit".
   it('does not let a throwing storage read in the short-circuit check escape', async () => {
     const sessionId = 'short-circuit-read-throws'
     const session = await residentSession(sessionId, [userMessage('m0', 0), userMessage('m1', 1)])
     const messagesBefore = session.agent.state.messages
 
-    // Preconditions: this session WOULD take the short circuit (the read is
-    // reached), so the test exercises the throwing path and not an early fall-through.
     expect(session.persistedStorageRevision).toBe(repository.findBySessionId(sessionId).revision)
     expect(session.persistedMessageStorage).toBe('split')
 
@@ -311,7 +276,6 @@ describe('syncSessionFromStorage storage-unchanged short circuit', () => {
       })
 
       await expect(agentManager.syncSessionFromStorage(sessionId)).resolves.toBe(session)
-      // Nothing was replaced by a partial read either.
       expect(session.agent.state.messages).toBe(messagesBefore)
       expect(session.agent.state.messages.map((entry) => entry.content)).toEqual(['m0', 'm1'])
     } finally {

@@ -1,21 +1,8 @@
-/**
- * 会话打开耗时埋点（Performance API）。
- *
- * 目的：给「点击会话 → 首帧可交互」建立可观测基线，避免性能优化只能靠
- * 主观感受。打点全部走 `performance.mark`，在 DevTools Performance 面板
- * 中直接可见；同时按会话聚合到内存，供调试面板与测试读取。
- *
- * 约束：埋点必须是零行为影响的旁路——任何异常（Performance API 缺失、
- * 会话 id 非法）都静默跳过，绝不阻塞或改变加载流程。
- */
-
-/** 与 `useAppLoadingTransitions` 中的过渡时长保持一致，仅用于报告分组。 */
 export type SessionOpenPhase = 'click' | 'load-start' | 'first-paint' | 'ready'
 
 type TimingRecord = {
   sessionId: string
   marks: Partial<Record<SessionOpenPhase, number>>
-  /** 首帧后第一轮装饰耗时（毫秒），只记录第一次。 */
   firstDecorateMs?: number
 }
 
@@ -100,9 +87,6 @@ export function recordFirstDecorateTiming(sessionId: string, durationMs: number)
   const record = records.get(sessionId)
   if (!record || record.firstDecorateMs !== undefined) return
   record.firstDecorateMs = Math.round(durationMs * 10) / 10
-  // Also surface it as a mark: decoration runs after `ready`, so a DevTools
-  // performance trace otherwise ends the session-open story at "painted" and
-  // hides the cost that actually blocks the first interaction.
   try {
     performance.mark(`${MARK_PREFIX}:decorate:${sessionId}`, {
       detail: { sessionId, phase: 'decorate', durationMs: record.firstDecorateMs },

@@ -11,14 +11,6 @@ import {
 } from '@/lib/plugin-ui-bridge'
 import type { PluginUiPanel, PluginUiToastLevel } from '@/lib/plugin-ui-types'
 
-// L2: an opaque-origin sandboxed panel.
-//
-// The iframe is created with `sandbox="allow-scripts"` and **without**
-// `allow-same-origin`, so its origin is null: it cannot read host localStorage
-// and its fetches to the host API are blocked by CORS. Everything it needs must
-// arrive through this bridge, which is why the method list is closed and every
-// message is verified against `event.source` (origin checks are useless once the
-// origin is opaque).
 const MAX_CONCURRENCY = 4
 
 type BridgeRequest = {
@@ -90,9 +82,6 @@ async function callHost(
     return true
   }
 
-  // callTool: restricted to this plugin's own tools, then handed to the same
-  // endpoint the UI itself uses, which requires full-access mode for direct
-  // plugin-tool execution. The panel gains nothing the UI does not already have.
   const toolName = resolvePanelToolName(plugin, args[0])
   if (!toolName) {
     throw new Error(`callTool is limited to ${plugin}'s own tools (plugin__${plugin}__<tool>)`)
@@ -119,7 +108,6 @@ export function PluginFrame({ plugin, panel, className }: PluginFrameProps) {
   const post = useCallback((message: unknown) => {
     const frame = frameRef.current
     if (!frame?.contentWindow) return
-    // targetOrigin must be '*': an opaque-origin frame has no origin to match.
     frame.contentWindow.postMessage(message, '*')
   }, [])
 

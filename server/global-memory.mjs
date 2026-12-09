@@ -4,21 +4,9 @@ import path from 'node:path'
 import { dataDir, memoryDirOf, readStore } from './storage.mjs'
 import { countExperiences } from './experiences.mjs'
 
-/**
- * The human half of memory.
- *
- * `MEMORY.md` is the file the user owns: only the user (and the
- * `manage_global_memory` tool acting for them) writes it. Nothing machine-generated
- * is spliced into it — no markers, no re-composition on save, no partial ownership.
- * Everything the assistant learns goes to the notes and experience
- * folders as ordinary Markdown files instead.
- */
-
 export const GLOBAL_MEMORY_SETTINGS_KEY = 'memory-settings'
 export const GLOBAL_MEMORY_FILE_NAME = 'MEMORY.md'
 export const GLOBAL_MEMORY_DISPLAY_PATH = '~/.quickforge/memory/MEMORY.md'
-// Human-readable target for the bot workspace copy. The real path lives in the
-// caller's workspace root, which is not a stable label ("bot workspace" is).
 const WORKSPACE_MEMORY_DISPLAY_PATH = 'bot workspace MEMORY.md'
 export const DEFAULT_GLOBAL_MEMORY_SETTINGS = { enabled: true }
 
@@ -94,9 +82,6 @@ export async function readGlobalMemory(options = {}) {
 
 export async function readGlobalMemoryDocument(options = {}) {
   const memory = await readGlobalMemory(options)
-  // The count is for the "the machine half lives somewhere else now" hint: the
-  // experience library is not editable from this page, but knowing it is non-empty
-  // is what makes the cross-link worth showing.
   const count = await countExperiences(options).catch(() => 0)
   return {
     enabled: options.enabled === undefined ? await isGlobalMemoryEnabled() : options.enabled,
@@ -152,16 +137,11 @@ export async function readGlobalMemoryPrompt(options = {}) {
 }
 
 function writeResult(content, saved, target) {
-  // `details.action` stays 'write' because the chat renderer keys off it
-  // (including for historical messages).
   return {
     content,
     details: {
       action: 'write',
       status: 'saved',
-      // Which file the write landed on. The same tool writes the user's global
-      // memory for an ordinary session and the bot's own workspace copy for a bot
-      // session, so the "saved" toast must not always claim it was the global one.
       target,
       markdown: saved.markdown,
       chars: saved.chars,

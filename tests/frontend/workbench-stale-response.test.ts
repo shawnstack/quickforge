@@ -2,11 +2,6 @@ import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HookLifecycle, deferred, flushPromises } from './helpers/hook-lifecycle'
 
-// 工作台 QF-08 的两条并发来源：20s 轮询 / 刷新按钮让取数 effect 重跑。两轮请求同时在飞时，
-// 先发的旧响应可能后到，把新数据整块盖回旧快照（同族：AGENTS.md Definition of Done「晚到的旧响应不得覆盖新状态」）。
-// 本文件只做一件事：主动构造「先发后到」的时序，断言旧响应一个 state 都不许写。
-// 待机（原屏保）与手动打开渲染的是同一个组件、同一份取数，所以一条用例覆盖全部形态。
-
 vi.mock('react', async (importOriginal) => ({
   ...await importOriginal<typeof import('react')>(),
   ...(await import('./helpers/hook-lifecycle')).hookRuntime,
@@ -150,7 +145,6 @@ function createWindowEnv(): WindowEnv {
 
 const BASE = new Date(2026, 10, 15, 9, 0, 0).getTime()
 const NEW_LOADED_AT = BASE + 60_000
-// 旧响应最后落地：比新数据晚 10 分钟（分钟粒度也分得开），旧写法会把「更新于」写成这个时间。
 const STALE_LOADED_AT = BASE + 600_000
 
 function bot(name: string): BotSummary {
@@ -198,7 +192,6 @@ beforeEach(() => {
   vi.stubGlobal('window', env)
   vi.stubGlobal('document', { addEventListener: () => {}, removeEventListener: () => {}, activeElement: null })
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
-  // 抽屉关着时组件仍会跑一次焦点归还 effect，里面 `prev instanceof HTMLElement` 需要这个构造器存在。
   vi.stubGlobal('HTMLElement', class HTMLElementStub {})
   vi.spyOn(Date, 'now').mockImplementation(() => clock)
 })
@@ -215,7 +208,6 @@ function renderAnalog() {
 
 describe('工作台模拟面板：轮询自重叠时，晚到的旧响应不许覆盖新数据', () => {
   it('轮询第 2 跳先落地后，第 1 跳（旧快照）一个 state 都不许写', async () => {
-    // 没有刷新按钮参与：两轮都来自 20s 轮询（上一跳还在飞就叫重叠加）
     renderAnalog()
     env.runIntervals()
     env.runIntervals()
@@ -228,7 +220,6 @@ describe('工作台模拟面板：轮询自重叠时，晚到的旧响应不许�
     expect(textOf(afterNew)).toContain('NEW-BOT')
     expect(analogRefreshTitle(afterNew)).toBe(`wbUpdatedAt ${fmtHm(NEW_LOADED_AT)}`)
 
-    // 再点一次刷新让 refreshing=true，此时第 1 跳的旧响应才到
     clickRefresh(analogRefreshButton(afterNew))
     const refreshingTree = renderAnalog()
     env.runTimeouts()

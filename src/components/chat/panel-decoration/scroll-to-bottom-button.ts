@@ -1,45 +1,9 @@
 import { t } from '@/lib/i18n'
 
-/**
- * "Back to bottom" floating button for the chat panel.
- *
- * Sits centered above the composer while the user has scrolled well away from
- * the tail of the conversation.  Visibility uses a hysteresis band (show far,
- * hide near) so the button never flickers around a single threshold, mirroring
- * how scroll-sync treats "near bottom".  Assistant messages that arrive while
- * the button is visible accumulate into an unread badge that clears on return.
- *
- * The button's promise is "back to the NEWEST message", not "to the bottom of
- * what happens to be mounted".  In a long conversation only a window of turns
- * is rendered; after paging up, the newer turns below the reader are evicted,
- * so the scroll container's bottom edge is the end of that window, not the end
- * of the conversation.  `canFollowTail` tells the two apart: while it is false
- * a click goes through `returnToTail` (the surface re-slices to the tail
- * window) instead of scrolling to `scrollHeight`, which used to park the
- * viewport on the end of the rendered rows.
- */
-
 type ScrollToBottomButtonOptions = {
   panel: HTMLElement
-  /**
-   * Whether the rendered window's right edge reaches the conversation tail.
-   *
-   * When false, newer turns are unmounted below the viewport and the
-   * container's `scrollHeight` is not "the bottom" — neither for the jump
-   * target nor for the distance the visibility band is measured against.
-   * Optional so that hosts without a windowed surface keep the plain
-   * container-scroll behaviour.
-   */
   canFollowTail?: () => boolean
-  /**
-   * Explicit "go back to the newest message": the host asks the surface to
-   * return to the tail window.  Only used while `canFollowTail` is false.
-   */
   returnToTail: () => void
-  /**
-   * Fired when a jump finishes without user interruption so the host can
-   * re-enable tail-following (auto-scroll).
-   */
   onJumpSettled: () => void
 }
 
@@ -138,10 +102,6 @@ export function createScrollToBottomButton({
     if (!container) return
     unread = 0
     renderBadge()
-    // A paged-back window has unmounted turns below: scrolling to the
-    // container's bottom edge would land on the end of the rendered rows, not
-    // on the newest message. Re-slice to the tail window instead; the surface
-    // re-arms tail-following and pins the viewport in the commit that mounts it.
     if (!coversTail()) {
       setVisible(false)
       returnToTail()
@@ -157,8 +117,6 @@ export function createScrollToBottomButton({
       onJumpSettled()
       return
     }
-    // Native smooth scroll, with a wheel-up listener so an interrupting user
-    // cancels the resume of tail-following instead of being dragged back down.
     let settled = false
     let interrupted = false
     const onWheel = (event: WheelEvent) => {
@@ -202,7 +160,6 @@ export function createScrollToBottomButton({
    */
   const observeGeometry = () => {
     if (!scrollContainer) return
-    // Test doubles do not implement the full Element surface.
     const content = typeof scrollContainer.querySelector === 'function'
       ? scrollContainer.querySelector<HTMLElement>('.max-w-3xl')
       : null
@@ -257,15 +214,11 @@ export function createScrollToBottomButton({
     }
     if (!button) {
       button = createButton()
-      // A read-only session drops the dock (and the button) without resetting
-      // `visible`; replay the state onto the fresh node on rebuild.
       button.classList.toggle('is-visible', visible)
     }
     if (button.parentElement !== shell) shell.append(button)
     const previousObserver = resizeObserver
     observeGeometry()
-    // First bind / geometry re-bind need one fresh measurement; steady-state
-    // passes reuse the last scroll or ResizeObserver reading.
     if (!resizeObserver || resizeObserver !== previousObserver || measuredDistance === null) handleScroll()
     else applyVisibility()
   }

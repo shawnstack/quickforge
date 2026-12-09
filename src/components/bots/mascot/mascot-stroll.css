@@ -1,12 +1,3 @@
-/* 吉祥物「在输入框顶上溜达」的路线。
-   姿态动画（走路的抬腿/压扁）在 mascot-anim.css 里，这里只负责横向位移：
-   走一段、停一下、再走回来，像在框边上自己逛。
-
-   注意这是**单次**动画（`1` 次，不是无限循环）：播完一轮正好回到原点，
-   什么时候播下一轮由 `use-mascot-stroll.ts` 决定（默认隔 45 秒）。
-   早先这里是无限循环，结果 bot 只要闲着就一直在左右晃，
-   真正有事的那些状态反而看不出来。 */
-
 .qf-mascot-stroll {
   display: inline-flex;
 }
@@ -16,7 +7,6 @@
   animation: qf-mascot-stroll 9s ease-in-out 1;
 }
 
-/* 不散步时明确钉在原位：动画末帧就是 translateX(0)，所以移除动画不会跳。 */
 .qf-mascot-stroll[data-strolling='false'] {
   transform: translateX(0);
 }

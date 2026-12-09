@@ -1,35 +1,13 @@
-/**
- * 流式 Markdown 的「稳定块」切分。
- *
- * 流式期间每帧都把**全部已产出文本**重新交给 react-markdown 解析：一回合的
- * 累计成本是 O(N²)（N = 最终字符数），长回答（含长代码块）会把主线程占满。
- * 但流式文本只会在末尾增长，前面已经闭合的 Markdown 块（空行分隔的段落、
- * 已闭合的围栏代码块、标题…）的渲染结果与后续追加无关。
- *
- * 因此把内容切成：
- * - `blocks`：已闭合、可安全独立渲染的块（按块缓存元素树，跨帧复用）；
- * - `tail`：尚未闭合的活动尾部（每帧解析，长度有界）。
- *
- * 等价性由「保守切分」保证：只在**空行**处切，且两侧都不处于会跨空行延续的
- * 结构里（列表项、引用块、缩进代码、表格行、setext 下划线、HTML 块）。任何
- * 一条不满足就退化为整段解析（返回 null），视觉输出与改动前逐字一致。
- */
-
 export type StreamingMarkdownChunks = {
-  /** 已闭合的块，每块以空行结尾（含在块文本里）。 */
   blocks: string[]
-  /** 未闭合的尾部：每帧重新解析。 */
   tail: string
 }
 
-/** 低于这个长度的内容不值得切分（切分开销大于解析开销）。 */
 const MIN_CHUNK_CHARS = 240
-/** 一次最多回退多少个空行候选，避免病态内容上的长扫描。 */
 const MAX_CANDIDATES = 12
 
 type FenceRange = { start: number; end: number }
 
-/** 行首围栏（``` / ~~~，允许 0–3 个前导空格）。 */
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/
 
 /**
@@ -77,14 +55,11 @@ function insideFence(ranges: FenceRange[], position: number): boolean {
 function isContinuationSensitive(line: string): boolean {
   const trimmed = line.trim()
   if (!trimmed) return false
-  // 缩进代码块 / 列表项 / 引用块 / 表格行
   if (/^(\t| {4})/.test(line)) return true
   if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])\s/.test(line)) return true
   if (/^ {0,3}>/.test(line)) return true
   if (/^ {0,3}\|/.test(line)) return true
-  // 分隔线 / setext 下划线：单独出现是 hr，紧跟段落时是标题下划线。
   if (/^ {0,3}(?:-{3,}|={3,}|\*{3,}|_{3,})\s*$/.test(line)) return true
-  // HTML 块：跨空行才闭合，无法安全切分。
   if (/^ {0,3}</.test(line)) return true
   return false
 }
@@ -158,7 +133,6 @@ export function splitStableMarkdown(content: string): StreamingMarkdownChunks | 
   }
   if (boundaries.length === 0) return null
 
-  // 从最早的合法边界开始，逐块切；块 = 到下一个合法边界（或末尾）为止。
   const cuts = [...boundaries].sort((left, right) => left - right)
   const blocks: string[] = []
   let cursor = 0
@@ -169,8 +143,6 @@ export function splitStableMarkdown(content: string): StreamingMarkdownChunks | 
   }
   const tail = content.slice(cursor)
   if (blocks.length === 0 || !tail.trim()) return null
-  // 冻结前缀必须自身完整：跨空行的数学定界符或 HTML 块切开后会渲染成两段
-  // 坏结构。这类内容（聊天里少见）整体退化为逐帧解析。
   if (!isSelfContained(content.slice(0, cursor), fences)) return null
   return { blocks, tail }
 }

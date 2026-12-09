@@ -48,7 +48,6 @@ export function useSessionActions({
       cancelLabel: t('cancel'),
     })
     if (!newTitle || newTitle === currentTitle) return
-    // 写请求走当前 agent：由它携带会话写租约头，非持有者窗口在本地就被拦下。
     const agent = agentRef.current
     if (!(agent instanceof ServerAgent) || agent.sessionId !== sessionId) return
     await agent.renameSession(newTitle)

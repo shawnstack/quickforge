@@ -1,27 +1,7 @@
-/**
- * 全局 SSE 事件环：给每帧一个全局单调 `seq`，让断线重连可以续传。
- *
- * 为什么需要它：
- * - 现状 SSE 帧没有 `id:`，浏览器无法带 `Last-Event-ID` 重连，断线期间的事件
- *   永久丢失，客户端只能靠「再拉一次 /state」自愈；而全局流连上时**不发任何
- *   初始帧**，非流式期间丢的帧可能一直不被发现（手机后台被挂起就是典型场景）。
- * - 全局流是一条连接承载所有会话，所以重放游标必须是**全局**的，不能按会话各来一套。
- *
- * 环形缓冲里只存**轻量帧**（去掉消息体，只留类型、logVersion、messagesAfter、
- * messagesSummary 等定位信息）。理由：
- * - 消息体会让 2000 条环吃掉上百 MB；
- * - 重放的目的不是「重演内容」，而是让客户端知道「哪些会话变了、缺哪段 seq」，
- *   具体内容它自己按 `messagesAfter` 去 `/messages?from=` 拉。
- * - 流式帧（message_update）不重放：重放过期 token 没有意义。
- */
-
-/** 环容量：按「帧数」计。轻量帧约 200~600 字节，1000 条即 <1MB。 */
 export const EVENT_LOG_CAPACITY = 1000
 
-/** 不进入重放环的帧：高频流式增量，重放无意义且会挤掉有用的定稿帧。 */
 const NON_REPLAYABLE_EVENTS = new Set(['message_update', 'tool_execution_update'])
 
-/** 重放时保留的字段白名单（够客户端定位缺口即可）。 */
 const REPLAY_FIELDS = [
   'type',
   'sessionId',
@@ -58,7 +38,6 @@ export function createEventLog(options = {}) {
   const capacity = Number.isInteger(options.capacity) && options.capacity > 0
     ? options.capacity
     : EVENT_LOG_CAPACITY
-  /** @type {{ seq: number, sessionId: string, frame: object }[]} */
   const entries = []
   let nextSeq = 1
 
@@ -121,5 +100,4 @@ export function createEventLog(options = {}) {
   }
 }
 
-/** 进程内默认事件环：所有 SSE 连接共享。 */
 export const globalEventLog = createEventLog()

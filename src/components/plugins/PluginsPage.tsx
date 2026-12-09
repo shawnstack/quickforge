@@ -9,7 +9,6 @@ type PluginsPageProps = {
   onChanged?: () => void
 }
 
-// 与 MCP 卡片同款工具 chips 上限：最多展示 12 个工具名，其余折叠为 +N 徽章。
 const VISIBLE_PLUGIN_TOOLS = 12
 
 type BuiltinPluginCopy = {
@@ -124,9 +123,6 @@ export function PluginListItem({ plugin, busy, onToggle, onOpenPanel }: PluginLi
               </code>
             ))}
             {plugin.ui.warnings && plugin.ui.warnings.length > 0 ? (
-              // The normaliser strips `style`/`className`/unknown types instead
-              // of failing the slot. Without surfacing them a plugin author only
-              // sees "my button looks wrong" with no explanation.
               <span
                 className="quickforge-settings-badge quickforge-settings-badge-muted"
                 title={plugin.ui.warnings.join('\n')}
@@ -166,10 +162,6 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
     try {
       const next = mode === 'reload' ? await reloadPlugins() : await loadPlugins()
       setData(next)
-      // The server has already rebuilt its catalog (tools + UI contributions)
-      // when it answers, so pull a fresh snapshot: otherwise a slot added or
-      // removed by this reload keeps rendering the old nodes until the page is
-      // refreshed. `refreshPluginUi` swallows transport errors on purpose.
       await refreshPluginUi()
       if (mode === 'reload') onChanged?.()
     } catch (err) {
@@ -212,8 +204,6 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
     try {
       const next = await setPluginEnabled(name, enabled)
       setData(next)
-      // Enabling/disabling changes which plugins contribute UI; refresh the slot
-      // snapshot in place instead of asking the user to reload the app.
       await refreshPluginUi()
       onChanged?.()
     } catch (err) {

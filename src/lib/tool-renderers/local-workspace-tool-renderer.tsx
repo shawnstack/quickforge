@@ -43,16 +43,6 @@ function runCommandLogContext(params: Record<string, unknown> | undefined, resul
   }
 }
 
-/**
- * 本地工作区工具（manage_global_memory / read_file / grep_files / write_file /
- * edit_file / run_command / present_files / activate_skill /
- * read_skill_resource）的通用渲染器，T4 由 原 html`` 模板迁为 React。
- *
- * class 链：quickforge-local-tool-shell > quickforge-tool-header（details > summary
- * + quickforge-tool-actions 终止命令按钮）+ quickforge-tool-panel 展开区
- * （input/output/diff/details）。面板放在 details 外，标题行才能按内容收缩，
- * 展开日志时终止按钮仍紧跟摘要末尾。
- */
 export class LocalWorkspaceToolRenderer {
   private toolName: string
   private labelKey: AppTextKey
@@ -65,17 +55,11 @@ export class LocalWorkspaceToolRenderer {
   render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean, options?: { toolCallId?: string }) {
     const status = toolStatus(result, isStreaming)
     const timing = extractQuickForgeTiming(result?.details)
-    // write_file / edit_file / read_file 摘要区渲染 FileIcon + basename 的整体元素，
-    // present_files 同理逐文件渲染（每个文件各自是预览入口）：可预览时该元素是
-    // 静态 span 挂 click 直接预览（span 非交互元素，不违反「summary 内禁嵌交互元素」
-    // 的 HTML 规范）；present_files 不再额外渲染右上角眼睛按钮，文件名 hover 下划线
-    // 即可点提示。其余工具保持 summarizeParams 纯文本摘要。
     const rawSummary = (this.toolName === 'write_file' || this.toolName === 'edit_file' || this.toolName === 'read_file')
       ? renderToolFileSummary(this.toolName, params)
       : this.toolName === 'present_files'
         ? renderPresentedFilesSummary(params)
         : summarizeParams(this.toolName, params, result)
-    // run_command 带 description 时摘要行优先显示描述；悬停 title 同时带上命令，命令仍可达。
     const commandText = this.toolName === 'run_command' && typeof params?.command === 'string'
       ? params.command.replace(/\s+/g, ' ').trim()
       : ''
@@ -95,9 +79,6 @@ export class LocalWorkspaceToolRenderer {
     const variant = result?.isError ? 'error' as const : 'default' as const
 
     return {
-      // QuickForge process rows are intentionally borderless. Rendering as
-      // custom content keeps the chat surface from adding its default tool card
-      // before the DOM decoration pass moves the tool into the Process group.
       isCustom: true,
       content: (
         <ToolDetailsProvider initiallyOpen={false} stateKey={options?.toolCallId}>

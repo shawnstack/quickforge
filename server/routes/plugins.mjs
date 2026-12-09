@@ -53,8 +53,6 @@ export async function handlePluginsApi(req, res, url, context = {}) {
     return
   }
 
-  // Cold-load snapshot of every declarative slot. Registered before the
-  // `/api/plugins/:name` branch so "ui" is never mistaken for a plugin name.
   if (req.method === 'GET' && url.pathname === '/api/plugins/ui') {
     sendJson(res, 200, await getUiSnapshot(await projectContext()))
     return
@@ -96,9 +94,6 @@ export async function handlePluginsApi(req, res, url, context = {}) {
     const name = decodeSegment(parts[2])
     const relativePath = parts.slice(4).map((segment) => decodeSegment(segment)).join('/')
     const asset = await readPluginAsset(name, relativePath, await projectContext())
-    // Defense in depth: if plugin HTML is ever opened in a top-level window
-    // instead of the sandboxed iframe, CSP forces it into a unique origin so
-    // it cannot reach host localStorage or same-origin /api endpoints.
     const headers = {
       'content-type': asset.contentType,
       'cache-control': 'no-store',

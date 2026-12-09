@@ -31,8 +31,6 @@ const payload = (value: unknown = { goal, activation: 'armed' }) => ({
   content: [{ type: 'text', text: JSON.stringify(value) }],
 })
 
-// `open` 为 true 时走展开态：正文只在展开时生成，断言正文的用例必须传 open
-// （预存一条「打开」的开合记忆并作为 toolCallId 传入，首帧同步命中）。
 const OPEN_CALL_ID = 'call-open-for-test'
 function render(toolName: string, params: unknown, output: unknown, streaming = false, detailed = false, open = false) {
   toolDisplay.mode = detailed ? 'detailed' : 'default'
@@ -116,7 +114,6 @@ describe('goal tool registered renderer', () => {
       goal: { ...goal, phase: 'blocked', blockedReason: { code: 'model_reported', message: 'Need a decision' } },
       activation: 'disarmed',
     })
-    // 收起态：摘要行带着动作 / 阶段 / 目标原文，正文（阻塞原因、轮次）不生成。
     const collapsed = render('update_goal', { action: 'blocked', blocked_reason: 'Need a decision' }, input)
     expect(collapsed.rendered.isCustom).toBe(true)
     expect(collapsed.markup).toContain('quickforge-local-tool-shell')
@@ -126,7 +123,6 @@ describe('goal tool registered renderer', () => {
     expect(collapsed.markup).toContain(`${t('goalToolActionBlocked')} · ${t('goalToolPhaseBlocked')} · ${goal.objective}`)
     expect(collapsed.markup).not.toContain('quickforge-goal-report-blocker')
 
-    // 展开态：记忆里的「打开」首帧同步命中。
     const view = render('update_goal', { action: 'blocked', blocked_reason: 'Need a decision' }, input, false, false, true)
     expect(view.markup).toContain('open=""')
     expect(view.markup).toContain('Need a decision')
@@ -140,7 +136,6 @@ describe('goal tool registered renderer', () => {
   })
 
   it('shows raw json only in detailed mode and keeps both languages paired', () => {
-    // 展开后：detailed 模式才生成原始 JSON；收起时连 detailed 也不生成。
     const opened = render('get_goal', {}, payload(), false, true, true)
     expect(opened.codeBlocks).toHaveLength(2)
     expect(render('get_goal', {}, payload(), false, true).codeBlocks).toEqual([])

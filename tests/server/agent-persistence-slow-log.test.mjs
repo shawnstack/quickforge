@@ -1,6 +1,3 @@
-// 慢 persist 日志的可诊断性：日志只报 durationMs + 内存消息数时，无法判断这次
-// 写的是 append 1 行还是全量 replace——而这两者的开销差着量级（decisions §38/§39）。
-// 这里钉住「日志必须带上存储计划与计划行数」，否则下一次仍然只能靠猜。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({

@@ -13,17 +13,6 @@ import { ToolMarqueeController, type ToolMarqueeEnv, type ToolMarqueeView } from
 import { parseDiffFileInfo, parseDiffRows, diffLineNumber, type DiffRow } from '@/lib/diff-view'
 import { useUIStore } from '@/stores/ui-store'
 
-/**
- * T4（self-hosted-chat-ui）：QuickForge 工具渲染器的 React 公共构件。
- *
- * 原 src/lib/local-tools.ts 中的 html`` 模板渲染器逐个迁到 React
- * （src/lib/tool-renderers/ 下按工具分文件）；本模块承载所有渲染器共用的
- * 纯函数、DOM 自定义元素与 React 节点工厂。视觉契约保持不变：
- * - class 链与 DOM 结构逐字复刻原模板（CSS 与 DOM 装饰层依赖这些类名）；
- * - 内联 SVG 图标原样保留（stroke-width 等属性改为 JSX 驼峰写法）；
- * - 代码与日志直接输出 React DOM，不依赖自定义元素（class 链见 qf-code-block / qf-console-block）。
- */
-
 export type ToolResultLike = {
   toolCallId?: string
   isError?: boolean
@@ -184,11 +173,6 @@ export function elapsedMsFromTiming(timing: QuickForgeToolTiming | undefined) {
   return undefined
 }
 
-// ---------------------------------------------------------------------------
-// attribute 驱动的自定义元素（React 通过 attribute 传参，与原用法等价）
-// ---------------------------------------------------------------------------
-
-// node 测试环境无 DOM：以空基类兜底，模块可安全导入（define 仍有 typeof 守卫）。
 const customElementBase = typeof HTMLElement === 'undefined'
   ? (class {} as unknown as typeof HTMLElement)
   : HTMLElement
@@ -258,23 +242,10 @@ const marqueeEnv: ToolMarqueeEnv = {
   clearTimeout: (token) => clearTimeout(token as ReturnType<typeof setTimeout>),
 }
 
-/**
- * subagent 摘要卡的「当前工具」跑马灯（attribute 驱动模式，保证高频重渲染下
- * 元素实例与动画生命周期稳定）。动画时序由 ToolMarqueeController 承担（纯逻辑
- * 可单测）：仅溢出且非 reduced-motion 时滚动，同值刷新不打断；text 切换时双视图
- * 纵向滚动（旧文上滚出、新文自下滚入），容器定高一行（见 .quickforge-subagent-marquee）。
- *
- * `roll` attribute（可选，默认整行滚入）是调用方对「本次变异」的意图声明：
- * `roll="false"` 表示 text 变化只是同一行内增长，就地更新文本、不整行滚入——
- * 思考行尾行提示在同行增长时用它避免同一句上下两份同显（见 process-folding 的
- * `syncProcessThinkingHint`；行切换仍写 `roll="true"` 走滚入）。写序约定：调用方
- * 先写 `roll` 再写 `text`，标记由随后的 text 同步一次性消费。
- */
 class QuickForgeToolMarquee extends customElementBase {
   private controller: ToolMarqueeController | undefined
   private resizeObserver: ResizeObserver | undefined
   private ready = false
-  /** 本次 text 同步是否整行滚入（roll attribute 的消费位，默认滚入）。 */
   private rollOnChange = true
 
   static get observedAttributes() {
@@ -283,7 +254,6 @@ class QuickForgeToolMarquee extends customElementBase {
 
   connectedCallback() {
     const views = this.marqueeViews()
-    // 新控制器始终从第一组视图接管；重连前可能停在第二组，先归一化可见位。
     views[0].el.style.visibility = ''
     // 非当前视图整体对辅助技术隐藏（瞬态滚入内容不重复播报）。
     ;(views[1].el as HTMLElement).setAttribute('aria-hidden', 'true')
@@ -292,10 +262,8 @@ class QuickForgeToolMarquee extends customElementBase {
       getClientWidth: () => this.clientWidth,
     }, marqueeEnv)
     this.ready = true
-    // 断开期间残留的意图标记不复用（重连后第一帧按默认整行滚入重新判断）。
     this.rollOnChange = true
     if (typeof ResizeObserver === 'function') {
-      // 对话列宽变化时在下一帧重新测量并重建动画。
       this.resizeObserver = new ResizeObserver(() => this.scheduleRestart())
       this.resizeObserver.observe(this)
     }
@@ -352,7 +320,6 @@ class QuickForgeToolMarquee extends customElementBase {
   }
 
   private sync(restart = false) {
-    // 消费本次意图标记（标记每次同步只用一次，避免残留到下一次行切换）。
     const roll = this.rollOnChange
     this.rollOnChange = true
     this.controller?.sync(
@@ -557,9 +524,6 @@ export function renderTerminateCommandButton(toolName: string, status: ToolStatu
   )
 }
 
-// 工具卡片预览桥接：点击预览按钮 → 经 ui-store 请求信号 →
-// App.tsx 订阅 → 复用现有预览逻辑（与 React ChatSurface 树外组件共享同一入口，
-// 原 window CustomEvent 桥已由 useUIStore.requestArtifactPreview 替代）。
 type PreviewableArtifact = {
   path: string
   kind?: ArtifactKind
@@ -698,27 +662,12 @@ export function renderToolFileSummary(toolName: 'write_file' | 'edit_file' | 're
   )
 }
 
-// ---------------------------------------------------------------------------
-// 折叠状态随 React 实例保存，主聊天 / side chat / Inspector 不共享交互状态；
-// 用户手动开合按 toolCall id 记入模块级记忆（上限 100 条，最旧先淘汰），
-// remount（流式消息迁入历史列表、分页窗口重建）后初始值优先取记忆——
-// 对齐旧 local-tools.ts 的 rememberToolDetailsOpen 语义。
-// ---------------------------------------------------------------------------
-
-/** toolCall id → 手动开合记忆；导出仅供测试直接驱动与清理。 */
 export const toolDetailsOpenMemory = new Map<string, boolean>()
 const MAX_TOOL_DETAILS_OPEN_MEMORY_ENTRIES = 100
 
-// ToolMessage 每次 render 后把 toolCall 桥接数据同步到 .qf-tool-message 根节点；
-// ToolDetails 从最近的宿主节点读取 toolCall id 作为记忆 key（旧版
-// runtimeIdsFromDetails 的 DOM 等价物）。子组件 effect 先于宿主 effect 执行，
-// 挂载当次 commit 可能还读不到 key，因此恢复记忆的 effect 不带依赖、在
-// key 可用前每次 render 重试。
 type ToolDetailsHostElement = HTMLElement & { toolCall?: { id?: string } }
 
 function toolDetailsStateKey(element: HTMLDetailsElement | null, explicitStateKey?: string): string {
-  // 嵌套在工具卡内的页面级 details（如 run_workflow 的步骤行）与外层卡共用
-  // `.qf-tool-message` 宿主；显式 key 用来隔离两层的开合记忆。
   if (explicitStateKey !== undefined) return explicitStateKey
   const host = element?.closest('.qf-tool-message') as ToolDetailsHostElement | null
   return host?.toolCall?.id || ''
@@ -737,28 +686,11 @@ export function rememberToolDetailsOpen(key: string, open: boolean) {
 
 type ToolDetailsProps = Omit<ComponentProps<'details'>, 'open' | 'onToggle'> & {
   initiallyOpen: boolean
-  /** 显式开合记忆 key；缺省回退最近 `.qf-tool-message` 的 toolCall id，空字符串表示不记忆。 */
   stateKey?: string
-  /**
-   * 摘要行：始终渲染。折叠头不能跟着正文一起消失，否则卡片整张是空的、
-   * 也没法点开。原先摘要作为普通子节点传入，改成本属性后 `<details>` 里
-   * 永远只有「summary + （展开时的）children」。
-   */
   summary: ReactNode
-  /**
-   * 详情正文：只在展开时才生成。折叠着的工具卡不再为几千行日志预先建好
-   * 页面节点——这是「摘要常驻、详情按需」的落点。所有渲染器共用这一个
-   * 开关，不各自实现条件渲染（否则开合记忆和装饰层契约要逐个对齐）。
-   */
   children?: ReactNode
 }
 
-/**
- * 开合状态的共享通道。本地工具卡的面板是 `<details>` 的**兄弟**节点
- * （标题行要按内容收缩、终止按钮紧跟摘要，面板不能被 details 包住），
- * 所以状态得提到两者共同的父级：`ToolDetailsProvider` 持有，`<details>`
- * 和 `ToolPanel` 从同一处读。
- */
 const ToolOpenContext = createContext<ReturnType<typeof useToolOpenState> | null>(null)
 
 /**
@@ -775,13 +707,8 @@ const ToolOpenContext = createContext<ReturnType<typeof useToolOpenState> | null
  */
 function useToolOpenState(initiallyOpen: boolean, stateKey: string | undefined, enabled = true) {
   const detailsRef = useRef<HTMLDetailsElement | null>(null)
-  // 记忆已经用上（用户手动切换过，或下面的重试 effect 命中过）：之后不再查。
-  // 只在事件回调和 effect 里写，渲染期不碰。
   const memoryAppliedRef = useRef(false)
 
-  // 初值同步查记忆。只读模块级 Map、不写任何 ref：渲染期不能产生副作用
-  // （StrictMode 下渲染会跑两遍），所以「这次是用哪个 key 命中的」记成常量，
-  // 由下面的 effect 据此判断还要不要重试。
   const syncMemoryHit = enabled && stateKey !== undefined && toolDetailsOpenMemory.has(stateKey)
   const [open, setOpen] = useState(() => {
     if (!enabled) return initiallyOpen
@@ -789,10 +716,6 @@ function useToolOpenState(initiallyOpen: boolean, stateKey: string | undefined, 
     return remembered === undefined ? initiallyOpen : remembered
   })
 
-  // remount 后优先取记忆（无记忆时保持 initiallyOpen）；用户已手动 toggle
-  // 则不再覆盖本次会话内的最新操作。effect 保持无依赖：子组件 effect 先于
-  // 宿主桥接 effect 执行，key 可能到下一次 commit 才可读，需重试到成功。
-  // 首帧已靠 stateKey 同步命中的不用再查。
   // eslint-disable-next-line react-hooks/exhaustive-deps -- memoryAppliedRef guards the retry loop; setOpen fires at most once.
   useEffect(() => {
     if (!enabled || memoryAppliedRef.current || syncMemoryHit) return
@@ -830,7 +753,6 @@ function useToolDetailsState(initiallyOpen: boolean, stateKey: string | undefine
   const local = useToolOpenState(initiallyOpen, stateKey, state === undefined)
   const { detailsRef, memoryAppliedRef, open, setOpen } = state ?? local
   const onToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
-    // 只记录用户手动开合（React 重设 open 属性触发的 toggle 写回同值，无副作用）。
     rememberToolDetailsOpen(toolDetailsStateKey(event.currentTarget, stateKey), event.currentTarget.open)
     memoryAppliedRef.current = true
     setOpen(event.currentTarget.open)
@@ -869,16 +791,6 @@ export function ToolDetailsBound({ initiallyOpen, stateKey, summary, children, .
   )
 }
 
-// ---------------------------------------------------------------------------
-// 代码与日志：纯 React DOM，保留复制、滚动与原有轻量边框；代码用聊天侧
-// CodeBlock.tsx 同一套轻量高亮（qf-hl-* token class）。复制按钮按旧 pi
-// `<code-block>` 模板复刻（`<copy-button title="${L('Copy code')}" .showText=${!0}>`）：
-// title/aria-label 恒为 `Copy code`（不随 copied 切换）、复制后追加可见
-// `Copied!` 文本、2000ms 复位，与聊天侧 CodeBlock 标题栏按钮同一形态
-// （工具卡旧版即无“在终端运行”按钮与 SVG/Mermaid 预览菜单，这里同样不渲染）。
-// ---------------------------------------------------------------------------
-
-/** 与聊天 CodeBlock 一致的复制反馈时长（copied 状态保持 2000ms，同旧版 mini-lit copy-button）。 */
 const TOOL_CODE_COPY_FEEDBACK_MS = 2000
 
 function ToolCodeBlock({ code, language }: { code: string; language: string }) {
@@ -890,11 +802,7 @@ function ToolCodeBlock({ code, language }: { code: string; language: string }) {
     return () => clearTimeout(timer)
   }, [copied])
 
-  // 与 CodeBlock 一致：plain 段渲染为裸文本节点，pre>code 文本保持逐字，
-  // 复制按钮绑定的始终是原始 code 而非高亮 span。
   const highlightSegments = useMemo(() => highlightCode(code, language), [code, language])
-  // 旧 `<copy-button>` 的 title 只在构造时取一次、`render()` 原样再用，code-block
-  // 模板传的是 `L('Copy code')`；反馈只靠「图标换对勾 + 追加可见 `Copied!`」承载。
   const copyLabel = t('copyCode')
 
   return (
@@ -928,10 +836,6 @@ export function renderCodeBlock(code: string, language = 'text') {
   return <ToolCodeBlock code={code} language={language} />
 }
 
-/**
- * 旧 pi-web-ui `<console-block>` 的复制反馈时长 1500ms（`console-block.copy()`
- * 的 `setTimeout(...,1500)`），与代码块 copy-button 的 2000ms 不是同一条路径。
- */
 const CONSOLE_COPY_FEEDBACK_MS = 1500
 
 /**
@@ -978,8 +882,6 @@ function ConsoleCopyButton({ content }: { content: string }) {
  */
 function syncConsoleScrollFades(element: HTMLElement) {
   const dataset = element.dataset
-  // Read geometry once, before any scrollTop write, so the fade update never
-  // runs between a layout-invalidating write and a forced synchronous read.
   const scrollWidth = element.scrollWidth
   const clientWidth = element.clientWidth
   const scrollLeft = element.scrollLeft
@@ -993,12 +895,9 @@ function syncConsoleScrollFades(element: HTMLElement) {
 function ConsoleScrollArea({ content }: { content: string }) {
   const scrollRef = useRef<HTMLPreElement | null>(null)
 
-  // 故意不给依赖数组：每次渲染后都置底 = 旧 `updated()` 的触发次数语义。
-  // 溢出提示只改 data 属性，不用 mask 裁切文字，H5 上仍能滑到完整内容。
   useEffect(() => {
     const element = scrollRef.current
     if (!element) return
-    // 先量后写：垂直置底不影响水平溢出状态，fade 判定可以安全提前。
     const scrollHeight = element.scrollHeight
     syncConsoleScrollFades(element)
     element.scrollTop = scrollHeight
@@ -1015,8 +914,6 @@ function ConsoleScrollArea({ content }: { content: string }) {
   )
 }
 
-// 查看命令日志的窗口事件：工具卡与后台命令浮层都通过它把「打开日志」交给
-// App.tsx（那里才有 requestWorkspaceInspector），避免渲染器直接依赖面板状态。
 export const VIEW_COMMAND_LOG_EVENT = 'quickforge:view-command-log'
 
 export type CommandLogRequest = {

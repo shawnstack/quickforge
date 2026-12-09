@@ -9,11 +9,6 @@ const MCP_PATH = '/mcp'
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: true }
 const MUTATING = { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
 
-/**
- * 工具集刻意保持「少而正交」：navigate / snapshot / click / type / press_key /
- * scroll / wait_for / screenshot / evaluate。不做带 action 参数的万能工具 ——
- * 模型填参数最容易错的地方就是这种多态签名。
- */
 const TOOL_DEFINITIONS = [
   {
     name: 'navigate',
@@ -221,7 +216,6 @@ export async function createDesktopBrowserMcpServer({ host, token }) {
       return
     }
     if (req.method !== 'POST') {
-      // 无状态模式没有可续传的流，也不存在可删除的 session。
       res.writeHead(405).end('Method not allowed')
       return
     }

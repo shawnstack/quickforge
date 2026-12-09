@@ -11,14 +11,6 @@ import { AgentAccessMenu } from '../../src/components/chat/surface/ComposerAcces
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
-/**
- * Regression: the agent-access menu is a React node now, so the decoration layer
- * must not remove it. An externally removed React child makes the later unmount
- * throw `NotFoundError: The node to be removed is not a child of this node`,
- * which takes down the whole chat panel through the error boundary (probed
- * against react-dom 19). The decoration therefore only *asks* the surface to
- * close, and React removes the node itself.
- */
 describe('agent access menu close handshake', () => {
   let container: HTMLDivElement
   let root: Root
@@ -58,8 +50,6 @@ describe('agent access menu close handshake', () => {
 
   it('is a no-op when scoped and no surface registered a closer', () => {
     const closer = vi.fn()
-    // Scoped calls must not fire a closer that belongs to another panel; with no
-    // registration there is nothing to close at all.
     removeAgentAccessMenu(document.createElement('div'), true)
     expect(closer).not.toHaveBeenCalled()
   })
@@ -69,7 +59,6 @@ describe('agent access menu close handshake', () => {
     act(() => { root.render(createElement(Harness, { open })) })
     expect(container.querySelector('.quickforge-agent-access-menu')).not.toBeNull()
 
-    // A decoration pass requests a close: state flips, React removes the node.
     registerAgentAccessMenuCloser(() => {
       open = false
       act(() => { root.render(createElement(Harness, { open })) })
@@ -77,8 +66,6 @@ describe('agent access menu close handshake', () => {
     removeAgentAccessMenu(document.createElement('div'))
 
     expect(container.querySelector('.quickforge-agent-access-menu')).toBeNull()
-    // The subsequent unmount must not throw (it would if the node had been
-    // removed behind React's back).
     expect(() => act(() => root.unmount())).not.toThrow()
     root = createRoot(container)
   })

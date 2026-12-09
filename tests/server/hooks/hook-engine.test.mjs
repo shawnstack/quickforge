@@ -4,8 +4,6 @@ const mocks = vi.hoisted(() => ({ readStore: vi.fn(async () => ({})), writeStore
 
 vi.mock('../../../server/storage.mjs', () => ({ readStore: mocks.readStore, writeStore: mocks.writeStore }))
 
-// Replace the shared event core with a bare EventEmitter so the engine test
-// does not pull the full tool-wiring/agent-manager import graph.
 vi.mock('../../../server/agent-session-events.mjs', () => import('node:events').then(({ EventEmitter }) => ({ agentEvents: new EventEmitter() })))
 
 const engine = await import('../../../server/hooks/hook-engine.mjs')
@@ -60,8 +58,6 @@ function settleBackgroundHooks() {
 }
 
 describe('hook engine', () => {
-  // Most tests drive the engine through the shared event bus, so keep the
-  // subscription installed (idempotent) and detach it after every test.
   beforeEach(async () => {
     await engine.startHookEngine()
   })
@@ -227,7 +223,6 @@ describe('hook engine', () => {
       expect(mocks.writeStore).toHaveBeenCalledTimes(1)
       expect(mocks.writeStore).toHaveBeenCalledWith('hook-executions', [{ id: 'deb-1' }])
 
-      // A later push restarts the debounce window (trailing debounce).
       engine.pushHookExecution({ id: 'deb-2' })
       await vi.advanceTimersByTimeAsync(2999)
       expect(mocks.writeStore).toHaveBeenCalledTimes(1)
@@ -249,7 +244,6 @@ describe('hook engine', () => {
     expect(mocks.writeStore).toHaveBeenCalledTimes(1)
     expect(mocks.writeStore).toHaveBeenCalledWith('hook-executions', [{ id: 'flush-me' }, { id: 'keep' }])
 
-    // The cancelled debounce timer must not fire a second write later.
     vi.useFakeTimers()
     try {
       await vi.advanceTimersByTimeAsync(5000)
@@ -262,7 +256,6 @@ describe('hook engine', () => {
   it('pages the execution log with clamped limit and offset', async () => {
     await loadExecutionsFromStore([])
     for (let index = 0; index < 5; index += 1) engine.pushHookExecution({ id: `p${index}` })
-    // Buffer is newest-first: p4 p3 p2 p1 p0.
 
     expect(engine.getHookExecutionsPage({ limit: 2, offset: 1 })).toEqual({
       executions: [{ id: 'p3' }, { id: 'p2' }],
@@ -294,7 +287,6 @@ describe('hook engine', () => {
   })
 
   it('subscribes and unsubscribes the shared agent event bus cleanly', async () => {
-    // beforeEach already installed the (idempotent) subscription.
     const withListener = agentEvents.listenerCount('agent_event')
     expect(withListener).toBeGreaterThan(0)
     await engine.startHookEngine()

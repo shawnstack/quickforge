@@ -3,8 +3,6 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-// Keep the real Agent, manager, runner, tools and SQLite. Only the model stream
-// and unrelated external integrations are replaced, as in the manager tests.
 vi.mock('../../server/ai-http-logger.mjs', () => ({ streamSimpleWithAiHttpLogging: vi.fn() }))
 vi.mock('../../server/mcp/registry.mjs', () => ({
   createMcpToolDefinitions: vi.fn(async () => []),
@@ -114,7 +112,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
   afterEach(async () => {
     const errors = []
     try {
-      // Abort before releasing gates so a failing assertion cannot launch retries.
       if (session) session.agent.abort()
       for (const release of releases) release()
       unsubscribe?.()
@@ -125,7 +122,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
           () => { idleSettled = true },
           () => { idleSettled = true },
         )
-        // Use waitFor's bounded default instead of hanging on a stuck Agent.
         await vi.waitFor(() => expect(idleSettled).toBe(true))
         await idlePromise
         await vi.waitFor(() => {
@@ -136,7 +132,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
     } catch (error) {
       errors.push(error)
     } finally {
-      // Attempt every cleanup step even if waiting or an earlier cleanup failed.
       for (const cleanup of [
         () => session && manager.destroyAgent(session.sessionId),
         () => vi.restoreAllMocks(),
@@ -146,9 +141,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
           await closeSqliteStorage()
         },
         async () => {
-          // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-          // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-          // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
           const { flushLogger } = await import('../../server/utils/logger.mjs')
           flushLogger()
           if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -163,13 +155,9 @@ describe('goal runtime with the real Agent and SQLite', () => {
         }
       }
     }
-    // Do not replace the original wait/assertion error with a cleanup error.
     if (errors.length > 0) throw errors[0]
   })
 
-  // Safety net: afterEach removes each temp dir, but on Windows a late async
-  // server-log flush can recreate the data/logs path after removal, so remove
-  // every created directory once more when the run ends.
   afterAll(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     for (const directory of tmpDirs) await rm(directory, { recursive: true, force: true })
@@ -207,7 +195,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
     runner.beginGoalRun(session, 'planning')
     await runner.createGoalReportTool(session).execute('plan', PLAN)
     if (kind === 'execution') {
-      // Settle planning without messages; keep its continuation suppressed.
       session.goalContinuationPending = true
       await runner.finishGoalRun(session, { status: 'idle' })
       session.goalContinuationPending = false
@@ -284,8 +271,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
     expect(stored.goal).toMatchObject({ status: 'paused', blocker: 'persist_failed' })
     expect(stored.messages).toEqual(live)
     expect(saving).toHaveBeenCalledTimes(2)
-    // The real service must recheck canPersist after the gate and before SQLite:
-    // only the paused/live fallback is dispatched, never the invalid success pair.
     expect(writes).toHaveBeenCalledTimes(1)
     expect(stream).not.toHaveBeenCalled()
   })
@@ -306,7 +291,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
       }
       return save(args)
     })
-    // Suppress only scheduling; exercise the real manager and durable staged save.
     session.goalContinuationPending = true
     const finishing = runner.finishGoalRun(session, { status: 'idle' })
     await persistEntered.promise
@@ -360,8 +344,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
     unsubscribe = session.agent.subscribe(async (event) => {
       if (event.type === 'agent_start') starts += 1
       if (event.type !== 'agent_end' || session.goalRun?.kind !== 'planning') return
-      // pi-agent-core intentionally stays streaming until awaited end listeners
-      // return. Never set isStreaming manually or await prompt inside this hook.
       endStreaming = session.agent.state.isStreaming
       planningPromise = session.activePromptPromise
       planningPromise.then(() => { promptSettled = true })
@@ -416,8 +398,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
     }
 
     await executionEntered.promise
-    // Keep the first execution open: terminal paused/no_progress is not proof
-    // that auto-start succeeded exactly once or retained its command ownership.
     await nextTick()
     expect(promptSettled).toBe(true)
     expect(finalSaveFinished).toBe(true)
@@ -451,7 +431,6 @@ describe('goal runtime with the real Agent and SQLite', () => {
     await manager.runPrompt(session.sessionId, '/goal Implement the requested change')
     await vi.waitFor(() => {
       expect(getPendingAskForSession(session.sessionId)).not.toBeNull()
-      // Planning retains its read-only status; the real pending ask is the gate.
       expect(session.goal.status).toBe('planning')
     })
     const pending = getPendingAskForSession(session.sessionId)

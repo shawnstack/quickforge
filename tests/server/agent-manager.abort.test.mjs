@@ -62,9 +62,6 @@ describe('agent manager abort', () => {
 
   afterEach(async () => {
     vi.useRealTimers()
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -111,8 +108,6 @@ describe('agent manager abort', () => {
       idleRetention: 'always',
     })
     session.status = 'running'
-    // 用户点击停止后的终态：signal 已 abort，pi-agent-core 已落 stopReason='aborted'
-    // 消息，state.errorMessage 还带着 pi-ai 抛出的 "Request was aborted."
     const controller = new AbortController()
     controller.abort()
     session.agent.signal = controller.signal

@@ -24,7 +24,6 @@ function expectSegment(code: string, language: string, text: string, token: stri
   expect(segments).toContainEqual({ text, token })
 }
 
-/** 每种 fenced 拼写各配一段最小可着色样本（纯文本回退即视为未覆盖）。 */
 const LANGUAGE_SAMPLES: ReadonlyArray<readonly [string, string]> = [
   ['js', 'const a = 1\n'],
   ['jsx', 'const a = <div/>\n'],
@@ -53,7 +52,6 @@ const LANGUAGE_SAMPLES: ReadonlyArray<readonly [string, string]> = [
   ['markdown', '# Title\n'],
   ['md', '# Title\n'],
   ['diff', '-old\n+new\n'],
-  // 补齐的高频缺失语言（旧版 hljs 能着色、自研 tokenizer 曾整块退化为纯文本）。
   ['toml', 'key = "value"\n'],
   ['ini', '[section]\nkey = 1\n'],
   ['dockerfile', 'FROM node:20\n'],
@@ -86,7 +84,6 @@ describe('code-highlight language coverage', () => {
   })
 
   it('keeps the legacy highlight.js class names for the re-added semantics', () => {
-    // 逐条对应旧 `.hljs-*` 规则里被移除后丢失的语义（parity 审计时逐条核对过）。
     expect(HIGHLIGHT_TOKEN_CLASSES.heading).toBe('qf-hl-heading')   // ← .hljs-section
     expect(HIGHLIGHT_TOKEN_CLASSES.list).toBe('qf-hl-list')         // ← .hljs-bullet
     expect(HIGHLIGHT_TOKEN_CLASSES.code).toBe('qf-hl-code')         // ← .hljs-code
@@ -175,8 +172,6 @@ describe('code-highlight json', () => {
     expectSegment(source, 'json', '"name"', 'property')
     expectSegment(source, 'json', '"quickforge"', 'string')
     expectSegment(source, 'json', '3', 'number')
-    // 旧 hljs JSON：`keywords:{ literal: ['true','false','null'] }` → `.hljs-literal`
-    // 与 `.hljs-number` 同在 `--syntax-constant` 规则 → 复用 `number` token。
     expectSegment(source, 'json', 'true', 'number')
     expectSegment(source, 'json', 'null', 'number')
     expectSegment(source, 'json', '{', 'punct')
@@ -267,13 +262,9 @@ describe('code-highlight css', () => {
 
   it('tokenizes comments, selectors, properties and values', () => {
     expectSegment(source, 'css', '/* theme */', 'comment')
-    // 旧 `.hljs-selector-class` 与 `.hljs-attr` 同在 `--syntax-constant` 规则
-    // （@3520）→ 复用 `attr` token（fix-w10 收敛，详见 fix-w10-buckets 分片）。
     expectSegment(source, 'css', '.card', 'attr')
     expectSegment(source, 'css', 'color', 'property')
     expectSegment(source, 'css', 'border-radius', 'property')
-    // 旧 CSS `FUNCTION_DISPATCH = { className: 'built_in', begin: /[\w-]+(?=\()/ }`
-    // → `--syntax-variable` 橙（`.hljs-built_in` 规则 @3780）。
     expectSegment(source, 'css', 'var', 'builtin')
     expectSegment(source, 'css', '8px', 'number')
     expectSegment(source, 'css', '@media', 'keyword')
@@ -284,35 +275,22 @@ describe('code-highlight css', () => {
   })
 
   it('keeps selector-class / selector-id and custom properties in the legacy constant bucket', () => {
-    // 旧 hljs CSS：`{className:'selector-id',begin:/#[A-Za-z0-9_-]+/}`、
-    // `{className:'selector-class',begin:'\\.[a-zA-Z-][a-zA-Z0-9_-]*'}` 与
-    // `.hljs-attr` 共享 `--syntax-constant` 规则（@3520）→ 两点都用 `attr`。
     expectSegment('.card { color: red }', 'css', '.card', 'attr')
     expectSegment('#app { color: red }', 'css', '#app', 'attr')
     expect(colored('.card { color: red }', 'css')).not.toContainEqual({ text: '.card', token: 'function' })
     expect(colored('#app { color: red }', 'css')).not.toContainEqual({ text: '#app', token: 'builtin' })
-    // SCSS 嵌套规则（声明块内的 `.child`）走另一条映射分支，桶必须一致。
     expectSegment('.parent { .child { color: red } }', 'css', '.child', 'attr')
-    // 旧 `CSS_VARIABLE`（className 'attr'）在顶层匹配：声明名 `--x:` 是 constant 桶。
     expectSegment('#app { --brand: red }', 'css', '--brand', 'property')
-    // 声明值里的 `var(--foreground)`：旧语法在该上下文没有 CSS_VARIABLE 规则，
-    // `--foreground` 与正文同色（plain）——锁定不回退。
     expectSegment('a { color: var(--foreground) }', 'css', '--foreground', 'plain')
   })
 
   it('colors CSS function dispatch as built_in, not function', () => {
-    // 旧 `FUNCTION_DISPATCH`（@2324636）对声明值里所有 `name(` 生效：
-    // `var(` / `rgb(` / `url(` 都是 `.hljs-built_in`（`--syntax-variable` 橙）。
     expectSegment('a { color: var(--foreground) }', 'css', 'var', 'builtin')
     expectSegment('a { color: rgb(0 0 0) }', 'css', 'rgb', 'builtin')
     expect(colored('a { color: var(--foreground) }', 'css')).not.toContainEqual({ text: 'var', token: 'function' })
   })
 
   it('colors hex colors and pseudo selectors', () => {
-    // 旧 `.hljs-selector-pseudo` 与 `.hljs-selector-tag` 同属 `--syntax-tag`
-    // 桶，伪类因此复用 `tag` token；`.x` 是 selector-class，属 `--syntax-constant`
-    // 桶（复用 `attr`，fix-w10 起与 `.hljs-attr` 同色）。相邻同色段会被 sink
-    // 合并，故用 `.x:hover` 而不是 `a:hover` 来隔离伪类段。
     expectSegment('.x:hover { color: #ff8800 }', 'css', ':hover', 'tag')
     expectSegment('.x:hover { color: #ff8800 }', 'css', '.x', 'attr')
     expectSegment('a { color: #ff8800 }', 'css', 'a', 'tag')
@@ -391,8 +369,6 @@ describe('code-highlight yaml', () => {
     expectSegment(source, 'yaml', 'nested', 'property')
     expectSegment(source, 'yaml', 'key', 'property')
     expectSegment(source, 'yaml', '3', 'number')
-    // 旧 hljs YAML：`{ beginKeywords: 'true false yes no null', keywords: { literal: … } }`
-    // → `.hljs-literal` 与 `.hljs-number` 同在 `--syntax-constant` 规则 → 复用 `number`。
     expectSegment(source, 'yaml', 'true', 'number')
     expectSegment(source, 'yaml', '-', 'list')
     expectRoundTrip(source, 'yaml')
@@ -403,9 +379,6 @@ describe('code-highlight yaml', () => {
     for (const word of ['true', 'false', 'yes', 'no', 'null']) {
       expectSegment(`enabled: ${word}`, 'yaml', word, 'number')
     }
-    // 旧字号表之外、且当前实现仍画成 keyword 的 `on`/`off`/`~`：旧语法走的是
-    // 裸标量 `string` 规则（属未登记的差异，见 fix-w10 分片【剩余不确定】），
-    // 这里锁定它们不被顺手改桶。
     for (const word of ['on', 'off', '~']) {
       expectSegment(`enabled: ${word}`, 'yaml', word, 'keyword')
     }
@@ -500,9 +473,6 @@ describe('code-highlight markdown / diff', () => {
       '- item',
       '> quote',
     ].join('\n')
-    // 旧 highlight.js `Markdown` 语法逐条对照：`section`(粗体) / `code`(行内代码) /
-    // `string`(链接文字) / `bullet`(列表符) / `quote`(引用符)；链接目标旧语法是
-    // `link`，调色板里没有 `.hljs-link` 规则，故与正文同色。
     expectSegment(source, 'markdown', '# Title', 'heading')
     expectSegment(source, 'markdown', '`code`', 'code')
     expectSegment(source, 'markdown', 'link', 'string')
@@ -515,9 +485,6 @@ describe('code-highlight markdown / diff', () => {
   it('markdown: emphasis / strong keep the legacy glyph-only effects', () => {
     const source = 'plain **bold** and *italic* with _under_ and __double__ ends'
 
-    // 旧 `.hljs-strong` 只声明 font-weight:700、`.hljs-emphasis` 只声明
-    // font-style:italic（颜色变量 `--color-text-primary` 在旧产物里不存在，
-    // 声明无效→继承正文字色），因此这里只断言字形语义，不断言颜色 token。
     expectSegment(source, 'markdown', '**bold**', 'strong')
     expectSegment(source, 'markdown', '*italic*', 'emphasis')
     expectSegment(source, 'markdown', '_under_', 'emphasis')
@@ -528,9 +495,6 @@ describe('code-highlight markdown / diff', () => {
   it('markdown: four-space indented lines are the legacy code block variant', () => {
     const source = ['    const x = 1', '    # not a heading', '  # also not', '> quoted'].join('\n')
 
-    // 行首四空格/制表符 = 旧 `.hljs-code` 缩进代码块变体；缩进本身是空白，
-    // 仍按 plain 输出（视觉与旧版一致）。旧 `^#{1,6}` / `^>\s+` 锚定在原始行首，
-    // 所以缩进后的 `#` 既不是标题也不是代码（1-3 空格）／是代码（4 空格）。
     expect(highlightCode(source, 'markdown').filter((segment) => segment.token !== 'plain')).toEqual([
       { text: 'const x = 1', token: 'code' },
       { text: '# not a heading', token: 'code' },
@@ -542,16 +506,11 @@ describe('code-highlight markdown / diff', () => {
   it('markdown: the block rules still win over the indented-code variant', () => {
     const source = ['    - item', '  - indented item'].join('\n')
 
-    // 旧 `bullet` 允许前导空白（`^[ \t]*([*+-]|\d+\.)(?=\s+)`）且在 `code` 之前。
     expect(highlightCode(source, 'markdown').filter((segment) => segment.token === 'list').length).toBe(2)
     expectRoundTrip(source, 'markdown')
   })
 
   it('markdown: Setext headings (title + underline) open the legacy section span', () => {
-    // 旧 hljs `section` 变体 2 = 零宽 lookahead `(?=^.+?\n[=-]{2,}$)`（@2340703）。
-    // 没有 `end` 的模式在编译期被补成 `end = /\B|\b/`，核心在标题行起点开启
-    // section span、在下划线行之后关闭，所以标题行与下划线行都落在同一个
-    // `.hljs-section`（颜色 + 粗体）里。
     const source = ['Title', '=====', 'body', 'Sub', '---', 'tail'].join('\n')
     expect(colored(source, 'markdown')).toEqual([
       { text: 'Title', token: 'heading' },
@@ -560,13 +519,10 @@ describe('code-highlight markdown / diff', () => {
       { text: '---', token: 'heading' },
     ])
     expectRoundTrip(source, 'md')
-    // 旧 lookahead 的 `.+?` 允许标题行前导空白：缩进行的 Setext 标题同样成立。
     expect(colored('    code\n===\nx', 'markdown')).toEqual([
       { text: 'code', token: 'heading' },
       { text: '===', token: 'heading' },
     ])
-    // 旧 lookahead 要求标题行非空、下划线行整行都是 `=`/`-`（≥2 个字符、无尾随
-    // 空格），这些输入都不成立（保持既有 plain/其它规则行为）。
     expect(highlightCode('Title\n-', 'markdown')).not.toContainEqual({ text: 'Title', token: 'heading' })
     expect(highlightCode('Title\n=== ', 'markdown')).not.toContainEqual({ text: 'Title', token: 'heading' })
     expect(highlightCode('\n===\nx', 'markdown')).not.toContainEqual({ text: '===', token: 'heading' })
@@ -576,8 +532,6 @@ describe('code-highlight markdown / diff', () => {
 
   it('diff: added/removed/hunk lines', () => {
     const source = ['@@ -1,2 +1,3 @@', ' context', '-removed', '+added'].join('\n')
-    // 旧 highlight.js Diff 语法：hunk 头是 meta（沿用 --syntax-constant 色，
-    // 即 `--qf-hl-number`），整行加减分别是 addition / deletion。
     expectSegment(source, 'diff', '@@ -1,2 +1,3 @@', 'number')
     expectSegment(source, 'diff', '-removed', 'deletion')
     expectSegment(source, 'diff', '+added', 'addition')
@@ -606,7 +560,6 @@ describe('code-highlight markdown / diff', () => {
     expectSegment(source, 'diff', 'index 3e10f58..b1c2d3e 100644', 'comment')
     expectSegment(source, 'diff', 'Index: src/legacy.ts', 'comment')
     expectSegment(source, 'diff', '=== modified file', 'comment')
-    // `---` / `+++` 文件头是注释，只有带范围数字的 `--- 1,2 ----` 才是 meta。
     expectSegment(source, 'diff', '--- a/src/a.ts', 'comment')
     expectSegment(source, 'diff', '+++ b/src/a.ts', 'comment')
     expectSegment(source, 'diff', '--- 1,2 ----', 'number')
@@ -615,7 +568,6 @@ describe('code-highlight markdown / diff', () => {
     expectSegment(source, 'diff', '-removed', 'deletion')
     expectSegment(source, 'diff', '+added', 'addition')
     expectSegment(source, 'diff', '!replacement', 'addition')
-    // 注释规则含未锚定的 `Index: ` / `===`：整行判定与旧语法一致。
     expect(colored(source, 'diff').map((segment) => `${segment.token}:${segment.text}`)).toEqual([
       'comment:diff --git a/src/a.ts b/src/a.ts',
       'comment:index 3e10f58..b1c2d3e 100644',
@@ -635,11 +587,9 @@ describe('code-highlight markdown / diff', () => {
   })
 
   it('diff: keeps the legacy comment-from-match-point behaviour', () => {
-    // 旧语法里这些 begin 未锚定：匹配点之前的文本仍是普通文本。
     expectSegment('head ==== tail', 'diff', '==== tail', 'comment')
     expectSegment('head ==== tail', 'diff', 'head ', 'plain')
     expectSegment('see Index: src/a.ts', 'diff', 'Index: src/a.ts', 'comment')
-    // `-{1,2}` 与 4 个星号都不触发注释规则，按增删/普通文本处理。
     expectSegment('-', 'diff', '-', 'deletion')
     expectSegment('--', 'diff', '--', 'deletion')
     expectSegment('****', 'diff', '****', 'plain')
@@ -665,8 +615,6 @@ describe('code-highlight toml / ini', () => {
     expectSegment(toml, 'toml', 'port', 'property')
     expectSegment(toml, 'toml', '8080', 'number')
     expectSegment(toml, 'toml', 'enabled', 'property')
-    // 旧产物里 toml/ini 是同一个 `TOML, also INI` 语法（`registerLanguage('ini',…)`
-    // + alias `toml`），字面量规则 `{className:'literal',…}` → `--syntax-constant`。
     expectSegment(toml, 'toml', 'true', 'number')
     expectSegment(toml, 'toml', 'tags', 'property')
     expectSegment(toml, 'toml', '"a"', 'string')
@@ -705,8 +653,6 @@ describe('code-highlight toml / ini', () => {
   })
 
   it('toml/ini: literal words use the legacy constant bucket', () => {
-    // 旧 `TOML, also INI` 语法的字面量集合是 `\bon|off|true|false|yes|no\b`
-    // （@2481459）：两者都属 `.hljs-literal` → `--syntax-constant`，复用 `number`。
     expectSegment('enabled = true', 'toml', 'true', 'number')
     expectSegment('enabled = true', 'ini', 'true', 'number')
     for (const word of ['yes', 'no', 'on', 'off']) {
@@ -896,11 +842,6 @@ describe('code-highlight nginx / apache configs', () => {
 })
 
 describe('code-highlight unknown-language fallback', () => {
-  /*
-   * 旧版 `<code-block>` 对 hljs 未注册的语言走 `hljs.highlightAuto(code)`（自动识别并
-   * 着色）；自研实现不猜测语言，改用一套保守的通用规则近似：注释、字符串、数字与常见
-   * 跨语言关键字。这些断言锁定“未知语言名不再整块纯文本”这一相对旧版的差距收窄。
-   */
 
   it('colors comments, strings, numbers and common keywords for unknown names', () => {
     const source = [
@@ -930,14 +871,11 @@ describe('code-highlight unknown-language fallback', () => {
     for (const language of ['text', 'plaintext', 'txt']) {
       expect(highlightCode(source, language)).toEqual([{ text: source, token: 'plain' }])
     }
-    // Markdown 层给无信息串围栏传 `text`；undefined/空串同样保持纯文本。
     expect(highlightCode(source, undefined)).toEqual([{ text: source, token: 'plain' }])
     expect(highlightCode(source, '   ')).toEqual([{ text: source, token: 'plain' }])
   })
 
   it('stays plain when the generic rules only see bare numbers (conservative threshold)', () => {
-    // 没有注释/字符串/关键字这类判别性 token 时不做通用着色（低置信度，避免把数据表/
-    // ID 列表染成数字色），与既有的 kotlin/mermaid 契约断言保持一致。
     expect(highlightCode('val x = 1', 'kotlin')).toEqual([{ text: 'val x = 1', token: 'plain' }])
     expect(highlightCode('graph TD; A-->B;', 'mermaid')).toEqual([{ text: 'graph TD; A-->B;', token: 'plain' }])
   })
@@ -945,8 +883,6 @@ describe('code-highlight unknown-language fallback', () => {
 
 describe('code-highlight fallbacks and guards', () => {
   it('returns a single plain segment for plaintext spellings, missing names and all-plain scans', () => {
-    // 未知语言名不再无条件纯文本（见 'code-highlight unknown-language fallback'）；
-    // 这里锁定仍需保持单一 plain 段的输入：判别性 token 缺失 / 语言名为空 / plaintext。
     expect(highlightCode('val x = 1', 'kotlin')).toEqual([{ text: 'val x = 1', token: 'plain' }])
     expect(highlightCode('foo(bar)', undefined)).toEqual([{ text: 'foo(bar)', token: 'plain' }])
     expect(highlightCode('plain text', 'plaintext')).toEqual([{ text: 'plain text', token: 'plain' }])
@@ -984,7 +920,6 @@ describe('code-highlight fallbacks and guards', () => {
     const started = performance.now()
     const segments = highlightCode(deep, 'jsx')
     const elapsed = performance.now() - started
-    // Depth-capped scan: no stack overflow, bounded work, plain fallback output.
     expect(elapsed).toBeLessThan(500)
     expect(segments.length).toBeGreaterThan(0)
     expect(segments.some((segment) => segment.token === 'plain')).toBe(true)
@@ -994,7 +929,6 @@ describe('code-highlight fallbacks and guards', () => {
   it('degrades over-cap balanced JSX nesting to plain while shallow tags still highlight', () => {
     const overCap = `${'<a {'.repeat(40)}const hidden = 1${'}'.repeat(40)}`
     const segments = highlightCode(overCap, 'jsx')
-    // Outer tags stay highlighted; the code past the depth cap is plain.
     expect(segments).toContainEqual({ text: 'a', token: 'tag' })
     expect(segments).not.toContainEqual({ text: 'const', token: 'keyword' })
     expect(segments.some((segment) => segment.token === 'plain')).toBe(true)
@@ -1025,8 +959,6 @@ describe('code-highlight performance smoke', () => {
     const started = performance.now()
     const segments = highlightCode(source, 'ts')
     const elapsed = performance.now() - started
-    // Generous bound (observed: a few ms): this is a catastrophic-backtracking
-    // regression guard, not a benchmark.
     expect(elapsed).toBeLessThan(500)
     expect(segments.map((segment) => segment.text).join('')).toBe(source)
   })

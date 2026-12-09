@@ -2,29 +2,13 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// 结构守门：模块图的两类循环依赖都盯着。
-// 背景：`types.ts ↔ server-agent`、`ui-store ↔ settings-tabs ↔ react-settings-tabs`、
-// `server-agent/agent.ts ↔ factories.ts` 三个反哺环此前都是靠人肉扫描发现的（见 .bot/scan3-report.md），
-// 这里把它们固化成回归断言。server/ 侧另有一组 11 文件互引团（见 KNOWN_SERVER_CYCLES），
-// 是 agent-manager 拆分后遗留，登记为已知项；新长出来的环会直接红。
-//
-// 前端（src）两类图：
-// - value 图（运行时）：`import type` 会被 esbuild 擦除，所以只看 value 边；**不允许任何环**。
-// - 混合图（value + type）：类型反哺环就是「A 运行时依赖 B、B 只用 type 依赖 A」，
-//   运行时无害但会让模块边界模糊。**当前为零**，一旦出现即视为回归。
-//
-// 后端（server）只扫 .mjs/.cjs 的相对 import：ESM 循环导入在顶层求值时可能拿到未初始化的绑定，
-// 所以只允许白名单里的已知团（同样要求「白名单项必须仍然存在」，避免清单变摆设）。
-
 const REPO = process.cwd()
 const SRC_ROOT = path.resolve(REPO, 'src')
 const SERVER_ROOT = path.resolve(REPO, 'server')
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.git'])
 
-// 已知的前端类型反哺环白名单（当前为空）。
 const KNOWN_TYPE_ONLY_CYCLES = []
 
-// 已知的后端互引团：agent-manager 2335 → 133 行那次拆分后遗留的 11 文件闭环。
 const KNOWN_SERVER_CYCLES = [
   [
     'server/agent-background-commands.mjs',
@@ -177,7 +161,6 @@ function matchesWhitelist(cycle, whitelist) {
   return whitelist.some((group) => group.length === set.size && group.every((file) => set.has(file)))
 }
 
-
 // 环内「在模块顶层用到其它成员导入」的检查：ESM 循环导入只在顶层求值时可能拿到
 // 未初始化绑定；函数体内的调用都是延迟调用，安全。所以白名单里放行的环必须证明
 // 自己没有任何顶层跨模块使用，否则白名单就是在掩盖真 bug。
@@ -233,7 +216,6 @@ function topLevelClusterUses(cycle) {
 describe('frontend module graph', () => {
   it('sanity: parses a non-trivial graph', () => {
     const { valueEdges, typeEdges } = collectSourceEdges()
-    // 防假绿：解析器一旦失灵（正则失效 / 目录改名），环检测会静默通过，所以先钉住图的规模。
     expect(valueEdges.size).toBeGreaterThan(200)
     expect(countEdges(valueEdges)).toBeGreaterThan(800)
     expect(countEdges(typeEdges)).toBeGreaterThan(100)
@@ -274,4 +256,3 @@ describe('server module graph', () => {
     expect(findings).toEqual([])
   })
 })
-

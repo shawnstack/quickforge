@@ -162,7 +162,6 @@ export function WorkspaceInlineDiffPreview({ diff, loading, error, noChanges }: 
     return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm">{t('workspaceLoadingDiff')}</div>
   }
 
-  // 会话累计口径的文件被 commit/revert 后 Git 工作区已无变更：本地化空态（列表行已有打开文件入口，不放按钮）。
   if (noChanges) {
     return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm">{t('workspaceFileNoWorkingTreeChanges')}</div>
   }

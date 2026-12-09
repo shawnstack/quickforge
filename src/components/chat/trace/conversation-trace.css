@@ -45,17 +45,11 @@
  * 深色模式同色相提亮，彩度保留（压灰会让深色下几乎没有颜色）。
  * ------------------------------------------------------------------------- */
 :where(.quickforge-trace, .quickforge-chat-view-switch) {
-  /* Input：淡蓝，三条里最弱——用户消息是基准而不是焦点 */
   --qf-trace-hue-input: oklch(0.6 0.1 250);
-  /* Model：亮蓝，模型请求是这层视图的主角 */
   --qf-trace-hue-model: oklch(0.54 0.18 228);
-  /* Tools：青绿，比 running 的绿冷 30°，两种状态能同时读出来 */
   --qf-trace-hue-tool: oklch(0.57 0.15 188);
   --qf-trace-track: color-mix(in oklab, var(--muted) 55%, transparent);
 
-  /* 三条轨的「可读文字色」：直接压暗 + 保彩度。
-     用「色相 + foreground」混色会把彩度拉回灰——文字永远看不出颜色。
-     浅色模式亮度压到 0.45–0.50（对白底约 5.5–7:1，满足 WCAG AA）。 */
   --qf-trace-text-input: oklch(0.5 0.12 250);
   --qf-trace-text-model: oklch(0.45 0.17 228);
   --qf-trace-text-tool: oklch(0.47 0.13 188);
@@ -66,7 +60,6 @@
   --qf-trace-hue-model: oklch(0.82 0.16 230);
   --qf-trace-hue-tool: oklch(0.83 0.14 188);
   --qf-trace-track: color-mix(in oklab, var(--muted) 70%, transparent);
-  /* 深色模式：提亮 + 保留彩度（不再往灰里压），对深底约 9–11:1 */
   --qf-trace-text-input: oklch(0.84 0.11 250);
   --qf-trace-text-model: oklch(0.85 0.16 230);
   --qf-trace-text-tool: oklch(0.85 0.14 188);
@@ -454,9 +447,6 @@
   width: 100%;
   padding: 0.4375rem 0.625rem;
   border: 0;
-  /* 轮次头是「分区」，不是数据：保持中性灰底 + 左侧中性条。
-     色相只表达「这是什么记录」，层级与焦点一律交给灰阶，
-     两套语义不抢同一个色相。 */
   background: color-mix(in oklab, var(--muted) 42%, transparent);
   box-shadow: inset 2px 0 0 color-mix(in oklab, var(--foreground) 22%, transparent);
   color: var(--muted-foreground);
@@ -562,8 +552,6 @@
   margin-left: 0;
 }
 
-/* 工具行缩进 + 1px 弱连接线：对齐 DESIGN_LANGUAGE「阶段内子级用缩进 + 细连接线」
-   的例外条款，表达工具调用是上方 ASSISTANT 步骤的执行细节。 */
 .quickforge-trace-tool-rows {
   position: relative;
   padding-left: 1.625rem;
@@ -608,8 +596,6 @@
   background: color-mix(in oklab, var(--muted) 62%, transparent);
 }
 
-/* 选中是交互反馈，不是数据分类：中性灰底 + 中性描边。
-   行左那条 2px 规则条仍然按记录类型上色，所以选中后仍能看出这是什么记录。 */
 .quickforge-trace-row[data-selected] {
   background: color-mix(in oklab, var(--muted) 92%, transparent);
   box-shadow: inset 2px 0 0 color-mix(in oklab, var(--foreground) 30%, transparent);
@@ -676,9 +662,6 @@
   color: var(--muted-foreground);
 }
 
-/* 徽标：灰底 + 同色相边框与文字。
-   底色保持中性（背景不上色），类型靠「边框色 + 文字色」读出来——
-   这样徽标仍然可辨，但整排徽标不会在行里连成一条彩带。 */
 .quickforge-trace-badge[data-kind='user'] {
   border-color: color-mix(in oklab, var(--qf-trace-hue-input) 48%, var(--border));
   color: var(--qf-trace-text-input);
@@ -1025,8 +1008,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 轨迹视图层：盖在对话区之上，但保留下层 ChatSurface 的挂载状态（滚动位置、
-   输入草稿、消息窗口）。不透明背景是「换成轨迹」的视觉手段，不是浮层阴影。 */
 .quickforge-trace-layer {
   position: absolute;
   inset: 0;
@@ -1117,7 +1098,6 @@
   }
 }
 
-/* DESIGN_LANGUAGE 约束：所有 keyframes 必须有 prefers-reduced-motion 降级。 */
 @media (prefers-reduced-motion: reduce) {
   .quickforge-trace-span[data-status='running'],
   .quickforge-trace-row[data-status='running'] .quickforge-trace-row-rule {

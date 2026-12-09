@@ -38,7 +38,6 @@ export function useTurnFileRollback(context: {
 
   const rollbackTurnFromArtifactCard = useCallback((turnIds: string[]) => {
     const { agent, sessionId, projectId } = currentRollbackContextRef.current
-    // 空集合不入口；已有弹窗打开时不重复开。
     if (!agent || !sessionId || !projectId || agent.sessionId !== sessionId || fileRollbackTargetRef.current || turnIds.length === 0) return
     const serverAgent = agent as ServerAgent
     if (typeof serverAgent.getTurnRollbackPreview !== 'function' || typeof serverAgent.rollbackTurn !== 'function') return
@@ -51,8 +50,6 @@ export function useTurnFileRollback(context: {
     const target = fileRollbackTargetRef.current
     const contextSnapshot = currentRollbackContextRef.current
     if (target && target.agent === contextSnapshot.agent && target.sessionId === contextSnapshot.sessionId && target.projectId === contextSnapshot.projectId) {
-      // completed/partial 均算该轮已撤销（弹窗侧 onCompleted 两种终态都会回调）；
-      // 轮键按弹窗打开时的 turnIds 计算——重试追加新 turnId 后轮键变化，旧键残留无害。
       setRolledBackTurns((previous) => new Set(previous).add(turnRollbackKey(target.turnIds)))
     }
   }, [])

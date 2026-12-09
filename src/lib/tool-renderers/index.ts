@@ -1,11 +1,3 @@
-/**
- * QuickForge 工具渲染器（React）——src/lib/local-tools.ts 注册入口使用的实现集。
- *
- * T4（self-hosted-chat-ui）将原 html`` 模板渲染器迁为 React：
- * 各渲染器 render(params, result, isStreaming) 仍返回 { content, isCustom }，
- * content 由 html`` TemplateResult 改为 ReactNode，由 React ChatSurface 的
- * ToolMessage 直接渲染。class 链与 DOM 结构逐字复刻原模板。
- */
 export {
   LocalWorkspaceToolRenderer,
 } from './local-workspace-tool-renderer'

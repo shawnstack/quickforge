@@ -14,8 +14,6 @@ describe('sidebar mode switcher', () => {
   })
 
   it('only shows the segmented control while the sidebar is expanded', () => {
-    // 折叠态宽度塞不下两个选项，也不再单独放一枚模式切换图标：
-    // 折叠态左上角只留「展开侧栏」入口，切模式必须先把侧栏摊开。
     expect(headerNav).toMatch(/\{sidebarOpen \? \(\s*<div className=\{modeSwitcherTrackClass\}/)
     expect(headerNav).not.toContain('BotAvatar')
     expect(headerNav).not.toContain("t('openBotMode')")

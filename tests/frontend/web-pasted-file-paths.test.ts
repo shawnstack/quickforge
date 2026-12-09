@@ -47,7 +47,7 @@ describe('local Windows web file paste', () => {
     const event = new Event('paste', { bubbles: true, cancelable: true })
     Object.defineProperty(event, 'clipboardData', { value: { items: files.length ? items : [{ kind: 'string', type: 'text/plain' }] } })
     act(() => { textarea.dispatchEvent(event) })
-    items.length = 0 // protected clipboard data store after dispatch
+    items.length = 0
     return event
   }
   it('requests only names and replaces the selection with the complete, quoted batch', async () => {

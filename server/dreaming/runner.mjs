@@ -11,14 +11,6 @@ import { readDreamingSettings, saveDreamingSettings } from './settings.mjs'
 
 export const DREAMING_TICK_INTERVAL_MS = 60_000
 export const DREAMING_INITIAL_DELAY_MS = 2 * 60_000
-/**
- * Wall-clock ceiling for one run.
- *
- * The curator processes every session of the window one at a time, so the cost is
- * proportional to how busy the day was. A night that would run past this stops at
- * a session boundary and leaves the rest for tomorrow: a half-tidied memory is
- * fine, a run that is still going at breakfast is not.
- */
 export const MAX_RUN_MS = 45 * 60 * 1000
 
 let runnerTimer = null
@@ -44,8 +36,6 @@ function dayStart(now) {
 export function computeWindow({ now, lastPeriodTo }) {
   const periodTo = now
   if (lastPeriodTo) return { periodFrom: Math.max(0, Math.min(lastPeriodTo, periodTo)), periodTo }
-  // `setHours(0,0,0,0)` on a UTC+ timezone can produce a negative epoch for
-  // early-1970 inputs, and the table CHECKs period_from >= 0.
   const start = Math.max(0, dayStart(now))
   return { periodFrom: Math.min(start, periodTo), periodTo }
 }
@@ -80,9 +70,6 @@ export async function resolveDreamingModel(settings) {
   const store = await readStore('settings').catch(() => null)
   const chatPreference = store?.['active-model']
   if (chatPreference) {
-    // Only when the user has actually picked a chat model; passing `undefined`
-    // would make the catalog helper return its first entry and we would then
-    // mislabel that as "follows chat".
     const active = await resolveImplicitModelPreference(chatPreference).catch(() => null)
     if (active) return { model: active, source: 'active' }
   }
@@ -113,8 +100,6 @@ export async function runDreaming({
   trigger = 'schedule',
   now = Date.now(),
   repository = null,
-  // Exposed so tests can exercise the stop-at-a-session-boundary behaviour
-  // without sleeping for 45 minutes.
   maxRunMs = MAX_RUN_MS,
   curator = runCuratorTurn,
 } = {}) {
@@ -159,7 +144,6 @@ export async function runDreaming({
       return { skipped: false, reason: 'no_model', run }
     }
 
-    // Explicit setting wins over detection; detection wins over nothing.
     const contentLanguage = settings.contentLanguage === 'auto'
       ? collected.contentLanguage
       : settings.contentLanguage
@@ -183,8 +167,6 @@ export async function runDreaming({
       contentLanguage,
     })
 
-    // Snapshot before the first write. If this fails the run must not start: an
-    // agent editing memory with no way back is worse than a night of no curation.
     let snapshot = null
     try {
       snapshot = await snapshotMemory({ runId: run.id })
@@ -214,9 +196,6 @@ export async function runDreaming({
       results.push(result)
     }
 
-    // Regenerate the index once at the end: a per-session rewrite would produce
-    // the same file over and over, and this also picks up files the agent wrote
-    // without touching the index.
     await readExperienceIndex().catch((error) => {
       logger.warn('Dreaming could not rebuild the experience index:', error instanceof Error ? error.message : String(error))
     })
@@ -237,8 +216,6 @@ export async function runDreaming({
       failures.length > 0 ? `${failures.length} 个会话处理失败` : null,
       stopReason,
     ].filter(Boolean).join('; ') || null
-    // No session at all means nothing was even attempted: that is a skip, not a
-    // failure. Every session failing is a failure.
     const status = results.length === 0
       ? 'skipped'
       : (failures.length === results.length ? 'failed' : 'succeeded')
@@ -262,8 +239,6 @@ export async function runDreaming({
       retiredCount: archived,
       rejectedCount: 0,
       summary: `${results.length}/${collected.sessions.length} 个会话，写工作记忆 ${written} 篇，沉淀经验 ${experiences} 条，归档 ${archived} 篇`,
-      // Per-session report plus the snapshot path: enough for a human to see what
-      // happened, and enough to roll the whole night back.
       operations: {
         sessions: results,
         actions,

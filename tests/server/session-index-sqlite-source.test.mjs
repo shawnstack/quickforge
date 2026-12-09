@@ -3,11 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Storage v2: the session index reads the authoritative sessions table
-// directly — readSessionMetadataBuckets (meta_json-only projection) is the
-// single bucket source for both the service wiring and the storage facade's
-// per-bucket metadata updates. This file pins that contract.
-
 let dataRoot
 let previousDataDir
 let databaseModule
@@ -67,9 +62,6 @@ describe('session index bucket source (authoritative sessions table)', () => {
   })
 
   afterAll(async () => {
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -136,7 +128,6 @@ describe('session index bucket source (authoritative sessions table)', () => {
     await writePhysicalGlobalMetadata({ gamma: canonicalMetadata('gamma') })
     const buckets = await storageModule.readAuthoritativeSessionMetadataBuckets()
     expect(buckets).toEqual([])
-    // The physical reader is still available for the offline downgrade tool.
     const physical = await storageModule.readPhysicalSessionMetadataBuckets()
     expect(physical[0].metadata.gamma).toMatchObject({ title: 'Title gamma' })
   })

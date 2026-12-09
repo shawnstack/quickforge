@@ -78,7 +78,6 @@ describe('真正的失败仍然抛错', () => {
     const core = makeCore({ pendingToolApproval: { toolCallId: 'call-1' } })
 
     await expect(approveToolCall(core, 'call-1')).rejects.toThrow('Not found')
-    // 抛错时不能顺手把本地 pending 清掉，否则用户以为审批已经结束
     expect(core.state.pendingToolApproval).toEqual({ toolCallId: 'call-1' })
   })
 

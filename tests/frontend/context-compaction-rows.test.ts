@@ -3,7 +3,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Assert against i18n keys so the copy can change without touching contracts.
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, string | number>) =>
     params ? `${key}(${Object.entries(params).map(([name, value]) => `${name}=${value}`).join(',')})` : key,
@@ -75,7 +74,6 @@ describe('ContextCompactionStatusRow', () => {
     expect(row).not.toBeNull()
     expect(row?.getAttribute('data-compaction-phase')).toBe('summarizing')
     expect(row?.getAttribute('data-compaction-percent')).toBe('82')
-    // `status`, not `alert`: in-progress work must not interrupt a screen reader.
     expect(row?.getAttribute('role')).toBe('status')
     expect(row?.querySelector('.quickforge-context-compaction-status-label')?.textContent)
       .toBe('compactionSummarizingLabel')
@@ -84,8 +82,6 @@ describe('ContextCompactionStatusRow', () => {
   })
 
   it('renders nothing for a phase this surface does not know', () => {
-    // Defensive: an older server could still project a phase that no longer
-    // exists. Rendering nothing is the safe fallback.
     const unknownPhase = { phase: 'awaiting_confirmation' } as unknown as ServerAgentCompactionNotice
     expect(render({ notice: unknownPhase })).toBeNull()
   })
@@ -107,7 +103,6 @@ describe('ContextCompactionStatusRow', () => {
     })
     const children = Array.from(container.querySelectorAll<HTMLElement>('.qf-message-list > *'))
     expect(children).toHaveLength(2)
-    // Trailing, not interleaved: the summarization happens at the end of the run.
     expect(children[1].className).toBe('quickforge-context-compaction-status')
   })
 })

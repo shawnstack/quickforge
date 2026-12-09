@@ -83,7 +83,6 @@ async function handleWorkspaceChildren(req, res, url) {
 
 async function handleWorkspaceSearch(req, res, url) {
   const context = await projectContextFromUrl(url)
-  // 客户端断开（req aborted / res 提前 close）时中止 rg/BFS 搜索，避免白跑
   const { signal, dispose } = createRequestAbortState(req, res)
   try {
     sendJson(res, 200, await searchWorkspace(context, url.searchParams.get('query') || '', {
@@ -91,7 +90,6 @@ async function handleWorkspaceSearch(req, res, url) {
       signal,
     }))
   } catch (error) {
-    // 客户端已断开时不再写响应，静默结束
     if (isAbortError(error)) return
     throw error
   } finally {
@@ -118,8 +116,6 @@ async function handleWorkspaceFile(req, res, url) {
     error.statusCode = 400
     throw error
   }
-  // meta=1：轻量元信息探测（与 preview 路由的 `__quickforge_check=1` 探测风格一致）。
-  // 走同一安全校验与 stat，但绝不读取文件内容，供客户端校验本地文件缓存快照。
   if (url.searchParams.get('meta') === '1') {
     const info = await statWorkspaceTextFile(context, relativePath)
     sendJson(res, 200, {
@@ -171,7 +167,6 @@ async function handleWorkspacePreview(req, res, url) {
 
     const ifNoneMatch = req.headers?.['if-none-match']
     if (typeof ifNoneMatch === 'string' && ifNoneMatchSatisfied(ifNoneMatch, etag)) {
-      // 304=未变化零传输：命中协商缓存，不读文件体直接结束
       res.writeHead(304, {
         etag,
         'cache-control': 'private, no-cache',
@@ -181,7 +176,6 @@ async function handleWorkspacePreview(req, res, url) {
       return
     }
 
-    // no-cache=每次协商：浏览器每次回源校验，文件变化立即生效
     res.writeHead(200, {
       'content-type': preview.contentType,
       'content-length': String(preview.stat.size),
@@ -245,14 +239,11 @@ async function handleWorkspaceOpenExternal(req, res) {
 
 async function handleGitStatus(req, res, url) {
   const context = await projectContextFromUrl(url)
-  // `light=1`：标题栏/分支徽标只需 branch + counts，跳过 numstat 与行数统计
   const includeFileStats = url.searchParams.get('light') !== '1'
-  // 客户端断开（req aborted / res 提前 close）时中止 git 子进程，避免白跑
   const { signal, dispose } = createRequestAbortState(req, res)
   try {
     sendJson(res, 200, await listGitStatus(context, { includeFileStats, signal }))
   } catch (error) {
-    // 客户端已断开时不再写响应，静默结束
     if (isAbortError(error)) return
     throw error
   } finally {
@@ -262,12 +253,10 @@ async function handleGitStatus(req, res, url) {
 
 async function handleGitBranches(req, res, url) {
   const context = await projectContextFromUrl(url)
-  // 客户端断开（req aborted / res 提前 close）时中止 git 子进程，避免白跑
   const { signal, dispose } = createRequestAbortState(req, res)
   try {
     sendJson(res, 200, await listGitBranches(context, { signal }))
   } catch (error) {
-    // 客户端已断开时不再写响应，静默结束
     if (isAbortError(error)) return
     throw error
   } finally {
@@ -277,12 +266,10 @@ async function handleGitBranches(req, res, url) {
 
 async function handleGitLog(req, res, url) {
   const context = await projectContextFromUrl(url)
-  // 客户端断开（req aborted / res 提前 close）时中止 git 子进程，避免白跑
   const { signal, dispose } = createRequestAbortState(req, res)
   try {
     sendJson(res, 200, await listGitLog(context, { signal }))
   } catch (error) {
-    // 客户端已断开时不再写响应，静默结束
     if (isAbortError(error)) return
     throw error
   } finally {
@@ -337,7 +324,6 @@ async function handleGitFileDiff(req, res, url) {
     throw error
   }
 
-  // 客户端断开（req aborted / res 提前 close）时中止 git 子进程，避免白跑；fs 读取不中止，口径同 status
   const { signal, dispose } = createRequestAbortState(req, res)
   try {
     const statusPayload = await listGitStatus(context, { signal })
@@ -376,7 +362,6 @@ async function handleGitFileDiff(req, res, url) {
       language: languageFromPath(newRelativePath),
     })
   } catch (error) {
-    // 客户端已断开时不再写响应，静默结束
     if (isAbortError(error)) return
     throw error
   } finally {

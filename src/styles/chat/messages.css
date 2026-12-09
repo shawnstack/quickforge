@@ -1,26 +1,7 @@
 /* ------------------------------------------------------------------ */
-/* Chat messages: only customize user's outgoing bubble; assistant/tool rendering keeps the shared surface defaults. */
-/* Chat scroll container: scroll-sync.ts drives all programmatic anchoring
-   (the sent-message top pinning relies on a compensated spacer + explicit
-   scrollTop writes). Native browser scroll anchoring would counter-shift
-   those writes, so it is disabled on the main scroller only. */
 .qf-chat-panel > .qf-scroll-container {
   overflow-anchor: none;
-  /* 竖向滚动条占位：内容列是 `mx-auto max-w-3xl` 居中，滚动条是 classic 8px
-     （foundation.css 的全局 `*::-webkit-scrollbar`），`overflow-y: auto` 让它在
-     内容刚过一屏时出现、折叠回去时消失。每次出现/消失都会让 clientWidth
-     −10px，居中列随之左右平移约 5px（实测 990→980，列 x 128.43→123.34）。
-     展开普通工具卡（read_file / run_command 输出动辄几百 px）最容易把内容
-     推过阈值，所以表现成「展开 tools 时整列左右抖」。
-     `both-edges` 在两侧各留一个 gutter：有无滚动条时 clientWidth 恒为 970、
-     列 x 恒为 128.43，与「没有滚动条」时的位置完全一致——既不抖，也不偏。
-     只写 `stable` 会恒定偏左 5px，是另一种视觉回归。
-     移动端 overlay 滚动条不占位，不受影响。 */
   scrollbar-gutter: stable both-edges;
-  /* overflow-x:hidden 兜底：`overflow-y-auto` 的另一轴按规范会被计算为
-     auto，任何撑宽消息列的内容都会让整个消息区底部出现水平滚动条。
-     横向溢出一律由内容元素自己的局部滚动容器处理，主滚动容器只管
-     纵向；H5 消息区底部的横向滑动条由此彻底消失。 */
   overflow-x: hidden;
 }
 
@@ -54,17 +35,10 @@
   display: none;
 }
 
-/* 轨迹视图盖在对话上时隐藏轮次导航条。
-   优先用 data 属性（由 ChatPanelHost 根据 hideTurnNavigation 写入）：
-   rail 是 .quickforge-chat-panel-host 的绝对定位子节点，z-index 20 高于
-   轨迹层的 10，只给轨迹层加背景盖不住它。这里用 !important 是因为
-   turn-navigation.ts 会在每次 update() 里写 rail.hidden，两个来源需要优先级。 */
 .quickforge-chat-panel-host[data-turn-navigation='hidden'] .quickforge-turn-navigation {
   display: none !important;
 }
 
-/* tooltip 挂在 document.body 上（z-index 100），无法从 host 后代选择器命中，
-   所以用 :has() 从 body 侧反向匹配：只要页面里存在被隐藏的 host，就藏 tooltip。 */
 body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge-turn-navigation-tooltip {
   display: none !important;
 }
@@ -176,18 +150,6 @@ body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge
   }
 }
 
-/* Hide the per-message token/cost usage line, e.g. "↑3.6k ↓246 R...".
- * Keep message.usage data intact for context usage, metadata, and debugging.
- *
- * DOM 契约（React 聊天面板）：用量行是 assistant 消息根的直接子级并带
- * `qf-usage-line` hook class —— `div.qf-assistant-message > div.qf-usage-line`
- * （宿主传 onCostClick 时为 button）；装饰层加在同一个根节点上的
- * `.quickforge-assistant-message` 不需要再写一份孪生选择器。
- * subagent 过程列表（`.quickforge-subagent-trace[data-quickforge-subagent-process="true"]`
- * 里的 `.qf-message-list`）复用同一套消息组件，用后代形式覆盖其包裹层级。
- *
- * composer 下方的汇总统计行（原 usage 行节点）已整体移除，不再需要锚定它。
- */
 .qf-assistant-message > .qf-usage-line,
 [data-quickforge-subagent-process="true"] .qf-assistant-message .qf-usage-line {
   display: none !important;
@@ -203,11 +165,6 @@ body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge
   flex-direction: column !important;
 }
 
-/* 用户气泡右对齐：React 根 `div.qf-user-message.flex.justify-start.mx-4` 自身就是
- * 行容器（旧 DOM 的内层 `div.flex.justify-start` 已不存在），并被上面的规则改成
- * 列方向；因此把气泡作为列方向的 flex item 靠右，宽度按内容收缩，最大宽度仍由
- * 下方 `.qf-user-message .user-message-container` 的 max-width 约束（不放大）。
- * 操作行（order 2）与过程分隔线（DOM 首位）顺序不变。 */
 .qf-user-message > .user-message-container {
   order: 1;
   align-self: flex-end;
@@ -225,7 +182,6 @@ body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge
 
 .qf-user-message .user-message-container,
 .quickforge-user-message .user-message-container {
-  /* 气泡背景（渐隐遮罩/展开按钮复用同色）：浓度比原 10% 调浅，浅色主题见下方 3% 覆盖 */
   --quickforge-input-clamp-bg: color-mix(in oklab, var(--primary) 6%, var(--card));
   max-width: min(78%, 45rem) !important;
   border: 1px solid color-mix(in oklab, var(--primary) 12%, var(--border)) !important;
@@ -237,7 +193,6 @@ body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge
     inset 0 1px 0 rgb(255 255 255 / 0.08) !important;
 }
 
-/* 浅色主题：纯白底上混灰极易显脏，浓度降到 3% */
 html:not(.dark) .qf-user-message .user-message-container,
 html:not(.dark) .quickforge-user-message .user-message-container {
   --quickforge-input-clamp-bg: color-mix(in oklab, var(--primary) 3%, var(--card));
@@ -361,10 +316,6 @@ html:not(.dark) .quickforge-subagent-task.quickforge-input-clamp {
   align-self: center;
 }
 
-/* 手动停止（stopReason=aborted）的 assistant 状态行：装饰层把 surface 渲染的
-   红色斜体 "Request aborted" span 改写为灰色「已停止」，并补齐与正文一致的
-   px-4 缩进与上间距（灰色、与正文同号、左缘对齐）。
-   字号沿用节点自带的 text-sm（应用根覆盖下与正文同号）。 */
 .quickforge-message-stopped-label {
   display: block;
   margin-top: 6px;
@@ -460,4 +411,3 @@ html:not(.dark) .quickforge-subagent-task.quickforge-input-clamp {
   height: 0.95rem;
   pointer-events: none;
 }
-

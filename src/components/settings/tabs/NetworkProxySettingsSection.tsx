@@ -35,7 +35,6 @@ export function NetworkProxySettingsSection({ active }: { active?: boolean } = {
   const [error, setError] = useState('')
 
   const networkProxyRef = useRef({ mode: networkProxyMode, url: networkProxyUrl, saving: networkProxySaving, loaded: networkProxyLoaded, status: networkProxyStatus })
-  // 分区被切走再切回会重新拉一次；先发的那次可能后到，旧快照不许盖掉新的。
   const loadRequestRef = useRef(0)
 
   const markSaved = (text: string) => {
@@ -66,7 +65,6 @@ export function NetworkProxySettingsSection({ active }: { active?: boolean } = {
   }
 
   useEffect(() => {
-    // Re-read the system proxy whenever the panel becomes visible again.
     if (active === false) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadNetworkProxy()

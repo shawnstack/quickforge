@@ -6,13 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageEditor } from '../../src/components/chat/surface/MessageEditor'
 import { createComposerStore } from '../../src/components/chat/surface/composer-store'
 
-/**
- * The composer's action button is React-owned: the panel decoration used to
- * toggle its waiting class, write `title`/`aria-label`, and install a capture
- * phase stop handler. All of that now lives here, so these cases replace the old
- * `syncSendStopButton` unit tests with render-level assertions — same contracts,
- * asserted against the component that owns the DOM.
- */
 describe('composer action button', () => {
   let container: HTMLDivElement
   let root: Root
@@ -30,8 +23,6 @@ describe('composer action button', () => {
   })
 
   function render(props: Record<string, unknown>) {
-    // Composer text/attachments live in a ComposerStore (see composer-store.ts):
-    // the store split is what keeps a keystroke from re-rendering the surface.
     act(() => {
       root.render(createElement(MessageEditor, { store: createComposerStore(), ...props }))
     })
@@ -52,8 +43,6 @@ describe('composer action button', () => {
     expect(button).not.toBeNull()
     expect(button!.classList.contains('quickforge-stop-button--waiting')).toBe(true)
     expect(button!.disabled).toBe(false)
-    // Literal "Stop" matches what the decoration layer always wrote while
-    // streaming; using the translated string here would change the tooltip.
     expect(button!.title).toBe('Stop')
     expect(button!.getAttribute('aria-label')).toBe('Stop')
   })
@@ -95,8 +84,6 @@ describe('composer action button', () => {
     render({ isStreaming: true, onAbort, onBeforeAbort })
 
     const button = stopButton()!
-    // A bubble-phase listener on an ancestor must never run: the decoration used
-    // a capture listener plus `stopImmediatePropagation` for exactly this.
     const ancestor = vi.fn()
     container.addEventListener('pointerdown', ancestor)
     act(() => {

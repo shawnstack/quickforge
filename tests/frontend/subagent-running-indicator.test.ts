@@ -449,7 +449,6 @@ describe('subagent running Composer indicator', () => {
     expect(menuAfter).toBe(menu)
     const itemAfter = menuAfter.querySelectorAll('.quickforge-subagent-running-item')[0]!
     expect(itemAfter).toBe(item1)
-    // 菜单项只是详情入口：不再平铺任务全文（读屏上下文仍在 aria-label 里）。
     expect(item1.querySelector('.quickforge-subagent-running-task')).toBeNull()
     expect(item1.getAttribute('aria-label')).toContain('Updated task')
   })
@@ -524,13 +523,11 @@ describe('subagent running Composer indicator', () => {
     expect(trigger.innerHTML).toContain('<span class="quickforge-background-command-badge" aria-hidden="true">1</span>')
     expect(trigger.getAttribute('aria-label')).toBe('1 background commands running')
     expect((trigger as unknown as { title?: string }).title).toBe('1 background commands running')
-    // 不再有浮层：按钮不再声明 popup 语义。
     expect(trigger.getAttribute('aria-haspopup')).toBeNull()
 
     trigger.onclick!(new FakeEvent())
     expect(opened).toEqual([{ sessionId: 'session-1' }])
     expect(dismissComposerMenus).toHaveBeenCalledOnce()
-    // 点击不再在 body 上挂浮层。
     expect(dom.body.querySelector('.quickforge-background-command-menu')).toBeNull()
 
     commands = []
@@ -665,8 +662,6 @@ describe('subagent running indicator source contracts', () => {
     expect(cssSource).toContain('.quickforge-subagent-running-badge')
     expect(cssSource).toContain('html.dark .quickforge-subagent-running-badge')
     expect(cssSource).toContain('max-height: min(420px, calc(100vh - 24px))')
-    // 后台命令图标已改为直接打开右侧面板，浮层样式一并删除；
-    // 命令行的 item / copy / stop / log 仍被 subagent 浮层复用，必须保留。
     expect(cssSource).not.toContain('.quickforge-background-command-menu')
     for (const selector of [
       '.quickforge-background-command-trigger',

@@ -1,11 +1,3 @@
-/**
- * 渲染进程 → 主进程浏览器窄桥的请求解析（纯函数）。
- *
- * 这是安全边界：渲染进程里任何代码都能调桥，所以按白名单逐字段校验 —— 多一个键、
- * 少一个键、类型不对、矩形非有限数或尺寸小于 1 一律丢弃，主进程只处理解析成功的请求。
- *
- * 单独成模块的原因与 layout.mjs 相同：electron-main.mjs 依赖 electron，无法被单测直接导入。
- */
 const RECT_KEYS = ['x', 'y', 'width', 'height']
 
 export function parseBrowserRequest(value) {

@@ -72,13 +72,6 @@ function useWorkflowRunOpened(runId: string) {
   return useSyncExternalStore(subscribeActiveWorkflowRun, getSnapshot, getSnapshot)
 }
 
-/**
- * run_workflow 摘要卡：聊天区只保留一行状态，点击在右侧 Workspace Inspector 打开
- * 该次运行的详情 Tab（时间轴 / 阶段 / 日志）。
- *
- * 数据契约见 src/lib/workflow-run-detail.ts 与 src/lib/workflow-run-payload.ts；
- * 服务端 details 见 server/agent-workflow-runner.mjs。
- */
 export class WorkflowToolRenderer {
   render(
     params: Record<string, unknown> | undefined,
@@ -91,9 +84,6 @@ export class WorkflowToolRenderer {
     const detailed = toolDisplayDetailed()
 
     if (!view) {
-      // A final result without workflow details (approval rejection, argument
-      // validation, missing workspace/model) still needs to surface its error
-      // text; only a result-less pending frame is "preparing".
       const fallbackError = result ? resultText(result) : ''
       const fallbackStatus: ToolStatusKey = result?.isError ? 'error' : 'done'
       return {
@@ -148,7 +138,6 @@ type WorkflowRunCardProps = {
 function WorkflowRunCard({ view, payloadRunId, script, detailed, status, summaryText, running, marqueeText, timing }: WorkflowRunCardProps) {
   const opened = useWorkflowRunOpened(payloadRunId)
 
-  // 聊天重渲染时回填 store：历史会话首帧、或 SSE 断连漏帧都能打开完整详情。
   useEffect(() => {
     const payload = buildWorkflowRunPayload({ runId: payloadRunId, view, script, detailed })
     const existing = workflowRunStore.get(payload.runId)

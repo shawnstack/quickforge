@@ -215,7 +215,6 @@ describe('goal state model', () => {
       exhausted: true,
       reason: 'iteration_budget',
     })
-    // Missing/invalid budgets only fall back to the (new) default.
     const fallback = normalizeGoalState({ ...goal, budget: { maxIterations: 'nope' } })
     expect(fallback.budget.maxIterations).toBe(20)
   })

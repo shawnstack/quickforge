@@ -5,26 +5,21 @@ import type { StoreConfig } from '../types'
 export type AutoDiscoveryProviderType = 'ollama' | 'llama.cpp' | 'vllm' | 'lmstudio'
 
 export type CustomProviderType =
-  | AutoDiscoveryProviderType // Auto-discovery - models fetched on-demand
-  | 'openai-completions' // Manual models - stored in provider.models
-  | 'openai-responses' // Manual models - stored in provider.models
-  | 'anthropic-messages' // Manual models - stored in provider.models
+  | AutoDiscoveryProviderType
+  | 'openai-completions'
+  | 'openai-responses'
+  | 'anthropic-messages'
 
 export interface CustomProvider {
-  id: string // UUID
-  name: string // Display name, also used as Model.provider
+  id: string
+  name: string
   type: CustomProviderType
   baseUrl: string
-  apiKey?: string // Optional, applies to all models
+  apiKey?: string
 
-  // For manual types ONLY - models stored directly on provider
-  // Auto-discovery types: models fetched on-demand, never stored
   models?: Model<Api>[]
 }
 
-/**
- * Store for custom LLM providers (auto-discovery servers + manual providers).
- */
 export class CustomProvidersStore extends Store {
   getConfig(): StoreConfig {
     return {

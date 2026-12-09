@@ -29,12 +29,10 @@ describe('tool result projection / thresholds', () => {
     expect(block.originalLength).toBe(MAX_INLINE_TOOL_RESULT_CHARS + 1)
     expect(block.text.startsWith(big(TOOL_RESULT_INLINE_HEAD_CHARS))).toBe(true)
     expect(block.fullTextUrl).toBe('/api/sessions/sess-1/messages/0/tool-result')
-    // 原消息对象没被改（出站投影不能污染内存里的权威数组）。
     expect(message.content[0].text).toHaveLength(MAX_INLINE_TOOL_RESULT_CHARS + 1)
   })
 
   it('offsets the URL by baseSeq so a windowed page points at the right row', () => {
-    // 窗口 [1000, 1002)：第二条在窗口里是下标 1，绝对 seq 是 1001。
     const messages = [{ role: 'user', content: 'q', timestamp: 0 }, toolResult(big(MAX_INLINE_TOOL_RESULT_CHARS + 1))]
     const projected = projectMessagesForClient(messages, urlFor, { sessionId: 'sess-1', baseSeq: 1000 })
     expect(projected[1].content[0].fullTextUrl).toBe('/api/sessions/sess-1/messages/1001/tool-result')
@@ -84,8 +82,6 @@ describe('tool result projection / SSE events', () => {
   })
 
   it('does NOT truncate the single `message` of a finalizing frame (its seq is not the window start)', () => {
-    // `messagesAfter` 描述的是 `messages[]` 尾窗首条，不是 `event.message` 自己；
-    // 拿它给单条消息算 seq 会指向别的行，所以单条帧一律不裁。
     const event = {
       type: 'message_end',
       messagesAfter: 7,
@@ -95,7 +91,6 @@ describe('tool result projection / SSE events', () => {
     const projected = projectEventForClient(event, urlFor)
     expect(isTruncatedToolResultBlock(projected.message.content[0])).toBe(false)
     expect(projected.message).toBe(event.message)
-    // 而尾窗里的那条按 messagesAfter 正常裁。
     expect(projected.messages[0].content[0].fullTextUrl).toBe('/api/sessions/sess-1/messages/7/tool-result')
   })
 

@@ -6,7 +6,6 @@ import { messageLogVersion } from './message-log.mjs'
 // Inject projections to avoid a runtime dependency back to the manager facade.
 export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecutions, runtimePendingToolCalls, getSessionContextUsage, listBackgroundCommands = () => [], getWriteLease = () => null }) {
 
-
   /**
    * Get the current state of a session (for page refresh recovery).
    */
@@ -31,11 +30,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
       createdAt: session.createdAt,
       lastModified: session.lastModified,
       stateVersion: session.stateVersion || 0,
-      /**
-       * 消息日志版本：只在消息数组真的变化时递增，与 `stateVersion`（每个
-       * 事件都 +1，含 token delta）分离。客户端用它判断「我持有的消息是否
-       * 落后」，而不是拿 `stateVersion` 当快照版本用。
-       */
       logVersion: messageLogVersion(session),
       messageStorage: session.persistedMessageStorage === 'split' ? 'split' : undefined,
       status: session.status,
@@ -46,11 +40,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
       pendingToolCalls: runtimePendingToolCalls(session),
       backgroundCommands: listBackgroundCommands(session.sessionId),
       contextCompaction: session.contextCompaction,
-      /**
-       * In-flight compaction notice or null (see COMPACTION_NOTICE_PHASES in
-       * auto-compaction.mjs). Part of the state projection so a page reload or a
-       * late-joining client sees "summarizing" instead of an idle-looking panel.
-       */
       compactionNotice: session.compactionNotice ?? null,
       contextUsage: getSessionContextUsage(session),
       pendingToolApproval: getPendingApprovalForSession(session.sessionId),
@@ -58,17 +47,10 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
       isStreaming: session.abortPending ? false : session.agent.state.isStreaming,
       errorMessage: session.agent.state.errorMessage,
       persistDegraded: session.persistDegraded ? true : undefined,
-      /**
-       * Session write lease (see server/session-lease.mjs). Clients use it to
-       * decide whether the composer is writable; the server still enforces it
-       * per write route. `null` means nobody holds it (legacy single-client
-       * behaviour: every client may write).
-       */
       lease: getWriteLease(session.sessionId),
       goal: sessionGoal(session),
     }
   }
-
 
   /**
    * Get a lightweight status snapshot for SSE-first state recovery.
@@ -82,7 +64,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
       runtimePendingToolCalls(session).length || getPendingApprovalForSession(sessionId)
     ))
   }
-
 
   function getSessionStatus(sessionId) {
     const session = agentSessions.get(sessionId)
@@ -113,7 +94,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
     }
   }
 
-
   /**
    * Try to claim the SSE slot for a session. Returns true if acquired, false if
    * another tab already holds the SSE connection for this session.
@@ -125,7 +105,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
     return true
   }
 
-
   /**
    * Check whether a session already has an active SSE connection, without
    * acquiring it. For use by lightweight HEAD probes.
@@ -135,7 +114,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
     return session ? session.sseConnected : false
   }
 
-
   /**
    * Release the SSE slot for a session.
    */
@@ -144,7 +122,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
     if (session) session.sseConnected = false
   }
 
-
   /**
    * Get the event bus for a session (for SSE connections).
    */
@@ -152,7 +129,6 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
     const session = agentSessions.get(sessionId)
     return session?.eventBus ?? null
   }
-
 
   /**
    * Context budget for one session — the "fuel gauge" a model uses to decide

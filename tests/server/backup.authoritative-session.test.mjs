@@ -37,8 +37,6 @@ async function withAuthoritativeBackup(testFn) {
       'utf8',
     )
     const sqliteStorage = await database.initializeSqliteStorage({ dataDir: tmpDir })
-    // Real startup materializes the disabled LAN-access config row; the backup
-    // builder always exports that domain, so the fixture must look the same.
     const lanAccessRepoModule = await import('../../server/sqlite/lan-access-repository.mjs')
     const lanAccessService = await import('../../server/lan-access-service.mjs')
     lanAccessService.configureLanAccessService({ repository: lanAccessRepoModule.createLanAccessRepository(sqliteStorage) })
@@ -50,9 +48,6 @@ async function withAuthoritativeBackup(testFn) {
     await testFn(backup, storage, service, repository, sqliteStorage, maintenance)
   } finally {
     await database.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR

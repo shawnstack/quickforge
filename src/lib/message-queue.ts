@@ -1,16 +1,3 @@
-/**
- * Queued-composer-messages support.
- *
- * While the agent is streaming, Enter enqueues the composer text instead of
- * dropping it. The queue is owned client-side: on `agent_end` the head item is
- * submitted as a regular prompt; the optional「立即」action injects a queued
- * item into the running turn via ServerAgent.steer (optimistic display + the
- * server steering API).
- *
- * This module holds the pure queue operations and the localStorage
- * persistence (survives reloads mid-turn, same spirit as composer drafts).
- */
-
 import { validPastedPathRanges, type PastedPathRange } from './pasted-path-ranges'
 
 export const MAX_QUEUED_MESSAGES = 20

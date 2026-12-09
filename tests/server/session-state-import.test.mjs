@@ -3,10 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Schema v11 JSON importer tests: a real QUICKFORGE_DATA_DIR temp layout (env
-// set before every dynamic import — the vi.resetModules cache-bust pattern),
-// the real physical fs adapter, and a real temp SQLite database initialized
-// through initializeSqliteStorage (so the auto_vacuum pragma path runs too).
 let tmpDir
 let previousDataDir
 let modules
@@ -73,9 +69,6 @@ describe('session state JSON import (schema v11)', () => {
 
   afterEach(async () => {
     await modules.database.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previousDataDir === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -95,27 +88,21 @@ describe('session state JSON import (schema v11)', () => {
   async function seedJsonTree() {
     const globalSessions = path.join(bucketDir({ scope: 'global' }), 'sessions')
     const demoSessions = path.join(bucketDir({ scope: 'project', projectId: 'demo' }), 'sessions')
-    // g1: plain inline body + metadata.
     await writeJson(path.join(globalSessions, 'g1.json'), body('g1', { messages: [
       { role: 'user', content: 'm0' }, { role: 'assistant', content: 'm1' },
     ] }))
-    // g2: legacy split-marked body that still carries its inline messages copy.
     await writeJson(path.join(globalSessions, 'g2.json'), {
       ...body('g2', { messages: [{ role: 'user', content: 'gm0' }, { role: 'user', content: 'gm1' }] }),
       messageStorage: 'split',
     })
-    // g3: body-only file (no metadata entry) — metadata is derived.
     await writeJson(path.join(globalSessions, 'g3.json'), { ...body('g3', { messages: [] }) })
-    // g4: body whose id mismatches its filename — invalid, skipped.
     await writeJson(path.join(globalSessions, 'g4.json'), body('wrong-id'))
-    // ghost: metadata-only orphan — dropped and diagnosed.
     await writeJson(path.join(bucketDir({ scope: 'global' }), 'sessions-metadata.json'), {
       g1: metadataFor('g1', { messageCount: 2 }),
       g2: metadataFor('g2'),
       g4: metadataFor('g4'),
       ghost: metadataFor('ghost'),
     })
-    // Project bucket: one session with two messages.
     await writeJson(path.join(demoSessions, 'p1.json'), body('p1', {
       scope: 'project', projectId: 'demo',
       messages: [{ role: 'user', content: 'pm0' }, { role: 'user', content: 'pm1' }],
@@ -128,8 +115,6 @@ describe('session state JSON import (schema v11)', () => {
   it('imports both buckets, extracts every message representation, and reports diagnostics', async () => {
     await seedJsonTree()
     const { storage, repository } = await setup()
-    // Fresh database initialized through initializeSqliteStorage: the
-    // auto_vacuum = INCREMENTAL pragma took effect (0 none / 1 full / 2 incr).
     expect(Number(storage.prepare('PRAGMA auto_vacuum').get().auto_vacuum)).toBe(2)
 
     const result = await modules.importer.importSessionStateFromJson({ storage: modules.storage })
@@ -148,8 +133,6 @@ describe('session state JSON import (schema v11)', () => {
     expect(repository.messageCount({ scope: 'global', sessionId: 'g3' })).toBe(0)
     expect(repository.messageCount({ scope: 'project', projectId: 'demo', sessionId: 'p1' })).toBe(2)
 
-    // Bodies never store messages; the marker keeps the service-side readers
-    // working, and message_count follows the stored rows.
     const g1 = repository.findBySessionId('g1')
     expect(g1.state).not.toHaveProperty('messages')
     expect(g1.state.messageStorage).toBe('split')
@@ -157,7 +140,6 @@ describe('session state JSON import (schema v11)', () => {
     const row = storage.prepare('SELECT title, message_count, created_at FROM sessions WHERE session_id = ?').get('g1')
     expect(row.title).toBe('Title g1')
     expect(row.message_count).toBe(2)
-    // Original creation timestamps survive the import.
     expect(row.created_at).toBe('2026-01-02T00:00:00.000Z')
     const g3 = repository.findBySessionId('g3')
     expect(g3.metadata.messageCount).toBe(0)
@@ -169,25 +151,21 @@ describe('session state JSON import (schema v11)', () => {
     const globalSessions = path.join(bucketDir({ scope: 'global' }), 'sessions')
     const demoSessions = path.join(bucketDir({ scope: 'project', projectId: 'demo' }), 'sessions')
     await writeJson(path.join(globalSessions, 'g1.json'), body('g1', { messages: [{ role: 'user', content: 'm0' }] }))
-    // Corrupt JSON in the global bucket: readJsonFile rethrows (only ENOENT is swallowed).
     await writeFile(path.join(bucketDir({ scope: 'global' }), 'sessions-metadata.json'), '{ not json', 'utf8')
     await writeJson(path.join(demoSessions, 'p1.json'), body('p1', {
       scope: 'project', projectId: 'demo',
       messages: [{ role: 'user', content: 'pm0' }],
     }))
-    // Valid JSON but not an object in the project bucket.
     await writeFile(path.join(bucketDir({ scope: 'project', projectId: 'demo' }), 'sessions-metadata.json'), '[]\n', 'utf8')
 
     const { repository } = await setup()
     const result = await modules.importer.importSessionStateFromJson({ storage: modules.storage })
     expect(result.imported).toBe(2)
     expect(result.skipped).toBe(0)
-    // 2 bucket errors + 2 body-only derivations (one per imported session).
     expect(result.diagnostics).toHaveLength(4)
     const bucketErrors = result.diagnostics.filter((entry) => entry.kind === 'metadata-bucket-error')
     expect(bucketErrors[0]).toMatchObject({ scope: 'global', projectId: null })
     expect(bucketErrors[1]).toMatchObject({ scope: 'project', projectId: 'demo' })
-    // Bodies still import with metadata derived from the body files.
     expect(repository.count()).toBe(2)
     expect(repository.findBySessionId('g1').metadata).toMatchObject({ title: 'Title g1', messageCount: 1 })
     expect(repository.findBySessionId('p1').metadata).toMatchObject({ title: 'Title p1', projectId: 'demo' })
@@ -206,8 +184,6 @@ describe('session state JSON import (schema v11)', () => {
     const second = await modules.importer.importSessionStateFromJson({ storage: modules.storage })
     expect(second.imported).toBe(4)
     expect(second.diagnostics.map((entry) => entry.kind).sort()).toEqual(before.diagnostics.map((entry) => entry.kind).sort())
-    // Same rows, same digests: saves are CAS upserts that replace the message
-    // rows with identical content instead of duplicating them.
     expect(repository.count()).toBe(4)
     expect(repository.messageCount({ scope: 'global', sessionId: 'g1' })).toBe(2)
     expect(repository.digest()).toBe(digestAfterFirst)

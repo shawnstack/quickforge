@@ -1,9 +1,3 @@
-/**
- * goal_report tool — the isGoalPlanning predicate, trusted-evidence
- * validation, applyGoalReport and the tool/block-reason factories. Carved
- * verbatim from agent-goal-runner.mjs (zero behavior change).
- */
-
 import { normalizeCapabilityPolicy } from './agent-profile-schema.mjs'
 import { goalReportTool } from './tools/definitions.mjs'
 import * as goalState from './agent-goal-state.mjs'
@@ -11,7 +5,6 @@ import { GOAL_PLANNING_ALLOWED_TOOLS, GOAL_READONLY_SUBAGENT_NAMES, GOAL_READONL
 import { goalStats, goalTrustedTools } from './goal-session-state.mjs'
 import { commitGoal } from './goal-run-orchestration.mjs'
 import { GOAL_CHAT_OUTPUT_RULES } from './goal-prompts.mjs'
-
 
 export function isGoalPlanning(session) {
   return session?.goal?.status === 'planning' || session?.goalRun?.kind === 'planning' || session?.goalSettlingRun?.kind === 'planning'
@@ -145,7 +138,6 @@ async function applyGoalReport(session, params) {
   if (action === 'complete') {
     const check = goalState.goalCompletionCheck(next)
     if (!check.ok) {
-      // Fail closed: the model cannot self-approve. Nothing is committed.
       throw goalReportError(`goal_report action="complete" rejected: ${check.reason}. Verify the criteria with real tool results, or use action="blocked"/"needs_review".`, 'GOAL_REPORT_COMPLETE_REJECTED')
     }
     return settleGoalReportDisposition(session, next, 'completed',
@@ -175,17 +167,10 @@ export function createGoalReportTool(sessionOrGetter) {
     ...goalReportTool,
     execute: async (_toolCallId, params) => {
       const session = getSession()
-      // 刻意留在 try 外：会话不存在说明调用方拿错了对象，这不是可重试的工具
-      // 失败（400 校验错走下方 catch 转 error result），而是编程错误——直接抛。
-      // 2026-11-13 主助手核查：GOAL_REPORT_NO_SESSION 全仓零消费方，行为保持不变。
       if (!session) throw goalReportError('No active session for goal_report.', 'GOAL_REPORT_NO_SESSION')
       try {
         return await applyGoalReport(session, params || {})
       } catch (error) {
-        // goal_report validation failures become returned error results instead
-        // of throws: pi-agent-core keeps only the message of a thrown tool
-        // error, while a returned result preserves the details carrying the
-        // stable code. Anything unexpected still propagates unchanged.
         if (error?.goalReportCode && error.statusCode === 400) {
           return {
             isError: true,

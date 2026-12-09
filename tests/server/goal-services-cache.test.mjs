@@ -126,14 +126,12 @@ describe('goal v2 service cache lifecycle', () => {
   it('drops the folded goal state from the service cache on destroy, so a restore reads storage, not the stale cache', async () => {
     const sessionId = 'goal-services-cache-destroy'
     const session = await createSession(sessionId)
-    session.agent.autoEnd = false // Drive settlement explicitly so we can await its finally block.
+    session.agent.autoEnd = false
     const persistence = await import('../../server/agent-persistence.mjs')
     const { finishGoalRun } = await import('../../server/goal/runner.mjs')
     const releasePersist = Promise.withResolvers()
     let settlement
     try {
-      // Create a goal; the folded state (revision 1, active) now lives in the
-      // v2 runner's module-level `services` cache.
       session.agent.state.messages.push({ role: 'user', content: 'Ship goal v2', timestamp: Date.now() })
       await toolByName(session, 'create_goal').execute('call-create', {
         objective: 'Ship goal v2',
@@ -143,8 +141,6 @@ describe('goal v2 service cache lifecycle', () => {
       const goalId = session.goal.id
 
       await vi.waitFor(() => expect(session.agent.prompts).toHaveLength(1), { timeout: 10_000 })
-      // Hold only the return from the blocked round's real write, not the
-      // storage lock or destroy's final persist. Settlement resumes after eviction.
       const blockedWrite = Promise.withResolvers()
       const persist = persistence.persistSession
       const spy = vi.spyOn(persistence, 'persistSession').mockImplementation(async (...args) => {
@@ -163,9 +159,6 @@ describe('goal v2 service cache lifecycle', () => {
       releasePersist.resolve()
       await settlement
 
-      // External writer (another process / fork): replace the stored goal
-      // events with a fresh lifecycle at a higher revision — exactly what a
-      // forked session write would look like to this process.
       const record = repository.findBySessionId(sessionId)
       const state = typeof record.state === 'string' ? JSON.parse(record.state) : record.state
       const blockedGoal = state.goal
@@ -180,9 +173,6 @@ describe('goal v2 service cache lifecycle', () => {
       ]
       repository.save({ ...record, state: { ...state, goal: externalGoal, goalEvents: externalEvents } })
 
-      // Restore: with the fix, serviceFor() misses and loadSession() folds
-      // the *stored* events; without it, the stale pre-destroy folded state
-      // is reused and the external revision is never observed.
       const restored = await agentManager.restoreAgent(sessionId)
       expect(restored.goal).toMatchObject({ id: goalId, phase: 'active' })
       expect(restored.goal.revision).toBe(preDestroyRevision + 1)

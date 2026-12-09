@@ -62,7 +62,6 @@ describe('uiStore', () => {
     const first = useUIStore.getState().settingsTabRequest
     expect(first).toMatchObject({ tab: 'dreaming' })
 
-    // 相同 payload 重复请求也能通过 nonce 变化触发订阅方。
     useUIStore.getState().requestSettingsTab('dreaming')
     const second = useUIStore.getState().settingsTabRequest
     expect(second).not.toBe(first)

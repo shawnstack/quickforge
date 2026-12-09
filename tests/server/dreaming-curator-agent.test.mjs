@@ -3,15 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * Drives the real Agent with a fake model stream.
- *
- * The guard and the prompt are unit-tested elsewhere; this covers the part only
- * an end-to-end run can: that the four tool definitions are actually usable by
- * `Agent`, that a tool call really lands on disk, and that a call outside the
- * allowed set is refused without killing the turn.
- */
-
 const state = vi.hoisted(() => ({
   replies: [],
   contexts: [],
@@ -64,9 +55,6 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-  // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-  // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
   const { flushLogger } = await import('../../server/utils/logger.mjs')
   flushLogger()
   delete process.env.QUICKFORGE_DATA_DIR
@@ -139,9 +127,6 @@ candidate_skill: true
       [{ type: 'text', text: '我只有记忆工具。' }],
     ]
     const result = await run()
-    // Two independent guards: the tool list does not contain run_command at all,
-    // so the agent loop rejects the call before anything runs; `beforeToolCall`
-    // is the second line and is covered by dreaming-curator.test.mjs directly.
     expect(result.ok).toBe(true)
     expect(result.toolCalls).toBe(0)
     expect(result.actions).toEqual([])

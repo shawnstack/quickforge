@@ -26,7 +26,6 @@ const BUTTON = 'inline-flex h-8 items-center justify-center rounded-lg px-3 text
 const PRIMARY = `${BUTTON} bg-primary text-primary-foreground hover:bg-primary/90`
 const GHOST = `${BUTTON} border border-border text-muted-foreground hover:text-foreground`
 
-/** 常用档位只是快捷键：真正的间隔由「数值 + 单位」决定，想设 7 分钟就设 7 分钟。 */
 const INTERVAL_PRESETS: Array<{ amount: number; unit: HeartbeatIntervalUnit }> = [
   { amount: 5, unit: 'minutes' },
   { amount: 15, unit: 'minutes' },
@@ -115,10 +114,8 @@ export function NewBotDialog({
 }) {
   const [name, setName] = useState('')
   const panelRef = useRef<HTMLDivElement>(null)
-  // 背景隔离从遮罩起算（弹层自身与遮罩里的东西都不该被隔）。
   const overlayRef = useRef<HTMLDivElement>(null)
 
-  // 弹窗声明了 aria-modal，Tab 就必须在卡片内循环，不能漏到背后的侧栏。
   useDialogFocusTrap(panelRef, { enabled: open })
   useModalIsolation(overlayRef, { enabled: open })
 
@@ -183,24 +180,18 @@ export function BotSettingsDialog({
   const [savingMemory, setSavingMemory] = useState(false)
   const [memorySaved, setMemorySaved] = useState(false)
   const [busy, setBusy] = useState(false)
-  // 打开目录是一次网络往返，给按钮一个转圈态，避免连点开出好几个窗口。
   const [openingWorkspace, setOpeningWorkspace] = useState(false)
-  // 间隔输入用「数值 + 单位」草稿：回车 / 失焦才换算成分钟提交，避免每敲一个字符发一次 PATCH。
   const [intervalDraft, setIntervalDraft] = useState(() =>
     splitHeartbeatInterval(bot?.heartbeat?.intervalMinutes ?? 60))
   const [error, setError] = useState<string | null>(null)
-  // 投喂：写进 .bot/inbox.md，不进会话消息流；投完清空，fedFlash 短暂提示。
   const [feedDraft, setFeedDraft] = useState('')
   const [feeding, setFeeding] = useState(false)
   const [fedFlash, setFedFlash] = useState(false)
-  // 形象是拖色盘实时改的，先落草稿再防抖写回服务端，避免每拖一像素发一次 PATCH。
   const [mascotDraft, setMascotDraft] = useState<BotMascotSettings>(
     bot?.mascot ?? { body: '#0B0B0C', eye: '#FFFFFF', animated: true, showOnComposer: true },
   )
   const mascotTimer = useRef<number | null>(null)
 
-  // 改名：服务端 PATCH 本就支持 name，这里只补弹窗里的就地编辑。
-  // Enter 提交，Esc / 失焦取消；失败保留草稿让用户改重名，而不是默默回退。
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [renamePending, setRenamePending] = useState(false)
@@ -240,8 +231,6 @@ export function BotSettingsDialog({
 
   const botId = bot?.id ?? null
 
-  // 注意：这里刻意不在 effect 体内同步 setState（会触发级联渲染）。
-  // 切换 bot 时由宿主用 key 重挂这个弹窗，初始态就是 loading。
   useEffect(() => {
     if (!botId) return
     let cancelled = false
@@ -284,12 +273,9 @@ export function BotSettingsDialog({
   const commitInterval = useCallback((draft: { amount: string; unit: HeartbeatIntervalUnit }) => {
     const minutes = heartbeatIntervalMinutes(draft.amount, draft.unit)
     if (minutes === null) {
-      // 空 / 0 / 非数字：不提交，把输入框拨回服务端现在的值，别让它停在无效状态。
       setIntervalDraft(splitHeartbeatInterval(bot?.heartbeat?.intervalMinutes ?? 60))
       return
     }
-    // 提交后立刻换成规范化回显：填 3 分钟会显示成 5 分钟、填 60 分钟会显示成 1 小时，
-    // 用户看得见下限和单位换算到底起了什么作用——比在 effect 里跟着 prop 改写省一次级联渲染。
     setIntervalDraft(splitHeartbeatInterval(minutes))
     if (minutes === (bot?.heartbeat?.intervalMinutes ?? 60)) return
     void update({ heartbeat: { intervalMinutes: minutes } })
@@ -310,10 +296,7 @@ export function BotSettingsDialog({
     if (mascotTimer.current !== null) window.clearTimeout(mascotTimer.current)
   }, [])
 
-  // 焦点锁在卡片上：遮罩那层整屏按钮是关闭热区，不该成为 Tab 的落点。
   const panelRef = useRef<HTMLDivElement>(null)
-  // 但**背景隔离**必须从遮罩起算：那颗整屏关闭按钮是卡片的兄弟，拿卡片当起点
-  // 会把它 inert 掉——inert 会拦掉点击，点遮罩就关不掉了。
   const overlayRef = useRef<HTMLDivElement>(null)
   useDialogFocusTrap(panelRef, { enabled: Boolean(bot) })
   useModalIsolation(overlayRef, { enabled: Boolean(bot) })
@@ -364,7 +347,6 @@ export function BotSettingsDialog({
                       void submitRename()
                     }
                     if (event.key === 'Escape') {
-                      // 只取消改名，别冒泡到弹窗层把整个设置窗也关掉。
                       event.stopPropagation()
                       cancelRename()
                     }
@@ -393,7 +375,6 @@ export function BotSettingsDialog({
                     className={cn(
                       'size-6 rounded-full border transition-[box-shadow,border-color]',
                       active
-                        // 选中态用 color-mix 写透明度：语义色的 /NN 档位受旧产物白名单约束
                         ? 'border-[color-mix(in_oklab,var(--ring)_70%,transparent)] ring-2 ring-[color-mix(in_oklab,var(--ring)_45%,transparent)]'
                         : 'border-border hover:border-muted-foreground/50',
                     )}
@@ -497,7 +478,6 @@ export function BotSettingsDialog({
                     className={cn(
                       'h-6 rounded-full border px-2 text-[11px] transition-colors disabled:cursor-not-allowed',
                       active
-                        // 选中态与吉祥物色板同一套写法：语义色受旧产物白名单约束，用 color-mix 给透明度。
                         ? 'border-[color-mix(in_oklab,var(--ring)_70%,transparent)] text-foreground'
                         : 'border-border text-muted-foreground hover:text-foreground',
                     )}

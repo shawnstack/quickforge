@@ -66,7 +66,6 @@ describe('WorkflowAgentRunEventPublisher', () => {
     const store = new SubagentRunStore()
     const publisher = createPublisher(store)
     publisher.handleToolStart({ toolCallId: 'wf-1', toolName: 'run_workflow', args: { script: 'return 1' } })
-    // start carries no agent details; the first update creates the snapshot.
     expect(store.size).toBe(0)
 
     publisher.handleToolUpdate({
@@ -200,9 +199,6 @@ describe('WorkflowAgentRunEventPublisher', () => {
     })
     expect(store.get('wf-1:agent:agent-1')?.traceMessages).toHaveLength(30)
 
-    // A throttled running frame only carries the agents that are still running,
-    // so this settled agent's trace is deferred. The Inspector keeps showing the
-    // trace the user already saw, and it is not reported as incomplete.
     const deferredAgent = Object.fromEntries(
       Object.entries(agentWithTrace([])).filter(([key]) => key !== 'subagentRun'),
     )
@@ -241,8 +237,6 @@ describe('WorkflowAgentRunEventPublisher', () => {
     })
     expect(store.get('wf-1:agent:agent-1')?.traceMessages).toHaveLength(1)
 
-    // A render-time safe correction can publish a fuller terminal trace that
-    // this publisher never produced (e.g. after an SSE reconnect).
     const richStore = new SubagentRunStore()
     const richPublisher = createPublisher(richStore)
     richPublisher.handleToolEnd({
@@ -270,8 +264,6 @@ describe('WorkflowAgentRunEventPublisher', () => {
     })
     store.publish(richStore.get('wf-1:agent:agent-1')!)
 
-    // A late duplicate end frame without a trace must not shrink the store back
-    // to this publisher's 1-message cache.
     const deferredAgent = Object.fromEntries(
       Object.entries(workflowDetails().agents[0]).filter(([key]) => key !== 'subagentRun'),
     )

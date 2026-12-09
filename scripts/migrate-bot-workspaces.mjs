@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * 一次性迁移：bot 的工作目录从「显示名」改成 `bot-<id 前 8 位>`。
- *
- * 为什么改：目录名原来就是 bot 名字，于是一个字符串同时承担「给人看」和「当路径」两件事。
- * 中文名要切输入法才能 cd 进去；改过名的 bot 目录还叫旧名字，新建同名 bot 就会算到同一
- * 个目录；大小写 / Unicode 归一化差异也能让两个名字映射到同一个目录。
- * 现在唯一性交给 id，可读性交给界面显示 `bot.name`。
- *
- * 新代码只影响新建的 bot（记录里已存 `workspacePath`，归一化时优先用它）。这个脚本负责
- * 把已有的 bot 也搬过去。
- *
- * 用法：
- *   node scripts/migrate-bot-workspaces.mjs --dry-run   # 只看会发生什么
- *   node scripts/migrate-bot-workspaces.mjs             # 真跑
- *
- * 跑之前先停掉 bot 心跳（界面里逐个 bot 关掉，或 PATCH /api/bots/:id 传
- * {"heartbeat":{"enabled":false}}），否则迁移途中它可能往老目录里写东西。
- * 脚本自己会备份 bots.json 与 projects.json 到 ~/.quickforge/_backups/。
- */
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -134,7 +115,6 @@ async function main() {
       await fs.mkdir(path.dirname(item.to), { recursive: true })
       await fs.rename(item.from, item.to)
     } else {
-      // 目录可能早被手动删掉了；记录照样改，服务端下次 ensureBotWorkspace 会重建。
       await fs.mkdir(item.to, { recursive: true })
       console.log(`  ! ${item.name}：原目录不存在，已按新规则建了空目录`)
     }

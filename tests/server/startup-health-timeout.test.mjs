@@ -16,9 +16,6 @@ let blocker = null
 beforeAll(async () => {
   dataDir = await mkdtemp(path.join(tmpdir(), 'quickforge-startup-timeout-test-'))
 
-  // Occupy the target port with a non-QuickForge HTTP server so that
-  // checkQuickForgeHealth does not reuse it and the spawned real server
-  // fails to bind (EADDRINUSE) and exits with code 1.
   blocker = http.createServer((req, res) => {
     res.statusCode = 404
     res.end()
@@ -67,8 +64,6 @@ describe('startup health timeout defaults', () => {
       openBrowser: false,
     })).rejects.toThrow(/process exited early \(code/)
 
-    // With a blind full-timeout wait this would hang for the whole startup
-    // window; the early-exit path must return within seconds.
     expect(Date.now() - startedAt).toBeLessThan(45_000)
   }, 90_000)
 })

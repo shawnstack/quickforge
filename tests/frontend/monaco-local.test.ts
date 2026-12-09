@@ -14,7 +14,6 @@ describe('monaco local bundling (no CDN)', () => {
   it('loads monaco-editor through a dynamic import', () => {
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.api')")
     expect(monacoLocalSource).toContain('export function ensureLocalMonaco(): Promise<void>')
-    // 顶层只 import loader；monaco-editor 与 worker 必须留在函数内动态 import
     expect(monacoLocalSource).toContain("import { loader } from '@monaco-editor/react'")
   })
 
@@ -27,7 +26,6 @@ describe('monaco local bundling (no CDN)', () => {
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.api')")
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.all')")
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.worker?worker')")
-    // 只读查看器不需要语言服务 worker（json / css / html / ts），不引入 vs/language 贡献
     expect(monacoLocalSource).not.toContain("import('monaco-editor/esm/vs/language/")
     expect(monacoLocalSource).toContain('MonacoEnvironment')
     expect(monacoLocalSource).toContain('loader.config({ monaco: monacoModule })')
@@ -38,7 +36,6 @@ describe('monaco local bundling (no CDN)', () => {
     expect(basicLanguagesSource).toContain("import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution.js'")
     expect(basicLanguagesSource).toContain("import 'monaco-editor/esm/vs/basic-languages/css/css.contribution.js'")
     expect(basicLanguagesSource).toContain("import 'monaco-editor/esm/vs/basic-languages/html/html.contribution.js'")
-    // basic-languages 无 json Monarch：JSON 以纯文本呈现，且不引入语言服务贡献
     expect(basicLanguagesSource).not.toContain("import 'monaco-editor/esm/vs/language/")
     expect(basicLanguagesSource).not.toContain('/json/')
   })

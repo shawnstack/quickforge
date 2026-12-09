@@ -72,8 +72,6 @@ function serializeWithoutToJSON(value, out) {
       return true
     }
     default:
-      // typeof cannot reach here for JSON-reachable values; behave like
-      // JSON.stringify would for exotic inputs (treated as omitted).
       return false
   }
 }

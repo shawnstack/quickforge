@@ -5,9 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { normalizePluginManifest } from '../../../server/plugins/manifest.mjs'
 import { UI_SLOTS, uiPermissionForSlot } from '../../../server/plugins/ui-schema.mjs'
 
-// Guards the bundled reference plugin against schema drift: this is the plugin
-// `plugin-creator` points people at, so a manifest change that breaks it must
-// fail here rather than in the docs.
 const exampleDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../plugins/hello-ui')
 
 async function loadExample() {
@@ -50,8 +47,6 @@ describe('bundled example plugin (plugins/hello-ui)', () => {
     expect(panel.id).toBe('hello')
     expect(path.extname(panel.entry)).toBe('.html')
 
-    // `entry` is normalised relative to the plugin dir and re-resolved there, so
-    // this also proves the file the assets route would serve actually exists.
     const panelFile = path.join(exampleDir, panel.entry)
     expect(panel.resolvedPath).toBe(panelFile)
     await expect(fs.access(panelFile)).resolves.toBeUndefined()
@@ -61,8 +56,6 @@ describe('bundled example plugin (plugins/hello-ui)', () => {
     const { manifest } = await loadExample()
     const html = await fs.readFile(path.join(exampleDir, manifest.contributes.ui.panels[0].entry), 'utf8')
 
-    // The frame is opaque-origin: same-origin fetches are blocked by CORS and
-    // localStorage is not the host's. Both would be silent no-ops in production.
     expect(html).not.toMatch(/fetch\(['"]\/api/)
     expect(html).not.toContain('localStorage')
     expect(html).toContain("postMessage({ type: 'qf:call'")

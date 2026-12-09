@@ -142,13 +142,9 @@ describe('conversation compaction prompt', () => {
     const { COMPACT_SYSTEM_PROMPT } = await import('../../server/conversation-compaction.mjs')
     const logger = await import('../../server/ai-http-logger.mjs')
 
-    // The prompt must be English so it does not fight the model when the chat
-    // itself is in another language; only the *output* language follows the
-    // conversation.
     expect(COMPACT_SYSTEM_PROMPT).toContain('conversation compactor')
     expect(COMPACT_SYSTEM_PROMPT).not.toMatch(/[\u4e00-\u9fff]/)
     expect(COMPACT_SYSTEM_PROMPT).toContain('# Compact Conversation Summary')
-    // Still asks the model to answer in the conversation's language.
     expect(COMPACT_SYSTEM_PROMPT).toContain('same language as the majority of the original conversation')
 
     await (await import('../../server/conversation-compaction.mjs')).compactConversation({
@@ -177,8 +173,6 @@ describe('conversation compaction prompt', () => {
 
     const [, llmContext] = logger.streamSimpleWithAiHttpLogging.mock.calls.at(-1)
     const prompt = llmContext.messages[0].content
-    // The 40k-char body exceeds the old 10k per-message cap and the old
-    // 160k transcript cap is high enough to matter too — neither may cut it.
     expect(prompt).toContain(longBody)
     expect(prompt).not.toContain('[truncated')
   })
@@ -199,7 +193,6 @@ describe('conversation compaction prompt', () => {
 
     const [, llmContext] = logger.streamSimpleWithAiHttpLogging.mock.calls.at(-1)
     const prompt = llmContext.messages[0].content
-    // 5000 chars exceeded the old 2000-char argument cap.
     expect(prompt).toContain('B'.repeat(5000))
     expect(prompt).not.toContain('[truncated')
   })
@@ -209,8 +202,6 @@ describe('conversation compaction prompt', () => {
 
     await (await import('../../server/conversation-compaction.mjs')).compactConversation({
       messages: [
-        // Bare key (no `key =` prefix, which would be collapsed into
-        // `key=[REDACTED]` by the assignment rule instead).
         textMessage('user', `use sk-abcdefghijklmnopqrstuvwxyz012345 then ${'C'.repeat(20_000)}`),
         textMessage('assistant', 'ok'),
         textMessage('user', 'next'),
@@ -223,7 +214,6 @@ describe('conversation compaction prompt', () => {
     const prompt = llmContext.messages[0].content
     expect(prompt).not.toContain('sk-abcdefghijklmnopqrstuvwxyz012345')
     expect(prompt).toContain('sk-[REDACTED]')
-    // Redaction is a targeted replace, not a length cap.
     expect(prompt).toContain('C'.repeat(20_000))
   })
 
@@ -242,8 +232,6 @@ describe('conversation compaction prompt', () => {
 
     const [, llmContext] = logger.streamSimpleWithAiHttpLogging.mock.calls.at(-1)
     const prompt = llmContext.messages[0].content
-    // The assignment rule wins over the provider-prefix rule; either way the
-    // secret itself must be gone.
     expect(prompt).not.toContain('abcdefghijklmnopqrstuvwxyz012345')
     expect(prompt).toContain('[REDACTED]')
   })

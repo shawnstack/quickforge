@@ -1,8 +1,3 @@
-// agent-manager 模块拆分（god-module-decomposition ⑤）后台命令通知投递：
-// 后台命令退出通知（onBackgroundCommandExit）转换为 toolResult 落定、
-// background_commands 事件、task-notification 跟进消息与 followUp/prompt
-// 分流，从 agent-manager.mjs 逐字搬移至此；对外行为与注释语义不变。
-
 import { emitSessionEvent } from './agent-session-events.mjs'
 import { scheduleSessionPersist } from './agent-persistence.mjs'
 import { listBackgroundCommandTasks } from './tools/index.mjs'
@@ -10,11 +5,6 @@ import { activeGoalStatus } from './goal/engine.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { logger } from './utils/logger.mjs'
 
-/**
- * Steering/follow-up bypass runPrompt's goal exclusivity check, so they must
- * reject an active goal themselves: a goal run owns the turn structure and a
- * queued user message would interleave with it (or silently derail the goal).
- */
 const BACKGROUND_COMMAND_NOTICE_PREFIX = '<task-notification>'
 
 function backgroundCommandNoticeMessage(notification) {

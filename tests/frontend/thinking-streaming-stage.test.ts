@@ -110,8 +110,6 @@ class FakeNode {
 
   set innerHTML(value: string) {
     this.attributes['data-inner-html'] = value
-    // 只解析「空 <span class="…"></span>」形态（组/阶段摘要头的 label span）；
-    // chevron span 内含 svg，不解析（本轮断言不依赖）。
     for (const match of value.matchAll(/<span ([^>]*)><\/span>/g)) {
       const classMatch = match[1]?.match(/class="([^"]*)"/)
       this.append(new FakeNode('span', classMatch?.[1] ?? ''))
@@ -349,7 +347,6 @@ function crossAssistantStreamingTurn() {
   const streaming = list.append(el('div', 'qf-assistant-message'))
   Object.assign(streaming, {
     isStreaming: true,
-    // 空白 thinking chunk 不会渲染 thinking block；非空段序号必须仍然从 0 连续绑定。
     message: {
       timestamp: 2,
       content: [
@@ -382,8 +379,6 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
 
     decorateProcessBlocks(turn.panel, [turn.assistant], true)
 
-    // 正向对照：纯思考段（无 tool）不建 stage，思考块直挂组 body 的 step；
-    // 流式回合组默认展开，hint 链路（接管 + 取段 + running 标记）本身是通的。
     const group = groupOf(turn)
     expect(group).toBeTruthy()
     expect(group?.querySelector('.quickforge-process-stage')).toBeNull()
@@ -402,8 +397,6 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
 
     decorateProcessBlocks(turn.panel, [turn.assistant], true)
 
-    // 「工具调用列表默认展开」固化为常量后：stage 恒默认展开，流式思考行留在 stage 内
-    // 也照样可见，因此不再需要把它拎到组 body（旧 detachStreamingThinking 分支已删除）。
     const group = groupOf(turn)
     const stage = stageOf(group)
     expect(stage).toBeTruthy()
@@ -418,13 +411,9 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
     decorateProcessBlocks(turn.panel, [turn.assistant], true)
     const streamingGroup = groupOf(turn)
     expect(streamingGroup).toBeTruthy()
-    // 流式期间：stage 默认展开，思考行在 stage body 内、hint running。
     expect(stageOf(streamingGroup)?.dataset.expanded).toBe('true')
     expect(turn.thinking.block.closest('.quickforge-process-stage-body')).toBe(stageBodyOf(stageOf(streamingGroup)))
 
-    // 流式结束：真实流程是 ProcessGroupReleaseBoundary 在结构提交前释放全部
-    // 折叠组（getSnapshotBeforeUpdate），同一提交内重折叠——思考行随重建留在 stage
-    // 内，stage 仍是默认展开，全程没有开合动作。
     turn.assistant.isStreaming = false
     releaseProcessGroups(turn.panel)
     decorateProcessBlocks(turn.panel, [turn.assistant], false)
@@ -436,21 +425,16 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
     expect(stage).toBeTruthy()
     expect(turn.thinking.block.closest('.quickforge-process-stage-body')).toBe(stageBodyOf(stage))
     expect(stage?.dataset.expanded).toBe('true')
-    // 流式结束后 hint 淡出（running=false），保持既有尾行提示语义。
     expect(hintOf(turn.thinking.header)?.getAttribute('running')).toBe('false')
   })
 
   it('keeps the stage expanded across tool rounds (no expand/collapse loop)', () => {
-    // 第一轮：思考行 + 工具行（工具行到达时该轮思考已结束，message_end 后 bridge isStreaming=false）。
     const turn = streamingThinkingTurn('第一轮思考…', { withTool: true })
     decorateProcessBlocks(turn.panel, [turn.assistant], true)
     const firstGroup = groupOf(turn)
     const firstStage = stageOf(firstGroup)
     expect(firstStage?.dataset.expanded).toBe('true')
 
-    // 第二轮：同一回合追加一条新的流式 assistant（含新的流式思考行）——历史 bug 的触发帧，
-    // 旧实现会在此把「含流式思考」的 stage 强制展开、工具调用结束又收起，逐轮往复。
-    // 现在 stage 恒定默认展开，不存在往复。
     turn.assistant.isStreaming = false
     const secondAssistant = turn.list.append(el('div', 'qf-assistant-message'))
     Object.assign(secondAssistant, {
@@ -468,15 +452,12 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
     expect(rebuiltGroup).toBeTruthy()
     expect(rebuiltGroup).not.toBe(firstGroup)
     const streamingStage = stageOf(rebuiltGroup)
-    // stage 保持展开；第二轮流式思考行也在 stage 内（重建后同类段归入同一 stage）。
     expect(streamingStage?.dataset.expanded).toBe('true')
     expect(secondThinking.block.closest('.quickforge-process-group')).toBe(rebuiltGroup)
     expect(hintOf(secondThinking.header)?.getAttribute('running')).toBe('true')
     expect(hintOf(secondThinking.header)?.getAttribute('text')).toBe('第二轮思考…')
-    // 第一轮（已结束）的思考行同样在 stage 里。
     expect(turn.thinking.block.closest('.quickforge-process-stage-body')).toBe(stageBodyOf(streamingStage))
 
-    // 第二轮结束（message_end + 该轮工具行出现）：stage 依旧展开，思考行仍在 stage 内。
     secondAssistant.isStreaming = false
     secondContent.append(toolRow('cmd-2'))
     releaseProcessGroups(turn.panel)
@@ -495,22 +476,17 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
     expect(group).toBeTruthy()
     expect(turn.historicalThinking.block.closest('.qf-assistant-message')).toBe(turn.historical)
     expect(turn.historicalThinking.block.closest('.quickforge-process-group')).toBe(group)
-    // The moved nodes physically live under the historical anchor assistant; source
-    // ownership is asserted through hint/stage behavior, not by the post-move DOM host.
     expect(hintOf(turn.historicalThinking.header)?.getAttribute('text') ?? '').toBe('')
     expect(hintOf(turn.historicalThinking.header)?.getAttribute('running')).toBe('false')
-    // 同一条流式消息里前一段思考已经结束：右侧提示只留在仍是 content 末块的那一段。
     expect(hintOf(turn.firstStreamingThinking.header)?.getAttribute('text') ?? '').toBe('')
     expect(hintOf(turn.firstStreamingThinking.header)?.getAttribute('running')).toBe('false')
     expect(hintOf(turn.secondStreamingThinking.header)?.getAttribute('text')).toBe('第二段')
-    // 内层 stage 默认展开（固化常量），本段含工具行 → 建 stage 且展开。
     expect(stageOf(group)?.dataset.expanded).toBe('true')
 
     const stage = stageOf(group)
     const stageSummary = stage?.querySelector(':scope > .quickforge-process-stage-summary') as
       (FakeNode & { onclick?: (event: { preventDefault(): void; stopPropagation(): void }) => void }) | null
     stageSummary?.onclick?.({ preventDefault() {}, stopPropagation() {} })
-    // 用户手动收起 = saved state（按回合记忆），优先于默认展开。
     expect(stage?.dataset.expanded).toBe('false')
 
     const nextNow = Date.now() + 1000
@@ -528,9 +504,6 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
     expect(stage?.dataset.expanded).toBe('false')
     nowSpy.mockRestore()
 
-    // 真实消息结构变化由 ProcessGroupReleaseBoundary 先释放旧组，再由 React 在
-    // 来源 assistant 容器末尾追加新的 thinking；重建时不能把它当成宿主
-    // assistant 的序号。
     releaseProcessGroups(turn.panel)
     const thirdStreamingThinking = thinkingRow()
     turn.streamingContent.append(thirdStreamingThinking.block)
@@ -540,7 +513,6 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
     expect(rebuiltDuringStreaming).toBeTruthy()
     expect(rebuiltDuringStreaming).not.toBe(group)
     expect(hintOf(thirdStreamingThinking.header)?.getAttribute('text')).toBe('第三段')
-    // 手动收起的 saved state 在重建后仍优先（同一 stage key），不被默认展开翻回。
     expect(stageOf(rebuiltDuringStreaming)?.dataset.expanded).toBe('false')
 
     turn.streaming.isStreaming = false
@@ -557,22 +529,18 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
   })
 
   it('keeps a stage the user manually collapsed collapsed while streaming continues', () => {
-    // stage 初始默认展开；用户手动收起后 saved state 优先，流式继续不再弹开。
     const turn = streamingThinkingTurn('先思考一下…', { withTool: true })
     decorateProcessBlocks(turn.panel, [turn.assistant], true)
     const stage = stageOf(groupOf(turn))
     expect(stage?.dataset.expanded).toBe('true')
 
-    // 用户手动收起（点击阶段摘要头）：saved state 优先于默认展开值。
     const stageSummary = stage?.querySelector(':scope > .quickforge-process-stage-summary') as
       (FakeNode & { onclick?: (event: { preventDefault(): void; stopPropagation(): void }) => void }) | null
     stageSummary?.onclick?.({ preventDefault() {}, stopPropagation() {} })
     expect(stage?.dataset.expanded).toBe('false')
 
-    // 流式继续（同一结构，update 快路径）：stage 保持用户收起，不被默认展开翻回。
     decorateProcessBlocks(turn.panel, [turn.assistant], true)
     expect(stage?.dataset.expanded).toBe('false')
-    // hint 链路不依赖 stage 开合：流式中仍 running。
     expect(hintOf(turn.thinking.header)?.getAttribute('running')).toBe('true')
   })
 
@@ -591,12 +559,8 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
 
     stageSummary?.onclick?.({ preventDefault() {}, stopPropagation() {} })
 
-    // 手动开合 stage = 阅读意图：READING_INTENT_EVENT 必须从摘要头冒泡出去，
-    // 由 scroll-sync 解除贴底跟随——否则展开内容在下一帧就被跟随滚动拉出
-    // 视口（「展开后滚动跳/重新展开感」的滚动侧根因）。
     expect(captured.map((event) => (event as CustomEvent).type)).toEqual(['quickforge:reading-intent'])
     expect((captured[0] as CustomEvent).bubbles).toBe(true)
-    // 事件不应替代开关语义：展开状态照常翻转。
     expect(stage?.dataset.expanded).toBe('false')
   })
 
@@ -614,7 +578,6 @@ describe('thinking streaming stage visibility (full decorateProcessBlocks path)'
       }) | null
     if (summary) summary.dispatchEvent = (event: Event) => { captured.push(event); return true }
 
-    // 流式期间 group 摘要走 pointerdown 切换（shouldToggleProcessSummary）。
     summary?.onpointerdown?.({ button: 0, isPrimary: true, stopPropagation() {} })
 
     expect(captured.map((event) => (event as CustomEvent).type)).toEqual(['quickforge:reading-intent'])

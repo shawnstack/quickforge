@@ -8,30 +8,9 @@ import { applySqliteMigrations, inspectSqliteMigrationState, SQLITE_MIGRATIONS }
 
 export const SQLITE_BUSY_TIMEOUT_MS = 5_000
 export const SQLITE_JOURNAL_MODE = 'wal'
-// 1 = NORMAL（2026-08-26 用户决策切回，历史与权衡见
-// docs/architecture/sqlite-storage-foundation.zh-CN.md §3.1 修订记录）。
 export const SQLITE_SYNCHRONOUS = 1
 const SQLITE_SYNCHRONOUS_NAMES = { 0: 'off', 1: 'normal', 2: 'full', 3: 'extra' }
 
-// Startup quick_check tax optimization. All four storage domains share one
-// quickforge.sqlite3 file, and `PRAGMA quick_check` scans the whole file, so
-// four per-domain startup checks used to pay the full-scan cost four times
-// (~30s on a 3GB production library). One gated scan per database per process
-// (sharedQuickCheckCache) plus a cross-restart marker file reduce it to at
-// most one real scan per database per 7 days.
-//
-// Safety argument: WAL frame checksums make every committed transaction
-// atomic under any crash mode — recovery either replays or rolls back whole
-// transactions and the database file never tears, including with
-// synchronous=NORMAL. NORMAL gives up only the per-COMMIT fsync: after an OS
-// crash / power loss, commits since the last WAL checkpoint may roll back
-// (bounded by the checkpoint interval); an application crash loses nothing.
-// quick_check therefore only guards against bit-rot / filesystem-level
-// corruption, which evolves on disk timescales, not per startup; the 7-day
-// cadence plus the manual force entry points (maintenance
-// verify-session-integrity endpoint, QUICKFORGE_SQLITE_QUICK_CHECK=force)
-// keep the blind window bounded. When quick_check is skipped, all other
-// SQL-level count/join checks still run.
 export const SQLITE_QUICK_CHECK_MARKER_FILENAME = 'quickforge-quick-check.marker.json'
 export const SQLITE_QUICK_CHECK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -92,26 +71,9 @@ function verifyPragmas(database) {
 
 function configurePragmas(database) {
   database.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`)
-  // Session-domain deletes reclaim disk pages through incremental_vacuum (see
-  // the session-state repository), which requires auto_vacuum = INCREMENTAL.
-  // The flag only takes effect on a freshly created (empty) database; an
-  // existing library keeps its current layout until a full VACUUM rebuilds
-  // it, so applying it here is best-effort for old databases. PRAGMA cannot
-  // run inside a transaction — this executes before applySqliteMigrations
-  // opens its BEGIN IMMEDIATE — and it must come AFTER busy_timeout: during
-  // a multi-process first initialization another worker can already hold the
-  // fresh database inside its migration transaction, and without the busy
-  // timeout this pragma would fail immediately with SQLITE_BUSY.
   database.exec('PRAGMA auto_vacuum = INCREMENTAL')
   database.exec('PRAGMA foreign_keys = ON')
   database.exec('PRAGMA journal_mode = WAL')
-  // NORMAL (2026-08-26, user decision superseding the earlier FULL ruling in
-  // docs/architecture/sqlite-storage-foundation.zh-CN.md §3.1): after the
-  // persist hot path moved to single-pass encoding + chunked yields, the
-  // per-COMMIT fsync (and its latency spikes on AV-scanned / HDD / network
-  // volumes) is the dominant remaining event-loop stall on large persists.
-  // Accepted trade-off: OS crash / power loss may roll back commits since
-  // the last WAL checkpoint; application crashes stay safe.
   database.exec(`PRAGMA synchronous = ${SQLITE_SYNCHRONOUS}`)
   return verifyPragmas(database)
 }
@@ -244,8 +206,6 @@ function publicHealth(state, { quickCheck = false } = {}) {
   const migration = inspectSqliteMigrationState(state.database, { migrations: state.migrations })
   let quickCheckResult = null
   if (quickCheck) {
-    // Shared gate: process-level dedupe + marker-based cadence; throws on
-    // failure exactly like the previous inline PRAGMA quick_check did.
     runSharedSqliteQuickCheck(state.database, { databasePath: state.databasePath })
     quickCheckResult = ['ok']
   }
@@ -343,11 +303,6 @@ export function initializeSqliteStorage({ dataDir, databasePath, migrations = SQ
       await mkdir(path.dirname(resolvedPath), { recursive: true })
       database = new DatabaseSync(resolvedPath)
       const pragmas = configurePragmas(database)
-      // Legacy layouts (retired v1..v18 chain) are upgraded in place. Take a
-      // consistent pre-upgrade snapshot first: VACUUM INTO cannot run on a
-      // half-migrated database later, and without it an upgrade failure would
-      // leave the operator with no copy of the original file. Inconsistent
-      // metadata fails here before the backup is written.
       const startingState = inspectSqliteMigrationState(database, { migrations })
       let preUpgradeBackupPath = null
       if (startingState.legacy) {
@@ -360,10 +315,6 @@ export function initializeSqliteStorage({ dataDir, databasePath, migrations = SQ
       }
       const migration = applySqliteMigrations(database, { migrations })
       if (preUpgradeBackupPath) {
-        // Dropping compat-era tables leaves free pages and the pre-upgrade
-        // pragma cannot switch auto_vacuum on an existing file. One VACUUM
-        // applies INCREMENTAL and reclaims both; failure only loses the
-        // compaction (the database is already upgraded and consistent).
         try {
           database.exec('VACUUM')
         } catch (error) {
@@ -419,9 +370,6 @@ export function getSqliteDatabasePath() {
   return openState.databasePath
 }
 
-// Let auxiliary storage surfaces (the heavy-op worker thread) participate in
-// close/reopen cycles without a circular import: closeSqliteStorage awaits
-// every registered hook before closing the main connection.
 const storageCloseHooks = new Set()
 
 export function registerSqliteStorageCloseHook(hook) {
@@ -431,8 +379,6 @@ export function registerSqliteStorageCloseHook(hook) {
 }
 
 async function runStorageCloseHooks() {
-  // Hooks stay registered across close/reopen cycles: module-scoped surfaces
-  // (the heavy-op worker) must participate in every close, not just the first.
   for (const hook of [...storageCloseHooks]) {
     try {
       await hook()

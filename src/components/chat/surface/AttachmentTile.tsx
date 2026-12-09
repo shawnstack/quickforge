@@ -5,11 +5,6 @@ import type { Attachment } from './ChatTypes'
 import { openAttachmentOverlay } from './AttachmentOverlay'
 import { getAttachmentThumbnail } from './attachment-client'
 
-/**
- * Compact attachment preview (image thumbnail or document icon) with an
- * optional delete button; clicking opens the full-screen attachment overlay.
- */
-
 type AttachmentTileProps = {
   attachment: Attachment
   showDelete?: boolean
@@ -30,8 +25,6 @@ export function AttachmentTile({ attachment, showDelete = false, onDelete }: Att
   const [loadedThumbnail, setLoadedThumbnail] = useState<{ key: string; url: string } | null>(null)
 
   useEffect(() => {
-    // Older image messages arrive without an inline thumbnail; render one from
-    // the stored bytes instead of keeping the multi-MB base64 in message state.
     if (inlinePreview || !isImage || !attachment.assetUrl) return
     const key = attachment.assetUrl
     let cancelled = false

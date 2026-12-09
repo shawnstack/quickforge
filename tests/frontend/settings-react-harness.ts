@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
 
-// Node-only callback harness: preserve state/refs across renders, run effects explicitly.
 export const harness = {
   states: [] as unknown[], refs: [] as { current: unknown }[], cursor: 0, refCursor: 0,
   effects: [] as (() => void | (() => void))[],
@@ -33,7 +32,6 @@ type KeyEvent = {
   preventDefault: () => void
   stopPropagation?: () => void
 }
-// The tests locate a matching control before accessing its callback contract.
 export type TestNode = ReactElement<{
   children?: unknown
   className?: string

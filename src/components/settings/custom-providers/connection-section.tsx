@@ -15,11 +15,8 @@ export type ConnectionSectionProps = {
   provider: CustomProvider
   isDraft: boolean
   keyConfigured: boolean
-  /** 读取已保存的密钥明文，供「查看 API Key」按需回显（未配置/草稿返回空串）。 */
   onRevealKey: () => Promise<string>
-  /** 保存连接层（名称/地址/协议/请求头 + 输入的密钥）。返回是否成功。 */
   onSaveConnection: (draft: ConnectionDraft, apiKey: string) => boolean | Promise<boolean>
-  /** 清除已存密钥（空值 = 清除），立即生效、不依赖连接保存。返回是否成功。 */
   onSaveKey: (value: string) => boolean | Promise<boolean>
 }
 
@@ -40,12 +37,10 @@ export function ConnectionSection(props: ConnectionSectionProps) {
   const [keyValue, setKeyValue] = useState('')
   const [keyVisible, setKeyVisible] = useState(false)
   const [revealing, setRevealing] = useState(false)
-  // 回显的已存密钥不算「用户改动」：不参与脏状态，也不随连接保存回写。
   const [keyFromStore, setKeyFromStore] = useState(false)
   const [saving, setSaving] = useState(false)
   const [headersOpen, setHeadersOpen] = useState(baseline.headerRows.length > 0 || baseline.protocol === 'anthropic-messages')
 
-  // 输入了新密钥才算连接层脏状态（随「保存连接」一起落库；留空则保留现有密钥）
   const dirty = !sameDraft(draft, baseline) || (!keyFromStore && keyValue.trim() !== '')
 
   const update = (patch: Partial<ConnectionDraft>) => setDraft((current) => ({ ...current, ...patch }))
@@ -77,7 +72,6 @@ export function ConnectionSection(props: ConnectionSectionProps) {
   const saveConnection = async () => {
     setSaving(true)
     try {
-      // 回显的已存密钥原样回写等价于「留空保留现有密钥」，避免把它当成用户输入重复提交。
       const ok = await onSaveConnection(draft, keyFromStore ? '' : keyValue)
       if (ok) {
         setBaseline(draft)

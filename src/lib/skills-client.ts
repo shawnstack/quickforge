@@ -1,10 +1,5 @@
 import type { ProjectInfo, SkillSummary, SkillsScope } from '@/lib/types'
 
-/**
- * Skills 域的 HTTP 客户端：集中 /api/skills 系列的请求构造、JSON 解析与错误处理。
- * 乐观更新与回滚的编排见 `src/hooks/use-skills-manager.ts`，这里只做纯请求。
- */
-
 export type SkillsPayload = {
   skills: SkillSummary[]
   selectedSkills: string[]

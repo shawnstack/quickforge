@@ -1,17 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getSqliteStorage } from './database.mjs'
 
-// Storage v2 session index query layer. The dedicated `session_index`
-// projection table is retired (renamed away by migration v11): the
-// authoritative `sessions` table carries the promoted list columns
-// (created_at, message_count, archived_at, pinned_at, meta_json) and this
-// repository is now a read-only LIMIT/OFFSET query facade over it. There is
-// nothing to sync, shadow or rebuild — the store and the index are the same
-// rows.
-
-// Sorting by lastModified stays metadata-driven: sessions.updated_at is the
-// wall-clock write time, while the list UI (and the retired index) order by
-// metadata.lastModified, which sessions may legitimately backdate.
 const LAST_MODIFIED_EXPR = "json_extract(meta_json, '$.lastModified')"
 
 const SELECT_COLUMNS = `
@@ -66,9 +55,6 @@ function buildQuery(options, { page = true } = {}) {
   if (query.pinnedExclude) where.push('pinned_at IS NULL')
 
   const column = SORT_COLUMNS[query.sort]
-  // Pinned-first ordering (metadata pinnedAt promoted to the pinned_at
-  // column): DESC on `pinned_at IS NOT NULL` matches the retired index's
-  // is_pinned DESC, and DESC on pinned_at itself keeps NULLs last.
   const order = query.sort === 'pinnedAt'
     ? `${column} ${query.direction.toUpperCase()}`
     : `(pinned_at IS NOT NULL) DESC, pinned_at DESC, ${column} ${query.direction.toUpperCase()}`

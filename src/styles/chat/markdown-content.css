@@ -1,5 +1,3 @@
-/* Subagent 运行详情 Tab 的过程消息不经 decorateMessages 的 quickforge-* 类装饰，
-   这里显式应用与主对话一致的消息字体配置，避免与主对话字号不一致。 */
 .quickforge-subagent-trace .qf-markdown-block {
   font-size: var(--quickforge-message-font-size, 14px);
   overflow-wrap: anywhere;
@@ -10,7 +8,6 @@
 }
 
 .quickforge-file-path-link {
-  /* 图标 + basename 并排（icon 为 0.875rem 的 img，flex-shrink 防挤压） */
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -18,7 +15,6 @@
   border: 0;
   padding: 0;
   background: transparent;
-  /* Tailwind v4 blue-600 */
   --quickforge-file-path-link-color: oklch(0.546 0.245 262.881);
   color: var(--quickforge-file-path-link-color);
   font: inherit;
@@ -35,7 +31,6 @@
 }
 
 html.dark .quickforge-file-path-link {
-  /* Tailwind v4 blue-400 */
   --quickforge-file-path-link-color: oklch(0.707 0.165 254.624);
 }
 

@@ -48,7 +48,6 @@ vi.mock('../../src/stores/project-store', () => ({
   useProjectStore: (selector: (value: unknown) => unknown) => selector({ ...harness.state, ...harness.setters }),
 }))
 
-// 这个 hook 只用到 useCallback / useRef；直接调用它比搭一套渲染环境更接近真实调用点。
 vi.mock('react', () => ({
   useCallback: (callback: unknown) => callback,
   useRef: (initial: unknown) => ({ current: initial }),
@@ -104,7 +103,6 @@ describe('useProject switch ordering', () => {
     expect(harness.state.activeProject?.id).toBe('beta')
     expect(harness.state.projects.map((entry) => entry.id)).toEqual(['beta'])
     expect(harness.state.expandedProjectIds).toEqual(new Set(['beta']))
-    // 返回值是「这条会话自己的 project」，不是「当前项目」，晚到的调用也照样拿到自己的。
     expect(firstProject.id).toBe('alpha')
     expect(secondProject.id).toBe('beta')
   })

@@ -15,28 +15,16 @@ import {
 } from './note-store.mjs'
 import { openPathInFileManager } from './utils/platform.mjs'
 
-// Working memory (beta): a folder of small Markdown notes shared by every chat
-// and project. The AI reads and writes it through the `*_memory_note` tools (the
-// folder lives outside the workspace sandbox), so this module owns the settings,
-// the note-writing prompt injected into the system prompt, the folder path, and
-// the thin wrapper over the shared note-store operations.
-
 export const NOTES_SETTINGS_KEY = 'notes-settings'
 export const WORKING_MEMORY_DIR_NAME = 'notes'
 export const WORKING_MEMORY_DISPLAY_PATH = '~/.quickforge/memory/notes'
 export const MAX_WORKING_MEMORY_PROMPT_CHARS = 4000
 
-// Deliberately a plain-language rewrite of COMPACT_SYSTEM_PROMPT: same intent
-// (keep what later work needs) but shorter, colloquial, and written for a
-// single note per topic instead of one big rolling summary. Kept to a couple
-// of principles on purpose — a long checklist of rules makes notes read like a
-// filled-in form instead of something a colleague would actually reread.
 export const DEFAULT_WORKING_MEMORY_PROMPT = `Write it the way you would explain it to a colleague later: plain words, short lines, no jargon.
 
 One note per topic, not one big catch-all. The first line is the summary and also the file name, so rename the file when that summary changes. Keep notes current — rewrite what is out of date, and fold notes that say the same thing into one instead of piling new ones on top.`
 
 export const DEFAULT_WORKING_MEMORY_SETTINGS = {
-  // Beta feature: off until the user turns it on.
   enabled: false,
   prompt: DEFAULT_WORKING_MEMORY_PROMPT,
 }
@@ -102,8 +90,6 @@ export async function saveWorkingMemorySettings(patch = {}, options = {}) {
   const current = options.settings || await readWorkingMemorySettings()
   const next = normalizeWorkingMemorySettings({
     enabled: patch.enabled === undefined ? current.enabled : patch.enabled === true,
-    // `prompt` is not exposed in Settings; it stays writable through
-    // `settings.json` as an engineer-only escape hatch.
     prompt: patch.prompt === undefined ? current.prompt : patch.prompt,
   })
   if (typeof options.writeSettings === 'function') {

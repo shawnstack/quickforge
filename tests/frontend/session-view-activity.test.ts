@@ -69,7 +69,6 @@ describe('session view activity signal', () => {
     subscribeSessionViewActivity('a', () => { throw new Error('boom') })
     subscribeSessionViewActivity('a', survived)
 
-    // A throwing listener must not abort a session switch mid-flight.
     expect(() => setActiveSessionView('a')).not.toThrow()
     expect(survived).toHaveBeenCalledWith(true)
   })
@@ -99,7 +98,6 @@ describe('hidden view detection', () => {
   })
 
   it('treats a missing element as visible', () => {
-    // A detached/absent container must not silently disable the tail write.
     expect(isInsideHiddenView(null)).toBe(false)
   })
 })

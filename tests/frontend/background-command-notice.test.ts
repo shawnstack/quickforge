@@ -3,7 +3,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 断言对着键名，文案改动不影响契约。
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, string | number>) =>
     params ? `${key}(${Object.entries(params).map(([name, value]) => `${name}=${value}`).join(',')})` : key,
@@ -118,7 +117,6 @@ describe('background command notice projection', () => {
     )
     expect(timedOut?.status).toBe('timed_out')
 
-    // toolResult 被压缩/裁剪掉了：仍要说清「结束了」，不能没有这一行。
     const orphan = backgroundCommandNoticeViewOf(noticeMessage({ status: 'aborted' }))
     expect(orphan?.status).toBe('aborted')
     expect(orphan?.command).toBeUndefined()
@@ -167,7 +165,6 @@ describe('BackgroundCommandNotice row', () => {
     expect(row?.textContent).toContain('npm test')
     expect(row?.textContent).toContain('backgroundTaskExitCode(code=0)')
     expect(row?.textContent).toContain('42s')
-    // 默认收起：正文不占高度。
     expect(row?.querySelector('.quickforge-background-command-notice-body')).toBeNull()
   })
 
@@ -185,8 +182,6 @@ describe('BackgroundCommandNotice row', () => {
   })
 
   it('is a real message row so the decoration pass and process folding keep the turn boundary', () => {
-    // 过程折叠按 `.qf-user-message` 切轮：这一行漏掉该 class，回调之后的 assistant
-    // 输出就会被并进上一轮、折进上一轮的过程组。动作由装饰层按标记提前返回。
     const row = render(noticeMessage())
     expect(row?.className).toContain('qf-user-message')
     expect(row?.getAttribute('data-quickforge-background-command')).toBe('true')
@@ -228,8 +223,6 @@ describe('MessageList renders the background command callback in the stream', ()
     const noticeRow = rows[2]
     expect(noticeRow.getAttribute('data-quickforge-background-command')).toBe('true')
 
-    // 它和普通消息行一样拿绝对下标（装饰层与滚动锚点都按这个下标配对它）；
-    // 它之后的 assistant 行不会被挤掉，也不会拿到别人的下标。
     expect(noticeRow.className).toContain('qf-user-message')
     expect(noticeRow.dataset.messageIndex).toBe('2')
     expect(rows[0].dataset.messageIndex).toBe('0')
@@ -250,7 +243,6 @@ describe('MessageList renders the background command callback in the stream', ()
     expect(noticeRow.textContent).toContain('npm run build')
     expect(noticeRow.textContent).toContain('backgroundCommandNoticeCompleted')
     expect(noticeRow.textContent).toContain('1m30s')
-    // toolResult 本身仍然不渲染 standalone 行。
     expect(rows).toHaveLength(3)
   })
 })

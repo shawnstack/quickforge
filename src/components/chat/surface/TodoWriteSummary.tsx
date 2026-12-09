@@ -9,55 +9,12 @@ import {
   type TodoWriteSnapshot,
 } from '../panel-decoration/todo-write-summary'
 
-/**
- * TodoWrite capsule above the composer.
- *
- * Collapsed by default: the capsule is only a progress pill (arc + completed/
- * total). Pointing at it — or focusing it with the keyboard — pops the task list
- * up *above* the pill; leaving collapses it again. The popover carries nothing
- * but the tasks: no heading, no stats line, no per-row status word, no "updated"
- * marker. Status is told by the glyph, the colour and the weight, and the status
- * word survives only as screen-reader text.
- *
- * The DOM is intentionally flat (`section > trigger > [pill, popover]`) so the
- * popover is a *descendant* of the pointer target: the pointer can travel from
- * the pill into the card without leaving the subtree, which is what removes the
- * classic "popover closes while I move towards it" flicker. The gap itself
- * belongs to the popover box (`padding-bottom`), so it is part of the hit area.
- *
- * Open/closed is React state, not CSS `:hover`, so `aria-expanded` can never
- * disagree with what is on screen:
- * - `hovered` / `focused` open it for mouse and keyboard;
- * - `pinned` is the click latch, the only way in on touch (no hover) and the
- *   thing Escape clears;
- * - a cleanly finished round leaves the composer once the agent is idle
- *   (`retiredKey`), after one exit fade so the dock does not jump;
- * - an explicit empty snapshot / rollback resets everything.
- *
- * The snapshot itself arrives pre-resolved (`{snapshot, key} | null`): the
- * surface derives it once per agent snapshot and caches it by message-array
- * identity. Scanning the message list backwards here — which this component used
- * to do inside `useMemo` — made every composer re-render an O(messages) walk.
- */
-
 const RING_CIRCUMFERENCE = 2 * Math.PI * 9
-/** Matches `--quickforge-dur-exit`: the leave transition, then unmount. */
 const RETIRE_DURATION_MS = 140
-/**
- * Leave grace before the popover collapses. The popover is a descendant of the
- * pointer target, so this is not needed for gap crossing — it only absorbs a
- * pointer that clips the edge for a frame (and keeps a diagonal path calm).
- */
 const HOVER_CLOSE_DELAY_MS = 120
 
 export type TodoWriteSummaryProps = {
   snapshot: { snapshot: TodoWriteSnapshot; key: string } | null
-  /**
-   * The agent is not streaming right now. This is the retirement trigger, and it
-   * is a *state* predicate rather than a one-shot `agent_end`: a finished list
-   * must stay hidden after a reload, a session switch or a resume too, and those
-   * never deliver an `agent_end`.
-   */
   idle: boolean
 }
 
@@ -75,33 +32,13 @@ export function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
   const snapshotKey = latest?.key ?? ''
   const popoverId = `quickforge-todo-popover-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
-  // Collapsed is the resting state: a new snapshot does not re-expand anything,
-  // because the list no longer lives in the composer at all.
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [pinned, setPinned] = useState(false)
   const closeTimerRef = useRef<number | null>(null)
-  // Set while a pointer press is in flight. A mouse click on the pill also
-  // focuses it; without this the popover would latch itself open on a plain
-  // click (`focused` stays true after the pointer leaves) instead of closing
-  // again. Only keyboard focus opens the popover.
   const pointerDownRef = useRef(false)
-  // The snapshot key whose capsule has already left. Keying the retirement (and
-  // not a bare boolean) is what makes a new round come back for free: a new
-  // snapshot has a new key, so it is never "retired" on arrival.
   const [retiredKey, setRetiredKey] = useState<string | null>(null)
-  // The snapshot key whose exit countdown is already running. Retirement is
-  // latched per key: once a finished list has been seen while idle, the exit
-  // runs to completion even if another round starts inside the exit window.
-  // Without the latch, `idle` flipping back to false cancelled the timer and
-  // re-armed the capsule at full opacity — with back-to-back rounds (goal
-  // continuation, queued messages, background task notifications) the agent can
-  // go idle for less than one exit transition, so a fully completed list could
-  // live above the composer forever.
   const [retiringKey, setRetiringKey] = useState<string | null>(null)
-  // The snapshot key the open flags currently belong to. A cleared snapshot (or a
-  // rollback) has to drop them, otherwise the next round would inherit a latched
-  // open popover from a list that no longer exists.
   const [trackedOpenKey, setTrackedOpenKey] = useState('')
 
   const clearCloseTimer = () => {
@@ -110,13 +47,8 @@ export function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
     closeTimerRef.current = null
   }
 
-  // A pending collapse must not survive unmount.
   useEffect(() => clearCloseTimer, [])
 
-  // A cleared / reset snapshot drops every open flag: nothing is left to show, and
-  // the next round must not inherit a latched-open popover. Adjusted during render
-  // (React's "derive from props" path) rather than in an effect, so no cascading
-  // render pass is needed and the component never commits a stale open state.
   if (snapshotKey === '' && trackedOpenKey !== '') {
     setTrackedOpenKey('')
     setPinned(false)
@@ -155,20 +87,8 @@ export function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
     setPinned((value) => !value)
   }
 
-  // Finished list + idle agent ⇒ leave the composer. `fading` is derived, not
-  // stored: the exit attribute is on from the first commit, the CSS exit
-  // transition runs against the previously rendered opacity, and the effect only
-  // schedules the unmount once that transition is over.
-  //
-  // `shouldRetire` alone is not enough to drive the exit: it is a *live*
-  // predicate, so the instant another round starts it goes false and the capsule
-  // re-arms at full opacity. The latch below makes the first observation of
-  // "idle + all completed" for a snapshot irreversible.
   const shouldRetire = shouldRetireTodoSummary({ todos, idle })
   if (shouldRetire && snapshotKey !== '' && retiringKey !== snapshotKey) {
-    // Adjust state during render (React's documented "derive from props" path):
-    // the latch must be armed in the render that observed it, so the very first
-    // commit already carries `data-fading`.
     setRetiringKey(snapshotKey)
   }
   const retired = snapshotKey !== '' && retiredKey === snapshotKey
@@ -203,8 +123,6 @@ export function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
       <div
         className="quickforge-todo-summary-trigger"
         onPointerOver={(event) => {
-          // Touch taps also emit pointerover but never a matching pointerout, so
-          // they go through the click latch instead.
           if (event.pointerType === 'touch') return
           clearCloseTimer()
           setHovered(true)
@@ -225,9 +143,6 @@ export function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
           pointerDownRef.current = false
         }}
         onFocus={() => {
-          // Clicking the pill focuses it too. Only keyboard focus opens the
-          // popover, otherwise a click would latch it open and the popover would
-          // stay after the pointer left (hover is the pointer's own signal).
           if (pointerDownRef.current) return
           clearCloseTimer()
           setFocused(true)

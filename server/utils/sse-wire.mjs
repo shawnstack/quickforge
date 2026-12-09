@@ -10,8 +10,6 @@
  */
 export function toSseWireEvent(event) {
   if (event?.type !== 'message_update') return event
-  // Keep the rest of the event payload (ids, versions, diagnostics) intact;
-  // only the duplicated accumulated body is transport noise.
   const { assistantMessageEvent: _assistantMessageEvent, ...wire } = event
   return wire
 }

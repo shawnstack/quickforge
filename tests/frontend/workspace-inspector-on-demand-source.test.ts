@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-// Inspector 已拆分为 shell + 专用 hook/子组件：源码契约断言跟随实现迁移到对应文件。
 const source = readFileSync(new URL('../../src/components/workspace/WorkspaceInspector.tsx', import.meta.url), 'utf8')
 const treeHook = readFileSync(new URL('../../src/components/workspace/useWorkspaceTree.ts', import.meta.url), 'utf8')
 const readerHook = readFileSync(new URL('../../src/components/workspace/useWorkspaceReader.ts', import.meta.url), 'utf8')

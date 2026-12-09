@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-
 import { applyAppLanguage, applyAppLanguageFromSnapshot, getAppLanguage, getDateLocale, initializeAppLanguage, t } from '../../src/lib/i18n'
 import type { AppStorage } from '../../src/storage'
 
@@ -28,8 +27,6 @@ describe('local language lifecycle', () => {
 
     applyAppLanguageFromSnapshot('zh')
     expect(getAppLanguage()).toBe('zh')
-    // 快照预应用只本地生效：不整页 reload（写库由 initializeAppLanguage 的
-    // 校准路径负责，本函数不接触 storage）。
     expect(reload).not.toHaveBeenCalled()
   })
 

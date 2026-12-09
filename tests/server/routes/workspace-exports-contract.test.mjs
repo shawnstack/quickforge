@@ -25,7 +25,6 @@ describe('workspace route facade compatibility', () => {
     expect(request.signal.aborted).toBe(false)
     res.writableEnded = false
     res.emit('close')
-    // The once-listener has already consumed the completed close.
     expect(request.signal.aborted).toBe(false)
     req.emit('aborted')
     expect(request.signal.aborted).toBe(true)

@@ -18,52 +18,16 @@ import {
   type GoalControlStripView,
 } from '../panel-decoration/goal-control-strip'
 
-/**
- * Goal control strip — one single row above the composer.
- *
- * `icon · state word · objective · 2/3 · [primary icon] · ⋯`
- *
- * The row is deliberately 32px and never re-wraps; keeping the composer stack at
- * this height is the whole point of the strip:
- * - the objective is one truncated line — `title` keeps the full text and the
- *   objective itself is a button into the inspector;
- * - acceptance progress is `2/3` on the same row; the list is in the inspector;
- * - the phase line (round / paused-at / waiting-for-approval) is the read-only
- *   meta line in the 「⋯」 menu and part of the tooltips.
- *
- * Icon / text / color have one job each:
- * the glyph answers "what is this" and is always the product's goal identity icon
- * (`GoalIcon`, neutral gray), the word answers "what is happening now", and color
- * answers "does it need me" through `view.stateTone`.
- *
- * The primary action is icon-only (the label lives in `aria-label` + `title`), so
- * a long localized verb cannot grow the row.
- *
- * The strip owns no goal state: actions post to the server and the streamed goal
- * re-renders it. `src/lib/goal-ui.ts` keeps the pending lock and dirty guard, and
- * `actionTokenRef` keeps a settled request from painting over a newer goal.
- */
-
 type GoalControlStripProps = {
   sessionId: string
   goal: GoalState | null
-  /** Capability gate; false renders nothing (Side Chat / read-only / shared / ACP). */
   enabled: boolean
-  /** Runs the goal action; `runGoalUiAction` locks the row around it. */
   onAction: (action: GoalAction, objective?: string) => Promise<void>
 }
 
 const ACTION_ICON = {
-  // Two bars, not one: a single `M9.5 6v12` at 12px on the filled blue button
-  // reads as an I-beam ("edit / caret"), not as pause. Keep both paths — the
-  // gap (5 units ≈ 2.5px, minus 1.2px of stroke per side) is what makes the pair
-  // legible at this size, so a `rect`-based glyph (lucide `Pause`) or one that
-  // adds an outline (`SquarePause`) collapses into a solid block here.
   pause: <><path d="M9.5 6v12" strokeWidth={2.4} strokeLinecap="round" /><path d="M14.5 6v12" strokeWidth={2.4} strokeLinecap="round" /></>,
   resume: <path d="M8 6.5 17 12l-9 5.5Z" strokeWidth={2.4} strokeLinejoin="round" />,
-  // 「去处理」must not look like 「打开面板」: the open action is a chevron
-  // (`m6 14 6-6 6 6`), so this one carries a trailing bar to read as "jump to the
-  // card down there" and cannot be confused with it at 12px.
   attention: <><path d="M12 16V4" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" /><path d="m6.5 10 5.5-6 5.5 6" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" /><path d="M5 20h14" strokeWidth={2.2} strokeLinecap="round" /></>,
   open: <path d="m6 14 6-6 6 6" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />,
   more: <><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" /></>,
@@ -72,7 +36,6 @@ const ACTION_ICON = {
   close: <><path d="M18 6 6 18" strokeWidth={2} /><path d="m6 6 12 12" strokeWidth={2} /></>,
 } as const
 
-/** At most this many acceptance segments before the row drops the bar for a count. */
 const MAX_CRITERIA_SEGMENTS = 8
 
 function StripIcon({ path, className }: { path: React.ReactNode; className?: string }) {
@@ -141,14 +104,9 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
   const goalId = view?.id ?? ''
   const goalKey = `${sessionId}:${goalId}`
 
-  // Subscribe to the shared goal-ui store (pending/dirty/error) for this
-  // session+goal. The subscription is the only effect: it reports through
-  // `setUi` from the store callback, never synchronously during the effect.
   const [ui, setUi] = useState<GoalControlStripUiState>(
     () => (goalId ? readUi(sessionId, goalId) : { pending: false, dirty: false, error: null }),
   )
-  // Track which key the current `ui` belongs to; a changed key re-reads the
-  // store during render so the row never paints another goal's lock state.
   const [uiKey, setUiKey] = useState(goalKey)
   if (uiKey !== goalKey) {
     setUiKey(goalKey)
@@ -170,12 +128,7 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
   const keepButtonRef = useRef<HTMLButtonElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
   const menuId = useId()
-  /** Action token: a settled request must not paint over a newer goal. */
   const actionTokenRef = useRef(0)
-  // Session/goal the transient modes belong to. A mismatch means the user moved
-  // on, so edit/confirm/menu mode drops during render (the controller reset them
-  // whenever `renderedGoal` changed). The action token is bumped in an effect: a
-  // render must not write refs.
   const [modeKey, setModeKey] = useState(goalKey)
   if (modeKey !== goalKey) {
     setModeKey(goalKey)
@@ -185,12 +138,9 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
     setDraft('')
   }
   useEffect(() => {
-    // Abandon in-flight settlements from the previous goal/session.
     actionTokenRef.current += 1
   }, [goalKey])
 
-  // Focus the input once edit mode paints (the controller deferred exactly one
-  // microtask for the same reason).
   useEffect(() => {
     if (!editing) return
     editInputRef.current?.focus()
@@ -212,7 +162,6 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
     } catch {
       // The shared wrapper records the failure and republishes it.
     }
-    // A settled action for a goal the user has already left must not touch UI.
     if (token !== actionTokenRef.current) return
     setUi(readUi(sessionId, goalId))
   }, [goalId, sessionId, onAction])
@@ -231,7 +180,6 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
     try {
       await runGoalUiAction(sessionId, goalId, 'revise', () => onAction('revise', text))
     } catch {
-      // Stay in edit mode so the user's draft survives a failed revise.
       return
     }
     if (token !== actionTokenRef.current) return
@@ -261,9 +209,6 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
     cancelButtonRef.current?.focus()
   }, [])
 
-  // Escape closes the cancel confirmation (the controller bound this on the
-  // strip root). Edit-mode Escape is handled on the input itself so it does not
-  // fight this handler.
   useEffect(() => {
     if (!cancelConfirmation || editing) return undefined
     const onKeyDown = (event: KeyboardEvent) => {
@@ -276,13 +221,10 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [cancelConfirmation, dismissCancelConfirmation, editing])
 
-  // Focus moves with the confirmation prompt, matching the controller.
   useEffect(() => {
     if (cancelConfirmation) keepButtonRef.current?.focus()
   }, [cancelConfirmation])
 
-  // The 「⋯」 menu is a popover: outside pointerdown or Escape closes it, and the
-  // trigger owns `aria-expanded`. Nothing here reflows the row.
   useEffect(() => {
     if (!menuOpen) return undefined
     const onPointerDown = (event: PointerEvent) => {
@@ -316,9 +258,6 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
   const cancellable = goalCanCancel(view.status)
   const segments = goal.criteria.length > 0 && goal.criteria.length <= MAX_CRITERIA_SEGMENTS
   const progressText = view.criteriaTotal > 0 ? `${view.criteriaPassed}/${view.criteriaTotal}` : ''
-  // The round / duration moved off the row; they stay reachable in the menu and
-  // in the tooltips so nothing is lost, only demoted. `phaseDetail` already spells
-  // the round for most states, so identical parts collapse instead of repeating.
   const roundText = view.roundText ? t('goalPhaseDetailRound', { round: view.roundText }) : ''
   const durationText = view.durationMinutes > 0
     ? t('goalRecordedDurationMinutes', { minutes: view.durationMinutes })
@@ -331,8 +270,6 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
       return
     }
     if (primaryAction === 'none') return
-    // Budget extension is CAS-bound to `{goalId, expectedRevision}`, so it is
-    // confirmed in the inspector instead of being dispatched from the strip.
     if (view.primaryOpensInspector) {
       openSummary('progress')
       return
@@ -368,8 +305,6 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
         type="button"
         className="quickforge-goal-strip-label"
         aria-live="polite"
-        // The precise machine state stays reachable, but the visible word is one
-        // of five (方案 A3). Clicking the word opens the inspector.
         title={`${t(view.statusKey)}${detailLine ? ` · ${detailLine}` : ''}`}
         onClick={() => openSummary('progress')}
       >
@@ -400,8 +335,6 @@ export function GoalControlStrip({ sessionId, goal, enabled, onAction }: GoalCon
         <button
           type="button"
           className="quickforge-goal-strip-objective"
-          // The row shows one line; the tooltip keeps the full objective plus the
-          // phase line the strip no longer prints.
           title={detailLine ? `${view.objective ?? ''}\n${detailLine}` : (view.objective ?? '')}
           onClick={() => openSummary('progress')}
         >

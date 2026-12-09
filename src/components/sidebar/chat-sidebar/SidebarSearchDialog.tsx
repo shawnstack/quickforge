@@ -32,11 +32,8 @@ export function SidebarSearchDialog({
   onSelectResult: (sessionId: string) => void
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
-  // 隔离从**遮罩**起算而不是从卡片起算：遮罩自己就是关闭热区（onMouseDown），
-  // 卡片只是它的子节点——拿卡片当起点会把遮罩里的兄弟连热点一起 inert 掉。
   const overlayRef = useRef<HTMLDivElement>(null)
 
-  // 搜索弹窗是 aria-modal：Tab 只在输入框与结果之间循环，别漏到下面的侧栏。
   useDialogFocusTrap(panelRef)
   useModalIsolation(overlayRef)
 

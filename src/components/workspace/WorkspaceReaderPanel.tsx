@@ -42,7 +42,6 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
   onNavigationVisibleChange: (visible: boolean) => void
   allowExternalOpen?: boolean
   onOpenCurrentFile?: () => void
-  /** 命令日志等非工作区文件的替代标题（面包屑不再按 `/` 拆绝对路径）。 */
   titleLabel?: string
 }) {
   const [copied, setCopied] = useState<'path' | 'content'>()
@@ -425,8 +424,6 @@ export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, 
           onOpenCurrentFile={activeReaderTab.noChanges ? () => { void openFileTabRef.current?.(activeReaderTab.path) } : undefined}
           navigationVisible={navigationVisible}
           onNavigationVisibleChange={onNavigationVisibleChange}
-          // 命令日志在工作区外，「在资源管理器中显示 / 用编辑器打开」这类
-          // 入口走 /api/workspace/open-external（工作区外 403），直接隐藏。
           allowExternalOpen={allowExternalOpen}
           titleLabel={titleLabel}
         />

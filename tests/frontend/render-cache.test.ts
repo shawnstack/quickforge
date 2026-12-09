@@ -34,7 +34,6 @@ describe('content-addressed render cache', () => {
     const cache = new ContentCache<number>(2)
     cache.set(['a'], 1)
     cache.set(['b'], 2)
-    // Touch 'a' so 'b' becomes the LRU entry.
     expect(cache.get(['a'])).toBe(1)
     cache.set(['c'], 3)
 
@@ -51,7 +50,6 @@ describe('content-addressed render cache', () => {
     })).toThrow('compute failed')
     expect(cache.size).toBe(0)
 
-    // The next call retries instead of replaying the failure.
     expect(memoizeContent(cache, ['boom'], () => 7)).toBe(7)
   })
 
@@ -74,7 +72,6 @@ describe('content-addressed render cache', () => {
     expect(computed).toBe(1)
     expect(inflight.size).toBe(0)
 
-    // A later identical lookup is served from the cache, not recomputed.
     expect(await memoizeContentAsync(cache, inflight, ['same'], compute)).toBe('value-1')
     expect(computed).toBe(1)
   })
@@ -93,8 +90,6 @@ describe('content-addressed render cache', () => {
 describe('content cache key safety', () => {
   it('never serves another entry when a digest collides', () => {
     const cache = new ContentCache<string>(8)
-    // Two distinct keys are stored back to back; whichever digest they hash to,
-    // the stored key parts are compared strictly on read.
     cache.set(['left'], 'L')
     cache.set(['right'], 'R')
 

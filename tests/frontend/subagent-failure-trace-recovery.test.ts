@@ -69,7 +69,6 @@ function failedPayload(details: Record<string, unknown>, previousPayload?: Subag
 }
 
 function historicalPayload(lightweight = false): SubagentRunPayload {
-  // 与历史 renderer 相同的共享 builder；轻量选项复用置顶摘要的实际载荷生成路径。
   return buildSubagentRunPayload(args, {
     isError: true,
     content: [{ type: 'text', text: failureText }],
@@ -103,7 +102,6 @@ describe('subagent failure trace recovery diagnostics (current behavior)', () =>
     expect(terminal.toolCalls).toBeUndefined()
     expect(terminal.errorMessage).toBe(failureText)
     expect(terminal.timing).toEqual('quickforgeTiming' in details ? terminalTiming : previous.timing)
-    // 转换只替换终态载荷，没有就地删除 previousPayload 的历史。
     expect(previous.traceMessages).toEqual(messages)
   })
 

@@ -1,10 +1,3 @@
-/**
- * 「它自己醒的」那一行（心跳唤醒）。
- *
- * 契约来自 server/bot-runner.mjs：`details.quickforgeBotHeartbeat`。心跳走的是普通
- * prompt 通道，落库后 role 就是 user——不读这个标记，界面上它就和用户自己说的话
- * 长得一模一样，而那些字用户从来没打过。
- */
 export type BotHeartbeatDetails = {
   version?: number
 }

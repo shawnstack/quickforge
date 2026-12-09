@@ -275,7 +275,6 @@ describe('summarySession', () => {
     expect(compactedSession.agent.state.messages).toBe(compactedMessages)
     expect(persistSession).toHaveBeenCalledWith(compactedSession)
 
-    // 源会话状态在 fork 后恢复
     expect(session.status).toBe('running')
     expect(session.startedAt).toBe('2024-01-01T00:00:00.000Z')
     expect(session.finishedAt).toBe('2024-01-01T00:01:00.000Z')
@@ -338,7 +337,6 @@ describe('compactSession', () => {
     expect(compactSessionInPlace).not.toHaveBeenCalled()
     expect(session.agent.state.messages.at(-1).text).toMatch(/Cannot compact while a generation is still running/)
     expect(emittedTypes()).toEqual(['message_end', 'agent_end'])
-    // 即时回执：不发 agent_start，也不该闪一下「正在整理上下文」。
     expect(emittedTypes()).not.toContain('auto_compact_state')
     expect(session.compactionNotice).toBeUndefined()
     expect(result).toEqual({ sessionId: 'session-1', status: 'idle' })
@@ -355,7 +353,6 @@ describe('compactSession', () => {
     expect(session.agent.state.isStreaming).toBe(false)
     expect(session.finishedAt).toBeTruthy()
     expect(emittedTypes()).toEqual(['message_end', 'agent_end'])
-    // 即时回执：不发 agent_start，也不该闪一下「正在整理上下文」。
     expect(emittedTypes()).not.toContain('auto_compact_state')
     expect(session.compactionNotice).toBeUndefined()
     expect(result).toEqual({ sessionId: 'session-1', status: 'idle' })
@@ -379,7 +376,6 @@ describe('compactSession', () => {
       emitSessionEvent,
       persistSession,
     }))
-    // onBeforePersist → finishManualSessionRun
     expect(session.status).toBe('idle')
     expect(session.finishedAt).toBeTruthy()
     expect(session.agent.state.isStreaming).toBe(false)
@@ -399,7 +395,6 @@ describe('compactSession', () => {
     const pending = compactSession(session, initialUserMessage, { args: '' })
     await vi.waitFor(() => expect(compactSessionInPlace).toHaveBeenCalledTimes(1))
 
-    // 摘要模型还在路上的整段时间里，提示必须是「进行中」，而不是 null。
     expect(session.compactionNotice).toMatchObject({ phase: 'summarizing', thresholdPercent: 65 })
     expect(noticePhases()).toEqual(['summarizing'])
 
@@ -418,7 +413,6 @@ describe('compactSession', () => {
     await compactSession(session, initialUserMessage, { args: '' })
 
     expect(compactSessionInPlace.mock.calls[0][0].thresholdPercent).toBe(DEFAULT_AUTO_COMPACT_SETTINGS.thresholdPercent)
-    // 设置读取失败回退默认值时，提示照常进 → 出，且阈值取回退值。
     expectNoticeEnterThenClear(session, { thresholdPercent: DEFAULT_AUTO_COMPACT_SETTINGS.thresholdPercent })
   })
 
@@ -580,10 +574,8 @@ describe('clearSession', () => {
     const result = await clearSession(session)
 
     expect(session.agent.state.messages).toEqual([])
-    // bot 会话的标题就是它的名字：/clear 只清聊天记录，不能抹成默认标题。
     expect(session.title).toBe('质检bot')
     expect(session.titleSource).toBe('manual')
-    // 在途的标题生成照样要作废，否则清空后可能被旧生成覆盖。
     expect(session.titleGenerationId).toBe(5)
     expect(findBotBySessionId).toHaveBeenCalledWith('bot-9f3c1a2b-7d6e5f40')
     expect(emitSessionEvent).toHaveBeenCalledWith(session, { type: 'title_updated', title: '质检bot' })
@@ -606,7 +598,6 @@ describe('clearSession', () => {
 
     const result = await clearSession(session)
 
-    // 查不到记录不是清空失败的理由，标题保留原样。
     expect(session.title).toBe('改过名的会话')
     expect(result).toEqual({ sessionId: 'bot-9f3c1a2b-7d6e5f40', status: 'idle', cleared: true })
   })

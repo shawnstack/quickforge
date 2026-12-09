@@ -9,16 +9,9 @@ const SESSION_ROW_COLUMNS = `
   body_json, meta_json, updated_at_ms
 `
 
-// v2 message representation (schema v11): every session's messages live in
-// `session_messages`; the stored body carries this marker and never carries a
-// `messages` key. Kept for the service's assembleState/plan readers.
 export const MESSAGES_SPLIT_VALUE = 'split'
 export const MESSAGES_PAGE_LIMIT_MAX = 5000
 
-// Runtime hot-path statement cache (review P4): save/append used to re-prepare
-// the same handful of statements on every call. Statements are cached per
-// storage handle; the WeakMap releases the whole cache when the handle is
-// dropped, so a closed DatabaseSync never leaks stale statements.
 const statementCache = new WeakMap()
 
 function cachedStatement(database, sql) {
@@ -129,11 +122,6 @@ function encodeMessages(messages) {
   return messages.map((message) => encodeMessage(message))
 }
 
-// Batched encode for the agent persist path: same result as encodeMessages,
-// but yields to the event loop between batches so a multi-thousand-message
-// replace encode no longer stalls every in-flight request for its full CPU
-// duration. The SQLite transaction itself still runs synchronously — only
-// the encoding happens before it.
 const ENCODE_YIELD_BATCH_SIZE = 50
 
 export async function encodeMessagesChunked(messages, { batchSize = ENCODE_YIELD_BATCH_SIZE } = {}) {
@@ -184,13 +172,6 @@ function epochMillis(timestamp) {
 
 function normalizeRecord(input, timestamp) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('session state record must be an object')
-  // Agent persist path (messagesEncoded provided): the messages array is only
-  // read here for length alignment — the payload is the pre-encoded immutable
-  // rows — so deep-cloning it is pure CPU waste. Clone the body without
-  // messages and reattach a fresh array (same element references); the write
-  // stays byte-identical because the encoded rows were already frozen as
-  // strings at encode time. Every other path keeps the full deep clone
-  // (synchronous, no yield, no torn-read surface).
   const preEncoded = input.messagesEncoded !== undefined && Array.isArray(input.state?.messages)
   let state
   if (preEncoded) {
@@ -222,14 +203,6 @@ function normalizeRecord(input, timestamp) {
     else delete value.projectId
   }
 
-  // v2 unified message handling: ANY body carrying `messages` (a plain inline
-  // array, or a legacy split-marked body with its inline copy) is extracted
-  // wholesale — the caller-selected mode ('replace' by default, 'append' for
-  // incremental tails) writes the rows, and body_json never contains the
-  // messages array. A body without messages (body-only save) leaves the
-  // stored message rows untouched. `messagesEncoded` (internal contract:
-  // rows from encodeMessagesChunked, aligned 1:1 with the incoming array)
-  // skips the synchronous re-encode on the agent persist path.
   let incomingMessages = input.messages
   if (incomingMessages === undefined && Array.isArray(state.messages)) incomingMessages = state.messages
   let messages
@@ -325,9 +298,6 @@ function actualRevision(database, record) {
   if (active) {
     return { revision: Number(active.revision), stateVersion: Number(active.state_version), createdAt: active.created_at, messageCount: Number(active.message_count), active: true }
   }
-  // v2 tombstones carry no revision: a same-key tombstone resolves to
-  // revision 0, so a stale CAS write (expectedRevision > 0) still conflicts
-  // while a fresh recreate (expectedRevision null/0) succeeds.
   const tombstone = cachedStatement(database, 'SELECT deleted_at FROM session_tombstones WHERE scope = ? AND project_id = ? AND session_id = ?')
     .get(record.scope, record.projectId, record.sessionId)
   return { revision: 0, stateVersion: null, createdAt: null, messageCount: 0, tombstoneAt: tombstone ? Number(tombstone.deleted_at) : null, active: false }
@@ -345,7 +315,6 @@ const INSERT_MESSAGE_SQL = `
   VALUES (?, ?, ?, ?, ?, ?, ?)
 `
 const MESSAGE_COUNT_SQL = 'SELECT COUNT(*) AS count FROM session_messages WHERE scope = ? AND project_id = ? AND session_id = ?'
-// Append dedup probes stored ids in bounded IN(...) chunks (review P1).
 const MESSAGE_ID_DEDUP_BATCH_SIZE = 500
 
 const UPSERT_SESSION_SQL = `
@@ -369,9 +338,6 @@ const UPSERT_SESSION_SQL = `
     updated_at_ms = excluded.updated_at_ms
 `
 
-// sessions.message_count is derived state (never trusted from callers): after
-// any message write it is recomputed from the stored rows in the same
-// transaction, and full integrity verification re-checks it per session.
 const SYNC_MESSAGE_COUNT_SQL = `
   UPDATE sessions SET message_count = (
     SELECT COUNT(*) FROM session_messages
@@ -410,12 +376,6 @@ function writeMessages(database, record, mode) {
     })
     return
   }
-  // Conservative retry dedup for id-less batches: when every incoming message
-  // lacks an id AND the batch digest sequence exactly equals the stored tail
-  // (same length, same order), the batch is a retry of an append that already
-  // persisted and is skipped wholesale. Partial overlaps and mixed id/no-id
-  // batches are appended as usual, so a genuinely new message whose content
-  // repeats is only skipped when the ENTIRE batch replays the tail.
   if (record.messages.length > 0 && record.messages.every((message) => message.messageId === null)) {
     const tailRows = cachedStatement(database, `SELECT message_digest FROM session_messages
       WHERE scope = ? AND project_id = ? AND session_id = ? ORDER BY seq DESC LIMIT ?`).all(...params, record.messages.length)
@@ -425,8 +385,6 @@ function writeMessages(database, record, mode) {
     }
   }
   const maxSeq = Number(cachedStatement(database, 'SELECT COALESCE(MAX(seq), -1) AS max_seq FROM session_messages WHERE scope = ? AND project_id = ? AND session_id = ?').get(...params).max_seq)
-  // Id dedup costs O(incoming) instead of O(stored): only the ids this batch
-  // carries are probed against the stored rows.
   const existingIds = new Set()
   const incomingIds = [...new Set(record.messages.map((message) => message.messageId).filter((messageId) => messageId !== null))]
   for (let start = 0; start < incomingIds.length; start += MESSAGE_ID_DEDUP_BATCH_SIZE) {
@@ -451,13 +409,9 @@ function saveInTransaction(database, record, expectedRevision, expectedStateVers
   if (expectedRevision !== null && current.revision !== expectedRevision) throw conflict(record.sessionId, expectedRevision, current.revision)
   if (expectedStateVersion !== null && current.stateVersion !== expectedStateVersion) throw stateVersionConflict(record.sessionId, expectedStateVersion, current.stateVersion)
   const revision = current.revision + 1
-  // A same-key tombstone whose deletion is below the live CAS chain is
-  // collected here: the CAS chain has taken over resurrection protection
-  // (tombstones of never-recreated sessions are kept by design).
   cachedStatement(database, 'DELETE FROM session_tombstones WHERE scope = ? AND project_id = ? AND session_id = ?')
     .run(record.scope, record.projectId, record.sessionId)
   const createdAt = current.createdAt || nullableString(record.metadata.createdAt) || record.now
-  // The sessions row (FK parent) goes first; message rows reference it.
   cachedStatement(database, UPSERT_SESSION_SQL).run(...sessionRowValues(record, {
     revision,
     createdAt,
@@ -479,7 +433,6 @@ function deleteInTransaction(database, input, expectedRevision, timestamp) {
   const current = actualRevision(database, record)
   if (expectedRevision !== null && current.revision !== expectedRevision) throw conflict(record.sessionId, expectedRevision, current.revision)
   if (!current.active) return false
-  // Message rows follow through the FK ON DELETE CASCADE.
   cachedStatement(database, 'DELETE FROM sessions WHERE scope = ? AND project_id = ? AND session_id = ?')
     .run(record.scope, record.projectId, record.sessionId)
   cachedStatement(database, `INSERT INTO session_tombstones (scope, project_id, session_id, deleted_at)
@@ -637,8 +590,6 @@ export function createSessionStateRepository(storageHandle, { now = () => new Da
     const normalizedBucket = bucket(scope, projectId)
     nonEmptyString(sessionId, 'sessionId')
     if (!Number.isInteger(limit) || limit < 1 || limit > MESSAGES_PAGE_LIMIT_MAX) throw new TypeError('limit must be an integer between 1 and 5000')
-    // `seq` starts at 0 (same convention as `afterSeq` in `readMessagesPage`), so 0 is a
-    // valid cursor: it asks for what precedes the very first message, i.e. nothing.
     if (beforeSeq !== null && (!Number.isInteger(beforeSeq) || beforeSeq < 0)) throw new TypeError('beforeSeq must be a non-negative integer or null')
     const where = ['scope = ?', 'project_id = ?', 'session_id = ?']
     const params = [normalizedBucket.scope, normalizedBucket.projectId, sessionId]
@@ -800,8 +751,6 @@ export function createSessionStateRepository(storageHandle, { now = () => new Da
       const records = rows.map((row) => {
         const group = groups.get(`${row.scope}\0${row.project_id}\0${row.session_id}`) || []
         const record = mapRow(row)
-        // Old-shape snapshot record: state carries the reassembled messages so
-        // consumers (backups, replaceAll round-trips) never see a torn body.
         record.state = { ...record.state, messages: group.map((messageRow) => JSON.parse(messageRow.message_json)) }
         record.messages = group.map((messageRow) => JSON.parse(messageRow.message_json))
         record.messagesDigest = messagesDigest(group)
@@ -848,14 +797,7 @@ export function createSessionStateRepository(storageHandle, { now = () => new Da
     const structuralOk = counts.duplicateIds === 0 && counts.activeTombstones === 0 && counts.staleTombstones === 0
       && counts.orphanMessages === 0 && counts.messageCountMismatches === 0
     if (quickCheck) {
-      // Shared quick_check gate (process cache + marker cadence) — see
-      // runSharedSqliteQuickCheck in database.mjs; `forceQuickCheck` is the
-      // manual-maintenance escape hatch that always runs a real scan.
       runSharedSqliteQuickCheck(storage, { force: forceQuickCheck === true })
-      // Lightweight mode: SQL-level checks only (row-count consistency and
-      // the derived message_count projection). Per-row JSON.parse and digest
-      // recomputation are left to a full verification (maintenance entry
-      // points).
       return {
         ok: structuralOk,
         count: Number(storage.prepare('SELECT COUNT(*) AS count FROM sessions').get().count),
@@ -874,10 +816,7 @@ export function createSessionStateRepository(storageHandle, { now = () => new Da
       try {
         const parsedState = JSON.parse(row.body_json)
         JSON.parse(row.meta_json)
-        // v2 bodies never carry a messages array (the rows are authoritative).
         if (Array.isArray(parsedState.messages)) invalidMessageRepresentations += 1
-        // Canonical round-trip: normalizeRecord must reproduce body_json and
-        // meta_json byte-for-byte.
         const record = normalizeRecord(mapRow(row), row.updated_at)
         if (record.stateJson !== row.body_json || record.metadataJson !== row.meta_json) invalidRecords += 1
       } catch {

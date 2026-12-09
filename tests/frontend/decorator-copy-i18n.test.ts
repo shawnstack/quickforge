@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 工具卡状态文案由纯函数 toolOutputText 生成；display settings 只在该渲染路径上读取。
 vi.mock('@/lib/tool-display-settings', () => ({ getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'concise' }) }))
 
 import { appTranslations, applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
@@ -16,7 +15,6 @@ const contextUsageSource = readFileSync(
   'utf8',
 )
 
-// 文案来源固定语言：默认回退 navigator.language（中文机器上即 zh）。
 beforeEach(() => applyAppLanguageFromSnapshot('en'))
 
 describe('decorator copy goes through i18n', () => {

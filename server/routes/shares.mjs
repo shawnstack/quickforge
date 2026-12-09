@@ -95,8 +95,6 @@ export async function handleSharesApi(req, res, url, context = { isLocalRequest:
     if (req.method === 'POST' && action === 'restore') {
       const body = await readJsonBody(req)
       const expiresAt = typeof body?.expiresAt === 'string' && body.expiresAt ? body.expiresAt : undefined
-      // Restore operates on the share record itself (including revoked state);
-      // the default list excludes revoked shares, so resolve directly.
       const current = await readConversationShare(shareId)
       if (!current) {
         const error = new Error('Share not found')

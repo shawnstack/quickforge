@@ -21,5 +21,4 @@ function inline(file: string): string {
   })
 }
 
-/** Global CSS in cascade order, with the manifest's @import graph inlined. */
 export const appCss = inline(resolve(stylesRoot, 'index.css'))

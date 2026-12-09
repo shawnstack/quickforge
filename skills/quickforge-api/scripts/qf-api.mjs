@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-// QuickForge 本地 API 的最小客户端，随内置 skill `quickforge-api` 分发。
-//
-// 设计约束（改这个文件前先读）：
-// 1. 零依赖：只用 node: 内置模块。skill 会随包分发到用户机器，不能依赖仓库里的
-//    server/ 代码，也不能假设装了什么包。
-// 2. 不接受任意 method/path：每个子命令映射到一个写死的端点。本机回环即认证
-//    （server/access-policy.mjs），一旦放开通用请求就等于把全套 API 交给了模型，
-//    包括删除会话、读别的对话。
-//    例外只有一处，且是白名单：`spawn --access-mode` 在建**新会话**时带权限模式
-//    （default / full-access），由用户显式授权。已存在会话的 access-mode 仍然不可改。
-//    定时任务同理：只有创建/暂停/恢复/立即执行（可逆），删除和改写已有任务没有
-//    子命令，taskId 只出现在写死的端点尾部，不能拼出别的路径。
-// 3. 输出默认是紧凑 JSON：给模型看的，少一层自然语言解释就少一次误读。
-//
-// 用法：node qf-api.mjs <command> [options]
 
 import os from 'node:os'
 import path from 'node:path'
@@ -26,8 +11,6 @@ const DEFAULT_WAIT_TIMEOUT_SECONDS = 120
 const DEFAULT_WAIT_INTERVAL_SECONDS = 2
 
 const ALLOWED_THINKING_LEVELS = ['off', 'low', 'medium', 'high', 'xhigh']
-// 新建会话的权限模式由用户显式授权：只有这两个值，且只作用于 spawn 创建的新会话。
-// 已存在会话的 access-mode 仍然不可改（那是破坏性操作，见文件头约束 2）。
 const ALLOWED_ACCESS_MODES = ['default', 'full-access']
 const DEFAULT_SPAWN_ACCESS_MODE = 'full-access'
 
@@ -233,9 +216,6 @@ async function resolveBaseUrl(options) {
     )
   }
 
-  // 一台机器可能同时跑多个实例（dev + 正式 + 自定义端口），按可信度挑：
-  // pid 文件 → 同一个数据目录 → 唯一可用实例。pid 文件可能是陈旧的
-  // （服务由 app 内部重启时不会更新它），所以它只是优先，不是门槛。
   const byPid = expectedPid ? found.find((item) => Number(item.health.pid) === expectedPid) : null
   if (byPid) return { baseUrl: byPid.baseUrl, warnings: [] }
 
@@ -329,10 +309,8 @@ async function commandContext(client, options) {
     modelId: budget?.modelId ?? null,
     contextWindow,
     inputTokens,
-    // percent 是「已用百分比」。剩余量单独给，避免模型自己算错方向。
     percent: contextWindow > 0 ? Math.round((inputTokens / contextWindow) * 1000) / 10 : null,
     remainingTokens: contextWindow > 0 ? Math.max(0, contextWindow - inputTokens) : null,
-    // provider = 供应商上报的真实用量；estimated = 本地估算；unavailable = 还没有真实用量
     inputTokenSource: usage?.inputTokenSource ?? null,
     isCompacted: Boolean(usage?.isCompacted),
     messageCount: budget?.messageCount ?? 0,
@@ -345,9 +323,6 @@ async function commandCompact(client, options) {
   if (!sessionId) {
     throw new Error('compact needs a session id: no QUICKFORGE_SESSION_ID in this process, pass --sessionId ID')
   }
-  // 报「我是哪个会话」。服务端只在它等于目标会话时把请求认作「会话压自己」，
-  // 从而允许在运行中排队压缩（那条分支只写内存标记，不落库）；压别人的会话
-  // 时值不匹配，照旧受目标会话的写租约约束。
   const selfSessionId = process.env.QUICKFORGE_SESSION_ID
   const headers = selfSessionId ? { 'x-quickforge-agent-session': selfSessionId } : {}
   const result = await client.postWithHeaders(`/api/agents/${encodeURIComponent(sessionId)}/compact`, {
@@ -358,12 +333,8 @@ async function commandCompact(client, options) {
   const usageAfter = result?.usageAfter ?? null
   return {
     sessionId: result?.sessionId ?? sessionId,
-    // scheduled=true：服务端把它排到下一次模型请求之前。这一轮此刻还没压，
-    // 下一次工具调用之后模型看到的历史就已经是摘要版了。
     scheduled: Boolean(result?.scheduled),
     compacted: Boolean(result?.compacted),
-    // 没压成时这里是原因：session_not_found / generation_running /
-    // not_enough_history / not_enough_new_messages / disabled / error
     reason: result?.reason ?? null,
     error: result?.error ?? null,
     summary: result?.summary ?? null,
@@ -377,8 +348,6 @@ async function commandCompact(client, options) {
 async function commandAgents(client) {
   const payload = await client.get('/api/agents')
   const sessions = Array.isArray(payload.sessions) ? payload.sessions : []
-  // /api/agents 的列表项比 /status 窄（见 agent-manager.listSessions）：没有
-  // messageCount / lastModified / isStreaming，不要用 status 的形状去读它。
   return {
     count: sessions.length,
     sessions: sessions.map((session) => ({
@@ -407,9 +376,6 @@ function summarizeOpenedProject(project) {
     id: project?.id ?? null,
     name: project?.name ?? null,
     path: project?.path ?? null,
-    // bot 目录也是注册项目，但服务端不会把它写进 activeProjectId（它不是
-    // 「用户的当前项目」），只把项目本身原样返回给调用方当工具工作空间。
-    // 这里必须如实回报，否则调用方会以为当前项目已经切过去了。
     active: project?.kind !== 'bot',
   }
 }
@@ -440,8 +406,6 @@ async function commandProjectOpen(client, options) {
   const project = summarizeOpenedProject(payload?.project)
   return {
     project,
-    // 服务端对 kind:'bot' 目录返回 200 但不改 activeProjectId，所以「当前项目变了」
-    // 只能跟着 project.active 走，不能无条件报 true。
     activeProjectChanged: project.active,
   }
 }
@@ -483,7 +447,6 @@ async function commandShow(client, positional, options) {
     messagesAfter: view.messagesAfter ?? 0,
     totalMessages: view.messagesSummary?.count ?? messages.length,
     goal: view.goal ?? null,
-    // 只回消息的可读骨架，别把整段工具输出灌进来。
     messages: messages.map((message) => ({
       role: message.role ?? null,
       at: message.timestamp ?? null,
@@ -520,7 +483,6 @@ async function commandInstructions(client, options) {
   const skills = Array.isArray(payload.skills) ? payload.skills : []
   const systemPrompt = typeof payload.systemPrompt === 'string' ? payload.systemPrompt : ''
   const result = {
-    // payload 里不一定回带 projectId，回显请求用的那个，避免读成「没项目」。
     projectId: projectId && projectId !== true ? projectId : null,
     systemPromptChars: systemPrompt.length,
     skills: skills.map((skill) => ({ name: skill.name, source: skill.source ?? null })),
@@ -576,8 +538,6 @@ async function commandWait(client, options) {
   let last = null
   while (Date.now() < deadline) {
     last = summarizeSession(await client.get(`/api/agents/${encodeURIComponent(sessionId)}/status`))
-    // 轮询 status 而不是订阅 SSE：SSE 每个会话只允许一个连接（第二个 409），
-    // 而用户可能就开着那个会话。
     if (last.isStreaming !== true && last.status !== 'running') return { ...last, timedOut: false }
     await sleep(intervalSeconds * 1000)
   }
@@ -660,25 +620,10 @@ async function commandAbort(client, positional) {
   return client.post(`/api/agents/${encodeURIComponent(sessionId)}/abort`, {})
 }
 
-// --- scheduled tasks ----------------------------------------------------
-//
-// 端点都在 /api/scheduled-tasks 下。这里只放开「可逆」的动作：创建、暂停、恢复、
-// 立即执行一次、读列表和运行历史。删除任务（DELETE）和改写已有任务（PUT）
-// 故意没有子命令——覆盖用户排好的日程属于破坏性操作，要改就自己开界面。
-//
-// 两个真实约束（改之前先读）：
-// 1. 创建任务必须带 modelRef，否则服务端 400 invalid_model_reference。不传
-//    --model 时用我自己正在用的模型，这样任务跑起来和我同一个模型。
-// 2. `task-run` 是同步的：服务端等这次运行结束才回包，可能几分钟。所以它用
-//    自己的超时（--timeout 秒），超时只断我这边的 HTTP 连接，服务端照跑。
-
 const SCHEDULE_TYPES = ['once', 'interval', 'daily', 'weekly', 'monthly', 'cron']
 const INTERVAL_UNITS = ['minute', 'hour', 'day']
 const DEFAULT_TASK_RUN_TIMEOUT_SECONDS = 300
 
-// 自约任务的标题前缀，有三个用途：脚本用它保证前缀一定存在；未来的班次用 `tasks`
-// 靠它在列表里认出「哪条是我自己的班」——这是唯一的自我识别方式，因为任务 id 在
-// 创建前不存在，没法提前写进 instruction；用户靠它过滤掉这些会话。
 const SELF_SCHEDULED_TITLE_PREFIX = '[自约]'
 
 function optionString(options, name) {
@@ -700,7 +645,6 @@ async function readModelCatalog(client) {
 
 function modelRefFromCatalogEntry(entry) {
   if (entry?.quickforgeModelRef) return entry.quickforgeModelRef
-  // 和前端 modelReferenceFromModel 的兜底形状一致：没有现成引用时按快照拼一个。
   return {
     version: 1,
     source: 'legacy-custom',
@@ -774,7 +718,6 @@ function buildScheduleInput(options) {
       scheduleType,
       intervalValue,
       intervalUnit,
-      // 首次执行时间是锚点，必须晚于现在；之后按 interval 递推。
       executeAt: requiredOption(options, 'at', '--at "<first run datetime, must be in the future>"'),
     }
   }
@@ -847,8 +790,6 @@ async function commandTaskAdd(client, options) {
     ? `${SELF_SCHEDULED_TITLE_PREFIX} ${rawTitle}`
     : rawTitle
   const instruction = requiredOption(options, 'instruction', '--instruction "到点后真正要做什么"')
-  // 纯参数校验必须排在第一个网络请求之前。schedule 写错时（例如 --days 1,x、--schedule hourly）
-  // 若先发请求，用户看到的是「fetch failed」——真实原因被线路问题盖住（11-15 实测 6 个用例全这样）。
   const scheduleInput = buildScheduleInput(options)
   const binding = await resolveTaskModelBinding(client, optionString(options, 'model'))
   const project = resolveTaskProject(options)
@@ -857,7 +798,6 @@ async function commandTaskAdd(client, options) {
     || 'off'
 
   const body = {
-    // cron 由服务端按表达式算 nextRunAt；其余类型按 scheduleType 各自推导。
     task: {
       title,
       instruction,
@@ -868,8 +808,6 @@ async function commandTaskAdd(client, options) {
     modelRef: binding.modelRef,
     thinkingLevel,
   }
-  // 只有显式 `--self-scheduled` 才算「我给自己排的班」：服务端据此记 createdBy='agent'
-  // 并允许我删掉它。不传这个 flag 就是用户的日程，我永远删不掉。
   if (selfScheduled) body.createdBy = 'agent'
   if (project) {
     body.projectId = project.projectId
@@ -886,8 +824,6 @@ async function commandTaskAdd(client, options) {
 async function commandTaskDelete(client, positional) {
   const taskId = positional[0]
   if (!taskId) throw new Error('task-delete needs a taskId (see "tasks", find the one with createdBy "agent")')
-  // selfScheduledOnly=1 让服务端替我们守边界：只放行自己 `--self-scheduled` 建的班，
-  // 用户建的、以及加 createdBy 之前的存量任务一律 403。界面删除不带这个参数，行为不变。
   await client.delete(`/api/scheduled-tasks/${encodeURIComponent(taskId)}?selfScheduledOnly=1`)
   return { ok: true, taskId }
 }
@@ -941,7 +877,6 @@ async function commandTaskParse(client, options) {
   const thinkingLevel = optionString(options, 'thinking') || binding.thinkingLevel
   if (thinkingLevel) body.thinkingLevel = thinkingLevel
   const payload = await client.post('/api/scheduled-tasks/parse', body, 120000)
-  // 解析器只回 cron 形状的草稿；用户确认后再用 task-add --cron 落库。
   return {
     needMoreInfo: payload.needMoreInfo === true,
     question: payload.question ?? null,
@@ -982,9 +917,6 @@ function summarizeBotListItem(bot) {
     busy: bot.busy ?? null,
     status: bot.status ?? null,
     heartbeatEnabled: heartbeat.enabled ?? null,
-    // alwaysWake / lastIdleReason 是「它为什么不醒」的两个判据：没有 alwaysWake 的 bot
-    // 本来就不会每跳真醒（走 inspectBotWork 判活），而 lastWakeAt 停住 + status 异常
-    // 恰好是「闲置」和「卡死」共有的表象——只给 lastError（多数时候是 null）分不开这两件事。
     alwaysWake: heartbeat.alwaysWake ?? null,
     intervalMinutes: heartbeat.intervalMinutes ?? null,
     nextRunAt: heartbeat.nextRunAt ?? null,
@@ -1059,8 +991,6 @@ async function commandBotCreate(client, options) {
     body.modelRef = modelRefFromCatalogEntry(match)
   }
 
-  // 服务端默认 heartbeat.enabled = true。不传这两个选项就是「默认心跳」；
-  // --heartbeat-minutes N 设间隔；--no-heartbeat 建完就是睡着的。
   const heartbeatMinutes = positiveInt(options['heartbeat-minutes'], 0)
   if (options['no-heartbeat'] === true) {
     body.heartbeat = { enabled: false }
@@ -1135,7 +1065,6 @@ async function commandBotMemory(client, positional) {
   if (!nameOrId) throw new Error('bot-memory needs a bot name or id (see "bots")')
   const bot = await resolveBot(client, nameOrId)
   const payload = await client.get(`/api/bots/${encodeURIComponent(bot.id)}/memory`)
-  // payload.file 是服务端绝对路径，不回（红线：别倒路径）。
   return { botId: bot.id, name: bot.name, content: payload?.content ?? '' }
 }
 
@@ -1149,7 +1078,6 @@ async function commandBotWake(client, positional) {
     botId: bot.id,
     name: bot.name,
     woke,
-    // woke=false 的 reason：already-waking / no-session / busy / generating / error
     reason: result?.reason ?? null,
     nextRunAt: result?.nextRunAt ?? null,
     hint: woke

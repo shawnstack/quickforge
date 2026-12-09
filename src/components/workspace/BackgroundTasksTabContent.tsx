@@ -1,18 +1,3 @@
-/**
- * 后台任务右侧面板内容（Background tasks inspector）。
- *
- * 数据来源：running 任务来自 backgroundCommands 快照（会话内存里正在执行的后台命令），
- * finished 任务派生自会话 toolResult 消息（details.running === false 的终态）。
- * 两者由 `@/lib/background-tasks-model` 统一成 `BackgroundTaskView`；本组件只负责
- * 筛选 / 搜索 / 选中 / 计时与命令日志（`getCommandLog`）的展示，不产生新的数据源。
- *
- * 渲染约束：
- * - 1s 心跳下沉到 `BackgroundTaskElapsed` 叶子组件，面板顶层不持有 `now`，
- *   否则每次 tick 都会重新协调整棵日志树（`<pre>` 里有数千个行 `<span>`）。
- * - 列表项是 `div[role="button"]`，内部的「停止 / 打开日志」是真正的 `<button>`：
- *   HTML 规范禁止 interactive 后代嵌套在 `button` 内（nested-interactive），
- *   那会让屏幕阅读器拿不到内层按钮。
- */
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, ExternalLink, Search, Square, SquareTerminal } from 'lucide-react'
 import { t, type AppTextKey } from '@/lib/i18n'
@@ -128,7 +113,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
   const [logState, setLogState] = useState<LogSnapshot | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const outputRef = useRef<HTMLPreElement | null>(null)
-  // 记录「自动兜底选中的 id」：未手动选择时兜底只发生一次，避免新任务抢占详情。
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null)
 
   const runningCount = tasks.reduce((count, task) => (task.status === 'running' ? count + 1 : count), 0)
@@ -140,29 +124,19 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
     return byFilter.filter((task) => matchesBackgroundTaskQuery(task, query))
   }, [tasks, filter, query])
 
-  // 选中项失效（任务被清理）时回落到「第一条 running，否则第一条」，不在 effect 里改 state。
   const preferredDefaultTaskId = tasks.find((task) => task.status === 'running')?.taskId ?? tasks[0]?.taskId ?? null
   const manualTaskId = selectedTaskId !== null && tasks.some((task) => task.taskId === selectedTaskId)
     ? selectedTaskId
     : null
-  // 未手动选择时的兜底只钉住一次：新 running 任务排序最前，若每轮都重新取「第一条 running」，
-  // 每来一个新后台任务详情就会自己跳走。因此把兜底结果「钉」下来，仅当该任务从 tasks 消失后才重挑。
-  // 用 state 而不是 ref：react-hooks/refs 禁止渲染期读写 ref，而带守卫的渲染期 setState
-  // 是 React 官方认可的同组件派生写法（同一次渲染内立即以新值继续，不会出现可见的中间态）。
   const pinnedStillExists = pinnedTaskId !== null && tasks.some((task) => task.taskId === pinnedTaskId)
   const autoSelectedTaskId = pinnedStillExists ? pinnedTaskId : preferredDefaultTaskId
   if (autoSelectedTaskId !== pinnedTaskId) setPinnedTaskId(autoSelectedTaskId)
-  // 手动选中的任务被清理后 manualTaskId 为 null，自然落回兜底，不会留空详情。
   const resolvedTaskId = manualTaskId ?? autoSelectedTaskId
-  // 筛选/搜索后选中项可能不在可见列表里：此时详情跟随可见列表首项，
-  // 避免出现「详情有内容但列表没有任何高亮」的脱节状态。selectedTaskId 本身不变，
-  // 切回「全部」时自动恢复用户原来的选择。
   const effectiveTaskId = visibleTasks.some((task) => task.taskId === resolvedTaskId)
     ? resolvedTaskId
     : visibleTasks[0]?.taskId ?? null
   const selected = tasks.find((task) => task.taskId === effectiveTaskId) ?? null
   const selectedIsRunning = selected?.status === 'running'
-  // 跟随默认值：running 任务默认开启，终态任务恒为关闭；用户显式切换后按 taskId 记住。
   const follow = selectedIsRunning
     ? (followOverride !== null && followOverride.taskId === selected?.taskId ? followOverride.follow : true)
     : false
@@ -171,7 +145,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
     if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current)
   }, [])
 
-  // 与 App.tsx 的停止 / 打开日志保持一致：任务自身的 sessionId 优先，面板 sessionId 兜底。
   const logSessionId = selected?.sessionId ?? sessionId ?? null
   const logPath = selected?.outputFile ?? null
   const logKey = logSessionId !== null && logPath !== null ? `${logSessionId}\u0000${logPath}` : null
@@ -205,8 +178,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
   }, [logSessionId, logPath, logKey, follow, selectedIsRunning])
 
   const log = logState !== null && logState.key === logKey ? logState : null
-  // 派生 loading：logState 只在请求 settle 后写入 key，key 不匹配即「首屏加载中」。
-  // 用派生值而不是 state，切换任务时不会先闪一帧「日志暂不可用」，也少一次渲染。
   const logLoading = logKey !== null && log === null
   const logContent = log !== null && log.available ? log.content : ''
   const logLines = useMemo(
@@ -214,7 +185,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
     [logContent],
   )
 
-  // 跟随输出时贴底，避免轮询把滚动位置留在旧内容处。
   useEffect(() => {
     if (!follow) return
     const node = outputRef.current
@@ -252,8 +222,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
     selectedStaticElapsedMs !== null
     || (selectedIsRunning && typeof selected.startedAt === 'number')
   )
-  // `backgroundTaskExitCode` 带占位符，去掉参数即 `dt` 的短语标签；
-  // 耗时标签用独立 key，避免英文去掉参数后得到小写的 `elapsed`。
   const exitCodeLabelText = t('backgroundTaskExitCode', { code: '' }).trim()
 
   if (tasks.length === 0) {
@@ -341,7 +309,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
               ? t('backgroundTaskExitCode', { code: task.exitCode })
               : t(STATUS_LABEL_KEY[task.status])
           return (
-            // 外层不能再是 <button>：里面还有真按钮，button 里嵌 interactive 会被 AT 吞掉。
             <div
               key={task.taskId}
               role="button"
@@ -374,7 +341,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
                           event.stopPropagation()
                           onStopTask?.(task)
                         }}
-                        // 空格 / 回车交给原生 button，必须阻止冒泡，否则外层会再选中一次。
                         onKeyDown={(event) => {
                           event.stopPropagation()
                         }}

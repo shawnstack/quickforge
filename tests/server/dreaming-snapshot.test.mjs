@@ -11,19 +11,6 @@ import {
   snapshotMemory,
 } from '../../server/dreaming/snapshot.mjs'
 
-/**
- * `replaceNoteDirFromSnapshot` copies through `fs.promises`, the same object this test
- * imports, so spying on `copyFile` / `rename` is how a real "the file is busy" failure
- * is produced: no seam is added to the production code for the test's benefit.
- */
-
-/**
- * A Dreaming run edits memory with no human watching, so the copy taken before the
- * first write is the only thing standing between a bad run and lost notes. These
- * tests use a temp data directory and real files, because the failure mode being
- * guarded against is a filesystem one.
- */
-
 let directory
 
 beforeEach(async () => {
@@ -76,7 +63,6 @@ describe('memory snapshots', () => {
     expect(snapshot.experienceFiles).toBe(1)
     expect(snapshot.dir).toBe(snapshotDirOf('run-1', options()))
 
-    // Simulate a bad run: one file rewritten, one archived, one added.
     await writeFile(path.join(directory, 'memory', 'notes', '一.md'), '# 一\n\n被改坏了', 'utf8')
     await writeFile(path.join(directory, 'memory', 'notes', '二.md'), '# 二\n\n新写的', 'utf8')
     await mkdir(path.join(directory, 'memory', 'experiences', '_archive'), { recursive: true })
@@ -107,7 +93,6 @@ describe('memory snapshots', () => {
   it('keeps only the newest snapshots', async () => {
     for (let index = 0; index < MAX_SNAPSHOTS + 2; index += 1) {
       await snapshotMemory({ runId: `run-${String(index).padStart(2, '0')}`, dataDir: directory })
-      // Snapshot pruning sorts by mtime; make the order explicit.
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
     const pruned = await pruneSnapshots(options())
@@ -117,19 +102,14 @@ describe('memory snapshots', () => {
     expect(remaining).not.toContain('run-00')
   })
 
-  // The two cases below are the ones the old order (`rm` the folder, then copy into
-  // it) could not survive: memory was deleted before the copy was known to work.
   it('leaves the current folder and the snapshot whole when the copy fails halfway', async () => {
     await seedNotes({ '一.md': '# 一\n\n回滚前的原文', '二.md': '# 二\n\n回滚前的原文' })
     await snapshotMemory({ runId: 'run-busy', dataDir: directory })
-    // The bad run: both notes rewritten, one added.
     await seedNotes({ '一.md': '# 一\n\n被改坏了', '二.md': '# 二\n\n被改坏了', '三.md': '# 三\n\n新写的' })
     const before = await listing(notesDir())
 
     const realCopyFile = fsPromises.copyFile
     const copies = { count: 0 }
-    // A real filesystem failure on the second file: the first one is already in the
-    // staging folder by then, which is exactly the half-copied state to guard against.
     const spy = vi.spyOn(fsPromises, 'copyFile').mockImplementation(async (...args) => {
       copies.count += 1
       if (copies.count === 2) {
@@ -143,17 +123,12 @@ describe('memory snapshots', () => {
     const { error } = await settle(restoreMemorySnapshot('run-busy', options())).finally(() => spy.mockRestore())
 
     expect(copies.count).toBe(2)
-    // 1. The folder on disk is exactly what it was: no half-restored mix.
     expect(await listing(notesDir())).toEqual(before)
     expect(await readFile(path.join(notesDir(), '一.md'), 'utf8')).toContain('被改坏了')
     expect(await readFile(path.join(notesDir(), '二.md'), 'utf8')).toContain('被改坏了')
-    // 2. The snapshot is untouched, which is what makes a retry possible.
     expect(await listing(snapshotNotesDir('run-busy'))).toEqual(['一.md', '二.md'])
     expect(await readFile(path.join(snapshotNotesDir('run-busy'), '一.md'), 'utf8')).toContain('回滚前的原文')
-    // 3. The staging folder never survives as the leftovers of a later run.
     expect(await scratchLeftovers()).toEqual([])
-    // 4. The failure is identifiable upwards and carries no path of its own — the
-    // `fs` reason does, which is exactly why it is not passed through.
     expect(error).toMatchObject({ statusCode: 500, targetPreserved: true })
     expect(error.message).not.toContain(directory)
   })
@@ -165,8 +140,6 @@ describe('memory snapshots', () => {
 
     const realRename = fsPromises.rename
     const swapped = { count: 0 }
-    // Only the swap fails (staging -> target); the move aside and the rollback are the
-    // real ones, so this exercises "put the old folder back" rather than "give up".
     const spy = vi.spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
       if (to === notesDir() && swapped.count === 0) {
         swapped.count += 1
@@ -182,7 +155,6 @@ describe('memory snapshots', () => {
     expect(swapped.count).toBe(1)
     expect(error).toMatchObject({ statusCode: 500, targetPreserved: true })
     expect(error.message).not.toContain(directory)
-    // The rollback is the whole point: the folder is back, not gone.
     expect(await listing(notesDir())).toEqual(['一.md'])
     expect(await readFile(path.join(notesDir(), '一.md'), 'utf8')).toContain('被改坏了')
     expect(await scratchLeftovers()).toEqual([])

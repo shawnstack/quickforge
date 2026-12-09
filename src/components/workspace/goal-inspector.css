@@ -1,7 +1,3 @@
-/* Goal inspector — the progress/edit surface of the Workspace Inspector Goal
-   tab. The content scrolls like every other inspector tab and the action bar
-   stays pinned at the bottom. Tone colors reuse the goal card/strip mapping
-   through the local --quickforge-goal-tone variable (see data-tone below). */
 .quickforge-goal-inspector {
   --goal-inspector-warning: var(--quickforge-warn-strong);
   --goal-inspector-success: rgb(4 143 101);
@@ -19,7 +15,6 @@
 .quickforge-goal-inspector[data-tone="success"] { --quickforge-goal-tone: rgb(4 143 101); }
 .quickforge-goal-inspector[data-tone="danger"] { --quickforge-goal-tone: var(--destructive); }
 
-/* G-01: the same scroll pattern as the other inspector tabs. */
 .quickforge-goal-inspector-scroll {
   display: flex;
   flex: 1;
@@ -33,7 +28,6 @@
   scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
 }
 
-/* G-05: the segmented progress/edit switch, separate from action buttons. */
 .quickforge-goal-inspector-seg {
   display: inline-flex;
   align-self: flex-start;
@@ -65,9 +59,6 @@
 
 .quickforge-goal-inspector-seg button:active { transform: scale(0.97); }
 
-/* G-07/G-09: tone dot + status word + localized time + ? popover. The ? sits
-   at the row end and the row is the popover's containing block, so the tip's
-   right edge hugs the icon's right edge at any panel width (340px+). */
 .quickforge-goal-inspector-status {
   position: relative;
   display: flex;
@@ -116,8 +107,6 @@
   right: 0;
   z-index: 30;
   display: flex;
-  /* max-content instead of min(290px, 100%): 100% resolved against the tiny
-     18px ? anchor squeezed the tip to one character per line. */
   width: max-content;
   max-width: min(290px, calc(100vw - 48px));
   flex-direction: column;
@@ -131,7 +120,6 @@
   font-size: 12px;
 }
 
-/* G-06/G-13: one title scale (15px) with sane break-word wrapping. */
 .quickforge-goal-inspector h2 {
   font-size: 15px;
   font-weight: 600;
@@ -140,7 +128,6 @@
   white-space: pre-wrap;
 }
 
-/* G-07: the blocker reads as a warning strip, not flat body text. */
 .quickforge-goal-inspector-blocker {
   display: flex;
   align-items: baseline;
@@ -167,7 +154,6 @@
   text-transform: uppercase;
 }
 
-/* G-08: criterion status badges carry the semantic tone. */
 .quickforge-goal-inspector-criteria { display: flex; flex-direction: column; gap: 6px; }
 
 .quickforge-goal-inspector-criterion { display: flex; align-items: baseline; gap: 8px; }
@@ -202,7 +188,6 @@
   color: var(--goal-inspector-warning);
 }
 
-/* G-14: collapsed evidence/scope reveal an expanding ▸ indicator. */
 .quickforge-goal-inspector details summary {
   display: inline-flex;
   align-items: center;
@@ -234,7 +219,6 @@
 .quickforge-goal-inspector details code,
 .quickforge-goal-inspector details time { color: var(--muted-foreground); font-size: 11px; }
 
-/* G-09/T-F: budget as two meter rows; exhausted dimensions get a chip. */
 .quickforge-goal-inspector-budget { display: flex; flex-direction: column; gap: 8px; }
 
 .quickforge-goal-inspector-budget-row {
@@ -278,7 +262,6 @@
 
 .quickforge-goal-inspector-scope ul { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0 14px; }
 
-/* G-15: the inline budget confirmation gets a real visual container. */
 .quickforge-goal-inspector-confirm {
   display: flex;
   flex-direction: column;
@@ -291,7 +274,6 @@
 
 .quickforge-goal-inspector-confirm > p { font-size: 12px; }
 
-/* T-A: one actionable hint line instead of stacked notes. */
 .quickforge-goal-inspector-hint {
   display: flex;
   align-items: center;
@@ -305,7 +287,6 @@
 
 .quickforge-goal-inspector-hint > span:first-child { min-width: 0; overflow-wrap: break-word; }
 
-/* G-01: actions never scroll out of view. */
 .quickforge-goal-inspector-footer {
   display: flex;
   flex: none;
@@ -323,7 +304,6 @@
   gap: 8px;
 }
 
-/* G-04: the editor can shrink on short viewports. */
 .quickforge-goal-inspector textarea {
   flex: 1;
   width: 100%;

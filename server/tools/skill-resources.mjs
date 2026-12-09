@@ -1,10 +1,3 @@
-/**
- * Agent Skill resource tools.
- *
- * loadSkillToolContext resolves the selected global/project skills for a
- * session; activate_skill and read_skill_resource operate on that merged
- * selection. The loader itself lives in server/skills.mjs.
- */
 import {
   formatSkillActivation,
   loadSelectedGlobalSkills,

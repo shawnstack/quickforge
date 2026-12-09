@@ -77,11 +77,8 @@ describe('archiveSession keeps the in-flight round when persisting the archive f
   it('does not dispose the running agent task, and does not drop the row, when save rejects', async () => {
     const env = useArchiveEnv(async () => { throw new Error('boom') })
 
-    // 错误必须继续向上抛：ChatSidebar 依赖它复位 deleting 状态，这里吞掉就等于行永远淡出
     await expect(env.actions.archiveSession(SESSION_ID)).rejects.toThrow('boom')
 
-    // 缺陷形态：disposeAgentTask 在 await save 之前执行 —— 写盘失败时任务已被销毁，
-    // 屏幕上正在生成的那一轮直接断掉，而会话本身还留在列表里
     expect(env.taskMap.has(SESSION_ID)).toBe(true)
     expect(env.unsubscribe).not.toHaveBeenCalled()
     expect(env.dispose).not.toHaveBeenCalled()

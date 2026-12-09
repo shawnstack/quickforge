@@ -92,7 +92,6 @@ export function useModelActions({
     notifySettingsChanged,
   ])
 
-
   const openSettingsDialog = useCallback((initialTab: SettingsInitialTab, customProvider?: string) => {
     openSettingsPage(initialTab, customProvider)
   }, [openSettingsPage])
@@ -152,10 +151,6 @@ export function useModelActions({
         ? event.currentTarget
         : document.querySelector<HTMLElement>('.quickforge-model-trigger')
 
-    // Scope the composer lookup to the panel that owns the anchor. ChatPanelHost
-    // always passes its own trigger, so this is the panel the user clicked in.
-    // A document-wide lookup would pick the first panel in the DOM, which is
-    // the wrong one whenever the main chat and the side-chat coexist.
     const panel = anchor?.closest<HTMLElement>('.qf-chat-panel') ?? document.querySelector<HTMLElement>('.qf-chat-panel')
     const textarea = panel?.querySelector<HTMLTextAreaElement>('.qf-message-editor textarea') ?? null
     const messageEditor = panel?.querySelector<HTMLElement & { attachments?: unknown[] }>('.qf-message-editor') ?? null
@@ -186,9 +181,6 @@ export function useModelActions({
     const openSelectorWithModels = (
       availableModels: Model<Api>[],
     ) => {
-      // 弹层打开期间切换模型时，需要让底部滑杆跟着换档：切到非推理模型会
-      // 被强制 off，切回推理模型则沿用会话当时的档位。没有这条线时滑杆
-      // 只反映「打开弹层那一刻」的状态，会一直停在旧档位。
       let selectorHandle: ModelSelectorHandle | null = null
       const syncSlider = (level: string) => {
         selectorHandle?.setThinkingLevel?.(toSliderLevel(level))
@@ -206,8 +198,6 @@ export function useModelActions({
               logger.error('Failed to sync thinking level to server:', error)
             })
           }
-          // 弹层仍开着：让底部滑杆与新模型的能力/档位保持一致。
-          // 非推理模型没有可选档位，滑杆转禁用而不是停在旧档位上骗人。
           syncSlider(nextThinkingLevel)
           selectorHandle?.setThinkingDisabled?.(!nextModel.reasoning)
           activeModelRef.current = nextModel
@@ -233,7 +223,6 @@ export function useModelActions({
         {
           anchor,
           onOpenModelSettings: openModelSettings,
-          // 思考等级并入同一个弹层：只有推理模型才渲染滑杆
           ...((currentAgent.state.model ?? activeModelRef.current)?.reasoning
             ? {
                 thinkingLevel: toSliderLevel(currentAgent.state.thinkingLevel),
@@ -259,7 +248,6 @@ export function useModelActions({
       )
     }
 
-    // 有本地缓存时同步打开；否则本地目录加载完成后打开。
     const cachedCustomModels = readCachedModelList()
     if (cachedCustomModels) {
       openSelector(cachedCustomModels)

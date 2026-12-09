@@ -24,7 +24,6 @@ export function useCrossTabSync(callbacks: {
 }) {
   const callbacksRef = useRef(callbacks)
 
-  // Sync callbacks ref on every render so the channel listener always has the latest
   useEffect(() => {
     callbacksRef.current = callbacks
   })
@@ -41,7 +40,6 @@ export function useCrossTabSync(callbacks: {
 
         const handleMessage = (event: MessageEvent<SyncMessage>) => {
           const msg = event.data
-          // Ignore messages from our own tab
           if (!msg || msg.sourceTabId === tabId.current) return
 
           switch (msg.type) {

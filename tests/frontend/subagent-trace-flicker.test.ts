@@ -3,20 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubagentRunPayload } from '../../src/lib/subagent-run-detail'
 
-// Deterministic i18n + tool display settings (same pattern as
-// subagent-run-detail-react.test.ts).
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 vi.mock('@/lib/tool-display-settings', () => ({ getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'concise' }) }))
 
-// The folding layer is the thing under test: assert *when* it runs, without a DOM.
 const folding = vi.hoisted(() => ({
   releaseProcessGroups: vi.fn(() => ({ groups: 0, restored: 0, dropped: 0 })),
   decorateProcessBlocks: vi.fn(),
 }))
 vi.mock('@/components/chat/panel-decoration/process-folding', () => folding)
 
-// Probe the streaming context the trace provides (the real MessageList is not
-// needed here; the other suites cover its rendering).
 vi.mock('@/components/chat/surface/MessageList', async () => {
   const { createElement: create } = await import('react')
   const { useAssistantStreaming } = await import('@/components/chat/surface/surface-context')
@@ -103,12 +98,10 @@ describe('subagent trace structure signature', () => {
 
   it('ignores chunks and rows the message list never renders', () => {
     const withBlankChunk = [{ role: 'assistant', content: [{ type: 'text', text: '   ' }, { type: 'text', text: 'Kept' }], timestamp: 1 }]
-    // A whitespace-only chunk renders nothing, whatever its whitespace is.
     const withEmptyChunk = [{ role: 'assistant', content: [{ type: 'text', text: '' }, { type: 'text', text: 'Kept' }], timestamp: 1 }]
     expect(subagentTraceStructureSignature(withBlankChunk))
       .toBe(subagentTraceStructureSignature(withEmptyChunk))
 
-    // Lookup-only rows (tool results, artifacts) never own DOM nodes.
     const withLookupRows = [
       ...withBlankChunk,
       { role: 'toolResult', toolCallId: 'cmd', content: [{ type: 'text', text: 'log' }], timestamp: 2 },
@@ -130,12 +123,9 @@ describe('subagent trace structure signature', () => {
       { role: 'assistant', content: [{ type: 'text', text: 'Answer' }], timestamp: timestamp + 1 },
     ]
 
-    // Identical roles and part shapes, different rows: a role-only signature
-    // missed the swap and let React replace a row a folded group still owned.
     expect(subagentTraceStructureSignature(windowed(20)))
       .not.toBe(subagentTraceStructureSignature(windowed(10)))
 
-    // Same rows, only text growth: still content-only, no release.
     const grown = windowed(20).map((message) => (message.role === 'assistant'
       ? { ...message, content: [{ type: 'text', text: 'Answer, longer' }] }
       : message))
@@ -162,9 +152,6 @@ describe('SubagentTrace folding ownership', () => {
     folding.releaseProcessGroups.mockClear()
     folding.decorateProcessBlocks.mockClear()
 
-    // A stream tick that only grows the text of an existing part. Drive the
-    // React contract: the new props are already on the instance and the
-    // lifecycle receives the *previous* props.
     instance.props = { payload: payload({ fingerprint: 'tick-2', traceMessages: textTrace('Tick 2 longer') }) }
     instance.getSnapshotBeforeUpdate({ payload: prev })
     instance.componentDidUpdate()
@@ -178,9 +165,6 @@ describe('SubagentTrace folding ownership', () => {
     const instance = mountedTrace(prev)
     folding.releaseProcessGroups.mockClear()
 
-    // The commit that changes the rendered structure must release *now*, keyed
-    // off `this.props` (React hands `getSnapshotBeforeUpdate` the previous
-    // props). Keying off the parameter released one commit late.
     instance.props = { payload: payload({ fingerprint: 'tick-2', traceMessages: textAndToolTrace('Tick 1') }) }
     instance.getSnapshotBeforeUpdate({ payload: prev })
 
@@ -196,8 +180,6 @@ describe('SubagentTrace folding ownership', () => {
     const instance = mountedTrace(prev)
     folding.releaseProcessGroups.mockClear()
 
-    // Same roles and part shapes, different rows: the swap must release *now* so
-    // React is not left removing rows a folded group owns.
     instance.props = { payload: payload({ fingerprint: 'window-2', traceMessages: windowed(20) }) }
     instance.getSnapshotBeforeUpdate({ payload: prev })
 
@@ -209,8 +191,6 @@ describe('SubagentTrace folding ownership', () => {
     const instance = mountedTrace(prev)
     folding.releaseProcessGroups.mockClear()
 
-    // Finishing the run only turns on code-block previews inside already
-    // rendered nodes; the streaming flag is not part of the structure gate.
     instance.props = { payload: payload({ status: 'done', traceMessages: textTrace('Tick 1') }) }
     instance.getSnapshotBeforeUpdate({ payload: prev })
 
@@ -255,14 +235,10 @@ describe('SubagentTrace folding ownership', () => {
     const first = traceMessageListProps(instance.render())
     expect(first.pendingToolCalls).toBeInstanceOf(Set)
 
-    // 内容型 tick（新 payload 对象、pending 集合不变）：Set 身份必须复用，
-    // 否则 MessageList 下每个 memo 化的 AssistantMessage 行都会因 props 身份
-    // 比较失败而整条 trace 重渲染。
     instance.props = { payload: payload({ fingerprint: 'tick-2', traceMessages: textTrace('Tick 2 longer') }) }
     const second = traceMessageListProps(instance.render())
     expect(second.pendingToolCalls).toBe(first.pendingToolCalls)
 
-    // pending 真变了：换新 Set，内容正确。
     instance.props = { payload: payload({ fingerprint: 'tick-3', pendingToolCalls: ['cmd', 'probe'] }) }
     const third = traceMessageListProps(instance.render())
     expect(third.pendingToolCalls).not.toBe(first.pendingToolCalls)

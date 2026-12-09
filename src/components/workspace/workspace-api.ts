@@ -15,7 +15,6 @@ import type {
   WorkspaceSearchResponse,
 } from './workspace-types'
 
-/** 带 HTTP 状态码的 API 错误：fetchJson/postJson 抛错时附加 response.status。 */
 export type WorkspaceApiError = Error & { status?: number }
 
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -104,11 +103,8 @@ export async function downloadWorkspacePresentation(projectId: string, path: str
   return response.blob()
 }
 
-// 大仓库（海量未跟踪文件 + numstat）的 git status 可运行数分钟；HTTP/1.1 同源
-// 连接池只有 6 条，无超时的挂起请求会连同每窗口 1 条常驻 SSE（`/api/agents/events`）把后续请求全部阻塞。
 const GIT_STATUS_TIMEOUT_MS = 20_000
 
-/** git status 结果短 TTL 缓存：命中即返回，避免同一项目在短时间内被多个面板重复请求。 */
 const GIT_STATUS_CACHE_TTL_MS = 1000
 
 type GitStatusCacheEntry = { value: GitStatusResponse; expiresAt: number }
@@ -116,14 +112,11 @@ type GitStatusCacheEntry = { value: GitStatusResponse; expiresAt: number }
 type GitStatusRequest = {
   controller: AbortController
   promise: Promise<GitStatusResponse>
-  /** 仍在等待该共享请求的调用方数量：归零且请求仍在途时才中止它。 */
   waiters: number
 }
 
-/** 同 projectId 共享一条在途请求，保证同一项目同一模式同时最多 1 条 /api/git/status。 */
 const gitStatusRequests = new Map<string, GitStatusRequest>()
 const gitStatusCache = new Map<string, GitStatusCacheEntry>()
-/** Git 写操作自增 epoch：写操作之前发出的 status 响应不再写回缓存。 */
 const gitStatusEpoch = new Map<string, number>()
 
 /**
@@ -263,8 +256,6 @@ function gitPostJson<T>(url: string, body: { projectId: string; [key: string]: u
   return postJson<T>(url, body)
 }
 
-// file-diff 服务端每次都先跑全量 git status 再 git show 旧版本；与 git status 同受
-// 同源 6 连接池约束，不能无限等待，超时即中止并释放连接。
 const GIT_FILE_DIFF_TIMEOUT_MS = 10_000
 
 export function getGitFileDiff(projectId: string, path: string) {

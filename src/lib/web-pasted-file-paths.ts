@@ -20,7 +20,6 @@ export async function resolveWebPastedPaths(names: string[]): Promise<string[] |
     })
     if (!response.ok) return null
     const { paths } = await response.json()
-    // A partial, reordered or malformed reply is a miss, never a partial insertion.
     return Array.isArray(paths) && paths.length === names.length && paths.every((path, i) =>
       typeof path === 'string' && /^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+\\)/i.test(path)
       && path.split(/[\\/]/).at(-1)?.toLowerCase() === names[i].toLowerCase(),

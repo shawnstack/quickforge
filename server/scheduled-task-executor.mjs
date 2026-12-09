@@ -22,13 +22,6 @@ import {
   updateTask,
 } from './scheduled-task-store.mjs'
 
-// 定时任务执行编排（从 routes/scheduled-tasks.mjs 拆出，god-module-decomposition ①）：
-// executeTask 负责建 run 记录、解析模型/Agent Profile/项目绑定、创建 Agent 会话、
-// 驱动 runPrompt、处理超时中止与终态落库，并通过 agentEvents 发 started/finished 通知。
-// 进程内活跃 run 追踪（runningTaskRunIds）也在这里：executeTask 是唯一写入方，
-// 路由（手动 run 的串行 409）与调度循环（tick 跳过、维护暂停 409）通过导出的
-// 读取函数共享同一份状态。
-
 const runningTaskRunIds = new Map()
 
 function activeRunIdsFor(task) {
@@ -140,12 +133,6 @@ export async function executeTask(task, trigger = 'schedule', onStarted) {
   try {
     await persistRun(task.id, createdRun, 'created')
   } catch (error) {
-    // The run never became durable, so its in-memory marker has to be released
-    // here: every other cleanup path sits inside the try below, which means a
-    // failed 'created' write used to leave the run registered as active for the
-    // rest of the process. The task then stops being scheduled (the tick skips a
-    // serial task that has an active run), manual runs answer 409 forever, and
-    // the maintenance window can never start — all of it silently.
     try {
       await taskRunsService.deleteRun(task.id, runId)
     } catch {
@@ -291,8 +278,6 @@ export async function executeTask(task, trigger = 'schedule', onStarted) {
         }
       }
       if (goalRequested) {
-        // runPrompt returns after admission, not after its first model turn. Use
-        // the current session: command admission/storage sync owns its goal.
         const goal = sessionGoal(agentSessions.get(sessionId))
         if (!goal) throw new Error('定时任务未能创建 Goal，请查看关联会话中的提示。')
         const completion = await waitForGoalCompletion(sessionId, goal.id)
@@ -306,8 +291,6 @@ export async function executeTask(task, trigger = 'schedule', onStarted) {
       return finished
     })()
     const timeoutPromise = new Promise((resolve) => {
-      // Goals retain their own iteration/safety budgets and per-tool timeouts,
-      // not the ordinary scheduled task/Profile total wall-clock limit.
       if (!goalRequested) timeout = setTimeout(() => resolve({ timedOut: true }), runtimeLimitMs)
     })
 
@@ -391,8 +374,6 @@ export async function executeTask(task, trigger = 'schedule', onStarted) {
         }
       })
     } catch (error) {
-      // The terminal run row is already committed, so a metadata failure must
-      // not turn a finished run into an execution failure.
       terminalMetadataError = error
       logger.warn('Scheduled task terminal metadata persistence failed', { taskId: task.id, runId, errorName: error?.name || 'Error' })
     }
@@ -447,9 +428,6 @@ export async function executeTask(task, trigger = 'schedule', onStarted) {
         }
       })
     } catch (metadataError) {
-      // 失败的 run 行可能根本没写进去，但 currentRunIds 这条元数据仍必须尽力清掉：
-      // 留着它，serial 任务会被当作「还有活跃 run」永久跳过，手动执行永远 409，
-      // 直到进程重启才有 recoverStaleScheduledTaskRuns 兜底。
       logger.error('Scheduled task failure metadata persistence failed', { taskId: task.id, runId, errorName: metadataError?.name || 'Error' })
     }
     emitScheduledTaskNotification({

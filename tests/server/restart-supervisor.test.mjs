@@ -1,5 +1,3 @@
-// Execute the top-level supervisor in a controlled Node child. Its preload
-// simulates process probes and records spawn/unref, never launching a server.
 import { describe, expect, it } from 'vitest'
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -33,7 +31,6 @@ describe('restart-supervisor script', () => {
       const supervisor = await fixture.start('restart-supervisor.mjs', [
         String(fixture.oldPid), fixture.serverScript, fixture.tmpDir,
       ])
-      // Handshake ensures the supervisor actually reached the polling loop.
       await waitForFile(fixture.probeFile)
       await sleep(250)
       await expect(readFile(fixture.callsFile, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })

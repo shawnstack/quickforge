@@ -94,12 +94,6 @@ let restartInProgress = false
 let updateInProgress = false
 let shutdownPromise = null
 
-// Register process-level error guards as early as possible so a crash during
-// module top-level evaluation or the awaited startup phase is still logged
-// before exit (this server runs detached with stdio ignored). stopQuickForgeServer
-// is a hoisted function declaration and shutdownRuntime is defensive about
-// services that never started (closeHttpServer is safe on a server that never
-// listened), so an early fatal error during startup is handled cleanly.
 installProcessErrorHandlers({ onFatalError: () => stopQuickForgeServer() })
 
 setDefaultWorkspaceRoot(process.env.QUICKFORGE_WORKSPACE_DIR || path.join(dataDir, 'workspace'))
@@ -144,16 +138,11 @@ async function getSystemStatus({ isLocalRequest = true, remoteAuthorized = false
     lanUrls: getLanUrls(port),
     project: getActiveProject(config),
   }
-  // `/api/health` 在局域网免密路径里（`isLanAccessBootstrapPath`），本机绝对路径不能跟着出门；
-  // 判据、实测与消费面核查见 `server/health-redaction.mjs` 头注释。
   return redactHostPathsForRemote(status)
 }
 
 function spawnRestartSupervisor() {
   return new Promise((resolve, reject) => {
-    // projectRoot lives inside app.asar in packaged desktop builds, so it cannot
-    // be used as a child process cwd (spawn fails with ENOENT). Pass the real
-    // working directory of this process instead.
     const childCwd = process.cwd()
     const child = spawn(process.execPath, [
       restartSupervisorScript,
@@ -345,7 +334,6 @@ async function handleApi(req, res, url, requestContext = {}) {
   const pathname = url.pathname
   const parts = pathname.split('/').filter(Boolean)
 
-  // Conversation share routes (management + public LAN access)
   if (pathname === '/api/shares' || pathname.startsWith('/api/shares/')) {
     await handleSharesApi(req, res, url, { ...requestContext, port })
     return
@@ -361,7 +349,6 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Read-only session view: never restores an agent runtime (see the route).
   if (pathname.startsWith('/api/sessions/')) {
     await handleSessionViewApi(req, res, url)
     return
@@ -380,20 +367,13 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Health check
   if (req.method === 'GET' && pathname === '/api/health') {
     const startupState = getStartupState()
     if (startupState === STARTUP_STATES.FAILED) {
-      // Startup failed but the process stays alive: waitForQuickForge keeps
-      // polling (payload.ok is false) until its timeout, preserving the
-      // "startup failed" semantics for CLI/Desktop.
       sendJson(res, 200, { ok: false, startupError: getStartupError() })
       return
     }
     if (startupState === STARTUP_STATES.STARTING) {
-      // Startup chain still running: keep the existing fields (pid, sqlite
-      // summary, ...) so clients can bind early, plus maintenance:true for the
-      // UI. Fall back to the minimal shape if the full status is not readable.
       try {
         sendJson(res, 200, { maintenance: true, ...(await getSystemStatus(requestContext)) })
         return
@@ -406,7 +386,6 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Runtime diagnostics (local-only)
   if (req.method === 'GET' && pathname === '/api/diagnostics') {
     if (requestContext.isLocalRequest !== true) {
       const error = new Error('Diagnostics are only available to local clients')
@@ -423,7 +402,6 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Instructions
   if (req.method === 'GET' && pathname === '/api/instructions') {
     await handleInstructionsApi(req, res, url)
     return
@@ -435,25 +413,21 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Dreaming long-term memory (background consolidation + experience store)
   if (pathname === '/api/dreaming' || pathname.startsWith('/api/dreaming/')) {
     await handleDreamingApi(req, res, url)
     return
   }
 
-  // Working memory (beta)
   if (pathname === '/api/working-memory' || pathname.startsWith('/api/working-memory/')) {
     await handleWorkingMemoryApi(req, res, { url })
     return
   }
 
-  // Agent profiles
   if (pathname === '/api/agent-profiles' || pathname.startsWith('/api/agent-profiles/')) {
     await handleAgentProfilesApi(req, res, url, requestContext)
     return
   }
 
-  // Custom model management (model connection test, provider-level model discovery)
   if (
     pathname === '/api/models/catalog' ||
     pathname === '/api/models/test-connection' ||
@@ -463,31 +437,26 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Skills
   if (pathname === '/api/skills' || pathname.startsWith('/api/skills/')) {
     await handleSkillsApi(req, res, url)
     return
   }
 
-  // MCP servers
   if (pathname === '/api/mcp' || pathname.startsWith('/api/mcp/')) {
     await handleMcpApi(req, res, url)
     return
   }
 
-  // Plugins
   if (pathname === '/api/plugins' || pathname.startsWith('/api/plugins/')) {
     await handlePluginsApi(req, res, url, requestContext)
     return
   }
 
-  // Project routes
   if (pathname === '/api/project' || pathname.startsWith('/api/project/')) {
     await handleProjectApi(req, res, url, requestContext)
     return
   }
 
-  // Project workspace inspector routes
   if (pathname === '/api/workspace/children' || pathname === '/api/workspace/search' || pathname === '/api/workspace/mention-children' || pathname === '/api/workspace/file' || pathname === '/api/workspace/resolve-path' || pathname === '/api/workspace/open-external' || pathname === '/api/workspace/presentation-download' || pathname.startsWith('/api/workspace/preview/')) {
     await handleWorkspaceApi(req, res, url, requestContext)
     return
@@ -498,49 +467,41 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Filesystem routes
   if (pathname === '/api/filesystem' || pathname.startsWith('/api/filesystem/')) {
     await handleFilesystemApi(req, res, url)
     return
   }
 
-  // Tool definitions (canonical)
   if (req.method === 'GET' && pathname === '/api/tools') {
     await handleGetTools(req, res)
     return
   }
 
-  // Tool routes
   if (pathname.startsWith('/api/tools/') || (parts[0] === 'api' && parts[1] === 'projects' && parts[3] === 'tools')) {
     await handleToolApi(req, res, url)
     return
   }
 
-  // Agent routes
   if (parts[0] === 'api' && parts[1] === 'agents') {
     await handleAgentApi(req, res, url, requestContext)
     return
   }
 
-  // Scheduled task routes
   if (pathname === '/api/scheduled-tasks' || pathname.startsWith('/api/scheduled-tasks/')) {
     await handleScheduledTasksApi(req, res, url, requestContext)
     return
   }
 
-  // Bot routes（一个 bot = 一条记录 + 独占目录 + 一条持久会话）
   if (pathname === '/api/bots' || pathname.startsWith('/api/bots/')) {
     await handleBotsApi(req, res, url, requestContext)
     return
   }
 
-  // Backup / import-export routes
   if (pathname === '/api/backup/export' || pathname === '/api/backup/import' || pathname === '/api/backup/inspect' || pathname === '/api/backup/inspect-file') {
     await handleBackupApi(req, res, url, requestContext)
     return
   }
 
-  // System routes
   if (pathname === '/api/system/restart' || pathname === '/api/system/network' || pathname === '/api/system/network-proxy' || pathname === '/api/system/network-proxy/refresh' || pathname === '/api/system/terminal-shell' || pathname === '/api/system/about' || pathname === '/api/system/update/check' || pathname === '/api/system/update' || pathname === '/api/system/pasted-file-paths') {
     await handleSystemApi(req, res, url, {
       requestRestart,
@@ -564,7 +525,6 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Terminal routes (local-only; real shell access)
   if (pathname === '/api/terminal/capabilities' || pathname === '/api/terminal/sessions' || pathname.startsWith('/api/terminal/sessions/')) {
     await handleTerminalApi(req, res, url, {
       isLocalRequest: requestContext.isLocalRequest === true,
@@ -572,13 +532,11 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  // Hooks routes
   if (pathname === '/api/hooks' || pathname.startsWith('/api/hooks/')) {
     await handleHooksApi(req, res, url, requestContext)
     return
   }
 
-  // Storage routes (catch-all)
   if (parts[0] === 'api' && parts[1] === 'storage') {
     await handleStorageApi(req, res, url, requestContext)
     return
@@ -589,7 +547,6 @@ async function handleApi(req, res, url, requestContext = {}) {
   throw error
 }
 
-// --- Vite dev server ---
 let viteChild = null
 
 function startVite() {
@@ -712,7 +669,6 @@ function isStreamingResponse(res) {
   }
 }
 
-// --- Bootstrap ---
 const server = createServer(async (req, res) => {
   const reqId = randomUUID().slice(0, 8)
   const reqLogger = logger.child({ reqId })
@@ -734,8 +690,6 @@ const server = createServer(async (req, res) => {
     return
   }
 
-  // Allow direct browser connections to the API server (e.g. SSE from dev mode
-  // where the Vite proxy on :5176 would otherwise consume HTTP/1.1 connections).
   const origin = req.headers.origin
   if (origin && isAllowedCorsOrigin(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin)
@@ -774,10 +728,6 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname.startsWith('/api/')) {
-      // Startup maintenance gate: while the background startup chain runs (or
-      // failed), refuse every business API except the whitelisted readiness
-      // endpoints. Non-/api paths (static assets, /share/) stay ungated so the
-      // frontend can load and show migration progress.
       const gate = resolveMaintenanceGate(req.method, url.pathname)
       if (gate) {
         res.writeHead(gate.status, {
@@ -820,9 +770,6 @@ const server = createServer(async (req, res) => {
 
     await serveStatic(req, res, url)
   } catch (error) {
-    // 4xx 走 WARN：客户端/协议错不该冒充「服务端出事了」——否则 ERROR 计数会被
-    // 租约冲突、空 body 这类常态噪音占满，而我每跳第一眼看的就是这个数
-    // （decisions §42）。5xx（含拿不到 statusCode 的异常）仍记 ERROR 并保留 stack。
     if (requestErrorLogLevel(error) === 'error') {
       reqLogger.error(error.message || 'Request error', { stack: error.stack })
     } else {
@@ -860,23 +807,8 @@ server.on('upgrade', (req, socket, head) => {
   }
 })
 
-// --- Startup chain (listen early + gate while initializing) ---
-// Storage + SQLite initialization stay in front of listen (the maintenance
-// gate relies on the database). The remaining initialization chain runs in the
-// background behind the gate while /api/health already answers and the
-// frontend page is served, so the UI can show its startup splash.
-//
-// Fail-closed semantics changed from "abort the process" to "stay alive and
-// refuse business APIs": on failure the startup state becomes 'failed',
-// /api/health answers {ok:false, startupError} (waitForQuickForge keeps
-// polling until its timeout, preserving the "startup failed" result) and
-// every non-whitelisted /api/* route keeps answering 503 maintenance until
-// the operator intervenes (fix data / restart).
 try {
   await ensureStorage()
-  // Memory lives under memory/; older installs are moved once, at startup only.
-  // Deliberately not part of ensureStorage(): that helper always resolves the
-  // real data dir, so tests injecting another one would migrate the live layout.
   await migrateMemoryLayout()
   if (await migrateNotesSettingsKey()) logger.warn('Notes settings moved to the notes-settings key')
   const memoryLayout = getMemoryLayoutMigration()
@@ -894,10 +826,6 @@ try {
   setStartupState(STARTUP_STATES.FAILED, withStartupRecoveryGuidance(error?.message))
 }
 
-// Startup-chain step timing: logs any single initialization step that takes
-// >= 500ms with its duration, so slow steps on real machines (AV scanning,
-// large libraries, network calls) surface directly in server logs instead of
-// hiding inside the listen→complete gap.
 const STARTUP_STEP_SLOW_MS = 500
 async function timedStartupStep(label, fn) {
   const start = Date.now()
@@ -914,12 +842,6 @@ async function timedStartupStep(label, fn) {
 async function runStartupInitialization() {
   await timedStartupStep('scheduled-runs-restore-plan', () => recoverScheduledRunsRestorePlan())
   await timedStartupStep('stale-scheduled-task-runs', () => recoverStaleScheduledTaskRuns())
-  // Session state (storage v2): SQLite is authoritative by construction. The
-  // only startup work is the one-shot JSON import — when the v2 store is empty
-  // and legacy JSON session files exist, importSessionStateFromJson re-imports
-  // them (idempotent, per-session transactions, WAL checkpoint at the end);
-  // otherwise the store is ready as-is. The import runs inside the startup
-  // window, so /api/* stays gated until it completes.
   await timedStartupStep('session-state-service', () => initializeSessionStateService())
   await timedStartupStep('session-state-import', async () => {
     const { createSessionStateRepository } = await import('./sqlite/session-state-repository.mjs')
@@ -942,9 +864,6 @@ async function runStartupInitialization() {
     logger.info('Session state JSON import finished', { domain: 'session-state', imported, skipped })
   })
   await timedStartupStep('session-state-restore-plan', () => recoverSessionStateRestorePlan())
-  // Share / LAN access storage: SQLite is the single authoritative store.
-  // Startup only initializes the service handles and recovers an interrupted
-  // restore plan (roll-forward/rollback).
   await timedStartupStep('share-service', () => initializeShareService())
   await timedStartupStep('share-restore-plan', () => recoverShareRestorePlan())
   await timedStartupStep('lan-access-service', () => initializeLanAccessService())
@@ -965,8 +884,6 @@ async function runStartupInitialization() {
 }
 
 if (getStartupState() !== STARTUP_STATES.FAILED) {
-  // Fire-and-forget: never blocks listen; the promise always settles and the
-  // handlers below flip the startup state for the gate and health endpoint.
   void runStartupInitialization().then(() => {
     setStartupState(STARTUP_STATES.READY)
     logger.info('QuickForge startup initialization complete.')
@@ -978,8 +895,6 @@ if (getStartupState() !== STARTUP_STATES.FAILED) {
 }
 
 server.on('error', (error) => {
-  // Handle listen errors (most commonly EADDRINUSE). Without this, Node would
-  // throw an uncaught exception and crash with only a raw stack trace in the log.
   if (error.code === 'EADDRINUSE') {
     logger.error(`Port ${port} is already in use. QuickForge could not start.`)
     logger.error('Hint: stop the running instance with "quickforge stop" or "quickforge restart", or use a different port with QUICKFORGE_PORT=<port>.')
@@ -993,7 +908,6 @@ server.on('error', (error) => {
 server.listen(port, host, () => {
   const address = server.address()
   const boundPort = typeof address === 'object' && address ? address.port : port
-  // 让 run_command 子进程知道「本地 API 在哪」，见 server/runtime-info.mjs。
   setRuntimeInfo({ host, port: boundPort })
   logger.info(`QuickForge local API: http://${host}:${boundPort}`)
   if (shareLanEnabled) {
@@ -1004,9 +918,6 @@ server.listen(port, host, () => {
   logger.info(`QuickForge data dir: ${dataDir}`)
   logger.info(`QuickForge project: ${getWorkspaceRoot()}`)
 
-  // MCP warmup: fire-and-forget so the first /restore or tool listing reuses
-  // warm connections instead of paying MCP connect latency. No MCP config
-  // makes the refresh a natural no-op; it never blocks startup.
   refreshMcpConnections().catch((error) => {
     logger.warn(`MCP connection warmup failed: ${error?.message || error}`)
   })

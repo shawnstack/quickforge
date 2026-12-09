@@ -23,12 +23,6 @@ interface SidebarOrderingStore {
   setSidebarSessionSortMode: (mode: SidebarSessionSortMode) => void
 }
 
-/** 侧栏「区块顺序 + 视图/排序模式」的 App 级单一数据源，
- *  桌面与移动两处 ChatSidebar 实例共享；每次变更同步写 localStorage。
- *
- *  与旧 useSidebarOrdering 的行为差异：初始加载不再把默认值写回
- *  localStorage（无变化不落盘），持久化语义不变。
- */
 export const useSidebarOrderingStore = create<SidebarOrderingStore>((set) => ({
   sidebarSectionOrder: loadSidebarSectionOrder(),
   sidebarSessionViewMode: loadSidebarSessionViewMode(),

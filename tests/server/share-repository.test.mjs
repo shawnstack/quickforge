@@ -35,7 +35,6 @@ function shareId(prefix = 's') {
 }
 
 function now() {
-  // Far in the future so issued token expiries stay valid vs the real clock.
   return '2099-01-01T00:00:00.000Z'
 }
 
@@ -80,14 +79,10 @@ describe('share repository and baseline schema', () => {
       expect(database.prepare(`SELECT name FROM sqlite_schema WHERE type='table' AND name=?`).get(table)).toBeDefined()
     }
     expect(database.prepare("SELECT sql FROM sqlite_schema WHERE type='index' AND name='share_sessions_session_id_idx'").get()).toBeDefined()
-    // The JSON mirror queue and storage-state compat tables belong to the
-    // retired v1..v18 chain and must never be recreated.
     for (const gone of ['share_json_mirror_queue', 'share_storage_state']) {
       expect(database.prepare(`SELECT name FROM sqlite_schema WHERE type='table' AND name=?`).get(gone)).toBeUndefined()
     }
 
-    // A failing append-only migration must roll back completely: existing
-    // share rows survive and no partial schema objects are left behind.
     const created = repository.create(share({ sessionId: 'rollback-survivor' }), { expectedRevision: 0 })
     const failing = [
       ...SQLITE_MIGRATIONS,
@@ -113,7 +108,6 @@ describe('share repository and baseline schema', () => {
     const firstToken = repository.issueToken(first.id, { expectedRevision: 1 })
     expect(repository.get(first.id).tokens).toHaveLength(1)
 
-    // A second active share for the same session (legacy multi-active state).
     const older = share({ sessionId: 'session-a', titleSnapshot: 'Older', createdAt: '2025-12-31T00:00:00.000Z', updatedAt: '2025-12-31T00:00:00.000Z' })
     database.prepare(`INSERT INTO share_sessions (
       share_id, session_id, permission, title_snapshot, scope, project_id, password_hash, password_salt, password_version,
@@ -123,8 +117,6 @@ describe('share repository and baseline schema', () => {
       .run(older.id, older.sessionId, older.permission, older.titleSnapshot, older.scope,
         older.authVersion, 0, older.createdAt, older.updatedAt, older.accessCount)
 
-    // A later create for the same session updates the current share, supersedes
-    // the other active record and issues new tokens in the same transaction.
     const second = repository.create(share({
       permission: 'operate',
       passwordHash: 'hash',
@@ -144,7 +136,6 @@ describe('share repository and baseline schema', () => {
     expect(repository.verifyToken(repository.get(first.id), firstToken.token)).toBe(false)
     expect(repository.list({ sessionId: 'session-a' })).toHaveLength(1)
 
-    // Idempotent create: repeats update the current share, never a duplicate.
     const third = repository.create(share({ permission: 'operate', passwordHash: 'hash', passwordSalt: 'salt', passwordVersion: 1 }), { expectedRevision: second.revision })
     expect(third.id).toBe(first.id)
     expect(repository.list({ sessionId: 'session-a' })).toHaveLength(1)
@@ -232,7 +223,6 @@ describe('share repository and baseline schema', () => {
     repository.create(share({ sessionId: 'list-b' }), { expectedRevision: 0 })
     const listBId = repository.list({ sessionId: 'list-b' })[0].id
 
-    // Second create for list-a supersedes the legacy record and updates current.
     const updated = repository.create(share({ sessionId: 'list-a', titleSnapshot: 'Updated' }), { expectedRevision: 1 })
     expect(updated.id).toBe(current.id)
     expect(repository.get(legacy.id).supersededAt).toBe(now())
@@ -262,7 +252,6 @@ describe('share repository and baseline schema', () => {
     repository.pruneTokens(created.id, { expectedRevision: 3 })
     expect(repository.get(created.id).tokens).toHaveLength(2) // not expired yet
 
-    // Password change bumps authVersion and clears every token.
     const changed = repository.update(created.id, {
       permission: 'operate',
       passwordHash: 'new-hash',
@@ -273,7 +262,6 @@ describe('share repository and baseline schema', () => {
     expect(changed.tokens).toEqual([])
     expect(repository.verifyToken(repository.get(created.id), first.token)).toBe(false)
 
-    // Token cap: 55 issued tokens collapse to the newest 50.
     let expected = changed.revision
     for (let index = 0; index < 55; index += 1) {
       const issued = repository.issueToken(created.id, { expectedRevision: expected })
@@ -295,7 +283,6 @@ describe('share repository and baseline schema', () => {
     } catch (error) {
       expect(error).toMatchObject({ statusCode: 404, errorCode: 'SHARE_NOT_FOUND' })
     }
-    // A stale writer cannot resurrect the tombstoned share.
     try {
       repository.update(created.id, { expiresAt: '2100-01-01T00:00:00.000Z' }, { expectedRevision: 1 })
       throw new Error('expected tombstone 404')
@@ -308,7 +295,6 @@ describe('share repository and baseline schema', () => {
     } catch (error) {
       expect(error).toMatchObject({ statusCode: 404, errorCode: 'SHARE_NOT_FOUND' })
     }
-    // A fresh create for the same session gets a brand-new id.
     const fresh = repository.create(share({ sessionId: 'session-a' }), { expectedRevision: 0 })
     expect(fresh.id).not.toBe(created.id)
     expect(repository.get(fresh.id)).not.toBeNull()
@@ -328,7 +314,6 @@ describe('share repository and baseline schema', () => {
     expect(restored.revokedAt).toBeUndefined()
     expect(restored.expiresAt).toBe('2031-01-01T00:00:00.000Z')
 
-    // Superseded shares reject update/restore with 409.
     const superseded = repository.create(share({ sessionId: 'guard-session' }), { expectedRevision: 0 })
     database.prepare('UPDATE share_sessions SET superseded_at = ? WHERE share_id = ?').run(now(), superseded.id)
     try { repository.update(superseded.id, { expiresAt: '2100-01-01T00:00:00.000Z' }) } catch (error) {
@@ -367,7 +352,6 @@ describe('share repository and baseline schema', () => {
     expect(database.prepare('SELECT deleted_at FROM share_sessions WHERE share_id = ?').get(created.id).deleted_at).toBe(now())
     expect(mirrorTableExists()).toBe(false)
 
-    // A failing create must leave no partial rows or tokens.
     expect(() => repository.create(share({ sessionId: 'rollback-fail', titleSnapshot: 'X' }), {
       expectedRevision: 0,
       beforeCommit() {

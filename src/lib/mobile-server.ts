@@ -5,15 +5,11 @@ const MOBILE_SERVER_STORAGE_KEY = 'quickforge:mobile-server-url'
 const MOBILE_SERVER_SETTINGS_STORAGE_KEY = 'quickforge:mobile-server-settings:v1'
 const MOBILE_SHELL_QUERY_KEY = 'quickforgeMobile'
 const MOBILE_SHELL_SESSION_KEY = 'quickforge:mobile-shell'
-// Carries the alias for the currently connected server from the native settings
-// page (https://localhost) to the remote QuickForge page (different origin, so
-// localStorage is not shared there).
 const MOBILE_SHELL_ALIAS_QUERY_KEY = 'quickforgeAlias'
 
 export type MobileServerSettings = {
   urls: string[]
   lastUsedUrl: string
-  /** 服务器地址 → 用户设置的别名（仅保留规范化后仍有效的地址）。 */
   aliases?: Record<string, string>
 }
 
@@ -132,8 +128,6 @@ function readMobileServerAlias(serverUrl: string): string | undefined {
     const alias = readMobileServerSettings().aliases?.[normalized]?.trim()
     return alias || undefined
   } catch {
-    // The settings page may not be available in every environment; without an
-    // alias the shell keeps showing the plain server URL.
     return undefined
   }
 }

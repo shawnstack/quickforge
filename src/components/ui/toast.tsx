@@ -40,7 +40,6 @@ function getToastPresentation(status: BackgroundTaskStatus): ToastPresentation {
   return { tone: 'neutral', message: t('taskRunning') }
 }
 
-// Exit delay for the leave transition; matches the --quickforge-dur-exit token.
 const toastExitMs = 140
 
 function Toast({ toast, onDismiss, onClick }: ToastProps) {
@@ -50,10 +49,8 @@ function Toast({ toast, onDismiss, onClick }: ToastProps) {
   const dismissTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
-    // Trigger enter animation
     const enterTimer = window.setTimeout(() => setVisible(true), 10)
 
-    // Auto-dismiss after 5s
     dismissTimerRef.current = window.setTimeout(() => {
       setLeaving(true)
       dismissTimerRef.current = window.setTimeout(() => onDismiss(toast.id), toastExitMs)
@@ -85,8 +82,6 @@ function Toast({ toast, onDismiss, onClick }: ToastProps) {
 
   return (
     <div
-      // Errors deserve the assertive `alert` role; success/running updates are
-      // polite status messages so screen readers do not interrupt the user.
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? undefined : 'polite'}
       onClick={() => onClick(toast.sessionId)}

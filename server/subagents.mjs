@@ -129,8 +129,6 @@ export function composeSubagentSystemPrompt({
   const allowedTools = Array.isArray(effectiveAllowedTools) ? effectiveAllowedTools : definition.allowedTools
   const hasMcpTools = allowedTools.some((toolName) => toolName.startsWith('mcp__'))
   const hasAgentSkills = allowedTools.includes('activate_skill') || allowedTools.includes('read_skill_resource')
-  // The parent prompt above already carries the note indexes, so a subagent with
-  // the read tools only has to open the entries that apply — not walk the folders.
   const hasMemoryReadTools = allowedTools.includes('read_memory_note') || allowedTools.includes('list_memory_notes')
   const parentPrompt = hasAgentSkills ? parentSystemPrompt : withoutAvailableSkillsPrompt(parentSystemPrompt)
 

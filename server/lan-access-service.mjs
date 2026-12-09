@@ -1,12 +1,6 @@
 import { createLanAccessRepository } from './sqlite/lan-access-repository.mjs'
 import { getSqliteStorage } from './sqlite/database.mjs'
 
-// LAN access storage: SQLite (`lan_access_state` + `lan_access_tokens`) is the
-// single authoritative store. The JSON-authoritative phase machine, the
-// security/lan-access.json mirror and its drain loop are retired (historical
-// note: they lived in the deleted lan-access-cutover.mjs / lan-access-json-file
-// modules); lan-access-store.mjs reads and writes the repository only.
-
 let repositoryInstance = null
 let initializedAt = null
 let lastInitializationError = null
@@ -61,8 +55,6 @@ export function initializeLanAccessService() {
     const repositoryInstance = repository()
     if (!repositoryInstance.getConfig()) repositoryInstance.updateSettings({ enabled: false })
   } catch (error) {
-    // SQLite not available yet (or read-only): LAN access stays disabled and
-    // the store reports the failure on first use instead of failing startup.
     lastInitializationError = error?.message || String(error)
   }
   return readLanAccessStorageState()

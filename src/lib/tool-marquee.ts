@@ -1,24 +1,7 @@
-/**
- * subagent 摘要卡「当前工具」跑马灯的动画控制（纯逻辑，DOM 能力通过参数注入，便于单元测试）。
- *
- * 行为约定（与侧栏会话标题跑马灯的节奏一致）：
- * - 仅在文本溢出且未开启 prefers-reduced-motion 时滚动；
- * - 单循环：线性滚动（MARQUEE_SCROLL_SPEED_PX_PER_SECOND）→ 端部停顿 → ease-out 回弹，
- *   循环间保留 MARQUEE_RESTART_PAUSE_MS 起始停顿；
- * - text 变化才重建动画（同值高频刷新不打断滚动）；
- * - 容器内有两个等价视图（各含 static + moving span），text 切换时旧视图向上滚出、
- *   新视图自下方滚入（MARQUEE_ROLL_*，新闻条方向）：滚动期间旧视图的横向动画不中断，
- *   滚动结束后新视图按既有起始延迟重建横向循环；滚动进行中再收到新文本时先就地结算
- *   当前滚动再从新文本重新开始；
- * - running=false / 无文本 / 不溢出 / reduced-motion / 首次出现（无旧文本）时不滚动，
- *   退化为静态省略号文本并清理内联样式。
- */
-
 export const MARQUEE_SCROLL_SPEED_PX_PER_SECOND = 35
 export const MARQUEE_START_DELAY_MS = 400
 export const MARQUEE_END_PAUSE_MS = 1000
 export const MARQUEE_RESTART_PAUSE_MS = 1000
-/** 纵向切换滚动：时长与缓动（与 diff 里程计同族）。 */
 export const MARQUEE_ROLL_DURATION_MS = 260
 const MARQUEE_ROLL_EASING = 'cubic-bezier(.22, 1, .36, 1)'
 
@@ -32,7 +15,6 @@ export type ToolMarqueeSpan = {
   }
 }
 
-/** 纵向滚动的目标（视图元素）：只需可写的 transform 与 visibility。 */
 type ToolMarqueeRollElement = {
   style: {
     transform: string
@@ -47,7 +29,6 @@ export type ToolMarqueeView = {
 }
 
 type ToolMarqueeHost = {
-  /** 两个等价视图：当前展示其一，另一个在 text 切换时作为新文本的滚入位。 */
   readonly views: [ToolMarqueeView, ToolMarqueeView]
   getClientWidth(): number
 }
@@ -98,7 +79,6 @@ export class ToolMarqueeController {
     this.env = env
     this.runtimes = host.views.map((view) => ({ view })) as [ViewRuntime, ViewRuntime]
     this.current = this.runtimes[0]
-    // 视图 1 初始隐藏，仅作为下一次 text 切换的滚入位。
     this.runtimes[1].view.el.style.visibility = 'hidden'
   }
 
@@ -128,16 +108,12 @@ export class ToolMarqueeController {
   sync(text: string, running: boolean, restart = false, roll = true) {
     this.running = running
     if (text === this.text) {
-      // 同值刷新（SSE 高频、工具间隙保持）：不打断任何进行中的动画；
-      // running 结束的同值刷新仍需停止动画（与旧契约一致）。
       if (!running) {
         this.finishRoll()
         this.clearViewTimer(this.current)
         this.stopViewAnimation(this.current)
         return
       }
-      // 宽度变化仅重测当前视图（纵向滚动中则等其结束后自然重测）；
-      // 当前视图完全静止（既无动画也无排程）时自愈排程，覆盖 dispose 后的同值恢复。
       if (restart && !this.roll) {
         this.scheduleHorizontal(this.current, text, true)
         return
@@ -150,7 +126,6 @@ export class ToolMarqueeController {
     const previous = this.text
     this.text = text
     const rollEligible = roll && Boolean(previous && text && running) && !this.env.prefersReducedMotion()
-    // 上一次滚动尚未结束又收到新文本：先就地结算，再从新状态继续。
     this.finishRoll()
     if (!rollEligible) {
       this.applyInstant(text)
@@ -205,8 +180,6 @@ export class ToolMarqueeController {
     roll.incoming.view.el.style.transform = ''
     roll.incoming.view.el.style.visibility = ''
     this.current = roll.incoming
-    // 用滚动自身的文本排程（中途被打断时 this.text 已是新文本，但新当前视图展示的
-    // 仍是本次滚动的文本；随后 beginRoll 的 generation 会让该排程自然失效）。
     this.scheduleHorizontal(roll.incoming, roll.text, true)
   }
 
@@ -217,7 +190,6 @@ export class ToolMarqueeController {
       return
     }
 
-    // 临时以自然宽度显示 moving span 测量溢出距离。
     runtime.view.movingSpan.style.display = 'inline-block'
     const distance = runtime.view.movingSpan.scrollWidth - this.host.getClientWidth()
     runtime.view.movingSpan.style.display = ''

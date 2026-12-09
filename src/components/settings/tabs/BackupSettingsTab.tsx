@@ -208,8 +208,6 @@ export function BackupSettingsTab() {
         : t('backupImportMergeConfirm'),
       confirmLabel: t('confirmImportSelected'),
       cancelLabel: t('cancel'),
-      // Replace mode overwrites current settings: destructive keeps the focus
-      // on cancel and blocks confirming via a stray Enter press.
       variant: pendingImport.mode === 'replace' ? 'destructive' : 'default',
     })
     if (!confirmed) return
@@ -237,8 +235,6 @@ export function BackupSettingsTab() {
       const payload = await response.json().catch(() => null) as BackupImportResponse & { error?: string } | null
       if (!response.ok) throw new Error(payload?.error || t('backupImportFailed'))
 
-      // 备份导入绕过 backend 直写服务端存储：统一失效 provider keys 内存缓存
-      // 并广播其他标签（无论所选 sections 是否包含 providerKeys，统一失效成本最低）
       clearProviderKeysCache()
       broadcastProviderKeysChanged()
 

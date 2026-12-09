@@ -4,9 +4,6 @@ import { Button } from '@/components/ui/button'
 import { InfoTip } from '@/components/ui/info-tip'
 import { SettingsSwitch } from './shared'
 
-// The note-writing prompt is an internal contract: the server owns it and never
-// exposes it here, so users cannot break the "file name = one-sentence summary"
-// format. This tab surfaces the switch, the folder, and a read-only note list.
 type WorkingMemoryDocument = {
   enabled: boolean
   path: string

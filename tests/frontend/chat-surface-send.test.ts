@@ -4,7 +4,6 @@ import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import { runSendMessage } from '../../src/components/chat/surface/ChatSurface'
 import type { Attachment } from '../../src/components/chat/surface/ChatTypes'
 
-// Surface copy comes from i18n (language falls back to navigator.language).
 beforeEach(() => applyAppLanguageFromSnapshot('en'))
 
 const attachment = (id: string): Attachment => ({
@@ -146,7 +145,6 @@ describe('chat surface sendMessage flow', () => {
     })
     const onBeforeSend = vi.fn()
     const onApiKeyRequired = vi.fn(async () => {
-      // The user lingered on the dialog while another turn began streaming.
       streaming = true
       return true
     })
@@ -219,8 +217,6 @@ describe('chat surface sendMessage flow', () => {
     expect(env.onError).toHaveBeenCalledTimes(1)
   })
 
-  // 服务端拒绝时 prompt 解析为 false 而不是抛错（HTTP 失败 / 写租约冲突 /
-  // 会话已销毁）。编辑器此时已被清空，必须和 reject 一样回填草稿。
   it('restores the draft when the server refuses the send without throwing', async () => {
     const env = createContext({ prompt: vi.fn(async () => false) })
     const restoreEditor = vi.fn()

@@ -7,12 +7,6 @@ import path from 'node:path'
 import { handleWorkspaceApi, searchWorkspace } from '../../../server/routes/workspace.mjs'
 import { getDefaultWorkspaceRoot, setDefaultWorkspaceRoot } from '../../../server/project-config.mjs'
 
-// 用例只关心工作空间里的文件，不关心用户真实的 ~/.quickforge。数据目录指到本进程
-// 专属的空临时目录：否则首个触碰 storage 的用例要替整个进程跑一次 ensureStorage()
-// ——扫真实 logs/（本机 4000+ 个日志文件，实测 ~0.65s）、重跑配置迁移、还要和十几个
-// worker 抢同一批真实文件。空目录实测 ~0.05s。
-// 下面那个「等 rg 被拉起」的用例就卡在这段前置 I/O 上：5s 的等待预算本来只该覆盖
-// spawn，实际却要先等存储初始化，满负载时直接等到断言超时。
 const testDataDir = vi.hoisted(() => {
   const previous = process.env.QUICKFORGE_DATA_DIR
   if (previous) return { dir: null, previous }
@@ -24,17 +18,13 @@ const testDataDir = vi.hoisted(() => {
 
 afterAll(async () => {
   if (!testDataDir.dir) return
-  // logger 的 5s 刷盘定时器还挂在刚建的那个临时目录上：留着它会在删完之后把
-  // data/logs 重新建出来，顺手留下一个 %TEMP% 残骸。刷完关流再删。
   const { flushLogger } = await import('../../../server/utils/logger.mjs')
   flushLogger()
   delete process.env.QUICKFORGE_DATA_DIR
   await rm(testDataDir.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 })
 })
 
-// 路由级 abort 用例用可控假子进程替换 spawn；默认透传真实 spawn，其余用例不受影响
 const spawnControl = vi.hoisted(() => ({ impl: null }))
-// 覆盖 ripgrep 解析结果（null → 强制 BFS fallback；undefined → 透传真实解析）
 const ripgrepControl = vi.hoisted(() => ({ resolve: undefined }))
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -139,7 +129,6 @@ describe('workspace search route abort', () => {
     const context = await createWorkspace()
     setDefaultWorkspaceRoot(context.workspaceRoot)
     await writeFile(path.join(context.workspaceRoot, 'search-match.txt'), 'match')
-    // 直接给出可用 rg，跳过 --version 验证；假 rg 子进程永不自行退出，保证时序确定不 flaky
     ripgrepControl.resolve = { command: path.join(tmpdir(), 'rg.exe'), source: 'bundled' }
 
     const rgChild = fakeChild(4321)
@@ -167,7 +156,6 @@ describe('workspace search route abort', () => {
     expect(res.body).toBe('')
     expect(req.listenerCount('aborted')).toBe(0)
     expect(res.listenerCount('close')).toBe(0)
-    // rg 子进程被清理：win32 走 taskkill，其他平台走进程组/直接 kill
     expect(
       spawned.some((command) => /taskkill/i.test(command)) || rgChild.kill.mock.calls.length > 0,
     ).toBe(true)

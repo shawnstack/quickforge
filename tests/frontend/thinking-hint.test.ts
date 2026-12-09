@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { appCss } from '../helpers/app-css'
 
-// i18n / tool display settings 由调用方注入（与 process-folding.test.ts 同形状）。
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }), { virtual: true })
 vi.mock('@/lib/tool-display-settings', () => ({
   getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'compact', showContextUsage: false }),
@@ -93,11 +92,8 @@ class FakeNode {
   connectedRoot = false
   private html = ''
   private text = ''
-  /** 每次赋值 textContent 都视为销毁重建文本节点（真实 DOM 语义）。 */
   textIdentity: object | null = null
-  /** append/prepend 对子级列表的写入次数。 */
   childListWrites = 0
-  /** 装饰层产生的 DOM 写入次数（setAttribute 调用 / class 变更 / textContent 重写）。 */
   domWrites = 0
 
   constructor(tagName: string, className = '') {
@@ -234,7 +230,6 @@ class FakeNode {
   }
 }
 
-/** 真实 DOM 语义：SVGElement 与 HTMLElement 是兄弟类，互不 instanceof。 */
 class FakeHTMLElement extends FakeNode {}
 class FakeSvgElement extends FakeNode {}
 
@@ -258,7 +253,6 @@ afterAll(() => {
 
 const el = (tagName: string, className = '') => new FakeHTMLElement(tagName, className)
 
-/** AssistantMessage 的 DOM bridge 表面（.qf-assistant-message 根元素属性镜像）。 */
 type AssistantBridge = FakeHTMLElement & {
   message?: { role?: string; content?: unknown }
   isStreaming?: boolean
@@ -346,8 +340,6 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
     const hint = hintOf(tree.headers[0] as FakeNode)
     expect(hint.className).toBe(HINT_CLASS)
     expect(hint.getAttribute('aria-hidden')).toBe('true')
-    // 无 bridge / 非流式：整体隐藏（占位保留，淡出由 CSS 过渡承担）。
-    // text 未写入（previousText '' === text '' 跳过），真实 DOM 语义等价空文本。
     expect(hint.classList.contains(HINT_VISIBLE_CLASS)).toBe(false)
     expect(hint.getAttribute('text') ?? '').toBe('')
     expect(hint.getAttribute('running')).toBe('false')
@@ -361,7 +353,6 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
     const hint = hintOf(tree.headers[0] as FakeNode)
     expect(hint.getAttribute('text')).toBe('second line')
     expect(hint.getAttribute('running')).toBe('true')
-    // 首次出现：淡入由 visible 类的 enter 过渡承担，不叠加行切换动画类。
     expect(hint.classList.contains(HINT_VISIBLE_CLASS)).toBe(true)
     expect(hint.classList.contains(HINT_IN_CLASS)).toBe(false)
   })
@@ -420,21 +411,18 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
       const hintWrites = hint.domWrites
       const headerChildListWrites = tree.headers[0]?.childListWrites ?? 0
 
-      // 节流窗口内同行增长（流式高频帧）：零 DOM 写。
       streamTo(tree, ['first line\nsecond line still typin'])
       decorateProcessThinkingBlocks(tree.group)
       expect(hint.getAttribute('text')).toBe('second')
       expect(hint.domWrites).toBe(hintWrites)
       expect(tree.headers[0]?.childListWrites).toBe(headerChildListWrites)
 
-      // 窗口边界前（299ms < 300ms）仍未放行。
       vi.setSystemTime(299)
       streamTo(tree, ['first line\nsecond line still typing'])
       decorateProcessThinkingBlocks(tree.group)
       expect(hint.getAttribute('text')).toBe('second')
       expect(hint.domWrites).toBe(hintWrites)
 
-      // 窗口过后：text 追平，且不重触发淡入（同行增长只更新文本）。
       vi.setSystemTime(300)
       streamTo(tree, ['first line\nsecond line still typing along'])
       decorateProcessThinkingBlocks(tree.group)
@@ -442,7 +430,6 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
       expect(hint.classList.contains(HINT_IN_CLASS)).toBe(false)
       expect(hint.classList.contains(HINT_VISIBLE_CLASS)).toBe(true)
 
-      // 完全相同的下一帧同样零写。
       const afterWrites = hint.domWrites
       decorateProcessThinkingBlocks(tree.group)
       expect(hint.domWrites).toBe(afterWrites)
@@ -459,10 +446,8 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
       streamTo(tree, ['first line\nsecond'])
       decorateProcessThinkingBlocks(tree.group)
       const hint = hintOf(tree.headers[0] as FakeNode)
-      // 首次出现无旧文本：就地更新（不叠整行滚入）。
       expect(hint.getAttribute('roll')).toBe('false')
 
-      // 同一行内增长（窗口过后）：文本就地追平，roll 仍为 false、不重触发淡入。
       vi.setSystemTime(1000)
       streamTo(tree, ['first line\nsecond line grows'])
       decorateProcessThinkingBlocks(tree.group)
@@ -470,14 +455,12 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
       expect(hint.getAttribute('roll')).toBe('false')
       expect(hint.classList.contains(HINT_IN_CLASS)).toBe(false)
 
-      // 行切换：roll=true 交给跑马灯做整行滚入（配套淡入类重触发）。
       streamTo(tree, ['first line\nsecond line grows\nthird'])
       decorateProcessThinkingBlocks(tree.group)
       expect(hint.getAttribute('text')).toBe('third')
       expect(hint.getAttribute('roll')).toBe('true')
       expect(hint.classList.contains(HINT_IN_CLASS)).toBe(true)
 
-      // 流式结束（text 清空）：同样带 roll 标记（默认滚入语义，无旧文本即就地清空）。
       vi.setSystemTime(2000)
       streamTo(tree, ['first line\nsecond line grows\nthird'], false)
       decorateProcessThinkingBlocks(tree.group)
@@ -495,8 +478,6 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
     const hint = hintOf(tree.headers[0] as FakeNode)
     expect(hint.getAttribute('text')).toBe('line two')
 
-    // React 重渲染展开：chevron class 被整体重写（rotate-90 回归），接管条件失效，
-    // 走完整接管路径后按展开态隐藏。
     tree.chevrons[0]?.setAttribute('class', 'inline-block size-4 transition-transform rotate-90')
     decorateProcessThinkingBlocks(tree.group)
 
@@ -505,7 +486,6 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
     expect(hint.classList.contains(HINT_VISIBLE_CLASS)).toBe(false)
     expect(tree.chevrons[0]?.classList.contains('quickforge-process-thinking-chevron-expanded')).toBe(true)
 
-    // 收起：React 再重写回去，重新接管后提示恢复显示。
     tree.chevrons[0]?.setAttribute('class', 'inline-block size-4 transition-transform')
     decorateProcessThinkingBlocks(tree.group)
 
@@ -535,14 +515,12 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
     const hint = hintOf(tree.headers[0] as FakeNode)
     expect(hint.classList.contains(HINT_VISIBLE_CLASS)).toBe(true)
 
-    // 整轮仍在流式（正文/工具已经接上），思考段本身已经结束：右侧提示必须立刻淡出。
     streamTo(tree, ['line one\nline two'], true, [{ type: 'text', text: 'answer starts' }])
     decorateProcessThinkingBlocks(tree.group)
     expect(hint.classList.contains(HINT_VISIBLE_CLASS)).toBe(false)
     expect(hint.getAttribute('text')).toBe('')
     expect(hint.getAttribute('running')).toBe('false')
 
-    // thinkingSignature 同样是块结束信号（即使它暂时仍是 content 末块）。
     streamTo(tree, ['line one\nline two'])
     tree.assistant.message = {
       role: 'assistant',
@@ -572,10 +550,8 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
     decorateProcessThinkingBlocks(tree.group)
 
     const [firstHint, secondHint] = [hintOf(tree.headers[0] as FakeNode), hintOf(tree.headers[1] as FakeNode)]
-    // 前一段思考已经结束（不再是 content 末块）：右侧提示立即收起。
     expect(firstHint.getAttribute('text') ?? '').toBe('')
     expect(firstHint.classList.contains(HINT_VISIBLE_CLASS)).toBe(false)
-    // 仍在增长的后一段按文档序取自己的最新段，不会串到前一段。
     expect(secondHint.getAttribute('text')).toBe('beta two')
     expect(secondHint.classList.contains(HINT_VISIBLE_CLASS)).toBe(true)
   })

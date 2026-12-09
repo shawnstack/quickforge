@@ -35,7 +35,6 @@ async function probeModelConnection(model, apiKeyOverride) {
       apiKey,
       maxTokens: 16,
       temperature: 0,
-      // Keep reasoning off so thinking-capable models don't require extra tokens.
       reasoning: undefined,
       maxRetries: 0,
       maxRetryDelayMs: 30000,
@@ -116,7 +115,6 @@ export async function handleModelsApi(req, res, url, context = {}) {
       sendJson(res, 200, result)
     } catch (error) {
       logger.warn('Model connection test failed:', error?.message || error)
-      // Return 200 with { ok:false } so the client can parse success/failure uniformly.
       sendJson(res, 200, { ok: false, error: error?.message || String(error) })
     }
     return

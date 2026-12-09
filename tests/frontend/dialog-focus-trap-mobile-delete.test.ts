@@ -6,14 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MobileServerConnectPage } from '@/components/mobile/MobileServerConnectPage'
 import { applyAppLanguageFromSnapshot } from '@/lib/i18n'
 
-// 语言钉：下方按中文 aria-label / 按钮文案定位元素，测试环境默认语言可能是 en，先钉死 zh。
 applyAppLanguageFromSnapshot('zh')
 
-/**
- * 调用方回归：手机连接页只在「删除这台服务器？」这一层声明 dialog，
- * 补上 Tab 循环与 Esc（Esc 走「取消」那条既有路径 setDeletingUrl(null)）。
- * 同时守住边界：整页主体不该出现 role="dialog"。
- */
 const STORAGE_KEY = 'quickforge:mobile-server-settings:v1'
 const SERVER_URL = 'https://dev-machine.tail1234.ts.net:5176'
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
@@ -30,7 +24,6 @@ describe('MobileServerConnectPage delete confirm focus trap', () => {
         return this.ownerDocument?.body ?? null
       },
     })
-    // 只接受 Tailscale 主机名（*.ts.net）或 100.64–100.127.x.x，且落库是带端口的 origin。
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
       urls: [SERVER_URL],
       lastUsedUrl: SERVER_URL,

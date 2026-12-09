@@ -59,7 +59,6 @@ function isPathWithinRoots(resolved, allowedRoots) {
 async function getAllowedRootPaths() {
   const roots = await getFilesystemRoots()
   const allowedRootPaths = roots.map((r) => path.resolve(r.path))
-  // Always allow browsing from home directory as a fallback
   allowedRootPaths.push(os.homedir())
   return allowedRootPaths
 }
@@ -68,7 +67,6 @@ async function listFilesystemDirectories(inputPath, allowedRoots) {
   const requestedPath = String(inputPath || os.homedir())
   const resolved = path.resolve(requestedPath)
 
-  // Only allow browsing within or at known filesystem roots
   if (!isPathWithinRoots(resolved, allowedRoots)) {
     const error = new Error('Access denied: path is outside allowed roots')
     error.statusCode = 403

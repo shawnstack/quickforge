@@ -1,19 +1,3 @@
-/**
- * 后台命令回调那一行的数据投影。
- *
- * 契约来自 `server/agent-background-commands.mjs`：进程退出时服务端写一条
- * `role: 'user'` 的消息，`details.quickforgeBackgroundCommand` 上带
- * `{ taskId, toolCallId, outputFile, status }`，正文是给模型看的
- * `<task-notification>` 原文。这条消息一直都在 `messages` 里（它本身是轮次边界），
- * 以前只是被渲染层整行滤掉，界面上完全看不到；现在由 `BackgroundCommandNotice`
- * 渲染成一行系统提示。
- *
- * 命令名 / 退出码 / 耗时优先取同 `toolCallId` 的 toolResult：服务端退出时会把
- * 原来那条 `toolResult` 原地换成终态（`settleBackgroundCommandToolResult`），
- * 那里带着结构化字段。会话被压缩或窗口裁剪掉 toolResult 时退回通知自带的
- * `status`，这一行至少要能说清「结束了、成功还是失败」。
- */
-
 export type BackgroundCommandNoticeDetails = {
   taskId?: string
   toolCallId?: string
@@ -30,7 +14,6 @@ export type BackgroundCommandNoticeView = {
   exitCode?: number
   durationMs?: number
   outputFile?: string
-  /** 服务端原文（`<task-notification>…`），展开时显示。 */
   text: string
 }
 

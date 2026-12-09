@@ -9,7 +9,6 @@ export type DesktopAutostartController = {
   state: DesktopAutostartState
   loading: boolean
   saving: boolean
-  /** 失败只说「失败了」，文案由渲染侧现取，切语言才不会冻在旧语言上。 */
   failed: boolean
   setEnabled: (enabled: boolean) => Promise<void>
 }
@@ -33,12 +32,10 @@ export function useDesktopAutostart({ active = true }: { active?: boolean } = {}
   const requestSeq = useRef(0)
 
   useEffect(() => {
-    // 设置页 tab 常驻挂载、切走仅隐藏：重新激活时回读系统当前值，避免显示上次的旧快照。
     if (active === false) return
     const bridge = getDesktopAutostartBridge()
     let cancelled = false
     const seq = ++requestSeq.current
-    // 无桥（Web/移动端、preload 未就绪）时落到「不支持」，与主进程回包走同一条异步路径。
     void (bridge ? bridge.getState() : Promise.resolve({ ...DEFAULT_DESKTOP_AUTOSTART_STATE }))
       .then((next) => {
         if (cancelled || seq !== requestSeq.current) return
@@ -77,4 +74,3 @@ export function useDesktopAutostart({ active = true }: { active?: boolean } = {}
 
   return { state, loading, saving, failed, setEnabled }
 }
-

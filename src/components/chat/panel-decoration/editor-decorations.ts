@@ -1,10 +1,3 @@
-/**
- * Editor decoration for the ChatPanel composer.
- *
- * Split out of the panel-decoration barrel so the barrel stays a pure
- * re-export surface. Behaviour is unchanged.
- */
-
 import type {
   MessageEditorElement,
 } from '../chat-utils'
@@ -37,7 +30,6 @@ type EditorDecorationDeps = {
   getPendingToolCalls?: () => Iterable<string>
   getBackgroundCommands?: () => BackgroundCommandSummary[]
   disabledControls?: boolean
-  /** Shift+Tab shortcut handler; the trigger itself is React-rendered. */
   onTogglePlanMode: () => void
   onInput: (value: string) => void
   onFilesChange: (files: unknown[]) => void
@@ -62,9 +54,6 @@ export function disableComposerControls(panel: HTMLElement, editor: MessageEdito
   removePlanModeControls(editor)
   closeComposerModelMenu(panel.querySelector<HTMLElement>('.quickforge-model-trigger'), true)
 
-  // The "+" and thinking triggers are React-rendered now; disabling them is a
-  // surface concern (`enableAttachments` / `disabledControls`), so this pass only
-  // disables the buttons it still owns.
   const controls = [
     panel.querySelector<HTMLButtonElement>('.quickforge-model-trigger'),
     panel.querySelector<HTMLButtonElement>('.quickforge-agent-access-inline'),
@@ -149,14 +138,8 @@ export function decorateEditor(deps: EditorDecorationDeps) {
   if (fileReferenceSuggestionsEnabled) setupFileReferenceTextareaHandler(editor)
   else removeFileReferenceSuggestions()
   syncContextChips()
-  // `onTogglePlanMode` stays in the deps: the Shift+Tab shortcut still lives in
-  // the decoration layer (it is bound to the editor textarea, not rendered).
   if (planModeEnabled) setupPlanModeControls(editor, planMode, onTogglePlanMode)
   else removePlanModeControls(editor)
-
-  // The React ChatSurface receives enableModelSelector/enableThinkingSelector
-  // as props from ChatPanelHost; the decoration layer no longer flips legacy
-  // element properties here.
 
   const editorRows = editor?.querySelectorAll<HTMLElement>('.flex.gap-2.items-center')
   const leftControls = editorRows?.[0]
@@ -180,11 +163,6 @@ export function decorateEditor(deps: EditorDecorationDeps) {
     closeComposerModelMenu(panel.querySelector<HTMLElement>('.quickforge-model-trigger'), true)
   }
 
-  // The QuickForge "+" menu (composer-plus-menu), thinking selector
-  // (thinking-level-controls), plan-mode toggle (plan-mode-controls) and
-  // agent-access trigger + menu (agent-access-menu) are rendered by the surface
-  // now. Only the subagent running indicator stays in this pass — it owns a
-  // body-level floating list and DOM diffing that is not a render concern.
   if (editor) {
     editor.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach((input) => { input.disabled = !attachmentsEnabled })
   }

@@ -1,15 +1,7 @@
-/* 模型与提供商设置页：列表 / 连接 / 模型三层主从布局。
- * 结构：左栏提供商列表（L1），右栏连接（L2）+ 模型（L3）；
- * 控件（按钮/徽章/输入/开关）复用 controls.css、forms.css 的通用类，
- * 这里只承载布局与层级容器。窄屏下右栏变抽屉覆盖列表。 */
-
 .quickforge-providers-card {
   position: relative;
   display: grid;
   grid-template-columns: 17.5rem 1fr;
-  /* 固定高度：内容在卡内滚动（列表/详情各自 overflow），页面高度不随模型数量变化。
-   * 高度跟随视口：桌面 34rem 起，向上最多 52rem，且始终给页面头尾留出约 13rem，
-   * 避免大屏只显示几行、小屏把卡片顶出视口。 */
   height: max(34rem, min(52rem, calc(100vh - 13rem)));
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--border) 84%, transparent);
@@ -346,14 +338,12 @@
   font-size: 0.6875rem;
 }
 
-/* 连接层：Base URL / API 格式 / API Key 全宽竖排（对齐参考样式） */
 .quickforge-providers-connection-stack {
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
 }
 
-/* 密钥行：标签 + 状态徽标 + 清除入口同一行，输入框全宽带眼睛切换 */
 .quickforge-providers-key-label {
   display: flex;
   align-items: center;
@@ -398,7 +388,6 @@
   padding: 0.625rem;
 }
 
-/* 连接层未保存提示条 */
 .quickforge-providers-dirtybar {
   display: flex;
   align-items: center;
@@ -441,7 +430,6 @@
 
 .quickforge-providers-model-main {
   display: flex;
-  /* 行高按行内最高控件（1.875rem 图标按钮）撑开：1.875 + 上下 0.4375×2 */
   min-height: 2.75rem;
   align-items: center;
   gap: 0.5625rem;
@@ -463,15 +451,12 @@
   font-weight: 400;
 }
 
-/* 能力徽标沿用 meta 布局，但取消其默认 margin-top，保持行内垂直居中 */
 .quickforge-providers-model-main .quickforge-settings-meta {
   flex-wrap: nowrap;
   overflow: hidden;
   margin-top: 0;
 }
 
-/* 行内开关：按行动作刻度（图标按钮 1.875rem）收敛，并禁止 flex 压缩，
- * 否则窄列下轨道被挤窄、滑块 translateX 溢出导致显示不全。 */
 .quickforge-providers-model-main .quickforge-settings-switch {
   width: 2.25rem;
   height: 1.25rem;
@@ -517,7 +502,6 @@
 @media (max-width: 767px) {
   .quickforge-providers-card {
     grid-template-columns: 1fr;
-    /* 窄屏抽屉本就占满屏宽，高度同样跟视口走，下限收到 28rem 给小屏留余量 */
     height: max(28rem, min(52rem, calc(100vh - 11rem)));
   }
 

@@ -56,7 +56,6 @@ describe('hooks routes', () => {
       pushHookExecution({ id: `page-${index}`, hookId: 'h1', status: 'success' })
     }
 
-    // Default envelope: limit 20, offset 0, newest-first.
     const first = mockResponse()
     await handleHooksApi(mockRequest('GET'), first, apiUrl('/api/hooks/executions'), localContext)
     expect(first.status).toBe(200)
@@ -66,7 +65,6 @@ describe('hooks routes', () => {
     expect(Array.isArray(first.body.executions)).toBe(true)
     expect(first.body.executions[0].id).toBe('page-5')
 
-    // Explicit limit/offset slice the same newest-first order.
     const second = mockResponse()
     await handleHooksApi(mockRequest('GET'), second, apiUrl('/api/hooks/executions?limit=2&offset=1'), localContext)
     expect(second.body.limit).toBe(2)
@@ -75,7 +73,6 @@ describe('hooks routes', () => {
     expect(second.body.executions.map((execution) => execution.id))
       .toEqual(first.body.executions.slice(1, 3).map((execution) => execution.id))
 
-    // Clamp: 0 → 1, oversized → 100, unparsable → default 20.
     const clampedLow = mockResponse()
     await handleHooksApi(mockRequest('GET'), clampedLow, apiUrl('/api/hooks/executions?limit=0'), localContext)
     expect(clampedLow.body.limit).toBe(1)
@@ -89,7 +86,6 @@ describe('hooks routes', () => {
     expect(unparsable.body.limit).toBe(20)
     expect(unparsable.body.offset).toBe(0)
 
-    // Out-of-range offset yields an empty page while total stays intact.
     const beyond = mockResponse()
     await handleHooksApi(mockRequest('GET'), beyond, apiUrl(`/api/hooks/executions?offset=${first.body.total}`), localContext)
     expect(beyond.body.executions).toEqual([])

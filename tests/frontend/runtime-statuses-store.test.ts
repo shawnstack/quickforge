@@ -10,14 +10,12 @@ describe('runtimeStatusesStore', () => {
     useRuntimeStatusesStore.getState().setStatuses({ 'session-1': 'running' })
     expect(useRuntimeStatusesStore.getState().statuses).toEqual({ 'session-1': 'running' })
 
-    // SSE agent_end 语义：基于当前值派生新状态
     useRuntimeStatusesStore.getState().setStatuses((current) => ({ ...current, 'session-2': 'idle' }))
     expect(useRuntimeStatusesStore.getState().statuses).toEqual({
       'session-1': 'running',
       'session-2': 'idle',
     })
 
-    // 可见集合为空时的刷新语义：整体清空
     useRuntimeStatusesStore.getState().setStatuses({})
     expect(useRuntimeStatusesStore.getState().statuses).toEqual({})
   })
@@ -28,7 +26,6 @@ describe('runtimeStatusesStore', () => {
     expect(current.has('session-1')).toBe(true)
     expect(current.has('session-2')).toBe(true)
 
-    // markSessionRead / agent_start 语义：按需删除
     useRuntimeStatusesStore.getState().setCompletedSessionIds((prev) => {
       if (!prev.has('session-1')) return prev
       const next = new Set(prev)
@@ -38,7 +35,6 @@ describe('runtimeStatusesStore', () => {
     expect(useRuntimeStatusesStore.getState().completedSessionIds.has('session-1')).toBe(false)
     expect(useRuntimeStatusesStore.getState().completedSessionIds.has('session-2')).toBe(true)
 
-    // 不变时返回原引用，zustand 浅比较下不触发订阅方更新
     const before = useRuntimeStatusesStore.getState().completedSessionIds
     useRuntimeStatusesStore.getState().setCompletedSessionIds((prev) => prev)
     expect(useRuntimeStatusesStore.getState().completedSessionIds).toBe(before)

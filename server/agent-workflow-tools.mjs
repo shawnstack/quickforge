@@ -1,14 +1,3 @@
-// run_workflow 的 tool() 执行入口。
-//
-// Workflow 脚本不仅能把任务委派给 Agent，也可以直接调用当前会话可见的工作区
-// 工具（读/搜/写/编辑/命令/文件展示/Skill/MCP/Plugin）。这里复用主 Agent 的
-// 工具定义与包装（createServerTools），因此参数校验、命令权限、workspace 沙箱、
-// 写入归因与 MCP/Plugin 执行都与会话内直接调用一致；审批由本模块按会话权限
-// 显式发起（createApprovalPromise），与主 Agent 的 beforeToolCall 同语义。
-//
-// 不支持的工具：run_subagent / run_workflow（递归）、ask_user（会阻塞脚本）、
-// todo_write / manage_global_memory / goal_report（控制面状态，不属于工作流步骤）。
-
 import { createServerTools, currentSessionTurnId } from './agent-manager.mjs'
 import { sessionSkillsContext } from './tool-wiring.mjs'
 import { createApprovalPromise } from './agent-approval-orchestrator.mjs'
@@ -24,8 +13,6 @@ const WORKFLOW_EXCLUDED_TOOLS = new Set([
   'goal_report',
 ])
 
-// Skill loading is read-only instruction loading, auto-approved in the main
-// agent loop as well.
 const AUTO_APPROVED_TOOLS = new Set(['activate_skill', 'read_skill_resource'])
 
 function isPlainObject(value) {

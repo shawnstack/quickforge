@@ -50,15 +50,10 @@ async function withAuthoritativeLanAccessBackup(testFn) {
     const sqliteStorage = await database.initializeSqliteStorage({ dataDir: tmpDir })
     const repository = repoModule.createLanAccessRepository(sqliteStorage)
     service.configureLanAccessService({ repository })
-    // Mirror the real startup chain: the service materializes the singleton
-    // config row on a fresh database before any backup/restore runs.
     service.initializeLanAccessService()
     await testFn(backup, storage, service, repository, sqliteStorage, maintenance)
   } finally {
     await database.closeSqliteStorage().catch(() => {})
-    // logger 的 5s 刷盘定时器还挂在这个临时数据目录上：留着它会在 rm 之后把
-    // data/logs 重新 mkdir 出来（Windows 上表现为 ENOTEMPTY 或 %TEMP% 空壳目录）。
-    // 先把缓冲刷完并关流，再恢复 env / 删目录；之后 logger 会按需重建。
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
     if (previous === undefined) delete process.env.QUICKFORGE_DATA_DIR
@@ -155,13 +150,9 @@ describe('backup route — authoritative lan-access state', () => {
 
   it('imports lanAccess in replace mode and leaves F5/session/share domains untouched', async () => {
     await withAuthoritativeLanAccessBackup(async (backup, storage, service, repository, sqliteStorage) => {
-      // Seed the other storage domains before the restore.
       const runsModule = await import('../../server/sqlite/scheduled-task-runs-repository.mjs')
       const runsRepository = runsModule.createScheduledTaskRunsRepository(sqliteStorage)
       runsRepository.create('task-a', { id: 'run-1', status: 'success', startedAt: '2026-01-01T00:00:00.000Z' })
-      // Storage v2: the session-domain anchor lives in the authoritative
-      // sessions/session_messages tables (session_index is retired). Saving one
-      // session with one message covers both rows.
       const sessionRepoModule = await import('../../server/sqlite/session-state-repository.mjs')
       const sessionRepository = sessionRepoModule.createSessionStateRepository(sqliteStorage)
       sessionRepository.save({
@@ -210,10 +201,7 @@ describe('backup route — authoritative lan-access state', () => {
       expect(config.tokens).toHaveLength(1)
       expect(repository.verifyIntegrity()).toMatchObject({ ok: true, count: 1 })
 
-      // F5 scheduled_task_runs must not be touched by a lan-access restore.
       expect(runsRepository.list({ taskIds: ['task-a'], page: 1, pageSize: 10 }).total).toBe(1)
-      // Storage v2 session domain (sessions + session_messages) and F10
-      // share_sessions untouched.
       expect(sqliteStorage.prepare('SELECT COUNT(*) AS c FROM sessions').get().c).toBe(1)
       expect(sqliteStorage.prepare('SELECT COUNT(*) AS c FROM session_messages').get().c).toBe(1)
       expect(sqliteStorage.prepare('SELECT COUNT(*) AS c FROM share_sessions').get().c).toBe(1)
@@ -226,8 +214,6 @@ describe('backup route — authoritative lan-access state', () => {
       const before = repository.getConfig()
       expect(before.tokens).toHaveLength(1)
 
-      // Backup only flips enabled off (no tokens key): everything local,
-      // including the issued token, must survive the merge.
       const payload = {
         backup: { data: { lanAccess: { enabled: false } } },
         sections: ['lanAccess'],
@@ -347,9 +333,7 @@ describe('backup route — authoritative lan-access state', () => {
       }
       const { res } = await callImport(backup, payload)
       expect(res._status).toBe(200)
-      // The old token stays valid after the same-config roundtrip…
       expect(repository.verifyToken(issued.token)).toBe(true)
-      // …but any malformed/foreign input still fails closed after the restore.
       expect(repository.verifyToken(`${Number(issued.token.split('.')[0]) + 1}.${issued.token.split('.')[1]}`)).toBe(false)
       expect(repository.verifyToken(`${issued.token.split('.')[0]}.wrong-secret`)).toBe(false)
       expect(repository.verifyToken(null)).toBe(false)

@@ -1,26 +1,3 @@
-// run_workflow — scripted subagent orchestration.
-//
-// The model submits a short JavaScript orchestration script plus optional args.
-// The script runs in a dedicated worker thread (agent-workflow-worker.mjs) and
-// drives named QuickForge Agent Profiles and workspace tools through the
-// documented hooks:
-//   agent(prompt, options?) / tool(name, args, options?) /
-//   parallel(thunks) / pipeline(items, ...stages) /
-//   phase(title) / log(message) / args
-//
-// This module owns everything the script must not do itself:
-// - worker lifecycle, overall deadline and parent-abort propagation
-// - a bounded step queue (maxAgents / maxTools / concurrency)
-// - the normal subagent lifecycle for every agent() call and the normal tool
-//   lifecycle for every tool() call (approvals, budgets, workspace attribution)
-// - optional JSON-Schema validation of an agent's final text
-// - a bounded progress/details payload for the SSE tool card and persistence
-//
-// Security boundary: this tool is approval-gated in default access mode before
-// the worker starts. The worker's vm context exposes no Node.js globals, but it
-// is still a worker thread in the server process; the approval prompt (and
-// full-access mode) is the explicit trust boundary, exactly like run_command.
-
 import { randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { Value } from 'typebox/value'
@@ -40,17 +17,6 @@ export const WORKFLOW_MAX_RUNTIME_MS = 2 * 60 * 60 * 1000
 export const WORKFLOW_MIN_RUNTIME_MS = 1000
 const MAX_SCRIPT_LENGTH = 20_000
 const MAX_ARGS_JSON_LENGTH = 20_000
-// The Inspector trace is never trimmed by a total budget: a workflow step must
-// show the same full history a direct run_subagent persists, otherwise the user
-// gets a "process trace was trimmed" notice for content that does exist. The
-// only size control is structural: a running frame carries the trace of the
-// agents that are still running (bounded by `concurrency`), while terminal
-// frames carry every agent's full trace once.
-// Results are never truncated: whatever the script returns is what the model and
-// the Inspector receive. The only size control left is the 1 MB JSON ceiling the
-// worker enforces before a result leaves the sandbox, plus context compaction
-// (`server/auto-compaction.mjs`) which keeps a single oversized toolResult from
-// living in the window forever.
 const PROGRESS_THROTTLE_MS = 200
 const ERROR_TEXT_LIMIT = 2000
 const MAX_LOG_ENTRIES = 200
@@ -230,9 +196,6 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
   if (!script.trim()) throw validationError('script is required')
   if (script.length > MAX_SCRIPT_LENGTH) throw validationError(`script is too large (max ${MAX_SCRIPT_LENGTH} characters)`)
   const options = normalizeWorkflowOptions(params?.options)
-  // Approvals are one at a time in the UI (single pending card), so agents run
-  // one at a time in default access mode; full access can use the configured
-  // concurrency.
   const effectiveConcurrency = hasFullAccess(parentSession) ? options.concurrency : 1
   let workflowArgs = params?.args === undefined ? null : params.args
   try {
@@ -282,9 +245,6 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     resolveWorkflow = resolve
     rejectWorkflow = reject
   })
-  // The early-abort path rejects before the caller has awaited completion;
-  // keep that rejection from being reported as unhandled, while still
-  // propagating it to the caller.
   void completion.catch(() => {})
   const queue = []
   let activeSteps = 0
@@ -316,19 +276,10 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
       durationMs: record.durationMs,
       toolCalls: record.toolCalls,
       ...(record.schemaValidated ? { schemaValidated: true } : {}),
-      // A running frame only carries the trace of the agents that are still
-      // running (at most `concurrency` of them) so the throttled frame stays
-      // small. Finished agents keep their trace in the client store; the flag
-      // tells the renderer to reuse that snapshot instead of showing an empty
-      // process. Terminal frames carry every agent's full trace once.
       ...(record.subagentRun
         ? includeTrace ? { subagentRun: record.subagentRun } : { subagentRunDeferred: true }
         : {}),
-      // The Inspector shows the same text the script received; nothing is
-      // windowed here, so there is no `promptTruncated` / `resultTruncated`.
       promptPreview: record.promptPreview,
-      // run_subagent 的详情直接来自参数；workflow Agent 也把 context/expectedOutput
-      // 带进 details，让 Inspector 的任务说明与直接调用保持同一份内容。
       ...(record.context ? { context: record.context } : {}),
       ...(record.expectedOutput ? { expectedOutput: record.expectedOutput } : {}),
       resultPreview: resultText,
@@ -347,8 +298,6 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
       status: record.status,
       startedAt: record.startedAt,
       durationMs: record.durationMs,
-      // Arguments are always sent as structured data; there is no size-based
-      // switch to an `argsPreview` string anymore.
       args: record.args,
       resultPreview: resultText,
       ...(record.error ? { error: truncateText(record.error, ERROR_TEXT_LIMIT) } : {}),
@@ -357,9 +306,6 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
 
   function buildDetails(status = state.status) {
     const durationMs = Math.max(0, Date.now() - startedAt)
-    // Streaming frames omit the trace of agents that already settled; terminal
-    // frames carry every agent's full trace once so the Inspector ends with the
-    // same complete history a direct run_subagent persists.
     const streaming = status === 'running'
     return {
       workflow: true,
@@ -466,9 +412,6 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     state.aborted = aborted
     controller.abort()
     abortQueuedSteps()
-    // Active steps settle asynchronously after controller.abort(); record their
-    // terminal state now so the final frame and persisted details never show a
-    // permanently "running" step.
     markRunningStepsStopped('Workflow stopped while this step was running.')
     clearTimers()
     stopWorker()
@@ -495,8 +438,6 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     if (settled) return
     state.status = 'done'
     state.resultJson = stringifyResult(result)
-    // Orphaned agent()/tool() calls (started without awaiting) must not keep
-    // running.
     controller.abort()
     abortQueuedSteps()
     markRunningStepsStopped('Workflow completed before this step settled.')
@@ -782,7 +723,6 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     worker = new Worker(new URL('./agent-workflow-worker.mjs', import.meta.url), {
       type: 'module',
       workerData: { script, args: workflowArgs },
-      // Keep a runaway orchestration script from exhausting the server process.
       resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 64 },
     })
   } catch (error) {

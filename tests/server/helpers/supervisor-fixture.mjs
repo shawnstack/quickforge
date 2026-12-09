@@ -72,8 +72,6 @@ export async function withSupervisorFixture(run) {
     readRecord: async () => JSON.parse(await readFile(config.outputFile, 'utf8')),
     async start(scriptName, args, options = {}) {
       await writeFile(configFile, JSON.stringify({ ...config, ...options.mock }))
-      // Deliberately do not inherit PATH, NODE_OPTIONS, NODE_PATH or other user
-      // environment hooks. Missing/broken preload makes Node fail before entry.
       const child = spawn(process.execPath, [
         '--import', pathToFileURL(preload).href,
         path.resolve(helpersDir, '../../../server', scriptName), ...args,
@@ -92,8 +90,6 @@ export async function withSupervisorFixture(run) {
       let stderr = ''
       let spawnError
       child.stderr?.on('data', (chunk) => { stderr += String(chunk) })
-      // Register immediately, including spawn errors; resolve rather than reject
-      // so an early failure cannot create an unhandled rejection before wait().
       const exited = new Promise((resolve) => {
         child.once('error', (error) => {
           spawnError = error
@@ -127,16 +123,6 @@ export async function withSupervisorFixture(run) {
   } catch (error) {
     runError = error
   } finally {
-    // Stop ALL children even if one cleanup fails, then remove the fixture dir
-    // unconditionally: the previous order threw on the first stop() failure and
-    // never reached `rm`, which is how fixture directories survived a failing
-    // run. A child that is still shutting down can make `rm` fail even with
-    // retries; that error is surfaced after the directory removal is attempted.
-    //
-    // Nothing in here throws: a throw inside `finally` replaces the error
-    // `run(fixture)` already raised, which reported a real test failure as a
-    // cleanup failure. Cleanup runs first, the verdicts are applied below, and
-    // the original error always wins.
     const stopped = await Promise.allSettled(children.map((child) => child.stop()))
     stopFailure = stopped.find((settled) => settled.status === 'rejected')
     cleanupError = await rm(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })

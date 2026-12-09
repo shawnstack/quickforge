@@ -13,7 +13,6 @@ import { useMascotInteractions } from './use-mascot-interactions'
 import './mascot-anim.css'
 import './mascot-stroll.css'
 
-/** 一个 bot 的外观：身体色、眼睛色、要不要动。字段与服务端 `bot.mascot` 对齐。 */
 export type BotMascotLook = {
   body: string
   eye: string
@@ -22,14 +21,8 @@ export type BotMascotLook = {
 
 const DEFAULT_LOOK: BotMascotLook = { body: '#0B0B0C', eye: '#FFFFFF', animated: true }
 
-/**
- * 质感层（quality-proposal.html 定稿 2026-11-13；01:53 减法更新）：哑光陶瓷光影（顶光/
- * 压暗/环境反光）+ 呼吸。全部是黑白透明渐变，不引入新色相——任意 --body/--eye 换色自动成立。
- * 接触阴影、眼窝微凹、釉面眼已按用户要求移除；呼吸动画在 mascot-anim.css（生成物）。
- */
 const Q = MASCOT_QUALITY
 
-/** 全页唯一一份渐变 defs；多个吉祥物共用（复用 id）。 */
 const QUALITY_DEFS = (
   <defs>
     <radialGradient id="qf-mascot-sheen" gradientUnits="userSpaceOnUse" cx={Q.sheen.cx} cy={Q.sheen.cy} r={Q.sheen.r}>
@@ -49,7 +42,6 @@ const QUALITY_DEFS = (
     </clipPath>
   </defs>
 )
-
 
 /**
  * bot 的吉祥物：一个圆球 + 两只眼睛（豆豆眼 18×32）。
@@ -73,32 +65,13 @@ export function BotMascot({
   size?: number
   look?: Partial<BotMascotLook>
   className?: string
-  /** 给了就作为可读标签暴露给读屏；不给则整体 aria-hidden（纯装饰）。 */
   title?: string
-  /**
-   * 开启「在顶上溜达」：外面再包一层，负责横向位移。
-   * 传 `true` 才开始走（由 `useMascotStroll` 决定时机），不是常驻动画。
-   * **传了（哪怕是 false）就始终保留包裹层**：条件渲染会让 SVG 在「走完」那一刻
-   * 重新挂载，CSS 动画全部从头开始，眼睛会莫名其妙重眨一次。
-   * 只在输入框那种能站人的地方传；侧栏行里不要传。
-   */
   stroll?: boolean
-  /**
-   * 开启互动：悬停抬眼看人、点击被戳瘪、连点 5 下转晕（见 use-mascot-interactions）。
-   * 只在待机 / 犯困且开启动画时真正响应；思考、干活、提醒、开心、走路时不理人。
-   * 事件只挂在球本体上（`.qf-mascot__ball`），空白处穿透。
-   * 这只还会在待机时随机「东张西望」一段（data-ambient），并显示状态小符号
-   * （思考 … / 犯困 zZ / 提醒 !! / 开心 ♡ / 干活汗滴 / 被戳 ! / 转晕星星 / 张望 ?）——
-   * 都跟着 interactive 走，侧栏 24px 和设置预览 44px 上符号认不出来，不加。
-   * 这是纯装饰彩蛋，刻意不进 Tab 序列；只在输入框上方那只传。
-   */
   interactive?: boolean
 }) {
   const body = look?.body ?? DEFAULT_LOOK.body
   const eye = look?.eye ?? DEFAULT_LOOK.eye
   const animated = look?.animated ?? DEFAULT_LOOK.animated
-  // 用的是默认墨黑配色时不写内联颜色，交给 CSS 按主题取色：
-  // 深色主题下黑球和背景几乎同色，`mascot-anim.css` 会换成白身黑眼。
   const isDefaultLook =
     body.toUpperCase() === DEFAULT_LOOK.body && eye.toUpperCase() === DEFAULT_LOOK.eye
 
@@ -106,7 +79,6 @@ export function BotMascot({
   const leftX = centerX - MASCOT_EYE_SHAPE.dx
   const rightX = centerX + MASCOT_EYE_SHAPE.dx
 
-  // 符号层只画在开互动且开动画的那只上（见 interactive 的注释）。
   const showSymbols = Boolean(interactive) && animated
 
   const { interact, ambient, handlers } = useMascotInteractions(
@@ -123,9 +95,7 @@ export function BotMascot({
         className,
       )}
       data-state={state}
-      // 动作与设计稿 mascot-v3.html 逐字一致，任何尺寸都只是等比缩放，不再分大小版本。
       data-look={isDefaultLook ? 'default' : undefined}
-      // 互动（hover/poke/dizzy）与待机张望（look）由 useMascotInteractions 驱动，详见 mascot-interactions.ts
       data-interact={interact ?? undefined}
       data-ambient={ambient ?? undefined}
       width={size}
@@ -164,7 +134,6 @@ export function BotMascot({
               { side: 'l', x: leftX },
               { side: 'r', x: rightX },
             ].map(({ side, x }) => (
-              // 外层只负责摆位置，动画作用在里层元素上（与设计稿的 SVG 结构一致）。
               <g key={side} transform={`translate(${x} ${MASCOT_EYE_SHAPE.cy})`}>
                 {/* 01:53 减法定稿：眼窝/釉面眼已移除，纯色豆豆眼（动画类挂回 ellipse，与既有动作一致） */}
                 <ellipse
@@ -276,11 +245,8 @@ export function BotMascot({
     </svg>
   )
 
-  // 没传 stroll 的调用点（侧栏行）保持原来的单层结构。
   if (stroll === undefined) return svg
 
-  // 传了就不卸载包裹层，只切 data 属性 —— 否则「走完」那一刻 SVG 会重新挂载，
-  // 所有 CSS 动画从 0% 重来，看起来像突然又眨了一次眼。
   return (
     <span className="qf-mascot-stroll" data-strolling={stroll && animated ? 'true' : 'false'}>
       {svg}

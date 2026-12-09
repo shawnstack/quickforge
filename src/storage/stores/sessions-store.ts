@@ -2,10 +2,6 @@ import type { AgentState } from '@earendil-works/pi-agent-core'
 import { Store } from '../store'
 import type { SessionData, SessionMetadata, StoreConfig } from '../types'
 
-/**
- * Store for chat sessions (data and metadata).
- * Uses two object stores: sessions (full data) and sessions-metadata (lightweight).
- */
 export class SessionsStore extends Store {
   getConfig(): StoreConfig {
     return {
@@ -43,7 +39,6 @@ export class SessionsStore extends Store {
   }
 
   async getAllMetadata(): Promise<SessionMetadata[]> {
-    // Use the lastModified index to get sessions sorted by most recent first
     return this.getBackend().getAllFromIndex<SessionMetadata>('sessions-metadata', 'lastModified', 'desc')
   }
 
@@ -55,9 +50,6 @@ export class SessionsStore extends Store {
   }
 
   async updateTitle(id: string, title: string): Promise<void> {
-    // Dual-write in one transaction so both stores commit atomically (same
-    // server-side batch contract as save()/delete()); a mid-flight failure
-    // must not leave metadata and full data with diverging titles.
     await this.getBackend().transaction(['sessions', 'sessions-metadata'], 'readwrite', async (tx) => {
       const metadata = await tx.get<SessionMetadata>('sessions-metadata', id)
       if (metadata) {
@@ -65,7 +57,6 @@ export class SessionsStore extends Store {
         await tx.set('sessions-metadata', id, metadata)
       }
 
-      // Also update in full session data
       const data = await tx.get<SessionData>('sessions', id)
       if (data) {
         data.title = title
@@ -90,7 +81,6 @@ export class SessionsStore extends Store {
     metadata: SessionMetadata | undefined,
     title?: string,
   ): Promise<void> {
-    // If metadata is provided, use it; otherwise create it from state
     const meta: SessionMetadata = metadata || {
       id,
       title: title || '',
@@ -130,7 +120,6 @@ export class SessionsStore extends Store {
     const allMetadata = await this.getAllMetadata()
     if (allMetadata.length === 0) return null
 
-    // Sort by lastModified descending
     allMetadata.sort((a, b) => b.lastModified.localeCompare(a.lastModified))
     return allMetadata[0].id
   }

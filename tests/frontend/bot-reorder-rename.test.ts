@@ -45,7 +45,6 @@ describe('bot 列表拖动排序', () => {
   })
 
   it('宿主乐观重排，失败用 refreshBots 回滚（服务端持有顺序）', () => {
-    // 拖动排序的宿主逻辑已迁入 useBotWorkspace（App 装配层挂载 hook）。
     const botWorkspace = src('../../src/hooks/useBotWorkspace.ts')
     expect(botWorkspace).toContain('handleReorderBots')
     expect(botWorkspace).toContain('await reorderBots(orderedIds)')

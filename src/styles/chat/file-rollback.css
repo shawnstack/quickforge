@@ -1,4 +1,3 @@
-/* Session file rollback: isolated modal, no changes to the outer artifact card. */
 .quickforge-file-rollback-dialog {
   width: min(840px, calc(100% - 28px));
   max-height: calc(100dvh - 40px);
@@ -51,4 +50,3 @@
   .quickforge-file-rollback-dialog[open] { animation: none; }
   .quickforge-file-rollback-dialog button { transition: none; }
 }
-

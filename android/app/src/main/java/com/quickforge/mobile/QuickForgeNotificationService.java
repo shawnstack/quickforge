@@ -98,8 +98,6 @@ public class QuickForgeNotificationService extends Service {
                 lastStatus.clear();
             }
         }
-        // After the system restarts the service (START_STICKY) the intent is
-        // null; resume polling with the previously configured server.
         if (serverUrl == null || serverUrl.isEmpty()) {
             stopForegroundCompat();
             stopSelf();
@@ -165,7 +163,6 @@ public class QuickForgeNotificationService extends Service {
             }
             return busy;
         } catch (Exception ignored) {
-            // Server unreachable or malformed response; keep polling on the idle cadence.
             return false;
         }
     }

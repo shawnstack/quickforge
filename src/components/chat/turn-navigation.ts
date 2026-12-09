@@ -19,17 +19,10 @@ type TurnNavigationOptions = {
   showMessageIndex?: (index: number) => Promise<void>
 }
 
-/**
- * Layout-independent inputs of {@link updateActiveFromScroll}: the turn model
- * plus the resolved `data-message-index` → row mapping. Scroll events fire many
- * times per frame; caching these until the rendered window or the turn model
- * changes keeps the per-event cost down to the getBoundingClientRect loop.
- */
 type ScrollMeasureCache = {
   list: HTMLElement
   messages: AgentMessage[]
   windowStart: number
-  /** 轮次模型签名：`turns` 每次 update 都重建数组，只能按内容比较。 */
   signature: string
   anchors: TurnAnchor[]
 }
@@ -200,9 +193,6 @@ export function createTurnNavigation({
       || cache.signature !== nodeSignature
       || !anchorsAlive(cache.anchors)
     ) {
-      // Anchors are resolved by absolute `data-message-index`, so a hidden or
-      // windowed-out row can neither shift ordinal arithmetic nor be selected
-      // as a zero-size target (see `turn-navigation-anchor.ts`).
       cache = { list, messages, windowStart, signature: nodeSignature, anchors: collectTurnAnchors(list, turns) }
       scrollMeasureCache = cache
     }
@@ -283,9 +273,6 @@ export function createTurnNavigation({
           finishProgrammaticScroll()
           return
         }
-        // Resolve through the absolute `data-message-index` anchors: ordinal
-        // arithmetic over `.qf-user-message` picked hidden rows (goal prompts,
-        // background notices) whose zero-size rect collapses the destination.
         const target = resolveTurnAnchor(collectIndexedRows(list), targetIndex)
         if (!target) {
           finishProgrammaticScroll()
@@ -340,12 +327,6 @@ export function createTurnNavigation({
   }
 
   const update = () => {
-    // 不再无条件丢弃测量缓存：装饰周期可能重建了行，但那只会表现为
-    // 「锚点元素脱离 DOM」，由 `anchorsAlive` 精确判定。直接清空会让每个
-    // idle decorate pass 都白扫一遍 DOM（并顺带多一次强制布局）。
-    //
-    // 轮次模型与签名都只随消息数组/流式标志变化：每个装饰 pass 重扫全部正文
-    // 提取 userText/finalAnswerText 是纯浪费（数组未变时结果逐字相同）。
     const nextTurns = resolveTurns(getMessages(), isStreaming())
     if (nextTurns !== turns) {
       turns = nextTurns

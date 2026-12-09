@@ -3,15 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decorateMessages } from '@/components/chat/panel-decoration/message-actions'
 import { INLINE_EDITOR_CLASS } from '@/components/chat/panel-decoration/inline-message-editor'
 
-/**
- * 动作按钮的索引必须「触发时现读」，不能冻在装饰那一刻。
- *
- * 契约来源：`MessageList` 每次提交都把 `messageIndexOffset + 窗口内序号` 写回行上的
- * `data-message-index`（滚动锚点同样读它）。动作组只在建行时创建一次、之后复用，
- * 所以闭包里冻结的索引会随分页/回滚重切片过期——过期索引会让回滚截在另一条消息
- * 上、重试重跑错轮、复制读到别人的正文。
- */
-
 type Row = { element: HTMLElement; text: string }
 
 function buildList(texts: string[]): Row[] {
@@ -75,10 +66,7 @@ describe('decorated actions read the live message index', () => {
     const rows = buildList(texts)
     const onEditMessageAndResend = vi.fn(async () => true)
 
-    // 第一遍：窗口从全对话第 10 条开始，按钮在此刻创建并捕获 10/11/12。
     decorate(rows, { windowStart: 10, onEditMessageAndResend })
-    // 第二遍：向上翻页后同一批行改从第 4 条开始（索引 4/5/6），行被重新装饰、
-    // 按钮被复用——点下去必须按新索引截断。
     decorate(rows, { windowStart: 4, onEditMessageAndResend })
 
     const rollback = rows[0].element.querySelector<HTMLButtonElement>('button[data-quickforge-action="rollback"]')
@@ -110,8 +98,6 @@ describe('decorated actions read the live message index', () => {
   it('copies the message the host currently holds at that index', async () => {
     const rows = buildList(texts)
     const onCopyAnswer = vi.fn()
-    // 宿主读取器读的是「此刻」的窗口，装饰时冻结的是同一行为的函数（真实宿主
-    // 通过 ref 现读，任何一轮创建的闭包等价）。这里用可变快照模拟定稿替换。
     let current = messagesFrom(texts) as never[]
     const getMessageAtFullIndex = vi.fn((fullIndex: number) => current[fullIndex] as never)
 

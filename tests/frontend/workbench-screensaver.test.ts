@@ -474,8 +474,8 @@ describe('工作台待机：文案契约', () => {
     for (const key of keys) {
       expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length, key).toBe(2)
     }
-    expect(i18nSource).toContain('画面缓慢游走')
-    expect(i18nSource).toContain('无操作 {minutes} 分钟后接管全屏')
+    expect(i18nSource).toContain('整个舞台缓慢游走')
+    expect(i18nSource).toContain('无操作 {minutes} 分钟后工作台接管全屏')
     expect(i18nSource).toContain('移动鼠标或按任意键退出 · 无操作 {minutes} 分钟触发')
     expect(i18nSource).toContain('点击任意处或按 Esc 退出预览')
     expect(i18nSource).not.toContain('无操作 30 分钟')

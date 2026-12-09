@@ -395,6 +395,17 @@ describe('scroll-to-bottom button wiring', () => {
     expect(css).toContain('.quickforge-scroll-bottom-button {\n    transition: none;\n  }')
   })
 
+  it('lifts the button above the TodoWrite capsule while the capsule is on screen', () => {
+    const css = appCss
+
+    expect(css).toContain('bottom: calc(100% + 0.625rem + var(--quickforge-composer-overhang, 0rem))')
+    expect(css).toContain('.quickforge-composer-stack:has(> .quickforge-todo-summary:not([data-fading="true"]))')
+    expect(css).toMatch(/--quickforge-composer-overhang:\s*2\.25rem/)
+    expect(css).toMatch(/@media \(max-width: 640px\)[\s\S]*?--quickforge-composer-overhang:\s*2\.1rem/)
+    const surface = readFileSync(new URL('../../src/components/chat/surface/ChatSurface.tsx', import.meta.url), 'utf8')
+    expect(surface).toContain('className="quickforge-composer-stack mx-auto max-w-3xl px-2"')
+  })
+
   it('keeps steady-state setup off the layout path', () => {
     const source = readFileSync(new URL('../../src/components/chat/panel-decoration/scroll-to-bottom-button.ts', import.meta.url), 'utf8')
 

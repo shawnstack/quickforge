@@ -78,6 +78,7 @@ describe('session state heavy-op worker', () => {
       'delete',
       'deleteBySessionId',
       'exportSnapshot',
+      'readMessageTail',
       'readMessagesPage',
       'replaceAll',
       'replaceMessages',

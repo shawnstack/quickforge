@@ -1019,12 +1019,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
         {/* Input area */}
         {readOnly ? null : (
           <div className="shrink-0" ref={composerDockRef}>
-            <div className="mx-auto max-w-3xl px-2">
-              {/* The TodoWrite capsule used to be spliced in before the editor by
-                  the decoration layer (it tolerated a suggestion menu, the goal
-                  strip and the queue panel sitting between itself and the
-                  editor, and re-asserted its position every pass). React renders
-                  it in place, so the sibling order is fixed by this JSX. */}
+            <div className="quickforge-composer-stack mx-auto max-w-3xl px-2">
               <TodoWriteSummary snapshot={snapshot.todoSnapshot} idle={!snapshot.isStreaming} />
               {/* The "+" popover is a sibling *before* the editor card, exactly
                   where the decoration inserted it; its trigger lives in the

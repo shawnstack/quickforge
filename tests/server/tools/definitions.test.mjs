@@ -194,9 +194,15 @@ describe('definitions', () => {
   })
 
   describe('createSkillTools', () => {
-    it('returns empty array when no skills are configured', async () => {
-      const result = await createSkillTools()
+    it('returns empty array when no skills are resolved', async () => {
+      const result = await createSkillTools({ resolvedSkills: [] })
       expect(result).toEqual([])
+    })
+
+    it('always exposes the skill tools because quickforge-api is a required skill', async () => {
+      const result = await createSkillTools()
+      expect(result.map((tool) => tool.name)).toEqual(['activate_skill', 'read_skill_resource'])
+      expect(result[0].parameters.properties.name.enum).toContain('quickforge-api')
     })
   })
 })

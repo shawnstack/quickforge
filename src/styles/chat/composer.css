@@ -50,7 +50,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% + 0.625rem);
+  bottom: calc(100% + 0.625rem + var(--quickforge-composer-overhang, 0rem));
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -85,6 +85,17 @@
   visibility: visible;
   transform: none;
   pointer-events: auto;
+}
+
+/* ── 胶囊在场时置底按钮抬到胶囊上方；淡出期间不提前回落 ── */
+.quickforge-composer-stack:has(> .quickforge-todo-summary:not([data-fading="true"])) {
+  --quickforge-composer-overhang: 2.25rem;
+}
+
+@media (max-width: 640px) {
+  .quickforge-composer-stack:has(> .quickforge-todo-summary:not([data-fading="true"])) {
+    --quickforge-composer-overhang: 2.1rem;
+  }
 }
 
 .quickforge-scroll-bottom-button:hover {

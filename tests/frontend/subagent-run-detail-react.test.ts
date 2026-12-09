@@ -38,7 +38,7 @@ describe('React subagent detail', () => {
     expect(render()).not.toContain('subagent-run-detail-body')
   })
 
-  it('renders task fields, metadata, markdown messages and command logs as real DOM', () => {
+  it('renders task fields, metadata, markdown messages and collapsed command logs as real DOM', () => {
     const markup = render(payload({ model: { mode: 'fixed', name: 'Local model' }, thinkingLevel: 'high', traceMessages: trace('**Read complete**', 'STDOUT: all passed') }))
     expect(markup).toContain('Local model')
     expect(markup).toContain('thinkingHigh')
@@ -46,12 +46,18 @@ describe('React subagent detail', () => {
     expect(markup).toContain('Keep focus')
     expect(markup).toContain('Report findings')
     expect(markup).toContain('<strong>Read complete</strong>')
-    expect(markup).toContain('STDOUT: all passed')
-    expect(markup).toContain('qf-console-block')
     expect(markup).toContain('qf-message-list')
     expect(markup).toContain('data-quickforge-subagent-streaming="true"')
     expect(markup).toContain('quickforge-subagent-trace p-2.5')
     expect(markup).not.toMatch(/<(message-list|code-block|console-block|quickforge-react-tool-content)\b/)
+  })
+
+  it('keeps the collapsed tool card header visible while withholding its output until opened', () => {
+    const markup = render(payload({ traceMessages: trace('**Read complete**', 'STDOUT: all passed') }))
+    expect(markup).toContain('runCommand')
+    expect(markup).toContain('npm test')
+    expect(markup).not.toContain('STDOUT: all passed')
+    expect(markup).not.toContain('qf-console-block')
   })
 
   it('keeps pending tools visible while running and exposes detailed inputs and timing', () => {

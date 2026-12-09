@@ -2,43 +2,86 @@
 
 All notable changes to QuickForge will be documented in this file.
 
-## [Unreleased]
+## [2.5.1] - 2026-12-09
+
+### Added
+
+- **Background command results show up in the conversation.** When a background command finishes, a one-line summary (status, command, exit code, duration) is added to the chat and can be expanded to the full output; it does not take a slot in the turn rail.
+
+- **Pasting a file inserts its path instead of uploading it.** In the desktop app, a file copied from the file manager is pasted as a path chip; on the local web app under Windows the path is resolved by file name from the clipboard. Presentations and other office files open in their native application when clicked (downloaded instead on remote or mobile access).
+
+- **Several smaller additions.** The experience-library list in Settings is paged (20 per page) and each note shows how often it has been used and when; the `quickforge-api` skill gains `projects`, `project-create` and `project-open`; the "start-up at login" switch can be found from settings search and explains itself on platforms that do not support it.
 
 ### Changed
 
-- **Opening a long conversation no longer downloads the whole history.** The conversation used to open on the last 200 messages and then, a moment after the first paint, fetch everything else in the background — a 30,000-message session meant a 120 MB transfer and a full replace of the list a second or two after it looked ready, on every open, even if the reader never scrolled up. Older history is now fetched one page at a time, and only when the reader actually reaches the top: each page is cut on a turn boundary and capped at about 1 MB, so a few huge tool results cannot turn a page into megabytes. Scrolling back further than a page or two may need an extra round trip; a late page that arrives after a rollback is discarded rather than pasted over the new state. The right-hand turn rail and the trace overview still show every turn of the conversation (they read a small index instead of the messages), and jumping to a turn that is not loaded yet loads it first. Rollback now returns only the tail of the remaining history in the same way.
+- **The workbench is now a dispatch console.** The old tower board is gone. The top bar carries a flip clock, a runway light strip and a reminder band; the left column shows the next item with a progress ring and a six-hour timeline plus the queue; the right column shows "now", "today", "recently finished" and the bot fleet. The "material" concept and its switch are removed; standby follows the global theme.
 
-- **Large tool results are loaded on demand.** Tool output above 64 KB is sent to the browser as its first few kilobytes plus a "Load full output" button; the full text is fetched when the button is pressed and is always re-fetched in full before a conversation is forked, so a fork still gets the complete history. Three quarters of the bytes in a long session are tool output, so this is what keeps a page small even when it crosses a big result.
+- **Several windows can be open at once.** The single-window guard is gone; two windows clicking the same approval card no longer produce an English error. Both windows still share one "current project".
 
-- **First smoothness phase (2026-11-28):** Older-page requests no longer hold the programmatic scroll lock during network time. The host passes a `beforeApply` callback into `ServerAgent.loadOlderMessages`; the reading anchor is captured only after the page response is validated and immediately before `prepend`, so continued user scrolling is never rewound to the request-start position. Bottom paging uses a user-input generation instead of requiring the reader to leave and re-enter the edge; short pages can be consumed continuously while passive React/ResizeObserver scrolls remain unable to chain-load. The bottom preload band is viewport-sized rather than a fixed 80px edge. Windowed rendering now retains measured row heights and renders top/bottom spacers for omitted logical ranges, keeping `scrollHeight` and scrollbar proportions stable while the DOM window moves.
+- **The conversation trace is now behind a setting that is off by default.** After upgrading, the view switch in the toolbar disappears until "Show conversation trace" is turned on in settings.
 
-- **Writing a long session no longer reads its whole history back first.** A session that was restored with only its tail (anything over 1000 messages) used to pull the entire transcript into memory before every save, because the storage layer read a shorter array as "the user truncated the conversation". A save from a tail-only session now appends just the new rows and reconciles against the stored row count instead; anything that would genuinely need a full rewrite (an in-place edit, or storage having grown underneath) still materializes the transcript first, so the stored prefix is never replaced. The first start after upgrading builds a small index on user turns (about 6 seconds on a 1.5 GB database, once).
+- **Long conversations render a larger window.** First screen 12 turns, 12 more per scroll-up, up to 36 turns / 480k characters (the enable threshold is unchanged).
+
+- **Large tool results are loaded on demand.** Tool output above 64 KB is sent to the browser as its first few kilobytes plus a "Load full output" button; the full text is fetched when the button is pressed and is always re-fetched in full before a conversation is forked, so a fork still gets the complete history.
+
+- **Bot sessions release memory when idle.** A bot session that has been idle for ten minutes is recycled and restored on its next heartbeat (the server working set was dominated by these). Existing sessions pick this up after their first rebuild.
+
+- **The built-in `quickforge-api` skill is always on and no longer listed among the skills.** Two parts of the system prompt are only injected when that skill is present, so switching it off silently removed a whole class of capability. It is now treated as product capability: always included, hidden from the skills list, still available as `/skill quickforge-api`.
+
+- **Bots hand project research to a sub-session too, not just implementation.** The heartbeat line now names research (reading code, tracing call chains, running tests) as project work and requires `--project <id>`; the same rule is injected into a bot session's system prompt.
+
+- **When you step away, you choose what takes over the screen.** After the idle time (10 minutes by default) the console fills the screen in night standby; a new "Idle screen" choice in Settings keeps that or brings back the classic flip-clock screensaver.
+
+- **Memory curation retires finished notes.** One-off notes that say "committed" / "delivered" are archived; a status line that has gone stale is rewritten instead of left to mislead.
+
+- **Smaller changes.** The bot mode hides the turn rail; the share dialog, public share page and several settings dialogs show their errors in the interface language instead of English.
 
 ### Fixed
 
-- **Retry, rollback, edit-and-resend and fork now act on the message you clicked in a long conversation.** In a conversation with more than 200 messages the browser only holds the tail of the history, but the row actions still read their position as an index into that local list. Retrying the last question did nothing (the error row even got stuck on "Retrying…" without ever sending a request); rolling back cut the wrong turn and put a different message back into the input box; copy or inline edit could show another message's text. Every position-based action now speaks in conversation-wide coordinates, converts through a single helper, and loads the older page first when the clicked message is not in memory yet — if it cannot be loaded you get a message instead of silence. Retrying an earlier turn in the history is now sent to the server as an explicit position, so the server cuts at that turn rather than at the last one. Turn-rail jumps use the same conversion.
+- **Renaming a conversation no longer fails with 409.** The rename request now carries the session's write lease; the title follows the server.
 
-- **`/compact` and `/summary` no longer report "the server did not accept the message" when the server has in fact finished the compaction.** Both commands are synchronous on the server: it only answers after the summary has been generated and the whole history written back, which takes a minute or more on a long conversation. The send request used to share the same 30-second timeout as an ordinary message, so on a long conversation the client gave up first — restored `/compact` into the composer and showed the failure alert — while the server, unaware, carried on and completed the compaction. The result was a successful compaction with a failure notice on top (and a `/compact` draft back in the input box). These two commands now wait up to 5 minutes; ordinary messages keep the 30-second limit, and text that merely mentions a command (for example "please run /compact") is not treated as one.
+- **Tool cards render their details only when opened.** A collapsed card no longer pre-builds thousands of log rows. In the sub-agent detail panel the command output is therefore behind the card header until you open it.
 
-- **The workbench no longer keeps reporting a bot error after the sidebar has stopped.** The sidebar had learned that an error belongs to a bot whose heartbeat is still on; the workbench's NOTAM strip, red POWER lamp and "Completed" list still went by the raw record. A bot whose heartbeat had been switched off before the "toggling clears the error" rule existed kept its old failure forever — nothing could clear it, because a switched-off heartbeat never wakes to succeed — so the alarm vanished from the sidebar and stayed on the workbench until the user dismissed it (and dismissal only lasted until the panel was reopened). The workbench now uses the same rule as the sidebar, and the list endpoint stops sending that stale error for a switched-off heartbeat (the stored record and the per-bot endpoint are untouched, so the error is still readable in the bot's settings).
+- **The context gauge estimates CJK text and code properly, and compaction no longer waits for a provider that never reports usage.** The local estimate used `chars / 4`, which is right for English prose but under-counts Chinese by half (every mainstream vocabulary packs about 1.5 Chinese characters per token; cl100k packs one) and code/JSON output by a fifth (about 2.9 characters per token on o200k and DeepSeek). A 560-message session with mostly tool output read 23% low against the provider's own number. Text is now counted per character class: 0.6 tokens per CJK character, one token per 3.5 other characters, 1200 per image; the same session now reads 6% low, and English prose is over-estimated by about half, which only makes compaction fire a little earlier. Sessions whose provider returns no `usage` used to show no occupancy at all and never auto-compacted; they now fall back to the local estimate (labelled "local estimate" in the hover), which also drives the compaction gate. The estimate only covers the messages that would actually be sent (summary plus new turns after a compaction), and a compaction is still refused when nothing new has arrived since the last one.
 
-- **Scrolling back into older history no longer snaps back to the end when the connection refreshes.** After you had paged further up into a long conversation, the next full snapshot from the server — the first frame after a reconnect, a status recovery, or a manual sync — replaced the list with just the last 200 messages again, so the part you had just scrolled to disappeared and the view jumped back to the bottom. Worse, when a new message had arrived meanwhile, everything between the last page and the new message was dropped and left a hole. A snapshot now updates the rows it covers and keeps the older history you have loaded; the new rows are appended without a gap. A genuine rollback (the server now holds fewer messages than the window shows) still replaces the list.
+- **Manual `/compact` shows "organising context" while it runs, and `/compact` / `/summary` wait up to five minutes.** Both are synchronous on the server and used to share the 30-second limit of an ordinary message, so on a long conversation the client gave up first while the server carried on and completed. Ordinary messages keep the 30-second limit.
 
-- **Very long agent turns can be scrolled through.** A turn with tens of thousands of tool calls (an agent loop that ran for a long time) made the "load older messages" request fail every time the reader reached it, so the history in front of that turn could never be reached. The page is now cut into several parts across such a turn (about a megabyte each) instead of trying to read the whole turn at once.
+- **A bot whose heartbeat is switched off no longer shows an old failure as current.** The sidebar already did this; the workbench's NOTAM strip, red lamp and "completed" list now use the same rule, and a successful heartbeat really clears the previous error (it used to be ignored). Empty heartbeat responses no longer stack unanswered wake-ups.
 
-- **Scrolling up in some conversations no longer gets stuck at the top while scrolling down keeps loading more.** When the last few turns of a conversation are short, the first screen may hold less than one screenful of messages, so there was nothing to scroll and the request for older history could never be triggered; scrolling down, on the other hand, kept loading more turns and made the scroll bar shorter and shorter. This happened when a conversation panel was opened without a size yet (a session restored from the list of recently viewed ones, or while its opening animation was still running). The list now waits for the panel to get its size and then fills the screen before the first scroll. Paging also keeps absolute conversation coordinates separate from local window indices, retries short or failed top pages, cancels stale anchors, and requires a real downward user gesture before loading a forward page.
+- **`run-command` termination kills the whole process tree.** On POSIX the force-kill fallback never ran before. The 8 MB log cap now applies to non-ASCII logs too (a Chinese log reached 18 MB), and the trailing exit code / duration survive truncation.
 
-### Changed
+- **The embedded browser blocks private-network targets reached from inside the page**, not only top-level navigation.
 
-- **The built-in `quickforge-api` skill is now always on and no longer listed among the skills.** It used to be an ordinary default-on skill: it could be switched off in Settings → Skills, and the opt-out stuck. But two parts of the system prompt — the self-scheduling block and the bot identity block — are only injected when that skill is present, and the bot heartbeat instruction names it unconditionally, so switching it off silently removed a whole class of capability (or told a bot to use a skill it did not have). It is now treated as product capability rather than a preference: it is always included when the enabled skills are resolved, any save of the global skill selection keeps it, and it is hidden from the skills list so there is no switch that cannot be turned off. It still shows up in the composer "/" menu and still answers `/skill quickforge-api`. One consequence: an install that had switched it off by hand will find it back on after upgrading.
+- **Following the tail of a long conversation no longer grows the render window to the whole session.**
 
-- **Bots hand project research to a sub-session too, not just implementation.** The pinned heartbeat line used to say only that implementation must be spawned into a project-bound sub-session; "read-only goes through the API" referred to QuickForge's own state, so a bot asked about project code would read it in its own session. The line now names research (reading code, tracing call chains, running tests) as project work and requires `--project <project id>` — without it the spawned session lands in the bot's own directory and cannot see the project files. The same rule is now also injected into a bot session's system prompt as `<bot_identity>` (only for bot projects, and only when the `quickforge-api` skill is available), so it is present when the user talks to a bot directly rather than on a heartbeat. The seeded heartbeat template no longer carries a "radius" section; existing templates are left untouched.
+- **The "back to bottom" button no longer sits on top of the task capsule.** Both are centered directly above the composer; when the capsule is on screen the button now floats above it, and while the capsule fades out the button waits instead of landing on it.
 
-- **When you step away, you now choose what takes over the screen.** After the configured idle time (10 minutes by default) the QF-08 console fills the screen in a night standby mode — night material, hidden pointer, burn-in drift and a one-line exit hint; any input still exits, and your material preference is left untouched. A new "Idle screen" choice in Settings → Default options keeps that as the default or brings back the classic flip-clock screensaver (clock, next-up / running / today cards, canvas aurora and stardust), with its appearance settings — accent, motion, glow, stardust, clock size, cards, randomize — shown only when the screensaver is selected and kept when you switch back. The full-screen preview shows whichever is selected. The old tower board stays removed; the stored settings key is unchanged and older values without the new field read as the workbench, so nothing changes until you pick the screensaver.
+- **Smaller fixes.** Memory snapshot restore no longer leaves a half-written directory on failure; log rotation covers the top-level ai-http / update files; two ever-growing module-level maps are reclaimed; a late goal settlement no longer writes back into a destroyed session.
+
+### Performance
+
+- **Sync before each turn in a 30k-message session drops from 1.3–2.7 s to about 20 ms.** Storage that has not changed short-circuits the full message read.
+- **Opening a long session reads its tail without scanning the whole prefix.**
 
 ### Removed
 
-- **The 4000-character cap on memory notes.** Working-memory and experience notes could no longer be saved once they passed 4000 characters, and the cap was spelled out in the tool description and the curator prompt. Neither folder's body is injected into any prompt, so a note's length only costs the one read that opens it. The empty-body refusal and the title requirement are unchanged.
+- **The 4000-character cap on memory notes.** Neither folder's body is injected into any prompt, so a note's length only costs the one read that opens it.
+
+- **In-code comments.** Comments inside function bodies, logic blocks and inline positions are gone across the tracked JS/TS/CSS/HTML sources (about 1,100 files, −18k lines); comments are now allowed only above a method/function that needs one, plus tool directives and CSS section titles. An AST equivalence check confirmed that only comments were removed.
+
+- **Tests written for designs that never landed.** Four test files and one `describe` block described on-demand paging, a turn-index rail, lazy tail restore with prefix backfill, and "layout box wakes the fill guard" — designs that were reverted or never implemented, so the suite stayed red on every run. The designs remain in `docs/design/`.
+
+- **Six dead i18n keys from the v8 tower board** (`wbOverdue`, `wbLegendBots/Tasks/Honest`, `wbaMaterialDay/Night`).
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.5.1` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.5.1.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.5.1.tgz
+  ```
 
 ## [2.5.0] - 2026-11-17
 

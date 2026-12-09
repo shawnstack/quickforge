@@ -61,7 +61,7 @@ describe('workspace', () => {
         const file = path.join(workspaceRoot, 'file.txt')
         await fs.writeFile(file, 'ok')
         const validateWorkspacePath = await createWorkspacePathValidator({ workspaceRoot })
-        await expect(validateWorkspacePath(file)).resolves.toBeUndefined()
+        await expect(validateWorkspacePath(file)).resolves.toBe(await fs.realpath(file))
       } finally {
         await fs.rm(workspaceRoot, { recursive: true, force: true })
       }

@@ -25,6 +25,7 @@
 
 ## Notes
 
+- **重启后验证（2026-12-09 20:16，本会话亲手做的，自约班次已删）**：`POST /api/system/restart` 后服务端热重启、会话保留（本会话未被杀）。`context` 接口返回 `messagesTokens=185,349`，工作区新代码对同一批消息算 186,461（差 0.6%，会话在跑多出 3 条）；旧 chars/4 口径是 149,780、4 字符版 167,927——**确认服务端已跑 CJK 0.6 + 3.5 字符版**。`systemPromptTokens` 5,875 → 8,083 同样吻合 4→3.5 的比例。
 - **上下文用量估算的已知边界（2026-12-09）**：① 纯英文散文按 3.5 字符/token 高估约五成（实测 139 字符英文句四个词表都是 27 token，估算 40），只影响「更早触发压缩」，不漏判，测试里英文上限放到 +55%；② `estimateSessionContextUsage` 的空会话早返回分支（`server/auto-compaction.mjs:443`）返回的 `breakdown` 只有 `systemPromptTokens` / `messagesTokens` / `toolsTokens` 三个字段，没有 `skillsTokens` / `mcpTokens`——是 `ae5be252` 之前的既有形状，前端 `contextUsageBreakdownRows` 对缺失字段按 `null` 过滤，不影响显示；③ **provider usage 的缓存口径**：glm-5.4 的 `usage.input` 只含未命中缓存的部分（实测 461），`cacheRead`（154,560）才是大头，`calculateUsageTokens` 以 `totalTokens` 优先所以基线正确；但若某服务商只返回 `input` 不返回 `totalTokens` 也不返回 `cacheRead`，基线会严重低估——既有逻辑一直如此，本次未动。
 - **bot 模式与窗口参数（2026-12-08，用户问「bot 模式下也应该保持一样吧」）**：已核实**不需要额外改**——`createMessageWindow()` 全仓唯一调用点在 `ChatSurface.tsx` 且不传覆盖值；`botMode` 只影响能力表 / 侧栏 / 吉祥物，消息区仍是同一个 `ChatPanelHost → ChatSurface`（侧聊、分享页、只读视图同理）；消息列表只有 `MessageList` 一个实现。顺带记录一个既有现象（非本次改动引入）：窗口按 `user` 角色切轮，bot 会话里的心跳、后台命令回调、goal 续跑提示也都是 `user`，每条占一轮——同样「12 轮」在 bot 会话里覆盖的真实问答更少、更容易「轮数到了但屏幕没满」（此时靠填满视口兜底往上补）。若用户觉得 bot 会话翻页偏碎，根因在这里，不在四个窗口常量上。
 - **更正一条已过时的记录（2026-12-08，轨迹开关落地时）**：下一条里的 ③「`App.tsx` 传给 `AppMain` 的 props 缺 `showConversationTrace`」不是独立的在途线——那是本会话给 `AppMain.tsx` 加门禁、`App.tsx` 还没接上的**中间瞬间**被另一个并行会话看到了。现已接通（`App.tsx` 订阅并下传），`tsc -b` 全量通过，**不需要任何人去修**。

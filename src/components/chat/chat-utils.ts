@@ -1,18 +1,3 @@
-/**
- * Shared types, DOM utilities, and token estimation for chat panel modules.
- *
- * Extracted from ChatPanelHost.tsx to reduce coupling and improve testability.
- * All functions are pure or operate on explicit inputs — no React or framework runtime dependencies.
- */
-
-// ---------------------------------------------------------------------------
-// Element types (narrowed HTMLElement subtypes for the chat surface bridge)
-// ---------------------------------------------------------------------------
-// The React ChatSurface (surface/ChatSurface.tsx) installs the
-// MessageEditorElement property surface on the `.qf-message-editor` root
-// node; the panel-decoration layer keeps consuming it like the old
-// `<message-editor>` element.
-
 export type FileContextReference = {
   type: 'file'
   projectId: string
@@ -127,7 +112,6 @@ export function patchContent(parent: HTMLElement, html: string) {
   const template = document.createElement('template')
   template.innerHTML = html
   const incoming = Array.from(template.content.children)
-  // Remove existing element children but keep comment / text nodes (markup markers).
   for (const child of Array.from(parent.children)) {
     child.remove()
   }
@@ -212,7 +196,7 @@ export function formatMessageTime(timestamp: number) {
 export type ContextUsageInfo = {
   contextWindow: number
   inputTokens: number
-  inputTokenSource: 'provider' | 'unavailable'
+  inputTokenSource: 'provider' | 'estimated' | 'unavailable'
   percent: number
   color: string
   isCompacted?: boolean

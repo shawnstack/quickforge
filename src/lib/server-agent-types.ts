@@ -5,7 +5,6 @@ import type { GoalState } from '@/lib/goal'
 import type { SelectedCapability } from '@/lib/selected-capabilities'
 import type { SessionLeaseSnapshot } from '@/lib/session-lease-client'
 
-/** Events constructed locally, including the existing payload-free UI invalidations. */
 export type ServerAgentLocalEvent =
   | AgentEvent
   | { type: 'error'; error: string }
@@ -16,19 +15,10 @@ export type ServerAgentLocalEvent =
   | { type: 'message_update'; message: AgentMessage; assistantMessageEvent?: never }
   | { type: 'agent_end'; messages: AgentMessage[]; errorMessage: string; status: 'error' }
 
-/**
- * Opaque incoming SSE object, not a validated AgentEvent or JSON schema.
- * Even a familiar `type` does not validate its payload; consumers must guard
- * any fields they read. No index signature promises arbitrary field access.
- */
 export type ServerAgentWireEvent = { readonly type?: unknown }
 
-/** The honest subscription boundary: local notifications OR unvalidated wire objects. */
 export type ServerAgentEvent = ServerAgentLocalEvent | ServerAgentWireEvent
 
-// 连接状态广播：弱网断流期间 UI 据此显示「重新连接中… n/10」等提示。
-// reconnecting.unreachableSince：健康探测确认后端不可达的起始时刻（ms），
-// UI 据此计算断开时长与提示分层阈值；恢复/重试/断开时清除。
 export type SseConnectionStatus =
   | { status: 'reconnecting'; attempt: number; maxAttempts: number; nextRetryAt: number; unreachable?: boolean; unreachableSince?: number }
   | { status: 'connected'; recovered: boolean; restarted?: boolean }
@@ -41,15 +31,6 @@ export type ActiveAgentStatus = {
   scope?: string
 }
 
-/**
- * One entry per compaction, in chronological order. The list is never truncated:
- * every compaction keeps its own record (including that pass's summary).
- *
- * `occurredAtIndex` and `boundaryIndex` both record the compaction point — the
- * messages length at the instant compaction ran. The divider is anchored to
- * that index and everything before it is summarized, so the two names describe
- * the same coordinate from the timeline side and the summary-range side.
- */
 export type ServerAgentContextCompactionEntry = {
   compactedAt?: string
   occurredAtIndex?: number
@@ -66,7 +47,6 @@ export type ServerAgentContextCompaction = {
   compactedAt?: string
   usageBefore?: unknown
   thresholdPercent?: number
-  /** Every compaction this session went through, oldest first. */
   history?: ServerAgentContextCompactionEntry[]
 }
 
@@ -83,7 +63,7 @@ export type ServerAgentContextUsageBreakdown = {
 export type ServerAgentContextUsage = {
   contextWindow: number
   inputTokens: number
-  inputTokenSource?: 'provider' | 'unavailable'
+  inputTokenSource?: 'provider' | 'estimated' | 'unavailable'
   percent: number
   isCompacted?: boolean
   compactedUpToIndex?: number
@@ -104,24 +84,13 @@ export type ServerAgentPendingToolApproval = {
   }
   requestedAt?: number
   expiresAt?: number
-  /** 事件归属会话（服务端 `tool_approval_required` 恒带）；快照来源可能缺省，读取方回退 `agent.sessionId`。 */
   sessionId?: string
 }
 
-/**
- * In-flight compaction notice (`state.compactionNotice` on the server).
- *
- * The server projects the whole pipeline into this one field so the surface can
- * render "summarizing" without inferring anything from event order. `null`
- * means nothing is in flight. Compaction is never gated on a user decision —
- * the history stays in the timeline, only the model context shrinks — so there
- * is exactly one phase.
- */
 export type ServerAgentCompactionNotice = {
   phase: 'summarizing'
   usage?: { percent?: number; inputTokens?: number; contextWindow?: number }
   thresholdPercent?: number
-  /** ISO timestamp of when the phase was entered. */
   requestedAt?: string
 }
 
@@ -136,7 +105,6 @@ export type ServerAgentPendingAsk = {
   }>
   requestedAt?: number
   expiresAt?: number
-  /** 事件归属会话（服务端 `ask_user_required` 恒带）；快照来源可能缺省，读取方回退 `agent.sessionId`。 */
   sessionId?: string
 }
 
@@ -166,38 +134,28 @@ export type ServerAgentConfig = {
     pendingToolApproval?: ServerAgentPendingToolApproval | null
     pendingAsk?: ServerAgentPendingAsk | null
     persistDegraded?: boolean
-    /**
-     * Session write lease carried by the authoritative snapshot (see
-     * `server/session-lease.mjs`). Absent when nobody holds it.
-     */
     lease?: { clientId?: string; acquiredAt?: string; renewedAt?: string; expiresAt?: string; fence?: number } | null
-    /** 租约的客户端视角（持有者/旁观者），由 `lease` 派生。 */
     sessionLease?: SessionLeaseSnapshot
     goal?: GoalState | null
     stateVersion?: number
-    /** Session source; `'acp'` marks OpenCode/ACP clients where goal mode is unavailable. */
     source?: string
   }
 }
 
-/** 每轮产物卡「撤销本轮」的预检结果（GET rollback-turn/preview）。 */
 export type ServerTurnRollbackPreview = {
   revision: string
-  /** 回显请求的整轮 turnId 集合（一轮 = 原 run + 重试 run 的全部 turnId）。 */
   turnIds: string[]
   files: Array<{
     path: string
     safe: boolean
     reason: string | null
     action: 'restore' | 'delete'
-    /** 该轮新建（true → 撤销即删除）；其余为轮内修改（撤销即恢复到轮前内容）。 */
     created?: boolean
     beforeBytes?: number | null
     afterBytes?: number | null
   }>
 }
 
-/** 轮级撤销执行结果（POST rollback-turn）：conflicts 为被跳过的冲突文件。 */
 export type ServerTurnRollbackResult = {
   status: 'completed' | 'partial'
   rolledBack: Array<{ path: string; action: 'restore' | 'delete' }>
@@ -231,12 +189,7 @@ export type FileContextReference = {
 export type PromptCapabilitySelection = SelectedCapability
 
 export type GoalIterationMarkerSnapshot = {
-  /**
-   * **会话绝对 seq**：与消息数组的服务端下标一致，不是窗口内位置。
-   * 客户端渲染前必须减去自己的 `messageBaseSeq`。
-   */
   index: number
-  /** 绝对 seq 的显式别名（服务端 message-log 投影同时下发）。 */
   seq?: number
   role: string
   id?: string
@@ -269,16 +222,9 @@ export type ServerAgentStateSnapshot = {
   stateVersion?: number
   messageStorage?: 'split'
   messages?: AgentMessage[]
-  /**
-   * 本帧 `messages[0]` 对应的服务端绝对 seq。快照/增量帧都带，客户端据此
-   * 把窗口对齐到正确下标，而不是用「本地数组长度」反推。
-   */
   messagesAfter?: number
-  /** 服务端消息日志版本：只在消息数组真的变化时递增。 */
   logVersion?: number
-  /** Lightweight summary replacing `messages` on split-session state frames. */
   messagesSummary?: { count?: number; logVersion?: number }
-  /** Sparse, identity-checked goal metadata retained on split state snapshots. */
   goalIterationMarkers?: GoalIterationMarkerSnapshot[]
   systemPrompt?: string
   model?: Model<Api>
@@ -288,7 +234,6 @@ export type ServerAgentStateSnapshot = {
   tools?: unknown[]
   contextCompaction?: ServerAgentContextCompaction | null
   contextUsage?: ServerAgentContextUsage | null
-  /** In-flight compaction notice; null means nothing is running. */
   compactionNotice?: ServerAgentCompactionNotice | null
   pendingToolApproval?: ServerAgentPendingToolApproval | null
   pendingAsk?: ServerAgentPendingAsk | null
@@ -296,13 +241,7 @@ export type ServerAgentStateSnapshot = {
   backgroundCommands?: BackgroundCommandSnapshot[]
   isStreaming?: boolean
   errorMessage?: string
-  /** Server failed to persist recent messages after CAS conflicts. */
   persistDegraded?: boolean
-  /**
-   * Session write lease (see `server/session-lease.mjs`). Absent when nobody
-   * holds it, which keeps the legacy "any client may write" behaviour.
-   */
   lease?: { clientId?: string; acquiredAt?: string; renewedAt?: string; expiresAt?: string; fence?: number } | null
-  /** Goal mode state; null/absent means the session has no active goal. */
   goal?: GoalState | null
 }

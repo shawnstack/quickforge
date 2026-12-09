@@ -22,12 +22,10 @@ describe('auto compact settings', () => {
       enabled: false,
       thresholdPercent: 90,
     })
-    // 旧存储里的 keepRecentTurns 已随「压缩点锚定」移除：读取时直接丢弃。
     expect(normalizeAutoCompactSettings({ thresholdPercent: 85, keepRecentTurns: 7 })).toEqual({
       enabled: true,
       thresholdPercent: 85,
     })
-    // 旧存储里的 requireConfirmation 也在「压缩不再询问」后移除，同样丢弃。
     expect(normalizeAutoCompactSettings({ thresholdPercent: 70, requireConfirmation: true })).toEqual({
       enabled: true,
       thresholdPercent: 70,
@@ -76,9 +74,6 @@ describe('buildAutoCompactLoopMessages', () => {
   })
 
   it('resolves the in-run loop snapshot that lacks the summary message', () => {
-    // 压缩发生在 run 内：state 已追加摘要，loop 快照是压缩前的数组副本。
-    // 快照里没有摘要 → 兼容分支必须把 compactedUpToIndex 平移回快照坐标，
-    // 否则会把压缩后新产生的第一条消息从模型上下文里挤掉。
     const summaryMessage = textMessage('user', 'summary')
     const preCompaction = [textMessage('user', 'request'), textMessage('assistant', 'tool call 0')]
     const stateMessages = [...preCompaction, summaryMessage]
@@ -92,10 +87,8 @@ describe('buildAutoCompactLoopMessages', () => {
       },
     }
 
-    // 压缩刚完成、还没有新消息：上下文就是摘要本身。
     expect(buildAutoCompactLoopMessages(session, preCompaction.slice())).toEqual([summaryMessage])
 
-    // run 继续产生的消息（含第一条）必须全部进入上下文。
     const grownSnapshot = [...preCompaction, textMessage('assistant', 'tool call 1'), { role: 'toolResult', toolCallId: 'tc1', content: [{ type: 'text', text: 'result' }] }]
     session.agent.state.messages = [...stateMessages, ...grownSnapshot.slice(preCompaction.length)]
     const loop = buildAutoCompactLoopMessages(session, grownSnapshot)
@@ -104,7 +97,6 @@ describe('buildAutoCompactLoopMessages', () => {
   })
 
   it('does not shift when the snapshot already contains the summary', () => {
-    // 下一次 run 的快照来自 state（含摘要）：主分支直接从最后一条摘要切片。
     const summaryMessage = textMessage('user', 'summary')
     const snapshot = [
       textMessage('user', 'old'),
@@ -159,10 +151,12 @@ describe('context usage after compaction', () => {
 
     const usage = estimateSessionContextUsage(session, messages)
 
-    expect(usage.inputTokenSource).toBe('unavailable')
+    expect(usage.inputTokenSource).toBe('estimated')
     expect(usage.breakdown.providerUsageTokens).toBe(0)
-    expect(usage.inputTokens).toBe(0)
-    expect(usage.percent).toBe(0)
+    expect(usage.breakdown.trailingTokens).toBe(usage.breakdown.messagesTokens)
+    expect(usage.inputTokens).toBe(usage.breakdown.systemPromptTokens + usage.breakdown.messagesTokens)
+    expect(usage.breakdown.messagesTokens).toBeGreaterThan(0)
+    expect(usage.inputTokens).toBeLessThan(1_000)
   })
 
   it('uses provider usage again after a new assistant response on the compacted context', () => {
@@ -202,9 +196,6 @@ describe('context usage after compaction', () => {
   })
 
   it('ignores stale provider usage in the tail when the summary is only a message', () => {
-    // `/summary` 生成的新会话 = [摘要, 提示行, ...保留的最近几轮]，没有
-    // `contextCompaction` 元数据；tail 里那条 assistant 还带着压缩前那次请求上报的
-    // 72k usage。它不能被当成「当前上下文」，否则界面显示已压缩、百分比却不下降。
     const compactedAt = Date.now() - 1000
     const summary = {
       ...textMessage('user', 'The previous conversation has been compacted.\n<compact_summary>\nshort summary\n</compact_summary>'),
@@ -234,10 +225,11 @@ describe('context usage after compaction', () => {
     const usage = estimateSessionContextUsage(session, messages)
 
     expect(usage.isCompacted).toBe(true)
-    expect(usage.inputTokenSource).toBe('unavailable')
+    expect(usage.inputTokenSource).toBe('estimated')
     expect(usage.breakdown.providerUsageTokens).toBe(0)
-    expect(usage.inputTokens).toBe(0)
-    expect(usage.percent).toBe(0)
+    expect(usage.inputTokens).toBe(usage.breakdown.systemPromptTokens + usage.breakdown.messagesTokens)
+    expect(usage.breakdown.messagesTokens).toBeGreaterThan(0)
+    expect(usage.inputTokens).toBeLessThan(1_000)
   })
 
   it('uses provider usage again once a response lands after a message-only compaction point', () => {
@@ -318,8 +310,6 @@ describe('context usage after compaction', () => {
   })
 
   it('computes percent from input tokens only when model maxTokens exceeds the context window', () => {
-    // 退化场景：maxTokens(120_000) ≥ contextWindow(100_000)。纯输入口径下占用只看
-    // inputTokens（provider usage 的 totalTokens 口径，31_000），不叠加预留输出 token。
     const messages = [
       textMessage('user', 'question'),
       {
@@ -342,8 +332,6 @@ describe('context usage after compaction', () => {
   })
 
   it('keeps percent below 100 when the input nearly fills the context window', () => {
-    // 溢出场景：输入(97_000) 接近窗口(100_000)，纯输入口径 percent = 97，
-    // 不再因预留输出把百分比推到恒 ≥100%。
     const messages = [
       textMessage('user', 'question'),
       {
@@ -397,9 +385,6 @@ describe('context usage after compaction', () => {
   })
 
   it('treats the message summary as the compaction point when metadata is missing', () => {
-    // /summary 新会话与 fork 出来的压缩会话只有消息里的摘要，没有
-    // contextCompaction 元数据。摘要后面跟着的是压缩前保留下来的最近几轮，
-    // 不能因为「数组比摘要长」就认为有新内容——那会白压一次。
     const compactedAt = Date.now() - 1000
     const summaryMessage = {
       ...textMessage('user', 'compact summary'),
@@ -444,7 +429,6 @@ describe('force compaction request', () => {
     expect(requestForceCompaction(session, { reason: 'agent_request' })).toBe(true)
     const taken = takeForceCompactionRequest(session)
     expect(taken.reason).toBe('agent_request')
-    // 一次性：拿到就清空，否则下一次模型请求会再压一遍（白花一次调用）。
     expect(session.forceCompaction).toBeNull()
     expect(takeForceCompactionRequest(session)).toBeNull()
   })
@@ -452,8 +436,6 @@ describe('force compaction request', () => {
   it('drops a stale request instead of firing it later', () => {
     const session = {}
     requestForceCompaction(session, { requestedAt: 1_000 })
-    // 登记后这一轮没走到下一次模型请求（被中止/关闭）：过期标记作废，
-    // 不能在几小时后的某个 run 上突然生效。
     expect(takeForceCompactionRequest(session, 1_000 + FORCE_COMPACTION_TTL_MS + 1)).toBeNull()
     expect(session.forceCompaction).toBeNull()
   })
@@ -471,7 +453,6 @@ describe('force compaction request', () => {
   })
 
   it('spells out the in-progress constraints in the forced summary intro', () => {
-    // 强制压缩发生在工作途中，摘要必须留住任务状态而不是只求短。
     expect(FORCE_COMPACT_SUMMARY_INTRO).toMatch(/next concrete step/)
     expect(FORCE_COMPACT_SUMMARY_INTRO).toMatch(/open questions/)
   })

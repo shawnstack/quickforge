@@ -1,14 +1,9 @@
 import type { AppStorage } from '@/storage'
 
-// Re-export the language type
 export type AppLanguage = 'en' | 'zh'
 
 const LANGUAGE_SETTING_KEY = 'language'
 const SUPPORTED_LANGUAGES: AppLanguage[] = ['en', 'zh']
-
-// ---------------------------------------------------------------------------
-// QuickForge app translations (synchronous)
-// ---------------------------------------------------------------------------
 
 export const appTranslations = {
   en: {
@@ -472,14 +467,7 @@ export const appTranslations = {
     projectSwitchFailed: 'Failed to switch to the project for this conversation. Workspace tools were not started.',
     copy: 'Copy',
     copied: 'Copied',
-    // Legacy code-block title-bar copy button (pi `<code-block>` rendered
-    // `title="Copy code"` with `showText`); the zh value came from the removed
-    // `piChineseOverrides` map. Distinct from the generic `copy`/`copied` pair above,
-    // which message actions and the ⋯ menu feedback still use.
     copyCode: 'Copy code',
-    // Legacy `<console-block>` (run_command output) copy entry: pi-web-ui's English
-    // table (`console` / `Copy output` / `Copied!`); the zh values below came from the
-    // `piChineseOverrides` map that lived in this file at the baseline commit.
     consoleBlockLabel: 'console',
     copyOutput: 'Copy output',
     copiedBang: 'Copied!',
@@ -962,6 +950,8 @@ export const appTranslations = {
     contextUsageUsed: 'Context used: {percent}% ({used} / {limit} tokens)',
     contextUsageInput: 'Input/context: {tokens} ({source})',
     contextUsageSourceProvider: 'provider context',
+    contextUsageSourceEstimated: 'local estimate',
+    contextUsageEstimatedNote: 'No usage has been reported for this session yet; this number is a local estimate and may be a few percent off.',
     contextUsageStaleShort: 'last request (not yet updated)',
     contextUsageStaleNote: 'This number comes from the previous request; the current turn has not been reported yet.',
     contextUsageLocalBreakdownTitle: 'Local estimate breakdown (reference only)',
@@ -1016,7 +1006,6 @@ export const appTranslations = {
     imageInputModelHelp: 'Enable only when the model documentation confirms image input support. When disabled, attached images are omitted before the request is sent so non-vision models do not fail.',
     showModelInSelectors: 'Show in model selectors',
     showModelInSelectorsHelp: 'Turn off to keep this model configured while hiding it from model selection lists.',
-    /* 能力短标签：模型选择器行内显示，比 imageInputModel 长文案更省空间 */
     modelVisionCapability: 'Vision',
     providerProtocol: 'Protocol',
     model: 'Model',
@@ -1239,7 +1228,6 @@ export const appTranslations = {
     goalPhaseBlocked: 'Blocked',
     goalPhaseComplete: 'Completed',
     goalPhaseInterrupted: 'Interrupted',
-    // 方案 A：5 个用户可见状态词 + 次要阶段说明（13 个服务器状态收敛到前者）。
     goalStateRunning: 'Running',
     goalStateNeedsYou: 'Needs you',
     goalStatePaused: 'Paused',
@@ -3409,6 +3397,8 @@ export const appTranslations = {
     contextUsageUsed: '上下文已使用：{percent}%（{used} / {limit} tokens）',
     contextUsageInput: '输入/上下文：{tokens}（{source}）',
     contextUsageSourceProvider: '提供商上下文',
+    contextUsageSourceEstimated: '本地估算',
+    contextUsageEstimatedNote: '本会话还没有上报过用量，这个数字是本地估算值，可能有几个百分点的偏差。',
     contextUsageStaleShort: '上一次请求（尚未更新）',
     contextUsageStaleNote: '该数字来自上一次请求，本轮新增内容还没有上报。',
     contextUsageLocalBreakdownTitle: '本地估算明细（仅供参考）',
@@ -3463,7 +3453,6 @@ export const appTranslations = {
     imageInputModelHelp: '仅在模型文档确认支持图片输入时开启。关闭后，请求发送前会省略附件图片，避免非视觉模型报错。',
     showModelInSelectors: '在模型选择中显示',
     showModelInSelectorsHelp: '关闭后会保留模型配置，但不再出现在模型选择列表中。',
-    /* 能力短标签：模型选择器行内显示，比 imageInputModel 长文案更省空间 */
     modelVisionCapability: '视觉',
     providerProtocol: '协议',
     model: '模型',
@@ -3686,7 +3675,6 @@ export const appTranslations = {
     goalPhaseBlocked: '已阻塞',
     goalPhaseComplete: '已完成',
     goalPhaseInterrupted: '已中断',
-    // 方案 A：5 个用户可见状态词 + 次要阶段说明（13 个服务器状态收敛到前者）。
     goalStateRunning: '执行中',
     goalStateNeedsYou: '需要你处理',
     goalStatePaused: '已暂停',
@@ -4915,10 +4903,6 @@ export const appTranslations = {
 
 export type AppTextKey = keyof typeof appTranslations.en
 
-// ---------------------------------------------------------------------------
-// Language state
-// ---------------------------------------------------------------------------
-
 let currentLanguage: AppLanguage = browserDefaultLanguage()
 
 function browserDefaultLanguage(): AppLanguage {
@@ -4943,10 +4927,6 @@ function setCurrentLanguage(language: AppLanguage) {
   setDocumentLanguage(language)
 }
 
-// ---------------------------------------------------------------------------
-// Initialize (runs at import time)
-// ---------------------------------------------------------------------------
-
 setCurrentLanguage(currentLanguage)
 
 // ---------------------------------------------------------------------------
@@ -4958,20 +4938,11 @@ export function getAppLanguage(): AppLanguage {
 }
 
 export function t(key: AppTextKey, params?: Record<string, string | number>) {
-  // 未知键不能变 undefined：`AppTextKey` 只是编译期的联合类型，`src/**` 里还有 9 处
-  // `as AppTextKey` 绕过它（goal 状态词、artifact 类别、错误码映射——每处都有
-  // if / Object.hasOwn / `?? 'unknown'` 兜底，所以今天不是缺陷）。但漏网一个键就是：
-  // 不带 params 时返回 undefined（界面静默空白、不报错），带 params 时 `text.replaceAll`
-  // 直接 TypeError 把整棵子树打掉。所以兜到键名本身——缺翻译时看见 camelCase 键名，
-  // 比看见空白或白屏容易被发现；开发态再补一条 warn（生产不刷 console）。
   const hit = appTranslations[getAppLanguage()][key] ?? appTranslations.en[key]
   if (hit === undefined && import.meta.env?.DEV) console.warn('[i18n] 缺少翻译键：', key)
   let text: string = hit ?? key
   if (!params) return text
   for (const [name, value] of Object.entries(params)) {
-    // 替换串必须走函数体：params 里的值可能是运行期字符串（git 分支名、文件路径、命令原文、
-    // 插件名），以字符串形式传给 replaceAll 会让 $& $$ $` $' $1 被当成替换语义解释——插进去的
-    // 值被吃掉、占位符原样留下，界面静默显示错字。与 925cf0ac / b649c481 同族。
     text = text.replaceAll(`{${name}}`, () => String(value))
   }
   return text

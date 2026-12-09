@@ -80,5 +80,26 @@
       "docs/wiki/README.md、docs/wiki/src/README.md、docs/wiki/src/components/README.md、docs/wiki/src/lib/README.md"
     ],
     "verification": "针对性 13 个测试文件全部通过。tsc -b 通过；lint 0 problem；npm run check:wiki 本轮造成的 7 处漂移已清零（余 20 处为既有，见 progress.md Notes）。「换回旧写法就红」七项逐一实测、从 JSON 报告读用例名确认一对一：去掉晚到加载保护 → 2 红；保存失败不回滚 → 1 红；保存漏传新字段 → 4 红；视图派生不看开关 → 1 红；顶栏入口不看开关 → 1 红；轨迹视图改回静态 import → 1 红；缓存更新不通知订阅者 → 1 红。全量测试与 build 结果见 progress.md 本轮段落。"
+  },
+  {
+    "id": "context-usage-cjk-estimate-fallback",
+    "title": "上下文用量本地估算兜底：CJK 按 0.6 token/字，无 usage 时也显示并触发压缩",
+    "status": "done",
+    "dependsOn": "",
+    "summary": "问题：server/context-usage.mjs 的本地估算用 pi-agent-core 的 chars/4，英文成立但中文低估 50%~70%（AGENTS.md 实测 chars/4=982，cl100k=2626 / o200k=2094 / Qwen2.5=2010 / DeepSeek-V3=1914）；且 ae5be252 之后无 provider usage 时 inputTokenSource 直接 unavailable、不触发自动压缩——不返回 usage 的服务商永远不会自动压缩。方案：context-usage.mjs 自实现 estimateTextTokens（CJK 0.6 token/字、其余 3.5 字符/token——第二轮评审后从 4 调为 3.5，因代码 / JSON 密集会话实测 2.9 字符/token、4 字符版仍低估 15%；图片 1200、toolCall name+args 分别计）与 estimateMessageTokens，lastProviderUsageBaseline 替代 pi-agent-core.estimateContextTokens（口径一致：totalTokens 优先、aborted/error 跳过、minimumIndex 由压缩切片决定）；无基线时 inputTokenSource='estimated'、inputTokens=systemPrompt+tools+messages 估算，参与 evaluateContextCompactionGate；空会话才 'unavailable'。前端 inputTokenSource 三态，estimated 按有效值显示并写入 lastKnownServerUsage 缓存，悬浮来源文案 contextUsageSourceEstimated + contextUsageEstimatedNote（中英）。ae5be252 的「压缩后旧历史全量重算虚高」不会回潮：估算只对 buildAutoCompactLoopMessages 切片后的消息做，hasNewMessagesSinceCompaction / withoutStaleProviderUsage 原样保留。验证：vitest 6 文件 93 条全绿（新增 ±15% 精度四条、估算触发压缩、压缩后估算回落、长摘要仍超阈值时 not_enough_new_messages 拒绝二次压缩、provider 基线+估算增量、基线早于压缩点被忽略）；变异检查：把 estimateTextTokens 换回 chars/4 → 5 条变红（含压缩触发）；tsc -b、eslint 改动文件通过。wiki：docs/wiki/server/README.md 上下文统计段、docs/wiki/src/components/README.md 第 416 行同步。",
+    "files": [
+      "server/context-usage.mjs",
+      "src/components/chat/context-usage.ts",
+      "src/components/chat/chat-utils.ts",
+      "src/lib/server-agent-types.ts",
+      "src/lib/i18n.ts",
+      "tests/server/context-usage.test.mjs",
+      "tests/server/auto-compaction.test.mjs",
+      "tests/server/auto-compaction-notice.test.mjs",
+      "tests/server/auto-compaction-force.test.mjs",
+      "tests/frontend/context-usage.test.ts",
+      "docs/wiki/server/README.md",
+      "docs/wiki/src/components/README.md"
+    ]
   }
 ]

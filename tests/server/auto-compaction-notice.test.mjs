@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// `maybeAutoCompactSession` is the only place that decides whether a run needs a
-// summarization round trip. It reads settings from storage and calls the
-// summarizer, so both are mocked: these tests are about the *notice contract*
-// (which phase is published when, and which outcome each path reports), not
-// about token accounting.
 vi.mock('../../server/storage.mjs', () => ({
   readStore: vi.fn(async () => ({
     'auto-compact-settings': {
@@ -95,8 +90,6 @@ describe('maybeAutoCompactSession notice projection', () => {
 
     expect(result.compacted).toBe(true)
     const phases = noticeEvents(emitSessionEvent).map((notice) => notice?.phase ?? null)
-    // Entering the phase and leaving it are both published; the last frame is
-    // `null`, so the surface has no way to render a stale "summarizing" row.
     expect(phases).toEqual([COMPACTION_NOTICE_PHASES.SUMMARIZING, null])
     expect(session.compactionNotice).toBeNull()
   })
@@ -112,8 +105,6 @@ describe('maybeAutoCompactSession notice projection', () => {
       persistSession: vi.fn(async () => {}),
     })
 
-    // Compaction is an internal detail: the transcript stays in the timeline, so
-    // it is never gated on a user decision.
     const types = eventTypes(emitSessionEvent)
     expect(types).not.toContain('auto_compact_approval_required')
     expect(types).not.toContain('auto_compact_approval_settled')
@@ -130,7 +121,6 @@ describe('maybeAutoCompactSession notice projection', () => {
 
     const result = await maybeAutoCompactSession({
       session,
-      // 判断阈值必须先有上报值：这里 totalTokens 占 1000 窗口的 10%，远低于 50%。
       messages: [
         textMessage('user', 4),
         {
@@ -148,7 +138,6 @@ describe('maybeAutoCompactSession notice projection', () => {
 
   it('reports a missing context window instead of silently skipping', async () => {
     const emitSessionEvent = vi.fn()
-    // 模型没有 contextWindow：第 4 关直接返回，不该走到用量判定，也不该静默。
     const session = makeSession({ model: {} })
 
     const result = await maybeAutoCompactSession({
@@ -162,20 +151,95 @@ describe('maybeAutoCompactSession notice projection', () => {
     expect(noticeEvents(emitSessionEvent)).toEqual([])
   })
 
-  it('reports unknown usage separately from below the threshold', async () => {
+  it('reports unknown usage only when there is nothing to estimate', async () => {
     const emitSessionEvent = vi.fn()
     const session = makeSession()
 
-    // 没有任何 assistant usage 上报：数值未知，阈值根本没被判断。这条不能报成
-    // below_threshold，否则排查时会读成「还早」，实际是自动压缩已经不会发生。
     const result = await maybeAutoCompactSession({
       session,
-      messages: [textMessage('user', 4), textMessage('assistant', 4)],
+      messages: [],
       emitSessionEvent,
       persistSession: vi.fn(async () => {}),
     })
 
     expect(result).toMatchObject({ compacted: false, reason: 'unknown_usage' })
+    expect(noticeEvents(emitSessionEvent)).toEqual([])
+  })
+
+  it('compacts from the local estimate alone when no response ever reported usage', async () => {
+    const emitSessionEvent = vi.fn()
+    const persistSession = vi.fn(async () => {})
+    const session = makeSession()
+    const messages = []
+    for (let turn = 0; turn < 6; turn++) {
+      messages.push({ ...textMessage('user', 0), content: [{ type: 'text', text: '大模型的上下文窗口是指模型在生成回复时能够同时处理的输入和输出总长度。'.repeat(10) }] })
+      messages.push(textMessage('assistant', 200))
+    }
+
+    const result = await maybeAutoCompactSession({ session, messages, emitSessionEvent, persistSession })
+
+    expect(result.compacted).toBe(true)
+    expect(result.usage.inputTokenSource).toBe('estimated')
+    expect(result.usage.breakdown.providerUsageTokens).toBe(0)
+    const phases = noticeEvents(emitSessionEvent).map((notice) => notice?.phase ?? null)
+    expect(phases).toEqual([COMPACTION_NOTICE_PHASES.SUMMARIZING, null])
+  })
+
+  it('does not compact again from the estimate when nothing new arrived after compaction', async () => {
+    const emitSessionEvent = vi.fn()
+    const persistSession = vi.fn(async () => {})
+    const session = makeSession()
+    const messages = []
+    for (let turn = 0; turn < 6; turn++) {
+      messages.push({ ...textMessage('user', 0), content: [{ type: 'text', text: '大模型的上下文窗口是指模型在生成回复时能够同时处理的输入和输出总长度。'.repeat(10) }] })
+      messages.push(textMessage('assistant', 200))
+    }
+
+    const first = await maybeAutoCompactSession({ session, messages, emitSessionEvent, persistSession })
+    expect(first.compacted).toBe(true)
+    expect(first.usage.inputTokenSource).toBe('estimated')
+    expect(first.usage.inputTokens).toBeGreaterThan(500)
+
+    const compactedMessages = session.agent.state.messages
+    expect(session.contextCompaction?.summaryMessage).toBeTruthy()
+    emitSessionEvent.mockClear()
+    const again = await maybeAutoCompactSession({ session, messages: compactedMessages, emitSessionEvent, persistSession })
+
+    expect(again).toMatchObject({ compacted: false, reason: 'below_threshold' })
+    expect(again.usage.inputTokenSource).toBe('estimated')
+    expect(again.usage.inputTokens).toBeGreaterThan(0)
+    expect(again.usage.inputTokens).toBeLessThan(first.usage.inputTokens / 5)
+    expect(noticeEvents(emitSessionEvent)).toEqual([])
+  })
+
+  it('refuses a second compaction when the estimate still looks full but no new message arrived', async () => {
+    const emitSessionEvent = vi.fn()
+    const persistSession = vi.fn(async () => {})
+    const session = makeSession()
+    const messages = []
+    for (let turn = 0; turn < 6; turn++) {
+      messages.push({ ...textMessage('user', 0), content: [{ type: 'text', text: '大模型的上下文窗口是指模型在生成回复时能够同时处理的输入和输出总长度。'.repeat(10) }] })
+      messages.push(textMessage('assistant', 200))
+    }
+
+    const { compactConversation } = await import('../../server/conversation-compaction.mjs')
+    compactConversation.mockResolvedValueOnce({
+      summary: '摘要写得很长，压缩后仍然超过阈值。'.repeat(120),
+      originalApproxChars: 4000,
+      finalApproxChars: 2000,
+    })
+    const first = await maybeAutoCompactSession({ session, messages, emitSessionEvent, persistSession })
+    expect(first.compacted).toBe(true)
+
+    compactConversation.mockClear()
+    emitSessionEvent.mockClear()
+
+    const again = await maybeAutoCompactSession({ session, messages: session.agent.state.messages, emitSessionEvent, persistSession })
+
+    expect(again.usage.inputTokenSource).toBe('estimated')
+    expect(again.usage.inputTokens).toBeGreaterThan(500)
+    expect(again).toMatchObject({ compacted: false, reason: 'not_enough_new_messages' })
+    expect(compactConversation).not.toHaveBeenCalled()
     expect(noticeEvents(emitSessionEvent)).toEqual([])
   })
 
@@ -194,8 +258,6 @@ describe('maybeAutoCompactSession notice projection', () => {
 
     expect(result).toMatchObject({ compacted: false, reason: 'error' })
     expect(session.compactionNotice).toBeNull()
-    // Failed is deliberately not a server-owned phase: the surface renders it
-    // ephemerally from the event, so the projection can never stay stale.
     expect(noticeEvents(emitSessionEvent).at(-1)).toBeNull()
     expect(eventTypes(emitSessionEvent)).toContain('auto_compact_failed')
   })

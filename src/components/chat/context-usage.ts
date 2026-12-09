@@ -1,10 +1,3 @@
-/**
- * Context usage ring indicator.
- *
- * Shows a small colored ring next to the composer indicating how much of the
- * model's context window is consumed by the current conversation.
- */
-
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { GitBranch } from 'lucide-react'
@@ -25,7 +18,7 @@ type ServerContextUsageBreakdown = {
 type ServerContextUsageInfo = {
   contextWindow?: number
   inputTokens?: number
-  inputTokenSource?: 'provider' | 'unavailable'
+  inputTokenSource?: 'provider' | 'estimated' | 'unavailable'
   isCompacted?: boolean
   compactedUpToIndex?: number
   originalMessageCount?: number
@@ -80,17 +73,13 @@ function usageColor(percent: number) {
 
 export function normalizeServerContextUsage(usage: ServerContextUsageInfo, contextWindow: number): ContextUsageInfo {
   const reportedInputTokens = Math.max(0, Number(usage.inputTokens) || 0)
-  // 当前模型窗口优先：切换模型后上报负载里还带着旧模型的窗口，直接用它会把
-  // 上一次请求的 token 数按旧窗口算成比例。
   const displayWindow = Math.max(0, Number(contextWindow) || Number(usage.contextWindow) || 0)
-  // 唯一判定口径：有数值且没有被明确标成未知，才算「有上报值」。旧负载缺来源
-  // 字段时按数值判断，避免把 0 当成一次有效上报。
   const isUnknown = usage.inputTokenSource === 'unavailable' || reportedInputTokens <= 0
-  // 未知时数值与百分比一起归零：不能出现「来源标未知、百分比却照算」的组合，
-  // 否则界面显示 0% 而 tooltip 里还挂着一个正数 token。
   const inputTokens = isUnknown ? 0 : reportedInputTokens
   const percent = !isUnknown && displayWindow > 0 ? Math.round((inputTokens / displayWindow) * 1000) / 10 : 0
-  const inputTokenSource: ContextUsageInfo['inputTokenSource'] = isUnknown ? 'unavailable' : 'provider'
+  const inputTokenSource: ContextUsageInfo['inputTokenSource'] = isUnknown
+    ? 'unavailable'
+    : (usage.inputTokenSource === 'estimated' ? 'estimated' : 'provider')
   return {
     contextWindow: displayWindow,
     inputTokens,
@@ -135,19 +124,22 @@ function buildContextUsageTitle({ usage, compacted, stale = false }: {
   stale?: boolean
 }) {
   const contextWindow = usage.contextWindow
+  const estimated = usage.inputTokenSource === 'estimated'
   const lines = [
     t('contextUsageUsed', {
       percent: usage.percent,
       used: formatTokens(usage.inputTokens),
       limit: formatTokens(contextWindow),
     }),
-    // 显示的数值一定来自提供商上报（没有上报就不渲染指示器），所以来源固定。
-    t('contextUsageInput', { tokens: formatTokens(usage.inputTokens), source: t('contextUsageSourceProvider') }),
+    t('contextUsageInput', {
+      tokens: formatTokens(usage.inputTokens),
+      source: t(estimated ? 'contextUsageSourceEstimated' : 'contextUsageSourceProvider'),
+    }),
   ]
+  if (estimated) lines.push(t('contextUsageEstimatedNote'))
   if (stale) lines.push(t('contextUsageStaleNote'))
   const breakdown = usage.breakdown
   if (breakdown) {
-    // 下面几行是本地估算的拆分，和上面的提供商口径总量不是同一套数字，单独标出来。
     lines.push(
       t('contextUsageLocalBreakdownTitle'),
       t('contextUsageSystemPrompt', { tokens: formatOptionalTokens(breakdown.systemPromptTokens) ?? '0' }),
@@ -266,7 +258,6 @@ function createContextUsageTipController() {
     percent.textContent = `${usage.percent}%`
     header.append(heading, percent)
 
-    // 只展示一行占用：数值与百分比同源，不再重复一行「总量」。
     const coreRows = document.createElement('div')
     coreRows.className = 'quickforge-context-usage-tip-section'
     addRow(coreRows, t('contextUsageInputLabel'), `${formatTokens(usage.inputTokens)} / ${formatTokens(contextWindow)}`)
@@ -288,7 +279,6 @@ function createContextUsageTipController() {
 
     const meta = document.createElement('div')
     meta.className = 'quickforge-context-usage-tip-meta'
-    // 来源只有 provider 一种（没有上报就不渲染），meta 行不必再重复来源，只报时效与统计范围。
     const scope = compacted ? t('contextUsageScopeCompactedShort') : t('contextUsageScopeFullShort')
     meta.textContent = stale ? `${t('contextUsageStaleShort')} · ${scope}` : scope
     popover.append(meta)
@@ -335,8 +325,6 @@ function createContextUsageTipController() {
 
   const handlePositionChange = () => {
     if (!tip) return
-    // Window scroll fires once per frame already, but resize and capture-phase
-    // scroll can both land in the same frame; measure once, in the frame.
     if (typeof window.requestAnimationFrame !== 'function') {
       positionTip()
       return
@@ -426,7 +414,6 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
   const tipController = createContextUsageTipController()
   let previousDisplayInfo: ContextUsageDisplayInfo | undefined
 
-  // 只认服务端上报的用量：没有新数字时沿用上一次（并标注时效），一次都没有过就不显示。
   let lastKnownServerUsage: ServerContextUsageInfo | null = null
 
   const notifyDisplayChange = (displayInfo: ContextUsageDisplayInfo) => {
@@ -503,10 +490,8 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
       return displayInfo
     }
 
-    // 只认 provider 上报值：一次都没上报过就不渲染；本轮没有新上报时沿用上一条
-    // 负载（按当前模型窗口重新换算比例），并标注数值来自上一次请求。
     const freshUsage = serverUsage ? normalizeServerContextUsage(serverUsage, contextWindow) : null
-    const hasServerUsage = freshUsage?.inputTokenSource === 'provider'
+    const hasServerUsage = freshUsage?.inputTokenSource === 'provider' || freshUsage?.inputTokenSource === 'estimated'
     if (hasServerUsage) lastKnownServerUsage = serverUsage ?? null
     const usage = hasServerUsage
       ? freshUsage

@@ -1,8 +1,4 @@
-import {
-  estimateContextTokens,
-  estimateTokens,
-  shouldCompact,
-} from '@earendil-works/pi-agent-core'
+import { shouldCompact } from '@earendil-works/pi-agent-core'
 import { isCanonicalMcpToolName } from './mcp/tool-name.mjs'
 
 function safeJson(value) {
@@ -11,6 +7,53 @@ function safeJson(value) {
   } catch {
     return ''
   }
+}
+
+export const CJK_TOKEN_RATIO = 0.6
+export const OTHER_CHARS_PER_TOKEN = 3.5
+const ESTIMATED_IMAGE_TOKENS = 1200
+const CJK_RANGES = [
+  [0x1100, 0x11ff],
+  [0x2e80, 0x2eff],
+  [0x3040, 0x30ff],
+  [0x3130, 0x318f],
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xa960, 0xa97f],
+  [0xac00, 0xd7ff],
+  [0xf900, 0xfaff],
+  [0xfe30, 0xfe4f],
+  [0xff00, 0xffef],
+  [0x20000, 0x2ffff],
+  [0x30000, 0x3ffff],
+]
+
+function isCjkChar(code) {
+  for (const [start, end] of CJK_RANGES) {
+    if (code >= start && code <= end) return true
+  }
+  return false
+}
+
+/**
+ * 本地 token 估算：中日韩文字按 0.6 token/字，其余按 3.5 字符/token。
+ *
+ * `chars / 4` 对英文散文成立，对中文低估一半以上（主流词表 1 token ≈ 1.5 个汉字，
+ * cl100k 更是 1 汉字 1 token），对代码 / JSON 也低估两成（标点、引号、缩进、驼峰
+ * 每个只占 1~2 字符却是独立 token，四个主流分词器一致给出约 3 字符/token）。
+ * 按字符类别分别折算后，对 o200k / Qwen / DeepSeek 的中英混合与代码文本误差在
+ * ±15% 内；英文散文会高估约五成，只影响更早触发压缩，不漏判。估算值在没有
+ * provider usage 时作为上下文占用的兜底并参与自动压缩判定，宁可略高也不能漏判。
+ */
+export function estimateTextTokens(text) {
+  if (!text) return 0
+  let cjk = 0
+  let other = 0
+  for (const ch of String(text)) {
+    if (isCjkChar(ch.codePointAt(0))) cjk += 1
+    else other += 1
+  }
+  return Math.ceil(cjk * CJK_TOKEN_RATIO + other / OTHER_CHARS_PER_TOKEN)
 }
 
 function normalizeMessageForTokenEstimate(message) {
@@ -41,12 +84,47 @@ function normalizeMessagesForTokenEstimate(messages) {
 }
 
 function textTokens(text) {
-  if (!text) return 0
-  return estimateTokens({ role: 'user', content: String(text), timestamp: 0 })
+  return estimateTextTokens(text)
+}
+
+function estimateContentTokens(content) {
+  if (typeof content === 'string') return estimateTextTokens(content)
+  let total = 0
+  for (const block of (Array.isArray(content) ? content : [])) {
+    if (!block || typeof block !== 'object') continue
+    if (block.type === 'text') total += estimateTextTokens(block.text)
+    else if (block.type === 'thinking') total += estimateTextTokens(block.thinking)
+    else if (block.type === 'toolCall') total += estimateTextTokens(block.name) + estimateTextTokens(safeJson(block.arguments))
+    else if (block.type === 'image') total += ESTIMATED_IMAGE_TOKENS
+  }
+  return total
+}
+
+/**
+ * 单条消息的本地估算，与 provider 侧的消息打包口径保持一致：按 role 取有效载荷，
+ * toolCall 的 name 与 arguments 分别计入，图片按固定 token 折算。
+ */
+export function estimateMessageTokens(message) {
+  if (!message || typeof message !== 'object') return 0
+  switch (message.role) {
+    case 'user':
+    case 'custom':
+    case 'toolResult':
+      return estimateContentTokens(message.content)
+    case 'assistant':
+      return estimateContentTokens(message.content)
+    case 'bashExecution':
+      return estimateTextTokens(message.command) + estimateTextTokens(message.output)
+    case 'branchSummary':
+    case 'compactionSummary':
+      return estimateTextTokens(message.summary)
+    default:
+      return 0
+  }
 }
 
 function localMessagesTokens(messages) {
-  return normalizeMessagesForTokenEstimate(messages).reduce((total, message) => total + estimateTokens(message), 0)
+  return normalizeMessagesForTokenEstimate(messages).reduce((total, message) => total + estimateMessageTokens(message), 0)
 }
 
 const SKILL_TOOL_NAMES = new Set(['activate_skill', 'read_skill_resource'])
@@ -131,20 +209,20 @@ function sourceMessageTokens(messages, toolNames, nameFallback, resultPredicate)
       }
       return matches
     })
-    if (toolCalls.length > 0) total += estimateTokens({ ...message, content: toolCalls })
+    if (toolCalls.length > 0) total += estimateContentTokens(toolCalls)
   }
 
   for (const message of source) {
     if (message?.role !== 'toolResult') continue
     if (isNonEmptyString(message.toolCallId)) {
-      if (toolCallIds.has(message.toolCallId)) total += estimateTokens(message)
+      if (toolCallIds.has(message.toolCallId)) total += estimateMessageTokens(message)
       continue
     }
     if (isNonEmptyString(message.toolName)) {
-      if (toolCallNames.has(message.toolName)) total += estimateTokens(message)
+      if (toolCallNames.has(message.toolName)) total += estimateMessageTokens(message)
       continue
     }
-    if (resultPredicate(message)) total += estimateTokens(message)
+    if (resultPredicate(message)) total += estimateMessageTokens(message)
   }
 
   return total
@@ -153,9 +231,8 @@ function sourceMessageTokens(messages, toolNames, nameFallback, resultPredicate)
 export function estimateContextUsage({ systemPrompt, messages, tools, model, minimumProviderUsageIndex = 0 }) {
   const contextWindow = Number(model?.contextWindow) || 0
   const normalizedMessages = normalizeMessagesForTokenEstimate(messages)
-  const coreEstimate = estimateContextTokens(normalizedMessages)
   const systemPromptTokens = textTokens(systemPrompt)
-  const toolsTokens = textTokens(safeJson(tools))
+  const toolsTokens = Array.isArray(tools) && tools.length > 0 ? textTokens(safeJson(tools)) : 0
   const messagesTokens = localMessagesTokens(normalizedMessages)
   const skillNames = enabledSkillNames(tools)
   const skillsTokens = systemSkillsCatalogTokens(systemPrompt, skillNames)
@@ -178,21 +255,14 @@ export function estimateContextUsage({ systemPrompt, messages, tools, model, min
       (message) => isStructuredMcpResultDetails(message?.details),
     )
   const normalizedMinimumProviderUsageIndex = Math.max(0, Number(minimumProviderUsageIndex) || 0)
-  const providerUsageIndex = Number.isInteger(coreEstimate.lastUsageIndex) ? coreEstimate.lastUsageIndex : -1
-  const providerUsageTokens = providerUsageIndex >= normalizedMinimumProviderUsageIndex
-    ? Math.max(0, Number(coreEstimate.usageTokens) || 0)
-    : 0
-  const providerBasedContextTokens = providerUsageTokens > 0
-    ? Math.max(0, Number(coreEstimate.tokens) || 0)
-    : 0
-  // 占用只认服务端上报的用量；没有上报值时留空，不拿本地估算顶替（本地估算会把
-  // 已并入摘要的历史再算一遍，压缩后仍显示接近压缩前的百分比）。
-  const inputTokens = providerBasedContextTokens
-  // 数值来源：pi-agent-core 的 estimateContextTokens() = 最近一次上报的 usage 总量 + 其后新增消息的估算，
-  // 其中 usage 总量按 calculateContextTokens() 取 `totalTokens`（缺失时退化为 input + output + cacheRead + cacheWrite），
-  // 因此包含上一条回复的输出与缓存 token，并不是「纯输入」。percent 用这个总量除以 contextWindow。
+  const providerBaseline = lastProviderUsageBaseline(normalizedMessages, normalizedMinimumProviderUsageIndex)
+  const providerUsageTokens = providerBaseline.usageTokens
+  const estimatedContextTokens = systemPromptTokens + toolsTokens + messagesTokens
+  const inputTokens = providerBaseline.tokens > 0
+    ? providerBaseline.tokens
+    : estimatedContextTokens
   const percent = contextWindow > 0 ? Math.round((inputTokens / contextWindow) * 1000) / 10 : 0
-  const inputTokenSource = providerBasedContextTokens > 0 ? 'provider' : 'unavailable'
+  const inputTokenSource = providerBaseline.tokens > 0 ? 'provider' : (inputTokens > 0 ? 'estimated' : 'unavailable')
 
   return {
     inputTokens,
@@ -207,10 +277,45 @@ export function estimateContextUsage({ systemPrompt, messages, tools, model, min
       mcpTokens,
       providerUsageTokens,
       trailingTokens: providerUsageTokens > 0
-        ? Math.max(0, Number(coreEstimate.trailingTokens) || 0)
+        ? providerBaseline.trailingTokens
         : messagesTokens,
     },
   }
+}
+
+/**
+ * 以最近一次有效 provider usage 为基线，加上其后新增消息的本地估算。
+ *
+ * 与 `pi-agent-core.estimateContextTokens()` 口径一致：usage 总量取 `totalTokens`，
+ * 缺失时退化为 input + output + cacheRead + cacheWrite；`stopReason` 为 aborted / error
+ * 的回复不上报。`minimumIndex` 由压缩切片决定，早于该下标的 usage 属于压缩前上下文，
+ * 不得当作当前基线。没有任何有效 usage 时返回 0，由调用方退回纯本地估算。
+ */
+function lastProviderUsageBaseline(messages, minimumIndex) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const usage = validAssistantUsage(messages[i])
+    if (!usage) continue
+    if (i < minimumIndex) return { tokens: 0, usageTokens: 0, trailingTokens: 0 }
+    const usageTokens = Math.max(0, calculateUsageTokens(usage))
+    if (usageTokens <= 0) return { tokens: 0, usageTokens: 0, trailingTokens: 0 }
+    let trailingTokens = 0
+    for (let j = i + 1; j < messages.length; j++) trailingTokens += estimateMessageTokens(messages[j])
+    return { tokens: usageTokens + trailingTokens, usageTokens, trailingTokens }
+  }
+  return { tokens: 0, usageTokens: 0, trailingTokens: 0 }
+}
+
+function validAssistantUsage(message) {
+  if (message?.role !== 'assistant' || !('usage' in message)) return null
+  if (message.stopReason === 'aborted' || message.stopReason === 'error') return null
+  const usage = message.usage
+  if (!usage || calculateUsageTokens(usage) <= 0) return null
+  return usage
+}
+
+function calculateUsageTokens(usage) {
+  return Number(usage.totalTokens) || (Number(usage.input) || 0) + (Number(usage.output) || 0)
+    + (Number(usage.cacheRead) || 0) + (Number(usage.cacheWrite) || 0)
 }
 
 /**
@@ -222,16 +327,18 @@ export function estimateContextUsage({ systemPrompt, messages, tools, model, min
  *
  * 返回 `{ shouldCompact, reason }`，reason 取值：
  * - `missing_context_window`：当前模型没有 contextWindow，无法换算比例
- * - `unknown_usage`：没有可用的上报用量，阈值根本不判定
+ * - `unknown_usage`：占用为 0（空会话或没有任何可估算的内容），阈值不判定
  * - `below_threshold`：有数值，但没到阈值
  * - `null`：应当压缩
+ *
+ * 占用无论来自 provider 上报还是本地估算都参与判定：没有 usage 的服务商同样
+ * 需要自动压缩，而估算对中文的误差已收窄到可接受范围。
  */
 export function evaluateContextCompactionGate(usage, thresholdPercent) {
   const contextWindow = Number(usage?.contextWindow) || 0
   if (!contextWindow) return { shouldCompact: false, reason: 'missing_context_window' }
 
   const inputTokens = Math.max(0, Number(usage?.inputTokens) || 0)
-  // 没有可用的上报用量就不判定、不触发：数值未知时压缩只会盲目重复消耗一次模型调用。
   if (inputTokens <= 0) return { shouldCompact: false, reason: 'unknown_usage' }
 
   const threshold = Math.min(100, Math.max(0, Number(thresholdPercent) || 0))

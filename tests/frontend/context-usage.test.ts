@@ -137,7 +137,7 @@ describe('context usage indicator', () => {
   })
 })
 
-describe('context usage indicator without local estimation', () => {
+describe('context usage indicator source handling', () => {
   it('keeps showing the last server-reported usage when the latest report is unavailable', () => {
     const onDisplayChange = vi.fn()
     let current: Record<string, unknown> | null = {
@@ -164,7 +164,6 @@ describe('context usage indicator without local estimation', () => {
     }))
     const title = onDisplayChange.mock.calls.at(-1)?.[0]?.context?.title as string
     expect(title).toContain('contextUsageStaleNote')
-    // 沿用的数值来自提供商上报，只能标注时效，不能改口叫本地估算
     expect(title).toContain('contextUsageSourceProvider')
   })
 
@@ -196,13 +195,10 @@ describe('context usage indicator without local estimation', () => {
 
     const display = onDisplayChange.mock.calls.at(-1)?.[0] as ContextUsageDisplayInfo
     expect(display.context?.percent).toBe(42)
-    // 缺 source 字段时按提供商上报处理，不能显示成「上一次请求（尚未更新）」
     expect(display.context?.title).not.toContain('contextUsageStaleNote')
   })
 
   it('zeroes tokens and percentage when the payload is marked unavailable', () => {
-    // 「来源未知」和「有数值」不能同时成立：否则环上是 0%，tooltip 里却挂着正数。
-    // 服务端目前不会给出这种组合，这条守的是将来某次改动别把判定条件拆成两半。
     const usage = normalizeServerContextUsage({
       contextWindow: 100_000,
       inputTokens: 42_000,
@@ -215,9 +211,50 @@ describe('context usage indicator without local estimation', () => {
     expect(usage.percent).toBe(0)
   })
 
+  it('shows a locally estimated payload as fresh usage and labels its source', () => {
+    const onDisplayChange = vi.fn()
+    let current: Record<string, unknown> | null = {
+      contextWindow: 100_000,
+      inputTokens: 30_000,
+      inputTokenSource: 'provider',
+    }
+    const indicator = createIndicator({
+      serverUsage: () => current,
+      onDisplayChange,
+    })
+
+    indicator.update()
+    current = {
+      contextWindow: 100_000,
+      inputTokens: 12_000,
+      inputTokenSource: 'estimated',
+    }
+    indicator.update()
+
+    expect(onDisplayChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      context: expect.objectContaining({ percent: 12 }),
+    }))
+    const title = onDisplayChange.mock.calls.at(-1)?.[0]?.context?.title as string
+    expect(title).toContain('contextUsageSourceEstimated')
+    expect(title).toContain('contextUsageEstimatedNote')
+    expect(title).not.toContain('contextUsageStaleNote')
+    expect(title).not.toContain('contextUsageSourceProvider')
+  })
+
+  it('keeps the estimated source instead of downgrading it to provider', () => {
+    const usage = normalizeServerContextUsage({
+      contextWindow: 100_000,
+      inputTokens: 12_000,
+      inputTokenSource: 'estimated',
+    }, 200_000)
+
+    expect(usage.inputTokenSource).toBe('estimated')
+    expect(usage.inputTokens).toBe(12_000)
+    expect(usage.contextWindow).toBe(200_000)
+    expect(usage.percent).toBe(6)
+  })
+
   it('recomputes the stale percentage against the current model window', () => {
-    // 切换模型后窗口变了，但上一次上报的 token 数还是旧模型下的，必须按新窗口重算，
-    // 否则会把 4 万 token 显示成旧窗口的 40%。
     const onDisplayChange = vi.fn()
     let windowSize = 100_000
     let current: Record<string, unknown> | null = { contextWindow: 100_000, inputTokens: 40_000, inputTokenSource: 'provider' }
@@ -264,7 +301,6 @@ describe('context usage indicator without local estimation', () => {
     const title = onDisplayChange.mock.calls.at(-1)?.[0]?.context?.title as string
     const lines = title.split('\n')
     const lineOf = (key: string) => lines.findIndex((line) => line.startsWith(key))
-    // 提供商用量基线、基线后的消息两行已从展示里去掉，title 里也不能再出现。
     expect(title).not.toContain('contextUsageProviderBaseline')
     expect(title).not.toContain('contextUsageTrailingMessages')
     expect(lineOf('contextUsageLocalBreakdownTitle')).toBeGreaterThan(-1)
@@ -273,16 +309,15 @@ describe('context usage indicator without local estimation', () => {
     expect(lineOf('contextUsageToolsSchema')).toBeLessThan(lineOf('contextUsageMessages'))
   })
 
-  it('drops the dead local-estimate i18n keys', () => {
+  it('drops the dead local-estimate i18n keys except the single estimated-source pair', () => {
     expect(i18nSource).not.toContain('contextUsageSourceLocalShort')
     expect(i18nSource).not.toContain('contextUsageSourceMixed')
-    expect(i18nSource).not.toContain('contextUsageSourceEstimated')
-    // 来源固定为提供商上报后，“服务端计算”分支与“未知来源”旧键都不再有引用
     expect(i18nSource).not.toContain('contextUsageServerCalculated')
     expect(i18nSource).not.toContain('contextUsageSourceServerShort')
     expect(i18nSource).not.toContain('contextUsageSourceUnavailable')
-    // 展示里不再有「提供商用量基线 / 基线后的消息」两行，对应文案也不该留着。
     expect(i18nSource).not.toContain('contextUsageProviderBaseline')
     expect(i18nSource).not.toContain('contextUsageTrailingMessages')
+    expect(i18nSource).toContain('contextUsageSourceEstimated')
+    expect(i18nSource).toContain('contextUsageEstimatedNote')
   })
 })

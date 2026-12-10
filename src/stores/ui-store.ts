@@ -73,6 +73,14 @@ interface UIStore {
   openSessionRequest: { sessionId: string; nonce: number; skipMetadataPrecheck?: boolean } | null
   requestOpenSession: (sessionId: string, options?: { skipMetadataPrecheck?: boolean }) => void
   clearOpenSessionRequest: () => void
+
+  workbenchActionRequest:
+    | { type: 'new-chat'; projectId?: string; nonce: number }
+    | { type: 'new-bot'; nonce: number }
+    | null
+  requestWorkbenchNewChat: (projectId?: string) => void
+  requestWorkbenchNewBot: () => void
+  clearWorkbenchActionRequest: () => void
 }
 
 let requestNonce = 0
@@ -179,4 +187,11 @@ export const useUIStore = create<UIStore>((set) => ({
       },
     }),
   clearOpenSessionRequest: () => set({ openSessionRequest: null }),
+
+  workbenchActionRequest: null,
+  requestWorkbenchNewChat: (projectId) =>
+    set({ workbenchActionRequest: { type: 'new-chat', projectId, nonce: ++requestNonce } }),
+  requestWorkbenchNewBot: () =>
+    set({ workbenchActionRequest: { type: 'new-bot', nonce: ++requestNonce } }),
+  clearWorkbenchActionRequest: () => set({ workbenchActionRequest: null }),
 }))

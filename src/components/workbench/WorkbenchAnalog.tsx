@@ -19,12 +19,23 @@ import { fetchScheduledTasks } from '@/components/scheduled-tasks/scheduled-task
 import type { ScheduledTask } from '@/components/scheduled-tasks/scheduled-tasks-types'
 import { fetchTodayStats, formatTokenCount, type TodayStats } from '@/lib/workbench-today-stats'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
+import { useProjectStore } from '@/stores/project-store'
 import { useUIStore, type WorkbenchScreensaverMode } from '@/stores/ui-store'
 import {
+  buildProjectTokenMix,
+  computeTodayRhythm,
+  countTodayActiveProjects,
   fetchOverallRunStats,
+  fetchRecentSessions,
   fetchTodayCompletions,
+  fetchWorkbenchProjects,
+  openWorkbenchProjectFolder,
+  projectMark,
+  toggleWorkbenchSessionPin,
   type Completion,
   type OverallRunStats,
+  type WorkbenchProject,
+  type WorkbenchSession,
 } from './workbench-analog-data'
 import { WorkbenchScreensaver, type ScreensaverData } from './WorkbenchScreensaver'
 import { fmtHm, fmtSpan, pad } from './workbench-format'
@@ -45,10 +56,12 @@ type SessionSummary = { sessionId: string; status: string; title?: string; scope
 type Arrival = { key: string; kind: 'bot' | 'task' | 'session'; refId: string; name: string; at: number; ok: boolean; note: string }
 type MissedNotam = { key: string; botId: string; name: string; due: number }
 type Notam = { key: string; kind: 'error' | 'warn'; bot: BotSummary; name: string; text: string }
-type DrawerTarget = { kind: 'bot' | 'task'; id: string }
+type SessionNotice = { key: string; session: WorkbenchSession; name: string; text: string }
+type DrawerTarget = { kind: 'bot' | 'task' | 'session'; id: string }
 type Toast = { id: number; tone: 'ok' | 'err' | 'info'; text: string }
 type Chip = { text: string; tone: 'ok' | 'err' | 'idle' | 'asleep' }
 type Running = { key: string; refId: string; kind: 'bot' | 'task' | 'session'; name: string; since: number }
+type SessionFilter = 'all' | 'pinned' | 'today' | 'running'
 
 function dayLabel(ts: number, now: number): string {
   const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
@@ -223,6 +236,8 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   const [bots, setBots] = useState<BotSummary[] | null>(null)
   const [tasks, setTasks] = useState<ScheduledTask[] | null>(null)
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null)
+  const [recentSessions, setRecentSessions] = useState<WorkbenchSession[]>([])
+  const [projects, setProjects] = useState<WorkbenchProject[]>([])
   const [today, setToday] = useState<TodayStats | null>(null)
   const [overall, setOverall] = useState<OverallRunStats | null>(null)
   const [completions, setCompletions] = useState<Completion[]>([])
@@ -230,7 +245,10 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   const [lastLoadedAt, setLastLoadedAt] = useState<number | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [viewChoice, setViewChoice] = useState<'schedule' | 'sessions' | null>(null)
   const [filter, setFilter] = useState<'all' | 'bot' | 'task'>('all')
+  const [sessionFilter, setSessionFilter] = useState<SessionFilter>('all')
+  const [projectFilter, setProjectFilter] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [drawer, setDrawer] = useState<DrawerTarget | null>(null)
   const [dismissed, setDismissed] = useState<Record<string, boolean>>({})
@@ -246,6 +264,11 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   const [sessionSince, setSessionSince] = useState<ReadonlyMap<string, number>>(() => new Map())
 
   const requestOpenSession = useUIStore((s) => s.requestOpenSession)
+  const requestWorkbenchNewChat = useUIStore((s) => s.requestWorkbenchNewChat)
+  const requestWorkbenchNewBot = useUIStore((s) => s.requestWorkbenchNewBot)
+  const setSettingsInitialTab = useUIStore((s) => s.setSettingsInitialTab)
+  const setSettingsDialogOpen = useUIStore((s) => s.setSettingsDialogOpen)
+  const setProjectPickerOpen = useProjectStore((s) => s.setProjectPickerOpen)
   const drift = useUIStore((s) => s.workbenchScreensaver.drift)
   const idleMinutes = useUIStore((s) => s.workbenchScreensaver.idleMinutes)
   const prevBotsRef = useRef(new Map<string, { busy: boolean; nextRunAt: string | null }>())
@@ -346,13 +369,24 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   const load = useCallback(async () => {
     const requestId = ++loadRequestRef.current
     try {
-      const [nextBots, nextTasks, nextSessions, nextToday, nextCompletions, nextOverall] = await Promise.all([
+      const [
+        nextBots,
+        nextTasks,
+        nextSessions,
+        nextToday,
+        nextCompletions,
+        nextOverall,
+        nextRecentSessions,
+        nextProjects,
+      ] = await Promise.all([
         fetchBots(),
         fetchScheduledTasks().catch(() => null),
         fetch('/api/agents').then((res) => (res.ok ? res.json() : null)).catch(() => null),
         fetchTodayStats(),
         fetchTodayCompletions().catch(() => [] as Completion[]),
         fetchOverallRunStats().catch(() => null),
+        fetchRecentSessions().catch(() => [] as WorkbenchSession[]),
+        fetchWorkbenchProjects().catch(() => [] as WorkbenchProject[]),
       ])
       if (requestId !== loadRequestRef.current) return
       setBots(nextBots)
@@ -361,6 +395,8 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
       setToday(nextToday)
       setCompletions(nextCompletions)
       setOverall(nextOverall)
+      setRecentSessions(nextRecentSessions)
+      setProjects(nextProjects)
       setLoadError(null)
       setLastLoadedAt(Date.now())
       observe(nextBots, nextTasks ?? [], nextSessions?.sessions ?? [], Date.now())
@@ -492,8 +528,129 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     return list
   }, [bots, tasks, sessions, sessionSince, now])
 
+  const hasScheduleSurface = (bots ?? []).length > 0 || (tasks ?? []).length > 0
+  const mainView: 'schedule' | 'sessions' = hasScheduleSurface ? (viewChoice ?? 'schedule') : 'sessions'
+
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects])
+
+  const runningSessionIds = useMemo(
+    () => new Set(runningNow.filter((item) => item.kind === 'session').map((item) => item.refId)),
+    [runningNow],
+  )
+
+  const visibleRecentSessions = useMemo<WorkbenchSession[]>(() => {
+    const botSessionIds = new Set((bots ?? []).flatMap((b) => [b.sessionId, b.heartbeat?.lastSessionId]).filter((x): x is string => Boolean(x)))
+    const taskSessionIds = new Set((tasks ?? []).flatMap((task) => [task.lastSessionId, ...(task.runs ?? []).map((r) => r.sessionId)]).filter((x): x is string => Boolean(x)))
+    const byId = new Map<string, WorkbenchSession>()
+    for (const item of recentSessions) {
+      if (botSessionIds.has(item.id) || taskSessionIds.has(item.id)) continue
+      byId.set(item.id, item)
+    }
+    for (const live of runningNow) {
+      if (live.kind !== 'session' || byId.has(live.refId)) continue
+      byId.set(live.refId, {
+        id: live.refId,
+        title: live.name,
+        preview: '',
+        scope: 'global',
+        projectId: null,
+        lastModified: live.since,
+        createdAt: live.since,
+        pinnedAt: null,
+        messageCount: 0,
+        totalTokens: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        thinkingLevel: '',
+        taskStatus: 'running',
+        taskFinishedAt: null,
+      })
+    }
+    return [...byId.values()].sort((a, b) => {
+      const aRun = runningSessionIds.has(a.id) ? 1 : 0
+      const bRun = runningSessionIds.has(b.id) ? 1 : 0
+      if (aRun !== bRun) return bRun - aRun
+      return b.lastModified - a.lastModified
+    })
+  }, [bots, tasks, recentSessions, runningNow, runningSessionIds])
+
+  const todayStart = useMemo(() => {
+    const d = new Date(now)
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  }, [now])
+
+  const sessionCounts = useMemo(() => {
+    let pinned = 0
+    let todayCount = 0
+    let running = 0
+    for (const item of visibleRecentSessions) {
+      if (item.pinnedAt !== null) pinned += 1
+      if (item.lastModified >= todayStart) todayCount += 1
+      if (runningSessionIds.has(item.id)) running += 1
+    }
+    return { all: visibleRecentSessions.length, pinned, today: todayCount, running }
+  }, [visibleRecentSessions, todayStart, runningSessionIds])
+
+  const filteredSessions = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return visibleRecentSessions.filter((item) => {
+      if (sessionFilter === 'pinned' && item.pinnedAt === null) return false
+      if (sessionFilter === 'today' && item.lastModified < todayStart) return false
+      if (sessionFilter === 'running' && !runningSessionIds.has(item.id)) return false
+      if (projectFilter && item.projectId !== projectFilter) return false
+      if (!q) return true
+      const projName = item.projectId ? (projectById.get(item.projectId)?.name ?? '') : t('wbGlobalChat')
+      return `${item.title} ${item.preview} ${projName}`.toLowerCase().includes(q)
+    })
+  }, [visibleRecentSessions, sessionFilter, todayStart, runningSessionIds, projectFilter, query, projectById])
+
+  const focusSession = visibleRecentSessions[0] ?? null
+  const focusSessionRunning = focusSession ? runningSessionIds.has(focusSession.id) : false
+  const focusSessionSince = focusSession ? (sessionSince.get(focusSession.id) ?? focusSession.lastModified) : now
+
+  const rhythm = useMemo(
+    () => computeTodayRhythm(visibleRecentSessions, runningSessionIds, focusSession?.id ?? null, now, fmtHm, t('wbNowAt')),
+    [visibleRecentSessions, runningSessionIds, focusSession, now],
+  )
+
+  const sessionNotices = useMemo<SessionNotice[]>(() => {
+    const list: SessionNotice[] = []
+    for (const item of visibleRecentSessions) {
+      if (item.taskStatus !== 'error' || item.lastModified < todayStart) continue
+      const key = `sesserr:${item.id}:${item.lastModified}`
+      if (dismissed[key]) continue
+      list.push({
+        key,
+        session: item,
+        name: item.title,
+        text: item.preview || t('wbSessionErrorNotice'),
+      })
+    }
+    return list.slice(0, 2)
+  }, [visibleRecentSessions, todayStart, dismissed])
+
+  const projectMix = useMemo(
+    () => buildProjectTokenMix(visibleRecentSessions, projects, now),
+    [visibleRecentSessions, projects, now],
+  )
+
+  const todayActiveProjects = useMemo(
+    () => countTodayActiveProjects(visibleRecentSessions, projects, now),
+    [visibleRecentSessions, projects, now],
+  )
+
+  const sessionCountByProject = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const item of visibleRecentSessions) {
+      if (!item.projectId) continue
+      map.set(item.projectId, (map.get(item.projectId) ?? 0) + 1)
+    }
+    return map
+  }, [visibleRecentSessions])
+
   const drawerBot = drawer?.kind === 'bot' ? (bots ?? []).find((b) => b.id === drawer.id) ?? null : null
   const drawerTask = drawer?.kind === 'task' ? (tasks ?? []).find((x) => x.id === drawer.id) ?? null : null
+  const drawerSession = drawer?.kind === 'session' ? visibleRecentSessions.find((s) => s.id === drawer.id) ?? null : null
 
   const openDrawer = (target: DrawerTarget) => {
     setDrawer(target)
@@ -592,6 +749,67 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     }
   }, [pushToast])
 
+  const doOpenProjectFolder = useCallback(async (projectId: string) => {
+    try {
+      await openWorkbenchProjectFolder(projectId)
+    } catch (err) {
+      pushToast('err', t('wbToastFailed', { error: errText(err) }))
+    }
+  }, [pushToast])
+
+  const doTogglePin = useCallback(async (sessionId: string) => {
+    setActionBusy(true)
+    try {
+      const nextPinnedAt = await toggleWorkbenchSessionPin(sessionId)
+      setRecentSessions((list) => list.map((item) => (
+        item.id === sessionId ? { ...item, pinnedAt: nextPinnedAt } : item
+      )))
+      pushToast('ok', nextPinnedAt !== null ? t('wbToastPinned') : t('wbToastUnpinned'))
+    } catch (err) {
+      pushToast('err', t('wbToastFailed', { error: errText(err) }))
+    } finally {
+      setActionBusy(false)
+    }
+  }, [pushToast])
+
+  const doNewChat = useCallback((projectId?: string) => {
+    requestWorkbenchNewChat?.(projectId)
+    onClose()
+  }, [onClose, requestWorkbenchNewChat])
+
+  const doSelectProject = useCallback(() => {
+    setProjectPickerOpen?.(true)
+    onClose()
+  }, [onClose, setProjectPickerOpen])
+
+  const doOpenScheduledTasks = useCallback(() => {
+    setSettingsInitialTab?.('scheduledTasks')
+    setSettingsDialogOpen?.(true)
+    onClose()
+  }, [onClose, setSettingsDialogOpen, setSettingsInitialTab])
+
+  const doNewBot = useCallback(() => {
+    requestWorkbenchNewBot?.()
+    onClose()
+  }, [onClose, requestWorkbenchNewBot])
+
+  const openChatSession = useCallback((sessionId: string) => {
+    requestOpenSession(sessionId, { skipMetadataPrecheck: true })
+    onClose()
+  }, [onClose, requestOpenSession])
+
+  const sessionScopeName = useCallback((session: WorkbenchSession): string => {
+    if (session.projectId) {
+      return projectById.get(session.projectId)?.name ?? displayScope(session.projectId) ?? t('wbGlobalChat')
+    }
+    return t('wbGlobalChat')
+  }, [projectById])
+
+  const sessionTimeLabel = useCallback((ts: number): string => {
+    if (ts >= todayStart) return fmtHm(ts)
+    return dayLabel(ts, now)
+  }, [now, todayStart])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -639,11 +857,12 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     : [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]
 
   const standby = mode !== 'off'
+  const activeProjectFilter = projectFilter ? projectById.get(projectFilter) ?? null : null
 
   return (
     <div
       ref={rootRef}
-      className={cn('qf-wb9', standby && 'qf-wb9--standby')}
+      className={cn('qf-wb9', standby && 'qf-wb9--standby', runningNow.length === 0 && 'qf-wb9--calm')}
       data-mode={standby ? mode : undefined}
       data-drift={standby && drift ? 'on' : undefined}
       role="dialog"
@@ -658,6 +877,10 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
         <FlapClock now={now} />
         <span className="qf-wb9__mono qf-wb9__top__seconds">:{pad(date.getSeconds())}</span>
         <div className="qf-wb9__top__right">
+          <button className="qf-wb9__textbtn qf-wb9__textbtn--primary" type="button" onClick={() => doNewChat()} aria-label={t('wbNewChat')}>
+            <PlusIcon />
+            <span>{t('wbNewChat')}</span>
+          </button>
           <button className={cn('qf-wb9__textbtn', refreshing && 'qf-wb9__is-spin')} type="button" onClick={requestRefresh} title={updatedTitle ?? t('wbRefresh')} aria-label={t('wbRefresh')}>
             <RefreshIcon />
             {t('wbRefresh')}
@@ -671,7 +894,7 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
       <div className="qf-wb9__runway" aria-hidden="true"><i /></div>
 
       <main className="qf-wb9__body">
-        {notams.length ? (
+        {notams.length > 0 || sessionNotices.length > 0 ? (
           <div className="qf-wb9__notices qf-wb9__col-main" role="status">
             {notams.map((item) => (
               <div key={item.key} className={cn('qf-wb9__notice', item.kind === 'warn' && 'qf-wb9__notice--warn')}>
@@ -685,14 +908,47 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
                 </span>
               </div>
             ))}
+            {sessionNotices.map((item) => (
+              <div key={item.key} className="qf-wb9__notice qf-wb9__notice--session">
+                <i aria-hidden="true" />
+                <b>{item.name}</b>
+                <span title={item.text}>{item.text}</span>
+                <span className="qf-wb9__notice__acts">
+                  <button type="button" onClick={() => openDrawer({ kind: 'session', id: item.session.id })}>{t('wbOpenDetailHint')}</button>
+                  <button type="button" onClick={() => openChatSession(item.session.id)}>{t('wbOpenSession')}</button>
+                  <button type="button" onClick={() => setDismissed((d) => ({ ...d, [item.key]: true }))}>{t('wbDismiss')}</button>
+                </span>
+              </div>
+            ))}
           </div>
         ) : null}
 
         <section className="qf-wb9__card qf-wb9__col-main">
           <div className="qf-wb9__card__head">
-            <h2>{t('wbDepartures')}</h2>
-            <span className="qf-wb9__hint">{t('wbDeparturesSub')}</span>
-            <span className="qf-wb9__mono qf-wb9__muted">{t('wbCountUnits', { count: allFlights.length })}</span>
+            <h2>{mainView === 'schedule' ? t('wbDepartures') : t('wbRecentWork')}</h2>
+            <span className="qf-wb9__hint">{mainView === 'schedule' ? t('wbDeparturesSub') : t('wbRecentWorkSub')}</span>
+            {hasScheduleSurface ? (
+              <div className="qf-wb9__seg qf-wb9__mode-switch" role="group" aria-label={t('workbenchTitle')}>
+                <button
+                  type="button"
+                  className={cn(mainView === 'schedule' && 'qf-wb9__is-on')}
+                  aria-pressed={mainView === 'schedule'}
+                  onClick={() => { setViewChoice('schedule'); setProjectFilter(null) }}
+                >
+                  {t('wbViewSchedule')} <small className="qf-wb9__mono">{allFlights.length}</small>
+                </button>
+                <button
+                  type="button"
+                  className={cn(mainView === 'sessions' && 'qf-wb9__is-on')}
+                  aria-pressed={mainView === 'sessions'}
+                  onClick={() => setViewChoice('sessions')}
+                >
+                  {t('wbViewSessions')} <small className="qf-wb9__mono">{visibleRecentSessions.length}</small>
+                </button>
+              </div>
+            ) : (
+              <span className="qf-wb9__mono qf-wb9__muted">{t('wbCountUnits', { count: visibleRecentSessions.length })}</span>
+            )}
           </div>
 
           {loadError ? (
@@ -702,117 +958,311 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
             </div>
           ) : null}
 
-          <div className={cn('qf-wb9__next', nextIsOverdue && 'qf-wb9__next--overdue')}>
-            <div className="qf-wb9__next__ring" aria-hidden="true">
-              {nextProgress !== null ? (
-                <svg viewBox="0 0 84 84">
-                  <circle className="qf-wb9__ring-track" cx="42" cy="42" r={RING_R} />
-                  <circle className="qf-wb9__ring-arc" cx="42" cy="42" r={RING_R} strokeDasharray={RING_C.toFixed(1)} strokeDashoffset={(RING_C * (1 - nextProgress)).toFixed(1)} />
-                </svg>
-              ) : null}
-              <b className="qf-wb9__mono">{nextProgress !== null ? `${Math.round(nextProgress * 100)}%` : '—'}</b>
-            </div>
-            <div className="qf-wb9__next__what">
-              <span className="qf-wb9__next__kind">{nextKind}</span>
-              <span className="qf-wb9__next__name" title={nextName}>{nextName}</span>
-              <span className="qf-wb9__next__meta" title={nextMeta}>{nextMeta || t('wbNoFlights')}</span>
-            </div>
-            <div className="qf-wb9__next__eta">
-              <b className="qf-wb9__mono">{nextFlight ? fmtClockLeft(nextFlight.at - now) : '--:--:--'}</b>
-              <span>{nextIsOverdue ? t('wbOverdueBy') : t('wbUntilWake')}</span>
-            </div>
-            <div className="qf-wb9__next__acts">
-              <button type="button" className="qf-wb9__nextbtn qf-wb9__nextbtn--primary" disabled={!nextFlight} onClick={() => nextFlight && openDrawer(nextFlight.kind === 'bot' ? { kind: 'bot', id: nextFlight.bot.id } : { kind: 'task', id: nextFlight.task.id })}>
-                {t('wbOpenDetailHint')}
-              </button>
-              {nextFlight?.kind === 'bot' ? (
-                <button type="button" className="qf-wb9__nextbtn" disabled={actionBusy || isBusy(nextFlight.bot)} onClick={() => void doWake(nextFlight.bot.id)}>{t('wbWakeNow')}</button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="qf-wb9__timeline" aria-hidden="true">
-            <div className="qf-wb9__timeline__line" />
-            {timelineTicksList.map((tick) => (
-              <div key={tick.label} className="qf-wb9__timeline__tick" style={{ left: `${tick.pct}%` }}>
-                <span className="qf-wb9__mono">{tick.label}</span>
-              </div>
-            ))}
-            <div className="qf-wb9__timeline__now"><span className="qf-wb9__mono">{t('wbNowAt')} {fmtHm(now)}</span></div>
-            {timelineDots.map((dot) => {
-              const flight = allFlights.find((f) => f.key === dot.key)
-              const running = flight?.kind === 'bot' ? isBusy(flight.bot) : flight?.kind === 'task' ? flight.task.status === 'running' : false
-              return (
-                <i
-                  key={dot.key}
-                  className={cn('qf-wb9__timeline__dot', dot.isNext && 'qf-wb9__timeline__dot--next', running && 'qf-wb9__timeline__dot--running')}
-                  style={{ left: `${dot.pct}%` }}
-                  title={flight ? `${flight.kind === 'bot' ? flight.bot.name : flight.task.title} · ${fmtHm(dot.at)}` : undefined}
-                />
-              )
-            })}
-          </div>
-
-          <div className="qf-wb9__filterbar">
-            <div className="qf-wb9__seg" role="group" aria-label={t('wbDepartures')}>
-              {([['all', t('wbFilterAll'), allFlights.length], ['bot', t('wbFilterBots'), botFlightCount], ['task', t('wbFilterTasks'), taskFlightCount]] as const).map(([key, label, count]) => (
-                <button key={key} type="button" className={cn(filter === key && 'qf-wb9__is-on')} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-                  {label} <small className="qf-wb9__mono">{count}</small>
-                </button>
-              ))}
-            </div>
-            <div className="qf-wb9__search">
-              <SearchIcon />
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('wbSearch')} aria-label={t('wbSearch')} />
-              {query ? (
-                <button type="button" className="qf-wb9__search__clear" aria-label={t('wbClearSearch')} onClick={() => setQuery('')}><CloseIcon /></button>
-              ) : null}
-            </div>
-          </div>
-
-          <ul className="qf-wb9__queue" aria-busy={bots === null}>
-            <li className="qf-wb9__queue__head" aria-hidden="true">
-              <span>{t('wbColTime')}</span><span>{t('wbColFlight')}</span><span>{t('wbColStatus')}</span><span>{t('wbColCountdown')}</span>
-            </li>
-            {!loadError && bots === null
-              ? [0, 1, 2, 3].map((i) => <li key={i} className="qf-wb9__skrow" aria-hidden="true"><i /><i /><i /><i /></li>)
-              : null}
-            {!loadError && bots !== null && flights.length === 0
-              ? <li className="qf-wb9__empty">{bots.length === 0 && tasks?.length === 0 ? t('workbenchNoBots') : t('wbNoFlights')}</li>
-              : null}
-            {flights.map((flight) => {
-              const chip = flight.kind === 'bot' ? botChip(flight.bot) : taskChip(flight.task)
-              const name = flight.kind === 'bot' ? flight.bot.name : flight.task.title
-              const sub = flight.kind === 'bot'
-                ? [displayScope(flight.bot.projectId ?? ''), `HEARTBEAT / ${intervalText(flight.bot.heartbeat?.intervalMinutes ?? 60)}`].filter(Boolean).join(' · ')
-                : [displayScope(flight.task.projectName ?? flight.task.projectId ?? ''), scheduleTypeText(flight.task.scheduleType)].filter(Boolean).join(' · ')
-              const isNext = flight.key === nextKey
-              const running = chip.tone === 'ok'
-              return (
-                <li key={flight.key}>
-                  <button
-                    type="button"
-                    className={cn('qf-wb9__row', isNext && 'qf-wb9__row--next')}
-                    title={t('wbOpenDetailHint')}
-                    onClick={() => openDrawer(flight.kind === 'bot' ? { kind: 'bot', id: flight.bot.id } : { kind: 'task', id: flight.task.id })}
-                  >
-                    <span className="qf-wb9__mono qf-wb9__row__time">{running ? '—' : fmtHm(flight.at)}</span>
-                    <span className="qf-wb9__row__name">
-                      <i className={cn('qf-wb9__dot', isNext ? 'qf-wb9__dot--next' : chipToneClass(chip.tone))} aria-hidden="true" />
-                      <span>
-                        {name}
-                        <small className="qf-wb9__row__sub">{sub}</small>
-                      </span>
-                    </span>
-                    {running ? <span className="qf-wb9__running">{t('wbRunning')}</span> : <span className="qf-wb9__row__state">{chip.text}</span>}
-                    <span className={cn('qf-wb9__mono qf-wb9__row__eta', flight.at <= now && !running && 'qf-wb9__row__eta--overdue')}>
-                      {running ? fmtSince(parseOr(flight.kind === 'bot' ? flight.bot.heartbeat?.lastWakeAt : flight.task.lastRunAt, now), now) : fmtLeft(flight.at - now)}
-                    </span>
+          {mainView === 'schedule' ? (
+            <>
+              <div className={cn('qf-wb9__next', nextIsOverdue && 'qf-wb9__next--overdue')}>
+                <div className="qf-wb9__next__ring" aria-hidden="true">
+                  {nextProgress !== null ? (
+                    <svg viewBox="0 0 84 84">
+                      <circle className="qf-wb9__ring-track" cx="42" cy="42" r={RING_R} />
+                      <circle className="qf-wb9__ring-arc" cx="42" cy="42" r={RING_R} strokeDasharray={RING_C.toFixed(1)} strokeDashoffset={(RING_C * (1 - nextProgress)).toFixed(1)} />
+                    </svg>
+                  ) : null}
+                  <b className="qf-wb9__mono">{nextProgress !== null ? `${Math.round(nextProgress * 100)}%` : '—'}</b>
+                </div>
+                <div className="qf-wb9__next__what">
+                  <span className="qf-wb9__next__kind">{nextKind}</span>
+                  <span className="qf-wb9__next__name" title={nextName}>{nextName}</span>
+                  <span className="qf-wb9__next__meta" title={nextMeta}>{nextMeta || t('wbNoFlights')}</span>
+                </div>
+                <div className="qf-wb9__next__eta">
+                  <b className="qf-wb9__mono">{nextFlight ? fmtClockLeft(nextFlight.at - now) : '--:--:--'}</b>
+                  <span>{nextIsOverdue ? t('wbOverdueBy') : t('wbUntilWake')}</span>
+                </div>
+                <div className="qf-wb9__next__acts">
+                  <button type="button" className="qf-wb9__nextbtn qf-wb9__nextbtn--primary" disabled={!nextFlight} onClick={() => nextFlight && openDrawer(nextFlight.kind === 'bot' ? { kind: 'bot', id: nextFlight.bot.id } : { kind: 'task', id: nextFlight.task.id })}>
+                    {t('wbOpenDetailHint')}
                   </button>
+                  {nextFlight?.kind === 'bot' ? (
+                    <button type="button" className="qf-wb9__nextbtn" disabled={actionBusy || isBusy(nextFlight.bot)} onClick={() => void doWake(nextFlight.bot.id)}>{t('wbWakeNow')}</button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="qf-wb9__timeline" aria-hidden="true">
+                <div className="qf-wb9__timeline__line" />
+                {timelineTicksList.map((tick) => (
+                  <div key={tick.label} className="qf-wb9__timeline__tick" style={{ left: `${tick.pct}%` }}>
+                    <span className="qf-wb9__mono">{tick.label}</span>
+                  </div>
+                ))}
+                <div className="qf-wb9__timeline__now"><span className="qf-wb9__mono">{t('wbNowAt')} {fmtHm(now)}</span></div>
+                {timelineDots.map((dot) => {
+                  const flight = allFlights.find((f) => f.key === dot.key)
+                  const running = flight?.kind === 'bot' ? isBusy(flight.bot) : flight?.kind === 'task' ? flight.task.status === 'running' : false
+                  return (
+                    <i
+                      key={dot.key}
+                      className={cn('qf-wb9__timeline__dot', dot.isNext && 'qf-wb9__timeline__dot--next', running && 'qf-wb9__timeline__dot--running')}
+                      style={{ left: `${dot.pct}%` }}
+                      title={flight ? `${flight.kind === 'bot' ? flight.bot.name : flight.task.title} · ${fmtHm(dot.at)}` : undefined}
+                    />
+                  )
+                })}
+              </div>
+
+              <div className="qf-wb9__filterbar">
+                <div className="qf-wb9__seg" role="group" aria-label={t('wbDepartures')}>
+                  {([['all', t('wbFilterAll'), allFlights.length], ['bot', t('wbFilterBots'), botFlightCount], ['task', t('wbFilterTasks'), taskFlightCount]] as const).map(([key, label, count]) => (
+                    <button key={key} type="button" className={cn(filter === key && 'qf-wb9__is-on')} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                      {label} <small className="qf-wb9__mono">{count}</small>
+                    </button>
+                  ))}
+                </div>
+                <div className="qf-wb9__search">
+                  <SearchIcon />
+                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('wbSearch')} aria-label={t('wbSearch')} />
+                  {query ? (
+                    <button type="button" className="qf-wb9__search__clear" aria-label={t('wbClearSearch')} onClick={() => setQuery('')}><CloseIcon /></button>
+                  ) : null}
+                </div>
+              </div>
+
+              <ul className="qf-wb9__queue" aria-busy={bots === null}>
+                <li className="qf-wb9__queue__head" aria-hidden="true">
+                  <span>{t('wbColTime')}</span><span>{t('wbColFlight')}</span><span>{t('wbColStatus')}</span><span>{t('wbColCountdown')}</span>
                 </li>
-              )
-            })}
-          </ul>
+                {!loadError && bots === null
+                  ? [0, 1, 2, 3].map((i) => <li key={i} className="qf-wb9__skrow" aria-hidden="true"><i /><i /><i /><i /></li>)
+                  : null}
+                {!loadError && bots !== null && flights.length === 0
+                  ? <li className="qf-wb9__empty">{bots.length === 0 && tasks?.length === 0 ? t('workbenchNoBots') : t('wbNoFlights')}</li>
+                  : null}
+                {flights.map((flight) => {
+                  const chip = flight.kind === 'bot' ? botChip(flight.bot) : taskChip(flight.task)
+                  const name = flight.kind === 'bot' ? flight.bot.name : flight.task.title
+                  const sub = flight.kind === 'bot'
+                    ? [displayScope(flight.bot.projectId ?? ''), `HEARTBEAT / ${intervalText(flight.bot.heartbeat?.intervalMinutes ?? 60)}`].filter(Boolean).join(' · ')
+                    : [displayScope(flight.task.projectName ?? flight.task.projectId ?? ''), scheduleTypeText(flight.task.scheduleType)].filter(Boolean).join(' · ')
+                  const isNext = flight.key === nextKey
+                  const running = chip.tone === 'ok'
+                  return (
+                    <li key={flight.key}>
+                      <button
+                        type="button"
+                        className={cn('qf-wb9__row', isNext && 'qf-wb9__row--next')}
+                        title={t('wbOpenDetailHint')}
+                        onClick={() => openDrawer(flight.kind === 'bot' ? { kind: 'bot', id: flight.bot.id } : { kind: 'task', id: flight.task.id })}
+                      >
+                        <span className="qf-wb9__mono qf-wb9__row__time">{running ? '—' : fmtHm(flight.at)}</span>
+                        <span className="qf-wb9__row__name">
+                          <i className={cn('qf-wb9__dot', isNext ? 'qf-wb9__dot--next' : chipToneClass(chip.tone))} aria-hidden="true" />
+                          <span>
+                            {name}
+                            <small className="qf-wb9__row__sub">{sub}</small>
+                          </span>
+                        </span>
+                        {running ? <span className="qf-wb9__running">{t('wbRunning')}</span> : <span className="qf-wb9__row__state">{chip.text}</span>}
+                        <span className={cn('qf-wb9__mono qf-wb9__row__eta', flight.at <= now && !running && 'qf-wb9__row__eta--overdue')}>
+                          {running ? fmtSince(parseOr(flight.kind === 'bot' ? flight.bot.heartbeat?.lastWakeAt : flight.task.lastRunAt, now), now) : fmtLeft(flight.at - now)}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          ) : (
+            <>
+              {!focusSession ? (
+                <div className="qf-wb9__next qf-wb9__next--ready">
+                  <div className="qf-wb9__next__ring qf-wb9__next__ring--badge" aria-hidden="true">
+                    <b className="qf-wb9__mono">{today?.sessions != null ? String(today.sessions) : '0'}</b>
+                    <span>{t('wbToday')}</span>
+                  </div>
+                  <div className="qf-wb9__next__what">
+                    <span className="qf-wb9__next__kind">{t('wbReadyEyebrow')}</span>
+                    <span className="qf-wb9__next__name">{t('wbReadyTitle')}</span>
+                    <span className="qf-wb9__next__meta">{t('wbReadyDesc')}</span>
+                  </div>
+                  <div className="qf-wb9__next__acts">
+                    <button type="button" className="qf-wb9__nextbtn qf-wb9__nextbtn--primary" onClick={() => doNewChat()}>{t('wbNewChat')}</button>
+                    <button type="button" className="qf-wb9__nextbtn" onClick={doSelectProject}>{t('wbSelectProject')}</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="qf-wb9__next">
+                  <div className="qf-wb9__next__ring qf-wb9__next__ring--badge" aria-hidden="true">
+                    {focusSessionRunning ? (
+                      <svg viewBox="0 0 84 84">
+                        <circle className="qf-wb9__ring-track" cx="42" cy="42" r={RING_R} />
+                        <circle className="qf-wb9__ring-pulse" cx="42" cy="42" r={RING_R} />
+                      </svg>
+                    ) : null}
+                    <b className="qf-wb9__mono">
+                      {focusSessionRunning ? fmtSince(focusSessionSince, now) : sessionTimeLabel(focusSession.lastModified)}
+                    </b>
+                    <span>{focusSessionRunning ? t('wbRunning') : t('wbLastActive')}</span>
+                  </div>
+                  <div className="qf-wb9__next__what">
+                    <span className="qf-wb9__next__kind">
+                      {focusSessionRunning ? <i className="qf-wb9__live-dot" aria-hidden="true" /> : null}
+                      {focusSessionRunning ? t('wbInProgress') : t('wbResumeLast')}
+                      {' · '}
+                      {sessionScopeName(focusSession)}
+                      {focusSession.pinnedAt !== null ? ` · ${t('wbPinnedTag')}` : ''}
+                    </span>
+                    <span className="qf-wb9__next__name" title={focusSession.title}>{focusSession.title}</span>
+                    <span className="qf-wb9__next__meta" title={focusSession.preview || undefined}>
+                      {focusSession.preview || sessionScopeName(focusSession)}
+                    </span>
+                    {focusSession.messageCount > 0 || focusSession.totalTokens > 0 ? (
+                      <div className="qf-wb9__next__stats qf-wb9__mono">
+                        {focusSession.messageCount > 0 ? <span>{t('wbMessagesCount', { count: focusSession.messageCount })}</span> : null}
+                        {focusSession.totalTokens > 0 ? <span>{formatTokenCount(focusSession.totalTokens)} tokens</span> : null}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="qf-wb9__next__acts">
+                    <button type="button" className="qf-wb9__nextbtn qf-wb9__nextbtn--primary" onClick={() => openChatSession(focusSession.id)}>
+                      {focusSessionRunning ? t('wbOpenChat') : t('wbContinueChat')}
+                    </button>
+                    <button type="button" className="qf-wb9__nextbtn" onClick={() => openDrawer({ kind: 'session', id: focusSession.id })}>
+                      {t('wbOpenDetailHint')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {rhythm.dots.length > 0 ? (
+                <>
+                  <div className="qf-wb9__timeline-head">
+                    <span>{t('wbTodayRhythm')}</span>
+                    <span className="qf-wb9__mono">{t('wbTodayRhythmCount', { count: rhythm.dots.length })}</span>
+                  </div>
+                  <div className="qf-wb9__timeline" aria-label={t('wbTodayRhythm')}>
+                    <div className="qf-wb9__timeline__line" />
+                    <div className="qf-wb9__timeline__fill" style={{ width: '100%' }} />
+                    {rhythm.ticks.map((tick) => (
+                      <div key={`${tick.label}-${tick.pct}`} className="qf-wb9__timeline__tick" style={{ left: `${tick.pct}%` }}>
+                        <span className="qf-wb9__mono">{tick.label}</span>
+                      </div>
+                    ))}
+                    {rhythm.dots.map((dot) => (
+                      <button
+                        key={dot.sessionId}
+                        type="button"
+                        className={cn(
+                          'qf-wb9__timeline__dot qf-wb9__timeline__dot--btn',
+                          dot.tone === 'running' && 'qf-wb9__timeline__dot--running',
+                          dot.tone === 'error' && 'qf-wb9__timeline__dot--err',
+                          dot.tone === 'focus' && 'qf-wb9__timeline__dot--next',
+                        )}
+                        style={{ left: `${dot.pct}%` }}
+                        title={`${fmtHm(dot.at)} · ${dot.title}`}
+                        aria-label={dot.title}
+                        onClick={() => openDrawer({ kind: 'session', id: dot.sessionId })}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : null}
+
+              {visibleRecentSessions.length > 0 ? (
+                <div className="qf-wb9__filterbar">
+                  <div className="qf-wb9__seg" role="group" aria-label={t('wbRecentWork')}>
+                    {([
+                      ['all', t('wbFilterAll'), sessionCounts.all],
+                      ['pinned', t('wbFilterPinned'), sessionCounts.pinned],
+                      ['today', t('wbFilterToday'), sessionCounts.today],
+                      ...(sessionCounts.running > 0 ? ([['running', t('wbFilterRunning'), sessionCounts.running]] as const) : []),
+                    ] as const).map(([key, label, count]) => (
+                      <button key={key} type="button" className={cn(sessionFilter === key && 'qf-wb9__is-on')} aria-pressed={sessionFilter === key} onClick={() => setSessionFilter(key)}>
+                        {label} <small className="qf-wb9__mono">{count}</small>
+                      </button>
+                    ))}
+                  </div>
+                  {activeProjectFilter ? (
+                    <span className="qf-wb9__chip">
+                      {t('wbFilterProject', { name: activeProjectFilter.name })}
+                      <button type="button" aria-label={t('wbClearProjectFilter')} onClick={() => setProjectFilter(null)}>
+                        <CloseIcon />
+                      </button>
+                    </span>
+                  ) : null}
+                  <div className="qf-wb9__search">
+                    <SearchIcon />
+                    <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('wbSearchSessions')} aria-label={t('wbSearchSessions')} />
+                    {query ? (
+                      <button type="button" className="qf-wb9__search__clear" aria-label={t('wbClearSearch')} onClick={() => setQuery('')}><CloseIcon /></button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              <ul className="qf-wb9__queue qf-wb9__queue--sessions" aria-busy={bots === null}>
+                {visibleRecentSessions.length > 0 ? (
+                  <li className="qf-wb9__queue__head" aria-hidden="true">
+                    <span>{t('wbColTime')}</span><span>{t('wbColSession')}</span><span>{t('wbColUsage')}</span><span>{t('wbColStatus')}</span>
+                  </li>
+                ) : null}
+                {!loadError && bots === null
+                  ? [0, 1, 2, 3].map((i) => <li key={i} className="qf-wb9__skrow" aria-hidden="true"><i /><i /><i /><i /></li>)
+                  : null}
+                {!loadError && bots !== null && visibleRecentSessions.length > 0 && filteredSessions.length === 0
+                  ? <li className="qf-wb9__empty">{t('wbNoFlights')}</li>
+                  : null}
+                {filteredSessions.map((item) => {
+                  const running = runningSessionIds.has(item.id)
+                  const errored = !running && item.taskStatus === 'error'
+                  const scopeLabel = sessionScopeName(item)
+                  const usageParts = [
+                    item.messageCount > 0 ? t('wbMessagesCount', { count: item.messageCount }) : '',
+                    item.totalTokens > 0 ? formatTokenCount(item.totalTokens) : '',
+                  ].filter(Boolean).join(' · ')
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'qf-wb9__row',
+                          drawer?.kind === 'session' && drawer.id === item.id && 'qf-wb9__row--selected',
+                        )}
+                        title={t('wbOpenDetailHint')}
+                        onClick={() => openDrawer({ kind: 'session', id: item.id })}
+                      >
+                        <span className="qf-wb9__mono qf-wb9__row__time">{running ? fmtSince(sessionSince.get(item.id) ?? item.lastModified, now) : sessionTimeLabel(item.lastModified)}</span>
+                        <span className="qf-wb9__row__name">
+                          <i
+                            className={cn(
+                              'qf-wb9__dot',
+                              running ? 'qf-wb9__dot--ok' : errored ? 'qf-wb9__dot--err' : item.pinnedAt !== null ? 'qf-wb9__dot--next' : 'qf-wb9__dot--idle',
+                            )}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            <span className="qf-wb9__row__titleline">
+                              <span className="qf-wb9__row__titletext">{item.title}</span>
+                              {item.pinnedAt !== null ? <span className="qf-wb9__pin">{t('wbPinnedTag')}</span> : null}
+                            </span>
+                            <small className="qf-wb9__row__sub">{item.preview ? `${scopeLabel} · ${item.preview}` : scopeLabel}</small>
+                          </span>
+                        </span>
+                        <span className="qf-wb9__mono qf-wb9__row__usage">{usageParts || '—'}</span>
+                        {running ? (
+                          <span className="qf-wb9__running">{t('wbRunning')}</span>
+                        ) : errored ? (
+                          <span className="qf-wb9__row__state qf-wb9__row__state--err">{t('wbStatusInterrupted')}</span>
+                        ) : (
+                          <span className="qf-wb9__row__state">{t('wbStatusDone')}</span>
+                        )}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
         </section>
 
         <div className="qf-wb9__side">
@@ -821,7 +1271,12 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
               <h2>{t('wbNow')}</h2>
               <span className="qf-wb9__mono qf-wb9__muted">{t('wbRunningCount', { count: runningNow.length })}</span>
             </div>
-            {runningNow.length === 0 ? <p className="qf-wb9__empty">{t('wbNowEmpty')}</p> : (
+            {runningNow.length === 0 ? (
+              <div className="qf-wb9__calm-line">
+                <span>{t('wbNowEmpty')}</span>
+                <button type="button" className="qf-wb9__minibtn" onClick={() => doNewChat()}>{t('wbProjectNewChat')}</button>
+              </div>
+            ) : (
               <div className="qf-wb9__stack">
                 {runningNow.map((item) => (
                   <button
@@ -846,19 +1301,95 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
           <section className="qf-wb9__card">
             <div className="qf-wb9__card__head">
               <h2>{t('wbToday')}</h2>
-              <span className="qf-wb9__hint" title={rateWindow?.scope === 'all' ? t('wbaRateAllHint') : t('wbTodayTasksHint')}>
-                {rateWindow?.scope === 'all' ? t('wbaRateAll') : t('wbTodayTasksHint')}
-              </span>
+              {rateWindow !== null || hasScheduleSurface ? (
+                <span className="qf-wb9__hint qf-wb9__hint--right" title={rateWindow?.scope === 'all' ? t('wbaRateAllHint') : t('wbTodayTasksHint')}>
+                  {rateWindow?.scope === 'all' ? t('wbaRateAll') : t('wbTodayTasksHint')}
+                </span>
+              ) : (
+                <span className="qf-wb9__hint qf-wb9__hint--right">{t('wbTodaySessionsHint')}</span>
+              )}
             </div>
             <div className="qf-wb9__stats">
               <div className="qf-wb9__stat"><b className="qf-wb9__mono">{today?.sessions != null ? String(today.sessions) : '—'}</b><span>{t('wbTodaySessions')}</span></div>
               <div className="qf-wb9__stat"><b className="qf-wb9__mono">{today?.tokens != null ? formatTokenCount(today.tokens) : '—'}</b><span>{t('wbTodayTokens')}</span></div>
-              <div className="qf-wb9__stat" title={rateWindow ? `${rateWindow.success} / ${rateWindow.runs}` : undefined}>
-                <b className="qf-wb9__mono">{successRate !== null ? `${successRate}%` : '—'}</b>
-                <span>{rateWindow ? `${t('wbTodayTasks')} ${rateWindow.success} / ${rateWindow.runs}` : t('wbTodayTasks')}</span>
-              </div>
+              {rateWindow !== null || hasScheduleSurface ? (
+                <div className="qf-wb9__stat" title={rateWindow ? `${rateWindow.success} / ${rateWindow.runs}` : undefined}>
+                  <b className="qf-wb9__mono">{successRate !== null ? `${successRate}%` : '—'}</b>
+                  <span>{rateWindow ? `${t('wbTodayTasks')} ${rateWindow.success} / ${rateWindow.runs}` : t('wbTodayTasks')}</span>
+                </div>
+              ) : (
+                <div className="qf-wb9__stat">
+                  <b className="qf-wb9__mono">{String(todayActiveProjects)}</b>
+                  <span>{t('wbTodayActiveProjects')}</span>
+                </div>
+              )}
             </div>
+            {projectMix.length > 0 ? (
+              <div className="qf-wb9__mix" aria-label={t('wbTodayActiveProjects')}>
+                <div className="qf-wb9__mix__bar">
+                  {projectMix.map((share, idx) => (
+                    <div
+                      key={share.projectId}
+                      className={cn('qf-wb9__mix__seg', `qf-wb9__mix__seg--${idx % 4}`)}
+                      style={{ width: `${Math.max(4, share.percent)}%` }}
+                    />
+                  ))}
+                </div>
+                <div className="qf-wb9__mix__legend">
+                  {projectMix.map((share, idx) => (
+                    <span key={share.projectId}>
+                      <i className={`qf-wb9__mix__seg--${idx % 4}`} aria-hidden="true" />
+                      {share.name} {share.percent}%
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </section>
+
+          {projects.length > 0 ? (
+            <section className="qf-wb9__card">
+              <div className="qf-wb9__card__head">
+                <h2>{t('wbActiveProjects')}</h2>
+                <span className="qf-wb9__mono qf-wb9__muted">{t('wbProjectsCount', { count: projects.length })}</span>
+              </div>
+              <div className="qf-wb9__stack">
+                {projects.slice(0, 6).map((project) => {
+                  const cnt = sessionCountByProject.get(project.id) ?? 0
+                  const active = projectFilter === project.id
+                  return (
+                    <div key={project.id} className={cn('qf-wb9__projrow', active && 'qf-wb9__projrow--active')}>
+                      <button
+                        type="button"
+                        className="qf-wb9__projrow__main"
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (mainView !== 'sessions') setViewChoice('sessions')
+                          setProjectFilter((prev) => (prev === project.id ? null : project.id))
+                        }}
+                      >
+                        <span className="qf-wb9__projrow__mark qf-wb9__mono" aria-hidden="true">{projectMark(project.name)}</span>
+                        <span className="qf-wb9__projrow__info">
+                          <span className="qf-wb9__projrow__name">{project.name}</span>
+                          <span className="qf-wb9__projrow__path qf-wb9__mono">{project.path}</span>
+                        </span>
+                        <span className="qf-wb9__projrow__count qf-wb9__mono">
+                          {cnt > 0 ? t('wbProjectSessions', { count: cnt }) : project.lastOpenedAt ? dayLabel(project.lastOpenedAt, now) : '—'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="qf-wb9__minibtn qf-wb9__projrow__new"
+                        onClick={() => doNewChat(project.id)}
+                      >
+                        {t('wbProjectNewChat')}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          ) : null}
 
           <section className="qf-wb9__card">
             <div className="qf-wb9__card__head">
@@ -878,12 +1409,12 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
             )}
           </section>
 
-          <section className="qf-wb9__card">
-            <div className="qf-wb9__card__head">
-              <h2>{t('wbFleet')}</h2>
-              <span className="qf-wb9__mono qf-wb9__muted">{t('wbCountUnits', { count: (bots ?? []).length })}</span>
-            </div>
-            {(bots ?? []).length === 0 ? <p className="qf-wb9__empty">{t('workbenchNoBots')}</p> : (
+          {(bots ?? []).length > 0 ? (
+            <section className="qf-wb9__card">
+              <div className="qf-wb9__card__head">
+                <h2>{t('wbFleet')}</h2>
+                <span className="qf-wb9__mono qf-wb9__muted">{t('wbCountUnits', { count: (bots ?? []).length })}</span>
+              </div>
               <div className="qf-wb9__stack">
                 {(bots ?? []).map((bot) => {
                   const chip = botChip(bot)
@@ -896,8 +1427,21 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
                   )
                 })}
               </div>
-            )}
-          </section>
+            </section>
+          ) : null}
+
+          {bots !== null && !hasScheduleSurface ? (
+            <div className="qf-wb9__nudge">
+              <div className="qf-wb9__nudge__copy">
+                <b>{t('wbAutoNudgeTitle')}</b>
+                <span>{t('wbAutoNudgeDesc')}</span>
+              </div>
+              <div className="qf-wb9__nudge__acts">
+                <button type="button" className="qf-wb9__minibtn" onClick={doOpenScheduledTasks}>{t('wbAutoNudgeTasks')}</button>
+                <button type="button" className="qf-wb9__minibtn" onClick={doNewBot}>{t('wbAutoNudgeBot')}</button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </main>
 
@@ -914,12 +1458,20 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
         inert={drawer ? undefined : true}
         aria-hidden={!drawer}
         role="region"
-        aria-label={drawerBot?.name ?? drawerTask?.title ?? ''}
+        aria-label={drawerBot?.name ?? drawerTask?.title ?? drawerSession?.title ?? ''}
       >
         <div className="qf-wb9__drawer__head">
           <div style={{ minWidth: 0 }}>
-            <h3>{drawerBot?.name ?? drawerTask?.title ?? '—'}</h3>
-            <p>{drawerBot ? `${t('wbKindHeartbeat')} · ${intervalText(drawerBot.heartbeat?.intervalMinutes ?? 60)}` : drawerTask ? `${t('wbKindTask')} · ${scheduleTypeText(drawerTask.scheduleType)}` : '—'}</p>
+            <h3>{drawerBot?.name ?? drawerTask?.title ?? drawerSession?.title ?? '—'}</h3>
+            <p>
+              {drawerBot
+                ? `${t('wbKindHeartbeat')} · ${intervalText(drawerBot.heartbeat?.intervalMinutes ?? 60)}`
+                : drawerTask
+                  ? `${t('wbKindTask')} · ${scheduleTypeText(drawerTask.scheduleType)}`
+                  : drawerSession
+                    ? `${sessionScopeName(drawerSession)} · ${sessionTimeLabel(drawerSession.lastModified)}`
+                    : '—'}
+            </p>
           </div>
           <button ref={drawerCloseRef} className="qf-wb9__iconbtn" type="button" style={{ marginLeft: 'auto' }} aria-label={t('workbenchClose')} onClick={() => setDrawer(null)}><CloseIcon /></button>
         </div>
@@ -983,6 +1535,37 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
                   ))}
               </div>
             </>
+          ) : drawerSession ? (
+            <>
+              <dl className="qf-wb9__dl">
+                <dt>{t('wbColStatus')}</dt>
+                <dd>
+                  {runningSessionIds.has(drawerSession.id)
+                    ? <span className="qf-wb9__running">{t('wbRunning')}</span>
+                    : drawerSession.taskStatus === 'error'
+                      ? <span className="qf-wb9__dl__err">{t('wbStatusInterrupted')}</span>
+                      : t('wbStatusDone')}
+                </dd>
+                <dt>{t('wbSessionProject')}</dt><dd>{sessionScopeName(drawerSession)}</dd>
+                <dt>{t('wbLastActive')}</dt><dd className="qf-wb9__mono">{`${dayLabel(drawerSession.lastModified, now)} ${fmtHm(drawerSession.lastModified)}`}</dd>
+                {drawerSession.thinkingLevel ? (
+                  <>
+                    <dt>{t('wbSessionThinking')}</dt><dd className="qf-wb9__mono">{drawerSession.thinkingLevel}</dd>
+                  </>
+                ) : null}
+                <dt>{t('wbSessionMessages')}</dt><dd className="qf-wb9__mono">{t('wbMessagesCount', { count: drawerSession.messageCount })}</dd>
+                <dt>{t('wbSessionTokens')}</dt>
+                <dd className="qf-wb9__mono">
+                  {drawerSession.totalTokens > 0
+                    ? `${formatTokenCount(drawerSession.totalTokens)} (${t('wbSessionTokenSplit', { input: formatTokenCount(drawerSession.inputTokens), output: formatTokenCount(drawerSession.outputTokens) })})`
+                    : '—'}
+                </dd>
+              </dl>
+              <div className="qf-wb9__sect">
+                <h4>{t('wbSessionSummary')}</h4>
+                <p>{drawerSession.preview || t('wbSessionSummaryEmpty')}</p>
+              </div>
+            </>
           ) : null}
         </div>
         <div className="qf-wb9__drawer__acts">
@@ -1005,6 +1588,16 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
             >
               {t('wbOpenSession')}
             </button>
+          ) : drawerSession ? (
+            <>
+              <button className="qf-wb9__btn qf-wb9__btn--primary" type="button" onClick={() => openChatSession(drawerSession.id)}>{t('wbOpenChat')}</button>
+              <button className="qf-wb9__btn" type="button" disabled={actionBusy} onClick={() => void doTogglePin(drawerSession.id)}>
+                {drawerSession.pinnedAt !== null ? t('wbUnpinSession') : t('wbPinSession')}
+              </button>
+              {drawerSession.projectId && projectById.has(drawerSession.projectId) ? (
+                <button className="qf-wb9__btn" type="button" onClick={() => void doOpenProjectFolder(drawerSession.projectId!)}>{t('wbOpenFolder')}</button>
+              ) : null}
+            </>
           ) : null}
         </div>
       </aside>
@@ -1017,6 +1610,14 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
         ))}
       </div>
     </div>
+  )
+}
+
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
   )
 }
 

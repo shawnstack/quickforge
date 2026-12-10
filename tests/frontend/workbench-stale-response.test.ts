@@ -13,6 +13,8 @@ const dataMocks = vi.hoisted(() => ({
   fetchTodayStats: vi.fn(async () => ({ sessions: 1, tokens: 0, taskRuns: 0, taskSuccess: 0 })),
   fetchTodayCompletions: vi.fn(async () => []),
   fetchOverallRunStats: vi.fn(async () => null),
+  fetchRecentSessions: vi.fn(async () => []),
+  fetchWorkbenchProjects: vi.fn(async () => []),
 }))
 
 const uiStub = vi.hoisted(() => ({
@@ -28,6 +30,9 @@ vi.mock('@/lib/i18n', async (importOriginal) => ({
   t: (key: string) => key,
 }))
 vi.mock('@/stores/ui-store', () => ({ useUIStore: (selector: (state: typeof uiStub.state) => unknown) => selector(uiStub.state) }))
+vi.mock('@/stores/project-store', () => ({
+  useProjectStore: (selector: (state: { setProjectPickerOpen: () => void }) => unknown) => selector({ setProjectPickerOpen: () => {} }),
+}))
 vi.mock('react-dom', () => ({ createPortal: (node: unknown) => node }))
 vi.mock('@/components/bots/bots-data', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/components/bots/bots-data')>(),
@@ -42,9 +47,12 @@ vi.mock('@/components/workbench/workbench-analog-data', async (importOriginal) =
   ...await importOriginal<typeof import('@/components/workbench/workbench-analog-data')>(),
   fetchTodayCompletions: dataMocks.fetchTodayCompletions,
   fetchOverallRunStats: dataMocks.fetchOverallRunStats,
+  fetchRecentSessions: dataMocks.fetchRecentSessions,
+  fetchWorkbenchProjects: dataMocks.fetchWorkbenchProjects,
 }))
 
 import type { BotSummary } from '../../src/components/bots/bots-data'
+import type { WorkbenchProject, WorkbenchSession } from '../../src/components/workbench/workbench-analog-data'
 import { WorkbenchAnalog } from '../../src/components/workbench/WorkbenchAnalog'
 import { fmtHm } from '../../src/components/workbench/workbench-format'
 
@@ -189,6 +197,10 @@ beforeEach(() => {
     pendingBots.push(pending)
     return pending.promise
   })
+  dataMocks.fetchRecentSessions.mockReset()
+  dataMocks.fetchRecentSessions.mockResolvedValue([])
+  dataMocks.fetchWorkbenchProjects.mockReset()
+  dataMocks.fetchWorkbenchProjects.mockResolvedValue([])
   vi.stubGlobal('window', env)
   vi.stubGlobal('document', { addEventListener: () => {}, removeEventListener: () => {}, activeElement: null })
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
@@ -204,6 +216,28 @@ afterEach(() => {
 
 function renderAnalog() {
   return lifecycle.render(() => WorkbenchAnalog({ onClose: () => {} }))
+}
+
+function makeSession(id: string, title: string): WorkbenchSession {
+  return {
+    id,
+    title,
+    preview: `${title} preview`,
+    projectId: 'proj-1',
+    lastModified: BASE,
+    pinnedAt: null,
+    messageCount: 3,
+    thinkingLevel: 'medium',
+    inputTokens: 100,
+    outputTokens: 50,
+    totalTokens: 150,
+    taskStatus: 'idle',
+    taskFinishedAt: BASE,
+  }
+}
+
+function makeProject(id: string, name: string): WorkbenchProject {
+  return { id, name, path: `D:/${id}`, lastOpenedAt: BASE }
 }
 
 describe('工作台模拟面板：轮询自重叠时，晚到的旧响应不许覆盖新数据', () => {
@@ -234,5 +268,46 @@ describe('工作台模拟面板：轮询自重叠时，晚到的旧响应不许�
     expect(textOf(afterStale)).not.toContain('OLD-BOT')
     expect(analogRefreshTitle(afterStale)).toBe(`wbUpdatedAt ${fmtHm(NEW_LOADED_AT)}`)
     expect(hasClass(analogRefreshButton(afterStale), 'qf-wb9__is-spin')).toBe(true)
+  })
+
+  it('无 bot 视图下最近会话与活跃项目轮询重叠：晚到的旧响应不得覆盖新会话与新项目', async () => {
+    const pendingSessions: Array<ReturnType<typeof deferred<WorkbenchSession[]>>> = []
+    const pendingProjects: Array<ReturnType<typeof deferred<WorkbenchProject[]>>> = []
+    dataMocks.fetchBots.mockResolvedValue([])
+    dataMocks.fetchRecentSessions.mockImplementation(() => {
+      const pending = deferred<WorkbenchSession[]>()
+      pendingSessions.push(pending)
+      return pending.promise
+    })
+    dataMocks.fetchWorkbenchProjects.mockImplementation(() => {
+      const pending = deferred<WorkbenchProject[]>()
+      pendingProjects.push(pending)
+      return pending.promise
+    })
+
+    renderAnalog()
+    env.runIntervals()
+    env.runIntervals()
+    expect(pendingSessions.length).toBe(2)
+    expect(pendingProjects.length).toBe(2)
+
+    clock = NEW_LOADED_AT
+    pendingSessions[1].resolve([makeSession('sess-new', 'NEW-SESSION')])
+    pendingProjects[1].resolve([makeProject('proj-1', 'NEW-PROJECT')])
+    await flushPromises()
+    const afterNew = renderAnalog()
+    expect(textOf(afterNew)).toContain('NEW-SESSION')
+    expect(textOf(afterNew)).toContain('NEW-PROJECT')
+
+    clock = STALE_LOADED_AT
+    pendingSessions[0].resolve([makeSession('sess-old', 'OLD-SESSION')])
+    pendingProjects[0].resolve([makeProject('proj-1', 'OLD-PROJECT')])
+    await flushPromises()
+    const afterStale = renderAnalog()
+
+    expect(textOf(afterStale)).toContain('NEW-SESSION')
+    expect(textOf(afterStale)).toContain('NEW-PROJECT')
+    expect(textOf(afterStale)).not.toContain('OLD-SESSION')
+    expect(textOf(afterStale)).not.toContain('OLD-PROJECT')
   })
 })

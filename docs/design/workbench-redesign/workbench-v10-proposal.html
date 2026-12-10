@@ -1,0 +1,1634 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作台设计稿 v10 · 自适应工作台（无 bot 也完整）</title>
+<style>
+/* ==========================================================================
+   工作台 v10 设计稿 · 自适应工作台
+   解决 v9 的核心问题：没有配置 bot（甚至没有定时任务）时，工作台不该变成空壳。
+   设计原则：
+   1. 同一套视觉骨架（顶栏翻页钟 + 10px 跑道灯带 + 卡片底/细边 + 统一直线）；
+   2. 按真实数据自适应场景：
+      - 无 bot / 无任务 → 以「继续上次 / 正在进行」为焦点 + 今日节奏轴 + 最近会话 + 活跃项目；
+      - 有 bot / 有任务 → 自动激活「调度队列 / 最近会话」双视图，完整保留 v9 调度能力；
+   3. 100% 诚实边界：每个字段都对应 QuickForge 已有真实数据源（sessions-metadata /
+      projects / agents / scheduled-tasks / bots），不编造任何假指标。
+   颜色与动效全部取自 src/styles/foundation.css；零外部依赖。
+   ========================================================================== */
+:root{
+  --background:oklch(1 0 0);
+  --foreground:oklch(0.145 0 0);
+  --card:oklch(1 0 0);
+  --popover:oklch(1 0 0);
+  --muted:oklch(0.97 0 0);
+  --muted-foreground:oklch(0.556 0 0);
+  --border:oklch(0.922 0 0);
+  --ring:oklch(0.708 0 0);
+  --success:oklch(0.55 0.13 158);
+  --warning:oklch(0.7 0.15 70);
+  --info:oklch(0.4 0.18 240);
+  --destructive:oklch(0.577 0.245 27.325);
+  --quickforge-warn-strong:#d97706;
+  --chart-1:oklch(0.55 0.13 158);
+  --chart-2:oklch(0.49 0.18 250);
+  --chart-3:oklch(0.68 0.14 70);
+  --chart-4:oklch(0.72 0.02 260);
+  --sidebar:oklch(0.985 0 0);
+  --radius:0.625rem;
+  --font-sans:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New","PingFang SC","Microsoft YaHei",monospace;
+  --quickforge-dur-fast:120ms;
+  --quickforge-dur-base:180ms;
+  --quickforge-dur-slow:280ms;
+  --quickforge-ease-out:cubic-bezier(0.2,0,0,1);
+  --panel:var(--sidebar);
+  --panel-inset:var(--muted);
+  --line:color-mix(in oklab,var(--border) 60%,transparent);
+}
+.dark{
+  --background:oklch(0.145 0 0);
+  --foreground:oklch(0.985 0 0);
+  --card:oklch(0.205 0 0);
+  --popover:oklch(0.205 0 0);
+  --muted:oklch(0.269 0 0);
+  --muted-foreground:oklch(0.708 0 0);
+  --border:oklch(0.275 0 0);
+  --ring:oklch(0.556 0 0);
+  --success:oklch(0.75 0.15 160);
+  --warning:oklch(0.78 0.14 75);
+  --info:oklch(0.75 0.14 240);
+  --destructive:oklch(0.704 0.191 22.216);
+  --quickforge-warn-strong:oklch(0.78 0.14 75);
+  --chart-1:oklch(0.72 0.14 160);
+  --chart-2:oklch(0.72 0.14 245);
+  --chart-3:oklch(0.78 0.13 75);
+  --chart-4:oklch(0.52 0.02 260);
+  --sidebar:oklch(0.18 0 0);
+  --panel:var(--card);
+  --panel-inset:color-mix(in oklab,var(--muted) 70%,var(--background));
+}
+
+body{margin:0;background:var(--background);color:var(--foreground)}
+#wb10,#wb10 *{box-sizing:border-box}
+#wb10 button,#wb10 input{font:inherit;color:inherit}
+#wb10 button{background:none;border:0;padding:0;cursor:pointer}
+#wb10 :focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:6px}
+#wb10{
+  min-height:100vh;display:flex;flex-direction:column;
+  background:var(--background);color:var(--foreground);
+  font:13px/1.55 var(--font-sans);-webkit-font-smoothing:antialiased;
+}
+#wb10 .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#wb10 .muted{color:var(--muted-foreground)}
+#wb10 .hint{color:var(--muted-foreground);font-size:12px}
+
+/* ===== 设计稿演示条（不属于产品） ===== */
+#wb10 .docbar{
+  flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:7px 20px;border-bottom:1px solid var(--line);
+  background:var(--panel);font-size:12px;color:var(--muted-foreground);
+}
+#wb10 .docbar b{color:var(--foreground);font-weight:600}
+#wb10 .docbar__scenarios{display:inline-flex;gap:3px;padding:3px;border-radius:8px;background:var(--muted)}
+#wb10 .docbar__scenarios button{
+  padding:3px 9px;border-radius:6px;font-size:12px;color:var(--muted-foreground);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .docbar__scenarios button:hover{color:var(--foreground)}
+#wb10 .docbar__scenarios button.is-on{
+  background:var(--background);color:var(--foreground);font-weight:500;
+  border:1px solid var(--line);
+}
+#wb10 .docbar__right{margin-left:auto;display:flex;gap:6px;align-items:center}
+#wb10 .docbtn{
+  padding:4px 10px;border-radius:calc(var(--radius) - 2px);
+  border:1px solid var(--border);color:var(--muted-foreground);font-size:12px;
+  background:var(--background);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .docbtn:hover{background:var(--muted);color:var(--foreground)}
+#wb10 .docbtn.is-on{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+
+/* ===== 顶栏 + 签名视觉 ①：翻页钟 ===== */
+#wb10 .top{flex:none;display:flex;align-items:center;gap:16px;padding:10px 20px}
+#wb10 .top__title{display:flex;flex-direction:column;gap:1px;min-width:0}
+#wb10 .top__title b{font-size:14px;font-weight:600;letter-spacing:.2px;line-height:1.3}
+#wb10 .top__title span{font-size:12px;color:var(--muted-foreground)}
+#wb10 .flapclock{display:flex;align-items:center;gap:3px}
+#wb10 .flap{
+  position:relative;width:26px;height:36px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:5px;background:var(--foreground);overflow:hidden;
+}
+#wb10 .flap>span{font:600 20px/1 var(--font-mono);color:var(--background);display:block}
+#wb10 .flap.is-flip>span{animation:wb10-flip 240ms var(--quickforge-ease-out)}
+@keyframes wb10-flip{0%{transform:translateY(-40%);opacity:.2}100%{transform:none;opacity:1}}
+#wb10 .flap::after{
+  content:"";position:absolute;left:0;right:0;top:50%;height:1px;
+  background:color-mix(in oklab,var(--background) 55%,transparent);
+}
+#wb10 .flap--colon{background:none;width:10px;overflow:visible}
+#wb10 .flap--colon::after{display:none}
+#wb10 .flap--colon>span{color:var(--muted-foreground);animation:wb10-blink 2s steps(1,end) infinite}
+@keyframes wb10-blink{50%{opacity:.3}}
+#wb10 .top__seconds{font-size:12px;color:var(--muted-foreground);margin-left:-10px;align-self:flex-end;padding-bottom:5px}
+#wb10 .top__date{font-size:12px;color:var(--muted-foreground);padding-left:6px;border-left:1px solid var(--line)}
+#wb10 .top__right{margin-left:auto;display:flex;align-items:center;gap:6px}
+#wb10 .textbtn{
+  display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;
+  border-radius:calc(var(--radius) - 2px);font-size:12.5px;color:var(--muted-foreground);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out),transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .textbtn:hover{background:var(--muted);color:var(--foreground)}
+#wb10 .textbtn:active{transform:scale(0.97)}
+#wb10 .textbtn--primary{
+  background:var(--foreground);color:var(--background);
+}
+#wb10 .textbtn--primary:hover{background:var(--foreground);color:var(--background);opacity:.9}
+#wb10 .iconbtn{
+  width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:calc(var(--radius) - 2px);color:var(--muted-foreground);flex:none;
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .iconbtn:hover{background:var(--muted);color:var(--foreground)}
+#wb10 .iconbtn svg,#wb10 .textbtn svg,#wb10 .search svg{width:14px;height:14px;flex:none}
+
+/* ===== 签名视觉 ②：跑道灯带（运行态追光，空闲态安静微亮） ===== */
+#wb10 .runway{flex:none;height:10px;position:relative;overflow:hidden;background:var(--border)}
+#wb10 .runway::before{
+  content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,transparent 0 14px,color-mix(in oklab,var(--background) 90%,transparent) 14px 16px);
+}
+#wb10 .runway i{
+  position:absolute;top:0;bottom:0;width:96px;
+  background:linear-gradient(90deg,transparent,var(--success),transparent);
+  opacity:.88;animation:wb10-sweep 4.2s linear infinite;
+}
+#wb10.is-calm .runway i{
+  width:140px;opacity:.38;animation-duration:8.5s;
+}
+@keyframes wb10-sweep{from{left:-140px}to{left:100%}}
+
+/* ===== 主体两栏 ===== */
+#wb10 .body{
+  flex:1;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);
+  gap:16px;padding:14px 20px 24px;align-items:start;max-width:1480px;width:100%;margin:0 auto;
+}
+#wb10 .notices{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px}
+#wb10 .notice{
+  display:flex;align-items:center;gap:10px;padding:9px 14px;
+  border-radius:var(--radius);background:var(--panel);border:1px solid var(--line);
+  border-left:3px solid var(--destructive);font-size:12.5px;
+}
+#wb10 .notice--warn{border-left-color:var(--quickforge-warn-strong)}
+#wb10 .notice b{font-weight:600;white-space:nowrap}
+#wb10 .notice__msg{color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+#wb10 .notice__acts{display:flex;gap:4px;flex:none}
+#wb10 .notice__acts button{
+  padding:3px 8px;border-radius:6px;font-size:12px;color:var(--muted-foreground);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .notice__acts button:hover{background:var(--muted);color:var(--foreground)}
+
+#wb10 .card{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px 16px;min-width:0;
+}
+#wb10 .card__head{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-height:24px}
+#wb10 .card__head h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.2px;color:var(--foreground)}
+#wb10 .card__head .right{margin-left:auto}
+#wb10 .col-main{grid-column:1;min-width:0;display:flex;flex-direction:column;gap:14px}
+#wb10 .side{grid-column:2;min-width:0;display:flex;flex-direction:column;gap:14px}
+
+/* ===== 页内切换 segmented（严格遵循 DESIGN_LANGUAGE.md） ===== */
+#wb10 .seg{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;
+  border-radius:8px;background:var(--muted);
+}
+#wb10 .seg button{
+  display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px;
+  border-radius:6px;font-size:12px;color:var(--muted-foreground);
+  border:1px solid transparent;
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .seg button:hover{color:var(--foreground)}
+#wb10 .seg button.is-on{
+  background:var(--background);color:var(--foreground);font-weight:500;
+  border-color:var(--line);
+}
+#wb10 .seg small{font-size:11px;color:var(--muted-foreground);font-weight:400}
+
+/* ===== 焦点主区块（全页唯一重心：无 bot 显示「继续上次 / 正在进行」，有调度显示「下一件」） ===== */
+#wb10 .hero{
+  display:flex;align-items:center;gap:18px;padding:18px 20px;
+  border-radius:calc(var(--radius) - 1px);
+  background:var(--foreground);color:var(--background);
+  transition:background var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+#wb10 .hero--empty{
+  background:var(--panel-inset);color:var(--foreground);border:1px dashed var(--border);
+}
+#wb10 .hero__badge{
+  position:relative;width:68px;height:68px;flex:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border-radius:50%;
+  background:color-mix(in oklab,var(--background) 8%,transparent);
+}
+#wb10 .hero--empty .hero__badge{
+  background:var(--background);border:1px solid var(--line);
+}
+#wb10 .hero__badge svg{position:absolute;inset:0;width:68px;height:68px;transform:rotate(-90deg)}
+#wb10 .hero__badge circle{fill:none;stroke-width:3.5}
+#wb10 .hero__ring-track{stroke:color-mix(in oklab,var(--background) 18%,transparent)}
+#wb10 .hero__ring-arc{stroke:var(--success);stroke-linecap:round;transition:stroke-dashoffset var(--quickforge-dur-slow) var(--quickforge-ease-out)}
+#wb10 .hero__ring-pulse{
+  stroke:var(--success);stroke-linecap:round;stroke-dasharray:46 150;
+  transform-origin:34px 34px;animation:wb10-spin 2.4s linear infinite;
+}
+@keyframes wb10-spin{to{transform:rotate(360deg)}}
+#wb10 .hero__badge b{font:600 15px/1.1 var(--font-mono);position:relative;z-index:1}
+#wb10 .hero__badge span{font-size:10px;opacity:.68;margin-top:2px;position:relative;z-index:1}
+
+#wb10 .hero__what{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+#wb10 .hero__eyebrow{
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:11.5px;opacity:.72;letter-spacing:.2px;
+}
+#wb10 .hero__live-dot{
+  width:7px;height:7px;border-radius:50%;background:var(--success);
+  box-shadow:0 0 0 3px color-mix(in oklab,var(--success) 28%,transparent);
+}
+#wb10 .hero__name{
+  font-size:18px;font-weight:600;line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#wb10 .hero__preview{
+  font-size:12.5px;opacity:.72;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#wb10 .hero__meta{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  margin-top:4px;font-size:11.5px;opacity:.62;
+}
+#wb10 .hero__metric{
+  flex:none;text-align:right;padding-right:4px;
+}
+#wb10 .hero__metric b{display:block;font:600 24px/1.1 var(--font-mono);letter-spacing:-.5px}
+#wb10 .hero__metric span{font-size:11px;opacity:.62}
+#wb10 .hero__acts{display:flex;flex-direction:column;gap:6px;flex:none}
+#wb10 .herobtn{
+  height:30px;padding:0 14px;border-radius:calc(var(--radius) - 2px);
+  font-size:12.5px;font-weight:500;white-space:nowrap;
+  border:1px solid color-mix(in oklab,var(--background) 24%,transparent);
+  color:var(--background);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .herobtn:hover{background:color-mix(in oklab,var(--background) 12%,transparent)}
+#wb10 .herobtn:active{transform:scale(0.97)}
+#wb10 .herobtn--primary{
+  background:var(--background);color:var(--foreground);border-color:var(--background);
+}
+#wb10 .herobtn--primary:hover{background:var(--background);opacity:.92}
+#wb10 .hero--empty .herobtn--primary{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+#wb10 .hero--empty .herobtn{color:var(--foreground);border-color:var(--border)}
+
+/* ===== 今日节奏轴 / 未来调度轴 ===== */
+#wb10 .timeline-wrap{display:flex;flex-direction:column;gap:6px}
+#wb10 .timeline-head{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted-foreground)}
+#wb10 .timeline{position:relative;height:40px;margin:2px 6px 0}
+#wb10 .timeline__line{
+  position:absolute;left:0;right:0;top:14px;height:2px;border-radius:2px;
+  background:var(--border);
+}
+#wb10 .timeline__fill{
+  position:absolute;left:0;top:14px;height:2px;border-radius:2px;
+  background:color-mix(in oklab,var(--foreground) 32%,transparent);
+}
+#wb10 .timeline__tick{
+  position:absolute;top:10px;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;
+}
+#wb10 .timeline__tick::before{content:"";width:1px;height:10px;background:var(--border)}
+#wb10 .timeline__tick span{margin-top:4px;font-size:10.5px;color:var(--muted-foreground)}
+#wb10 .timeline__dot{
+  position:absolute;top:9px;width:12px;height:12px;margin-left:-6px;border-radius:50%;
+  background:var(--background);border:2px solid var(--muted-foreground);
+  cursor:pointer;z-index:2;
+  transition:transform var(--quickforge-dur-fast) var(--quickforge-ease-out),border-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .timeline__dot:hover{transform:scale(1.3);border-color:var(--foreground);z-index:4}
+#wb10 .timeline__dot.is-focus{background:var(--foreground);border-color:var(--foreground);width:13px;height:13px;top:8.5px}
+#wb10 .timeline__dot.is-live{
+  background:var(--success);border-color:var(--success);
+  box-shadow:0 0 0 3px color-mix(in oklab,var(--success) 24%,transparent);
+}
+#wb10 .timeline__dot.is-err{background:var(--destructive);border-color:var(--destructive)}
+#wb10 .timeline__dot.is-next{background:var(--quickforge-warn-strong);border-color:var(--quickforge-warn-strong)}
+
+/* ===== 筛选与搜索 ===== */
+#wb10 .filterbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#wb10 .active-chip{
+  display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;
+  border-radius:999px;font-size:12px;
+  background:var(--background);border:1px solid var(--border);color:var(--foreground);
+}
+#wb10 .active-chip button{
+  display:inline-flex;align-items:center;color:var(--muted-foreground);margin-left:2px;
+}
+#wb10 .active-chip button:hover{color:var(--foreground)}
+#wb10 .search{
+  margin-left:auto;position:relative;display:flex;align-items:center;
+  width:210px;height:30px;padding:0 9px;gap:6px;
+  border-radius:calc(var(--radius) - 2px);border:1px solid var(--border);
+  background:var(--background);color:var(--muted-foreground);
+  transition:border-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .search:focus-within{border-color:var(--ring)}
+#wb10 .search input{
+  border:0;outline:0;background:transparent;width:100%;font-size:12.5px;color:var(--foreground);
+}
+#wb10 .search input::placeholder{color:var(--muted-foreground)}
+
+/* ===== 主列表（会话列表 / 调度队列统一节奏） ===== */
+#wb10 .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+#wb10 .list__head{
+  display:grid;grid-template-columns:56px minmax(0,1fr) 98px 72px;gap:12px;
+  padding:4px 10px 6px;font-size:11px;color:var(--muted-foreground);
+}
+#wb10 .list__head span:nth-child(3),#wb10 .list__head span:nth-child(4){text-align:right}
+#wb10 .row{
+  width:100%;display:grid;grid-template-columns:56px minmax(0,1fr) 98px 72px;gap:12px;
+  align-items:center;text-align:left;padding:9px 10px;border-radius:calc(var(--radius) - 2px);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .row:hover{background:var(--muted)}
+#wb10 .row.is-selected{background:color-mix(in oklab,var(--foreground) 6%,transparent)}
+#wb10 .row__time{font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+#wb10 .row__main{display:flex;align-items:flex-start;gap:9px;min-width:0}
+#wb10 .row__text{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+#wb10 .row__title-line{display:flex;align-items:center;gap:6px;min-width:0}
+#wb10 .row__title{
+  font-size:13px;font-weight:500;color:var(--foreground);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#wb10 .row__pin{
+  font-size:10.5px;color:var(--muted-foreground);padding:0 5px;border-radius:4px;
+  background:var(--muted);flex:none;line-height:1.5;
+}
+#wb10 .row__sub{
+  font-size:11.5px;color:var(--muted-foreground);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#wb10 .row__usage{text-align:right;font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+#wb10 .row__state{text-align:right;font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+#wb10 .row__state--err{color:var(--destructive)}
+#wb10 .row__state--warn{color:var(--quickforge-warn-strong)}
+#wb10 .dot{
+  width:7px;height:7px;border-radius:50%;flex:none;margin-top:6px;
+  background:var(--muted-foreground);opacity:.45;
+}
+#wb10 .dot--ok{background:var(--success);opacity:1}
+#wb10 .dot--err{background:var(--destructive);opacity:1}
+#wb10 .dot--warn{background:var(--quickforge-warn-strong);opacity:1}
+#wb10 .dot--next{background:var(--foreground);opacity:1}
+#wb10 .dot--inline{margin-top:0}
+
+/* ===== 签名视觉 ③：运行中流光（自左向右 200% → -200%，不透明底色兜底） ===== */
+#wb10 .running{
+  display:inline-block;font-size:12px;font-weight:500;white-space:nowrap;
+  background-color:var(--success);
+  background-image:linear-gradient(90deg,var(--success) 0%,var(--success) 35%,color-mix(in oklab,var(--background) 65%,var(--success)) 50%,var(--success) 65%,var(--success) 100%);
+  background-size:200% 100%;
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  animation:wb10-shimmer 2.1s ease-in-out infinite;
+}
+#wb10 .row .running{justify-self:end}
+@keyframes wb10-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* ===== 右栏卡片 ===== */
+#wb10 .stack{display:flex;flex-direction:column;gap:2px}
+#wb10 .itemrow{
+  width:100%;display:flex;align-items:center;gap:8px;padding:7px 8px;margin:0 -8px;
+  width:calc(100% + 16px);border-radius:calc(var(--radius) - 2px);text-align:left;
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .itemrow:hover{background:var(--muted)}
+#wb10 .itemrow.is-active{background:color-mix(in oklab,var(--foreground) 7%,transparent)}
+#wb10 .itemrow__name{
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12.5px;color:var(--foreground);
+}
+#wb10 .itemrow__sub{
+  font-size:11.5px;color:var(--muted-foreground);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#wb10 .itemrow__kind{
+  font-size:11px;color:var(--muted-foreground);padding:1px 6px;border-radius:4px;
+  background:var(--muted);flex:none;
+}
+#wb10 .itemrow__right{margin-left:auto;font-size:12px;color:var(--muted-foreground);white-space:nowrap;flex:none}
+#wb10 .itemrow__action{
+  opacity:0;padding:2px 7px;border-radius:5px;font-size:11.5px;color:var(--muted-foreground);
+  border:1px solid var(--border);background:var(--background);flex:none;
+  transition:opacity var(--quickforge-dur-fast) var(--quickforge-ease-out),color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .itemrow:hover .itemrow__action,#wb10 .itemrow:focus-within .itemrow__action{opacity:1}
+#wb10 .itemrow__action:hover{color:var(--foreground)}
+
+/* 今日统计 + 极轻项目占比条 */
+#wb10 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#wb10 .stat{
+  padding:8px 10px;border-radius:calc(var(--radius) - 2px);
+  background:var(--panel-inset);
+}
+#wb10 .stat b{display:block;font:600 18px/1.2 var(--font-mono);color:var(--foreground)}
+#wb10 .stat span{display:block;margin-top:2px;font-size:11.5px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#wb10 .mix{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+#wb10 .mix__bar{display:flex;height:4px;border-radius:999px;overflow:hidden;gap:2px;background:var(--border)}
+#wb10 .mix__seg{height:100%;border-radius:999px}
+#wb10 .mix__legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--muted-foreground)}
+#wb10 .mix__legend span{display:inline-flex;align-items:center;gap:5px}
+#wb10 .mix__legend i{width:6px;height:6px;border-radius:50%;display:inline-block}
+
+/* 活跃项目行（双行紧凑） */
+#wb10 .projrow{
+  width:calc(100% + 16px);margin:0 -8px;padding:7px 8px;
+  display:flex;align-items:center;gap:10px;text-align:left;
+  border-radius:calc(var(--radius) - 2px);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .projrow:hover{background:var(--muted)}
+#wb10 .projrow.is-active{background:color-mix(in oklab,var(--foreground) 7%,transparent)}
+#wb10 .projrow__mark{
+  width:26px;height:26px;border-radius:6px;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--panel-inset);border:1px solid var(--line);
+  font:600 11.5px/1 var(--font-mono);color:var(--foreground);
+}
+#wb10 .projrow__info{min-width:0;flex:1;display:flex;flex-direction:column}
+#wb10 .projrow__name{font-size:12.5px;font-weight:500;color:var(--foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wb10 .projrow__path{font-size:11px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wb10 .projrow__count{font-size:11.5px;color:var(--muted-foreground);white-space:nowrap;flex:none}
+
+/* 紧凑空行与轻量自动化引导 */
+#wb10 .calm-line{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:12.5px;color:var(--muted-foreground);
+}
+#wb10 .empty{margin:0;padding:12px 4px;font-size:12.5px;color:var(--muted-foreground);text-align:center}
+#wb10 .auto-nudge{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 14px;border-radius:var(--radius);
+  border:1px solid var(--line);background:transparent;
+}
+#wb10 .auto-nudge__copy{min-width:0;display:flex;flex-direction:column;gap:1px}
+#wb10 .auto-nudge__copy b{font-size:12px;font-weight:500;color:var(--foreground)}
+#wb10 .auto-nudge__copy span{font-size:11.5px;color:var(--muted-foreground)}
+#wb10 .auto-nudge__acts{display:flex;gap:6px;flex:none}
+#wb10 .mini-btn{
+  height:26px;padding:0 9px;border-radius:6px;font-size:11.5px;
+  border:1px solid var(--border);background:var(--background);color:var(--foreground);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .mini-btn:hover{background:var(--muted)}
+
+/* ===== 详情抽屉 ===== */
+#wb10 .scrim{
+  position:fixed;inset:0;z-index:30;background:rgb(0 0 0 / .24);
+  opacity:0;pointer-events:none;transition:opacity var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+#wb10 .scrim.is-open{opacity:1;pointer-events:auto}
+#wb10 .drawer{
+  position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(400px,92vw);
+  background:var(--background);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;
+  transform:translateX(100%);transition:transform var(--quickforge-dur-slow) var(--quickforge-ease-out);
+  box-shadow:-12px 0 32px -24px rgb(0 0 0 / .35);
+}
+#wb10 .drawer.is-open{transform:none}
+#wb10 .drawer__head{
+  display:flex;align-items:flex-start;gap:12px;padding:16px 18px 14px;
+  border-bottom:1px solid var(--line);
+}
+#wb10 .drawer__head h3{margin:0;font-size:14.5px;font-weight:600;line-height:1.35}
+#wb10 .drawer__head p{margin:3px 0 0;font-size:12px;color:var(--muted-foreground)}
+#wb10 .drawer__body{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+#wb10 .dl{display:grid;grid-template-columns:82px minmax(0,1fr);gap:8px 12px;margin:0;font-size:12.5px}
+#wb10 .dl dt{color:var(--muted-foreground)}
+#wb10 .dl dd{margin:0;color:var(--foreground);word-break:break-word}
+#wb10 .quote{
+  margin:0;padding:10px 12px;border-radius:calc(var(--radius) - 2px);
+  background:var(--panel);border:1px solid var(--line);
+  font-size:12.5px;line-height:1.6;color:var(--foreground);
+}
+#wb10 .sect h4{margin:0 0 6px;font-size:11.5px;font-weight:600;color:var(--muted-foreground)}
+#wb10 .drawer__acts{
+  display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;
+  border-top:1px solid var(--line);
+}
+#wb10 .btn{
+  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;
+  border-radius:calc(var(--radius) - 2px);border:1px solid var(--border);
+  font-size:12.5px;background:var(--background);color:var(--foreground);
+  transition:background var(--quickforge-dur-fast) var(--quickforge-ease-out),transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+#wb10 .btn:hover{background:var(--muted)}
+#wb10 .btn:active{transform:scale(0.97)}
+#wb10 .btn--primary{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+#wb10 .btn--primary:hover{background:var(--foreground);opacity:.9}
+
+/* ===== 待机态 ===== */
+#wb10 .standby-hint{
+  display:none;position:fixed;left:0;right:0;bottom:16px;z-index:20;margin:0;
+  text-align:center;font-size:12px;color:var(--muted-foreground);pointer-events:none;
+}
+#wb10.is-standby{overflow:hidden}
+#wb10.is-standby .docbar,
+#wb10.is-standby .top__right,
+#wb10.is-standby .filterbar,
+#wb10.is-standby .hero__acts,
+#wb10.is-standby .notice__acts,
+#wb10.is-standby .auto-nudge{visibility:hidden}
+#wb10.is-standby .runway{height:14px;animation:wb10-breathe 3.2s ease-in-out infinite}
+#wb10.is-standby .runway i{opacity:.9;animation-duration:2.8s}
+#wb10.is-standby .body{animation:wb10-drift 64s ease-in-out infinite}
+#wb10.is-standby .standby-hint{display:block}
+@keyframes wb10-breathe{0%,100%{opacity:.65}50%{opacity:1}}
+@keyframes wb10-drift{
+  0%,100%{translate:-.8% -.6%}
+  25%{translate:.8% -.6%}
+  50%{translate:.8% .6%}
+  75%{translate:-.8% .6%}
+}
+
+/* ===== Toast ===== */
+#wb10 .toast{
+  position:fixed;right:20px;bottom:20px;z-index:50;
+  padding:9px 13px;border-radius:var(--radius);font-size:12px;
+  background:var(--popover);border:1px solid var(--border);color:var(--foreground);
+  box-shadow:0 10px 26px -18px rgb(15 23 42 / .48);
+  opacity:0;transform:translateY(4px);pointer-events:none;
+  transition:opacity var(--quickforge-dur-base) var(--quickforge-ease-out),transform var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+#wb10 .toast.is-show{opacity:1;transform:none}
+
+/* ===== 响应式 ===== */
+@media(max-width:920px){
+  #wb10 .body{grid-template-columns:1fr;gap:12px;padding:12px 16px 20px}
+  #wb10 .col-main,#wb10 .side{grid-column:1}
+  #wb10 .hero{flex-wrap:wrap;gap:14px}
+  #wb10 .hero__acts{flex-direction:row;width:100%}
+  #wb10 .search{width:160px}
+}
+@media(max-width:560px){
+  #wb10 .top__date{display:none}
+  #wb10 .list__head,#wb10 .row{grid-template-columns:48px minmax(0,1fr) 68px}
+  #wb10 .list__head span:nth-child(3),#wb10 .row__usage{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  #wb10 *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+  #wb10 .running{-webkit-text-fill-color:initial;color:var(--success)}
+  #wb10.is-standby .body{animation:none;translate:none}
+}
+</style>
+</head>
+<body>
+<div id="wb10" class="is-calm">
+
+  <!-- 设计稿演示控制条（不属于产品界面） -->
+  <div class="docbar">
+    <b>工作台 v10 设计稿</b>
+    <span>自适应：无 bot 以会话与项目为主，有 bot 自动补全调度视图</span>
+    <div class="docbar__scenarios" role="group" aria-label="切换数据场景">
+      <button type="button" class="is-on" data-scene="solo">无 bot · 日常工作</button>
+      <button type="button" data-scene="solo-busy">无 bot · 正在运行</button>
+      <button type="button" data-scene="full">有 bot · 完整调度</button>
+      <button type="button" data-scene="fresh">全新空白</button>
+    </div>
+    <div class="docbar__right">
+      <button type="button" class="docbtn" data-doc="theme">深浅主题</button>
+      <button type="button" class="docbtn" data-doc="standby">待机态</button>
+    </div>
+  </div>
+
+  <!-- 顶栏 + 翻页钟 -->
+  <header class="top">
+    <div class="top__title">
+      <b>工作台</b>
+      <span id="wb10-subtitle">最近工作与今日概览</span>
+    </div>
+    <div class="flapclock" aria-label="当前时间">
+      <div class="flap" id="flap-h1"><span>1</span></div>
+      <div class="flap" id="flap-h2"><span>4</span></div>
+      <div class="flap flap--colon"><span>:</span></div>
+      <div class="flap" id="flap-m1"><span>3</span></div>
+      <div class="flap" id="flap-m2"><span>2</span></div>
+    </div>
+    <span class="top__seconds mono" id="wb10-sec">08</span>
+    <span class="top__date" id="wb10-date">12 月 10 日 · 周四</span>
+    <div class="top__right">
+      <button type="button" class="textbtn textbtn--primary" id="btn-new-chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>新建会话</span>
+      </button>
+      <button type="button" class="textbtn" id="btn-refresh">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span>刷新</span>
+      </button>
+      <button type="button" class="iconbtn" aria-label="关闭工作台" id="btn-close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 跑道灯带 -->
+  <div class="runway" aria-hidden="true"><i></i></div>
+
+  <!-- 主体 -->
+  <main class="body">
+    <div class="notices" id="wb10-notices" hidden></div>
+
+    <!-- 左栏：主工作区 -->
+    <section class="col-main">
+      <div class="card">
+        <div class="card__head">
+          <h2 id="main-card-title">最近工作</h2>
+          <span class="hint" id="main-card-hint">按最后活跃排序，点击可预览或继续</span>
+          <div class="seg right" id="main-mode-switch" hidden>
+            <button type="button" data-view="schedule">调度队列 <small id="cnt-schedule">0</small></button>
+            <button type="button" data-view="sessions">最近会话 <small id="cnt-sessions">0</small></button>
+          </div>
+          <span class="mono muted right" id="main-count-label"></span>
+        </div>
+
+        <!-- 焦点区块 -->
+        <div id="wb10-hero"></div>
+
+        <!-- 时间轴：无 bot 为今日节奏轴，调度视图为未来 6 小时 -->
+        <div class="timeline-wrap" id="wb10-timeline-wrap" style="margin-top:16px"></div>
+
+        <!-- 筛选与搜索 -->
+        <div class="filterbar" id="wb10-filterbar" style="margin-top:14px"></div>
+
+        <!-- 列表 -->
+        <ul class="list" id="wb10-list" style="margin-top:10px"></ul>
+      </div>
+    </section>
+
+    <!-- 右栏：概览与工作区 -->
+    <aside class="side">
+      <section class="card" id="card-now"></section>
+      <section class="card" id="card-today"></section>
+      <section class="card" id="card-projects"></section>
+      <section class="card" id="card-fleet" hidden></section>
+      <section class="card" id="card-arrivals"></section>
+      <div id="card-auto-nudge"></div>
+    </aside>
+  </main>
+
+  <p class="standby-hint">移动鼠标或按任意键退出待机 · 无操作 10 分钟自动进入</p>
+
+  <!-- 详情抽屉 -->
+  <div class="scrim" id="wb10-scrim"></div>
+  <aside class="drawer" id="wb10-drawer" aria-label="详情" aria-hidden="true">
+    <div class="drawer__head">
+      <div style="min-width:0;flex:1">
+        <h3 id="drawer-title">—</h3>
+        <p id="drawer-sub">—</p>
+      </div>
+      <button type="button" class="iconbtn" id="drawer-close" aria-label="关闭抽屉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="drawer__body" id="drawer-body"></div>
+    <div class="drawer__acts" id="drawer-acts"></div>
+  </aside>
+
+  <div class="toast" id="wb10-toast" role="status"></div>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById('wb10');
+
+  /* ===== 模拟数据：全部严格对齐 QuickForge 真实数据结构 ===== */
+  const PROJECTS = [
+    { id: 'proj-qf', name: 'quickforge', mark: 'QF', path: 'D:\\quickforge', todaySessions: 5, totalTokens: 780000, lastOpened: '刚刚' },
+    { id: 'proj-docs', name: 'docs-site', mark: 'DS', path: 'D:\\repos\\docs-site', todaySessions: 2, totalTokens: 245000, lastOpened: '2 小时前' },
+    { id: 'proj-api', name: 'billing-api', mark: 'BA', path: 'D:\\repos\\billing-api', todaySessions: 1, totalTokens: 118000, lastOpened: '昨天' },
+    { id: 'proj-notes', name: 'personal-notes', mark: 'PN', path: 'D:\\notes', todaySessions: 0, totalTokens: 0, lastOpened: '3 天前' },
+  ];
+
+  const SESSIONS_BASE = [
+    {
+      id: 'sess-1', title: '重新设计工作台无 bot 场景', projectId: 'proj-qf', projectName: 'quickforge',
+      preview: '已完成自适应骨架设计，无 bot 时以最近会话与活跃项目为主视图，保留翻页钟与跑道灯带。',
+      timeLabel: '14:28', hourPct: 86, isToday: true, pinned: true, status: 'idle',
+      messages: 34, tokens: 186000, inputTokens: 142000, outputTokens: 44000,
+      model: 'claude-sonnet-4', thinking: 'medium', finishedAt: '14:28',
+    },
+    {
+      id: 'sess-2', title: '排查设置页防抖卸载未落盘问题', projectId: 'proj-qf', projectName: 'quickforge',
+      preview: '在卸载 cleanup 中先 flush 待写草稿，并补充了 harness cleanup 收集用例，单测全部变绿。',
+      timeLabel: '13:15', hourPct: 68, isToday: true, pinned: true, status: 'idle',
+      messages: 28, tokens: 242000, inputTokens: 190000, outputTokens: 52000,
+      model: 'claude-sonnet-4', thinking: 'high', finishedAt: '13:15',
+    },
+    {
+      id: 'sess-3', title: '更新架构文档里的路由说明', projectId: 'proj-docs', projectName: 'docs-site',
+      preview: '同步补充了 sessions-metadata 索引排序规则，修正了置顶条目跨页截断的说明。',
+      timeLabel: '11:40', hourPct: 45, isToday: true, pinned: false, status: 'idle',
+      messages: 16, tokens: 134000, inputTokens: 108000, outputTokens: 26000,
+      model: 'gpt-5', thinking: 'low', finishedAt: '11:40',
+    },
+    {
+      id: 'sess-4', title: '修复对账脚本时区偏移导致的零点统计偏差', projectId: 'proj-api', projectName: 'billing-api',
+      preview: '改为本地零点转 UTC ISO 查询，并在跨午夜边界补充了 4 组回归用例。',
+      timeLabel: '10:05', hourPct: 22, isToday: true, pinned: false, status: 'idle',
+      messages: 22, tokens: 118000, inputTokens: 92000, outputTokens: 26000,
+      model: 'claude-sonnet-4', thinking: 'medium', finishedAt: '10:05',
+    },
+    {
+      id: 'sess-5', title: '梳理前端 CSS 架构模块边界', projectId: 'proj-qf', projectName: 'quickforge',
+      preview: '整理了 foundation / chat / settings 的级联顺序，并核对了 css-architecture.test.ts。',
+      timeLabel: '09:18', hourPct: 10, isToday: true, pinned: false, status: 'idle',
+      messages: 19, tokens: 168000, inputTokens: 131000, outputTokens: 37000,
+      model: 'claude-sonnet-4', thinking: 'medium', finishedAt: '09:18',
+    },
+    {
+      id: 'sess-6', title: '整理本周发布说明与变更日志', projectId: 'proj-docs', projectName: 'docs-site',
+      preview: '按用户视角合并了 11 条提交记录，去掉了内部重构细节，输出中英两版草稿。',
+      timeLabel: '昨天', hourPct: null, isToday: false, pinned: false, status: 'idle',
+      messages: 14, tokens: 111000, inputTokens: 88000, outputTokens: 23000,
+      model: 'gpt-5', thinking: 'off', finishedAt: null,
+    },
+    {
+      id: 'sess-7', title: '全局会话：比较几种本地向量检索方案', projectId: null, projectName: '全局对话',
+      preview: '对比了 SQLite FTS5、sqlite-vec 与轻量内存索引在 5 万条笔记规模下的冷启动耗时。',
+      timeLabel: '12/08', hourPct: null, isToday: false, pinned: false, status: 'idle',
+      messages: 12, tokens: 84000, inputTokens: 66000, outputTokens: 18000,
+      model: 'claude-sonnet-4', thinking: 'medium', finishedAt: null,
+    },
+  ];
+
+  const SCHEDULE_FULL = [
+    {
+      id: 'sch-1', kind: 'task', name: '发布巡检', sub: '定时任务 · 每天 · quickforge',
+      timeLabel: '14:51', eta: '00:18:42', progress: 0.68, timelinePct: 8, isNext: true,
+      status: 'waiting', statusText: '待唤醒', rule: '每天 14:50', lastRun: '昨天 14:50 · 成功',
+      note: '检查了 12 个端点与打包产物校验和，全部正常。',
+    },
+    {
+      id: 'sch-2', kind: 'bot', name: '主助手', sub: '心跳 · 每 30 分钟 · quickforge',
+      timeLabel: '15:08', eta: '00:35:10', progress: 0.32, timelinePct: 16, isNext: false,
+      status: 'waiting', statusText: '待唤醒', rule: '每 30 分钟', lastRun: '今天 14:38 · 空闲跳过',
+      note: '巡检收件箱与待办队列，无新增阻塞项。',
+    },
+    {
+      id: 'sch-3', kind: 'bot', name: '文档助手', sub: '心跳 · 每 2 小时 · docs-site',
+      timeLabel: '—', eta: '已 3 分', progress: null, timelinePct: 2, isNext: false,
+      status: 'running', statusText: '运行中', rule: '每 2 小时', lastRun: '正在执行',
+      note: '正在核对 docs/wiki 行号与接口签名变更。',
+    },
+    {
+      id: 'sch-4', kind: 'task', name: '依赖安全审计', sub: '定时任务 · 每周五 · quickforge',
+      timeLabel: '18:00', eta: '03:27:12', progress: 0.14, timelinePct: 58, isNext: false,
+      status: 'waiting', statusText: '待唤醒', rule: '每周五 18:00', lastRun: '上周五 · 成功',
+      note: '运行 npm audit 并汇总高危依赖升级建议。',
+    },
+  ];
+
+  const BOTS_FULL = [
+    { id: 'sch-2', name: '主助手', tone: 'ok', state: '下次 15:08' },
+    { id: 'sch-3', name: '文档助手', tone: 'running', state: '运行中' },
+    { id: 'bot-err', name: '构建观察员', tone: 'err', state: '心跳失败' },
+  ];
+
+  /* ===== 状态 ===== */
+  const state = {
+    scene: 'solo',         // 'solo' | 'solo-busy' | 'full' | 'fresh'
+    mainView: 'sessions',  // 'sessions' | 'schedule'
+    sessionFilter: 'all',  // 'all' | 'pinned' | 'today' | 'running'
+    scheduleFilter: 'all', // 'all' | 'bot' | 'task'
+    projectFilter: null,
+    query: '',
+    dismissedNotice: false,
+    selectedId: null,
+  };
+
+  function fmtTokens(n) {
+    if (!n) return '0';
+    if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+    if (n >= 1000) return Math.round(n / 1000) + 'K';
+    return String(n);
+  }
+
+  function showToast(text) {
+    const el = document.getElementById('wb10-toast');
+    el.textContent = text;
+    el.classList.add('is-show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('is-show'), 2600);
+  }
+
+  function getSceneData() {
+    if (state.scene === 'fresh') {
+      return {
+        hasBots: false, hasTasks: false,
+        sessions: [],
+        projects: [PROJECTS[0]],
+        schedules: [],
+        bots: [],
+        notices: [],
+        today: { sessions: 0, tokens: 0, activeProjects: 0, taskRuns: null, taskSuccess: null },
+        arrivals: [],
+      };
+    }
+    const sessions = SESSIONS_BASE.map((s) => ({ ...s }));
+    if (state.scene === 'solo-busy') {
+      sessions.unshift({
+        id: 'sess-live', title: '生成全量回归测试并核对变更影响面', projectId: 'proj-qf', projectName: 'quickforge',
+        preview: '正在运行前端工作台测试集并校验无 bot 降级逻辑…',
+        timeLabel: '运行中', hourPct: 98, isToday: true, pinned: false, status: 'running',
+        runningSince: '12 分', messages: 18, tokens: 154000, inputTokens: 121000, outputTokens: 33000,
+        model: 'claude-sonnet-4', thinking: 'high', finishedAt: null,
+      });
+      sessions[4] = {
+        ...sessions[4], status: 'error',
+        preview: '执行命令时远程接口超时中断，点击可直接回到会话重试。',
+      };
+    }
+    const isFull = state.scene === 'full';
+    const notices = [];
+    if (state.scene === 'solo-busy') {
+      notices.push({
+        kind: 'error', title: '会话异常中断',
+        msg: '「修复对账脚本时区偏移导致的零点统计偏差」执行时超时退出',
+        targetId: 'sess-4', targetKind: 'session', actionLabel: '打开排查',
+      });
+    } else if (isFull) {
+      notices.push({
+        kind: 'error', title: '构建观察员 · 心跳失败',
+        msg: '上次唤醒返回 502 Bad Gateway，已连续失败 2 次',
+        targetId: 'sch-2', targetKind: 'schedule', actionLabel: '催醒重试',
+      });
+    }
+    const totalTokensToday = sessions.filter((s) => s.isToday).reduce((sum, s) => sum + s.tokens, 0);
+    const activeProjSet = new Set(sessions.filter((s) => s.isToday && s.projectId).map((s) => s.projectId));
+    return {
+      hasBots: isFull,
+      hasTasks: isFull,
+      sessions,
+      projects: PROJECTS,
+      schedules: isFull ? SCHEDULE_FULL : [],
+      bots: isFull ? BOTS_FULL : [],
+      notices,
+      today: {
+        sessions: sessions.filter((s) => s.isToday).length,
+        tokens: totalTokensToday,
+        activeProjects: activeProjSet.size,
+        taskRuns: isFull ? 26 : null,
+        taskSuccess: isFull ? 25 : null,
+      },
+      arrivals: sessions.filter((s) => s.isToday && s.finishedAt).slice(0, 4).map((s) => ({
+        id: s.id, name: s.title, at: s.finishedAt, ok: s.status !== 'error',
+      })),
+    };
+  }
+
+  /* ===== 渲染各区域 ===== */
+  function renderAll() {
+    const data = getSceneData();
+    const runningSessions = data.sessions.filter((s) => s.status === 'running');
+    const runningSchedules = data.schedules.filter((s) => s.status === 'running');
+    const totalRunning = runningSessions.length + runningSchedules.length;
+
+    root.classList.toggle('is-calm', totalRunning === 0);
+
+    document.getElementById('wb10-subtitle').textContent = data.hasBots
+      ? '调度队列、运行态与最近会话'
+      : '最近工作、活跃项目与今日概览';
+
+    /* 提醒条 */
+    const noticesEl = document.getElementById('wb10-notices');
+    const visibleNotices = state.dismissedNotice ? [] : data.notices;
+    noticesEl.hidden = visibleNotices.length === 0;
+    noticesEl.innerHTML = visibleNotices.map((n, idx) => `
+      <div class="notice ${n.kind === 'warn' ? 'notice--warn' : ''}">
+        <b>${n.title}</b>
+        <span class="notice__msg">${n.msg}</span>
+        <span class="notice__acts">
+          <button type="button" data-notice-act="${idx}">${n.actionLabel}</button>
+          <button type="button" data-notice-dismiss="1">忽略</button>
+        </span>
+      </div>
+    `).join('');
+    noticesEl.querySelectorAll('[data-notice-dismiss]').forEach((b) => {
+      b.onclick = () => { state.dismissedNotice = true; renderAll(); };
+    });
+    noticesEl.querySelectorAll('[data-notice-act]').forEach((b) => {
+      b.onclick = () => {
+        const n = visibleNotices[Number(b.dataset.noticeAct)];
+        if (n.targetKind === 'session') {
+          const s = data.sessions.find((x) => x.id === n.targetId);
+          if (s) openSessionDrawer(s);
+        } else {
+          showToast('已发送催醒指令：构建观察员');
+        }
+      };
+    });
+
+    /* 主卡片头与视图切换 */
+    const modeSwitch = document.getElementById('main-mode-switch');
+    const countLabel = document.getElementById('main-count-label');
+    const showSwitch = data.hasBots || data.hasTasks;
+    modeSwitch.hidden = !showSwitch;
+    countLabel.hidden = showSwitch;
+    if (!showSwitch) state.mainView = 'sessions';
+
+    if (showSwitch) {
+      document.getElementById('cnt-schedule').textContent = String(data.schedules.length);
+      document.getElementById('cnt-sessions').textContent = String(data.sessions.length);
+      modeSwitch.querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('is-on', b.dataset.view === state.mainView);
+        b.onclick = () => { state.mainView = b.dataset.view; state.projectFilter = null; renderAll(); };
+      });
+    } else {
+      countLabel.textContent = data.sessions.length ? `${data.sessions.length} 条会话` : '0 条';
+    }
+
+    if (state.mainView === 'schedule') {
+      document.getElementById('main-card-title').textContent = '接下来';
+      document.getElementById('main-card-hint').textContent = 'bot 心跳与定时任务按唤醒时间排序';
+      renderScheduleMain(data);
+    } else {
+      document.getElementById('main-card-title').textContent = '最近工作';
+      document.getElementById('main-card-hint').textContent = '按最后活跃排序，无需配置 bot 即可直接使用';
+      renderSessionsMain(data);
+    }
+
+    renderRightColumn(data, runningSessions, runningSchedules);
+  }
+
+  /* ===== 左栏：无 bot / 最近会话主视图 ===== */
+  function renderSessionsMain(data) {
+    const heroEl = document.getElementById('wb10-hero');
+    const tlWrap = document.getElementById('wb10-timeline-wrap');
+    const filterEl = document.getElementById('wb10-filterbar');
+    const listEl = document.getElementById('wb10-list');
+
+    const live = data.sessions.find((s) => s.status === 'running');
+    const focus = live || data.sessions[0] || null;
+
+    if (!focus) {
+      heroEl.innerHTML = `
+        <div class="hero hero--empty">
+          <div class="hero__badge"><b>0</b><span>今日</span></div>
+          <div class="hero__what">
+            <span class="hero__eyebrow">准备就绪</span>
+            <span class="hero__name">还没有最近会话</span>
+            <span class="hero__preview">从一个项目开始对话，工作台会自动沉淀今天的进度、活跃项目与消耗概览。</span>
+          </div>
+          <div class="hero__acts">
+            <button type="button" class="herobtn herobtn--primary" id="hero-start">新建会话</button>
+            <button type="button" class="herobtn" id="hero-open-proj">选择项目</button>
+          </div>
+        </div>
+      `;
+      heroEl.querySelector('#hero-start').onclick = () => showToast('已打开新会话');
+      heroEl.querySelector('#hero-open-proj').onclick = () => showToast('已打开项目选择器');
+      tlWrap.innerHTML = '';
+      filterEl.innerHTML = '';
+      listEl.innerHTML = '<li class="empty">开始第一段对话后，这里会按活跃时间列出你的工作记录</li>';
+      return;
+    }
+
+    if (live) {
+      heroEl.innerHTML = `
+        <div class="hero">
+          <div class="hero__badge" aria-hidden="true">
+            <svg viewBox="0 0 68 68">
+              <circle class="hero__ring-track" cx="34" cy="34" r="30"/>
+              <circle class="hero__ring-pulse" cx="34" cy="34" r="30"/>
+            </svg>
+            <b>${live.runningSince}</b>
+            <span>运行中</span>
+          </div>
+          <div class="hero__what">
+            <span class="hero__eyebrow"><i class="hero__live-dot"></i>正在进行 · ${live.projectName}</span>
+            <span class="hero__name" title="${live.title}">${live.title}</span>
+            <span class="hero__preview">${live.preview}</span>
+            <div class="hero__meta mono">
+              <span>${live.messages} 条消息</span>
+              <span>${fmtTokens(live.tokens)} tokens</span>
+              <span>${live.model}</span>
+            </div>
+          </div>
+          <div class="hero__acts">
+            <button type="button" class="herobtn herobtn--primary" id="hero-open">进入对话</button>
+            <button type="button" class="herobtn" id="hero-preview">查看详情</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const todayCount = data.sessions.filter((s) => s.isToday).length;
+      heroEl.innerHTML = `
+        <div class="hero">
+          <div class="hero__badge" aria-hidden="true">
+            <b>${focus.timeLabel}</b>
+            <span>上次活跃</span>
+          </div>
+          <div class="hero__what">
+            <span class="hero__eyebrow">继续上次 · ${focus.projectName}${focus.pinned ? ' · 已置顶' : ''}</span>
+            <span class="hero__name" title="${focus.title}">${focus.title}</span>
+            <span class="hero__preview">${focus.preview}</span>
+            <div class="hero__meta mono">
+              <span>${focus.messages} 条消息</span>
+              <span>${fmtTokens(focus.tokens)} tokens</span>
+              <span>今日共 ${todayCount} 个活跃会话</span>
+            </div>
+          </div>
+          <div class="hero__acts">
+            <button type="button" class="herobtn herobtn--primary" id="hero-open">继续对话</button>
+            <button type="button" class="herobtn" id="hero-preview">快速预览</button>
+          </div>
+        </div>
+      `;
+    }
+    heroEl.querySelector('#hero-open').onclick = () => showToast(`进入会话：${focus.title}`);
+    heroEl.querySelector('#hero-preview').onclick = () => openSessionDrawer(focus);
+
+    /* 今日节奏轴（真实今日活跃时间戳） */
+    const todayDots = data.sessions.filter((s) => s.isToday && s.hourPct !== null);
+    const ticks = [
+      { label: '08:00', pct: 0 },
+      { label: '10:00', pct: 28 },
+      { label: '12:00', pct: 57 },
+      { label: '14:00', pct: 86 },
+      { label: '此刻', pct: 100 },
+    ];
+    tlWrap.innerHTML = `
+      <div class="timeline-head">
+        <span>今日活动节奏</span>
+        <span class="mono">${todayDots.length} 次会话活跃 · 点击圆点看详情</span>
+      </div>
+      <div class="timeline" aria-label="今日活动节奏">
+        <div class="timeline__line"></div>
+        <div class="timeline__fill" style="width:100%"></div>
+        ${ticks.map((t) => `<div class="timeline__tick" style="left:${t.pct}%"><span class="mono">${t.label}</span></div>`).join('')}
+        ${todayDots.map((s) => {
+          const cls = s.status === 'running' ? 'is-live' : s.status === 'error' ? 'is-err' : s.id === focus.id ? 'is-focus' : '';
+          return `<button type="button" class="timeline__dot ${cls}" style="left:${s.hourPct}%" data-dot="${s.id}" title="${s.timeLabel} · ${s.title} (${s.projectName})" aria-label="${s.title}"></button>`;
+        }).join('')}
+      </div>
+    `;
+    tlWrap.querySelectorAll('[data-dot]').forEach((btn) => {
+      btn.onclick = () => {
+        const s = data.sessions.find((x) => x.id === btn.dataset.dot);
+        if (s) openSessionDrawer(s);
+      };
+    });
+
+    /* 筛选栏 */
+    const counts = {
+      all: data.sessions.length,
+      pinned: data.sessions.filter((s) => s.pinned).length,
+      today: data.sessions.filter((s) => s.isToday).length,
+      running: data.sessions.filter((s) => s.status === 'running').length,
+    };
+    const activeProj = state.projectFilter ? data.projects.find((p) => p.id === state.projectFilter) : null;
+    filterEl.innerHTML = `
+      <div class="seg" role="group" aria-label="筛选会话">
+        <button type="button" data-f="all" class="${state.sessionFilter === 'all' ? 'is-on' : ''}">全部 <small class="mono">${counts.all}</small></button>
+        <button type="button" data-f="pinned" class="${state.sessionFilter === 'pinned' ? 'is-on' : ''}">置顶 <small class="mono">${counts.pinned}</small></button>
+        <button type="button" data-f="today" class="${state.sessionFilter === 'today' ? 'is-on' : ''}">今日 <small class="mono">${counts.today}</small></button>
+        ${counts.running > 0 ? `<button type="button" data-f="running" class="${state.sessionFilter === 'running' ? 'is-on' : ''}">运行中 <small class="mono">${counts.running}</small></button>` : ''}
+      </div>
+      ${activeProj ? `<span class="active-chip">项目：${activeProj.name}<button type="button" id="clear-proj" aria-label="清除项目筛选">✕</button></span>` : ''}
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="wb10-search" value="${state.query.replace(/"/g, '&quot;')}" placeholder="搜索会话标题或项目" aria-label="搜索">
+      </div>
+    `;
+    filterEl.querySelectorAll('[data-f]').forEach((b) => {
+      b.onclick = () => { state.sessionFilter = b.dataset.f; renderAll(); };
+    });
+    const clearProj = filterEl.querySelector('#clear-proj');
+    if (clearProj) clearProj.onclick = () => { state.projectFilter = null; renderAll(); };
+    const searchInput = filterEl.querySelector('#wb10-search');
+    searchInput.oninput = (e) => {
+      state.query = e.target.value;
+      renderSessionRows(data, listEl);
+    };
+
+    renderSessionRows(data, listEl);
+  }
+
+  function renderSessionRows(data, listEl) {
+    const q = state.query.trim().toLowerCase();
+    const filtered = data.sessions.filter((s) => {
+      if (state.sessionFilter === 'pinned' && !s.pinned) return false;
+      if (state.sessionFilter === 'today' && !s.isToday) return false;
+      if (state.sessionFilter === 'running' && s.status !== 'running') return false;
+      if (state.projectFilter && s.projectId !== state.projectFilter) return false;
+      if (q && !(s.title + ' ' + s.projectName + ' ' + s.preview).toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    listEl.innerHTML = `
+      <li class="list__head" aria-hidden="true">
+        <span>时间</span><span>会话与项目</span><span>消息 / 用量</span><span>状态</span>
+      </li>
+      ${filtered.length === 0
+        ? '<li class="empty">没有匹配的会话</li>'
+        : filtered.map((s) => {
+          const dotCls = s.status === 'running' ? 'dot--ok' : s.status === 'error' ? 'dot--err' : s.pinned ? 'dot--next' : '';
+          const stateHtml = s.status === 'running'
+            ? '<span class="running">运行中</span>'
+            : s.status === 'error'
+              ? '<span class="row__state row__state--err">已中断</span>'
+              : '<span class="row__state">已完成</span>';
+          return `
+            <li>
+              <button type="button" class="row ${state.selectedId === s.id ? 'is-selected' : ''}" data-sid="${s.id}">
+                <span class="row__time mono">${s.timeLabel}</span>
+                <span class="row__main">
+                  <i class="dot ${dotCls}" aria-hidden="true"></i>
+                  <span class="row__text">
+                    <span class="row__title-line">
+                      <span class="row__title">${s.title}</span>
+                      ${s.pinned ? '<span class="row__pin">置顶</span>' : ''}
+                    </span>
+                    <span class="row__sub">${s.projectName} · ${s.preview}</span>
+                  </span>
+                </span>
+                <span class="row__usage mono">${s.messages} 条 · ${fmtTokens(s.tokens)}</span>
+                ${stateHtml}
+              </button>
+            </li>
+          `;
+        }).join('')}
+    `;
+    listEl.querySelectorAll('[data-sid]').forEach((b) => {
+      b.onclick = () => {
+        const s = data.sessions.find((x) => x.id === b.dataset.sid);
+        if (s) openSessionDrawer(s);
+      };
+    });
+  }
+
+  /* ===== 左栏：有 bot 时的调度队列主视图（完整延续 v9） ===== */
+  function renderScheduleMain(data) {
+    const heroEl = document.getElementById('wb10-hero');
+    const tlWrap = document.getElementById('wb10-timeline-wrap');
+    const filterEl = document.getElementById('wb10-filterbar');
+    const listEl = document.getElementById('wb10-list');
+
+    const next = data.schedules.find((x) => x.isNext) || data.schedules[0];
+    const r = 30;
+    const c = 2 * Math.PI * r;
+    const offset = next && next.progress !== null ? (c * (1 - next.progress)).toFixed(1) : c.toFixed(1);
+
+    heroEl.innerHTML = next ? `
+      <div class="hero">
+        <div class="hero__badge" aria-hidden="true">
+          <svg viewBox="0 0 68 68">
+            <circle class="hero__ring-track" cx="34" cy="34" r="${r}"/>
+            <circle class="hero__ring-arc" cx="34" cy="34" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset}"/>
+          </svg>
+          <b>${Math.round(next.progress * 100)}%</b>
+          <span>本周期</span>
+        </div>
+        <div class="hero__what">
+          <span class="hero__eyebrow">下一件 · ${next.kind === 'bot' ? 'bot 心跳' : '定时任务'}</span>
+          <span class="hero__name">${next.name}</span>
+          <span class="hero__preview">${next.sub} · 预定 ${next.timeLabel}</span>
+        </div>
+        <div class="hero__metric">
+          <b class="mono">${next.eta}</b>
+          <span>距下次唤醒</span>
+        </div>
+        <div class="hero__acts">
+          <button type="button" class="herobtn herobtn--primary" id="sch-detail">查看详情</button>
+          <button type="button" class="herobtn" id="sch-now">立即运行</button>
+        </div>
+      </div>
+    ` : '';
+    if (next) {
+      heroEl.querySelector('#sch-detail').onclick = () => openScheduleDrawer(next);
+      heroEl.querySelector('#sch-now').onclick = () => showToast(`已触发立即运行：${next.name}`);
+    }
+
+    const ticks = ['现在', '15:30', '16:30', '17:30', '18:30', '19:30'];
+    tlWrap.innerHTML = `
+      <div class="timeline-head">
+        <span>未来 6 小时调度轴</span>
+        <span class="mono">${data.schedules.length} 个计划</span>
+      </div>
+      <div class="timeline" aria-label="未来六小时调度轴">
+        <div class="timeline__line"></div>
+        ${ticks.map((label, i) => `<div class="timeline__tick" style="left:${i * 20}%"><span class="mono">${label}</span></div>`).join('')}
+        ${data.schedules.map((s) => {
+          const cls = s.status === 'running' ? 'is-live' : s.isNext ? 'is-next' : '';
+          return `<button type="button" class="timeline__dot ${cls}" style="left:${s.timelinePct}%" data-sch-dot="${s.id}" title="${s.name} · ${s.timeLabel}"></button>`;
+        }).join('')}
+      </div>
+    `;
+    tlWrap.querySelectorAll('[data-sch-dot]').forEach((b) => {
+      b.onclick = () => {
+        const s = data.schedules.find((x) => x.id === b.dataset.schDot);
+        if (s) openScheduleDrawer(s);
+      };
+    });
+
+    const botCnt = data.schedules.filter((x) => x.kind === 'bot').length;
+    const taskCnt = data.schedules.filter((x) => x.kind === 'task').length;
+    filterEl.innerHTML = `
+      <div class="seg" role="group" aria-label="筛选调度">
+        <button type="button" data-sf="all" class="${state.scheduleFilter === 'all' ? 'is-on' : ''}">全部 <small class="mono">${data.schedules.length}</small></button>
+        <button type="button" data-sf="bot" class="${state.scheduleFilter === 'bot' ? 'is-on' : ''}">心跳 <small class="mono">${botCnt}</small></button>
+        <button type="button" data-sf="task" class="${state.scheduleFilter === 'task' ? 'is-on' : ''}">任务 <small class="mono">${taskCnt}</small></button>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="wb10-sch-search" value="${state.query.replace(/"/g, '&quot;')}" placeholder="搜索名称或项目" aria-label="搜索">
+      </div>
+    `;
+    filterEl.querySelectorAll('[data-sf]').forEach((b) => {
+      b.onclick = () => { state.scheduleFilter = b.dataset.sf; renderAll(); };
+    });
+    filterEl.querySelector('#wb10-sch-search').oninput = (e) => {
+      state.query = e.target.value;
+      renderScheduleRows(data, listEl);
+    };
+
+    renderScheduleRows(data, listEl);
+  }
+
+  function renderScheduleRows(data, listEl) {
+    const q = state.query.trim().toLowerCase();
+    const filtered = data.schedules.filter((s) => {
+      if (state.scheduleFilter !== 'all' && s.kind !== state.scheduleFilter) return false;
+      if (q && !(s.name + ' ' + s.sub).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    listEl.innerHTML = `
+      <li class="list__head" aria-hidden="true">
+        <span>时间</span><span>班次与项目</span><span>状态</span><span>倒计时</span>
+      </li>
+      ${filtered.map((s) => `
+        <li>
+          <button type="button" class="row" data-schid="${s.id}">
+            <span class="row__time mono">${s.timeLabel}</span>
+            <span class="row__main">
+              <i class="dot ${s.status === 'running' ? 'dot--ok' : s.isNext ? 'dot--next' : ''}" aria-hidden="true"></i>
+              <span class="row__text">
+                <span class="row__title">${s.name}</span>
+                <span class="row__sub">${s.sub}</span>
+              </span>
+            </span>
+            ${s.status === 'running' ? '<span class="running">运行中</span>' : `<span class="row__state">${s.statusText}</span>`}
+            <span class="row__usage mono">${s.eta}</span>
+          </button>
+        </li>
+      `).join('')}
+    `;
+    listEl.querySelectorAll('[data-schid]').forEach((b) => {
+      b.onclick = () => {
+        const s = data.schedules.find((x) => x.id === b.dataset.schid);
+        if (s) openScheduleDrawer(s);
+      };
+    });
+  }
+
+  /* ===== 右栏渲染 ===== */
+  function renderRightColumn(data, runningSessions, runningSchedules) {
+    /* ① 此刻 */
+    const cardNow = document.getElementById('card-now');
+    const liveItems = [
+      ...runningSchedules.map((s) => ({ id: s.id, kind: '心跳', name: s.name, since: s.eta, type: 'schedule', raw: s })),
+      ...runningSessions.map((s) => ({ id: s.id, kind: '会话', name: s.title, since: s.runningSince, type: 'session', raw: s })),
+    ];
+    cardNow.innerHTML = `
+      <div class="card__head">
+        <h2>此刻</h2>
+        <span class="mono muted right">${liveItems.length ? `${liveItems.length} 个在跑` : '全部空闲'}</span>
+      </div>
+      ${liveItems.length === 0
+        ? `<div class="calm-line"><span>当前没有后台运行中的会话</span><button type="button" class="mini-btn" id="now-new">新建</button></div>`
+        : `<div class="stack">${liveItems.map((it, i) => `
+            <button type="button" class="itemrow" data-live-idx="${i}">
+              <span class="running">运行中</span>
+              <span class="itemrow__name">${it.name}</span>
+              <span class="itemrow__kind">${it.kind}</span>
+              <span class="itemrow__right mono">${it.since}</span>
+            </button>
+          `).join('')}</div>`}
+    `;
+    const nowNew = cardNow.querySelector('#now-new');
+    if (nowNew) nowNew.onclick = () => showToast('已打开新会话');
+    cardNow.querySelectorAll('[data-live-idx]').forEach((b) => {
+      b.onclick = () => {
+        const it = liveItems[Number(b.dataset.liveIdx)];
+        if (it.type === 'session') openSessionDrawer(it.raw);
+        else openScheduleDrawer(it.raw);
+      };
+    });
+
+    /* ② 今天（无任务时不显示尴尬的「任务 —」，改为「活跃项目」+ 极轻项目占比条） */
+    const cardToday = document.getElementById('card-today');
+    const thirdStat = data.today.taskRuns !== null
+      ? { val: `${Math.round((data.today.taskSuccess / data.today.taskRuns) * 100)}%`, label: `任务 ${data.today.taskSuccess}/${data.today.taskRuns}` }
+      : { val: String(data.today.activeProjects), label: '活跃项目' };
+
+    const projTotals = data.projects.map((p) => {
+      const tok = data.sessions.filter((s) => s.isToday && s.projectId === p.id).reduce((sum, s) => sum + s.tokens, 0);
+      return { name: p.name, tok };
+    }).filter((x) => x.tok > 0).sort((a, b) => b.tok - a.tok);
+    const tokSum = projTotals.reduce((s, x) => s + x.tok, 0);
+    const colors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'];
+
+    cardToday.innerHTML = `
+      <div class="card__head">
+        <h2>今天</h2>
+        <span class="hint right">${data.today.taskRuns !== null ? '含已完成定时运行' : '按今日活跃会话汇总'}</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>${data.today.sessions}</b><span>会话</span></div>
+        <div class="stat"><b>${fmtTokens(data.today.tokens)}</b><span>Tokens</span></div>
+        <div class="stat"><b>${thirdStat.val}</b><span>${thirdStat.label}</span></div>
+      </div>
+      ${tokSum > 0 ? `
+        <div class="mix" aria-label="今日各项目 Token 占比">
+          <div class="mix__bar">
+            ${projTotals.map((p, i) => `<div class="mix__seg" style="width:${Math.max(4, Math.round(p.tok / tokSum * 100))}%;background:${colors[i % colors.length]}"></div>`).join('')}
+          </div>
+          <div class="mix__legend">
+            ${projTotals.map((p, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${p.name} ${Math.round(p.tok / tokSum * 100)}%</span>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+    `;
+
+    /* ③ 活跃项目（常驻核心卡，点击可筛选左侧会话） */
+    const cardProj = document.getElementById('card-projects');
+    cardProj.innerHTML = `
+      <div class="card__head">
+        <h2>活跃项目</h2>
+        <span class="mono muted right">${data.projects.length} 个工作区</span>
+      </div>
+      <div class="stack">
+        ${data.projects.map((p) => {
+          const cnt = data.sessions.filter((s) => s.projectId === p.id).length;
+          const active = state.projectFilter === p.id;
+          return `
+            <div class="projrow ${active ? 'is-active' : ''}" role="button" tabindex="0" data-proj="${p.id}" title="点击按项目筛选会话">
+              <span class="projrow__mark">${p.mark}</span>
+              <span class="projrow__info">
+                <span class="projrow__name">${p.name}</span>
+                <span class="projrow__path mono">${p.path}</span>
+              </span>
+              <span class="projrow__count mono">${cnt > 0 ? `${cnt} 会话` : p.lastOpened}</span>
+              <button type="button" class="itemrow__action" data-proj-new="${p.id}">新建</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+    cardProj.querySelectorAll('[data-proj]').forEach((el) => {
+      const toggle = () => {
+        if (state.mainView !== 'sessions') state.mainView = 'sessions';
+        state.projectFilter = state.projectFilter === el.dataset.proj ? null : el.dataset.proj;
+        renderAll();
+      };
+      el.onclick = (e) => {
+        if (e.target.closest('[data-proj-new]')) return;
+        toggle();
+      };
+      el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+    });
+    cardProj.querySelectorAll('[data-proj-new]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const p = data.projects.find((x) => x.id === b.dataset.projNew);
+        showToast(`在 ${p.name} 中新建会话`);
+      };
+    });
+
+    /* ④ 全部 bot（仅在有 bot 时出现，不制造「0 个 bot」空卡片！） */
+    const cardFleet = document.getElementById('card-fleet');
+    cardFleet.hidden = !data.hasBots;
+    if (data.hasBots) {
+      cardFleet.innerHTML = `
+        <div class="card__head">
+          <h2>全部 bot</h2>
+          <span class="mono muted right">${data.bots.length} 个</span>
+        </div>
+        <div class="stack">
+          ${data.bots.map((b) => `
+            <button type="button" class="itemrow" data-bot-name="${b.name}">
+              <i class="dot dot--inline ${b.tone === 'err' ? 'dot--err' : 'dot--ok'}" aria-hidden="true"></i>
+              <span class="itemrow__name">${b.name}</span>
+              ${b.tone === 'running' ? '<span class="running">运行中</span>' : `<span class="itemrow__right mono">${b.state}</span>`}
+            </button>
+          `).join('')}
+        </div>
+      `;
+      cardFleet.querySelectorAll('[data-bot-name]').forEach((b) => {
+        b.onclick = () => showToast(`查看 bot：${b.dataset.botName}`);
+      });
+    }
+
+    /* ⑤ 最近完成 */
+    const cardArr = document.getElementById('card-arrivals');
+    cardArr.innerHTML = `
+      <div class="card__head">
+        <h2>最近完成</h2>
+        <span class="hint right">今日记录</span>
+      </div>
+      ${data.arrivals.length === 0
+        ? '<p class="empty">今天还没有已结束的对话</p>'
+        : `<div class="stack">${data.arrivals.map((a) => `
+            <button type="button" class="itemrow" data-arr="${a.id}">
+              <i class="dot dot--inline ${a.ok ? 'dot--ok' : 'dot--err'}" aria-hidden="true"></i>
+              <span class="itemrow__name">${a.name}</span>
+              <span class="itemrow__right mono">${a.at}</span>
+            </button>
+          `).join('')}</div>`}
+    `;
+    cardArr.querySelectorAll('[data-arr]').forEach((b) => {
+      b.onclick = () => {
+        const s = data.sessions.find((x) => x.id === b.dataset.arr);
+        if (s) openSessionDrawer(s);
+      };
+    });
+
+    /* ⑥ 无 bot / 无任务时底部收住一条极轻的自动化入口 */
+    const nudge = document.getElementById('card-auto-nudge');
+    nudge.innerHTML = (!data.hasBots && !data.hasTasks) ? `
+      <div class="auto-nudge">
+        <div class="auto-nudge__copy">
+          <b>想让任务按时自动跑？</b>
+          <span>配置定时任务或常驻 bot 后，此处自动解锁调度视图</span>
+        </div>
+        <div class="auto-nudge__acts">
+          <button type="button" class="mini-btn" id="nudge-task">定时任务</button>
+          <button type="button" class="mini-btn" id="nudge-bot">新建 bot</button>
+        </div>
+      </div>
+    ` : '';
+    const nt = nudge.querySelector('#nudge-task');
+    const nb = nudge.querySelector('#nudge-bot');
+    if (nt) nt.onclick = () => showToast('打开定时任务面板');
+    if (nb) nb.onclick = () => showToast('打开新建 bot 向导');
+  }
+
+  /* ===== 抽屉 ===== */
+  const drawer = document.getElementById('wb10-drawer');
+  const scrim = document.getElementById('wb10-scrim');
+
+  function setDrawerOpen(open) {
+    drawer.classList.toggle('is-open', open);
+    scrim.classList.toggle('is-open', open);
+    drawer.setAttribute('aria-hidden', String(!open));
+    if (!open) { state.selectedId = null; renderAll(); }
+  }
+
+  function openSessionDrawer(s) {
+    state.selectedId = s.id;
+    document.getElementById('drawer-title').textContent = s.title;
+    document.getElementById('drawer-sub').textContent = `${s.projectName} · 最后活跃 ${s.timeLabel}`;
+    document.getElementById('drawer-body').innerHTML = `
+      <dl class="dl">
+        <dt>状态</dt><dd>${s.status === 'running' ? '<span class="running">运行中</span>' : s.status === 'error' ? '异常中断' : '已完成'}</dd>
+        <dt>所属项目</dt><dd>${s.projectName}</dd>
+        <dt>模型 / 思考</dt><dd class="mono">${s.model} · ${s.thinking}</dd>
+        <dt>消息数</dt><dd class="mono">${s.messages} 条</dd>
+        <dt>Token 用量</dt><dd class="mono">${fmtTokens(s.tokens)}（输入 ${fmtTokens(s.inputTokens)} / 输出 ${fmtTokens(s.outputTokens)}）</dd>
+      </dl>
+      <div class="sect">
+        <h4>最近摘要</h4>
+        <p class="quote">${s.preview}</p>
+      </div>
+    `;
+    document.getElementById('drawer-acts').innerHTML = `
+      <button type="button" class="btn btn--primary" id="dr-enter">进入对话</button>
+      <button type="button" class="btn" id="dr-pin">${s.pinned ? '取消置顶' : '置顶会话'}</button>
+      ${s.projectId ? '<button type="button" class="btn" id="dr-dir">打开目录</button>' : ''}
+    `;
+    document.getElementById('dr-enter').onclick = () => { setDrawerOpen(false); showToast(`已切换到会话：${s.title}`); };
+    document.getElementById('dr-pin').onclick = () => {
+      const target = SESSIONS_BASE.find((x) => x.id === s.id);
+      if (target) target.pinned = !target.pinned;
+      s.pinned = !s.pinned;
+      showToast(s.pinned ? '已置顶会话' : '已取消置顶');
+      openSessionDrawer(s);
+      renderAll();
+    };
+    const dirBtn = document.getElementById('dr-dir');
+    if (dirBtn) dirBtn.onclick = () => showToast(`打开工作区目录：${s.projectName}`);
+    drawer.classList.add('is-open');
+    scrim.classList.add('is-open');
+    drawer.setAttribute('aria-hidden', 'false');
+    renderAll();
+  }
+
+  function openScheduleDrawer(s) {
+    state.selectedId = s.id;
+    document.getElementById('drawer-title').textContent = s.name;
+    document.getElementById('drawer-sub').textContent = s.sub;
+    document.getElementById('drawer-body').innerHTML = `
+      <dl class="dl">
+        <dt>状态</dt><dd>${s.status === 'running' ? '<span class="running">运行中</span>' : s.statusText}</dd>
+        <dt>调度规则</dt><dd>${s.rule}</dd>
+        <dt>下次唤醒</dt><dd class="mono">${s.timeLabel}（${s.eta}）</dd>
+        <dt>上次运行</dt><dd>${s.lastRun}</dd>
+      </dl>
+      <div class="sect">
+        <h4>最近一次记录</h4>
+        <p class="quote">${s.note}</p>
+      </div>
+    `;
+    document.getElementById('drawer-acts').innerHTML = `
+      <button type="button" class="btn btn--primary" id="dr-run">立即运行</button>
+      <button type="button" class="btn" id="dr-chat">进入会话</button>
+    `;
+    document.getElementById('dr-run').onclick = () => { showToast(`已触发：${s.name}`); setDrawerOpen(false); };
+    document.getElementById('dr-chat').onclick = () => { showToast(`进入关联会话：${s.name}`); setDrawerOpen(false); };
+    drawer.classList.add('is-open');
+    scrim.classList.add('is-open');
+    drawer.setAttribute('aria-hidden', 'false');
+  }
+
+  document.getElementById('drawer-close').onclick = () => setDrawerOpen(false);
+  scrim.onclick = () => setDrawerOpen(false);
+
+  /* ===== 顶栏与演示条交互 ===== */
+  document.querySelectorAll('[data-scene]').forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-scene]').forEach((x) => x.classList.remove('is-on'));
+      b.classList.add('is-on');
+      state.scene = b.dataset.scene;
+      state.mainView = state.scene === 'full' ? 'schedule' : 'sessions';
+      state.sessionFilter = 'all';
+      state.scheduleFilter = 'all';
+      state.projectFilter = null;
+      state.query = '';
+      state.dismissedNotice = false;
+      setDrawerOpen(false);
+      renderAll();
+    };
+  });
+
+  document.querySelector('[data-doc="theme"]').onclick = (e) => {
+    const isDark = document.documentElement.classList.toggle('dark');
+    e.currentTarget.classList.toggle('is-on', isDark);
+  };
+  document.querySelector('[data-doc="standby"]').onclick = () => {
+    setDrawerOpen(false);
+    root.classList.add('is-standby');
+  };
+  const exitStandby = () => { if (root.classList.contains('is-standby')) root.classList.remove('is-standby'); };
+  root.addEventListener('pointermove', exitStandby);
+  window.addEventListener('keydown', (e) => {
+    if (root.classList.contains('is-standby')) { exitStandby(); return; }
+    if (e.key === 'Escape' && drawer.classList.contains('is-open')) setDrawerOpen(false);
+  });
+
+  document.getElementById('btn-new-chat').onclick = () => showToast('已创建新会话');
+  document.getElementById('btn-refresh').onclick = () => showToast('已刷新工作台数据');
+  document.getElementById('btn-close').onclick = () => showToast('关闭工作台，返回当前对话');
+
+  /* ===== 实时翻页钟 ===== */
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  let prevDigits = ['', '', '', ''];
+  function tickClock() {
+    const now = new Date();
+    const h = pad2(now.getHours());
+    const m = pad2(now.getMinutes());
+    const s = pad2(now.getSeconds());
+    const digits = [h[0], h[1], m[0], m[1]];
+    ['flap-h1', 'flap-h2', 'flap-m1', 'flap-m2'].forEach((id, idx) => {
+      if (prevDigits[idx] !== digits[idx]) {
+        const el = document.getElementById(id);
+        el.firstElementChild.textContent = digits[idx];
+        el.classList.remove('is-flip');
+        void el.offsetWidth;
+        el.classList.add('is-flip');
+      }
+    });
+    prevDigits = digits;
+    document.getElementById('wb10-sec').textContent = s;
+    document.getElementById('wb10-date').textContent = `${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${WEEKDAYS[now.getDay()]}`;
+  }
+
+  tickClock();
+  setInterval(tickClock, 1000);
+  renderAll();
+})();
+</script>
+</body>
+</html>

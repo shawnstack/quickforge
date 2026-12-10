@@ -85,3 +85,87 @@
   color: color-mix(in oklab, var(--foreground) 52%, transparent);
   font-size: 0.6875rem;
 }
+
+.quickforge-turn-summary-strip {
+  margin: 0 0 0.5rem;
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--muted) 42%, var(--background));
+  color: color-mix(in oklab, var(--foreground) 84%, transparent);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.quickforge-turn-summary-strip[data-turn-summary-mode="force"] {
+  border-color: color-mix(in oklab, var(--quickforge-warn-strong) 34%, var(--border));
+  background: color-mix(in oklab, var(--quickforge-warn-strong) 6%, var(--background));
+}
+
+.quickforge-turn-summary-strip-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.quickforge-turn-summary-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  flex: none;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--foreground) 45%, transparent);
+}
+
+.quickforge-turn-summary-strip[data-turn-summary-mode="force"] .quickforge-turn-summary-dot {
+  background: var(--quickforge-warn-strong);
+}
+
+.quickforge-turn-summary-text {
+  color: color-mix(in oklab, var(--foreground) 84%, transparent);
+}
+
+.quickforge-turn-summary-spacer {
+  flex: 1 1 auto;
+}
+
+.quickforge-turn-summary-action {
+  flex: none;
+  padding: 0.125rem 0.5625rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: color-mix(in oklab, var(--foreground) 72%, transparent);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.quickforge-turn-summary-action-secondary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: color-mix(in oklab, var(--foreground) 90%, transparent);
+}
+
+.quickforge-turn-summary-action-primary {
+  border-color: color-mix(in oklab, var(--border) 95%, var(--foreground) 12%);
+  background: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  color: color-mix(in oklab, var(--foreground) 92%, transparent);
+  font-weight: 500;
+}
+
+.quickforge-turn-summary-action-primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--foreground) 10%, var(--background));
+}
+
+.quickforge-turn-summary-strip[data-turn-summary-mode="force"] .quickforge-turn-summary-action-primary {
+  border-color: color-mix(in oklab, var(--quickforge-warn-strong) 44%, var(--border));
+}
+
+.quickforge-turn-summary-strip[data-turn-summary-mode="force"] .quickforge-turn-summary-action-primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--quickforge-warn-strong) 14%, transparent);
+}
+
+.quickforge-turn-summary-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

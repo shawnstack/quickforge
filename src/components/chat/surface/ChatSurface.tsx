@@ -31,6 +31,8 @@ import { MessageList } from './MessageList'
 import { MessageEditor } from './MessageEditor'
 import { TodoWriteSummary } from './TodoWriteSummary'
 import { GoalControlStrip } from './GoalControlStrip'
+import { TurnSummaryHandoffStrip } from './TurnSummaryHandoffStrip'
+import type { TurnSummaryHandoffSnapshot } from '../panel-wiring/turn-summary-handoff'
 import { ComposerPlusPopover, ComposerPlusTrigger, useComposerPlusMenu } from './ComposerPlusMenu'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { AgentAccessMenu, AgentAccessTrigger, PlanModeTrigger, positionAgentAccessMenu } from './ComposerAccessControls'
@@ -510,6 +512,9 @@ type WindowedChatSurfaceProps = ChatSurfaceProps & {
   leaseFailureStatus?: number
   onTakeOverLease?: () => Promise<boolean> | boolean
   onRetryLease?: () => Promise<boolean> | boolean
+  turnSummaryHandoff?: TurnSummaryHandoffSnapshot | null
+  onConfirmTurnSummaryHandoff?: () => void
+  onSnoozeTurnSummaryHandoff?: () => void
 }
 
 type WindowSnapshot = {
@@ -578,6 +583,9 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     leaseFailureStatus,
     onTakeOverLease,
     onRetryLease,
+    turnSummaryHandoff = null,
+    onConfirmTurnSummaryHandoff,
+    onSnoozeTurnSummaryHandoff,
   },
   ref,
 ) {
@@ -1045,6 +1053,11 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                   onAction={onGoalAction}
                 />
               ) : null}
+              <TurnSummaryHandoffStrip
+                snapshot={turnSummaryHandoff}
+                onConfirm={onConfirmTurnSummaryHandoff}
+                onSnooze={onSnoozeTurnSummaryHandoff}
+              />
               <div className="relative">
                 <MessageEditor
                 store={composerStore}

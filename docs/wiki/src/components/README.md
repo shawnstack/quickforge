@@ -77,12 +77,14 @@ ServerAgent、converter、displayEntries 与 Goal 计划确认仍使用完整消
 components/
 ├── chat/
 │   ├── ChatConversationSurface.tsx # 主聊天与 Side Chat 共用的薄 conversation 布局/背景壳 (16 行)
-│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(1795 行)
+│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(1522 行)
 │   ├── panel-wiring/               # ChatPanelHost 的无 Hook 子系统接线（主 effect 按原顺序调用）
 │   │   ├── composer-input.ts       # 草稿捕获/落盘、editor input/file-change、侧聊草稿与初始恢复
 │   │   ├── composer-suggestions.ts # `/`、`+`、`@`、task launcher 建议与建议草稿恢复
 │   │   ├── message-queue.ts        # 排队消息面板、250ms 自动发送、持久化与 drain 交接
 │   │   ├── approval-cards.ts       # 工具审批 / ask_user 卡片对账（auto-compact 已移入 React 消息列表）
+│   │   ├── manual-compaction.ts    # 上下文浮层「压缩上下文」按钮的编排：经 composer 发 `/compact`、结算 toast、看门狗复位 (95 行)
+│   │   ├── turn-summary-handoff.ts # 按轮次提示与强制自动交接编排：统计最近摘要后的真实用户轮次，建议轮次弹确认条、强制轮次在新回合结束自动经 composer 发 `/summary`，失败不循环重试且交接后记录水位防回看误弹；排除 bot 固定会话（交由服务端原地整理）(497 行)
 │   │   └── decorate-pipeline.ts    # rAF 装饰调度、MutationObserver、流式快路径与 handoff
 │   ├── ModelSetupEmptyState.tsx    # 模型未配置时的空状态引导 (43 行)
 │   ├── chat-utils.ts               # 共享类型、DOM 工具、token 估算 (237 行)
@@ -95,7 +97,7 @@ components/
 │   ├── capability-icons.ts         # @ 文件引用与非 Slash 插件菜单/chip 的中立图标表
 │   ├── slash-icons.ts              # Slash 三类复用 Lucide 图标静态映射（SquareTerminal / BookOpen / Bot）
 │   ├── slash-invocation-chip.ts    # Slash 选中态 chip：输入框内联覆盖层控制器 + 消息流 chip 共享元素 (551 行)
-│   ├── context-usage.ts            # 上下文用量环状指示器：只认 provider 上报值，百分比按当前模型窗口前端换算 (618 行)
+│   ├── context-usage.ts            # 上下文用量环状指示器 + 悬浮明细（底部带「压缩上下文」按钮）：只认 provider 上报值，百分比按当前模型窗口前端换算 (653 行)
 │   ├── panel-decoration.ts         # 聊天面板 DOM 装饰兼容入口 / editor 编排 facade (64 行)
 │   ├── panel-decoration/editor-decorations.ts (217 行) # 编辑器装饰落地：`decorateEditor`（占位符、只读清理、left/right controls 定位）与 `disableComposerControls`，自 panel-decoration.ts 搬出
 │   ├── panel-decoration/goal-card.ts # Goal 卡：纯视图模型 + 原生 DOM 控制器（状态/准则/证据/预算、revise/pause/resume/extend_resume/cancel）；生产主路径已不再挂载，保留为兼容入口与摘要分区共用的视图模型
@@ -105,6 +107,7 @@ components/
 │   ├── windowed-messages.ts        # 超长会话窗口化控制器（超阈值时只渲染最近 3 轮，向上滚动逐页加载更早轮次；ChatSurface 以默认配置构造，窗口化默认开启）
 │   └── surface/                    # 自研 React 聊天面板核心（self-hosted-chat-ui；T5 起由 ChatPanelHost 挂载）
 │       ├── ChatSurface.tsx         # 顶层组件：props 合并 ChatPanel+AgentInterface 契约（agent/enable*/onApiKeyRequired/onBeforeSend/onCostClick/onModelSelect），ref 暴露 setInput/setAutoScroll；订阅 AgentEvent 维护快照；sendMessage 流程（本地 providerKeys 检查→onApiKeyRequired→onBeforeSend→清空编辑器→prompt/user-with-attachments）
+│       ├── TurnSummaryHandoffStrip.tsx # 按轮次总结交接轻量确认条：挂在输入框上方，区分建议/强制态并提供「总结并交接」与「稍后」按钮 (56 行)
 │       ├── ChatTypes.ts            # 类型面：pi-agent-core/pi-ai 消息模型重导出 + 本地 Attachment/ArtifactMessage 类型与 CustomAgentMessages augmentation（T7 起本地定义）+ ChatSurfaceProps/Handle
 │       ├── MessageList.tsx         # 消息构建规则：artifact 跳过、toolResult 不独立渲染并按 toolCallId 内联进 assistant、user/user-with-attachments/assistant 分发；行 key 用消息身份（role+timestamp，无 timestamp 回退内容指纹，见 content-parts.ts）而非可见下标，滑窗时只卸载被移出的行；pending 工具行始终由本列表渲染（message_end 前后同一 DOM 节点，spinner 不闪），无 isStreaming prop
 │       ├── UserMessage.tsx         # 用户气泡（Markdown + 附件缩略图）
@@ -205,17 +208,15 @@ components/
 │   ├── TerminalPane.tsx             # xterm.js 终端实例面板
 │   ├── terminal-api.ts              # 终端 REST API 客户端
 │   └── terminal-types.ts            # 终端会话/能力/Profile 类型
-├── workbench/                       # 工作台家族：拟物台面 + 屏保 + 配色/氛围场（概览见下文「工作台」小节）
-│   ├── Workbench.tsx               # v8 看板主体（待运行队列 / 在跑·最近完成·全部 bot / 异常提醒 / TODAY 统计带）；屏保模式下被台面复用
-│   ├── WorkbenchAnalog.tsx         # 工作台台面（QF-08 拟物）：翻页钟 / 指针仪表 / 机械计数 / 纸质记录卡
+├── workbench/                       # 工作台家族：自适应调度台 + 屏保 + 配色/氛围场（概览见下文「工作台」小节）
+│   ├── WorkbenchAnalog.tsx         # 工作台主体（v10 自适应调度台）：翻页钟 / 跑道灯带 / 无 bot 自动切最近工作视图，有 bot·定时任务提供调度/会话双视图
 │   ├── WorkbenchScreensaver.tsx    # 屏保本体：接管全屏，氛围场托底，任意输入退出
 │   ├── screensaver-field.ts        # 屏保氛围场（canvas 渐变 + 极光 + 星尘，单 rAF、隐藏即停）
 │   ├── screensaver-palette.ts      # 屏保配色（主色派生同族深底与邻色）
-│   ├── workbench-analog-data.ts    # 台面数据补充（只读现成端点：今日完成回填 / 累计成功率退路）
+│   ├── workbench-analog-data.ts    # 工作台数据层（只读现成端点：今日完成 / 累计成功率 / 最近会话 / 可见项目 / 今日活动节奏 / 项目占比 / 置顶与打开目录）
 │   ├── workbench-format.ts         # 时间与补零格式化（fmtHm / fmtSpan / pad）
-│   ├── workbench-analog.css        # 拟物台面样式（`.qf-wba__*`）
-│   ├── workbench-screensaver.css   # 屏保样式（氛围场画布与叠层排版）
-│   └── workbench.css               # v8 工作台样式（`.qf-wb__*`）：两套 token、跑道灯带、翻页时钟、统计带
+│   ├── workbench-analog.css        # 工作台样式（`.qf-wb9__*`）
+│   └── workbench-screensaver.css   # 屏保样式（氛围场画布与叠层排版）
 ├── ui/
 │   ├── button.tsx                  # 按钮组件 (40 行)
 │   ├── confirm-dialog.tsx          # 确认对话框（命令式 showConfirm/showAlert；模块级互斥防叠加、focus trap、关闭后焦点恢复）
@@ -250,9 +251,10 @@ components/
 
 ## 核心组件说明
 
-### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 1795 行)
+### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 1437 行)
 
 - 模块拆分（2026-10-26）：`ChatPanelHost.tsx` 2270 → 1750 行，主 effect ~1345 → 838 行。草稿/编辑器输入、建议、消息队列、审批卡对账、装饰调度五个子系统移到 `panel-wiring/*.ts` 的纯 setup 函数；主 effect 保持原调用顺序与 cleanup 顺序，effect 数量/依赖数组不变。装饰层所有权租约、CSS selector 契约、`decorate()` 本体、agent 事件扇出与 scroll sync 仍留在 host（与测试和 DOM 契约强耦合）。
+- **上下文浮层「压缩上下文」按钮接线**：`compactionAvailable = !sideChatMode && !readOnly && !('shareId' in agent) && sessionSource !== 'acp' && effectiveCapabilities.compaction`——分享页、只读视图、侧聊、ACP 会话与 bot 之外的页面策略都不传 `onCompact`，按钮不渲染（bot 会话 `compaction` 为真，按钮照常显示）。编排在 `panel-wiring/manual-compaction.ts` 的 `setupManualCompaction`：`send` 经 `waitForComposerSend(panel)` 走 composer 的 `onSend`（就是就地编辑提交用的那条桥），所以按钮字面上等于「替用户敲了 /compact」；订阅里每个事件转发给 `manualCompaction.handleEvent`，`agent_end` 结算——本次运行内收到过 `auto_compact_completed` 才弹「上下文已压缩」toast，带 error 弹「压缩失败」toast，「历史不够」既不算完成也不算失败、对话里已有回执所以不弹；composer 在无模型 / 无 API key / 已流式时静默返回，8 秒内没等到 `agent_start` 由看门狗复位按钮。按钮禁用条件 `agent.state.isStreaming || leaseObservedNow() || !agentCanWrite()`；租约归属与 toast action 都是**实时读**（`agent.state.sessionLease` / `useTaskToastsStore.getState()`），不进主 effect 依赖数组——只有 `effectiveCapabilities.compaction` 加入了数组（与 `goal` / `capabilitySuggestions` 同列），避免为这个按钮让整个面板在租约心跳期间重建。
 
 - `ChatConversationSurface` 是主聊天与 Side Chat 共用的极薄 conversation 显示壳，只统一 `relative / flex / min-h-0 / flex-1 / flex-col / overflow-hidden` 和 `--quickforge-main-bg` 背景；不复制 `ChatPanelHost`，不包含业务逻辑或 Side Chat 专属 class/style。
 - App 主聊天在共享壳上继续叠加既有 `quickforge-empty-chat` 与 `quickforge-conversation-enter`，Hero、`NewChatProjectPicker`、`ErrorBoundary`、`Suspense` 和首次使用引导层级保持不变。Side Chat 使用同一壳包住同一 `ChatPanelHost`，普通空白空状态不显示 Hero、项目选择器或引导文案；两者仅因实际容器宽度不同而走同一响应式布局规则。
@@ -418,6 +420,7 @@ components/
 - 悬浮明细分两段，避免两套口径被读成同一份数字：① 提供商上报基线（`breakdown.providerUsageTokens` + 基线后新增消息估算 `breakdown.trailingTokens`），二者之和等于头部那一行总量；②「本地估算明细（仅供参考）」下的系统提示词 / 工具定义 / 消息 / Skills / MCP 行，来自本地估算，不参与 `inputTokens` 与百分比
 - Tooltip 的构成区：先是「输入 / 上下文」总量行（来源固定标注为「提供商上下文」，没有上报就不渲染指示器）；接着是提供商上报基线两行（`providerUsageTokens` + `trailingMessages`，两者之和等于总量行）；然后是「本地估算明细（仅供参考）」小标题下的系统提示词、工具定义、消息、`Skills`、`MCP` 行（后两项有值才显示，且是跨前三类的来源归因，不参与输入总量二次相加）；底部 meta 行只显示统计范围，数值非本轮上报时前置「上一次请求（尚未更新）」
 - 在现有模型选择按钮左侧单独显示中心镂空的彩色环，指示当前对话所占模型上下文窗口比例；悬停、聚焦或点击后显示结构化 Token 明细、统计来源与上下文范围；该圆环及详情可在“设置 → 通用”中开启，默认关闭
+- **底部的「压缩上下文」按钮**（`contextUsageCompactAction`）：点击 = 替用户发一条 `/compact`——与手敲走同一条 composer 发送链路（宿主的 `waitForComposerSend`），服务端零改动，对话里照常留下命令与回执、摘要分割线。按钮只在宿主传入 `onCompact` 时渲染（门控见 `ChatPanelHost` 小节）。为此浮层从 `pointer-events: none` 改为 `auto`：鼠标移进浮层不再自动关（`mouseenter` 清关闭定时器、`mouseleave` 重新计时），`focusout` 离到浮层与圆环之外才关；数据变化重建浮层时，若焦点原本在里面，按钮仍可用就还给新按钮、已禁用（压缩中）则还给圆环，键盘用户不会掉到 `body`。压缩中按钮禁用并显示 `contextUsageCompacting`；宿主报告不可用（流式 / 只读旁观 / 无写权限）时同样禁用。契约由 tests/frontend/context-usage-compact-button.test.ts 覆盖（真实 jsdom 渲染 + CSS 契约 + 宿主源码契约）
 
 **panel-decoration.ts** (64 行)
 
@@ -436,7 +439,7 @@ components/
 - **会话写入租约（只读旁观）**：主聊天面板挂载时（`!readOnly && !sideChatMode`）调用 `agent.enableSessionLease()` 申领会话写入租约，并用 `useSyncExternalStore` 订阅 `agent.subscribeSessionLease`。`leaseObserver`（本页不是持有者）时：`ChatSurface` 在 composer 上方渲染 `SessionLeaseStrip`（`surface/ConnectionNotices.tsx`，与 unreachable strip 同族的 Amber 信息色）提供「在此窗口接管」→ `agent.takeOverSessionLease()`；`composerReadOnly` 让 textarea 变 `readOnly` 并换专用占位文案、发送按钮禁用、paste/drag/drop 短路，同时复用 `composerControlsDisabled` 把「+」/模型/access 控件置灰。`leaseDegraded`（租约请求失败）走同一条提示条但不给接管按钮。只读视图、分享页、Side Chat 从不出现在这条链路上
 - Composer 控件 icon-only 紧凑模式：对话区被左右侧栏拖宽挤压变窄（视口宽度不变，`@media` 视口查询覆盖不到）时，`ChatPanelHost.tsx` 用 `ResizeObserver` 监听宿主内容宽度——<640px 给宿主挂 `quickforge-chat-compact` class、≥672px 释放（32px 滞回防拖动抖动）；`src/styles/chat/compact.css` 的 `.quickforge-chat-panel-host.quickforge-chat-compact` 段将 agent-access/模型/Plan 三个带文字控件收缩为 2rem 只留 icon（与移动端 icon-only 形态一致，Side Chat 复用同一宿主同样生效）；移动端窄视口仍走原 `@media (max-width: 768px)` 块
 - **上下文压缩的两个显示时机（React 独占，勿回归到装饰层）**：压缩只分「正在整理」与「已压缩」两个时刻——压缩不经过用户决策（完整历史仍在 messages 与 UI 中，压缩只缩短发给模型的上下文），所以没有决策行、没有审批、没有超时。数据来自 `state.compactionNotice` 与 `state.contextCompaction`，装饰层不再插手。
-  1. **整理中行**（`surface/ContextCompactionStatusRow.tsx`）：`phase === 'summarizing'` 时渲染在消息列表尾部，`role="status"` + 文字流光（复用 `.quickforge-process-thinking-label` 的 shimmer 配方，`prefers-reduced-motion` 下退回普通弱化文字）。这一行补的是此前最直观的体验缺口：压缩是一次额外交给模型的摘要请求，可能持续几十秒，而这期间等待气泡已因助手产出过内容而隐藏、也没有 token 在流，界面完全静止，看起来像卡死。`COMPACTION_NOTICE_PHASES` 只有这一个阶段，未知阶段一律渲染 `null`（对旧服务端的防御）。
+  1. **整理中行**（`surface/ContextCompactionStatusRow.tsx`）：`phase === 'summarizing'` 时渲染在消息列表尾部，`role="status"` + 文字流光（复用 `.quickforge-process-thinking-label` 的 shimmer 配方，`prefers-reduced-motion` 下退回普通弱化文字）。这一行补的是此前最直观的体验缺口：压缩是一次额外交给模型的摘要请求，可能持续几十秒，而这期间等待气泡已因助手产出过内容而隐藏、也没有 token 在流，界面完全静止，看起来像卡死。`/summary` 复用这一行：服务端发布的 notice 带 `source: 'summary'`，组件据此换成「正在总结交接上下文」且不显示百分比（它是用户主动发起的，和用量无关）。`COMPACTION_NOTICE_PHASES` 只有这一个阶段，未知阶段一律渲染 `null`（对旧服务端的防御）。
   2. **时间线分割线**（surface/ContextCompactionNotice.tsx）：分割线就是压缩消息本身的渲染结果 —— compactSessionInPlace 把摘要作为 role:user 且带 details.quickforgeCompaction 的消息插在压缩发生那一刻的数组末尾（压缩点），MessageList 用 CompactionMessage 按消息下标渲染成「线 + pill + 折叠摘要」，到那一刻为止的全部历史（含本轮已执行完的 tool 调用与当前用户请求）并入摘要，之后产生的所有消息天然排在线下方——与排队消息被消费时插入数组尾部的位置逻辑一致，只是渲染成时间线分割线而不是消息气泡。压缩刚完成时线在列表末尾、下方暂时为空，直到下一条流式消息出现。buildAutoCompactLoopMessages 从最后一条压缩消息开始切片；回滚/重试按「压缩消息是否还在数组里」保留或丢弃压缩（未迁移的旧会话继续按 compactedUpToIndex 兜底）；只有 contextCompaction 而没有对应消息的旧会话不再做迁移（不兼容旧数据），模型上下文仍由 buildAutoCompactLoopMessages 的只读兜底拼接。原先按坐标推断的 resolveCompactionMarkers / locateAfterCompaction / anchorIndex / shiftCompactionToLocal 已整段删除，界面不再做任何窗口换算。契约由 tests/frontend/context-compaction-notice.test.ts 与 tests/server/compaction-message.test.mjs 覆盖。
   已删除的决策行（`ContextCompactionDecisionRow`）、`approveAutoCompact` / `rejectAutoCompact` 客户端方法与 `pendingAutoCompactApproval` 状态一并移除；整理中不可单独取消（要停就停整个 run）。行组件在空闲时返回 `null`，因此消息列表子节点序列在常见情况下与压缩功能引入前一致；契约由 `tests/frontend/context-compaction-rows.test.ts` 与 `tests/frontend/context-compaction-notice.test.ts` 覆盖。
 - **后台命令回调不再无声消失**（`surface/BackgroundCommandNotice.tsx` + `surface/background-command-notice.ts`）：`run_in_background` 的命令退出时，服务端照旧写一条 role=user、带 `details.quickforgeBackgroundCommand` 的 `<task-notification>` 消息（它同时是后台任务面板终态的来源），这条消息以前被 `isRenderableMessage` 整行滤掉——用户在对话里看不到「哪条命令结束了、成功没有」，只能去工具卡或 Inspector 面板里找。现在它渲染成一行弱化摘要（状态词 + 命令 + 退出码 + 耗时，与心跳行同一配方）+ 展开看服务端原文；状态优先取通知的 `status`，缺失时按同 `toolCallId` 的终态 toolResult 的 `timedOut`/`aborted`/`code` 回退。轮次导航仍不为它开格子（`buildConversationTurns` 的跳过保持不变），编辑/回滚/重试等动作仍不挂到这一行。**它必须是消息行（`.qf-user-message`）**：过程折叠按消息行切轮（`decorateProcessBlocks` 遇 user 行 flush），而装饰层与 `MessageList` 的 `data-message-index` 又要求「DOM 行 ↔ 消息投影」一一对应——所以做法是把它留在 `message-actions` 的 `displayEntries` 里、在动作创建前按标记提前返回（同心跳/压缩行），而不是把它从行枚举里摘掉；摘掉的版本会让回调之后的 assistant 输出被并进上一轮、折进上一轮的过程组（已由 `process-folding-final-reply.test.ts` 的「回调行切轮」用例锁定）。
@@ -575,18 +578,16 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 
 ### 工作台（`workbench/`）
 
-常驻看板（设计稿 `docs/design/workbench-redesign/workbench-v8-proposal.html`，稿子仍是旧的塔台叙事，实现文案已换成调度语义、不用港口/机场隐喻）：把 bot 心跳与定时任务的 `nextRunAt` 合并成一条「待运行队列」，右栏在跑 / 最近完成 / 全部 bot，顶部异常提醒。数据全部取自现成端点，不改服务端；「最近完成」与「到点未醒」只作会话内观察，不外推成历史结论（20s 轮询 + 1s 走秒，错过时刻留 90s 宽限，最近完成最多留 8 条）。视觉上房间吃全局主题 token、看板与时钟是「仪器」双主题恒暗。手动打开与屏保自动进入走同一条 `setWorkbenchOpen`。
+常驻看板（设计稿 `docs/design/workbench-redesign/workbench-v10-proposal.html`，基于 v9 调度台升级为自适应视图）：视觉跟随全局主题 token，保留顶栏翻页钟、跑道灯带与运行中流光三处签名视觉，class 全用 `qf-wb9` 前缀。有 bot 或定时任务时默认呈现「调度队列」（合并 bot 心跳与定时任务的 `nextRunAt`、未来 6 小时时间轴、bot 名册），并提供「调度队列 / 最近对话」双视图切换；0 bot 且 0 定时任务时自动切为「最近工作」视图（聚焦正在进行/继续上次、今日真实活动节奏轴、最近会话筛选搜索、活跃项目与今日项目 Token 占比条、隐藏空 bot 卡并给出定时任务/新建 bot 轻入口；0 会话时展示就绪引导与新建对话/选择项目入口）。数据全部取自现成端点，轮询带请求序号守卫防晚到旧响应覆盖；手动打开、空闲待机与经典屏保共用 `WorkbenchPortal`。
 
-- `WorkbenchAnalog.tsx` (927 行) # 工作台台面（QF-08 硬件拟物：拉丝金属 / 内凹 CRT / 翻页钟 / 指针仪表 / 机械计数 / 纸质记录卡）；bot 心跳与定时任务的 `nextRunAt` 合流成待运行队列，今日统计走 sessions-metadata 与 task-runs，异常取 lastError 快照；class 全用 `qf-wba` 前缀独占、不改写 v8，导出 `WorkbenchAnalog` 与 `WorkbenchPortal`（`ConversationHeader` 挂载的正是它）
-- `Workbench.tsx` (951 行) # v8 看板：待运行队列、在跑·最近完成·全部 bot 三区、异常提醒与 TODAY 统计带；bot 行复用 `bots-data`（`fetchBots` / `wakeBot` / `feedBot` / `patchBot` / `splitHeartbeatInterval`）与 `BotMascot`，任务行走 `scheduled-tasks-data`；屏保模式下以 `WorkbenchTower` 被台面复用，并在此渲染 `WorkbenchScreensaver`
+- `WorkbenchAnalog.tsx` (1727 行) # 工作台主体（v10 自适应调度台）：翻页钟 / 跑道灯带 / 调度与最近工作双视图 / 活跃项目筛选 / bot·任务·会话三类速览抽屉 / 异常提醒；导出 `WorkbenchAnalog` 与 `WorkbenchPortal`（`ConversationHeader` 挂载）
 - `WorkbenchScreensaver.tsx` (258 行) # 屏保本体：接管全屏后由氛围场托底，翻页钟 / 今日统计 / 文案随设置变化；任意输入退出，预览模式只认点击与按键
 - `screensaver-field.ts` (249 行) # 屏保氛围场：一层 canvas 画底色渐变、三团缓慢游走的极光、视差星尘与偶发流星；单 rAF 驱动，DPR 封顶、页面隐藏即停、动效为 0 或系统减弱动效时只画一帧，拿不到 2d context 退化成空控制器（CSS 底色仍在，不白屏）
 - `screensaver-palette.ts` (64 行) # 屏保配色：从主色派生同族深底与两个邻色，让渐变跨越真实色相；暖色数码管白与冷灰文字是固定中性色，不随主色漂移
-- `workbench-analog-data.ts` (113 行) # 台面数据补充：今日完成记录用 sessions-metadata 每条自带的 `taskFinishedAt` / `taskStatus` 回填历史纸卡；今日没有定时任务运行时，仪表退成全部历史运行的「累计」成功率并在界面标注，不把 0 次运行画成 0%
+- `workbench-analog-data.ts` (394 行) # 工作台数据层：今日完成回填、累计成功率退路、最近会话拉取（含大量旧置顶挤占首屏时补拉非置顶段）、可见项目过滤（排除 bot 目录）、今日活动节奏轴计算、今日活跃项目数与项目 Token 占比、单条会话置顶切换与打开项目目录
 - `workbench-format.ts` (18 行) # 时间与补零格式化（`fmtHm` / `fmtSpan` / `pad`）
-- `workbench-analog.css` (377 行) # 拟物台面样式（`.qf-wba__*`）：金属 / CRT / 翻页钟 / 仪表 / 记录卡
+- `workbench-analog.css` (328 行) # 工作台样式（`.qf-wb9__*`）：全局主题 token 驱动，覆盖翻页钟、跑道灯带、调度/最近工作双视图、节奏轴、项目占比条、活跃项目与待机漂移态
 - `workbench-screensaver.css` (404 行) # 屏保样式：氛围场画布与叠层排版
-- `workbench.css` (527 行) # v8 工作台样式：`.qf-wb__*` 两套 token（房间 / 仪器）、跑道灯带、仪表盘翻页时钟、今日统计带
 - `settings/tabs/WorkbenchScreensaverSettings.tsx` (336 行) # 设置页屏保分区：预览（以 `embedded` 渲染屏保本体）、随机外观、重置，改动即存
 - `src/lib/workbench-today-stats.ts` (114 行) # TODAY 统计带数据层：今日会话数、token、任务运行数与成功率，全部来自现成端点
 - `src/lib/workbench-screensaver-settings.ts` (113 行) # 屏保配置模型：idle 1–120 分钟（默认 30）、亮度与时钟百分比、六种主色候选、随机化，沿用旧存储键 `workbenchScreensaver`（历史 boolean 读成 `enabled`），含纯判定 `screensaverDue`
@@ -677,7 +678,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 - `settings/tabs/AboutSettingsTab.tsx` (534 行) # 关于页：应用信息（名称 / 版本 / 仓库 / 主页）+ 更新检查（频率 startup / daily / weekly / off、上次检查时间、被忽略的版本）+ 桌面端专属「开机自启动」开关（状态来自系统登录项，不落服务端设置）
 - `settings/tabs/AppearanceSettingsTab.tsx` (283 行) # 外观页：主题（light / dark）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用
-- `settings/tabs/DefaultOptionsSettingsTab.tsx` (783 行) # 默认选项页：工具展示模式、自动压缩、Goal、自动归档等一批「新会话默认值」的读取与保存
+- `settings/tabs/DefaultOptionsSettingsTab.tsx` (961 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档等一批「新会话默认值」的读取与保存
 - `settings/tabs/ProjectCommandsSettingsTab.tsx` (419 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口
 
 ## 流式渲染缓存与有界窗口（2026-10-29）

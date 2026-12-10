@@ -35,6 +35,7 @@ import { subscribeSessionViewActivity, isSessionViewActive } from '@/lib/session
 import { createMessageRowSnapshot } from './panel-decoration/message-rows'
 import type { ChatDecorateMode } from './panel-decoration/decorate-scheduler'
 import { getCachedToolDisplaySettings } from '@/lib/tool-display-settings'
+import { useTaskToastsStore } from '@/stores/task-toasts-store'
 import { extractSessionArtifacts, extractToolExecutionArtifacts, type AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { ToolExecutionEvent } from '@/lib/tool-execution-events'
 import { getGitStatus } from '../workspace/workspace-api'
@@ -96,7 +97,18 @@ import { createComposerInputWiring } from './panel-wiring/composer-input'
 import { setupComposerSuggestions } from './panel-wiring/composer-suggestions'
 import { setupMessageQueueWiring } from './panel-wiring/message-queue'
 import { setupDecoratePipeline } from './panel-wiring/decorate-pipeline'
+import { setupManualCompaction, type ManualCompactionEvent } from './panel-wiring/manual-compaction'
+import {
+  setupTurnSummaryHandoff,
+  type TurnSummaryHandoffController,
+  type TurnSummaryHandoffEvent,
+  type TurnSummaryHandoffSnapshot,
+} from './panel-wiring/turn-summary-handoff'
 import { syncPendingApprovalCards, type ApprovalCardsAgent } from './panel-wiring/approval-cards'
+import { isBotProject } from '@/lib/bot-project'
+import { isBotSession } from '@/lib/session-sidebar-mode'
+import { getCachedTurnSummarySettings, subscribeTurnSummarySettings } from '@/lib/turn-summary-settings'
+import { loadStoredMessageQueueState } from '@/lib/message-queue'
 
 type AgentLike = ServerAgent | SharedServerAgent | DeferredSessionAgent | SideChatAgent
 
@@ -117,6 +129,10 @@ type AgentWithCapabilityPrompt = AgentLike & {
 type AgentWithGoal = AgentLike & {
   state: AgentLike['state'] & { goal?: GoalState | null }
   updateGoal?: (action: GoalAction, objective?: string, options?: GoalActionOptions) => Promise<GoalState | null>
+  sessionSource?: string
+}
+
+type AgentWithCompaction = AgentLike & {
   sessionSource?: string
 }
 
@@ -258,6 +274,7 @@ type PropsRef = {
   rollbackConfirmDescription?: string
   capabilities: ChatCapabilities
   gitBranch?: string
+  project?: ProjectInfo
 }
 
 export function ChatPanelHost({
@@ -339,6 +356,8 @@ export function ChatPanelHost({
   const [planMode, setPlanMode] = useState(false)
   const [replyWaiting, setReplyWaiting] = useState(false)
   const [modelRetryInfo, setModelRetryInfo] = useState<{ attempt: number; maxAttempts: number } | null>(null)
+  const [turnSummaryHandoff, setTurnSummaryHandoff] = useState<TurnSummaryHandoffSnapshot | null>(null)
+  const turnSummaryControllerRef = useRef<TurnSummaryHandoffController | null>(null)
   const leaseSupported = typeof (agent as { enableSessionLease?: unknown } | null)?.enableSessionLease === 'function'
   const agentWithLease = agent as unknown as { subscribeSessionLease?: (listener: () => void) => () => void } | null
   const sessionLease = useSyncExternalStore(
@@ -477,6 +496,7 @@ export function ChatPanelHost({
     rollbackConfirmDescription,
     capabilities: effectiveCapabilities,
     gitBranch,
+    project,
   })
   useEffect(() => {
     propsRef.current = {
@@ -517,6 +537,7 @@ export function ChatPanelHost({
       rollbackConfirmDescription,
       capabilities: effectiveCapabilities,
       gitBranch,
+      project,
     }
     restoredDraftRef.current = restoredDraft
   })
@@ -876,6 +897,88 @@ export function ChatPanelHost({
 
     restoreSideChatDraftRef.current = sideChatMode ? composerInput.restoreSideChatDraft : null
 
+    const compactionAvailable = !sideChatMode && !readOnly
+      && !('shareId' in agent)
+      && (agent as AgentWithCompaction).sessionSource !== 'acp'
+      && effectiveCapabilities.compaction
+    const leaseObservedNow = () => {
+      if (typeof (agent as { enableSessionLease?: unknown }).enableSessionLease !== 'function') return false
+      const lease = (agent.state as { sessionLease?: SessionLeaseSnapshot }).sessionLease
+      return lease !== undefined && lease.isOwner === false
+    }
+    const agentCanWrite = () => {
+      const canWrite = (agent as { canWrite?: () => boolean }).canWrite
+      return typeof canWrite !== 'function' || canWrite.call(agent)
+    }
+
+    let turnSummaryController: TurnSummaryHandoffController | null = null
+    const manualCompaction = setupManualCompaction({
+      sessionId,
+      isStreaming: () => agent.state.isStreaming,
+      canWrite: agentCanWrite,
+      send: async (text) => {
+        const send = await waitForComposerSend(panel)
+        if (!send) return false
+        send(text)
+        return true
+      },
+      addToast: (toast) => useTaskToastsStore.getState().addToast(toast),
+      onChange: () => {
+        if (!disposed) window.requestAnimationFrame(() => contextUsage.update())
+        turnSummaryController?.refresh()
+      },
+    })
+
+    const isGoalActivelyRunning = () => {
+      const status = (agent.state as { goal?: { status?: string } | null }).goal?.status
+      return status === 'running'
+        || status === 'planning'
+        || status === 'executing'
+        || status === 'pausing'
+        || status === 'resuming'
+    }
+    const isCompactionNoticeSummarizing = () => (
+      (agent.state as { compactionNotice?: { phase?: string } | null }).compactionNotice?.phase === 'summarizing'
+    )
+    const turnSummaryHandoffAvailable = compactionAvailable
+      && !isBotSession(sessionId, [])
+      && !isBotProject(propsRef.current.project)
+    turnSummaryController = turnSummaryHandoffAvailable
+      ? setupTurnSummaryHandoff({
+          sessionId,
+          getMessages: () => agent.state.messages,
+          getSettings: getCachedTurnSummarySettings,
+          isEligible: () => (
+            !disposed
+            && !isBotProject(propsRef.current.project)
+            && !agent.state.isStreaming
+            && !leaseObservedNow()
+            && agentCanWrite()
+            && !manualCompaction.isCompacting()
+            && !isCompactionNoticeSummarizing()
+            && !isGoalActivelyRunning()
+            && loadStoredMessageQueueState(sessionId).items.length === 0
+          ),
+          isStreaming: () => agent.state.isStreaming,
+          canWrite: agentCanWrite,
+          send: async (text) => {
+            const send = await waitForComposerSend(panel)
+            if (!send) return false
+            send(text)
+            return true
+          },
+          addToast: (toast) => useTaskToastsStore.getState().addToast(toast),
+          onChange: (nextSnapshot) => {
+            if (!disposed) setTurnSummaryHandoff(nextSnapshot)
+          },
+        })
+      : null
+    turnSummaryControllerRef.current = turnSummaryController
+    setTurnSummaryHandoff(turnSummaryController ? turnSummaryController.getSnapshot() : null)
+    const unsubscribeTurnSummarySettings = turnSummaryController
+      ? subscribeTurnSummarySettings(() => turnSummaryController?.refresh())
+      : () => {}
+
     const contextUsage = createContextUsageIndicator({
       panel,
       getContextWindow: () => agent.state.model?.contextWindow ?? 0,
@@ -890,6 +993,11 @@ export function ChatPanelHost({
       onDisplayChange: (info) => {
         if (!sideChatMode) propsRef.current.onContextUsageDisplayChange?.(agent.sessionId, info)
       },
+      getCompactionState: compactionAvailable ? () => ({
+        compacting: manualCompaction.isCompacting(),
+        disabled: agent.state.isStreaming || leaseObservedNow() || !agentCanWrite(),
+      }) : undefined,
+      onCompact: compactionAvailable ? manualCompaction.trigger : undefined,
     })
 
     // Composer input / file-change handlers and the draft write rules live in
@@ -1241,6 +1349,8 @@ export function ChatPanelHost({
         scheduleDecorateRef.current?.()
         window.requestAnimationFrame(() => scheduleDecorateRef.current?.())
       }
+      manualCompaction.handleEvent(event as ManualCompactionEvent)
+      turnSummaryController?.handleEvent(event as TurnSummaryHandoffEvent)
       if (eventType === 'auto_compact_failed') {
         logger.warn(t('autoCompactFailed'))
       }
@@ -1257,6 +1367,13 @@ export function ChatPanelHost({
 
     return () => {
       disposed = true
+      unsubscribeTurnSummarySettings()
+      turnSummaryController?.cleanup()
+      if (turnSummaryControllerRef.current === turnSummaryController) {
+        turnSummaryControllerRef.current = null
+      }
+      setTurnSummaryHandoff(null)
+      manualCompaction.cleanup()
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', rehydrateOnVisible)
         window.removeEventListener('online', rehydrateOnVisible)
@@ -1286,7 +1403,7 @@ export function ChatPanelHost({
       // session id) and unmounts on its own; decorations injected into it are
       // dropped with the subtree.
     }
-  }, [agent, agentRuntimeScopeId, sideChatMode, project?.id, projectId, readOnly, showTurnNavigation, taskLauncherEnabled, anchorSentUserMessage, onComposerSend, effectiveCapabilities.capabilitySuggestions, effectiveCapabilities.goal, cancelPendingDraftSave, cancelRestoredDraftRestore, consumeRestoredDraft, persistCurrentComposerDraft, restoreDraftForSession, schedulePersistDraft, sideChatInputMemory]) // Recreate only when the agent, the scope id (the activity channel is keyed by it), explicit host mode, project reference scope, or host-level navigation mode changes; callback deps are stable
+  }, [agent, agentRuntimeScopeId, sideChatMode, project?.id, projectId, readOnly, showTurnNavigation, taskLauncherEnabled, anchorSentUserMessage, onComposerSend, effectiveCapabilities.capabilitySuggestions, effectiveCapabilities.goal, effectiveCapabilities.compaction, cancelPendingDraftSave, cancelRestoredDraftRestore, consumeRestoredDraft, persistCurrentComposerDraft, restoreDraftForSession, schedulePersistDraft, sideChatInputMemory]) // Recreate only when the agent, the scope id (the activity channel is keyed by it), explicit host mode, project reference scope, or host-level navigation mode changes; callback deps are stable
 
   useEffect(() => {
     const host = hostRef.current
@@ -1324,6 +1441,10 @@ export function ChatPanelHost({
     if (!panel) return
     restoreDraftForSession(panel as HTMLElement, draft, sessionId, draftKeyRef.current)
   }, [sideChatMode, restoredDraft, agent, restoreDraftForSession])
+
+  useEffect(() => {
+    turnSummaryControllerRef.current?.refresh()
+  }, [leaseObserver, leaseDegraded, replyWaiting, readOnly, revision, rolledBackTurns])
 
   return (
     <div
@@ -1383,6 +1504,13 @@ export function ChatPanelHost({
             await target.updateGoal(action, objective)
           }}
           modelRetryInfo={modelRetryInfo}
+          turnSummaryHandoff={turnSummaryHandoff}
+          onConfirmTurnSummaryHandoff={() => {
+            void turnSummaryControllerRef.current?.confirm()
+          }}
+          onSnoozeTurnSummaryHandoff={() => {
+            turnSummaryControllerRef.current?.snooze()
+          }}
           onModelSelect={sideChatMode ? undefined : () => {
             const anchor = hostRef.current?.querySelector<HTMLElement>('.quickforge-model-trigger') ?? undefined
             propsRef.current.onModelSelect?.(anchor)

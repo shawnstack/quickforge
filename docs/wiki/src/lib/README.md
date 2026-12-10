@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5013 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5110 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 13 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 497 | Pi Chat 初始化和模型管理 |
@@ -156,6 +156,7 @@
 | `appearance-settings.ts` | 61 | 外观设置（`appearance-settings` 键）：主题 light / dark 的默认值与 `normalizeAppearanceSettings` 防御归一化 |
 | `auto-archive-settings.ts` | 24 | 自动归档设置（`auto-archive-settings` 键，默认关闭）：归一化 + `load` / `save` |
 | `auto-compact-settings.ts` | 41 | 自动压缩设置：默认开启、`thresholdPercent` 默认 80，`clampNumber` 夹取范围；缺字段按默认处理 |
+| `turn-summary-settings.ts` | 137 | 按轮次提示/强制自动交接设置（`turn-summary-settings` 键）：默认关闭，`suggestedTurns` 默认 40（5–100），`forceTurns` 默认 60（0 关闭强制，非 0 恒大于 `suggestedTurns`，上限 200）；模块级缓存 + `useSyncExternalStore` + `BroadcastChannel` 跨标签实时生效 |
 | `backend-url.ts` | 19 | 直连后端地址与 WebSocket 基址：构建期注入 `__QUICKFORGE_SERVER_PORT__`，端口与当前 `location.port` 相同时返回空串（走同源） |
 | `background-tasks-model.ts` | 211 | 后台任务统一视图模型：running 取自 `backgroundCommands` 快照、finished 派生自会话 toolResult（`details.running === false` 即终态，带 code / aborted / timedOut / durationMs），同一 taskId 两边都有时以消息终态为准，因此不需要服务端新增列表接口；`buildBackgroundTasks` / `filterBackgroundTasks` / `matchesBackgroundTaskQuery` / `formatBackgroundTaskDuration` |
 | `bot-project.ts` | 14 | bot 专属目录也注册成项目（文件工具要它的 path 当 workspaceRoot），但不是「用户项目」：`isBotProject` 收 `kind === 'bot'` 这一条判据，供 `activeProject`、会话自带 project、按 projectId 拉 git 状态等通道复用——`project-store` 只过滤得到「项目列表」那一层 |
@@ -194,7 +195,7 @@
 
 ## 核心模块
 
-### i18n.ts (5013 行)
+### i18n.ts (5110 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 

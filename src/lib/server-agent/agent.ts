@@ -113,9 +113,14 @@ export class ServerAgent {
   private stateVersion = 0
   private pendingPrompt = false
   private runGeneration = 0
+  private _title: string | undefined
   private latestGoalIterationMarkers?: GoalIterationMarkerSnapshot[]
 
   private readonly core: ServerAgentCore
+
+  get title(): string | undefined {
+    return this._title
+  }
 
   constructor(config: ServerAgentConfig) {
     this.sessionId = config.sessionId
@@ -124,6 +129,7 @@ export class ServerAgent {
     const init = config.initialState ?? {}
     this.lastServerStateVersion = typeof init.stateVersion === 'number' ? init.stateVersion : 0
     this.sessionSource = typeof init.source === 'string' ? init.source : undefined
+    this._title = typeof init.title === 'string' ? init.title : undefined
 
     const rawState = {
       systemPrompt: init.systemPrompt ?? '',
@@ -140,6 +146,7 @@ export class ServerAgent {
       errorMessage: init.errorMessage as string | undefined,
       contextCompaction: init.contextCompaction ?? null,
       contextUsage: init.contextUsage ?? null,
+      compactionNotice: init.compactionNotice ?? null,
       pendingToolApproval: init.pendingToolApproval ?? null,
       pendingAsk: init.pendingAsk ?? null,
       persistDegraded: init.persistDegraded === true ? true : undefined,
@@ -187,6 +194,8 @@ export class ServerAgent {
       get state() { return agent.state },
       get sessionSource() { return agent.sessionSource },
       set sessionSource(value) { agent.sessionSource = value },
+      get title() { return agent._title },
+      set title(value) { agent._title = value },
       get disposed() { return agent.disposed },
       get pendingPrompt() { return agent.pendingPrompt },
       set pendingPrompt(value) { agent.pendingPrompt = value },

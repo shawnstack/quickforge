@@ -3,14 +3,17 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## v2.5.1 发布：test 硬门禁转绿 + 重写 Unreleased + 置底按钮叠放修复（2026-12-09）
+## 工作台 v10 自适应视图（无 bot 场景重设计）（2026-12-10）
 
-- **第一轮验证卡在 test**：全量 32 红。用 `git worktree` 在 v2.5.0 上验证，发现「既有红」是假象——那 11 个文件里 8 个在 v2.5.0 根本不存在。explore 子代理逐条查根因：**27 条来自 `d03077c9`「sync workspace changes」把测试先行文件提交了、配套实现没进**（按需分页 / 轮次索引 / 懒物化 / 回滚响应瘦身 / 布局盒唤醒，有的被 `ba70b057` 正式撤回过），1 条真回归（`1d3c79db` 工具卡懒加载让子 agent 详情里命令输出首屏不可见），3 条测试过时（`readMessageTail` 白名单、`quickforge-api` 必选后的 `createSkillTools`、`assertSafeWorkspacePath` 返回真实路径），1 条 `subagent-run-detail-react`（原记录「偶红」，实为稳定红）。
-- **用户拍板**：① 子 agent 详情里命令输出**不默认展开**；② 预写测试**直接删**。
-- **处理**：删 4 个文件（`chat-surface-fill-guard` / `positioned-actions-window-coordinates` / `server-agent-rollback-adoption` / `agent-manager.lazy-materialize`）+ `server-agent.test.ts` 的 `loadTurnIndex` 块，共 28 条；3 条测试过时改断言（`createSkillTools` 新增「`resolvedSkills: []` 返回空」+「不传参必含 quickforge-api 两个工具」两条，不依赖本机环境）；`subagent-run-detail-react` 改为「收起时含工具卡标题与命令名、不含 STDOUT」，**锁定**用户拍板的设计；workbench 3 条按测试修实现——删 6 个 v8 死键（`wbOverdue` / `wbLegendBots/Tasks/Honest` / `wbaMaterialDay/Night`，en+zh 共 12 行，`src/` `server/` 零引用），两处文案断言改成 v9 实际措辞（「整个舞台缓慢游走」「无操作 {minutes} 分钟后工作台接管全屏」）。
-- **CHANGELOG Unreleased 段必须重写**：explore 核实后发现原段 7 条描述的是**已撤回的按需分页功能**（「不再下载全部历史」「Retry/rollback 按会话坐标」「上翻不再弹回」等），1 条（第 15 行尾部追加写）是从落地起就不可达的死代码（`unmaterializedPrefixCount` 恒为 0）——照原样发出去会描述一个产品里没有的功能。重写为 `[2.5.1] - 2026-12-09`：Added 3 条 / Changed 11 条 / Fixed 12 条 / Performance 2 条 / Removed 4 条，补上约 25 条此前未记录的真实变更（工作台 v9 调度台、多窗口、粘贴文件转路径、后台命令结果摘要、bot 会话 idle 回收、重命名 409 修复、run-command 进程树终止、内嵌浏览器私网拦截等）。
-- **用户中途报 UI 问题**：置底按钮和 todo 胶囊叠在一起。根因：按钮绝对定位在输入框顶边上方 0.625rem 居中，胶囊是文档流占输入框顶边上方 0～29px 居中——同一基准边同一中轴，胶囊在场必重合（按钮 27.6px 高里 21px 落在胶囊里）。修法（遵循 `DESIGN_LANGUAGE.md`「常驻件占位、悬浮件让位」）：`ChatSurface.tsx` 的 `.max-w-3xl` 列加 `quickforge-composer-stack` 钩子，`composer.css` 用 `:has(> .quickforge-todo-summary:not([data-fading="true"]))` 把 `--quickforge-composer-overhang` 置为胶囊高度（2.25rem，≤640px 2.1rem），按钮 `bottom` 加该变量；胶囊淡出 140ms 内不提前回落；无胶囊时与原来完全一致。新增源码断言锁住（变异检查：换回原 `bottom` → 红）。顺手删了 `ChatSurface.tsx:1023-1027` 上一轮漏掉的 JSX 块注释。
-- **最终验证**：`npm run lint` 0 problem；`npm run build` 通过；全量 `npm run test` **630 files / 6828 passed / 0 failed** / 2 skipped；`npm run check:release` package=changelog=readme=2.5.1 bad=0。runtime / offline 包重新生成，`package-offline/shawnstack-quickforge-2.5.1.tgz` 14.6 MB，包内 CSS 已验证含修复。
+- **需求**：解决没有配置 bot 与定时任务时，工作台左侧「下一件 / 未来时间轴 / 待运行队列」与右下角「全部 bot」大面积空白的问题。保留 v9 视觉骨架（顶栏翻页钟 + 跑道灯带 + 全局主题轻量卡片），改为按是否有 bot / 定时任务自适应切换重心。
+- **设计与实现**：
+  - **设计稿与文档**：新增单文件交互设计稿 `docs/design/workbench-redesign/workbench-v10-proposal.html`（内置 4 种真实数据场景、深浅主题与待机态切换，经无头 Chrome 渲染验证无报错），并同步更新 `docs/design/workbench-redesign/README.md` 与 `docs/wiki/`。
+  - **工作台数据层（`src/components/workbench/workbench-analog-data.ts`）**：新增 `fetchRecentSessions`（首屏被大量旧置顶挤占时自动补拉 `pinned=exclude` 非置顶段防漏今日会话）、`fetchWorkbenchProjects`（过滤 `kind === 'bot'` 目录按最近打开倒序）、`computeTodayRhythm`（今日真实活跃会话时间点铺开）、`countTodayActiveProjects`、`buildProjectTokenMix`（今日各可见项目 Token 占比，不编造份额）、`projectMark`、`toggleWorkbenchSessionPin`（先读完整 metadata 再回写单字段）与 `openWorkbenchProjectFolder`。
+  - **快捷动作桥（`src/stores/ui-store.ts`、`src/App.tsx`）**：新增 `workbenchActionRequest` 与 `requestWorkbenchNewChat(projectId?)` / `requestWorkbenchNewBot()`，`App.tsx` 统一消费以支持从工作台直接新建对话、在指定项目新建对话或打开新建 bot 对话框。
+  - **自适应界面与双视图（`src/components/workbench/WorkbenchAnalog.tsx`、`workbench-analog.css`、`src/lib/i18n.ts`）**：
+    - 0 bot 且 0 定时任务：自动展示「最近工作」主视图——有会话运行中显示「正在进行」脉冲焦点卡、空闲显示「继续上次」、0 会话显示就绪引导（新建对话 / 选择项目）；下方展示今日活动节奏轴与支持「全部 / 置顶 / 今日 / 运行中」筛选和搜索的最近会话列表；右栏「此刻」空闲缩成紧凑一行并给新建入口，「今天」在无任务运行时切换为「活跃项目」+ 项目 Token 占比条，新增「活跃项目」卡片（点击按项目筛左侧会话、行内一键新建），隐藏空「全部 bot」卡并在底部提供定时任务 / 新建 bot 轻入口；右侧抽屉扩展会话速览（摘要、Token 拆解、进入对话、置顶/取消置顶、打开目录）。
+    - 有 bot 或定时任务：默认保持调度队列视图（完整保留 v9 倒计时、未来 6 小时轴与 bot 名册），左栏标题新增「调度队列 / 最近对话」双视图切换，切到最近对话自动排除 bot / 任务内部会话，点击右栏活跃项目自动切过去并按项目筛选。
+- **验证**：更新并新增 `tests/frontend/workbench.test.ts`（47 例）、`tests/frontend/workbench-analog-data.test.ts`（13 例）、`tests/frontend/workbench-stale-response.test.ts`（2 例），连同 `workbench-today-stats`、`workbench-focus-trap`、`css-architecture` 共 6 个文件 **85 passed**；3 项变异对照（取消置顶满屏补拉非置顶段、将 `setRecentSessions`/`setProjects` 挪到请求序号守卫前、取消排除 bot 内部会话）均精准击红并恢复；`npx tsc -b`、定向 `eslint`、`npm run build` 全部通过。
 
 ## Notes
 

@@ -1,7 +1,8 @@
 # 工作台重设计设计稿
 
-- 当前轮 **v9 · 调度台**：工作台的唯一视图（`src/components/workbench/WorkbenchAnalog.tsx`），手动打开、空闲待机、设置页预览都渲染它；设计稿 [workbench-v9-proposal.html](./workbench-v9-proposal.html)（单文件，双击打开；右上角可切深浅、开抽屉、进待机）
-- 状态：**已落地**（2026-11-29）；空闲接管屏幕的画面可选——工作台待机（默认）或经典屏保，见下文「待机形态」
+- 当前轮 **v10 · 自适应工作台**：在 v9 调度台视觉骨架之上，按是否有 bot / 定时任务自动切换重心——无 bot 时以「最近工作」（正在进行/继续上次、今日活动节奏轴、最近会话、活跃项目与项目占比条、自动化轻入口）为主视图，有 bot / 定时任务时默认保持调度队列并提供「调度队列 / 最近对话」双视图切换；设计稿 [workbench-v10-proposal.html](./workbench-v10-proposal.html)（单文件，双击打开；顶部可切换 4 种真实数据场景、深浅主题与待机态）
+- 状态：**已落地**（2026-12-10，实现位于 `src/components/workbench/WorkbenchAnalog.tsx` / `workbench-analog-data.ts` / `workbench-analog.css`）；空闲接管屏幕的画面可选——工作台待机（默认）或经典屏保，见下文「待机形态」
+- 上一轮 **v9 · 调度台**（[设计稿](./workbench-v9-proposal.html)）：已于 2026-11-29 落地，v10 在其视觉语言与全部调度契约上平滑演进
 - 历史轮次：QF-08 拟物操作台（2026-11-15 → 2026-11-29，被 v9 取代，产品实现已在同一文件内重写，本节不保留）；v8 · 塔台 TOWER（[设计稿](./workbench-v8-proposal.html)）**已退役**，保留作决策记录；v7 · 班表（[设计稿](./workbench-v7-proposal.html)）见文末
 
 ---

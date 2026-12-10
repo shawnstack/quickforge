@@ -31,6 +31,8 @@ type ContextUsageTipData = {
   contextWindow: number
   stale: boolean
   compacted: boolean
+  compacting: boolean
+  canCompact: boolean
 }
 
 type ContextUsageOptions = {
@@ -43,6 +45,13 @@ type ContextUsageOptions = {
   renderInline?: boolean
   renderModelRing?: boolean
   onDisplayChange?: (info: ContextUsageDisplayInfo) => void
+  getCompactionState?: () => ContextUsageCompactionState
+  onCompact?: () => void
+}
+
+export type ContextUsageCompactionState = {
+  compacting: boolean
+  disabled: boolean
 }
 
 export type ContextUsageDisplayInfo = {
@@ -161,6 +170,7 @@ function createContextUsageTipController() {
   let tip: HTMLDivElement | null = null
   let trigger: HTMLElement | null = null
   let data: ContextUsageTipData | null = null
+  let compactAction: (() => void) | undefined
   let dataSignature = ''
   let hoverTimer: ReturnType<typeof setTimeout> | undefined
   let boundTrigger: HTMLElement | null = null
@@ -169,7 +179,17 @@ function createContextUsageTipController() {
   const handleTriggerEnter = () => scheduleOpen()
   const handleTriggerLeave = () => scheduleClose()
   const handleTriggerFocus = () => open()
-  const handleTriggerBlur = () => scheduleClose()
+  const handleTriggerBlur = (event: FocusEvent) => {
+    if (tip?.contains(event.relatedTarget as Node | null)) return
+    scheduleClose()
+  }
+  const handleTipEnter = () => clearHoverTimer()
+  const handleTipLeave = () => scheduleClose()
+  const handleTipFocusOut = (event: FocusEvent) => {
+    if (tip?.contains(event.relatedTarget as Node | null)) return
+    if (event.relatedTarget === trigger) return
+    scheduleClose()
+  }
   const handleTriggerKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
@@ -240,6 +260,7 @@ function createContextUsageTipController() {
   }
 
   const renderTip = () => {
+    const hadFocusInside = Boolean(tip && document.activeElement && tip.contains(document.activeElement))
     removeTip()
     if (!trigger || !data) return
     const { usage, contextWindow, stale, compacted } = data
@@ -283,11 +304,34 @@ function createContextUsageTipController() {
     meta.textContent = stale ? `${t('contextUsageStaleShort')} · ${scope}` : scope
     popover.append(meta)
 
+    let compactButton: HTMLButtonElement | null = null
+    if (compactAction) {
+      compactButton = document.createElement('button')
+      compactButton.type = 'button'
+      compactButton.className = 'quickforge-context-usage-tip-compact'
+      compactButton.dataset.compacting = data.compacting ? 'true' : 'false'
+      compactButton.disabled = data.compacting || data.canCompact === false
+      compactButton.textContent = data.compacting ? t('contextUsageCompacting') : t('contextUsageCompactAction')
+      compactButton.addEventListener('click', (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        compactAction?.()
+      })
+      popover.append(compactButton)
+      popover.addEventListener('mouseenter', handleTipEnter)
+      popover.addEventListener('mouseleave', handleTipLeave)
+      popover.addEventListener('focusout', handleTipFocusOut)
+    }
+
     document.body.append(popover)
     tip = popover
     trigger.setAttribute('aria-expanded', 'true')
     trigger.setAttribute('aria-describedby', popover.id)
     positionTip()
+    if (hadFocusInside) {
+      if (compactButton && !compactButton.disabled) compactButton.focus()
+      else trigger?.focus()
+    }
   }
 
   const open = () => {
@@ -341,11 +385,13 @@ function createContextUsageTipController() {
   window.addEventListener('scroll', handlePositionChange, true)
   window.addEventListener('resize', handlePositionChange)
 
-  const bind = (nextTrigger: HTMLElement, nextData: ContextUsageTipData) => {
+  const bind = (nextTrigger: HTMLElement, nextData: ContextUsageTipData, onCompact?: () => void) => {
     const nextDataSignature = JSON.stringify(nextData)
     const dataChanged = dataSignature !== nextDataSignature
     data = nextData
     dataSignature = nextDataSignature
+    const actionChanged = compactAction !== onCompact
+    compactAction = onCompact
     if (trigger !== nextTrigger) {
       unbindTrigger()
       trigger = nextTrigger
@@ -360,7 +406,7 @@ function createContextUsageTipController() {
       nextTrigger.addEventListener('blur', handleTriggerBlur)
       nextTrigger.addEventListener('keydown', handleTriggerKeyDown)
       nextTrigger.addEventListener('click', handleTriggerClick)
-    } else if (tip && dataChanged) {
+    } else if (tip && (dataChanged || actionChanged)) {
       renderTip()
     }
   }
@@ -410,9 +456,10 @@ const gitBranchIcon = renderToStaticMarkup(createElement(GitBranch, {
   style: { flex: '0 0 auto' },
 }))
 
-export function createContextUsageIndicator({ panel, getContextWindow, getServerContextUsage, getIsCompacted, getGitBranch, onGitBranchClick, renderInline = true, renderModelRing = false, onDisplayChange }: ContextUsageOptions) {
+export function createContextUsageIndicator({ panel, getContextWindow, getServerContextUsage, getIsCompacted, getGitBranch, onGitBranchClick, renderInline = true, renderModelRing = false, onDisplayChange, getCompactionState, onCompact }: ContextUsageOptions) {
   const tipController = createContextUsageTipController()
   let previousDisplayInfo: ContextUsageDisplayInfo | undefined
+  const compaction = () => getCompactionState?.() ?? { compacting: false, disabled: false }
 
   let lastKnownServerUsage: ServerContextUsageInfo | null = null
 
@@ -569,12 +616,15 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
         modelControls.insertBefore(slot, modelButton)
       }
       if (icon.parentElement !== slot) slot.append(icon)
+      const compactionState = compaction()
       tipController.bind(icon, {
         usage,
         contextWindow: displayContextWindow,
         stale: !hasServerUsage,
         compacted: isCompacted,
-      })
+        compacting: compactionState.compacting,
+        canCompact: !compactionState.disabled,
+      }, onCompact)
       return displayInfo
     }
 

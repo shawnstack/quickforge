@@ -2,6 +2,18 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **`/summary` shows progress while it runs.** The chat area shows "Summarizing context for handoff" (the same row compaction uses) while the summary is generated, and it is replaced by the new chat once the summary is ready. Before, only a generic waiting bubble was shown.
+
+### Changed
+
+- **`/summary` no longer waits for an AI title.** The forked chat opens right away with `Compacted: <source title>` and the AI title is written in the background from the summary text; the prefix is not stacked when the source title already carries it, and a rename the user makes in the meantime wins over the late AI title.
+
+- **`/summary` stops re-reading the whole conversation once it has been compacted.** Its input now uses the same rolling window as `/compact`: the previous summary plus everything after the last compaction point (and reuses the existing summary directly without re-summarizing when nothing new needs to be compacted). A long chat that was already compacted no longer pays for its full history again, and can no longer overflow the model window at that step. The notice still counts the full conversation, so "原 N 条消息" keeps its meaning.
+
 ## [2.5.1] - 2026-12-09
 
 ### Added

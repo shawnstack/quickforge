@@ -181,6 +181,7 @@ export async function createSession<TAgent extends { messageOffset: number }>(
       compactionNotice: serverState.compactionNotice as ServerAgentCompactionNotice | null | undefined,
       pendingToolApproval: serverState.pendingToolApproval as ServerAgentPendingToolApproval | null | undefined,
       persistDegraded: serverState.persistDegraded === true ? true : undefined,
+      title: (serverState.title ?? config.title) as string | undefined,
       source: (serverState.source ?? config.source) as string | undefined,
       stateVersion: serverState.stateVersion as number | undefined,
     },

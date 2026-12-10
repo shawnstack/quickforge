@@ -13,6 +13,10 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
   if (s.source !== undefined) {
     core.sessionSource = s.source || undefined
   }
+  if (typeof s.title === 'string' && s.title.trim() && s.title !== core.title) {
+    core.title = s.title
+    core.emitToListeners({ type: 'title_updated', title: s.title, titleSource: s.titleSource })
+  }
   if (s.systemPrompt !== undefined) {
     core.state.systemPrompt = s.systemPrompt
   }

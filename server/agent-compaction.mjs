@@ -9,13 +9,20 @@ import {
   getSessionContextUsage,
 } from './agent-session-events.mjs'
 import {
+  approximateMessagesChars,
   compactConversation,
   compactionMessageDetails,
+  extractCompactSummaryText,
+  isCompactSummaryMessage,
+  isCompactionNoticeMessage,
   parseCompactArgs,
   saveCompactBackup,
+  splitMessagesForCompaction,
 } from './conversation-compaction.mjs'
 import {
   compactSessionInPlace,
+  buildCompactionSourceMessages,
+  lastCompactionMessageIndex,
   DEFAULT_AUTO_COMPACT_SETTINGS,
   FORCE_COMPACT_SUMMARY_INTRO,
   COMPACTION_NOTICE_PHASES,
@@ -24,7 +31,7 @@ import {
   readAutoCompactSettings,
   setCompactionNotice,
 } from './auto-compaction.mjs'
-import { generateAiTitle } from './session-utils.mjs'
+import { scheduleSessionTitleGeneration } from './agent-run-events.mjs'
 import { createAgent, resetIdleTimer } from './agent-manager.mjs'
 import { persistSession } from './agent-persistence.mjs'
 import { findBotBySessionId, isBotOwnedSessionId } from './bots.mjs'
@@ -33,6 +40,7 @@ export function resetSessionCompaction(session) {
   session.contextCompaction = null
   session.lastTransformedContextMessages = null
   session.autoCompacting = false
+  session.botTurnCompactAttemptedAtTurn = 0
   clearCompactionNotice(session, emitSessionEvent)
 }
 
@@ -44,6 +52,55 @@ function finishManualSessionRun(session, status, errorMessage) {
   session.agent.state.errorMessage = errorMessage
 }
 
+/**
+ * 构造 `/summary` 的有效输入范围：优先沿用已有压缩点（`contextCompaction` 元数据，
+ * 或 `/summary` 建出会话消息里最后一条摘要消息），只保留其后的非提示增量；
+ * 未压缩过的会话返回全部非提示消息。
+ */
+function buildSummarySourceMessages(session, originalMessages) {
+  if (session.contextCompaction?.summaryMessage) {
+    return buildCompactionSourceMessages(session, originalMessages)
+      .filter((message) => !isCompactionNoticeMessage(message))
+  }
+  const summaryIndex = lastCompactionMessageIndex(originalMessages)
+  if (summaryIndex >= 0) {
+    const existingSummary = originalMessages[summaryIndex]
+    const tail = originalMessages
+      .slice(summaryIndex + 1)
+      .filter((message) => !isCompactionNoticeMessage(message))
+    return [existingSummary, ...tail]
+  }
+  return originalMessages.filter((message) => !isCompactionNoticeMessage(message))
+}
+
+/**
+ * 判断本次 `/summary` 是否可直接复用现成摘要而无需再调模型：
+ * - 压缩点之后零新消息（只剩既有摘要一条）：直接复用它建新交接会话，不拒也不重压；
+ * - 带 `keepTurns` 时待压区间只剩既有摘要一条：复用旧摘要并带上新回合尾段，避免「摘要的摘要」。
+ */
+function resolveReusableSummary(sourceMessages, split) {
+  if (sourceMessages.length === 1 && isCompactSummaryMessage(sourceMessages[0])) {
+    const summary = extractCompactSummaryText(sourceMessages[0])
+    if (summary) return { summary, recentTail: [] }
+  }
+  if (split.compactRange.length === 1 && isCompactSummaryMessage(split.compactRange[0])) {
+    const summary = extractCompactSummaryText(split.compactRange[0])
+    if (summary) return { summary, recentTail: split.recentTail }
+  }
+  return null
+}
+
+/**
+ * `/summary` 与 `/compact` 走同一次摘要请求，但 `/summary` 会另建一个承接摘要的会话。
+ *
+ * 输入口径与 `/compact` 一致：优先复用已有摘要点加增量，不重读压过的全文；
+ * 待压区间只剩现成摘要时直接复用，不报错也不做有损重压。通知里的条数与降幅
+ * 仍按整段原文口径算，否则用户看到的「原 N 条」会跟着缩小。
+ *
+ * 标题不阻塞：新会话先用 `Compacted: 原标题` 兜底建出来，AI 标题交给
+ * `scheduleSessionTitleGeneration` 用干净的摘要正文后台补写。晚到的标题由
+ * `titleGenerationId` 守卫丢弃，用户在补写期间手动改名不会被覆盖。
+ */
 export async function summarySession(session, initialUserMessage, summaryOptions) {
   if (session.agent.state.isStreaming) {
     session.agent.state.messages = [
@@ -89,15 +146,7 @@ export async function summarySession(session, initialUserMessage, summaryOptions
       return { sessionId: session.sessionId, status: session.status }
     }
 
-    const result = await compactConversation({
-      messages: originalMessages,
-      model: session.model,
-      thinkingLevel: session.thinkingLevel,
-      getApiKey: session.getApiKey,
-      keepTurns: options.keepTurns,
-    })
-
-    if (result.skipped) {
+    const replyNotEnoughHistory = async () => {
       session.agent.state.messages = [
         ...originalMessages,
         initialUserMessage,
@@ -111,9 +160,50 @@ export async function summarySession(session, initialUserMessage, summaryOptions
       return { sessionId: session.sessionId, status: session.status }
     }
 
+    const sourceMessages = buildSummarySourceMessages(session, originalMessages)
+    const split = splitMessagesForCompaction(sourceMessages, { keepTurns: options.keepTurns })
+    const reusable = resolveReusableSummary(sourceMessages, split)
+
+    if (!reusable) {
+      const hasExistingSummary = sourceMessages.some(isCompactSummaryMessage)
+      if (split.compactRange.length === 0 || (!hasExistingSummary && sourceMessages.length < 2)) {
+        return replyNotEnoughHistory()
+      }
+    }
+
+    let result
+    if (reusable) {
+      result = {
+        skipped: false,
+        summary: reusable.summary,
+        keepTurns: options.keepTurns,
+        recentTail: reusable.recentTail,
+        finalApproxChars: reusable.summary.length + approximateMessagesChars(reusable.recentTail),
+      }
+    } else {
+      setCompactionNotice(session, {
+        phase: COMPACTION_NOTICE_PHASES.SUMMARIZING,
+        source: 'summary',
+        requestedAt: new Date().toISOString(),
+      }, emitSessionEvent)
+
+      result = await compactConversation({
+        messages: sourceMessages,
+        model: session.model,
+        thinkingLevel: session.thinkingLevel,
+        getApiKey: session.getApiKey,
+        keepTurns: options.keepTurns,
+      })
+
+      if (result.skipped) return replyNotEnoughHistory()
+    }
+
     await saveCompactBackup(session.sessionId, originalMessages)
 
-    const reduction = estimateTokenReduction(result.originalApproxChars, result.finalApproxChars)
+    const reduction = estimateTokenReduction(
+      approximateMessagesChars(originalMessages),
+      result.finalApproxChars,
+    )
     const summaryMessage = userTextMessage([
       'The previous conversation has been compacted. Treat the following summary as the authoritative replacement for earlier history. If information is missing, ask for clarification instead of guessing.',
       '',
@@ -122,17 +212,13 @@ export async function summarySession(session, initialUserMessage, summaryOptions
       '</compact_summary>',
     ].join('\n'), compactionMessageDetails('summary'))
     const notice = assistantTextMessage([
-      `已基于当前对话创建压缩后的新对话：原 ${result.originalCount} 条消息 → ${result.recentTail.length + 2} 条消息。`,
+      `已基于当前对话创建压缩后的新对话：原 ${originalMessages.length} 条消息 → ${result.recentTail.length + 2} 条消息。`,
       `当前原对话已完整保留，保留最近 ${result.keepTurns} 个用户回合原文，估算新对话上下文减少约 ${reduction}%。`,
       '压缩前历史已保存到本地备份。',
     ].join('\n'), session.model, compactionMessageDetails('notice'))
 
     const compactedMessages = [summaryMessage, notice, ...result.recentTail]
-    const titleSourceMessages = [summaryMessage, ...result.recentTail]
-    const aiTitle = await generateAiTitle(titleSourceMessages, session.model, session.thinkingLevel, session.getApiKey)
-    const compactedTitle = aiTitle && aiTitle !== 'New chat'
-      ? aiTitle
-      : compactedSessionTitle(session.title)
+    const compactedTitle = compactedSessionTitle(session.title)
     const compactedSessionId = randomUUID()
     const compactedSession = await createAgent(compactedSessionId, {
       scope: session.scope,
@@ -146,6 +232,7 @@ export async function summarySession(session, initialUserMessage, summaryOptions
       thinkingLevel: session.thinkingLevel,
       messages: compactedMessages,
       title: compactedTitle,
+      titleSource: 'fallback',
       createdAt: new Date().toISOString(),
     })
     updateSessionMessages(compactedSession, compactedMessages)
@@ -173,6 +260,7 @@ export async function summarySession(session, initialUserMessage, summaryOptions
     })
     emitSessionEvent(compactedSession, { type: 'message_end', messages: compactedSession.agent.state.messages })
     emitSessionEvent(compactedSession, { type: 'agent_end', messages: compactedSession.agent.state.messages })
+    scheduleSessionTitleGeneration(compactedSession, userTextMessage(result.summary))
     return { sessionId: session.sessionId, status: session.status, compactedSessionId }
   } catch (err) {
     const errorMessage = err?.message || 'Conversation compaction failed'
@@ -187,6 +275,8 @@ export async function summarySession(session, initialUserMessage, summaryOptions
     emitSessionEvent(session, { type: 'error', error: errorMessage })
     emitSessionEvent(session, { type: 'agent_end', messages, errorMessage })
     return { sessionId: session.sessionId, status: session.status }
+  } finally {
+    clearCompactionNotice(session, emitSessionEvent)
   }
 }
 

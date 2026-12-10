@@ -717,6 +717,7 @@ function MainApp() {
   )
 
   const openSessionRequest = useUIStore((s) => s.openSessionRequest)
+  const workbenchActionRequest = useUIStore((s) => s.workbenchActionRequest)
 
   const { desktopTitlebarMenuOpen, setDesktopTitlebarMenuOpen, openDesktopAbout, openDesktopUpdatePage, exitDesktopApp } =
     useDesktopTitlebarMenu({ openAboutSettings })
@@ -875,6 +876,25 @@ function MainApp() {
     syncSidebarModeToSession(request.sessionId, botShell.bots, useUIStore)
     useUIStore.getState().clearOpenSessionRequest()
   }, [openSessionRequest, handleOpenSessionFromSettings, botShell.bots])
+
+  useEffect(() => {
+    const request = workbenchActionRequest
+    if (!request) return
+    useUIStore.getState().clearWorkbenchActionRequest()
+    if (request.type === 'new-bot') {
+      botShell.onStartNew()
+      return
+    }
+    useUIStore.getState().setBotMode(false)
+    if (request.projectId) {
+      const target = projects.find((project) => project.id === request.projectId)
+      if (target) {
+        void startNewProjectChatWithInspectorReset(target)
+        return
+      }
+    }
+    startNewDefaultSession()
+  }, [workbenchActionRequest, botShell, projects, startNewProjectChatWithInspectorReset, startNewDefaultSession])
 
   const openProjectSkills = useCallback((project: ProjectInfo) => {
     setSkillsDialog({ scope: 'project', project })

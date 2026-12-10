@@ -6,6 +6,7 @@ import {
   markLatestAssistantProcessFinished,
 } from './agent-session-events.mjs'
 import {
+  activeGoalStatus,
   failGoalRunOnPersist,
   finishGoalRun,
   recordGoalToolExecution,
@@ -15,6 +16,9 @@ import {
   scheduleSessionPersist,
   flushSessionPersist,
 } from './agent-persistence.mjs'
+import { agentSessions } from './agent-session-store.mjs'
+import { maybeAutoCompactBotSessionByTurns } from './auto-compaction.mjs'
+import { isBotOwnedSessionId } from './bots.mjs'
 import { clearSessionTurn } from './agent-turn-ids.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { generateAiTitle } from './session-utils.mjs'
@@ -41,6 +45,37 @@ export async function afterGoalRunPersisted(session, persisted, endStatus) {
     await finishGoalRun(session, { status: endStatus })
   } catch (error) {
     logger.error(`Failed to settle goal run for session ${session.sessionId}:`, error, { sessionId: session.sessionId })
+  }
+}
+
+/** Bot 会话正常落库且 prompt 循环彻底退出后，按轮次阈值自动执行原地整理。 */
+export async function afterBotTurnPersisted(session, persisted, endStatus) {
+  if (!persisted || endStatus !== 'idle') return
+  if (!isBotOwnedSessionId(session?.sessionId)) return
+  if (session.goalRun) return
+  const promptSettled = session.activePromptPromise
+  if (promptSettled) {
+    try {
+      await promptSettled
+    } catch {
+      return
+    }
+  }
+  if (activeGoalStatus(session)) return
+  if (agentSessions.get(session.sessionId) !== session) return
+  try {
+    const result = await maybeAutoCompactBotSessionByTurns({
+      session,
+      emitSessionEvent,
+      persistSession,
+      logger,
+      isSessionActive: (candidate) => agentSessions.get(candidate.sessionId) === candidate,
+    })
+    if (result?.compacted) resetIdleTimer(session)
+  } catch (error) {
+    logger.warn(`Failed to auto compact bot session ${session.sessionId}:`, error?.message || error, {
+      sessionId: session.sessionId,
+    })
   }
 }
 
@@ -161,6 +196,7 @@ export function subscribeAgentSessionEvents(session) {
       flushSessionPersist(session)
         .then((metadata) => {
           void afterGoalRunPersisted(session, metadata, eventEndStatus)
+          void afterBotTurnPersisted(session, metadata, eventEndStatus)
         })
         .catch((err) => {
           logger.error(`Failed to persist session ${sessionId}:`, err, { sessionId })

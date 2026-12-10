@@ -12,25 +12,25 @@ vi.mock('../../server/agent-manager.mjs', () => ({
 vi.mock('../../server/agent-persistence.mjs', () => ({
   persistSession: vi.fn(async () => {}),
 }))
-vi.mock('../../server/agent-session-events.mjs', () => ({
-  assistantTextMessage: (text, model, details) => ({
-    role: 'assistant',
-    text,
-    modelId: model?.id,
-    details,
-  }),
-  userTextMessage: (text, details) => ({ role: 'user', text, details }),
-  compactedSessionTitle: (title) => {
-    const base = typeof title === 'string' && title.trim() ? title.trim() : 'New chat'
-    return base === 'New chat' ? 'Compacted chat' : `Compacted: ${base}`
-  },
-  estimateTokenReduction: vi.fn(() => 50),
-  emitSessionEvent: vi.fn(),
-  updateSessionMessages: (session, messages) => {
-    session.agent.state.messages = messages
-  },
-  getSessionContextUsage: vi.fn(() => ({ percent: 10 })),
-}))
+vi.mock('../../server/agent-session-events.mjs', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    compactedSessionTitle: actual.compactedSessionTitle,
+    assistantTextMessage: (text, model, details) => ({
+      role: 'assistant',
+      text,
+      modelId: model?.id,
+      details,
+    }),
+    userTextMessage: (text, details) => ({ role: 'user', text, details }),
+    estimateTokenReduction: vi.fn(() => 50),
+    emitSessionEvent: vi.fn(),
+    updateSessionMessages: (session, messages) => {
+      session.agent.state.messages = messages
+    },
+    getSessionContextUsage: vi.fn(() => ({ percent: 10 })),
+  }
+})
 vi.mock('../../server/conversation-compaction.mjs', async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -50,6 +50,9 @@ vi.mock('../../server/auto-compaction.mjs', async (importOriginal) => {
 vi.mock('../../server/session-utils.mjs', () => ({
   generateAiTitle: vi.fn(async () => 'AI compacted title'),
 }))
+vi.mock('../../server/agent-run-events.mjs', () => ({
+  scheduleSessionTitleGeneration: vi.fn(),
+}))
 vi.mock('../../server/bots.mjs', async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -67,7 +70,7 @@ const {
 } = await import('../../server/agent-compaction.mjs')
 const { compactConversation, saveCompactBackup } = await import('../../server/conversation-compaction.mjs')
 const { compactSessionInPlace, readAutoCompactSettings, DEFAULT_AUTO_COMPACT_SETTINGS } = await import('../../server/auto-compaction.mjs')
-const { generateAiTitle } = await import('../../server/session-utils.mjs')
+const { scheduleSessionTitleGeneration } = await import('../../server/agent-run-events.mjs')
 const { findBotBySessionId } = await import('../../server/bots.mjs')
 const { createAgent } = await import('../../server/agent-manager.mjs')
 const { persistSession } = await import('../../server/agent-persistence.mjs')
@@ -98,7 +101,7 @@ function makeSession(overrides = {}) {
     agent: {
       state: {
         isStreaming: false,
-        messages: [],
+        messages: [textMessage('user', 'hello'), textMessage('assistant', 'hi')],
         errorMessage: undefined,
         streamingMessage: undefined,
       },
@@ -143,11 +146,12 @@ function noticePhases() {
 
 /**
  * 断言「提示进 → 出」：
- * - 进：在 agent_start 之后发布一条 phase=summarizing 的 auto_compact_state，
- *   阈值就是本次压缩实际使用的那个（设置读取失败回退时是默认值）；
+ * - 进：在 agent_start 之后发布一条 phase=summarizing 的 auto_compact_state；
+ *   压缩带阈值（本次实际使用的那个，设置读取失败回退时是默认值），
+ *   /summary 带 source=summary 且不带阈值；
  * - 出：所有退出路径上都清成 null，会话上的投影也为 null。
  */
-function expectNoticeEnterThenClear(session, { thresholdPercent = 65 } = {}) {
+function expectNoticeEnterThenClear(session, { thresholdPercent = 65, source } = {}) {
   const types = emittedTypes()
   const enterIndex = types.indexOf('auto_compact_state')
   expect(enterIndex).toBeGreaterThan(types.indexOf('agent_start'))
@@ -155,7 +159,7 @@ function expectNoticeEnterThenClear(session, { thresholdPercent = 65 } = {}) {
   const noticeEvents = emitSessionEvent.mock.calls.filter(([, event]) => event.type === 'auto_compact_state')
   expect(noticeEvents[0][1].compactionNotice).toMatchObject({
     phase: 'summarizing',
-    thresholdPercent,
+    ...(source ? { source } : { thresholdPercent }),
   })
   expect(noticeEvents[0][1].compactionNotice.requestedAt).toEqual(expect.any(String))
   expect(noticeEvents[1][1].compactionNotice).toBeNull()
@@ -164,6 +168,7 @@ function expectNoticeEnterThenClear(session, { thresholdPercent = 65 } = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  compactConversation.mockReset()
 })
 
 describe('resetSessionCompaction', () => {
@@ -184,8 +189,16 @@ describe('resetSessionCompaction', () => {
 
 describe('summarySession', () => {
   it('rejects summarizing while a generation is streaming', async () => {
-    const session = makeSession()
-    session.agent.state.isStreaming = true
+    const session = makeSession({
+      agent: {
+        state: {
+          isStreaming: true,
+          messages: [],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
+    })
 
     const result = await summarySession(session, initialUserMessage, { args: '' })
 
@@ -198,7 +211,7 @@ describe('summarySession', () => {
     expect(result).toEqual({ sessionId: 'session-1', status: 'idle' })
   })
 
-  it('rejects unsupported /summary options without invoking the model', async () => {
+  it('rejects unsupported /summary options without invoking the model or publishing a notice', async () => {
     const session = makeSession()
 
     const result = await summarySession(session, initialUserMessage, { args: 'foo=1' })
@@ -211,6 +224,8 @@ describe('summarySession', () => {
     expect(session.finishedAt).toBeTruthy()
     expect(persistSession).toHaveBeenCalled()
     expect(emittedTypes()).toEqual(['agent_start', 'message_end', 'agent_end'])
+    expect(emittedTypes()).not.toContain('auto_compact_state')
+    expect(session.compactionNotice).toBeUndefined()
     expect(result).toEqual({ sessionId: 'session-1', status: 'idle' })
   })
 
@@ -224,14 +239,79 @@ describe('summarySession', () => {
     expect(createAgent).not.toHaveBeenCalled()
     expect(session.agent.state.messages.at(-1).text).toMatch(/Not enough earlier history to summarize/)
     expect(session.status).toBe('idle')
+    expect(mainEmittedTypes()).toEqual(['agent_start', 'message_end', 'agent_end'])
+    expectNoticeEnterThenClear(session, { source: 'summary' })
     expect(result).toEqual({ sessionId: 'session-1', status: 'idle' })
   })
 
-  it('forks a compacted session with AI title and emits session_forked', async () => {
+  it('keeps the summarizing notice published while /summary is in flight', async () => {
+    const session = makeSession()
+    let releaseSummary
+    compactConversation.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseSummary = () => resolve(successfulCompactionResult())
+    }))
+
+    const pending = summarySession(session, initialUserMessage, { args: '' })
+    await vi.waitFor(() => expect(compactConversation).toHaveBeenCalledTimes(1))
+
+    expect(session.compactionNotice).toMatchObject({ phase: 'summarizing', source: 'summary' })
+    expect(noticePhases()).toEqual(['summarizing'])
+
+    releaseSummary()
+    await pending
+
+    expect(session.compactionNotice).toBeNull()
+    expect(noticePhases()).toEqual(['summarizing', null])
+  })
+
+  it('keeps the summarizing notice published until the forked session exists', async () => {
+    const session = makeSession()
+    let releaseCreate
+    compactConversation.mockResolvedValueOnce(successfulCompactionResult())
+    createAgent.mockImplementationOnce((sessionId, options = {}) => new Promise((resolve) => {
+      releaseCreate = () => resolve({
+        sessionId,
+        title: options.title,
+        titleSource: options.titleSource,
+        titleGenerationId: 0,
+        createdAt: new Date().toISOString(),
+        agent: { state: { messages: [] } },
+      })
+    }))
+
+    const pending = summarySession(session, initialUserMessage, { args: '' })
+    await vi.waitFor(() => expect(createAgent).toHaveBeenCalledTimes(1))
+
+    expect(session.compactionNotice).toMatchObject({ phase: 'summarizing', source: 'summary' })
+    expect(noticePhases()).toEqual(['summarizing'])
+
+    releaseCreate()
+    await pending
+
+    expect(session.compactionNotice).toBeNull()
+    expect(noticePhases()).toEqual(['summarizing', null])
+  })
+
+  it('forks a compacted session with the fallback title and emits session_forked', async () => {
     const session = makeSession({
       status: 'running',
       startedAt: '2024-01-01T00:00:00.000Z',
       finishedAt: '2024-01-01T00:01:00.000Z',
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            textMessage('user', 'u1'),
+            textMessage('assistant', 'a1'),
+            textMessage('user', 'u2'),
+            textMessage('assistant', 'a2'),
+            textMessage('user', 'u3'),
+            textMessage('assistant', 'a3'),
+          ],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
     })
     session.agent.state.errorMessage = 'previous error'
     compactConversation.mockResolvedValueOnce(successfulCompactionResult())
@@ -258,7 +338,8 @@ describe('summarySession', () => {
       modelRef: session.modelRef,
       resolvePersistedModel: true,
       thinkingLevel: 'off',
-      title: 'AI compacted title',
+      title: 'Compacted: Original chat',
+      titleSource: 'fallback',
     })
     const compactedMessages = options.messages
     expect(compactedMessages).toHaveLength(4) // summary + notice + 2 tail messages
@@ -281,31 +362,231 @@ describe('summarySession', () => {
     expect(session.agent.state.errorMessage).toBe('previous error')
     expect(persistSession).toHaveBeenCalledWith(session)
 
-    expect(emittedTypes()).toEqual([
+    expect(mainEmittedTypes()).toEqual([
       'agent_start',
       'agent_end',
       'session_forked',
       'message_end',
       'agent_end',
     ])
+    expectNoticeEnterThenClear(session, { source: 'summary' })
     const forkedEvent = emitSessionEvent.mock.calls.find(([, event]) => event.type === 'session_forked')
     expect(forkedEvent[0]).toBe(session)
     expect(forkedEvent[1]).toMatchObject({
       sourceSessionId: 'session-1',
       targetSessionId: compactedSessionId,
-      title: 'AI compacted title',
+      title: 'Compacted: Original chat',
+    })
+    expect(scheduleSessionTitleGeneration).toHaveBeenCalledWith(compactedSession, {
+      role: 'user',
+      text: 'Compact summary text',
+      details: undefined,
     })
     expect(result).toEqual({ sessionId: 'session-1', status: 'running', compactedSessionId })
   })
 
-  it('falls back to the compacted title when AI title generation is unusable', async () => {
-    const session = makeSession({ title: 'Original chat' })
+  it('does not stack the compacted prefix when the source title already has it', async () => {
+    const session = makeSession({ title: 'Compacted: Older chat' })
     compactConversation.mockResolvedValueOnce(successfulCompactionResult())
-    generateAiTitle.mockResolvedValueOnce('New chat')
 
     await summarySession(session, initialUserMessage, { args: '' })
 
-    expect(createAgent.mock.calls[0][1].title).toBe('Compacted: Original chat')
+    expect(createAgent.mock.calls[0][1].title).toBe('Compacted: Older chat')
+  })
+
+  it('creates the forked session with the fallback title and schedules the AI title afterwards', async () => {
+    const session = makeSession({ title: 'Original chat' })
+    compactConversation.mockResolvedValueOnce(successfulCompactionResult())
+
+    await summarySession(session, initialUserMessage, { args: '' })
+
+    const options = createAgent.mock.calls[0][1]
+    expect(options.title).toBe('Compacted: Original chat')
+    expect(options.titleSource).toBe('fallback')
+    expect(options.title).not.toBe('AI compacted title')
+  })
+
+  it('feeds only the previous summary plus the new tail to the summarizer', async () => {
+    const session = makeSession({
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            textMessage('user', 'old-1'),
+            textMessage('assistant', 'old-2'),
+            textMessage('user', 'new-1'),
+          ],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
+    })
+    session.contextCompaction = {
+      compactedUpToIndex: 2,
+      summaryMessage: {
+        role: 'user',
+        content: [{ type: 'text', text: 'intro\n<compact_summary>old summary text</compact_summary>' }],
+        details: { quickforgeCompaction: { version: 1, kind: 'summary' } },
+      },
+    }
+    compactConversation.mockResolvedValueOnce(successfulCompactionResult())
+
+    await summarySession(session, initialUserMessage, { args: '' })
+
+    const fed = compactConversation.mock.calls[0][0].messages
+    expect(fed).toHaveLength(2)
+    expect(fed[0].content[0].text).toContain('Existing rolling compact summary')
+    expect(fed[0].content[0].text).toContain('old summary text')
+    expect(fed[1].content[0].text).toBe('new-1')
+    expect(saveCompactBackup).toHaveBeenCalledWith('session-1', session.agent.state.messages)
+  })
+
+  it('still reports the full conversation size in the notice', async () => {
+    const session = makeSession({
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            textMessage('user', 'old-1'),
+            textMessage('assistant', 'old-2'),
+            textMessage('user', 'new-1'),
+            textMessage('assistant', 'new-2'),
+          ],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
+    })
+    session.contextCompaction = {
+      compactedUpToIndex: 2,
+      summaryMessage: {
+        role: 'user',
+        content: [{ type: 'text', text: '<compact_summary>old summary text</compact_summary>' }],
+        details: { quickforgeCompaction: { version: 1, kind: 'summary' } },
+      },
+    }
+    compactConversation.mockResolvedValueOnce(successfulCompactionResult())
+
+    await summarySession(session, initialUserMessage, { args: '' })
+
+    const noticeText = createAgent.mock.calls[0][1].messages[1].text
+    expect(noticeText).toContain('原 4 条消息')
+  })
+
+  it('reuses the existing summary without invoking the model when nothing new follows the compaction point', async () => {
+    const session = makeSession({
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [textMessage('user', 'old-1'), textMessage('assistant', 'old-2')],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
+    })
+    session.contextCompaction = {
+      compactedUpToIndex: 2,
+      summaryMessage: {
+        role: 'user',
+        content: [{ type: 'text', text: '<compact_summary>old summary text</compact_summary>' }],
+        details: { quickforgeCompaction: { version: 1, kind: 'summary' } },
+      },
+    }
+
+    const result = await summarySession(session, initialUserMessage, { args: '' })
+
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(createAgent).toHaveBeenCalledTimes(1)
+    expect(createAgent.mock.calls[0][1].messages[0].text).toContain('old summary text')
+    expect(emittedTypes()).not.toContain('auto_compact_state')
+    expect(result.compactedSessionId).toEqual(expect.any(String))
+  })
+
+  it('reuses the existing summary and preserves the new tail on /summary keep=1', async () => {
+    const newUser = textMessage('user', 'new-1')
+    const newAssistant = textMessage('assistant', 'new-2')
+    const session = makeSession({
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            textMessage('user', 'old-1'),
+            textMessage('assistant', 'old-2'),
+            newUser,
+            newAssistant,
+          ],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
+    })
+    session.contextCompaction = {
+      compactedUpToIndex: 2,
+      summaryMessage: {
+        role: 'user',
+        content: [{ type: 'text', text: '<compact_summary>old summary text</compact_summary>' }],
+        details: { quickforgeCompaction: { version: 1, kind: 'summary' } },
+      },
+    }
+
+    await summarySession(session, initialUserMessage, { args: 'keep=1' })
+
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(createAgent).toHaveBeenCalledTimes(1)
+    const compactedMessages = createAgent.mock.calls[0][1].messages
+    expect(compactedMessages[0].text).toContain('old summary text')
+    expect(compactedMessages.slice(2)).toEqual([newUser, newAssistant])
+  })
+
+  it('reuses the existing summary from a forked summary session without contextCompaction metadata', async () => {
+    const session = makeSession({
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            {
+              role: 'user',
+              content: [{ type: 'text', text: 'The previous conversation has been compacted.\n\n<compact_summary>\nprevious handoff summary\n</compact_summary>' }],
+              details: { quickforgeCompaction: { version: 1, kind: 'summary' } },
+            },
+            {
+              role: 'assistant',
+              content: [{ type: 'text', text: '已基于当前对话创建压缩后的新对话' }],
+              details: { quickforgeCompaction: { version: 1, kind: 'notice' } },
+            },
+          ],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
+    })
+
+    await summarySession(session, initialUserMessage, { args: '' })
+
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(createAgent).toHaveBeenCalledTimes(1)
+    expect(createAgent.mock.calls[0][1].messages[0].text).toContain('previous handoff summary')
+  })
+
+  it('skips synchronously without publishing a summarizing notice when an uncompacted chat has too little history', async () => {
+    const session = makeSession({
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [textMessage('user', 'only one message')],
+          errorMessage: undefined,
+          streamingMessage: undefined,
+        },
+      },
+    })
+
+    const result = await summarySession(session, initialUserMessage, { args: '' })
+
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(createAgent).not.toHaveBeenCalled()
+    expect(emittedTypes()).not.toContain('auto_compact_state')
+    expect(session.agent.state.messages.at(-1).text).toContain('Not enough earlier history')
+    expect(result).toEqual({ sessionId: 'session-1', status: 'idle' })
   })
 
   it('fails the session with an error message when compaction throws', async () => {
@@ -320,7 +601,8 @@ describe('summarySession', () => {
     expect(session.agent.state.errorMessage).toBe('boom')
     expect(session.agent.state.isStreaming).toBe(false)
     expect(persistSession).toHaveBeenCalledWith(session)
-    expect(emittedTypes()).toEqual(['agent_start', 'error', 'agent_end'])
+    expect(mainEmittedTypes()).toEqual(['agent_start', 'error', 'agent_end'])
+    expectNoticeEnterThenClear(session, { source: 'summary' })
     const errorEvent = emitSessionEvent.mock.calls.find(([, event]) => event.type === 'error')
     expect(errorEvent[1].error).toBe('boom')
     expect(result).toEqual({ sessionId: 'session-1', status: 'error' })

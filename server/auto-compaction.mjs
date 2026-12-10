@@ -8,12 +8,24 @@ import {
   saveCompactBackup,
 } from './conversation-compaction.mjs'
 import { estimateContextUsage, evaluateContextCompactionGate } from './context-usage.mjs'
+import { isBotOwnedSessionId } from './bots.mjs'
 
 export const AUTO_COMPACT_SETTINGS_KEY = 'auto-compact-settings'
 
 export const DEFAULT_AUTO_COMPACT_SETTINGS = {
   enabled: true,
   thresholdPercent: 80,
+}
+
+export const TURN_SUMMARY_SETTINGS_KEY = 'turn-summary-settings'
+export const TURN_SUMMARY_SUGGESTED_MIN = 5
+export const TURN_SUMMARY_SUGGESTED_MAX = 100
+export const TURN_SUMMARY_FORCE_MAX = 200
+
+export const DEFAULT_TURN_SUMMARY_SETTINGS = {
+  enabled: false,
+  suggestedTurns: 40,
+  forceTurns: 60,
 }
 
 /**
@@ -45,6 +57,47 @@ export function normalizeAutoCompactSettings(value) {
 export async function readAutoCompactSettings() {
   const settings = await readStore('settings')
   return normalizeAutoCompactSettings(settings?.[AUTO_COMPACT_SETTINGS_KEY])
+}
+
+/** 归一化按轮次总结设置；与前端口径一致，供服务端判断 bot 自动原地整理阈值。 */
+export function normalizeTurnSummarySettings(value) {
+  if (!value || typeof value !== 'object') return { ...DEFAULT_TURN_SUMMARY_SETTINGS }
+  const suggestedTurns = clampNumber(
+    value.suggestedTurns,
+    DEFAULT_TURN_SUMMARY_SETTINGS.suggestedTurns,
+    TURN_SUMMARY_SUGGESTED_MIN,
+    TURN_SUMMARY_SUGGESTED_MAX,
+  )
+  const rawForce = value.forceTurns
+  let forceTurns
+  if (rawForce === undefined || rawForce === null || rawForce === '') {
+    forceTurns = Math.min(
+      TURN_SUMMARY_FORCE_MAX,
+      Math.max(suggestedTurns + 1, DEFAULT_TURN_SUMMARY_SETTINGS.forceTurns),
+    )
+  } else {
+    const parsedForce = Number(rawForce)
+    if (!Number.isFinite(parsedForce)) {
+      forceTurns = Math.min(
+        TURN_SUMMARY_FORCE_MAX,
+        Math.max(suggestedTurns + 1, DEFAULT_TURN_SUMMARY_SETTINGS.forceTurns),
+      )
+    } else if (Math.round(parsedForce) <= 0) {
+      forceTurns = 0
+    } else {
+      forceTurns = Math.min(TURN_SUMMARY_FORCE_MAX, Math.max(suggestedTurns + 1, Math.round(parsedForce)))
+    }
+  }
+  return {
+    enabled: value.enabled === true,
+    suggestedTurns,
+    forceTurns,
+  }
+}
+
+export async function readTurnSummarySettings() {
+  const settings = await readStore('settings')
+  return normalizeTurnSummarySettings(settings?.[TURN_SUMMARY_SETTINGS_KEY])
 }
 
 export const FORCE_COMPACTION_TTL_MS = 10 * 60 * 1000
@@ -151,7 +204,7 @@ function compactedUpToIn(session, messages) {
  * 本次要并入摘要的源消息：上一版摘要（滚动压缩）+ 上次切点之后的全部增量。
  * 压缩点固定是当前数组末尾，所以增量就是「自上次压缩以来的所有消息」。
  */
-function buildCompactionSourceMessages(session, messages) {
+export function buildCompactionSourceMessages(session, messages) {
   const source = Array.isArray(messages) ? messages : []
   const previousSummary = session.contextCompaction?.summaryMessage
   const sourceMessages = previousSummary
@@ -415,6 +468,7 @@ export async function compactSessionInPlace({
     thresholdPercent,
     history: [...previousHistory, historyEntry],
   }
+  session.botTurnCompactAttemptedAtTurn = 0
   onBeforePersist?.({ result, sourceMessages, tailStart, summaryMessage, messages: nextMessages })
   await persistSession?.(session, { forceMessagesReplace: true })
   const contextUsage = estimateSessionContextUsage(session, nextMessages)
@@ -567,5 +621,172 @@ export async function maybeAutoCompactSession({ session, messages, signal, emitS
   } finally {
     session.autoCompacting = false
     setCompactionNotice(session, null, emitSessionEvent)
+  }
+}
+
+export const BOT_TURN_AUTO_COMPACT_SUMMARY_INTRO = [
+  'The previous conversation has been automatically compacted after reaching the turn threshold.',
+  'Treat the following summary as the authoritative replacement for earlier history.',
+  'If information is missing, ask for clarification instead of guessing.',
+].join(' ')
+
+function isInternalNonConversationUserMessage(message) {
+  if (!message || typeof message !== 'object' || message.role !== 'user') return false
+  const metaGoalRun = message.metadata && typeof message.metadata === 'object' ? message.metadata.quickforgeGoalRun : null
+  const detailGoalRun = message.details && typeof message.details === 'object' ? message.details.quickforgeGoalRun : null
+  const goalKind = typeof metaGoalRun === 'string' ? metaGoalRun : (typeof detailGoalRun === 'string' ? detailGoalRun : null)
+  if (goalKind === 'execution' || goalKind === 'planning') return true
+  return Boolean(message.details && typeof message.details === 'object' && message.details.quickforgeBackgroundCommand)
+}
+
+/** 统计最近一次压缩摘要之后的对话轮次（含人工消息与 bot 心跳，排除摘要与内部续跑/后台通知）。 */
+export function countTurnsSinceLastCompaction(session, messages = session?.agent?.state?.messages ?? []) {
+  const loopMessages = buildAutoCompactLoopMessages(session, messages)
+  let count = 0
+  for (const message of loopMessages) {
+    if (!message || typeof message !== 'object') continue
+    if (message.role !== 'user' && message.role !== 'user-with-attachments') continue
+    if (isCompactionMessage(message)) continue
+    if (isInternalNonConversationUserMessage(message)) continue
+    count += 1
+  }
+  return count
+}
+
+function isBotSessionBusyForTurnCompaction(session, isSessionActive) {
+  if (!session?.agent?.state) return true
+  if (isSessionActive && !isSessionActive(session)) return true
+  return Boolean(
+    session.autoCompacting
+    || session.botTurnCompacting
+    || session.agent.state.isStreaming
+    || session.abortPending
+    || session.activePromptPromise
+    || session.goalRun,
+  )
+}
+
+/**
+ * Bot 会话轮末自动原地整理：开启按轮次设置且最近摘要后累计达到建议轮次时，
+ * 直接走原地压缩收拢上下文，保留固定 bot 会话 ID 不变且无需用户确认。
+ */
+export async function maybeAutoCompactBotSessionByTurns({
+  session,
+  emitSessionEvent,
+  persistSession,
+  logger,
+  isSessionActive,
+  readTurnSettings,
+  readCompactSettings,
+}) {
+  if (!session?.agent?.state || !isBotOwnedSessionId(session.sessionId)) {
+    return { compacted: false, reason: 'not_bot_session' }
+  }
+  if (isBotSessionBusyForTurnCompaction(session, isSessionActive)) {
+    return { compacted: false, reason: 'busy' }
+  }
+
+  const turnSettings = await (readTurnSettings ? readTurnSettings() : readTurnSummarySettings())
+  if (!turnSettings.enabled) {
+    return { compacted: false, reason: 'disabled' }
+  }
+  if (isBotSessionBusyForTurnCompaction(session, isSessionActive)) {
+    return { compacted: false, reason: 'busy' }
+  }
+
+  const messages = session.agent.state.messages.slice()
+  const turnCount = countTurnsSinceLastCompaction(session, messages)
+  if (turnCount < turnSettings.suggestedTurns) {
+    return { compacted: false, reason: 'below_turn_threshold', turnCount }
+  }
+  if (turnCount <= (Number(session.botTurnCompactAttemptedAtTurn) || 0)) {
+    return { compacted: false, reason: 'already_attempted', turnCount }
+  }
+  if (!hasNewMessagesSinceCompaction(session, messages)) {
+    return { compacted: false, reason: 'not_enough_new_messages', turnCount }
+  }
+
+  const compactSettings = await (readCompactSettings ? readCompactSettings() : readAutoCompactSettings())
+    .catch(() => DEFAULT_AUTO_COMPACT_SETTINGS)
+  if (isBotSessionBusyForTurnCompaction(session, isSessionActive)) {
+    return { compacted: false, reason: 'busy', turnCount }
+  }
+
+  const latestMessages = session.agent.state.messages.slice()
+  const latestTurnCount = countTurnsSinceLastCompaction(session, latestMessages)
+  if (latestTurnCount < turnSettings.suggestedTurns) {
+    return { compacted: false, reason: 'below_turn_threshold', turnCount: latestTurnCount }
+  }
+  if (latestTurnCount <= (Number(session.botTurnCompactAttemptedAtTurn) || 0)) {
+    return { compacted: false, reason: 'already_attempted', turnCount: latestTurnCount }
+  }
+
+  const usage = estimateSessionContextUsage(session, latestMessages)
+  session.botTurnCompacting = true
+  session.autoCompacting = true
+  session.botTurnCompactAttemptedAtTurn = latestTurnCount
+  session.status = 'running'
+  session.startedAt = session.startedAt ?? new Date().toISOString()
+  session.finishedAt = null
+  session.agent.state.isStreaming = true
+  session.agent.state.errorMessage = undefined
+  emitSessionEvent?.(session, { type: 'agent_start' })
+  setCompactionNotice(session, {
+    phase: COMPACTION_NOTICE_PHASES.SUMMARIZING,
+    usage,
+    thresholdPercent: compactSettings.thresholdPercent,
+    requestedAt: new Date().toISOString(),
+  }, emitSessionEvent)
+
+  const restoreIdle = () => {
+    session.status = 'idle'
+    session.finishedAt = new Date().toISOString()
+    session.agent.state.isStreaming = false
+    session.agent.state.streamingMessage = undefined
+    session.agent.state.errorMessage = undefined
+  }
+
+  try {
+    const result = await compactSessionInPlace({
+      session,
+      messages: latestMessages,
+      usage,
+      thresholdPercent: compactSettings.thresholdPercent,
+      emitSessionEvent,
+      persistSession,
+      reason: 'bot_turn_auto_compact',
+      summaryIntro: BOT_TURN_AUTO_COMPACT_SUMMARY_INTRO,
+      onBeforePersist: restoreIdle,
+    })
+
+    if (!result.compacted) {
+      restoreIdle()
+      const unchanged = session.agent.state.messages
+      emitSessionEvent?.(session, { type: 'agent_end', messages: unchanged, status: 'idle' })
+      return { compacted: false, reason: result.reason || 'skipped', turnCount: latestTurnCount }
+    }
+
+    const nextMessages = session.agent.state.messages
+    emitSessionEvent?.(session, { type: 'message_end', messages: nextMessages })
+    emitSessionEvent?.(session, { type: 'agent_end', messages: nextMessages, status: 'idle' })
+    return { compacted: true, reason: 'bot_turn_auto_compact', turnCount: latestTurnCount, usage }
+  } catch (error) {
+    restoreIdle()
+    logger?.warn?.(`Bot turn auto compact failed for session ${session.sessionId}:`, error?.message || error, {
+      sessionId: session.sessionId,
+      turnCount: latestTurnCount,
+    })
+    emitSessionEvent?.(session, {
+      type: 'auto_compact_failed',
+      usage,
+      thresholdPercent: compactSettings.thresholdPercent,
+      error: error?.message || String(error),
+    })
+    emitSessionEvent?.(session, { type: 'agent_end', messages: session.agent.state.messages, status: 'idle' })
+    return { compacted: false, reason: 'error', turnCount: latestTurnCount, error }
+  } finally {
+    session.autoCompacting = false
+    session.botTurnCompacting = false
+    clearCompactionNotice(session, emitSessionEvent)
   }
 }

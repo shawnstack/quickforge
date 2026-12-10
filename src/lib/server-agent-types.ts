@@ -11,6 +11,7 @@ export type ServerAgentLocalEvent =
   | { type: 'goal_updated'; goal: GoalState | null }
   | { type: 'message_metadata_updated' }
   | { type: 'session_lease'; lease: SessionLeaseSnapshot }
+  | { type: 'title_updated'; title: string; titleSource?: string }
   | { type: 'message_start' | 'message_end'; message?: never }
   | { type: 'message_update'; message: AgentMessage; assistantMessageEvent?: never }
   | { type: 'agent_end'; messages: AgentMessage[]; errorMessage: string; status: 'error' }
@@ -89,6 +90,7 @@ export type ServerAgentPendingToolApproval = {
 
 export type ServerAgentCompactionNotice = {
   phase: 'summarizing'
+  source?: 'summary'
   usage?: { percent?: number; inputTokens?: number; contextWindow?: number }
   thresholdPercent?: number
   requestedAt?: string
@@ -137,6 +139,7 @@ export type ServerAgentConfig = {
     lease?: { clientId?: string; acquiredAt?: string; renewedAt?: string; expiresAt?: string; fence?: number } | null
     sessionLease?: SessionLeaseSnapshot
     goal?: GoalState | null
+    title?: string
     stateVersion?: number
     source?: string
   }
@@ -215,6 +218,7 @@ export type ServerAgentStateSnapshot = {
   projectId?: string | null
   source?: 'acp'
   title?: string
+  titleSource?: string
   createdAt?: string
   status?: string
   startedAt?: string | null

@@ -20,7 +20,7 @@ src/
 ├── lib/                 # 前端工具库 (129 个顶层模块，另含 types/、tool-renderers/ 子目录)，详见 [lib 文档](lib/README.md)
 ├── stores/              # Zustand 状态仓库（App 级 UI/会话域内存状态，10 个 store；兼容层模式见 [状态管理迁移](../../architecture/zustand-migration.zh-CN.md)）
 ├── storage/             # 自研存储层（StorageBackend 契约 + 4 个 Store + AppStorage 单例，见 [storage/](storage/)）
-├── App.tsx              # 主应用装配层 (1432 行；区域组件在 components/app/，业务规则 hooks 见 hooks 文档)
+├── App.tsx              # 主应用装配层 (1363 行；区域组件在 components/app/，业务规则 hooks 见 hooks 文档)
 ├── styles/              # 全局样式入口与领域模块，详见 [styles 文档](styles/README.md)
 ├── main.tsx             # 入口文件，初始化补丁并注册生产环境 PWA Service Worker
 ├── monaco-esm.d.ts      # monaco-editor 深路径 ESM 导入类型补齐 (7 行；editor.api 复用包类型、editor.all 纯副作用)
@@ -31,7 +31,7 @@ src/
 | 文件 | 说明 | 行数 |
 |------|------|------|
 | [main.tsx](../../../src/main.tsx) | React 入口，直接挂载 App（多窗口不再拦截，并发写安全交给会话写租约），生产环境注册 PWA Service Worker | 109 |
-| [App.tsx](../../../src/App.tsx) | 主应用装配层：状态声明、hooks 装配与 JSX 装配（业务规则已按职责迁出，见 hooks/components 文档） | 1432 |
+| [App.tsx](../../../src/App.tsx) | 主应用装配层：状态声明、hooks 装配与 JSX 装配（业务规则已按职责迁出，见 hooks/components 文档） | 1363 |
 | [styles/index.css](../../../src/styles/index.css) | 全局样式入口（Tailwind + 有序 `@import`；领域模块在 `styles/` 下） | 45 个 CSS 文件 |
 
 ### main.tsx (109 行)
@@ -45,7 +45,7 @@ src/
 - 同一浏览器上下文允许同时开多个标签页。曾经的 Web Locks 严格单窗口守卫（第二窗口只渲染静态拦截页）已移除：它的立论是「每窗口 2-4 条常驻 SSE 会占满 HTTP/1.1 同源 6 连接池」，而 `channels/events` 整条流已删除、会话级 `stream` 零调用方，如今每窗口只剩 1 条常驻 SSE（`/api/agents/events`）。**并发写安全由会话写租约承担**，不需要在入口拦窗口：同一会话同时只有一个写入者，其余窗口自动降级只读并给出「在此窗口接管」（见 `lib/session-lease-controller.ts`）。注意**多窗口 ≠ 多项目**：`activeProjectId` / `workspaceRoot` 是服务端进程级全局量且 `projects-changed` 会广播，两个窗口始终共享同一个当前项目
 - 在 `<StrictMode>` 中渲染 `<App />` 组件
 
-### App.tsx (1432 行)
+### App.tsx (1363 行)
 
 **用途**: 应用主组件（装配层），协调所有子组件和 hooks。
 

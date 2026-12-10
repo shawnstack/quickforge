@@ -86,6 +86,35 @@ describe('ContextCompactionStatusRow', () => {
     expect(render({ notice: unknownPhase })).toBeNull()
   })
 
+  it('switches to the handoff wording for a /summary run and shows no percentage', () => {
+    const row = render({ notice: notice({ source: 'summary', usage: undefined }) })
+
+    expect(row).not.toBeNull()
+    expect(row?.getAttribute('data-compaction-phase')).toBe('summarizing')
+    expect(row?.querySelector('.quickforge-context-compaction-status-label')?.textContent)
+      .toBe('summaryHandoffLabel')
+    expect(row?.querySelector('.quickforge-context-compaction-status-detail')?.textContent)
+      .toBe('summaryHandoffDetail')
+    expect(row?.getAttribute('aria-label')).toBe('summaryHandoffLabel summaryHandoffDetail')
+    expect(row?.querySelector('.quickforge-context-compaction-status-label')
+      ?.getAttribute('data-quickforge-compaction-streaming')).toBe('true')
+  })
+
+  it('keeps a /summary run free of compaction wording even when usage is present', () => {
+    const row = render({ notice: notice({ source: 'summary' }) })
+
+    expect(row?.getAttribute('aria-label')).toBe('summaryHandoffLabel summaryHandoffDetail')
+    expect(row?.textContent).not.toContain('compactionSummarizing')
+  })
+
+  it('keeps the compaction wording when no source is given', () => {
+    const row = render({ notice: notice() })
+
+    expect(row?.querySelector('.quickforge-context-compaction-status-label')?.textContent)
+      .toBe('compactionSummarizingLabel')
+    expect(row?.getAttribute('aria-label')).toBe('compactionSummarizingLabel compactionSummarizingDetailWithPercent(percent=82)')
+  })
+
   it('leaves the message list child sequence unchanged when idle', () => {
     act(() => {
       root.render(createElement(MessageList, {

@@ -101,5 +101,31 @@
       "docs/wiki/server/README.md",
       "docs/wiki/src/components/README.md"
     ]
+  },
+  {
+    "id": "summary-handoff-progress-row",
+    "title": "/summary 执行期间显示「正在总结交接上下文」",
+    "status": "done",
+    "summary": "复用压缩现成的进行中状态行：summarySession 在参数校验后发布 compactionNotice（phase=summarizing + source=summary）、finally 清除；组件按 source 换文案且不显示百分比。已实现、测试（含变异检查）、文档，未提交。",
+    "files": [
+      "server/agent-compaction.mjs",
+      "src/lib/server-agent-types.ts",
+      "src/components/chat/surface/ContextCompactionStatusRow.tsx",
+      "src/lib/i18n.ts",
+      "tests/server/agent-compaction.test.mjs",
+      "tests/frontend/context-compaction-rows.test.ts"
+    ]
+  },
+  {
+    "id": "summary-forked-title-async",
+    "title": "/summary 建出的新会话不再阻塞等 AI 标题",
+    "status": "done",
+    "summary": "标题先用 `Compacted: 原标题`（已带前缀不叠加）兜底建会话，titleSource='fallback'；AI 标题交给 scheduleSessionTitleGeneration 后台补写，晚到被 titleGenerationId 守卫丢弃，用户在此期间改名优先。动机：/summary 比 /compact 多一次标题往返，实测只占 2.6 秒，但它是独立网络请求，碰上网关抖动会吃满 90 秒首事件超时再重试，把本来 40 秒的 /summary 拖成几分钟。",
+    "files": [
+      "server/agent-compaction.mjs",
+      "server/agent-session-events.mjs",
+      "tests/server/agent-compaction.test.mjs",
+      "tests/server/session-title-generation-async.test.mjs"
+    ]
   }
 ]

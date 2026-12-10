@@ -13,6 +13,8 @@ import { logger } from './utils/logger.mjs'
 
 export const agentEvents = new EventEmitter()
 
+const COMPACTED_TITLE_PREFIX = 'Compacted: '
+
 function assistantTextMessage(text, model, details) {
   return {
     role: 'assistant',
@@ -62,9 +64,10 @@ export function appendAssistantErrorMessageOnce(messages, errorMessage, model) {
 }
 
 function compactedSessionTitle(title) {
-  const base = typeof title === 'string' && title.trim() ? title.trim() : 'New chat'
-  if (base === 'New chat') return 'Compacted chat'
-  return `Compacted: ${base}`
+  const base = typeof title === 'string' ? title.trim() : ''
+  if (!base || base === 'New chat') return 'Compacted chat'
+  if (base.startsWith(COMPACTED_TITLE_PREFIX)) return base
+  return `${COMPACTED_TITLE_PREFIX}${base}`
 }
 
 function estimateTokenReduction(originalChars, finalChars) {

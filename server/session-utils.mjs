@@ -59,13 +59,14 @@ export async function generateAiTitle(messages, model, thinkingLevel, getApiKey)
   const firstUser = messages.find((m) => m.role === 'user' || m.role === 'user-with-attachments')
   if (!firstUser) return null
 
-  const userText = typeof firstUser.content === 'string'
+  const userText = (typeof firstUser.content === 'string'
     ? firstUser.content
     : Array.isArray(firstUser.content)
       ? firstUser.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join(' ')
       : ''
+  ).trim().slice(0, 2000)
 
-  if (!userText.trim()) return null
+  if (!userText) return null
 
   const firstAssistant = messages.find((m) => m.role === 'assistant')
   let assistantReply = ''

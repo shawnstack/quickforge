@@ -3,19 +3,20 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：v2.5.1 发布 + 置底按钮叠放修复（2026-12-09）
+## 本轮：工作台 v10 自适应视图（无 bot 场景重设计）（2026-12-10）
 
-> **压缩上下文后从这里接**：用户说「发布一个小版本」→ 第一轮卡在 test 32 红（核实后发现是 11-30 一次 sync 把测试先行文件提交了、实现没进，不是历史红）→ 用户拍板「子 agent 详情不默认展开、预写测试删掉」→ 32 红清零 → 发现 CHANGELOG Unreleased 段描述的是已撤回的分页功能，整段重写 → 用户中途报「置底按钮和 todo 叠在一起」，修掉 → 三项验证全绿、包已生成。**release commit / tag / push 是否已完成，看本文件下方「状态」行。** 工作区只剩未跟踪的 `ReqForge/`、`data-gym-cache/`（用户本地目录，**不要**提交、不要动）。
+> **从这里接**：用户指出没有 bot 时工作台 v9 左侧与右下角大面积空白，要求重新设计并出 HTML 稿确认后执行。已完成 `workbench-v10-proposal.html` 设计稿对齐并落地全部代码、样式、双语文案、单元测试、变异验证与文档同步。**改动尚未提交。**
 
-- **状态**：release commit、tag `v2.5.1`、push 已完成（见本文件末尾「Git」行）；**npm 未发布**（按 runbook 默认不替用户发，指令已给）。
-- **Git**：`dev` 分支，release commit 见 `git log --oneline -3`；tag `v2.5.1` 已推送。
-- 改动范围（相对上一次提交 `4d4bb90b`）：删 4 个预写测试文件 + 1 个 describe 块；改 5 个测试断言；删 `src/lib/i18n.ts` 6 个 v8 死键；`ChatSurface.tsx` 加 `quickforge-composer-stack` 钩子 + 删一段漏网的 JSX 注释；`composer.css` 加 `:has()` 规则让置底按钮在胶囊在场时上抬；`CHANGELOG.md` Unreleased → `[2.5.1]`；`README.md` / `package.json` / `package-lock.json` 版本号；两个 wiki；`progress.md` / 本文件。细节见 `progress.md` 最新一段。
-- 验证：lint 0 problem；build 通过；全量 test **630 files / 6828 passed / 0 failed** / 2 skipped；`check:release` 三处版本一致 bad=0。包：`package-offline/shawnstack-quickforge-2.5.1.tgz` 14.6 MB（包内 CSS 已验证含 UI 修复）。
+- **状态**：6 个工作台相关前端测试文件 **85 passed**（含 3 项变异对照全部精准击红并恢复）；`npx tsc -b`、定向 `eslint`、`npm run build`（`tsc -b && vite build && precompress`）全部通过；`check:wiki` 本次触及文件零漂移。
+- **改动**：
+  - 新增：`docs/design/workbench-redesign/workbench-v10-proposal.html`
+  - 修改：`src/components/workbench/WorkbenchAnalog.tsx`、`src/components/workbench/workbench-analog-data.ts`、`src/components/workbench/workbench-analog.css`、`src/stores/ui-store.ts`、`src/App.tsx`、`src/lib/i18n.ts`、`tests/frontend/workbench.test.ts`、`tests/frontend/workbench-analog-data.test.ts`、`tests/frontend/workbench-stale-response.test.ts`、`docs/design/workbench-redesign/README.md`、`docs/wiki/src/components/README.md`、`docs/wiki/src/README.md`、`docs/wiki/src/lib/README.md`、`progress.md`、本文件
+- **行为契约（勿破坏）**：
+  1. `hasScheduleSurface = (bots.length > 0 || tasks.length > 0)`：为 false 时自动进入「最近工作」视图，隐藏空「全部 bot」卡，显示自动化轻入口（「定时任务」打开设置 `scheduledTasks` 页，「新建 bot」走 `requestWorkbenchNewBot`）；为 true 时默认保持「调度队列」并提供「调度队列 / 最近对话」双视图切换。
+  2. 最近会话拉取在首屏被大量旧置顶占满时，补拉 `pinned=exclude` 非置顶段并按 `id` 合并，防止旧置顶把今日活跃会话挤出列表；展示层同样排除 bot / 任务内部会话。
+  3. 轮询刷新带 `loadRequestRef` 请求序号守卫，`setRecentSessions` / `setProjects` 与其余 state 一并受守卫保护，晚到旧响应不得覆盖新数据。
+  4. 置顶切换走 `GET` 完整 metadata 后回写 `PUT` 保留其余字段；点击右栏活跃项目主区切换项目筛选（若在调度视图则自动切到最近对话），点击行内「新建」直接在该项目发起新对话。
+- **工作区既有未提交线**：工作区同时存在本轮之前的「按对话轮次 `/summary` 交接」及 `/summary` 异步标题等未提交改动，本次未触碰无关文件；提交前先跑 `node scripts/archive-harness.mjs` 再按功能拆开提交。
+- **待确认 / 下一步**：如用户需要继续推进屏保 v3（`docs/design/workbench-redesign/screensaver-v3-proposal.html`）落地，可在用户确认设计稿后继续替换 `WorkbenchScreensaver.tsx` 一组文件。
 - blocker：无。
 
-### 下一步
-
-1. 用户如要发 npm：`cd package-offline && npm publish --access public`（先 `npm whoami` 确认登录）。
-2. 升级后用户可能反馈的可见变化（都已写进 CHANGELOG）：对话轨迹入口默认隐藏（设置里开）；工具卡详情打开才渲染，子 agent 详情里命令输出也在卡里；工作台换成了调度台布局。
-3. 可选跟进（不在本次范围）：① composer 贴底区域没有统一堆叠约定（progress Notes 有记录）；② `ChatSurface.tsx:1029` 起还有一段漏网的 JSX 注释；③ `trace.loadEarlierTurns` / `trace.aggregateTitle` 两个 i18n 死键。
-4. 窗口层五步（`docs/design/chat-window-redesign-plan.md`）仍是最前的 pending feature，顺序不变。

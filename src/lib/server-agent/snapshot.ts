@@ -25,6 +25,7 @@ export function initialStateFromSnapshot(snapshot: ServerAgentStateSnapshot): No
     persistDegraded: snapshot.persistDegraded === true ? true : undefined,
     sessionLease: snapshot.lease ? leaseSnapshotFromWire(snapshot.lease) : undefined,
     goal: normalizeGoalState(snapshot.goal),
+    title: snapshot.title,
     source: snapshot.source,
     stateVersion: snapshot.stateVersion,
   }

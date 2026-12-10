@@ -9,15 +9,17 @@ export function ContextCompactionStatusRow({ notice }: ContextCompactionStatusRo
   if (!notice || notice.phase !== 'summarizing') return null
 
   const percent = Math.round(Number(notice.usage?.percent) || 0)
-  const label = t('compactionSummarizingLabel')
-  const detail = t('compactionSummarizingDetail')
+  const isSummary = notice.source === 'summary'
+  const label = t(isSummary ? 'summaryHandoffLabel' : 'compactionSummarizingLabel')
+  const detail = t(isSummary ? 'summaryHandoffDetail' : 'compactionSummarizingDetail')
+  const detailWithPercent = isSummary ? null : t('compactionSummarizingDetailWithPercent', { percent })
 
   return (
     <div
       className="quickforge-context-compaction-status"
       role="status"
       aria-live="polite"
-      aria-label={percent > 0 ? `${label} ${t('compactionSummarizingDetailWithPercent', { percent })}` : `${label} ${detail}`}
+      aria-label={percent > 0 && detailWithPercent ? `${label} ${detailWithPercent}` : `${label} ${detail}`}
       data-compaction-phase={notice.phase}
       data-compaction-percent={String(percent)}
     >

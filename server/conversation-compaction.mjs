@@ -240,7 +240,7 @@ function approximateMessageChars(message) {
   return total
 }
 
-function approximateMessagesChars(messages) {
+export function approximateMessagesChars(messages) {
   return messages.reduce((total, message) => total + approximateMessageChars(message), 0)
 }
 

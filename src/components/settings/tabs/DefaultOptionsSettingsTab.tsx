@@ -11,6 +11,15 @@ import {
   saveAutoCompactSettings,
 } from '@/lib/auto-compact-settings'
 import {
+  DEFAULT_TURN_SUMMARY_SETTINGS,
+  TURN_SUMMARY_FORCE_MAX,
+  TURN_SUMMARY_SUGGESTED_MAX,
+  TURN_SUMMARY_SUGGESTED_MIN,
+  loadTurnSummarySettings,
+  normalizeTurnSummarySettings,
+  saveTurnSummarySettings,
+} from '@/lib/turn-summary-settings'
+import {
   loadGoalSettings,
   saveGoalSettings,
 } from '@/lib/goal-settings'
@@ -85,6 +94,11 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   const [autoCompactEnabled, setAutoCompactEnabled] = useState(true)
   const [autoCompactThresholdPercent, setAutoCompactThresholdPercent] = useState(80)
   const [autoCompactThresholdPercentInput, setAutoCompactThresholdPercentInput] = useState('80')
+  const [turnSummaryEnabled, setTurnSummaryEnabled] = useState(DEFAULT_TURN_SUMMARY_SETTINGS.enabled)
+  const [turnSummarySuggestedTurns, setTurnSummarySuggestedTurns] = useState(DEFAULT_TURN_SUMMARY_SETTINGS.suggestedTurns)
+  const [turnSummarySuggestedTurnsInput, setTurnSummarySuggestedTurnsInput] = useState(String(DEFAULT_TURN_SUMMARY_SETTINGS.suggestedTurns))
+  const [turnSummaryForceTurns, setTurnSummaryForceTurns] = useState(DEFAULT_TURN_SUMMARY_SETTINGS.forceTurns)
+  const [turnSummaryForceTurnsInput, setTurnSummaryForceTurnsInput] = useState(String(DEFAULT_TURN_SUMMARY_SETTINGS.forceTurns))
   const [goalMaxIterations, setGoalMaxIterations] = useState(20)
   const [goalMaxIterationsInput, setGoalMaxIterationsInput] = useState('20')
   const [autoArchiveEnabled, setAutoArchiveEnabled] = useState(false)
@@ -104,6 +118,11 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   const showContextUsageRef = useRef(showContextUsage)
   const showConversationTraceRef = useRef(showConversationTrace)
   const autoCompactRef = useRef({ enabled: autoCompactEnabled, thresholdPercent: autoCompactThresholdPercent })
+  const turnSummaryRef = useRef({
+    enabled: turnSummaryEnabled,
+    suggestedTurns: turnSummarySuggestedTurns,
+    forceTurns: turnSummaryForceTurns,
+  })
   const goalMaxIterationsRef = useRef(goalMaxIterations)
   const autoArchiveEnabledRef = useRef(autoArchiveEnabled)
   const terminalShellConfigRef = useRef(terminalShellConfig)
@@ -134,20 +153,35 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   const loadRequestRef = useRef(0)
   const loadPendingRef = useRef(false)
   const toolDisplayEditedBeforeLoadRef = useRef(false)
+  const turnSummaryEditedBeforeLoadRef = useRef(false)
+  const turnSummaryDraftDirtyRef = useRef(false)
+
+  const flushTurnSummaryDraft = () => {
+    if (!turnSummaryDraftDirtyRef.current) return
+    turnSummaryDraftDirtyRef.current = false
+    const normalized = normalizeTurnSummarySettings(turnSummaryRef.current)
+    turnSummaryRef.current = normalized
+    void saveTurnSummarySettings(getAppStorage(), normalized).catch((err) => {
+      setError(err instanceof Error ? err.message : t('requestFailed'))
+    })
+  }
 
   const loadSettings = async () => {
     const requestId = ++loadRequestRef.current
     loadPendingRef.current = true
     toolDisplayEditedBeforeLoadRef.current = false
+    turnSummaryEditedBeforeLoadRef.current = false
     try {
       const storage = getAppStorage()
-      const [toolDisplaySettings, autoCompactSettings, goalSettings, autoArchiveSettings] = await Promise.all([
+      const [toolDisplaySettings, autoCompactSettings, turnSummarySettings, goalSettings, autoArchiveSettings] = await Promise.all([
         loadToolDisplaySettings(storage),
         loadAutoCompactSettings(storage),
+        loadTurnSummarySettings(storage),
         loadGoalSettings(storage),
         loadAutoArchiveSettings(storage),
       ])
       const toolDisplayStale = requestId !== loadRequestRef.current || toolDisplayEditedBeforeLoadRef.current
+      const turnSummaryStale = requestId !== loadRequestRef.current || turnSummaryEditedBeforeLoadRef.current
       if (requestId !== loadRequestRef.current) return
       if (!toolDisplayStale) {
         setToolDisplayMode(toolDisplaySettings.toolDisplayMode)
@@ -158,6 +192,16 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         showConversationTraceRef.current = toolDisplaySettings.showConversationTrace
       }
       toolDisplayEditedBeforeLoadRef.current = false
+      if (!turnSummaryStale) {
+        setTurnSummaryEnabled(turnSummarySettings.enabled)
+        setTurnSummarySuggestedTurns(turnSummarySettings.suggestedTurns)
+        setTurnSummarySuggestedTurnsInput(String(turnSummarySettings.suggestedTurns))
+        setTurnSummaryForceTurns(turnSummarySettings.forceTurns)
+        setTurnSummaryForceTurnsInput(String(turnSummarySettings.forceTurns))
+        turnSummaryRef.current = turnSummarySettings
+        turnSummaryDraftDirtyRef.current = false
+      }
+      turnSummaryEditedBeforeLoadRef.current = false
       setAutoCompactEnabled(autoCompactSettings.enabled)
       setAutoCompactThresholdPercent(autoCompactSettings.thresholdPercent)
       setAutoCompactThresholdPercentInput(String(autoCompactSettings.thresholdPercent))
@@ -186,12 +230,19 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   }
 
   useEffect(() => {
-    if (active === false) return
+    if (active === false) {
+      flushTurnSummaryDraft()
+      return
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadSettings()
     // 首次激活与每次重新激活时加载；编辑中的表单草稿不会被 loadSettings 重置。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
+
+  useEffect(() => () => {
+    flushTurnSummaryDraft()
+  }, [])
 
   const updateLanguage = (value: string) => {
     const next = value === 'zh' ? 'zh' : 'en'
@@ -234,6 +285,84 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     autoCompactRef.current = { ...autoCompactRef.current, enabled: checked }
     setSaved(false)
     void saveAutoCompactOptions()
+  }
+
+  /** 加载还没返回时修改了轮次交接设置：晚到的加载结果不许盖掉用户的新值。 */
+  const markTurnSummaryEdited = () => {
+    if (loadPendingRef.current) turnSummaryEditedBeforeLoadRef.current = true
+  }
+
+  const updateTurnSummaryEnabled = (checked: boolean) => {
+    markTurnSummaryEdited()
+    setTurnSummaryEnabled(checked)
+    turnSummaryRef.current = { ...turnSummaryRef.current, enabled: checked }
+    turnSummaryDraftDirtyRef.current = false
+    setSaved(false)
+    void saveTurnSummaryOptions()
+  }
+
+  const updateTurnSummarySuggestedTurns = (value: string) => {
+    markTurnSummaryEdited()
+    setTurnSummarySuggestedTurnsInput(value)
+    const parsed = Number(value)
+    if (value !== '' && Number.isFinite(parsed)) {
+      setTurnSummarySuggestedTurns(parsed)
+      turnSummaryRef.current = { ...turnSummaryRef.current, suggestedTurns: parsed }
+      turnSummaryDraftDirtyRef.current = true
+    }
+    setSaved(false)
+  }
+
+  const commitTurnSummarySuggestedTurns = (value: string) => {
+    const parsed = Number(value)
+    if (value.trim() === '' || !Number.isFinite(parsed)) {
+      setTurnSummarySuggestedTurnsInput(String(turnSummaryRef.current.suggestedTurns))
+      return
+    }
+    markTurnSummaryEdited()
+    const normalized = normalizeTurnSummarySettings({
+      ...turnSummaryRef.current,
+      suggestedTurns: parsed,
+    })
+    setTurnSummarySuggestedTurns(normalized.suggestedTurns)
+    setTurnSummarySuggestedTurnsInput(String(normalized.suggestedTurns))
+    setTurnSummaryForceTurns(normalized.forceTurns)
+    setTurnSummaryForceTurnsInput(String(normalized.forceTurns))
+    turnSummaryRef.current = normalized
+    turnSummaryDraftDirtyRef.current = false
+    void saveTurnSummaryOptions()
+  }
+
+  const updateTurnSummaryForceTurns = (value: string) => {
+    markTurnSummaryEdited()
+    setTurnSummaryForceTurnsInput(value)
+    const parsed = Number(value)
+    if (value !== '' && Number.isFinite(parsed)) {
+      setTurnSummaryForceTurns(parsed)
+      turnSummaryRef.current = { ...turnSummaryRef.current, forceTurns: parsed }
+      turnSummaryDraftDirtyRef.current = true
+    }
+    setSaved(false)
+  }
+
+  const commitTurnSummaryForceTurns = (value: string) => {
+    const parsed = Number(value)
+    if (value.trim() === '' || !Number.isFinite(parsed)) {
+      setTurnSummaryForceTurnsInput(String(turnSummaryRef.current.forceTurns))
+      return
+    }
+    markTurnSummaryEdited()
+    const normalized = normalizeTurnSummarySettings({
+      ...turnSummaryRef.current,
+      forceTurns: parsed,
+    })
+    setTurnSummarySuggestedTurns(normalized.suggestedTurns)
+    setTurnSummarySuggestedTurnsInput(String(normalized.suggestedTurns))
+    setTurnSummaryForceTurns(normalized.forceTurns)
+    setTurnSummaryForceTurnsInput(String(normalized.forceTurns))
+    turnSummaryRef.current = normalized
+    turnSummaryDraftDirtyRef.current = false
+    void saveTurnSummaryOptions()
   }
 
   const updateAutoArchiveEnabled = (checked: boolean) => {
@@ -443,6 +572,17 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         enabled: autoCompactRef.current.enabled,
         thresholdPercent: autoCompactRef.current.thresholdPercent,
       })
+      markSaved()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('requestFailed'))
+    }
+  }
+
+  const saveTurnSummaryOptions = async () => {
+    try {
+      const normalized = normalizeTurnSummarySettings(turnSummaryRef.current)
+      turnSummaryRef.current = normalized
+      await saveTurnSummarySettings(getAppStorage(), normalized)
       markSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : t('requestFailed'))
@@ -726,6 +866,62 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
               disabled={!autoCompactEnabled}
               onInput={updateAutoCompactThresholdPercent}
               onCommit={commitAutoCompactThresholdPercent}
+            />
+          </div>
+        </div>
+
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">
+              {t('turnSummaryEnabled')}
+              <InfoTip label={t('turnSummaryDescription')} />
+            </div>
+          </div>
+          <div className="quickforge-settings-row-control">
+            <SettingsSwitch checked={turnSummaryEnabled} onChange={updateTurnSummaryEnabled} />
+          </div>
+        </div>
+
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">
+              {t('turnSummarySuggestedTurns')}
+              <InfoTip label={t('turnSummarySuggestedTurnsDescription')} />
+            </div>
+          </div>
+          <div className="quickforge-settings-row-control">
+            <SettingsNumberInput
+              className="quickforge-settings-input quickforge-settings-number-input"
+              min={String(TURN_SUMMARY_SUGGESTED_MIN)}
+              max={String(TURN_SUMMARY_SUGGESTED_MAX)}
+              step="1"
+              aria-label={t('turnSummarySuggestedTurns')}
+              value={turnSummarySuggestedTurnsInput}
+              disabled={!turnSummaryEnabled}
+              onInput={updateTurnSummarySuggestedTurns}
+              onCommit={commitTurnSummarySuggestedTurns}
+            />
+          </div>
+        </div>
+
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">
+              {t('turnSummaryForceTurns')}
+              <InfoTip label={t('turnSummaryForceTurnsDescription')} />
+            </div>
+          </div>
+          <div className="quickforge-settings-row-control">
+            <SettingsNumberInput
+              className="quickforge-settings-input quickforge-settings-number-input"
+              min="0"
+              max={String(TURN_SUMMARY_FORCE_MAX)}
+              step="1"
+              aria-label={t('turnSummaryForceTurns')}
+              value={turnSummaryForceTurnsInput}
+              disabled={!turnSummaryEnabled}
+              onInput={updateTurnSummaryForceTurns}
+              onCommit={commitTurnSummaryForceTurns}
             />
           </div>
         </div>

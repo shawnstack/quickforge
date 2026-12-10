@@ -61,6 +61,11 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     }
 
     case 'title_updated': {
+      const title = typeof event.title === 'string' ? event.title : undefined
+      if (title) {
+        core.title = title
+        core.stateVersion++
+      }
       forward = true
       break
     }

@@ -52,6 +52,7 @@ export interface ServerAgentCore {
   readonly baseUrl: string
   readonly state: ServerAgentState
   sessionSource: string | undefined
+  title: string | undefined
   readonly disposed: boolean
   pendingPrompt: boolean
   runGeneration: number

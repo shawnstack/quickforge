@@ -536,7 +536,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
           agent: restoredAgent,
           scope,
           project: scope === 'project' ? project : defaultWorkspaceRef.current,
-          title: snapshot.title ?? hints?.title ?? 'New chat',
+          title: restoredAgent.title ?? snapshot.title ?? hints?.title ?? 'New chat',
           createdAt: snapshot.createdAt ?? hints?.createdAt ?? new Date().toISOString(),
           status: snapshot.status === 'running' || restoredAgent.state.isStreaming
             ? 'running'

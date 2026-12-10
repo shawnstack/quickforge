@@ -68,6 +68,12 @@ export function failGoalRunOnPersist(session) {
     : legacy.failGoalRunOnPersist(session)
 }
 
+export function settleDeferredGoalContinuation(session, info = {}) {
+  return resolveGoalEngine(session) === 'v2'
+    ? v2.settleDeferredGoalContinuation(session, info)
+    : Promise.resolve()
+}
+
 /**
  * `goal_report` is the legacy (v1) reporting tool. v2 has no planning phase and
  * no evidence gate, so the tool's plan precondition can never be met there; it

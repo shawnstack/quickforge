@@ -34,7 +34,15 @@ export class GoalStateController {
     }
     const unchanged = next === null
       ? current === null
-      : Boolean(current && current.id === next.id && current.revision === next.revision)
+      : Boolean(
+        current
+        && current.id === next.id
+        && current.revision === next.revision
+        && current.phase === next.phase
+        && current.activation === next.activation
+        && current.runtime === next.runtime
+        && current.status === next.status,
+      )
     this.options.setGoal(next)
     if (!unchanged) this.seq++
     return { applied: true, changed: !unchanged }

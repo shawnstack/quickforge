@@ -207,4 +207,105 @@ describe('ServerAgent goal state sync and subscribers', () => {
       agent.dispose()
     }
   })
+
+  it('forwards same-revision v2 activation and runtime transitions without dropping them', async () => {
+    const agent = await createServerAgent({ sessionId: 'session-1' })
+    const events: Array<Record<string, unknown>> = []
+    const unsubscribe = agent.subscribe((event) => events.push(event as Record<string, unknown>))
+    const goalEvents = () => events.filter((event) => event.type === 'goal_updated')
+    const baseV2 = {
+      ...sampleGoal,
+      id: 'goal-v2',
+      revision: 2,
+      phase: 'active' as const,
+      activation: 'armed' as const,
+      runtime: 'executing' as const,
+      status: 'running' as const,
+    }
+    try {
+      const source = latestEventSource()
+      source.emit('goal_updated', { sessionId: 'session-1', goal: baseV2 })
+      expect(goalEvents()).toHaveLength(1)
+
+      source.emit('goal_updated', {
+        sessionId: 'session-1',
+        goal: { ...baseV2, activation: 'disarmed', status: 'paused' },
+      })
+      expect(agent.state.goal).toMatchObject({ id: 'goal-v2', revision: 2, activation: 'disarmed', status: 'paused' })
+      expect(goalEvents()).toHaveLength(2)
+
+      source.emit('goal_updated', {
+        sessionId: 'session-1',
+        goal: { ...baseV2, activation: 'armed', runtime: 'waiting_approval', status: 'awaiting_approval' },
+      })
+      expect(agent.state.goal).toMatchObject({ id: 'goal-v2', revision: 2, runtime: 'waiting_approval', status: 'awaiting_approval' })
+      expect(goalEvents()).toHaveLength(3)
+
+      source.emit('goal_updated', {
+        sessionId: 'session-1',
+        goal: { ...baseV2, activation: 'armed', runtime: 'waiting_approval', status: 'awaiting_approval' },
+      })
+      expect(goalEvents()).toHaveLength(3)
+    } finally {
+      unsubscribe()
+      agent.dispose()
+    }
+  })
+
+  it('rejects a stale /state response after a same-revision SSE disarm landed', async () => {
+    const armedV2 = {
+      ...sampleGoal,
+      id: 'goal-v2-race',
+      revision: 2,
+      phase: 'active' as const,
+      activation: 'armed' as const,
+      runtime: 'executing' as const,
+      status: 'running' as const,
+    }
+    const disarmedV2 = {
+      ...armedV2,
+      activation: 'disarmed' as const,
+      status: 'paused' as const,
+    }
+    let releaseState: (() => void) | null = null
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/agents/session-1/state') {
+        return await new Promise((resolve) => {
+          releaseState = () => resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              stateVersion: 2,
+              messages: [{ role: 'user', content: 'first' }],
+              goal: armedV2,
+            }),
+          })
+        })
+      }
+      return { ok: true, status: 200, json: async () => ({}) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const agent = await createServerAgent({
+      sessionId: 'session-1',
+      initialState: { messages: [{ role: 'user', content: 'first' }] as AgentMessage[], stateVersion: 1 },
+    })
+    try {
+      const source = latestEventSource()
+      source.emit('goal_updated', { sessionId: 'session-1', goal: armedV2 })
+      expect(agent.state.goal).toMatchObject({ activation: 'armed', status: 'running' })
+
+      const pendingSync = agent.syncState()
+      await flushAllAsync()
+      expect(releaseState).not.toBeNull()
+
+      source.emit('goal_updated', { sessionId: 'session-1', goal: disarmedV2 })
+      expect(agent.state.goal).toMatchObject({ activation: 'disarmed', status: 'paused' })
+
+      releaseState?.()
+      await pendingSync
+      expect(agent.state.goal).toMatchObject({ id: 'goal-v2-race', revision: 2, activation: 'disarmed', status: 'paused' })
+    } finally {
+      agent.dispose()
+    }
+  })
 })

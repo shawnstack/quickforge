@@ -224,7 +224,14 @@ export async function createAgent(sessionId, config = {}) {
       if (goalSettlementError) return { block: true, reason: goalSettlementError }
       const isSkillTool = toolName === 'activate_skill' || toolName === 'read_skill_resource'
       if (isSkillTool) return undefined
-      if (toolName === 'ask_user' || toolName === 'todo_write' || toolName === 'goal_report') return undefined
+      if (
+        toolName === 'ask_user'
+        || toolName === 'todo_write'
+        || toolName === 'goal_report'
+        || toolName === 'get_goal'
+        || toolName === 'create_goal'
+        || toolName === 'update_goal'
+      ) return undefined
       if (profileToolNames && !profileToolNames.includes(toolName)) return { block: true, reason: `Agent profile ${agentProfile.name} is not allowed to use ${toolName}.` }
       if (toolName === 'manage_global_memory') return undefined
       if (toolName === 'run_subagent') {

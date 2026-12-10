@@ -71,6 +71,7 @@ export async function handleGoalAction(session, action, objective, requestSource
   if (!goal) throw requestError('This session has no goal.', 404, 'GOAL_NOT_FOUND')
   try {
     if (action === 'pause') {
+      session.goalContinuationAfterTurn = false
       await service.pause(session.sessionId, goalRef(session))
       await commitGoal(session)
       if (session.agent?.state?.isStreaming) session.agent.abort?.()
@@ -83,6 +84,7 @@ export async function handleGoalAction(session, action, objective, requestSource
       return session.goal
     }
     if (action === 'clear' || action === 'cancel') {
+      session.goalContinuationAfterTurn = false
       await service.clear(session.sessionId, goalRef(session), {
         outcome: 'cancelled',
         reason: action === 'clear' ? 'user cleared the goal' : 'user cancelled',
@@ -134,6 +136,7 @@ export async function handleGoalAction(session, action, objective, requestSource
 export async function beginGoalRun(session, _kind = 'execution') {
   if (!session?.goal) return null
   if (session.goalRun) return session.goalRun
+  session.goalContinuationAfterTurn = false
   const service = serviceFor(session)
   const admittedFor = session.goal.id
   const admitted = await service.admitRound(session.sessionId, goalRef(session))
@@ -328,6 +331,68 @@ export async function failGoalRunOnPersist(session) {
   }
 }
 
+/**
+ * 在流式人类回合内由模型工具触发续跑时，延后到当前回合落库结束后再排入，
+ * 避免在回合尚未结束时就启动 15 秒 idle 等待并误触发 disarm。
+ */
+function scheduleGoalContinuationAfterCurrentTurn(session, kind) {
+  if (session.agent?.state?.isStreaming || session.activePromptPromise) {
+    session.goalContinuationAfterTurn = true
+    return
+  }
+  scheduleGoalContinuation(session, kind)
+}
+
+/**
+ * 结算人类回合内挂起的延迟续跑：落库失败或回合出错时 disarm，被中止时 pause，
+ * 正常结束且目标仍处于活跃 armed 状态时再排入下一轮。
+ */
+export async function settleDeferredGoalContinuation(session, info = {}) {
+  if (!session?.goalContinuationAfterTurn) return
+  session.goalContinuationAfterTurn = false
+  if (isGoalSessionStopped(session) || agentSessions.get(session.sessionId) !== session) return
+
+  const service = serviceFor(session)
+  const goal = service.get(session.sessionId)
+  if (!goal || goal.phase !== 'active') return
+
+  if (info.persisted === false) {
+    service.disarm(session.sessionId)
+    syncGoal(session)
+    emitGoalUpdated(session)
+    return
+  }
+
+  const endStatus = info.status || 'idle'
+  if (endStatus === 'aborted' || session.abortPending) {
+    await service.pause(session.sessionId, goalRef(session))
+    if (isGoalSessionStopped(session)) return
+    syncGoal(session)
+    await commitGoal(session)
+    return
+  }
+
+  if (endStatus === 'error' || info.error) {
+    service.disarm(session.sessionId)
+    syncGoal(session)
+    await commitGoal(session)
+    return
+  }
+
+  if (service.getActivation(session.sessionId) !== 'armed') return
+  if (goal.roundsStarted < goal.maxRounds) {
+    scheduleGoalContinuation(session, 'execution')
+  } else {
+    await service.block(session.sessionId, goalRef(session), {
+      code: 'round_limit',
+      message: `Goal reached its configured limit of ${goal.maxRounds} rounds.`,
+    })
+    if (isGoalSessionStopped(session)) return
+    syncGoal(session)
+    await commitGoal(session)
+  }
+}
+
 export function createGoalControlTools(session) {
   if (isGoalSessionStopped(session)) return []
   const requestAllowed = () => session?.modelAccessContext?.source !== 'shared'
@@ -342,18 +407,23 @@ export function createGoalControlTools(session) {
     },
     onCreate: async () => {
       await commitGoal(session)
-      scheduleGoalContinuation(session, 'execution')
+      scheduleGoalContinuationAfterCurrentTurn(session, 'execution')
     },
     onChanged: async (action, goal) => {
       await commitGoal(session)
       if (action === 'complete') {
+        session.goalContinuationAfterTurn = false
         recordDurableGoal(session)
         return
       }
+      if (action === 'pause' || action === 'blocked') {
+        session.goalContinuationAfterTurn = false
+        return
+      }
       if (action === 'resume') {
-        scheduleGoalContinuation(session, 'execution')
+        scheduleGoalContinuationAfterCurrentTurn(session, 'execution')
       } else if (action === 'edit' && goal?.phase === 'active') {
-        scheduleGoalContinuation(session, 'execution')
+        scheduleGoalContinuationAfterCurrentTurn(session, 'execution')
       }
     },
   })
@@ -373,6 +443,7 @@ export async function notifyGoalAbort(session) {
   session.goalAbortGeneration = (session.goalAbortGeneration || 0) + 1
   if (session.goalRun) return
   session.goalContinuationPending = false
+  session.goalContinuationAfterTurn = false
   if (session.goal.phase !== 'active') return
   await serviceFor(session).pause(session.sessionId, goalRef(session))
   syncGoal(session)
@@ -413,6 +484,7 @@ export function stopGoalForSession(session) {
   if (service) service.disarm(session.sessionId)
   session.goalRun = null
   session.goalContinuationPending = false
+  session.goalContinuationAfterTurn = false
   markGoalSessionStopped(session)
   deleteCachedGoalService(session.sessionId)
 }

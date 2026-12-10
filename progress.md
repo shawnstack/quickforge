@@ -3,21 +3,18 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## ESLint 500 行硬约束与全仓超大文件拆分（2026-12-10）
+## Goal v2 流式回合续跑防误暂停、免审批白名单与前端同 revision 状态同步（2026-12-11）
 
-- **基线提交**：在 `eslint.config.js` 添加 `max-lines: ['error', { max: 500, skipBlankLines: true, skipComments: true }]` 规则与存量基线并先提交为 `d9990f51`。
-- **拆分成果**：将全仓原本 72 个超 500 有效代码行的文件中 **71 个可架构拆分文件全部拆清**，并移除临时基线文件 `eslint.max-lines-baseline.mjs`：
-  - **单元测试（22/22 清零）**：`server-agent.test.ts`、`agent-goal-runner.test.mjs`、`subagent-run-detail.test.ts`、`message-actions.test.ts`、`routes/agent.test.mjs`、`agent-manager.subagents.test.mjs` 等全部按主题拆分为小文件与共享 helper，用例总数 100% 保持不变（6917 passed / 2 skipped）。
-  - **前端业务（27/28 清零）**：`code-highlight.ts`、`WorkbenchAnalog.tsx`、`ChatPanelHost.tsx`、`App.tsx`、`process-folding.ts`、`ChatSidebar.tsx`、`ChatSurface.tsx`、`DefaultOptionsSettingsTab.tsx`、`ConversationTraceView.tsx`、`HooksSettingsTab.tsx`、`tool-renderers/shared.tsx`、`ScheduledTasksPageSections.tsx`、`AgentProfilesPage.tsx`、`DreamingSettingsTab.tsx` 及全部 13 个 512–649 行文件均按高内聚子模块拆分，保持原入口导出、竞态守卫与卸载 flush 语义不变。
-  - **服务端 / 桌面 / CLI / 技能脚本（22/22 清零）**：`qf-api.mjs`、`server/storage.mjs`、`server/acp/server.mjs`、`server/index.mjs`、`session-state-repository.mjs`、`routes/agent.mjs`、`routes/backup.mjs`、`share-repository.mjs`、`desktop/electron-main.mjs`、`bin/quickforge.mjs` 等 22 个文件全部拆清，零模块循环依赖。
-  - **唯一显式豁免**：`src/lib/i18n.ts`（5075 行纯中英多语言词典数据，且被 27 个测试直接扫描键名，不适合架构硬拆），在 `eslint.config.js` 的 `maxLinesExemptFiles` 中显式关闭 `max-lines`。
-- **源码扫描测试同步**：微调 4 处源码扫描测试路径覆盖拆分后的子模块（`form-labels.test.ts`、`agent-profile-runtime.test.ts`、`assistant-artifact-card.test.ts`、`git-tools-pinned-summary-test-helpers.ts`、`runtime-info.test.mjs`），未弱化任何断言。
-- **文档说明**：对外公共入口、API 与架构边界均未改变；`docs/wiki` 存在大量既有历史行数漂移，本次未顺带大改无关 wiki，待后续统一对账。
-- **全量验证**：
-  - `npm run lint`：**0 error, 0 warning**（除 `src/lib/i18n.ts` 外全仓严格 ≤ 500 有效代码行）
-  - `npm run build`：通过（`tsc -b && vite build` 8.65s，`precompress` 227 files）
-  - `npm run test`：**706 files / 6917 passed / 0 failed / 2 skipped**
-- **Git 状态**：基线规则已提交为 `d9990f51`，71 个文件的拆分重构与收紧后的 `eslint.config.js` 一并提交至 `dev` 并推送远端。
+- **问题根因**：Goal v2 在人类流式回合内调用 `create_goal` / `update_goal(edit|resume)` 时立即排入 `scheduleGoalContinuation`，外层回合执行超过 15 秒即触发 `waitForGoalIdle` 超时并 `disarm`，界面落为中断/暂停态且回合结束后不再拉起第 1 轮；同时 `beforeToolCall` 未放行 v2 目标控制工具，前端 `GoalStateController.adopt` 仅比对 `id + revision` 会丢弃 `disarm`/`runtime` 变更。
+- **核心修复**：
+  - `server/session-lifecycle/runtime-init.mjs`、`server/goal/runner.mjs`、`server/goal/engine.mjs`、`server/agent-run-events.mjs`：新增 `goalContinuationAfterTurn` 延迟续跑路径与 `settleDeferredGoalContinuation`，在流式人类回合中不启动 15 秒轮询，改在 `agent_end` 且 `flushSessionPersist` 成功后统一拉起第 1 轮；中途 `abort` / `pause` / `cancel` / `error` / 落库失败均走清理与 `pause`/`disarm` 屏障。
+  - `server/agent-session-lifecycle.mjs`：将 `get_goal`、`create_goal`、`update_goal` 纳入 `beforeToolCall` 控制工具免审批白名单。
+  - `src/lib/goal-state-controller.ts`：`adopt` 在同 `revision` 下同步比对 `phase`、`activation`、`runtime`、`status`，保证 `disarm` 与等待态变更被转发并递增水印，拦截晚到的旧 `/state` 响应回盖。
+- **回归测试与验证**：
+  - 新增 `tests/server/goal-v2-continuation.test.mjs`（5 条用例，覆盖 >15 秒流式回合不 disarm、edit 延迟续跑、abort/error/落库失败屏障、默认权限免审批白名单）；
+  - 扩充 `tests/frontend/server-agent.goal-sync.test.ts`（新增 2 条用例，覆盖同 revision 激活态/运行态变更转发及晚到 `/state` 竞态防回盖）；
+  - 验证通过：12 个 Goal/审批/前端同步测试文件全绿，`npm run lint` 0 error / 0 warning，`npm run build` 通过。
+- **文档说明**：本次为局部缺陷修复，未改变对外架构边界或公共契约，无需修改 `docs/wiki`。
 
 ## Notes
 

@@ -296,6 +296,7 @@ export function createSessionRecord({
     goalRun: null,
     goalStats: null,
     goalContinuationPending: false,
+    goalContinuationAfterTurn: false,
     goalRunSettling: false,
     goalAbortGeneration: 0,
     goalTrustedToolCalls: new Map(),

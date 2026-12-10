@@ -10,6 +10,7 @@ import {
   failGoalRunOnPersist,
   finishGoalRun,
   recordGoalToolExecution,
+  settleDeferredGoalContinuation,
 } from './goal/engine.mjs'
 import {
   persistSession,
@@ -28,7 +29,7 @@ import { logger } from './utils/logger.mjs'
 // was persisted successfully. persistSession/flushSessionPersist return null on
 // CAS conflict or write failure, which must never lead to another round.
 export async function afterGoalRunPersisted(session, persisted, endStatus) {
-  if (!session.goalRun) return
+  if (!session.goalRun && !session.goalContinuationAfterTurn) return
   const promptSettled = session.activePromptPromise
   if (promptSettled) {
     try {
@@ -36,6 +37,15 @@ export async function afterGoalRunPersisted(session, persisted, endStatus) {
     } catch {
       endStatus = 'error'
     }
+  }
+  if (!session.goalRun) {
+    if (!session.goalContinuationAfterTurn) return
+    try {
+      await settleDeferredGoalContinuation(session, { persisted: Boolean(persisted), status: endStatus })
+    } catch (error) {
+      logger.error(`Failed to settle deferred goal continuation for session ${session.sessionId}:`, error, { sessionId: session.sessionId })
+    }
+    return
   }
   if (!persisted) {
     await failGoalRunOnPersist(session)

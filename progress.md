@@ -11,9 +11,9 @@
   - **工作台数据层（`src/components/workbench/workbench-analog-data.ts`）**：新增 `fetchRecentSessions`（首屏被大量旧置顶挤占时自动补拉 `pinned=exclude` 非置顶段防漏今日会话）、`fetchWorkbenchProjects`（过滤 `kind === 'bot'` 目录按最近打开倒序）、`computeTodayRhythm`（今日真实活跃会话时间点铺开）、`countTodayActiveProjects`、`buildProjectTokenMix`（今日各可见项目 Token 占比，不编造份额）、`projectMark`、`toggleWorkbenchSessionPin`（先读完整 metadata 再回写单字段）与 `openWorkbenchProjectFolder`。
   - **快捷动作桥（`src/stores/ui-store.ts`、`src/App.tsx`）**：新增 `workbenchActionRequest` 与 `requestWorkbenchNewChat(projectId?)` / `requestWorkbenchNewBot()`，`App.tsx` 统一消费以支持从工作台直接新建对话、在指定项目新建对话或打开新建 bot 对话框。
   - **自适应界面与双视图（`src/components/workbench/WorkbenchAnalog.tsx`、`workbench-analog.css`、`src/lib/i18n.ts`）**：
-    - 0 bot 且 0 定时任务：自动展示「最近工作」主视图——有会话运行中显示「正在进行」脉冲焦点卡、空闲显示「继续上次」、0 会话显示就绪引导（新建对话 / 选择项目）；下方展示今日活动节奏轴与支持「全部 / 置顶 / 今日 / 运行中」筛选和搜索的最近会话列表；右栏「此刻」空闲缩成紧凑一行并给新建入口，「今天」在无任务运行时切换为「活跃项目」+ 项目 Token 占比条，新增「活跃项目」卡片（点击按项目筛左侧会话、行内一键新建），隐藏空「全部 bot」卡并在底部提供定时任务 / 新建 bot 轻入口；右侧抽屉扩展会话速览（摘要、Token 拆解、进入对话、置顶/取消置顶、打开目录）。
-    - 有 bot 或定时任务：默认保持调度队列视图（完整保留 v9 倒计时、未来 6 小时轴与 bot 名册），左栏标题新增「调度队列 / 最近对话」双视图切换，切到最近对话自动排除 bot / 任务内部会话，点击右栏活跃项目自动切过去并按项目筛选。
-- **验证**：更新并新增 `tests/frontend/workbench.test.ts`（47 例）、`tests/frontend/workbench-analog-data.test.ts`（13 例）、`tests/frontend/workbench-stale-response.test.ts`（2 例），连同 `workbench-today-stats`、`workbench-focus-trap`、`css-architecture` 共 6 个文件 **85 passed**；3 项变异对照（取消置顶满屏补拉非置顶段、将 `setRecentSessions`/`setProjects` 挪到请求序号守卫前、取消排除 bot 内部会话）均精准击红并恢复；`npx tsc -b`、定向 `eslint`、`npm run build` 全部通过。
+    - 无待运行排期（0 bot 0 定时任务，或有 bot 但心跳全关、无待运行定时任务）：自动展示「最近工作」主视图——有会话运行中显示「正在进行」脉冲焦点卡、空闲显示「继续上次」、0 会话显示就绪引导（新建对话 / 选择项目）；下方展示今日活动节奏轴与支持「全部 / 置顶 / 今日 / 运行中」筛选和搜索的最近会话列表；右栏「此刻」空闲缩成紧凑一行并给新建入口，「今天」在无任务运行时切换为「活跃项目」+ 项目 Token 占比条，新增「活跃项目」卡片（点击按项目筛左侧会话、行内一键新建）；0 bot 时隐藏空「全部 bot」卡并在底部提供定时任务 / 新建 bot 轻入口，有 bot 时保留「全部 bot」卡与双视图切换；右侧抽屉扩展会话速览（摘要、Token 拆解、进入对话、置顶/取消置顶、打开目录）。
+    - 有待运行排期（bot 心跳或未暂停/未完成的定时任务）：默认保持调度队列视图（完整保留 v9 倒计时、未来 6 小时轴与 bot 名册），左栏标题提供「调度队列 / 最近对话」双视图切换，切到最近对话自动排除 bot / 任务内部会话，点击右栏活跃项目自动切过去并按项目筛选。
+- **验证**：更新并新增 `tests/frontend/workbench.test.ts`（48 例）、`tests/frontend/workbench-analog-data.test.ts`（13 例）、`tests/frontend/workbench-stale-response.test.ts`（2 例），连同 `workbench-today-stats`、`workbench-focus-trap`、`css-architecture` 共 6 个文件 **86 passed**；4 项变异对照（取消置顶满屏补拉非置顶段、将 `setRecentSessions`/`setProjects` 挪到请求序号守卫前、取消排除 bot 内部会话、有 bot 无排期退回默认进调度队列）均精准击红并恢复；`npx tsc -b`、定向 `eslint`、`npm run build` 全部通过。
 
 ## Notes
 

@@ -572,12 +572,17 @@ describe('v9 派生值的诚实边界', () => {
     }
   })
 
-  it('有 bot 但没有排期时「下一件」是空态：名字占位、倒计时占位、没有进度环，操作不可点', async () => {
+  it('有 bot 但没有排期时默认进最近工作，手动切回调度队列后「下一件」是空态：名字占位、倒计时占位、没有进度环，操作不可点', async () => {
     const idleBot = makeBot('IDLE-BOT', BASE + 3_600_000)
     idleBot.heartbeat!.enabled = false
     idleBot.heartbeat!.nextRunAt = null
     dataMocks.fetchBots.mockResolvedValue([idleBot])
     await mountLoaded(createElement(WorkbenchAnalog, { onClose: () => {} }))
+
+    expect(document.querySelector('.qf-wb9__col-main .qf-wb9__card__head h2')?.textContent).toBe('wbRecentWork')
+    const scheduleBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.qf-wb9__mode-switch button'))
+      .find((b) => b.textContent?.includes('wbViewSchedule'))
+    act(() => { must(scheduleBtn).click() })
 
     const next = must(document.querySelector('.qf-wb9__next'))
     expect(next.textContent).toContain('wbNoFlights')
@@ -1110,5 +1115,35 @@ describe('v10 自适应工作台：无 bot 场景与双视图切换', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toContain('用户排查对话')
     expect(rows[0]).not.toContain('BOT内部会话')
+  })
+
+  it('有 bot 但心跳关闭且无待运行任务时默认进入最近工作视图，仍保留双视图切换与全部 bot 卡', async () => {
+    const idleBot = makeBot('SLEEP-BOT', BASE + 3_600_000)
+    idleBot.heartbeat!.enabled = false
+    idleBot.heartbeat!.nextRunAt = null
+    const pausedTask = makeTask('PAUSED-JOB', 'paused', BASE + 1_800_000)
+    const userChat = makeSession({ id: 'chat-only', title: '日常需求排查', lastModified: BASE })
+    dataMocks.fetchBots.mockResolvedValue([idleBot])
+    dataMocks.fetchScheduledTasks.mockResolvedValue([pausedTask])
+    dataMocks.fetchRecentSessions.mockResolvedValue([userChat])
+
+    await mountLoaded(createElement(WorkbenchAnalog, { onClose: () => {} }))
+
+    expect(document.querySelector('.qf-wb9__col-main .qf-wb9__card__head h2')?.textContent).toBe('wbRecentWork')
+    expect(must(document.querySelector('.qf-wb9__next')).textContent).toContain('日常需求排查')
+    expect(cardTitled('wbFleet').textContent).toContain('SLEEP-BOT')
+    expect(cardTitled('wbToday').textContent).toContain('wbTodayActiveProjects')
+    expect(document.querySelector('.qf-wb9__nudge')).toBe(null)
+
+    const modeSwitch = must(document.querySelector('.qf-wb9__mode-switch'))
+    const scheduleBtn = Array.from(modeSwitch.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent?.includes('wbViewSchedule'))
+    const sessionsBtn = Array.from(modeSwitch.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent?.includes('wbViewSessions'))
+    expect(must(sessionsBtn).getAttribute('aria-pressed')).toBe('true')
+
+    act(() => { must(scheduleBtn).click() })
+    expect(document.querySelector('.qf-wb9__col-main .qf-wb9__card__head h2')?.textContent).toBe('wbDepartures')
+    expect(must(scheduleBtn).getAttribute('aria-pressed')).toBe('true')
   })
 })

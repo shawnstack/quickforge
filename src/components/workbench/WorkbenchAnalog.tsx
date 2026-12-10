@@ -529,7 +529,10 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   }, [bots, tasks, sessions, sessionSince, now])
 
   const hasScheduleSurface = (bots ?? []).length > 0 || (tasks ?? []).length > 0
-  const mainView: 'schedule' | 'sessions' = hasScheduleSurface ? (viewChoice ?? 'schedule') : 'sessions'
+  const hasActiveSchedule = allFlights.length > 0
+  const mainView: 'schedule' | 'sessions' = hasScheduleSurface
+    ? (viewChoice ?? (hasActiveSchedule ? 'schedule' : 'sessions'))
+    : 'sessions'
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects])
 
@@ -1301,7 +1304,7 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
           <section className="qf-wb9__card">
             <div className="qf-wb9__card__head">
               <h2>{t('wbToday')}</h2>
-              {rateWindow !== null || hasScheduleSurface ? (
+              {rateWindow !== null || hasActiveSchedule ? (
                 <span className="qf-wb9__hint qf-wb9__hint--right" title={rateWindow?.scope === 'all' ? t('wbaRateAllHint') : t('wbTodayTasksHint')}>
                   {rateWindow?.scope === 'all' ? t('wbaRateAll') : t('wbTodayTasksHint')}
                 </span>
@@ -1312,7 +1315,7 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
             <div className="qf-wb9__stats">
               <div className="qf-wb9__stat"><b className="qf-wb9__mono">{today?.sessions != null ? String(today.sessions) : '—'}</b><span>{t('wbTodaySessions')}</span></div>
               <div className="qf-wb9__stat"><b className="qf-wb9__mono">{today?.tokens != null ? formatTokenCount(today.tokens) : '—'}</b><span>{t('wbTodayTokens')}</span></div>
-              {rateWindow !== null || hasScheduleSurface ? (
+              {rateWindow !== null || hasActiveSchedule ? (
                 <div className="qf-wb9__stat" title={rateWindow ? `${rateWindow.success} / ${rateWindow.runs}` : undefined}>
                   <b className="qf-wb9__mono">{successRate !== null ? `${successRate}%` : '—'}</b>
                   <span>{rateWindow ? `${t('wbTodayTasks')} ${rateWindow.success} / ${rateWindow.runs}` : t('wbTodayTasks')}</span>

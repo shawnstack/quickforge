@@ -7,12 +7,12 @@
 
 > **从这里接**：用户指出没有 bot 时工作台 v9 左侧与右下角大面积空白，要求重新设计并出 HTML 稿确认后执行。已完成 `workbench-v10-proposal.html` 设计稿对齐并落地全部代码、样式、双语文案、单元测试、变异验证与文档同步。**改动尚未提交。**
 
-- **状态**：6 个工作台相关前端测试文件 **85 passed**（含 3 项变异对照全部精准击红并恢复）；`npx tsc -b`、定向 `eslint`、`npm run build`（`tsc -b && vite build && precompress`）全部通过；`check:wiki` 本次触及文件零漂移。
+- **状态**：6 个工作台相关前端测试文件 **86 passed**（含 4 项变异对照全部精准击红并恢复）；`npx tsc -b`、定向 `eslint`、`npm run build`（`tsc -b && vite build && precompress`）全部通过；`check:wiki` 本次触及文件零漂移。
 - **改动**：
   - 新增：`docs/design/workbench-redesign/workbench-v10-proposal.html`
   - 修改：`src/components/workbench/WorkbenchAnalog.tsx`、`src/components/workbench/workbench-analog-data.ts`、`src/components/workbench/workbench-analog.css`、`src/stores/ui-store.ts`、`src/App.tsx`、`src/lib/i18n.ts`、`tests/frontend/workbench.test.ts`、`tests/frontend/workbench-analog-data.test.ts`、`tests/frontend/workbench-stale-response.test.ts`、`docs/design/workbench-redesign/README.md`、`docs/wiki/src/components/README.md`、`docs/wiki/src/README.md`、`docs/wiki/src/lib/README.md`、`progress.md`、本文件
 - **行为契约（勿破坏）**：
-  1. `hasScheduleSurface = (bots.length > 0 || tasks.length > 0)`：为 false 时自动进入「最近工作」视图，隐藏空「全部 bot」卡，显示自动化轻入口（「定时任务」打开设置 `scheduledTasks` 页，「新建 bot」走 `requestWorkbenchNewBot`）；为 true 时默认保持「调度队列」并提供「调度队列 / 最近对话」双视图切换。
+  1. `hasScheduleSurface = (bots.length > 0 || tasks.length > 0)` 控制是否展示「调度队列 / 最近对话」双视图切换器与自动化轻入口；`hasActiveSchedule = allFlights.length > 0` 决定默认主视图——无待运行排期（含 0 bot 0 任务，或有 bot 但心跳关闭且无待运行定时任务）时默认自动进入「最近工作」视图，有待运行排期时默认进「调度队列」，手动点切换后尊重 `viewChoice`。
   2. 最近会话拉取在首屏被大量旧置顶占满时，补拉 `pinned=exclude` 非置顶段并按 `id` 合并，防止旧置顶把今日活跃会话挤出列表；展示层同样排除 bot / 任务内部会话。
   3. 轮询刷新带 `loadRequestRef` 请求序号守卫，`setRecentSessions` / `setProjects` 与其余 state 一并受守卫保护，晚到旧响应不得覆盖新数据。
   4. 置顶切换走 `GET` 完整 metadata 后回写 `PUT` 保留其余字段；点击右栏活跃项目主区切换项目筛选（若在调度视图则自动切到最近对话），点击行内「新建」直接在该项目发起新对话。

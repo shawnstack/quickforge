@@ -4,6 +4,19 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
+import { MAX_LINES_BASELINE, MAX_LINES_LIMIT } from './eslint.max-lines-baseline.mjs'
+
+const maxLinesBaseOptions = {
+  skipBlankLines: true,
+  skipComments: true,
+}
+
+const maxLinesBaselineConfigs = Object.entries(MAX_LINES_BASELINE).map(([file, max]) => ({
+  files: [file],
+  rules: {
+    'max-lines': ['error', { ...maxLinesBaseOptions, max }],
+  },
+}))
 
 export default defineConfig([
   globalIgnores([
@@ -76,4 +89,20 @@ export default defineConfig([
       'preserve-caught-error': 'warn',
     },
   },
+  {
+    files: [
+      'src/**/*.{js,mjs,cjs,ts,tsx}',
+      'server/**/*.{js,mjs,cjs,ts,tsx}',
+      'desktop/**/*.{js,mjs,cjs,ts,tsx}',
+      'bin/**/*.{js,mjs,cjs,ts,tsx}',
+      'scripts/**/*.{js,mjs,cjs,ts,tsx}',
+      'skills/**/*.{js,mjs,cjs,ts,tsx}',
+      'plugins/**/*.{js,mjs,cjs,ts,tsx}',
+      'tests/**/*.{js,mjs,cjs,ts,tsx}',
+    ],
+    rules: {
+      'max-lines': ['error', { ...maxLinesBaseOptions, max: MAX_LINES_LIMIT }],
+    },
+  },
+  ...maxLinesBaselineConfigs,
 ])

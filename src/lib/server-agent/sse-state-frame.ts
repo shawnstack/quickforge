@@ -16,6 +16,7 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
   if (s.systemPrompt !== undefined) {
     core.state.systemPrompt = s.systemPrompt
   }
+  let metadataNotified = false
   if (s.messages) {
     const snapshotBaseSeq = typeof s.messagesAfter === 'number' ? s.messagesAfter : 0
     const serverTotal = typeof s.messagesSummary?.count === 'number'
@@ -35,6 +36,7 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
       })
       core.stateVersion++
       core.notifyMessageMetadataChanged()
+      metadataNotified = true
     }
   }
   if (s.messages) core.acceptFullGoalIterationMarkerSnapshot(s.messages)
@@ -57,11 +59,13 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
   if (s.contextCompaction !== undefined) {
     core.state.contextCompaction = s.contextCompaction
   }
+  const previousContextUsage = core.state.contextUsage ?? null
   if (s.contextUsage !== undefined) {
     core.state.contextUsage = s.contextUsage
   } else if (s.messages) {
     core.state.contextUsage = null
   }
+  const contextUsageChanged = JSON.stringify(previousContextUsage) !== JSON.stringify(core.state.contextUsage ?? null)
   core.state.compactionNotice = s.compactionNotice ?? null
   if (s.pendingToolApproval !== undefined) {
     core.state.pendingToolApproval = s.pendingToolApproval
@@ -103,9 +107,12 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
     core.stateVersion++
     core.emitToListeners({ type: 'agent_end', messages: core.state.messages })
   }
+  if (contextUsageChanged && !metadataNotified) {
+    core.notifyMessageMetadataChanged()
+  }
   if (!s.messages && s.messagesSummary) {
     core.acceptGoalIterationMarkerSnapshot(s.goalIterationMarkers)
-    void core.reconcileMessagesFromSummary(s.messagesSummary, s.goalIterationMarkers)
+    void core.reconcileMessagesFromSummary(s.messagesSummary, s.goalIterationMarkers, false, 0, s.contextUsage !== undefined)
   }
   return false
 }

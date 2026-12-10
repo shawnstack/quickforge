@@ -83,7 +83,7 @@ export interface ServerAgentCore {
   startStateWatchdog(): void
   stopStateWatchdog(): void
   refreshStateFromServer(options?: { notify?: boolean; forceMessages?: boolean }): Promise<void>
-  reconcileMessagesFromSummary(summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages?: boolean, retryAttempt?: number): Promise<void>
+  reconcileMessagesFromSummary(summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages?: boolean, retryAttempt?: number, preserveContextUsage?: boolean): Promise<void>
   syncState(): Promise<void>
   acceptGoalIterationMarkerSnapshot(markers?: GoalIterationMarkerSnapshot[]): void
   acceptFullGoalIterationMarkerSnapshot(messages: AgentMessage[]): void

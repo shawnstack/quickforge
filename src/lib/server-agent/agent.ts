@@ -222,7 +222,7 @@ export class ServerAgent {
       startStateWatchdog: () => agent.startStateWatchdog(),
       stopStateWatchdog: () => agent.stopStateWatchdog(),
       refreshStateFromServer: (options) => agent.refreshStateFromServer(options),
-      reconcileMessagesFromSummary: (summary, markers, forceMessages, retryAttempt) => agent.reconcileMessagesFromSummary(summary, markers, forceMessages, retryAttempt),
+      reconcileMessagesFromSummary: (summary, markers, forceMessages, retryAttempt, preserveContextUsage) => agent.reconcileMessagesFromSummary(summary, markers, forceMessages, retryAttempt, preserveContextUsage),
       syncState: () => agent.syncState(),
       acceptGoalIterationMarkerSnapshot: (markers) => agent.acceptGoalIterationMarkerSnapshot(markers),
       acceptFullGoalIterationMarkerSnapshot: (messages) => agent.acceptFullGoalIterationMarkerSnapshot(messages),
@@ -280,6 +280,10 @@ export class ServerAgent {
     return this.sessionLeaseController.canWrite()
   }
 
+  /**
+   * 同步会话写租约快照；不推进消息 `stateVersion`，避免首屏并发的 `syncState()`
+   * 或租约续约心跳误杀在途 `/state` 与消息对账。
+   */
   private applySessionLease(next: SessionLeaseSnapshot): void {
     const previous = this.state.sessionLease
     if (
@@ -295,7 +299,6 @@ export class ServerAgent {
       return
     }
     this.state.sessionLease = next
-    this.stateVersion++
     this.emitToListeners({ type: 'session_lease', lease: next })
   }
 
@@ -787,8 +790,8 @@ export class ServerAgent {
     return this.refreshPromise
   }
 
-  private reconcileMessagesFromSummary(summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages = false, retryAttempt = 0): Promise<void> {
-    return reconcileMessagesAction(this.core, summary, markers, forceMessages, retryAttempt)
+  private reconcileMessagesFromSummary(summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages = false, retryAttempt = 0, preserveContextUsage = false): Promise<void> {
+    return reconcileMessagesAction(this.core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
   }
 
   // --- Static factories ---

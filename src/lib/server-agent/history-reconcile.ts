@@ -132,6 +132,7 @@ function scheduleMessageReconcileRetry(
   markers?: GoalIterationMarkerSnapshot[],
   forceMessages = false,
   attempt = 0,
+  preserveContextUsage = false,
 ) {
   if (core.disposed) return
   if (attempt >= MESSAGE_RECONCILE_RETRY_DELAYS_MS.length) {
@@ -147,7 +148,7 @@ function scheduleMessageReconcileRetry(
   core.messageReconcileRetryTimer = setTimeout(() => {
     core.messageReconcileRetryTimer = null
     if (core.disposed) return
-    void reconcileMessagesFromSummary(core, summary, markers, forceMessages, attempt + 1)
+    void reconcileMessagesFromSummary(core, summary, markers, forceMessages, attempt + 1, preserveContextUsage)
   }, delay)
 }
 
@@ -165,7 +166,7 @@ function scheduleMessageReconcileRetry(
  * 拉尾跨页（服务端单页 500 条上限）时以整体重跑续拉下一页，每页重置
  * 重试预算；全量重拉（回滚/清理场景）的失败同样进退避重试。
  */
-export async function reconcileMessagesFromSummary(core: ServerAgentCore, summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages = false, retryAttempt = 0): Promise<void> {
+export async function reconcileMessagesFromSummary(core: ServerAgentCore, summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages = false, retryAttempt = 0, preserveContextUsage = false): Promise<void> {
   const versionBefore = core.stateVersion
   const localCount = core.state.messages.length
   const windowOffset = core.messageBaseSeq
@@ -188,11 +189,11 @@ export async function reconcileMessagesFromSummary(core: ServerAgentCore, summar
     const all = await fetchAllMessagesFromServer(core)
     if (!isCurrent()) return
     if (all === null) {
-      scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt)
+      scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
       return
     }
     core.applyLog({ kind: 'snapshot', baseSeq: 0, messages: all })
-    core.state.contextUsage = null
+    if (!preserveContextUsage) core.state.contextUsage = null
     core.stateVersion++
     finish()
     return
@@ -211,12 +212,12 @@ export async function reconcileMessagesFromSummary(core: ServerAgentCore, summar
       attempt: retryAttempt,
       error: error instanceof Error ? error.message : String(error),
     })
-    scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt)
+    scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
     return
   }
   if (!isCurrent()) return
   if (!page) {
-    scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt)
+    scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
     return
   }
   if (core.messageReconcileRetryTimer !== null) {
@@ -227,11 +228,11 @@ export async function reconcileMessagesFromSummary(core: ServerAgentCore, summar
     const all = await fetchAllMessagesFromServer(core)
     if (!isCurrent()) return
     if (all === null) {
-      scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt)
+      scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
       return
     }
     core.applyLog({ kind: 'snapshot', baseSeq: 0, messages: all })
-    core.state.contextUsage = null
+    if (!preserveContextUsage) core.state.contextUsage = null
     core.stateVersion++
     finish()
     return
@@ -239,12 +240,12 @@ export async function reconcileMessagesFromSummary(core: ServerAgentCore, summar
   if (page.messages.length > 0) {
     const applied = core.applyLog({ kind: 'append', after, messages: page.messages })
     if (applied.outcome === 'applied') {
-      core.state.contextUsage = null
+      if (!preserveContextUsage) core.state.contextUsage = null
       core.stateVersion++
     }
   }
   if (page.hasMore && page.messages.length > 0) {
-    return reconcileMessagesFromSummary(core, summary, markers, forceMessages, 0)
+    return reconcileMessagesFromSummary(core, summary, markers, forceMessages, 0, preserveContextUsage)
   }
   finish()
 }

@@ -230,13 +230,12 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
   }
 
   useEffect(() => {
-    if (active === false) {
-      flushTurnSummaryDraft()
-      return
-    }
+    if (active === false) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadSettings()
-    // 首次激活与每次重新激活时加载；编辑中的表单草稿不会被 loadSettings 重置。
+    return () => {
+      flushTurnSummaryDraft()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
 

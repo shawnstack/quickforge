@@ -2,9 +2,15 @@
 
 All notable changes to QuickForge will be documented in this file.
 
-## [Unreleased]
+## [2.5.2] - 2026-12-10
 
 ### Added
+
+- **Adaptive workbench for workspaces with no active schedules.** When there are no bots or scheduled tasks — or when existing bots have heartbeats turned off and no pending schedules — the workbench automatically opens in a "Recent Work" view showing the running or most recent conversation, today's activity rhythm, searchable and filterable recent conversations (excluding internal bot/task chats, with non-pinned backfill when pinned chats fill the first page), active projects with today's token mix and one-click new chat, and quick session inspection/pinning. Workspaces with active schedules still default to the dispatch queue and gain a "Dispatch Queue / Recent Chats" toggle.
+
+- **Turn-based `/summary` handoff reminders and automatic bot compaction.** Settings → Default options adds a turn-based handoff option (off by default, with configurable suggested turns and optional force turns). Regular conversations show a lightweight confirmation strip above the composer once the suggested turn count is reached, and can automatically hand off to a new summarized chat on the next completed turn once the force threshold is reached; bot sessions keep their fixed session ID and automatically compact in place on the server at the suggested turn threshold.
+
+- **One-click manual compaction from the context usage popover.** The context gauge tooltip now includes a "Compact context" button that sends `/compact` through the composer flow and tracks completion status with a start watchdog.
 
 - **`/summary` shows progress while it runs.** The chat area shows "Summarizing context for handoff" (the same row compaction uses) while the summary is generated, and it is replaced by the new chat once the summary is ready. Before, only a generic waiting bubble was shown.
 
@@ -13,6 +19,22 @@ All notable changes to QuickForge will be documented in this file.
 - **`/summary` no longer waits for an AI title.** The forked chat opens right away with `Compacted: <source title>` and the AI title is written in the background from the summary text; the prefix is not stacked when the source title already carries it, and a rename the user makes in the meantime wins over the late AI title.
 
 - **`/summary` stops re-reading the whole conversation once it has been compacted.** Its input now uses the same rolling window as `/compact`: the previous summary plus everything after the last compaction point (and reuses the existing summary directly without re-summarizing when nothing new needs to be compacted). A long chat that was already compacted no longer pays for its full history again, and can no longer overflow the model window at that step. The notice still counts the full conversation, so "原 N 条消息" keeps its meaning.
+
+### Fixed
+
+- **Cold historical conversations no longer drop context usage on load.** Acquiring the write lease on a cold session no longer bumps `stateVersion` ahead of the `/state` response, and SSE `state` frames reliably refresh context usage and background title updates.
+
+- **Editing and resending a message no longer triggers an immediate false completion notification.** Stale run-completion frames from a rolled-back turn are ignored once rollback and resend begin.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.5.2` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.5.2.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.5.2.tgz
+  ```
 
 ## [2.5.1] - 2026-12-09
 

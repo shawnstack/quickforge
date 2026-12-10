@@ -4,19 +4,16 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
-import { MAX_LINES_BASELINE, MAX_LINES_LIMIT } from './eslint.max-lines-baseline.mjs'
 
+const MAX_LINES_LIMIT = 500
 const maxLinesBaseOptions = {
   skipBlankLines: true,
   skipComments: true,
 }
 
-const maxLinesBaselineConfigs = Object.entries(MAX_LINES_BASELINE).map(([file, max]) => ({
-  files: [file],
-  rules: {
-    'max-lines': ['error', { ...maxLinesBaseOptions, max }],
-  },
-}))
+const maxLinesExemptFiles = [
+  'src/lib/i18n.ts',
+]
 
 export default defineConfig([
   globalIgnores([
@@ -104,5 +101,10 @@ export default defineConfig([
       'max-lines': ['error', { ...maxLinesBaseOptions, max: MAX_LINES_LIMIT }],
     },
   },
-  ...maxLinesBaselineConfigs,
+  {
+    files: maxLinesExemptFiles,
+    rules: {
+      'max-lines': 'off',
+    },
+  },
 ])

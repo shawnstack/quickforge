@@ -3,7 +3,10 @@ import { readAppSource } from './helpers/app-source'
 import { describe, expect, it } from 'vitest'
 import { appCss } from '../helpers/app-css'
 
-const source = readFileSync(new URL('../../src/components/chat/panel-decoration/assistant-artifact-card.ts', import.meta.url), 'utf8')
+const source = [
+  readFileSync(new URL('../../src/components/chat/panel-decoration/assistant-artifact-card.ts', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../src/components/chat/panel-decoration/assistant-artifact-open-menu.ts', import.meta.url), 'utf8'),
+].join('\n')
 const css = appCss
 const actions = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
 const host = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')

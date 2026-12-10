@@ -1,169 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, Loader2, Pencil } from 'lucide-react'
+import { Loader2, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import { useModalIsolation } from '@/hooks/useModalIsolation'
 import {
-  feedBot,
-  fetchBotMemory,
-  heartbeatIntervalMinutes,
-  openBotWorkspace,
   patchBot,
-  saveBotMemory,
-  splitHeartbeatInterval,
   type BotMascot as BotMascotSettings,
   type BotSummary,
-  type HeartbeatIntervalUnit,
 } from './bots-data'
 import { BotMascot } from './mascot/BotMascot'
 import { MASCOT_PALETTES } from './mascot/mascot-geometry'
+import {
+  DIALOG_CARD,
+  DIALOG_FIELD,
+  DIALOG_GHOST,
+  DIALOG_OVERLAY,
+} from './bot-dialog-styles'
+import {
+  BotFeedSection,
+  BotHeartbeatIntervalFields,
+  BotMemorySection,
+  BotWorkspaceSection,
+  SwitchRow,
+} from './BotSettingsSections'
 
-const OVERLAY = 'fixed inset-0 z-50 flex items-center justify-center bg-black/20 px-4 py-6 backdrop-blur-[2px]'
-const CARD = 'flex max-h-[min(88vh,46rem)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-quickforge'
-const FIELD = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ring'
-const BUTTON = 'inline-flex h-8 items-center justify-center rounded-lg px-3 text-sm transition-colors'
-const PRIMARY = `${BUTTON} bg-primary text-primary-foreground hover:bg-primary/90`
-const GHOST = `${BUTTON} border border-border text-muted-foreground hover:text-foreground`
+export { NewBotDialog } from './NewBotDialog'
 
-const INTERVAL_PRESETS: Array<{ amount: number; unit: HeartbeatIntervalUnit }> = [
-  { amount: 5, unit: 'minutes' },
-  { amount: 15, unit: 'minutes' },
-  { amount: 30, unit: 'minutes' },
-  { amount: 1, unit: 'hours' },
-  { amount: 6, unit: 'hours' },
-  { amount: 1, unit: 'days' },
-]
-
-/** 档位归属判断用：把「数值 + 单位」折成分钟，和持久化的值比。 */
-function minutesOf(amount: number, unit: HeartbeatIntervalUnit) {
-  return heartbeatIntervalMinutes(amount, unit) ?? 0
-}
-
-/**
- * 弹窗里的开关行：label 左、switch 右，hint 换行弱化。
- * 形象/心跳三处开关共用同一配方，避免各写一份 drift 出不同样式。
- */
-function SwitchRow({
-  label,
-  checked,
-  disabled,
-  onToggle,
-  hint,
-}: {
-  label: string
-  checked: boolean
-  disabled?: boolean
-  onToggle: () => void
-  hint?: string
-}) {
-  return (
-    <div className="border-b border-border py-2 last:border-b-0">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1 text-xs">{label}</div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          aria-label={label}
-          disabled={disabled}
-          className={cn(
-            'relative h-5 w-9 shrink-0 rounded-full transition-colors',
-            checked ? 'bg-primary' : 'bg-muted',
-          )}
-          onClick={onToggle}
-        >
-          <span
-            className={cn(
-              'absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-[left] duration-160',
-              checked ? 'left-[1.125rem]' : 'left-0.5',
-            )}
-          />
-        </button>
-      </div>
-      {hint ? <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{hint}</div> : null}
-    </div>
-  )
-}
-
-function intervalUnitLabel(unit: HeartbeatIntervalUnit) {
-  if (unit === 'days') return t('heartbeatUnitDays')
-  if (unit === 'hours') return t('heartbeatUnitHours')
-  return t('heartbeatUnitMinutes')
-}
-
-function minutesLabel(minutes: number) {
-  if (minutes >= 1440 && minutes % 1440 === 0) return t('everyDays').replace('{count}', String(minutes / 1440))
-  if (minutes >= 60 && minutes % 60 === 0) return t('everyHours').replace('{count}', String(minutes / 60))
-  return t('everyMinutes').replace('{count}', String(minutes))
-}
-
-/** 新建 bot：只问一个名字，其余（目录、记忆、会话）都由服务端建。 */
-export function NewBotDialog({
-  open,
-  pending,
-  error,
-  onCancel,
-  onCreate,
-}: {
-  open: boolean
-  pending?: boolean
-  error?: string | null
-  onCancel: () => void
-  onCreate: (name: string) => void
-}) {
-  const [name, setName] = useState('')
-  const panelRef = useRef<HTMLDivElement>(null)
-  const overlayRef = useRef<HTMLDivElement>(null)
-
-  useDialogFocusTrap(panelRef, { enabled: open })
-  useModalIsolation(overlayRef, { enabled: open })
-
-  const trimmed = name.trim()
-  if (!open) return null
-
-  return (
-    <div ref={overlayRef} className={OVERLAY} role="dialog" aria-modal="true" aria-label={t('newBot')}>
-      <div ref={panelRef} className={cn(CARD, 'max-w-md')}>
-        <div className="px-5 pt-4 pb-2">
-          <div className="text-sm font-semibold">{t('newBot')}</div>
-          <div className="mt-1 text-xs leading-5 text-muted-foreground">{t('newBotHint')}</div>
-        </div>
-        <div className="flex flex-col gap-3 px-5 pb-4">
-          <input
-            className={FIELD}
-            value={name}
-            autoFocus
-            placeholder={t('newBotNamePlaceholder')}
-            onChange={(event) => setName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && trimmed && !pending) onCreate(trimmed)
-              if (event.key === 'Escape') onCancel()
-            }}
-            aria-label={t('newBotName')}
-          />
-          <div className="truncate text-[11px] leading-4 text-muted-foreground">
-            {t('newBotWorkspace').replace('{path}', '~/.quickforge/bots/')}
-          </div>
-          {error ? <div className="text-xs leading-5 text-destructive">{error}</div> : null}
-        </div>
-        <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-          <button type="button" className={GHOST} onClick={onCancel}>{t('cancel')}</button>
-          <button
-            type="button"
-            className={PRIMARY}
-            disabled={!trimmed || pending}
-            onClick={() => onCreate(trimmed)}
-          >
-            {pending ? <Loader2 className="size-4 animate-spin" /> : t('create')}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** bot 设置弹窗：工作空间、记忆、技能、节拍。全是这个 bot 独享的东西。 */
+/** bot 设置弹窗：形象、节拍、投喂、记忆、工作空间。全是这个 bot 独享的东西。 */
 export function BotSettingsDialog({
   bot,
   onClose,
@@ -175,18 +39,8 @@ export function BotSettingsDialog({
   onChanged: (bot: BotSummary) => void
   onDeleted: (botId: string) => void
 }) {
-  const [memory, setMemory] = useState('')
-  const [memoryLoading, setMemoryLoading] = useState(true)
-  const [savingMemory, setSavingMemory] = useState(false)
-  const [memorySaved, setMemorySaved] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [openingWorkspace, setOpeningWorkspace] = useState(false)
-  const [intervalDraft, setIntervalDraft] = useState(() =>
-    splitHeartbeatInterval(bot?.heartbeat?.intervalMinutes ?? 60))
   const [error, setError] = useState<string | null>(null)
-  const [feedDraft, setFeedDraft] = useState('')
-  const [feeding, setFeeding] = useState(false)
-  const [fedFlash, setFedFlash] = useState(false)
   const [mascotDraft, setMascotDraft] = useState<BotMascotSettings>(
     bot?.mascot ?? { body: '#0B0B0C', eye: '#FFFFFF', animated: true, showOnComposer: true },
   )
@@ -232,23 +86,6 @@ export function BotSettingsDialog({
   const botId = bot?.id ?? null
 
   useEffect(() => {
-    if (!botId) return
-    let cancelled = false
-    fetchBotMemory(botId)
-      .then((payload) => {
-        if (cancelled) return
-        setMemory(payload.content ?? '')
-        setMemoryLoading(false)
-      })
-      .catch((err) => {
-        if (cancelled) return
-        setError(err instanceof Error ? err.message : String(err))
-        setMemoryLoading(false)
-      })
-    return () => { cancelled = true }
-  }, [botId])
-
-  useEffect(() => {
     if (!bot) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -270,18 +107,9 @@ export function BotSettingsDialog({
     }
   }, [botId, onChanged])
 
-  const commitInterval = useCallback((draft: { amount: string; unit: HeartbeatIntervalUnit }) => {
-    const minutes = heartbeatIntervalMinutes(draft.amount, draft.unit)
-    if (minutes === null) {
-      setIntervalDraft(splitHeartbeatInterval(bot?.heartbeat?.intervalMinutes ?? 60))
-      return
-    }
-    setIntervalDraft(splitHeartbeatInterval(minutes))
-    if (minutes === (bot?.heartbeat?.intervalMinutes ?? 60)) return
+  const commitHeartbeatInterval = useCallback((minutes: number) => {
     void update({ heartbeat: { intervalMinutes: minutes } })
-  }, [bot?.heartbeat?.intervalMinutes, update])
-
-  const commitIntervalDraft = useCallback(() => commitInterval(intervalDraft), [commitInterval, intervalDraft])
+  }, [update])
 
   const scheduleMascotSave = useCallback((next: BotMascotSettings) => {
     setMascotDraft(next)
@@ -308,16 +136,14 @@ export function BotSettingsDialog({
   return (
     <div
       ref={overlayRef}
-      className={OVERLAY}
+      className={DIALOG_OVERLAY}
       role="dialog"
       aria-modal="true"
       aria-label={t('botSettings')}
     >
       <button type="button" className="absolute inset-0 cursor-default" aria-label={t('close')} onClick={onClose} />
-      <div ref={panelRef} className={cn(CARD, 'relative max-w-xl')}>
+      <div ref={panelRef} className={cn(DIALOG_CARD, 'relative max-w-xl')}>
         <div className="flex items-center gap-3 border-b border-border px-5 py-3">
-          {/* 预览放弹窗顶部：改色的实时反馈就在「这是谁的设置」这个身份位上，
-              比藏在形象区里直观；look 跟草稿联动，拖色盘时它跟着变。 */}
           <BotMascot state="idle" size={44} look={mascotDraft} className="shrink-0" />
           <div className="min-w-0 flex-1">
             {!renaming ? (
@@ -334,7 +160,7 @@ export function BotSettingsDialog({
             ) : (
               <div className="flex items-center gap-1.5">
                 <input
-                  className={cn(FIELD, 'h-8 min-w-0 flex-1 px-2 py-1 text-sm')}
+                  className={cn(DIALOG_FIELD, 'h-8 min-w-0 flex-1 px-2 py-1 text-sm')}
                   value={nameDraft}
                   autoFocus
                   disabled={renamePending}
@@ -359,7 +185,7 @@ export function BotSettingsDialog({
             <div className="text-[11px] leading-4 text-muted-foreground">{t('botSettings')}</div>
             {renameError ? <div className="text-[11px] leading-4 text-destructive">{renameError}</div> : null}
           </div>
-          <button type="button" className={GHOST} onClick={onClose}>{t('close')}</button>
+          <button type="button" className={DIALOG_GHOST} onClick={onClose}>{t('close')}</button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -425,7 +251,6 @@ export function BotSettingsDialog({
               disabled={busy}
               onToggle={() => void update({ heartbeat: { enabled: heartbeat?.enabled === false } })}
             />
-            {/* 到点必醒：默认关（老记录缺字段按 false），开着就跳过判活、每跳真醒。 */}
             <SwitchRow
               label={t('botHeartbeatAlwaysWake')}
               checked={heartbeat?.alwaysWake === true}
@@ -433,185 +258,16 @@ export function BotSettingsDialog({
               onToggle={() => void update({ heartbeat: { alwaysWake: !(heartbeat?.alwaysWake === true) } })}
               hint={t('botHeartbeatAlwaysWakeHint')}
             />
-            <div className="flex items-center gap-3 py-2">
-              <div className="min-w-0 flex-1 text-xs">{t('botHeartbeatInterval')}</div>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                className="h-7 w-16 rounded-lg border border-border bg-background px-2 text-right text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
-                value={intervalDraft.amount}
-                disabled={busy}
-                aria-label={t('botHeartbeatInterval')}
-                onChange={(event) => setIntervalDraft((draft) => ({ ...draft, amount: event.target.value }))}
-                onBlur={commitIntervalDraft}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  event.preventDefault()
-                  commitIntervalDraft()
-                }}
-              />
-              <select
-                className="h-7 rounded-lg border border-border bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
-                value={intervalDraft.unit}
-                disabled={busy}
-                aria-label={t('botHeartbeatIntervalUnit')}
-                onChange={(event) => {
-                  const next = { ...intervalDraft, unit: event.target.value as HeartbeatIntervalUnit }
-                  setIntervalDraft(next)
-                  commitInterval(next)
-                }}
-              >
-                <option value="minutes">{t('heartbeatUnitMinutes')}</option>
-                <option value="hours">{t('heartbeatUnitHours')}</option>
-                <option value="days">{t('heartbeatUnitDays')}</option>
-              </select>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {INTERVAL_PRESETS.map((preset) => {
-                const active = minutesOf(preset.amount, preset.unit) === (heartbeat?.intervalMinutes ?? 60)
-                return (
-                  <button
-                    key={`${preset.amount}${preset.unit}`}
-                    type="button"
-                    className={cn(
-                      'h-6 rounded-full border px-2 text-[11px] transition-colors disabled:cursor-not-allowed',
-                      active
-                        ? 'border-[color-mix(in_oklab,var(--ring)_70%,transparent)] text-foreground'
-                        : 'border-border text-muted-foreground hover:text-foreground',
-                    )}
-                    disabled={busy}
-                    aria-pressed={active}
-                    onClick={() => {
-                      const next = { amount: String(preset.amount), unit: preset.unit }
-                      setIntervalDraft(next)
-                      commitInterval(next)
-                    }}
-                  >
-                    {`${preset.amount} ${intervalUnitLabel(preset.unit)}`}
-                  </button>
-                )
-              })}
-            </div>
-            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">
-              {minutesLabel(heartbeat?.intervalMinutes ?? 60)}
-            </div>
-            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botHeartbeatHint')}</div>
-          </section>
-
-          <section className="mb-5">
-            <div className="mb-1 text-[11px] leading-4 text-muted-foreground">{t('botFeed')}</div>
-            <textarea
-              className={cn(FIELD, 'min-h-20 resize-y text-xs leading-5')}
-              value={feedDraft}
-              placeholder={t('botFeed')}
-              onChange={(event) => {
-                setFeedDraft(event.target.value)
-                setFedFlash(false)
-              }}
-              aria-label={t('botFeed')}
+            <BotHeartbeatIntervalFields
+              intervalMinutes={heartbeat?.intervalMinutes ?? 60}
+              disabled={busy}
+              onCommit={commitHeartbeatInterval}
             />
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                className={GHOST}
-                disabled={feeding || !feedDraft.trim()}
-                onClick={async () => {
-                  if (!botId || !feedDraft.trim()) return
-                  setFeeding(true)
-                  setError(null)
-                  try {
-                    await feedBot(botId, feedDraft)
-                    setFeedDraft('')
-                    setFedFlash(true)
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : String(err))
-                  } finally {
-                    setFeeding(false)
-                  }
-                }}
-              >
-                {feeding ? <Loader2 className="size-4 animate-spin" /> : t('botFeed')}
-              </button>
-              {fedFlash ? <span className="text-[11px] text-muted-foreground">{t('botFed')}</span> : null}
-            </div>
-            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botFeedHint')}</div>
           </section>
 
-          <section className="mb-5">
-            <div className="mb-1 text-[11px] leading-4 text-muted-foreground">{t('botMemory')}</div>
-            {memoryLoading ? (
-              <div className="flex items-center gap-2 py-3 text-xs text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" />{t('loading')}
-              </div>
-            ) : (
-              <textarea
-                className={cn(FIELD, 'min-h-56 resize-y font-mono text-xs leading-5')}
-                value={memory}
-                spellCheck={false}
-                onChange={(event) => {
-                  setMemory(event.target.value)
-                  setMemorySaved(false)
-                }}
-                aria-label={t('botMemory')}
-              />
-            )}
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                className={GHOST}
-                disabled={savingMemory}
-                onClick={async () => {
-                  if (!botId) return
-                  setSavingMemory(true)
-                  setError(null)
-                  try {
-                    await saveBotMemory(botId, memory)
-                    setMemorySaved(true)
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : String(err))
-                  } finally {
-                    setSavingMemory(false)
-                  }
-                }}
-              >
-                {savingMemory ? <Loader2 className="size-4 animate-spin" /> : t('save')}
-              </button>
-              {memorySaved ? <span className="text-[11px] text-muted-foreground">{t('saved')}</span> : null}
-            </div>
-            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botMemoryHint')}</div>
-          </section>
-
-          <section>
-            <div className="mb-1 text-[11px] leading-4 text-muted-foreground">{t('botWorkspace')}</div>
-            <div className="truncate rounded-lg border border-border px-3 py-2 font-mono text-xs leading-5 text-muted-foreground">
-              {bot.workspacePath}
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                className={cn(GHOST, 'gap-1.5')}
-                disabled={openingWorkspace || !botId}
-                onClick={async () => {
-                  if (!botId) return
-                  setOpeningWorkspace(true)
-                  setError(null)
-                  try {
-                    await openBotWorkspace(botId)
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : String(err))
-                  } finally {
-                    setOpeningWorkspace(false)
-                  }
-                }}
-              >
-                {openingWorkspace ? <Loader2 className="size-4 animate-spin" /> : <FolderOpen className="size-4" />}
-                {t('openInExplorer')}
-              </button>
-            </div>
-            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botWorkspaceHint')}</div>
-          </section>
+          <BotFeedSection botId={bot.id} onError={setError} />
+          <BotMemorySection botId={bot.id} onError={setError} />
+          <BotWorkspaceSection botId={bot.id} workspacePath={bot.workspacePath} onError={setError} />
 
           {error ? <div className="mt-4 text-xs leading-5 text-destructive">{error}</div> : null}
         </div>
@@ -620,7 +276,7 @@ export function BotSettingsDialog({
           <div>
             <button
               type="button"
-              className={cn(GHOST, 'text-destructive hover:text-destructive')}
+              className={cn(DIALOG_GHOST, 'text-destructive hover:text-destructive')}
               disabled={busy}
               onClick={() => {
                 if (!botId) return
@@ -631,7 +287,7 @@ export function BotSettingsDialog({
             </button>
             <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botDeleteHint')}</div>
           </div>
-          <button type="button" className={GHOST} onClick={onClose}>{t('close')}</button>
+          <button type="button" className={DIALOG_GHOST} onClick={onClose}>{t('close')}</button>
         </div>
       </div>
     </div>

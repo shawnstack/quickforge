@@ -120,7 +120,13 @@ describe('quickforge-api skill', () => {
   })
 
   it('keeps the endpoint surface read/write-safe: the only DELETE is the self-scheduled one', async () => {
-    const source = await fs.readFile(scriptPath, 'utf8')
+    const libDir = path.join(path.dirname(scriptPath), 'lib')
+    const libEntries = (await fs.readdir(libDir)).filter((name) => name.endsWith('.mjs')).sort()
+    const sources = await Promise.all([
+      fs.readFile(scriptPath, 'utf8'),
+      ...libEntries.map((name) => fs.readFile(path.join(libDir, name), 'utf8')),
+    ])
+    const source = sources.join('\n')
     expect(source.match(/'DELETE'/g) || []).toHaveLength(1)
     expect(source).toMatch(/selfScheduledOnly=1/)
     for (const forbidden of ['/api/terminal', '/api/backup', '/api/lan-access', '/api/plugins', '/api/mcp', '/access-mode', '/yolo-mode']) {

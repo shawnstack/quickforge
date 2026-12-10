@@ -1,0 +1,332 @@
+import type { ComponentProps } from 'react'
+import type { AppGitDialogs, AppOverlays } from '@/components/app/AppDialogs'
+import type { AppMain } from '@/components/app/AppMain'
+import type { WindowToolbar } from '@/components/app/WindowToolbar'
+import type { WorkspaceInspector } from '@/components/workspace/WorkspaceInspector'
+import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
+import type { AgentManager } from '@/hooks/useAgentManager'
+import type { usePinnedSummaryModel } from '@/hooks/usePinnedSummaryModel'
+import type { ChatCapabilities } from '@/lib/chat-capabilities'
+import type { GoalAction, GoalActionOptions } from '@/lib/goal'
+import type { ProjectInfo } from '@/lib/types'
+import { sessionTitle } from '@/lib/types'
+import type { AppCoreState } from './useAppCoreRuntime'
+import type { AppNavigationShell } from './useAppNavigationShell'
+import type { AppSessionController } from './useAppSessionController'
+import type { AppWorkspaceServices } from './useAppWorkspaceServices'
+
+type BuildAppViewPropsOptions = {
+  core: AppCoreState
+  agentManager: AgentManager
+  workspace: AppWorkspaceServices
+  session: AppSessionController
+  navigation: AppNavigationShell
+  pinnedSummary: ReturnType<typeof usePinnedSummaryModel>
+  workspaceInspectorProjectId: string
+  workspaceInspectorRuntimeScopeId: string
+  workspaceInspectorOpen: boolean
+  setWorkspaceInspectorOpenScopeId: (scopeId: string | null) => void
+  handleWorkspaceInspectorOpenChange: (open: boolean) => void
+  requestWorkspaceInspector: (
+    request: WorkspaceInspectorOpenRequestInput,
+    scope?: WorkspaceInspectorRuntimeScope,
+  ) => boolean
+  handleWorkspaceInspectorRequest: (id: number) => void
+  canSuspendPinnedSummaryOnInspectorOpen: boolean
+  pinnedSummarySuspended: boolean
+  handlePinnedGoalAction: (action: GoalAction, objective?: string, options?: GoalActionOptions) => Promise<void>
+  handleContextUsageDisplayChange: ComponentProps<typeof AppMain>['handleContextUsageDisplayChange']
+  handleSessionInitialRenderReady: ComponentProps<typeof AppMain>['handleSessionInitialRenderReady']
+  handleSessionInitialRenderError: ComponentProps<typeof AppMain>['handleSessionInitialRenderError']
+  handleToastClick: (sessionId: string) => void
+  consumeRestoredDraft: (id: number) => void
+  sidebarWidth: number
+  botMode: boolean
+  chatCapabilities: ChatCapabilities
+  showConversationTrace: boolean
+  conversationView: 'chat' | 'trace'
+  setConversationView: (view: 'chat' | 'trace') => void
+  headerProject: ProjectInfo | undefined
+  headerGitRepository: boolean
+  headerGitBranch: string | undefined
+  headerGitDirtyCount: number
+  emptyStateProject: ProjectInfo | undefined
+  emptyStateBranch: string | undefined
+}
+
+/**
+ * 将主应用各子域的状态与回调装配为工具栏、主视图、工作区检查器与弹层所需的 props 集合。
+ */
+export function useAppViewProps(options: BuildAppViewPropsOptions) {
+  const {
+    core,
+    agentManager,
+    workspace,
+    session,
+    navigation,
+    pinnedSummary,
+    workspaceInspectorProjectId,
+    workspaceInspectorRuntimeScopeId,
+    workspaceInspectorOpen,
+    setWorkspaceInspectorOpenScopeId,
+    handleWorkspaceInspectorOpenChange,
+    requestWorkspaceInspector,
+    handleWorkspaceInspectorRequest,
+    canSuspendPinnedSummaryOnInspectorOpen,
+    pinnedSummarySuspended,
+    handlePinnedGoalAction,
+    handleContextUsageDisplayChange,
+    handleSessionInitialRenderReady,
+    handleSessionInitialRenderError,
+    handleToastClick,
+    consumeRestoredDraft,
+    sidebarWidth,
+    botMode,
+    chatCapabilities,
+    showConversationTrace,
+    conversationView,
+    setConversationView,
+    headerProject,
+    headerGitRepository,
+    headerGitBranch,
+    headerGitDirtyCount,
+    emptyStateProject,
+    emptyStateBranch,
+  } = options
+
+  const {
+    remoteClient,
+    mobileShell,
+    projectState,
+    agentAccessMode,
+    ui,
+    needsModelSetup,
+    restoredDraft,
+    terminalState,
+    workspaceInspectorFullscreen,
+    setWorkspaceInspectorFullscreen,
+    currentSessionArtifactsState,
+    setCurrentSessionArtifactsState,
+    gitState,
+    loadingState,
+    toasts,
+    dismissToast,
+  } = core
+
+  const { externalOpen, handleSkillsSaved } = navigation
+  const { botWorkspace, emptyState, chatActions, approvalActions, modelActions } = session
+
+  const windowToolbarProps: Omit<ComponentProps<typeof WindowToolbar>, 'onGoalAction' | 'conversationHeaderRef'> = {
+    fullscreen: workspaceInspectorFullscreen,
+    remoteClient,
+    mobileShell,
+    workspaceInspectorOpen,
+    workspaceInspectorRuntimeScopeId,
+    workspaceInspectorProjectId,
+    needsModelSetup,
+    terminalDockOpen: terminalState.terminalDockOpen,
+    gitToolsExpanded: gitState.gitToolsExpanded,
+    pinnedSummarySuspended,
+    canSuspendPinnedSummaryOnInspectorOpen,
+    currentToolProject: agentManager.currentToolProject,
+    currentAgentSessionId: agentManager.agent?.sessionId,
+    titleGitStatus: gitState.titleGitStatus,
+    pinnedSummaryTodos: pinnedSummary.todos,
+    pinnedSummarySubagentRuns: pinnedSummary.subagentRuns,
+    pinnedSummaryRunningSubagentRuns: pinnedSummary.runningSubagentRuns,
+    pinnedSummaryBackgroundCommands: pinnedSummary.backgroundCommands,
+    pinnedSummaryGoal: pinnedSummary.goal,
+    pinnedSummaryGoalSessionId: pinnedSummary.goalSessionId,
+    onCheckout: workspace.handleCheckoutTitleBranch,
+    onBranchCreated: workspace.handleBranchCreated,
+    onSetGitToolsExpanded: gitState.setGitToolsExpanded,
+    onSetGitCommitDialogOpen: gitState.setGitCommitDialogOpen,
+    onSetGitGraphOpen: gitState.setGitGraphOpen,
+    onOpenSubagentRun: workspace.openSubagentRun,
+    onOpenWorkspaceGitChanges: workspace.openWorkspaceGitChanges,
+    onOpenProjectInExplorerWithFeedback: externalOpen.openProjectInExplorerWithFeedback,
+    onOpenProjectInVSCodeWithFeedback: externalOpen.openProjectInVSCodeWithFeedback,
+    onOpenProjectInIDEAWithFeedback: externalOpen.openProjectInIDEAWithFeedback,
+    onSetTerminalDockOpen: terminalState.setTerminalDockOpen,
+    onSetArtifactPreviewOpen: ui.setArtifactPreviewOpen,
+    onSetWorkspaceInspectorOpenScopeId: setWorkspaceInspectorOpenScopeId,
+    onRequestWorkspaceInspector: requestWorkspaceInspector,
+  }
+
+  const appMainProps: Omit<ComponentProps<typeof AppMain>, 'rollbackTurnFromArtifactCard' | 'conversationHeaderRef'> = {
+    agentManager,
+    headerProject,
+    headerGitRepository,
+    headerGitBranch,
+    headerGitDirtyCount,
+    branchMenuOpen: gitState.branchMenuOpen,
+    setBranchMenuOpen: gitState.setBranchMenuOpen,
+    handleCheckoutTitleBranch: workspace.handleCheckoutTitleBranch,
+    handleBranchCreated: workspace.handleBranchCreated,
+    setGitGraphOpen: gitState.setGitGraphOpen,
+    openWorkspaceGitChanges: workspace.openWorkspaceGitChanges,
+    conversationView,
+    setConversationView,
+    showConversationTrace,
+    needsModelSetup,
+    currentSessionPinned: session.currentSessionPinned,
+    handleToggleCurrentSessionPinned: session.handleToggleCurrentSessionPinned,
+    handleRenameCurrentSession: session.handleRenameCurrentSession,
+    handleShareCurrentSession: session.handleShareCurrentSession,
+    handleArchiveCurrentSession: session.handleArchiveCurrentSession,
+    mobileShell,
+    visibleLoadingSessionId: loadingState.visibleLoadingSessionId,
+    renderedLoadingSessionId: loadingState.renderedLoadingSessionId,
+    openModelSettings: modelActions.openModelSettings,
+    activateLiteLlmExampleModel: modelActions.activateLiteLlmExampleModel,
+    chatCapabilities,
+    botMode,
+    composerMascotVisible: botWorkspace.composerMascotVisible,
+    mascotStrolling: botWorkspace.mascotStrolling,
+    mascotAction: botWorkspace.mascotAction,
+    mascotState: botWorkspace.mascotState,
+    activeBot: botWorkspace.activeBot,
+    handleComposerSend: botWorkspace.handleComposerSend,
+    openCustomModelSelector: modelActions.openCustomModelSelector,
+    agentAccessMode,
+    setAccessMode: session.setAccessMode,
+    rollbackFromMessage: chatActions.rollbackFromMessage,
+    rollbackForResend: chatActions.rollbackForResend,
+    retryFromMessage: chatActions.retryFromMessage,
+    copyAnswer: chatActions.copyAnswer,
+    forkFromMessage: chatActions.forkFromMessage,
+    handleApproveToolCall: approvalActions.handleApproveToolCall,
+    handleRejectToolCall: approvalActions.handleRejectToolCall,
+    handleAnswerAsk: approvalActions.handleAnswerAsk,
+    openLocalFilePathFromChat: workspace.openLocalFilePathFromChat,
+    openFilePreviewFromArtifactCard: workspace.openFilePreviewFromArtifactCard,
+    rolledBackTurns: workspace.rolledBackTurns,
+    reviewFileChangesFromArtifactCard: workspace.reviewFileChangesFromArtifactCard,
+    revealFileFromArtifactCard: workspace.revealFileFromArtifactCard,
+    setCurrentSessionArtifactsState,
+    openLivePresentedArtifacts: workspace.openLivePresentedArtifacts,
+    handleContextUsageDisplayChange,
+    handleSessionInitialRenderReady,
+    handleSessionInitialRenderError,
+    restoredDraft,
+    consumeRestoredDraft,
+    showNewChatEmptyState: emptyState.showNewChatEmptyState,
+    newChatGreeting: emptyState.newChatGreeting,
+    taskLauncherAgent: emptyState.taskLauncherAgent,
+    invalidateTaskLauncher: emptyState.invalidateTaskLauncher,
+    projects: projectState.projects,
+    emptyStateProject,
+    emptyStateBranch,
+    titleGitStatus: gitState.titleGitStatus,
+    handleSelectEmptyStateProject: emptyState.handleSelectEmptyStateProject,
+    handleClearEmptyStateProject: emptyState.handleClearEmptyStateProject,
+    handleSelectEmptyStateNewProject: emptyState.handleSelectEmptyStateNewProject,
+    handleCreateEmptyStateProject: emptyState.handleCreateEmptyStateProject,
+    remoteClient,
+    defaultWorkspace: projectState.defaultWorkspace,
+    showFirstUseGuide: session.showFirstUseGuide,
+    selectProjectDirectory: projectState.selectProjectDirectory,
+    handleCopyFirstGuidePrompt: session.handleCopyFirstGuidePrompt,
+    handleDismissFirstUseGuide: session.handleDismissFirstUseGuide,
+    terminalDockOpen: terminalState.terminalDockOpen,
+    pendingTerminalCommand: terminalState.pendingTerminalCommand,
+    handlePendingTerminalCommandHandled: session.handlePendingTerminalCommandHandled,
+    setTerminalDockOpen: terminalState.setTerminalDockOpen,
+  }
+
+  const workspaceInspectorProps: Omit<
+    ComponentProps<typeof WorkspaceInspector>,
+    'runtimeScopeId' | 'sideChatEnabled' | 'backgroundTasks' | 'onStopBackgroundTask' | 'onOpenBackgroundTaskLog'
+  > = {
+    goalBinding: pinnedSummary.goal
+      ? {
+          goal: pinnedSummary.goal,
+          sessionId: pinnedSummary.goalSessionId,
+          onAction: handlePinnedGoalAction,
+          onSave: workspace.handleGoalSave,
+        }
+      : undefined,
+    project: agentManager.currentToolProject,
+    sessionId: agentManager.currentSessionId,
+    open: workspaceInspectorOpen,
+    onOpenChange: handleWorkspaceInspectorOpenChange,
+    onOpenCommitPush: () => gitState.setGitCommitDialogOpen(true),
+    onOpenProjectInExplorer: remoteClient ? undefined : externalOpen.openProjectInExplorerWithFeedback,
+    onOpenProjectInVSCode: remoteClient ? undefined : externalOpen.openProjectInVSCodeWithFeedback,
+    onOpenProjectInIDEA: remoteClient ? undefined : externalOpen.openProjectInIDEAWithFeedback,
+    onPreviewArtifact: workspace.openArtifactPreview,
+    request: ui.workspaceInspectorRequest,
+    onRequestHandled: handleWorkspaceInspectorRequest,
+    artifacts: agentManager.currentToolProject
+      && currentSessionArtifactsState.projectId === agentManager.currentToolProject.id
+      && currentSessionArtifactsState.sessionId === agentManager.currentSessionId
+      ? currentSessionArtifactsState.artifacts
+      : [],
+    globalTerminalOpen: remoteClient ? false : terminalState.terminalDockOpen,
+    onShowGlobalTerminal: remoteClient ? undefined : () => {
+      ui.setArtifactPreviewOpen(false)
+      terminalState.setTerminalDockOpen(true)
+    },
+    sideChatAgent: workspace.sideChatAgent,
+    sideChatInputMemory: workspace.sideChatInputMemory,
+    sideChatRevision: workspace.sideChatRevision,
+    onClearSideChat: workspace.clearSideChat,
+    onFullscreenChange: setWorkspaceInspectorFullscreen,
+    conversationMinWidth: 440,
+    leftSidebarWidth: sidebarWidth,
+  }
+
+  const gitDialogsProps: ComponentProps<typeof AppGitDialogs>['git'] = {
+    graphOpen: gitState.gitGraphOpen,
+    onGraphOpenChange: gitState.setGitGraphOpen,
+    commitOpen: gitState.gitCommitDialogOpen,
+    onCommitOpenChange: gitState.setGitCommitDialogOpen,
+    project: agentManager.currentToolProject,
+    status: gitState.titleGitStatus,
+    onStatusChange: gitState.setTitleGitStatus,
+    onCheckout: workspace.handleCheckoutTitleBranch,
+    onRefreshStatus: workspace.refreshTitleGitStatus,
+    onCompleted: workspace.handleGitOperationCompleted,
+  }
+
+  const overlayProps: ComponentProps<typeof AppOverlays> = {
+    picker: {
+      open: projectState.projectPickerOpen,
+      initialPath: projectState.activeProject?.path,
+      disabled: projectState.selectingProject,
+      onOpenChange: projectState.setProjectPickerOpen,
+      onSelect: projectState.handleSelectProjectPath,
+    },
+    skills: {
+      dialog: ui.skillsDialog,
+      onDialogChange: ui.setSkillsDialog,
+      onSaved: handleSkillsSaved,
+    },
+    bot: {
+      newBotOpen: botWorkspace.newBotOpen,
+      newBotPending: botWorkspace.newBotPending,
+      newBotError: botWorkspace.newBotError,
+      onCancelNewBot: botWorkspace.closeNewBotDialog,
+      onCreateBot: botWorkspace.handleCreateBot,
+      settings: botWorkspace.botSettings,
+      onCloseSettings: botWorkspace.closeBotSettings,
+      onSettingsChanged: botWorkspace.handleBotChanged,
+      onDeleteBot: botWorkspace.handleDeleteBot,
+    },
+    share: {
+      open: ui.shareDialogOpen,
+      sessionId: agentManager.currentSessionId,
+      title: sessionTitle(agentManager.currentTitle),
+      onOpenChange: ui.setShareDialogOpen,
+    },
+    toast: { toasts, onDismiss: dismissToast, onClick: handleToastClick },
+  }
+
+  return {
+    windowToolbarProps,
+    appMainProps,
+    workspaceInspectorProps,
+    gitDialogsProps,
+    overlayProps,
+  }
+}

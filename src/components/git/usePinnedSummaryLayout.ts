@@ -1,48 +1,31 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   getPinnedSummaryOutsideAction,
-  hasPinnedSummaryDragThreshold,
   resolvePinnedSummaryInitialPosition,
   resolvePinnedSummaryLayout,
   type PinnedSummaryLayoutMode,
   type PinnedSummaryPosition,
 } from '@/lib/pinned-summary-drag'
+import {
+  PINNED_BRANCH_MENU_GAP,
+  PINNED_BRANCH_MENU_MAX_HEIGHT,
+  PINNED_BRANCH_MENU_MIN_HEIGHT,
+  PINNED_BRANCH_MENU_VIEWPORT_INSET,
+  PINNED_BRANCH_MENU_WIDTH,
+  PINNED_SUMMARY_DESKTOP_QUERY,
+  getPinnedSummaryActiveElement,
+  getPinnedSummaryViewportSize,
+  isPinnedSummaryDesktopViewport,
+  writePinnedSummaryWidgetPosition,
+  type DesktopMode,
+  type PinnedBranchMenuPlacement,
+  type PinnedSummaryWidgetStyle,
+  type UsePinnedSummaryLayoutOptions,
+} from '@/components/git/pinned-summary-layout-geometry'
+import { usePinnedSummaryDrag } from '@/components/git/usePinnedSummaryDrag'
 
 export const PINNED_SUMMARY_PANEL_ID = 'quickforge-pinned-summary-panel'
-const PINNED_SUMMARY_DESKTOP_QUERY = '(min-width: 768px)'
-const PINNED_BRANCH_MENU_WIDTH = 340
-const PINNED_BRANCH_MENU_GAP = 4
-const PINNED_BRANCH_MENU_VIEWPORT_INSET = 12
-const PINNED_BRANCH_MENU_MAX_HEIGHT = 352
-const PINNED_BRANCH_MENU_MIN_HEIGHT = 160
-
-type DragSource = 'capsule' | 'header'
-type DesktopMode = 'panel' | 'capsule' | 'closed'
-
-type PinnedSummaryWidgetStyle = CSSProperties & {
-  '--quickforge-pinned-summary-width'?: string
-  '--quickforge-pinned-summary-height'?: string
-  '--quickforge-pinned-summary-panel-max-height'?: string
-}
-
-type DragState = {
-  pointerId: number
-  start: PinnedSummaryPosition
-  origin: PinnedSummaryPosition
-  current: PinnedSummaryPosition
-  moved: boolean
-  source: DragSource
-  pointerTarget: HTMLElement
-  captureTarget?: HTMLElement
-}
-
-type DragPointerEvent = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>
-
-export type PinnedBranchMenuPlacement = {
-  side: 'left' | 'right'
-  top: number
-  maxHeight: number
-}
+export type { PinnedBranchMenuPlacement, UsePinnedSummaryLayoutOptions }
 
 function getPinnedSummaryLayoutSize(element: HTMLElement) {
   const width = element.offsetWidth
@@ -53,17 +36,6 @@ function getPinnedSummaryLayoutSize(element: HTMLElement) {
     width: width || rect.width,
     height: height || rect.height,
   }
-}
-
-export type UsePinnedSummaryLayoutOptions = {
-  expanded: boolean
-  suspended: boolean
-  mobileShell: boolean
-  onExpandedChange: (expanded: boolean) => void
-  initialAnchorRef: RefObject<HTMLElement | null>
-  onResetDetails: () => void
-  finishedSubagentRunsCollapsed: boolean
-  showAllTasks: boolean
 }
 
 /**
@@ -92,18 +64,9 @@ export function usePinnedSummaryLayout({
   const desktopPanelMinimizeRef = useRef<HTMLButtonElement | null>(null)
   const capsuleRef = useRef<HTMLDivElement | null>(null)
   const capsuleMainRef = useRef<HTMLButtonElement | null>(null)
-  const dragRef = useRef<DragState | null>(null)
-  const suppressClickRef = useRef(false)
-  const dragFrameRef = useRef<number | null>(null)
   const responsiveCleanupFrameRef = useRef<number | null>(null)
   const positionRef = useRef<PinnedSummaryPosition | undefined>(undefined)
-  const previousBodyUserSelectRef = useRef<string | null>(null)
-  const dragTrackingCleanupRef = useRef<(() => void) | null>(null)
-  const [desktopViewport, setDesktopViewport] = useState(() => (
-    typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia(PINNED_SUMMARY_DESKTOP_QUERY).matches
-  ))
+  const [desktopViewport, setDesktopViewport] = useState(isPinnedSummaryDesktopViewport)
   const previousExpandedRef = useRef(expanded)
   const wasSuspendedRef = useRef(suspended)
   const [position, setPosition] = useState<PinnedSummaryPosition>()
@@ -113,7 +76,6 @@ export function usePinnedSummaryLayout({
   const [desktopWidgetClosing, setDesktopWidgetClosing] = useState(false)
   const closeAnimationTimerRef = useRef<number | null>(null)
   const focusFrameRef = useRef<number | null>(null)
-  const [dragging, setDragging] = useState(false)
   const [branchMenuOpen, setBranchMenuOpen] = useState(false)
   const [branchMenuPlacement, setBranchMenuPlacement] = useState<PinnedBranchMenuPlacement>()
   const desktopDraggable = desktopViewport && !mobileShell
@@ -126,10 +88,7 @@ export function usePinnedSummaryLayout({
   }, [])
 
   const applyWidgetPosition = useCallback((next: PinnedSummaryPosition) => {
-    const widget = desktopWidgetRef.current
-    if (!widget) return
-    widget.style.left = `${Math.round(next.x)}px`
-    widget.style.top = `${Math.round(next.y)}px`
+    writePinnedSummaryWidgetPosition(desktopWidgetRef.current, next)
   }, [])
 
   const applyResolvedLayout = useCallback((
@@ -137,12 +96,7 @@ export function usePinnedSummaryLayout({
     targetSize: ReturnType<typeof getPinnedSummaryLayoutSize>,
     mode: PinnedSummaryLayoutMode,
   ) => {
-    const layout = resolvePinnedSummaryLayout(
-      current,
-      targetSize,
-      { width: window.innerWidth, height: window.innerHeight },
-      mode,
-    )
+    const layout = resolvePinnedSummaryLayout(current, targetSize, getPinnedSummaryViewportSize(), mode)
     applyWidgetPosition(layout.position)
     updatePosition(layout.position)
     if (mode === 'panel') setPanelMaxHeight(layout.panelMaxHeight)
@@ -158,40 +112,30 @@ export function usePinnedSummaryLayout({
     return headerHeight + content.scrollHeight + borderBoxDelta
   }, [desktopMode])
 
-  const restoreDragBodyStyle = useCallback(() => {
-    if (previousBodyUserSelectRef.current === null) return
-    document.body.style.userSelect = previousBodyUserSelectRef.current
-    previousBodyUserSelectRef.current = null
-  }, [])
+  const getActiveTargetSize = useCallback(() => getPinnedSummaryLayoutSize(
+    getPinnedSummaryActiveElement(desktopMode, desktopPanelRef.current, capsuleRef.current, desktopWidgetRef.current!),
+  ), [desktopMode])
 
-  const finishDrag = useCallback((pointerId?: number) => {
-    const drag = dragRef.current
-    if (!drag || (pointerId !== undefined && drag.pointerId !== pointerId)) return
-    dragTrackingCleanupRef.current?.()
-    dragTrackingCleanupRef.current = null
-    dragRef.current = null
-    if (dragFrameRef.current !== null) {
-      window.cancelAnimationFrame(dragFrameRef.current)
-      dragFrameRef.current = null
-    }
-    if (drag.moved) {
-      applyResolvedLayout(
-        drag.current,
-        getPinnedSummaryLayoutSize(desktopMode === 'panel'
-          ? (desktopPanelRef.current ?? desktopWidgetRef.current!)
-          : (capsuleRef.current ?? desktopWidgetRef.current!)),
-        desktopMode === 'panel' ? 'panel' : 'capsule',
-      )
-      window.setTimeout(() => {
-        suppressClickRef.current = false
-      }, 0)
-    }
-    if (drag.captureTarget) {
-      try { drag.captureTarget.releasePointerCapture(drag.pointerId) } catch { /* ignore */ }
-    }
-    restoreDragBodyStyle()
-    setDragging(false)
-  }, [applyResolvedLayout, desktopMode, restoreDragBodyStyle])
+  const {
+    dragRef,
+    suppressClickRef,
+    dragFrameRef,
+    dragging,
+    restoreDragBodyStyle,
+    finishDrag,
+    beginDrag,
+  } = usePinnedSummaryDrag({
+    desktopDraggable,
+    suspended,
+    desktopMode,
+    desktopWidgetRef,
+    positionRef,
+    getActiveTargetSize,
+    applyWidgetPosition,
+    applyResolvedLayout,
+    setBranchMenuOpen,
+    setPanelMaxHeight,
+  })
 
   const resetSummaryDetails = useCallback(() => {
     setBranchMenuOpen(false)
@@ -300,72 +244,6 @@ export function usePinnedSummaryLayout({
     applyResolvedLayout(current, targetSize, desktopMode === 'panel' ? 'panel' : 'capsule')
   }, [applyResolvedLayout, desktopDraggable, desktopMode, suspended])
 
-  const moveDrag = useCallback((event: DragPointerEvent) => {
-    const drag = dragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    const currentPointer = { x: event.clientX, y: event.clientY }
-    if (!drag.moved && hasPinnedSummaryDragThreshold(drag.start, currentPointer)) {
-      drag.moved = true
-      drag.captureTarget = drag.pointerTarget
-      try { drag.pointerTarget.setPointerCapture(event.pointerId) } catch { /* ignore */ }
-      suppressClickRef.current = true
-      setBranchMenuOpen(false)
-      previousBodyUserSelectRef.current = document.body.style.userSelect
-      document.body.style.userSelect = 'none'
-      setDragging(true)
-    }
-    if (!drag.moved) return
-    const layout = resolvePinnedSummaryLayout(
-      {
-        x: drag.origin.x + currentPointer.x - drag.start.x,
-        y: drag.origin.y + currentPointer.y - drag.start.y,
-      },
-      getPinnedSummaryLayoutSize(desktopMode === 'panel'
-        ? (desktopPanelRef.current ?? desktopWidgetRef.current!)
-        : (capsuleRef.current ?? desktopWidgetRef.current!)),
-      { width: window.innerWidth, height: window.innerHeight },
-      desktopMode === 'panel' ? 'panel' : 'capsule',
-    )
-    drag.current = layout.position
-    if (desktopMode === 'panel') setPanelMaxHeight(layout.panelMaxHeight)
-    if (dragFrameRef.current !== null) return
-    dragFrameRef.current = window.requestAnimationFrame(() => {
-      dragFrameRef.current = null
-      const currentDrag = dragRef.current
-      if (!currentDrag?.moved) return
-      applyWidgetPosition(currentDrag.current)
-    })
-  }, [applyWidgetPosition, desktopMode])
-
-  const beginDrag = useCallback((event: React.PointerEvent<HTMLElement>, source: DragSource) => {
-    if (!desktopDraggable || suspended || event.button !== 0) return
-    if (source === 'header' && (event.target as HTMLElement).closest('button')) return
-    const widget = desktopWidgetRef.current
-    if (!widget) return
-    finishDrag()
-    const rect = widget.getBoundingClientRect()
-    const origin = positionRef.current ?? { x: rect.left, y: rect.top }
-    dragRef.current = {
-      pointerId: event.pointerId,
-      start: { x: event.clientX, y: event.clientY },
-      origin,
-      current: origin,
-      moved: false,
-      source,
-      pointerTarget: event.currentTarget,
-    }
-    const handlePointerMove = (pointerEvent: PointerEvent) => moveDrag(pointerEvent)
-    const handlePointerEnd = (pointerEvent: PointerEvent) => finishDrag(pointerEvent.pointerId)
-    window.addEventListener('pointermove', handlePointerMove)
-    window.addEventListener('pointerup', handlePointerEnd)
-    window.addEventListener('pointercancel', handlePointerEnd)
-    dragTrackingCleanupRef.current = () => {
-      window.removeEventListener('pointermove', handlePointerMove)
-      window.removeEventListener('pointerup', handlePointerEnd)
-      window.removeEventListener('pointercancel', handlePointerEnd)
-    }
-  }, [desktopDraggable, finishDrag, moveDrag, suspended])
-
   useEffect(() => {
     if (!suspended) return
     clearFocusFrame()
@@ -379,7 +257,7 @@ export function usePinnedSummaryLayout({
       dragFrameRef.current = null
     }
     queueMicrotask(() => setBranchMenuOpen(false))
-  }, [clearFocusFrame, finishDrag, suspended])
+  }, [clearFocusFrame, dragFrameRef, finishDrag, suspended])
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined
@@ -460,7 +338,7 @@ export function usePinnedSummaryLayout({
         const layout = resolvePinnedSummaryLayout(
           layoutPosition,
           mode === 'panel' ? panelSize : capsuleSize,
-          { width: window.innerWidth, height: window.innerHeight },
+          getPinnedSummaryViewportSize(),
           mode,
         )
         if (mode === 'panel') setPanelMaxHeight(layout.panelMaxHeight)
@@ -473,7 +351,7 @@ export function usePinnedSummaryLayout({
     observer.observe(capsule)
     observer.observe(panel)
     return () => observer.disconnect()
-  }, [desktopDraggable, desktopMode, desktopWidgetMounted, finishedSubagentRunsCollapsed, getPanelNaturalHeight, showAllTasks, suspended])
+  }, [desktopDraggable, desktopMode, desktopWidgetMounted, dragRef, finishedSubagentRunsCollapsed, getPanelNaturalHeight, showAllTasks, suspended])
 
   useEffect(() => {
     if (!desktopDraggable || !desktopWidgetMounted || suspended) return
@@ -543,7 +421,7 @@ export function usePinnedSummaryLayout({
     if (responsiveCleanupFrameRef.current !== null) window.cancelAnimationFrame(responsiveCleanupFrameRef.current)
     if (dragFrameRef.current !== null) window.cancelAnimationFrame(dragFrameRef.current)
     restoreDragBodyStyle()
-  }, [clearCloseAnimationTimer, clearFocusFrame, finishDrag, restoreDragBodyStyle])
+  }, [clearCloseAnimationTimer, clearFocusFrame, dragFrameRef, finishDrag, restoreDragBodyStyle])
 
   const desktopWidgetStyle: PinnedSummaryWidgetStyle | undefined = position
     ? {

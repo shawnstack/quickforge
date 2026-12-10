@@ -1,0 +1,358 @@
+import { useCallback, useEffect, useState } from 'react'
+import { FolderOpen, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { t } from '@/lib/i18n'
+import {
+  feedBot,
+  fetchBotMemory,
+  heartbeatIntervalMinutes,
+  openBotWorkspace,
+  saveBotMemory,
+  splitHeartbeatInterval,
+  type HeartbeatIntervalUnit,
+} from './bots-data'
+import { DIALOG_FIELD, DIALOG_GHOST } from './bot-dialog-styles'
+
+const INTERVAL_PRESETS: Array<{ amount: number; unit: HeartbeatIntervalUnit }> = [
+  { amount: 5, unit: 'minutes' },
+  { amount: 15, unit: 'minutes' },
+  { amount: 30, unit: 'minutes' },
+  { amount: 1, unit: 'hours' },
+  { amount: 6, unit: 'hours' },
+  { amount: 1, unit: 'days' },
+]
+
+/** 档位归属判断用：把「数值 + 单位」折成分钟，和持久化的值比。 */
+function minutesOf(amount: number, unit: HeartbeatIntervalUnit) {
+  return heartbeatIntervalMinutes(amount, unit) ?? 0
+}
+
+function intervalUnitLabel(unit: HeartbeatIntervalUnit) {
+  if (unit === 'days') return t('heartbeatUnitDays')
+  if (unit === 'hours') return t('heartbeatUnitHours')
+  return t('heartbeatUnitMinutes')
+}
+
+function minutesLabel(minutes: number) {
+  if (minutes >= 1440 && minutes % 1440 === 0) return t('everyDays').replace('{count}', String(minutes / 1440))
+  if (minutes >= 60 && minutes % 60 === 0) return t('everyHours').replace('{count}', String(minutes / 60))
+  return t('everyMinutes').replace('{count}', String(minutes))
+}
+
+/**
+ * 弹窗里的开关行：label 左、switch 右，hint 换行弱化。
+ * 形象/心跳开关共用同一配方，避免各写一份 drift 出不同样式。
+ */
+export function SwitchRow({
+  label,
+  checked,
+  disabled,
+  onToggle,
+  hint,
+}: {
+  label: string
+  checked: boolean
+  disabled?: boolean
+  onToggle: () => void
+  hint?: string
+}) {
+  return (
+    <div className="border-b border-border py-2 last:border-b-0">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1 text-xs">{label}</div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={label}
+          disabled={disabled}
+          className={cn(
+            'relative h-5 w-9 shrink-0 rounded-full transition-colors',
+            checked ? 'bg-primary' : 'bg-muted',
+          )}
+          onClick={onToggle}
+        >
+          <span
+            className={cn(
+              'absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-[left] duration-160',
+              checked ? 'left-[1.125rem]' : 'left-0.5',
+            )}
+          />
+        </button>
+      </div>
+      {hint ? <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{hint}</div> : null}
+    </div>
+  )
+}
+
+/** 心跳间隔输入与快捷预设组：失焦或回车校验后提交分钟值。 */
+export function BotHeartbeatIntervalFields({
+  intervalMinutes,
+  disabled,
+  onCommit,
+}: {
+  intervalMinutes: number
+  disabled: boolean
+  onCommit: (minutes: number) => void
+}) {
+  const [intervalDraft, setIntervalDraft] = useState(() => splitHeartbeatInterval(intervalMinutes))
+
+  const commitInterval = useCallback((draft: { amount: string; unit: HeartbeatIntervalUnit }) => {
+    const minutes = heartbeatIntervalMinutes(draft.amount, draft.unit)
+    if (minutes === null) {
+      setIntervalDraft(splitHeartbeatInterval(intervalMinutes))
+      return
+    }
+    setIntervalDraft(splitHeartbeatInterval(minutes))
+    if (minutes === intervalMinutes) return
+    onCommit(minutes)
+  }, [intervalMinutes, onCommit])
+
+  const commitIntervalDraft = useCallback(() => commitInterval(intervalDraft), [commitInterval, intervalDraft])
+
+  return (
+    <>
+      <div className="flex items-center gap-3 py-2">
+        <div className="min-w-0 flex-1 text-xs">{t('botHeartbeatInterval')}</div>
+        <input
+          type="number"
+          min={1}
+          step={1}
+          inputMode="numeric"
+          className="h-7 w-16 rounded-lg border border-border bg-background px-2 text-right text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+          value={intervalDraft.amount}
+          disabled={disabled}
+          aria-label={t('botHeartbeatInterval')}
+          onChange={(event) => setIntervalDraft((draft) => ({ ...draft, amount: event.target.value }))}
+          onBlur={commitIntervalDraft}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return
+            event.preventDefault()
+            commitIntervalDraft()
+          }}
+        />
+        <select
+          className="h-7 rounded-lg border border-border bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+          value={intervalDraft.unit}
+          disabled={disabled}
+          aria-label={t('botHeartbeatIntervalUnit')}
+          onChange={(event) => {
+            const next = { ...intervalDraft, unit: event.target.value as HeartbeatIntervalUnit }
+            setIntervalDraft(next)
+            commitInterval(next)
+          }}
+        >
+          <option value="minutes">{t('heartbeatUnitMinutes')}</option>
+          <option value="hours">{t('heartbeatUnitHours')}</option>
+          <option value="days">{t('heartbeatUnitDays')}</option>
+        </select>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+        {INTERVAL_PRESETS.map((preset) => {
+          const active = minutesOf(preset.amount, preset.unit) === intervalMinutes
+          return (
+            <button
+              key={`${preset.amount}${preset.unit}`}
+              type="button"
+              className={cn(
+                'h-6 rounded-full border px-2 text-[11px] transition-colors disabled:cursor-not-allowed',
+                active
+                  ? 'border-[color-mix(in_oklab,var(--ring)_70%,transparent)] text-foreground'
+                  : 'border-border text-muted-foreground hover:text-foreground',
+              )}
+              disabled={disabled}
+              aria-pressed={active}
+              onClick={() => {
+                const next = { amount: String(preset.amount), unit: preset.unit }
+                setIntervalDraft(next)
+                commitInterval(next)
+              }}
+            >
+              {`${preset.amount} ${intervalUnitLabel(preset.unit)}`}
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">
+        {minutesLabel(intervalMinutes)}
+      </div>
+      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botHeartbeatHint')}</div>
+    </>
+  )
+}
+
+/** 投喂分区：往 bot 收件箱投递一条待处理指令。 */
+export function BotFeedSection({
+  botId,
+  onError,
+}: {
+  botId: string
+  onError: (message: string | null) => void
+}) {
+  const [feedDraft, setFeedDraft] = useState('')
+  const [feeding, setFeeding] = useState(false)
+  const [fedFlash, setFedFlash] = useState(false)
+
+  return (
+    <section className="mb-5">
+      <div className="mb-1 text-[11px] leading-4 text-muted-foreground">{t('botFeed')}</div>
+      <textarea
+        className={cn(DIALOG_FIELD, 'min-h-20 resize-y text-xs leading-5')}
+        value={feedDraft}
+        placeholder={t('botFeed')}
+        onChange={(event) => {
+          setFeedDraft(event.target.value)
+          setFedFlash(false)
+        }}
+        aria-label={t('botFeed')}
+      />
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          className={DIALOG_GHOST}
+          disabled={feeding || !feedDraft.trim()}
+          onClick={async () => {
+            if (!botId || !feedDraft.trim()) return
+            setFeeding(true)
+            onError(null)
+            try {
+              await feedBot(botId, feedDraft)
+              setFeedDraft('')
+              setFedFlash(true)
+            } catch (err) {
+              onError(err instanceof Error ? err.message : String(err))
+            } finally {
+              setFeeding(false)
+            }
+          }}
+        >
+          {feeding ? <Loader2 className="size-4 animate-spin" /> : t('botFeed')}
+        </button>
+        {fedFlash ? <span className="text-[11px] text-muted-foreground">{t('botFed')}</span> : null}
+      </div>
+      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botFeedHint')}</div>
+    </section>
+  )
+}
+
+/** 记忆编辑分区：加载并保存当前 bot 的 MEMORY.md 内容。 */
+export function BotMemorySection({
+  botId,
+  onError,
+}: {
+  botId: string
+  onError: (message: string | null) => void
+}) {
+  const [memory, setMemory] = useState('')
+  const [memoryLoading, setMemoryLoading] = useState(true)
+  const [savingMemory, setSavingMemory] = useState(false)
+  const [memorySaved, setMemorySaved] = useState(false)
+
+  useEffect(() => {
+    if (!botId) return
+    let cancelled = false
+    fetchBotMemory(botId)
+      .then((payload) => {
+        if (cancelled) return
+        setMemory(payload.content ?? '')
+        setMemoryLoading(false)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        onError(err instanceof Error ? err.message : String(err))
+        setMemoryLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [botId, onError])
+
+  return (
+    <section className="mb-5">
+      <div className="mb-1 text-[11px] leading-4 text-muted-foreground">{t('botMemory')}</div>
+      {memoryLoading ? (
+        <div className="flex items-center gap-2 py-3 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" />{t('loading')}
+        </div>
+      ) : (
+        <textarea
+          className={cn(DIALOG_FIELD, 'min-h-56 resize-y font-mono text-xs leading-5')}
+          value={memory}
+          spellCheck={false}
+          onChange={(event) => {
+            setMemory(event.target.value)
+            setMemorySaved(false)
+          }}
+          aria-label={t('botMemory')}
+        />
+      )}
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          className={DIALOG_GHOST}
+          disabled={savingMemory}
+          onClick={async () => {
+            if (!botId) return
+            setSavingMemory(true)
+            onError(null)
+            try {
+              await saveBotMemory(botId, memory)
+              setMemorySaved(true)
+            } catch (err) {
+              onError(err instanceof Error ? err.message : String(err))
+            } finally {
+              setSavingMemory(false)
+            }
+          }}
+        >
+          {savingMemory ? <Loader2 className="size-4 animate-spin" /> : t('save')}
+        </button>
+        {memorySaved ? <span className="text-[11px] text-muted-foreground">{t('saved')}</span> : null}
+      </div>
+      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botMemoryHint')}</div>
+    </section>
+  )
+}
+
+/** 工作空间分区：展示本地目录并在系统文件管理器中打开。 */
+export function BotWorkspaceSection({
+  botId,
+  workspacePath,
+  onError,
+}: {
+  botId: string
+  workspacePath: string
+  onError: (message: string | null) => void
+}) {
+  const [openingWorkspace, setOpeningWorkspace] = useState(false)
+
+  return (
+    <section>
+      <div className="mb-1 text-[11px] leading-4 text-muted-foreground">{t('botWorkspace')}</div>
+      <div className="truncate rounded-lg border border-border px-3 py-2 font-mono text-xs leading-5 text-muted-foreground">
+        {workspacePath}
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          className={cn(DIALOG_GHOST, 'gap-1.5')}
+          disabled={openingWorkspace || !botId}
+          onClick={async () => {
+            if (!botId) return
+            setOpeningWorkspace(true)
+            onError(null)
+            try {
+              await openBotWorkspace(botId)
+            } catch (err) {
+              onError(err instanceof Error ? err.message : String(err))
+            } finally {
+              setOpeningWorkspace(false)
+            }
+          }}
+        >
+          {openingWorkspace ? <Loader2 className="size-4 animate-spin" /> : <FolderOpen className="size-4" />}
+          {t('openInExplorer')}
+        </button>
+      </div>
+      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botWorkspaceHint')}</div>
+    </section>
+  )
+}

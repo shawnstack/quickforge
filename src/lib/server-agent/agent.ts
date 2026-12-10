@@ -1,28 +1,13 @@
 import type { AgentEvent, AgentMessage, ThinkingLevel } from '@earendil-works/pi-agent-core'
 import type { Api, Model } from '@earendil-works/pi-ai'
-import { agentAccessModeFromYoloMode, agentAccessModeToYoloMode, normalizeAgentAccessMode } from '@/lib/agent-access-mode'
 import type { AgentAccessMode } from '@/lib/agent-access-mode'
-import { normalizeGoalState, type GoalActionOptions, type GoalAction, type GoalState } from '@/lib/goal'
-import { t } from '@/lib/i18n'
-import { logger } from '@/lib/logger'
-import { modelReferenceFromModel } from '../model-reference'
-import { getCachedToolDisplaySettings } from '@/lib/tool-display-settings'
-import { normalizeSelectedCapabilities } from '@/lib/selected-capabilities'
-import { SubagentRunEventPublisher } from '../subagent-run-detail'
-import { WorkflowAgentRunEventPublisher } from '../workflow-agent-run-events'
+import type { GoalAction, GoalActionOptions, GoalState } from '@/lib/goal'
 import { globalAgentSseClient } from '../global-agent-sse-client'
 import { GoalStateController } from '../goal-state-controller'
-import {
-  applyMessageLogOp,
-  createMessageLogWindow,
-  type MessageLogApplyResult,
-  type MessageLogOp,
-} from '../message-log'
+import type { MessageLogApplyResult, MessageLogOp } from '../message-log'
 import type { SessionLeaseSnapshot } from '../session-lease-client'
 import { SessionLeaseController } from '../session-lease-controller'
 import type {
-  ServerAgentContextCompaction,
-  ServerAgentContextUsage,
   ServerAgentAskAnswer,
   ServerAgentConfig,
   ServerTurnRollbackPreview,
@@ -34,18 +19,34 @@ import type {
   ServerAgentStateSnapshot,
   ServerAgentEvent,
   ServerAgentLocalEvent,
-  ServerAgentWireEvent,
 } from '../server-agent-types'
-import type { PromptCapabilitySelection as StashCapability } from '../server-agent-types'
-import type { ServerAgentCore, ServerAgentState } from './core'
+import { AgentEventBus, createRunEventPublishers, SseStateWatchdog } from './agent-runtime'
+import {
+  createInitialAgentState,
+  isSameSessionLeaseSnapshot,
+  MessageWindowCoordinates,
+  resetAgentState,
+} from './agent-state'
 import { answerAsk as answerAskAction, approveToolCall as approveToolCallAction, rejectToolCall as rejectToolCallAction } from './approval-actions'
+import type { ServerAgentCore, ServerAgentState } from './core'
+import {
+  createSession,
+  loadSessionView,
+  restoreSession,
+  type AgentFactoryHooks,
+  type CreateServerAgentConfig,
+} from './factories'
 import { refreshGoalForSave as refreshGoalForSaveAction, updateGoal as updateGoalAction } from './goal-actions'
 import {
   acceptFullGoalIterationMarkerSnapshot as acceptFullGoalIterationMarkers,
   acceptGoalIterationMarkerSnapshot as acceptGoalIterationMarkers,
   replayGoalIterationMarkers as replayGoalIterationMarkersAction,
 } from './goal-iteration-markers'
-import { ensureFullHistory as ensureFullHistoryAction, hydrateFullHistory as hydrateFullHistoryAction, reconcileMessagesFromSummary as reconcileMessagesAction } from './history-reconcile'
+import {
+  ensureFullHistory as ensureFullHistoryAction,
+  hydrateFullHistory as hydrateFullHistoryAction,
+  reconcileMessagesFromSummary as reconcileMessagesAction,
+} from './history-reconcile'
 import {
   abortAgentRun,
   continueAgentRun,
@@ -54,6 +55,7 @@ import {
   serverAgentPrompt,
   steerAgentMessage,
 } from './prompt-actions'
+import { PromptStash } from './prompt-stash'
 import {
   executeTurnRollback,
   fetchTurnRollbackPreview,
@@ -61,13 +63,14 @@ import {
   trimTrailingMessages as trimTrailingMessagesAction,
   type AgentHttpTarget,
 } from './rollback-actions'
+import {
+  renameSession as renameSessionAction,
+  updateAccessMode as updateAccessModeAction,
+  updateModel as updateModelAction,
+  updateThinkingLevel as updateThinkingLevelAction,
+} from './session-actions'
 import { handleServerAgentSseEvent } from './sse-dispatch'
 import { doRefreshStateFromServer, doRefreshStatusFromServer } from './state-sync'
-import { renameSession as renameSessionAction } from './session-actions'
-import { createSession, loadSessionView, restoreSession, type AgentFactoryHooks } from './factories'
-
-const SSE_WATCHDOG_INTERVAL_MS = 5000
-const SSE_SILENCE_RECOVERY_MS = 15000
 
 export class ServerAgent {
   state: ServerAgentState
@@ -75,47 +78,26 @@ export class ServerAgent {
   sessionId: string
   sessionSource?: string
 
-  private listeners = new Map<
-    ((event: AgentEvent) => void) | ((event: ServerAgentEvent) => void),
-    (event: ServerAgentEvent) => void
-  >()
+  private readonly eventBus = new AgentEventBus()
+  private readonly watchdog: SseStateWatchdog
+  private readonly promptStash = new PromptStash()
+  private readonly messageWindow = new MessageWindowCoordinates()
+  private readonly publishers = createRunEventPublishers()
   private unsubscribeSse: (() => void) | undefined
   private readonly sessionLeaseController: SessionLeaseController
   private baseUrl: string
   private disposed = false
   private _syncingThinkingLevel = false
-  private pollTimer: ReturnType<typeof setInterval> | null = null
   private refreshPromise: Promise<void> | null = null
   private statusPromise: Promise<void> | null = null
   private messageReconcileRetryTimer: ReturnType<typeof setTimeout> | null = null
-  private lastSseEventAt = Date.now()
-  private lastServerStateVersion = 0
-  private messageBaseSeq = 0
-  private messageLogVersion = 0
   private historyHydrateWaiter: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | null = null
   private readonly goalStateController: GoalStateController
-  private nextPromptCapabilities: PromptCapabilitySelection[] = []
-  private nextPromptContextReferences: FileContextReference[] = []
-  private onPromptContextReferencesConsumed?: () => void
-  private planMode = false
-  private onPlanModeConsumed?: () => void
-
-  private readonly subagentRunPublisher = new SubagentRunEventPublisher({
-    t,
-    getToolDisplayMode: () => getCachedToolDisplaySettings().toolDisplayMode,
-  })
-
-  private readonly workflowAgentRunPublisher = new WorkflowAgentRunEventPublisher({
-    t,
-    getToolDisplayMode: () => getCachedToolDisplaySettings().toolDisplayMode,
-  })
-
   private stateVersion = 0
   private pendingPrompt = false
   private runGeneration = 0
   private _title: string | undefined
   private latestGoalIterationMarkers?: GoalIterationMarkerSnapshot[]
-
   private readonly core: ServerAgentCore
 
   get title(): string | undefined {
@@ -127,42 +109,21 @@ export class ServerAgent {
     this.baseUrl = config.baseUrl ?? ''
 
     const init = config.initialState ?? {}
-    this.lastServerStateVersion = typeof init.stateVersion === 'number' ? init.stateVersion : 0
     this.sessionSource = typeof init.source === 'string' ? init.source : undefined
     this._title = typeof init.title === 'string' ? init.title : undefined
 
-    const rawState = {
-      systemPrompt: init.systemPrompt ?? '',
-      model: init.model ?? null as unknown as Model<Api>,
-      thinkingLevel: (init.thinkingLevel ?? 'off') as ThinkingLevel,
-      messages: init.messages?.slice() ?? [],
-      tools: init.tools ?? [],
-      accessMode: normalizeAgentAccessMode(init.accessMode, agentAccessModeFromYoloMode(init.yoloMode)),
-      yoloMode: agentAccessModeToYoloMode(normalizeAgentAccessMode(init.accessMode, agentAccessModeFromYoloMode(init.yoloMode))),
-      isStreaming: init.isStreaming ?? false,
-      streamingMessage: undefined as AgentMessage | undefined,
-      pendingToolCalls: new Set(init.pendingToolCalls ?? []),
-      backgroundCommands: init.backgroundCommands ?? [],
-      errorMessage: init.errorMessage as string | undefined,
-      contextCompaction: init.contextCompaction ?? null,
-      contextUsage: init.contextUsage ?? null,
-      compactionNotice: init.compactionNotice ?? null,
-      pendingToolApproval: init.pendingToolApproval ?? null,
-      pendingAsk: init.pendingAsk ?? null,
-      persistDegraded: init.persistDegraded === true ? true : undefined,
-      goal: normalizeGoalState(init.goal),
-    }
+    this.state = createInitialAgentState(
+      init,
+      () => this._syncingThinkingLevel,
+      (level) => { void this.updateThinkingLevel(level) },
+    )
 
-    this.state = new Proxy(rawState, {
-      set: (target, prop, value) => {
-        const oldValue = target[prop as keyof typeof target]
-        ;(target as Record<string | symbol, unknown>)[prop] = value
-        if (prop === 'thinkingLevel' && !this._syncingThinkingLevel && value !== oldValue) {
-          this.updateThinkingLevel(value as ThinkingLevel)
-        }
-        return true
-      },
-    })
+    this.watchdog = new SseStateWatchdog(
+      typeof init.stateVersion === 'number' ? init.stateVersion : 0,
+      () => this.disposed,
+      () => this.state.isStreaming,
+      () => { void this.refreshStatusFromServer() },
+    )
 
     this.sessionLeaseController = new SessionLeaseController({
       baseUrl: this.baseUrl,
@@ -183,7 +144,7 @@ export class ServerAgent {
     this.unsubscribeSse = globalAgentSseClient.subscribe(this.sessionId, this.baseUrl, (event) => {
       this.handleSseEvent(event)
     })
-    if (this.state.isStreaming) this.startStateWatchdog()
+    if (this.state.isStreaming) this.watchdog.start()
   }
 
   /** 以闭包把私有字段/方法接成 `ServerAgentCore`（见 `core.ts` 的职责约定）。 */
@@ -201,14 +162,14 @@ export class ServerAgent {
       set pendingPrompt(value) { agent.pendingPrompt = value },
       get runGeneration() { return agent.runGeneration },
       set runGeneration(value) { agent.runGeneration = value },
-      get messageBaseSeq() { return agent.messageBaseSeq },
-      set messageBaseSeq(value) { agent.messageBaseSeq = value },
+      get messageBaseSeq() { return agent.messageWindow.baseSeq },
+      set messageBaseSeq(value) { agent.messageWindow.baseSeq = value },
       get stateVersion() { return agent.stateVersion },
       set stateVersion(value) { agent.stateVersion = value },
-      get lastServerStateVersion() { return agent.lastServerStateVersion },
-      set lastServerStateVersion(value) { agent.lastServerStateVersion = value },
-      get lastSseEventAt() { return agent.lastSseEventAt },
-      set lastSseEventAt(value) { agent.lastSseEventAt = value },
+      get lastServerStateVersion() { return agent.watchdog.lastServerStateVersion },
+      set lastServerStateVersion(value) { agent.watchdog.lastServerStateVersion = value },
+      get lastSseEventAt() { return agent.watchdog.lastEventAt },
+      set lastSseEventAt(value) { agent.watchdog.lastEventAt = value },
       get syncingThinkingLevel() { return agent._syncingThinkingLevel },
       set syncingThinkingLevel(value) { agent._syncingThinkingLevel = value },
       get messageReconcileRetryTimer() { return agent.messageReconcileRetryTimer },
@@ -219,54 +180,40 @@ export class ServerAgent {
       set latestGoalIterationMarkers(value) { agent.latestGoalIterationMarkers = value },
       get goalStateController() { return agent.goalStateController },
       get sessionLeaseController() { return agent.sessionLeaseController },
-      get subagentRunPublisher() { return agent.subagentRunPublisher },
-      get workflowAgentRunPublisher() { return agent.workflowAgentRunPublisher },
+      get subagentRunPublisher() { return agent.publishers.subagentRunPublisher },
+      get workflowAgentRunPublisher() { return agent.publishers.workflowAgentRunPublisher },
       canWrite: () => agent.canWrite(),
       writeHeaders: () => agent.writeHeaders(),
       applyServerStreaming: (next) => agent.applyServerStreaming(next),
       applyLog: (op) => agent.applyLog(op),
-      localMessageEndSeq: () => agent.localMessageEndSeq(),
+      localMessageEndSeq: () => agent.messageWindow.endSeq(agent.state.messages),
       emitToListeners: (event) => agent.emitToListeners(event),
-      forwardWireEvent: (event) => agent.forwardWireEvent(event),
-      notifyMessageMetadataChanged: () => agent.notifyMessageMetadataChanged(),
+      forwardWireEvent: (event) => agent.eventBus.dispatch(event),
+      notifyMessageMetadataChanged: () => agent.emitToListeners({ type: 'message_metadata_updated' }),
       notifyGoalChanged: () => agent.notifyGoalChanged(),
-      noteSseEvent: (event) => agent.noteSseEvent(event),
-      startStateWatchdog: () => agent.startStateWatchdog(),
-      stopStateWatchdog: () => agent.stopStateWatchdog(),
+      noteSseEvent: (event) => agent.watchdog.noteEvent(event),
+      startStateWatchdog: () => agent.watchdog.start(),
+      stopStateWatchdog: () => agent.watchdog.stop(),
       refreshStateFromServer: (options) => agent.refreshStateFromServer(options),
-      reconcileMessagesFromSummary: (summary, markers, forceMessages, retryAttempt, preserveContextUsage) => agent.reconcileMessagesFromSummary(summary, markers, forceMessages, retryAttempt, preserveContextUsage),
+      reconcileMessagesFromSummary: (summary, markers, forceMessages, retryAttempt, preserveContextUsage) =>
+        reconcileMessagesAction(agent.core, summary, markers, forceMessages, retryAttempt, preserveContextUsage),
       syncState: () => agent.syncState(),
-      acceptGoalIterationMarkerSnapshot: (markers) => agent.acceptGoalIterationMarkerSnapshot(markers),
-      acceptFullGoalIterationMarkerSnapshot: (messages) => agent.acceptFullGoalIterationMarkerSnapshot(messages),
-      replayGoalIterationMarkers: () => agent.replayGoalIterationMarkers(),
+      acceptGoalIterationMarkerSnapshot: (markers) => acceptGoalIterationMarkers(agent.core, markers),
+      acceptFullGoalIterationMarkerSnapshot: (messages) => acceptFullGoalIterationMarkers(agent.core, messages),
+      replayGoalIterationMarkers: () => replayGoalIterationMarkersAction(agent.core),
       prompt: (input, options) => agent.prompt(input, options),
       setNextPromptCapabilities: (capabilities) => agent.setNextPromptCapabilities(capabilities),
       setNextPromptContextReferences: (references, onConsumed) => agent.setNextPromptContextReferences(references, onConsumed),
-      consumePromptStash: () => agent.consumePromptStash(),
+      consumePromptStash: () => agent.promptStash.consume(),
     }
   }
 
-  // --- Session write lease ---
-
-  /**
-   * 启用会话写入租约：立即申领一次，然后按 TTL 的 1/3 续约。
-   *
-   * 只由「可写的主会话视图」调用（见 `ChatPanelHost` 的挂载点）：只读视图、
-   * 分享页与 ACP 保持不启用，沿用旧的单客户端行为。申领失败不会抛错，
-   * 而是把状态置为旁观/降级，让 composer 转只读 —— 多开时这是期望结果，
-   * 不是异常。
-   */
+  /** 启用会话写入租约：立即申领一次，然后按 TTL 的 1/3 续约。 */
   enableSessionLease(): void {
     this.sessionLeaseController.enable()
   }
 
-  /**
-   * Subscribe to write-lease changes, calling the listener once immediately with
-   * the current state. Implements the `useSyncExternalStore` contract so a host
-   * can read `state.sessionLease` without mirroring it into its own state (which
-   * would need a `setState` inside an effect) and without missing the result of
-   * a lease claim that landed before the subscription was installed.
-   */
+  /** 订阅写租约状态变更并立即触发一次，满足 `useSyncExternalStore` 契约。 */
   subscribeSessionLease(listener: () => void): () => void {
     listener()
     return this.subscribe((event) => {
@@ -279,10 +226,7 @@ export class ServerAgent {
     return this.sessionLeaseController.takeOver()
   }
 
-  /**
-   * 手动重试一次租约请求（用户点「重试」）。降级后心跳仍每 20s 自动重试，
-   * 这个入口只是不让用户被动等着 —— 网络恢复的那一刻可以立刻点一下。
-   */
+  /** 手动重试一次租约请求（用户点「重试」）。 */
   async retrySessionLease(): Promise<boolean> {
     return this.sessionLeaseController.retry()
   }
@@ -292,116 +236,45 @@ export class ServerAgent {
     return this.sessionLeaseController.canWrite()
   }
 
-  /**
-   * 同步会话写租约快照；不推进消息 `stateVersion`，避免首屏并发的 `syncState()`
-   * 或租约续约心跳误杀在途 `/state` 与消息对账。
-   */
+  /** 同步会话写租约快照；不推进消息 `stateVersion`，避免误杀在途 `/state` 与消息对账。 */
   private applySessionLease(next: SessionLeaseSnapshot): void {
-    const previous = this.state.sessionLease
-    if (
-      previous
-      && previous.status === next.status
-      && previous.holder === next.holder
-      && previous.isOwner === next.isOwner
-      && previous.degraded === next.degraded
-      && previous.expiresAt === next.expiresAt
-      && previous.failure === next.failure
-      && previous.failureStatus === next.failureStatus
-    ) {
-      return
-    }
+    if (isSameSessionLeaseSnapshot(this.state.sessionLease, next)) return
     this.state.sessionLease = next
     this.emitToListeners({ type: 'session_lease', lease: next })
   }
 
-  /**
-   * Headers identifying this tab as the lease owner on write requests.
-   *
-   * The lease is enforced per route from this header rather than from the body,
-   * so every mutating call must carry it or the server treats the caller as an
-   * anonymous (non-owning) client. Read requests never need it.
-   */
+  /** 返回标识租约持有者的写请求头；兼容不经构造函数的原型实例。 */
   private writeHeaders(): Record<string, string> {
     return this.sessionLeaseController ? this.sessionLeaseController.writeHeaders() : {}
   }
 
-  // --- Agent-compatible interface ---
-
-  /**
-   * Legacy upstream pi UI adapter. The signature is retained for compatibility,
-   * but custom notifications and unvalidated SSE payloads are NOT all AgentEvents.
-   * New consumers should use subscribeEvents and guard wire payload fields.
-   */
+  /** Legacy upstream pi UI adapter. New consumers should use subscribeEvents. */
   subscribe(listener: (event: AgentEvent) => void): () => void {
-    if (!this.listeners.has(listener)) {
-      this.listeners.set(listener, (event) => { listener(event as AgentEvent) })
-    }
-    return () => { this.listeners.delete(listener) }
+    return this.eventBus.subscribe(listener)
   }
 
   /** Subscribe to local notifications and opaque, unvalidated SSE objects. */
   subscribeEvents(listener: (event: ServerAgentEvent) => void): () => void {
-    if (!this.listeners.has(listener)) this.listeners.set(listener, listener)
-    return () => { this.listeners.delete(listener) }
+    return this.eventBus.subscribeEvents(listener)
   }
 
   setNextPromptCapabilities(capabilities: PromptCapabilitySelection[]): void {
-    this.nextPromptCapabilities = normalizeSelectedCapabilities(capabilities)
+    this.promptStash.setCapabilities(capabilities)
   }
 
   setNextPromptContextReferences(references: FileContextReference[], onConsumed?: () => void): void {
-    this.nextPromptContextReferences = Array.isArray(references) ? references.slice(0, 8) : []
-    this.onPromptContextReferencesConsumed = this.nextPromptContextReferences.length > 0 ? onConsumed : undefined
+    this.promptStash.setContextReferences(references, onConsumed)
   }
 
   setPromptMode(mode: 'plan' | 'ask' | null, onConsumed?: () => void): void {
-    this.planMode = mode === 'plan'
-    this.onPlanModeConsumed = mode ? onConsumed : undefined
+    this.promptStash.setPromptMode(mode, onConsumed)
   }
 
   setPlanMode(mode: boolean, onConsumed?: () => void): void {
-    this.setPromptMode(mode ? 'plan' : null, onConsumed)
+    this.promptStash.setPlanMode(mode, onConsumed)
   }
 
-  /** 原子取出并消费本轮 prompt 暂存（capabilities / contextReferences / plan 命令）。 */
-  private consumePromptStash(): {
-    selectedCapabilities: StashCapability[]
-    contextReferences: FileContextReference[]
-    selectedCommand: { type: 'plan' } | undefined
-  } {
-    const selectedCapabilities = normalizeSelectedCapabilities(this.nextPromptCapabilities)
-    const contextReferences = this.nextPromptContextReferences
-    const selectedCommand = this.planMode ? { type: 'plan' as const } : undefined
-    this.nextPromptCapabilities = []
-    this.nextPromptContextReferences = []
-    const onContextReferencesConsumed = this.onPromptContextReferencesConsumed
-    this.onPromptContextReferencesConsumed = undefined
-    onContextReferencesConsumed?.()
-    if (this.planMode) {
-      this.planMode = false
-      const onConsumed = this.onPlanModeConsumed
-      this.onPlanModeConsumed = undefined
-      onConsumed?.()
-    }
-    return { selectedCapabilities, contextReferences, selectedCommand }
-  }
-
-  /**
-   * `messageAlreadyInState`：Deferred 会话把用户已经看到的那条乐观消息交接给
-   * 刚创建的真实 agent 后（见 `useAgentManager.createAgent` 的
-   * `handoffMessages`）走这条路径。消息已经是 `state.messages` 的最后一项，
-   * 再追加一次会让同一句话出现两遍，失败回滚也会删错一条，所以这里复用它。
-   */
-  /**
-   * 应用服务端给出的一手运行状态（SSE `state` 帧、`/state`、`/status`）。
-   *
-   * - `true`：本轮已在服务端开跑，清掉未确认标记。
-   * - `false`：只有在「没有未确认回合」时才成立。否则这条结束属于上一轮，
-   *   它既不能写状态，也不该让调用方做收尾（返回 `false`）。
-   *
-   * 这是 `state.isStreaming` 唯一的服务端写入口：把「谁是权威」和「什么时候
-   * 不该信」放在同一个判断里，调用点不需要各自记规则。
-   */
+  /** 应用服务端运行状态；存在未确认回合时拒绝旧 `false` 覆盖。 */
   private applyServerStreaming(next: boolean): boolean {
     if (next) {
       this.runGeneration++
@@ -414,10 +287,7 @@ export class ServerAgent {
     return true
   }
 
-  /**
-   * 发送一条用户消息（实现见 `server-agent/prompt-actions.ts`）。
-   * 返回值契约：`true` = 服务端已接受；`false` = 没有发出去，调用方必须保留。
-   */
+  /** 发送一条用户消息（实现见 `server-agent/prompt-actions.ts`）。 */
   async prompt(
     input: string | AgentMessage | AgentMessage[],
     options?: { messageAlreadyInState?: boolean },
@@ -425,9 +295,7 @@ export class ServerAgent {
     return serverAgentPrompt(this.core, input, options)
   }
 
-  /**
-   * 重试一条「发送失败」的错误消息（实现见 `server-agent/prompt-actions.ts`）。
-   */
+  /** 重试一条「发送失败」的错误消息（实现见 `server-agent/prompt-actions.ts`）。 */
   async retryFailedPrompt(errorEntry: AgentMessage): Promise<boolean> {
     return retryFailedPrompt(this.core, errorEntry)
   }
@@ -436,10 +304,7 @@ export class ServerAgent {
     abortAgentRun(this.core)
   }
 
-  /**
-   * Queue a steering message and show it in the conversation immediately
-   * （实现见 `server-agent/prompt-actions.ts`，契约同 `prompt`）。
-   */
+  /** Queue a steering message and show it in the conversation immediately. */
   async steer(message: AgentMessage): Promise<boolean> {
     return steerAgentMessage(this.core, message)
   }
@@ -449,107 +314,43 @@ export class ServerAgent {
   }
 
   reset(): void {
-    this.state.messages = []
-    this.messageBaseSeq = 0
-    this.messageLogVersion = 0
-    this.state.errorMessage = undefined
+    resetAgentState(this.state)
+    this.messageWindow.reset()
     this.runGeneration++
     this.pendingPrompt = false
-    this.state.isStreaming = false
-    this.state.streamingMessage = undefined
-    this.state.pendingToolCalls = new Set()
-    this.state.pendingToolApproval = null
-    this.state.compactionNotice = null
-    this.state.goal = null
   }
 
-  /**
-   * Sync an Agent access mode change to the server so current session tools match the UI selector.
-   */
+  /** Sync an Agent access mode change to the server so current session tools match the UI selector. */
   async updateAccessMode(accessMode: AgentAccessMode): Promise<void> {
-    if (!this.canWrite()) return
-    const normalized = normalizeAgentAccessMode(accessMode)
-    const url = `${this.baseUrl}/api/agents/${encodeURIComponent(this.sessionId)}/access-mode`
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { ...this.writeHeaders(), 'content-type': 'application/json' },
-      body: JSON.stringify({ accessMode: normalized }),
-    })
-    if (!res.ok) {
-      const payload = await res.json().catch(() => null) as { error?: string } | null
-      throw new Error(payload?.error || `Failed to sync Agent access mode: HTTP ${res.status}`)
-    }
-    this.state.accessMode = normalized
-    this.state.yoloMode = agentAccessModeToYoloMode(normalized)
+    return updateAccessModeAction(this.core, accessMode)
   }
 
-  /**
-   * Legacy compatibility for callers that still use the old YOLO boolean.
-   */
+  /** Legacy compatibility for callers that still use the old YOLO boolean. */
   async updateYoloMode(yoloMode: boolean): Promise<void> {
     await this.updateAccessMode(yoloMode ? 'full-access' : 'default')
   }
 
-  /**
-   * 重命名会话。标题以服务端为准：成功后由 `title_updated` 事件广播回来，
-   * 这里不写本地 state（实现见 `server-agent/session-actions.ts`）。
-   */
+  /** 重命名会话（实现见 `server-agent/session-actions.ts`）。 */
   async renameSession(title: string): Promise<boolean> {
     return renameSessionAction(this.core, title)
   }
 
-  /**
-   * Sync a model change to the server so the session persists the correct model.
-   */
+  /** Sync a model change to the server so the session persists the correct model. */
   async updateModel(model: Model<Api>): Promise<void> {
-    if (!this.canWrite()) return
-    const previousModel = this.state.model
-    this.state.model = model
-    this.state.contextUsage = null
-    const url = `${this.baseUrl}/api/agents/${encodeURIComponent(this.sessionId)}/model`
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { ...this.writeHeaders(), 'content-type': 'application/json' },
-        body: JSON.stringify({ modelRef: modelReferenceFromModel(model), model }),
-      })
-      const payload = await response.json().catch(() => null) as { model?: Model<Api>; error?: string } | null
-      if (!response.ok) throw new Error(payload?.error || `Failed to sync model update: HTTP ${response.status}`)
-      if (payload?.model) this.state.model = payload.model
-    } catch (error) {
-      this.state.model = previousModel
-      logger.error('Failed to sync model update to server:', error)
-      throw error
-    }
+    return updateModelAction(this.core, model)
   }
 
-  /**
-   * Sync a thinking level change to the server so the session persists the correct level.
-   */
+  /** Sync a thinking level change to the server so the session persists the correct level. */
   async updateThinkingLevel(level: ThinkingLevel): Promise<void> {
-    if (!this.canWrite()) return
-    const url = `${this.baseUrl}/api/agents/${encodeURIComponent(this.sessionId)}/thinking-level`
-    fetch(url, {
-      method: 'POST',
-      headers: { ...this.writeHeaders(), 'content-type': 'application/json' },
-      body: JSON.stringify({ thinkingLevel: level }),
-    }).catch((err) => {
-      logger.error('Failed to sync thinking level update to server:', err)
-    })
+    return updateThinkingLevelAction(this.core, level)
   }
 
-  /**
-   * Roll back from a message index on the authoritative server state
-   * （实现见 `server-agent/rollback-actions.ts`；坐标口径与广播收口在那里）。
-   */
+  /** Roll back from a message index on the authoritative server state. */
   async rollback(messageIndex: number): Promise<ServerRollbackResult> {
     return rollbackSession(this.core, messageIndex)
   }
 
-  /**
-   * 本地乐观截断尾部（重试的「先剪再续」半步，实现见
-   * `server-agent/rollback-actions.ts`）。
-   */
+  /** 本地乐观截断尾部（重试的「先剪再续」半步）。 */
   trimTrailingMessages(keepCount: number): void {
     trimTrailingMessagesAction(this.core, keepCount)
   }
@@ -559,50 +360,32 @@ export class ServerAgent {
     return fetchTurnRollbackPreview(this.httpTarget(), turnIds, signal)
   }
 
-  /**
-   * 轮级撤销执行：200 = completed/partial；409 = revision 过期（预览已失效）；
-   * 500 = 失败。网络/超时异常无法确认服务端是否已写入，同样按错误抛出（带 status）。
-   */
+  /** 轮级撤销执行：200 = completed/partial；409 = revision 过期；500 = 失败。 */
   async rollbackTurn(turnIds: string[], revision: string, signal?: AbortSignal): Promise<ServerTurnRollbackResult> {
     return executeTurnRollback(this.httpTarget(), turnIds, revision, signal)
   }
 
-  /**
-   * Continue generation from the current last message (retry / regenerate)
-   * （实现见 `server-agent/prompt-actions.ts`）。
-   */
+  /** Continue generation from the current last message (retry / regenerate). */
   async continue(appendMessage?: AgentMessage): Promise<void> {
     return continueAgentRun(this.core, appendMessage)
   }
 
-  /**
-   * Approve a pending tool call so it can execute
-   * （实现见 `server-agent/approval-actions.ts`）。
-   */
+  /** Approve a pending tool call so it can execute. */
   async approveToolCall(toolCallId: string): Promise<void> {
     return approveToolCallAction(this.core, toolCallId)
   }
 
-  /**
-   * Reject a pending tool call, skipping its execution
-   * （实现见 `server-agent/approval-actions.ts`）。
-   */
+  /** Reject a pending tool call, skipping its execution. */
   async rejectToolCall(toolCallId: string): Promise<void> {
     return rejectToolCallAction(this.core, toolCallId)
   }
 
-  /**
-   * Answer or skip a pending ask_user call
-   * （实现见 `server-agent/approval-actions.ts`；`remark` 是评审步骤的自由备注）。
-   */
+  /** Answer or skip a pending ask_user call. */
   async answerAsk(askId: string, payload: { answers?: ServerAgentAskAnswer[]; skipped?: boolean; remark?: string } = {}): Promise<void> {
     return answerAskAction(this.core, askId, payload)
   }
 
-  /**
-   * Post a goal action (confirm/pause/resume/cancel/revise/accept)
-   * （实现见 `server-agent/goal-actions.ts`；过时响应与跨 id 替换的守卫规则在那里）。
-   */
+  /** Post a goal action (confirm/pause/resume/cancel/revise/accept). */
   async updateGoal(action: GoalAction, objective?: string, options?: GoalActionOptions): Promise<GoalState | null> {
     return updateGoalAction(this.core, action, objective, options)
   }
@@ -612,38 +395,14 @@ export class ServerAgent {
     return refreshGoalForSaveAction(this.core, goalId, signal)
   }
 
-  /**
-   * Broadcast an authoritative goal change to listeners. Only call this after
-   * `GoalStateController.adopt` reported `changed`: a same-value echo or a
-   * superseded async response must not cause a pointless re-render / cache churn.
-   *
-   * Deliberately does NOT bump the message `stateVersion`: a goal frame never
-   * changes messages, so advancing the message watermark would discard an
-   * in-flight message reconcile (lost messages). The SSE `goal_updated` case
-   * does not use this helper — it forwards the raw frame exactly once.
-   */
+  /** 广播权威 goal 变更；不推进消息 `stateVersion` 以免打断在途消息对账。 */
   private notifyGoalChanged(): void {
     this.emitToListeners({ type: 'goal_updated', goal: this.state.goal ?? null })
   }
 
-  /**
-   * A message-version guard can reject a `/state` snapshot as too old to touch
-   * the message list, but the goal has an independent watermark: the very same
-   * goal at a strictly newer revision is still authoritative and must not be
-   * dropped just because a message frame won the race. Only that narrow case is
-   * adopted on the early-return path; cross-id replacements, explicit nulls and
-   * equal/lower revisions stay blocked and remain owned by the normal path.
-   *
-   * The controller's watermark capture is the final arbiter: if a goal frame
-   * changed the goal while the fetch was in flight, the snapshot is superseded
-   * and rejected even when its revision looks newer.
-   */
   dispose(): void {
     this.disposed = true
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer)
-      this.pollTimer = null
-    }
+    this.watchdog.stop()
     this.sessionLeaseController.dispose()
     if (this.messageReconcileRetryTimer !== null) {
       clearTimeout(this.messageReconcileRetryTimer)
@@ -655,120 +414,34 @@ export class ServerAgent {
       this.historyHydrateWaiter = null
     }
     this.statusPromise = null
-    this.subagentRunPublisher.dispose()
-    this.workflowAgentRunPublisher.dispose()
+    this.publishers.subagentRunPublisher.dispose()
+    this.publishers.workflowAgentRunPublisher.dispose()
     this.unsubscribeSse?.()
     this.unsubscribeSse = undefined
-    this.listeners.clear()
+    this.eventBus.clear()
   }
 
-  private notifyMessageMetadataChanged(): void {
-    this.emitToListeners({ type: 'message_metadata_updated' })
-  }
-
-  private acceptFullGoalIterationMarkerSnapshot(messages: AgentMessage[]): void {
-    acceptFullGoalIterationMarkers(this.core, messages)
-  }
-
-  private acceptGoalIterationMarkerSnapshot(markers?: GoalIterationMarkerSnapshot[]): void {
-    acceptGoalIterationMarkers(this.core, markers)
-  }
-
-  private replayGoalIterationMarkers(): void {
-    replayGoalIterationMarkersAction(this.core)
-  }
-
-  /**
-   * 把一条消息日志操作应用到本地窗口。**所有**消息写入都必须走这里。
-   *
-   * 职责边界：
-   * - 只改 `state.messages` / `messageBaseSeq` / `messageLogVersion` 三者，并
-   *   保证它们成对更新（旧实现有 8 处「只换数组、忘了偏移」的半截状态）；
-   * - 不推进 `stateVersion`、不广播——由调用方按各自语义决定；
-   * - `outcome === 'gap'` 时窗口保持不变并触发一次强制对账，绝不猜测拼接。
-   */
+  /** 应用消息日志操作并保持窗口坐标成对更新；遇 gap 触发强制对账。 */
   private applyLog(op: MessageLogOp<AgentMessage>): MessageLogApplyResult<AgentMessage> {
-    const window = createMessageLogWindow(this.messageBaseSeq, this.state.messages, this.messageLogVersion)
-    const result = applyMessageLogOp(window, op)
-    if (result.outcome === 'gap') {
-      logger.debug(`[message-log] gap at seq ${result.gapFrom ?? 0}; forcing reconcile`, { sessionId: this.sessionId })
+    return this.messageWindow.applyOp(this.state, op, this.sessionId, () => {
       void this.refreshStateFromServer({ forceMessages: true }).catch(() => {})
-      return result
-    }
-    this.messageLogVersion = result.window.logVersion
-    if (result.outcome === 'applied') {
-      this.messageBaseSeq = result.window.baseSeq
-      this.state.messages = result.window.messages
-    }
-    return result
+    })
   }
 
-  /** 本地窗口覆盖到的服务端绝对位置（不含），用于和 `messagesSummary.count` 比较。 */
-  private localMessageEndSeq(): number {
-    return this.messageBaseSeq + this.state.messages.length
-  }
-
-  /**
-   * 本地消息窗口的**绝对起点**（本地 `state.messages[0]` 对应的会话 seq）。
-   *
-   * UI 需要把服务端下发的会话绝对坐标（压缩分割线位置、goal 标记等）换算成
-   * 本地窗口坐标时读这个值；不要在组件里用「消息条数」反推。
-   */
+  /** 本地消息窗口的绝对起点（本地 `state.messages[0]` 对应的会话 seq）。 */
   get messageOffset(): number {
-    return this.messageBaseSeq
+    return this.messageWindow.baseSeq
   }
 
-  // --- SSE event handling ---
-
-  private handleSseEvent(event: Record<string, unknown>) {
+  private handleSseEvent(event: Record<string, unknown>): void {
     handleServerAgentSseEvent(this.core, event)
   }
 
   private emitToListeners(event: ServerAgentLocalEvent): void {
-    this.dispatchEvent(event)
+    this.eventBus.dispatch(event)
   }
 
-  private forwardWireEvent(event: ServerAgentWireEvent): void {
-    this.dispatchEvent(event)
-  }
-
-  private dispatchEvent(event: ServerAgentEvent): void {
-    for (const listener of this.listeners.values()) {
-      try { listener(event) } catch { /* ignore */ }
-    }
-  }
-
-  private noteSseEvent(event: Record<string, unknown>): boolean {
-    this.lastSseEventAt = Date.now()
-    const stateVersion = event.stateVersion
-    if (typeof stateVersion === 'number' && Number.isFinite(stateVersion)) {
-      if (stateVersion < this.lastServerStateVersion) return false
-      this.lastServerStateVersion = stateVersion
-    }
-    return true
-  }
-
-  private startStateWatchdog() {
-    if (this.pollTimer || this.disposed) return
-    this.lastSseEventAt = Date.now()
-    this.pollTimer = setInterval(() => {
-      if (this.disposed || !this.state.isStreaming) {
-        this.stopStateWatchdog()
-        return
-      }
-
-      if (Date.now() - this.lastSseEventAt < SSE_SILENCE_RECOVERY_MS) return
-      void this.refreshStatusFromServer()
-    }, SSE_WATCHDOG_INTERVAL_MS)
-  }
-
-  private stopStateWatchdog() {
-    if (!this.pollTimer) return
-    clearInterval(this.pollTimer)
-    this.pollTimer = null
-  }
-
-  private async refreshStatusFromServer() {
+  private async refreshStatusFromServer(): Promise<void> {
     if (this.statusPromise) return this.statusPromise
     this.statusPromise = doRefreshStatusFromServer(this.core).finally(() => {
       this.statusPromise = null
@@ -780,23 +453,17 @@ export class ServerAgent {
     await this.refreshStateFromServer({ notify: true, forceMessages: true })
   }
 
-  /**
-   * 把尾部窗口补齐为全量消息（实现见 `server-agent/history-reconcile.ts`；
-   * `beforeReplace` 在替换前一刻同步调用，供宿主捕获滚动锚点）。
-   */
+  /** 把尾部窗口补齐为全量消息（实现见 `server-agent/history-reconcile.ts`）。 */
   async hydrateFullHistory(beforeReplace?: () => (() => void) | void): Promise<boolean> {
     return hydrateFullHistoryAction(this.core, beforeReplace)
   }
 
-  /**
-   * 收敛循环：反复尝试补齐，直到 `baseSeq === 0` 或退避表耗尽
-   * （实现见 `server-agent/history-reconcile.ts`）。
-   */
+  /** 收敛循环：反复尝试补齐，直到 `baseSeq === 0` 或退避表耗尽。 */
   async ensureFullHistory(beforeReplace?: () => (() => void) | void): Promise<boolean> {
     return ensureFullHistoryAction(this.core, beforeReplace)
   }
 
-  private async refreshStateFromServer(options?: { notify?: boolean; forceMessages?: boolean }) {
+  private async refreshStateFromServer(options?: { notify?: boolean; forceMessages?: boolean }): Promise<void> {
     if (this.refreshPromise) return this.refreshPromise
     this.refreshPromise = doRefreshStateFromServer(this.core, options).finally(() => {
       this.refreshPromise = null
@@ -804,38 +471,12 @@ export class ServerAgent {
     return this.refreshPromise
   }
 
-  private reconcileMessagesFromSummary(summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages = false, retryAttempt = 0, preserveContextUsage = false): Promise<void> {
-    return reconcileMessagesAction(this.core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
-  }
-
-  // --- Static factories ---
-
-  /**
-   * 把服务端快照的坐标落到实例上：`baseSeq` 与 `logVersion`。
-   *
-   * 四条构造路径（`loadView` / `restore` 缓存命中 / `restore` 网络 / `create`）
-   * 都必须调用。少一条就会出现「消息是尾部窗口、坐标还是 0」的错位状态——
-   * 旧实现只有 `loadView` 与缓存命中设了偏移，`restore` 拿到窗口后仍按全量
-   * 处理，后续增量必然写错位置。
-   */
-  private static applySnapshotCoordinates(agent: ServerAgent, snapshot: ServerAgentStateSnapshot): void {
-    const messageCount = Array.isArray(snapshot.messages) ? snapshot.messages.length : 0
-    const summaryCount = typeof snapshot.messagesSummary?.count === 'number' ? snapshot.messagesSummary.count : undefined
-    agent.messageBaseSeq = typeof snapshot.messagesAfter === 'number'
-      ? snapshot.messagesAfter
-      : (summaryCount !== undefined && summaryCount > messageCount ? summaryCount - messageCount : 0)
-    agent.messageLogVersion = typeof snapshot.logVersion === 'number' ? snapshot.logVersion : 0
-  }
-
   private static readonly factoryHooks: AgentFactoryHooks<ServerAgent> = {
     create: (config) => new ServerAgent(config),
-    applyCoordinates: (agent, snapshot) => ServerAgent.applySnapshotCoordinates(agent, snapshot),
+    applyCoordinates: (agent, snapshot) => agent.messageWindow.applySnapshot(snapshot),
   }
 
-  /**
-   * 只读视图加载：`GET /api/sessions/:id/view`
-   * （实现见 `server-agent/factories.ts`）。
-   */
+  /** 只读视图加载：`GET /api/sessions/:id/view`。 */
   static async loadView(
     sessionId: string,
     config: { baseUrl?: string; signal?: AbortSignal } = {},
@@ -843,10 +484,7 @@ export class ServerAgent {
     return loadSessionView(sessionId, config, ServerAgent.factoryHooks)
   }
 
-  /**
-   * 会话恢复：`POST /api/agents/:id/restore`
-   * （实现见 `server-agent/factories.ts`）。
-   */
+  /** 会话恢复：`POST /api/agents/:id/restore`。 */
   static async restore(
     sessionId: string,
     config: { baseUrl?: string; signal?: AbortSignal } = {},
@@ -854,31 +492,15 @@ export class ServerAgent {
     return restoreSession(sessionId, config, ServerAgent.factoryHooks)
   }
 
-  /**
-   * 新建会话：`POST /api/agents/:id` + 首拉 `/state`
-   * （实现见 `server-agent/factories.ts`）。
-   */
+  /** 新建会话：`POST /api/agents/:id` + 首拉 `/state`。 */
   static async create(
     sessionId: string,
-    config: {
-      scope?: 'global' | 'project'
-      projectId?: string
-      source?: 'acp'
-      accessMode?: AgentAccessMode
-      yoloMode?: boolean
-      model?: Model<Api>
-      thinkingLevel?: ThinkingLevel
-      messages?: AgentMessage[]
-      title?: string
-      contextCompaction?: ServerAgentContextCompaction | null
-      contextUsage?: ServerAgentContextUsage | null
-      baseUrl?: string
-    } = {},
+    config: CreateServerAgentConfig = {},
   ): Promise<ServerAgent> {
     return createSession(sessionId, config, ServerAgent.factoryHooks)
   }
 
-  /** 轮级回滚 HTTP 目标：只依赖这三项，兼容不经构造函数的原型实例（HTTP-only 测试）。 */
+  /** 轮级回滚 HTTP 目标：只依赖这三项，兼容不经构造函数的原型实例。 */
   private httpTarget(): AgentHttpTarget {
     return {
       baseUrl: this.baseUrl,

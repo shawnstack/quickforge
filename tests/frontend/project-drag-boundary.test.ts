@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { clampProjectDragTransform, visibleProjectDragBoundary } from '../../src/lib/project-drag-boundary'
+import { sidebarModule } from './helpers/sidebar-module'
 
 const draggingRect = { top: 120, bottom: 160 }
 const viewportRect = { top: 100, bottom: 300 }
@@ -85,23 +85,25 @@ describe('visibleProjectDragBoundary', () => {
 })
 
 describe('ChatSidebar project drag wiring', () => {
-  const source = readFileSync(new URL('../../src/components/sidebar/ChatSidebar.tsx', import.meta.url), 'utf8')
+  const sidebarSource = sidebarModule.chatSidebar
+  const dndSource = sidebarModule.useSidebarDragAndDrop
+  const projectsSectionSource = sidebarModule.projectsSection
 
   it('uses the Projects visual boundary with the shared sidebar viewport for auto-scroll', () => {
-    expect(source).toContain('ref={sidebarScrollViewportRef}')
-    expect(source).toContain('ref={projectsDragBoundaryRef}')
-    expect(source).toContain('projectDragStartScrollTopRef.current = sidebarScrollViewportRef.current?.scrollTop ?? 0')
-    expect(source).toContain('(scrollViewport?.scrollTop ?? 0) - projectDragStartScrollTopRef.current')
-    expect(source).toContain('const visibleBoundary = visibleProjectDragBoundary(boundaryRect, scrollViewportRect)')
-    expect(source).toContain('autoScroll={{ canScroll: canAutoScrollProjectsViewport }}')
-    expect(source).toContain('element === sidebarScrollViewportRef.current')
+    expect(sidebarSource).toContain('ref={sidebarScrollViewportRef}')
+    expect(projectsSectionSource).toContain('ref={projectsDragBoundaryRef}')
+    expect(dndSource).toContain('projectDragStartScrollTopRef.current = sidebarScrollViewportRef.current?.scrollTop ?? 0')
+    expect(dndSource).toContain('(scrollViewport?.scrollTop ?? 0) - projectDragStartScrollTopRef.current')
+    expect(dndSource).toContain('const visibleBoundary = visibleProjectDragBoundary(boundaryRect, scrollViewportRect)')
+    expect(projectsSectionSource).toContain('autoScroll={{ canScroll: canAutoScrollProjectsViewport }}')
+    expect(dndSource).toContain('element === sidebarScrollViewportRef.current')
   })
 
   it('preserves the existing sorting and measuring contracts', () => {
-    expect(source).toContain('collisionDetection={closestCenter}')
-    expect(source).toContain('strategy={verticalListSortingStrategy}')
-    expect(source).toContain('strategy: MeasuringStrategy.Always')
-    expect(source).toContain("const expanded = !isProjectDragging && expandedProjectIds.has(item.id)")
-    expect(source).toContain('onReorderProjects(reordered)')
+    expect(projectsSectionSource).toContain('collisionDetection={closestCenter}')
+    expect(projectsSectionSource).toContain('strategy={verticalListSortingStrategy}')
+    expect(projectsSectionSource).toContain('strategy: MeasuringStrategy.Always')
+    expect(projectsSectionSource).toContain("const expanded = !isProjectDragging && expandedProjectIds.has(item.id)")
+    expect(dndSource).toContain('onReorderProjects(reordered)')
   })
 })

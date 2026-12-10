@@ -1,117 +1,42 @@
 import { logger } from '../utils/logger.mjs'
-import { agentEvents, emitSessionEvent } from '../agent-session-events.mjs'
-import { persistSession } from '../agent-persistence.mjs'
 import { agentSessions } from '../agent-session-store.mjs'
-import { isGoalActiveStatus } from '../agent-goal-state.mjs'
 import { resolveGoalMaxIterations } from '../goal-settings.mjs'
-import { createGoalService } from './service.mjs'
 import { GoalError } from './errors.mjs'
 import { createGoalTools } from './tools.mjs'
 import { hasDirectHumanTurn, isGoalRoundTurn } from './authority.mjs'
 import { goalCommandStatusText, goalRoundPromptV2 } from './prompts.mjs'
+import {
+  commitGoal,
+  configureGoalRunner,
+  deleteCachedGoalService,
+  emitGoalUpdated,
+  getCachedGoalService,
+  getGoalRunnerDeps,
+  goalRef,
+  isGoalModeAvailable,
+  isGoalPlanning,
+  persistGoal,
+  requestError,
+  serviceFor,
+  sessionGoal,
+  syncGoal,
+} from './session-state.mjs'
+import {
+  hasGoalCompletionWaiter,
+  isGoalSessionStopped,
+  markGoalSessionStopped,
+  recordDurableGoal,
+  waitForGoalCompletion,
+  waitForGoalIdle,
+} from './waiters.mjs'
 
-const GOAL_CONTINUATION_IDLE_WAIT_MS = 15_000
-const GOAL_CONTINUATION_POLL_MS = 200
-
-let runnerDeps = {
-  beginTurn: () => null,
-  endTurn: () => {},
-  refreshTools: async () => {},
-  refreshRuntime: async () => {},
-  syncMessages: () => {},
-}
-
-export function configureGoalRunner(deps = {}) {
-  runnerDeps = { ...runnerDeps, ...deps }
-}
-
-const services = new Map()
-const durableTerminalGoals = new WeakMap()
-const stoppedGoalSessions = new WeakSet()
-const goalCompletionWaiters = new Map()
-
-function serviceFor(session) {
-  let service = services.get(session.sessionId)
-  if (!service) {
-    service = createGoalService()
-    service.loadSession(session.sessionId, {
-      events: Array.isArray(session.goalEvents) ? session.goalEvents : null,
-      legacyGoal: session.goal || null,
-    })
-    services.set(session.sessionId, service)
-  }
-  return service
-}
-
-function syncGoal(session) {
-  const service = serviceFor(session)
-  session.goal = service.get(session.sessionId)
-  session.goalEvents = service.getEvents(session.sessionId)
-  return session.goal
-}
-
-function goalRef(session) {
-  const goal = session?.goal
-  return goal ? { id: goal.id, revision: goal.revision } : null
-}
-
-function emitGoalUpdated(session) {
-  emitSessionEvent(session, { type: 'goal_updated', sessionId: session.sessionId, goal: session.goal || null })
-}
-
-async function persistGoal(session) {
-  try {
-    await persistSession(session)
-    return true
-  } catch (error) {
-    logger.error(`Failed to persist goal state for session ${session.sessionId}:`, error, { sessionId: session.sessionId })
-    return false
-  }
-}
-
-async function commitGoal(session) {
-  const previousGoal = session.goal
-  syncGoal(session)
-  const persisted = await persistGoal(session)
-  if (stoppedGoalSessions.has(session)) return persisted
-  emitGoalUpdated(session)
-  const wasActive = Boolean(previousGoal && isGoalActiveStatus(previousGoal.status))
-  const isActive = Boolean(session.goal && isGoalActiveStatus(session.goal.status))
-  if (wasActive !== isActive) {
-    try {
-      await runnerDeps.refreshTools?.(session)
-    } catch (error) {
-      logger.warn(`Failed to refresh tools after goal change for session ${session.sessionId}: ${error?.message || error}`)
-    }
-  }
-  return persisted
-}
-
-function recordDurableGoal(session) {
-  if (session.goal?.phase === 'complete') {
-    durableTerminalGoals.set(session, { goal: session.goal, messages: [...(session.agent?.state?.messages || [])] })
-  }
-}
-
-export function isGoalModeAvailable(session, requestSource = null) {
-  if (!session) return false
-  if (session.source && session.source !== 'scheduled') return false
-  if (requestSource && requestSource !== 'scheduled') return false
-  const boundSource = session.modelAccessContext?.source
-  if (boundSource && boundSource !== 'scheduled' && boundSource !== 'shared') return false
-  return true
-}
-
-export function sessionGoal(session) {
-  return session?.goal || null
-}
-
-export function isGoalPlanning(_session) {
-  return false
-}
-
-function requestError(message, statusCode = 409, errorCode = 'GOAL_CONFLICT') {
-  return Object.assign(new Error(message), { statusCode, errorCode })
+export {
+  configureGoalRunner,
+  hasGoalCompletionWaiter,
+  isGoalModeAvailable,
+  isGoalPlanning,
+  sessionGoal,
+  waitForGoalCompletion,
 }
 
 export async function startGoalPlanning(session, objective, requestSource = null, { attachments = [] } = {}) {
@@ -163,7 +88,7 @@ export async function handleGoalAction(session, action, objective, requestSource
         reason: action === 'clear' ? 'user cleared the goal' : 'user cancelled',
       })
       await commitGoal(session)
-      try { session.agent?.abort?.() } catch { /* best effort */ }
+      try { session.agent?.abort?.() } catch { void 0 }
       return null
     }
     if (action === 'revise') {
@@ -206,10 +131,6 @@ export async function handleGoalAction(session, action, objective, requestSource
   }
 }
 
-// ---------------------------------------------------------------------------
-// Round driver (DSH-aligned)
-// ---------------------------------------------------------------------------
-
 export async function beginGoalRun(session, _kind = 'execution') {
   if (!session?.goal) return null
   if (session.goalRun) return session.goalRun
@@ -237,20 +158,6 @@ export async function beginGoalRun(session, _kind = 'execution') {
   service.setRuntime(session.sessionId, 'executing')
   syncGoal(session)
   return run
-}
-
-async function waitForGoalIdle(session) {
-  const deadline = Date.now() + GOAL_CONTINUATION_IDLE_WAIT_MS
-  for (;;) {
-    if (!session.agent?.state?.isStreaming && !session.abortPending) {
-      if (typeof session.agent?.waitForIdle === 'function') {
-        try { await session.agent.waitForIdle() } catch { /* idle check below is authoritative */ }
-      }
-      if (!session.agent?.state?.isStreaming && !session.abortPending) return true
-    }
-    if (Date.now() >= deadline) return false
-    await new Promise((resolve) => setTimeout(resolve, GOAL_CONTINUATION_POLL_MS).unref?.())
-  }
 }
 
 function canStartGoalRun(session) {
@@ -282,7 +189,7 @@ async function startGoalRun(session) {
   session.activeCommandPrompt = goalRoundPromptV2(goal, round)
   session.activeCommandToken = run
 
-  const turnId = runnerDeps.beginTurn(session.sessionId)
+  const turnId = getGoalRunnerDeps().beginTurn(session.sessionId)
   logger.info(`Starting goal round ${round}/${goal.maxRounds} for session ${session.sessionId}`, {
     sessionId: session.sessionId,
     round,
@@ -290,7 +197,7 @@ async function startGoalRun(session) {
 
   let promptPromise = null
   try {
-    await runnerDeps.refreshRuntime(session)
+    await getGoalRunnerDeps().refreshRuntime(session)
     if (session.goalRun !== run
       || session.goal?.phase !== 'active'
       || (session.goalAbortGeneration || 0) !== abortGeneration) {
@@ -310,7 +217,7 @@ async function startGoalRun(session) {
     await finishGoalRun(session, { status: 'error', error: error?.message || String(error) })
   } finally {
     if (session.activePromptPromise === promptPromise) session.activePromptPromise = null
-    runnerDeps.endTurn(session.sessionId, turnId)
+    getGoalRunnerDeps().endTurn(session.sessionId, turnId)
     if (session.activeCommandToken === run) {
       session.activeCommandName = previous.name
       session.activeCommandPermissions = previous.permissions
@@ -371,7 +278,7 @@ export async function finishGoalRun(session, info = {}) {
     if (endStatus === 'aborted' || session.abortPending) {
       if (goal.phase === 'active') {
         await service.pause(session.sessionId, goalRef(session))
-        if (stoppedGoalSessions.has(session)) return
+        if (isGoalSessionStopped(session)) return
       }
       syncGoal(session)
       await commitGoal(session)
@@ -387,7 +294,7 @@ export async function finishGoalRun(session, info = {}) {
 
     syncGoal(session)
     await commitGoal(session)
-    if (stoppedGoalSessions.has(session)) return
+    if (isGoalSessionStopped(session)) return
     if (goal.phase === 'active' && goal.roundsStarted < goal.maxRounds) {
       scheduleGoalContinuation(session, 'execution')
     } else if (goal.phase === 'active' && goal.roundsStarted >= goal.maxRounds) {
@@ -395,12 +302,12 @@ export async function finishGoalRun(session, info = {}) {
         code: 'round_limit',
         message: `Goal reached its configured limit of ${goal.maxRounds} rounds.`,
       })
-      if (stoppedGoalSessions.has(session)) return
+      if (isGoalSessionStopped(session)) return
       syncGoal(session)
       await commitGoal(session)
     }
   } finally {
-    if (!stoppedGoalSessions.has(session)) await runnerDeps.refreshTools?.(session)
+    if (!isGoalSessionStopped(session)) await getGoalRunnerDeps().refreshTools?.(session)
   }
 }
 
@@ -417,16 +324,12 @@ export async function failGoalRunOnPersist(session) {
       emitGoalUpdated(session)
     }
   } finally {
-    await runnerDeps.refreshTools?.(session)
+    await getGoalRunnerDeps().refreshTools?.(session)
   }
 }
 
-// ---------------------------------------------------------------------------
-// Tools
-// ---------------------------------------------------------------------------
-
 export function createGoalControlTools(session) {
-  if (stoppedGoalSessions.has(session)) return []
+  if (isGoalSessionStopped(session)) return []
   const requestAllowed = () => session?.modelAccessContext?.source !== 'shared'
   return createGoalTools({
     service: serviceFor(session),
@@ -463,10 +366,6 @@ export function goalPlanningToolBlockReason(_session, _toolName, _args = {}) {
 export function goalRunSettlementToolBlockReason(_session, _toolName) {
   return null
 }
-
-// ---------------------------------------------------------------------------
-// Notification hooks (approval / ask)
-// ---------------------------------------------------------------------------
 
 export async function notifyGoalAbort(session) {
   if (!session?.goal) return
@@ -510,12 +409,12 @@ export async function notifyGoalAskOutcome(session, { skipped = false } = {}) {
 
 export function stopGoalForSession(session) {
   if (!session?.sessionId) return
-  const service = services.get(session.sessionId)
+  const service = getCachedGoalService(session.sessionId)
   if (service) service.disarm(session.sessionId)
   session.goalRun = null
   session.goalContinuationPending = false
-  stoppedGoalSessions.add(session)
-  services.delete(session.sessionId)
+  markGoalSessionStopped(session)
+  deleteCachedGoalService(session.sessionId)
 }
 
 export async function clearTerminalGoal(session) {
@@ -525,81 +424,6 @@ export async function clearTerminalGoal(session) {
   syncGoal(session)
   await commitGoal(session)
   return true
-}
-
-// ---------------------------------------------------------------------------
-// Completion waiter (scheduled tasks)
-// ---------------------------------------------------------------------------
-
-export function hasGoalCompletionWaiter(sessionId) {
-  return Boolean(goalCompletionWaiters.get(sessionId)?.size)
-}
-
-export function waitForGoalCompletion(sessionId, goalId) {
-  if (!goalId) return Promise.reject(new Error('No goal was created for this run.'))
-  const session = agentSessions.get(sessionId)
-  if (!session) return Promise.reject(new Error('Goal session was removed before completion.'))
-  let waiters = goalCompletionWaiters.get(sessionId)
-  if (!waiters) { waiters = new Set(); goalCompletionWaiters.set(sessionId, waiters) }
-  return new Promise((resolve, reject) => {
-    let checking = false
-    let finished = false
-    const cleanup = () => {
-      finished = true
-      agentEvents.removeListener('agent_event', onEvent)
-      waiters.delete(dispose)
-      if (!waiters.size) goalCompletionWaiters.delete(sessionId)
-    }
-    const dispose = () => {
-      if (finished) return
-      cleanup()
-      void Promise.resolve().then(async () => {
-        while (!await waitForGoalIdle(session)) { /* keep waiting for abort */ }
-        reject(new Error('Goal session was removed before completion.'))
-      })
-    }
-    waiters.add(dispose)
-    const check = async () => {
-      if (checking || finished) return
-      if (agentSessions.get(sessionId) !== session || stoppedGoalSessions.has(session)) {
-        dispose()
-        return
-      }
-      const terminal = durableTerminalGoals.get(session)
-      if (terminal?.goal.id !== goalId) {
-        if (session.goal?.id !== goalId) dispose()
-        return
-      }
-      checking = true
-      try {
-        while (!finished) {
-          const idle = await waitForGoalIdle(session)
-          if (finished) return
-          if (agentSessions.get(sessionId) !== session || stoppedGoalSessions.has(session)) {
-            dispose()
-            return
-          }
-          if (idle && !session.goalRun && !session.activePromptPromise) {
-            cleanup()
-            resolve(terminal)
-            return
-          }
-          await new Promise((done) => setTimeout(done, GOAL_CONTINUATION_POLL_MS).unref?.())
-        }
-      } catch (error) {
-        cleanup()
-        reject(error)
-      }
-    }
-    const onEvent = (event) => {
-      if (event.sessionId === sessionId) void check()
-    }
-    if (stoppedGoalSessions.has(session)) dispose()
-    else {
-      agentEvents.on('agent_event', onEvent)
-      void check()
-    }
-  })
 }
 
 export function goalStatusText(session) {

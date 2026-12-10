@@ -1,284 +1,33 @@
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Agent } from '@earendil-works/pi-agent-core'
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
 import { composeSubagentSystemPrompt, formatSubagentTask } from './subagents.mjs'
-import { isMcpToolName } from './mcp/registry.mjs'
-import { getAgentProfile } from './agent-profiles.mjs'
-import { agentProfileFromMarkdown } from './agent-profile-files.mjs'
-import {
-  MEMORY_READ_TOOL_NAMES,
-  applyCapabilityPolicy,
-  inferCapabilityPolicy,
-  normalizeCapabilityPolicy,
-  normalizeModelReference,
-  resolveAgentProfileModel,
-  resolveAgentProfileThinkingLevel,
-  validateAgentProfileTools,
-  validateModelReference,
-} from './agent-profile-schema.mjs'
-import { ensureStorage, readStore, tempAgentsDir } from './storage.mjs'
 import { logger } from './utils/logger.mjs'
-import { lastAssistantText, messageText, serverConvertToLlm } from './message-converters.mjs'
+import { serverConvertToLlm } from './message-converters.mjs'
 import { restoreReasoningContentInPayload } from './reasoning-cache.mjs'
 import { sessionSkillsContext } from './tool-wiring.mjs'
 import { safeReadTools, commandToolPermissionError } from './approval-store.mjs'
-import { hasFullAccess } from './agent-manager.mjs'
+import { hasFullAccess, createServerTools, currentSessionTurnId } from './agent-manager.mjs'
 import { createApprovalPromise } from './agent-approval-orchestrator.mjs'
 import { emitSessionEvent } from './agent-session-events.mjs'
-import { createServerTools, currentSessionTurnId } from './agent-manager.mjs'
-import { isWorkingMemoryEnabled } from './working-memory.mjs'
+import {
+  clampSubagentTimeoutMs,
+  resolveEffectiveSubagentTools,
+  resolveSubagentProfile,
+  resolveSubagentRuntimeConfig,
+  resolveWorkflowSubagentDefinition,
+} from './subagent/config.mjs'
+import {
+  buildSubagentAbortedErrorMessage,
+  buildSubagentFinalDetails,
+  buildSubagentTimeoutErrorMessage,
+  buildSubagentTraceDetails,
+  buildSubagentWorkReport,
+  lastAssistantTextEntry,
+  withSubagentWorkReport,
+} from './subagent/progress-report.mjs'
 
-const SUBAGENT_DEFAULT_TIMEOUT_MS = 2 * 60 * 60 * 1000
-const SUBAGENT_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000
 const SUBAGENT_TRACE_THROTTLE_MS = 150
-const SUBAGENT_TRACE_MESSAGES_LIMIT = 50
-const SUBAGENT_TIMEOUT_LAST_MESSAGE_LIMIT = 600
-
-const tempSubagentNameRegex = /^[a-z][a-z0-9_-]{1,39}$/
-
-function frontmatterString(value) {
-  return String(value ?? '').replace(/\r?\n/g, ' ').replace(/"/g, '\\"')
-}
-
-function normalizeTemporarySubagentSpec(input) {
-  const spec = input && typeof input === 'object' && !Array.isArray(input) ? input : null
-  if (!spec || spec.type !== 'temporary') return null
-  const name = String(spec.name || '').trim().toLowerCase()
-  if (!tempSubagentNameRegex.test(name)) {
-    const error = new Error('Temporary subagent name must start with a letter and contain only lowercase letters, numbers, underscores, or hyphens')
-    error.statusCode = 400
-    throw error
-  }
-  const instructions = String(spec.instructions || '').trim()
-  if (!instructions) {
-    const error = new Error('Temporary subagent instructions are required')
-    error.statusCode = 400
-    throw error
-  }
-  const requestedTools = Array.isArray(spec.tools)
-    ? [...new Set(spec.tools.map((toolName) => String(toolName || '').trim()).filter(Boolean))]
-    : ['read_file', 'grep_files', 'run_command']
-  const capabilityPolicy = normalizeCapabilityPolicy(spec.capabilityPolicy || 'readonly-research', requestedTools)
-  validateAgentProfileTools(requestedTools, capabilityPolicy)
-  const allowedTools = applyCapabilityPolicy(requestedTools, capabilityPolicy)
-  const model = validateModelReference(normalizeModelReference(spec.model))
-  return {
-    name,
-    label: String(spec.label || spec.description || name).trim().slice(0, 80) || name,
-    description: String(spec.description || '').trim().slice(0, 500),
-    systemPrompt: instructions,
-    allowedTools,
-    capabilityPolicy,
-    model,
-    maxRuntimeMs: spec.maxRuntimeMs,
-    maxToolCalls: spec.maxToolCalls,
-    allowMcpTools: spec.allowMcpTools === true,
-    allowAgentSkills: spec.allowAgentSkills === true,
-  }
-}
-
-function safeTempPathSegment(value, fallback) {
-  const text = String(value || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)
-  return text || fallback
-}
-
-function temporarySubagentMarkdown(spec, parentSession, runId, expiresAt) {
-  return `---
-name: ${spec.name}
-label: "${frontmatterString(spec.label)}"
-description: "${frontmatterString(spec.description)}"
-source: temporary
-lifecycle: temporary
-createdBy: ai
-createdAt: ${new Date().toISOString()}
-parentSessionId: ${frontmatterString(parentSession.sessionId)}
-runId: ${runId}
-expiresAt: ${expiresAt}
-enabled-as-subagent: true
-capabilityPolicy: ${spec.capabilityPolicy}
-tools: ${spec.allowedTools.join(', ')}
-model:
-  mode: ${spec.model?.mode === 'fixed' ? 'fixed' : 'inherit'}${spec.model?.mode === 'fixed' ? `
-  provider: ${frontmatterString(spec.model.provider)}
-  modelId: ${frontmatterString(spec.model.modelId)}${spec.model.api ? `
-  api: ${frontmatterString(spec.model.api)}` : ''}${spec.model.baseUrl ? `
-  baseUrl: ${frontmatterString(spec.model.baseUrl)}` : ''}` : ''}
-max-runtime-ms: ${Math.max(1000, Math.min(Number(spec.maxRuntimeMs || SUBAGENT_DEFAULT_TIMEOUT_MS), SUBAGENT_MAX_TIMEOUT_MS))}
-max-tool-calls: ${Math.max(1, Math.min(Number(spec.maxToolCalls || 300), 300))}
-allow-mcp-tools: ${spec.allowMcpTools === true ? 'true' : 'false'}
-allow-agent-skills: ${spec.allowAgentSkills === true ? 'true' : 'false'}
----
-${spec.systemPrompt}
-`
-}
-
-async function createTemporarySubagentProfile(parentSession, spec) {
-  await ensureStorage()
-  const runId = `run_${Date.now()}_${randomUUID().slice(0, 8)}`
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-  const dir = path.join(tempAgentsDir, safeTempPathSegment(parentSession.sessionId, 'session'), runId)
-  await fs.mkdir(dir, { recursive: true })
-  const file = path.join(dir, `${spec.name}.md`)
-  const markdown = temporarySubagentMarkdown(spec, parentSession, runId, expiresAt)
-  await fs.writeFile(file, markdown, 'utf8')
-  const profile = agentProfileFromMarkdown(file, markdown, {
-    source: 'temporary',
-    idPrefix: `temporary:${safeTempPathSegment(parentSession.sessionId, 'session')}:${runId}`,
-    relativePath: path.relative(tempAgentsDir, file).replace(/\\/g, '/'),
-  })
-  if (!profile) throw new Error('Failed to create temporary subagent profile')
-  profile.readonly = true
-  return profile
-}
-
-async function resolveSubagentProfile(parentSession, requestedSubagent) {
-  const temporarySpec = normalizeTemporarySubagentSpec(requestedSubagent)
-  if (temporarySpec) return createTemporarySubagentProfile(parentSession, temporarySpec)
-  return getAgentProfile(requestedSubagent, { workspaceRoot: parentSession.projectContext?.workspaceRoot })
-}
-
-function formatTimeoutMinutes(timeoutMs) {
-  const minutes = Number((timeoutMs / (60 * 1000)).toFixed(2))
-  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
-}
-
-/**
- * 从 subagent 消息历史提取仍在 pendingToolCalls 中的工具名（与前端
- * currentSubagentToolSummaries 相同的交集算法：assistant toolCall 块 × pending id），
- * 按出现顺序去重返回，用于超时错误摘要中的「被中断时仍在执行」。
- */
-function pendingSubagentToolNames(messages, pendingToolCalls) {
-  const pending = new Set(pendingToolCalls || [])
-  if (pending.size === 0) return []
-  const names = []
-  for (const message of messages) {
-    if (!message || message.role !== 'assistant' || !Array.isArray(message.content)) continue
-    for (const block of message.content) {
-      if (!block || block.type !== 'toolCall' || !pending.has(block.id)) continue
-      pending.delete(block.id)
-      if (typeof block.name === 'string' && block.name && !names.includes(block.name)) names.push(block.name)
-    }
-    if (pending.size === 0) break
-  }
-  return names
-}
-
-/**
- * 终止类错误正文的进度摘要分段：工具调用数、被中断时仍在执行的工具、
- * 最后一条 assistant 文本（压缩空白并截断）。details 不进入 LLM 上下文
- * （omitDetailsForLlm），错误首句摘要之后另有部分成果报告（Work done 报告，
- * 见 buildSubagentWorkReport）全量回传过程；超时与父运行中止共用。
- */
-function subagentProgressSegments({ toolCalls, messages, pendingToolCalls }) {
-  const segments = [`${toolCalls} tool call${toolCalls === 1 ? '' : 's'}`]
-  const runningTools = pendingSubagentToolNames(messages, pendingToolCalls)
-  if (runningTools.length > 0) segments.push(`still running: ${runningTools.join(', ')}`)
-  const lastMessage = String(lastAssistantText(messages) || '').trim().replace(/\s+/g, ' ')
-  if (lastMessage) {
-    const truncated = lastMessage.length > SUBAGENT_TIMEOUT_LAST_MESSAGE_LIMIT
-      ? `${lastMessage.slice(0, SUBAGENT_TIMEOUT_LAST_MESSAGE_LIMIT)}…`
-      : lastMessage
-    segments.push(`last assistant message: ${truncated}`)
-  }
-  return segments
-}
-
-/** 超时错误正文：保持既有首句不变（兼容既有断言与用户认知），其后追加进度摘要。 */
-function buildSubagentTimeoutErrorMessage(name, timeoutMs, progress) {
-  return `Subagent ${name} timed out after ${formatTimeoutMinutes(timeoutMs)}. Progress before timeout: ${subagentProgressSegments(progress).join('; ')}.`
-}
-
-/** 父运行中止错误正文：首句保持既有文案，其后追加与超时同构的进度摘要。 */
-function buildSubagentAbortedErrorMessage(name, progress) {
-  return `Subagent ${name} aborted with parent run. Progress before abort: ${subagentProgressSegments(progress).join('; ')}.`
-}
-
-const SUBAGENT_TOOL_ARGS_SUMMARY_LIMIT = 200
-
-function collapseInlineText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim()
-}
-
-function summarizeToolCallArgumentValue(value) {
-  if (typeof value === 'string') {
-    const collapsed = collapseInlineText(value)
-    const body = collapsed.length > SUBAGENT_TOOL_ARGS_SUMMARY_LIMIT
-      ? `${collapsed.slice(0, SUBAGENT_TOOL_ARGS_SUMMARY_LIMIT)}…`
-      : collapsed
-    return `"${body}"`
-  }
-  if (value === null || typeof value === 'number' || typeof value === 'boolean') return String(value)
-  const json = collapseInlineText(JSON.stringify(value) ?? '')
-  return json.length > SUBAGENT_TOOL_ARGS_SUMMARY_LIMIT ? `${json.slice(0, SUBAGENT_TOOL_ARGS_SUMMARY_LIMIT)}…` : json
-}
-
-/** 从消息历史提取工具调用单行清单（assistant toolCall 块 × 参数单行摘要）。 */
-function collectSubagentToolCallLines(messages) {
-  const lines = []
-  for (const message of messages || []) {
-    if (!message || message.role !== 'assistant' || !Array.isArray(message.content)) continue
-    for (const block of message.content) {
-      if (!block || block.type !== 'toolCall') continue
-      const name = typeof block.name === 'string' && block.name ? block.name : 'tool'
-      let argsText = ''
-      if (block.arguments !== undefined && block.arguments !== null) {
-        argsText = typeof block.arguments === 'object' && !Array.isArray(block.arguments)
-          ? Object.entries(block.arguments)
-            .map(([key, value]) => `${key}=${summarizeToolCallArgumentValue(value)}`)
-            .join(' ')
-          : summarizeToolCallArgumentValue(block.arguments)
-      }
-      lines.push(argsText ? `${name} ${argsText}` : name)
-    }
-  }
-  return lines
-}
-
-/**
- * 最后一条非空 assistant 正文及其索引。成功回传时该条正文已是 toolResult content
- * 主体，部分成果报告按索引跳过它防重复（其余正文仍全量回传）。
- */
-function lastAssistantTextEntry(messages) {
-  const list = Array.isArray(messages) ? messages : []
-  for (let index = list.length - 1; index >= 0; index -= 1) {
-    const message = list[index]
-    if (!message || message.role !== 'assistant') continue
-    const text = messageText(message)
-    if (text) return { index, text }
-  }
-  return null
-}
-
-function buildSubagentWorkReport({ name, messages, pendingToolCalls, phaseLabel, includePending = true, excludeIndex = -1 }) {
-  const list = Array.isArray(messages) ? messages : []
-  const sections = []
-  if (includePending) {
-    const running = pendingSubagentToolNames(list, pendingToolCalls)
-    if (running.length > 0) sections.push(`Still running when interrupted: ${running.join(', ')}`)
-  }
-  const toolLines = collectSubagentToolCallLines(list)
-  if (toolLines.length > 0) {
-    sections.push(`Tool calls (${toolLines.length}):\n${toolLines.map((line, index) => `${index + 1}. ${line}`).join('\n')}`)
-  }
-  const texts = []
-  list.forEach((message, index) => {
-    if (index === excludeIndex || !message || message.role !== 'assistant') return
-    const text = messageText(message)
-    if (text) texts.push(text)
-  })
-  if (texts.length > 0) {
-    const header = `Assistant output during the run (${texts.length} message${texts.length === 1 ? '' : 's'}):`
-    sections.push(`${header}\n${texts.map((text, index) => `--- message ${index + 1} ---\n${text}`).join('\n\n')}`)
-  }
-  if (sections.length === 0) return ''
-  return `Work done by subagent ${name} ${phaseLabel}:\n${sections.join('\n')}`
-}
-
-function withSubagentWorkReport(base, report) {
-  return report ? `${base}\n\n${report}` : base
-}
 
 /**
  * run_subagent 抛错时附带的结构化 details 暂存（toolCallId → { stashedAt, details }）。
@@ -316,23 +65,7 @@ export async function runWorkflowSubagent(parentSession, toolCallId, params, par
     error.statusCode = 409
     throw error
   }
-  const profileName = String(params?.profile || 'general').trim()
-  const resolved = await getAgentProfile(profileName, { workspaceRoot: parentSession.projectContext?.workspaceRoot })
-  if (!resolved || !resolved.enabledAsSubagent) {
-    const error = new Error(`Unknown or disabled subagent: ${profileName}`)
-    error.statusCode = 400
-    throw error
-  }
-  const definition = {
-    ...resolved,
-    allowedTools: Array.isArray(resolved.allowedTools) ? [...resolved.allowedTools] : [],
-  }
-  if (params?.model !== undefined) definition.model = validateModelReference(normalizeModelReference(params.model))
-  if (Number.isFinite(params?.maxRuntimeMs)) definition.maxRuntimeMs = params.maxRuntimeMs
-  if (Number.isFinite(params?.maxToolCalls)) definition.maxToolCalls = params.maxToolCalls
-  const schemaHint = params?.schema && typeof params.schema === 'object' && !Array.isArray(params.schema)
-    ? `Return only a JSON value that satisfies this JSON Schema:\n${JSON.stringify(params.schema)}`
-    : undefined
+  const { definition, schemaHint } = await resolveWorkflowSubagentDefinition(parentSession, params)
   return executeSubagentRun(parentSession, toolCallId, definition, {
     task: params?.prompt,
     context: params?.context,
@@ -345,6 +78,7 @@ export async function runWorkflowSubagent(parentSession, toolCallId, params, par
   })
 }
 
+/** 执行单个 subagent 完整生命周期：工具/模型初始化、实时 trace、审批、超时与中止收口及部分成果回传。 */
 async function executeSubagentRun(parentSession, toolCallId, definition, params, parentSignal, onUpdate, options = {}) {
   const task = String(params?.task || '').trim()
   if (!task) {
@@ -364,21 +98,8 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     throw new Error('No active model is configured for the parent session.')
   }
 
-  const timeoutMs = Math.max(1000, Math.min(Number(definition.maxRuntimeMs || SUBAGENT_DEFAULT_TIMEOUT_MS), SUBAGENT_MAX_TIMEOUT_MS))
-  definition.capabilityPolicy ||= inferCapabilityPolicy(definition.allowedTools || [])
-  definition.allowedTools = applyCapabilityPolicy(definition.allowedTools || [], definition.capabilityPolicy)
-  const parentToolNames = new Set(
-    (Array.isArray(parentSession.agent?.state?.tools) ? parentSession.agent.state.tools : [])
-      .map((tool) => tool?.name)
-      .filter((toolName) => typeof toolName === 'string'),
-  )
-  const inheritedToolNames = [...parentToolNames].filter((toolName) => (
-    (definition.allowMcpTools === true && isMcpToolName(toolName))
-    || (definition.allowAgentSkills === true && (toolName === 'activate_skill' || toolName === 'read_skill_resource'))
-  ))
-  const workingMemoryEnabled = await isWorkingMemoryEnabled()
-  const effectiveAllowedTools = [...new Set([...definition.allowedTools, ...inheritedToolNames])]
-    .filter((toolName) => workingMemoryEnabled || !MEMORY_READ_TOOL_NAMES.includes(toolName))
+  const timeoutMs = clampSubagentTimeoutMs(definition.maxRuntimeMs)
+  const effectiveAllowedTools = await resolveEffectiveSubagentTools(parentSession, definition)
   const subagentSessionId = `${parentSession.sessionId}:subagent:${definition.name}:${randomUUID()}`
   const startedAt = Date.now()
   const lifecycleContext = {
@@ -408,22 +129,11 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
   logLifecycle('info', 'started')
 
   try {
-    const { model: subagentModel, info: subagentModelInfo } = await resolveAgentProfileModel(
-      definition,
-      parentSession.model,
-      readStore,
-      parentSession.modelAccessContext || {},
-    )
-    const subagentThinkingLevel = resolveAgentProfileThinkingLevel(definition, parentSession.thinkingLevel, subagentModel)
-    const subagentRuntimeDetails = {
-      model: {
-        ...subagentModelInfo,
-        ...(subagentModel?.provider ? { provider: subagentModel.provider } : {}),
-        ...(subagentModel?.id ? { id: subagentModel.id } : {}),
-        ...(subagentModel?.name ? { name: subagentModel.name } : {}),
-      },
+    const {
+      model: subagentModel,
       thinkingLevel: subagentThinkingLevel,
-    }
+      runtimeDetails: subagentRuntimeDetails,
+    } = await resolveSubagentRuntimeConfig(parentSession, definition)
     let latestMessages = []
     let latestPendingToolCalls = []
     let toolsForClient = []
@@ -449,7 +159,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         includeSkillTools: definition.allowAgentSkills === true,
         sessionId: parentSession.sessionId,
         scope: parentSession.scope,
-        // subagent 写盘同样归因到父会话的当前轮，纳入轮级撤销。
         getTurnId: () => currentSessionTurnId(parentSession.sessionId),
       },
     )
@@ -460,6 +169,22 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       throw error
     }
 
+    const buildDetailsInput = () => ({
+      definition,
+      options,
+      subagentSessionId,
+      parentSessionId: parentSession.sessionId,
+      toolCallId,
+      toolCalls,
+      effectiveAllowedTools,
+      timeoutMs,
+      runtimeDetails: subagentRuntimeDetails,
+      startedAt,
+      latestMessages,
+      toolsForClient,
+      latestPendingToolCalls,
+    })
+
     const emitSubagentTrace = () => {
       if (traceTimer) {
         clearTimeout(traceTimer)
@@ -467,54 +192,9 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       }
       tracePending = false
       lastTraceAt = Date.now()
-      if (options.trace === false) {
-        onUpdate?.({
-          content: [],
-          details: {
-            subagent: definition.name,
-            label: definition.label,
-            ...(options.stepLabel ? { stepLabel: options.stepLabel } : {}),
-            ...(options.workflowLabel ? { workflowLabel: options.workflowLabel } : {}),
-            sessionId: subagentSessionId,
-            parentSessionId: parentSession.sessionId,
-            toolCalls,
-            allowedTools: effectiveAllowedTools,
-            source: definition.source,
-            lifecycle: definition.lifecycle,
-            profilePath: definition.filePath,
-            capabilityPolicy: definition.capabilityPolicy,
-            ...subagentRuntimeDetails,
-            durationMs: Date.now() - startedAt,
-            messages: Array.isArray(latestMessages) ? latestMessages.slice(-SUBAGENT_TRACE_MESSAGES_LIMIT) : [],
-            tools: toolsForClient,
-            pendingToolCalls: latestPendingToolCalls,
-          },
-        })
-        return
-      }
       onUpdate?.({
         content: [],
-        details: {
-          subagent: definition.name,
-          label: definition.label,
-          ...(options.stepLabel ? { stepLabel: options.stepLabel } : {}),
-          ...(options.workflowLabel ? { workflowLabel: options.workflowLabel } : {}),
-          sessionId: subagentSessionId,
-          parentSessionId: parentSession.sessionId,
-          toolCalls,
-          allowedTools: effectiveAllowedTools,
-          timeoutMs,
-          source: definition.source,
-          lifecycle: definition.lifecycle,
-          profilePath: definition.filePath,
-          capabilityPolicy: definition.capabilityPolicy,
-          ...subagentRuntimeDetails,
-          durationMs: Date.now() - startedAt,
-          messages: Array.isArray(latestMessages) ? latestMessages.slice(-SUBAGENT_TRACE_MESSAGES_LIMIT) : [],
-          messagesTotal: Array.isArray(latestMessages) ? latestMessages.length : 0,
-          tools: toolsForClient,
-          pendingToolCalls: latestPendingToolCalls,
-        },
+        details: buildSubagentTraceDetails(buildDetailsInput()),
       })
     }
 
@@ -531,30 +211,10 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       }, SUBAGENT_TRACE_THROTTLE_MS - elapsed)
     }
 
-    // 终止类错误（超时/父运行中止）共用的终态 details：与成功终态同构并附
-    // timedOut/aborted 标记，经 quickforgeSubagentDetails → stash →
-    // afterToolCall 注入错误 toolResult 持久化。
-    const buildTerminalSubagentDetails = (extra) => ({
-      subagent: definition.name,
-      label: definition.label,
-      ...(options.stepLabel ? { stepLabel: options.stepLabel } : {}),
-      ...(options.workflowLabel ? { workflowLabel: options.workflowLabel } : {}),
-      sessionId: subagentSessionId,
-      parentSessionId: parentSession.sessionId,
-      toolCallId,
-      toolCalls,
-      allowedTools: effectiveAllowedTools,
-      timeoutMs,
-      source: definition.source,
-      lifecycle: definition.lifecycle,
-      profilePath: definition.filePath,
-      capabilityPolicy: definition.capabilityPolicy,
-      ...subagentRuntimeDetails,
-      durationMs: Date.now() - startedAt,
-      messages: latestMessages,
-      tools: toolsForClient,
-      pendingToolCalls: latestPendingToolCalls,
-      ...extra,
+    const buildTerminalSubagentDetails = (extra) => buildSubagentFinalDetails({
+      ...buildDetailsInput(),
+      includeToolCallId: true,
+      extra,
     })
 
     const systemPrompt = composeSubagentSystemPrompt({
@@ -664,8 +324,6 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         }
       }
       const terminalProgress = { toolCalls, messages: latestMessages, pendingToolCalls: latestPendingToolCalls }
-      // 超时/父运行中止：既有错误首句（含进度摘要）逐字保留为前缀，其后追加部分
-      // 成果报告（进度摘要已含 still running，报告不再重复该行）。
       const terminalWorkReport = (phaseLabel) => buildSubagentWorkReport({
         name: definition.name,
         messages: latestMessages,
@@ -698,26 +356,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       logTerminalLifecycle('info', 'completed')
       return {
         content: options.workReport === false ? content : withSubagentWorkReport(content, workReport),
-        details: {
-          subagent: definition.name,
-          label: definition.label,
-          ...(options.stepLabel ? { stepLabel: options.stepLabel } : {}),
-          ...(options.workflowLabel ? { workflowLabel: options.workflowLabel } : {}),
-          sessionId: subagentSessionId,
-          parentSessionId: parentSession.sessionId,
-          toolCalls,
-          allowedTools: effectiveAllowedTools,
-          timeoutMs,
-          source: definition.source,
-          lifecycle: definition.lifecycle,
-          profilePath: definition.filePath,
-          capabilityPolicy: definition.capabilityPolicy,
-          ...subagentRuntimeDetails,
-          durationMs: Date.now() - startedAt,
-          messages: latestMessages,
-          tools: toolsForClient,
-          pendingToolCalls: latestPendingToolCalls,
-        },
+        details: buildSubagentFinalDetails(buildDetailsInput()),
       }
     } catch (error) {
       if (error && typeof error === 'object' && !error.quickforgeSubagentDetails) {

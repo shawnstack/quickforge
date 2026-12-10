@@ -1,15 +1,15 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { sidebarModule } from './helpers/sidebar-module'
 
-const sidebarSource = readFileSync(new URL('../../src/components/sidebar/ChatSidebar.tsx', import.meta.url), 'utf8')
-const rowSource = readFileSync(new URL('../../src/components/sidebar/chat-sidebar/SidebarSessionRow.tsx', import.meta.url), 'utf8')
+const interactionsSource = sidebarModule.useSidebarInteractions
+const rowSource = sidebarModule.sessionRow
 
 describe('ChatSidebar session row hit area', () => {
   it('binds session loading to the whole row container in all four session lists', () => {
-    expect(sidebarSource).toContain('loading: loadingSessionId === session.id')
-    expect(sidebarSource).toContain('onHoverTipEnter: showSessionHoverTip')
-    expect(sidebarSource).toContain('onHoverTipHide: hideSessionHoverTip')
-    expect(sidebarSource).toContain('onRowMouseLeave: handleSessionRowMouseLeave')
+    expect(interactionsSource).toContain('loading: loadingSessionId === session.id')
+    expect(interactionsSource).toContain('onHoverTipEnter: showSessionHoverTip')
+    expect(interactionsSource).toContain('onHoverTipHide: hideSessionHoverTip')
+    expect(interactionsSource).toContain('onRowMouseLeave: handleSessionRowMouseLeave')
 
     const containerStart = rowSource.indexOf('onMouseEnter={(event) => onHoverTipEnter')
     const overlayStart = rowSource.indexOf('className={cn(actionOverlayClass')
@@ -39,18 +39,18 @@ describe('ChatSidebar session row hit area', () => {
   })
 
   it('stops every overlay action click from bubbling into the row loader', () => {
-    const pinHandler = sidebarSource.match(
+    const pinHandler = interactionsSource.match(
       /const toggleSessionPinFromActions = \(event: React\.MouseEvent<HTMLButtonElement>, sessionId: string\) => \{[\s\S]*?\n {2}\}/,
     )?.[0]
     expect(pinHandler).toContain('event.stopPropagation()')
     expect(pinHandler).toContain('onTogglePinSession(sessionId)')
 
-    const requestDeleteHandler = sidebarSource.match(
+    const requestDeleteHandler = interactionsSource.match(
       /const requestDeleteSession = \(event: React\.MouseEvent<HTMLButtonElement>, sessionId: string\) => \{[\s\S]*?\n {2}\}/,
     )?.[0]
     expect(requestDeleteHandler).toContain('event.stopPropagation()')
 
-    const confirmDeleteHandler = sidebarSource.match(
+    const confirmDeleteHandler = interactionsSource.match(
       /const confirmDeleteSession = \(event: React\.MouseEvent<HTMLButtonElement>, sessionId: string\) => \{[\s\S]*?\n {2}\}/,
     )?.[0]
     expect(confirmDeleteHandler).toContain('event.stopPropagation()')
@@ -59,13 +59,14 @@ describe('ChatSidebar session row hit area', () => {
     expect(overlaySource).toContain('onConfirmDelete(event, session.id)')
     expect(overlaySource).toContain('onTogglePin(event, session.id)')
     expect(overlaySource).toContain('onRequestDelete(event, session.id)')
-    expect(sidebarSource).toContain('onTogglePin: toggleSessionPinFromActions')
-    expect(sidebarSource).toContain('onRequestDelete: requestDeleteSession')
-    expect(sidebarSource).toContain('onConfirmDelete: confirmDeleteSession')
+    expect(interactionsSource).toContain('onTogglePin: toggleSessionPinFromActions')
+    expect(interactionsSource).toContain('onRequestDelete: requestDeleteSession')
+    expect(interactionsSource).toContain('onConfirmDelete: confirmDeleteSession')
   })
 
   it('needs no drag-suppression guard: session rows are outside every sortable context', () => {
-    expect(sidebarSource).not.toContain('suppressSessionRowClickRef')
+    expect(sidebarModule.chatSidebar).not.toContain('suppressSessionRowClickRef')
+    expect(interactionsSource).not.toContain('suppressSessionRowClickRef')
     expect(rowSource).not.toContain('suppressSessionRowClickRef')
   })
 })

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { sidebarModule } from './helpers/sidebar-module'
 
 const sidebarSource = sidebarModule.chatSidebar
+const sectionsSource = [
+  sidebarModule.pinnedSection,
+  sidebarModule.projectsSection,
+  sidebarModule.conversationsSection,
+].join('\n')
 const classesSource = sidebarModule.classes
 const rowSource = sidebarModule.sessionRow
 
@@ -83,8 +88,8 @@ describe('sidebar session action alignment', () => {
   })
 
   it('keeps resting rows time-only and overlay order [pin|pinOff][archive] in every session row', () => {
-    expect(countOccurrences(sidebarSource, 'formatSessionTime(session.pinnedAt)')).toBe(1)
-    expect(countOccurrences(sidebarSource, "formatSessionTime(sessionSortMode === 'createdAt' ? session.createdAt : session.lastModified)")).toBe(3)
+    expect(countOccurrences(sectionsSource, 'formatSessionTime(session.pinnedAt)')).toBe(1)
+    expect(countOccurrences(sectionsSource, "formatSessionTime(sessionSortMode === 'createdAt' ? session.createdAt : session.lastModified)")).toBe(3)
 
     const marqueeIndex = rowSource.indexOf('<SessionTitleMarquee')
     const timeIndex = rowSource.indexOf('!actionsSuppressed && sessionMetaHoverHiddenClass')

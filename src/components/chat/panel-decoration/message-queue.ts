@@ -7,23 +7,19 @@ import {
   type MessageQueueState,
   type QueuedMessage,
 } from '@/lib/message-queue'
+import {
+  captureLiveEditSnapshot,
+  clearComposerEditor,
+  createDragGhost,
+  createPausedBanner,
+  createQueueHeader,
+  createQueueRowShell,
+  isSuggestionMenu,
+  populateQueueDisplayRow,
+  populateQueueEditRow,
+} from './message-queue-dom'
 
 export type MessageQueuePanelState = MessageQueueState
-
-const SUGGESTION_MENU_CLASSES = [
-  'quickforge-command-suggestions',
-  'quickforge-file-reference-suggestions',
-]
-
-const ICONS = {
-  up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
-  grip: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="0.8"/><circle cx="15" cy="6" r="0.8"/><circle cx="9" cy="12" r="0.8"/><circle cx="15" cy="12" r="0.8"/><circle cx="9" cy="18" r="0.8"/><circle cx="15" cy="18" r="0.8"/></svg>',
-  pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.17 6.83a2.12 2.12 0 0 0-3-3L4 18v3h3z"/><path d="m14 6 4 4"/></svg>',
-  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
-  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
-  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
-  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>',
-}
 
 const DRAG_THRESHOLD_PX = 6
 const EDGE_SCROLL_ZONE_PX = 26
@@ -66,16 +62,7 @@ function beginRowDragSession({
   let lastClientY = startEvent.clientY
 
   function buildGhost() {
-    rowEl.classList.add('quickforge-msg-queue-item--drag-placeholder')
-    ghost = rowEl.cloneNode(true) as HTMLElement
-    ghost.classList.remove('quickforge-msg-queue-item--drag-placeholder')
-    ghost.classList.add('quickforge-msg-queue-drag-ghost')
-    ghost.style.width = `${rect.width}px`
-    ghost.style.left = `${rect.left}px`
-    ghost.style.top = `${rect.top}px`
-    document.body.appendChild(ghost)
-    document.documentElement.style.userSelect = 'none'
-    document.body.style.cursor = 'grabbing'
+    ghost = createDragGhost(rowEl, rect)
   }
 
   function placeholderIndex() {
@@ -156,10 +143,6 @@ function beginRowDragSession({
   window.addEventListener('pointerup', onUp, true)
   window.addEventListener('pointercancel', onCancel, true)
   return { cancel: onCancel }
-}
-
-function isSuggestionMenu(element: Element | null): boolean {
-  return Boolean(element && SUGGESTION_MENU_CLASSES.some((className) => element.classList.contains(className)))
 }
 
 function isQueueAnchorFollower(element: Element | null): boolean {
@@ -264,12 +247,7 @@ export function createMessageQueuePanelController({
     if (!textarea || textarea === boundTextarea) return
     unbindTextarea()
     const consumeComposer = () => {
-      textarea.value = ''
-      const editorElement = getEditor()
-      if (editorElement) {
-        ;(editorElement as { value?: string }).value = ''
-        ;(editorElement as { requestUpdate?: () => void }).requestUpdate?.()
-      }
+      clearComposerEditor(getEditor(), textarea)
       onComposerCleared()
     }
     keydownHandler = (event: KeyboardEvent) => {
@@ -327,44 +305,20 @@ export function createMessageQueuePanelController({
 
     const liveInput = root.querySelector<HTMLInputElement>('.quickforge-msg-queue-edit-input')
     const liveEdit = liveInput && editingId !== null && liveInput.dataset.queueItemId === editingId
-      ? {
-          value: liveInput.value,
-          focused: document.activeElement === liveInput,
-          selectionStart: liveInput.selectionStart,
-          selectionEnd: liveInput.selectionEnd,
-        }
+      ? captureLiveEditSnapshot(liveInput)
       : null
 
     root.replaceChildren()
 
     if (items.length > 0) {
-      const head = document.createElement('div')
-      head.className = 'quickforge-msg-queue-head'
-      const count = document.createElement('b')
-      count.textContent = t('messageQueueCount', { count: items.length })
-      head.append(count)
-      root.append(head)
+      root.append(createQueueHeader(items.length))
     }
 
     if (paused) {
-      const banner = document.createElement('div')
-      banner.className = 'quickforge-msg-queue-paused'
-      const icon = document.createElement('span')
-      icon.className = 'quickforge-msg-queue-paused-icon'
-      icon.innerHTML = ICONS.pause
-      icon.setAttribute('aria-hidden', 'true')
-      const label = document.createElement('span')
-      label.textContent = t('messageQueuePaused', { count: items.length })
-      const resume = document.createElement('button')
-      resume.type = 'button'
-      resume.className = 'quickforge-msg-queue-resume'
-      resume.textContent = t('messageQueueResume')
-      resume.addEventListener('click', () => {
+      root.append(createPausedBanner(items.length, () => {
         setPausedFlag(false)
         resumeQueue()
-      })
-      banner.append(icon, label, resume)
-      root.append(banner)
+      }))
     }
 
     if (items.length === 0) {
@@ -374,128 +328,55 @@ export function createMessageQueuePanelController({
     const list = document.createElement('ul')
     list.className = 'quickforge-msg-queue-list'
     items.forEach((item, index) => {
-      const row = document.createElement('li')
-      row.className = 'quickforge-msg-queue-item'
-
-      const dragHandle = document.createElement('span')
-      dragHandle.className = 'quickforge-msg-queue-handle'
-      dragHandle.title = t('messageQueueDragTitle')
-      dragHandle.setAttribute('aria-hidden', 'true')
-      dragHandle.innerHTML = ICONS.grip
-      row.append(dragHandle)
-
-      const order = document.createElement('span')
-      order.className = 'quickforge-msg-queue-order'
-      if (index === 0) {
-        order.title = t('messageQueueNextUp')
-        order.innerHTML = ICONS.up
-      } else {
-        order.textContent = String(index + 1)
-        order.title = t('messageQueueItemAt', { index: index + 1 })
-      }
-      row.append(order)
-
-      const actions = document.createElement('span')
-      actions.className = 'quickforge-msg-queue-actions'
+      const { row, dragHandle, actions } = createQueueRowShell(index)
 
       if (editingId === item.id) {
-        const input = document.createElement('input')
-        input.type = 'text'
-        input.className = 'quickforge-msg-queue-edit-input'
-        input.dataset.queueItemId = item.id
-        input.value = liveEdit ? liveEdit.value : item.text
-        input.setAttribute('aria-label', t('messageQueueEditTitle'))
-        const save = document.createElement('button')
-        save.type = 'button'
-        save.className = 'quickforge-msg-queue-icon-btn'
-        save.title = t('messageQueueEditSave')
-        save.innerHTML = ICONS.check
-        const cancel = document.createElement('button')
-        cancel.type = 'button'
-        cancel.className = 'quickforge-msg-queue-icon-btn'
-        cancel.title = t('messageQueueEditCancel')
-        cancel.innerHTML = ICONS.close
-        const commit = () => {
-          editItemText(item.id, input.value)
-          editingId = null
-          notify()
-        }
-        save.addEventListener('click', commit)
-        cancel.addEventListener('click', () => {
-          editingId = null
-          render()
-        })
-        input.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter' && !event.isComposing) {
-            event.preventDefault()
-            event.stopPropagation()
-            commit()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
+        populateQueueEditRow({
+          row,
+          actions,
+          itemId: item.id,
+          initialValue: liveEdit ? liveEdit.value : item.text,
+          liveEdit,
+          onCommit: (nextValue) => {
+            editItemText(item.id, nextValue)
+            editingId = null
+            notify()
+          },
+          onCancel: () => {
             editingId = null
             render()
-          }
+          },
         })
-        actions.append(save, cancel)
-        row.append(input, actions)
-        if (!liveEdit || liveEdit.focused) {
-          window.requestAnimationFrame(() => {
-            input.focus()
-            if (liveEdit?.focused && liveEdit.selectionStart !== null) {
-              input.setSelectionRange(liveEdit.selectionStart, liveEdit.selectionEnd)
-            }
-          })
-        }
         list.append(row)
         return
       }
 
-      const text = document.createElement('span')
-      text.className = 'quickforge-msg-queue-text'
-      text.textContent = item.text
-      text.title = item.text
-      row.append(text)
-
       const canJump = steeringEnabled() && isStreaming() && jumpingId !== item.id
-      const jump = document.createElement('button')
-      jump.type = 'button'
-      jump.className = 'quickforge-msg-queue-jump-btn'
-      jump.innerHTML = `${ICONS.up}<span>${t('messageQueueJumpNow')}</span>`
-      jump.title = t('messageQueueJumpTitle')
-      jump.disabled = !canJump
-      jump.addEventListener('click', async () => {
-        jumpingId = item.id
-        render()
-        try {
-          await submitJump(item)
-        } finally {
-          if (jumpingId === item.id) jumpingId = null
+      populateQueueDisplayRow({
+        row,
+        actions,
+        textContent: item.text,
+        canJump,
+        onJump: () => {
+          void (async () => {
+            jumpingId = item.id
+            render()
+            try {
+              await submitJump(item)
+            } finally {
+              if (jumpingId === item.id) jumpingId = null
+              render()
+            }
+          })()
+        },
+        onEdit: () => {
+          editingId = item.id
           render()
-        }
+        },
+        onDelete: () => {
+          removeItemById(item.id)
+        },
       })
-
-      const edit = document.createElement('button')
-      edit.type = 'button'
-      edit.className = 'quickforge-msg-queue-icon-btn'
-      edit.title = t('messageQueueEditTitle')
-      edit.innerHTML = ICONS.pencil
-      edit.addEventListener('click', () => {
-        editingId = item.id
-        render()
-      })
-
-      const del = document.createElement('button')
-      del.type = 'button'
-      del.className = 'quickforge-msg-queue-icon-btn quickforge-msg-queue-icon-btn--danger'
-      del.title = t('messageQueueDeleteTitle')
-      del.innerHTML = ICONS.trash
-      del.addEventListener('click', () => {
-        removeItemById(item.id)
-      })
-
-      actions.append(jump, edit, del)
-      row.append(actions)
 
       dragHandle.addEventListener('pointerdown', (pointerEvent) => {
         if (dragSession) return

@@ -1,15 +1,13 @@
 import { useInspectorGitState, useInspectorGit, useInspectorReviewSelection, useInspectorGitDemand } from './useInspectorGit'
 import { useInspectorTabsState, useInspectorTabsEffects, useInspectorTabsActions, viewFromPanelKind } from './useInspectorTabs'
-import { useInspectorLayoutState, useInspectorViewport, useInspectorVisibility, useInspectorWidth, useInspectorLayoutActions, WORKSPACE_INSPECTOR_MIN_WIDTH, INSPECTOR_KEYBOARD_RESIZE_STEP, getInspectorMaxWidth, NAV_PANEL_MIN_WIDTH, NAV_PANEL_MAX_WIDTH } from './useInspectorLayout'
+import { useInspectorLayoutState, useInspectorViewport, useInspectorVisibility, useInspectorWidth, useInspectorLayoutActions, WORKSPACE_INSPECTOR_MIN_WIDTH, INSPECTOR_KEYBOARD_RESIZE_STEP, getInspectorMaxWidth } from './useInspectorLayout'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectInfo } from '@/lib/types'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
-import { showAlert } from '@/components/ui/confirm-dialog'
 import { WebPreviewContent } from '@/components/preview/WebPreviewContent'
 import { AgentBrowserPanel } from '@/components/browser/AgentBrowserPanel'
-import { openWorkspaceExternal } from './workspace-api'
 import { WorkspaceDocumentContent } from './WorkspaceDocumentContent'
 const TerminalDock = lazy(() =>
   import('@/components/terminal/TerminalDock').then((m) => ({ default: m.TerminalDock })),
@@ -35,9 +33,7 @@ import { useWorkspaceTree } from './useWorkspaceTree'
 import { useWorkspaceReader } from './useWorkspaceReader'
 import { WorkspaceInspectorHeader } from './WorkspaceInspectorHeader'
 import { WorkspacePanelLanding } from './WorkspacePanelLanding'
-import { WorkspaceTreePanel } from './WorkspaceTreePanel'
-import { WorkspaceReviewPanel } from './WorkspaceReviewPanel'
-import { WorkspaceOverview, WorkspaceReaderPane } from './WorkspaceReaderPanel'
+import { WorkspaceInspectorSplitBody } from './WorkspaceInspectorSplitBody'
 
 type WorkspaceInspectorProps = {
   goalBinding?: GoalInspectorBinding
@@ -73,7 +69,7 @@ type WorkspaceInspectorProps = {
 
 export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0 }: WorkspaceInspectorProps) {
   const gitState = useInspectorGitState()
-  const { changes, setChanges, gitBranch, setGitBranch, isGitRepository, setIsGitRepository, gitLoadStatus, setGitLoadStatus, gitError, setGitError, reviewFilter, setReviewFilter, expandedDiffPath, expandedDiff, expandedDiffLoading, expandedDiffError, expandedDiffNoChanges, pendingGitAction, gitControllerRef } = gitState
+  const { setChanges, setGitBranch, setIsGitRepository, setGitLoadStatus, setGitError, gitControllerRef } = gitState
 
   const canUseTerminal = Boolean(onShowGlobalTerminal)
   const availablePanelTabItems = useMemo(
@@ -141,55 +137,16 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
     : 'files'
   const lastRunPaths = useMemo(() => lastRunChangePaths(artifacts, project?.path), [artifacts, project?.path])
 
-  const { gitStatuses, changedPaths, gitLoading, reviewFiles, selectedReviewFile, handleStageFile, handleStageAll, handleUnstageFile, handleUnstageAll, handleRestoreFile, handleRestoreAll, loadGitStatus, toggleReviewDiff } = useInspectorGit({ ...gitState, projectId, projectGuardRef, lastRunPaths })
+  const git = useInspectorGit({ ...gitState, projectId, projectGuardRef, lastRunPaths })
 
-  const {
-    treeState,
-    expandedPaths,
-    treeRefreshing,
-    searchState,
-    filter,
-    setFilter,
-    trimmedFilter,
-    displayedEntries,
-    loadTreeDirectory,
-    toggleTreeDirectory,
-    runWorkspaceSearch,
-    refreshTree,
-  } = useWorkspaceTree({
+  const tree = useWorkspaceTree({
     projectId,
     open,
     projectGuardRef,
     projectReset: { gitControllerRef, setChanges, setGitBranch, setGitError, setGitLoadStatus, setIsGitRepository },
   })
 
-  function handleOpenChangedFile(file: { path: string; status: string }) {
-    if (file.status === 'deleted') return
-    void openFileTab(file.path)
-  }
-
-  async function handleOpenSelectedChangeExternally(target: 'explorer' | 'vscode' | 'idea') {
-    if (!project) return
-    if (!selectedReviewFile) {
-      if (target === 'explorer') onOpenProjectInExplorer?.(project)
-      else if (target === 'idea') onOpenProjectInIDEA?.(project)
-      else onOpenProjectInVSCode?.(project)
-      return
-    }
-    if (!projectId) return
-    try {
-      await openWorkspaceExternal(projectId, selectedReviewFile.path, target)
-    } catch (err) {
-      const fallback = target === 'explorer'
-        ? t('openInExplorerFailed')
-        : target === 'idea'
-          ? t('openInIDEAFailed')
-          : t('openInVSCodeFailed')
-      await showAlert(err instanceof Error ? err.message : fallback)
-    }
-  }
-
-  useInspectorReviewSelection({ ...gitState, reviewFiles })
+  useInspectorReviewSelection({ ...gitState, reviewFiles: git.reviewFiles })
 
   useInspectorVisibility({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
 
@@ -258,18 +215,13 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
   }, [goalBinding, onRequestHandled, open, openAgentBrowserTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
   useInspectorWidth({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
 
-  // 窗口尺寸变化时把已存宽度重新夹到当前视口允许的上限内（全屏/窄视口覆盖模式下不动）。
-
-  // 打开文件、文档、网页、终端或 subagent 运行详情时自动拉宽到固定宽度（手动拖动上限更高，见 getInspectorMaxWidth）。
-
-  // tab 内容更新器：所有 reader/tab 写入都经过它，保持既有 setState 语义。
   function updatePanelTab(id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) {
     setPanelTabs((prev) => prev.map((tab) => tab.id === id ? updater(tab) : tab))
   }
 
   const { createPanelTab, createReaderPanelTab, openPanelTab, activatePanelTab, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs } = useInspectorTabsActions({ ...tabState, onClearSideChat, onOpenChange, updatePanelTab })
 
-  useInspectorGitDemand({ ...gitState, projectId, activePanelTab, loadGitStatus })
+  useInspectorGitDemand({ ...gitState, projectId, activePanelTab, loadGitStatus: git.loadGitStatus })
 
   useInspectorTabsEffects({ ...tabState, projectId, sessionId })
 
@@ -297,9 +249,8 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
     openDiffTabRef,
   })
 
-  // 刷新：先按展开状态重拉目录树，再在同一个 loading 窗口内重读当前 reader。
   async function refreshWorkspace() {
-    await refreshTree(refreshActiveReader)
+    await tree.refreshTree(refreshActiveReader)
   }
 
   const { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen } = useInspectorLayoutActions({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
@@ -428,121 +379,38 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
               />
             </Suspense>
           ) : (
-            <>
-              {hasReaderPane ? (
-                <WorkspaceReaderPane
-                  project={project}
-                  activeReaderTab={activeReaderTab}
-                  isFilesLanding={isFilesLanding}
-                  navigationVisible={readerNavigationVisible}
-                  onNavigationVisibleChange={setReaderNavigationVisible}
-                  allowExternalOpen={Boolean(activeReaderTab && activeReaderTab.source !== 'command-log' && (onOpenProjectInExplorer || onOpenProjectInVSCode || onOpenProjectInIDEA))}
-                  titleLabel={activeReaderTab?.source === 'command-log'
-                    ? (activeReaderTab.label ? t('commandLogTabLabel', { command: activeReaderTab.label }) : t('commandLogTabFallback'))
-                    : undefined}
-                  openFileTabRef={openFileTabRef}
-                />
-              ) : null}
-
-              {hasReaderPane && (isFilesLanding || readerNavigationVisible) ? (
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-valuemin={NAV_PANEL_MIN_WIDTH}
-                  aria-valuemax={NAV_PANEL_MAX_WIDTH}
-                  aria-valuenow={leftWidth}
-                  className={cn(
-                    'group relative z-10 w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors',
-                    isNavResizing ? '' : 'hover:bg-[color-mix(in_oklab,var(--border)_52%,transparent)]',
-                  )}
-                  onPointerDown={startNavResizing}
-                  onPointerMove={navResize}
-                  onPointerUp={stopNavResizing}
-                  onPointerCancel={stopNavResizing}
-                />
-              ) : null}
-
-              {showNavigationPanel ? (
-                <div
-                  className={cn(
-                    'flex min-h-0 min-w-0 flex-col',
-                    hasReaderPane ? 'shrink-0 border-l-[0.5px] border-[color-mix(in_oklab,var(--border)_34%,transparent)]' : 'flex-1',
-                  )}
-                  style={hasReaderPane ? { width: leftWidth, minWidth: NAV_PANEL_MIN_WIDTH, maxWidth: NAV_PANEL_MAX_WIDTH } : undefined}
-                >
-                  <div className={cn('min-h-0 min-w-0 flex-1 p-2', navView === 'changes' ? 'flex flex-col overflow-hidden' : 'overflow-auto')}>
-                    {navView === 'overview' ? (
-                      <WorkspaceOverview
-                        project={project}
-                        artifacts={artifacts}
-                        changesCount={changes.length}
-                        changedPaths={changedPaths}
-                        isGitRepository={isGitRepository}
-                        gitBranch={gitBranch}
-                        onSelectFile={openFileTab}
-                        onSelectDiff={selectDiffInPlace}
-                        onPreviewFile={selectPreviewFile}
-                      />
-                    ) : null}
-                    {navView === 'files' ? (
-                      <WorkspaceTreePanel
-                        projectId={projectId}
-                        filter={filter}
-                        setFilter={setFilter}
-                        trimmedFilter={trimmedFilter}
-                        treeState={treeState}
-                        expandedPaths={expandedPaths}
-                        displayedEntries={displayedEntries}
-                        searchState={searchState}
-                        treeRefreshing={treeRefreshing}
-                        selectedPath={activeReaderTab?.mode === 'file' ? activeReaderTab.path : undefined}
-                        gitStatuses={gitStatuses}
-                        runWorkspaceSearch={runWorkspaceSearch}
-                        refreshWorkspace={refreshWorkspace}
-                        toggleTreeDirectory={toggleTreeDirectory}
-                        loadTreeDirectory={loadTreeDirectory}
-                        onOpenFile={openFileTab}
-                        onPreviewFile={selectPreviewFile}
-                      />
-                    ) : null}
-                    {navView === 'changes' ? (
-                      <WorkspaceReviewPanel
-                        project={project}
-                        gitLoadStatus={gitLoadStatus}
-                        gitError={gitError}
-                        gitLoading={gitLoading}
-                        isGitRepository={isGitRepository}
-                        loadGitStatus={loadGitStatus}
-                        reviewFilter={reviewFilter}
-                        setReviewFilter={setReviewFilter}
-                        reviewFilterOpen={reviewFilterOpen}
-                        setReviewFilterOpen={setReviewFilterOpen}
-                        reviewFilterRef={reviewFilterRef}
-                        selectedReviewFile={selectedReviewFile}
-                        showExternalOpen={Boolean(onOpenProjectInExplorer || onOpenProjectInVSCode || onOpenProjectInIDEA)}
-                        onOpenSelectedChangeExternally={(target) => { void handleOpenSelectedChangeExternally(target) }}
-                        onOpenCommitPush={onOpenCommitPush}
-                        reviewFiles={reviewFiles}
-                        expandedDiffPath={expandedDiffPath}
-                        expandedDiff={expandedDiff}
-                        expandedDiffLoading={expandedDiffLoading}
-                        expandedDiffError={expandedDiffError}
-                        expandedDiffNoChanges={expandedDiffNoChanges}
-                        toggleReviewDiff={toggleReviewDiff}
-                        onOpenChangedFile={handleOpenChangedFile}
-                        onRestoreFile={handleRestoreFile}
-                        onStageFile={handleStageFile}
-                        onUnstageFile={handleUnstageFile}
-                        onRestoreAll={handleRestoreAll}
-                        onStageAll={handleStageAll}
-                        onUnstageAll={handleUnstageAll}
-                        pendingGitAction={pendingGitAction}
-                      />
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-            </>
+            <WorkspaceInspectorSplitBody
+              project={project}
+              projectId={projectId}
+              artifacts={artifacts}
+              activeReaderTab={activeReaderTab}
+              hasReaderPane={hasReaderPane}
+              isFilesLanding={isFilesLanding}
+              readerNavigationVisible={readerNavigationVisible}
+              setReaderNavigationVisible={setReaderNavigationVisible}
+              showNavigationPanel={showNavigationPanel}
+              navView={navView}
+              leftWidth={leftWidth}
+              isNavResizing={isNavResizing}
+              startNavResizing={startNavResizing}
+              navResize={navResize}
+              stopNavResizing={stopNavResizing}
+              gitState={gitState}
+              git={git}
+              tree={tree}
+              reviewFilterOpen={reviewFilterOpen}
+              setReviewFilterOpen={setReviewFilterOpen}
+              reviewFilterRef={reviewFilterRef}
+              openFileTabRef={openFileTabRef}
+              openFileTab={openFileTab}
+              selectDiffInPlace={selectDiffInPlace}
+              selectPreviewFile={selectPreviewFile}
+              refreshWorkspace={refreshWorkspace}
+              onOpenCommitPush={onOpenCommitPush}
+              onOpenProjectInExplorer={onOpenProjectInExplorer}
+              onOpenProjectInVSCode={onOpenProjectInVSCode}
+              onOpenProjectInIDEA={onOpenProjectInIDEA}
+            />
           )}
         </div>
       </aside>

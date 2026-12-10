@@ -3,15 +3,15 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：v2.5.2 小版本发布准备（2026-12-10）
+## 本轮：ESLint 500 行硬约束与全仓超大文件拆分（2026-12-10）
 
-> **从这里接**：已完成 `v2.5.2` patch 版本发布准备（版本递增、发布文档更新、全量 test/lint/build 通过、运行时包与离线包生成、Git 提交与 tag 推送至 `origin/dev`）。本机 npm 未登录（`npm whoami` 返回 401），待用户登录 npm 后手动发布。
+> **从这里接**：已完成 ESLint `max-lines` 500 行硬约束落地及全仓 71 个超标业务与单元测试文件的系统拆分，全量 `npm run test` / `npm run lint` / `npm run build` 全部通过，并已提交推送至 `origin/dev`。
 
 - **状态**：
-  - 前置提交：`f2aff03f`（工作台无待运行排期默认进最近工作视图）、`c5f935b8`（修复 `DefaultOptionsSettingsTab.tsx` 失活守卫写法通过 `settings-workspace-react.test.ts`）。
-  - 验证：`npm run test` **638 files / 6917 passed / 0 failed / 2 skipped**；`npm run lint` 通过；`npm run build` 通过；`npm run check:release` `bad=0`。
-  - 离线包：`package-offline/shawnstack-quickforge-2.5.2.tgz`（14.7 MB / 1086 files）。
-- **改动**：`package.json`、`package-lock.json`、`CHANGELOG.md`、`README.md`、`progress.md`、`session-handoff.md`、`docs/archive/`。
-- **下一步**：用户执行 `npm login` 后，在 `package-offline/` 目录执行 `npm publish --access public` 并用 `npm view @shawnstack/quickforge version` 核对；若继续开发屏保 v3，见 `docs/design/workbench-redesign/screensaver-v3-proposal.html`。
-- **blocker**：本机 npm 未登录（属发布流程预期，由用户手动发布）。
+  - 已提交基线：`d9990f51`（`chore(lint): 添加 500 行 max-lines 规则与存量基线`），随后提交本次 71 个超大文件拆分与 `eslint.config.js` 规则收紧并推送至 `origin/dev`。
+  - 拆分结果：全仓 72 个超 500 有效行文件中 **71 个全部拆分降至 ≤ 500 行**（22 个单元测试 + 27 个前端业务 + 22 个服务端/桌面/CLI/技能脚本），已删除临时基线文件 `eslint.max-lines-baseline.mjs`，仅在 `eslint.config.js` 对纯多语言词典 `src/lib/i18n.ts` 显式豁免 `max-lines`。
+  - 全量验证：`npm run lint` 0 error / 0 warning；`npm run build` 通过（8.65s）；`npm run test` **706 files / 6917 passed / 0 failed / 2 skipped**（拆分前 638 files / 6917 passed，用例数 100% 一致）。
+- **改动**：`eslint.config.js`（及删除 `eslint.max-lines-baseline.mjs`）、`src/`、`server/`、`desktop/`、`bin/`、`skills/`、`tests/` 下 71 个拆分重构文件及其新子模块、`progress.md`、`session-handoff.md`、`docs/archive/`。
+- **下一步**：若需同步更新 `docs/wiki` 的文件行数与子目录说明，可另开一轮执行 `npm run check:wiki` 统一对账；此外 v2.5.2 离线包仍待用户 `npm login` 后手动 `npm publish`。
+- **blocker**：无。
 

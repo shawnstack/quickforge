@@ -1,114 +1,44 @@
 /* eslint-disable react-refresh/only-export-components -- exports the MessageEditor component plus pure keyboard/limit helpers; the re-exported attachment loader is covered by tests. */
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { Loader2, Paperclip, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t, type AppTextKey } from '@/lib/i18n'
-import { Button } from '@/components/ui/button'
 import { showAlert } from '@/components/ui/confirm-dialog'
-import { thinkingLevelLabel, toThinkingLevel } from '@/lib/thinking-levels'
 import type { Api, Attachment, Model, ThinkingLevel } from './ChatTypes'
-import { AttachmentTile } from './AttachmentTile'
 import { loadSurfaceAttachment } from './attachment-loader'
 import { isDesktopApp } from '@/lib/desktop-app'
 import { getDesktopPastedFilePaths } from '@/lib/desktop-file-bridge'
 import { canResolveWebPastedPaths, resolveWebPastedPaths } from '@/lib/web-pasted-file-paths'
 import { editedRange, expandPathBatches, splicePathBatches, type PathBatch } from './composer-path-chips'
 import { useComposerAttachments, useComposerText, type ComposerStore } from './composer-store'
+import {
+  DEFAULT_ACCEPTED_TYPES,
+  DEFAULT_MAX_FILE_SIZE,
+  DEFAULT_MAX_FILES,
+  filterFilesByLimits,
+  insertPastedText,
+  resolveEditorKeyDown,
+  type EditorFileLike,
+  type EditorKeyDownContext,
+  type EditorKeyDownDecision,
+  type EditorKeyEventLike,
+  type FileLimitDecision,
+} from './message-editor-helpers'
+import { ComposerAttachmentRow, MessageEditorToolbar } from './MessageEditorToolbar'
 
 export { loadSurfaceAttachment }
-
-export const DEFAULT_MAX_FILES = 10
-export const DEFAULT_MAX_FILE_SIZE = 20 * 1024 * 1024
-export const DEFAULT_ACCEPTED_TYPES =
-  'image/*,application/pdf,.docx,.pptx,.xlsx,.xls,.txt,.md,.json,.xml,.html,.css,.js,.ts,.jsx,.tsx,.yml,.yaml'
-
 export { formatPastedFilePaths } from './composer-path-chips'
-
-/** 在当前选区插入路径文本，并返回新的光标位置。 */
-export function insertPastedText(textarea: HTMLTextAreaElement, text: string): string {
-  const start = textarea.selectionStart ?? textarea.value.length
-  const end = textarea.selectionEnd ?? start
-  const next = `${textarea.value.slice(0, start)}${text}${textarea.value.slice(end)}`
-  const cursor = start + text.length
-  textarea.value = next
-  textarea.setSelectionRange(cursor, cursor)
-  return next
-}
-
-export interface EditorKeyEventLike {
-  key: string
-  shiftKey?: boolean
-  isComposing?: boolean
-}
-
-export interface EditorKeyDownContext {
-  isStreaming: boolean
-  processingFiles: boolean
-  canSend: boolean
-}
-
-export interface EditorKeyDownDecision {
-  action: 'none' | 'send' | 'abort'
-  preventDefault: boolean
-}
-
-/**
- * Pure keyboard decision for the composer textarea:
- * - IME composition (`isComposing` or the `Process` key) never acts.
- * - Enter without Shift always prevents default; sends only when the editor
- *   can send and no files are being processed.
- * - Escape aborts (and prevents default) while streaming.
- */
-export function resolveEditorKeyDown(event: EditorKeyEventLike, context: EditorKeyDownContext): EditorKeyDownDecision {
-  if (event.isComposing || event.key === 'Process') {
-    return { action: 'none', preventDefault: false }
-  }
-
-  if (event.key === 'Enter' && !event.shiftKey) {
-    const canSendNow = !context.isStreaming && !context.processingFiles && context.canSend
-    return { action: canSendNow ? 'send' : 'none', preventDefault: true }
-  }
-
-  if (event.key === 'Escape' && context.isStreaming) {
-    return { action: 'abort', preventDefault: true }
-  }
-
-  return { action: 'none', preventDefault: false }
-}
-
-export interface EditorFileLike {
-  size: number
-}
-
-export interface FileLimitDecision<TFile extends EditorFileLike> {
-  accepted: TFile[]
-  countExceeded: boolean
-  oversized: TFile[]
-}
-
-/**
- * Enforce attachment limits. Mirrors the package behavior: exceeding
- * maxFiles rejects the whole batch; oversized files are dropped individually.
- */
-export function filterFilesByLimits<TFile extends EditorFileLike>(
-  files: TFile[],
-  currentCount: number,
-  maxFiles: number,
-  maxFileSize: number,
-): FileLimitDecision<TFile> {
-  if (files.length === 0) {
-    return { accepted: [], countExceeded: false, oversized: [] }
-  }
-  if (files.length + currentCount > maxFiles) {
-    return { accepted: [], countExceeded: true, oversized: [] }
-  }
-  const accepted: TFile[] = []
-  const oversized: TFile[] = []
-  for (const file of files) {
-    if (file.size > maxFileSize) oversized.push(file)
-    else accepted.push(file)
-  }
-  return { accepted, countExceeded: false, oversized }
+export {
+  DEFAULT_ACCEPTED_TYPES,
+  DEFAULT_MAX_FILE_SIZE,
+  DEFAULT_MAX_FILES,
+  filterFilesByLimits,
+  insertPastedText,
+  resolveEditorKeyDown,
+  type EditorFileLike,
+  type EditorKeyDownContext,
+  type EditorKeyDownDecision,
+  type EditorKeyEventLike,
+  type FileLimitDecision,
 }
 
 const textareaStyle = {
@@ -145,11 +75,7 @@ export interface MessageEditorProps {
   loadAttachmentFile?: (file: File) => Promise<Attachment>
 }
 
-/**
- * Textarea leaf. The ONLY component that subscribes to the text slice besides
- * the action button, so a keystroke re-renders one `<textarea>` and nothing
- * else — not the message list, not even the composer card.
- */
+/** 输入框叶子组件，仅订阅文本与附件切片以避免输入时触发整卡重渲染。 */
 const ComposerTextarea = memo(function ComposerTextarea({
   store,
   textareaRef,
@@ -264,130 +190,6 @@ const ComposerTextarea = memo(function ComposerTextarea({
   </>)
 })
 
-/**
- * Attachment tile row leaf. Subscribes to the attachment slice only, so
- * adding/removing a file never re-renders the textarea and vice versa.
- */
-const ComposerAttachmentRow = memo(function ComposerAttachmentRow({
-  store,
-  onRemove,
-}: {
-  store: ComposerStore
-  onRemove: (id: string) => void
-}) {
-  const attachments = useComposerAttachments(store)
-  if (attachments.length === 0) return null
-  return (
-    <div className="flex flex-wrap gap-2 px-4 pb-2 pt-3">
-      {attachments.map((attachment) => (
-        <AttachmentTile
-          key={attachment.id}
-          attachment={attachment}
-          showDelete
-          onDelete={() => onRemove(attachment.id)}
-        />
-      ))}
-    </div>
-  )
-})
-
-/**
- * Send/stop leaf. Subscribes to the text slice for `canSend` only, so the send
- * button's disabled state stays live while the rest of the composer does not
- * re-render on every keystroke.
- */
-const ComposerActionButton = memo(function ComposerActionButton({
-  store,
-  isStreaming,
-  isWaiting,
-  processingFiles,
-  readOnly = false,
-  onSend,
-  onAbort,
-  onBeforeAbort,
-}: {
-  store: ComposerStore
-  isStreaming: boolean
-  isWaiting: boolean
-  processingFiles: boolean
-  readOnly?: boolean
-  onSend?: (input: string, attachments: Attachment[]) => void
-  onAbort?: () => void
-  onBeforeAbort?: () => void
-}) {
-  const value = useComposerText(store)
-  const hasAttachments = useComposerAttachments(store).length > 0
-  const canSend = !!value.trim() || hasAttachments
-
-  const handleSend = useCallback(() => {
-    onSend?.(store.getText(), store.getAttachments())
-  }, [onSend, store])
-
-  if (isStreaming && !readOnly) {
-    return (
-      <Button
-        variant="ghost"
-        className={cn(
-          'quickforge-stop-button h-8 w-8',
-          isWaiting && 'quickforge-stop-button--waiting',
-        )}
-        size="icon"
-        title="Stop"
-        aria-label="Stop"
-        onPointerDownCapture={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          event.nativeEvent.stopImmediatePropagation()
-          onBeforeAbort?.()
-          onAbort?.()
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return
-          event.preventDefault()
-          event.stopPropagation()
-          onBeforeAbort?.()
-          onAbort?.()
-        }}
-      >
-        {/* Same solid square the panel decoration used to graft in.
-            Rendering it here keeps the icon React-owned so the
-            isStreaming flip never swaps foreign DOM under React. */}
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-4">
-          <rect x="6" y="6" width="12" height="12" rx="2" />
-        </svg>
-      </Button>
-    )
-  }
-
-  return (
-    <Button
-      variant="ghost"
-      className="quickforge-send-button h-8 w-8"
-      size="icon"
-      title={t('composerSend')}
-      disabled={readOnly || !canSend || processingFiles}
-      onClick={handleSend}
-    >
-      {/* Upward arrow (was lucide Send rotated -45deg + a decorator
-          graft). React-owned so the streaming flip stays safe; the
-          panel decoration only toggles state classes on the button. */}
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2.4}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        className="size-4"
-      >
-        <path d="M12 19V5" />
-        <path d="m5 12 7-7 7 7" />
-      </svg>
-    </Button>
-  )
-})
-
 export function MessageEditor({
   store,
   isStreaming = false,
@@ -430,10 +232,6 @@ export function MessageEditor({
   const [isDragging, setIsDragging] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-
-  const thinkingLabel = currentModel?.reasoning === true && thinkingLevel
-    ? thinkingLevelLabel(toThinkingLevel(thinkingLevel))
-    : null
 
   useEffect(() => {
     textareaRef.current?.focus()
@@ -557,6 +355,15 @@ export function MessageEditor({
     await addFiles(Array.from(event.dataTransfer?.files ?? []))
   }
 
+  const handleAttachClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleModelSelectClick = () => {
+    textareaRef.current?.focus()
+    requestAnimationFrame(() => onModelSelect?.())
+  }
+
   return (
     <div
       className="qf-message-editor"
@@ -602,77 +409,25 @@ export function MessageEditor({
           onChange={handleFilesSelected}
         />
 
-        <div className="flex items-center justify-between px-2 pb-2">
-          <div className="flex items-center gap-2">
-            {leadingControls}
-            {processingFiles ? (
-              <div className="flex h-8 w-8 items-center justify-center">
-                <Loader2 className="size-4 animate-spin text-muted-foreground" />
-              </div>
-            ) : showAttachmentButton ? (
-              <Button
-                variant="ghost"
-                className="h-8 w-8"
-                size="icon"
-                title={t('composerAttachFiles')}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Paperclip className="size-4" />
-              </Button>
-            ) : null}
-            {/*
-              思考等级不再单独渲染原生 select：它已并入模型选择弹层底部的滑杆
-              （custom-model-selector.ts + lib/thinking-slider.ts）。保留
-              `showThinkingSelector` / `onThinkingChange` 两个 prop 是为了不影响
-              接线契约，但这里不再产出可见控件。
-            */}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {showModelSelector && currentModel ? (
-              <Button
-                variant="ghost"
-                className="quickforge-model-trigger h-8 truncate text-xs"
-                aria-haspopup="menu"
-                size="sm"
-                disabled={composerControlsDisabled}
-                onClick={() => {
-                  textareaRef.current?.focus()
-                  requestAnimationFrame(() => onModelSelect?.())
-                }}
-              >
-                <Sparkles className="size-4" />
-                {/*
-                  思考等级只是只读展示：修改入口在弹层底部的滑杆里。
-                  它必须是 `.ml-1` 这个 span 的子节点而不是兄弟 —— 紧凑态
-                  与移动端只把 `.quickforge-model-trigger > span.ml-1`
-                  sr-only 化（2rem 图标按钮），兄弟节点会在那个形态下继续
-                  显示并撑破按钮。
-                */}
-                <span className="ml-1">
-                  {currentModel.id}
-                  {thinkingLabel ? (
-                    <span className="quickforge-model-trigger-thinking"> · {thinkingLabel}</span>
-                  ) : null}
-                </span>
-              </Button>
-            ) : null}
-            {/* The QuickForge thinking selector sits after the model trigger in
-                the right-hand row, where the decoration inserted it
-                (`modelButton.insertAdjacentElement('afterend', …)`). */}
-            {trailingControls}
-            <ComposerActionButton
-              store={store}
-              isStreaming={isStreaming}
-              isWaiting={isWaiting}
-              processingFiles={processingFiles}
-              readOnly={composerReadOnly}
-              onSend={onSend}
-              onAbort={onAbort}
-              onBeforeAbort={onBeforeAbort}
-            />
-          </div>
-        </div>
+        <MessageEditorToolbar
+          store={store}
+          isStreaming={isStreaming}
+          isWaiting={isWaiting}
+          processingFiles={processingFiles}
+          showAttachmentButton={showAttachmentButton}
+          showModelSelector={showModelSelector}
+          currentModel={currentModel}
+          thinkingLevel={thinkingLevel}
+          leadingControls={leadingControls}
+          trailingControls={trailingControls}
+          composerControlsDisabled={composerControlsDisabled}
+          composerReadOnly={composerReadOnly}
+          onAttachClick={handleAttachClick}
+          onModelSelectClick={handleModelSelectClick}
+          onSend={onSend}
+          onAbort={onAbort}
+          onBeforeAbort={onBeforeAbort}
+        />
       </div>
     </div>
   )

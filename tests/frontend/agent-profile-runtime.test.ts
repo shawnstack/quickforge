@@ -10,14 +10,19 @@ import {
 
 describe('agent profile max runtime conversion', () => {
   it('keeps the UI input minimum aligned with the one-second runtime limit', async () => {
-    const source = await readFile(new URL('../../src/components/agent-profiles/AgentProfilesPage.tsx', import.meta.url), 'utf8')
+    const source = await readFile(new URL('../../src/components/agent-profiles/AgentProfileCapabilitiesSection.tsx', import.meta.url), 'utf8')
 
     expect(source).toContain('min={MIN_RUNTIME_MINUTES}')
     expect(source).toContain("{t('maxRuntimeMinutesHelp')}")
   })
 
   it('declares capability checkboxes, defaults them off, and saves their payload', async () => {
-    const source = await readFile(new URL('../../src/components/agent-profiles/AgentProfilesPage.tsx', import.meta.url), 'utf8')
+    const sources = await Promise.all([
+      readFile(new URL('../../src/components/agent-profiles/AgentProfilesPage.tsx', import.meta.url), 'utf8'),
+      readFile(new URL('../../src/components/agent-profiles/AgentProfileCapabilitiesSection.tsx', import.meta.url), 'utf8'),
+      readFile(new URL('../../src/components/agent-profiles/agent-profile-helpers.ts', import.meta.url), 'utf8'),
+    ])
+    const source = sources.join('\n')
     expect(source).toContain("allowMcpTools: false")
     expect(source).toContain("allowAgentSkills: false")
     expect(source).toContain("checked={agentForm.allowMcpTools}")

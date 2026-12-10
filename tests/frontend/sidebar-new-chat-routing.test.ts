@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 
 const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
 const newChatStateSource = readFileSync(new URL('../../src/hooks/useNewChatEmptyState.ts', import.meta.url), 'utf8')
-const sidebarSource = readFileSync(new URL('../../src/components/sidebar/ChatSidebar.tsx', import.meta.url), 'utf8')
+const projectsSectionSource = readFileSync(new URL('../../src/components/sidebar/chat-sidebar/SidebarProjectsSection.tsx', import.meta.url), 'utf8')
+const conversationsSectionSource = readFileSync(new URL('../../src/components/sidebar/chat-sidebar/SidebarConversationsSection.tsx', import.meta.url), 'utf8')
 const headerNavSource = readFileSync(new URL('../../src/components/sidebar/chat-sidebar/SidebarHeaderNav.tsx', import.meta.url), 'utf8')
 const mobileSidebarSource = readFileSync(new URL('../../src/hooks/useMobileSidebar.ts', import.meta.url), 'utf8')
 const agentManagerSource = readFileSync(new URL('../../src/hooks/useAgentManager.ts', import.meta.url), 'utf8')
@@ -41,10 +42,10 @@ describe('sidebar new chat routing', () => {
   })
 
   it('routes the Tasks title action through the explicit global handler on desktop and mobile', () => {
-    const tasksToggleIndex = sidebarSource.indexOf('toggleConversationsCollapsed()')
-    const tasksHeader = sidebarSource.slice(
+    const tasksToggleIndex = conversationsSectionSource.indexOf('toggleConversationsCollapsed()')
+    const tasksHeader = conversationsSectionSource.slice(
       tasksToggleIndex,
-      sidebarSource.indexOf("aria-label={t('newChat')}", tasksToggleIndex) + 80,
+      conversationsSectionSource.indexOf("aria-label={t('newChat')}", tasksToggleIndex) + 80,
     )
 
     expect(tasksHeader).toMatch(/onClick=\{\(event\) => \{\s*event\.stopPropagation\(\)\s*onStartNewGlobalChat\(\)\s*\}\}/)
@@ -67,16 +68,16 @@ describe('sidebar new chat routing', () => {
   })
 
   it('keeps project-row new chat bound to the clicked project item', () => {
-    expect(sidebarSource).toMatch(/onClick=\{\(event\) => \{\s*event\.stopPropagation\(\)\s*onStartNewProjectChat\(item\)\s*\}\}/)
+    expect(projectsSectionSource).toMatch(/onClick=\{\(event\) => \{\s*event\.stopPropagation\(\)\s*onStartNewProjectChat\(item\)\s*\}\}/)
     expect(appSource).toContain('onStartNewProjectChat={startNewProjectChatWithInspectorReset}')
     expect(appSource).toContain('onStartNewProjectChat={startNewProjectChatFromSidebar}')
   })
 
   it('does not derive the Tasks icon target from the active or current task project', () => {
     const explicitGlobalHandler = callbackSource('startNewExplicitGlobalSession')
-    const tasksHeader = sidebarSource.slice(
-      sidebarSource.indexOf('toggleConversationsCollapsed()'),
-      sidebarSource.indexOf("aria-label={t('newChat')}") + 80,
+    const tasksHeader = conversationsSectionSource.slice(
+      conversationsSectionSource.indexOf('toggleConversationsCollapsed()'),
+      conversationsSectionSource.indexOf("aria-label={t('newChat')}") + 80,
     )
 
     expect(explicitGlobalHandler).not.toContain('activeProject')

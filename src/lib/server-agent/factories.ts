@@ -103,26 +103,28 @@ export async function restoreSession<TAgent extends { messageOffset: number }>(
   return { agent, snapshot }
 }
 
+export interface CreateServerAgentConfig {
+  scope?: 'global' | 'project'
+  projectId?: string
+  source?: 'acp'
+  accessMode?: AgentAccessMode
+  yoloMode?: boolean
+  model?: Model<Api>
+  thinkingLevel?: ThinkingLevel
+  messages?: AgentMessage[]
+  title?: string
+  contextCompaction?: ServerAgentContextCompaction | null
+  contextUsage?: ServerAgentContextUsage | null
+  baseUrl?: string
+}
+
 /**
  * 新建会话：`POST /api/agents/:id` + 首拉 `/state`（原 `ServerAgent.create`，
  * 逐字迁出）。
  */
 export async function createSession<TAgent extends { messageOffset: number }>(
   sessionId: string,
-  config: {
-    scope?: 'global' | 'project'
-    projectId?: string
-    source?: 'acp'
-    accessMode?: AgentAccessMode
-    yoloMode?: boolean
-    model?: Model<Api>
-    thinkingLevel?: ThinkingLevel
-    messages?: AgentMessage[]
-    title?: string
-    contextCompaction?: ServerAgentContextCompaction | null
-    contextUsage?: ServerAgentContextUsage | null
-    baseUrl?: string
-  } = {},
+  config: CreateServerAgentConfig = {},
   hooks: AgentFactoryHooks<TAgent>,
 ): Promise<TAgent> {
   const baseUrl = config.baseUrl ?? ''

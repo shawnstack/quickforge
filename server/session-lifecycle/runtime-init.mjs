@@ -1,0 +1,306 @@
+import { EventEmitter } from 'node:events'
+import { agentProfileSnapshot } from '../agent-profiles.mjs'
+import { modelBindingFromModel, resolveImplicitModelPreference, resolveModelBinding } from '../model-catalog.mjs'
+import {
+  modelReferenceSnapshot,
+  resolveAgentProfileModel,
+  resolveAgentProfileThinkingLevel,
+} from '../agent-profile-schema.mjs'
+import { projectContextFromId, defaultGlobalWorkspaceContext, readProjectConfig } from '../project-config.mjs'
+import { readStore } from '../storage.mjs'
+import { getGlobalMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
+import { getWorkingMemoryRevision, isWorkingMemoryEnabled } from '../working-memory.mjs'
+import { buildSystemPrompt } from '../session-utils.mjs'
+import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
+import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
+import { sessionSkillsContext } from '../tool-wiring.mjs'
+
+export function agentProfileSystemPrompt(agentProfile) {
+  return agentProfile?.systemPrompt
+    ? `\n\n<agent_profile_instructions>\nAgent Profile: ${agentProfile.label || agentProfile.name}\n${agentProfile.systemPrompt}\n</agent_profile_instructions>`
+    : ''
+}
+
+export async function resolvedSessionSystemPrompt(projectId, agentProfile) {
+  return `${await buildSystemPrompt(projectId)}${agentProfileSystemPrompt(agentProfile)}`
+}
+
+function skillsSelectionForSession(config, projectId) {
+  const project = projectId ? config.projects.find((item) => item.id === projectId) : null
+  return {
+    globalSkillNames: Array.isArray(config.globalSkills) ? config.globalSkills : [],
+    projectSkillNames: Array.isArray(project?.skills) ? project.skills : [],
+  }
+}
+
+function sameSkillSelection(a, b) {
+  const sorted = (names) => (Array.isArray(names) ? [...names].sort() : [])
+  const sameList = (left, right) => {
+    const a2 = sorted(left)
+    const b2 = sorted(right)
+    return a2.length === b2.length && a2.every((name, index) => name === b2[index])
+  }
+  return sameList(a?.globalSkillNames, b?.globalSkillNames)
+    && sameList(a?.projectSkillNames, b?.projectSkillNames)
+}
+
+/**
+ * Re-resolve the session's model binding against the live catalog before a turn executes.
+ */
+export async function refreshSessionModelBinding(session) {
+  if (!session?.model || (!session.modelRef && session.resolvePersistedModel !== true)) return session
+  const binding = await resolveModelBinding(
+    session.modelRef ? { modelRef: session.modelRef } : { model: session.model },
+    {
+      context: session.modelAccessContext || {},
+      currentModel: session.model,
+      allowCurrentHidden: true,
+      forExecution: true,
+      legacySnapshot: session.model,
+    },
+  )
+  session.model = binding.model
+  session.modelRef = binding.modelRef
+  session.resolvePersistedModel = true
+  session.agent.state.model = binding.model
+  return session
+}
+
+/**
+ * Reconcile model, memory, and skill snapshots against current config at a turn boundary.
+ * Returns true when prompt/tools changed and the caller must rebuild session tools.
+ */
+export async function reconcileSessionRuntimeConfig(session) {
+  await refreshSessionModelBinding(session)
+
+  const memoryEnabled = await isGlobalMemoryEnabled()
+  const memoryRevision = memoryEnabled ? await getGlobalMemoryRevision() : null
+  const workingMemoryEnabled = await isWorkingMemoryEnabled()
+  const workingMemoryRevision = workingMemoryEnabled ? await getWorkingMemoryRevision() : null
+  const skillsSelection = skillsSelectionForSession(await readProjectConfig(), session.projectId)
+
+  const memoryChanged = session.memoryEnabled !== memoryEnabled || session.memoryRevision !== memoryRevision
+  const workingMemoryChanged = session.workingMemoryEnabled !== workingMemoryEnabled || session.workingMemoryRevision !== workingMemoryRevision
+  const skillsChanged = !sameSkillSelection(sessionSkillsContext(session), skillsSelection)
+  if (!memoryChanged && !workingMemoryChanged && !skillsChanged) return false
+
+  session.memoryEnabled = memoryEnabled
+  session.memoryRevision = memoryRevision
+  session.workingMemoryEnabled = workingMemoryEnabled
+  session.workingMemoryRevision = workingMemoryRevision
+  session.globalSkillNames = skillsSelection.globalSkillNames
+  session.projectSkillNames = skillsSelection.projectSkillNames
+
+  if (session.managedSystemPrompt !== false) {
+    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(session.projectId, session.agentProfile)
+  }
+  return true
+}
+
+/**
+ * Resolve project, skills, prompt, model, thinking level, goal, and memory snapshots for a new agent session.
+ */
+export async function resolveSessionCreationContext({
+  sessionId,
+  projectId,
+  systemPrompt,
+  model,
+  modelRef,
+  modelAccessContext,
+  thinkingLevel,
+  agentProfile,
+  restoredGoal,
+}) {
+  const initialGoal = restoredGoal?.phase
+    ? goalViewV2(normalizeGoalV2(restoredGoal, { sessionId }), { activation: 'disarmed', runtime: 'idle' })
+    : goalAfterRestore(normalizeGoalState(restoredGoal, { sessionId }), Date.now())
+
+  let projectContext = null
+  if (projectId) {
+    try {
+      projectContext = await projectContextFromId(projectId)
+    } catch {
+      projectContext = null
+    }
+  }
+  projectContext ??= defaultGlobalWorkspaceContext()
+
+  const projectConfig = await readProjectConfig()
+  const configuredProject = projectId
+    ? projectConfig.projects.find((project) => project.id === projectId)
+    : null
+  const skillsContext = {
+    globalSkillNames: projectConfig.globalSkills,
+    projectSkillNames: configuredProject?.skills,
+  }
+  const profileSystemPrompt = agentProfileSystemPrompt(agentProfile)
+  const resolvedSystemPrompt = systemPrompt ?? `${await buildSystemPrompt(projectId)}${profileSystemPrompt}`
+
+  let resolvedAgentProfile = agentProfile
+  let resolvedModel = model
+  let resolvedModelRef = modelRef
+  if (!resolvedModel) {
+    try {
+      const settings = await readStore('settings')
+      const raw = settings?.['active-model']
+      resolvedModel = await resolveImplicitModelPreference(raw, modelAccessContext || {})
+    } catch {
+      resolvedModel = model
+    }
+  }
+  if (agentProfile?.model?.mode === 'fixed') {
+    const profileBinding = await resolveAgentProfileModel(agentProfile, resolvedModel, readStore, modelAccessContext || {})
+    resolvedModel = profileBinding.model
+    resolvedModelRef = profileBinding.modelRef || null
+    resolvedAgentProfile = {
+      ...agentProfile,
+      model: modelReferenceSnapshot(agentProfile.model),
+    }
+  }
+  if (resolvedAgentProfile && !resolvedModel) throw new Error('No active model is configured for the agent session.')
+  const resolvedBinding = resolvedModel
+    ? (resolvedModelRef
+        ? { model: resolvedModel, modelRef: resolvedModelRef }
+        : model
+          ? { model: resolvedModel, modelRef: null }
+          : await modelBindingFromModel(resolvedModel))
+    : { model: resolvedModel, modelRef: null }
+  resolvedModel = resolvedBinding.model
+  const resolvedThinkingLevel = agentProfile
+    ? resolveAgentProfileThinkingLevel(agentProfile, thinkingLevel, resolvedModel)
+    : thinkingLevel
+
+  const initialMemoryEnabled = await isGlobalMemoryEnabled()
+  const initialMemoryRevision = initialMemoryEnabled ? await getGlobalMemoryRevision() : null
+  const initialWorkingMemoryEnabled = await isWorkingMemoryEnabled()
+  const initialWorkingMemoryRevision = initialWorkingMemoryEnabled ? await getWorkingMemoryRevision() : null
+
+  return {
+    initialGoal,
+    projectContext,
+    skillsContext,
+    resolvedSystemPrompt,
+    resolvedAgentProfile,
+    resolvedModel,
+    resolvedBinding,
+    resolvedThinkingLevel,
+    initialMemoryEnabled,
+    initialMemoryRevision,
+    initialWorkingMemoryEnabled,
+    initialWorkingMemoryRevision,
+  }
+}
+
+/**
+ * Construct the initial in-memory session record attached to an Agent instance.
+ */
+export function createSessionRecord({
+  sessionId,
+  agent,
+  projectContext,
+  projectId,
+  source,
+  accessMode,
+  resolvedYoloMode,
+  resolvedModel,
+  resolvedBinding,
+  modelAccessContext,
+  resolvePersistedModel,
+  resolvedThinkingLevel,
+  scope,
+  title,
+  titleSource,
+  createdAt,
+  lastModified,
+  skillsContext,
+  messages,
+  getApiKey,
+  contextCompaction,
+  resolvedAgentProfile,
+  idleRetention,
+  stateVersion,
+  config,
+  initialMemoryEnabled,
+  initialMemoryRevision,
+  initialWorkingMemoryEnabled,
+  initialWorkingMemoryRevision,
+  systemPrompt,
+  initialGoal,
+  resolvedGoalEngine,
+}) {
+  const eventBus = new EventEmitter()
+  eventBus.setMaxListeners(100)
+
+  return {
+    sessionId,
+    agent,
+    projectContext,
+    projectId,
+    source: typeof source === 'string' && source.trim() ? source.trim() : null,
+    accessMode,
+    yoloMode: resolvedYoloMode,
+    model: resolvedModel,
+    modelRef: resolvedBinding.modelRef,
+    modelAccessContext: modelAccessContext || null,
+    resolvePersistedModel: resolvePersistedModel === true || Boolean(resolvedBinding.modelRef),
+    thinkingLevel: resolvedThinkingLevel,
+    scope,
+    title,
+    titleSource,
+    createdAt,
+    lastModified,
+    globalSkillNames: skillsContext.globalSkillNames,
+    projectSkillNames: skillsContext.projectSkillNames,
+    status: 'idle',
+    startedAt: null,
+    finishedAt: null,
+    activeCommandName: null,
+    activeCommandPermissions: null,
+    activeCommandPrompt: null,
+    activeCapabilityPrompt: null,
+    activeTransientContextPrompt: null,
+    eventBus,
+    idleTimer: null,
+    persistTimer: null,
+    titleGenerationId: 0,
+    titleGenerationPromise: null,
+    titleGenerationPromiseId: null,
+    sessionCreatedEmitted: messages.length > 0,
+    toolTimings: new Map(),
+    runtimeToolExecutions: new Map(),
+    getApiKey,
+    contextCompaction,
+    agentProfile: resolvedAgentProfile ? agentProfileSnapshot(resolvedAgentProfile) : null,
+    idleRetention,
+    lastTransformedContextMessages: null,
+    autoCompacting: false,
+    compactionNotice: null,
+    stateVersion: Number.isFinite(stateVersion) ? Math.max(0, stateVersion) : 0,
+    persistedStateVersion: Number.isFinite(config.persistedStateVersion) ? Math.max(0, config.persistedStateVersion) : null,
+    persistedStorageRevision: Number.isFinite(config.persistedStorageRevision) ? Math.max(0, config.persistedStorageRevision) : null,
+    persistedStateJson: typeof config.persistedStateJson === 'string' ? config.persistedStateJson : null,
+    persistedMessageStorage: config.persistedMessageStorage === 'split' ? 'split' : null,
+    persistedMessageCount: Number.isInteger(config.persistedMessageCount) && config.persistedMessageCount >= 0 ? config.persistedMessageCount : null,
+    deliveredMessageCount: Number.isInteger(config.persistedMessageCount) && config.persistedMessageCount >= 0 ? config.persistedMessageCount : 0,
+    persistedTailDigest: typeof config.persistedTailDigest === 'string' ? config.persistedTailDigest : null,
+    persistConflictCount: 0,
+    persistDegraded: null,
+    memoryEnabled: initialMemoryEnabled,
+    memoryRevision: initialMemoryRevision,
+    workingMemoryEnabled: initialWorkingMemoryEnabled,
+    workingMemoryRevision: initialWorkingMemoryRevision,
+    managedSystemPrompt: systemPrompt == null,
+    goal: initialGoal,
+    goalEngine: resolvedGoalEngine,
+    goalEvents: Array.isArray(config.goalEvents) ? config.goalEvents : null,
+    goalRun: null,
+    goalStats: null,
+    goalContinuationPending: false,
+    goalRunSettling: false,
+    goalAbortGeneration: 0,
+    goalTrustedToolCalls: new Map(),
+    sseConnected: false,
+    abortPending: false,
+    abortEndEmitted: false,
+  }
+}

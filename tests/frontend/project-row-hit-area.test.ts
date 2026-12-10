@@ -1,17 +1,18 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { sidebarModule } from './helpers/sidebar-module'
 
-const sidebarSource = readFileSync(new URL('../../src/components/sidebar/ChatSidebar.tsx', import.meta.url), 'utf8')
+const projectsSectionSource = sidebarModule.projectsSection
+const dndSource = sidebarModule.useSidebarDragAndDrop
 
 /**
- * The sortable project row is the only element in ChatSidebar carrying
+ * The sortable project row is the only element in SidebarProjectsSection carrying
  * `style={{ touchAction: 'none' }}`, so it is a stable anchor for slicing the
  * row markup from the style attribute through the end of the action overlay.
  */
 function projectRowSource(): string {
-  const rowStart = sidebarSource.indexOf("style={{ touchAction: 'none' }}")
-  const overlayStart = sidebarSource.indexOf('projectActionOverlayClass', rowStart)
-  return sidebarSource.slice(rowStart, sidebarSource.indexOf('</div>', overlayStart))
+  const rowStart = projectsSectionSource.indexOf("style={{ touchAction: 'none' }}")
+  const overlayStart = projectsSectionSource.indexOf('projectActionOverlayClass', rowStart)
+  return projectsSectionSource.slice(rowStart, projectsSectionSource.indexOf('</div>', overlayStart))
 }
 
 describe('ChatSidebar project row hit area', () => {
@@ -28,7 +29,7 @@ describe('ChatSidebar project row hit area', () => {
     expect(rowDivSource).toContain('if (suppressProjectRowClickRef.current) {')
     expect(rowDivSource).toContain('suppressProjectRowClickRef.current = false')
     expect(rowDivSource).toContain('toggleProjectExpanded(item.id)')
-    expect(sidebarSource).toContain('const suppressProjectRowClickRef = useRef(false)')
+    expect(dndSource).toContain('const suppressProjectRowClickRef = useRef(false)')
   })
 
   it('keeps the inner icon and title buttons click-free so taps bubble to the row', () => {
@@ -74,14 +75,14 @@ describe('ChatSidebar project row hit area', () => {
   })
 
   it('arms the click suppression whenever a project drag finishes or is cancelled', () => {
-    const finishDragSource = sidebarSource.match(/const finishProjectDrag = useCallback\(\(\) => \{[\s\S]*?\}, \[\]\)/)?.[0]
+    const finishDragSource = dndSource.match(/const finishProjectDrag = useCallback\(\(\) => \{[\s\S]*?\}, \[\]\)/)?.[0]
 
     expect(finishDragSource).toContain('suppressProjectRowClickRef.current = true')
     expect(finishDragSource).toContain('setIsProjectDragging(false)')
   })
 
   it('arms the suppression at drag start so Escape-cancel cannot leave a stale flag', () => {
-    const dragStartSource = sidebarSource.match(/const handleDragStart = useCallback\(\(\) => \{[\s\S]*?\}, \[\]\)/)?.[0]
+    const dragStartSource = dndSource.match(/const handleDragStart = useCallback\(\(\) => \{[\s\S]*?\}, \[[^\]]*\]\)/)?.[0]
 
     expect(dragStartSource).toContain('suppressProjectRowClickRef.current = true')
     expect(dragStartSource).toContain('setIsProjectDragging(true)')

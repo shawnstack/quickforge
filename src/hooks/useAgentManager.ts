@@ -1,85 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentState, AgentMessage } from '@earendil-works/pi-agent-core'
+import type { AgentState } from '@earendil-works/pi-agent-core'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { logger } from '@/lib/logger'
-import { ServerAgent, type ServerAgentContextCompaction } from '@/lib/server-agent'
+import { ServerAgent } from '@/lib/server-agent'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
-import {
-  loadActiveThinkingLevel,
-  normalizeModelForProvider,
-  resolveConfiguredModel,
-  resolveNewSessionModel,
-  resolveNewSessionThinkingLevel,
-} from '@/lib/pi-chat'
-import {
-  generateTitle,
-  titleNeedsGeneration,
-} from '@/lib/message-utils'
-import type {
-  AgentAccessMode,
-  BackgroundTask,
-  BackgroundTaskStatus,
-  ChatScope,
-  ProjectInfo,
-  QuickForgeSessionMetadata,
-} from '@/lib/types'
+import type { BackgroundTask, ChatScope } from '@/lib/types'
 import { agentAccessModeToYoloMode, normalizeAgentAccessMode } from '@/lib/types'
 import { randomId } from '@/lib/random-id'
 import { useAgentSessionStore } from '@/stores/agent-session-store'
-import { disposeAgentTask, selectAgentTaskEvictions, touchAgentTask } from '@/lib/agent-task-retention'
 import { shouldSkipSessionReload } from '@/lib/session-reload-guard'
 import { drainStoredMessageQueue, pauseStoredMessageQueue } from '@/lib/message-queue-drainer'
-import { showAlert } from '@/components/ui/confirm-dialog'
-import { t } from '@/lib/i18n'
+import type {
+  AgentManager,
+  AgentManagerDeps,
+  CreateAgentInitialState,
+  CreateAgentInternalOptions,
+  LoadSessionHints,
+  StartDeferredSessionOptions,
+} from './agent-manager/types'
+import {
+  loadOrRestoreServerAgent,
+  resolveRestoredSessionProject,
+  resolveSessionModelAndThinking,
+  syncSessionUrl,
+} from './agent-manager/session-loader'
+import {
+  deriveCreatedTaskStatus,
+  deriveRestoredTaskStatus,
+  subscribeServerAgentTask,
+} from './agent-manager/task-subscription'
+import { useTaskLifecycle } from './agent-manager/useTaskLifecycle'
 
-interface AgentManagerDeps {
-  storageRef: React.MutableRefObject<Awaited<ReturnType<typeof import('@/lib/pi-chat').initializePiStorage>> | null>
-  activeModelRef: React.MutableRefObject<Model<Api>>
-  agentAccessModeRef: React.MutableRefObject<AgentAccessMode>
-  activeProjectRef: React.MutableRefObject<ProjectInfo | undefined>
-  defaultWorkspaceRef: React.MutableRefObject<ProjectInfo | undefined>
-  setAgentAccessMode: React.Dispatch<React.SetStateAction<AgentAccessMode>>
-  switchActiveProject: (projectId: string) => Promise<ProjectInfo>
-  sessions: QuickForgeSessionMetadata[]
-  refreshSessions: (opts?: { broadcast?: boolean }) => Promise<void>
-  updateSessionTitle: (sessionId: string, title: string) => void
-  onTaskComplete?: (sessionId: string, title: string, status: BackgroundTaskStatus) => void
-}
+export type { AgentManager } from './agent-manager/types'
 
-export interface AgentManager {
-  agentRef: React.MutableRefObject<ServerAgent | DeferredSessionAgent | null>
-  taskMapRef: React.MutableRefObject<Map<string, BackgroundTask>>
-  currentSessionIdRef: React.MutableRefObject<string | undefined>
-  currentRuntimeScopeIdRef: React.MutableRefObject<string>
-  currentChatScopeRef: React.MutableRefObject<ChatScope>
-
-  agent: ServerAgent | DeferredSessionAgent | null
-  currentSessionId: string | undefined
-  currentRuntimeScopeId: string
-  currentTitle: string
-  chatScope: ChatScope
-  currentToolProject: ProjectInfo | undefined
-  taskStatuses: Record<string, BackgroundTaskStatus>
-  chatPanelRevision: number
-  loadingSessionId: string | undefined
-
-  createAgent: (
-    initialState?: Partial<AgentState> & { contextCompaction?: ServerAgentContextCompaction | null },
-    sessionId?: string,
-    options?: { scope?: ChatScope; project?: ProjectInfo; attachToView?: boolean; shouldAttachToView?: () => boolean; createdAt?: string; title?: string; accessMode?: AgentAccessMode; yoloMode?: boolean; refreshSessions?: boolean },
-  ) => Promise<ServerAgent>
-  startDeferredSession: (options: { scope: ChatScope; project?: ProjectInfo; shouldAttachToView?: () => boolean }) => Promise<DeferredSessionAgent>
-  loadSession: (
-    sessionId: string,
-    hints?: { title?: string; createdAt?: string; scope?: ChatScope; projectId?: string; source?: 'acp' },
-  ) => Promise<boolean>
-  syncSessionUI: (task: BackgroundTask) => Promise<void>
-  updateCurrentAgentModel: (model: Model<Api>) => void
-  setCurrentTitleRef: (title: string) => void
-
-  setChatPanelRevision: React.Dispatch<React.SetStateAction<number>>
-}
-
+/** Manages agent creation, deferred sessions, session restoration, and background task lifecycles. */
 export function useAgentManager(deps: AgentManagerDeps): AgentManager {
   const {
     storageRef,
@@ -135,75 +89,34 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     setLoadingSessionId,
   } = useAgentSessionStore.getState()
 
-  const removeTaskStatuses = useCallback((sessionIds: string[]) => {
-    if (sessionIds.length === 0) return
-    setTaskStatuses((current) => {
-      const next = { ...current }
-      let changed = false
-      for (const sessionId of sessionIds) {
-        if (!Object.prototype.hasOwnProperty.call(next, sessionId)) continue
-        delete next[sessionId]
-        changed = true
-      }
-      return changed ? next : current
-    })
-  }, [setTaskStatuses])
-
-  const pruneIdleTasks = useCallback((currentSessionId?: string) => {
-    const sessionIds = selectAgentTaskEvictions(taskMapRef.current.values(), currentSessionId)
-    for (const sessionId of sessionIds) disposeAgentTask(taskMapRef.current, sessionId)
-    removeTaskStatuses(sessionIds)
-  }, [removeTaskStatuses])
-
-  const disposeDetachedAgent = useCallback((currentAgent: ServerAgent | DeferredSessionAgent | null, nextAgent?: ServerAgent | DeferredSessionAgent | null) => {
-    if (!currentAgent || currentAgent === nextAgent) return
-    const isTrackedTaskAgent = [...taskMapRef.current.values()].some((task) => task.agent === currentAgent)
-    if (!isTrackedTaskAgent) currentAgent.dispose()
-  }, [taskMapRef])
-
-  const syncSessionUI = useCallback(
-    async (task: BackgroundTask) => {
-      if (currentSessionIdRef.current === task.sessionId) {
-        const messages = task.agent.state.messages
-        let title = task.title
-        if (titleNeedsGeneration(title)) {
-          title = generateTitle(messages)
-        }
-        currentCreatedAtRef.current = task.createdAt ?? new Date().toISOString()
-        currentTitleRef.current = title
-        setCurrentTitle(title)
-      }
-      await refreshSessions({ broadcast: true })
-    },
-    [refreshSessions, setCurrentTitle],
-  )
-
-  const attachTaskToView = useCallback((task: BackgroundTask, runtimeScopeId = task.sessionId) => {
-    disposeDetachedAgent(agentRef.current, task.agent)
-    touchAgentTask(task)
-    currentChatScopeRef.current = task.scope
-    currentSessionIdRef.current = task.sessionId
-    currentRuntimeScopeIdRef.current = runtimeScopeId
-    currentCreatedAtRef.current = task.createdAt
-    currentTitleRef.current = task.title
-    setChatScope(task.scope)
-    setCurrentSessionId(task.sessionId)
-    setCurrentRuntimeScopeId(runtimeScopeId)
-    setCurrentTitle(task.title)
-    setCurrentToolProject(task.project)
-    agentRef.current = task.agent
-    setAgent(task.agent)
-
-    const url = new URL(window.location.href)
-    url.searchParams.set('session', task.sessionId)
-    window.history.replaceState({}, '', url)
-  }, [disposeDetachedAgent, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject])
+  const {
+    pruneIdleTasks,
+    disposeDetachedAgent,
+    syncSessionUI,
+    attachTaskToView,
+  } = useTaskLifecycle({
+    agentRef,
+    taskMapRef,
+    currentChatScopeRef,
+    currentSessionIdRef,
+    currentRuntimeScopeIdRef,
+    currentTitleRef,
+    currentCreatedAtRef,
+    refreshSessions,
+    setAgent,
+    setChatScope,
+    setCurrentSessionId,
+    setCurrentRuntimeScopeId,
+    setCurrentTitle,
+    setCurrentToolProject,
+    setTaskStatuses,
+  })
 
   const createAgent = useCallback(
     async (
-      initialState?: Partial<AgentState> & { contextCompaction?: ServerAgentContextCompaction | null },
+      initialState?: CreateAgentInitialState,
       sessionId: string = randomId(),
-      options?: { scope?: ChatScope; project?: ProjectInfo; attachToView?: boolean; shouldAttachToView?: () => boolean; createdAt?: string; title?: string; source?: 'acp'; accessMode?: AgentAccessMode; yoloMode?: boolean; refreshSessions?: boolean; handoffMessages?: AgentMessage[] },
+      options?: CreateAgentInternalOptions,
     ) => {
       const previousAgent = agentRef.current
       const existingTask = taskMapRef.current.get(sessionId)
@@ -231,20 +144,13 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         ...restInitialState
       } = initialState ?? {}
       void _requestedTools
-      const storage = storageRef.current
-      const requestedOrDefaultModel = requestedModel ?? activeModelRef.current
-      const preservesBoundModel = requestedModel !== undefined && Boolean(restInitialState.messages?.length)
-      const resolvedModel = preservesBoundModel
-        ? storage
-          ? await resolveConfiguredModel(storage, requestedOrDefaultModel as Model<Api>)
-          : normalizeModelForProvider(requestedOrDefaultModel as Model<Api>)
-        : await resolveNewSessionModel(
-            storage,
-            requestedOrDefaultModel as Model<Api>,
-          )
-      const savedThinkingLevel = storage ? await loadActiveThinkingLevel(storage) : null
-      const resolvedThinkingLevel = requestedThinkingLevel
-        ?? resolveNewSessionThinkingLevel(resolvedModel, savedThinkingLevel)
+      const { model: resolvedModel, thinkingLevel: resolvedThinkingLevel } = await resolveSessionModelAndThinking({
+        storage: storageRef.current,
+        requestedModel: requestedModel as Model<Api> | undefined,
+        requestedThinkingLevel,
+        fallbackModel: activeModelRef.current,
+        preservesBoundModel: requestedModel !== undefined && Boolean(restInitialState.messages?.length),
+      })
       activeModelRef.current = resolvedModel
       const resolvedAccessMode = normalizeAgentAccessMode(options?.accessMode, options?.yoloMode ?? agentAccessModeRef.current)
       agentAccessModeRef.current = resolvedAccessMode
@@ -271,12 +177,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         nextAgent.state.messages = [...nextAgent.state.messages, ...options.handoffMessages]
       }
 
-      const initialStatus: BackgroundTaskStatus = nextAgent.state.isStreaming
-        ? 'running'
-        : nextAgent.state.errorMessage
-          ? 'error'
-          : 'idle'
-
       const task: BackgroundTask = {
         sessionId: nextAgent.sessionId,
         agent: nextAgent,
@@ -284,79 +184,28 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         project,
         title: options?.title ?? 'New chat',
         createdAt: options?.createdAt ?? startedAt,
-        status: initialStatus,
+        status: deriveCreatedTaskStatus(nextAgent),
         startedAt,
         lastAccessedAt: Date.now(),
         unsubscribe: () => undefined,
       }
 
-      task.unsubscribe = nextAgent.subscribe((event) => {
-        if (event.type === 'agent_start') {
-          task.status = 'running'
-          task.startedAt = task.startedAt ?? new Date().toISOString()
-          task.finishedAt = undefined
-          setTaskStatuses((current) => ({ ...current, [task.sessionId]: task.status }))
-        }
-
-        if (event.type === 'message_end') {
-          nextAgent.state.messages = [...nextAgent.state.messages]
-        }
-
-        if (event.type === 'agent_end') {
-          const wasRunning = task.status === 'running'
-          const endEvent = event as { status?: unknown; errorMessage?: unknown }
-          task.status = endEvent.status === 'aborted'
-            ? 'aborted'
-            : endEvent.errorMessage || nextAgent.state.errorMessage
-              ? 'error'
-              : 'idle'
-          task.finishedAt = new Date().toISOString()
-          touchAgentTask(task)
-          setTaskStatuses((current) => ({ ...current, [task.sessionId]: task.status }))
-          syncSessionUI(task).catch((err) => logger.error('Failed to sync session UI:', err))
-          if (wasRunning) {
-            onTaskCompleteRef.current?.(task.sessionId, task.title, task.status)
-          }
-          pruneIdleTasks(currentSessionIdRef.current)
-        }
-
-        if ((event as { type: string }).type === 'title_updated') {
-          const titleEvent = event as unknown as { type: 'title_updated'; title: string }
-          if (titleEvent.title) task.title = titleEvent.title
-          if (task.sessionId === currentSessionIdRef.current && titleEvent.title) {
-            currentTitleRef.current = titleEvent.title
-            setCurrentTitle(titleEvent.title)
-          }
-          if (titleEvent.title) updateSessionTitle(task.sessionId, titleEvent.title)
-        }
-
-        if ((event as { type: string }).type === 'session_forked') {
-          const forkEvent = event as unknown as {
-            type: 'session_forked'
-            targetSessionId?: string
-            title?: string
-            createdAt?: string
-            scope?: ChatScope
-            projectId?: string | null
-          }
-          if (!forkEvent.targetSessionId) return
-          refreshSessions({ broadcast: true }).catch((err) => logger.error('Failed to refresh sessions:', err))
-          void loadSessionRef.current?.(forkEvent.targetSessionId, {
-            title: forkEvent.title,
-            createdAt: forkEvent.createdAt,
-            scope: forkEvent.scope,
-            projectId: forkEvent.projectId ?? undefined,
-          })
-        }
-
-        if ((event as { type: string }).type === 'state') {
-          const stateEvent = event as unknown as { type: 'state'; model?: Model<Api> | null }
-          if (stateEvent.model && agentRef.current === nextAgent) {
-            const changed = JSON.stringify(activeModelRef.current ?? null) !== JSON.stringify(stateEvent.model)
-            activeModelRef.current = stateEvent.model
-            if (changed) setChatPanelRevision((current) => current + 1)
-          }
-        }
+      task.unsubscribe = subscribeServerAgentTask({
+        task,
+        agent: nextAgent,
+        agentRef,
+        activeModelRef,
+        currentSessionIdRef,
+        currentTitleRef,
+        loadSessionRef,
+        onTaskCompleteRef,
+        setTaskStatuses,
+        setCurrentTitle,
+        setChatPanelRevision,
+        syncSessionUI,
+        pruneIdleTasks,
+        updateSessionTitle,
+        refreshSessions,
       })
 
       taskMapRef.current.set(sessionId, task)
@@ -385,16 +234,13 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     [attachTaskToView, disposeDetachedAgent, pruneIdleTasks, refreshSessions, syncSessionUI, updateSessionTitle, storageRef, activeModelRef, agentAccessModeRef, activeProjectRef, defaultWorkspaceRef, setAgentAccessMode, setChatPanelRevision, setCurrentTitle, setTaskStatuses],
   )
 
-  const startDeferredSession = useCallback(async (options: { scope: ChatScope; project?: ProjectInfo; shouldAttachToView?: () => boolean }) => {
+  const startDeferredSession = useCallback(async (options: StartDeferredSessionOptions) => {
     const requestId = ++deferredSessionRequestRef.current
-    const storage = storageRef.current
-    const requestedOrDefaultModel = activeModelRef.current
-    const resolvedModel = await resolveNewSessionModel(
-      storage,
-      requestedOrDefaultModel as Model<Api>,
-    )
-    const savedThinkingLevel = storage ? await loadActiveThinkingLevel(storage) : null
-    const resolvedThinkingLevel = resolveNewSessionThinkingLevel(resolvedModel, savedThinkingLevel)
+    const { model: resolvedModel, thinkingLevel: resolvedThinkingLevel } = await resolveSessionModelAndThinking({
+      storage: storageRef.current,
+      fallbackModel: activeModelRef.current,
+      preservesBoundModel: false,
+    })
     activeModelRef.current = resolvedModel
 
     const scope = options.scope
@@ -434,19 +280,13 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     setCurrentToolProject(project)
     agentRef.current = deferredAgent
     setAgent(deferredAgent)
-
-    const url = new URL(window.location.href)
-    url.searchParams.delete('session')
-    window.history.replaceState({}, '', url)
+    syncSessionUrl(undefined)
     pruneIdleTasks(undefined)
     return deferredAgent
   }, [activeModelRef, createAgent, defaultWorkspaceRef, disposeDetachedAgent, pruneIdleTasks, storageRef, agentAccessModeRef, setChatPanelRevision, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject])
 
   const performLoadSession = useCallback(
-    async (
-      sessionId: string,
-      hints?: { title?: string; createdAt?: string; scope?: ChatScope; projectId?: string; source?: 'acp' },
-    ) => {
+    async (sessionId: string, hints?: LoadSessionHints) => {
       const requestId = ++loadSessionRequestRef.current
       loadSessionAbortRef.current?.abort()
       const controller = new AbortController()
@@ -477,54 +317,21 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
           return false
         }
 
-        let restoredAgent: ServerAgent
-        let snapshot: Awaited<ReturnType<typeof ServerAgent.restore>>['snapshot']
-        let loadedViaView = false
-        try {
-          const loaded = await ServerAgent.loadView(sessionId, { signal: controller.signal })
-          restoredAgent = loaded.agent
-          snapshot = loaded.snapshot
-          loadedViaView = true
-        } catch (error) {
-          if (controller.signal.aborted || !isLatestRequest()) return false
-          logger.debug('Session view unavailable, falling back to restore:', error)
-          try {
-            const restored = await ServerAgent.restore(sessionId, { signal: controller.signal })
-            restoredAgent = restored.agent
-            snapshot = restored.snapshot
-          } catch (restoreError) {
-            if (controller.signal.aborted || !isLatestRequest()) return false
-            logger.error('Failed to restore session:', restoreError)
-            return false
-          }
-        }
-
-        if (!isLatestRequest()) {
-          restoredAgent.dispose()
-          return false
-        }
+        const loaded = await loadOrRestoreServerAgent(sessionId, controller.signal, isLatestRequest)
+        if (!loaded) return false
+        const { agent: restoredAgent, snapshot, loadedViaView } = loaded
 
         const scope = hints?.scope ?? snapshot.scope ?? 'global'
         const scopedProjectId = hints?.projectId ?? snapshot.projectId ?? undefined
-        let project: ProjectInfo | undefined
-        if (scope === 'project' && scopedProjectId) {
-          if (activeProjectRef.current?.id !== scopedProjectId) {
-            try {
-              project = await switchActiveProject(scopedProjectId)
-            } catch (error) {
-              restoredAgent.dispose()
-              logger.error('Failed to switch project for session:', error)
-              if (isLatestRequest()) void showAlert(t('projectSwitchFailed'))
-              return false
-            }
-          } else {
-            project = activeProjectRef.current
-          }
-        }
-        if (!isLatestRequest()) {
-          restoredAgent.dispose()
-          return false
-        }
+        const projectResult = await resolveRestoredSessionProject({
+          scope,
+          scopedProjectId,
+          restoredAgent,
+          activeProjectRef,
+          switchActiveProject,
+          isLatestRequest,
+        })
+        if (!projectResult.ok) return false
 
         activeModelRef.current = restoredAgent.state.model
         const sessionAccessMode = normalizeAgentAccessMode(restoredAgent.state.accessMode, restoredAgent.state.yoloMode)
@@ -535,85 +342,38 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
           sessionId,
           agent: restoredAgent,
           scope,
-          project: scope === 'project' ? project : defaultWorkspaceRef.current,
+          project: scope === 'project' ? projectResult.project : defaultWorkspaceRef.current,
           title: restoredAgent.title ?? snapshot.title ?? hints?.title ?? 'New chat',
           createdAt: snapshot.createdAt ?? hints?.createdAt ?? new Date().toISOString(),
-          status: snapshot.status === 'running' || restoredAgent.state.isStreaming
-            ? 'running'
-            : restoredAgent.state.errorMessage
-              ? 'error'
-              : snapshot.status === 'aborted'
-                ? 'aborted'
-                : 'idle',
+          status: deriveRestoredTaskStatus(snapshot.status, restoredAgent),
           startedAt: snapshot.startedAt ?? undefined,
           finishedAt: snapshot.finishedAt ?? undefined,
           lastAccessedAt: Date.now(),
           unsubscribe: () => undefined,
         }
-        task.unsubscribe = restoredAgent.subscribe((event) => {
-          if (event.type === 'agent_start') {
-            task.status = 'running'
-            task.startedAt = task.startedAt ?? new Date().toISOString()
-            task.finishedAt = undefined
-            setTaskStatuses((current) => ({ ...current, [task.sessionId]: task.status }))
-          }
-          if (event.type === 'message_end') restoredAgent.state.messages = [...restoredAgent.state.messages]
-          if (event.type === 'agent_end') {
-            const wasRunning = task.status === 'running'
-            const endEvent = event as { status?: unknown; errorMessage?: unknown }
-            task.status = endEvent.status === 'aborted'
-              ? 'aborted'
-              : endEvent.errorMessage || restoredAgent.state.errorMessage
-                ? 'error'
-                : 'idle'
-            task.finishedAt = new Date().toISOString()
-            touchAgentTask(task)
-            setTaskStatuses((current) => ({ ...current, [task.sessionId]: task.status }))
-            syncSessionUI(task).catch((err) => logger.error('Failed to sync session UI:', err))
-            if (wasRunning) onTaskCompleteRef.current?.(task.sessionId, task.title, task.status)
-            pruneIdleTasks(currentSessionIdRef.current)
+
+        task.unsubscribe = subscribeServerAgentTask({
+          task,
+          agent: restoredAgent,
+          agentRef,
+          activeModelRef,
+          currentSessionIdRef,
+          currentTitleRef,
+          loadSessionRef,
+          onTaskCompleteRef,
+          setTaskStatuses,
+          setCurrentTitle,
+          setChatPanelRevision,
+          syncSessionUI,
+          pruneIdleTasks,
+          updateSessionTitle,
+          refreshSessions,
+          onAgentEnd: (endedStatus) => {
             if (task.agent !== agentRef.current) {
-              const endedStatus = endEvent.status
               if (endedStatus === 'aborted' || endedStatus === 'error') pauseStoredMessageQueue(sessionId)
               else void drainStoredMessageQueue(sessionId, task.agent)
             }
-          }
-          if ((event as { type: string }).type === 'title_updated') {
-            const titleEvent = event as unknown as { type: 'title_updated'; title: string }
-            if (titleEvent.title) task.title = titleEvent.title
-            if (task.sessionId === currentSessionIdRef.current && titleEvent.title) {
-              currentTitleRef.current = titleEvent.title
-              setCurrentTitle(titleEvent.title)
-            }
-            if (titleEvent.title) updateSessionTitle(task.sessionId, titleEvent.title)
-          }
-          if ((event as { type: string }).type === 'session_forked') {
-            const forkEvent = event as unknown as {
-              type: 'session_forked'
-              targetSessionId?: string
-              title?: string
-              createdAt?: string
-              scope?: ChatScope
-              projectId?: string | null
-            }
-            if (!forkEvent.targetSessionId) return
-            refreshSessions({ broadcast: true }).catch((err) => logger.error('Failed to refresh sessions:', err))
-            void loadSessionRef.current?.(forkEvent.targetSessionId, {
-              title: forkEvent.title,
-              createdAt: forkEvent.createdAt,
-              scope: forkEvent.scope,
-              projectId: forkEvent.projectId ?? undefined,
-            })
-          }
-
-          if ((event as { type: string }).type === 'state') {
-            const stateEvent = event as unknown as { type: 'state'; model?: Model<Api> | null }
-            if (stateEvent.model && agentRef.current === restoredAgent) {
-              const changed = JSON.stringify(activeModelRef.current ?? null) !== JSON.stringify(stateEvent.model)
-              activeModelRef.current = stateEvent.model
-              if (changed) setChatPanelRevision((current) => current + 1)
-            }
-          }
+          },
         })
 
         taskMapRef.current.set(sessionId, task)

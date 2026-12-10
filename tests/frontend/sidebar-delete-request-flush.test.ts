@@ -100,11 +100,22 @@ const ChatSidebarInner = (ChatSidebar as unknown as { type: (props: Record<strin
 
 type TreeElement = { type: unknown; props: Record<string, unknown> }
 
-/** 深度收集元素。Sortable* 的 children 是 render-prop，喂一份上下文才会产出真实子树。 */
+/** 深度收集元素。展开无状态区块子组件，并给 Sortable* 的 render-prop 喂上下文以产出真实子树。 */
 function flatten(node: unknown): TreeElement[] {
   if (Array.isArray(node)) return node.flatMap(flatten)
   if (!node || typeof node !== 'object' || !('props' in node)) return []
   const element = node as TreeElement
+  if (
+    typeof element.type === 'function'
+    && (
+      element.type.name === 'SidebarPinnedSection'
+      || element.type.name === 'SidebarProjectsSection'
+      || element.type.name === 'SidebarConversationsSection'
+      || element.type.name === 'SidebarOverlays'
+    )
+  ) {
+    return [element, ...flatten((element.type as (props: Record<string, unknown>) => unknown)(element.props))]
+  }
   let children = element.props.children
   if (typeof children === 'function') {
     children = (children as (context: Record<string, unknown>) => unknown)({

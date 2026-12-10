@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Loader2, Maximize2, Minimize2, Plus, SquareTerminal, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Loader2 } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { ProjectInfo } from '@/lib/types'
-import { createTerminalSession, deleteTerminalSession, getTerminalCapabilities, listTerminalSessions, sendTerminalInput } from './terminal-api'
+import { createTerminalSession, deleteTerminalSession, getTerminalCapabilities, listTerminalSessions } from './terminal-api'
 import type { PendingTerminalCommand } from './terminal-api'
+import { TerminalDockHeader, TerminalDockNotice } from './TerminalDockHeader'
 import { TerminalPane } from './TerminalPane'
-import type { TerminalConnectionState, TerminalConnectionStatus } from './terminal-connection'
-import type { TerminalCapabilities, TerminalSession, TerminalShellProfile } from './terminal-types'
+import type { TerminalConnectionState } from './terminal-connection'
+import type { TerminalCapabilities, TerminalSession } from './terminal-types'
+import { nextTerminalName, profileFromCapabilities, useTerminalPendingCommand } from './useTerminalPendingCommand'
 
 type TerminalDockProps = {
   project?: ProjectInfo
@@ -26,21 +27,6 @@ const MIN_HEIGHT = 180
 const MAX_HEIGHT_RATIO = 0.7
 const DEFAULT_HEIGHT = 320
 
-function nextTerminalName(sessions: TerminalSession[], profile?: TerminalShellProfile) {
-  const baseName = profile ? profile.name : 'Terminal'
-  const used = new Set(sessions.map((session) => session.name))
-  if (baseName !== 'Terminal' && !used.has(baseName)) return baseName
-  let index = 1
-  while (used.has(`${baseName} ${index}`)) index += 1
-  return `${baseName} ${index}`
-}
-
-function profileFromCapabilities(capabilities: TerminalCapabilities | null, profileId?: string) {
-  const profiles = capabilities?.terminalShellProfiles || []
-  const selectedId = profileId || capabilities?.defaultTerminalShellProfileId || ''
-  return profiles.find((profile) => profile.id === selectedId) || profiles[0]
-}
-
 export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCommandHandled, variant = 'dock', singleSession = false, panelInstanceId, panelSessionId, onPanelSessionReady }: TerminalDockProps) {
   const [capabilities, setCapabilities] = useState<TerminalCapabilities | null>(null)
   const [sessions, setSessions] = useState<TerminalSession[]>([])
@@ -56,11 +42,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
   const [fullscreen, setFullscreen] = useState(false)
   const creatingRef = useRef(false)
   const panelSessionCreatedRef = useRef(false)
-  const handledPendingCommandIdsRef = useRef<Set<number>>(new Set())
   const latestPendingCommandRef = useRef<PendingTerminalCommand | null | undefined>(pendingCommand)
-  const pendingCommandCreationIdsRef = useRef<Set<number>>(new Set())
-  const pendingCommandSendingIdsRef = useRef<Set<number>>(new Set())
-  const pendingCommandSessionIdsRef = useRef<Map<number, string>>(new Map())
   const mountedRef = useRef(true)
   const onPanelSessionReadyRef = useRef(onPanelSessionReady)
   const [readySessionIds, setReadySessionIds] = useState<Set<string>>(() => new Set())
@@ -218,101 +200,21 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [fullscreen])
 
-  useEffect(() => {
-    if (!pendingCommand) return
-    if (handledPendingCommandIdsRef.current.has(pendingCommand.id)) return
-    if (pendingCommandSessionIdsRef.current.has(pendingCommand.id)) return
-    if (pendingCommandCreationIdsRef.current.has(pendingCommand.id)) return
-    if (loading || creating || !capabilities) return
-    if (!capabilities.enabled) {
-      handledPendingCommandIdsRef.current.add(pendingCommand.id)
-      window.setTimeout(() => {
-        setError(capabilities.reason || t('terminalUnavailable'))
-        onPendingCommandHandled?.(pendingCommand.id)
-      }, 0)
-      return
-    }
-
-    const target = activeSession && !activeSession.exited ? activeSession : sessions.find((session) => !session.exited)
-    if (target) {
-      pendingCommandSessionIdsRef.current.set(pendingCommand.id, target.id)
-      window.setTimeout(() => {
-        if (mountedRef.current) setActiveSessionId(target.id)
-      }, 0)
-      return
-    }
-
-    pendingCommandCreationIdsRef.current.add(pendingCommand.id)
-    window.setTimeout(() => {
-      if (mountedRef.current) setError(undefined)
-    }, 0)
-    const profile = profileFromCapabilities(capabilities)
-    createTerminalSession({
-      projectId,
-      name: nextTerminalName(sessions, profile),
-      cols: 120,
-      rows: 30,
-      shellProfileId: profile?.id,
-      shellProfileName: profile?.name,
-    }).then((session) => {
-      if (!mountedRef.current) {
-        void deleteTerminalSession(session.id).catch(() => {})
-        return
-      }
-      pendingCommandSessionIdsRef.current.set(pendingCommand.id, session.id)
-      setSessions((current) => current.some((item) => item.id === session.id) ? current : [...current, session])
-      setActiveSessionId(session.id)
-    }).catch((err) => {
-      if (!mountedRef.current) return
-      setError(err instanceof Error ? err.message : t('terminalCommandExecuteFailed'))
-      handledPendingCommandIdsRef.current.add(pendingCommand.id)
-      onPendingCommandHandled?.(pendingCommand.id)
-    }).finally(() => {
-      pendingCommandCreationIdsRef.current.delete(pendingCommand.id)
-    })
-  }, [activeSession, capabilities, creating, loading, onPendingCommandHandled, pendingCommand, projectId, sessions])
-
-  useEffect(() => {
-    if (!pendingCommand) return
-    if (handledPendingCommandIdsRef.current.has(pendingCommand.id)) return
-    if (pendingCommandSendingIdsRef.current.has(pendingCommand.id)) return
-
-    const targetSessionId = pendingCommandSessionIdsRef.current.get(pendingCommand.id)
-    const target = targetSessionId
-      ? sessions.find((session) => session.id === targetSessionId)
-      : activeSession && !activeSession.exited ? activeSession : sessions.find((session) => !session.exited)
-    if (!target || target.exited || !readySessionIds.has(target.id)) return
-
-    pendingCommandSendingIdsRef.current.add(pendingCommand.id)
-    window.setTimeout(() => {
-      if (mountedRef.current) {
-        setActiveSessionId(target.id)
-        setError(undefined)
-      }
-    }, 0)
-
-    const sendCommand = async () => {
-      try {
-        if (pendingCommand.execute) {
-          const lines = pendingCommand.command.split('\n')
-          const parts = lines.flatMap((line, i) => i < lines.length - 1 ? [line, '\r'] : [line])
-          parts.push('\r')
-          await sendTerminalInput(target.id, parts.join(''))
-        } else {
-          await sendTerminalInput(target.id, pendingCommand.command)
-        }
-      } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('terminalCommandExecuteFailed'))
-      } finally {
-        handledPendingCommandIdsRef.current.add(pendingCommand.id)
-        pendingCommandSendingIdsRef.current.delete(pendingCommand.id)
-        pendingCommandSessionIdsRef.current.delete(pendingCommand.id)
-        if (mountedRef.current) onPendingCommandHandled?.(pendingCommand.id)
-      }
-    }
-
-    void sendCommand()
-  }, [activeSession, onPendingCommandHandled, pendingCommand, readySessionIds, sessions])
+  useTerminalPendingCommand({
+    pendingCommand,
+    onPendingCommandHandled,
+    projectId,
+    capabilities,
+    sessions,
+    activeSession,
+    readySessionIds,
+    loading,
+    creating,
+    mountedRef,
+    setSessions,
+    setActiveSessionId,
+    setError,
+  })
 
   const closeSession = async (sessionId: string) => {
     setError(undefined)
@@ -403,13 +305,6 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
     await createSession(remaining)
   }
 
-  const connectionDotClassName = (session: TerminalSession, status?: TerminalConnectionStatus) => {
-    if (session.exited || status === 'exited' || status === 'unavailable') return ''
-    if (status === 'connected') return 'bg-emerald-500/80'
-    if (status === 'connecting' || status === 'reconnecting') return 'bg-amber-500/80'
-    return ''
-  }
-
   const startDragging = (event: React.PointerEvent<HTMLDivElement>) => {
     dragRef.current = { startY: event.clientY, startHeight: height }
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -425,7 +320,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
 
   const stopDragging = (event: React.PointerEvent<HTMLDivElement>) => {
     dragRef.current = null
-    try { event.currentTarget.releasePointerCapture(event.pointerId) } catch { /* ignore */ }
+    try { event.currentTarget.releasePointerCapture(event.pointerId) } catch { return }
   }
 
   const shellProfiles = capabilities?.terminalShellProfiles || []
@@ -470,163 +365,38 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
           onPointerCancel={stopDragging}
         />
       ) : null}
-      <div className="flex h-9 items-center gap-1 border-b border-border px-2">
-        <SquareTerminal className="size-4 shrink-0" />
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          {displaySessions.map((session) => {
-            const sessionHeaderClassName = cn(
-              'flex max-w-44 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs',
-              activeSession?.id === session.id && '',
-            )
-            if (singlePanelSession) {
-              return (
-                <div key={session.id} className={sessionHeaderClassName} title={`${session.name} — ${session.cwd}`}>
-                  <span className={cn('size-1.5 rounded-full', connectionDotClassName(session, connectionStates[session.id]?.status))} />
-                  <span className="truncate">{session.name}</span>
-                </div>
-              )
-            }
-            return (
-              <button
-                key={session.id}
-                type="button"
-                className={cn(sessionHeaderClassName, '')}
-                onClick={() => setActiveSessionId(session.id)}
-                title={`${session.name} — ${session.cwd}`}
-              >
-                <span className={cn('size-1.5 rounded-full', connectionDotClassName(session, connectionStates[session.id]?.status))} />
-                <span className="truncate">{session.name}</span>
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="ml-1 rounded-sm p-0.5 opacity-60 hover:opacity-100"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void closeSession(session.id)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      void closeSession(session.id)
-                    }
-                  }}
-                  aria-label={t('terminalCloseSession', { name: session.name })}
-                >
-                  <X className="size-3" />
-                </span>
-              </button>
-            )
-          })}
-        </div>
-        {singlePanelSession ? null : (
-          <div className="relative shrink-0" ref={shellMenuRef}>
-          <div className="flex items-center overflow-hidden rounded-md border border-border bg-background">
-            <button
-              type="button"
-              className="inline-flex h-7 w-7 items-center justify-center transition-colors disabled:pointer-events-none disabled:opacity-50"
-              onClick={() => void createSession(sessions)}
-              disabled={createDisabled}
-              title={defaultProfile ? t('terminalNewWithProfile', { name: defaultProfile.name }) : t('terminalNew')}
-              aria-label={t('terminalNew')}
-            >
-              {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
-            </button>
-            {shellProfiles.length > 0 ? (
-              <button
-                type="button"
-                className="inline-flex h-7 w-7 items-center justify-center border-l border-border transition-colors disabled:pointer-events-none disabled:opacity-50"
-                onClick={() => setShellMenuOpen((open) => !open)}
-                disabled={createDisabled}
-                title={t('terminalSelectShell')}
-                aria-label={t('terminalSelectShell')}
-                aria-expanded={shellMenuOpen}
-              >
-                <ChevronDown className="size-3.5" />
-              </button>
-            ) : null}
-          </div>
-          {shellMenuOpen ? (
-            <div className={cn(
-              'absolute right-0 z-30 w-64 overflow-hidden rounded-lg border border-border bg-background p-1.5 shadow-[0_16px_38px_-22px_rgb(15_23_42_/_0.65)]',
-              isPanel ? 'top-9' : 'bottom-9',
-            )}>
-              <div className="px-2 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-wide">{t('terminalNewWith')}</div>
-              {shellProfiles.map((profile) => {
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs"
-                    onClick={() => {
-                      setShellMenuOpen(false)
-                      void createSession(sessions, profile.id)
-                    }}
-                  >
-                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded text-[10px]">
-                      {profile.name.slice(0, 1).toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{profile.name}</span>
-                      <span className="block truncate font-mono text-[11px]">{profile.command}</span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
-          </div>
-        )}
-        {singlePanelSession ? null : (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            onClick={() => setFullscreen((value) => !value)}
-            title={fullscreen ? t('terminalExitFullscreen') : t('terminalFullscreen')}
-            aria-label={fullscreen ? t('terminalExitFullscreen') : t('terminalFullscreen')}
-          >
-            {fullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-          </Button>
-        )}
-        <Button variant="ghost" size="icon" className={cn('size-7', isPanel && 'hidden')} onClick={onCollapse} title={t('terminalCollapse')} aria-label={t('terminalCollapse')}>
-          <ChevronDown className="size-3.5" />
-        </Button>
-      </div>
-      {visibleError ? (
-        <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-1.5 text-xs text-destructive">
-          <span>{visibleError}</span>
-          {activeSessionUnavailable && activeSession ? (
-            <span className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                className="rounded px-1.5 py-0.5 font-medium"
-                onClick={() => void startNewTerminal(activeSession.id)}
-                disabled={creating}
-              >
-                {t('terminalStartNew')}
-              </button>
-              <button
-                type="button"
-                className="rounded px-1.5 py-0.5 font-medium text-muted-foreground"
-                onClick={() => void closeSession(activeSession.id)}
-              >
-                {t('close')}
-              </button>
-            </span>
-          ) : activeConnectionError && activeSession && !activeSession.exited ? (
-            <button
-              type="button"
-              className="shrink-0 rounded px-1.5 py-0.5 font-medium text-destructive hover:bg-destructive/10"
-              onClick={() => retryConnection(activeSession.id)}
-            >
-              {t('retry')}
-            </button>
-          ) : null}
-        </div>
-      ) : visibleStatus ? (
-        <div className="border-b border-border px-3 py-1.5 text-xs">{visibleStatus}</div>
-      ) : null}
+      <TerminalDockHeader
+        displaySessions={displaySessions}
+        activeSession={activeSession}
+        connectionStates={connectionStates}
+        singlePanelSession={singlePanelSession}
+        isPanel={isPanel}
+        shellMenuRef={shellMenuRef}
+        shellMenuOpen={shellMenuOpen}
+        shellProfiles={shellProfiles}
+        defaultProfile={defaultProfile}
+        creating={creating}
+        createDisabled={createDisabled}
+        fullscreen={fullscreen}
+        onSelectSession={setActiveSessionId}
+        onCloseSession={(sessionId) => void closeSession(sessionId)}
+        onCreateSession={(shellProfileId) => void createSession(sessions, shellProfileId)}
+        onToggleShellMenu={() => setShellMenuOpen((open) => !open)}
+        onCloseShellMenu={() => setShellMenuOpen(false)}
+        onToggleFullscreen={() => setFullscreen((value) => !value)}
+        onCollapse={onCollapse}
+      />
+      <TerminalDockNotice
+        visibleError={visibleError}
+        visibleStatus={visibleStatus}
+        activeSession={activeSession}
+        activeSessionUnavailable={activeSessionUnavailable}
+        activeConnectionError={activeConnectionError}
+        creating={creating}
+        onStartNewTerminal={(sessionId) => void startNewTerminal(sessionId)}
+        onCloseSession={(sessionId) => void closeSession(sessionId)}
+        onRetryConnection={retryConnection}
+      />
       <div className={cn('min-h-0 bg-background', isPanel && 'flex-1')} style={terminalBodyHeight === undefined ? undefined : { height: terminalBodyHeight }}>
         {loading ? (
           <div className="flex h-full items-center justify-center gap-2 text-xs">

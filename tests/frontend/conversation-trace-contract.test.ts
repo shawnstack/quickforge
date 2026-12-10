@@ -4,7 +4,15 @@ import { describe, expect, it } from 'vitest'
 import { appCss } from '../helpers/app-css'
 
 const app = readAppSource()
-const view = readFileSync(new URL('../../src/components/chat/trace/ConversationTraceView.tsx', import.meta.url), 'utf8')
+const readTraceView = (file: string) =>
+  readFileSync(new URL(`../../src/components/chat/trace/${file}`, import.meta.url), 'utf8')
+const view = [
+  readTraceView('ConversationTraceView.tsx'),
+  readTraceView('TraceOverview.tsx'),
+  readTraceView('TraceLedger.tsx'),
+  readTraceView('TraceRowButton.tsx'),
+  readTraceView('TraceInspector.tsx'),
+].join('\n')
 const css = readFileSync(new URL('../../src/components/chat/trace/conversation-trace.css', import.meta.url), 'utf8')
 const uiState = readFileSync(new URL('../../src/hooks/useUIState.ts', import.meta.url), 'utf8')
 const uiStore = readFileSync(new URL('../../src/stores/ui-store.ts', import.meta.url), 'utf8')

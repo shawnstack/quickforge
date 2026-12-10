@@ -1,26 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { sidebarModule } from './helpers/sidebar-module'
 
-const sidebarSource = sidebarModule.chatSidebar
+const pinnedSectionSource = sidebarModule.pinnedSection
+const projectsSectionSource = sidebarModule.projectsSection
+const conversationsSectionSource = sidebarModule.conversationsSection
+const dndSource = sidebarModule.useSidebarDragAndDrop
 const classesSource = sidebarModule.classes
 
 /**
  * The three collapsible section headers (pinned / projects / conversations) all
- * render `className={sectionHeaderClass}`, so the three occurrences of that
- * string in document order are stable anchors for slicing each header region.
+ * render `className={sectionHeaderClass}` in their respective section components.
  */
 function sectionHeaderSlices(): string[] {
-  const indices: number[] = []
-  let cursor = 0
-  while (cursor < sidebarSource.length) {
-    const found = sidebarSource.indexOf('className={sectionHeaderClass}', cursor)
-    if (found === -1) break
-    indices.push(found)
-    cursor = found + 1
-  }
-  expect(indices).toHaveLength(3)
-  const ends = [...indices.slice(1), sidebarSource.length]
-  return indices.map((start, index) => sidebarSource.slice(start, ends[index]))
+  return [pinnedSectionSource, projectsSectionSource, conversationsSectionSource].map((source) => {
+    const start = source.indexOf('className={sectionHeaderClass}')
+    expect(start).toBeGreaterThanOrEqual(0)
+    return source.slice(start)
+  })
 }
 
 /**
@@ -124,23 +120,23 @@ describe('ChatSidebar section header hit area', () => {
   })
 
   it('arms the click suppression whenever a section drag finishes or is cancelled', () => {
-    const finishSectionDragSource = sidebarSource.match(/const finishSectionDrag = useCallback\(\(\) => \{[\s\S]*?\}, \[\]\)/)?.[0]
+    const finishSectionDragSource = dndSource.match(/const finishSectionDrag = useCallback\(\(\) => \{[\s\S]*?\}, \[\]\)/)?.[0]
 
     expect(finishSectionDragSource).toContain('suppressSectionHeaderClickRef.current = true')
     expect(finishSectionDragSource).toContain('setDraggingSectionId(undefined)')
   })
 
   it('arms the suppression at section drag start so Escape-cancel cannot leave a stale flag', () => {
-    const sectionDragStartSource = sidebarSource.match(/const handleSectionDragStart = useCallback\(\([\s\S]*?\}, \[\]\)/)?.[0]
+    const sectionDragStartSource = dndSource.match(/const handleSectionDragStart = useCallback\(\([\s\S]*?\}, \[[^\]]*\]\)/)?.[0]
 
     expect(sectionDragStartSource).toContain('suppressSectionHeaderClickRef.current = true')
     expect(sectionDragStartSource).toContain('setDraggingSectionId(activeSectionId)')
   })
 
   it('declares the shared suppression ref next to the project row one', () => {
-    expect(sidebarSource).toContain('const suppressSectionHeaderClickRef = useRef(false)')
-    expect(sidebarSource.indexOf('const suppressProjectRowClickRef = useRef(false)')).toBeLessThan(
-      sidebarSource.indexOf('const suppressSectionHeaderClickRef = useRef(false)'),
+    expect(dndSource).toContain('const suppressSectionHeaderClickRef = useRef(false)')
+    expect(dndSource.indexOf('const suppressProjectRowClickRef = useRef(false)')).toBeLessThan(
+      dndSource.indexOf('const suppressSectionHeaderClickRef = useRef(false)'),
     )
   })
 })

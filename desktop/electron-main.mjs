@@ -1,6 +1,5 @@
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startQuickForge, stopQuickForge } from '../server/public-api.mjs'
@@ -15,6 +14,9 @@ import {
   shouldStartHidden,
 } from './autostart-contract.mjs'
 import { createDesktopNetworkRuntime } from './system-proxy-runtime.mjs'
+import { getDesktopRuntimeVersion, getStartupErrorMessage } from './lib/startup-diagnostics.mjs'
+import { createTrayAndMenuController } from './lib/tray-and-menu.mjs'
+import { createWindowThemeController } from './lib/window-theme.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -30,23 +32,9 @@ const maxNotificationTitleLength = 200
 const maxNotificationBodyLength = 2_000
 const maxNotificationSessionIdLength = 512
 const quitForUpdateArgument = '--quit-for-update'
-const desktopTitleBarThemes = {
-  light: {
-    color: '#f3f4f6',
-    symbolColor: '#111827',
-  },
-  dark: {
-    color: '#18181b',
-    symbolColor: '#f4f4f5',
-  },
-}
-const desktopTitleBarHeight = process.platform === 'darwin' ? 28 : 32
 
 let mainWindow = null
 let quickForgeInstance = null
-let tray = null
-let trayLanguage = null
-let desktopTheme = 'light'
 let notificationHandlerInitialized = false
 let browserHandlerInitialized = false
 let autostartHandlerInitialized = false
@@ -57,96 +45,26 @@ const activeNotifications = new Set()
 let isQuitting = false
 let isStopping = false
 
-const trayTranslations = {
-  en: {
-    open: 'Open QuickForge',
-    hide: 'Hide QuickForge',
-    show: 'Show QuickForge',
-    quit: 'Quit QuickForge',
-  },
-  zh: {
-    open: '打开 QuickForge',
-    hide: '隐藏 QuickForge',
-    show: '显示 QuickForge',
-    quit: '退出 QuickForge',
-  },
-}
+const windowThemeController = createWindowThemeController({
+  getMainWindow: () => mainWindow,
+  getServiceUrl: () => quickForgeInstance?.url,
+})
 
-function normalizeTheme(value) {
-  return value === 'dark' ? 'dark' : 'light'
-}
-
-function getDesktopTitleBarTheme(theme = desktopTheme) {
-  return desktopTitleBarThemes[normalizeTheme(theme)] || desktopTitleBarThemes.light
-}
-
-function applyDesktopTitleBarTheme(theme = desktopTheme) {
-  desktopTheme = normalizeTheme(theme)
-  const titleBarTheme = getDesktopTitleBarTheme(desktopTheme)
-  mainWindow?.setBackgroundColor(titleBarTheme.color)
-  mainWindow?.setTitleBarOverlay?.({
-    color: titleBarTheme.color,
-    symbolColor: titleBarTheme.symbolColor,
-    height: desktopTitleBarHeight,
-  })
-}
-
-function getDesktopThemeFromColor(color) {
-  if (typeof color !== 'string') return null
-  const normalizedColor = color.toLowerCase()
-  if (normalizedColor === desktopTitleBarThemes.dark.color) return 'dark'
-  if (normalizedColor === desktopTitleBarThemes.light.color) return 'light'
-  return null
-}
-
-function normalizeLanguage(value) {
-  return value === 'zh' || value === 'en' ? value : null
-}
-
-function getSystemTrayLanguage() {
-  const locale = app.getLocale?.() || ''
-  return locale.toLowerCase().startsWith('zh') ? 'zh' : 'en'
-}
-
-function getTrayLabels() {
-  return trayTranslations[trayLanguage || getSystemTrayLanguage()] || trayTranslations.en
-}
-
-async function refreshTrayLanguage() {
-  if (!quickForgeInstance?.url) return null
-
-  try {
-    const response = await fetch(`${quickForgeInstance.url}/api/storage/settings/key/language`, {
-      headers: { accept: 'application/json' },
-    })
-    if (!response.ok) return null
-    const payload = await response.json()
-    const language = normalizeLanguage(payload?.value)
-    if (!language || language === trayLanguage) return language
-    trayLanguage = language
-    updateTrayMenu()
-    return language
-  } catch {
-    return null
-  }
-}
-
-async function refreshDesktopTheme() {
-  if (!quickForgeInstance?.url) return null
-
-  try {
-    const response = await fetch(`${quickForgeInstance.url}/api/storage/settings/key/appearance-settings`, {
-      headers: { accept: 'application/json' },
-    })
-    if (!response.ok) return null
-    const payload = await response.json()
-    const theme = normalizeTheme(payload?.value?.theme)
-    applyDesktopTitleBarTheme(theme)
-    return theme
-  } catch {
-    return null
-  }
-}
+const trayAndMenuController = createTrayAndMenuController({
+  app,
+  appName,
+  desktopDir: __dirname,
+  projectRoot,
+  Menu,
+  Tray,
+  nativeImage,
+  getMainWindow: () => mainWindow,
+  getServiceUrl: () => quickForgeInstance?.url,
+  onShow: showMainWindow,
+  onHide: hideMainWindow,
+  onToggle: toggleMainWindow,
+  onQuit: quitApp,
+})
 
 function showMainWindow() {
   if (!mainWindow) return
@@ -273,6 +191,7 @@ function readAutostartState() {
   }
 }
 
+// 写失败不抛给渲染进程，回读系统状态并原样返回以保持开关与真实值一致
 function writeAutostartEnabled(enabled) {
   if (!autostartSupported()) return readAutostartState()
   try {
@@ -282,7 +201,7 @@ function writeAutostartEnabled(enabled) {
       ...loginItemPathOptions(),
     }))
   } catch {
-    // 写失败不抛给渲染进程：回读系统状态并原样返回，开关会停在真实值上。
+    return readAutostartState()
   }
   return readAutostartState()
 }
@@ -338,161 +257,21 @@ function handleSecondInstance(_event, commandLine) {
   showMainWindow()
 }
 
-function showRendererContextMenu(params) {
-  if (!mainWindow) return
-
-  const editFlags = params.editFlags || {}
-  const hasSelection = Boolean(params.selectionText?.trim())
-  const template = params.isEditable
-    ? [
-        { role: 'undo', enabled: Boolean(editFlags.canUndo) },
-        { role: 'redo', enabled: Boolean(editFlags.canRedo) },
-        { type: 'separator' },
-        { role: 'cut', enabled: Boolean(editFlags.canCut) },
-        { role: 'copy', enabled: Boolean(editFlags.canCopy || hasSelection) },
-        { role: 'paste', enabled: Boolean(editFlags.canPaste) },
-        { type: 'separator' },
-        { role: 'selectAll', enabled: Boolean(editFlags.canSelectAll) },
-      ]
-    : hasSelection
-      ? [
-          { role: 'copy' },
-          { type: 'separator' },
-          { role: 'selectAll' },
-        ]
-      : []
-
-  if (template.length === 0) return
-  Menu.buildFromTemplate(template).popup({ window: mainWindow })
-}
-
-function getIconFromCandidates(iconCandidates) {
-  for (const iconPath of iconCandidates) {
-    const icon = nativeImage.createFromPath(iconPath)
-    if (!icon.isEmpty()) return icon
-  }
-
-  return nativeImage.createEmpty()
-}
-
-function getBrowserFaviconIcon() {
-  return getIconFromCandidates([
-    path.join(__dirname, 'assets', 'icon.svg'),
-    path.join(projectRoot, 'dist', 'favicon.svg'),
-    path.join(projectRoot, 'public', 'favicon.svg'),
-    path.join(projectRoot, 'dist', 'pwa-icon-192.png'),
-    path.join(projectRoot, 'public', 'pwa-icon-192.png'),
-  ])
-}
-
-function getTrayIcon() {
-  if (process.platform === 'win32') {
-    const icon = getIconFromCandidates([
-      path.join(__dirname, 'assets', 'icon.ico'),
-      path.join(__dirname, 'assets', 'icon.png'),
-    ])
-    if (!icon.isEmpty()) return icon
-  }
-
-  const icon = getBrowserFaviconIcon()
-  if (icon.isEmpty()) return icon
-  return icon.resize({ width: process.platform === 'darwin' ? 18 : 16, height: process.platform === 'darwin' ? 18 : 16 })
-}
-
-async function getDesktopRuntimeVersion() {
-  try {
-    const text = await fs.readFile(path.join(projectRoot, 'package.json'), 'utf8')
-    const pkg = JSON.parse(text)
-    return pkg.version || app.getVersion()
-  } catch {
-    return app.getVersion()
-  }
-}
-
-function getStartupErrorMessage(error) {
-  if (error?.code === 'QUICKFORGE_VERSION_MISMATCH') {
-    return {
-      message: 'QuickForge Desktop detected a mismatched local service.',
-      detail: [
-        `Desktop runtime version: ${error.expectedVersion || 'unknown'}`,
-        `Running service version: ${error.actualVersion || 'unknown'}`,
-        error.pid ? `Running service PID: ${error.pid}` : null,
-        error.port ? `Port: ${error.port}` : null,
-        '',
-        'To avoid loading incompatible frontend assets and styles, Desktop will not reuse this service.',
-        'Please close the existing QuickForge/qf service and start QuickForge Desktop again, or set QUICKFORGE_DESKTOP_PORT to an unused port.',
-      ].filter(Boolean).join('\n'),
-    }
-  }
-
-  return {
-    message: 'QuickForge could not start.',
-    detail: error?.stack || error?.message || String(error),
-  }
-}
-
-function updateTrayMenu() {
-  if (!tray) return
-
-  const windowVisible = Boolean(mainWindow?.isVisible())
-  const labels = getTrayLabels()
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: labels.open,
-      click: showMainWindow,
-    },
-    {
-      label: windowVisible ? labels.hide : labels.show,
-      click: windowVisible ? hideMainWindow : showMainWindow,
-    },
-    { type: 'separator' },
-    {
-      label: labels.quit,
-      click: quitApp,
-    },
-  ])
-
-  tray.setContextMenu(contextMenu)
-}
-
-function createTray() {
-  if (tray) return
-
-  tray = new Tray(getTrayIcon())
-  tray.setToolTip(appName)
-  updateTrayMenu()
-
-  tray.on('click', () => {
-    if (process.platform === 'darwin') {
-      showMainWindow()
-      return
-    }
-    toggleMainWindow()
-  })
-
-  tray.on('right-click', () => {
-    void refreshTrayLanguage().finally(updateTrayMenu)
-  })
-}
-
 function createWindow(url) {
-  const initialTitleBarTheme = getDesktopTitleBarTheme()
-  const rendererThemeColors = Object.fromEntries(
-    Object.entries(desktopTitleBarThemes).map(([theme, value]) => [theme, value.color]),
-  )
+  const initialTitleBarTheme = windowThemeController.getTitleBarTheme()
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 860,
     minWidth: 960,
     minHeight: 640,
     show: false,
-    icon: getBrowserFaviconIcon(),
+    icon: trayAndMenuController.getBrowserFaviconIcon(),
     backgroundColor: initialTitleBarTheme.color,
     titleBarStyle: 'hidden',
     titleBarOverlay: {
       color: initialTitleBarTheme.color,
       symbolColor: initialTitleBarTheme.symbolColor,
-      height: desktopTitleBarHeight,
+      height: windowThemeController.titleBarHeight,
     },
     autoHideMenuBar: true,
     webPreferences: {
@@ -505,15 +284,10 @@ function createWindow(url) {
 
   const desktopWindow = mainWindow
   browserHost?.attachWindow(desktopWindow)
-
-  desktopWindow.webContents.on('did-change-theme-color', (_event, color) => {
-    if (desktopWindow !== mainWindow || desktopWindow.isDestroyed()) return
-    const theme = getDesktopThemeFromColor(color)
-    if (theme) applyDesktopTitleBarTheme(theme)
-  })
+  windowThemeController.attachWindowTheme(desktopWindow, initialTitleBarTheme)
 
   mainWindow.webContents.on('context-menu', (_event, params) => {
-    showRendererContextMenu(params)
+    trayAndMenuController.showRendererContextMenu(params)
   })
 
   mainWindow.once('ready-to-show', () => {
@@ -522,81 +296,19 @@ function createWindow(url) {
     } else {
       mainWindow?.show()
     }
-    updateTrayMenu()
-  })
-
-  mainWindow.webContents.on('dom-ready', () => {
-    void mainWindow?.webContents.insertCSS(`
-      body.quickforge-desktop-app {
-        --quickforge-desktop-titlebar-height: ${desktopTitleBarHeight}px;
-        background: var(--quickforge-desktop-titlebar-bg, ${initialTitleBarTheme.color});
-        transition: background-color 160ms ease;
-      }
-
-      body.quickforge-desktop-app #root {
-        padding-top: ${desktopTitleBarHeight}px;
-      }
-
-      body.quickforge-desktop-app #root > .h-screen {
-        height: calc(100vh - ${desktopTitleBarHeight}px);
-      }
-
-      body.quickforge-desktop-app .quickforge-desktop-titlebar {
-        display: flex;
-        background: var(--quickforge-desktop-titlebar-bg, ${initialTitleBarTheme.color});
-        -webkit-app-region: drag;
-        user-select: none;
-      }
-
-      body.quickforge-desktop-app .quickforge-desktop-titlebar-trigger,
-      body.quickforge-desktop-app .quickforge-desktop-titlebar-menu,
-      body.quickforge-desktop-app .quickforge-desktop-titlebar-menu * {
-        -webkit-app-region: no-drag;
-      }
-    `)
-    void mainWindow?.webContents.executeJavaScript(`
-      document.body.classList.add('quickforge-desktop-app');
-      window.__quickforgeDesktopApp = true;
-      (() => {
-        const themeColors = ${JSON.stringify(rendererThemeColors)};
-        const syncDesktopTheme = () => {
-          const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-          const color = themeColors[theme];
-          window.__quickforgeDesktopTheme = theme;
-          document.body?.style.setProperty('--quickforge-desktop-titlebar-bg', color);
-          let themeColorMeta = document.querySelector('meta[name="theme-color"]');
-          if (!themeColorMeta) {
-            themeColorMeta = document.createElement('meta');
-            themeColorMeta.setAttribute('name', 'theme-color');
-            document.head.appendChild(themeColorMeta);
-          }
-          if (themeColorMeta.getAttribute('content') !== color) {
-            themeColorMeta.setAttribute('content', color);
-          }
-          return theme;
-        };
-        syncDesktopTheme();
-        if (!window.__quickforgeDesktopThemeObserver) {
-          window.__quickforgeDesktopThemeObserver = new MutationObserver(syncDesktopTheme);
-          window.__quickforgeDesktopThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-        }
-        return window.__quickforgeDesktopTheme;
-      })();
-    `).then((theme) => {
-      applyDesktopTitleBarTheme(theme)
-    }).catch(() => undefined)
+    trayAndMenuController.updateTrayMenu()
   })
 
   mainWindow.on('show', () => {
-    updateTrayMenu()
+    trayAndMenuController.updateTrayMenu()
     browserHost?.resume()
   })
   mainWindow.on('hide', () => {
-    updateTrayMenu()
+    trayAndMenuController.updateTrayMenu()
     browserHost?.suspend()
   })
-  mainWindow.on('focus', updateTrayMenu)
-  mainWindow.on('blur', updateTrayMenu)
+  mainWindow.on('focus', trayAndMenuController.updateTrayMenu)
+  mainWindow.on('blur', trayAndMenuController.updateTrayMenu)
 
   mainWindow.on('close', (event) => {
     if (isQuitting) return
@@ -606,7 +318,7 @@ function createWindow(url) {
 
   mainWindow.on('closed', () => {
     mainWindow = null
-    updateTrayMenu()
+    trayAndMenuController.updateTrayMenu()
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
@@ -653,7 +365,10 @@ async function boot() {
     startHidden = resolveStartHidden()
     await startDesktopBrowserRuntime()
 
-    const desktopRuntimeVersion = await getDesktopRuntimeVersion()
+    const desktopRuntimeVersion = await getDesktopRuntimeVersion({
+      projectRoot,
+      getFallbackVersion: () => app.getVersion(),
+    })
     const inline = process.env.QUICKFORGE_DESKTOP_INLINE === '1'
     quickForgeInstance = await startQuickForge({
       host: process.env.QUICKFORGE_DESKTOP_HOST || '127.0.0.1',
@@ -673,10 +388,10 @@ async function boot() {
       stdio: app.isPackaged ? 'ignore' : 'inherit',
     })
 
-    await refreshDesktopTheme()
+    await windowThemeController.refreshTheme()
     createWindow(quickForgeInstance.url)
-    createTray()
-    void refreshTrayLanguage()
+    trayAndMenuController.createTray()
+    void trayAndMenuController.refreshTrayLanguage()
   } catch (error) {
     const startupError = getStartupErrorMessage(error)
     await dialog.showMessageBox({

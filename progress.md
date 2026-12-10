@@ -3,15 +3,21 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## v2.5.2 小版本发布准备（2026-12-10）
+## ESLint 500 行硬约束与全仓超大文件拆分（2026-12-10）
 
-- **范围**：发布 `v2.5.1..HEAD` 变更（工作台 v10 自适应视图及无待运行排期默认进入最近工作视图、按对话轮次 `/summary` 交接与 bot 服务端轮次自动压缩、上下文浮层一键手动压缩、`/summary` 进度条/异步 AI 标题/滚动窗口复用、冷历史会话上下文用量同步修复、编辑重发误弹完成通知修复）。
-- **门禁修复**：首轮全量测试检出 1 例失败（`tests/frontend/settings-workspace-react.test.ts` 要求 `DefaultOptionsSettingsTab.tsx` 保留 `if (active === false) return` 写法）。已改为在 `[active]` effect 的 cleanup 中调用 `flushTurnSummaryDraft()`，切 tab 与卸载时均会提交未保存草稿，提交为 `c5f935b8`。
-- **验证与打包**：
-  - `npm run check:release`：`package=2.5.2 changelog=2.5.2 readme=2.5.2 bad=0`
-  - 串行全量验证：`npm run test` **638 files / 6917 passed / 0 failed / 2 skipped**；`npm run lint` 0 problem；`npm run build` 通过（`9.22s`，precompress 227 files）
-  - 离线发布包：`package-offline/shawnstack-quickforge-2.5.2.tgz`（14.7 MB / 1086 files）
-- **发布状态**：已创建 `chore(release): v2.5.2` 并打 `v2.5.2` tag 推送至 `origin/dev`；本机 `npm whoami` 返回 401 未登录，待用户登录后手动执行 `npm publish`。
+- **基线提交**：在 `eslint.config.js` 添加 `max-lines: ['error', { max: 500, skipBlankLines: true, skipComments: true }]` 规则与存量基线并先提交为 `d9990f51`。
+- **拆分成果**：将全仓原本 72 个超 500 有效代码行的文件中 **71 个可架构拆分文件全部拆清**，并移除临时基线文件 `eslint.max-lines-baseline.mjs`：
+  - **单元测试（22/22 清零）**：`server-agent.test.ts`、`agent-goal-runner.test.mjs`、`subagent-run-detail.test.ts`、`message-actions.test.ts`、`routes/agent.test.mjs`、`agent-manager.subagents.test.mjs` 等全部按主题拆分为小文件与共享 helper，用例总数 100% 保持不变（6917 passed / 2 skipped）。
+  - **前端业务（27/28 清零）**：`code-highlight.ts`、`WorkbenchAnalog.tsx`、`ChatPanelHost.tsx`、`App.tsx`、`process-folding.ts`、`ChatSidebar.tsx`、`ChatSurface.tsx`、`DefaultOptionsSettingsTab.tsx`、`ConversationTraceView.tsx`、`HooksSettingsTab.tsx`、`tool-renderers/shared.tsx`、`ScheduledTasksPageSections.tsx`、`AgentProfilesPage.tsx`、`DreamingSettingsTab.tsx` 及全部 13 个 512–649 行文件均按高内聚子模块拆分，保持原入口导出、竞态守卫与卸载 flush 语义不变。
+  - **服务端 / 桌面 / CLI / 技能脚本（22/22 清零）**：`qf-api.mjs`、`server/storage.mjs`、`server/acp/server.mjs`、`server/index.mjs`、`session-state-repository.mjs`、`routes/agent.mjs`、`routes/backup.mjs`、`share-repository.mjs`、`desktop/electron-main.mjs`、`bin/quickforge.mjs` 等 22 个文件全部拆清，零模块循环依赖。
+  - **唯一显式豁免**：`src/lib/i18n.ts`（5075 行纯中英多语言词典数据，且被 27 个测试直接扫描键名，不适合架构硬拆），在 `eslint.config.js` 的 `maxLinesExemptFiles` 中显式关闭 `max-lines`。
+- **源码扫描测试同步**：微调 4 处源码扫描测试路径覆盖拆分后的子模块（`form-labels.test.ts`、`agent-profile-runtime.test.ts`、`assistant-artifact-card.test.ts`、`git-tools-pinned-summary-test-helpers.ts`、`runtime-info.test.mjs`），未弱化任何断言。
+- **文档说明**：对外公共入口、API 与架构边界均未改变；`docs/wiki` 存在大量既有历史行数漂移，本次未顺带大改无关 wiki，待后续统一对账。
+- **全量验证**：
+  - `npm run lint`：**0 error, 0 warning**（除 `src/lib/i18n.ts` 外全仓严格 ≤ 500 有效代码行）
+  - `npm run build`：通过（`tsc -b && vite build` 8.65s，`precompress` 227 files）
+  - `npm run test`：**706 files / 6917 passed / 0 failed / 2 skipped**
+- **Git 状态**：基线规则已提交为 `d9990f51`，71 个文件的拆分重构与收紧后的 `eslint.config.js` 一并提交至 `dev` 并推送远端。
 
 ## Notes
 

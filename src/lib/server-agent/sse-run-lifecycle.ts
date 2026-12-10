@@ -13,6 +13,40 @@ export function handleAgentStart(core: ServerAgentCore): boolean {
   return true
 }
 
+type AgentEndWireEvent = {
+  messages?: AgentMessage[]
+  messagesAfter?: number
+  messagesIncremental?: boolean
+  messagesSummary?: { count?: number; logVersion?: number }
+  logVersion?: number
+  messagesReplaced?: boolean
+  errorMessage?: string
+  contextUsage?: ServerAgentContextUsage | null
+}
+
+/**
+ * 异步对账/重拉完成后收尾 `agent_end`：若等待期间代理已销毁、已进入新一轮
+ * 或仍存在未确认的新 prompt，则放弃写状态与转发，防止旧回合晚到覆盖新回合。
+ */
+function finalizeAsyncAgentEnd(
+  core: ServerAgentCore,
+  event: Record<string, unknown>,
+  endEvent: AgentEndWireEvent,
+  endGeneration: number,
+): void {
+  if (core.disposed || core.runGeneration !== endGeneration || !core.applyServerStreaming(false)) {
+    logger.info('Ignored a stale async agent_end: run state changed while reconciling', {
+      sessionId: core.sessionId,
+    })
+    return
+  }
+  core.state.streamingMessage = undefined
+  core.state.pendingToolApproval = null
+  core.state.pendingAsk = null
+  if (endEvent.errorMessage) core.state.errorMessage = endEvent.errorMessage
+  core.forwardWireEvent(event)
+}
+
 /**
  * SSE `agent_end`（原 `case 'agent_end'`，逐字迁出）。
  *
@@ -26,8 +60,9 @@ export function handleAgentEnd(core: ServerAgentCore, event: Record<string, unkn
     })
     return false
   }
+  const endGeneration = ++core.runGeneration
   core.stopStateWatchdog()
-  const endEvent = event as { messages?: AgentMessage[]; messagesAfter?: number; messagesIncremental?: boolean; messagesSummary?: { count?: number; logVersion?: number }; logVersion?: number; messagesReplaced?: boolean; errorMessage?: string; contextUsage?: ServerAgentContextUsage | null }
+  const endEvent = event as AgentEndWireEvent
 
   if (endEvent.messagesIncremental) {
     core.applyLog({
@@ -40,12 +75,7 @@ export function handleAgentEnd(core: ServerAgentCore, event: Record<string, unkn
     const summaryCount = summary?.count
     if (summary && typeof summaryCount === 'number' && summaryCount > core.localMessageEndSeq()) {
       void core.reconcileMessagesFromSummary(summary, undefined, true).finally(() => {
-        core.applyServerStreaming(false)
-        core.state.streamingMessage = undefined
-        core.state.pendingToolApproval = null
-        core.state.pendingAsk = null
-        if (endEvent.errorMessage) core.state.errorMessage = endEvent.errorMessage
-        core.forwardWireEvent(event)
+        finalizeAsyncAgentEnd(core, event, endEvent, endGeneration)
       })
       return false
     }
@@ -64,11 +94,7 @@ export function handleAgentEnd(core: ServerAgentCore, event: Record<string, unkn
     || (typeof endEvent.messagesSummary.count === 'number' && endEvent.messagesSummary.count > core.localMessageEndSeq())
   )) {
     void core.reconcileMessagesFromSummary(endEvent.messagesSummary, undefined, true).finally(() => {
-      core.applyServerStreaming(false)
-      core.state.streamingMessage = undefined
-      core.state.pendingToolApproval = null
-      if (endEvent.errorMessage) core.state.errorMessage = endEvent.errorMessage
-      core.forwardWireEvent(event)
+      finalizeAsyncAgentEnd(core, event, endEvent, endGeneration)
     })
     return false
   }
@@ -91,12 +117,7 @@ export function handleAgentEnd(core: ServerAgentCore, event: Record<string, unkn
   }
 
   void core.refreshStateFromServer({ forceMessages: true }).finally(() => {
-    core.applyServerStreaming(false)
-    core.state.streamingMessage = undefined
-    core.state.pendingToolApproval = null
-    core.state.pendingAsk = null
-    if (endEvent.errorMessage) core.state.errorMessage = endEvent.errorMessage
-    core.forwardWireEvent(event)
+    finalizeAsyncAgentEnd(core, event, endEvent, endGeneration)
   })
   return false
 }

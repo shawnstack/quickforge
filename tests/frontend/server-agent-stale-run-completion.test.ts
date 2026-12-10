@@ -108,6 +108,150 @@ describe('ServerAgent run-state authority', () => {
     send({ type: 'agent_end', status: 'aborted', messages: agent.state.messages })
     expect(agent.state.isStreaming).toBe(false)
   })
+
+  it('drops a summary-only agent_end whose async reconcile finishes after a new prompt starts', async () => {
+    const history = [userMessage('old question', 1), assistantMessage('old answer', 2)]
+    agent.state.messages = history
+
+    let resolveMessages!: (value: unknown) => void
+    vi.stubGlobal('fetch', vi.fn((url: unknown) => {
+      if (String(url).includes('/messages')) {
+        return new Promise((resolve) => { resolveMessages = resolve })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    }))
+
+    const events: string[] = []
+    agent.subscribe((event) => events.push(event.type))
+
+    send({ type: 'agent_end', messagesSummary: { count: 2 } })
+    await agent.prompt('edited question')
+    expect(agent.state.isStreaming).toBe(true)
+
+    resolveMessages({ ok: true, status: 200, json: async () => ({ messages: [history[1]], count: 2, hasMore: false }) })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(agent.state.isStreaming).toBe(true)
+    expect(events.filter((type) => type === 'agent_end')).toHaveLength(0)
+    expect(agent.state.messages.map((m) => (m as { content?: string }).content)).toEqual([
+      'old question',
+      'old answer',
+      'edited question',
+    ])
+  })
+
+  it('drops a stale async agent_end even after the new run is confirmed by server agent_start', async () => {
+    const history = [userMessage('old question', 1), assistantMessage('old answer', 2)]
+    agent.state.messages = history
+
+    let resolveMessages!: (value: unknown) => void
+    vi.stubGlobal('fetch', vi.fn((url: unknown) => {
+      if (String(url).includes('/messages')) {
+        return new Promise((resolve) => { resolveMessages = resolve })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    }))
+
+    const events: string[] = []
+    agent.subscribe((event) => events.push(event.type))
+
+    send({ type: 'agent_end', messagesSummary: { count: 2 } })
+    await agent.prompt('edited question')
+    send({ type: 'agent_start' })
+    const streamingPartial = assistantMessage('new reply...', 10)
+    send({ type: 'message_update', message: streamingPartial })
+
+    resolveMessages({ ok: true, status: 200, json: async () => ({ messages: [history[1]], count: 2, hasMore: false }) })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(agent.state.isStreaming).toBe(true)
+    expect(agent.state.streamingMessage).toEqual(streamingPartial)
+    expect(events.filter((type) => type === 'agent_end')).toHaveLength(0)
+  })
+
+  it('drops a fallback refresh agent_end when a newer run started before /state resolved', async () => {
+    const history = [userMessage('q1', 1), assistantMessage('a1', 2)]
+    agent.state.messages = history
+
+    let resolveState!: (value: unknown) => void
+    vi.stubGlobal('fetch', vi.fn((url: unknown) => {
+      if (String(url).endsWith('/state')) {
+        return new Promise((resolve) => { resolveState = resolve })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    }))
+
+    const events: string[] = []
+    agent.subscribe((event) => events.push(event.type))
+
+    send({ type: 'agent_end' })
+    await agent.prompt('q2')
+    send({ type: 'agent_start' })
+
+    resolveState({ ok: true, status: 200, json: async () => ({ isStreaming: false, messages: history }) })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(agent.state.isStreaming).toBe(true)
+    expect(events.filter((type) => type === 'agent_end')).toHaveLength(0)
+    expect(agent.state.messages.map((m) => (m as { content?: string }).content)).toEqual(['q1', 'a1', 'q2'])
+  })
+
+  it('drops an incremental agent_end reconcile when another run starts via SSE agent_start mid-flight', async () => {
+    const history = [userMessage('q1', 1)]
+    agent.state.messages = history
+
+    let resolveMessages!: (value: unknown) => void
+    vi.stubGlobal('fetch', vi.fn((url: unknown) => {
+      if (String(url).includes('/messages')) {
+        return new Promise((resolve) => { resolveMessages = resolve })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    }))
+
+    const events: string[] = []
+    agent.subscribe((event) => events.push(event.type))
+
+    send({
+      type: 'agent_end',
+      messagesIncremental: true,
+      messagesAfter: 1,
+      messages: [assistantMessage('a1', 2)],
+      messagesSummary: { count: 3 },
+    })
+    send({ type: 'agent_start' })
+
+    resolveMessages({ ok: true, status: 200, json: async () => ({ messages: [assistantMessage('a2', 3)], count: 3, hasMore: false }) })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(agent.state.isStreaming).toBe(true)
+    expect(events.filter((type) => type === 'agent_end')).toHaveLength(0)
+  })
+
+  it('drops a stale async agent_end after continue() starts a retry run', async () => {
+    const history = [userMessage('q1', 1)]
+    agent.state.messages = history
+
+    let resolveMessages!: (value: unknown) => void
+    vi.stubGlobal('fetch', vi.fn((url: unknown) => {
+      if (String(url).includes('/messages')) {
+        return new Promise((resolve) => { resolveMessages = resolve })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    }))
+
+    const events: string[] = []
+    agent.subscribe((event) => events.push(event.type))
+
+    send({ type: 'agent_end', messagesSummary: { count: 1 } })
+    await agent.continue()
+    expect(agent.state.isStreaming).toBe(true)
+
+    resolveMessages({ ok: true, status: 200, json: async () => ({ messages: history, count: 1, hasMore: false }) })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(agent.state.isStreaming).toBe(true)
+    expect(events.filter((type) => type === 'agent_end')).toHaveLength(0)
+  })
 })
 
 describe('ServerAgent prompt timeout', () => {

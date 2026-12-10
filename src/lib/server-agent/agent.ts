@@ -112,6 +112,7 @@ export class ServerAgent {
 
   private stateVersion = 0
   private pendingPrompt = false
+  private runGeneration = 0
   private latestGoalIterationMarkers?: GoalIterationMarkerSnapshot[]
 
   private readonly core: ServerAgentCore
@@ -189,6 +190,8 @@ export class ServerAgent {
       get disposed() { return agent.disposed },
       get pendingPrompt() { return agent.pendingPrompt },
       set pendingPrompt(value) { agent.pendingPrompt = value },
+      get runGeneration() { return agent.runGeneration },
+      set runGeneration(value) { agent.runGeneration = value },
       get messageBaseSeq() { return agent.messageBaseSeq },
       set messageBaseSeq(value) { agent.messageBaseSeq = value },
       get stateVersion() { return agent.stateVersion },
@@ -392,6 +395,7 @@ export class ServerAgent {
    */
   private applyServerStreaming(next: boolean): boolean {
     if (next) {
+      this.runGeneration++
       this.pendingPrompt = false
       this.state.isStreaming = true
       return true
@@ -440,6 +444,7 @@ export class ServerAgent {
     this.messageBaseSeq = 0
     this.messageLogVersion = 0
     this.state.errorMessage = undefined
+    this.runGeneration++
     this.pendingPrompt = false
     this.state.isStreaming = false
     this.state.streamingMessage = undefined

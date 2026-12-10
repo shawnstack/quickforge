@@ -17,7 +17,7 @@ export type AddToast = (toast: Omit<ToastItem, 'id' | 'createdAt'>) => void
 /** Agent 事件 → 会话列表联动 / 任务 Toast / 系统通知的统一出口。
  *
  *  - `scheduled_task_started`：展开对应项目并拉取其会话分页（定时任务会话刚创建）；
- *  - `session_created` / `title_updated` / `agent_end` / `session_forked`：
+ *  - `session_created` / `title_updated` / `agent_end` / `session_forked` / `messages_replaced`：
  *    以最小代价同步会话列表（upsert / 改标题 / 刷新）；
  *  - `scheduled_task_notification`：任务终态 Toast + 系统通知；
  *  - `bot_heartbeat_notification`：bot 心跳 `[报告]` 的 Toast + 系统通知
@@ -55,7 +55,7 @@ export function useAgentSessionEvents(context: {
         const sessionId = typeof event.sessionId === 'string' ? event.sessionId : undefined
         const title = typeof event.title === 'string' ? event.title : undefined
         if (sessionId && title) updateSessionTitle(sessionId, title)
-      } else if (event.type === 'agent_end' || event.type === 'session_forked') {
+      } else if (event.type === 'agent_end' || event.type === 'session_forked' || event.type === 'messages_replaced') {
         void refreshSessions({ broadcast: true })
       }
       if (!isScheduledTaskNotification(event)) return

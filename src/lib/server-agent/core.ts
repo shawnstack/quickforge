@@ -54,6 +54,7 @@ export interface ServerAgentCore {
   sessionSource: string | undefined
   readonly disposed: boolean
   pendingPrompt: boolean
+  runGeneration: number
   messageBaseSeq: number
   stateVersion: number
   lastServerStateVersion: number

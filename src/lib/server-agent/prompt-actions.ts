@@ -86,9 +86,11 @@ export async function serverAgentPrompt(
     core.state.messages = [...core.state.messages, agentMessage]
   }
   core.state.contextUsage = null
+  core.stateVersion++
   core.emitToListeners({ type: 'message_start', message: agentMessage })
 
   if (!core.state.isStreaming) {
+    core.runGeneration++
     core.pendingPrompt = true
     core.state.isStreaming = true
     core.state.errorMessage = undefined
@@ -237,6 +239,7 @@ export async function continueAgentRun(core: ServerAgentCore, appendMessage?: Ag
   const optimistic: AgentMessage | undefined = appendMessage
   if (optimistic) {
     core.state.messages = [...core.state.messages, optimistic]
+    core.stateVersion++
     core.emitToListeners({ type: 'message_start', message: optimistic })
   }
   try {
@@ -261,8 +264,10 @@ export async function continueAgentRun(core: ServerAgentCore, appendMessage?: Ag
     }
     throw error
   }
+  core.runGeneration++
   core.pendingPrompt = true
   core.state.isStreaming = true
   core.state.errorMessage = undefined
+  core.stateVersion++
   core.startStateWatchdog()
 }

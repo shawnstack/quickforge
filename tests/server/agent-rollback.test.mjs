@@ -169,7 +169,7 @@ describe('rollbackSessionMessages', () => {
     expect(mocks.readProjectConfig).not.toHaveBeenCalled()
   })
 
-  it('truncates the transcript, marks the session idle and broadcasts three events', async () => {
+  it('truncates the transcript, marks the session idle and broadcasts only messages_replaced', async () => {
     const session = makeSession()
     mocks.agentSessions.set('session-1', session)
 
@@ -181,7 +181,7 @@ describe('rollbackSessionMessages', () => {
     expect(mocks.persistSession).toHaveBeenCalledWith(session)
 
     const types = mocks.emitSessionEvent.mock.calls.map((call) => call[1].type)
-    expect(types).toEqual(['messages_replaced', 'message_end', 'agent_end'])
+    expect(types).toEqual(['messages_replaced'])
 
     const replaced = mocks.emitSessionEvent.mock.calls[0][1]
     expect(replaced).toMatchObject({ reason: 'rollback', rollbackIndex: 2, contextUsage: { totalTokens: 42 } })

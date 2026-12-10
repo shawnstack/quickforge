@@ -185,7 +185,7 @@ export function createConnectionProjector(options = {}) {
         logVersion,
       }
       if (replaced) next.messagesReplaced = true
-      if (start >= total) {
+      if (!replaced && start >= total) {
         delete next.messages
         return next
       }

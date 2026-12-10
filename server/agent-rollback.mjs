@@ -104,8 +104,6 @@ export async function rollbackSessionMessages(sessionId, rollbackMessageIndex) {
     contextUsage: getSessionContextUsage(session),
   }
   emitSessionEvent(session, replacedEvent)
-  emitSessionEvent(session, { type: 'message_end', messages: session.agent.state.messages })
-  emitSessionEvent(session, { type: 'agent_end', messages: session.agent.state.messages })
 
   return { session: getSessionState(sessionId), rollbackIndex }
 }

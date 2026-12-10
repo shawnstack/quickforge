@@ -183,6 +183,18 @@ describe('createConnectionProjector', () => {
     expect(projector.cursor('s1')).toEqual({ logVersion: 2, deliveredSeq: 2 })
   })
 
+  it('keeps an empty messages array when messages_replaced clears the transcript', () => {
+    const projector = createConnectionProjector({ limit: 2 })
+    projector.seed('s1', 4, 1)
+    const cleared = projector.project('s1', { type: 'messages_replaced', messages: [], logVersion: 2 })
+    expect(cleared.messagesAfter).toBe(0)
+    expect(cleared.messages).toEqual([])
+    expect(cleared.messagesReplaced).toBe(true)
+    expect(cleared.messagesIncremental).toBe(false)
+    expect(cleared.messagesSummary).toEqual({ count: 0, logVersion: 2 })
+    expect(projector.cursor('s1')).toEqual({ logVersion: 2, deliveredSeq: 0 })
+  })
+
   it('forgets a session cursor on demand', () => {
     const projector = createConnectionProjector({ limit: 10 })
     projector.seed('s1', 3, 1)

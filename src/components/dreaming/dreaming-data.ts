@@ -45,6 +45,7 @@ export type DreamingSessionResult = {
 
 export type DreamingRunOperations = {
   sessions?: DreamingSessionResult[]
+  housekeeping?: DreamingSessionResult | null
   actions?: DreamingAction[]
   snapshot?: string | null
   snapshotFiles?: { workingMemory: number; experiences: number } | null
@@ -123,7 +124,15 @@ export type DreamingOverview = {
 }
 
 export type DreamingRunPage = { runs: DreamingRun[]; page: number; pageSize: number; total: number }
-export type DreamingExperiencePage = { experiences: DreamingExperience[]; index: string; archived: number }
+export type DreamingExperiencePage = {
+  experiences: DreamingExperience[]
+  page?: number
+  pageSize?: number
+  total?: number
+  query?: string
+  index: string
+  archived: number
+}
 
 export async function requestDreamingJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -176,8 +185,19 @@ export function restoreDreamingRun(id: string): Promise<{
  * The experience library, read-only here: the notes are the curator's output and
  * retiring one means archiving it, which is a file move rather than a button.
  */
-export function fetchDreamingExperiences(): Promise<DreamingExperiencePage> {
-  return requestDreamingJson<DreamingExperiencePage>('/api/dreaming/experiences')
+export function fetchDreamingExperiences(
+  page = 1,
+  pageSize = 20,
+  query = '',
+  signal?: AbortSignal,
+): Promise<DreamingExperiencePage> {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  })
+  const trimmed = query.trim()
+  if (trimmed) params.set('query', trimmed)
+  return requestDreamingJson<DreamingExperiencePage>(`/api/dreaming/experiences?${params.toString()}`, { signal })
 }
 
 /**

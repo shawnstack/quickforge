@@ -54,4 +54,18 @@ describe('agent tool registration and the working-memory switch', () => {
 
     for (const toolName of NOTE_TOOL_NAMES) expect(names).toContain(toolName)
   })
+
+  it('still mounts read-only note tools when working memory is disabled but experiences exist', async () => {
+    const { saveWorkingMemorySettings } = await import('../../server/working-memory.mjs')
+    const { writeExperience } = await import('../../server/experiences.mjs')
+    await saveWorkingMemorySettings({ enabled: false })
+    await writeExperience({}, '复用构建缓存排查', '# 复用构建缓存排查\n\n- 怎么做：清缓存\n')
+
+    const names = await buildToolNames()
+
+    expect(names).toContain('list_memory_notes')
+    expect(names).toContain('read_memory_note')
+    expect(names).not.toContain('write_memory_note')
+    expect(names).not.toContain('move_memory_note')
+  })
 })

@@ -4,12 +4,18 @@ import path from 'node:path'
 import { atomicUpdate, dataDir, memoryDirOf, readStore } from './storage.mjs'
 import {
   ARCHIVE_DIR_NAME,
+  MAX_PROMPT_HIGHLIGHTS,
+  buildNoteHighlights,
   copyNoteDir,
+  getNoteDirRevision,
   listArchivedNoteFiles,
   listNoteFiles,
   listNotePage,
   moveNoteFile,
+  queryNoteFiles,
+  readArchivedNoteFile,
   readNoteFile,
+  recordNoteRecall,
   revealNoteFile,
   writeNoteFile,
 } from './note-store.mjs'
@@ -103,19 +109,31 @@ export async function saveWorkingMemorySettings(patch = {}, options = {}) {
 
 export async function getWorkingMemoryRevision(options = {}) {
   const settings = options.settings || await readWorkingMemorySettings()
+  const dirRevision = settings.enabled
+    ? await getNoteDirRevision(workingMemoryDir(options)).catch(() => null)
+    : null
   return createHash('sha256')
-    .update(`${settings.enabled ? 1 : 0}\n${settings.prompt}`)
+    .update(`${settings.enabled ? 1 : 0}\n${settings.prompt}\n${dirRevision || ''}`)
     .digest('hex')
 }
 
 export async function readWorkingMemoryPrompt(options = {}) {
   const settings = options.settings || await readWorkingMemorySettings()
   if (!settings.enabled) return null
+  const page = await queryNoteFiles(workingMemoryDir(options), {
+    preferredProject: options.preferredProject || '',
+    sort: 'activity',
+    limit: MAX_PROMPT_HIGHLIGHTS,
+  }).catch(() => ({ notes: [], total: 0 }))
+  const highlights = buildNoteHighlights(page.notes, {
+    format: (note) => (note.project ? `[${note.project}] ${note.title}` : note.title),
+  })
   return {
     enabled: true,
     path: workingMemoryDir(options),
     displayPath: WORKING_MEMORY_DISPLAY_PATH,
     prompt: settings.prompt,
+    ...(highlights.length > 0 ? { count: page.total, highlights } : {}),
   }
 }
 
@@ -138,6 +156,11 @@ export async function readWorkingMemoryDocument(options = {}) {
  */
 export async function listWorkingMemoryNotes(options = {}) {
   return listNoteFiles(workingMemoryDir(options))
+}
+
+/** Query working-memory notes with keyword, project, sort, pagination, and optional archive listing. */
+export async function queryWorkingMemoryNotes(options = {}, queryOptions = {}) {
+  return queryNoteFiles(workingMemoryDir(options), queryOptions)
 }
 
 /**
@@ -175,6 +198,16 @@ export async function openWorkingMemoryFolder(options = {}) {
 
 export async function readWorkingMemoryNote(options = {}, name) {
   return readNoteFile(workingMemoryDir(options), name)
+}
+
+/** Read a retired working-memory note from `_archive/` without recording a recall. */
+export async function readArchivedWorkingMemoryNote(options = {}, name) {
+  return readArchivedNoteFile(workingMemoryDir(options), name)
+}
+
+/** Record one real session recall on a working-memory note while preserving its content mtime. */
+export async function recordWorkingMemoryRecall(options = {}, name, recallOptions = {}) {
+  return recordNoteRecall(workingMemoryDir(options), name, recallOptions)
 }
 
 export async function writeWorkingMemoryNote(options = {}, name, content) {

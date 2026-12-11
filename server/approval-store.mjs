@@ -7,6 +7,8 @@ export const commandRestrictedTools = new Set([
   'run_subagent',
   'run_workflow',
   'manage_global_memory',
+  'write_memory_note',
+  'move_memory_note',
 ])
 
 export const planAllowedTools = new Set([
@@ -71,6 +73,9 @@ export function commandToolPermissionError(session, toolName) {
   }
   if (toolName === 'manage_global_memory' && permissions.allowEdit === false) {
     return `Command /${session.activeCommandName} does not allow editing global memory.`
+  }
+  if ((toolName === 'write_memory_note' || toolName === 'move_memory_note') && permissions.allowEdit === false) {
+    return `Command /${session.activeCommandName} does not allow editing memory notes.`
   }
   return null
 }

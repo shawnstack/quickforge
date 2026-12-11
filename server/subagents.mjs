@@ -148,7 +148,7 @@ export function composeSubagentSystemPrompt({
     hasMcpTools ? '- MCP tools inherited from the parent session are available and remain subject to the parent session approval/YOLO policy.' : '- MCP tools are not available to this subagent.',
     hasAgentSkills ? '- Agent Skill tools inherited from the parent session are available.' : '- Agent Skill tools are not available to this subagent.',
     hasMemoryReadTools
-      ? '- Working memory and experience notes are read-only here: start from the index already in this prompt and open only the notes that clearly apply. If nothing in the index is relevant, do not browse those folders.'
+      ? '- Working memory and experience notes are read-only here: start from any highlights in this prompt or call list_memory_notes with a focused query when the task looks familiar, and open only the notes that clearly apply. If nothing looks relevant, do not browse those folders.'
       : '',
     '- run_subagent is not available to subagents.',
     definition.allowFileMutations

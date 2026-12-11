@@ -2,7 +2,6 @@ import { t } from '@/lib/i18n'
 import {
   formatModelOptionLabel,
   modelRefKey,
-  type DreamingExperience,
   type DreamingOverview,
   type DreamingSettings,
 } from './dreaming-data'
@@ -56,18 +55,6 @@ export function statusDotState(overview: DreamingOverview | null): DreamingDotSt
   if (!overview.settings.enabled) return 'off'
   if (overview.lastRun?.status === 'failed') return 'error'
   return 'on'
-}
-
-/** Filter experiences by case-insensitive title or description match. */
-export function filterDreamingExperiences(
-  experiences: DreamingExperience[],
-  rawQuery: string,
-): DreamingExperience[] {
-  const query = rawQuery.trim().toLowerCase()
-  if (!query) return experiences
-  return experiences.filter((entry) => (
-    entry.title.toLowerCase().includes(query) || (entry.description ?? '').toLowerCase().includes(query)
-  ))
 }
 
 /** Build selector options with "follow chat" first, followed by available model refs. */

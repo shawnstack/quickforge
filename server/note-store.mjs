@@ -1,8 +1,46 @@
 import { promises as fs } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { firstString, parseFrontmatter, setFrontmatterScalar } from './frontmatter.mjs'
 import { openPathInFileManager } from './utils/platform.mjs'
+import {
+  MAX_PROMPT_HIGHLIGHTS,
+  MAX_PROMPT_HIGHLIGHTS_CHARS,
+  MAX_RECENT_RECALLS,
+  NOTE_SORT_MODES,
+  buildNoteHighlights,
+  filterNotes,
+  formatLocalDate,
+  formatLocalDateTime,
+  formatRecallMeta,
+  hasRecallMeta,
+  mergeRecallMeta,
+  noteActivityAt,
+  noteMatchesProject,
+  parseLocalDateTimeMs,
+  parseRecallMeta,
+  sortNotes,
+  stripRecallMeta,
+  withRecallMeta,
+} from './note-recall.mjs'
+
+export {
+  MAX_PROMPT_HIGHLIGHTS,
+  MAX_PROMPT_HIGHLIGHTS_CHARS,
+  MAX_RECENT_RECALLS,
+  NOTE_SORT_MODES,
+  buildNoteHighlights,
+  formatLocalDate,
+  formatLocalDateTime,
+  formatRecallMeta,
+  hasRecallMeta,
+  noteActivityAt,
+  noteMatchesProject,
+  parseLocalDateTimeMs,
+  parseRecallMeta,
+  stripRecallMeta,
+  withRecallMeta,
+}
 
 export const NOTE_FILE_EXTENSION = '.md'
 export const ARCHIVE_DIR_NAME = '_archive'
@@ -11,6 +49,73 @@ export const MAX_NOTES_PER_SCOPE = 200
 
 const ILLEGAL_NAME_CHARS = /[<>:"/\\|?*]/
 const CONTROL_CHARS = /[\p{Cc}]/u
+const noteFileLocks = new Map()
+
+const CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin'
+
+function noteLockKey(file) {
+  const resolved = path.resolve(file)
+  return CASE_INSENSITIVE_FS ? resolved.toLowerCase() : resolved
+}
+
+/** Serialize mutations on the same note file so concurrent reads and writes do not drop recall metadata. */
+async function withNoteFileLock(file, operation) {
+  const key = noteLockKey(file)
+  const previous = noteFileLocks.get(key) || Promise.resolve()
+  let release
+  const current = new Promise((resolve) => {
+    release = resolve
+  })
+  const tail = previous.catch(() => {}).then(() => current)
+  noteFileLocks.set(key, tail)
+  await previous.catch(() => {})
+  try {
+    return await operation()
+  } finally {
+    release()
+    if (noteFileLocks.get(key) === tail) noteFileLocks.delete(key)
+  }
+}
+
+/** Acquire per-file locks in sorted key order so renames never deadlock or race concurrent writes. */
+async function withNoteFileLocks(files, operation) {
+  const keys = [...new Set(files.map(noteLockKey))].sort()
+  const acquire = (index) => (index >= keys.length
+    ? operation()
+    : withNoteFileLock(keys[index], () => acquire(index + 1)))
+  return acquire(0)
+}
+
+/** Extract optional project tag declared in note front matter. */
+export function noteProjectOf(content) {
+  const { metadata } = parseFrontmatter(content)
+  return firstString(metadata.project, metadata['项目']) || ''
+}
+
+/** Lightweight folder fingerprint (file names + second-level mtime) so recall-footer writes do not bust prompt cache. */
+export async function getNoteDirRevision(dir, { excludeNames = [] } = {}) {
+  let entries
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true })
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null
+    throw error
+  }
+  const excluded = new Set(excludeNames)
+  const items = []
+  for (const entry of entries) {
+    if (!entry.isFile() || !isNoteFileName(entry.name) || excluded.has(entry.name)) continue
+    try {
+      const stat = await fs.stat(path.join(dir, entry.name))
+      items.push(`${entry.name}:${Math.trunc(stat.mtimeMs / 1000)}`)
+    } catch {
+      continue
+    }
+  }
+  if (items.length === 0) return null
+  items.sort()
+  return createHash('sha256').update(items.join('\n')).digest('hex')
+}
 
 export class NoteStoreError extends Error {
   constructor(message, statusCode = 400) {
@@ -103,43 +208,77 @@ async function ensureDir(dir) {
   return dir
 }
 
-/**
- * Every note in the folder, newest-first by last write.
- *
- * `_archive/` is skipped on purpose: archived notes are retired history, and
- * listing them would make the model think they are still in play.
- */
-export async function listNoteFiles(dir, { limit = MAX_NOTES_PER_SCOPE } = {}) {
+/** Read and filter every note in a folder, returning total count and truncation state alongside the page. */
+export async function queryNoteFiles(dir, {
+  query = '',
+  project = '',
+  preferredProject = '',
+  sort = 'activity',
+  offset = 0,
+  limit = MAX_NOTES_PER_SCOPE,
+  excludeNames = [],
+  archived = false,
+} = {}) {
+  const targetDir = archived ? path.join(dir, ARCHIVE_DIR_NAME) : dir
   let entries
   try {
-    entries = await fs.readdir(dir, { withFileTypes: true })
+    entries = await fs.readdir(targetDir, { withFileTypes: true })
   } catch (error) {
-    if (error?.code === 'ENOENT') return []
+    if (error?.code === 'ENOENT') return { notes: [], total: 0, offset: 0, limit, truncated: false }
     throw error
   }
+  const excluded = new Set(excludeNames)
   const notes = []
   for (const entry of entries) {
-    if (!entry.isFile() || !isNoteFileName(entry.name)) continue
-    const file = path.join(dir, entry.name)
+    if (!entry.isFile() || !isNoteFileName(entry.name) || excluded.has(entry.name)) continue
+    const file = path.join(targetDir, entry.name)
     try {
       const stat = await fs.stat(file)
       const content = await fs.readFile(file, 'utf8')
+      const recall = parseRecallMeta(content)
       notes.push({
         name: entry.name,
         title: noteTitleOfName(entry.name),
         heading: noteHeadingOf(content, noteTitleOfName(entry.name)),
         whenToUse: noteWhenToUseOf(content),
+        project: noteProjectOf(content),
         content,
         chars: content.length,
         updatedAt: stat.mtimeMs,
+        recall,
+        activityAt: Math.max(stat.mtimeMs, parseLocalDateTimeMs(recall.lastRecalled)),
       })
     } catch {
-      // A note that vanished between readdir and stat is not an error: the next
-      // call sees the folder as it is.
+      continue
     }
   }
-  notes.sort((left, right) => right.updatedAt - left.updatedAt)
-  return notes.slice(0, limit)
+
+  const filtered = sortNotes(filterNotes(notes, { query, project }), { sort, preferredProject })
+
+  const total = filtered.length
+  const start = Math.max(0, Math.trunc(Number(offset) || 0))
+  const resolvedLimit = limit === Infinity
+    ? total
+    : Math.max(1, Math.min(MAX_NOTES_PER_SCOPE, Math.trunc(Number(limit) || MAX_NOTES_PER_SCOPE)))
+  const page = filtered.slice(start, start + resolvedLimit)
+  return {
+    notes: page,
+    total,
+    offset: start,
+    limit: resolvedLimit,
+    truncated: start + page.length < total,
+  }
+}
+
+/**
+ * Every note in the folder, sorted by effective activity (`max(updatedAt, lastRecalled)`).
+ *
+ * `_archive/` is skipped on purpose: archived notes are retired history, and
+ * listing them would make the model think they are still in play.
+ */
+export async function listNoteFiles(dir, { limit = MAX_NOTES_PER_SCOPE, excludeNames = [], sort = 'activity' } = {}) {
+  const result = await queryNoteFiles(dir, { limit, excludeNames, sort })
+  return result.notes
 }
 
 /**
@@ -181,11 +320,59 @@ export async function readNoteFile(dir, name) {
   const fileName = normalizeNoteName(name)
   try {
     const content = await fs.readFile(path.join(dir, fileName), 'utf8')
-    return { name: fileName, title: noteTitleOfName(fileName), content }
+    return {
+      name: fileName,
+      title: noteTitleOfName(fileName),
+      content,
+      recall: parseRecallMeta(content),
+    }
   } catch (error) {
     if (error?.code === 'ENOENT') throw new NoteStoreError(`Note "${noteTitleOfName(fileName)}" does not exist.`, 404)
     throw error
   }
+}
+
+/** Read one archived note from `_archive/` without stamping recall metadata. */
+export async function readArchivedNoteFile(dir, name) {
+  return readNoteFile(path.join(dir, ARCHIVE_DIR_NAME), name)
+}
+
+/**
+ * Record one recall timestamp at the end of a note without moving its `mtime`,
+ * so read frequency stays visible while last-edited time still reflects content edits.
+ */
+export async function recordNoteRecall(dir, name, { recalledAt = Date.now() } = {}) {
+  const fileName = normalizeNoteName(name)
+  const file = path.join(dir, fileName)
+  return withNoteFileLock(file, async () => {
+    let stat
+    let content
+    try {
+      stat = await fs.stat(file)
+      content = await fs.readFile(file, 'utf8')
+    } catch (error) {
+      if (error?.code === 'ENOENT') throw new NoteStoreError(`Note "${noteTitleOfName(fileName)}" does not exist.`, 404)
+      throw error
+    }
+
+    const timestamp = formatLocalDateTime(recalledAt) || formatLocalDateTime(Date.now())
+    const current = parseRecallMeta(content)
+    const nextRecall = {
+      calls: current.calls + 1,
+      lastRecalled: timestamp,
+      recentRecalls: [...current.recentRecalls, timestamp].slice(-MAX_RECENT_RECALLS),
+    }
+    const updatedBody = withRecallMeta(content, nextRecall)
+    const updatedContent = `${updatedBody}\n`
+    await replaceNoteFileContent(file, updatedContent)
+    await fs.utimes(file, stat.atime, stat.mtime).catch(() => {})
+    return {
+      name: fileName,
+      title: noteTitleOfName(fileName),
+      content: updatedContent,
+      recall: nextRecall,
+    }
+  })
 }
 
 /**
@@ -222,13 +409,14 @@ export async function revealNoteFile(dir, name, options = {}) {
 export async function writeNoteFile(dir, name, content) {
   const fileName = normalizeNoteName(name)
   const text = String(content ?? '').replace(/\r\n/g, '\n').trim()
-  if (!text) throw new NoteStoreError('Note content is required; writing an empty note would erase it.')
-  if (!/^#\s+\S+/m.test(text) && !noteFrontmatterTitleOf(text)) {
+  const bodyWithoutRecall = stripRecallMeta(text).trim()
+  if (!bodyWithoutRecall) throw new NoteStoreError('Note content is required; writing an empty note would erase it.')
+  if (!/^#\s+\S+/m.test(bodyWithoutRecall) && !noteFrontmatterTitleOf(bodyWithoutRecall)) {
     throw new NoteStoreError(
       'Note content must carry a title: a "# title" line or a front matter `title:`. The title is the file name in one sentence.',
     )
   }
-  const declaredTitle = noteFrontmatterTitleOf(text)
+  const declaredTitle = noteFrontmatterTitleOf(bodyWithoutRecall)
   if (declaredTitle && declaredTitle !== noteTitleOfName(fileName)) {
     throw new NoteStoreError(
       `Front matter title "${declaredTitle}" must equal the note name "${noteTitleOfName(fileName)}"; use move_memory_note to rename instead.`,
@@ -236,15 +424,25 @@ export async function writeNoteFile(dir, name, content) {
   }
   await ensureDir(dir)
   const file = path.join(dir, fileName)
-  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
-  await fs.writeFile(temporary, `${text}\n`, 'utf8')
-  await fs.rename(temporary, file)
-  return {
-    name: fileName,
-    title: noteTitleOfName(fileName),
-    heading: noteHeadingOf(text, noteTitleOfName(fileName)),
-    chars: text.length,
-  }
+  return withNoteFileLock(file, async () => {
+    let finalText = text
+    try {
+      const existing = await fs.readFile(file, 'utf8')
+      const existingRecall = parseRecallMeta(existing)
+      const incomingRecall = hasRecallMeta(text) ? parseRecallMeta(text) : null
+      const merged = mergeRecallMeta(existingRecall, incomingRecall)
+      if (merged) finalText = withRecallMeta(text, merged)
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+    await replaceNoteFileContent(file, finalText)
+    return {
+      name: fileName,
+      title: noteTitleOfName(fileName),
+      heading: noteHeadingOf(finalText, noteTitleOfName(fileName)),
+      chars: finalText.length,
+    }
+  })
 }
 
 /**
@@ -300,40 +498,55 @@ async function replaceNoteFileContent(file, text) {
  * note is left exactly as it was before this fix — callers have to surface it,
  * because the note cannot be written again until that header is fixed.
  */
+function parseMoveSpec(value, label) {
+  const raw = String(value ?? '').trim()
+  if (!raw) throw new NoteStoreError(`${label} is required.`)
+  const archived = raw.startsWith(`${ARCHIVE_DIR_NAME}/`) || raw.startsWith(`${ARCHIVE_DIR_NAME}\\`)
+  const name = archived ? normalizeNoteName(raw.slice(ARCHIVE_DIR_NAME.length + 1)) : normalizeNoteName(raw)
+  return { name, archived }
+}
+
 export async function moveNoteFile(dir, from, to) {
-  const fromName = normalizeNoteName(from)
-  const toRaw = String(to ?? '').trim()
-  if (!toRaw) throw new NoteStoreError('Destination name is required.')
-  const archived = toRaw.startsWith(`${ARCHIVE_DIR_NAME}/`) || toRaw.startsWith(`${ARCHIVE_DIR_NAME}\\`)
-  const toName = archived
-    ? normalizeNoteName(toRaw.slice(ARCHIVE_DIR_NAME.length + 1))
-    : normalizeNoteName(toRaw)
-  if (fromName === toName && !archived) return { changed: false, name: fromName, titleSynced: null }
-
-  const sourceFile = path.join(dir, fromName)
-  const targetDir = archived ? path.join(dir, ARCHIVE_DIR_NAME) : dir
-  const targetFile = path.join(targetDir, toName)
-  if (sourceFile === targetFile) return { changed: false, name: toName, titleSynced: null }
-
-  try {
-    await fs.access(sourceFile)
-  } catch {
-    throw new NoteStoreError(`Note "${noteTitleOfName(fromName)}" does not exist.`, 404)
+  const source = parseMoveSpec(from, 'Source name')
+  const target = parseMoveSpec(to, 'Destination name')
+  if (source.name === target.name && source.archived === target.archived) {
+    return { changed: false, name: source.name, archived: target.archived, restored: false, titleSynced: null }
   }
-  await ensureDir(targetDir)
-  try {
-    await fs.access(targetFile)
-    throw new NoteStoreError(`Target note "${noteTitleOfName(toName)}" already exists; merge by writing the merged note instead.`)
-  } catch (error) {
-    if (error instanceof NoteStoreError) throw error
-    if (error?.code !== 'ENOENT') throw error
-  }
-  const retitled = await retitledNoteContent(sourceFile, toName)
-  await fs.rename(sourceFile, targetFile)
-  if (retitled.status === 'skip') return { changed: true, name: toName, archived, titleSynced: null }
-  if (retitled.status === 'unsafe') return { changed: true, name: toName, archived, titleSynced: false }
-  const titleSynced = await replaceNoteFileContent(targetFile, retitled.content).then(() => true).catch(() => false)
-  return { changed: true, name: toName, archived, titleSynced }
+
+  const sourceDir = source.archived ? path.join(dir, ARCHIVE_DIR_NAME) : dir
+  const targetDir = target.archived ? path.join(dir, ARCHIVE_DIR_NAME) : dir
+  const sourceFile = path.join(sourceDir, source.name)
+  const targetFile = path.join(targetDir, target.name)
+  const caseOnlyRename = sourceDir === targetDir && source.name.toLowerCase() === target.name.toLowerCase()
+  const restored = source.archived && !target.archived
+
+  return withNoteFileLocks([sourceFile, targetFile], async () => {
+    try {
+      await fs.access(sourceFile)
+    } catch {
+      throw new NoteStoreError(`Note "${noteTitleOfName(source.name)}" does not exist.`, 404)
+    }
+    await ensureDir(targetDir)
+    if (!caseOnlyRename) {
+      try {
+        await fs.access(targetFile)
+        throw new NoteStoreError(`Target note "${noteTitleOfName(target.name)}" already exists; merge by writing the merged note instead.`)
+      } catch (error) {
+        if (error instanceof NoteStoreError) throw error
+        if (error?.code !== 'ENOENT') throw error
+      }
+    }
+    const retitled = await retitledNoteContent(sourceFile, target.name)
+    await fs.rename(sourceFile, targetFile)
+    if (retitled.status === 'skip') {
+      return { changed: true, name: target.name, archived: target.archived, restored, titleSynced: null }
+    }
+    if (retitled.status === 'unsafe') {
+      return { changed: true, name: target.name, archived: target.archived, restored, titleSynced: false }
+    }
+    const titleSynced = await replaceNoteFileContent(targetFile, retitled.content).then(() => true).catch(() => false)
+    return { changed: true, name: target.name, archived: target.archived, restored, titleSynced }
+  })
 }
 
 /** Archived notes, newest first. Used by the settings page to show what was retired. */

@@ -69,6 +69,19 @@ export async function getGlobalMemoryRevision(options = {}) {
   }
 }
 
+/** Content revision of one bot workspace's `MEMORY.md` for turn-boundary prompt refresh. */
+export async function getWorkspaceMemoryRevision(workspaceRoot) {
+  if (typeof workspaceRoot !== 'string' || !workspaceRoot.trim()) return null
+  const file = path.join(workspaceRoot, GLOBAL_MEMORY_FILE_NAME)
+  try {
+    const content = await fs.readFile(file)
+    return createHash('sha256').update(content).digest('hex')
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null
+    throw error
+  }
+}
+
 export async function readGlobalMemory(options = {}) {
   const file = globalMemoryFilePath(options.dataDir)
   try {

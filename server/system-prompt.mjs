@@ -164,6 +164,9 @@ ${escapeXml(instructions.globalMemory.content)}
   }
 
   if (instructions.experiences) {
+    const experienceHighlights = Array.isArray(instructions.experiences.highlights) && instructions.experiences.highlights.length > 0
+      ? `\n\nActive experience highlights (top ${instructions.experiences.highlights.length} of ${instructions.experiences.count ?? instructions.experiences.highlights.length}; use list_memory_notes with query/sort/offset to browse more):\n${instructions.experiences.highlights.map((item) => `- ${escapeXml(item)}`).join('\n')}`
+      : ''
     parts.push(`
 <experiences>
 The experience library is a shared folder outside this workspace: ${escapeXml(instructions.experiences.displayPath || instructions.experiences.path)}
@@ -171,7 +174,9 @@ Its index is index.md — one file name per line, and the name is that experienc
 
 Before you start something that looks like you may have solved it before, list it (list_memory_notes, scope "experience") and open the entries whose names fit — a procedure someone already worked out is cheaper than deriving it again. If none fit, go ahead without them; most tasks need nothing here.
 
-An entry ending in （特殊） belongs to one project: replace its file names, paths and commands before reusing it. Entries marked ★ could become an Agent Skill, but that needs a human to say yes.
+An entry ending in （特殊） belongs to one project: replace its file names, paths and commands before reusing it. Entries marked ★ could become an Agent Skill, but that needs a human to say yes.${experienceHighlights}
+
+Each note may end with a system-maintained recall footer (\`calls\`, \`last_recalled\`, \`recent_recalls\`) recorded automatically whenever a session reads it. Do not fabricate, edit, or delete that footer manually when reading or updating a note; keep your edits focused on the note body.
 </experiences>`)
   }
 
@@ -179,21 +184,26 @@ An entry ending in （特殊） belongs to one project: replace its file names, 
     const noteStyle = instructions.workingMemory.prompt
       ? `\n\nHow to write a note:\n${escapeXml(instructions.workingMemory.prompt)}`
       : ''
+    const workingHighlights = Array.isArray(instructions.workingMemory.highlights) && instructions.workingMemory.highlights.length > 0
+      ? `\n\nActive working-memory highlights (top ${instructions.workingMemory.highlights.length} of ${instructions.workingMemory.count ?? instructions.workingMemory.highlights.length}; use list_memory_notes with query/project/sort/offset to search more):\n${instructions.workingMemory.highlights.map((item) => `- ${escapeXml(item)}`).join('\n')}`
+      : ''
     parts.push(`
 <working_memory>
 Working memory is a shared folder of short notes outside this workspace: ${escapeXml(instructions.workingMemory.displayPath || instructions.workingMemory.path)}
 It and the experience library both live under ~/.quickforge/memory/, next to the user memory file.
-It is shared across every project, not scoped to this one: sessions in other projects see the same folder, so a note that only makes sense here has to name the project it is about.
+It is shared across every project, not scoped to this one: sessions in other projects see the same folder, so a note that only makes sense here has to name the project it is about (or declare \`project:\` in front matter).
 Each file is one note, and its file name is the note's summary in one sentence, so a listing tells you what is already known without opening anything. Keep the file name free of / \\ : * ? " < > | so the note stays openable everywhere.
 
 This folder has two moments, one at each end of a task: look before you start, write when you stop.
-Before you start, list it (list_memory_notes, scope "working") and open the notes whose names look related — one left by an earlier session is cheaper than working the same thing out again. If nothing looks related, do not browse further; most tasks need nothing here.
+Before you start, list it (list_memory_notes, scope "working") — optionally passing query or project — and open the notes whose names look related — one left by an earlier session is cheaper than working the same thing out again. If nothing looks related, do not browse further; most tasks need nothing here.
 
 Reach it with the memory tools, not the workspace ones: list_memory_notes, read_memory_note, write_memory_note, move_memory_note, all with scope "working". read_file / write_file / edit_file cannot reach this folder because it is outside the workspace.
 
-Nothing is ever deleted here. Retire an out-of-date note by moving it to "_archive/<name>", or fold it into the note that supersedes it and then archive the leftover.${noteStyle}
+Nothing is ever deleted here. Retire an out-of-date note by moving it to "_archive/<name>", or fold it into the note that supersedes it and then archive the leftover. Retired notes stay readable read-only with archived=true.${noteStyle}${workingHighlights}
 
 When you feel a task is finished, treat that as your cue to look back over the work: was anything in it worth keeping for next time — a decision and the reason behind it, a conclusion you would otherwise have to work out again, a pitfall that cost time, or a clear next step? If something qualifies, write it down, or update an existing note if one already covers it. If nothing qualifies, skip it; an empty folder is perfectly fine.
+
+Each note may end with a system-maintained recall footer (\`calls\`, \`last_recalled\`, \`recent_recalls\`) recorded automatically whenever a session reads it. Do not fabricate, edit, or delete that footer manually when reading or updating a note; keep your edits focused on the note body.
 
 Never store passwords, keys, tokens, credentials, or sensitive file contents here.
 </working_memory>`)

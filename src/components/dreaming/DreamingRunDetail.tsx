@@ -50,6 +50,7 @@ export function DreamingRunDetail({ runId, onBack }: { runId: string; onBack: ()
   const run = detail.run
   const operations = run.operations ?? {}
   const sessions = operations.sessions ?? []
+  const housekeeping = operations.housekeeping ?? null
   const actions = operations.actions ?? []
   const canRestore = Boolean(operations.snapshot)
 
@@ -128,6 +129,25 @@ export function DreamingRunDetail({ runId, onBack }: { runId: string; onBack: ()
                     </div>
                   </li>
                 ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {housekeeping ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('dreamingRunHousekeeping')}</span>
+              <ul className="flex flex-col gap-2">
+                <li className="quickforge-dreaming-diff-item" data-tone={housekeeping.ok ? 'added' : 'removed'}>
+                  <span className="quickforge-dreaming-diff-mark" aria-hidden="true">{housekeeping.ok ? '+' : '✕'}</span>
+                  <div className="quickforge-dreaming-diff-body">
+                    <span className="quickforge-dreaming-diff-text">
+                      {t('dreamingRunHousekeeping')} · {t('dreamingSessionToolCalls', { count: housekeeping.toolCalls })}
+                    </span>
+                    <span className="quickforge-dreaming-diff-note">
+                      {housekeeping.ok ? (housekeeping.reply || t('dreamingSessionNoReply')) : housekeeping.error}
+                    </span>
+                  </div>
+                </li>
               </ul>
             </div>
           ) : null}

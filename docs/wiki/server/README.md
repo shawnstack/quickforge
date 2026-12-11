@@ -99,7 +99,8 @@ server/
 ├── text-attachments.mjs      # 粘贴文本附件的落盘（cacheDir/global/tmp/conversations，单条上限 200 万字符）
 ├── system-prompt.mjs         # 系统提示词合成；todo_write 通用计划规则位于项目任务专属段之外
 ├── working-memory.mjs        # 工作记忆（beta）：设置、笔记文件夹与大白话笔记提示词
-├── note-store.mjs            # 两个记忆目录共用的文件操作：命名校验 / 读 / 写 / 归档式移动
+├── note-store.mjs            # 两个记忆目录共用的文件操作：命名校验 / 读 / 写 / 检索分页 / 归档式移动
+├── note-recall.mjs           # 笔记调用尾注解析/合并、活跃度排序与提示词 Top-N 标题锚点辅助
 ├── experiences.mjs           # 经验库：目录、扫描生成 index.md、注入块
 ├── project-config.mjs        # 项目配置管理 (572 行)
 ├── conversation-compaction.mjs # 对话历史压缩 (389 行)
@@ -400,7 +401,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 记忆分三块，各管各的：`MEMORY.md` 是用户写的（设置页走 `GET`/`PUT /api/memory`，Agent 走只写的 `manage_global_memory`）；`~/.quickforge/memory/notes/` 是「这件事现在是什么样」的活笔记；`~/.quickforge/memory/experiences/` 是「以后遇到同类问题怎么做」的经验库。三者都是纯 Markdown 文件，互不覆盖，因此不需要标记、不需要保存时重拼。
 - bot 会话的落点不是全局文件：bot 的系统提示注入的是自己工作区根上的 `MEMORY.md`（`buildInstructionsPayload()` 在 `project.kind === 'bot'` 时用它顶掉全局记忆块），所以同一个 `manage_global_memory` 在 bot 会话里写 `<workspaceRoot>/MEMORY.md`（`writeWorkspaceMemory()`，与全局那份共用同一套校验、敏感信息拒收与写锁），其余会话照旧写全局。落点判据只来自会话上下文（`scope` + 项目记录的 `kind`，缺失才按 `projectId` 查一次项目记录），判不出来就抛 `Bot memory file is unavailable for this session.`——**绝不悄悄退回写全局**，那个回退正是 bot 整篇覆盖用户记忆的成因。
 - 读方向同一条规矩（2026-11-16 修）：`readWorkspaceMemoryPrompt()` 返回的是 `{ source, content, enabled }`，**不是裸字符串**——`composeSystemPrompt()` 判 `globalMemory.enabled`，返回字符串时整段 `<memory_policy>` / `<global_user_memory>` 会被跳过（bot 写进自己的记忆、醒来一个字看不到），`?? readGlobalMemoryPrompt()` 那层回退则会让「还没写记忆的 bot」在提示词里看到用户的全局记忆。现在 bot 分支只读自己那份，没有文件就给空文档；普通会话不受影响。
-- 注入策略分三级：`readGlobalMemoryPrompt()` → `<global_user_memory>`（全文）；`readExperiencesPrompt()` → `<experiences>`（**只有目录路径 + 一句「索引在哪、什么时候去读」**——索引本体不注入，正文按需 `list_memory_notes` / `read_memory_note`）；`readWorkingMemoryPrompt()` → `<working_memory>`（**只有路径和写法规则**，不注入内容）。完整设计见 [记忆体系：工作记忆 + 经验库](../../architecture/memory-system.zh-CN.md)。
+- 注入策略分三级：`readGlobalMemoryPrompt()` → `<global_user_memory>`（全文）；`readExperiencesPrompt()` → `<experiences>`（路径、规则 + 最多 15 条 / 900 字符的 Top-N 活跃标题锚点，当前项目优先，按需 `list_memory_notes` / `read_memory_note`）；`readWorkingMemoryPrompt()` → `<working_memory>`（路径、规则 + 最多 15 条 / 900 字符的 Top-N 活跃标题锚点，支持 `project:` 标注）。`reconcileSessionRuntimeConfig()` 在轮次边界同时追踪全局/Bot 工作区 `MEMORY.md`、工作记忆目录与经验库目录的轻量指纹，发生 0↔非0 或变更时自动刷新系统提示词与工具集。完整设计见 [记忆体系：工作记忆 + 经验库](../../architecture/memory-system.zh-CN.md)。
 
 ### note-store.mjs / experiences.mjs — 笔记文件与经验库
 
@@ -413,20 +414,22 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `index.md` 由 `readExperienceIndex()` 每次读取时扫描目录重建（写入只在内容变化时发生）：一行一条，**只放文件名**；`candidate_skill: true` 的条目前加 `★`，`general: false` 的行尾加 `（特殊）`。去掉 `—— 何时用` 是有意的：文件名本来就是结论句，再抄一遍 `description` 等于为同一句话付两次钱。上限 200 行 / 20000 字符（按最宽的一行算，200 行约 1.4 万字符，所以先撞到的是行数上限），超出的旧条目掉出索引但文件仍在——索引是指针，不是副本。
 - 经验的文件头是 front matter（`title` / `description` / `general` / `candidate_skill`），由 `experienceMetaOf()` 交给 `frontmatter.mjs` 的 `parseFrontmatter()` 解析——那个子集解析器本来就在给 agent profile 用，不引依赖。`general` 缺省 `true`，`candidate_skill` 在代码里与 `general` 做与运算：技能会加载进所有项目，特殊经验不能是候选。
 - `readExperiencesPrompt()` 在没有经验时返回 `null`（不注入空块）。
-- 使用统计在 `sqlite/experience-usage-repository.mjs`：`experience_reads` 一条经验一行（`read_count` / `last_read_at`），由 `read_memory_note`（scope `experience`）读取成功后单行 upsert（计数在 SQL 里 `+1`、时间取 `MAX`，所以并发读不会少算、晚到的旧时间戳也不会盖掉新的）；SQLite 未初始化时静默跳过，绝不让记账失败影响「读一篇经验」。**整理员那一侧显式传 `{ countUsage: false }`**：它每轮为了去重会打开很多篇，那是维护不是使用。`GET /api/dreaming/experiences` 每条带上 `readCount` / `lastReadAt`（没读过是 `0` / `null`），设置页列表显示「用过 N 次 · 上次 X」或「还没被打开过」。
+- **调用时间尾注与检索分页**：真实会话经 `toolReadMemoryNote` 提取工作记忆或经验库笔记时（`countUsage !== false`），`recordNoteRecall()` 会按文件串行加锁，在笔记末尾维护 `<!-- recall-meta ... -->`（`calls`、`last_recalled`、最多保留最近 5 条的 `recent_recalls`，格式 `YYYY-MM-DD HH:mm:ss`），并用 `fs.utimes` 恢复原 `mtime` 以免污染内容最后更新时间；`writeNoteFile()` 覆写已有笔记正文时自动保留并合并原有尾注；`queryNoteFiles()` / `list_memory_notes` 默认按综合活跃度 `max(updatedAt, lastRecalled)` 排序（当前项目优先）以防高频老笔记掉出列表，并支持 `query` / `project` / `sort`（`activity` / `recent_edit` / `recent_recall` / `most_recalled` / `oldest`）/ `offset` / `limit` 与显式截断提示，同时支持 `archived: true` 只读查看 `_archive/`；`listExperiences()` 先排除 `index.md` 再截断，不再占掉 200 条名额；整理员巡检（`countUsage: false`）与读取 `index.md` 或归档笔记不计次。
+- 使用统计在 `sqlite/experience-usage-repository.mjs`：`experience_reads` 一条经验一行（`read_count` / `last_read_at`），由 `read_memory_note`（scope `experience`）读取成功后单行 upsert（计数在 SQL 里 `+1`、时间取 `MAX`，所以并发读不会少算、晚到的旧时间戳也不会盖掉新的）；`moveExperience()` 改名时同步 `renameEntry()`、归档时 `deleteEntry()`，快照回滚时重建 `index.md` 并 `pruneMissing()` 清理孤儿行；`GET /api/dreaming/experiences` 合并 SQLite 与文件尾注 `recall-meta` 的较大计数与最新时间，消除三源分裂。**整理员那一侧显式传 `{ countUsage: false }`**：它每轮为了去重会打开很多篇，那是维护不是使用。
 
 ### dreaming/ — 记忆整理员
 
 **用途**: 每天定时把已结束的会话回看一遍，**整理工作记忆目录**，并把反复出现或解法明确的做法沉淀成经验；设计见 [记忆体系：工作记忆 + 经验库](../../architecture/memory-system.zh-CN.md)。
 
 - 数据：只有 `dreaming_runs`（运行记录 + 逐会话报告 + 快照路径 + 模型原始回复）。
-- 流程：`collectSessionEntries()` 按窗口取会话（**只取 user 消息与 assistant 最终回答**，工具调用与工具输出不进 prompt；单会话 30k 字符封顶）→ 整目录快照 → **逐个会话**各起一轮 agent（`runCuratorTurn()`）→ 重建 `index.md` → 记 run。
+- 流程：`collectSessionEntries()` 按窗口取会话（**只取 user 消息与 assistant 最终回答**，工具调用与工具输出不进 prompt；单会话 30k 字符封顶；`allowSensitive: false` 时调用 `redactSensitiveText()` 真实脱敏密钥、Token、JWT、URL Basic Auth、私钥与敏感环境变量）→ 整目录快照 → **Phase 1 逐会话**起一轮 agent（`runCuratorTurn()`；若全部会话失败则直接失败并保留水位线，不进入 Phase 2）→ **Phase 2 独立目录巡检**（`runHousekeepingTurn()`，每轮末尾固定执行一次，用 `sort: "oldest"` / `"most_recalled"` 处理高召回晋升与 30/60/90 天冷笔记/经验诊断；0 新会话静默期受 7 天冷却节流保护，手动触发不受冷却限制）→ 重建 `index.md` → 记 run（`operations.housekeeping` 落库并在前端详情页展示）。
+- 前置门禁：当工作记忆关闭**且**经验库为空时才跳过（与全局 `MEMORY.md` 彻底解耦）；工作记忆关闭但经验库非空时，Dreaming 与对话工具装配均只放行 `scope: "experience"`（对话端只读，Dreaming 端禁止触碰 `working` 目录）；全局会话、Goal 规划期与默认权限模式均按一致的只读/读写边界放行记忆笔记工具。目录指纹只追踪文件名与秒级 `mtime`，读取写回 `recall-meta` 不击穿下一轮 Prompt Cache；`move_memory_note` 同时支持双锁重命名、大小写改名与从 `_archive/` 单篇恢复。
 - **取会话有分层配额**：先取用户会话（保底主份额），`bot-*` / `scheduled-*` 走独立查询、单轮最多 2 个（`MAX_BOT_SESSIONS`）；合并 transcript 那条路径里 bot 部分字数不超过总预算的 20%（`MAX_BOT_CHAR_RATIO`，超限直接跳过、不借用户额度），逐会话的 curator 路径不套合并预算、只有 200 会话安全上限（`MAX_SESSIONS_PER_CURATOR_RUN`）；前缀判定用 `GLOB` 而非 `LIKE`，防 ASCII 大小写误判。原因是 bot 心跳与定时任务每几分钟就改写一次会话，纯「最新优先」的窗口会被这些空转轮次占满，把用户真正开的会话挤出去。
 
 - **一次一个会话、串行、从旧到新**：逐会话处理让上下文短、任务明确，单个会话失败只影响自己。从旧到新是工作真实发生的顺序，后面的会话可以修正前面立下的笔记。
 - **整理员是 agent，不是流水线**：`server/dreaming/curator.mjs` 直接 `new Agent(...)`（不走 `AgentManager`，因为后台任务不需要持久化会话、生成标题或审批），`systemPrompt = CURATOR_SYSTEM_PROMPT`，工具只有四个记忆工具。`createCuratorToolGuard()` 是唯一的安全闸：非记忆工具一律 block，工具有调用预算（默认 60 次）；无人值守场景绝不发起审批。
 - **快照先拍再改**：`snapshotMemory()` 把两个目录整份复制到 `~/.quickforge/memory/snapshots/<runId>/`，**快照失败则整轮不执行**（能改记忆却没有回头路的 agent 比不整理更糟）。保留最近 10 份，`pruneSnapshots()` 清理。
-- 整理员准则（`server/dreaming/prompt.mjs`）：只负责一个会话；先列目录再写，已有同类就改写；文件名与结论不一致必须改名；不删只归档；单轮最多 5 篇；沉淀门槛是「3 篇以上工作记忆/会话里出现过」或「只出现一次但步骤明确」；建新经验前先读索引；写 front matter 时 `title` 必须与文件名逐字相同，`general` 只回答「换个项目能不能照做」，`candidate_skill: true` 要求 `general: true`；不许碰 `skills/`。
+- 整理员准则（`server/dreaming/prompt.mjs`）：只负责一个会话；先列目录再写，已有同类就改写；文件名与结论不一致必须改名；不删只归档；单轮最多写 5 篇、最多做 5 条最明确的归档；输入附带 `Current time`，结合列表与尾注里的 `updated` / `calls` / `last_recalled` 做时间与调用双维度整理——工作记忆高频调用（≥3 次）优先晋升为经验，超过 30 天冷门且过时或一次性已完成事件归档，仍成立的冷门结论保留或仅刷新状态行；经验库严禁仅凭旧或 0 次调用归档，超过 60 天未用或 90 天未再调用时先诊断可发现性/重复替代/低频保底再决定；沉淀门槛是「3 篇以上工作记忆/会话里出现过」「真实调用 ≥3 次」或「只出现一次但步骤明确」；建新经验前先读索引；写 front matter 时 `title` 必须与文件名逐字相同，`general` 只回答「换个项目能不能照做」，`candidate_skill: true` 要求 `general: true`；不许碰 `skills/`。
 - 失败语义：某个会话失败记一条并继续（全部失败才算整轮 `failed`）；时间预算（`MAX_RUN_MS`，默认 45 分钟）用尽则在会话边界停下，run 记 `operations.stopped`；把剩余会话留到下一轮。
 - 触发：开启即定时（无独立开关）；`startDreamingRunner()`（interval + unref + 首跑延迟，形态同 auto-archive）按 `nextRunAt` 每日执行；窗口 `[上次成功 period_to, now]`，首次为本地零点到当前。手动走 `POST /api/dreaming/run`。进程内单飞，重入返回 skipped。
 - 回滚：`POST /api/dreaming/runs/:id/restore` 用那一轮的目录快照整份覆盖回来（无快照 409）；不靠「反向执行 diff」——diff 是整理员自己的说法，用它还原等于信任一次失败的运行。

@@ -5,8 +5,15 @@ import { isDreamingRunning, modelLabelOf, nextScheduledRunAt, resolveDreamingMod
 import { restoreMemorySnapshot } from '../dreaming/snapshot.mjs'
 import { listModelCatalog, modelReferenceFromSnapshot, resolveModelBinding } from '../model-catalog.mjs'
 import { readGlobalMemory } from '../global-memory.mjs'
-import { listArchivedExperiences, listExperiences, openExperience, openExperiencesFolder, readExperienceIndex } from '../experiences.mjs'
-import { createExperienceUsageRepository } from '../sqlite/experience-usage-repository.mjs'
+import {
+  listArchivedExperiences,
+  openExperience,
+  openExperiencesFolder,
+  queryExperiences,
+  readExperienceIndex,
+  resolveExperienceUsageRepository,
+} from '../experiences.mjs'
+import { parseLocalDateTimeMs } from '../note-store.mjs'
 import { logger } from '../utils/logger.mjs'
 
 const MAX_DREAMING_REQUEST_BYTES = 32 * 1024
@@ -44,12 +51,12 @@ function pagination(url) {
   return { page, pageSize, offset: (page - 1) * pageSize }
 }
 
-async function overview(repository) {
+async function overview(repository, options = {}) {
   const settings = await readDreamingSettings()
   const resolved = await resolveDreamingModel(settings)
   const models = await listModelCatalog().catch(() => [])
-  const experiences = await listExperiences().catch(() => [])
-  const index = await readExperienceIndex().catch(() => ({ markdown: '' }))
+  const index = await readExperienceIndex(options).catch(() => ({ markdown: '', entries: [] }))
+  const experiences = Array.isArray(index.entries) ? index.entries : []
   return {
     settings,
     model: {
@@ -82,7 +89,7 @@ export async function handleDreamingApi(req, res, url, options = {}) {
 
   if (rest.length === 0) {
     if (req.method === 'GET') {
-      sendJson(res, 200, await overview(repository))
+      sendJson(res, 200, await overview(repository, options))
       return
     }
     throw requestError('Method not allowed', 405)
@@ -145,27 +152,54 @@ export async function handleDreamingApi(req, res, url, options = {}) {
     }
     if (req.method !== 'GET') throw requestError('Method not allowed', 405)
     if (rest.length === 1) {
-      const [experiences, index] = await Promise.all([
-        listExperiences(),
-        readExperienceIndex(),
+      const { page: requestedPage, pageSize, offset } = pagination(url)
+      const query = String(url.searchParams.get('query') ?? '').trim()
+      let page = requestedPage
+      let paged = await queryExperiences(options, {
+        query,
+        sort: 'activity',
+        offset,
+        limit: pageSize,
+      })
+      if (paged.total > 0 && offset >= paged.total) {
+        page = Math.max(1, Math.ceil(paged.total / pageSize))
+        paged = await queryExperiences(options, {
+          query,
+          sort: 'activity',
+          offset: (page - 1) * pageSize,
+          limit: pageSize,
+        })
+      }
+      const [index, archivedEntries, usageRepo] = await Promise.all([
+        readExperienceIndex(options).catch(() => ({ markdown: '' })),
+        listArchivedExperiences(options).catch(() => []),
+        resolveExperienceUsageRepository(options),
       ])
       let usage = new Map()
       try {
-        usage = createExperienceUsageRepository().listUsage()
+        usage = usageRepo?.listUsage?.() || new Map()
       } catch {
-        // 忽略：统计缺失不影响这个页面本来要读的内容。
+        usage = new Map()
       }
       sendJson(res, 200, {
-        experiences: experiences.map((entry) => {
+        experiences: paged.notes.map((entry) => {
           const seen = usage.get(entry.name)
+          const footerCalls = entry.recall?.calls ?? 0
+          const footerReadAt = parseLocalDateTimeMs(entry.recall?.lastRecalled)
+          const readCount = Math.max(seen?.readCount ?? 0, footerCalls)
+          const lastReadAt = Math.max(seen?.lastReadAt ?? 0, footerReadAt) || null
           return {
             ...entry,
-            readCount: seen?.readCount ?? 0,
-            lastReadAt: seen?.lastReadAt ?? null,
+            readCount,
+            lastReadAt,
           }
         }),
+        page,
+        pageSize,
+        total: paged.total,
+        query,
         index: index.markdown,
-        archived: (await listArchivedExperiences().catch(() => [])).length,
+        archived: archivedEntries.length,
       })
       return
     }

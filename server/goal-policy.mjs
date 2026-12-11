@@ -2,6 +2,8 @@ export const GOAL_PLANNING_PERMISSIONS = Object.freeze({ allowEdit: false, allow
 export const GOAL_PLANNING_ALLOWED_TOOLS = new Set([
   'read_file',
   'grep_files',
+  'list_memory_notes',
+  'read_memory_note',
   'activate_skill',
   'read_skill_resource',
   'ask_user',

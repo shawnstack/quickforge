@@ -18,7 +18,10 @@ import {
   normalizeNoteName,
   noteTitleOfName,
 } from '../../server/note-store.mjs'
-import { describeMovedNote, toolReadMemoryNote } from '../../server/tools/memory-notes.mjs'
+import {
+  describeMovedNote,
+  toolReadMemoryNote,
+} from '../../server/tools/memory-notes.mjs'
 import {
   listWorkingMemoryNotes,
   moveWorkingMemoryNote,
@@ -408,7 +411,9 @@ describe('experience usage recording', () => {
   it('does not count the curator, whose reads are maintenance', async () => {
     const name = '整理员不算使用'
     await writeExperience(options(), name, EXPERIENCE_BODY(name, '去重时打开'))
-    await toolReadMemoryNote({ scope: 'experience', name }, { ...options(), countUsage: false })
+    const result = await toolReadMemoryNote({ scope: 'experience', name }, { ...options(), countUsage: false })
     expect(recordedReads).toEqual([])
+    expect(result.content).not.toContain('<!-- recall-meta')
+    expect(result.details.recall).toEqual({ calls: 0, lastRecalled: null, recentRecalls: [] })
   })
 })

@@ -74,6 +74,7 @@ describe('memory snapshots', () => {
     expect(await readFile(path.join(directory, 'memory', 'notes', '一.md'), 'utf8')).toContain('原文')
     expect((await readdir(path.join(directory, 'memory', 'notes'))).sort()).toEqual(['一.md'])
     expect(await readFile(path.join(directory, 'memory', 'experiences', '经验.md'), 'utf8')).toContain('何时用')
+    expect(await readFile(path.join(directory, 'memory', 'experiences', 'index.md'), 'utf8')).toContain('- 经验')
   })
 
   it('can roll a first-ever run back to empty, which is why a missing folder is not an error', async () => {
@@ -158,5 +159,32 @@ describe('memory snapshots', () => {
     expect(await listing(notesDir())).toEqual(['一.md'])
     expect(await readFile(path.join(notesDir(), '一.md'), 'utf8')).toContain('被改坏了')
     expect(await scratchLeftovers()).toEqual([])
+  })
+
+  it('does not prune or mutate the host SQLite usage table when operating on a different custom dataDir', async () => {
+    const { closeSqliteStorage, initializeSqliteStorage } = await import('../../server/sqlite/database.mjs')
+    const { createExperienceUsageRepository } = await import('../../server/sqlite/experience-usage-repository.mjs')
+    const { moveExperience } = await import('../../server/experiences.mjs')
+    const { toolReadMemoryNote } = await import('../../server/tools/memory-notes.mjs')
+
+    const hostDir = await mkdtemp(path.join(os.tmpdir(), 'qf-host-sqlite-'))
+    try {
+      const storage = await initializeSqliteStorage({ dataDir: hostDir, databasePath: path.join(hostDir, 'storage', 'quickforge.sqlite3') })
+      const usage = createExperienceUsageRepository(storage)
+      usage.recordRead('宿主经验.md', 5000)
+
+      await seedMemory()
+      await snapshotMemory({ runId: 'run-isolated', dataDir: directory })
+      await toolReadMemoryNote({ scope: 'experience', name: '经验' }, options())
+      await moveExperience(options(), '经验', '经验改名')
+      await restoreMemorySnapshot('run-isolated', options())
+
+      expect(usage.listUsage().has('宿主经验.md')).toBe(true)
+      expect(usage.listUsage().get('宿主经验.md')).toEqual({ readCount: 1, lastReadAt: 5000 })
+      expect(usage.listUsage().has('经验.md')).toBe(false)
+    } finally {
+      await closeSqliteStorage()
+      await rm(hostDir, { recursive: true, force: true })
+    }
   })
 })

@@ -1,9 +1,11 @@
 import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { readStore } from '../storage.mjs'
 import { toolHandlers, loadSkillToolContext } from '../tools/index.mjs'
-import { createSkillTools, globalMemoryTool, MEMORY_NOTE_TOOL_NAMES, workspaceTools } from '../tools/definitions.mjs'
+import { createSkillTools, globalMemoryTool, MEMORY_NOTE_TOOL_NAMES, memoryNoteTools, workspaceTools } from '../tools/definitions.mjs'
+import { MEMORY_READ_TOOL_NAMES } from '../agent-profile-schema.mjs'
 import { isGlobalMemoryEnabled } from '../global-memory.mjs'
 import { isWorkingMemoryEnabled } from '../working-memory.mjs'
+import { hasExperiences } from '../experiences.mjs'
 import { createMcpToolDefinitions } from '../mcp/registry.mjs'
 import { callPluginTool, createPluginToolDefinitions, isPluginToolName } from '../plugins/registry.mjs'
 import { safeReadTools } from '../approval-store.mjs'
@@ -25,7 +27,13 @@ export async function handleGetTools(_req, res) {
   const pluginTools = await createPluginToolDefinitions(activeProject ? { workspaceRoot: activeProject.path, project: activeProject } : null)
   const mcpTools = await createMcpToolDefinitions()
   const memoryTools = await isGlobalMemoryEnabled() ? [globalMemoryTool] : []
-  sendJson(res, 200, { tools: [...skillTools, ...memoryTools, ...workspaceTools, ...mcpTools, ...pluginTools] })
+  const workingMemoryEnabled = await isWorkingMemoryEnabled()
+  const noteTools = workingMemoryEnabled
+    ? memoryNoteTools
+    : (await hasExperiences().catch(() => false)
+        ? memoryNoteTools.filter((tool) => MEMORY_READ_TOOL_NAMES.includes(tool.name))
+        : [])
+  sendJson(res, 200, { tools: [...skillTools, ...memoryTools, ...noteTools, ...workspaceTools, ...mcpTools, ...pluginTools] })
 }
 
 const workspaceToolNames = new Set(workspaceTools.map((tool) => tool.name))
@@ -39,7 +47,7 @@ function normalizeAccessMode(value, fallback = 'default') {
 }
 
 async function assertAccessModeAllowsDirectTool(name) {
-  const protectedTool = workspaceToolNames.has(name) || isPluginToolName(name)
+  const protectedTool = workspaceToolNames.has(name) || isPluginToolName(name) || MEMORY_NOTE_TOOL_NAMES.includes(name)
   if (!protectedTool || safeReadTools.has(name)) return
 
   const settings = await readStore('settings')
@@ -101,15 +109,38 @@ export async function handleToolApi(req, res, url) {
     throw error
   }
 
-  if (MEMORY_NOTE_TOOL_NAMES.includes(name) && !(await isWorkingMemoryEnabled())) {
-    const error = new Error(`Working memory is disabled: ${name} is unavailable`)
-    error.statusCode = 403
-    throw error
+  const isMemoryNoteTool = MEMORY_NOTE_TOOL_NAMES.includes(name)
+  let workingMemoryEnabled = true
+  if (isMemoryNoteTool) {
+    workingMemoryEnabled = await isWorkingMemoryEnabled()
+    if (!workingMemoryEnabled) {
+      const canReadExperiences = safeReadTools.has(name) && await hasExperiences().catch(() => false)
+      if (!canReadExperiences) {
+        const error = new Error(`Working memory is disabled: ${name} is unavailable`)
+        error.statusCode = 403
+        throw error
+      }
+    }
   }
 
   await assertAccessModeAllowsDirectTool(name)
 
   const params = await readJsonBody(req)
-  const result = await handler(params || {}, context)
+  if (isMemoryNoteTool && !workingMemoryEnabled) {
+    const requestedScope = String(params?.scope ?? '').trim().toLowerCase()
+    if (requestedScope !== 'experience') {
+      const error = new Error(`Working memory is disabled: ${name} is unavailable`)
+      error.statusCode = 403
+      throw error
+    }
+  }
+  const toolContext = isMemoryNoteTool
+    ? {
+        ...(context || {}),
+        allowWorkingMemoryScope: workingMemoryEnabled,
+        projectName: context?.project?.name || null,
+      }
+    : context
+  const result = await handler(params || {}, toolContext)
   sendJson(res, 200, result)
 }

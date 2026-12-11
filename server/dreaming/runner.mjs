@@ -1,17 +1,18 @@
 import { logger } from '../utils/logger.mjs'
 import { readStore } from '../storage.mjs'
 import { resolveImplicitModelPreference, resolveModelBinding } from '../model-catalog.mjs'
-import { isGlobalMemoryEnabled } from '../global-memory.mjs'
-import { readExperienceIndex } from '../experiences.mjs'
+import { isWorkingMemoryEnabled, listWorkingMemoryNotePage } from '../working-memory.mjs'
+import { hasExperiences, readExperienceIndex } from '../experiences.mjs'
 import { createDreamingRepository } from '../sqlite/dreaming-repository.mjs'
 import { collectSessionEntries } from './collect.mjs'
-import { runCuratorTurn } from './curator.mjs'
+import { runCuratorTurn, runHousekeepingTurn } from './curator.mjs'
 import { pruneSnapshots, snapshotMemory } from './snapshot.mjs'
 import { readDreamingSettings, saveDreamingSettings } from './settings.mjs'
 
 export const DREAMING_TICK_INTERVAL_MS = 60_000
 export const DREAMING_INITIAL_DELAY_MS = 2 * 60_000
 export const MAX_RUN_MS = 45 * 60 * 1000
+export const QUIET_HOUSEKEEPING_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000
 
 let runnerTimer = null
 let runnerInitialTimer = null
@@ -96,17 +97,31 @@ export function modelLabelOf(model) {
  * instead of queuing, because a queued pass would immediately re-scan a window
  * the running pass is already covering.
  */
+/** Check whether an allowed memory folder holds at least one note worth housekeeping on quiet windows. */
+async function hasMemoryNotesToHousekeep(options = {}, { workingMemoryOn = true, experiencesPresent = null } = {}) {
+  const hasExp = experiencesPresent === null
+    ? await hasExperiences(options).catch(() => false)
+    : Boolean(experiencesPresent)
+  if (hasExp) return true
+  if (!workingMemoryOn) return false
+  const workingPage = await listWorkingMemoryNotePage(options, { offset: 0, limit: 1 }).catch(() => ({ total: 0 }))
+  return workingPage.total > 0
+}
+
 export async function runDreaming({
   trigger = 'schedule',
   now = Date.now(),
   repository = null,
   maxRunMs = MAX_RUN_MS,
   curator = runCuratorTurn,
+  housekeeper = curator === runCuratorTurn ? runHousekeepingTurn : null,
+  dataDir = undefined,
 } = {}) {
   if (running) return { skipped: true, reason: 'already_running' }
   running = true
   const settings = await readDreamingSettings()
   const repo = repository || createDreamingRepository()
+  const noteOptions = dataDir ? { dataDir } : {}
   const { periodFrom, periodTo } = computeWindow({
     now,
     lastPeriodTo: repo.latestSucceededPeriodTo(),
@@ -116,19 +131,37 @@ export async function runDreaming({
   const startedAt = Date.now()
   try {
     if (!settings.enabled) return { skipped: true, reason: 'disabled' }
-    if (!(await isGlobalMemoryEnabled())) {
+    const [workingMemoryOn, experiencesPresent] = await Promise.all([
+      isWorkingMemoryEnabled(),
+      hasExperiences(noteOptions).catch(() => false),
+    ])
+    if (!workingMemoryOn && !experiencesPresent) {
       run = repo.createRun({ trigger, periodFrom, periodTo, startedAt: now })
-      run = repo.finishRun(run.id, { status: 'skipped', error: '全局记忆已关闭', finishedAt: now, durationMs: 0 })
-      return { skipped: true, reason: 'global_memory_disabled', run }
+      run = repo.finishRun(run.id, { status: 'skipped', error: '工作记忆已关闭且经验库为空', finishedAt: now, durationMs: 0 })
+      return { skipped: true, reason: 'memory_disabled', run }
     }
 
-    const collected = collectSessionEntries({ from: periodFrom, to: periodTo })
-    if (collected.sessions.length === 0) {
+    const collected = collectSessionEntries({
+      from: periodFrom,
+      to: periodTo,
+      allowSensitive: settings.allowSensitive,
+    })
+    const hasNotesForQuietWindow = collected.sessions.length === 0
+      && Boolean(housekeeper)
+      && await hasMemoryNotesToHousekeep(noteOptions, { workingMemoryOn, experiencesPresent })
+    const lastHousekeepingAt = hasNotesForQuietWindow && trigger === 'schedule'
+      ? (repo.latestSucceededHousekeepingAt?.() ?? null)
+      : null
+    const quietHousekeepingCooledDown = lastHousekeepingAt === null
+      || (now - lastHousekeepingAt) >= QUIET_HOUSEKEEPING_COOLDOWN_MS
+    const shouldHousekeepQuietWindow = hasNotesForQuietWindow && quietHousekeepingCooledDown
+
+    if (collected.sessions.length === 0 && !shouldHousekeepQuietWindow) {
       run = repo.createRun({ trigger, periodFrom, periodTo, startedAt: now, inputChars: 0, sessions: [] })
       run = repo.finishRun(run.id, {
         status: 'skipped',
         sessionCount: 0,
-        summary: '窗口内没有会话',
+        summary: hasNotesForQuietWindow ? '窗口内没有会话（目录巡检仍在冷却期内）' : '窗口内没有会话',
         finishedAt: Date.now(),
         durationMs: Date.now() - now,
       })
@@ -169,7 +202,7 @@ export async function runDreaming({
 
     let snapshot = null
     try {
-      snapshot = await snapshotMemory({ runId: run.id })
+      snapshot = await snapshotMemory({ runId: run.id, ...(dataDir ? { dataDir } : {}) })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       repo.finishRun(run.id, { status: 'failed', error: `记忆快照失败，本轮未执行：${message}`, finishedAt: Date.now(), durationMs: Date.now() - now })
@@ -190,22 +223,55 @@ export async function runDreaming({
         transcript: session.transcript,
         periodFrom,
         periodTo,
+        now,
         contentLanguage,
         allowSensitive: settings.allowSensitive,
+        allowWorkingMemoryScope: workingMemoryOn,
+        ...(dataDir ? { dataDir } : {}),
       })
       results.push(result)
     }
 
-    await readExperienceIndex().catch((error) => {
+    const phase1AllFailed = collected.sessions.length > 0
+      && results.length > 0
+      && results.every((result) => !result.ok)
+
+    let housekeeping = null
+    if (housekeeper && !stopReason && !phase1AllFailed) {
+      if (Date.now() - startedAt > maxRunMs) {
+        stopReason = `时间预算用尽（>${Math.round(maxRunMs / 60000)} 分钟），目录巡检留到下一轮`
+      } else {
+        const shouldRunHousekeeping = shouldHousekeepQuietWindow
+          || results.length > 0
+          || await hasMemoryNotesToHousekeep(noteOptions, { workingMemoryOn, experiencesPresent })
+        if (shouldRunHousekeeping) {
+          housekeeping = await housekeeper({
+            runId: run.id,
+            model,
+            periodFrom,
+            periodTo,
+            now,
+            sessionsProcessed: results.length,
+            contentLanguage,
+            allowWorkingMemoryScope: workingMemoryOn,
+            ...(dataDir ? { dataDir } : {}),
+          })
+        }
+      }
+    }
+
+    await readExperienceIndex(noteOptions).catch((error) => {
       logger.warn('Dreaming could not rebuild the experience index:', error instanceof Error ? error.message : String(error))
     })
-    await pruneSnapshots().catch(() => null)
+    await pruneSnapshots(noteOptions).catch(() => null)
 
-    const actions = results.flatMap((result) => (result.actions || []).map((action) => ({
+    const allTurns = housekeeping ? [...results, housekeeping] : results
+    const actions = allTurns.flatMap((result) => (result.actions || []).map((action) => ({
       ...action,
       sessionId: result.sessionId,
     })))
-    const failures = results.filter((result) => !result.ok)
+    const sessionFailures = results.filter((result) => !result.ok)
+    const housekeepingFailed = Boolean(housekeeping && !housekeeping.ok)
     const written = actions.filter((action) => action.kind === 'write' && action.scope === 'working').length
     const experiences = actions.filter((action) => action.scope === 'experience' && action.kind === 'write').length
     const archived = actions.filter((action) => action.kind === 'archive').length
@@ -213,12 +279,17 @@ export async function runDreaming({
 
     const finishedAt = Date.now()
     const warning = [
-      failures.length > 0 ? `${failures.length} 个会话处理失败` : null,
+      sessionFailures.length > 0 ? `${sessionFailures.length} 个会话处理失败` : null,
+      housekeepingFailed ? '目录巡检失败' : null,
       stopReason,
     ].filter(Boolean).join('; ') || null
-    const status = results.length === 0
+    const totalFailures = sessionFailures.length + (housekeepingFailed ? 1 : 0)
+    const status = allTurns.length === 0
       ? 'skipped'
-      : (failures.length === results.length ? 'failed' : 'succeeded')
+      : (totalFailures === allTurns.length ? 'failed' : 'succeeded')
+    const baseSummary = collected.sessions.length > 0
+      ? `${results.length}/${collected.sessions.length} 个会话，写工作记忆 ${written} 篇，沉淀经验 ${experiences} 条，归档 ${archived} 篇`
+      : `目录巡检完成，写工作记忆 ${written} 篇，沉淀经验 ${experiences} 条，归档 ${archived} 篇`
     run = repo.finishRun(run.id, {
       status,
       inputChars: collected.chars,
@@ -232,15 +303,16 @@ export async function runDreaming({
         correctionSignals: session.correctionSignals,
         preview: session.preview,
       })),
-      rawResponse: results.map((result) => `## ${result.sessionId}\n${result.reply || result.error || ''}`).join('\n\n').slice(0, 8000),
+      rawResponse: allTurns.map((result) => `## ${result.sessionId}\n${result.reply || result.error || ''}`).join('\n\n').slice(0, 8000),
       sessionCount: results.length,
       createdCount: written + experiences,
       updatedCount: renamed,
       retiredCount: archived,
       rejectedCount: 0,
-      summary: `${results.length}/${collected.sessions.length} 个会话，写工作记忆 ${written} 篇，沉淀经验 ${experiences} 条，归档 ${archived} 篇`,
+      summary: baseSummary,
       operations: {
         sessions: results,
+        housekeeping,
         actions,
         snapshot: snapshot?.dir ?? null,
         snapshotFiles: snapshot

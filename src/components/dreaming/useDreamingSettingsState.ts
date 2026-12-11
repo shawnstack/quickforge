@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@/lib/i18n'
 import {
   fetchDreamingExperiences,
@@ -17,9 +17,12 @@ import {
   buildDreamingLanguageOptions,
   buildDreamingModelOptions,
   DREAMING_PAGE_SIZE,
-  filterDreamingExperiences,
   type DreamingTabView,
 } from './dreaming-helpers'
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
+}
 
 /** Manage state, data loading, pagination, and actions for DreamingSettingsTab. */
 export function useDreamingSettingsState() {
@@ -37,12 +40,17 @@ export function useDreamingSettingsState() {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
 
   const [experiences, setExperiences] = useState<DreamingExperience[]>([])
+  const [experienceTotal, setExperienceTotal] = useState(0)
   const [experienceQuery, setExperienceQuery] = useState('')
   const [experiencePage, setExperiencePage] = useState(1)
   const [indexOpen, setIndexOpen] = useState(false)
   const [openingExperience, setOpeningExperience] = useState('')
   const [openingFolder, setOpeningFolder] = useState(false)
   const [experienceError, setExperienceError] = useState('')
+
+  const runRequestIdRef = useRef(0)
+  const experienceRequestIdRef = useRef(0)
+  const experienceAbortRef = useRef<AbortController | null>(null)
 
   const settings = overview?.settings
   const busy = saving || running
@@ -55,27 +63,52 @@ export function useDreamingSettingsState() {
   }, [])
 
   const loadRuns = useCallback(async (page: number) => {
+    const requestId = ++runRequestIdRef.current
     const payload = await fetchDreamingRuns(page, DREAMING_PAGE_SIZE)
+    if (requestId !== runRequestIdRef.current) return
     setRuns(payload.runs)
     setRunTotal(payload.total)
     setRunPage(payload.page)
   }, [])
 
-  const loadExperiences = useCallback(async () => {
-    const payload = await fetchDreamingExperiences()
-    setExperiences(payload.experiences)
+  const loadExperiences = useCallback(async (page: number, query: string) => {
+    const requestId = ++experienceRequestIdRef.current
+    experienceAbortRef.current?.abort()
+    const controller = new AbortController()
+    experienceAbortRef.current = controller
+    try {
+      const payload = await fetchDreamingExperiences(page, DREAMING_PAGE_SIZE, query, controller.signal)
+      if (requestId !== experienceRequestIdRef.current) return
+      setExperiences(payload.experiences)
+      setExperienceTotal(typeof payload.total === 'number' ? payload.total : payload.experiences.length)
+      setExperiencePage(typeof payload.page === 'number' ? payload.page : page)
+      setExperienceError('')
+    } catch (err) {
+      if (isAbortError(err) || requestId !== experienceRequestIdRef.current) return
+      setExperienceError(err instanceof Error ? err.message : t('requestFailed'))
+    } finally {
+      if (experienceAbortRef.current === controller) {
+        experienceAbortRef.current = null
+      }
+    }
   }, [])
 
   useEffect(() => {
     void (async () => {
       try {
-        await Promise.all([loadOverview(), loadRuns(1), loadExperiences()])
+        await Promise.all([loadOverview(), loadRuns(1), loadExperiences(1, '')])
       } catch (err) {
         setError(err instanceof Error ? err.message : t('requestFailed'))
       } finally {
         setLoading(false)
       }
     })()
+    return () => {
+      runRequestIdRef.current += 1
+      experienceRequestIdRef.current += 1
+      experienceAbortRef.current?.abort()
+      experienceAbortRef.current = null
+    }
   }, [loadExperiences, loadOverview, loadRuns])
 
   const updateSettings = async (patch: Partial<DreamingSettings>) => {
@@ -101,8 +134,7 @@ export function useDreamingSettingsState() {
       const result = await triggerDreamingRun()
       setMessage(result.skipped ? t('dreamingRunSkipped') : t('dreamingRunQueued'))
       await loadOverview()
-      await Promise.all([loadRuns(1), loadExperiences()])
-      setExperiencePage(1)
+      await Promise.all([loadRuns(1), loadExperiences(1, experienceQuery)])
       if (!result.skipped) setView('runs')
     } catch (err) {
       setError(err instanceof Error ? err.message : t('requestFailed'))
@@ -110,6 +142,18 @@ export function useDreamingSettingsState() {
       setRunning(false)
     }
   }
+
+  const changeExperiencePage = useCallback((page: number) => {
+    const nextPage = Math.max(1, page)
+    setExperiencePage(nextPage)
+    void loadExperiences(nextPage, experienceQuery)
+  }, [experienceQuery, loadExperiences])
+
+  const changeExperienceQuery = useCallback((nextQuery: string) => {
+    setExperienceQuery(nextQuery)
+    setExperiencePage(1)
+    void loadExperiences(1, nextQuery)
+  }, [loadExperiences])
 
   const revealExperience = async (name: string) => {
     setOpeningExperience(name)
@@ -135,17 +179,8 @@ export function useDreamingSettingsState() {
     }
   }
 
-  const filteredExperiences = useMemo(
-    () => filterDreamingExperiences(experiences, experienceQuery),
-    [experienceQuery, experiences],
-  )
-
-  const totalExperiencePages = Math.max(1, Math.ceil(filteredExperiences.length / DREAMING_PAGE_SIZE))
+  const totalExperiencePages = Math.max(1, Math.ceil(experienceTotal / DREAMING_PAGE_SIZE))
   const experiencePageSafe = Math.min(experiencePage, totalExperiencePages)
-  const pagedExperiences = filteredExperiences.slice(
-    (experiencePageSafe - 1) * DREAMING_PAGE_SIZE,
-    experiencePageSafe * DREAMING_PAGE_SIZE,
-  )
 
   const modelOptions = useMemo(() => buildDreamingModelOptions(overview), [overview])
   const languageOptions = useMemo(() => buildDreamingLanguageOptions(), [])
@@ -168,15 +203,15 @@ export function useDreamingSettingsState() {
     selectedRunId,
     setSelectedRunId,
     experienceQuery,
-    setExperienceQuery,
-    setExperiencePage,
+    changeExperienceQuery,
+    changeExperiencePage,
     indexOpen,
     setIndexOpen,
     openingExperience,
     openingFolder,
     experienceError,
-    filteredExperiences,
-    pagedExperiences,
+    experienceTotal,
+    pagedExperiences: experiences,
     experiencePageSafe,
     totalExperiencePages,
     modelOptions,

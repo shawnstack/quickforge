@@ -246,4 +246,22 @@ describe('managed custom agent markdown profiles', () => {
     }
     expect(() => validateAgentProfileTools(['write_memory_note'], 'code-edit')).toThrow('Unsupported tool for custom agent')
   })
+
+  it('preserves read-only memory tools when saving and reloading a custom markdown agent profile', async () => {
+    const { createCustomAgentProfile, getAgentProfile } = await import('../../server/agent-profiles.mjs')
+    const { saveWorkingMemorySettings } = await import('../../server/working-memory.mjs')
+    await saveWorkingMemorySettings({ enabled: true })
+
+    await createCustomAgentProfile({
+      name: 'memory-reader',
+      label: 'Memory Reader',
+      description: 'Reads workspace and memory notes',
+      capabilityPolicy: 'review-only',
+      allowedTools: ['read_file', 'list_memory_notes', 'read_memory_note'],
+      systemPrompt: 'Inspect memory notes before answering.',
+    })
+
+    const reloaded = await getAgentProfile('memory-reader')
+    expect(reloaded.allowedTools).toEqual(['read_file', 'list_memory_notes', 'read_memory_note'])
+  })
 })

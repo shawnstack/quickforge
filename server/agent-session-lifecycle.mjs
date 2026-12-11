@@ -31,6 +31,7 @@ import {
 } from './agent-persistence.mjs'
 import { clearSessionLease } from './agent-session-lease.mjs'
 import { stopBackgroundCommandTasksForSession } from './tools/index.mjs'
+import { MEMORY_NOTE_TOOL_NAMES } from './tools/definitions.mjs'
 import {
   agentSessions,
   takeStashedSubagentErrorDetails,
@@ -133,6 +134,7 @@ export async function createAgent(sessionId, config = {}) {
     initialMemoryRevision,
     initialWorkingMemoryEnabled,
     initialWorkingMemoryRevision,
+    initialExperiencesRevision,
   } = await resolveSessionCreationContext({
     sessionId,
     projectId,
@@ -234,6 +236,7 @@ export async function createAgent(sessionId, config = {}) {
       ) return undefined
       if (profileToolNames && !profileToolNames.includes(toolName)) return { block: true, reason: `Agent profile ${agentProfile.name} is not allowed to use ${toolName}.` }
       if (toolName === 'manage_global_memory') return undefined
+      if (MEMORY_NOTE_TOOL_NAMES.includes(toolName)) return undefined
       if (toolName === 'run_subagent') {
         const requested = context.args?.subagent
         const policy = requested && typeof requested === 'object' ? normalizeCapabilityPolicy(requested.capabilityPolicy || 'readonly-research', Array.isArray(requested.tools) ? requested.tools : []) : null
@@ -299,6 +302,7 @@ export async function createAgent(sessionId, config = {}) {
     initialMemoryRevision,
     initialWorkingMemoryEnabled,
     initialWorkingMemoryRevision,
+    initialExperiencesRevision,
     systemPrompt,
     initialGoal,
     resolvedGoalEngine,

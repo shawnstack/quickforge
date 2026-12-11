@@ -163,8 +163,7 @@ export function DreamingSettingsTab() {
                 placeholder={t('dreamingExperienceSearchPlaceholder')}
                 aria-label={t('dreamingExperienceSearchPlaceholder')}
                 onChange={(event) => {
-                  state.setExperienceQuery(event.currentTarget.value)
-                  state.setExperiencePage(1)
+                  state.changeExperienceQuery(event.currentTarget.value)
                 }}
               />
               <Button
@@ -182,7 +181,7 @@ export function DreamingSettingsTab() {
 
         {state.view === 'experiences'
           ? renderDreamingExperiencesPanel({
-            filteredCount: state.filteredExperiences.length,
+            filteredCount: state.experienceTotal,
             pagedExperiences: state.pagedExperiences,
             experiencePageSafe: state.experiencePageSafe,
             totalExperiencePages: state.totalExperiencePages,
@@ -191,7 +190,7 @@ export function DreamingSettingsTab() {
             indexOpen: state.indexOpen,
             experienceIndex: overview?.experienceIndex ?? '',
             onRevealExperience: (name) => void state.revealExperience(name),
-            onChangePage: state.setExperiencePage,
+            onChangePage: state.changeExperiencePage,
             onToggleIndex: () => state.setIndexOpen((value) => !value),
           })
           : renderDreamingRunsPanel({

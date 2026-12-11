@@ -140,6 +140,8 @@ describe('system prompt', () => {
     expect(prompt).toContain('Nothing is ever deleted here')
     expect(prompt).toContain('When you feel a task is finished')
     expect(prompt).toContain('an empty folder is perfectly fine')
+    expect(prompt).toContain('system-maintained recall footer')
+    expect(prompt).toContain('Do not fabricate, edit, or delete that footer manually')
     expect(prompt).toContain('Never store passwords, keys, tokens, credentials, or sensitive file contents')
     expect(prompt.match(/<working_memory>/g)).toHaveLength(1)
     expect(prompt).not.toContain('list the folder with run_command')
@@ -167,6 +169,31 @@ describe('system prompt', () => {
     expect(prompt).toContain('If none fit, go ahead without them')
     expect(prompt).toContain('（特殊）')
     expect(prompt).toContain('★')
+    expect(prompt).toContain('system-maintained recall footer')
+    expect(prompt).toContain('Do not fabricate, edit, or delete that footer manually')
+  })
+
+  it('renders bounded active highlights for both working memory and experiences when provided', () => {
+    const prompt = composeSystemPrompt({
+      workingMemory: {
+        enabled: true,
+        path: '/tmp/qf/notes',
+        prompt: 'One note per topic',
+        count: 8,
+        highlights: ['[quickforge] 构建先清 dist', '测试需隔离 dataDir'],
+      },
+      experiences: {
+        path: '/tmp/qf/experiences',
+        displayPath: '~/.quickforge/memory/experiences',
+        count: 5,
+        highlights: ['★ 改配置前先备份', '本项目构建步骤（特殊）'],
+      },
+    })
+
+    expect(prompt).toContain('Active working-memory highlights (top 2 of 8')
+    expect(prompt).toContain('- [quickforge] 构建先清 dist')
+    expect(prompt).toContain('Active experience highlights (top 2 of 5')
+    expect(prompt).toContain('- ★ 改配置前先备份')
   })
 
   it('keeps the experience section out of the prompt when the library is empty', () => {

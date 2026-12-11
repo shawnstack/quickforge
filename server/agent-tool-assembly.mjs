@@ -12,6 +12,8 @@ import { createPluginToolDefinitions } from './plugins/registry.mjs'
 import { mergeSkills } from './skills.mjs'
 import { isGlobalMemoryEnabled } from './global-memory.mjs'
 import { isWorkingMemoryEnabled } from './working-memory.mjs'
+import { hasExperiences } from './experiences.mjs'
+import { MEMORY_READ_TOOL_NAMES } from './agent-profile-schema.mjs'
 import { wrapToolDefinition, wrapMcpToolDefinition, wrapPluginToolDefinition, sessionSkillsContext } from './tool-wiring.mjs'
 import { createCommandToolPermissions } from './approval-store.mjs'
 import { createGoalControlTools, createGoalReportTool, activeGoalStatus } from './goal/engine.mjs'
@@ -144,9 +146,13 @@ export async function createServerTools(projectId, projectContext, skillsContext
         resolvedSkills: mergeSkills(skillToolContext.globalSkills, skillToolContext.projectSkills),
       })
     : []
+  const workingMemoryEnabled = await isWorkingMemoryEnabled()
+  const experiencesAvailable = workingMemoryEnabled ? true : await hasExperiences().catch(() => false)
   const toolContext = {
     ...projectContext,
     ...skillToolContext,
+    allowWorkingMemoryScope: workingMemoryEnabled,
+    projectName: projectContext?.project?.name || null,
     ...(sessionId ? { sessionId, scope, projectId } : {}),
     onBackgroundCommandExit: (notification) => {
       const session = agentSessions.get(notification?.sessionId || sessionId)
@@ -163,9 +169,15 @@ export async function createServerTools(projectId, projectContext, skillsContext
     tools.push(wrapToolDefinition(globalMemoryTool, toolContext, toolPermissions))
   }
 
-  if (await isWorkingMemoryEnabled()) {
+  if (workingMemoryEnabled) {
     for (const definition of memoryNoteTools) {
       if (isAllowed(definition)) tools.push(wrapToolDefinition(definition, toolContext, toolPermissions))
+    }
+  } else if (experiencesAvailable) {
+    for (const definition of memoryNoteTools) {
+      if (MEMORY_READ_TOOL_NAMES.includes(definition.name) && isAllowed(definition)) {
+        tools.push(wrapToolDefinition(definition, toolContext, toolPermissions))
+      }
     }
   }
 

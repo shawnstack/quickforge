@@ -23,10 +23,12 @@ describe('approval store constants', () => {
     expect([...commandRestrictedTools].sort()).toEqual([
       'edit_file',
       'manage_global_memory',
+      'move_memory_note',
       'run_command',
       'run_subagent',
       'run_workflow',
       'write_file',
+      'write_memory_note',
     ])
     for (const tool of safeReadTools) {
       expect(commandRestrictedTools.has(tool)).toBe(false)
@@ -187,6 +189,12 @@ describe('commandToolPermissionError', () => {
       { ...base, activeCommandPermissions: { allowEdit: false } },
       'manage_global_memory',
     )).toBe('Command /review does not allow editing global memory.')
+    for (const toolName of ['write_memory_note', 'move_memory_note']) {
+      expect(commandToolPermissionError(
+        { ...base, activeCommandPermissions: { allowEdit: false } },
+        toolName,
+      )).toBe('Command /review does not allow editing memory notes.')
+    }
     expect(commandToolPermissionError(
       { ...base, activeCommandPermissions: {} },
       'write_file',
@@ -210,5 +218,13 @@ describe('commandToolPermissionError', () => {
     const check = createCommandToolPermissions(session)
     expect(check('write_file')).toBe('Command /plan is read-only and cannot use write_file.')
     expect(check('read_file')).toBeNull()
+  })
+
+  it('allows read-only memory lookup during goal planning while keeping writes excluded', async () => {
+    const { GOAL_PLANNING_ALLOWED_TOOLS } = await import('../../server/goal-policy.mjs')
+    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('list_memory_notes')).toBe(true)
+    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('read_memory_note')).toBe(true)
+    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('write_memory_note')).toBe(false)
+    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('move_memory_note')).toBe(false)
   })
 })

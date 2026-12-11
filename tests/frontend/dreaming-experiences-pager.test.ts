@@ -49,12 +49,33 @@ function response(body: unknown) {
   return { ok: true, json: async () => body }
 }
 
+function paginateExperiences(url: URL, source = EXPERIENCES) {
+  const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
+  const pageSize = Math.max(1, Number(url.searchParams.get('pageSize')) || PAGE_SIZE)
+  const query = (url.searchParams.get('query') ?? '').trim().toLowerCase()
+  const filtered = query
+    ? source.filter((entry) => (
+        entry.title.toLowerCase().includes(query) || entry.description.toLowerCase().includes(query)
+      ))
+    : source
+  const offset = (page - 1) * pageSize
+  return {
+    experiences: filtered.slice(offset, offset + pageSize),
+    page,
+    pageSize,
+    total: filtered.length,
+    query,
+    index: '',
+    archived: 0,
+  }
+}
+
 function stubFetch() {
   const fetchMock = vi.fn(async (input: string) => {
     const url = new URL(input, 'http://localhost')
     if (url.pathname === '/api/dreaming') return response(OVERVIEW)
     if (url.pathname === '/api/dreaming/runs') return response({ runs: [], page: 1, pageSize: 20, total: 0 })
-    if (url.pathname === '/api/dreaming/experiences') return response({ experiences: EXPERIENCES, index: '', archived: 0 })
+    if (url.pathname === '/api/dreaming/experiences') return response(paginateExperiences(url))
     return response({ ok: true })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -96,7 +117,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Dreaming experience library pager', () => {
-  it('pages the list twenty rows at a time, keeping the short tail page', async () => {
+  it('pages the list twenty rows at a time from the server, keeping the short tail page', async () => {
     await mount()
 
     expect(rowTitles()).toEqual(EXPERIENCES.slice(0, PAGE_SIZE).map((entry) => entry.name))
@@ -105,11 +126,11 @@ describe('Dreaming experience library pager', () => {
     expect(buttonNamed('dreamingNext')?.props.disabled).toBe(false)
 
     clickNext()
-    expect(rowTitles()[0]).toBe('exp-21.md')
+    await vi.waitFor(() => expect(rowTitles()[0]).toBe('exp-21.md'))
     expect(rowTitles()).toHaveLength(PAGE_SIZE)
 
     clickNext()
-    expect(rowTitles()).toEqual(EXPERIENCES.slice(40).map((entry) => entry.name))
+    await vi.waitFor(() => expect(rowTitles()).toEqual(EXPERIENCES.slice(40).map((entry) => entry.name)))
     expect(buttonNamed('dreamingNext')?.props.disabled).toBe(true)
   })
 
@@ -117,7 +138,7 @@ describe('Dreaming experience library pager', () => {
     await mount()
 
     searchInput()?.props.onChange({ currentTarget: { value: 'exp-13' } })
-    expect(rowTitles()).toEqual(['exp-13.md'])
+    await vi.waitFor(() => expect(rowTitles()).toEqual(['exp-13.md']))
     expect(buttonNamed('dreamingNext')).toBeUndefined()
   })
 
@@ -125,13 +146,53 @@ describe('Dreaming experience library pager', () => {
     await mount()
 
     clickNext()
+    await vi.waitFor(() => expect(text(pageLabel())).toBe('dreamingPage:{"page":2,"total":3}'))
     clickNext()
-    expect(text(pageLabel())).toBe('dreamingPage:{"page":3,"total":3}')
+    await vi.waitFor(() => expect(text(pageLabel())).toBe('dreamingPage:{"page":3,"total":3}'))
 
     searchInput()?.props.onChange({ currentTarget: { value: 'exp' } })
 
-    expect(text(pageLabel())).toBe('dreamingPage:{"page":1,"total":2}')
+    await vi.waitFor(() => expect(text(pageLabel())).toBe('dreamingPage:{"page":1,"total":2}'))
     expect(rowTitles()).toEqual(EXPERIENCES.slice(0, PAGE_SIZE).map((entry) => entry.name))
+  })
+
+  it('ignores a late response from an earlier search or page request so stale data never overwrites newer state', async () => {
+    let resolveStale!: (value: unknown) => void
+    const stalePromise = new Promise((resolve) => {
+      resolveStale = resolve
+    })
+    let initialLoaded = false
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost')
+      if (url.pathname === '/api/dreaming') return response(OVERVIEW)
+      if (url.pathname === '/api/dreaming/runs') return response({ runs: [], page: 1, pageSize: 20, total: 0 })
+      if (url.pathname === '/api/dreaming/experiences') {
+        const query = url.searchParams.get('query') ?? ''
+        if (!initialLoaded && !query) {
+          initialLoaded = true
+          return response(paginateExperiences(url))
+        }
+        if (query === 'exp') {
+          await stalePromise
+          return response(paginateExperiences(url))
+        }
+        return response(paginateExperiences(url))
+      }
+      return response({ ok: true })
+    }))
+
+    render()
+    harness.effects.forEach((effect) => effect())
+    await vi.waitFor(() => expect(rowTitles()).toHaveLength(PAGE_SIZE))
+
+    searchInput()?.props.onChange({ currentTarget: { value: 'exp' } })
+    searchInput()?.props.onChange({ currentTarget: { value: 'exp-13' } })
+    await vi.waitFor(() => expect(rowTitles()).toEqual(['exp-13.md']))
+
+    resolveStale(undefined)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(rowTitles()).toEqual(['exp-13.md'])
+    expect(buttonNamed('dreamingNext')).toBeUndefined()
   })
 })
 

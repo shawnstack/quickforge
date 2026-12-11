@@ -511,8 +511,9 @@ export async function buildInstructionsPayload(projectId) {
   const globalMemory = project?.kind === 'bot'
     ? await readWorkspaceMemoryPrompt(projectWorkspaceRoot)
     : await readGlobalMemoryPrompt()
-  const experiences = await readExperiencesPrompt().catch(() => null)
-  const workingMemory = await readWorkingMemoryPrompt()
+  const preferredProject = project?.name || ''
+  const experiences = await readExperiencesPrompt({ preferredProject }).catch(() => null)
+  const workingMemory = await readWorkingMemoryPrompt({ preferredProject })
   const stripRuntimeFields = ({ rootDir: _rootDir, instructions: _instructions, location: _location, ...skill }) => skill
 
   return {

@@ -235,6 +235,58 @@ describe('layered session quota', () => {
     expect(squeezed.sessions.filter((session) => isBotSession(session.sessionId))).toHaveLength(0)
     expect(squeezed.sessionCount).toBe(1)
   })
+
+  it('redacts sensitive tokens, headers, URL credentials, JWTs, JSON secrets, and keys when allowSensitive is false', () => {
+    const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
+    insertSession({
+      sessionId: 'sensitive-1',
+      messages: [
+        {
+          role: 'user',
+          content: `使用 sk-1234567890abcdef123456、Authorization: Bearer supersecrettoken99、https://admin:dbSecret99@db.internal:5432/app、${fakeJwt} 以及 {"apiKey": "myjsonapikey1234", "clientSecret": "myclientsecret99"} 登录，提交号 a1b2c3d4e5f6 正常。`,
+        },
+        { role: 'assistant', content: '收到，不要把 OPENAI_API_KEY=abcdefgh12345678 或 password=mysecretpass123 存盘，普通链接 https://example.com/docs 保留。' },
+      ],
+      updatedAtMs: 5000,
+    })
+
+    const filtered = collectSessionEntries({ from: 0, to: 10_000, allowSensitive: false })
+    const transcript = filtered.sessions[0].transcript
+    expect(transcript).not.toContain('sk-1234567890abcdef123456')
+    expect(transcript).not.toContain('supersecrettoken99')
+    expect(transcript).not.toContain('dbSecret99')
+    expect(transcript).not.toContain(fakeJwt)
+    expect(transcript).not.toContain('myjsonapikey1234')
+    expect(transcript).not.toContain('myclientsecret99')
+    expect(transcript).not.toContain('mysecretpass123')
+    expect(transcript).not.toContain('abcdefgh12345678')
+    expect(transcript).toContain('https://admin:[REDACTED]@db.internal:5432/app')
+    expect(transcript).toContain('[REDACTED_JWT]')
+    expect(transcript).toContain('a1b2c3d4e5f6')
+    expect(transcript).toContain('https://example.com/docs')
+
+    const raw = collectSessionEntries({ from: 0, to: 10_000, allowSensitive: true })
+    expect(raw.sessions[0].transcript).toContain('sk-1234567890abcdef123456')
+  })
+
+  it('keeps experience usage counters synced across rename, delete, and snapshot prune', async () => {
+    const { createExperienceUsageRepository } = await import('../../server/sqlite/experience-usage-repository.mjs')
+    const usage = createExperienceUsageRepository(storage)
+    usage.recordRead('旧经验.md', 1000)
+    usage.recordRead('旧经验.md', 2000)
+    usage.recordRead('孤儿经验.md', 3000)
+
+    expect(usage.renameEntry('旧经验.md', '新经验.md')).toBe(true)
+    const afterRename = usage.listUsage()
+    expect(afterRename.has('旧经验.md')).toBe(false)
+    expect(afterRename.get('新经验.md')).toEqual({ readCount: 2, lastReadAt: 2000 })
+
+    expect(usage.pruneMissing(['新经验.md'])).toBe(1)
+    expect(usage.listUsage().has('孤儿经验.md')).toBe(false)
+
+    expect(usage.deleteEntry('新经验.md')).toBe(true)
+    expect(usage.listUsage().size).toBe(0)
+  })
 })
 
 describe('content language', () => {

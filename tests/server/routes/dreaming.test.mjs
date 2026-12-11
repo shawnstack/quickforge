@@ -31,19 +31,44 @@ vi.mock('../../../server/global-memory.mjs', async (importOriginal) => {
   }
 })
 
+vi.mock('../../../server/working-memory.mjs', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    isWorkingMemoryEnabled: async () => true,
+  }
+})
+
 const experiencesState = { entries: [], index: '' }
 vi.mock('../../../server/experiences.mjs', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    listExperiences: async () => experiencesState.entries,
-    readExperienceIndex: async () => ({
-      markdown: experiencesState.index,
-      entries: experiencesState.entries,
-      changed: false,
-      file: '/tmp/index.md',
-    }),
-    listArchivedExperiences: async () => [],
+    listExperiences: async (options = {}) => (options?.dataDir ? actual.listExperiences(options) : experiencesState.entries),
+    queryExperiences: async (options = {}, queryOptions = {}) => {
+      if (options?.dataDir) return actual.queryExperiences(options, queryOptions)
+      const q = String(queryOptions.query ?? '').trim().toLowerCase()
+      const filtered = q
+        ? experiencesState.entries.filter((entry) => (
+            `${entry.title || ''} ${entry.description || ''} ${entry.whenToUse || ''}`.toLowerCase().includes(q)
+          ))
+        : experiencesState.entries
+      const offset = Math.max(0, Number(queryOptions.offset) || 0)
+      const limit = Number.isFinite(queryOptions.limit) ? Math.max(1, Number(queryOptions.limit)) : 20
+      const notes = filtered.slice(offset, offset + limit)
+      return { notes, total: filtered.length, offset, limit, truncated: offset + notes.length < filtered.length }
+    },
+    readExperienceIndex: async (options = {}) => (
+      options?.dataDir
+        ? actual.readExperienceIndex(options)
+        : {
+            markdown: experiencesState.index,
+            entries: experiencesState.entries,
+            changed: false,
+            file: '/tmp/index.md',
+          }
+    ),
+    listArchivedExperiences: async (options = {}) => (options?.dataDir ? actual.listArchivedExperiences(options) : []),
   }
 })
 
@@ -159,6 +184,41 @@ describe('GET /api/dreaming/experiences', () => {
       .toMatchObject({ readCount: 2, lastReadAt: 1_700_000_100_000 })
     expect(json.experiences.find((entry) => entry.name === '二.md'))
       .toMatchObject({ readCount: 0, lastReadAt: null })
+  })
+
+  it('paginates and searches beyond the legacy 200-item cap on real disk files and reports full overview count', async () => {
+    const dir = path.join(directory, 'memory', 'experiences')
+    await mkdir(dir, { recursive: true })
+    await Promise.all(
+      Array.from({ length: 215 }, (_, index) => {
+        const label = index < 25 ? `热点经验${String(index).padStart(3, '0')}` : `普通经验${String(index).padStart(3, '0')}`
+        return writeFile(
+          path.join(dir, `${label}.md`),
+          `---\ntitle: ${label}\ndescription: 描述 ${label}\ngeneral: true\ncandidate_skill: false\n---\n\n- 怎么做：步骤 ${index}\n`,
+          'utf8',
+        )
+      }),
+    )
+
+    const overviewRes = await call('GET', '/api/dreaming', undefined, { dataDir: directory })
+    expect(overviewRes.status).toBe(200)
+    expect(overviewRes.json.counts.experiences).toBe(215)
+
+    const page1 = await call('GET', '/api/dreaming/experiences?page=1&pageSize=20', undefined, { dataDir: directory })
+    expect(page1.json).toMatchObject({ page: 1, pageSize: 20, total: 215 })
+    expect(page1.json.experiences).toHaveLength(20)
+
+    const tailPage = await call('GET', '/api/dreaming/experiences?page=11&pageSize=20', undefined, { dataDir: directory })
+    expect(tailPage.json).toMatchObject({ page: 11, pageSize: 20, total: 215 })
+    expect(tailPage.json.experiences).toHaveLength(15)
+
+    const clamped = await call('GET', '/api/dreaming/experiences?page=99&pageSize=20', undefined, { dataDir: directory })
+    expect(clamped.json).toMatchObject({ page: 11, pageSize: 20, total: 215 })
+    expect(clamped.json.experiences).toHaveLength(15)
+
+    const searched = await call('GET', '/api/dreaming/experiences?page=2&pageSize=20&query=%E7%83%AD%E7%82%B9%E7%BB%8F%E9%AA%8C', undefined, { dataDir: directory })
+    expect(searched.json).toMatchObject({ page: 2, pageSize: 20, total: 25 })
+    expect(searched.json.experiences).toHaveLength(5)
   })
 })
 

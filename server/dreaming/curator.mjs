@@ -11,18 +11,23 @@ import {
   toolReadMemoryNote,
   toolWriteMemoryNote,
 } from '../tools/memory-notes.mjs'
-import { CURATOR_SYSTEM_PROMPT, buildCuratorUserPrompt } from './prompt.mjs'
+import {
+  CURATOR_SYSTEM_PROMPT,
+  HOUSEKEEPING_SYSTEM_PROMPT,
+  buildCuratorUserPrompt,
+  buildHousekeepingUserPrompt,
+} from './prompt.mjs'
 
 export const CURATOR_MAX_TOOL_CALLS = 60
 export const CURATOR_TIMEOUT_MS = 10 * 60 * 1000
 
 const CURATOR_HANDLERS = {
-  list_memory_notes: toolListMemoryNotes,
+  list_memory_notes: (params, options) => toolListMemoryNotes(params, options),
   // 整理员读经验是为了改写和去重，不是「照着某条经验解决了问题」；计进去会把
   // 每一次整理都算成使用，让设置页上的「用过几次」失去意义。
-  read_memory_note: (params) => toolReadMemoryNote(params, { countUsage: false }),
-  write_memory_note: toolWriteMemoryNote,
-  move_memory_note: toolMoveMemoryNote,
+  read_memory_note: (params, options) => toolReadMemoryNote(params, { ...options, countUsage: false }),
+  write_memory_note: (params, options) => toolWriteMemoryNote(params, options),
+  move_memory_note: (params, options) => toolMoveMemoryNote(params, options),
 }
 
 async function getApiKey(provider) {
@@ -37,7 +42,7 @@ async function getApiKey(provider) {
  * permission callback, neither of which exists in a background run. Wrapping by
  * hand keeps the curator free of the chat wiring.
  */
-function buildCuratorTools(record) {
+function buildCuratorTools(record, toolOptions = {}) {
   return memoryNoteTools.map((definition) => ({
     name: definition.name,
     label: definition.label,
@@ -45,7 +50,7 @@ function buildCuratorTools(record) {
     parameters: definition.parameters,
     execute: async (_toolCallId, params) => {
       const handler = CURATOR_HANDLERS[definition.name]
-      const result = await handler(params || {})
+      const result = await handler(params || {}, toolOptions)
       record.action(definition.name, params || {}, result.details)
       return {
         content: [{ type: 'text', text: result.content }],
@@ -94,6 +99,10 @@ export function curatorSessionIdFor(runId, sessionId) {
   return `dreaming:${runId}:${sessionId}`
 }
 
+export function housekeepingSessionIdFor(runId) {
+  return `dreaming:${runId}:housekeeping`
+}
+
 /**
  * The curator's only safety gate.
  *
@@ -137,8 +146,11 @@ export async function runCuratorTurn({
   transcript,
   periodFrom,
   periodTo,
+  now = periodTo ?? Date.now(),
   contentLanguage = null,
   allowSensitive = true,
+  allowWorkingMemoryScope = true,
+  dataDir = undefined,
   maxToolCalls = CURATOR_MAX_TOOL_CALLS,
   timeoutMs = CURATOR_TIMEOUT_MS,
 } = {}) {
@@ -147,13 +159,17 @@ export async function runCuratorTurn({
   const startedAt = Date.now()
   const sessionId = curatorSessionIdFor(runId, session.sessionId)
   const guard = createCuratorToolGuard({ maxToolCalls })
+  const toolOptions = {
+    allowWorkingMemoryScope,
+    ...(dataDir ? { dataDir } : {}),
+  }
 
   const agent = new Agent({
     initialState: {
       systemPrompt: CURATOR_SYSTEM_PROMPT,
       model,
       messages: [],
-      tools: buildCuratorTools(record),
+      tools: buildCuratorTools(record, toolOptions),
     },
     streamFn: (streamModel, streamContext, streamOptions) => streamSimpleWithAiHttpLogging(
       streamModel,
@@ -190,8 +206,10 @@ export async function runCuratorTurn({
           transcript,
           periodFrom,
           periodTo,
+          now,
           contentLanguage,
           allowSensitive,
+          allowWorkingMemoryScope,
         }),
       }],
       timestamp: Date.now(),
@@ -221,6 +239,117 @@ export async function runCuratorTurn({
       sessionId: session.sessionId,
       agentSessionId: sessionId,
       error: timedOut ? `单会话处理超时（>${Math.round(timeoutMs / 60000)} 分钟）` : message,
+      toolCalls: guard.state.toolCalls,
+      blockedCalls: guard.state.blocked,
+      actions: record.actions,
+      timedOut,
+      durationMs: Date.now() - startedAt,
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Run the dedicated directory-wide housekeeping pass once per Dreaming run,
+ * even when no new sessions occurred in the window.
+ */
+export async function runHousekeepingTurn({
+  runId,
+  model,
+  periodFrom,
+  periodTo,
+  now = periodTo ?? Date.now(),
+  sessionsProcessed = 0,
+  contentLanguage = null,
+  allowWorkingMemoryScope = true,
+  dataDir = undefined,
+  maxToolCalls = CURATOR_MAX_TOOL_CALLS,
+  timeoutMs = CURATOR_TIMEOUT_MS,
+} = {}) {
+  if (!model) return { ok: false, error: '未配置任何模型' }
+  const record = createRecord()
+  const startedAt = Date.now()
+  const sessionId = housekeepingSessionIdFor(runId)
+  const guard = createCuratorToolGuard({ maxToolCalls })
+  const toolOptions = {
+    allowWorkingMemoryScope,
+    ...(dataDir ? { dataDir } : {}),
+  }
+
+  const agent = new Agent({
+    initialState: {
+      systemPrompt: HOUSEKEEPING_SYSTEM_PROMPT,
+      model,
+      messages: [],
+      tools: buildCuratorTools(record, toolOptions),
+    },
+    streamFn: (streamModel, streamContext, streamOptions) => streamSimpleWithAiHttpLogging(
+      streamModel,
+      streamContext,
+      {
+        ...streamOptions,
+        metadata: { ...(streamOptions?.metadata || {}), quickforgePurpose: 'dreaming-housekeeping' },
+      },
+    ),
+    getApiKey,
+    sessionId,
+    convertToLlm: serverConvertToLlm,
+    beforeToolCall: guard.beforeToolCall,
+  })
+
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    try {
+      agent.abort()
+    } catch {
+      void 0
+    }
+  }, timeoutMs)
+  timer.unref?.()
+
+  try {
+    await agent.prompt({
+      role: 'user',
+      content: [{
+        type: 'text',
+        text: buildHousekeepingUserPrompt({
+          periodFrom,
+          periodTo,
+          now,
+          sessionsProcessed,
+          contentLanguage,
+          allowWorkingMemoryScope,
+        }),
+      }],
+      timestamp: Date.now(),
+    })
+    const reply = lastAssistantText(agent.state.messages) || ''
+    return {
+      ok: true,
+      sessionId: 'housekeeping',
+      agentSessionId: sessionId,
+      reply: reply.slice(0, 4000),
+      toolCalls: guard.state.toolCalls,
+      blockedCalls: guard.state.blocked,
+      actions: record.actions,
+      counts: {
+        written: record.actions.filter((action) => action.kind === 'write' && action.scope === 'working').length,
+        experiences: record.actions.filter((action) => action.scope === 'experience').length,
+        archived: record.actions.filter((action) => action.kind === 'archive').length,
+      },
+      timedOut,
+      durationMs: Date.now() - startedAt,
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger.warn('Dreaming housekeeping turn failed:', message)
+    return {
+      ok: false,
+      sessionId: 'housekeeping',
+      agentSessionId: sessionId,
+      error: timedOut ? `目录巡检超时（>${Math.round(timeoutMs / 60000)} 分钟）` : message,
       toolCalls: guard.state.toolCalls,
       blockedCalls: guard.state.blocked,
       actions: record.actions,

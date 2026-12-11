@@ -3,8 +3,15 @@ import {
   CURATOR_MAX_TOOL_CALLS,
   createCuratorToolGuard,
   curatorSessionIdFor,
+  housekeepingSessionIdFor,
 } from '../../server/dreaming/curator.mjs'
-import { CURATOR_SYSTEM_PROMPT, buildCuratorUserPrompt } from '../../server/dreaming/prompt.mjs'
+import {
+  CURATOR_SYSTEM_PROMPT,
+  HOUSEKEEPING_SYSTEM_PROMPT,
+  buildCuratorUserPrompt,
+  buildHousekeepingUserPrompt,
+} from '../../server/dreaming/prompt.mjs'
+import { formatLocalDateTime } from '../../server/note-store.mjs'
 import { MEMORY_NOTE_TOOL_NAMES } from '../../server/tools/memory-notes.mjs'
 
 /**
@@ -67,7 +74,19 @@ describe('curator prompt contract', () => {
     expect(sweep).not.toBeNull()
   })
 
-  it('puts the session header, language directive and transcript in the user message', () => {
+  it('organizes and archives by time and recall with stricter rules for experiences', () => {
+    expect(CURATOR_SYSTEM_PROMPT).toContain('Organizing and archiving by time and recall')
+    expect(CURATOR_SYSTEM_PROMPT).toContain('Current time')
+    expect(CURATOR_SYSTEM_PROMPT).toContain('3+ times')
+    expect(CURATOR_SYSTEM_PROMPT).toContain('> 30 days')
+    expect(CURATOR_SYSTEM_PROMPT).toContain('> 60 days')
+    expect(CURATOR_SYSTEM_PROMPT).toContain('> 90 days')
+    expect(CURATOR_SYSTEM_PROMPT).toMatch(/Never archive an experience solely because/i)
+    expect(CURATOR_SYSTEM_PROMPT).toMatch(/Do not fabricate, edit, or reset recall timestamps/i)
+  })
+
+  it('puts the session header, current time, language directive and transcript in the user message', () => {
+    const now = new Date(2026, 11, 11, 10, 23, 49).getTime()
     const prompt = buildCuratorUserPrompt({
       session: {
         sessionId: 'sess-1',
@@ -79,8 +98,10 @@ describe('curator prompt contract', () => {
       transcript: 'user: 发布一个小版本',
       periodFrom: Date.UTC(2026, 0, 2),
       periodTo: Date.UTC(2026, 0, 3),
+      now,
       contentLanguage: 'zh',
     })
+    expect(prompt).toContain(`Current time: ${formatLocalDateTime(now)}`)
     expect(prompt).toContain('Session: sess-1')
     expect(prompt).toContain('Project: proj-1')
     expect(prompt).toContain('发布小版本')
@@ -97,5 +118,47 @@ describe('curator prompt contract', () => {
       contentLanguage: null,
     })
     expect(prompt).toContain('the language the user uses')
+  })
+
+  it('defines a dedicated Phase 2 housekeeping prompt and namespaced session id', () => {
+    expect(housekeepingSessionIdFor('run1')).toBe('dreaming:run1:housekeeping')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('sort: "oldest"')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('sort: "most_recalled"')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('archived: true')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('3+ times')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('> 30 days')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('> 60 days')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('> 90 days')
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toMatch(/Never archive an experience solely because/i)
+
+    const now = new Date(2026, 11, 11, 3, 0, 0).getTime()
+    const userPrompt = buildHousekeepingUserPrompt({
+      periodFrom: now - 86_400_000,
+      periodTo: now,
+      now,
+      sessionsProcessed: 0,
+      contentLanguage: 'zh',
+    })
+    expect(userPrompt).toContain(`Current time: ${formatLocalDateTime(now)}`)
+    expect(userPrompt).toContain('Sessions processed before housekeeping: 0')
+    expect(userPrompt).toContain('Simplified Chinese')
+
+    const expOnlyCurator = buildCuratorUserPrompt({
+      session: { sessionId: 's', projectId: null, title: '', updatedAt: 0, messageCount: 1 },
+      transcript: 'user: hi',
+      periodFrom: 0,
+      periodTo: 1,
+      allowWorkingMemoryScope: false,
+    })
+    expect(expOnlyCurator).toContain('Operate ONLY on `scope: "experience"`')
+
+    const expOnlyHousekeeping = buildHousekeepingUserPrompt({
+      periodFrom: now - 86_400_000,
+      periodTo: now,
+      now,
+      sessionsProcessed: 0,
+      allowWorkingMemoryScope: false,
+    })
+    expect(expOnlyHousekeeping).toContain('ONLY `scope: "experience"`')
   })
 })

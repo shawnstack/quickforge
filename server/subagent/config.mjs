@@ -17,6 +17,7 @@ import {
 } from '../agent-profile-schema.mjs'
 import { ensureStorage, readStore, tempAgentsDir } from '../storage.mjs'
 import { isWorkingMemoryEnabled } from '../working-memory.mjs'
+import { hasExperiences } from '../experiences.mjs'
 
 export const SUBAGENT_DEFAULT_TIMEOUT_MS = 2 * 60 * 60 * 1000
 export const SUBAGENT_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000
@@ -166,8 +167,9 @@ export async function resolveEffectiveSubagentTools(parentSession, definition) {
     || (definition.allowAgentSkills === true && (toolName === 'activate_skill' || toolName === 'read_skill_resource'))
   ))
   const workingMemoryEnabled = await isWorkingMemoryEnabled()
+  const memoryReadAvailable = workingMemoryEnabled || await hasExperiences().catch(() => false)
   return [...new Set([...definition.allowedTools, ...inheritedToolNames])]
-    .filter((toolName) => workingMemoryEnabled || !MEMORY_READ_TOOL_NAMES.includes(toolName))
+    .filter((toolName) => memoryReadAvailable || !MEMORY_READ_TOOL_NAMES.includes(toolName))
 }
 
 /** 解析 subagent 实际运行的模型、思考等级及供前端运行详情展示的元数据。 */

@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { dataDir, memoryDirOf } from '../storage.mjs'
 import { copyNoteDir, replaceNoteDirFromSnapshot } from '../note-store.mjs'
-import { experiencesDir } from '../experiences.mjs'
+import { experiencesDir, readExperienceIndex, resolveExperienceUsageRepository } from '../experiences.mjs'
 import { workingMemoryDir } from '../working-memory.mjs'
 import { logger } from '../utils/logger.mjs'
 
@@ -61,6 +61,11 @@ export async function restoreMemorySnapshot(runId, options = {}) {
     replaceNoteDirFromSnapshot(path.join(root, 'notes'), workingMemoryDir(options)),
     replaceNoteDirFromSnapshot(path.join(root, 'experiences'), experiencesDir(options)),
   ])
+  const rebuilt = await readExperienceIndex(options).catch(() => null)
+  if (rebuilt?.entries) {
+    const repo = await resolveExperienceUsageRepository(options)
+    repo?.pruneMissing?.(rebuilt.entries.map((entry) => entry.name))
+  }
   return {
     workingMemoryFiles: working.copied,
     experienceFiles: experiences.copied,

@@ -15,9 +15,12 @@ function toRun(row) {
   if (!row) return null
   const rawOperations = JSON.parse(row.operations_json ?? '[]')
   const operations = !rawOperations || typeof rawOperations !== 'object' || Array.isArray(rawOperations)
-    ? { sessions: [], actions: [], snapshot: null, snapshotFiles: null, stopped: null }
+    ? { sessions: [], housekeeping: null, actions: [], snapshot: null, snapshotFiles: null, stopped: null }
     : {
         sessions: Array.isArray(rawOperations.sessions) ? rawOperations.sessions : [],
+        housekeeping: rawOperations.housekeeping && typeof rawOperations.housekeeping === 'object'
+          ? rawOperations.housekeeping
+          : null,
         actions: Array.isArray(rawOperations.actions) ? rawOperations.actions : [],
         snapshot: typeof rawOperations.snapshot === 'string' ? rawOperations.snapshot : null,
         snapshotFiles: rawOperations.snapshotFiles && typeof rawOperations.snapshotFiles === 'object'
@@ -119,8 +122,22 @@ export function createDreamingRepository(handle = storage()) {
 
   function latestSucceededPeriodTo() {
     const row = handle.prepare(`SELECT MAX(period_to) AS period_to FROM dreaming_runs
-      WHERE status IN ('succeeded', 'skipped')`).get()
+      WHERE status = 'succeeded' OR (status = 'skipped' AND error IS NULL)`).get()
     return row?.period_to === null || row?.period_to === undefined ? null : Number(row.period_to)
+  }
+
+  function latestSucceededHousekeepingAt() {
+    const rows = handle.prepare(`SELECT * FROM dreaming_runs
+      WHERE status = 'succeeded'
+      ORDER BY started_at DESC
+      LIMIT 20`).all()
+    for (const row of rows) {
+      const run = toRun(row)
+      if (run?.operations?.housekeeping?.ok === true) {
+        return run.periodTo ?? run.startedAt
+      }
+    }
+    return null
   }
 
   function latestRun() {
@@ -135,6 +152,7 @@ export function createDreamingRepository(handle = storage()) {
     listRuns,
     countRuns,
     latestSucceededPeriodTo,
+    latestSucceededHousekeepingAt,
     latestRun,
   }
 }

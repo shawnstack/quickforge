@@ -5,6 +5,7 @@ import { atomicUpdate, readStore, userAgentsDir } from './storage.mjs'
 import { builtinSubagentProfilePath, ensureBuiltinSubagentMarkdownFiles, subagentDefinitions } from './subagents.mjs'
 import { memoryNoteTools, workspaceTools } from './tools/definitions.mjs'
 import { isWorkingMemoryEnabled } from './working-memory.mjs'
+import { hasExperiences } from './experiences.mjs'
 import { defaultGlobalWorkspaceContext, projectContextFromId } from './project-config.mjs'
 import {
   deleteUserAgentProfileMarkdown,
@@ -393,6 +394,7 @@ export { AGENT_PROFILE_TOOL_NAMES } from './agent-profile-schema.mjs'
 
 export async function listAvailableAgentTools() {
   const workingMemoryEnabled = await isWorkingMemoryEnabled()
+  const memoryReadAvailable = workingMemoryEnabled || await hasExperiences().catch(() => false)
   const labels = {
     read_file: 'Read file',
     grep_files: 'Search files',
@@ -403,7 +405,7 @@ export async function listAvailableAgentTools() {
     read_memory_note: 'Read memory note',
   }
   const risks = new Set(['write_file', 'edit_file', 'run_command'])
-  return [...workspaceTools, ...(workingMemoryEnabled ? memoryNoteTools : [])]
+  return [...workspaceTools, ...(memoryReadAvailable ? memoryNoteTools : [])]
     .filter((tool) => allowedToolNames.has(tool.name))
     .map((tool) => ({
       name: tool.name,

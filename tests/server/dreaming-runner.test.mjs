@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeSqliteStorage, initializeSqliteStorage } from '../../server/sqlite/database.mjs'
 import { createDreamingRepository } from '../../server/sqlite/dreaming-repository.mjs'
 import {
+  QUIET_HOUSEKEEPING_COOLDOWN_MS,
   isDreamingRunning,
   nextScheduledRunAt,
   resolveDreamingModel,
@@ -41,9 +42,13 @@ vi.mock('../../server/storage.mjs', async (importOriginal) => {
   }
 })
 
-vi.mock('../../server/global-memory.mjs', async (importOriginal) => {
+const workingMemoryState = { enabled: true }
+vi.mock('../../server/working-memory.mjs', async (importOriginal) => {
   const actual = await importOriginal()
-  return { ...actual, isGlobalMemoryEnabled: async () => true }
+  return {
+    ...actual,
+    isWorkingMemoryEnabled: async () => workingMemoryState.enabled,
+  }
 })
 
 const snapshotCalls = []
@@ -119,6 +124,7 @@ function createCuratorStub(results = []) {
 
 beforeEach(async () => {
   settingsState.current = normalizeDreamingSettings({ enabled: true })
+  workingMemoryState.enabled = true
   modelState.catalog = MODEL
   modelState.active = MODEL
   modelState.explicit = null
@@ -331,6 +337,145 @@ describe('runDreaming', () => {
     expect(result).toMatchObject({ skipped: false, reason: 'no_model' })
     expect(curator.calls).toEqual([])
     expect(snapshotCalls).toEqual([])
+  })
+
+  it('runs Phase 2 housekeeping on quiet windows with zero sessions when notes exist on disk', async () => {
+    const { writeWorkingMemoryNote } = await import('../../server/working-memory.mjs')
+    await writeWorkingMemoryNote({ dataDir: directory }, '旧状态笔记', '# 旧状态笔记\n\n已发布完成。')
+
+    const curator = createCuratorStub()
+    const housekeepingCalls = []
+    const housekeeper = async (input) => {
+      housekeepingCalls.push(input)
+      return {
+        ok: true,
+        sessionId: 'housekeeping',
+        reply: '归档了 1 篇过期笔记。',
+        toolCalls: 2,
+        actions: [{ kind: 'archive', scope: 'working', from: '旧状态笔记.md', name: '旧状态笔记.md' }],
+        durationMs: 5,
+      }
+    }
+
+    const result = await runDreaming({
+      trigger: 'schedule',
+      now: 10_000,
+      repository,
+      curator,
+      housekeeper,
+      dataDir: directory,
+    })
+
+    expect(result.skipped).toBe(false)
+    expect(curator.calls).toEqual([])
+    expect(housekeepingCalls).toHaveLength(1)
+    expect(housekeepingCalls[0].sessionsProcessed).toBe(0)
+    expect(result.run.status).toBe('succeeded')
+    expect(result.run.retiredCount).toBe(1)
+    expect(result.run.operations.housekeeping.sessionId).toBe('housekeeping')
+    expect(result.run.summary).toContain('目录巡检完成')
+  })
+
+  it('runs Phase 2 housekeeping once at the end after processing multiple sessions', async () => {
+    insertSession({ sessionId: 's1', updatedAtMs: 4000, messages: MESSAGES })
+    insertSession({ sessionId: 's2', updatedAtMs: 5000, messages: MESSAGES })
+    const curator = createCuratorStub()
+    const housekeepingCalls = []
+    const housekeeper = async (input) => {
+      housekeepingCalls.push(input)
+      return {
+        ok: true,
+        sessionId: 'housekeeping',
+        reply: '晋升 1 条高频笔记。',
+        toolCalls: 3,
+        actions: [{ kind: 'write', scope: 'experience', name: '高频经验.md', title: '高频经验', chars: 40 }],
+        durationMs: 4,
+      }
+    }
+
+    const result = await runDreaming({
+      trigger: 'manual',
+      now: 10_000,
+      repository,
+      curator,
+      housekeeper,
+      dataDir: directory,
+    })
+
+    expect(curator.calls).toHaveLength(2)
+    expect(housekeepingCalls).toHaveLength(1)
+    expect(housekeepingCalls[0].sessionsProcessed).toBe(2)
+    expect(result.run.createdCount).toBe(1)
+    expect(result.run.operations.actions).toEqual([
+      expect.objectContaining({ sessionId: 'housekeeping', scope: 'experience', name: '高频经验.md' }),
+    ])
+  })
+
+  it('skips Phase 2 housekeeping and preserves the watermark when every Phase 1 session fails', async () => {
+    insertSession({ sessionId: 'f1', updatedAtMs: 4000, messages: MESSAGES })
+    insertSession({ sessionId: 'f2', updatedAtMs: 5000, messages: MESSAGES })
+    const allFail = createCuratorStub([
+      { ok: false, sessionId: 'f1', error: 'timeout', toolCalls: 0, actions: [], durationMs: 1 },
+      { ok: false, sessionId: 'f2', error: 'timeout', toolCalls: 0, actions: [], durationMs: 1 },
+    ])
+    const housekeepingCalls = []
+    const housekeeper = async (input) => {
+      housekeepingCalls.push(input)
+      return { ok: true, sessionId: 'housekeeping', reply: 'ok', toolCalls: 1, actions: [], durationMs: 1 }
+    }
+    const result = await runDreaming({ trigger: 'schedule', now: 10_000, repository, curator: allFail, housekeeper, dataDir: directory })
+    expect(housekeepingCalls).toEqual([])
+    expect(result.run.status).toBe('failed')
+    expect(repository.latestSucceededPeriodTo()).toBeNull()
+  })
+
+  it('skips when working memory is disabled and no experiences exist, and restricts scope to experience when experiences exist', async () => {
+    workingMemoryState.enabled = false
+    insertSession({ sessionId: 's-disabled', updatedAtMs: 4000, messages: MESSAGES })
+    const skipped = await runDreaming({ trigger: 'manual', now: 10_000, repository, curator: createCuratorStub(), dataDir: directory })
+    expect(skipped).toMatchObject({ skipped: true, reason: 'memory_disabled' })
+
+    const { writeExperience } = await import('../../server/experiences.mjs')
+    await writeExperience({ dataDir: directory }, '已有经验', '# 已有经验\n\n- 怎么做：复用。\n')
+    const curator = createCuratorStub()
+    const housekeepingCalls = []
+    const housekeeper = async (input) => {
+      housekeepingCalls.push(input)
+      return { ok: true, sessionId: 'housekeeping', reply: '只巡检经验库。', toolCalls: 1, actions: [], durationMs: 2 }
+    }
+    const allowed = await runDreaming({ trigger: 'manual', now: 20_000, repository, curator, housekeeper, dataDir: directory })
+    expect(allowed.skipped).toBe(false)
+    expect(curator.calls).toHaveLength(1)
+    expect(curator.calls[0]).toMatchObject({ allowWorkingMemoryScope: false, dataDir: directory })
+    expect(housekeepingCalls).toHaveLength(1)
+    expect(housekeepingCalls[0]).toMatchObject({ allowWorkingMemoryScope: false, dataDir: directory })
+  })
+
+  it('throttles scheduled quiet-window housekeeping by cooldown while allowing manual runs', async () => {
+    const { writeWorkingMemoryNote } = await import('../../server/working-memory.mjs')
+    await writeWorkingMemoryNote({ dataDir: directory }, '冷笔记', '# 冷笔记\n\n内容。')
+    const housekeepingCalls = []
+    const housekeeper = async (input) => {
+      housekeepingCalls.push(input)
+      return { ok: true, sessionId: 'housekeeping', reply: '巡检完成。', toolCalls: 1, actions: [], durationMs: 2 }
+    }
+    const t0 = 1_000_000
+    const first = await runDreaming({ trigger: 'schedule', now: t0, repository, curator: createCuratorStub(), housekeeper, dataDir: directory })
+    expect(first.skipped).toBe(false)
+    expect(housekeepingCalls).toHaveLength(1)
+
+    const duringCooldown = await runDreaming({ trigger: 'schedule', now: t0 + QUIET_HOUSEKEEPING_COOLDOWN_MS - 1_000, repository, curator: createCuratorStub(), housekeeper, dataDir: directory })
+    expect(duringCooldown).toMatchObject({ skipped: true, reason: 'no_sessions' })
+    expect(duringCooldown.run.summary).toContain('冷却期内')
+    expect(housekeepingCalls).toHaveLength(1)
+
+    const manualDuringCooldown = await runDreaming({ trigger: 'manual', now: t0 + 60_000, repository, curator: createCuratorStub(), housekeeper, dataDir: directory })
+    expect(manualDuringCooldown.skipped).toBe(false)
+    expect(housekeepingCalls).toHaveLength(2)
+
+    const afterCooldown = await runDreaming({ trigger: 'schedule', now: t0 + 60_000 + QUIET_HOUSEKEEPING_COOLDOWN_MS, repository, curator: createCuratorStub(), housekeeper, dataDir: directory })
+    expect(afterCooldown.skipped).toBe(false)
+    expect(housekeepingCalls).toHaveLength(3)
   })
 })
 

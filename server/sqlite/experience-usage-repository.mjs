@@ -23,6 +23,13 @@ export function createExperienceUsageRepository(handle = getSqliteStorage()) {
     ON CONFLICT(name) DO UPDATE SET
       read_count = read_count + 1,
       last_read_at = MAX(last_read_at, excluded.last_read_at)`)
+  const mergeRow = handle.prepare(`INSERT INTO experience_reads (name, read_count, last_read_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(name) DO UPDATE SET
+      read_count = read_count + excluded.read_count,
+      last_read_at = MAX(last_read_at, excluded.last_read_at)`)
+  const findRow = handle.prepare('SELECT read_count, last_read_at FROM experience_reads WHERE name = ?')
+  const deleteRow = handle.prepare('DELETE FROM experience_reads WHERE name = ?')
 
   return {
     /** Count one read. `name` is the note's own file name, as the reader resolved it. */
@@ -32,6 +39,39 @@ export function createExperienceUsageRepository(handle = getSqliteStorage()) {
       const at = Math.max(0, Math.trunc(Number(readAt) || 0))
       upsert.run(key, at)
       return { name: key, readAt: at }
+    },
+
+    /** Move usage counts when an experience file is renamed, merging if the destination already has stats. */
+    renameEntry(fromName, toName) {
+      const fromKey = String(fromName ?? '').trim()
+      const toKey = String(toName ?? '').trim()
+      if (!fromKey || !toKey || fromKey === toKey) return false
+      const existing = findRow.get(fromKey)
+      if (!existing) return false
+      mergeRow.run(toKey, Number(existing.read_count) || 0, Number(existing.last_read_at) || 0)
+      deleteRow.run(fromKey)
+      return true
+    },
+
+    /** Remove a retired experience's usage row so archived entries do not linger as orphans. */
+    deleteEntry(name) {
+      const key = String(name ?? '').trim()
+      if (!key) return false
+      return deleteRow.run(key).changes > 0
+    },
+
+    /** Drop usage rows whose files no longer exist on disk after a snapshot restore. */
+    pruneMissing(validNames) {
+      const keep = new Set(Array.from(validNames || [], (name) => String(name ?? '').trim()).filter(Boolean))
+      const rows = handle.prepare('SELECT name FROM experience_reads').all()
+      let removed = 0
+      for (const row of rows) {
+        if (!keep.has(row.name)) {
+          deleteRow.run(row.name)
+          removed += 1
+        }
+      }
+      return removed
     },
 
     /**

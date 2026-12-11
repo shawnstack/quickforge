@@ -3,12 +3,22 @@ import path from 'node:path'
 import { dataDir, memoryDirOf } from './storage.mjs'
 import {
   ARCHIVE_DIR_NAME,
+  MAX_PROMPT_HIGHLIGHTS,
   NoteStoreError,
+  buildNoteHighlights,
+  getNoteDirRevision,
   listArchivedNoteFiles,
   listNoteFiles,
   moveNoteFile,
+  normalizeNoteName,
+  noteActivityAt,
+  noteProjectOf,
   noteTitleOfName,
+  parseRecallMeta,
+  queryNoteFiles,
+  readArchivedNoteFile,
   readNoteFile,
+  recordNoteRecall,
   revealNoteFile,
   writeNoteFile,
 } from './note-store.mjs'
@@ -91,17 +101,31 @@ export function experienceEntryOf(note) {
     name: note.name,
     title: note.heading || noteTitleOfName(note.name),
     description: meta.description || note.whenToUse || '',
+    project: note.project || noteProjectOf(note.content || ''),
     general: meta.general,
     candidateSkill: meta.candidateSkill,
     chars: note.chars,
     updatedAt: note.updatedAt,
+    recall: note.recall || parseRecallMeta(note.content || ''),
   }
 }
 
 export async function listExperiences(options = {}) {
   const dir = experiencesDir(options)
-  const notes = await listNoteFiles(dir)
-  return notes.filter((note) => note.name !== EXPERIENCE_INDEX_FILE_NAME).map(experienceEntryOf)
+  const notes = await listNoteFiles(dir, { excludeNames: [EXPERIENCE_INDEX_FILE_NAME] })
+  return notes.map(experienceEntryOf)
+}
+
+/** Query experiences with keyword, project, sort, pagination, and optional archive listing without index.md eating a slot. */
+export async function queryExperiences(options = {}, queryOptions = {}) {
+  const result = await queryNoteFiles(experiencesDir(options), {
+    ...queryOptions,
+    excludeNames: [EXPERIENCE_INDEX_FILE_NAME],
+  })
+  return {
+    ...result,
+    notes: result.notes.map(experienceEntryOf),
+  }
 }
 
 /**
@@ -118,7 +142,9 @@ export async function listExperiences(options = {}) {
  * is the intended failure mode — the index is a pointer, not a copy.
  */
 export function buildExperienceIndex(entries) {
-  const ordered = [...entries].sort((left, right) => right.updatedAt - left.updatedAt)
+  const ordered = [...entries].sort((left, right) => (
+    noteActivityAt(right) - noteActivityAt(left) || (right.updatedAt - left.updatedAt)
+  ))
   const lines = ordered.slice(0, MAX_EXPERIENCE_INDEX_LINES).map((entry) => {
     const marker = entry.candidateSkill ? '★ ' : ''
     const scope = entry.general === false ? '（特殊）' : ''
@@ -135,7 +161,7 @@ export function buildExperienceIndex(entries) {
 
 export async function readExperienceIndex(options = {}) {
   const dir = experiencesDir(options)
-  const entries = await listExperiences(options)
+  const { notes: entries } = await queryExperiences(options, { limit: Infinity })
   const markdown = buildExperienceIndex(entries)
   const file = path.join(dir, EXPERIENCE_INDEX_FILE_NAME)
   let changed
@@ -153,11 +179,41 @@ export async function readExperienceIndex(options = {}) {
 }
 
 export async function countExperiences(options = {}) {
-  return (await listNoteFiles(experiencesDir(options))).filter((note) => note.name !== EXPERIENCE_INDEX_FILE_NAME).length
+  return (await queryExperiences(options, { limit: Infinity })).total
+}
+
+/** Fast check for whether at least one experience file exists, without reading note bodies. */
+export async function hasExperiences(options = {}) {
+  try {
+    const entries = await fs.readdir(experiencesDir(options), { withFileTypes: true })
+    return entries.some((entry) => (
+      entry.isFile()
+      && entry.name.toLowerCase().endsWith('.md')
+      && !entry.name.startsWith('.')
+      && entry.name !== EXPERIENCE_INDEX_FILE_NAME
+    ))
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false
+    throw error
+  }
 }
 
 export async function readExperience(options = {}, name) {
   return readNoteFile(experiencesDir(options), name)
+}
+
+/** Read a retired experience from `_archive/` without recording a recall. */
+export async function readArchivedExperience(options = {}, name) {
+  return readArchivedNoteFile(experiencesDir(options), name)
+}
+
+/** Record one real session recall on an experience file, skipping the generated index. */
+export async function recordExperienceRecall(options = {}, name, recallOptions = {}) {
+  const dir = experiencesDir(options)
+  if (normalizeNoteName(name) === EXPERIENCE_INDEX_FILE_NAME) {
+    return readNoteFile(dir, name)
+  }
+  return recordNoteRecall(dir, name, recallOptions)
 }
 
 /**
@@ -195,9 +251,52 @@ export async function writeExperience(options = {}, name, content) {
   return written
 }
 
-/** Rename an experience, or move it to `_archive/`. Refreshes the index either way. */
+function isPathInsideDir(parentDir, targetPath) {
+  const relative = path.relative(path.resolve(parentDir), path.resolve(targetPath))
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
+/** Resolve the SQLite experience usage repository only when it belongs to the target dataDir. */
+export async function resolveExperienceUsageRepository(options = {}) {
+  if (options?.usageRepository) return options.usageRepository
+  if (options?.dataDir) {
+    try {
+      const { getSqliteDatabasePath } = await import('./sqlite/database.mjs')
+      const dbPath = getSqliteDatabasePath()
+      if (dbPath && !isPathInsideDir(options.dataDir, dbPath)) return null
+    } catch {
+      void 0
+    }
+  }
+  try {
+    const { createExperienceUsageRepository } = await import('./sqlite/experience-usage-repository.mjs')
+    return createExperienceUsageRepository()
+  } catch {
+    return null
+  }
+}
+
+function parseExperienceMoveSource(from) {
+  const raw = String(from ?? '').trim()
+  const archived = raw.startsWith(`${ARCHIVE_DIR_NAME}/`) || raw.startsWith(`${ARCHIVE_DIR_NAME}\\`)
+  const name = archived ? normalizeNoteName(raw.slice(ARCHIVE_DIR_NAME.length + 1)) : normalizeNoteName(raw)
+  return { name, archived }
+}
+
+/** Rename, retire to `_archive/`, or restore an experience while keeping the index and SQLite usage aligned. */
 export async function moveExperience(options = {}, from, to) {
+  const source = parseExperienceMoveSource(from)
   const moved = await moveNoteFile(experiencesDir(options), from, to)
+  if (moved.changed && !source.archived) {
+    const repo = await resolveExperienceUsageRepository(options)
+    if (repo) {
+      if (moved.archived) {
+        repo.deleteEntry?.(source.name)
+      } else {
+        repo.renameEntry?.(source.name, moved.name)
+      }
+    }
+  }
   await readExperienceIndex(options).catch(() => null)
   return moved
 }
@@ -206,20 +305,37 @@ export async function listArchivedExperiences(options = {}) {
   return listArchivedNoteFiles(experiencesDir(options))
 }
 
+/** Lightweight folder revision for turn-boundary detection of 0↔non-zero or updated experiences. */
+export async function getExperiencesRevision(options = {}) {
+  return getNoteDirRevision(experiencesDir(options), { excludeNames: [EXPERIENCE_INDEX_FILE_NAME] })
+}
+
 /**
- * The pointer injected into the system prompt.
+ * The pointer injected into the system prompt, paired with a compact Top-N highlight list.
  *
- * The index itself is not injected: it is one line per lesson learned, so its
- * size is a permanent cost paid on every message of every session. What goes in
- * is where the index lives and when to go read it — the model lists the folder
- * when a task looks familiar.
+ * The full index is not injected: only the most active titles (bounded by line and char caps)
+ * appear as recall anchors so the model spots relevant lessons without paying for 200 lines.
  */
 export async function readExperiencesPrompt(options = {}) {
   const { entries } = await readExperienceIndex(options)
   if (entries.length === 0) return null
+  const preferred = String(options.preferredProject || '').trim()
+  const ranked = preferred
+    ? (await queryExperiences(options, {
+        preferredProject: preferred,
+        sort: 'activity',
+        limit: MAX_PROMPT_HIGHLIGHTS,
+      })).notes
+    : [...entries]
+        .sort((left, right) => noteActivityAt(right) - noteActivityAt(left) || (right.updatedAt - left.updatedAt))
+        .slice(0, MAX_PROMPT_HIGHLIGHTS)
+  const highlights = buildNoteHighlights(ranked, {
+    format: (entry) => `${entry.candidateSkill ? '★ ' : ''}${entry.title}${entry.general === false ? '（特殊）' : ''}`,
+  })
   return {
     path: experiencesDir(options),
     displayPath: EXPERIENCES_DISPLAY_PATH,
     count: entries.length,
+    highlights,
   }
 }

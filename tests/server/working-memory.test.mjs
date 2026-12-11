@@ -117,14 +117,27 @@ describe('working memory prompt payload', () => {
   })
 
   it('changes the revision when the switch or the prompt changes', async () => {
-    const base = await getWorkingMemoryRevision({ settings: { enabled: true, prompt: 'a' } })
-    const same = await getWorkingMemoryRevision({ settings: { enabled: true, prompt: 'a' } })
-    const otherPrompt = await getWorkingMemoryRevision({ settings: { enabled: true, prompt: 'b' } })
-    const disabled = await getWorkingMemoryRevision({ settings: { enabled: false, prompt: 'a' } })
+    const dataDir = await createTempDir()
+    const base = await getWorkingMemoryRevision({ dataDir, settings: { enabled: true, prompt: 'a' } })
+    const same = await getWorkingMemoryRevision({ dataDir, settings: { enabled: true, prompt: 'a' } })
+    const otherPrompt = await getWorkingMemoryRevision({ dataDir, settings: { enabled: true, prompt: 'b' } })
+    const disabled = await getWorkingMemoryRevision({ dataDir, settings: { enabled: false, prompt: 'a' } })
 
     expect(base).toBe(same)
     expect(otherPrompt).not.toBe(base)
     expect(disabled).not.toBe(base)
+
+    const { writeWorkingMemoryNote } = await import('../../server/working-memory.mjs')
+    await writeWorkingMemoryNote({ dataDir }, '新笔记', '# 新笔记\n\n内容。')
+    const afterNote = await getWorkingMemoryRevision({ dataDir, settings: { enabled: true, prompt: 'a' } })
+    expect(afterNote).not.toBe(base)
+
+    const withHighlights = await readWorkingMemoryPrompt({
+      dataDir,
+      settings: { enabled: true, prompt: 'a' },
+    })
+    expect(withHighlights.count).toBe(1)
+    expect(withHighlights.highlights).toEqual(['新笔记'])
   })
 })
 

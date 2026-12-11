@@ -31,6 +31,27 @@ function clip(value, limit) {
   return `${text.slice(0, limit - 5)} ...`
 }
 
+const SENSITIVE_TEXT_REPLACEMENTS = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[REDACTED_PRIVATE_KEY]'],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/gi, '[REDACTED_PRIVATE_KEY]'],
+  [/(\b[a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)([^@\s/]+)(@)/gi, '$1[REDACTED]$3'],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_JWT]'],
+  [/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})\b/g, '[REDACTED_TOKEN]'],
+  [/(\bauthorization\s*:\s*bearer\s+)[^\s,;'"`()[\]{}，。、；]+/gi, '$1[REDACTED]'],
+  [/(\bcookie\s*:\s*)[^\s,;'"`()[\]{}，。、；]+/gi, '$1[REDACTED]'],
+  [/(["']?\b(?:api[ _-]?key|apiKey|access[ _-]?token|accessToken|refresh[ _-]?token|refreshToken|client[ _-]?secret|clientSecret|auth[ _-]?token|authToken|private[ _-]?key|privateKey|password|passwd|secret)\b["']?\s*(?:is|是|为|:|=)\s*["']?)([^\s"',;}{]{8,})/gi, '$1[REDACTED]'],
+  [/((?:^|\s)[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS|PASSWORD|AUTH|COOKIE|CREDENTIAL|PRIVATE)[A-Z0-9_]*\s*=\s*["']?)([^\s"',;}{]{8,})/g, '$1[REDACTED]'],
+]
+
+/** Mask credentials, tokens, and private keys before transcript text enters a curator prompt. */
+export function redactSensitiveText(value) {
+  let result = String(value ?? '')
+  for (const [pattern, replacement] of SENSITIVE_TEXT_REPLACEMENTS) {
+    result = result.replace(pattern, replacement)
+  }
+  return result
+}
+
 function hasToolCall(message) {
   if (!Array.isArray(message?.content)) return false
   return message.content.some((part) => part?.type === 'toolCall' || part?.type === 'tool_call')
@@ -56,23 +77,25 @@ export function isFinalAnswer(message) {
  * as a dedicated `history` line with the summary body unwrapped, so the worker
  * can still reason about work that happened before the compaction boundary.
  */
-export function projectMessages(messages, { sessionId, title, projectId, updatedAt }) {
+export function projectMessages(messages, { sessionId, title, projectId, updatedAt, allowSensitive = true }) {
+  const sanitize = (value) => (allowSensitive === false ? redactSensitiveText(value) : value)
   const lines = []
-  lines.push(`[session:${sessionId} | 项目:${projectId || 'global'} | ${new Date(updatedAt).toISOString().slice(0, 10)}${title ? ` | ${clip(title, 80)}` : ''}]`)
+  const safeTitle = title ? clip(sanitize(title), 80) : ''
+  lines.push(`[session:${sessionId} | 项目:${projectId || 'global'} | ${new Date(updatedAt).toISOString().slice(0, 10)}${safeTitle ? ` | ${safeTitle}` : ''}]`)
 
   for (const message of messages) {
     if (message?.role === 'user') {
       if (isCompactSummaryMessage(message)) {
-        const summary = clip(extractCompactSummaryText(message), ASSISTANT_CHARS)
+        const summary = clip(sanitize(extractCompactSummaryText(message)), ASSISTANT_CHARS)
         if (summary) lines.push(`history(compacted): ${summary}`)
         continue
       }
-      const text = clip(textOf(message.content), USER_CHARS)
+      const text = clip(sanitize(textOf(message.content)), USER_CHARS)
       if (text) lines.push(`user: ${text}`)
       continue
     }
     if (isFinalAnswer(message)) {
-      lines.push(`assistant: ${clip(textOf(message.content), ASSISTANT_CHARS)}`)
+      lines.push(`assistant: ${clip(sanitize(textOf(message.content)), ASSISTANT_CHARS)}`)
     }
   }
 
@@ -126,7 +149,14 @@ export function correctionSignals(messages) {
   return signals
 }
 
-export function collectTranscript({ from, to, maxSessions = MAX_SESSIONS_PER_RUN, maxTotalChars = MAX_TOTAL_CHARS, handle = null } = {}) {
+export function collectTranscript({
+  from,
+  to,
+  maxSessions = MAX_SESSIONS_PER_RUN,
+  maxTotalChars = MAX_TOTAL_CHARS,
+  allowSensitive = true,
+  handle = null,
+} = {}) {
   const db = handle || storage()
   const rows = selectSessions(db, { from, to, limit: maxSessions })
   const candidates = []
@@ -149,6 +179,7 @@ export function collectTranscript({ from, to, maxSessions = MAX_SESSIONS_PER_RUN
         title: row.title,
         projectId: row.project_id,
         updatedAt: Number(row.updated_at_ms),
+        allowSensitive,
       }),
     })
   }
@@ -199,7 +230,13 @@ export function collectTranscript({ from, to, maxSessions = MAX_SESSIONS_PER_RUN
  * order: earlier sessions lay down the notes and later ones correct them, which is
  * the order the work actually happened in.
  */
-export function collectSessionEntries({ from, to, maxSessions = MAX_SESSIONS_PER_CURATOR_RUN, handle = null } = {}) {
+export function collectSessionEntries({
+  from,
+  to,
+  maxSessions = MAX_SESSIONS_PER_CURATOR_RUN,
+  allowSensitive = true,
+  handle = null,
+} = {}) {
   const db = handle || storage()
   const rows = selectSessions(db, { from, to, limit: maxSessions })
   const entries = []
@@ -220,6 +257,7 @@ export function collectSessionEntries({ from, to, maxSessions = MAX_SESSIONS_PER
       title: row.title,
       projectId: row.project_id,
       updatedAt: Number(row.updated_at_ms),
+      allowSensitive,
     })
     chars += block.length
     entries.push({

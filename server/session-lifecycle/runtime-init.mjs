@@ -8,8 +8,9 @@ import {
 } from '../agent-profile-schema.mjs'
 import { projectContextFromId, defaultGlobalWorkspaceContext, readProjectConfig } from '../project-config.mjs'
 import { readStore } from '../storage.mjs'
-import { getGlobalMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
+import { getGlobalMemoryRevision, getWorkspaceMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
 import { getWorkingMemoryRevision, isWorkingMemoryEnabled } from '../working-memory.mjs'
+import { getExperiencesRevision } from '../experiences.mjs'
 import { buildSystemPrompt } from '../session-utils.mjs'
 import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
@@ -66,6 +67,14 @@ export async function refreshSessionModelBinding(session) {
   return session
 }
 
+/** Resolve the right MEMORY.md revision for either a bot workspace or a regular global session. */
+async function memoryRevisionForProjectContext(projectContext, memoryEnabled) {
+  if (projectContext?.project?.kind === 'bot' && projectContext?.workspaceRoot) {
+    return getWorkspaceMemoryRevision(projectContext.workspaceRoot)
+  }
+  return memoryEnabled ? getGlobalMemoryRevision() : null
+}
+
 /**
  * Reconcile model, memory, and skill snapshots against current config at a turn boundary.
  * Returns true when prompt/tools changed and the caller must rebuild session tools.
@@ -74,20 +83,23 @@ export async function reconcileSessionRuntimeConfig(session) {
   await refreshSessionModelBinding(session)
 
   const memoryEnabled = await isGlobalMemoryEnabled()
-  const memoryRevision = memoryEnabled ? await getGlobalMemoryRevision() : null
+  const memoryRevision = await memoryRevisionForProjectContext(session.projectContext, memoryEnabled)
   const workingMemoryEnabled = await isWorkingMemoryEnabled()
   const workingMemoryRevision = workingMemoryEnabled ? await getWorkingMemoryRevision() : null
+  const experiencesRevision = await getExperiencesRevision().catch(() => null)
   const skillsSelection = skillsSelectionForSession(await readProjectConfig(), session.projectId)
 
   const memoryChanged = session.memoryEnabled !== memoryEnabled || session.memoryRevision !== memoryRevision
   const workingMemoryChanged = session.workingMemoryEnabled !== workingMemoryEnabled || session.workingMemoryRevision !== workingMemoryRevision
+  const experiencesChanged = session.experiencesRevision !== experiencesRevision
   const skillsChanged = !sameSkillSelection(sessionSkillsContext(session), skillsSelection)
-  if (!memoryChanged && !workingMemoryChanged && !skillsChanged) return false
+  if (!memoryChanged && !workingMemoryChanged && !experiencesChanged && !skillsChanged) return false
 
   session.memoryEnabled = memoryEnabled
   session.memoryRevision = memoryRevision
   session.workingMemoryEnabled = workingMemoryEnabled
   session.workingMemoryRevision = workingMemoryRevision
+  session.experiencesRevision = experiencesRevision
   session.globalSkillNames = skillsSelection.globalSkillNames
   session.projectSkillNames = skillsSelection.projectSkillNames
 
@@ -171,9 +183,10 @@ export async function resolveSessionCreationContext({
     : thinkingLevel
 
   const initialMemoryEnabled = await isGlobalMemoryEnabled()
-  const initialMemoryRevision = initialMemoryEnabled ? await getGlobalMemoryRevision() : null
+  const initialMemoryRevision = await memoryRevisionForProjectContext(projectContext, initialMemoryEnabled)
   const initialWorkingMemoryEnabled = await isWorkingMemoryEnabled()
   const initialWorkingMemoryRevision = initialWorkingMemoryEnabled ? await getWorkingMemoryRevision() : null
+  const initialExperiencesRevision = await getExperiencesRevision().catch(() => null)
 
   return {
     initialGoal,
@@ -188,6 +201,7 @@ export async function resolveSessionCreationContext({
     initialMemoryRevision,
     initialWorkingMemoryEnabled,
     initialWorkingMemoryRevision,
+    initialExperiencesRevision,
   }
 }
 
@@ -224,6 +238,7 @@ export function createSessionRecord({
   initialMemoryRevision,
   initialWorkingMemoryEnabled,
   initialWorkingMemoryRevision,
+  initialExperiencesRevision = null,
   systemPrompt,
   initialGoal,
   resolvedGoalEngine,
@@ -289,6 +304,7 @@ export function createSessionRecord({
     memoryRevision: initialMemoryRevision,
     workingMemoryEnabled: initialWorkingMemoryEnabled,
     workingMemoryRevision: initialWorkingMemoryRevision,
+    experiencesRevision: initialExperiencesRevision,
     managedSystemPrompt: systemPrompt == null,
     goal: initialGoal,
     goalEngine: resolvedGoalEngine,

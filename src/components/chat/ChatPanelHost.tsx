@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ChatSurface, type ChatSurfaceProps } from './surface'
 import type { WindowedChatSurfaceHandle } from './surface/ChatSurface'
 import type { ServerAgent } from '@/lib/server-agent'
@@ -44,7 +44,7 @@ type ChatPanelHostProps = ChatPanelHostBaseProps & {
 const CHAT_COMPACT_WIDTH_THRESHOLD = 640
 const CHAT_COMPACT_WIDTH_RELEASE = 672
 
-export function ChatPanelHost(rawProps: ChatPanelHostProps) {
+export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHostProps) {
   const hostProps = normalizeHostProps(rawProps)
   const { agent, revision, project, projectId, readOnly, allowModelControls, sideChatInputMemory, agentRuntimeScopeId } = hostProps
   const { rolledBackTurns, restoredDraft, hideTurnNavigation, newChatEmptyState } = hostProps
@@ -140,6 +140,12 @@ export function ChatPanelHost(rawProps: ChatPanelHostProps) {
     onComposerSend: hostProps.onComposerSend,
   }), [readOnly, project?.id, projectId, sideChatInputMemory, hostProps.showTurnNavigation, hostProps.taskLauncherEnabled, hostProps.anchorSentUserMessage, hostProps.onComposerSend])
 
+  const turnErrorTracker = useMemo(
+    () => createTurnErrorTracker(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset error retry tracker per session/agent scope.
+    [agent, agentRuntimeScopeId],
+  )
+
   useEffect(() => {
     const host = hostRef.current
     if (!host || !agent) return
@@ -147,7 +153,6 @@ export function ChatPanelHost(rawProps: ChatPanelHostProps) {
     if (!panel) return
     setPlanMode(false)
     const sessionId = agent.sessionId
-    const turnErrorTracker = createTurnErrorTracker()
     let disposed = false
     let observer: MutationObserver | undefined
     setReplyWaiting(agent.state.isStreaming)
@@ -413,7 +418,7 @@ export function ChatPanelHost(rawProps: ChatPanelHostProps) {
       decoratePipeline.cleanup()
       runtime.cleanupFinal()
     }
-  }, [agent, agentRuntimeScopeId, sideChatMode, readOnly, runtimeHostOptions, effectiveCapabilities.capabilitySuggestions, effectiveCapabilities.goal, effectiveCapabilities.compaction, drafts, sideChatInputMemory, setPlanMode, projectCommands, runtimeRefs, decorateFnRef, scheduleDecorateRef])
+  }, [agent, agentRuntimeScopeId, sideChatMode, readOnly, runtimeHostOptions, effectiveCapabilities.capabilitySuggestions, effectiveCapabilities.goal, effectiveCapabilities.compaction, drafts, sideChatInputMemory, setPlanMode, projectCommands, runtimeRefs, decorateFnRef, scheduleDecorateRef, turnErrorTracker])
 
   useEffect(() => {
     const host = hostRef.current
@@ -448,6 +453,13 @@ export function ChatPanelHost(rawProps: ChatPanelHostProps) {
   }, [runtimeRefs, leaseObserver, leaseDegraded, replyWaiting, readOnly, revision, rolledBackTurns])
 
   const surfaceExtraProps = useChatSurfaceExtraProps({
+    agent, hostRef, turnErrorTracker, hasRollbackForResend: Boolean(rawProps.onRollbackForResend),
+    hasOpenFilePreview: Boolean(rawProps.onOpenFilePreview),
+    hasRollbackTurn: Boolean(rawProps.onRollbackTurn),
+    hasReviewFileChanges: Boolean(rawProps.onReviewFileChanges),
+    hasRevealFile: Boolean(rawProps.onRevealFile),
+    rolledBackTurns,
+    rollbackConfirmTitle: rawProps.rollbackConfirmTitle, rollbackConfirmDescription: rawProps.rollbackConfirmDescription,
     hostProps, sideChatMode, effectiveCapabilities, replyWaiting, planMode,
     leaseObserver, leaseDegraded, takeOverLease, turnSummaryHandoff, runtimeRefs, propsRef,
   })
@@ -489,4 +501,4 @@ export function ChatPanelHost(rawProps: ChatPanelHostProps) {
       ) : null}
     </div>
   )
-}
+})

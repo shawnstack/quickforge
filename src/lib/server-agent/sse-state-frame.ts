@@ -1,6 +1,7 @@
 import type { ThinkingLevel } from '@earendil-works/pi-agent-core'
 import { agentAccessModeFromYoloMode, agentAccessModeToYoloMode, normalizeAgentAccessMode } from '@/lib/agent-access-mode'
 import { normalizeGoalState } from '@/lib/goal'
+import { clearSessionLiveToolResults } from '@/lib/live-tool-results-store'
 import type { ServerAgentStateSnapshot } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
 
@@ -136,6 +137,7 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
     core.state.errorMessage = undefined
     core.emitToListeners({ type: 'agent_start' })
   } else if (wasStreaming) {
+    clearSessionLiveToolResults(core.sessionId)
     core.state.streamingMessage = undefined
     core.state.pendingToolApproval = null
     core.state.pendingAsk = null

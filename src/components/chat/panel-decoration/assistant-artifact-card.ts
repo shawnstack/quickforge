@@ -434,6 +434,7 @@ type TurnCardTarget = {
 export function syncAssistantArtifactCard(deps: ArtifactCardDeps) {
   const { panel, displayEntries, messageElements, messages, streaming } = deps
   if (streaming) return
+  if (panel.querySelector?.('.qf-message-list[data-qf-react-artifact-cards="true"]')) return
 
   const turnByBoundary = new Map<MessageWithUsage, TurnCardTarget>()
   let leadingTurn: TurnCardTarget | undefined

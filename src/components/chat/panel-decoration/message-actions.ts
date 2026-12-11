@@ -169,9 +169,10 @@ function contextReferencesFromMessage(message: MessageWithUsage): FileContextRef
 export function decorateUserContextChips(element: HTMLElement, message: MessageWithUsage) {
   const container = element.querySelector<HTMLElement>('.user-message-container')
   if (!container) return
+  const existing = container.querySelector<HTMLElement>('.quickforge-message-context-references')
+  if (existing?.dataset.qfReactContextChips === 'true') return
   const capabilities = selectedCapabilitiesFromDetails(message.details)
   const references = contextReferencesFromMessage(message)
-  const existing = container.querySelector<HTMLElement>('.quickforge-message-context-references')
   if (capabilities.length === 0 && references.length === 0) {
     existing?.remove()
     return
@@ -290,6 +291,13 @@ export function decorateMessages(deps: MessageDecorationDeps) {
       element.querySelector('.quickforge-message-actions')?.remove()
       return
     }
+    if (
+      entry.message.role === 'assistant'
+      && element.dataset.qfReactActions === 'true'
+      && element.dataset.qfReactTurnError === 'true'
+    ) {
+      return
+    }
 
     element.classList.add('group', 'relative')
     element.classList.toggle('quickforge-assistant-message', entry.message.role === 'assistant')
@@ -315,21 +323,25 @@ export function decorateMessages(deps: MessageDecorationDeps) {
       && (allowRetry || historyActionsDisabled)
 
     if (isAssistant) {
-      decorateTurnErrorRow(element, {
-        message: entry.message,
-        terminal: isTerminalErrorEntry,
-        disabled: historyActionsDisabled || streaming,
-        view: turnErrorView,
-        tracker: turnErrorTracker,
-        onRetry: showErrorRetryAction ? () => {
-          onRetryAfterError?.(entry.message, () => {
-            if (lastUserEntry) onRetryFromMessage(lastUserLiveIndex())
-          })
-        } : null,
-        onSwitchModel,
-      })
+      if (element.dataset.qfReactTurnError !== 'true') {
+        decorateTurnErrorRow(element, {
+          message: entry.message,
+          terminal: isTerminalErrorEntry,
+          disabled: historyActionsDisabled || streaming,
+          view: turnErrorView,
+          tracker: turnErrorTracker,
+          onRetry: showErrorRetryAction ? () => {
+            onRetryAfterError?.(entry.message, () => {
+              if (lastUserEntry) onRetryFromMessage(lastUserLiveIndex())
+            })
+          } : null,
+          onSwitchModel,
+        })
+      }
       decorateAssistantStoppedText(element, entry.message)
     }
+
+    if (element.dataset.qfReactActions === 'true') return
 
     const actionsClass = `quickforge-message-actions pointer-events-none mt-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${isAssistant ? 'px-4 justify-start' : 'mx-4 justify-end'}`
     const existingActions = element.querySelector<HTMLElement>('.quickforge-message-actions')
@@ -434,6 +446,7 @@ export function decorateMessages(deps: MessageDecorationDeps) {
 
   decoratePanelProcessBlocks(panel, messageElements, streaming)
   messageElements.forEach((element, index) => {
+    if (element.dataset.qfReactGoalDivider === 'true') return
     syncGoalIterationDivider(element, displayEntries[index]?.message.details)
   })
 }

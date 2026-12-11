@@ -20,6 +20,15 @@ export function closeActiveOpenMenu() {
   activeOpenMenuCleanup = null
 }
 
+/** 注册当前打开的外部/预览菜单关闭回调，保证 React 与命令式菜单全局互斥。 */
+export function registerActiveOpenMenu(cleanup: () => void): () => void {
+  closeActiveOpenMenu()
+  activeOpenMenuCleanup = cleanup
+  return () => {
+    if (activeOpenMenuCleanup === cleanup) activeOpenMenuCleanup = null
+  }
+}
+
 /** 打开菜单项图标：品牌图标用图片资源（img），预览用行内描边 SVG。 */
 function createImageMenuIcon(url: string) {
   const icon = document.createElement('img')

@@ -1,4 +1,11 @@
-import { toolStartEventWithPartialResult, upsertToolResult, type ToolExecutionEvent } from '@/lib/tool-execution-events'
+import {
+  buildToolResultMessage,
+  hasToolResultMessage,
+  toolStartEventWithPartialResult,
+  upsertToolResult,
+  type ToolExecutionEvent,
+} from '@/lib/tool-execution-events'
+import { clearLiveToolResult, setLiveToolResult } from '@/lib/live-tool-results-store'
 import type { ServerAgentCore } from './core'
 
 /**
@@ -9,6 +16,7 @@ import type { ServerAgentCore } from './core'
 export function handleToolExecutionStart(core: ServerAgentCore, event: Record<string, unknown>): boolean {
   const toolEvent = event as ToolExecutionEvent
   if (toolEvent.toolCallId) {
+    clearLiveToolResult(toolEvent.toolCallId)
     core.state.messages = upsertToolResult(core.state.messages, toolStartEventWithPartialResult(toolEvent, core.sessionId), true)
     if (!core.state.pendingToolCalls.has(toolEvent.toolCallId)) {
       core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, toolEvent.toolCallId])
@@ -26,9 +34,25 @@ export function handleToolExecutionStart(core: ServerAgentCore, event: Record<st
 
 export function handleToolExecutionUpdate(core: ServerAgentCore, event: Record<string, unknown>): boolean {
   const toolEvent = event as ToolExecutionEvent
-  core.state.messages = upsertToolResult(core.state.messages, toolEvent, true)
-  if (toolEvent.toolCallId && !core.state.pendingToolCalls.has(toolEvent.toolCallId)) {
-    core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, toolEvent.toolCallId])
+  const toolCallId = toolEvent.toolCallId
+  const partialResult = buildToolResultMessage(core.state.messages, toolEvent, true)
+  const canUseLiveOverlay = Boolean(
+    toolCallId
+    && partialResult
+    && toolEvent.toolName !== 'todo_write'
+    && core.state.pendingToolCalls.has(toolCallId)
+    && hasToolResultMessage(core.state.messages, toolCallId),
+  )
+  if (canUseLiveOverlay && toolCallId && partialResult) {
+    setLiveToolResult(toolCallId, partialResult, core.sessionId)
+  } else {
+    core.state.messages = upsertToolResult(core.state.messages, toolEvent, true)
+    if (toolCallId && partialResult) {
+      setLiveToolResult(toolCallId, partialResult, core.sessionId)
+    }
+    if (toolCallId && !core.state.pendingToolCalls.has(toolCallId)) {
+      core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, toolCallId])
+    }
   }
   core.stateVersion++
   core.subagentRunPublisher.handleToolUpdate(toolEvent)
@@ -38,6 +62,9 @@ export function handleToolExecutionUpdate(core: ServerAgentCore, event: Record<s
 
 export function handleToolExecutionEnd(core: ServerAgentCore, event: Record<string, unknown>): boolean {
   const toolEvent = event as ToolExecutionEvent
+  if (toolEvent.toolCallId) {
+    clearLiveToolResult(toolEvent.toolCallId)
+  }
   core.state.messages = upsertToolResult(core.state.messages, toolEvent, false)
   if (toolEvent.toolCallId) {
     const pending = new Set(core.state.pendingToolCalls)

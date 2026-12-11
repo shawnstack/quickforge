@@ -207,6 +207,14 @@ export function decoratePanelProcessBlocks(
   streaming: boolean,
   options?: { activeTurnOnly?: boolean },
 ) {
+  const messageList = getPrimaryMessageList(panel)
+  if (messageList?.dataset?.quickforgeNativeProcessFolding === 'true') {
+    if (streaming) {
+      const streamingAssistant = getStreamingAssistantMessage(panel)
+      if (streamingAssistant) streamingAssistant.classList.add('quickforge-assistant-message')
+    }
+    return
+  }
   const processMessageElements = [...messageElements]
   if (streaming) {
     const streamingAssistant = getStreamingAssistantMessage(panel)

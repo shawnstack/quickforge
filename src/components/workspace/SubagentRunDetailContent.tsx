@@ -1,13 +1,11 @@
-import { Component, createRef, useEffect, useRef } from 'react'
+import { Component, useEffect, useRef } from 'react'
 import type { AgentMessage, AgentTool } from '@/components/chat/surface/ChatTypes'
 import { MessageList } from '@/components/chat/surface/MessageList'
 import { AssistantStreamingContext } from '@/components/chat/surface/surface-context'
-import { decorateProcessBlocks, releaseProcessGroups } from '@/components/chat/panel-decoration/process-folding'
 import { t } from '@/lib/i18n'
 import { translateErrorMessage } from '@/lib/error-messages'
 import { disposeInputClampBoxes, syncInputClampBoxes, type InputClampLabels } from '@/lib/input-clamp'
 import { renderCodeBlock, renderTiming } from '@/lib/tool-renderers/shared'
-import { subagentTraceStructureSignature } from './subagent-trace-structure'
 import {
   subagentRunBodyBlocks,
   subagentRunModelLabel,
@@ -31,70 +29,11 @@ type SubagentRunDetailContentProps = {
 }
 
 export class SubagentTrace extends Component<{ payload: SubagentRunPayload }> {
-  private root = createRef<HTMLDivElement>()
-  private revision = 0
-  private decorating = false
-  private structure: string
   private pendingToolCalls?: ReadonlySet<string>
   private pendingToolCallIds?: string[]
 
-  constructor(props: { payload: SubagentRunPayload }) {
-    super(props)
-    this.structure = SubagentTrace.signature(props.payload)
-  }
-
-  componentDidMount() { this.decorate() }
-
   shouldComponentUpdate(nextProps: { payload: SubagentRunPayload }) {
     return nextProps.payload !== this.props.payload
-  }
-
-  // React contract: the parameter is `prevProps` (and `prevState`), while the
-  // props for this commit are already on `this.props`. Reading the new payload
-  // from `this.props` is what makes the release land on the very commit whose
-  // structure changed: `this.structure` tracks the committed DOM, so a mismatch
-  // means *this* commit will move nodes React still reaches through. Keying off
-  // the parameter compared the previous commit's signature and released one
-  // commit late — React then mutated around nodes a folded group still owned.
-  getSnapshotBeforeUpdate() {
-    const next = SubagentTrace.signature(this.props.payload)
-    if (next !== this.structure) {
-      this.structure = next
-      this.release()
-    }
-    return null
-  }
-
-  componentDidUpdate() { this.decorate() }
-
-  componentWillUnmount() {
-    this.revision += 1
-    this.release()
-  }
-
-  private static signature(payload: SubagentRunPayload) {
-    return subagentTraceStructureSignature(subagentRunTraceMessagesForDisplay(payload))
-  }
-
-  private release() {
-    const root = this.root.current
-    if (root) releaseProcessGroups(root)
-  }
-
-  private decorate() {
-    const revision = ++this.revision
-    if (this.decorating) return
-    this.decorating = true
-    try {
-      const list = this.root.current?.querySelector<HTMLElement>('.qf-message-list')
-      if (!list?.isConnected) return
-      const messages = Array.from(list.querySelectorAll<HTMLElement>('.qf-user-message, .qf-assistant-message'))
-        .filter((node) => node.closest('.qf-message-list') === list)
-      if (revision !== this.revision) return
-      decorateProcessBlocks(list, messages, this.props.payload.status === 'running')
-    } finally {
-      this.decorating = false
-    }
   }
 
   /**
@@ -117,14 +56,15 @@ export class SubagentTrace extends Component<{ payload: SubagentRunPayload }> {
     const { payload } = this.props
     const isStreaming = payload.status === 'running'
     return (
-      <div ref={this.root} className="quickforge-subagent-trace p-2.5" data-quickforge-subagent-process="true" data-quickforge-subagent-streaming={String(isStreaming)}>
-        {/* The trace is its own streaming surface: it has no `.qf-streaming-message`
-            container, so code blocks read the flag from here instead of the DOM. */}
+      <div className="quickforge-subagent-trace p-2.5" data-quickforge-subagent-process="true" data-quickforge-subagent-streaming={String(isStreaming)}>
         <AssistantStreamingContext.Provider value={isStreaming}>
           <MessageList
             messages={subagentRunTraceMessagesForDisplay(payload) as AgentMessage[]}
             tools={payload.tools as AgentTool[]}
             pendingToolCalls={this.stablePendingToolCalls(payload)}
+            enableNativeProcessFolding
+            isStreaming={isStreaming}
+            processScopeKey={`subagent:${payload.runId}`}
           />
         </AssistantStreamingContext.Provider>
       </div>

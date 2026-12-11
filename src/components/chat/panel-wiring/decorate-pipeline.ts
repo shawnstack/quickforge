@@ -83,6 +83,10 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
   const scheduleDecorate = decorateScheduler.schedule
   deps.decorateFnRef.current = runDecorate
 
+  const hasNativeProcessFolding = () => Boolean(
+    panel.querySelector('.qf-message-list[data-quickforge-native-process-folding="true"]'),
+  )
+
   const scheduleToolInterfaceUpdate = (mode: ChatDecorateMode = 'full') => {
     if (toolUpdateScheduled) return
     toolUpdateScheduled = true
@@ -90,7 +94,9 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
       toolUpdateScheduled = false
       if (deps.isDisposed()) return
       deps.syncProcessStreamingState()
-      scheduleDecorate(mode)
+      if (mode !== 'streaming' || !hasNativeProcessFolding()) {
+        scheduleDecorate(mode)
+      }
       if (deps.isScrollFollowing()) deps.scheduleScrollToBottom()
     })
   }
@@ -101,6 +107,10 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
   }
 
   const scheduleProcessHandoff = () => {
+    if (hasNativeProcessFolding()) {
+      scheduleDecorate()
+      return
+    }
     const generation = ++processHandoffGeneration
     panel.dataset.quickforgeProcessHandoff = String(generation)
     scheduleDecorate()
@@ -146,6 +156,7 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
         }
       }
       if (!hasRelevant) return
+      if (!requiresFullPass && hasNativeProcessFolding()) return
       scheduleDecorate(requiresFullPass ? 'full' : 'streaming')
     })
     activeObserver = observer

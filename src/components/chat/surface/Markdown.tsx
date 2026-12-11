@@ -15,6 +15,8 @@ type MarkdownBlockProps = {
   content: string
   isThinking?: boolean
   finalized?: boolean
+  processFinalSummary?: boolean
+  processFolded?: boolean
 }
 
 /**
@@ -132,7 +134,13 @@ function renderMarkdownTree(content: string, cacheable: boolean): ReactNode {
  * Empty/whitespace content renders nothing (callers skip empty text chunks,
  * but the guard keeps the component safe for standalone use).
  */
-export const MarkdownBlock = memo(function MarkdownBlock({ content, isThinking = false, finalized = true }: MarkdownBlockProps) {
+export const MarkdownBlock = memo(function MarkdownBlock({
+  content,
+  isThinking = false,
+  finalized = true,
+  processFinalSummary = false,
+  processFolded = false,
+}: MarkdownBlockProps) {
   const streamingChunks = useMemo(
     () => (finalized ? null : splitStableMarkdown(content)),
     [content, finalized],
@@ -159,6 +167,8 @@ export const MarkdownBlock = memo(function MarkdownBlock({ content, isThinking =
         isThinking ? 'text-sm italic text-muted-foreground' : 'text-foreground',
       )}
       data-qf-thinking={isThinking ? 'true' : undefined}
+      data-quickforge-process-final-summary={processFinalSummary ? 'true' : undefined}
+      data-quickforge-process-folded={processFolded ? 'true' : undefined}
     >
       {body}
     </div>

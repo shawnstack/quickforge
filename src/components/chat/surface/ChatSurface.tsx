@@ -16,6 +16,7 @@ import { ModelRetryNotice, ReconnectNotice, UnreachableStrip, useSseConnectionSt
 import { resolveAssistantWaitingRow } from './AssistantWaitingBubble'
 import { isRenderableMessage } from './content-parts'
 import { CommandActionsEnabledContext, LocalFilePathHandlerContext } from './surface-context'
+import { MessageActionsContext } from './message-actions-context'
 import { buildGoalControlStripView } from '../panel-decoration/goal-control-strip'
 import { isSnapshotRefreshEvent, isStreamingDeltaEvent, readAgentSnapshot, runSendMessage, type AgentSurfaceSnapshot, type SendMessageContext } from './chat-surface-agent'
 import { shouldReleaseProcessGroups, type ProcessGroupReleaseGate } from './process-group-release-gate'
@@ -76,12 +77,12 @@ export class ProcessGroupReleaseBoundary extends Component<ProcessGroupReleaseBo
  */
 const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
   const {
-    contentRef, getReleaseRoot, onProcessGroupsReleased, messages, messageIndexOffset, atTail,
+    contentRef, processScopeKey, messages, fullMessages, messageIndexOffset, atTail,
     tools, pendingToolCalls, isStreaming, streamingAssistant, onCostClick, persistDegraded,
     compactionNotice = null, assistantWaiting = false, connectionStatus = null, modelRetryInfo = null,
+    rolledBackTurns,
   } = props
   const rendersStreamingRow = isStreaming && atTail && Boolean(streamingAssistant)
-  const activeStreamingAssistant = rendersStreamingRow ? streamingAssistant : undefined
   const assistantWaitingRow = useMemo(
     () => resolveAssistantWaitingRow({
       messages,
@@ -92,39 +93,38 @@ const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
     [assistantWaiting, isStreaming, messages, compactionNotice],
   )
   return (
-    <ProcessGroupReleaseBoundary
-      messages={messages}
-      streamingAssistant={activeStreamingAssistant}
-      getReleaseRoot={getReleaseRoot}
-      onReleased={onProcessGroupsReleased}
-    >
-      <div className="mx-auto max-w-3xl p-4 pb-4" ref={contentRef}>
-        <div className="flex flex-col gap-3">
-          <MessageList
-            messages={messages}
-            messageIndexOffset={messageIndexOffset}
-            tools={tools}
-            pendingToolCalls={pendingToolCalls}
-            streamingAssistant={rendersStreamingRow ? streamingAssistant : undefined}
-            onCostClick={onCostClick}
-            persistDegraded={persistDegraded}
-            assistantWaitingRow={assistantWaitingRow}
-            compactionNotice={compactionNotice}
-          />
-          {isStreaming && atTail ? (
-            <div className="qf-streaming-message mb-3 flex flex-col gap-3">
-              <span className="mx-4 inline-block h-4 w-2 animate-pulse bg-muted-foreground" />
-            </div>
-          ) : null}
-          {connectionStatus || modelRetryInfo ? (
-            <>
-              <ReconnectNotice status={connectionStatus} />
-              <ModelRetryNotice info={modelRetryInfo} />
-            </>
-          ) : null}
-        </div>
+    <div className="mx-auto max-w-3xl p-4 pb-4" ref={contentRef}>
+      <div className="flex flex-col gap-3">
+        <MessageList
+          messages={messages}
+          fullMessages={fullMessages}
+          messageIndexOffset={messageIndexOffset}
+          tools={tools}
+          pendingToolCalls={pendingToolCalls}
+          streamingAssistant={rendersStreamingRow ? streamingAssistant : undefined}
+          onCostClick={onCostClick}
+          persistDegraded={persistDegraded}
+          assistantWaitingRow={assistantWaitingRow}
+          compactionNotice={compactionNotice}
+          enableNativeProcessFolding
+          isStreaming={isStreaming && atTail}
+          actionsStreaming={isStreaming}
+          processScopeKey={processScopeKey}
+          rolledBackTurns={rolledBackTurns}
+        />
+        {isStreaming && atTail ? (
+          <div className="qf-streaming-message mb-3 flex flex-col gap-3">
+            <span className="mx-4 inline-block h-4 w-2 animate-pulse bg-muted-foreground" />
+          </div>
+        ) : null}
+        {connectionStatus || modelRetryInfo ? (
+          <>
+            <ReconnectNotice status={connectionStatus} />
+            <ModelRetryNotice info={modelRetryInfo} />
+          </>
+        ) : null}
       </div>
-    </ProcessGroupReleaseBoundary>
+    </div>
   )
 })
 
@@ -141,7 +141,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     commandActionsEnabled = true,
     isReplyWaiting = false,
     onWindowChanged,
-    onProcessGroupsReleased,
     enableConnectionNotices = true,
     modelRetryInfo = null,
     sessionId,
@@ -155,6 +154,8 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     leaseObserver = false,
     leaseDegraded = false,
     turnSummaryHandoff = null,
+    messageActions = null,
+    rolledBackTurns,
   } = props
 
   const [snapshot, setSnapshot] = useState<AgentSurfaceSnapshot | null>(() => (agent ? readAgentSnapshot(agent) : null))
@@ -397,7 +398,6 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     applyEditorText, applyEditorAttachments, sendMessage,
   })
 
-  const getReleaseRoot = useCallback(() => scrollContainerRef.current, [])
   const handlePickAttachment = useCallback(() => {
     openAttachmentPicker?.()
   }, [openAttachmentPicker])
@@ -415,13 +415,14 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   return (
     <CommandActionsEnabledContext.Provider value={commandActionsEnabled}>
       <LocalFilePathHandlerContext.Provider value={onOpenLocalFilePath ?? null}>
-        <div className="qf-chat-panel flex h-full min-h-0 flex-col bg-background text-foreground">
+        <MessageActionsContext.Provider value={messageActions}>
+          <div className="qf-chat-panel flex h-full min-h-0 flex-col bg-background text-foreground">
           <div className="qf-scroll-container flex-1 overflow-y-auto" ref={scrollContainerRef}>
             <MessageArea
               contentRef={contentRef}
-              getReleaseRoot={getReleaseRoot}
-              onProcessGroupsReleased={onProcessGroupsReleased}
+              processScopeKey={sessionId}
               messages={messageWindow.messages}
+              fullMessages={snapshot.messages}
               messageIndexOffset={messageWindow.start}
               atTail={messageWindow.atTail}
               tools={snapshot.tools}
@@ -434,6 +435,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
               assistantWaiting={isReplyWaiting}
               connectionStatus={enableConnectionNotices ? connectionStatus ?? null : null}
               modelRetryInfo={enableConnectionNotices ? modelRetryInfo ?? null : null}
+              rolledBackTurns={rolledBackTurns}
             />
           </div>
           {enableConnectionNotices ? <UnreachableStrip status={connectionStatus} /> : null}
@@ -516,6 +518,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
           onCloseAccessMenu={closeAccessMenu}
           onAccessModeChange={props.onAccessModeChange}
         />
+        </MessageActionsContext.Provider>
       </LocalFilePathHandlerContext.Provider>
     </CommandActionsEnabledContext.Provider>
   )

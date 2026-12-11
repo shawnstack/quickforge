@@ -1,24 +1,73 @@
 import { memo } from 'react'
 import type { Attachment, UserMessage as UserMessageType, UserMessageWithAttachments } from './ChatTypes'
 import { pathFromRange, validPastedPathRanges } from '@/lib/pasted-path-ranges'
+import { selectedCapabilitiesFromDetails, selectedCapabilityKey, type SelectedCapability } from '@/lib/selected-capabilities'
+import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import type { FileContextReference, MessageWithUsage } from '../chat-utils'
+import { capabilityIcons, type CapabilityIconKind } from '../capability-icons'
+import { isGoalInternalUserMessage } from '../panel-decoration/goal-internal-message'
+import { GoalIterationDivider } from './GoalIterationDivider'
 import { MarkdownBlock } from './Markdown'
 import { AttachmentTile } from './AttachmentTile'
+import { MessageActionBar } from './MessageActionBar'
+import { useMessageActions } from './message-actions-context'
 
 type UserMessageProps = {
   message: UserMessageWithAttachments | UserMessageType
+  actionMessageIndex?: number
+  isLastUserRow?: boolean
+  actionsStreaming?: boolean
 }
 
-// Memoized: finished user rows only change when their message object is
-// replaced (the agent never mutates published messages in place), so reusing
-// the snapshot's message identity (R1 F1a) lets every other row bail out
-// while one message streams.
-export const UserMessage = memo(function UserMessage({ message }: UserMessageProps) {
+function capabilityIconKind(capability: SelectedCapability): CapabilityIconKind {
+  if (capability.type !== 'plugin') return 'plugin'
+  switch (capability.pluginName) {
+    case 'documents': return 'document'
+    case 'spreadsheets': return 'spreadsheet'
+    case 'presentations': return 'presentation'
+    default: return 'plugin'
+  }
+}
+
+function contextReferencesFromDetails(details: unknown): FileContextReference[] {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return []
+  const value = (details as Record<string, unknown>).contextReferences
+  if (!Array.isArray(value)) return []
+  return value.filter((reference): reference is FileContextReference => Boolean(
+    reference
+    && typeof reference === 'object'
+    && !Array.isArray(reference)
+    && (reference as Record<string, unknown>).type === 'file'
+    && typeof (reference as Record<string, unknown>).projectId === 'string'
+    && typeof (reference as Record<string, unknown>).path === 'string',
+  )).slice(0, 8)
+}
+
+/** 渲染用户消息气泡、上下文能力/文件芯片、粘贴路径标签与附件。 */
+export const UserMessage = memo(function UserMessage({
+  message,
+  actionMessageIndex,
+  isLastUserRow = false,
+  actionsStreaming = false,
+}: UserMessageProps) {
+  const actionsConfig = useMessageActions()
+  const internalGoalMessage = isGoalInternalUserMessage(message)
+  const renderReactActions = Boolean(actionsConfig && !internalGoalMessage && actionMessageIndex !== undefined)
   const content =
     typeof message.content === 'string'
       ? message.content
       : message.content.find((chunk) => chunk.type === 'text')?.text || ''
 
   const details = (message as { details?: { pastedFilePaths?: unknown } }).details
+  const capabilities = selectedCapabilitiesFromDetails(details)
+  const contextReferences = contextReferencesFromDetails(details)
+  const hasContextChips = capabilities.length > 0 || contextReferences.length > 0
+  const contextChipsLabel = capabilities.length > 0 && contextReferences.length > 0
+    ? t('selectedPluginsAndFiles')
+    : capabilities.length > 0
+      ? t('selectedCapabilities')
+      : t('fileReferences')
   const ranges = validPastedPathRanges(content, details?.pastedFilePaths)
   let cursor = 0
   const body = ranges.map(({ start, end }) => {
@@ -33,11 +82,60 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
       : []
 
   return (
-    <div className="qf-user-message flex justify-start mx-4">
-      {/* `qf-user-message-bubble` has no CSS rule and no production querySelector:
-          it is a test/style hook class (tests/frontend/message-actions.test.ts
-          queries it) — keep it when refactoring the bubble markup. */}
+    <div
+      className={cn(
+        'qf-user-message flex justify-start mx-4',
+        internalGoalMessage && 'quickforge-goal-internal-user-message',
+        renderReactActions && 'group relative quickforge-user-message',
+      )}
+      data-qf-react-actions={renderReactActions ? 'true' : undefined}
+      data-qf-react-goal-divider={actionsConfig ? 'true' : undefined}
+    >
       <div className="user-message-container qf-user-message-bubble rounded-xl px-4 py-2">
+        {hasContextChips ? (
+          <div
+            className="quickforge-message-context-references"
+            aria-label={contextChipsLabel}
+            data-qf-react-context-chips="true"
+          >
+            {capabilities.map((capability) => {
+              const key = selectedCapabilityKey(capability)
+              const description = (capability as { description?: string }).description
+              return (
+                <span
+                  key={key}
+                  className="quickforge-context-chip quickforge-capability-chip"
+                  data-quickforge-capability-key={key}
+                  title={description ?? capability.label}
+                >
+                  <span
+                    className="quickforge-context-chip-icon"
+                    dangerouslySetInnerHTML={{ __html: capabilityIcons[capabilityIconKind(capability)] }}
+                  />
+                  <span className="quickforge-context-chip-label">{capability.label}</span>
+                </span>
+              )
+            })}
+            {contextReferences.map((reference) => {
+              const key = `${reference.projectId}:${reference.path}`
+              const label = reference.path.split('/').filter(Boolean).at(-1) ?? reference.path
+              return (
+                <span
+                  key={key}
+                  className="quickforge-context-chip quickforge-file-reference-chip"
+                  data-quickforge-file-reference={key}
+                  title={reference.path}
+                >
+                  <span
+                    className="quickforge-context-chip-icon"
+                    dangerouslySetInnerHTML={{ __html: capabilityIcons.document }}
+                  />
+                  <span className="quickforge-context-chip-label">{label}</span>
+                </span>
+              )
+            })}
+          </div>
+        ) : null}
         {body.trim() && <MarkdownBlock content={body} />}
         {ranges.length > 0 && <div className="flex flex-wrap gap-1">
           {ranges.map(range => {
@@ -55,6 +153,17 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
           </div>
         ) : null}
       </div>
+      {renderReactActions && actionsConfig ? (
+        <MessageActionBar
+          role="user"
+          message={message as unknown as MessageWithUsage}
+          messageIndex={actionMessageIndex!}
+          isStreaming={actionsStreaming}
+          isLastUserRow={isLastUserRow}
+          config={actionsConfig}
+        />
+      ) : null}
+      <GoalIterationDivider details={details} />
     </div>
   )
 })

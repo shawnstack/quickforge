@@ -109,10 +109,18 @@ components/
 │       ├── ChatSurface.tsx         # 顶层组件：props 合并 ChatPanel+AgentInterface 契约（agent/enable*/onApiKeyRequired/onBeforeSend/onCostClick/onModelSelect），ref 暴露 setInput/setAutoScroll；订阅 AgentEvent 维护快照；sendMessage 流程（本地 providerKeys 检查→onApiKeyRequired→onBeforeSend→清空编辑器→prompt/user-with-attachments）
 │       ├── TurnSummaryHandoffStrip.tsx # 按轮次总结交接轻量确认条：挂在输入框上方，区分建议/强制态并提供「总结并交接」与「稍后」按钮 (56 行)
 │       ├── ChatTypes.ts            # 类型面：pi-agent-core/pi-ai 消息模型重导出 + 本地 Attachment/ArtifactMessage 类型与 CustomAgentMessages augmentation（T7 起本地定义）+ ChatSurfaceProps/Handle
-│       ├── MessageList.tsx         # 消息构建规则：artifact 跳过、toolResult 不独立渲染并按 toolCallId 内联进 assistant、user/user-with-attachments/assistant 分发；行 key 用消息身份（role+timestamp，无 timestamp 回退内容指纹，见 content-parts.ts）而非可见下标，滑窗时只卸载被移出的行；pending 工具行始终由本列表渲染（message_end 前后同一 DOM 节点，spinner 不闪），无 isStreaming prop
-│       ├── UserMessage.tsx         # 用户气泡（Markdown + 附件缩略图）
-│       ├── AssistantMessage.tsx    # assistant 分块顺序渲染（text→Markdown、thinking→ThinkingBlock、toolCall→ToolMessage）+ usage 行 + error/aborted 提示；AssistantStreamingContext.Provider 在行内提供（外层提供值 OR 行级 isStreaming）；分块走 content-parts.ts 投影，part key 取 message.content 的原索引（text:N / thinking:N / tool:toolCallId），空 chunk 进出不再位移后续 key
-│       ├── ToolMessage.tsx         # 消费本地 tool-renderer-registry（memo）；无渲染器时回退默认工具卡（DefaultToolCardBody：一行工具名摘要，params/output 收进 ToolDetails，正文打开才生成）；截断的工具结果带「加载完整输出」入口
+│       ├── MessageList.tsx         # 消息构建规则：artifact 跳过、toolResult 不独立渲染并按 toolCallId 内联进 assistant、user/user-with-attachments/assistant 分发；支持 `enableNativeProcessFolding` 原生 React 回合过程折叠投影（`data-quickforge-native-process-folding="true"`），行 key 用消息身份（role+timestamp，无 timestamp 回退内容指纹）
+│       ├── UserMessage.tsx         # 用户气泡（原生 goal 内部消息标记 + 能力/文件上下文芯片 + Markdown + 粘贴路径芯片 + 附件缩略图 + 原生操作栏 + 原生 Goal 轮次分隔线）
+│       ├── AssistantMessage.tsx    # assistant 分块顺序渲染（text→Markdown、thinking→ThinkingBlock、toolCall→ToolMessage）+ 原生承载本回合 `<ProcessGroupView>` 与最终回复标记 + usage 行 + 原生本地化已停止/回合错误行 + 原生回合产物卡组 + 底部操作栏 + 原生 Goal 轮次分隔线
+│       ├── AssistantArtifactCards.tsx # React 原生回合产物卡组（`present_files` 单文件卡、`write_file`/`edit_file` 折叠聚合更改卡、回滚/审查/外部打开分裂菜单与全局互斥关闭）
+│       ├── artifact-turn-model.ts  # 纯函数回合产物卡投影（`buildTurnArtifactPlans` / `areTurnArtifactPlansEqual`）、同名文件净增减合并与按会话+回合作用域的展开态 LRU 缓存（上限 500）
+│       ├── GoalIterationDivider.tsx # React 原生 Goal 轮次分隔线（复用 `goal-iteration-divider.ts` 纯规则，随 `UserMessage`/`AssistantMessage` 同帧渲染）
+│       ├── MessageActionBar.tsx    # React 原生消息底部操作栏（复制带定时反馈与卸载清理、分叉、编辑/回滚、重试、时间戳）与回合错误行 `TurnErrorLine`（译文、就地重试、升级切换模型、原文折叠）
+│       ├── message-actions-context.ts # 表面级消息动作上下文（`MessageActionsContext`），供 `ChatPanelHost` → `ChatSurface` → `MessageList` 向下分发动作与产物卡回调及能力开关
+│       ├── ProcessGroup.tsx        # React 原生过程折叠组与内层阶段组件（`.quickforge-process-group` / `.quickforge-process-stage` / `ProcessThinkingBlock`），消除命令式 DOM 搬运与释放边界闪烁
+│       ├── process-turn-model.ts   # 纯函数回合投影（`buildTurnProcessPlans`）：将连续 assistant 回合切分为过程时间线、阶段与终答，并通过 WeakMap 复用未变动历史回合的对象引用
+│       ├── process-expanded-store.ts # 面板/会话作用域的过程组与阶段展开态 LRU 存储（上限 500）及已结束回合耗时缓存
+│       ├── ToolMessage.tsx         # 消费本地 tool-renderer-registry（memo），运行中经 `useLiveToolResult` 订阅单工具流式结果；无渲染器时回退默认工具卡（DefaultToolCardBody：一行工具名摘要，params/output 收进 ToolDetails，正文打开才生成）；截断的工具结果带「加载完整输出」入口
 │       ├── ThinkingBlock.tsx       # 可折叠 thinking 块（流式 shimmer）
 │       ├── composer-store.ts       # composer 热路径状态的外部 store（text/attachments 两个独立切片 + useSyncExternalStore）：输入文本不再存于 ChatSurface state，打字只重渲染 textarea 与发送按钮；bridge 的 value/attachments 是纯适配器（getter 读 store、setter 写 store）
 │       ├── MessageEditor.tsx       # composer：Enter 发送/Shift+Enter 换行/IME 不触发/Esc 中止、粘贴/拖拽附件、maxFiles=10 maxFileSize=20MB；拆成 ComposerTextarea / ComposerAttachmentRow / ComposerActionButton 三个 memo 叶子，各自只订阅 composer-store 的一个切片

@@ -14,6 +14,7 @@ import type {
 } from './ChatTypes'
 import type { ModelRetryInfo } from './ConnectionNotices'
 import type { ContextCompactionState } from './ContextCompactionNotice'
+import type { MessageActionsConfig } from './message-actions-context'
 
 export type WindowedChatSurfaceHandle = ChatSurfaceHandle & {
   getWindowMessages: () => AgentMessage[]
@@ -58,6 +59,8 @@ export type WindowedChatSurfaceProps = ChatSurfaceProps & {
   turnSummaryHandoff?: TurnSummaryHandoffSnapshot | null
   onConfirmTurnSummaryHandoff?: () => void
   onSnoozeTurnSummaryHandoff?: () => void
+  messageActions?: MessageActionsConfig | null
+  rolledBackTurns?: ReadonlySet<string>
 }
 
 export type WindowSnapshot = {
@@ -68,9 +71,9 @@ export type WindowSnapshot = {
 
 export type MessageAreaProps = {
   contentRef: RefObject<HTMLDivElement | null>
-  getReleaseRoot: () => HTMLElement | null
-  onProcessGroupsReleased?: () => void
+  processScopeKey?: string
   messages: AgentMessage[]
+  fullMessages?: AgentMessage[]
   messageIndexOffset: number
   atTail: boolean
   tools: AgentTool[]
@@ -84,4 +87,5 @@ export type MessageAreaProps = {
   assistantWaiting?: boolean
   connectionStatus?: SseConnectionStatus | null
   modelRetryInfo?: ModelRetryInfo | null
+  rolledBackTurns?: ReadonlySet<string>
 }

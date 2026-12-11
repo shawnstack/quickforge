@@ -3,6 +3,7 @@ import type { Api, Model } from '@earendil-works/pi-ai'
 import type { AgentAccessMode } from '@/lib/agent-access-mode'
 import type { GoalAction, GoalActionOptions, GoalState } from '@/lib/goal'
 import { globalAgentSseClient } from '../global-agent-sse-client'
+import { clearSessionLiveToolResults } from '../live-tool-results-store'
 import { GoalStateController } from '../goal-state-controller'
 import type { MessageLogApplyResult, MessageLogOp } from '../message-log'
 import type { SessionLeaseSnapshot } from '../session-lease-client'
@@ -416,6 +417,7 @@ export class ServerAgent {
     this.statusPromise = null
     this.publishers.subagentRunPublisher.dispose()
     this.publishers.workflowAgentRunPublisher.dispose()
+    clearSessionLiveToolResults(this.sessionId)
     this.unsubscribeSse?.()
     this.unsubscribeSse = undefined
     this.eventBus.clear()

@@ -349,8 +349,9 @@ describe('chat surface rendering', () => {
 
     const markup = renderToStaticMarkup(createElement(ChatSurface, { agent }))
 
+    expect(markup).toContain('quickforge-process-group')
     expect(markup).toContain('qf-thinking-block')
-    expect(markup).toContain('Thinking...')
+    expect(markup).toContain('Thinking')
     expect(markup).not.toContain('internal reasoning trace')
   })
 })

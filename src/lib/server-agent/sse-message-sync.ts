@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
+import { clearSessionLiveToolResults } from '@/lib/live-tool-results-store'
 import { toolCallIdsWithoutToolResult, upsertMessage } from '@/lib/tool-execution-events'
 import type { ServerAgentContextCompaction, ServerAgentContextUsage } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
@@ -98,6 +99,7 @@ export function handleTurnEnd(core: ServerAgentCore, event: Record<string, unkno
 
 /** SSE `messages_replaced`（原 `case 'messages_replaced'`，逐字迁出）。返回是否继续转发。 */
 export function handleMessagesReplaced(core: ServerAgentCore, event: Record<string, unknown>): boolean {
+  clearSessionLiveToolResults(core.sessionId)
   const replacedEvent = event as { messages?: AgentMessage[]; messagesAfter?: number; messagesIncremental?: boolean; messagesReplaced?: boolean; messagesSummary?: { count?: number; logVersion?: number }; logVersion?: number; contextCompaction?: ServerAgentContextCompaction | null; contextUsage?: ServerAgentContextUsage | null }
   if (replacedEvent.messagesIncremental) {
     core.applyLog({

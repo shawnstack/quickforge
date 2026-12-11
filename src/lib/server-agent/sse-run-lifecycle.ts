@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
+import { clearSessionLiveToolResults } from '@/lib/live-tool-results-store'
 import { logger } from '@/lib/logger'
 import type { ServerAgentContextUsage } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
@@ -62,6 +63,7 @@ export function handleAgentEnd(core: ServerAgentCore, event: Record<string, unkn
   }
   const endGeneration = ++core.runGeneration
   core.stopStateWatchdog()
+  clearSessionLiveToolResults(core.sessionId)
   const endEvent = event as AgentEndWireEvent
 
   if (endEvent.messagesIncremental) {

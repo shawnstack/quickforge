@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { GoalState } from '@/lib/goal'
 import { syncGoalUiState } from '@/lib/goal-ui'
@@ -9,7 +9,12 @@ import {
   extractLatestTerminalSubagentRuns,
   extractRunningSubagentRuns,
 } from '@/lib/subagent-run-detail'
-import { extractLatestTodoWriteSnapshot, type BackgroundCommandSummary } from '@/components/chat/panel-decoration'
+import {
+  extractLatestTodoWriteSnapshot,
+  readLatestTodoWriteSnapshot,
+  type BackgroundCommandSummary,
+  type TodoWriteMessage,
+} from '@/components/chat/panel-decoration'
 import { t } from '@/lib/i18n'
 
 const EMPTY_MESSAGES: AgentMessage[] = []
@@ -26,6 +31,45 @@ type PinnedSummaryAgent = {
   subscribe: (listener: (event: { type?: string }) => void) => () => void
 }
 
+function backgroundMessageFingerprint(messages: readonly AgentMessage[]): string {
+  let count = 0
+  let lastMark = ''
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i] as { role?: string; toolCallId?: string; timestamp?: unknown; details?: Record<string, unknown> }
+    const details = message.details
+    if (!details || typeof details !== 'object') continue
+    if (details.quickforgeBackgroundCommand || details.background === true) {
+      count += 1
+      if (!lastMark) {
+        lastMark = `${message.toolCallId ?? ''}:${String(details.running ?? '')}:${String(message.timestamp ?? '')}`
+      }
+    }
+  }
+  return `${count}:${lastMark}`
+}
+
+/** 计算置顶摘要实际依赖的轻量投影签名，普通读写工具调用不触发全应用顶层重渲染。 */
+export function computePinnedSummarySignature(
+  agent: PinnedSummaryAgent | null,
+  goalEnabled: boolean,
+): string {
+  if (!agent) return ''
+  const messages = agent.state.messages ?? EMPTY_MESSAGES
+  const pending = agent.state.pendingToolCalls
+  const todoKey = readLatestTodoWriteSnapshot(messages as unknown as TodoWriteMessage[])?.key ?? ''
+  const mode = getCachedToolDisplaySettings().toolDisplayMode
+  const running = extractRunningSubagentRuns(messages, pending, mode, t)
+  const terminal = extractLatestTerminalSubagentRuns(messages, pending, mode, t, MAX_TERMINAL_SUBAGENT_RUNS)
+  const runningSig = running.map((item) => `${item.runId}:${item.status}:${item.toolCalls ?? ''}`).join(',')
+  const terminalSig = terminal.map((item) => `${item.runId}:${item.status}:${item.toolCalls ?? ''}`).join(',')
+  const bgCommands = agent.state.backgroundCommands ?? []
+  const bgCmdSig = bgCommands.map((cmd) => `${cmd.taskId}:${cmd.toolCallId ?? ''}:${cmd.startedAt ?? ''}`).join(',')
+  const bgMsgSig = backgroundMessageFingerprint(messages)
+  const goal = goalEnabled ? agent.state.goal ?? null : null
+  const goalSig = goal ? `${goal.id}:${goal.revision}:${goal.status}:${goal.updatedAt ?? ''}` : ''
+  return `${todoKey}|${runningSig}|${terminalSig}|${bgCmdSig}|${bgMsgSig}|${goalSig}`
+}
+
 /**
  * Derives the pinned-summary view model from the current agent snapshot.
  *
@@ -40,17 +84,29 @@ export function usePinnedSummaryModel({
   currentSessionId?: string
 }) {
   const [revision, setRevision] = useState(0)
+  const goalSource = agent?.sessionSource
+  const goalEnabled = goalSource !== 'acp'
+  const signatureRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!agent) return undefined
+    if (!agent) {
+      signatureRef.current = null
+      return undefined
+    }
+    signatureRef.current = computePinnedSummarySignature(agent, goalEnabled)
     return agent.subscribe((event) => {
-      if (shouldInvalidatePinnedSummary(String(event.type ?? ''))) {
-        setRevision((value) => value + 1)
-      }
+      if (!shouldInvalidatePinnedSummary(String(event.type ?? ''))) return
+      const nextSignature = computePinnedSummarySignature(agent, goalEnabled)
+      if (nextSignature === signatureRef.current) return
+      signatureRef.current = nextSignature
+      setRevision((value) => value + 1)
     })
-  }, [agent])
+  }, [agent, goalEnabled])
 
-  const invalidate = useCallback(() => setRevision((value) => value + 1), [])
+  const invalidate = useCallback(() => {
+    signatureRef.current = null
+    setRevision((value) => value + 1)
+  }, [])
 
   const messages = agent?.state.messages ?? EMPTY_MESSAGES
   const pendingToolCalls = agent?.state.pendingToolCalls
@@ -82,8 +138,6 @@ export function usePinnedSummaryModel({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- revision tracks in-place agent state updates.
   ), [agent, revision])
 
-  const goalSource = agent?.sessionSource
-  const goalEnabled = goalSource !== 'acp'
   const goal = useMemo(() => (
     goalEnabled ? agent?.state.goal ?? null : null
   // eslint-disable-next-line react-hooks/exhaustive-deps -- revision tracks in-place agent state updates.

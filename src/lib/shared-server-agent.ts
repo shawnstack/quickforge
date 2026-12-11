@@ -5,7 +5,20 @@ import type { SharePermission } from '@/lib/share-client'
 import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
 import { modelReferenceFromModel } from './model-reference'
-import { toolStartEventWithPartialResult, toolCallIdsWithoutToolResult, upsertMessage, upsertToolResult, type ToolExecutionEvent } from '@/lib/tool-execution-events'
+import {
+  buildToolResultMessage,
+  hasToolResultMessage,
+  toolStartEventWithPartialResult,
+  toolCallIdsWithoutToolResult,
+  upsertMessage,
+  upsertToolResult,
+  type ToolExecutionEvent,
+} from '@/lib/tool-execution-events'
+import {
+  clearLiveToolResult,
+  clearSessionLiveToolResults,
+  setLiveToolResult,
+} from '@/lib/live-tool-results-store'
 
 export type SharedSessionState = {
   sessionId?: string
@@ -292,6 +305,7 @@ export class SharedServerAgent {
 
   dispose(): void {
     this.disposed = true
+    clearSessionLiveToolResults(this.sessionId)
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = null
     this.eventSource?.close()
@@ -380,6 +394,7 @@ export class SharedServerAgent {
         this.state.errorMessage = undefined
         break
       case 'agent_end':
+        clearSessionLiveToolResults(this.sessionId)
         this.state.isStreaming = false
         this.state.streamingMessage = undefined
         break
@@ -411,6 +426,7 @@ export class SharedServerAgent {
         this.state.streamingMessage = undefined
         break
       case 'messages_replaced':
+        clearSessionLiveToolResults(this.sessionId)
         if (event.messages) {
           this.state.messages = event.messages
           this.state.streamingMessage = undefined
@@ -425,21 +441,43 @@ export class SharedServerAgent {
       case 'tool_execution_start': {
         const toolEvent = event as ToolExecutionEvent
         if (toolEvent.toolCallId) {
+          clearLiveToolResult(toolEvent.toolCallId)
           this.state.messages = upsertToolResult(this.state.messages, toolStartEventWithPartialResult(toolEvent), true)
-          this.state.pendingToolCalls = new Set([...this.state.pendingToolCalls, toolEvent.toolCallId])
+          if (!this.state.pendingToolCalls.has(toolEvent.toolCallId)) {
+            this.state.pendingToolCalls = new Set([...this.state.pendingToolCalls, toolEvent.toolCallId])
+          }
         }
         break
       }
       case 'tool_execution_update': {
         const toolEvent = event as ToolExecutionEvent
-        this.state.messages = upsertToolResult(this.state.messages, toolEvent, true)
-        if (toolEvent.toolCallId) {
-          this.state.pendingToolCalls = new Set([...this.state.pendingToolCalls, toolEvent.toolCallId])
+        const toolCallId = toolEvent.toolCallId
+        const partialResult = buildToolResultMessage(this.state.messages, toolEvent, true)
+        const canUseLiveOverlay = Boolean(
+          toolCallId
+          && partialResult
+          && toolEvent.toolName !== 'todo_write'
+          && this.state.pendingToolCalls.has(toolCallId)
+          && hasToolResultMessage(this.state.messages, toolCallId),
+        )
+        if (canUseLiveOverlay && toolCallId && partialResult) {
+          setLiveToolResult(toolCallId, partialResult, this.sessionId)
+        } else {
+          this.state.messages = upsertToolResult(this.state.messages, toolEvent, true)
+          if (toolCallId && partialResult) {
+            setLiveToolResult(toolCallId, partialResult, this.sessionId)
+          }
+          if (toolCallId && !this.state.pendingToolCalls.has(toolCallId)) {
+            this.state.pendingToolCalls = new Set([...this.state.pendingToolCalls, toolCallId])
+          }
         }
         break
       }
       case 'tool_execution_end': {
         const toolEvent = event as ToolExecutionEvent
+        if (toolEvent.toolCallId) {
+          clearLiveToolResult(toolEvent.toolCallId)
+        }
         this.state.messages = upsertToolResult(this.state.messages, toolEvent, false)
         if (toolEvent.toolCallId) {
           const pending = new Set(this.state.pendingToolCalls)

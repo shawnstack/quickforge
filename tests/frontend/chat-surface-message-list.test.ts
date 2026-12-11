@@ -177,7 +177,7 @@ describe('chat surface MessageList build rules', () => {
     const abortedMarkup = renderToStaticMarkup(
       createElement(MessageList, { messages: [assistantMessage({ stopReason: 'aborted' })] }),
     )
-    expect(abortedMarkup).toContain('Request aborted')
+    expect(abortedMarkup).toContain('Stopped')
   })
 
   it('localizes the thinking label, error prefix and aborted hint', () => {
@@ -192,7 +192,7 @@ describe('chat surface MessageList build rules', () => {
 
     expect(markup).toContain('正在思考...')
     expect(markup).toContain('错误：')
-    expect(markup).toContain('请求已中止')
+    expect(markup).toContain('已停止')
   })
 
   it('collectToolResultsById maps toolCallId to the toolResult message', () => {

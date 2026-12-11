@@ -6,7 +6,16 @@ import type {
   Usage,
 } from './ChatTypes'
 import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import type { MessageWithUsage } from '../chat-utils'
+import { AssistantArtifactCards } from './AssistantArtifactCards'
+import { areTurnArtifactPlansEqual, type TurnArtifactCardPlan } from './artifact-turn-model'
+import { GoalIterationDivider } from './GoalIterationDivider'
 import { MarkdownBlock } from './Markdown'
+import { MessageActionBar, TurnErrorLine } from './MessageActionBar'
+import { useMessageActions } from './message-actions-context'
+import { ProcessGroupView } from './ProcessGroup'
+import type { AssistantRowProcessPlan } from './process-turn-model'
 import { MemoThinkingBlock } from './ThinkingBlock'
 import { ToolMessage } from './ToolMessage'
 import { formatUsage } from './usage-format'
@@ -27,6 +36,18 @@ type AssistantMessageProps = {
   isStreaming?: boolean
   hidePendingToolCalls?: boolean
   onCostClick?: () => void
+  processPlan?: AssistantRowProcessPlan
+  processScopeKey?: string
+  actionMessageIndex?: number
+  showActionBar?: boolean
+  actionsStreaming?: boolean
+  isTerminalError?: boolean
+  turnErrorRetrying?: boolean
+  turnErrorEscalated?: boolean
+  turnErrorRetryCount?: number
+  lastUserMessageIndex?: number
+  artifactPlan?: TurnArtifactCardPlan
+  artifactRolledBack?: boolean
 }
 
 function areAssistantMessagePropsEqual(prev: AssistantMessageProps, next: AssistantMessageProps): boolean {
@@ -37,6 +58,18 @@ function areAssistantMessagePropsEqual(prev: AssistantMessageProps, next: Assist
     || prev.isStreaming !== next.isStreaming
     || prev.hidePendingToolCalls !== next.hidePendingToolCalls
     || prev.onCostClick !== next.onCostClick
+    || prev.processPlan !== next.processPlan
+    || prev.processScopeKey !== next.processScopeKey
+    || prev.actionMessageIndex !== next.actionMessageIndex
+    || prev.showActionBar !== next.showActionBar
+    || prev.actionsStreaming !== next.actionsStreaming
+    || prev.isTerminalError !== next.isTerminalError
+    || prev.turnErrorRetrying !== next.turnErrorRetrying
+    || prev.turnErrorEscalated !== next.turnErrorEscalated
+    || prev.turnErrorRetryCount !== next.turnErrorRetryCount
+    || prev.lastUserMessageIndex !== next.lastUserMessageIndex
+    || prev.artifactRolledBack !== next.artifactRolledBack
+    || !areTurnArtifactPlansEqual(prev.artifactPlan, next.artifactPlan)
   ) {
     return false
   }
@@ -64,10 +97,28 @@ export const AssistantMessage = memo(function AssistantMessage({
   isStreaming = false,
   hidePendingToolCalls = false,
   onCostClick,
+  processPlan,
+  processScopeKey,
+  actionMessageIndex,
+  showActionBar = false,
+  actionsStreaming = false,
+  isTerminalError = false,
+  turnErrorRetrying = false,
+  turnErrorEscalated = false,
+  turnErrorRetryCount = 0,
+  lastUserMessageIndex = -1,
+  artifactPlan,
+  artifactRolledBack = false,
 }: AssistantMessageProps) {
   const surfaceStreaming = useAssistantStreaming()
+  const actionsConfig = useMessageActions()
+  const renderReactActions = Boolean(actionsConfig && !isStreaming && actionMessageIndex !== undefined)
 
   const parts = assistantContentParts(message, { hidePendingToolCalls, pendingToolCalls, toolResultsById })
+  const visibleParts = processPlan?.visiblePartKeys
+    ? parts.filter((part) => processPlan.visiblePartKeys!.has(part.key))
+    : parts
+  const hasContentStack = Boolean(processPlan?.processGroup) || visibleParts.length > 0
 
   const usage: Usage | undefined = message.usage
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -81,12 +132,35 @@ export const AssistantMessage = memo(function AssistantMessage({
   return (
     <InAssistantMessageContext.Provider value={true}>
       <AssistantStreamingContext.Provider value={surfaceStreaming || isStreaming}>
-        <div className="qf-assistant-message" ref={rootRef}>
-          {parts.length > 0 ? (
+        <div
+          className={cn(
+            'qf-assistant-message',
+            renderReactActions && 'group relative quickforge-assistant-message',
+            processPlan?.isProcessSourceEmpty && 'quickforge-process-source-empty',
+          )}
+          data-qf-react-actions={renderReactActions ? 'true' : undefined}
+          data-qf-react-turn-error={renderReactActions ? 'true' : undefined}
+          data-qf-react-goal-divider={actionsConfig ? 'true' : undefined}
+          ref={rootRef}
+        >
+          {hasContentStack ? (
             <div className="flex flex-col gap-1.5 px-4">
-              {parts.map((part) => {
+              {processPlan?.processGroup ? (
+                <ProcessGroupView
+                  scopeKey={processScopeKey ?? 'default'}
+                  plan={processPlan.processGroup}
+                />
+              ) : null}
+              {visibleParts.map((part) => {
                 if (part.kind === 'text') {
-                  return <MarkdownBlock key={part.key} content={part.text} finalized={!isStreaming} />
+                  return (
+                    <MarkdownBlock
+                      key={part.key}
+                      content={part.text}
+                      finalized={!isStreaming}
+                      processFinalSummary={processPlan?.finalSummaryPartKey === part.key}
+                    />
+                  )
                 }
                 if (part.kind === 'thinking') {
                   return <MemoThinkingBlock key={part.key} content={part.thinking} isStreaming={isStreaming} />
@@ -125,13 +199,50 @@ export const AssistantMessage = memo(function AssistantMessage({
             )
           ) : null}
           {message.stopReason === 'error' && message.errorMessage ? (
-            <div className="mx-4 mt-3 overflow-hidden rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-              <strong>{t('assistantErrorPrefix')}</strong> {message.errorMessage}
-            </div>
+            renderReactActions && actionsConfig ? (
+              <TurnErrorLine
+                message={message as unknown as MessageWithUsage}
+                rawError={message.errorMessage}
+                terminal={isTerminalError}
+                isStreaming={actionsStreaming}
+                retrying={turnErrorRetrying}
+                escalated={turnErrorEscalated}
+                retryCount={turnErrorRetryCount}
+                lastUserMessageIndex={lastUserMessageIndex}
+                config={actionsConfig}
+              />
+            ) : (
+              <div className="mx-4 mt-3 overflow-hidden rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                <strong>{t('assistantErrorPrefix')}</strong> {message.errorMessage}
+              </div>
+            )
           ) : null}
           {message.stopReason === 'aborted' ? (
-            <span className="text-sm text-destructive italic">{t('assistantRequestAborted')}</span>
+            <span
+              className="text-sm quickforge-message-stopped-label"
+              data-quickforge-stopped-label={t('messageStoppedLabel')}
+            >
+              {t('messageStoppedLabel')}
+            </span>
           ) : null}
+          {renderReactActions && artifactPlan && actionsConfig ? (
+            <AssistantArtifactCards
+              scopeKey={processScopeKey ?? 'default'}
+              plan={artifactPlan}
+              rolledBack={artifactRolledBack}
+              config={actionsConfig}
+            />
+          ) : null}
+          {renderReactActions && showActionBar && actionsConfig ? (
+            <MessageActionBar
+              role="assistant"
+              message={message as unknown as MessageWithUsage}
+              messageIndex={actionMessageIndex!}
+              isStreaming={actionsStreaming}
+              config={actionsConfig}
+            />
+          ) : null}
+          <GoalIterationDivider details={(message as { details?: unknown }).details} />
         </div>
       </AssistantStreamingContext.Provider>
     </InAssistantMessageContext.Provider>

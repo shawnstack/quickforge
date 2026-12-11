@@ -129,16 +129,35 @@ export function toolCallIdsWithoutToolResult(message: AgentMessage, messages: Ag
   return ids
 }
 
-export function upsertToolResult(messages: AgentMessage[], event: ToolExecutionEvent, partial: boolean): AgentMessage[] {
-  if (!event.toolCallId || !event.toolName) return messages
+/** 从尾向前检查 `messages` 中是否已存在对应 `toolCallId` 的工具结果消息。 */
+export function hasToolResultMessage(messages: AgentMessage[], toolCallId: string): boolean {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i]
+    if (message.role === 'toolResult' && (message as { toolCallId?: unknown }).toolCallId === toolCallId) {
+      return true
+    }
+  }
+  return false
+}
+
+/** 基于工具事件与既有消息中的计时信息构造标准化 `ToolResultMessage`。 */
+export function buildToolResultMessage(
+  messages: AgentMessage[],
+  event: ToolExecutionEvent,
+  partial: boolean,
+): ToolResultMessage | null {
+  if (!event.toolCallId || !event.toolName) return null
   const result = partial ? event.partialResult : event.result
-  if (!result) return messages
+  if (!result) return null
 
   let timing = extractQuickForgeTiming(result.details) ?? event.quickforgeTiming
   if (!timing) {
-    const existingIndex = messages.findIndex((message) => message.role === 'toolResult' && message.toolCallId === event.toolCallId)
-    if (existingIndex >= 0) {
-      timing = extractQuickForgeTiming((messages[existingIndex] as { details?: unknown }).details)
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const message = messages[i]
+      if (message.role === 'toolResult' && (message as { toolCallId?: unknown }).toolCallId === event.toolCallId) {
+        timing = extractQuickForgeTiming((message as { details?: unknown }).details)
+        break
+      }
     }
   }
   const details = timing ? mergeQuickForgeTiming(result.details, timing) : result.details
@@ -146,14 +165,19 @@ export function upsertToolResult(messages: AgentMessage[], event: ToolExecutionE
     ? { ...details, sessionId: details.sessionId ?? event.sessionId, toolCallId: details.toolCallId ?? event.toolCallId }
     : details
 
-  const toolResult = {
+  return {
     role: 'toolResult',
     toolCallId: event.toolCallId,
     toolName: event.toolName,
     content: result.content ?? [],
     details: detailsWithRuntimeIds,
-    isError: partial ? false : event.isError,
+    isError: partial ? false : Boolean(event.isError),
     timestamp: Date.now(),
-  } as AgentMessage
-  return upsertMessage(messages, toolResult)
+  } as ToolResultMessage
+}
+
+export function upsertToolResult(messages: AgentMessage[], event: ToolExecutionEvent, partial: boolean): AgentMessage[] {
+  const toolResult = buildToolResultMessage(messages, event, partial)
+  if (!toolResult) return messages
+  return upsertMessage(messages, toolResult as AgentMessage)
 }

@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fr
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { getToolRenderer } from '@/lib/tool-renderer-registry'
+import { useLiveToolResult } from '@/lib/live-tool-results-store'
 import { parseMcpToolName, McpToolRenderer } from '@/lib/tool-renderers/mcp-tool-renderer'
 import { isRecord, renderToolChevron, ToolDetails } from '@/lib/tool-renderers/shared'
 import { fetchToolResultFullText } from './attachment-client'
@@ -23,6 +24,7 @@ type ToolMessageProps = {
   pending?: boolean
   aborted?: boolean
   isStreaming?: boolean
+  processFolded?: boolean
 }
 
 type ToolCardState = 'inprogress' | 'complete' | 'error'
@@ -230,18 +232,20 @@ function DefaultToolCardBody({
   )
 }
 
-export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, pending = false, aborted = false, isStreaming = false }: ToolMessageProps) {
+export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, pending = false, aborted = false, isStreaming = false, processFolded = false }: ToolMessageProps) {
   const toolName = tool?.name || toolCall.name
+  const liveResult = useLiveToolResult(toolCall.id, pending && !aborted)
+  const resolvedResult = liveResult ?? result
   const rootRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const bridge = rootRef.current as ToolMessageBridgeElement | null
     if (!bridge) return
     bridge.tool = tool
     bridge.toolCall = toolCall
-    bridge.result = result
+    bridge.result = resolvedResult
     bridge.pending = pending
     bridge.aborted = aborted
-  }, [tool, toolCall, result, pending, aborted])
+  }, [tool, toolCall, resolvedResult, pending, aborted])
 
   const effectiveResult: ToolResultMessage | undefined = aborted
     ? {
@@ -252,7 +256,7 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
         toolName: toolCall.name,
         timestamp: 0,
       }
-    : result
+    : resolvedResult
 
   const backgroundRunning = isRecord(effectiveResult?.details)
     && effectiveResult.details.background === true
@@ -280,9 +284,11 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
       )
     : null
 
+  const foldedAttr = processFolded ? 'true' : undefined
+
   if (!renderResult) {
     return (
-      <div ref={rootRef} className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs">
+      <div ref={rootRef} className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs" data-quickforge-process-folded={foldedAttr}>
         <DefaultToolCardBody toolName={toolName} params={toolCall.arguments} result={displayResult} isStreaming={streaming} stateKey={toolCall.id || ''} />
         {truncatedNotice}
       </div>
@@ -291,7 +297,7 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
 
   if (renderResult.isCustom) {
     return (
-      <div ref={rootRef} className="qf-tool-message">
+      <div ref={rootRef} className="qf-tool-message" data-quickforge-process-folded={foldedAttr}>
         {renderResult.content}
         {truncatedNotice}
       </div>
@@ -299,7 +305,7 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
   }
 
   return (
-    <div ref={rootRef} className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs">
+    <div ref={rootRef} className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs" data-quickforge-process-folded={foldedAttr}>
       {renderResult.content}
       {truncatedNotice}
     </div>

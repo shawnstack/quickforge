@@ -53,17 +53,20 @@ function textAndToolTrace(text: string) {
 
 type TraceInstance = {
   props: { payload: SubagentRunPayload }
-  root: { current: unknown }
-  componentDidMount(): void
-  componentDidUpdate(): void
-  componentWillUnmount(): void
   shouldComponentUpdate(nextProps: { payload: SubagentRunPayload }): boolean
-  /** React passes *prev* props; the commit's props are on `instance.props`. */
-  getSnapshotBeforeUpdate(prevProps: { payload: SubagentRunPayload }): unknown
   render(): unknown
 }
 
-type RenderedElement = { props: { value?: boolean; children?: RenderedElement; pendingToolCalls?: ReadonlySet<string> } }
+type RenderedElement = {
+  props: {
+    value?: boolean
+    children?: RenderedElement
+    pendingToolCalls?: ReadonlySet<string>
+    enableNativeProcessFolding?: boolean
+    isStreaming?: boolean
+    processScopeKey?: string
+  }
+}
 
 /** 从 render() 结果里取 MessageList 元素的 props（div > Provider > MessageList）。 */
 function traceMessageListProps(rendered: unknown): RenderedElement['props'] {
@@ -73,16 +76,8 @@ function traceMessageListProps(rendered: unknown): RenderedElement['props'] {
   return messageList.props
 }
 
-/**
- * A `SubagentTrace` with its DOM ref pointed at a stub message list, so the
- * lifecycle can be driven directly (the suite runs without a DOM).
- */
 function mountedTrace(value: SubagentRunPayload): TraceInstance {
-  const list = { isConnected: true, querySelectorAll: () => [] }
-  const instance = new SubagentTrace({ payload: value }) as unknown as TraceInstance
-  instance.root = { current: { querySelector: () => list } }
-  instance.componentDidMount()
-  return instance
+  return new SubagentTrace({ payload: value }) as unknown as TraceInstance
 }
 
 beforeEach(() => {
@@ -146,71 +141,21 @@ describe('subagent trace structure signature', () => {
 })
 
 describe('SubagentTrace folding ownership', () => {
-  it('never releases while the rendered structure is unchanged', () => {
-    const prev = payload({ traceMessages: textTrace('Tick 1') })
-    const instance = mountedTrace(prev)
-    folding.releaseProcessGroups.mockClear()
-    folding.decorateProcessBlocks.mockClear()
+  it('delegates process folding natively to MessageList and never performs imperative DOM release/re-fold', () => {
+    const running = mountedTrace(payload({ runId: 'run-42', status: 'running', traceMessages: textAndToolTrace('Tick 1') }))
+    const runningProps = traceMessageListProps(running.render())
+    expect(runningProps.enableNativeProcessFolding).toBe(true)
+    expect(runningProps.isStreaming).toBe(true)
+    expect(runningProps.processScopeKey).toBe('subagent:run-42')
 
-    instance.props = { payload: payload({ fingerprint: 'tick-2', traceMessages: textTrace('Tick 2 longer') }) }
-    instance.getSnapshotBeforeUpdate({ payload: prev })
-    instance.componentDidUpdate()
-
-    expect(folding.releaseProcessGroups).not.toHaveBeenCalled()
-    expect(folding.decorateProcessBlocks).toHaveBeenCalledTimes(1)
-  })
-
-  it('releases on the commit whose structure changed (no off-by-one)', () => {
-    const prev = payload({ traceMessages: textTrace('Tick 1') })
-    const instance = mountedTrace(prev)
-    folding.releaseProcessGroups.mockClear()
-
-    instance.props = { payload: payload({ fingerprint: 'tick-2', traceMessages: textAndToolTrace('Tick 1') }) }
-    instance.getSnapshotBeforeUpdate({ payload: prev })
-
-    expect(folding.releaseProcessGroups).toHaveBeenCalledTimes(1)
-  })
-
-  it('releases on a window slide that swaps rows of the same shape', () => {
-    const windowed = (timestamp: number) => [
-      { role: 'user', content: 'Question', timestamp },
-      { role: 'assistant', content: [{ type: 'text', text: 'Answer' }], timestamp: timestamp + 1 },
-    ]
-    const prev = payload({ traceMessages: windowed(10) })
-    const instance = mountedTrace(prev)
-    folding.releaseProcessGroups.mockClear()
-
-    instance.props = { payload: payload({ fingerprint: 'window-2', traceMessages: windowed(20) }) }
-    instance.getSnapshotBeforeUpdate({ payload: prev })
-
-    expect(folding.releaseProcessGroups).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not treat the running→done flip as a structural change', () => {
-    const prev = payload({ status: 'running', traceMessages: textTrace('Tick 1') })
-    const instance = mountedTrace(prev)
-    folding.releaseProcessGroups.mockClear()
-
-    instance.props = { payload: payload({ status: 'done', traceMessages: textTrace('Tick 1') }) }
-    instance.getSnapshotBeforeUpdate({ payload: prev })
+    const done = mountedTrace(payload({ runId: 'run-42', status: 'done', traceMessages: textAndToolTrace('Tick 1') }))
+    const doneProps = traceMessageListProps(done.render())
+    expect(doneProps.enableNativeProcessFolding).toBe(true)
+    expect(doneProps.isStreaming).toBe(false)
+    expect(doneProps.processScopeKey).toBe('subagent:run-42')
 
     expect(folding.releaseProcessGroups).not.toHaveBeenCalled()
-  })
-
-  it('re-folds inside the commit, never through a timer or animation frame', () => {
-    vi.useFakeTimers()
-    try {
-      const instance = mountedTrace(payload({ traceMessages: textTrace('Tick 1') }))
-      folding.decorateProcessBlocks.mockClear()
-
-      instance.componentDidUpdate()
-
-      expect(folding.decorateProcessBlocks).toHaveBeenCalledTimes(1)
-      vi.advanceTimersByTime(100)
-      expect(folding.decorateProcessBlocks).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(folding.decorateProcessBlocks).not.toHaveBeenCalled()
   })
 
   it('bails out of Inspector re-renders that carry the same payload snapshot', () => {

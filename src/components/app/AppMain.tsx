@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useCallback, useMemo } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { ConversationHeader } from '@/components/app/ConversationHeader'
 import { ConversationLoadingScreen } from '@/components/app/StartupScreens'
@@ -220,6 +220,26 @@ export function AppMain(props: AppMainProps) {
     setTerminalDockOpen,
   } = props
 
+  const handleOpenChatView = useCallback(() => setConversationView('chat'), [setConversationView])
+  const currentToolProjectId = agentManager.currentToolProject?.id
+  const currentSessionId = agentManager.currentSessionId
+  const handleArtifactsChange = useCallback((artifacts: AiTurnArtifact[]) => {
+    setCurrentSessionArtifactsState({
+      projectId: currentToolProjectId,
+      sessionId: currentSessionId,
+      artifacts,
+    })
+  }, [currentSessionId, currentToolProjectId, setCurrentSessionArtifactsState])
+  const composerMascotElement = useMemo(() => (
+    <BotMascot
+      state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}
+      size={79}
+      look={activeBot?.mascot}
+      stroll={mascotStrolling}
+      interactive
+    />
+  ), [activeBot?.mascot, mascotAction, mascotState, mascotStrolling])
+
   return (
     <main className={cn(
       'flex min-w-0 flex-1 flex-col bg-[var(--quickforge-main-bg)] md:overflow-hidden md:rounded-tl-2xl md:border-l md:border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]',
@@ -288,7 +308,7 @@ export function AppMain(props: AppMainProps) {
                       <Suspense fallback={<LazyPanelFallback />}>
                         <ConversationTraceView
                           agent={agentManager.agent as TraceAgentLike}
-                          onOpenChat={() => setConversationView('chat')}
+                          onOpenChat={handleOpenChatView}
                         />
                       </Suspense>
                     </ErrorBoundary>
@@ -316,17 +336,7 @@ export function AppMain(props: AppMainProps) {
                     agent={agentManager.agent}
                     capabilities={chatCapabilities}
                     agentRuntimeScopeId={agentManager.currentRuntimeScopeId}
-                    composerMascot={botMode && composerMascotVisible
-                      ? (
-                        <BotMascot
-                          state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}
-                          size={79}
-                          look={activeBot?.mascot}
-                          stroll={mascotStrolling}
-                          interactive
-                        />
-                      )
-                      : undefined}
+                    composerMascot={botMode && composerMascotVisible ? composerMascotElement : undefined}
                     onComposerSend={handleComposerSend}
                     onModelSelect={openCustomModelSelector}
                     revision={agentManager.chatPanelRevision}
@@ -351,13 +361,7 @@ export function AppMain(props: AppMainProps) {
                     rolledBackTurns={rolledBackTurns}
                     onReviewFileChanges={reviewFileChangesFromArtifactCard}
                     onRevealFile={revealFileFromArtifactCard}
-                    onArtifactsChange={(artifacts) => {
-                      setCurrentSessionArtifactsState({
-                        projectId: agentManager.currentToolProject?.id,
-                        sessionId: agentManager.currentSessionId,
-                        artifacts,
-                      })
-                    }}
+                    onArtifactsChange={handleArtifactsChange}
                     onLivePresentArtifacts={openLivePresentedArtifacts}
                     onContextUsageDisplayChange={handleContextUsageDisplayChange}
                     onInitialRenderReady={handleSessionInitialRenderReady}

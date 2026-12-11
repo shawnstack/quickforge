@@ -1,11 +1,18 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
+import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { promptApiKey } from '../surface'
 import type { WindowedChatSurfaceProps } from '../surface/chat-surface-types'
+import type { MessageActionsConfig } from '../surface/message-actions-context'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
+import type { ServerAgent } from '@/lib/server-agent'
 import type { AgentAccessMode } from '@/lib/types'
+import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
+import type { MessageWithUsage } from '../chat-utils'
+import type { TurnErrorTracker } from '../panel-decoration/turn-error-state'
 import type { TurnSummaryHandoffSnapshot } from '../panel-wiring/turn-summary-handoff'
+import { waitForComposerSend } from './helpers'
 import type { HostRuntimeRefs } from './use-host-refs'
-import type { normalizeHostProps, PropsRef } from './types'
+import type { AgentLike, normalizeHostProps, PropsRef } from './types'
 
 type NormalizedHostProps = ReturnType<typeof normalizeHostProps>
 
@@ -13,6 +20,17 @@ type NormalizedHostProps = ReturnType<typeof normalizeHostProps>
  * 组装 ChatSurface 除顶层契约属性之外的透传配置，保持回调引用安全通过 React Compiler 检查。
  */
 export function useChatSurfaceExtraProps(params: {
+  agent: AgentLike | null
+  hostRef: { current: HTMLDivElement | null }
+  turnErrorTracker: TurnErrorTracker
+  hasRollbackForResend: boolean
+  hasOpenFilePreview: boolean
+  hasRollbackTurn: boolean
+  hasReviewFileChanges: boolean
+  hasRevealFile: boolean
+  rolledBackTurns?: ReadonlySet<string>
+  rollbackConfirmTitle?: string
+  rollbackConfirmDescription?: string
   hostProps: NormalizedHostProps
   sideChatMode: boolean
   effectiveCapabilities: ChatCapabilities
@@ -26,6 +44,17 @@ export function useChatSurfaceExtraProps(params: {
   propsRef: { current: PropsRef }
 }): Partial<WindowedChatSurfaceProps> {
   const {
+    agent,
+    hostRef,
+    turnErrorTracker,
+    hasRollbackForResend,
+    hasOpenFilePreview,
+    hasRollbackTurn,
+    hasReviewFileChanges,
+    hasRevealFile,
+    rolledBackTurns,
+    rollbackConfirmTitle,
+    rollbackConfirmDescription,
     hostProps,
     sideChatMode,
     effectiveCapabilities,
@@ -56,6 +85,94 @@ export function useChatSurfaceExtraProps(params: {
     (mode: AgentAccessMode) => propsRef.current.onAccessModeChange(mode),
     [propsRef],
   )
+
+  const onCopyAnswer = useCallback((text: string) => propsRef.current.onCopyAnswer(text), [propsRef])
+  const onRollbackFromMessage = useCallback((index: number) => propsRef.current.onRollbackFromMessage(index), [propsRef])
+  const onRetryFromMessage = useCallback((index: number) => propsRef.current.onRetryFromMessage(index), [propsRef])
+  const onForkFromMessage = useCallback((index: number) => propsRef.current.onForkFromMessage(index), [propsRef])
+  const onSwitchModel = useCallback((anchor?: HTMLElement) => {
+    if (!sideChatMode) propsRef.current.onModelSelect?.(anchor)
+  }, [propsRef, sideChatMode])
+  const onEditMessageAndResend = useCallback(async (messageIndex: number, text: string) => {
+    const rollback = propsRef.current.onRollbackForResend
+    const panel = hostRef.current?.querySelector<HTMLElement>('.qf-chat-panel')
+    if (!rollback || !panel) return false
+    const rolledBack = await rollback(messageIndex)
+    if (!rolledBack) return false
+    const send = await waitForComposerSend(panel)
+    if (!send) return false
+    send(text)
+    return true
+  }, [hostRef, propsRef])
+  const onRetryAfterError = useCallback((errorMessage: MessageWithUsage, fallbackRetry: () => void) => {
+    const serverAgent = agent as ServerAgent | null
+    if (serverAgent && typeof serverAgent.retryFailedPrompt === 'function') {
+      void serverAgent.retryFailedPrompt(errorMessage as AgentMessage).then((retried) => {
+        if (!retried) fallbackRetry()
+      })
+      return
+    }
+    fallbackRetry()
+  }, [agent])
+  const onOpenFilePreview = useCallback((relativePath: string) => {
+    propsRef.current.onOpenFilePreview?.(relativePath)
+  }, [propsRef])
+  const onRollbackTurn = useCallback((turnIds: string[]) => {
+    propsRef.current.onRollbackTurn?.(turnIds)
+  }, [propsRef])
+  const onReviewFileChanges = useCallback((relativePath: string) => {
+    propsRef.current.onReviewFileChanges?.(relativePath)
+  }, [propsRef])
+  const onRevealFile = useCallback((relativePath: string, target?: WorkspaceExternalOpenTarget) => {
+    propsRef.current.onRevealFile?.(relativePath, target)
+  }, [propsRef])
+
+  const messageActions = useMemo<MessageActionsConfig>(() => ({
+    readOnly: hostProps.readOnly,
+    historyActionsDisabled: sideChatMode,
+    allowRollback: effectiveCapabilities.rollback,
+    allowRetry: effectiveCapabilities.retry,
+    disableFork: !effectiveCapabilities.forkFromMessage,
+    rollbackConfirmTitle,
+    rollbackConfirmDescription,
+    onCopyAnswer,
+    onRollbackFromMessage,
+    onEditMessageAndResend: hasRollbackForResend ? onEditMessageAndResend : undefined,
+    onRetryFromMessage,
+    onForkFromMessage,
+    onRetryAfterError,
+    onSwitchModel: sideChatMode ? undefined : onSwitchModel,
+    turnErrorTracker,
+    onOpenFilePreview: hasOpenFilePreview ? onOpenFilePreview : undefined,
+    onRollbackTurn: !hostProps.readOnly && hasRollbackTurn ? onRollbackTurn : undefined,
+    onReviewFileChanges: hasReviewFileChanges ? onReviewFileChanges : undefined,
+    onRevealFile: !hostProps.readOnly && hasRevealFile ? onRevealFile : undefined,
+  }), [
+    hostProps.readOnly,
+    sideChatMode,
+    effectiveCapabilities.rollback,
+    effectiveCapabilities.retry,
+    effectiveCapabilities.forkFromMessage,
+    rollbackConfirmTitle,
+    rollbackConfirmDescription,
+    onCopyAnswer,
+    onRollbackFromMessage,
+    hasRollbackForResend,
+    onEditMessageAndResend,
+    onRetryFromMessage,
+    onForkFromMessage,
+    onRetryAfterError,
+    onSwitchModel,
+    turnErrorTracker,
+    hasOpenFilePreview,
+    onOpenFilePreview,
+    hasRollbackTurn,
+    onRollbackTurn,
+    hasReviewFileChanges,
+    onReviewFileChanges,
+    hasRevealFile,
+    onRevealFile,
+  ])
 
   return {
     enableAttachments: effectiveCapabilities.attachments,
@@ -89,5 +206,7 @@ export function useChatSurfaceExtraProps(params: {
     turnSummaryHandoff,
     onConfirmTurnSummaryHandoff: confirmTurnSummary,
     onSnoozeTurnSummaryHandoff: snoozeTurnSummary,
+    messageActions,
+    rolledBackTurns,
   }
 }

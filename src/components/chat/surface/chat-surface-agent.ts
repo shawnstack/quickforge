@@ -217,7 +217,17 @@ const SUBSCRIBED_EVENTS = new Set([
   'goal_updated',
 ])
 
+const STREAMING_DELTA_EVENTS = new Set([
+  'message_update',
+  'tool_execution_update',
+])
+
 /** Whether an agent event requires a fresh `readAgentSnapshot` copy. */
 export function isSnapshotRefreshEvent(eventType: string): boolean {
   return SUBSCRIBED_EVENTS.has(eventType)
+}
+
+/** Whether an agent event is a high-frequency streaming delta that can be coalesced to one frame. */
+export function isStreamingDeltaEvent(eventType: string): boolean {
+  return STREAMING_DELTA_EVENTS.has(eventType)
 }

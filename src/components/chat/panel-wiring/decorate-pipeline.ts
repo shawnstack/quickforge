@@ -12,6 +12,7 @@ export type DecoratePipelineDeps = {
   decorateFnRef: { current: (() => void) | null }
   decorateInFlightRef: { current: boolean }
   isDisposed: () => boolean
+  isAgentStreaming?: () => boolean
   syncProcessStreamingState: () => void
   isScrollFollowing: () => boolean
   scheduleScrollToBottom: () => void
@@ -30,16 +31,13 @@ export type DecoratePipeline = {
 export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipeline {
   const { panel, host } = deps
   let suppressObserverMutations = false
-  let clearSuppressObserverFrame: number | undefined
+  let activeObserver: MutationObserver | null = null
   let toolUpdateScheduled = false
   let processHandoffGeneration = 0
 
-  const clearObserverSuppression = () => {
-    if (clearSuppressObserverFrame !== undefined) return
-    clearSuppressObserverFrame = window.requestAnimationFrame(() => {
-      clearSuppressObserverFrame = undefined
-      suppressObserverMutations = false
-    })
+  const flushSelfMutations = () => {
+    activeObserver?.takeRecords()
+    suppressObserverMutations = false
   }
 
   const runDecorate = () => {
@@ -52,16 +50,12 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
     try {
       deps.decorate()
     } finally {
-      clearObserverSuppression()
+      flushSelfMutations()
       deps.decorateInFlightRef.current = false
       recordFirstDecorateTiming(deps.sessionId, performance.now() - decorateStartedAt)
     }
   }
 
-  // A pure `message_update` cannot change committed rows, actions, artifact
-  // cards or composer bindings; only process folding (and its streaming
-  // hints) must be reconciled before the next paint. Full passes still run on
-  // every structural event and DOM mutation.
   const runStreamingDecorate = () => {
     if (deps.isDisposed()) return
     if (isInsideHiddenView(host)) return
@@ -73,7 +67,7 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
     } catch (error) {
       logger.warn('Failed to decorate streaming chat messages:', error)
     } finally {
-      clearObserverSuppression()
+      flushSelfMutations()
       deps.decorateInFlightRef.current = false
     }
   }
@@ -110,54 +104,51 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
     const generation = ++processHandoffGeneration
     panel.dataset.quickforgeProcessHandoff = String(generation)
     scheduleDecorate()
-    window.requestAnimationFrame(() => {
-      if (!deps.isDisposed() && processHandoffGeneration === generation) scheduleDecorate()
-    })
     const finishProcessHandoff = () => {
       if (deps.isDisposed() || processHandoffGeneration !== generation) return
       delete panel.dataset.quickforgeProcessHandoff
       scheduleDecorate()
-      window.requestAnimationFrame(() => {
-        if (!deps.isDisposed() && processHandoffGeneration === generation) scheduleDecorate()
-      })
     }
     window.requestAnimationFrame(finishProcessHandoff)
   }
 
-  // Observe DOM changes for re-decoration — scoped to the MESSAGE AREA, not
-  // the whole panel.
-  //
-  // A panel-wide `{childList, subtree}` observer treats every composer-side
-  // node change as a reason to re-run the full decoration pass: the
-  // suggestion menu rebuilding its rows (`innerHTML = ''` + re-create), a
-  // slash chip mounting, an attachment tile appearing. That coupling is what
-  // made typing feed the O(messages) decorate pass
-  // (`readMessageRows` + `decorateMessages` + `artifactsInputKey` walk the
-  // whole conversation). The composer is React-owned now
-  // (`composer-store.ts` + the `MessageEditor` leaves), so it publishes its
-  // own re-decoration requests through `scheduleDecorate` on the few state
-  // flips that matter (capability/plan/attachment gates) instead of relying
-  // on node churn.
-  //
-  // The observer still targets `panel` (the message list may not be mounted
-  // yet when this runs) but only schedules a pass when at least one record
-  // lands inside the scroll container, so late mounting and message-area
-  // replacement keep working without composer churn paying for it.
   const isMessageAreaNode = (node: Node | null): boolean => {
     if (!node) return false
     const element = node.nodeType === 1 ? (node as Element) : node.parentElement
     return Boolean(element?.closest('.qf-scroll-container'))
   }
 
+  const isInsideActiveStreamingContent = (record: MutationRecord): boolean => {
+    const target = record.target.nodeType === 1 ? (record.target as Element) : record.target.parentElement
+    if (!target) return false
+    if (target.closest('.qf-streaming-message')) return true
+    const assistant = target.closest('.qf-assistant-message')
+    if (!assistant) return false
+    const list = assistant.parentElement
+    if (!list || !list.classList.contains('qf-message-list')) return false
+    return list.lastElementChild === assistant
+  }
+
   const startObserver = () => {
     const observer = new MutationObserver((records) => {
       if (suppressObserverMutations) return
-      const relevant = records.some((record) => isMessageAreaNode(record.target)
-        || Array.from(record.addedNodes).some(isMessageAreaNode)
-        || Array.from(record.removedNodes).some(isMessageAreaNode))
-      if (!relevant) return
-      scheduleDecorate()
+      let hasRelevant = false
+      let requiresFullPass = !deps.isAgentStreaming?.()
+      for (let i = 0; i < records.length; i += 1) {
+        const record = records[i]
+        const relevant = isMessageAreaNode(record.target)
+          || Array.from(record.addedNodes).some(isMessageAreaNode)
+          || Array.from(record.removedNodes).some(isMessageAreaNode)
+        if (!relevant) continue
+        hasRelevant = true
+        if (!requiresFullPass && !isInsideActiveStreamingContent(record)) {
+          requiresFullPass = true
+        }
+      }
+      if (!hasRelevant) return
+      scheduleDecorate(requiresFullPass ? 'full' : 'streaming')
     })
+    activeObserver = observer
     observer.observe(panel, { childList: true, subtree: true })
     return observer
   }
@@ -170,10 +161,8 @@ export function setupDecoratePipeline(deps: DecoratePipelineDeps): DecoratePipel
     scheduleProcessHandoff,
     startObserver,
     cleanup() {
+      activeObserver = null
       decorateScheduler.cancel()
-      if (clearSuppressObserverFrame !== undefined) {
-        window.cancelAnimationFrame(clearSuppressObserverFrame)
-      }
       deps.decorateFnRef.current = null
     },
   }

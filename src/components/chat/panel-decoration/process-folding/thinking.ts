@@ -44,10 +44,23 @@ export function processThinkingChildIndexes(children: ProcessThinkingChild[]) {
 
 /** 最后一个非空段（含进行中未换行的行）与其行号（行身份）；无任何非空段返回 null。 */
 function latestThinkingSegment(content: string): { lineIndex: number; text: string } | null {
-  const lines = content.split('\n')
-  for (let lineIndex = lines.length - 1; lineIndex >= 0; lineIndex -= 1) {
-    const line = lines[lineIndex]?.trim() ?? ''
-    if (line) return { lineIndex, text: Array.from(line).slice(0, PROCESS_THINKING_HINT_MAX_CHARS).join('') }
+  let end = content.length
+  while (end >= 0) {
+    const breakPos = end > 0 ? content.lastIndexOf('\n', end - 1) : -1
+    const raw = content.slice(breakPos + 1, end)
+    const trimmed = raw.trim()
+    if (trimmed) {
+      let lineIndex = 0
+      for (let i = 0; i <= breakPos; i += 1) {
+        if (content.charCodeAt(i) === 10) lineIndex += 1
+      }
+      const text = trimmed.length <= PROCESS_THINKING_HINT_MAX_CHARS
+        ? trimmed
+        : Array.from(trimmed).slice(0, PROCESS_THINKING_HINT_MAX_CHARS).join('')
+      return { lineIndex, text }
+    }
+    if (breakPos < 0) break
+    end = breakPos
   }
   return null
 }

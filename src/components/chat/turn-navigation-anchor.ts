@@ -70,9 +70,36 @@ export function resolveTurnAnchor(rows: IndexedRow[], messageIndex: number): HTM
 export function collectTurnAnchors(list: HTMLElement, turns: ConversationTurn[]): TurnAnchor[] {
   const rows = collectIndexedRows(list)
   if (rows.length === 0) return []
+  const rowPosByMessageIndex = new Map<number, number>()
+  for (let i = 0; i < rows.length; i += 1) {
+    if (!rowPosByMessageIndex.has(rows[i].messageIndex)) {
+      rowPosByMessageIndex.set(rows[i].messageIndex, i)
+    }
+  }
   const anchors: TurnAnchor[] = []
   turns.forEach((turn, ordinal) => {
-    const element = resolveTurnAnchor(rows, turn.messageIndex)
+    const pos = rowPosByMessageIndex.get(turn.messageIndex)
+    if (pos === undefined) return
+    const own = rows[pos]
+    let element: HTMLElement | null = null
+    if (isLaidOutRow(own.element)) {
+      element = own.element
+    } else {
+      for (let i = pos + 1; i < rows.length; i += 1) {
+        if (rows[i].messageIndex > turn.messageIndex && isLaidOutRow(rows[i].element)) {
+          element = rows[i].element
+          break
+        }
+      }
+      if (!element) {
+        for (let i = pos - 1; i >= 0; i -= 1) {
+          if (rows[i].messageIndex < turn.messageIndex && isLaidOutRow(rows[i].element)) {
+            element = rows[i].element
+            break
+          }
+        }
+      }
+    }
     if (element) anchors.push({ ordinal, element })
   })
   return anchors

@@ -27,12 +27,27 @@ export function readScrollAnchor(container: HTMLElement, options: ReadAnchorOpti
   const rows = candidateRows(container, options)
   if (rows.length === 0) return null
   const containerTop = container.getBoundingClientRect().top
-  const anchor = rows.find((row) => row.getBoundingClientRect().bottom > containerTop)
-  if (!anchor) return null
+  let low = 0
+  let high = rows.length - 1
+  let matchedIndex = -1
+  let matchedTop = 0
+  while (low <= high) {
+    const mid = (low + high) >>> 1
+    const rect = rows[mid].getBoundingClientRect()
+    if (rect.bottom > containerTop) {
+      matchedIndex = mid
+      matchedTop = rect.top
+      high = mid - 1
+    } else {
+      low = mid + 1
+    }
+  }
+  if (matchedIndex < 0) return null
+  const anchor = rows[matchedIndex]
   return {
     messageIndex: anchor.dataset.messageIndex,
-    ordinal: rows.indexOf(anchor),
-    offsetFromTop: anchor.getBoundingClientRect().top - containerTop,
+    ordinal: matchedIndex,
+    offsetFromTop: matchedTop - containerTop,
     scrollTop: container.scrollTop,
   }
 }

@@ -4,6 +4,37 @@ import { normalizeGoalState } from '@/lib/goal'
 import type { ServerAgentStateSnapshot } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
 
+/** 零字符串分配的 JSON 等价比较：按数组从尾到头短路，避开整表 JSON.stringify。 */
+function jsonValuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let i = a.length - 1; i >= 0; i -= 1) {
+      if (!jsonValuesEqual(a[i], b[i])) return false
+    }
+    return true
+  }
+  if (Array.isArray(b)) return false
+  const recA = a as Record<string, unknown>
+  const recB = b as Record<string, unknown>
+  const keysA = Object.keys(recA)
+  const keysB = Object.keys(recB)
+  let definedA = 0
+  for (let i = 0; i < keysA.length; i += 1) {
+    const key = keysA[i]
+    const valA = recA[key]
+    if (valA === undefined) continue
+    definedA += 1
+    if (!jsonValuesEqual(valA, recB[key])) return false
+  }
+  let definedB = 0
+  for (let i = 0; i < keysB.length; i += 1) {
+    if (recB[keysB[i]] !== undefined) definedB += 1
+  }
+  return definedA === definedB
+}
+
 /**
  * SSE `state` 帧：整份权威快照的采纳（原 `handleSseEvent` 的 `case 'state'`，
  * 逐字迁出）。返回是否继续把原始帧转发给订阅者（state 帧从不转发）。
@@ -30,7 +61,7 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
     const acceptSnapshot = serverTotal > localEnd
       || (!core.state.isStreaming && serverTotal === localEnd)
     const changed = snapshotBaseSeq !== core.messageBaseSeq
-      || JSON.stringify(core.state.messages) !== JSON.stringify(s.messages)
+      || !jsonValuesEqual(core.state.messages, s.messages)
     if (acceptSnapshot && changed) {
       core.applyLog({
         kind: 'snapshot',
@@ -69,7 +100,7 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
   } else if (s.messages) {
     core.state.contextUsage = null
   }
-  const contextUsageChanged = JSON.stringify(previousContextUsage) !== JSON.stringify(core.state.contextUsage ?? null)
+  const contextUsageChanged = !jsonValuesEqual(previousContextUsage, core.state.contextUsage ?? null)
   core.state.compactionNotice = s.compactionNotice ?? null
   if (s.pendingToolApproval !== undefined) {
     core.state.pendingToolApproval = s.pendingToolApproval

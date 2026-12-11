@@ -71,10 +71,6 @@ export class McpToolRenderer {
     const serverName = info?.serverName ?? ''
     const originalToolName = info?.toolName ?? this.toolName
     const summary = summarizeParams(this.toolName, params, result)
-    const detailed = toolDisplayDetailed()
-    const input = detailed ? stringifyValue(params) : ''
-    const output = toolOutputText(this.toolName, params, result, isStreaming)
-    const details = detailed ? stringifyValue(result?.details) : ''
     const title = this.label && this.label !== originalToolName
       ? `${this.label} (${originalToolName})`
       : originalToolName
@@ -97,11 +93,19 @@ export class McpToolRenderer {
             </summary>
           }
         >
-          <div className="mt-3 space-y-3">
-            {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
-            {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{renderCodeBlock(output, outputLanguageFromText(output))}</div> : null}
-            {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}
-          </div>
+          {() => {
+            const detailed = toolDisplayDetailed()
+            const input = detailed ? stringifyValue(params) : ''
+            const output = toolOutputText(this.toolName, params, result, isStreaming)
+            const details = detailed ? stringifyValue(result?.details) : ''
+            return (
+              <div className="mt-3 space-y-3">
+                {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
+                {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{renderCodeBlock(output, outputLanguageFromText(output))}</div> : null}
+                {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}
+              </div>
+            )
+          }}
         </ToolDetails>
       ),
     }

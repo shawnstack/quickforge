@@ -23,15 +23,29 @@ export function createScrollToBottomButton({
   let button: HTMLButtonElement | null = null
   let badge: HTMLElement | null = null
   let scrollContainer: HTMLElement | null = null
+  let cachedShell: HTMLElement | null = null
   let resizeObserver: ResizeObserver | null = null
   let observedContainer: HTMLElement | null = null
   let observedContent: HTMLElement | null = null
   let measuredDistance: number | null = null
+  let cancelPendingJump: (() => void) | null = null
   let visible = false
   let unread = 0
 
-  const findScrollContainer = () =>
-    panel.querySelector<HTMLElement>('.qf-chat-panel .qf-scroll-container')
+  const findScrollContainer = () => {
+    if (scrollContainer && typeof scrollContainer.isConnected === 'boolean' && scrollContainer.isConnected) {
+      return scrollContainer
+    }
+    return panel.querySelector<HTMLElement>('.qf-chat-panel .qf-scroll-container')
+  }
+
+  const findComposerShell = () => {
+    if (cachedShell && typeof cachedShell.isConnected === 'boolean' && cachedShell.isConnected) {
+      return cachedShell
+    }
+    cachedShell = panel.querySelector<HTMLElement>('.quickforge-composer-shell')
+    return cachedShell
+  }
 
   /** True while the scroll container's bottom edge IS the end of the conversation. */
   const coversTail = () => canFollowTail?.() ?? true
@@ -100,6 +114,8 @@ export function createScrollToBottomButton({
   const jumpToBottom = () => {
     const container = scrollContainer
     if (!container) return
+    cancelPendingJump?.()
+    cancelPendingJump = null
     unread = 0
     renderBadge()
     if (!coversTail()) {
@@ -122,17 +138,27 @@ export function createScrollToBottomButton({
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY < 0) interrupted = true
     }
-    const settle = () => {
-      if (settled) return
-      settled = true
+    const disposeJump = () => {
       container.removeEventListener('scrollend', settle)
       container.removeEventListener('wheel', onWheel)
       window.clearTimeout(timeoutId)
+      if (cancelPendingJump === cancelJump) cancelPendingJump = null
+    }
+    const cancelJump = () => {
+      if (settled) return
+      settled = true
+      disposeJump()
+    }
+    const settle = () => {
+      if (settled) return
+      settled = true
+      disposeJump()
       if (!interrupted) onJumpSettled()
     }
     container.addEventListener('wheel', onWheel, { passive: true })
     container.addEventListener('scrollend', settle, { once: true })
     const timeoutId = window.setTimeout(settle, JUMP_SETTLE_MS)
+    cancelPendingJump = cancelJump
     container.scrollTo({ top: target, behavior: 'smooth' })
   }
 
@@ -204,8 +230,9 @@ export function createScrollToBottomButton({
       scrollContainer?.addEventListener('scroll', handleScroll, { passive: true })
       measuredDistance = null
     }
-    const shell = panel.querySelector<HTMLElement>('.quickforge-composer-shell')
+    const shell = findComposerShell()
     if (!shell) {
+      cachedShell = null
       button?.remove()
       button = null
       badge = null
@@ -230,9 +257,12 @@ export function createScrollToBottomButton({
   }
 
   const cleanup = () => {
+    cancelPendingJump?.()
+    cancelPendingJump = null
     stopObserving()
     scrollContainer?.removeEventListener('scroll', handleScroll)
     scrollContainer = null
+    cachedShell = null
     measuredDistance = null
     button?.remove()
     button = null

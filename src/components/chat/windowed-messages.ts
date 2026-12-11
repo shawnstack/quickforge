@@ -188,6 +188,8 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
 
   let allMessages: AgentMessage[] = []
   let turnStarts: number[] = []
+  let initialized = false
+  let lastFollowTail = true
   let activeWindowTurns = windowTurns
   let startOrdinal = 0
   let endOrdinal = 0
@@ -319,6 +321,11 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
 
   return {
     setFullMessages(messages, followTail = true) {
+      if (initialized && allMessages === messages && lastFollowTail === followTail) {
+        return windowMessages
+      }
+      initialized = true
+      lastFollowTail = followTail
       const wasAtEnd = endOrdinal >= turnStarts.length
       allMessages = messages
       turnStarts = collectTurnStarts(messages)
@@ -442,6 +449,7 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
 
     resetToTail() {
       pinned = false
+      initialized = false
     },
 
     isAssignedWindow(messages) {

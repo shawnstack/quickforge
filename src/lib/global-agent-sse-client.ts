@@ -108,9 +108,8 @@ class GlobalAgentSseClient {
       'resync',
     ]
 
-    // [sse-rx] 帧接收流水（thinking→final-reply 丢失取证）：与服务端 [sse-frame]
-    // 日志逐帧对照，定位「服务端已发 / 前端未收」的传输断点。只记关键帧。
     const logSseRx = (data: Record<string, unknown>, eventType?: string) => {
+      if ((globalThis as { __QUICKFORGE_DEBUG_SSE__?: boolean }).__QUICKFORGE_DEBUG_SSE__ !== true) return
       const type = (eventType ?? data.type) as string | undefined
       if (type !== 'message_end' && type !== 'turn_end' && type !== 'agent_end' && type !== 'messages_replaced' && type !== 'state' && type !== 'tool_execution_end') return
       const sid = String(data.sessionId ?? '').slice(0, 8)
@@ -137,13 +136,20 @@ class GlobalAgentSseClient {
         logSseRx(data, eventType)
         const sessionId = data.sessionId as string | undefined
         if (eventType === 'resync' || (!sessionId && data.type === 'resync')) {
-          for (const id of [...this.handlersBySession.keys()]) this.emit(id, { type: 'resync', ...data })
+          if (data.type !== 'resync') data.type = 'resync'
+          for (const id of [...this.handlersBySession.keys()]) this.emit(id, data)
           return
         }
         if (!sessionId && eventType !== 'scheduled_task_notification') return
-        const event = eventType ? { type: eventType, ...data } : data
-        if (sessionId) this.emit(sessionId, event)
-        else this.emitGlobal(event)
+        if (eventType && data.type === undefined) data.type = eventType
+        else if (eventType && data.type !== eventType) {
+          const merged = { type: eventType, ...data }
+          if (sessionId) this.emit(sessionId, merged)
+          else this.emitGlobal(merged)
+          return
+        }
+        if (sessionId) this.emit(sessionId, data)
+        else this.emitGlobal(data)
       } catch {
         // ignore
       }

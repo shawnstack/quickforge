@@ -190,7 +190,7 @@ const ComposerTextarea = memo(function ComposerTextarea({
   </>)
 })
 
-export function MessageEditor({
+export const MessageEditor = memo(function MessageEditor({
   store,
   isStreaming = false,
   isWaiting = false,
@@ -283,7 +283,7 @@ export function MessageEditor({
     [store, loadAttachmentFile, maxFiles, maxFileSize, onFilesChange],
   )
 
-  const handlePaste = async (event: ClipboardEvent<HTMLTextAreaElement>, insertPaths: (paths: string[]) => void) => {
+  const handlePaste = useCallback(async (event: ClipboardEvent<HTMLTextAreaElement>, insertPaths: (paths: string[]) => void) => {
     if (composerReadOnly) return
     const items = event.clipboardData?.items
     if (!items) return
@@ -314,7 +314,7 @@ export function MessageEditor({
       event.preventDefault()
       await addFiles(images)
     }
-  }
+  }, [addFiles, allowWebPathPaste, composerControlsDisabled, composerReadOnly])
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
@@ -431,4 +431,4 @@ export function MessageEditor({
       </div>
     </div>
   )
-}
+})

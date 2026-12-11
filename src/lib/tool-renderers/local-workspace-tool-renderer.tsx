@@ -70,22 +70,13 @@ export class LocalWorkspaceToolRenderer {
     const summary = summaryText
       ? <span className="quickforge-command-summary" title={summaryTitle}>{rawSummary}</span>
       : rawSummary
-    const detailed = toolDisplayDetailed()
-    const input = detailed ? stringifyValue(params) : ''
-    const output = toolOutputText(this.toolName, params, result, isStreaming)
     const diff = getDiffDetails(result?.details)
-    const isNewFile = isRecord(result?.details) && result?.details?.created === true
-    const details = detailed ? stringifyValue(diff ? detailsWithoutDiffText(result?.details) : result?.details) : ''
-    const variant = result?.isError ? 'error' as const : 'default' as const
 
     return {
       isCustom: true,
       content: (
         <ToolDetailsProvider initiallyOpen={false} stateKey={options?.toolCallId}>
           <div className="quickforge-local-tool-shell">
-            {/* 标题行与展开面板分层：details 只包 summary，展开区作为兄弟节点铺满整行。
-                标题行才能按内容收缩，让运行中的终止按钮始终紧跟摘要末尾（包括展开看日志时）。
-                开合状态由外层 Provider 持有，details 与兄弟面板读同一份：面板收起时不生成。 */}
             <div className="quickforge-tool-header">
               <ToolDetailsBound
                 className="group/tool quickforge-local-tool"
@@ -108,12 +99,22 @@ export class LocalWorkspaceToolRenderer {
               </span>
             </div>
             <ToolPanel>
-              <div className="quickforge-tool-panel mt-3 min-w-0 max-w-full space-y-3">
-                {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
-                {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{this.toolName === 'run_command' ? renderConsoleBlock(output, variant, runCommandLogContext(params, result)) : renderCodeBlock(output, 'text')}</div> : null}
-                {typeof diff?.text === 'string' ? renderDiff(diff, isNewFile) : null}
-                {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}
-              </div>
+              {() => {
+                const detailed = toolDisplayDetailed()
+                const input = detailed ? stringifyValue(params) : ''
+                const output = toolOutputText(this.toolName, params, result, isStreaming)
+                const isNewFile = isRecord(result?.details) && result?.details?.created === true
+                const details = detailed ? stringifyValue(diff ? detailsWithoutDiffText(result?.details) : result?.details) : ''
+                const variant = result?.isError ? 'error' as const : 'default' as const
+                return (
+                  <div className="quickforge-tool-panel mt-3 min-w-0 max-w-full space-y-3">
+                    {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
+                    {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{this.toolName === 'run_command' ? renderConsoleBlock(output, variant, runCommandLogContext(params, result)) : renderCodeBlock(output, 'text')}</div> : null}
+                    {typeof diff?.text === 'string' ? renderDiff(diff, isNewFile) : null}
+                    {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}
+                  </div>
+                )
+              }}
             </ToolPanel>
           </div>
         </ToolDetailsProvider>

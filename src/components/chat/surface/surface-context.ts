@@ -14,6 +14,13 @@ export function useAssistantStreaming(): boolean {
   return useContext(AssistantStreamingContext)
 }
 
+export const InAssistantMessageContext = createContext<boolean | null>(null)
+
+/** Read whether the component renders inside an assistant message container. */
+export function useInAssistantMessage(): boolean | null {
+  return useContext(InAssistantMessageContext)
+}
+
 export type OpenLocalFilePath = (path: string) => void
 
 export const LocalFilePathHandlerContext = createContext<OpenLocalFilePath | null>(null)

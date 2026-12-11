@@ -38,7 +38,10 @@ describe('model refresh through chatPanelRevision', () => {
     expect(hostSource).toContain('chatPanelRevision={revision}')
     expect(chatSurfaceSource).toContain('if (!agent || chatPanelRevision === undefined) return')
     expect(chatSurfaceSource).toContain('}, [chatPanelRevision, agent, syncSnapshot])')
-    expect(chatSurfaceSource).toContain('if (isSnapshotRefreshEvent(event.type)) syncSnapshot()')
+    expect(chatSurfaceSource).toContain('if (!isSnapshotRefreshEvent(event.type)) return')
+    expect(chatSurfaceSource).toContain('if (isStreamingDeltaEvent(event.type)) {')
+    expect(chatSurfaceSource).toContain('scheduleStreamSync()')
+    expect(chatSurfaceSource).toContain('flushStreamSync()')
   })
 })
 
@@ -133,7 +136,7 @@ describe('reading anchor across background history hydration', () => {
 
   it('measures the anchor delta against the viewport offset captured before the prepend', () => {
     const anchorSource = readFileSync(new URL('../../src/components/chat/scroll-anchor.ts', import.meta.url), 'utf8')
-    expect(anchorSource).toContain('offsetFromTop: anchor.getBoundingClientRect().top - containerTop')
+    expect(anchorSource).toContain('offsetFromTop: matchedTop - containerTop')
     expect(anchorSource).toContain('const delta = (retained.getBoundingClientRect().top - containerTop) - anchor.offsetFromTop')
     const scrollOwnerSource = readFileSync(new URL('../../src/components/chat/scroll-owner.ts', import.meta.url), 'utf8')
     expect(scrollOwnerSource).toContain('anchoredScrollTop(container, anchor, { requireMessageIndex: true })')
@@ -146,7 +149,7 @@ describe('reading anchor across background history hydration', () => {
   it('identifies the anchor by absolute message index, falling back to ordinal', () => {
     const anchorSource = readFileSync(new URL('../../src/components/chat/scroll-anchor.ts', import.meta.url), 'utf8')
     expect(anchorSource).toContain('messageIndex: anchor.dataset.messageIndex')
-    expect(anchorSource).toContain('ordinal: rows.indexOf(anchor)')
+    expect(anchorSource).toContain('ordinal: matchedIndex')
     expect(anchorSource).toContain('if (byIndex) return byIndex')
   })
 

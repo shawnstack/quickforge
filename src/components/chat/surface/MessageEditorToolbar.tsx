@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { thinkingLevelLabel, toThinkingLevel } from '@/lib/thinking-levels'
 import type { Api, Attachment, Model, ThinkingLevel } from './ChatTypes'
 import { AttachmentTile } from './AttachmentTile'
-import { useComposerAttachments, useComposerText, type ComposerStore } from './composer-store'
+import { useComposerAttachments, useComposerHasText, type ComposerStore } from './composer-store'
 
 /** 附件预览行叶子组件，仅订阅附件切片以避免输入时重渲染。 */
 export const ComposerAttachmentRow = memo(function ComposerAttachmentRow({
@@ -52,9 +52,9 @@ export const ComposerActionButton = memo(function ComposerActionButton({
   onAbort?: () => void
   onBeforeAbort?: () => void
 }) {
-  const value = useComposerText(store)
+  const hasText = useComposerHasText(store)
   const hasAttachments = useComposerAttachments(store).length > 0
-  const canSend = !!value.trim() || hasAttachments
+  const canSend = hasText || hasAttachments
 
   const handleSend = useCallback(() => {
     onSend?.(store.getText(), store.getAttachments())

@@ -10,7 +10,9 @@ export function handleToolExecutionStart(core: ServerAgentCore, event: Record<st
   const toolEvent = event as ToolExecutionEvent
   if (toolEvent.toolCallId) {
     core.state.messages = upsertToolResult(core.state.messages, toolStartEventWithPartialResult(toolEvent, core.sessionId), true)
-    core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, toolEvent.toolCallId])
+    if (!core.state.pendingToolCalls.has(toolEvent.toolCallId)) {
+      core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, toolEvent.toolCallId])
+    }
     const settledApproval = core.state.pendingToolApproval
     if (settledApproval && settledApproval.toolCallId === toolEvent.toolCallId) {
       core.state.pendingToolApproval = null
@@ -25,7 +27,7 @@ export function handleToolExecutionStart(core: ServerAgentCore, event: Record<st
 export function handleToolExecutionUpdate(core: ServerAgentCore, event: Record<string, unknown>): boolean {
   const toolEvent = event as ToolExecutionEvent
   core.state.messages = upsertToolResult(core.state.messages, toolEvent, true)
-  if (toolEvent.toolCallId) {
+  if (toolEvent.toolCallId && !core.state.pendingToolCalls.has(toolEvent.toolCallId)) {
     core.state.pendingToolCalls = new Set([...core.state.pendingToolCalls, toolEvent.toolCallId])
   }
   core.stateVersion++

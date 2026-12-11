@@ -1,4 +1,4 @@
-import type { MutableRefObject, RefObject } from 'react'
+import { memo, useCallback, useMemo, type MutableRefObject, type RefObject } from 'react'
 import type { AgentAccessMode } from '@/lib/types'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { MessageEditor } from './MessageEditor'
@@ -75,8 +75,22 @@ export function ChatComposerPlusSlot({
 
 type ChatComposerEditorProps = {
   agent: Agent
-  snapshot: AgentSurfaceSnapshot
-  surfaceProps: WindowedChatSurfaceProps
+  isStreaming: boolean
+  currentModel: AgentSurfaceSnapshot['model']
+  thinkingLevel: AgentSurfaceSnapshot['thinkingLevel']
+  isReplyWaiting: boolean
+  sessionId?: string
+  enableAttachments: boolean
+  enableModelSelector: boolean
+  composerControlsDisabled: boolean
+  leaseObserver: boolean
+  showPlanModeControl: boolean
+  planMode: boolean
+  showAgentAccessControl: boolean
+  agentAccessMode: AgentAccessMode
+  onBeforeAbort?: () => void
+  onModelSelect?: () => void
+  onTogglePlanMode?: () => void
   composerStore: ComposerStore
   editorBridgeRef: MutableRefObject<SurfaceEditorBridgeElement | null>
   activePlusMenu: PlusMenuController | null
@@ -88,10 +102,24 @@ type ChatComposerEditorProps = {
 }
 
 /** Renders the message editor along with its left-side plugin, plan, and access triggers. */
-export function ChatComposerEditor({
+export const ChatComposerEditor = memo(function ChatComposerEditor({
   agent,
-  snapshot,
-  surfaceProps,
+  isStreaming,
+  currentModel,
+  thinkingLevel,
+  isReplyWaiting,
+  sessionId,
+  enableAttachments,
+  enableModelSelector,
+  composerControlsDisabled,
+  leaseObserver,
+  showPlanModeControl,
+  planMode,
+  showAgentAccessControl,
+  agentAccessMode,
+  onBeforeAbort,
+  onModelSelect,
+  onTogglePlanMode,
   composerStore,
   editorBridgeRef,
   activePlusMenu,
@@ -101,65 +129,93 @@ export function ChatComposerEditor({
   onSendMessage,
   pickAttachment,
 }: ChatComposerEditorProps) {
-  const enableAttachments = surfaceProps.enableAttachments ?? true
-  const enableModelSelector = surfaceProps.enableModelSelector ?? true
-  const composerControlsDisabled = surfaceProps.composerControlsDisabled ?? false
-  const leaseObserver = surfaceProps.leaseObserver ?? false
-  const showPlanModeControl = surfaceProps.showPlanModeControl ?? false
-  const planMode = surfaceProps.planMode ?? false
-  const showAgentAccessControl = surfaceProps.showAgentAccessControl ?? false
-  const agentAccessMode: AgentAccessMode = surfaceProps.agentAccessMode ?? 'default'
+  const handleInput = useCallback((value: string) => {
+    editorBridgeRef.current?.onInput?.(value)
+  }, [editorBridgeRef])
+
+  const handleSend = useCallback((input: string, attachments?: Attachment[]) => {
+    const bridge = editorBridgeRef.current
+    if (typeof bridge?.onSend === 'function') {
+      bridge.onSend(input, attachments ?? [])
+      return
+    }
+    void onSendMessage(input, attachments)
+  }, [editorBridgeRef, onSendMessage])
+
+  const handleAbort = useCallback(() => {
+    agent.abort()
+  }, [agent])
+
+  const handleFilesChange = useCallback((files: Attachment[]) => {
+    editorBridgeRef.current?.onFilesChange?.(files)
+  }, [editorBridgeRef])
+
+  const handleTogglePlanMode = useCallback(() => {
+    onTogglePlanMode?.()
+  }, [onTogglePlanMode])
+
+  const pluginSlotProps = useMemo(
+    () => ({ sessionId, isStreaming }),
+    [sessionId, isStreaming],
+  )
+
+  const leadingControls = useMemo(() => (
+    <>
+      {activePlusMenu ? <ComposerPlusTrigger controller={activePlusMenu} disabled={composerControlsDisabled} /> : null}
+      <PluginSlot
+        slot="composer.actions"
+        props={pluginSlotProps}
+      />
+      {showPlanModeControl && planMode ? (
+        <PlanModeTrigger planMode={planMode} onToggle={handleTogglePlanMode} />
+      ) : null}
+      {showAgentAccessControl ? (
+        <AgentAccessTrigger
+          ref={accessTriggerRef}
+          mode={agentAccessMode}
+          expanded={accessMenuOpen}
+          disabled={composerControlsDisabled}
+          onToggle={onToggleAccessMenu}
+        />
+      ) : null}
+    </>
+  ), [
+    accessMenuOpen,
+    accessTriggerRef,
+    activePlusMenu,
+    agentAccessMode,
+    composerControlsDisabled,
+    handleTogglePlanMode,
+    onToggleAccessMenu,
+    planMode,
+    pluginSlotProps,
+    showAgentAccessControl,
+    showPlanModeControl,
+  ])
 
   return (
     <MessageEditor
       store={composerStore}
-      isStreaming={snapshot.isStreaming}
-      isWaiting={surfaceProps.isReplyWaiting ?? false}
-      currentModel={snapshot.model}
-      thinkingLevel={snapshot.thinkingLevel}
+      isStreaming={isStreaming}
+      isWaiting={isReplyWaiting}
+      currentModel={currentModel}
+      thinkingLevel={thinkingLevel}
       allowWebPathPaste={enableAttachments && !composerControlsDisabled && !('shareId' in agent)}
       showAttachmentButton={enableAttachments && !activePlusMenu}
       showModelSelector={enableModelSelector}
-      onInput={(value) => editorBridgeRef.current?.onInput?.(value)}
-      onSend={(input, attachments) => {
-        const bridge = editorBridgeRef.current
-        if (typeof bridge?.onSend === 'function') {
-          bridge.onSend(input, attachments)
-          return
-        }
-        void onSendMessage(input, attachments)
-      }}
-      onAbort={() => agent.abort()}
-      onBeforeAbort={surfaceProps.onBeforeAbort}
-      onModelSelect={surfaceProps.onModelSelect}
-      onFilesChange={(files) => editorBridgeRef.current?.onFilesChange?.(files)}
+      onInput={handleInput}
+      onSend={handleSend}
+      onAbort={handleAbort}
+      onBeforeAbort={onBeforeAbort}
+      onModelSelect={onModelSelect}
+      onFilesChange={handleFilesChange}
       pickAttachment={pickAttachment}
       composerControlsDisabled={composerControlsDisabled || leaseObserver}
       composerReadOnly={leaseObserver}
-      leadingControls={(
-        <>
-          {activePlusMenu ? <ComposerPlusTrigger controller={activePlusMenu} disabled={composerControlsDisabled} /> : null}
-          <PluginSlot
-            slot="composer.actions"
-            props={{ sessionId: surfaceProps.sessionId, isStreaming: snapshot.isStreaming }}
-          />
-          {showPlanModeControl && planMode ? (
-            <PlanModeTrigger planMode={planMode} onToggle={() => surfaceProps.onTogglePlanMode?.()} />
-          ) : null}
-          {showAgentAccessControl ? (
-            <AgentAccessTrigger
-              ref={accessTriggerRef}
-              mode={agentAccessMode}
-              expanded={accessMenuOpen}
-              disabled={composerControlsDisabled}
-              onToggle={onToggleAccessMenu}
-            />
-          ) : null}
-        </>
-      )}
+      leadingControls={leadingControls}
     />
   )
-}
+})
 
 type ChatAgentAccessPortalProps = {
   showAgentAccessControl: boolean

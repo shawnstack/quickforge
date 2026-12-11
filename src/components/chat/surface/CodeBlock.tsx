@@ -6,7 +6,7 @@ import { HIGHLIGHT_TOKEN_CLASSES, highlightCode } from '@/lib/code-highlight'
 import { copyTextToClipboard } from '@/lib/message-utils'
 import { createMermaidSvgDataUrl, isMermaidLanguage, renderMermaidSvg } from '@/lib/mermaid-renderer'
 import { cn } from '@/lib/utils'
-import { useAssistantStreaming, useCommandActionsEnabled } from './surface-context'
+import { useAssistantStreaming, useCommandActionsEnabled, useInAssistantMessage } from './surface-context'
 
 const SHELL_CODE_LANGUAGES = new Set([
   'bash', 'sh', 'shell', 'zsh', 'fish', 'cmd', 'bat', 'batch', 'powershell', 'ps1', 'terminal', 'console',
@@ -238,15 +238,19 @@ export const CodeBlock = memo(function CodeBlock({ language, source, isAssistant
   const [lightbox, setLightbox] = useState<{ src: string; label: string } | null>(null)
   const lightboxRef = useRef<HTMLDivElement | null>(null)
 
+  const contextAssistant = useInAssistantMessage()
+  const knownAssistant = isAssistant ?? contextAssistant
+
   useEffect(() => {
+    if (knownAssistant !== null) return
     const element = rootRef.current
     if (!element) return
     setDetected({
       assistant: Boolean(element.closest('.qf-assistant-message')),
     })
-  }, [])
+  }, [knownAssistant])
 
-  const assistant = isAssistant ?? detected?.assistant ?? false
+  const assistant = knownAssistant ?? detected?.assistant ?? false
   const contextStreaming = useAssistantStreaming()
   const streaming = isStreaming ?? contextStreaming
   const contextCommandActions = useCommandActionsEnabled()

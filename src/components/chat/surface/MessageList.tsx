@@ -57,6 +57,14 @@ export function MessageList({ messages, messageIndexOffset = 0, tools, pendingTo
     })
   }, [messages, messageIndexOffset])
   const toolResultsById = useMemo(() => collectToolResultsById(messages), [messages])
+  const toolsByName = useMemo(() => {
+    if (!tools || tools.length === 0) return undefined
+    const map = new Map<string, AgentTool>()
+    for (let i = 0; i < tools.length; i += 1) {
+      map.set(tools[i].name, tools[i])
+    }
+    return map
+  }, [tools])
 
   const items = useMemo(() => messages.map((message, index) => ({ message, index })).filter((item): item is { message: RenderableMessage; index: number } => {
     const { message } = item
@@ -99,13 +107,14 @@ export function MessageList({ messages, messageIndexOffset = 0, tools, pendingTo
         key={key}
         message={message}
         tools={tools}
+        toolsByName={toolsByName}
         isStreaming={false}
         pendingToolCalls={pendingToolCalls}
         toolResultsById={toolResultsById}
         onCostClick={onCostClick}
       />
     )
-  }), [items, renderKeys, lastCompactionRow, tools, pendingToolCalls, toolResultsById, onCostClick])
+  }), [items, renderKeys, lastCompactionRow, tools, toolsByName, pendingToolCalls, toolResultsById, onCostClick])
   const rows = streamingAssistant
     ? [
       ...committedRows,
@@ -113,6 +122,7 @@ export function MessageList({ messages, messageIndexOffset = 0, tools, pendingTo
         key={streamingRowKey}
         message={streamingAssistant}
         tools={tools}
+        toolsByName={toolsByName}
         isStreaming
         pendingToolCalls={pendingToolCalls}
         toolResultsById={toolResultsById}

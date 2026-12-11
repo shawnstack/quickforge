@@ -4,7 +4,6 @@ export type StreamingMarkdownChunks = {
 }
 
 const MIN_CHUNK_CHARS = 240
-const MAX_CANDIDATES = 12
 
 type FenceRange = { start: number; end: number }
 
@@ -42,13 +41,6 @@ function scanFences(content: string): FenceRange[] {
   }
   if (openAt >= 0) ranges.push({ start: openAt, end: content.length })
   return ranges
-}
-
-function insideFence(ranges: FenceRange[], position: number): boolean {
-  for (const range of ranges) {
-    if (position >= range.start && position < range.end) return true
-  }
-  return false
 }
 
 /** 会跨空行延续（或依赖相邻行）的块级形态。 */
@@ -110,79 +102,130 @@ function isSafeBoundary(content: string, boundary: number): boolean {
   return true
 }
 
-/**
- * 把流式内容切成「稳定块 + 活动尾块」。
- *
- * 返回 null 表示「不要切分」（内容太短、找不到安全边界、或全部在未闭合围栏里），
- * 调用方退回整段解析——那是改动前的行为。
- */
-export function splitStableMarkdown(content: string): StreamingMarkdownChunks | null {
-  if (content.length < MIN_CHUNK_CHARS * 2) return null
-  const fences = scanFences(content)
-  const boundaries: number[] = []
-  let searchFrom = content.length
-  for (let attempt = 0; attempt < MAX_CANDIDATES; attempt += 1) {
-    const position = content.lastIndexOf('\n\n', searchFrom - 1)
-    if (position < 0) break
-    searchFrom = position
-    if (insideFence(fences, position)) continue
-    if (position + 2 < MIN_CHUNK_CHARS) break
-    if (isSafeBoundary(content, position)) {
-      boundaries.push(position + 2)
-    }
-  }
-  if (boundaries.length === 0) return null
-
-  const cuts = [...boundaries].sort((left, right) => left - right)
-  const blocks: string[] = []
-  let cursor = 0
-  for (const cut of cuts) {
-    if (cut <= cursor) continue
-    blocks.push(content.slice(cursor, cut))
-    cursor = cut
-  }
-  const tail = content.slice(cursor)
-  if (blocks.length === 0 || !tail.trim()) return null
-  if (!isSelfContained(content.slice(0, cursor), fences)) return null
-  return { blocks, tail }
-}
-
-const HTML_BLOCK_LINE = /^ {0,3}</gm
-const DISPLAY_MATH_OPEN = /\\\[/g
-const DISPLAY_MATH_CLOSE = /\\\]/g
-const INLINE_MATH_OPEN = /\\\(/g
-const INLINE_MATH_CLOSE = /\\\)/g
-
-/**
- * 只统计围栏外的匹配。
- *
- * 代码块内容是字面量：里面的 `\[`/`<div>` 既不会参与数学排版，也不是 HTML
- * 块起始行。旧实现扫整段前缀，导致「回答里有一个 JSX/HTML 代码块」时每个流式
- * 帧都退回整段解析——恰是编码场景最常见的输出形态。
- */
-function countOutsideFences(text: string, fences: FenceRange[], pattern: RegExp): number {
-  pattern.lastIndex = 0
-  let count = 0
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(text))) {
-    if (!insideFence(fences, match.index)) count += 1
-  }
-  return count
-}
-
-function hasHtmlBlockOutsideFences(text: string, fences: FenceRange[]): boolean {
-  HTML_BLOCK_LINE.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = HTML_BLOCK_LINE.exec(text))) {
-    if (!insideFence(fences, match.index)) return true
+function hasNonWhitespaceAfter(content: string, from: number): boolean {
+  for (let index = from; index < content.length; index += 1) {
+    const code = content.charCodeAt(index)
+    if (code !== 32 && code !== 9 && code !== 10 && code !== 13) return true
   }
   return false
 }
 
-/** 前缀是否自包含（围栏外）：数学定界符成对、没有 HTML 块起始行。 */
-function isSelfContained(stable: string, fences: FenceRange[]): boolean {
-  if (hasHtmlBlockOutsideFences(stable, fences)) return false
-  if (countOutsideFences(stable, fences, DISPLAY_MATH_OPEN) !== countOutsideFences(stable, fences, DISPLAY_MATH_CLOSE)) return false
-  if (countOutsideFences(stable, fences, INLINE_MATH_OPEN) !== countOutsideFences(stable, fences, INLINE_MATH_CLOSE)) return false
-  return true
+function advanceFenceCursor(fences: FenceRange[], cursor: number, position: number): number {
+  let next = cursor
+  while (next < fences.length && fences[next].end <= position) next += 1
+  return next
+}
+
+function isPositionInsideFence(fences: FenceRange[], cursor: number, position: number): boolean {
+  if (cursor >= fences.length) return false
+  const range = fences[cursor]
+  return position >= range.start && position < range.end
+}
+
+/** 扫描 `[from, to)` 区间内围栏外的 HTML 起始行与数学定界符净深度增量。 */
+function scanRangeBalance(
+  content: string,
+  from: number,
+  to: number,
+  fences: FenceRange[],
+  initialFenceCursor: number,
+): { hasHtmlBlock: boolean; displayDelta: number; inlineDelta: number; fenceCursor: number } {
+  let fenceCursor = initialFenceCursor
+  let displayDelta = 0
+  let inlineDelta = 0
+  let lineStart = from === 0 || content.charCodeAt(from - 1) === 10
+
+  for (let i = from; i < to; i += 1) {
+    fenceCursor = advanceFenceCursor(fences, fenceCursor, i)
+    if (isPositionInsideFence(fences, fenceCursor, i)) {
+      const fenceEnd = fences[fenceCursor].end
+      const jump = fenceEnd < to ? fenceEnd : to
+      lineStart = jump > 0 && content.charCodeAt(jump - 1) === 10
+      i = jump - 1
+      continue
+    }
+    const ch = content.charCodeAt(i)
+    if (lineStart) {
+      if (ch === 32) {
+        let spaces = 1
+        while (spaces < 3 && i + spaces < to && content.charCodeAt(i + spaces) === 32) spaces += 1
+        if (i + spaces < to && content.charCodeAt(i + spaces) === 60) {
+          return { hasHtmlBlock: true, displayDelta, inlineDelta, fenceCursor }
+        }
+      } else if (ch === 60) {
+        return { hasHtmlBlock: true, displayDelta, inlineDelta, fenceCursor }
+      }
+      lineStart = false
+    }
+    if (ch === 10) {
+      lineStart = true
+      continue
+    }
+    if (ch === 92 && i + 1 < to) {
+      const next = content.charCodeAt(i + 1)
+      if (next === 91) {
+        displayDelta += 1
+        i += 1
+      } else if (next === 93) {
+        displayDelta -= 1
+        i += 1
+      } else if (next === 40) {
+        inlineDelta += 1
+        i += 1
+      } else if (next === 41) {
+        inlineDelta -= 1
+        i += 1
+      }
+    }
+  }
+
+  return { hasHtmlBlock: false, displayDelta, inlineDelta, fenceCursor }
+}
+
+/**
+ * 把流式内容切成「稳定块 + 活动尾块」。
+ *
+ * 正向单调定界：已冻结块的内容与下标随流式追加保持不变，长回复超过十余段后
+ * 不会像反向截断那样合并首块或导致 React key 整体移位。
+ */
+export function splitStableMarkdown(content: string): StreamingMarkdownChunks | null {
+  if (content.length < MIN_CHUNK_CHARS * 2) return null
+  const fences = scanFences(content)
+  const blocks: string[] = []
+  let blockStart = 0
+  let scannedTo = 0
+  let balanceFenceCursor = 0
+  let boundaryFenceCursor = 0
+  let displayDepth = 0
+  let inlineDepth = 0
+  let searchFrom = 0
+
+  while (searchFrom < content.length) {
+    const position = content.indexOf('\n\n', searchFrom)
+    if (position < 0) break
+    const cut = position + 2
+    searchFrom = cut
+
+    boundaryFenceCursor = advanceFenceCursor(fences, boundaryFenceCursor, position)
+    if (isPositionInsideFence(fences, boundaryFenceCursor, position)) continue
+    if (cut < MIN_CHUNK_CHARS) continue
+    if (!hasNonWhitespaceAfter(content, cut)) break
+    if (!isSafeBoundary(content, position)) continue
+
+    const range = scanRangeBalance(content, scannedTo, cut, fences, balanceFenceCursor)
+    balanceFenceCursor = range.fenceCursor
+    scannedTo = cut
+    if (range.hasHtmlBlock) break
+    displayDepth += range.displayDelta
+    inlineDepth += range.inlineDelta
+    if (displayDepth !== 0 || inlineDepth !== 0) continue
+
+    blocks.push(content.slice(blockStart, cut))
+    blockStart = cut
+  }
+
+  if (blocks.length === 0) return null
+  const tail = content.slice(blockStart)
+  if (!tail.trim()) return null
+  return { blocks, tail }
 }

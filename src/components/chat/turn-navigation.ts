@@ -200,12 +200,19 @@ export function createTurnNavigation({
     if (anchors.length === 0) return
 
     const threshold = container.getBoundingClientRect().top + Math.min(120, container.clientHeight * 0.2)
-    let activeOrdinal = anchors[0].ordinal
-    for (const anchor of anchors) {
-      if (anchor.element.getBoundingClientRect().top <= threshold) activeOrdinal = anchor.ordinal
-      else break
+    let low = 0
+    let high = anchors.length - 1
+    let matched = 0
+    while (low <= high) {
+      const mid = (low + high) >>> 1
+      if (anchors[mid].element.getBoundingClientRect().top <= threshold) {
+        matched = mid
+        low = mid + 1
+      } else {
+        high = mid - 1
+      }
     }
-    setActiveOrdinal(activeOrdinal)
+    setActiveOrdinal(anchors[matched].ordinal)
   }
 
   // Scroll events fire several times per frame during smooth scrolling; coalesce

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { memo, useEffect, useId, useRef, useState } from 'react'
 import { t } from '@/lib/i18n'
 import { todoStatusLabel } from '@/lib/todo-status'
 import { TodoStatusIcon } from '@/lib/todo-status-icon'
@@ -24,7 +24,7 @@ function hoverUnavailable(): boolean {
   return window.matchMedia('(hover: none)').matches
 }
 
-export function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
+export const TodoWriteSummary = memo(function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
   const latest = snapshot
   const todos = latest?.snapshot.todos ?? []
   const counts = todoWriteCounts(todos)
@@ -215,4 +215,4 @@ export function TodoWriteSummary({ snapshot, idle }: TodoWriteSummaryProps) {
       </div>
     </section>
   )
-}
+})

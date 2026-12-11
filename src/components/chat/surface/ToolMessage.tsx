@@ -145,6 +145,30 @@ function ToolStatusIcon({ state }: { state: ToolCardState }) {
   )
 }
 
+function isEmptyToolParams(params: unknown): boolean {
+  if (params === null || params === undefined) return true
+  if (typeof params === 'string') {
+    const trimmed = params.trim()
+    return !trimmed || trimmed === '{}' || trimmed === 'null'
+  }
+  if (typeof params === 'object' && !Array.isArray(params)) {
+    return Object.keys(params as Record<string, unknown>).length === 0
+  }
+  return false
+}
+
+const mcpToolRendererCache = new Map<string, McpToolRenderer>()
+
+function getCachedMcpToolRenderer(toolName: string): McpToolRenderer | undefined {
+  if (!parseMcpToolName(toolName)) return undefined
+  let cached = mcpToolRendererCache.get(toolName)
+  if (!cached) {
+    cached = new McpToolRenderer(toolName)
+    mcpToolRendererCache.set(toolName, cached)
+  }
+  return cached
+}
+
 function DefaultToolCardBody({
   toolName,
   params,
@@ -159,14 +183,10 @@ function DefaultToolCardBody({
   stateKey: string
 }) {
   const state: ToolCardState = result ? (result.isError ? 'error' : 'complete') : isStreaming ? 'inprogress' : 'complete'
-  const paramsJson = params ? prettyValue(params).text : ''
-  const headerText = result ? t('toolCallLabel') : params && (!paramsJson || paramsJson === '{}' || paramsJson === 'null') && isStreaming ? t('toolCallPreparing') : t('toolCallLabel')
+  const headerText = result ? t('toolCallLabel') : params && isEmptyToolParams(params) && isStreaming ? t('toolCallPreparing') : t('toolCallLabel')
 
   return (
     <div className="space-y-2">
-      {/* 一行工具名摘要即折叠头；params/output 细节固定默认收起（不读设置，
-          手动开合记忆 toolDetailsOpenMemory 优先），与各工具卡的 ToolDetails 形态一致。
-          摘要走 summary 属性（始终渲染），正文作为子节点（收起时不生成）。 */}
       <ToolDetails
         className="group/tool quickforge-default-tool"
         initiallyOpen={false}
@@ -182,35 +202,34 @@ function DefaultToolCardBody({
           </summary>
         }
       >
-        <div className="mt-3 space-y-2">
-          {paramsJson ? (
-            <div>
-              <div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>
-              <pre className="overflow-auto rounded-md border border-border bg-muted/30 p-2 text-xs text-foreground">
-                <code>{paramsJson}</code>
-              </pre>
+        {() => {
+          const paramsJson = params ? prettyValue(params).text : ''
+          return (
+            <div className="mt-3 space-y-2">
+              {paramsJson ? (
+                <div>
+                  <div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>
+                  <pre className="overflow-auto rounded-md border border-border bg-muted/30 p-2 text-xs text-foreground">
+                    <code>{paramsJson}</code>
+                  </pre>
+                </div>
+              ) : null}
+              {result ? (
+                <div>
+                  <div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>
+                  <pre className="max-h-96 overflow-auto rounded-md border border-border bg-muted/30 p-2 text-xs text-foreground">
+                    <code>{resultTextOutput(result).text}</code>
+                  </pre>
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          {result ? (
-            <div>
-              <div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>
-              <pre className="max-h-96 overflow-auto rounded-md border border-border bg-muted/30 p-2 text-xs text-foreground">
-                <code>{resultTextOutput(result).text}</code>
-              </pre>
-            </div>
-          ) : null}
-        </div>
+          )
+        }}
       </ToolDetails>
     </div>
   )
 }
 
-// Memoized (R1 F1b, matching AssistantMessage/UserMessage): a tool card only
-// changes when its `toolCall`/`tool`/`result` identities change (the agent
-// never mutates published messages in place), so while one message streams
-// every unrelated tool row — including long-running spinners — bails out at
-// this memo instead of re-rendering (which resets nothing visually, but adds
-// render work per streaming frame and amplifies any DOM-adjacent churn).
 export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, pending = false, aborted = false, isStreaming = false }: ToolMessageProps) {
   const toolName = tool?.name || toolCall.name
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -222,7 +241,7 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
     bridge.result = result
     bridge.pending = pending
     bridge.aborted = aborted
-  })
+  }, [tool, toolCall, result, pending, aborted])
 
   const effectiveResult: ToolResultMessage | undefined = aborted
     ? {
@@ -250,8 +269,7 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
     : effectiveResult
   const streaming = !aborted && (isStreaming || pending || backgroundRunning)
 
-  const renderer = getToolRenderer(toolName)
-    ?? (parseMcpToolName(toolName) ? new McpToolRenderer(toolName) : undefined)
+  const renderer = getToolRenderer(toolName) ?? getCachedMcpToolRenderer(toolName)
   const renderResult = renderer?.render(toolCall.arguments, displayResult, streaming, { toolCallId: toolCall.id })
 
   const truncatedNotice = truncated && loadedFullText === null

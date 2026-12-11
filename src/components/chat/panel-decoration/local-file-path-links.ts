@@ -49,24 +49,28 @@ export type LocalFilePathSegment =
  * position from a previous call used to make one node skip its match.
  */
 export function splitLocalFilePaths(text: string): LocalFilePathSegment[] {
-  LOCAL_FILE_PATH_REGEX.lastIndex = 0
-  if (!LOCAL_FILE_PATH_REGEX.test(text)) {
-    LOCAL_FILE_PATH_REGEX.lastIndex = 0
+  if (!text.includes('/') && !text.includes('\\')) {
     return [{ kind: 'text', value: text }]
   }
   LOCAL_FILE_PATH_REGEX.lastIndex = 0
+  let match = LOCAL_FILE_PATH_REGEX.exec(text)
+  if (!match) {
+    LOCAL_FILE_PATH_REGEX.lastIndex = 0
+    return [{ kind: 'text', value: text }]
+  }
 
   const segments: LocalFilePathSegment[] = []
   let lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = LOCAL_FILE_PATH_REGEX.exec(text))) {
+  while (match) {
     const resolved = resolveLocalFilePathCandidate(match[0])
-    if (!resolved) continue
-    const start = match.index
-    if (start > lastIndex) segments.push({ kind: 'text', value: text.slice(lastIndex, start) })
-    segments.push({ kind: 'path', path: resolved.path })
-    if (resolved.suffix) segments.push({ kind: 'text', value: resolved.suffix })
-    lastIndex = start + match[0].length
+    if (resolved) {
+      const start = match.index
+      if (start > lastIndex) segments.push({ kind: 'text', value: text.slice(lastIndex, start) })
+      segments.push({ kind: 'path', path: resolved.path })
+      if (resolved.suffix) segments.push({ kind: 'text', value: resolved.suffix })
+      lastIndex = start + match[0].length
+    }
+    match = LOCAL_FILE_PATH_REGEX.exec(text)
   }
   LOCAL_FILE_PATH_REGEX.lastIndex = 0
   if (segments.length === 0) return [{ kind: 'text', value: text }]

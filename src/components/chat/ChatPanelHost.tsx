@@ -338,6 +338,7 @@ export function ChatPanelHost(rawProps: ChatPanelHostProps) {
       decorateFnRef: runtime.internalRefs.decorateFnRef,
       decorateInFlightRef: runtime.internalRefs.decorateInFlightRef,
       isDisposed: () => disposed,
+      isAgentStreaming: () => agent.state.isStreaming,
       syncProcessStreamingState,
       isScrollFollowing: () => scrollSync.isEnabled,
       scheduleScrollToBottom: () => scrollSync.scheduleScrollToBottom(),

@@ -143,11 +143,14 @@ export function clearPreprocessedMathCache(): void {
 
 type MathHit = { start: number; end: number; latex: string; display: boolean }
 
+const MATH_TOKEN_RE = /QFMTH([IB])[0-9a-f]+/g
+const BLOCK_MATH_RE = /\$\$([^$]+?)\$\$/g
+
 function findTokenHit(value: string, from: number, tokens: MathTokenMap): MathHit | null {
-  const re = /QFMTH([IB])[0-9a-f]+/g
-  re.lastIndex = from
+  if (tokens.size === 0) return null
+  MATH_TOKEN_RE.lastIndex = from
   let match: RegExpExecArray | null
-  while ((match = re.exec(value)) !== null) {
+  while ((match = MATH_TOKEN_RE.exec(value)) !== null) {
     const token = tokens.get(match[0])
     if (token) {
       return { start: match.index, end: match.index + match[0].length, latex: token.latex, display: token.display }
@@ -168,9 +171,8 @@ function findTokenHit(value: string, from: number, tokens: MathTokenMap): MathHi
  * no `$` inside) and the latex is trimmed before it reaches KaTeX.
  */
 function findBlockHit(value: string, from: number): MathHit | null {
-  const re = /\$\$([^$]+?)\$\$/g
-  re.lastIndex = from
-  const match = re.exec(value)
+  BLOCK_MATH_RE.lastIndex = from
+  const match = BLOCK_MATH_RE.exec(value)
   if (!match) return null
   return { start: match.index, end: match.index + match[0].length, latex: match[1].trim(), display: true }
 }
@@ -205,10 +207,14 @@ function findInlineHit(value: string, from: number): MathHit | null {
 }
 
 function nextMathHit(value: string, from: number, tokens: MathTokenMap): MathHit | null {
-  const candidates = [findTokenHit(value, from, tokens), findBlockHit(value, from), findInlineHit(value, from)]
-  let best: MathHit | null = null
-  for (const candidate of candidates) {
-    if (candidate && (!best || candidate.start < best.start)) best = candidate
+  const hasDollar = value.indexOf('$', from) !== -1
+  if (tokens.size === 0 && !hasDollar) return null
+  let best = findTokenHit(value, from, tokens)
+  if (hasDollar) {
+    const block = findBlockHit(value, from)
+    if (block && (!best || block.start < best.start)) best = block
+    const inline = findInlineHit(value, from)
+    if (inline && (!best || inline.start < best.start)) best = inline
   }
   return best
 }

@@ -154,11 +154,22 @@ export function buildRowFlagsKey(input: RowFlagsKeyInput): string {
   ].join('')
 }
 
+const messageObjectIds = new WeakMap<object, number>()
+let nextMessageObjectId = 1
+
+function messageObjectId(message: MessageWithUsage): number {
+  let id = messageObjectIds.get(message)
+  if (id === undefined) {
+    id = nextMessageObjectId++
+    messageObjectIds.set(message, id)
+  }
+  return id
+}
+
 export type RowDecorationKeyInput = {
-  generation: number
   displayIndex: number
   fullIndex: number
-  displayCount: number
+  isTerminalRow: boolean
   showAssistantActions: boolean
   isLastUserRow: boolean
   rowFlagsKey: string
@@ -167,10 +178,10 @@ export type RowDecorationKeyInput = {
 
 export function buildRowDecorationKey(input: RowDecorationKeyInput): string {
   return [
-    input.generation,
+    messageObjectId(input.message),
     input.displayIndex,
     input.fullIndex,
-    input.displayCount,
+    input.isTerminalRow ? 1 : 0,
     input.showAssistantActions ? 1 : 0,
     input.isLastUserRow ? 1 : 0,
     input.rowFlagsKey,
@@ -194,6 +205,7 @@ export function decoratePanelProcessBlocks(
   panel: HTMLElement,
   messageElements: HTMLElement[],
   streaming: boolean,
+  options?: { activeTurnOnly?: boolean },
 ) {
   const processMessageElements = [...messageElements]
   if (streaming) {
@@ -203,7 +215,11 @@ export function decoratePanelProcessBlocks(
       processMessageElements.push(streamingAssistant)
     }
   }
-  decorateProcessBlocks(panel, processMessageElements, streaming)
+  if (options?.activeTurnOnly) {
+    decorateProcessBlocks(panel, processMessageElements, streaming, options)
+  } else {
+    decorateProcessBlocks(panel, processMessageElements, streaming)
+  }
 }
 
 const TEXT_ATTACHMENT_TILE_PATH_FLAG = 'quickforgeTextAttachmentPath'

@@ -3,7 +3,7 @@ import { Component, forwardRef, memo, useCallback, useEffect, useImperativeHandl
 import { createMessageWindow } from '../windowed-messages'
 import { createScrollOwner, type ScrollOwner } from '../scroll-owner'
 import type { ScrollAnchor } from '../scroll-anchor'
-import { isInsideHiddenView } from '@/lib/session-view-activity'
+import { isInsideHiddenView, subscribeSessionViewActivity } from '@/lib/session-view-activity'
 import { releaseProcessGroups } from '../panel-decoration/process-folding'
 import type { GoalState } from '@/lib/goal'
 import { t } from '@/lib/i18n'
@@ -17,7 +17,7 @@ import { resolveAssistantWaitingRow } from './AssistantWaitingBubble'
 import { isRenderableMessage } from './content-parts'
 import { CommandActionsEnabledContext, LocalFilePathHandlerContext } from './surface-context'
 import { buildGoalControlStripView } from '../panel-decoration/goal-control-strip'
-import { isSnapshotRefreshEvent, readAgentSnapshot, runSendMessage, type AgentSurfaceSnapshot, type SendMessageContext } from './chat-surface-agent'
+import { isSnapshotRefreshEvent, isStreamingDeltaEvent, readAgentSnapshot, runSendMessage, type AgentSurfaceSnapshot, type SendMessageContext } from './chat-surface-agent'
 import { shouldReleaseProcessGroups, type ProcessGroupReleaseGate } from './process-group-release-gate'
 import type { MessageAreaProps, WindowedChatSurfaceHandle, WindowedChatSurfaceProps } from './chat-surface-types'
 import { executeWindowTransaction, measureMessageViewport, publishNextWindow, readWindow, useAutoFillMessageWindow } from './chat-surface-window'
@@ -81,7 +81,7 @@ const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
     compactionNotice = null, assistantWaiting = false, connectionStatus = null, modelRetryInfo = null,
   } = props
   const rendersStreamingRow = isStreaming && atTail && Boolean(streamingAssistant)
-  const renderedSequence = rendersStreamingRow && streamingAssistant ? [...messages, streamingAssistant] : messages
+  const activeStreamingAssistant = rendersStreamingRow ? streamingAssistant : undefined
   const assistantWaitingRow = useMemo(
     () => resolveAssistantWaitingRow({
       messages,
@@ -93,7 +93,8 @@ const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
   )
   return (
     <ProcessGroupReleaseBoundary
-      messages={renderedSequence}
+      messages={messages}
+      streamingAssistant={activeStreamingAssistant}
       getReleaseRoot={getReleaseRoot}
       onReleased={onProcessGroupsReleased}
     >
@@ -300,19 +301,86 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     publishWindow()
   }, [agent, publishWindow, windowController])
 
+  const streamSyncFrameRef = useRef<number | null>(null)
+  const hiddenSyncDirtyRef = useRef(false)
+
+  const cancelPendingStreamSync = useCallback(() => {
+    if (streamSyncFrameRef.current === null) return
+    if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(streamSyncFrameRef.current)
+    }
+    streamSyncFrameRef.current = null
+  }, [])
+
+  const isInHiddenSlot = useCallback(
+    () => Boolean(sessionId && isInsideHiddenView(scrollContainerRef.current)),
+    [sessionId],
+  )
+
+  const scheduleStreamSync = useCallback(() => {
+    if (isInHiddenSlot()) {
+      hiddenSyncDirtyRef.current = true
+      cancelPendingStreamSync()
+      return
+    }
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      syncSnapshot()
+      return
+    }
+    if (streamSyncFrameRef.current !== null) return
+    streamSyncFrameRef.current = window.requestAnimationFrame(() => {
+      streamSyncFrameRef.current = null
+      if (isInHiddenSlot()) {
+        hiddenSyncDirtyRef.current = true
+        return
+      }
+      syncSnapshot()
+    })
+  }, [cancelPendingStreamSync, isInHiddenSlot, syncSnapshot])
+
+  const flushStreamSync = useCallback(() => {
+    cancelPendingStreamSync()
+    if (isInHiddenSlot()) {
+      hiddenSyncDirtyRef.current = true
+      return
+    }
+    syncSnapshot()
+  }, [cancelPendingStreamSync, isInHiddenSlot, syncSnapshot])
+
   useEffect(() => {
     if (!agent) {
+      cancelPendingStreamSync()
+      hiddenSyncDirtyRef.current = false
       snapshotRef.current = null
       setSnapshot(null)
       return
     }
     windowController.resetToTail()
+    hiddenSyncDirtyRef.current = false
     syncSnapshot()
     const unsubscribe = agent.subscribe((event: AgentEvent) => {
-      if (isSnapshotRefreshEvent(event.type)) syncSnapshot()
+      if (!isSnapshotRefreshEvent(event.type)) return
+      if (isStreamingDeltaEvent(event.type)) {
+        scheduleStreamSync()
+        return
+      }
+      flushStreamSync()
     })
-    return unsubscribe
-  }, [agent, syncSnapshot, windowController])
+    return () => {
+      cancelPendingStreamSync()
+      unsubscribe()
+    }
+  }, [agent, cancelPendingStreamSync, flushStreamSync, scheduleStreamSync, syncSnapshot, windowController])
+
+  useEffect(() => {
+    if (!sessionId || !agent) return
+    return subscribeSessionViewActivity(sessionId, (active) => {
+      if (!active || !hiddenSyncDirtyRef.current) return
+      hiddenSyncDirtyRef.current = false
+      cancelPendingStreamSync()
+      syncSnapshot()
+    })
+  }, [agent, cancelPendingStreamSync, sessionId, syncSnapshot])
 
   useEffect(() => {
     if (!agent || chatPanelRevision === undefined) return
@@ -330,6 +398,9 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   })
 
   const getReleaseRoot = useCallback(() => scrollContainerRef.current, [])
+  const handlePickAttachment = useCallback(() => {
+    openAttachmentPicker?.()
+  }, [openAttachmentPicker])
 
   if (!agent || !snapshot) {
     return <div className="qf-chat-panel p-4 text-center text-muted-foreground">{t('noSessionSet')}</div>
@@ -382,7 +453,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                 <ChatComposerPlusSlot
                   controller={activePlusMenu}
                   surfaceProps={props}
-                  onPickAttachment={() => openAttachmentPicker?.()}
+                  onPickAttachment={handlePickAttachment}
                 />
                 {enableGoalStrip && sessionId && onGoalAction ? (
                   <GoalControlStrip sessionId={sessionId} goal={goalState} enabled={enableGoalStrip} onAction={onGoalAction} />
@@ -395,8 +466,22 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                 <div className="relative">
                   <ChatComposerEditor
                     agent={agent}
-                    snapshot={snapshot}
-                    surfaceProps={props}
+                    isStreaming={snapshot.isStreaming}
+                    currentModel={snapshot.model}
+                    thinkingLevel={snapshot.thinkingLevel}
+                    isReplyWaiting={isReplyWaiting}
+                    sessionId={sessionId}
+                    enableAttachments={props.enableAttachments ?? true}
+                    enableModelSelector={props.enableModelSelector ?? true}
+                    composerControlsDisabled={props.composerControlsDisabled ?? false}
+                    leaseObserver={leaseObserver}
+                    showPlanModeControl={props.showPlanModeControl ?? false}
+                    planMode={props.planMode ?? false}
+                    showAgentAccessControl={showAgentAccessControl}
+                    agentAccessMode={agentAccessMode}
+                    onBeforeAbort={props.onBeforeAbort}
+                    onModelSelect={props.onModelSelect}
+                    onTogglePlanMode={props.onTogglePlanMode}
                     composerStore={composerStore}
                     editorBridgeRef={editorBridgeRef}
                     activePlusMenu={activePlusMenu}

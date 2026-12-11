@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -45,3 +45,5 @@ export function ThinkingBlock({ content, isStreaming = false }: ThinkingBlockPro
     </div>
   )
 }
+
+export const MemoThinkingBlock = memo(ThinkingBlock)

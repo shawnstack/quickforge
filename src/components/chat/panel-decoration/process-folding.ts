@@ -196,6 +196,7 @@ export function decorateProcessBlocks(
   panel: HTMLElement,
   orderedMessages: HTMLElement[],
   isAgentStreaming: boolean,
+  options?: { activeTurnOnly?: boolean },
 ) {
   const lastMessage = orderedMessages[orderedMessages.length - 1]
   const isLastMessageAssistant = isProcessNodeKind(lastMessage, 'assistant-message')
@@ -215,6 +216,12 @@ export function decorateProcessBlocks(
     currentAssistants.push(message as AssistantMessageElement)
   }
   flushTurn()
+
+  if (options?.activeTurnOnly && isAgentStreaming && isLastMessageAssistant && turns.length > 0) {
+    const lastIndex = turns.length - 1
+    decorateProcessTurn(panel, turns[lastIndex], true, lastIndex, false)
+    return
+  }
 
   turns.forEach((assistants, index) => {
     const isActiveTurn = isAgentStreaming && isLastMessageAssistant && index === turns.length - 1

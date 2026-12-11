@@ -153,6 +153,10 @@ export function createFileReferenceSuggestions({
     renderedSignature = null
   }
 
+  let lastChipsSignature = ''
+  let lastChipsContainer: HTMLElement | null = null
+  let boundTextarea: FileTextareaElement | null = null
+
   const syncChips = () => {
     const { editor } = readEditor()
     if (!editor) return
@@ -160,10 +164,22 @@ export function createFileReferenceSuggestions({
     const existing = editor.querySelector<HTMLElement>('.quickforge-context-chips')
     if (references.length === 0 && !existing?.querySelector('.quickforge-capability-chip')) {
       existing?.remove()
+      lastChipsSignature = ''
+      lastChipsContainer = null
       return
     }
     const container = ensureComposerContextChips(editor)
     if (!container) return
+    const signature = references.map((item) => `${item.projectId}:${item.path}`).join('\u0000')
+    if (
+      container === lastChipsContainer
+      && signature === lastChipsSignature
+      && container.querySelectorAll('.quickforge-file-reference-chip').length === references.length
+    ) {
+      return
+    }
+    lastChipsContainer = container
+    lastChipsSignature = signature
     container.querySelectorAll('.quickforge-file-reference-chip').forEach((chip) => chip.remove())
     for (const reference of references) {
       container.append(createFileReferenceChip(reference, () => {
@@ -363,9 +379,11 @@ export function createFileReferenceSuggestions({
   const setupTextareaHandler = (editor: MessageEditorElement | null) => {
     const textarea = editor?.querySelector<HTMLTextAreaElement>('textarea') as FileTextareaElement | null
     if (!textarea) return
+    if (textarea === boundTextarea && textarea.__quickforgeFileReferenceHandler) return
     if (textarea.__quickforgeFileReferenceHandler) textarea.removeEventListener('keydown', textarea.__quickforgeFileReferenceHandler, true)
     if (textarea.__quickforgeFileReferenceCompositionStart) textarea.removeEventListener('compositionstart', textarea.__quickforgeFileReferenceCompositionStart)
     if (textarea.__quickforgeFileReferenceCompositionEnd) textarea.removeEventListener('compositionend', textarea.__quickforgeFileReferenceCompositionEnd)
+    boundTextarea = textarea
     textarea.__quickforgeFileReferenceHandler = (event: KeyboardEvent) => {
       if (event.isComposing || event.key === 'Process') return
       const suggestions = suggestionsElement()
@@ -405,7 +423,8 @@ export function createFileReferenceSuggestions({
   }
 
   const cleanupTextareaHandler = () => {
-    const textarea = panel.querySelector<FileTextareaElement>('.qf-message-editor textarea')
+    const textarea = boundTextarea ?? panel.querySelector<FileTextareaElement>('.qf-message-editor textarea')
+    boundTextarea = null
     if (!textarea) return
     composing = false
     if (textarea.__quickforgeFileReferenceHandler) textarea.removeEventListener('keydown', textarea.__quickforgeFileReferenceHandler, true)

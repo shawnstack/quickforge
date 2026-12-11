@@ -31,7 +31,6 @@ import {
   syncMessageTime,
 } from './message-action-controls'
 import {
-  advanceDecorationPanelGate,
   buildRowDecorationKey,
   buildRowFlagsKey,
   DECORATED_KEY_FLAG,
@@ -223,7 +222,6 @@ export function decorateMessages(deps: MessageDecorationDeps) {
 
   const messagesSnapshot = getMessages()
   const displayEntries = resolveDisplayEntries(messagesSnapshot, messageIndexOffset)
-  const decorationGate = advanceDecorationPanelGate(panel, messagesSnapshot, messageIndexOffset)
   const lastUserDisplayIndex = findLastUserDisplayIndex(displayEntries)
   const lastUserEntry = lastUserDisplayIndex >= 0 ? displayEntries[lastUserDisplayIndex] : undefined
   const trailingTurnAborted = isTrailingTurnAborted(displayEntries)
@@ -278,10 +276,9 @@ export function decorateMessages(deps: MessageDecorationDeps) {
       && entry.message.role !== 'assistant'
       && !trailingTurnAborted
     const decorationKey = buildRowDecorationKey({
-      generation: decorationGate.generation,
       displayIndex,
       fullIndex: entry.index,
-      displayCount: displayEntries.length,
+      isTerminalRow: displayIndex === displayEntries.length - 1,
       showAssistantActions,
       isLastUserRow,
       rowFlagsKey,
@@ -453,5 +450,5 @@ export function decorateStreamingMessages(
   isStreaming = true,
 ) {
   const messageElements = messageRows ?? getPrimaryMessageElements(panel)
-  decoratePanelProcessBlocks(panel, messageElements, isStreaming)
+  decoratePanelProcessBlocks(panel, messageElements, isStreaming, { activeTurnOnly: true })
 }

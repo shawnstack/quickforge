@@ -23,11 +23,17 @@ export function rememberToolDetailsOpen(key: string, open: boolean) {
   toolDetailsOpenMemory.set(key, open)
 }
 
-type ToolDetailsProps = Omit<ComponentProps<'details'>, 'open' | 'onToggle'> & {
+type LazyToolChildren = ReactNode | (() => ReactNode)
+
+function resolveLazyChildren(children: LazyToolChildren | undefined): ReactNode {
+  return typeof children === 'function' ? children() : children
+}
+
+type ToolDetailsProps = Omit<ComponentProps<'details'>, 'open' | 'onToggle' | 'children'> & {
   initiallyOpen: boolean
   stateKey?: string
   summary: ReactNode
-  children?: ReactNode
+  children?: LazyToolChildren
 }
 
 const ToolOpenContext = createContext<ReturnType<typeof useToolOpenState> | null>(null)
@@ -67,10 +73,10 @@ export function ToolDetailsProvider({ initiallyOpen, stateKey, children }: {
 }
 
 /** 兄弟面板：收起时不生成，必须渲染在 ToolDetailsProvider 内。 */
-export function ToolPanel({ children }: { children: ReactNode }) {
+export function ToolPanel({ children }: { children?: LazyToolChildren }) {
   const state = useContext(ToolOpenContext)
   if (!state) throw new Error('ToolPanel must be rendered inside a ToolDetailsProvider')
-  return state.open ? <>{children}</> : null
+  return state.open ? <>{resolveLazyChildren(children)}</> : null
 }
 
 /** 组合开合记忆与切换回调；传入外壳 state 时复用 Provider 状态，否则本地持有。 */
@@ -91,7 +97,7 @@ export function ToolDetails({ initiallyOpen, stateKey, summary, children, ...pro
   return (
     <details {...props} ref={detailsRef} open={open} onToggle={onToggle}>
       {summary}
-      {open ? children : null}
+      {open ? resolveLazyChildren(children) : null}
     </details>
   )
 }
@@ -104,7 +110,7 @@ export function ToolDetailsBound({ initiallyOpen, stateKey, summary, children, .
   return (
     <details {...props} ref={detailsRef} open={open} onToggle={onToggle}>
       {summary}
-      {open ? children : null}
+      {open ? resolveLazyChildren(children) : null}
     </details>
   )
 }

@@ -2,6 +2,28 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.5.3] - 2026-12-11
+
+### Fixed
+
+- **Goal v2 continuation during streaming human turns no longer disarms prematurely.** When a goal control tool creates, resumes, or edits an active goal mid-turn, automatic continuation is deferred until the current turn finishes persisting instead of starting the idle wait while streaming is still in progress; aborting pauses the goal cleanly, persistence or turn errors disarm it, and normal completion schedules the next round (or blocks at the round limit).
+
+- **Goal control tools bypass unnecessary approval prompts and sync same-revision state changes.** `get_goal`, `create_goal`, and `update_goal` are now exempt from tool approval alongside `todo_write` and `goal_report`, and the frontend `GoalStateController` updates whenever `phase`, `activation`, `runtime`, or `status` changes even at the same `revision`.
+
+### Changed
+
+- **Enforced a 500-effective-line limit across source and test files.** Oversized frontend, server, and test files were split into focused submodules, and ESLint now enforces `max-lines: 500` (ignoring blank lines and comments, with only `src/lib/i18n.ts` exempt).
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.5.3` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.5.3.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.5.3.tgz
+  ```
+
 ## [2.5.2] - 2026-12-10
 
 ### Added

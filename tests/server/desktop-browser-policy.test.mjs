@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeNavigableUrl, shouldBlockSubresource } from '../../desktop/browser/policy.mjs'
+import { normalizeNavigableUrl, resolveAndVerifyPublicHost, shouldBlockSubresource } from '../../desktop/browser/policy.mjs'
 
 describe('desktop browser navigation policy', () => {
   it('accepts public http(s) urls and defaults bare hosts to https', () => {
@@ -57,6 +57,55 @@ describe('desktop browser navigation policy', () => {
     expect(normalizeNavigableUrl('http://8.8.8.8/')).toMatchObject({ ok: true, hostname: '8.8.8.8' })
     expect(normalizeNavigableUrl('http://172.32.0.1/')).toMatchObject({ ok: true, hostname: '172.32.0.1' })
   })
+
+  it('blocks extended IPv4 multicast/reserved, IPv6 link-local/ULA/multicast, and local suffixes', () => {
+    for (const target of [
+      'http://224.0.0.1/',
+      'http://255.255.255.255/',
+      'http://[fe90::1]/',
+      'http://[febf::1]/',
+      'http://[fec0::1]/',
+      'http://[fc00::1]/',
+      'http://[ff02::1]/',
+      'http://[::ffff:10.0.0.1]/',
+      'http://[::ffff:7f00:1]/',
+      'http://printer.local/',
+      'http://api.internal/',
+      'http://localtest.me:5177/',
+      'http://sub.lvh.me/',
+    ]) {
+      expect(normalizeNavigableUrl(target)).toMatchObject({ ok: false, reason: 'blocked-host' })
+    }
+  })
+
+  it('does not falsely block public IPv6 addresses whose first hextet starts with fd/ff when zero-prefixed', () => {
+    expect(normalizeNavigableUrl('http://[2001:4860:4860::8888]/')).toMatchObject({ ok: true })
+    expect(normalizeNavigableUrl('http://[fd0:1234::1]/')).toMatchObject({ ok: true })
+    expect(normalizeNavigableUrl('http://[ff0:1234::1]/')).toMatchObject({ ok: true })
+    expect(normalizeNavigableUrl('http://[::ffff:8.8.8.8]/')).toMatchObject({ ok: true })
+  })
+
+  it('blocks hostnames whose DNS resolution lands on private addresses and allows public or failed lookups', async () => {
+    const blocked = await resolveAndVerifyPublicHost('rebind.example', {
+      lookup: async () => [{ address: '127.0.0.1', family: 4 }],
+    })
+    expect(blocked).toMatchObject({ ok: false, reason: 'blocked-host' })
+
+    const blockedV6 = await resolveAndVerifyPublicHost('rebind6.example', {
+      lookup: async () => [{ address: '::1', family: 6 }],
+    })
+    expect(blockedV6).toMatchObject({ ok: false, reason: 'blocked-host' })
+
+    const publicOk = await resolveAndVerifyPublicHost('example.com', {
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    })
+    expect(publicOk).toEqual({ ok: true })
+
+    const offlineOk = await resolveAndVerifyPublicHost('proxy-only.example', {
+      lookup: async () => { throw new Error('ENOTFOUND') },
+    })
+    expect(offlineOk).toEqual({ ok: true })
+  })
 })
 
 describe('desktop browser subresource policy', () => {
@@ -95,5 +144,11 @@ describe('desktop browser subresource policy', () => {
 
   it('blocks an unparseable absolute http url as invalid instead of guessing', () => {
     expect(shouldBlockSubresource('http://')).toEqual({ block: true, reason: 'invalid' })
+  })
+
+  it('fails closed on unsupported schemes such as file:// and chrome://', () => {
+    expect(shouldBlockSubresource('file:///C:/Windows/win.ini')).toMatchObject({ block: true, reason: 'protocol' })
+    expect(shouldBlockSubresource('chrome://settings')).toMatchObject({ block: true, reason: 'protocol' })
+    expect(shouldBlockSubresource('view-source:https://example.com')).toMatchObject({ block: true, reason: 'protocol' })
   })
 })

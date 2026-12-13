@@ -4,6 +4,13 @@ import { t } from '@/lib/i18n'
 import { useUIStore } from '@/stores/ui-store'
 import { getDesktopBrowserBridge, type DesktopBrowserState } from '@/lib/desktop-browser-bridge'
 
+const DOM_OVERLAY_SELECTOR = '[role="dialog"][aria-modal="true"], .quickforge-desktop-titlebar-menu'
+
+function hasBlockingDomOverlay(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.querySelector(DOM_OVERLAY_SELECTOR) !== null
+}
+
 /**
  * 内嵌 AI 浏览器面板。
  *
@@ -12,17 +19,25 @@ import { getDesktopBrowserBridge, type DesktopBrowserState } from '@/lib/desktop
  * 外加一行只读状态（当前地址 / 标题 / 错误）。
  *
  * 两个必须显式处理的坑：
- * 1. 面板宽度有 CSS 过渡、窗口可缩放、标签可全屏 —— 矩形会连续变化，用
- *    ResizeObserver + rAF 合帧上报，避免每次原生 setBounds 都触发一次重排。
- * 2. 原生视图会盖住 DOM 浮层，所以设置弹窗打开时必须把它藏起来，否则弹窗下半截
- *    会被网页吃掉。
+ * 1. 面板宽度有 CSS 过渡、侧边栏伸缩、窗口可缩放、标签可全屏 —— 矩形的位置与尺寸都会连续变化，
+ *    用 ResizeObserver + transitionend + rAF 合帧上报，避免每次原生 setBounds 都触发一次重排。
+ * 2. 原生视图会盖住 DOM 浮层，所以设置弹窗、工作台、模态对话框或标题栏菜单打开时必须把它藏起来。
  */
 export function AgentBrowserPanel() {
   const bridge = useMemo(() => getDesktopBrowserBridge(), [])
   const settingsDialogOpen = useUIStore((state) => state.settingsDialogOpen)
+  const skillsDialogOpen = useUIStore((state) => Boolean(state.skillsDialog))
+  const shareDialogOpen = useUIStore((state) => state.shareDialogOpen)
+  const workbenchOpen = useUIStore((state) => state.workbenchOpen)
+  const screensaverActive = useUIStore((state) => state.workbenchScreensaverMode !== 'off')
+  const artifactPreviewOpen = useUIStore((state) => state.artifactPreviewOpen)
+  const sidebarOpen = useUIStore((state) => state.sidebarOpen)
+  const sidebarWidth = useUIStore((state) => state.sidebarWidth)
   const containerRef = useRef<HTMLDivElement>(null)
   const lastRectRef = useRef('')
   const [state, setState] = useState<DesktopBrowserState | null>(null)
+  const [domOverlayOpen, setDomOverlayOpen] = useState(() => hasBlockingDomOverlay())
+  const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
     if (!bridge) return undefined
@@ -35,6 +50,22 @@ export function AgentBrowserPanel() {
       alive = false
       unsubscribe()
     }
+  }, [bridge])
+
+  useEffect(() => {
+    if (!bridge || typeof MutationObserver === 'undefined' || !document.body) return undefined
+    const check = () => {
+      setDomOverlayOpen(hasBlockingDomOverlay())
+    }
+    check()
+    const observer = new MutationObserver(check)
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['role', 'aria-modal', 'class'],
+    })
+    return () => observer.disconnect()
   }, [bridge])
 
   useEffect(() => {
@@ -51,7 +82,11 @@ export function AgentBrowserPanel() {
         width: Math.round(rect.width),
         height: Math.round(rect.height),
       }
-      if (next.width < 1 || next.height < 1) return
+      if (next.width < 1 || next.height < 1) {
+        setCollapsed(true)
+        return
+      }
+      setCollapsed(false)
       const key = `${next.x}:${next.y}:${next.width}:${next.height}`
       if (key === lastRectRef.current) return
       lastRectRef.current = key
@@ -64,18 +99,30 @@ export function AgentBrowserPanel() {
     report()
     const observer = new ResizeObserver(schedule)
     observer.observe(element)
+    if (document.body) observer.observe(document.body)
     window.addEventListener('resize', schedule)
+    window.addEventListener('transitionend', schedule)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', schedule)
+      window.removeEventListener('transitionend', schedule)
       if (frame) window.cancelAnimationFrame(frame)
     }
-  }, [bridge])
+  }, [bridge, sidebarOpen, sidebarWidth])
+
+  const occluded = settingsDialogOpen
+    || skillsDialogOpen
+    || shareDialogOpen
+    || workbenchOpen
+    || screensaverActive
+    || artifactPreviewOpen
+    || domOverlayOpen
+    || collapsed
 
   useEffect(() => {
     if (!bridge) return undefined
     const sync = () => {
-      const hidden = settingsDialogOpen || document.visibilityState === 'hidden'
+      const hidden = occluded || document.visibilityState === 'hidden'
       void bridge.setVisible(!hidden)
     }
     sync()
@@ -84,7 +131,7 @@ export function AgentBrowserPanel() {
       document.removeEventListener('visibilitychange', sync)
       void bridge.setVisible(false)
     }
-  }, [bridge, settingsDialogOpen])
+  }, [bridge, occluded])
 
   if (!bridge) {
     return (
@@ -103,7 +150,6 @@ export function AgentBrowserPanel() {
         <span className="truncate" title={state?.url || undefined}>{status}</span>
         {state?.title ? <span className="truncate text-muted-foreground/50">· {state.title}</span> : null}
       </div>
-      {/* 原生视图的定位锚点：这里不放任何可交互内容，浮层一律渲染在视图之外。 */}
       <div ref={containerRef} className="relative min-h-0 flex-1 bg-background" />
     </div>
   )

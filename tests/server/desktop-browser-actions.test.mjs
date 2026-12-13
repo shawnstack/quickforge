@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CdpTimeoutError } from '../../desktop/browser/cdp-client.mjs'
 import { PageActions } from '../../desktop/browser/page-actions.mjs'
 import { buildSnapshot } from '../../desktop/browser/page-snapshot.mjs'
 
@@ -139,5 +140,58 @@ describe('page actions', () => {
     cdp.emit('Runtime.consoleAPICalled', { type: 'log', args: [{ value: 'ignored' }] })
 
     expect(actions.recentConsoleErrors()).toEqual(['boom'])
+  })
+
+  it('propagates CdpTimeoutError from waitFor, click, scroll, and navigate instead of swallowing it', async () => {
+    const timeoutCdp = createFakeCdp({
+      'Runtime.evaluate': () => { throw new CdpTimeoutError('Runtime.evaluate') },
+      'DOM.getContentQuads': () => { throw new CdpTimeoutError('DOM.getContentQuads') },
+    })
+    const actions = createActions(timeoutCdp, tempDir)
+    actions.snapshot = buildSnapshot([{ nodeId: '1', role: { value: 'button' }, name: { value: 'Go' }, backendDOMNodeId: 7 }], { generation: 1 })
+
+    await expect(actions.waitFor({ text: 'hello', timeoutMs: 1000 })).rejects.toThrow(CdpTimeoutError)
+    await expect(actions.click({ ref: 'e1@g1' })).rejects.toThrow(CdpTimeoutError)
+    await expect(actions.scroll({ deltaY: 100 })).rejects.toThrow(CdpTimeoutError)
+    await expect(actions.navigate('https://example.com')).rejects.toThrow(CdpTimeoutError)
+  })
+
+  it('cancels pending loadEventFired listener when Page.navigate returns errorText', async () => {
+    const cancel = vi.fn()
+    const cdp = createFakeCdp({
+      'Page.navigate': () => ({ errorText: 'net::ERR_ABORTED' }),
+    })
+    cdp.waitForEvent = () => Object.assign(new Promise(() => {}), { cancel })
+    const actions = createActions(cdp, tempDir)
+
+    const result = await actions.navigate('https://example.com')
+    expect(result.ok).toBe(false)
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('maps single-character keys to standard DOM KeyboardEvent codes', async () => {
+    const cdp = createFakeCdp()
+    const actions = createActions(cdp, tempDir)
+
+    await actions.pressKey({ key: 'a', modifiers: ['Control'] })
+    await actions.pressKey({ key: '5' })
+    await actions.pressKey({ key: '-' })
+
+    const keyDowns = cdp.calls.filter((call) => call.method === 'Input.dispatchKeyEvent' && call.params.type !== 'keyUp')
+    expect(keyDowns.map((call) => call.params.code)).toEqual(['KeyA', 'Digit5', 'Minus'])
+  })
+
+  it('gives rapid screenshots unique filenames', async () => {
+    const payload = Buffer.from('fake-png').toString('base64')
+    const cdp = createFakeCdp({ 'Page.captureScreenshot': () => ({ data: payload }) })
+    const actions = createActions(cdp, tempDir)
+
+    const [first, second] = await Promise.all([
+      actions.screenshot({}),
+      actions.screenshot({}),
+    ])
+    expect(first.ok).toBe(true)
+    expect(second.ok).toBe(true)
+    expect(first.path).not.toBe(second.path)
   })
 })

@@ -63,9 +63,11 @@
 
 ; --- 探测：主程序精确匹配（$INSTDIR\app.exe） ------------------------------
 ; 返回值（退出码）: 0 = 有匹配进程, 1 = 无；明细经 stdout 传回写入日志。
-; $INSTDIR 直接内嵌为 PowerShell 单引号字面量（不依赖环境变量传递）。
+; 通过进程环境变量传给 PowerShell，避免目录包含单引号/特殊字符引发语法错误或命令注入。
 !macro FIND_QUICKFORGE_APP _RETURN
-  nsExec::ExecToStack `"$PowerShellPath" -NoProfile -ExecutionPolicy Bypass -Command "$$appPath = '$INSTDIR\${APP_EXECUTABLE_FILENAME}'; $$processes = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$_.ExecutablePath -and [string]::Equals($$_.ExecutablePath, $$appPath, [System.StringComparison]::OrdinalIgnoreCase) }); if ($$processes.Count -gt 0) { Write-Output ((($$processes | ForEach-Object { 'pid=' + $$_.ProcessId + ' name=' + $$_.Name + ' path=' + $$_.ExecutablePath }) -join ' ; ')); exit 0 }; exit 1"`
+  System::Call 'kernel32::SetEnvironmentVariable(t "QF_INSTDIR", t "$INSTDIR")'
+  System::Call 'kernel32::SetEnvironmentVariable(t "QF_APP_EXE", t "${APP_EXECUTABLE_FILENAME}")'
+  nsExec::ExecToStack `"$PowerShellPath" -NoProfile -ExecutionPolicy Bypass -Command "$$appPath = Join-Path $$env:QF_INSTDIR $$env:QF_APP_EXE; $$processes = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$_.ExecutablePath -and [string]::Equals($$_.ExecutablePath, $$appPath, [System.StringComparison]::OrdinalIgnoreCase) }); if ($$processes.Count -gt 0) { Write-Output ((($$processes | ForEach-Object { 'pid=' + $$_.ProcessId + ' name=' + $$_.Name + ' path=' + $$_.ExecutablePath }) -join ' ; ')); exit 0 }; exit 1"`
   Pop $R2
   Pop $R3
   ${if} $R3 != ""
@@ -77,7 +79,8 @@
 ; --- 探测：安装目录前缀匹配的进程（含 agent 等子进程，排除安装器自身） -----
 !macro FIND_QUICKFORGE_INSTALL_PROCESSES _RETURN
   System::Call 'kernel32::GetCurrentProcessId() i.R9'
-  nsExec::ExecToStack `"$PowerShellPath" -NoProfile -ExecutionPolicy Bypass -Command "$$installPrefix = '$INSTDIR'.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar; $$processes = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$path = $$_.ExecutablePath; $$path -and $$_.ProcessId -ne $R9 -and $$path.StartsWith($$installPrefix, [System.StringComparison]::OrdinalIgnoreCase) }); if ($$processes.Count -gt 0) { Write-Output ((($$processes | ForEach-Object { 'pid=' + $$_.ProcessId + ' name=' + $$_.Name + ' path=' + $$_.ExecutablePath }) -join ' ; ')); exit 0 }; exit 1"`
+  System::Call 'kernel32::SetEnvironmentVariable(t "QF_INSTDIR", t "$INSTDIR")'
+  nsExec::ExecToStack `"$PowerShellPath" -NoProfile -ExecutionPolicy Bypass -Command "$$installPrefix = ($$env:QF_INSTDIR).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar; $$processes = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$path = $$_.ExecutablePath; $$path -and $$_.ProcessId -ne $R9 -and $$path.StartsWith($$installPrefix, [System.StringComparison]::OrdinalIgnoreCase) }); if ($$processes.Count -gt 0) { Write-Output ((($$processes | ForEach-Object { 'pid=' + $$_.ProcessId + ' name=' + $$_.Name + ' path=' + $$_.ExecutablePath }) -join ' ; ')); exit 0 }; exit 1"`
   Pop $R2
   Pop $R3
   ${if} $R3 != ""
@@ -91,7 +94,8 @@
 ; 不在前缀匹配范围内，若日志显示无残留但旧卸载器仍失败，即指向该盲区或文件锁。
 !macro KILL_QUICKFORGE_INSTALL_PROCESSES
   System::Call 'kernel32::GetCurrentProcessId() i.R9'
-  nsExec::ExecToStack `"$PowerShellPath" -NoProfile -ExecutionPolicy Bypass -Command "$$installPrefix = '$INSTDIR'.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar; $$processes = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$path = $$_.ExecutablePath; $$path -and $$_.ProcessId -ne $R9 -and $$path.StartsWith($$installPrefix, [System.StringComparison]::OrdinalIgnoreCase) }); $$killed = @(); $$failed = @(); foreach ($$p in $$processes) { try { Stop-Process -Id $$p.ProcessId -Force -ErrorAction Stop; $$killed += 'pid=' + $$p.ProcessId + ' name=' + $$p.Name } catch { $$failed += 'pid=' + $$p.ProcessId + ' name=' + $$p.Name + ' err=' + $$_.Exception.Message } }; $$msg = ''; if ($$killed.Count -gt 0) { $$msg += 'killed[' + $$killed.Count + ']: ' + ($$killed -join ' ; ') }; if ($$failed.Count -gt 0) { $$msg += ' failed[' + $$failed.Count + ']: ' + ($$failed -join ' ; ') }; if ($$msg -ne '') { Write-Output $$msg }"`
+  System::Call 'kernel32::SetEnvironmentVariable(t "QF_INSTDIR", t "$INSTDIR")'
+  nsExec::ExecToStack `"$PowerShellPath" -NoProfile -ExecutionPolicy Bypass -Command "$$installPrefix = ($$env:QF_INSTDIR).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar; $$processes = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$path = $$_.ExecutablePath; $$path -and $$_.ProcessId -ne $R9 -and $$path.StartsWith($$installPrefix, [System.StringComparison]::OrdinalIgnoreCase) }); $$killed = @(); $$failed = @(); foreach ($$p in $$processes) { try { Stop-Process -Id $$p.ProcessId -Force -ErrorAction Stop; $$killed += 'pid=' + $$p.ProcessId + ' name=' + $$p.Name } catch { $$failed += 'pid=' + $$p.ProcessId + ' name=' + $$p.Name + ' err=' + $$_.Exception.Message } }; $$msg = ''; if ($$killed.Count -gt 0) { $$msg += 'killed[' + $$killed.Count + ']: ' + ($$killed -join ' ; ') }; if ($$failed.Count -gt 0) { $$msg += ' failed[' + $$failed.Count + ']: ' + ($$failed -join ' ; ') }; if ($$msg -ne '') { Write-Output $$msg }"`
   Pop $R2
   Pop $R3
   ${if} $R3 != ""
@@ -107,9 +111,9 @@
   ${if} $R0 == 0
     ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
       DetailPrint "Closing ${PRODUCT_NAME}..."
-      !insertmacro QF_LOG "ExecWait --quit-for-update (sync wait; if app quit hangs, installer blocks here)"
-      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --quit-for-update'
-      !insertmacro QF_LOG "--quit-for-update returned"
+      !insertmacro QF_LOG "Exec --quit-for-update (async trigger; bounded 15s graceful wait follows)"
+      Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --quit-for-update'
+      !insertmacro QF_LOG "--quit-for-update dispatched"
     ${else}
       !insertmacro QF_LOG "App exe not found: $INSTDIR\${APP_EXECUTABLE_FILENAME}"
     ${endIf}

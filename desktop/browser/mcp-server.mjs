@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -147,20 +148,43 @@ function formatResult(toolName, result) {
   return JSON.stringify(result)
 }
 
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('Request body too large')
+    this.name = 'PayloadTooLargeError'
+  }
+}
+
+function isAuthorized(header, token) {
+  if (typeof header !== 'string') return false
+  const expected = `Bearer ${token}`
+  const left = Buffer.from(header)
+  const right = Buffer.from(expected)
+  return left.length === right.length && timingSafeEqual(left, right)
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0
+    let exceeded = false
     const chunks = []
     req.on('data', (chunk) => {
+      if (exceeded) return
       size += chunk.length
       if (size > MAX_BODY_BYTES) {
-        reject(new Error('Request body too large'))
-        req.destroy()
+        exceeded = true
+        chunks.length = 0
         return
       }
       chunks.push(chunk)
     })
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('end', () => {
+      if (exceeded) {
+        reject(new PayloadTooLargeError())
+        return
+      }
+      resolve(Buffer.concat(chunks).toString('utf8'))
+    })
     req.on('error', reject)
   })
 }
@@ -211,7 +235,7 @@ export async function createDesktopBrowserMcpServer({ host, token }) {
       res.writeHead(404).end('Not found')
       return
     }
-    if (req.headers.authorization !== `Bearer ${token}`) {
+    if (!isAuthorized(req.headers.authorization, token)) {
       res.writeHead(401).end('Unauthorized')
       return
     }
@@ -223,7 +247,11 @@ export async function createDesktopBrowserMcpServer({ host, token }) {
     let body
     try {
       body = JSON.parse(await readBody(req))
-    } catch {
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        res.writeHead(413).end('Payload too large')
+        return
+      }
       res.writeHead(400).end('Invalid JSON body')
       return
     }

@@ -20,8 +20,17 @@ describe('agent browser panel contract', () => {
 
   it('hides the native view whenever it would cover a dialog or the app itself', () => {
     expect(panel).toContain('settingsDialogOpen')
+    expect(panel).toContain('MutationObserver')
+    expect(panel).toContain('aria-modal="true"')
+    expect(panel).toContain('.quickforge-desktop-titlebar-menu')
     expect(panel).toContain("document.visibilityState === 'hidden'")
     expect(panel).toContain('bridge.setVisible(false)')
+  })
+
+  it('tracks sidebar layout shifts and CSS transitions in addition to container resizes', () => {
+    expect(panel).toContain('sidebarOpen')
+    expect(panel).toContain('sidebarWidth')
+    expect(panel).toContain('transitionend')
   })
 
   it('degrades to a plain hint when the desktop bridge is missing', () => {

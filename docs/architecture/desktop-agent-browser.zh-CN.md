@@ -60,13 +60,14 @@ React 渲染进程            只有一块占位区域 + 只读状态栏
 | 面 | 策略 |
 |---|---|
 | 会话隔离 | 独立 persist:quickforge-agent-browser 分区，与主窗口 cookie 完全隔离 |
-| 导航 | 仅 http(s)；localhost、*.localhost、回环、私网、链路本地、CGNAT、IPv4-mapped IPv6 一律拒绝并返回可读原因 |
+| 导航 | 仅 http(s)；localhost、*.localhost、回环、私网、链路本地、CGNAT、组播/保留段、IPv4-mapped IPv6 一律拒绝并返回可读原因 |
+| 域名解析复核 | 字面量 IP 与主机名拦不住「公网域名解析到内网」的绕过（`nip.io` / `localtest.me` 等），navigate 在导航前再做一次 DNS 解析，任一结果落到私网/回环同样拒绝；解析失败（离线、走外部代理）不误杀，交给浏览器网络栈 |
 | 页面内跳转 | will-navigate 同样过策略；setWindowOpenHandler 一律 deny |
-| 页面内请求（网络层） | configureSession 注册 webRequest.onBeforeRequest，与导航共用同一份 host 判定：页面自己发起的 fetch/XHR/WebSocket 以及服务端 30x 重定向到私网一律 cancel；data:/blob:/about: 等浏览器内部 scheme 与相对路径放行（相对 URL 的 host 与顶层一致，顶层已被导航策略把关） |
+| 页面内请求（网络层） | configureSession 注册 webRequest.onBeforeRequest，与导航共用同一份 host 判定：页面自己发起的 fetch/XHR/WebSocket 以及服务端 30x 重定向到私网一律 cancel；data:/blob:/about: 等浏览器内部 scheme 与相对路径放行（相对 URL 的 host 与顶层一致，顶层已被导航策略把关）；其余未知 scheme（file: / chrome: / view-source: 等）默认拒绝 |
 | 权限 | setPermissionRequestHandler 与 setPermissionCheckHandler 全拒；setDisplayMediaRequestHandler 拒绝 |
 | 下载 | will-download 直接 preventDefault() |
 | 渲染进程 | sandbox: true、contextIsolation: true、nodeIntegration: false、无 preload、webSecurity 保持开启 |
-| 渲染进程桥 | 只暴露 isAvailable / getState / setBounds / setVisible / onStateChange，且校验 senderFrame 必须是主窗口主 frame |
+| 渲染进程桥 | 只暴露 isAvailable / getState / setBounds / setVisible / onStateChange，且校验 senderFrame 必须是主窗口主 frame 并与本地服务同源 |
 | MCP 通道 | 只听 127.0.0.1:0，强制 Authorization: Bearer 一次性 token，无状态（没有可复用的 session） |
 
 这些不变量无法在 CI 里跑真实 Electron，已用源码契约测试锁住：tests/server/desktop-browser-wiring-contract.test.mjs。网络层那一行除了源码断言（configureSession 函数体必须同时出现 webRequest.onBeforeRequest 与 shouldBlockSubresource），还有一个行为级证据：tests/server/desktop-browser-host.test.mjs 用 electron 替身真驱动一次 createBrowserHost，断言注册的 listener 对 127.0.0.1 回 cancel、对公网回放行。同一处还断言 policy.mjs 里的私网网段表与 blocked 名单**各只允许出现一次**——出现第二份就说明导航层与子资源层开始漂移。其中「唯一 CDP 控制层」是按目录扫描整个 desktop/ 断言的（只有 browser/cdp-client.mjs 允许出现 .debugger.），新增第二个调试器入口会直接让测试变红。
@@ -78,6 +79,7 @@ React 渲染进程            只有一块占位区域 + 只读状态栏
 1. **就绪门**：新视图的首条 CDP 命令前等待首个 `dom-ready`（15s 封顶）。渲染进程未起好时 DevTools agent 不应答，命令会挂到超时；就绪门消除这一冷启动竞态。等不到也不炸——放行执行，让命令超时熔断兜底。
 2. **崩溃/断开自愈**：`render-process-gone` 或 CDP `detach` 事件触发 `discardView()`——调试器断开、视图从窗口移除、webContents 关闭。下一次工具调用自动从全新视图重建，绝不复用僵尸 webContents。
 3. **超时熔断与单次重试**：CDP 命令超时（30s）时 CdpClient 抛 `CdpTimeoutError` 并**主动断开调试器**；宿主捕获后整套重建视图并重试一次。业务失败（策略拒绝、参数错误）以 `{ ok: false }` 返回，不进入重试路径。
+4. **串行执行与超时透传**：MCP server 是无状态的，请求可以并发进来，所以工具调用在宿主内排队串行执行，后到的不会抢走前一个正在操作的视图；动作结束只按调用方**当前**的意愿恢复可见性，用户在执行期间手动打开面板不会被藏回去。动作层（`PageActions`）的降级 `catch` 必须把 `CdpTimeoutError` 原样抛出——吞掉它等于熔断收不到信号，卡死的会话会被当成「没等到文本」继续重试僵尸视图。
 
 ## 7. 审批粒度
 
@@ -87,7 +89,7 @@ MCP 工具栏原本一律弹审批。浏览器任务是快照→点击→快照�
 
 - 新增 agent-browser 标签，只能由程序打开（加号菜单不变），与 subagent / workflow / goal 同类，不参与持久化。
 - Agent 一旦调用 mcp__desktop-browser__*，App.tsx 把右侧面板切到该标签。
-- 面板 DOM 里只有一块占位区域：真正的网页是原生层，永远盖在 DOM 之上。组件负责用 ResizeObserver 加 requestAnimationFrame 合帧上报 getBoundingClientRect()，并在卸载、切标签、窗口隐藏、设置弹窗打开时 setVisible(false)。
+- 面板 DOM 里只有一块占位区域：真正的网页是原生层，永远盖在 DOM 之上。组件负责用 ResizeObserver 加 requestAnimationFrame 合帧上报 getBoundingClientRect()，并在卸载、切标签、窗口隐藏、设置页 / 工作台与屏保 / 模态对话框 / 标题栏菜单打开时 setVisible(false)。模态对话框不一定走 UI store（确认框、技能与 Git 对话框是各自挂载的），所以另用 MutationObserver 盯 `aria-modal` 节点兜底；侧边栏开关或拖拽这类「尺寸没变、位置变了」的位移也要重新上报矩形，容器折叠到 0 尺寸时同样隐藏原生视图。
 - 主进程对 rect 做 clamp（最小 120px，且不得超出窗口内容区），错误的矩形不会让网页盖满整个应用。
 
 ## 9. 工具集

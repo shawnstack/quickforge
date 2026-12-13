@@ -1,3 +1,5 @@
+import { isSameOriginUrl } from './window-security.mjs'
+
 const DESKTOP_TITLE_BAR_THEMES = {
   light: {
     color: '#f3f4f6',
@@ -21,7 +23,25 @@ function getDesktopThemeFromColor(color) {
   return null
 }
 
-function buildDesktopTitleBarCss(titleBarHeight, initialColor) {
+function buildDesktopTitleBarCss(titleBarHeight, initialColor, platform) {
+  const darwinRules = platform === 'darwin'
+    ? `
+      body.quickforge-desktop-app .quickforge-desktop-titlebar {
+        height: ${titleBarHeight}px;
+        padding-left: 78px;
+      }
+
+      body.quickforge-desktop-app .quickforge-desktop-titlebar-trigger {
+        height: ${titleBarHeight}px;
+        transform: none;
+      }
+
+      body.quickforge-desktop-app .quickforge-desktop-titlebar-menu {
+        left: 78px;
+        top: ${titleBarHeight}px;
+      }
+    `
+    : ''
   return `
       body.quickforge-desktop-app {
         --quickforge-desktop-titlebar-height: ${titleBarHeight}px;
@@ -49,6 +69,7 @@ function buildDesktopTitleBarCss(titleBarHeight, initialColor) {
       body.quickforge-desktop-app .quickforge-desktop-titlebar-menu * {
         -webkit-app-region: no-drag;
       }
+      ${darwinRules}
     `
 }
 
@@ -97,12 +118,15 @@ export function createWindowThemeController({ getMainWindow, getServiceUrl, plat
     desktopTheme = normalizeTheme(theme)
     const titleBarTheme = getTitleBarTheme(desktopTheme)
     const mainWindow = getMainWindow()
-    mainWindow?.setBackgroundColor(titleBarTheme.color)
-    mainWindow?.setTitleBarOverlay?.({
-      color: titleBarTheme.color,
-      symbolColor: titleBarTheme.symbolColor,
-      height: titleBarHeight,
-    })
+    if (!mainWindow || mainWindow.isDestroyed?.()) return
+    mainWindow.setBackgroundColor(titleBarTheme.color)
+    if (platform !== 'darwin') {
+      mainWindow.setTitleBarOverlay?.({
+        color: titleBarTheme.color,
+        symbolColor: titleBarTheme.symbolColor,
+        height: titleBarHeight,
+      })
+    }
   }
 
   async function refreshTheme() {
@@ -135,11 +159,14 @@ export function createWindowThemeController({ getMainWindow, getServiceUrl, plat
     })
 
     desktopWindow.webContents.on('dom-ready', () => {
-      const currentWindow = getMainWindow()
-      void currentWindow?.webContents.insertCSS(
-        buildDesktopTitleBarCss(titleBarHeight, initialTitleBarTheme.color),
+      if (desktopWindow !== getMainWindow() || desktopWindow.isDestroyed?.()) return
+      const serviceUrl = getServiceUrl()
+      const currentUrl = desktopWindow.webContents.getURL?.()
+      if (serviceUrl && currentUrl && !isSameOriginUrl(currentUrl, serviceUrl)) return
+      void desktopWindow.webContents.insertCSS(
+        buildDesktopTitleBarCss(titleBarHeight, initialTitleBarTheme.color, platform),
       )
-      void currentWindow?.webContents.executeJavaScript(
+      void desktopWindow.webContents.executeJavaScript(
         buildDesktopThemeSyncScript(rendererThemeColors),
       ).then((theme) => {
         applyTheme(theme)

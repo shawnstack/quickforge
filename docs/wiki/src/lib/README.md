@@ -162,7 +162,7 @@
 | `background-tasks-model.ts` | 211 | 后台任务统一视图模型：running 取自 `backgroundCommands` 快照、finished 派生自会话 toolResult（`details.running === false` 即终态，带 code / aborted / timedOut / durationMs），同一 taskId 两边都有时以消息终态为准，因此不需要服务端新增列表接口；`buildBackgroundTasks` / `filterBackgroundTasks` / `matchesBackgroundTaskQuery` / `formatBackgroundTaskDuration` |
 | `bot-project.ts` | 14 | bot 专属目录也注册成项目（文件工具要它的 path 当 workspaceRoot），但不是「用户项目」：`isBotProject` 收 `kind === 'bot'` 这一条判据，供 `activeProject`、会话自带 project、按 projectId 拉 git 状态等通道复用——`project-store` 只过滤得到「项目列表」那一层 |
 | `deleted-project-recovery.ts` | 46 | 项目被删后的恢复决策：`ready` / 当前会话项目 / 项目列表（刻意不含 bot 目录）/ `activeProject` / `recoveringProjectId` → `none` / `project` / `global` 三选一 |
-| `desktop-app.ts` | 13 | 「是否运行在桌面端」唯一判定：`isDesktopApp()` 读主进程注入的 `__quickforgeDesktopApp` 与 `body.quickforge-desktop-app`，取代此前散在更新检查 / 连接提示 / 关于页的几份表达式 |
+| `desktop-app.ts` | 33 | 「是否运行在桌面端」唯一判定：`isDesktopApp()` 优先读 preload 同步暴露的 `window.QuickForgeDesktop.isDesktop`（消除 `dom-ready` 异步注入的首屏竞态），兼容主进程注入的 `__quickforgeDesktopApp` 与 `body.quickforge-desktop-app`，取代此前散在更新检查 / 连接提示 / 关于页的几份表达式；`getDesktopPlatform()` 取桌面端平台，非桌面端返回 null |
 | `desktop-autostart-bridge.ts` | 52 | 开机自启动的窄桥：渲染进程只会 `getState` / `setEnabled`，路径、`--hidden` 启动参数与注册表细节全在主进程（`desktop/autostart-contract.mjs`）；回包一律归一化，不支持的平台上 `openAtLogin` 强制为 false，非桌面端返回 null |
 | `desktop-browser-bridge.ts` | 69 | 内嵌浏览器的窄桥：渲染进程只拿到 `isAvailable` / `getState` / `setBounds` / `setVisible` / `onStateChange`，既拿不到 `webContents` 也读不到网页内容；非桌面端返回 null |
 | `font-size-settings.ts` | 123 | 字号设置：界面 / 消息两套 px（范围 12–18、默认 13），含一次性强制 13px 迁移键 `font-size-settings-force-13px-v1` |

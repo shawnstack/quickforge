@@ -16,6 +16,7 @@ import {
 import { createDesktopNetworkRuntime } from './system-proxy-runtime.mjs'
 import { getDesktopRuntimeVersion, getStartupErrorMessage } from './lib/startup-diagnostics.mjs'
 import { createTrayAndMenuController } from './lib/tray-and-menu.mjs'
+import { isAllowedExternalUrl, isSameOriginUrl } from './lib/window-security.mjs'
 import { createWindowThemeController } from './lib/window-theme.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -31,6 +32,8 @@ const autostartRequestChannel = 'quickforge:desktop-autostart-request'
 const maxNotificationTitleLength = 200
 const maxNotificationBodyLength = 2_000
 const maxNotificationSessionIdLength = 512
+const maxActiveNotifications = 50
+const notificationTtlMs = 5 * 60 * 1000
 const quitForUpdateArgument = '--quit-for-update'
 
 let mainWindow = null
@@ -79,7 +82,8 @@ function isMainWindowMainFrame(senderFrame) {
     && !mainWindow.isDestroyed()
     && senderFrame
     && senderFrame === mainWindow.webContents.mainFrame
-    && senderFrame.top === senderFrame,
+    && senderFrame.top === senderFrame
+    && (!quickForgeInstance?.url || isSameOriginUrl(senderFrame.url, quickForgeInstance.url)),
   )
 }
 
@@ -114,9 +118,22 @@ function parseNotificationRequest(value) {
 
 function showDesktopNotification(payload) {
   if (!Notification.isSupported()) return false
+  if (activeNotifications.size >= maxActiveNotifications) {
+    const oldest = activeNotifications.values().next().value
+    if (oldest) activeNotifications.delete(oldest)
+  }
   const notification = new Notification({ title: payload.title, body: payload.body })
   activeNotifications.add(notification)
-  const release = () => activeNotifications.delete(notification)
+  let ttlTimer = null
+  const release = () => {
+    if (ttlTimer) {
+      clearTimeout(ttlTimer)
+      ttlTimer = null
+    }
+    activeNotifications.delete(notification)
+  }
+  ttlTimer = setTimeout(release, notificationTtlMs)
+  ttlTimer.unref?.()
   notification.once('close', release)
   notification.once('failed', release)
   notification.once('click', () => {
@@ -301,14 +318,13 @@ function createWindow(url) {
 
   mainWindow.on('show', () => {
     trayAndMenuController.updateTrayMenu()
+    void trayAndMenuController.refreshTrayLanguage()
     browserHost?.resume()
   })
   mainWindow.on('hide', () => {
     trayAndMenuController.updateTrayMenu()
     browserHost?.suspend()
   })
-  mainWindow.on('focus', trayAndMenuController.updateTrayMenu)
-  mainWindow.on('blur', trayAndMenuController.updateTrayMenu)
 
   mainWindow.on('close', (event) => {
     if (isQuitting) return
@@ -318,7 +334,16 @@ function createWindow(url) {
 
   mainWindow.on('closed', () => {
     mainWindow = null
+    browserHost?.attachWindow(null)
     trayAndMenuController.updateTrayMenu()
+  })
+
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (isSameOriginUrl(targetUrl, quickForgeInstance?.url)) return
+    event.preventDefault()
+    if (isAllowedExternalUrl(targetUrl)) {
+      void shell.openExternal(targetUrl)
+    }
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
@@ -327,11 +352,30 @@ function createWindow(url) {
       return { action: 'deny' }
     }
 
-    void shell.openExternal(targetUrl)
+    if (isAllowedExternalUrl(targetUrl)) {
+      void shell.openExternal(targetUrl)
+    }
     return { action: 'deny' }
   })
 
   void mainWindow.loadURL(url)
+}
+
+async function disposeDesktopBrowserRuntime() {
+  const host = browserHost
+  const server = browserMcpServer
+  browserHost = null
+  browserMcpServer = null
+  delete process.env.QUICKFORGE_DESKTOP_BROWSER_URL
+  delete process.env.QUICKFORGE_DESKTOP_BROWSER_TOKEN
+  host?.dispose()
+  if (server?.close) {
+    try {
+      await server.close()
+    } catch {
+      return
+    }
+  }
 }
 
 async function startDesktopBrowserRuntime() {
@@ -388,11 +432,16 @@ async function boot() {
       stdio: app.isPackaged ? 'ignore' : 'inherit',
     })
 
+    if (quickForgeInstance.reused) {
+      await disposeDesktopBrowserRuntime()
+    }
+
     await windowThemeController.refreshTheme()
     createWindow(quickForgeInstance.url)
     trayAndMenuController.createTray()
     void trayAndMenuController.refreshTrayLanguage()
   } catch (error) {
+    await disposeDesktopBrowserRuntime()
     const startupError = getStartupErrorMessage(error)
     await dialog.showMessageBox({
       type: 'error',
@@ -413,10 +462,8 @@ if (!gotSingleInstanceLock) {
   app.on('second-instance', handleSecondInstance)
 
   app.on('will-quit', () => {
-    browserHost?.dispose()
-    void browserMcpServer?.close?.()
-    browserHost = null
-    browserMcpServer = null
+    void disposeDesktopBrowserRuntime()
+    trayAndMenuController.destroyTray()
   })
 
   app.whenReady().then(boot)
@@ -432,16 +479,24 @@ if (!gotSingleInstanceLock) {
 
   app.on('before-quit', async (event) => {
     isQuitting = true
-    if (isStopping || !quickForgeInstance || quickForgeInstance.reused) return
+    if (isStopping) return
+    if (!quickForgeInstance || quickForgeInstance.reused) {
+      trayAndMenuController.destroyTray()
+      return
+    }
 
     event.preventDefault()
     isStopping = true
     const instance = quickForgeInstance
     quickForgeInstance = null
     try {
-      await stopQuickForge(instance)
+      await Promise.allSettled([
+        stopQuickForge(instance),
+        disposeDesktopBrowserRuntime(),
+      ])
+      trayAndMenuController.destroyTray()
     } finally {
-      app.exit(0)
+      app.quit()
     }
   })
 }

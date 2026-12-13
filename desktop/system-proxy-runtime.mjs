@@ -14,22 +14,26 @@ function requestUrl(input) {
   return String(input)
 }
 
+function normalizeHostname(hostname) {
+  return String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase()
+}
+
 function isLoopback(input) {
   try {
     const url = new URL(requestUrl(input))
-    return ['localhost', '127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(url.hostname)
+    const hostname = normalizeHostname(url.hostname)
+    return ['localhost', '127.0.0.1', '::1', '::ffff:127.0.0.1', '::ffff:7f00:1'].includes(hostname)
   } catch {
     return false
   }
 }
 
-export function createDesktopNetworkRuntime() {
+export function createDesktopNetworkRuntime({ directFetch = nodeFetch } = {}) {
   const networkSession = session.fromPartition(PARTITION)
   let configuredMode = 'direct'
   let lastAppliedAt = null
 
   async function apply(config) {
-    configuredMode = config.mode
     if (config.mode === 'system') {
       await networkSession.setProxy({ mode: 'system' })
     } else if (config.mode === 'pac') {
@@ -43,6 +47,7 @@ export function createDesktopNetworkRuntime() {
     } else {
       await networkSession.setProxy({ mode: 'direct' })
     }
+    configuredMode = config.mode
     await networkSession.closeAllConnections()
     lastAppliedAt = new Date().toISOString()
   }
@@ -52,7 +57,7 @@ export function createDesktopNetworkRuntime() {
       await apply(config)
     },
     async fetch(input, init) {
-      if (isLoopback(input)) return nodeFetch(input, init)
+      if (isLoopback(input)) return directFetch(input, init)
       return networkSession.fetch(input, init)
     },
     async refresh() {

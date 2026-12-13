@@ -1,11 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { CdpTimeoutError } from './cdp-client.mjs'
 import { buildSnapshot, resolveRef } from './page-snapshot.mjs'
 
 const LOAD_TIMEOUT_MS = 20_000
 const TYPE_SETTLE_MS = 40
 const MAX_EVALUATE_CHARS = 8_000
 const CONSOLE_ERROR_BUFFER = 5
+const MAX_SAVED_SCREENSHOTS = 50
 
 const KEY_TABLE = {
   Enter: { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' },
@@ -24,11 +27,47 @@ const KEY_TABLE = {
   Space: { key: ' ', code: 'Space', keyCode: 32, text: ' ' },
 }
 
+const PUNCTUATION_KEY_CODES = {
+  '-': { code: 'Minus', keyCode: 189 },
+  '=': { code: 'Equal', keyCode: 187 },
+  '[': { code: 'BracketLeft', keyCode: 219 },
+  ']': { code: 'BracketRight', keyCode: 221 },
+  '\\': { code: 'Backslash', keyCode: 220 },
+  ';': { code: 'Semicolon', keyCode: 186 },
+  "'": { code: 'Quote', keyCode: 222 },
+  ',': { code: 'Comma', keyCode: 188 },
+  '.': { code: 'Period', keyCode: 190 },
+  '/': { code: 'Slash', keyCode: 191 },
+  '`': { code: 'Backquote', keyCode: 192 },
+}
+
 const MODIFIER_BITS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
 const MOUSE_BUTTON_BITS = { left: 1, right: 2, middle: 4 }
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function rethrowIfCdpTimeout(error) {
+  if (error instanceof CdpTimeoutError) throw error
+}
+
+function resolveKeySpec(key) {
+  if (typeof key !== 'string' || !key) return null
+  if (KEY_TABLE[key]) return KEY_TABLE[key]
+  if (key.length !== 1) return null
+  if (/^[a-z]$/i.test(key)) {
+    const upper = key.toUpperCase()
+    return { key, code: `Key${upper}`, keyCode: upper.charCodeAt(0), text: key }
+  }
+  if (/^[0-9]$/.test(key)) {
+    return { key, code: `Digit${key}`, keyCode: key.charCodeAt(0), text: key }
+  }
+  const punct = PUNCTUATION_KEY_CODES[key]
+  if (punct) {
+    return { key, code: punct.code, keyCode: punct.keyCode, text: key }
+  }
+  return { key, code: key, keyCode: key.toUpperCase().charCodeAt(0), text: key }
 }
 
 function quadCenter(quads) {
@@ -47,6 +86,30 @@ function truncate(value, max = MAX_EVALUATE_CHARS) {
   return text.length > max ? `${text.slice(0, max)}\n… [truncated ${text.length - max} characters]` : text
 }
 
+async function pruneOldScreenshots(dir, maxFiles = MAX_SAVED_SCREENSHOTS) {
+  try {
+    const entries = await fs.readdir(dir)
+    const shotNames = entries.filter((name) => name.startsWith('browser-') && name.endsWith('.png'))
+    if (shotNames.length <= maxFiles) return
+    const stats = await Promise.all(
+      shotNames.map(async (name) => {
+        const fullPath = path.join(dir, name)
+        try {
+          const stat = await fs.stat(fullPath)
+          return { fullPath, mtimeMs: stat.mtimeMs }
+        } catch {
+          return null
+        }
+      }),
+    )
+    const sorted = stats.filter(Boolean).sort((a, b) => b.mtimeMs - a.mtimeMs)
+    const stale = sorted.slice(maxFiles)
+    await Promise.all(stale.map((item) => fs.unlink(item.fullPath).catch(() => {})))
+  } catch {
+    return
+  }
+}
+
 export class PageActions {
   constructor({ cdp, webContents, screenshotDir }) {
     this.cdp = cdp
@@ -55,6 +118,7 @@ export class PageActions {
     this.snapshot = null
     this.generation = 0
     this.enabled = false
+    this.enablingPromise = null
     this.consoleErrors = []
     this.bindInvalidation()
   }
@@ -84,10 +148,16 @@ export class PageActions {
 
   async ensureEnabled() {
     if (this.enabled) return
-    await this.cdp.send('Page.enable')
-    await this.cdp.send('Runtime.enable')
-    await this.cdp.send('DOM.enable')
-    this.enabled = true
+    if (this.enablingPromise) return this.enablingPromise
+    this.enablingPromise = (async () => {
+      await this.cdp.send('Page.enable')
+      await this.cdp.send('Runtime.enable')
+      await this.cdp.send('DOM.enable')
+      this.enabled = true
+    })().finally(() => {
+      this.enablingPromise = null
+    })
+    return this.enablingPromise
   }
 
   recentConsoleErrors() {
@@ -122,13 +192,23 @@ export class PageActions {
   async navigate(url) {
     await this.ensureEnabled()
     const loaded = this.cdp.waitForEvent('Page.loadEventFired', { timeoutMs: LOAD_TIMEOUT_MS })
-    const result = await this.cdp.send('Page.navigate', { url })
+    let result
+    try {
+      result = await this.cdp.send('Page.navigate', { url })
+    } catch (error) {
+      loaded?.cancel?.()
+      throw error
+    }
     if (result?.errorText) {
+      loaded?.cancel?.()
       return { ok: false, message: `Navigation failed: ${result.errorText}` }
     }
     const event = await loaded
     this.invalidateSnapshot()
-    const info = await this.docInfo().catch(() => ({ url, title: '', readyState: 'unknown' }))
+    const info = await this.docInfo().catch((error) => {
+      rethrowIfCdpTimeout(error)
+      return { url, title: '', readyState: 'unknown' }
+    })
     return {
       ok: true,
       url: info?.url || url,
@@ -153,12 +233,15 @@ export class PageActions {
     const backendNodeId = resolved.backendNodeId
     try {
       await this.cdp.send('DOM.scrollIntoViewIfNeeded', { backendNodeId })
-    } catch {
-      // 元素可能已脱离文档；交给下面 getContentQuads 给出更准确的错误。
+    } catch (error) {
+      rethrowIfCdpTimeout(error)
     }
     const quads = await this.cdp.send('DOM.getContentQuads', { backendNodeId })
       .then((result) => result?.quads || [])
-      .catch(() => [])
+      .catch((error) => {
+        rethrowIfCdpTimeout(error)
+        return []
+      })
     const center = quadCenter(quads)
     if (!center) {
       return { ok: false, message: `Ref ${ref} is not visible on the page (no layout box). Take a new snapshot.` }
@@ -194,7 +277,7 @@ export class PageActions {
 
   async pressKey({ key, modifiers = [] }) {
     await this.ensureEnabled()
-    const spec = KEY_TABLE[key] || (key?.length === 1 ? { key, code: key, keyCode: key.toUpperCase().charCodeAt(0), text: key } : null)
+    const spec = resolveKeySpec(key)
     if (!spec) return { ok: false, message: `Unsupported key: ${key}` }
     const bits = (Array.isArray(modifiers) ? modifiers : [])
       .map((name) => MODIFIER_BITS[name])
@@ -225,7 +308,10 @@ export class PageActions {
     const y = Math.max(1, Math.floor((viewport.clientHeight || 600) / 2))
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY })
     await sleep(120)
-    const offset = await this.evaluateRaw('({ x: window.scrollX, y: window.scrollY })').catch(() => null)
+    const offset = await this.evaluateRaw('({ x: window.scrollX, y: window.scrollY })').catch((error) => {
+      rethrowIfCdpTimeout(error)
+      return null
+    })
     return { ok: true, message: `Scrolled ${deltaY}px.`, scrollY: offset?.y ?? null }
   }
 
@@ -236,7 +322,10 @@ export class PageActions {
     const deadline = Date.now() + Math.min(Math.max(timeoutMs, 250), 60_000)
     const expression = `(() => { const body = document.body ? document.body.innerText : ''; return body.includes(${JSON.stringify(needle)}); })()`
     while (Date.now() < deadline) {
-      const found = await this.evaluateRaw(expression).catch(() => false)
+      const found = await this.evaluateRaw(expression).catch((error) => {
+        rethrowIfCdpTimeout(error)
+        return false
+      })
       if (found === true) return { ok: true, message: `Found "${needle}" on the page.` }
       await sleep(250)
     }
@@ -254,9 +343,10 @@ export class PageActions {
       return { ok: false, message: 'Screenshot capture returned no data. Make sure the browser panel is open.' }
     }
     await fs.mkdir(this.screenshotDir, { recursive: true })
-    const filePath = path.join(this.screenshotDir, `browser-${Date.now()}.png`)
+    const filePath = path.join(this.screenshotDir, `browser-${Date.now()}-${randomUUID().slice(0, 8)}.png`)
     const buffer = Buffer.from(data, 'base64')
     await fs.writeFile(filePath, buffer)
+    void pruneOldScreenshots(this.screenshotDir)
     return { ok: true, message: `Saved screenshot (${buffer.length} bytes).`, path: filePath }
   }
 

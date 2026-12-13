@@ -262,4 +262,122 @@ describe('desktop browser host', () => {
       vi.useRealTimers()
     }
   })
+
+  it('serializes concurrent execute calls so one action cannot hide or corrupt another', async () => {
+    electron.created.views.length = 0
+    const { host } = createHost()
+    await host.execute('unknown_tool')
+    const view = latestView()
+    const order = []
+    let releaseFirst
+    let notifyFirstStarted
+    const firstStarted = new Promise((resolve) => { notifyFirstStarted = resolve })
+    view.webContents.debugger.sendCommand = (method) => {
+      if (method === 'Accessibility.getFullAXTree') {
+        order.push('first-start')
+        notifyFirstStarted()
+        return new Promise((resolve) => {
+          releaseFirst = () => {
+            order.push('first-end')
+            resolve({ nodes: [] })
+          }
+        })
+      }
+      if (method === 'Runtime.evaluate') {
+        order.push('second-start')
+        return Promise.resolve({ result: { value: 'ok' } })
+      }
+      return Promise.resolve({})
+    }
+
+    const first = host.execute('snapshot')
+    const second = host.execute('evaluate', { expression: '"ok"' })
+    await firstStarted
+    await Promise.resolve()
+    expect(order).toEqual(['first-start'])
+    releaseFirst()
+    const [firstRes, secondRes] = await Promise.all([first, second])
+    expect(firstRes.nodeCount).toBe(0)
+    expect(secondRes).toEqual({ ok: true, message: 'ok' })
+    expect(order).toEqual(['first-start', 'first-end', 'second-start'])
+  })
+
+  it('does not hide the view if the user made it visible while an action was running', async () => {
+    electron.created.views.length = 0
+    const { host } = createHost()
+    await host.execute('unknown_tool')
+    const view = latestView()
+    host.setVisible(false)
+    let release
+    let notifyStarted
+    const started = new Promise((resolve) => { notifyStarted = resolve })
+    view.webContents.debugger.sendCommand = (method) => {
+      if (method === 'Accessibility.getFullAXTree') {
+        notifyStarted()
+        return new Promise((resolve) => {
+          release = () => resolve({ nodes: [] })
+        })
+      }
+      return Promise.resolve({})
+    }
+
+    const pending = host.execute('snapshot')
+    await started
+    host.setVisible(true)
+    release()
+    await pending
+    expect(view.visible).toBe(true)
+    expect(host.getState().visible).toBe(true)
+  })
+
+  it('configures a shared Electron session only once across view rebuilds', async () => {
+    electron.created.views.length = 0
+    const sharedListeners = []
+    const sharedSession = {
+      setPermissionRequestHandler: vi.fn(),
+      setPermissionCheckHandler: vi.fn(),
+      setDisplayMediaRequestHandler: vi.fn(),
+      webRequest: { onBeforeRequest: vi.fn() },
+      on: vi.fn((name, handler) => sharedListeners.push({ name, handler })),
+    }
+    const spy = vi.spyOn(electron.session, 'fromPartition').mockReturnValue(sharedSession)
+    try {
+      const { host } = createHost()
+      await host.execute('snapshot')
+      latestView().webContents.emit('render-process-gone', { reason: 'crashed' })
+      await host.execute('snapshot')
+      expect(sharedListeners.filter((entry) => entry.name === 'will-download')).toHaveLength(1)
+      expect(sharedSession.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('migrates an existing view when attaching a replacement window and discards when detached', async () => {
+    electron.created.views.length = 0
+    const { host, win: firstWin } = createHost()
+    await host.execute('snapshot')
+    const view = latestView()
+    expect(firstWin.children).toEqual([view])
+
+    const secondWin = makeWindow({ width: 1000, height: 700 })
+    host.attachWindow(secondWin)
+    expect(firstWin.children).toEqual([])
+    expect(secondWin.children).toEqual([view])
+
+    host.attachWindow(null)
+    expect(secondWin.children).toEqual([])
+    expect(host.isViewCreated()).toBe(false)
+  })
+
+  it('blocks navigation when DNS resolves the hostname to a private address', async () => {
+    electron.created.views.length = 0
+    const host = createBrowserHost({
+      resolveHost: async () => [{ address: '127.0.0.1', family: 4 }],
+    })
+    host.attachWindow(makeWindow())
+    const result = await host.execute('navigate', { url: 'https://rebind.example/secret' })
+    expect(result.ok).toBe(false)
+    expect(result.message).toContain('private address')
+  })
 })

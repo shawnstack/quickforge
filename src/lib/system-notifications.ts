@@ -84,7 +84,7 @@ function desktopNotificationBridge(): DesktopNotificationBridge | undefined {
   return bridge
 }
 
-function isDesktopApp(): boolean {
+function hasDesktopNotificationBridge(): boolean {
   return desktopNotificationBridge() !== undefined
 }
 
@@ -195,7 +195,7 @@ export async function getSystemNotificationPermission(): Promise<SystemNotificat
       return 'denied'
     }
 
-    if (isDesktopApp()) {
+    if (hasDesktopNotificationBridge()) {
       return await desktopNotificationBridge()!.isSupported() ? 'granted' : 'unsupported'
     }
     if (typeof Notification === 'undefined') return 'unsupported'
@@ -216,7 +216,7 @@ export async function requestSystemNotificationPermission(): Promise<SystemNotif
       const result = await LocalNotifications.requestPermissions()
       permission = result.display === 'granted' ? 'granted' : 'denied'
       await initializeSystemNotifications()
-    } else if (isDesktopApp()) {
+    } else if (hasDesktopNotificationBridge()) {
       permission = await desktopNotificationBridge()!.isSupported() ? 'granted' : 'unsupported'
     } else if (typeof Notification !== 'undefined') {
       const result = await Notification.requestPermission()

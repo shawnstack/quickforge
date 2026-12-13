@@ -2,10 +2,16 @@ import path from 'node:path'
 import { WebContentsView, session as electronSession } from 'electron'
 import { CdpClient, CdpTimeoutError } from './cdp-client.mjs'
 import { PageActions } from './page-actions.mjs'
-import { BROWSER_SESSION_PARTITION, normalizeNavigableUrl, shouldBlockSubresource } from './policy.mjs'
+import {
+  BROWSER_SESSION_PARTITION,
+  normalizeNavigableUrl,
+  resolveAndVerifyPublicHost,
+  shouldBlockSubresource,
+} from './policy.mjs'
 import { DEFAULT_BOUNDS, clampBounds, isFiniteRect } from './layout.mjs'
 
 const VIEW_READINESS_TIMEOUT_MS = 15_000
+const configuredSessions = new WeakSet()
 
 /**
  * 内嵌 AI 浏览器宿主：**唯一**持有 WebContentsView 与 CDP 连接的地方。
@@ -17,7 +23,7 @@ const VIEW_READINESS_TIMEOUT_MS = 15_000
  * 会话坏死（渲染进程崩溃、调试器被外部断开、CDP 命令超时）时整套视图作废，
  * 下一次工具调用自动从全新视图重建 —— 不存在「坏会话被永久复用」的路径。
  */
-export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
+export function createBrowserHost({ screenshotDir, onStateChange, resolveHost } = {}) {
   let window = null
   let view = null
   let cdp = null
@@ -26,14 +32,15 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
   let visible = false
   let preferredVisible = false
   let lastError = null
-  let wakeReadiness = null
+  const readinessWaiters = new Set()
+  let queueTail = null
 
   function emitState() {
     if (typeof onStateChange !== 'function') return
     try {
       onStateChange(getState())
     } catch {
-      // 状态广播失败不应影响工具执行。
+      return
     }
   }
 
@@ -43,7 +50,7 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
     try {
       cdp?.detach()
     } catch {
-      // 调试器可能已被动断开。
+      cdp = null
     }
     try {
       if (!view.webContents.isDestroyed()) {
@@ -51,13 +58,13 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
         view.webContents.close?.()
       }
     } catch {
-      // 窗口/视图可能已销毁。
+      view = null
     }
     view = null
     cdp = null
     actions = null
-    wakeReadiness?.()
-    wakeReadiness = null
+    for (const wake of [...readinessWaiters]) wake()
+    readinessWaiters.clear()
     emitState()
   }
 
@@ -68,6 +75,8 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
 
   function configureSession() {
     const ses = electronSession.fromPartition(BROWSER_SESSION_PARTITION)
+    if (configuredSessions.has(ses)) return ses
+    configuredSessions.add(ses)
     ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
     ses.setPermissionCheckHandler(() => false)
     ses.setDisplayMediaRequestHandler?.((_request, callback) => callback({}))
@@ -149,19 +158,37 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
       const done = () => {
         clearTimeout(timer)
         wc.off?.('dom-ready', done)
-        if (wakeReadiness === done) wakeReadiness = null
+        readinessWaiters.delete(done)
         resolve()
       }
       timer = setTimeout(() => {
         if (view === waitedView) lastError = 'Browser view readiness wait timed out'
         done()
       }, VIEW_READINESS_TIMEOUT_MS)
-      wakeReadiness = done
+      readinessWaiters.add(done)
       wc.on?.('dom-ready', done)
     })
   }
 
   function attachWindow(nextWindow) {
+    if (window === nextWindow) {
+      emitState()
+      return
+    }
+    if (view && !view.webContents.isDestroyed()) {
+      try {
+        window?.contentView?.removeChildView?.(view)
+      } catch {
+        view = null
+      }
+      if (nextWindow && !nextWindow.isDestroyed?.()) {
+        nextWindow.contentView?.addChildView?.(view)
+        view.setBounds(bounds)
+        view.setVisible(visible)
+      } else {
+        discardView()
+      }
+    }
     window = nextWindow
     emitState()
   }
@@ -203,8 +230,7 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
 
   /**
    * 视图隐藏时 Chromium 不合成帧，截图/点击会拿到空数据。执行动作期间强制可见，
-   * 结束后恢复原状 —— 正常路径下面板已由工具调用自动打开，这一步是无操作。
-   * 新建视图先过就绪门（等首个 dom-ready），消除冷启动期命令进黑洞的竞态。
+   * 结束后仅在调用方仍希望隐藏时恢复原状，避免抢占期间用户主动打开的面板。
    */
   async function withOperationalView(run) {
     ensureView()
@@ -214,59 +240,81 @@ export function createBrowserHost({ screenshotDir, onStateChange } = {}) {
     try {
       return await run()
     } finally {
-      if (restoreHidden && view && !view.webContents.isDestroyed()) view.setVisible(false)
+      if (restoreHidden && !visible && view && !view.webContents.isDestroyed()) {
+        view.setVisible(false)
+      }
+    }
+  }
+
+  async function serialize(task) {
+    const previous = queueTail
+    let release
+    const current = new Promise((resolve) => {
+      release = resolve
+    })
+    queueTail = current
+    if (previous) await previous
+    try {
+      return await task()
+    } finally {
+      if (queueTail === current) queueTail = null
+      release()
     }
   }
 
   async function execute(toolName, args = {}) {
-    const call = async () => {
-      switch (toolName) {
-        case 'navigate': {
-          const policy = normalizeNavigableUrl(args.url)
-          if (!policy.ok) return { ok: false, message: policy.message }
-          return actions.navigate(policy.url)
+    return serialize(async () => {
+      const call = async () => {
+        switch (toolName) {
+          case 'navigate': {
+            const policy = normalizeNavigableUrl(args.url)
+            if (!policy.ok) return { ok: false, message: policy.message }
+            const dnsCheck = await resolveAndVerifyPublicHost(policy.hostname, { lookup: resolveHost })
+            if (!dnsCheck.ok) return { ok: false, message: dnsCheck.message }
+            return actions.navigate(policy.url)
+          }
+          case 'snapshot':
+            return actions.captureSnapshot({ maxChars: args.maxChars })
+          case 'click':
+            return actions.click({ ref: args.ref, button: args.button, clickCount: args.clickCount })
+          case 'type':
+            return actions.typeText({ ref: args.ref, text: args.text, submit: args.submit })
+          case 'press_key':
+            return actions.pressKey({ key: args.key, modifiers: args.modifiers })
+          case 'scroll':
+            return actions.scroll({ deltaY: args.deltaY })
+          case 'wait_for':
+            return actions.waitFor({ text: args.text, timeoutMs: args.timeoutMs })
+          case 'screenshot':
+            return actions.screenshot({ fullPage: args.fullPage })
+          case 'evaluate':
+            return actions.evaluate({ expression: args.expression, awaitPromise: args.awaitPromise })
+          default:
+            return { ok: false, message: `Unknown browser tool: ${toolName}` }
         }
-        case 'snapshot':
-          return actions.captureSnapshot({ maxChars: args.maxChars })
-        case 'click':
-          return actions.click({ ref: args.ref, button: args.button, clickCount: args.clickCount })
-        case 'type':
-          return actions.typeText({ ref: args.ref, text: args.text, submit: args.submit })
-        case 'press_key':
-          return actions.pressKey({ key: args.key, modifiers: args.modifiers })
-        case 'scroll':
-          return actions.scroll({ deltaY: args.deltaY })
-        case 'wait_for':
-          return actions.waitFor({ text: args.text, timeoutMs: args.timeoutMs })
-        case 'screenshot':
-          return actions.screenshot({ fullPage: args.fullPage })
-        case 'evaluate':
-          return actions.evaluate({ expression: args.expression, awaitPromise: args.awaitPromise })
-        default:
-          return { ok: false, message: `Unknown browser tool: ${toolName}` }
       }
-    }
 
-    try {
-      let result
       try {
-        result = await withOperationalView(call)
-      } catch (error) {
-        if (!(error instanceof CdpTimeoutError)) throw error
-        lastError = `${error.message} — recreating browser view and retrying once`
+        let result
+        try {
+          result = await withOperationalView(call)
+        } catch (error) {
+          if (!(error instanceof CdpTimeoutError)) throw error
+          lastError = `${error.message} — recreating browser view and retrying once`
+          emitState()
+          discardView()
+          result = await withOperationalView(call)
+        }
+        lastError = result?.ok === false ? result.message : null
         emitState()
-        discardView()
-        result = await withOperationalView(call)
+        return result
+      } catch (error) {
+        if (error instanceof CdpTimeoutError) discardView()
+        lastError = error instanceof Error ? error.message : String(error)
+        emitState()
+        return { ok: false, message: lastError }
       }
-      lastError = result?.ok === false ? result.message : null
-      emitState()
-      return result
-    } catch (error) {
-      if (error instanceof CdpTimeoutError) discardView()
-      lastError = error instanceof Error ? error.message : String(error)
-      emitState()
-      return { ok: false, message: lastError }
-    }
+    })
   }
 
   function dispose() {

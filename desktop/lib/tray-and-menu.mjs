@@ -58,11 +58,10 @@ export function createTrayAndMenuController({
 
   function getBrowserFaviconIcon() {
     return getIconFromCandidates(nativeImage, [
-      path.join(desktopDir, 'assets', 'icon.svg'),
-      path.join(projectRoot, 'dist', 'favicon.svg'),
-      path.join(projectRoot, 'public', 'favicon.svg'),
+      path.join(desktopDir, 'assets', 'icon.png'),
       path.join(projectRoot, 'dist', 'pwa-icon-192.png'),
       path.join(projectRoot, 'public', 'pwa-icon-192.png'),
+      path.join(desktopDir, 'assets', 'icon.ico'),
     ])
   }
 
@@ -133,6 +132,7 @@ export function createTrayAndMenuController({
     updateTrayMenu()
 
     tray.on('click', () => {
+      void refreshTrayLanguage()
       if (process.platform === 'darwin') {
         onShow()
         return
@@ -143,6 +143,12 @@ export function createTrayAndMenuController({
     tray.on('right-click', () => {
       void refreshTrayLanguage().finally(updateTrayMenu)
     })
+  }
+
+  function destroyTray() {
+    if (!tray) return
+    tray.destroy?.()
+    tray = null
   }
 
   function showRendererContextMenu(params) {
@@ -176,6 +182,7 @@ export function createTrayAndMenuController({
 
   return {
     createTray,
+    destroyTray,
     getBrowserFaviconIcon,
     refreshTrayLanguage,
     showRendererContextMenu,

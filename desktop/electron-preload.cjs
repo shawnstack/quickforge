@@ -6,6 +6,11 @@ const BROWSER_REQUEST_CHANNEL = 'quickforge:desktop-browser-request'
 const BROWSER_STATE_CHANNEL = 'quickforge:desktop-browser-state'
 const AUTOSTART_REQUEST_CHANNEL = 'quickforge:desktop-autostart-request'
 
+contextBridge.exposeInMainWorld('QuickForgeDesktop', Object.freeze({
+  isDesktop: true,
+  platform: process.platform,
+}))
+
 contextBridge.exposeInMainWorld('QuickForgeDesktopFiles', {
   getPathForFile(file) {
     try {

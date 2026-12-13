@@ -140,4 +140,47 @@ describe('desktop browser CDP client', () => {
     await vi.advanceTimersByTimeAsync(1200)
     await expect(waiting).resolves.toBeNull()
   })
+
+  it('unbinds debugger listeners on detach so re-attaching never duplicates events', () => {
+    const eventLists = new Map()
+    const debuggerApi = {
+      attached: false,
+      isAttached() { return this.attached },
+      attach() { this.attached = true },
+      detach() { this.attached = false },
+      on(name, handler) {
+        const list = eventLists.get(name) || []
+        list.push(handler)
+        eventLists.set(name, list)
+      },
+      off(name, handler) {
+        const list = eventLists.get(name) || []
+        eventLists.set(name, list.filter((item) => item !== handler))
+      },
+      async sendCommand() { return {} },
+    }
+    const webContents = { debugger: debuggerApi, isDestroyed: () => false }
+    const client = new CdpClient(webContents)
+    client.attach()
+    client.detach()
+    client.attach()
+    expect(eventLists.get('message')).toHaveLength(1)
+    expect(eventLists.get('detach')).toHaveLength(1)
+
+    const received = []
+    client.on('Page.loadEventFired', (params) => received.push(params))
+    for (const handler of eventLists.get('message')) handler({}, 'Page.loadEventFired', { ok: true })
+    expect(received).toEqual([{ ok: true }])
+  })
+
+  it('allows cancelling waitForEvent early and cleans up listeners', async () => {
+    const webContents = makeWebContents()
+    const client = new CdpClient(webContents)
+    client.attach()
+    const waiting = client.waitForEvent('Page.loadEventFired', { timeoutMs: 10_000 })
+    expect(client.listenerCount('Page.loadEventFired')).toBe(1)
+    waiting.cancel()
+    await expect(waiting).resolves.toBeNull()
+    expect(client.listenerCount('Page.loadEventFired')).toBe(0)
+  })
 })

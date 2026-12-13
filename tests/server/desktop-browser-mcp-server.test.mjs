@@ -99,4 +99,20 @@ describe('desktop browser MCP server', () => {
     expect(result.isError).toBe(true)
     expect(host.calls).toEqual([])
   })
+
+  it('returns 413 when the JSON body exceeds 1MB', async () => {
+    const host = createFakeHost()
+    const runtime = await createDesktopBrowserMcpServer({ host, token: TOKEN })
+    disposers.push(() => runtime.close())
+    const huge = 'x'.repeat(1024 * 1024 + 64)
+    const response = await fetch(runtime.url, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ data: huge }),
+    })
+    expect(response.status).toBe(413)
+  })
 })

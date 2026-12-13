@@ -17,11 +17,26 @@ export class CdpClient extends EventEmitter {
     this.webContents = webContents
     this.protocolVersion = protocolVersion
     this.bound = false
+    this.onMessage = (_event, method, params) => this.emit(method, params)
+    this.onDetach = (_event, reason) => {
+      this.emit('detach', { reason })
+    }
   }
 
   get attached() {
     if (!this.webContents || this.webContents.isDestroyed()) return false
     return this.webContents.debugger.isAttached()
+  }
+
+  unbindListeners() {
+    if (!this.bound || !this.webContents) return
+    const dbg = this.webContents.debugger
+    const remove = dbg?.off?.bind(dbg) || dbg?.removeListener?.bind(dbg)
+    if (remove) {
+      remove('message', this.onMessage)
+      remove('detach', this.onDetach)
+    }
+    this.bound = false
   }
 
   attach() {
@@ -31,21 +46,22 @@ export class CdpClient extends EventEmitter {
     }
     this.webContents.debugger.attach(this.protocolVersion)
     if (!this.bound) {
-      this.webContents.debugger.on('message', (_event, method, params) => this.emit(method, params))
-      this.webContents.debugger.on('detach', (_event, reason) => {
-        this.emit('detach', { reason })
-      })
+      this.webContents.debugger.on('message', this.onMessage)
+      this.webContents.debugger.on('detach', this.onDetach)
       this.bound = true
     }
     return true
   }
 
   detach() {
-    if (!this.attached) return false
+    if (!this.attached) {
+      this.unbindListeners()
+      return false
+    }
     try {
       this.webContents.debugger.detach()
     } finally {
-      this.bound = false
+      this.unbindListeners()
     }
     return true
   }
@@ -64,7 +80,11 @@ export class CdpClient extends EventEmitter {
       ])
     } catch (error) {
       if (error instanceof CdpTimeoutError) {
-        try { this.detach() } catch { /* 目标可能已随渲染进程一起消失 */ }
+        try {
+          this.detach()
+        } catch {
+          this.unbindListeners()
+        }
         throw error
       }
       const message = error instanceof Error ? error.message : String(error)
@@ -75,24 +95,31 @@ export class CdpClient extends EventEmitter {
     return result
   }
 
-  /** 等待某个 CDP 事件；超时返回 null，不抛错（调用方决定降级策略）。 */
+  /** 等待某个 CDP 事件；超时返回 null，不抛错；返回 Promise 附带 cancel() 便于调用方提前清理定时器。 */
   waitForEvent(method, { timeoutMs = 15_000, predicate } = {}) {
-    return new Promise((resolve) => {
+    let cancel = () => {}
+    const promise = new Promise((resolve) => {
+      let settled = false
       let timer
-      const handler = (params) => {
-        if (predicate && !predicate(params)) return
-        cleanup()
-        resolve(params)
-      }
       const cleanup = () => {
         clearTimeout(timer)
         this.off(method, handler)
       }
-      timer = setTimeout(() => {
+      const finish = (value) => {
+        if (settled) return
+        settled = true
         cleanup()
-        resolve(null)
-      }, timeoutMs)
+        resolve(value)
+      }
+      const handler = (params) => {
+        if (predicate && !predicate(params)) return
+        finish(params)
+      }
+      cancel = () => finish(null)
+      timer = setTimeout(() => finish(null), timeoutMs)
       this.on(method, handler)
     })
+    promise.cancel = cancel
+    return promise
   }
 }

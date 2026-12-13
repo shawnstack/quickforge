@@ -27,6 +27,11 @@ function requestError(message, statusCode = 400) {
   return error
 }
 
+function assertLocalExternalAction(context) {
+  if (!context || context.isLocalRequest === true) return
+  throw requestError('Opening applications is only allowed from this computer', 403)
+}
+
 /**
  * Turn a rollback failure into the answer the user sees.
  *
@@ -139,6 +144,7 @@ export async function handleDreamingApi(req, res, url, options = {}) {
   if (rest[0] === 'experiences') {
     if (rest.length === 2 && rest[1] === 'open') {
       if (req.method !== 'POST') throw requestError('Method not allowed', 405)
+      assertLocalExternalAction(options.requestContext)
       const body = await readJsonBody(req, MAX_DREAMING_REQUEST_BYTES)
       const name = typeof body?.name === 'string' ? body.name.trim() : ''
       if (!name) throw requestError('Experience name is required.')
@@ -147,6 +153,7 @@ export async function handleDreamingApi(req, res, url, options = {}) {
     }
     if (rest.length === 2 && rest[1] === 'open-folder') {
       if (req.method !== 'POST') throw requestError('Method not allowed', 405)
+      assertLocalExternalAction(options.requestContext)
       sendJson(res, 200, await openExperiencesFolder(options))
       return
     }

@@ -17,6 +17,11 @@ function requestError(message, statusCode = 400) {
   return error
 }
 
+function assertLocalExternalAction(context) {
+  if (!context || context.isLocalRequest === true) return
+  throw requestError('Opening applications is only allowed from this computer', 403)
+}
+
 function paginationOf(url) {
   const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(url.searchParams.get('pageSize')) || DEFAULT_PAGE_SIZE))
@@ -60,6 +65,7 @@ export async function handleWorkingMemoryApi(req, res, options = {}) {
 
   if (rest.length === 1 && rest[0] === 'open-folder') {
     if (req.method !== 'POST') throw requestError('Method not allowed', 405)
+    assertLocalExternalAction(options.requestContext)
     sendJson(res, 200, await openWorkingMemoryFolder(options))
     return
   }
@@ -74,6 +80,7 @@ export async function handleWorkingMemoryApi(req, res, options = {}) {
 
   if (rest.length === 2 && rest[0] === 'notes' && rest[1] === 'open') {
     if (req.method !== 'POST') throw requestError('Method not allowed', 405)
+    assertLocalExternalAction(options.requestContext)
     const body = await readJsonBody(req, MAX_WORKING_MEMORY_REQUEST_BYTES)
     const name = typeof body?.name === 'string' ? body.name.trim() : ''
     if (!name) throw requestError('Note name is required.')

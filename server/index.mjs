@@ -217,12 +217,12 @@ async function handleApi(req, res, url, requestContext = {}) {
   }
 
   if (pathname === '/api/dreaming' || pathname.startsWith('/api/dreaming/')) {
-    await handleDreamingApi(req, res, url)
+    await handleDreamingApi(req, res, url, { requestContext })
     return
   }
 
   if (pathname === '/api/working-memory' || pathname.startsWith('/api/working-memory/')) {
-    await handleWorkingMemoryApi(req, res, { url })
+    await handleWorkingMemoryApi(req, res, { url, requestContext })
     return
   }
 

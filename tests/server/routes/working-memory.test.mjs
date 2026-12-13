@@ -142,6 +142,43 @@ describe('working memory routes', () => {
     expect(opened).toEqual([file])
   })
 
+  it('reveals an existing note whose filename exceeds the 60-character write limit', async () => {
+    const dataDir = await createTempDir()
+    const longName = '本机 03-rag 的 embedding 走本地 Ollama 的 qwen3-embedding-local 0.6b，remote 会 429.md'
+    const file = await writeNote(dataDir, longName, '# long note\n')
+    const opened = []
+    const response = mockResponse()
+    await handleWorkingMemoryApi(mockRequest('POST', { name: longName }), response, {
+      dataDir,
+      url: new URL('http://localhost/api/working-memory/notes/open'),
+      openPath: async (target) => { opened.push(target) },
+    })
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ ok: true, name: longName })
+    expect(opened).toEqual([file])
+  })
+
+  it('rejects remote open requests with 403', async () => {
+    const dataDir = await createTempDir()
+    const file = await writeNote(dataDir, '构建要 9 秒.md', '# 构建要 9 秒\n')
+    expect(file).toBeTruthy()
+    const opened = []
+    await expect(handleWorkingMemoryApi(mockRequest('POST', { name: '构建要 9 秒.md' }), mockResponse(), {
+      dataDir,
+      url: new URL('http://localhost/api/working-memory/notes/open'),
+      requestContext: { isLocalRequest: false },
+      openPath: async (target) => { opened.push(target) },
+    })).rejects.toMatchObject({ statusCode: 403 })
+    await expect(handleWorkingMemoryApi(mockRequest('POST'), mockResponse(), {
+      dataDir,
+      url: new URL('http://localhost/api/working-memory/open-folder'),
+      requestContext: { isLocalRequest: false },
+      openPath: async (target) => { opened.push(target) },
+    })).rejects.toMatchObject({ statusCode: 403 })
+    expect(opened).toEqual([])
+  })
+
   it('refuses to open a note that does not exist', async () => {
     const dataDir = await createTempDir()
     let opened = 0

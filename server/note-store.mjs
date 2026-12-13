@@ -133,7 +133,7 @@ export class NoteStoreError extends Error {
  * the suffix. Everything else is rejected rather than repaired — silently
  * rewriting a name would make the note harder to find than refusing the write.
  */
-export function normalizeNoteName(value) {
+export function normalizeNoteName(value, { enforceMaxLength = true } = {}) {
   const raw = String(value ?? '').trim()
   if (!raw) throw new NoteStoreError('Note name is required.')
   if (ILLEGAL_NAME_CHARS.test(raw) || CONTROL_CHARS.test(raw)) {
@@ -142,7 +142,7 @@ export function normalizeNoteName(value) {
   if (raw.startsWith('.')) throw new NoteStoreError('Note name cannot start with a dot.')
   if (raw.includes('..')) throw new NoteStoreError('Note name cannot contain "..".')
   const name = raw.toLowerCase().endsWith(NOTE_FILE_EXTENSION) ? raw : `${raw}${NOTE_FILE_EXTENSION}`
-  if (name.length > MAX_NOTE_NAME_CHARS + NOTE_FILE_EXTENSION.length) {
+  if (enforceMaxLength && name.length > MAX_NOTE_NAME_CHARS + NOTE_FILE_EXTENSION.length) {
     throw new NoteStoreError(`Note name is longer than ${MAX_NOTE_NAME_CHARS} characters.`)
   }
   return name
@@ -384,7 +384,7 @@ export async function recordNoteRecall(dir, name, { recalledAt = Date.now() } = 
  * caller, so this cannot be used to open arbitrary files.
  */
 export async function revealNoteFile(dir, name, options = {}) {
-  const fileName = normalizeNoteName(name)
+  const fileName = normalizeNoteName(name, { enforceMaxLength: false })
   const file = path.join(dir, fileName)
   try {
     await fs.access(file)

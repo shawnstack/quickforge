@@ -48,10 +48,14 @@
 ### platform.mjs — 跨平台工具 (353 行)
 
 - `selectDirectoryDialog()` — 打开系统原生目录选择器（跨平台实现）
-- `openPathInFileManager()` — 在文件管理器中打开目录，或定位具体文件（win32 `explorer /select,`、darwin `open -R`、Linux 打开父目录）；参数构造见 `createFileManagerOpenArgs()`
+- `openPathInFileManager()` — 在文件管理器中打开目录或定位选中具体文件（win32 优先经 Win32 `SHOpenFolderAndSelectItems` 与窗口置前在前台打开并选中，失败回退 `explorer.exe` + `windowsVerbatimArguments`；darwin `open -R`；Linux 打开父目录）；参数构造见 `createFileManagerOpenArgs()`
 - `openPathInVSCode()` / `openPathInIDEA()` — 在对应编辑器中打开目录或具体文件
 - `openBrowser()` — 打开浏览器
 - `spawnCollect()` — 子进程执行并收集输出
+
+### windows-file-manager.mjs — Windows 资源管理器前台打开与选中
+
+- `openPathInWindowsFileManager()` — 通过隐藏 STA PowerShell 调用 Win32 `SHOpenFolderAndSelectItems`（或打开目录）并匹配 `Shell.Application` 窗口句柄置前激活，避免 `explorer.exe` 引号/逗号解析缺陷与后台打开问题
 
 ### response.mjs — HTTP 响应工具 (65 行)
 

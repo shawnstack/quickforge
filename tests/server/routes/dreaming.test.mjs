@@ -247,6 +247,40 @@ describe('experience library open actions', () => {
     expect(opened).toEqual([file])
   })
 
+  it('reveals an existing experience whose filename exceeds the 60-character write limit', async () => {
+    await mkdir(experienceDir(), { recursive: true })
+    const longName = 'compact 排了没见 percent 降，先读 context 的 isCompacted 与 breakdown，percent 算的是计费输入不是消息历史.md'
+    const file = path.join(experienceDir(), longName)
+    await writeFile(file, '# long experience\n', 'utf8')
+    const opened = []
+    const { status, json } = await call('POST', '/api/dreaming/experiences/open', { name: longName }, {
+      dataDir: directory,
+      openPath: async (target) => { opened.push(target) },
+    })
+
+    expect(status).toBe(200)
+    expect(json).toEqual({ ok: true, name: longName })
+    expect(opened).toEqual([file])
+  })
+
+  it('rejects remote experience open requests with 403', async () => {
+    await mkdir(experienceDir(), { recursive: true })
+    const file = path.join(experienceDir(), '构建 9 秒.md')
+    await writeFile(file, '# 构建 9 秒\n', 'utf8')
+    const opened = []
+    await expect(call('POST', '/api/dreaming/experiences/open', { name: '构建 9 秒.md' }, {
+      dataDir: directory,
+      requestContext: { isLocalRequest: false },
+      openPath: async (target) => { opened.push(target) },
+    })).rejects.toMatchObject({ statusCode: 403 })
+    await expect(call('POST', '/api/dreaming/experiences/open-folder', undefined, {
+      dataDir: directory,
+      requestContext: { isLocalRequest: false },
+      openPath: async (target) => { opened.push(target) },
+    })).rejects.toMatchObject({ statusCode: 403 })
+    expect(opened).toEqual([])
+  })
+
   it('refuses a name that escapes the folder', async () => {
     let opened = 0
     await expect(call('POST', '/api/dreaming/experiences/open', { name: '../MEMORY.md' }, {

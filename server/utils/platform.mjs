@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { openPathInWindowsFileManager } from './windows-file-manager.mjs'
 
 export function spawnCollect(command, args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -170,14 +171,45 @@ async function findIntelliJIdeaExecutable() {
   return findExistingFile(candidates.map((candidate) => candidate.file))
 }
 
+/** Build file manager arguments, keeping Windows `/select,` outside quotes for verbatim spawning. */
 export function createFileManagerOpenArgs(targetPath, isDirectory, platform = process.platform) {
   if (platform === 'win32') {
-    return isDirectory ? [targetPath] : [`/select,${targetPath}`]
+    return isDirectory ? [`"${targetPath}"`] : [`/select,"${targetPath}"`]
   }
   if (platform === 'darwin') {
     return isDirectory ? [targetPath] : ['-R', targetPath]
   }
   return [isDirectory ? targetPath : path.dirname(targetPath)]
+}
+
+/** Spawn the platform file manager directly, using verbatim arguments on Windows so `/select,` is never quoted. */
+async function spawnFileManagerProcess(resolved, isDirectory, platform, launch) {
+  if (platform === 'win32' && resolved.includes('"')) {
+    const error = new Error(`Invalid Windows path: ${resolved}`)
+    error.statusCode = 400
+    throw error
+  }
+  const command = platform === 'win32' ? 'explorer.exe' : platform === 'darwin' ? 'open' : 'xdg-open'
+  const args = createFileManagerOpenArgs(resolved, isDirectory, platform)
+  const spawnOptions = {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: false,
+    shell: false,
+    env: createExternalAppEnv(),
+    ...(platform === 'win32' ? { windowsVerbatimArguments: true } : {}),
+  }
+  await new Promise((resolve, reject) => {
+    const child = launch(command, args, spawnOptions)
+    child.once('error', (error) => {
+      error.statusCode = 500
+      reject(error)
+    })
+    child.once('spawn', () => {
+      child.unref?.()
+      resolve()
+    })
+  })
 }
 
 // Keep the document path out of command text, including on Windows. ShellExecute
@@ -205,7 +237,8 @@ export async function openPresentationFile(file, platform = process.platform, la
   })
 }
 
-export async function openPathInFileManager(targetPath) {
+/** Open a directory or reveal and highlight a file in the system file manager. */
+export async function openPathInFileManager(targetPath, { platform = process.platform, launch = spawn } = {}) {
   const resolved = path.resolve(String(targetPath || ''))
   const stat = await fs.stat(resolved).catch(() => null)
   if (!stat || (!stat.isDirectory() && !stat.isFile())) {
@@ -214,24 +247,18 @@ export async function openPathInFileManager(targetPath) {
     throw error
   }
 
-  const command = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open'
-  const args = createFileManagerOpenArgs(resolved, stat.isDirectory())
-  await new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: false,
-      shell: false,
-    })
-    child.once('error', (error) => {
-      error.statusCode = 500
-      reject(error)
-    })
-    child.once('spawn', () => {
-      child.unref()
-      resolve()
-    })
-  })
+  const isDirectory = stat.isDirectory()
+  if (platform === 'win32') {
+    try {
+      await openPathInWindowsFileManager(resolved, isDirectory, { env: createExternalAppEnv(), launch })
+      return
+    } catch {
+      await spawnFileManagerProcess(resolved, isDirectory, platform, launch)
+      return
+    }
+  }
+
+  await spawnFileManagerProcess(resolved, isDirectory, platform, launch)
 }
 
 export async function openPathInVSCode(targetPath) {

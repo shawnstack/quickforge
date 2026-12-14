@@ -184,7 +184,7 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
       aria-label={attachment.fileName}
       onClick={onClose}
     >
-      <div className="border-b border-border bg-background/95 backdrop-blur" onClick={(event) => event.stopPropagation()}>
+      <div className="shrink-0 border-b border-border bg-background/95 backdrop-blur" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-2">
           <div className="flex min-w-0 items-center gap-3">
             <span className="truncate text-sm font-medium text-foreground">{attachment.fileName}</span>
@@ -219,7 +219,7 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
         </div>
         {downloadError ? <div className="px-4 pb-2 text-xs text-destructive">{downloadError}</div> : null}
       </div>
-      <div className="flex flex-1 items-center justify-center overflow-auto p-4" onClick={(event) => event.stopPropagation()}>
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4" onClick={(event) => event.stopPropagation()}>
         {renderPreview()}
       </div>
     </div>,

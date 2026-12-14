@@ -116,6 +116,7 @@ export function useAppWorkspaceServices({
   const { openLocalFilePathFromChat } = useChatFileOpener({
     currentSessionId: agentManager.currentSessionId,
     currentToolProjectId: agentManager.currentToolProject?.id,
+    currentToolProjectPath: agentManager.currentToolProject?.path,
     addToast,
     requestWorkspaceInspector,
     workspaceInspectorScopeRef,

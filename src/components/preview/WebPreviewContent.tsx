@@ -4,7 +4,56 @@ import { t } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { PreviewErrorState } from '@/components/preview/PreviewErrorState'
 import { classifyPreviewIssue, workspacePreviewCheckUrl, type PreviewIssue } from '@/components/preview/preview-error'
-import { isBrowserPreviewablePath, workspacePreviewUrl } from '@/components/workspace/artifact-preview-utils'
+import { artifactFileName, inferArtifactKind, isBrowserPreviewablePath, workspacePreviewUrl } from '@/components/workspace/artifact-preview-utils'
+
+const IMAGE_PREVIEW_EXT_RE = /\.(svg|png|jpe?g|webp|gif|ico|bmp|avif)$/i
+const IMAGE_ZOOM_MIN = 25
+const IMAGE_ZOOM_MAX = 400
+const IMAGE_ZOOM_STEP = 25
+const FRAME_ZOOM_MIN = 50
+const FRAME_ZOOM_MAX = 200
+const FRAME_ZOOM_STEP = 10
+
+function isImageContentType(contentType?: string) {
+  return Boolean(contentType && /^image\//i.test(contentType.trim()))
+}
+
+function isImagePreviewPath(rawUrl: string) {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return false
+  try {
+    const parsed = new URL(trimmed, window.location.origin)
+    return IMAGE_PREVIEW_EXT_RE.test(parsed.pathname)
+  } catch {
+    const pathOnly = trimmed.split(/[?#]/)[0] ?? ''
+    return IMAGE_PREVIEW_EXT_RE.test(pathOnly)
+  }
+}
+
+function buildImagePreviewSrc(previewUrl: string, reloadToken: number, externalReloadToken: number) {
+  if (!previewUrl || (reloadToken === 0 && externalReloadToken === 0)) return previewUrl
+  try {
+    const isWorkspace = isWorkspacePreviewUrl(previewUrl)
+    const parsed = new URL(previewUrl, window.location.origin)
+    parsed.searchParams.set('_qf_r', `${reloadToken}-${externalReloadToken}`)
+    return isWorkspace ? `${parsed.pathname}${parsed.search}${parsed.hash}` : parsed.toString()
+  } catch {
+    return previewUrl
+  }
+}
+
+function clampImageZoom(value: number) {
+  return Math.max(IMAGE_ZOOM_MIN, Math.min(IMAGE_ZOOM_MAX, value))
+}
+
+function computeFitZoomPercent(viewport: HTMLDivElement | null, naturalWidth: number, naturalHeight: number) {
+  if (!viewport || naturalWidth <= 0 || naturalHeight <= 0) return 100
+  const availableWidth = viewport.clientWidth - 32
+  const availableHeight = viewport.clientHeight - 32
+  if (availableWidth <= 0 || availableHeight <= 0) return 100
+  const ratio = Math.min(1, availableWidth / naturalWidth, availableHeight / naturalHeight)
+  return Math.max(1, Math.round(ratio * 100))
+}
 
 function isWorkspacePreviewUrl(rawUrl: string) {
   const trimmed = rawUrl.trim()
@@ -79,10 +128,16 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [zoom, setZoom] = useState(100)
-  const [previewCheck, setPreviewCheck] = useState<{ key: string; issue: PreviewIssue | null } | null>(null)
+  const [zoomState, setZoomState] = useState<{ key: string; mode: 'fit' | 'manual'; zoom: number }>({
+    key: '',
+    mode: 'fit',
+    zoom: 100,
+  })
+  const [previewCheck, setPreviewCheck] = useState<{ key: string; issue: PreviewIssue | null; contentType?: string } | null>(null)
+  const [imageLoadState, setImageLoadState] = useState<{ key: string; naturalWidth: number; naturalHeight: number; failed: boolean } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const previewFrameRef = useRef<HTMLIFrameElement | null>(null)
+  const imageViewportRef = useRef<HTMLDivElement | null>(null)
   const previewUrl = normalized.url
   const isWorkspacePreview = previewUrl.startsWith('/api/workspace/preview/')
   const workspacePreviewPath = isWorkspacePreview ? normalized.displayUrl : ''
@@ -96,11 +151,48 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
         })
       : null
   ), [workspacePreviewPath])
-  const previewCheckKey = isWorkspacePreview ? `${previewUrl}:${reloadToken}:${externalReloadToken}` : ''
+  const previewInstanceKey = `${previewUrl}:${reloadToken}:${externalReloadToken}`
+  const previewCheckKey = isWorkspacePreview ? previewInstanceKey : ''
   const previewIssue = previewCheck?.key === previewCheckKey ? previewCheck.issue : null
-  const activePreviewIssue = unsupportedPreviewIssue ?? previewIssue
+  const checkedContentType = previewCheck?.key === previewCheckKey ? previewCheck.contentType : undefined
+  const isImagePreview = isWorkspacePreview
+    ? (isImageContentType(checkedContentType) || inferArtifactKind(workspacePreviewPath) === 'image')
+    : isImagePreviewPath(previewUrl)
+  const activeImageLoad = imageLoadState?.key === previewInstanceKey ? imageLoadState : null
+  const activeZoomState = zoomState.key === previewUrl
+    ? zoomState
+    : { key: previewUrl, mode: 'fit' as const, zoom: 100 }
+  const imageZoomMode = activeZoomState.mode
+  const zoom = activeZoomState.zoom
+  const imageLoadIssue = useMemo(() => (
+    isImagePreview && activeImageLoad?.failed
+      ? classifyPreviewIssue({
+          code: 'PREVIEW_SERVICE_FAILED',
+          path: workspacePreviewPath || previewUrl,
+          error: 'Failed to load image preview',
+        })
+      : null
+  ), [activeImageLoad?.failed, isImagePreview, previewUrl, workspacePreviewPath])
+  const activePreviewIssue = unsupportedPreviewIssue ?? previewIssue ?? imageLoadIssue
   const checkingPreview = isWorkspacePreview && !unsupportedPreviewIssue && previewCheck?.key !== previewCheckKey
   const workspacePreviewReady = !isWorkspacePreview || (previewCheck?.key === previewCheckKey && !previewCheck.issue)
+  const imageSrc = useMemo(
+    () => buildImagePreviewSrc(previewUrl, reloadToken, externalReloadToken),
+    [externalReloadToken, previewUrl, reloadToken],
+  )
+  const imageAlt = workspacePreviewPath ? artifactFileName(workspacePreviewPath) : t('imagePreview')
+  const hasNaturalSize = Boolean(activeImageLoad && activeImageLoad.naturalWidth > 0 && activeImageLoad.naturalHeight > 0)
+  const manualImageStyle = hasNaturalSize && activeImageLoad
+    ? {
+        width: `${Math.round((activeImageLoad.naturalWidth * zoom) / 100)}px`,
+        height: `${Math.round((activeImageLoad.naturalHeight * zoom) / 100)}px`,
+        maxWidth: 'none' as const,
+      }
+    : {
+        width: `${zoom}%`,
+        height: 'auto',
+        maxWidth: 'none' as const,
+      }
   const iframeSandbox = isWorkspacePreview
     ? 'allow-scripts allow-same-origin allow-forms'
     : 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals allow-pointer-lock'
@@ -125,9 +217,12 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
 
     void fetch(workspacePreviewCheckUrl(previewUrl), { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
+        if (controller.signal.aborted) return
         const payload = await response.json().catch(() => null)
+        if (controller.signal.aborted) return
         if (response.ok) {
-          setPreviewCheck({ key: previewCheckKey, issue: null })
+          const contentType = typeof payload?.contentType === 'string' ? payload.contentType : undefined
+          setPreviewCheck({ key: previewCheckKey, issue: null, contentType })
           return
         }
         setPreviewCheck({
@@ -154,6 +249,41 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
 
     return () => controller.abort()
   }, [isWorkspacePreview, previewCheckKey, previewUrl, unsupportedPreviewIssue, workspacePreviewPath])
+
+  function stepImageZoom(direction: -1 | 1) {
+    const baseZoom = imageZoomMode === 'fit'
+      ? computeFitZoomPercent(
+          imageViewportRef.current,
+          activeImageLoad?.naturalWidth ?? 0,
+          activeImageLoad?.naturalHeight ?? 0,
+        )
+      : zoom
+    const snapped = direction > 0
+      ? (Math.floor(baseZoom / IMAGE_ZOOM_STEP) + 1) * IMAGE_ZOOM_STEP
+      : (Math.ceil(baseZoom / IMAGE_ZOOM_STEP) - 1) * IMAGE_ZOOM_STEP
+    setZoomState({
+      key: previewUrl,
+      mode: 'manual',
+      zoom: clampImageZoom(snapped),
+    })
+  }
+
+  function stepFrameZoom(direction: -1 | 1) {
+    const nextZoom = Math.max(FRAME_ZOOM_MIN, Math.min(FRAME_ZOOM_MAX, zoom + direction * FRAME_ZOOM_STEP))
+    setZoomState({ key: previewUrl, mode: 'manual', zoom: nextZoom })
+  }
+
+  function setImageFitMode() {
+    setZoomState({ key: previewUrl, mode: 'fit', zoom: 100 })
+  }
+
+  function setImageActualSize() {
+    setZoomState({ key: previewUrl, mode: 'manual', zoom: 100 })
+  }
+
+  function toggleImageFitMode() {
+    setZoomState({ key: previewUrl, mode: imageZoomMode === 'fit' ? 'manual' : 'fit', zoom: 100 })
+  }
 
   function goBack() {
     try {
@@ -196,7 +326,7 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
             applyUrl()
           }}
         >
-          <Button type="button" variant="ghost" size="icon" onClick={goBack} disabled={!previewUrl} aria-label={t('back')} title={t('back')}>
+          <Button type="button" variant="ghost" size="icon" onClick={goBack} disabled={!previewUrl || isImagePreview} aria-label={t('back')} title={t('back')}>
             <ArrowLeft className="size-4" />
           </Button>
           <Button type="button" variant="ghost" size="icon" onClick={refreshPreview} disabled={!previewUrl} aria-label={t('refreshPreview')} title={t('refreshPreview')}>
@@ -222,19 +352,69 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
               <MoreVertical className="size-4" />
             </Button>
             {menuOpen ? (
-              <div className="absolute right-0 top-10 z-30 w-48 rounded-2xl border border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-popover p-2 shadow-quickforge" role="menu">
-                <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{t('zoom')}</div>
+              <div className={`absolute right-0 top-10 z-30 rounded-2xl border border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-popover p-2 shadow-quickforge ${isImagePreview ? 'w-56' : 'w-48'}`} role="menu">
+                <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                  <span>{t('zoom')}</span>
+                  {isImagePreview && hasNaturalSize && activeImageLoad ? (
+                    <span className="tabular-nums">{activeImageLoad.naturalWidth} × {activeImageLoad.naturalHeight}</span>
+                  ) : null}
+                </div>
                 <div className="flex items-center justify-between gap-2 rounded-xl px-1 py-1.5">
-                  <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => setZoom((value) => Math.max(50, value - 10))} aria-label={t('zoomOut')} title={t('zoomOut')}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    disabled={isImagePreview ? (imageZoomMode === 'manual' && zoom <= IMAGE_ZOOM_MIN) : zoom <= FRAME_ZOOM_MIN}
+                    onClick={() => (isImagePreview ? stepImageZoom(-1) : stepFrameZoom(-1))}
+                    aria-label={t('zoomOut')}
+                    title={t('zoomOut')}
+                  >
                     <Minus className="size-4" />
                   </Button>
-                  <button type="button" className="min-w-14 rounded-lg px-2 py-1 text-sm font-medium" onClick={() => setZoom(100)} title={t('resetZoom')}>
-                    {zoom}%
+                  <button
+                    type="button"
+                    className="min-w-16 rounded-lg px-2 py-1 text-sm font-medium transition-colors hover:bg-muted"
+                    onClick={() => (isImagePreview ? setImageFitMode() : setZoomState({ key: previewUrl, mode: 'manual', zoom: 100 }))}
+                    title={isImagePreview ? t('fitToWindow') : t('resetZoom')}
+                  >
+                    {isImagePreview && imageZoomMode === 'fit' ? t('fitToWindow') : `${zoom}%`}
                   </button>
-                  <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => setZoom((value) => Math.min(200, value + 10))} aria-label={t('zoomIn')} title={t('zoomIn')}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    disabled={isImagePreview ? (imageZoomMode === 'manual' && zoom >= IMAGE_ZOOM_MAX) : zoom >= FRAME_ZOOM_MAX}
+                    onClick={() => (isImagePreview ? stepImageZoom(1) : stepFrameZoom(1))}
+                    aria-label={t('zoomIn')}
+                    title={t('zoomIn')}
+                  >
                     <Plus className="size-4" />
                   </Button>
                 </div>
+                {isImagePreview ? (
+                  <div className="mt-1 grid grid-cols-2 gap-1 border-t border-border pt-1.5">
+                    <Button
+                      type="button"
+                      variant={imageZoomMode === 'fit' ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="h-7 rounded-lg px-2 text-xs"
+                      onClick={setImageFitMode}
+                    >
+                      {t('fitToWindow')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={imageZoomMode === 'manual' && zoom === 100 ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="h-7 rounded-lg px-2 text-xs"
+                      onClick={setImageActualSize}
+                    >
+                      {t('actualSize')}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -251,17 +431,61 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
             {t('previewChecking')}
           </div>
         ) : previewUrl && workspacePreviewReady ? (
-          <div className="h-full w-full overflow-auto bg-background">
-            <iframe
-              ref={previewFrameRef}
-              key={`${previewUrl}:${reloadToken}:${externalReloadToken}`}
-              title={t('webPreview')}
-              src={previewUrl}
-              sandbox={iframeSandbox}
-              className="origin-top-left border-0 bg-background"
-              style={{ width: `${10000 / zoom}%`, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})` }}
-            />
-          </div>
+          isImagePreview ? (
+            <div
+              ref={imageViewportRef}
+              data-preview-mode={imageZoomMode === 'fit' ? 'image-fit' : 'image-manual'}
+              className={imageZoomMode === 'fit'
+                ? 'flex h-full w-full items-center justify-center overflow-hidden bg-background p-4'
+                : 'h-full w-full overflow-auto bg-background'}
+            >
+              <div
+                className={imageZoomMode === 'fit'
+                  ? 'flex h-full w-full min-h-0 min-w-0 items-center justify-center'
+                  : 'flex min-h-full min-w-full p-4'}
+              >
+                <img
+                  key={previewInstanceKey}
+                  src={imageSrc}
+                  alt={imageAlt}
+                  onLoad={(event) => {
+                    const target = event.currentTarget
+                    setImageLoadState({
+                      key: previewInstanceKey,
+                      naturalWidth: target.naturalWidth,
+                      naturalHeight: target.naturalHeight,
+                      failed: false,
+                    })
+                  }}
+                  onError={() => {
+                    setImageLoadState({
+                      key: previewInstanceKey,
+                      naturalWidth: 0,
+                      naturalHeight: 0,
+                      failed: true,
+                    })
+                  }}
+                  onClick={toggleImageFitMode}
+                  className={imageZoomMode === 'fit'
+                    ? 'max-h-full max-w-full cursor-zoom-in select-none object-contain'
+                    : 'm-auto shrink-0 cursor-zoom-out select-none'}
+                  style={imageZoomMode === 'fit' ? undefined : manualImageStyle}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="h-full w-full overflow-auto bg-background">
+              <iframe
+                ref={previewFrameRef}
+                key={previewInstanceKey}
+                title={t('webPreview')}
+                src={previewUrl}
+                sandbox={iframeSandbox}
+                className="origin-top-left border-0 bg-background"
+                style={{ width: `${10000 / zoom}%`, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})` }}
+              />
+            </div>
+          )
         ) : (
           <div className="flex h-full flex-col items-center justify-center px-8 text-center">
             <Globe className="size-20 stroke-[1.55]" />

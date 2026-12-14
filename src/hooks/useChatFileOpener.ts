@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import type { RefObject } from 'react'
+import { inferArtifactKind, workspaceArtifactDiskPath, workspacePreviewUrl } from '@/components/workspace/artifact-preview-utils'
 import { resolveWorkspacePath } from '@/components/workspace/workspace-api'
 import { workspaceInspectorRuntimeScopeMatches } from '@/components/workspace/workspace-inspector-request'
 import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
@@ -12,20 +13,31 @@ import type { AddToast } from '@/hooks/useAgentSessionEvents'
  *  聊天里点文件路径链接时按路径来源分流：
  *  - QuickForge 自己的临时文本附件（`<dataDir>/cache/global/tmp/conversations/`，
  *    工作区之外）走 `/open-text-attachment`，由服务端用系统默认程序打开；
- *  - 其余路径视为工作区相对路径：先经 `/resolve-path` 归一化，再打开 Reader tab。
+ *  - 其余路径视为工作区相对路径：先经 `/resolve-path` 归一化，图片文件打开
+ *    Browser 图片预览，其余打开 Reader tab。
  *  打开前后做「请求仍是当前项目 / 当前 inspector scope」双重守卫，跨会话、
  *  跨项目的迟到响应一律丢弃；失败给出带 sessionId 的错误 toast。
  */
 export function useChatFileOpener(context: {
   currentSessionId: string | undefined
   currentToolProjectId: string | undefined
+  currentToolProjectPath?: string
   addToast: AddToast
   requestWorkspaceInspector: (request: WorkspaceInspectorOpenRequestInput, scope?: WorkspaceInspectorRuntimeScope) => boolean
   workspaceInspectorScopeRef: RefObject<WorkspaceInspectorRuntimeScope>
   currentToolProjectIdRef: RefObject<string | undefined>
   chatFileRequestIdRef: RefObject<number>
 }) {
-  const { currentSessionId, currentToolProjectId, addToast, requestWorkspaceInspector, workspaceInspectorScopeRef, currentToolProjectIdRef, chatFileRequestIdRef } = context
+  const {
+    currentSessionId,
+    currentToolProjectId,
+    currentToolProjectPath,
+    addToast,
+    requestWorkspaceInspector,
+    workspaceInspectorScopeRef,
+    currentToolProjectIdRef,
+    chatFileRequestIdRef,
+  } = context
 
   const openLocalFilePathFromChat = useCallback(async (filePath: string) => {
     const sessionId = currentSessionId ?? 'local'
@@ -60,14 +72,21 @@ export function useChatFileOpener(context: {
       const resolved = await resolveWorkspacePath(projectId, filePath)
       if (!isCurrentProjectRequest({ projectId, requestId }, currentToolProjectIdRef.current, chatFileRequestIdRef.current)) return
       if (!workspaceInspectorRuntimeScopeMatches(requestScope, workspaceInspectorScopeRef.current)) return
-      requestWorkspaceInspector({ projectId, kind: 'reader', path: resolved.relativePath }, requestScope)
+      if (!resolved.isDirectory && inferArtifactKind(resolved.relativePath) === 'image') {
+        const previewUrl = currentToolProjectPath
+          ? workspaceArtifactDiskPath(currentToolProjectPath, resolved.relativePath)
+          : workspacePreviewUrl(projectId, resolved.relativePath)
+        requestWorkspaceInspector({ projectId, kind: 'browser', url: previewUrl }, requestScope)
+      } else {
+        requestWorkspaceInspector({ projectId, kind: 'reader', path: resolved.relativePath }, requestScope)
+      }
     } catch (error) {
       if (!isCurrentProjectRequest({ projectId, requestId }, currentToolProjectIdRef.current, chatFileRequestIdRef.current)) return
       if (!workspaceInspectorRuntimeScopeMatches(requestScope, workspaceInspectorScopeRef.current)) return
       const message = error instanceof Error ? error.message : t('chatFileOpenFailed')
       addToast({ sessionId: currentSessionId ?? '', title: t('chatFileOpenFailedTitle'), status: 'error', message })
     }
-  }, [addToast, chatFileRequestIdRef, currentSessionId, currentToolProjectId, currentToolProjectIdRef, requestWorkspaceInspector, workspaceInspectorScopeRef])
+  }, [addToast, chatFileRequestIdRef, currentSessionId, currentToolProjectId, currentToolProjectIdRef, currentToolProjectPath, requestWorkspaceInspector, workspaceInspectorScopeRef])
 
   return { openLocalFilePathFromChat }
 }

@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- exports the CodeBlock component plus the pure code-block helpers covered by tests. */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, Code as CodeIcon, Copy, Download, Eye, Play } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { HIGHLIGHT_TOKEN_CLASSES, highlightCode } from '@/lib/code-highlight'
@@ -428,7 +429,7 @@ export const CodeBlock = memo(function CodeBlock({ language, source, isAssistant
           </div>
         </>
       )}
-      {lightbox ? (
+      {lightbox && typeof document !== 'undefined' ? createPortal(
         <div
           ref={lightboxRef}
           className="quickforge-svg-code-lightbox"
@@ -439,7 +440,8 @@ export const CodeBlock = memo(function CodeBlock({ language, source, isAssistant
           onClick={() => setLightbox(null)}
         >
           <img src={lightbox.src} alt={lightbox.label} onClick={(event) => event.stopPropagation()} />
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   )

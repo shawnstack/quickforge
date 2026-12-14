@@ -49,13 +49,15 @@ describe('CodeBlock lightbox keyboard entry', () => {
     await act(async () => {
       preview?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    const lightbox = container.querySelector<HTMLElement>('.quickforge-svg-code-lightbox')
+    const lightbox = document.body.querySelector<HTMLElement>('.quickforge-svg-code-lightbox')
     expect(lightbox).not.toBeNull()
     return lightbox as HTMLElement
   }
 
-  it('打开 lightbox 后容器可聚焦，并成为焦点落点', async () => {
+  it('打开 lightbox 后挂载到 document.body、容器可聚焦，并成为焦点落点', async () => {
     const lightbox = await openLightbox()
+    expect(lightbox.parentElement).toBe(document.body)
+    expect(container.contains(lightbox)).toBe(false)
     expect(lightbox.getAttribute('role')).toBe('dialog')
     expect(lightbox.getAttribute('aria-modal')).toBe('true')
     expect(lightbox.getAttribute('tabindex')).toBe('-1')
@@ -67,6 +69,6 @@ describe('CodeBlock lightbox keyboard entry', () => {
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     })
-    expect(container.querySelector('.quickforge-svg-code-lightbox')).toBeNull()
+    expect(document.body.querySelector('.quickforge-svg-code-lightbox')).toBeNull()
   })
 })

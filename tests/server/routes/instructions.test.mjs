@@ -5,10 +5,15 @@ import { BASE_SYSTEM_PROMPT } from '../../../server/system-prompt.mjs'
 
 const mocks = vi.hoisted(() => ({
   buildInstructionsPayload: vi.fn(),
+  listSubagentProfiles: vi.fn(),
 }))
 
 vi.mock('../../../server/project-config.mjs', () => ({
   buildInstructionsPayload: mocks.buildInstructionsPayload,
+}))
+
+vi.mock('../../../server/agent-profiles.mjs', () => ({
+  listSubagentProfiles: mocks.listSubagentProfiles,
 }))
 
 function mockRequest(method) {
@@ -49,6 +54,10 @@ function pathLikeWorkspaceRoot() {
 describe('instructions route', () => {
   beforeEach(() => {
     mocks.buildInstructionsPayload.mockReset()
+    mocks.listSubagentProfiles.mockReset()
+    mocks.listSubagentProfiles.mockResolvedValue([
+      { name: 'explore', description: 'Read-only explorer', allowedTools: ['read_file', 'grep_files'] },
+    ])
   })
 
   it('rejects non-GET requests with 405', async () => {
@@ -103,6 +112,11 @@ describe('instructions route', () => {
     expect(response.body.systemPrompt).toContain('Project name: Demo')
     expect(response.body.systemPrompt).toContain('<user_instructions source="CLAUDE.md">')
     expect(response.body.systemPrompt).toContain('Use Chinese by default.')
+    expect(response.body.systemPrompt).toContain('<available_subagents>')
+    expect(response.body.systemPrompt).toContain('<name>explore</name>')
+    expect(response.body.subagents).toEqual([
+      { name: 'explore', description: 'Read-only explorer', allowedTools: ['read_file', 'grep_files'] },
+    ])
     expect(response.body.workspace).toEqual(payload.workspace)
     expect(response.body.globalSources).toEqual(payload.globalSources)
   })

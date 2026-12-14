@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { composeSystemPrompt } from '../../server/system-prompt.mjs'
 import {
   composeSubagentSystemPrompt,
   subagentDefinitions,
@@ -89,5 +90,94 @@ describe('subagent definitions', () => {
     expect(prompt).toContain('verified facts, reasonable inferences, and unknowns')
     expect(prompt).toContain('never present an inference as a verified fact')
     expect(prompt).toContain('do not provide an implementation plan, recommendations, or suggested next steps')
+  })
+
+  it('strips parent prompt sections that subagents cannot use while keeping readable context', () => {
+    const parentSystemPrompt = [
+      '<workspace_context>ws</workspace_context>',
+      '<memory_policy>write-policy</memory_policy>',
+      '<global_user_memory source="~/.quickforge/memory/MEMORY.md">Prefer Chinese</global_user_memory>',
+      '<experiences>exp-block</experiences>',
+      '<working_memory>notes-block</working_memory>',
+      '<continuity>shift-block</continuity>',
+      '<bot_identity>bot-block</bot_identity>',
+      '<available_skills>skills-block</available_skills>',
+      '<available_subagents>subagents-block</available_subagents>',
+    ].join('\n\n')
+
+    const explorePrompt = composeSubagentSystemPrompt({
+      definition: getSubagentDefinition('explore'),
+      parentSystemPrompt,
+    })
+
+    expect(explorePrompt).toContain('<workspace_context>ws</workspace_context>')
+    expect(explorePrompt).toContain('Prefer Chinese')
+    expect(explorePrompt).toContain('<experiences>exp-block</experiences>')
+    expect(explorePrompt).toContain('<working_memory>notes-block</working_memory>')
+    expect(explorePrompt).not.toContain('shift-block')
+    expect(explorePrompt).not.toContain('bot-block')
+    expect(explorePrompt).not.toContain('skills-block')
+    expect(explorePrompt).not.toContain('subagents-block')
+    expect(explorePrompt).not.toContain('write-policy')
+
+    const noMemoryPrompt = composeSubagentSystemPrompt({
+      definition: getSubagentDefinition('explore'),
+      parentSystemPrompt,
+      effectiveAllowedTools: ['read_file', 'grep_files'],
+    })
+
+    expect(noMemoryPrompt).toContain('Prefer Chinese')
+    expect(noMemoryPrompt).not.toContain('exp-block')
+    expect(noMemoryPrompt).not.toContain('notes-block')
+    expect(noMemoryPrompt).not.toContain('write-policy')
+  })
+
+  it('never swallows project instructions or user memory when AGENTS.md mentions literal prompt tags', () => {
+    const parentSystemPrompt = composeSystemPrompt({
+      workspace: { id: 'p1', name: 'demo', root: '/workspace' },
+      projectSources: [
+        {
+          source: 'AGENTS.md',
+          content: 'Rule 1: do not delete <continuity> or <working_memory> rules by accident.\nRule 2: SURVIVING_AGENTS_TAIL_MARKER',
+        },
+      ],
+      globalMemory: {
+        enabled: true,
+        source: '~/.quickforge/memory/MEMORY.md',
+        content: 'SURVIVING_USER_MEMORY_MARKER',
+      },
+      workingMemory: {
+        enabled: true,
+        path: '/tmp/notes',
+        displayPath: '~/.quickforge/memory/notes',
+        prompt: 'Write it like a colleague note.',
+        count: 2,
+        highlights: ['SURVIVING_WORKING_HIGHLIGHT'],
+      },
+      skills: [{ name: 'quickforge-api', description: 'Local API' }],
+      subagents: [{ name: 'explore', description: 'Explore', allowedTools: ['read_file'] }],
+    })
+
+    const explorePrompt = composeSubagentSystemPrompt({
+      definition: getSubagentDefinition('explore'),
+      parentSystemPrompt,
+      projectContext: { project: { id: 'p1', name: 'demo' }, workspaceRoot: '/workspace' },
+    })
+
+    expect(explorePrompt).toContain('do not delete <continuity> or <working_memory> rules by accident.')
+    expect(explorePrompt).toContain('SURVIVING_AGENTS_TAIL_MARKER')
+    expect(explorePrompt).toContain('SURVIVING_USER_MEMORY_MARKER')
+    expect(explorePrompt).toContain('SURVIVING_WORKING_HIGHLIGHT')
+    expect(explorePrompt).not.toContain('</continuity>')
+    expect(explorePrompt).not.toContain('schedule a future shift')
+    expect(explorePrompt).not.toContain('<available_subagents>')
+    expect(explorePrompt).not.toContain('<available_skills>')
+    expect(explorePrompt).not.toContain('How to write a note:')
+    expect(explorePrompt).not.toContain('write_memory_note')
+    expect(explorePrompt).not.toContain('Finish: if a decision')
+    expect(explorePrompt).not.toContain('set run_command run_in_background to true')
+    expect(explorePrompt).not.toContain('Before taking action, confirm with the user.')
+    expect(explorePrompt).toContain('never use run_command with run_in_background')
+    expect(explorePrompt).not.toContain('\nWorkspace context:\n')
   })
 })

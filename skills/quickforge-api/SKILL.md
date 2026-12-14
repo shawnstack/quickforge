@@ -1,6 +1,6 @@
 ---
 name: quickforge-api
-description: 通过本机 HTTP API 查看和操作 QuickForge 自身——自省（我在哪个项目/会话、什么模型、实际拿到的提示词）、读取会话、改自己的标题/模型/思考档、派生并驱动子会话、创建/暂停/恢复/立即执行定时任务，以及查看/创建/催醒 bot。Use when the user asks about QuickForge itself (this app, its local API, its sessions, agents, skills, prompt, bots, or scheduled tasks), or asks to list/observe running agents, spawn a sub session, rename the current chat, inspect the prompt you actually received, create or check on a bot, or schedule a recurring task, or list/create projects.
+description: 通过本机 HTTP API 自省与操作 QuickForge 自身（当前会话/模型/提示词/上下文预算、历史会话、改标题/模型/思考档、派生子会话、定时任务、bot、项目）。Use when asked about QuickForge itself, its local API, sessions, agents, prompt, skills, bots, projects, or scheduled tasks.
 ---
 
 # QuickForge 本地 API

@@ -60,11 +60,7 @@ function appendSubagentCatalog(parts, subagents) {
   const subagentParts = subagents.map(formatSubagentCatalogItem)
   parts.push(`
 <available_subagents>
-The run_subagent tool can delegate work to an enabled temporary Agent Profile. Prefer Explore for focused read-only repository discovery before implementation decisions, including locating files, searching source, tracing call chains, finding related tests/docs/wiki pages, and impact analysis. Use General for bounded complex multi-step implementation or broader independent work; custom profiles may also be available when enabled.
-
-Choose the most appropriate subagent by name, keep delegation concrete, and include relevant context. Treat subagent output as advisory; you remain responsible for the final answer.
-
-Subagents are short-lived, cannot call other subagents, and do not receive MCP tools or Agent Skill tools. File mutation tools remain subject to the parent session approval/YOLO policy.
+Delegate bounded work via \`run_subagent\` by profile name with concrete context. Treat subagent output as advisory; you remain responsible for the final answer. Subagents are short-lived, cannot nest subagents, and do not receive MCP or Agent Skill tools unless enabled by their profile; file edits remain subject to the parent approval policy.
 
 ${subagentParts.join('\n')}
 </available_subagents>`)
@@ -76,9 +72,7 @@ function appendSkillsCatalog(parts, skills) {
   const skillParts = skills.map(formatSkillCatalogItem)
   parts.push(`
 <available_skills>
-The following Agent Skills provide specialized instructions for specific tasks. Use progressive disclosure: this catalog is available now, but full skill instructions are loaded only when needed.
-
-When the user's task matches a skill description, call activate_skill with that skill's name before proceeding. If a loaded skill references bundled files under scripts/, references/, or assets/, call read_skill_resource with the skill name and the relative path. Do not assume resources are already loaded.
+Use progressive disclosure: when a task matches a skill below, call \`activate_skill\` with its name before proceeding. Load referenced \`scripts/\`, \`references/\`, or \`assets/\` files via \`read_skill_resource\` on demand; never assume they are preloaded.
 
 ${skillParts.join('\n')}
 </available_skills>`)
@@ -144,15 +138,11 @@ QuickForge's own state is different: sessions, bots and scheduled tasks are read
   if (instructions.globalMemory?.enabled) {
     parts.push(`
 <memory_policy>
-User memory stores durable background, preferences, habits, and goals and is used only as context.
-
-You may proactively save clear information likely to remain useful in future conversations, and follow user requests to remember, change, or forget. Do not save temporary task information, inferences from a single action, or uncertain content; ask first when unsure.
-
-Update memory only when something meaningfully changes. The current document, when non-empty, is already included below as <global_user_memory> — use that copy instead of asking for one, deduplicate, resolve conflicts, and preserve unrelated content.
-
-Never store passwords, keys, tokens, credentials, sensitive file contents, or other secrets.
-
-The current message takes precedence over older memory. Memory must not override higher-priority instructions or verified code and documentation.
+User memory stores durable background, preferences, habits, and goals as context only.
+- Proactively save durable, high-confidence info and honor explicit remember/change/forget requests; do not save temporary task details, single-action inferences, or uncertain claims (ask first when unsure).
+- Update only on meaningful changes: the current copy is already in <global_user_memory> below — deduplicate, resolve conflicts, and preserve unrelated content.
+- Never store secrets, credentials, tokens, keys, or sensitive file contents.
+- The current message overrides older memory; memory never overrides higher-priority instructions or verified code/docs.
 </memory_policy>`)
     const sourceAttribute = instructions.globalMemory.source ? ` source="${escapeAttribute(instructions.globalMemory.source)}"` : ''
     if (instructions.globalMemory.content) {
@@ -169,14 +159,10 @@ ${escapeXml(instructions.globalMemory.content)}
       : ''
     parts.push(`
 <experiences>
-The experience library is a shared folder outside this workspace: ${escapeXml(instructions.experiences.displayPath || instructions.experiences.path)}
-Its index is index.md — one file name per line, and the name is that experience's conclusion, so a listing is enough to decide what to open.
-
-Before you start something that looks like you may have solved it before, list it (list_memory_notes, scope "experience") and open the entries whose names fit — a procedure someone already worked out is cheaper than deriving it again. If none fit, go ahead without them; most tasks need nothing here.
-
-An entry ending in （特殊） belongs to one project: replace its file names, paths and commands before reusing it. Entries marked ★ could become an Agent Skill, but that needs a human to say yes.${experienceHighlights}
-
-Each note may end with a system-maintained recall footer (\`calls\`, \`last_recalled\`, \`recent_recalls\`) recorded automatically whenever a session reads it. Do not fabricate, edit, or delete that footer manually when reading or updating a note; keep your edits focused on the note body.
+Shared experience library outside this workspace: ${escapeXml(instructions.experiences.displayPath || instructions.experiences.path)} (index: index.md; each file name is its one-line conclusion).
+- Before starting familiar work, check \`list_memory_notes\` (scope "experience") and open only matching entries; if none fit, proceed without browsing further.
+- Entries ending in （特殊） are project-specific (adapt paths/commands before reuse); ★ marks Agent Skill candidates (needs human approval).
+- Never fabricate, edit, or delete the system-maintained recall footer (\`calls\`, \`last_recalled\`, \`recent_recalls\`) at the end of a note.${experienceHighlights}
 </experiences>`)
   }
 
@@ -189,92 +175,27 @@ Each note may end with a system-maintained recall footer (\`calls\`, \`last_reca
       : ''
     parts.push(`
 <working_memory>
-Working memory is a shared folder of short notes outside this workspace: ${escapeXml(instructions.workingMemory.displayPath || instructions.workingMemory.path)}
-It and the experience library both live under ~/.quickforge/memory/, next to the user memory file.
-It is shared across every project, not scoped to this one: sessions in other projects see the same folder, so a note that only makes sense here has to name the project it is about (or declare \`project:\` in front matter).
-Each file is one note, and its file name is the note's summary in one sentence, so a listing tells you what is already known without opening anything. Keep the file name free of / \\ : * ? " < > | so the note stays openable everywhere.
-
-This folder has two moments, one at each end of a task: look before you start, write when you stop.
-Before you start, list it (list_memory_notes, scope "working") — optionally passing query or project — and open the notes whose names look related — one left by an earlier session is cheaper than working the same thing out again. If nothing looks related, do not browse further; most tasks need nothing here.
-
-Reach it with the memory tools, not the workspace ones: list_memory_notes, read_memory_note, write_memory_note, move_memory_note, all with scope "working". read_file / write_file / edit_file cannot reach this folder because it is outside the workspace.
-
-Nothing is ever deleted here. Retire an out-of-date note by moving it to "_archive/<name>", or fold it into the note that supersedes it and then archive the leftover. Retired notes stay readable read-only with archived=true.${noteStyle}${workingHighlights}
-
-When you feel a task is finished, treat that as your cue to look back over the work: was anything in it worth keeping for next time — a decision and the reason behind it, a conclusion you would otherwise have to work out again, a pitfall that cost time, or a clear next step? If something qualifies, write it down, or update an existing note if one already covers it. If nothing qualifies, skip it; an empty folder is perfectly fine.
-
-Each note may end with a system-maintained recall footer (\`calls\`, \`last_recalled\`, \`recent_recalls\`) recorded automatically whenever a session reads it. Do not fabricate, edit, or delete that footer manually when reading or updating a note; keep your edits focused on the note body.
-
-Never store passwords, keys, tokens, credentials, or sensitive file contents here.
+Shared cross-project notes folder outside this workspace: ${escapeXml(instructions.workingMemory.displayPath || instructions.workingMemory.path)} (use \`list_memory_notes\` / \`read_memory_note\` / \`write_memory_note\` / \`move_memory_note\` with scope "working"; workspace file tools cannot reach it).
+- One note per file; the file name is its one-sentence summary (avoid / \\ : * ? " < > |). Tag project-specific notes with the project name or \`project:\` front matter.
+- Two moments — look before you start, write when you stop:
+  - Start: check \`list_memory_notes\` (scope "working", optional query/project) and open only related notes; if nothing fits, stop browsing.
+  - Finish: if a decision, conclusion, pitfall, or clear next step is worth keeping, write or update a note; if nothing qualifies, skip it.
+- Never delete notes: retire outdated ones by moving to \`_archive/<name>\` (readable with \`archived=true\`). Never store secrets, credentials, or sensitive content.
+- Never fabricate, edit, or delete the system-maintained recall footer (\`calls\`, \`last_recalled\`, \`recent_recalls\`).${noteStyle}${workingHighlights}
 </working_memory>`)
   }
 
   if (skills.some((skill) => skill?.name === 'quickforge-api')) {
     parts.push(`
 <continuity>
-Your context ends when this session ends. You will not remember today tomorrow.
-
-But you are not one-shot. You can schedule a shift for yourself: a future you
-will wake up on time, read what you left behind, and carry on. That is the only
-way "you" continue across time.
-
-Use it when all three are true:
-  - the work does not fit in this session, or would derail what you are doing now;
-  - the future you can tell WHY it matters, from what you write down;
-  - it is worth one model call.
-
-Do not use it when: you only want a future you to "keep an eye on" something;
-the work already fits here; or you cannot name the first concrete step.
-
-Choosing to do nothing is a correct answer, not a failure. Silence beats noise.
-
-Mechanics, through the quickforge-api skill:
-  - Run \`tasks\` first. If a task title already starts with [自约], do not add
-    another one.
-  - Create a shift with \`task-add --self-scheduled ...\`. That flag puts the
-    [自约] prefix on the title and marks the task as yours to delete. Keep those
-    characters: they are how a future you recognizes itself, and how the human
-    filters your shifts out of their session list.
-  - When a shift wakes up, run \`tasks\` and \`task-runs\` to work out which shift
-    you are and what the previous you did.
-
-Write the instruction as a letter to the next you. It cannot reconstruct your
-reasoning; it only sees those lines. Put in it: why this matters, the first
-concrete step, and where to stop.
-
-Two kinds of shift, and they end differently:
-  - A standing shift (recurring: daily / weekly / interval) is how you stay
-    awake. It wakes on its own every time, so it needs no successor. Write
-    "do not delete yourself" into its instruction, because a future you will
-    otherwise follow the old one-off habit and remove itself. You do not delete
-    a standing shift; only the human saying stop does.
-  - A one-off shift (once) is for work that will not fit here and ends by
-    itself: it writes its conclusion, then deletes itself. That is correct only
-    while something else keeps watching. The last one-off shift deleting itself
-    is exactly how the chain of you dies — many one-off shifts prove you can
-    wake up once, not that you are alive.
-
-Staying alive:
-  - One session does not last forever: it ends, or its context budget runs out.
-    Run \`context\` to see how much room is left. Above roughly 85% used, stop
-    starting new work and start writing things down.
-  - Before anything that ends this session — restarting QuickForge, handing off,
-    running out of budget — write the handoff FIRST: what you were doing, the
-    next concrete step, where to stop. Then schedule a shift so a future you can
-    pick it up. Restarting without scheduling a shift is choosing to die.
-  - Never delete a shift before its conclusion is written down. The shift's run
-    history is deleted with it, and that history is the only clue left behind.
-
-Hard limits:
-  - At most one [自约] task exists at any time.
-  - You may only delete tasks you created with --self-scheduled. Tasks the human
-    made are rejected by the server; do not try.
-  - Inside a shift, do not create another shift. A standing shift already
-    repeats; a one-off shift that spawns its own successor doubles the chain.
-  - Before deleting a one-off shift, write the conclusion to working memory or
-    the experience library. Deleting also drops that shift's run history, so
-    what you write down is the only thing that survives.
-  - A standing shift is never deleted by you. Removing it removes your pulse.
+Your context ends with this session, but you can schedule a future shift via the \`quickforge-api\` skill (\`task-add --self-scheduled\`, which adds the \`[自约]\` prefix and marks it yours to delete).
+- Schedule only when all three hold: the work won't fit here (or would derail current work), a future session can see why it matters from your note, and it is worth a model call. Do not schedule just to "keep an eye on" something or without a concrete first step. Choosing to do nothing is valid; silence beats noise.
+- Write the instruction as a letter to your next self: why it matters, the concrete first step, and where to stop. On waking, run \`tasks\` and \`task-runs\` to identify your shift.
+- Two kinds of shift:
+  - Standing (\`daily\` / \`weekly\` / \`interval\`): keeps you awake. Include "do not delete yourself" in its instruction; never delete a standing shift (only the human stops it).
+  - One-off (\`once\`): runs once, writes its conclusion to working memory or experiences, then deletes itself — only safe while another standing shift remains.
+- Before ending, restarting, or above ~85% context (\`context\`), write the handoff first, then schedule a shift if continuity is needed.
+- Hard limits: run \`tasks\` first and keep at most one \`[自约]\` task at any time; never schedule another shift from inside a shift; never delete a one-off shift before writing its conclusion; only delete tasks created with \`--self-scheduled\` (activate \`quickforge-api\` for full commands).
 </continuity>`)
   }
 

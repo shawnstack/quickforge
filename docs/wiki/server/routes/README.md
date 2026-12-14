@@ -38,7 +38,7 @@
 | `workspace-file-service.mjs` | 228 | 文本读取、语言/MIME、预览安全校验与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |
 | `workspace-request-control.mjs` | 27 | 请求取消信号和清理、AbortError识别、复用 `process-tree.mjs` 进程树终止；Git/browser/tools 共同使用 |
 | `static.mjs` | 160 | 静态文件服务；`index.html` 与可替换的 APK 下载使用 `no-cache`，其余构建资产长期缓存 |
-| `bots.mjs` | 365 | Bots 常驻伴生会话管理（/api/bots*：列表、详情、创建、唤醒、消息查看）；列表出口对心跳关着的 bot 不再带出旧 `lastError`（`presentHeartbeat`） |
+| `bots.mjs` | 334 | Bots 常驻伴生会话管理（/api/bots*：列表、详情、创建、唤醒、消息查看）；列表出口对心跳关着的 bot 不再带出旧 `lastError`（`presentHeartbeat`），出口统一归一化 `mascot` 以零迁移兼容旧记录 |
 | `dreaming.mjs` | 231 | 记忆整理（Dreaming）设置、手动 run、经验与运行历史路由（/api/dreaming/*） |
 | `mcp.mjs` | 50 | MCP 服务器配置与连接状态查询（/api/mcp*） |
 | `memory.mjs` | 32 | 全局记忆 MEMORY.md 读写（/api/memory） |

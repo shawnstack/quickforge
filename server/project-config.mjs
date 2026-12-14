@@ -438,21 +438,38 @@ async function readWorkspaceMemoryPrompt(workspaceRoot) {
   return { source: WORKSPACE_MEMORY_SOURCE, content, enabled: true }
 }
 
+/**
+ * Resolve a physical-file key so case-insensitive filesystems (e.g. AGENTS.md vs
+ * agents.md on Windows/macOS) and links do not inject the same file twice.
+ */
+async function instructionFileIdentity(file) {
+  const realPath = await fs.realpath(file)
+  const stat = await fs.stat(realPath, { bigint: true })
+  if (stat.ino !== 0n) return `ino:${stat.dev}:${stat.ino}`
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? realPath.toLowerCase()
+    : realPath
+}
+
 async function readInstructionSources(candidates) {
   const sources = []
-  const seen = new Set()
+  const seenFiles = new Set()
+  const seenContents = new Set()
 
   for (const candidate of candidates) {
     const file = path.resolve(candidate.file)
-    if (seen.has(file)) continue
-    seen.add(file)
-
     try {
+      const identity = await instructionFileIdentity(file)
+      if (seenFiles.has(identity)) continue
+      seenFiles.add(identity)
+
       const content = await fs.readFile(file, 'utf8')
       const trimmed = content.trim()
-      if (trimmed) sources.push({ source: candidate.source, content: trimmed })
+      if (!trimmed || seenContents.has(trimmed)) continue
+      seenContents.add(trimmed)
+      sources.push({ source: candidate.source, content: trimmed })
     } catch {
-      // optional compatibility source
+      continue
     }
   }
 

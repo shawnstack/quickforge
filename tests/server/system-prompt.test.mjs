@@ -77,8 +77,9 @@ describe('system prompt', () => {
     expect(prompt).toContain('use Explore first for read-only repository research before implementation decisions')
     expect(prompt).toContain('file discovery')
     expect(prompt).toContain('call-chain lookup')
-    expect(prompt).toContain('finding related tests/docs/wiki pages')
-    expect(prompt).toContain('Use General for bounded complex multi-step implementation')
+    expect(prompt).toContain('locating related tests, docs, wiki pages')
+    expect(prompt).toContain('use General only for bounded assistance')
+    expect(prompt).toContain('Delegate bounded work via `run_subagent` by profile name')
   })
 
   it('injects global user memory as escaped context with a memory policy', () => {
@@ -92,14 +93,14 @@ describe('system prompt', () => {
 
     expect(prompt).toContain('<memory_policy>')
     expect(prompt).toContain('User memory stores durable background, preferences, habits, and goals')
-    expect(prompt).toContain('proactively save clear information likely to remain useful')
-    expect(prompt).toContain('Do not save temporary task information, inferences from a single action, or uncertain content')
+    expect(prompt).toContain('Proactively save durable, high-confidence info')
+    expect(prompt).toContain('do not save temporary task details, single-action inferences, or uncertain claims')
     expect(prompt).toContain('ask first when unsure')
-    expect(prompt).toContain('Update memory only when something meaningfully changes')
-    expect(prompt).toContain('already included below as <global_user_memory>')
+    expect(prompt).toContain('Update only on meaningful changes')
+    expect(prompt).toContain('already in <global_user_memory> below')
     expect(prompt).toContain('deduplicate, resolve conflicts, and preserve unrelated content')
-    expect(prompt).toContain('Never store passwords, keys, tokens, credentials, sensitive file contents, or other secrets')
-    expect(prompt).toContain('Memory must not override higher-priority instructions')
+    expect(prompt).toContain('Never store secrets, credentials, tokens, keys, or sensitive file contents')
+    expect(prompt).toContain('memory never overrides higher-priority instructions')
     expect(prompt).toContain('<global_user_memory source="~/.quickforge/MEMORY.md">')
     expect(prompt).toContain('&lt;Shawn&gt; &amp; Chinese')
     expect(prompt).not.toContain('- User prefers <Shawn> & Chinese.')
@@ -130,19 +131,19 @@ describe('system prompt', () => {
 
     expect(prompt).toContain('<working_memory>')
     expect(prompt).toContain('/tmp/qf/working-memory')
-    expect(prompt).toContain("its file name is the note's summary in one sentence")
-    expect(prompt).toContain('Reach it with the memory tools, not the workspace ones')
+    expect(prompt).toContain('file name is its one-sentence summary')
+    expect(prompt).toContain('workspace file tools cannot reach it')
     expect(prompt).toContain('look before you start, write when you stop')
-    expect(prompt).toContain('Before you start, list it (list_memory_notes, scope "working")')
-    expect(prompt).toContain('open the notes whose names look related')
-    expect(prompt).toContain('If nothing looks related, do not browse further')
-    expect(prompt).toContain('read_file / write_file / edit_file cannot reach this folder')
-    expect(prompt).toContain('Nothing is ever deleted here')
-    expect(prompt).toContain('When you feel a task is finished')
-    expect(prompt).toContain('an empty folder is perfectly fine')
+    expect(prompt).toContain('check `list_memory_notes` (scope "working"')
+    expect(prompt).toContain('open only related notes')
+    expect(prompt).toContain('if nothing fits, stop browsing')
+    expect(prompt).toContain('Never delete notes')
+    expect(prompt).toContain('_archive/<name>')
+    expect(prompt).toContain('Finish:')
+    expect(prompt).toContain('if nothing qualifies, skip it')
     expect(prompt).toContain('system-maintained recall footer')
-    expect(prompt).toContain('Do not fabricate, edit, or delete that footer manually')
-    expect(prompt).toContain('Never store passwords, keys, tokens, credentials, or sensitive file contents')
+    expect(prompt).toContain('Never fabricate, edit, or delete the system-maintained recall footer')
+    expect(prompt).toContain('Never store secrets, credentials, or sensitive content')
     expect(prompt.match(/<working_memory>/g)).toHaveLength(1)
     expect(prompt).not.toContain('list the folder with run_command')
     expect(prompt).toContain('One note per topic &lt;the name is the summary&gt;')
@@ -152,7 +153,7 @@ describe('system prompt', () => {
   it('keeps the working memory section out of the prompt while disabled', () => {
     const prompt = composeSystemPrompt({ workingMemory: null })
     expect(prompt).not.toContain('<working_memory>')
-    expect(prompt).not.toContain('Working memory is a shared folder')
+    expect(prompt).not.toContain('Shared cross-project notes folder')
   })
 
   it('injects the experience library as a pointer plus a "look before you start" cue', () => {
@@ -162,18 +163,18 @@ describe('system prompt', () => {
 
     expect(prompt).toContain('<experiences>')
     expect(prompt).toContain('~/.quickforge/memory/experiences')
-    expect(prompt).toContain("Its index is index.md")
+    expect(prompt).toContain('index: index.md')
     expect(prompt).not.toContain('- 构建失败先清 dist 再重新跑')
-    expect(prompt).toContain('Before you start something that looks like you may have solved it before')
-    expect(prompt).toContain('list_memory_notes, scope "experience"')
-    expect(prompt).toContain('If none fit, go ahead without them')
+    expect(prompt).toContain('Before starting familiar work')
+    expect(prompt).toContain('`list_memory_notes` (scope "experience")')
+    expect(prompt).toContain('if none fit, proceed without browsing further')
     expect(prompt).toContain('（特殊）')
     expect(prompt).toContain('★')
     expect(prompt).toContain('system-maintained recall footer')
-    expect(prompt).toContain('Do not fabricate, edit, or delete that footer manually')
+    expect(prompt).toContain('Never fabricate, edit, or delete the system-maintained recall footer')
   })
 
-  it('renders bounded active highlights for both working memory and experiences when provided', () => {
+  it('renders bounded active highlights and keeps recall footer guidance self-contained in each memory section', () => {
     const prompt = composeSystemPrompt({
       workingMemory: {
         enabled: true,
@@ -194,6 +195,7 @@ describe('system prompt', () => {
     expect(prompt).toContain('- [quickforge] 构建先清 dist')
     expect(prompt).toContain('Active experience highlights (top 2 of 5')
     expect(prompt).toContain('- ★ 改配置前先备份')
+    expect(prompt.match(/system-maintained recall footer/g)).toHaveLength(2)
   })
 
   it('keeps the experience section out of the prompt when the library is empty', () => {
@@ -206,15 +208,15 @@ describe('system prompt', () => {
 
     const prompt = composeSystemPrompt({ skills: [{ name: 'quickforge-api' }] })
     expect(prompt).toContain('<continuity>')
-    expect(prompt).toContain('You can schedule a shift for yourself')
-    expect(prompt).toContain('Choosing to do nothing is a correct answer, not a failure')
+    expect(prompt).toContain('schedule a future shift')
+    expect(prompt).toContain('Choosing to do nothing is valid; silence beats noise')
     expect(prompt).toContain('task-add --self-scheduled')
-    expect(prompt).toContain('At most one [自约] task exists at any time')
-    expect(prompt).toContain('You may only delete tasks you created with --self-scheduled')
+    expect(prompt).toContain('at most one `[自约]` task at any time')
+    expect(prompt).toContain('only delete tasks created with `--self-scheduled`')
     expect(prompt).toContain('Two kinds of shift')
-    expect(prompt).toContain('A standing shift')
+    expect(prompt).toContain('Standing (`daily` / `weekly` / `interval`)')
     expect(prompt).toContain('do not delete yourself')
-    expect(prompt).toContain('A standing shift is never deleted by you')
+    expect(prompt).toContain('never delete a standing shift')
   })
 
   it('injects the bot identity block only for a bot session that has the quickforge-api skill', () => {

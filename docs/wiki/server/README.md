@@ -712,9 +712,9 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 会话工具函数：构建系统提示词、生成会话标题。
 
-### system-prompt.mjs (296 行)
+### system-prompt.mjs
 
-合成系统提示词。将基础提示词、workspace 上下文、多来源用户/项目指令（兼容 `~/.claude/CLAUDE.md`、`~/.opencode/AGENTS.md`、项目 `CLAUDE.md` / `AGENTS.md` 等）、Skills 目录和 Subagents 目录组装成完整的系统提示词。基础提示词要求命令在可行时优先通过 `run_command` 的 `run_in_background` 后台运行，并禁止用 shell 语法自行后台化；Subagents 目录会引导主 Agent 在需要文件发现、源码搜索、调用链追踪、测试/文档/wiki 发现或影响面分析时优先委托 `explore` 做只读仓库调研。全局记忆开启时追加 `<memory_policy>` / `<global_user_memory>`（全文）；经验库非空时追加 `<experiences>`（**只有目录路径 + 一句「索引是 `index.md`、名字就是那条经验的结论」**，索引本体和正文都不注入，并给出「动手前先列一次目录挑名字对得上的、都对不上就别翻」这一对触发点与抑制条件）；工作记忆（beta）开启时在记忆段之后追加 `<working_memory>`（笔记目录 + 使用规则 + 用户可编辑的笔记提示词，**不含笔记内容**，同样成对给出「look before you start, write when you stop」），关闭时整段不出现。`kind: 'bot'` 项目的会话（`instructions.botIdentity === true`）在 `<workspace_context>` 之后追加 `<bot_identity>`（常驻 bot 身份 + 用户项目的调研/实现一律 `spawn --project` 派给子会话），**且只在 quickforge-api skill 可用时渲染**——与 `<continuity>` 同一个条件：没有 skill 还写这段话，就是在教模型用不存在的东西；普通项目会话不注入。
+合成系统提示词。将基础提示词、workspace 上下文、多来源用户/项目指令（兼容 `~/.claude/CLAUDE.md`、`~/.opencode/AGENTS.md`、项目 `CLAUDE.md` / `AGENTS.md` 等）、Skills 目录和 Subagents 目录组装成完整的系统提示词。基础提示词要求命令在可行时优先通过 `run_command` 的 `run_in_background` 后台运行，并禁止用 shell 语法自行后台化，并在非平凡代码改动前优先委托 `explore` 做只读仓库调研。全局记忆开启时追加 `<memory_policy>` / `<global_user_memory>`（全文）；经验库非空时追加 `<experiences>`（目录路径、检索规则与最多 15 条 / 900 字符的 Top-N 活跃标题锚点）；工作记忆开启时追加 `<working_memory>`（目录路径、读写时机、内部写作提示词与 Top-N 活跃标题锚点），关闭时整段不出现。`kind: 'bot'` 项目的会话（`instructions.botIdentity === true`）在 `<workspace_context>` 之后追加 `<bot_identity>`（常驻 bot 身份 + 用户项目的调研/实现一律 `spawn --project` 派给子会话），**且只在 quickforge-api skill 可用时渲染**——与精简版 `<continuity>` 同一个条件；普通项目会话不注入。`subagents.mjs` 在派生子代理时会替换父级基础提示词、保护 `<user_instructions>` / `<project_instructions>` 原文并剥离不适用于子代理的顶层区块（`<available_subagents>`、`<continuity>`、`<bot_identity>` 及未授权的 skills/memory 区块）。`/api/instructions` 同步拼入 `subagents` 目录，与真实会话提示词口径一致。
 
 ### project-config.mjs
 
@@ -723,6 +723,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `setActiveProjectPath(path)` — 注册/激活一个**已存在**的目录（要求目录存在，否则 400）。
 - `validateProjectFolderName(name)` / `createProjectInDefaultWorkspace(name)` — 唯一会创建目录的项目入口：在默认 workspace 根下 `fs.mkdir(recursive:false)` 建子目录，再复用 `setActiveProjectPath` 注册并激活；失败带 `errorCode`（`INVALID_PROJECT_NAME` / `PROJECT_FOLDER_EXISTS` / `PROJECT_CREATE_DENIED`）与 `createdPath`，供前端提示「直接使用该项目」。
 - `defaultGlobalWorkspaceContext()` / `projectContextFromId()` — 无 projectId 的全局会话使用 `id='default'`、指向默认 workspace 的合成项目。
+- `readInstructionSources()` — 通过 `fs.realpath` + `fs.stat(..., { bigint: true })`（`dev:ino`，无 inode 时 Windows/macOS 小写路径兜底）对物理文件去重，并对完全相同内容去重，避免大小写不敏感文件系统上的 `AGENTS.md` / `agents.md`、硬/软链接或同内容副本重复注入。
 - 项目列表**不设条数上限**：曾经有一句「超过 20 条就 `slice(-20)`」，打开第 21 个目录就会按数组下标静默删掉最前面一条项目配置（连 `skills` / `commandDir` 一起），而 bot 目录也登记在同一个数组里（文件工具拿它当 `workspaceRoot`），切到的 bot 会跟着失根。现在一律保留，要「最近打开」在展示层按 `lastOpenedAt` 排。
 
 ### reasoning-cache.mjs (51 行)

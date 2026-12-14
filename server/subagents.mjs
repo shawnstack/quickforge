@@ -3,6 +3,15 @@ import { existsSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { builtinAgentsDir, ensureStorage } from './storage.mjs'
 import { MEMORY_READ_TOOL_NAMES } from './agent-profile-schema.mjs'
+import { BASE_SYSTEM_PROMPT } from './system-prompt.mjs'
+
+const SUBAGENT_BASE_PROMPT = `You are a practical subagent.
+
+- Prefer dedicated workspace tools for reading, editing, and searching files; use run_command only when dedicated tools are unavailable or insufficient.
+- If a file edit tool fails, re-read the relevant file context and retry the dedicated edit tool before falling back to inline shell commands (do not write temporary helper scripts to disk).
+- Stay within the current workspace unless the delegated task explicitly specifies otherwise, and never use run_command with run_in_background.`
+
+const PROTECTED_SECTION_PATTERN = /^<(user_instructions|project_instructions)(?:\s[^>]*)?>(?:\n[\s\S]*?\n|[^\n]*)<\/\1>(?=\n|$)/gm
 
 const commonSubagentRules = `
 You are a focused QuickForge subagent invoked by a parent coding assistant.
@@ -112,8 +121,72 @@ export function builtinSubagentProfilePath(name) {
   return path.join(builtinAgentsDir, `${String(name || '').trim().toLowerCase()}.md`)
 }
 
-function withoutAvailableSkillsPrompt(prompt) {
-  return String(prompt || '').replace(/\n?<available_skills>[\s\S]*?<\/available_skills>\n?/g, '\n')
+function stripTopLevelSection(prompt, tagName) {
+  const pattern = new RegExp(`^<${tagName}(?:\\s[^>]*)?>(?:\\n[\\s\\S]*?\\n|[^\\n]*)<\\/${tagName}>(?=\\n|$)`, 'gm')
+  return prompt.replace(pattern, '')
+}
+
+/**
+ * Strip note-writing guidance from <working_memory> when a subagent only has
+ * read-only memory tools, while keeping folder metadata and active highlights.
+ */
+function trimReadOnlyWorkingMemory(prompt) {
+  return prompt.replace(
+    /^<working_memory>\n[\s\S]*?\n<\/working_memory>(?=\n|$)/gm,
+    (block) => block
+      .replace(' / `write_memory_note` / `move_memory_note`', '')
+      .replace('\n- Two moments — look before you start, write when you stop:\n  - Start:', '\n- Before starting:')
+      .replace(/\n\nHow to write a note:\n[\s\S]*?(?=\n\nActive working-memory highlights|\n<\/working_memory>)/, '')
+      .replace(/\n {2}- Finish:[^\n]*/g, '')
+      .replace(/\n- Never delete notes:[^\n]*/g, '')
+      .replace(/\n- Never fabricate, edit, or delete the system-maintained recall footer[^\n]*/g, ''),
+  )
+}
+
+/**
+ * Replace the parent-only base instructions and remove parent prompt blocks
+ * that a short-lived subagent cannot act on, while preserving raw user/project
+ * instruction blocks untouched so literal tags inside AGENTS.md cannot trigger
+ * cross-section stripping.
+ */
+function filterParentSystemPrompt(parentSystemPrompt, {
+  hasAgentSkills,
+  hasMemoryReadTools,
+  hasMemoryWriteTools,
+  hasGlobalMemoryWrite,
+}) {
+  let prompt = String(parentSystemPrompt || '')
+  if (prompt.startsWith(BASE_SYSTEM_PROMPT)) {
+    const rest = prompt.slice(BASE_SYSTEM_PROMPT.length)
+    if (rest === '' || rest.startsWith('\n')) {
+      prompt = `${SUBAGENT_BASE_PROMPT}${rest}`
+    }
+  }
+
+  let sentinel = '__QF_PROTECTED_BLOCK_'
+  while (prompt.includes(sentinel)) sentinel += '_'
+  const protectedBlocks = []
+  prompt = prompt.replace(PROTECTED_SECTION_PATTERN, (match) => {
+    const token = `${sentinel}${protectedBlocks.length}__`
+    protectedBlocks.push(match)
+    return token
+  })
+
+  for (const tagName of ['available_subagents', 'continuity', 'bot_identity']) {
+    prompt = stripTopLevelSection(prompt, tagName)
+  }
+  if (!hasAgentSkills) prompt = stripTopLevelSection(prompt, 'available_skills')
+  if (!hasGlobalMemoryWrite) prompt = stripTopLevelSection(prompt, 'memory_policy')
+  if (!hasMemoryReadTools) {
+    prompt = stripTopLevelSection(prompt, 'working_memory')
+    prompt = stripTopLevelSection(prompt, 'experiences')
+  } else if (!hasMemoryWriteTools) {
+    prompt = trimReadOnlyWorkingMemory(prompt)
+  }
+
+  const restorePattern = new RegExp(`${sentinel}(\\d+)__`, 'g')
+  prompt = prompt.replace(restorePattern, (_match, index) => protectedBlocks[Number(index)] || '')
+  return prompt.replace(/\n{3,}/g, '\n\n').trim()
 }
 
 export function composeSubagentSystemPrompt({
@@ -130,7 +203,15 @@ export function composeSubagentSystemPrompt({
   const hasMcpTools = allowedTools.some((toolName) => toolName.startsWith('mcp__'))
   const hasAgentSkills = allowedTools.includes('activate_skill') || allowedTools.includes('read_skill_resource')
   const hasMemoryReadTools = allowedTools.includes('read_memory_note') || allowedTools.includes('list_memory_notes')
-  const parentPrompt = hasAgentSkills ? parentSystemPrompt : withoutAvailableSkillsPrompt(parentSystemPrompt)
+  const hasMemoryWriteTools = allowedTools.includes('write_memory_note') || allowedTools.includes('move_memory_note')
+  const hasGlobalMemoryWrite = allowedTools.includes('manage_global_memory')
+  const parentPrompt = filterParentSystemPrompt(parentSystemPrompt, {
+    hasAgentSkills,
+    hasMemoryReadTools,
+    hasMemoryWriteTools,
+    hasGlobalMemoryWrite,
+  })
+  const hasParentWorkspaceContext = /^<workspace_context>/m.test(parentPrompt)
 
   return [
     parentPrompt || '',
@@ -156,7 +237,7 @@ export function composeSubagentSystemPrompt({
       : definition.allowedTools.includes('run_command')
         ? '- This subagent is read-only. Do not modify files. Use run_command only for safe inspection or diagnostic commands.'
         : '- This subagent is read-only. Do not modify files or run commands.',
-    workspaceLines.length ? `\nWorkspace context:\n${workspaceLines.join('\n')}` : '',
+    !hasParentWorkspaceContext && workspaceLines.length ? `\nWorkspace context:\n${workspaceLines.join('\n')}` : '',
     '</subagent_instructions>',
   ].filter(Boolean).join('\n')
 }

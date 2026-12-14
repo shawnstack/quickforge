@@ -11,6 +11,7 @@ import { readStore } from '../storage.mjs'
 import { getGlobalMemoryRevision, getWorkspaceMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
 import { getWorkingMemoryRevision, isWorkingMemoryEnabled } from '../working-memory.mjs'
 import { getExperiencesRevision } from '../experiences.mjs'
+import { getPluginsRevision } from '../plugins/runtime-state.mjs'
 import { buildSystemPrompt } from '../session-utils.mjs'
 import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
@@ -87,19 +88,22 @@ export async function reconcileSessionRuntimeConfig(session) {
   const workingMemoryEnabled = await isWorkingMemoryEnabled()
   const workingMemoryRevision = workingMemoryEnabled ? await getWorkingMemoryRevision() : null
   const experiencesRevision = await getExperiencesRevision().catch(() => null)
+  const pluginsRevision = getPluginsRevision()
   const skillsSelection = skillsSelectionForSession(await readProjectConfig(), session.projectId)
 
   const memoryChanged = session.memoryEnabled !== memoryEnabled || session.memoryRevision !== memoryRevision
   const workingMemoryChanged = session.workingMemoryEnabled !== workingMemoryEnabled || session.workingMemoryRevision !== workingMemoryRevision
   const experiencesChanged = session.experiencesRevision !== experiencesRevision
+  const pluginsChanged = session.pluginsRevision !== pluginsRevision
   const skillsChanged = !sameSkillSelection(sessionSkillsContext(session), skillsSelection)
-  if (!memoryChanged && !workingMemoryChanged && !experiencesChanged && !skillsChanged) return false
+  if (!memoryChanged && !workingMemoryChanged && !experiencesChanged && !pluginsChanged && !skillsChanged) return false
 
   session.memoryEnabled = memoryEnabled
   session.memoryRevision = memoryRevision
   session.workingMemoryEnabled = workingMemoryEnabled
   session.workingMemoryRevision = workingMemoryRevision
   session.experiencesRevision = experiencesRevision
+  session.pluginsRevision = pluginsRevision
   session.globalSkillNames = skillsSelection.globalSkillNames
   session.projectSkillNames = skillsSelection.projectSkillNames
 
@@ -187,6 +191,7 @@ export async function resolveSessionCreationContext({
   const initialWorkingMemoryEnabled = await isWorkingMemoryEnabled()
   const initialWorkingMemoryRevision = initialWorkingMemoryEnabled ? await getWorkingMemoryRevision() : null
   const initialExperiencesRevision = await getExperiencesRevision().catch(() => null)
+  const initialPluginsRevision = getPluginsRevision()
 
   return {
     initialGoal,
@@ -202,6 +207,7 @@ export async function resolveSessionCreationContext({
     initialWorkingMemoryEnabled,
     initialWorkingMemoryRevision,
     initialExperiencesRevision,
+    initialPluginsRevision,
   }
 }
 
@@ -239,6 +245,7 @@ export function createSessionRecord({
   initialWorkingMemoryEnabled,
   initialWorkingMemoryRevision,
   initialExperiencesRevision = null,
+  initialPluginsRevision = null,
   systemPrompt,
   initialGoal,
   resolvedGoalEngine,
@@ -305,6 +312,7 @@ export function createSessionRecord({
     workingMemoryEnabled: initialWorkingMemoryEnabled,
     workingMemoryRevision: initialWorkingMemoryRevision,
     experiencesRevision: initialExperiencesRevision,
+    pluginsRevision: initialPluginsRevision,
     managedSystemPrompt: systemPrompt == null,
     goal: initialGoal,
     goalEngine: resolvedGoalEngine,

@@ -1,0 +1,389 @@
+import { randomUUID } from 'node:crypto'
+import { getSqliteStorage } from '../sqlite/database.mjs'
+
+function resolveDb(database) {
+  return database || getSqliteStorage()
+}
+
+function normalizeScopeKey({ scope, projectId, sessionId }) {
+  const normalizedScope = scope === 'project' && projectId ? 'project' : 'global'
+  const normalizedProjectId = normalizedScope === 'project' ? String(projectId) : ''
+  return {
+    scope: normalizedScope,
+    projectId: normalizedProjectId,
+    sessionId: String(sessionId || ''),
+  }
+}
+
+function parseJsonSafe(raw, fallback) {
+  if (typeof raw !== 'string' || !raw) return fallback
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return fallback
+  }
+}
+
+function rowToCardRecord(row) {
+  if (!row) return null
+  const result = parseJsonSafe(row.result_json, undefined)
+  return {
+    id: row.id,
+    source: {
+      itemId: row.item_id,
+      cardIndex: Number(row.card_index),
+      digest: row.digest,
+    },
+    card: parseJsonSafe(row.card_json, { body: { elements: [] } }),
+    actions: parseJsonSafe(row.actions_json, []),
+    version: Number(row.version),
+    status: row.status === 'done' ? 'done' : 'open',
+    values: parseJsonSafe(row.values_json, {}),
+    valuesUpdatedAt: row.values_updated_at || undefined,
+    valuesEditedAt: parseJsonSafe(row.values_edited_at_json, {}),
+    valuesSeenAt: row.values_seen_at || undefined,
+    ...(result ? { result } : {}),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function isPlainObject(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function rollbackSafely(db) {
+  try {
+    db.exec('ROLLBACK')
+  } catch {
+    return false
+  }
+  return true
+}
+
+function runImmediateTransaction(db, callback) {
+  if (typeof db.transaction === 'function') {
+    return db.transaction(callback, { mode: 'immediate' })
+  }
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = callback(db)
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    rollbackSafely(db)
+    throw error
+  }
+}
+
+/** Checks whether the parent session row exists before inserting foreign-keyed cards. */
+export function sessionRowExists(target, database = null) {
+  const db = resolveDb(database)
+  const { scope, projectId, sessionId } = normalizeScopeKey(target)
+  if (!sessionId) return false
+  const row = db.prepare(
+    'SELECT 1 FROM sessions WHERE scope = ? AND project_id = ? AND session_id = ? LIMIT 1',
+  ).get(scope, projectId, sessionId)
+  return Boolean(row)
+}
+
+/** Lists all persisted inline card records for a session ordered by creation time. */
+export function listSessionInlineCards(target, database = null) {
+  const db = resolveDb(database)
+  const { scope, projectId, sessionId } = normalizeScopeKey(target)
+  if (!sessionId) return []
+  const rows = db.prepare(
+    `SELECT * FROM session_inline_cards
+     WHERE scope = ? AND project_id = ? AND session_id = ?
+     ORDER BY created_at ASC, card_index ASC`,
+  ).all(scope, projectId, sessionId)
+  return rows.map(rowToCardRecord)
+}
+
+/** Fetches a single inline card record scoped to the target session. */
+export function getInlineCardById(cardId, target, database = null) {
+  const db = resolveDb(database)
+  const { scope, projectId, sessionId } = normalizeScopeKey(target)
+  if (!cardId || !sessionId) return null
+  const row = db.prepare(
+    `SELECT * FROM session_inline_cards
+     WHERE id = ? AND scope = ? AND project_id = ? AND session_id = ?
+     LIMIT 1`,
+  ).get(String(cardId), scope, projectId, sessionId)
+  return rowToCardRecord(row)
+}
+
+/**
+ * Idempotently inserts a card record for `(session, itemId, cardIndex, digest)`.
+ * Existing records are returned untouched so user edits are never clobbered.
+ */
+export function ensureInlineCardRecord({
+  scope,
+  projectId,
+  sessionId,
+  itemId,
+  cardIndex,
+  digest,
+  card,
+  actions = [],
+  initialValues = {},
+  now = new Date().toISOString(),
+}, database = null) {
+  const db = resolveDb(database)
+  const key = normalizeScopeKey({ scope, projectId, sessionId })
+  const existing = db.prepare(
+    `SELECT * FROM session_inline_cards
+     WHERE scope = ? AND project_id = ? AND session_id = ? AND item_id = ? AND card_index = ? AND digest = ?
+     LIMIT 1`,
+  ).get(key.scope, key.projectId, key.sessionId, itemId, cardIndex, digest)
+  if (existing) {
+    return { created: false, record: rowToCardRecord(existing) }
+  }
+
+  const id = `card_${randomUUID().replace(/-/g, '')}`
+  const safeValues = isPlainObject(initialValues) ? initialValues : {}
+  db.prepare(
+    `INSERT OR IGNORE INTO session_inline_cards (
+      id, scope, project_id, session_id, item_id, card_index, digest,
+      status, version, card_json, actions_json, values_json,
+      values_updated_at, values_edited_at_json, values_seen_at, result_json,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', 1, ?, ?, ?, NULL, '{}', NULL, NULL, ?, ?)`,
+  ).run(
+    id,
+    key.scope,
+    key.projectId,
+    key.sessionId,
+    itemId,
+    cardIndex,
+    digest,
+    JSON.stringify(card),
+    JSON.stringify(Array.isArray(actions) ? actions : []),
+    JSON.stringify(safeValues),
+    now,
+    now,
+  )
+
+  const stored = db.prepare(
+    `SELECT * FROM session_inline_cards
+     WHERE scope = ? AND project_id = ? AND session_id = ? AND item_id = ? AND card_index = ? AND digest = ?
+     LIMIT 1`,
+  ).get(key.scope, key.projectId, key.sessionId, itemId, cardIndex, digest)
+  return {
+    created: stored?.id === id,
+    record: rowToCardRecord(stored),
+  }
+}
+
+/**
+ * Merges a partial field delta into an open card inside an IMMEDIATE transaction
+ * so concurrent edits to different fields never overwrite each other.
+ */
+export function patchInlineCardValues({
+  cardId,
+  scope,
+  projectId,
+  sessionId,
+  valuesPatch,
+  now = new Date().toISOString(),
+}, database = null) {
+  const db = resolveDb(database)
+  const key = normalizeScopeKey({ scope, projectId, sessionId })
+  const patch = isPlainObject(valuesPatch) ? valuesPatch : {}
+
+  return runImmediateTransaction(db, (tx) => {
+    const row = tx.prepare(
+      `SELECT * FROM session_inline_cards
+       WHERE id = ? AND scope = ? AND project_id = ? AND session_id = ?
+       LIMIT 1`,
+    ).get(String(cardId), key.scope, key.projectId, key.sessionId)
+    if (!row) {
+      return { ok: false, code: 'NOT_FOUND' }
+    }
+    if (row.status !== 'open') {
+      const record = rowToCardRecord(row)
+      return { ok: false, code: 'ALREADY_SUBMITTED', record }
+    }
+
+    const currentValues = parseJsonSafe(row.values_json, {})
+    const currentEditedAt = parseJsonSafe(row.values_edited_at_json, {})
+    const nextValues = { ...(isPlainObject(currentValues) ? currentValues : {}) }
+    const nextEditedAt = { ...(isPlainObject(currentEditedAt) ? currentEditedAt : {}) }
+    let changed = false
+
+    for (const [fieldName, fieldValue] of Object.entries(patch)) {
+      if (fieldValue === undefined) {
+        if (Object.prototype.hasOwnProperty.call(nextValues, fieldName)) {
+          delete nextValues[fieldName]
+          nextEditedAt[fieldName] = now
+          changed = true
+        }
+      } else {
+        if (JSON.stringify(nextValues[fieldName]) !== JSON.stringify(fieldValue)) {
+          changed = true
+        }
+        nextValues[fieldName] = fieldValue
+        nextEditedAt[fieldName] = now
+      }
+    }
+
+    if (!changed && Object.keys(patch).length === 0) {
+      const record = rowToCardRecord(row)
+      return { ok: true, record, changed: false }
+    }
+
+    const nextVersion = Number(row.version) + 1
+    tx.prepare(
+      `UPDATE session_inline_cards
+       SET version = ?, values_json = ?, values_updated_at = ?, values_edited_at_json = ?, updated_at = ?
+       WHERE id = ? AND scope = ? AND project_id = ? AND session_id = ?`,
+    ).run(
+      nextVersion,
+      JSON.stringify(nextValues),
+      now,
+      JSON.stringify(nextEditedAt),
+      now,
+      String(cardId),
+      key.scope,
+      key.projectId,
+      key.sessionId,
+    )
+
+    const updated = tx.prepare(
+      `SELECT * FROM session_inline_cards
+       WHERE id = ? AND scope = ? AND project_id = ? AND session_id = ?
+       LIMIT 1`,
+    ).get(String(cardId), key.scope, key.projectId, key.sessionId)
+    return { ok: true, record: rowToCardRecord(updated), changed: true }
+  })
+}
+
+/**
+ * Atomically freezes an open card on button/quick-choice submission with CAS
+ * version checking and allowed action descriptor validation.
+ */
+export function submitInlineCardAction({
+  cardId,
+  scope,
+  projectId,
+  sessionId,
+  expectedVersion,
+  actionId,
+  action,
+  buttonText,
+  formValues,
+  validateBeforeCommit,
+  now = new Date().toISOString(),
+}, database = null) {
+  const db = resolveDb(database)
+  const key = normalizeScopeKey({ scope, projectId, sessionId })
+
+  return runImmediateTransaction(db, (tx) => {
+    const row = tx.prepare(
+      `SELECT * FROM session_inline_cards
+       WHERE id = ? AND scope = ? AND project_id = ? AND session_id = ?
+       LIMIT 1`,
+    ).get(String(cardId), key.scope, key.projectId, key.sessionId)
+    if (!row) {
+      return { ok: false, code: 'NOT_FOUND' }
+    }
+
+    const existing = rowToCardRecord(row)
+    if (existing.status !== 'open') {
+      return { ok: false, code: 'ALREADY_SUBMITTED', record: existing }
+    }
+
+    if (expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== existing.version) {
+      return { ok: false, code: 'VERSION_CONFLICT', record: existing }
+    }
+
+    const descriptors = Array.isArray(existing.actions) ? existing.actions : []
+    const descriptor = actionId
+      ? descriptors.find((item) => item?.id === actionId)
+      : (descriptors.length === 1 ? descriptors[0] : null)
+    if (descriptors.length > 0 && !descriptor) {
+      return { ok: false, code: 'INVALID_ACTION', record: existing }
+    }
+
+    const mergedValues = {
+      ...(isPlainObject(existing.values) ? existing.values : {}),
+      ...(isPlainObject(formValues) ? formValues : {}),
+    }
+
+    if (typeof validateBeforeCommit === 'function') {
+      const validation = validateBeforeCommit({
+        record: existing,
+        descriptor,
+        mergedValues,
+      })
+      if (validation && validation.ok === false) {
+        return {
+          ok: false,
+          code: 'VALIDATION_FAILED',
+          record: existing,
+          feedback: validation.feedback,
+        }
+      }
+    }
+
+    const result = {
+      action: isPlainObject(action) ? action : (descriptor?.actionName ? { action: descriptor.actionName } : {}),
+      ...(descriptor?.id || actionId ? { actionId: descriptor?.id || actionId } : {}),
+      ...(buttonText || descriptor?.label ? { buttonText: String(buttonText || descriptor?.label) } : {}),
+      ...(descriptor?.itemTitle ? { itemTitle: descriptor.itemTitle } : {}),
+      ...(descriptor?.actionName ? { actionName: descriptor.actionName } : {}),
+      values: mergedValues,
+    }
+
+    const nextVersion = existing.version + 1
+    tx.prepare(
+      `UPDATE session_inline_cards
+       SET status = 'done',
+           version = ?,
+           values_json = ?,
+           values_updated_at = COALESCE(values_updated_at, ?),
+           values_seen_at = ?,
+           result_json = ?,
+           updated_at = ?
+       WHERE id = ? AND scope = ? AND project_id = ? AND session_id = ?`,
+    ).run(
+      nextVersion,
+      JSON.stringify(mergedValues),
+      now,
+      now,
+      JSON.stringify(result),
+      now,
+      String(cardId),
+      key.scope,
+      key.projectId,
+      key.sessionId,
+    )
+
+    const updated = tx.prepare(
+      `SELECT * FROM session_inline_cards
+       WHERE id = ? AND scope = ? AND project_id = ? AND session_id = ?
+       LIMIT 1`,
+    ).get(String(cardId), key.scope, key.projectId, key.sessionId)
+    return {
+      ok: true,
+      record: rowToCardRecord(updated),
+      descriptor,
+    }
+  })
+}
+
+/** Marks silent draft edits as seen by the model so they are not injected repeatedly. */
+export function markInlineCardsValuesSeen(cardIds, seenAt = new Date().toISOString(), database = null) {
+  if (!Array.isArray(cardIds) || cardIds.length === 0) return 0
+  const db = resolveDb(database)
+  return runImmediateTransaction(db, (tx) => {
+    const stmt = tx.prepare('UPDATE session_inline_cards SET values_seen_at = ? WHERE id = ?')
+    let count = 0
+    for (const id of cardIds) {
+      if (!id) continue
+      stmt.run(seenAt, String(id))
+      count += 1
+    }
+    return count
+  })
+}

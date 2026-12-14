@@ -189,6 +189,86 @@ html.dark .quickforge-capability-chip { color: rgb(196 181 253); }
   .quickforge-context-chip-remove { transition: none !important; }
 }
 
+.qf-card-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.qf-card-receipt-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.qf-card-receipt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  color: var(--success);
+}
+
+.qf-card-receipt-icon svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.qf-card-receipt-title {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.qf-card-receipt-sep {
+  color: var(--muted-foreground);
+  opacity: 0.65;
+}
+
+.qf-card-receipt-action {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.qf-card-receipt-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+.qf-card-receipt-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding: 0.14rem 0.45rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 56%, transparent);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.qf-card-receipt-field-label {
+  color: var(--muted-foreground);
+  flex: none;
+}
+
+.qf-card-receipt-field-value {
+  color: var(--foreground);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.qf-card-receipt-note {
+  padding-top: 0.35rem;
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
 .quickforge-composer > div:first-child > .px-2.pb-2 {
   padding: 0 0.75rem 0.75rem !important;
 }

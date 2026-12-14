@@ -244,6 +244,16 @@ export class ServerAgent {
     this.emitToListeners({ type: 'session_lease', lease: next })
   }
 
+  /** 返回当前会话使用的服务端基础地址。 */
+  getBaseUrl(): string {
+    return this.baseUrl
+  }
+
+  /** 返回标识租约持有者的写请求头；兼容不经构造函数的原型实例。 */
+  getWriteHeaders(): Record<string, string> {
+    return this.writeHeaders()
+  }
+
   /** 返回标识租约持有者的写请求头；兼容不经构造函数的原型实例。 */
   private writeHeaders(): Record<string, string> {
     return this.sessionLeaseController ? this.sessionLeaseController.writeHeaders() : {}

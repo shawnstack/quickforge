@@ -525,8 +525,8 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 **核心文件**:
 - `plugins/manifest.mjs` — `plugin.json` 解析、校验、工具命名规范和静态 skills/commands 路径贡献规范；后续扩展更多 capability。
 - `plugins/loader.mjs` — 动态加载插件入口 `index.mjs` / `main` 并调用 `createPlugin(context)`；入口内容哈希作为 ESM reload token，插件可选实现 `dispose()` 参与实例替换清理。
-- `plugins/registry.mjs` — 插件搜索、启用状态、配置、缓存、事务式实例替换、工具定义和工具调用转发；普通状态查询复用缓存，显式 reload 或配置/启停变更才刷新，刷新失败时保留上一健康实例。内置插件规范名称为 `documents`、`presentations`、`spreadsheets`，旧 `openai-*` 配置会一次性迁移，且新名称配置优先。
-- `routes/plugins.mjs` — `/api/plugins`、启用/禁用、配置和 reload API。
+- `plugins/registry.mjs` — 插件搜索、启用状态、配置、缓存、事务式实例替换、非内置插件卸载删除（`deletePlugin`，先释放运行实例并校验目录位于非内置搜索根内再删除磁盘目录与清理 `plugins.json` 残留条目）、工具定义和工具调用转发；普通状态查询复用缓存，显式 reload 或配置/启停/删除变更才刷新，刷新失败时保留上一健康实例。返回状态含 `bundled` 标记区分系统内置与外部插件；内置插件规范名称为 `documents`、`presentations`、`spreadsheets`、`inline-cards`，旧 `openai-*` 配置会一次性迁移，且新名称配置优先。
+- `routes/plugins.mjs` — `/api/plugins`、启用/禁用、配置、reload 和 `DELETE /api/plugins/:name`（需 app client 鉴权，内置插件返回 409）API。
 - `plugins/ui-schema.mjs` — 声明式 UI 的节点 DSL 校验与限额（13 种白名单 type、剥离 `style`/`className`/`html`、单 slot 20 顶层/200 总节点/深度 6/64KB），并维护 slot → `ui:*` 权限映射；`plugins/manifest.mjs` 在 apiVersion 2 归一化 `contributes.ui` 并计算不含绝对路径的 `uiDigest`。
 - `plugins/audit.mjs` — `plugin-audit` root-array store（滚动 300 条），记录每次 UI action 的 slot/action/结果/耗时/拒绝原因。
 - registry 增加 `getUiSnapshot()`（`getSlots` 产出的节点按 2s TTL 缓存，`refreshPlugins` 与成功动作都会失效；元信息与 KV 每次现算）、`dispatchUiAction()`（action 白名单 400、缺权限 403、单插件并发 4 返回 429、返回节点二次校验失败则丢弃）与 `getPluginKv`/`setPluginKv`（每插件 64KB、单值 8KB，存在 `plugins.json` 的 `kv` 段，不新增文件也不迁移）；UI hook 的超时由 `loader.mjs` 在调用边界上包（`handle` 5s → 504、`getSlots` 2s → 回退静态节点），registry 不重复计时；只有声明了工具或 UI 的插件才会被实例化。
@@ -534,6 +534,8 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 前端 `src/lib/plugin-ui-client.ts` 维护单一快照 store + 独立 toast 队列；`src/components/plugins/PluginSlot.tsx` 是白名单渲染器（未知 type 渲染 null、`ErrorBoundary` 兜底、空贡献不渲染外壳），`PluginFrame.tsx` 用 `sandbox="allow-scripts"`（**不加** `allow-same-origin`）承载 L2 面板，postMessage 只放行 `kv.get`/`kv.set`/`notify`/`callTool` 并校验 `event.source`（`callTool` 由 `src/lib/plugin-ui-bridge.ts` 限制为本插件自有工具，再交给 `/api/tools/:name` 的既有门禁）。
 - 插件只能插入固定 slot（`composer.actions` / `session.header` / `sidebar.footer`），不能改写宿主界面；行为类扩展走服务端 hooks，不做 CSS 注入与选择器 patch。
 - 内置技能 `skills/plugin-creator/`（SKILL.md + manifest/ui-slots/examples 参考 + `scaffold-plugin.mjs` / `validate-plugin.mjs`）用于创建与本地校验插件。
+- 可拔插特性能力（`contributes.features`）：`manifest.mjs` 解析插件声明的 `features` 字符串数组，`registry.mjs` 维护递增 `pluginsRevision` 与 `getEnabledPluginFeatures()` / `isPluginFeatureEnabled()`，`routes/plugins.mjs` 暴露 `GET /api/plugins/features` 并在启停/重载时通过全局 SSE 广播 `plugins_changed`；活跃会话通过 `reconcileSessionRuntimeConfig` 监测 `pluginsRevision` 自动热刷新系统提示词。
+- 内置可拔插插件 `plugins/inline-cards/`（默认开启，`contributes.features: ["inline-cards"]` + `skills/inline-cards/SKILL.md`，依赖 `simple-intelligent-ui`）：开启后在 `system-prompt.mjs` 注入精简 `<inline_cards>` 速查（明确与 `ask_user` 的边界），前端 `AssistantMessage` 通过 `src/lib/plugin-features-client.ts` 与懒加载 `src/components/chat/inline-cards/InlineCardContent.tsx` 流式渲染内联卡片（`src/lib/inline-cards-parser.ts` 保护普通代码围栏防止误劫持），后端 `server/inline-cards/`（`parser.mjs` / `repository.mjs` / `service.mjs` / `submission.mjs`）配合 SQLite v23 `session_inline_cards` 表（外键随会话级联清理）与 `/api/agents/:id/inline-cards/*` 路由实现草稿按字段增量保存、CAS 版本防冲突提交冻结、结构化紧凑回执气泡（`details.inlineCardSubmission`）与草稿附言合并、排队提示与失败重试（`retry-dispatch`）、SSE `inline_cards_updated` 同步、下轮静默修改上下文注入以及会话压缩保真摘要。
 
 **行为约束**:
 - 当前 V1 支持 `<quickforge>/plugins`、`~/.quickforge/plugins`、`~/.agents/plugins` 和 `<project>/.quickforge/plugins` 本地目录发现；同名插件优先级为 `project > user > shared-user > builtin`。

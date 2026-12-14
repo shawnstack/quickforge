@@ -8,9 +8,11 @@ import type { QuickForgePlugin } from '../../src/components/plugins/plugin-api'
 type NodeProps = {
   children?: ReactNode
   onChange?: (event: { target: { checked: boolean } }) => void
+  onClick?: () => void
   checked?: boolean
   disabled?: boolean
   'aria-label'?: string
+  title?: string
 }
 
 function elements(node: ReactNode): ReactElement<NodeProps>[] {
@@ -183,5 +185,37 @@ describe('PluginListItem', () => {
     )
     expect(html).not.toContain('ui:composer')
     expect(html).not.toContain(t('pluginUiActionLabel'))
+  })
+
+  it.each(['zh', 'en'] as const)('disables delete action for bundled plugins in %s', (language) => {
+    applyAppLanguageFromSnapshot(language)
+    const onDelete = vi.fn()
+    const plugin = pluginFixture({ bundled: true })
+    const deleteButton = elements(PluginListItem({ plugin, busy: false, onToggle: vi.fn(), onDelete })).find(
+      (node) => node.type === 'button' && node.props['aria-label'] === t('pluginBuiltinNoDelete')
+    )
+
+    expect(deleteButton).toBeDefined()
+    expect(deleteButton?.props.disabled).toBe(true)
+    expect(deleteButton?.props.title).toBe(t('pluginBuiltinNoDelete'))
+  })
+
+  it('enables delete action for non-bundled plugins and invokes onDelete', () => {
+    applyAppLanguageFromSnapshot('zh')
+    const onDelete = vi.fn()
+    const plugin = pluginFixture({ name: 'custom', displayName: 'Custom', bundled: false })
+    const deleteButton = elements(PluginListItem({ plugin, busy: false, onToggle: vi.fn(), onDelete })).find(
+      (node) => node.type === 'button' && node.props['aria-label'] === t('pluginDeleteAction', { name: 'Custom' })
+    )
+
+    expect(deleteButton).toBeDefined()
+    expect(deleteButton?.props.disabled).toBe(false)
+    deleteButton?.props.onClick?.()
+    expect(onDelete).toHaveBeenCalledWith(plugin)
+
+    const busyDeleteButton = elements(PluginListItem({ plugin, busy: true, onToggle: vi.fn(), onDelete })).find(
+      (node) => node.type === 'button' && node.props['aria-label'] === t('pluginDeleteAction', { name: 'Custom' })
+    )
+    expect(busyDeleteButton?.props.disabled).toBe(true)
   })
 })

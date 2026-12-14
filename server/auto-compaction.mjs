@@ -3,6 +3,10 @@ import {
   compactionMessageDetails,
   saveCompactBackup,
 } from './conversation-compaction.mjs'
+import {
+  assistantMessageHasPotentialInlineCards,
+  sessionScopeTarget,
+} from './inline-cards/parser.mjs'
 import { estimateContextUsage, evaluateContextCompactionGate } from './context-usage.mjs'
 import { isBotOwnedSessionId } from './bots.mjs'
 import {
@@ -143,12 +147,22 @@ export async function compactSessionInPlace({
     return { compacted: false, usage, reason: 'not_enough_history' }
   }
 
+  let inlineCards = []
+  if (sourceMessages.some((message) => assistantMessageHasPotentialInlineCards(message))) {
+    try {
+      const { listSessionInlineCards } = await import('./inline-cards/repository.mjs')
+      inlineCards = listSessionInlineCards(sessionScopeTarget(session))
+    } catch {
+      inlineCards = []
+    }
+  }
   const result = await compactConversation({
     messages: sourceMessages,
     model: session.model,
     thinkingLevel: session.thinkingLevel,
     getApiKey: session.getApiKey,
     keepTurns: 0,
+    inlineCards,
   })
 
   if (result.skipped) return { compacted: false, usage, reason: result.reason || 'skipped' }

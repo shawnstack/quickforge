@@ -1,5 +1,7 @@
 import { agentSessions } from './agent-session-store.mjs'
 import { restoreAgent, refreshSessionModelBinding } from './agent-session-lifecycle.mjs'
+import { reconcileSessionRuntimeConfig } from './session-lifecycle/runtime-init.mjs'
+import { getPluginsRevision } from './plugins/runtime-state.mjs'
 import { rebuildSessionTools } from './agent-tool-assembly.mjs'
 import { persistSession } from './agent-persistence.mjs'
 import { emitSessionEvent } from './agent-session-events.mjs'
@@ -102,8 +104,16 @@ export async function updateSessionThinkingLevel(sessionId, thinkingLevel) {
 
 export async function refreshAllSessionTools() {
   const result = []
+  const currentPluginsRevision = getPluginsRevision()
   for (const [sessionId, session] of agentSessions) {
     try {
+      if (
+        !session.agent?.state?.isStreaming
+        && typeof session.pluginsRevision === 'number'
+        && session.pluginsRevision !== currentPluginsRevision
+      ) {
+        await reconcileSessionRuntimeConfig(session)
+      }
       await rebuildSessionTools(session)
       const state = getSessionState(sessionId)
       emitSessionEvent(session, { type: 'state', ...state })

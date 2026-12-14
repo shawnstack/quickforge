@@ -282,6 +282,40 @@ export const SQLITE_MIGRATIONS = Object.freeze([
       )`)
     },
   }),
+  Object.freeze({
+    version: BASELINE_VERSION + 4,
+    name: 'session_inline_cards',
+    up(database) {
+      database.exec(`CREATE TABLE IF NOT EXISTS session_inline_cards (
+        id TEXT PRIMARY KEY CHECK (length(trim(id)) > 0),
+        scope TEXT NOT NULL CHECK (scope IN ('global', 'project')),
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL CHECK (length(trim(session_id)) > 0),
+        item_id TEXT NOT NULL CHECK (length(trim(item_id)) > 0),
+        card_index INTEGER NOT NULL CHECK (typeof(card_index) = 'integer' AND card_index >= 0),
+        digest TEXT NOT NULL CHECK (length(trim(digest)) > 0),
+        status TEXT NOT NULL CHECK (status IN ('open', 'done')),
+        version INTEGER NOT NULL CHECK (typeof(version) = 'integer' AND version >= 1),
+        card_json TEXT NOT NULL CHECK (json_valid(card_json)),
+        actions_json TEXT NOT NULL CHECK (json_valid(actions_json)),
+        values_json TEXT NOT NULL CHECK (json_valid(values_json)),
+        values_updated_at TEXT,
+        values_edited_at_json TEXT NOT NULL CHECK (json_valid(values_edited_at_json)),
+        values_seen_at TEXT,
+        result_json TEXT,
+        created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0),
+        updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0),
+        UNIQUE (scope, project_id, session_id, item_id, card_index, digest),
+        FOREIGN KEY (scope, project_id, session_id) REFERENCES sessions (scope, project_id, session_id) ON DELETE CASCADE,
+        CHECK (
+          (scope = 'global' AND project_id = '') OR
+          (scope = 'project' AND length(trim(project_id)) > 0)
+        )
+      )`)
+      database.exec(`CREATE INDEX IF NOT EXISTS idx_session_inline_cards_session
+        ON session_inline_cards (scope, project_id, session_id, created_at ASC)`)
+    },
+  }),
 ])
 
 function readUserVersion(database) {

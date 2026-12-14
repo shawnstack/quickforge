@@ -1,11 +1,15 @@
 import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { isAuthenticatedAppClient } from '../access-policy.mjs'
 import { refreshAllSessionTools } from '../agent-manager.mjs'
+import { agentEvents } from '../agent-session-events.mjs'
 import { projectContextFromId, readProjectConfig } from '../project-config.mjs'
 import { listPluginAudit } from '../plugins/audit.mjs'
 import {
+  deletePlugin,
   dispatchUiAction,
+  getEnabledPluginFeatures,
   getPluginKv,
+  getPluginsRevision,
   getPluginStatus,
   getUiSnapshot,
   readPluginAsset,
@@ -22,11 +26,17 @@ async function activeProjectContext() {
   return projectContextFromId(activeProject.id)
 }
 
-async function refreshPluginsAndAgentTools() {
-  const projectContext = await activeProjectContext()
-  await refreshPlugins(projectContext)
+async function refreshPluginsAndAgentTools({ projectContext = null, refreshCatalog = true } = {}) {
+  const resolvedContext = projectContext ?? await activeProjectContext()
+  if (refreshCatalog) await refreshPlugins(resolvedContext)
   const refreshedSessions = await refreshAllSessionTools()
-  return { ...(await getPluginStatus(projectContext)), refreshedSessions }
+  const status = await getPluginStatus(resolvedContext)
+  agentEvents.emit('agent_event', {
+    type: 'plugins_changed',
+    enabledFeatures: status.enabledFeatures,
+    pluginsRevision: status.pluginsRevision,
+  })
+  return { ...status, refreshedSessions }
 }
 
 function assertAppClient(context) {
@@ -55,6 +65,12 @@ export async function handlePluginsApi(req, res, url, context = {}) {
 
   if (req.method === 'GET' && url.pathname === '/api/plugins/ui') {
     sendJson(res, 200, await getUiSnapshot(await projectContext()))
+    return
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/plugins/features') {
+    const enabledFeatures = await getEnabledPluginFeatures(await projectContext())
+    sendJson(res, 200, { enabledFeatures, pluginsRevision: getPluginsRevision() })
     return
   }
 
@@ -132,6 +148,14 @@ export async function handlePluginsApi(req, res, url, context = {}) {
     const body = await readJsonBody(req)
     await setPluginConfig(decodeSegment(parts[2]), body?.config || body || {})
     sendJson(res, 200, await refreshPluginsAndAgentTools())
+    return
+  }
+
+  if (req.method === 'DELETE' && parts.length === 3 && parts[0] === 'api' && parts[1] === 'plugins' && parts[2]) {
+    assertAppClient(context)
+    const currentContext = await projectContext()
+    await deletePlugin(decodeSegment(parts[2]), currentContext)
+    sendJson(res, 200, await refreshPluginsAndAgentTools({ projectContext: currentContext, refreshCatalog: false }))
     return
   }
 

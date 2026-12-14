@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
 import { cacheDir } from './storage.mjs'
+import { formatMessageInlineCardsForCompaction, inlineCardItemId } from './inline-cards/parser.mjs'
 
 export const DEFAULT_COMPACT_KEEP_TURNS = 0
 const MAX_COMPACT_KEEP_TURNS = 20
@@ -204,10 +205,28 @@ function attachmentsSummary(message) {
  * blocks are replaced with placeholders: images cannot be re-sent as text and a
  * tool call's arguments are already represented by its result.
  */
-function formatMessageForTranscript(message, index) {
+function groupInlineCardsByItemId(inlineCards) {
+  const map = new Map()
+  if (!Array.isArray(inlineCards)) return map
+  for (const record of inlineCards) {
+    const itemId = record?.source?.itemId
+    if (!itemId) continue
+    const list = map.get(itemId)
+    if (list) list.push(record)
+    else map.set(itemId, [record])
+  }
+  return map
+}
+
+function formatMessageForTranscript(message, index, cardsByItemId = null, originalIndex = index) {
   const role = message?.role || 'unknown'
   const bodyParts = []
-  const text = contentToText(message?.content)
+  let text = contentToText(message?.content)
+  if (role === 'assistant' && text) {
+    const itemId = inlineCardItemId(message, originalIndex)
+    const cardsForItem = cardsByItemId?.get(itemId) || []
+    text = formatMessageInlineCardsForCompaction(text, cardsForItem)
+  }
   if (text.trim()) bodyParts.push(text.trim())
 
   const attachments = attachmentsSummary(message)
@@ -217,18 +236,13 @@ function formatMessageForTranscript(message, index) {
   return redactSensitive(`### Message ${index + 1}: ${role}\n${body}`)
 }
 
-/**
- * Join the compaction source into one transcript.
- *
- * Deliberately unbounded: `transcriptCharLimit(model)` used to clamp this to
- * `min(160000, max(12000, contextWindow * 1.6))` chars with the same
- * head/tail cut. The summarizer is a separate request with its own budget, and
- * losing the middle of the history is worse than letting the provider reject an
- * oversized request — a rejection surfaces as a visible compaction failure
- * instead of a quietly incomplete summary.
- */
-function buildTranscript(messages) {
-  return messages.map(formatMessageForTranscript).join('\n\n')
+function buildTranscript(messages, options = {}) {
+  const cardsByItemId = groupInlineCardsByItemId(options.inlineCards)
+  const originalIndexMap = options.originalIndexMap instanceof Map ? options.originalIndexMap : null
+  return messages.map((message, index) => {
+    const originalIndex = originalIndexMap?.get(message) ?? index
+    return formatMessageForTranscript(message, index, cardsByItemId, originalIndex)
+  }).join('\n\n')
 }
 
 function approximateAttachmentsChars(attachments) {
@@ -336,11 +350,16 @@ export async function compactConversation({
   thinkingLevel,
   getApiKey,
   keepTurns = DEFAULT_COMPACT_KEEP_TURNS,
+  inlineCards = null,
 }) {
   if (!model?.provider) throw new Error('No model configured for conversation compaction.')
 
+  const originalIndexMap = new Map()
+  if (Array.isArray(messages)) {
+    messages.forEach((message, index) => originalIndexMap.set(message, index))
+  }
   const split = splitMessagesForCompaction(messages, { keepTurns })
-  const transcript = buildTranscript(split.compactRange)
+  const transcript = buildTranscript(split.compactRange, { inlineCards, originalIndexMap })
 
   if (split.compactRange.length === 0) {
     return {

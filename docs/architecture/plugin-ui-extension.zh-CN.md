@@ -368,7 +368,7 @@ skills/plugin-creator/
 2. **`getSlots` 只能覆盖插件已声明的 slot**。这是权限映射成立的前提：`ui:*` 权限从声明的 slot 派生，如果允许运行时凭空贡献 slot，就等于绕过权限声明。
 3. **插件实例化条件从“有工具”改为“有工具或 UI”**。原 registry 只在 `tools.length > 0` 时 `loadPlugin`，纯 UI 插件会被静默跳过；这是落地时发现的真实缺陷。
 
-示例插件：`plugins/hello-ui/`（`enabledByDefault: false`，在设置 → 插件里启用后，输入框左侧会出现 Hello 按钮，插件卡片上可打开沙箱面板）。
+示例插件：原 `plugins/hello-ui/`（已于后续清理移除；插件 UI 协议与沙箱面板仍由单测夹具及 `skills/plugin-creator/` 示例完整覆盖）。
 
 新增文件清单：
 

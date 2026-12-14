@@ -25,6 +25,7 @@ export type QuickForgePlugin = {
   description?: string
   dir: string
   sourceRoot?: string
+  bundled?: boolean
   enabled: boolean
   enabledByDefault?: boolean
   status: 'loaded' | 'disabled' | 'error' | string
@@ -33,6 +34,7 @@ export type QuickForgePlugin = {
   tools: PluginToolSummary[]
   skills?: PluginPathContribution[]
   commands?: PluginPathContribution[]
+  features?: string[]
   ui?: PluginUiContribution | null
   config?: Record<string, unknown>
 }
@@ -40,6 +42,8 @@ export type QuickForgePlugin = {
 export type PluginsResponse = {
   searchPaths: string[]
   errors: Array<{ dir?: string; sourceRoot?: string; error: string }>
+  pluginsRevision?: number
+  enabledFeatures?: string[]
   plugins: QuickForgePlugin[]
   refreshedSessions?: Array<{ sessionId: string; ok: boolean; toolCount?: number; error?: string }>
 }
@@ -69,5 +73,11 @@ export function setPluginEnabled(name: string, enabled: boolean) {
   return fetchJson<PluginsResponse>(`/api/plugins/${encodeURIComponent(name)}/enabled`, {
     method: 'PUT',
     body: JSON.stringify({ enabled }),
+  })
+}
+
+export function deletePlugin(name: string) {
+  return fetchJson<PluginsResponse>(`/api/plugins/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
   })
 }

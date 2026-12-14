@@ -14,6 +14,21 @@ const bundledPluginDir = path.resolve(__dirname, '..', '..', 'plugins')
 const globalPluginDir = path.join(dataDir, 'plugins')
 const legacyGlobalPluginDir = path.join(os.homedir(), '.agents', 'plugins')
 
+function normalizeComparablePath(targetPath) {
+  const resolved = path.resolve(targetPath)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function isStrictChildPath(parentDir, childPath) {
+  const relative = path.relative(normalizeComparablePath(parentDir), normalizeComparablePath(childPath))
+  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
+export function isBundledPluginRoot(sourceRoot) {
+  if (!sourceRoot) return false
+  return normalizeComparablePath(sourceRoot) === normalizeComparablePath(bundledPluginDir)
+}
+
 async function exists(filePath) {
   try {
     await fs.access(filePath)
@@ -116,6 +131,7 @@ export async function loadEnabledPlugins(projectContext, previousCatalog = null)
       enabled,
       config,
       sourceRoot,
+      bundled: isBundledPluginRoot(sourceRoot),
       status: enabled ? 'loaded' : 'disabled',
       error: null,
       tools: manifest.contributes.tools.map((tool) => ({
@@ -124,6 +140,7 @@ export async function loadEnabledPlugins(projectContext, previousCatalog = null)
       })),
       skills: manifest.contributes.skills.map(contributionSummary),
       commands: manifest.contributes.commands.map(contributionSummary),
+      features: manifest.contributes.features,
       ui: buildUiEntry(manifest),
     }
 
@@ -152,6 +169,68 @@ export async function loadEnabledPlugins(projectContext, previousCatalog = null)
 
   plugins.sort((a, b) => a.name.localeCompare(b.name))
   return { plugins, handlers, errors, roots }
+}
+
+export async function disposePluginHandler(catalog, name) {
+  const handler = catalog?.handlers?.get(name)
+  if (!handler) return
+  catalog.handlers.delete(name)
+  if (typeof handler.dispose !== 'function') return
+  try {
+    await handler.dispose()
+  } catch (error) {
+    logger.warn(`Failed to dispose plugin ${name}:`, error)
+  }
+}
+
+// Deletes a non-bundled plugin directory after confirming it stays inside its search root.
+export async function removePluginDirectory(plugin) {
+  if (!plugin?.dir || !plugin?.sourceRoot) {
+    const error = new Error('Plugin directory is missing')
+    error.statusCode = 400
+    throw error
+  }
+  if (plugin.bundled || isBundledPluginRoot(plugin.sourceRoot)) {
+    const error = new Error(`Built-in plugin cannot be deleted: ${plugin.name}`)
+    error.statusCode = 409
+    throw error
+  }
+
+  const resolvedRoot = path.resolve(plugin.sourceRoot)
+  const resolvedDir = path.resolve(plugin.dir)
+  if (!isStrictChildPath(resolvedRoot, resolvedDir)) {
+    const error = new Error(`Refusing to delete plugin directory outside search root: ${plugin.name}`)
+    error.statusCode = 400
+    throw error
+  }
+
+  let stats
+  try {
+    stats = await fs.lstat(resolvedDir)
+  } catch (error) {
+    if (error?.code === 'ENOENT') return
+    throw error
+  }
+
+  const realRoot = await fs.realpath(resolvedRoot)
+  if (stats.isSymbolicLink()) {
+    const realParent = await fs.realpath(path.dirname(resolvedDir))
+    const sameAsRoot = normalizeComparablePath(realParent) === normalizeComparablePath(realRoot)
+    if (!sameAsRoot && !isStrictChildPath(realRoot, realParent)) {
+      const error = new Error(`Refusing to delete plugin symlink outside search root: ${plugin.name}`)
+      error.statusCode = 400
+      throw error
+    }
+  } else {
+    const realDir = await fs.realpath(resolvedDir)
+    if (!isStrictChildPath(realRoot, realDir)) {
+      const error = new Error(`Refusing to delete plugin target outside search root: ${plugin.name}`)
+      error.statusCode = 400
+      throw error
+    }
+  }
+
+  await fs.rm(resolvedDir, { recursive: true, force: true })
 }
 
 export async function disposeHandlers(catalog, retainedHandlers = new Set()) {

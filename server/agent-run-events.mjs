@@ -23,7 +23,14 @@ import { isBotOwnedSessionId } from './bots.mjs'
 import { clearSessionTurn } from './agent-turn-ids.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { generateAiTitle } from './session-utils.mjs'
+import { assistantMessageHasPotentialInlineCards } from './inline-cards/parser.mjs'
 import { logger } from './utils/logger.mjs'
+
+async function syncPotentialInlineCards(session, message, messageIndex) {
+  if (!assistantMessageHasPotentialInlineCards(message)) return
+  const { syncAssistantMessageInlineCards } = await import('./inline-cards/service.mjs')
+  await syncAssistantMessageInlineCards(session, message, messageIndex)
+}
 
 // Goal continuations are scheduled only from here: after the run's final state
 // was persisted successfully. persistSession/flushSessionPersist return null on
@@ -205,6 +212,16 @@ export function subscribeAgentSessionEvents(session) {
 
       flushSessionPersist(session)
         .then((metadata) => {
+          const allMessages = session.agent.state.messages || []
+          for (let index = allMessages.length - 1; index >= 0; index -= 1) {
+            const msg = allMessages[index]
+            if (msg?.role === 'user' || msg?.role === 'user-with-attachments') break
+            if (msg?.role === 'assistant') {
+              syncPotentialInlineCards(session, msg, index).catch((err) => {
+                logger.warn(`Failed to sync inline cards on agent_end for session ${sessionId}:`, err?.message || err, { sessionId })
+              })
+            }
+          }
           void afterGoalRunPersisted(session, metadata, eventEndStatus)
           void afterBotTurnPersisted(session, metadata, eventEndStatus)
         })
@@ -232,6 +249,15 @@ export function subscribeAgentSessionEvents(session) {
         }
       } else {
         scheduleSessionPersist(session)
+        if (event.message?.role === 'assistant') {
+          const messages = session.agent.state.messages || []
+          const messageIndex = messages.lastIndexOf(event.message)
+          if (messageIndex >= 0) {
+            syncPotentialInlineCards(session, event.message, messageIndex).catch((err) => {
+              logger.warn(`Failed to sync inline cards on message_end for session ${sessionId}:`, err?.message || err, { sessionId })
+            })
+          }
+        }
       }
     }
   })

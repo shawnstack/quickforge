@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef } from 'react'
+import { lazy, memo, Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import type {
   AgentTool,
   AssistantMessage as AssistantMessageType,
@@ -7,6 +7,8 @@ import type {
 } from './ChatTypes'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { usePluginFeatureEnabled } from '@/lib/plugin-features-client'
+import { hasPotentialInlineCard, inlineCardItemId, parseSafeInlineCardReply } from '@/lib/inline-cards-parser'
 import type { MessageWithUsage } from '../chat-utils'
 import { AssistantArtifactCards } from './AssistantArtifactCards'
 import { areTurnArtifactPlansEqual, type TurnArtifactCardPlan } from './artifact-turn-model'
@@ -26,6 +28,8 @@ import { ToolMessage } from './ToolMessage'
 import { formatUsage } from './usage-format'
 import { assistantContentParts } from './content-parts'
 import { AssistantStreamingContext, InAssistantMessageContext, useAssistantStreaming } from './surface-context'
+
+const LazyInlineCardContent = lazy(() => import('../inline-cards/InlineCardContent'))
 
 type AssistantMessageBridgeElement = HTMLElement & {
   message?: AssistantMessageType
@@ -143,6 +147,27 @@ export const AssistantMessage = memo(function AssistantMessage({
   }, [inlineProcessExpanded, inlineProcessPlan, toggleInlineProcess])
 
   const parts = assistantContentParts(message, { hidePendingToolCalls, pendingToolCalls, toolResultsById })
+  const inlineCardsEnabled = usePluginFeatureEnabled('inline-cards')
+  const inlineCardOffsets = useMemo(() => {
+    if (!inlineCardsEnabled) return null
+    let runningOffset = 0
+    const offsets = new Map<string, number>()
+    for (const part of parts) {
+      if (part.kind !== 'text') continue
+      offsets.set(part.key, runningOffset)
+      if (hasPotentialInlineCard(part.text)) {
+        const parsed = parseSafeInlineCardReply(part.text, { streaming: isStreaming })
+        for (const segment of parsed.segments) {
+          if (segment.type === 'card') runningOffset += 1
+        }
+      }
+    }
+    return offsets
+  }, [inlineCardsEnabled, isStreaming, parts])
+  const inlineCardItemKey = inlineCardItemId(
+    message as { id?: string; timestamp?: number },
+    actionMessageIndex ?? 0,
+  )
   const visibleParts = processPlan?.visiblePartKeys
     ? parts.filter((part) => processPlan.visiblePartKeys!.has(part.key))
     : parts
@@ -181,6 +206,27 @@ export const AssistantMessage = memo(function AssistantMessage({
               ) : null}
               {visibleParts.map((part) => {
                 if (part.kind === 'text') {
+                  if (inlineCardsEnabled && hasPotentialInlineCard(part.text)) {
+                    const fallback = (
+                      <MarkdownBlock
+                        content={part.text}
+                        finalized={!isStreaming}
+                        processFinalSummary={processPlan?.finalSummaryPartKey === part.key}
+                      />
+                    )
+                    return (
+                      <Suspense key={part.key} fallback={fallback}>
+                        <LazyInlineCardContent
+                          content={part.text}
+                          finalized={!isStreaming}
+                          processFinalSummary={processPlan?.finalSummaryPartKey === part.key}
+                          itemId={inlineCardItemKey}
+                          messageTimestamp={(message as { timestamp?: number }).timestamp}
+                          cardIndexOffset={inlineCardOffsets?.get(part.key) ?? 0}
+                        />
+                      </Suspense>
+                    )
+                  }
                   return (
                     <MarkdownBlock
                       key={part.key}

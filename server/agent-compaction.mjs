@@ -20,6 +20,10 @@ import {
   splitMessagesForCompaction,
 } from './conversation-compaction.mjs'
 import {
+  assistantMessageHasPotentialInlineCards,
+  sessionScopeTarget,
+} from './inline-cards/parser.mjs'
+import {
   compactSessionInPlace,
   buildCompactionSourceMessages,
   lastCompactionMessageIndex,
@@ -187,12 +191,22 @@ export async function summarySession(session, initialUserMessage, summaryOptions
         requestedAt: new Date().toISOString(),
       }, emitSessionEvent)
 
+      let inlineCards = []
+      if (sourceMessages.some((message) => assistantMessageHasPotentialInlineCards(message))) {
+        try {
+          const { listSessionInlineCards } = await import('./inline-cards/repository.mjs')
+          inlineCards = listSessionInlineCards(sessionScopeTarget(session))
+        } catch {
+          inlineCards = []
+        }
+      }
       result = await compactConversation({
         messages: sourceMessages,
         model: session.model,
         thinkingLevel: session.thinkingLevel,
         getApiKey: session.getApiKey,
         keepTurns: options.keepTurns,
+        inlineCards,
       })
 
       if (result.skipped) return replyNotEnoughHistory()

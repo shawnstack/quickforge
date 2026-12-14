@@ -1,0 +1,17 @@
+{
+  "name": "inline-cards",
+  "displayName": "Inline Cards",
+  "version": "1.0.0",
+  "description": "Stream metrics, charts, timelines, live checklists, and interactive form cards inline in chat with persisted state and action callbacks.",
+  "apiVersion": 2,
+  "quickforgeVersion": ">=0.1.0",
+  "enabledByDefault": true,
+  "contributes": {
+    "features": [
+      "inline-cards"
+    ],
+    "skills": [
+      "skills"
+    ]
+  }
+}

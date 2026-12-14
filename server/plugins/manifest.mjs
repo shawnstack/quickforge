@@ -173,6 +173,7 @@ export function normalizePluginManifest(raw, pluginDir) {
       tools,
       skills: normalizePathContributions(contributes.skills, 'skills', name, pluginDir),
       commands: normalizePathContributions(contributes.commands, 'commands', name, pluginDir),
+      features: normalizeStringArray(contributes.features),
       settings: isPlainObject(contributes.settings) ? contributes.settings : null,
       ui,
     },

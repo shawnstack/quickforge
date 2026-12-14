@@ -29,3 +29,25 @@ export const LocalFilePathHandlerContext = createContext<OpenLocalFilePath | nul
 export function useLocalFilePathHandler(): OpenLocalFilePath | null {
   return useContext(LocalFilePathHandlerContext)
 }
+
+export type InlineCardsSurfaceConfig = {
+  sessionId: string | null
+  baseUrl?: string
+  readOnly: boolean
+  getWriteHeaders?: () => Record<string, string>
+  onCardDispatched?: (mode: 'prompt' | 'follow-up') => void
+  peekComposerDraft?: () => string | null
+  clearComposerDraftIfUnchanged?: (expectedText: string) => void
+}
+
+const DEFAULT_INLINE_CARDS_SURFACE: InlineCardsSurfaceConfig = {
+  sessionId: null,
+  readOnly: true,
+}
+
+export const InlineCardsSurfaceContext = createContext<InlineCardsSurfaceConfig>(DEFAULT_INLINE_CARDS_SURFACE)
+
+/** Read inline card session binding and write capabilities for the enclosing surface. */
+export function useInlineCardsSurface(): InlineCardsSurfaceConfig {
+  return useContext(InlineCardsSurfaceContext)
+}

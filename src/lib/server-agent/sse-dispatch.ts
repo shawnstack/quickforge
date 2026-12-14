@@ -1,3 +1,5 @@
+import type { CardState } from 'simple-intelligent-ui'
+import { useInlineCardsStore } from '@/stores/inline-cards-store'
 import type { ServerAgentCore } from './core'
 import { handleAskUserAnswered, handleAskUserRequired, handleToolApprovalRequired } from './sse-approvals'
 import { handleAutoCompactCompleted, handleAutoCompactState, handlePersistDegraded } from './sse-compaction-events'
@@ -143,6 +145,15 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
 
     case 'ask_user_answered': {
       forward = handleAskUserAnswered(core)
+      break
+    }
+
+    case 'inline_cards_updated': {
+      const cards = Array.isArray(event.cards) ? (event.cards as CardState[]) : []
+      if (cards.length > 0) {
+        useInlineCardsStore.getState().mergeSessionCards(core.sessionId, cards)
+      }
+      forward = true
       break
     }
 

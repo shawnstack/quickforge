@@ -88,12 +88,13 @@ async function importModules() {
   return { registry, routes }
 }
 
-async function requestPlugins(routes, method, pathname) {
+async function requestPlugins(routes, method, pathname, context = {}) {
   const response = mockResponse()
   await routes.handlePluginsApi(
     { method },
     response,
     new URL(`http://localhost${pathname}`),
+    context,
   )
   return response
 }
@@ -303,5 +304,124 @@ describe('plugin lifecycle', () => {
     expect(events.filter((line) => line === 'dispose:v1')).toHaveLength(1)
     await expect(registry.callPluginTool('plugin__lifecycle-test__version', {}, { workspaceRoot }))
       .resolves.toMatchObject({ content: 'v2' })
+  })
+
+  it('marks bundled and external plugins and omits removed hello-ui', async () => {
+    await writePlugin('v1')
+    const { registry } = await importModules()
+    const status = await registry.getPluginStatus({ workspaceRoot })
+
+    const documents = status.plugins.find((plugin) => plugin.name === 'documents')
+    const external = status.plugins.find((plugin) => plugin.name === 'lifecycle-test')
+
+    expect(documents?.bundled).toBe(true)
+    expect(external?.bundled).toBe(false)
+    expect(status.plugins.some((plugin) => plugin.name === 'hello-ui')).toBe(false)
+  })
+
+  it('deletes a non-bundled plugin, disposes its instance, and cleans up persisted store entries', async () => {
+    await writePlugin('v1', { dispose: true })
+    const storage = await import('../../server/storage.mjs')
+    const { registry, routes } = await importModules()
+
+    await registry.setPluginEnabled('lifecycle-test', true)
+    await registry.setPluginConfig('lifecycle-test', { token: 'abc' })
+    await registry.setPluginKv('lifecycle-test', { greeted: 2 })
+    await registry.setPluginConfig('documents', { format: 'docx' })
+    await registry.refreshPlugins({ workspaceRoot })
+
+    const response = await requestPlugins(
+      routes,
+      'DELETE',
+      '/api/plugins/lifecycle-test',
+      { isLocalRequest: true },
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.body.plugins.some((plugin) => plugin.name === 'lifecycle-test')).toBe(false)
+    expect(routeMocks.refreshAllSessionTools).toHaveBeenCalledOnce()
+    await expect(fs.access(pluginDir)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(1)
+
+    const persisted = await storage.readStore('plugins')
+    expect(persisted.enabled['lifecycle-test']).toBeUndefined()
+    expect(persisted.config['lifecycle-test']).toBeUndefined()
+    expect(persisted.kv).toBeUndefined()
+    expect(persisted.config.documents).toEqual({ format: 'docx' })
+  })
+
+  it('rejects deleting built-in plugins with 409, unknown plugins with 404, and unauthenticated requests with 403', async () => {
+    await writePlugin('v1')
+    const { routes } = await importModules()
+
+    await expect(
+      requestPlugins(routes, 'DELETE', '/api/plugins/lifecycle-test'),
+    ).rejects.toMatchObject({ statusCode: 403 })
+    await expect(fs.access(pluginDir)).resolves.toBeUndefined()
+
+    await expect(
+      requestPlugins(routes, 'DELETE', '/api/plugins/documents', { isLocalRequest: true }),
+    ).rejects.toMatchObject({ statusCode: 409 })
+
+    await expect(
+      requestPlugins(routes, 'DELETE', '/api/plugins/does-not-exist', { isLocalRequest: true }),
+    ).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('falls back to the built-in copy without clearing saved settings when deleting a shadowing plugin', async () => {
+    await writePlugin('v1')
+    const shadowDir = path.join(workspaceRoot, '.quickforge', 'plugins', 'documents')
+    await fs.mkdir(shadowDir, { recursive: true })
+    await fs.writeFile(path.join(shadowDir, 'plugin.json'), JSON.stringify({
+      name: 'documents',
+      displayName: 'Shadow Documents',
+      version: '9.9.9',
+      apiVersion: 1,
+      enabledByDefault: true,
+    }, null, 2))
+
+    const storage = await import('../../server/storage.mjs')
+    const { registry, routes } = await importModules()
+    await registry.setPluginConfig('documents', { locale: 'zh-CN' })
+    const before = await registry.getPluginStatus({ workspaceRoot })
+    expect(before.plugins.find((plugin) => plugin.name === 'documents')).toMatchObject({
+      bundled: false,
+      version: '9.9.9',
+    })
+
+    const response = await requestPlugins(
+      routes,
+      'DELETE',
+      '/api/plugins/documents',
+      { isLocalRequest: true },
+    )
+
+    expect(response.status).toBe(200)
+    await expect(fs.access(shadowDir)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(response.body.plugins.find((plugin) => plugin.name === 'documents')).toMatchObject({
+      bundled: true,
+    })
+    expect((await storage.readStore('plugins')).config.documents).toEqual({ locale: 'zh-CN' })
+  })
+
+  it('refuses to delete directories outside the plugin search root', async () => {
+    const outsideDir = path.join(testRoot, 'outside-target')
+    await fs.mkdir(outsideDir, { recursive: true })
+    const { removePluginDirectory } = await import('../../server/plugins/discovery.mjs')
+
+    await expect(removePluginDirectory({
+      name: 'escape-test',
+      bundled: false,
+      sourceRoot: path.join(workspaceRoot, '.quickforge', 'plugins'),
+      dir: outsideDir,
+    })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(fs.access(outsideDir)).resolves.toBeUndefined()
+
+    await expect(removePluginDirectory({
+      name: 'root-itself',
+      bundled: false,
+      sourceRoot: path.join(workspaceRoot, '.quickforge', 'plugins'),
+      dir: path.join(workspaceRoot, '.quickforge', 'plugins'),
+    })).rejects.toMatchObject({ statusCode: 400 })
   })
 })

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Loader2, Puzzle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Loader2, Puzzle, RefreshCw, Trash2 } from 'lucide-react'
 import { t } from '@/lib/i18n'
-import { loadPlugins, reloadPlugins, setPluginEnabled, type PluginsResponse, type QuickForgePlugin } from './plugin-api'
+import { showConfirm } from '@/components/ui/confirm-dialog'
+import { deletePlugin, loadPlugins, reloadPlugins, setPluginEnabled, type PluginsResponse, type QuickForgePlugin } from './plugin-api'
+import { applyPluginFeaturesSnapshot } from '@/lib/plugin-features-client'
 import { refreshPluginUi } from '@/lib/plugin-ui-client'
 import { PluginPanelDialog } from './PluginFrame'
 
@@ -24,6 +26,8 @@ function builtinPluginCopy(pluginName: string): BuiltinPluginCopy | null {
       return { label: t('pluginSpreadsheetsName'), description: t('pluginSpreadsheetsDescription') }
     case 'presentations':
       return { label: t('pluginPresentationsName'), description: t('pluginPresentationsDescription') }
+    case 'inline-cards':
+      return { label: t('pluginInlineCardsName'), description: t('pluginInlineCardsDescription') }
     default:
       return null
   }
@@ -43,12 +47,13 @@ type PluginListItemProps = {
   plugin: QuickForgePlugin
   busy: boolean
   onToggle: (name: string, enabled: boolean) => void
+  onDelete?: (plugin: QuickForgePlugin) => void
   onOpenPanel?: (panel: PluginPanelTarget) => void
 }
 
 // No hooks on purpose: besides being rendered by React, this component is called
 // directly by tests that walk the element tree (tests/frontend/plugins-page.test.ts).
-export function PluginListItem({ plugin, busy, onToggle, onOpenPanel }: PluginListItemProps) {
+export function PluginListItem({ plugin, busy, onToggle, onDelete, onOpenPanel }: PluginListItemProps) {
   const visibleTools = plugin.tools?.slice(0, VISIBLE_PLUGIN_TOOLS) ?? []
   const hiddenToolCount = Math.max(0, (plugin.tools?.length ?? 0) - visibleTools.length)
   const displayName = displayPluginName(plugin)
@@ -133,7 +138,7 @@ export function PluginListItem({ plugin, busy, onToggle, onOpenPanel }: PluginLi
           </div>
         ) : null}
       </div>
-      <div className="quickforge-settings-list-item-actions">
+      <div className="quickforge-settings-list-item-actions quickforge-settings-icon-actions">
         <label className="quickforge-settings-switch" aria-disabled={busy ? 'true' : 'false'}>
           <input
             type="checkbox"
@@ -144,6 +149,16 @@ export function PluginListItem({ plugin, busy, onToggle, onOpenPanel }: PluginLi
           />
           <span aria-hidden="true" />
         </label>
+        <button
+          type="button"
+          className="quickforge-settings-icon-action quickforge-settings-icon-action-danger"
+          aria-label={plugin.bundled ? t('pluginBuiltinNoDelete') : t('pluginDeleteAction', { name: displayName })}
+          title={plugin.bundled ? t('pluginBuiltinNoDelete') : t('delete')}
+          disabled={busy || Boolean(plugin.bundled)}
+          onClick={() => onDelete?.(plugin)}
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+        </button>
       </div>
     </article>
   )
@@ -162,6 +177,9 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
     try {
       const next = mode === 'reload' ? await reloadPlugins() : await loadPlugins()
       setData(next)
+      if (Array.isArray(next.enabledFeatures)) {
+        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision)
+      }
       await refreshPluginUi()
       if (mode === 'reload') onChanged?.()
     } catch (err) {
@@ -204,10 +222,42 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
     try {
       const next = await setPluginEnabled(name, enabled)
       setData(next)
+      if (Array.isArray(next.enabledFeatures)) {
+        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision)
+      }
       await refreshPluginUi()
       onChanged?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : t('pluginsSaveFailed'))
+    } finally {
+      setBusyPlugin(null)
+    }
+  }
+
+  const removePlugin = async (plugin: QuickForgePlugin) => {
+    if (plugin.bundled) return
+    const displayName = displayPluginName(plugin)
+    const confirmed = await showConfirm({
+      title: t('pluginDeleteTitle'),
+      description: t('pluginDeleteConfirm', { name: displayName, dir: plugin.dir }),
+      confirmLabel: t('confirmDelete'),
+      cancelLabel: t('cancel'),
+      variant: 'destructive',
+    })
+    if (!confirmed) return
+    setBusyPlugin(plugin.name)
+    setError(null)
+    try {
+      const next = await deletePlugin(plugin.name)
+      setData(next)
+      setOpenPanel((current) => (current?.plugin === plugin.name ? null : current))
+      if (Array.isArray(next.enabledFeatures)) {
+        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision)
+      }
+      await refreshPluginUi()
+      onChanged?.()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('pluginDeleteFailed'))
     } finally {
       setBusyPlugin(null)
     }
@@ -280,6 +330,7 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
             plugin={plugin}
             busy={busyPlugin === plugin.name}
             onToggle={(name, enabled) => void togglePlugin(name, enabled)}
+            onDelete={(target) => void removePlugin(target)}
             onOpenPanel={(panel) => setOpenPanel({ plugin: plugin.name, ...panel })}
           />
         ))}

@@ -7,6 +7,15 @@ import { emitSessionEvent } from './agent-session-events.mjs'
 import { persistSession } from './agent-persistence.mjs'
 import { logger } from './utils/logger.mjs'
 
+async function loadPendingInlineCardContextPrompt(session) {
+  try {
+    const { buildPendingInlineCardContextPrompt } = await import('./inline-cards/service.mjs')
+    return await buildPendingInlineCardContextPrompt(session)
+  } catch {
+    return null
+  }
+}
+
 function applyActiveCommandPrompt(messages, commandPrompt) {
   if (!commandPrompt) return messages
 
@@ -99,8 +108,12 @@ export async function transformSessionContext(session, messages, signal) {
   }
   const transformedMessages = buildAutoCompactLoopMessages(session, messages)
   session.lastTransformedContextMessages = transformedMessages
+  const inlineCardContextPrompt = await loadPendingInlineCardContextPrompt(session)
+  const turnContextPrompt = [activeTurnContextPrompt(session), inlineCardContextPrompt]
+    .filter((prompt) => typeof prompt === 'string' && prompt.trim())
+    .join('\n\n') || null
   return applyActiveCapabilityPrompt(
     applyActiveCommandPrompt(compactedContextMessages(transformedMessages), session?.activeCommandPrompt),
-    activeTurnContextPrompt(session),
+    turnContextPrompt,
   )
 }

@@ -2,6 +2,7 @@ import { memo } from 'react'
 import type { Attachment, UserMessage as UserMessageType, UserMessageWithAttachments } from './ChatTypes'
 import { pathFromRange, validPastedPathRanges } from '@/lib/pasted-path-ranges'
 import { selectedCapabilitiesFromDetails, selectedCapabilityKey, type SelectedCapability } from '@/lib/selected-capabilities'
+import { inlineCardSubmissionFromDetails } from '@/lib/inline-card-submission'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { FileContextReference, MessageWithUsage } from '../chat-utils'
@@ -62,6 +63,7 @@ export const UserMessage = memo(function UserMessage({
   const details = (message as { details?: { pastedFilePaths?: unknown } }).details
   const capabilities = selectedCapabilitiesFromDetails(details)
   const contextReferences = contextReferencesFromDetails(details)
+  const cardSubmission = inlineCardSubmissionFromDetails(details)
   const hasContextChips = capabilities.length > 0 || contextReferences.length > 0
   const contextChipsLabel = capabilities.length > 0 && contextReferences.length > 0
     ? t('selectedPluginsAndFiles')
@@ -136,7 +138,49 @@ export const UserMessage = memo(function UserMessage({
             })}
           </div>
         ) : null}
-        {body.trim() && <MarkdownBlock content={body} />}
+        {cardSubmission ? (
+          <div className="qf-card-receipt" data-qf-card-receipt="true">
+            <div className="qf-card-receipt-header">
+              <span className="qf-card-receipt-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                </svg>
+              </span>
+              {cardSubmission.cardTitle ? (
+                <>
+                  <span className="qf-card-receipt-title">{cardSubmission.cardTitle}</span>
+                  <span className="qf-card-receipt-sep" aria-hidden="true">·</span>
+                </>
+              ) : null}
+              <span className="qf-card-receipt-action">
+                {cardSubmission.kind === 'choice'
+                  ? t('inlineCardSubmissionChoiceSummary', { value: cardSubmission.actionLabel })
+                  : t('inlineCardSubmissionActionSummary', {
+                      value: cardSubmission.itemTitle
+                        ? `${cardSubmission.itemTitle} → ${cardSubmission.actionLabel}`
+                        : cardSubmission.actionLabel,
+                    })}
+              </span>
+            </div>
+            {cardSubmission.fields.length > 0 ? (
+              <div className="qf-card-receipt-fields">
+                {cardSubmission.fields.map((field) => (
+                  <span key={field.name} className="qf-card-receipt-field">
+                    <span className="qf-card-receipt-field-label">{field.label}</span>
+                    <span className="qf-card-receipt-field-value">{field.value}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {cardSubmission.note ? (
+              <div className="qf-card-receipt-note">
+                <MarkdownBlock content={cardSubmission.note} />
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          body.trim() && <MarkdownBlock content={body} />
+        )}
         {ranges.length > 0 && <div className="flex flex-wrap gap-1">
           {ranges.map(range => {
             const path = pathFromRange(content, range)

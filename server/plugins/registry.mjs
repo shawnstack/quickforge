@@ -3,22 +3,31 @@ import { isPluginToolName, parseQuickForgePluginToolName } from './manifest.mjs'
 import {
   getPluginKv,
   isPlainObject,
+  removePluginStoreEntries,
   setPluginKv,
   writePluginConfig,
   writePluginEnabled,
 } from './store.mjs'
-import { disposeHandlers, loadEnabledPlugins, publicUiEntry } from './discovery.mjs'
+import {
+  disposeHandlers,
+  disposePluginHandler,
+  loadEnabledPlugins,
+  publicUiEntry,
+  removePluginDirectory,
+} from './discovery.mjs'
 import {
   PLUGIN_UI_ACTION_MAX_CONCURRENCY,
   PLUGIN_UI_ACTION_TIMEOUT_MS,
   createPluginUiRuntime,
 } from './ui-runtime.mjs'
+import { bumpPluginsRevision, getPluginsRevision } from './runtime-state.mjs'
 
 export const DEFAULT_PLUGIN_TOOL_TIMEOUT_MS = 2 * 60 * 1000
 export {
   PLUGIN_UI_ACTION_MAX_CONCURRENCY,
   PLUGIN_UI_ACTION_TIMEOUT_MS,
   getPluginKv,
+  getPluginsRevision,
   isPluginToolName,
   setPluginKv,
 }
@@ -82,7 +91,7 @@ function combineAbortSignals(parentSignal, timeoutSignal) {
   return controller.signal
 }
 
-export async function refreshPlugins(projectContext = null) {
+export async function refreshPlugins(projectContext = null, { bumpRevision = true } = {}) {
   const key = catalogKey(projectContext)
   if (!refreshPromise) {
     const previousCatalog = cachedCatalogKey === key ? cachedCatalog : null
@@ -90,6 +99,7 @@ export async function refreshPlugins(projectContext = null) {
       cachedCatalog = catalog
       cachedCatalogKey = key
       catalogDirty = false
+      if (bumpRevision) bumpPluginsRevision()
       uiRuntime.invalidateUiSlotsSnapshot()
       await disposeHandlers(previousCatalog, new Set(catalog.handlers.values()))
       return catalog
@@ -102,7 +112,9 @@ export async function refreshPlugins(projectContext = null) {
 
 async function getCatalog(projectContext = null) {
   const key = catalogKey(projectContext)
-  if (!cachedCatalog || cachedCatalogKey !== key || catalogDirty) return refreshPlugins(projectContext)
+  if (!cachedCatalog || cachedCatalogKey !== key || catalogDirty) {
+    return refreshPlugins(projectContext, { bumpRevision: false })
+  }
   return cachedCatalog
 }
 
@@ -134,11 +146,33 @@ export async function getEnabledPluginCommandSources(projectContext = null) {
   })))
 }
 
+function collectEnabledFeatures(catalog) {
+  const features = new Set()
+  for (const plugin of enabledLoadedPlugins(catalog)) {
+    for (const feature of plugin.features || []) {
+      features.add(feature)
+    }
+  }
+  return Array.from(features).sort()
+}
+
+export async function getEnabledPluginFeatures(projectContext = null) {
+  const catalog = await getCatalog(projectContext)
+  return collectEnabledFeatures(catalog)
+}
+
+export async function isPluginFeatureEnabled(featureName, projectContext = null) {
+  const features = await getEnabledPluginFeatures(projectContext)
+  return features.includes(featureName)
+}
+
 export async function getPluginStatus(projectContext = null) {
   const catalog = await getCatalog(projectContext)
   return {
     searchPaths: catalog.roots,
     errors: catalog.errors,
+    pluginsRevision: getPluginsRevision(),
+    enabledFeatures: collectEnabledFeatures(catalog),
     plugins: catalog.plugins.map((plugin) => ({
       name: plugin.name,
       displayName: plugin.displayName,
@@ -149,6 +183,7 @@ export async function getPluginStatus(projectContext = null) {
       enabledByDefault: plugin.enabledByDefault,
       dir: plugin.dir,
       sourceRoot: plugin.sourceRoot,
+      bundled: Boolean(plugin.bundled),
       enabled: plugin.enabled,
       status: plugin.status,
       error: plugin.error,
@@ -161,6 +196,7 @@ export async function getPluginStatus(projectContext = null) {
       })),
       skills: plugin.skills.map((skill) => ({ path: skill.path })),
       commands: plugin.commands.map((command) => ({ path: command.path })),
+      features: plugin.features || [],
       settings: plugin.contributes.settings,
       ui: publicUiEntry(plugin.ui),
       config: plugin.config,
@@ -171,11 +207,42 @@ export async function getPluginStatus(projectContext = null) {
 export async function setPluginEnabled(name, enabled) {
   await writePluginEnabled(name, enabled)
   catalogDirty = true
+  bumpPluginsRevision()
 }
 
 export async function setPluginConfig(name, config) {
   await writePluginConfig(name, config)
   catalogDirty = true
+  bumpPluginsRevision()
+}
+
+// Deletes a non-bundled plugin from disk, disposes its live instance, and clears stale store entries.
+export async function deletePlugin(name, projectContext = null) {
+  let catalog = await getCatalog(projectContext)
+  let plugin = catalog.plugins.find((item) => item.name === name)
+  if (!plugin) {
+    catalog = await refreshPlugins(projectContext, { bumpRevision: false })
+    plugin = catalog.plugins.find((item) => item.name === name)
+  }
+  if (!plugin) {
+    const error = new Error(`Unknown plugin: ${name}`)
+    error.statusCode = 404
+    throw error
+  }
+  if (plugin.bundled) {
+    const error = new Error(`Built-in plugin cannot be deleted: ${name}`)
+    error.statusCode = 409
+    throw error
+  }
+
+  await disposePluginHandler(catalog, name)
+  await removePluginDirectory(plugin)
+  catalogDirty = true
+  const nextCatalog = await refreshPlugins(projectContext, { bumpRevision: true })
+  if (!nextCatalog.plugins.some((item) => item.name === name)) {
+    await removePluginStoreEntries(name)
+  }
+  return { deleted: true, name, dir: plugin.dir }
 }
 
 export async function createPluginToolDefinitions(projectContext = null) {

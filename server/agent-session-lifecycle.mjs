@@ -135,6 +135,7 @@ export async function createAgent(sessionId, config = {}) {
     initialWorkingMemoryEnabled,
     initialWorkingMemoryRevision,
     initialExperiencesRevision,
+    initialPluginsRevision,
   } = await resolveSessionCreationContext({
     sessionId,
     projectId,
@@ -303,6 +304,7 @@ export async function createAgent(sessionId, config = {}) {
     initialWorkingMemoryEnabled,
     initialWorkingMemoryRevision,
     initialExperiencesRevision,
+    initialPluginsRevision,
     systemPrompt,
     initialGoal,
     resolvedGoalEngine,

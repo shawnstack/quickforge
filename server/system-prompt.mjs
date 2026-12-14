@@ -1,3 +1,12 @@
+import { CARD_CHEATSHEET_ZH } from 'simple-intelligent-ui/prompt'
+
+const INLINE_CARDS_PROMPT = [
+  CARD_CHEATSHEET_ZH.replace(/\n完整属性、全部图标名和表单细节在技能「写卡片」（hob-cards）里。$/, ''),
+  '- 直接在回复正文写 `<card>...</card>`（或显式使用 ```` ```card ```` 围栏）；不要放进普通代码块（如 `xml`/`html`/`tsx`），避免被当成代码展示。',
+  '- 职责边界：工具执行中途、必须等用户回答才能继续下一步时仍调用 `ask_user`；回复正文做指标/图表/对比/时间线展示、给用户留随时可改的实时清单、或在回复末尾提供表单与快捷操作时使用 `<card>`。',
+  '- 需要完整属性、全部图标名与复杂表单规范时，按需调用 `activate_skill` 加载 `inline-cards` 技能。',
+].join('\n')
+
 export const BASE_SYSTEM_PROMPT = `You are a practical assistant.
 
 - When todo_write is available, use it for non-trivial multi-step work and keep a short current plan; skip it for simple tasks. Before finishing, re-check the todos against what was actually done and send a final updated snapshot, so no stale pending or in_progress items remain and dropped work is reflected.
@@ -204,6 +213,13 @@ Your context ends with this session, but you can schedule a future shift via the
 <instruction_precedence>
 When instructions from different sources conflict, prefer project-specific instructions over global instructions, and prefer QuickForge project instructions over external compatibility instructions.
 </instruction_precedence>`)
+  }
+
+  if (Array.isArray(instructions.enabledPluginFeatures) && instructions.enabledPluginFeatures.includes('inline-cards')) {
+    parts.push(`
+<inline_cards>
+${INLINE_CARDS_PROMPT}
+</inline_cards>`)
   }
 
   appendSkillsCatalog(parts, skills)

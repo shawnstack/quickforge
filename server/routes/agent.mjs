@@ -54,6 +54,13 @@ export async function handleAgentApi(req, res, url, context = {}) {
     return
   }
 
+  if (subPath === 'inline-cards' || subPath.startsWith('inline-cards/')) {
+    const { handleSessionInlineCardsRoute } = await import('./agent/inline-cards.mjs')
+    if (await handleSessionInlineCardsRoute(req, res, url, context, sessionId, subPath, parts)) {
+      return
+    }
+  }
+
   if (await handleSessionCoreRoute(req, res, url, context, sessionId, subPath, parts)) {
     return
   }

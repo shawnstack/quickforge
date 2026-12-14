@@ -9,6 +9,7 @@ import { loadSelectedGlobalSkills, loadSelectedProjectSkills, mergeSkills } from
 import { isGlobalMemoryEnabled, readGlobalMemoryPrompt } from './global-memory.mjs'
 import { readWorkingMemoryPrompt } from './working-memory.mjs'
 import { readExperiencesPrompt } from './experiences.mjs'
+import * as pluginRegistry from './plugins/registry.mjs'
 
 let defaultWorkspaceRoot = ''
 
@@ -531,6 +532,17 @@ export async function buildInstructionsPayload(projectId) {
   const preferredProject = project?.name || ''
   const experiences = await readExperiencesPrompt({ preferredProject }).catch(() => null)
   const workingMemory = await readWorkingMemoryPrompt({ preferredProject })
+  let enabledPluginFeatures = []
+  try {
+    const getter = pluginRegistry.getEnabledPluginFeatures
+    if (typeof getter === 'function') {
+      enabledPluginFeatures = await getter(
+        projectWorkspaceRoot ? { workspaceRoot: projectWorkspaceRoot } : null,
+      ).catch(() => [])
+    }
+  } catch {
+    enabledPluginFeatures = []
+  }
   const stripRuntimeFields = ({ rootDir: _rootDir, instructions: _instructions, location: _location, ...skill }) => skill
 
   return {
@@ -549,6 +561,7 @@ export async function buildInstructionsPayload(projectId) {
     botIdentity: project?.kind === 'bot',
     experiences,
     workingMemory,
+    enabledPluginFeatures,
     globalSkills: globalSkills.map(stripRuntimeFields),
     projectSkills: projectSkills.map(stripRuntimeFields),
     skills: activeSkills.map(stripRuntimeFields),

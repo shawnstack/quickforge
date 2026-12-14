@@ -15,7 +15,8 @@ import { TurnSummaryHandoffStrip } from './TurnSummaryHandoffStrip'
 import { ModelRetryNotice, ReconnectNotice, UnreachableStrip, useSseConnectionStatus } from './ConnectionNotices'
 import { resolveAssistantWaitingRow } from './AssistantWaitingBubble'
 import { isRenderableMessage } from './content-parts'
-import { CommandActionsEnabledContext, LocalFilePathHandlerContext } from './surface-context'
+import { CommandActionsEnabledContext, InlineCardsSurfaceContext, LocalFilePathHandlerContext } from './surface-context'
+import { useInlineCardsSurfaceState } from '../inline-cards/use-inline-cards-surface'
 import { MessageActionsContext } from './message-actions-context'
 import { buildGoalControlStripView } from '../panel-decoration/goal-control-strip'
 import { isSnapshotRefreshEvent, isStreamingDeltaEvent, readAgentSnapshot, runSendMessage, type AgentSurfaceSnapshot, type SendMessageContext } from './chat-surface-agent'
@@ -210,6 +211,16 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     windowController.setFullMessages(fullMessagesRef.current, true)
     publishWindow()
   }, [publishWindow, windowController])
+
+  const inlineCardsSurface = useInlineCardsSurfaceState({
+    agent,
+    sessionId,
+    readOnly: Boolean(readOnly || leaseObserver || leaseDegraded),
+    isStreaming: Boolean(snapshot?.isStreaming),
+    composerStore,
+    applyEditorText,
+    onReturnToTail: resumeTail,
+  })
 
   const measureViewport = useCallback(() => measureMessageViewport(scrollContainerRef.current), [])
 
@@ -417,6 +428,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   return (
     <CommandActionsEnabledContext.Provider value={commandActionsEnabled}>
       <LocalFilePathHandlerContext.Provider value={onOpenLocalFilePath ?? null}>
+        <InlineCardsSurfaceContext.Provider value={inlineCardsSurface}>
         <MessageActionsContext.Provider value={messageActions}>
           <div className="qf-chat-panel flex h-full min-h-0 flex-col bg-background text-foreground">
           <div className="qf-scroll-container flex-1 overflow-y-auto" ref={scrollContainerRef}>
@@ -522,6 +534,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
           onAccessModeChange={props.onAccessModeChange}
         />
         </MessageActionsContext.Provider>
+        </InlineCardsSurfaceContext.Provider>
       </LocalFilePathHandlerContext.Provider>
     </CommandActionsEnabledContext.Provider>
   )

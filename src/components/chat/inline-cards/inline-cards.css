@@ -1,0 +1,105 @@
+.qf-inline-card-host {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.qf-inline-card-host .hc,
+.hc-card-menu,
+.hc-sheet-mask,
+.qf-inline-card-host .hc-badge,
+.qf-inline-card-host .hc-skeleton-title {
+  --siu-bg: var(--background);
+  --siu-panel: var(--card);
+  --siu-card: var(--card);
+  --siu-field: var(--muted);
+  --siu-sel: var(--accent);
+  --siu-line: color-mix(in oklab, var(--border) 60%, transparent);
+  --siu-text: var(--foreground);
+  --siu-text2: var(--muted-foreground);
+  --siu-text3: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+  --siu-user: var(--primary);
+  --siu-utext: var(--primary-foreground);
+  --siu-accent: var(--primary);
+  --siu-ok: var(--success);
+  --siu-live: var(--info);
+  --siu-warn: var(--warning);
+  --siu-danger: var(--destructive);
+  --siu-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
+
+  --siu-fs-base: var(--quickforge-message-font-size, 14px);
+  --siu-r-card: 12px;
+  --siu-r-xl: 10px;
+  --siu-r-lg: 10px;
+  --siu-r-md: 8px;
+  --siu-r-sm: 6px;
+
+  --siu-t-fast: var(--quickforge-dur-fast, 120ms);
+  --siu-t-mid: var(--quickforge-dur-base, 180ms);
+  --siu-t-slow: var(--quickforge-dur-slow, 280ms);
+}
+
+.qf-inline-card-host .hc {
+  width: 100%;
+  max-width: 100%;
+  box-shadow: none;
+  border-color: color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.qf-inline-card-host .hc-md {
+  min-width: 0;
+}
+
+.qf-inline-card-host .hc-md > .markdown-content {
+  font-size: inherit;
+}
+
+.qf-inline-card-readonly-hint {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  padding: 2px 2px 0;
+}
+
+.qf-inline-card-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.25rem 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.qf-inline-card-status-queued {
+  color: var(--muted-foreground);
+}
+
+.qf-inline-card-status-failed {
+  color: var(--destructive);
+}
+
+.qf-inline-card-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background-color var(--quickforge-dur-fast, 120ms) ease;
+}
+
+.qf-inline-card-retry-btn:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.qf-inline-card-retry-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

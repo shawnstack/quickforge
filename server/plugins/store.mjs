@@ -62,6 +62,19 @@ export async function writePluginConfig(name, config) {
   })
 }
 
+export async function removePluginStoreEntries(name) {
+  await atomicUpdate('plugins', (store) => {
+    const next = migratePluginStore(store).store
+    delete next.enabled[name]
+    delete next.config[name]
+    if (isPlainObject(next.kv)) {
+      delete next.kv[name]
+      if (Object.keys(next.kv).length === 0) delete next.kv
+    }
+    return next
+  })
+}
+
 export async function readPluginKvMap() {
   const store = await readPluginStore()
   return isPlainObject(store.kv) ? store.kv : {}

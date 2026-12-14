@@ -1,9 +1,9 @@
 ---
 name: inline-cards
-description: 完整参考如何在 QuickForge 对话正文里编写 <card> 内联展示卡片（指标、占比、趋势、条形、时间线、进度、分栏、折叠）与交互表单/实时清单卡片，含全部属性与图标表。
+description: 完整参考如何在 QuickForge 对话正文里编写 <card> 内联展示卡片（指标、占比、趋势、条形、区间条、时间线、进度、标签页、轮播、拼贴、翻卡、分步阅读）、本地公式计算（{formula}/<calc>/<when>/计算曲线）与交互表单/滑块/评分/清单/分页卡片，含全部属性与图标表。
 metadata:
   displayName: Inline Cards
-  version: 1.0.0
+  version: 1.1.0
   tags:
     - inline-cards
     - ui
@@ -23,7 +23,7 @@ metadata:
 - `title` 是标题；不写时卡片内第一行 `# 标题` 当标题，它后面一行普通文字当副标题。
 - `badge` 是标题旁的短状态词，`tone` 是它的语气：`success`、`info`、`warning`、`danger`、`neutral`。
 - 卡片内照常写普通 Markdown：段落、列表、加粗、链接、行内代码、代码块、GFM 表格、单独一行的 `---`、单独一行的 `![说明](https://...)` 图片。
-- 写法上的小错不吃亏：不认识的属性会忽略，漏了 `</card>` 会补到回复结尾，解析不了的部分当普通文字显示；单张卡片超过 200 个组件或 100 KB 等校验不通过时会按只读显示。QuickForge 会把写错的地方告诉你，下次改对就行。
+- 写法上的小错不吃亏：不认识的属性会忽略，漏了 `</card>` 会补到回复结尾，解析不了的部分当普通文字显示；单张卡片超过 200 个组件或 100 KB 等校验不通过时会按只读显示。
 
 ## 展示组件
 
@@ -92,13 +92,13 @@ metadata:
 |---|---|---|
 | `title` | 是 | 条目主标题；也可写在标签正文里 |
 | `sub` | 否 | 标题下一行小字 |
-| `icon` | 否 | 左侧线性图标，用卡片内置图标集里的名字（见下） |
+| `icon` | 否 | 左侧线性图标，用下列名字（见下） |
 | `thumb` | 否 | 左侧缩略图，`https://` 地址；和 `icon` 二选一 |
 | `badge` + `tone` | 否 | 右侧徽标 |
 | `value` | 否 | 右侧数字或短值 |
 | 子 `<button>` | 否 | 右侧一个按钮 |
 
-**右侧只能放一样：`badge`、`value`、子 `<button>` 三选一。** 两样都写时只显示第一样。
+**右侧只能放一样：`badge`、`value`、子 `<button>`、`rating` 四选一。** 两样都写时只显示第一样。
 
 可用 `icon`：速查里的 8 个最常用：`check`、`alert`、`clock`、`user`、`doc`、`file`、`star`、`info`；其余：`folder`、`table`、`code`、`globe`、`mail`、`cal`、`bell`、`lock`、`key`、`server`、`chart`、`tasks`、`image`、`dl`、`retry`、`book`、`term`、`bulb`、`layers`、`archive`、`storage`、`backup`。不在表里的名字会被忽略。
 
@@ -252,7 +252,7 @@ metadata:
 </callout>
 ```
 
-`tone`：`info`（默认）、`warning`（提醒）、`danger`（风险）；`title` 可选。正文里可以写 Markdown。
+`tone`：`info`（默认）、`success`（成功）、`warning`（提醒）、`danger`（风险）；`title` 可选。正文里可以写 Markdown。
 
 ### 表格、分割线、图片
 
@@ -294,12 +294,12 @@ metadata:
 
 交互卡片分三种，按有没有回话按钮来分（`url` 链接按钮不算）：
 
-- **问题卡（带按钮）**：用户在卡片里改字段时，值会随时保存到服务端（刷新、换设备都在），但不会叫醒你；按下任何一个按钮（`url` 链接按钮除外）才算回话——整张卡片此刻所有字段的值会作为一条消息回到对话，卡片随之定格（标题旁标「已提交」，不能再改）。要用户答一个问题、确认方案或拿主意，就放按钮。
-- **活卡片（有字段、没按钮）**：永远不定格，用户可以随时勾选或修改，不会叫醒你；你下一次在这个对话里开口时，会收到一句事实说明上次以后用户改了哪些字段、现在是什么值。适合给用户一份自己边做边勾的清单或随时调整的记录。
-- **快捷提问（只有一道单选、没有别的字段、也没有按钮）**：选项会直接画成按钮，用户点一个就是回答并定格，适合只要在两三个选项里点一下的场景。
+- **问题卡**：改字段只更新值。回话按钮提交整卡当前值，链接只导航。保存和定格由接入方决定。
+- **活卡片**：放字段但不放回话按钮，供用户自己调整。
+- **快捷提问**：只有一道单选，且无其他字段或回话按钮时，用户点选即答。
 
 ```xml
-<!-- 活卡片示例：不放按钮，用户随时勾选，下次对话时你会看到最新状态 -->
+<!-- 活卡片示例 -->
 <card title="阳台多肉换盆准备">
 <toggle name="soil" label="颗粒土与泥炭按 7:3 拌好" />
 <toggle name="pot" label="陶盆底孔垫好防漏网" />
@@ -351,7 +351,7 @@ metadata:
 
 ### 按钮 `<button>`
 
-连着写几个自动排在卡片底部。按下按钮是用户回话的方式：会带上按下那一刻整张卡片所有字段的值回到对话，并把这张卡片定格。
+相邻的按钮自动成组。提交时带上整张卡片的当前字段值。
 
 ```xml
 <button primary submit>确认报名</button>
@@ -364,17 +364,139 @@ metadata:
 | 属性 | 说明 |
 |---|---|
 | `primary` / `danger` / `ghost` | 层级：主按钮 / 危险 / 文字按钮；都不写是次要按钮 |
-| `submit` | 提交前校验卡片里的必填、范围和日期时间字段（按任意非 `url` 按钮都会带上整张卡的值并定格） |
-| `url` | 打开一个 `http(s)://` 链接，不交回也不定格 |
+| `submit` | 提交前校验必填、范围和日期时间字段 |
+| `url` | 打开链接，推荐完整 HTTPS 地址 |
 | `action` | 点了以后随回执一起传回的动作名（条目里的按钮还会带上条目标题，同名按钮也能分清） |
 
 一张卡片最多一个 `primary`；按钮文字写成明确的动作（「锁定这家」「确认报名」），不写「确定」「好的」。
 
+## 切换、查看和回答
+
+把新增容器放在卡片根级。新结构最深 4 层，整卡最多 200 个节点、100 KiB。tab、slide、flash、区间 part 和内嵌按钮也计数。字段与动作不完整时卡片会转为只读。布尔属性可裸写，用 true/1 开启，false/0 关闭。
+
+### 只读视图和自测
+
+```xml
+<card title="进度记录">
+<tabs label="范围">
+  <tab label="全部"><item title="已完成" value="6"/><item title="待办" value="2"/></tab>
+  <tab label="待办"><item title="核对原文"/><item title="确认时间"/></tab>
+</tabs>
+</card>
+<card title="复习">
+<flashcards title="词义">
+  <flash front="current" back="当前的" hint="与时间有关"/>
+  <flash front="previous" back="先前的"/>
+</flashcards>
+</card>
+```
+
+- tabs 写 2–6 个 label 各异的 tab，各写 1–24 个静态块。直接写出各面板的 Markdown、表格、指标、图表或无动作的条目和提示框。字段、按钮放在面板外，面板内不放折叠、布局或其他切换容器。
+- flashcards 放 2–30 个 flash。front 和 back 各限 500 字。hint 可选，最多 160 字。切换、翻面、标记和重来都在本地，不交回答案。
+
+### 勾选、数值和分页
+
+```xml
+<card title="准备工作">
+<checklist title="已完成">
+  <toggle name="read" label="读原文" checked/>
+  <toggle name="verify" label="核对数字" hint="对照原表"/>
+</checklist>
+<toggle name="notify" label="提醒我"/>
+</card>
+<card title="调整" paged>
+<choice name="kind" label="类别" options="A|B" allow-custom required/>
+<slider name="amount" label="用量" min="0" max="10" step="0.5" unit="g" default="2"/>
+<rating name="result" label="评分" required/>
+<button primary submit action="save" hint="提交后生成建议">保存偏好</button>
+</card>
+```
+
+| 写法 | 取值和行为 |
+|---|---|
+| checklist | 2–30 个直接 toggle，需 name 和 label。恢复初始勾选只恢复本组的 checked，reset="false" 隐藏恢复按钮。普通开关不联动，单项退为开关。也可放进普通表单。 |
+| slider | 默认 min=0、max=100、step=1。max 和 default 要落在以 min 为起点的 1–10000 格刻度上。缺省取 min。unit 仅供显示。十进制绝对值最多 10⁹，最多 6 位小数，错位不会取整。 |
+| rating | 1–5 整星。default 可省略，未评或清除后为空串，required 时提交前要评分。两种数值输入都交回数字，可直接放在卡片、普通表单或折叠项内。 |
+| card paged | 2–20 道直接题，末尾一个显式 submit 回话按钮。支持上面的字段和 input、date、time、datetime、toggle。每题有题干。翻页保值，末页一次提交。普通长表单保持原布局。 |
+
+分页也可用末尾唯一的 `<form name="survey" paged>`，前面可写只读说明。两种分页写法选一种。新字段 name 为 1–64 字，全卡唯一，避开表单名、首尾空白、控制字符、__proto__、prototype、constructor 和 __custom 后缀。toggle、button、slider、rating 可加简短 hint。用户按回话按钮会交回整卡并定格，链接只导航。
+
+### 比较、状态和范围
+
+```xml
+<card title="检查">
+<stats layout="grid">
+  <stat label="通过" value="12" icon="check" badge="完成" badge-tone="success"/>
+  <stat label="耗时" value="3" unit="s" icon="clock"/>
+</stats>
+<item title="变化" value="−4%" value-sub="少 1 秒" value-tone="good"/>
+<item title="体验" rating="4.8"/>
+<bars mode="range" unit="ms">
+  <part label="上午" min="3" max="9" sub="120 次"/>
+  <part label="下午" min="4" max="7"/>
+</bars>
+<details controls subtitle="3 条"><summary>日志</summary>全部完成。</details>
+<details><summary>下一步</summary>复核。</details>
+<callout tone="success" title="完成" badge="通过" badge-tone="success">已恢复。
+<button action="inspect">查看详情</button>
+</callout>
+</card>
+```
+
+- stats 只包 2–6 个 stat，layout 仅 grid，可省。也可放在 tab。裸 stat 仍横排。icon 用上面的图标名。badge-tone 与标题徽标同义。value-sub 和 value-tone 依赖 value，颜色取 good、bad 或 neutral。条目右侧冲突按 badge、value、button、rating 顺序保留一项。
+- callout 可在正文末尾放一个直接按钮。连续 details 自动成组，首项 controls 提供全部展开和收起，open 默认关闭。
+- 区间 bars 用 2–30 个 part。端点精度同 slider，min ≤ max。等值画点，错误区间退文字，省去 sort 和 value。图表自动显示探测值。
+
+### 图片
+
+```xml
+<card title="款式">
+<carousel title="比较">
+  <slide title="轻便" cover="https://example.org/a.jpg" alt="正面" source="图册" subtitle="小号" value="¥80" rating="4.5" badge="新" points="轻|薄">
+    <button action="pick">选这款</button>
+  </slide>
+  <slide title="经典" cover="https://example.org/b.jpg"><button url="https://example.org/b">看详情</button></slide>
+</carousel>
+<collage>
+![正面](https://example.org/front.jpg)
+![背面](https://example.org/back.jpg)
+</collage>
+</card>
+```
+
+carousel 放 2–10 个 slide。title 和 cover 必填，alt 默认标题。source 最多 32 字。points 用竖线分 1–3 条，每条最多 80 字。末尾可放一个按钮。slide 和 item 的静态 rating 是 0–5，最多一位小数。collage 放 2–12 行单独的图片。连续图片自动拼贴，用独立的 --- 隔开可逐张展示。灯箱和滑动只在本地。图片和内嵌链接用完整 HTTPS 地址，省去账户信息。无效链接不可点，链接不要混写 action 或 submit。
+
+## 本地计算与分步阅读
+
+引用同卡具名字段。根级 `<calc>` 定义唯一中间量。用字母或下划线开头，后接字母、数字或下划线，最多 64 字符，避开关键字、函数名和 `__custom` 后缀。表达式用花括号包住，普通正文须引用已声明的名称。空值或计算出错显示 —。接入方可以关闭计算，密码字段会让整卡停止计算。
+
+```xml
+<card title="费用估算">
+<slider name="n" label="数量" default="20" />
+<calc name="cost" value="{n*2}" />
+<stat label="合计" value="{cost}" />
+<when test="{cost >= 30}"><callout>可用折扣 <badge tone="success">符合条件</badge></callout></when>
+<trend x="n" from="0" to="100" points="40"><series label="费用" value="{cost}" /></trend>
+</card>
+```
+
+```xml
+<card title="读图步骤">
+<steps initial="1">
+<step title="坐标">核对两轴单位。</step>
+<step title="变化">比较首尾两点。</step>
+</steps>
+</card>
+```
+
+支持算术、比较（`== != < > <= >=`，不能连写，区间写成 `1 < x && x < 10`）、`and`、`or`、`not`、`条件 ? 是 : 否` 及函数 `min max round floor ceil abs sqrt pow exp ln log10 sum avg if`。`round(x, 位数)` 的位数取 −10 到 10 的整数。单式最多 500 码元，全卡最多 200 个公式槽。曲线横轴用滑块、评分或数字框，端点须合法，1–3 条系列，每条 2–100 个样点。只在本地计算，不接脚本、网络和外部钩子。
+
+`when` 和 `steps` 都放在根级。每组 2–10 步，每步有标题。每步或条件块放 1–24 个纯展示组件，字段、动作、链接、图片、开关和其他容器放在外面。题干、控件、回执标题和地址保持静态。行内徽标也可写成 `<badge text="就绪" />`。
+
 ## 什么时候写卡片
 
 - 先看信息形状：有能单独认出、看状态或接着操作的东西，或几样东西要按同样几个方面比，才做成卡片；一句话能说清的，就是一句话。
-- 选择和信息放在一起给的（先摆出几个方案或几组数据，再让用户选），写在回复的卡片里。卡片里有按钮（含快捷提问）时，写完卡片这一轮就停下，等用户按、结果回来再继续；不放按钮的活卡片不会让这一轮停下。
-- 做事做到一半、必须先问清才能往下做的，用 `ask_user`，那是工具调用，会先把这一轮停住。
+- 让用户看完内容就能操作，把选项和相关信息放在一起。
+
 - 徽标和颜色只表达状态；一张卡保持聚焦。汇报结果里要一眼看清的数字、状态、对比放进卡片，和气泡写在同一条回复里；大段分析和长报告不往卡片里塞，用户要留存或细读的完整材料写成文件或页面，结果照样在回复里讲清。
 - 密码、密钥这类值不放进你写的卡片。
-

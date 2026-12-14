@@ -1,4 +1,8 @@
-import { CUSTOM_OPTION_VALUE } from 'simple-intelligent-ui'
+import {
+  cardElementChildren,
+  CUSTOM_OPTION_VALUE,
+  isCardField,
+} from 'simple-intelligent-ui'
 
 function isPlainObject(value) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -9,11 +13,9 @@ function walkCardElements(elements, visitor) {
   for (const element of elements) {
     if (!element || typeof element !== 'object') continue
     visitor(element)
-    if (Array.isArray(element.elements)) walkCardElements(element.elements, visitor)
-    if (Array.isArray(element.columns)) {
-      for (const column of element.columns) {
-        if (Array.isArray(column?.elements)) walkCardElements(column.elements, visitor)
-      }
+    const children = cardElementChildren(element)
+    if (Array.isArray(children) && children.length > 0) {
+      walkCardElements(children, visitor)
     }
   }
 }
@@ -37,16 +39,9 @@ function collectCardFieldDescriptors(card) {
     const name = typeof element.name === 'string' ? element.name.trim() : ''
     if (!name || seen.has(name)) return
     const isField = (
-      element.tag === 'input'
-      || element.tag === 'select_static'
-      || element.tag === 'multi_select_static'
-      || element.tag === 'date_picker'
-      || element.tag === 'picker_time'
+      isCardField(element)
       || element.tag === 'time_picker'
-      || element.tag === 'picker_datetime'
       || element.tag === 'datetime_picker'
-      || element.tag === 'checker'
-      || element.tag === 'overflow'
     )
     if (!isField) return
     seen.add(name)
@@ -65,6 +60,7 @@ function collectCardFieldDescriptors(card) {
       name,
       label: extractCardText(element.label) || extractCardText(element.text) || name,
       tag: element.tag,
+      unit: extractCardText(element.unit),
       optionLabels,
     })
   })
@@ -86,6 +82,12 @@ function formatFieldDisplayValue(descriptor, rawValue) {
   }
   const text = String(rawValue).trim()
   if (!text || text === CUSTOM_OPTION_VALUE) return ''
+  if (descriptor?.tag === 'rating') {
+    return `${text}/5`
+  }
+  if (descriptor?.tag === 'slider' && descriptor.unit) {
+    return `${text} ${descriptor.unit}`
+  }
   return descriptor?.optionLabels?.get(text) || text
 }
 

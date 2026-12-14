@@ -3,15 +3,16 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 内置可拔插对话卡片插件（`inline-cards`）接入与交互体验升级（2026-12-14）
+## 升级对话卡片插件依赖 `simple-intelligent-ui` 至 `^0.2.1` 并适配 v0.2 组件（2026-12-14）
 
-- **目标**：以 npm 依赖（`simple-intelligent-ui@^0.1.2`）+ 默认开启的可拔插内置插件（`plugins/inline-cards/`）形式为 QuickForge 接入内联对话卡片，补齐 SQLite 持久化、字段草稿保存、CAS 动作提交冻结、SSE 同步、下轮静默改动上下文注入、会话压缩纯文本保真，以及紧凑结构化回执气泡、排队/失败重试、自动滚底与输入框草稿附言合并（同时涵盖工作区并行的非内置插件删除与 `hello-ui` 示例清理）。
+- **目标**：将 `simple-intelligent-ui` 从 `^0.1.2` 升级至最新 `^0.2.1`，同步适配 v0.2 新增展示/交互/本地公式组件、渐进流式预览与技能指南。
 - **改动**：
-  - **插件底座与特性热拔插**：`server/plugins/{manifest.mjs,discovery.mjs,registry.mjs,runtime-state.mjs,store.mjs}`、`server/routes/plugins.mjs`、`server/project-config.mjs`、`server/session-lifecycle/runtime-init.mjs`、`server/agent-session-lifecycle.mjs`、`server/agent-session-updaters.mjs` 新增 `contributes.features`、`pluginsRevision`、`GET /api/plugins/features` 与全局 SSE `plugins_changed` 广播，支持活跃会话按 `pluginsRevision` 自动热刷新系统提示词；新增内置插件 `plugins/inline-cards/`（`enabledByDefault: true` + `skills/inline-cards/SKILL.md`）并在 `server/system-prompt.mjs` 按开关注入精简 `<inline_cards>` 速查（明确与 `ask_user` 职责边界）。
-  - **后端卡片持久化与点击交互闭环**：SQLite v23 迁移新增 `session_inline_cards` 表（外键 `ON DELETE CASCADE`）；新增 `server/inline-cards/{parser.mjs,repository.mjs,service.mjs,submission.mjs}` 与 `server/routes/agent/inline-cards.mjs`，通过懒加载接入 `server/routes/agent.mjs`、`server/agent-run-events.mjs`、`server/agent-context-transform.mjs`、`server/agent-compaction.mjs`、`server/auto-compaction.mjs`、`server/conversation-compaction.mjs`（避免循环依赖与无关测试模块耦合）；支持字段级增量草稿、CAS 版本提交冻结、结构化紧凑回执元数据（`details.inlineCardSubmission`）与精简模型回执文本、并发竞态降级 `followUpAgent` 排队，以及 `POST /api/agents/:id/inline-cards/:cardId/retry-dispatch` 无损重试。
-  - **前端渲染、回执气泡与状态协同**：新增 `src/lib/{plugin-features-client.ts,inline-cards-parser.ts,inline-card-submission.ts}`、`src/stores/inline-cards-store.ts` 与懒加载 `src/components/chat/inline-cards/{InlineCardContent.tsx,use-inline-cards-surface.ts,inline-cards.css}`；接入 `AssistantMessage.tsx`、`ChatSurface.tsx`、`UserMessage.tsx`、`surface-context.ts`、`global-agent-sse-client.ts`、`server-agent/{agent.ts,sse-dispatch.ts}`、`PluginsPage.tsx`、`plugin-api.ts`、`composer-overlays.css` 与 `i18n.ts`；实现普通代码围栏防误劫持、竞态保护与 `keepalive` 卸载补写、紧凑结构化回执气泡、排队/失败状态与重试按钮、自动滚底以及顺手带走纯文本草稿附言。
-  - **文档与测试**：同步更新 `docs/wiki/server/README.md`、`docs/wiki/server/routes/README.md`、`docs/architecture/plugin-ui-extension.zh-CN.md`；新增 `tests/server/inline-cards.test.mjs` 与 `tests/frontend/inline-cards.test.ts`，同步扩展 `sqlite-legacy-upgrade`、`sqlite-storage-foundation`、`plugins.lifecycle`、`plugins-page` 测试。
-- **验证**：全量 `npm run test` 723/723 文件通过（7109 passed | 2 skipped）、全量 `npm run lint` 0 error / 0 warning、`npm run build`（含 `tsc -b` + `vite build` + precompress）通过，并在真实对话中完成快捷单选卡与多字段表单卡端到端手工联调。
+  - `package.json`、`package-lock.json`：升级 `simple-intelligent-ui` 至 `^0.2.1`。
+  - `server/inline-cards/service.mjs`、`server/inline-cards/submission.mjs`：改用 `cardElementChildren`、`isCardField`、`checkNumericFieldValue` 遍历并校验 v0.2 容器及 `slider` / `rating` 字段，支持滑块带单位与评分 `N/5` 回执格式化。
+  - `src/components/chat/inline-cards/InlineCardContent.tsx`、`src/components/chat/inline-cards/inline-cards.css`：流式阶段固定卡片渲染 key 并关闭流式公式求值，补充 `--siu-track` 滑块未填充轨道主题变量。
+  - `plugins/inline-cards/skills/inline-cards/SKILL.md`、`server/system-prompt.mjs`：同步 `0.2.1` 完整中文指南（`CARD_GUIDE_ZH`）并更新提示词引导语。
+  - `tests/server/inline-cards.test.mjs`：新增 `slider`、`rating`、`checklist`、`<calc>` 初始化、校验与回执格式化用例。
+- **验证**：`tests/server/inline-cards.test.mjs` + `tests/frontend/inline-cards.test.ts`（19/19 通过）、修改文件 ESLint 通过、`npx tsc -b` 通过、`npm run build` 通过。
 
 ## Notes
 

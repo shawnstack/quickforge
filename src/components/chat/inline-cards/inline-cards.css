@@ -15,6 +15,7 @@
   --siu-panel: var(--card);
   --siu-card: var(--card);
   --siu-field: var(--muted);
+  --siu-track: color-mix(in oklab, var(--border) 80%, transparent);
   --siu-sel: var(--accent);
   --siu-line: color-mix(in oklab, var(--border) 60%, transparent);
   --siu-text: var(--foreground);

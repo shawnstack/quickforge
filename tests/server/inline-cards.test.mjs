@@ -381,6 +381,62 @@ describe('server inline cards persistence, concurrency, context injection, and c
     expect(retried.record.version).toBe(committed.record.version)
     expect(retried.userMessage.details.inlineCardSubmission.note).toBe('Please keep batch timeout at 60s')
   })
+
+  it('collects initial values, validates numeric bounds/steps, and formats receipts for v0.2 slider, rating, and checklist fields', async () => {
+    const text = [
+      '<card title="Recipe Tuning">',
+      '<slider name="dose" label="用量" min="1" max="10" step="0.5" unit="g" default="2.5" />',
+      '<rating name="score" label="口感评分" required />',
+      '<checklist title="准备工作">',
+      '  <toggle name="preheat" label="预热设备" checked />',
+      '  <toggle name="weigh" label="称量豆子" />',
+      '</checklist>',
+      '<calc name="water" value="{dose * 15}" />',
+      '<stat label="建议水量" value="{water}" unit="ml" />',
+      '<button primary submit action="save">保存配方</button>',
+      '</card>',
+    ].join('\n')
+    const assistantMsg = { role: 'assistant', timestamp: 1700000019999, content: [{ type: 'text', text }] }
+    const session = createFakeSession({ sessionId: 'sess-1', messages: [assistantMsg] })
+
+    const { created } = await syncAssistantMessageInlineCards(session, assistantMsg, 0, {
+      force: true,
+      emit: false,
+      database: db,
+    })
+    expect(created).toHaveLength(1)
+    expect(created[0].values).toEqual({ dose: 2.5, preheat: true })
+
+    const saveAction = created[0].actions.find((item) => item.actionName === 'save')
+    expect(saveAction).toBeTruthy()
+
+    const invalid = await commitSessionInlineCardAction(session, created[0].id, {
+      action_id: saveAction.id,
+      version: 1,
+      button_text: '保存配方',
+      form_value: { dose: 2.3, score: '' },
+    }, { emit: false, database: db })
+    expect(invalid.ok).toBe(false)
+    expect(invalid.feedback?.errors?.dose).toBeTruthy()
+    expect(invalid.feedback?.errors?.score).toBeTruthy()
+
+    const committed = await commitSessionInlineCardAction(session, created[0].id, {
+      action_id: saveAction.id,
+      version: 1,
+      button_text: '保存配方',
+      form_value: { dose: 3.5, score: 4, preheat: true, weigh: false },
+    }, { emit: false, database: db })
+    expect(committed.ok).toBe(true)
+    expect(committed.submission.fields).toEqual([
+      { name: 'dose', label: '用量', value: '3.5 g' },
+      { name: 'score', label: '口感评分', value: '4/5' },
+      { name: 'preheat', label: '预热设备', value: '是' },
+      { name: 'weigh', label: '称量豆子', value: '否' },
+    ])
+    expect(committed.replyText).toContain('- 用量：3.5 g')
+    expect(committed.replyText).toContain('- 口感评分：4/5')
+    expect(committed.replyText).toContain('- 预热设备：是')
+  })
 })
 
 describe('system prompt pluggable inline-cards injection', () => {

@@ -1,6 +1,8 @@
 import {
+  cardElementChildren,
   cardNeedsRecord,
   cardRecordPlainText,
+  checkNumericFieldValue,
   formatCardIssues,
   inlineCardDigest,
   mayHaveInlineCards,
@@ -61,11 +63,9 @@ function walkCardElements(elements, visitor) {
   for (const element of elements) {
     if (!element || typeof element !== 'object') continue
     visitor(element)
-    if (Array.isArray(element.elements)) walkCardElements(element.elements, visitor)
-    if (Array.isArray(element.columns)) {
-      for (const column of element.columns) {
-        if (Array.isArray(column?.elements)) walkCardElements(column.elements, visitor)
-      }
+    const children = cardElementChildren(element)
+    if (Array.isArray(children) && children.length > 0) {
+      walkCardElements(children, visitor)
     }
   }
 }
@@ -92,6 +92,12 @@ function collectInitialFieldValues(card) {
       values[name] = element.initial_datetime
     } else if (element.tag === 'checker' && typeof element.checked === 'boolean') {
       values[name] = element.checked
+    } else if (element.tag === 'slider') {
+      values[name] = typeof element.default_value === 'number'
+        ? element.default_value
+        : (typeof element.min === 'number' ? element.min : 0)
+    } else if (element.tag === 'rating' && typeof element.default_value === 'number') {
+      values[name] = element.default_value
     }
   })
   return values
@@ -104,6 +110,25 @@ function isEmptyFieldValue(value) {
   return false
 }
 
+function formatNumericFieldValidationError(element, code) {
+  if (code === 'required') return '此项为必填'
+  if (code === 'number') return '请输入有效数字'
+  if (code === 'step') {
+    if (element.tag === 'rating') return '请选择 1–5 之间的整数评分'
+    return '数值未落在有效刻度上'
+  }
+  if (code === 'range') {
+    if (element.tag === 'rating') return '评分须在 1 到 5 之间'
+    const min = typeof element.min === 'number' ? element.min : (element.tag === 'slider' ? 0 : undefined)
+    const max = typeof element.max === 'number' ? element.max : (element.tag === 'slider' ? 100 : undefined)
+    if (min !== undefined && max !== undefined) return `须在 ${min} 到 ${max} 之间`
+    if (min !== undefined) return `不能小于 ${min}`
+    if (max !== undefined) return `不能大于 ${max}`
+    return '数值超出允许范围'
+  }
+  return ''
+}
+
 /** Validates required fields and numeric input bounds when a submit button is pressed. */
 export function validateCardSubmissionValues(card, values) {
   const errors = {}
@@ -112,6 +137,16 @@ export function validateCardSubmissionValues(card, values) {
     const name = typeof element.name === 'string' ? element.name.trim() : ''
     if (!name) return
     const value = data[name]
+    if (element.tag === 'slider' || element.tag === 'rating') {
+      const normalized = isEmptyFieldValue(value)
+        ? ''
+        : (typeof value === 'number' ? value : Number(value))
+      const code = checkNumericFieldValue(element, normalized, { strict: true })
+      if (code) {
+        errors[name] = formatNumericFieldValidationError(element, code)
+      }
+      return
+    }
     if (element.required === true && isEmptyFieldValue(value)) {
       errors[name] = '此项为必填'
       return

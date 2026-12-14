@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   createMascotInteractController,
   type MascotAmbient,
@@ -21,6 +21,14 @@ export function useMascotInteractions(enabled: boolean, ambientEnabled = false):
   const [interact, setInteract] = useState<MascotInteract | null>(null)
   const [ambient, setAmbient] = useState<MascotAmbient>(null)
   const [controller] = useState(() => createMascotInteractController(setInteract, { setAmbient }))
+  const handlers = useMemo<MascotInteractHandlers>(
+    () => ({
+      onPointerEnter: controller.onPointerEnter,
+      onPointerLeave: controller.onPointerLeave,
+      onPointerDown: controller.onPointerDown,
+    }),
+    [controller],
+  )
 
   useEffect(() => {
     controller.setEnabled(enabled)
@@ -32,5 +40,5 @@ export function useMascotInteractions(enabled: boolean, ambientEnabled = false):
 
   useEffect(() => () => controller.dispose(), [controller])
 
-  return { interact, ambient, handlers: controller }
+  return { interact, ambient, handlers }
 }

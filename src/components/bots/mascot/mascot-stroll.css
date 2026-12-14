@@ -7,6 +7,10 @@
   animation: qf-mascot-stroll 9s ease-in-out 1;
 }
 
+.qf-mascot-stroll[data-strolling='true'][data-interacting='true'] {
+  animation-play-state: paused;
+}
+
 .qf-mascot-stroll[data-strolling='false'] {
   transform: translateX(0);
 }

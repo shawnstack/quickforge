@@ -1,4 +1,23 @@
 import { t } from '@/lib/i18n'
+import type {
+  MascotCatAccessoryId,
+  MascotDeskbotAccessoryId,
+  MascotShapeId,
+  MascotTopperId,
+} from './mascot/mascot-geometry'
+
+export {
+  MASCOT_CAT_ACCESSORIES,
+  MASCOT_DESKBOT_ACCESSORIES,
+  MASCOT_SHAPES,
+  MASCOT_TOPPERS,
+} from './mascot/mascot-geometry'
+export type {
+  MascotCatAccessoryId,
+  MascotDeskbotAccessoryId,
+  MascotShapeId,
+  MascotTopperId,
+} from './mascot/mascot-geometry'
 
 export type BotHeartbeat = {
   enabled: boolean
@@ -12,6 +31,10 @@ export type BotHeartbeat = {
 }
 
 export type BotMascot = {
+  shape: MascotShapeId
+  topper: MascotTopperId
+  catAccessory?: MascotCatAccessoryId
+  deskbotAccessory?: MascotDeskbotAccessoryId
   body: string
   eye: string
   animated: boolean
@@ -55,10 +78,10 @@ export async function fetchBots(): Promise<BotSummary[]> {
   return payload.bots ?? []
 }
 
-export async function createBot(name: string): Promise<BotSummary> {
+export async function createBot(name: string, mascot?: Partial<BotMascot>): Promise<BotSummary> {
   const payload = await requestJson<{ bot: BotSummary }>('/api/bots', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(mascot ? { name, mascot } : { name }),
   })
   return payload.bot
 }

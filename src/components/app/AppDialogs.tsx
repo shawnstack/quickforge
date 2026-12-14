@@ -29,6 +29,7 @@ type SkillsDialogGroupProps = {
 }
 
 type BotDialogsProps = {
+  existingBots?: ComponentProps<typeof NewBotDialog>['existingBots']
   newBotOpen: boolean
   newBotPending?: boolean
   newBotError?: string | null
@@ -97,10 +98,11 @@ export function AppOverlays({
       <NewBotDialog
         key={bot.newBotOpen ? 'new-bot-open' : 'new-bot-closed'}
         open={bot.newBotOpen}
+        existingBots={bot.existingBots}
         pending={bot.newBotPending}
         error={bot.newBotError}
         onCancel={bot.onCancelNewBot}
-        onCreate={(name) => { void bot.onCreateBot(name) }}
+        onCreate={(name, mascot) => { void bot.onCreateBot(name, mascot) }}
       />
       <BotSettingsDialog
         key={bot.settings?.id ?? 'no-bot'}

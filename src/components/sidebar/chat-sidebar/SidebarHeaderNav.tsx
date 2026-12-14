@@ -125,7 +125,7 @@ export function SidebarHeaderNav({
             {/* 模式切换的「Bot」：用吉祥物本尊（默认墨黑 look；球体只占 viewBox 约 59%，
                 18px 的视觉大小才追平旁边 14px 线框图标，不再与「智能体」入口的
                 Bot 机器人图标撞形）。「对话」仍是 lucide MessageSquare。 */}
-            <BotMascot size={18} className="shrink-0" />
+            <BotMascot size={18} look={{ animated: false }} className="shrink-0" />
             <span className="truncate">{t('botModeLabel')}</span>
           </button>
         </div>

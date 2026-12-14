@@ -141,12 +141,10 @@ components/
 │       ├── BackgroundCommandNotice.tsx # 后台命令回调行：`run_in_background` 的命令退出时服务端写一条 role=user + details.quickforgeBackgroundCommand 的 `<task-notification>` 消息（本来就是轮次边界），此前被渲染层整行滤掉、对话里完全看不到；现在渲染成一行弱化摘要（状态 + 命令 + 退出码 + 耗时）+ 可展开的服务端原文。**外层必须带 `.qf-user-message`**（同心跳行/压缩行）：过程折叠按消息行切轮，漏掉这个 class，回调之后的 assistant 输出会被并进上一轮、折进上一轮的过程组；动作则由装饰层按 `data-quickforge-background-command` 提前返回，不挂编辑/回滚/重试
 │       ├── background-command-notice.ts # 该行的数据投影纯函数：标记读取、状态归一（completed/failed/timed_out/aborted；通知缺 status 时按 toolResult 的 timedOut/aborted/code 回退）、命令/退出码/耗时取同 toolCallId 的终态 toolResult、原文提取
 │       └── index.ts                # surface 桶导出
-├── bots/                            # bot 前端外壳（侧栏列表 / 新建与设置对话框 / 数据层 / 小头像），概览见下文「机器人」小节
+├── bots/                            # bot 前端外壳（侧栏列表 / 新建与设置对话框 / 数据层 / 吉祥物），概览见下文「机器人」小节
 │   ├── bots-data.ts                 # bot 类型与 `/api/bots*` 请求、心跳间隔拆分、状态投影（「X 分钟前」优先 lastActivityAt）
 │   ├── BotSidebarList.tsx           # 侧栏 bot 列表：复用会话行样式 + dnd-kit 拖拽排序
 │   ├── BotDialogs.tsx               # 新建 bot / bot 设置两个对话框（心跳、吉祥物外观、记忆编辑）
-│   ├── BotAvatar.tsx                # 线描小头像，popKey 变化时重播一次动效
-│   ├── bot-avatar.css               # 小头像样式与 pop 动画
 │   └── mascot/                      # 吉祥物子系统（几何 / 状态 / 交互 / 自主动作 / 漫步 + 两份 CSS）
 ├── dreaming/                        # Dreaming（内存策展）设置页与数据层，概览见下文「Dreaming」小节
 │   ├── DreamingSettingsTab.tsx      # 「设置 → Dreaming」整页：概览 / 排期与模型 / 运行历史 / 经验库
@@ -603,23 +601,25 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 
 ### 机器人（`bots/`）
 
-bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自己的目录 + `MEMORY.md` + 可开关的心跳。本目录是它的前端外壳——侧栏列表、新建与设置对话框、接口与状态投影、小头像，以及 `mascot/` 吉祥物子系统。数据全部来自 `/api/bots*` 端点；侧栏那句「X 分钟前」的取值口径是 `lastActivityAt`（会话最后活动时间，用户直聊与心跳真醒都会更新），缺失时回退 `heartbeat.lastWakeAt`（只在整跳心跳跑完时才写）。
+bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自己的目录 + `MEMORY.md` + 可开关的心跳。本目录是它的前端外壳——侧栏列表、新建与设置对话框、接口与状态投影，以及 `mascot/` 吉祥物子系统。数据全部来自 `/api/bots*` 端点；侧栏那句「X 分钟前」的取值口径是 `lastActivityAt`（会话最后活动时间，用户直聊与心跳真醒都会更新），缺失时回退 `heartbeat.lastWakeAt`（只在整跳心跳跑完时才写）。
 
-- `bots/bots-data.ts` (242 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
-- `bots/BotSidebarList.tsx` (260 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物 + 状态点
-- `bots/BotDialogs.tsx` (659 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（身体色 / 眼睛色 / 是否动 / `showOnComposer`）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）
-- `bots/BotAvatar.tsx` (51 行) # 黑白线描小头像：只做线描 + 实心圆点、不填色块；「点一下会动」由调用方把 `popKey` 加一让 svg 重挂来重播一次，不常驻不循环
-- `bots/bot-avatar.css` (67 行) # 小头像样式与 pop 动画
-- `bots/mascot/BotMascot.tsx` (289 行) # 吉祥物主体：几何 + 质感层（哑光陶瓷光影与呼吸，全页唯一一份渐变 defs 复用）+ 状态 / 交互 hook 装配；`BotMascotLook` 与服务端 `bot.mascot` 对齐
-- `bots/mascot/mascot-geometry.ts` (73 行) # 几何与调色板常量：viewBox、身体 / 眼睛路径、弧线、各状态时长、`MASCOT_PALETTES` 与默认外观
-- `bots/mascot/mascot-state.ts` (35 行) # 纯状态判定：`resolveMascotState(signals)` 由忙碌 / 休眠 / 交互信号决定当前状态
-- `bots/mascot/mascot-interactions.ts` (225 行) # 交互状态机（纯函数 + controller）：悬停、连点变晕、被戳惊讶、随机观望及各窗口时长常量（`MASCOT_POKE_MS` / `MASCOT_DIZZY_*` / `MASCOT_SURPRISE_*` / `MASCOT_LOOK_*`）
+- `bots/bots-data.ts` (246 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
+- `bots/BotSidebarList.tsx` (253 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物（`quietIdle` 待机静止）+ 状态文本
+- `bots/BotDialogs.tsx` (524 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（顶栏 44px 预览 + 68px 可试玩小橱窗与 7 状态试播 / 4 形态实时预览卡片 / 软团子顶饰 + 小猫样式 + 小机宠款式胶囊 / 预设色板中英文名 / 身体色 / 眼睛色或小机宠屏幕光色 / 是否动 / `showOnComposer`，含防抖卸载补写）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）
+- `bots/NewBotDialog.tsx` (148 行) # 新建 bot 对话框：名称输入、44px 实时预览 +「随机一套」按钮、自动错开已有 bot 外观的 4 形态选择器，创建时传入完整 `mascot`
+- `bots/mascot/BotMascot.tsx` (287 行) # 吉祥物主体：按 `shape` 分发渲染 4 套形态（`mochi` 软团子 / `deskbot` 桌面小机宠 / `cat` 极简小猫团 / `classic` 经典圆球）与专属饰件、`useId()` 隔离每实例 `<defs>` ID、自适应微描边、按亮度设置 `data-body-tone` 与 `deriveMascotColors` 辅色变量、`quietIdle` 列表待机静止、空闲视线轻追鼠标、`waiting`/`alert` 态 `onActionClick` 快捷入口、贴脸汗滴与独立空气浮标双层挂载；`BotMascotLook` 与服务端 `bot.mascot` 对齐
+- `bots/mascot/mascot-shapes.tsx` (481 行) # `mochi`（含 `ahoge`/`sprout`/`orb` 顶饰）/ `deskbot`（单天线 / 双天线 / 复古方屏 + 深色玻璃面屏 + 屏内表情与等待确认提示）/ `cat`（经典立耳 / 小铃铛 / 垂耳 + 内耳 + 尾巴）三套新形态的 SVG defs、独立视线追踪层与几何渲染层
+- `bots/mascot/mascot-symbols.tsx` (218 行) # 8 个「轻语微气泡」状态符号与形态安全锚点：`getMascotSymbolAnchor` 按 4 形态避让耳/天线/顶饰并贴合脸颊，`renderMascotBodySymbols` 渲染随身体倾斜的淡天蓝汗滴，`renderMascotAirSymbols` 在 `.qf-mascot__body` 外层渲染思考微气泡、等待暖琥珀问号、补齐圆点的红橙双感叹号、暖桃粉双浮心、雾蓝紫 `zZ`、暖金被戳星芒与抬高转晕光环四芒星
+- `bots/mascot/mascot-geometry.ts` (448 行) # 几何、形态与调色板常量：viewBox、4 形态路径与白名单元数据（`MASCOT_SHAPES`/`MASCOT_TOPPERS`/`MASCOT_CAT_ACCESSORIES`/`MASCOT_DESKBOT_ACCESSORIES` 及选项数组）、14 状态时长（含 `waiting`）、`MASCOT_PALETTES`、默认外观、`deriveMascotColors` 辅色推导，以及 `pickDistinctInitialMascot` / `pickRandomMascotPreset` 组合助手
+- `bots/mascot/mascot-state.ts` (129 行) # 纯状态判定、提示文案、亮度分类与点击定位：`resolveMascotState(signals)` 拆分出错（`alert`）与等待确认（`waiting`），`resolveMascotTitle` 全量走 `i18n` 词典生成 14 状态中英文 `title`，`resolveMascotBodyTone` 判定深浅球身亮度，`locateChatMascotTarget` 负责点击待处理/出错大宠物时平滑定位到对应卡片或错误提示
+- `bots/mascot/mascot-interactions.ts` (201 行) # 交互状态机（纯函数 + controller）：悬停、连点变晕、被戳惊讶、随机观望（15~25s）及各窗口时长常量；支持 `idle` / `sleepy` / `walk` 互动
 - `bots/mascot/use-mascot-state.ts` (27 行) # 状态 hook：在 `resolveMascotState` 之上叠一层「刚跑完先开心一会儿（默认 1.8s）再回真实状态」，定时器只在回调里 setState
-- `bots/mascot/use-mascot-interactions.ts` (38 行) # 交互 hook：把 `createMascotInteractController` 接到 DOM 事件，卸载时清理
+- `bots/mascot/use-mascot-interactions.ts` (44 行) # 交互 hook：把 `createMascotInteractController` 接到 DOM 事件（仅透出指针事件处理器），卸载时清理
+- `bots/mascot/use-mascot-gaze-follow.ts` (105 行) # 眼神轻追鼠标 hook 与纯函数 `computeMascotGazeOffset`：仅在空闲交互态启用，通过 rAF 节流写入 `--qf-mascot-look-x/y` 驱动独立包裹层，尊重 `prefers-reduced-motion`
 - `bots/mascot/use-mascot-actions.ts` (155 行) # 自主小动作：随机伸懒腰 / 打哈欠 / 偷看，含夸赞词表 `MASCOT_PRAISE_WORDS` 与 `containsPraise`，以及各动作间隔与阈值常量
-- `bots/mascot/use-mascot-stroll.ts` (70 行) # 空闲时偶尔溜达：每次 9s、间隔 20s、挂载后 2.5s 先走一轮；`prefers-reduced-motion` 或 `enabled=false`（有状态了 / 退出 bot 模式）立刻站定
-- `bots/mascot/mascot-anim.css` (535 行) # 吉祥物动画表（生成物）：各状态关键帧与呼吸
-- `bots/mascot/mascot-stroll.css` (39 行) # 溜达的横向位移与轨道样式，周期与 `MASCOT_STROLL_DURATION_MS` 对齐（末帧回原位）
+- `bots/mascot/use-mascot-stroll.ts` (54 行) # 空闲时偶尔溜达：每次 9s、间隔 45s、挂载后 12s 先走一轮；`prefers-reduced-motion` 或 `enabled=false`（有状态了 / 退出 bot 模式）立刻站定
+- `bots/mascot/mascot-anim.css` (1108 行) # 吉祥物动画表：球底锚点 `(256, 408)`、14 状态（含 `waiting`）与 5 交互关键帧、4 形态与专属饰件次级跟随动作（贴地影静态保留/呆毛/单双天线/猫耳/铃铛/尾巴/眼睑/机宠屏显）、视线追踪层、8 个轻语微气泡符号空气浮力动画与深浅主题语义变量、`deskbot` 符号去重与对比度兜底
+- `bots/mascot/mascot-stroll.css` (33 行) # 溜达的横向位移与轨道样式，周期与 `MASCOT_STROLL_DURATION_MS` 对齐（末帧回原位，互动期间暂停位移）
 
 ### Dreaming（`dreaming/`）
 

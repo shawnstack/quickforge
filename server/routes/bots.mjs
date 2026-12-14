@@ -12,6 +12,7 @@ import {
   nextHeartbeatAt,
   normalizeBotName,
   normalizeBotRecord,
+  normalizeMascot,
   patchBotRecord,
   readBotMemory,
   removeBotRecord,
@@ -44,7 +45,7 @@ function publicBot(bot) {
     accessMode: bot.accessMode,
     sortOrder: bot.sortOrder ?? null,
     heartbeat: bot.heartbeat,
-    mascot: bot.mascot ?? DEFAULT_MASCOT,
+    mascot: normalizeMascot(bot.mascot ?? DEFAULT_MASCOT),
     createdAt: bot.createdAt,
     updatedAt: bot.updatedAt,
   }

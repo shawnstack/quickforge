@@ -1,56 +1,74 @@
-import type { CSSProperties } from 'react'
+import { useId, useMemo, useRef, type CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
 import {
   MASCOT_ARC,
   MASCOT_BODY_SHAPE,
+  MASCOT_DEFAULT,
   MASCOT_EYE_SHAPE,
   MASCOT_QUALITY,
   MASCOT_VIEW_BOX,
+  deriveMascotColors,
+  isMascotCatAccessory,
+  isMascotDeskbotAccessory,
+  isMascotShape,
+  isMascotTopper,
+  type MascotCatAccessoryId,
+  type MascotDeskbotAccessoryId,
+  type MascotShapeId,
   type MascotStateId,
+  type MascotTopperId,
 } from './mascot-geometry'
-import { MASCOT_INTERACTIVE_STATES, MASCOT_LOOK_STATES } from './mascot-interactions'
+import {
+  MASCOT_INTERACTIVE_STATES,
+  MASCOT_LOOK_STATES,
+  type MascotInteractHandlers,
+} from './mascot-interactions'
+import { renderMascotExtraDefs, renderMascotExtraShape } from './mascot-shapes'
+import { renderMascotAirSymbols, renderMascotBodySymbols } from './mascot-symbols'
+import { resolveMascotBodyTone } from './mascot-state'
+import { useMascotGazeFollow } from './use-mascot-gaze-follow'
 import { useMascotInteractions } from './use-mascot-interactions'
 import './mascot-anim.css'
 import './mascot-stroll.css'
 
 export type BotMascotLook = {
+  shape?: MascotShapeId
+  topper?: MascotTopperId
+  catAccessory?: MascotCatAccessoryId
+  deskbotAccessory?: MascotDeskbotAccessoryId
   body: string
   eye: string
   animated: boolean
+  showOnComposer?: boolean
 }
 
-const DEFAULT_LOOK: BotMascotLook = { body: '#0B0B0C', eye: '#FFFFFF', animated: true }
+const DEFAULT_LOOK: Required<
+  Pick<BotMascotLook, 'shape' | 'topper' | 'catAccessory' | 'deskbotAccessory' | 'body' | 'eye' | 'animated'>
+> = {
+  shape: MASCOT_DEFAULT.shape,
+  topper: MASCOT_DEFAULT.topper,
+  catAccessory: MASCOT_DEFAULT.catAccessory,
+  deskbotAccessory: MASCOT_DEFAULT.deskbotAccessory,
+  body: MASCOT_DEFAULT.body,
+  eye: MASCOT_DEFAULT.eye,
+  animated: MASCOT_DEFAULT.animated,
+}
 
+const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 const Q = MASCOT_QUALITY
 
-const QUALITY_DEFS = (
-  <defs>
-    <radialGradient id="qf-mascot-sheen" gradientUnits="userSpaceOnUse" cx={Q.sheen.cx} cy={Q.sheen.cy} r={Q.sheen.r}>
-      <stop offset="0" stopColor="#fff" stopOpacity={0.3} />
-      <stop offset="1" stopColor="#fff" stopOpacity={0} />
-    </radialGradient>
-    <radialGradient id="qf-mascot-shade" gradientUnits="userSpaceOnUse" cx={256} cy={Q.shade.cy} r={Q.shade.r}>
-      <stop offset="0.55" stopColor="#000" stopOpacity={0} />
-      <stop offset="1" stopColor="#000" stopOpacity={0.17} />
-    </radialGradient>
-    <radialGradient id="qf-mascot-rim" gradientUnits="userSpaceOnUse" cx={256} cy={Q.rim.cy} r={Q.rim.r}>
-      <stop offset="0" stopColor="#fff" stopOpacity={0.15} />
-      <stop offset="1" stopColor="#fff" stopOpacity={0} />
-    </radialGradient>
-    <clipPath id="qf-mascot-clip">
-      <circle cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} r={MASCOT_BODY_SHAPE.r} />
-    </clipPath>
-  </defs>
-)
+const SHADOW_RADII: Record<MascotShapeId, { rx: number; ry: number }> = {
+  mochi: { rx: 112, ry: 18 },
+  deskbot: { rx: 116, ry: 17 },
+  cat: { rx: 116, ry: 18 },
+  classic: { rx: 108, ry: 16 },
+}
 
 /**
- * bot 的吉祥物：一个圆球 + 两只眼睛（豆豆眼 18×32）。
- *
- * 动作不是这里写的 —— `mascot-anim.css` 由生成脚本输出，关键帧逐字照搬设计稿
- * `mascot-v3.html`（眼型 / 张望 / 符号按 `expressions-preview.html` 验收稿），
- * 所以任何尺寸下都是设计稿那个动作（只是等比缩放）。
- * `docs/design/bot-mascot/series/*.gif` 仍是旧动作，暂未同步。
- * 换颜色只改两个 CSS 变量，不重新生成任何素材。
+ * bot 的多形态吉祥物：支持软团子（mochi）、桌面小机宠（deskbot）、极简小猫团（cat）与经典圆球（classic）。
+ * 每个实例通过 useId 独立命名 SVG defs，避免同页隐藏某个实例时破坏其余实例的渐变与裁剪；
+ * quietIdle 可在列表等高密度场景下让 idle 态保持静止，仅在有业务状态时动；
+ * alert / waiting 态传入 onActionClick 时点击直达待处理项而不触发卖萌 poke。
  */
 export function BotMascot({
   state = 'idle',
@@ -60,6 +78,8 @@ export function BotMascot({
   title,
   stroll,
   interactive,
+  quietIdle,
+  onActionClick,
 }: {
   state?: MascotStateId
   size?: number
@@ -68,187 +88,199 @@ export function BotMascot({
   title?: string
   stroll?: boolean
   interactive?: boolean
+  quietIdle?: boolean
+  onActionClick?: () => void
 }) {
-  const body = look?.body ?? DEFAULT_LOOK.body
-  const eye = look?.eye ?? DEFAULT_LOOK.eye
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const defIds = {
+    sheenId: `qf-mascot-sheen-${uid}`,
+    shadeId: `qf-mascot-shade-${uid}`,
+    rimId: `qf-mascot-rim-${uid}`,
+    clipId: `qf-mascot-clip-${uid}`,
+    shellId: `qf-mascot-shell-${uid}`,
+    glassId: `qf-mascot-glass-${uid}`,
+  }
+
+  const shape: MascotShapeId = isMascotShape(look?.shape) ? look.shape : DEFAULT_LOOK.shape
+  const topper: MascotTopperId = isMascotTopper(look?.topper) ? look.topper : DEFAULT_LOOK.topper
+  const catAccessory: MascotCatAccessoryId = isMascotCatAccessory(look?.catAccessory)
+    ? look.catAccessory
+    : DEFAULT_LOOK.catAccessory
+  const deskbotAccessory: MascotDeskbotAccessoryId = isMascotDeskbotAccessory(look?.deskbotAccessory)
+    ? look.deskbotAccessory
+    : DEFAULT_LOOK.deskbotAccessory
+  const body = typeof look?.body === 'string' && HEX_COLOR_PATTERN.test(look.body) ? look.body : DEFAULT_LOOK.body
+  const eye = typeof look?.eye === 'string' && HEX_COLOR_PATTERN.test(look.eye) ? look.eye : DEFAULT_LOOK.eye
   const animated = look?.animated ?? DEFAULT_LOOK.animated
+  const motionOff = !animated || (Boolean(quietIdle) && state === 'idle')
   const isDefaultLook =
     body.toUpperCase() === DEFAULT_LOOK.body && eye.toUpperCase() === DEFAULT_LOOK.eye
+  const bodyTone = isDefaultLook ? undefined : resolveMascotBodyTone(body)
+  const derivedColors = isDefaultLook ? null : deriveMascotColors(body, eye)
 
   const centerX = MASCOT_BODY_SHAPE.cx
   const leftX = centerX - MASCOT_EYE_SHAPE.dx
   const rightX = centerX + MASCOT_EYE_SHAPE.dx
+  const shadow = SHADOW_RADII[shape]
 
   const showSymbols = Boolean(interactive) && animated
+  const actionClickable = Boolean(interactive && onActionClick && (state === 'alert' || state === 'waiting'))
 
   const { interact, ambient, handlers } = useMascotInteractions(
     Boolean(interactive) && animated && MASCOT_INTERACTIVE_STATES.includes(state),
     showSymbols && MASCOT_LOOK_STATES.includes(state),
   )
 
+  useMascotGazeFollow(
+    svgRef,
+    Boolean(interactive && animated && state === 'idle' && !interact && !ambient),
+  )
+
+  const ballHandlers = useMemo<Partial<MascotInteractHandlers>>(() => {
+    if (!interactive) return {}
+    if (actionClickable && onActionClick) {
+      return {
+        onPointerDown: () => {
+          onActionClick()
+        },
+      }
+    }
+    return handlers
+  }, [actionClickable, handlers, interactive, onActionClick])
+
+  const style: CSSProperties | undefined = isDefaultLook
+    ? undefined
+    : ({
+      '--qf-mascot-body': body,
+      '--qf-mascot-eye': eye,
+      '--qf-mascot-blush': derivedColors!.blush,
+      '--qf-mascot-ear-inner': derivedColors!.earInner,
+      '--qf-mascot-glow': derivedColors!.screenGlow,
+      '--qf-mascot-catchlight': derivedColors!.catchlight,
+      '--qf-mascot-catchlight-opacity': String(derivedColors!.catchlightOpacity),
+    } as CSSProperties)
+
   const svg = (
     <svg
+      ref={svgRef}
       className={cn(
         'qf-mascot',
-        !animated && 'qf-mascot--static',
+        motionOff && 'qf-mascot--static',
         interactive && 'qf-mascot--interactive',
         className,
       )}
+      data-shape={shape}
+      data-topper={shape === 'mochi' ? topper : undefined}
+      data-cat-accessory={shape === 'cat' ? catAccessory : undefined}
+      data-deskbot-accessory={shape === 'deskbot' ? deskbotAccessory : undefined}
       data-state={state}
       data-look={isDefaultLook ? 'default' : undefined}
+      data-body-tone={bodyTone}
       data-interact={interact ?? undefined}
       data-ambient={ambient ?? undefined}
+      data-actionable={actionClickable ? 'true' : undefined}
       width={size}
       height={size}
       viewBox={`0 0 ${MASCOT_VIEW_BOX} ${MASCOT_VIEW_BOX}`}
-      style={
-        isDefaultLook
-          ? undefined
-          : ({ '--qf-mascot-body': body, '--qf-mascot-eye': eye } as CSSProperties)
-      }
+      style={style}
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
       focusable="false"
     >
-      {QUALITY_DEFS}
+      {title ? <title>{title}</title> : null}
+      {shape === 'classic' ? (
+        <defs>
+          <radialGradient id={defIds.sheenId} gradientUnits="userSpaceOnUse" cx={Q.sheen.cx} cy={Q.sheen.cy} r={Q.sheen.r}>
+            <stop offset="0" stopColor="#fff" stopOpacity={0.3} />
+            <stop offset="1" stopColor="#fff" stopOpacity={0} />
+          </radialGradient>
+          <radialGradient id={defIds.shadeId} gradientUnits="userSpaceOnUse" cx={256} cy={Q.shade.cy} r={Q.shade.r}>
+            <stop offset="0.55" stopColor="#000" stopOpacity={0} />
+            <stop offset="1" stopColor="#000" stopOpacity={0.17} />
+          </radialGradient>
+          <radialGradient id={defIds.rimId} gradientUnits="userSpaceOnUse" cx={256} cy={Q.rim.cy} r={Q.rim.r}>
+            <stop offset="0" stopColor="#fff" stopOpacity={0.15} />
+            <stop offset="1" stopColor="#fff" stopOpacity={0} />
+          </radialGradient>
+          <clipPath id={defIds.clipId}>
+            <circle cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} r={MASCOT_BODY_SHAPE.r} />
+          </clipPath>
+        </defs>
+      ) : renderMascotExtraDefs(shape, defIds)}
+      <ellipse className="qf-mascot__shadow" cx={256} cy={418} rx={shadow.rx} ry={shadow.ry} pointerEvents="none" />
       <g className="qf-mascot__body">
-        {/* tilt：张望时的反向微歪头；gaze：双眼整体斜移。平时没有 data-ambient 就是两个普通图层。 */}
         <g className="qf-mascot__tilt">
-          <circle
-            className="qf-mascot__ball"
-            cx={MASCOT_BODY_SHAPE.cx}
-            cy={MASCOT_BODY_SHAPE.cy}
-            r={MASCOT_BODY_SHAPE.r}
-            fill="var(--qf-mascot-body)"
-            {...(interactive ? handlers : {})}
-          />
-          {/* 质感·光影叠加：全部黑白透明渐变（哑光陶瓷），随球变形 */}
-          <g className="qf-mascot__ovs" clipPath="url(#qf-mascot-clip)">
-            <ellipse className="qf-mascot__ov qf-mascot__shade" cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} rx={MASCOT_BODY_SHAPE.r} ry={MASCOT_BODY_SHAPE.r} fill="url(#qf-mascot-shade)" />
-            <ellipse className="qf-mascot__ov qf-mascot__sheen" cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} rx={MASCOT_BODY_SHAPE.r} ry={MASCOT_BODY_SHAPE.r} fill="url(#qf-mascot-sheen)" />
-            <ellipse className="qf-mascot__ov qf-mascot__rim" cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} rx={MASCOT_BODY_SHAPE.r} ry={MASCOT_BODY_SHAPE.r} fill="url(#qf-mascot-rim)" />
-          </g>
-          <g className="qf-mascot__gaze">
-            {[
-              { side: 'l', x: leftX },
-              { side: 'r', x: rightX },
-            ].map(({ side, x }) => (
-              <g key={side} transform={`translate(${x} ${MASCOT_EYE_SHAPE.cy})`}>
-                {/* 01:53 减法定稿：眼窝/釉面眼已移除，纯色豆豆眼（动画类挂回 ellipse，与既有动作一致） */}
-                <ellipse
-                  className={`qf-mascot__part qf-mascot__eye qf-mascot__eye-${side}`}
-                  rx={MASCOT_EYE_SHAPE.rx}
-                  ry={MASCOT_EYE_SHAPE.ry}
-                  fill="var(--qf-mascot-eye)"
-                />
-                <path
-                  className={`qf-mascot__part qf-mascot__arc qf-mascot__arc-${side}`}
-                  d={MASCOT_ARC.d}
-                  fill="none"
-                  stroke="var(--qf-mascot-eye)"
-                  strokeWidth={MASCOT_ARC.width}
-                  strokeLinecap="round"
-                />
-              </g>
-            ))}
-          </g>
-          {showSymbols && (
+          {shape === 'classic' ? (
             <>
-              {/* 跟着球跳的符号画在 tilt 里（球一蹦上来，球外的同色符号会被吞掉）。 */}
-              {/* 提醒 !!（球身色；瘦长条，轻浮出不抢戏） */}
-              <g transform="translate(350 102)" fill="var(--qf-mascot-body)">
-                <g className="qf-mascot__sym qf-mascot__sym-bang">
-                  <rect x="-15" y="-30" width="10" height="32" rx="5" />
-                  <rect x="5" y="-30" width="10" height="32" rx="5" />
-                </g>
+              <circle
+                className="qf-mascot__ball"
+                cx={MASCOT_BODY_SHAPE.cx}
+                cy={MASCOT_BODY_SHAPE.cy}
+                r={MASCOT_BODY_SHAPE.r}
+                fill="var(--qf-mascot-body)"
+                {...ballHandlers}
+              />
+              <g className="qf-mascot__ovs" clipPath={`url(#${defIds.clipId})`} pointerEvents="none">
+                <ellipse className="qf-mascot__ov qf-mascot__shade" cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} rx={MASCOT_BODY_SHAPE.r} ry={MASCOT_BODY_SHAPE.r} fill={`url(#${defIds.shadeId})`} />
+                <ellipse className="qf-mascot__ov qf-mascot__sheen" cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} rx={MASCOT_BODY_SHAPE.r} ry={MASCOT_BODY_SHAPE.r} fill={`url(#${defIds.sheenId})`} />
+                <ellipse className="qf-mascot__ov qf-mascot__rim" cx={MASCOT_BODY_SHAPE.cx} cy={MASCOT_BODY_SHAPE.cy} rx={MASCOT_BODY_SHAPE.r} ry={MASCOT_BODY_SHAPE.r} fill={`url(#${defIds.rimId})`} />
               </g>
-              {/* 开心 ♡（球身色） */}
-              <g transform="translate(256 42) scale(2.6)" fill="var(--qf-mascot-body)">
-                <g className="qf-mascot__sym qf-mascot__sym-heart">
-                  <path d="M 0 6 C -1 3 -5 0 -8 0 C -13 0 -15 4 -15 7 C -15 13 -8 17 0 24 C 8 17 15 13 15 7 C 15 4 13 0 8 0 C 5 0 1 3 0 6 Z" />
-                </g>
-              </g>
-              {/* 干活汗滴（眼色：唯一画在球上的符号） */}
-              <g transform="translate(372 196) scale(1.6)">
-                <g className="qf-mascot__sym qf-mascot__sym-sweat">
-                  <path
-                    d="M 0 -16 C 6 -6 10 0 10 6 A 10 10 0 1 1 -10 6 C -10 0 -6 -6 0 -16 Z"
-                    fill="var(--qf-mascot-eye)"
-                  />
-                </g>
-              </g>
-              {/* 被戳 !（球身色，随 poke；瘦长条，轻浮出停住轻飘走） */}
-              <g transform="translate(256 70)" fill="var(--qf-mascot-body)">
-                <g className="qf-mascot__sym qf-mascot__sym-poke">
-                  <rect x="-5" y="-32" width="10" height="36" rx="5" />
-                  <circle cx="0" cy="14" r="6" />
+              <circle
+                className="qf-mascot__outline"
+                cx={MASCOT_BODY_SHAPE.cx}
+                cy={MASCOT_BODY_SHAPE.cy}
+                r={MASCOT_BODY_SHAPE.r - 1.5}
+                fill="none"
+                pointerEvents="none"
+              />
+              <g className="qf-mascot__gaze" pointerEvents="none">
+                <g className="qf-mascot__gaze-track">
+                  {[
+                    { side: 'l', x: leftX },
+                    { side: 'r', x: rightX },
+                  ].map(({ side, x }) => (
+                    <g key={side} transform={`translate(${x} ${MASCOT_EYE_SHAPE.cy})`}>
+                      <ellipse
+                        className={`qf-mascot__part qf-mascot__eye qf-mascot__eye-${side}`}
+                        rx={MASCOT_EYE_SHAPE.rx}
+                        ry={MASCOT_EYE_SHAPE.ry}
+                        fill="var(--qf-mascot-eye)"
+                      />
+                      <path
+                        className={`qf-mascot__part qf-mascot__arc qf-mascot__arc-${side}`}
+                        d={MASCOT_ARC.d}
+                        fill="none"
+                        stroke="var(--qf-mascot-eye)"
+                        strokeWidth={MASCOT_ARC.width}
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  ))}
                 </g>
               </g>
             </>
+          ) : renderMascotExtraShape(shape, { topper, catAccessory, deskbotAccessory }, defIds, ballHandlers)}
+          {showSymbols && (
+            renderMascotBodySymbols(shape)
           )}
         </g>
-        {showSymbols && (
-          <>
-            {/* 飘在空中的符号画在球外（球身色，深浅主题都与底色拉开）。 */}
-            {/* 思考 …：三个点从小到大、由近到远（离球边留足空隙，别像插在头上） */}
-            <g className="qf-mascot__sym qf-mascot__sym-dots" fill="var(--qf-mascot-body)">
-              <circle cx="398" cy="136" r="9" />
-              <circle cx="424" cy="110" r="11.5" />
-              <circle cx="452" cy="82" r="15" />
-            </g>
-            {/* 犯困 zZ：小 z 先起、大 Z 随后（笔画 12，79px 下可辨） */}
-            <g
-              className="qf-mascot__sym qf-mascot__sym-zz"
-              fill="none"
-              stroke="var(--qf-mascot-body)"
-              strokeWidth="12"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <g transform="translate(404 150) scale(1.05)">
-                <path className="qf-mascot__sym-z" d="M -13 -13 H 13 L -13 13 H 13" />
-              </g>
-              <g transform="translate(432 106) scale(1.6)">
-                <path className="qf-mascot__sym-z" d="M -13 -13 H 13 L -13 13 H 13" />
-              </g>
-            </g>
-            {/* 转晕星星：绕头顶一圈（随 dizzy；星形 1.6，79px 下约 5.9px） */}
-            <g className="qf-mascot__sym qf-mascot__sym-dizzy">
-              <g className="qf-mascot__sym-dizzy-orbit" fill="var(--qf-mascot-body)">
-                <path
-                  transform="translate(290 84) scale(1.6)"
-                  d="M 0 -12 L 3 -3 L 12 0 L 3 3 L 0 12 L -3 3 L -12 0 L -3 -3 Z"
-                />
-                <path
-                  transform="translate(222 84) scale(1.6)"
-                  d="M 0 -12 L 3 -3 L 12 0 L 3 3 L 0 12 L -3 3 L -12 0 L -3 -3 Z"
-                />
-              </g>
-            </g>
-            {/* 张望 ?（随 data-ambient='look'；几何形：弯钩 + 点，与其他符号同一套线条语言） */}
-            <g transform="translate(402 126) scale(1.15)">
-              <g className="qf-mascot__sym qf-mascot__sym-quest">
-                <path
-                  d="M -11 -4 C -11 -14 11 -16 11 -5 C 11 1 0 2 0 9"
-                  fill="none"
-                  stroke="var(--qf-mascot-body)"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                />
-                <circle cx="0" cy="18" r="5.5" fill="var(--qf-mascot-body)" />
-              </g>
-            </g>
-          </>
-        )}
       </g>
+      {showSymbols && (
+        renderMascotAirSymbols(shape)
+      )}
     </svg>
   )
 
   if (stroll === undefined) return svg
 
   return (
-    <span className="qf-mascot-stroll" data-strolling={stroll && animated ? 'true' : 'false'}>
+    <span
+      className="qf-mascot-stroll"
+      data-strolling={stroll && animated ? 'true' : 'false'}
+      data-interacting={interact ? 'true' : undefined}
+    >
       {svg}
     </span>
   )

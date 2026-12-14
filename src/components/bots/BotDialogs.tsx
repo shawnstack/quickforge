@@ -10,7 +10,19 @@ import {
   type BotSummary,
 } from './bots-data'
 import { BotMascot } from './mascot/BotMascot'
-import { MASCOT_PALETTES } from './mascot/mascot-geometry'
+import {
+  MASCOT_CAT_ACCESSORY_OPTIONS,
+  MASCOT_DESKBOT_ACCESSORY_OPTIONS,
+  MASCOT_PALETTES,
+  MASCOT_SHAPE_OPTIONS,
+  MASCOT_TOPPER_OPTIONS,
+  isMascotCatAccessory,
+  isMascotDeskbotAccessory,
+  isMascotShape,
+  isMascotTopper,
+  type MascotStateId,
+} from './mascot/mascot-geometry'
+import { resolveMascotTitle } from './mascot/mascot-state'
 import {
   DIALOG_CARD,
   DIALOG_FIELD,
@@ -27,6 +39,55 @@ import {
 
 export { NewBotDialog } from './NewBotDialog'
 
+const PALETTE_LABEL_KEYS: Record<string, Parameters<typeof t>[0]> = {
+  ink: 'botMascotPaletteInk',
+  inverse: 'botMascotPaletteInverse',
+  indigo: 'botMascotPaletteIndigo',
+  tangerine: 'botMascotPaletteTangerine',
+  mint: 'botMascotPaletteMint',
+  grape: 'botMascotPaletteGrape',
+  butter: 'botMascotPaletteButter',
+  slate: 'botMascotPaletteSlate',
+}
+
+const PREVIEW_STATE_OPTIONS: ReadonlyArray<{
+  id: MascotStateId
+  labelKey: Parameters<typeof t>[0]
+}> = [
+  { id: 'idle', labelKey: 'botMascotStateIdle' },
+  { id: 'thinking', labelKey: 'botMascotStateThinking' },
+  { id: 'working', labelKey: 'botMascotStateWorking' },
+  { id: 'happy', labelKey: 'botMascotStateHappy' },
+  { id: 'sleepy', labelKey: 'botMascotStateSleepy' },
+  { id: 'waiting', labelKey: 'botMascotStateWaiting' },
+  { id: 'alert', labelKey: 'botMascotStateAlert' },
+]
+
+const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
+
+const DEFAULT_MASCOT_DRAFT: BotMascotSettings = {
+  shape: 'mochi',
+  topper: 'ahoge',
+  catAccessory: 'classic',
+  deskbotAccessory: 'antenna',
+  body: '#0B0B0C',
+  eye: '#FFFFFF',
+  animated: true, showOnComposer: true,
+}
+
+function normalizeDraftMascot(input?: Partial<BotMascotSettings> | null): BotMascotSettings {
+  return {
+    shape: isMascotShape(input?.shape) ? input.shape : DEFAULT_MASCOT_DRAFT.shape,
+    topper: isMascotTopper(input?.topper) ? input.topper : DEFAULT_MASCOT_DRAFT.topper,
+    catAccessory: isMascotCatAccessory(input?.catAccessory) ? input.catAccessory : DEFAULT_MASCOT_DRAFT.catAccessory,
+    deskbotAccessory: isMascotDeskbotAccessory(input?.deskbotAccessory) ? input.deskbotAccessory : DEFAULT_MASCOT_DRAFT.deskbotAccessory,
+    body: typeof input?.body === 'string' && HEX_COLOR_PATTERN.test(input.body) ? input.body : DEFAULT_MASCOT_DRAFT.body,
+    eye: typeof input?.eye === 'string' && HEX_COLOR_PATTERN.test(input.eye) ? input.eye : DEFAULT_MASCOT_DRAFT.eye,
+    animated: typeof input?.animated === 'boolean' ? input.animated : DEFAULT_MASCOT_DRAFT.animated,
+    showOnComposer: typeof input?.showOnComposer === 'boolean' ? input.showOnComposer : DEFAULT_MASCOT_DRAFT.showOnComposer,
+  }
+}
+
 /** bot 设置弹窗：形象、节拍、投喂、记忆、工作空间。全是这个 bot 独享的东西。 */
 export function BotSettingsDialog({
   bot,
@@ -41,10 +102,12 @@ export function BotSettingsDialog({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [mascotDraft, setMascotDraft] = useState<BotMascotSettings>(
-    bot?.mascot ?? { body: '#0B0B0C', eye: '#FFFFFF', animated: true, showOnComposer: true },
-  )
+  const [mascotDraft, setMascotDraft] = useState<BotMascotSettings>(() => normalizeDraftMascot(bot?.mascot))
+  const [previewState, setPreviewState] = useState<MascotStateId>('idle')
   const mascotTimer = useRef<number | null>(null)
+  const pendingMascotRef = useRef<BotMascotSettings | null>(null)
+  const botIdRef = useRef<string | null>(bot?.id ?? null)
+  const onChangedRef = useRef(onChanged)
 
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -113,15 +176,33 @@ export function BotSettingsDialog({
 
   const scheduleMascotSave = useCallback((next: BotMascotSettings) => {
     setMascotDraft(next)
+    pendingMascotRef.current = next
     if (mascotTimer.current !== null) window.clearTimeout(mascotTimer.current)
     mascotTimer.current = window.setTimeout(() => {
       mascotTimer.current = null
-      void update({ mascot: next })
+      const payload = pendingMascotRef.current
+      pendingMascotRef.current = null
+      if (payload) void update({ mascot: payload })
     }, 350)
   }, [update])
 
+  useEffect(() => {
+    botIdRef.current = botId
+    onChangedRef.current = onChanged
+  }, [botId, onChanged])
+
   useEffect(() => () => {
-    if (mascotTimer.current !== null) window.clearTimeout(mascotTimer.current)
+    if (mascotTimer.current !== null) {
+      window.clearTimeout(mascotTimer.current)
+      mascotTimer.current = null
+    }
+    const pending = pendingMascotRef.current
+    pendingMascotRef.current = null
+    if (pending && botIdRef.current) {
+      void patchBot(botIdRef.current, { mascot: pending })
+        .then((updated) => onChangedRef.current(updated))
+        .catch(() => {})
+    }
   }, [])
 
   const panelRef = useRef<HTMLDivElement>(null)
@@ -132,6 +213,8 @@ export function BotSettingsDialog({
   if (!bot) return null
 
   const heartbeat = bot.heartbeat
+  const secondColorLabelKey: Parameters<typeof t>[0] =
+    mascotDraft.shape === 'deskbot' ? 'botMascotScreenGlow' : 'botMascotEye'
 
   return (
     <div
@@ -191,9 +274,155 @@ export function BotSettingsDialog({
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <section className="mb-5">
             <div className="mb-2 text-[11px] leading-4 text-muted-foreground">{t('botMascot')}</div>
+            <div
+              data-mascot-playground
+              className="mb-3 flex items-center gap-3.5 rounded-xl border border-border bg-muted/50 p-3"
+            >
+              <div className="flex size-[84px] shrink-0 items-center justify-center overflow-visible rounded-lg bg-background">
+                <BotMascot
+                  state={previewState}
+                  size={68}
+                  look={mascotDraft}
+                  title={resolveMascotTitle(previewState)}
+                  interactive
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="mb-1.5 flex flex-wrap gap-1.5" role="group" aria-label={t('botMascotPreviewStates')}>
+                  {PREVIEW_STATE_OPTIONS.map((option) => {
+                    const active = previewState === option.id
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        data-mascot-preview-state={option.id}
+                        className={cn(
+                          'rounded-md border px-2 py-0.5 text-[11px] leading-4 transition-[background-color,border-color,color]',
+                          active
+                            ? 'border-primary bg-primary font-medium text-primary-foreground'
+                            : 'border-border bg-background text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
+                        )}
+                        aria-pressed={active}
+                        onClick={() => setPreviewState(option.id)}
+                      >
+                        {t(option.labelKey)}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="text-[11px] leading-4 text-muted-foreground">{t('botMascotPreviewHint')}</div>
+              </div>
+            </div>
+
+            <div className="mb-2.5 grid grid-cols-4 gap-2" role="group" aria-label={t('botMascotShape')}>
+              {MASCOT_SHAPE_OPTIONS.map((option) => {
+                const active = mascotDraft.shape === option.id
+                const label = t(option.labelKey)
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    data-mascot-shape={option.id}
+                    className={cn(
+                      'flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-xs transition-[background-color,border-color,color]',
+                      active
+                        ? 'border-primary bg-muted/60 font-medium text-foreground'
+                        : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:bg-muted hover:text-foreground',
+                    )}
+                    aria-pressed={active}
+                    onClick={() => scheduleMascotSave({ ...mascotDraft, shape: option.id })}
+                  >
+                    <BotMascot
+                      state="idle"
+                      size={34}
+                      look={{ ...mascotDraft, shape: option.id, animated: false }}
+                      className="shrink-0"
+                    />
+                    <span className="truncate text-[11px] leading-4">{label}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {mascotDraft.shape === 'mochi' ? (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotTopper')}>
+                <span className="mr-1 text-[11px] leading-4 text-muted-foreground">{t('botMascotTopper')}</span>
+                {MASCOT_TOPPER_OPTIONS.map((option) => {
+                  const active = mascotDraft.topper === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      data-mascot-topper={option.id}
+                      className={cn(
+                        'rounded-md border px-2.5 py-0.5 text-[11px] leading-5 transition-[background-color,border-color,color]',
+                        active
+                          ? 'border-primary bg-primary font-medium text-primary-foreground'
+                          : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
+                      )}
+                      aria-pressed={active}
+                      onClick={() => scheduleMascotSave({ ...mascotDraft, topper: option.id })}
+                    >
+                      {t(option.labelKey)}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+            {mascotDraft.shape === 'cat' ? (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotCatAccessory')}>
+                <span className="mr-1 text-[11px] leading-4 text-muted-foreground">{t('botMascotCatAccessory')}</span>
+                {MASCOT_CAT_ACCESSORY_OPTIONS.map((option) => {
+                  const active = mascotDraft.catAccessory === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      data-mascot-cat-accessory={option.id}
+                      className={cn(
+                        'rounded-md border px-2.5 py-0.5 text-[11px] leading-5 transition-[background-color,border-color,color]',
+                        active
+                          ? 'border-primary bg-primary font-medium text-primary-foreground'
+                          : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
+                      )}
+                      aria-pressed={active}
+                      onClick={() => scheduleMascotSave({ ...mascotDraft, catAccessory: option.id })}
+                    >
+                      {t(option.labelKey)}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+            {mascotDraft.shape === 'deskbot' ? (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotDeskbotAccessory')}>
+                <span className="mr-1 text-[11px] leading-4 text-muted-foreground">{t('botMascotDeskbotAccessory')}</span>
+                {MASCOT_DESKBOT_ACCESSORY_OPTIONS.map((option) => {
+                  const active = mascotDraft.deskbotAccessory === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      data-mascot-deskbot-accessory={option.id}
+                      className={cn(
+                        'rounded-md border px-2.5 py-0.5 text-[11px] leading-5 transition-[background-color,border-color,color]',
+                        active
+                          ? 'border-primary bg-primary font-medium text-primary-foreground'
+                          : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
+                      )}
+                      aria-pressed={active}
+                      onClick={() => scheduleMascotSave({ ...mascotDraft, deskbotAccessory: option.id })}
+                    >
+                      {t(option.labelKey)}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
             <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotPalette')}>
               {MASCOT_PALETTES.map((palette) => {
                 const active = mascotDraft.body === palette.body && mascotDraft.eye === palette.eye
+                const labelKey = PALETTE_LABEL_KEYS[palette.id]
+                const label = labelKey ? t(labelKey) : palette.id
                 return (
                   <button
                     key={palette.id}
@@ -205,9 +434,9 @@ export function BotSettingsDialog({
                         : 'border-border hover:border-muted-foreground/50',
                     )}
                     style={{ backgroundColor: palette.body, boxShadow: `inset 0 0 0 3px ${palette.eye}` }}
-                    aria-label={palette.id}
+                    aria-label={label}
                     aria-pressed={active}
-                    title={palette.id}
+                    title={label}
                     onClick={() => scheduleMascotSave({ ...mascotDraft, body: palette.body, eye: palette.eye })}
                   />
                 )
@@ -215,7 +444,7 @@ export function BotSettingsDialog({
             </div>
             {([
               ['botMascotBody', 'body'],
-              ['botMascotEye', 'eye'],
+              [secondColorLabelKey, 'eye'],
             ] as const).map(([labelKey, field]) => (
               <div key={field} className="flex items-center gap-3 border-b border-border py-2 last:border-b-0">
                 <div className="min-w-0 flex-1 text-xs">{t(labelKey)}</div>
@@ -285,7 +514,7 @@ export function BotSettingsDialog({
             >
               {t('botDelete')}
             </button>
-            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botDeleteHint')}</div>
+            <div className="mt-0.5 text-[11px] leading-4 text-muted-foreground">{t('botDeleteHint')}</div>
           </div>
           <button type="button" className={DIALOG_GHOST} onClick={onClose}>{t('close')}</button>
         </div>

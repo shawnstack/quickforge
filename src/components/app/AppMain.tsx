@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { ConversationHeader } from '@/components/app/ConversationHeader'
 import { ConversationLoadingScreen } from '@/components/app/StartupScreens'
 import { BotMascot } from '@/components/bots/mascot/BotMascot'
+import { locateChatMascotTarget, resolveMascotTitle } from '@/components/bots/mascot/mascot-state'
 import { ChatConversationSurface } from '@/components/chat/ChatConversationSurface'
 import { SessionViewPool } from '@/components/chat/SessionViewPool'
 import { ModelSetupEmptyState } from '@/components/chat/ModelSetupEmptyState'
@@ -88,6 +89,7 @@ type AppMainProps = {
   mascotAction: BotWorkspace['mascotAction']
   mascotState: BotWorkspace['mascotState']
   activeBot: BotWorkspace['activeBot']
+  openBotSettings?: BotWorkspace['openBotSettings']
   handleComposerSend: ChatPanelProps['onComposerSend']
   openCustomModelSelector: ChatPanelProps['onModelSelect']
   agentAccessMode: ChatPanelProps['agentAccessMode']
@@ -172,6 +174,7 @@ export function AppMain(props: AppMainProps) {
     mascotAction,
     mascotState,
     activeBot,
+    openBotSettings,
     handleComposerSend,
     openCustomModelSelector,
     agentAccessMode,
@@ -231,15 +234,58 @@ export function AppMain(props: AppMainProps) {
       artifacts,
     })
   }, [currentSessionId, currentToolProjectId, setCurrentSessionArtifactsState])
+  const mascotAgentState = agentManager.agent?.state as
+    | {
+        errorMessage?: string | null
+        pendingToolApproval?: unknown
+        pendingAsk?: unknown
+      }
+    | undefined
+  const sessionMascotError = mascotAgentState?.errorMessage ?? null
+  const heartbeatMascotError =
+    activeBot?.heartbeat?.enabled !== false ? (activeBot?.heartbeat?.lastError ?? null) : null
+  const mascotError = sessionMascotError ?? heartbeatMascotError
+  const mascotWaitingForUser =
+    Boolean(mascotAgentState?.pendingToolApproval) || Boolean(mascotAgentState?.pendingAsk)
+  const handleComposerMascotActionClick = useCallback(() => {
+    if (mascotError) {
+      if (sessionMascotError) {
+        locateChatMascotTarget('error')
+        return
+      }
+      if (heartbeatMascotError && activeBot) {
+        openBotSettings?.(activeBot)
+        return
+      }
+      locateChatMascotTarget('error')
+      return
+    }
+    if (mascotWaitingForUser) {
+      locateChatMascotTarget('waiting')
+    }
+  }, [activeBot, heartbeatMascotError, mascotError, mascotWaitingForUser, openBotSettings, sessionMascotError])
+  const composerMascotTitle = resolveMascotTitle(
+    mascotStrolling ? 'walk' : mascotAction ?? mascotState,
+    { error: mascotError, waitingForUser: mascotWaitingForUser },
+  )
   const composerMascotElement = useMemo(() => (
     <BotMascot
       state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}
       size={79}
       look={activeBot?.mascot}
+      title={composerMascotTitle}
       stroll={mascotStrolling}
       interactive
+      onActionClick={handleComposerMascotActionClick}
     />
-  ), [activeBot?.mascot, mascotAction, mascotState, mascotStrolling])
+  ), [
+    activeBot?.mascot,
+    composerMascotTitle,
+    handleComposerMascotActionClick,
+    mascotAction,
+    mascotState,
+    mascotStrolling,
+  ])
 
   return (
     <main className={cn(

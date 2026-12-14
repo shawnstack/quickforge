@@ -21,7 +21,20 @@ export function isBotOwnedSessionId(sessionId) {
   return typeof sessionId === 'string' && sessionId.startsWith(BOT_SESSION_ID_PREFIX)
 }
 
-export const DEFAULT_MASCOT = { body: '#0B0B0C', eye: '#FFFFFF', animated: true, showOnComposer: true }
+export const MASCOT_SHAPES = ['mochi', 'deskbot', 'cat', 'classic']
+export const MASCOT_TOPPERS = ['ahoge', 'sprout', 'orb']
+export const MASCOT_CAT_ACCESSORIES = ['classic', 'bell', 'floppy']
+export const MASCOT_DESKBOT_ACCESSORIES = ['antenna', 'dual', 'retro']
+export const DEFAULT_MASCOT = {
+  shape: 'mochi',
+  topper: 'ahoge',
+  catAccessory: 'classic',
+  deskbotAccessory: 'antenna',
+  body: '#0B0B0C',
+  eye: '#FFFFFF',
+  animated: true,
+  showOnComposer: true,
+}
 const MASCOT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 
 const INVALID_NAME_CHARS = /[\\/:*?"<>|]/
@@ -154,6 +167,17 @@ MEMORY.md 是我的记忆，不是别人的模板——结构不好用就重组�
  */
 export function normalizeMascot(input, previous = null) {
   const source = input && typeof input === 'object' ? input : {}
+  const pickEnum = (key, allowed) => {
+    const candidate = source[key]
+    if (typeof candidate === 'string' && allowed.includes(candidate)) {
+      return candidate
+    }
+    const fallback = previous?.[key]
+    if (typeof fallback === 'string' && allowed.includes(fallback)) {
+      return fallback
+    }
+    return DEFAULT_MASCOT[key]
+  }
   const pick = (key) => {
     const candidate = source[key]
     if (typeof candidate === 'string' && MASCOT_COLOR_PATTERN.test(candidate)) {
@@ -165,6 +189,10 @@ export function normalizeMascot(input, previous = null) {
     source[key] === undefined ? (previous?.[key] ?? DEFAULT_MASCOT[key]) : source[key] === true
   )
   return {
+    shape: pickEnum('shape', MASCOT_SHAPES),
+    topper: pickEnum('topper', MASCOT_TOPPERS),
+    catAccessory: pickEnum('catAccessory', MASCOT_CAT_ACCESSORIES),
+    deskbotAccessory: pickEnum('deskbotAccessory', MASCOT_DESKBOT_ACCESSORIES),
     body: pick('body'),
     eye: pick('eye'),
     animated: flag('animated'),

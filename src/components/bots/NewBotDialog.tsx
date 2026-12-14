@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Shuffle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
@@ -11,22 +11,35 @@ import {
   DIALOG_OVERLAY,
   DIALOG_PRIMARY,
 } from './bot-dialog-styles'
+import type { BotMascot as BotMascotSettings, BotSummary } from './bots-data'
+import { BotMascot } from './mascot/BotMascot'
+import {
+  MASCOT_SHAPE_OPTIONS,
+  pickDistinctInitialMascot,
+  pickRandomMascotPreset,
+  type MascotAppearancePreset,
+} from './mascot/mascot-geometry'
 
-/** 新建 bot：只问一个名字，其余（目录、记忆、会话）都由服务端建。 */
+/** 新建 bot：问名字并可选初始形态与随机外观（自动错开已有 bot），其余由服务端建。 */
 export function NewBotDialog({
   open,
+  existingBots,
   pending,
   error,
   onCancel,
   onCreate,
 }: {
   open: boolean
+  existingBots?: ReadonlyArray<Pick<BotSummary, 'mascot'>>
   pending?: boolean
   error?: string | null
   onCancel: () => void
-  onCreate: (name: string) => void
+  onCreate: (name: string, mascot?: Partial<BotMascotSettings>) => void
 }) {
   const [name, setName] = useState('')
+  const [mascotDraft, setMascotDraft] = useState<MascotAppearancePreset>(() =>
+    pickDistinctInitialMascot(existingBots),
+  )
   const panelRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
 
@@ -35,6 +48,8 @@ export function NewBotDialog({
 
   const trimmed = name.trim()
   if (!open) return null
+
+  const activeShapeMeta = MASCOT_SHAPE_OPTIONS.find((item) => item.id === mascotDraft.shape) ?? MASCOT_SHAPE_OPTIONS[0]
 
   return (
     <div ref={overlayRef} className={DIALOG_OVERLAY} role="dialog" aria-modal="true" aria-label={t('newBot')}>
@@ -51,11 +66,66 @@ export function NewBotDialog({
             placeholder={t('newBotNamePlaceholder')}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && trimmed && !pending) onCreate(trimmed)
+              if (event.key === 'Enter' && trimmed && !pending) onCreate(trimmed, mascotDraft)
               if (event.key === 'Escape') onCancel()
             }}
             aria-label={t('newBotName')}
           />
+          <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2">
+            <BotMascot
+              state="idle"
+              size={44}
+              look={{ ...mascotDraft, animated: true }}
+              className="shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium text-foreground">{t(activeShapeMeta.labelKey)}</div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+                <span
+                  className="inline-block size-3 rounded-full border border-border"
+                  style={{ backgroundColor: mascotDraft.body, boxShadow: `inset 0 0 0 2px ${mascotDraft.eye}` }}
+                />
+                <span className="font-mono">{mascotDraft.body}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-mascot-randomize
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+              onClick={() => setMascotDraft((prev) => pickRandomMascotPreset(prev))}
+            >
+              <Shuffle className="size-3" />
+              <span>{t('botMascotRandomize')}</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-2" role="group" aria-label={t('botMascotShape')}>
+            {MASCOT_SHAPE_OPTIONS.map((option) => {
+              const active = mascotDraft.shape === option.id
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  data-mascot-shape={option.id}
+                  className={cn(
+                    'flex flex-col items-center gap-1 rounded-lg border px-2 py-1.5 text-xs transition-[background-color,border-color,color]',
+                    active
+                      ? 'border-primary bg-muted/60 font-medium text-foreground'
+                      : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:bg-muted hover:text-foreground',
+                  )}
+                  aria-pressed={active}
+                  onClick={() => setMascotDraft((prev) => ({ ...prev, shape: option.id }))}
+                >
+                  <BotMascot
+                    state="idle"
+                    size={32}
+                    look={{ ...mascotDraft, shape: option.id, animated: false }}
+                    className="shrink-0"
+                  />
+                  <span className="truncate text-[11px] leading-4">{t(option.labelKey)}</span>
+                </button>
+              )
+            })}
+          </div>
           <div className="truncate text-[11px] leading-4 text-muted-foreground">
             {t('newBotWorkspace').replace('{path}', '~/.quickforge/bots/')}
           </div>
@@ -67,7 +137,7 @@ export function NewBotDialog({
             type="button"
             className={DIALOG_PRIMARY}
             disabled={!trimmed || pending}
-            onClick={() => onCreate(trimmed)}
+            onClick={() => onCreate(trimmed, mascotDraft)}
           >
             {pending ? <Loader2 className="size-4 animate-spin" /> : t('create')}
           </button>

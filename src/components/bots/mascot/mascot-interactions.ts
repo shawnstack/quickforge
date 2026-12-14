@@ -1,6 +1,6 @@
 import type { MascotStateId } from './mascot-geometry'
 
-export const MASCOT_INTERACTIVE_STATES: readonly MascotStateId[] = ['idle', 'sleepy']
+export const MASCOT_INTERACTIVE_STATES: readonly MascotStateId[] = ['idle', 'sleepy', 'walk']
 
 export const MASCOT_LOOK_STATES: readonly MascotStateId[] = ['idle']
 
@@ -16,8 +16,8 @@ export const MASCOT_SURPRISE_MS = 1200
 export const MASCOT_SURPRISE_CLICKS = 3
 
 export const MASCOT_LOOK_MS = 3300
-export const MASCOT_LOOK_GAP_MIN_MS = 5000
-export const MASCOT_LOOK_GAP_MAX_MS = 9000
+export const MASCOT_LOOK_GAP_MIN_MS = 15000
+export const MASCOT_LOOK_GAP_MAX_MS = 25000
 
 export type MascotInteractHandlers = {
   onPointerEnter: () => void

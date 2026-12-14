@@ -1,61 +1,279 @@
-.qf-mascot { display: inline-block; overflow: visible; vertical-align: middle; }
-.qf-mascot__body { transform-box: view-box; transform-origin: 256px 258px; }
+.qf-mascot {
+  display: inline-block;
+  overflow: visible;
+  vertical-align: middle;
+  --qf-mascot-sym: var(--qf-mascot-body);
+  --qf-mascot-outline: rgba(15, 23, 42, 0.14);
+  --qf-mascot-shadow: rgba(15, 23, 42, 0.16);
+  --qf-mascot-blush: #F48A8A;
+  --qf-mascot-ear-inner: #F2A59B;
+  --qf-mascot-glow: #6CE5C2;
+  --qf-mascot-catchlight: #0B0B0C;
+  --qf-mascot-catchlight-opacity: 0.22;
+  --qf-mascot-bubble-bg: rgba(255, 255, 255, 0.94);
+  --qf-mascot-bubble-stroke: rgba(15, 23, 42, 0.13);
+  --qf-mascot-sym-think: #4B5563;
+  --qf-mascot-wait-bg: rgba(255, 251, 235, 0.96);
+  --qf-mascot-wait-stroke: rgba(217, 119, 6, 0.28);
+  --qf-mascot-wait-fg: #D97706;
+  --qf-mascot-alert-fg: #EA580C;
+  --qf-mascot-alert-hi: #FB923C;
+  --qf-mascot-heart-fg: #F47280;
+  --qf-mascot-heart-soft: #FDA4AF;
+  --qf-mascot-sweat-fg: #60A5FA;
+  --qf-mascot-sweat-stroke: rgba(37, 99, 235, 0.22);
+  --qf-mascot-zz-fg: #818CF8;
+  --qf-mascot-poke-fg: #F59E0B;
+  --qf-mascot-star-fg: #F59E0B;
+  --qf-mascot-star-soft: #FCD34D;
+}
+.dark .qf-mascot {
+  --qf-mascot-outline: rgba(255, 255, 255, 0.16);
+  --qf-mascot-shadow: rgba(0, 0, 0, 0.42);
+  --qf-mascot-bubble-bg: rgba(38, 42, 52, 0.94);
+  --qf-mascot-bubble-stroke: rgba(255, 255, 255, 0.15);
+  --qf-mascot-sym-think: #D1D5DB;
+  --qf-mascot-wait-bg: rgba(54, 41, 20, 0.94);
+  --qf-mascot-wait-stroke: rgba(251, 191, 36, 0.34);
+  --qf-mascot-wait-fg: #FBBF24;
+  --qf-mascot-alert-fg: #FB923C;
+  --qf-mascot-alert-hi: #FDBA74;
+  --qf-mascot-heart-fg: #FB7185;
+  --qf-mascot-heart-soft: #FDA4AF;
+  --qf-mascot-sweat-fg: #7DD3FC;
+  --qf-mascot-sweat-stroke: rgba(125, 211, 252, 0.30);
+  --qf-mascot-zz-fg: #A5B4FC;
+  --qf-mascot-poke-fg: #FBBF24;
+  --qf-mascot-star-fg: #FBBF24;
+  --qf-mascot-star-soft: #FDE68A;
+}
+.qf-mascot__body { transform-box: view-box; transform-origin: 256px 408px; }
+.qf-mascot__shadow { transform-box: view-box; transform-origin: 256px 418px; fill: var(--qf-mascot-shadow); opacity: 0.85; }
+.qf-mascot__follow { transform-box: view-box; transform-origin: 256px 134px; }
+.qf-mascot__antenna { transform-box: view-box; transform-origin: 256px 144px; }
+.qf-mascot__antenna-l { transform-box: view-box; transform-origin: 206px 146px; }
+.qf-mascot__antenna-r { transform-box: view-box; transform-origin: 306px 146px; }
+.qf-mascot__ear-l { transform-box: view-box; transform-origin: 174px 178px; }
+.qf-mascot__ear-r { transform-box: view-box; transform-origin: 338px 178px; }
+.qf-mascot__tail { transform-box: view-box; transform-origin: 366px 356px; }
+.qf-mascot__bell { transform-box: view-box; transform-origin: 256px 356px; }
 .qf-mascot__part { transform-box: fill-box; transform-origin: center; }
+.qf-mascot__lid { transform-box: fill-box; transform-origin: 50% 0%; transform: scaleY(0); }
+.qf-mascot__gaze-track { transform: translate(var(--qf-mascot-look-x, 0px), var(--qf-mascot-look-y, 0px)); transition: transform 140ms ease-out; }
+.qf-mascot__blush { opacity: 0.22; transition: opacity .25s ease; }
+.qf-mascot__outline { stroke: rgba(0, 0, 0, 0.12); stroke-width: 3; }
+.dark .qf-mascot__outline { stroke: rgba(255, 255, 255, 0.16); }
+.qf-mascot[data-shape='mochi'] .qf-mascot__outline,
+.qf-mascot[data-shape='deskbot'] .qf-mascot__outline,
+.qf-mascot[data-shape='cat'] .qf-mascot__outline { stroke-width: 5.5; }
 
-.qf-mascot__arc { display: none; }
+.qf-mascot__arc,
+.qf-mascot__mouth-happy,
+.qf-mascot__mouth-o,
+.qf-mascot__desk-happy,
+.qf-mascot__desk-sleep,
+.qf-mascot__desk-poke,
+.qf-mascot__desk-think-dots,
+.qf-mascot__desk-work-bar,
+.qf-mascot__desk-wait { display: none; }
 .qf-mascot[data-state='happy'] .qf-mascot__eye { display: none; }
 .qf-mascot[data-state='happy'] .qf-mascot__arc { display: block; }
+.qf-mascot[data-state='happy'] .qf-mascot__lid,
+.qf-mascot[data-state='wave'] .qf-mascot__lid,
+.qf-mascot[data-state='pleased'] .qf-mascot__lid { display: none; }
+.qf-mascot[data-state='happy'] .qf-mascot__mouth-happy,
+.qf-mascot[data-state='wave'] .qf-mascot__mouth-happy,
+.qf-mascot[data-state='pleased'] .qf-mascot__mouth-happy,
+.qf-mascot[data-state='happy'] .qf-mascot__desk-happy,
+.qf-mascot[data-state='wave'] .qf-mascot__desk-happy,
+.qf-mascot[data-state='pleased'] .qf-mascot__desk-happy { display: block; }
+.qf-mascot[data-state='happy'] .qf-mascot__blush { opacity: 0.72; }
+.qf-mascot[data-state='wave'] .qf-mascot__blush { opacity: 0.62; }
+.qf-mascot[data-state='pleased'] .qf-mascot__blush { opacity: 0.76; }
+.qf-mascot[data-state='peek'] .qf-mascot__blush { opacity: 0.48; }
+.qf-mascot[data-state='alert'] .qf-mascot__mouth-o,
+.qf-mascot[data-state='yawn'] .qf-mascot__mouth-o,
+.qf-mascot[data-state='surprise'] .qf-mascot__mouth-o { display: block; }
+.qf-mascot[data-state='alert'] .qf-mascot__cat-mouth,
+.qf-mascot[data-state='yawn'] .qf-mascot__cat-mouth,
+.qf-mascot[data-state='surprise'] .qf-mascot__cat-mouth { display: none; }
 
-.qf-mascot[data-look='default'] { --qf-mascot-body: #0B0B0C; --qf-mascot-eye: #FFFFFF; }
-.dark .qf-mascot[data-look='default'] { --qf-mascot-body: #FFFFFF; --qf-mascot-eye: #0B0B0C; }
+.qf-mascot[data-look='default'] { --qf-mascot-body: #0B0B0C; --qf-mascot-eye: #FFFFFF; --qf-mascot-sym: #0B0B0C; }
+.dark .qf-mascot[data-look='default'] { --qf-mascot-body: #FFFFFF; --qf-mascot-eye: #0B0B0C; --qf-mascot-sym: #FFFFFF; }
+.qf-mascot[data-look='default'] { --qf-mascot-blush: #F48A8A; --qf-mascot-ear-inner: #F2A59B; --qf-mascot-glow: #6CE5C2; --qf-mascot-catchlight: #0B0B0C; --qf-mascot-catchlight-opacity: 0.22; }
+.dark .qf-mascot[data-look='default'] { --qf-mascot-blush: #F4978E; --qf-mascot-ear-inner: #E99B92; --qf-mascot-glow: #6CE5C2; --qf-mascot-catchlight: #FFFFFF; --qf-mascot-catchlight-opacity: 0.92; }
+.qf-mascot[data-body-tone='light'] { --qf-mascot-sym: var(--foreground, #18181B); }
+.dark .qf-mascot[data-body-tone='light'] { --qf-mascot-sym: var(--qf-mascot-body); }
+.dark .qf-mascot[data-body-tone='dark'] { --qf-mascot-sym: var(--foreground, #F4F4F5); }
 
-.qf-mascot[data-state='idle'] .qf-mascot__body { animation: qf-mascot-body-idle 1.60s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__body { animation: qf-mascot-body-idle 3.60s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__shadow { animation: qf-mascot-shadow-idle 3.60s ease-in-out infinite; }
 .qf-mascot[data-state='idle'] .qf-mascot__eye-l,
-.qf-mascot[data-state='idle'] .qf-mascot__eye-r { animation: qf-mascot-eye-idle 1.60s linear infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__eye-r { animation: qf-mascot-eye-idle 3.60s linear infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__follow { animation: qf-mascot-follow-idle 3.60s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__antenna { animation: qf-mascot-antenna-idle 3.80s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__antenna-l { animation: qf-mascot-antenna-dual-l 3.80s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__antenna-r { animation: qf-mascot-antenna-dual-r 3.80s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__ear-l { animation: qf-mascot-ear-twitch-l 5.60s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__ear-r { animation: qf-mascot-ear-idle-r 3.60s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__tail { animation: qf-mascot-tail-idle 4.20s ease-in-out infinite; }
+.qf-mascot[data-state='idle'] .qf-mascot__bell { animation: qf-mascot-bell-gentle 3.60s ease-in-out infinite; }
 
 .qf-mascot[data-state='thinking'] .qf-mascot__body { animation: qf-mascot-body-thinking 1.80s cubic-bezier(.4,0,.2,1) infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__shadow { animation: qf-mascot-shadow-thinking 1.80s ease-in-out infinite; }
 .qf-mascot[data-state='thinking'] .qf-mascot__eye-l,
 .qf-mascot[data-state='thinking'] .qf-mascot__eye-r { animation: qf-mascot-eye-thinking 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__follow { animation: qf-mascot-follow-thinking 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__antenna { animation: qf-mascot-antenna-thinking 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__ear-l { animation: qf-mascot-ear-thinking-l 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__ear-r { animation: qf-mascot-ear-thinking-r 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__tail { animation: qf-mascot-tail-thinking 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__desk-think-dots { display: block; }
+.qf-mascot[data-state='thinking'] .qf-mascot__desk-think-dots circle { transform-box: fill-box; transform-origin: center; animation: qf-mascot-desk-dot 1.50s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__desk-think-dots circle:nth-child(2) { animation-delay: .22s; }
+.qf-mascot[data-state='thinking'] .qf-mascot__desk-think-dots circle:nth-child(3) { animation-delay: .44s; }
 
 .qf-mascot[data-state='working'] .qf-mascot__body { animation: qf-mascot-body-working 0.70s cubic-bezier(.3,0,.4,1) infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__shadow { animation: qf-mascot-shadow-working 0.70s ease-in-out infinite; }
 .qf-mascot[data-state='working'] .qf-mascot__eye-l,
 .qf-mascot[data-state='working'] .qf-mascot__eye-r { animation: qf-mascot-eye-working 0.70s linear infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__follow { animation: qf-mascot-follow-working 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__antenna { animation: qf-mascot-antenna-working 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__antenna-l { animation: qf-mascot-antenna-dual-l 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__antenna-r { animation: qf-mascot-antenna-dual-r 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__ear-l { animation: qf-mascot-ear-working-l 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__ear-r { animation: qf-mascot-ear-working-r 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__tail { animation: qf-mascot-tail-working 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__bell { animation: qf-mascot-bell-happy 0.70s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__desk-work-bar { display: block; }
+.qf-mascot[data-state='working'] .qf-mascot__desk-work-bar rect { animation: qf-mascot-work-scan 1.10s ease-in-out infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__led { animation: qf-mascot-led-fast 0.55s ease-in-out infinite; }
 
 .qf-mascot[data-state='happy'] .qf-mascot__body { animation: qf-mascot-body-happy 0.90s cubic-bezier(.3,0,.2,1) infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__shadow { animation: qf-mascot-shadow-happy 0.90s cubic-bezier(.3,0,.2,1) infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__follow { animation: qf-mascot-follow-happy 0.90s ease-in-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__antenna { animation: qf-mascot-antenna-happy 0.90s ease-in-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__antenna-l { animation: qf-mascot-antenna-dual-l 0.90s ease-in-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__antenna-r { animation: qf-mascot-antenna-dual-r 0.90s ease-in-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__ear-l { animation: qf-mascot-ear-happy-l 0.90s ease-in-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__ear-r { animation: qf-mascot-ear-happy-r 0.90s ease-in-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__tail { animation: qf-mascot-tail-happy 0.55s ease-in-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__bell { animation: qf-mascot-bell-happy 0.90s ease-in-out infinite; }
 
 .qf-mascot[data-state='sleepy'] .qf-mascot__body { animation: qf-mascot-body-sleepy 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__shadow { animation: qf-mascot-shadow-sleepy 3.20s ease-in-out infinite; }
 .qf-mascot[data-state='sleepy'] .qf-mascot__eye-l,
 .qf-mascot[data-state='sleepy'] .qf-mascot__eye-r { animation: qf-mascot-eye-sleepy 3.20s ease-in-out infinite; }
+.qf-mascot[data-shape='mochi'][data-state='sleepy'] .qf-mascot__eye-l,
+.qf-mascot[data-shape='mochi'][data-state='sleepy'] .qf-mascot__eye-r,
+.qf-mascot[data-shape='cat'][data-state='sleepy'] .qf-mascot__eye-l,
+.qf-mascot[data-shape='cat'][data-state='sleepy'] .qf-mascot__eye-r { animation: none; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__lid-l,
+.qf-mascot[data-state='sleepy'] .qf-mascot__lid-r { animation: qf-mascot-lid-sleepy 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__follow { animation: qf-mascot-follow-sleepy 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__antenna { animation: qf-mascot-antenna-sleepy 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__ear-l { animation: qf-mascot-ear-sleepy-l 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__ear-r { animation: qf-mascot-ear-sleepy-r 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__tail { animation: qf-mascot-tail-sleepy 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__desk-eyes-default { display: none; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__desk-sleep { display: block; animation: qf-mascot-sleep-dim 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__led { animation: qf-mascot-sleep-dim 3.20s ease-in-out infinite; }
+
+.qf-mascot[data-state='waiting'] .qf-mascot__body { animation: qf-mascot-body-waiting 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__shadow { animation: qf-mascot-shadow-waiting 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__eye-l,
+.qf-mascot[data-state='waiting'] .qf-mascot__eye-r { animation: qf-mascot-eye-waiting 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__follow { animation: qf-mascot-follow-waiting 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__antenna { animation: qf-mascot-antenna-waiting 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__antenna-l { animation: qf-mascot-antenna-dual-l 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__antenna-r { animation: qf-mascot-antenna-dual-r 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__ear-l { animation: qf-mascot-ear-waiting-l 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__ear-r { animation: qf-mascot-ear-waiting-r 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__tail { animation: qf-mascot-tail-thinking 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__bell { animation: qf-mascot-bell-gentle 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__desk-wait { display: block; animation: qf-mascot-desk-wait 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__led { animation: qf-mascot-led-waiting 1.80s ease-in-out infinite; }
 
 .qf-mascot[data-state='alert'] .qf-mascot__body { animation: qf-mascot-body-alert 1.10s cubic-bezier(.2,0,.3,1) infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__shadow { animation: qf-mascot-shadow-alert 1.10s ease-out infinite; }
 .qf-mascot[data-state='alert'] .qf-mascot__eye-l,
 .qf-mascot[data-state='alert'] .qf-mascot__eye-r { animation: qf-mascot-eye-alert 1.10s linear infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__follow { animation: qf-mascot-follow-alert 1.10s ease-out infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__antenna { animation: qf-mascot-antenna-alert 1.10s ease-out infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__antenna-l { animation: qf-mascot-antenna-dual-l 0.55s ease-in-out infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__antenna-r { animation: qf-mascot-antenna-dual-r 0.55s ease-in-out infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__ear-l { animation: qf-mascot-ear-alert-l 1.10s ease-out infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__ear-r { animation: qf-mascot-ear-alert-r 1.10s ease-out infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__bell { animation: qf-mascot-bell-happy 0.55s ease-in-out infinite; }
+.qf-mascot[data-state='alert'] .qf-mascot__led { animation: qf-mascot-led-alert 0.45s ease-in-out infinite; }
 
 .qf-mascot[data-state='walk'] .qf-mascot__body { animation: qf-mascot-body-walk 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__shadow { animation: qf-mascot-shadow-walk 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__follow { animation: qf-mascot-follow-working 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__antenna { animation: qf-mascot-antenna-working 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__antenna-l { animation: qf-mascot-antenna-dual-l 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__antenna-r { animation: qf-mascot-antenna-dual-r 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__ear-l { animation: qf-mascot-ear-working-l 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__ear-r { animation: qf-mascot-ear-working-r 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__tail { animation: qf-mascot-tail-working 0.80s ease-in-out infinite; }
+.qf-mascot[data-state='walk'] .qf-mascot__bell { animation: qf-mascot-bell-happy 0.80s ease-in-out infinite; }
 
 .qf-mascot[data-state='peek'] .qf-mascot__body { animation: qf-mascot-body-peek 2.40s ease-in-out infinite; }
+.qf-mascot[data-state='peek'] .qf-mascot__shadow { animation: qf-mascot-shadow-sleepy 2.40s ease-in-out infinite; }
 .qf-mascot[data-state='peek'] .qf-mascot__eye-l,
 .qf-mascot[data-state='peek'] .qf-mascot__eye-r { animation: qf-mascot-eye-peek 2.40s ease-in-out infinite; }
+.qf-mascot[data-state='peek'] .qf-mascot__follow { animation: qf-mascot-follow-peek 2.40s ease-in-out infinite; }
+.qf-mascot[data-state='peek'] .qf-mascot__antenna { animation: qf-mascot-antenna-idle 2.40s ease-in-out infinite; }
+.qf-mascot[data-state='peek'] .qf-mascot__ear-l { animation: qf-mascot-ear-peek-l 2.40s ease-in-out infinite; }
+.qf-mascot[data-state='peek'] .qf-mascot__ear-r { animation: qf-mascot-ear-peek-r 2.40s ease-in-out infinite; }
 
-.qf-mascot[data-state='wave'] .qf-mascot__body { animation: qf-mascot-body-wave 3.40s cubic-bezier(.3,0,.4,1) infinite; }
+.qf-mascot[data-state='wave'] .qf-mascot__body { animation: qf-mascot-body-wave 3.40s cubic-bezier(.3,0,.4,1) 1 forwards; }
 .qf-mascot[data-state='wave'] .qf-mascot__eye { display: none; }
 .qf-mascot[data-state='wave'] .qf-mascot__arc { display: block; }
+.qf-mascot[data-state='wave'] .qf-mascot__follow { animation: qf-mascot-follow-happy 1.10s ease-in-out 2; }
+.qf-mascot[data-state='wave'] .qf-mascot__antenna { animation: qf-mascot-antenna-happy 1.10s ease-in-out 2; }
+.qf-mascot[data-state='wave'] .qf-mascot__ear-l { animation: qf-mascot-ear-happy-l 1.10s ease-in-out 2; }
+.qf-mascot[data-state='wave'] .qf-mascot__ear-r { animation: qf-mascot-ear-happy-r 1.10s ease-in-out 2; }
+.qf-mascot[data-state='wave'] .qf-mascot__tail { animation: qf-mascot-tail-happy 0.65s ease-in-out 3; }
 
 .qf-mascot[data-state='stretch'] .qf-mascot__body { animation: qf-mascot-body-stretch 3.00s ease-in-out infinite; }
+.qf-mascot[data-state='stretch'] .qf-mascot__shadow { animation: qf-mascot-shadow-stretch 3.00s ease-in-out infinite; }
 .qf-mascot[data-state='stretch'] .qf-mascot__eye-l,
 .qf-mascot[data-state='stretch'] .qf-mascot__eye-r { animation: qf-mascot-eye-stretch 3.00s ease-in-out infinite; }
+.qf-mascot[data-state='stretch'] .qf-mascot__follow { animation: qf-mascot-follow-thinking 3.00s ease-in-out infinite; }
+.qf-mascot[data-state='stretch'] .qf-mascot__antenna { animation: qf-mascot-antenna-thinking 3.00s ease-in-out infinite; }
+.qf-mascot[data-state='stretch'] .qf-mascot__ear-l { animation: qf-mascot-ear-alert-l 3.00s ease-in-out infinite; }
+.qf-mascot[data-state='stretch'] .qf-mascot__ear-r { animation: qf-mascot-ear-alert-r 3.00s ease-in-out infinite; }
+.qf-mascot[data-state='stretch'] .qf-mascot__tail { animation: qf-mascot-tail-thinking 3.00s ease-in-out infinite; }
 
 .qf-mascot[data-state='yawn'] .qf-mascot__body { animation: qf-mascot-body-yawn 3.40s ease-in-out infinite; }
+.qf-mascot[data-state='yawn'] .qf-mascot__shadow { animation: qf-mascot-shadow-sleepy 3.40s ease-in-out infinite; }
 .qf-mascot[data-state='yawn'] .qf-mascot__eye-l,
 .qf-mascot[data-state='yawn'] .qf-mascot__eye-r { animation: qf-mascot-eye-yawn 3.40s ease-in-out infinite; }
+.qf-mascot[data-state='yawn'] .qf-mascot__follow { animation: qf-mascot-follow-sleepy 3.40s ease-in-out infinite; }
+.qf-mascot[data-state='yawn'] .qf-mascot__antenna { animation: qf-mascot-antenna-sleepy 3.40s ease-in-out infinite; }
+.qf-mascot[data-state='yawn'] .qf-mascot__ear-l { animation: qf-mascot-ear-sleepy-l 3.40s ease-in-out infinite; }
+.qf-mascot[data-state='yawn'] .qf-mascot__ear-r { animation: qf-mascot-ear-sleepy-r 3.40s ease-in-out infinite; }
+.qf-mascot[data-state='yawn'] .qf-mascot__tail { animation: qf-mascot-tail-sleepy 3.40s ease-in-out infinite; }
 
 .qf-mascot[data-state='pleased'] .qf-mascot__body { animation: qf-mascot-body-pleased 1.80s cubic-bezier(.3,0,.4,1) infinite; }
+.qf-mascot[data-state='pleased'] .qf-mascot__shadow { animation: qf-mascot-shadow-idle 1.80s ease-in-out infinite; }
 .qf-mascot[data-state='pleased'] .qf-mascot__eye { display: none; }
 .qf-mascot[data-state='pleased'] .qf-mascot__arc { display: block; }
+.qf-mascot[data-state='pleased'] .qf-mascot__follow { animation: qf-mascot-follow-happy 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='pleased'] .qf-mascot__antenna { animation: qf-mascot-antenna-happy 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='pleased'] .qf-mascot__ear-l { animation: qf-mascot-ear-happy-l 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='pleased'] .qf-mascot__ear-r { animation: qf-mascot-ear-happy-r 1.80s ease-in-out infinite; }
+.qf-mascot[data-state='pleased'] .qf-mascot__tail { animation: qf-mascot-tail-happy 0.70s ease-in-out infinite; }
 
 .qf-mascot[data-state='surprise'] .qf-mascot__body { animation: qf-mascot-body-surprise 1.20s cubic-bezier(.2,0,.3,1) infinite; }
+.qf-mascot[data-state='surprise'] .qf-mascot__shadow { animation: qf-mascot-shadow-alert 1.20s ease-out infinite; }
 .qf-mascot[data-state='surprise'] .qf-mascot__eye-l,
 .qf-mascot[data-state='surprise'] .qf-mascot__eye-r { animation: qf-mascot-eye-surprise 1.20s ease-out infinite; }
+.qf-mascot[data-state='surprise'] .qf-mascot__follow { animation: qf-mascot-follow-alert 1.20s ease-out infinite; }
+.qf-mascot[data-state='surprise'] .qf-mascot__antenna { animation: qf-mascot-antenna-alert 1.20s ease-out infinite; }
+.qf-mascot[data-state='surprise'] .qf-mascot__ear-l { animation: qf-mascot-ear-alert-l 1.20s ease-out infinite; }
+.qf-mascot[data-state='surprise'] .qf-mascot__ear-r { animation: qf-mascot-ear-alert-r 1.20s ease-out infinite; }
 
 .qf-mascot.qf-mascot--interactive { pointer-events: none; }
 .qf-mascot.qf-mascot--interactive .qf-mascot__ball { pointer-events: auto; cursor: pointer; }
@@ -63,21 +281,57 @@
 .qf-mascot[data-interact='hover'] .qf-mascot__body { animation: qf-mascot-body-hover 0.45s ease-out forwards; }
 .qf-mascot[data-interact='hover'] .qf-mascot__eye-l,
 .qf-mascot[data-interact='hover'] .qf-mascot__eye-r { animation: qf-mascot-eye-hover 0.45s ease-out forwards; }
+.qf-mascot[data-interact='hover'] .qf-mascot__blush { opacity: 0.42; }
+.qf-mascot[data-interact='hover'] .qf-mascot__desk-sleep { display: none; }
+.qf-mascot[data-interact='hover'] .qf-mascot__desk-eyes-default { display: block; }
 .qf-mascot[data-interact='hover-exit'] .qf-mascot__body { animation: qf-mascot-body-hover-exit 0.30s ease-in forwards; }
 .qf-mascot[data-interact='hover-exit'] .qf-mascot__eye-l,
 .qf-mascot[data-interact='hover-exit'] .qf-mascot__eye-r { animation: qf-mascot-eye-hover-exit 0.30s ease-in forwards; }
 
 .qf-mascot[data-interact='poke'] .qf-mascot__body { animation: qf-mascot-body-poke 0.60s cubic-bezier(.3,0,.4,1) 1; }
+.qf-mascot[data-interact='poke'] .qf-mascot__shadow { animation: qf-mascot-shadow-poke 0.60s ease-out 1; }
 .qf-mascot[data-interact='poke'] .qf-mascot__eye-l,
 .qf-mascot[data-interact='poke'] .qf-mascot__eye-r { animation: qf-mascot-eye-poke 0.60s linear 1; }
+.qf-mascot[data-interact='poke'] .qf-mascot__follow { animation: qf-mascot-follow-poke 0.60s ease-out 1; }
+.qf-mascot[data-interact='poke'] .qf-mascot__antenna { animation: qf-mascot-antenna-poke 0.60s ease-out 1; }
+.qf-mascot[data-interact='poke'] .qf-mascot__ear-l { animation: qf-mascot-ear-airplane-l 0.60s ease-out 1; }
+.qf-mascot[data-interact='poke'] .qf-mascot__ear-r { animation: qf-mascot-ear-airplane-r 0.60s ease-out 1; }
+.qf-mascot[data-interact='poke'] .qf-mascot__desk-eyes-default,
+.qf-mascot[data-interact='poke'] .qf-mascot__desk-sleep { display: none; }
+.qf-mascot[data-interact='poke'] .qf-mascot__desk-poke { display: block; }
+.qf-mascot[data-interact='poke'] .qf-mascot__blush { opacity: 0.78; }
 
 .qf-mascot[data-interact='dizzy'] .qf-mascot__body { animation: qf-mascot-body-dizzy 1.50s ease-in-out 1; }
 .qf-mascot[data-interact='dizzy'] .qf-mascot__eye-l { animation: qf-mascot-dizzy-eye-l 1.50s linear 1; }
 .qf-mascot[data-interact='dizzy'] .qf-mascot__eye-r { animation: qf-mascot-dizzy-eye-r 1.50s linear 1; }
+.qf-mascot[data-interact='dizzy'] .qf-mascot__follow { animation: qf-mascot-follow-poke 1.50s ease-in-out 1; }
+.qf-mascot[data-interact='dizzy'] .qf-mascot__antenna { animation: qf-mascot-antenna-poke 1.50s ease-in-out 1; }
+.qf-mascot[data-interact='dizzy'] .qf-mascot__ear-l { animation: qf-mascot-ear-airplane-l 1.50s ease-in-out 1; }
+.qf-mascot[data-interact='dizzy'] .qf-mascot__ear-r { animation: qf-mascot-ear-airplane-r 1.50s ease-in-out 1; }
+.qf-mascot[data-interact='dizzy'] .qf-mascot__desk-sleep { display: none; }
+.qf-mascot[data-interact='dizzy'] .qf-mascot__desk-eyes-default { display: block; }
 
 .qf-mascot[data-interact='surprise'] .qf-mascot__body { animation: qf-mascot-body-surprise 1.20s cubic-bezier(.2,0,.3,1) 1; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__shadow { animation: qf-mascot-shadow-alert 1.20s ease-out 1; }
 .qf-mascot[data-interact='surprise'] .qf-mascot__eye-l,
 .qf-mascot[data-interact='surprise'] .qf-mascot__eye-r { animation: qf-mascot-eye-surprise 1.20s ease-out 1; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__follow { animation: qf-mascot-follow-alert 1.20s ease-out 1; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__antenna { animation: qf-mascot-antenna-alert 1.20s ease-out 1; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__ear-l { animation: qf-mascot-ear-alert-l 1.20s ease-out 1; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__ear-r { animation: qf-mascot-ear-alert-r 1.20s ease-out 1; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__mouth-o { display: block; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__cat-mouth,
+.qf-mascot[data-interact='surprise'] .qf-mascot__desk-sleep { display: none; }
+.qf-mascot[data-interact='surprise'] .qf-mascot__desk-eyes-default { display: block; }
+
+.qf-mascot[data-interact='hover'] .qf-mascot__lid-l,
+.qf-mascot[data-interact='hover'] .qf-mascot__lid-r,
+.qf-mascot[data-interact='poke'] .qf-mascot__lid-l,
+.qf-mascot[data-interact='poke'] .qf-mascot__lid-r,
+.qf-mascot[data-interact='dizzy'] .qf-mascot__lid-l,
+.qf-mascot[data-interact='dizzy'] .qf-mascot__lid-r,
+.qf-mascot[data-interact='surprise'] .qf-mascot__lid-l,
+.qf-mascot[data-interact='surprise'] .qf-mascot__lid-r { animation: none; transform: scaleY(0); }
 
 .qf-mascot__tilt,
 .qf-mascot__gaze { transform-box: fill-box; transform-origin: center; }
@@ -87,53 +341,116 @@
 .qf-mascot[data-ambient='look'] .qf-mascot__sym-quest { display: block; animation: qf-mascot-quest-look 3.30s linear 1; }
 
 .qf-mascot__sym { display: none; }
+.qf-mascot__sym-dots-float,
+.qf-mascot__sym-dots-tail-1,
+.qf-mascot__sym-dots-tail-2,
+.qf-mascot__sym-dot,
 .qf-mascot__sym-z,
 .qf-mascot__sym-bang,
-.qf-mascot__sym-heart,
+.qf-mascot__sym-heart-1,
+.qf-mascot__sym-heart-2,
 .qf-mascot__sym-sweat,
 .qf-mascot__sym-poke,
 .qf-mascot__sym-quest { transform-box: fill-box; transform-origin: center; }
-.qf-mascot__sym-dizzy-orbit { transform-box: view-box; transform-origin: 256px 84px; }
+.qf-mascot__sym-dizzy-orbit { transform-box: view-box; transform-origin: 256px 56px; }
 
 .qf-mascot[data-state='thinking'] .qf-mascot__sym-dots { display: block; }
-.qf-mascot[data-state='thinking'] .qf-mascot__sym-dots circle { animation: qf-mascot-sym-dot 1.80s ease-out infinite; }
-.qf-mascot[data-state='thinking'] .qf-mascot__sym-dots circle:nth-child(2) { animation-name: qf-mascot-sym-dot-2; }
-.qf-mascot[data-state='thinking'] .qf-mascot__sym-dots circle:nth-child(3) { animation-name: qf-mascot-sym-dot-3; }
+.qf-mascot[data-state='thinking'] .qf-mascot__sym-dots-float { animation: qf-mascot-sym-float 2.20s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__sym-dots-tail-1 { animation: qf-mascot-sym-tail-pop 2.20s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__sym-dots-tail-2 { animation: qf-mascot-sym-tail-pop 2.20s ease-in-out 0.25s infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__sym-dot-1 { animation: qf-mascot-sym-dot 1.50s ease-in-out infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__sym-dot-2 { animation: qf-mascot-sym-dot 1.50s ease-in-out 0.22s infinite; }
+.qf-mascot[data-state='thinking'] .qf-mascot__sym-dot-3 { animation: qf-mascot-sym-dot 1.50s ease-in-out 0.44s infinite; }
 
 .qf-mascot[data-state='sleepy'] .qf-mascot__sym-zz { display: block; }
-.qf-mascot[data-state='sleepy'] .qf-mascot__sym-z { animation: qf-mascot-sym-z 3.20s ease-in-out infinite; }
-.qf-mascot__sym-zz g:nth-child(2) .qf-mascot__sym-z { animation-delay: .45s; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__sym-z-1 { animation: qf-mascot-sym-z 3.20s ease-in-out infinite; }
+.qf-mascot[data-state='sleepy'] .qf-mascot__sym-z-2 { animation: qf-mascot-sym-z 3.20s ease-in-out 0.75s infinite backwards; }
 
-.qf-mascot[data-state='alert'] .qf-mascot__sym-bang { display: block; animation: qf-mascot-sym-bang 1.10s ease-out infinite; }
+.qf-mascot[data-state='waiting'] .qf-mascot__sym-quest { display: block; animation: qf-mascot-sym-quest-wait 2.00s ease-in-out infinite; }
+.qf-mascot[data-shape='deskbot'][data-state='waiting'] .qf-mascot__sym-quest { display: none; }
+
+.qf-mascot[data-state='alert'] .qf-mascot__sym-bang { display: block; animation: qf-mascot-sym-bang 1.15s cubic-bezier(.22,1,.36,1) infinite; }
 
 .qf-mascot[data-state='happy'] .qf-mascot__sym-heart,
-.qf-mascot[data-state='pleased'] .qf-mascot__sym-heart { display: block; animation: qf-mascot-sym-heart 0.90s ease-out infinite; }
+.qf-mascot[data-state='pleased'] .qf-mascot__sym-heart { display: block; }
+.qf-mascot[data-state='happy'] .qf-mascot__sym-heart-1,
+.qf-mascot[data-state='pleased'] .qf-mascot__sym-heart-1 { animation: qf-mascot-sym-heart 1.60s ease-out infinite; }
+.qf-mascot[data-state='happy'] .qf-mascot__sym-heart-2,
+.qf-mascot[data-state='pleased'] .qf-mascot__sym-heart-2 { animation: qf-mascot-sym-heart-2 1.60s ease-out 0.42s infinite backwards; }
 
-.qf-mascot[data-state='working'] .qf-mascot__sym-sweat { display: block; animation: qf-mascot-sym-sweat 1.40s ease-in infinite; }
+.qf-mascot[data-state='working'] .qf-mascot__sym-sweat { display: block; animation: qf-mascot-sym-sweat 1.50s ease-in infinite; }
 
 .qf-mascot[data-interact='poke'] .qf-mascot__sym-poke { display: block; animation: qf-mascot-sym-poke 0.60s ease-out 1 forwards; }
 
 .qf-mascot[data-interact='dizzy'] .qf-mascot__sym-dizzy { display: block; }
 .qf-mascot[data-interact='dizzy'] .qf-mascot__sym-dizzy-orbit { animation: qf-mascot-sym-star-orbit 1.50s linear 1 forwards; }
 
+.qf-mascot[data-shape='deskbot'] .qf-mascot__sym-dots,
+.qf-mascot[data-shape='deskbot'] .qf-mascot__sym-sweat,
+.qf-mascot[data-shape='deskbot'] .qf-mascot__sym-poke { display: none !important; }
+
 .qf-mascot.qf-mascot--static .qf-mascot__body,
+.qf-mascot.qf-mascot--static .qf-mascot__shadow,
+.qf-mascot.qf-mascot--static .qf-mascot__follow,
+.qf-mascot.qf-mascot--static .qf-mascot__antenna,
+.qf-mascot.qf-mascot--static .qf-mascot__antenna-l,
+.qf-mascot.qf-mascot--static .qf-mascot__antenna-r,
+.qf-mascot.qf-mascot--static .qf-mascot__ear-l,
+.qf-mascot.qf-mascot--static .qf-mascot__ear-r,
+.qf-mascot.qf-mascot--static .qf-mascot__tail,
+.qf-mascot.qf-mascot--static .qf-mascot__bell,
+.qf-mascot.qf-mascot--static .qf-mascot__lid,
+.qf-mascot.qf-mascot--static .qf-mascot__led,
+.qf-mascot.qf-mascot--static .qf-mascot__desk-think-dots circle,
+.qf-mascot.qf-mascot--static .qf-mascot__desk-work-bar rect,
+.qf-mascot.qf-mascot--static .qf-mascot__desk-sleep,
+.qf-mascot.qf-mascot--static .qf-mascot__desk-wait,
 .qf-mascot.qf-mascot--static .qf-mascot__part,
 .qf-mascot.qf-mascot--static .qf-mascot__tilt,
 .qf-mascot.qf-mascot--static .qf-mascot__gaze { animation: none !important; transform: none !important; }
+.qf-mascot.qf-mascot--static .qf-mascot__gaze-track { transform: none !important; transition: none !important; }
+.qf-mascot.qf-mascot--static .qf-mascot__lid { transform: scaleY(0) !important; }
 .qf-mascot.qf-mascot--static .qf-mascot__sym { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .qf-mascot[data-state] .qf-mascot__body,
+  .qf-mascot[data-state] .qf-mascot__shadow,
+  .qf-mascot[data-state] .qf-mascot__follow,
+  .qf-mascot[data-state] .qf-mascot__antenna,
+  .qf-mascot[data-state] .qf-mascot__antenna-l,
+  .qf-mascot[data-state] .qf-mascot__antenna-r,
+  .qf-mascot[data-state] .qf-mascot__ear-l,
+  .qf-mascot[data-state] .qf-mascot__ear-r,
+  .qf-mascot[data-state] .qf-mascot__tail,
+  .qf-mascot[data-state] .qf-mascot__bell,
+  .qf-mascot[data-state] .qf-mascot__lid,
+  .qf-mascot[data-state] .qf-mascot__led,
+  .qf-mascot[data-state] .qf-mascot__desk-think-dots circle,
+  .qf-mascot[data-state] .qf-mascot__desk-work-bar rect,
+  .qf-mascot[data-state] .qf-mascot__desk-sleep,
+  .qf-mascot[data-state] .qf-mascot__desk-wait,
   .qf-mascot[data-state] .qf-mascot__part,
   .qf-mascot[data-interact] .qf-mascot__body,
+  .qf-mascot[data-interact] .qf-mascot__shadow,
+  .qf-mascot[data-interact] .qf-mascot__follow,
+  .qf-mascot[data-interact] .qf-mascot__antenna,
+  .qf-mascot[data-interact] .qf-mascot__antenna-l,
+  .qf-mascot[data-interact] .qf-mascot__antenna-r,
+  .qf-mascot[data-interact] .qf-mascot__ear-l,
+  .qf-mascot[data-interact] .qf-mascot__ear-r,
+  .qf-mascot[data-interact] .qf-mascot__tail,
+  .qf-mascot[data-interact] .qf-mascot__bell,
+  .qf-mascot[data-interact] .qf-mascot__lid,
   .qf-mascot[data-interact] .qf-mascot__part,
   .qf-mascot[data-ambient] .qf-mascot__tilt,
   .qf-mascot[data-ambient] .qf-mascot__gaze,
   .qf-mascot-stroll { animation: none !important; transform: none !important; }
+  .qf-mascot .qf-mascot__gaze-track { transform: none !important; transition: none !important; }
+  .qf-mascot .qf-mascot__lid { transform: scaleY(0) !important; }
   .qf-mascot .qf-mascot__sym,
   .qf-mascot .qf-mascot__sym * { animation: none !important; }
 }
-.qf-mascot[data-state] { animation: qf-mascot-breathe 3.20s ease-in-out infinite; transform-origin: 50% 50%; }
+.qf-mascot[data-state]:not([data-state='idle']) { animation: qf-mascot-breathe 3.20s ease-in-out infinite; transform-origin: 50% 80%; }
 
 .qf-mascot.qf-mascot--static { animation: none !important; }
 
@@ -142,28 +459,24 @@
 }
 
 @keyframes qf-mascot-body-idle {
-  0%        { transform: translateY(0)     scale(1, 1); }
-  50%       { transform: translateY(-30px) scale(0.92, 1.10); }
-  100%      { transform: translateY(0)     scale(1, 1); }
+  0%, 100%  { transform: translateY(0) scale(1, 1); }
+  50%       { transform: translateY(0) scale(0.99, 1.022); }
 }
 @keyframes qf-mascot-eye-idle {
-  0%, 60%   { transform: scaleY(1); }
-  62%       { transform: scaleY(0.06); }
-  68%       { transform: scaleY(1); }
-  80%       { transform: scaleY(1); }
-  82%       { transform: scaleY(0.06); }
-  88%,100%  { transform: scaleY(1); }
+  0%, 78%   { transform: scaleY(1); }
+  81%       { transform: scaleY(0.06); }
+  84%, 100% { transform: scaleY(1); }
 }
 @keyframes qf-mascot-body-thinking {
   0%        { transform: rotate(0)      translateY(0); }
-  12%       { transform: rotate(-14deg) translateY(-8px); }
-  38%       { transform: rotate(-11deg) translateY(-5px); }
-  48%       { transform: rotate(13deg)  translateY(-9px); }
-  70%       { transform: rotate(9deg)   translateY(-6px); }
-  78%       { transform: rotate(0)      translateY(0) scale(1,1); }
-  84%       { transform: rotate(0)      translateY(-10px) scale(1.12, 0.88); }
-  92%       { transform: rotate(0)      translateY(2px)  scale(0.96, 1.06); }
-  100%      { transform: rotate(0)      translateY(0) scale(1,1); }
+  12%       { transform: rotate(-11deg) translateY(0); }
+  38%       { transform: rotate(-9deg)  translateY(0); }
+  48%       { transform: rotate(10deg)  translateY(0); }
+  70%       { transform: rotate(8deg)   translateY(0); }
+  78%       { transform: rotate(0)      translateY(0) scale(1, 1); }
+  84%       { transform: rotate(0)      translateY(0) scale(1.08, 0.92); }
+  92%       { transform: rotate(0)      translateY(-8px) scale(0.96, 1.05); }
+  100%      { transform: rotate(0)      translateY(0) scale(1, 1); }
 }
 @keyframes qf-mascot-eye-thinking {
   0%        { transform: translateX(0); }
@@ -175,30 +488,30 @@
   100%      { transform: translateX(0); }
 }
 @keyframes qf-mascot-body-working {
-  0%        { transform: rotate(-6deg) translateY(0)     scale(1, 1); }
-  30%       { transform: rotate(-6deg) translateY(-26px) scale(0.93, 1.09); }
-  55%       { transform: rotate(-6deg) translateY(2px)   scale(1.14, 0.86); }
-  80%,100%  { transform: rotate(-6deg) translateY(0)     scale(1, 1); }
+  0%        { transform: rotate(-5deg) translateY(0)     scale(1, 1); }
+  30%       { transform: rotate(-5deg) translateY(-24px) scale(0.93, 1.09); }
+  55%       { transform: rotate(-5deg) translateY(0)     scale(1.14, 0.86); }
+  80%,100%  { transform: rotate(-5deg) translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-eye-working {
   0%,100%   { transform: translateY(9px) scaleY(0.92); }
 }
 @keyframes qf-mascot-body-happy {
-  0%        { transform: translateY(0)    scale(1, 1); }
-  14%       { transform: translateY(18px) scale(1.20, 0.80); }
-  38%       { transform: translateY(-68px) scale(0.86, 1.16); }
-  58%       { transform: translateY(0)    scale(1, 1); }
-  66%       { transform: translateY(10px) scale(1.30, 0.70); }
+  0%        { transform: translateY(0)     scale(1, 1); }
+  14%       { transform: translateY(0)     scale(1.20, 0.80); }
+  38%       { transform: translateY(-52px) scale(0.88, 1.14); }
+  58%       { transform: translateY(0)     scale(1, 1); }
+  66%       { transform: translateY(0)     scale(1.24, 0.76); }
   80%       { transform: translateY(-24px) scale(0.95, 1.06); }
-  92%,100%  { transform: translateY(0)    scale(1, 1); }
+  92%,100%  { transform: translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-body-sleepy {
-  0%        { transform: rotate(0)     translateY(0)    scale(1, 1); }
-  28%       { transform: rotate(-7deg) translateY(20px) scale(1.07, 0.90); }
-  42%       { transform: rotate(-2deg) translateY(7px)  scale(1.02, 0.97); }
-  68%       { transform: rotate(-13deg) translateY(30px) scale(1.12, 0.85); }
-  86%       { transform: rotate(-4deg) translateY(9px)  scale(1.03, 0.96); }
-  100%      { transform: rotate(0)     translateY(0)    scale(1, 1); }
+  0%        { transform: rotate(0)      translateY(0) scale(1, 1); }
+  28%       { transform: rotate(-6deg)  translateY(0) scale(1.07, 0.90); }
+  42%       { transform: rotate(-2deg)  translateY(0) scale(1.02, 0.97); }
+  68%       { transform: rotate(-10deg) translateY(0) scale(1.12, 0.85); }
+  86%       { transform: rotate(-3deg)  translateY(0) scale(1.03, 0.96); }
+  100%      { transform: rotate(0)      translateY(0) scale(1, 1); }
 }
 @keyframes qf-mascot-eye-sleepy {
   0%, 18%   { transform: scaleY(1); }
@@ -206,37 +519,37 @@
   60%       { transform: scaleY(0.55); }
   70%       { transform: scaleY(0.08); }
   88%       { transform: scaleY(0.5); }
-  100%      { transform: scaleY(0.8); }
+  100%      { transform: scaleY(1); }
 }
 @keyframes qf-mascot-body-alert {
-  0%        { transform: translateY(0) scale(1,1); }
-  10%       { transform: translateY(-58px) scale(0.80, 1.22); }
-  26%       { transform: translateY(0) scale(1.32, 0.68); }
-  34%       { transform: translateX(-16px) rotate(-5deg) scale(1.06,0.94); }
-  44%       { transform: translateX(16px)  rotate(5deg)  scale(1.06,0.94); }
-  54%       { transform: translateX(-9px)  rotate(-3deg); }
+  0%        { transform: translateY(0)     scale(1, 1); }
+  10%       { transform: translateY(-44px) scale(0.84, 1.16); }
+  26%       { transform: translateY(0)     scale(1.28, 0.72); }
+  34%       { transform: translateX(-14px) rotate(-4deg) scale(1.05, 0.95); }
+  44%       { transform: translateX(14px)  rotate(4deg)  scale(1.05, 0.95); }
+  54%       { transform: translateX(-8px)  rotate(-2deg); }
   62%       { transform: translateX(0)     rotate(0); }
-  100%      { transform: translateY(0) scale(1,1); }
+  100%      { transform: translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-eye-alert {
   0%, 8%    { transform: scale(1); }
   14%, 100% { transform: scale(1.3, 1.35); }
 }
 @keyframes qf-mascot-body-walk {
-  0%        { transform: translateY(0)   scale(1, 1); }
+  0%        { transform: translateY(0)     scale(1, 1); }
   22%       { transform: translateY(-30px) scale(0.94, 1.08); }
-  48%       { transform: translateY(2px) scale(1.10, 0.90); }
+  48%       { transform: translateY(0)     scale(1.10, 0.90); }
   72%       { transform: translateY(-16px) scale(0.97, 1.05); }
-  100%      { transform: translateY(0)   scale(1, 1); }
+  100%      { transform: translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-body-peek {
   0%        { transform: translateY(0) scale(1, 1); }
-  12%       { transform: translateY(12px) scale(1.05, 0.94); }
-  23%       { transform: translateY(10px) scale(1.04, 0.95); }
-  33%       { transform: translateY(13px) scale(1.06, 0.93); }
-  44%       { transform: translateY(10px) scale(1.04, 0.95); }
-  54%       { transform: translateY(13px) scale(1.06, 0.93); }
-  67%       { transform: translateY(10px) scale(1.04, 0.95); }
+  12%       { transform: translateY(0) scale(1.06, 0.92); }
+  23%       { transform: translateY(0) scale(1.04, 0.94); }
+  33%       { transform: translateY(0) scale(1.07, 0.91); }
+  44%       { transform: translateY(0) scale(1.04, 0.94); }
+  54%       { transform: translateY(0) scale(1.07, 0.91); }
+  67%       { transform: translateY(0) scale(1.04, 0.94); }
   79%,100%  { transform: translateY(0) scale(1, 1); }
 }
 @keyframes qf-mascot-eye-peek {
@@ -250,26 +563,26 @@
   79%,100%  { transform: translate(0,0) scaleY(1); }
 }
 @keyframes qf-mascot-body-wave {
-  0%        { transform: rotate(0) translateY(0); }
-  6%        { transform: rotate(-10deg) translateY(-4px); }
-  12%       { transform: rotate(10deg) translateY(-6px); }
-  17%       { transform: rotate(-10deg) translateY(-4px); }
-  21%       { transform: rotate(9deg) translateY(-5px); }
-  25%       { transform: rotate(-8deg) translateY(-3px); }
-  29%       { transform: rotate(0) translateY(-10px) scale(0.98, 1.03); }
-  33%,100%  { transform: rotate(0) translateY(0) scale(1, 1); }
+  0%        { transform: rotate(0)     translateY(0); }
+  6%        { transform: rotate(-8deg) translateY(-2px); }
+  12%       { transform: rotate(8deg)  translateY(-4px); }
+  17%       { transform: rotate(-8deg) translateY(-2px); }
+  21%       { transform: rotate(7deg)  translateY(-3px); }
+  25%       { transform: rotate(-6deg) translateY(-2px); }
+  29%       { transform: rotate(0)     translateY(-10px) scale(0.98, 1.03); }
+  33%,100%  { transform: rotate(0)     translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-body-stretch {
-  0%        { transform: translateY(0) scale(1, 1); }
-  9%        { transform: translateY(8px) scale(1.08, 0.90); }
-  22%       { transform: translateY(-18px) scale(0.90, 1.14); }
-  30%       { transform: translateY(-20px) scale(0.92, 1.13); }
-  45%       { transform: translateY(-20px) scale(0.92, 1.13); }
-  50%       { transform: translateY(-18px) scale(0.92, 1.13); }
-  55%       { transform: translateY(-20px) scale(0.92, 1.13); }
-  65%       { transform: translateY(-19px) scale(0.92, 1.13); }
-  75%       { transform: translateY(4px) scale(1.06, 0.94); }
-  87%,100%  { transform: translateY(0) scale(1, 1); }
+  0%        { transform: translateY(0)    scale(1, 1); }
+  9%        { transform: translateY(0)    scale(1.08, 0.90); }
+  22%       { transform: translateY(-4px) scale(0.90, 1.14); }
+  30%       { transform: translateY(-6px) scale(0.92, 1.13); }
+  45%       { transform: translateY(-6px) scale(0.92, 1.13); }
+  50%       { transform: translateY(-4px) scale(0.92, 1.13); }
+  55%       { transform: translateY(-6px) scale(0.92, 1.13); }
+  65%       { transform: translateY(-5px) scale(0.92, 1.13); }
+  75%       { transform: translateY(0)    scale(1.06, 0.94); }
+  87%,100%  { transform: translateY(0)    scale(1, 1); }
 }
 @keyframes qf-mascot-eye-stretch {
   0%, 9%    { transform: scaleY(1); }
@@ -278,14 +591,14 @@
   87%,100%  { transform: scaleY(1); }
 }
 @keyframes qf-mascot-body-yawn {
-  0%        { transform: translateY(0) scale(1, 1) rotate(0); }
-  12%       { transform: translateY(4px) scale(1.10, 0.90) rotate(0); }
-  29%       { transform: translateY(-10px) scale(0.94, 1.10) rotate(0); }
-  38%       { transform: translateY(-9px) scale(0.95, 1.09) rotate(0); }
-  47%       { transform: translateY(-11px) scale(0.94, 1.10) rotate(0); }
-  53%       { transform: translateY(-9px) scale(0.95, 1.09) rotate(2deg); }
-  62%       { transform: translateY(14px) scale(1.08, 0.92) rotate(-2deg); }
-  76%,100%  { transform: translateY(0) scale(1, 1) rotate(0); }
+  0%        { transform: translateY(0)    scale(1, 1) rotate(0); }
+  12%       { transform: translateY(0)    scale(1.10, 0.90) rotate(0); }
+  29%       { transform: translateY(-6px) scale(0.94, 1.10) rotate(0); }
+  38%       { transform: translateY(-5px) scale(0.95, 1.09) rotate(0); }
+  47%       { transform: translateY(-7px) scale(0.94, 1.10) rotate(0); }
+  53%       { transform: translateY(-5px) scale(0.95, 1.09) rotate(2deg); }
+  62%       { transform: translateY(0)    scale(1.08, 0.90) rotate(-2deg); }
+  76%,100%  { transform: translateY(0)    scale(1, 1) rotate(0); }
 }
 @keyframes qf-mascot-eye-yawn {
   0%        { transform: scaleY(1); }
@@ -295,22 +608,22 @@
   100%      { transform: scaleY(1); }
 }
 @keyframes qf-mascot-body-pleased {
-  0%        { transform: rotate(0) translateY(0); }
-  8%        { transform: rotate(-6deg) translateY(2px); }
-  17%       { transform: rotate(6deg) translateY(0); }
-  25%       { transform: rotate(-4deg) translateY(2px); }
-  31%       { transform: rotate(0) translateY(0); }
+  0%        { transform: rotate(0)     translateY(0); }
+  8%        { transform: rotate(-5deg) translateY(0); }
+  17%       { transform: rotate(5deg)  translateY(0); }
+  25%       { transform: rotate(-3deg) translateY(0); }
+  31%       { transform: rotate(0)     translateY(0); }
   39%       { transform: translateY(-10px) scale(0.97, 1.04); }
-  50%       { transform: translateY(0) scale(1, 1); }
+  50%       { transform: translateY(0)     scale(1, 1); }
   61%       { transform: translateY(-4px); }
-  72%,100%  { transform: translateY(0) scale(1, 1); }
+  72%,100%  { transform: translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-body-surprise {
-  0%        { transform: translateY(0) scale(1, 1); }
+  0%        { transform: translateY(0)    scale(1, 1); }
   7%        { transform: translateY(-6px) scale(0.96, 1.05); }
-  17%       { transform: translateY(2px) scale(1.03, 0.97); }
+  17%       { transform: translateY(0)    scale(1.03, 0.97); }
   29%       { transform: translateY(-3px) scale(0.99, 1.01); }
-  42%,100%  { transform: translateY(0) scale(1, 1); }
+  42%,100%  { transform: translateY(0)    scale(1, 1); }
 }
 @keyframes qf-mascot-eye-surprise {
   0%        { transform: scale(1); }
@@ -319,14 +632,14 @@
 }
 @keyframes qf-mascot-body-hover {
   0%        { transform: translateY(0)    scale(1, 1); }
-  100%      { transform: translateY(-10px) scale(0.97, 1.04); }
+  100%      { transform: translateY(-6px) scale(0.97, 1.04); }
 }
 @keyframes qf-mascot-eye-hover {
   0%        { transform: translateY(0); }
   100%      { transform: translateY(-10px); }
 }
 @keyframes qf-mascot-body-hover-exit {
-  0%        { transform: translateY(-10px) scale(0.97, 1.04); }
+  0%        { transform: translateY(-6px) scale(0.97, 1.04); }
   100%      { transform: translateY(0)    scale(1, 1); }
 }
 @keyframes qf-mascot-eye-hover-exit {
@@ -334,14 +647,14 @@
   100%      { transform: translateY(0); }
 }
 @keyframes qf-mascot-body-poke {
-  0%        { transform: translateY(0)    scale(1, 1); }
-  18%       { transform: translateY(14px) scale(1.26, 0.72); }
-  34%       { transform: translateY(-34px) scale(0.90, 1.10); }
-  48%       { transform: translateY(4px)  scale(1.10, 0.90); }
-  62%       { transform: translateY(-12px) scale(0.98, 1.03); }
-  78%       { transform: translateY(0)    scale(1, 1); }
-  88%       { transform: translateY(3px)  scale(1.04, 0.96); }
-  100%      { transform: translateY(0)    scale(1, 1); }
+  0%        { transform: translateY(0)     scale(1, 1); }
+  18%       { transform: translateY(0)     scale(1.26, 0.72); }
+  34%       { transform: translateY(-30px) scale(0.90, 1.10); }
+  48%       { transform: translateY(0)     scale(1.10, 0.90); }
+  62%       { transform: translateY(-10px) scale(0.98, 1.03); }
+  78%       { transform: translateY(0)     scale(1, 1); }
+  88%       { transform: translateY(0)     scale(1.04, 0.96); }
+  100%      { transform: translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-eye-poke {
   0%, 14%   { transform: scaleY(1); }
@@ -350,15 +663,15 @@
   100%      { transform: scaleY(1); }
 }
 @keyframes qf-mascot-body-dizzy {
-  0%        { transform: rotate(0)     translateY(0)    scale(1, 1); }
-  10%       { transform: rotate(-10deg) translateY(4px)  scale(1.06, 0.94); }
-  22%       { transform: rotate(12deg) translateY(-6px) scale(0.96, 1.05); }
-  34%       { transform: rotate(-13deg) translateY(6px)  scale(1.07, 0.93); }
-  46%       { transform: rotate(14deg) translateY(-4px) scale(0.95, 1.05); }
-  58%       { transform: rotate(-12deg) translateY(4px)  scale(1.06, 0.94); }
-  70%       { transform: rotate(9deg)  translateY(-2px) scale(0.97, 1.03); }
-  82%       { transform: rotate(-5deg) translateY(0)    scale(1, 1); }
-  100%      { transform: rotate(0)     translateY(0)    scale(1, 1); }
+  0%        { transform: rotate(0)      translateY(0)    scale(1, 1); }
+  10%       { transform: rotate(-8deg)  translateY(0)    scale(1.06, 0.94); }
+  22%       { transform: rotate(10deg)  translateY(-4px) scale(0.96, 1.05); }
+  34%       { transform: rotate(-10deg) translateY(0)    scale(1.07, 0.93); }
+  46%       { transform: rotate(11deg)  translateY(-3px) scale(0.95, 1.05); }
+  58%       { transform: rotate(-9deg)  translateY(0)    scale(1.06, 0.94); }
+  70%       { transform: rotate(7deg)   translateY(-2px) scale(0.97, 1.03); }
+  82%       { transform: rotate(-4deg)  translateY(0)    scale(1, 1); }
+  100%      { transform: rotate(0)      translateY(0)    scale(1, 1); }
 }
 @keyframes qf-mascot-dizzy-eye-l {
   0.0%  { transform: translate(8.0px, 0.0px) scale(0.9, 0.8); }
@@ -443,60 +756,56 @@
   76%       { opacity: 1; transform: translateY(-5px) rotate(-8deg); }
   80%, 100% { opacity: 0; transform: translateY(0) rotate(0); }
 }
+@keyframes qf-mascot-sym-float {
+  0%, 100%  { transform: translateY(0px); }
+  50%       { transform: translateY(-7px); }
+}
+@keyframes qf-mascot-sym-tail-pop {
+  0%, 100%  { transform: scale(0.88); opacity: 0.72; }
+  50%       { transform: scale(1.08); opacity: 1; }
+}
 @keyframes qf-mascot-sym-dot {
-  0%        { opacity: 0; transform: translateY(6px); }
-  6%        { opacity: 1; transform: translateY(0); }
-  78%       { opacity: 1; transform: translateY(0); }
-  89%, 100% { opacity: 0; }
-}
-@keyframes qf-mascot-sym-dot-2 {
-  0%, 17%   { opacity: 0; transform: translateY(6px); }
-  23%       { opacity: 1; transform: translateY(0); }
-  78%       { opacity: 1; transform: translateY(0); }
-  89%, 100% { opacity: 0; }
-}
-@keyframes qf-mascot-sym-dot-3 {
-  0%, 33%   { opacity: 0; transform: translateY(6px); }
-  39%       { opacity: 1; transform: translateY(0); }
-  78%       { opacity: 1; transform: translateY(0); }
-  89%, 100% { opacity: 0; }
+  0%, 100%  { transform: translateY(0px) scale(0.86); opacity: 0.42; }
+  45%       { transform: translateY(-5.5px) scale(1.12); opacity: 1; }
 }
 @keyframes qf-mascot-sym-z {
-  0%        { opacity: 0; transform: translateY(8px) scale(.8); }
-  12%       { opacity: 1; transform: translateY(0) scale(1); }
-  62%       { opacity: 1; transform: translateY(-16px); }
-  78%       { opacity: 0; transform: translateY(-22px); }
-  100%      { opacity: 0; }
+  0%        { opacity: 0; transform: translate(4px, 12px) scale(0.72) rotate(6deg); }
+  18%       { opacity: 0.9; transform: translate(0px, 0px) scale(1) rotate(0deg); }
+  66%       { opacity: 0.78; transform: translate(-10px, -22px) scale(1.06) rotate(-7deg); }
+  86%, 100% { opacity: 0; transform: translate(-16px, -32px) scale(0.92) rotate(-10deg); }
 }
 @keyframes qf-mascot-sym-bang {
-  0%        { opacity: 0; transform: translateY(8px) scale(.9); }
-  14%       { opacity: 1; transform: translateY(0) scale(1.06); }
-  22%       { transform: translateY(0) scale(1); }
-  72%       { opacity: 1; }
-  88%, 100% { opacity: 0; transform: translateY(-5px); }
+  0%        { opacity: 0; transform: translateY(10px) scale(0.75); }
+  16%       { opacity: 1; transform: translateY(-4px) scale(1.08); }
+  26%       { transform: translateY(0) scale(1); }
+  44%       { transform: rotate(-6deg); }
+  56%       { transform: rotate(6deg); }
+  70%       { opacity: 1; transform: rotate(0deg); }
+  90%, 100% { opacity: 0; transform: translateY(-6px) scale(0.94); }
 }
 @keyframes qf-mascot-sym-heart {
-  0%        { opacity: 0; transform: scale(0); }
-  18%       { opacity: 1; transform: scale(1.25); }
-  30%       { transform: scale(1); }
-  48%       { transform: scale(1.18); }
-  62%       { transform: scale(1); }
-  78%       { opacity: 1; transform: translateY(0); }
-  92%, 100% { opacity: 0; transform: translateY(-12px); }
+  0%        { opacity: 0; transform: translate(0, 12px) scale(0.45) rotate(-10deg); }
+  22%       { opacity: 0.95; transform: translate(-4px, -2px) scale(1.04) rotate(5deg); }
+  68%       { opacity: 0.88; transform: translate(-10px, -20px) scale(0.96) rotate(-6deg); }
+  100%      { opacity: 0; transform: translate(-14px, -32px) scale(0.72) rotate(4deg); }
+}
+@keyframes qf-mascot-sym-heart-2 {
+  0%        { opacity: 0; transform: translate(0, 10px) scale(0.35) rotate(12deg); }
+  26%       { opacity: 0.85; transform: translate(6px, -4px) scale(0.95) rotate(-8deg); }
+  72%       { opacity: 0.72; transform: translate(10px, -22px) scale(0.86) rotate(6deg); }
+  100%      { opacity: 0; transform: translate(12px, -34px) scale(0.60); }
 }
 @keyframes qf-mascot-sym-sweat {
-  0%        { opacity: 0; transform: translateY(0); }
-  12%       { opacity: 1; }
-  55%       { opacity: 1; transform: translateY(46px); }
-  68%       { opacity: 0; transform: translateY(52px); }
-  100%      { opacity: 0; transform: translateY(0); }
+  0%        { opacity: 0; transform: translateY(-6px) scale(0.68); }
+  18%       { opacity: 0.96; transform: translateY(0px) scale(1); }
+  62%       { opacity: 0.92; transform: translateY(34px) scale(0.95, 1.06); }
+  78%, 100% { opacity: 0; transform: translateY(44px) scale(0.82); }
 }
 @keyframes qf-mascot-sym-poke {
-  0%        { opacity: 0; transform: translateY(10px) scale(.92); }
-  16%       { opacity: 1; transform: translateY(0) scale(1); }
-  70%       { opacity: 1; transform: translateY(0) scale(1); }
-  88%       { opacity: 1; }
-  100%      { opacity: 0; transform: translateY(-4px); }
+  0%        { opacity: 0; transform: scale(0.45) rotate(-10deg); }
+  18%       { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  64%       { opacity: 0.95; transform: scale(0.98) rotate(0deg); }
+  100%      { opacity: 0; transform: scale(0.65) rotate(-6deg); }
 }
 @keyframes qf-mascot-sym-star-orbit {
   0%        { opacity: 0; transform: rotate(0); }
@@ -507,4 +816,293 @@
 @keyframes qf-mascot-breathe {
   0%, 100% { scale: 1 1; }
   50%      { scale: 1.026 1.012; }
+}
+@keyframes qf-mascot-shadow-idle {
+  0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+  50%      { transform: scale(1.04, 1); opacity: 0.92; }
+}
+@keyframes qf-mascot-shadow-thinking {
+  0%, 100% { transform: translateX(0) scale(1, 1); opacity: 0.85; }
+  38%      { transform: translateX(-8px) scale(0.96, 1); opacity: 0.82; }
+  66%      { transform: translateX(6px) scale(0.97, 1); opacity: 0.84; }
+}
+@keyframes qf-mascot-shadow-working {
+  0%, 100% { transform: scale(1.04, 1); opacity: 0.92; }
+  30%      { transform: scale(0.84, 0.92); opacity: 0.58; }
+  55%      { transform: scale(1.12, 1); opacity: 0.96; }
+}
+@keyframes qf-mascot-shadow-happy {
+  0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+  14%      { transform: scale(1.14, 1); opacity: 0.95; }
+  38%      { transform: scale(0.66, 0.85); opacity: 0.36; }
+  66%      { transform: scale(1.16, 1); opacity: 0.94; }
+  80%      { transform: scale(0.84, 0.92); opacity: 0.62; }
+}
+@keyframes qf-mascot-shadow-sleepy {
+  0%, 100% { transform: scale(1.04, 1); opacity: 0.88; }
+  68%      { transform: scale(1.12, 1); opacity: 0.94; }
+}
+@keyframes qf-mascot-shadow-alert {
+  0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+  10%      { transform: scale(0.68, 0.86); opacity: 0.40; }
+  26%      { transform: scale(1.18, 1); opacity: 0.96; }
+}
+@keyframes qf-mascot-shadow-walk {
+  0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+  22%      { transform: scale(0.76, 0.88); opacity: 0.50; }
+  48%      { transform: scale(1.08, 1); opacity: 0.92; }
+  72%      { transform: scale(0.86, 0.92); opacity: 0.66; }
+}
+@keyframes qf-mascot-shadow-stretch {
+  0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+  22%, 65% { transform: scale(0.88, 0.94); opacity: 0.72; }
+}
+@keyframes qf-mascot-shadow-poke {
+  0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+  18%      { transform: scale(1.22, 1); opacity: 0.96; }
+  34%      { transform: scale(0.76, 0.88); opacity: 0.48; }
+}
+@keyframes qf-mascot-follow-idle {
+  0%, 100% { transform: rotate(-3deg); }
+  55%      { transform: rotate(6deg) translateY(3px); }
+}
+@keyframes qf-mascot-follow-thinking {
+  0%, 100% { transform: rotate(0deg); }
+  35%, 68% { transform: rotate(-16deg); }
+}
+@keyframes qf-mascot-follow-working {
+  0%, 100% { transform: rotate(10deg); }
+  50%      { transform: rotate(-12deg); }
+}
+@keyframes qf-mascot-follow-happy {
+  0%, 100% { transform: rotate(0deg); }
+  22%      { transform: rotate(18deg); }
+  48%      { transform: rotate(-22deg); }
+  74%      { transform: rotate(14deg); }
+}
+@keyframes qf-mascot-follow-sleepy {
+  0%, 100% { transform: rotate(-18deg); }
+  62%      { transform: rotate(-28deg); }
+}
+@keyframes qf-mascot-follow-alert {
+  0%, 100% { transform: rotate(0deg) scaleY(1); }
+  16%      { transform: rotate(0deg) scaleY(1.24); }
+  44%      { transform: rotate(-20deg); }
+  58%      { transform: rotate(18deg); }
+}
+@keyframes qf-mascot-follow-peek {
+  0%, 100% { transform: rotate(-8deg); }
+  50%      { transform: rotate(10deg); }
+}
+@keyframes qf-mascot-follow-poke {
+  0%, 100% { transform: rotate(0deg); }
+  20%      { transform: rotate(28deg); }
+  48%      { transform: rotate(-24deg); }
+  75%      { transform: rotate(12deg); }
+}
+@keyframes qf-mascot-antenna-idle {
+  0%, 100% { transform: rotate(-2.5deg); }
+  52%      { transform: rotate(4deg); }
+}
+@keyframes qf-mascot-antenna-thinking {
+  0%, 100% { transform: rotate(0deg); }
+  38%, 68% { transform: rotate(-14deg); }
+}
+@keyframes qf-mascot-antenna-working {
+  0%, 100% { transform: rotate(7deg); }
+  50%      { transform: rotate(-9deg); }
+}
+@keyframes qf-mascot-antenna-happy {
+  0%, 100% { transform: rotate(0deg); }
+  25%      { transform: rotate(-16deg); }
+  55%      { transform: rotate(16deg); }
+  80%      { transform: rotate(-8deg); }
+}
+@keyframes qf-mascot-antenna-sleepy {
+  0%, 100% { transform: rotate(-14deg); }
+  62%      { transform: rotate(-22deg); }
+}
+@keyframes qf-mascot-antenna-alert {
+  0%, 100% { transform: rotate(0deg); }
+  20%      { transform: rotate(-16deg); }
+  36%      { transform: rotate(16deg); }
+  52%      { transform: rotate(-10deg); }
+}
+@keyframes qf-mascot-antenna-poke {
+  0%, 100% { transform: rotate(0deg); }
+  22%      { transform: rotate(-26deg); }
+  50%      { transform: rotate(22deg); }
+  78%      { transform: rotate(-10deg); }
+}
+@keyframes qf-mascot-ear-twitch-l {
+  0%, 64%, 74%, 100% { transform: rotate(0deg); }
+  67%      { transform: rotate(-13deg); }
+  70%      { transform: rotate(3deg); }
+}
+@keyframes qf-mascot-ear-idle-r {
+  0%, 100% { transform: rotate(0deg); }
+  52%      { transform: rotate(3.5deg); }
+}
+@keyframes qf-mascot-ear-thinking-l {
+  0%, 100% { transform: rotate(0deg); }
+  35%, 68% { transform: rotate(6deg); }
+}
+@keyframes qf-mascot-ear-thinking-r {
+  0%, 100% { transform: rotate(0deg); }
+  35%, 68% { transform: rotate(18deg); }
+}
+@keyframes qf-mascot-ear-working-l {
+  0%, 100% { transform: rotate(4deg); }
+  50%      { transform: rotate(-5deg); }
+}
+@keyframes qf-mascot-ear-working-r {
+  0%, 100% { transform: rotate(-4deg); }
+  50%      { transform: rotate(5deg); }
+}
+@keyframes qf-mascot-ear-happy-l {
+  0%, 100% { transform: rotate(0deg); }
+  38%      { transform: rotate(-14deg); }
+  66%      { transform: rotate(8deg); }
+}
+@keyframes qf-mascot-ear-happy-r {
+  0%, 100% { transform: rotate(0deg); }
+  38%      { transform: rotate(14deg); }
+  66%      { transform: rotate(-8deg); }
+}
+@keyframes qf-mascot-ear-sleepy-l {
+  0%, 100% { transform: rotate(-22deg); }
+  62%      { transform: rotate(-32deg); }
+}
+@keyframes qf-mascot-ear-sleepy-r {
+  0%, 100% { transform: rotate(22deg); }
+  62%      { transform: rotate(32deg); }
+}
+@keyframes qf-mascot-ear-alert-l {
+  0%, 100% { transform: rotate(0deg); }
+  16%, 60% { transform: rotate(12deg) scaleY(1.08); }
+}
+@keyframes qf-mascot-ear-alert-r {
+  0%, 100% { transform: rotate(0deg); }
+  16%, 60% { transform: rotate(-12deg) scaleY(1.08); }
+}
+@keyframes qf-mascot-ear-peek-l {
+  0%, 100% { transform: rotate(6deg); }
+  50%      { transform: rotate(-6deg); }
+}
+@keyframes qf-mascot-ear-peek-r {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(6deg); }
+}
+@keyframes qf-mascot-ear-airplane-l {
+  0%, 100% { transform: rotate(0deg); }
+  18%, 54% { transform: rotate(-42deg); }
+  76%      { transform: rotate(6deg); }
+}
+@keyframes qf-mascot-ear-airplane-r {
+  0%, 100% { transform: rotate(0deg); }
+  18%, 54% { transform: rotate(42deg); }
+  76%      { transform: rotate(-6deg); }
+}
+@keyframes qf-mascot-tail-idle {
+  0%, 100% { transform: rotate(0deg); }
+  40%      { transform: rotate(12deg); }
+  75%      { transform: rotate(-7deg); }
+}
+@keyframes qf-mascot-tail-thinking {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(18deg); }
+}
+@keyframes qf-mascot-tail-working {
+  0%, 100% { transform: rotate(-5deg); }
+  50%      { transform: rotate(16deg); }
+}
+@keyframes qf-mascot-tail-happy {
+  0%, 100% { transform: rotate(-12deg); }
+  50%      { transform: rotate(26deg); }
+}
+@keyframes qf-mascot-tail-sleepy {
+  0%, 100% { transform: rotate(-12deg); }
+  62%      { transform: rotate(-18deg); }
+}
+@keyframes qf-mascot-lid-sleepy {
+  0%, 100% { transform: scaleY(0.55); }
+  50%, 72% { transform: scaleY(0.95); }
+}
+@keyframes qf-mascot-desk-dot {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50%      { opacity: 1; transform: scale(1.15); }
+}
+@keyframes qf-mascot-work-scan {
+  0%, 100% { transform: translateX(-28px); opacity: 0.7; }
+  50%      { transform: translateX(28px); opacity: 1; }
+}
+@keyframes qf-mascot-led-fast {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
+}
+@keyframes qf-mascot-led-alert {
+  0%, 100% { fill: #f97316; opacity: 1; }
+  50%      { fill: #ef4444; opacity: 0.4; }
+}
+@keyframes qf-mascot-sleep-dim {
+  0%, 100% { opacity: 0.42; }
+  55%      { opacity: 0.82; }
+}
+@keyframes qf-mascot-body-waiting {
+  0%, 100% { transform: rotate(0deg) translateY(0) scale(1, 1); }
+  28%      { transform: rotate(5deg) translateY(-8px) scale(0.98, 1.03); }
+  62%      { transform: rotate(4deg) translateY(-5px) scale(0.99, 1.02); }
+}
+@keyframes qf-mascot-shadow-waiting {
+  0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+  28%      { transform: scale(0.92, 0.96); opacity: 0.72; }
+  62%      { transform: scale(0.95, 0.98); opacity: 0.78; }
+}
+@keyframes qf-mascot-eye-waiting {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30%, 66% { transform: translateY(-3px) scale(1.06, 1.08); }
+}
+@keyframes qf-mascot-follow-waiting {
+  0%, 100% { transform: rotate(0deg); }
+  32%, 64% { transform: rotate(10deg); }
+}
+@keyframes qf-mascot-antenna-waiting {
+  0%, 100% { transform: rotate(0deg); }
+  32%, 64% { transform: rotate(9deg); }
+}
+@keyframes qf-mascot-antenna-dual-l {
+  0%, 100% { transform: rotate(-4deg); }
+  50%      { transform: rotate(7deg); }
+}
+@keyframes qf-mascot-antenna-dual-r {
+  0%, 100% { transform: rotate(4deg); }
+  50%      { transform: rotate(-7deg); }
+}
+@keyframes qf-mascot-ear-waiting-l {
+  0%, 100% { transform: rotate(0deg); }
+  28%, 68% { transform: rotate(11deg) scaleY(1.06); }
+}
+@keyframes qf-mascot-ear-waiting-r {
+  0%, 100% { transform: rotate(0deg); }
+  28%, 68% { transform: rotate(4deg); }
+}
+@keyframes qf-mascot-bell-gentle {
+  0%, 100% { transform: rotate(-3deg); }
+  50%      { transform: rotate(3deg); }
+}
+@keyframes qf-mascot-bell-happy {
+  0%, 100% { transform: rotate(-10deg); }
+  50%      { transform: rotate(10deg); }
+}
+@keyframes qf-mascot-sym-quest-wait {
+  0%, 100% { transform: translateY(2px) rotate(-3deg) scale(0.97); opacity: 0.88; }
+  50%      { transform: translateY(-7px) rotate(2deg) scale(1.03); opacity: 1; }
+}
+@keyframes qf-mascot-desk-wait {
+  0%, 100% { opacity: 0.65; transform: translateY(1px); }
+  50%      { opacity: 1; transform: translateY(-2px); }
+}
+@keyframes qf-mascot-led-waiting {
+  0%, 100% { fill: #f59e0b; opacity: 0.62; }
+  50%      { fill: #fbbf24; opacity: 1; }
 }

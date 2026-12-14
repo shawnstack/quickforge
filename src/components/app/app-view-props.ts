@@ -186,6 +186,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     mascotAction: botWorkspace.mascotAction,
     mascotState: botWorkspace.mascotState,
     activeBot: botWorkspace.activeBot,
+    openBotSettings: botWorkspace.openBotSettings,
     handleComposerSend: botWorkspace.handleComposerSend,
     openCustomModelSelector: modelActions.openCustomModelSelector,
     agentAccessMode,
@@ -303,6 +304,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
       onSaved: handleSkillsSaved,
     },
     bot: {
+      existingBots: botWorkspace.botShell.bots,
       newBotOpen: botWorkspace.newBotOpen,
       newBotPending: botWorkspace.newBotPending,
       newBotError: botWorkspace.newBotError,

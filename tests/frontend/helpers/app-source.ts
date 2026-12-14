@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 
 function read(relative: string) {
-  return readFileSync(new URL(`../../../${relative}`, import.meta.url), 'utf8')
+  return readFileSync(join(REPO_ROOT, relative), 'utf8')
 }
 
 export const appAssembly = {

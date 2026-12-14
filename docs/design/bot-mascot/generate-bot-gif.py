@@ -518,29 +518,25 @@ def _keyframes(steps: int = 50) -> str:
 # 每项：(循环秒数, 身体缓动, 身体关键帧, 眼睛缓动, 眼睛关键帧或 None)
 V3_WEB: dict[str, tuple[float, str, str, str, str | None]] = {
     "idle": (
-        1.6, "ease-in-out",
-        """  0%        { transform: translateY(0)     scale(1, 1); }
-  50%       { transform: translateY(-30px) scale(0.92, 1.10); }
-  100%      { transform: translateY(0)     scale(1, 1); }""",
+        3.6, "ease-in-out",
+        """  0%, 100%  { transform: translateY(0) scale(1, 1); }
+  50%       { transform: translateY(0) scale(0.99, 1.022); }""",
         "linear",
-        """  0%, 60%   { transform: scaleY(1); }
-  62%       { transform: scaleY(0.06); }
-  68%       { transform: scaleY(1); }
-  80%       { transform: scaleY(1); }
-  82%       { transform: scaleY(0.06); }
-  88%,100%  { transform: scaleY(1); }""",
+        """  0%, 78%   { transform: scaleY(1); }
+  81%       { transform: scaleY(0.06); }
+  84%, 100% { transform: scaleY(1); }""",
     ),
     "thinking": (
         1.8, "cubic-bezier(.4,0,.2,1)",
         """  0%        { transform: rotate(0)      translateY(0); }
-  12%       { transform: rotate(-14deg) translateY(-8px); }
-  38%       { transform: rotate(-11deg) translateY(-5px); }
-  48%       { transform: rotate(13deg)  translateY(-9px); }
-  70%       { transform: rotate(9deg)   translateY(-6px); }
-  78%       { transform: rotate(0)      translateY(0) scale(1,1); }
-  84%       { transform: rotate(0)      translateY(-10px) scale(1.12, 0.88); }
-  92%       { transform: rotate(0)      translateY(2px)  scale(0.96, 1.06); }
-  100%      { transform: rotate(0)      translateY(0) scale(1,1); }""",
+  12%       { transform: rotate(-11deg) translateY(0); }
+  38%       { transform: rotate(-9deg)  translateY(0); }
+  48%       { transform: rotate(10deg)  translateY(0); }
+  70%       { transform: rotate(8deg)   translateY(0); }
+  78%       { transform: rotate(0)      translateY(0) scale(1, 1); }
+  84%       { transform: rotate(0)      translateY(0) scale(1.08, 0.92); }
+  92%       { transform: rotate(0)      translateY(-8px) scale(0.96, 1.05); }
+  100%      { transform: rotate(0)      translateY(0) scale(1, 1); }""",
         "ease-in-out",
         """  0%        { transform: translateX(0); }
   16%       { transform: translateX(30px); }
@@ -552,61 +548,61 @@ V3_WEB: dict[str, tuple[float, str, str, str, str | None]] = {
     ),
     "working": (
         0.7, "cubic-bezier(.3,0,.4,1)",
-        """  0%        { transform: rotate(-6deg) translateY(0)     scale(1, 1); }
-  30%       { transform: rotate(-6deg) translateY(-26px) scale(0.93, 1.09); }
-  55%       { transform: rotate(-6deg) translateY(2px)   scale(1.14, 0.86); }
-  80%,100%  { transform: rotate(-6deg) translateY(0)     scale(1, 1); }""",
+        """  0%        { transform: rotate(-5deg) translateY(0)     scale(1, 1); }
+  30%       { transform: rotate(-5deg) translateY(-24px) scale(0.93, 1.09); }
+  55%       { transform: rotate(-5deg) translateY(0)     scale(1.14, 0.86); }
+  80%,100%  { transform: rotate(-5deg) translateY(0)     scale(1, 1); }""",
         "linear",
         """  0%,100%   { transform: translateY(9px) scaleY(0.92); }""",
     ),
     "happy": (
         0.9, "cubic-bezier(.3,0,.2,1)",
-        """  0%        { transform: translateY(0)    scale(1, 1); }
-  14%       { transform: translateY(18px) scale(1.20, 0.80); }
-  38%       { transform: translateY(-68px) scale(0.86, 1.16); }
-  58%       { transform: translateY(0)    scale(1, 1); }
-  66%       { transform: translateY(10px) scale(1.30, 0.70); }
+        """  0%        { transform: translateY(0)     scale(1, 1); }
+  14%       { transform: translateY(0)     scale(1.20, 0.80); }
+  38%       { transform: translateY(-52px) scale(0.88, 1.14); }
+  58%       { transform: translateY(0)     scale(1, 1); }
+  66%       { transform: translateY(0)     scale(1.24, 0.76); }
   80%       { transform: translateY(-24px) scale(0.95, 1.06); }
-  92%,100%  { transform: translateY(0)    scale(1, 1); }""",
+  92%,100%  { transform: translateY(0)     scale(1, 1); }""",
         "linear", None,
     ),
     "sleepy": (
         3.2, "ease-in-out",
-        """  0%        { transform: rotate(0)     translateY(0)    scale(1, 1); }
-  28%       { transform: rotate(-7deg) translateY(20px) scale(1.07, 0.90); }
-  42%       { transform: rotate(-2deg) translateY(7px)  scale(1.02, 0.97); }
-  68%       { transform: rotate(-13deg) translateY(30px) scale(1.12, 0.85); }
-  86%       { transform: rotate(-4deg) translateY(9px)  scale(1.03, 0.96); }
-  100%      { transform: rotate(0)     translateY(0)    scale(1, 1); }""",
+        """  0%        { transform: rotate(0)      translateY(0) scale(1, 1); }
+  28%       { transform: rotate(-6deg)  translateY(0) scale(1.07, 0.90); }
+  42%       { transform: rotate(-2deg)  translateY(0) scale(1.02, 0.97); }
+  68%       { transform: rotate(-10deg) translateY(0) scale(1.12, 0.85); }
+  86%       { transform: rotate(-3deg)  translateY(0) scale(1.03, 0.96); }
+  100%      { transform: rotate(0)      translateY(0) scale(1, 1); }""",
         "ease-in-out",
         """  0%, 18%   { transform: scaleY(1); }
   52%       { transform: scaleY(0.10); }
   60%       { transform: scaleY(0.55); }
   70%       { transform: scaleY(0.08); }
   88%       { transform: scaleY(0.5); }
-  100%      { transform: scaleY(0.8); }""",
+  100%      { transform: scaleY(1); }""",
     ),
     "alert": (
         1.1, "cubic-bezier(.2,0,.3,1)",
-        """  0%        { transform: translateY(0) scale(1,1); }
-  10%       { transform: translateY(-58px) scale(0.80, 1.22); }
-  26%       { transform: translateY(0) scale(1.32, 0.68); }
-  34%       { transform: translateX(-16px) rotate(-5deg) scale(1.06,0.94); }
-  44%       { transform: translateX(16px)  rotate(5deg)  scale(1.06,0.94); }
-  54%       { transform: translateX(-9px)  rotate(-3deg); }
+        """  0%        { transform: translateY(0)     scale(1, 1); }
+  10%       { transform: translateY(-44px) scale(0.84, 1.16); }
+  26%       { transform: translateY(0)     scale(1.28, 0.72); }
+  34%       { transform: translateX(-14px) rotate(-4deg) scale(1.05, 0.95); }
+  44%       { transform: translateX(14px)  rotate(4deg)  scale(1.05, 0.95); }
+  54%       { transform: translateX(-8px)  rotate(-2deg); }
   62%       { transform: translateX(0)     rotate(0); }
-  100%      { transform: translateY(0) scale(1,1); }""",
+  100%      { transform: translateY(0)     scale(1, 1); }""",
         "linear",
         """  0%, 8%    { transform: scale(1); }
   14%, 100% { transform: scale(1.3, 1.35); }""",
     ),
     "walk": (
         0.8, "ease-in-out",
-        """  0%        { transform: translateY(0)   scale(1, 1); }
+        """  0%        { transform: translateY(0)     scale(1, 1); }
   22%       { transform: translateY(-30px) scale(0.94, 1.08); }
-  48%       { transform: translateY(2px) scale(1.10, 0.90); }
+  48%       { transform: translateY(0)     scale(1.10, 0.90); }
   72%       { transform: translateY(-16px) scale(0.97, 1.05); }
-  100%      { transform: translateY(0)   scale(1, 1); }""",
+  100%      { transform: translateY(0)     scale(1, 1); }""",
         "linear", None,
     ),
 }
@@ -625,12 +621,12 @@ V3_ACTIONS: dict[str, tuple[float, str, str, str, str | None, bool]] = {
     "peek": (
         2.4, "ease-in-out",
         """  0%        { transform: translateY(0) scale(1, 1); }
-  12%       { transform: translateY(12px) scale(1.05, 0.94); }
-  23%       { transform: translateY(10px) scale(1.04, 0.95); }
-  33%       { transform: translateY(13px) scale(1.06, 0.93); }
-  44%       { transform: translateY(10px) scale(1.04, 0.95); }
-  54%       { transform: translateY(13px) scale(1.06, 0.93); }
-  67%       { transform: translateY(10px) scale(1.04, 0.95); }
+  12%       { transform: translateY(0) scale(1.06, 0.92); }
+  23%       { transform: translateY(0) scale(1.04, 0.94); }
+  33%       { transform: translateY(0) scale(1.07, 0.91); }
+  44%       { transform: translateY(0) scale(1.04, 0.94); }
+  54%       { transform: translateY(0) scale(1.07, 0.91); }
+  67%       { transform: translateY(0) scale(1.04, 0.94); }
   79%,100%  { transform: translateY(0) scale(1, 1); }""",
         "ease-in-out",
         """  0%        { transform: translate(0,0) scaleY(1); }
@@ -645,28 +641,28 @@ V3_ACTIONS: dict[str, tuple[float, str, str, str, str | None, bool]] = {
     ),
     "wave": (
         3.4, "cubic-bezier(.3,0,.4,1)",
-        """  0%        { transform: rotate(0) translateY(0); }
-  6%        { transform: rotate(-10deg) translateY(-4px); }
-  12%       { transform: rotate(10deg) translateY(-6px); }
-  17%       { transform: rotate(-10deg) translateY(-4px); }
-  21%       { transform: rotate(9deg) translateY(-5px); }
-  25%       { transform: rotate(-8deg) translateY(-3px); }
-  29%       { transform: rotate(0) translateY(-10px) scale(0.98, 1.03); }
-  33%,100%  { transform: rotate(0) translateY(0) scale(1, 1); }""",
+        """  0%        { transform: rotate(0)     translateY(0); }
+  6%        { transform: rotate(-8deg) translateY(-2px); }
+  12%       { transform: rotate(8deg)  translateY(-4px); }
+  17%       { transform: rotate(-8deg) translateY(-2px); }
+  21%       { transform: rotate(7deg)  translateY(-3px); }
+  25%       { transform: rotate(-6deg) translateY(-2px); }
+  29%       { transform: rotate(0)     translateY(-10px) scale(0.98, 1.03); }
+  33%,100%  { transform: rotate(0)     translateY(0)     scale(1, 1); }""",
         "linear", None, True,
     ),
     "stretch": (
         3.0, "ease-in-out",
-        """  0%        { transform: translateY(0) scale(1, 1); }
-  9%        { transform: translateY(8px) scale(1.08, 0.90); }
-  22%       { transform: translateY(-18px) scale(0.90, 1.14); }
-  30%       { transform: translateY(-20px) scale(0.92, 1.13); }
-  45%       { transform: translateY(-20px) scale(0.92, 1.13); }
-  50%       { transform: translateY(-18px) scale(0.92, 1.13); }
-  55%       { transform: translateY(-20px) scale(0.92, 1.13); }
-  65%       { transform: translateY(-19px) scale(0.92, 1.13); }
-  75%       { transform: translateY(4px) scale(1.06, 0.94); }
-  87%,100%  { transform: translateY(0) scale(1, 1); }""",
+        """  0%        { transform: translateY(0)    scale(1, 1); }
+  9%        { transform: translateY(0)    scale(1.08, 0.90); }
+  22%       { transform: translateY(-4px) scale(0.90, 1.14); }
+  30%       { transform: translateY(-6px) scale(0.92, 1.13); }
+  45%       { transform: translateY(-6px) scale(0.92, 1.13); }
+  50%       { transform: translateY(-4px) scale(0.92, 1.13); }
+  55%       { transform: translateY(-6px) scale(0.92, 1.13); }
+  65%       { transform: translateY(-5px) scale(0.92, 1.13); }
+  75%       { transform: translateY(0)    scale(1.06, 0.94); }
+  87%,100%  { transform: translateY(0)    scale(1, 1); }""",
         "ease-in-out",
         """  0%, 9%    { transform: scaleY(1); }
   22%, 65%  { transform: scaleY(0.15); }
@@ -676,14 +672,14 @@ V3_ACTIONS: dict[str, tuple[float, str, str, str, str | None, bool]] = {
     ),
     "yawn": (
         3.4, "ease-in-out",
-        """  0%        { transform: translateY(0) scale(1, 1) rotate(0); }
-  12%       { transform: translateY(4px) scale(1.10, 0.90) rotate(0); }
-  29%       { transform: translateY(-10px) scale(0.94, 1.10) rotate(0); }
-  38%       { transform: translateY(-9px) scale(0.95, 1.09) rotate(0); }
-  47%       { transform: translateY(-11px) scale(0.94, 1.10) rotate(0); }
-  53%       { transform: translateY(-9px) scale(0.95, 1.09) rotate(2deg); }
-  62%       { transform: translateY(14px) scale(1.08, 0.92) rotate(-2deg); }
-  76%,100%  { transform: translateY(0) scale(1, 1) rotate(0); }""",
+        """  0%        { transform: translateY(0)    scale(1, 1) rotate(0); }
+  12%       { transform: translateY(0)    scale(1.10, 0.90) rotate(0); }
+  29%       { transform: translateY(-6px) scale(0.94, 1.10) rotate(0); }
+  38%       { transform: translateY(-5px) scale(0.95, 1.09) rotate(0); }
+  47%       { transform: translateY(-7px) scale(0.94, 1.10) rotate(0); }
+  53%       { transform: translateY(-5px) scale(0.95, 1.09) rotate(2deg); }
+  62%       { transform: translateY(0)    scale(1.08, 0.90) rotate(-2deg); }
+  76%,100%  { transform: translateY(0)    scale(1, 1) rotate(0); }""",
         "ease-in-out",
         """  0%        { transform: scaleY(1); }
   18%, 62%  { transform: scaleY(0.06); }
@@ -694,24 +690,24 @@ V3_ACTIONS: dict[str, tuple[float, str, str, str, str | None, bool]] = {
     ),
     "pleased": (
         1.8, "cubic-bezier(.3,0,.4,1)",
-        """  0%        { transform: rotate(0) translateY(0); }
-  8%        { transform: rotate(-6deg) translateY(2px); }
-  17%       { transform: rotate(6deg) translateY(0); }
-  25%       { transform: rotate(-4deg) translateY(2px); }
-  31%       { transform: rotate(0) translateY(0); }
+        """  0%        { transform: rotate(0)     translateY(0); }
+  8%        { transform: rotate(-5deg) translateY(0); }
+  17%       { transform: rotate(5deg)  translateY(0); }
+  25%       { transform: rotate(-3deg) translateY(0); }
+  31%       { transform: rotate(0)     translateY(0); }
   39%       { transform: translateY(-10px) scale(0.97, 1.04); }
-  50%       { transform: translateY(0) scale(1, 1); }
+  50%       { transform: translateY(0)     scale(1, 1); }
   61%       { transform: translateY(-4px); }
-  72%,100%  { transform: translateY(0) scale(1, 1); }""",
+  72%,100%  { transform: translateY(0)     scale(1, 1); }""",
         "linear", None, True,
     ),
     "surprise": (
         1.2, "cubic-bezier(.2,0,.3,1)",
-        """  0%        { transform: translateY(0) scale(1, 1); }
+        """  0%        { transform: translateY(0)    scale(1, 1); }
   7%        { transform: translateY(-6px) scale(0.96, 1.05); }
-  17%       { transform: translateY(2px) scale(1.03, 0.97); }
+  17%       { transform: translateY(0)    scale(1.03, 0.97); }
   29%       { transform: translateY(-3px) scale(0.99, 1.01); }
-  42%,100%  { transform: translateY(0) scale(1, 1); }""",
+  42%,100%  { transform: translateY(0)    scale(1, 1); }""",
         "ease-out",
         """  0%        { transform: scale(1); }
   8%, 80%   { transform: scale(1.45, 1.40); }
@@ -756,14 +752,14 @@ V3_INTERACT_RULES = """\
 V3_INTERACT_KEYFRAMES = """\
 @keyframes qf-mascot-body-hover {
   0%        { transform: translateY(0)    scale(1, 1); }
-  100%      { transform: translateY(-10px) scale(0.97, 1.04); }
+  100%      { transform: translateY(-6px) scale(0.97, 1.04); }
 }
 @keyframes qf-mascot-eye-hover {
   0%        { transform: translateY(0); }
   100%      { transform: translateY(-10px); }
 }
 @keyframes qf-mascot-body-hover-exit {
-  0%        { transform: translateY(-10px) scale(0.97, 1.04); }
+  0%        { transform: translateY(-6px) scale(0.97, 1.04); }
   100%      { transform: translateY(0)    scale(1, 1); }
 }
 @keyframes qf-mascot-eye-hover-exit {
@@ -771,14 +767,14 @@ V3_INTERACT_KEYFRAMES = """\
   100%      { transform: translateY(0); }
 }
 @keyframes qf-mascot-body-poke {
-  0%        { transform: translateY(0)    scale(1, 1); }
-  18%       { transform: translateY(14px) scale(1.26, 0.72); }
-  34%       { transform: translateY(-34px) scale(0.90, 1.10); }
-  48%       { transform: translateY(4px)  scale(1.10, 0.90); }
-  62%       { transform: translateY(-12px) scale(0.98, 1.03); }
-  78%       { transform: translateY(0)    scale(1, 1); }
-  88%       { transform: translateY(3px)  scale(1.04, 0.96); }
-  100%      { transform: translateY(0)    scale(1, 1); }
+  0%        { transform: translateY(0)     scale(1, 1); }
+  18%       { transform: translateY(0)     scale(1.26, 0.72); }
+  34%       { transform: translateY(-30px) scale(0.90, 1.10); }
+  48%       { transform: translateY(0)     scale(1.10, 0.90); }
+  62%       { transform: translateY(-10px) scale(0.98, 1.03); }
+  78%       { transform: translateY(0)     scale(1, 1); }
+  88%       { transform: translateY(0)     scale(1.04, 0.96); }
+  100%      { transform: translateY(0)     scale(1, 1); }
 }
 @keyframes qf-mascot-eye-poke {
   0%, 14%   { transform: scaleY(1); }
@@ -787,15 +783,15 @@ V3_INTERACT_KEYFRAMES = """\
   100%      { transform: scaleY(1); }
 }
 @keyframes qf-mascot-body-dizzy {
-  0%        { transform: rotate(0)     translateY(0)    scale(1, 1); }
-  10%       { transform: rotate(-10deg) translateY(4px)  scale(1.06, 0.94); }
-  22%       { transform: rotate(12deg) translateY(-6px) scale(0.96, 1.05); }
-  34%       { transform: rotate(-13deg) translateY(6px)  scale(1.07, 0.93); }
-  46%       { transform: rotate(14deg) translateY(-4px) scale(0.95, 1.05); }
-  58%       { transform: rotate(-12deg) translateY(4px)  scale(1.06, 0.94); }
-  70%       { transform: rotate(9deg)  translateY(-2px) scale(0.97, 1.03); }
-  82%       { transform: rotate(-5deg) translateY(0)    scale(1, 1); }
-  100%      { transform: rotate(0)     translateY(0)    scale(1, 1); }
+  0%        { transform: rotate(0)      translateY(0)    scale(1, 1); }
+  10%       { transform: rotate(-8deg)  translateY(0)    scale(1.06, 0.94); }
+  22%       { transform: rotate(10deg)  translateY(-4px) scale(0.96, 1.05); }
+  34%       { transform: rotate(-10deg) translateY(0)    scale(1.07, 0.93); }
+  46%       { transform: rotate(11deg)  translateY(-3px) scale(0.95, 1.05); }
+  58%       { transform: rotate(-9deg)  translateY(0)    scale(1.06, 0.94); }
+  70%       { transform: rotate(7deg)   translateY(-2px) scale(0.97, 1.03); }
+  82%       { transform: rotate(-4deg)  translateY(0)    scale(1, 1); }
+  100%      { transform: rotate(0)      translateY(0)    scale(1, 1); }
 }"""
 
 
@@ -982,10 +978,12 @@ def _web_css() -> str:
     ink_body, ink_eye = PALETTES["ink"]
     inv_body, inv_eye = PALETTES["inverse"]
     rules = [
-        "/* 动作逐字照搬设计稿 mascot-v3.html（见生成脚本 V3_WEB），任何尺寸都是同一个动作 */",
-        ".qf-mascot { display: inline-block; overflow: visible; vertical-align: middle; }",
-        f".qf-mascot__body {{ transform-box: view-box; transform-origin: {BW_BODY_CX}px {BW_BODY_CY}px; }}",
+        "/* 动作与锚点见生成脚本 V3_WEB，锚点位于球底 (256, 408) */",
+        ".qf-mascot { display: inline-block; overflow: visible; vertical-align: middle; --qf-mascot-sym: var(--qf-mascot-body); }",
+        f".qf-mascot__body {{ transform-box: view-box; transform-origin: {BW_BODY_CX}px {BW_BODY_CY + BW_BODY_R}px; }}",
         ".qf-mascot__part { transform-box: fill-box; transform-origin: center; }",
+        ".qf-mascot__outline { stroke: rgba(0, 0, 0, 0.12); stroke-width: 3; }",
+        ".dark .qf-mascot__outline { stroke: rgba(255, 255, 255, 0.16); }",
         "",
         "/* 只有开心用弯月眼，其余状态用椭圆眼 */",
         ".qf-mascot__arc { display: none; }",
@@ -993,8 +991,11 @@ def _web_css() -> str:
         ".qf-mascot[data-state='happy'] .qf-mascot__arc { display: block; }",
         "",
         "/* 默认墨黑配色在深色主题下几乎和背景同色：自动换成反色（白身黑眼） */",
-        f".qf-mascot[data-look='default'] {{ --qf-mascot-body: {ink_body}; --qf-mascot-eye: {ink_eye}; }}",
-        f".dark .qf-mascot[data-look='default'] {{ --qf-mascot-body: {inv_body}; --qf-mascot-eye: {inv_eye}; }}",
+        f".qf-mascot[data-look='default'] {{ --qf-mascot-body: {ink_body}; --qf-mascot-eye: {ink_eye}; --qf-mascot-sym: {ink_body}; }}",
+        f".dark .qf-mascot[data-look='default'] {{ --qf-mascot-body: {inv_body}; --qf-mascot-eye: {inv_eye}; --qf-mascot-sym: {inv_body}; }}",
+        ".qf-mascot[data-body-tone='light'] { --qf-mascot-sym: var(--foreground, #18181B); }",
+        ".dark .qf-mascot[data-body-tone='light'] { --qf-mascot-sym: var(--qf-mascot-body); }",
+        ".dark .qf-mascot[data-body-tone='dark'] { --qf-mascot-sym: var(--foreground, #F4F4F5); }",
         "",
     ]
     blocks: list[str] = []
@@ -1005,8 +1006,9 @@ def _web_css() -> str:
         **V3_ACTIONS,
     }.items():
         sel = f".qf-mascot[data-state='{state}']"
+        iteration = "1 forwards" if state == "wave" else "infinite"
         rules.append(
-            f"{sel} .qf-mascot__body {{ animation: qf-mascot-body-{state} {dur:.2f}s {body_ease} infinite; }}"
+            f"{sel} .qf-mascot__body {{ animation: qf-mascot-body-{state} {dur:.2f}s {body_ease} {iteration}; }}"
         )
         blocks.append(f"@keyframes qf-mascot-body-{state} {{\n{body_kf}\n}}")
         if eye_kf is not None:
@@ -1065,9 +1067,8 @@ def _web_css() -> str:
     # 呼吸挂 svg 根（独立 scale 属性，与动作的 transform 动画并行叠加）；
     # 图层本体（球体顶光/压暗/环境反光）由 BotMascot.tsx 按 MASCOT_QUALITY 渲染。
     quality_rules = f"""\
-/* 质感·呼吸：整个吉祥物轻微胀缩（scale 独立属性，不碰动作的 transform）。01:53 减法定稿：
-   只留球体光影（顶光/压暗/环境反光，TSX 渲染）+ 呼吸；落影、眼窝、釉面眼已按用户要求移除 */
-.qf-mascot[data-state] {{ animation: qf-mascot-breathe {BW_BREATH_MS / 1000:.2f}s ease-in-out infinite; transform-origin: 50% 50%; }}
+/* 质感·呼吸：非待机态叠加轻微胀缩（scale 独立属性，锚点贴近球底 80%）；待机态由 body-idle 自行轻呼吸避免双重叠加 */
+.qf-mascot[data-state]:not([data-state='idle']) {{ animation: qf-mascot-breathe {BW_BREATH_MS / 1000:.2f}s ease-in-out infinite; transform-origin: 50% 80%; }}
 
 /* 关掉动画：呼吸一并停（静态光影层保留） */
 .qf-mascot.qf-mascot--static {{ animation: none !important; }}

@@ -1,0 +1,1585 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>QuickForge Bot 宠物形象三方向对比板</title>
+<style>
+  :root {
+    --bg: #f5f5f3;
+    --surface: #ffffff;
+    --surface-2: #f9f9f7;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --text: #141518;
+    --muted: #646873;
+    --chip-bg: rgba(15, 23, 42, 0.05);
+    --chip-active-bg: #18191c;
+    --chip-active-fg: #ffffff;
+    --composer-bg: #ffffff;
+    --composer-border: rgba(15, 23, 42, 0.14);
+    --sidebar-bg: #f2f2ef;
+    --sidebar-active: rgba(15, 23, 42, 0.07);
+    --outline-edge: rgba(15, 23, 42, 0.14);
+    --shadow-ground: rgba(15, 23, 42, 0.18);
+  }
+  html.dark {
+    --bg: #111215;
+    --surface: #181a1f;
+    --surface-2: #1f2229;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #f3f4f6;
+    --muted: #9398a6;
+    --chip-bg: rgba(255, 255, 255, 0.07);
+    --chip-active-bg: #f3f4f6;
+    --chip-active-fg: #111215;
+    --composer-bg: #1d2026;
+    --composer-border: rgba(255, 255, 255, 0.13);
+    --sidebar-bg: #15171c;
+    --sidebar-active: rgba(255, 255, 255, 0.09);
+    --outline-edge: rgba(255, 255, 255, 0.16);
+    --shadow-ground: rgba(0, 0, 0, 0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .2s ease, color .2s ease;
+  }
+
+  /* 顶部吸顶控制条 */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+  }
+  .brand {
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    margin-right: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-tag {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--chip-bg);
+    color: var(--muted);
+  }
+  .ctrl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+  .ctrl-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-right: 4px;
+    user-select: none;
+  }
+  .btn {
+    border: 1px solid transparent;
+    background: var(--chip-bg);
+    color: var(--text);
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color .15s, color .15s, border-color .15s, transform .1s;
+    font-family: inherit;
+  }
+  .btn:hover { border-color: var(--border-strong); }
+  .btn:active { transform: scale(0.97); }
+  .btn.active {
+    background: var(--chip-active-bg);
+    color: var(--chip-active-fg);
+    font-weight: 550;
+  }
+  .swatch-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1.5px solid var(--border-strong);
+    cursor: pointer;
+    position: relative;
+    transition: transform .15s ease, box-shadow .15s ease;
+    padding: 0;
+  }
+  .swatch:hover { transform: scale(1.12); }
+  .swatch.active {
+    transform: scale(1.14);
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text);
+  }
+  .spacer { flex: 1; }
+
+  /* 主内容 */
+  .wrap {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 24px 24px 64px;
+  }
+  .hero-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 18px;
+  }
+  .hero-note h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .hero-note p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* 四列对比网格 */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 1180px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: border-color .2s;
+  }
+  .card.featured {
+    border-color: var(--border-strong);
+  }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .card-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--chip-bg);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.new {
+    background: color-mix(in srgb, #10b981 14%, transparent);
+    color: #059669;
+  }
+  html.dark .badge.new { color: #34d399; }
+
+  /* 120px 互动主舞台 */
+  .stage {
+    position: relative;
+    height: 158px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .stage-hint {
+    position: absolute;
+    bottom: 8px;
+    right: 10px;
+    font-size: 10.5px;
+    color: var(--muted);
+    opacity: 0.72;
+    pointer-events: none;
+    user-select: none;
+  }
+  .sub-variant-bar {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: flex;
+    gap: 4px;
+    z-index: 3;
+  }
+  .mini-pill {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .mini-pill.active {
+    background: var(--chip-active-bg);
+    color: var(--chip-active-fg);
+    border-color: transparent;
+  }
+
+  /* 79px 真实输入框上沿模拟槽 */
+  .composer-mock-wrap {
+    position: relative;
+    padding-top: 56px;
+  }
+  .composer-label {
+    position: absolute;
+    top: 0;
+    left: 2px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .composer-pet-slot {
+    position: absolute;
+    right: 12px;
+    top: 2px;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .composer-pet-slot .pet { pointer-events: auto; }
+  .composer-box {
+    background: var(--composer-bg);
+    border: 1px solid var(--composer-border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+  .composer-box input {
+    width: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    font-family: inherit;
+  }
+  .composer-box input::placeholder { color: var(--muted); opacity: 0.75; }
+
+  /* 24px 侧栏列表模拟槽 */
+  .sidebar-mock {
+    background: var(--sidebar-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sidebar-mock-name {
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .sidebar-mock-meta {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .points {
+    margin: 0;
+    padding-left: 16px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .points strong { color: var(--text); font-weight: 600; }
+
+  /* 底部：多形态自由混搭区 */
+  .mix-section {
+    margin-top: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+  @media (max-width: 860px) { .mix-section { grid-template-columns: 1fr; } }
+  .mix-sidebar {
+    background: var(--sidebar-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .mix-sidebar-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 4px 8px 6px;
+  }
+  .mix-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
+    transition: background-color .15s;
+  }
+  .mix-row:hover { background: var(--sidebar-active); }
+  .mix-row.active {
+    background: var(--surface);
+    border-color: var(--border);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  }
+  .mix-row-info { display: flex; flex-direction: column; min-width: 0; }
+  .mix-row-name { font-size: 13px; font-weight: 550; }
+  .mix-row-tag { font-size: 11px; color: var(--muted); }
+  .mix-row-state { margin-left: auto; font-size: 11px; color: var(--muted); }
+
+  .mix-preview {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .mix-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .mix-preview-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .mix-preview-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+  .mix-chat-bubble {
+    align-self: flex-start;
+    max-width: 480px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  /* ================= 宠物通用动画体系（全部锚在底面 256 408） ================= */
+  .pet {
+    display: inline-block;
+    overflow: visible;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .pet--interactive { cursor: pointer; }
+  .pet__shadow {
+    transform-box: view-box;
+    transform-origin: 256px 418px;
+    fill: var(--shadow-ground);
+  }
+  .pet__body {
+    transform-box: view-box;
+    transform-origin: 256px 408px;
+  }
+  .pet__follow {
+    transform-box: view-box;
+    transform-origin: 256px 134px;
+  }
+  .pet__antenna {
+    transform-box: view-box;
+    transform-origin: 256px 144px;
+  }
+  .pet__ear-l {
+    transform-box: view-box;
+    transform-origin: 174px 178px;
+  }
+  .pet__ear-r {
+    transform-box: view-box;
+    transform-origin: 338px 178px;
+  }
+  .pet__tail {
+    transform-box: view-box;
+    transform-origin: 366px 356px;
+  }
+  .pet__gaze {
+    transform-box: view-box;
+    transform-origin: 256px 264px;
+  }
+  .pet__eye-l, .pet__eye-r, .pet__lid-l, .pet__lid-r {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .pet__lid-l, .pet__lid-r { transform-origin: 50% 0%; }
+  .pet__blush { opacity: 0.22; transition: opacity .25s ease; }
+  .pet__arc, .pet__mouth-happy, .pet__mouth-o, .pet__desk-happy, .pet__desk-sleep, .pet__desk-poke, .pet__desk-think-dots, .pet__desk-work-bar {
+    display: none;
+  }
+  .pet__stars { display: none; transform-box: view-box; transform-origin: 256px 92px; }
+
+  /* ---------- 现状对照（旧纯圆球：保留 1.6s 原地弹跳便于对比） ---------- */
+  .pet--legacy[data-state='idle'] .pet__body { animation: legacy-idle 1.6s ease-in-out infinite; }
+  .pet--legacy[data-state='idle'] .pet__eye-l,
+  .pet--legacy[data-state='idle'] .pet__eye-r { animation: blink-quick 1.6s linear infinite; }
+
+  /* ---------- 新方案通用状态动画（锚在底面，灵动且克制） ---------- */
+  /* 1. IDLE：安静呼吸 + 偶尔眨眼 + 附属件轻晃（不上下乱蹦！） */
+  .pet--new[data-state='idle'] .pet__body { animation: p-body-idle 3.4s ease-in-out infinite; }
+  .pet--new[data-state='idle'] .pet__shadow { animation: p-shadow-idle 3.4s ease-in-out infinite; }
+  .pet--new[data-state='idle'] .pet__eye-l,
+  .pet--new[data-state='idle'] .pet__eye-r { animation: p-eye-blink 4.6s linear infinite; }
+  .pet--new[data-state='idle'] .pet__gaze { animation: p-gaze-idle 7.2s ease-in-out infinite; }
+  .pet--new[data-state='idle'] .pet__follow { animation: p-follow-idle 3.4s ease-in-out infinite; }
+  .pet--new[data-state='idle'] .pet__antenna { animation: p-antenna-idle 3.8s ease-in-out infinite; }
+  .pet--new[data-state='idle'] .pet__ear-l { animation: p-ear-twitch-l 5.6s ease-in-out infinite; }
+  .pet--new[data-state='idle'] .pet__ear-r { animation: p-ear-idle-r 3.4s ease-in-out infinite; }
+  .pet--new[data-state='idle'] .pet__tail { animation: p-tail-idle 4.2s ease-in-out infinite; }
+
+  /* 侧栏 24px 待机保持安静稳重 */
+  .pet--mini[data-state='idle'] .pet__body,
+  .pet--mini[data-state='idle'] .pet__shadow,
+  .pet--mini[data-state='idle'] .pet__gaze,
+  .pet--mini[data-state='idle'] .pet__follow,
+  .pet--mini[data-state='idle'] .pet__antenna,
+  .pet--mini[data-state='idle'] .pet__ear-l,
+  .pet--mini[data-state='idle'] .pet__ear-r,
+  .pet--mini[data-state='idle'] .pet__tail { animation: none !important; }
+
+  /* 2. THINKING：微歪头 + 视线斜上方思考 + 单耳微偏 / 天线轻摆 */
+  .pet[data-state='thinking'] .pet__body { animation: p-body-think 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__shadow { animation: p-shadow-think 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__gaze { animation: p-gaze-think 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__follow { animation: p-follow-think 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__antenna { animation: p-antenna-think 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__ear-l { animation: p-ear-think-l 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__ear-r { animation: p-ear-think-r 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__tail { animation: p-tail-think 2.4s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__desk-think-dots { display: block; }
+  .pet[data-state='thinking'] .pet__desk-think-dots circle { animation: dot-pulse 1.5s ease-in-out infinite; }
+  .pet[data-state='thinking'] .pet__desk-think-dots circle:nth-child(2) { animation-delay: .22s; }
+  .pet[data-state='thinking'] .pet__desk-think-dots circle:nth-child(3) { animation-delay: .44s; }
+
+  /* 3. WORKING：微前倾干活 + 聚焦眼神 + 呆毛/天线/尾巴轻颤 */
+  .pet[data-state='working'] .pet__body { animation: p-body-work 0.78s cubic-bezier(.35,0,.4,1) infinite; }
+  .pet[data-state='working'] .pet__shadow { animation: p-shadow-work 0.78s ease-in-out infinite; }
+  .pet[data-state='working'] .pet__gaze { animation: p-gaze-work 0.78s linear infinite; }
+  .pet[data-state='working'] .pet__follow { animation: p-follow-work 0.78s ease-in-out infinite; }
+  .pet[data-state='working'] .pet__antenna { animation: p-antenna-work 0.78s ease-in-out infinite; }
+  .pet[data-state='working'] .pet__ear-l { animation: p-ear-work-l 0.78s ease-in-out infinite; }
+  .pet[data-state='working'] .pet__ear-r { animation: p-ear-work-r 0.78s ease-in-out infinite; }
+  .pet[data-state='working'] .pet__tail { animation: p-tail-work 0.78s ease-in-out infinite; }
+  .pet[data-state='working'] .pet__desk-work-bar { display: block; }
+  .pet[data-state='working'] .pet__desk-work-bar rect { animation: work-scan 1.1s ease-in-out infinite; }
+  .pet[data-state='working'] .pet__led { animation: led-fast .55s ease-in-out infinite; }
+
+  /* 4. HAPPY：弹性雀跃 + 弯月笑眼 + 暖腮红 + 跟随件欢快甩动 */
+  .pet[data-state='happy'] .pet__body { animation: p-body-happy 1.05s cubic-bezier(.3,0,.2,1) infinite; }
+  .pet[data-state='happy'] .pet__shadow { animation: p-shadow-happy 1.05s cubic-bezier(.3,0,.2,1) infinite; }
+  .pet[data-state='happy'] .pet__follow { animation: p-follow-happy 1.05s ease-in-out infinite; }
+  .pet[data-state='happy'] .pet__antenna { animation: p-antenna-happy 1.05s ease-in-out infinite; }
+  .pet[data-state='happy'] .pet__ear-l { animation: p-ear-happy-l 1.05s ease-in-out infinite; }
+  .pet[data-state='happy'] .pet__ear-r { animation: p-ear-happy-r 1.05s ease-in-out infinite; }
+  .pet[data-state='happy'] .pet__tail { animation: p-tail-happy 0.55s ease-in-out infinite; }
+  .pet[data-state='happy'] .pet__eye-normal { display: none; }
+  .pet[data-state='happy'] .pet__arc,
+  .pet[data-state='happy'] .pet__mouth-happy,
+  .pet[data-state='happy'] .pet__desk-happy { display: block; }
+  .pet[data-state='happy'] .pet__blush { opacity: 0.72; }
+
+  /* 5. SLEEPY：慢呼慢吸 + 眼皮从上垂盖 + 双耳软塌 + 屏幕微暗 */
+  .pet[data-state='sleepy'] .pet__body { animation: p-body-sleepy 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__shadow { animation: p-shadow-sleepy 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__lid-l,
+  .pet[data-state='sleepy'] .pet__lid-r { animation: p-lid-sleepy 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__follow { animation: p-follow-sleepy 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__antenna { animation: p-antenna-sleepy 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__ear-l { animation: p-ear-sleepy-l 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__ear-r { animation: p-ear-sleepy-r 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__tail { animation: p-tail-sleepy 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__desk-eyes-default { display: none; }
+  .pet[data-state='sleepy'] .pet__desk-sleep { display: block; animation: sleep-dim 3.6s ease-in-out infinite; }
+  .pet[data-state='sleepy'] .pet__led { animation: sleep-dim 3.6s ease-in-out infinite; }
+
+  /* 6. ALERT：激灵起跳 + 双耳炸竖 + 大眼警觉 + 天线直震 */
+  .pet[data-state='alert'] .pet__body { animation: p-body-alert 1.2s cubic-bezier(.2,0,.3,1) infinite; }
+  .pet[data-state='alert'] .pet__shadow { animation: p-shadow-alert 1.2s ease-out infinite; }
+  .pet[data-state='alert'] .pet__eye-l,
+  .pet[data-state='alert'] .pet__eye-r { animation: p-eye-alert 1.2s ease-out infinite; }
+  .pet[data-state='alert'] .pet__follow { animation: p-follow-alert 1.2s ease-out infinite; }
+  .pet[data-state='alert'] .pet__antenna { animation: p-antenna-alert 1.2s ease-out infinite; }
+  .pet[data-state='alert'] .pet__ear-l { animation: p-ear-alert-l 1.2s ease-out infinite; }
+  .pet[data-state='alert'] .pet__ear-r { animation: p-ear-alert-r 1.2s ease-out infinite; }
+  .pet[data-state='alert'] .pet__mouth-o { display: block; }
+  .pet[data-state='alert'] .pet__led { animation: led-alert .45s ease-in-out infinite; }
+
+  /* 7. PEEK：贴低身子偷看输入框打字 */
+  .pet[data-state='peek'] .pet__body { animation: p-body-peek 2.2s ease-in-out infinite; }
+  .pet[data-state='peek'] .pet__gaze { animation: p-gaze-peek 2.2s ease-in-out infinite; }
+  .pet[data-state='peek'] .pet__ear-l { animation: p-ear-peek-l 2.2s ease-in-out infinite; }
+  .pet[data-state='peek'] .pet__ear-r { animation: p-ear-peek-r 2.2s ease-in-out infinite; }
+  .pet[data-state='peek'] .pet__follow { animation: p-follow-peek 2.2s ease-in-out infinite; }
+  .pet[data-state='peek'] .pet__blush { opacity: 0.48; }
+
+  /* 8. POKE：被戳挤扁 + 飞机耳 + 机宠 > < + 呆毛猛弹 */
+  .pet[data-state='poke'] .pet__body,
+  .pet[data-interact='poke'] .pet__body { animation: p-body-poke 0.72s cubic-bezier(.28,0,.35,1) 1 forwards; }
+  .pet[data-state='poke'] .pet__shadow,
+  .pet[data-interact='poke'] .pet__shadow { animation: p-shadow-poke 0.72s ease-out 1 forwards; }
+  .pet[data-state='poke'] .pet__follow,
+  .pet[data-interact='poke'] .pet__follow { animation: p-follow-poke 0.72s ease-out 1 forwards; }
+  .pet[data-state='poke'] .pet__antenna,
+  .pet[data-interact='poke'] .pet__antenna { animation: p-antenna-poke 0.72s ease-out 1 forwards; }
+  .pet[data-state='poke'] .pet__ear-l,
+  .pet[data-interact='poke'] .pet__ear-l { animation: p-ear-airplane-l 0.72s ease-out 1 forwards; }
+  .pet[data-state='poke'] .pet__ear-r,
+  .pet[data-interact='poke'] .pet__ear-r { animation: p-ear-airplane-r 0.72s ease-out 1 forwards; }
+  .pet[data-state='poke'] .pet__eye-l,
+  .pet[data-state='poke'] .pet__eye-r,
+  .pet[data-interact='poke'] .pet__eye-l,
+  .pet[data-interact='poke'] .pet__eye-r { animation: p-eye-poke 0.72s ease-out 1 forwards; }
+  .pet[data-state='poke'] .pet__desk-eyes-default,
+  .pet[data-interact='poke'] .pet__desk-eyes-default { display: none; }
+  .pet[data-state='poke'] .pet__desk-poke,
+  .pet[data-interact='poke'] .pet__desk-poke { display: block; }
+  .pet[data-state='poke'] .pet__blush,
+  .pet[data-interact='poke'] .pet__blush { opacity: 0.78; }
+
+  /* HOVER 轻探头 */
+  .pet--interactive:hover:not([data-interact='poke']):not([data-interact='dizzy']) .pet__body {
+    filter: brightness(1.03);
+  }
+  /* DIZZY 连点转晕 */
+  .pet[data-interact='dizzy'] .pet__body { animation: p-body-dizzy 1.4s ease-in-out 1; }
+  .pet[data-interact='dizzy'] .pet__stars { display: block; animation: stars-spin 1.4s linear 1; }
+
+  /* ================= Keyframes ================= */
+  @keyframes legacy-idle {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    50%      { transform: translateY(-30px) scale(0.92, 1.10); }
+  }
+  @keyframes blink-quick {
+    0%, 60%, 68%, 80%, 88%, 100% { transform: scaleY(1); }
+    62%, 82% { transform: scaleY(0.06); }
+  }
+
+  @keyframes p-body-idle {
+    0%, 100% { transform: scale(1, 1); }
+    50%      { transform: scale(1.028, 0.972); }
+  }
+  @keyframes p-shadow-idle {
+    0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+    50%      { transform: scale(1.04, 1); opacity: 0.92; }
+  }
+  @keyframes p-eye-blink {
+    0%, 44%, 49%, 91%, 96%, 100% { transform: scaleY(1); }
+    46.5%, 93.5% { transform: scaleY(0.08); }
+  }
+  @keyframes p-gaze-idle {
+    0%, 54%, 100% { transform: translate(0, 0); }
+    60%, 72%      { transform: translate(-11px, -3px); }
+    78%, 88%      { transform: translate(10px, -2px); }
+  }
+  @keyframes p-follow-idle {
+    0%, 100% { transform: rotate(-3deg); }
+    55%      { transform: rotate(6deg) translateY(3px); }
+  }
+  @keyframes p-antenna-idle {
+    0%, 100% { transform: rotate(-2.5deg); }
+    52%      { transform: rotate(4deg); }
+  }
+  @keyframes p-ear-twitch-l {
+    0%, 64%, 74%, 100% { transform: rotate(0deg); }
+    67% { transform: rotate(-13deg); }
+    70% { transform: rotate(3deg); }
+  }
+  @keyframes p-ear-idle-r {
+    0%, 100% { transform: rotate(0deg); }
+    52%      { transform: rotate(3.5deg); }
+  }
+  @keyframes p-tail-idle {
+    0%, 100% { transform: rotate(0deg); }
+    40%      { transform: rotate(12deg); }
+    75%      { transform: rotate(-7deg); }
+  }
+
+  /* Thinking */
+  @keyframes p-body-think {
+    0%, 100% { transform: rotate(0deg) scale(1, 1); }
+    35%, 65% { transform: rotate(-7deg) scale(0.99, 1.02); }
+  }
+  @keyframes p-shadow-think {
+    0%, 100% { transform: translateX(0) scale(1, 1); }
+    50%      { transform: translateX(-8px) scale(0.96, 1); }
+  }
+  @keyframes p-gaze-think {
+    0%, 100% { transform: translate(0, 0); }
+    25%, 70% { transform: translate(15px, -11px); }
+  }
+  @keyframes p-follow-think {
+    0%, 100% { transform: rotate(0deg); }
+    42%, 72% { transform: rotate(-16deg); }
+  }
+  @keyframes p-antenna-think {
+    0%, 100% { transform: rotate(0deg); }
+    40%, 70% { transform: rotate(-14deg); }
+  }
+  @keyframes p-ear-think-l {
+    0%, 100% { transform: rotate(0deg); }
+    35%, 68% { transform: rotate(6deg); }
+  }
+  @keyframes p-ear-think-r {
+    0%, 100% { transform: rotate(0deg); }
+    35%, 68% { transform: rotate(18deg); }
+  }
+  @keyframes p-tail-think {
+    0%, 100% { transform: rotate(0deg); }
+    50%      { transform: rotate(18deg); }
+  }
+  @keyframes dot-pulse {
+    0%, 100% { opacity: 0.25; transform: scale(0.85); }
+    50%      { opacity: 1; transform: scale(1.15); }
+  }
+
+  /* Working */
+  @keyframes p-body-work {
+    0%, 100% { transform: rotate(-4deg) scale(1.03, 0.96); }
+    45%      { transform: rotate(-5.5deg) translateY(-10px) scale(0.96, 1.05); }
+  }
+  @keyframes p-shadow-work {
+    0%, 100% { transform: scale(1.04, 1); opacity: 0.92; }
+    45%      { transform: scale(0.90, 0.95); opacity: 0.65; }
+  }
+  @keyframes p-gaze-work {
+    0%, 100% { transform: translate(-4px, 7px); }
+    50%      { transform: translate(4px, 8px); }
+  }
+  @keyframes p-follow-work {
+    0%, 100% { transform: rotate(10deg); }
+    55%      { transform: rotate(-12deg); }
+  }
+  @keyframes p-antenna-work {
+    0%, 100% { transform: rotate(7deg); }
+    50%      { transform: rotate(-9deg); }
+  }
+  @keyframes p-ear-work-l {
+    0%, 100% { transform: rotate(4deg); }
+    50%      { transform: rotate(-5deg); }
+  }
+  @keyframes p-ear-work-r {
+    0%, 100% { transform: rotate(-4deg); }
+    50%      { transform: rotate(5deg); }
+  }
+  @keyframes p-tail-work {
+    0%, 100% { transform: rotate(-5deg); }
+    50%      { transform: rotate(16deg); }
+  }
+  @keyframes work-scan {
+    0%, 100% { transform: translateX(-28px); opacity: 0.7; }
+    50%      { transform: translateX(28px); opacity: 1; }
+  }
+  @keyframes led-fast {
+    0%, 100% { opacity: 0.45; }
+    50%      { opacity: 1; }
+  }
+
+  /* Happy */
+  @keyframes p-body-happy {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    16%      { transform: translateY(0) scale(1.13, 0.85); }
+    42%      { transform: translateY(-48px) scale(0.91, 1.12); }
+    66%      { transform: translateY(0) scale(1.11, 0.88); }
+    82%      { transform: translateY(-12px) scale(0.97, 1.04); }
+  }
+  @keyframes p-shadow-happy {
+    0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+    16%      { transform: scale(1.12, 1); opacity: 0.95; }
+    42%      { transform: scale(0.68, 0.85); opacity: 0.38; }
+    66%      { transform: scale(1.10, 1); opacity: 0.94; }
+    82%      { transform: scale(0.88, 0.92); opacity: 0.65; }
+  }
+  @keyframes p-follow-happy {
+    0%, 100% { transform: rotate(0deg); }
+    22%      { transform: rotate(18deg); }
+    48%      { transform: rotate(-22deg); }
+    74%      { transform: rotate(14deg); }
+  }
+  @keyframes p-antenna-happy {
+    0%, 100% { transform: rotate(0deg); }
+    25%      { transform: rotate(-16deg); }
+    55%      { transform: rotate(16deg); }
+    80%      { transform: rotate(-8deg); }
+  }
+  @keyframes p-ear-happy-l {
+    0%, 100% { transform: rotate(0deg); }
+    42%      { transform: rotate(-14deg); }
+    66%      { transform: rotate(8deg); }
+  }
+  @keyframes p-ear-happy-r {
+    0%, 100% { transform: rotate(0deg); }
+    42%      { transform: rotate(14deg); }
+    66%      { transform: rotate(-8deg); }
+  }
+  @keyframes p-tail-happy {
+    0%, 100% { transform: rotate(-12deg); }
+    50%      { transform: rotate(26deg); }
+  }
+
+  /* Sleepy */
+  @keyframes p-body-sleepy {
+    0%, 100% { transform: rotate(-2deg) scale(1.04, 0.95); }
+    55%      { transform: rotate(-6deg) scale(1.09, 0.89); }
+  }
+  @keyframes p-shadow-sleepy {
+    0%, 100% { transform: scale(1.05, 1); }
+    55%      { transform: scale(1.11, 1); }
+  }
+  @keyframes p-lid-sleepy {
+    0%, 100% { transform: scaleY(0.55); }
+    50%, 72% { transform: scaleY(0.95); }
+  }
+  @keyframes p-follow-sleepy {
+    0%, 100% { transform: rotate(-18deg); }
+    55%      { transform: rotate(-28deg); }
+  }
+  @keyframes p-antenna-sleepy {
+    0%, 100% { transform: rotate(-14deg); }
+    55%      { transform: rotate(-22deg); }
+  }
+  @keyframes p-ear-sleepy-l {
+    0%, 100% { transform: rotate(-22deg); }
+    55%      { transform: rotate(-32deg); }
+  }
+  @keyframes p-ear-sleepy-r {
+    0%, 100% { transform: rotate(22deg); }
+    55%      { transform: rotate(32deg); }
+  }
+  @keyframes p-tail-sleepy {
+    0%, 100% { transform: rotate(-12deg); }
+    55%      { transform: rotate(-18deg); }
+  }
+  @keyframes sleep-dim {
+    0%, 100% { opacity: 0.42; }
+    55%      { opacity: 0.82; }
+  }
+
+  /* Alert */
+  @keyframes p-body-alert {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    14%      { transform: translateY(-42px) scale(0.88, 1.15); }
+    30%      { transform: translateY(0) scale(1.18, 0.82); }
+    42%      { transform: translateX(-10px) rotate(-4deg); }
+    54%      { transform: translateX(10px) rotate(4deg); }
+    66%      { transform: translateX(0) rotate(0deg); }
+  }
+  @keyframes p-shadow-alert {
+    0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+    14%      { transform: scale(0.68, 0.86); opacity: 0.4; }
+    30%      { transform: scale(1.16, 1); opacity: 0.96; }
+  }
+  @keyframes p-eye-alert {
+    0%, 8%   { transform: scale(1); }
+    16%, 80% { transform: scale(1.22, 1.24); }
+    100%     { transform: scale(1); }
+  }
+  @keyframes p-follow-alert {
+    0%, 100% { transform: rotate(0deg) scaleY(1); }
+    18%      { transform: rotate(0deg) scaleY(1.24); }
+    45%      { transform: rotate(-20deg); }
+    58%      { transform: rotate(18deg); }
+  }
+  @keyframes p-antenna-alert {
+    0%, 100% { transform: rotate(0deg); }
+    20%      { transform: rotate(-16deg); }
+    36%      { transform: rotate(16deg); }
+    52%      { transform: rotate(-10deg); }
+  }
+  @keyframes p-ear-alert-l {
+    0%, 100% { transform: rotate(0deg); }
+    16%, 60% { transform: rotate(12deg) scaleY(1.08); }
+  }
+  @keyframes p-ear-alert-r {
+    0%, 100% { transform: rotate(0deg); }
+    16%, 60% { transform: rotate(-12deg) scaleY(1.08); }
+  }
+  @keyframes led-alert {
+    0%, 100% { fill: #f97316; opacity: 1; }
+    50%      { fill: #ef4444; opacity: 0.4; }
+  }
+
+  /* Peek */
+  @keyframes p-body-peek {
+    0%, 100% { transform: translateY(22px) scale(1.05, 0.93); }
+    50%      { transform: translateY(18px) scale(1.03, 0.95); }
+  }
+  @keyframes p-gaze-peek {
+    0%, 100% { transform: translate(-9px, 16px); }
+    50%      { transform: translate(11px, 16px); }
+  }
+  @keyframes p-ear-peek-l {
+    0%, 100% { transform: rotate(6deg); }
+    50%      { transform: rotate(-6deg); }
+  }
+  @keyframes p-ear-peek-r {
+    0%, 100% { transform: rotate(-6deg); }
+    50%      { transform: rotate(6deg); }
+  }
+  @keyframes p-follow-peek {
+    0%, 100% { transform: rotate(-8deg); }
+    50%      { transform: rotate(10deg); }
+  }
+
+  /* Poke */
+  @keyframes p-body-poke {
+    0%   { transform: translateY(0) scale(1, 1); }
+    18%  { transform: translateY(0) scale(1.24, 0.74); }
+    42%  { transform: translateY(-28px) scale(0.90, 1.12); }
+    64%  { transform: translateY(0) scale(1.10, 0.90); }
+    82%  { transform: translateY(-6px) scale(0.98, 1.03); }
+    100% { transform: translateY(0) scale(1, 1); }
+  }
+  @keyframes p-shadow-poke {
+    0%, 100% { transform: scale(1, 1); opacity: 0.85; }
+    18%      { transform: scale(1.22, 1); opacity: 0.96; }
+    42%      { transform: scale(0.76, 0.88); opacity: 0.48; }
+  }
+  @keyframes p-eye-poke {
+    0%, 12%  { transform: scaleY(1); }
+    20%, 50% { transform: scaleY(0.10); }
+    66%      { transform: scaleY(1.14); }
+    100%     { transform: scaleY(1); }
+  }
+  @keyframes p-follow-poke {
+    0%   { transform: rotate(0deg); }
+    20%  { transform: rotate(28deg); }
+    48%  { transform: rotate(-24deg); }
+    75%  { transform: rotate(12deg); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes p-antenna-poke {
+    0%   { transform: rotate(0deg); }
+    22%  { transform: rotate(-26deg); }
+    50%  { transform: rotate(22deg); }
+    78%  { transform: rotate(-10deg); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes p-ear-airplane-l {
+    0%       { transform: rotate(0deg); }
+    18%, 54% { transform: rotate(-42deg); }
+    76%      { transform: rotate(6deg); }
+    100%     { transform: rotate(0deg); }
+  }
+  @keyframes p-ear-airplane-r {
+    0%       { transform: rotate(0deg); }
+    18%, 54% { transform: rotate(42deg); }
+    76%      { transform: rotate(-6deg); }
+    100%     { transform: rotate(0deg); }
+  }
+
+  /* Dizzy */
+  @keyframes p-body-dizzy {
+    0%, 100% { transform: rotate(0deg); }
+    18%      { transform: rotate(-11deg) scale(1.05, 0.95); }
+    38%      { transform: rotate(12deg) scale(0.96, 1.04); }
+    58%      { transform: rotate(-10deg) scale(1.04, 0.96); }
+    78%      { transform: rotate(7deg); }
+  }
+  @keyframes stars-spin {
+    0%   { opacity: 0; transform: rotate(0deg); }
+    12%  { opacity: 1; }
+    88%  { opacity: 1; }
+    100% { opacity: 0; transform: rotate(360deg); }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>Bot 宠物形象对比板</span>
+        <span class="brand-tag">现状 vs 3 新方向</span>
+      </div>
+
+      <div class="ctrl-group" id="state-controls">
+        <span class="ctrl-label">状态</span>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">配色</span>
+        <div class="swatch-group" id="palette-controls"></div>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="ctrl-group">
+        <button class="btn" id="theme-toggle" type="button">切换深色主题</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero-note">
+      <h1>同一个状态机，四种完全不同的生命感</h1>
+      <p>点击任意 120px 大宠物可「戳一下」，连点 4 下转晕；在下方模拟输入框里打字，宠物会实时低头偷看（peek）。</p>
+    </div>
+
+    <section class="grid" id="cards-grid"></section>
+
+    <section class="mix-section" aria-label="多形态自由混搭预览">
+      <div class="mix-sidebar" id="mix-sidebar">
+        <div class="mix-sidebar-title">Bots · 自由混搭（点击切换）</div>
+      </div>
+      <div class="mix-preview" id="mix-preview"></div>
+    </section>
+  </main>
+
+<script>
+(() => {
+  const STATES = [
+    { id: 'idle', label: '待机' },
+    { id: 'thinking', label: '思考' },
+    { id: 'working', label: '干活' },
+    { id: 'happy', label: '开心' },
+    { id: 'sleepy', label: '犯困' },
+    { id: 'alert', label: '提醒' },
+    { id: 'peek', label: '偷看打字' },
+    { id: 'poke', label: '被戳' },
+  ];
+
+  const PALETTES = [
+    { id: 'ink',       name: '曜石炭', body: '#1F2127', darkBody: '#EFECE6', eye: '#FFFFFF', darkEye: '#1D1F24', blush: '#F48A8A', accent: '#6CE5C2', earInner: '#F2A59B', darkEarInner: '#E99B92' },
+    { id: 'porcelain', name: '奶陶白', body: '#F4F0E8', darkBody: '#F4F0E8', eye: '#22242A', darkEye: '#22242A', blush: '#F4978E', accent: '#38BDF8', earInner: '#F6B8AE', darkEarInner: '#F6B8AE' },
+    { id: 'indigo',    name: '暮海蓝', body: '#364F84', darkBody: '#4865A3', eye: '#FFFFFF', darkEye: '#FFFFFF', blush: '#F499A4', accent: '#7DD3FC', earInner: '#8FA8DC', darkEarInner: '#A2B8E6' },
+    { id: 'tangerine', name: '橘柑橙', body: '#EC8445', darkBody: '#EE8C50', eye: '#FFFDF8', darkEye: '#FFFDF8', blush: '#FDE047', accent: '#FDE68A', earInner: '#F8BE95', darkEarInner: '#F8BE95' },
+    { id: 'mint',      name: '薄荷青', body: '#4CB79B', darkBody: '#53C4A6', eye: '#FFFFFF', darkEye: '#FFFFFF', blush: '#F9A8B8', accent: '#A7F3D0', earInner: '#9CE1CE', darkEarInner: '#9CE1CE' },
+    { id: 'lilac',     name: '丁香紫', body: '#7C65BA', darkBody: '#8D76CC', eye: '#FFFFFF', darkEye: '#FFFFFF', blush: '#F9A8D4', accent: '#DDD6FE', earInner: '#BAAAE2', darkEarInner: '#C6B8EA' },
+    { id: 'butter',    name: '奶油黄', body: '#F0CA5A', darkBody: '#F0CA5A', eye: '#2A231D', darkEye: '#2A231D', blush: '#F48E7E', accent: '#FDBA74', earInner: '#F8DF95', darkEarInner: '#F8DF95' },
+    { id: 'slate',     name: '岩板灰', body: '#525E6E', darkBody: '#647285', eye: '#F8FAFC', darkEye: '#F8FAFC', blush: '#F39FA8', accent: '#93C5FD', earInner: '#9AA7B8', darkEarInner: '#AAB7C7' },
+  ];
+
+  const PROPOSALS = [
+    {
+      id: 'legacy',
+      title: '现状对照 · 纯正圆',
+      sub: '当前线上几何（r=150 数学圆 + 竖条眼）',
+      badge: '对照组',
+      isNew: false,
+      points: [
+        '<strong>剪影：</strong>标准几何圆，缺少生命辨识度',
+        '<strong>表情：</strong>纯平竖椭圆无眼神光，全靠外部标点解释',
+        '<strong>动效：</strong>待机每 1.6s 弹跳 30px，缺少次级跟随感',
+      ],
+    },
+    {
+      id: 'mochi',
+      title: '方案 A · 软团子 / 麻薯精',
+      sub: '上窄下宽团子底盘 + 滞后跟随件 + 眼神光',
+      badge: '极简进阶',
+      isNew: true,
+      hasToppers: true,
+      points: [
+        '<strong>剪影：</strong>梨形麻薯稳坐输入框，头顶呆毛/嫩芽/光珠滞后回弹',
+        '<strong>眼神：</strong>圆润豆眼 + 眼神高光点 + 真实下压眼睑 + 淡腮红',
+        '<strong>落地：</strong>贴地接触阴影随起跳缩放，告别悬空贴纸感',
+      ],
+    },
+    {
+      id: 'deskbot',
+      title: '方案 B · 温润桌面小机宠',
+      sub: '鹅卵石哑光机身 + 深色玻璃屏 + 柔光表情眼',
+      badge: '极客温润',
+      isNew: true,
+      points: [
+        '<strong>面屏：</strong>深色玻璃屏自带表情自由度（^ ^ / > < / 扫描条）',
+        '<strong>主题：</strong>机身 + 暗屏 + 发光眼三层色阶，深浅主题永不融底',
+        '<strong>气质：</strong>头顶天线滞后摆动 + 微光指示灯，最贴开发者工具',
+      ],
+    },
+    {
+      id: 'cat',
+      title: '方案 C · 极简剪影小猫团子',
+      sub: '独立双耳情绪表演 + 柔弧小尾巴 + 24px 强剪影',
+      badge: '情绪拉满',
+      isNew: true,
+      points: [
+        '<strong>双耳：</strong>待机单耳轻抖、犯困软塌、警觉炸竖、被戳「飞机耳」',
+        '<strong>尾巴：</strong>脚边轻摆提供次级节奏，开心快摇、思考慢摆',
+        '<strong>小号：</strong>缩到 24px 侧栏依然一眼认出是宠物而非状态圆点',
+      ],
+    },
+  ];
+
+  const MIX_BOTS = [
+    { id: 'main',    name: '主助手',   role: '软团子 · 曜石炭', shape: 'mochi',   topper: 'sprout', palette: 'ink',       state: 'idle',     status: '在线待命', msg: '「所有状态机和交互完全复用，只需要给每个 bot 多存一个 shape 字段就能自由混搭。」' },
+    { id: 'buddy',   name: '小跟班',   role: '小猫团 · 橘柑橙', shape: 'cat',     topper: 'ahoge',  palette: 'tangerine', state: 'happy',    status: '刚完成',   msg: '「耳朵和尾巴一动，不用脑袋外面挂一堆标点也能一眼看出我心情很好！」' },
+    { id: 'qa',      name: '质检 bot', role: '小机宠 · 暮海蓝', shape: 'deskbot', topper: 'ahoge',  palette: 'indigo',    state: 'working',  status: '巡检中',   msg: '「正在串行跑测试门禁，屏幕扫描条和天线微颤一眼就能分辨我在忙。」' },
+    { id: 'docs',    name: '文档 bot', role: '小机宠 · 薄荷青', shape: 'deskbot', topper: 'ahoge',  palette: 'mint',      state: 'thinking', status: '整理中',   msg: '「薄荷机身配深色玻璃面屏，不管浅色还是深色主题都完全不会融底。」' },
+    { id: 'ui',      name: 'UI bot',   role: '小猫团 · 奶陶白', shape: 'cat',     topper: 'ahoge',  palette: 'porcelain', state: 'sleepy',   status: '已休眠',   msg: '「奶陶白带极细轮廓线和贴地影，在白底上依然清清楚楚，困的时候耳朵会软软塌下来。」' },
+    { id: 'pm',      name: '产品经理', role: '软团子 · 丁香紫', shape: 'mochi',   topper: 'orb',    palette: 'lilac',     state: 'alert',    status: '待你拍板', msg: '「头顶换了悬浮小光珠，提醒状态时跳一下你就知道有方案等你确认。」' },
+  ];
+
+  let uidCounter = 0;
+  let currentState = 'idle';
+  let currentPaletteId = 'ink';
+  let isDark = false;
+  let mochiTopper = 'ahoge'; // ahoge | sprout | orb
+  let activeMixBotId = 'main';
+
+  function getColors(paletteId) {
+    const p = PALETTES.find(x => x.id === paletteId) || PALETTES[0];
+    return {
+      body: isDark ? p.darkBody : p.body,
+      eye: isDark ? p.darkEye : p.eye,
+      blush: p.blush,
+      accent: p.accent,
+      earInner: isDark ? p.darkEarInner : p.earInner,
+    };
+  }
+
+  function makeSvg(shape, { size = 120, state = 'idle', paletteId = 'ink', interactive = false, mini = false, topper = 'ahoge' } = {}) {
+    const uid = 'p' + (++uidCounter);
+    const c = getColors(paletteId);
+    const cls = [
+      'pet',
+      shape === 'legacy' ? 'pet--legacy' : 'pet--new',
+      interactive ? 'pet--interactive' : '',
+      mini ? 'pet--mini' : '',
+    ].filter(Boolean).join(' ');
+
+    if (shape === 'legacy') {
+      return `
+        <svg class="${cls}" data-shape="legacy" data-state="${state}" width="${size}" height="${size}" viewBox="0 0 512 512">
+          <defs>
+            <radialGradient id="${uid}_sh" gradientUnits="userSpaceOnUse" cx="210" cy="170" r="172">
+              <stop offset="0" stop-color="#fff" stop-opacity="0.28"/>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </radialGradient>
+            <clipPath id="${uid}_cp"><circle cx="256" cy="258" r="150"/></clipPath>
+          </defs>
+          <g class="pet__body">
+            <circle cx="256" cy="258" r="150" fill="${c.body}"/>
+            <circle cx="256" cy="258" r="150" fill="url(#${uid}_sh)" clip-path="url(#${uid}_cp)"/>
+            <g class="pet__gaze">
+              <g class="pet__eye-normal">
+                <g transform="translate(210 262)"><ellipse class="pet__eye-l" rx="18" ry="32" fill="${c.eye}"/></g>
+                <g transform="translate(302 262)"><ellipse class="pet__eye-r" rx="18" ry="32" fill="${c.eye}"/></g>
+              </g>
+              <g class="pet__arc" fill="none" stroke="${c.eye}" stroke-width="11" stroke-linecap="round">
+                <path d="M 192 268 Q 210 245 228 268"/>
+                <path d="M 284 268 Q 302 245 320 268"/>
+              </g>
+            </g>
+          </g>
+        </svg>`;
+    }
+
+    const starsMarkup = `
+      <g class="pet__stars" fill="${c.accent}">
+        <path transform="translate(292 84) scale(1.4)" d="M0-12 L3-3 L12 0 L3 3 L0 12 L-3 3 L-12 0 L-3-3Z"/>
+        <path transform="translate(220 84) scale(1.1)" d="M0-12 L3-3 L12 0 L3 3 L0 12 L-3 3 L-12 0 L-3-3Z"/>
+      </g>`;
+
+    /* ========== 方案 A：软团子 / 麻薯精 ========== */
+    if (shape === 'mochi') {
+      const bodyPath = 'M 256 130 C 338 130 400 198 406 286 C 412 364 358 408 256 408 C 154 408 100 364 106 286 C 112 198 174 130 256 130 Z';
+      let topperSvg = '';
+      if (topper === 'ahoge') {
+        topperSvg = `
+          <g class="pet__follow">
+            <path d="M 254 136 C 248 92 284 72 308 88 C 288 94 274 108 268 136 Z" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="4" stroke-linejoin="round"/>
+          </g>`;
+      } else if (topper === 'sprout') {
+        topperSvg = `
+          <g class="pet__follow">
+            <path d="M 256 136 C 256 112 258 98 260 88" fill="none" stroke="#45B37E" stroke-width="10" stroke-linecap="round"/>
+            <path d="M 258 96 C 234 74 206 82 204 104 C 224 114 246 108 258 96 Z" fill="#52C48A"/>
+            <path d="M 260 94 C 284 70 312 76 312 98 C 292 108 272 104 260 94 Z" fill="#3FA674"/>
+          </g>`;
+      } else {
+        topperSvg = `
+          <g class="pet__follow">
+            <circle cx="256" cy="90" r="18" fill="${c.accent}" opacity="0.28"/>
+            <circle cx="256" cy="90" r="11" fill="${c.accent}" stroke="var(--outline-edge)" stroke-width="2.5"/>
+            <circle cx="252" cy="86" r="3.5" fill="#FFFFFF" opacity="0.85"/>
+          </g>`;
+      }
+
+      return `
+        <svg class="${cls}" data-shape="mochi" data-state="${state}" width="${size}" height="${size}" viewBox="0 0 512 512">
+          <defs>
+            <radialGradient id="${uid}_top" gradientUnits="userSpaceOnUse" cx="212" cy="186" r="190">
+              <stop offset="0" stop-color="#fff" stop-opacity="0.34"/>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="${uid}_bot" gradientUnits="userSpaceOnUse" cx="256" cy="180" r="300">
+              <stop offset="0.62" stop-color="#000" stop-opacity="0"/>
+              <stop offset="1" stop-color="#000" stop-opacity="0.18"/>
+            </radialGradient>
+            <radialGradient id="${uid}_rim" gradientUnits="userSpaceOnUse" cx="256" cy="442" r="170">
+              <stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </radialGradient>
+            <clipPath id="${uid}_cp"><path d="${bodyPath}"/></clipPath>
+          </defs>
+          <ellipse class="pet__shadow" cx="256" cy="418" rx="112" ry="18"/>
+          <g class="pet__body">
+            ${topperSvg}
+            <path d="${bodyPath}" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="6"/>
+            <g clip-path="url(#${uid}_cp)">
+              <rect x="90" y="110" width="332" height="310" fill="url(#${uid}_bot)"/>
+              <rect x="90" y="110" width="332" height="310" fill="url(#${uid}_top)"/>
+              <rect x="90" y="110" width="332" height="310" fill="url(#${uid}_rim)"/>
+            </g>
+            <g class="pet__gaze">
+              <ellipse class="pet__blush" cx="164" cy="300" rx="22" ry="12" fill="${c.blush}"/>
+              <ellipse class="pet__blush" cx="348" cy="300" rx="22" ry="12" fill="${c.blush}"/>
+              <g class="pet__eye-normal">
+                <g transform="translate(208 268)">
+                  <g class="pet__eye-l">
+                    <ellipse rx="18" ry="23" fill="${c.eye}"/>
+                    <circle cx="6" cy="-7" r="6" fill="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? c.body : '#FFFFFF'}" opacity="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? '0.22' : '0.92'}"/>
+                    <circle cx="-5" cy="6" r="2.8" fill="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? c.body : '#FFFFFF'}" opacity="0.5"/>
+                  </g>
+                  <rect class="pet__lid-l" x="-22" y="-26" width="44" height="52" rx="10" fill="${c.body}" style="transform:scaleY(0)"/>
+                </g>
+                <g transform="translate(304 268)">
+                  <g class="pet__eye-r">
+                    <ellipse rx="18" ry="23" fill="${c.eye}"/>
+                    <circle cx="6" cy="-7" r="6" fill="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? c.body : '#FFFFFF'}" opacity="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? '0.22' : '0.92'}"/>
+                    <circle cx="-5" cy="6" r="2.8" fill="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? c.body : '#FFFFFF'}" opacity="0.5"/>
+                  </g>
+                  <rect class="pet__lid-r" x="-22" y="-26" width="44" height="52" rx="10" fill="${c.body}" style="transform:scaleY(0)"/>
+                </g>
+              </g>
+              <g class="pet__arc" fill="none" stroke="${c.eye}" stroke-width="11" stroke-linecap="round">
+                <path d="M 190 274 Q 208 250 226 274"/>
+                <path d="M 286 274 Q 304 250 322 274"/>
+              </g>
+              <path class="pet__mouth-happy" d="M 244 298 Q 256 310 268 298" fill="none" stroke="${c.eye}" stroke-width="7.5" stroke-linecap="round"/>
+              <circle class="pet__mouth-o" cx="256" cy="304" r="8" fill="${c.eye}" opacity="0.88"/>
+            </g>
+            ${starsMarkup}
+          </g>
+        </svg>`;
+    }
+
+    /* ========== 方案 B：温润桌面小机宠 ========== */
+    if (shape === 'deskbot') {
+      const shellPath = 'M 150 148 C 190 136 322 136 362 148 C 398 159 412 192 414 268 C 416 346 394 388 352 394 C 310 400 202 400 160 394 C 118 388 96 346 98 268 C 100 192 114 159 150 148 Z';
+      const screenGlow = c.accent;
+      return `
+        <svg class="${cls}" data-shape="deskbot" data-state="${state}" width="${size}" height="${size}" viewBox="0 0 512 512">
+          <defs>
+            <linearGradient id="${uid}_shell" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff" stop-opacity="0.30"/>
+              <stop offset="0.5" stop-color="#fff" stop-opacity="0"/>
+              <stop offset="1" stop-color="#000" stop-opacity="0.18"/>
+            </linearGradient>
+            <linearGradient id="${uid}_glass" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#252A36"/>
+              <stop offset="1" stop-color="#12151C"/>
+            </linearGradient>
+            <clipPath id="${uid}_scp"><path d="${shellPath}"/></clipPath>
+          </defs>
+          <ellipse class="pet__shadow" cx="256" cy="418" rx="116" ry="17"/>
+          <g class="pet__body">
+            <!-- 底部极简垫脚 -->
+            <rect x="166" y="384" width="44" height="24" rx="12" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="5"/>
+            <rect x="302" y="384" width="44" height="24" rx="12" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="5"/>
+            <!-- 顶上天线（次级跟随件） -->
+            <g class="pet__antenna">
+              <path d="M 256 144 L 256 96" stroke="${c.body}" stroke-width="11" stroke-linecap="round"/>
+              <path d="M 256 144 L 256 96" stroke="var(--outline-edge)" stroke-width="14" stroke-linecap="round" opacity="0.45"/>
+              <circle cx="256" cy="84" r="19" fill="${screenGlow}" opacity="0.22"/>
+              <circle class="pet__led" cx="256" cy="84" r="12" fill="${screenGlow}" stroke="var(--outline-edge)" stroke-width="2.5"/>
+              <circle cx="252" cy="80" r="3.5" fill="#fff" opacity="0.8"/>
+            </g>
+            <!-- 机身外壳 -->
+            <path d="${shellPath}" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="6"/>
+            <path d="${shellPath}" fill="url(#${uid}_shell)" clip-path="url(#${uid}_scp)"/>
+            <!-- 深色玻璃面屏 -->
+            <rect x="136" y="184" width="240" height="162" rx="44" fill="url(#${uid}_glass)" stroke="rgba(255,255,255,0.14)" stroke-width="4"/>
+            <!-- 玻璃斜向微反光 -->
+            <path d="M 164 198 L 222 198 L 166 254 L 150 238 C 150 214 156 202 164 198 Z" fill="#FFFFFF" opacity="0.08"/>
+            <!-- 屏内表情 -->
+            <g class="pet__gaze">
+              <g class="pet__desk-eyes-default">
+                <g class="pet__eye-normal">
+                  <g transform="translate(206 264)">
+                    <g class="pet__eye-l">
+                      <rect x="-18" y="-27" width="36" height="54" rx="18" fill="${screenGlow}"/>
+                      <circle cx="5" cy="-10" r="6" fill="#FFFFFF" opacity="0.85"/>
+                    </g>
+                  </g>
+                  <g transform="translate(306 264)">
+                    <g class="pet__eye-r">
+                      <rect x="-18" y="-27" width="36" height="54" rx="18" fill="${screenGlow}"/>
+                      <circle cx="5" cy="-10" r="6" fill="#FFFFFF" opacity="0.85"/>
+                    </g>
+                  </g>
+                </g>
+                <!-- 开心 ^ ^ -->
+                <g class="pet__desk-happy">
+                  <ellipse cx="174" cy="296" rx="14" ry="7" fill="${c.blush}" opacity="0.55"/>
+                  <ellipse cx="338" cy="296" rx="14" ry="7" fill="${c.blush}" opacity="0.55"/>
+                  <path d="M 186 270 Q 206 242 226 270" fill="none" stroke="${screenGlow}" stroke-width="12" stroke-linecap="round"/>
+                  <path d="M 286 270 Q 306 242 326 270" fill="none" stroke="${screenGlow}" stroke-width="12" stroke-linecap="round"/>
+                </g>
+              </g>
+              <!-- 犯困微亮细线 -->
+              <g class="pet__desk-sleep" stroke="${screenGlow}" stroke-width="10" stroke-linecap="round" fill="none">
+                <path d="M 188 270 Q 206 278 224 270"/>
+                <path d="M 288 270 Q 306 278 324 270"/>
+              </g>
+              <!-- 被戳 > < -->
+              <g class="pet__desk-poke" stroke="${screenGlow}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                <path d="M 190 248 L 218 264 L 190 280"/>
+                <path d="M 322 248 L 294 264 L 322 280"/>
+              </g>
+              <!-- 思考屏底微光点 -->
+              <g class="pet__desk-think-dots" fill="${screenGlow}">
+                <circle cx="230" cy="322" r="5"/>
+                <circle cx="256" cy="322" r="5"/>
+                <circle cx="282" cy="322" r="5"/>
+              </g>
+              <!-- 干活屏底扫描条 -->
+              <g class="pet__desk-work-bar">
+                <rect x="234" y="318" width="44" height="8" rx="4" fill="${screenGlow}" opacity="0.9"/>
+              </g>
+            </g>
+            ${starsMarkup}
+          </g>
+        </svg>`;
+    }
+
+    /* ========== 方案 C：极简剪影小猫团子 ========== */
+    const catBodyPath = 'M 256 154 C 336 154 396 212 402 290 C 408 364 354 408 256 408 C 158 408 104 364 110 290 C 116 212 176 154 256 154 Z';
+    return `
+      <svg class="${cls}" data-shape="cat" data-state="${state}" width="${size}" height="${size}" viewBox="0 0 512 512">
+        <defs>
+          <radialGradient id="${uid}_ctop" gradientUnits="userSpaceOnUse" cx="212" cy="198" r="185">
+            <stop offset="0" stop-color="#fff" stop-opacity="0.32"/>
+            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="${uid}_cbot" gradientUnits="userSpaceOnUse" cx="256" cy="196" r="280">
+            <stop offset="0.62" stop-color="#000" stop-opacity="0"/>
+            <stop offset="1" stop-color="#000" stop-opacity="0.18"/>
+          </radialGradient>
+          <clipPath id="${uid}_ccp"><path d="${catBodyPath}"/></clipPath>
+        </defs>
+        <ellipse class="pet__shadow" cx="256" cy="418" rx="116" ry="18"/>
+        <g class="pet__body">
+          <!-- 脚边柔弧小尾巴（次级跟随件） -->
+          <g class="pet__tail">
+            <path d="M 366 364 C 424 364 456 322 442 276 C 436 258 416 260 416 278 C 416 306 398 332 362 336 Z" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="5" stroke-linejoin="round"/>
+          </g>
+          <!-- 左耳（独立旋转） -->
+          <g class="pet__ear-l">
+            <path d="M 142 222 C 122 152 132 104 156 96 C 178 88 214 128 228 168 Z" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="6" stroke-linejoin="round"/>
+            <path d="M 154 198 C 146 156 150 128 162 124 C 176 120 198 144 206 172 Z" fill="${c.earInner}" opacity="0.82"/>
+          </g>
+          <!-- 右耳（独立旋转） -->
+          <g class="pet__ear-r">
+            <path d="M 370 222 C 390 152 380 104 356 96 C 334 88 298 128 284 168 Z" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="6" stroke-linejoin="round"/>
+            <path d="M 358 198 C 366 156 362 128 350 124 C 336 120 314 144 306 172 Z" fill="${c.earInner}" opacity="0.82"/>
+          </g>
+          <!-- 团子身体 -->
+          <path d="${catBodyPath}" fill="${c.body}" stroke="var(--outline-edge)" stroke-width="6"/>
+          <g clip-path="url(#${uid}_ccp)">
+            <rect x="90" y="130" width="332" height="290" fill="url(#${uid}_cbot)"/>
+            <rect x="90" y="130" width="332" height="290" fill="url(#${uid}_ctop)"/>
+          </g>
+          <!-- 五官 -->
+          <g class="pet__gaze">
+            <ellipse class="pet__blush" cx="164" cy="306" rx="22" ry="11" fill="${c.blush}"/>
+            <ellipse class="pet__blush" cx="348" cy="306" rx="22" ry="11" fill="${c.blush}"/>
+            <g class="pet__eye-normal">
+              <g transform="translate(206 276)">
+                <g class="pet__eye-l">
+                  <ellipse rx="19" ry="22" fill="${c.eye}"/>
+                  <circle cx="6" cy="-6" r="6" fill="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? c.body : '#FFFFFF'}" opacity="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? '0.24' : '0.92'}"/>
+                </g>
+                <rect class="pet__lid-l" x="-24" y="-26" width="48" height="52" rx="10" fill="${c.body}" style="transform:scaleY(0)"/>
+              </g>
+              <g transform="translate(306 276)">
+                <g class="pet__eye-r">
+                  <ellipse rx="19" ry="22" fill="${c.eye}"/>
+                  <circle cx="6" cy="-6" r="6" fill="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? c.body : '#FFFFFF'}" opacity="${c.eye === '#FFFFFF' || c.eye === '#FFFDF8' || c.eye === '#F8FAFC' ? '0.24' : '0.92'}"/>
+                </g>
+                <rect class="pet__lid-r" x="-24" y="-26" width="48" height="52" rx="10" fill="${c.body}" style="transform:scaleY(0)"/>
+              </g>
+            </g>
+            <g class="pet__arc" fill="none" stroke="${c.eye}" stroke-width="11" stroke-linecap="round">
+              <path d="M 188 282 Q 206 258 224 282"/>
+              <path d="M 288 282 Q 306 258 324 282"/>
+            </g>
+            <!-- 极克制小猫嘴 -->
+            <path d="M 244 300 Q 250 307 256 300 Q 262 307 268 300" fill="none" stroke="${c.eye}" stroke-width="6" stroke-linecap="round" opacity="0.72"/>
+            <circle class="pet__mouth-o" cx="256" cy="309" r="7.5" fill="${c.eye}" opacity="0.88"/>
+          </g>
+          ${starsMarkup}
+        </g>
+      </svg>`;
+  }
+
+  function bindInteractivePet(svg) {
+    if (!svg) return;
+    let clicks = [];
+    let timer = null;
+    svg.addEventListener('pointerdown', () => {
+      const now = performance.now();
+      clicks = clicks.filter(t => now - t < 1400);
+      clicks.push(now);
+      if (timer) clearTimeout(timer);
+      if (clicks.length >= 4) {
+        clicks = [];
+        svg.setAttribute('data-interact', 'dizzy');
+        timer = setTimeout(() => svg.removeAttribute('data-interact'), 1450);
+      } else {
+        svg.removeAttribute('data-interact');
+        void svg.getBoundingClientRect();
+        svg.setAttribute('data-interact', 'poke');
+        timer = setTimeout(() => svg.removeAttribute('data-interact'), 740);
+      }
+    });
+  }
+
+  function renderControls() {
+    const stateWrap = document.getElementById('state-controls');
+    stateWrap.innerHTML = '<span class="ctrl-label">状态</span>' + STATES.map(s =>
+      `<button type="button" class="btn ${s.id === currentState ? 'active' : ''}" data-state-btn="${s.id}">${s.label}</button>`
+    ).join('');
+    stateWrap.querySelectorAll('[data-state-btn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentState = btn.getAttribute('data-state-btn');
+        renderControls();
+        renderCards();
+      });
+    });
+
+    const palWrap = document.getElementById('palette-controls');
+    palWrap.innerHTML = PALETTES.map(p => {
+      const col = isDark ? p.darkBody : p.body;
+      return `<button type="button" class="swatch ${p.id === currentPaletteId ? 'active' : ''}" data-pal-btn="${p.id}" title="${p.name}" style="background:${col}"></button>`;
+    }).join('');
+    palWrap.querySelectorAll('[data-pal-btn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentPaletteId = btn.getAttribute('data-pal-btn');
+        renderControls();
+        renderCards();
+      });
+    });
+
+    const themeBtn = document.getElementById('theme-toggle');
+    themeBtn.textContent = isDark ? '切换浅色主题' : '切换深色主题';
+  }
+
+  function renderCards() {
+    const grid = document.getElementById('cards-grid');
+    const stateLabel = (STATES.find(s => s.id === currentState) || STATES[0]).label;
+
+    grid.innerHTML = PROPOSALS.map(item => `
+      <article class="card ${item.isNew ? 'featured' : ''}" data-card="${item.id}">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">${item.title}</h2>
+            <div class="card-sub">${item.sub}</div>
+          </div>
+          <span class="badge ${item.isNew ? 'new' : ''}">${item.badge}</span>
+        </div>
+
+        <div class="stage">
+          ${item.hasToppers ? `
+            <div class="sub-variant-bar">
+              <button type="button" class="mini-pill ${mochiTopper === 'ahoge' ? 'active' : ''}" data-topper="ahoge">呆毛</button>
+              <button type="button" class="mini-pill ${mochiTopper === 'sprout' ? 'active' : ''}" data-topper="sprout">小嫩芽</button>
+              <button type="button" class="mini-pill ${mochiTopper === 'orb' ? 'active' : ''}" data-topper="orb">光珠</button>
+            </div>
+          ` : ''}
+          <div class="stage-pet">
+            ${makeSvg(item.id, { size: 120, state: currentState, paletteId: currentPaletteId, interactive: true, topper: mochiTopper })}
+          </div>
+          <span class="stage-hint">120px · 点我戳一下</span>
+        </div>
+
+        <div class="composer-mock-wrap">
+          <span class="composer-label">79px · 坐输入框右上沿（试试在框里打字）</span>
+          <div class="composer-pet-slot" data-composer-slot="${item.id}">
+            ${makeSvg(item.id, { size: 79, state: currentState, paletteId: currentPaletteId, interactive: true, topper: mochiTopper })}
+          </div>
+          <div class="composer-box">
+            <input type="text" data-composer-input="${item.id}" placeholder="打几个字，看它低头偷看你..." />
+          </div>
+        </div>
+
+        <div class="sidebar-mock">
+          ${makeSvg(item.id, { size: 24, state: currentState, paletteId: currentPaletteId, mini: true, topper: mochiTopper })}
+          <span class="sidebar-mock-name">主助手</span>
+          <span class="sidebar-mock-meta">24px · ${stateLabel}</span>
+        </div>
+
+        <ul class="points">
+          ${item.points.map(pt => `<li>${pt}</li>`).join('')}
+        </ul>
+      </article>
+    `).join('');
+
+    grid.querySelectorAll('.pet--interactive').forEach(bindInteractivePet);
+
+    grid.querySelectorAll('[data-topper]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        mochiTopper = btn.getAttribute('data-topper');
+        renderCards();
+      });
+    });
+
+    grid.querySelectorAll('[data-composer-input]').forEach(input => {
+      let timer = null;
+      const cardId = input.getAttribute('data-composer-input');
+      input.addEventListener('input', () => {
+        const slotSvg = grid.querySelector(`[data-composer-slot="${cardId}"] .pet`);
+        if (!slotSvg) return;
+        if (input.value.trim()) {
+          slotSvg.setAttribute('data-state', 'peek');
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => slotSvg.setAttribute('data-state', currentState), 1800);
+        } else {
+          slotSvg.setAttribute('data-state', currentState);
+        }
+      });
+    });
+  }
+
+  function renderMixSection() {
+    const sb = document.getElementById('mix-sidebar');
+    sb.innerHTML = '<div class="mix-sidebar-title">Bots · 多形态自由混搭（点击切换）</div>' +
+      MIX_BOTS.map(b => `
+        <button type="button" class="mix-row ${b.id === activeMixBotId ? 'active' : ''}" data-mix-id="${b.id}">
+          ${makeSvg(b.shape, { size: 24, state: b.state, paletteId: b.palette, mini: true, topper: b.topper })}
+          <div class="mix-row-info">
+            <span class="mix-row-name">${b.name}</span>
+            <span class="mix-row-tag">${b.role}</span>
+          </div>
+          <span class="mix-row-state">${b.status}</span>
+        </button>
+      `).join('');
+
+    sb.querySelectorAll('[data-mix-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeMixBotId = btn.getAttribute('data-mix-id');
+        renderMixSection();
+      });
+    });
+
+    const bot = MIX_BOTS.find(x => x.id === activeMixBotId) || MIX_BOTS[0];
+    const preview = document.getElementById('mix-preview');
+    preview.innerHTML = `
+      <div class="mix-preview-head">
+        <div>
+          <h2>${bot.name} · ${bot.role}</h2>
+          <p>架构上 3 种形态共用同一套 <code>MascotStateId</code> 状态机、交互控制器与换色配置，只需新增 <code>shape: 'mochi' | 'deskbot' | 'cat'</code> 即可让用户按 Bot 自由挑选。</p>
+        </div>
+        <span class="badge new">${bot.status}</span>
+      </div>
+
+      <div class="mix-chat-bubble">${bot.msg}</div>
+
+      <div class="composer-mock-wrap">
+        <span class="composer-label">当前激活 Bot 输入框实景（79px · 可点击或打字）</span>
+        <div class="composer-pet-slot" id="mix-composer-slot">
+          ${makeSvg(bot.shape, { size: 79, state: bot.state, paletteId: bot.palette, interactive: true, topper: bot.topper })}
+        </div>
+        <div class="composer-box">
+          <input type="text" id="mix-composer-input" placeholder="给 ${bot.name} 发消息..." />
+        </div>
+      </div>
+    `;
+
+    const mixSvg = preview.querySelector('#mix-composer-slot .pet');
+    bindInteractivePet(mixSvg);
+    const mixInput = preview.querySelector('#mix-composer-input');
+    let mixTimer = null;
+    mixInput.addEventListener('input', () => {
+      if (!mixSvg) return;
+      if (mixInput.value.trim()) {
+        mixSvg.setAttribute('data-state', 'peek');
+        if (mixTimer) clearTimeout(mixTimer);
+        mixTimer = setTimeout(() => mixSvg.setAttribute('data-state', bot.state), 1800);
+      } else {
+        mixSvg.setAttribute('data-state', bot.state);
+      }
+    });
+  }
+
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    isDark = !isDark;
+    document.documentElement.classList.toggle('dark', isDark);
+    renderControls();
+    renderCards();
+    renderMixSection();
+  });
+
+  renderControls();
+  renderCards();
+  renderMixSection();
+})();
+</script>
+</body>
+</html>

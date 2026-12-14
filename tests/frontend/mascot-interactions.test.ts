@@ -4,6 +4,7 @@ import {
   MASCOT_DIZZY_MS,
   MASCOT_DIZZY_WINDOW_MS,
   MASCOT_HOVER_EXIT_MS,
+  MASCOT_INTERACTIVE_STATES,
   MASCOT_LOOK_GAP_MAX_MS,
   MASCOT_LOOK_GAP_MIN_MS,
   MASCOT_LOOK_MS,
@@ -219,11 +220,12 @@ describe('createMascotInteractController', () => {
 })
 
 describe('东张西望（data-ambient=look）', () => {
-  it('张望只有待机会来（犯困在打瞌睡），一段 3.3s、间隔随机 5~9s', () => {
+  it('张望只有待机会来（犯困在打瞌睡），一段 3.3s、间隔随机 15~25s；溜达态允许指针互动', () => {
+    expect(MASCOT_INTERACTIVE_STATES).toEqual(['idle', 'sleepy', 'walk'])
     expect(MASCOT_LOOK_STATES).toEqual(['idle'])
     expect(MASCOT_LOOK_MS).toBe(3300)
-    expect(MASCOT_LOOK_GAP_MIN_MS).toBe(5000)
-    expect(MASCOT_LOOK_GAP_MAX_MS).toBe(9000)
+    expect(MASCOT_LOOK_GAP_MIN_MS).toBe(15000)
+    expect(MASCOT_LOOK_GAP_MAX_MS).toBe(25000)
   })
 
   it('待机时按间隔来一段，播完自动清掉、再约下一段', () => {
@@ -237,7 +239,7 @@ describe('东张西望（data-ambient=look）', () => {
     expect(lastAmbient()).toBe('look')
   })
 
-  it('间隔随机落在 [5s, 9s]：两端都不是更早触发', () => {
+  it('间隔随机落在 [15s, 25s]：两端都不是更早触发', () => {
     const min = setup(true, () => 0)
     min.controller.setAmbientEnabled(true)
     min.env.advance(MASCOT_LOOK_GAP_MIN_MS - 1)

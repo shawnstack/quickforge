@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 
 export const MASCOT_STROLL_DURATION_MS = 9_000
 
-export const MASCOT_STROLL_GAP_MS = 20_000
+export const MASCOT_STROLL_GAP_MS = 45_000
 
-export const MASCOT_STROLL_FIRST_DELAY_MS = 2_500
+export const MASCOT_STROLL_FIRST_DELAY_MS = 12_000
 
 function prefersReducedMotion() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false

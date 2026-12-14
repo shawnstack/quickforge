@@ -2,12 +2,118 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import os from 'node:os'
 import path from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { DEFAULT_MASCOT, normalizeBotRecord, normalizeMascot } from '../../server/bots.mjs'
+import {
+  DEFAULT_MASCOT,
+  MASCOT_CAT_ACCESSORIES,
+  MASCOT_DESKBOT_ACCESSORIES,
+  MASCOT_SHAPES,
+  MASCOT_TOPPERS,
+  normalizeBotRecord,
+  normalizeMascot,
+} from '../../server/bots.mjs'
 
 describe('normalizeMascot', () => {
-  it('defaults to ink colours with motion and composer display on', () => {
+  it('defaults to mochi shape, ahoge topper, default accessories, ink colours with motion and composer display on', () => {
+    expect(MASCOT_SHAPES).toEqual(['mochi', 'deskbot', 'cat', 'classic'])
+    expect(MASCOT_TOPPERS).toEqual(['ahoge', 'sprout', 'orb'])
+    expect(MASCOT_CAT_ACCESSORIES).toEqual(['classic', 'bell', 'floppy'])
+    expect(MASCOT_DESKBOT_ACCESSORIES).toEqual(['antenna', 'dual', 'retro'])
     expect(normalizeMascot(undefined)).toEqual(DEFAULT_MASCOT)
-    expect(normalizeMascot({})).toEqual({ body: '#0B0B0C', eye: '#FFFFFF', animated: true, showOnComposer: true })
+    expect(normalizeMascot({})).toEqual({
+      shape: 'mochi',
+      topper: 'ahoge',
+      catAccessory: 'classic',
+      deskbotAccessory: 'antenna',
+      body: '#0B0B0C',
+      eye: '#FFFFFF',
+      animated: true,
+      showOnComposer: true,
+    })
+  })
+
+  it('accepts whitelisted shapes, toppers and accessories and falls back on invalid values', () => {
+    for (const shape of MASCOT_SHAPES) {
+      expect(normalizeMascot({ shape }).shape).toBe(shape)
+    }
+    for (const topper of MASCOT_TOPPERS) {
+      expect(normalizeMascot({ topper }).topper).toBe(topper)
+    }
+    for (const catAccessory of MASCOT_CAT_ACCESSORIES) {
+      expect(normalizeMascot({ catAccessory }).catAccessory).toBe(catAccessory)
+    }
+    for (const deskbotAccessory of MASCOT_DESKBOT_ACCESSORIES) {
+      expect(normalizeMascot({ deskbotAccessory }).deskbotAccessory).toBe(deskbotAccessory)
+    }
+    const previous = {
+      shape: 'cat',
+      topper: 'sprout',
+      catAccessory: 'bell',
+      deskbotAccessory: 'retro',
+      body: '#57C2A6',
+      eye: '#FFFFFF',
+      animated: true,
+      showOnComposer: true,
+    }
+    expect(normalizeMascot({ shape: 'dragon' }, previous).shape).toBe('cat')
+    expect(normalizeMascot({ shape: 42 }, previous).shape).toBe('cat')
+    expect(normalizeMascot({ shape: null }, previous).shape).toBe('cat')
+    expect(normalizeMascot({ topper: 'crown' }, previous).topper).toBe('sprout')
+    expect(normalizeMascot({ topper: 123 }, previous).topper).toBe('sprout')
+    expect(normalizeMascot({ topper: null }, previous).topper).toBe('sprout')
+    expect(normalizeMascot({ catAccessory: 'wings' }, previous).catAccessory).toBe('bell')
+    expect(normalizeMascot({ catAccessory: 99 }, previous).catAccessory).toBe('bell')
+    expect(normalizeMascot({ catAccessory: null }, previous).catAccessory).toBe('bell')
+    expect(normalizeMascot({ deskbotAccessory: 'laser' }, previous).deskbotAccessory).toBe('retro')
+    expect(normalizeMascot({ deskbotAccessory: false }, previous).deskbotAccessory).toBe('retro')
+    expect(normalizeMascot({ deskbotAccessory: null }, previous).deskbotAccessory).toBe('retro')
+    expect(
+      normalizeMascot({ shape: 'unknown', topper: 'unknown', catAccessory: 'unknown', deskbotAccessory: 'unknown' }),
+    ).toMatchObject({
+      shape: DEFAULT_MASCOT.shape,
+      topper: DEFAULT_MASCOT.topper,
+      catAccessory: DEFAULT_MASCOT.catAccessory,
+      deskbotAccessory: DEFAULT_MASCOT.deskbotAccessory,
+    })
+  })
+
+  it('preserves existing shape, topper and accessories on partial patches and auto-migrates legacy records', () => {
+    const previous = {
+      shape: 'deskbot',
+      topper: 'orb',
+      catAccessory: 'floppy',
+      deskbotAccessory: 'dual',
+      body: '#EF8A3C',
+      eye: '#FFFFFF',
+      animated: true,
+      showOnComposer: true,
+    }
+    expect(normalizeMascot({ body: '#6C4AB6' }, previous)).toEqual({
+      shape: 'deskbot',
+      topper: 'orb',
+      catAccessory: 'floppy',
+      deskbotAccessory: 'dual',
+      body: '#6C4AB6',
+      eye: '#FFFFFF',
+      animated: true,
+      showOnComposer: true,
+    })
+    expect(normalizeMascot({ shape: 'cat' }, previous)).toMatchObject({
+      shape: 'cat',
+      topper: 'orb',
+      catAccessory: 'floppy',
+      deskbotAccessory: 'dual',
+    })
+    const legacy = { body: '#2C3E70', eye: '#FFFFFF', animated: false, showOnComposer: true }
+    expect(normalizeMascot({}, legacy)).toEqual({
+      shape: 'mochi',
+      topper: 'ahoge',
+      catAccessory: 'classic',
+      deskbotAccessory: 'antenna',
+      body: '#2C3E70',
+      eye: '#FFFFFF',
+      animated: false,
+      showOnComposer: true,
+    })
   })
 
   it('uppercases hex colours so the UI and the record agree', () => {
@@ -18,8 +124,21 @@ describe('normalizeMascot', () => {
   })
 
   it('merges a partial patch with the previous value', () => {
-    const previous = { body: '#EF8A3C', eye: '#FFFFFF', animated: true, showOnComposer: true }
+    const previous = {
+      shape: 'mochi',
+      topper: 'ahoge',
+      catAccessory: 'classic',
+      deskbotAccessory: 'antenna',
+      body: '#EF8A3C',
+      eye: '#FFFFFF',
+      animated: true,
+      showOnComposer: true,
+    }
     expect(normalizeMascot({ eye: '#101010' }, previous)).toEqual({
+      shape: 'mochi',
+      topper: 'ahoge',
+      catAccessory: 'classic',
+      deskbotAccessory: 'antenna',
       body: '#EF8A3C',
       eye: '#101010',
       animated: true,
@@ -55,9 +174,11 @@ describe('normalizeBotRecord keeps the mascot on the record', () => {
     expect(record.mascot).toEqual(DEFAULT_MASCOT)
   })
 
-  it('keeps existing colours when a patch only touches the heartbeat', () => {
-    const created = normalizeBotRecord({ name: 'helper', mascot: { body: '#6C4AB6' } })
+  it('keeps existing colours, shape and topper when a patch only touches the heartbeat', () => {
+    const created = normalizeBotRecord({ name: 'helper', mascot: { shape: 'cat', topper: 'orb', body: '#6C4AB6' } })
     const patched = normalizeBotRecord({ ...created, heartbeat: { enabled: false } }, created)
+    expect(patched.mascot.shape).toBe('cat')
+    expect(patched.mascot.topper).toBe('orb')
     expect(patched.mascot.body).toBe('#6C4AB6')
     expect(patched.mascot.eye).toBe('#FFFFFF')
   })
@@ -140,31 +261,97 @@ describe('bots API exposes the mascot', () => {
     expect(list.body.bots[0].mascot).toEqual(DEFAULT_MASCOT)
   })
 
-  it('patches colours and the animation switch, and keeps the rest', async () => {
-    const created = await call('POST', 'http://localhost/api/bots', { name: 'painted' })
+  it('patches shape, topper, accessories, colours and switches, and keeps the rest', async () => {
+    const created = await call('POST', 'http://localhost/api/bots', {
+      name: 'painted',
+      mascot: { shape: 'cat', catAccessory: 'bell' },
+    })
+    expect(created.status).toBe(201)
+    expect(created.body.bot.mascot.shape).toBe('cat')
+    expect(created.body.bot.mascot.catAccessory).toBe('bell')
     const botId = created.body.bot.id
     const url = `http://localhost/api/bots/${encodeURIComponent(botId)}`
 
-    const coloured = await call('PATCH', url, { mascot: { body: '#EF8A3C' } })
+    const coloured = await call('PATCH', url, { mascot: { body: '#EF8A3C', topper: 'sprout' } })
     expect(coloured.status).toBe(200)
-    expect(coloured.body.bot.mascot).toEqual({ body: '#EF8A3C', eye: '#FFFFFF', animated: true, showOnComposer: true })
+    expect(coloured.body.bot.mascot).toEqual({
+      shape: 'cat',
+      topper: 'sprout',
+      catAccessory: 'bell',
+      deskbotAccessory: 'antenna',
+      body: '#EF8A3C',
+      eye: '#FFFFFF',
+      animated: true,
+      showOnComposer: true,
+    })
+
+    const reshaped = await call('PATCH', url, { mascot: { shape: 'deskbot', deskbotAccessory: 'retro' } })
+    expect(reshaped.body.bot.mascot).toEqual({
+      shape: 'deskbot',
+      topper: 'sprout',
+      catAccessory: 'bell',
+      deskbotAccessory: 'retro',
+      body: '#EF8A3C',
+      eye: '#FFFFFF',
+      animated: true,
+      showOnComposer: true,
+    })
 
     const switched = await call('PATCH', url, { mascot: { animated: false } })
-    expect(switched.body.bot.mascot).toEqual({ body: '#EF8A3C', eye: '#FFFFFF', animated: false, showOnComposer: true })
+    expect(switched.body.bot.mascot).toEqual({
+      shape: 'deskbot',
+      topper: 'sprout',
+      catAccessory: 'bell',
+      deskbotAccessory: 'retro',
+      body: '#EF8A3C',
+      eye: '#FFFFFF',
+      animated: false,
+      showOnComposer: true,
+    })
 
     const hidden = await call('PATCH', url, { mascot: { showOnComposer: false } })
-    expect(hidden.body.bot.mascot).toEqual({ body: '#EF8A3C', eye: '#FFFFFF', animated: false, showOnComposer: false })
+    expect(hidden.body.bot.mascot).toEqual({
+      shape: 'deskbot',
+      topper: 'sprout',
+      catAccessory: 'bell',
+      deskbotAccessory: 'retro',
+      body: '#EF8A3C',
+      eye: '#FFFFFF',
+      animated: false,
+      showOnComposer: false,
+    })
 
     const reread = await call('GET', url)
-    expect(reread.body.bot.mascot).toEqual({ body: '#EF8A3C', eye: '#FFFFFF', animated: false, showOnComposer: false })
+    expect(reread.body.bot.mascot).toEqual({
+      shape: 'deskbot',
+      topper: 'sprout',
+      catAccessory: 'bell',
+      deskbotAccessory: 'retro',
+      body: '#EF8A3C',
+      eye: '#FFFFFF',
+      animated: false,
+      showOnComposer: false,
+    })
   })
 
-  it('rejects junk colours without breaking the record', async () => {
+  it('rejects junk colours, shapes, toppers and accessories without breaking the record', async () => {
     const created = await call('POST', 'http://localhost/api/bots', { name: 'painted' })
     const url = `http://localhost/api/bots/${encodeURIComponent(created.body.bot.id)}`
-    const patched = await call('PATCH', url, { mascot: { body: 'not-a-colour' } })
+    const patched = await call('PATCH', url, {
+      mascot: {
+        body: 'not-a-colour',
+        shape: 'alien',
+        topper: 99,
+        catAccessory: 'cape',
+        deskbotAccessory: 'jetpack',
+      },
+    })
     expect(patched.status).toBe(200)
     expect(patched.body.bot.mascot.body).toBe(DEFAULT_MASCOT.body)
+    expect(patched.body.bot.mascot.shape).toBe(DEFAULT_MASCOT.shape)
+    expect(patched.body.bot.mascot.topper).toBe(DEFAULT_MASCOT.topper)
+    expect(patched.body.bot.mascot.catAccessory).toBe(DEFAULT_MASCOT.catAccessory)
+    expect(patched.body.bot.mascot.deskbotAccessory).toBe(DEFAULT_MASCOT.deskbotAccessory)
   })
 
   it('clears the stale heartbeat error when the switch is toggled off', async () => {

@@ -99,6 +99,7 @@ function BotRow({
           state={sidebarMascotState(bot)}
           size={24}
           look={bot.mascot}
+          quietIdle
           className="shrink-0"
         />
         <span className={sidebarSessionTitleClass}>{bot.name}</span>

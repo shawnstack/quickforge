@@ -6,6 +6,7 @@ import {
   fetchBots,
   reorderBots,
   wakeBot as wakeBotRequest,
+  type BotMascot,
   type BotSummary,
 } from '@/components/bots/bots-data'
 import { containsPraise, useMascotActions } from '@/components/bots/mascot/use-mascot-actions'
@@ -119,11 +120,11 @@ export function useBotWorkspace(context: {
     setNewBotOpen(false)
   }, [])
 
-  const handleCreateBot = useCallback(async (name: string) => {
+  const handleCreateBot = useCallback(async (name: string, mascot?: Partial<BotMascot>) => {
     setNewBotPending(true)
     setNewBotError(null)
     try {
-      const bot = await createBotRequest(name)
+      const bot = await createBotRequest(name, mascot)
       setBots((previous) => [...previous, bot])
       setNewBotOpen(false)
       setBotMode(true)
@@ -268,6 +269,7 @@ export function useBotWorkspace(context: {
     closeNewBotDialog,
     handleCreateBot,
     botSettings,
+    openBotSettings: setBotSettings,
     closeBotSettings: setBotSettings,
     handleBotChanged,
     handleDeleteBot,

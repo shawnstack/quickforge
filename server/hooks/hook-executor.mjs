@@ -49,7 +49,12 @@ function executeCommandHook(hook, ctx, record, startedAtMs) {
   return new Promise((resolve) => {
     let child
     try {
-      child = spawn(command, { shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      child = spawn(command, {
+        shell: true,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
     } catch (error) {
       record.status = 'error'
       record.output = tailOutput(error?.message || String(error))

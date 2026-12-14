@@ -173,6 +173,8 @@ describe('definitions', () => {
       const rc = workspaceTools.find((t) => t.name === 'run_command')
       expect(rc.executionMode).toBe('sequential')
       expect(rc.parameters.properties).toHaveProperty('run_in_background')
+      expect(rc.parameters.properties.timeoutMs.default).toBe(600000)
+      expect(rc.parameters.properties.idleTimeoutMs.default).toBe(300000)
       expect(rc.description).toContain('task-notification')
     })
 

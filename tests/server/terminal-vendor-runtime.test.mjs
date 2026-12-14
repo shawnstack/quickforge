@@ -59,6 +59,19 @@ describe('vendored node-pty runtime layout', () => {
 const hasVendoredPrebuild = ['win32', 'darwin'].includes(process.platform)
   && fs.existsSync(path.join(vendorDir, 'prebuilds', `${process.platform}-${process.arch}`))
 
+describe('terminal reconnect grace parsing', () => {
+  it('falls back to 30 minutes for missing, invalid, or non-positive values and clamps short values', async () => {
+    const { resolveTerminalReconnectGraceMs } = await import('../../server/terminal/terminal-manager.mjs')
+    expect(resolveTerminalReconnectGraceMs(undefined)).toBe(30 * 60 * 1000)
+    expect(resolveTerminalReconnectGraceMs('')).toBe(30 * 60 * 1000)
+    expect(resolveTerminalReconnectGraceMs('not-a-number')).toBe(30 * 60 * 1000)
+    expect(resolveTerminalReconnectGraceMs('0')).toBe(30 * 60 * 1000)
+    expect(resolveTerminalReconnectGraceMs('-5000')).toBe(30 * 60 * 1000)
+    expect(resolveTerminalReconnectGraceMs('250')).toBe(1000)
+    expect(resolveTerminalReconnectGraceMs('120000')).toBe(120000)
+  })
+})
+
 describe.skipIf(!hasVendoredPrebuild)('terminal-manager vendored pty loading', () => {
   it('resolves the vendor entry path inside the package', async () => {
     const { vendoredPtyEntryPath } = await import('../../server/terminal/terminal-manager.mjs')

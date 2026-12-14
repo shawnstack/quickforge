@@ -12,7 +12,18 @@ const VENDOR_PTY_ENTRY = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const PTY_UNAVAILABLE_MESSAGE = 'Terminal runtime is unavailable for this platform. Install node-pty to enable it.'
 const MAX_SESSIONS = Math.max(1, Number(process.env.QUICKFORGE_MAX_TERMINALS || 6))
 const TERMINAL_DISABLED = process.env.QUICKFORGE_TERMINAL === '0'
-const RECONNECT_GRACE_MS = Number(process.env.QUICKFORGE_TERMINAL_RECONNECT_MS || 30 * 60 * 1000)
+const DEFAULT_RECONNECT_GRACE_MS = 30 * 60 * 1000
+const MIN_RECONNECT_GRACE_MS = 1000
+
+/** 解析终端断连宽限时长；非法或非正值回退默认 30 分钟，防止 NaN 导致永不回收。 */
+export function resolveTerminalReconnectGraceMs(raw = process.env.QUICKFORGE_TERMINAL_RECONNECT_MS) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return DEFAULT_RECONNECT_GRACE_MS
+  const parsed = Number(raw)
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_RECONNECT_GRACE_MS
+  return Math.max(MIN_RECONNECT_GRACE_MS, Math.trunc(parsed))
+}
+
+const RECONNECT_GRACE_MS = resolveTerminalReconnectGraceMs()
 
 const sessions = new Map()
 let cleanupTimer = null

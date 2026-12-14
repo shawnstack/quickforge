@@ -93,4 +93,69 @@ describe('process tree termination', () => {
     expect(finalSignal).toBe('SIGTERM')
     expect(child.listenerCount('exit')).toBe(0)
   })
+
+  it('skips the grace wait on Windows when non-forced taskkill fails immediately', async () => {
+    const child = fakeChild(88)
+    const calls = []
+    const timerDelays = []
+    const spawnImpl = vi.fn((_command, args) => {
+      calls.push(args)
+      const taskkill = new EventEmitter()
+      queueMicrotask(() => {
+        if (args.includes('/F')) {
+          child.exitCode = 1
+          child.emit('exit', 1, null)
+          taskkill.emit('exit', 0)
+        } else {
+          taskkill.emit('exit', 128)
+        }
+      })
+      return taskkill
+    })
+
+    const finalSignal = await terminateProcessTree(child, {
+      graceMs: 1000,
+      forceWaitMs: 1000,
+      platform: 'win32',
+      spawnImpl,
+      setTimer: (callback, delay) => {
+        timerDelays.push(delay)
+        queueMicrotask(callback)
+        return { unref() {} }
+      },
+      clearTimer: () => {},
+    })
+
+    expect(calls).toEqual([
+      ['/PID', '88', '/T'],
+      ['/PID', '88', '/T', '/F'],
+    ])
+    expect(timerDelays).toEqual([])
+    expect(finalSignal).toBe('SIGKILL')
+  })
+
+  it('does not escalate to SIGKILL if the child exited while SIGTERM was being delivered', async () => {
+    const child = fakeChild(91)
+    const calls = []
+    const spawnImpl = vi.fn((_command, args) => {
+      calls.push(args)
+      const taskkill = new EventEmitter()
+      queueMicrotask(() => {
+        child.exitCode = 0
+        child.emit('exit', 0, null)
+        taskkill.emit('exit', 128)
+      })
+      return taskkill
+    })
+
+    const finalSignal = await terminateProcessTree(child, {
+      graceMs: 1000,
+      forceWaitMs: 1000,
+      platform: 'win32',
+      spawnImpl,
+    })
+
+    expect(calls).toEqual([['/PID', '91', '/T']])
+    expect(finalSignal).toBe('SIGTERM')
+  })
 })

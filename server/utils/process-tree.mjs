@@ -77,8 +77,10 @@ export async function terminateProcessTree(child, options = {}) {
   const forceWaitMs = options.forceWaitMs ?? DEFAULT_FORCE_WAIT_MS
   const timerOptions = { setTimer: options.setTimer, clearTimer: options.clearTimer }
 
-  await signalProcessTree(child, 'SIGTERM', options)
-  if (await waitForExit(child, graceMs, timerOptions.setTimer, timerOptions.clearTimer)) return 'SIGTERM'
+  const graceSent = await signalProcessTree(child, 'SIGTERM', options)
+  if (!isRunning(child)) return 'SIGTERM'
+  if (graceSent && await waitForExit(child, graceMs, timerOptions.setTimer, timerOptions.clearTimer)) return 'SIGTERM'
+  if (!isRunning(child)) return 'SIGTERM'
 
   await signalProcessTree(child, 'SIGKILL', options)
   await waitForExit(child, forceWaitMs, timerOptions.setTimer, timerOptions.clearTimer)

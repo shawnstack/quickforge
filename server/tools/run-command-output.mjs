@@ -251,8 +251,11 @@ function tailLabel(name, truncated) {
 function commandStatus(meta = {}) {
   if (meta.background) return 'Status: running in background'
   if (meta.running) return 'Status: running'
+  const timeoutLabel = meta.timedOut
+    ? (meta.timeoutReason === 'idle' ? 'timed out: no output' : 'timed out')
+    : null
   const flags = [
-    meta.timedOut ? 'timed out' : null,
+    timeoutLabel,
     meta.aborted ? 'aborted' : null,
   ].filter(Boolean)
   const suffix = flags.length ? ` (${flags.join(', ')})` : ''
@@ -267,6 +270,7 @@ export function formatCommandOutput(command, stdout, stderr, meta = {}) {
   lines.push(commandStatus(meta))
   if (typeof meta.durationMs === 'number') lines.push(`Duration: ${formatDurationMs(meta.durationMs)}`)
   if (typeof meta.timeoutMs === 'number') lines.push(`Timeout: ${formatDurationMs(meta.timeoutMs)}`)
+  if (typeof meta.idleTimeoutMs === 'number') lines.push(`Idle timeout: ${formatDurationMs(meta.idleTimeoutMs)}`)
   if (meta.cwd) lines.push(`CWD: ${meta.cwd}`)
   if (meta.outputFile) lines.push(`Full output: ${meta.outputFile}`)
   if (meta.background && meta.taskId) lines.push(`Background task: ${meta.taskId}`)

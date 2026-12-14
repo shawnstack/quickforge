@@ -7,8 +7,10 @@ import {
   createBoundedCommandLog,
   createCommandStreamDecoder,
   createPreviewBuffer,
+  resolveCommandTimeouts,
   toolRunCommand,
 } from '../../../server/tools/run-command.mjs'
+import { runWorkflowTool } from '../../../server/agent-workflow-tools.mjs'
 import {
   abortRunningCommand,
   getBackgroundTaskRecord,
@@ -278,5 +280,95 @@ describe('run_command hardening', () => {
     boundedChars.append('abc\ndef')
     expect(boundedChars.text()).toBe('c\ndef')
     expect(boundedChars.truncated).toBe(true)
+  })
+
+  it('normalizes timeoutMs and idleTimeoutMs safely without collapsing null/zero/empty to 1s', () => {
+    expect(resolveCommandTimeouts({})).toEqual({ timeoutMs: 600_000, idleTimeoutMs: 300_000 })
+    for (const invalid of [undefined, null, '', 0, -50, false, true, 'not-a-number']) {
+      expect(resolveCommandTimeouts({ timeoutMs: invalid })).toEqual({ timeoutMs: 600_000, idleTimeoutMs: 300_000 })
+    }
+    expect(resolveCommandTimeouts({ timeoutMs: 500 })).toEqual({ timeoutMs: 1000, idleTimeoutMs: null })
+    expect(resolveCommandTimeouts({ timeoutMs: 99_999_999 })).toEqual({ timeoutMs: 3_600_000, idleTimeoutMs: 300_000 })
+    expect(resolveCommandTimeouts({ idleTimeoutMs: 0 })).toEqual({ timeoutMs: 600_000, idleTimeoutMs: null })
+    expect(resolveCommandTimeouts({ timeoutMs: 20_000, idleTimeoutMs: 2000 })).toEqual({ timeoutMs: 20_000, idleTimeoutMs: 2000 })
+    expect(resolveCommandTimeouts({ timeoutMs: 20_000, idleTimeoutMs: 20_000 })).toEqual({ timeoutMs: 20_000, idleTimeoutMs: null })
+    expect(resolveCommandTimeouts({ run_in_background: true, timeoutMs: 5000, idleTimeoutMs: 1000 })).toEqual({ timeoutMs: null, idleTimeoutMs: null })
+  })
+
+  it('triggers idle timeout when a foreground command produces no output and records timeoutReason', async () => {
+    const cwd = await makeTempDir('qf-idle-timeout-')
+    const result = await toolRunCommand(
+      { command: 'node -e "setTimeout(() => {}, 10000)"', timeoutMs: 15_000, idleTimeoutMs: 1000 },
+      { workspaceRoot: cwd },
+      { toolCallId: 'tool-idle-timeout' },
+    )
+    if (result.details.outputFile) createdLogFiles.push(result.details.outputFile)
+
+    expect(result.details.timedOut).toBe(true)
+    expect(result.details.timeoutReason).toBe('idle')
+    expect(result.details.idleTimeoutMs).toBe(1000)
+    expect(result.content).toContain('timed out: no output')
+    expect(result.content).toContain('Idle timeout: 1s (1000ms)')
+    const log = await fs.readFile(result.details.outputFile, 'utf8')
+    expect(log).toContain('Timeout reason: idle')
+  }, 15_000)
+
+  it('resets the idle timeout on continuous output and allows disabling it with idleTimeoutMs=0', async () => {
+    const cwd = await makeTempDir('qf-idle-reset-')
+    const noisyScript = 'let n = 0; const t = setInterval(() => { process.stdout.write("tick-" + (++n) + "\\n"); if (n >= 5) { clearInterval(t); process.exit(0) } }, 300)'
+    const noisy = await toolRunCommand(
+      { command: `node -e ${JSON.stringify(noisyScript)}`, timeoutMs: 15_000, idleTimeoutMs: 1000 },
+      { workspaceRoot: cwd },
+      { toolCallId: 'tool-idle-reset' },
+    )
+    if (noisy.details.outputFile) createdLogFiles.push(noisy.details.outputFile)
+    expect(noisy.details.code).toBe(0)
+    expect(noisy.details.timedOut).toBe(false)
+    expect(noisy.details.timeoutReason).toBeNull()
+    expect(noisy.details.stdout).toContain('tick-5')
+
+    const silent = await toolRunCommand(
+      { command: 'node -e "setTimeout(() => { process.stdout.write(\'done\'); process.exit(0) }, 1300)"', timeoutMs: 10_000, idleTimeoutMs: 0 },
+      { workspaceRoot: cwd },
+      { toolCallId: 'tool-idle-disabled' },
+    )
+    if (silent.details.outputFile) createdLogFiles.push(silent.details.outputFile)
+    expect(silent.details.code).toBe(0)
+    expect(silent.details.timedOut).toBe(false)
+    expect(silent.details.idleTimeoutMs).toBeNull()
+    expect(silent.details.stdout).toContain('done')
+  }, 15_000)
+
+  it('treats timedOut and aborted run_command results as workflow tool failures', async () => {
+    const parentSession = { sessionId: 'wf-session', accessMode: 'full-access' }
+    const timedOutToolset = new Map([[
+      'run_command',
+      {
+        name: 'run_command',
+        execute: async () => ({
+          content: [{ type: 'text', text: 'Exit code: null, signal: SIGKILL (timed out: no output)' }],
+          details: { timedOut: true, timeoutReason: 'idle' },
+        }),
+      },
+    ]])
+    await expect(runWorkflowTool(parentSession, timedOutToolset, 'wf-call-1', {
+      name: 'run_command',
+      args: { command: 'sleep 10' },
+    })).rejects.toThrow(/timed out/)
+
+    const abortedToolset = new Map([[
+      'run_command',
+      {
+        name: 'run_command',
+        execute: async () => ({
+          content: [{ type: 'text', text: 'Exit code: null, signal: SIGTERM (aborted)' }],
+          details: { aborted: true },
+        }),
+      },
+    ]])
+    await expect(runWorkflowTool(parentSession, abortedToolset, 'wf-call-2', {
+      name: 'run_command',
+      args: { command: 'sleep 10' },
+    })).rejects.toThrow(/aborted/)
   })
 })

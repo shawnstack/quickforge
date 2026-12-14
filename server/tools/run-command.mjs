@@ -20,9 +20,39 @@ import {
 
 export { createBoundedCommandLog, createCommandStreamDecoder, createPreviewBuffer }
 
-const DEFAULT_RUN_COMMAND_TIMEOUT_MS = 60 * 60 * 1000
+const DEFAULT_RUN_COMMAND_TIMEOUT_MS = 10 * 60 * 1000
+const DEFAULT_RUN_COMMAND_IDLE_TIMEOUT_MS = 5 * 60 * 1000
 const MIN_RUN_COMMAND_TIMEOUT_MS = 1000
 const MAX_RUN_COMMAND_TIMEOUT_MS = 60 * 60 * 1000
+
+/** 规范化总超时与无输出空闲超时：过滤空值/非正数避免误落成 1 秒，后台模式一律不限时。 */
+export function resolveCommandTimeouts(params = {}) {
+  if (params?.run_in_background === true) {
+    return { timeoutMs: null, idleTimeoutMs: null }
+  }
+  const rawTotal = params?.timeoutMs
+  const totalParsed = (rawTotal === undefined || rawTotal === null || rawTotal === '' || typeof rawTotal === 'boolean')
+    ? Number.NaN
+    : Number(rawTotal)
+  const timeoutMs = Number.isFinite(totalParsed) && totalParsed > 0
+    ? clampNumber(totalParsed, DEFAULT_RUN_COMMAND_TIMEOUT_MS, MIN_RUN_COMMAND_TIMEOUT_MS, MAX_RUN_COMMAND_TIMEOUT_MS)
+    : DEFAULT_RUN_COMMAND_TIMEOUT_MS
+
+  const rawIdle = params?.idleTimeoutMs
+  const idleParsed = (rawIdle === undefined || rawIdle === null || rawIdle === '' || typeof rawIdle === 'boolean')
+    ? Number.NaN
+    : Number(rawIdle)
+  let idleTimeoutMs
+  if (Number.isFinite(idleParsed) && idleParsed === 0) {
+    idleTimeoutMs = null
+  } else if (Number.isFinite(idleParsed) && idleParsed > 0) {
+    idleTimeoutMs = clampNumber(idleParsed, DEFAULT_RUN_COMMAND_IDLE_TIMEOUT_MS, MIN_RUN_COMMAND_TIMEOUT_MS, MAX_RUN_COMMAND_TIMEOUT_MS)
+  } else {
+    idleTimeoutMs = DEFAULT_RUN_COMMAND_IDLE_TIMEOUT_MS
+  }
+  if (idleTimeoutMs != null && idleTimeoutMs >= timeoutMs) idleTimeoutMs = null
+  return { timeoutMs, idleTimeoutMs }
+}
 
 export async function toolRunCommand(params, context, runtime = {}) {
   const command = String(params?.command || '')
@@ -34,9 +64,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
 
   const description = String(params?.description || '').trim().slice(0, 500)
   const runInBackground = params?.run_in_background === true
-  const timeoutMs = runInBackground
-    ? null
-    : clampNumber(params?.timeoutMs, DEFAULT_RUN_COMMAND_TIMEOUT_MS, MIN_RUN_COMMAND_TIMEOUT_MS, MAX_RUN_COMMAND_TIMEOUT_MS)
+  const { timeoutMs, idleTimeoutMs } = resolveCommandTimeouts(params)
   const cwd = getToolWorkspaceRoot(context)
   const startedAt = Date.now()
 
@@ -47,6 +75,8 @@ export async function toolRunCommand(params, context, runtime = {}) {
       project: context?.project,
       cwd,
       timeoutMs,
+      idleTimeoutMs,
+      timeoutReason: null,
       runInBackground,
       outputFile: null,
       stdout: '',
@@ -100,6 +130,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
     const stderrDecoder = createCommandStreamDecoder()
     let decodersFlushed = false
     let timedOut = false
+    let timeoutReason = null
     let aborted = false
     let settled = false
     let terminating = false
@@ -107,10 +138,19 @@ export async function toolRunCommand(params, context, runtime = {}) {
     let updateTimer = null
     let updatePending = false
     let timer = null
+    let idleTimer = null
     const taskId = runInBackground ? `task_${randomUUID()}` : null
+
+    const clearIdleTimer = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer)
+        idleTimer = null
+      }
+    }
 
     const cleanup = () => {
       if (timer) clearTimeout(timer)
+      clearIdleTimer()
       if (updateTimer) clearTimeout(updateTimer)
       if (runtime.toolCallId) unregisterRunningCommand(runtime.toolCallId)
       runtime.signal?.removeEventListener?.('abort', onAbort)
@@ -143,6 +183,8 @@ export async function toolRunCommand(params, context, runtime = {}) {
         project: context?.project,
         cwd,
         timeoutMs,
+        idleTimeoutMs,
+        timeoutReason,
         runInBackground,
         background: runInBackground && !settled,
         taskId,
@@ -175,6 +217,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
         `Exit code: ${details.code ?? 'unknown'}${details.signal ? `, signal: ${details.signal}` : ''}`,
         `Duration: ${formatDurationMs(details.durationMs)}`,
         `Timed out: ${Boolean(details.timedOut)}`,
+        details.timeoutReason ? `Timeout reason: ${details.timeoutReason}` : null,
         `Aborted: ${Boolean(details.aborted)}`,
         taskId ? `Background task: ${taskId}` : null,
         'Command finished.',
@@ -258,11 +301,15 @@ export async function toolRunCommand(params, context, runtime = {}) {
       }
     }
 
-    const stopChild = (reason) => {
-      if (reason === 'timeout') timedOut = true
+    const stopChild = (reason, reasonDetail = null) => {
+      if (reason === 'timeout') {
+        timedOut = true
+        if (!timeoutReason) timeoutReason = reasonDetail || 'total'
+      }
       if (reason === 'abort') aborted = true
       if (settled || terminating) return
       terminating = true
+      clearIdleTimer()
       void terminateProcessTree(child)
         .catch(() => null)
         .then((killedSignal) => {
@@ -274,6 +321,15 @@ export async function toolRunCommand(params, context, runtime = {}) {
             signal: child.signalCode ?? killedSignal ?? 'SIGTERM',
           })
         })
+    }
+
+    const resetIdleTimer = () => {
+      if (idleTimeoutMs == null || settled || terminating) return
+      clearIdleTimer()
+      idleTimer = setTimeout(() => {
+        idleTimer = null
+        stopChild('timeout', 'idle')
+      }, idleTimeoutMs)
     }
 
     if (runtime.toolCallId) registerRunningCommand(runtime.toolCallId, stopChild)
@@ -330,19 +386,22 @@ export async function toolRunCommand(params, context, runtime = {}) {
       if (!updateTimer) updateTimer = setTimeout(emitUpdate, 150)
     }
     timer = timeoutMs == null ? null : setTimeout(() => {
-      stopChild('timeout')
+      stopChild('timeout', 'total')
     }, timeoutMs)
+    resetIdleTimer()
 
     if (runtime.signal?.aborted) onAbort()
     else runtime.signal?.addEventListener?.('abort', onAbort, { once: true })
 
     child.stdout.on('data', (chunk) => {
       if (settled) return
+      if (chunk?.length) resetIdleTimer()
       recordStreamText('stdout', stdoutPreviewBuffer, stdoutDecoder.write(chunk))
       scheduleUpdate()
     })
     child.stderr.on('data', (chunk) => {
       if (settled) return
+      if (chunk?.length) resetIdleTimer()
       recordStreamText('stderr', stderrPreviewBuffer, stderrDecoder.write(chunk))
       scheduleUpdate()
     })

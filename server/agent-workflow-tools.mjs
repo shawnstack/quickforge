@@ -91,5 +91,7 @@ export async function runWorkflowTool(parentSession, toolset, toolCallId, reques
       .join('\n')
     : ''
   if (result?.isError === true) throw toolError(content || `${name} failed`)
+  if (result?.details?.timedOut === true) throw toolError(content || `${name} timed out`)
+  if (result?.details?.aborted === true) throw toolError(content || `${name} aborted`)
   return { content, details: result?.details }
 }

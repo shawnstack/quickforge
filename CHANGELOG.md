@@ -2,6 +2,34 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.5.5] - 2026-12-14
+
+### Added
+
+- **Multi-shape Bot mascot system, interactive expressions, and whisper micro-bubble status symbols.** Added 4 selectable Bot mascot shapes (`mochi`, `deskbot`, `cat`, `classic`) with shape-specific accessories and automatic normalization for legacy records; upgraded `BotMascot` with `useId`-scoped SVG defs, subtle cursor gaze-following, distinct `waiting` and `alert` states with click-to-jump navigation, independent whisper micro-bubble symbols for all 8 states, and upgraded Bot settings/creation dialogs with an interactive 7-state preview showcase, unmount-safe flush saving, and collision-avoiding defaults.
+
+- **Result-first display mode for Bot conversations.** Added `processDisplayMode` (`standard` / `result-first`) so Bot chats prioritize final answers by default and allow expanding or collapsing intermediate processing steps on demand.
+
+### Changed
+
+- **Deduplicated system instruction sources and trimmed prompt footprint.** Removed duplicated instruction sources across project configuration, subagents, and `/instructions` routes, and tightened system prompt wording, memory tool guidance, and `quickforge-api` skill prompts.
+
+### Fixed
+
+- **Hardened command/terminal timeout handling and process-tree cleanup.** Validated `run_command` total and `idleTimeoutMs` inputs so empty or non-positive values no longer fall back to overly short timeouts, strengthened Windows `taskkill /T` fallback cleanup, improved workflow `tool()` timeout/abort detection, hardened POSIX hook detached handling, and guarded PTY reconnect grace periods against `NaN`.
+
+- **Fixed adaptive image preview sizing and local file path resolution.** Improved `WebPreviewContent` image fit/zoom controls and container bounds, and fixed workspace-aware local path resolution across `AttachmentOverlay`, `CodeBlock`, and `useChatFileOpener`.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.5.5` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.5.5.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.5.5.tgz
+  ```
+
 ## [2.5.4] - 2026-12-14
 
 ### Added

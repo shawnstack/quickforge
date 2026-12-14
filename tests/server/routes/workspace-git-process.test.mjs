@@ -47,7 +47,7 @@ describe('workspace git process timeout', () => {
       }),
     }))
     if (process.platform === 'win32') {
-      expect(mocks.spawn).toHaveBeenNthCalledWith(2, 'taskkill', ['/pid', '1234', '/T', '/F'], expect.any(Object))
+      expect(mocks.spawn).toHaveBeenNthCalledWith(2, 'taskkill.exe', ['/PID', '1234', '/T', '/F'], expect.any(Object))
     } else {
       expect(child.kill).toHaveBeenCalledWith('SIGKILL')
     }
@@ -88,7 +88,7 @@ describe('workspace git process abort', () => {
     await rejection
 
     if (process.platform === 'win32') {
-      expect(mocks.spawn).toHaveBeenNthCalledWith(2, 'taskkill', ['/pid', '1234', '/T', '/F'], expect.any(Object))
+      expect(mocks.spawn).toHaveBeenNthCalledWith(2, 'taskkill.exe', ['/PID', '1234', '/T', '/F'], expect.any(Object))
     } else {
       expect(child.kill).toHaveBeenCalledWith('SIGKILL')
     }

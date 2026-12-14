@@ -2,6 +2,62 @@ export const MAX_INLINE_PREVIEW_CHARS = 128 * 1024
 
 export const MAX_INLINE_TOOL_RESULT_CHARS = 64 * 1024
 export const TOOL_RESULT_INLINE_HEAD_CHARS = 4 * 1024
+export const MAX_PROMPT_ATTACHMENTS = 10
+export const MAX_ATTACHMENT_CONTENT_BASE64_CHARS = 28 * 1024 * 1024
+export const MAX_ATTACHMENT_EXTRACTED_TEXT_CHARS = 2_500_000
+
+const ATTACHMENT_MIME_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,127}$/i
+
+function sanitizeAttachmentMimeType(value) {
+  const candidate = String(value ?? '').split(';', 1)[0].trim().toLowerCase()
+  return ATTACHMENT_MIME_PATTERN.test(candidate) ? candidate : 'application/octet-stream'
+}
+
+/**
+ * 校验并清洗客户端提交的用户消息附件，防止超量/伪造路径/响应头注入及大 preview 双份落库。
+ */
+export function sanitizePromptMessageAttachments(message, options = {}) {
+  if (!message || typeof message !== 'object' || !Array.isArray(message.attachments)) return message
+  const isAllowedPath = typeof options.isAllowedPath === 'function' ? options.isAllowedPath : () => false
+  if (message.attachments.length > MAX_PROMPT_ATTACHMENTS) {
+    throw Object.assign(new Error(`Too many attachments (maximum ${MAX_PROMPT_ATTACHMENTS}).`), {
+      statusCode: 400,
+      errorCode: 'TOO_MANY_ATTACHMENTS',
+    })
+  }
+  const sanitized = message.attachments.map((raw) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw Object.assign(new Error('Invalid attachment entry.'), { statusCode: 400, errorCode: 'INVALID_ATTACHMENT' })
+    }
+    if (raw.type !== 'image' && raw.type !== 'document') {
+      throw Object.assign(new Error('Unsupported attachment type.'), { statusCode: 400, errorCode: 'INVALID_ATTACHMENT' })
+    }
+    if (typeof raw.content === 'string' && raw.content.length > MAX_ATTACHMENT_CONTENT_BASE64_CHARS) {
+      throw Object.assign(new Error('Attachment payload exceeds the maximum allowed size.'), {
+        statusCode: 413,
+        errorCode: 'ATTACHMENT_TOO_LARGE',
+      })
+    }
+    if (typeof raw.extractedText === 'string' && raw.extractedText.length > MAX_ATTACHMENT_EXTRACTED_TEXT_CHARS) {
+      throw Object.assign(new Error('Attachment extracted text exceeds the maximum allowed size.'), {
+        statusCode: 413,
+        errorCode: 'ATTACHMENT_TOO_LARGE',
+      })
+    }
+    const next = {
+      ...raw,
+      mimeType: sanitizeAttachmentMimeType(raw.mimeType),
+    }
+    if (typeof next.preview === 'string' && next.preview.length > MAX_INLINE_PREVIEW_CHARS) {
+      delete next.preview
+    }
+    if ('path' in next && (typeof next.path !== 'string' || !isAllowedPath(next.path))) {
+      delete next.path
+    }
+    return next
+  })
+  return { ...message, attachments: sanitized }
+}
 
 function toolResultFullTextUrlFor(sessionId, seq) {
   return `/api/sessions/${encodeURIComponent(sessionId)}/messages/${seq}/tool-result`

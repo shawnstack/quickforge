@@ -247,6 +247,10 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       onPayload: (payload) => {
         restoreReasoningContentInPayload(payload, subagent.state.messages, subagent.state.model)
       },
+      afterToolCall: async ({ result }) => {
+        if (result?.isError === true) return { isError: true }
+        return undefined
+      },
       beforeToolCall: async (context) => {
         const toolName = context.toolCall?.name
         toolCalls += 1
@@ -256,6 +260,12 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         }
         if (!effectiveAllowedTools.includes(toolName)) {
           return { block: true, reason: `Subagent ${definition.name} is not allowed to use ${toolName}.` }
+        }
+        if (toolName === 'run_command' && context.args?.run_in_background === true) {
+          return {
+            block: true,
+            reason: 'run_command with run_in_background is not supported inside a subagent; run it as a foreground command.',
+          }
         }
         const commandPermissionError = commandToolPermissionError(parentSession, toolName)
         if (commandPermissionError) return { block: true, reason: commandPermissionError }

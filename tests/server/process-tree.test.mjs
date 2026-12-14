@@ -62,7 +62,7 @@ describe('process tree termination', () => {
       queueMicrotask(callback)
       return { unref() {} }
     }
-    await terminateProcessTree(child, {
+    const finalSignal = await terminateProcessTree(child, {
       graceMs: 1,
       forceWaitMs: 1,
       setTimer,
@@ -72,5 +72,25 @@ describe('process tree termination', () => {
     })
 
     expect(signals).toEqual(['SIGTERM', 'SIGKILL'])
+    expect(finalSignal).toBe('SIGKILL')
+    expect(child.listenerCount('exit')).toBe(0)
+  })
+
+  it('returns SIGTERM and leaves no exit listener when the child exits during grace', async () => {
+    const child = fakeChild()
+    const finalSignal = await terminateProcessTree(child, {
+      graceMs: 50,
+      forceWaitMs: 50,
+      platform: 'linux',
+      killImpl: () => {
+        queueMicrotask(() => {
+          child.signalCode = 'SIGTERM'
+          child.emit('exit', null, 'SIGTERM')
+        })
+      },
+    })
+
+    expect(finalSignal).toBe('SIGTERM')
+    expect(child.listenerCount('exit')).toBe(0)
   })
 })

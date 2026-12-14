@@ -1,177 +1,28 @@
-import { createWriteStream, promises as fs } from 'node:fs'
-import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { truncateText, getToolWorkspaceRoot } from '../utils/workspace.mjs'
-import { logsDir } from '../storage.mjs'
 import { buildChildProcessEnv } from '../runtime-info.mjs'
 import { registerRunningCommand, unregisterRunningCommand, getBackgroundTaskRecord, rememberBackgroundTask, listBackgroundCommandTasks } from './process-control.mjs'
 import { terminateProcessTree } from '../utils/process-tree.mjs'
 import { clampNumber } from './params.mjs'
+import {
+  COMMAND_PREVIEW_LINES,
+  COMMAND_PREVIEW_TOTAL_CHARS,
+  balanceCommandPreviews,
+  createBoundedCommandLog,
+  createCommandLogStream,
+  createCommandStreamDecoder,
+  createPreviewBuffer,
+  formatCommandOutput,
+  formatDurationMs,
+  writeCommandLog,
+} from './run-command-output.mjs'
+
+export { createBoundedCommandLog, createCommandStreamDecoder, createPreviewBuffer }
 
 const DEFAULT_RUN_COMMAND_TIMEOUT_MS = 60 * 60 * 1000
 const MIN_RUN_COMMAND_TIMEOUT_MS = 1000
 const MAX_RUN_COMMAND_TIMEOUT_MS = 60 * 60 * 1000
-const COMMAND_PREVIEW_LINES = 200
-const COMMAND_PREVIEW_TOTAL_CHARS = 10000
-const COMMAND_LOG_MAX_BYTES = 8 * 1024 * 1024
-
-function formatDurationMs(durationMs = 0) {
-  const totalSeconds = Math.max(0, Math.floor(durationMs / 1000))
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  if (minutes > 0) return `${minutes}m ${seconds}s (${durationMs}ms)`
-  return `${seconds}s (${durationMs}ms)`
-}
-
-function tailText(current, chunk, maxLines = COMMAND_PREVIEW_LINES, maxChars = COMMAND_PREVIEW_TOTAL_CHARS) {
-  const lines = (current + chunk).split(/\r?\n/)
-  const truncatedByLines = lines.length > maxLines
-  const lineLimitedText = truncatedByLines ? lines.slice(lines.length - maxLines).join('\n') : lines.join('\n')
-  const charLimitedText = tailChars(lineLimitedText, maxChars)
-  return {
-    text: charLimitedText.text,
-    truncated: truncatedByLines || charLimitedText.truncated,
-  }
-}
-
-function tailChars(text, maxChars) {
-  if (text.length <= maxChars) return { text, truncated: false }
-  return { text: text.slice(text.length - maxChars), truncated: true }
-}
-
-function balanceCommandPreviews(stdout, stderr, maxChars = COMMAND_PREVIEW_TOTAL_CHARS) {
-  if (stdout.length + stderr.length <= maxChars) {
-    return { stdout, stderr, stdoutTruncated: false, stderrTruncated: false }
-  }
-
-  const half = Math.floor(maxChars / 2)
-  let stdoutBudget = Math.min(stdout.length, half)
-  let stderrBudget = Math.min(stderr.length, half)
-  const remaining = maxChars - stdoutBudget - stderrBudget
-
-  if (remaining > 0) {
-    const stdoutNeed = Math.max(0, stdout.length - stdoutBudget)
-    const stderrNeed = Math.max(0, stderr.length - stderrBudget)
-    if (stderrNeed >= stdoutNeed) stderrBudget += Math.min(remaining, stderrNeed)
-    else stdoutBudget += Math.min(remaining, stdoutNeed)
-  }
-
-  const nextStdout = tailChars(stdout, stdoutBudget)
-  const nextStderr = tailChars(stderr, stderrBudget)
-  return {
-    stdout: nextStdout.text,
-    stderr: nextStderr.text,
-    stdoutTruncated: nextStdout.truncated,
-    stderrTruncated: nextStderr.truncated,
-  }
-}
-
-function tailLabel(name, truncated) {
-  return truncated ? `${name} preview (last ${COMMAND_PREVIEW_LINES} lines, shared ${COMMAND_PREVIEW_TOTAL_CHARS} chars):` : `${name} preview:`
-}
-
-function commandStatus(meta = {}) {
-  if (meta.background) return 'Status: running in background'
-  if (meta.running) return 'Status: running'
-  const flags = [
-    meta.timedOut ? 'timed out' : null,
-    meta.aborted ? 'aborted' : null,
-  ].filter(Boolean)
-  const suffix = flags.length ? ` (${flags.join(', ')})` : ''
-  return `Exit code: ${meta.code ?? 'unknown'}${meta.signal ? `, signal: ${meta.signal}` : ''}${suffix}`
-}
-
-function formatCommandOutput(command, stdout, stderr, meta = {}) {
-  const lines = [
-    `Command: ${command}`,
-  ]
-  if (meta.description) lines.push(`Description: ${meta.description}`)
-  lines.push(commandStatus(meta))
-  if (typeof meta.durationMs === 'number') lines.push(`Duration: ${formatDurationMs(meta.durationMs)}`)
-  if (typeof meta.timeoutMs === 'number') lines.push(`Timeout: ${formatDurationMs(meta.timeoutMs)}`)
-  if (meta.cwd) lines.push(`CWD: ${meta.cwd}`)
-  if (meta.outputFile) lines.push(`Full output: ${meta.outputFile}`)
-  if (meta.background && meta.taskId) lines.push(`Background task: ${meta.taskId}`)
-  if (meta.truncated) lines.push(`Output mode: showing stdout/stderr previews; each stream is limited to the last ${COMMAND_PREVIEW_LINES} lines and both streams share ${COMMAND_PREVIEW_TOTAL_CHARS} characters. Full output is saved to the log file.`)
-  if (meta.logError) lines.push(`Log warning: ${meta.logError}`)
-  lines.push('', tailLabel('STDOUT', meta.stdoutTruncated), stdout || '(empty)', '', tailLabel('STDERR', meta.stderrTruncated), stderr || '(empty)')
-  return lines.join('\n')
-}
-
-function safeLogFilePart(value, fallback) {
-  const text = String(value || '').replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80)
-  return text || fallback
-}
-
-/**
- * 有字节上限的命令日志写入器：超过 COMMAND_LOG_MAX_BYTES 后静默丢弃后续输出，
- * close() 时在文件末尾补一行截断标记；收尾块（Exit code 等）作为
- * close(afterClose, footer) 传入，与截断标记一样经底层 stream 直写，因此截断
- * 后仍完整落在文件末尾（标记在前、footer 在后）。写盘失败由原始流的 error
- * 监听兜住，不影响命令执行本身。
- */
-// Exported for tests：命令日志 8MB 上限的行为契约（见 tests/server/run-command-log-cap.test.mjs）。
-export function createBoundedCommandLog(stream, maxBytes = COMMAND_LOG_MAX_BYTES) {
-  let written = 0
-  let truncated = false
-  return {
-    get truncated() {
-      return truncated
-    },
-    write(chunk) {
-      if (truncated) return
-      const text = String(chunk)
-      const size = Buffer.byteLength(text, 'utf8')
-      if (written + size > maxBytes) {
-        truncated = true
-        return
-      }
-      written += size
-      stream.write(text)
-    },
-    close(afterClose, footer) {
-      const finish = () => {
-        if (footer) stream.write(footer)
-        stream.end(() => afterClose())
-      }
-      if (!truncated) {
-        finish()
-        return
-      }
-      stream.write('\n[quickforge] Log truncated: output capped at ' + maxBytes + ' bytes, further output discarded.\n')
-      finish()
-    },
-  }
-}
-
-async function createCommandLogStream(command, { cwd, description, toolCallId } = {}) {
-  const dir = path.join(logsDir, 'commands')
-  await fs.mkdir(dir, { recursive: true })
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const fileName = `${timestamp}_${safeLogFilePart(toolCallId, 'command')}.log`
-  const outputFile = path.join(dir, fileName)
-  const rawStream = createWriteStream(outputFile, { flags: 'wx' })
-  rawStream.on('error', () => {
-    // 写盘失败只影响日志完整性；命令结果不受影响（写超限由 wrapper 兜住）。
-  })
-  const stream = createBoundedCommandLog(rawStream)
-  stream.write([
-    `Command: ${command}`,
-    description ? `Description: ${description}` : null,
-    `CWD: ${cwd}`,
-    `Started at: ${new Date().toISOString()}`,
-    '',
-  ].filter(Boolean).join('\n'))
-  return { stream, outputFile }
-}
-
-// 兼容旧调用形态：写日志只经 wrapper（带 8MB 上限）。
-
-function writeCommandLog(stream, source, chunk) {
-  stream.write(`\n[${source} ${new Date().toISOString()}]\n`)
-  stream.write(chunk)
-}
 
 export async function toolRunCommand(params, context, runtime = {}) {
   const command = String(params?.command || '')
@@ -200,13 +51,8 @@ export async function toolRunCommand(params, context, runtime = {}) {
       outputFile: null,
       stdout: '',
       stderr: 'Command aborted before start.',
-      stdout_preview: '',
-      stderr_preview: 'Command aborted before start.',
       stdoutTruncated: false,
       stderrTruncated: false,
-      stdout_truncated: false,
-      stderr_truncated: false,
-      outputTruncated: false,
       truncated: false,
       previewLineLimit: COMMAND_PREVIEW_LINES,
       previewCharLimit: COMMAND_PREVIEW_TOTAL_CHARS,
@@ -222,7 +68,14 @@ export async function toolRunCommand(params, context, runtime = {}) {
   let outputFile = null
   let logError = null
   try {
-    const log = await createCommandLogStream(command, { cwd, description, toolCallId: runtime.toolCallId })
+    const log = await createCommandLogStream(command, {
+      cwd,
+      description,
+      toolCallId: runtime.toolCallId,
+      onError: (error) => {
+        if (!logError) logError = error?.message || 'Command log stream failed.'
+      },
+    })
     logStream = log.stream
     outputFile = log.outputFile
   } catch (error) {
@@ -241,13 +94,15 @@ export async function toolRunCommand(params, context, runtime = {}) {
     })
     if (runInBackground) child.unref?.()
 
-    let stdout = ''
-    let stderr = ''
-    let stdoutTruncated = false
-    let stderrTruncated = false
+    const stdoutPreviewBuffer = createPreviewBuffer()
+    const stderrPreviewBuffer = createPreviewBuffer()
+    const stdoutDecoder = createCommandStreamDecoder()
+    const stderrDecoder = createCommandStreamDecoder()
+    let decodersFlushed = false
     let timedOut = false
     let aborted = false
     let settled = false
+    let terminating = false
     let backgroundDetached = false
     let updateTimer = null
     let updatePending = false
@@ -261,13 +116,26 @@ export async function toolRunCommand(params, context, runtime = {}) {
       runtime.signal?.removeEventListener?.('abort', onAbort)
     }
 
+    const recordStreamText = (source, previewBuffer, text) => {
+      if (!text) return
+      previewBuffer.append(text)
+      if (logStream && !logError) writeCommandLog(logStream, source, text)
+    }
+
+    const flushDecoders = () => {
+      if (decodersFlushed) return
+      decodersFlushed = true
+      recordStreamText('stdout', stdoutPreviewBuffer, stdoutDecoder.end())
+      recordStreamText('stderr', stderrPreviewBuffer, stderrDecoder.end())
+    }
+
     const commonDetails = (extra = {}) => {
       const now = Date.now()
-      const previews = balanceCommandPreviews(stdout, stderr)
+      const previews = balanceCommandPreviews(stdoutPreviewBuffer.text(), stderrPreviewBuffer.text())
       const stdoutPreview = previews.stdout
       const stderrPreview = previews.stderr
-      const stdoutPreviewTruncated = stdoutTruncated || previews.stdoutTruncated
-      const stderrPreviewTruncated = stderrTruncated || previews.stderrTruncated
+      const stdoutPreviewTruncated = stdoutPreviewBuffer.truncated || previews.stdoutTruncated
+      const stderrPreviewTruncated = stderrPreviewBuffer.truncated || previews.stderrTruncated
       const truncated = stdoutPreviewTruncated || stderrPreviewTruncated
       return {
         command,
@@ -281,13 +149,8 @@ export async function toolRunCommand(params, context, runtime = {}) {
         outputFile,
         stdout: stdoutPreview,
         stderr: stderrPreview,
-        stdout_preview: stdoutPreview,
-        stderr_preview: stderrPreview,
         stdoutTruncated: stdoutPreviewTruncated,
         stderrTruncated: stderrPreviewTruncated,
-        stdout_truncated: stdoutPreviewTruncated,
-        stderr_truncated: stderrPreviewTruncated,
-        outputTruncated: truncated,
         truncated,
         previewLineLimit: COMMAND_PREVIEW_LINES,
         previewCharLimit: COMMAND_PREVIEW_TOTAL_CHARS,
@@ -322,6 +185,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
 
     const finish = ({ code = null, signal = null, error = null } = {}) => {
       if (settled) return null
+      flushDecoders()
       flushUpdate()
       settled = true
       cleanup()
@@ -372,6 +236,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
         `Command: ${command}`,
         `Status: ${record.status}`,
         `Exit code: ${record.code ?? 'unknown'}${record.signal ? `, signal: ${record.signal}` : ''}`,
+        result.details?.error ? `Error: ${result.details.error}` : null,
         outputFile ? `Output file: ${outputFile}` : null,
         'Read the output file for the complete stdout and stderr. The process is no longer running.',
         '</task-notification>',
@@ -389,14 +254,26 @@ export async function toolRunCommand(params, context, runtime = {}) {
           details: record,
         })
       } catch {
-        // A late notification must not change the command result.
+        return
       }
     }
 
     const stopChild = (reason) => {
       if (reason === 'timeout') timedOut = true
       if (reason === 'abort') aborted = true
-      void terminateProcessTree(child).catch(() => {})
+      if (settled || terminating) return
+      terminating = true
+      void terminateProcessTree(child)
+        .catch(() => null)
+        .then((killedSignal) => {
+          if (settled) return
+          child.stdout?.destroy?.()
+          child.stderr?.destroy?.()
+          finish({
+            code: child.exitCode ?? null,
+            signal: child.signalCode ?? killedSignal ?? 'SIGTERM',
+          })
+        })
     }
 
     if (runtime.toolCallId) registerRunningCommand(runtime.toolCallId, stopChild)
@@ -420,7 +297,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
 
     function onAbort() {
       stopChild('abort')
-      finish({ signal: 'SIGTERM' })
     }
 
     const runningDetails = () => commonDetails({ running: true })
@@ -455,7 +331,6 @@ export async function toolRunCommand(params, context, runtime = {}) {
     }
     timer = timeoutMs == null ? null : setTimeout(() => {
       stopChild('timeout')
-      finish({ signal: 'SIGTERM' })
     }, timeoutMs)
 
     if (runtime.signal?.aborted) onAbort()
@@ -463,20 +338,12 @@ export async function toolRunCommand(params, context, runtime = {}) {
 
     child.stdout.on('data', (chunk) => {
       if (settled) return
-      const text = chunk.toString()
-      const nextStdout = tailText(stdout, text)
-      stdoutTruncated = stdoutTruncated || nextStdout.truncated
-      stdout = nextStdout.text
-      if (logStream && !logError) writeCommandLog(logStream, 'stdout', text)
+      recordStreamText('stdout', stdoutPreviewBuffer, stdoutDecoder.write(chunk))
       scheduleUpdate()
     })
     child.stderr.on('data', (chunk) => {
       if (settled) return
-      const text = chunk.toString()
-      const nextStderr = tailText(stderr, text)
-      stderrTruncated = stderrTruncated || nextStderr.truncated
-      stderr = nextStderr.text
-      if (logStream && !logError) writeCommandLog(logStream, 'stderr', text)
+      recordStreamText('stderr', stderrPreviewBuffer, stderrDecoder.write(chunk))
       scheduleUpdate()
     })
     child.on('close', (code, signal) => {
@@ -506,7 +373,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
         details: started,
       })
     } catch {
-      // The detached command is already running; a start notice is optional.
+      void 0
     }
     resolve({
       content: truncateText([

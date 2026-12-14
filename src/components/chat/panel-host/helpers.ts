@@ -3,7 +3,10 @@ import { logger } from '@/lib/logger'
 import { clearComposerDraft } from '@/lib/composer-drafts'
 import { extractSessionArtifacts } from '@/lib/tool-artifacts'
 import type { RestoredDraft } from '@/lib/types'
-import type { ComposerDraft, MessageWithUsage } from '../chat-utils'
+import { selectedCapabilitiesFromDetails } from '@/lib/selected-capabilities'
+import { resolveAttachmentPayload } from '../surface/attachment-client'
+import type { Attachment } from '../surface/ChatTypes'
+import type { ComposerDraft, FileContextReference, MessageWithUsage } from '../chat-utils'
 import { createTurnNavigation } from '../turn-navigation'
 import type { createScrollSync } from '../scroll-sync'
 import type { WindowedChatSurfaceHandle } from '../surface/ChatSurface'
@@ -24,21 +27,74 @@ function nextAnimationFrame(): Promise<void> {
 export async function waitForComposerSend(
   panel: HTMLElement,
   maxFrames = 12,
-): Promise<((text: string) => void) | null> {
+): Promise<((text: string, attachments?: unknown[]) => void) | null> {
   const read = () => {
     const editor = panel.querySelector<ComposerSendBridge>('.qf-message-editor')
     return typeof editor?.onSend === 'function' ? editor : null
   }
 
   const immediate = read()
-  if (immediate) return (text: string) => immediate.onSend?.(text, [])
+  if (immediate) return (text: string, attachments: unknown[] = []) => immediate.onSend?.(text, attachments)
 
   for (let frame = 0; frame < maxFrames; frame += 1) {
     await nextAnimationFrame()
     const editor = read()
-    if (editor) return (text: string) => editor.onSend?.(text, [])
+    if (editor) return (text: string, attachments: unknown[] = []) => editor.onSend?.(text, attachments)
   }
   return null
+}
+
+function readMessageContextReferences(message: unknown): FileContextReference[] {
+  const details = (message as { details?: unknown } | null | undefined)?.details
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return []
+  const raw = (details as Record<string, unknown>).contextReferences
+  if (!Array.isArray(raw)) return []
+  return raw.filter((item): item is FileContextReference => Boolean(
+    item
+    && typeof item === 'object'
+    && !Array.isArray(item)
+    && (item as Record<string, unknown>).type === 'file'
+    && typeof (item as Record<string, unknown>).projectId === 'string'
+    && typeof (item as Record<string, unknown>).path === 'string',
+  )).slice(0, 8)
+}
+
+/**
+ * 编辑历史用户消息并重发：在回滚删除原消息前先还原投影附件与上下文元数据，再回滚并携带原附件重发。
+ */
+export async function editMessageAndResend(params: {
+  panel: HTMLElement
+  agent?: AgentLike | null
+  messageIndex: number
+  text: string
+  rollback: (messageIndex: number) => Promise<boolean>
+}): Promise<boolean> {
+  const { panel, agent, messageIndex, text, rollback } = params
+  const original = agent?.state?.messages?.[messageIndex] as {
+    attachments?: Attachment[]
+    details?: unknown
+  } | undefined
+  const rawAttachments = Array.isArray(original?.attachments) ? original.attachments : []
+  const resolvedAttachments = rawAttachments.length > 0
+    ? await Promise.all(rawAttachments.map((item) => resolveAttachmentPayload(item).catch(() => item)))
+    : []
+  const capabilities = selectedCapabilitiesFromDetails(original?.details)
+  const contextReferences = readMessageContextReferences(original)
+
+  const rolledBack = await rollback(messageIndex)
+  if (!rolledBack) return false
+  const send = await waitForComposerSend(panel)
+  if (!send) return false
+
+  const stashAgent = agent as {
+    setNextPromptCapabilities?: (items: ReturnType<typeof selectedCapabilitiesFromDetails>) => void
+    setNextPromptContextReferences?: (items: FileContextReference[]) => void
+  } | null | undefined
+  if (capabilities.length > 0) stashAgent?.setNextPromptCapabilities?.(capabilities)
+  if (contextReferences.length > 0) stashAgent?.setNextPromptContextReferences?.(contextReferences)
+
+  send(text, resolvedAttachments)
+  return true
 }
 
 const artifactsKeyByMessages = new WeakMap<readonly unknown[], string>()

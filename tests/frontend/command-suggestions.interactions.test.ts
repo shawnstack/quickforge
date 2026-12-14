@@ -195,4 +195,36 @@ describe('command suggestions menu interactions and dismissal', () => {
     expect(menu()).toBeNull()
     expect(getDocumentPointerdownListeners().length).toBe(0)
   })
+
+  it('deduplicates custom commands shadowed by built-in commands in the slash menu', async () => {
+    const { createCommandSuggestions } = await import('../../src/components/chat/command-suggestions')
+    const panel = createFakeElement('div')
+    const editor = createFakeElement('div')
+    editor.className = 'qf-message-editor'
+    const textarea = createFakeElement('textarea')
+    editor.append(textarea)
+    panel.append(editor)
+    const instance = createCommandSuggestions({
+      panel: panel as unknown as HTMLElement,
+      getCustomCommands: () => [
+        { name: 'review', description: 'Shadowed custom review', argumentHint: '' },
+        { name: 'deploy', description: 'Deploy service', argumentHint: '' },
+      ],
+      getComposerDrafts: () => new Map(),
+      sessionId: 's-1',
+      setComposerDrafts: () => {},
+      restoreDraftIntoComposer: () => {},
+      loadSlashCatalog: async () => ({ skills: [], agents: [] }),
+    })
+
+    textarea.value = '/review'
+    ;(editor as unknown as { value: string }).value = '/review'
+    instance.update('/review')
+    await flush()
+
+    const reviewRows = Array.from(panel.querySelectorAll('.quickforge-command-suggestion-item'))
+      .filter((row) => (row as { dataset?: Record<string, string> }).dataset?.quickforgeCommandName === 'review')
+    expect(reviewRows).toHaveLength(1)
+    instance.cleanupTextareaHandler()
+  })
 })

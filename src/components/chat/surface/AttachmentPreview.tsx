@@ -271,6 +271,13 @@ export function PdfAttachmentPreview({ content }: { content: string }) {
   )
 }
 
+function revokeBlobUrlsInTree(root: ParentNode): void {
+  for (const image of root.querySelectorAll('img[src]')) {
+    const src = image.getAttribute('src')
+    if (src && src.startsWith('blob:')) URL.revokeObjectURL(src)
+  }
+}
+
 export function DocxAttachmentPreview({ content }: { content: string }) {
   const { data, error: decodeError } = useDecodedAttachmentBytes(content)
   const bodyRef = useRef<HTMLDivElement | null>(null)
@@ -282,9 +289,12 @@ export function DocxAttachmentPreview({ content }: { content: string }) {
     const styles = styleRef.current
     if (!body || !styles || !data) return undefined
     let disposed = false
+    const offscreenBody = document.createElement('div')
+    const offscreenStyles = document.createElement('div')
+    revokeBlobUrlsInTree(body)
     body.replaceChildren()
     styles.replaceChildren()
-    void import('docx-preview').then(({ renderAsync }) => renderAsync(data.slice(0), body, styles, {
+    void import('docx-preview').then(({ renderAsync }) => renderAsync(data.slice(0), offscreenBody, offscreenStyles, {
       className: 'quickforge-docx-preview',
       inWrapper: true,
       breakPages: true,
@@ -294,15 +304,23 @@ export function DocxAttachmentPreview({ content }: { content: string }) {
       ignoreHeight: false,
       useBase64URL: false,
     })).then(() => {
-      if (disposed) return
-      sanitizeAttachmentLinks(body)
-      sanitizeAttachmentImages(body)
-      sanitizeAttachmentStyles(styles)
+      if (disposed) {
+        revokeBlobUrlsInTree(offscreenBody)
+        return
+      }
+      sanitizeAttachmentLinks(offscreenBody)
+      sanitizeAttachmentImages(offscreenBody)
+      sanitizeAttachmentStyles(offscreenStyles)
+      styles.replaceChildren(...Array.from(offscreenStyles.childNodes))
+      body.replaceChildren(...Array.from(offscreenBody.childNodes))
     }).catch((parseError: unknown) => {
+      revokeBlobUrlsInTree(offscreenBody)
       if (!disposed) setError(errorText(parseError))
     })
     return () => {
       disposed = true
+      revokeBlobUrlsInTree(body)
+      revokeBlobUrlsInTree(offscreenBody)
       body.replaceChildren()
       styles.replaceChildren()
     }

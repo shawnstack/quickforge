@@ -1,26 +1,3 @@
-import { spawn } from 'node:child_process'
-
-export function killProcessTree(child, signal = 'SIGTERM') {
-  if (!child?.pid) return
-
-  if (process.platform === 'win32') {
-    const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-      stdio: 'ignore',
-      windowsHide: true,
-    })
-    killer.on('error', () => {
-      try { child.kill(signal) } catch { /* ignore */ }
-    })
-    return
-  }
-
-  try {
-    process.kill(-child.pid, signal)
-  } catch {
-    try { child.kill(signal) } catch { /* ignore */ }
-  }
-}
-
 const runningCommands = new Map()
 
 export function registerRunningCommand(toolCallId, stop) {
@@ -48,12 +25,14 @@ export function getBackgroundTaskRecord(taskId) {
   return backgroundTasks.get(taskId)
 }
 
+/** 记录后台任务状态；超限时仅淘汰最早的已终态记录，绝不驱逐运行中任务。 */
 export function rememberBackgroundTask(record) {
   backgroundTasks.set(record.taskId, record)
-  while (backgroundTasks.size > MAX_TRACKED_BACKGROUND_TASKS) {
-    const oldest = backgroundTasks.keys().next().value
-    if (oldest === undefined) break
-    backgroundTasks.delete(oldest)
+  if (backgroundTasks.size <= MAX_TRACKED_BACKGROUND_TASKS) return
+  for (const [taskId, task] of backgroundTasks) {
+    if (backgroundTasks.size <= MAX_TRACKED_BACKGROUND_TASKS) break
+    if (task.status === 'running') continue
+    backgroundTasks.delete(taskId)
   }
 }
 

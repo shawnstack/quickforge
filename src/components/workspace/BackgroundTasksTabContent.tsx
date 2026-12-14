@@ -172,9 +172,6 @@ export function BackgroundTasksTabContent({ tasks, sessionId, onStopTask, onOpen
       controller.abort()
       if (polling !== null) clearInterval(polling)
     }
-    // `selectedIsRunning` / `follow` 在 deps 里：running → finished 时会补读一次日志，
-    // 以便拿到服务端刚写入的尾部（`Command finished.` / `Exit code`）。代价是切换 follow 开关
-    // 会额外产生一次请求，这是刻意接受的（拆成两个 effect 反而更难读）。
   }, [logSessionId, logPath, logKey, follow, selectedIsRunning])
 
   const log = logState !== null && logState.key === logKey ? logState : null

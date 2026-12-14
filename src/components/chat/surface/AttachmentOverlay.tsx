@@ -73,9 +73,13 @@ export class AttachmentPreviewErrorBoundary extends Component<AttachmentPreviewE
 
 export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
-  const [showExtractedText, setShowExtractedText] = useState(false)
+  const [textViewState, setTextViewState] = useState<{ source: Attachment; show: boolean }>({ source: attachment, show: false })
   const [loaded, setLoaded] = useState<{ source: Attachment; attachment: Attachment } | null>(null)
   const [failed, setFailed] = useState<{ source: Attachment; message: string } | null>(null)
+  const [downloadErrorState, setDownloadErrorState] = useState<{ source: Attachment; message: string } | null>(null)
+
+  const showExtractedText = textViewState.source === attachment ? textViewState.show : false
+  const downloadError = downloadErrorState?.source === attachment ? downloadErrorState.message : ''
 
   useEffect(() => {
     if (attachment.content !== undefined || !attachment.assetUrl) return
@@ -114,7 +118,6 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
   useDialogFocusTrap(overlayRef)
   useModalIsolation(overlayRef)
 
-  const [downloadError, setDownloadError] = useState('')
   const handleDownload = () => {
     try {
       if (active.content === undefined) throw new Error(t('attachmentPreviewUnavailable'))
@@ -128,10 +131,10 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
       document.body.appendChild(anchor)
       anchor.click()
       document.body.removeChild(anchor)
-      URL.revokeObjectURL(url)
-      setDownloadError('')
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setDownloadErrorState(null)
     } catch (downloadFailure) {
-      setDownloadError(t('attachmentDownloadFailed', { error: errorMessage(downloadFailure) }))
+      setDownloadErrorState({ source: attachment, message: t('attachmentDownloadFailed', { error: errorMessage(downloadFailure) }) })
     }
   }
 
@@ -191,7 +194,7 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
               <button
                 type="button"
                 className="h-8 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={() => setShowExtractedText((value) => !value)}
+                onClick={() => setTextViewState({ source: attachment, show: !showExtractedText })}
               >
                 {showExtractedText ? t('attachmentShowPreview') : t('attachmentShowText')}
               </button>

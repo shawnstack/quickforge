@@ -41,10 +41,12 @@ export function wrapToolDefinition(definition, context, toolPermissions) {
       const finishedAt = Date.now()
       const durationMs = Math.max(0, Math.round(performance.now() - startedAtPerf))
       const details = mergeQuickForgeTiming(result.details, { startedAt, finishedAt, durationMs })
-      return {
+      const wrapped = {
         content: [{ type: 'text', text: result.content }],
         details: isPlainObject(details) ? { ...details, toolCallId: _toolCallId } : details,
       }
+      if (result.isError === true) wrapped.isError = true
+      return wrapped
     },
   }
 }

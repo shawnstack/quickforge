@@ -3,12 +3,12 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：对话界面架构重构全三阶段落地（React 原生过程折叠、操作栏/错误行/产物卡/Goal 分隔线、流式工具独立订阅、顶层重渲染隔离）（2026-12-11）
+## 本轮：`run_command` 评审与 P1 + 选定 P2 修复（2026-12-14）
 
-> **从这里接**：已完成对话界面架构重构全部三个阶段、无遗留——（1）`live-tool-results-store.ts` 按 `toolCallId` 独立承接高频 `tool_execution_update`；（2）`process-turn-model.ts` / `process-expanded-store.ts` / `ProcessGroup.tsx` 在主对话与 `SubagentTrace` 全面启用 React 原生过程折叠，彻底消除运行时 DOM 搬运与 `ProcessGroupReleaseBoundary` / `SubagentTrace` 拆装；（3）`MessageActionBar.tsx` / `TurnErrorLine` / `message-actions-context.ts`、`AssistantArtifactCards.tsx` / `artifact-turn-model.ts`、`GoalIterationDivider.tsx` 与 `UserMessage` goal 内部类/上下文芯片、`AssistantMessage` 已停止标签全部迁回 React 原生渲染，运行期 `AssistantMessage` 整行由 React 托管、`decorateMessages` 与 `decorate-pipeline` 流式工具更新全面短路；（4）`usePinnedSummaryModel` 投影签名去重 + `AppMain` 回调/元素稳定化 + `ChatPanelHost` `memo` 隔离；（5）同步更新 `docs/wiki`。尚未提交 Git。
+> **从这里接**：已完成命令执行工具全链路评审，并按用户确认范围落地全部 P1（#5 `isError` 透传与非 0 退出码状态统一、#6 `backgroundTasks` 淘汰不驱逐运行中任务、#7 Subagent 禁后台模式、#8 命令日志防撞名/异步错误回写/关闭防挂起、#9 统一终止收口与 `<task-notification>` 错误字段、#10 直调端点禁后台模式并绑定 HTTP 断连 signal）以及 4 项 P2（移除 `commonDetails` 5 个冗余别名字段、合并重复进程树终止并消除 `once` 监听器残留、跨分片 UTF-8/Windows GB18030 解码与增量 `\r` 预览缓冲、清理函数体内注释）。评审中列出的 P0（#1~#4）未在本次范围内修改，尚未提交 Git。
 
-- **改动**：新增 9 个源码模块（`src/lib/live-tool-results-store.ts`、`src/components/chat/surface/process-expanded-store.ts`、`process-turn-model.ts`、`ProcessGroup.tsx`、`message-actions-context.ts`、`MessageActionBar.tsx`、`artifact-turn-model.ts`、`AssistantArtifactCards.tsx`、`GoalIterationDivider.tsx`）与 2 个回归测试（`tests/frontend/chat-architecture-react-folding.test.ts`、`tests/frontend/chat-architecture-phase3.test.ts`），更新相关对话/Agent/App/测试/文档文件。
-- **验证**：全量 `npm run test`（711 个测试文件 / 6973 条有效用例，710/711 初跑通过 + 唯一受影响的 `chat-surface-css-contract.test.ts` 兼容修复后 36/36 全绿）、全量 `npm run lint`（0 error / 0 warning）、`npx tsc -b`（0 错误）与 `npm run build`（退出码 0，vite 6.59s，precompress 227 文件 13.04MB → 6.66MB）全部通过。
-- **下一步**：已完成全三阶段架构重构与生产构建交付，如需提交 Git 或推送按需执行。
+- **改动**：服务端修改 `server/tools/run-command.mjs`、`server/tools/process-control.mjs`、`server/tools/file-search.mjs`、`server/utils/process-tree.mjs`、`server/tool-wiring.mjs`、`server/agent-session-lifecycle.mjs`、`server/agent-subagent-runner.mjs`、`server/routes/tools.mjs`、`server/routes/workspace-request-control.mjs`，新增 `server/tools/run-command-output.mjs`；前端修改 `src/lib/tool-renderers/shared/helpers.ts`、`src/lib/tool-renderers/local-workspace-tool-renderer.tsx`、`src/components/workspace/BackgroundTasksTabContent.tsx`；同步更新 `docs/wiki/server/{tools,utils,routes}/README.md`；新增 `tests/server/tools/run-command-hardening.test.mjs`、`tests/server/routes/tools.run-command.test.mjs` 并补充 3 个既有测试文件。
+- **验证**：定向核心测试 16 文件 182/182 通过 + 跨模块回归测试 4 文件全绿、`npx tsc -b` 0 错误、全部改动/新增 18 文件 ESLint 0 error / 0 warning、改动涉及的 wiki 行数校验 0 DRIFT。未触碰 `dist/`、`package-dist/`、`package-offline/`。
+- **下一步**：如用户后续需要，可继续推进评审中的 P0（#1 后台命令解绑单轮 `runtime.signal`、#2 `pendingBackgroundCommandNotices` 消费、#3 `readCommandLog` 默认尾部读取、#4 `abort-tool`/`command-log` 跨会话归属校验），或直接提交当前改动。
 - **blocker**：无。
 

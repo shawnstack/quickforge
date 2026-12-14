@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { setTimeout as realSetTimeout, clearTimeout as realClearTimeout } from 'node:timers'
 
 const DEFAULT_GRACE_MS = 1000
@@ -73,17 +72,15 @@ export async function signalProcessTree(child, signal, options = {}) {
 }
 
 export async function terminateProcessTree(child, options = {}) {
-  if (!isRunning(child)) return
+  if (!isRunning(child)) return null
   const graceMs = options.graceMs ?? DEFAULT_GRACE_MS
   const forceWaitMs = options.forceWaitMs ?? DEFAULT_FORCE_WAIT_MS
   const timerOptions = { setTimer: options.setTimer, clearTimer: options.clearTimer }
 
   await signalProcessTree(child, 'SIGTERM', options)
-  if (await waitForExit(child, graceMs, timerOptions.setTimer, timerOptions.clearTimer)) return
+  if (await waitForExit(child, graceMs, timerOptions.setTimer, timerOptions.clearTimer)) return 'SIGTERM'
 
   await signalProcessTree(child, 'SIGKILL', options)
-  await Promise.race([
-    once(child, 'exit').catch(() => {}),
-    waitForExit(child, forceWaitMs, timerOptions.setTimer, timerOptions.clearTimer),
-  ])
+  await waitForExit(child, forceWaitMs, timerOptions.setTimer, timerOptions.clearTimer)
+  return 'SIGKILL'
 }

@@ -3,7 +3,7 @@ import { FileImage, FileSpreadsheet, FileText, X } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import type { Attachment } from './ChatTypes'
 import { openAttachmentOverlay } from './AttachmentOverlay'
-import { getAttachmentThumbnail } from './attachment-client'
+import { getAttachmentThumbnail, retainAttachmentThumbnail } from './attachment-client'
 
 type AttachmentTileProps = {
   attachment: Attachment
@@ -19,8 +19,9 @@ export function AttachmentTile({ attachment, showDelete = false, onDelete }: Att
     attachment.mimeType?.includes('spreadsheetml') ||
     fileName.toLowerCase().endsWith('.xlsx') ||
     fileName.toLowerCase().endsWith('.xls')
-  const inlinePreview = attachment.preview
-    ? `data:${isImage ? attachment.mimeType : 'image/png'};base64,${attachment.preview}`
+  const inlinePreviewBase64 = attachment.preview ?? (isImage ? attachment.content : undefined)
+  const inlinePreview = inlinePreviewBase64
+    ? `data:${isImage ? attachment.mimeType : 'image/png'};base64,${inlinePreviewBase64}`
     : undefined
   const [loadedThumbnail, setLoadedThumbnail] = useState<{ key: string; url: string } | null>(null)
 
@@ -28,10 +29,14 @@ export function AttachmentTile({ attachment, showDelete = false, onDelete }: Att
     if (inlinePreview || !isImage || !attachment.assetUrl) return
     const key = attachment.assetUrl
     let cancelled = false
+    const release = retainAttachmentThumbnail(key)
     void getAttachmentThumbnail(key).then((url) => {
       if (!cancelled) setLoadedThumbnail({ key, url })
     }).catch(() => {})
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      release()
+    }
   }, [attachment.assetUrl, inlinePreview, isImage])
 
   const thumbnailSrc = inlinePreview
@@ -39,7 +44,7 @@ export function AttachmentTile({ attachment, showDelete = false, onDelete }: Att
   const hasPreview = Boolean(thumbnailSrc)
 
   return (
-    <div className="qf-attachment-tile group relative inline-block max-h-16">
+    <div className="qf-attachment-tile group relative inline-block max-h-16" data-attachment-id={attachment.id}>
       {hasPreview ? (
         <div className="relative">
           <button

@@ -3,23 +3,16 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 对话界面架构重构：React 原生过程折叠与流式工具独立订阅（2026-12-11）
+## `run_command` 工具评审与 P1 + 选定 P2 修复（2026-12-14）
 
-- **目标**：化解对话模块“React 声明式渲染 + 命令式 DOM 装饰”双头治理与高频流式整表广播两项核心架构债，在保持全部对外契约与既有测试兼容的前提下，完成第一批治本演进。
-- **核心落地（4 个里程碑）**：
-  - **Milestone 1（流式工具独立订阅）**：新增 `src/lib/live-tool-results-store.ts`，按 `toolCallId` 提供 `useSyncExternalStore` 细粒度订阅（`useLiveToolResult`，仅在 `pending && !aborted` 时挂载订阅，历史工具卡零开销）；`src/lib/tool-execution-events.ts` 抽离 `buildToolResultMessage` / `hasToolResultMessage`；`sse-tool-events.ts` 与 `shared-server-agent.ts` 在 `tool_execution_update` 时直接写入独立 store 而不克隆整份 `messages`（异常乱序与 `todo_write` 自动回退），并在 `tool_execution_end` / `agent_end` / `messages_replaced` / 非流式 `state` / `dispose` 清理残留叠加态；`ToolMessage.tsx` 消费 `liveResult ?? result`。
-  - **Milestone 2（消息内联静态装饰迁回 React）**：`AssistantMessage.tsx` 直接渲染本地化 `.quickforge-message-stopped-label`；`UserMessage.tsx` 直接渲染能力/文件上下文芯片（`data-qf-react-context-chips="true"`），`message-actions.ts#decorateUserContextChips` 对 React 自有节点幂等跳过。
-  - **Milestone 3（React 原生过程折叠）**：新增 `src/components/chat/surface/process-turn-model.ts`（纯数据回合投影 + `WeakMap` 复用历史回合计划引用）、`process-expanded-store.ts`（按面板/会话作用域的 500 上限 LRU 展开态与定稿耗时缓存）、`ProcessGroup.tsx`（`ProcessGroupView` / `ProcessStageView` / `ProcessThinkingBlock` 原生渲染 `.quickforge-process-group` / `.quickforge-process-stage` 与尾行跑马灯提示）；`MessageList.tsx` / `AssistantMessage.tsx` / `Markdown.tsx` / `ToolMessage.tsx` 原生承载锚点过程组、空宿主标记与终答标记；`ChatSurface.tsx` 移除 `MessageArea` 的 `ProcessGroupReleaseBoundary` 拆装包裹，保留导出以兼容旧单测；`message-decoration-state.ts#decoratePanelProcessBlocks` 在检测到 `data-quickforge-native-process-folding="true"` 时直接跳过命令式折叠。
-  - **Milestone 4（装饰管线瘦身与文档同步）**：`decorate-pipeline.ts` 在原生折叠开启时跳过 `quickforgeProcessHandoff` 二次 rAF 延时与流式 `MutationObserver` 回调；同步更新 `docs/wiki/src/components/README.md` 与 `docs/wiki/src/lib/README.md`。
-  - **第二阶段（SubagentTrace 原生折叠、消息操作栏/错误行迁回 React、顶层重渲染隔离）**：
-    - `SubagentRunDetailContent.tsx` 的 `SubagentTrace` 切换至 `<MessageList enableNativeProcessFolding isStreaming processScopeKey />`，彻底删除 `getSnapshotBeforeUpdate` / `releaseProcessGroups` / `decorateProcessBlocks` 命令式 DOM 拆装（全仓运行时不再存在命令式过程折叠）；同步更新 `tests/frontend/subagent-trace-flicker.test.ts`。
-    - 新增 `src/components/chat/surface/message-actions-context.ts` 与 `MessageActionBar.tsx`（含 `MessageActionBar` 复制定时反馈+卸载清理、分叉、编辑/回滚、重试、时间戳，以及 `TurnErrorLine` 译文/就地重试/升级切换模型/原文折叠），经 `ChatPanelHost` → `panel-host/surface-props.ts` → `ChatSurface` → `MessageList` → `UserMessage`/`AssistantMessage` 原生渲染；`UserMessage` 原生设置 `quickforge-goal-internal-user-message` 消除隐藏 goal 提示闪现；`message-actions.ts` 对 `data-qf-react-actions="true"` 与 `data-qf-react-turn-error="true"` 幂等跳过。
-    - `src/hooks/usePinnedSummaryModel.ts` 新增 `computePinnedSummarySignature` 在 `agent.subscribe` 内做投影签名去重（普通读写工具调用不再触发 `MainApp` 全树重渲染）；`AppMain.tsx` 稳定化 `handleArtifactsChange` / `handleOpenChatView` / `composerMascot`，并将 `ChatPanelHost` 包裹 `React.memo`。
-  - **第三阶段（回合产物卡、Goal 轮次分隔线迁回 React 与装饰管线最终收口）**：
-    - 新增 `src/components/chat/surface/artifact-turn-model.ts`（纯函数回合产物卡投影 `buildTurnArtifactPlans` / `areTurnArtifactPlansEqual`、同名文件净增减合并、流式排除活跃尾轮防抖动、展开态 500 上限 LRU 缓存）与 `AssistantArtifactCards.tsx`（React 原生渲染 `present_files` 单文件卡与 `write_file`/`edit_file` 折叠聚合更改卡、回滚/审查/外部打开分裂菜单与全局互斥关闭），经 `ChatPanelHost` → `panel-host/surface-props.ts` → `ChatSurface` → `MessageList` → `AssistantMessage` 原生挂载；`assistant-artifact-open-menu.ts` 导出 `registerActiveOpenMenu` 保证菜单互斥，`assistant-artifact-card.ts` 对 `data-qf-react-artifact-cards="true"` 幂等跳过。
-    - 新增 `src/components/chat/surface/GoalIterationDivider.tsx` 复用 `goal-iteration-divider.ts` 纯规则，在 `UserMessage` 与 `AssistantMessage` 根末尾原生渲染（`data-qf-react-goal-divider="true"`）；`message-actions.ts` 对 React 全托管的 `AssistantMessage` 整行早退并对 `data-qf-react-goal-divider="true"` 幂等跳过。
-    - `decorate-pipeline.ts#scheduleToolInterfaceUpdate` 在原生折叠开启时跳过 `'streaming'` 模式的二次 rAF 装饰调度，高频 `tool_execution_update` 彻底零 DOM 扫描。
-- **验证**：新增 `tests/frontend/chat-architecture-phase3.test.ts`（5 条 Phase 3 回归用例），连同 `chat-architecture-react-folding.test.ts`（11 条）全部通过；全量 `npm run test`（711 个测试文件 / 6973 条有效用例，710/711 初跑通过 + `chat-surface-css-contract.test.ts` 独立裸渲染 data 属性兼容修复后 36/36 全绿）、全量 `npm run lint`（`eslint .` 0 error / 0 warning）、`npx tsc -b`（0 错误）与 `npm run build`（退出码 0，vite 6.59s，precompress 227 文件）全部通过。
+- **目标**：按用户确认范围落地 `run_command` 评审中的全部 P1（#5~#10）及 4 项 P2（精简 `commonDetails`、统一进程树终止并清 `once` 监听器残留、跨分片 UTF-8/Windows GB18030 解码与增量 `\r` 预览、清理函数体内注释）。
+- **改动**：
+  - **#5 `isError` 透传与非 0 退出码状态统一**：`server/tool-wiring.mjs` 透传 `result.isError === true`；`server/agent-session-lifecycle.mjs` 与 `server/agent-subagent-runner.mjs` 在 `afterToolCall` 对 `result?.isError === true` 返回 `{ isError: true }`；`src/lib/tool-renderers/shared/helpers.ts` 将非 0 `details.code` 映射为 `error`，`local-workspace-tool-renderer.tsx` 控制台块对齐 `status === 'error'`。
+  - **#6 & P2-2 进程树统一与运行中后台任务防驱逐**：`server/utils/process-tree.mjs` 移除冗余 `once(child, 'exit')` 避免监听器残留并返回终结信号（`'SIGTERM'`/`'SIGKILL'`）；删除 `server/tools/process-control.mjs` 旧版 `killProcessTree`，`file-search.mjs` 与 `workspace-request-control.mjs` 统一复用 `signalProcessTree`；`rememberBackgroundTask` 超 200 条上限时仅淘汰最早的已终态记录。
+  - **#7 & #10 Subagent 与直调端点护栏**：`server/agent-subagent-runner.mjs` 在 `beforeToolCall` 拦截 `run_command` 的 `run_in_background: true`；`server/routes/tools.mjs` 拒绝直调端点传 `run_in_background: true`（400）并经 `createRequestAbortState` 绑定 HTTP 断连中止信号。
+  - **#8、#9、P2-1、P2-3、P2-4 `run_command` 重构**：将输出解码、预览缓冲、格式化与有界日志流拆至 `server/tools/run-command-output.mjs`（使 `run-command.mjs` 保持 390 行、符合 ESLint `max-lines`）；日志文件名追加短随机后缀防撞名、异步流错误回写 `logError` 且关闭防挂起；超时/取消/手动终止统一经 `terminateProcessTree` 等待宽限期收齐输出并在管道卡死时销毁流兜底，`<task-notification>` 补充 `Error` 行；新增 `createCommandStreamDecoder`（跨分片 UTF-8 与 Windows GB18030 回退）与 `createPreviewBuffer`（增量有界行缓冲 + `\r` 覆盖折叠）；移除 `commonDetails` 5 个冗余别名字段（前端只读保留旧字段兜底）；清理修改文件中的函数体内注释。
+  - **文档与测试**：同步更新 `docs/wiki/server/{tools,utils,routes}/README.md`；新增 `tests/server/tools/run-command-hardening.test.mjs` 与 `tests/server/routes/tools.run-command.test.mjs`，补充 `process-tree.test.mjs`、`agent-manager.subagents.test.mjs`、`tool-renderer-shared-state.test.ts`。
+- **验证**：定向测试 20 文件全绿（含 16 个核心测试文件 182/182 + 4 个跨模块回归文件）、`npx tsc -b` 0 错误、改动/新增 18 文件 ESLint 0 error / 0 warning、改动对应 wiki 行数声明 0 DRIFT。未触碰生成产物，未提交 Git。
 
 ## Notes
 

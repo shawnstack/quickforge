@@ -1,26 +1,31 @@
 import type { MessageEditorElement } from '../chat-utils'
 import { shouldSendComposerInput } from '@/lib/chat-capabilities'
 import { t } from '@/lib/i18n'
+import { DEFAULT_MAX_FILES } from '../surface/message-editor-helpers'
 
 const LARGE_PASTE_ATTACHMENT_THRESHOLD = 3000
 
 const TEXT_ATTACHMENT_DECORATION_RETRY_DELAYS = [0, 50, 150, 300, 600]
 
+function findAttachmentTile(editor: MessageEditorElement, attachmentId?: string): HTMLElement | null {
+  if (attachmentId && typeof editor.querySelectorAll === 'function') {
+    const tiles = Array.from(editor.querySelectorAll<HTMLElement>('.qf-attachment-tile'))
+    const matched = tiles.find((candidate) => candidate.dataset?.attachmentId === attachmentId)
+    if (matched) return matched
+    return null
+  }
+  return editor.querySelector<HTMLElement>('.qf-attachment-tile:last-of-type')
+}
+
 /**
- * Composer 大段粘贴文本附件 tile 装饰：给最后一块 `.qf-attachment-tile`
- * 挂上「系统文件管理器中打开」提示与点击劫持（path 存在 dataset，点击时读取，
- * 路径变化无需重绑；bound 保证每 tile 只安装一个监听，重复装饰幂等）。
- *
- * React 提交附件列表是异步的（onFilesChange → setState → 渲染），一次性
- * `setTimeout(0)` 可能在 DOM 提交前跑空，因此沿用草稿恢复的「先执行 + rAF/定时
- * 重试」策略：命中即取消，未命中按固定节奏重试有限次后放弃。
- *
- * 导出仅供测试（tests/frontend/editor-bindings.test.ts 驱动重试与幂等）。
+ * Composer 大段粘贴文本附件 tile 装饰：按附件 id（缺省回退最后一块）给
+ * `.qf-attachment-tile` 挂上「系统文件管理器中打开」提示与点击劫持。
  */
 export function decorateComposerTextAttachmentTile(
   editor: MessageEditorElement,
   path: string,
   onOpenLocalFilePath?: (path: string) => void,
+  attachmentId?: string,
 ): () => void {
   let cancelled = false
   let animationFrame: number | undefined
@@ -36,7 +41,7 @@ export function decorateComposerTextAttachmentTile(
 
   const apply = () => {
     if (cancelled) return
-    const tile = editor.querySelector<HTMLElement>('.qf-attachment-tile:last-of-type')
+    const tile = findAttachmentTile(editor, attachmentId)
     if (!tile) return
     tile.setAttribute('title', `${t('openAttachmentInFileManager')}：${path}`)
     tile.dataset.quickforgeTextAttachmentPath = path
@@ -73,6 +78,7 @@ type BoundEditorListenersState = {
   onFilesChange: (files: unknown[]) => void
   onOpenLocalFilePath?: (path: string) => void
   pasteHandler: (event: ClipboardEvent) => void
+  dragOverHandler: (event: DragEvent) => void
   dropHandler: (event: DragEvent) => void
   pasteBound: boolean
   dropBound: boolean
@@ -91,9 +97,11 @@ function syncEditorDomListeners(editor: MessageEditorElement, state: BoundEditor
     state.pasteBound = false
   }
   if (wantDrop && !state.dropBound) {
+    editor.addEventListener('dragover', state.dragOverHandler, true)
     editor.addEventListener('drop', state.dropHandler, true)
     state.dropBound = true
   } else if (!wantDrop && state.dropBound) {
+    editor.removeEventListener('dragover', state.dragOverHandler, true)
     editor.removeEventListener('drop', state.dropHandler, true)
     state.dropBound = false
   }
@@ -104,7 +112,7 @@ function syncEditorDomListeners(editor: MessageEditorElement, state: BoundEditor
 
 function ensureEditorDomListeners(
   editor: MessageEditorElement,
-  next: Omit<BoundEditorListenersState, 'pasteHandler' | 'dropHandler' | 'pasteBound' | 'dropBound'>,
+  next: Omit<BoundEditorListenersState, 'pasteHandler' | 'dragOverHandler' | 'dropHandler' | 'pasteBound' | 'dropBound'>,
 ) {
   const existing = boundEditorStates.get(editor)
   if (existing) {
@@ -126,31 +134,49 @@ function ensureEditorDomListeners(
       event.stopPropagation()
       return
     }
-    if (!current.sessionId || hasFiles) return
+    if (!current.sessionId || current.sessionId.startsWith('pending-') || hasFiles) return
+    if ((editor.attachments?.length ?? 0) >= DEFAULT_MAX_FILES) return
     const text = event.clipboardData?.getData('text/plain') ?? ''
     if (text.length < LARGE_PASTE_ATTACHMENT_THRESHOLD || text.length > 2_000_000) return
     event.preventDefault()
     event.stopPropagation()
     const target = event.target as HTMLTextAreaElement | null
-    const currentText = editor.value ?? target?.value ?? ''
-    void fetch(`/api/agents/${encodeURIComponent(current.sessionId)}/text-attachment`, {
+    const requestSessionId = current.sessionId
+    void fetch(`/api/agents/${encodeURIComponent(requestSessionId)}/text-attachment`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text, fileName: `pasted-content-${new Date().toISOString().slice(0, 10)}.txt` }),
     }).then(async (response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const payload = await response.json() as { attachment?: unknown }
       if (!payload.attachment) throw new Error('Missing attachment')
-      const attachment = payload.attachment as { path?: string }
-      editor.attachments = [...(editor.attachments ?? []), payload.attachment]
-      current.onFilesChange(editor.attachments)
+      const latest = boundEditorStates.get(editor)
+      if (!latest || latest.sessionId !== requestSessionId || !latest.attachmentsEnabled) return
+      const existingAttachments = editor.attachments ?? []
+      if (existingAttachments.length >= DEFAULT_MAX_FILES) throw new Error('Max attachments reached')
+      const attachment = payload.attachment as { id?: string; path?: string }
+      editor.attachments = [...existingAttachments, payload.attachment]
+      latest.onFilesChange(editor.attachments)
       editor.requestUpdate?.()
       if (attachment.path) {
-        decorateComposerTextAttachmentTile(editor, attachment.path, current.onOpenLocalFilePath)
+        decorateComposerTextAttachmentTile(editor, attachment.path, latest.onOpenLocalFilePath, attachment.id)
       }
     }).catch(() => {
-      editor.value = `${currentText}${currentText ? '\n\n' : ''}${text}`
+      const latest = boundEditorStates.get(editor)
+      if (latest && latest.sessionId !== requestSessionId) return
+      const liveText = editor.value ?? target?.value ?? ''
+      const nextText = `${liveText}${liveText ? '\n\n' : ''}${text}`
+      editor.value = nextText
+      editor.onInput?.(nextText)
       editor.requestUpdate?.()
     })
+  }
+
+  const handleDragOver = (event: DragEvent) => {
+    const current = boundEditorStates.get(editor)
+    if (!current || current.attachmentsEnabled) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
   }
 
   const handleDrop = (event: DragEvent) => {
@@ -164,6 +190,7 @@ function ensureEditorDomListeners(
   const state: BoundEditorListenersState = {
     ...next,
     pasteHandler: handlePaste,
+    dragOverHandler: handleDragOver,
     dropHandler: handleDrop,
     pasteBound: false,
     dropBound: false,
@@ -236,6 +263,7 @@ export function bindEditorCallbacks(options: {
       const rawText = String(input ?? '')
       if (!shouldSendComposerInput({ attachments: attachmentsEnabled }, rawText, attachments)) return
       onBeforeSend?.(rawText)
+      updateCommandSuggestions('')
       removeCommandSuggestions()
       removeCapabilitySuggestions()
       removeFileReferenceSuggestions()

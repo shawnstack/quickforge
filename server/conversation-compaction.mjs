@@ -231,10 +231,26 @@ function buildTranscript(messages) {
   return messages.map(formatMessageForTranscript).join('\n\n')
 }
 
+function approximateAttachmentsChars(attachments) {
+  if (!Array.isArray(attachments)) return 0
+  let total = 0
+  for (const attachment of attachments) {
+    if (!attachment || typeof attachment !== 'object') continue
+    if (attachment.type === 'document') {
+      if (typeof attachment.extractedText === 'string') total += attachment.extractedText.length
+      else if (typeof attachment.characterCount === 'number' && Number.isFinite(attachment.characterCount)) total += attachment.characterCount
+      else total += String(attachment.fileName || '').length + 32
+    } else {
+      total += String(attachment.fileName || '').length + 64
+    }
+  }
+  return total
+}
+
 function approximateMessageChars(message) {
   let total = String(message?.role || '').length
   total += contentToText(message?.content).length
-  if (message?.attachments) total += safeJson(message.attachments).length
+  if (message?.attachments) total += approximateAttachmentsChars(message.attachments)
   if (message?.toolName) total += String(message.toolName).length
   if (message?.toolCallId) total += String(message.toolCallId).length
   return total

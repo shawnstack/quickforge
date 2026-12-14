@@ -18,6 +18,7 @@ const PPTX_EXTENSIONS = ['.pptx']
 const EXCEL_EXTENSIONS = ['.xlsx', '.xls']
 
 const PDF_PREVIEW_MAX_EDGE = 160
+const IMAGE_INLINE_PREVIEW_MAX_CHARS = 128 * 1024
 const BASE64_CHUNK_SIZE = 0x8000
 
 const ZIP_ENTRY_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
@@ -315,7 +316,12 @@ export async function loadSurfaceAttachment(file: File): Promise<Attachment> {
 
   switch (kind) {
     case 'image':
-      return { ...base, type: 'image', mimeType, preview: content }
+      return {
+        ...base,
+        type: 'image',
+        mimeType,
+        ...(content.length <= IMAGE_INLINE_PREVIEW_MAX_CHARS ? { preview: content } : {}),
+      }
     case 'text':
       return {
         ...base,

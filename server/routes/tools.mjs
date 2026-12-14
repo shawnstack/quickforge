@@ -10,6 +10,7 @@ import { createMcpToolDefinitions } from '../mcp/registry.mjs'
 import { callPluginTool, createPluginToolDefinitions, isPluginToolName } from '../plugins/registry.mjs'
 import { safeReadTools } from '../approval-store.mjs'
 import { projectContextFromId, readProjectConfig } from '../project-config.mjs'
+import { createRequestAbortState } from './workspace-request-control.mjs'
 
 const directRouteDisabledTools = new Set(['run_subagent', 'run_workflow', 'manage_global_memory', 'todo_write'])
 
@@ -126,6 +127,11 @@ export async function handleToolApi(req, res, url) {
   await assertAccessModeAllowsDirectTool(name)
 
   const params = await readJsonBody(req)
+  if (name === 'run_command' && params?.run_in_background === true) {
+    const error = new Error('run_command with run_in_background is not supported on the direct tool endpoint.')
+    error.statusCode = 400
+    throw error
+  }
   if (isMemoryNoteTool && !workingMemoryEnabled) {
     const requestedScope = String(params?.scope ?? '').trim().toLowerCase()
     if (requestedScope !== 'experience') {
@@ -141,6 +147,11 @@ export async function handleToolApi(req, res, url) {
         projectName: context?.project?.name || null,
       }
     : context
-  const result = await handler(params || {}, toolContext)
-  sendJson(res, 200, result)
+  const abortState = createRequestAbortState(req, res)
+  try {
+    const result = await handler(params || {}, toolContext, { signal: abortState.signal })
+    sendJson(res, 200, result)
+  } finally {
+    abortState.dispose()
+  }
 }

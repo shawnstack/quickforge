@@ -47,7 +47,7 @@ vi.mock('../../../server/agent-manager.mjs', () => ({
 vi.mock('../../../server/utils/logger.mjs', () => ({
   logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }))
-vi.mock('../../../server/text-attachments.mjs', () => ({ createTextAttachment: vi.fn(), isTextAttachmentPath: vi.fn() }))
+vi.mock('../../../server/text-attachments.mjs', () => ({ createTextAttachment: vi.fn(), isTextAttachmentPath: vi.fn(), isSessionTextAttachmentPath: vi.fn() }))
 vi.mock('../../../server/utils/platform.mjs', () => ({ openPathInFileManager: vi.fn() }))
 vi.mock('../../../server/session-file-backups.mjs', () => ({
   getSessionFileChanges: vi.fn(),

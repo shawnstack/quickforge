@@ -18,7 +18,7 @@ import {
   type TurnSummaryHandoffController,
   type TurnSummaryHandoffSnapshot,
 } from '../panel-wiring/turn-summary-handoff'
-import { isCompactionNoticeSummarizing, isGoalActivelyRunning, waitForComposerSend } from './helpers'
+import { editMessageAndResend, isCompactionNoticeSummarizing, isGoalActivelyRunning, waitForComposerSend } from './helpers'
 import type {
   AgentLike,
   AgentWithCapabilityPrompt,
@@ -242,12 +242,9 @@ export function buildDecorateMessagesBaseOptions(deps: {
     onRollbackFromMessage: props.onRollbackFromMessage,
     onEditMessageAndResend: propsRef.current.onRollbackForResend
       ? async (messageIndex: number, text: string) => {
-          const rolledBack = await propsRef.current.onRollbackForResend!(messageIndex)
-          if (!rolledBack) return false
-          const send = await waitForComposerSend(panel)
-          if (!send) return false
-          send(text)
-          return true
+          const rollback = propsRef.current.onRollbackForResend
+          if (!rollback) return false
+          return editMessageAndResend({ panel, agent, messageIndex, text, rollback })
         }
       : undefined,
     onRetryFromMessage: props.onRetryFromMessage,

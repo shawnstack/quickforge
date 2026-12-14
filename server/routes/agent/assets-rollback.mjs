@@ -1,5 +1,5 @@
 import { sendJson, readJsonBody } from '../../utils/response.mjs'
-import { createTextAttachment, isTextAttachmentPath } from '../../text-attachments.mjs'
+import { createTextAttachment, isSessionTextAttachmentPath } from '../../text-attachments.mjs'
 import { getSessionTurnRollbackPreview, rollbackSessionTurn } from '../../session-file-backups.mjs'
 import { openPathInFileManager } from '../../utils/platform.mjs'
 import { isCommandLogPath, readCommandLog } from '../../utils/command-log.mjs'
@@ -20,7 +20,7 @@ export async function handleSessionAssetsAndRollbackRoute(req, res, url, session
   if (req.method === 'POST' && subPath === 'open-text-attachment') {
     const body = await readJsonBody(req, 16 * 1024)
     const filePath = typeof body?.path === 'string' ? body.path : ''
-    if (!isTextAttachmentPath(filePath)) {
+    if (!isSessionTextAttachmentPath(sessionId, filePath)) {
       const error = new Error('Invalid text attachment path')
       error.statusCode = 400
       throw error

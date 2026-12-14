@@ -290,4 +290,51 @@ describe('agent manager subagent execution', () => {
       await destroyAgent(session.sessionId)
     }
   })
+
+  it('blocks run_command with run_in_background and propagates result.isError inside subagents', async () => {
+    const workspaceRoot = path.join(env.tmpDir, 'workspace')
+    const { setDefaultWorkspaceRoot } = await import('../../server/project-config.mjs')
+    setDefaultWorkspaceRoot(workspaceRoot)
+
+    let blockDecision = null
+    let errorAfterResult = null
+    mocks.streamSimpleWithAiHttpLogging.mockImplementation(async () => {
+      const subagent = MockAgent.instances.at(-1)
+      blockDecision = await subagent.options.beforeToolCall({
+        toolCall: { id: 'sub-bg-call', name: 'run_command' },
+        args: { command: 'node -v', run_in_background: true },
+      })
+      errorAfterResult = await subagent.options.afterToolCall({
+        toolCall: { id: 'sub-err-call', name: 'run_command' },
+        isError: false,
+        result: { isError: true, content: [{ type: 'text', text: 'spawn failed' }], details: {} },
+      })
+    })
+
+    const { createAgent, destroyAgent } = await import('../../server/agent-manager.mjs')
+    const session = await createAgent('subagent-bg-block-workspace', {
+      scope: 'global',
+      accessMode: 'full-access',
+      model: { provider: 'mock', model: 'mock-model' },
+      systemPrompt: '',
+      idleRetention: 'always',
+    })
+
+    try {
+      const runSubagent = session.agent.state.tools.find((tool) => tool.name === 'run_subagent')
+      await runSubagent.execute(
+        'tool-call-sub-bg-block',
+        { subagent: 'explore', task: 'Check guardrails.' },
+        new AbortController().signal,
+      )
+
+      expect(blockDecision).toEqual({
+        block: true,
+        reason: 'run_command with run_in_background is not supported inside a subagent; run it as a foreground command.',
+      })
+      expect(errorAfterResult).toEqual({ isError: true })
+    } finally {
+      await destroyAgent(session.sessionId)
+    }
+  })
 })

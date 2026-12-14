@@ -9,8 +9,50 @@ const THUMBNAIL_MAX_EDGE = 160
 const THUMBNAIL_CACHE_LIMIT = 40
 const thumbnails = new Map<string, Promise<string>>()
 const thumbnailOrder: string[] = []
+const thumbnailRefs = new Map<string, number>()
+const pendingRevokeByKey = new Map<string, Set<string>>()
+
+function removeFromThumbnailOrder(assetUrl: string): void {
+  const index = thumbnailOrder.indexOf(assetUrl)
+  if (index >= 0) thumbnailOrder.splice(index, 1)
+}
+
+function scheduleOrRevokeThumbnail(assetUrl: string, url: string): void {
+  if ((thumbnailRefs.get(assetUrl) ?? 0) > 0) {
+    let pending = pendingRevokeByKey.get(assetUrl)
+    if (!pending) {
+      pending = new Set<string>()
+      pendingRevokeByKey.set(assetUrl, pending)
+    }
+    pending.add(url)
+    return
+  }
+  URL.revokeObjectURL(url)
+}
+
+/** 登记缩略图活跃展示计数，组件卸载时释放并回收已淘汰的 ObjectURL。 */
+export function retainAttachmentThumbnail(assetUrl: string): () => void {
+  thumbnailRefs.set(assetUrl, (thumbnailRefs.get(assetUrl) ?? 0) + 1)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    const next = (thumbnailRefs.get(assetUrl) ?? 1) - 1
+    if (next > 0) {
+      thumbnailRefs.set(assetUrl, next)
+      return
+    }
+    thumbnailRefs.delete(assetUrl)
+    const pending = pendingRevokeByKey.get(assetUrl)
+    if (pending) {
+      pendingRevokeByKey.delete(assetUrl)
+      for (const url of pending) URL.revokeObjectURL(url)
+    }
+  }
+}
 
 function rememberThumbnail(assetUrl: string, promise: Promise<string>): Promise<string> {
+  removeFromThumbnailOrder(assetUrl)
   thumbnails.set(assetUrl, promise)
   thumbnailOrder.push(assetUrl)
   while (thumbnailOrder.length > THUMBNAIL_CACHE_LIMIT) {
@@ -18,7 +60,7 @@ function rememberThumbnail(assetUrl: string, promise: Promise<string>): Promise<
     if (!oldest) break
     const cached = thumbnails.get(oldest)
     thumbnails.delete(oldest)
-    cached?.then((url) => URL.revokeObjectURL(url)).catch(() => {})
+    cached?.then((url) => scheduleOrRevokeThumbnail(oldest, url)).catch(() => {})
   }
   return promise
 }
@@ -49,7 +91,10 @@ export function getAttachmentThumbnail(assetUrl: string): Promise<string> {
     return URL.createObjectURL(blob)
   })()
   promise.catch(() => {
-    if (thumbnails.get(assetUrl) === promise) thumbnails.delete(assetUrl)
+    if (thumbnails.get(assetUrl) === promise) {
+      thumbnails.delete(assetUrl)
+      removeFromThumbnailOrder(assetUrl)
+    }
   })
   return rememberThumbnail(assetUrl, promise)
 }

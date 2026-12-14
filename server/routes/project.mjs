@@ -8,11 +8,29 @@ import {
   createProjectInDefaultWorkspace,
 } from '../project-config.mjs'
 import { resolveRequestedProject, workspaceRootAfterProjectDeletion } from '../project-route-context.mjs'
-import { listProjectCommands, createCommandFile } from '../custom-commands.mjs'
+import { configuredCommandDirectories, listProjectCommands, createCommandFile } from '../custom-commands.mjs'
 import { atomicProjectConfigUpdate } from '../storage.mjs'
 import { getWorkspaceRoot, setWorkspaceRoot } from '../utils/workspace.mjs'
 import { selectDirectoryDialog, openPathInFileManager, openPathInIDEA, openPathInVSCode } from '../utils/platform.mjs'
 import path from 'node:path'
+
+function isPathWithinAllowedRoot(targetPath, rootDir) {
+  if (!targetPath || !rootDir) return false
+  const resolvedTarget = path.resolve(targetPath)
+  const resolvedRoot = path.resolve(rootDir)
+  const comparableTarget = process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget
+  const comparableRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot
+  const relative = path.relative(comparableRoot, comparableTarget)
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+}
+
+function allowedProjectOpenRoots(root, commandDir) {
+  const roots = [path.resolve(root)]
+  for (const dir of configuredCommandDirectories(root, commandDir)) {
+    roots.push(path.resolve(dir))
+  }
+  return roots
+}
 
 function assertLocalExternalAction(context) {
   if (context.isLocalRequest === true) return
@@ -160,10 +178,22 @@ export async function handleProjectApi(req, res, url, context = {}) {
     const body = await readJsonBody(req)
     const active = resolveRequestedProject(config, body?.projectId, getDefaultWorkspaceRoot())
     const target = String(body?.path || '')
+    if (target.includes('\0')) {
+      const error = new Error('Invalid path')
+      error.statusCode = 400
+      throw error
+    }
     const root = active?.path || getWorkspaceRoot() || getDefaultWorkspaceRoot()
     const resolved = target && path.isAbsolute(target)
       ? path.resolve(target)
       : path.resolve(root, target)
+    const allowedRoots = allowedProjectOpenRoots(root, active?.commandDir)
+    if (!allowedRoots.some((allowedRoot) => isPathWithinAllowedRoot(resolved, allowedRoot))) {
+      const error = new Error('Path is outside allowed project directories')
+      error.statusCode = 400
+      error.errorCode = 'PATH_OUTSIDE_PROJECT'
+      throw error
+    }
     await openPathInFileManager(resolved)
     sendJson(res, 200, { ok: true })
     return

@@ -1,5 +1,14 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { shouldCompact } from '@earendil-works/pi-agent-core'
 import { isCanonicalMcpToolName } from './mcp/tool-name.mjs'
+
+function isConversationTextAttachmentFile(filePath) {
+  if (typeof filePath !== 'string' || !filePath) return false
+  const resolved = path.resolve(filePath)
+  const normalized = resolved.replace(/\\/g, '/').toLowerCase()
+  return normalized.includes('/global/tmp/conversations/') && normalized.endsWith('.txt')
+}
 
 function safeJson(value) {
   try {
@@ -70,8 +79,13 @@ function normalizeMessageForTokenEstimate(message) {
     for (const attachment of message.attachments) {
       if (attachment?.type === 'image' && attachment.content) {
         content.push({ type: 'image', data: attachment.content, mimeType: attachment.mimeType })
-      } else if (attachment?.type === 'document' && attachment.extractedText) {
-        content.push({ type: 'text', text: `\n\n[Document: ${attachment.fileName || 'Untitled'}]\n${attachment.extractedText}` })
+      } else if (attachment?.type === 'document') {
+        const extractedText = attachment.extractedText || (attachment.path && isConversationTextAttachmentFile(attachment.path) ? (() => {
+          try { return fs.readFileSync(attachment.path, 'utf8') } catch { return '' }
+        })() : '')
+        if (extractedText) {
+          content.push({ type: 'text', text: `\n\n[Document: ${attachment.fileName || 'Untitled'}]\n${extractedText}` })
+        }
       }
     }
   }

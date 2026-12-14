@@ -10,7 +10,7 @@ import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { MessageWithUsage } from '../chat-utils'
 import type { TurnErrorTracker } from '../panel-decoration/turn-error-state'
 import type { TurnSummaryHandoffSnapshot } from '../panel-wiring/turn-summary-handoff'
-import { waitForComposerSend } from './helpers'
+import { editMessageAndResend } from './helpers'
 import type { HostRuntimeRefs } from './use-host-refs'
 import type { AgentLike, normalizeHostProps, PropsRef } from './types'
 
@@ -97,13 +97,8 @@ export function useChatSurfaceExtraProps(params: {
     const rollback = propsRef.current.onRollbackForResend
     const panel = hostRef.current?.querySelector<HTMLElement>('.qf-chat-panel')
     if (!rollback || !panel) return false
-    const rolledBack = await rollback(messageIndex)
-    if (!rolledBack) return false
-    const send = await waitForComposerSend(panel)
-    if (!send) return false
-    send(text)
-    return true
-  }, [hostRef, propsRef])
+    return editMessageAndResend({ panel, agent, messageIndex, text, rollback })
+  }, [agent, hostRef, propsRef])
   const onRetryAfterError = useCallback((errorMessage: MessageWithUsage, fallbackRetry: () => void) => {
     const serverAgent = agent as ServerAgent | null
     if (serverAgent && typeof serverAgent.retryFailedPrompt === 'function') {

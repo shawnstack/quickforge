@@ -73,20 +73,28 @@ export function ProjectCommandsSettingsTab() {
   const savingRef = useRef(saving)
   const saveTimerRef = useRef<number | null>(null)
   const lastSavedCommandDirRef = useRef('')
-  const pendingSaveAfterCurrentRef = useRef(false)
+  const pendingSaveAfterCurrentRef = useRef<{ project: ProjectInfo; dir: string } | null>(null)
+  const loadCommandsSeqRef = useRef(0)
 
   const loadCommands = async (target: ProjectInfo) => {
     if (!target.id) return
+    const requestSeq = ++loadCommandsSeqRef.current
     setLoadingCommands(true)
     try {
       const payload = await requestJson<{ commands: CommandSummary[] }>(
         `/api/project/commands?projectId=${encodeURIComponent(target.id)}`,
       )
-      if (projectRef.current?.id === target.id) setCommands(payload?.commands ?? [])
+      if (loadCommandsSeqRef.current === requestSeq && projectRef.current?.id === target.id) {
+        setCommands(payload?.commands ?? [])
+      }
     } catch {
-      if (projectRef.current?.id === target.id) setCommands([])
+      if (loadCommandsSeqRef.current === requestSeq && projectRef.current?.id === target.id) {
+        setCommands([])
+      }
     } finally {
-      setLoadingCommands(false)
+      if (loadCommandsSeqRef.current === requestSeq && projectRef.current?.id === target.id) {
+        setLoadingCommands(false)
+      }
     }
   }
 
@@ -131,40 +139,42 @@ export function ProjectCommandsSettingsTab() {
     }, 800)
   }
 
-  const save = async () => {
-    const currentProject = projectRef.current
+  const save = async (override?: { project: ProjectInfo; dir: string }) => {
+    const currentProject = override?.project ?? projectRef.current
     if (!currentProject) return
+    const projectId = currentProject.id
+    const dir = override ? override.dir : commandDirRef.current
     if (savingRef.current) {
-      pendingSaveAfterCurrentRef.current = true
+      pendingSaveAfterCurrentRef.current = { project: currentProject, dir }
       return
     }
 
-    const projectId = currentProject.id
-    const dir = commandDirRef.current
-    if (dir === lastSavedCommandDirRef.current) return
+    if (!override && dir === lastSavedCommandDirRef.current) return
 
     setSaving(true)
     savingRef.current = true
-    setSaved(false)
-    setError(undefined)
-    setMessage('')
+    if (projectRef.current?.id === projectId) {
+      setSaved(false)
+      setError(undefined)
+      setMessage('')
+    }
 
     try {
       const payload = await requestJson<{ project?: ProjectInfo }>(
         `/api/project/${encodeURIComponent(projectId)}/command-dir`,
         { method: 'PUT', body: JSON.stringify({ commandDir: dir }) },
       )
+      const nextProject = payload?.project ?? { ...currentProject, commandDir: dir }
+      setProjects((current) => {
+        const index = current.findIndex((item) => item.id === nextProject.id)
+        if (index < 0) return current
+        const copy = [...current]
+        copy[index] = nextProject
+        return copy
+      })
       if (projectRef.current?.id === projectId) {
-        const nextProject = payload?.project ?? projectRef.current
         setProject(nextProject)
         projectRef.current = nextProject
-        setProjects((current) => {
-          const index = current.findIndex((item) => item.id === nextProject.id)
-          if (index < 0) return current
-          const copy = [...current]
-          copy[index] = nextProject
-          return copy
-        })
         const nextCommandDir = typeof nextProject.commandDir === 'string' ? nextProject.commandDir : dir
         lastSavedCommandDirRef.current = dir
         if (commandDirRef.current === dir) {
@@ -175,18 +185,25 @@ export function ProjectCommandsSettingsTab() {
           }
           setSaved(true)
         } else {
-          pendingSaveAfterCurrentRef.current = true
+          pendingSaveAfterCurrentRef.current = { project: nextProject, dir: commandDirRef.current }
         }
         await loadCommands(nextProject)
       }
     } catch (err) {
-      setError(err instanceof Error ? { kind: 'message', text: err.message } : { kind: 'key', key: 'requestFailed' })
+      if (projectRef.current?.id === projectId) {
+        setError(err instanceof Error ? { kind: 'message', text: err.message } : { kind: 'key', key: 'requestFailed' })
+      }
     } finally {
       setSaving(false)
       savingRef.current = false
-      if (pendingSaveAfterCurrentRef.current) {
-        pendingSaveAfterCurrentRef.current = false
-        scheduleSave()
+      const queued = pendingSaveAfterCurrentRef.current
+      if (queued) {
+        pendingSaveAfterCurrentRef.current = null
+        if (queued.project.id !== projectRef.current?.id) {
+          void save(queued)
+        } else {
+          scheduleSave()
+        }
       }
     }
   }
@@ -195,17 +212,22 @@ export function ProjectCommandsSettingsTab() {
     if (saveTimerRef.current === null) return
     window.clearTimeout(saveTimerRef.current)
     saveTimerRef.current = null
-    void save()   // save() 只读 ref，正是最新的值
+    void save()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只捕获首帧的 save（它读 ref）；加 deps 会变成每次渲染都 flush
   }, [])
 
   const selectProject = (projectId: string) => {
+    const previousProject = projectRef.current
+    const previousDir = commandDirRef.current
+    const hadPendingSave = saveTimerRef.current !== null || (previousProject && previousDir !== lastSavedCommandDirRef.current)
     if (saveTimerRef.current !== null) {
       clearSaveTimer()
-      void save()
     }
     const selected = projects.find((item) => item.id === projectId)
     if (!selected) return
+    if (hadPendingSave && previousProject && previousProject.id !== selected.id) {
+      void save({ project: previousProject, dir: previousDir })
+    }
     const nextCommandDir = typeof selected.commandDir === 'string' ? selected.commandDir : ''
     setProject(selected)
     projectRef.current = selected

@@ -25,7 +25,12 @@ export type ToolDiffDetails = {
 
 export function toolStatus(result: ToolResultLike | undefined, isStreaming?: boolean): ToolStatusKey {
   const details = isRecord(result?.details) ? result.details : undefined
-  if (result?.isError || details?.aborted === true || details?.timedOut === true) return 'error'
+  if (
+    result?.isError
+    || details?.aborted === true
+    || details?.timedOut === true
+    || (typeof details?.code === 'number' && details.code !== 0)
+  ) return 'error'
   if (details?.background === true && details?.running === true) return 'running'
   if (isStreaming) return 'running'
   return result ? 'done' : 'called'
@@ -71,15 +76,15 @@ function runCommandOutputFromDetails(params: Record<string, unknown> | undefined
       : ''
   if (!command || !detailRecord) return ''
 
-  const stdout = typeof detailRecord?.stdout_preview === 'string'
-    ? detailRecord.stdout_preview
-    : typeof detailRecord?.stdout === 'string'
-      ? detailRecord.stdout
+  const stdout = typeof detailRecord?.stdout === 'string'
+    ? detailRecord.stdout
+    : typeof detailRecord?.stdout_preview === 'string'
+      ? detailRecord.stdout_preview
       : ''
-  const stderr = typeof detailRecord?.stderr_preview === 'string'
-    ? detailRecord.stderr_preview
-    : typeof detailRecord?.stderr === 'string'
-      ? detailRecord.stderr
+  const stderr = typeof detailRecord?.stderr === 'string'
+    ? detailRecord.stderr
+    : typeof detailRecord?.stderr_preview === 'string'
+      ? detailRecord.stderr_preview
       : ''
   const hasOutput = Boolean(stdout || stderr)
   const hasStatus = detailRecord.running === true

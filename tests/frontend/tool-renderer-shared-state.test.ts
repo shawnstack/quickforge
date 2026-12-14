@@ -9,7 +9,7 @@ vi.mock('react', async (importOriginal) => {
 
 import { Check, Copy } from 'lucide-react'
 import { applyAppLanguageFromSnapshot, t } from '../../src/lib/i18n'
-import { renderCodeBlock, renderConsoleBlock, rememberToolDetailsOpen, ToolDetails, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
+import { renderCodeBlock, renderConsoleBlock, rememberToolDetailsOpen, ToolDetails, toolDetailsOpenMemory, toolOutputText, toolStatus } from '../../src/lib/tool-renderers/shared'
 import { flushPromises, HookLifecycle } from './helpers/hook-lifecycle'
 
 type TestNode = ReactElement<Record<string, unknown> & { children?: unknown; ref?: { current: unknown } }>
@@ -541,5 +541,40 @@ describe('ToolDetails open-state memory', () => {
 
     rememberToolDetailsOpen('', true)
     expect(toolDetailsOpenMemory.size).toBe(100)
+  })
+})
+
+describe('run_command toolStatus and output fallback', () => {
+  it('marks non-zero exit codes as error while keeping exit code 0 done', () => {
+    expect(toolStatus({ details: { command: 'npm test', code: 1 } })).toBe('error')
+    expect(toolStatus({ details: { command: 'npm test', code: 0 } })).toBe('done')
+    expect(toolStatus({ details: { command: 'npm test', code: null, running: true, background: true } })).toBe('running')
+  })
+
+  it('prefers canonical stdout/stderr and falls back to legacy preview fields for old persisted runs', () => {
+    const canonical = toolOutputText('run_command', { command: 'echo hi' }, {
+      details: {
+        command: 'echo hi',
+        code: 0,
+        stdout: 'new-stdout',
+        stderr: 'new-stderr',
+        stdout_preview: 'legacy-stdout',
+        stderr_preview: 'legacy-stderr',
+      },
+    })
+    expect(canonical).toContain('new-stdout')
+    expect(canonical).toContain('new-stderr')
+    expect(canonical).not.toContain('legacy-stdout')
+
+    const legacy = toolOutputText('run_command', { command: 'echo old' }, {
+      details: {
+        command: 'echo old',
+        code: 0,
+        stdout_preview: 'legacy-stdout',
+        stderr_preview: 'legacy-stderr',
+      },
+    })
+    expect(legacy).toContain('legacy-stdout')
+    expect(legacy).toContain('legacy-stderr')
   })
 })

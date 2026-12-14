@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 const attachmentMocks = vi.hoisted(() => ({
   createTextAttachment: vi.fn(),
   isTextAttachmentPath: vi.fn(),
+  isSessionTextAttachmentPath: vi.fn(),
   openPathInFileManager: vi.fn(),
 }))
 
@@ -129,6 +130,7 @@ vi.mock('../../../server/utils/logger.mjs', () => ({
 vi.mock('../../../server/text-attachments.mjs', () => ({
   createTextAttachment: attachmentMocks.createTextAttachment,
   isTextAttachmentPath: attachmentMocks.isTextAttachmentPath,
+  isSessionTextAttachmentPath: attachmentMocks.isSessionTextAttachmentPath,
 }))
 
 vi.mock('../../../server/utils/platform.mjs', () => ({

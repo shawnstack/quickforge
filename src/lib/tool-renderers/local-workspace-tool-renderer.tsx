@@ -105,7 +105,7 @@ export class LocalWorkspaceToolRenderer {
                 const output = toolOutputText(this.toolName, params, result, isStreaming)
                 const isNewFile = isRecord(result?.details) && result?.details?.created === true
                 const details = detailed ? stringifyValue(diff ? detailsWithoutDiffText(result?.details) : result?.details) : ''
-                const variant = result?.isError ? 'error' as const : 'default' as const
+                const variant = status === 'error' ? 'error' as const : 'default' as const
                 return (
                   <div className="quickforge-tool-panel mt-3 min-w-0 max-w-full space-y-3">
                     {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}

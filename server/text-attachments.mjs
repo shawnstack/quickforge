@@ -50,8 +50,18 @@ export async function readTextAttachment(filePath) {
   return fs.readFile(filePath, 'utf8')
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 export function isSessionTextAttachmentPath(sessionId, filePath) {
-  const sessionRoot = path.resolve(textAttachmentsDir, safeSegment(sessionId, 'session')) + path.sep
   const resolved = path.resolve(String(filePath ?? ''))
-  return isTextAttachmentPath(resolved) && resolved.startsWith(sessionRoot)
+  if (!isTextAttachmentPath(resolved)) return false
+  const relative = path.relative(path.resolve(textAttachmentsDir), resolved)
+  const segments = relative.split(path.sep)
+  if (segments.length !== 2) return false
+  const sessionSegment = safeSegment(sessionId, 'session')
+  const folder = segments[0]
+  if (folder === sessionSegment) return true
+  return new RegExp(`^${escapeRegExp(sessionSegment)}-[0-9a-f]{8}$`, 'i').test(folder)
 }

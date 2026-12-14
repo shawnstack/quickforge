@@ -1,22 +1,7 @@
-import { spawn } from 'node:child_process'
+import { signalProcessTree } from '../utils/process-tree.mjs'
 
 export function killProcessTree(child) {
-  if (!child?.pid) return
-  if (process.platform === 'win32') {
-    const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-      stdio: 'ignore',
-      windowsHide: true,
-    })
-    killer.on('error', () => {
-      try { child.kill('SIGKILL') } catch { /* ignore */ }
-    })
-    return
-  }
-  try {
-    process.kill(-child.pid, 'SIGKILL')
-  } catch {
-    try { child.kill('SIGKILL') } catch { /* ignore */ }
-  }
+  void signalProcessTree(child, 'SIGKILL')
 }
 
 export function isAbortError(error) {

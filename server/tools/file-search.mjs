@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { resolveWorkspacePath, toWorkspaceRelative, assertSafeWorkspacePath, truncateText, splitLines, walkFiles, getToolWorkspaceRoot } from '../utils/workspace.mjs'
 import { resolveRipgrepExecutable } from '../utils/ripgrep.mjs'
 import { isCommandLogPath } from '../utils/command-log.mjs'
-import { killProcessTree } from './process-control.mjs'
+import { signalProcessTree } from '../utils/process-tree.mjs'
 import { clampNumber } from './params.mjs'
 
 // --- read_file ---
@@ -269,10 +269,13 @@ async function grepFilesWithRipgrep(executable, options, context, runtime = {}) 
       if (error) reject(error)
       else resolve()
     }
+    const stopRipgrep = () => {
+      void signalProcessTree(child, process.platform === 'win32' ? 'SIGKILL' : 'SIGTERM')
+    }
     const stopForLimit = () => {
       if (killedForLimit) return
       killedForLimit = true
-      killProcessTree(child, 'SIGTERM')
+      stopRipgrep()
     }
     const processLine = (line) => {
       if (!line || matches.length >= options.limit) return
@@ -295,12 +298,12 @@ async function grepFilesWithRipgrep(executable, options, context, runtime = {}) 
       for (const line of lines) processLine(line)
     }
     function onAbort() {
-      killProcessTree(child, 'SIGTERM')
+      stopRipgrep()
       finish(new Error('Search aborted'))
     }
 
     const timer = setTimeout(() => {
-      killProcessTree(child, 'SIGTERM')
+      stopRipgrep()
       finish(new Error('ripgrep search timed out'))
     }, RIPGREP_TIMEOUT_MS)
 

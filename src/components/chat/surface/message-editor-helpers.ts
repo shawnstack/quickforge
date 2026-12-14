@@ -1,5 +1,6 @@
 export const DEFAULT_MAX_FILES = 10
 export const DEFAULT_MAX_FILE_SIZE = 20 * 1024 * 1024
+export const DEFAULT_MAX_TOTAL_FILE_SIZE = 32 * 1024 * 1024
 export const DEFAULT_ACCEPTED_TYPES =
   'image/*,application/pdf,.docx,.pptx,.xlsx,.xls,.txt,.md,.json,.xml,.html,.css,.js,.ts,.jsx,.tsx,.yml,.yaml'
 
@@ -57,14 +58,17 @@ export interface FileLimitDecision<TFile extends EditorFileLike> {
   accepted: TFile[]
   countExceeded: boolean
   oversized: TFile[]
+  totalSizeExceeded?: boolean
 }
 
-/** 按数量与单文件大小上限过滤待添加的附件批次。 */
+/** 按数量、单文件大小与总大小上限过滤待添加的附件批次。 */
 export function filterFilesByLimits<TFile extends EditorFileLike>(
   files: TFile[],
   currentCount: number,
   maxFiles: number,
   maxFileSize: number,
+  currentTotalBytes = 0,
+  maxTotalBytes = Number.POSITIVE_INFINITY,
 ): FileLimitDecision<TFile> {
   if (files.length === 0) {
     return { accepted: [], countExceeded: false, oversized: [] }
@@ -74,9 +78,21 @@ export function filterFilesByLimits<TFile extends EditorFileLike>(
   }
   const accepted: TFile[] = []
   const oversized: TFile[] = []
+  let runningBytes = Math.max(0, currentTotalBytes)
+  let totalSizeExceeded = false
   for (const file of files) {
-    if (file.size > maxFileSize) oversized.push(file)
-    else accepted.push(file)
+    if (file.size > maxFileSize) {
+      oversized.push(file)
+      continue
+    }
+    if (runningBytes + file.size > maxTotalBytes) {
+      totalSizeExceeded = true
+      continue
+    }
+    runningBytes += file.size
+    accepted.push(file)
   }
-  return { accepted, countExceeded: false, oversized }
+  return totalSizeExceeded
+    ? { accepted, countExceeded: false, oversized, totalSizeExceeded: true }
+    : { accepted, countExceeded: false, oversized }
 }

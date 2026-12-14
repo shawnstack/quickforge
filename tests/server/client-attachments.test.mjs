@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_INLINE_PREVIEW_CHARS,
+  MAX_PROMPT_ATTACHMENTS,
   projectEventForClient,
   projectMessagesForClient,
   projectStateForClient,
+  sanitizePromptMessageAttachments,
   sessionAttachmentUrlFor,
   shareAttachmentUrlFor,
 } from '../../server/client-attachments.mjs'
+import { sendMessageAttachment } from '../../server/routes/message-attachments.mjs'
 
 const urlFor = sessionAttachmentUrlFor('session 1')
 
@@ -74,5 +77,54 @@ describe('client attachment projection', () => {
 
   it('builds share-scoped URLs', () => {
     expect(shareAttachmentUrlFor('share 1')('a b')).toBe('/api/shared/share%201/attachments/a%20b')
+  })
+})
+
+describe('attachment sanitization and raw serving security', () => {
+  it('sanitizes prompt attachments, strips forged paths and oversized previews, and enforces count limit', () => {
+    const largePreview = 'p'.repeat(MAX_INLINE_PREVIEW_CHARS + 10)
+    const result = sanitizePromptMessageAttachments({
+      role: 'user-with-attachments',
+      content: 'hi',
+      attachments: [
+        attachment({ mimeType: 'image/png;\r\nx-injected: 1', preview: largePreview, path: 'C:\\Windows\\system.ini' }),
+      ],
+    })
+    expect(result.attachments[0].mimeType).toBe('image/png')
+    expect(result.attachments[0].preview).toBeUndefined()
+    expect(result.attachments[0].path).toBeUndefined()
+
+    const tooMany = Array.from({ length: MAX_PROMPT_ATTACHMENTS + 1 }, (_, i) => attachment({ id: `a-${i}` }))
+    expect(() => sanitizePromptMessageAttachments({ role: 'user-with-attachments', content: '', attachments: tooMany }))
+      .toThrow(/Too many attachments/)
+  })
+
+  it('serves raw SVG and HTML as sandboxed downloadable octet-stream while keeping raster images inline with sandbox CSP', () => {
+    const capture = (att) => {
+      let status = 0
+      let headers = {}
+      const res = {
+        writeHead(code, hdrs) { status = code; headers = hdrs },
+        end() {},
+      }
+      sendMessageAttachment({ url: '/api/sessions/s1/attachments/a1?raw=1' }, res, att)
+      return { status, headers }
+    }
+
+    const svg = capture(attachment({ mimeType: 'image/svg+xml', content: Buffer.from('<svg onload=alert(1)/>').toString('base64') }))
+    expect(svg.status).toBe(200)
+    expect(svg.headers['content-type']).toBe('application/octet-stream')
+    expect(svg.headers['content-disposition']).toBe('attachment')
+    expect(svg.headers['content-security-policy']).toContain('sandbox')
+
+    const html = capture(attachment({ mimeType: 'text/html', content: Buffer.from('<script>alert(1)</script>').toString('base64') }))
+    expect(html.headers['content-type']).toBe('application/octet-stream')
+    expect(html.headers['content-disposition']).toBe('attachment')
+    expect(html.headers['content-security-policy']).toContain('sandbox')
+
+    const png = capture(attachment({ mimeType: 'image/png', content: 'AAAA' }))
+    expect(png.headers['content-type']).toBe('image/png')
+    expect(png.headers['content-disposition']).toBeUndefined()
+    expect(png.headers['content-security-policy']).toContain('sandbox')
   })
 })

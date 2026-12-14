@@ -209,7 +209,7 @@ export async function createAgent(sessionId, config = {}) {
     },
     transformContext: (messages, signal) => transformSessionContext(session, messages, signal),
     afterToolCall: async ({ toolCall, isError, result }) => {
-      if (toolCall?.name === 'goal_report' && result?.isError === true) return { isError: true }
+      if (result?.isError === true) return { isError: true }
       if (!isError || (toolCall?.name !== 'run_subagent' && toolCall?.name !== 'run_workflow')) return undefined
       const details = takeStashedSubagentErrorDetails(toolCall?.id)
       return details ? { details } : undefined

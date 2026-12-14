@@ -7,6 +7,7 @@ import {
 } from './agent-session-lifecycle.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { resolveCommandState } from './agent-prompt-commands.mjs'
+import { parseInternalCommandInvocation } from './custom-commands.mjs'
 import {
   resetSessionCompaction,
   summarySession,
@@ -27,6 +28,8 @@ import {
   sessionGoal,
 } from './goal/engine.mjs'
 import { isGoalTerminalStatus } from './agent-goal-state.mjs'
+import { sanitizePromptMessageAttachments } from './client-attachments.mjs'
+import { isTextAttachmentPath } from './text-attachments.mjs'
 import { generateTitle } from './session-utils.mjs'
 import {
   contextReferencesFromMessage,
@@ -95,9 +98,12 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     })
   }
 
-  const initialUserMessage = typeof message === 'string'
-    ? { role: 'user', content: message, timestamp: new Date().toISOString() }
-    : message
+  const initialUserMessage = sanitizePromptMessageAttachments(
+    typeof message === 'string'
+      ? { role: 'user', content: message, timestamp: new Date().toISOString() }
+      : message,
+    { isAllowedPath: isTextAttachmentPath },
+  )
   const canonicalContextReferences = await validatePromptContextReferences(contextReferences, session)
   const canonicalSelectedCapabilities = normalizeSelectedCapabilities(selectedCapabilities)
   const canonicalInitialUserMessage = withCanonicalSelectedCapabilities(
@@ -482,6 +488,14 @@ function assertNoActiveGoal(session, verb) {
   })
 }
 
+function assertNoSlashCommandForQueue(message, verb) {
+  if (!parseInternalCommandInvocation(message)) return
+  throw Object.assign(new Error(`Slash commands cannot be used to ${verb}. Wait for the current turn to finish.`), {
+    statusCode: 409,
+    errorCode: 'COMMAND_NOT_SUPPORTED_IN_STEER',
+  })
+}
+
 /**
  * Queue a steering message to inject after the current assistant turn.
  */
@@ -492,9 +506,13 @@ export function steerAgent(sessionId, message) {
   }
   assertNoActiveGoal(session, 'steer the run')
 
-  const agentMessage = typeof message === 'string'
-    ? { role: 'user', content: message, timestamp: Date.now() }
-    : message
+  const agentMessage = sanitizePromptMessageAttachments(
+    typeof message === 'string'
+      ? { role: 'user', content: message, timestamp: Date.now() }
+      : message,
+    { isAllowedPath: isTextAttachmentPath },
+  )
+  assertNoSlashCommandForQueue(agentMessage, 'steer the run')
 
   session.agent.steer(agentMessage)
   return { sessionId, steered: true }
@@ -510,9 +528,13 @@ export function followUpAgent(sessionId, message) {
   }
   assertNoActiveGoal(session, 'queue a follow-up')
 
-  const agentMessage = typeof message === 'string'
-    ? { role: 'user', content: message, timestamp: Date.now() }
-    : message
+  const agentMessage = sanitizePromptMessageAttachments(
+    typeof message === 'string'
+      ? { role: 'user', content: message, timestamp: Date.now() }
+      : message,
+    { isAllowedPath: isTextAttachmentPath },
+  )
+  assertNoSlashCommandForQueue(agentMessage, 'queue a follow-up')
 
   session.agent.followUp(agentMessage)
   return { sessionId, followUp: true }

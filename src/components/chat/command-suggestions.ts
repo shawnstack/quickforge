@@ -66,6 +66,8 @@ export function createCommandSuggestions({
     { name: 'summary', description: t('summaryCommandDescription'), argumentHint: '' },
     { name: 'compact', description: t('compactCommandDescription'), argumentHint: '' },
     { name: 'clear', description: t('clearCommandDescription'), argumentHint: '' },
+    { name: 'commands', description: t('commandsCommandDescription'), argumentHint: '' },
+    { name: 'command new', description: t('commandNewCommandDescription'), argumentHint: '<name>' },
     { name: 'help', description: t('helpCommandDescription'), argumentHint: '' },
   ]
 
@@ -167,8 +169,11 @@ export function createCommandSuggestions({
   const filterEntries = (entries: SlashEntry[], query: string) =>
     query ? entries.filter((entry) => entryHaystack(entry).includes(query)) : entries
 
-  const commandEntries = (): SlashEntry[] =>
-    [...builtinCommands(), ...getCustomCommands()].map((command) => ({
+  const commandEntries = (): SlashEntry[] => {
+    const builtins = builtinCommands()
+    const builtinNames = new Set(builtins.map((command) => command.name.split(/\s+/)[0].toLowerCase()))
+    const custom = getCustomCommands().filter((command) => !builtinNames.has(command.name.toLowerCase()))
+    return [...builtins, ...custom].map((command) => ({
       kind: 'command' as const,
       name: command.name,
       usage: `/${command.name}${command.argumentHint ? ` ${command.argumentHint}` : ''}`,
@@ -176,6 +181,7 @@ export function createCommandSuggestions({
       description: command.description ?? '',
       insertText: `/${command.name} `,
     }))
+  }
 
   const skillEntries = (): SlashEntry[] =>
     (catalog?.skills ?? []).map((skill) => ({
@@ -455,6 +461,7 @@ export function createCommandSuggestions({
 
   const cleanupTextareaHandler = () => {
     removeMenu()
+    chip.cleanup()
     const completeTextarea = panel.querySelector<CommandTextareaElement>('.qf-message-editor textarea')
     if (completeTextarea?.__quickforgeCommandCompleteHandler) {
       completeTextarea.removeEventListener('keydown', completeTextarea.__quickforgeCommandCompleteHandler, true)

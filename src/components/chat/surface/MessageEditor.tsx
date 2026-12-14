@@ -14,6 +14,7 @@ import {
   DEFAULT_ACCEPTED_TYPES,
   DEFAULT_MAX_FILE_SIZE,
   DEFAULT_MAX_FILES,
+  DEFAULT_MAX_TOTAL_FILE_SIZE,
   filterFilesByLimits,
   insertPastedText,
   resolveEditorKeyDown,
@@ -245,7 +246,9 @@ export const MessageEditor = memo(function MessageEditor({
     async (files: File[], stillCurrent?: () => boolean): Promise<void> => {
       if (files.length === 0) return
 
-      const decision = filterFilesByLimits(files, store.getAttachments().length, maxFiles, maxFileSize)
+      const existingAttachments = store.getAttachments()
+      const existingBytes = existingAttachments.reduce((sum, item) => sum + (Number.isFinite(item.size) ? item.size : 0), 0)
+      const decision = filterFilesByLimits(files, existingAttachments.length, maxFiles, maxFileSize, existingBytes, DEFAULT_MAX_TOTAL_FILE_SIZE)
       if (decision.countExceeded) {
         void showAlert(t('composerMaxFiles', { count: maxFiles }))
         return
@@ -253,6 +256,9 @@ export const MessageEditor = memo(function MessageEditor({
       const oversizedMessages = decision.oversized.map((file) => (
         t('composerFileTooLarge', { name: file.name, size: Math.round(maxFileSize / 1024 / 1024) })
       ))
+      if (decision.totalSizeExceeded) {
+        oversizedMessages.push(t('composerTotalSizeExceeded', { size: Math.round(DEFAULT_MAX_TOTAL_FILE_SIZE / 1024 / 1024) }))
+      }
       if (oversizedMessages.length > 0) void showAlert(oversizedMessages.join('\n'))
       if (decision.accepted.length === 0) return
 
@@ -270,13 +276,19 @@ export const MessageEditor = memo(function MessageEditor({
         }
       }
       const current = store.getAttachments()
-      const settled = filterFilesByLimits(newAttachments, current.length, maxFiles, maxFileSize)
+      const currentBytes = current.reduce((sum, item) => sum + (Number.isFinite(item.size) ? item.size : 0), 0)
+      const settled = filterFilesByLimits(newAttachments, current.length, maxFiles, maxFileSize, currentBytes, DEFAULT_MAX_TOTAL_FILE_SIZE)
       if (settled.countExceeded) {
         void showAlert(t('composerMaxFiles', { count: maxFiles }))
       } else {
-        const merged = [...current, ...settled.accepted]
-        store.setAttachments(merged)
-        onFilesChange?.(merged)
+        if (settled.totalSizeExceeded) {
+          void showAlert(t('composerTotalSizeExceeded', { size: Math.round(DEFAULT_MAX_TOTAL_FILE_SIZE / 1024 / 1024) }))
+        }
+        if (settled.accepted.length > 0) {
+          const merged = [...current, ...settled.accepted]
+          store.setAttachments(merged)
+          onFilesChange?.(merged)
+        }
       }
       setProcessingBatches((count) => count - 1)
     },

@@ -229,4 +229,76 @@ describe('composer large-paste text attachment fallback', () => {
     const { handler } = bindLargePaste(undefined)
     expect(handler).toBeUndefined()
   })
+
+  it('skips large-paste upload for pending- sessions and preserves live edits on failed upload', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 500 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pending = bindLargePaste('pending-abc')
+    paste(pending.handler, LARGE_PASTE)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    let resolveFetch!: (value: unknown) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveFetch = resolve })))
+    const live = bindLargePaste('session-live')
+    paste(live.handler, LARGE_PASTE)
+    live.editor.value = 'existing draft plus new typing'
+    resolveFetch({ ok: false, status: 500 })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(live.editor.value).toBe(`existing draft plus new typing\n\n${LARGE_PASTE}`)
+  })
+
+  it('targets the newly committed attachment tile by data-attachment-id instead of hijacking an older tile', () => {
+    const oldTile = new FakeTile()
+    oldTile.dataset.attachmentId = 'old-image'
+    const newTile = new FakeTile()
+    newTile.dataset.attachmentId = 'text-new'
+    let newCommitted = false
+    const { frames } = stubTimers()
+    const editor = {
+      querySelectorAll: (selector: string) => (
+        selector === '.qf-attachment-tile' ? (newCommitted ? [oldTile, newTile] : [oldTile]) : []
+      ),
+      querySelector: () => oldTile,
+    } as unknown as MessageEditorElement
+
+    decorateComposerTextAttachmentTile(editor, '/tmp/new.txt', vi.fn(), 'text-new')
+    expect(oldTile.dataset.quickforgeTextAttachmentPath).toBeUndefined()
+    expect(newTile.dataset.quickforgeTextAttachmentPath).toBeUndefined()
+
+    newCommitted = true
+    frames[0]()
+    expect(oldTile.dataset.quickforgeTextAttachmentPath).toBeUndefined()
+    expect(newTile.dataset.quickforgeTextAttachmentPath).toBe('/tmp/new.txt')
+  })
+
+  it('blocks dragover as well as drop when attachments are disabled so dragging overlay never sticks', () => {
+    const handlers: Array<{ type: string; handler: (event: Event) => void }> = []
+    const editor = {
+      onSend: vi.fn(),
+      addEventListener: (type: string, handler: (event: Event) => void) => { handlers.push({ type, handler }) },
+      removeEventListener: vi.fn(),
+    } as unknown as MessageEditorElement
+    bindEditorCallbacks({
+      editor,
+      onInput: vi.fn(),
+      onFilesChange: vi.fn(),
+      removeCommandSuggestions: vi.fn(),
+      updateCommandSuggestions: vi.fn(),
+      removeCapabilitySuggestions: vi.fn(),
+      updateCapabilitySuggestions: vi.fn(),
+      attachmentsEnabled: false,
+    })
+
+    const dragOver = handlers.find((entry) => entry.type === 'dragover')?.handler
+    expect(dragOver).toBeDefined()
+    const preventDefault = vi.fn()
+    const stopPropagation = vi.fn()
+    const dataTransfer = { dropEffect: 'copy' }
+    dragOver?.({ preventDefault, stopPropagation, dataTransfer } as unknown as Event)
+    expect(preventDefault).toHaveBeenCalled()
+    expect(stopPropagation).toHaveBeenCalled()
+    expect(dataTransfer.dropEffect).toBe('none')
+  })
 })

@@ -23,6 +23,11 @@ const builtinCommandCatalog = [
     permissionNote: 'read-only',
   },
   {
+    name: 'goal',
+    description: 'Start or manage a multi-round autonomous goal for this session.',
+    argumentHint: '[objective|edit|pause|resume|clear]',
+  },
+  {
     name: 'review',
     description: 'Review pending code changes before commit; this turn cannot edit files.',
     argumentHint: '[scope]',
@@ -33,6 +38,16 @@ const builtinCommandCatalog = [
     description: 'Validate and commit the current task changes as one local commit.',
     argumentHint: '[message]',
     permissionNote: 'commands allowed; no edits or subagents',
+  },
+  {
+    name: 'skill',
+    description: 'Activate and run an enabled Agent Skill for this turn.',
+    argumentHint: '<name> [task]',
+  },
+  {
+    name: 'agent',
+    description: 'Delegate a task to an enabled subagent profile.',
+    argumentHint: '<name> <task>',
   },
   {
     name: 'summary',
@@ -67,6 +82,16 @@ const builtinCommandCatalog = [
   },
 ]
 
+export const BUILTIN_COMMAND_NAMES = new Set(
+  builtinCommandCatalog
+    .flatMap((cmd) => [cmd.name, ...(cmd.aliases ?? [])])
+    .map((name) => name.split(/\s+/)[0].toLowerCase()),
+)
+
+export function isBuiltinCommandName(name) {
+  return BUILTIN_COMMAND_NAMES.has(String(name || '').trim().toLowerCase())
+}
+
 function normalizeCommandName(value) {
   const name = String(value || '').trim().toLowerCase()
   return commandNamePattern.test(name) ? name : null
@@ -76,7 +101,7 @@ function commandDirectory(workspaceRoot) {
   return workspaceRoot ? path.join(path.resolve(workspaceRoot), commandsRelativeDir) : null
 }
 
-function configuredCommandDirectories(workspaceRoot, commandDir) {
+export function configuredCommandDirectories(workspaceRoot, commandDir) {
   if (!workspaceRoot) return []
   return String(commandDir || '')
     .split(/\r?\n/)
@@ -462,7 +487,8 @@ export function formatCommandList(commands) {
     const hint = command.argumentHint ? ` ${command.argumentHint}` : ''
     const description = command.description ? ` — ${command.description}` : ''
     const permissions = `allow_edit=${formatPermission(command.allowEdit)} allow_commands=${formatPermission(command.allowCommands)}`
-    return `- \`/${command.name}${hint}\`${description} (${permissions})`
+    const conflictNote = isBuiltinCommandName(command.name) ? ' [shadowed by built-in]' : ''
+    return `- \`/${command.name}${hint}\`${description} (${permissions})${conflictNote}`
   })
 
   return [

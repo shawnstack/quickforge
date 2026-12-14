@@ -5,6 +5,7 @@ describe('agent text attachment routes', () => {
   beforeEach(() => {
     attachmentMocks.createTextAttachment.mockReset()
     attachmentMocks.isTextAttachmentPath.mockReset()
+    attachmentMocks.isSessionTextAttachmentPath.mockReset()
     attachmentMocks.openPathInFileManager.mockReset()
   })
 
@@ -30,11 +31,11 @@ describe('agent text attachment routes', () => {
   })
 
   it('passes the attachment file itself to the system file manager open helper', async () => {
-    attachmentMocks.isTextAttachmentPath.mockReturnValue(true)
+    attachmentMocks.isSessionTextAttachmentPath.mockReturnValue(true)
     attachmentMocks.openPathInFileManager.mockResolvedValue()
     const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
     const res = response()
-    const attachmentPath = 'C:\\qf\\cache\\global\\tmp\\conversations\\s1\\pasted-content.txt'
+    const attachmentPath = 'C:\\qf\\cache\\global\\tmp\\conversations\\session-1\\pasted-content.txt'
 
     await handleAgentApi(
       request({ path: attachmentPath }),
@@ -42,13 +43,14 @@ describe('agent text attachment routes', () => {
       new URL('http://localhost/api/agents/session-1/open-text-attachment'),
     )
 
+    expect(attachmentMocks.isSessionTextAttachmentPath).toHaveBeenCalledWith('session-1', attachmentPath)
     expect(attachmentMocks.openPathInFileManager).toHaveBeenCalledWith(attachmentPath)
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toEqual({ ok: true, opened: 'file' })
   })
 
   it('rejects opening paths outside the temporary attachment root', async () => {
-    attachmentMocks.isTextAttachmentPath.mockReturnValue(false)
+    attachmentMocks.isSessionTextAttachmentPath.mockReturnValue(false)
     const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
 
     await expect(handleAgentApi(

@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n'
+import { showAlert } from '@/components/ui/confirm-dialog'
 import {
   moveQueuedMessage,
   moveQueuedMessageToHead,
@@ -255,8 +256,16 @@ export function createMessageQueuePanelController({
       if (event.isComposing || event.key === 'Process') return
       if (event.key !== 'Enter' || event.shiftKey) return
       if (!isStreaming()) return
+      const editorAttachments = (editor as { attachments?: unknown[] } | null)?.attachments
+      const hasAttachments = Array.isArray(editorAttachments) && editorAttachments.length > 0
       const value = (editor as { value?: string })?.value ?? textarea.value ?? ''
-      if (!value.trim()) return
+      if (!value.trim() && !hasAttachments) return
+      if (hasAttachments) {
+        event.preventDefault()
+        event.stopPropagation()
+        void showAlert(t('queueAttachmentsUnsupported'))
+        return
+      }
       if (isAskPending?.() && submitAskText?.(value)) {
         event.preventDefault()
         event.stopPropagation()

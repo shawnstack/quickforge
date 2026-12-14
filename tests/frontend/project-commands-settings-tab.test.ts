@@ -160,4 +160,40 @@ describe('React project commands settings', () => {
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/project/project-2/command-dir')).toBe(false)
     for (let index = 0; index < 5; index += 1) await Promise.resolve()
   })
+  it('ignores stale out-of-order command responses when switching projects back and forth', async () => {
+    const pendingByCall: Array<(res: Response) => void> = []
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/project') {
+        return json({
+          project: { id: 'project-1', name: 'Project One', commandDir: '' },
+          projects: [
+            { id: 'project-1', name: 'Project One', commandDir: '' },
+            { id: 'project-2', name: 'Project Two', commandDir: '' },
+          ],
+        })
+      }
+      if (url.startsWith('/api/project/commands?projectId=')) {
+        return new Promise<Response>((resolve) => { pendingByCall.push(resolve) })
+      }
+      return json({})
+    })
+    render()
+    harness.effects.forEach((effect) => effect())
+    await vi.waitFor(() => expect(pendingByCall.length).toBe(1))
+    pendingByCall[0](json({ commands: [{ name: 'initial', description: 'Initial A' }] }))
+    await vi.waitFor(() => expect(hasText('Initial A')).toBe(true))
+
+    const select = () => render().find((node) => node.type === 'select')!
+    select().props.onChange({ currentTarget: { value: 'project-2' } })
+    select().props.onChange({ currentTarget: { value: 'project-1' } })
+    await vi.waitFor(() => expect(pendingByCall.length).toBe(3))
+
+    pendingByCall[2](json({ commands: [{ name: 'fresh-a', description: 'Fresh A' }] }))
+    await vi.waitFor(() => expect(hasText('Fresh A')).toBe(true))
+
+    pendingByCall[1](json({ commands: [{ name: 'stale-b', description: 'Stale B' }] }))
+    for (let index = 0; index < 5; index += 1) await Promise.resolve()
+    expect(hasText('Fresh A')).toBe(true)
+    expect(hasText('Stale B')).toBe(false)
+  })
 })

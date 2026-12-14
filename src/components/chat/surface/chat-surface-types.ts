@@ -15,6 +15,7 @@ import type {
 import type { ModelRetryInfo } from './ConnectionNotices'
 import type { ContextCompactionState } from './ContextCompactionNotice'
 import type { MessageActionsConfig } from './message-actions-context'
+import type { ProcessDisplayMode } from './process-turn-model'
 
 export type WindowedChatSurfaceHandle = ChatSurfaceHandle & {
   getWindowMessages: () => AgentMessage[]
@@ -61,6 +62,7 @@ export type WindowedChatSurfaceProps = ChatSurfaceProps & {
   onSnoozeTurnSummaryHandoff?: () => void
   messageActions?: MessageActionsConfig | null
   rolledBackTurns?: ReadonlySet<string>
+  processDisplayMode?: ProcessDisplayMode
 }
 
 export type WindowSnapshot = {
@@ -88,4 +90,5 @@ export type MessageAreaProps = {
   connectionStatus?: SseConnectionStatus | null
   modelRetryInfo?: ModelRetryInfo | null
   rolledBackTurns?: ReadonlySet<string>
+  processDisplayMode?: ProcessDisplayMode
 }

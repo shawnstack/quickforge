@@ -80,7 +80,7 @@ const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
     contentRef, processScopeKey, messages, fullMessages, messageIndexOffset, atTail,
     tools, pendingToolCalls, isStreaming, streamingAssistant, onCostClick, persistDegraded,
     compactionNotice = null, assistantWaiting = false, connectionStatus = null, modelRetryInfo = null,
-    rolledBackTurns,
+    rolledBackTurns, processDisplayMode = 'standard',
   } = props
   const rendersStreamingRow = isStreaming && atTail && Boolean(streamingAssistant)
   const assistantWaitingRow = useMemo(
@@ -107,6 +107,7 @@ const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
           assistantWaitingRow={assistantWaitingRow}
           compactionNotice={compactionNotice}
           enableNativeProcessFolding
+          processDisplayMode={processDisplayMode}
           isStreaming={isStreaming && atTail}
           actionsStreaming={isStreaming}
           processScopeKey={processScopeKey}
@@ -156,6 +157,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     turnSummaryHandoff = null,
     messageActions = null,
     rolledBackTurns,
+    processDisplayMode = 'standard',
   } = props
 
   const [snapshot, setSnapshot] = useState<AgentSurfaceSnapshot | null>(() => (agent ? readAgentSnapshot(agent) : null))
@@ -436,6 +438,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
               connectionStatus={enableConnectionNotices ? connectionStatus ?? null : null}
               modelRetryInfo={enableConnectionNotices ? modelRetryInfo ?? null : null}
               rolledBackTurns={rolledBackTurns}
+              processDisplayMode={processDisplayMode}
             />
           </div>
           {enableConnectionNotices ? <UnreachableStrip status={connectionStatus} /> : null}

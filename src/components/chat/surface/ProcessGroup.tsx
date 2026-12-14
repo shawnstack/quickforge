@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- exports ProcessGroup views plus the shared expanded-state hook and body-id helper. */
 import { createElement, memo, useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { t } from '@/lib/i18n'
@@ -5,7 +6,6 @@ import { cn } from '@/lib/utils'
 import { emitReadingIntent } from '../scroll-sync'
 import {
   PROCESS_STAGE_DEFAULT_EXPANDED,
-  processGroupDefaultExpanded,
   processStageStateKey,
   shouldToggleProcessSummary,
 } from '../panel-decoration/process-folding/state'
@@ -260,6 +260,58 @@ const ProcessStageView = memo(function ProcessStageView({
   )
 })
 
+/** 生成与回合键对应的稳定 DOM id，供顶部折叠栏和底部操作栏共用 aria-controls。 */
+export function processGroupBodyId(turnKey: string) {
+  return `quickforge-${turnKey.replace(/[^a-z0-9_-]+/gi, '-')}`
+}
+
+/** 管理过程组的展开态并与会话级记忆同步；plan 为空时重置 token，切入时再读取最新记忆。 */
+export function useProcessGroupExpanded(scopeKey: string, plan: TurnProcessGroupPlan | null) {
+  const turnKey = plan?.turnKey ?? ''
+  const defaultExpanded = plan?.defaultExpanded ?? false
+  const stateToken = `${scopeKey}|${turnKey}`
+  const [expandedState, setExpandedState] = useState(() => ({
+    token: stateToken,
+    expanded: plan ? readProcessExpandedState(scopeKey, turnKey, defaultExpanded) : false,
+  }))
+  const expanded = !plan
+    ? false
+    : expandedState.token === stateToken
+      ? expandedState.expanded
+      : readProcessExpandedState(scopeKey, turnKey, defaultExpanded)
+
+  const toggle = useCallback((target: HTMLElement) => {
+    if (!plan) return
+    const next = !expanded
+    writeProcessExpandedState(scopeKey, plan.turnKey, next)
+    setExpandedState({ token: stateToken, expanded: next })
+    emitReadingIntent(target)
+  }, [expanded, plan, scopeKey, stateToken])
+
+  return { expanded, toggle }
+}
+
+function renderProcessSections(scopeKey: string, plan: TurnProcessGroupPlan) {
+  return plan.sections.map((section, sectionIdx) => {
+    if (section.needsStageWrapper) {
+      return (
+        <ProcessStageView
+          key={`stage:${section.stageIndex}`}
+          scopeKey={scopeKey}
+          turnKey={plan.turnKey}
+          section={section}
+          isGroupStreaming={plan.isStreaming}
+        />
+      )
+    }
+    return (
+      <div key={`step:${sectionIdx}`} className="quickforge-process-step">
+        {section.items.map(renderProcessTimelineItem)}
+      </div>
+    )
+  })
+}
+
 type ProcessGroupViewProps = {
   scopeKey: string
   plan: TurnProcessGroupPlan
@@ -273,23 +325,8 @@ export const ProcessGroupView = memo(function ProcessGroupView({
   scopeKey,
   plan,
 }: ProcessGroupViewProps) {
-  const stateToken = `${scopeKey}|${plan.turnKey}`
-  const defaultExpanded = processGroupDefaultExpanded(plan.isStreaming)
-  const [expandedState, setExpandedState] = useState(() => ({
-    token: stateToken,
-    expanded: readProcessExpandedState(scopeKey, plan.turnKey, defaultExpanded),
-  }))
-  const expanded = expandedState.token === stateToken
-    ? expandedState.expanded
-    : readProcessExpandedState(scopeKey, plan.turnKey, defaultExpanded)
-  const bodyId = `quickforge-${plan.turnKey.replace(/[^a-z0-9_-]+/gi, '-')}`
-
-  const toggle = useCallback((target: HTMLElement) => {
-    const next = !expanded
-    writeProcessExpandedState(scopeKey, plan.turnKey, next)
-    setExpandedState({ token: stateToken, expanded: next })
-    emitReadingIntent(target)
-  }, [expanded, scopeKey, plan.turnKey, stateToken])
+  const { expanded, toggle } = useProcessGroupExpanded(scopeKey, plan)
+  const bodyId = processGroupBodyId(plan.turnKey)
 
   const handlePointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
     if (!shouldToggleProcessSummary(plan.isStreaming, 'pointerdown', event)) return
@@ -310,6 +347,7 @@ export const ProcessGroupView = memo(function ProcessGroupView({
       data-expanded={String(expanded)}
       data-streaming={String(plan.isStreaming)}
       data-quickforge-process-key={plan.turnKey}
+      data-quickforge-process-placement="top"
       data-quickforge-process-react="true"
     >
       <button
@@ -328,24 +366,38 @@ export const ProcessGroupView = memo(function ProcessGroupView({
       </button>
       <div id={bodyId} className="quickforge-process-body">
         <div className="quickforge-process-body-inner">
-          {plan.sections.map((section, sectionIdx) => {
-            if (section.needsStageWrapper) {
-              return (
-                <ProcessStageView
-                  key={`stage:${section.stageIndex}`}
-                  scopeKey={scopeKey}
-                  turnKey={plan.turnKey}
-                  section={section}
-                  isGroupStreaming={plan.isStreaming}
-                />
-              )
-            }
-            return (
-              <div key={`step:${sectionIdx}`} className="quickforge-process-step">
-                {section.items.map(renderProcessTimelineItem)}
-              </div>
-            )
-          })}
+          {renderProcessSections(scopeKey, plan)}
+        </div>
+      </div>
+    </div>
+  )
+})
+
+type ProcessGroupInlineViewProps = {
+  scopeKey: string
+  plan: TurnProcessGroupPlan
+  expanded: boolean
+}
+
+/** 挂在底部操作栏正下方的无顶栏过程体，用于结果优先模式下按需原地展开。 */
+export const ProcessGroupInlineView = memo(function ProcessGroupInlineView({
+  scopeKey,
+  plan,
+  expanded,
+}: ProcessGroupInlineViewProps) {
+  const bodyId = processGroupBodyId(plan.turnKey)
+  return (
+    <div
+      className="quickforge-process-group quickforge-process-group-inline"
+      data-expanded={String(expanded)}
+      data-streaming={String(plan.isStreaming)}
+      data-quickforge-process-key={plan.turnKey}
+      data-quickforge-process-placement="action-bar"
+      data-quickforge-process-react="true"
+    >
+      <div id={bodyId} className="quickforge-process-body">
+        <div className="quickforge-process-body-inner">
+          {renderProcessSections(scopeKey, plan)}
         </div>
       </div>
     </div>

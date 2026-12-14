@@ -17,6 +17,7 @@ import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
 import type { AgentAccessMode, ChatScope, ProjectInfo, RestoredDraft } from '@/lib/types'
+import type { ProcessDisplayMode } from '../surface/process-turn-model'
 
 export type AgentLike = ServerAgent | SharedServerAgent | DeferredSessionAgent | SideChatAgent
 
@@ -114,6 +115,7 @@ export type ChatPanelHostViewProps = {
   onTaskLauncherDismiss?: () => void
   showTurnNavigation?: boolean
   hideTurnNavigation?: boolean
+  processDisplayMode?: ProcessDisplayMode
 }
 
 export type ChatPanelHostBaseProps = ChatPanelHostSessionProps &
@@ -199,6 +201,7 @@ export function normalizeHostProps(raw: ChatPanelHostBaseProps) {
     onTaskLauncherDismiss: raw.onTaskLauncherDismiss,
     showTurnNavigation: raw.showTurnNavigation ?? true,
     hideTurnNavigation: raw.hideTurnNavigation ?? false,
+    processDisplayMode: raw.processDisplayMode ?? 'standard',
     composerMascot: raw.composerMascot,
     onComposerSend: raw.onComposerSend,
   }

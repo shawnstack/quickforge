@@ -37,7 +37,7 @@
     lastIdleReason, lastError,
     alwaysWake,          // 到点必醒（默认 false）：跳过「有没有活」的判定、每跳都真醒，见 §4
   },
-  mascot: { body, eye, animated, showOnComposer },   // 吉祥物外观；showOnComposer 控制输入框上方那只（默认 true），见 §7.2
+  mascot: { shape, topper, catAccessory, deskbotAccessory, body, eye, animated, showOnComposer },   // 吉祥物外观：shape 四形态（mochi/deskbot/cat/classic），topper 软团子头顶饰件（ahoge/sprout/orb），catAccessory 小猫样式（classic/bell/floppy），deskbotAccessory 机宠款式（antenna/dual/retro），showOnComposer 控制输入框上方那只（默认 true），见 §7.2
   createdAt, updatedAt,
 }
 ```
@@ -132,9 +132,10 @@
 - **`botMode` 不持久化，刷新即归零**：会话内容却能经 URL `?session=` 恢复回来（点开 bot 时 `attachTaskToView` 会把它写进地址栏）。所以启动链里要做第三次对齐——`useAppBootstrap` 在恢复成功后若会话项目是 bot（`isBotProject`），把 `botMode` 拨回 true，侧栏才不会错亮「对话」。只挂在启动恢复成功的分支上，不与退出补偿冲突。bot 会话还没落过盘（从没发过消息）时恢复必然失败，落到新对话空态是数据本身不存在，不属于此列。
 - bot 模式下侧栏换成 bot 列表（`BotSidebarList`），一行一个，与会话行同一套样式。多于一个 bot 时整行可拖动排序（dnd-kit，`PointerSensor` 6px 激活与点击共存，复用 `SortableProjectItem` 包装）：拖完把新顺序交给 `App.tsx` 乐观重排并 `PUT /api/bots/reorder` 落盘，失败整表刷新回滚——顺序必须由服务端持有，`refreshBots` 会整组覆盖 `setBots`，纯前端顺序活不过下一次刷新。
 - 「新对话」按钮在 bot 模式下变成「创建 bot」。
-- **主区复用普通对话视图**：bot 就是一条会话，点开走 `requestOpenSession(sessionId)`。但「项目 + 分支」是普通对话语境的控件，这里有两处收敛：
+- **主区复用普通对话视图，但过程细节按「结果优先」展示**：bot 就是一条会话，点开走 `requestOpenSession(sessionId)`。界面收敛三处：
   - bot 模式下顶栏不显示项目胶囊与分支菜单，空态也不渲染项目胶囊（`App.tsx` 的 `headerProject` / `emptyStateProject`）。
   - bot 的专属目录虽然也注册成项目（`kind: 'bot'`，工具需要它的 path 当 workspaceRoot），但它不是「用户的当前项目」：`POST /api/project/active` 遇到 bot 项目只把项目返回给调用方、不改写 `activeProjectId`，`getActiveProject` 的命中与兜底都跳过 bot；前端 `useProject` 的 `applyActiveProject` 是写「当前项目」的唯一出口，同样拒绝 bot。否则打开一次 bot，之后每次「新对话」都会落进 bot 目录。
+  - **执行过程结果优先（`processDisplayMode: 'result-first'`）**：`AppMain.tsx` 在 `botMode || isBotProject(currentToolProject)` 时透传 `result-first` 给 `ChatPanelHost` → `ChatSurface` → `MessageList`。运行中回合过程组默认收起（仅保留顶部一行「执行中 · 耗时」，手动点开则在完成后继续保持展开）；正常完成且有非空回复正文时隐藏顶部过程条，改为在回复底部操作栏提供「查看过程 / 收起过程」入口并在操作栏正下方原地展开（`order: 3`）；出错、中止、或只有工具调用没有正文的回合仍保留顶部过程条兜底。底层消息、工具结果、审批/提问卡与产物卡片不变，不新增设置开关。
 - 切进 bot 模式时若当前会话不属于任何 bot，会先刷新一次列表、再自动打开第一个 bot（`toggleBotMode`）。没有 bot 时主区保持原样，用侧栏「创建 bot」创建。
 - **「项目被删除」的恢复逻辑必须跳过 bot 项目**：`getDeletedProjectRecoveryDecision` 的判据是「当前项目不在 `projects` 列表里」，而 bot 项目按设计永远不在（`project-store` 过滤 `kind: 'bot'`）。不跳过的话，每次点开 bot 都会被判成「项目已删除」，随即新建一条空会话顶掉 bot 的对话——表现就是「bot 的历史对话不见了」。所以判据收整个 `currentToolProject`、先看 `kind`，而不是只收 id。
 - **它的会话不能 fork、也不能回滚对话**：能力矩阵 `src/lib/chat-capabilities.ts` 的 `BOT_CHAT_CAPABILITIES` 关掉 `forkFromMessage` / `rollback` / `retry`（`compaction` 保留，它自己要压上下文），`App.tsx` 在 bot 语境把它注入 `ChatPanelHost`，消息行因此**不渲染**这些图标；服务端 `rollbackSessionMessages` 另有一道无条件闸门——会话落在 `kind: 'bot'` 的项目里就 403 `BOT_SESSION_IMMUTABLE`，绕过 UI 直接打 API 同样拒。理由：会话就是它的记忆，压缩后的摘要本身是数组里的一条消息，剪短会让 `contextCompaction.summaryMessage` 悬空，之后每轮喂给模型的都是幻象。**文件回滚（`/rollback-turn`）不碰 messages，照常可用。**
@@ -164,7 +165,7 @@
 
 - `mascot-anim.css` 与 `mascot-geometry.ts` 是**生成文件**，来自 `docs/design/bot-mascot/generate-bot-gif.py` 的 `emit_web()`（`--emit-web`）。关键帧和缓动**逐字照搬设计稿 `mascot-v3.html`**（脚本里的 `V3_WEB`）：变换原点在球心 `(256,258)`，用设计稿原样的 `ease-in-out` / `cubic-bezier`，左右眼共用一套。眼型是唯一按验收稿（`expressions-preview.html`）偏离的一处：豆豆眼 `18×32`、中心上移到 `y=262`。同文件还输出互动（`V3_INTERACT_*`）、张望（`V3_LOOK_*`）与状态小符号（`V3_SYMBOL_*`）三段。GIF 仍由 `pose_*` 采样，是旧动作，两者暂不一致。
 - 换色只改两个 CSS 变量（`--qf-mascot-body` / `--qf-mascot-eye`），不重新生成任何素材；这就是没用 GIF 当界面素材的原因。用的是默认墨黑配色（`#0B0B0C` / `#FFFFFF`）时组件不写内联颜色、只标 `data-look='default'`，由 CSS 按主题取色：深色主题下换成白身黑眼，否则黑球和背景几乎同色。代价是深色主题下特意选了墨黑也会显示成白色。
-- 动作由 `resolveMascotState()`（纯函数，`mascot-state.ts`）从现有信号推导，优先级：出错 / 等审批 → `alert`，工具执行 → `working`，流式 → `thinking`，刚完成 → `happy`（`useMascotState` 只对这一种保持 1.8s），心跳关掉 → `sleepy`，其余 `idle`。
+- 动作由 `resolveMascotState()`（纯函数，`mascot-state.ts`）从现有信号推导，优先级：出错 → `alert`，等审批/提问 → `waiting`，工具执行 → `working`，流式 → `thinking`，刚完成 → `happy`（`useMascotState` 只对这一种保持 1.8s），心跳关掉 → `sleepy`，其余 `idle`；`waiting` / `alert` 态点击大宠物走 `onActionClick` 直达待处理卡片、错误提示或设置弹窗。
 - 侧栏行没有当前会话的细粒度状态，只用 bot 自身字段拼：`heartbeat.lastError`（心跳关着时不算，见下）→ `alert`、`busy` → `working`、心跳关 → `sleepy`。原来那个 1.5px 状态圆点已被吉祥物取代。
 - 「出错」是现状不是历史：`lastError` 靠下一跳真醒成功才清，心跳关掉后这条清除路径不存在了。所以**读取方一律按 `lastError && heartbeat.enabled !== false` 判**（`enabled` 缺失的旧记录仍算出错）——侧栏 `botStatusSummary()` / 吉祥物如此，工作台 NOTAM 报警条、POWER 灯和「最近完成」也走同一口径（`WorkbenchAnalog.tsx` 的 `botHeartbeatError()`）。列表出口 `GET /api/bots` 另做了一道兜底：心跳关着的 bot 不再把 `lastError` 发出去（`presentHeartbeat()`，`routes/bots.mjs`），落盘记录和单 bot 接口原样不动，设置抽屉的「最近错误」仍读得到原文。存量记录里这类旧错误不少——开关的「切换即清错」是后来才加的，在那之前就关掉心跳的 bot 没有任何路径会清它，工作台的报警条曾因此永远不退。
 - 侧栏 24px 的尺寸（球径 14px）只够看出「在动」，眼睛动作演不出来，所以**状态靠文字讲**：行右侧那截小字由 `botStatusSummary()`（`bots-data.ts`）算，优先级 出错 > 在忙 > 睡了 > 上次醒来多久前 > 还没醒过，隔一分钟重算一次；`hover` 时让位给设置按钮。设计规范里「运行状态应保留文字」说的就是这件事。
@@ -193,4 +194,5 @@ bot 会话的标题就是 bot 的名字：`bot-session.mjs` 建会话时写 `tit
 - `tests/frontend/bot-mascot-composer-toggle.test.ts`：「在输入框上方显示」开关的接线契约（服务端默认值、前端类型、App 判据 `!== false`、弹窗里的开关与草稿默认值、三处开关共用 SwitchRow、双语文案）。
 - `tests/frontend/bot-mascot-goal-strip.test.ts`：goal 条占行时吉祥物上移让位的接线契约（占行判据与条同源、`top` 随占行切换、上移量 2.375rem 与条的 `height: 2rem` + 下边距 0.375rem 几何同步）。
 - `tests/frontend/bot-status-summary.test.ts`：侧栏状态小字的优先级（出错 > 在忙 > 睡了 > 时间）与相对时间分段，两种语言的文案键都齐。
+- `tests/frontend/bot-result-first-process.test.ts`：Bot 模式「结果优先」过程展示（运行中默认收起、正常完成隐藏顶栏并由底部操作栏原地展开/收起、流式期间手动展开完成后不丢失、出错/中止/空正文/无操作栏兜底、缓存按模式隔离与普通对话不受影响）。
 - `tests/server/routes/bots.test.mjs`：建/列/改/删、记忆读写、项目注册与反注册、心跳的 `nextRunAt` 重算、投喂端点（追加落盘 + 只在心跳开着时提前节拍）。

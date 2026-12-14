@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import type {
   AgentTool,
   AssistantMessage as AssistantMessageType,
@@ -14,7 +14,12 @@ import { GoalIterationDivider } from './GoalIterationDivider'
 import { MarkdownBlock } from './Markdown'
 import { MessageActionBar, TurnErrorLine } from './MessageActionBar'
 import { useMessageActions } from './message-actions-context'
-import { ProcessGroupView } from './ProcessGroup'
+import {
+  ProcessGroupInlineView,
+  ProcessGroupView,
+  processGroupBodyId,
+  useProcessGroupExpanded,
+} from './ProcessGroup'
 import type { AssistantRowProcessPlan } from './process-turn-model'
 import { MemoThinkingBlock } from './ThinkingBlock'
 import { ToolMessage } from './ToolMessage'
@@ -113,12 +118,35 @@ export const AssistantMessage = memo(function AssistantMessage({
   const surfaceStreaming = useAssistantStreaming()
   const actionsConfig = useMessageActions()
   const renderReactActions = Boolean(actionsConfig && !isStreaming && actionMessageIndex !== undefined)
+  const resolvedScopeKey = processScopeKey ?? 'default'
+  const canAttachProcessToActionBar = Boolean(
+    processPlan?.processGroup?.placement === 'action-bar'
+    && renderReactActions
+    && showActionBar
+    && actionsConfig,
+  )
+  const topProcessGroup = canAttachProcessToActionBar ? null : processPlan?.processGroup ?? null
+  const inlineProcessPlan = canAttachProcessToActionBar ? processPlan?.processGroup ?? null : null
+  const { expanded: inlineProcessExpanded, toggle: toggleInlineProcess } = useProcessGroupExpanded(
+    resolvedScopeKey,
+    inlineProcessPlan,
+  )
+  const actionBarProcessToggle = useMemo(() => {
+    if (!inlineProcessPlan) return undefined
+    return {
+      label: inlineProcessExpanded ? t('hideProcess') : t('viewProcess'),
+      title: inlineProcessPlan.label,
+      expanded: inlineProcessExpanded,
+      controlsId: processGroupBodyId(inlineProcessPlan.turnKey),
+      onToggle: toggleInlineProcess,
+    }
+  }, [inlineProcessExpanded, inlineProcessPlan, toggleInlineProcess])
 
   const parts = assistantContentParts(message, { hidePendingToolCalls, pendingToolCalls, toolResultsById })
   const visibleParts = processPlan?.visiblePartKeys
     ? parts.filter((part) => processPlan.visiblePartKeys!.has(part.key))
     : parts
-  const hasContentStack = Boolean(processPlan?.processGroup) || visibleParts.length > 0
+  const hasContentStack = Boolean(topProcessGroup) || visibleParts.length > 0
 
   const usage: Usage | undefined = message.usage
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -145,10 +173,10 @@ export const AssistantMessage = memo(function AssistantMessage({
         >
           {hasContentStack ? (
             <div className="flex flex-col gap-1.5 px-4">
-              {processPlan?.processGroup ? (
+              {topProcessGroup ? (
                 <ProcessGroupView
-                  scopeKey={processScopeKey ?? 'default'}
-                  plan={processPlan.processGroup}
+                  scopeKey={resolvedScopeKey}
+                  plan={topProcessGroup}
                 />
               ) : null}
               {visibleParts.map((part) => {
@@ -240,6 +268,14 @@ export const AssistantMessage = memo(function AssistantMessage({
               messageIndex={actionMessageIndex!}
               isStreaming={actionsStreaming}
               config={actionsConfig}
+              processToggle={actionBarProcessToggle}
+            />
+          ) : null}
+          {inlineProcessPlan ? (
+            <ProcessGroupInlineView
+              scopeKey={resolvedScopeKey}
+              plan={inlineProcessPlan}
+              expanded={inlineProcessExpanded}
             />
           ) : null}
           <GoalIterationDivider details={(message as { details?: unknown }).details} />

@@ -203,5 +203,6 @@ export function useChatSurfaceExtraProps(params: {
     onSnoozeTurnSummaryHandoff: snoozeTurnSummary,
     messageActions,
     rolledBackTurns,
+    processDisplayMode: hostProps.processDisplayMode,
   }
 }

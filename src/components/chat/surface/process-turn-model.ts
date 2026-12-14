@@ -2,9 +2,11 @@ import { t } from '@/lib/i18n'
 import type { MessageWithUsage } from '../chat-utils'
 import {
   FILE_EDIT_TOOL_NAMES,
+  type ProcessDisplayMode,
   type ProcessStageSummary,
   isRecord,
   numberFromUnknown,
+  processGroupDefaultExpanded,
   timestampFromUnknown,
 } from '../panel-decoration/process-folding/state'
 import {
@@ -56,10 +58,16 @@ export type ProcessStagePlan = {
   isStreaming: boolean
 }
 
+export type { ProcessDisplayMode }
+
+export type ProcessGroupPlacement = 'top' | 'action-bar'
+
 export type TurnProcessGroupPlan = {
   turnKey: string
   turnIndex: number
   isStreaming: boolean
+  defaultExpanded: boolean
+  placement: ProcessGroupPlacement
   label: string
   sections: ProcessStagePlan[]
   itemCount: number
@@ -75,6 +83,7 @@ export type AssistantRowProcessPlan = {
 export type ProcessPlanCacheEntry = {
   scopeKey: string
   turnKey: string
+  processDisplayMode: ProcessDisplayMode
   isStreaming: boolean
   messages: AssistantMessageType[]
   rowIndices: number[]
@@ -299,8 +308,17 @@ export function buildTurnProcessPlans(params: {
   toolsByName?: ReadonlyMap<string, AgentTool>
   pendingToolCalls?: ReadonlySet<string>
   toolResultsById: Map<string, ToolResultMessage>
+  processDisplayMode?: ProcessDisplayMode
 }): Map<number, AssistantRowProcessPlan> {
-  const { scopeKey, turns, tools, toolsByName, pendingToolCalls, toolResultsById } = params
+  const {
+    scopeKey,
+    turns,
+    tools,
+    toolsByName,
+    pendingToolCalls,
+    toolResultsById,
+    processDisplayMode = 'standard',
+  } = params
   const plansByRowIndex = new Map<number, AssistantRowProcessPlan>()
 
   for (let tIdx = 0; tIdx < turns.length; tIdx += 1) {
@@ -318,6 +336,7 @@ export function buildTurnProcessPlans(params: {
       && !cached.isStreaming
       && cached.scopeKey === scopeKey
       && cached.turnKey === turnKey
+      && cached.processDisplayMode === processDisplayMode
       && cached.tools === tools
       && cached.toolsByName === toolsByName
       && cached.toolSignature === toolSignature
@@ -345,6 +364,7 @@ export function buildTurnProcessPlans(params: {
       historicalTurnPlanCache.set(firstMessage, {
         scopeKey,
         turnKey,
+        processDisplayMode,
         isStreaming: false,
         messages: assistants.map((a) => a.message),
         rowIndices: assistants.map((a) => a.rowIndex),
@@ -455,25 +475,44 @@ export function buildTurnProcessPlans(params: {
       }
     })
 
+    const hasNonEmptyFinalSummary = Boolean(
+      finalSummaryPartKey && partsByAssistant[lastAssistantIdx].some(
+        (part) => part.key === finalSummaryPartKey && part.kind === 'text' && part.text.trim().length > 0,
+      ),
+    )
+    const hasTurnErrorOrAborted = assistants.some((entry) => (
+      assistantProcessSourceHasVisibleError(entry.message as unknown as MessageWithUsage & { stopReason?: string; errorMessage?: string })
+      || entry.message.stopReason === 'error'
+      || entry.message.stopReason === 'aborted'
+    ))
+    const placement: ProcessGroupPlacement = processDisplayMode === 'result-first'
+      && !isTurnStreaming
+      && hasNonEmptyFinalSummary
+      && !hasTurnErrorOrAborted
+      ? 'action-bar'
+      : 'top'
     const groupPlan: TurnProcessGroupPlan = {
       turnKey,
       turnIndex,
       isStreaming: isTurnStreaming,
+      defaultExpanded: processGroupDefaultExpanded(isTurnStreaming, processDisplayMode),
+      placement,
       label: computeProcessGroupLabel(scopeKey, turnKey, assistants, timelineItems, isTurnStreaming),
       sections,
       itemCount: timelineItems.length,
     }
+    const groupOwnerIdx = placement === 'action-bar' ? lastAssistantIdx : 0
 
     for (let aIdx = 0; aIdx < assistants.length; aIdx += 1) {
       const entry = assistants[aIdx]
-      const isAnchor = aIdx === 0
+      const ownsProcessGroup = aIdx === groupOwnerIdx
       const isLast = aIdx === lastAssistantIdx
       const visibleKeys = isLast && finalSummaryPartKey ? new Set<string>([finalSummaryPartKey]) : new Set<string>()
       const hasErrorOrAborted = assistantProcessSourceHasVisibleError(entry.message as unknown as MessageWithUsage & { stopReason?: string; errorMessage?: string })
         || entry.message.stopReason === 'aborted'
-      const isProcessSourceEmpty = !isAnchor && visibleKeys.size === 0 && !hasErrorOrAborted
+      const isProcessSourceEmpty = !ownsProcessGroup && visibleKeys.size === 0 && !hasErrorOrAborted
       const plan: AssistantRowProcessPlan = {
-        processGroup: isAnchor ? groupPlan : null,
+        processGroup: ownsProcessGroup ? groupPlan : null,
         visiblePartKeys: visibleKeys,
         finalSummaryPartKey: isLast ? finalSummaryPartKey : null,
         isProcessSourceEmpty,

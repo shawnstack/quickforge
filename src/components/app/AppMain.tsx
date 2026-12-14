@@ -14,6 +14,7 @@ import type { useAppGitState } from '@/hooks/useAppGit'
 import type { useAppLoadingState } from '@/hooks/useAppLoadingTransitions'
 import type { useBotWorkspace } from '@/hooks/useBotWorkspace'
 import type { useNewChatEmptyState } from '@/hooks/useNewChatEmptyState'
+import { isBotProject } from '@/lib/bot-project'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
 import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
@@ -375,6 +376,7 @@ export function AppMain(props: AppMainProps) {
                       && agentManager.agent instanceof DeferredSessionAgent && !agentManager.currentSessionId && showNewChatEmptyState}
                     onTaskLauncherDismiss={invalidateTaskLauncher}
                     hideTurnNavigation={botMode || conversationView === 'trace'}
+                    processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'result-first' : 'standard'}
                   />
                     )}
                   />

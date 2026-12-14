@@ -23,7 +23,7 @@ import { isErrorMessage } from '../panel-decoration/turn-error-row'
 import { turnErrorKeyOf } from '../panel-decoration/turn-error-state'
 import { useMessageActions } from './message-actions-context'
 import { buildTurnArtifactPlans } from './artifact-turn-model'
-import { buildTurnProcessPlans, type TurnAssistantInput } from './process-turn-model'
+import { buildTurnProcessPlans, type ProcessDisplayMode, type TurnAssistantInput } from './process-turn-model'
 import { t } from '@/lib/i18n'
 import type { ServerAgentCompactionNotice } from '@/lib/server-agent'
 
@@ -39,6 +39,7 @@ type MessageListProps = {
   assistantWaitingRow?: number
   compactionNotice?: ServerAgentCompactionNotice | null
   enableNativeProcessFolding?: boolean
+  processDisplayMode?: ProcessDisplayMode
   isStreaming?: boolean
   actionsStreaming?: boolean
   processScopeKey?: string
@@ -70,6 +71,7 @@ export function MessageList({
   assistantWaitingRow,
   compactionNotice = null,
   enableNativeProcessFolding = false,
+  processDisplayMode = 'standard',
   isStreaming = false,
   actionsStreaming,
   processScopeKey,
@@ -166,9 +168,11 @@ export function MessageList({
       toolsByName,
       pendingToolCalls,
       toolResultsById,
+      processDisplayMode,
     })
   }, [
     enableNativeProcessFolding,
+    processDisplayMode,
     items,
     renderKeys,
     streamingAssistant,

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { translateErrorMessage } from '@/lib/error-messages'
 import { assistantText, draftTextFromUserMessage } from '@/lib/message-utils'
@@ -24,6 +25,14 @@ import type { MessageActionsConfig } from './message-actions-context'
 
 const ACTION_BUTTON_CLASS = 'pointer-events-auto inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40'
 
+export type MessageActionProcessToggle = {
+  label: string
+  title: string
+  expanded: boolean
+  controlsId: string
+  onToggle: (target: HTMLElement) => void
+}
+
 type MessageActionBarProps = {
   role: 'user' | 'assistant'
   message: MessageWithUsage
@@ -31,6 +40,7 @@ type MessageActionBarProps = {
   isStreaming: boolean
   isLastUserRow?: boolean
   config: MessageActionsConfig
+  processToggle?: MessageActionProcessToggle
 }
 
 /**
@@ -44,6 +54,7 @@ export const MessageActionBar = memo(function MessageActionBar({
   isStreaming,
   isLastUserRow = false,
   config,
+  processToggle,
 }: MessageActionBarProps) {
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<number | null>(null)
@@ -114,21 +125,32 @@ export const MessageActionBar = memo(function MessageActionBar({
     })
   }, [config, copyText, messageIndex])
 
-  if (isAssistant && !copyText) return null
+  const handleToggleProcess = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    processToggle?.onToggle(event.currentTarget)
+  }, [processToggle])
+
+  if (isAssistant && !copyText && !processToggle) return null
 
   const disabled = config.historyActionsDisabled || isStreaming
   const showFork = isAssistant && !config.readOnly && (!config.disableFork || config.historyActionsDisabled)
   const showRollback = !isAssistant && !config.readOnly && (config.allowRollback || config.historyActionsDisabled)
   const showRetry = !isAssistant && !config.readOnly && (config.allowRetry || config.historyActionsDisabled) && isLastUserRow
+  const keepVisible = Boolean(processToggle?.expanded)
   const timestamp = messageTimestamp(message)
   const formattedTime = timestamp > 0 ? formatMessageTime(timestamp) : ''
   const copyTitle = copied ? t('copied') : t('copy')
 
   return (
     <div
-      className={`quickforge-message-actions pointer-events-none mt-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${isAssistant ? 'px-4 justify-start' : 'mx-4 justify-end'}`}
+      className={`quickforge-message-actions mt-1 flex items-center gap-1 transition-opacity ${
+        keepVisible
+          ? 'pointer-events-auto opacity-100'
+          : 'pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+      } ${isAssistant ? 'px-4 justify-start' : 'mx-4 justify-end'}`}
       data-quickforge-layout="message-bottom"
       data-qf-react-actions="true"
+      data-process-expanded={keepVisible ? 'true' : undefined}
     >
       {!isAssistant && formattedTime ? (
         <span className="quickforge-message-time">{formattedTime}</span>
@@ -156,6 +178,25 @@ export const MessageActionBar = memo(function MessageActionBar({
           onClick={handleFork}
           dangerouslySetInnerHTML={{ __html: forkIcon }}
         />
+      ) : null}
+      {isAssistant && processToggle ? (
+        <button
+          type="button"
+          data-quickforge-action="toggle-process"
+          title={processToggle.title}
+          aria-controls={processToggle.controlsId}
+          aria-expanded={processToggle.expanded}
+          className="quickforge-message-process-toggle pointer-events-auto inline-flex h-7 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          onClick={handleToggleProcess}
+        >
+          <span>{processToggle.label}</span>
+          <span
+            className={`quickforge-message-process-chevron${processToggle.expanded ? ' quickforge-message-process-chevron-expanded' : ''}`}
+            aria-hidden="true"
+          >
+            <ChevronRight className="size-3.5" />
+          </span>
+        </button>
       ) : null}
       {showRollback ? (
         <span className="quickforge-rollback-action">

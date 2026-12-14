@@ -173,8 +173,14 @@ export function syncProcessGroupExpandedState(
   }
 }
 
-/** 顶层过程组默认展开值：只有正在流式的回合默认展开（旧语义），历史回合默认收起；用户手动展开/收起后由 saved state 优先（resolveProcessExpandedState）。 */
-export function processGroupDefaultExpanded(isAgentStreaming: boolean) {
+export type ProcessDisplayMode = 'standard' | 'result-first'
+
+/** 顶层过程组默认展开值：标准模式下只有正在流式的回合默认展开，结果优先模式始终默认收起；用户手动展开/收起后由 saved state 优先（resolveProcessExpandedState）。 */
+export function processGroupDefaultExpanded(
+  isAgentStreaming: boolean,
+  displayMode: ProcessDisplayMode = 'standard',
+) {
+  if (displayMode === 'result-first') return false
   return isAgentStreaming
 }
 

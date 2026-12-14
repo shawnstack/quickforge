@@ -2,6 +2,36 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.5.4] - 2026-12-14
+
+### Added
+
+- **Memory recall metadata, two-stage dreaming review, and server-side experience pagination.** Working memory and experience notes now record recall counts and recent recall timestamps, dreaming runs add a two-stage curation and verification pass, and the experience library supports server-side paging and sorting with proper tool-policy gating.
+
+### Changed
+
+- **Completed React-native chat architecture and streaming performance optimizations.** Process folding (including `SubagentTrace`), message action bars, turn error lines, turn artifact cards, goal iteration dividers, and per-tool live result subscriptions (`useSyncExternalStore`) now render natively in React, removing imperative DOM process folding and redundant top-level rerenders. Streaming updates also gain batching, lazy tool card rendering, decoration fast paths, and chunked rendering for long Markdown outputs.
+
+- **Refreshed README overview and package metadata.** Updated `README.md` feature documentation and `package.json` metadata.
+
+### Fixed
+
+- **Hardened Electron desktop security, embedded AI browser, cross-platform UI, and Windows file manager integration.** Added main-window navigation guards, `openExternal` protocol allowlisting, IPC origin checks, clean resource teardown on exit, serialized embedded browser calls with CDP timeout recovery and DNS-backed private-network checks, cross-platform titlebar/tray/IPv6 fixes, NSIS installer patching, and reliable Windows Explorer file selection/foreground activation plus memory file open-path boundary checks.
+
+- **Hardened attachments, slash commands, and composer workflows.** Added CSP sandbox/attachment isolation on `?raw=1` attachment responses, `/prompt` attachment sanitization, project/session path boundary validation on `/api/project/open-path` and text attachments, image Base64 deduplication with a 32 MB total upload guard, race-safe large-paste/drag handling, attachment preservation on edit-and-resend, thumbnail ref-counting and offscreen DOCX cleanup, accurate disk-attachment token and compaction sizing, unified built-in command lists, race-safe project command settings saves, and queue/steer safeguards.
+
+- **Hardened `run_command` execution, error propagation, and process-tree cleanup.** Propagated `isError` and non-zero exit codes consistently across tool wiring and UI renderers, prevented active background tasks from being evicted at the history cap, blocked background execution in subagents and direct tool routes (with HTTP disconnect abort wiring), hardened command log naming and stream closing, unified process-tree termination without listener leaks, and added chunk-safe UTF-8/GB18030 decoding with incremental `\r` preview buffering.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.5.4` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.5.4.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.5.4.tgz
+  ```
+
 ## [2.5.3] - 2026-12-11
 
 ### Fixed

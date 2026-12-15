@@ -35,7 +35,7 @@ type ContextUsageOptions = {
   getGitBranch?: () => string | undefined
   onGitBranchClick?: () => void
   renderInline?: boolean
-  renderModelRing?: boolean
+  renderModelRing?: boolean | (() => boolean)
   onDisplayChange?: (info: ContextUsageDisplayInfo) => void
   getCompactionState?: () => ContextUsageCompactionState
   onCompact?: () => void
@@ -194,6 +194,7 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
   const tipController = createContextUsageTipController(contextUsageBreakdownRows)
   let previousDisplayInfo: ContextUsageDisplayInfo | undefined
   const compaction = () => getCompactionState?.() ?? { compacting: false, disabled: false }
+  const shouldRenderModelRing = () => (typeof renderModelRing === 'function' ? renderModelRing() : renderModelRing)
 
   let lastKnownServerUsage: ServerContextUsageInfo | null = null
 
@@ -206,6 +207,7 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
   const update = () => {
     const contextWindow = getContextWindow()
     const serverUsage = getServerContextUsage?.()
+    const modelRingEnabled = shouldRenderModelRing()
     const existing = panel.querySelector<HTMLElement>('.quickforge-context-usage')
     const existingSlot = panel.querySelector<HTMLElement>('.quickforge-context-usage-slot')
     const existingLabel = panel.querySelector<HTMLElement>('.quickforge-context-usage-label')
@@ -217,7 +219,7 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
     const statsRight = renderInline
       ? panel.querySelector('.qf-message-editor')?.parentElement?.querySelector<HTMLElement>('.ml-auto.items-center')
       : null
-    const modelButton = renderModelRing
+    const modelButton = modelRingEnabled
       ? panel.querySelector<HTMLElement>('.quickforge-model-trigger')
       : null
     const modelControls = modelButton?.parentElement ?? null
@@ -227,7 +229,10 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
     if (!renderInline) {
       existingGitBranch?.remove()
       existingLabel?.remove()
-      if (!renderModelRing) removeContextUsageVisual()
+      if (!modelRingEnabled) {
+        tipController.close()
+        removeContextUsageVisual()
+      }
     } else if (gitBranch && statsRight) {
       const gitBranchLabel = `${gitBranchIcon}<span style="max-width: 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(gitBranch)}</span>`
       const gitBranchTitle = t('gitBranchLabel', { branch: gitBranch })
@@ -303,25 +308,31 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
     }
     notifyDisplayChange(displayInfo)
 
-    if (!renderInline && !renderModelRing) {
+    if (!renderInline && !modelRingEnabled) {
+      tipController.close()
       removeContextUsageVisual()
       existingLabel?.remove()
       return displayInfo
     }
 
-    if (renderModelRing && (!modelButton || !modelControls)) {
+    if (modelRingEnabled && (!modelButton || !modelControls)) {
+      tipController.close()
       removeContextUsageVisual()
       existingLabel?.remove()
       return displayInfo
     }
 
-    if (!renderModelRing && !statsRight) {
+    if (!modelRingEnabled && !statsRight) {
+      tipController.close()
       removeContextUsageVisual()
       existingLabel?.remove()
       return displayInfo
     }
 
-    if (!renderModelRing) existingSlot?.remove()
+    if (!modelRingEnabled) {
+      tipController.close()
+      existingSlot?.remove()
+    }
 
     const ringPercent = Math.min(100, Math.max(0, usage.percent))
     const ring = `conic-gradient(${usage.color} ${ringPercent * 3.6}deg, color-mix(in oklab, var(--muted-foreground) 20%, transparent) 0deg)`
@@ -342,7 +353,7 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
     ].join(';')
     icon.replaceChildren()
 
-    if (renderModelRing && modelButton && modelControls) {
+    if (modelRingEnabled && modelButton && modelControls) {
       existingLabel?.remove()
       const slot = existingSlot ?? document.createElement('span')
       slot.className = 'quickforge-context-usage-slot'
@@ -373,7 +384,7 @@ export function createContextUsageIndicator({ panel, getContextWindow, getServer
     label.textContent = `${usage.percent}%`
     label.title = title
     label.setAttribute('aria-label', title)
-    if (!existing) {
+    if (!existing || icon.parentElement !== statsRight) {
       statsRight.prepend(label)
       statsRight.prepend(icon)
     } else if (icon.nextElementSibling !== label) {

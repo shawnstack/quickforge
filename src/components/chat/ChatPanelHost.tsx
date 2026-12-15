@@ -17,7 +17,7 @@ import { scheduleAfterPaint } from '@/lib/schedule-after-paint'
 import { markSessionOpen } from '@/lib/session-open-timing'
 import { subscribeSessionViewActivity, isSessionViewActive } from '@/lib/session-view-activity'
 import { createMessageRowSnapshot } from './panel-decoration/message-rows'
-import { getCachedToolDisplaySettings } from '@/lib/tool-display-settings'
+import { getCachedToolDisplaySettings, subscribeToolDisplaySettings } from '@/lib/tool-display-settings'
 import { useTaskToastsStore } from '@/stores/task-toasts-store'
 import { extractToolExecutionArtifacts } from '@/lib/tool-artifacts'
 import type { ToolExecutionEvent } from '@/lib/tool-execution-events'
@@ -260,12 +260,18 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
 
     const contextUsage = createContextUsageIndicator({
       ...runtime.buildContextUsageBase(),
-      renderModelRing: !sideChatMode && getCachedToolDisplaySettings().showContextUsage,
+      renderModelRing: !sideChatMode ? () => getCachedToolDisplaySettings().showContextUsage : false,
       getCompactionState: compactionAvailable ? () => ({
         compacting: manualCompaction.isCompacting(),
         disabled: agent.state.isStreaming || leaseObservedNow() || !agentCanWrite(),
       }) : undefined,
       onCompact: compactionAvailable ? manualCompaction.trigger : undefined,
+    })
+
+    const unsubscribeToolDisplaySettings = subscribeToolDisplaySettings(() => {
+      if (disposed) return
+      if (propsRef.current.capabilities.contextUsage) contextUsage.update()
+      else contextUsage.cleanup()
     })
 
     const syncProcessStreamingState = () => {
@@ -409,6 +415,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
       cancelInitialRenderReady?.()
       cancelHydration?.()
       unsubscribeActivity()
+      unsubscribeToolDisplaySettings()
       runtime.cleanupControllersBeforeScrollBottom(contextUsage.cleanup)
       scrollBottomButton.cleanup()
       runtime.cleanupAfterScrollBottom()

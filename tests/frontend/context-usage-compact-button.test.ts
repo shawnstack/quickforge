@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appCss } from '../helpers/app-css'
 import { createContextUsageIndicator } from '../../src/components/chat/context-usage'
+import {
+  applyToolDisplaySettingsValue,
+  getCachedToolDisplaySettings,
+  saveToolDisplaySettings,
+  subscribeToolDisplaySettings,
+} from '../../src/lib/tool-display-settings'
+import type { AppStorage } from '../../src/storage'
 
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${JSON.stringify(params)}` : key),
@@ -71,6 +78,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  applyToolDisplaySettingsValue({ showContextUsage: false })
   document.body.replaceChildren()
   vi.useRealTimers()
 })
@@ -284,6 +292,79 @@ describe('context usage tip compaction button', () => {
     it('forwards agent events to the controller and cleans it up on unmount', () => {
       expect(hostSource).toContain('manualCompaction.handleEvent(event as ManualCompactionEvent)')
       expect(hostSource).toMatch(/return \(\) => \{\n\s*disposed = true[\s\S]*?\n\s*manualCompaction\.cleanup\(\)/)
+    })
+
+    it('reacts immediately to showContextUsage setting changes and unsubscribes on unmount', () => {
+      expect(hostSource).toMatch(/import \{[^}]*subscribeToolDisplaySettings[^}]*\} from '@\/lib\/tool-display-settings'/)
+      expect(hostSource).toMatch(/renderModelRing:\s*!sideChatMode\s*\?\s*\(\)\s*=>\s*getCachedToolDisplaySettings\(\)\.showContextUsage\s*:\s*false/)
+      expect(hostSource).toContain('const unsubscribeToolDisplaySettings = subscribeToolDisplaySettings(() => {')
+      expect(hostSource).toMatch(/const unsubscribeToolDisplaySettings = subscribeToolDisplaySettings\(\(\) => \{\n\s*if \(disposed\) return\n\s*if \(propsRef\.current\.capabilities\.contextUsage\) contextUsage\.update\(\)\n\s*else contextUsage\.cleanup\(\)\n\s*\}\)/)
+      expect(hostSource).toMatch(/return \(\) => \{\n\s*disposed = true[\s\S]*?\n\s*unsubscribeToolDisplaySettings\(\)/)
+    })
+  })
+
+  describe('live showContextUsage setting reactivity', () => {
+    it('shows and removes the model ring immediately on setting updates and stops after unmount', async () => {
+      applyToolDisplaySettingsValue({ showContextUsage: false })
+      const panel = document.createElement('div')
+      const controls = document.createElement('div')
+      const modelButton = document.createElement('button')
+      modelButton.className = 'quickforge-model-trigger'
+      controls.append(modelButton)
+      panel.append(controls)
+      document.body.append(panel)
+
+      const indicator = createContextUsageIndicator({
+        panel,
+        getContextWindow: () => 100_000,
+        getServerContextUsage: serverUsage,
+        renderInline: false,
+        renderModelRing: () => getCachedToolDisplaySettings().showContextUsage,
+      })
+
+      let disposed = false
+      const updateSpy = vi.fn(() => indicator.update())
+      const unsubscribe = subscribeToolDisplaySettings(() => {
+        if (disposed) return
+        updateSpy()
+      })
+
+      indicator.update()
+      expect(panel.querySelector('.quickforge-context-usage-slot')).toBeNull()
+      expect(panel.querySelector('.quickforge-context-usage')).toBeNull()
+
+      applyToolDisplaySettingsValue({ showContextUsage: true })
+      const ring = panel.querySelector<HTMLElement>('.quickforge-context-usage')
+      expect(panel.querySelector('.quickforge-context-usage-slot')).not.toBeNull()
+      expect(ring).not.toBeNull()
+      openTip(ring!)
+      expect(document.getElementById('quickforge-context-usage-tip')).not.toBeNull()
+
+      const storage = {
+        settings: {
+          get: vi.fn(),
+          set: vi.fn(async () => {}),
+        },
+      } as unknown as AppStorage
+      await saveToolDisplaySettings(storage, { showContextUsage: false })
+      expect(panel.querySelector('.quickforge-context-usage-slot')).toBeNull()
+      expect(panel.querySelector('.quickforge-context-usage')).toBeNull()
+      expect(document.getElementById('quickforge-context-usage-tip')).toBeNull()
+
+      applyToolDisplaySettingsValue({ showContextUsage: true })
+      const reappearedRing = panel.querySelector<HTMLElement>('.quickforge-context-usage')
+      expect(reappearedRing).not.toBeNull()
+      openTip(reappearedRing!)
+      expect(document.getElementById('quickforge-context-usage-tip')).not.toBeNull()
+
+      const callsBeforeUnmount = updateSpy.mock.calls.length
+      disposed = true
+      unsubscribe()
+      indicator.cleanup()
+
+      applyToolDisplaySettingsValue({ showContextUsage: false })
+      applyToolDisplaySettingsValue({ showContextUsage: true })
+      expect(updateSpy).toHaveBeenCalledTimes(callsBeforeUnmount)
     })
   })
 })

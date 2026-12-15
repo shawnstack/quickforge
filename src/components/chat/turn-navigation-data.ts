@@ -1,5 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
-import { isBackgroundCommandMessage } from './conversation-message-visibility'
+import { isNonConversationUserMessage } from './conversation-message-visibility'
 
 export const TURN_NAVIGATION_MIN_TURNS = 5
 
@@ -44,13 +44,17 @@ function answerText(message: AgentMessage) {
   return message.role === 'assistant' ? textFromBlocks(message.content) : ''
 }
 
+/**
+ * 投影真实用户轮次列表：跳过后台命令通知与 Goal 内部续跑等非对话 user 消息，
+ * 避免它们占据轮次导航刻度，但仍以任意 user 消息作为终答扫描边界。
+ */
 export function buildConversationTurns(messages: AgentMessage[], isStreaming: boolean): ConversationTurn[] {
   const turns: ConversationTurn[] = []
 
   for (let messageIndex = 0; messageIndex < messages.length; messageIndex++) {
     const message = messages[messageIndex]
     if (!isTurnUserMessage(message)) continue
-    if (isBackgroundCommandMessage(message)) continue
+    if (isNonConversationUserMessage(message)) continue
 
     let finalAnswerText = ''
     for (let index = messageIndex + 1; index < messages.length; index++) {

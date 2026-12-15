@@ -16,6 +16,10 @@ function assistant(text: string) {
   return { role: 'assistant', content: [{ type: 'text', text }], timestamp: 0 }
 }
 
+function goalPrompt(kind: 'planning' | 'execution', content: string) {
+  return { role: 'user', content, timestamp: 0, metadata: { quickforgeGoalRun: kind } }
+}
+
 describe('conversation turn navigation', () => {
   it('hides the rail and its tooltip while another session is loading', () => {
     const css = appCss
@@ -111,6 +115,40 @@ describe('conversation turn navigation', () => {
 
     expect(buildConversationTurns(messages as never[], false)).toHaveLength(4)
     expect(shouldShowTurnNavigation(buildConversationTurns(messages as never[], false).length)).toBe(false)
+  })
+
+  it('skips goal internal planning and execution prompts and keeps the real turn boundary', () => {
+    const turns = buildConversationTurns([
+      user('start goal task'), assistant('goal created'),
+      goalPrompt('planning', 'plan the goal steps'), assistant('goal plan ready'),
+      goalPrompt('execution', 'continue goal execution round 1'), assistant('round 1 finished'),
+      user('follow-up question'), assistant('follow-up answer'),
+    ] as never[], false)
+    expect(turns).toEqual([
+      { messageIndex: 0, userText: 'start goal task', finalAnswerText: 'goal created', isGenerating: false },
+      { messageIndex: 6, userText: 'follow-up question', finalAnswerText: 'follow-up answer', isGenerating: false },
+    ])
+  })
+
+  it('does not leak goal continuation replies into an unanswered real turn', () => {
+    const turns = buildConversationTurns([
+      user('kick off goal'),
+      goalPrompt('planning', 'planning round'), assistant('internal planning output'),
+      goalPrompt('execution', 'execution round'), assistant('internal execution output'),
+    ] as never[], false)
+    expect(turns).toEqual([{ messageIndex: 0, userText: 'kick off goal', finalAnswerText: '', isGenerating: false }])
+  })
+
+  it('excludes goal internal prompts from the rail visibility threshold', () => {
+    const messages = [
+      user('q1'), assistant('a1'),
+      goalPrompt('planning', 'planning round'), assistant('plan'),
+      goalPrompt('execution', 'execution round'), assistant('step 1'),
+      user('q2'), assistant('a2'), user('q3'), assistant('a3'), user('q4'), assistant('a4'),
+    ]
+    const turns = buildConversationTurns(messages as never[], false)
+    expect(turns.map((turn) => turn.messageIndex)).toEqual([0, 6, 8, 10])
+    expect(shouldShowTurnNavigation(turns.length)).toBe(false)
   })
 
   it('reuses the turn model while the message array and streaming flag are unchanged', () => {

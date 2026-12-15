@@ -11,7 +11,7 @@ QuickForge 将对话协作、本地代码工程、代码审查与 Git、多轮�
 
 [下载桌面版](https://github.com/shawnstack/quickforge/releases/latest) · [快速开始](#快速开始) · [核心能力](#核心能力) · [多端与运行方式](#多端与运行方式) · [更新记录](./CHANGELOG.md)
 
-[![npm version](https://img.shields.io/npm/v/%40shawnstack%2Fquickforge?color=2563eb&label=npm)](https://www.npmjs.com/package/@shawnstack/quickforge) · 当前版本 **2.5.5**
+[![npm version](https://img.shields.io/npm/v/%40shawnstack%2Fquickforge?color=2563eb&label=npm)](https://www.npmjs.com/package/@shawnstack/quickforge) · 当前版本 **2.6.0**
 [![npm downloads](https://img.shields.io/npm/dm/%40shawnstack%2Fquickforge?color=0f766e&label=downloads)](https://www.npmjs.com/package/@shawnstack/quickforge)
 [![GitHub release](https://img.shields.io/github/v/release/shawnstack/quickforge?color=7c3aed&label=release)](https://github.com/shawnstack/quickforge/releases/latest)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)

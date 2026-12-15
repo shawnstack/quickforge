@@ -2,6 +2,34 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.6.0] - 2026-12-15
+
+### Added
+
+- **Pluggable built-in `inline-cards` plugin and interactive chat cards.** Added the built-in `plugins/inline-cards` plugin (replacing the legacy `hello-ui` example) with `<card>` parsing, SQLite-backed state persistence and submission receipts, live SSE updates, context-compaction awareness, system prompt integration, and enable/disable controls in the Plugins page.
+
+- **Upgraded `simple-intelligent-ui` to `^0.2.1` with v0.2 components and streaming preview.** Adopted v0.2 card capabilities including `tabs`, `carousel`, `collage`, `flashcards`, `slider`, `rating`, `checklist`, paged cards, local `{formula}` / `<calc>` / `<when>` expressions and computed trend curves, live streaming preview rendering, and refreshed `inline-cards` skill documentation.
+
+### Changed
+
+- **Redesigned chat turn error presentation with categorized diagnostics.** Classified timeout, interrupted-stream, rate-limit, context-limit, auth, quota, server, network, and abort errors with structured titles, concise summaries, actionable hints, human-readable durations, unified React `TurnErrorLine` rendering, and raw-error expand/copy/retry actions.
+
+- **Cleaned up obsolete scripts and legacy test/design artifacts.** Removed `deploy.bat`, retired benchmark scripts (`scripts/session-index-query-benchmark.mjs`, `scripts/sqlite-synchronous-benchmark.mjs`), `tests/frontend/__probe-trace.test.ts`, and unused error-display screenshots, and synced related wiki and architecture docs.
+
+### Fixed
+
+- **Prevented screensaver exit clicks/keys from leaking into chat and refined standby wake-up.** Consumed pointer and keyboard events when exiting classic screensaver or preview mode so inputs do not trigger underlying chat controls, and added `wakeWorkbenchScreensaver` for direct standby interaction.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.6.0` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.6.0.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.6.0.tgz
+  ```
+
 ## [2.5.5] - 2026-12-14
 
 ### Added

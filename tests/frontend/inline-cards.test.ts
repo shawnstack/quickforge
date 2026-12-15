@@ -1,4 +1,6 @@
-import { createElement } from 'react'
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CardState } from 'simple-intelligent-ui'
@@ -12,12 +14,19 @@ import {
 import {
   findMatchingInlineCardRecord,
   inlineCardDispatchKey,
+  isPendingSessionId,
   useInlineCardsStore,
 } from '../../src/stores/inline-cards-store'
 import { inlineCardSubmissionFromDetails } from '../../src/lib/inline-card-submission'
 import { UserMessage } from '../../src/components/chat/surface/UserMessage'
 import { PluginListItem } from '../../src/components/plugins/PluginsPage'
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
+import { useInlineCardsSurfaceState } from '../../src/components/chat/inline-cards/use-inline-cards-surface'
+import InlineCardContent, {
+  openExternalCardUrl,
+  resolveSafeExternalCardUrl,
+} from '../../src/components/chat/inline-cards/InlineCardContent'
+import { InlineCardsSurfaceContext, type InlineCardsSurfaceConfig } from '../../src/components/chat/surface/surface-context'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -385,3 +394,166 @@ describe('plugin features hot-plug client and PluginsPage localization', () => {
     expect(enHtml).toContain('persisted state')
   })
 })
+
+describe('inline cards draft pending-* skipping, external URL allowlist, and language reactivity', () => {
+  const originalFetch = globalThis.fetch
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    useInlineCardsStore.getState().reset()
+    resetPluginFeaturesForTest()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    globalThis.fetch = originalFetch
+    vi.restoreAllMocks()
+  })
+
+  it('skips HTTP fetches for pending-* draft sessions across store, surface hook, and InlineCardContent while still dropping late responses from earlier sessions', async () => {
+    const slowRealSession = deferred<Response>()
+    const fetchSpy = vi.fn((url: string | URL | Request) => {
+      const target = String(url)
+      if (target.includes('/sess-real/')) return slowRealSession.promise
+      return Promise.resolve(new Response(JSON.stringify({ enabled: true, cards: [] }), { status: 200 }))
+    })
+    globalThis.fetch = fetchSpy as unknown as typeof fetch
+
+    expect(isPendingSessionId('pending-draft-1')).toBe(true)
+    expect(isPendingSessionId('sess-real')).toBe(false)
+    expect(isPendingSessionId(null)).toBe(false)
+
+    const store = useInlineCardsStore.getState()
+    store.setActiveSession('sess-real')
+    const realLoad = store.loadSessionCards('sess-real')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    await store.loadSessionCards('pending-draft-store')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    applyPluginFeaturesSnapshot(['inline-cards'], 1)
+    function SurfaceProbe({ sessionId }: { sessionId: string }) {
+      useInlineCardsSurfaceState({
+        agent: { getBaseUrl: () => '' },
+        sessionId,
+        readOnly: false,
+      })
+      return null
+    }
+
+    act(() => {
+      root.render(createElement(SurfaceProbe, { sessionId: 'pending-draft-surface' }))
+    })
+    expect(useInlineCardsStore.getState().activeSessionId).toBe('pending-draft-surface')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    slowRealSession.resolve(new Response(JSON.stringify({
+      enabled: true,
+      cards: [cardFixture({ id: 'card_late', values: { owner: 'Stale' } })],
+    }), { status: 200 }))
+    await realLoad
+    expect(useInlineCardsStore.getState().cardsBySession['sess-real']).toBeUndefined()
+
+    const draftSurface: InlineCardsSurfaceConfig = {
+      sessionId: 'pending-draft-content',
+      baseUrl: '',
+      readOnly: false,
+    }
+    act(() => {
+      root.render(
+        createElement(
+          InlineCardsSurfaceContext.Provider,
+          { value: draftSurface },
+          createElement(InlineCardContent, {
+            content: '<card title="Draft Form"><input name="owner" label="Owner" /><button primary submit>Go</button></card>',
+            finalized: true,
+            itemId: 'msg:0:1',
+          }),
+        ),
+      )
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows only http(s) URLs in openExternalCardUrl and silently ignores unsafe or invalid schemes', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+
+    expect(resolveSafeExternalCardUrl('https://example.com/docs?q=1#top')).toBe('https://example.com/docs?q=1#top')
+    expect(resolveSafeExternalCardUrl('javascript:alert(1)')).toBeNull()
+
+    openExternalCardUrl('https://example.com/docs?q=1#top')
+    openExternalCardUrl('http://localhost:5176/guide')
+    openExternalCardUrl('HTTPS://EXAMPLE.COM/UPPER')
+    expect(openSpy).toHaveBeenCalledTimes(3)
+    expect(openSpy).toHaveBeenNthCalledWith(1, 'https://example.com/docs?q=1#top', '_blank', 'noopener,noreferrer')
+    expect(openSpy).toHaveBeenNthCalledWith(2, 'http://localhost:5176/guide', '_blank', 'noopener,noreferrer')
+    expect(openSpy).toHaveBeenNthCalledWith(3, 'https://example.com/UPPER', '_blank', 'noopener,noreferrer')
+
+    openSpy.mockClear()
+    for (const unsafeUrl of [
+      'javascript:alert(1)',
+      '  javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'file:///etc/passwd',
+      'vbscript:msgbox(1)',
+      '/relative/path',
+      '',
+      '   ',
+    ]) {
+      expect(() => openExternalCardUrl(unsafeUrl)).not.toThrow()
+    }
+    expect(openSpy).not.toHaveBeenCalled()
+  })
+
+  it('updates built-in card messages when app language changes without freezing initial useMemo value', () => {
+    const surface: InlineCardsSurfaceConfig = {
+      sessionId: null,
+      baseUrl: '',
+      readOnly: false,
+    }
+    const content = [
+      '<card title="Rate">',
+      '<rating name="score" label="Score" />',
+      '</card>',
+    ].join('\n')
+
+    applyAppLanguageFromSnapshot('en')
+    act(() => {
+      root.render(
+        createElement(
+          InlineCardsSurfaceContext.Provider,
+          { value: surface },
+          createElement(InlineCardContent, {
+            content,
+            finalized: true,
+            itemId: 'msg:lang:1',
+          }),
+        ),
+      )
+    })
+    expect(container.textContent).toContain('Not rated')
+
+    applyAppLanguageFromSnapshot('zh')
+    act(() => {
+      root.render(
+        createElement(
+          InlineCardsSurfaceContext.Provider,
+          { value: surface },
+          createElement(InlineCardContent, {
+            content,
+            finalized: true,
+            itemId: 'msg:lang:1',
+          }),
+        ),
+      )
+    })
+    expect(container.textContent).toContain('未评分')
+  })
+})
+

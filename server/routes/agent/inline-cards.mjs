@@ -15,6 +15,10 @@ import {
 } from '../../inline-cards/service.mjs'
 import { assertSessionWriteAccess } from './lease.mjs'
 
+function isPendingSessionId(sessionId) {
+  return typeof sessionId === 'string' && sessionId.startsWith('pending-')
+}
+
 async function resolveSessionForInlineCards(sessionId) {
   let session = agentSessions.get(sessionId)
   if (!session) {
@@ -87,6 +91,16 @@ export async function handleSessionInlineCardsRoute(req, res, _url, context, ses
     return false
   }
 
+  if (isPendingSessionId(sessionId)) {
+    if (req.method === 'GET' && subPath === 'inline-cards') {
+      const enabled = await isInlineCardsEnabled(context?.projectContext || null)
+      sendJson(res, 200, { enabled, cards: [] })
+      return true
+    }
+    sendJson(res, 404, { error: 'Session not found' })
+    return true
+  }
+
   const session = await resolveSessionForInlineCards(sessionId)
   if (!session) {
     sendJson(res, 404, { error: 'Session not found' })
@@ -100,7 +114,7 @@ export async function handleSessionInlineCardsRoute(req, res, _url, context, ses
       sendJson(res, 200, { enabled: false, cards: [] })
       return true
     }
-    const cards = await listAndEnsureSessionInlineCards(session)
+    const cards = await listAndEnsureSessionInlineCards(session, { force: true })
     sendJson(res, 200, { enabled: true, cards })
     return true
   }

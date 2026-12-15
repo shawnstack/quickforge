@@ -6,6 +6,11 @@
   max-width: 100%;
 }
 
+.qf-inline-card-host > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .qf-inline-card-host .hc,
 .hc-card-menu,
 .hc-sheet-mask,
@@ -51,10 +56,31 @@
 
 .qf-inline-card-host .hc-md {
   min-width: 0;
+  max-width: 100%;
 }
 
-.qf-inline-card-host .hc-md > .markdown-content {
+.qf-inline-card-host .hc-md > .markdown-content,
+.qf-inline-card-host .hc-md > .qf-markdown-block {
+  min-width: 0;
+  max-width: 100%;
   font-size: inherit;
+}
+
+.qf-inline-card-host .hc-md pre,
+.qf-inline-card-host .hc-md .overflow-x-auto,
+.qf-inline-card-host .hc .hc-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.qf-inline-card-host .hc .hc-table-shell {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.qf-inline-card-host .hc-md :not(pre) > code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .qf-inline-card-readonly-hint {

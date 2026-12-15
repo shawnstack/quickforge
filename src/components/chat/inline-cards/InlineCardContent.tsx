@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- exports InlineCardContent plus external URL allowlist helpers covered by tests. */
 import { Fragment, useCallback, useEffect, useMemo, useRef } from 'react'
 import { cardNeedsRecord, inlineCardDigest } from 'simple-intelligent-ui'
 import {
@@ -13,6 +14,7 @@ import { parseSafeInlineCardReply } from '@/lib/inline-cards-parser'
 import {
   findMatchingInlineCardRecord,
   inlineCardDispatchKey,
+  isPendingSessionId,
   useInlineCardsStore,
 } from '@/stores/inline-cards-store'
 import { MarkdownBlock } from '../surface/Markdown'
@@ -27,9 +29,26 @@ export type InlineCardContentProps = {
   cardIndexOffset?: number
 }
 
-function openExternalCardUrl(url: string): void {
+/** Parses an external card URL and returns its normalized href only for http(s) schemes. */
+export function resolveSafeExternalCardUrl(rawUrl: string): string | null {
+  if (typeof rawUrl !== 'string') return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.href
+  } catch {
+    return null
+  }
+}
+
+/** Opens an external card URL in a new tab only when it passes the http(s) protocol allowlist. */
+export function openExternalCardUrl(url: string): void {
   if (typeof window === 'undefined') return
-  window.open(url, '_blank', 'noopener,noreferrer')
+  const safeUrl = resolveSafeExternalCardUrl(url)
+  if (!safeUrl) return
+  window.open(safeUrl, '_blank', 'noopener,noreferrer')
 }
 
 function indexReplySegments(segments: ReturnType<typeof parseSafeInlineCardReply>['segments'], cardIndexOffset: number) {
@@ -91,10 +110,7 @@ export default function InlineCardContent({
     [content, finalized],
   )
 
-  const messages = useMemo(
-    () => (getAppLanguage() === 'zh' ? ZH_CARD_MESSAGES : DEFAULT_CARD_MESSAGES),
-    [],
-  )
+  const messages = getAppLanguage() === 'zh' ? ZH_CARD_MESSAGES : DEFAULT_CARD_MESSAGES
 
   const indexedSegments = useMemo(
     () => indexReplySegments(parsed.segments, cardIndexOffset),
@@ -114,7 +130,7 @@ export default function InlineCardContent({
 
   const hasCards = indexedSegments.some((entry) => entry.kind === 'card')
   const hasUnmatchedInteractiveCard = useMemo(() => {
-    if (!finalized || !surface.sessionId) return false
+    if (!finalized || !surface.sessionId || isPendingSessionId(surface.sessionId)) return false
     return indexedSegments.some((entry) => {
       if (entry.kind !== 'card') return false
       if (entry.segment.streaming || !entry.segment.closed || entry.segment.interactionBroken) return false
@@ -130,7 +146,7 @@ export default function InlineCardContent({
   }, [finalized, indexedSegments, itemId, messageTimestamp, sessionCards, surface.sessionId])
 
   useEffect(() => {
-    if (!hasUnmatchedInteractiveCard || !surface.sessionId) return
+    if (!hasUnmatchedInteractiveCard || !surface.sessionId || isPendingSessionId(surface.sessionId)) return
     const retryKey = `${surface.sessionId}:${itemId}`
     if (retriedSyncKeyRef.current === retryKey) return
     retriedSyncKeyRef.current = retryKey

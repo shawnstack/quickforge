@@ -2,26 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeSqliteStorage, initializeSqliteStorage } from '../../server/sqlite/database.mjs'
 import { applySqliteMigrations } from '../../server/sqlite/migrations.mjs'
 import { composeSystemPrompt } from '../../server/system-prompt.mjs'
-import {
-  inlineCardItemId,
-  parseSafeInlineCardReply,
-} from '../../server/inline-cards/parser.mjs'
-import {
-  listSessionInlineCards,
-  patchInlineCardValues,
-} from '../../server/inline-cards/repository.mjs'
-import {
-  buildPendingInlineCardContextPrompt,
-  commitSessionInlineCardAction,
-  formatCardSubmissionReply,
-  formatMessageInlineCardsForCompaction,
-  getSubmittedInlineCardReply,
-  syncAssistantMessageInlineCards,
-} from '../../server/inline-cards/service.mjs'
+import * as pluginRegistry from '../../server/plugins/registry.mjs'
+import * as agentManager from '../../server/agent-manager.mjs'
+import { agentSessions } from '../../server/agent-session-store.mjs'
+import { logger } from '../../server/utils/logger.mjs'
+import { handleSessionInlineCardsRoute } from '../../server/routes/agent/inline-cards.mjs'
+import { inlineCardItemId, parseSafeInlineCardReply } from '../../server/inline-cards/parser.mjs'
+import { listSessionInlineCards, patchInlineCardValues } from '../../server/inline-cards/repository.mjs'
+import { buildPendingInlineCardContextPrompt, commitSessionInlineCardAction, formatCardSubmissionReply, formatMessageInlineCardsForCompaction, getSubmittedInlineCardReply, listAndEnsureSessionInlineCards, syncAssistantMessageInlineCards } from '../../server/inline-cards/service.mjs'
 
 function createTestDb() {
   const db = new DatabaseSync(':memory:')
@@ -451,3 +443,100 @@ describe('system prompt pluggable inline-cards injection', () => {
     expect(enabledPrompt).not.toContain('hob-cards')
   })
 })
+
+async function callInlineCardsRoute(method, sessionId, subPath = 'inline-cards') {
+  const res = { status: null, headers: {}, body: null, writeHead(s, h) { this.status = s; this.headers = h || {} }, end(b) { this.body = b } }
+  const url = new URL(`http://localhost/api/agents/${sessionId}/${subPath}`)
+  const handled = await handleSessionInlineCardsRoute({ method, headers: {} }, res, url, {}, sessionId, subPath, url.pathname.split('/').filter(Boolean))
+  return { handled, status: res.status, body: JSON.parse(res.body) }
+}
+
+const cardMsg = (timestamp, text) => ({ role: 'assistant', timestamp, content: [{ type: 'text', text }] })
+
+describe('server inline cards route pending-* short-circuit and listAndEnsure performance', () => {
+  let db
+  beforeEach(() => { db = createTestDb(); seedSessionRow(db, { scope: 'global', projectId: '', sessionId: 'sess-perf' }) })
+  afterEach(() => { vi.restoreAllMocks(); agentSessions.delete('sess-route-perf'); db.close() })
+
+  it('short-circuits pending-* sessions without restoreAgent/WARN while keeping 404 for non-pending sessions', async () => {
+    const restoreSpy = vi.spyOn(agentManager, 'restoreAgent').mockResolvedValue(null)
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    vi.spyOn(pluginRegistry, 'isPluginFeatureEnabled').mockResolvedValue(true)
+
+    expect(await callInlineCardsRoute('GET', 'pending-draft-1')).toEqual({ handled: true, status: 200, body: { enabled: true, cards: [] } })
+    expect(await callInlineCardsRoute('POST', 'pending-draft-1', 'inline-cards/card_1/action')).toEqual({ handled: true, status: 404, body: { error: 'Session not found' } })
+    expect(restoreSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    expect(await callInlineCardsRoute('GET', 'missing-real-session')).toEqual({ handled: true, status: 404, body: { error: 'Session not found' } })
+    expect(restoreSpy).toHaveBeenCalledTimes(1)
+    expect(restoreSpy).toHaveBeenCalledWith('missing-real-session')
+  })
+
+  it('checks plugin enabled once and skips redundant DB writes when reopening existing cards, while syncing new cards safely', async () => {
+    const enabledSpy = vi.spyOn(pluginRegistry, 'isPluginFeatureEnabled').mockResolvedValue(true)
+    const messages = [
+      { role: 'user', timestamp: 1700000100000, content: 'hi' },
+      cardMsg(1700000100001, '<card title="C1"><input name="a" label="A" /><button primary submit action="ok">OK</button></card>'),
+      cardMsg(1700000100002, 'plain reply without cards'),
+      cardMsg(1700000100003, '<card title="C2"><toggle name="b" label="B" /><button primary submit action="go">Go</button></card>'),
+    ]
+    const session = createFakeSession({ sessionId: 'sess-perf', messages })
+    const firstCards = await listAndEnsureSessionInlineCards(session, { database: db })
+    expect(firstCards).toHaveLength(2)
+    expect(enabledSpy).toHaveBeenCalledTimes(1)
+    patchInlineCardValues({ cardId: firstCards[0].id, scope: 'global', projectId: '', sessionId: 'sess-perf', valuesPatch: { a: 'UserEdited' }, now: '2026-12-15T10:00:00.000Z' }, db)
+
+    enabledSpy.mockClear()
+    const sqlLog = []
+    const origPrepare = db.prepare.bind(db)
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => { sqlLog.push(String(sql)); return origPrepare(sql) })
+
+    const secondCards = await listAndEnsureSessionInlineCards(session, { database: db })
+    expect(secondCards).toHaveLength(2)
+    expect(secondCards.find((card) => card.id === firstCards[0].id)?.values?.a).toBe('UserEdited')
+    expect(enabledSpy).toHaveBeenCalledTimes(1)
+    expect(sqlLog.filter((s) => s.includes('FROM sessions'))).toHaveLength(1)
+    expect(sqlLog.filter((s) => s.includes('INSERT OR IGNORE INTO session_inline_cards'))).toHaveLength(0)
+    expect(sqlLog.filter((s) => s.includes('AND item_id = ?'))).toHaveLength(0)
+
+    enabledSpy.mockClear()
+    sqlLog.length = 0
+    messages.push(cardMsg(1700000100005, '<card title="C3"><input name="c" label="C" /><button primary submit action="save">Save</button></card>'))
+    const thirdCards = await listAndEnsureSessionInlineCards(session, { force: true, database: db })
+    expect(thirdCards).toHaveLength(3)
+    expect(enabledSpy).not.toHaveBeenCalled()
+    expect(thirdCards.find((card) => card.id === firstCards[0].id)?.values?.a).toBe('UserEdited')
+    expect(sqlLog.filter((s) => s.includes('INSERT OR IGNORE INTO session_inline_cards'))).toHaveLength(1)
+  })
+
+  it('returns empty immediately when parent session row is missing and checks enabled once on route GET', async () => {
+    const enabledSpy = vi.spyOn(pluginRegistry, 'isPluginFeatureEnabled').mockResolvedValue(true)
+    const sqlLog = []
+    const origPrepare = db.prepare.bind(db)
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => { sqlLog.push(String(sql)); return origPrepare(sql) })
+
+    const unpersisted = createFakeSession({ sessionId: 'sess-unpersisted', messages: [cardMsg(1700000200001, '<card title="T1"><input name="x" /></card>'), cardMsg(1700000200002, '<card title="T2"><input name="y" /></card>')] })
+    expect(await listAndEnsureSessionInlineCards(unpersisted, { database: db })).toEqual([])
+    expect(enabledSpy).toHaveBeenCalledTimes(1)
+    expect(sqlLog.filter((s) => s.includes('FROM sessions'))).toHaveLength(1)
+    expect(sqlLog.filter((s) => s.includes('session_inline_cards'))).toHaveLength(0)
+
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), 'qf-inline-cards-route-'))
+    try {
+      const handle = await initializeSqliteStorage({ dataDir: tempDir })
+      seedSessionRow(handle, { scope: 'global', projectId: '', sessionId: 'sess-route-perf' })
+      enabledSpy.mockClear()
+      agentSessions.set('sess-route-perf', createFakeSession({ sessionId: 'sess-route-perf', messages: [cardMsg(1700000300001, '<card title="R1"><input name="x" /><button primary submit>Ok</button></card>'), cardMsg(1700000300002, '<card title="R2"><input name="y" /><button primary submit>Ok</button></card>')] }))
+      const routeRes = await callInlineCardsRoute('GET', 'sess-route-perf')
+      expect(routeRes.handled && routeRes.status === 200 && routeRes.body.enabled === true).toBe(true)
+      expect(routeRes.body.cards).toHaveLength(2)
+      expect(enabledSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      agentSessions.delete('sess-route-perf')
+      await closeSqliteStorage()
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+})
+

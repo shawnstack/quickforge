@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { usePluginFeatureEnabled } from '@/lib/plugin-features-client'
-import { useInlineCardsStore } from '@/stores/inline-cards-store'
+import { isPendingSessionId, useInlineCardsStore } from '@/stores/inline-cards-store'
 import type { ComposerStore } from '../surface/composer-store'
 import type { InlineCardsSurfaceConfig } from '../surface/surface-context'
 
@@ -39,6 +39,7 @@ export function useInlineCardsSurfaceState({
     if (!inlineCardsEnabled || !sessionId) return
     const store = useInlineCardsStore.getState()
     store.setActiveSession(sessionId)
+    if (isPendingSessionId(sessionId)) return
     void store.loadSessionCards(sessionId, { baseUrl })
   }, [baseUrl, inlineCardsEnabled, sessionId])
 

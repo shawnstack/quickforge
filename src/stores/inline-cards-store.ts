@@ -29,6 +29,11 @@ type RetryCardDispatchOptions = InlineCardHttpOptions & {
   onDispatched?: (mode: 'prompt' | 'follow-up') => void
 }
 
+/** Returns true for client-only draft session IDs that do not exist on the server yet. */
+export function isPendingSessionId(sessionId: string | null | undefined): boolean {
+  return Boolean(sessionId && sessionId.startsWith('pending-'))
+}
+
 /** Builds a stable map key scoping dispatch state to a single `(sessionId, cardId)` pair. */
 export function inlineCardDispatchKey(sessionId: string, cardId: string): string {
   return `${sessionId}:${cardId}`
@@ -141,7 +146,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
   },
 
   async loadSessionCards(sessionId, options = {}) {
-    if (!sessionId) return
+    if (!sessionId || isPendingSessionId(sessionId)) return
     const nextSeq = (get().loadSeqBySession[sessionId] ?? 0) + 1
     set((state) => ({
       loadSeqBySession: { ...state.loadSeqBySession, [sessionId]: nextSeq },
@@ -184,7 +189,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
   },
 
   async saveCardValues(sessionId, cardId, delta, options = {}) {
-    if (!sessionId || !cardId) return
+    if (!sessionId || !cardId || isPendingSessionId(sessionId)) return
     const baseUrl = options.baseUrl ?? ''
     const writeHeaders = options.getWriteHeaders?.() ?? {}
     const url = `${baseUrl}/api/agents/${encodeURIComponent(sessionId)}/inline-cards/${encodeURIComponent(cardId)}/values`
@@ -234,7 +239,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
   },
 
   async submitCardAction(sessionId, cardId, request, options = {}) {
-    if (!sessionId || !cardId) return
+    if (!sessionId || !cardId || isPendingSessionId(sessionId)) return
     const baseUrl = options.baseUrl ?? ''
     const writeHeaders = options.getWriteHeaders?.() ?? {}
     const currentRecord = get().cardsBySession[sessionId]?.[cardId]
@@ -341,7 +346,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
   },
 
   async retryCardDispatch(sessionId, cardId, options = {}) {
-    if (!sessionId || !cardId) return false
+    if (!sessionId || !cardId || isPendingSessionId(sessionId)) return false
     const dispatchKey = inlineCardDispatchKey(sessionId, cardId)
     const current = get().dispatchStateByCard[dispatchKey]
     if (current?.retrying) return false

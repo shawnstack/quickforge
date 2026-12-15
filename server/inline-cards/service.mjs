@@ -178,6 +178,31 @@ export function validateCardSubmissionValues(card, values) {
   return { ok: true }
 }
 
+function inlineCardRecordKey(itemId, cardIndex, digest) {
+  return `${itemId}\0${cardIndex}\0${digest}`
+}
+
+function buildExistingCardKeySet(records) {
+  const keys = new Set()
+  if (!Array.isArray(records)) return keys
+  for (const record of records) {
+    const itemId = record?.source?.itemId
+    const cardIndex = record?.source?.cardIndex
+    const digest = record?.source?.digest
+    if (
+      typeof itemId === 'string'
+      && itemId.length > 0
+      && Number.isInteger(cardIndex)
+      && cardIndex >= 0
+      && typeof digest === 'string'
+      && digest.length > 0
+    ) {
+      keys.add(inlineCardRecordKey(itemId, cardIndex, digest))
+    }
+  }
+  return keys
+}
+
 /**
  * Extracts interactive/live inline cards from a finalized assistant message and
  * idempotently persists records in SQLite.
@@ -196,10 +221,11 @@ export async function syncAssistantMessageInlineCards(session, message, messageI
 
   const target = sessionScopeTarget(session)
   const database = options.database || null
-  if (!sessionRowExists(target, database)) {
+  if (options.sessionExistsChecked !== true && !sessionRowExists(target, database)) {
     return { created: [], issues: [] }
   }
 
+  const existingKeys = options.existingKeys instanceof Set ? options.existingKeys : null
   const itemId = inlineCardItemId(message, messageIndex)
   const created = []
   const allIssues = []
@@ -214,11 +240,15 @@ export async function syncAssistantMessageInlineCards(session, message, messageI
       cardIndex += 1
       if (segment.interactionBroken || !segment.closed) continue
       if (!cardNeedsRecord(segment.card)) continue
+
+      const digest = segment.digest || inlineCardDigest(JSON.stringify(segment.card))
+      const recordKey = inlineCardRecordKey(itemId, currentIndex, digest)
+      if (existingKeys?.has(recordKey)) continue
+
       const validation = validateCard(segment.card, { mode: 'assistant' })
       if (!validation.ok) continue
 
       const prepared = prepareCardActions(validation.value.card)
-      const digest = segment.digest || inlineCardDigest(JSON.stringify(segment.card))
       const initialValues = collectInitialFieldValues(prepared.card)
       const ensured = ensureInlineCardRecord({
         ...target,
@@ -229,6 +259,9 @@ export async function syncAssistantMessageInlineCards(session, message, messageI
         actions: prepared.actions,
         initialValues,
       }, database)
+      if (ensured.record) {
+        existingKeys?.add(recordKey)
+      }
       if (ensured.created && ensured.record) {
         created.push(ensured.record)
       }
@@ -250,22 +283,60 @@ export async function syncAssistantMessageInlineCards(session, message, messageI
   return { created, issues: allIssues }
 }
 
+function loadExistingCardSnapshot(target, database) {
+  try {
+    const existingCards = listSessionInlineCards(target, database)
+    return {
+      existingCards,
+      existingKeys: buildExistingCardKeySet(existingCards),
+    }
+  } catch {
+    return {
+      existingCards: [],
+      existingKeys: null,
+    }
+  }
+}
+
 /**
  * Ensures every assistant message in a session has its interactive inline card
  * records materialized in SQLite, then returns the full list for the session.
  */
 export async function listAndEnsureSessionInlineCards(session, options = {}) {
+  if (!session) return []
   const target = sessionScopeTarget(session)
   const database = options.database || null
+  const enabled = options.force === true
+    ? true
+    : await isInlineCardsEnabled(session.projectContext)
+  if (!sessionRowExists(target, database)) {
+    return []
+  }
+
+  const { existingCards, existingKeys } = loadExistingCardSnapshot(target, database)
+  if (!enabled) {
+    return existingCards
+  }
+
   const messages = session?.agent?.state?.messages || []
+  let createdCount = 0
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]
     if (message?.role !== 'assistant') continue
-    await syncAssistantMessageInlineCards(session, message, index, {
+    const result = await syncAssistantMessageInlineCards(session, message, index, {
       ...options,
+      force: true,
       emit: false,
       database,
+      sessionExistsChecked: true,
+      existingKeys,
     })
+    if (result.created?.length) {
+      createdCount += result.created.length
+    }
+  }
+  if (createdCount === 0 && existingKeys !== null) {
+    return existingCards
   }
   return listSessionInlineCards(target, database)
 }

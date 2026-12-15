@@ -1,7 +1,7 @@
 import type { MessageWithUsage } from '../chat-utils'
 import { replaceSvg } from '../chat-utils'
 import { t } from '@/lib/i18n'
-import { translateErrorMessage } from '@/lib/error-messages'
+import { describeTurnError, translateErrorMessage } from '@/lib/error-messages'
 import { errorDetailsChevronIcon, errorWarningIcon, retryIcon } from './icons'
 import { turnErrorKeyOf, type TurnErrorTracker, type TurnErrorView } from './turn-error-state'
 
@@ -129,33 +129,47 @@ function rowPresentationSignature(options: TurnErrorRowOptions, display: string)
   ].join('|')
 }
 
-function applyRowChildren(row: HTMLElement, options: TurnErrorRowOptions, display: string, detailsAvailable: boolean) {
+function applyRowChildren(
+  row: HTMLElement,
+  options: TurnErrorRowOptions,
+  display: string,
+  detailsAvailable: boolean,
+  tone: 'warn' | 'danger',
+  kind: string,
+) {
   const { terminal, view, onRetry, tracker } = options
 
   row.className = view.retrying
     ? `${ERROR_LINE_CLASS} ${ERROR_RETRYING_CLASS}`
     : ERROR_LINE_CLASS
+  row.dataset.tone = view.retrying || !terminal ? 'muted' : tone
+  row.dataset.errorKind = kind
   row.replaceChildren()
+
+  const top = document.createElement('div')
+  top.className = 'quickforge-error-top'
 
   const icon = document.createElement('span')
   icon.className = 'quickforge-error-icon'
   replaceSvg(icon, view.retrying ? retryIcon : errorWarningIcon)
-  row.append(icon)
+  top.append(icon)
 
   const text = document.createElement('span')
   text.className = 'quickforge-error-text'
   text.textContent = view.retrying
     ? t('errorRetryingLabel')
     : `${t('errorLinePrefix')} · ${display}`
-  row.append(text)
+  top.append(text)
 
   if (terminal && !view.retrying && onRetry) {
-    row.append(createRetryButton({ ...options, tracker }))
+    top.append(createRetryButton({ ...options, tracker }))
   }
 
   if (terminal && !view.retrying && detailsAvailable) {
-    row.append(createDetailsToggle())
+    top.append(createDetailsToggle())
   }
+
+  row.append(top)
 }
 
 export function decorateTurnErrorRow(element: HTMLElement, options: TurnErrorRowOptions) {
@@ -171,6 +185,7 @@ export function decorateTurnErrorRow(element: HTMLElement, options: TurnErrorRow
   const raw = (message as { errorMessage?: unknown }).errorMessage
   if (typeof raw !== 'string' || !raw) return
   const translated = translateErrorMessage(raw)
+  const descriptor = describeTurnError(raw)
   const display = translated || raw
 
   const block = element.querySelector<HTMLElement>('.bg-destructive\\/10')
@@ -185,7 +200,7 @@ export function decorateTurnErrorRow(element: HTMLElement, options: TurnErrorRow
   const signature = rowPresentationSignature(options, display)
   if (row.dataset.quickforgeErrorSignature !== signature) {
     row.dataset.quickforgeErrorSignature = signature
-    applyRowChildren(row, options, display, translated !== raw)
+    applyRowChildren(row, options, display, translated !== raw, descriptor.tone, descriptor.kind)
     element.querySelector(`.${ERROR_DETAILS_CLASS}`)?.classList.remove(ERROR_DETAILS_OPEN_CLASS)
   }
 

@@ -54,7 +54,7 @@ WAL 模式下两种取值的崩溃语义：
 - `WAL + synchronous=NORMAL`：进程崩溃（含机器重启但 OS 正常刷盘）安全，已提交事务不丢；但 OS 崩溃/断电时可能丢失最后一次 checkpoint 以来已提交的事务。丢失窗口有界，约等于 checkpoint 间隔（默认 `wal_autocheckpoint=1000` 页）。
 - `WAL + synchronous=FULL`：每次 COMMIT 都 fsync WAL，OS 崩溃/断电后已提交事务也不丢。
 
-实测（`scripts/sqlite-synchronous-benchmark.mjs`，模拟会话保存热路径：2000 次单条 upsert 独立事务（state_json ≈ 50KB）与 1 个事务内 upsert 2000 条，各 3 轮取中位数；本机 Windows 11 / Node v24.15.0 / SQLite 3.51.3 / NVMe SSD）：
+实测（历史基准脚本 `scripts/sqlite-synchronous-benchmark.mjs` 已在选型定案后移除；模拟会话保存热路径：2000 次单条 upsert 独立事务（state_json ≈ 50KB）与 1 个事务内 upsert 2000 条，各 3 轮取中位数；本机 Windows 11 / Node v24.15.0 / SQLite 3.51.3 / NVMe SSD）：
 
 | 负载 | synchronous | 总耗时 | 均次耗时 | 相对 NORMAL 倍率 |
 |---|---|---|---|---|

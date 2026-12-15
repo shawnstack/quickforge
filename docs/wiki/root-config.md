@@ -27,7 +27,6 @@
 | [progress.md](../../progress.md) | 当前 feature 进度 | — |
 | [session-handoff.md](../../session-handoff.md) | 会话交接记录 | — |
 | [init.sh](../../init.sh) | 基线验证脚本（bash init.sh） | — |
-| [deploy.bat](../../deploy.bat) | 部署脚本 (Windows) | — |
 | [dev-quickforge.bat](../../dev-quickforge.bat) | 开发启动脚本 (Windows) | — |
 | [start-quickforge.bat](../../start-quickforge.bat) | 快速启动脚本 (Windows) | — |
 

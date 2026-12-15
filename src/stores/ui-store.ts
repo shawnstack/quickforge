@@ -47,6 +47,7 @@ interface UIStore {
   setWorkbenchOpen: Dispatch<SetStateAction<boolean>>
   setWorkbenchScreensaver: Dispatch<SetStateAction<WorkbenchScreensaverSettings>>
   enterWorkbenchScreensaver: (mode: Exclude<WorkbenchScreensaverMode, 'off'>) => void
+  wakeWorkbenchScreensaver: () => void
   setWorkspaceInspectorRequest: Dispatch<SetStateAction<WorkspaceInspectorOpenRequest | undefined>>
   setWorkspaceInspectorOpenScopeId: Dispatch<SetStateAction<string | null>>
   setArtifactPreviewOpen: Dispatch<SetStateAction<boolean>>
@@ -137,6 +138,8 @@ export const useUIStore = create<UIStore>((set) => ({
       workbenchScreensaver: typeof value === 'function' ? value(s.workbenchScreensaver) : value,
     })),
   enterWorkbenchScreensaver: (mode) => set({ workbenchOpen: true, workbenchScreensaverMode: mode }),
+  wakeWorkbenchScreensaver: () =>
+    set((s) => (s.workbenchScreensaverMode === 'idle' ? { workbenchScreensaverMode: 'off' } : s)),
   setWorkspaceInspectorRequest: (value) =>
     set((s) => ({
       workspaceInspectorRequest:

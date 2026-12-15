@@ -81,14 +81,15 @@ describe('工作台入口与文案契约', () => {
     expect(analogCss).not.toContain('#ffc879')
   })
 
-  it('待机样式：idle 隐藏指针、内容漂移不占 transform、关根滚动、减弱动效下不漂移', () => {
-    expect(analogCss).toContain(".qf-wb9[data-mode='idle'],.qf-wb9[data-mode='idle'] *{cursor:none}")
+  it('待机样式：保留可见光标与完整操作区，内容漂移不占 transform、仅预览锁滚动、减弱动效下不漂移', () => {
+    expect(analogCss).not.toContain('cursor:none')
+    expect(analogCss).not.toContain('visibility:hidden')
     expect(analogCss).toContain(".qf-wb9[data-mode][data-drift='on'] .qf-wb9__body{")
     expect(analogCss).toContain('@keyframes qf-wb9-drift')
-    expect(analogCss).toContain('.qf-wb9[data-mode]{overflow:hidden}')
+    expect(analogCss).toContain(".qf-wb9[data-mode='preview']{overflow:hidden}")
+    expect(analogCss).not.toContain('.qf-wb9[data-mode]{overflow:hidden}')
     expect(analogCss).toContain('.qf-wb9[data-mode] .qf-wb9__body{animation:none;translate:none}')
     expect(analogCss).not.toMatch(/\.qf-wb9\[data-mode[^\]]*\]\{[^}]*background/)
-    expect(analogCss).toContain('.qf-wb9[data-mode] .qf-wb9__top__right,.qf-wb9[data-mode] .qf-wb9__filterbar,.qf-wb9[data-mode] .qf-wb9__next__acts,.qf-wb9[data-mode] .qf-wb9__notice__acts{visibility:hidden}')
     expect(analogCss).toContain('@keyframes qf-wb9-breathe')
   })
 })

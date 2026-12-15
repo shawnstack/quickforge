@@ -3,16 +3,14 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 升级对话卡片插件依赖 `simple-intelligent-ui` 至 `^0.2.1` 并适配 v0.2 组件（2026-12-14）
+## 清理仓库无用脚本与本地临时残留（2026-12-15）
 
-- **目标**：将 `simple-intelligent-ui` 从 `^0.1.2` 升级至最新 `^0.2.1`，同步适配 v0.2 新增展示/交互/本地公式组件、渐进流式预览与技能指南。
+- **目标**：移除已确认无用的遗留探针、废弃脚本、零引用临时截图，以及本地未跟踪的临时日志/测试残留/旧构建目录，并同步更新 wiki 与架构文档引用。
 - **改动**：
-  - `package.json`、`package-lock.json`：升级 `simple-intelligent-ui` 至 `^0.2.1`。
-  - `server/inline-cards/service.mjs`、`server/inline-cards/submission.mjs`：改用 `cardElementChildren`、`isCardField`、`checkNumericFieldValue` 遍历并校验 v0.2 容器及 `slider` / `rating` 字段，支持滑块带单位与评分 `N/5` 回执格式化。
-  - `src/components/chat/inline-cards/InlineCardContent.tsx`、`src/components/chat/inline-cards/inline-cards.css`：流式阶段固定卡片渲染 key 并关闭流式公式求值，补充 `--siu-track` 滑块未填充轨道主题变量。
-  - `plugins/inline-cards/skills/inline-cards/SKILL.md`、`server/system-prompt.mjs`：同步 `0.2.1` 完整中文指南（`CARD_GUIDE_ZH`）并更新提示词引导语。
-  - `tests/server/inline-cards.test.mjs`：新增 `slider`、`rating`、`checklist`、`<calc>` 初始化、校验与回执格式化用例。
-- **验证**：`tests/server/inline-cards.test.mjs` + `tests/frontend/inline-cards.test.ts`（19/19 通过）、修改文件 ESLint 通过、`npx tsc -b` 通过、`npm run build` 通过。
+  - 删除已跟踪文件（6 个）：`tests/frontend/__probe-trace.test.ts`、`docs/design/chat-error-display/_shot-dark.png`、`docs/design/chat-error-display/_shot-light.png`、`deploy.bat`、`scripts/session-index-query-benchmark.mjs`、`scripts/sqlite-synchronous-benchmark.mjs`。
+  - 清理本地未跟踪临时残留（约 665 MB）：根目录 20 个临时日志（18 个 `.tmp-*.log`、`tmp-renderer.log`、`_m3.log`）、5 个 `.tmp-scheduled-commands-*` 目录、`.playwright-mcp/`、`desktop-dist-next/`（v2.3.7 旧构建目录，约 663 MB）、`docs/design/bot-mascot/__pycache__/`。
+  - 同步文档：`docs/wiki/root-config.md`、`docs/wiki/scripts/README.md` 移除已删条目；`docs/architecture/sqlite-storage-foundation.zh-CN.md` 与 `docs/architecture/session-index-query-migration.zh-CN.md` 注明历史基准脚本已移除。
+- **验证**：`tests/scripts/prepare-patch-release.test.mjs`、`tests/server/session-message-benchmark.test.mjs`、`tests/server/sqlite-compatibility-spike.test.mjs` 全部通过（3 files / 7 tests）；`npm run check:wiki` 无未解析引用（`unresolved=0`）；`npx tsc -b` 通过；未触碰在途 `workbench` 改动及 `dist/`、`package-dist/`、`package-offline/`。
 
 ## Notes
 

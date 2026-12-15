@@ -276,14 +276,11 @@
 .qf-wb9__toast--err::before{background:var(--destructive)}
 .qf-wb9__toast--info::before{background:var(--info)}
 
-/* ===== 待机（idle / preview）：不换底色，只做三件事 =====
-   ① 跑道灯带变成呼吸灯  ② 隐藏鼠标  ③ 底部一行退出提示；另按设置做防烧屏漂移。
+/* ===== 待机（idle / preview）：保留完整操作区与正常光标，只做呼吸灯、可选防烧屏漂移与底部提示 =====
    漂移挂在 body 上而不是根上：根带 position: fixed 的抽屉 / 遮罩，根一旦有 transform 它们就会失去视口定位。
-   漂移走独立的 translate 属性，不占 transform。待机态关掉根滚动——body 被平移后底边会被算成可滚动溢出。 */
-.qf-wb9[data-mode]{overflow:hidden}
-.qf-wb9[data-mode] .qf-wb9__top__right,.qf-wb9[data-mode] .qf-wb9__filterbar,.qf-wb9[data-mode] .qf-wb9__next__acts,.qf-wb9[data-mode] .qf-wb9__notice__acts{visibility:hidden}
-.qf-wb9[data-mode] .qf-wb9__nudge,.qf-wb9[data-mode] .qf-wb9__mode-switch{visibility:hidden}
-.qf-wb9[data-mode='idle'],.qf-wb9[data-mode='idle'] *{cursor:none}
+   漂移走独立的 translate 属性，不占 transform。仅预览态锁滚动；工作台待机态与手动打开一致，可直接滚动与操作。 */
+.qf-wb9[data-mode='preview']{overflow:hidden}
+.qf-wb9__body{transition:translate var(--quickforge-dur-base) var(--ease)}
 .qf-wb9[data-mode] .qf-wb9__runway{height:14px;animation:qf-wb9-breathe 3.2s ease-in-out infinite}
 .qf-wb9[data-mode] .qf-wb9__runway i{animation-duration:2.6s}
 @keyframes qf-wb9-breathe{0%,100%{opacity:.65}50%{opacity:1}}

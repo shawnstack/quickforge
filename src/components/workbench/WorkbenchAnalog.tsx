@@ -453,7 +453,7 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
 
       {standby ? (
         <p className="qf-wb9__standby-hint">
-          {mode === 'idle' ? t('ssExitHint', { minutes: idleMinutes }) : t('ssPreviewExitHint')}
+          {mode === 'idle' ? t('wbStandbyHint', { minutes: idleMinutes }) : t('ssPreviewExitHint')}
         </p>
       ) : null}
 

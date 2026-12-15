@@ -394,23 +394,53 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
 }
 
 .quickforge-error-line {
+  --qf-error-tone: var(--quickforge-warn-strong);
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.5rem 1rem 0;
-  padding-left: 1rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.625rem 1rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid color-mix(in oklab, var(--qf-error-tone) 75%, transparent);
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: color-mix(in oklab, var(--qf-error-tone) 4%, transparent);
   font-size: 0.8125rem;
   line-height: 1.5;
   animation: quickforge-reconnect-enter 180ms ease-out both;
 }
 
+.quickforge-error-line[data-tone='danger'] {
+  --qf-error-tone: var(--destructive);
+}
+
+.quickforge-error-line[data-tone='muted'] {
+  --qf-error-tone: var(--muted-foreground);
+  border-left-color: color-mix(in oklab, var(--border) 90%, var(--muted-foreground));
+  background: transparent;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+.quickforge-error-line.quickforge-error-retrying {
+  --qf-error-tone: var(--muted-foreground);
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+}
+
+.quickforge-error-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  min-height: 1.5rem;
+}
+
 .quickforge-error-icon {
   display: inline-flex;
-  width: 0.875rem;
-  height: 0.875rem;
+  align-items: center;
+  justify-content: center;
+  width: 0.9375rem;
+  height: 0.9375rem;
   flex: none;
-  color: var(--destructive);
+  color: var(--qf-error-tone);
 }
 
 .quickforge-error-icon svg {
@@ -419,31 +449,80 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
 }
 
 .quickforge-error-text {
-  color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.45rem;
+  min-width: 0;
+  flex: 1 1 14rem;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.quickforge-error-title {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.quickforge-error-line[data-tone='muted'] .quickforge-error-title {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.quickforge-error-summary {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.quickforge-error-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.3125rem;
+  border-radius: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--qf-error-tone) 88%, var(--foreground));
+  background: color-mix(in oklab, var(--qf-error-tone) 10%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.quickforge-error-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-left: auto;
 }
 
 .quickforge-error-retry {
   font: inherit;
   font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  height: 1.55rem;
   color: var(--foreground);
   background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  padding: 1px 9px;
-  transition: background 0.12s ease;
+  border: 1px solid color-mix(in oklab, var(--foreground) 16%, var(--border));
+  border-radius: 0.375rem;
+  padding: 0 0.55rem;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .quickforge-error-retry svg {
   width: 0.75rem;
   height: 0.75rem;
+  flex: none;
 }
 
 .quickforge-error-retry:hover:not(:disabled) {
   background: var(--muted);
+  border-color: color-mix(in oklab, var(--foreground) 24%, var(--border));
 }
 
 .quickforge-error-retry:disabled {
@@ -451,21 +530,50 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   opacity: 0.55;
 }
 
+.quickforge-error-action-ghost {
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.55rem;
+  padding: 0 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.quickforge-error-action-ghost:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+  color: var(--foreground);
+}
+
 .quickforge-error-details-toggle {
   font: inherit;
   font-size: 0.75rem;
+  line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 0.15rem;
-  padding: 0 0.15rem;
+  height: 1.55rem;
+  padding: 0 0.35rem;
   border: 0;
+  border-radius: 0.375rem;
   background: transparent;
   color: var(--muted-foreground);
-  transition: color 0.12s ease;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .quickforge-error-details-toggle:hover {
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
   color: var(--foreground);
 }
 
@@ -487,7 +595,15 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   animation: quickforge-reconnect-spin 0.9s linear infinite;
 }
 
-.quickforge-error-line.quickforge-error-retrying .quickforge-error-text {
+.quickforge-error-line.quickforge-error-retrying .quickforge-error-text,
+.quickforge-error-line.quickforge-error-retrying .quickforge-error-title {
+  color: var(--muted-foreground);
+}
+
+.quickforge-error-hint {
+  padding-left: 1.4375rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
   color: var(--muted-foreground);
 }
 
@@ -495,16 +611,25 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 0.25rem 0 0 2.5rem;
+  gap: 0.4rem;
+  margin: 0.25rem 1rem 0;
+  padding-left: 1.4375rem;
   font-size: 0.75rem;
   line-height: 1.5;
   color: color-mix(in oklab, var(--quickforge-warn-strong) 88%, var(--foreground));
 }
 
+.quickforge-error-line .quickforge-error-escalate {
+  margin: 0.25rem 0 0;
+  padding-top: 0.4rem;
+  padding-left: 1.4375rem;
+  border-top: 1px dashed color-mix(in oklab, var(--qf-error-tone) 26%, var(--border));
+}
+
 .quickforge-error-switch-model {
   font: inherit;
   font-size: 0.75rem;
+  font-weight: 500;
   cursor: pointer;
   padding: 0;
   border: 0;
@@ -517,30 +642,88 @@ html.dark .quickforge-reconnect[data-state='reconnected'] {
 
 .quickforge-error-switch-model:hover {
   color: var(--quickforge-warn-strong);
+  text-decoration-color: currentColor;
 }
 
 .quickforge-error-details {
   display: none;
-  margin: 0.25rem 0 0 2.5rem;
-  max-width: 34rem;
-  border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
-  border-radius: 0.75rem;
-  background: color-mix(in oklab, var(--background) 65%, var(--muted));
-  padding: 0.4rem 0.6rem;
+  margin: 0.3rem 1rem 0;
+  max-width: 100%;
+  border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
+  overflow: hidden;
+}
+
+.quickforge-error-line .quickforge-error-details {
+  margin: 0.25rem 0 0 1.4375rem;
 }
 
 .quickforge-error-details.quickforge-error-details-open {
   display: block;
 }
 
+.quickforge-error-details-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.625rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+.quickforge-error-details-meta {
+  font-family: var(--font-mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quickforge-error-copy-raw {
+  font: inherit;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--muted-foreground);
+  flex: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.quickforge-error-copy-raw svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.quickforge-error-copy-raw:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.quickforge-error-copy-raw.is-copied {
+  color: var(--success);
+}
+
 .quickforge-error-details pre {
   margin: 0;
+  padding: 0.5rem 0.625rem;
+  max-height: 11rem;
+  overflow: auto;
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   line-height: 1.55;
-  color: color-mix(in oklab, var(--foreground) 82%, transparent);
+  color: color-mix(in oklab, var(--foreground) 84%, transparent);
   white-space: pre-wrap;
-  word-break: break-all;
+  word-break: break-word;
 }
 
 @media (prefers-reduced-motion: reduce) {

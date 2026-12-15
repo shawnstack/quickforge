@@ -1,14 +1,19 @@
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { t } from '@/lib/i18n'
-import { translateErrorMessage } from '@/lib/error-messages'
+import { describeTurnError, type TurnErrorKind } from '@/lib/error-messages'
 import { assistantText, draftTextFromUserMessage } from '@/lib/message-utils'
 import { formatMessageTime, messageTimestamp, type MessageWithUsage } from '../chat-utils'
 import {
   copiedIcon,
   copyIcon,
+  errorClockIcon,
   errorDetailsChevronIcon,
+  errorGaugeIcon,
+  errorKeyIcon,
+  errorLayersIcon,
   errorWarningIcon,
+  errorWifiOffIcon,
   forkIcon,
   retryIcon,
   rollbackIcon,
@@ -242,12 +247,39 @@ type TurnErrorLineProps = {
   escalated: boolean
   retryCount: number
   lastUserMessageIndex: number
-  config: MessageActionsConfig
+  config: MessageActionsConfig | null
+}
+
+function iconForTurnErrorKind(kind: TurnErrorKind): string {
+  switch (kind) {
+    case 'timeout':
+      return errorClockIcon
+    case 'rate-limit':
+      return errorGaugeIcon
+    case 'auth':
+    case 'quota':
+      return errorKeyIcon
+    case 'context-limit':
+      return errorLayersIcon
+    case 'stream':
+    case 'network':
+      return errorWifiOffIcon
+    default:
+      return errorWarningIcon
+  }
+}
+
+function readMessageModelLabel(message: MessageWithUsage): string | null {
+  const model = (message as { model?: unknown }).model
+  if (typeof model !== 'string') return null
+  const trimmed = model.trim()
+  if (!trimmed || trimmed === 'unknown') return null
+  return trimmed
 }
 
 /**
- * React 原生回合错误行：直接渲染译文、就地重试过渡、升级切换模型与原文详情折叠，
- * 取代先渲染红块再由 `decorateTurnErrorRow` 隐藏并注入同级节点的双写方式。
+ * React 原生回合错误行：以轻量左锚条呈现语义分级、简洁结论、场景化操作与
+ * 可复制的原文抽屉，并同时覆盖只读/子代理轨迹视图。
  */
 export const TurnErrorLine = memo(function TurnErrorLine({
   message,
@@ -264,25 +296,56 @@ export const TurnErrorLine = memo(function TurnErrorLine({
   const retryToken = `${errorKey}:${retryCount}:${isStreaming ? '1' : '0'}`
   const [clickedRetryingToken, setClickedRetryingToken] = useState<string | null>(null)
   const [detailsOpenKey, setDetailsOpenKey] = useState<string | null>(null)
+  const [copiedRaw, setCopiedRaw] = useState(false)
+  const copyRawTimerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (copyRawTimerRef.current !== null) {
+      window.clearTimeout(copyRawTimerRef.current)
+      copyRawTimerRef.current = null
+    }
+  }, [])
 
   const effectiveRetrying = retrying || (clickedRetryingToken === retryToken && terminal)
   const detailsOpen = detailsOpenKey === errorKey && !effectiveRetrying
-  const translated = translateErrorMessage(rawError)
-  const display = translated || rawError
-  const detailsAvailable = translated !== rawError
+  const descriptor = describeTurnError(rawError)
+  const hasRaw = rawError.trim().length > 0
+  const isInteractive = config !== null && !config.readOnly
+  const effectiveTone = effectiveRetrying
+    ? 'muted'
+    : (!terminal && config !== null ? 'muted' : descriptor.tone)
   const showRetryAction = terminal
     && !effectiveRetrying
-    && Boolean(config.onRetryAfterError)
+    && Boolean(config?.onRetryAfterError)
     && lastUserMessageIndex >= 0
-    && !config.readOnly
-    && (config.allowRetry || config.historyActionsDisabled)
-  const retryDisabled = config.historyActionsDisabled || isStreaming
-  const showEscalate = terminal && escalated && !effectiveRetrying
-  const showDetails = terminal && !effectiveRetrying && detailsAvailable
+    && isInteractive
+    && Boolean(config?.allowRetry || config?.historyActionsDisabled)
+  const retryDisabled = Boolean(config?.historyActionsDisabled) || isStreaming
+  const showEscalate = terminal && escalated && !effectiveRetrying && config !== null
+  const showSwitchModelAction = terminal
+    && !effectiveRetrying
+    && !showEscalate
+    && isInteractive
+    && Boolean(config?.onSwitchModel)
+    && Boolean(descriptor.preferSwitchModel)
+  const showDetails = !effectiveRetrying && hasRaw
+  const showHint = terminal
+    && !effectiveRetrying
+    && !showEscalate
+    && isInteractive
+    && Boolean(descriptor.hint)
+  const showCodeBadge = effectiveTone !== 'muted'
+    && Boolean(descriptor.code)
+    && descriptor.code !== 'IDLE_TIMEOUT'
+    && descriptor.code !== 'TOTAL_TIMEOUT'
+    && descriptor.code !== 'STREAM_EOF'
+  const modelLabel = readMessageModelLabel(message)
+  const detailsMeta = [modelLabel, descriptor.code].filter(Boolean).join(' · ')
+  const retryLabel = t(descriptor.retryLabelKey)
 
   const handleRetryClick = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (retryDisabled) return
+    if (retryDisabled || !config) return
     config.turnErrorTracker?.noteRetryClicked(errorKey)
     setClickedRetryingToken(retryToken)
     config.onRetryAfterError?.(message, () => {
@@ -297,71 +360,152 @@ export const TurnErrorLine = memo(function TurnErrorLine({
 
   const handleSwitchModel = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    config.onSwitchModel?.(event.currentTarget)
+    config?.onSwitchModel?.(event.currentTarget)
   }, [config])
 
+  const handleCopyRaw = useCallback(async (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (!hasRaw) return
+    try {
+      if (config?.onCopyAnswer) {
+        await config.onCopyAnswer(rawError)
+      } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(rawError)
+      } else {
+        return
+      }
+      setCopiedRaw(true)
+      if (copyRawTimerRef.current !== null) window.clearTimeout(copyRawTimerRef.current)
+      copyRawTimerRef.current = window.setTimeout(() => {
+        copyRawTimerRef.current = null
+        setCopiedRaw(false)
+      }, 1200)
+    } catch {
+      return
+    }
+  }, [config, hasRaw, rawError])
+
+  const retryButton = showRetryAction ? (
+    <button
+      type="button"
+      data-quickforge-action="error-retry"
+      className={descriptor.primarySwitchModel && showSwitchModelAction ? 'quickforge-error-retry quickforge-error-action-ghost' : 'quickforge-error-retry'}
+      title={retryLabel}
+      aria-label={retryLabel}
+      disabled={retryDisabled}
+      onClick={handleRetryClick}
+    >
+      <span dangerouslySetInnerHTML={{ __html: retryIcon }} />
+      {retryLabel}
+    </button>
+  ) : null
+
+  const switchModelButton = showSwitchModelAction ? (
+    <button
+      type="button"
+      data-quickforge-action="error-switch-model"
+      className={descriptor.primarySwitchModel ? 'quickforge-error-retry' : 'quickforge-error-action-ghost'}
+      title={t('errorSwitchModel')}
+      aria-label={t('errorSwitchModel')}
+      onClick={handleSwitchModel}
+    >
+      {t('errorSwitchModel')}
+    </button>
+  ) : null
+
   return (
-    <>
-      <div
-        className={effectiveRetrying ? 'quickforge-error-line quickforge-error-retrying' : 'quickforge-error-line'}
-        data-qf-react-turn-error="true"
-      >
+    <div
+      className={effectiveRetrying ? 'quickforge-error-line quickforge-error-retrying' : 'quickforge-error-line'}
+      data-qf-react-turn-error="true"
+      data-tone={effectiveTone}
+      data-error-kind={descriptor.kind}
+    >
+      <div className="quickforge-error-top">
         <span
           className="quickforge-error-icon"
-          dangerouslySetInnerHTML={{ __html: effectiveRetrying ? retryIcon : errorWarningIcon }}
+          dangerouslySetInnerHTML={{ __html: effectiveRetrying ? retryIcon : iconForTurnErrorKind(descriptor.kind) }}
         />
-        <span className="quickforge-error-text">
-          {effectiveRetrying ? t('errorRetryingLabel') : `${t('errorLinePrefix')} · ${display}`}
-        </span>
-        {showRetryAction ? (
-          <button
-            type="button"
-            data-quickforge-action="error-retry"
-            className="quickforge-error-retry"
-            title={t('retry')}
-            aria-label={t('retry')}
-            disabled={retryDisabled}
-            onClick={handleRetryClick}
-          >
-            <span dangerouslySetInnerHTML={{ __html: retryIcon }} />
-            {t('retry')}
-          </button>
-        ) : null}
-        {showDetails ? (
-          <button
-            type="button"
-            data-quickforge-action="error-details"
-            className="quickforge-error-details-toggle"
-            title={t('errorDetailsLabel')}
-            aria-label={t('errorDetailsLabel')}
-            aria-expanded={detailsOpen}
-            onClick={handleToggleDetails}
-          >
-            <span dangerouslySetInnerHTML={{ __html: errorDetailsChevronIcon }} />
-            {t('errorDetailsLabel')}
-          </button>
+        <div className="quickforge-error-text">
+          {effectiveRetrying ? (
+            <>
+              <span className="quickforge-error-title">{t('errorRetryingLabel')}</span>
+              {modelLabel ? <span className="quickforge-error-summary">{modelLabel}</span> : null}
+            </>
+          ) : (
+            <>
+              <span className="quickforge-error-title">{descriptor.title}</span>
+              {descriptor.summary ? <span className="quickforge-error-summary">{descriptor.summary}</span> : null}
+              {showCodeBadge ? <span className="quickforge-error-code">{descriptor.code}</span> : null}
+            </>
+          )}
+        </div>
+        {!effectiveRetrying && (showRetryAction || showSwitchModelAction || showDetails) ? (
+          <div className="quickforge-error-actions">
+            {descriptor.primarySwitchModel ? (
+              <>
+                {switchModelButton}
+                {retryButton}
+              </>
+            ) : (
+              <>
+                {retryButton}
+                {switchModelButton}
+              </>
+            )}
+            {showDetails ? (
+              <button
+                type="button"
+                data-quickforge-action="error-details"
+                className="quickforge-error-details-toggle"
+                title={t('errorDetailsLabel')}
+                aria-label={t('errorDetailsLabel')}
+                aria-expanded={detailsOpen}
+                onClick={handleToggleDetails}
+              >
+                <span dangerouslySetInnerHTML={{ __html: errorDetailsChevronIcon }} />
+                {t('errorDetailsLabel')}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
+      {showHint ? <div className="quickforge-error-hint">{descriptor.hint}</div> : null}
       {showEscalate ? (
         <div className="quickforge-error-escalate">
-          {t('errorRetryEscalate', { count: String(retryCount) })}
-          <button
-            type="button"
-            data-quickforge-action="error-switch-model"
-            className="quickforge-error-switch-model"
-            title={t('errorSwitchModel')}
-            aria-label={t('errorSwitchModel')}
-            onClick={handleSwitchModel}
-          >
-            {t('errorSwitchModel')}
-          </button>
+          <span>{t('errorRetryEscalate', { count: String(retryCount) })}</span>
+          {config?.onSwitchModel ? (
+            <button
+              type="button"
+              data-quickforge-action="error-switch-model"
+              className="quickforge-error-switch-model"
+              title={t('errorSwitchModel')}
+              aria-label={t('errorSwitchModel')}
+              onClick={handleSwitchModel}
+            >
+              {t('errorSwitchModel')}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {showDetails ? (
         <div className={detailsOpen ? 'quickforge-error-details quickforge-error-details-open' : 'quickforge-error-details'}>
+          <div className="quickforge-error-details-bar">
+            <span className="quickforge-error-details-meta">{detailsMeta}</span>
+            <button
+              type="button"
+              data-quickforge-action="error-copy-raw"
+              className={copiedRaw ? 'quickforge-error-copy-raw is-copied' : 'quickforge-error-copy-raw'}
+              title={copiedRaw ? t('errorCopiedRaw') : t('errorCopyRaw')}
+              aria-label={copiedRaw ? t('errorCopiedRaw') : t('errorCopyRaw')}
+              onClick={handleCopyRaw}
+            >
+              <span dangerouslySetInnerHTML={{ __html: copiedRaw ? copiedIcon : copyIcon }} />
+              {copiedRaw ? t('errorCopiedRaw') : t('errorCopyRaw')}
+            </button>
+          </div>
           <pre>{rawError}</pre>
         </div>
       ) : null}
-    </>
+    </div>
   )
 })

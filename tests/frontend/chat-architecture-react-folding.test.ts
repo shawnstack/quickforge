@@ -387,6 +387,9 @@ describe('Phase 2: native MessageActionBar, TurnErrorLine, goal-internal class, 
     expect(html).toContain('data-qf-react-actions="true"')
     expect(html).toContain('data-qf-react-turn-error="true"')
     expect(html).toContain('quickforge-error-line')
+    expect(html).toContain('data-tone="warn"')
+    expect(html).toContain('data-error-kind="timeout"')
+    expect(html).toContain('data-quickforge-action="error-copy-raw"')
     expect(html).not.toContain('bg-destructive/10')
     expect(html).toContain('data-quickforge-action="error-retry"')
 
@@ -411,6 +414,52 @@ describe('Phase 2: native MessageActionBar, TurnErrorLine, goal-internal class, 
     expect(rows[0].querySelector('.quickforge-message-actions')).toBe(originalActionBar)
     expect(rows[1].querySelectorAll('.quickforge-error-line')).toHaveLength(1)
     expect(rows[1].querySelector('.quickforge-error-line')).toBe(originalErrorLine)
+  })
+
+  it('mutes historical turn errors, keeps raw details available, and unifies read-only error rendering without bg-destructive/10', () => {
+    const messages: AgentMessage[] = [
+      { role: 'user', content: 'first', timestamp: 1000 },
+      makeAssistant([{ type: 'text', text: '' }], {
+        stopReason: 'error',
+        errorMessage: 'AI stream idle timeout after 180000ms',
+        timestamp: 2000,
+      }),
+      { role: 'user', content: 'second', timestamp: 3000 },
+      makeAssistant([{ type: 'text', text: 'recovered' }], { timestamp: 4000 }),
+    ]
+
+    const htmlWithActions = renderToStaticMarkup(
+      createElement(
+        MessageActionsContext.Provider,
+        { value: sampleActionsConfig() },
+        createElement(MessageList, { messages, enableNativeProcessFolding: true, isStreaming: false }),
+      ),
+    )
+    expect(htmlWithActions).toContain('data-tone="muted"')
+    expect(htmlWithActions).not.toContain('data-quickforge-action="error-retry"')
+    expect(htmlWithActions).toContain('data-quickforge-action="error-details"')
+    expect(htmlWithActions).toContain('data-quickforge-action="error-copy-raw"')
+
+    const readOnlyHtml = renderToStaticMarkup(
+      createElement(MessageList, {
+        messages: [
+          { role: 'user', content: 'q', timestamp: 1000 },
+          makeAssistant([{ type: 'text', text: '' }], {
+            stopReason: 'error',
+            errorMessage: '401 Unauthorized: Incorrect API key provided',
+            timestamp: 2000,
+          }),
+        ],
+        enableNativeProcessFolding: true,
+        isStreaming: false,
+      }),
+    )
+    expect(readOnlyHtml).toContain('quickforge-error-line')
+    expect(readOnlyHtml).toContain('data-tone="danger"')
+    expect(readOnlyHtml).toContain('data-error-kind="auth"')
+    expect(readOnlyHtml).not.toContain('bg-destructive/10')
+    expect(readOnlyHtml).not.toContain('data-quickforge-action="error-retry"')
+    expect(readOnlyHtml).toContain('data-quickforge-action="error-details"')
   })
 
   it('marks goal internal user messages natively on UserMessage without rendering an action bar', () => {

@@ -39,7 +39,7 @@ describe('工作台待机三态：渲染的都是同一张调度台，只改显�
     const dialog = analogRoot()
     expect(dialog.getAttribute('data-mode')).toBe('idle')
     expect(dialog.getAttribute('data-drift')).toBe('on')
-    expect(standbyHint()).toContain('ssExitHint')
+    expect(standbyHint()).toContain('wbStandbyHint')
     expect(standbyHint()).toContain('"minutes":10')
     expect(dialog.querySelector('.qf-wb9__next')).not.toBeNull()
     expect(dialog.querySelector('.qf-wb9__timeline')).not.toBeNull()
@@ -54,7 +54,7 @@ describe('工作台待机三态：渲染的都是同一张调度台，只改显�
     expect(dialog.getAttribute('data-mode')).toBe('preview')
     expect(dialog.getAttribute('data-drift')).toBe('on')
     expect(standbyHint()).toContain('ssPreviewExitHint')
-    expect(standbyHint()).not.toContain('ssExitHint')
+    expect(standbyHint()).not.toContain('wbStandbyHint')
   })
 
   it('关掉防烧屏漂移：待机不再带漂移标记', async () => {

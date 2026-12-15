@@ -192,7 +192,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             processPlan?.isProcessSourceEmpty && 'quickforge-process-source-empty',
           )}
           data-qf-react-actions={renderReactActions ? 'true' : undefined}
-          data-qf-react-turn-error={renderReactActions ? 'true' : undefined}
+          data-qf-react-turn-error={renderReactActions || Boolean(message.stopReason === 'error' && message.errorMessage) ? 'true' : undefined}
           data-qf-react-goal-divider={actionsConfig ? 'true' : undefined}
           ref={rootRef}
         >
@@ -273,23 +273,17 @@ export const AssistantMessage = memo(function AssistantMessage({
             )
           ) : null}
           {message.stopReason === 'error' && message.errorMessage ? (
-            renderReactActions && actionsConfig ? (
-              <TurnErrorLine
-                message={message as unknown as MessageWithUsage}
-                rawError={message.errorMessage}
-                terminal={isTerminalError}
-                isStreaming={actionsStreaming}
-                retrying={turnErrorRetrying}
-                escalated={turnErrorEscalated}
-                retryCount={turnErrorRetryCount}
-                lastUserMessageIndex={lastUserMessageIndex}
-                config={actionsConfig}
-              />
-            ) : (
-              <div className="mx-4 mt-3 overflow-hidden rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-                <strong>{t('assistantErrorPrefix')}</strong> {message.errorMessage}
-              </div>
-            )
+            <TurnErrorLine
+              message={message as unknown as MessageWithUsage}
+              rawError={message.errorMessage}
+              terminal={isTerminalError}
+              isStreaming={actionsStreaming}
+              retrying={turnErrorRetrying}
+              escalated={turnErrorEscalated}
+              retryCount={turnErrorRetryCount}
+              lastUserMessageIndex={lastUserMessageIndex}
+              config={renderReactActions ? actionsConfig : null}
+            />
           ) : null}
           {message.stopReason === 'aborted' ? (
             <span

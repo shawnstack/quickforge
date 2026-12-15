@@ -57,7 +57,7 @@ route 的 sampler 可注入。生产默认低比例采样；每种 query shape �
 
 ## Benchmark 与验证
 
-`scripts/session-index-query-benchmark.mjs` 默认运行 1k/10k，可传 `50000`。输出 JSON Lines，包括 JSON 耗时、warm SQL 耗时、结果等价性和 EXPLAIN；不进入 runtime，也不使用绝对时间 CI 阈值。
+历史基准脚本 `scripts/session-index-query-benchmark.mjs`（已在选型定案后移除）曾默认运行 1k/10k（可传 `50000`），输出 JSON Lines（JSON 耗时、warm SQL 耗时、结果等价性和 EXPLAIN），不进入 runtime，也不使用绝对时间 CI 阈值。
 
 F8 若继续推进，应只在积累实际 fallback/影子诊断后扩大 eligibility；不得直接切 ACP 或删除 JSON fallback。
 

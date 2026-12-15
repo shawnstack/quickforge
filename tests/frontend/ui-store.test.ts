@@ -95,8 +95,19 @@ describe('uiStore', () => {
 
     store.enterWorkbenchScreensaver('preview')
     expect(useUIStore.getState().workbenchScreensaverMode).toBe('preview')
+    store.wakeWorkbenchScreensaver()
+    expect(useUIStore.getState().workbenchScreensaverMode).toBe('preview')
     store.setWorkbenchOpen((open) => !open)
     expect(useUIStore.getState().workbenchScreensaverMode).toBe('off')
+
+    store.enterWorkbenchScreensaver('idle')
+    store.wakeWorkbenchScreensaver()
+    expect(useUIStore.getState().workbenchOpen).toBe(true)
+    expect(useUIStore.getState().workbenchScreensaverMode).toBe('off')
+
+    store.enterWorkbenchScreensaver('screensaver')
+    store.wakeWorkbenchScreensaver()
+    expect(useUIStore.getState().workbenchScreensaverMode).toBe('screensaver')
   })
 
   it('屏保配置是对象，setter 支持函数式更新且默认 10 分钟', () => {

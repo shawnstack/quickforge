@@ -216,7 +216,7 @@ components/
 │   └── terminal-types.ts            # 终端会话/能力/Profile 类型
 ├── workbench/                       # 工作台家族：自适应调度台 + 屏保 + 配色/氛围场（概览见下文「工作台」小节）
 │   ├── WorkbenchAnalog.tsx         # 工作台主体（v10 自适应调度台）：翻页钟 / 跑道灯带 / 无 bot 自动切最近工作视图，有 bot·定时任务提供调度/会话双视图
-│   ├── WorkbenchScreensaver.tsx    # 屏保本体：接管全屏，氛围场托底，任意输入退出
+│   ├── WorkbenchScreensaver.tsx    # 屏保本体：接管全屏，氛围场托底，点击或按任意键退出
 │   ├── screensaver-field.ts        # 屏保氛围场（canvas 渐变 + 极光 + 星尘，单 rAF、隐藏即停）
 │   ├── screensaver-palette.ts      # 屏保配色（主色派生同族深底与邻色）
 │   ├── workbench-analog-data.ts    # 工作台数据层（只读现成端点：今日完成 / 累计成功率 / 最近会话 / 可见项目 / 今日活动节奏 / 项目占比 / 置顶与打开目录）
@@ -587,7 +587,7 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 常驻看板（设计稿 `docs/design/workbench-redesign/workbench-v10-proposal.html`，基于 v9 调度台升级为自适应视图）：视觉跟随全局主题 token，保留顶栏翻页钟、跑道灯带与运行中流光三处签名视觉，class 全用 `qf-wb9` 前缀。存在待运行排期（bot 心跳或未暂停/未完成的定时任务）时默认呈现「调度队列」（合并 `nextRunAt`、未来 6 小时时间轴、bot 名册），并在有 bot 或定时任务时提供「调度队列 / 最近对话」双视图切换；无待运行排期（含 0 bot 0 任务，或有 bot 但心跳全关、无待运行任务）时自动切为「最近工作」视图（聚焦正在进行/继续上次、今日真实活动节奏轴、最近会话筛选搜索、活跃项目与今日项目 Token 占比条；0 bot 时隐藏空 bot 卡并给出定时任务/新建 bot 轻入口，0 会话时展示就绪引导）。数据全部取自现成端点，轮询带请求序号守卫防晚到旧响应覆盖；手动打开、空闲待机与经典屏保共用 `WorkbenchPortal`。
 
 - `WorkbenchAnalog.tsx` (1730 行) # 工作台主体（v10 自适应调度台）：翻页钟 / 跑道灯带 / 调度与最近工作双视图 / 活跃项目筛选 / bot·任务·会话三类速览抽屉 / 异常提醒；导出 `WorkbenchAnalog` 与 `WorkbenchPortal`（`ConversationHeader` 挂载）
-- `WorkbenchScreensaver.tsx` (258 行) # 屏保本体：接管全屏后由氛围场托底，翻页钟 / 今日统计 / 文案随设置变化；任意输入退出，预览模式只认点击与按键
+- `WorkbenchScreensaver.tsx` (251 行) # 屏保本体：接管全屏后由氛围场托底，翻页钟 / 今日统计 / 文案随设置变化；点击 / 按键 / 触摸退出，移动鼠标与滚轮不退出
 - `screensaver-field.ts` (249 行) # 屏保氛围场：一层 canvas 画底色渐变、三团缓慢游走的极光、视差星尘与偶发流星；单 rAF 驱动，DPR 封顶、页面隐藏即停、动效为 0 或系统减弱动效时只画一帧，拿不到 2d context 退化成空控制器（CSS 底色仍在，不白屏）
 - `screensaver-palette.ts` (64 行) # 屏保配色：从主色派生同族深底与两个邻色，让渐变跨越真实色相；暖色数码管白与冷灰文字是固定中性色，不随主色漂移
 - `workbench-analog-data.ts` (394 行) # 工作台数据层：今日完成回填、累计成功率退路、最近会话拉取（含大量旧置顶挤占首屏时补拉非置顶段）、可见项目过滤（排除 bot 目录）、今日活动节奏轴计算、今日活跃项目数与项目 Token 占比、单条会话置顶切换与打开项目目录
@@ -597,7 +597,7 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 - `settings/tabs/WorkbenchScreensaverSettings.tsx` (336 行) # 设置页屏保分区：预览（以 `embedded` 渲染屏保本体）、随机外观、重置，改动即存
 - `src/lib/workbench-today-stats.ts` (114 行) # TODAY 统计带数据层：今日会话数、token、任务运行数与成功率，全部来自现成端点
 - `src/lib/workbench-screensaver-settings.ts` (113 行) # 屏保配置模型：idle 1–120 分钟（默认 30）、亮度与时钟百分比、六种主色候选、随机化，沿用旧存储键 `workbenchScreensaver`（历史 boolean 读成 `enabled`），含纯判定 `screensaverDue`
-- `src/hooks/useWorkbenchScreensaver.ts` (74 行) # 屏保引擎：读配置 → 到点 `enterWorkbenchScreensaver('idle')`，屏保期间任意活动即退出；手动打开的工作台不受活动影响
+- `src/hooks/useWorkbenchScreensaver.ts` (112 行) # 屏保引擎：读配置 → 到点进入工作台待机或经典屏保；移动鼠标不退出，工作台待机可直接操作并平滑唤醒为常规工作台，经典屏保与预览由点击 / 按键 / 触摸退出并防误点
 
 ### 机器人（`bots/`）
 

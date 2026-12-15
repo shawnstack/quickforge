@@ -43,7 +43,7 @@
 | [useBotWorkspace.ts](../../../../src/hooks/useBotWorkspace.ts) | 277 | bot 模式工作区状态：bot 列表加载（bot 模式期间 30s 轮询刷新，侧栏「X 分钟前」跟随聊天/心跳更新）/增删改/拖动排序（乐观+失败回滚）/催醒；模式切换（进模式先刷新再自动打开第一个 bot、退模式反向补偿落到新对话空态）；主区吉祥物状态派生与 composer 显示开关 |
 | [useSideChatPanel.ts](../../../../src/hooks/useSideChatPanel.ts) | 62 | Workspace Inspector 侧聊宿主状态：独立 SideChatAgent 实例、上下文跟随当前会话、会话切换清空草稿与历史（bump revision），输入草稿放宿主避免 Inspector 卸载丢失 |
 | [useNewChatEmptyState.ts](../../../../src/hooks/useNewChatEmptyState.ts) | 168 | 「新对话」空态判定（真的没有会话，回滚产生的空消息会话不算）与新建会话路由：startNew* 三入口按「默认项目优先、显式全局其次」路由且 bot 项目永不落点；taskLauncher 显式新建意图的世代号可见性跟踪 |
-| [useWorkbenchScreensaver.ts](../../../../src/hooks/useWorkbenchScreensaver.ts) | 84 | 空闲接管屏幕的引擎（工作台待机 / 经典屏保共用）：设置开启后页面无操作达到配置时长（默认 10 分钟，取自 `workbenchScreensaver.idleMinutes`）自动接管全屏，进哪种形态由 `workbenchScreensaver.style` 决定（`idleScreenMode`：工作台 → `idle`、屏保 → `screensaver`）；这两种形态期间任意活动事件（pointerdown / pointermove / keydown / wheel / touchstart）立即退出，预览只认点击 / 按键 / 滚轮 / 触摸；设置里关掉开关时到点画面自动退出（预览不动）；刻意不监听 scroll（流式输出的自动滚动不算有人）；手动打开的工作台不受活动影响；5s 巡检一次；AppStorage 未就绪时每秒重试读配置 |
+| [useWorkbenchScreensaver.ts](../../../../src/hooks/useWorkbenchScreensaver.ts) | 112 | 空闲接管屏幕的引擎（工作台待机 / 经典屏保共用）：设置开启后页面无操作达到配置时长（默认 10 分钟，取自 `workbenchScreensaver.idleMinutes`）自动接管全屏，进哪种形态由 `workbenchScreensaver.style` 决定（`idleScreenMode`：工作台 → `idle`、屏保 → `screensaver`）；移动鼠标与滚轮不退出待机或屏保；工作台待机（`idle`）保持完整可操作，点击 / 按键 / 滚轮 / 触摸后平滑唤醒为常规打开的工作台（不关闭）；经典屏保（`screensaver`）与全屏预览（`preview`）由点击 / 按键 / 触摸退出并拦截后续合成 click 防误点；设置里关掉开关时到点画面自动退出（预览不动）；刻意不监听 scroll（流式输出的自动滚动不算有人）；手动打开的工作台不受活动影响；5s 巡检一次；AppStorage 未就绪时每秒重试读配置 |
 
 ---
 

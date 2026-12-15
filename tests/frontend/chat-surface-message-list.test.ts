@@ -171,7 +171,8 @@ describe('chat surface MessageList build rules', () => {
         { messages: [assistantMessage({ stopReason: 'error', errorMessage: 'provider exploded' })] },
       ),
     )
-    expect(errorMarkup).toContain('Error:')
+    expect(errorMarkup).toContain('quickforge-error-line')
+    expect(errorMarkup).toContain('Generation failed')
     expect(errorMarkup).toContain('provider exploded')
 
     const abortedMarkup = renderToStaticMarkup(
@@ -191,7 +192,7 @@ describe('chat surface MessageList build rules', () => {
     }))
 
     expect(markup).toContain('正在思考...')
-    expect(markup).toContain('错误：')
+    expect(markup).toContain('生成失败')
     expect(markup).toContain('已停止')
   })
 

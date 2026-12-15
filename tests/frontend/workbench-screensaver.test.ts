@@ -17,6 +17,7 @@ const store = vi.hoisted(() => {
     setWorkbenchOpen: vi.fn<(open: boolean) => void>(),
     setWorkbenchScreensaver: vi.fn<(value: Settings) => void>(),
     enterWorkbenchScreensaver: vi.fn<(mode: Exclude<Mode, 'off'>) => void>(),
+    wakeWorkbenchScreensaver: vi.fn<() => void>(),
   }
   state.setWorkbenchOpen.mockImplementation((open) => {
     state.workbenchOpen = open
@@ -26,6 +27,9 @@ const store = vi.hoisted(() => {
   state.enterWorkbenchScreensaver.mockImplementation((mode) => {
     state.workbenchOpen = true
     state.workbenchScreensaverMode = mode
+  })
+  state.wakeWorkbenchScreensaver.mockImplementation(() => {
+    if (state.workbenchScreensaverMode === 'idle') state.workbenchScreensaverMode = 'off'
   })
   return state
 })
@@ -108,43 +112,27 @@ describe('工作台待机：idle 阈值', () => {
 
   it('屏保画面的外观参数读到即保留：切到屏保就要能用，不能因为当前选的是工作台而被清掉', () => {
     const legacy = {
-      enabled: true,
-      idleMinutes: 15,
-      drift: false,
-      style: 'screensaver',
-      accent: '#6cb6ff',
-      motion: 20,
-      glow: 90,
-      density: 35,
-      clockScale: 130,
-      showSchedule: false,
-      showRunning: true,
-      showToday: false,
+      enabled: true, idleMinutes: 15, drift: false, style: 'screensaver', accent: '#6cb6ff',
+      motion: 20, glow: 90, density: 35, clockScale: 130, showSchedule: false, showRunning: true, showToday: false,
     }
     expect(normalizeWorkbenchScreensaver(legacy)).toEqual(legacy)
 
     const asWorkbench = normalizeWorkbenchScreensaver({ ...legacy, style: 'workbench' })
-    expect(asWorkbench.style).toBe('workbench')
-    expect(asWorkbench.accent).toBe('#6cb6ff')
-    expect(asWorkbench.clockScale).toBe(130)
-    expect(asWorkbench.showSchedule).toBe(false)
+    expect(asWorkbench).toMatchObject({ style: 'workbench', accent: '#6cb6ff', clockScale: 130, showSchedule: false })
   })
 
   it('外观参数非法时逐项回退默认：主色不在候选内、数值越界、开关不是布尔', () => {
     const normalized = normalizeWorkbenchScreensaver({
-      accent: '#ff00ff',
-      motion: 999,
-      glow: -3,
-      density: 'abc',
-      clockScale: Number.NaN,
-      showSchedule: 'yes',
+      accent: '#ff00ff', motion: 999, glow: -3, density: 'abc', clockScale: Number.NaN, showSchedule: 'yes',
     })
-    expect(normalized.accent).toBe(SCREENSAVER_ACCENTS[0])
-    expect(normalized.motion).toBe(SCREENSAVER_PERCENT_RANGE.max)
-    expect(normalized.glow).toBe(SCREENSAVER_PERCENT_RANGE.min)
-    expect(normalized.density).toBe(DEFAULT_WORKBENCH_SCREENSAVER.density)
-    expect(normalized.clockScale).toBe(DEFAULT_WORKBENCH_SCREENSAVER.clockScale)
-    expect(normalized.showSchedule).toBe(DEFAULT_WORKBENCH_SCREENSAVER.showSchedule)
+    expect(normalized).toMatchObject({
+      accent: SCREENSAVER_ACCENTS[0],
+      motion: SCREENSAVER_PERCENT_RANGE.max,
+      glow: SCREENSAVER_PERCENT_RANGE.min,
+      density: DEFAULT_WORKBENCH_SCREENSAVER.density,
+      clockScale: DEFAULT_WORKBENCH_SCREENSAVER.clockScale,
+      showSchedule: DEFAULT_WORKBENCH_SCREENSAVER.showSchedule,
+    })
     expect(normalizeWorkbenchScreensaver({ accent: '#6CB6FF' }).accent).toBe('#6cb6ff')
   })
 
@@ -159,22 +147,15 @@ describe('工作台待机：idle 阈值', () => {
   it('随机外观只动屏保的外观：开关、时长、画面选择与信息卡开关都不变', () => {
     const before: WorkbenchScreensaverSettings = {
       ...DEFAULT_WORKBENCH_SCREENSAVER,
-      enabled: false,
-      idleMinutes: 33,
-      style: 'workbench',
-      accent: SCREENSAVER_ACCENTS[2],
-      showSchedule: false,
-      showRunning: false,
-      showToday: false,
+      enabled: false, idleMinutes: 33, style: 'workbench', accent: SCREENSAVER_ACCENTS[2],
+      showSchedule: false, showRunning: false, showToday: false,
     }
     for (let i = 0; i < 40; i++) {
       const after = randomizeScreensaverAppearance(before)
-      expect(after.enabled).toBe(false)
-      expect(after.idleMinutes).toBe(33)
-      expect(after.style).toBe('workbench')
-      expect(after.showSchedule).toBe(false)
-      expect(after.showRunning).toBe(false)
-      expect(after.showToday).toBe(false)
+      expect(after).toMatchObject({
+        enabled: false, idleMinutes: 33, style: 'workbench',
+        showSchedule: false, showRunning: false, showToday: false,
+      })
       expect(after.accent).not.toBe(before.accent)
       expect(SCREENSAVER_ACCENTS).toContain(after.accent)
       expect(after.motion).toBeGreaterThanOrEqual(25)
@@ -185,7 +166,14 @@ describe('工作台待机：idle 阈值', () => {
   })
 })
 
-type Handler = (event: { type: string }) => void
+type StubEvent = {
+  type: string
+  defaultPrevented: boolean
+  propagationStopped: boolean
+  preventDefault: () => void
+  stopPropagation: () => void
+}
+type Handler = (event: StubEvent) => void
 
 /** window 替身：只拦截事件监听，定时器沿原型链落到 globalThis（由 fake timers 接管）。 */
 function createWindowStub() {
@@ -202,7 +190,15 @@ function createWindowStub() {
   return {
     win,
     dispatch(type: string) {
-      for (const handler of [...(listeners.get(type) ?? [])]) handler({ type })
+      const event: StubEvent = {
+        type,
+        defaultPrevented: false,
+        propagationStopped: false,
+        preventDefault() { this.defaultPrevented = true },
+        stopPropagation() { this.propagationStopped = true },
+      }
+      for (const handler of [...(listeners.get(type) ?? [])]) handler(event)
+      return event
     },
     listenerCount(type: string) {
       return listeners.get(type)?.size ?? 0
@@ -333,57 +329,114 @@ describe('工作台待机：触发与退出', () => {
     expect(store.enterWorkbenchScreensaver).not.toHaveBeenCalled()
   })
 
-  it('idle 待机中：动一下鼠标立即退出（pointermove 也算），形态归 off', async () => {
+  it('idle 工作台待机中：动一下鼠标不关闭也不退出待机，点击 / 按键 / 滚轮 / 触摸保留工作台并平滑唤醒为常规工作台', async () => {
     await toIdle()
+    vi.mocked(store.setWorkbenchOpen).mockClear()
+    vi.mocked(store.wakeWorkbenchScreensaver).mockClear()
 
-    win.dispatch('pointermove')
-    expect(store.setWorkbenchOpen).toHaveBeenCalledWith(false)
-    expect(store.workbenchOpen).toBe(false)
+    const moveEvent = win.dispatch('pointermove')
+    expect(moveEvent.defaultPrevented).toBe(false)
+    expect(moveEvent.propagationStopped).toBe(false)
+    expect(store.setWorkbenchOpen).not.toHaveBeenCalled()
+    expect(store.workbenchOpen).toBe(true)
+    expect(store.workbenchScreensaverMode).toBe('idle')
+
+    const downEvent = win.dispatch('pointerdown')
+    expect(downEvent.defaultPrevented).toBe(false)
+    expect(downEvent.propagationStopped).toBe(false)
+    expect(store.setWorkbenchOpen).not.toHaveBeenCalled()
+    expect(store.workbenchScreensaverMode).toBe('idle')
+
+    const clickEvent = win.dispatch('click')
+    expect(clickEvent.defaultPrevented).toBe(false)
+    expect(clickEvent.propagationStopped).toBe(false)
+    expect(store.workbenchScreensaverMode).toBe('idle')
+    await flushPromises()
+    expect(store.setWorkbenchOpen).not.toHaveBeenCalled()
+    expect(store.workbenchOpen).toBe(true)
     expect(store.workbenchScreensaverMode).toBe('off')
+
+    for (const type of ['keydown', 'wheel', 'touchend'] as const) {
+      store.enterWorkbenchScreensaver('idle')
+      renderHook()
+      const ev = win.dispatch(type)
+      expect(ev.defaultPrevented, type).toBe(false)
+      expect(ev.propagationStopped, type).toBe(false)
+      await flushPromises()
+      expect(store.workbenchOpen, type).toBe(true)
+      expect(store.workbenchScreensaverMode, type).toBe('off')
+    }
   })
 
-  it('屏保形态中：同样是碰一下就退出（含 pointermove），形态归 off', async () => {
+  it('经典屏保形态中：移动鼠标与滚轮不退出，点击 / 按键 / 触摸才退出并拦截后续合成 click 防误点', async () => {
     vi.mocked(store.setWorkbenchOpen).mockClear()
-    for (const type of ACTIVITY_EVENTS) {
+    store.enterWorkbenchScreensaver('screensaver')
+    renderHook()
+
+    for (const type of ['pointermove', 'wheel'] as const) {
+      const ev = win.dispatch(type)
+      expect(ev.defaultPrevented, type).toBe(false)
+      expect(store.workbenchScreensaverMode, type).toBe('screensaver')
+      expect(store.workbenchOpen, type).toBe(true)
+    }
+
+    for (const type of ['pointerdown', 'keydown', 'touchstart'] as const) {
       store.enterWorkbenchScreensaver('screensaver')
       renderHook()
-      win.dispatch(type)
+      const ev = win.dispatch(type)
+      expect(ev.defaultPrevented, type).toBe(true)
+      expect(ev.propagationStopped, type).toBe(true)
       expect(store.workbenchScreensaverMode, type).toBe('off')
       expect(store.workbenchOpen, type).toBe(false)
+
+      if (type === 'pointerdown' || type === 'touchstart') {
+        renderHook()
+        const followUpClick = win.dispatch('click')
+        expect(followUpClick.defaultPrevented, `${type} follow-up click`).toBe(true)
+        expect(followUpClick.propagationStopped, `${type} follow-up click`).toBe(true)
+
+        const laterClick = win.dispatch('click')
+        expect(laterClick.defaultPrevented, `${type} later click`).toBe(false)
+      }
     }
-    expect(vi.mocked(store.setWorkbenchOpen).mock.calls.filter(([open]) => open === false)).toHaveLength(ACTIVITY_EVENTS.length)
+    expect(vi.mocked(store.setWorkbenchOpen).mock.calls.filter(([open]) => open === false)).toHaveLength(3)
   })
 
-  it('屏保形态的预览（设置页点的全屏预览）：鼠标划过不退出，点击 / 按键 / 滚轮 / 触摸才退出', async () => {
+  it('屏保形态的预览（设置页点的全屏预览）：鼠标划过与滚轮不退出，点击 / 按键 / 触摸才退出', async () => {
     store.workbenchScreensaver = { ...DEFAULT_WORKBENCH_SCREENSAVER, style: 'screensaver' }
     store.enterWorkbenchScreensaver('preview')
     renderHook()
     vi.mocked(store.setWorkbenchOpen).mockClear()
 
     win.dispatch('pointermove')
+    win.dispatch('wheel')
     expect(store.setWorkbenchOpen).not.toHaveBeenCalled()
     expect(store.workbenchScreensaverMode).toBe('preview')
 
-    win.dispatch('pointerdown')
+    const down = win.dispatch('pointerdown')
+    expect(down.defaultPrevented).toBe(true)
     expect(store.workbenchScreensaverMode).toBe('off')
   })
 
-  it('预览中：鼠标划过不退出，点击 / 按键 / 滚轮 / 触摸才退出', async () => {
+  it('工作台全屏预览中：鼠标划过与滚轮不退出，点击 / 按键 / 触摸才退出并拦截输入避免误点工作台按钮', async () => {
     store.enterWorkbenchScreensaver('preview')
     renderHook()
     vi.mocked(store.setWorkbenchOpen).mockClear()
 
     win.dispatch('pointermove')
+    win.dispatch('wheel')
     expect(store.setWorkbenchOpen).not.toHaveBeenCalled()
     expect(store.workbenchScreensaverMode).toBe('preview')
 
-    for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
+    for (const type of ['pointerdown', 'keydown', 'touchstart'] as const) {
       store.enterWorkbenchScreensaver('preview')
       renderHook()
-      win.dispatch(type)
+      const ev = win.dispatch(type)
+      expect(ev.defaultPrevented, type).toBe(true)
+      expect(ev.propagationStopped, type).toBe(true)
       expect(store.workbenchScreensaverMode, type).toBe('off')
     }
-    expect(vi.mocked(store.setWorkbenchOpen).mock.calls.filter(([open]) => open === false)).toHaveLength(4)
+    expect(vi.mocked(store.setWorkbenchOpen).mock.calls.filter(([open]) => open === false)).toHaveLength(3)
   })
 
   it('待机中把开关关掉：自动退出，不会停在一张退不出的待机画面上', async () => {
@@ -450,9 +503,9 @@ describe('工作台待机：触发与退出', () => {
   })
 
   it('卸载后不再监听输入，也不再巡检', async () => {
-    for (const type of ACTIVITY_EVENTS) expect(win.listenerCount(type)).toBe(1)
+    for (const type of [...ACTIVITY_EVENTS, 'click', 'touchend']) expect(win.listenerCount(type)).toBe(1)
     lifecycle.unmount()
-    for (const type of ACTIVITY_EVENTS) expect(win.listenerCount(type)).toBe(0)
+    for (const type of [...ACTIVITY_EVENTS, 'click', 'touchend']) expect(win.listenerCount(type)).toBe(0)
 
     await advance(IDLE_MS + 5_000)
     expect(store.enterWorkbenchScreensaver).not.toHaveBeenCalled()
@@ -469,16 +522,19 @@ describe('工作台待机：文案契约', () => {
       'workbenchScreensaverTitle', 'workbenchScreensaverHint', 'workbenchScreensaverEnable',
       'workbenchScreensaverIdle', 'workbenchScreensaverIdleNumber', 'workbenchScreensaverDrift',
       'workbenchScreensaverDriftHint', 'workbenchScreensaverFullPreview',
-      'ssExitHint', 'ssPreviewExitHint', 'ssMinutes',
+      'ssExitHint', 'wbStandbyHint', 'ssPreviewExitHint', 'ssMinutes',
     ]
     for (const key of keys) {
       expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length, key).toBe(2)
     }
     expect(i18nSource).toContain('整个舞台缓慢游走')
-    expect(i18nSource).toContain('无操作 {minutes} 分钟后工作台接管全屏')
-    expect(i18nSource).toContain('移动鼠标或按任意键退出 · 无操作 {minutes} 分钟触发')
+    expect(i18nSource).toContain('无操作 {minutes} 分钟后进入待机；工作台可直接操作，经典屏保点击或按任意键返回')
+    expect(i18nSource).toContain('点击任意处或按任意键返回工作区 · 无操作 {minutes} 分钟触发')
+    expect(i18nSource).toContain('待机中 · 可直接操作工作台，按 Esc 返回 · 无操作 {minutes} 分钟触发')
     expect(i18nSource).toContain('点击任意处或按 Esc 退出预览')
     expect(i18nSource).not.toContain('无操作 30 分钟')
+    const screensaverCss = readFileSync(new URL('../../src/components/workbench/workbench-screensaver.css', import.meta.url), 'utf8')
+    expect(screensaverCss).not.toContain('cursor: none')
   })
 
   it('「待机画面」两个选项与屏保外观的键 en/zh 双份齐全', () => {
@@ -488,7 +544,7 @@ describe('工作台待机：文案契约', () => {
       'workbenchScreensaverDensity', 'workbenchScreensaverClock', 'workbenchScreensaverPanels',
       'workbenchScreensaverPreview', 'workbenchScreensaverSample', 'workbenchScreensaverRandom',
       'workbenchScreensaverReset',
-      'ssBadge', 'ssNextUp', 'ssNoSchedule', 'ssExitPreview', 'ssAnyKey', 'ssErrors',
+      'ssBadge', 'ssNextUp', 'ssNoSchedule', 'ssExitPreview', 'ssErrors',
       'ssAccentJade', 'ssAccentBlue', 'ssAccentAmber', 'ssAccentMagenta', 'ssAccentAcid', 'ssAccentCoral',
       'ssSampleMainBot', 'ssSampleDocBot', 'ssSampleQaBot', 'ssSampleDigestTask',
       'wbNow', 'wbNowEmpty', 'wbToday', 'wbTodaySessions', 'wbTodayTokens', 'wbTodayTasks', 'wbFleet',

@@ -243,10 +243,7 @@ export function WorkbenchScreensaver({
             {onExit ? <button type="button" className="qf-ss__exit" onClick={onExit}>{t('ssExitPreview')}</button> : null}
           </>
         ) : (
-          <>
-            <kbd>{t('ssAnyKey')}</kbd>
-            <span>{t('ssExitHint', { minutes: settings.idleMinutes })}</span>
-          </>
+          <span>{t('ssExitHint', { minutes: settings.idleMinutes })}</span>
         )}
       </div>
     </div>

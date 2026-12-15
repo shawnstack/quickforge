@@ -140,6 +140,7 @@ body {
   --workflow-done: oklch(0.75 0.15 160);
   --success: oklch(0.75 0.15 160);
   --warning: oklch(0.78 0.14 75);
+  --quickforge-warn-strong: #f59e0b;
   --info: oklch(0.75 0.14 240);
   --border: oklch(0.275 0 0);
   --input: oklch(0.325 0 0);

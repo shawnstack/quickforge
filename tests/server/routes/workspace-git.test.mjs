@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { commitAndPushGitChanges, handleGitApi, listGitStatus } from '../../../server/routes/workspace.mjs'
+import { stageGitPath } from '../../../server/routes/workspace-git-service.mjs'
 import { getDefaultWorkspaceRoot, setDefaultWorkspaceRoot } from '../../../server/project-config.mjs'
 
 const spawnControl = vi.hoisted(() => ({ impl: null }))
@@ -15,7 +16,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return {
     ...actual,
     spawn: (command, args, options) => (spawnControl.impl
-      ? spawnControl.impl(command, args, options)
+      ? spawnControl.impl(command, args, options, actual.spawn)
       : actual.spawn(command, args, options)),
   }
 })
@@ -339,5 +340,169 @@ describe('workspace git commit and push', () => {
     expect(result.pushError).toBeTruthy()
     expect(stdout.trim()).toBe('1')
     expect(result.counts?.total).toBe(0)
+  })
+})
+
+describe('workspace git status single-flight', () => {
+  it('deduplicates concurrent calls for the same workspace and mode while isolating full vs light', async () => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'quickforge-git-'))
+    tempDirs.push(workspaceRoot)
+
+    const statusChildren = []
+    const diffChildren = []
+    spawnControl.impl = (command, args) => {
+      if (command !== 'git') return fakeChild(9000)
+      const child = fakeChild(4000 + statusChildren.length + diffChildren.length)
+      if (args[0] === 'status') statusChildren.push(child)
+      else if (args[0] === 'diff') diffChildren.push(child)
+      return child
+    }
+
+    const lightA = listGitStatus({ workspaceRoot }, { includeFileStats: false })
+    const lightB = listGitStatus({ workspaceRoot }, { includeFileStats: false })
+    const fullA = listGitStatus({ workspaceRoot }, { includeFileStats: true })
+    const fullB = listGitStatus({ workspaceRoot }, { includeFileStats: true })
+
+    await vi.waitFor(() => expect(statusChildren).toHaveLength(2), { timeout: 5000 })
+
+    statusChildren[0].stdout.emit('data', Buffer.from('## main\0 M tracked.txt\0'))
+    statusChildren[0].emit('close', 0)
+
+    const [resLightA, resLightB] = await Promise.all([lightA, lightB])
+    expect(resLightA.branch).toBe('main')
+    expect(resLightA.files[0]).not.toHaveProperty('additions')
+    expect(resLightB).toEqual(resLightA)
+
+    statusChildren[1].stdout.emit('data', Buffer.from('## main\0 M tracked.txt\0'))
+    statusChildren[1].emit('close', 0)
+    await vi.waitFor(() => expect(diffChildren).toHaveLength(1), { timeout: 5000 })
+    diffChildren[0].stdout.emit('data', Buffer.from('2\t1\ttracked.txt\0'))
+    diffChildren[0].emit('close', 0)
+
+    const [resFullA, resFullB] = await Promise.all([fullA, fullB])
+    expect(resFullA.files[0]).toMatchObject({ path: 'tracked.txt', additions: 2, deletions: 1 })
+    expect(resFullB).toEqual(resFullA)
+    expect(statusChildren).toHaveLength(2)
+    expect(diffChildren).toHaveLength(1)
+  })
+
+  it('keeps the shared git run alive when only one caller aborts', async () => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'quickforge-git-'))
+    tempDirs.push(workspaceRoot)
+
+    let killAttempts = 0
+    const statusChildren = []
+    spawnControl.impl = (command, args) => {
+      if (command !== 'git') {
+        killAttempts += 1
+        const killer = fakeChild(9001)
+        queueMicrotask(() => killer.emit('exit', 0))
+        return killer
+      }
+      const child = fakeChild(4100 + statusChildren.length)
+      child.kill = vi.fn(() => {
+        killAttempts += 1
+        return true
+      })
+      if (args[0] === 'status') statusChildren.push(child)
+      return child
+    }
+
+    const firstController = new AbortController()
+    const secondController = new AbortController()
+    const first = listGitStatus({ workspaceRoot }, { includeFileStats: false, signal: firstController.signal })
+      .catch((error) => error)
+    const second = listGitStatus({ workspaceRoot }, { includeFileStats: false, signal: secondController.signal })
+
+    await vi.waitFor(() => expect(statusChildren).toHaveLength(1), { timeout: 5000 })
+
+    firstController.abort()
+    const firstError = await first
+    expect(firstError?.name).toBe('AbortError')
+    expect(killAttempts).toBe(0)
+
+    statusChildren[0].stdout.emit('data', Buffer.from('## main\0'))
+    statusChildren[0].emit('close', 0)
+
+    const secondResult = await second
+    expect(secondResult).toMatchObject({ isGitRepository: true, branch: 'main', files: [] })
+    expect(killAttempts).toBe(0)
+  })
+
+  it('aborts the underlying git process only after all concurrent callers abort and leaves no stale entry', async () => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'quickforge-git-'))
+    tempDirs.push(workspaceRoot)
+
+    let killAttempts = 0
+    const statusChildren = []
+    spawnControl.impl = (command, args) => {
+      if (command !== 'git') {
+        killAttempts += 1
+        const killer = fakeChild(9002)
+        queueMicrotask(() => killer.emit('exit', 0))
+        return killer
+      }
+      const child = fakeChild(4200 + statusChildren.length)
+      child.kill = vi.fn(() => {
+        killAttempts += 1
+        return true
+      })
+      if (args[0] === 'status') statusChildren.push(child)
+      return child
+    }
+
+    const firstController = new AbortController()
+    const secondController = new AbortController()
+    const first = listGitStatus({ workspaceRoot }, { includeFileStats: false, signal: firstController.signal })
+      .catch((error) => error)
+    const second = listGitStatus({ workspaceRoot }, { includeFileStats: false, signal: secondController.signal })
+      .catch((error) => error)
+
+    await vi.waitFor(() => expect(statusChildren).toHaveLength(1), { timeout: 5000 })
+
+    firstController.abort()
+    expect((await first)?.name).toBe('AbortError')
+    expect(killAttempts).toBe(0)
+
+    secondController.abort()
+    expect((await second)?.name).toBe('AbortError')
+    await vi.waitFor(() => expect(killAttempts).toBe(1), { timeout: 5000 })
+
+    const next = listGitStatus({ workspaceRoot }, { includeFileStats: false })
+    await vi.waitFor(() => expect(statusChildren).toHaveLength(2), { timeout: 5000 })
+    statusChildren[1].stdout.emit('data', Buffer.from('## dev\0'))
+    statusChildren[1].emit('close', 0)
+    await expect(next).resolves.toMatchObject({ isGitRepository: true, branch: 'dev', files: [] })
+  })
+
+  it('does not let post-write status reuse an in-flight pre-write status snapshot', async () => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'quickforge-git-'))
+    tempDirs.push(workspaceRoot)
+    await initRepoWithCommit(workspaceRoot)
+    await writeFile(path.join(workspaceRoot, 'after.txt'), 'new file\n')
+
+    let interceptedFirstStatus = false
+    let hungStatusChild = null
+    spawnControl.impl = (command, args, options, actualSpawn) => {
+      if (command === 'git' && args[0] === 'status' && !interceptedFirstStatus) {
+        interceptedFirstStatus = true
+        hungStatusChild = fakeChild(4300)
+        return hungStatusChild
+      }
+      return actualSpawn(command, args, options)
+    }
+
+    const staleRead = listGitStatus({ workspaceRoot })
+    await vi.waitFor(() => expect(hungStatusChild).not.toBeNull(), { timeout: 5000 })
+
+    const postWriteStatus = await stageGitPath({ workspaceRoot }, 'after.txt')
+    expect(postWriteStatus.files).toEqual([
+      expect.objectContaining({ path: 'after.txt', status: 'added', staged: true, unstaged: false }),
+    ])
+
+    hungStatusChild.stdout.emit('data', Buffer.from('## main\0?? after.txt\0'))
+    hungStatusChild.emit('close', 0)
+    const staleResult = await staleRead
+    expect(staleResult.isGitRepository).toBe(true)
   })
 })

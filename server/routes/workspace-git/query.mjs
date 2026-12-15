@@ -285,8 +285,24 @@ async function collectWorkspaceLineCounts(context, files) {
   return new Map(counts.filter(Boolean))
 }
 
-export async function listGitStatus(context, options = {}) {
-  const signal = options.signal
+const inFlightGitStatus = new Map()
+
+function gitStatusInFlightKey(workspaceRoot, includeFileStats) {
+  return `${workspaceRoot}\0${includeFileStats ? 'full' : 'light'}`
+}
+
+function gitStatusAbortError() {
+  return Object.assign(new Error('git status request aborted'), { code: 'ABORT_ERR', name: 'AbortError' })
+}
+
+/** 写操作完成后清除该仓库的在途索引，防止后续读请求搭上写前快照的便车。 */
+export function invalidateGitStatusInFlight(workspaceRoot) {
+  if (!workspaceRoot) return
+  inFlightGitStatus.delete(gitStatusInFlightKey(workspaceRoot, true))
+  inFlightGitStatus.delete(gitStatusInFlightKey(workspaceRoot, false))
+}
+
+async function runGitStatus(context, includeFileStats, signal) {
   const result = await git(
     ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--branch'],
     context.workspaceRoot,
@@ -294,7 +310,7 @@ export async function listGitStatus(context, options = {}) {
   )
   if (result.code !== 0) return { isGitRepository: false, files: [] }
   const files = parseGitStatus(result.stdout)
-  if (options.includeFileStats !== false) {
+  if (includeFileStats) {
     const numstat = await collectNumstat(context, signal)
     const fallbackFiles = files.filter((file) => !numstat.has(file.path))
     const workspaceLineCounts = await collectWorkspaceLineCounts(context, fallbackFiles)
@@ -321,4 +337,61 @@ export async function listGitStatus(context, options = {}) {
     counts: countGitStatus(files),
     files,
   }
+}
+
+function acquireGitStatusRun(key, context, includeFileStats) {
+  const existing = inFlightGitStatus.get(key)
+  if (existing) return existing
+
+  const controller = new AbortController()
+  const entry = {
+    controller,
+    waiters: 0,
+    settled: false,
+    promise: null,
+  }
+  entry.promise = runGitStatus(context, includeFileStats, controller.signal).finally(() => {
+    entry.settled = true
+    if (inFlightGitStatus.get(key) === entry) inFlightGitStatus.delete(key)
+  })
+  entry.promise.catch(() => undefined)
+  inFlightGitStatus.set(key, entry)
+  return entry
+}
+
+/**
+ * 为并发调用方挂载独立的中止控制：单个调用方 abort 只退出自身等待，
+ * 仅当所有等待方都退出且底层尚未结算时才中止共享 git 子进程。
+ */
+function joinGitStatusRun(key, entry, signal) {
+  if (signal?.aborted) return Promise.reject(gitStatusAbortError())
+  entry.waiters += 1
+  let released = false
+  let rejectWaiter = () => undefined
+  const waiterAborted = new Promise((_, reject) => { rejectWaiter = reject })
+  const release = () => {
+    if (released) return
+    released = true
+    signal?.removeEventListener('abort', onWaiterAbort)
+    entry.waiters -= 1
+    if (entry.waiters > 0 || entry.settled || entry.controller.signal.aborted) return
+    if (inFlightGitStatus.get(key) === entry) inFlightGitStatus.delete(key)
+    entry.controller.abort()
+  }
+  const onWaiterAbort = () => {
+    release()
+    rejectWaiter(gitStatusAbortError())
+  }
+  signal?.addEventListener('abort', onWaiterAbort, { once: true })
+  return Promise.race([entry.promise, waiterAborted]).finally(release)
+}
+
+/** 按仓库与统计模式对并发 status 查询做 single-flight 合并，不跨请求缓存以保证写后新鲜度。 */
+export async function listGitStatus(context, options = {}) {
+  const signal = options.signal
+  const includeFileStats = options.includeFileStats !== false
+  if (signal?.aborted) throw gitStatusAbortError()
+  if (options.bypassInFlight) return runGitStatus(context, includeFileStats, signal)
+  const key = gitStatusInFlightKey(context.workspaceRoot, includeFileStats)
+  return joinGitStatusRun(key, acquireGitStatusRun(key, context, includeFileStats), signal)
 }

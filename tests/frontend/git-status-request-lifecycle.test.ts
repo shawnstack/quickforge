@@ -162,6 +162,104 @@ describe('getGitStatus in-flight deduplication and cache', () => {
     ])
   })
 
+  it('reuses a fresh full cache for light requests unless forced', async () => {
+    const urls: string[] = []
+    const fullPayload = {
+      isGitRepository: true,
+      branch: 'main',
+      counts: { staged: 0, unstaged: 1, untracked: 0, conflicts: 0, total: 1 },
+      files: [{ path: 'a.ts', status: 'modified', staged: false, unstaged: true, conflict: false, x: ' ', y: 'M', additions: 3, deletions: 1 }],
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(url)
+      return new Response(JSON.stringify(fullPayload))
+    }))
+
+    const full = await getGitStatus('project-full-cache-to-light')
+    const light = await getGitStatus('project-full-cache-to-light', undefined, { light: true })
+
+    expect(light).toEqual(full)
+    expect(urls).toEqual(['/api/git/status?projectId=project-full-cache-to-light'])
+
+    await getGitStatus('project-full-cache-to-light', undefined, { light: true, force: true })
+    expect(urls).toEqual([
+      '/api/git/status?projectId=project-full-cache-to-light',
+      '/api/git/status?projectId=project-full-cache-to-light&light=1',
+    ])
+  })
+
+  it('piggybacks concurrent light requests onto an in-flight full request with independent abort', async () => {
+    const { calls, deferred } = stubControllableFetch()
+    const fullController = new AbortController()
+    const lightController = new AbortController()
+
+    const fullPromise = getGitStatus('project-full-inflight-to-light', fullController.signal)
+    const lightPromise = getGitStatus('project-full-inflight-to-light', lightController.signal, { light: true })
+      .catch((error: unknown) => error)
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.url).toBe('/api/git/status?projectId=project-full-inflight-to-light')
+
+    lightController.abort()
+    expect(calls[0]?.signal?.aborted).toBe(false)
+    expect(await lightPromise).toBeInstanceOf(DOMException)
+
+    deferred.resolve?.(new Response(JSON.stringify({ isGitRepository: true, branch: 'main', files: [] })))
+    expect(await fullPromise).toEqual({ isGitRepository: true, branch: 'main', files: [] })
+  })
+
+  it('keeps an in-flight full request alive for a piggybacking light caller when full aborts, and aborts when both leave', async () => {
+    const firstRun = stubControllableFetch()
+    const fullController = new AbortController()
+    const fullRejected = getGitStatus('project-full-inflight-keepalive', fullController.signal).catch((error: unknown) => error)
+    const lightPromise = getGitStatus('project-full-inflight-keepalive', undefined, { light: true })
+
+    expect(firstRun.calls).toHaveLength(1)
+    fullController.abort()
+    expect(firstRun.calls[0]?.signal?.aborted).toBe(false)
+    expect(await fullRejected).toBeInstanceOf(DOMException)
+
+    firstRun.deferred.resolve?.(new Response(JSON.stringify({ isGitRepository: true, branch: 'dev', files: [] })))
+    expect(await lightPromise).toEqual({ isGitRepository: true, branch: 'dev', files: [] })
+
+    const secondRun = stubControllableFetch()
+    const fullCtrl2 = new AbortController()
+    const lightCtrl2 = new AbortController()
+    const fullRejected2 = getGitStatus('project-full-inflight-abort-all', fullCtrl2.signal).catch((error: unknown) => error)
+    const lightRejected2 = getGitStatus('project-full-inflight-abort-all', lightCtrl2.signal, { light: true }).catch((error: unknown) => error)
+
+    expect(secondRun.calls).toHaveLength(1)
+    fullCtrl2.abort()
+    expect(secondRun.calls[0]?.signal?.aborted).toBe(false)
+    lightCtrl2.abort()
+    expect(secondRun.calls[0]?.signal?.aborted).toBe(true)
+    expect(await fullRejected2).toBeInstanceOf(DOMException)
+    expect(await lightRejected2).toBeInstanceOf(DOMException)
+  })
+
+  it('does not let full requests piggyback onto an in-flight light request', async () => {
+    const urls: string[] = []
+    const resolvers: ((response: Response) => void)[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      urls.push(url)
+      return new Promise<Response>((resolve) => {
+        resolvers.push(resolve)
+      })
+    }))
+
+    const lightPromise = getGitStatus('project-light-no-full-reuse', undefined, { light: true })
+    const fullPromise = getGitStatus('project-light-no-full-reuse')
+
+    expect(urls).toEqual([
+      '/api/git/status?projectId=project-light-no-full-reuse&light=1',
+      '/api/git/status?projectId=project-light-no-full-reuse',
+    ])
+
+    resolvers[0]?.(new Response(JSON.stringify({ isGitRepository: true, branch: 'dev', files: [] })))
+    resolvers[1]?.(new Response(JSON.stringify({ isGitRepository: true, branch: 'dev', files: [{ path: 'a.ts', additions: 1, deletions: 0 }] })))
+    await Promise.all([lightPromise, fullPromise])
+  })
+
   it('drops the cached result as soon as a git write operation starts', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ isGitRepository: false, files: [] })))
     vi.stubGlobal('fetch', fetchMock)

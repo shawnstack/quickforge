@@ -9,15 +9,22 @@ import { streamSimpleWithAiHttpLogging } from '../ai-http-logger.mjs'
 import { DEFAULT_AI_MAX_RETRIES, AI_GIT_COMMIT_MESSAGE_TOTAL_TIMEOUT_MS } from '../ai-provider-options.mjs'
 import { logger } from '../utils/logger.mjs'
 import { git, assertGitRepository, assertAttachedGitHead } from './workspace-git/process.mjs'
-import { listGitStatus } from './workspace-git/query.mjs'
+import { invalidateGitStatusInFlight, listGitStatus } from './workspace-git/query.mjs'
 
 export { git, isGitRepository, readGitFile } from './workspace-git/process.mjs'
 export {
   assertValidBranchName,
+  invalidateGitStatusInFlight,
   listGitBranches,
   listGitLog,
   listGitStatus,
 } from './workspace-git/query.mjs'
+
+/** 写操作结束后立即失效写前在途查询再读取状态，确保返回写后快照且不让并发读复用旧快照。 */
+function listFreshGitStatus(context) {
+  invalidateGitStatusInFlight(context.workspaceRoot)
+  return listGitStatus(context)
+}
 
 const MAX_COMMIT_MESSAGE_CHARS = 4000
 
@@ -53,7 +60,7 @@ export async function commitGitChanges(context, message, includeUnstaged) {
     throw error
   }
   await git(['commit', '-m', commitMessage], context.workspaceRoot)
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 async function normalizeGitOperationPath(context, value) {
@@ -72,26 +79,26 @@ export async function stageGitPath(context, value) {
   await assertGitRepository(context)
   const relativePath = await normalizeGitOperationPath(context, value)
   await git(['add', '-A', '--', relativePath], context.workspaceRoot)
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 export async function stageAllGitChanges(context) {
   await assertGitRepository(context)
   await git(['add', '-A'], context.workspaceRoot)
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 export async function unstageGitPath(context, value) {
   await assertGitRepository(context)
   const relativePath = await normalizeGitOperationPath(context, value)
   await git(['restore', '--staged', '--', relativePath], context.workspaceRoot)
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 export async function unstageAllGitChanges(context) {
   await assertGitRepository(context)
   await git(['restore', '--staged', '--', '.'], context.workspaceRoot)
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 export async function restoreGitPath(context, value) {
@@ -105,7 +112,7 @@ export async function restoreGitPath(context, value) {
     const file = resolveWorkspacePath(changedFile.path, context)
     await assertSafeWorkspacePath(file, context, { allowSensitive: true, ignoreMissing: true })
     await fs.rm(file, { recursive: true, force: true })
-    return listGitStatus(context)
+    return listFreshGitStatus(context)
   }
 
   const targets = [...new Set([changedFile.path, changedFile.oldPath].filter(Boolean))]
@@ -115,7 +122,7 @@ export async function restoreGitPath(context, value) {
 
   if (changedFile.status === 'added') {
     await git(['clean', '-fd', '--', changedFile.path], context.workspaceRoot)
-    return listGitStatus(context)
+    return listFreshGitStatus(context)
   }
 
   if (changedFile.oldPath) {
@@ -124,7 +131,7 @@ export async function restoreGitPath(context, value) {
   } else {
     await git(['restore', '--worktree', '--', changedFile.path], context.workspaceRoot)
   }
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 export async function restoreAllGitChanges(context) {
@@ -132,14 +139,14 @@ export async function restoreAllGitChanges(context) {
   await git(['restore', '--staged', '--', '.'], context.workspaceRoot, { allowFailure: true })
   await git(['restore', '--worktree', '--', '.'], context.workspaceRoot, { allowFailure: true })
   await git(['clean', '-fd'], context.workspaceRoot)
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 export async function pushGitBranch(context) {
   await assertGitRepository(context)
   await assertAttachedGitHead(context)
   await git(['push'], context.workspaceRoot)
-  return listGitStatus(context)
+  return listFreshGitStatus(context)
 }
 
 async function getApiKey(provider) {

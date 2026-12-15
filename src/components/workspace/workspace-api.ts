@@ -227,8 +227,9 @@ function joinGitStatusRequest(cacheKey: string, request: GitStatusRequest, signa
  *
  * - 同 projectId + 同模式复用共享在途请求（同项目最多 1 条连接），各调用方按引用计数独立退出。
  * - 可选 `{ force: true }` 绕过短 TTL 缓存，供手动刷新使用。
- * - 可选 `{ light: true }` 请求 `light=1`：只取 branch/counts，跳过服务端 numstat 与行数统计；
- *   light 结果独立缓存，不会污染也不会复用 full 结果。
+ * - 可选 `{ light: true }` 请求 `light=1`（跳过服务端 numstat 与行数统计）；
+ *   非 force 模式下若命中未过期 full 缓存或存在在途 full 请求，则直接复用超集结果，
+ *   但 light 结果仍独立缓存，绝不写入或污染 full 缓存。
  */
 export function getGitStatus(
   projectId: string,
@@ -237,11 +238,16 @@ export function getGitStatus(
 ) {
   const light = options.light === true
   const cacheKey = gitStatusCacheKey(projectId, light)
+  const fullKey = gitStatusCacheKey(projectId, false)
   if (options.force) {
     gitStatusCache.delete(cacheKey)
   } else {
-    const cached = readGitStatusCache(cacheKey)
+    const cached = readGitStatusCache(cacheKey) ?? (light ? readGitStatusCache(fullKey) : undefined)
     if (cached) return Promise.resolve(cached)
+    if (light) {
+      const existingFull = gitStatusRequests.get(fullKey)
+      if (existingFull) return joinGitStatusRequest(fullKey, existingFull, signal)
+    }
   }
   const url = `/api/git/status?${projectQuery(projectId)}${light ? '&light=1' : ''}`
   return joinGitStatusRequest(cacheKey, acquireGitStatusRequest(projectId, cacheKey, url), signal)

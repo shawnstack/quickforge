@@ -521,4 +521,46 @@ describe('SSE streaming throttle and backpressure', () => {
 
     req.emit('close')
   })
+
+  it('tracks active global SSE client count accurately across connect, failed init, and repeated close/error events', async () => {
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+    const { getActiveGlobalSseClientCount } = await import('../../../server/routes/agent/stream.mjs')
+
+    expect(getActiveGlobalSseClientCount()).toBe(0)
+
+    const createClient = () => {
+      const req = new TestEventEmitter()
+      req.method = 'GET'
+      req.headers = {}
+      const res = new TestEventEmitter()
+      res.writableEnded = false
+      res.writeHead = vi.fn()
+      res.flushHeaders = vi.fn()
+      res.write = vi.fn()
+      res.end = vi.fn(() => { res.writableEnded = true })
+      return { req, res }
+    }
+
+    const failedInit = createClient()
+    failedInit.res.writeHead = vi.fn(() => { throw new Error('writeHead failed') })
+    await handleAgentApi(failedInit.req, failedInit.res, new URL('http://localhost/api/agents/events'))
+    expect(getActiveGlobalSseClientCount()).toBe(0)
+
+    const first = createClient()
+    const second = createClient()
+    await handleAgentApi(first.req, first.res, new URL('http://localhost/api/agents/events'))
+    expect(getActiveGlobalSseClientCount()).toBe(1)
+
+    await handleAgentApi(second.req, second.res, new URL('http://localhost/api/agents/events'))
+    expect(getActiveGlobalSseClientCount()).toBe(2)
+
+    first.res.emit('error', new Error('socket reset'))
+    first.res.emit('close')
+    first.req.emit('close')
+    expect(getActiveGlobalSseClientCount()).toBe(1)
+
+    second.req.emit('close')
+    second.res.emit('close')
+    expect(getActiveGlobalSseClientCount()).toBe(0)
+  })
 })

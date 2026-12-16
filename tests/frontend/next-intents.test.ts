@@ -119,6 +119,95 @@ describe('next-intents settings cache & live broadcast', () => {
 
     unsubscribe()
   })
+
+  it('ignores stale concurrent saveNextIntentsSettings completions so an earlier save never overwrites a newer cache value', async () => {
+    const deferredSaves: Array<() => void> = []
+    const storage = {
+      settings: {
+        get: async () => null,
+        set: vi.fn(
+          () => new Promise<void>((resolve) => {
+            deferredSaves.push(resolve)
+          }),
+        ),
+      },
+    } as unknown as AppStorage
+
+    const listener = vi.fn()
+    const unsubscribe = subscribeNextIntentsSettings(listener)
+
+    const firstSave = saveNextIntentsSettings(storage, {
+      enabled: false,
+      mode: 'rules',
+      modelRef: null,
+    })
+    const secondSave = saveNextIntentsSettings(storage, {
+      enabled: true,
+      mode: 'sidecar',
+      modelRef: { version: 1, source: 'custom', providerId: 'p-new', modelId: 'm-new' },
+    })
+
+    expect(deferredSaves).toHaveLength(2)
+
+    deferredSaves[1]()
+    const secondResult = await secondSave
+    expect(secondResult).toEqual({
+      enabled: true,
+      mode: 'sidecar',
+      modelRef: { version: 1, source: 'custom', providerId: 'p-new', modelId: 'm-new' },
+    })
+    expect(getCachedNextIntentsSettings()).toEqual(secondResult)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    deferredSaves[0]()
+    const firstResult = await firstSave
+    expect(firstResult).toEqual({
+      enabled: false,
+      mode: 'rules',
+      modelRef: null,
+    })
+    expect(getCachedNextIntentsSettings()).toEqual(secondResult)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+  })
+
+  it('prevents stale late-resolving loadNextIntentsSettings from overwriting a newer save or newer load', async () => {
+    const deferredLoads: Array<(value: unknown) => void> = []
+    const storage = {
+      settings: {
+        get: vi.fn(
+          () => new Promise<unknown>((resolve) => {
+            deferredLoads.push(resolve)
+          }),
+        ),
+        set: vi.fn(async () => {}),
+      },
+    } as unknown as AppStorage
+
+    const staleLoad = loadNextIntentsSettings(storage)
+    const saved = await saveNextIntentsSettings(storage, {
+      enabled: false,
+      mode: 'sidecar',
+      modelRef: null,
+    })
+    expect(getCachedNextIntentsSettings()).toEqual(saved)
+
+    deferredLoads[0]({ enabled: true, mode: 'auto', modelRef: null })
+    const loadedAfterSave = await staleLoad
+    expect(getCachedNextIntentsSettings()).toEqual(saved)
+    expect(loadedAfterSave).toEqual(saved)
+
+    const firstLoad = loadNextIntentsSettings(storage)
+    const secondLoad = loadNextIntentsSettings(storage)
+    deferredLoads[2]({ enabled: false, mode: 'rules', modelRef: null })
+    await secondLoad
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', modelRef: null })
+
+    deferredLoads[1]({ enabled: true, mode: 'auto', modelRef: null })
+    await firstLoad
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', modelRef: null })
+  })
 })
 
 describe('next-intents SSE dispatch & store lifecycle', () => {

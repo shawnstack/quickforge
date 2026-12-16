@@ -1,7 +1,7 @@
 import { isBotOwnedSessionId } from '../bots.mjs'
 import { activeGoalStatus } from '../goal/engine.mjs'
 import { agentSessions } from '../agent-session-store.mjs'
-import { agentEvents, getSessionContextUsage } from '../agent-session-events.mjs'
+import { getActiveGlobalSseClientCount, getSessionContextUsage } from '../agent-session-events.mjs'
 import { getCachedNextIntentsSettings, isNextIntentsSettingsCacheLoaded, readNextIntentsSettings } from './settings.mjs'
 import { extractNextIntentsFromMessage } from './parser.mjs'
 import { buildRuleNextIntents } from './rules.mjs'
@@ -245,7 +245,7 @@ function hasLiveClient(session) {
   return Boolean(
     session.sseConnected
     || (session.eventBus?.listenerCount?.('agent_event') > 0)
-    || (agentEvents.listenerCount('agent_event') > 0),
+    || (getActiveGlobalSseClientCount() > 0),
   )
 }
 

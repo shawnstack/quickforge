@@ -1,18 +1,27 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const monacoViewerMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../../src/components/workspace/MermaidDiagram', () => ({
   MermaidDiagram: ({ source }: { source: string }) => createElement('pre', null, source),
 }))
 
 vi.mock('../../src/components/workspace/MonacoCodeViewer', () => ({
-  MonacoCodeViewer: () => null,
+  MonacoCodeViewer: (props: Record<string, unknown>) => {
+    monacoViewerMock(props)
+    return null
+  },
 }))
 
 import { MarkdownReader } from '../../src/components/workspace/MarkdownReader'
 
 describe('MarkdownReader', () => {
+  beforeEach(() => {
+    monacoViewerMock.mockClear()
+  })
+
   it('renders Markdown image syntax with a workspace-relative source', () => {
     const markup = renderToStaticMarkup(createElement(MarkdownReader, {
       projectId: 'project 1',
@@ -37,5 +46,40 @@ describe('MarkdownReader', () => {
     }))
 
     expect(markup).not.toContain('<script>')
+  })
+
+  it('forwards distinct projectId values to MonacoCodeViewer in source mode for same-named Markdown files', () => {
+    renderToStaticMarkup(createElement(MarkdownReader, {
+      projectId: 'project-alpha',
+      path: 'README.md',
+      content: '# Alpha',
+      language: 'markdown',
+      mode: 'source',
+    }))
+
+    renderToStaticMarkup(createElement(MarkdownReader, {
+      projectId: 'project-beta',
+      path: 'README.md',
+      content: '# Beta',
+      language: 'markdown',
+      mode: 'source',
+    }))
+
+    expect(monacoViewerMock).toHaveBeenCalledTimes(2)
+    expect(monacoViewerMock.mock.calls[0]?.[0]).toMatchObject({
+      projectId: 'project-alpha',
+      path: 'README.md',
+      content: '# Alpha',
+      language: 'markdown',
+    })
+    expect(monacoViewerMock.mock.calls[1]?.[0]).toMatchObject({
+      projectId: 'project-beta',
+      path: 'README.md',
+      content: '# Beta',
+      language: 'markdown',
+    })
+    expect(monacoViewerMock.mock.calls[0]?.[0]?.projectId).not.toBe(
+      monacoViewerMock.mock.calls[1]?.[0]?.projectId,
+    )
   })
 })

@@ -5,6 +5,10 @@ import { projectEventForClient, projectStateForClient, sessionAttachmentUrlFor }
 import { createConnectionProjector } from '../../message-log.mjs'
 import { globalEventLog } from '../../event-log.mjs'
 import {
+  getActiveGlobalSseClientCount,
+  registerActiveGlobalSseClient,
+} from '../../agent-session-events.mjs'
+import {
   getSessionState,
   getSessionEventBus,
   tryAcquireSse,
@@ -20,6 +24,8 @@ import {
   writeSseEvent,
   writeSseKeepAlive,
 } from '../sse-transport.mjs'
+
+export { getActiveGlobalSseClientCount }
 
 /**
  * HEAD request to check whether the SSE stream for a session is available.
@@ -69,6 +75,7 @@ export function handleGlobalStream(req, res, url) {
 
   let failureLogged = false
   let cleanedUp = false
+  let unregisterGlobalClient = null
   let keepAlive = null
   const projector = createConnectionProjector()
   const logFailure = (failureType, error) => {
@@ -104,6 +111,8 @@ export function handleGlobalStream(req, res, url) {
     }
     updateThrottle.dispose()
     projector.clear()
+    unregisterGlobalClient?.()
+    unregisterGlobalClient = null
     agentEvents.removeListener('agent_event', onAgentEvent)
     if (!res.writableEnded) {
       res.end()
@@ -180,6 +189,7 @@ export function handleGlobalStream(req, res, url) {
   }, 15000)
 
   agentEvents.on('agent_event', onAgentEvent)
+  unregisterGlobalClient = registerActiveGlobalSseClient()
 }
 
 /** Stream events for a single session over SSE with exclusive tab acquisition. */

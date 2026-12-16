@@ -22,6 +22,9 @@ export const DEFAULT_NEXT_INTENTS_SETTINGS: NextIntentsSettings = {
 const VALID_MODES = new Set<NextIntentsMode>(['auto', 'sidecar', 'rules'])
 
 let cachedNextIntentsSettings: NextIntentsSettings = { ...DEFAULT_NEXT_INTENTS_SETTINGS }
+let latestWriteSeq = 0
+let latestLoadSeq = 0
+let cacheVersion = 0
 
 type NextIntentsSettingsListener = () => void
 const nextIntentsSettingsListeners = new Set<NextIntentsSettingsListener>()
@@ -70,6 +73,7 @@ export function normalizeNextIntentsSettings(value: unknown): NextIntentsSetting
 }
 
 function writeCache(settings: NextIntentsSettings): NextIntentsSettings {
+  cacheVersion += 1
   cachedNextIntentsSettings = settings
   for (const listener of [...nextIntentsSettingsListeners]) listener()
   return settings
@@ -80,6 +84,7 @@ function ensureBroadcastChannel(): BroadcastChannel | null {
   try {
     broadcastChannel = new BroadcastChannel(NEXT_INTENTS_BROADCAST_CHANNEL)
     broadcastChannel.onmessage = (event: MessageEvent) => {
+      latestWriteSeq += 1
       writeCache(normalizeNextIntentsSettings(event.data))
     }
   } catch {
@@ -110,12 +115,20 @@ export function useNextIntentsSettings(): NextIntentsSettings {
 }
 
 export async function loadNextIntentsSettings(storage: AppStorage): Promise<NextIntentsSettings> {
+  const loadSeq = ++latestLoadSeq
+  const writeSeqAtStart = latestWriteSeq
+  const versionAtStart = cacheVersion
   if (!storage?.settings?.get) return writeCache({ ...DEFAULT_NEXT_INTENTS_SETTINGS })
   const raw = await storage.settings.get<unknown>(NEXT_INTENTS_SETTINGS_KEY)
-  return writeCache(normalizeNextIntentsSettings(raw))
+  const normalized = normalizeNextIntentsSettings(raw)
+  if (loadSeq !== latestLoadSeq || writeSeqAtStart !== latestWriteSeq || versionAtStart !== cacheVersion) {
+    return cachedNextIntentsSettings
+  }
+  return writeCache(normalized)
 }
 
 export function applyNextIntentsSettingsValue(value: unknown): NextIntentsSettings {
+  latestWriteSeq += 1
   return writeCache(normalizeNextIntentsSettings(value))
 }
 
@@ -123,8 +136,12 @@ export async function saveNextIntentsSettings(
   storage: AppStorage,
   settings: NextIntentsSettings,
 ): Promise<NextIntentsSettings> {
+  const writeSeq = ++latestWriteSeq
   const normalized = normalizeNextIntentsSettings(settings)
   await storage.settings.set(NEXT_INTENTS_SETTINGS_KEY, normalized)
+  if (writeSeq !== latestWriteSeq) {
+    return normalized
+  }
   writeCache(normalized)
   try {
     ensureBroadcastChannel()?.postMessage(normalized)

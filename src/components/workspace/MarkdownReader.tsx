@@ -141,7 +141,7 @@ export function MarkdownReader({ projectId, path, content, language, mode, wordW
     <div className="flex h-full min-h-0 flex-col bg-background">
       <div className="min-h-0 flex-1">
         {mode === 'source' ? (
-          <MonacoCodeViewer path={path} content={content} language={language} wordWrap={wordWrap} line={line} revealNonce={revealNonce} findNonce={findNonce} />
+          <MonacoCodeViewer projectId={projectId} path={path} content={content} language={language} wordWrap={wordWrap} line={line} revealNonce={revealNonce} findNonce={findNonce} />
         ) : (
           <div className="h-full overflow-auto bg-background">
             <article className="quickforge-markdown-reader mx-auto max-w-3xl px-8 py-7 text-sm leading-7">

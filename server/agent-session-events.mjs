@@ -13,6 +13,24 @@ import { logger } from './utils/logger.mjs'
 
 export const agentEvents = new EventEmitter()
 
+let activeGlobalSseClientCount = 0
+
+/** Register an active global SSE client and return an idempotent unregister callback. */
+export function registerActiveGlobalSseClient() {
+  activeGlobalSseClientCount += 1
+  let active = true
+  return () => {
+    if (!active) return
+    active = false
+    activeGlobalSseClientCount = Math.max(0, activeGlobalSseClientCount - 1)
+  }
+}
+
+/** Return the number of currently active global SSE client connections. */
+export function getActiveGlobalSseClientCount() {
+  return activeGlobalSseClientCount
+}
+
 const COMPACTED_TITLE_PREFIX = 'Compacted: '
 
 function assistantTextMessage(text, model, details) {

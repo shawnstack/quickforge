@@ -103,9 +103,10 @@ class GlobalAgentSseClient {
       'turn_start', 'turn_end', 'message_update',
       'tool_execution_start', 'tool_execution_update', 'tool_execution_end',
       'error', 'session_created', 'title_updated', 'session_forked', 'scheduled_task_notification', 'scheduled_task_started',
+      'bot_heartbeat_notification',
       'tool_approval_required', 'ask_user_required', 'ask_user_answered', 'auto_compact_state', 'auto_compact_completed', 'auto_compact_failed', 'messages_replaced',
       'persist_degraded', 'model_stream_retry', 'goal_updated', 'background_commands', 'session_lease',
-      'inline_cards_updated', 'plugins_changed',
+      'inline_cards_updated', 'next_intents_updated', 'plugins_changed',
       'resync',
     ]
 
@@ -141,7 +142,7 @@ class GlobalAgentSseClient {
           for (const id of [...this.handlersBySession.keys()]) this.emit(id, data)
           return
         }
-        if (!sessionId && eventType !== 'scheduled_task_notification' && eventType !== 'plugins_changed') return
+        if (!sessionId && eventType !== 'scheduled_task_notification' && eventType !== 'bot_heartbeat_notification' && eventType !== 'plugins_changed') return
         if (eventType && data.type === undefined) data.type = eventType
         else if (eventType && data.type !== eventType) {
           const merged = { type: eventType, ...data }

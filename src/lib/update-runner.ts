@@ -74,10 +74,10 @@ export function clearUpdateError(): void {
   if (action.phase === 'error') resetAction()
 }
 
-/** 清理已结束（idle/error）的残留提示，供重新检查更新时避免旧文案遮挡新结果。 */
+/** 清理已结束（idle/completed/error）的残留提示，供重新检查更新时避免旧文案遮挡新结果。 */
 export function clearSettledUpdateNotice(): void {
   const { action, resetAction } = useUpdateCheckStore.getState()
-  if (action.phase === 'idle' || action.phase === 'error') resetAction()
+  if (action.phase === 'idle' || action.phase === 'completed' || action.phase === 'error') resetAction()
 }
 
 /** 仅供测试清理模块内并发防重入锁。 */
@@ -151,7 +151,9 @@ export function runRuntimeUpdate(deps: RuntimeUpdateDeps = {}): Promise<boolean>
 
       latestLogFile = payload?.logFile
 
-      useUpdateCheckStore.getState().setResult((prev) => ({
+      const resultStore = useUpdateCheckStore.getState()
+      const resultSeq = resultStore.nextCheckSeq()
+      resultStore.commitCheckResult(resultSeq, (prev) => ({
         ...prev,
         status: 'done',
         currentVersion: payload?.currentVersion ?? prev.currentVersion,

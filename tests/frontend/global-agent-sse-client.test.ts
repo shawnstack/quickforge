@@ -224,4 +224,64 @@ describe('globalAgentSseClient', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(MockEventSource.instances).toHaveLength(2)
   })
+
+  it('registers named listeners for next_intents_updated and bot_heartbeat_notification without falling back to onmessage', async () => {
+    const { globalAgentSseClient: client, subscribeToAgentEvents } = await import('../../src/lib/global-agent-sse-client')
+    const sessionHandler = vi.fn()
+    const globalHandler = vi.fn()
+    track(client.subscribe('session-1', '', sessionHandler))
+    track(subscribeToAgentEvents(globalHandler))
+
+    const source = latestSource()
+    source.emit('next_intents_updated', {
+      sessionId: 'session-1',
+      signature: '1:msg-1',
+      items: ['继续排查'],
+    })
+    source.emit('bot_heartbeat_notification', {
+      sessionId: 'bot-session-1',
+      botId: 'bot-1',
+      reportKey: 'rk-1',
+      title: 'BOT「巡检」有事报告',
+      status: 'idle',
+      message: '发现异常',
+    })
+    source.emit('bot_heartbeat_notification', {
+      botId: 'bot-2',
+      reportKey: 'rk-2',
+      title: 'BOT「值班」有事报告',
+      status: 'idle',
+      message: '无会话通知',
+    })
+
+    expect(sessionHandler).toHaveBeenCalledExactlyOnceWith({
+      type: 'next_intents_updated',
+      sessionId: 'session-1',
+      signature: '1:msg-1',
+      items: ['继续排查'],
+    })
+    expect(globalHandler).toHaveBeenCalledWith({
+      type: 'next_intents_updated',
+      sessionId: 'session-1',
+      signature: '1:msg-1',
+      items: ['继续排查'],
+    })
+    expect(globalHandler).toHaveBeenCalledWith({
+      type: 'bot_heartbeat_notification',
+      sessionId: 'bot-session-1',
+      botId: 'bot-1',
+      reportKey: 'rk-1',
+      title: 'BOT「巡检」有事报告',
+      status: 'idle',
+      message: '发现异常',
+    })
+    expect(globalHandler).toHaveBeenCalledWith({
+      type: 'bot_heartbeat_notification',
+      botId: 'bot-2',
+      reportKey: 'rk-2',
+      title: 'BOT「值班」有事报告',
+      status: 'idle',
+      message: '无会话通知',
+    })
+  })
 })

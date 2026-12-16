@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlarmClock, Loader2, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -111,10 +111,21 @@ export function BotHeartbeatTemplateSection({
 }) {
   const [content, setContent] = useState('')
   const [isDefault, setIsDefault] = useState(true)
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
   const [saving, setSaving] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const onErrorRef = useRef(onError)
+
+  useEffect(() => {
+    onErrorRef.current = onError
+  }, [onError])
+
+  const requestKey = `${botId}:${reloadNonce}`
+  const loading = Boolean(botId) && loadedKey !== requestKey
+  const loadFailed = Boolean(botId) && failedKey === requestKey
 
   useEffect(() => {
     if (!botId) return
@@ -124,14 +135,19 @@ export function BotHeartbeatTemplateSection({
         if (cancelled) return
         setContent(payload.content ?? '')
         setIsDefault(Boolean(payload.isDefault))
-        setLoading(false)
+        setFailedKey(null)
+        setStatusMessage(null)
+        setLoadedKey(requestKey)
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return
-        setLoading(false)
+        setFailedKey(requestKey)
+        setStatusMessage(null)
+        setLoadedKey(requestKey)
+        onErrorRef.current(err instanceof Error ? err.message : String(err))
       })
     return () => { cancelled = true }
-  }, [botId])
+  }, [botId, requestKey])
 
   return (
     <section className="mb-5">
@@ -146,6 +162,20 @@ export function BotHeartbeatTemplateSection({
           {loading ? (
             <div className="flex items-center gap-2 py-3 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />{t('loading')}
+            </div>
+          ) : loadFailed ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
+              <span>{t('requestFailed')}</span>
+              <button
+                type="button"
+                className={cn(DIALOG_GHOST, 'h-6 px-2 text-[11px]')}
+                onClick={() => {
+                  onError(null)
+                  setReloadNonce((count) => count + 1)
+                }}
+              >
+                {t('retry')}
+              </button>
             </div>
           ) : (
             <textarea
@@ -163,7 +193,7 @@ export function BotHeartbeatTemplateSection({
             <button
               type="button"
               className={DIALOG_GHOST}
-              disabled={saving || resetting || loading}
+              disabled={saving || resetting || loading || loadFailed || !botId}
               onClick={async () => {
                 if (!botId) return
                 setSaving(true)
@@ -184,7 +214,7 @@ export function BotHeartbeatTemplateSection({
             <button
               type="button"
               className={cn(DIALOG_GHOST, 'gap-1')}
-              disabled={saving || resetting || loading || isDefault}
+              disabled={saving || resetting || loading || loadFailed || isDefault || !botId}
               onClick={async () => {
                 if (!botId) return
                 setResetting(true)

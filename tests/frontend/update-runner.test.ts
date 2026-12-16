@@ -195,4 +195,54 @@ describe('update-runner', () => {
       logFile: '/var/log/qf-update.log',
     })
   })
+
+  it('旧检查先发、更新完成、旧检查后到时，晚到响应不得用旧 updateAvailable 覆盖最新结果', async () => {
+    const staleCheckSeq = useUpdateCheckStore.getState().nextCheckSeq()
+    useUpdateCheckStore.getState().commitCheckResult(staleCheckSeq, (prev) => ({ ...prev, status: 'checking' }))
+
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      jsonResponse({
+        updateStarted: false,
+        updated: true,
+        currentVersion: '2.4.0',
+        latestVersion: '2.4.0',
+      }),
+    )
+
+    const ok = await runRuntimeUpdate({ fetchImpl })
+    expect(ok).toBe(true)
+    expect(useUpdateCheckStore.getState().result.updateAvailable).toBe(false)
+    expect(useUpdateCheckStore.getState().result.currentVersion).toBe('2.4.0')
+
+    const staleCommitted = useUpdateCheckStore.getState().commitCheckResult(staleCheckSeq, {
+      status: 'done',
+      currentVersion: '2.3.1',
+      latestVersion: '2.4.0',
+      updateAvailable: true,
+      hasNewerVersion: true,
+    })
+
+    expect(staleCommitted).toBe(false)
+    expect(useUpdateCheckStore.getState().result.updateAvailable).toBe(false)
+    expect(useUpdateCheckStore.getState().result.hasNewerVersion).toBe(false)
+    expect(useUpdateCheckStore.getState().result.currentVersion).toBe('2.4.0')
+  })
+
+  it('completed 终态调用 clearSettledUpdateNotice 时回到 idle', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      jsonResponse({
+        updateStarted: false,
+        updated: true,
+        currentVersion: '2.4.0',
+        latestVersion: '2.4.0',
+      }),
+    )
+
+    const ok = await runRuntimeUpdate({ fetchImpl })
+    expect(ok).toBe(true)
+    expect(useUpdateCheckStore.getState().action.phase).toBe('completed')
+
+    clearSettledUpdateNotice()
+    expect(useUpdateCheckStore.getState().action).toEqual({ phase: 'idle' })
+  })
 })

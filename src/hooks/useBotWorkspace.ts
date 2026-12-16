@@ -146,7 +146,7 @@ export function useBotWorkspace(context: {
   }, [setBotMode, openBotSession])
 
   const handleBotChanged = useCallback((bot: BotSummary) => {
-    setBotSettings(bot)
+    setBotSettings((current) => (current?.id === bot.id ? { ...current, ...bot } : current))
     setBots((previous) => previous.map((item) => (item.id === bot.id ? { ...item, ...bot } : item)))
   }, [])
 

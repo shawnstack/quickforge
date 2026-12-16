@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { t } from '@/lib/i18n'
@@ -7,6 +7,7 @@ type MobileBottomSheetProps = {
   open: boolean
   title?: string
   ariaLabel: string
+  contentRef?: RefObject<HTMLDivElement | null>
   onClose: () => void
   children: ReactNode
 }
@@ -16,11 +17,15 @@ export function MobileBottomSheet({
   open,
   title,
   ariaLabel,
+  contentRef,
   onClose,
   children,
 }: MobileBottomSheetProps) {
+  const pointerDownInsideSheetRef = useRef(false)
+
   useEffect(() => {
     if (!open) return undefined
+    pointerDownInsideSheetRef.current = false
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -37,18 +42,28 @@ export function MobileBottomSheet({
     <div
       className="quickforge-mobile-sheet-backdrop"
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        event.stopPropagation()
+        pointerDownInsideSheetRef.current = event.target !== event.currentTarget
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        event.stopPropagation()
+        const startedInsideSheet = pointerDownInsideSheetRef.current
+        pointerDownInsideSheetRef.current = false
+        if (!startedInsideSheet && event.target === event.currentTarget) {
+          onClose()
+        }
       }}
     >
       <div
+        ref={contentRef}
         className="quickforge-mobile-sheet"
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
-        onPointerDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          pointerDownInsideSheetRef.current = true
+          event.stopPropagation()
+        }}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="quickforge-mobile-sheet-handle-bar" aria-hidden="true">

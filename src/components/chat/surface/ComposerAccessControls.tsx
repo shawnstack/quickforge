@@ -2,7 +2,7 @@
 import { forwardRef, type RefObject, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
-import { isMobileViewportNow } from '@/hooks/useMobileViewport'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { t } from '@/lib/i18n'
 import type { AgentAccessMode } from '@/lib/types'
 
@@ -149,7 +149,8 @@ export function positionAgentAccessMenu(
 }
 
 export function AgentAccessMenu({ mode, anchor, menuRef, onSelect, onClose }: AgentAccessMenuProps) {
-  const mobileViewport = isMobileViewportNow()
+  const mobileViewport = useMobileViewport()
+  const useMobileSheet = mobileViewport && Boolean(onClose)
   const items = (['default', 'full-access'] as const).map((itemMode) => {
     const selected = itemMode === mode
     return (
@@ -162,11 +163,15 @@ export function AgentAccessMenu({ mode, anchor, menuRef, onSelect, onClose }: Ag
         role="menuitemradio"
         aria-checked={selected}
         data-quickforge-agent-access-mode={itemMode}
-        onPointerDown={(event) => {
+        onPointerDown={useMobileSheet ? undefined : (event) => {
           event.preventDefault()
           event.stopPropagation()
           onSelect(itemMode)
         }}
+        onClick={useMobileSheet ? (event) => {
+          event.stopPropagation()
+          onSelect(itemMode)
+        } : undefined}
       >
         <span className="quickforge-agent-access-check-slot">{selected ? <AccessCheckIcon /> : null}</span>
         <span className="quickforge-agent-access-option-icon-wrap">
@@ -177,10 +182,10 @@ export function AgentAccessMenu({ mode, anchor, menuRef, onSelect, onClose }: Ag
     )
   })
 
-  if (mobileViewport && onClose) {
+  if (useMobileSheet && onClose) {
     return (
-      <MobileBottomSheet open title={t('agentAccessMenuLabel')} ariaLabel={t('agentAccessMenuLabel')} onClose={onClose}>
-        <div ref={menuRef} role="menu" aria-label={t('agentAccessMenuLabel')} className="flex flex-col gap-1 py-1">
+      <MobileBottomSheet open title={t('agentAccessMenuLabel')} ariaLabel={t('agentAccessMenuLabel')} contentRef={menuRef} onClose={onClose}>
+        <div role="menu" aria-label={t('agentAccessMenuLabel')} className="flex flex-col gap-1 py-1">
           {items}
         </div>
       </MobileBottomSheet>

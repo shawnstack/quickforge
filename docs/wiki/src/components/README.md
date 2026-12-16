@@ -230,7 +230,7 @@ components/
 │   ├── button.tsx                  # 按钮组件 (40 行)
 │   ├── confirm-dialog.tsx          # 确认对话框（命令式 showConfirm/showAlert；模块级互斥防叠加、focus trap、关闭后焦点恢复）
 │   ├── input.tsx                   # 输入框组件 (19 行)：聚焦反馈 `focus-visible:border-ring` + `focus-visible:ring-2` + `focus-visible:ring-ring`（**有意补齐**：旧 `focus-visible:border-primary` 在移除依赖前是死类、不渲染聚焦边框，故与移除依赖前实际渲染不同）
-│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (80 行)：createPortal 挂载、遮罩点击与 Escape 关闭、兼容安全区
+│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (95 行)：createPortal 挂载、遮罩点击与 Escape 关闭、兼容安全区
 │   ├── prompt-dialog.tsx           # 提示输入对话框 (128 行)
 │   └── toast.tsx                   # Toast 通知组件 (148 行)
 ├── ErrorBoundary.tsx               # 错误边界组件 (63 行)
@@ -571,7 +571,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - confirm / prompt 通过 `createPortal` 实现模态对话框
 - confirm 对话框行为契约：同一时刻最多一个（互斥，并发请求按取消 resolve）；Tab 焦点循环（focus trap）；关闭后焦点恢复到触发元素；destructive 变体焦点初始落"取消"且 Enter 不触发确认
 - toast 按状态分级语义：error 用 `role="alert"`，success/running 用 `role="status"`（polite），支持自动消失和动画
-- `ui/mobile-bottom-sheet.tsx` (80 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，含顶部拖动手柄、可选标题与关闭按钮；支持遮罩点击/`pointerDown` 与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/ConversationHeader.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
+- `ui/mobile-bottom-sheet.tsx` (95 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，含顶部拖动手柄、可选标题与关闭按钮；支持遮罩点击/`pointerDown` 与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/ConversationHeader.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
 
 ### plugins/PluginSlot.tsx (275 行) & plugins/PluginFrame.tsx (231 行)
 

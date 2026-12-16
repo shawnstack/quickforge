@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
-import { isMobileViewportNow } from '@/hooks/useMobileViewport'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { t } from '@/lib/i18n'
 import type { CapabilitySuggestion } from '../capability-suggestions'
 
@@ -177,6 +177,7 @@ function PlusMenuItem({
   label,
   description,
   pluginName,
+  selectOnClick = false,
   onSelect,
 }: {
   className?: string
@@ -184,6 +185,7 @@ function PlusMenuItem({
   label: string
   description?: string
   pluginName?: string
+  selectOnClick?: boolean
   onSelect: () => void
 }) {
   return (
@@ -192,11 +194,15 @@ function PlusMenuItem({
       role="menuitem"
       className={`quickforge-plus-popover-item${className ? ` ${className}` : ''}`}
       data-quickforge-plugin-name={pluginName}
-      onPointerDown={(event) => {
+      onPointerDown={selectOnClick ? undefined : (event) => {
         event.preventDefault()
         event.stopPropagation()
         onSelect()
       }}
+      onClick={selectOnClick ? (event) => {
+        event.stopPropagation()
+        onSelect()
+      } : undefined}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
@@ -233,9 +239,10 @@ export function ComposerPlusPopover({
   const { open, view, setView, close, triggerRef } = controller
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const [anchor, setAnchor] = useState<PlusPopoverAnchor | null>(null)
+  const mobileViewport = useMobileViewport()
 
   useLayoutEffect(() => {
-    if (!open) return undefined
+    if (!open || mobileViewport) return undefined
     const reposition = () => {
       const trigger = triggerRef.current
       if (!trigger) return
@@ -255,7 +262,7 @@ export function ComposerPlusPopover({
       window.removeEventListener('resize', reposition, true)
       window.removeEventListener('scroll', reposition, true)
     }
-  }, [open, view, triggerRef])
+  }, [open, view, triggerRef, mobileViewport])
 
   useEffect(() => {
     if (!open) return undefined
@@ -286,17 +293,20 @@ export function ComposerPlusPopover({
       else nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length
       items[nextIndex]?.focus()
     }
-    document.addEventListener('pointerdown', onPointerDown, true)
+    if (!mobileViewport) {
+      document.addEventListener('pointerdown', onPointerDown, true)
+    }
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
+      if (!mobileViewport) {
+        document.removeEventListener('pointerdown', onPointerDown, true)
+      }
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [close, open, triggerRef])
+  }, [close, open, triggerRef, mobileViewport])
 
   if (!open) return null
 
-  const mobileViewport = isMobileViewportNow()
   const menuTitle = view === 'plugins' ? t('composerAddPlugins') : t('composerAddMenu')
   const menuItems = view === 'main' ? (
     <>
@@ -304,6 +314,7 @@ export function ComposerPlusPopover({
         <PlusMenuItem
           icon={AttachmentIcon}
           label={t('composerAddAttachment')}
+          selectOnClick={mobileViewport}
           onSelect={() => {
             close()
             onPickAttachment()
@@ -314,6 +325,7 @@ export function ComposerPlusPopover({
         <PlusMenuItem
           icon={PluginsIcon}
           label={t('composerAddPlugins')}
+          selectOnClick={mobileViewport}
           onSelect={() => setView('plugins')}
         />
       ) : null}
@@ -324,6 +336,7 @@ export function ComposerPlusPopover({
         className="quickforge-plus-popover-back"
         icon={BackIcon}
         label={t('composerAddBack')}
+        selectOnClick={mobileViewport}
         onSelect={() => setView('main')}
       />
       {availablePluginRows().map((row) => (
@@ -333,6 +346,7 @@ export function ComposerPlusPopover({
           label={row.label}
           description={row.description}
           pluginName={row.pluginName}
+          selectOnClick={mobileViewport}
           onSelect={() => {
             selectPluginCapability(row.pluginName)
             close()
@@ -344,8 +358,8 @@ export function ComposerPlusPopover({
 
   if (mobileViewport) {
     return (
-      <MobileBottomSheet open title={menuTitle} ariaLabel={menuTitle} onClose={close}>
-        <div ref={popoverRef} role="menu" aria-label={menuTitle} className="flex flex-col py-1">
+      <MobileBottomSheet open title={menuTitle} ariaLabel={menuTitle} contentRef={popoverRef} onClose={close}>
+        <div role="menu" aria-label={menuTitle} className="flex flex-col py-1">
           {menuItems}
         </div>
       </MobileBottomSheet>

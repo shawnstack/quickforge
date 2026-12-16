@@ -31,7 +31,7 @@
 | [useAgentApprovalActions.ts](../../../../src/hooks/useAgentApprovalActions.ts) | 58 | 工具审批 / ask_user 应答统一出口（走当前 agent，失败统一抛错）；自动上下文压缩不再需要审批，对应 handler 已删除 |
 | [useTurnFileRollback.ts](../../../../src/hooks/useTurnFileRollback.ts) | 64 | 每轮产物卡「撤销本轮」：目标收集、会话切换静默关闭、轮键记账（rolledBackTurns） |
 | [useMobileSidebar.ts](../../../../src/hooks/useMobileSidebar.ts) | 109 | 移动端侧栏抽屉（Escape/焦点管理，Tab 循环由 `useDialogFocusTrap` 守住）+ 先收抽屉再转发桌面动作的 `*FromSidebar` 包装；抽屉开合直连 `ui-store` |
-| [useMobileViewport.ts](../../../../src/hooks/useMobileViewport.ts) | 33 | 手机窄屏断点（`< 768px`）响应式订阅与触控设备判别：导出 `MOBILE_VIEWPORT_MEDIA_QUERY`、`TOUCH_MOBILE_MEDIA_QUERY`、`isMobileViewportNow()`、`isTouchMobileDevice()`、`useMobileViewport(forceMobile?)`；供 `App.tsx`、`NewChatProjectPicker.tsx`、`ComposerPlusMenu.tsx`、`ComposerAccessControls.tsx`、`MessageEditor.tsx` 消费 |
+| [useMobileViewport.ts](../../../../src/hooks/useMobileViewport.ts) | 40 | 手机窄屏断点（`< 768px`）响应式订阅与触控设备判别：导出 `MOBILE_VIEWPORT_MEDIA_QUERY`、`TOUCH_MOBILE_MEDIA_QUERY`、`isMobileViewportNow()`、`isTouchMobileDevice()`、`useMobileViewport(forceMobile?)`；供 `App.tsx`、`NewChatProjectPicker.tsx`、`ComposerPlusMenu.tsx`、`ComposerAccessControls.tsx`、`MessageEditor.tsx` 消费 |
 | [useDialogFocusTrap.ts](../../../../src/hooks/useDialogFocusTrap.ts) | 58 | 弹窗焦点陷阱（从 `ui/confirm-dialog` 内联的键盘 effect 原样搬出，行为逐字等价后才替换）：只在 Tab 上介入，Esc/Enter 仍归调用方；可聚焦集合按固定选择器收集，`offsetParent === null` 视为不可见并跳过（当前焦点除外，否则停在 `position: fixed` 控件上的焦点会被判成不可见而失效）；焦点已在弹窗外时 Tab 落第一个、Shift+Tab 落最后一个并 `preventDefault`；`enabled` 用于受控弹窗关闭态联动，`restoreFocus` 默认 false（归还焦点归调用方，避免与 confirm-dialog 的容器级归还重复聚焦）；12 处弹窗/抽屉在用（confirm/prompt 对话框、附件浮层、bot 对话框、Git 两个弹窗、Skills 详情与页头弹层、移动端抽屉与连接页、Hooks 设置编辑器、分享链接页、侧栏搜索） |
 | [useModalIsolation.ts](../../../../src/hooks/useModalIsolation.ts) | 66 | 弹层背景隔离：沿父链把每一级兄弟节点置 `inert`（跳过 `SCRIPT`），模块级引用计数让嵌套弹层各持一份、卸载时同步摘除并保留兄弟原有 `inert`；不写 `aria-hidden`，Tab 循环与焦点归还仍归 `useDialogFocusTrap`；十三处弹层在用（命令式 createRoot 四处：confirm / prompt 对话框、chat surface 的 ApiKeyPromptDialog 与 AttachmentOverlay；声明式九处：Git 提交/推送与提交图弹窗、Skills 详情弹窗、侧栏搜索弹层、bot 新建与 bot 设置弹窗、分享操作面板、移动端删除确认、hooks 编辑面板；非模态弹层一例都不接——skills 页头路径 popover 与代码块语言菜单刻意不声明 `aria-modal`，接上会把页头其余按钮一起 inert 掉）。传 ref 时优先取**遮罩层**：遮罩里若有 `inset-0` 关闭热区，用卡片当起点会把那颗按钮一起 `inert`（拦掉点击）；`enabled` 选项供受控弹窗与 `open` / `bot` 联动 |
 | [usePinnedSummaryModel.ts](../../../../src/hooks/usePinnedSummaryModel.ts) | 163 | 置顶摘要 view-model：从 agent 快照派生 Todo/Subagent/后台命令/Goal，内部订阅相关 Agent 事件递增 revision，并同步 Goal UI store；ACP 会话排除 Goal，`invalidate()` 供 Goal 动作后强制刷新 |
@@ -127,7 +127,7 @@
 - 通过 `fetchActiveAgentStatuses` 轮询 + SSE 订阅
 - 每 5 秒自动刷新
 
-### useMobileViewport.ts (33 行)
+### useMobileViewport.ts (40 行)
 
 - 封装手机窄屏断点（`MOBILE_VIEWPORT_MEDIA_QUERY = '(max-width: 767px)'`）与触控手机设备判别（`TOUCH_MOBILE_MEDIA_QUERY = '(max-width: 767px) and (pointer: coarse)'`），无浏览器环境时安全返回 `false`
 - `useMobileViewport(forceMobile = false)` 通过 `window.matchMedia` 监听 `change` 事件，同时支持原生移动壳强制开启；`isMobileViewportNow()` 与 `isTouchMobileDevice()` 提供同步快照读取

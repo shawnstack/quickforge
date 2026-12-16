@@ -127,7 +127,7 @@ export function NewChatProjectPicker({
   }, [])
 
   useEffect(() => {
-    if (!open) return undefined
+    if (!open || isMobileViewport) return undefined
     updatePopoverPosition()
     const handleUpdate = () => updatePopoverPosition()
     window.addEventListener('resize', handleUpdate)
@@ -136,10 +136,10 @@ export function NewChatProjectPicker({
       window.removeEventListener('resize', handleUpdate)
       window.removeEventListener('scroll', handleUpdate, true)
     }
-  }, [open, updatePopoverPosition])
+  }, [open, isMobileViewport, updatePopoverPosition])
 
   useEffect(() => {
-    if (!open) return undefined
+    if (!open || isMobileViewport) return undefined
 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node
@@ -157,7 +157,7 @@ export function NewChatProjectPicker({
       document.removeEventListener('pointerdown', handlePointerDown, true)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [open])
+  }, [open, isMobileViewport])
 
   const handleSelectProject = (project: ProjectInfo) => {
     setOpen(false)
@@ -486,9 +486,10 @@ export function NewChatProjectPicker({
           open={open}
           title={view === 'create' ? t('newProjectInWorkspace') : t('chooseProject')}
           ariaLabel={t('chooseProject')}
+          contentRef={popoverRef}
           onClose={() => setOpen(false)}
         >
-          <div ref={popoverRef} className="quickforge-project-picker-popover quickforge-mobile-sheet-popover" role="menu">
+          <div className="quickforge-project-picker-popover quickforge-mobile-sheet-popover" role="menu">
             {pickerContent}
           </div>
         </MobileBottomSheet>

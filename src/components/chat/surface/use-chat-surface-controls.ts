@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 import { getAppStorage } from '@/storage'
 import { showAlert } from '@/components/ui/confirm-dialog'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { registerAgentAccessMenuCloser } from '../panel-decoration/agent-access-menu'
 import { positionAgentAccessMenu } from './ComposerAccessControls'
 import { useComposerPlusMenu } from './ComposerPlusMenu'
@@ -89,6 +90,7 @@ export function useAgentAccessMenu(
   const [open, setOpen] = useState(false)
   const [observedShowControl, setObservedShowControl] = useState(showAgentAccessControl)
   const [anchor, setAnchor] = useState<AgentAccessMenuAnchor | null>(null)
+  const mobileViewport = useMobileViewport()
   const close = useCallback(() => setOpen(false), [])
 
   if (observedShowControl !== showAgentAccessControl) {
@@ -102,7 +104,7 @@ export function useAgentAccessMenu(
   }, [])
 
   useLayoutEffect(() => {
-    if (!open) return undefined
+    if (!open || mobileViewport) return undefined
     const reposition = () => {
       const trigger = triggerRef.current
       if (!trigger) return
@@ -121,7 +123,7 @@ export function useAgentAccessMenu(
       window.removeEventListener('resize', reposition, true)
       window.removeEventListener('scroll', reposition, true)
     }
-  }, [open])
+  }, [open, mobileViewport])
 
   useEffect(() => {
     if (!open) return undefined
@@ -136,13 +138,17 @@ export function useAgentAccessMenu(
       event.preventDefault()
       setOpen(false)
     }
-    document.addEventListener('pointerdown', onPointerDown, true)
+    if (!mobileViewport) {
+      document.addEventListener('pointerdown', onPointerDown, true)
+    }
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
+      if (!mobileViewport) {
+        document.removeEventListener('pointerdown', onPointerDown, true)
+      }
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [open])
+  }, [open, mobileViewport])
 
   const toggle = useCallback(() => {
     if (open) {

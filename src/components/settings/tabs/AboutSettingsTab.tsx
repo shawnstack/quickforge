@@ -10,6 +10,13 @@ import {
   type UpdateCheckFrequency,
 } from '@/lib/update-check-settings'
 import { requestUpdateCheck } from '@/lib/update-check-poll'
+import {
+  clearSettledUpdateNotice,
+  confirmAndRunRuntimeUpdate,
+  isUpdateInProgress,
+  translateSystemActionError,
+} from '@/lib/update-runner'
+import { useUpdateCheckStore } from '@/stores/update-check-store'
 import { InfoTip } from '@/components/ui/info-tip'
 import { SettingsSwitch } from '@/components/settings/tabs/shared'
 import { useDesktopAutostart } from '@/hooks/useDesktopAutostart'
@@ -22,21 +29,6 @@ type AboutInfo = {
   bugsUrl?: string
 }
 
-type UpdateInfo = AboutInfo & {
-  channel?: 'npm-runtime'
-  distribution?: 'npm'
-  currentVersion: string
-  latestVersion: string
-  updateAvailable: boolean
-  localVersionIsNewer?: boolean
-  installCommand: string
-  releaseUrl?: string
-  updateStarted?: boolean
-  updaterPid?: number
-  logFile?: string
-  bootId?: string
-}
-
 type ServiceStatus = {
   ok: boolean
   bootId: string
@@ -45,19 +37,12 @@ type ServiceStatus = {
   isLocalRequest?: boolean
 }
 
-const UPDATE_TIMEOUT_MS = 180_000
 const RESTART_TIMEOUT_MS = 30_000
 const POLL_INTERVAL_MS = 1000
 const QUICKFORGE_RELEASES_URL = 'https://github.com/shawnstack/quickforge/releases/latest'
 
 function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
-}
-
-function translateSystemError(payload: { error?: string; code?: string } | null, fallback: string) {
-  if (payload?.code === 'system_restart_requires_auth') return t('systemRestartRequiresAuth')
-  if (payload?.code === 'system_update_requires_auth') return t('systemUpdateRequiresAuth')
-  return payload?.error || fallback
 }
 
 const FREQUENCY_OPTIONS: { value: UpdateCheckFrequency; label: () => string }[] = [
@@ -67,12 +52,11 @@ const FREQUENCY_OPTIONS: { value: UpdateCheckFrequency; label: () => string }[] 
   { value: 'off', label: () => t('frequencyOff') },
 ]
 
+/** 关于设置页：展示项目信息、开机自启、自动检查频率，并与外层共享更新状态和执行器。 */
 export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   const [about, setAbout] = useState<AboutInfo | undefined>(undefined)
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [checking, setChecking] = useState(false)
-  const [updating, setUpdating] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -80,6 +64,13 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   const [lastCheckAt, setLastCheckAt] = useState<string | null>(null)
   const [serviceStatus, setServiceStatus] = useState<ServiceStatus | undefined>(undefined)
   const autostart = useDesktopAutostart({ active })
+
+  const updateResult = useUpdateCheckStore((s) => s.result)
+  const updateAction = useUpdateCheckStore((s) => s.action)
+  const nextCheckSeq = useUpdateCheckStore((s) => s.nextCheckSeq)
+  const commitCheckResult = useUpdateCheckStore((s) => s.commitCheckResult)
+  const updating = isUpdateInProgress(updateAction.phase)
+  const hasNewerVersion = updateResult.hasNewerVersion ?? updateResult.updateAvailable
 
   const loadServiceStatus = async () => {
     const response = await fetch('/api/health', { cache: 'no-store' })
@@ -110,7 +101,7 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
           setLastCheckAt(settings.lastCheckAt)
           setServiceStatus(status)
         } catch {
-          // ignore — defaults are fine
+          return
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : t('requestFailed'))
@@ -136,6 +127,10 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
     setChecking(true)
     setMessage('')
     setError('')
+    clearSettledUpdateNotice()
+
+    const seq = nextCheckSeq()
+    commitCheckResult(seq, (prev) => ({ ...prev, status: 'checking' }))
 
     try {
       const outcome = await requestUpdateCheck({
@@ -144,48 +139,61 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
       })
       if (outcome.kind !== 'ok') throw new Error(outcome.message || t('updateCheckFailed'))
       const payload = outcome.payload
-      setUpdateInfo(payload as UpdateInfo)
-      setAbout(payload as AboutInfo)
+      const nextHasNewer = payload.updateAvailable === true
+      const nowIso = new Date().toISOString()
 
-      if ((payload as UpdateInfo).updateAvailable) {
+      let ignoredVersion: string | null = null
+      try {
+        const storage = getAppStorage()
+        const settings = await loadUpdateCheckSettings(storage)
+        ignoredVersion = settings.ignoredVersion
+        await saveUpdateCheckSettings(storage, { ...settings, lastCheckAt: nowIso })
+        setLastCheckAt(nowIso)
+      } catch {
+        ignoredVersion = null
+      }
+
+      const committed = commitCheckResult(seq, {
+        status: 'done',
+        currentVersion: payload.currentVersion,
+        latestVersion: payload.latestVersion,
+        hasNewerVersion: nextHasNewer,
+        updateAvailable: nextHasNewer && payload.latestVersion !== ignoredVersion,
+        localVersionIsNewer: payload.localVersionIsNewer,
+        installCommand: payload.installCommand,
+        releaseUrl: payload.releaseUrl,
+      })
+      if (!committed) return
+
+      if (payload.name && payload.version && payload.repositoryUrl) {
+        setAbout({
+          name: payload.name,
+          version: payload.version,
+          repositoryUrl: payload.repositoryUrl,
+          homepage: payload.homepage,
+          bugsUrl: payload.bugsUrl,
+        })
+      }
+
+      if (nextHasNewer) {
         setMessage(t('updateAvailableMessage', {
-          current: (payload as UpdateInfo).currentVersion,
-          latest: (payload as UpdateInfo).latestVersion,
+          current: payload.currentVersion || about?.version || '-',
+          latest: payload.latestVersion || '-',
         }))
-      } else if ((payload as UpdateInfo).localVersionIsNewer) {
+      } else if (payload.localVersionIsNewer) {
         setMessage(t('localVersionNewerMessage', {
-          current: (payload as UpdateInfo).currentVersion,
-          latest: (payload as UpdateInfo).latestVersion,
+          current: payload.currentVersion || about?.version || '-',
+          latest: payload.latestVersion || '-',
         }))
       } else {
-        setMessage(t('alreadyLatestVersion', { version: (payload as UpdateInfo).currentVersion }))
+        setMessage(t('alreadyLatestVersion', { version: payload.currentVersion || about?.version || '-' }))
       }
     } catch (err) {
+      commitCheckResult(seq, (prev) => ({ ...prev, status: 'error' }))
       setError(err instanceof Error ? err.message : t('updateCheckFailed'))
     } finally {
       setChecking(false)
     }
-  }
-
-  const pollUntilUpdated = async (previousBootId?: string) => {
-    const started = Date.now()
-
-    while (Date.now() - started < UPDATE_TIMEOUT_MS) {
-      await sleep(POLL_INTERVAL_MS)
-      try {
-        const response = await fetch(`/api/health?updatePoll=${Date.now()}`, { cache: 'no-store' })
-        const payload = await response.json().catch(() => null) as ServiceStatus | null
-        if (response.ok && payload?.ok && payload.bootId && payload.bootId !== previousBootId) {
-          setMessage(t('updateRestarted'))
-          window.setTimeout(() => window.location.reload(), 300)
-          return
-        }
-      } catch {
-        // Expected while the local service is updating and restarting.
-      }
-    }
-
-    throw new Error(t('updateRestartTimeout'))
   }
 
   const pollUntilRestarted = async (previousBootId?: string) => {
@@ -202,7 +210,7 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
           return
         }
       } catch {
-        // Expected while the local service is restarting.
+        continue
       }
     }
 
@@ -230,7 +238,7 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
         headers: { 'x-quickforge-action': 'restart' },
       })
       const payload = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(translateSystemError(payload, t('backendRestartFailed')))
+      if (!response.ok) throw new Error(translateSystemActionError(payload, t('backendRestartFailed')))
       await pollUntilRestarted(previousBootId)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('backendRestartFailed'))
@@ -247,42 +255,14 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
       return
     }
 
-    if (!updateInfo?.updateAvailable || updating) return
+    if (!hasNewerVersion || updating) return
 
-    const confirmed = await showConfirm({
-      description: t('updateConfirm', { command: updateInfo.installCommand }),
-      confirmLabel: t('updateRuntimeNow'),
-      cancelLabel: t('cancel'),
-    })
-    if (!confirmed) return
-
-    setUpdating(true)
-    setMessage(t('updatingQuickForge'))
+    setMessage('')
     setError('')
-
-    try {
-      const response = await fetch('/api/system/update', {
-        method: 'POST',
-        headers: { 'x-quickforge-action': 'update' },
-      })
-      const payload = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(translateSystemError(payload, t('updateFailed')))
-      setUpdateInfo(payload as UpdateInfo)
-      if (payload?.updateStarted) {
-        const logHint = payload.logFile ? ` ${t('updateLogFile', { path: payload.logFile })}` : ''
-        setMessage(`${t('updateStarted')}${logHint}`)
-        await pollUntilUpdated(payload.bootId)
-      } else {
-        setMessage(payload?.updated
-          ? t('updateCompleted')
-          : t('alreadyLatestVersion', { version: payload?.currentVersion || about?.version || '-' }))
-        setUpdating(false)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('updateFailed'))
-      setMessage('')
-      setUpdating(false)
-    }
+    await confirmAndRunRuntimeUpdate({
+      currentVersion: updateResult.currentVersion || about?.version,
+      latestVersion: updateResult.latestVersion,
+    })
   }
 
   const selectFrequency = async (next: UpdateCheckFrequency) => {
@@ -354,20 +334,22 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   }
 
   const updateStatus = () => {
-    if (!updateInfo) return null
+    if (!updateResult.latestVersion && !updateAction.logFile) return null
 
     return (
       <>
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('latestVersion')}
-              <InfoTip label={t('latestVersionDescription')} />
+        {updateResult.latestVersion ? (
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('latestVersion')}
+                <InfoTip label={t('latestVersionDescription')} />
+              </div>
             </div>
+            <div className="quickforge-settings-row-control quickforge-settings-readonly-value">{updateResult.latestVersion}</div>
           </div>
-          <div className="quickforge-settings-row-control quickforge-settings-readonly-value">{updateInfo.latestVersion}</div>
-        </div>
-        {updateInfo.logFile ? (
+        ) : null}
+        {updateAction.logFile ? (
           <div className="quickforge-settings-row">
             <div className="quickforge-settings-row-main">
               <div className="quickforge-settings-row-title">
@@ -376,7 +358,7 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
               </div>
             </div>
             <div className="quickforge-settings-row-control quickforge-settings-row-control-wide quickforge-settings-readonly-value">
-              <code>{updateInfo.logFile}</code>
+              <code>{updateAction.logFile}</code>
             </div>
           </div>
         ) : null}
@@ -419,8 +401,10 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
     return <div className="text-sm text-muted-foreground">{t('loading')}</div>
   }
 
-  const updateDisabled = checking || updating || !updateInfo?.updateAvailable
   const desktopApp = isDesktopApp()
+  const updateDisabled = checking || updating || !hasNewerVersion
+  const displayError = error || (updateAction.phase === 'error' ? (updateAction.error || t('updateFailed')) : '')
+  const displayMessage = displayError ? '' : (updateAction.message || message)
 
   return (
     <div className="quickforge-settings-stack">
@@ -524,8 +508,8 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
 
       {restartSection()}
 
-      {message ? <div className="quickforge-settings-message">{message}</div> : null}
-      {error ? <div className="quickforge-settings-alert" role="alert">{error}</div> : null}
+      {displayMessage ? <div className="quickforge-settings-message">{displayMessage}</div> : null}
+      {displayError ? <div className="quickforge-settings-alert" role="alert">{displayError}</div> : null}
     </div>
   )
 }

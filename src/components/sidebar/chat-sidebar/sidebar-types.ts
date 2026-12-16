@@ -6,6 +6,7 @@ import type {
 } from '@/lib/types'
 import type { BotSidebarProps } from '../../bots/bots-data'
 import type { SidebarSessionRowVariant } from './SidebarSessionRow'
+import type { UpdateActionState } from '@/stores/update-check-store'
 
 export type SidebarMenuPosition = { x: number; y: number }
 
@@ -108,10 +109,14 @@ export type ChatSidebarProps = {
   currentServerAlias?: string
   onOpenServer?: () => void
   onOpenUpdate?: () => void
+  onConfirmUpdate?: () => void
+  onRetryUpdate?: () => void
+  onClearUpdateError?: () => void
   onDismissUpdate?: () => void
   updateAvailable?: boolean
   latestVersion?: string
   currentVersion?: string
+  updateAction?: UpdateActionState
   onWidthChange?: (width: number) => void
   currentSessionHoverInfo?: {
     sessionId?: string

@@ -180,7 +180,9 @@ export function buildSidebarViewProps({
     updateAvailable: workspace.updateCheck.result.updateAvailable,
     latestVersion: workspace.updateCheck.result.latestVersion,
     currentVersion: workspace.updateCheck.result.currentVersion,
+    updateAction: workspace.updateCheck.action,
     onDismissUpdate: workspace.updateCheck.dismissUpdate,
+    onClearUpdateError: workspace.updateCheck.clearUpdateError,
     currentSessionHoverInfo,
   }
 
@@ -196,6 +198,12 @@ export function buildSidebarViewProps({
     onOpenSettings: modelActions.openDefaultOptionsSettings,
     onOpenServer: mobileShell ? openServerPicker : undefined,
     onOpenUpdate: modelActions.openAboutSettings,
+    onConfirmUpdate: () => {
+      void workspace.updateCheck.startUpdate()
+    },
+    onRetryUpdate: () => {
+      void workspace.updateCheck.retryUpdate()
+    },
     onWidthChange: handleSidebarWidthChange,
   }
 
@@ -228,6 +236,14 @@ export function buildSidebarViewProps({
     onOpenUpdate: () => {
       mobileSidebar.closeMobileSidebar()
       modelActions.openAboutSettings()
+    },
+    onConfirmUpdate: () => {
+      mobileSidebar.closeMobileSidebar()
+      void workspace.updateCheck.startUpdate()
+    },
+    onRetryUpdate: () => {
+      mobileSidebar.closeMobileSidebar()
+      void workspace.updateCheck.retryUpdate()
     },
   }
 

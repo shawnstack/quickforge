@@ -83,10 +83,14 @@ export const ChatSidebar = memo(function ChatSidebar({
   currentServerAlias,
   onOpenServer,
   onOpenUpdate,
+  onConfirmUpdate,
+  onRetryUpdate,
+  onClearUpdateError,
   onDismissUpdate,
   updateAvailable,
   latestVersion,
   currentVersion,
+  updateAction,
   onWidthChange,
   currentSessionHoverInfo,
   botShell,
@@ -427,6 +431,10 @@ export const ChatSidebar = memo(function ChatSidebar({
         updateAvailable={updateAvailable}
         latestVersion={latestVersion}
         currentVersion={currentVersion}
+        updateAction={updateAction}
+        onConfirmUpdate={onConfirmUpdate}
+        onRetryUpdate={onRetryUpdate}
+        onClearUpdateError={onClearUpdateError}
         onOpenUpdate={onOpenUpdate}
         onDismissUpdate={onDismissUpdate}
         currentServerUrl={currentServerUrl}

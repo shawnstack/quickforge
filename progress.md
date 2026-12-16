@@ -3,15 +3,16 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 清理历史过期设计稿与废弃计划（2026-12-16）
+## 侧栏外层直接确认更新与共享更新状态（2026-12-16）
 
-- **目标**：按用户要求清除 12 月初遗留的废弃设计稿、原型 HTML 与过期计划。
+- **目标**：将软件更新的确认与执行从「必须点进设置 → 关于」前移到侧栏底部外层直接确认、原地展示进度与错误重试，并让关于页复用同一份全局更新状态。
 - **改动**：
-  - 将 `feature_list.json` 中唯一遗留项 `chat-transcript-v3-offscreen-rows` 标为 `superseded` 并归档（活文件清空）。
-  - 清除 `docs/design/` 下的废弃设计与提案文件：窗口 v1/v2 与对话界面 v3 设计稿及一次性构建/校验脚本（7 个文件）、`bot-office-workbench/`、`workbench-redesign/`、`chat-error-display/`、`markdown-link-palette.html`，以及 `bot-mascot/` 下的预览 HTML、旧造型 GIF/PNG、`progress.md` 与 `series/` 预览图。
-  - 保留两处仍在发挥作用的文件：`docs/design/bot-mascot/generate-bot-gif.py`（前端吉祥物 CSS/几何代码生成器）及其精简后的 `README.md`，以及 `docs/design/per-compaction-records.zh-CN.md`（已落地的压缩记录文字契约）。
-  - 同步清理 `docs/wiki/src/components/README.md` 与 `docs/wiki/server/bots.md` 中指向已删预览 HTML 的死链引用。
-- **验证**：`node scripts/archive-harness.mjs` 归档成功；`tests/frontend/bot-mascot.test.ts`、`tests/frontend/windowed-messages.test.ts`、`tests/frontend/bot-mascot-goal-strip.test.ts` 通过；未触碰源码及生成产物。
+  - 扩展 `src/stores/update-check-store.ts` 与 `src/lib/update-check-poll.ts`：加入全局更新执行状态 `action`（`idle | updating | restarting | completed | error`、`message`、`error`、`logFile`）、`hasNewerVersion` 及检查序号守卫 `nextCheckSeq` / `commitCheckResult`，防止晚到旧检查结果覆盖新状态。
+  - 新增 `src/lib/update-runner.ts`：抽离统一确认弹窗、单飞防重入执行器 `confirmAndRunRuntimeUpdate` / `runRuntimeUpdate`、`/api/health` `bootId` 重启轮询与系统错误翻译。
+  - 更新 `src/hooks/useUpdateCheck.ts`、`src/components/sidebar/chat-sidebar/SidebarFooter.tsx`、`src/components/sidebar/chat-sidebar/sidebar-types.ts`、`src/components/sidebar/ChatSidebar.tsx`、`src/components/app/useAppNavigationShell.ts`、`src/lib/i18n.ts`：展开态/收起态外层直接弹出更新确认框、原地显示更新/重启进度与失败重试/详情入口，拆平嵌套按钮，补齐中英文文案并清理死键 `newVersionAvailableSub`。
+  - 改造 `src/components/settings/tabs/AboutSettingsTab.tsx`：直接消费全局更新检查结果与执行状态，发现新版本后无需二次点「检查更新」即可立即更新，并同步显示外层失败错误与日志路径。
+  - 新增/扩展单测：`tests/frontend/update-runner.test.ts`、`tests/frontend/sidebar-footer-update.test.ts`、`tests/frontend/about-settings-update.test.ts`、`tests/frontend/update-check-store.test.ts`。
+- **验证**：`npx vitest run sidebar i18n update about`（31 文件 199 用例）、`electron-autostart-structure`、`settings-workspace-react` 全通过；`npx tsc -b` 通过；全部 14 个改动及新增文件 `npx eslint` 0 错误；`SidebarFooter.tsx` 在 `semantic-color-class-parity.test.ts` 中 0 违规。
 
 ## Notes
 

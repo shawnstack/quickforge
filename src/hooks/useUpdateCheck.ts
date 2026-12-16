@@ -7,28 +7,36 @@ import {
   shouldCheckAtStartup,
 } from '@/lib/update-check-settings'
 import { requestUpdateCheck } from '@/lib/update-check-poll'
+import {
+  clearUpdateError,
+  confirmAndRunRuntimeUpdate,
+  runRuntimeUpdate,
+} from '@/lib/update-runner'
 import { logger } from '@/lib/logger'
 import { useUpdateCheckStore } from '@/stores/update-check-store'
-import type { UpdateCheckResult } from '@/stores/update-check-store'
+import type { UpdateActionState, UpdateCheckResult } from '@/stores/update-check-store'
 
 type PiStorage = Awaited<ReturnType<typeof initializePiStorage>>
 
 type UpdateCheckInfo = {
   result: UpdateCheckResult
+  action: UpdateActionState
   dismissUpdate: () => void
+  startUpdate: () => Promise<boolean>
+  retryUpdate: () => Promise<boolean>
+  clearUpdateError: () => void
 }
 
-/** 更新检查结果状态已迁入 useUpdateCheckStore（zustand）。
- *  本 hook 保留为兼容层：返回结构与旧实现一致，App.tsx 接线不变；
- *  setResult 引用恒定（等价于旧 useState setter），fetch / localStorage
- *  持久化副作用逻辑仍在此处。
- */
+/** 驱动启动期自动检查更新，并向外层壳层暴露共享更新状态与操作。 */
 export function useUpdateCheck(
   storageRef: React.MutableRefObject<PiStorage | null>,
   ready: boolean,
 ): UpdateCheckInfo {
   const result = useUpdateCheckStore((s) => s.result)
+  const action = useUpdateCheckStore((s) => s.action)
   const setResult = useUpdateCheckStore((s) => s.setResult)
+  const nextCheckSeq = useUpdateCheckStore((s) => s.nextCheckSeq)
+  const commitCheckResult = useUpdateCheckStore((s) => s.commitCheckResult)
   const startedRef = useRef(false)
 
   useEffect(() => {
@@ -48,16 +56,17 @@ export function useUpdateCheck(
       }
       if (!shouldCheckAtStartup(settings)) return
 
-      setResult((prev) => ({ ...prev, status: 'checking' }))
+      const seq = nextCheckSeq()
+      commitCheckResult(seq, (prev) => ({ ...prev, status: 'checking' }))
       try {
         const outcome = await requestUpdateCheck()
         if (outcome.kind !== 'ok') {
-          setResult((prev) => ({ ...prev, status: 'error' }))
+          commitCheckResult(seq, (prev) => ({ ...prev, status: 'error' }))
           return
         }
         const payload = outcome.payload
-        const updateAvailable =
-          payload.updateAvailable === true && payload.latestVersion !== settings.ignoredVersion
+        const hasNewerVersion = payload.updateAvailable === true
+        const updateAvailable = hasNewerVersion && payload.latestVersion !== settings.ignoredVersion
         try {
           await saveUpdateCheckSettings(storage, {
             ...settings,
@@ -66,18 +75,22 @@ export function useUpdateCheck(
         } catch (error) {
           logger.error('Failed to persist last update-check time:', error)
         }
-        setResult({
+        commitCheckResult(seq, {
           status: 'done',
           currentVersion: payload.currentVersion,
           latestVersion: payload.latestVersion,
           updateAvailable,
+          hasNewerVersion,
+          localVersionIsNewer: payload.localVersionIsNewer,
+          installCommand: payload.installCommand,
+          releaseUrl: payload.releaseUrl,
         })
       } catch (error) {
         logger.error('Startup update check failed:', error)
-        setResult((prev) => ({ ...prev, status: 'error' }))
+        commitCheckResult(seq, (prev) => ({ ...prev, status: 'error' }))
       }
     })()
-  }, [ready, storageRef, setResult])
+  }, [ready, storageRef, nextCheckSeq, commitCheckResult])
 
   const dismissUpdate = useCallback(() => {
     const storage = storageRef.current
@@ -97,5 +110,15 @@ export function useUpdateCheck(
     })()
   }, [result.latestVersion, storageRef, setResult])
 
-  return { result, dismissUpdate }
+  const startUpdate = useCallback(() => confirmAndRunRuntimeUpdate(), [])
+  const retryUpdate = useCallback(() => runRuntimeUpdate(), [])
+
+  return {
+    result,
+    action,
+    dismissUpdate,
+    startUpdate,
+    retryUpdate,
+    clearUpdateError,
+  }
 }

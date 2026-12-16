@@ -3,10 +3,17 @@ export type UpdateCheckPayload = {
   checkError?: string
   channel?: 'npm-runtime'
   distribution?: 'npm'
+  name?: string
+  version?: string
+  repositoryUrl?: string
+  homepage?: string
+  bugsUrl?: string
   currentVersion?: string
   latestVersion?: string
   updateAvailable?: boolean
   localVersionIsNewer?: boolean
+  installCommand?: string
+  releaseUrl?: string
   checkedAt?: string
 }
 

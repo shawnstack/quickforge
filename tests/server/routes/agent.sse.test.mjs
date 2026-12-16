@@ -7,6 +7,10 @@ describe('agent SSE connection lifecycle and split-session frames', () => {
     resetSseMocks()
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('logs session SSE event write failure without payload and cleans up', async () => {
     const eventBus = new TestEventEmitter()
     mocks.getSessionEventBus.mockReturnValue(eventBus)
@@ -112,11 +116,123 @@ describe('agent SSE connection lifecycle and split-session frames', () => {
     expect(frame).toContain('"messagesSummary":{"count":2}')
     expect(frame).toContain('"stateVersion":2')
   })
+
+  it('aborts session SSE setup without acquiring lock or listeners when client disconnects during restoreAgent', async () => {
+    vi.useFakeTimers()
+    const eventBus = new TestEventEmitter()
+    const connected = new Set()
+    let resolveRestore
+    mocks.getSessionEventBus.mockReturnValue(null)
+    mocks.restoreAgent.mockImplementation(() => new Promise((resolve) => {
+      resolveRestore = resolve
+    }))
+    mocks.tryAcquireSse.mockImplementation((id) => {
+      if (connected.has(id)) return false
+      connected.add(id)
+      return true
+    })
+    mocks.releaseSse.mockImplementation((id) => {
+      connected.delete(id)
+    })
+    const { isSseConnected } = await import('../../../server/agent-manager.mjs')
+    isSseConnected.mockImplementation((id) => connected.has(id))
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+
+    const req = new TestEventEmitter()
+    req.method = 'GET'
+    req.headers = {}
+    req.destroyed = false
+    const res = new TestEventEmitter()
+    res.destroyed = false
+    res.closed = false
+    res.writableEnded = false
+    res.writeHead = vi.fn()
+    res.write = vi.fn()
+    res.end = vi.fn(() => { res.writableEnded = true })
+
+    const pending = handleAgentApi(req, res, new URL('http://localhost/api/agents/session-early-disconnect/stream'))
+    req.destroyed = true
+    res.destroyed = true
+    req.emit('close')
+    res.emit('close')
+    resolveRestore({ eventBus })
+    await pending
+
+    expect(isSseConnected('session-early-disconnect')).toBe(false)
+    expect(mocks.tryAcquireSse).not.toHaveBeenCalled()
+    expect(res.writeHead).not.toHaveBeenCalled()
+    expect(eventBus.listenerCount('agent_event')).toBe(0)
+    vi.advanceTimersByTime(15_000)
+    expect(res.write).not.toHaveBeenCalled()
+  })
+
+  it('releases SSE lock on init failure after acquire and cleans up idempotently on res close', async () => {
+    vi.useFakeTimers()
+    const eventBus = new TestEventEmitter()
+    const connected = new Set()
+    mocks.getSessionEventBus.mockReturnValue(eventBus)
+    mocks.getSessionState.mockReturnValue(null)
+    mocks.tryAcquireSse.mockImplementation((id) => {
+      if (connected.has(id)) return false
+      connected.add(id)
+      return true
+    })
+    mocks.releaseSse.mockImplementation((id) => {
+      connected.delete(id)
+    })
+    const { isSseConnected } = await import('../../../server/agent-manager.mjs')
+    isSseConnected.mockImplementation((id) => connected.has(id))
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+
+    mocks.touchSession.mockImplementationOnce(() => {
+      throw new Error('touch failed')
+    })
+    const failReq = new TestEventEmitter()
+    failReq.method = 'GET'
+    failReq.headers = {}
+    const failRes = new TestEventEmitter()
+    failRes.writableEnded = false
+    failRes.writeHead = vi.fn()
+    failRes.write = vi.fn()
+    failRes.end = vi.fn(() => { failRes.writableEnded = true })
+
+    await handleAgentApi(failReq, failRes, new URL('http://localhost/api/agents/session-init-fail/stream'))
+    expect(isSseConnected('session-init-fail')).toBe(false)
+    expect(mocks.releaseSse).toHaveBeenCalledTimes(1)
+    expect(eventBus.listenerCount('agent_event')).toBe(0)
+    expect(failRes.end).toHaveBeenCalledTimes(1)
+
+    const req = new TestEventEmitter()
+    req.method = 'GET'
+    req.headers = {}
+    const res = new TestEventEmitter()
+    res.writableEnded = false
+    res.writeHead = vi.fn()
+    res.write = vi.fn()
+    res.end = vi.fn(() => { res.writableEnded = true })
+
+    await handleAgentApi(req, res, new URL('http://localhost/api/agents/session-res-close/stream'))
+    expect(isSseConnected('session-res-close')).toBe(true)
+    expect(eventBus.listenerCount('agent_event')).toBe(1)
+
+    res.emit('close')
+    expect(isSseConnected('session-res-close')).toBe(false)
+    expect(mocks.releaseSse).toHaveBeenCalledTimes(2)
+    expect(eventBus.listenerCount('agent_event')).toBe(0)
+    req.emit('close')
+    expect(mocks.releaseSse).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(15_000)
+    expect(res.write).not.toHaveBeenCalled()
+  })
 })
 
 describe('agent global events stream', () => {
   beforeEach(() => {
     resetSseMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('flushes SSE headers immediately and detaches listeners on close', async () => {
@@ -148,6 +264,79 @@ describe('agent global events stream', () => {
     expect(agentEvents.listenerCount('agent_event')).toBe(0)
     expect(res.writableEnded).toBe(true)
     expect(mocks.logger.warn).not.toHaveBeenCalled()
+  })
+
+  it('cleans up and avoids subscribing when Last-Event-ID replay throws on first write', async () => {
+    vi.useFakeTimers()
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+    const { globalEventLog } = await import('../../../server/event-log.mjs')
+    globalEventLog.reset()
+    const seq1 = globalEventLog.publish('s1', { type: 'message_end', sessionId: 's1' })
+    globalEventLog.publish('s1', { type: 'agent_end', sessionId: 's1' })
+
+    const req = new TestEventEmitter()
+    req.method = 'GET'
+    req.headers = { 'last-event-id': String(seq1) }
+    const res = new TestEventEmitter()
+    res.writableEnded = false
+    res.writeHead = vi.fn()
+    res.flushHeaders = vi.fn()
+    res.write = vi.fn(() => { throw new Error('replay write failed') })
+    res.end = vi.fn(() => { res.writableEnded = true })
+
+    await handleAgentApi(req, res, new URL('http://localhost/api/agents/events'))
+
+    expect(mocks.agentEvents.listenerCount('agent_event')).toBe(0)
+    expect(res.end).toHaveBeenCalledTimes(1)
+    expect(mocks.logger.warn).toHaveBeenCalledWith(
+      'Global agent SSE connection failure',
+      expect.objectContaining({ streamScope: 'global', failureType: 'replay_failed', errorName: 'Error' }),
+    )
+    const writesAfterFailure = res.write.mock.calls.length
+    vi.advanceTimersByTime(15_000)
+    expect(res.write).toHaveBeenCalledTimes(writesAfterFailure)
+    globalEventLog.reset()
+  })
+
+  it('exits immediately if global stream is already closed and cleans up on res close', async () => {
+    vi.useFakeTimers()
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+
+    const closedReq = new TestEventEmitter()
+    closedReq.method = 'GET'
+    closedReq.headers = {}
+    closedReq.destroyed = true
+    const closedRes = new TestEventEmitter()
+    closedRes.writableEnded = false
+    closedRes.writeHead = vi.fn()
+    closedRes.flushHeaders = vi.fn()
+    closedRes.write = vi.fn()
+    closedRes.end = vi.fn()
+
+    await handleAgentApi(closedReq, closedRes, new URL('http://localhost/api/agents/events'))
+    expect(closedRes.writeHead).not.toHaveBeenCalled()
+    expect(mocks.agentEvents.listenerCount('agent_event')).toBe(0)
+
+    const req = new TestEventEmitter()
+    req.method = 'GET'
+    req.headers = {}
+    const res = new TestEventEmitter()
+    res.writableEnded = false
+    res.writeHead = vi.fn()
+    res.flushHeaders = vi.fn()
+    res.write = vi.fn()
+    res.end = vi.fn(() => { res.writableEnded = true })
+
+    await handleAgentApi(req, res, new URL('http://localhost/api/agents/events'))
+    expect(mocks.agentEvents.listenerCount('agent_event')).toBe(1)
+
+    res.emit('close')
+    expect(mocks.agentEvents.listenerCount('agent_event')).toBe(0)
+    expect(res.end).toHaveBeenCalledTimes(1)
+    req.emit('close')
+    expect(res.end).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(15_000)
+    expect(res.write).not.toHaveBeenCalled()
   })
 })
 

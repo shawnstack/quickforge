@@ -67,41 +67,60 @@ export async function toolRunCommand(params, context, runtime = {}) {
   const { timeoutMs, idleTimeoutMs } = resolveCommandTimeouts(params)
   const cwd = getToolWorkspaceRoot(context)
   const startedAt = Date.now()
-
-  if (runtime.signal?.aborted) {
-    const details = {
-      command,
-      description,
-      project: context?.project,
-      cwd,
-      timeoutMs,
-      idleTimeoutMs,
-      timeoutReason: null,
-      runInBackground,
-      outputFile: null,
-      stdout: '',
-      stderr: 'Command aborted before start.',
-      stdoutTruncated: false,
-      stderrTruncated: false,
-      truncated: false,
-      previewLineLimit: COMMAND_PREVIEW_LINES,
-      previewCharLimit: COMMAND_PREVIEW_TOTAL_CHARS,
-      previewMode: 'tail',
-      durationMs: 0,
-      aborted: true,
-    }
-    const content = formatCommandOutput(command, details.stdout, details.stderr, details)
-    return { content: truncateText(content), details }
-  }
-
+  const toolCallId = runtime.toolCallId
+  let abortSignal = runtime.signal ?? null
+  let onUpdate = runtime.onUpdate ?? null
+  const onBackgroundExit = runtime.onBackgroundExit ?? null
   let logStream = null
   let outputFile = null
   let logError = null
+
+  const createBaseDetails = (extra = {}) => ({
+    command,
+    description,
+    project: context?.project,
+    cwd,
+    timeoutMs,
+    idleTimeoutMs,
+    timeoutReason: null,
+    runInBackground,
+    background: false,
+    outputFile,
+    stdout: '',
+    stderr: '',
+    stdoutTruncated: false,
+    stderrTruncated: false,
+    truncated: false,
+    previewLineLimit: COMMAND_PREVIEW_LINES,
+    previewCharLimit: COMMAND_PREVIEW_TOTAL_CHARS,
+    previewMode: 'tail',
+    durationMs: 0,
+    toolCallId,
+    logError,
+    ...extra,
+  })
+
+  const buildAbortedBeforeStartResult = () => {
+    const details = createBaseDetails({
+      running: false,
+      stderr: 'Command aborted before start.',
+      code: null,
+      signal: 'SIGTERM',
+      pid: null,
+      aborted: true,
+    })
+    return { content: truncateText(formatCommandOutput(command, details.stdout, details.stderr, details)), details }
+  }
+
+  if (abortSignal?.aborted) {
+    return buildAbortedBeforeStartResult()
+  }
+
   try {
     const log = await createCommandLogStream(command, {
       cwd,
       description,
-      toolCallId: runtime.toolCallId,
+      toolCallId,
       onError: (error) => {
         if (!logError) logError = error?.message || 'Command log stream failed.'
       },
@@ -112,16 +131,69 @@ export async function toolRunCommand(params, context, runtime = {}) {
     logError = error?.message || 'Failed to create command log.'
   }
 
+  const closeCommandLog = (result, activeTaskId, afterClose) => {
+    if (!logStream) {
+      afterClose(result)
+      return
+    }
+    const details = result.details || {}
+    const footer = [
+      '',
+      '',
+      `[quickforge ${new Date().toISOString()}]`,
+      `Exit code: ${details.code ?? 'unknown'}${details.signal ? `, signal: ${details.signal}` : ''}`,
+      `Duration: ${formatDurationMs(details.durationMs)}`,
+      `Timed out: ${Boolean(details.timedOut)}`,
+      details.timeoutReason ? `Timeout reason: ${details.timeoutReason}` : null,
+      `Aborted: ${Boolean(details.aborted)}`,
+      activeTaskId ? `Background task: ${activeTaskId}` : null,
+      'Command finished.',
+      '',
+    ].filter((line) => line !== null).join('\n')
+    logStream.close(() => afterClose(result), footer)
+  }
+
+  if (abortSignal?.aborted) {
+    const abortedResult = buildAbortedBeforeStartResult()
+    return new Promise((resolve) => {
+      closeCommandLog(abortedResult, null, resolve)
+    })
+  }
+
   return new Promise((resolve) => {
     const spawnDetached = process.platform !== 'win32'
-    const child = spawn(command, {
-      cwd,
-      shell: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-      detached: spawnDetached,
-      env: buildChildProcessEnv(context),
-    })
+    let child
+    try {
+      child = spawn(command, {
+        cwd,
+        shell: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        detached: spawnDetached,
+        env: buildChildProcessEnv(context),
+      })
+    } catch (error) {
+      const finishedAt = Date.now()
+      const errorMessage = error?.message || String(error)
+      const details = createBaseDetails({
+        running: false,
+        taskId: null,
+        durationMs: finishedAt - startedAt,
+        startedAt,
+        finishedAt,
+        pid: null,
+        error: errorMessage,
+        aborted: false,
+        timedOut: false,
+      })
+      const result = {
+        isError: true,
+        content: truncateText(formatCommandOutput(command, '', `Error running command: ${errorMessage}`, details)),
+        details,
+      }
+      closeCommandLog(result, null, resolve)
+      return
+    }
     if (runInBackground) child.unref?.()
 
     const stdoutPreviewBuffer = createPreviewBuffer()
@@ -140,6 +212,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
     let timer = null
     let idleTimer = null
     const taskId = runInBackground ? `task_${randomUUID()}` : null
+    const registerKey = toolCallId || taskId || null
 
     const clearIdleTimer = () => {
       if (idleTimer) {
@@ -151,9 +224,15 @@ export async function toolRunCommand(params, context, runtime = {}) {
     const cleanup = () => {
       if (timer) clearTimeout(timer)
       clearIdleTimer()
-      if (updateTimer) clearTimeout(updateTimer)
-      if (runtime.toolCallId) unregisterRunningCommand(runtime.toolCallId)
-      runtime.signal?.removeEventListener?.('abort', onAbort)
+      if (updateTimer) {
+        clearTimeout(updateTimer)
+        updateTimer = null
+      }
+      updatePending = false
+      onUpdate = null
+      if (registerKey) unregisterRunningCommand(registerKey)
+      abortSignal?.removeEventListener?.('abort', onAbort)
+      abortSignal = null
     }
 
     const recordStreamText = (source, previewBuffer, text) => {
@@ -170,66 +249,27 @@ export async function toolRunCommand(params, context, runtime = {}) {
     }
 
     const commonDetails = (extra = {}) => {
-      const now = Date.now()
       const previews = balanceCommandPreviews(stdoutPreviewBuffer.text(), stderrPreviewBuffer.text())
-      const stdoutPreview = previews.stdout
-      const stderrPreview = previews.stderr
       const stdoutPreviewTruncated = stdoutPreviewBuffer.truncated || previews.stdoutTruncated
       const stderrPreviewTruncated = stderrPreviewBuffer.truncated || previews.stderrTruncated
-      const truncated = stdoutPreviewTruncated || stderrPreviewTruncated
-      return {
-        command,
-        description,
-        project: context?.project,
-        cwd,
-        timeoutMs,
-        idleTimeoutMs,
+      return createBaseDetails({
         timeoutReason,
-        runInBackground,
         background: runInBackground && !settled,
         taskId,
-        outputFile,
-        stdout: stdoutPreview,
-        stderr: stderrPreview,
+        stdout: previews.stdout,
+        stderr: previews.stderr,
         stdoutTruncated: stdoutPreviewTruncated,
         stderrTruncated: stderrPreviewTruncated,
-        truncated,
-        previewLineLimit: COMMAND_PREVIEW_LINES,
-        previewCharLimit: COMMAND_PREVIEW_TOTAL_CHARS,
-        previewMode: 'tail',
-        durationMs: now - startedAt,
-        toolCallId: runtime.toolCallId,
-        logError,
+        truncated: stdoutPreviewTruncated || stderrPreviewTruncated,
+        durationMs: Date.now() - startedAt,
         ...extra,
-      }
-    }
-
-    const closeCommandLog = (result, afterClose) => {
-      if (!logStream) {
-        afterClose(result)
-        return
-      }
-      const details = result.details || {}
-      const footer = [
-        '',
-        '',
-        `[quickforge ${new Date().toISOString()}]`,
-        `Exit code: ${details.code ?? 'unknown'}${details.signal ? `, signal: ${details.signal}` : ''}`,
-        `Duration: ${formatDurationMs(details.durationMs)}`,
-        `Timed out: ${Boolean(details.timedOut)}`,
-        details.timeoutReason ? `Timeout reason: ${details.timeoutReason}` : null,
-        `Aborted: ${Boolean(details.aborted)}`,
-        taskId ? `Background task: ${taskId}` : null,
-        'Command finished.',
-        '',
-      ].filter((line) => line !== null).join('\n')
-      logStream.close(() => afterClose(result), footer)
+      })
     }
 
     const finish = ({ code = null, signal = null, error = null } = {}) => {
       if (settled) return null
       flushDecoders()
-      flushUpdate()
+      if (!backgroundDetached) flushUpdate()
       settled = true
       cleanup()
       const finishedAt = Date.now()
@@ -247,7 +287,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
         const details = commonDetails({ code, signal, timedOut, aborted, durationMs, startedAt, finishedAt, pid, running: false, background: false })
         result = { content: truncateText(formatCommandOutput(command, details.stdout, details.stderr, details)), details }
       }
-      closeCommandLog(result, (closed) => {
+      closeCommandLog(result, taskId, (closed) => {
         if (backgroundDetached) notifyBackgroundExit(closed)
         else resolve(closed)
       })
@@ -259,7 +299,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
       const existing = getBackgroundTaskRecord(taskId)
       const record = {
         taskId,
-        toolCallId: runtime.toolCallId || null,
+        toolCallId: toolCallId || null,
         sessionId: context?.sessionId || null,
         command,
         description,
@@ -285,7 +325,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
         '</task-notification>',
       ].filter(Boolean).join('\n')
       try {
-        runtime.onBackgroundExit?.({
+        onBackgroundExit?.({
           taskId,
           sessionId: record.sessionId,
           toolCallId: record.toolCallId,
@@ -307,7 +347,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
         if (!timeoutReason) timeoutReason = reasonDetail || 'total'
       }
       if (reason === 'abort') aborted = true
-      if (settled || terminating) return
+      if (settled || terminating) return false
       terminating = true
       clearIdleTimer()
       void terminateProcessTree(child)
@@ -321,6 +361,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
             signal: child.signalCode ?? killedSignal ?? 'SIGTERM',
           })
         })
+      return true
     }
 
     const resetIdleTimer = () => {
@@ -332,11 +373,11 @@ export async function toolRunCommand(params, context, runtime = {}) {
       }, idleTimeoutMs)
     }
 
-    if (runtime.toolCallId) registerRunningCommand(runtime.toolCallId, stopChild)
+    if (registerKey) registerRunningCommand(registerKey, stopChild)
     if (taskId) {
       rememberBackgroundTask({
         taskId,
-        toolCallId: runtime.toolCallId || null,
+        toolCallId: toolCallId || null,
         sessionId: context?.sessionId || null,
         command,
         description,
@@ -352,6 +393,7 @@ export async function toolRunCommand(params, context, runtime = {}) {
     }
 
     function onAbort() {
+      if (backgroundDetached) return
       stopChild('abort')
     }
 
@@ -359,10 +401,13 @@ export async function toolRunCommand(params, context, runtime = {}) {
 
     const emitUpdate = () => {
       updateTimer = null
-      if (settled || !updatePending) return
+      if (settled || backgroundDetached || !updatePending || !onUpdate) {
+        updatePending = false
+        return
+      }
       updatePending = false
       const details = runningDetails()
-      runtime.onUpdate?.({
+      onUpdate({
         content: [{ type: 'text', text: truncateText(formatCommandOutput(command, details.stdout, details.stderr, details)) }],
         details,
       })
@@ -372,16 +417,19 @@ export async function toolRunCommand(params, context, runtime = {}) {
         clearTimeout(updateTimer)
         updateTimer = null
       }
-      if (!updatePending) return
+      if (backgroundDetached || !updatePending || !onUpdate) {
+        updatePending = false
+        return
+      }
       updatePending = false
       const details = runningDetails()
-      runtime.onUpdate?.({
+      onUpdate({
         content: [{ type: 'text', text: truncateText(formatCommandOutput(command, details.stdout, details.stderr, details)) }],
         details,
       })
     }
     const scheduleUpdate = () => {
-      if (settled) return
+      if (settled || backgroundDetached || !onUpdate) return
       updatePending = true
       if (!updateTimer) updateTimer = setTimeout(emitUpdate, 150)
     }
@@ -390,20 +438,20 @@ export async function toolRunCommand(params, context, runtime = {}) {
     }, timeoutMs)
     resetIdleTimer()
 
-    if (runtime.signal?.aborted) onAbort()
-    else runtime.signal?.addEventListener?.('abort', onAbort, { once: true })
+    if (abortSignal?.aborted) onAbort()
+    else abortSignal?.addEventListener?.('abort', onAbort, { once: true })
 
     child.stdout.on('data', (chunk) => {
       if (settled) return
       if (chunk?.length) resetIdleTimer()
       recordStreamText('stdout', stdoutPreviewBuffer, stdoutDecoder.write(chunk))
-      scheduleUpdate()
+      if (!backgroundDetached) scheduleUpdate()
     })
     child.stderr.on('data', (chunk) => {
       if (settled) return
       if (chunk?.length) resetIdleTimer()
       recordStreamText('stderr', stderrPreviewBuffer, stderrDecoder.write(chunk))
-      scheduleUpdate()
+      if (!backgroundDetached) scheduleUpdate()
     })
     child.on('close', (code, signal) => {
       finish({ code, signal })
@@ -415,6 +463,14 @@ export async function toolRunCommand(params, context, runtime = {}) {
     if (!runInBackground) return
 
     backgroundDetached = true
+    abortSignal?.removeEventListener?.('abort', onAbort)
+    abortSignal = null
+    if (updateTimer) {
+      clearTimeout(updateTimer)
+      updateTimer = null
+    }
+    updatePending = false
+    onUpdate = null
     const started = commonDetails({
       running: true,
       background: true,
@@ -422,10 +478,10 @@ export async function toolRunCommand(params, context, runtime = {}) {
       pid: child.pid ?? null,
     })
     try {
-      runtime.onBackgroundExit?.({
+      onBackgroundExit?.({
         taskId,
         sessionId: context?.sessionId || null,
-        toolCallId: runtime.toolCallId || null,
+        toolCallId: toolCallId || null,
         outputFile,
         phase: 'start',
         tasks: listBackgroundCommandTasks(context?.sessionId),

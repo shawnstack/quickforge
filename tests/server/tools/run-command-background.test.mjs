@@ -1,12 +1,21 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { abortRunningCommand, toolReadFile, toolRunCommand } from '../../../server/tools/index.mjs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  abortRunningCommand,
+  listBackgroundCommandTasks,
+  stopBackgroundCommandTasksForSession,
+  toolReadFile,
+  toolRunCommand,
+} from '../../../server/tools/index.mjs'
+import { rememberBackgroundTask } from '../../../server/tools/process-control.mjs'
 
 const tempDirs = []
+const createdLogFiles = []
 
 afterEach(async () => {
+  await Promise.all(createdLogFiles.splice(0).map((file) => rm(file, { force: true }).catch(() => {})))
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }).catch(() => {})))
 })
 
@@ -159,4 +168,157 @@ describe('run_command background execution', () => {
     expect(exited.result.details.finishedAt - exited.result.details.startedAt)
       .toBe(exited.result.details.durationMs)
   })
+
+  it('keeps a detached background command alive and stops emitting onUpdate after the turn signal aborts', async () => {
+    const cwd = await mkdtemp(path.join(os.tmpdir(), 'quickforge-bg-turn-abort-'))
+    tempDirs.push(cwd)
+    const ac = new AbortController()
+    const onUpdate = vi.fn()
+    let exitNotification = null
+    const script = 'let n = 0; setInterval(() => { process.stdout.write("tick-" + (++n) + "\\n") }, 40)'
+    const sessionId = `session-bg-turn-abort-${Date.now()}`
+    const toolCallId = `tool-bg-turn-abort-${Date.now()}`
+
+    const result = await toolRunCommand({
+      command: `node -e ${JSON.stringify(script)}`,
+      description: 'background survives turn abort',
+      run_in_background: true,
+    }, {
+      workspaceRoot: cwd,
+      sessionId,
+    }, {
+      toolCallId,
+      signal: ac.signal,
+      onUpdate,
+      onBackgroundExit: (value) => {
+        if (value?.phase === 'exit') exitNotification = value
+      },
+    })
+    if (result.details.outputFile) createdLogFiles.push(result.details.outputFile)
+
+    const waitForLogMatch = async (pattern, timeoutMs = 4000) => {
+      const deadline = Date.now() + timeoutMs
+      while (Date.now() < deadline) {
+        const content = await readFile(result.details.outputFile, 'utf8').catch(() => '')
+        if (pattern.test(content)) return content
+        await new Promise((resolve) => setTimeout(resolve, 25))
+      }
+      throw new Error(`Timed out waiting for log pattern ${pattern}`)
+    }
+
+    try {
+      await waitForLogMatch(/tick-2/)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      ac.abort()
+      const postAbortLog = await waitForLogMatch(/tick-6/)
+      expect(postAbortLog).toContain('tick-6')
+      expect(exitNotification).toBeNull()
+      expect(listBackgroundCommandTasks(sessionId).map((task) => task.taskId)).toContain(result.details.taskId)
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      expect(abortRunningCommand(toolCallId)).toBe(true)
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('background command did not stop after explicit abort')), 5000)
+        const poll = () => {
+          if (exitNotification?.phase !== 'exit') {
+            setTimeout(poll, 25)
+            return
+          }
+          clearTimeout(timer)
+          resolve()
+        }
+        poll()
+      })
+      expect(exitNotification.details).toMatchObject({ taskId: result.details.taskId, status: 'aborted' })
+      expect(onUpdate).not.toHaveBeenCalled()
+    } finally {
+      abortRunningCommand(toolCallId)
+      if (result.details.pid) {
+        try { process.kill(result.details.pid, 'SIGKILL') } catch { void 0 }
+      }
+    }
+  }, 15_000)
+
+  it('stops a background command without toolCallId via stopBackgroundCommandTasksForSession and reports exact stopped count', async () => {
+    const cwd = await mkdtemp(path.join(os.tmpdir(), 'quickforge-bg-no-id-'))
+    tempDirs.push(cwd)
+    const sessionId = `session-bg-no-id-${Date.now()}`
+    const staleTaskId = `task-stale-${Date.now()}`
+    let exitNotification = null
+
+    rememberBackgroundTask({
+      taskId: staleTaskId,
+      toolCallId: null,
+      sessionId,
+      command: 'stale-unregistered',
+      description: '',
+      outputFile: null,
+      pid: null,
+      startedAt: Date.now(),
+      finishedAt: null,
+      status: 'running',
+      code: null,
+      signal: null,
+    })
+
+    const result = await toolRunCommand({
+      command: 'node -e "setInterval(() => {}, 1000)"',
+      description: 'background without toolCallId',
+      run_in_background: true,
+    }, {
+      workspaceRoot: cwd,
+      sessionId,
+    }, {
+      onBackgroundExit: (value) => {
+        if (value?.phase === 'exit') exitNotification = value
+      },
+    })
+    if (result.details.outputFile) createdLogFiles.push(result.details.outputFile)
+
+    try {
+      expect(result.details.taskId).toMatch(/^task_/)
+      expect(result.details.toolCallId).toBeUndefined()
+
+      const firstStopped = stopBackgroundCommandTasksForSession(sessionId)
+      expect(firstStopped).toBe(1)
+
+      const secondStoppedWhileTerminating = stopBackgroundCommandTasksForSession(sessionId)
+      expect(secondStoppedWhileTerminating).toBe(0)
+
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('background command without toolCallId did not exit')), 5000)
+        const poll = () => {
+          if (exitNotification?.phase !== 'exit') {
+            setTimeout(poll, 25)
+            return
+          }
+          clearTimeout(timer)
+          resolve()
+        }
+        poll()
+      })
+      expect(exitNotification.details).toMatchObject({ taskId: result.details.taskId, status: 'aborted' })
+      expect(stopBackgroundCommandTasksForSession(sessionId)).toBe(0)
+    } finally {
+      rememberBackgroundTask({
+        taskId: staleTaskId,
+        toolCallId: null,
+        sessionId,
+        command: 'stale-unregistered',
+        description: '',
+        outputFile: null,
+        pid: null,
+        startedAt: Date.now(),
+        finishedAt: Date.now(),
+        status: 'completed',
+        code: 0,
+        signal: null,
+      })
+      if (result.details.pid) {
+        try { process.kill(result.details.pid, 'SIGKILL') } catch { void 0 }
+      }
+    }
+  }, 15_000)
 })

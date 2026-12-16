@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   transports: [],
   connectBehavior: 'success',
   connectControls: new Map(),
+  connectControlQueue: [],
   listToolsBehavior: 'success',
   callToolBehavior: 'success',
 }))
@@ -27,7 +28,9 @@ class MockClient {
       if (mocks.connectBehavior === 'pending') return new Promise(() => {})
       if (mocks.connectBehavior === 'controlled') {
         return new Promise((resolve, reject) => {
-          mocks.connectControls.set(transport.options.command, { resolve, reject })
+          const control = { command: transport.options.command, transport, resolve, reject }
+          mocks.connectControls.set(transport.options.command, control)
+          mocks.connectControlQueue.push(control)
         })
       }
       return Promise.resolve()
@@ -59,7 +62,15 @@ class MockTransport {
 
   constructor(options) {
     this.options = options
-    this.stderr = { on: vi.fn() }
+    this.stderrListeners = []
+    this.stderr = {
+      on: vi.fn((event, listener) => {
+        if (event === 'data') this.stderrListeners.push(listener)
+      }),
+    }
+    this.emitStderr = (text) => {
+      for (const listener of this.stderrListeners) listener(Buffer.from(text))
+    }
     this.close = vi.fn(async () => {
       if (MockTransport.closeDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, MockTransport.closeDelayMs))
@@ -97,6 +108,7 @@ beforeEach(() => {
   mocks.transports.length = 0
   mocks.connectBehavior = 'success'
   mocks.connectControls.clear()
+  mocks.connectControlQueue.length = 0
   mocks.listToolsBehavior = 'success'
   mocks.callToolBehavior = 'success'
   MockTransport.closeDelayMs = 0
@@ -304,5 +316,117 @@ describe('MCP registry lifecycle', () => {
     mocks.servers = [enabledServer()]
     await registry.refreshMcpConnections()
     expect(listener).toHaveBeenCalledTimes(2) // no subscribers → baseline-only update
+  })
+
+  it('reruns refresh when configuration changes while a refresh is in flight', async () => {
+    mocks.servers = [enabledServer('old')]
+    mocks.connectBehavior = 'controlled'
+    const registry = await import('../../server/mcp/registry.mjs')
+
+    const firstRefresh = registry.refreshMcpConnections()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.connectControls.has('mock-mcp-old')).toBe(true)
+
+    mocks.servers = [
+      { ...enabledServer('old'), enabled: false },
+      enabledServer('fresh'),
+    ]
+    const secondRefresh = registry.refreshMcpConnections()
+
+    mocks.connectBehavior = 'success'
+    mocks.connectControls.get('mock-mcp-old').resolve()
+    await Promise.all([firstRefresh, secondRefresh])
+
+    expect(mocks.transports[0].close).toHaveBeenCalledOnce()
+    await expect(registry.getMcpStatus()).resolves.toEqual([
+      expect.objectContaining({ name: 'old', status: 'disabled' }),
+      expect.objectContaining({ name: 'fresh', status: 'connected', toolCount: 1 }),
+    ])
+  })
+
+  it('closes superseded transports when reconnectMcpServer races with an in-flight refresh', async () => {
+    mocks.servers = [enabledServer('demo')]
+    mocks.connectBehavior = 'controlled'
+    const registry = await import('../../server/mcp/registry.mjs')
+
+    const refresh = registry.refreshMcpConnections()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.connectControlQueue).toHaveLength(1)
+    const refreshControl = mocks.connectControlQueue[0]
+
+    const reconnect = registry.reconnectMcpServer('demo')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.connectControlQueue).toHaveLength(2)
+    const reconnectControl = mocks.connectControlQueue[1]
+
+    reconnectControl.resolve()
+    await reconnect
+
+    refreshControl.resolve()
+    await refresh
+
+    expect(refreshControl.transport.close).toHaveBeenCalledOnce()
+    expect(reconnectControl.transport.close).not.toHaveBeenCalled()
+    await expect(registry.getMcpStatus()).resolves.toEqual([
+      expect.objectContaining({ name: 'demo', status: 'connected', toolCount: 1 }),
+    ])
+  })
+
+  it('closes replaced transport when two reconnectMcpServer calls overlap', async () => {
+    mocks.servers = [enabledServer('demo')]
+    mocks.connectBehavior = 'controlled'
+    const registry = await import('../../server/mcp/registry.mjs')
+
+    const first = registry.reconnectMcpServer('demo')
+    await vi.advanceTimersByTimeAsync(0)
+    const second = registry.reconnectMcpServer('demo')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(mocks.connectControlQueue).toHaveLength(2)
+    const [firstControl, secondControl] = mocks.connectControlQueue
+
+    firstControl.resolve()
+    await first
+    secondControl.resolve()
+    await second
+
+    expect(firstControl.transport.close).toHaveBeenCalledOnce()
+    expect(secondControl.transport.close).not.toHaveBeenCalled()
+  })
+
+  it('preserves captured stderr diagnostics when connection fails', async () => {
+    mocks.servers = [enabledServer('demo')]
+    mocks.connectBehavior = 'controlled'
+    const registry = await import('../../server/mcp/registry.mjs')
+
+    const refresh = registry.refreshMcpConnections()
+    await vi.advanceTimersByTimeAsync(0)
+    const refreshControl = mocks.connectControlQueue[0]
+    refreshControl.transport.emitStderr('fatal: missing API key\n')
+    refreshControl.reject(new Error('process exited'))
+    await refresh
+
+    await expect(registry.getMcpStatus()).resolves.toEqual([
+      expect.objectContaining({
+        name: 'demo',
+        status: 'error',
+        stderr: 'fatal: missing API key\n',
+      }),
+    ])
+
+    const reconnect = registry.reconnectMcpServer('demo')
+    await vi.advanceTimersByTimeAsync(0)
+    const reconnectControl = mocks.connectControlQueue[1]
+    reconnectControl.transport.emitStderr('fatal: bad port\n')
+    reconnectControl.reject(new Error('spawn failed'))
+    await reconnect
+
+    await expect(registry.getMcpStatus()).resolves.toEqual([
+      expect.objectContaining({
+        name: 'demo',
+        status: 'error',
+        stderr: 'fatal: bad port\n',
+      }),
+    ])
   })
 })

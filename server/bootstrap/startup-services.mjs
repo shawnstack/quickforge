@@ -41,6 +41,7 @@ import { installAiHttpLogger } from '../ai-http-logger.mjs'
 import { getLanUrls } from '../utils/network.mjs'
 import { shutdown as shutdownAgentManager } from '../agent-manager.mjs'
 import { shutdownMcpConnections } from '../mcp/registry.mjs'
+import { shutdownPlugins } from '../plugins/registry.mjs'
 import { shutdownTerminalSessions } from '../terminal/terminal-manager.mjs'
 import { getSqliteStorage } from '../sqlite/database.mjs'
 import { recoverScheduledRunsRestorePlan } from '../scheduled-runs-backup.mjs'
@@ -135,6 +136,7 @@ export async function stopRuntimeServices({ stopVite }) {
   stopVite()
   await shutdownAgentManager()
   await shutdownMcpConnections()
+  await shutdownPlugins()
   shutdownTerminalSessions()
 }
 

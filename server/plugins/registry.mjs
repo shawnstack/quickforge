@@ -35,7 +35,9 @@ export {
 let cachedCatalog = null
 let cachedCatalogKey = null
 let catalogDirty = false
-let refreshPromise = null
+let mutationVersion = 0
+let shutdownVersion = 0
+let inFlightRefresh = null
 
 function catalogKey(projectContext = null) {
   return projectContext?.workspaceRoot ? path.resolve(projectContext.workspaceRoot) : ''
@@ -91,27 +93,98 @@ function combineAbortSignals(parentSignal, timeoutSignal) {
   return controller.signal
 }
 
+// 按目标项目串行加载插件目录，释放被替换项目的旧 handler 并在途变更时自动续刷。
+async function runSingleRefresh(projectContext, key, { bumpRevision }) {
+  let latestCatalog
+  let shouldBump = bumpRevision
+  let mutatedDuringLoad
+
+  do {
+    const startMutation = mutationVersion
+    const startShutdown = shutdownVersion
+    const priorCatalog = cachedCatalog
+    const fallbackCatalog = cachedCatalogKey === key ? priorCatalog : null
+    const priorHandlers = new Set(priorCatalog?.handlers?.values() || [])
+    const catalog = await loadEnabledPlugins(projectContext, fallbackCatalog)
+
+    if (shutdownVersion !== startShutdown) {
+      await disposeHandlers(catalog, priorHandlers)
+      return catalog
+    }
+
+    const previousCatalog = cachedCatalog
+    cachedCatalog = catalog
+    cachedCatalogKey = key
+    mutatedDuringLoad = mutationVersion !== startMutation
+    if (!mutatedDuringLoad) {
+      catalogDirty = false
+    }
+    if (shouldBump) {
+      bumpPluginsRevision()
+      shouldBump = false
+    }
+    uiRuntime.invalidateUiSlotsSnapshot()
+    await disposeHandlers(previousCatalog, new Set(catalog.handlers.values()))
+    latestCatalog = catalog
+    if (shutdownVersion !== startShutdown) {
+      return latestCatalog
+    }
+  } while (mutatedDuringLoad)
+
+  return latestCatalog
+}
+
 export async function refreshPlugins(projectContext = null, { bumpRevision = true } = {}) {
   const key = catalogKey(projectContext)
-  if (!refreshPromise) {
-    const previousCatalog = cachedCatalogKey === key ? cachedCatalog : null
-    refreshPromise = loadEnabledPlugins(projectContext, previousCatalog).then(async (catalog) => {
-      cachedCatalog = catalog
-      cachedCatalogKey = key
-      catalogDirty = false
-      if (bumpRevision) bumpPluginsRevision()
-      uiRuntime.invalidateUiSlotsSnapshot()
-      await disposeHandlers(previousCatalog, new Set(catalog.handlers.values()))
-      return catalog
-    }).finally(() => {
-      refreshPromise = null
-    })
+  while (inFlightRefresh) {
+    const sameTarget = inFlightRefresh.key === key && inFlightRefresh.startMutationVersion === mutationVersion
+    if (sameTarget && (!bumpRevision || inFlightRefresh.bumpRevision)) {
+      return inFlightRefresh.promise
+    }
+    await inFlightRefresh.promise.catch(() => {})
   }
-  return refreshPromise
+
+  const current = {
+    key,
+    startMutationVersion: mutationVersion,
+    bumpRevision: Boolean(bumpRevision),
+    promise: null,
+  }
+  const promise = (async () => {
+    try {
+      return await runSingleRefresh(projectContext, key, { bumpRevision })
+    } finally {
+      if (inFlightRefresh === current) inFlightRefresh = null
+    }
+  })()
+  current.promise = promise
+  inFlightRefresh = current
+  return promise
+}
+
+// 停机时释放当前已加载的全部插件 handler 并清空目录缓存。
+export async function shutdownPlugins() {
+  shutdownVersion += 1
+  const activeRefresh = inFlightRefresh
+  const currentCatalog = cachedCatalog
+  cachedCatalog = null
+  cachedCatalogKey = null
+  catalogDirty = false
+  uiRuntime.invalidateUiSlotsSnapshot()
+  await disposeHandlers(currentCatalog)
+  if (activeRefresh) {
+    await activeRefresh.promise.catch(() => {})
+  }
 }
 
 async function getCatalog(projectContext = null) {
   const key = catalogKey(projectContext)
+  while (inFlightRefresh) {
+    if (inFlightRefresh.key === key && inFlightRefresh.startMutationVersion === mutationVersion) {
+      return inFlightRefresh.promise
+    }
+    await inFlightRefresh.promise.catch(() => {})
+  }
   if (!cachedCatalog || cachedCatalogKey !== key || catalogDirty) {
     return refreshPlugins(projectContext, { bumpRevision: false })
   }
@@ -206,12 +279,14 @@ export async function getPluginStatus(projectContext = null) {
 
 export async function setPluginEnabled(name, enabled) {
   await writePluginEnabled(name, enabled)
+  mutationVersion += 1
   catalogDirty = true
   bumpPluginsRevision()
 }
 
 export async function setPluginConfig(name, config) {
   await writePluginConfig(name, config)
+  mutationVersion += 1
   catalogDirty = true
   bumpPluginsRevision()
 }
@@ -237,6 +312,7 @@ export async function deletePlugin(name, projectContext = null) {
 
   await disposePluginHandler(catalog, name)
   await removePluginDirectory(plugin)
+  mutationVersion += 1
   catalogDirty = true
   const nextCatalog = await refreshPlugins(projectContext, { bumpRevision: true })
   if (!nextCatalog.plugins.some((item) => item.name === name)) {

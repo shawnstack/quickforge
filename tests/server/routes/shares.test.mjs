@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -118,5 +119,170 @@ describe('share management routes', () => {
     const finalListRes = response()
     await handleSharesApi(request('GET'), finalListRes, new URL('http://localhost/api/shares'), { port: 5176 })
     expect(JSON.parse(finalListRes.body).shares).toEqual([])
+  })
+})
+
+function sseRequest() {
+  const req = new EventEmitter()
+  req.method = 'GET'
+  req.headers = {}
+  req.socket = { remoteAddress: '127.0.0.1' }
+  req.destroyed = false
+  return req
+}
+
+function sseResponse() {
+  const res = new EventEmitter()
+  res.status = undefined
+  res.headers = {}
+  res.destroyed = false
+  res.closed = false
+  res.writableEnded = false
+  res.setHeader = vi.fn((name, value) => { res.headers[String(name).toLowerCase()] = value })
+  res.writeHead = vi.fn((status, headers = {}) => {
+    res.status = status
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
+  })
+  res.write = vi.fn()
+  res.end = vi.fn(() => { res.writableEnded = true })
+  return res
+}
+
+describe('shared conversation SSE lifecycle', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.doUnmock('../../../server/agent-manager.mjs')
+  })
+
+  it('aborts setup without subscribing or starting keepalive when client disconnects during restoreAgent', async () => {
+    vi.useFakeTimers()
+    const eventBus = new EventEmitter()
+    let resolveRestore
+    let markRestoreStarted
+    const restoreStarted = new Promise((resolve) => {
+      markRestoreStarted = resolve
+    })
+    const restoreAgent = vi.fn(() => {
+      markRestoreStarted()
+      return new Promise((resolve) => {
+        resolveRestore = resolve
+      })
+    })
+    vi.doMock('../../../server/agent-manager.mjs', () => ({
+      abortRun: vi.fn(),
+      restoreAgent,
+      runPrompt: vi.fn(),
+      getSessionState: vi.fn(() => ({ id: 'share-sse-1', title: 'Shared', scope: 'global', messages: [] })),
+      getSessionEventBus: vi.fn(() => eventBus),
+      updateSessionModel: vi.fn(),
+      updateSessionThinkingLevel: vi.fn(),
+    }))
+
+    const { writeSessionValue } = await import('../../../server/storage.mjs')
+    const { createConversationShare, revokeConversationShare } = await import('../../../server/share-store.mjs')
+    const { handleSharedConversationApi } = await import('../../../server/routes/shared-conversation.mjs')
+    await writeSessionValue('share-sse-1', { id: 'share-sse-1', title: 'Shared', scope: 'global', messages: [] })
+    const share = await createConversationShare({ sessionId: 'share-sse-1', permission: 'read', scope: 'global' })
+
+    const req = sseRequest()
+    const res = sseResponse()
+    const pending = handleSharedConversationApi(req, res, new URL(`http://localhost/api/shared/${share.id}/events`))
+    await restoreStarted
+
+    req.destroyed = true
+    res.destroyed = true
+    req.emit('close')
+    res.emit('close')
+    resolveRestore({ eventBus })
+    await pending
+
+    expect(res.writeHead).not.toHaveBeenCalled()
+    expect(res.write).not.toHaveBeenCalled()
+    expect(eventBus.listenerCount('agent_event')).toBe(0)
+    vi.advanceTimersByTime(15_000)
+    expect(res.write).not.toHaveBeenCalled()
+
+    await revokeConversationShare(share.id)
+    expect(res.end).not.toHaveBeenCalled()
+  })
+
+  it('rejects and avoids establishing stream when share is revoked during restoreAgent', async () => {
+    vi.useFakeTimers()
+    const eventBus = new EventEmitter()
+    let resolveRestore
+    let markRestoreStarted
+    const restoreStarted = new Promise((resolve) => {
+      markRestoreStarted = resolve
+    })
+    const restoreAgent = vi.fn(() => {
+      markRestoreStarted()
+      return new Promise((resolve) => {
+        resolveRestore = resolve
+      })
+    })
+    vi.doMock('../../../server/agent-manager.mjs', () => ({
+      abortRun: vi.fn(),
+      restoreAgent,
+      runPrompt: vi.fn(),
+      getSessionState: vi.fn(() => ({ id: 'share-sse-2', title: 'Shared', scope: 'global', messages: [] })),
+      getSessionEventBus: vi.fn(() => eventBus),
+      updateSessionModel: vi.fn(),
+      updateSessionThinkingLevel: vi.fn(),
+    }))
+
+    const { writeSessionValue } = await import('../../../server/storage.mjs')
+    const { createConversationShare, revokeConversationShare } = await import('../../../server/share-store.mjs')
+    const { handleSharedConversationApi } = await import('../../../server/routes/shared-conversation.mjs')
+    await writeSessionValue('share-sse-2', { id: 'share-sse-2', title: 'Shared', scope: 'global', messages: [] })
+    const share = await createConversationShare({ sessionId: 'share-sse-2', permission: 'read', scope: 'global' })
+
+    const req = sseRequest()
+    const res = sseResponse()
+    const pending = handleSharedConversationApi(req, res, new URL(`http://localhost/api/shared/${share.id}/events`))
+    await restoreStarted
+
+    await revokeConversationShare(share.id)
+    resolveRestore({ eventBus })
+    await expect(pending).rejects.toMatchObject({ statusCode: 410 })
+
+    expect(res.writeHead).not.toHaveBeenCalled()
+    expect(res.write).not.toHaveBeenCalled()
+    expect(eventBus.listenerCount('agent_event')).toBe(0)
+    vi.advanceTimersByTime(15_000)
+    expect(res.write).not.toHaveBeenCalled()
+  })
+
+  it('cleans up listeners and keepalive timer when res closes on active shared SSE stream', async () => {
+    vi.useFakeTimers()
+    const eventBus = new EventEmitter()
+    vi.doMock('../../../server/agent-manager.mjs', () => ({
+      abortRun: vi.fn(),
+      restoreAgent: vi.fn(async () => ({ eventBus })),
+      runPrompt: vi.fn(),
+      getSessionState: vi.fn(() => ({ id: 'share-sse-3', title: 'Shared', scope: 'global', messages: [] })),
+      getSessionEventBus: vi.fn(() => eventBus),
+      updateSessionModel: vi.fn(),
+      updateSessionThinkingLevel: vi.fn(),
+    }))
+
+    const { writeSessionValue } = await import('../../../server/storage.mjs')
+    const { createConversationShare } = await import('../../../server/share-store.mjs')
+    const { handleSharedConversationApi } = await import('../../../server/routes/shared-conversation.mjs')
+    await writeSessionValue('share-sse-3', { id: 'share-sse-3', title: 'Shared', scope: 'global', messages: [] })
+    const share = await createConversationShare({ sessionId: 'share-sse-3', permission: 'read', scope: 'global' })
+
+    const req = sseRequest()
+    const res = sseResponse()
+    await handleSharedConversationApi(req, res, new URL(`http://localhost/api/shared/${share.id}/events`))
+    expect(eventBus.listenerCount('agent_event')).toBe(1)
+
+    const writesBeforeClose = res.write.mock.calls.length
+    res.emit('close')
+    expect(eventBus.listenerCount('agent_event')).toBe(0)
+    expect(res.end).toHaveBeenCalledTimes(1)
+    req.emit('close')
+    expect(res.end).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(15_000)
+    expect(res.write).toHaveBeenCalledTimes(writesBeforeClose)
   })
 })

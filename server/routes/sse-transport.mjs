@@ -25,6 +25,7 @@ export function createSseUpdateThrottle({ write, windowMs = SSE_MESSAGE_UPDATE_T
   const pending = new Map()
   const order = []
   let timer = null
+  let disposed = false
 
   const clearTimer = () => {
     if (!timer) return
@@ -33,30 +34,35 @@ export function createSseUpdateThrottle({ write, windowMs = SSE_MESSAGE_UPDATE_T
   }
   const writePending = () => {
     clearTimer()
-    if (order.length === 0) return
-    const types = order.splice(0, order.length)
-    for (const type of types) {
-      const event = pending.get(type)
-      pending.delete(type)
+    if (disposed || order.length === 0) return
+    const keys = order.splice(0, order.length)
+    for (const key of keys) {
+      if (disposed) return
+      const event = pending.get(key)
+      pending.delete(key)
       if (event !== undefined) write(event)
     }
   }
 
   return {
     push(event) {
+      if (disposed) return
       const type = event?.type
       if (!SSE_COALESCED_EVENTS.has(type)) {
         writePending()
+        if (disposed) return
         write(event)
         return
       }
-      if (!pending.has(type)) order.push(type)
-      pending.set(type, event)
+      const key = `${event?.sessionId ?? ''}\0${type}`
+      if (!pending.has(key)) order.push(key)
+      pending.set(key, event)
       if (timer) return
       timer = setTimeout(writePending, windowMs)
     },
     flush: writePending,
     dispose() {
+      disposed = true
       clearTimer()
       pending.clear()
       order.length = 0

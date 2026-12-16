@@ -14,8 +14,11 @@ export function abortRunningCommand(toolCallId) {
   if (!toolCallId) return false
   const stop = runningCommands.get(toolCallId)
   if (!stop) return false
-  stop('abort')
-  return true
+  try {
+    return stop('abort') !== false
+  } catch {
+    return false
+  }
 }
 
 const backgroundTasks = new Map()
@@ -60,13 +63,14 @@ export function listBackgroundCommandTasks(sessionId) {
   return tasks
 }
 
+/** 停止指定会话下所有运行中的后台任务，仅累计实际成功中止的数量。 */
 export function stopBackgroundCommandTasksForSession(sessionId) {
   if (!sessionId) return 0
   let stopped = 0
   for (const task of backgroundTasks.values()) {
     if (task.sessionId !== sessionId || task.status !== 'running') continue
-    abortRunningCommand(task.toolCallId)
-    stopped += 1
+    const controlKey = task.toolCallId || task.taskId
+    if (abortRunningCommand(controlKey)) stopped += 1
   }
   return stopped
 }

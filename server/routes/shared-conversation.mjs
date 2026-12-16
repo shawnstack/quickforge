@@ -144,73 +144,118 @@ function writeSseEvent(res, event, data) {
   res.write('\n')
 }
 
+function isConnectionClosed(req, res) {
+  return Boolean(req?.destroyed || res?.destroyed || res?.closed || res?.writableEnded)
+}
+
 async function handleSharedEvents(req, res, record) {
-  await restoreAgent(record.sessionId)
-  const eventBus = getSessionEventBus(record.sessionId)
-  if (!eventBus) {
-    const error = new Error('Session not found')
-    error.statusCode = 404
-    throw error
-  }
-
-  res.writeHead(200, {
-    'content-type': 'text/event-stream',
-    'cache-control': 'no-cache, no-transform',
-    'connection': 'keep-alive',
-    'x-accel-buffering': 'no',
-  })
-
-  writeSseEvent(res, 'state', await sharedSessionPayload(record))
-
+  if (isConnectionClosed(req, res)) return
+  let disconnectedBeforeAttach = false
+  let shareInvalidated = false
+  let attached = false
   let cleanedUp = false
+  let keepAlive = null
   let expirationTimeout
-  let removeShareInvalidationListener = () => undefined
+  let eventBus = null
+  let onAgentEvent = null
+  let removeInvalidationListener = () => undefined
 
+  const onEarlyClose = () => { disconnectedBeforeAttach = true }
+  const detachInvalidation = () => {
+    removeInvalidationListener()
+    removeInvalidationListener = () => undefined
+  }
   const cleanup = () => {
     if (cleanedUp) return
     cleanedUp = true
-    clearInterval(keepAlive)
+    if (keepAlive) clearInterval(keepAlive)
     if (expirationTimeout) clearTimeout(expirationTimeout)
-    removeShareInvalidationListener()
-    eventBus.removeListener('agent_event', onAgentEvent)
+    keepAlive = null
+    expirationTimeout = undefined
+    detachInvalidation()
+    if (eventBus && onAgentEvent) eventBus.removeListener('agent_event', onAgentEvent)
     if (!res.writableEnded) res.end()
   }
+  const verifyStillActive = async () => {
+    const latest = await requireShareAuth(req, record.id)
+    if (latest.permission === 'operate' && !latest.passwordHash) throw passwordRequiredError()
+    if (shareInvalidated || cleanedUp) throw Object.assign(new Error('Share has been invalidated'), { statusCode: 410 })
+    return latest
+  }
 
-  const keepAlive = setInterval(() => {
+  removeInvalidationListener = onConversationShareInvalidated(({ shareId }) => {
+    if (shareId !== record.id) return
+    shareInvalidated = true
+    if (attached) cleanup()
+  })
+  req.on?.('close', onEarlyClose)
+  res.on?.('close', onEarlyClose)
+
+  let activeRecord
+  let initialPayload
+  try {
+    await restoreAgent(record.sessionId)
+    if (disconnectedBeforeAttach || isConnectionClosed(req, res)) return detachInvalidation()
+    activeRecord = await verifyStillActive()
+    eventBus = getSessionEventBus(activeRecord.sessionId)
+    if (!eventBus) throw Object.assign(new Error('Session not found'), { statusCode: 404 })
+    initialPayload = await sharedSessionPayload(activeRecord)
+    if (disconnectedBeforeAttach || isConnectionClosed(req, res)) return detachInvalidation()
+    activeRecord = await verifyStillActive()
+  } catch (error) {
+    detachInvalidation()
+    throw error
+  } finally {
+    req.removeListener?.('close', onEarlyClose)
+    res.removeListener?.('close', onEarlyClose)
+  }
+
+  onAgentEvent = (event) => {
+    try {
+      const payload = toSseWireEvent(projectEventForClient(sanitizeEvent(event), shareAttachmentUrlFor(activeRecord.id)))
+      writeSseEvent(res, payload.type || 'agent_event', payload)
+    } catch {
+      cleanup()
+    }
+  }
+  attached = true
+  req.on?.('close', cleanup)
+  res.on?.('close', cleanup)
+  req.on?.('error', cleanup)
+  res.on?.('error', cleanup)
+
+  const shouldAbort = () => cleanedUp || shareInvalidated || isConnectionClosed(req, res)
+  if (shouldAbort()) return cleanup()
+  try {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      'connection': 'keep-alive',
+      'x-accel-buffering': 'no',
+    })
+    writeSseEvent(res, 'state', initialPayload)
+  } catch {
+    return cleanup()
+  }
+  if (shouldAbort()) return cleanup()
+
+  const scheduleExpiration = () => {
+    if (!activeRecord.expiresAt || cleanedUp) return
+    const delay = Date.parse(activeRecord.expiresAt) - Date.now()
+    if (delay <= 0) return cleanup()
+    expirationTimeout = setTimeout(scheduleExpiration, Math.min(delay, 2_147_483_647))
+  }
+  scheduleExpiration()
+  if (shouldAbort()) return cleanup()
+
+  keepAlive = setInterval(() => {
     try {
       res.write(': ping\n\n')
     } catch {
       cleanup()
     }
   }, 15000)
-
-  const onAgentEvent = (event) => {
-    try {
-      const payload = toSseWireEvent(projectEventForClient(sanitizeEvent(event), shareAttachmentUrlFor(record.id)))
-      writeSseEvent(res, payload.type || 'agent_event', payload)
-    } catch {
-      cleanup()
-    }
-  }
-
-  removeShareInvalidationListener = onConversationShareInvalidated(({ shareId }) => {
-    if (shareId === record.id) cleanup()
-  })
-  const scheduleExpiration = () => {
-    if (!record.expiresAt || cleanedUp) return
-    const delay = Date.parse(record.expiresAt) - Date.now()
-    if (delay <= 0) {
-      cleanup()
-      return
-    }
-    expirationTimeout = setTimeout(scheduleExpiration, Math.min(delay, 2_147_483_647))
-  }
-  scheduleExpiration()
-
   eventBus.on('agent_event', onAgentEvent)
-  req.on('close', cleanup)
-  req.on('error', cleanup)
-  res.on('error', cleanup)
 }
 
 function passwordRequiredError() {

@@ -371,4 +371,56 @@ describe('run_command hardening', () => {
       args: { command: 'sleep 10' },
     })).rejects.toThrow(/aborted/)
   })
+
+  it('does not spawn a child process and closes the log stream when aborted during log setup', async () => {
+    const cwd = await makeTempDir('qf-abort-log-window-')
+    const markerFile = path.join(cwd, 'spawned.txt')
+    const controller = new AbortController()
+    const command = `node -e ${JSON.stringify(`require('node:fs').writeFileSync(${JSON.stringify(markerFile)}, 'ran')`)}`
+
+    const pending = toolRunCommand(
+      { command },
+      { workspaceRoot: cwd },
+      { toolCallId: 'tool-abort-log-window', signal: controller.signal },
+    )
+    controller.abort()
+
+    const result = await pending
+    if (result.details.outputFile) createdLogFiles.push(result.details.outputFile)
+
+    expect(result.details.aborted).toBe(true)
+    expect(result.details.pid).toBeNull()
+    expect(result.details.outputFile).toBeTruthy()
+    const log = await fs.readFile(result.details.outputFile, 'utf8')
+    expect(log).toContain('Command finished.')
+
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect(fs.stat(markerFile)).rejects.toThrow()
+
+    await fs.unlink(result.details.outputFile)
+    const reopened = await fs.open(result.details.outputFile, 'w')
+    await reopened.close()
+  })
+
+  it('closes the log stream without leaking file descriptors when spawn throws synchronously', async () => {
+    const cwd = await makeTempDir('qf-sync-spawn-throw-')
+    const result = await toolRunCommand(
+      { command: 'echo invalid\0command' },
+      { workspaceRoot: cwd },
+      { toolCallId: 'tool-sync-spawn-throw' },
+    )
+    if (result.details?.outputFile) createdLogFiles.push(result.details.outputFile)
+
+    expect(result.isError).toBe(true)
+    expect(result.details.error).toBeTruthy()
+    expect(result.details.pid).toBeNull()
+    expect(result.details.outputFile).toBeTruthy()
+    const log = await fs.readFile(result.details.outputFile, 'utf8')
+    expect(log).toContain('Command finished.')
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await fs.unlink(result.details.outputFile)
+    const reopened = await fs.open(result.details.outputFile, 'w')
+    await reopened.close()
+  })
 })

@@ -59,10 +59,17 @@ function parseLastEventId(req, url) {
   return null
 }
 
+function isConnectionClosed(req, res) {
+  return Boolean(req?.destroyed || res?.destroyed || res?.closed || res?.writableEnded)
+}
+
 /** Stream global agent events over SSE with optional Last-Event-ID replay. */
 export function handleGlobalStream(req, res, url) {
+  if (isConnectionClosed(req, res)) return
+
   let failureLogged = false
   let cleanedUp = false
+  let keepAlive = null
   const projector = createConnectionProjector()
   const logFailure = (failureType, error) => {
     if (failureLogged || cleanedUp) return
@@ -73,22 +80,6 @@ export function handleGlobalStream(req, res, url) {
       errorName: error instanceof Error ? error.name : typeof error,
     })
   }
-  res.writeHead(200, {
-    'content-type': 'text/event-stream',
-    'cache-control': 'no-cache, no-transform',
-    'connection': 'keep-alive',
-    'x-accel-buffering': 'no',
-  })
-  res.flushHeaders()
-
-  const keepAlive = setInterval(() => {
-    try {
-      writeSseKeepAlive(res)
-    } catch (error) {
-      logFailure('keepalive_write_failed', error)
-      cleanup()
-    }
-  }, 15000)
 
   const writeEvent = (event) => {
     try {
@@ -107,7 +98,10 @@ export function handleGlobalStream(req, res, url) {
   const cleanup = () => {
     if (cleanedUp) return
     cleanedUp = true
-    clearInterval(keepAlive)
+    if (keepAlive) {
+      clearInterval(keepAlive)
+      keepAlive = null
+    }
     updateThrottle.dispose()
     projector.clear()
     agentEvents.removeListener('agent_event', onAgentEvent)
@@ -116,39 +110,88 @@ export function handleGlobalStream(req, res, url) {
     }
   }
 
+  req.on?.('close', cleanup)
+  res.on?.('close', cleanup)
+  req.on?.('error', (error) => {
+    logFailure('request_socket_error', error)
+    cleanup()
+  })
+  res.on?.('error', (error) => {
+    logFailure('response_socket_error', error)
+    cleanup()
+  })
+
+  try {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      'connection': 'keep-alive',
+      'x-accel-buffering': 'no',
+    })
+    res.flushHeaders()
+  } catch (error) {
+    logFailure('stream_init_failed', error)
+    cleanup()
+    return
+  }
+
+  if (cleanedUp || isConnectionClosed(req, res)) {
+    cleanup()
+    return
+  }
+
   const lastEventId = parseLastEventId(req, url)
   if (lastEventId !== null) {
     try {
       const { frames, gap } = globalEventLog.since(lastEventId)
       for (const entry of frames) {
+        if (cleanedUp || isConnectionClosed(req, res)) {
+          cleanup()
+          return
+        }
         writeSseEvent(res, entry.frame.type || 'agent_event', entry.frame, entry.seq)
       }
       if (gap) {
+        if (cleanedUp || isConnectionClosed(req, res)) {
+          cleanup()
+          return
+        }
         writeSseEvent(res, 'resync', { reason: 'event-log-gap', since: lastEventId })
       }
     } catch (error) {
       logFailure('replay_failed', error)
+      cleanup()
+      return
     }
   }
 
-  agentEvents.on('agent_event', onAgentEvent)
+  if (cleanedUp || isConnectionClosed(req, res)) {
+    cleanup()
+    return
+  }
 
-  req.on('close', cleanup)
-  req.on('error', (error) => {
-    logFailure('request_socket_error', error)
-    cleanup()
-  })
-  res.on('error', (error) => {
-    logFailure('response_socket_error', error)
-    cleanup()
-  })
+  keepAlive = setInterval(() => {
+    try {
+      writeSseKeepAlive(res)
+    } catch (error) {
+      logFailure('keepalive_write_failed', error)
+      cleanup()
+    }
+  }, 15000)
+
+  agentEvents.on('agent_event', onAgentEvent)
 }
 
 /** Stream events for a single session over SSE with exclusive tab acquisition. */
 export async function handleStream(req, res, sessionId) {
+  if (isConnectionClosed(req, res)) return
+
   let failureLogged = false
   let cleanedUp = false
   let sseAcquired = false
+  let disconnectedBeforeAttach = false
+  let keepAlive = null
+  let eventBus = null
   const projector = createConnectionProjector()
   const logFailure = (failureType, error) => {
     if (failureLogged || cleanedUp) return
@@ -165,57 +208,43 @@ export async function handleStream(req, res, sessionId) {
     sseAcquired = false
     releaseSse(sessionId)
   }
-  let eventBus = getSessionEventBus(sessionId)
-  if (!eventBus) {
-    const restored = await restoreAgent(sessionId)
-    if (restored) {
-      eventBus = restored.eventBus
-    } else {
-      sendJson(res, 404, { error: 'Session not found' })
+  const onEarlyClose = () => {
+    disconnectedBeforeAttach = true
+  }
+  const detachEarlyClose = () => {
+    req.removeListener?.('close', onEarlyClose)
+    res.removeListener?.('close', onEarlyClose)
+  }
+
+  req.on?.('close', onEarlyClose)
+  res.on?.('close', onEarlyClose)
+  try {
+    eventBus = getSessionEventBus(sessionId)
+    if (!eventBus) {
+      const restored = await restoreAgent(sessionId)
+      if (disconnectedBeforeAttach || isConnectionClosed(req, res)) {
+        return
+      }
+      if (restored) {
+        eventBus = restored.eventBus
+      } else {
+        sendJson(res, 404, { error: 'Session not found' })
+        return
+      }
+    }
+
+    if (disconnectedBeforeAttach || isConnectionClosed(req, res)) {
       return
     }
-  }
 
-  if (!tryAcquireSse(sessionId)) {
-    sendJson(res, 409, { error: 'Session is already active in another tab' })
-    return
-  }
-  sseAcquired = true
-
-  touchSession(sessionId)
-
-  res.writeHead(200, {
-    'content-type': 'text/event-stream',
-    'cache-control': 'no-cache, no-transform',
-    'connection': 'keep-alive',
-    'x-accel-buffering': 'no',
-  })
-
-  const state = getSessionState(sessionId)
-  if (state) {
-    try {
-      const snapshot = projectStateForClient(stripSplitSessionState(state), sessionAttachmentUrlFor(sessionId))
-      writeSseEvent(res, 'state', snapshot)
-      const total = Number.isInteger(snapshot.messagesSummary?.count)
-        ? snapshot.messagesSummary.count
-        : (Array.isArray(state.messages) ? state.messages.length : 0)
-      projector.seed(sessionId, total, Number.isInteger(snapshot.logVersion) ? snapshot.logVersion : 0)
-    } catch (error) {
-      logFailure('initial_state_write_failed', error)
-      releaseConnection()
-      if (!res.writableEnded) res.end()
+    if (!tryAcquireSse(sessionId)) {
+      sendJson(res, 409, { error: 'Session is already active in another tab' })
       return
     }
+    sseAcquired = true
+  } finally {
+    detachEarlyClose()
   }
-
-  const keepAlive = setInterval(() => {
-    try {
-      writeSseKeepAlive(res)
-    } catch (error) {
-      logFailure('keepalive_write_failed', error)
-      cleanup()
-    }
-  }, 15000)
 
   const writeEvent = (event) => {
     try {
@@ -233,25 +262,83 @@ export async function handleStream(req, res, sessionId) {
   const cleanup = () => {
     if (cleanedUp) return
     cleanedUp = true
-    clearInterval(keepAlive)
+    if (keepAlive) {
+      clearInterval(keepAlive)
+      keepAlive = null
+    }
     updateThrottle.dispose()
     projector.clear()
-    eventBus.removeListener('agent_event', onAgentEvent)
+    eventBus?.removeListener('agent_event', onAgentEvent)
     releaseConnection()
     if (!res.writableEnded) {
       res.end()
     }
   }
 
-  eventBus.on('agent_event', onAgentEvent)
-
-  req.on('close', cleanup)
-  req.on('error', (error) => {
+  req.on?.('close', cleanup)
+  res.on?.('close', cleanup)
+  req.on?.('error', (error) => {
     logFailure('request_socket_error', error)
     cleanup()
   })
-  res.on('error', (error) => {
+  res.on?.('error', (error) => {
     logFailure('response_socket_error', error)
     cleanup()
   })
+
+  if (isConnectionClosed(req, res)) {
+    cleanup()
+    return
+  }
+
+  try {
+    touchSession(sessionId)
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      'connection': 'keep-alive',
+      'x-accel-buffering': 'no',
+    })
+  } catch (error) {
+    logFailure('stream_init_failed', error)
+    cleanup()
+    return
+  }
+
+  if (cleanedUp || isConnectionClosed(req, res)) {
+    cleanup()
+    return
+  }
+
+  const state = getSessionState(sessionId)
+  if (state) {
+    try {
+      const snapshot = projectStateForClient(stripSplitSessionState(state), sessionAttachmentUrlFor(sessionId))
+      writeSseEvent(res, 'state', snapshot)
+      const total = Number.isInteger(snapshot.messagesSummary?.count)
+        ? snapshot.messagesSummary.count
+        : (Array.isArray(state.messages) ? state.messages.length : 0)
+      projector.seed(sessionId, total, Number.isInteger(snapshot.logVersion) ? snapshot.logVersion : 0)
+    } catch (error) {
+      logFailure('initial_state_write_failed', error)
+      cleanup()
+      return
+    }
+  }
+
+  if (cleanedUp || isConnectionClosed(req, res)) {
+    cleanup()
+    return
+  }
+
+  keepAlive = setInterval(() => {
+    try {
+      writeSseKeepAlive(res)
+    } catch (error) {
+      logFailure('keepalive_write_failed', error)
+      cleanup()
+    }
+  }, 15000)
+
+  eventBus.on('agent_event', onAgentEvent)
 }

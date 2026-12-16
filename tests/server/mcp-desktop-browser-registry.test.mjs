@@ -79,4 +79,17 @@ describe('desktop browser MCP registry wiring', () => {
     expect(blocked.content).toContain('Blocked by the desktop browser policy')
     expect(host.calls.map((call) => call.name)).toEqual(['snapshot', 'navigate'])
   })
+
+  it('omits the desktop browser bearer token from getMcpStatus responses', async () => {
+    const status = await registry.getMcpStatus()
+    const desktop = status.find((server) => server.name === 'desktop-browser')
+    expect(desktop).toMatchObject({
+      name: 'desktop-browser',
+      enabled: true,
+      transport: 'http',
+      status: 'connected',
+      env: {},
+    })
+    expect(JSON.stringify(status)).not.toContain(TOKEN)
+  })
 })

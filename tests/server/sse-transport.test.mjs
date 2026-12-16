@@ -109,7 +109,7 @@ describe('createSseUpdateThrottle', () => {
     expect(written).toEqual([{ type: 'message_update', step: 1 }])
   })
 
-  it('drops pending frames and the timer on dispose()', () => {
+  it('drops pending frames and ignores further pushes and flushes after dispose()', () => {
     const written = []
     const throttle = createSseUpdateThrottle({ write: (event) => written.push(event), windowMs: 50 })
 
@@ -121,8 +121,48 @@ describe('createSseUpdateThrottle', () => {
     expect(written).toEqual([])
 
     throttle.push({ type: 'message_update', step: 2 })
+    throttle.push({ type: 'message_end', step: 3 })
+    throttle.flush()
     vi.advanceTimersByTime(50)
-    expect(written).toEqual([{ type: 'message_update', step: 2 }])
+    expect(written).toEqual([])
+  })
+
+  it('isolates coalescing slots by sessionId so concurrent sessions do not overwrite each other', () => {
+    const written = []
+    const throttle = createSseUpdateThrottle({ write: (event) => written.push(event), windowMs: 50 })
+
+    throttle.push({ type: 'message_update', sessionId: 'a', step: 1 })
+    throttle.push({ type: 'message_update', sessionId: 'b', step: 1 })
+    throttle.push({ type: 'message_update', sessionId: 'a', step: 2 })
+    throttle.push({ type: 'tool_execution_update', sessionId: 'a', step: 1 })
+    throttle.push({ type: 'tool_execution_update', sessionId: 'b', step: 1 })
+
+    vi.advanceTimersByTime(50)
+    expect(written).toEqual([
+      { type: 'message_update', sessionId: 'a', step: 2 },
+      { type: 'message_update', sessionId: 'b', step: 1 },
+      { type: 'tool_execution_update', sessionId: 'a', step: 1 },
+      { type: 'tool_execution_update', sessionId: 'b', step: 1 },
+    ])
+  })
+
+  it('does not write remaining pending frames or the trailing non-coalesced event once dispose() is called during writePending', () => {
+    const written = []
+    const throttle = createSseUpdateThrottle({
+      write: (event) => {
+        written.push(event)
+        throttle.dispose()
+      },
+      windowMs: 50,
+    })
+
+    throttle.push({ type: 'message_update', sessionId: 'a', step: 1 })
+    throttle.push({ type: 'tool_execution_update', sessionId: 'a', step: 2 })
+    throttle.push({ type: 'message_end', sessionId: 'a', step: 3 })
+
+    expect(written).toEqual([{ type: 'message_update', sessionId: 'a', step: 1 }])
+    vi.advanceTimersByTime(1_000)
+    expect(written).toHaveLength(1)
   })
 
   it('passes non-coalesced events through even when they are the only frames', () => {

@@ -54,13 +54,24 @@ async function readTracker() {
   }
 }
 
-async function writePlugin(version, { dispose = false } = {}) {
+async function writePlugin(version, { dispose = false, gateKey = '' } = {}) {
   const trackerLiteral = JSON.stringify(trackerPath)
+  const gateBlock = gateKey
+    ? [
+      `  const gate = globalThis[${JSON.stringify(gateKey)}]`,
+      '  if (gate && !gate.consumed) {',
+      '    gate.consumed = true',
+      '    gate.notifyEntered()',
+      '    await gate.releasePromise',
+      '  }',
+    ].join('\n')
+    : ''
   const source = [
     "import { appendFileSync } from 'node:fs'",
     `const trackerPath = ${trackerLiteral}`,
     `appendFileSync(trackerPath, 'module:${version}\\n')`,
     'export async function createPlugin() {',
+    gateBlock,
     `  appendFileSync(trackerPath, 'create:${version}\\n')`,
     '  return {',
     '    tools: {',
@@ -80,6 +91,30 @@ async function writePlugin(version, { dispose = false } = {}) {
   sourceRevision += 1
   const modifiedAt = new Date(Date.UTC(2026, 0, 1, 0, 0, sourceRevision))
   await fs.utimes(entryPath, modifiedAt, modifiedAt)
+}
+
+function createPluginLoadGate(gateKey) {
+  let notifyEntered
+  let release
+  const entered = new Promise((resolve) => {
+    notifyEntered = resolve
+  })
+  const releasePromise = new Promise((resolve) => {
+    release = resolve
+  })
+  const gate = {
+    consumed: false,
+    notifyEntered,
+    releasePromise,
+  }
+  globalThis[gateKey] = gate
+  return {
+    entered,
+    release,
+    cleanup() {
+      delete globalThis[gateKey]
+    },
+  }
 }
 
 async function importModules() {
@@ -423,5 +458,85 @@ describe('plugin lifecycle', () => {
       sourceRoot: path.join(workspaceRoot, '.quickforge', 'plugins'),
       dir: path.join(workspaceRoot, '.quickforge', 'plugins'),
     })).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('disposes previous project plugin handlers when switching to another project', async () => {
+    await writePlugin('v1', { dispose: true })
+    const projectB = path.join(testRoot, 'workspace-b')
+    await fs.mkdir(projectB, { recursive: true })
+    const { registry } = await importModules()
+
+    await registry.refreshPlugins({ workspaceRoot })
+    await registry.refreshPlugins({ workspaceRoot: projectB })
+
+    expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(1)
+  })
+
+  it('does not swallow setPluginEnabled mutations made while a refresh is in flight', async () => {
+    const gateKey = '__qfPluginDisableGate'
+    const gate = createPluginLoadGate(gateKey)
+    try {
+      await writePlugin('v1', { dispose: true, gateKey })
+      const { registry } = await importModules()
+
+      const refresh = registry.refreshPlugins({ workspaceRoot })
+      await gate.entered
+      await registry.setPluginEnabled('lifecycle-test', false)
+      gate.release()
+      await refresh
+
+      const status = await registry.getPluginStatus({ workspaceRoot })
+      expect(status.plugins.find((plugin) => plugin.name === 'lifecycle-test')).toMatchObject({
+        enabled: false,
+        status: 'disabled',
+      })
+      expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(1)
+    } finally {
+      gate.release()
+      gate.cleanup()
+    }
+  })
+
+  it('does not leak project A plugins into concurrent getPluginStatus for project B', async () => {
+    const gateKey = '__qfPluginCrossProjectGate'
+    const gate = createPluginLoadGate(gateKey)
+    try {
+      await writePlugin('v1', { dispose: true, gateKey })
+      const projectB = path.join(testRoot, 'workspace-b')
+      const projectBPluginDir = path.join(projectB, '.quickforge', 'plugins', 'project-b-only')
+      await fs.mkdir(projectBPluginDir, { recursive: true })
+      await fs.writeFile(path.join(projectBPluginDir, 'plugin.json'), JSON.stringify({
+        name: 'project-b-only',
+        displayName: 'Project B Only',
+        version: '1.0.0',
+        apiVersion: 1,
+        enabledByDefault: true,
+      }, null, 2))
+      const { registry } = await importModules()
+
+      const refreshA = registry.refreshPlugins({ workspaceRoot })
+      await gate.entered
+      const statusBPromise = registry.getPluginStatus({ workspaceRoot: projectB })
+      gate.release()
+
+      const [, statusB] = await Promise.all([refreshA, statusBPromise])
+      expect(statusB.plugins.some((plugin) => plugin.name === 'lifecycle-test')).toBe(false)
+      expect(statusB.plugins.some((plugin) => plugin.name === 'project-b-only')).toBe(true)
+      expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(1)
+    } finally {
+      gate.release()
+      gate.cleanup()
+    }
+  })
+
+  it('disposes active plugin handlers on shutdownPlugins', async () => {
+    await writePlugin('v1', { dispose: true })
+    const { registry } = await importModules()
+
+    await registry.refreshPlugins({ workspaceRoot })
+    await registry.shutdownPlugins()
+    await registry.shutdownPlugins()
+
+    expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(1)
   })
 })

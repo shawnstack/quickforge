@@ -10,19 +10,19 @@
 
 | 文件 | 说明 | 行数 |
 |------|------|------|
-| [index.mjs](../../../../server/tools/index.mjs) | 工具注册表/装配薄层：装配 `toolHandlers` 并再导出各模块公开面，导入方仍统一 `import './tools/index.mjs'` | 51 |
-| [definitions.mjs](../../../../server/tools/definitions.mjs) | 工具元数据定义 (名称、参数 Schema) | 282 |
-| [file-search.mjs](../../../../server/tools/file-search.mjs) | `read_file` + `grep_files`：ripgrep 优先、Node 回退、limit 短路；offset/limit 与 grep 参数统一走 `clampNumber`（非数字退回默认、小数截断） | 440 |
-| [file-write.mjs](../../../../server/tools/file-write.mjs) | `write_file` + `edit_file`：会话文件锁、写前备份 journal、行尾归一、替换串按字面写入（newText 里的 `$$` / `$&` / `` $` `` / `$'` 不参与 replace 语义） | 141 |
-| [skill-resources.mjs](../../../../server/tools/skill-resources.mjs) | `activate_skill` / `read_skill_resource` / `loadSkillToolContext` | 68 |
-| [present-files.mjs](../../../../server/tools/present-files.mjs) | `present_files`：kind 推断与预览分流 | 98 |
-| [run-command.mjs](../../../../server/tools/run-command.mjs) | `run_command`：子进程执行、双层超时（总超时 + 无输出空闲超时）、统一终止收口与后台 detach | 449 |
+| [index.mjs](../../../../server/tools/index.mjs) | 工具注册表/装配薄层：装配 `toolHandlers` 并再导出各模块公开面，导入方仍统一 `import './tools/index.mjs'` | 39 |
+| [definitions.mjs](../../../../server/tools/definitions.mjs) | 工具元数据定义 (名称、参数 Schema) | 279 |
+| [file-search.mjs](../../../../server/tools/file-search.mjs) | `read_file` + `grep_files`：ripgrep 优先、Node 回退、limit 短路；offset/limit 与 grep 参数统一走 `clampNumber`（非数字退回默认、小数截断） | 454 |
+| [file-write.mjs](../../../../server/tools/file-write.mjs) | `write_file` + `edit_file`：会话文件锁、写前备份 journal、行尾归一、替换串按字面写入（newText 里的 `$$` / `$&` / `` $` `` / `$'` 不参与 replace 语义） | 126 |
+| [skill-resources.mjs](../../../../server/tools/skill-resources.mjs) | `activate_skill` / `read_skill_resource` / `loadSkillToolContext` | 61 |
+| [present-files.mjs](../../../../server/tools/present-files.mjs) | `present_files`：kind 推断与预览分流 | 89 |
+| [run-command.mjs](../../../../server/tools/run-command.mjs) | `run_command`：子进程执行、双层超时（总超时 + 无输出空闲超时）、统一终止收口与后台 detach | 505 |
 | [run-command-output.mjs](../../../../server/tools/run-command-output.mjs) | `run_command` 输出辅助：跨分片 UTF-8/Windows GB18030 流解码、增量有界预览缓冲（含 `\r` 折叠）、格式化与 8MB 有界命令日志流 | 371 |
-| [process-control.mjs](../../../../server/tools/process-control.mjs) | 运行命令与后台任务注册表及 abort 入口（超限仅淘汰非 running 记录，进程树信号统一走 `utils/process-tree.mjs`） | 72 |
-| [global-memory.mjs](../../../../server/tools/global-memory.mjs) | `manage_global_memory` 薄壳：落点由会话决定——bot 会话写自己工作区的 `<workspaceRoot>/MEMORY.md`（`writeWorkspaceMemory`），其余写全局（`writeGlobalMemory`），判不出目标就报错、不回退 | 74 |
+| [process-control.mjs](../../../../server/tools/process-control.mjs) | 运行命令与后台任务注册表及 abort 入口（超限仅淘汰非 running 记录，进程树信号统一走 `utils/process-tree.mjs`） | 76 |
+| [global-memory.mjs](../../../../server/tools/global-memory.mjs) | `manage_global_memory` 薄壳：落点由会话决定——bot 会话写自己工作区的 `<workspaceRoot>/MEMORY.md`（`writeWorkspaceMemory`），其余写全局（`writeGlobalMemory`），判不出目标就报错、不回退 | 55 |
 | [todo-write.mjs](../../../../server/tools/todo-write.mjs) | `todo_write` 防御校验与汇总 | 64 |
 | [params.mjs](../../../../server/tools/params.mjs) | 共享 `clampNumber`（read_file / grep_files / run_command / read_skill_resource 参数归一化） | 12 |
-| [memory-notes.mjs](../../../../server/tools/memory-notes.mjs) | 记忆笔记四工具（工作记忆 + 经验库，支持关键词/项目/排序/分页/归档只读查看与读取尾注记录，Dreaming curator/housekeeper 共用） | 300 |
+| [memory-notes.mjs](../../../../server/tools/memory-notes.mjs) | 记忆笔记四工具（工作记忆 + 经验库，支持关键词/项目/排序/分页/归档只读查看与读取尾注记录，Dreaming curator/housekeeper 共用） | 308 |
 
 ---
 

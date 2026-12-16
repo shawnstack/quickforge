@@ -12,41 +12,41 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `agent.mjs` | 995 | Agent 会话管理、消息流式处理；SSE 传输已外提至 `sse-transport.mjs`（见下行），此处保留 re-export 以兼容既有导入 |
-| `sse-transport.mjs` | 129 | Agent SSE 传输机制：流式增量 trailing 合并节流、背压丢弃、keep-alive、帧序列化缓存与写出；自 agent.mjs 外提，agent.mjs 底部 re-export 保持既有导入兼容 |
-| `storage.mjs` | 426 | 存储 CRUD 操作 |
-| `project.mjs` | 242 | 项目管理 |
-| `filesystem.mjs` | 172 | 文件系统浏览与目录创建 |
+| `agent.mjs` | 73 | Agent 会话管理、消息流式处理；SSE 传输已外提至 `sse-transport.mjs`（见下行），此处保留 re-export 以兼容既有导入 |
+| `sse-transport.mjs` | 104 | Agent SSE 传输机制：流式增量 trailing 合并节流、背压丢弃、keep-alive、帧序列化缓存与写出；自 agent.mjs 外提，agent.mjs 底部 re-export 保持既有导入兼容 |
+| `storage.mjs` | 402 | 存储 CRUD 操作 |
+| `project.mjs` | 313 | 项目管理 |
+| `filesystem.mjs` | 176 | 文件系统浏览与目录创建 |
 | `tools.mjs` | 157 | 工具定义和执行（直调端点拒绝 `run_command` 后台模式并绑定 HTTP 断连中止信号） |
-| `skills.mjs` | 225 | Skills 管理 |
-| `agent-profiles.mjs` | 234 | Agent Profile 管理 API，支持 AI 填充基础定义 |
-| `models.mjs` | 140 | 统一模型目录、模型连接测试与提供商级模型发现 |
-| `hooks.mjs` | 52 | Hooks 手动测试与最近执行记录查询 |
-| `scheduled-tasks.mjs` | 194 | 定时任务管理路由（薄路由层）；领域逻辑拆至 server 根目录 `scheduled-task-{store,executor,runner,instruction-parser}.mjs`，支持绑定 Agent Profile 与配置单任务执行模式 |
-| `shares.mjs` | 152 | 分享管理 |
+| `skills.mjs` | 217 | Skills 管理 |
+| `agent-profiles.mjs` | 231 | Agent Profile 管理 API，支持 AI 填充基础定义 |
+| `models.mjs` | 290 | 统一模型目录、模型连接测试与提供商级模型发现 |
+| `hooks.mjs` | 48 | Hooks 手动测试与最近执行记录查询 |
+| `scheduled-tasks.mjs` | 199 | 定时任务管理路由（薄路由层）；领域逻辑拆至 server 根目录 `scheduled-task-{store,executor,runner,instruction-parser}.mjs`，支持绑定 Agent Profile 与配置单任务执行模式 |
+| `shares.mjs` | 150 | 分享管理 |
 | `side-chat.mjs` | 320 | 独立、内存态 Side Chat 的纯模型 NDJSON 流路由；读取当前主会话上下文但固定 `tools: []`，不调用或写入主 Agent；纯文本安全投影在服务端最终模型解析后物化为 pi-ai 合法 user/assistant 消息，assistant 使用服务端模型字段与完整零 usage/cost |
-| `shared-conversation.mjs` | 486 | 共享会话查看与共享图片资产读取 |
+| `shared-conversation.mjs` | 520 | 共享会话查看与共享图片资产读取 |
 | `session-assets.mjs` | 49 | 当前会话生成图片资产的同源二进制读取 |
-| `backup.mjs` | 865 | 数据备份和恢复（普通 HTTP 入口仅允许 settings sections；权威会话/分享/LAN 访问备份由内部 capability + maintenance 路径使用） |
+| `backup.mjs` | 248 | 数据备份和恢复（普通 HTTP 入口仅允许 settings sections；权威会话/分享/LAN 访问备份由内部 capability + maintenance 路径使用） |
 | `lan-access.mjs` | 432 | LAN 共享访问管理 |
-| `instructions.mjs` | 20 | 系统提示词 |
-| `system.mjs` | 125 | 本机 Windows 文件粘贴路径、系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
-| `workspace.mjs` | 565 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
-| `workspace-git-service.mjs` | 691 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
-| `workspace-browser-service.mjs` | 527 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
-| `workspace-presentation-service.mjs` | 62 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |
+| `instructions.mjs` | 28 | 系统提示词 |
+| `system.mjs` | 124 | 本机 Windows 文件粘贴路径、系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
+| `workspace.mjs` | 276 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
+| `workspace-git-service.mjs` | 300 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
+| `workspace-browser-service.mjs` | 541 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
+| `workspace-presentation-service.mjs` | 60 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |
 | `workspace-file-service.mjs` | 284 | 文本读取（5MB 上限 + 前 8KB 二进制嗅探 `isBinaryBuffer`，命中返回 `binary: true` 与空正文）、扩展语言/MIME 映射、预览安全校验（静态预览维持 50MB）与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |
 | `workspace-request-control.mjs` | 27 | 请求取消信号和清理、AbortError识别、复用 `process-tree.mjs` 进程树终止；Git/browser/tools 共同使用 |
-| `static.mjs` | 160 | 静态文件服务；`index.html` 与可替换的 APK 下载使用 `no-cache`，其余构建资产长期缓存 |
-| `bots.mjs` | 334 | Bots 常驻伴生会话管理（/api/bots*：列表、详情、创建、唤醒、消息查看）；列表出口对心跳关着的 bot 不再带出旧 `lastError`（`presentHeartbeat`），出口统一归一化 `mascot` 以零迁移兼容旧记录 |
-| `dreaming.mjs` | 231 | 记忆整理（Dreaming）设置、手动 run、经验与运行历史路由（/api/dreaming/*） |
+| `static.mjs` | 169 | 静态文件服务；`index.html` 与可替换的 APK 下载使用 `no-cache`，其余构建资产长期缓存 |
+| `bots.mjs` | 413 | Bots 常驻伴生会话管理（/api/bots*：列表、详情、创建、唤醒、消息查看）；列表出口对心跳关着的 bot 不再带出旧 `lastError`（`presentHeartbeat`），出口统一归一化 `mascot` 以零迁移兼容旧记录 |
+| `dreaming.mjs` | 245 | 记忆整理（Dreaming）设置、手动 run、经验与运行历史路由（/api/dreaming/*） |
 | `mcp.mjs` | 50 | MCP 服务器配置与连接状态查询（/api/mcp*） |
-| `memory.mjs` | 32 | 全局记忆 MEMORY.md 读写（/api/memory） |
-| `message-attachments.mjs` | 34 | 会话附件读取（?raw=1 返回字节，默认 JSON 返回 content 与元数据） |
-| `plugins.mjs` | 166 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`）、重载、UI 资源与审计（/api/plugins*） |
-| `session-view.mjs` | 393 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
-| `terminal.mjs` | 158 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
-| `working-memory.mjs` | 91 | 工作记忆（beta）设置与笔记路由（/api/working-memory*） |
+| `memory.mjs` | 26 | 全局记忆 MEMORY.md 读写（/api/memory） |
+| `message-attachments.mjs` | 56 | 会话附件读取（?raw=1 返回字节，默认 JSON 返回 content 与元数据） |
+| `plugins.mjs` | 165 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`）、重载、UI 资源与审计（/api/plugins*） |
+| `session-view.mjs` | 206 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
+| `terminal.mjs` | 173 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
+| `working-memory.mjs` | 92 | 工作记忆（beta）设置与笔记路由（/api/working-memory*） |
 
 ### system.mjs
 
@@ -60,7 +60,7 @@
 
 ---
 
-## agent.mjs (995 行)
+## agent.mjs (73 行)
 
 冷会话的 continue/rollback/access-mode/yolo-mode/model/thinking-level 操作由 manager 按需恢复，不要求客户端先调用 restore。主 model 路由在读取当前模型和解析 binding 前恢复，保留当前隐藏模型可继续使用的 `allowCurrentHidden` 规则；主路由、共享路由与 ACP 均等待异步 model/thinking setter。真正缺失仍 404；恢复失败为 500 / `SESSION_RESTORE_FAILED`（响应 `code`），已有 503 原样传播；SSE 在恢复完成前不发送流头。共享 rollback 的存储 fallback 仍仅接受 404，不吞掉恢复故障。
 
@@ -100,7 +100,7 @@ Agent 会话管理核心路由。
 
 **会话写入租约守卫**：所有会写会话的路由（`prompt` / `goal` / `abort` / `continue` / `steer` / `follow-up` / `title` / `access-mode` / `yolo-mode` / `model` / `thinking-level` / `rollback` / `rollback-turn` / `DELETE`（销毁会话））在入口统一调用 `assertSessionWriteAccess(req, sessionId)`：按 `x-quickforge-client-id` 头比对会话租约，非持有者立即 409 `SESSION_LEASE_HELD`（带 `holder`），守卫位于 `await readJsonBody` 之前，因此被拦下的请求不会读 body，也不会进入 `runPrompt` 等运行逻辑——这正是旧实现里 `state.isStreaming` 检查与真正开跑之间存在 `await` 空窗（TOCTOU）的补位。无租约时放行（沿用旧行为，ACP / 定时任务 / 共享会话等不带 clientId 的调用方不受影响）；审批与 ask_user 应答不设租约门禁——它们不写会话，挂上只会让「持有者页看不到卡片」时把运行卡死；两个窗口同时操作时，服务端对已被消费的条目返回 404 + `APPROVAL_ALREADY_SETTLED` / `ASK_ALREADY_SETTLED`，前端（`lib/server-agent/approval-actions.ts`）按幂等成功收敛：清掉本地 pending、不弹错，否则用户会在一个什么都没发生的窗口里看到英文红字。`DELETE /api/agents/:sessionId`（销毁会话）**自多窗口放开后也挂门禁**：此前「旁观窗口能删掉别人正在跑的会话」被当作可接受代价，而那正是靠单窗口守卫兜着的；持有者窗口崩溃时租约按 60s TTL 自然过期，所以不会出现「谁都删不掉」的死角。**唯一例外是 `compact`**：它不在入口调用守卫，而是把守卫作为回调交给 `requestSessionCompaction()`，由后者在 running 判定之后检查（理由见上面 compact 那条）。
 
-## storage.mjs (426 行)
+## storage.mjs (402 行)
 
 通用存储 CRUD 路由。本机与已通过 LAN 密码认证的远程客户端具有相同 KV 读写能力，包括 Provider Key、自定义 Provider、MCP、插件、任务、Agent Profile 覆盖与会话数据；未认证远程请求由全局认证层和路由守卫拒绝。
 
@@ -131,7 +131,7 @@ Agent 会话管理核心路由。
 - `POST /api/backup/inspect-file` — 上传备份文件，按设置数据项检查并返回 `importToken`。旧完整备份中的对话和项目注册表会被忽略并明确告知；格式异常的数据项通过 `invalidSections` 返回，不阻塞其他有效项。
 - `POST /api/backup/import` — 使用 `{ "importToken": "...", "sections": [...], "mode": "replace|merge" }` 恢复所选数据，也兼容直接传入 `backup`。导入令牌仅在成功后删除，失败可重试；写入前会创建包含本机项目注册表的安全备份。项目绑定的定时任务若找不到对应本地项目，会保留绑定信息并自动暂停。
 
-## project.mjs (242 行)
+## project.mjs (313 行)
 
 项目管理路由。
 
@@ -149,7 +149,7 @@ Agent 会话管理核心路由。
 - `PUT /api/project/reorder` — 按顺序重排项目列表
 - `DELETE /api/project/:projectId` — 删除项目；删除当前项目时活动项目切换到剩余列表中的后继项目，没有剩余项目时前端使用合成的默认 workspace；删除最后一个项目时后端 `workspaceRoot` 回退到默认工作区。
 
-## filesystem.mjs (172 行)
+## filesystem.mjs (176 行)
 
 文件系统浏览与目录创建路由（供前端目录选择器使用）。
 
@@ -170,7 +170,7 @@ roots 为 Home/Desktop/Documents/Current project/盘符（Windows 枚举 A-Z 存
 - `POST /api/projects/:projectId/tools/:name` — 在项目上下文中执行工具
 - 按 Agent 权限模式执行审批检查
 
-## skills.mjs (225 行)
+## skills.mjs (217 行)
 
 Skills 管理路由。
 
@@ -185,7 +185,7 @@ Skills 管理路由。
 
 两个 `PUT` 都拿「当前加载得到的技能」给 `selectedSkills` 做白名单，但会把**原本已启用、此刻解析不出来**的名字留住：SKILL.md 正被编辑器写到一半、文件被占用、插件临时停用，loader 都把这个技能当成不存在，若照样整表覆盖，用户保存任意一次勾选（甚至只是清空）就会把它永久关掉，故障恢复也回不来。保留项等技能重新加载出来后自然回到勾选列表，用户那时再取消即可；从没启用过的野名字仍然被丢掉。
 
-## agent-profiles.mjs (234 行)
+## agent-profiles.mjs (231 行)
 
 Agent Profile 管理路由。
 
@@ -200,7 +200,7 @@ Agent Profile 管理路由。
 
 内置 Agent 不允许删除，其提示词、工具和运行预算不可修改；模型、思考等级以及 MCP/Agent Skills 能力开关通过 override 管理。
 
-## models.mjs (140 行)
+## models.mjs (290 行)
 
 统一模型目录、模型连接测试与提供商级模型发现路由。
 
@@ -209,7 +209,7 @@ Agent Profile 管理路由。
 - `POST /api/models/test-connection` — 用当前配置（Base URL、API Key、模型 ID）发送最小请求验证连通性。请求体 `{ model, apiKey? }`（`model` 为完整模型对象，`apiKey` 可选，用于测试尚未保存的配置）；成功返回 `{ ok: true }`，失败返回 `{ ok: false, error }`。错误统一以 HTTP 200 返回，便于前端统一解析。探测的 AI 调用总预算 60 秒（`AI_TEST_CONNECTION_TOTAL_TIMEOUT_MS`），超时按连通失败返回。
 - `POST /api/models/provider-discover` — 从服务器 `{baseUrl}/models` 拉取模型 ID 列表（「从服务器拉取模型」入口）：OpenAI 兼容走 `Authorization: Bearer`，Anthropic 走 `x-api-key` + `anthropic-version`；请求体 `{ baseUrl, protocol, apiKey?, headers? }`，不要求已配置任何模型；15 秒超时，返回 `{ ok: true, models: string[] }` / `{ ok: false, error }`，供前端合并为新的模型行。
 
-## hooks.mjs (52 行)
+## hooks.mjs (48 行)
 
 Hooks 设置页配套路由（引擎见 [server/hooks/](../README.md#hooks--hooks-事件钩子)）。仅本机或已认证远程客户端可访问，其余返回 403。
 
@@ -217,7 +217,7 @@ Hooks 设置页配套路由（引擎见 [server/hooks/](../README.md#hooks--hook
 - `GET /api/hooks/executions?limit=&offset=` — 分页查询执行记录，返回 `{executions, total, limit, offset}` 信封：`executions` 为该页记录（newest-first），`total` 为执行日志全量条数；`limit` 默认 20、clamp 1–100，`offset` 默认 0，缺省或不可解析参数回落默认值，越界 offset 返回空页但 `total` 不变。记录由引擎持久化到 store `hook-executions`（上限 300 条，内存 buffer 权威），重启后保留。
 - `POST /api/hooks/test` — `{hook}` 手动测试：服务端 `normalizeHook` 校验（动作不可用返回 400），以合成 `event:'test'` 上下文执行一次并返回 `{execution}` 记录（带 `test:true`），不写入执行日志。
 
-## scheduled-tasks.mjs (194 行)
+## scheduled-tasks.mjs (199 行)
 
 定时任务管理路由（薄路由层）：只做参数解析、请求校验与响应组装。领域逻辑按职责拆在 server 根目录四个模块（god-module-decomposition ①，2026-11-12）：
 
@@ -258,7 +258,7 @@ Hooks 设置页配套路由（引擎见 [server/hooks/](../README.md#hooks--hook
 - 类型切换显式清除无关频次字段，客户端提交的 nextRunAt 不作为常规循环规则；一次任务保留旧 nextRunAt 入参兼容。Cron 日期和星期沿用现有 AND 匹配及最多 366 天搜索窗口；并非完整 Unix Cron 实现。
 - 时间算法位于 `server/utils/scheduled-tasks.mjs`；任务记录的领域规则与存取、执行编排、调度循环、LLM 解析分别在 `server/scheduled-task-{store,executor,runner,instruction-parser}.mjs`。测试见 `tests/server/scheduled-tasks.test.mjs`、`scheduled-tasks.execution.test.mjs` 和前端 `scheduled-task-form` / `scheduled-tasks-page` tests。
 
-## shares.mjs (152 行)
+## shares.mjs (150 行)
 
 分享管理路由。
 
@@ -279,7 +279,7 @@ Hooks 设置页配套路由（引擎见 [server/hooks/](../README.md#hooks--hook
 - 主会话沿用服务端权威模型绑定，`modelRef` 通过统一 Model Catalog 重新解析。
 - 模型上下文固定 `tools: []`，系统提示明确只读问答；主线上下文先复用 `buildAutoCompactLoopMessages` 与 `serverConvertToLlm`，再投影为仅含 user/assistant 纯文本的消息，忽略 system/tool/toolCall/thinking/非文本块与全部 details，并从最新向前按 120,000 字符确定性裁剪；存在 compact summary 时最多预留 20,000 字符尽量保留。侧聊历史最多 40 条、单条 12,000 字符；主线与侧聊上下文合计不超过 200,000 字符。任何 `toolcall_*` 或 `stopReason: toolUse` 都 fail closed；流随客户端断开中止，响应 `no-store + nosniff`。
 
-## shared-conversation.mjs (486 行)
+## shared-conversation.mjs (520 行)
 
 共享会话查看和交互路由。每次请求都会校验停用和过期状态；SSE 在停用、永久删除、链接被替代时立即关闭，并在到期时按时关闭。
 
@@ -313,11 +313,11 @@ LAN 共享访问管理路由。
 - `POST /api/lan-access/revoke-all` — 本机撤销所有局域网登录会话
 - 支持暴力破解保护（5 次失败后锁定 5 分钟）
 
-## instructions.mjs (20 行)
+## instructions.mjs (28 行)
 
 **用途**: 提供系统提示词 API。返回基础提示词、指令和 Skills 目录。
 
-## system.mjs (125 行)
+## system.mjs (124 行)
 
 `POST /api/system/pasted-file-paths` 接收本次粘贴的一组文件名。仅接受本机网页的动作请求，只查 Windows 文件列表格式；整批文件名按顺序一致才返回路径，不读取文件内容。
 
@@ -368,6 +368,6 @@ Workspace Inspector 后端 API，同时也是工作区文件与 Git 能力路由
 
 **preview 是路径前缀匹配**：服务端判据为 `url.pathname.startsWith('/api/workspace/preview/')`（`server/routes/workspace.mjs:465`），实际形状是 `/api/workspace/preview/<projectId>/<任意相对路径>`，层数不限；旧文档写的单路径参数 `/api/workspace/preview/:projectId/:path` 会让人误以为只支持一层。
 
-## static.mjs (160 行)
+## static.mjs (169 行)
 
 **用途**: 静态文件服务。从 `dist/` 目录提供 Vite 构建产物。

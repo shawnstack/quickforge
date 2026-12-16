@@ -46,10 +46,10 @@ goal 路由错误补机器码：`POST /api/agents/:sessionId/goal` 对非法 act
 
 ```
 server/
-├── index.mjs                 # 服务器入口 (1041 行)
+├── index.mjs                 # 服务器入口 (480 行)
 ├── health-redaction.mjs      # `/api/health` 的本机路径收口：远程客户端看到的 `*Dir` / `workspaceRoot` / `project.path` 一律 null (31 行)
 ├── log-file-name.mjs         # 日志文件名的日期口径（本地日期；服务端轮转与 CLI 打印/监听共用一份实现，别各写一遍）(26 行)
-├── agent-manager.mjs         # Agent 生命周期编排 + facade (137 行；压缩/命令/审批/subagent/持久化已拆至 agent-* 模块)
+├── agent-manager.mjs         # Agent 生命周期编排 + facade (90 行；压缩/命令/审批/subagent/持久化已拆至 agent-* 模块)
 ├── agent-session-store.mjs   # 模块级可变状态唯一 owner（agentSessions / pendingRestores / subagent 错误 details 暂存）
 ├── agent-session-events.mjs  # 共享事件核心（emitSessionEvent/分帧转换/消息构造器/context usage）
 ├── message-log.mjs           # 消息日志：logVersion / 尾部窗口快照 / 每连接投递游标 / 绝对 seq 投影
@@ -86,14 +86,14 @@ server/
 ├── agent-profiles.mjs        # Agent Profile 配置层，合并内置和自定义 Agent
 ├── model-catalog.mjs         # 模型目录与模型引用解析（MODEL_REFERENCE_VERSION / listModelCatalog / resolveModelBinding）
 ├── agent-profile-schema.mjs  # Agent Profile 的 schema 校验与能力策略（CAPABILITY_POLICIES / applyCapabilityPolicy / 模型引用归一化与解析）
-├── storage.mjs               # 文件存储层 (1375 行)
+├── storage.mjs               # 文件存储层 (199 行)
 ├── sqlite/                   # node:sqlite 基础连接、事务、health 与 append-only migration
 ├── network-proxy.mjs         # 直连、真实系统代理与手动 HTTP(S) 代理运行时
-├── skills.mjs                # Agent Skills 管理和加载 (586 行)
+├── skills.mjs                # Agent Skills 管理和加载 (590 行)
 ├── hooks/                    # Hooks 事件钩子（设置规范化 / 事件引擎 / 命令与 Webhook 执行器）
 ├── mcp/                      # MCP Client 配置、连接和工具适配
 ├── plugins/                  # 本地插件 manifest、加载和工具适配
-├── share-store.mjs           # 分享数据存储 (423 行)
+├── share-store.mjs           # 分享数据存储 (424 行)
 ├── session-utils.mjs         # 会话工具 (119 行)
 ├── agent-session-queries.mjs # 会话查询投影（createSessionQueries；从 session store 与审批 / ask store 汇总，依赖注入避免回指 manager）
 ├── text-attachments.mjs      # 粘贴文本附件的落盘（cacheDir/global/tmp/conversations，单条上限 200 万字符）
@@ -102,20 +102,20 @@ server/
 ├── note-store.mjs            # 两个记忆目录共用的文件操作：命名校验 / 读 / 写 / 检索分页 / 归档式移动
 ├── note-recall.mjs           # 笔记调用尾注解析/合并、活跃度排序与提示词 Top-N 标题锚点辅助
 ├── experiences.mjs           # 经验库：目录、扫描生成 index.md、注入块
-├── project-config.mjs        # 项目配置管理 (572 行)
-├── conversation-compaction.mjs # 对话历史压缩 (389 行)
+├── project-config.mjs        # 项目配置管理 (570 行)
+├── conversation-compaction.mjs # 对话历史压缩 (426 行)
 ├── context-references.mjs      # @ 文件引用请求校验、canonical details 与本轮路径提示
 ├── selected-capabilities.mjs   # 本轮插件选择规范化、持久化快照与模型临时提示 (76 行)
-├── custom-commands.mjs       # 自定义命令系统 (579 行)
-├── reasoning-cache.mjs       # 推理内容缓存 (51 行)
+├── custom-commands.mjs       # 自定义命令系统 (590 行)
+├── reasoning-cache.mjs       # 推理内容缓存 (40 行)
 ├── restart-supervisor.mjs    # 服务重启监控脚本 (38 行)
-├── lan-access-store.mjs      # LAN 共享访问令牌存储 (194 行)
+├── lan-access-store.mjs      # LAN 共享访问令牌存储 (192 行)
 ├── lan-access-service.mjs    # lan-access 域 repository 访问器 / 注入
 ├── lan-access-maintenance.mjs # lan-access 维护锁（跨进程串行 / fencing / heartbeat）
 ├── lan-access-backup.mjs     # F11 lan-access 权威导出 / restore 计划与补偿
-├── scheduled-task-store.mjs   # 定时任务记录领域规则与存取 (354 行)
-├── scheduled-task-executor.mjs # 定时任务 executeTask 会话编排 (466 行)
-├── scheduled-task-runner.mjs  # 常驻调度守护循环 (117 行)
+├── scheduled-task-store.mjs   # 定时任务记录领域规则与存取 (346 行)
+├── scheduled-task-executor.mjs # 定时任务 executeTask 会话编排 (445 行)
+├── scheduled-task-runner.mjs  # 常驻调度守护循环 (111 行)
 ├── scheduled-task-instruction-parser.mjs # 自然语言→cron 草稿解析 (113 行)
 ├── terminal/                 # 本地交互式终端 PTY 会话管理
 ├── project-route-context.mjs # 路由层把 projectId 解析成请求上下文（resolveRequestedProject）
@@ -128,7 +128,7 @@ server/
 
 ## 核心模块
 
-### index.mjs (1041 行)
+### index.mjs (480 行)
 
 **用途**: 服务器入口 / 主路由分发。启动 HTTP 服务器，注册所有 API 路由。
 
@@ -278,7 +278,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `session/new` / `session/load` 会返回 ACP `configOptions` 模型和 Thinking Level 下拉选项，模型来源于统一 Model Catalog，包含当前允许的自定义模型；当前 ACP 会话已经使用的隐藏模型会保留在该会话的选项中，但不能由其他会话重新选择。客户端调用 `session/set_config_option` 后会通过统一 resolver 校验并切换当前 ACP 会话配置。切换到不支持 reasoning 的模型时会自动将 Thinking Level 置为 `off`。新建会话时初始 Thinking Level 与 Web UI 保持一致：读取「最近一次选择的思考等级」（`settings['active-thinking-level']`），非推理模型强制 `off`，从未记录过则回落推理模型 `high`（见 `resolveInitialThinkingLevel` 与 `src/lib/pi-chat.ts resolveNewSessionThinkingLevel`）。
 - 工具审批事件会转成 ACP `session/request_permission`，客户端选择 allow/reject 后调用现有 `approveToolCall` / `rejectToolCall`。
 
-### storage.mjs (1375 行)
+### storage.mjs (199 行)
 
 **用途**: 文件存储层。管理 JSON 文件的读写、存储布局迁移。
 
@@ -357,7 +357,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - share / lan-access / scheduled-runs 的 `downgrade-*-v1.mjs` 已全部删除：没有可切回的 JSON 权威，逃生只能导出 + 重建空库 + 导入。
 - 业务模块只能使用受控 handle，不得自行关闭连接或改基础 PRAGMA；生命周期由 Server/ACP runner 管理。MED-9 已解决：authoritative history 的 total/page/filter 在 SQLite 中完成。
 
-### runtime-diagnostics.mjs (250 行)
+### runtime-diagnostics.mjs (238 行)
 
 **用途**: 服务端运行时诊断采集（event loop lag / 在途请求 / 慢请求），供 `GET /api/diagnostics`（仅本机）查询，并在超阈值时打 WARN。
 
@@ -466,7 +466,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 提供 AI 填充能力，生成 Agent 名称、显示名称、描述和系统提示词，工具权限仍由用户手动配置。
 - 内置 Agent 的覆盖项（`config/agent-profile-overrides.json`）在**同一个写队列里一次 read-modify-write** 落盘：文件一时读不出来（半截 JSON、被占用、权限不足）就**直接报错**，不再被当成空表整表覆盖 —— 否则「改一个 agent 的思考档」会把别的 agent 的 `model` / `thinkingLevel` 覆盖一起清掉，接口还返回 200。
 
-### skills.mjs (586 行)
+### skills.mjs (590 行)
 
 **用途**: Agent Skills 的发现、加载和管理。
 
@@ -570,7 +570,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 **用途**: 设置页一键更新的外部更新器。由当前后端以 detached 子进程启动，等待旧服务退出后，在数据目录下执行 `npm install -g <package>@latest`，将 npm 输出写入 `~/.quickforge/logs/update-*.log`，成功后重新启动后端服务。这样避免 Windows 上“运行中的服务更新自己”导致安装目录文件被占用。重启服务时传入的 `serverCwd` 是调用方的真实工作目录（不是 `projectRoot`）：打包版 `server/` 在 `app.asar` 内，归档路径不能当子进程 `cwd`。
 
-### share-store.mjs (423 行)
+### share-store.mjs (424 行)
 
 **用途**: 对话分享的持久化和访问控制。
 
@@ -589,7 +589,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 令牌认证（7天有效期）
 - 口令保护
 
-### conversation-compaction.mjs (389 行)
+### conversation-compaction.mjs (426 行)
 
 **用途**: 对话历史压缩。使用 AI 将长对话压缩为精炼摘要。
 
@@ -597,7 +597,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 **不再做任何截断**: transcript 构造（`formatMessageForTranscript` / `buildTranscript` / `safeJson`）已移除全部长度上限。此前的三层截断是「单条消息 10000 字符（掐头留尾）」「整个 transcript `min(160000, max(12000, contextWindow × 1.6))`」「工具调用参数 2000 字符」。它们最伤的正是压缩存在的场景——已经把大文件/长日志贴进对话的会话，中段事实会在摘要里静默消失。现在的取舍是「宁可让 provider 因为请求过大而报错」：报错会经 `auto_compact_failed` 明确暴露，而不是产出一份看不出来不完整的摘要。仍然保留的结构性替换只有 `[image omitted: mime]`、`[attachments omitted: N]`（内容本身无法以文本上送），以及逐条 `redactSensitive()` 的**定点**脱敏（`sk-*` / `AKIA*` / `AIza*` / `Bearer *` / `key=value` 形式），脱敏是替换而非截断，因此不损失其余正文。
 
-### ai-http-logger.mjs (580 行) / ai-provider-options.mjs
+### ai-http-logger.mjs (452 行) / ai-provider-options.mjs
 
 **用途**: 服务端 → 模型供应商 API 的流包装层。`streamSimpleWithAiHttpLogging` 包装 pi-ai `streamSimple`：AI HTTP 日志（`QUICKFORGE_AI_HTTP_LOG`，AsyncLocalStorage trace + header 脱敏 jsonl）与流超时治理。默认首个实质事件（任意非 `start` 流事件，包括 text/thinking/toolcall delta）等待 90 秒；产出实质内容后 idle 预算为 3 分钟，total 硬上限为 20 分钟。仅首个实质事件前的 idle 超时会透明重建底层流，`MAX_STREAM_RETRIES=2`：每次尝试使用独立 AbortController（换流时打断上一次挂起连接，total timeout 跨尝试共享且不重置）、对外吞掉重试流的重复 `start`，`result()` 等待者跟随当前流迁移；重试进度经 `options.onStreamRetry` 上报 attempt/maxAttempts，新流首个实质事件上报 `recovered:true`，前端按动态上限显示「模型连接重试中… n/2」。一旦已有实质内容，后续 idle 直接失败且不重建；用户 parent signal 已 abort、total timeout 或重试额度用尽也不重试。显式 `idleTimeoutMs` / 兼容 `deadlineMs` 仍令首事件与后续 idle 两档同值，但不改变已有内容后不重试的规则。超时按原路径报 `AI stream idle/total timeout after Xms` 并中止 Provider signal；openai SDK 层的 `maxRetries=3` + 120s timeout 只覆盖请求建立阶段，流建立后的挂死由本层负责。`ai-provider-options.mjs` 另导出同步等待场景的 4 个 total 预算常量（`AI_TEST_CONNECTION_TOTAL_TIMEOUT_MS`=60s、`AI_AGENT_PROFILE_FILL_TOTAL_TIMEOUT_MS`=3min、`AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS`=2min、`AI_GIT_COMMIT_MESSAGE_TOTAL_TIMEOUT_MS`=2min），由上述 4 个路由接口的 options 显式传入。
 
@@ -656,7 +656,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `selectedCapabilitiesFromMessage()` / `withCanonicalSelectedCapabilities()` — retry 从用户消息 details 读取历史快照时再次强制投影为 type/pluginName/name/label，历史 details 即使伪造 description 也会被丢弃，绝不进入 continue prompt；新 prompt 以请求体顶层 canonical 结果覆盖消息 details，空结果删除伪造/陈旧 selectedCapabilities，但保留 contextReferences 等其他 details；未知插件名不做 registry 校验，保证历史消息可继续展示
 - `selectedCapabilityPrompt()` — 严格使用同一 canonical 结果生成本轮 capability prompt，不修改用户正文；`message-converters.mjs` 后续剥离全部 details，避免展示字段直接进入 LLM 正文
 
-### custom-commands.mjs (579 行)
+### custom-commands.mjs (590 行)
 
 **用途**: 自定义命令系统。从用户级 `~/.quickforge/commands/`（所有项目共享）和项目级 `<workspace>/.claude/commands/`、`<workspace>/.opencode/commands/`、`<workspace>/.ai/commands/` 及项目配置 `commandDir` 指向的目录读取命令定义；同名命令优先级由高到低：项目配置目录 > `.ai` > `.opencode` > `.claude` > 用户级目录 > 插件命令。内置命令元数据集中在 `builtinCommandCatalog` 常量表（单一事实源），`/help` 和前端建议均据此派生。自定义命令的 front matter 解析统一走 `frontmatter.mjs`，本文件不再维护私有副本——第二份实现曾经不认 YAML 短横线列表、也不认带指示符的块标量：`description: >-` 被读成字面量 `>-`，真正的多行说明整段丢掉，命令列表里显示的就是这两个字符（11-15 修）。
 
@@ -728,7 +728,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `readInstructionSources()` — 通过 `fs.realpath` + `fs.stat(..., { bigint: true })`（`dev:ino`，无 inode 时 Windows/macOS 小写路径兜底）对物理文件去重，并对完全相同内容去重，避免大小写不敏感文件系统上的 `AGENTS.md` / `agents.md`、硬/软链接或同内容副本重复注入。
 - 项目列表**不设条数上限**：曾经有一句「超过 20 条就 `slice(-20)`」，打开第 21 个目录就会按数组下标静默删掉最前面一条项目配置（连 `skills` / `commandDir` 一起），而 bot 目录也登记在同一个数组里（文件工具拿它当 `workspaceRoot`），切到的 bot 会跟着失根。现在一律保留，要「最近打开」在展示层按 `lastOpenedAt` 排。
 
-### reasoning-cache.mjs (51 行)
+### reasoning-cache.mjs (40 行)
 
 缓存 LLM 推理过程内容 (reasoning_content)，在流式推理中恢复。
 
@@ -757,9 +757,9 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 2026-11-12 自 `routes/scheduled-tasks.mjs`（原 1104 行四合一）拆出的四个模块（god-module-decomposition ①），路由文件只剩薄路由层（`handleScheduledTasksApi`，约 194 行），对外 HTTP 行为与 API 契约不变：
 
-- `scheduled-task-store.mjs`（354 行）— 任务记录领域规则与存取：输入归一化、scheduleRule 组装、`calculateNextRun`/`isRecurringTask`、任务 CRUD、SQLite 运行历史装配（内含 `taskRunsService` 单例，`readTasks: getTasks`）与循环任务状态修复（`repairRecurringTaskStatuses`）。`getTask`/`createTaskRecord`/`removeTaskRecord` 是路由层原来直接 `readStore/atomicUpdate` 的等价封装。
-- `scheduled-task-executor.mjs`（466 行）— `executeTask` 会话编排（run 记录创建/补偿、模型与 Agent Profile 与绑定项目解析、`createAgent` + `runPrompt`、超时 `abortRun`、终态与元数据落库（异常终态的 run 行落库失败时，`currentRunIds` 清理仍尽力执行，避免 serial 任务被永久钉死）、`scheduled_task_started/notification` 事件）。进程内活跃 run 追踪（`runningTaskRunIds`）在此模块：`executeTask` 是唯一写入方，路由（手动 run 串行 409）与调度循环（tick 跳过、维护暂停 409）经 `hasActiveTaskRuns`/`hasInFlightRuns` 共享。
-- `scheduled-task-runner.mjs`（117 行）— 常驻调度守护循环：30 秒 tick、`start/stopScheduledTaskRunner`（`server/index.mjs` 启动链直接调用，不再经 routes re-export）、`recoverStaleScheduledTaskRuns` 启动恢复、`configureScheduledRunsRuntimeHooks` 维护窗口暂停/恢复钩子（模块加载时注册）。与 `bot-runner.mjs`/`auto-archive.mjs` 同属「常驻循环放 server 根目录」一族。
+- `scheduled-task-store.mjs`（346 行）— 任务记录领域规则与存取：输入归一化、scheduleRule 组装、`calculateNextRun`/`isRecurringTask`、任务 CRUD、SQLite 运行历史装配（内含 `taskRunsService` 单例，`readTasks: getTasks`）与循环任务状态修复（`repairRecurringTaskStatuses`）。`getTask`/`createTaskRecord`/`removeTaskRecord` 是路由层原来直接 `readStore/atomicUpdate` 的等价封装。
+- `scheduled-task-executor.mjs`（445 行）— `executeTask` 会话编排（run 记录创建/补偿、模型与 Agent Profile 与绑定项目解析、`createAgent` + `runPrompt`、超时 `abortRun`、终态与元数据落库（异常终态的 run 行落库失败时，`currentRunIds` 清理仍尽力执行，避免 serial 任务被永久钉死）、`scheduled_task_started/notification` 事件）。进程内活跃 run 追踪（`runningTaskRunIds`）在此模块：`executeTask` 是唯一写入方，路由（手动 run 串行 409）与调度循环（tick 跳过、维护暂停 409）经 `hasActiveTaskRuns`/`hasInFlightRuns` 共享。
+- `scheduled-task-runner.mjs`（111 行）— 常驻调度守护循环：30 秒 tick、`start/stopScheduledTaskRunner`（`server/index.mjs` 启动链直接调用，不再经 routes re-export）、`recoverStaleScheduledTaskRuns` 启动恢复、`configureScheduledRunsRuntimeHooks` 维护窗口暂停/恢复钩子（模块加载时注册）。与 `bot-runner.mjs`/`auto-archive.mjs` 同属「常驻循环放 server 根目录」一族。
 - `scheduled-task-instruction-parser.mjs`（113 行）— `POST /api/scheduled-tasks/parse` 的 LLM 解析：中文自然语言 → cron 任务草稿 JSON，信息不足时 `needMoreInfo` 追问、不编造 cron；AI 总预算 `AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS`（2 分钟）。
 
 `scheduled-task-runs-service.mjs`、`scheduled-runs-maintenance.mjs`、`scheduled-runs-backup.mjs` 与 `utils/scheduled-tasks.mjs`（纯时间算法）不变。

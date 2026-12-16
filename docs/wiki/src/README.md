@@ -20,21 +20,21 @@ src/
 ├── lib/                 # 前端工具库 (129 个顶层模块，另含 types/、tool-renderers/ 子目录)，详见 [lib 文档](lib/README.md)
 ├── stores/              # Zustand 状态仓库（App 级 UI/会话域内存状态，10 个 store；兼容层模式见 [状态管理迁移](../../architecture/zustand-migration.zh-CN.md)）
 ├── storage/             # 自研存储层（StorageBackend 契约 + 4 个 Store + AppStorage 单例，见 [storage/](storage/)）
-├── App.tsx              # 主应用装配层 (1363 行；区域组件在 components/app/，业务规则 hooks 见 hooks 文档)
+├── App.tsx              # 主应用装配层 (484 行；区域组件在 components/app/，业务规则 hooks 见 hooks 文档)
 ├── styles/              # 全局样式入口与领域模块，详见 [styles 文档](styles/README.md)
 ├── main.tsx             # 入口文件，初始化补丁并注册生产环境 PWA Service Worker
-├── monaco-esm.d.ts      # monaco-editor 深路径 ESM 导入类型补齐 (7 行；editor.api 复用包类型、editor.all 纯副作用)
+├── monaco-esm.d.ts      # monaco-editor 深路径 ESM 导入类型补齐 (5 行；editor.api 复用包类型、editor.all 纯副作用)
 ```
 
 ## 顶层文件
 
 | 文件 | 说明 | 行数 |
 |------|------|------|
-| [main.tsx](../../../src/main.tsx) | React 入口，直接挂载 App（多窗口不再拦截，并发写安全交给会话写租约），生产环境注册 PWA Service Worker | 109 |
-| [App.tsx](../../../src/App.tsx) | 主应用装配层：状态声明、hooks 装配与 JSX 装配（业务规则已按职责迁出，见 hooks/components 文档） | 1363 |
+| [main.tsx](../../../src/main.tsx) | React 入口，直接挂载 App（多窗口不再拦截，并发写安全交给会话写租约），生产环境注册 PWA Service Worker | 85 |
+| [App.tsx](../../../src/App.tsx) | 主应用装配层：状态声明、hooks 装配与 JSX 装配（业务规则已按职责迁出，见 hooks/components 文档） | 484 |
 | [styles/index.css](../../../src/styles/index.css) | 全局样式入口（Tailwind + 有序 `@import`；领域模块在 `styles/` 下） | 45 个 CSS 文件 |
 
-### main.tsx (109 行)
+### main.tsx (85 行)
 
 - 从 `react-dom/client` 创建根节点
 - 应用全局样式入口（`styles/index.css`）
@@ -45,7 +45,7 @@ src/
 - 同一浏览器上下文允许同时开多个标签页。曾经的 Web Locks 严格单窗口守卫（第二窗口只渲染静态拦截页）已移除：它的立论是「每窗口 2-4 条常驻 SSE 会占满 HTTP/1.1 同源 6 连接池」，而 `channels/events` 整条流已删除、会话级 `stream` 零调用方，如今每窗口只剩 1 条常驻 SSE（`/api/agents/events`）。**并发写安全由会话写租约承担**，不需要在入口拦窗口：同一会话同时只有一个写入者，其余窗口自动降级只读并给出「在此窗口接管」（见 `lib/session-lease-controller.ts`）。注意**多窗口 ≠ 多项目**：`activeProjectId` / `workspaceRoot` 是服务端进程级全局量且 `projects-changed` 会广播，两个窗口始终共享同一个当前项目
 - 在 `<StrictMode>` 中渲染 `<App />` 组件
 
-### App.tsx (1363 行)
+### App.tsx (484 行)
 
 **用途**: 应用主组件（装配层），协调所有子组件和 hooks。
 
@@ -55,7 +55,7 @@ src/
 
 上帝模块治理⑦（第三轮，2026-11-12）：`MainApp` 从约 2120 行收敛到 1520 行（App.tsx 2334 → 1585 行），业务规则按职责迁出视图层——对话文件路径打开（`useChatFileOpener`）、已删项目恢复策略（`useDeletedProjectRecovery`）、产物预览/自动预览/文件卡动作（`useArtifactPreviewActions`）、Agent 事件联动（`useAgentSessionEvents` + `lib/agent-event-guards.ts`）、Inspector 意图桥（`useAppEventBridges`）、bot 模式工作区（`useBotWorkspace`）、侧聊宿主（`useSideChatPanel`）、新对话空态与 taskLauncher（`useNewChatEmptyState`）；顶栏工具条与启动错误屏拆为 `components/app/WindowToolbar.tsx` / `StartupErrorScreen.tsx`。被测试钉死的接线（两处 `ChatSidebar` 实例、`ChatPanelHost`/`WorkspaceInspector` 传参）仍留在 `MainApp` 装配。
 
-上帝模块治理⑧（2026-11-15）：装配层收刀两轮，`App.tsx` 从 1602 行降到 1425 行——条件渲染的弹层/浮层按原 DOM 落点拆进 `components/app/AppDialogs.tsx`（118 行，两个导出 `AppGitDialogs` / `AppOverlays`），`<main>` 主区（会话顶栏 / 对话区 / 全局终端坞，218 行）整块抽成 `components/app/AppMain.tsx`，正文逐行保真、只补缩进。连带 `tests/frontend/` 十份「源码断言」测试不再直接读 `src/App.tsx`，改走 `tests/frontend/helpers/app-source.ts` 拼装两份源码——断言从此会跨文件，别写跨拼接缝的宽松正则（`[\s\S]` 那类会命中「App.tsx 末尾 + AppMain 开头」这段两个文件里都不存在的文本）。
+上帝模块治理⑧（2026-11-15）：装配层收刀两轮，`App.tsx` 从 1602 行降到 1425 行——条件渲染的弹层/浮层按原 DOM 落点拆进 `components/app/AppDialogs.tsx`（120 行，两个导出 `AppGitDialogs` / `AppOverlays`），`<main>` 主区（会话顶栏 / 对话区 / 全局终端坞，218 行）整块抽成 `components/app/AppMain.tsx`，正文逐行保真、只补缩进。连带 `tests/frontend/` 十份「源码断言」测试不再直接读 `src/App.tsx`，改走 `tests/frontend/helpers/app-source.ts` 拼装两份源码——断言从此会跨文件，别写跨拼接缝的宽松正则（`[\s\S]` 那类会命中「App.tsx 末尾 + AppMain 开头」这段两个文件里都不存在的文本）。
 
 **核心状态**:
 - `storageRef` — 存储实例引用

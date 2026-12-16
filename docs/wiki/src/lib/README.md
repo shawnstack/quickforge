@@ -64,31 +64,31 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5212 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5462 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
-| `error-noise.ts` | 13 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
-| `pi-chat.ts` | 497 | Pi Chat 初始化和模型管理 |
-| `goal.ts` | 456 | Goal 模式前后端共享契约：状态/准则/证据/预算类型、防御归一化（容忍旧服务端缺字段、坏项丢弃）、状态语义纯函数（终态/活跃/旋转、可编辑/可确认/可暂停/可恢复/可接受、`goalAcceptanceCheck` 与时长整分钟展示） |
+| `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
+| `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
+| `goal.ts` | 420 | Goal 模式前后端共享契约：状态/准则/证据/预算类型、防御归一化（容忍旧服务端缺字段、坏项丢弃）、状态语义纯函数（终态/活跃/旋转、可编辑/可确认/可暂停/可恢复/可接受、`goalAcceptanceCheck` 与时长整分钟展示） |
 | `goal-ui.ts` | — | Goal UI 共享 store：按 `sessionId + goalId` 管理 pending / dirty / error 与草稿；运行中可保留草稿，外部 objective 冲突保留 dirty 文本；dirty 允许 `revise` / `pause` / `cancel`，其余动作受守卫；挂载钉键/释放与 LRU 保留草稿，导航事件携带 progress/edit 打开侧栏 |
 | `goal-edit.ts` | — | 目标安全保存编排：确认 pause、限时等待权威 paused 且非 streaming，再 revise；校验 session/goal/基线，支持取消只读等待，不重试 POST、客户端不另发 confirm/resume；服务端 revise 的新规划正常持久化后自动执行 |
-| `server-agent.ts` | 45 | 上帝模块治理⑥（2026-11-12）后的**门面**：只 re-export `ServerAgent` 类（`server-agent/agent.ts`）、`fetchActiveAgentStatuses`（`server-agent/runtime-status.ts`）与既有 SSE 单例/共享类型（`global-agent-sse-client.ts` / `server-agent-types.ts`）；导出面与拆分前逐名一致，21 个导入方零改动 |
+| `server-agent.ts` | 33 | 上帝模块治理⑥（2026-11-12）后的**门面**：只 re-export `ServerAgent` 类（`server-agent/agent.ts`）、`fetchActiveAgentStatuses`（`server-agent/runtime-status.ts`）与既有 SSE 单例/共享类型（`global-agent-sse-client.ts` / `server-agent-types.ts`）；导出面与拆分前逐名一致，21 个导入方零改动 |
 | `server-agent/` | — | ServerAgent 拆分目录（原 2817 行单文件，纯重构逐字迁出）：`core.ts`（`ServerAgentState` 状态形状 + `ServerAgentCore` 内部协作面：类在构造时以闭包构建一次，模块经 core 读写私有状态，不复制实现）；`agent.ts`（类本体：字段/构造/订阅/租约薄门面/prompt·steer·continue 等委托 + 静态工厂入口 + 私有 `handleSseEvent`/`applyLog`/watchdog，测试经 cast 触达的私有成员全部保留在类上）；HTTP 动作族 `prompt-actions.ts`（prompt/retry/steer/followUp/continue/abort + stash 消费）、`approval-actions.ts`（approve/reject/answerAsk）、`goal-actions.ts`（updateGoal/refreshGoalForSave）、`rollback-actions.ts`（会话回滚/轮级预检与执行/guards，轮级两方法走轻量 `AgentHttpTarget` 兼容原型实例）；状态同步族 `state-sync.ts`（`/state`·`/status` 执行体）；历史族 `messages-channel.ts`（分页拉消息）、`history-reconcile.ts`（拉尾对账+退避重试、hydrate/ensureFullHistory）；事件族 `sse-dispatch.ts`（26 case 分发，`返回 true`=原 `break` 由分发层转发、`false`=族内自行处理转发）+ 按事件族拆的 `sse-state-frame.ts`（state 帧）、`sse-run-lifecycle.ts`（agent_start/agent_end/message_update）、`sse-message-sync.ts`（message_end/turn_end/messages_replaced/resync）、`sse-tool-events.ts`（tool_execution_*→subagent/workflow 发布器）、`sse-approvals.ts`（审批与 ask）、`sse-goal-events.ts`、`sse-compaction-events.ts`（压缩通知/persist_degraded）、`sse-session-events.ts`（error/background_commands/session_lease）；`goal-iteration-markers.ts`（marker 窄合并/收集/重放）、`snapshot.ts`（initialStateFromSnapshot）、`factories.ts`（loadView/restore/create，实例化与坐标落地经 hooks 回到类）、`errors.ts`（服务端错误文案助手）、`runtime-status.ts`（侧栏状态轮询去抖） |
-| `server-agent-types.ts` | 308 | 共享类型与事件边界：ServerAgentLocalEvent、只读 type?: unknown 的 ServerAgentWireEvent；无运行时依赖（`AgentAccessMode` 为 type-only 取自 `agent-access-mode.ts`） |
+| `server-agent-types.ts` | 251 | 共享类型与事件边界：ServerAgentLocalEvent、只读 type?: unknown 的 ServerAgentWireEvent；无运行时依赖（`AgentAccessMode` 为 type-only 取自 `agent-access-mode.ts`） |
 | `server-agent-http.ts` | 16 | `fetchJsonWithTimeout`：请求超时、外部取消转发、JSON 解析与资源清理 |
-| `global-agent-sse-client.ts` | 370 | 全局 SSE 单例、按会话分发、连接状态订阅、重连退避与健康探测 |
-| `session-lease-client.ts` | 192 | 会话写入租约客户端：标签页级 `clientId`（sessionStorage，刷新不变/新标签页新值）、`acquireLease` / `takeOverLease` / `releaseLease`（`POST\|DELETE /api/agents/:id/lease`，带 `x-quickforge-client-id` 头）、`leaseSnapshotFromWire` 把 `{clientId}` 翻译成 `owner`/`observer`，20s 心跳常量；409 与网络失败一律不降级成「可写」 |
-| `session-lease-controller.ts` | 129 | 会话写租约协作者：心跳、启用/接管/重试、连续失败降级、unsupported 停表、SSE wire 合并、dispose 释放与 `writeHeaders`；`ServerAgent` 只保留公共门面并把 snapshot 写入自身 state |
-| `goal-state-controller.ts` | 63 | Goal 快照排序协作者：同 id revision 单调、跨 id/null 的 watermark 捕获与过期拒绝、新 revision 补采；只决定 snapshot 是否可采用，HTTP 动作与 streaming 守卫仍在 `ServerAgent` |
+| `global-agent-sse-client.ts` | 357 | 全局 SSE 单例、按会话分发、连接状态订阅、重连退避与健康探测 |
+| `session-lease-client.ts` | 151 | 会话写入租约客户端：标签页级 `clientId`（sessionStorage，刷新不变/新标签页新值）、`acquireLease` / `takeOverLease` / `releaseLease`（`POST\|DELETE /api/agents/:id/lease`，带 `x-quickforge-client-id` 头）、`leaseSnapshotFromWire` 把 `{clientId}` 翻译成 `owner`/`observer`，20s 心跳常量；409 与网络失败一律不降级成「可写」 |
+| `session-lease-controller.ts` | 121 | 会话写租约协作者：心跳、启用/接管/重试、连续失败降级、unsupported 停表、SSE wire 合并、dispose 释放与 `writeHeaders`；`ServerAgent` 只保留公共门面并把 snapshot 写入自身 state |
+| `goal-state-controller.ts` | 65 | Goal 快照排序协作者：同 id revision 单调、跨 id/null 的 watermark 捕获与过期拒绝、新 revision 补采；只决定 snapshot 是否可采用，HTTP 动作与 streaming 守卫仍在 `ServerAgent` |
 | `selected-capabilities.ts` | 82 | 用户本轮插件选择的前端统一规范化/快照：合法类型与字符串边界、`type+pluginName+name` 去重、顺序保持、最多 4 项，持久化/历史读取快照均剥离 description |
-| `hooks-settings.ts` | 183 | Hooks 设置前端镜像：`HOOKS_SETTINGS_KEY`（`hooks-settings`）、事件枚举（6 种）/变量表、`HookConfig` / `HooksSettings` / `HookExecutionRecord` 类型（record 的 `event` 兼容手动测试合成事件 `'test'`，status 枚举 `success`/`error`/`timeout`）、timeout clamp 1–300s（默认 10s）、`normalizeHooksSettings` 防御规范化（非法动作 Hook 整体丢弃）、`load/saveHooksSettings` 经 AppStorage settings store 读写（PUT 后由 server 触发引擎缓存刷新）；服务端契约见 [server/hooks/](../../server/README.md#hooks--hooks-事件钩子) |
-| `deferred-session-agent.ts` | 314 | 新会话首条消息前的延迟 Agent 代理：本地先渲染乐观消息，`prompt()` 时才创建真实 `ServerAgent`，并把暂存的 capabilities / contextReferences / promptMode 转发给真实 Agent；交接时通过 `handoffMessages` 把乐观消息交出去，真实 Agent 带着消息上屏（不会先以空会话形态出现） |
-| `indexeddb-cache.ts` | 358 | 通用 IndexedDB 只读缓存封装：惰性单例 open、条目级 schemaVersion、LRU+字节双预算淘汰、全部异常静默降级（供工作区/设置快照等缓存层复用） |
+| `hooks-settings.ts` | 182 | Hooks 设置前端镜像：`HOOKS_SETTINGS_KEY`（`hooks-settings`）、事件枚举（6 种）/变量表、`HookConfig` / `HooksSettings` / `HookExecutionRecord` 类型（record 的 `event` 兼容手动测试合成事件 `'test'`，status 枚举 `success`/`error`/`timeout`）、timeout clamp 1–300s（默认 10s）、`normalizeHooksSettings` 防御规范化（非法动作 Hook 整体丢弃）、`load/saveHooksSettings` 经 AppStorage settings store 读写（PUT 后由 server 触发引擎缓存刷新）；服务端契约见 [server/hooks/](../../server/README.md#hooks--hooks-事件钩子) |
+| `deferred-session-agent.ts` | 311 | 新会话首条消息前的延迟 Agent 代理：本地先渲染乐观消息，`prompt()` 时才创建真实 `ServerAgent`，并把暂存的 capabilities / contextReferences / promptMode 转发给真实 Agent；交接时通过 `handoffMessages` 把乐观消息交出去，真实 Agent 带着消息上屏（不会先以空会话形态出现） |
+| `indexeddb-cache.ts` | 335 | 通用 IndexedDB 只读缓存封装：惰性单例 open、条目级 schemaVersion、LRU+字节双预算淘汰、全部异常静默降级（供工作区/设置快照等缓存层复用） |
 | `server-cache-key.ts` | 17 | 缓存归属的服务器标识解析：baseUrl → 直连后端 → 当前 origin → 'unknown'，供 IndexedDB 各缓存层按「哪一台后端」分区（原在已删除的 session-message-cache.ts 内，现独立） |
-| `workspace-cache.ts` | 247 | Workspace 只读缓存 store（F13）：目录条目（SWR+30s TTL 新鲜判定）、展开路径、文件内容（size+mtimeMs 失效戳、>1MB 跳写）；复用 `IndexedDbCache` 与 `resolveServerCacheKey`，坏条目删除、不可用全程 no-op |
-| `app-settings-cache.ts` | 112 | 启动 Settings 快照 store（F14）：追踪键白名单（language/外观/字号/工具展示）、结构校验读取（坏条目删除）、>4KB 跳写；`HttpStorageBackend.set` 经 `updateAppSettingSnapshotFromStorageSet` 写通，IndexedDB 不可用全程 no-op |
+| `workspace-cache.ts` | 236 | Workspace 只读缓存 store（F13）：目录条目（SWR+30s TTL 新鲜判定）、展开路径、文件内容（size+mtimeMs 失效戳、>1MB 跳写）；复用 `IndexedDbCache` 与 `resolveServerCacheKey`，坏条目删除、不可用全程 no-op |
+| `app-settings-cache.ts` | 100 | 启动 Settings 快照 store（F14）：追踪键白名单（language/外观/字号/工具展示）、结构校验读取（坏条目删除）、>4KB 跳写；`HttpStorageBackend.set` 经 `updateAppSettingSnapshotFromStorageSet` 写通，IndexedDB 不可用全程 no-op |
 | `provider-keys-cache.ts` | 139 | Provider keys 前端内存缓存：provider→key 模块级 Map（null=已确认无 key）+ in-flight 并发去重；`HttpStorageBackend` 对 provider-keys store 读穿/写通（set/delete/clear 后广播），备份导入统一失效；跨标签经 BroadcastChannel('quickforge-sync') 'provider-keys-changed' 广播互失效（sourceTabId 自忽略），通道不可用静默降级 |
-| `shared-server-agent.ts` | 492 | 共享会话 Agent 客户端 |
-| `local-tools.ts` | 98 | QuickForge 工具渲染器注册入口（仅注册逻辑）：导入时注册全部 React 渲染器（见 `tool-renderers/`），`getLocalWorkspaceTools` 透传服务端工具元数据并幂等注册 MCP 渲染器；渲染实现全部在 `tool-renderers/`，subagent 运行详情由 React 组件 `components/workspace/SubagentRunDetailContent.tsx` 承担 |
+| `shared-server-agent.ts` | 522 | 共享会话 Agent 客户端 |
+| `local-tools.ts` | 94 | QuickForge 工具渲染器注册入口（仅注册逻辑）：导入时注册全部 React 渲染器（见 `tool-renderers/`），`getLocalWorkspaceTools` 透传服务端工具元数据并幂等注册 MCP 渲染器；渲染实现全部在 `tool-renderers/`，subagent 运行详情由 React 组件 `components/workspace/SubagentRunDetailContent.tsx` 承担 |
 | `tool-renderers/` | — | QuickForge 工具渲染器 React 实现集（按工具分文件，由原 local-tools 内联模板迁为 React）：`shared.tsx` 承载共用纯函数、attribute 驱动自定义元素（`quickforge-elapsed-time` / `quickforge-tool-marquee`）与 React 节点工厂（图标/状态/diff/按钮/code-block）；`local-workspace-tool-renderer.tsx`（本地工作区工具通用卡）、`subagent-tool-renderer.tsx`、`workflow-tool-renderer.tsx`（run_workflow 聊天摘要入口卡）；运行详情 `WorkflowRunDetailContent` 的 Agent 行已改为轻量入口（图标 + 任务名 + profile + 状态 + 外链提示），点击仍经 `subagentRunStore` + `OPEN_SUBAGENT_RUN_EVENT` 打开原 subagent 详情，不再调用 `renderSubagentRunSummary`（因此不显示当前工具跑马灯）、`generate-image-tool-renderer.tsx`、`ask-user-tool-renderer.tsx`（含 `askUserReviewRowsFromDetails` 回执行提取）、`goal-report-tool-renderer.tsx`、`goal-tool-renderer.tsx`（get/create/update goal 只读卡）、`todo-write-tool-renderer.tsx`、`mcp-tool-renderer.tsx`（含 `parseMcpToolName`）；`index.ts` 统一导出。渲染器 `render()` 返回 `{ content: ReactNode, isCustom }`，class 链与 DOM 结构逐字复刻原模板 |
 | `tool-renderer-registry.ts` | — | 纯本地工具渲染器 registry（self-hosted-chat-ui T2/T8）：模块级 `Map<string, ToolRenderer>`，`registerToolRenderer` 覆盖同名注册、`getToolRenderer` 立即返回、未知工具返回 `undefined`（无任何包级回退）；`ToolRenderResult.content` 为纯 `ReactNode`，无 DOM 宿主、无跨会话共享渲染器，chat / side chat / subagent trace 共用同一批实现；`render(params, result, isStreaming?, options?)` 的第四个参数带 `toolCallId`，渲染器用它作开合记忆的 key |
 | `code-highlight.ts` | 2654 | 自研聊天代码块语法高亮（无新依赖，对齐轮补齐 highlight.js 移除后的迁移缺口）：每语言族一个单遍线性 sticky-regex tokenizer（O(n)、无嵌套量词，防回溯灾难），16 组既有语言（javascript/jsx、typescript/tsx、json、bash/sh、python、css/scss/less、html/xml/svg、sql、java、c、cpp、go、rust、yaml、markdown、diff）+ 对齐轮新增 9 组（toml、ini、dockerfile、makefile、powershell、graphql、protobuf、nginx、apache），共 25 组（别名见 `LANGUAGE_ALIASES`），token → `qf-hl-*` class（13 个 token：comment/string/keyword/number/function/builtin/property/punct/tag/attr/addition/deletion/plain；其中 `punct` 与 `plain` 无独立样式——旧调色板没有 `.hljs-punctuation` 规则，故不声明 `--qf-hl-punct` 变量、标点与 plain 段一并继承正文字色；`addition`/`deletion` 对应旧 `.hljs-addition`/`.hljs-deletion` 的前景+底色对，`--qf-hl-addition/deletion-bg\|fg` 逐字等于旧 `--syntax-addition/deletion-*` 的亮/暗取值）；diff fence 严格按旧 highlight.js `Diff` 语法顺序 meta（hunk 头与 `***`/`---` 范围头，复用 `--qf-hl-number` 即旧 `.hljs-meta` 的 `--syntax-constant` 色）→ 注释（`Index: `/`index`/`===`/`---`/`*** `/`+++`/`diff --git` 整行、15 星分隔行）→ `+`/`!` 增行 → `-` 删行；超过 `MAX_HIGHLIGHT_LENGTH`（200KB）回退单一 plain 段；未注册的语言名改走保守通用回退 `tokenizeGeneric`（不再整块纯文本，纯文本仅限 `text`/`plaintext`/`txt`、空名与无判别 token 的输入；仍不做 hljs 式语言自动猜测）。已知局限为阅读级近似：JS/TS 模板串插值不再分词、正则字面量按前置显著 token 启发式（含 `/` 的字符类可提前截断）、JSX/Rust 嵌套注释与 bash heredoc/YAML block scalar 近似、流式中未闭合串/注释吞到行/块尾并随文本到达自愈。供 `chat/surface/CodeBlock.tsx` 消费；回归 `tests/frontend/code-highlight.test.ts` |
@@ -109,94 +109,95 @@
 | `local-tools.ts` 的 `ensureMcpToolRendererRegistered` | — | 按名字注册 MCP 渲染器的兜底入口（`mcp__server__tool` 自解析 server 与原工具名，不读 `tool.label`）。`ToolMessage` 在注册表未命中时直接构造 `McpToolRenderer`，因此「只读视图无 `state.tools`」与「工具集晚到」两种情况下历史 MCP 卡都不降级为通用 "Tool Call" 卡；回归 `tests/frontend/chat-surface-tool-message.test.ts` |
 | `goal-tool-history.ts` | — | get/create/update goal 的只读投影：成功 JSON 提取目标、phase、activation、轮次与阻塞原因；空读取、错误和运行中不冒充已记录目标 |
 | `todo-write-history.ts` | 77 | TodoWrite 历史工具消息视图模型：区分 running/error/success/clear/neutral，并从成功 `toolResult.details.todos` 提取已应用快照 |
-| `workflow-run-detail.ts` | 549 | run_workflow 的纯视图模型：把流式/持久化 `details` 归一为阶段、Agent、工具调用、日志、结果与状态计数；提供状态/摘要/步骤状态 i18n key、当前阶段、活跃步骤 label 与耗时格式化。Agent / Tool 视图保留 `startedAt` 与 `seq`，运行视图保留 `runStartedAt` / `maxAgents` / `maxTools` / `concurrency`（服务端上报的**生效值**）/ `maxRuntimeMs`，供详情概览与并发统计使用（运行详情已不再绘制时间轴）；Agent 视图另有 `subagentRunDeferred`（运行中帧省略已结束 Agent trace 的标记）。核心导出 `workflowTimeline(view)` 把 `seq` + `startedAt` + `durationMs` 摊平成甘特条目，判定时间重叠（并查集聚合并行组）、并发峰值与相对串行的节省时长；缺 `startedAt` 的旧帧按 `seq` 顺延兜底，`totalMs` 恒 ≥ 1。无 React / i18n 运行时依赖，`t()` 由渲染器注入 |
-| `workflow-run-payload.ts` | 190 | run_workflow 运行详情载荷与实时 store（与 `subagent-run-detail` 同构）：`buildWorkflowRunPayload` 打包视图模型 + 脚本原文 + 显示模式并生成内容指纹；`WorkflowRunStore` 按 `runId` 去重发布、50 条 FIFO 淘汰（`MAX_WORKFLOW_RUN_SNAPSHOTS`）、订阅广播；`shouldPublishWorkflowRunPayload` 拒绝把已终态快照回退成运行中帧；`normalizeOpenWorkflowRunRequest` 校验桥接事件 detail；`OPEN_WORKFLOW_RUN_EVENT = 'quickforge:open-workflow-run'`；`activeWorkflowRunStore` 是极小广播器，让聊天卡显示「已打开」而无需把 Inspector tab 状态提升为全局 store |
-| `workflow-subagent-detail.ts` | 149 | 把 workflow Agent record（含全量 `subagentRun` trace）转换为 Inspector 复用的 `SubagentRunPayload`；复用 `subagentRunStatus` / `subagentRunError` 推导状态与错误，timing 使用 Agent `startedAt`，task/context/expectedOutput 取 `agent()` 参数；`previous` 在缺 trace（`subagentRunDeferred`）时回填上一次可见快照且不标记内容丢失；无 trace 时仍生成 task/result/summary 可打开载荷，runId 为 `workflowRunId:agent:<id>`。消费方：`WorkflowAgentRunEventPublisher`（SSE 实时发布）与运行详情 Agent 行（渲染期构建 + store 回填，`shouldPublishSubagentRunPayload` 后发布） |
-| `workflow-agent-run-events.ts` | 135 | `run_workflow` 的 SSE 实时发布器：`ServerAgent` 在 tool_execution_start/update/end 调用，把 details.agents 逐个映射为 `SubagentRunPayload` 写入 `subagentRunStore`（稳定 runId `workflowRunId:agent:<id>`）；重连时以 `details.workflow === true` 兜底识别，终态不被迟到的 running 帧回退，缓存有界 120（`MAX_PREVIOUS_PAYLOADS`）；`subagentRunDeferred` 帧用 previous 回填可见 trace |
-| `subagent-run-detail.ts` | 81 | 上帝模块治理⑦（2026-11-13，`32da0ca4`）后的**门面**：只显式 re-export `subagent-run-detail/` 九模块的 34 个导出（11 条 export 语句、逐名列出，不用 `export *`），导出面与拆分前逐名一致，消费方与测试零改动；运行详情纯逻辑与实时 store 见下行目录 |
+| `workflow-run-detail.ts` | 514 | run_workflow 的纯视图模型：把流式/持久化 `details` 归一为阶段、Agent、工具调用、日志、结果与状态计数；提供状态/摘要/步骤状态 i18n key、当前阶段、活跃步骤 label 与耗时格式化。Agent / Tool 视图保留 `startedAt` 与 `seq`，运行视图保留 `runStartedAt` / `maxAgents` / `maxTools` / `concurrency`（服务端上报的**生效值**）/ `maxRuntimeMs`，供详情概览与并发统计使用（运行详情已不再绘制时间轴）；Agent 视图另有 `subagentRunDeferred`（运行中帧省略已结束 Agent trace 的标记）。核心导出 `workflowTimeline(view)` 把 `seq` + `startedAt` + `durationMs` 摊平成甘特条目，判定时间重叠（并查集聚合并行组）、并发峰值与相对串行的节省时长；缺 `startedAt` 的旧帧按 `seq` 顺延兜底，`totalMs` 恒 ≥ 1。无 React / i18n 运行时依赖，`t()` 由渲染器注入 |
+| `workflow-run-payload.ts` | 166 | run_workflow 运行详情载荷与实时 store（与 `subagent-run-detail` 同构）：`buildWorkflowRunPayload` 打包视图模型 + 脚本原文 + 显示模式并生成内容指纹；`WorkflowRunStore` 按 `runId` 去重发布、50 条 FIFO 淘汰（`MAX_WORKFLOW_RUN_SNAPSHOTS`）、订阅广播；`shouldPublishWorkflowRunPayload` 拒绝把已终态快照回退成运行中帧；`normalizeOpenWorkflowRunRequest` 校验桥接事件 detail；`OPEN_WORKFLOW_RUN_EVENT = 'quickforge:open-workflow-run'`；`activeWorkflowRunStore` 是极小广播器，让聊天卡显示「已打开」而无需把 Inspector tab 状态提升为全局 store |
+| `workflow-subagent-detail.ts` | 134 | 把 workflow Agent record（含全量 `subagentRun` trace）转换为 Inspector 复用的 `SubagentRunPayload`；复用 `subagentRunStatus` / `subagentRunError` 推导状态与错误，timing 使用 Agent `startedAt`，task/context/expectedOutput 取 `agent()` 参数；`previous` 在缺 trace（`subagentRunDeferred`）时回填上一次可见快照且不标记内容丢失；无 trace 时仍生成 task/result/summary 可打开载荷，runId 为 `workflowRunId:agent:<id>`。消费方：`WorkflowAgentRunEventPublisher`（SSE 实时发布）与运行详情 Agent 行（渲染期构建 + store 回填，`shouldPublishSubagentRunPayload` 后发布） |
+| `workflow-agent-run-events.ts` | 114 | `run_workflow` 的 SSE 实时发布器：`ServerAgent` 在 tool_execution_start/update/end 调用，把 details.agents 逐个映射为 `SubagentRunPayload` 写入 `subagentRunStore`（稳定 runId `workflowRunId:agent:<id>`）；重连时以 `details.workflow === true` 兜底识别，终态不被迟到的 running 帧回退，缓存有界 120（`MAX_PREVIOUS_PAYLOADS`）；`subagentRunDeferred` 帧用 previous 回填可见 trace |
+| `subagent-run-detail.ts` | 42 | 上帝模块治理⑦（2026-11-13，`32da0ca4`）后的**门面**：只显式 re-export `subagent-run-detail/` 九模块的 34 个导出（11 条 export 语句、逐名列出，不用 `export *`），导出面与拆分前逐名一致，消费方与测试零改动；运行详情纯逻辑与实时 store 见下行目录 |
 | `subagent-run-detail/` | — | subagent 运行详情拆分目录（原 958 行单文件，纯重构逐字迁出，九模块）：`types.ts`（状态/显示模式/i18n/错误来源/载荷类型，以及 `OPEN_SUBAGENT_RUN_EVENT`、`MAX_SUBAGENT_RUN_SNAPSHOTS`、`MAX_TERMINAL_SUBAGENT_RUNS` 常量）；`store.ts`（`SubagentRunStore` 有界快照 store + 全局单例 `subagentRunStore`）；`guards.ts`（`isRecord` / `stringifyValue` / `resultText` / `stringArrayFromUnknown` 等取值守卫，无业务语义）；`payload.ts`（载荷规范化核心：`buildSubagentRunPayload`、runId 推导、状态与错误正文 `subagentRunStatus` / `subagentRunError`、内容指纹、运行信息标签）；`publish-policy.ts`（发布与打开策略：`canPublishSubagentRunPayload` / `canOpenSubagentRunPayload` / `shouldPublishSubagentRunPayload` / `resolveSubagentRunPayloadForOpen`）；`tool-summaries.ts`（跑马灯数据源 `currentSubagentToolSummaries` 与带记忆版本 + `SubagentToolSummaryMemory`）；`message-extraction.ts`（置顶摘要与运行中列表：`extractLatestTerminalSubagentRuns` / `extractRunningSubagentRuns`）；`view-blocks.ts`（详情内部块顺序 `subagentRunBodyBlocks` 与 trace 展示过滤）；`event-publisher.ts`（`SubagentRunEventPublisher`：SSE tool_execution 事件 → 载荷，args/toolName 缓存回填）；目录内模块不反向依赖门面 |
 | `share-client.ts` | 159 | 分享功能客户端 API |
-| `slash-catalog.ts` | 112 | 斜杠菜单目录客户端：并行拉取 `/api/skills?available=true`（可带 projectId）与 `/api/agent-profiles`（可带 projectId），agents 过滤 `enabledAsSubagent === true`；任一失败/非 200/形状异常整体返回 null 静默降级；按 projectId 模块级缓存成功结果，写路径（skills 保存、跨标签页/visibilitychange 收敛）经 `invalidateSlashCatalog()` 失效，下次打开 / 菜单重新拉取 |
-| `composer-drafts.ts` | 241 | Composer 本地草稿：正文、结构化文件 `contextReferences` 与结构化能力 `selectedCapabilities` 按 session/project key 写入 localStorage；能力选择防御规范化、按 `type+pluginName+name` 去重且最多 4 个；正文为空但有 refs/capabilities 仍保留草稿，附件不持久化 |
-| `message-queue.ts` | 168 | 流式期 Composer 消息队列：纯函数入队/删除/编辑/置顶/拖拽重排 moveQueuedMessage（20 条上限、单条 2000 字符）与 per-session localStorage 持久化（含 paused 标记、无 localStorage 安全降级）；插队经 `ServerAgent.steer`（乐观显示）；会话切换后的自动续发见 `message-queue-drainer.ts` |
+| `slash-catalog.ts` | 93 | 斜杠菜单目录客户端：并行拉取 `/api/skills?available=true`（可带 projectId）与 `/api/agent-profiles`（可带 projectId），agents 过滤 `enabledAsSubagent === true`；任一失败/非 200/形状异常整体返回 null 静默降级；按 projectId 模块级缓存成功结果，写路径（skills 保存、跨标签页/visibilitychange 收敛）经 `invalidateSlashCatalog()` 失效，下次打开 / 菜单重新拉取 |
+| `composer-drafts.ts` | 240 | Composer 本地草稿：正文、结构化文件 `contextReferences` 与结构化能力 `selectedCapabilities` 按 session/project key 写入 localStorage；能力选择防御规范化、按 `type+pluginName+name` 去重且最多 4 个；正文为空但有 refs/capabilities 仍保留草稿，附件不持久化 |
+| `message-queue.ts` | 206 | 流式期 Composer 消息队列：纯函数入队/删除/编辑/置顶/拖拽重排 moveQueuedMessage（20 条上限、单条 2000 字符）与 per-session localStorage 持久化（含 paused 标记、无 localStorage 安全降级）；插队经 `ServerAgent.steer`（乐观显示）；会话切换后的自动续发见 `message-queue-drainer.ts` |
 | `message-queue-drainer.ts` | — | 基于 localStorage 的排队消息后台顺序发送器：per-session 防并发、顺序逐条发送、**只有 `ServerAgent.prompt` 明确返回 `true`（服务端 2xx 接受）才删条目**，静默未发送（已销毁 / 无写租约 / 已在流式）或抛错都保留队首并置 paused、agent 流式中不抢发、永不抛错；导出 `drainStoredMessageQueue`（把指定会话的排队消息从 localStorage 逐条自动发送到该会话）与 `pauseStoredMessageQueue`（置 paused 停止该会话后台续发）。面板侧 `submitQueuedPrompt` 同一判据：未接受则 `restoreHead` + 暂停，且 panel 在 `hydrate` 之前不用内存里的空队列覆盖存储；「立即」（steering）路径同理（`ServerAgent.steer` 返回 `Promise<boolean>`） |
 | `startup-model.ts` | 52 | 主聊天启动模型的当前目录精确匹配与安全回退 |
-| `http-storage-backend.ts` | 291 | HTTP Storage Backend 实现；`set` 成功后 fire-and-forget 写通启动设置快照（`app-settings-cache`）；provider-keys store 挂接 `provider-keys-cache` 内存缓存（get/has 读穿、set/delete/clear 写通 + 跨标签广播，fake/override 短路不污染缓存） |
-| `types.ts` | 102 | 应用层共享类型定义（会话元数据/数据、项目、草稿等）；`AgentAccessMode` 与三个 `agentAccessMode*` 纯函数已迁到 `agent-access-mode.ts`，此处仅 re-export 以保持 `@/lib/types` 旧导入路径（20 处环外消费方零改动）；`ServerAgent` / `ServerAgentContextCompaction` 为 type-only 具名导入（`@/lib/server-agent/agent`、`@/lib/server-agent-types`），不再经 `@/lib/server-agent` 门面 |
+| `http-storage-backend.ts` | 275 | HTTP Storage Backend 实现；`set` 成功后 fire-and-forget 写通启动设置快照（`app-settings-cache`）；provider-keys store 挂接 `provider-keys-cache` 内存缓存（get/has 读穿、set/delete/clear 写通 + 跨标签广播，fake/override 短路不污染缓存） |
+| `types.ts` | 101 | 应用层共享类型定义（会话元数据/数据、项目、草稿等）；`AgentAccessMode` 与三个 `agentAccessMode*` 纯函数已迁到 `agent-access-mode.ts`，此处仅 re-export 以保持 `@/lib/types` 旧导入路径（20 处环外消费方零改动）；`ServerAgent` / `ServerAgentContextCompaction` 为 type-only 具名导入（`@/lib/server-agent/agent`、`@/lib/server-agent-types`），不再经 `@/lib/server-agent` 门面 |
 | `agent-access-mode.ts` | 17 | Agent 访问模式（`default` / `full-access`）契约：`AgentAccessMode` 类型与 `agentAccessModeFromYoloMode` / `normalizeAgentAccessMode` / `agentAccessModeToYoloMode` 纯函数（自 `types.ts` 逐字迁出，签名实现不变）；零 import，故 `server-agent/` 与 UI 都能直接依赖而不经 `types.ts`，切断 `types.ts ↔ server-agent` 运行时环 |
 | `utils.ts` | 6 | 通用工具函数（cn） |
-| `message-utils.ts` | 151 | 消息处理工具 |
-| `mermaid-renderer.ts` | 72 | 共享 Mermaid 动态加载、SVG 安全检查和渲染工具 |
-| `custom-model-selector.ts` | 647 | 自定义模型选择器；主聊天可通过可选无参回调在桌面浮层与移动抽屉底部显示“自定义模型”，点击先关闭选择器再打开设置，未传回调的共享对话/表单复用场景不显示 |
+| `message-utils.ts` | 140 | 消息处理工具 |
+| `mermaid-renderer.ts` | 67 | 共享 Mermaid 动态加载、SVG 安全检查和渲染工具 |
+| `custom-model-selector.ts` | 233 | 自定义模型选择器；主聊天可通过可选无参回调在桌面浮层与移动抽屉底部显示“自定义模型”，点击先关闭选择器再打开设置，未传回调的共享对话/表单复用场景不显示 |
 | `clipboard-polyfill.ts` | 51 | 剪贴板 API polyfill |
 | `logger.ts` | 56 | 前端日志工具 |
-| `update-check-poll.ts` | 71 | 更新检查轮询助手：`requestUpdateCheck()` 对非阻塞的 `GET /api/system/update/check` 状态快照做有界轮询（默认 10 次 × 1s，可注入 fetch/sleep 单测）到 `ok`/`error` 终态，失败一律返回 `{ kind: 'error' }` 不抛出（fetch/sleep 可注入）；`force` 仅首次请求带 `?force=1`；兼容不带 `status` 字段的旧服务端 payload |
+| `update-check-poll.ts` | 69 | 更新检查轮询助手：`requestUpdateCheck()` 对非阻塞的 `GET /api/system/update/check` 状态快照做有界轮询（默认 10 次 × 1s，可注入 fetch/sleep 单测）到 `ok`/`error` 终态，失败一律返回 `{ kind: 'error' }` 不抛出（fetch/sleep 可注入）；`force` 仅首次请求带 `?force=1`；兼容不带 `status` 字段的旧服务端 payload |
+| `update-runner.ts` | 243 | npm 运行时更新单飞执行器：`confirmAndRunRuntimeUpdate()`（经 `showConfirm` 弹出统一确认框并防重入）与 `runRuntimeUpdate()`（全局单飞 `POST /api/system/update` + 同步 `useUpdateCheckStore` 阶段 + 轮询 `/api/health` 等待 `bootId` 变化后重载，支持依赖注入单测），以及 `translateSystemActionError()`、`isUpdateInProgress()`、`clearUpdateError()`、`clearSettledUpdateNotice()`；供 `useUpdateCheck.ts`（侧栏入口）与 `AboutSettingsTab.tsx`（关于页入口）共用 |
 | `random-id.ts` | 19 | UUID 生成 |
-| `browser-connection-diagnostics.ts` | 660 | 浏览器侧连接池 / 请求排队诊断采集器：`PerformanceObserver` 采同源资源计时（排队 = `requestStart - startTime`），包装 `window.fetch` 统计 in-flight 与常驻长连接（NDJSON 流式响应，clone 分支观测结束、不改原响应体），另用 Proxy 包装 `window.EventSource` 统计常驻 SSE（`close()` 或 readyState 进入 CLOSED 才释放，CONNECTING 的自动重连不算释放——SSE 不经过 fetch，不单独包就看不到每窗口那条 `/api/agents/events`），排队超阈值 `console.warn`（同 path 节流 30s），`window.__quickforgePerf()` 输出报告并异步拉取 `GET /api/diagnostics`；`VITE_QUICKFORGE_DIAGNOSTICS=0` 关闭 |
-| `tool-display-settings.ts` | 88 | Tool 与上下文用量展示设置 |
+| `browser-connection-diagnostics.ts` | 595 | 浏览器侧连接池 / 请求排队诊断采集器：`PerformanceObserver` 采同源资源计时（排队 = `requestStart - startTime`），包装 `window.fetch` 统计 in-flight 与常驻长连接（NDJSON 流式响应，clone 分支观测结束、不改原响应体），另用 Proxy 包装 `window.EventSource` 统计常驻 SSE（`close()` 或 readyState 进入 CLOSED 才释放，CONNECTING 的自动重连不算释放——SSE 不经过 fetch，不单独包就看不到每窗口那条 `/api/agents/events`），排队超阈值 `console.warn`（同 path 节流 30s），`window.__quickforgePerf()` 输出报告并异步拉取 `GET /api/diagnostics`；`VITE_QUICKFORGE_DIAGNOSTICS=0` 关闭 |
+| `tool-display-settings.ts` | 87 | Tool 与上下文用量展示设置 |
 | `tool-execution-events.ts` | 183 | 工具执行事件处理（类型/标准化消息构造 `buildToolResultMessage`/消息合并 + `toolCallIdsWithoutToolResult` pendingToolCalls 合成） |
 | `live-tool-results-store.ts` | 111 | 按 `toolCallId` 细粒度订阅的流式工具结果 store（`useLiveToolResult`）：承接高频 `tool_execution_update` 避免克隆整份 `messages`，终态与销毁时按 `toolCallId` / `sessionId` 清除叠加态 |
 | `tool-param-summary.ts` | 77 | 工具参数→摘要文案纯函数：`summarizeParams`（自 local-tools 提取，按工具名取 command/path/query 等生成单行摘要；`run_command` 优先返回非空 `description` 参数、空缺时回退 `command`）、`normalizeToolArguments`（toolCall arguments 归一化，兼容 JSON 字符串）、`truncateSummary`；工具卡片与 subagent 跑马灯共用同一套规则。run_command 摘要行显示 description 时，渲染器悬停 title 会附带命令本身（`local-workspace-tool-renderer.tsx`） |
 | `tool-marquee.ts` | 308 | subagent 摘要卡「当前工具」跑马灯动画控制：`ToolMarqueeController`（DOM/定时器/动画经参数注入可单测）——容器内双视图（各含 static+moving span，宿主定高一行），溢出且非 reduced-motion 时 WAAPI 横向循环（35px/s 滚动→端部停顿→回弹），同值刷新不打断；text 切换时旧视图向上滚出、新视图自下滚入（`MARQUEE_ROLL_DURATION_MS`=260ms + 里程计同族缓动，滚动期间旧视图横向动画不中断，结束后按既有 400ms 起始延迟重建横向循环，滚动中再遇新文本先就地结算再重滚），`sync(text, running, restart, roll)` 的 `roll=false` 表示本次 text 变化只是同一行内增长：就地更新当前视图文本、不做整行纵向滚入（否则两视图同显同一句＝上下重复显示两次；思考尾行提示的同行增长走这条路径，行切换仍写 `roll="true"` 走滚入）；reduced-motion/首次出现/终态退化为直切，常量与侧栏会话标题跑马灯一致 |
-| `input-clamp.ts` | 338 | 长输入内容定高收起（聊天用户消息气泡 + subagent 详情任务块共用）：`InputClampController`（DOM 能力注入可单测）管理 data 属性状态机与内联 max-height 过渡（220ms，展开结束后置 none，reduced-motion 直切）；正文阈值按元素 computed line-height × 6 行 + 纵向 padding/border 计算（随字号设置缩放），overflowing 内容额外显示 30px 流内按钮安全区，确保展开/收起按钮不覆盖正文，fits 内容隐藏安全区、渐隐与按钮且不留空白；i18n 标签由调用方注入（模块不 import i18n，保持 node 环境可测）；DOM 装饰入口 `decorateUserMessageInputClamp`（聊天装饰）与 `syncInputClampBoxes`（subagent 详情 updated 后） |
+| `input-clamp.ts` | 296 | 长输入内容定高收起（聊天用户消息气泡 + subagent 详情任务块共用）：`InputClampController`（DOM 能力注入可单测）管理 data 属性状态机与内联 max-height 过渡（220ms，展开结束后置 none，reduced-motion 直切）；正文阈值按元素 computed line-height × 6 行 + 纵向 padding/border 计算（随字号设置缩放），overflowing 内容额外显示 30px 流内按钮安全区，确保展开/收起按钮不覆盖正文，fits 内容隐藏安全区、渐隐与按钮且不留空白；i18n 标签由调用方注入（模块不 import i18n，保持 node 环境可测）；DOM 装饰入口 `decorateUserMessageInputClamp`（聊天装饰）与 `syncInputClampBoxes`（subagent 详情 updated 后） |
 | `diff-view.ts` | 106 | write/edit 工具 diff 的结构化解析纯函数：`parseDiffRows` 支持 unified（含无 hunk 的 pseudo-unified）与 raw 新文件文本，保留 old/new 解析行号并由渲染层按 del→oldNo、add→newNo、ctx→newNo（防御性回退 oldNo）显示单列智能行号，剥离 unified 的 +/- 前缀、保留 raw 首字符、计算 hunk 间 gap，并在显式截断状态下忽略精确尾标记；`parseDiffFileInfo` 从标准 unified 文件头提取路径与 `/dev/null` 新文件语义。`tool-renderers/shared.tsx`（T4 前在 local-tools.ts）复用该结果渲染两列共享 grid / `display: contents` 行视图与横向长行背景，摘要以静态绿色 `+N` / 红色 `−N` 文字显示，gap 可见内容仅为 `⋯`，不做字符级 token/LCS/`<mark>` 标记 |
 | `sidebar-session-sort-mode.ts` | 69 | 左侧会话时间线排序偏好的 `localStorage` 安全读写，刷新后恢复且不参与后端同步 |
 | `sidebar-session-display.ts` | 86 | 左侧 Projects 时间线、项目会话与 Tasks 的五条递增展示纯行为：计算下一展示目标、判断是否需要请求下一页，并以 timeline/global/project 各 key 的 pending generation 合并快速重复点击；仅在异步加载确认新增数据且 generation 仍有效时提交展示数量，重置会使在途旧请求失效，失败保持原数量并允许重试 |
 | `sidebar-section-order.ts` | 77 | 左侧 Projects / Tasks 顶层区块顺序的 `localStorage` 安全读写与纯函数排序：规范化缺失、重复和外来 ID，固定映射 `tasks` 到现有 conversations UI；桌面/移动共用 App 状态，置顶区不参与排序 |
 | `project-drag-boundary.ts` | 37 | 侧栏拖拽纵向边界纯函数：`visibleProjectDragBoundary` 取列表区块与共享滚动视口的可见交集；`clampProjectDragTransform` 锁定横向并把纵向 transform 夹取在可见边界内（含拖动期间容器 scrollTop 滚动补偿），rect 缺失或退化（拖动节点高过可见区）时 fail-closed 双向锁定，不允许无界拖动。Projects 条目拖拽（`restrictProjectDragToViewport`）与 Projects/Tasks 顶层区块标题拖拽（`restrictSectionDragToViewport`，边界为区块排序容器）共用，均在 ChatSidebar 中以 modifier 接线 |
-| `chat-capabilities.ts` | 121 | 聊天页面 capability 静态表与页面策略 resolver：`QUICKFORGE_CHAT_CAPABILITIES` 主会话默认全开；`SIDE_CHAT_UI_CAPABILITIES`（兼容别名 `SIDE_CHAT_CAPABILITIES`）为全 false 的可执行能力表，Side Chat 仍复用主控件布局，但由共享装饰层将不支持控件原生禁用，服务端固定 `tools: []` 作为安全边界；`applyChatPagePolicy` 在其上叠加分享页 `readOnly` / `disableFork` 策略收窄 rollback/retry/forkFromMessage/attachments 等，`shouldSendComposerInput` 按 `attachments` 能力与文本/附件输入判定可发送 |
-| `cross-tab-events.ts` | 11 | 跨标签 BroadcastChannel `'quickforge-sync'` 通信的稳定 per-tab source id：`getCrossTabSyncSourceId()` 返回模块级随机 id，用于广播时自忽略本 tab 的消息 |
-| `background-tasks-open.ts` | 33 | 「打开后台任务面板」窗口事件桥：`OPEN_BACKGROUND_TASKS_EVENT`（`quickforge:open-background-tasks`）+ `dispatchOpenBackgroundTasks({ sessionId? })` + `normalizeOpenBackgroundTasksRequest(detail)`。后台任务面板挂在右侧 Inspector，而发起打开的位置（置顶摘要的后台命令区块、Composer 左下角命令图标）都在 Inspector 子树之外、既拿不到 `requestWorkspaceInspector` 也不该反向依赖面板状态，故统一用窗口事件把「打开」意图交给 `App.tsx`；payload 只放纯数据 `sessionId`（缺省表示用当前会话），`normalize` 逐字段校验、结构不符返回 `{}`，App 侧再按「只接受当前会话或缺省 sessionId」过滤，跨会话/跨项目的残留事件直接忽略。与 `quickforge:view-command-log` 同一模式 |
-| `system-notifications.ts` | 349 | 浏览器 Notification/Service Worker、Electron Desktop 原生通知与 Capacitor Android 本地通知统一适配；管理默认开启的设备偏好、权限、安卓远程浏览器首次发送授权、后台展示、点击打开会话和短时去重 |
-| `pinned-summary-drag.ts` | 130 | 置顶摘要桌面浮动摘要的纯状态/拖动/布局 helper：`resolvePinnedSummaryInitialPosition` 仅为无历史位置的首次 desktop 定位解析主对话 header 锚点（`x = header.right - targetWidth - 12px`、`y = ceil(header.bottom) + 10px`，header 不可用时先回退 toolbar root rect，toolbar root 也不可用时再回退 widget rect）；`resolvePinnedSummaryLayout` 统一处理首次定位后、panel/capsule 切换、resize、drag 与 Inspector resume 的 viewport 安全策略——横向 12px inset，capsule 常规 clamp；panel 优先保留当前 y，并返回当前位置到 viewport bottom 12px 的 `panelMaxHeight`，让 flex 内容区滚动，只有下方不足 `PINNED_SUMMARY_PANEL_MIN_HEIGHT=180` 时才向上调整，极矮 viewport 使用全部安全区域，不按整屏自然高度上移。组件契约中 `panelMaxHeight` 只在 panel mode 更新/消费；ResizeObserver 若与拖动并发，必须以 `dragRef.current.current` 作为布局 position，不能用尚未收敛的拖动起点覆盖 max-height，结束/取消再由统一 drag cleanup 收敛。`getPinnedSummaryOutsideAction` API 已简化为 desktop `stay` / mobile `close`，不再存在 desktop minimize action；desktop 组件结构上不安装摘要级 outside/Escape listener，mobile/mobileShell 仍使用 close。`shouldSuspendPinnedSummary` 判定 Inspector 已打开时是否进入 `>=1024px` 且非 `mobileShell` 的真实桌面右侧栏暂停；`shouldClosePinnedSummaryBeforeInspectorOpen` 的参数明确表示“即将打开 Inspector 时是否具备暂停/保留能力”；另含兼容的矩形 clamp 与 4px 拖动阈值。供 `App` / `GitToolsPinnedSummary` 共用，配套纯函数测试 `tests/frontend/pinned-summary-drag.test.ts` |
+| `chat-capabilities.ts` | 95 | 聊天页面 capability 静态表与页面策略 resolver：`QUICKFORGE_CHAT_CAPABILITIES` 主会话默认全开；`SIDE_CHAT_UI_CAPABILITIES`（兼容别名 `SIDE_CHAT_CAPABILITIES`）为全 false 的可执行能力表，Side Chat 仍复用主控件布局，但由共享装饰层将不支持控件原生禁用，服务端固定 `tools: []` 作为安全边界；`applyChatPagePolicy` 在其上叠加分享页 `readOnly` / `disableFork` 策略收窄 rollback/retry/forkFromMessage/attachments 等，`shouldSendComposerInput` 按 `attachments` 能力与文本/附件输入判定可发送 |
+| `cross-tab-events.ts` | 7 | 跨标签 BroadcastChannel `'quickforge-sync'` 通信的稳定 per-tab source id：`getCrossTabSyncSourceId()` 返回模块级随机 id，用于广播时自忽略本 tab 的消息 |
+| `background-tasks-open.ts` | 21 | 「打开后台任务面板」窗口事件桥：`OPEN_BACKGROUND_TASKS_EVENT`（`quickforge:open-background-tasks`）+ `dispatchOpenBackgroundTasks({ sessionId? })` + `normalizeOpenBackgroundTasksRequest(detail)`。后台任务面板挂在右侧 Inspector，而发起打开的位置（置顶摘要的后台命令区块、Composer 左下角命令图标）都在 Inspector 子树之外、既拿不到 `requestWorkspaceInspector` 也不该反向依赖面板状态，故统一用窗口事件把「打开」意图交给 `App.tsx`；payload 只放纯数据 `sessionId`（缺省表示用当前会话），`normalize` 逐字段校验、结构不符返回 `{}`，App 侧再按「只接受当前会话或缺省 sessionId」过滤，跨会话/跨项目的残留事件直接忽略。与 `quickforge:view-command-log` 同一模式 |
+| `system-notifications.ts` | 341 | 浏览器 Notification/Service Worker、Electron Desktop 原生通知与 Capacitor Android 本地通知统一适配；管理默认开启的设备偏好、权限、安卓远程浏览器首次发送授权、后台展示、点击打开会话和短时去重 |
+| `pinned-summary-drag.ts` | 129 | 置顶摘要桌面浮动摘要的纯状态/拖动/布局 helper：`resolvePinnedSummaryInitialPosition` 仅为无历史位置的首次 desktop 定位解析主对话 header 锚点（`x = header.right - targetWidth - 12px`、`y = ceil(header.bottom) + 10px`，header 不可用时先回退 toolbar root rect，toolbar root 也不可用时再回退 widget rect）；`resolvePinnedSummaryLayout` 统一处理首次定位后、panel/capsule 切换、resize、drag 与 Inspector resume 的 viewport 安全策略——横向 12px inset，capsule 常规 clamp；panel 优先保留当前 y，并返回当前位置到 viewport bottom 12px 的 `panelMaxHeight`，让 flex 内容区滚动，只有下方不足 `PINNED_SUMMARY_PANEL_MIN_HEIGHT=180` 时才向上调整，极矮 viewport 使用全部安全区域，不按整屏自然高度上移。组件契约中 `panelMaxHeight` 只在 panel mode 更新/消费；ResizeObserver 若与拖动并发，必须以 `dragRef.current.current` 作为布局 position，不能用尚未收敛的拖动起点覆盖 max-height，结束/取消再由统一 drag cleanup 收敛。`getPinnedSummaryOutsideAction` API 已简化为 desktop `stay` / mobile `close`，不再存在 desktop minimize action；desktop 组件结构上不安装摘要级 outside/Escape listener，mobile/mobileShell 仍使用 close。`shouldSuspendPinnedSummary` 判定 Inspector 已打开时是否进入 `>=1024px` 且非 `mobileShell` 的真实桌面右侧栏暂停；`shouldClosePinnedSummaryBeforeInspectorOpen` 的参数明确表示“即将打开 Inspector 时是否具备暂停/保留能力”；另含兼容的矩形 clamp 与 4px 拖动阈值。供 `App` / `GitToolsPinnedSummary` 共用，配套纯函数测试 `tests/frontend/pinned-summary-drag.test.ts` |
 | `new-chat-greeting.ts` | 31 | 新对话空状态欢迎语的时段选择纯函数：`getNewChatGreetingSlot(hour)` 按本地小时映射 morning(06–11)/afternoon(12–17)/evening(18–22)/lateNight(23–05)，越界与 NaN 归一化；`getNewChatGreetingKeys(slot)` 返回该时段 3 个 i18n key，`pickNewChatGreetingKey(date, random)` 随机取 key（random 可注入便于单测）；`NEW_CHAT_GREETING_FALLBACK_KEY` 指向 `newChatEmptyTitle` 兜底。`src/App.tsx` 以 `useMemo([showNewChatEmptyState])` 锁定随机结果，避免重渲染抖动 |
 | `agent-event-guards.ts` | 45 | Agent 事件形状守卫：`isScheduledTaskNotification` / `isScheduledTaskStarted` / `isBotHeartbeatNotification` / `isBackgroundTaskStatus` 把 wire 上的 `unknown` 字段收窄成可消费类型（`BotHeartbeatNotificationEvent` 为其结果形状），不信任 SSE / 服务端载荷形状 |
-| `agent-task-retention.ts` | 44 | 驻留 agent 的空闲回收策略：`MAX_IDLE_AGENT_TASKS = 0`——空闲副本一律不缓存（每个 agent 都持有全量 messages，工具结果可达 MB 级），切走即销毁、切回走服务端 restore；`touchAgentTask` / `selectAgentTaskEvictions` 只淘汰 idle / error / aborted 且非当前会话的任务 |
-| `api-cache.ts` | 108 | 通用 GET 响应缓存（内存优先 + localStorage 兜底，键前缀 `quickforge:api-cache:v1:`）：业务写成功后 `invalidateApiCache(pattern)` 失效，跨标签页靠 storage 事件丢内存副本；缓存永不是唯一数据源，读失败或过期一律回源 |
-| `app-route.ts` | 23 | 顶层路由判别：`resolveShareRouteId(pathname)` 命中 `/share/<id>` 时返回解码后的分享 id，其余路径返回 undefined（渲染主应用）；`/share/a/b` 这类多段路径不算分享链接，畸形百分号转义（链接被聊天工具截断/改写、手改地址栏）按「不是分享链接」回落主应用，不让 `decodeURIComponent` 的 URIError 打穿渲染 |
-| `appearance-settings.ts` | 61 | 外观设置（`appearance-settings` 键）：主题 light / dark 的默认值与 `normalizeAppearanceSettings` 防御归一化 |
+| `agent-task-retention.ts` | 41 | 驻留 agent 的空闲回收策略：`MAX_IDLE_AGENT_TASKS = 0`——空闲副本一律不缓存（每个 agent 都持有全量 messages，工具结果可达 MB 级），切走即销毁、切回走服务端 restore；`touchAgentTask` / `selectAgentTaskEvictions` 只淘汰 idle / error / aborted 且非当前会话的任务 |
+| `api-cache.ts` | 94 | 通用 GET 响应缓存（内存优先 + localStorage 兜底，键前缀 `quickforge:api-cache:v1:`）：业务写成功后 `invalidateApiCache(pattern)` 失效，跨标签页靠 storage 事件丢内存副本；缓存永不是唯一数据源，读失败或过期一律回源 |
+| `app-route.ts` | 15 | 顶层路由判别：`resolveShareRouteId(pathname)` 命中 `/share/<id>` 时返回解码后的分享 id，其余路径返回 undefined（渲染主应用）；`/share/a/b` 这类多段路径不算分享链接，畸形百分号转义（链接被聊天工具截断/改写、手改地址栏）按「不是分享链接」回落主应用，不让 `decodeURIComponent` 的 URIError 打穿渲染 |
+| `appearance-settings.ts` | 58 | 外观设置（`appearance-settings` 键）：主题 light / dark 的默认值与 `normalizeAppearanceSettings` 防御归一化 |
 | `auto-archive-settings.ts` | 24 | 自动归档设置（`auto-archive-settings` 键，默认关闭）：归一化 + `load` / `save` |
 | `auto-compact-settings.ts` | 41 | 自动压缩设置：默认开启、`thresholdPercent` 默认 80，`clampNumber` 夹取范围；缺字段按默认处理 |
 | `turn-summary-settings.ts` | 137 | 按轮次提示/强制自动交接设置（`turn-summary-settings` 键）：默认关闭，`suggestedTurns` 默认 40（5–100），`forceTurns` 默认 60（0 关闭强制，非 0 恒大于 `suggestedTurns`，上限 200）；模块级缓存 + `useSyncExternalStore` + `BroadcastChannel` 跨标签实时生效 |
 | `backend-url.ts` | 19 | 直连后端地址与 WebSocket 基址：构建期注入 `__QUICKFORGE_SERVER_PORT__`，端口与当前 `location.port` 相同时返回空串（走同源） |
-| `background-tasks-model.ts` | 211 | 后台任务统一视图模型：running 取自 `backgroundCommands` 快照、finished 派生自会话 toolResult（`details.running === false` 即终态，带 code / aborted / timedOut / durationMs），同一 taskId 两边都有时以消息终态为准，因此不需要服务端新增列表接口；`buildBackgroundTasks` / `filterBackgroundTasks` / `matchesBackgroundTaskQuery` / `formatBackgroundTaskDuration` |
+| `background-tasks-model.ts` | 200 | 后台任务统一视图模型：running 取自 `backgroundCommands` 快照、finished 派生自会话 toolResult（`details.running === false` 即终态，带 code / aborted / timedOut / durationMs），同一 taskId 两边都有时以消息终态为准，因此不需要服务端新增列表接口；`buildBackgroundTasks` / `filterBackgroundTasks` / `matchesBackgroundTaskQuery` / `formatBackgroundTaskDuration` |
 | `bot-project.ts` | 14 | bot 专属目录也注册成项目（文件工具要它的 path 当 workspaceRoot），但不是「用户项目」：`isBotProject` 收 `kind === 'bot'` 这一条判据，供 `activeProject`、会话自带 project、按 projectId 拉 git 状态等通道复用——`project-store` 只过滤得到「项目列表」那一层 |
 | `deleted-project-recovery.ts` | 46 | 项目被删后的恢复决策：`ready` / 当前会话项目 / 项目列表（刻意不含 bot 目录）/ `activeProject` / `recoveringProjectId` → `none` / `project` / `global` 三选一 |
 | `desktop-app.ts` | 33 | 「是否运行在桌面端」唯一判定：`isDesktopApp()` 优先读 preload 同步暴露的 `window.QuickForgeDesktop.isDesktop`（消除 `dom-ready` 异步注入的首屏竞态），兼容主进程注入的 `__quickforgeDesktopApp` 与 `body.quickforge-desktop-app`，取代此前散在更新检查 / 连接提示 / 关于页的几份表达式；`getDesktopPlatform()` 取桌面端平台，非桌面端返回 null |
-| `desktop-autostart-bridge.ts` | 52 | 开机自启动的窄桥：渲染进程只会 `getState` / `setEnabled`，路径、`--hidden` 启动参数与注册表细节全在主进程（`desktop/autostart-contract.mjs`）；回包一律归一化，不支持的平台上 `openAtLogin` 强制为 false，非桌面端返回 null |
-| `desktop-browser-bridge.ts` | 69 | 内嵌浏览器的窄桥：渲染进程只拿到 `isAvailable` / `getState` / `setBounds` / `setVisible` / `onStateChange`，既拿不到 `webContents` 也读不到网页内容；非桌面端返回 null |
-| `font-size-settings.ts` | 123 | 字号设置：界面 / 消息两套 px（范围 12–18、默认 13），含一次性强制 13px 迁移键 `font-size-settings-force-13px-v1` |
+| `desktop-autostart-bridge.ts` | 44 | 开机自启动的窄桥：渲染进程只会 `getState` / `setEnabled`，路径、`--hidden` 启动参数与注册表细节全在主进程（`desktop/autostart-contract.mjs`）；回包一律归一化，不支持的平台上 `openAtLogin` 强制为 false，非桌面端返回 null |
+| `desktop-browser-bridge.ts` | 62 | 内嵌浏览器的窄桥：渲染进程只拿到 `isAvailable` / `getState` / `setBounds` / `setVisible` / `onStateChange`，既拿不到 `webContents` 也读不到网页内容；非桌面端返回 null |
+| `font-size-settings.ts` | 119 | 字号设置：界面 / 消息两套 px（范围 12–18、默认 13），含一次性强制 13px 迁移键 `font-size-settings-force-13px-v1` |
 | `global-memory-tool-output.ts` | 42 | `manage_global_memory` 的输出文案投影：`formatManageGlobalMemoryOutput` 把空内容 / 已保存映射成 i18n key，**写入按 `details.target` 分流**（`workspace` → 「本 bot 的记忆已保存」，其余含无 target 的历史消息 → 「全局记忆已保存」），流式中不提前报结果 |
-| `mcp-helpers.ts` | 149 | MCP 服务器表单与线上数据互转：`emptyMcpDraft` / `serverToDraft` / `draftToJson` / `jsonToDraft` / `jsonTextForTab`（切到 JSON 视图时决定要不要用 draft 重新生成，文本已被用户手改过就原样保留，免得把多服务器与未知键吃掉）/ `mcpServerNamesInJson`（数出一份配置里有几台服务器：单台草稿装不下多台，保存前靠它拦住「照常保存＝其余静默消失」），以及 args（每行一条）与 env（`key=value`）在文本和数组 / 对象间的互转 |
+| `mcp-helpers.ts` | 148 | MCP 服务器表单与线上数据互转：`emptyMcpDraft` / `serverToDraft` / `draftToJson` / `jsonToDraft` / `jsonTextForTab`（切到 JSON 视图时决定要不要用 draft 重新生成，文本已被用户手改过就原样保留，免得把多服务器与未知键吃掉）/ `mcpServerNamesInJson`（数出一份配置里有几台服务器：单台草稿装不下多台，保存前靠它拦住「照常保存＝其余静默消失」），以及 args（每行一条）与 env（`key=value`）在文本和数组 / 对象间的互转 |
 | `memory-settings.ts` | 25 | 记忆设置（`memory-settings` 键）：归一化写成 `enabled !== false`，缺字段按开启处理 |
-| `mobile-server.ts` | 184 | 移动端服务器连接：URL 列表与别名（`quickforge:mobile-server-url` / `quickforge:mobile-server-settings:v1`）、`quickforgeMobile` / `quickforgeAlias` 查询参数把别名从原生设置页（不同源、不共享 localStorage）带到远端页面 |
+| `mobile-server.ts` | 178 | 移动端服务器连接：URL 列表与别名（`quickforge:mobile-server-url` / `quickforge:mobile-server-settings:v1`）、`quickforgeMobile` / `quickforgeAlias` 查询参数把别名从原生设置页（不同源、不共享 localStorage）带到远端页面 |
 | `model-aggregation.ts` | 28 | 模型分组聚合：`mergeModelGroups` 按 `id + provider + api + 归一化 baseUrl` 判同，合并各来源可用模型并做归一化 / 可用性过滤 |
-| `model-list-cache.ts` | 74 | 模型列表本地缓存：`quickforge:model-list-cache:v1`、schemaVersion 1、TTL 10 分钟，内存缓存优先 + localStorage 兜底 |
+| `model-list-cache.ts` | 73 | 模型列表本地缓存：`quickforge:model-list-cache:v1`、schemaVersion 1、TTL 10 分钟，内存缓存优先 + localStorage 兜底 |
 | `model-preference.ts` | 25 | 模型偏好的存取形状：`storedModelPreference` 同时存 `modelRef` 与完整快照，`modelFromStoredPreference` 读取时容忍坏数据 |
-| `open-session-from-settings.ts` | 46 | 从设置页打开会话的编排：先关设置页再排加载，可跳过「有没有持久化元数据」的预检——bot 会话首次发言前正是空壳（服务端会清理空会话，metadata 查不到不等于会话不存在），存在性交给 `loadSession` |
-| `pinned-summary-events.ts` | 30 | 会改变置顶摘要投影的 agent 事件集合（todos / 终端 subagent / 运行中 subagent / 后台命令各自的**结构性**边界）；刻意不含 `tool_execution_update`——它按服务端合帧率（约 20fps）原地刷 toolResult 行 |
-| `plugin-ui-bridge.ts` | 55 | L2 插件面板 postMessage 桥的契约：封闭方法表 `kv.get` / `kv.set` / `notify` / `callTool`，`callTool` 只接受 `plugin__<本插件>__<tool>`；刻意是纯函数，可脱离 React 与 DOM 单测 |
-| `plugin-ui-client.ts` | 201 | 声明式插件 UI 的客户端 store：一次冷加载快照（`GET /api/plugins/ui`）+ 每次动作的 slot 覆盖（`POST /api/plugins/:name/ui`），放在 React 之外，让三处挂载点共享同一次请求与同一份真相 |
-| `plugin-ui-resolve.ts` | 34 | 插件 UI 载荷的纯替换：`resolvePluginUiPayload` 把 `$slot.*` / `$state.*` 换成当前作用域的值；独立成文件，既让渲染器保持组件模块（react-refresh），又可无 React 单测 |
-| `plugin-ui-types.ts` | 91 | 插件 UI 共享类型（节点类型 / slot 名 / 快照 / 事件 / toast），刻意零依赖，store 与展示组件都能直接导入 |
+| `open-session-from-settings.ts` | 38 | 从设置页打开会话的编排：先关设置页再排加载，可跳过「有没有持久化元数据」的预检——bot 会话首次发言前正是空壳（服务端会清理空会话，metadata 查不到不等于会话不存在），存在性交给 `loadSession` |
+| `pinned-summary-events.ts` | 13 | 会改变置顶摘要投影的 agent 事件集合（todos / 终端 subagent / 运行中 subagent / 后台命令各自的**结构性**边界）；刻意不含 `tool_execution_update`——它按服务端合帧率（约 20fps）原地刷 toolResult 行 |
+| `plugin-ui-bridge.ts` | 46 | L2 插件面板 postMessage 桥的契约：封闭方法表 `kv.get` / `kv.set` / `notify` / `callTool`，`callTool` 只接受 `plugin__<本插件>__<tool>`；刻意是纯函数，可脱离 React 与 DOM 单测 |
+| `plugin-ui-client.ts` | 189 | 声明式插件 UI 的客户端 store：一次冷加载快照（`GET /api/plugins/ui`）+ 每次动作的 slot 覆盖（`POST /api/plugins/:name/ui`），放在 React 之外，让三处挂载点共享同一次请求与同一份真相 |
+| `plugin-ui-resolve.ts` | 29 | 插件 UI 载荷的纯替换：`resolvePluginUiPayload` 把 `$slot.*` / `$state.*` 换成当前作用域的值；独立成文件，既让渲染器保持组件模块（react-refresh），又可无 React 单测 |
+| `plugin-ui-types.ts` | 86 | 插件 UI 共享类型（节点类型 / slot 名 / 快照 / 事件 / toast），刻意零依赖，store 与展示组件都能直接导入 |
 | `project-expanded-ids.ts` | 58 | 项目树展开状态持久化（`quickforge:expanded-project-ids:v1`）：归一化、`load` / `save`、`pruneExpandedProjectIds` 清理已不存在的 id；localStorage 不可用时静默降级 |
 | `project-request-guard.ts` | 12 | 项目请求竞态守卫：`isCurrentProjectRequest` 同时校验 projectId 与 requestId，过期响应直接丢弃 |
 | `schedule-after-paint.ts` | 28 | 把工作排到一次完整绘制之后：从第二帧排队（第一帧的回调仍在该帧绘制前跑），用于首屏之后再做重活 |
-| `scheduled-task-form.ts` | 106 | 定时任务表单的领域形状：六种排期（once / interval / daily / weekly / monthly / cron）与各字段类型（cron 表达式、`executeAt`、`executeTime`、`weekDays`、`monthDay`、`intervalValue` 等） |
-| `session-list-updates.ts` | 67 | 会话分页纯函数：`sortSessions` / `uniqueSessions` / `upsertSessionPage` / `patchSessionTitleInPage` / `removeSessionFromPage`；`appending` 只在 offset>0 的「加载更多」为真，offset=0 的静默刷新不扰动已挂载 UI |
+| `scheduled-task-form.ts` | 104 | 定时任务表单的领域形状：六种排期（once / interval / daily / weekly / monthly / cron）与各字段类型（cron 表达式、`executeAt`、`executeTime`、`weekDays`、`monthDay`、`intervalValue` 等） |
+| `session-list-updates.ts` | 64 | 会话分页纯函数：`sortSessions` / `uniqueSessions` / `upsertSessionPage` / `patchSessionTitleInPage` / `removeSessionFromPage`；`appending` 只在 offset>0 的「加载更多」为真，offset=0 的静默刷新不扰动已挂载 UI |
 | `session-reload-guard.ts` | 28 | 同会话重复打开的加载短路（session-open-fast-path §2.2 的加载半边）：runningTask 存在、sessionId 相同、viewAgent 引用相同三者齐全才早退；少一条就必须重载，否则中间态跨渲染周期会触发「正在加载对话」兜底遮罩 |
-| `session-sidebar-mode.ts` | 47 | 侧栏模式的唯一判据：`isBotSession(sessionId, bots)` 先用已知 bots 的 `sessionId` 精确匹配（数据真相，服务端改 id 规则也不受影响），再用 `bot-` 前缀兜底（列表未加载或已过期）；普通会话是 UUID，前缀兜底不会误判 |
+| `session-sidebar-mode.ts` | 44 | 侧栏模式的唯一判据：`isBotSession(sessionId, bots)` 先用已知 bots 的 `sessionId` 精确匹配（数据真相，服务端改 id 规则也不受影响），再用 `bot-` 前缀兜底（列表未加载或已过期）；普通会话是 UUID，前缀兜底不会误判 |
 | `subagent-process-trace.ts` | 25 | 从消息流里裁 subagent 过程 trace：`subagentProcessTraceMessages` 先收集 assistant 的 `toolCall` id，再过滤掉对应的过程消息 |
 | `title-git-status-refresh.ts` | 24 | 何时刷新标题栏 Git 状态：`shouldRefreshTitleGitStatusOnToolEnd` 只在会改工作区的工具（write_file / edit_file / run_command / run_subagent / run_workflow）结束时返回真 |
-| `update-check-settings.ts` | 66 | 更新检查设置（`update-check-settings` 键）：频率 startup / daily / weekly / off、上次成功检查时间、用户点「稍后」忽略的版本（只有更新的版本才再次提示） |
-| `workbench-screensaver-settings.ts` | 113 | 工作台屏保设置与纯判定：30 分钟 idle 阈值、`workbenchScreensaver` 存储键、`screensaverDue(lastActivity, now, enabled, workbenchOpen)` |
+| `update-check-settings.ts` | 64 | 更新检查设置（`update-check-settings` 键）：频率 startup / daily / weekly / off、上次成功检查时间、用户点「稍后」忽略的版本（只有更新的版本才再次提示） |
+| `workbench-screensaver-settings.ts` | 125 | 工作台屏保设置与纯判定：30 分钟 idle 阈值、`workbenchScreensaver` 存储键、`screensaverDue(lastActivity, now, enabled, workbenchOpen)` |
 | `workbench-today-stats.ts` | 114 | 工作台 TODAY 统计带数据层：今日会话数 / token / 任务运行数与成功率全部取自现成端点（sessions-metadata 索引的真实排序是「置顶 DESC → `pinnedAt` DESC → `lastModified` DESC」，所以翻页时**置顶行一律跳过**（置顶区里旧行排最前不代表后面更旧）、`lastModified` 缺失或解析不出只跳过该条，只有**非置顶行**越过今日零点才收手——否则置顶一条旧会话就会把整段统计打成 0；`isPinnedIndexEntry` 导出，台面 `workbench-analog-data.ts` 复用同一判定；`/api/scheduled-tasks/runs` 按 status 计数）；token 是「今日活跃会话」累计用量近似，usage 按会话累计、无按日切片 |
 
 ---
 
 ## 核心模块
 
-### i18n.ts (5212 行)
+### i18n.ts (5462 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 
@@ -210,7 +211,7 @@
 - **测试约定（文案断言固定语言）**：surface 组件的 `renderToStaticMarkup` 断言因默认语言回退 `navigator.language`（中文机器上即 zh），必须在测试内固定语言（文件级 `beforeEach(applyAppLanguageFromSnapshot('en'))`），另保留一处 zh 断言覆盖本地化生效；见 `tests/frontend/chat-surface-editor.test.ts` 与其余 `chat-surface-*.test.ts`。
 - **插值一律走函数体替换**：`t(key, params)` 的参数值可能是运行期字符串（实现是 `text.replaceAll('{name}', () => String(value))`）——第二参若写成字符串，`replace` 会把它当替换模板解析，`$&` / `$'` 之类会被解释成「插入原文」，症状是静默多出或少掉半段。同族机制、症状对照表与三笔出处见 `docs/wiki/server/README.md` 的「替换串语义」小节（`7ec4d401`）。
 
-### pi-chat.ts (497 行)
+### pi-chat.ts (477 行)
 
 **用途**: Pi Chat 的初始化和模型配置管理。
 
@@ -232,7 +233,7 @@
 - `modelReferenceFromModel()` 为 Agent、Profile、任务和共享切换生成持久化引用。
 - `loadModelCatalog()` 读取同源 `/api/models/catalog`，不读取 Provider Key。
 
-### server-agent.ts (45 行)
+### server-agent.ts (33 行)
 
 **用途**: `ServerAgent` 类 — 与服务端 Agent 通信的客户端。
 
@@ -265,7 +266,7 @@
 - **弱网重连状态广播**：`GlobalAgentSseClient` 的指数退避重连（1s 起 ×2、封顶 30s）新增尝试计数与上限 `MAX_SSE_RECONNECT_ATTEMPTS = 10`；`onerror` 进入恢复（直连→同源代理切换计一次零等待尝试）时经 `subscribeSseConnectionState` 广播 `{status:'reconnecting', attempt, maxAttempts, nextRetryAt, unreachable?}`，`onopen` 成功且此前确有断连时广播 `{status:'connected', recovered:true, restarted?}` 并重置计数/退避，第 10 次重试仍失败广播 `{status:'failed', maxAttempts}` 并停止自动重试（`requestSseReconnectNow()` 供 UI「立即重试」手动重启、`getSseConnectionState()` 取当前快照）；断连期间的 streaming 卡死仍由既有 15s 静默看门狗轮询 `/status` 兜底，两者互补不替代。重连期间每次调度失败后还会 fire-and-forget 探测一次 `/api/health`（`SSE_HEALTH_PROBE_TIMEOUT_MS = 5000`，AbortController 超时、single-flight 去重、baseUrl 跟随直连/同源代理切换）：`reachable = ok && json.ok`，结果返回时若仍处重连中则更新 `serverUnreachable` 并重播当前 reconnecting 状态（不可达时携带 `unreachable:true`）；`serverUnreachable` 为 true 时重连不再受 10 次上限约束（退避仍封顶 30s 持续自动重试，翻回 false 后若已超上限则下次失败照常进 failed），成功连上/`retryNow()`/`disconnect()` 均复位该标志。探测同时读取 `bootId` 维护基线：重连探测结果无条件更新基线；每次 `onopen`（含首次连接）再探测一次，若基线存在且 bootId 变化则补播 `{status:'connected', recovered:true, restarted:true}`（服务重启提示），首次连接仅记录基线；连上后到达的探测结果不影响 unreachable 语义。不可达窗口带时间戳：`serverUnreachable` 从 false→true 时记录 `unreachableSince`（`Date.now()`，同一轮不可达期间保持不变），reconnecting 广播携带该字段供 UI 计算断开时长与提示分层阈值（30s 升级 Tier2 常驻条）；翻回 false / onopen 恢复 / `retryNow()` / `disconnect()` 均清除
 - **会话消息不做浏览器缓存（2026-11-02 移除）**：原 `session-message-cache`（IndexedDB 尾部 200 条快照）只在 `GET /view` 快路径失败、退回 `POST /restore` 时才被读取，正常打开会话完全不经过它；命中后的替换判据是「服务端更长才替换」，缓存比服务端长（回滚 / 压缩 / 持久化降级）时页面会被永久钉在旧内容，缓存里的 `stateVersion` 也会被当成服务端水位把 `/state` 整份丢弃。现整层删除：打开会话只有 `GET /view` 与 `POST /restore` 两条真实通道，都以服务端当前状态为准；`resolveServerCacheKey` 迁到 `server-cache-key.ts` 继续供工作区 / 设置快照缓存使用。
 
-### shared-server-agent.ts (492 行)
+### shared-server-agent.ts (522 行)
 
 **用途**: `SharedServerAgent` 类 — 共享会话的 Agent 客户端。
 
@@ -277,7 +278,7 @@
 - SSE 事件订阅
 - 结构化选择在共享会话为 no-op：`setNextPromptCapabilities()` / `setNextPromptContextReferences()` 为空实现（对应服务端对非空 `contextReferences` 的 `CONTEXT_REFERENCES_UNSUPPORTED_SHARED` 显式拒绝）；`setPromptMode('plan' | 'ask' | null)` 与 `setPlanMode` 兼容包装同 `ServerAgent`
 
-### deferred-session-agent.ts (314 行)
+### deferred-session-agent.ts (311 行)
 
 **用途**: `DeferredSessionAgent` 类 — 新会话首条消息发出前的本地延迟代理，让用户无需等待服务端会话创建即可开始输入。
 
@@ -347,7 +348,7 @@
 - 颜色语义仍是单色克制：`in_progress` 用 `color-mix(--primary 78%, --foreground)`，`completed` 用 emerald（`rgb(4 143 101)`，暗色 `rgb(110 231 183)`），不新增颜色体系。置顶摘要此前用 lucide `CheckCircle2`/`Clock3` + `amber-600` 的第三套配色，现已改用它。
 - `panel-decoration/todo-write-summary.ts` 的 `TodoWriteStatus` 现在是 `TodoStatus` 的别名，`TODO_WRITE_STATUS_LABEL_KEY` 保留为再导出别名。
 
-### subagent-run-detail.ts (81 行)
+### subagent-run-detail.ts (42 行)
 
 **用途**: subagent 单次运行详情的纯逻辑与实时 store 的**门面**（不依赖 DOM/框架/React/i18n 运行时，`t` 由调用方注入）。
 
@@ -382,7 +383,7 @@
 
 **渲染器与样式契约**：`tool-renderers/workflow-tool-renderer.tsx` 注册为 `run_workflow` 的渲染器，聊天区只输出**一行入口**（`.quickforge-workflow-card` 为整行 `<button>`）。摘要由 `workflowSummaryText` 生成：状态标签（`workflowRunning/Completed/Failed/Aborted`）+ `workflowCountParts` 的 Agent/工具数片段（`workflowAgentCountOne/Many`、`workflowToolCountOne/Many`，**计数为 0 的片段整段省略**，未调用 `agent()` 的工作流不显示「0 个智能体」），运行中主文案带 running sweep（`.quickforge-tool-running-sweep`），并在其后渲染 `quickforge-tool-marquee`：内容是 `view.phases.at(-1)?.title`（**最后一个阶段标题**，不是活跃步骤 label），`.quickforge-workflow-marquee` 固定单行、定高、溢出横向滚动，reduced-motion 退化为省略号；右侧只留状态图标与耗时（运行中隐藏）。**不再渲染「查看详情」入口与 `.quickforge-workflow-ticks` 阶段刻度**：整行本身可点，动作提示收在 `aria-label`（`workflowDetailOpenRun` / `workflowDetailOpened`）。点击卡片先用 `buildWorkflowRunPayload` 回填 `workflowRunStore`（`shouldPublishWorkflowRunPayload` 拒绝终态回退），再派发 `OPEN_WORKFLOW_RUN_EVENT`；`App.tsx` 监听后 `requestWorkspaceInspector({ kind: 'workflow' })` 打开右侧 Tab；`activeWorkflowRunStore` 驱动 `data-open`「已打开」态。卡片自身重渲染时也会按同一路径回填 store（历史首帧/SSE 漏帧仍能打开完整详情）。**内联展开体已删除**：`goal-workflow.css` 现存 14 个 `-card` / `-preparing` / `-title` / `-marquee*` / `-error*` 类，`.quickforge-workflow-phase*`、`-tool-zone`、`-result-section`、`-script`、`-ticks` 均已移除，明细全部在 Inspector。
 
-`src/components/workspace/WorkflowRunDetailContent.tsx`（495 行）承担详情面板的**无时间轴单页步骤流**（完整契约见 `docs/wiki/src/components/README.md` 同名小节）：概览（状态点 + 总耗时 + 规模 + 派生统计；失败步骤显示「N 个失败步骤 · 定位」）+ 吸顶阶段头 + `workflowPhaseSteps` 交错的轻量 Agent 行 / ToolMessage 工具行 + 折叠日志。Agent 行只做入口：图标 + 任务名 + profile + 状态 + 外链提示，点击仍经 `subagentRunStore` + `OPEN_SUBAGENT_RUN_EVENT` 打开原子 Agent 详情，queued 禁用，不渲染当前工具跑马灯；工具行可展开 input/output，detailed 模式才显示参数 JSON；并行只在组首保留「并行×N」文字标记。日志一律默认收起（error 级只在头部留标记点，不自动铺开），时间/消息两列，错误只染消息；`run.error` 仍走错误横幅，折叠态只有一个错误图标（点击就地展开原文，展开后 40vh 内滚动）；底部固定区提供脚本与结果抽屉（脚本 sheet 默认展开、可手动收起；两者都无时整条隐藏，预算行随脚本 sheet 头部）。审批卡对 `run_workflow` 使用 `runWorkflow` 标签，`source.type === 'workflow'` 时显示 `toolApprovalRiskWorkflow` 风险说明；`tool()` 的审批 source 为 `workflow-tool`，显示 Workflow 徽标。回归见 `tests/frontend/workflow-renderer.test.ts` 与 `tests/frontend/workflow-step-interaction.test.ts`。
+`src/components/workspace/WorkflowRunDetailContent.tsx`（488 行）承担详情面板的**无时间轴单页步骤流**（完整契约见 `docs/wiki/src/components/README.md` 同名小节）：概览（状态点 + 总耗时 + 规模 + 派生统计；失败步骤显示「N 个失败步骤 · 定位」）+ 吸顶阶段头 + `workflowPhaseSteps` 交错的轻量 Agent 行 / ToolMessage 工具行 + 折叠日志。Agent 行只做入口：图标 + 任务名 + profile + 状态 + 外链提示，点击仍经 `subagentRunStore` + `OPEN_SUBAGENT_RUN_EVENT` 打开原子 Agent 详情，queued 禁用，不渲染当前工具跑马灯；工具行可展开 input/output，detailed 模式才显示参数 JSON；并行只在组首保留「并行×N」文字标记。日志一律默认收起（error 级只在头部留标记点，不自动铺开），时间/消息两列，错误只染消息；`run.error` 仍走错误横幅，折叠态只有一个错误图标（点击就地展开原文，展开后 40vh 内滚动）；底部固定区提供脚本与结果抽屉（脚本 sheet 默认展开、可手动收起；两者都无时整条隐藏，预算行随脚本 sheet 头部）。审批卡对 `run_workflow` 使用 `runWorkflow` 标签，`source.type === 'workflow'` 时显示 `toolApprovalRiskWorkflow` 风险说明；`tool()` 的审批 source 为 `workflow-tool`，显示 Workflow 徽标。回归见 `tests/frontend/workflow-renderer.test.ts` 与 `tests/frontend/workflow-step-interaction.test.ts`。
 
 **残留 i18n 键**：`workflowDetailTimelineLegend*`、`workflowDetailTimelineHint`、`workflowDetailNow`/`NowTitle`、`workflowDetailLogsExpand`/`LogsCollapse`、`workflowDetailCopyTrace` 只存在于 `src/lib/i18n.ts` 定义处（中英各一份），仓库内已无引用点，属时间轴时代的遗留，保留待清理。
 
@@ -394,7 +395,7 @@
 
 **用途**: 聊天 Markdown 与 Workspace Markdown Reader 共享的 Mermaid 渲染入口。首次遇到 Mermaid fenced code block 时动态加载 Mermaid，以严格安全配置生成 SVG，并在转为图片预览前拒绝脚本、事件属性、HTML 外嵌内容和外部资源。
 
-### http-storage-backend.ts (291 行)
+### http-storage-backend.ts (275 行)
 
 **用途**: 通过 HTTP API 实现的 Storage Backend。
 
@@ -407,7 +408,7 @@
 - `set` 成功后 fire-and-forget 写通启动设置快照（`app-settings-cache`）
 - provider-keys store 挂接 `provider-keys-cache` 内存缓存：`get` 读穿（缓存命中零 HTTP，未命中经 in-flight 去重回填）、`has` 仅缓存命中时短路（不回填，has 无法区分具体值）、`set`/`delete`/`clear` HTTP 成功后写通 + 广播；`keys` 不缓存（非关键路径）；transaction legacy 路径委托 get/set/delete 自动继承。所有缓存逻辑位于 `fakeProviderKeys` 与 `storeOverrides` 短路之后——分享页假 key 与本地 override 命中不污染缓存
 
-### provider-keys-cache.ts (139 行)
+### provider-keys-cache.ts (156 行)
 
 **用途**: provider→key 模块级内存缓存，消除发送消息路径上 `providerKeys.get` 的无缓存 HTTP 往返（pi 库 AgentInterface.sendMessage 乐观上屏前 await 该调用，服务端忙时往返可感知）。
 
@@ -418,7 +419,7 @@
 - 失效路径：backend set/delete/clear 写穿、备份导入（`components/settings/tabs/BackupSettingsTab.tsx` 绕过 backend 直写服务端，成功后统一 `clearProviderKeysCache` + 广播）、跨标签 `BroadcastChannel('quickforge-sync')` `provider-keys-changed`（与 `useCrossTabSync` 共用频道、sourceTabId 自忽略、未知类型互相安全忽略）。
 - 通道惰性建立（首次产生缓存项或广播时）而非 import 期：Node 测试环境未关闭通道会挂住事件循环（建立时 `unref` 兜底），且缓存为空时不存在跨标签过期窗口；BroadcastChannel 不可用/监听器异常静默降级。
 
-### types.ts (102 行)
+### types.ts (101 行)
 
 **类型**: `BackgroundTaskStatus`, `ChatScope`, `ProjectInfo`, `SkillsScope`, `SkillSummary`, `RestoredDraft`, `QuickForgeSessionMetadata`, `QuickForgeSessionData`, `BackgroundTask`
 
@@ -434,7 +435,7 @@
 
 - `cn()` — Tailwind class 合并工具 (封装 `clsx` + `tailwind-merge`)
 
-### browser-connection-diagnostics.ts (660 行)
+### browser-connection-diagnostics.ts (595 行)
 
 **用途**: 浏览器侧连接池 / 请求排队诊断采集器。目标是在 DevTools 控制台执行 `window.__quickforgePerf()` 就能区分「浏览器 HTTP/1.1 同源 6 连接池耗尽（请求在浏览器侧排队）」与「服务端阻塞」。
 
@@ -464,7 +465,7 @@
 
 **缓存与订阅**：模块缓存 `cachedToolDisplaySettings` 不是 React 状态，渲染期同步读 `getCachedToolDisplaySettings()` 的消费方（如 `ChatPanelHost` 的上下文用量圆环）在设置变更后不会自动重渲染，需要面板重建才更新——这是既有行为。需要「改了立刻生效」的消费方走 `useToolDisplaySettings()`：`useSyncExternalStore` 订阅 `subscribeToolDisplaySettings`，`loadToolDisplaySettings` / `applyToolDisplaySettingsValue` / `saveToolDisplaySettings` 更新缓存时统一经 `writeCache` 通知。`saveToolDisplaySettings` 是**先落盘成功、再写缓存并通知**，保存失败时缓存纹丝不动、也不发通知（界面不会显示「已关闭」而实际没存）。启动快照（`app-settings-cache.ts` 的 `tool-display-settings` 键）天然覆盖这个新字段，应用启动时不会先闪出切换器再消失。归一化恒重建完整对象：`showConversationTrace` 只认布尔 `true`（没存过、非布尔、字符串 `'true'` 一律回默认关闭）；`expandProcessStageByDefault` 已按未知字段丢弃（与 legacy `showToolDetails` / `expandToolsByDefault` / `expandToolDetailsByDefault` 一样被剥离，老数据里存过的 `false` 不再生效，属于一次不可逆的偏好覆盖）；`saveToolDisplaySettings` 入参放宽为 `Partial<ToolDisplaySettings>`，但**缺失字段回默认、从不与磁盘旧值合并**——设置页三处开关共用这一条保存，靠 ref 镜像把三项一起传全来避免互相覆盖。思考头交互契约（header 按钮在 React 侧 `onPointerDown` 优先切换、click 仅 `detail === 0` 生效；`decorateProcessThinkingBlocks` 对已接管 header 幂等 no-op，流式期间零 DOM churn）见 `docs/wiki/src/components/README.md`「思考头接管契约」条目。
 
-### tool-execution-events.ts (162 行)
+### tool-execution-events.ts (183 行)
 
 **用途**: 工具执行事件类型定义和消息合并工具。
 
@@ -507,7 +508,7 @@
 | `thinking-slider.ts` | 思考等级滑杆：五档常驻整列文字用 `translateY` 翻滚（不用节点入场/退场，避免快速换档重叠）、渐变轨道 + 单圆圈、canvas 粒子拖尾随档位改变密度/流速/拖尾长度并按轨道圆角裁剪。`prefers-reduced-motion` 下关闭粒子与动画。**定位文字列时不能假设已布局**：滑杆先创建、后 append 到弹层，首帧 `offsetHeight` 恒为 0，必须用根字号推算的兜底行高（`--quickforge-thinking-line` = 1.2rem），等 ResizeObserver 拿到实测值后再无动画校正；非法/不支持的档位（含上游 `minimal`）经 `toSliderLevel()` 收敛，避免 `indexOf(-1)` 把几何算成 NaN |
 | `thinking-levels.ts` | 思考等级词表与标签（off/low/medium/high/xhigh），跨模块契约：服务端同步、持久化、子代理运行详情共用 |
 
-### message-utils.ts (151 行)
+### message-utils.ts (140 行)
 
 **用途**: 消息处理工具函数。
 
@@ -518,6 +519,17 @@
 - `copyTextToClipboard()` — 剪贴板复制
 - `generateTitle()` / `titleNeedsGeneration()` — 标题生成（可取首条用户消息，46 字符预算）
 - `generateForkTitle()` / `FORK_TITLE_PREFIX` — 分支会话标题：`[fork] ` 前缀独立于 46 字符预算，不占用正文长度
+
+### update-runner.ts (243 行)
+
+**用途**: npm 运行时更新的全局单飞编排与确认执行器，统一协调侧栏一键更新与关于页更新状态。
+
+**功能**:
+- `confirmAndRunRuntimeUpdate(options?)` — 经 `showConfirm` 弹出统一更新确认框（带模块级 `confirmDialogOpen` 与 `activeUpdatePromise` 防重入锁），用户确认后委托 `runRuntimeUpdate()`
+- `runRuntimeUpdate(deps?)` — 全局单飞发起 `POST /api/system/update`（附 `x-quickforge-action: update` 头），同步写入 `useUpdateCheckStore` 的 `result` 与 `action`（`updating` → `restarting` → `completed` / `error`）；服务端返回 `updateStarted` 时按 1s 间隔、180s 超时轮询 `/api/health?updatePoll=...` 直到 `bootId` 变化，再延迟 300ms 重载页面；全套外部依赖（`fetchImpl`/`sleep`/`now`/`reload`/`confirmImpl`）支持注入单测
+- `translateSystemActionError(payload, fallback)` — 翻译系统更新/重启的鉴权错误码（`system_restart_requires_auth` / `system_update_requires_auth`）
+- `isUpdateInProgress(phase)` / `clearUpdateError()` / `clearSettledUpdateNotice()` / `resetUpdateRunnerForTest()` — 统一锁定两端入口、按阶段安全清理残留提示与测试重置防重入锁
+- 挂载方：`src/hooks/useUpdateCheck.ts`（经 `useAppNavigationShell` / `ChatSidebar` → `SidebarFooter` 驱动外层侧栏一键更新与重试）与 `src/components/settings/tabs/AboutSettingsTab.tsx`（关于页更新按钮、状态同步与后端重启报错翻译）
 
 ## 渲染缓存策略与附件客户端（2026-10-29）
 

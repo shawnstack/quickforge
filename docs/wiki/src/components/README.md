@@ -77,7 +77,7 @@ ServerAgent、converter、displayEntries 与 Goal 计划确认仍使用完整消
 components/
 ├── chat/
 │   ├── ChatConversationSurface.tsx # 主聊天与 Side Chat 共用的薄 conversation 布局/背景壳 (16 行)
-│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(1522 行)
+│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(511 行)
 │   ├── panel-wiring/               # ChatPanelHost 的无 Hook 子系统接线（主 effect 按原顺序调用）
 │   │   ├── composer-input.ts       # 草稿捕获/落盘、editor input/file-change、侧聊草稿与初始恢复
 │   │   ├── composer-suggestions.ts # `/`、`+`、`@`、task launcher 建议与建议草稿恢复
@@ -87,23 +87,23 @@ components/
 │   │   ├── turn-summary-handoff.ts # 按轮次提示与强制自动交接编排：统计最近摘要后的真实用户轮次，建议轮次弹确认条、强制轮次在新回合结束自动经 composer 发 `/summary`，失败不循环重试且交接后记录水位防回看误弹；排除 bot 固定会话（交由服务端原地整理）(497 行)
 │   │   └── decorate-pipeline.ts    # rAF 装饰调度、MutationObserver、流式快路径与 handoff
 │   ├── ModelSetupEmptyState.tsx    # 模型未配置时的空状态引导 (43 行)
-│   ├── chat-utils.ts               # 共享类型、DOM 工具、token 估算 (237 行)
-│   ├── FileRollbackDialog.tsx      # 撤销确认弹窗：仅 TurnRollbackDialog（轮级，产物卡唯一撤销入口），App 唯一挂载点 (131 行)
+│   ├── chat-utils.ts               # 共享类型、DOM 工具、token 估算 (221 行)
+│   ├── FileRollbackDialog.tsx      # 撤销确认弹窗：仅 TurnRollbackDialog（轮级，产物卡唯一撤销入口），App 唯一挂载点 (130 行)
 │   ├── file-rollback-state.ts      # 撤销弹窗状态机：createFileRollbackController / createTurnRollbackController（409→conflict、网络错→unconfirmed 禁再执行）(193 行)
-│   ├── command-suggestions.ts      # 聊天输入框 / 斜杠菜单：指令·技能·子智能体三分组补全 + 选中态 chip（方案 A）(520 行)
-│   ├── file-reference-suggestions.ts # Composer @ 当前项目逐层目录浏览、文件筛选/选择与结构化文件 chip (435 行)
+│   ├── command-suggestions.ts      # 聊天输入框 / 斜杠菜单：指令·技能·子智能体三分组补全 + 选中态 chip（方案 A）(489 行)
+│   ├── file-reference-suggestions.ts # Composer @ 当前项目逐层目录浏览、文件筛选/选择与结构化文件 chip (453 行)
 │   ├── capability-suggestions.ts   # + 菜单/快捷任务共享插件目录与结构化插件 chip（不占用 @）
 │   ├── task-launcher.ts            # 主聊天开发/办公双 Tab、8 个任务模板与草稿冲突保护
 │   ├── capability-icons.ts         # @ 文件引用与非 Slash 插件菜单/chip 的中立图标表
 │   ├── slash-icons.ts              # Slash 三类复用 Lucide 图标静态映射（SquareTerminal / BookOpen / Bot）
-│   ├── slash-invocation-chip.ts    # Slash 选中态 chip：输入框内联覆盖层控制器 + 消息流 chip 共享元素 (551 行)
+│   ├── slash-invocation-chip.ts    # Slash 选中态 chip：输入框内联覆盖层控制器 + 消息流 chip 共享元素 (494 行)
 │   ├── context-usage.ts            # 上下文用量环状指示器 + 悬浮明细（底部带「压缩上下文」按钮）：只认 provider 上报值，百分比按当前模型窗口前端换算 (653 行)
-│   ├── panel-decoration.ts         # 聊天面板 DOM 装饰兼容入口 / editor 编排 facade (64 行)
-│   ├── panel-decoration/editor-decorations.ts (217 行) # 编辑器装饰落地：`decorateEditor`（占位符、只读清理、left/right controls 定位）与 `disableComposerControls`，自 panel-decoration.ts 搬出
+│   ├── panel-decoration.ts         # 聊天面板 DOM 装饰兼容入口 / editor 编排 facade (51 行)
+│   ├── panel-decoration/editor-decorations.ts (195 行) # 编辑器装饰落地：`decorateEditor`（占位符、只读清理、left/right controls 定位）与 `disableComposerControls`，自 panel-decoration.ts 搬出
 │   ├── panel-decoration/goal-card.ts # Goal 卡：纯视图模型 + 原生 DOM 控制器（状态/准则/证据/预算、revise/pause/resume/extend_resume/cancel）；生产主路径已不再挂载，保留为兼容入口与摘要分区共用的视图模型
 │   ├── panel-decoration/goal-control-strip.ts # Goal 运行条视图投影（方案 A 目标卡）：13 个服务器状态收敛为 5 个用户可见状态词 + 阶段说明 + 唯一主操作（暂停/继续/去处理/追加预算）+ 验收计数/轮次/累计用时；纯投影，无 DOM
 │   ├── panel-decoration/subagent-running-indicator.ts # Composer 当前会话 Subagent 运行 Bot 图标+数量角标指示（直接 run_subagent + pending run_workflow 下的嵌套 Agent）、运行列表 diff 更新与 Inspector 跳转桥接；菜单项只是详情入口（一行 label + 已运行时长，不平铺任务全文，任务只在 aria-label 里）；同文件另挂载 Composer 左下角的命令图标（终端图标 + 运行中数量角标），点击**直接**派发 `quickforge:open-background-tasks` 打开右侧后台任务面板，不再弹浮层（`openBackgroundCommandMenu` 与 `.quickforge-background-command-menu` 样式已删除）；`renderBackgroundCommandItems` 生成的 item/copy/stop/log 仍复用于 Subagent 运行浮层 (481 行)
-│   ├── scroll-sync.ts              # 自动滚动同步 + 触顶加载回调 + 发送后用户消息置顶锚定（opt-in）(543 行)
+│   ├── scroll-sync.ts              # 自动滚动同步 + 触顶加载回调 + 发送后用户消息置顶锚定（opt-in）(394 行)
 │   ├── windowed-messages.ts        # 超长会话窗口化控制器（超阈值时只渲染最近 3 轮，向上滚动逐页加载更早轮次；ChatSurface 以默认配置构造，窗口化默认开启）
 │   └── surface/                    # 自研 React 聊天面板核心（self-hosted-chat-ui；T5 起由 ChatPanelHost 挂载）
 │       ├── ChatSurface.tsx         # 顶层组件：props 合并 ChatPanel+AgentInterface 契约（agent/enable*/onApiKeyRequired/onBeforeSend/onCostClick/onModelSelect），ref 暴露 setInput/setAutoScroll；订阅 AgentEvent 维护快照；sendMessage 流程（本地 providerKeys 检查→onApiKeyRequired→onBeforeSend→清空编辑器→prompt/user-with-attachments）
@@ -145,6 +145,7 @@ components/
 │   ├── bots-data.ts                 # bot 类型与 `/api/bots*` 请求、心跳间隔拆分、状态投影（「X 分钟前」优先 lastActivityAt）
 │   ├── BotSidebarList.tsx           # 侧栏 bot 列表：复用会话行样式 + dnd-kit 拖拽排序
 │   ├── BotDialogs.tsx               # 新建 bot / bot 设置两个对话框（心跳、吉祥物外观、记忆编辑）
+│   ├── BotHeartbeatSections.tsx     # 心跳诊断摘要（上次/下次唤醒、判活、失败/报错与立即催醒）+ `.bot/heartbeat.md` 模板查看/编辑/重置分区（经 BotSettingsSections 桶 re-export，供 BotDialogs 渲染）
 │   └── mascot/                      # 吉祥物子系统（几何 / 状态 / 交互 / 自主动作 / 漫步 + 两份 CSS）
 ├── dreaming/                        # Dreaming（内存策展）设置页与数据层，概览见下文「Dreaming」小节
 │   ├── DreamingSettingsTab.tsx      # 「设置 → Dreaming」整页：概览 / 排期与模型 / 运行历史 / 经验库
@@ -171,7 +172,7 @@ components/
 │   └── ScheduledTasksPageSections.tsx # 编辑器/详情/列表/历史纯 render helpers
 ├── share/
 │   ├── ShareConversationDialog.tsx # 分享对话对话框 (203 行)
-│   └── SharedConversationPage.tsx  # 查看分享的对话页面 (322 行)
+│   └── SharedConversationPage.tsx  # 查看分享的对话页面 (314 行)
 ├── app/                             # App 主装配层的独立 UI 区域（MainApp 保持接线，区域组件化）
 │   ├── AppDialogs.tsx               # 对话框层：`AppGitDialogs`（主区内 Git 图形 / 提交）+ `AppOverlays`（目录选择 / 技能 / 新建 bot / bot 设置 / 分享 / toast）
 │   ├── AppMain.tsx                  # `<main>` 主区：会话顶栏 / 对话区 / 全局终端坞（`AppMain` + 懒加载占位 `LazyPanelFallback`）
@@ -229,15 +230,16 @@ components/
 │   ├── button.tsx                  # 按钮组件 (40 行)
 │   ├── confirm-dialog.tsx          # 确认对话框（命令式 showConfirm/showAlert；模块级互斥防叠加、focus trap、关闭后焦点恢复）
 │   ├── input.tsx                   # 输入框组件 (19 行)：聚焦反馈 `focus-visible:border-ring` + `focus-visible:ring-2` + `focus-visible:ring-ring`（**有意补齐**：旧 `focus-visible:border-primary` 在移除依赖前是死类、不渲染聚焦边框，故与移除依赖前实际渲染不同）
-│   ├── prompt-dialog.tsx           # 提示输入对话框 (131 行)
-│   └── toast.tsx                   # Toast 通知组件 (153 行)
+│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (80 行)：createPortal 挂载、遮罩点击与 Escape 关闭、兼容安全区
+│   ├── prompt-dialog.tsx           # 提示输入对话框 (128 行)
+│   └── toast.tsx                   # Toast 通知组件 (148 行)
 ├── ErrorBoundary.tsx               # 错误边界组件 (63 行)
 ├── mcp/                             # MCP 服务器管理面板拆件（卡片 / 表单），概览见下文「mcp/」小节
 │   ├── mcp-server-card.tsx          # 单个服务器行：状态徽标、工具 chips、启停 / 编辑 / 删除 / 重连入口
 │   └── mcp-server-form.tsx          # 表单主体（名称 / transport / stdio 命令与环境），args 与 env 走文本互转
 ├── mcp-servers-dialog.tsx           # MCP 服务器管理面板（表单 / JSON 双模式编辑、启停与重连）
 ├── startup-splash-icon.tsx          # 启动闪屏螺栓图标（`app/StartupScreens.tsx` 复用）
-├── project-directory-picker.tsx    # 项目目录选择器 (331 行)
+├── project-directory-picker.tsx    # 项目目录选择器 (329 行)
 ├── settings/                        # 设置页：左导航 + tab 宿主 + 15 个设置页 + 自定义 Provider 面板，概览见下文「设置」小节
 │   ├── SettingsWorkspacePage.tsx    # 设置页外壳：分组导航与 tab 宿主（tab 定义在 lib/settings-tabs）
 │   ├── SettingsSelect.tsx           # 可搜索下拉（键盘与 aria 由内部状态机驱动）
@@ -259,7 +261,7 @@ components/
 
 ## 核心组件说明
 
-### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 1437 行)
+### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 511 行)
 
 - 模块拆分（2026-10-26）：`ChatPanelHost.tsx` 2270 → 1750 行，主 effect ~1345 → 838 行。草稿/编辑器输入、建议、消息队列、审批卡对账、装饰调度五个子系统移到 `panel-wiring/*.ts` 的纯 setup 函数；主 effect 保持原调用顺序与 cleanup 顺序，effect 数量/依赖数组不变。装饰层所有权租约、CSS selector 契约、`decorate()` 本体、agent 事件扇出与 scroll sync 仍留在 host（与测试和 DOM 契约强耦合）。
 - **上下文浮层「压缩上下文」按钮接线**：`compactionAvailable = !sideChatMode && !readOnly && !('shareId' in agent) && sessionSource !== 'acp' && effectiveCapabilities.compaction`——分享页、只读视图、侧聊、ACP 会话与 bot 之外的页面策略都不传 `onCompact`，按钮不渲染（bot 会话 `compaction` 为真，按钮照常显示）。编排在 `panel-wiring/manual-compaction.ts` 的 `setupManualCompaction`：`send` 经 `waitForComposerSend(panel)` 走 composer 的 `onSend`（就是就地编辑提交用的那条桥），所以按钮字面上等于「替用户敲了 /compact」；订阅里每个事件转发给 `manualCompaction.handleEvent`，`agent_end` 结算——本次运行内收到过 `auto_compact_completed` 才弹「上下文已压缩」toast，带 error 弹「压缩失败」toast，「历史不够」既不算完成也不算失败、对话里已有回执所以不弹；composer 在无模型 / 无 API key / 已流式时静默返回，8 秒内没等到 `agent_start` 由看门狗复位按钮。按钮禁用条件 `agent.state.isStreaming || leaseObservedNow() || !agentCanWrite()`；租约归属与 toast action 都是**实时读**（`agent.state.sessionLease` / `useTaskToastsStore.getState()`），不进主 effect 依赖数组——只有 `effectiveCapabilities.compaction` 加入了数组（与 `goal` / `capabilitySuggestions` 同列），避免为这个按钮让整个面板在租约心跳期间重建。
@@ -392,12 +394,12 @@ components/
 
 ### 聊天子模块
 
-**chat-utils.ts** (237 行)
+**chat-utils.ts** (221 行)
 - 共享类型定义（MessageEditorElement, CommandSuggestionElement 等）；`FileContextReference`（`{type:'file',projectId,path}`）与内部 `ComposerCapabilitySelection` 为 @ 文件引用 / 插件 chip 的结构化草稿类型，`MessageEditorElement` 相应扩展 `contextReferences` / `selectedCapabilities` / `requestUpdate` 字段
 - DOM 工具函数（`replaceSvg`, `patchContent`, `ensureComposerContextChips`, `syncComposerContextChipsAriaLabel` 等）；`ensureComposerContextChips` 以 textarea 的父元素定位 `message-editor` 真正输入卡片，把共享 `.quickforge-context-chips` 移入卡片并保证位于 textarea 前，DOM 尚未渲染或测试 mock 能力不足时安全返回 `null`；两个控制器完成各自 chip 增删后统一调用 aria-label helper，按仅插件、仅文件、插件+文件混合三态同步可访问名称，空容器沿用既有语义移除
 - 草稿运行时管理（`hasDraft` 等）；`ComposerDraft` 携带 `contextReferences` / 内部 `selectedCapabilities`，`hasDraft` 口径为正文、附件、文件引用、插件 chip 任一非空；持久化在 `src/lib/composer-drafts.ts`，使用浏览器 `localStorage` 保存当前浏览器本地草稿，不迁移旧的 settings 后端草稿，也不参与后端备份/跨设备同步
 
-**command-suggestions.ts** (520 行)
+**command-suggestions.ts** (489 行)
 - 聊天输入框 "/" 斜杠菜单，三个分组依次渲染：指令（内置 /init /plan /review /commit /summary /compact /clear /help + 项目自定义命令）、技能、子智能体；每组 sticky 组头（label + 条数），整组无命中时隐藏
 - 技能/子智能体目录经 Options.loadSlashCatalog 懒加载（首次触发 / 时请求，见 `src/lib/slash-catalog.ts`）：idle → loading（技能/子智能体组渲染 2 行骨架，容器 aria-busy）→ ready（resolve 即含 null 目录，自动重渲染）/ error（本次打开仅指令组，菜单从关闭到重新打开允许重试一次）；无 loader 时同样仅指令组
 - 过滤口径：query = 去掉前导 / 的文本（trim + 小写），haystack = 用法文本（含类型前缀与 argumentHint，去前导 /）+ agent label·description，空白归一后 includes；因此仍可用 `skill ` / `agent ` 类型前缀搜索。单词 query 命中当前可见主文本时 `<b>` 加粗命中段，argumentHint 渲染为 muted hint 子 span
@@ -417,7 +419,7 @@ components/
 - 插件 chip 与文件 chip 共用的标签行固定在 `message-editor` 真正输入卡片内部、textarea 之前；两个控制器每次同步都调用共享 `ensureComposerContextChips`，完成自身 chip 增删后再统一同步可访问名称：仅插件为「已选插件 / Selected plugins」，仅文件复用「引用的文件 / Referenced files」，混合为「已选插件和引用的文件 / Selected plugins and referenced files」，空容器移除，因此不受先后顺序影响且不会互相覆盖错误语义。内置 `documents` / `spreadsheets` / `presentations` 按 `pluginName` 使用 `capability-icons.ts` 的 document / spreadsheet / presentation 专用图标，未知插件回退通用 plugin 图标；标签保留显式 × 删除，视觉尺寸参考 `.quickforge-slash-chip` 的紧凑排布，但不复用 Slash overlay 控制器。
 - 插件选择与正文、文件引用一起写入当前 Composer 的 `localStorage` 草稿；恢复时防御规范化、按 `type+pluginName+name` 去重且最多 4 个，附件仍不持久化。`capability-icons.ts` 继续服务 @ 文件引用与非 Slash 插件 chip/菜单，其中独立 `folderIcon` 供目录浏览行使用；`slash-icons.ts` 单独把 Slash command/skill/agent 映射到已有 Lucide `SquareTerminal` / `BookOpen` / `Bot`，避免 Slash 再新增自绘类别 glyph，也不影响插件菜单图标。
 
-**slash-invocation-chip.ts** (551 行)
+**slash-invocation-chip.ts** (494 行)
 - Slash 选中态 chip 子系统（方案 A）：纯逻辑（前缀解析 parseSlashInvocationPrefix / 匹配校验 slashInvocationPrefixMatches / 消息流剥前缀计划 planSlashChipText / spacer 宽度 max(0, 前缀宽度 - chip 宽度)）+ 共享 chip 元素工厂（输入框与消息流复用同一元素；skill 使用 `BookOpen`、agent 使用 `Bot`，图标颜色固定为 `muted-foreground` 中性）。skill/agent 变体的既有背景与文字语义色保留，图标通过独立子元素颜色覆盖与其分离 + 控制器工厂 createSlashInvocationChip
 - 控制器状态机：engage（显式选中，重置 dismissed）→ update（每次输入同步，失配自毁、文本不动；**自愈**——React 重渲染移除覆盖层或重建 textarea 时按匹配文本重挂覆盖层而非放弃选中态，保证打字过程中 chip 不消失）→ clear（Esc 退出，记 dismissed 前缀）→ removePrefix（退格边界删整段前缀含一个空格，同步 editor.value/onInput/input 事件后聚焦置 0）；光标进入前缀区域（document selectionchange）**降级为原文显示**（隐藏覆盖层、移除透明类，不销毁选中态），光标回尾部继续输入时自愈恢复；**点击 chip 本体不降级**——CSS 仅对覆盖层内 chip 开启 `pointer-events:auto`（消息流 chip 保持纯展示），控制器在 `renderChipContent` 挂 `pointerdown` 监听：preventDefault 吃掉默认行为后聚焦 textarea 并把光标移到文本末尾，点击不再穿透到前缀区露出 `/agent <name>` 原文；IME composition 期间覆盖层保持显示——预编辑文本经 compositionupdate 镜像进幽灵层尾部并以 `.quickforge-slash-preedit` 弱下划线提示输入中（Chromium 下 value 已含预编辑则从任务文本剥离去重，WebKit compositionend 先于 value 同步时手动拼接兜底）
 - 覆盖层几何：textarea 与 shell 的 `getBoundingClientRect()` 差值定位，宽高取 `clientWidth/clientHeight`；`ResizeObserver` 同时观察 textarea 与 `.quickforge-composer-shell`，因此 Composer Dock 内任务摘要插入、展开或收起引发 shell 布局变化时也会重算几何；editor/shell 自愈重建时重新绑定，两路 observer 在重建与卸载路径成对 disconnect/cleanup。幽灵层从 `getComputedStyle` 同步字体/行高/内边距/tabSize，scroll 事件同步 scrollTop；度量经 env 注入（canvas.measureText / offsetWidth），node 环境可单测
@@ -430,12 +432,12 @@ components/
 - 在现有模型选择按钮左侧单独显示中心镂空的彩色环，指示当前对话所占模型上下文窗口比例；悬停、聚焦或点击后显示结构化 Token 明细、统计来源与上下文范围；该圆环及详情可在“设置 → 通用”中开启，默认关闭
 - **底部的「压缩上下文」按钮**（`contextUsageCompactAction`）：点击 = 替用户发一条 `/compact`——与手敲走同一条 composer 发送链路（宿主的 `waitForComposerSend`），服务端零改动，对话里照常留下命令与回执、摘要分割线。按钮只在宿主传入 `onCompact` 时渲染（门控见 `ChatPanelHost` 小节）。为此浮层从 `pointer-events: none` 改为 `auto`：鼠标移进浮层不再自动关（`mouseenter` 清关闭定时器、`mouseleave` 重新计时），`focusout` 离到浮层与圆环之外才关；数据变化重建浮层时，若焦点原本在里面，按钮仍可用就还给新按钮、已禁用（压缩中）则还给圆环，键盘用户不会掉到 `body`。压缩中按钮禁用并显示 `contextUsageCompacting`；宿主报告不可用（流式 / 只读旁观 / 无写权限）时同样禁用。契约由 tests/frontend/context-usage-compact-button.test.ts 覆盖（真实 jsdom 渲染 + CSS 契约 + 宿主源码契约）
 
-**panel-decoration.ts** (64 行)
+**panel-decoration.ts** (51 行)
 
-> 本文件是桶/门面：具体实现在 `panel-decoration/` 子模块里。其中 `decorateEditor` / `disableComposerControls` 已搬入 `panel-decoration/editor-decorations.ts`（217 行），本文件只做 re-export。
+> 本文件是桶/门面：具体实现在 `panel-decoration/` 子模块里。其中 `decorateEditor` / `disableComposerControls` 已搬入 `panel-decoration/editor-decorations.ts`（195 行），本文件只做 re-export。
 - 聊天面板 DOM 装饰的兼容入口，继续向 `ChatPanelHost.tsx` re-export 消息装饰、草稿、审批卡、上下文压缩提示、等待气泡等能力，并再导出 TodoWrite 摘要的纯函数（`readLatestTodoWriteSnapshot` / `isFinalTodoSnapshot` / `shouldRetireTodoSummary` / `todoWriteCounts`；渲染在 `surface/TodoWriteSummary.tsx`，DOM 装饰层不再持有该子树的 controller）
 - `panel-decoration/todo-write-summary.ts`（**仅纯函数**）：TodoWrite 最新快照的规范化、当前消息分支提取、计数、`isFinalTodoSnapshot`、`shouldRetireTodoSummary`（`idle` 且全部完成才算终局）。摘要的**渲染**在 `surface/TodoWriteSummary.tsx`——位于 `message-editor` 前，**默认收拢**为居中进度胶囊，悬停/聚焦从胶囊正上方弹出纯任务列表浮层（不占 Dock 高度、不挤压消息区、长列表在浮层内滚动）；`hovered`/`focused`/`pinned`、`retiredKey`（按快照 key 退休，不是布尔）与 `retiringKey`（按快照 key latch 住淡出窗口）都是组件 state（不再靠 `dataset` 与 `insertBefore` 争位置）；`ChatSurface` 直接把 `!snapshot.isStreaming` 作为 `idle` 传入，不额外维护「回合是否结束」的 state
-- `panel-decoration/message-queue.ts`（640 行）提供流式期 Composer 消息队列面板 controller：Enter capture 拦截入队、队列列表渲染（下一条标记、行内编辑、删除、「立即」插队按钮、⠿ 手柄拖拽排序）、暂停横幅与恢复按钮、占位符切换与清理；面板位于任务摘要之后、建议菜单之前，纯逻辑与持久化在 `src/lib/message-queue.ts`，会话切换后的后台续发在 `src/lib/message-queue-drainer.ts`（后台 task 触发，面板只处理当前查看会话）
+- `panel-decoration/message-queue.ts`（487 行）提供流式期 Composer 消息队列面板 controller：Enter capture 拦截入队、队列列表渲染（下一条标记、行内编辑、删除、「立即」插队按钮、⠿ 手柄拖拽排序）、暂停横幅与恢复按钮、占位符切换与清理；面板位于任务摘要之后、建议菜单之前，纯逻辑与持久化在 `src/lib/message-queue.ts`，会话切换后的后台续发在 `src/lib/message-queue-drainer.ts`（后台 task 触发，面板只处理当前查看会话）
 - **已迁移**：模型上游流重试提示、重连提示、不可达条三件现由 `surface/ConnectionNotices.tsx` 渲染（`ModelRetryNotice` / `ReconnectNotice` / `UnreachableStrip`）；宿主只持有 `modelRetryInfo` state，surface 通过 `useSseConnectionStatus` 订阅连接状态，倒计时共用一个 tick。以下三段是迁移前的原实现说明，保留以对照行为契约：
 - ~~`panel-decoration/model-retry-notice.ts`~~ 原为模型上游流重试提示 controller：ChatPanelHost 转发服务端 `model_stream_retry` SSE 事件（ai-http-logger 仅在首个实质事件前 idle 时透明重建上游流，最多重试 2 次，并上报动态 attempt/maxAttempts；新流恢复时上报 recovered），在 `message-list` 末尾显示居中轻量行「模型连接重试中… n/2」（复用 quickforge-reconnect 的 icon/count 样式词汇）；一旦已有文本、thinking、tool call 或其他非 `start` 事件，后续 idle 直接失败而不重试。message_update/message_end/agent_end/error 到达即带退场动画移除，decorate 周期 sync 重挂、destroy 清理；仅主聊天挂载（Side Chat 不挂）
 - ~~`panel-decoration/reconnect-notice.ts`~~ 原为全局 Agent SSE 弱网重连提示 controller（Tier1，方案 A）：订阅 `subscribeSseConnectionState`，在 `message-list` 末尾追加居中轻量行——重连中显示 spinner +「重新连接中… n/10」+ 每秒倒计时；重连广播携带 `unreachable:true`（server-agent 重连期间探测 `/api/health` 失败）时切换为琥珀双行即时态 `data-state="unreachable"`：主行静态三角警告图标 +「无法连接到本地服务」+「立即重试」按钮（调 `requestSseReconnectNow`），副行「健康检查失败 · Xs 后自动重试」倒计时，隐藏 n/10 计数（此态下后端无上限持续自动重试）；持续不可达 ≥`UNREACHABLE_STRIP_AFTER_MS`（30s，常量由 unreachable-strip 导出）时行内提示自动隐藏、交给 Tier2 常驻条接管（倒计时 tick 内复查，无新广播也到点消失）；恢复后短暂显示绿色「已重新连接」（约 2.2s 后带退场动画自动移除），若补播 `restarted:true`（断连期间服务重启、bootId 变化）则升级为「已重新连接 · 服务已重启」、显示延时延长到 4s 并重置淡出计时器（提示已移除则忽略该更新）；重试上限后显示琥珀色「连接失败，已重试 10 次」+「立即重试」按钮；元素幂等复用、decorate 周期 `sync()` 在消息列表重建后重新挂回末尾，卸载 `destroy()` 退订并清理计时器/DOM。仅主聊天挂载（Side Chat 走独立 NDJSON 流不共享该连接）；文案全部 createElement/textContent，innerHTML 仅静态 SVG 常量
@@ -457,7 +459,7 @@ components/
 
 - **待答期间的输入框归属（ask_user 与排队消息的协同）**：`ask_user` 待答时 agent loop 阻塞在工具执行里、`state.isStreaming` 仍为真，所以输入框 Enter 原本会被排队消息的 capture keydown 收走（`enqueueTextValue` → 面板「立即」按钮再走 `agent.steer`）；而 steer 只在轮边界被消费，ask_user 那一轮永远走不到轮边界——用户打的那句话会一直看不到，最长等到 30 分钟超时。现在 capture keydown 先看 `isAskPending()`（来自 `state.pendingAsk`——ServerAgent 状态机是 pending 审批/提问的单一权威，面板不再用 ref 重建第二份）：为真则调用 `submitAskTextToPendingAsk(panel, text)` 交给已挂载的提问卡，并按卡片自身的语义消费文本——问题步写入该问的自由补充并前进（等价于卡片内 textarea 回车）；`allowCustom: false` 的选项题按选项标签精确匹配（忽略大小写与首尾空白），匹配不上返回 `false` 交回原入队逻辑，不吞字；回执步追加为卡片级「补充信息」。卡片用 `WeakMap` 按元素登记文本入口，重建卡片不会串用上一张的状态；待答时输入框 placeholder 换成 `askUserComposerPlaceholder`。排队消息面板的「立即」按钮同样先走这条通道，避免同一条消息被 steer 静默挂住。
 
-**scroll-sync.ts** (543 行)
+**scroll-sync.ts** (394 行)
 - 自动滚动同步管理
 - 新消息时自动滚到底部；用户主动上滚时暂停自动滚动
 - 用户滚回底部时重新启用自动滚动
@@ -545,7 +547,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - SSE 流式加载分享对话消息
 - 密码验证
 
-### project-directory-picker.tsx (331 行)
+### project-directory-picker.tsx (329 行)
 
 - 文件系统目录选择器
 - 树形浏览，支持选择任意目录作为项目路径
@@ -561,7 +563,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - `onCreateProject` 未传入（如远程客户端）时不渲染「新建项目」动作行；创建成功后关闭 popover 并按普通选项流程 `onSelectProject`
 - 样式在 `src/styles/chat/empty-state.css`（`.quickforge-project-picker-*` 与 `.quickforge-project-create-*`）
 
-### UI 组件 (button, input, confirm, prompt, toast)
+### UI 组件 (button, input, confirm, prompt, toast, mobile-bottom-sheet)
 
 - shadcn 风格的轻量 UI 原语
 - 使用 `class-variance-authority` 管理变体
@@ -569,8 +571,9 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - confirm / prompt 通过 `createPortal` 实现模态对话框
 - confirm 对话框行为契约：同一时刻最多一个（互斥，并发请求按取消 resolve）；Tab 焦点循环（focus trap）；关闭后焦点恢复到触发元素；destructive 变体焦点初始落"取消"且 Enter 不触发确认
 - toast 按状态分级语义：error 用 `role="alert"`，success/running 用 `role="status"`（polite），支持自动消失和动画
+- `ui/mobile-bottom-sheet.tsx` (80 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，含顶部拖动手柄、可选标题与关闭按钮；支持遮罩点击/`pointerDown` 与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/ConversationHeader.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
 
-### plugins/PluginSlot.tsx (284 行) & plugins/PluginFrame.tsx (243 行)
+### plugins/PluginSlot.tsx (275 行) & plugins/PluginFrame.tsx (231 行)
 
 插件 UI 的两个宿主组件，配套 `src/lib/plugin-ui-{types,client,resolve}.ts`（共享类型 / 快照 store 与动作分发 / `$slot`·`$state` 引用替换）。
 
@@ -588,27 +591,28 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 
 常驻看板（基于 v9 调度台升级为自适应视图）：视觉跟随全局主题 token，保留顶栏翻页钟、跑道灯带与运行中流光三处签名视觉，class 全用 `qf-wb9` 前缀。存在待运行排期（bot 心跳或未暂停/未完成的定时任务）时默认呈现「调度队列」（合并 `nextRunAt`、未来 6 小时时间轴、bot 名册），并在有 bot 或定时任务时提供「调度队列 / 最近对话」双视图切换；无待运行排期（含 0 bot 0 任务，或有 bot 但心跳全关、无待运行任务）时自动切为「最近工作」视图（聚焦正在进行/继续上次、今日真实活动节奏轴、最近会话筛选搜索、活跃项目与今日项目 Token 占比条；0 bot 时隐藏空 bot 卡并给出定时任务/新建 bot 轻入口，0 会话时展示就绪引导）。数据全部取自现成端点，轮询带请求序号守卫防晚到旧响应覆盖；手动打开、空闲待机与经典屏保共用 `WorkbenchPortal`。
 
-- `WorkbenchAnalog.tsx` (1730 行) # 工作台主体（v10 自适应调度台）：翻页钟 / 跑道灯带 / 调度与最近工作双视图 / 活跃项目筛选 / bot·任务·会话三类速览抽屉 / 异常提醒；导出 `WorkbenchAnalog` 与 `WorkbenchPortal`（`ConversationHeader` 挂载）
-- `WorkbenchScreensaver.tsx` (251 行) # 屏保本体：接管全屏后由氛围场托底，翻页钟 / 今日统计 / 文案随设置变化；点击 / 按键 / 触摸退出，移动鼠标与滚轮不退出
-- `screensaver-field.ts` (249 行) # 屏保氛围场：一层 canvas 画底色渐变、三团缓慢游走的极光、视差星尘与偶发流星；单 rAF 驱动，DPR 封顶、页面隐藏即停、动效为 0 或系统减弱动效时只画一帧，拿不到 2d context 退化成空控制器（CSS 底色仍在，不白屏）
-- `screensaver-palette.ts` (64 行) # 屏保配色：从主色派生同族深底与两个邻色，让渐变跨越真实色相；暖色数码管白与冷灰文字是固定中性色，不随主色漂移
+- `WorkbenchAnalog.tsx` (495 行) # 工作台主体（v10 自适应调度台）：翻页钟 / 跑道灯带 / 调度与最近工作双视图 / 活跃项目筛选 / bot·任务·会话三类速览抽屉 / 异常提醒；导出 `WorkbenchAnalog` 与 `WorkbenchPortal`（`ConversationHeader` 挂载）
+- `WorkbenchScreensaver.tsx` (250 行) # 屏保本体：接管全屏后由氛围场托底，翻页钟 / 今日统计 / 文案随设置变化；点击 / 按键 / 触摸退出，移动鼠标与滚轮不退出
+- `screensaver-field.ts` (243 行) # 屏保氛围场：一层 canvas 画底色渐变、三团缓慢游走的极光、视差星尘与偶发流星；单 rAF 驱动，DPR 封顶、页面隐藏即停、动效为 0 或系统减弱动效时只画一帧，拿不到 2d context 退化成空控制器（CSS 底色仍在，不白屏）
+- `screensaver-palette.ts` (59 行) # 屏保配色：从主色派生同族深底与两个邻色，让渐变跨越真实色相；暖色数码管白与冷灰文字是固定中性色，不随主色漂移
 - `workbench-analog-data.ts` (394 行) # 工作台数据层：今日完成回填、累计成功率退路、最近会话拉取（含大量旧置顶挤占首屏时补拉非置顶段）、可见项目过滤（排除 bot 目录）、今日活动节奏轴计算、今日活跃项目数与项目 Token 占比、单条会话置顶切换与打开项目目录
-- `workbench-format.ts` (18 行) # 时间与补零格式化（`fmtHm` / `fmtSpan` / `pad`）
-- `workbench-analog.css` (328 行) # 工作台样式（`.qf-wb9__*`）：全局主题 token 驱动，覆盖翻页钟、跑道灯带、调度/最近工作双视图、节奏轴、项目占比条、活跃项目与待机漂移态
-- `workbench-screensaver.css` (404 行) # 屏保样式：氛围场画布与叠层排版
-- `settings/tabs/WorkbenchScreensaverSettings.tsx` (336 行) # 设置页屏保分区：预览（以 `embedded` 渲染屏保本体）、随机外观、重置，改动即存
-- `src/lib/workbench-today-stats.ts` (114 行) # TODAY 统计带数据层：今日会话数、token、任务运行数与成功率，全部来自现成端点
-- `src/lib/workbench-screensaver-settings.ts` (113 行) # 屏保配置模型：idle 1–120 分钟（默认 30）、亮度与时钟百分比、六种主色候选、随机化，沿用旧存储键 `workbenchScreensaver`（历史 boolean 读成 `enabled`），含纯判定 `screensaverDue`
+- `workbench-format.ts` (13 行) # 时间与补零格式化（`fmtHm` / `fmtSpan` / `pad`）
+- `workbench-analog.css` (358 行) # 工作台样式（`.qf-wb9__*`）：全局主题 token 驱动，覆盖翻页钟、跑道灯带、调度/最近工作双视图、节奏轴、项目占比条、活跃项目与待机漂移态
+- `workbench-screensaver.css` (398 行) # 屏保样式：氛围场画布与叠层排版
+- `settings/tabs/WorkbenchScreensaverSettings.tsx` (374 行) # 设置页屏保分区：预览（以 `embedded` 渲染屏保本体）、随机外观、重置，改动即存
+- `src/lib/workbench-today-stats.ts` (104 行) # TODAY 统计带数据层：今日会话数、token、任务运行数与成功率，全部来自现成端点
+- `src/lib/workbench-screensaver-settings.ts` (125 行) # 屏保配置模型：idle 1–120 分钟（默认 30）、亮度与时钟百分比、六种主色候选、随机化，沿用旧存储键 `workbenchScreensaver`（历史 boolean 读成 `enabled`），含纯判定 `screensaverDue`
 - `src/hooks/useWorkbenchScreensaver.ts` (112 行) # 屏保引擎：读配置 → 到点进入工作台待机或经典屏保；移动鼠标不退出，工作台待机可直接操作并平滑唤醒为常规工作台，经典屏保与预览由点击 / 按键 / 触摸退出并防误点
 
 ### 机器人（`bots/`）
 
 bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自己的目录 + `MEMORY.md` + 可开关的心跳。本目录是它的前端外壳——侧栏列表、新建与设置对话框、接口与状态投影，以及 `mascot/` 吉祥物子系统。数据全部来自 `/api/bots*` 端点；侧栏那句「X 分钟前」的取值口径是 `lastActivityAt`（会话最后活动时间，用户直聊与心跳真醒都会更新），缺失时回退 `heartbeat.lastWakeAt`（只在整跳心跳跑完时才写）。
 
-- `bots/bots-data.ts` (246 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
-- `bots/BotSidebarList.tsx` (253 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物（`quietIdle` 待机静止）+ 状态文本
-- `bots/BotDialogs.tsx` (524 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（顶栏 44px 预览 + 68px 可试玩小橱窗与 7 状态试播 / 4 形态实时预览卡片 / 软团子顶饰 + 小猫样式 + 小机宠款式胶囊 / 预设色板中英文名 / 身体色 / 眼睛色或小机宠屏幕光色 / 是否动 / `showOnComposer`，含防抖卸载补写）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）
-- `bots/NewBotDialog.tsx` (148 行) # 新建 bot 对话框：名称输入、44px 实时预览 +「随机一套」按钮、自动错开已有 bot 外观的 4 形态选择器，创建时传入完整 `mascot`
+- `bots/bots-data.ts` (329 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
+- `bots/BotSidebarList.tsx` (263 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物（`quietIdle` 待机静止）+ 状态文本
+- `bots/BotDialogs.tsx` (439 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（顶栏 44px 预览 + 68px 可试玩小橱窗与 7 状态试播 / 4 形态实时预览卡片 / 软团子顶饰 + 小猫样式 + 小机宠款式胶囊 / 预设色板中英文名 / 身体色 / 眼睛色或小机宠屏幕光色 / 是否动 / `showOnComposer`，含防抖卸载补写）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）
+- `bots/BotHeartbeatSections.tsx` (244 行) # 心跳诊断摘要与操作模板分区：导出 `BotHeartbeatStatusSummary`（展示上次/下次唤醒时间、最近判活/跳过原因、连续失败次数与 `lastError` 原文，并提供 `wakeBot` 立即催醒入口）与 `BotHeartbeatTemplateSection`（折叠面板查看、编辑、保存或重置 `.bot/heartbeat.md`，带默认/自定义徽标与切 bot `cancelled` 竞态守卫）；经 `bots/BotSettingsSections.tsx` 桶 re-export，由 `bots/BotDialogs.tsx` 在 bot 设置对话框内渲染
+- `bots/NewBotDialog.tsx` (183 行) # 新建 bot 对话框：名称输入、44px 实时预览 +「随机一套」按钮、自动错开已有 bot 外观的 4 形态选择器，创建时传入完整 `mascot`
 - `bots/mascot/BotMascot.tsx` (287 行) # 吉祥物主体：按 `shape` 分发渲染 4 套形态（`mochi` 软团子 / `deskbot` 桌面小机宠 / `cat` 极简小猫团 / `classic` 经典圆球）与专属饰件、`useId()` 隔离每实例 `<defs>` ID、自适应微描边、按亮度设置 `data-body-tone` 与 `deriveMascotColors` 辅色变量、`quietIdle` 列表待机静止、空闲视线轻追鼠标、`waiting`/`alert` 态 `onActionClick` 快捷入口、贴脸汗滴与独立空气浮标双层挂载；`BotMascotLook` 与服务端 `bot.mascot` 对齐
 - `bots/mascot/mascot-shapes.tsx` (481 行) # `mochi`（含 `ahoge`/`sprout`/`orb` 顶饰）/ `deskbot`（单天线 / 双天线 / 复古方屏 + 深色玻璃面屏 + 屏内表情与等待确认提示）/ `cat`（经典立耳 / 小铃铛 / 垂耳 + 内耳 + 尾巴）三套新形态的 SVG defs、独立视线追踪层与几何渲染层
 - `bots/mascot/mascot-symbols.tsx` (218 行) # 8 个「轻语微气泡」状态符号与形态安全锚点：`getMascotSymbolAnchor` 按 4 形态避让耳/天线/顶饰并贴合脸颊，`renderMascotBodySymbols` 渲染随身体倾斜的淡天蓝汗滴，`renderMascotAirSymbols` 在 `.qf-mascot__body` 外层渲染思考微气泡、等待暖琥珀问号、补齐圆点的红橙双感叹号、暖桃粉双浮心、雾蓝紫 `zZ`、暖金被戳星芒与抬高转晕光环四芒星
@@ -618,7 +622,7 @@ bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自�
 - `bots/mascot/use-mascot-state.ts` (27 行) # 状态 hook：在 `resolveMascotState` 之上叠一层「刚跑完先开心一会儿（默认 1.8s）再回真实状态」，定时器只在回调里 setState
 - `bots/mascot/use-mascot-interactions.ts` (44 行) # 交互 hook：把 `createMascotInteractController` 接到 DOM 事件（仅透出指针事件处理器），卸载时清理
 - `bots/mascot/use-mascot-gaze-follow.ts` (105 行) # 眼神轻追鼠标 hook 与纯函数 `computeMascotGazeOffset`：仅在空闲交互态启用，通过 rAF 节流写入 `--qf-mascot-look-x/y` 驱动独立包裹层，尊重 `prefers-reduced-motion`
-- `bots/mascot/use-mascot-actions.ts` (155 行) # 自主小动作：随机伸懒腰 / 打哈欠 / 偷看，含夸赞词表 `MASCOT_PRAISE_WORDS` 与 `containsPraise`，以及各动作间隔与阈值常量
+- `bots/mascot/use-mascot-actions.ts` (134 行) # 自主小动作：随机伸懒腰 / 打哈欠 / 偷看，含夸赞词表 `MASCOT_PRAISE_WORDS` 与 `containsPraise`，以及各动作间隔与阈值常量
 - `bots/mascot/use-mascot-stroll.ts` (54 行) # 空闲时偶尔溜达：每次 9s、间隔 45s、挂载后 12s 先走一轮；`prefers-reduced-motion` 或 `enabled=false`（有状态了 / 退出 bot 模式）立刻站定
 - `bots/mascot/mascot-anim.css` (1108 行) # 吉祥物动画表：球底锚点 `(256, 408)`、14 状态（含 `waiting`）与 5 交互关键帧、4 形态与专属饰件次级跟随动作（贴地影静态保留/呆毛/单双天线/猫耳/铃铛/尾巴/眼睑/机宠屏显）、视线追踪层、8 个轻语微气泡符号空气浮力动画与深浅主题语义变量、`deskbot` 符号去重与对比度兜底
 - `bots/mascot/mascot-stroll.css` (33 行) # 溜达的横向位移与轨道样式，周期与 `MASCOT_STROLL_DURATION_MS` 对齐（末帧回原位，互动期间暂停位移）
@@ -627,10 +631,10 @@ bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自�
 
 Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自起一次 agent turn，去改工作记忆目录、有必要时把一条经验提升进经验库。所以「一次 run」描述的是**每个会话各自做了什么**，经验库才是给人翻的那一面。本目录是它的设置页与数据层。
 
-- `dreaming/dreaming-data.ts` (256 行) # 传输类型与 fetch 层：`DreamingOverview` / `DreamingRun` / `DreamingExperience` / `DreamingSettings` 等类型，overview、settings 保存、手动触发、runs 列表与详情、restore，以及经验列表与「打开目录」，外加时间 / 耗时格式化（`formatDreamingTimestamp` / `formatDreamingDuration`）
+- `dreaming/dreaming-data.ts` (253 行) # 传输类型与 fetch 层：`DreamingOverview` / `DreamingRun` / `DreamingExperience` / `DreamingSettings` 等类型，overview、settings 保存、手动触发、runs 列表与详情、restore，以及经验列表与「打开目录」，外加时间 / 耗时格式化（`formatDreamingTimestamp` / `formatDreamingDuration`）
 - `dreaming/DreamingSettingsTab.tsx` (804 行) # 「设置 → Dreaming」整页：概览、排期与模型选择（`formatModelOptionLabel` / `modelRefKey`）、手动触发与运行历史、经验库浏览与打开（列表 20 条/页前端分页，搜索结果从头一页开始）、restore 操作
 
-### mcp-servers-dialog.tsx (404 行)
+### mcp-servers-dialog.tsx (385 行)
 
 设置页里的 MCP 服务器管理面板（`McpServersPanel`）：列表 + **表单 / JSON 双模式**编辑器（草稿互转复用 `src/lib/mcp-helpers.ts`）。增改走 `PUT /api/mcp/servers`，删除走 `DELETE /api/mcp/servers/:name`，启停走 `.../:name/enabled`，单个重连走 `POST /api/mcp/reconnect/:name`。JSON 视图里粘贴的配置若含多台服务器，保存会被明确拦下（草稿只装得下一台，照常保存＝其余静默消失），提示一次只能保存一台。
 
@@ -651,45 +655,45 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 #### 通用页与控件
 
-- `settings/SettingsWorkspacePage.tsx` (391 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页
-- `settings/SettingsSelect.tsx` (206 行) # 可搜索下拉：按钮触发 + 浮层选项，`searchable` 时才出搜索框；键盘与无障碍（`aria-activedescendant` 一类）走内部状态机
-- `settings/settings-select-state.ts` (38 行) # 下拉的纯状态机：`visibleSelectIndexes` 做大小写无关过滤，`moveSelectFocus` 处理 ↑↓ / Home / End，未聚焦时落到箭头指向的那一端
+- `settings/SettingsWorkspacePage.tsx` (348 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页
+- `settings/SettingsSelect.tsx` (203 行) # 可搜索下拉：按钮触发 + 浮层选项，`searchable` 时才出搜索框；键盘与无障碍（`aria-activedescendant` 一类）走内部状态机
+- `settings/settings-select-state.ts` (36 行) # 下拉的纯状态机：`visibleSelectIndexes` 做大小写无关过滤，`moveSelectFocus` 处理 ↑↓ / Home / End，未聚焦时落到箭头指向的那一端
 - `settings/tabs/SettingsNumberInput.tsx` (39 行) # 数字输入：原生 `change` 是「失焦或点步进才提交」，与 React `onChange` 语义不同，所以拆成 `onInput`（打字中）与 `onCommit`（提交）
-- `settings/tabs/shared.tsx` (52 行) # tabs 共用控件：`SettingsSwitch`（开关，无显式 label 时复用行标题）与 `SettingsSelect` 的转出口
+- `settings/tabs/shared.tsx` (50 行) # tabs 共用控件：`SettingsSwitch`（开关，无显式 label 时复用行标题）与 `SettingsSelect` 的转出口
 
 #### 数据与备份
 
 - `settings/tabs/DataSettingsTab.tsx` (59 行) # 「数据」父页：三个子页（备份恢复 / 归档会话 / 分享链接）的切换与懒挂载，`visited` 保证切回子页不重挂
-- `settings/tabs/BackupSettingsTab.tsx` (488 行) # 备份与恢复：导出范围五选（设置 / MCP / provider keys / 自定义 Provider / 定时任务）、导入前预检（`ok`、应用与版本、导出时间、是否含密钥）与 `replace` / `merge` 两种恢复模式
-- `settings/tabs/ArchivedConversationsSettingsTab.tsx` (361 行) # 归档会话管理：按 `offset` 翻页取满服务端 `total`（页大小 500、上限 20 页）、本地化时间显示、取消归档（清掉 `archivedAt`）；取不满时列表上方显式说明「列出 N / 共 M 条」，不再静默截断；「全部删除」的确认框按当前状态说真实范围（有筛选时说明删的是全部而非筛出的、只列出一部分时说明剩余留在归档）
+- `settings/tabs/BackupSettingsTab.tsx` (485 行) # 备份与恢复：导出范围五选（设置 / MCP / provider keys / 自定义 Provider / 定时任务）、导入前预检（`ok`、应用与版本、导出时间、是否含密钥）与 `replace` / `merge` 两种恢复模式
+- `settings/tabs/ArchivedConversationsSettingsTab.tsx` (348 行) # 归档会话管理：按 `offset` 翻页取满服务端 `total`（页大小 500、上限 20 页）、本地化时间显示、取消归档（清掉 `archivedAt`）；取不满时列表上方显式说明「列出 N / 共 M 条」，不再静默截断；「全部删除」的确认框按当前状态说真实范围（有筛选时说明删的是全部而非筛出的、只列出一部分时说明剩余留在归档）
 
 #### 网络与局域网
 
 - `settings/tabs/NetworkSettingsTab.tsx` (18 行) # 「网络」父页：把局域网访问与网络代理两段叠进一页，自身只负责分组标题与排版
-- `settings/tabs/NetworkProxySettingsSection.tsx` (312 行) # 网络代理：四模式（直连 / 系统 / 手动 / PAC）+ 运行时状态（生效模式、是否支持、来源、运行时类型）；平台不支持时 `unsupported` 只读回显，不给假开关
-- `settings/tabs/LanAccessSettingsTab.tsx` (408 行) # 局域网访问：开关、访问密码（可一键生成 16 位随机串）与已授权设备列表（地址、UA、签发与过期时间）
+- `settings/tabs/NetworkProxySettingsSection.tsx` (310 行) # 网络代理：四模式（直连 / 系统 / 手动 / PAC）+ 运行时状态（生效模式、是否支持、来源、运行时类型）；平台不支持时 `unsupported` 只读回显，不给假开关
+- `settings/tabs/LanAccessSettingsTab.tsx` (406 行) # 局域网访问：开关、访问密码（可一键生成 16 位随机串）与已授权设备列表（地址、UA、签发与过期时间）
 
 #### 记忆与 Hooks
 
-- `settings/tabs/MemorySettingsTab.tsx` (199 行) # 全局记忆：`MEMORY.md` 的开关、Markdown 编辑与保存（走 `/api/memory`）、文档路径与条目计数
-- `settings/tabs/WorkingMemorySettingsTab.tsx` (301 行) # 工作记忆：开关 + 目录路径 + 只读笔记列表。**写笔记的提示词是服务端内部契约，此页刻意不暴露**——用户改不到「文件名＝一句话结论」的格式
-- `settings/tabs/HooksSettingsTab.tsx` (868 行) # Hooks 管理：增删改 hook（事件 / 命令 / 超时）、总开关、执行记录分页（成功 / 失败 / 超时）与手动测试执行、结果输出查看；编辑面板的 `aria-modal` 由共享钩子兑现（`useDialogFocusTrap` 锁面板 + `useModalIsolation` 按 `editorOpen` 隔背景）
+- `settings/tabs/MemorySettingsTab.tsx` (197 行) # 全局记忆：`MEMORY.md` 的开关、Markdown 编辑与保存（走 `/api/memory`）、文档路径与条目计数
+- `settings/tabs/WorkingMemorySettingsTab.tsx` (298 行) # 工作记忆：开关 + 目录路径 + 只读笔记列表。**写笔记的提示词是服务端内部契约，此页刻意不暴露**——用户改不到「文件名＝一句话结论」的格式
+- `settings/tabs/HooksSettingsTab.tsx` (304 行) # Hooks 管理：增删改 hook（事件 / 命令 / 超时）、总开关、执行记录分页（成功 / 失败 / 超时）与手动测试执行、结果输出查看；编辑面板的 `aria-modal` 由共享钩子兑现（`useDialogFocusTrap` 锁面板 + `useModalIsolation` 按 `editorOpen` 隔背景）
 
 #### 自定义 Provider
 
-- `settings/tabs/CustomProvidersSettingsTab.tsx` (549 行) # 自定义 Provider 页装配层：列表 / 详情两栏，草稿态与已落库态分开处理，预设（openai / deepseek / glm / ollama / litellm / custom）、连接草稿与模型草稿的互转、协议推断
-- `settings/custom-providers/provider-list-pane.tsx` (159 行) # 左栏列表：Provider 条目、密钥是否已配置的标记、按预设新增与删除
+- `settings/tabs/CustomProvidersSettingsTab.tsx` (540 行) # 自定义 Provider 页装配层：列表 / 详情两栏，草稿态与已落库态分开处理，预设（openai / deepseek / glm / ollama / litellm / custom）、连接草稿与模型草稿的互转、协议推断
+- `settings/custom-providers/provider-list-pane.tsx` (158 行) # 左栏列表：Provider 条目、密钥是否已配置的标记、按预设新增与删除
 - `settings/custom-providers/provider-detail-pane.tsx` (94 行) # 右栏详情壳：标题、返回、删除菜单与 `children` 插槽（连接段与模型清单塞进来）
-- `settings/custom-providers/connection-section.tsx` (258 行) # 连接段：baseUrl / 协议 / 自定义请求头；API Key 只在点「查看」时按需回显（草稿或未配置返回空串）
-- `settings/custom-providers/model-list-section.tsx` (354 行) # 模型清单：发现模型（草稿态未落库故不可发现）、增删改模型草稿、可见性开关与单模型连通性测试
-- `settings/custom-providers/shared.ts` (150 行) # 面板共用类型与预设常量：`ProviderProtocol` / `AnyModel` / `HeaderRow` / `PresetKey` / `PROVIDER_PRESETS`
+- `settings/custom-providers/connection-section.tsx` (252 行) # 连接段：baseUrl / 协议 / 自定义请求头；API Key 只在点「查看」时按需回显（草稿或未配置返回空串）
+- `settings/custom-providers/model-list-section.tsx` (352 行) # 模型清单：发现模型（草稿态未落库故不可发现）、增删改模型草稿、可见性开关与单模型连通性测试
+- `settings/custom-providers/shared.ts` (147 行) # 面板共用类型与预设常量：`ProviderProtocol` / `AnyModel` / `HeaderRow` / `PresetKey` / `PROVIDER_PRESETS`
 
 #### 其余设置页
 
-- `settings/tabs/AboutSettingsTab.tsx` (534 行) # 关于页：应用信息（名称 / 版本 / 仓库 / 主页）+ 更新检查（频率 startup / daily / weekly / off、上次检查时间、被忽略的版本）+ 桌面端专属「开机自启动」开关（状态来自系统登录项，不落服务端设置）
+- `settings/tabs/AboutSettingsTab.tsx` (515 行) # 关于页：应用信息（名称 / 版本 / 仓库 / 主页）+ 更新检查（频率 startup / daily / weekly / off、上次检查时间、被忽略的版本）+ 桌面端专属「开机自启动」开关（状态来自系统登录项，不落服务端设置）
 - `settings/tabs/AppearanceSettingsTab.tsx` (283 行) # 外观页：主题（light / dark）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用
-- `settings/tabs/DefaultOptionsSettingsTab.tsx` (961 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档等一批「新会话默认值」的读取与保存
-- `settings/tabs/ProjectCommandsSettingsTab.tsx` (419 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口
+- `settings/tabs/DefaultOptionsSettingsTab.tsx` (297 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档等一批「新会话默认值」的读取与保存
+- `settings/tabs/ProjectCommandsSettingsTab.tsx` (426 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口
 
 ## 流式渲染缓存与有界窗口（2026-10-29）
 

@@ -91,6 +91,7 @@ export function useNextIntentsSettingsState({
   })
   const editedBeforeLoadRef = useRef(false)
   const catalogRequestRef = useRef(0)
+  const saveSeqRef = useRef(0)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -131,11 +132,15 @@ export function useNextIntentsSettingsState({
   }
 
   const persistCurrent = async () => {
+    const seq = ++saveSeqRef.current
+    const target = settingsRef.current
     try {
-      const saved = await saveNextIntentsSettings(getAppStorage(), settingsRef.current)
+      const saved = await saveNextIntentsSettings(getAppStorage(), target)
+      if (!mountedRef.current || seq !== saveSeqRef.current) return
       settingsRef.current = saved
       markSaved()
     } catch (err) {
+      if (!mountedRef.current || seq !== saveSeqRef.current) return
       const persisted = getCachedNextIntentsSettings()
       setEnabled(persisted.enabled)
       setMode(persisted.mode)
@@ -154,7 +159,7 @@ export function useNextIntentsSettingsState({
   }
 
   const updateNextIntentsMode = (next: NextIntentsMode) => {
-    if (mode === next) return
+    if (settingsRef.current.mode === next) return
     markEdited()
     setMode(next)
     settingsRef.current = { ...settingsRef.current, mode: next }

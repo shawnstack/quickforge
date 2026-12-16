@@ -99,6 +99,7 @@ export async function runSendMessage(
 
 export interface AgentSurfaceSnapshot {
   messages: AgentMessage[]
+  messageOffset?: number
   tools: AgentTool[]
   isStreaming: boolean
   pendingToolCalls: ReadonlySet<string>
@@ -144,6 +145,10 @@ function latestTodoSnapshot(messages: AgentMessage[]): { snapshot: TodoWriteSnap
  */
 export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot): AgentSurfaceSnapshot {
   const state = agent.state
+  const rawMessageOffset = (agent as { messageOffset?: unknown }).messageOffset
+  const messageOffset = typeof rawMessageOffset === 'number' && Number.isFinite(rawMessageOffset) && rawMessageOffset > 0
+    ? Math.trunc(rawMessageOffset)
+    : 0
   const messages =
     previous && sameArrayItems(previous.messages, state.messages) ? previous.messages : [...state.messages]
   const tools = previous && sameArrayItems(previous.tools, state.tools) ? previous.tools : [...state.tools]
@@ -163,6 +168,7 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
   if (
     previous &&
     previous.messages === messages &&
+    previous.messageOffset === messageOffset &&
     previous.tools === tools &&
     previous.pendingToolCalls === pendingToolCalls &&
     previous.isStreaming === state.isStreaming &&
@@ -181,6 +187,7 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
   }
   return {
     messages,
+    messageOffset,
     tools,
     isStreaming: state.isStreaming,
     pendingToolCalls,

@@ -105,9 +105,14 @@ export function removeSubagentRunningIndicatorMenu(panel: HTMLElement, scoped = 
   panel.querySelector<HTMLButtonElement>('.quickforge-subagent-running-trigger')?.setAttribute('aria-expanded', 'false')
 }
 
-export function removeSubagentRunningIndicator(panel: HTMLElement) {
+function removeSubagentTriggerOnly(panel: HTMLElement) {
   removeSubagentRunningIndicatorMenu(panel, true)
   panel.querySelector<HTMLButtonElement>('.quickforge-subagent-running-trigger')?.remove()
+}
+
+export function removeSubagentRunningIndicator(panel: HTMLElement) {
+  removeSubagentTriggerOnly(panel)
+  panel.querySelector<HTMLButtonElement>('.quickforge-background-command-trigger')?.remove()
 }
 
 function renderMenuItems(options: {
@@ -119,7 +124,7 @@ function renderMenuItems(options: {
   const { menu, panel, getRunningRuns, store } = options
   const runs = getRunningRuns()
   if (runs.length === 0) {
-    removeSubagentRunningIndicator(panel)
+    removeSubagentTriggerOnly(panel)
     return
   }
 
@@ -214,7 +219,7 @@ function openSubagentRunningMenu(options: {
   dismissComposerMenus()
   removeSubagentRunningIndicatorMenu(panel)
   if (getRunningRuns().length === 0) {
-    removeSubagentRunningIndicator(panel)
+    removeSubagentTriggerOnly(panel)
     return
   }
 
@@ -290,7 +295,7 @@ export function setupSubagentRunningIndicator(options: {
   const commands = enabled ? getBackgroundCommands() : []
   const runs = enabled ? getRunningRuns() : []
   if (runs.length === 0) {
-    removeSubagentRunningIndicator(panel)
+    removeSubagentTriggerOnly(panel)
   } else {
 
   let trigger = leftControls.querySelector<HTMLButtonElement>('.quickforge-subagent-running-trigger')
@@ -365,13 +370,32 @@ function setupBackgroundCommandIndicator({ panel, leftControls, enabled, command
     trigger?.remove()
     return
   }
-  if (!trigger) trigger = document.createElement('button')
-  trigger.type = 'button'
-  trigger.className = 'quickforge-background-command-trigger relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground'
-  trigger.removeAttribute('aria-haspopup')
-  trigger.setAttribute('aria-label', t('backgroundCommandIndicatorAria', { count: commands.length }))
-  trigger.title = t('backgroundCommandIndicatorAria', { count: commands.length })
-  trigger.innerHTML = `<span class="quickforge-background-command-icon" aria-hidden="true">${TERMINAL_ICON_SVG}</span><span class="quickforge-background-command-badge" aria-hidden="true">${commands.length}</span>`
+  if (!trigger) {
+    trigger = document.createElement('button')
+    trigger.type = 'button'
+  }
+  const className = 'quickforge-background-command-trigger relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground'
+  if (trigger.className !== className) trigger.className = className
+  if (trigger.getAttribute('aria-haspopup') !== null) trigger.removeAttribute('aria-haspopup')
+  const ariaLabel = t('backgroundCommandIndicatorAria', { count: commands.length })
+  if (trigger.getAttribute('aria-label') !== ariaLabel) trigger.setAttribute('aria-label', ariaLabel)
+  if (trigger.title !== ariaLabel) trigger.title = ariaLabel
+
+  let icon = trigger.querySelector<HTMLElement>('.quickforge-background-command-icon')
+  let badge = trigger.querySelector<HTMLElement>('.quickforge-background-command-badge')
+  if (!icon || !badge) {
+    icon = document.createElement('span')
+    icon.className = 'quickforge-background-command-icon'
+    icon.setAttribute('aria-hidden', 'true')
+    icon.innerHTML = TERMINAL_ICON_SVG
+    badge = document.createElement('span')
+    badge.className = 'quickforge-background-command-badge'
+    badge.setAttribute('aria-hidden', 'true')
+    trigger.replaceChildren(icon, badge)
+  }
+  const badgeText = String(commands.length)
+  if (badge.textContent !== badgeText) badge.textContent = badgeText
+
   trigger.onpointerdown = (event) => {
     event.preventDefault()
     event.stopPropagation()
@@ -383,6 +407,11 @@ function setupBackgroundCommandIndicator({ panel, leftControls, enabled, command
     dispatchOpenBackgroundTasks({ sessionId })
   }
   const subagentTrigger = leftControls.querySelector('.quickforge-subagent-running-trigger')
-  if (subagentTrigger?.nextSibling) leftControls.insertBefore(trigger, subagentTrigger.nextSibling)
-  else leftControls.append(trigger)
+  if (subagentTrigger) {
+    if (subagentTrigger.nextSibling !== trigger) {
+      leftControls.insertBefore(trigger, subagentTrigger.nextSibling)
+    }
+  } else if (trigger.parentElement !== leftControls || trigger.nextSibling !== null) {
+    leftControls.append(trigger)
+  }
 }

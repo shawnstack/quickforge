@@ -416,7 +416,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     openAttachmentPicker?.()
   }, [openAttachmentPicker])
 
-  const nextIntents = useChatSurfaceNextIntents({ sessionId, snapshot, readOnly, isReplyWaiting, leaseObserver, turnSummaryVisible: Boolean(turnSummaryHandoff?.visible), composerStore, composerDockRef, applyEditorText, sendMessage })
+  const nextIntents = useChatSurfaceNextIntents({ sessionId, snapshot, messageOffset: snapshot?.messageOffset, readOnly, isReplyWaiting, leaseObserver, turnSummaryVisible: Boolean(turnSummaryHandoff?.visible), composerStore, composerDockRef, applyEditorText, sendMessage })
 
   if (!agent || !snapshot) {
     return <div className="qf-chat-panel p-4 text-center text-muted-foreground">{t('noSessionSet')}</div>

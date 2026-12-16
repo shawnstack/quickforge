@@ -12,6 +12,7 @@ export { NextIntentsStrip }
 type UseChatSurfaceNextIntentsParams = {
   sessionId?: string
   snapshot: AgentSurfaceSnapshot | null
+  messageOffset?: number
   readOnly: boolean
   isReplyWaiting: boolean
   leaseObserver: boolean
@@ -26,6 +27,7 @@ type UseChatSurfaceNextIntentsParams = {
 export function useChatSurfaceNextIntents({
   sessionId,
   snapshot,
+  messageOffset,
   readOnly,
   isReplyWaiting,
   leaseObserver,
@@ -40,11 +42,12 @@ export function useChatSurfaceNextIntents({
   const liveRecord = useNextIntentsStore((state) => (sessionId ? state.bySession[sessionId] ?? null : null))
   const dismissedSignature = useNextIntentsStore((state) => (sessionId ? state.dismissedSignatureBySession[sessionId] ?? null : null))
   const dismissIntents = useNextIntentsStore((state) => state.dismissSessionIntents)
+  const effectiveMessageOffset = messageOffset ?? snapshot?.messageOffset ?? 0
 
   const activeNextIntents = useMemo(() => {
     if (!settings.enabled || !snapshot || readOnly || !sessionId) return null
     if (snapshot.isStreaming || isReplyWaiting || composerHasText || leaseObserver || turnSummaryVisible) return null
-    const persisted = readPersistedNextIntents(snapshot.messages)
+    const persisted = readPersistedNextIntents(snapshot.messages, effectiveMessageOffset)
     if (!persisted) return null
     const signature = persisted.signature
     if (!signature || dismissedSignature === signature) return null
@@ -56,6 +59,7 @@ export function useChatSurfaceNextIntents({
   }, [
     composerHasText,
     dismissedSignature,
+    effectiveMessageOffset,
     isReplyWaiting,
     leaseObserver,
     liveRecord,

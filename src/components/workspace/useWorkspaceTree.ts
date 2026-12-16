@@ -173,13 +173,13 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
   const revealPath = useCallback((rawPath: string) => {
     const normalized = normalizeWorkspaceTreePath(rawPath)
     if (!normalized || normalized === '.') return
+    setFilter('')
     const segments = normalized.split('/').filter(Boolean)
     if (segments.length <= 1) return
     const ancestors: string[] = []
     for (let i = 1; i < segments.length; i += 1) {
       ancestors.push(segments.slice(0, i).join('/'))
     }
-    setFilter('')
     setExpandedPaths((current) => {
       const next = new Set(current)
       let changed = false
@@ -327,7 +327,20 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
       if (!entry || !projectGuardRef.current.isCurrent(projectToken)) return
       const paths = [...new Set(entry.expandedPaths.map(normalizeWorkspaceTreePath))].filter((path) => path !== '.')
       if (paths.length === 0) return
-      setExpandedPaths(new Set(paths))
+      setExpandedPaths((current) => {
+        const next = new Set(current)
+        let changed = false
+        for (const path of paths) {
+          if (!next.has(path)) {
+            next.add(path)
+            changed = true
+          }
+        }
+        if (changed && current.size > 0) {
+          void writeWorkspaceExpandedCache(resolveServerCacheKey(), projectId, [...next])
+        }
+        return changed ? next : current
+      })
       for (const path of paths) void loadTreeDirectory(path)
     })()
   }, [open, projectId, loadTreeDirectory, projectGuardRef])

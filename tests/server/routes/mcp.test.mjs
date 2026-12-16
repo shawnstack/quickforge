@@ -154,4 +154,10 @@ describe('mcp route', () => {
   it('falls through to 404 for unmatched routes', async () => {
     await expect(api('GET', '/api/mcp/unknown')).rejects.toMatchObject({ statusCode: 404 })
   })
+
+  it('returns 400 instead of raw URIError when server name has malformed percent encoding', async () => {
+    await expect(api('PUT', '/api/mcp/servers/%ZZ/enabled', { enabled: true })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(api('POST', '/api/mcp/reconnect/%ZZ')).rejects.toMatchObject({ statusCode: 400 })
+    await expect(api('DELETE', '/api/mcp/servers/%ZZ')).rejects.toMatchObject({ statusCode: 400 })
+  })
 })

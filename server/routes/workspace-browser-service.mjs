@@ -4,6 +4,7 @@ import { toWorkspaceRelative, resolveWorkspacePath, createWorkspacePathValidator
 import { spawn } from 'node:child_process'
 import { resolveRipgrepExecutable } from '../utils/ripgrep.mjs'
 import { killProcessTree } from './workspace-request-control.mjs'
+import { workspaceFileIssueFromError } from './workspace-file-service.mjs'
 
 const MAX_TREE_NODES = 50000
 
@@ -141,9 +142,15 @@ async function workspaceEntryFromDirent(dir, entry, context, validateWorkspacePa
 async function readWorkspaceDirectory(context, relativePath) {
   const requestedPath = relativePath?.trim() || '.'
   const directory = resolveWorkspacePath(requestedPath, context)
-  const validateWorkspacePath = await createWorkspacePathValidator(context)
-  await validateWorkspacePath(directory, { allowSensitive: true })
-  const stat = await fs.stat(directory)
+  let validateWorkspacePath
+  let stat
+  try {
+    validateWorkspacePath = await createWorkspacePathValidator(context)
+    await validateWorkspacePath(directory, { allowSensitive: true })
+    stat = await fs.stat(directory)
+  } catch (error) {
+    throw workspaceFileIssueFromError(error)
+  }
   if (!stat.isDirectory()) {
     const error = new Error('Path is not a directory')
     error.statusCode = 400
@@ -156,7 +163,12 @@ export async function listWorkspaceChildren(context, relativePath = '.', options
   const limit = parseBoundedLimit(options.limit ?? null, DEFAULT_CHILDREN_LIMIT, MAX_CHILDREN_LIMIT)
   const offset = decodeWorkspaceCursor(options.cursor || '')
   const { directory, requestedPath, validateWorkspacePath } = await readWorkspaceDirectory(context, relativePath)
-  const dirents = await fs.readdir(directory, { withFileTypes: true })
+  let dirents
+  try {
+    dirents = await fs.readdir(directory, { withFileTypes: true })
+  } catch (error) {
+    throw workspaceFileIssueFromError(error)
+  }
   const entries = []
   for (const dirent of dirents) {
     const entry = await workspaceEntryFromDirent(directory, dirent, context, validateWorkspacePath)
@@ -432,9 +444,15 @@ async function mentionSearchEntryFromDirent(directory, dirent, context, validate
 async function readMentionWorkspaceDirectory(context, relativePath) {
   const requestedPath = relativePath?.trim() || '.'
   const directory = resolveWorkspacePath(requestedPath, context)
-  const validateWorkspacePath = await createWorkspacePathValidator(context)
-  await validateWorkspacePath(directory)
-  const stat = await fs.stat(directory)
+  let validateWorkspacePath
+  let stat
+  try {
+    validateWorkspacePath = await createWorkspacePathValidator(context)
+    await validateWorkspacePath(directory)
+    stat = await fs.stat(directory)
+  } catch (error) {
+    throw workspaceFileIssueFromError(error)
+  }
   if (!stat.isDirectory()) {
     const error = new Error('Path is not a directory')
     error.statusCode = 400
@@ -445,7 +463,12 @@ async function readMentionWorkspaceDirectory(context, relativePath) {
 
 export async function listWorkspaceMentionChildren(context, relativePath = '.') {
   const { directory, requestedPath, validateWorkspacePath } = await readMentionWorkspaceDirectory(context, relativePath)
-  const dirents = await fs.readdir(directory, { withFileTypes: true })
+  let dirents
+  try {
+    dirents = await fs.readdir(directory, { withFileTypes: true })
+  } catch (error) {
+    throw workspaceFileIssueFromError(error)
+  }
   const entries = []
   for (const dirent of dirents) {
     const entry = await mentionSearchEntryFromDirent(directory, dirent, context, validateWorkspacePath)

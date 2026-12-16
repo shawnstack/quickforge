@@ -114,7 +114,17 @@ export async function serveStatic(req, res, url) {
   }
 
   const distDir = path.join(projectRoot, 'dist')
-  const requested = decodeURIComponent(requestPathname(url))
+  let requested
+  try {
+    requested = decodeURIComponent(requestPathname(url))
+  } catch (error) {
+    if (error instanceof URIError) {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+      res.end('Bad Request')
+      return
+    }
+    throw error
+  }
   const normalized = path.normalize(requested).replace(/^([.][.][/])+/, '').replace(/^[/\\]+/, '')
   let filePath = path.resolve(distDir, normalized)
 

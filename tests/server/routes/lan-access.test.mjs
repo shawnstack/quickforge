@@ -83,4 +83,37 @@ describe('LAN access routes', () => {
     )
     expect(JSON.parse(revokeRes.body)).toMatchObject({ ok: true, activeTokenCount: 0, activeDevices: [] })
   })
+
+  it('keeps active devices and token valid when only updating sessionTtlHours', async () => {
+    const store = await import('../../../server/lan-access-store.mjs')
+    const { handleLanAccessApi } = await import('../../../server/routes/lan-access.mjs')
+    await store.updateLanAccessSettings({ enabled: true, password: 'password123', sessionTtlHours: 12 })
+
+    const unlockRes = response()
+    await handleLanAccessApi(
+      request('POST', { password: 'password123' }, { 'user-agent': 'TTL Test Browser' }),
+      unlockRes,
+      new URL('http://localhost/api/lan-access/unlock'),
+      { isLocalRequest: false, port: 5176 },
+    )
+    const tokenMatch = String(unlockRes.headers['set-cookie'] || '').match(/qf_lan_access=([^;]+)/)
+    const token = decodeURIComponent(tokenMatch?.[1] || '')
+    expect(await store.verifyLanAccessToken(token)).toBe(true)
+
+    const settingsRes = response()
+    await handleLanAccessApi(
+      request('PUT', { enabled: true, sessionTtlHours: 48 }),
+      settingsRes,
+      new URL('http://localhost/api/lan-access/settings'),
+      { isLocalRequest: true, port: 5176 },
+    )
+
+    expect(settingsRes.status).toBe(200)
+    expect(JSON.parse(settingsRes.body)).toMatchObject({
+      enabled: true,
+      sessionTtlHours: 48,
+      activeTokenCount: 1,
+    })
+    expect(await store.verifyLanAccessToken(token)).toBe(true)
+  })
 })

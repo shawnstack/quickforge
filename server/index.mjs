@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { sendError, requestErrorLogLevel } from './utils/response.mjs'
+import { sendError, requestErrorLogLevel, parseRequestUrl } from './utils/response.mjs'
 import { openBrowser } from './utils/platform.mjs'
 import { ensureStorage, dataDir, logsDir } from './storage.mjs'
 import { setDefaultWorkspaceRoot, initializeActiveProject } from './project-config.mjs'
@@ -356,7 +356,7 @@ const server = createServer(async (req, res) => {
   if (httpAccess.applyCorsAndPreflight(req, res)) return
 
   try {
-    const url = new URL(req.url || '/', `http://${req.headers.host || `${host}:${port}`}`)
+    const url = parseRequestUrl(req.url, req.headers.host || `${host}:${port}`)
     const { isRemoteRequest, remoteAuthorized, blocked } = await httpAccess.authorizeRequest(req, res, url, remoteAddress)
     if (blocked) return
 

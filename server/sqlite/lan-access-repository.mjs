@@ -127,7 +127,7 @@ export function createLanAccessRepository(storageHandle, { now = () => new Date(
     return storage.transaction((database) => {
       const current = actualRevision(database)
       assertCas(database, expectedRevision)
-      const existing = current.exists ? mapConfigRow(current.row) : null
+      const existing = current.exists ? attachTokens(mapConfigRow(current.row), tokenRowsFor(database)) : null
       const nextEnabled = enabledProvided ? Boolean(changes.enabled) : (existing ? existing.enabled : false)
       if (nextEnabled && !passwordProvided && !(existing && existing.passwordHash)) {
         const error = new Error('LAN access password is required before enabling full LAN access.')

@@ -102,4 +102,22 @@ describe('workspace resolve-path route', () => {
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body)).toMatchObject({ relativePath: 'src/App.tsx', exists: true })
   })
+
+  it('maps missing files to clean 404 without leaking host absolute paths', async () => {
+    try {
+      await workspaceRoute.handleWorkspaceApi(
+        postReq({ projectId: 'project-1', path: 'src/missing.tsx' }),
+        mockRes(),
+        new URL('http://localhost/api/workspace/resolve-path'),
+      )
+      throw new Error('Expected resolve-path to fail')
+    } catch (error) {
+      expect(error).toMatchObject({
+        statusCode: 404,
+        errorCode: 'WORKSPACE_FILE_NOT_FOUND',
+        message: 'File not found',
+      })
+      expect(error.message).not.toContain(workspaceRoot)
+    }
+  })
 })

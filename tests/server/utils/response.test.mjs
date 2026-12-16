@@ -1,5 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
-import { sendJson, sendError, readJsonBody, decodeSegment } from '../../../server/utils/response.mjs'
+import * as responseUtils from '../../../server/utils/response.mjs'
+const { sendJson, sendError, readJsonBody, decodeSegment } = responseUtils
 
 function mockRes() {
   const res = {
@@ -171,6 +173,37 @@ describe('response', () => {
 
     it('passes through non-encoded text unchanged', () => {
       expect(decodeSegment('simple-path')).toBe('simple-path')
+    })
+
+    it('throws 400 on malformed percent encoding instead of raw URIError', () => {
+      for (const bad of ['%ZZ', '%E0%A4%A']) {
+        let caught
+        try {
+          decodeSegment(bad)
+        } catch (error) {
+          caught = error
+        }
+        expect(caught).toBeInstanceOf(Error)
+        expect(caught.statusCode).toBe(400)
+      }
+    })
+  })
+
+  describe('parseRequestUrl', () => {
+    it('maps malformed request URLs or host headers to 400 and is wired into server/index.mjs', async () => {
+      expect(responseUtils.parseRequestUrl).toBeTypeOf('function')
+      expect(responseUtils.parseRequestUrl('/api/health?ok=1', 'localhost:5176').pathname).toBe('/api/health')
+
+      let caught
+      try {
+        responseUtils.parseRequestUrl('http://[::1', 'localhost:5176')
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toMatchObject({ statusCode: 400 })
+
+      const indexSource = await readFile(new URL('../../../server/index.mjs', import.meta.url), 'utf8')
+      expect(indexSource).toContain('parseRequestUrl(')
     })
   })
 })

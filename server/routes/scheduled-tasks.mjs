@@ -173,9 +173,18 @@ export async function handleScheduledTasksApi(req, res, url, context = {}) {
       if (!task) throw requestError('Task not found', 404)
       if (executionModeFor(task) === 'serial' && hasActiveTaskRuns(task)) throw requestError('Task is already running', 409)
       await new Promise((resolve, reject) => {
-        executeTask(task, 'manual', resolve).catch((error) => {
+        let settled = false
+        const settleResolve = () => {
+          if (settled) return
+          settled = true
+          resolve()
+        }
+        executeTask(task, 'manual', settleResolve).then(settleResolve, (error) => {
           logger.error(`Manual scheduled task ${task.id} failed:`, error)
-          reject(error)
+          if (!settled) {
+            settled = true
+            reject(error)
+          }
         })
       })
       const updatedTask = (await getTask(taskId)) ?? task

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { requestErrorLogLevel, sendError } from '../../../server/utils/response.mjs'
 import { attachmentMocks, commandLogMocks, getRequest, request, response } from '../helpers/routes-agent-test-helpers.mjs'
 
 describe('agent text attachment routes', () => {
@@ -61,6 +62,42 @@ describe('agent text attachment routes', () => {
 
     expect(attachmentMocks.openPathInFileManager).not.toHaveBeenCalled()
   })
+
+  it('maps missing text attachments to 404 without leaking absolute paths', async () => {
+    const attachmentPath = 'C:\\Users\\xiaohao\\.quickforge\\cache\\global\\tmp\\conversations\\session-1\\deleted.txt'
+    attachmentMocks.isSessionTextAttachmentPath.mockReturnValue(true)
+    const missingError = Object.assign(new Error(`Path does not exist: ${attachmentPath}`), { statusCode: 400 })
+    attachmentMocks.openPathInFileManager.mockRejectedValue(missingError)
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+
+    let caught
+    try {
+      await handleAgentApi(
+        request({ path: attachmentPath }),
+        response(),
+        new URL('http://localhost/api/agents/session-1/open-text-attachment'),
+      )
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toMatchObject({
+      statusCode: 404,
+      errorCode: 'TEXT_ATTACHMENT_NOT_FOUND',
+      message: 'Text attachment file not found',
+    })
+    expect(caught.message).not.toContain('C:\\Users\\xiaohao')
+    expect(requestErrorLogLevel(caught)).toBe('warn')
+
+    const res = response()
+    sendError(res, caught)
+    expect(res.status).toBe(404)
+    expect(JSON.parse(res.body)).toEqual({
+      error: 'Text attachment file not found',
+      code: 'TEXT_ATTACHMENT_NOT_FOUND',
+    })
+    expect(res.body).not.toContain('xiaohao')
+  })
 })
 
 describe('agent command log route', () => {
@@ -106,5 +143,41 @@ describe('agent command log route', () => {
     )).rejects.toMatchObject({ statusCode: 400, message: 'Invalid command log path' })
 
     expect(commandLogMocks.readCommandLog).not.toHaveBeenCalled()
+  })
+
+  it('maps missing command log ENOENT errors to 404 without leaking absolute paths', async () => {
+    const logPath = 'C:\\Users\\xiaohao\\.quickforge\\logs\\commands\\2026-11-27T11-57-09-077Z_call_0a3b7dba8c8c4992b7fddc6b.log'
+    commandLogMocks.isCommandLogPath.mockReturnValue(true)
+    const enoent = Object.assign(new Error(`ENOENT: no such file or directory, stat '${logPath}'`), { code: 'ENOENT' })
+    commandLogMocks.readCommandLog.mockRejectedValue(enoent)
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+
+    let caught
+    try {
+      await handleAgentApi(
+        getRequest(),
+        response(),
+        new URL(`http://localhost/api/agents/session-1/command-log?path=${encodeURIComponent(logPath)}`),
+      )
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toMatchObject({
+      statusCode: 404,
+      errorCode: 'COMMAND_LOG_NOT_FOUND',
+      message: 'Command log file not found',
+    })
+    expect(caught.message).not.toContain('C:\\Users\\xiaohao')
+    expect(requestErrorLogLevel(caught)).toBe('warn')
+
+    const res = response()
+    sendError(res, caught)
+    expect(res.status).toBe(404)
+    expect(JSON.parse(res.body)).toEqual({
+      error: 'Command log file not found',
+      code: 'COMMAND_LOG_NOT_FOUND',
+    })
+    expect(res.body).not.toContain('xiaohao')
   })
 })

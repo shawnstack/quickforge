@@ -8,6 +8,38 @@ import { projectSessionSnapshot } from '../../message-log.mjs'
 import { rollbackSessionMessages, isSessionFileRollbackBusy } from '../../agent-manager.mjs'
 import { assertSessionWriteAccess } from './lease.mjs'
 
+/** Map missing or unreadable asset errors to clean HTTP status codes without leaking absolute paths. */
+function mapAssetFileError(error, { notFoundMessage, notFoundCode, permissionDeniedCode, invalidPathCode }) {
+  const message = String(error?.message || '')
+  const isMissingPathMessage = /^Path does not exist(?::|$)/i.test(message)
+  if (typeof error?.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500 && !isMissingPathMessage) {
+    return error
+  }
+  const code = error?.code
+  if (code === 'ENOENT' || code === 'ENOTDIR' || isMissingPathMessage) {
+    const mapped = new Error(notFoundMessage)
+    mapped.statusCode = 404
+    mapped.errorCode = notFoundCode
+    if (code) mapped.code = code
+    return mapped
+  }
+  if (code === 'EACCES' || code === 'EPERM') {
+    const mapped = new Error('Permission denied')
+    mapped.statusCode = 403
+    mapped.errorCode = permissionDeniedCode
+    mapped.code = code
+    return mapped
+  }
+  if (code === 'EISDIR') {
+    const mapped = new Error('Path is not a file')
+    mapped.statusCode = 400
+    if (invalidPathCode) mapped.errorCode = invalidPathCode
+    mapped.code = code
+    return mapped
+  }
+  return error
+}
+
 /** Handle session attachment, command-log, and rollback routes. */
 export async function handleSessionAssetsAndRollbackRoute(req, res, url, sessionId, subPath) {
   if (req.method === 'POST' && subPath === 'text-attachment') {
@@ -25,7 +57,15 @@ export async function handleSessionAssetsAndRollbackRoute(req, res, url, session
       error.statusCode = 400
       throw error
     }
-    await openPathInFileManager(filePath)
+    try {
+      await openPathInFileManager(filePath)
+    } catch (error) {
+      throw mapAssetFileError(error, {
+        notFoundMessage: 'Text attachment file not found',
+        notFoundCode: 'TEXT_ATTACHMENT_NOT_FOUND',
+        permissionDeniedCode: 'TEXT_ATTACHMENT_PERMISSION_DENIED',
+      })
+    }
     sendJson(res, 200, { ok: true, opened: 'file' })
     return true
   }
@@ -37,10 +77,19 @@ export async function handleSessionAssetsAndRollbackRoute(req, res, url, session
       error.statusCode = 400
       throw error
     }
-    sendJson(res, 200, await readCommandLog(filePath, {
-      limit: url.searchParams.get('limit'),
-      offset: url.searchParams.get('offset'),
-    }))
+    try {
+      sendJson(res, 200, await readCommandLog(filePath, {
+        limit: url.searchParams.get('limit'),
+        offset: url.searchParams.get('offset'),
+      }))
+    } catch (error) {
+      throw mapAssetFileError(error, {
+        notFoundMessage: 'Command log file not found',
+        notFoundCode: 'COMMAND_LOG_NOT_FOUND',
+        permissionDeniedCode: 'COMMAND_LOG_PERMISSION_DENIED',
+        invalidPathCode: 'COMMAND_LOG_INVALID_PATH',
+      })
+    }
     return true
   }
 

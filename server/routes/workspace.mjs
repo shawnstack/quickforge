@@ -23,6 +23,7 @@ import {
   inspectWorkspacePreviewFile,
   buildPreviewEtag,
   ifNoneMatchSatisfied,
+  workspaceFileIssueFromError,
   workspacePreviewIssueFromError,
   openWorkspaceExternalPath,
 } from './workspace-file-service.mjs'
@@ -157,14 +158,19 @@ async function handleWorkspacePreview(req, res, url) {
       return
     }
 
+    let buffer
+    try {
+      buffer = await fs.readFile(preview.file)
+    } catch (error) {
+      throw workspaceFileIssueFromError(error)
+    }
     res.writeHead(200, {
       'content-type': preview.contentType,
-      'content-length': String(preview.stat.size),
+      'content-length': String(buffer.length),
       'cache-control': 'private, no-cache',
       etag,
       'x-content-type-options': 'nosniff',
     })
-    const buffer = await fs.readFile(preview.file)
     res.end(buffer)
   } catch (error) {
     const issue = workspacePreviewIssueFromError(error, relativePath)
@@ -191,8 +197,13 @@ async function handleWorkspaceResolvePath(req, res) {
 
   const context = await projectContextFromId(projectId)
   const file = resolveWorkspacePath(inputPath, context)
-  await assertSafeWorkspacePath(file, context)
-  const stat = await fs.stat(file)
+  let stat
+  try {
+    await assertSafeWorkspacePath(file, context)
+    stat = await fs.stat(file)
+  } catch (error) {
+    throw workspaceFileIssueFromError(error)
+  }
   if (!stat.isFile()) {
     const error = new Error('Path is not a file')
     error.statusCode = 400

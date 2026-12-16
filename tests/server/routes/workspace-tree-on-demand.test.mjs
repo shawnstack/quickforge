@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { promises as fs } from 'node:fs'
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -420,5 +421,50 @@ describe('workspace on-demand route wiring', () => {
       mockRes(),
       new URL('http://localhost/api/workspace/search?projectId=unknown&query=x'),
     )).rejects.toMatchObject({ statusCode: 400, message: 'query must contain at least 2 characters' })
+  })
+
+  it('maps missing or unreadable directories in children and mention-children to 404/403 without host path leaks', async () => {
+    const context = await createWorkspace()
+
+    try {
+      await listWorkspaceChildren(context, 'missing-dir')
+      throw new Error('Expected listWorkspaceChildren to fail')
+    } catch (error) {
+      expect(error).toMatchObject({ statusCode: 404, errorCode: 'WORKSPACE_FILE_NOT_FOUND', message: 'File not found' })
+      expect(error.message).not.toContain(context.workspaceRoot)
+    }
+
+    try {
+      await listWorkspaceMentionChildren(context, 'missing-dir')
+      throw new Error('Expected listWorkspaceMentionChildren to fail')
+    } catch (error) {
+      expect(error).toMatchObject({ statusCode: 404, errorCode: 'WORKSPACE_FILE_NOT_FOUND', message: 'File not found' })
+      expect(error.message).not.toContain(context.workspaceRoot)
+    }
+
+    const lockedDir = path.join(context.workspaceRoot, 'locked')
+    await mkdir(lockedDir)
+    const realReaddir = fs.readdir
+    const spy = vi.spyOn(fs, 'readdir').mockImplementation(async (target, ...rest) => {
+      if (String(target) === lockedDir) {
+        throw Object.assign(new Error(`EACCES: permission denied, scandir '${lockedDir}'`), { code: 'EACCES' })
+      }
+      return realReaddir.call(fs, target, ...rest)
+    })
+
+    try {
+      await expect(listWorkspaceChildren(context, 'locked')).rejects.toMatchObject({
+        statusCode: 403,
+        errorCode: 'WORKSPACE_FILE_PERMISSION_DENIED',
+        message: 'Permission denied',
+      })
+      await expect(listWorkspaceMentionChildren(context, 'locked')).rejects.toMatchObject({
+        statusCode: 403,
+        errorCode: 'WORKSPACE_FILE_PERMISSION_DENIED',
+        message: 'Permission denied',
+      })
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

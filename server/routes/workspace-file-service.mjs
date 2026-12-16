@@ -60,7 +60,7 @@ const WORKSPACE_FILE_FAILURES = [
   { codes: ['EACCES', 'EPERM'], statusCode: 403, errorCode: 'WORKSPACE_FILE_PERMISSION_DENIED', message: 'Permission denied' },
 ]
 
-function workspaceFileIssueFromError(error) {
+export function workspaceFileIssueFromError(error) {
   const failure = WORKSPACE_FILE_FAILURES.find((entry) => entry.codes.includes(error?.code))
   if (!failure) return error
   const mapped = new Error(failure.message)
@@ -99,7 +99,12 @@ export async function statWorkspaceTextFile(context, relativePath) {
 
 export async function readWorkspaceTextFile(context, relativePath) {
   const info = await statWorkspaceTextFile(context, relativePath)
-  const buffer = await fs.readFile(info.file)
+  let buffer
+  try {
+    buffer = await fs.readFile(info.file)
+  } catch (error) {
+    throw workspaceFileIssueFromError(error)
+  }
   return { content: buffer.toString('utf8'), size: info.size, mtimeMs: info.mtimeMs, path: info.path }
 }
 
@@ -196,15 +201,23 @@ export async function openWorkspaceExternalPath(context, inputPath, target, open
   }
 
   const fullPath = resolveWorkspacePath(relativePath, context)
-  await assertSafeWorkspacePath(fullPath, context, {
-    allowSensitive: true,
-    ignoreMissing: true,
-  })
+  try {
+    await assertSafeWorkspacePath(fullPath, context, {
+      allowSensitive: true,
+      ignoreMissing: true,
+    })
+  } catch (error) {
+    throw workspaceFileIssueFromError(error)
+  }
   const stat = await fs.stat(fullPath).catch(() => null)
 
   if (target === 'explorer') {
     const directory = stat?.isDirectory() ? fullPath : path.dirname(fullPath)
-    await assertSafeWorkspacePath(directory, context, { allowSensitive: true })
+    try {
+      await assertSafeWorkspacePath(directory, context, { allowSensitive: true })
+    } catch (error) {
+      throw workspaceFileIssueFromError(error)
+    }
     await (openers.explorer ?? openPathInFileManager)(directory)
     return { ok: true, opened: 'directory', target }
   }

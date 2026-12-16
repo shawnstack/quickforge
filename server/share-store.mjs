@@ -117,7 +117,13 @@ export function parseCookies(cookieHeader) {
     const name = part.slice(0, index).trim()
     const value = part.slice(index + 1).trim()
     if (!name) continue
-    cookies.set(name, decodeURIComponent(value))
+    let decoded = value
+    try {
+      decoded = decodeURIComponent(value)
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error
+    }
+    cookies.set(name, decoded)
   }
   return cookies
 }

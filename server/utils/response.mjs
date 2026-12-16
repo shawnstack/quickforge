@@ -61,5 +61,29 @@ export async function readJsonBody(req, maxBodyBytes = DEFAULT_MAX_BODY_BYTES) {
 }
 
 export function decodeSegment(value) {
-  return decodeURIComponent(value || '')
+  try {
+    return decodeURIComponent(value || '')
+  } catch (error) {
+    if (error instanceof URIError) {
+      const badRequest = new Error('Invalid URI encoding')
+      badRequest.statusCode = 400
+      badRequest.errorCode = 'INVALID_URI_ENCODING'
+      throw badRequest
+    }
+    throw error
+  }
+}
+
+export function parseRequestUrl(rawUrl, requestHost) {
+  try {
+    return new URL(rawUrl || '/', `http://${requestHost}`)
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof URIError) {
+      const badRequest = new Error('Invalid request URL')
+      badRequest.statusCode = 400
+      badRequest.errorCode = 'INVALID_REQUEST_URL'
+      throw badRequest
+    }
+    throw error
+  }
 }

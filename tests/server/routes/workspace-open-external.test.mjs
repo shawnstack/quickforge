@@ -81,4 +81,20 @@ describe('workspace external open', () => {
     await expect(openWorkspaceExternalPath(context, 'src/example.ts', 'terminal'))
       .rejects.toMatchObject({ statusCode: 400 })
   })
+
+  it('maps missing parent directory for explorer target to clean 404 without host path leak', async () => {
+    const context = await createWorkspace()
+
+    try {
+      await openWorkspaceExternalPath(context, 'missing-dir/deleted.ts', 'explorer', { explorer: vi.fn() })
+      throw new Error('Expected openWorkspaceExternalPath to fail')
+    } catch (error) {
+      expect(error).toMatchObject({
+        statusCode: 404,
+        errorCode: 'WORKSPACE_FILE_NOT_FOUND',
+        message: 'File not found',
+      })
+      expect(error.message).not.toContain(context.workspaceRoot)
+    }
+  })
 })

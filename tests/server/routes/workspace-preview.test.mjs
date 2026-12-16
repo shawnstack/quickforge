@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { promises as fs } from 'node:fs'
 import { mkdtemp, mkdir, rm, stat, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -276,5 +277,79 @@ describe('workspace preview HTTP caching', () => {
     const unsupported = await requestPreview('slides.pptx')
     expect(unsupported.status).toBe(415)
     expect(unsupported.headers['cache-control']).toBe('no-store')
+  })
+
+  it('reads file before writing headers so readFile ENOENT returns clean 404 without double writeHead', async () => {
+    const context = await createWorkspace()
+    setDefaultWorkspaceRoot(context.workspaceRoot)
+    const filePath = path.join(context.workspaceRoot, 'vanish.html')
+    await writeFile(filePath, '<h1>soon gone</h1>')
+
+    const realReadFile = fs.readFile
+    const spy = vi.spyOn(fs, 'readFile').mockImplementation(async (target, ...rest) => {
+      if (String(target) === filePath) {
+        throw Object.assign(new Error(`ENOENT: no such file or directory, open '${filePath}'`), { code: 'ENOENT' })
+      }
+      return realReadFile.call(fs, target, ...rest)
+    })
+
+    let writeHeadCount = 0
+    const strictRes = {
+      headersSent: false,
+      status: undefined,
+      headers: {},
+      body: '',
+      writeHead(status, headers) {
+        if (this.headersSent) {
+          throw Object.assign(new Error('Cannot set headers after they are sent to the client'), { code: 'ERR_HTTP_HEADERS_SENT' })
+        }
+        writeHeadCount += 1
+        this.status = status
+        this.headers = headers
+        this.headersSent = true
+      },
+      end(body = '') {
+        this.body = body
+      },
+    }
+
+    try {
+      await handleWorkspaceApi(
+        { method: 'GET', headers: {} },
+        strictRes,
+        new URL('http://localhost/api/workspace/preview/unknown/vanish.html'),
+      )
+
+      expect(writeHeadCount).toBe(1)
+      expect(strictRes.status).toBe(404)
+      const payload = JSON.parse(strictRes.body)
+      expect(payload).toMatchObject({ code: 'PREVIEW_FILE_NOT_FOUND', path: 'vanish.html' })
+      expect(payload.error).not.toContain(context.workspaceRoot)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('uses actual readFile buffer length for Content-Length when file grows concurrently', async () => {
+    const context = await createWorkspace()
+    setDefaultWorkspaceRoot(context.workspaceRoot)
+    const filePath = path.join(context.workspaceRoot, 'grow.html')
+    await writeFile(filePath, 'v1')
+
+    const updatedContent = Buffer.from('<h1>grown concurrently</h1>')
+    const realReadFile = fs.readFile
+    const spy = vi.spyOn(fs, 'readFile').mockImplementation(async (target, ...rest) => {
+      if (String(target) === filePath) return updatedContent
+      return realReadFile.call(fs, target, ...rest)
+    })
+
+    try {
+      const res = await requestPreview('grow.html')
+      expect(res.status).toBe(200)
+      expect(res.headers['content-length']).toBe(String(updatedContent.length))
+      expect(Buffer.from(res.body).equals(updatedContent)).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

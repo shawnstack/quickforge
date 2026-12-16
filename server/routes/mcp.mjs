@@ -1,4 +1,4 @@
-import { sendJson, readJsonBody } from '../utils/response.mjs'
+import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { refreshAllSessionTools } from '../agent-manager.mjs'
 import { deleteMcpServer, setMcpServerEnabled, upsertMcpServer } from '../mcp/config.mjs'
 import { getMcpStatus, reconnectMcpServer, refreshMcpConnections } from '../mcp/registry.mjs'
@@ -27,19 +27,19 @@ export async function handleMcpApi(req, res, url) {
 
   if (req.method === 'PUT' && parts[0] === 'api' && parts[1] === 'mcp' && parts[2] === 'servers' && parts[3] && parts[4] === 'enabled') {
     const body = await readJsonBody(req)
-    await setMcpServerEnabled(decodeURIComponent(parts[3]), body?.enabled === true)
+    await setMcpServerEnabled(decodeSegment(parts[3]), body?.enabled === true)
     sendJson(res, 200, await refreshMcpAndAgentTools())
     return
   }
 
   if (req.method === 'POST' && parts[0] === 'api' && parts[1] === 'mcp' && parts[2] === 'reconnect' && parts[3]) {
-    await reconnectMcpServer(decodeURIComponent(parts[3]))
+    await reconnectMcpServer(decodeSegment(parts[3]))
     sendJson(res, 200, await refreshMcpAndAgentTools())
     return
   }
 
   if (req.method === 'DELETE' && parts[0] === 'api' && parts[1] === 'mcp' && parts[2] === 'servers' && parts[3]) {
-    await deleteMcpServer(decodeURIComponent(parts[3]))
+    await deleteMcpServer(decodeSegment(parts[3]))
     sendJson(res, 200, await refreshMcpAndAgentTools())
     return
   }

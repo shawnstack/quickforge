@@ -25,10 +25,27 @@ export function isCommandLogPath(candidate) {
 const DEFAULT_LIMIT = 2000
 const MAX_LIMIT = 20000
 
+const COMMAND_LOG_FAILURES = [
+  { codes: ['ENOENT', 'ENOTDIR'], statusCode: 404, errorCode: 'COMMAND_LOG_NOT_FOUND', message: 'Command log file not found' },
+  { codes: ['EACCES', 'EPERM'], statusCode: 403, errorCode: 'COMMAND_LOG_PERMISSION_DENIED', message: 'Permission denied' },
+  { codes: ['EISDIR'], statusCode: 400, errorCode: 'COMMAND_LOG_INVALID_PATH', message: 'Command log path is not a file' },
+]
+
 function clampLimit(value) {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_LIMIT
   return Math.min(MAX_LIMIT, Math.max(1, Math.trunc(parsed)))
+}
+
+/** Map raw filesystem errors into sanitized HTTP-friendly command log errors. */
+function mapCommandLogReadError(error) {
+  const failure = COMMAND_LOG_FAILURES.find((entry) => entry.codes.includes(error?.code))
+  if (!failure) return error
+  const mapped = new Error(failure.message)
+  mapped.statusCode = failure.statusCode
+  mapped.errorCode = failure.errorCode
+  mapped.code = error.code
+  return mapped
 }
 
 /**
@@ -49,10 +66,20 @@ export async function readCommandLog(candidate, options = {}) {
   const limit = clampLimit(options.limit)
   const offset = Math.max(1, Math.trunc(Number(options.offset)) || 1)
 
-  const [stat, text] = await Promise.all([
-    fs.stat(resolved),
-    fs.readFile(resolved, 'utf8'),
-  ])
+  let stat
+  let text
+  try {
+    stat = await fs.stat(resolved)
+    if (!stat.isFile()) {
+      const error = new Error('Command log path is not a file')
+      error.statusCode = 400
+      error.errorCode = 'COMMAND_LOG_INVALID_PATH'
+      throw error
+    }
+    text = await fs.readFile(resolved, 'utf8')
+  } catch (error) {
+    throw mapCommandLogReadError(error)
+  }
 
   const lines = text.split(/\r?\n/)
   const selected = lines.slice(offset - 1, offset - 1 + limit)

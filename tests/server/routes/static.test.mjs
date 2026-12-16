@@ -83,4 +83,11 @@ describe('static route', () => {
     expect(response.status).toBe(404)
     expect(response.body).toBe('Static asset not found')
   })
+
+  it('returns 400 on malformed percent encoding instead of throwing URIError', async () => {
+    const response = await serve('/assets/%E0%A4%A')
+    expect(response.status).toBe(400)
+    expect(response.body).toBe('Bad Request')
+    expect(response.headers['cache-control']).toBe('no-store')
+  })
 })

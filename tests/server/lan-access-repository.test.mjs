@@ -105,6 +105,28 @@ describe('lan-access repository and baseline schema', () => {
     expect(repository.verifyToken(issued.token)).toBe(false)
   })
 
+  it('preserves existing device tokens when only sessionTtlHours changes', () => {
+    repository.updateSettings(
+      { enabled: true, passwordHash: 'hash-one', passwordSalt: 'salt-one', passwordVersion: 1, sessionTtlHours: 12 },
+      { expectedRevision: 0 },
+    )
+    const issued = repository.issueToken({ remoteAddress: '::ffff:192.168.1.20', userAgent: 'Browser One' })
+    expect(repository.getConfig().tokens).toHaveLength(1)
+    expect(repository.verifyToken(issued.token)).toBe(true)
+
+    const updated = repository.updateSettings(
+      { enabled: true, sessionTtlHours: 24 },
+      { expectedRevision: issued.revision },
+    )
+
+    expect(updated.config.sessionTtlHours).toBe(24)
+    expect(updated.config.authVersion).toBe(2)
+    expect(updated.config.tokens).toHaveLength(1)
+    expect(updated.config.tokens[0].id).toBe(issued.config.tokens[0].id)
+    expect(repository.getConfig().tokens).toHaveLength(1)
+    expect(repository.verifyToken(issued.token)).toBe(true)
+  })
+
   it('enforces the ≤100 token cap keeping the newest entries and prunes expired tokens', () => {
     repository.updateSettings(
       { enabled: true, passwordHash: 'hash', passwordSalt: 'salt', passwordVersion: 1, sessionTtlHours: 12 },

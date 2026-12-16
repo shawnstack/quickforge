@@ -2,6 +2,44 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.6.1] - 2026-12-16
+
+### Added
+
+- **Direct sidebar update confirmation and unified About page update state.** Added one-click update confirmation directly in the sidebar footer, backed by shared update-runner orchestration and synchronized status presentation across the sidebar and About settings tab.
+
+- **Next-intent suggestions beneath chat turns.** Added contextual next-step intent recommendations combining a deterministic rule layer, inline trailing-tag piggybacking, and an optional independent model bypass.
+
+- **Enhanced workspace sidebar code reading and navigation.** Improved sidebar code viewing ergonomics, added stale-response race guards for async file loads, and supported direct line-number jumps.
+
+- **Bot inbox/backup enhancements, `ask_user` boundary hardening, and inline card upgrades.** Strengthened Bot inbox handling and backup coverage, tightened `ask_user` interaction boundaries, upgraded inline card capabilities, and refined main interface and link interactions.
+
+### Changed
+
+- **Polished visual design across workbench, chat, and settings.** Refined the light-mode neutral palette, single-line composer focus styling, floating sidebar selection states, quiet breadcrumb header, click-to-open context usage popover, in-chat agent summary/running indicators, console/terminal display, and dark-mode alignment across settings, modals, workbench, Bots, and workspace views, while cleaning up obsolete design drafts and prototypes.
+
+- **Trimmed system prompts, subagent rules, and built-in tool descriptions.** Reduced core prompt overhead and fixed semantic inconsistencies across instruction layers and tool definitions.
+
+- **Deduplicated Git status queries across frontend and server.** Reused `full` Git status caches and in-flight requests for `light` status lookups on the frontend and added server-side single-flight coalescing per repository and mode.
+
+### Fixed
+
+- **Hardened server security boundaries.** Strengthened Host/CSRF/CSWSH checks, symlink/command-injection/grep guards, `/api/models` SSRF protection, and terminal WebSocket race handling.
+
+- **Fixed SSE, background command, MCP/Plugins, and route edge cases.** Resolved early SSE disconnect 409 lockups and dropped frames, background command mis-termination and leaks, MCP/Plugins lifecycle leaks, manual scheduled-task run hangs, LAN TTL token clearing, preview double-header writes, and 404/`URIError` status mapping.
+
+- **Fixed frontend, Git, and inline-card race conditions and regressions.** Resolved terminal reconnect and cross-project mix-ups, document preview switching, pooled card and session pagination races, Git branch switch/create single-flight failures, rename stats and unborn HEAD handling, fake inline-card submission freezes, draft-session 404 requests, history resync hot paths, external link safety, immediate context-ring setting updates, Goal internal message filtering in turn navigation, and mascot row-occupancy test assertions.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.6.1` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.6.1.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.6.1.tgz
+  ```
+
 ## [2.6.0] - 2026-12-15
 
 ### Added

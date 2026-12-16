@@ -40,6 +40,7 @@ export function createInitialAgentState(
     pendingAsk: init.pendingAsk ?? null,
     persistDegraded: init.persistDegraded === true ? true : undefined,
     goal: normalizeGoalState(init.goal),
+    worktree: init.worktree ?? null,
   }
 
   return new Proxy(rawState, {

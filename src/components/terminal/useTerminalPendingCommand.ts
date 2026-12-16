@@ -9,6 +9,7 @@ type UseTerminalPendingCommandOptions = {
   pendingCommand?: PendingTerminalCommand | null
   onPendingCommandHandled?: (id: number) => void
   projectId?: string
+  worktreePath?: string
   capabilities: TerminalCapabilities | null
   sessions: TerminalSession[]
   activeSession?: TerminalSession
@@ -43,6 +44,7 @@ export function useTerminalPendingCommand({
   pendingCommand,
   onPendingCommandHandled,
   projectId,
+  worktreePath,
   capabilities,
   sessions,
   activeSession,
@@ -107,6 +109,7 @@ export function useTerminalPendingCommand({
     const profile = profileFromCapabilities(capabilities)
     createTerminalSession({
       projectId: requestProjectId,
+      worktreePath,
       name: nextTerminalName(sessions, profile),
       cols: 120,
       rows: 30,
@@ -128,7 +131,7 @@ export function useTerminalPendingCommand({
     }).finally(() => {
       pendingCommandCreationIdsRef.current.delete(pendingCommand.id)
     })
-  }, [activeSession, capabilities, creating, loading, mountedRef, onPendingCommandHandled, pendingCommand, projectId, sessions, setActiveSessionId, setError, setSessions])
+  }, [activeSession, capabilities, creating, loading, mountedRef, onPendingCommandHandled, pendingCommand, projectId, sessions, setActiveSessionId, setError, setSessions, worktreePath])
 
   useEffect(() => {
     if (!pendingCommand) return

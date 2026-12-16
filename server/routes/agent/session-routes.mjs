@@ -235,7 +235,25 @@ export async function handleSessionCoreRoute(req, res, url, context, sessionId, 
       source: session.source || undefined,
       accessMode: session.accessMode,
       yoloMode: session.yoloMode,
+      worktree: session.worktree || null,
     })
+    return true
+  }
+
+  if (req.method === 'POST' && subPath === 'worktree/detach') {
+    assertSessionWriteAccess(req, sessionId)
+    const { detachSessionWorktree } = await import('../../agent-session-lifecycle.mjs')
+    const result = await detachSessionWorktree(sessionId)
+    sendJson(res, 200, result)
+    return true
+  }
+
+  if (req.method === 'POST' && subPath === 'worktree/recreate') {
+    assertSessionWriteAccess(req, sessionId)
+    const body = await readJsonBody(req)
+    const { recreateSessionWorktree } = await import('../../agent-session-lifecycle.mjs')
+    const result = await recreateSessionWorktree(sessionId, body || {})
+    sendJson(res, 200, result)
     return true
   }
 

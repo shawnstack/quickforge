@@ -10,6 +10,8 @@ import type {
   ChatScope,
   ProjectInfo,
   QuickForgeSessionMetadata,
+  SessionWorktree,
+  SessionWorktreeRequest,
 } from '@/lib/types'
 
 export type PiStorageInstance = Awaited<ReturnType<typeof import('@/lib/pi-chat').initializePiStorage>>
@@ -21,6 +23,7 @@ export type CreateAgentInitialState = Partial<AgentState> & {
 export interface CreateAgentPublicOptions {
   scope?: ChatScope
   project?: ProjectInfo
+  worktree?: SessionWorktreeRequest | null
   attachToView?: boolean
   shouldAttachToView?: () => boolean
   createdAt?: string
@@ -38,6 +41,7 @@ export interface CreateAgentInternalOptions extends CreateAgentPublicOptions {
 export interface StartDeferredSessionOptions {
   scope: ChatScope
   project?: ProjectInfo
+  worktreeRequest?: SessionWorktreeRequest | null
   shouldAttachToView?: () => boolean
 }
 
@@ -76,6 +80,7 @@ export interface AgentManager {
   currentTitle: string
   chatScope: ChatScope
   currentToolProject: ProjectInfo | undefined
+  currentWorktree: SessionWorktree | null
   taskStatuses: Record<string, BackgroundTaskStatus>
   chatPanelRevision: number
   loadingSessionId: string | undefined
@@ -86,6 +91,7 @@ export interface AgentManager {
     options?: CreateAgentPublicOptions,
   ) => Promise<ServerAgent>
   startDeferredSession: (options: StartDeferredSessionOptions) => Promise<DeferredSessionAgent>
+  setDeferredWorktreeRequest: (request: SessionWorktreeRequest | null) => void
   loadSession: (
     sessionId: string,
     hints?: LoadSessionHints,

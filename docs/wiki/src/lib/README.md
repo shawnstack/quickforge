@@ -191,6 +191,7 @@
 | `update-check-settings.ts` | 66 | 更新检查设置（`update-check-settings` 键）：频率 startup / daily / weekly / off、上次成功检查时间、用户点「稍后」忽略的版本（只有更新的版本才再次提示） |
 | `workbench-screensaver-settings.ts` | 113 | 工作台屏保设置与纯判定：30 分钟 idle 阈值、`workbenchScreensaver` 存储键、`screensaverDue(lastActivity, now, enabled, workbenchOpen)` |
 | `workbench-today-stats.ts` | 114 | 工作台 TODAY 统计带数据层：今日会话数 / token / 任务运行数与成功率全部取自现成端点（sessions-metadata 索引的真实排序是「置顶 DESC → `pinnedAt` DESC → `lastModified` DESC」，所以翻页时**置顶行一律跳过**（置顶区里旧行排最前不代表后面更旧）、`lastModified` 缺失或解析不出只跳过该条，只有**非置顶行**越过今日零点才收手——否则置顶一条旧会话就会把整段统计打成 0；`isPinnedIndexEntry` 导出，台面 `workbench-analog-data.ts` 复用同一判定；`/api/scheduled-tasks/runs` 按 status 计数）；token 是「今日活跃会话」累计用量近似，usage 按会话累计、无按日切片 |
+| `worktree-types.ts` | 27 | 零依赖 Git Worktree 共享类型（`SessionWorktree`、`SessionWorktreeRequest`），避免 `types.ts ↔ server-agent` 循环依赖 |
 
 ---
 

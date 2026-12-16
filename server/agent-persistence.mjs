@@ -202,6 +202,19 @@ async function persistAuthoritativeSessionState(session, sessionData, metadata, 
   return null
 }
 
+function persistedWorktreeSnapshot(worktree) {
+  if (!worktree || typeof worktree !== 'object' || typeof worktree.path !== 'string' || !worktree.path.trim()) {
+    return undefined
+  }
+  return {
+    path: worktree.path,
+    branch: typeof worktree.branch === 'string' && worktree.branch ? worktree.branch : undefined,
+    baseBranch: typeof worktree.baseBranch === 'string' && worktree.baseBranch ? worktree.baseBranch : undefined,
+    managed: worktree.managed === true,
+    createdAt: typeof worktree.createdAt === 'string' ? worktree.createdAt : undefined,
+  }
+}
+
 /**
  * Persist session data to storage.
  */
@@ -223,6 +236,7 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
       return null
     }
   }
+  const worktreeSnapshot = persistedWorktreeSnapshot(session.worktree)
   const messages = options.messages ?? agent.state.messages
   const messagesBaseSeq = canAppendTail ? pendingPrefixCount(session) : 0
   const goalBody = options.goal === undefined ? session.goal || null : options.goal
@@ -258,6 +272,7 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
     lastModified,
     scope,
     projectId: scope === 'project' ? projectId : undefined,
+    worktree: worktreeSnapshot,
     source: source || undefined,
     taskStatus: status,
     taskStartedAt: startedAt,
@@ -316,6 +331,7 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
     preview,
     scope,
     projectId: scope === 'project' ? projectId : undefined,
+    worktree: worktreeSnapshot,
     source: source || undefined,
     taskStatus: status,
     taskStartedAt: startedAt,

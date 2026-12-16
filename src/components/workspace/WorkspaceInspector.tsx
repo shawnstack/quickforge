@@ -40,6 +40,7 @@ import { WorkspaceInspectorSplitBody } from './WorkspaceInspectorSplitBody'
 type WorkspaceInspectorProps = {
   goalBinding?: GoalInspectorBinding
   project?: ProjectInfo
+  worktreePath?: string
   sessionId?: string
   runtimeScopeId: string
   open: boolean
@@ -77,7 +78,7 @@ const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
   'side-chat',
 ])
 
-export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false }: WorkspaceInspectorProps) {
+export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false }: WorkspaceInspectorProps) {
   const gitState = useInspectorGitState()
   const { setChanges, setGitBranch, setIsGitRepository, setGitLoadStatus, setGitError, gitControllerRef } = gitState
 
@@ -150,12 +151,13 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
   const navView: 'overview' | 'files' | 'changes' = activePanelTab?.kind === 'review'
     ? activePanelTab.reviewView === 'review' ? 'overview' : 'changes'
     : 'files'
-  const lastRunPaths = useMemo(() => lastRunChangePaths(artifacts, project?.path), [artifacts, project?.path])
+  const lastRunPaths = useMemo(() => lastRunChangePaths(artifacts, worktreePath || project?.path), [artifacts, project?.path, worktreePath])
 
-  const git = useInspectorGit({ ...gitState, projectId, projectGuardRef, lastRunPaths })
+  const git = useInspectorGit({ ...gitState, projectId, worktreePath, projectGuardRef, lastRunPaths })
 
   const tree = useWorkspaceTree({
     projectId,
+    worktreePath,
     open,
     projectGuardRef,
     projectReset: { gitControllerRef, setChanges, setGitBranch, setGitError, setGitLoadStatus, setIsGitRepository },
@@ -247,6 +249,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
     refreshActiveReader,
   } = useWorkspaceReader({
     projectId,
+    worktreePath,
     projectGuardRef,
     panelTabs,
     setPanelTabs,
@@ -422,6 +425,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
               <TerminalDock
                 key={activePanelTab.id}
                 project={project}
+                worktreePath={worktreePath}
                 pendingCommand={pendingTerminalCommand}
                 onPendingCommandHandled={onPendingTerminalCommandHandled}
                 onCollapse={() => closePanelTab(activePanelTab.id)}
@@ -436,6 +440,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
             <WorkspaceInspectorSplitBody
               project={project}
               projectId={projectId}
+              worktreePath={worktreePath}
               artifacts={artifacts}
               activeReaderTab={activeReaderTab}
               hasReaderPane={hasReaderPane}

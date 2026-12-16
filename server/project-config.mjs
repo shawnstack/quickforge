@@ -502,13 +502,22 @@ export async function buildInstructionsPayload(projectId, options = {}) {
   let projectInstructionSources = []
   let project = projectId ? config.projects.find((item) => item.id === projectId) ?? null : null
   let projectWorkspaceRoot = null
+  const worktreeOverride = options?.worktree && options.worktree.status !== 'missing' && typeof options.worktree.path === 'string'
+    ? options.worktree
+    : null
+  const explicitWorkspaceRoot = typeof options?.workspaceRoot === 'string' && options.workspaceRoot.trim()
+    ? path.resolve(options.workspaceRoot.trim())
+    : (worktreeOverride ? path.resolve(worktreeOverride.path) : null)
 
   if (projectId) {
     try {
       const context = await projectContextFromId(projectId)
       project = context.project
-      projectWorkspaceRoot = context.workspaceRoot
-      projectInstructionSources = await readInstructionSources(projectInstructionCandidates(context.workspaceRoot))
+      projectWorkspaceRoot = explicitWorkspaceRoot || context.workspaceRoot
+      projectInstructionSources = await readInstructionSources(projectInstructionCandidates(projectWorkspaceRoot))
+      if (projectInstructionSources.length === 0 && explicitWorkspaceRoot && explicitWorkspaceRoot !== context.workspaceRoot) {
+        projectInstructionSources = await readInstructionSources(projectInstructionCandidates(context.workspaceRoot))
+      }
     } catch {
       // project not found or inaccessible — leave projectInstructions null
     }
@@ -545,12 +554,18 @@ export async function buildInstructionsPayload(projectId, options = {}) {
   }
   const stripRuntimeFields = ({ rootDir: _rootDir, instructions: _instructions, location: _location, ...skill }) => skill
 
+  const effectiveRoot = explicitWorkspaceRoot || project?.path
+  const isWorktreeWorkspace = Boolean(project?.path && explicitWorkspaceRoot && path.resolve(explicitWorkspaceRoot) !== path.resolve(project.path))
+
   return {
     workspace: project
       ? {
           id: project.id,
           name: project.name,
-          root: project.path,
+          root: effectiveRoot,
+          ...(isWorktreeWorkspace ? { mainRoot: project.path } : {}),
+          ...(worktreeOverride?.branch ? { worktreeBranch: worktreeOverride.branch } : {}),
+          ...(worktreeOverride?.baseBranch ? { worktreeBaseBranch: worktreeOverride.baseBranch } : {}),
         }
       : (defaultWorkspaceRoot ? { name: 'workspace', root: defaultWorkspaceRoot } : null),
     global: globalInstructions,

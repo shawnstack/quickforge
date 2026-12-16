@@ -52,6 +52,7 @@ function readonlySessionView(sessionId, state, messages, totalMessageCount, opti
     sessionId,
     scope: state.scope,
     projectId: state.projectId ?? null,
+    worktree: state.worktree ?? null,
     source: state.source || null,
     accessMode,
     yoloMode: yoloModeFromAccessMode(accessMode),

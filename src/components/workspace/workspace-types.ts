@@ -172,3 +172,74 @@ export type GitCommitPushResponse = GitOperationResponse & {
   pushed: boolean
   pushError?: string
 }
+
+export type GitWorktreeSessionLink = {
+  id: string
+  title: string
+  status: string
+  lastModified: string
+}
+
+export type GitWorktreeInfo = {
+  path: string
+  head: string
+  branch?: string
+  detached: boolean
+  bare: boolean
+  locked: boolean
+  lockedReason?: string
+  prunable: boolean
+  prunableReason?: string
+  isMain: boolean
+  exists: boolean
+  managed: boolean
+  dirtyCount: number
+  ahead: number
+  behind: number
+  sessions?: GitWorktreeSessionLink[]
+}
+
+export type GitWorktreesResponse = {
+  isGitRepository: boolean
+  mainBranch?: string
+  worktrees: GitWorktreeInfo[]
+}
+
+export type GitWorktreeSafetyResponse = {
+  exists: boolean
+  isMain: boolean
+  branch?: string
+  dirtyCount: number
+  unmergedCommits: number
+}
+
+export type GitWorktreeCreateResponse = {
+  path: string
+  branch: string
+  baseBranch?: string
+  managed: boolean
+  createdAt: string
+  bootstrap?: {
+    copiedFiles: string[]
+    skippedFiles: Array<{ path: string; skipped: string }>
+    setup: { ok: boolean; exitCode?: number; error?: string; output?: string } | null
+  }
+}
+
+export type GitWorktreeRemoveResponse = {
+  ok: true
+  removedPath: string
+  deletedBranch: string | null
+  released?: { stoppedCommands: number; closedTerminals: number }
+}
+
+export type GitWorktreeMergeResponse = {
+  ok: true
+  alreadyUpToDate: boolean
+  mergedBranch: string
+  targetBranch: string
+  strategy: 'merge' | 'squash'
+  commitHash: string | null
+  removedWorktree: boolean
+  deletedBranch: string | null
+}

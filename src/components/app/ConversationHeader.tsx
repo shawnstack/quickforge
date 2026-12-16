@@ -1,16 +1,21 @@
 import {
   Activity,
+  AlertTriangle,
   Archive,
   ChevronDown,
   Ellipsis,
   Folder,
   GitBranch,
+  GitFork,
+  GitMerge,
+  Loader2,
   Menu,
   MessageSquare,
   MessageSquarePlus,
   Pencil,
   Pin,
   PinOff,
+  RotateCcw,
   Share2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,14 +23,28 @@ import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { WorkbenchPortal } from '@/components/workbench/WorkbenchAnalog'
 import { GitBranchMenu } from '@/components/git/GitBranchMenu'
+import type { GitWorktreeInfo } from '@/components/workspace/workspace-types'
 import { SessionTitleMarquee } from '@/components/sidebar/chat-sidebar/SessionTitleMarquee'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
-import { sessionTitle } from '@/lib/types'
+import { sessionTitle, type SessionWorktree, type SessionWorktreeRequest } from '@/lib/types'
 import { useUIStore } from '@/stores/ui-store'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 
 type GitBranchMenuCallbacks = React.ComponentProps<typeof GitBranchMenu>
+
+export type AppMainWorktreeControls = {
+  activePath?: string
+  pendingRequest?: SessionWorktreeRequest | null
+  onChangePendingRequest?: (next: SessionWorktreeRequest | null) => void
+  onCreate?: () => void
+  onStartSession?: (worktree: GitWorktreeInfo) => void
+  onOpenSession?: (sessionId: string) => void
+  onMerge?: (worktree: GitWorktreeInfo) => void
+  onChanged?: () => void
+  onDetach?: () => Promise<void> | void
+  onRecreate?: () => Promise<void> | void
+}
 
 /** 主区顶栏：移动端菜单按钮、会话标题（含小屏项目/分支副行）、项目 chip、Git 分支
  *  菜单、「对话 / 轨迹」视图切换与会话「⋯」菜单（置顶 / 重命名 / 分享 / 归档）。
@@ -38,12 +57,20 @@ export function ConversationHeader({
   gitRepository,
   gitBranch,
   gitDirtyCount,
+  worktree,
   branchMenuOpen,
   onBranchMenuToggle,
   onCheckout,
   onBranchCreated,
   onOpenGraph,
   onOpenChanges,
+  onCreateWorktree,
+  onStartWorktreeSession,
+  onOpenWorktreeSession,
+  onMergeWorktree,
+  onWorktreeChanged,
+  onDetachWorktree,
+  onRecreateWorktree,
   showViewSwitch,
   conversationView,
   onSetConversationView,
@@ -65,12 +92,20 @@ export function ConversationHeader({
   gitRepository: boolean
   gitBranch?: string
   gitDirtyCount: number
+  worktree?: SessionWorktree | null
   branchMenuOpen: boolean
   onBranchMenuToggle: () => void
   onCheckout: GitBranchMenuCallbacks['onCheckout']
   onBranchCreated: GitBranchMenuCallbacks['onCreated']
   onOpenGraph: () => void
   onOpenChanges: () => void
+  onCreateWorktree?: () => void
+  onStartWorktreeSession?: (worktree: GitWorktreeInfo) => void
+  onOpenWorktreeSession?: (sessionId: string) => void
+  onMergeWorktree?: (worktree: GitWorktreeInfo) => void
+  onWorktreeChanged?: () => void
+  onDetachWorktree?: () => Promise<void> | void
+  onRecreateWorktree?: () => Promise<void> | void
   showViewSwitch: boolean
   conversationView: 'chat' | 'trace'
   onSetConversationView: (view: 'chat' | 'trace') => void
@@ -92,6 +127,31 @@ export function ConversationHeader({
   const closeConversationMenu = useCallback(() => setConversationMenuOpen(false), [setConversationMenuOpen])
   const workbenchOpen = useUIStore((s) => s.workbenchOpen)
   const setWorkbenchOpen = useUIStore((s) => s.setWorkbenchOpen)
+  const [worktreeActionBusy, setWorktreeActionBusy] = useState<'detach' | 'recreate' | null>(null)
+  const isWorktreeSession = Boolean(worktree?.path)
+  const isWorktreeMissing = worktree?.status === 'missing'
+  const activeWorktreePath = isWorktreeSession && !isWorktreeMissing ? worktree?.path : undefined
+  const displayedBranch = gitBranch || worktree?.branch
+
+  const handleDetach = useCallback(async () => {
+    if (!onDetachWorktree || worktreeActionBusy) return
+    setWorktreeActionBusy('detach')
+    try {
+      await onDetachWorktree()
+    } finally {
+      setWorktreeActionBusy(null)
+    }
+  }, [onDetachWorktree, worktreeActionBusy])
+
+  const handleRecreate = useCallback(async () => {
+    if (!onRecreateWorktree || worktreeActionBusy) return
+    setWorktreeActionBusy('recreate')
+    try {
+      await onRecreateWorktree()
+    } finally {
+      setWorktreeActionBusy(null)
+    }
+  }, [onRecreateWorktree, worktreeActionBusy])
 
   const displayTitle = sessionTitle(title)
 
@@ -101,6 +161,7 @@ export function ConversationHeader({
   }
 
   return (
+    <>
     <header ref={headerRef} className={cn(
       'flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)]',
       isMobileViewport ? 'quickforge-mobile-safe-header px-2 py-1.5' : 'h-14 px-3 pr-20',
@@ -160,20 +221,26 @@ export function ConversationHeader({
               </div>
             </>
           ) : null}
-          {!mobileShell && !isMobileViewport && projectId && gitRepository && gitBranch ? (
-            <div className="relative hidden shrink-0 md:block" onClick={(event) => event.stopPropagation()}>
+          {!mobileShell && !isMobileViewport && projectId && (gitRepository || isWorktreeSession) && displayedBranch ? (
+            <div className="relative hidden shrink-0 items-center gap-1 md:flex" onClick={(event) => event.stopPropagation()}>
               <button
                 type="button"
                 className={cn(
                   'inline-flex h-7 max-w-[210px] items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-xs text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] transition-[background-color,color,border-color] duration-(--quickforge-dur-fast) hover:border-[color-mix(in_oklab,var(--border)_75%,transparent)] hover:bg-muted hover:text-foreground',
                   branchMenuOpen && 'border-[color-mix(in_oklab,var(--border)_75%,transparent)] bg-muted text-foreground',
+                  isWorktreeMissing && 'text-amber-600 dark:text-amber-400',
                 )}
                 onClick={onBranchMenuToggle}
                 aria-label={t('gitBranchMenu')}
                 aria-expanded={branchMenuOpen}
+                title={isWorktreeSession && worktree?.path ? t('gitWorktreeBadgeTitle', { path: worktree.path }) : displayedBranch}
               >
-                <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate">{gitBranch}</span>
+                {isWorktreeSession ? (
+                  <GitFork className={cn('size-3.5 shrink-0', isWorktreeMissing ? 'text-amber-600 dark:text-amber-400' : 'text-foreground')} />
+                ) : (
+                  <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+                )}
+                <span className="min-w-0 truncate">{displayedBranch}</span>
                 {gitDirtyCount > 0 ? (
                   <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,var(--quickforge-warn-strong)_14%,transparent)] px-1.5 font-mono text-[10.5px] font-semibold leading-4 text-[var(--quickforge-warn-strong)]">
                     {gitDirtyCount}
@@ -181,15 +248,47 @@ export function ConversationHeader({
                 ) : null}
                 <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
               </button>
+              {isWorktreeSession && !isWorktreeMissing && worktree?.path && worktree.branch && onMergeWorktree ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground hover:text-foreground"
+                  onClick={() => onMergeWorktree({
+                    path: worktree.path,
+                    head: '',
+                    branch: worktree.branch,
+                    detached: false,
+                    bare: false,
+                    locked: false,
+                    prunable: false,
+                    isMain: false,
+                    exists: true,
+                    managed: Boolean(worktree.managed),
+                    dirtyCount: gitDirtyCount,
+                    ahead: 0,
+                    behind: 0,
+                  })}
+                  title={t('gitWorktreeMerge')}
+                  aria-label={t('gitWorktreeMerge')}
+                >
+                  <GitMerge className="size-3.5" />
+                </Button>
+              ) : null}
               {branchMenuOpen ? (
                 <GitBranchMenu
                   projectId={projectId}
-                  currentBranch={gitBranch}
+                  worktreePath={activeWorktreePath}
+                  currentBranch={displayedBranch}
                   dirtyCount={gitDirtyCount}
                   onCheckout={onCheckout}
                   onCreated={onBranchCreated}
                   onOpenGraph={onOpenGraph}
                   onOpenChanges={onOpenChanges}
+                  onCreateWorktree={onCreateWorktree}
+                  onStartWorktreeSession={onStartWorktreeSession}
+                  onOpenWorktreeSession={onOpenWorktreeSession}
+                  onMergeWorktree={onMergeWorktree}
+                  onWorktreeChanged={onWorktreeChanged}
                 />
               ) : null}
             </div>
@@ -354,5 +453,38 @@ export function ConversationHeader({
         </div>
       </div>
     </header>
+    {isWorktreeMissing && worktree?.path ? (
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-amber-500/[0.06] px-4 py-2 text-xs text-amber-700 dark:text-amber-300">
+        <AlertTriangle className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate" title={worktree.path}>
+          {t('gitWorktreeMissingBanner', { path: worktree.path })}
+        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onRecreateWorktree ? (
+            <button
+              type="button"
+              disabled={worktreeActionBusy !== null}
+              onClick={() => void handleRecreate()}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+            >
+              {worktreeActionBusy === 'recreate' ? <Loader2 className="size-3 animate-spin" /> : <RotateCcw className="size-3" />}
+              <span>{t('gitWorktreeRecreateAction')}</span>
+            </button>
+          ) : null}
+          {onDetachWorktree ? (
+            <button
+              type="button"
+              disabled={worktreeActionBusy !== null}
+              onClick={() => void handleDetach()}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            >
+              {worktreeActionBusy === 'detach' ? <Loader2 className="size-3 animate-spin" /> : null}
+              <span>{t('gitWorktreeDetachAction')}</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+    ) : null}
+    </>
   )
 }

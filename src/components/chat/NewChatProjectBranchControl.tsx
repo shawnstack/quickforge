@@ -2,16 +2,22 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { createPortal } from 'react-dom'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { GitBranchMenu } from '@/components/git/GitBranchMenu'
-import type { GitStatusResponse } from '@/components/workspace/workspace-types'
+import type { GitStatusResponse, GitWorktreeInfo } from '@/components/workspace/workspace-types'
 import { t } from '@/lib/i18n'
 
 export type NewChatBranchMenuOptions = {
   projectId: string
+  worktreePath?: string
   dirtyCount?: number
   onCheckout: (branch: string) => Promise<void>
   onCreated?: (status: GitStatusResponse) => void
   onOpenGraph?: () => void
   onOpenChanges?: () => void
+  onCreateWorktree?: () => void
+  onStartWorktreeSession?: (worktree: GitWorktreeInfo) => void
+  onOpenWorktreeSession?: (sessionId: string) => void
+  onMergeWorktree?: (worktree: GitWorktreeInfo) => void
+  onWorktreeChanged?: () => void
 }
 
 type NewChatProjectBranchControlProps = {
@@ -132,6 +138,7 @@ export function NewChatProjectBranchControl({
       {typeof document !== 'undefined' && branchMenuVisible && branchMenuStyle && branchMenu ? createPortal(
         <GitBranchMenu
           projectId={branchMenu.projectId}
+          worktreePath={branchMenu.worktreePath}
           currentBranch={branch}
           dirtyCount={branchMenu.dirtyCount}
           className="quickforge-empty-project-branch-menu z-[1000]"
@@ -152,6 +159,23 @@ export function NewChatProjectBranchControl({
             onClose()
             branchMenu.onOpenChanges?.()
           } : undefined}
+          onCreateWorktree={branchMenu.onCreateWorktree ? () => {
+            onClose()
+            branchMenu.onCreateWorktree?.()
+          } : undefined}
+          onStartWorktreeSession={branchMenu.onStartWorktreeSession ? (wt) => {
+            onClose()
+            branchMenu.onStartWorktreeSession?.(wt)
+          } : undefined}
+          onOpenWorktreeSession={branchMenu.onOpenWorktreeSession ? (id) => {
+            onClose()
+            branchMenu.onOpenWorktreeSession?.(id)
+          } : undefined}
+          onMergeWorktree={branchMenu.onMergeWorktree ? (wt) => {
+            onClose()
+            branchMenu.onMergeWorktree?.(wt)
+          } : undefined}
+          onWorktreeChanged={branchMenu.onWorktreeChanged}
         />,
         document.body,
       ) : null}

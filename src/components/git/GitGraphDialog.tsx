@@ -12,6 +12,7 @@ import { useModalIsolation } from '@/hooks/useModalIsolation'
 type GitGraphDialogProps = {
   projectId: string
   projectName: string
+  worktreePath?: string
   onClose: () => void
 }
 
@@ -52,7 +53,7 @@ function CommitGraphCell({ index, isLast }: { index: number; isLast: boolean }) 
   )
 }
 
-export function GitGraphDialog({ projectId, projectName, onClose }: GitGraphDialogProps) {
+export function GitGraphDialog({ projectId, projectName, worktreePath, onClose }: GitGraphDialogProps) {
   const [commits, setCommits] = useState<GitLogCommit[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -66,14 +67,14 @@ export function GitGraphDialog({ projectId, projectName, onClose }: GitGraphDial
     setLoading(true)
     setError(undefined)
     try {
-      const payload = await getGitLog(projectId)
+      const payload = await getGitLog(projectId, worktreePath)
       setCommits(payload.commits)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('gitGraphFailed'))
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [projectId, worktreePath])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void refresh() }, 0)

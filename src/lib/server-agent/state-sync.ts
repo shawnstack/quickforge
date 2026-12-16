@@ -191,6 +191,9 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
       core.title = state.title
       core.emitToListeners({ type: 'title_updated', title: state.title, titleSource: state.titleSource })
     }
+    if (state.worktree !== undefined) {
+      core.state.worktree = state.worktree ?? null
+    }
     if (state.goal !== undefined) {
       const goalResult = core.goalStateController.adopt(normalizeGoalState(state.goal), goalSeqBeforeFetch)
       if (goalResult.changed) core.notifyGoalChanged()

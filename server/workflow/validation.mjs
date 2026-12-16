@@ -167,6 +167,7 @@ export function normalizeAgentRequest(message, runId) {
     maxRuntimeMs: options.maxRuntimeMs,
     maxToolCalls: options.maxToolCalls,
     model: options.model,
+    isolation: options.isolation === 'worktree' ? 'worktree' : undefined,
     workflowLabel: runId,
   }
 }

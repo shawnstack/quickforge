@@ -26,6 +26,7 @@ export function initialStateFromSnapshot(snapshot: ServerAgentStateSnapshot): No
     sessionLease: snapshot.lease ? leaseSnapshotFromWire(snapshot.lease) : undefined,
     goal: normalizeGoalState(snapshot.goal),
     title: snapshot.title,
+    worktree: snapshot.worktree ?? null,
     source: snapshot.source,
     stateVersion: snapshot.stateVersion,
   }

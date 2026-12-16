@@ -84,6 +84,12 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
       break
     }
 
+    case 'worktree_updated': {
+      core.state.worktree = (event.worktree as typeof core.state.worktree) ?? null
+      forward = true
+      break
+    }
+
     case 'background_commands': {
       forward = handleBackgroundCommands(core, event)
       break

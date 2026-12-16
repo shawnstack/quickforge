@@ -16,6 +16,7 @@ import type { GitChangedFile, GitStatusResponse } from '@/components/workspace/w
 type GitCommitPushDialogProps = {
   open: boolean
   projectId?: string
+  worktreePath?: string
   status?: GitStatusResponse
   onClose: () => void
   onCheckout: (branch: string) => Promise<void>
@@ -44,7 +45,7 @@ function gitFileCode(file: GitChangedFile) {
   return 'M'
 }
 
-export function GitCommitPushDialog({ open, projectId, status, onClose, onCheckout, onRefreshStatus, onStatusChange, onCompleted }: GitCommitPushDialogProps) {
+export function GitCommitPushDialog({ open, projectId, worktreePath, status, onClose, onCheckout, onRefreshStatus, onStatusChange, onCompleted }: GitCommitPushDialogProps) {
   const [message, setMessage] = useState('')
   const [includeUnstaged, setIncludeUnstaged] = useState(false)
   const [branchMenuOpen, setBranchMenuOpen] = useState(false)
@@ -136,7 +137,7 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
     setBusy('generate')
     setError('')
     try {
-      const payload = await generateGitCommitMessage(projectId, selectedModel, thinkingLevel, includeUnstaged)
+      const payload = await generateGitCommitMessage(projectId, selectedModel, thinkingLevel, includeUnstaged, worktreePath)
       setMessage(payload.message)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('gitGenerateCommitMessageFailed'))
@@ -165,13 +166,13 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
     setError('')
     try {
       if (action === 'push') {
-        const payload = await pushGitBranch(projectId)
+        const payload = await pushGitBranch(projectId, worktreePath)
         setPushError('')
         onCompleted(payload)
         return
       }
       if (action === 'commit-push') {
-        const payload = await commitAndPushGitChanges(projectId, message.trim(), includeUnstaged)
+        const payload = await commitAndPushGitChanges(projectId, message.trim(), includeUnstaged, worktreePath)
         if (!payload.pushed) {
           onStatusChange(payload)
           setMessage('')
@@ -182,7 +183,7 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
         onCompleted(payload)
         return
       }
-      const payload = await commitGitChanges(projectId, message.trim(), includeUnstaged)
+      const payload = await commitGitChanges(projectId, message.trim(), includeUnstaged, worktreePath)
       setMessage('')
       onCompleted(payload)
     } catch (err) {

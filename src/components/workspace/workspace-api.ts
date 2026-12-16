@@ -8,6 +8,11 @@ import type {
   GitLogResponse,
   GitOperationResponse,
   GitStatusResponse,
+  GitWorktreeCreateResponse,
+  GitWorktreeMergeResponse,
+  GitWorktreeRemoveResponse,
+  GitWorktreeSafetyResponse,
+  GitWorktreesResponse,
   WorkspaceChildrenResponse,
   WorkspaceFileMetaResponse,
   WorkspaceFileResponse,
@@ -17,60 +22,87 @@ import type {
 
 export type WorkspaceApiError = Error & { status?: number }
 
+/** 带结构化字段的 Worktree API 错误。 */
+export type GitWorktreeApiError = WorkspaceApiError & {
+  code?: string
+  dirtyCount?: number
+  unmergedCommits?: number
+  conflicts?: string[]
+  branch?: string
+  existingPath?: string
+}
+
+function attachStructuredErrorFields(error: GitWorktreeApiError, payload: Record<string, unknown> | null) {
+  if (typeof payload?.code === 'string') error.code = payload.code
+  if (typeof payload?.dirtyCount === 'number') error.dirtyCount = payload.dirtyCount
+  if (typeof payload?.unmergedCommits === 'number') error.unmergedCommits = payload.unmergedCommits
+  if (Array.isArray(payload?.conflicts)) error.conflicts = payload.conflicts.filter((x): x is string => typeof x === 'string')
+  if (typeof payload?.branch === 'string') error.branch = payload.branch
+  if (typeof payload?.existingPath === 'string') error.existingPath = payload.existingPath
+  return error
+}
+
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { cache: 'no-store', signal })
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
-    const error = new Error(payload?.error || `Request failed: ${response.status}`) as WorkspaceApiError
+    const error = new Error(payload?.error || `Request failed: ${response.status}`) as GitWorktreeApiError
     error.status = response.status
-    throw error
+    throw attachStructuredErrorFields(error, payload)
   }
   return payload as T
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function postJson<T>(url: string, body: unknown, method: 'POST' | 'DELETE' = 'POST'): Promise<T> {
   const response = await fetch(url, {
-    method: 'POST',
+    method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
-    const error = new Error(payload?.error || `Request failed: ${response.status}`) as WorkspaceApiError
+    const error = new Error(payload?.error || `Request failed: ${response.status}`) as GitWorktreeApiError
     error.status = response.status
-    throw error
+    throw attachStructuredErrorFields(error, payload)
   }
   return payload as T
 }
 
-function projectQuery(projectId: string) {
-  return `projectId=${encodeURIComponent(projectId)}`
+function projectQuery(projectId: string, worktreePath?: string) {
+  const base = `projectId=${encodeURIComponent(projectId)}`
+  return worktreePath ? `${base}&worktreePath=${encodeURIComponent(worktreePath)}` : base
 }
 
-export function getWorkspaceChildren(projectId: string, path = '.', options: { limit?: number; cursor?: string; signal?: AbortSignal } = {}) {
+export function getWorkspaceChildren(projectId: string, path = '.', options: { limit?: number; cursor?: string; signal?: AbortSignal; worktreePath?: string } = {}) {
   const params = new URLSearchParams({ projectId, path })
+  if (options.worktreePath) params.set('worktreePath', options.worktreePath)
   if (options.limit) params.set('limit', String(options.limit))
   if (options.cursor) params.set('cursor', options.cursor)
   return fetchJson<WorkspaceChildrenResponse>(`/api/workspace/children?${params}`, options.signal)
 }
 
-export function searchWorkspace(projectId: string, query: string, options: { limit?: number; signal?: AbortSignal } = {}) {
+export function searchWorkspace(projectId: string, query: string, options: { limit?: number; signal?: AbortSignal; worktreePath?: string } = {}) {
   const params = new URLSearchParams({ projectId, query })
+  if (options.worktreePath) params.set('worktreePath', options.worktreePath)
   if (options.limit) params.set('limit', String(options.limit))
   return fetchJson<WorkspaceSearchResponse>(`/api/workspace/search?${params}`, options.signal)
 }
 
-export function getWorkspaceFile(projectId: string, path: string, signal?: AbortSignal) {
-  return fetchJson<WorkspaceFileResponse>(`/api/workspace/file?${projectQuery(projectId)}&path=${encodeURIComponent(path)}`, signal)
+export function getWorkspaceFile(projectId: string, path: string, signal?: AbortSignal, worktreePath?: string) {
+  return fetchJson<WorkspaceFileResponse>(`/api/workspace/file?${projectQuery(projectId, worktreePath)}&path=${encodeURIComponent(path)}`, signal)
 }
 
 /** 轻量元信息探测（不读文件内容），用于校验本地文件缓存快照。 */
-export function getWorkspaceFileMeta(projectId: string, path: string, signal?: AbortSignal) {
-  return fetchJson<WorkspaceFileMetaResponse>(`/api/workspace/file?${projectQuery(projectId)}&path=${encodeURIComponent(path)}&meta=1`, signal)
+export function getWorkspaceFileMeta(projectId: string, path: string, signal?: AbortSignal, worktreePath?: string) {
+  return fetchJson<WorkspaceFileMetaResponse>(`/api/workspace/file?${projectQuery(projectId, worktreePath)}&path=${encodeURIComponent(path)}&meta=1`, signal)
 }
 
-export function resolveWorkspacePath(projectId: string, path: string) {
-  return postJson<WorkspaceResolvedPathResponse>('/api/workspace/resolve-path', { projectId, path })
+export function resolveWorkspacePath(projectId: string, path: string, worktreePath?: string) {
+  return postJson<WorkspaceResolvedPathResponse>('/api/workspace/resolve-path', {
+    projectId,
+    path,
+    ...(worktreePath ? { worktreePath } : {}),
+  })
 }
 
 /**
@@ -86,10 +118,10 @@ export function getCommandLog(sessionId: string, path: string, signal?: AbortSig
 
 export type WorkspaceExternalOpenTarget = 'explorer' | 'vscode' | 'idea'
 
-export function openWorkspaceExternal(projectId: string, path: string, target: WorkspaceExternalOpenTarget | 'presentation') {
+export function openWorkspaceExternal(projectId: string, path: string, target: WorkspaceExternalOpenTarget | 'presentation', worktreePath?: string) {
   return postJson<{ ok: true; opened: 'file' | 'directory'; target: typeof target }>(
     '/api/workspace/open-external',
-    { projectId, path, target },
+    { projectId, path, target, ...(worktreePath ? { worktreePath } : {}) },
   )
 }
 
@@ -120,11 +152,12 @@ const gitStatusCache = new Map<string, GitStatusCacheEntry>()
 const gitStatusEpoch = new Map<string, number>()
 
 /**
- * 缓存/在途共享按「项目 + 模式」分键：light 结果没有 additions/deletions，
- * 不得写入 full 键，也不得被 full 调用方复用。
+ * 缓存/在途共享按「项目 + worktree + 模式」分键：light 结果没有 additions/deletions，
+ * 不得写入 full 键，也不得被 full 调用方复用；不同 worktree 也不得互相复用。
  */
-function gitStatusCacheKey(projectId: string, light: boolean) {
-  return light ? `${projectId}::light` : projectId
+function gitStatusCacheKey(projectId: string, light: boolean, worktreePath?: string) {
+  const scopeKey = worktreePath ? `${projectId}::wt:${worktreePath}` : projectId
+  return light ? `${scopeKey}::light` : scopeKey
 }
 
 function composeGitStatusSignal(external?: AbortSignal) {
@@ -165,8 +198,11 @@ function writeGitStatusCache(cacheKey: string, value: GitStatusResponse) {
 
 /** Git 写操作会改变仓库状态：立即失效缓存并自增 epoch，避免写操作之前的快照写回。 */
 function invalidateGitStatusCache(projectId: string) {
-  gitStatusCache.delete(gitStatusCacheKey(projectId, false))
-  gitStatusCache.delete(gitStatusCacheKey(projectId, true))
+  for (const key of [...gitStatusCache.keys()]) {
+    if (key === projectId || key.startsWith(`${projectId}::`)) {
+      gitStatusCache.delete(key)
+    }
+  }
   gitStatusEpoch.set(projectId, (gitStatusEpoch.get(projectId) ?? 0) + 1)
 }
 
@@ -234,11 +270,12 @@ function joinGitStatusRequest(cacheKey: string, request: GitStatusRequest, signa
 export function getGitStatus(
   projectId: string,
   signal?: AbortSignal,
-  options: { force?: boolean; light?: boolean } = {},
+  options: { force?: boolean; light?: boolean; worktreePath?: string } = {},
 ) {
   const light = options.light === true
-  const cacheKey = gitStatusCacheKey(projectId, light)
-  const fullKey = gitStatusCacheKey(projectId, false)
+  const worktreePath = options.worktreePath
+  const cacheKey = gitStatusCacheKey(projectId, light, worktreePath)
+  const fullKey = gitStatusCacheKey(projectId, false, worktreePath)
   if (options.force) {
     gitStatusCache.delete(cacheKey)
   } else {
@@ -249,7 +286,7 @@ export function getGitStatus(
       if (existingFull) return joinGitStatusRequest(fullKey, existingFull, signal)
     }
   }
-  const url = `/api/git/status?${projectQuery(projectId)}${light ? '&light=1' : ''}`
+  const url = `/api/git/status?${projectQuery(projectId, worktreePath)}${light ? '&light=1' : ''}`
   return joinGitStatusRequest(cacheKey, acquireGitStatusRequest(projectId, cacheKey, url), signal)
 }
 
@@ -264,7 +301,7 @@ function gitPostJson<T>(url: string, body: { projectId: string; [key: string]: u
 
 const GIT_FILE_DIFF_TIMEOUT_MS = 10_000
 
-export function getGitFileDiff(projectId: string, path: string, signal?: AbortSignal) {
+export function getGitFileDiff(projectId: string, path: string, signal?: AbortSignal, worktreePath?: string) {
   const controller = new AbortController()
   const timer = setTimeout(() => {
     controller.abort(new DOMException('Git file diff request timed out', 'TimeoutError'))
@@ -277,7 +314,7 @@ export function getGitFileDiff(projectId: string, path: string, signal?: AbortSi
     else signal.addEventListener('abort', onExternalAbort)
   }
   return fetchJson<GitFileDiffResponse>(
-    `/api/git/file-diff?${projectQuery(projectId)}&path=${encodeURIComponent(path)}`,
+    `/api/git/file-diff?${projectQuery(projectId, worktreePath)}&path=${encodeURIComponent(path)}`,
     controller.signal,
   ).finally(() => {
     clearTimeout(timer)
@@ -285,52 +322,53 @@ export function getGitFileDiff(projectId: string, path: string, signal?: AbortSi
   })
 }
 
-export function stageGitFile(projectId: string, path: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/stage', { projectId, path })
+export function stageGitFile(projectId: string, path: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/stage', { projectId, path, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function stageAllGitChanges(projectId: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/stage-all', { projectId })
+export function stageAllGitChanges(projectId: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/stage-all', { projectId, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function unstageGitFile(projectId: string, path: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/unstage', { projectId, path })
+export function unstageGitFile(projectId: string, path: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/unstage', { projectId, path, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function unstageAllGitChanges(projectId: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/unstage-all', { projectId })
+export function unstageAllGitChanges(projectId: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/unstage-all', { projectId, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function restoreGitFile(projectId: string, path: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/restore', { projectId, path })
+export function restoreGitFile(projectId: string, path: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/restore', { projectId, path, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function restoreAllGitChanges(projectId: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/restore-all', { projectId })
+export function restoreAllGitChanges(projectId: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/restore-all', { projectId, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function getGitBranches(projectId: string) {
-  return fetchJson<GitBranchesResponse>(`/api/git/branches?${projectQuery(projectId)}`)
+export function getGitBranches(projectId: string, worktreePath?: string) {
+  return fetchJson<GitBranchesResponse>(`/api/git/branches?${projectQuery(projectId, worktreePath)}`)
 }
 
-export function checkoutGitBranch(projectId: string, branch: string) {
-  return gitPostJson<GitCheckoutResponse>('/api/git/checkout', { projectId, branch })
+export function checkoutGitBranch(projectId: string, branch: string, worktreePath?: string) {
+  return gitPostJson<GitCheckoutResponse>('/api/git/checkout', { projectId, branch, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function createGitBranch(projectId: string, branch: string) {
-  return gitPostJson<GitCreateBranchResponse>('/api/git/create-branch', { projectId, branch })
+export function createGitBranch(projectId: string, branch: string, worktreePath?: string) {
+  return gitPostJson<GitCreateBranchResponse>('/api/git/create-branch', { projectId, branch, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function getGitLog(projectId: string) {
-  return fetchJson<GitLogResponse>(`/api/git/log?${projectQuery(projectId)}`)
+export function getGitLog(projectId: string, worktreePath?: string) {
+  return fetchJson<GitLogResponse>(`/api/git/log?${projectQuery(projectId, worktreePath)}`)
 }
 
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { modelReferenceFromModel } from '@/lib/model-reference'
 
-export function generateGitCommitMessage(projectId: string, model: unknown, thinkingLevel: unknown, includeUnstaged: boolean) {
+export function generateGitCommitMessage(projectId: string, model: unknown, thinkingLevel: unknown, includeUnstaged: boolean, worktreePath?: string) {
   return postJson<{ message: string }>('/api/git/generate-commit-message', {
     projectId,
+    ...(worktreePath ? { worktreePath } : {}),
     modelRef: model && typeof model === 'object' ? modelReferenceFromModel(model as Model<Api>) : undefined,
     model,
     thinkingLevel,
@@ -338,14 +376,72 @@ export function generateGitCommitMessage(projectId: string, model: unknown, thin
   })
 }
 
-export function commitGitChanges(projectId: string, message: string, includeUnstaged: boolean) {
-  return gitPostJson<GitOperationResponse>('/api/git/commit', { projectId, message, includeUnstaged })
+export function commitGitChanges(projectId: string, message: string, includeUnstaged: boolean, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/commit', { projectId, message, includeUnstaged, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function pushGitBranch(projectId: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/push', { projectId })
+export function pushGitBranch(projectId: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/push', { projectId, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function commitAndPushGitChanges(projectId: string, message: string, includeUnstaged: boolean) {
-  return gitPostJson<GitCommitPushResponse>('/api/git/commit-and-push', { projectId, message, includeUnstaged })
+export function commitAndPushGitChanges(projectId: string, message: string, includeUnstaged: boolean, worktreePath?: string) {
+  return gitPostJson<GitCommitPushResponse>('/api/git/commit-and-push', { projectId, message, includeUnstaged, ...(worktreePath ? { worktreePath } : {}) })
+}
+
+export function getGitWorktrees(projectId: string, signal?: AbortSignal) {
+  return fetchJson<GitWorktreesResponse>(`/api/git/worktrees?${projectQuery(projectId)}`, signal)
+}
+
+export function getGitWorktreeSafety(projectId: string, worktreePath: string, baseBranch?: string) {
+  const params = new URLSearchParams({ projectId, worktreePath })
+  if (baseBranch) params.set('baseBranch', baseBranch)
+  return fetchJson<GitWorktreeSafetyResponse>(`/api/git/worktrees/safety?${params}`)
+}
+
+export function createGitWorktreeApi(
+  projectId: string,
+  options: { branch?: string; baseBranch?: string; copyIgnoredFiles?: string[]; setupCommand?: string } = {},
+) {
+  invalidateGitStatusCache(projectId)
+  return postJson<GitWorktreeCreateResponse>('/api/git/worktrees', {
+    projectId,
+    ...options,
+  })
+}
+
+export function removeGitWorktreeApi(
+  projectId: string,
+  worktreePath: string,
+  options: { force?: boolean; deleteBranch?: boolean; baseBranch?: string } = {},
+) {
+  invalidateGitStatusCache(projectId)
+  return postJson<GitWorktreeRemoveResponse>(
+    '/api/git/worktrees',
+    { projectId, worktreePath, ...options },
+    'DELETE',
+  )
+}
+
+export function mergeGitWorktreeApi(
+  projectId: string,
+  worktreePath: string,
+  options: {
+    targetBranch?: string
+    strategy?: 'merge' | 'squash'
+    commitMessage?: string
+    removeAfter?: boolean
+    deleteBranchAfter?: boolean
+  } = {},
+) {
+  invalidateGitStatusCache(projectId)
+  return postJson<GitWorktreeMergeResponse>('/api/git/worktrees/merge', {
+    projectId,
+    worktreePath,
+    ...options,
+  })
+}
+
+export function pruneGitWorktreesApi(projectId: string) {
+  invalidateGitStatusCache(projectId)
+  return postJson<GitWorktreesResponse>('/api/git/worktrees/prune', { projectId })
 }

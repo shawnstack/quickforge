@@ -47,9 +47,9 @@ export function useInspectorGitState() {
 }
 
 type GitState = ReturnType<typeof useInspectorGitState>
-type GitOptions = GitState & { projectId?: string; projectGuardRef: RefObject<WorkspaceInspectorProjectGuard>; lastRunPaths: Set<string> }
+type GitOptions = GitState & { projectId?: string; worktreePath?: string; projectGuardRef: RefObject<WorkspaceInspectorProjectGuard>; lastRunPaths: Set<string> }
 
-export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRepository, gitLoadStatus, setGitLoadStatus, setGitError, reviewFilter, expandedDiffPath, setExpandedDiffPath, setExpandedDiff, setExpandedDiffLoading, setExpandedDiffError, setExpandedDiffNoChanges, setPendingGitAction, expandedDiffRequestRef, gitControllerRef, projectId, projectGuardRef, lastRunPaths }: GitOptions) {
+export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRepository, gitLoadStatus, setGitLoadStatus, setGitError, reviewFilter, expandedDiffPath, setExpandedDiffPath, setExpandedDiff, setExpandedDiffLoading, setExpandedDiffError, setExpandedDiffNoChanges, setPendingGitAction, expandedDiffRequestRef, gitControllerRef, projectId, worktreePath, projectGuardRef, lastRunPaths }: GitOptions) {
   const gitStatuses = useMemo(() => {
     const map: Record<string, GitChangedFile> = {}
     for (const file of changes) map[file.path] = file
@@ -100,22 +100,22 @@ export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRep
 
   async function handleStageFile(file: GitChangedFile) {
     if (!projectId) return
-    await runGitAction('stage', file.path, () => stageGitFile(projectId, file.path), t('workspaceStageFailed'))
+    await runGitAction('stage', file.path, () => stageGitFile(projectId, file.path, worktreePath), t('workspaceStageFailed'))
   }
 
   async function handleStageAll() {
     if (!projectId) return
-    await runGitAction('stage', undefined, () => stageAllGitChanges(projectId), t('workspaceStageFailed'))
+    await runGitAction('stage', undefined, () => stageAllGitChanges(projectId, worktreePath), t('workspaceStageFailed'))
   }
 
   async function handleUnstageFile(file: GitChangedFile) {
     if (!projectId) return
-    await runGitAction('unstage', file.path, () => unstageGitFile(projectId, file.path), t('workspaceUnstageFailed'))
+    await runGitAction('unstage', file.path, () => unstageGitFile(projectId, file.path, worktreePath), t('workspaceUnstageFailed'))
   }
 
   async function handleUnstageAll() {
     if (!projectId) return
-    await runGitAction('unstage', undefined, () => unstageAllGitChanges(projectId), t('workspaceUnstageFailed'))
+    await runGitAction('unstage', undefined, () => unstageAllGitChanges(projectId, worktreePath), t('workspaceUnstageFailed'))
   }
 
   async function handleRestoreFile(file: GitChangedFile) {
@@ -128,7 +128,7 @@ export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRep
       variant: 'destructive',
     })
     if (!confirmed) return
-    await runGitAction('restore', file.path, () => restoreGitFile(projectId, file.path), t('workspaceRestoreFailed'))
+    await runGitAction('restore', file.path, () => restoreGitFile(projectId, file.path, worktreePath), t('workspaceRestoreFailed'))
   }
 
   async function handleRestoreAll() {
@@ -141,7 +141,7 @@ export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRep
       variant: 'destructive',
     })
     if (!confirmed) return
-    await runGitAction('restore', undefined, () => restoreAllGitChanges(projectId), t('workspaceRestoreFailed'))
+    await runGitAction('restore', undefined, () => restoreAllGitChanges(projectId, worktreePath), t('workspaceRestoreFailed'))
   }
 
   const loadGitStatus = useCallback(async (force = false) => {
@@ -154,7 +154,7 @@ export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRep
     setGitLoadStatus('loading')
     setGitError(undefined)
     try {
-      const statusResponse = await getGitStatus(projectId, controller.signal, { force })
+      const statusResponse = await getGitStatus(projectId, controller.signal, { force, worktreePath })
       if (controller.signal.aborted || !projectGuardRef.current.isCurrent(projectToken)) return
       applyGitStatus(statusResponse)
     } catch (err) {
@@ -166,7 +166,7 @@ export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRep
     }
   // applyGitStatus only closes over stable setters; retain the original project-scoped callback identity.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, gitControllerRef, projectGuardRef, setGitError, setGitLoadStatus])
+  }, [projectId, worktreePath, gitControllerRef, projectGuardRef, setGitError, setGitLoadStatus])
 
   async function toggleReviewDiff(path: string) {
     if (!projectId) return
@@ -189,7 +189,7 @@ export function useInspectorGit({ changes, setChanges, setGitBranch, setIsGitRep
     setExpandedDiffLoading(true)
     setExpandedDiffNoChanges(false)
     try {
-      const diff = await getGitFileDiff(projectId, path)
+      const diff = await getGitFileDiff(projectId, path, undefined, worktreePath)
       if (expandedDiffRequestRef.current !== requestId || !projectGuardRef.current.isCurrent(projectToken)) return
       setExpandedDiff(diff)
       setExpandedDiffNoChanges(false)

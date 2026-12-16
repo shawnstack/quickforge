@@ -4,11 +4,13 @@ import type { AgentAccessMode } from '@/lib/agent-access-mode'
 import type { GoalState } from '@/lib/goal'
 import type { SelectedCapability } from '@/lib/selected-capabilities'
 import type { SessionLeaseSnapshot } from '@/lib/session-lease-client'
+import type { SessionWorktree } from '@/lib/worktree-types'
 
 export type ServerAgentLocalEvent =
   | AgentEvent
   | { type: 'error'; error: string }
   | { type: 'goal_updated'; goal: GoalState | null }
+  | { type: 'worktree_updated'; worktree: SessionWorktree | null }
   | { type: 'message_metadata_updated' }
   | { type: 'session_lease'; lease: SessionLeaseSnapshot }
   | { type: 'title_updated'; title: string; titleSource?: string }
@@ -140,6 +142,7 @@ export type ServerAgentConfig = {
     sessionLease?: SessionLeaseSnapshot
     goal?: GoalState | null
     title?: string
+    worktree?: SessionWorktree | null
     stateVersion?: number
     source?: string
   }
@@ -248,4 +251,6 @@ export type ServerAgentStateSnapshot = {
   persistDegraded?: boolean
   lease?: { clientId?: string; acquiredAt?: string; renewedAt?: string; expiresAt?: string; fence?: number } | null
   goal?: GoalState | null
+  /** Bound git worktree metadata; null/absent means main project workspace. */
+  worktree?: SessionWorktree | null
 }

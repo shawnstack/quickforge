@@ -4,7 +4,7 @@ import type { Api, Model } from '@earendil-works/pi-ai'
 import { logger } from '@/lib/logger'
 import { ServerAgent } from '@/lib/server-agent'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
-import type { BackgroundTask, ChatScope } from '@/lib/types'
+import type { BackgroundTask, ChatScope, SessionWorktree, SessionWorktreeRequest } from '@/lib/types'
 import { agentAccessModeToYoloMode, normalizeAgentAccessMode } from '@/lib/types'
 import { randomId } from '@/lib/random-id'
 import { useAgentSessionStore } from '@/stores/agent-session-store'
@@ -74,6 +74,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
   const currentTitle = useAgentSessionStore((s) => s.currentTitle)
   const chatScope = useAgentSessionStore((s) => s.chatScope)
   const currentToolProject = useAgentSessionStore((s) => s.currentToolProject)
+  const currentWorktree = useAgentSessionStore((s) => s.currentWorktree)
   const taskStatuses = useAgentSessionStore((s) => s.taskStatuses)
   const chatPanelRevision = useAgentSessionStore((s) => s.chatPanelRevision)
   const loadingSessionId = useAgentSessionStore((s) => s.loadingSessionId)
@@ -83,6 +84,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     setCurrentTitle,
     setChatScope,
     setCurrentToolProject,
+    setCurrentWorktree,
     setTaskStatuses,
     setChatPanelRevision,
     setLoadingSessionId,
@@ -108,6 +110,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     setCurrentRuntimeScopeId,
     setCurrentTitle,
     setCurrentToolProject,
+    setCurrentWorktree,
     setTaskStatuses,
   })
 
@@ -158,6 +161,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
       const nextAgent = await ServerAgent.create(sessionId, {
         scope,
         projectId: scope === 'project' ? project?.id : undefined,
+        worktree: scope === 'project' ? options?.worktree : undefined,
         source: options?.source,
         accessMode: resolvedAccessMode,
         yoloMode: agentAccessModeToYoloMode(resolvedAccessMode),
@@ -181,6 +185,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         agent: nextAgent,
         scope,
         project,
+        worktree: nextAgent.state.worktree ?? null,
         title: options?.title ?? 'New chat',
         createdAt: options?.createdAt ?? startedAt,
         status: deriveCreatedTaskStatus(nextAgent),
@@ -200,6 +205,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         onTaskCompleteRef,
         setTaskStatuses,
         setCurrentTitle,
+        setCurrentWorktree,
         setChatPanelRevision,
         syncSessionUI,
         pruneIdleTasks,
@@ -230,8 +236,21 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
       }
       return nextAgent
     },
-    [attachTaskToView, disposeDetachedAgent, pruneIdleTasks, refreshSessions, syncSessionUI, updateSessionTitle, storageRef, activeModelRef, agentAccessModeRef, activeProjectRef, defaultWorkspaceRef, setAgentAccessMode, setChatPanelRevision, setCurrentTitle, setTaskStatuses],
+    [attachTaskToView, disposeDetachedAgent, pruneIdleTasks, refreshSessions, syncSessionUI, updateSessionTitle, storageRef, activeModelRef, agentAccessModeRef, activeProjectRef, defaultWorkspaceRef, setAgentAccessMode, setChatPanelRevision, setCurrentTitle, setCurrentWorktree, setTaskStatuses],
   )
+
+  const worktreePreviewFromRequest = (req?: SessionWorktreeRequest | null): SessionWorktree | null => {
+    if (!req) return null
+    if (req.mode === 'attach') {
+      return {
+        path: req.path,
+        branch: req.branch,
+        baseBranch: req.baseBranch,
+        status: 'active',
+      }
+    }
+    return null
+  }
 
   const startDeferredSession = useCallback(async (options: StartDeferredSessionOptions) => {
     const transitionId = ++sessionTransitionSeqRef.current
@@ -247,9 +266,11 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
 
     const scope = options.scope
     const project = scope === 'project' ? options.project : (options.project ?? defaultWorkspaceRef.current)
+    const worktreeRequest = scope === 'project' ? (options.worktreeRequest ?? null) : null
     const deferredAgent = new DeferredSessionAgent({
       scope,
       project,
+      worktreeRequest,
       model: resolvedModel,
       thinkingLevel: resolvedThinkingLevel,
       accessMode: agentAccessModeRef.current,
@@ -281,12 +302,21 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     setCurrentRuntimeScopeId(runtimeScopeId)
     setCurrentTitle('New chat')
     setCurrentToolProject(project)
+    setCurrentWorktree(worktreePreviewFromRequest(worktreeRequest))
     agentRef.current = deferredAgent
     setAgent(deferredAgent)
     syncSessionUrl(undefined)
     pruneIdleTasks(undefined)
     return deferredAgent
-  }, [activeModelRef, createAgent, defaultWorkspaceRef, disposeDetachedAgent, pruneIdleTasks, storageRef, agentAccessModeRef, setChatPanelRevision, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject, setLoadingSessionId])
+  }, [activeModelRef, createAgent, defaultWorkspaceRef, disposeDetachedAgent, pruneIdleTasks, storageRef, agentAccessModeRef, setChatPanelRevision, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject, setCurrentWorktree, setLoadingSessionId])
+
+  const setDeferredWorktreeRequest = useCallback((request: SessionWorktreeRequest | null) => {
+    const current = agentRef.current
+    if (current instanceof DeferredSessionAgent) {
+      current.worktreeRequest = current.scope === 'project' ? request : null
+      setCurrentWorktree(current.scope === 'project' ? worktreePreviewFromRequest(request) : null)
+    }
+  }, [setCurrentWorktree])
 
   const performLoadSession = useCallback(
     async (sessionId: string, hints?: LoadSessionHints) => {
@@ -350,6 +380,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
           agent: restoredAgent,
           scope,
           project: scope === 'project' ? projectResult.project : defaultWorkspaceRef.current,
+          worktree: restoredAgent.state.worktree ?? snapshot.worktree ?? null,
           title: restoredAgent.title ?? snapshot.title ?? hints?.title ?? 'New chat',
           createdAt: snapshot.createdAt ?? hints?.createdAt ?? new Date().toISOString(),
           status: deriveRestoredTaskStatus(snapshot.status, restoredAgent),
@@ -370,6 +401,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
           onTaskCompleteRef,
           setTaskStatuses,
           setCurrentTitle,
+          setCurrentWorktree,
           setChatPanelRevision,
           syncSessionUI,
           pruneIdleTasks,
@@ -390,7 +422,11 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         if (loadedViaView) {
           void restoredAgent.syncState()
             .then(() => {
-              if (isLatestRequest()) setChatPanelRevision((current) => current + 1)
+              task.worktree = restoredAgent.state.worktree ?? null
+              if (isLatestRequest()) {
+                setCurrentWorktree(task.worktree)
+                setChatPanelRevision((current) => current + 1)
+              }
             })
             .catch((error) => logger.debug('Background state calibration failed:', error))
         }
@@ -400,7 +436,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         if (sessionTransitionSeqRef.current === transitionId) setLoadingSessionId(undefined)
       }
     },
-    [activeModelRef, activeProjectRef, agentAccessModeRef, attachTaskToView, defaultWorkspaceRef, pruneIdleTasks, refreshSessions, setAgentAccessMode, switchActiveProject, syncSessionUI, updateSessionTitle, setChatPanelRevision, setCurrentTitle, setLoadingSessionId, setTaskStatuses],
+    [activeModelRef, activeProjectRef, agentAccessModeRef, attachTaskToView, defaultWorkspaceRef, pruneIdleTasks, refreshSessions, setAgentAccessMode, switchActiveProject, syncSessionUI, updateSessionTitle, setChatPanelRevision, setCurrentTitle, setCurrentWorktree, setLoadingSessionId, setTaskStatuses],
   )
 
   const loadSession = useCallback<AgentManager['loadSession']>((sessionId, hints) => {
@@ -451,12 +487,14 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     currentTitle,
     chatScope,
     currentToolProject,
+    currentWorktree,
     taskStatuses,
     chatPanelRevision,
     loadingSessionId,
 
     createAgent,
     startDeferredSession,
+    setDeferredWorktreeRequest,
     loadSession,
     syncSessionUI,
     setChatPanelRevision,

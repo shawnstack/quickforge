@@ -3,16 +3,14 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 侧栏外层直接确认更新与共享更新状态（2026-12-16）
+## Git Worktree 隔离会话与 Subagent 隔离（2026-12-17）
 
-- **目标**：将软件更新的确认与执行从「必须点进设置 → 关于」前移到侧栏底部外层直接确认、原地展示进度与错误重试，并让关于页复用同一份全局更新状态。
+- **需求**：实现 QuickForge Git Worktree 全栈支持（会话级隔离、生命周期管理、全链路透传、合流/清理/失效恢复及 Subagent 隔离），并变基整合至最新 `origin/dev`。
 - **改动**：
-  - 扩展 `src/stores/update-check-store.ts` 与 `src/lib/update-check-poll.ts`：加入全局更新执行状态 `action`（`idle | updating | restarting | completed | error`、`message`、`error`、`logFile`）、`hasNewerVersion` 及检查序号守卫 `nextCheckSeq` / `commitCheckResult`，防止晚到旧检查结果覆盖新状态。
-  - 新增 `src/lib/update-runner.ts`：抽离统一确认弹窗、单飞防重入执行器 `confirmAndRunRuntimeUpdate` / `runRuntimeUpdate`、`/api/health` `bootId` 重启轮询与系统错误翻译。
-  - 更新 `src/hooks/useUpdateCheck.ts`、`src/components/sidebar/chat-sidebar/SidebarFooter.tsx`、`src/components/sidebar/chat-sidebar/sidebar-types.ts`、`src/components/sidebar/ChatSidebar.tsx`、`src/components/app/useAppNavigationShell.ts`、`src/lib/i18n.ts`：展开态/收起态外层直接弹出更新确认框、原地显示更新/重启进度与失败重试/详情入口，拆平嵌套按钮，补齐中英文文案并清理死键 `newVersionAvailableSub`。
-  - 改造 `src/components/settings/tabs/AboutSettingsTab.tsx`：直接消费全局更新检查结果与执行状态，发现新版本后无需二次点「检查更新」即可立即更新，并同步显示外层失败错误与日志路径。
-  - 新增/扩展单测：`tests/frontend/update-runner.test.ts`、`tests/frontend/sidebar-footer-update.test.ts`、`tests/frontend/about-settings-update.test.ts`、`tests/frontend/update-check-store.test.ts`。
-- **验证**：`npx vitest run sidebar i18n update about`（31 文件 199 用例）、`electron-autostart-structure`、`settings-workspace-react` 全通过；`npx tsc -b` 通过；全部 14 个改动及新增文件 `npx eslint` 0 错误；`SidebarFooter.tsx` 在 `semantic-color-class-parity.test.ts` 中 0 违规。
+  - 后端：新增 `server/worktree-service.mjs`、`server/worktree-helpers.mjs`、`server/routes/workspace-worktree-routes.mjs`；更新 `server/routes/workspace.mjs`、`server/routes/workspace-git-routes.mjs`、`server/routes/agent/session-routes.mjs`、`server/routes/terminal.mjs`、`server/session-lifecycle/*`、`server/agent-session-lifecycle.mjs`、`server/agent-persistence.mjs`、`server/agent-subagent-runner.mjs`、`server/agent-workflow-runner.mjs`、`server/workflow/validation.mjs`、`server/tools/definitions.mjs`、`server/tools/process-control.mjs`、`server/system-prompt.mjs`。
+  - 前端：新增 `src/lib/worktree-types.ts`、`src/components/git/GitWorktreeDialog.tsx`、`src/components/chat/NewChatProjectWorktreeControl.tsx`；更新 `src/lib/server-agent/*`、`src/hooks/useAgentManager.ts`、`src/hooks/agent-manager/*`、`src/hooks/useAppGit.ts`、`src/hooks/useSessionActions.ts`、`src/components/workspace/*`、`src/components/terminal/*`、`src/components/git/*`、`src/components/app/*`、`src/components/chat/NewChatProjectPicker.tsx`、`src/components/chat/NewChatProjectBranchControl.tsx`、`src/components/sidebar/chat-sidebar/SidebarSessionRow.tsx`、`src/lib/i18n.ts`。
+  - 测试与文档：新增 `tests/server/worktree-service.test.mjs` 与 `tests/frontend/worktree-api.test.ts`，同步更新 `docs/wiki`。
+- **验证**：变基至 `origin/dev` 后运行 `npx tsc -b`、`npm run lint`、`npm run build`、`npm run check:wiki` 及全量测试验证通过并推送至 `origin/dev`。
 
 ## Notes
 

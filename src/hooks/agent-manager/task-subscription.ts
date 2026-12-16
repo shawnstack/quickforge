@@ -3,7 +3,7 @@ import type { Api, Model } from '@earendil-works/pi-ai'
 import { logger } from '@/lib/logger'
 import type { ServerAgent } from '@/lib/server-agent'
 import type { DeferredSessionAgent } from '@/lib/deferred-session-agent'
-import type { BackgroundTask, BackgroundTaskStatus, ChatScope } from '@/lib/types'
+import type { BackgroundTask, BackgroundTaskStatus, ChatScope, SessionWorktree } from '@/lib/types'
 import { touchAgentTask } from '@/lib/agent-task-retention'
 import type { AgentManager, AgentManagerDeps } from './types'
 
@@ -18,6 +18,7 @@ export interface SubscribeServerAgentTaskParams {
   onTaskCompleteRef: MutableRefObject<AgentManagerDeps['onTaskComplete']>
   setTaskStatuses: Dispatch<SetStateAction<Record<string, BackgroundTaskStatus>>>
   setCurrentTitle: Dispatch<SetStateAction<string>>
+  setCurrentWorktree: Dispatch<SetStateAction<SessionWorktree | null>>
   setChatPanelRevision: Dispatch<SetStateAction<number>>
   syncSessionUI: (task: BackgroundTask) => Promise<void>
   pruneIdleTasks: (currentSessionId?: string) => void
@@ -57,6 +58,7 @@ export function subscribeServerAgentTask(params: SubscribeServerAgentTaskParams)
     onTaskCompleteRef,
     setTaskStatuses,
     setCurrentTitle,
+    setCurrentWorktree,
     setChatPanelRevision,
     syncSessionUI,
     pruneIdleTasks,
@@ -125,8 +127,21 @@ export function subscribeServerAgentTask(params: SubscribeServerAgentTaskParams)
       })
     }
 
+    if ((event as { type: string }).type === 'worktree_updated') {
+      const wtEvent = event as unknown as { type: 'worktree_updated'; worktree: SessionWorktree | null }
+      task.worktree = wtEvent.worktree ?? null
+      if (task.sessionId === currentSessionIdRef.current) {
+        setCurrentWorktree(task.worktree)
+      }
+      refreshSessions({ broadcast: true }).catch((err) => logger.error('Failed to refresh sessions:', err))
+    }
+
     if ((event as { type: string }).type === 'state') {
-      const stateEvent = event as unknown as { type: 'state'; model?: Model<Api> | null }
+      const stateEvent = event as unknown as { type: 'state'; model?: Model<Api> | null; worktree?: SessionWorktree | null }
+      if (stateEvent.worktree !== undefined) {
+        task.worktree = stateEvent.worktree ?? null
+        if (task.sessionId === currentSessionIdRef.current) setCurrentWorktree(task.worktree)
+      }
       if (stateEvent.model && agentRef.current === agent) {
         const changed = JSON.stringify(activeModelRef.current ?? null) !== JSON.stringify(stateEvent.model)
         activeModelRef.current = stateEvent.model

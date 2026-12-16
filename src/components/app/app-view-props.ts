@@ -167,6 +167,21 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     handleBranchCreated: workspace.handleBranchCreated,
     setGitGraphOpen: gitState.setGitGraphOpen,
     openWorkspaceGitChanges: workspace.openWorkspaceGitChanges,
+    worktree: {
+      activePath: workspace.activeWorktreePath,
+      pendingRequest: workspace.pendingWorktreeRequest,
+      onChangePendingRequest: workspace.handleChangePendingWorktreeRequest,
+      onCreate: () => {
+        gitState.setBranchMenuOpen(false)
+        workspace.setWorktreeCreateDialogOpen(true)
+      },
+      onStartSession: workspace.handleStartWorktreeSession,
+      onOpenSession: workspace.handleOpenWorktreeSession,
+      onMerge: workspace.handleOpenWorktreeMerge,
+      onChanged: () => { void workspace.refreshTitleGitStatus(true) },
+      onDetach: workspace.handleDetachCurrentWorktree,
+      onRecreate: workspace.handleRecreateCurrentWorktree,
+    },
     conversationView,
     setConversationView,
     showConversationTrace,
@@ -252,6 +267,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
         }
       : undefined,
     project: agentManager.currentToolProject,
+    worktreePath: workspace.activeWorktreePath,
     sessionId: agentManager.currentSessionId,
     open: workspaceInspectorOpen,
     onOpenChange: handleWorkspaceInspectorOpenChange,
@@ -288,11 +304,18 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     commitOpen: gitState.gitCommitDialogOpen,
     onCommitOpenChange: gitState.setGitCommitDialogOpen,
     project: agentManager.currentToolProject,
+    worktreePath: workspace.activeWorktreePath,
     status: gitState.titleGitStatus,
     onStatusChange: gitState.setTitleGitStatus,
     onCheckout: workspace.handleCheckoutTitleBranch,
     onRefreshStatus: workspace.refreshTitleGitStatus,
     onCompleted: workspace.handleGitOperationCompleted,
+    worktreeCreateOpen: workspace.worktreeCreateDialogOpen,
+    onWorktreeCreateOpenChange: workspace.setWorktreeCreateDialogOpen,
+    onWorktreeCreated: workspace.handleWorktreeCreated,
+    worktreeMergeTarget: workspace.worktreeMergeTarget,
+    onWorktreeMergeTargetChange: workspace.setWorktreeMergeTarget,
+    onWorktreeMerged: workspace.handleWorktreeMerged,
   }
 
   const overlayProps: ComponentProps<typeof AppOverlays> = {

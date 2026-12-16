@@ -1,6 +1,8 @@
 import { Agent } from '@earendil-works/pi-agent-core'
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
 import { normalizeCapabilityPolicy } from './agent-profile-schema.mjs'
+import { projectContextFromId } from './project-config.mjs'
+import { createGitWorktree, sameWorktreePath } from './worktree-service.mjs'
 import { readStore } from './storage.mjs'
 import { logger } from './utils/logger.mjs'
 import { serverConvertToLlm } from './message-converters.mjs'
@@ -48,6 +50,8 @@ import {
   reconcileSessionRuntimeConfig,
   resolveSessionCreationContext,
   createSessionRecord,
+  resolvedSessionSystemPrompt,
+  applyWorktreeToProjectContext,
 } from './session-lifecycle/runtime-init.mjs'
 import {
   ensureFullyMaterialized,
@@ -96,6 +100,7 @@ export async function createAgent(sessionId, config = {}) {
   const {
     scope = 'global',
     projectId = null,
+    worktree: rawWorktree = null,
     source = null,
     accessMode: rawAccessMode,
     yoloMode = false,
@@ -126,6 +131,7 @@ export async function createAgent(sessionId, config = {}) {
   const {
     initialGoal,
     projectContext,
+    resolvedWorktree,
     skillsContext,
     resolvedSystemPrompt,
     resolvedAgentProfile,
@@ -141,7 +147,9 @@ export async function createAgent(sessionId, config = {}) {
     initialNextIntentsRevision,
   } = await resolveSessionCreationContext({
     sessionId,
+    scope,
     projectId,
+    worktree: rawWorktree,
     systemPrompt,
     model,
     modelRef,
@@ -268,8 +276,14 @@ export async function createAgent(sessionId, config = {}) {
         }
         return undefined
       }
-      if (!projectContext?.workspaceRoot) {
+      if (!currentSession?.projectContext?.workspaceRoot) {
         return { block: true, reason: 'No active project. Select a project to use tools.' }
+      }
+      if (currentSession?.worktree?.status === 'missing' && !safeReadTools.has(toolName)) {
+        return {
+          block: true,
+          reason: 'This session\'s Git worktree directory no longer exists on disk. Detach to the main workspace or recreate the worktree before making changes.',
+        }
       }
       if (!hasFullAccess(currentSession)) {
         if (safeReadTools.has(toolName)) return undefined
@@ -284,6 +298,7 @@ export async function createAgent(sessionId, config = {}) {
     agent,
     projectContext,
     projectId,
+    worktree: resolvedWorktree,
     source,
     accessMode,
     resolvedYoloMode,
@@ -406,4 +421,97 @@ export function listSessions() {
 export async function shutdown() {
   const ids = [...agentSessions.keys()]
   await Promise.all(ids.map((id) => destroyAgent(id)))
+}
+
+/**
+ * Mark any live in-memory sessions bound to a removed worktree as missing and
+ * notify connected SSE clients so the UI can surface recovery options.
+ */
+export function markWorktreeSessionsMissing(worktreePath) {
+  if (!worktreePath) return 0
+  let updated = 0
+  for (const session of agentSessions.values()) {
+    if (!session?.worktree?.path) continue
+    if (!sameWorktreePath(session.worktree.path, worktreePath)) continue
+    session.worktree = { ...session.worktree, status: 'missing' }
+    emitSessionEvent(session, { type: 'worktree_updated', worktree: session.worktree })
+    updated += 1
+  }
+  return updated
+}
+
+/**
+ * Detach a session from its (possibly missing) worktree back to the project's
+ * main workspace so the user can continue working seamlessly.
+ */
+export async function detachSessionWorktree(sessionId) {
+  let session = agentSessions.get(sessionId)
+  if (!session) session = await restoreAgent(sessionId)
+  if (!session) {
+    throw Object.assign(new Error('Session not found'), { statusCode: 404 })
+  }
+  if (!session.projectId) {
+    throw Object.assign(new Error('Session is not bound to a project'), { statusCode: 400 })
+  }
+
+  const baseContext = await projectContextFromId(session.projectId)
+  session.worktree = null
+  session.projectContext = baseContext
+  if (session.managedSystemPrompt !== false) {
+    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
+      session.projectId,
+      session.agentProfile,
+      session.source,
+      session.projectContext,
+      null,
+    )
+  }
+  await rebuildSessionTools(session)
+  await persistSession(session)
+  emitSessionEvent(session, { type: 'worktree_updated', worktree: null })
+  return { ok: true, worktree: null }
+}
+
+/**
+ * Recreate a missing worktree for a session using its original branch/baseBranch.
+ */
+export async function recreateSessionWorktree(sessionId, options = {}) {
+  let session = agentSessions.get(sessionId)
+  if (!session) session = await restoreAgent(sessionId)
+  if (!session) {
+    throw Object.assign(new Error('Session not found'), { statusCode: 404 })
+  }
+  if (!session.projectId) {
+    throw Object.assign(new Error('Session is not bound to a project'), { statusCode: 400 })
+  }
+
+  const baseContext = await projectContextFromId(session.projectId)
+  const previous = session.worktree
+  const created = await createGitWorktree(baseContext.project, {
+    branch: typeof options.branch === 'string' && options.branch.trim() ? options.branch.trim() : previous?.branch,
+    baseBranch: typeof options.baseBranch === 'string' && options.baseBranch.trim() ? options.baseBranch.trim() : previous?.baseBranch,
+  })
+  const nextWorktree = {
+    path: created.path,
+    branch: created.branch,
+    baseBranch: created.baseBranch,
+    managed: created.managed,
+    createdAt: created.createdAt,
+    status: 'active',
+  }
+  session.worktree = nextWorktree
+  session.projectContext = applyWorktreeToProjectContext(baseContext, nextWorktree)
+  if (session.managedSystemPrompt !== false) {
+    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
+      session.projectId,
+      session.agentProfile,
+      session.source,
+      session.projectContext,
+      nextWorktree,
+    )
+  }
+  await rebuildSessionTools(session)
+  await persistSession(session)
+  emitSessionEvent(session, { type: 'worktree_updated', worktree: nextWorktree })
+  return { ok: true, worktree: nextWorktree, bootstrap: created.bootstrap }
 }

@@ -2,6 +2,7 @@ import path from 'node:path'
 import { WebSocketServer } from 'ws'
 import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { projectContextFromId, readProjectConfig, getActiveProject, resolveTerminalShellProfile } from '../project-config.mjs'
+import { resolveWorkspaceContext, sameWorktreePath } from '../worktree-service.mjs'
 import { getWorkspaceRoot, assertDirectory } from '../utils/workspace.mjs'
 import {
   attachTerminalClient,
@@ -27,9 +28,9 @@ async function assertLocalTerminalRequest(req, isLocalRequest) {
   if (!capabilities.enabled) throw error(capabilities.reason || 'Terminal is disabled', 403)
 }
 
-async function resolveTerminalCwd(projectId) {
+async function resolveTerminalCwd(projectId, worktreePath) {
   if (projectId) {
-    const context = await projectContextFromId(projectId)
+    const context = await resolveWorkspaceContext(projectId, worktreePath)
     return { cwd: context.workspaceRoot, projectId: context.project.id }
   }
 
@@ -65,14 +66,20 @@ export async function handleTerminalApi(req, res, url, options = {}) {
 
   if (req.method === 'GET' && url.pathname === '/api/terminal/sessions') {
     const projectId = url.searchParams.get('projectId') || undefined
-    sendJson(res, 200, { sessions: listTerminalSessions(projectId) })
+    const worktreePath = url.searchParams.get('worktreePath') || undefined
+    let list = listTerminalSessions(projectId)
+    if (worktreePath) {
+      list = list.filter((item) => sameWorktreePath(item.cwd, worktreePath))
+    }
+    sendJson(res, 200, { sessions: list })
     return
   }
 
   if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') {
     const body = await readJsonBody(req, 16 * 1024) || {}
     const projectId = typeof body.projectId === 'string' && body.projectId ? body.projectId : null
-    const { cwd, projectId: resolvedProjectId } = await resolveTerminalCwd(projectId)
+    const worktreePath = typeof body.worktreePath === 'string' && body.worktreePath.trim() ? body.worktreePath.trim() : undefined
+    const { cwd, projectId: resolvedProjectId } = await resolveTerminalCwd(projectId, worktreePath)
     const shellProfileId = typeof body.shellProfileId === 'string' ? body.shellProfileId : undefined
     const profile = await resolveTerminalShellProfile(shellProfileId)
     const session = await createTerminalSession({

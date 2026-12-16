@@ -34,6 +34,7 @@ type ReaderPanelTabFactory = (kind: WorkspacePanelTabKind, options?: { url?: str
 
 type UseWorkspaceReaderOptions = {
   projectId?: string
+  worktreePath?: string
   projectGuardRef: RefObject<WorkspaceInspectorProjectGuard>
   panelTabs: WorkspacePanelTab[]
   setPanelTabs: Dispatch<SetStateAction<WorkspacePanelTab[]>>
@@ -51,7 +52,7 @@ type UseWorkspaceReaderOptions = {
   openDiffTabRef: MutableRefObject<((path: string, switchToChanges: boolean) => void) | undefined>
 }
 
-export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setPanelTabs, setActivePanelTabId, activePanelTab, activeReaderTab, createPanelTab, createReaderPanelTab, openPanelTab, updatePanelTab, onPreviewArtifact, openFileTabRef, openCommandLogTabRef, openDocumentTabRef, openDiffTabRef }: UseWorkspaceReaderOptions) {
+export function useWorkspaceReader({ projectId, worktreePath, projectGuardRef, panelTabs, setPanelTabs, setActivePanelTabId, activePanelTab, activeReaderTab, createPanelTab, createReaderPanelTab, openPanelTab, updatePanelTab, onPreviewArtifact, openFileTabRef, openCommandLogTabRef, openDocumentTabRef, openDiffTabRef }: UseWorkspaceReaderOptions) {
   const loadingReaderKeysRef = useRef<Set<string>>(new Set())
   const refreshedReaderIdsRef = useRef<Set<string>>(new Set())
   const commandLogRequestSeqRef = useRef<Map<string, number>>(new Map())
@@ -109,29 +110,29 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     try {
       if (options.silent && options.currentFile) {
         try {
-          const meta = await getWorkspaceFileMeta(projectId, filePath, controller.signal)
+          const meta = await getWorkspaceFileMeta(projectId, filePath, controller.signal, worktreePath)
           if (!isLatest()) return
           if (workspaceFileMatchesMeta(options.currentFile, meta)) return
-          const file = await getWorkspaceFile(projectId, filePath, controller.signal)
+          const file = await getWorkspaceFile(projectId, filePath, controller.signal, worktreePath)
           if (!isLatest()) return
           applyFile(file)
-          if (!file.binary) void writeWorkspaceFileCache(serverKey, projectId, file)
+          if (!file.binary && !worktreePath) void writeWorkspaceFileCache(serverKey, projectId, file)
         } catch {
           return
         }
         return
       }
 
-      if (!options.bypassCacheRead) {
+      if (!options.bypassCacheRead && !worktreePath) {
         const cached = await readWorkspaceFileCache(serverKey, projectId, filePath)
         if (!isLatest()) return
         if (cached) {
           applyFile({ path: cached.path, content: cached.content, size: cached.size, mtimeMs: cached.mtimeMs, language: cached.language, readonly: true })
           try {
-            const meta = await getWorkspaceFileMeta(projectId, filePath, controller.signal)
+            const meta = await getWorkspaceFileMeta(projectId, filePath, controller.signal, worktreePath)
             if (!isLatest()) return
             if (workspaceFileMatchesMeta(cached, meta)) return
-            const file = await getWorkspaceFile(projectId, filePath, controller.signal)
+            const file = await getWorkspaceFile(projectId, filePath, controller.signal, worktreePath)
             if (!isLatest()) return
             applyFile(file)
             if (!file.binary) void writeWorkspaceFileCache(serverKey, projectId, file)
@@ -142,10 +143,10 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
         }
       }
       try {
-        const file = await getWorkspaceFile(projectId, filePath, controller.signal)
+        const file = await getWorkspaceFile(projectId, filePath, controller.signal, worktreePath)
         if (!isLatest()) return
         applyFile(file)
-        if (!file.binary) void writeWorkspaceFileCache(serverKey, projectId, file)
+        if (!file.binary && !worktreePath) void writeWorkspaceFileCache(serverKey, projectId, file)
       } catch (err) {
         if (!isLatest() || isAbortError(err)) return
         applyError(err)
@@ -159,7 +160,7 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId])
+  }, [projectId, worktreePath])
 
   const loadCommandLogIntoReaderTab = useCallback(async (panelTabId: string, readerId: string, logPath: string, logSessionId: string, projectToken: WorkspaceInspectorProjectToken) => {
     const loadingKey = `${projectToken.projectId}:${readerId}`
@@ -339,7 +340,7 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       && diffRequestSeqRef.current.get(loadingKey) === requestSeq
     )
     try {
-      const diff = await getGitFileDiff(projectToken.projectId, path, controller.signal)
+      const diff = await getGitFileDiff(projectToken.projectId, path, controller.signal, worktreePath)
       if (!isLatest()) return
       updatePanelTab(panelTabId, (tab) => ({ ...tab, readerTabs: (tab.readerTabs || []).map((item) => item.id === readerId ? { ...item, diff, loading: false, error: undefined, noChanges: undefined } : item) }))
     } catch (err) {

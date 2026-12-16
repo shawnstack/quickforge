@@ -6,6 +6,8 @@ import { t } from './i18n'
 
 export type { AgentAccessMode } from './agent-access-mode'
 export { agentAccessModeFromYoloMode, normalizeAgentAccessMode, agentAccessModeToYoloMode } from './agent-access-mode'
+export type { SessionWorktree, SessionWorktreeRequest } from './worktree-types'
+import type { SessionWorktree } from './worktree-types'
 
 export type BackgroundTaskStatus = 'running' | 'idle' | 'error' | 'aborted'
 
@@ -24,6 +26,10 @@ export type ProjectInfo = {
   skills?: string[]
   commandDir?: string
   kind?: 'bot'
+  worktree?: {
+    copyIgnoredFiles?: string[]
+    setupCommand?: string
+  }
 }
 
 export type SkillsScope = 'global' | 'project'
@@ -55,6 +61,7 @@ export type SessionTitleSource = 'default' | 'fallback' | 'ai' | 'manual'
 export type QuickForgeSessionMetadata = SessionMetadata & {
   scope?: ChatScope
   projectId?: string
+  worktree?: SessionWorktree
   source?: 'acp'
   titleSource?: SessionTitleSource
   accessMode?: AgentAccessMode
@@ -70,6 +77,7 @@ export type QuickForgeSessionMetadata = SessionMetadata & {
 export type QuickForgeSessionData = SessionData & {
   scope?: ChatScope
   projectId?: string
+  worktree?: SessionWorktree
   source?: 'acp'
   titleSource?: SessionTitleSource
   accessMode?: AgentAccessMode
@@ -87,6 +95,7 @@ export type BackgroundTask = {
   agent: ServerAgent
   scope: ChatScope
   project?: ProjectInfo
+  worktree?: SessionWorktree | null
   title: string
   createdAt?: string
   status: BackgroundTaskStatus

@@ -120,6 +120,16 @@ export function composeSystemPrompt(instructions = {}) {
     if (instructions.workspace.name) lines.push(`- Project name: ${escapeXml(instructions.workspace.name)}`)
     if (instructions.workspace.root) lines.push(`- Workspace root: ${escapeXml(instructions.workspace.root)}`)
     if (instructions.workspace.id) lines.push(`- Project ID: ${escapeXml(instructions.workspace.id)}`)
+    if (instructions.workspace.worktreeBranch) {
+      const baseSuffix = instructions.workspace.worktreeBaseBranch
+        ? ` (base: ${escapeXml(instructions.workspace.worktreeBaseBranch)})`
+        : ''
+      lines.push(`- Git worktree branch: ${escapeXml(instructions.workspace.worktreeBranch)}${baseSuffix}`)
+    }
+    if (instructions.workspace.mainRoot) {
+      lines.push(`- Main repository root: ${escapeXml(instructions.workspace.mainRoot)}`)
+      lines.push('- This session runs in an isolated Git worktree. All file edits and shell commands operate inside the worktree root above.')
+    }
     if (lines.length) {
       parts.push(`
 <workspace_context>

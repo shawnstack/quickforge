@@ -365,6 +365,23 @@ export function destroyTerminalSession(sessionId) {
   return true
 }
 
+export function destroyTerminalSessionsForCwd(targetCwd) {
+  if (!targetCwd || typeof targetCwd !== 'string') return 0
+  const resolvedTarget = path.resolve(targetCwd)
+  const normTarget = process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget
+  const prefix = normTarget.endsWith(path.sep) ? normTarget : `${normTarget}${path.sep}`
+  let destroyed = 0
+  for (const [id, session] of [...sessions.entries()]) {
+    if (!session?.cwd) continue
+    const resolvedCwd = path.resolve(session.cwd)
+    const normCwd = process.platform === 'win32' ? resolvedCwd.toLowerCase() : resolvedCwd
+    if (normCwd === normTarget || normCwd.startsWith(prefix)) {
+      if (destroyTerminalSession(id)) destroyed += 1
+    }
+  }
+  return destroyed
+}
+
 export function shutdownTerminalSessions() {
   if (cleanupTimer) {
     clearInterval(cleanupTimer)

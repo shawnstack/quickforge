@@ -19,12 +19,16 @@ export function getTerminalCapabilities() {
   return fetchJson<TerminalCapabilities>('/api/terminal/capabilities', { cache: 'default' })
 }
 
-export function listTerminalSessions(projectId?: string) {
-  const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''
+export function listTerminalSessions(projectId?: string, worktreePath?: string) {
+  const params = new URLSearchParams()
+  if (projectId) params.set('projectId', projectId)
+  if (worktreePath) params.set('worktreePath', worktreePath)
+  const qs = params.toString()
+  const query = qs ? `?${qs}` : ''
   return fetchJson<{ sessions: TerminalSession[] }>(`/api/terminal/sessions${query}`)
 }
 
-export function createTerminalSession(input: { projectId?: string; name?: string; cols?: number; rows?: number; shellProfileId?: string; shellProfileName?: string }) {
+export function createTerminalSession(input: { projectId?: string; worktreePath?: string; name?: string; cols?: number; rows?: number; shellProfileId?: string; shellProfileName?: string }) {
   return fetchJson<TerminalSession>('/api/terminal/sessions', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

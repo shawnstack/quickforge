@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { ConversationHeader } from '@/components/app/ConversationHeader'
+import { ConversationHeader, type AppMainWorktreeControls } from '@/components/app/ConversationHeader'
 import { ConversationLoadingScreen } from '@/components/app/StartupScreens'
 import { BotMascot } from '@/components/bots/mascot/BotMascot'
 import { locateChatMascotTarget, resolveMascotTitle } from '@/components/bots/mascot/mascot-state'
@@ -68,6 +68,7 @@ type AppMainProps = {
   handleBranchCreated: HeaderProps['onBranchCreated']
   setGitGraphOpen: (open: boolean) => void
   openWorkspaceGitChanges: HeaderProps['onOpenChanges']
+  worktree?: AppMainWorktreeControls
   conversationView: HeaderProps['conversationView']
   setConversationView: HeaderProps['onSetConversationView']
   showConversationTrace: boolean
@@ -155,6 +156,7 @@ export function AppMain(props: AppMainProps) {
     handleBranchCreated,
     setGitGraphOpen,
     openWorkspaceGitChanges,
+    worktree,
     conversationView,
     setConversationView,
     showConversationTrace,
@@ -312,6 +314,7 @@ export function AppMain(props: AppMainProps) {
         gitRepository={headerGitRepository}
         gitBranch={headerGitBranch}
         gitDirtyCount={headerGitDirtyCount}
+        worktree={agentManager.currentWorktree}
         branchMenuOpen={branchMenuOpen}
         onBranchMenuToggle={() => setBranchMenuOpen((value) => !value)}
         onCheckout={handleCheckoutTitleBranch}
@@ -324,6 +327,13 @@ export function AppMain(props: AppMainProps) {
           setBranchMenuOpen(false)
           openWorkspaceGitChanges()
         }}
+        onCreateWorktree={worktree?.onCreate}
+        onStartWorktreeSession={worktree?.onStartSession}
+        onOpenWorktreeSession={worktree?.onOpenSession}
+        onMergeWorktree={worktree?.onMerge}
+        onWorktreeChanged={worktree?.onChanged}
+        onDetachWorktree={worktree?.onDetach}
+        onRecreateWorktree={worktree?.onRecreate}
         showViewSwitch={showConversationTrace && Boolean(agentManager.currentSessionId)}
         conversationView={conversationView}
         onSetConversationView={setConversationView}
@@ -451,12 +461,20 @@ export function AppMain(props: AppMainProps) {
                     branch={emptyStateBranch}
                     branchMenu={emptyStateProject?.id && emptyStateBranch ? {
                       projectId: emptyStateProject.id,
+                      worktreePath: worktree?.activePath,
                       dirtyCount: titleGitStatus?.counts?.total ?? 0,
                       onCheckout: handleCheckoutTitleBranch,
                       onCreated: handleBranchCreated,
                       onOpenGraph: () => setGitGraphOpen(true),
                       onOpenChanges: openWorkspaceGitChanges,
+                      onCreateWorktree: worktree?.onCreate,
+                      onStartWorktreeSession: worktree?.onStartSession,
+                      onOpenWorktreeSession: worktree?.onOpenSession,
+                      onMergeWorktree: worktree?.onMerge,
+                      onWorktreeChanged: worktree?.onChanged,
                     } : undefined}
+                    worktreeRequest={worktree?.pendingRequest}
+                    onChangeWorktreeRequest={worktree?.onChangePendingRequest}
                     onSelectProject={handleSelectEmptyStateProject}
                     onClearProject={handleClearEmptyStateProject}
                     onNewProject={handleSelectEmptyStateNewProject}
@@ -482,6 +500,7 @@ export function AppMain(props: AppMainProps) {
         <Suspense fallback={<LazyPanelFallback />}>
           <TerminalDock
             project={agentManager.currentToolProject}
+            worktreePath={worktree?.activePath}
             pendingCommand={pendingTerminalCommand}
             onPendingCommandHandled={handlePendingTerminalCommandHandled}
             onCollapse={() => setTerminalDockOpen(false)}

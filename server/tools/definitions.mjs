@@ -28,6 +28,9 @@ export const subagentTool = {
     task: Type.String({ description: 'Concrete, bounded task for the subagent.' }),
     context: Type.Optional(Type.String({ description: 'Focused context from the parent conversation or plan.' })),
     expectedOutput: Type.Optional(Type.String({ description: 'Output requirements for the result.' })),
+    isolation: Type.Optional(Type.Union([Type.Literal('worktree')], {
+      description: 'Set to "worktree" to run the subagent in an isolated temporary Git worktree. Kept if it produces changes/commits (returning path and branch); auto-cleaned if unchanged.',
+    })),
   }),
 }
 
@@ -37,7 +40,7 @@ export const workflowTool = {
   description: `Orchestrate multiple subagents and tools from a JavaScript async function body ending with "return <JSON-serializable value>". Use for fan-out research or staged pipelines; use run_subagent for a single delegation.
 
 Hooks:
-- agent(prompt, options?) -> final text or null on failure. options: label, phase, profile ("general" default, "explore", or enabled custom profile), context, expectedOutput, schema (JSON Schema; returns validated object), maxRuntimeMs, maxToolCalls, model.
+- agent(prompt, options?) -> final text or null on failure. options: label, phase, profile ("general" default, "explore", or enabled custom profile), context, expectedOutput, schema (JSON Schema; returns validated object), maxRuntimeMs, maxToolCalls, model, isolation ("worktree" to run in an isolated temporary Git worktree).
 - tool(name, args?, options?) -> tool text result or null on failure. options: label, phase. Supports workspace, present_files, skill, and MCP/plugin tools; excludes ask_user, todo_write, memory, subagent/workflow tools, and run_command with run_in_background.
 - parallel(thunks) -> results in input order (throwing thunk resolves null).
 - pipeline(items, ...stages) -> runs each item independently through stage(prev, item, index) (throwing stage yields null and skips remaining stages).

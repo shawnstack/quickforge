@@ -1,4 +1,5 @@
-import { projectContextFromId } from '../project-config.mjs'
+import { resolveWorkspaceContext } from '../worktree-service.mjs'
+import { handleGitWorktreeRoutes } from './workspace-worktree-routes.mjs'
 import {
   resolveWorkspacePath,
   assertSafeWorkspacePath,
@@ -38,7 +39,8 @@ async function projectContextFromUrl(url) {
     error.statusCode = 400
     throw error
   }
-  return projectContextFromId(projectId)
+  const worktreePath = url.searchParams.get('worktreePath') || undefined
+  return resolveWorkspaceContext(projectId, worktreePath)
 }
 
 async function handleGitStatus(req, res, url) {
@@ -89,7 +91,8 @@ async function handleGitCheckout(req, res) {
     error.statusCode = 400
     throw error
   }
-  const context = await projectContextFromId(projectId)
+  const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
+  const context = await resolveWorkspaceContext(projectId, worktreePath)
   if (!(await isGitRepository(context.workspaceRoot))) {
     const error = new Error('This project is not a Git repository')
     error.statusCode = 400
@@ -109,7 +112,8 @@ async function handleGitCreateBranch(req, res) {
     error.statusCode = 400
     throw error
   }
-  const context = await projectContextFromId(projectId)
+  const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
+  const context = await resolveWorkspaceContext(projectId, worktreePath)
   if (!(await isGitRepository(context.workspaceRoot))) {
     const error = new Error('This project is not a Git repository')
     error.statusCode = 400
@@ -183,7 +187,8 @@ async function contextFromGitBody(req) {
     error.statusCode = 400
     throw error
   }
-  return { context: await projectContextFromId(projectId), body }
+  const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
+  return { context: await resolveWorkspaceContext(projectId, worktreePath), body }
 }
 
 async function handleGitGenerateCommitMessage(req, res, requestContext = {}) {
@@ -301,6 +306,9 @@ export async function handleGitApi(req, res, url, requestContext = {}) {
   }
   if (req.method === 'POST' && url.pathname === '/api/git/commit-and-push') {
     await handleGitCommitAndPush(req, res)
+    return
+  }
+  if (await handleGitWorktreeRoutes(req, res, url)) {
     return
   }
 

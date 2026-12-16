@@ -1,6 +1,8 @@
 /* eslint-disable react-refresh/only-export-components -- exports the control components plus the shared access-mode labels used by the menu and the trigger. */
 import { forwardRef, type RefObject, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { isMobileViewportNow } from '@/hooks/useMobileViewport'
 import { t } from '@/lib/i18n'
 import type { AgentAccessMode } from '@/lib/types'
 
@@ -111,6 +113,7 @@ export type AgentAccessMenuProps = {
   anchor: { left: number; top: number; width: number; placement?: 'top' | 'bottom' } | null
   menuRef: RefObject<HTMLDivElement | null>
   onSelect: (mode: AgentAccessMode) => void
+  onClose?: () => void
 }
 
 /** Measure fixed menu coordinates for a trigger rect, flipping below when space above is tighter. */
@@ -145,7 +148,45 @@ export function positionAgentAccessMenu(
   }
 }
 
-export function AgentAccessMenu({ mode, anchor, menuRef, onSelect }: AgentAccessMenuProps) {
+export function AgentAccessMenu({ mode, anchor, menuRef, onSelect, onClose }: AgentAccessMenuProps) {
+  const mobileViewport = isMobileViewportNow()
+  const items = (['default', 'full-access'] as const).map((itemMode) => {
+    const selected = itemMode === mode
+    return (
+      <button
+        key={itemMode}
+        type="button"
+        className={mobileViewport
+          ? 'quickforge-agent-access-item min-h-11 rounded-xl px-3'
+          : 'quickforge-agent-access-item'}
+        role="menuitemradio"
+        aria-checked={selected}
+        data-quickforge-agent-access-mode={itemMode}
+        onPointerDown={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          onSelect(itemMode)
+        }}
+      >
+        <span className="quickforge-agent-access-check-slot">{selected ? <AccessCheckIcon /> : null}</span>
+        <span className="quickforge-agent-access-option-icon-wrap">
+          {itemMode === 'full-access' ? <WarningIcon /> : <ShieldIcon />}
+        </span>
+        <span className="quickforge-agent-access-item-label">{agentAccessLabel(itemMode)}</span>
+      </button>
+    )
+  })
+
+  if (mobileViewport && onClose) {
+    return (
+      <MobileBottomSheet open title={t('agentAccessMenuLabel')} ariaLabel={t('agentAccessMenuLabel')} onClose={onClose}>
+        <div ref={menuRef} role="menu" aria-label={t('agentAccessMenuLabel')} className="flex flex-col gap-1 py-1">
+          {items}
+        </div>
+      </MobileBottomSheet>
+    )
+  }
+
   const menu = (
     <div
       ref={menuRef}
@@ -158,30 +199,7 @@ export function AgentAccessMenu({ mode, anchor, menuRef, onSelect }: AgentAccess
         : { left: '-9999px', top: '-9999px', width: `${MENU_WIDTH}px` }}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      {(['default', 'full-access'] as const).map((itemMode) => {
-        const selected = itemMode === mode
-        return (
-          <button
-            key={itemMode}
-            type="button"
-            className="quickforge-agent-access-item"
-            role="menuitemradio"
-            aria-checked={selected}
-            data-quickforge-agent-access-mode={itemMode}
-            onPointerDown={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onSelect(itemMode)
-            }}
-          >
-            <span className="quickforge-agent-access-check-slot">{selected ? <AccessCheckIcon /> : null}</span>
-            <span className="quickforge-agent-access-option-icon-wrap">
-              {itemMode === 'full-access' ? <WarningIcon /> : <ShieldIcon />}
-            </span>
-            <span className="quickforge-agent-access-item-label">{agentAccessLabel(itemMode)}</span>
-          </button>
-        )
-      })}
+      {items}
     </div>
   )
 

@@ -18,6 +18,7 @@ type UseSidebarDragAndDropOptions = {
   onReorderProjects: (orderedIds: string[]) => void
   onReorderSections: (activeId: SidebarSectionId, overId: SidebarSectionId) => void
   onProjectDragStart: () => void
+  disabled?: boolean
 }
 
 /** 管理侧栏顶层区块与项目列表的拖拽排序状态、点击防误触守卫及视口边界夹取。 */
@@ -27,6 +28,7 @@ export function useSidebarDragAndDrop({
   onReorderProjects,
   onReorderSections,
   onProjectDragStart,
+  disabled = false,
 }: UseSidebarDragAndDropOptions) {
   const [isProjectDragging, setIsProjectDragging] = useState(false)
   const [draggingSectionId, setDraggingSectionId] = useState<SidebarSectionId>()
@@ -44,6 +46,7 @@ export function useSidebarDragAndDrop({
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
+  const emptySensors = useSensors()
 
   const finishSectionDrag = useCallback(() => {
     suppressSectionHeaderClickRef.current = true
@@ -120,8 +123,8 @@ export function useSidebarDragAndDrop({
   }, [finishProjectDrag, projectIds, onReorderProjects])
 
   return {
-    sensors,
-    sectionSensors,
+    sensors: disabled ? emptySensors : sensors,
+    sectionSensors: disabled ? emptySensors : sectionSensors,
     isProjectDragging,
     draggingSectionId,
     isSectionDragging: draggingSectionId !== undefined,

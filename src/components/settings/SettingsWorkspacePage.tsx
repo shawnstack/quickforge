@@ -67,6 +67,13 @@ const STATE_PRESERVING_TAB_KEYS = new Set<SettingsInitialTab>([
   'about',
 ])
 
+const MOBILE_CORE_SETTINGS_TABS: readonly SettingsInitialTab[] = [
+  'defaults',
+  'appearance',
+  'customModels',
+  'network',
+]
+
 const SETTINGS_SEARCH_INPUT_PROPS = {
   type: 'text',
   name: 'qf-settings-search',
@@ -101,6 +108,9 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
   const visibleGroups = settings.groups
     .map((group) => ({ key: group.key, getLabel: group.getLabel, items: group.items.filter(matchesSearch) }))
     .filter((group) => group.items.length > 0)
+  const mobileCoreItems = MOBILE_CORE_SETTINGS_TABS
+    .map((key) => settings.items.find((item) => item.key === key))
+    .filter((item): item is SettingsNavItem => Boolean(item && matchesSearch(item)))
   const aboutVisible = Boolean(aboutItem && matchesSearch(aboutItem))
   const hasNoResults = Boolean(normalizedQuery) && visibleGroups.length === 0 && !aboutVisible
 
@@ -251,7 +261,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
       </aside>
 
       <main className="relative flex min-w-0 flex-1 flex-col bg-[var(--quickforge-main-bg)] md:overflow-hidden md:rounded-tl-2xl md:border-l md:border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]">
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-3 pr-4 md:px-5">
+        <header className="quickforge-mobile-safe-header flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-3 pr-4 md:px-5">
           <Button
             variant="ghost"
             size="icon"
@@ -279,51 +289,16 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
 
         <div className={cn('flex min-h-0 flex-1 flex-col md:hidden', mobileDetail !== null && 'hidden')}>
           <div className="quickforge-settings-mobile-list">
-            <div className="quickforge-settings-inline-field px-1 pb-2 pt-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <input
-                {...SETTINGS_SEARCH_INPUT_PROPS}
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') clearSearch()
-                }}
-                className="quickforge-settings-input pr-10"
-                placeholder={t('searchSettings')}
-                aria-label={t('searchSettings')}
-              />
-              {searchQuery
-                ? (
-                  <button
-                    type="button"
-                    className="quickforge-settings-inline-field-button"
-                    onClick={clearSearch}
-                    aria-label={t('clearSearch')}
-                  >
-                    <X className="size-4" />
-                  </button>
-                )
-                : null}
-            </div>
             <nav className="flex flex-col gap-4" aria-label={t('settings')}>
-              {hasNoResults
-                ? <div className="px-2 py-6 text-center text-sm text-muted-foreground">{t('noMatchingSettings')}</div>
-                : null}
-              {visibleGroups.map((group) => (
-                <div key={group.key}>
-                  <div className="px-2 pb-1.5 text-[11px] font-medium text-muted-foreground">{group.getLabel()}</div>
-                  <div className="quickforge-settings-mobile-list-card">
-                    {group.items.map((item) => renderMobileNavItem(item, settings.items.indexOf(item)))}
-                  </div>
+              {mobileCoreItems.length > 0 ? (
+                <div className="quickforge-settings-mobile-list-card">
+                  {mobileCoreItems.map((item) => renderMobileNavItem(item, settings.items.indexOf(item)))}
                 </div>
-              ))}
+              ) : null}
               {aboutItem && aboutVisible
                 ? (
-                  <div>
-                    <div className="px-2 pb-1.5 text-[11px] font-medium text-muted-foreground">{t('about')}</div>
-                    <div className="quickforge-settings-mobile-list-card">
-                      {renderMobileNavItem(aboutItem, aboutIndex)}
-                    </div>
+                  <div className="quickforge-settings-mobile-list-card">
+                    {renderMobileNavItem(aboutItem, aboutIndex)}
                   </div>
                 )
                 : null}

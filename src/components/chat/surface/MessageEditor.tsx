@@ -6,6 +6,7 @@ import { showAlert } from '@/components/ui/confirm-dialog'
 import type { Api, Attachment, Model, ThinkingLevel } from './ChatTypes'
 import { loadSurfaceAttachment } from './attachment-loader'
 import { isDesktopApp } from '@/lib/desktop-app'
+import { isTouchMobileDevice } from '@/hooks/useMobileViewport'
 import { getDesktopPastedFilePaths } from '@/lib/desktop-file-bridge'
 import { canResolveWebPastedPaths, resolveWebPastedPaths } from '@/lib/web-pasted-file-paths'
 import { editedRange, expandPathBatches, splicePathBatches, type PathBatch } from './composer-path-chips'
@@ -146,7 +147,7 @@ const ComposerTextarea = memo(function ComposerTextarea({
     }
     const decision = resolveEditorKeyDown(
       { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing },
-      { isStreaming, processingFiles, canSend },
+      { isStreaming, processingFiles, canSend, enterInsertsNewline: isTouchMobileDevice() },
     )
     if (decision.preventDefault) event.preventDefault()
     if (decision.action === 'send') onSend?.(store.getText(), store.getAttachments())

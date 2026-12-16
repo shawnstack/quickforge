@@ -1,4 +1,4 @@
-import { BookOpen, Bot, CalendarClock, MessageSquare, MessageSquarePlus, PanelLeft, PanelLeftOpen, Plus, Search, Server } from 'lucide-react'
+import { BookOpen, Bot, CalendarClock, MessageSquare, MessageSquarePlus, PanelLeft, PanelLeftOpen, Plus, Search, Server, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { BotMascot } from '../../bots/mascot/BotMascot'
@@ -19,6 +19,7 @@ import {
 /** 侧栏顶部：logo（点击开工作台）/ 开合按钮 + 「对话 / BOT」模式切换 + 新对话、搜索、定时任务、技能、MCP、Agents 入口。 */
 export function SidebarHeaderNav({
   sidebarOpen,
+  isMobile = false,
   onToggleSidebar,
   onStartNewDefaultChat,
   onOpenSearch,
@@ -31,6 +32,7 @@ export function SidebarHeaderNav({
   onStartNewBot,
 }: {
   sidebarOpen: boolean
+  isMobile?: boolean
   onToggleSidebar: () => void
   onStartNewDefaultChat: () => void
   onOpenSearch: () => void
@@ -45,11 +47,91 @@ export function SidebarHeaderNav({
   const rowClass = sidebarRowClass(sidebarOpen)
   const sessionTitleClass = sidebarSessionTitleClass
   const setWorkbenchOpen = useUIStore((s) => s.setWorkbenchOpen)
-  // 「对话 / BOT」二选一：点当前项不该再触发一次切模式（会白白刷新一次会话）。
   const selectMode = (next: 'chat' | 'bot') => {
     const alreadyActive = next === 'bot' ? botMode : !botMode
     if (alreadyActive) return
     onToggleBotMode()
+  }
+
+  if (isMobile) {
+    return (
+      <div className="shrink-0 px-3 pt-2.5 pb-2">
+        <div className="flex items-center gap-2">
+          <div className={cn(modeSwitcherTrackClass, 'mt-0 min-w-0 flex-1')} role="group" aria-label={t('modeSwitcherLabel')}>
+            <button
+              type="button"
+              className={cn(
+                modeSwitcherOptionClass,
+                'h-8',
+                botMode ? modeSwitcherOptionIdleClass : modeSwitcherOptionActiveClass,
+              )}
+              onClick={() => selectMode('chat')}
+              aria-pressed={!botMode}
+            >
+              <MessageSquare className="size-3.5 shrink-0" />
+              <span className="truncate">{t('chatModeLabel')}</span>
+            </button>
+            <button
+              type="button"
+              className={cn(
+                modeSwitcherOptionClass,
+                'h-8',
+                botMode ? modeSwitcherOptionActiveClass : modeSwitcherOptionIdleClass,
+              )}
+              onClick={() => selectMode('bot')}
+              aria-pressed={botMode}
+            >
+              <BotMascot size={18} look={{ animated: false }} className="shrink-0" />
+              <span className="truncate">{t('botModeLabel')}</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            className={cn(iconButtonClass, 'inline-flex size-9 shrink-0 items-center justify-center')}
+            onClick={onToggleSidebar}
+            aria-label={t('close')}
+            title={t('close')}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="mt-2 flex items-center gap-1.5">
+          {botMode ? (
+            <button
+              type="button"
+              className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              onClick={onStartNewBot}
+              aria-label={t('newBot')}
+            >
+              <Plus className="size-4 shrink-0" />
+              <span className="truncate">{t('newBot')}</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                onClick={onStartNewDefaultChat}
+                aria-label={t('startNewChat')}
+              >
+                <MessageSquarePlus className="size-4 shrink-0" />
+                <span className="truncate">{t('startNewChat')}</span>
+              </button>
+              <button
+                type="button"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                onClick={onOpenSearch}
+                aria-label={t('search')}
+                title={t('search')}
+              >
+                <Search className="size-4" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    )
   }
 
   return (

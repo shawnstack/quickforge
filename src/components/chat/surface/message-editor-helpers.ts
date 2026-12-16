@@ -25,6 +25,7 @@ export interface EditorKeyDownContext {
   isStreaming: boolean
   processingFiles: boolean
   canSend: boolean
+  enterInsertsNewline?: boolean
 }
 
 export interface EditorKeyDownDecision {
@@ -39,6 +40,9 @@ export function resolveEditorKeyDown(event: EditorKeyEventLike, context: EditorK
   }
 
   if (event.key === 'Enter' && !event.shiftKey) {
+    if (context.enterInsertsNewline) {
+      return { action: 'none', preventDefault: false }
+    }
     const canSendNow = !context.isStreaming && !context.processingFiles && context.canSend
     return { action: canSendNow ? 'send' : 'none', preventDefault: true }
   }

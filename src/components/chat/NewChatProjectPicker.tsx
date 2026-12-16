@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, Folder, Loader2, Plus, Search, X } from 'lucide-react'
+import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { NewChatProjectBranchControl, type NewChatBranchMenuOptions } from './NewChatProjectBranchControl'
 import type { ProjectInfo } from '@/lib/types'
 import { t } from '@/lib/i18n'
@@ -53,6 +55,7 @@ export function NewChatProjectPicker({
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string>('')
   const nameInputRef = useRef<HTMLInputElement | null>(null)
+  const isMobileViewport = useMobileViewport()
   const shownProject = selectedProject
   const selectedProjectId = shownProject?.id
   const shownBranch = selectedProjectId ? branch?.trim() || undefined : undefined
@@ -275,9 +278,7 @@ export function NewChatProjectPicker({
     'aria-expanded': open,
   } as const
 
-  const popover = open && popoverStyle ? (
-    <div ref={popoverRef} className="quickforge-project-picker-popover quickforge-menu-in" style={popoverStyle} role="menu">
-      {view === 'list' ? (
+  const pickerContent = view === 'list' ? (
         <>
           <label className="quickforge-project-picker-search">
             <Search className="size-4" aria-hidden="true" />
@@ -285,7 +286,7 @@ export function NewChatProjectPicker({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('searchProjects')}
-              autoFocus
+              autoFocus={!isMobileViewport}
             />
           </label>
 
@@ -307,17 +308,19 @@ export function NewChatProjectPicker({
             )}
           </div>
 
-          <div className="quickforge-project-picker-separator" />
+          {!isMobileViewport ? <div className="quickforge-project-picker-separator" /> : null}
 
-          <button
-            type="button"
-            className="quickforge-project-picker-item"
-            onClick={handleSelectDirectory}
-            role="menuitem"
-          >
-            <Folder className="size-4 quickforge-project-picker-item-leading" aria-hidden="true" />
-            <span className="truncate">{t('selectProjectDirectory')}</span>
-          </button>
+          {!isMobileViewport ? (
+            <button
+              type="button"
+              className="quickforge-project-picker-item"
+              onClick={handleSelectDirectory}
+              role="menuitem"
+            >
+              <Folder className="size-4 quickforge-project-picker-item-leading" aria-hidden="true" />
+              <span className="truncate">{t('selectProjectDirectory')}</span>
+            </button>
+          ) : null}
 
           {onCreateProject ? (
             <button
@@ -430,7 +433,11 @@ export function NewChatProjectPicker({
             </button>
           </div>
         </div>
-      )}
+      )
+
+  const popover = open && !isMobileViewport && popoverStyle ? (
+    <div ref={popoverRef} className="quickforge-project-picker-popover quickforge-menu-in" style={popoverStyle} role="menu">
+      {pickerContent}
     </div>
   ) : null
 
@@ -464,15 +471,30 @@ export function NewChatProjectPicker({
             <span className="truncate">{t('chooseProject')}</span>
           </span>
         )}
-        <NewChatProjectBranchControl
-          branch={shownBranch}
-          branchMenu={branchMenu}
-          open={branchMenuOpen}
-          onToggle={toggleBranchMenu}
-          onClose={closeBranchMenu}
-        />
+        {!isMobileViewport ? (
+          <NewChatProjectBranchControl
+            branch={shownBranch}
+            branchMenu={branchMenu}
+            open={branchMenuOpen}
+            onToggle={toggleBranchMenu}
+            onClose={closeBranchMenu}
+          />
+        ) : null}
       </div>
-      {typeof document !== 'undefined' ? createPortal(popover, document.body) : null}
+      {isMobileViewport ? (
+        <MobileBottomSheet
+          open={open}
+          title={view === 'create' ? t('newProjectInWorkspace') : t('chooseProject')}
+          ariaLabel={t('chooseProject')}
+          onClose={() => setOpen(false)}
+        >
+          <div ref={popoverRef} className="quickforge-project-picker-popover quickforge-mobile-sheet-popover" role="menu">
+            {pickerContent}
+          </div>
+        </MobileBottomSheet>
+      ) : (
+        typeof document !== 'undefined' ? createPortal(popover, document.body) : null
+      )}
     </div>
   )
 }

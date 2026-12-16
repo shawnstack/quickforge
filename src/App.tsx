@@ -21,6 +21,7 @@ import {
 import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
 import { useAppLoadingEffects, useAppLoadingTransitions } from '@/hooks/useAppLoadingTransitions'
 import { useCrossTabSync } from '@/hooks/useCrossTabSync'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { usePinnedSummaryModel } from '@/hooks/usePinnedSummaryModel'
 import { useWorkbenchScreensaver } from '@/hooks/useWorkbenchScreensaver'
 import { resolveShareRouteId } from '@/lib/app-route'
@@ -105,6 +106,7 @@ function MainApp() {
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
   const handleSidebarWidthChange = useCallback((width: number) => setSidebarWidth(width), [setSidebarWidth])
+  const isMobileViewport = useMobileViewport(mobileShell)
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined
@@ -309,6 +311,7 @@ function MainApp() {
     headerGitDirtyCount,
     emptyStateProject,
     emptyStateBranch,
+    isMobileViewport,
   })
 
   if (workspace.startupError) {
@@ -370,7 +373,7 @@ function MainApp() {
       onOpenUpdate={openDesktopUpdatePage}
       onExit={exitDesktopApp}
     />
-    {!ui.settingsDialogOpen && (
+    {!ui.settingsDialogOpen && !isMobileViewport && (
       <WindowToolbar
         {...windowToolbarProps}
         conversationHeaderRef={conversationHeaderRef}
@@ -413,11 +416,11 @@ function MainApp() {
         >
           <button
             type="button"
-            className="absolute inset-0 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/35 backdrop-blur-[2px]"
             onClick={closeMobileSidebar}
             aria-label={t('toggleSidebar')}
           />
-          <div className="absolute inset-y-0 left-0 shadow-quickforge">
+          <div className="quickforge-mobile-drawer-panel absolute inset-y-0 left-0 shadow-quickforge">
             <ChatSidebar
               variant="mobile"
               {...sidebarCommonProps}

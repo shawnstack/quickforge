@@ -2,6 +2,8 @@ import { useInspectorGitState, useInspectorGit, useInspectorReviewSelection, use
 import { useInspectorTabsState, useInspectorTabsEffects, useInspectorTabsActions, viewFromPanelKind } from './useInspectorTabs'
 import { useInspectorLayoutState, useInspectorViewport, useInspectorVisibility, useInspectorWidth, useInspectorLayoutActions, WORKSPACE_INSPECTOR_MIN_WIDTH, INSPECTOR_KEYBOARD_RESIZE_STEP, getInspectorMaxWidth } from './useInspectorLayout'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { ProjectInfo } from '@/lib/types'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import { cn } from '@/lib/utils'
@@ -27,7 +29,7 @@ import type { DocumentFormat } from './artifact-preview-utils'
 import { shouldHandleWorkspaceInspectorRequest, workspaceInspectorGoalMatches } from './workspace-inspector-request'
 import { createWorkspaceInspectorProjectGuard, upsertGoalTab } from './workspace-inspector-tabs'
 import { GoalInspectorContent, type GoalInspectorBinding } from './GoalInspectorContent'
-import { PANEL_TAB_ITEMS } from './workspace-panel-tabs'
+import { PANEL_TAB_ITEMS, panelTabLabel } from './workspace-panel-tabs'
 import { lastRunChangePaths } from './workspace-path-utils'
 import { useWorkspaceTree } from './useWorkspaceTree'
 import { useWorkspaceReader } from './useWorkspaceReader'
@@ -65,9 +67,17 @@ type WorkspaceInspectorProps = {
   onFullscreenChange?: (fullscreen: boolean) => void
   conversationMinWidth?: number
   leftSidebarWidth?: number
+  isMobileViewport?: boolean
 }
 
-export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0 }: WorkspaceInspectorProps) {
+const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
+  'terminal',
+  'browser',
+  'agent-browser',
+  'side-chat',
+])
+
+export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false }: WorkspaceInspectorProps) {
   const gitState = useInspectorGitState()
   const { setChanges, setGitBranch, setIsGitRepository, setGitLoadStatus, setGitError, gitControllerRef } = gitState
 
@@ -274,6 +284,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
         className={cn(
           'relative shrink-0 overflow-hidden flex-col bg-background transition-[width,min-width,max-width,opacity,transform] duration-200 ease-out lg:flex',
           mobileOverlay ? 'quickforge-workspace-inspector-fullscreen z-20 flex rounded-none border-l-0' : 'hidden',
+          isMobileViewport && 'quickforge-mobile-safe-viewer',
           visible ? 'translate-x-0 opacity-100' : 'w-0 min-w-0 max-w-0 translate-x-4 opacity-0',
           isResizing ? 'transition-none' : '',
           fullscreen ? 'quickforge-workspace-inspector-fullscreen z-40 rounded-none border-l-0' : undefined,
@@ -301,39 +312,71 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
             }}
           />
         ) : null}
-        <WorkspaceInspectorHeader
-          panelTabs={panelTabs}
-          activePanelTab={activePanelTab}
-          projectName={project?.name}
-          tabListOpen={tabListOpen}
-          setTabListOpen={setTabListOpen}
-          tabListRef={tabListRef}
-          menuRef={menuRef}
-          menuOpen={menuOpen}
-          setMenuOpen={setMenuOpen}
-          draggingPanelTabId={draggingPanelTabId}
-          activatePanelTab={activatePanelTab}
-          closePanelTab={closePanelTab}
-          closeOtherPanelTabs={closeOtherPanelTabs}
-          closeAllPanelTabs={closeAllPanelTabs}
-          handlePanelTabDragStart={handlePanelTabDragStart}
-          finishPanelTabDrag={finishPanelTabDrag}
-          handlePanelTabDragEnd={handlePanelTabDragEnd}
-          openPanelTab={openPanelTab}
-          availablePanelTabItems={availablePanelTabItems}
-          fullscreen={fullscreen}
-          fullscreenAnimating={fullscreenAnimating}
-          globalTerminalOpen={globalTerminalOpen}
-          onShowGlobalTerminal={onShowGlobalTerminal}
-          onOpenChange={onOpenChange}
-          toggleFullscreen={toggleFullscreen}
-        />
+        {isMobileViewport ? (
+          <header className="quickforge-mobile-safe-header flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-2 py-1.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-10 shrink-0 rounded-xl text-foreground"
+              onClick={() => {
+                if (activePanelTab?.kind === 'review' && activeReaderTab) {
+                  updatePanelTab(activePanelTab.id, (tab) => ({ ...tab, activeReaderTabId: undefined }))
+                  return
+                }
+                onOpenChange(false)
+              }}
+              aria-label={t('mobileBackToChat')}
+            >
+              <ArrowLeft className="size-5" />
+            </Button>
+            <div className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+              {activePanelTab ? panelTabLabel(activePanelTab, project?.name) : t('workspacePanel')}
+            </div>
+          </header>
+        ) : (
+          <WorkspaceInspectorHeader
+            panelTabs={panelTabs}
+            activePanelTab={activePanelTab}
+            projectName={project?.name}
+            tabListOpen={tabListOpen}
+            setTabListOpen={setTabListOpen}
+            tabListRef={tabListRef}
+            menuRef={menuRef}
+            menuOpen={menuOpen}
+            setMenuOpen={setMenuOpen}
+            draggingPanelTabId={draggingPanelTabId}
+            activatePanelTab={activatePanelTab}
+            closePanelTab={closePanelTab}
+            closeOtherPanelTabs={closeOtherPanelTabs}
+            closeAllPanelTabs={closeAllPanelTabs}
+            handlePanelTabDragStart={handlePanelTabDragStart}
+            finishPanelTabDrag={finishPanelTabDrag}
+            handlePanelTabDragEnd={handlePanelTabDragEnd}
+            openPanelTab={openPanelTab}
+            availablePanelTabItems={availablePanelTabItems}
+            fullscreen={fullscreen}
+            fullscreenAnimating={fullscreenAnimating}
+            globalTerminalOpen={globalTerminalOpen}
+            onShowGlobalTerminal={onShowGlobalTerminal}
+            onOpenChange={onOpenChange}
+            toggleFullscreen={toggleFullscreen}
+          />
+        )}
 
         <div className={cn('flex min-h-0 flex-1 transition-opacity duration-150', fullscreenAnimating ? 'opacity-0' : 'opacity-100')}>
-          {!project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'agent-browser' ? (
+          {isMobileViewport && activePanelTab && MOBILE_DESKTOP_ONLY_PANEL_KINDS.has(activePanelTab.kind) ? (
+            <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
+              {t('mobileDesktopOnlyHint')}
+            </div>
+          ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'agent-browser' ? (
             <div className="p-4 text-sm">{t('workspaceSelectProject')}</div>
           ) : !activePanelTab ? (
-            <WorkspacePanelLanding items={availablePanelTabItems} onOpenPanelTab={(kind) => openPanelTab(kind, viewFromPanelKind(kind))} />
+            <WorkspacePanelLanding
+              items={isMobileViewport
+                ? availablePanelTabItems.filter((item) => !MOBILE_DESKTOP_ONLY_PANEL_KINDS.has(item.kind))
+                : availablePanelTabItems}
+              onOpenPanelTab={(kind) => openPanelTab(kind, viewFromPanelKind(kind))}
+            />
           ) : activePanelTab.kind === 'goal' ? (
             goalBinding && activePanelTab.goal && workspaceInspectorGoalMatches(activePanelTab.goal, goalBinding) ? (
               <GoalInspectorContent key={`${goalBinding.sessionId}:${goalBinding.goal.id}`} {...goalBinding} active={open} view={activePanelTab.goal.view} onViewChange={(view) => setPanelTabs((current) => current.map((tab) => tab.id === activePanelTab.id && tab.goal ? { ...tab, goal: { ...tab.goal, view } } : tab))} />
@@ -423,6 +466,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
               onOpenProjectInExplorer={onOpenProjectInExplorer}
               onOpenProjectInVSCode={onOpenProjectInVSCode}
               onOpenProjectInIDEA={onOpenProjectInIDEA}
+              isMobileViewport={isMobileViewport}
             />
           )}
         </div>

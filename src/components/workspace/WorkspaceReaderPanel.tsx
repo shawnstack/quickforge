@@ -52,7 +52,7 @@ function readerDiffText(diff: GitFileDiffResponse) {
   return `Diff for ${header}\n\n--- OLD\n${diff.oldContent}\n\n--- NEW\n${diff.newContent}`
 }
 
-export function InlineReader({ project, path, mode, file, diff, loading, error, noChanges, targetLine, targetLineNonce, navigationVisible, onNavigationVisibleChange, allowExternalOpen = true, onOpenCurrentFile, onRefresh, onRevealInTree, titleLabel }: {
+export function InlineReader({ project, path, mode, file, diff, loading, error, noChanges, targetLine, targetLineNonce, navigationVisible, onNavigationVisibleChange, allowExternalOpen = true, onOpenCurrentFile, onRefresh, onRevealInTree, titleLabel, isMobileViewport = false }: {
   project?: ProjectInfo
   path?: string
   mode: ReaderMode
@@ -70,6 +70,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
   onRefresh?: () => void
   onRevealInTree?: (path: string) => void
   titleLabel?: string
+  isMobileViewport?: boolean
 }) {
   const title = mode === 'file' ? file?.path || path : diff?.path || path
   const scopeKey = `${mode}:${title ?? ''}:${targetLine ?? ''}:${targetLineNonce ?? 0}`
@@ -215,7 +216,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
               <Search className="size-4" />
             </Button>
           ) : null}
-          {mode === 'diff' && diff ? (
+          {!isMobileViewport && mode === 'diff' && diff ? (
             <Button
               variant="ghost"
               size="icon"
@@ -311,21 +312,23 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
               </div>
             ) : null}
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(
-              'size-8 rounded-xl text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
-              navigationVisible && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground',
-            )}
-            onClick={() => onNavigationVisibleChange(!navigationVisible)}
-            aria-label={navigationVisible ? t('hideFileNavigation') : t('showFileNavigation')}
-            title={navigationVisible ? t('hideFileNavigation') : t('showFileNavigation')}
-            aria-pressed={navigationVisible}
-          >
-            <Folder className="size-4" />
-          </Button>
-          {allowExternalOpen ? (
+          {!isMobileViewport ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                'size-8 rounded-xl text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
+                navigationVisible && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground',
+              )}
+              onClick={() => onNavigationVisibleChange(!navigationVisible)}
+              aria-label={navigationVisible ? t('hideFileNavigation') : t('showFileNavigation')}
+              title={navigationVisible ? t('hideFileNavigation') : t('showFileNavigation')}
+              aria-pressed={navigationVisible}
+            >
+              <Folder className="size-4" />
+            </Button>
+          ) : null}
+          {!isMobileViewport && allowExternalOpen ? (
             <ProjectOpenMenu
               project={project}
               disabled={!title}
@@ -405,7 +408,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
             newContent={diff.newContent}
             language={diff.language}
             status={diff.status}
-            sideBySide={diffSideBySide}
+            sideBySide={isMobileViewport ? false : diffSideBySide}
             findNonce={findNonce}
           />
         ) : null}
@@ -425,10 +428,11 @@ type WorkspaceReaderPaneProps = {
   openFileTabRef: RefObject<((path: string, line?: number) => void) | undefined>
   onRefresh?: () => void
   onRevealInTree?: (path: string) => void
+  isMobileViewport?: boolean
 }
 
 /** 右侧 reader 列：内联 reader，或在文件落地页显示空态提示。 */
-export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, navigationVisible, onNavigationVisibleChange, allowExternalOpen, titleLabel, openFileTabRef, onRefresh, onRevealInTree }: WorkspaceReaderPaneProps) {
+export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, navigationVisible, onNavigationVisibleChange, allowExternalOpen, titleLabel, openFileTabRef, onRefresh, onRevealInTree, isMobileViewport = false }: WorkspaceReaderPaneProps) {
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-background">
       {activeReaderTab ? (
@@ -450,6 +454,7 @@ export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, 
           onNavigationVisibleChange={onNavigationVisibleChange}
           allowExternalOpen={allowExternalOpen}
           titleLabel={titleLabel}
+          isMobileViewport={isMobileViewport}
         />
       ) : isFilesLanding ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-6">

@@ -32,6 +32,7 @@ type SidebarSessionRowProps = {
   actionsSuppressed: boolean
   confirmingDelete: boolean
   sidebarOpen: boolean
+  isMobile?: boolean
   timeText: string
   sessionTaskStatus: (session: QuickForgeSessionMetadata) => BackgroundTaskStatus
   completedSessionIds: Set<string>
@@ -68,6 +69,7 @@ export function SidebarSessionRow({
   actionsSuppressed,
   confirmingDelete,
   sidebarOpen,
+  isMobile = false,
   timeText,
   sessionTaskStatus,
   completedSessionIds,
@@ -98,6 +100,7 @@ export function SidebarSessionRow({
         <div
           className={cn(
             sidebarRowClass(sidebarOpen),
+            isMobile && 'quickforge-sidebar-row-mobile',
             variant === 'project' && 'gap-1',
             variant === 'project' && sidebarOpen && 'pl-8',
             selected ? activeRowClass : sessionInactiveRowClass,
@@ -137,7 +140,7 @@ export function SidebarSessionRow({
               <span className={cn(timeClass, !actionsSuppressed && sessionMetaHoverHiddenClass)}>{timeSlotContent}</span>
             </button>
           )}
-          <div className={cn(actionOverlayClass, selected && activeActionOverlayBgClass, actionsSuppressed && 'hidden')}>
+          <div className={cn(actionOverlayClass, selected && activeActionOverlayBgClass, (actionsSuppressed || isMobile) && 'hidden')}>
             {confirmingDelete ? (
               <Button
                 variant="destructive"

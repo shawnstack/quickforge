@@ -78,6 +78,8 @@ type AppMainProps = {
   handleShareCurrentSession: HeaderProps['onShare']
   handleArchiveCurrentSession: HeaderProps['onArchive']
   mobileShell: boolean
+  isMobileViewport?: boolean
+  onStartNewChat?: () => void
   visibleLoadingSessionId: LoadingState['visibleLoadingSessionId']
   renderedLoadingSessionId: LoadingState['renderedLoadingSessionId']
   openModelSettings: ModelSetupProps['onAddModel']
@@ -163,6 +165,8 @@ export function AppMain(props: AppMainProps) {
     handleShareCurrentSession,
     handleArchiveCurrentSession,
     mobileShell,
+    isMobileViewport = false,
+    onStartNewChat,
     visibleLoadingSessionId,
     renderedLoadingSessionId,
     openModelSettings,
@@ -276,7 +280,7 @@ export function AppMain(props: AppMainProps) {
     mascotStrolling ? 'walk' : mascotAction ?? mascotState,
     { error: mascotError, waitingForUser: mascotWaitingForUser },
   )
-  const composerMascotElement = useMemo(() => (
+  const composerMascotElement = useMemo(() => (isMobileViewport ? null : (
     <BotMascot
       state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}
       size={79}
@@ -286,10 +290,11 @@ export function AppMain(props: AppMainProps) {
       interactive
       onActionClick={handleComposerMascotActionClick}
     />
-  ), [
+  )), [
     activeBot?.mascot,
     composerMascotTitle,
     handleComposerMascotActionClick,
+    isMobileViewport,
     mascotAction,
     mascotState,
     mascotStrolling,
@@ -330,6 +335,8 @@ export function AppMain(props: AppMainProps) {
         onShare={handleShareCurrentSession}
         onArchive={handleArchiveCurrentSession}
         mobileShell={mobileShell}
+        isMobileViewport={isMobileViewport}
+        onStartNewChat={onStartNewChat}
       />
 
       <section className="relative flex min-h-0 flex-1 flex-col">
@@ -458,7 +465,7 @@ export function AppMain(props: AppMainProps) {
                   />
                 ) : null}
               </ChatConversationSurface>
-              {showFirstUseGuide ? (
+              {!isMobileViewport && showFirstUseGuide ? (
                 <FirstUseGuideCard
                   hasProject={Boolean(agentManager.currentToolProject?.id)}
                   onConfigureModel={openModelSettings}
@@ -471,7 +478,7 @@ export function AppMain(props: AppMainProps) {
             </>
         )}
       </section>
-      {terminalDockOpen && !remoteClient && agentManager.currentToolProject?.id ? (
+      {!isMobileViewport && terminalDockOpen && !remoteClient && agentManager.currentToolProject?.id ? (
         <Suspense fallback={<LazyPanelFallback />}>
           <TerminalDock
             project={agentManager.currentToolProject}

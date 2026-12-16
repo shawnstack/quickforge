@@ -37,6 +37,7 @@ export type SidebarSessionRowPropsFactory = (
   actionsSuppressed: boolean
   confirmingDelete: boolean
   sidebarOpen: boolean
+  isMobile?: boolean
   timeText: string
   sessionTaskStatus: (session: QuickForgeSessionMetadata) => BackgroundTaskStatus
   completedSessionIds: Set<string>

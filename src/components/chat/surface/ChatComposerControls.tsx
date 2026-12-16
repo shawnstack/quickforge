@@ -243,6 +243,7 @@ export function ChatAgentAccessPortal({
       mode={agentAccessMode}
       anchor={accessMenuAnchor}
       menuRef={accessMenuRef}
+      onClose={onCloseAccessMenu}
       onSelect={(mode) => {
         onCloseAccessMenu()
         if (mode !== agentAccessMode) onAccessModeChange?.(mode)

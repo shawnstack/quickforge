@@ -61,6 +61,7 @@ import type {
 type SidebarProjectsSectionProps = {
   dragHandle: SidebarSectionDragHandleProps
   sidebarOpen: boolean
+  isMobile?: boolean
   projects: ProjectInfo[]
   projectIds: string[]
   expandedProjectIds: Set<string>
@@ -113,6 +114,7 @@ type SidebarProjectsSectionProps = {
 export function SidebarProjectsSection({
   dragHandle: { listeners, attributes, setActivatorNodeRef, isDragging },
   sidebarOpen,
+  isMobile = false,
   projects,
   projectIds,
   expandedProjectIds,
@@ -302,6 +304,7 @@ export function SidebarProjectsSection({
                                   <div
                                     className={cn(
                                       sidebarRowClass(sidebarOpen),
+                                      isMobile && 'quickforge-sidebar-row-mobile',
                                       active ? projectActiveRowClass : inactiveRowClass,
                                       menuOpen && 'z-20 overflow-visible',
                                       deleting && projectDeleteRowExitClass,
@@ -335,7 +338,7 @@ export function SidebarProjectsSection({
                                     >
                                       <span className={cn(sidebarSessionTitleClass, active && activeProjectTitleClass)}>{item.name}</span>
                                     </button>
-                                    <div className={projectActionOverlayClass}>
+                                    <div className={cn(projectActionOverlayClass, isMobile && 'quickforge-mobile-project-actions')}>
                                       <Button
                                         variant="ghost"
                                         size="icon"

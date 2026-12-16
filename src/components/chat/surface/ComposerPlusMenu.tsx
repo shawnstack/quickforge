@@ -1,6 +1,8 @@
 /* eslint-disable react-refresh/only-export-components -- exports the two menu halves (trigger + popover) plus their shared controller hook. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { isMobileViewportNow } from '@/hooks/useMobileViewport'
 import { t } from '@/lib/i18n'
 import type { CapabilitySuggestion } from '../capability-suggestions'
 
@@ -294,12 +296,68 @@ export function ComposerPlusPopover({
 
   if (!open) return null
 
+  const mobileViewport = isMobileViewportNow()
+  const menuTitle = view === 'plugins' ? t('composerAddPlugins') : t('composerAddMenu')
+  const menuItems = view === 'main' ? (
+    <>
+      {attachmentsEnabled ? (
+        <PlusMenuItem
+          icon={AttachmentIcon}
+          label={t('composerAddAttachment')}
+          onSelect={() => {
+            close()
+            onPickAttachment()
+          }}
+        />
+      ) : null}
+      {pluginsEnabled && availablePluginRows().length > 0 ? (
+        <PlusMenuItem
+          icon={PluginsIcon}
+          label={t('composerAddPlugins')}
+          onSelect={() => setView('plugins')}
+        />
+      ) : null}
+    </>
+  ) : (
+    <>
+      <PlusMenuItem
+        className="quickforge-plus-popover-back"
+        icon={BackIcon}
+        label={t('composerAddBack')}
+        onSelect={() => setView('main')}
+      />
+      {availablePluginRows().map((row) => (
+        <PlusMenuItem
+          key={`${row.pluginName}:${row.label}`}
+          icon={PLUGIN_ROW_ICONS[row.iconKind] ?? PluginsIcon}
+          label={row.label}
+          description={row.description}
+          pluginName={row.pluginName}
+          onSelect={() => {
+            selectPluginCapability(row.pluginName)
+            close()
+          }}
+        />
+      ))}
+    </>
+  )
+
+  if (mobileViewport) {
+    return (
+      <MobileBottomSheet open title={menuTitle} ariaLabel={menuTitle} onClose={close}>
+        <div ref={popoverRef} role="menu" aria-label={menuTitle} className="flex flex-col py-1">
+          {menuItems}
+        </div>
+      </MobileBottomSheet>
+    )
+  }
+
   const popover = (
     <div
       ref={popoverRef}
       className="quickforge-plus-popover quickforge-menu-in"
       role="menu"
-      aria-label={view === 'plugins' ? t('composerAddPlugins') : t('composerAddMenu')}
+      aria-label={menuTitle}
       data-placement={anchor?.placement ?? 'bottom'}
       style={anchor
         ? {
@@ -312,51 +370,9 @@ export function ComposerPlusPopover({
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div className="quickforge-plus-popover-header">
-        {view === 'plugins' ? t('composerAddPlugins') : t('composerAddMenu')}
+        {menuTitle}
       </div>
-      {view === 'main' ? (
-        <>
-          {attachmentsEnabled ? (
-            <PlusMenuItem
-              icon={AttachmentIcon}
-              label={t('composerAddAttachment')}
-              onSelect={() => {
-                close()
-                onPickAttachment()
-              }}
-            />
-          ) : null}
-          {pluginsEnabled && availablePluginRows().length > 0 ? (
-            <PlusMenuItem
-              icon={PluginsIcon}
-              label={t('composerAddPlugins')}
-              onSelect={() => setView('plugins')}
-            />
-          ) : null}
-        </>
-      ) : (
-        <>
-          <PlusMenuItem
-            className="quickforge-plus-popover-back"
-            icon={BackIcon}
-            label={t('composerAddBack')}
-            onSelect={() => setView('main')}
-          />
-          {availablePluginRows().map((row) => (
-            <PlusMenuItem
-              key={`${row.pluginName}:${row.label}`}
-              icon={PLUGIN_ROW_ICONS[row.iconKind] ?? PluginsIcon}
-              label={row.label}
-              description={row.description}
-              pluginName={row.pluginName}
-              onSelect={() => {
-                selectPluginCapability(row.pluginName)
-                close()
-              }}
-            />
-          ))}
-        </>
-      )}
+      {menuItems}
     </div>
   )
 

@@ -64,6 +64,7 @@ type WorkspaceInspectorSplitBodyProps = {
   onOpenProjectInExplorer?: (project: ProjectInfo) => void
   onOpenProjectInVSCode?: (project: ProjectInfo) => void
   onOpenProjectInIDEA?: (project: ProjectInfo) => void
+  isMobileViewport?: boolean
 }
 
 /** 文件/审阅工作区双栏主体：渲染 Reader 窗格、可拖拽导航分隔条与右侧导航视图。 */
@@ -100,8 +101,12 @@ export function WorkspaceInspectorSplitBody({
   onOpenProjectInExplorer,
   onOpenProjectInVSCode,
   onOpenProjectInIDEA,
+  isMobileViewport = false,
 }: WorkspaceInspectorSplitBodyProps) {
-  const showExternalOpen = Boolean(onOpenProjectInExplorer || onOpenProjectInVSCode || onOpenProjectInIDEA)
+  const showExternalOpen = !isMobileViewport && Boolean(onOpenProjectInExplorer || onOpenProjectInVSCode || onOpenProjectInIDEA)
+  const mobileShowingReader = isMobileViewport && Boolean(activeReaderTab) && hasReaderPane
+  const renderReaderPane = isMobileViewport ? mobileShowingReader : hasReaderPane
+  const renderNavigationPanel = isMobileViewport ? !mobileShowingReader : showNavigationPanel
 
   function handleOpenChangedFile(file: { path: string; status: string }) {
     if (file.status === 'deleted') return
@@ -131,7 +136,7 @@ export function WorkspaceInspectorSplitBody({
 
   return (
     <>
-      {hasReaderPane ? (
+      {renderReaderPane ? (
         <WorkspaceReaderPane
           project={project}
           activeReaderTab={activeReaderTab}
@@ -145,10 +150,11 @@ export function WorkspaceInspectorSplitBody({
           openFileTabRef={openFileTabRef}
           onRefresh={refreshActiveReader}
           onRevealInTree={onRevealInTree}
+          isMobileViewport={isMobileViewport}
         />
       ) : null}
 
-      {hasReaderPane && (isFilesLanding || readerNavigationVisible) ? (
+      {!isMobileViewport && renderReaderPane && (isFilesLanding || readerNavigationVisible) ? (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -166,13 +172,13 @@ export function WorkspaceInspectorSplitBody({
         />
       ) : null}
 
-      {showNavigationPanel ? (
+      {renderNavigationPanel ? (
         <div
           className={cn(
             'flex min-h-0 min-w-0 flex-col',
-            hasReaderPane ? 'shrink-0 border-l border-[color-mix(in_oklab,var(--border)_60%,transparent)]' : 'flex-1',
+            !isMobileViewport && renderReaderPane ? 'shrink-0 border-l border-[color-mix(in_oklab,var(--border)_60%,transparent)]' : 'flex-1',
           )}
-          style={hasReaderPane ? { width: navWidth, minWidth: NAV_PANEL_MIN_WIDTH, maxWidth: NAV_PANEL_MAX_WIDTH } : undefined}
+          style={!isMobileViewport && renderReaderPane ? { width: navWidth, minWidth: NAV_PANEL_MIN_WIDTH, maxWidth: NAV_PANEL_MAX_WIDTH } : undefined}
         >
           <div className={cn('min-h-0 min-w-0 flex-1 p-2', navView === 'changes' ? 'flex flex-col overflow-hidden' : 'overflow-auto')}>
             {navView === 'overview' ? (

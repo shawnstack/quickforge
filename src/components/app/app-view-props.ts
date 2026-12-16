@@ -52,6 +52,7 @@ type BuildAppViewPropsOptions = {
   headerGitDirtyCount: number
   emptyStateProject: ProjectInfo | undefined
   emptyStateBranch: string | undefined
+  isMobileViewport: boolean
 }
 
 /**
@@ -92,6 +93,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     headerGitDirtyCount,
     emptyStateProject,
     emptyStateBranch,
+    isMobileViewport,
   } = options
 
   const {
@@ -175,6 +177,8 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     handleShareCurrentSession: session.handleShareCurrentSession,
     handleArchiveCurrentSession: session.handleArchiveCurrentSession,
     mobileShell,
+    isMobileViewport,
+    onStartNewChat: session.emptyState.startNewDefaultSession,
     visibleLoadingSessionId: loadingState.visibleLoadingSessionId,
     renderedLoadingSessionId: loadingState.renderedLoadingSessionId,
     openModelSettings: modelActions.openModelSettings,
@@ -275,6 +279,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     onFullscreenChange: setWorkspaceInspectorFullscreen,
     conversationMinWidth: 440,
     leftSidebarWidth: sidebarWidth,
+    isMobileViewport,
   }
 
   const gitDialogsProps: ComponentProps<typeof AppGitDialogs>['git'] = {

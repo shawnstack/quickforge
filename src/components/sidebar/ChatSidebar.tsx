@@ -116,6 +116,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   const closeMobileSidebarDrawer = useCallback(() => setMobileSidebarOpen(false), [setMobileSidebarOpen])
   const onToggleSidebar = isMobile ? closeMobileSidebarDrawer : toggleDesktopSidebar
   const onTogglePinnedCollapsed = togglePinnedCollapsed
+  const effectiveSidebarOpen = isMobile ? true : sidebarOpen
 
   const { asideRef, sidebarWidth, isResizing, startResizing, resizeSidebar, stopResizing, resetSidebarWidth } =
     useSidebarResize({ isMobile, sidebarOpen })
@@ -240,6 +241,7 @@ export const ChatSidebar = memo(function ChatSidebar({
     onReorderProjects,
     onReorderSections,
     onProjectDragStart: interactions.dismissOverlaysForDrag,
+    disabled: isMobile,
   })
 
   const projectsVisuallyCollapsed = projectsCollapsed || isSectionDragging
@@ -248,6 +250,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   return (
     <aside
       ref={asideRef}
+      data-mobile-sidebar={isMobile ? 'true' : undefined}
       className={cn(
         'relative z-10 min-h-0 shrink-0 overflow-hidden bg-[var(--quickforge-sidebar-bg)] transition-[width] duration-200 ease-out motion-reduce:transition-none',
         isMobile ? 'flex h-full w-full flex-col' : 'hidden md:flex md:flex-col',
@@ -285,7 +288,8 @@ export const ChatSidebar = memo(function ChatSidebar({
       ) : null}
 
       <SidebarHeaderNav
-        sidebarOpen={sidebarOpen}
+        sidebarOpen={effectiveSidebarOpen}
+        isMobile={isMobile}
         onToggleSidebar={onToggleSidebar}
         onStartNewDefaultChat={onStartNewDefaultChat}
         onOpenSearch={interactions.openSearch}
@@ -298,11 +302,11 @@ export const ChatSidebar = memo(function ChatSidebar({
         onStartNewBot={botShell?.onStartNew ?? (() => {})}
       />
 
-      {sidebarOpen ? (
+      {effectiveSidebarOpen ? (
         <div ref={sidebarScrollViewportRef} className="min-h-0 flex-1 overflow-y-auto">
           {botShell?.mode ? (
             <BotSidebarList
-              sidebarOpen={sidebarOpen}
+              sidebarOpen={effectiveSidebarOpen}
               bots={botShell.bots}
               activeBotId={botShell.activeBotId}
               loading={botShell.loading}
@@ -350,7 +354,8 @@ export const ChatSidebar = memo(function ChatSidebar({
                         {(dragHandle) => sectionId === 'projects' ? (
                           <SidebarProjectsSection
                             dragHandle={dragHandle}
-                            sidebarOpen={sidebarOpen}
+                            sidebarOpen={effectiveSidebarOpen}
+                            isMobile={isMobile}
                             projects={projects}
                             projectIds={projectIds}
                             expandedProjectIds={expandedProjectIds}
@@ -391,7 +396,7 @@ export const ChatSidebar = memo(function ChatSidebar({
                             showMoreProjectSessions={showMoreProjectSessions}
                             openViewSortMenu={interactions.openViewSortMenu}
                             openProjectMenu={interactions.openProjectMenu}
-                            onSelectProjectDirectory={onSelectProjectDirectory}
+                            onSelectProjectDirectory={isMobile ? undefined : onSelectProjectDirectory}
                             onStartNewProjectChat={onStartNewProjectChat}
                             handleDragStart={handleDragStart}
                             handleDragEnd={handleDragEnd}
@@ -401,7 +406,7 @@ export const ChatSidebar = memo(function ChatSidebar({
                         ) : (
                           <SidebarConversationsSection
                             dragHandle={dragHandle}
-                            sidebarOpen={sidebarOpen}
+                            sidebarOpen={effectiveSidebarOpen}
                             conversationsVisuallyCollapsed={conversationsVisuallyCollapsed}
                             globalSessions={globalSessions}
                             visibleGlobalSessions={visibleGlobalSessions}
@@ -427,7 +432,7 @@ export const ChatSidebar = memo(function ChatSidebar({
       ) : null}
 
       <SidebarFooter
-        sidebarOpen={sidebarOpen}
+        sidebarOpen={effectiveSidebarOpen}
         updateAvailable={updateAvailable}
         latestVersion={latestVersion}
         currentVersion={currentVersion}

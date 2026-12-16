@@ -156,10 +156,10 @@ describe('React settings workspace navigation', () => {
     }
   })
 
-  it('disables browser autofill on both search inputs', () => {
+  it('disables browser autofill on the settings search input', () => {
     const tree = render('defaults')
     const inputs = tree.filter((node) => node.type === 'input' && node.props['aria-label'] === 'en:searchSettings')
-    expect(inputs).toHaveLength(2)
+    expect(inputs).toHaveLength(1)
     for (const input of inputs) {
       expect(input.props).toMatchObject({
         type: 'text',

@@ -3,16 +3,15 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 侧边栏代码阅读整体优化与聊天行号跳转闭环（2026-12-16）
+## 清理历史过期设计稿与废弃计划（2026-12-16）
 
-- **目标**：评审并全量优化右侧 WorkspaceInspector 的代码阅读体验、并发竞态防护、大文件/二进制安全边界、Monaco 阅读质感与性能，以及聊天链接跳行定位闭环。
+- **目标**：按用户要求清除 12 月初遗留的废弃设计稿、原型 HTML 与过期计划。
 - **改动**：
-  - **并发与边界**：`useWorkspaceReader.ts` / `workspace-api.ts` 为文件与 Diff 读取补齐 `AbortController` + 请求序号防晚到覆盖，重开已有内容 Tab 改后台静默 `meta` 校验不闪白；`server/routes/workspace-file-service.mjs` 将文本直读上限收敛至 5MB、新增前 8KB 二进制嗅探（`isBinaryBuffer`，返回 `binary: true` 跳过文本缓存并在阅读器展示友好提示）并扩展语言映射。
-  - **UI 与阅读体验**：修复 `WorkspaceFileTree.tsx` / `WorkspaceTreePanel.tsx` / `WorkspaceReaderPanel.tsx` / `WorkspaceReviewPanel.tsx` / `WorkspaceChangesList.tsx` / `WorkspaceInlineDiffPreview.tsx` / `MarkdownReader.tsx` 的选中态、hover 态、分割线强度、面包屑压缩方向、折叠条尺寸与中英文 i18n，消除文件树 `<button>` 嵌套无障碍违规，新增查找/刷新/Diff 行内并排切换/文件树定位/搜索清空与 `wordWrap` 持久化；拆出 `WorkspaceOverview.tsx`。
-  - **Monaco 与 Diff 性能**：`monaco-local.ts` 新增同步就绪检查 `isLocalMonacoReady`、基于应用 CSS token 的亮/暗主题融合 `syncQuickForgeMonacoTheme` 与零 worker JSON Monarch 高亮；`monaco-basic-languages.ts` 改为 `ensureBasicLanguage` 按需动态加载；`MonacoCodeViewer.tsx` 复用单实例并记忆最多 50 个文件滚动/折叠视图态、开启代码折叠；`MonacoDiffViewer.tsx` 窄栏自适应行内；`inline-diff-lines.ts` 公共前后缀裁剪 + 有界 LCS 矩阵（上限 4M）；`WorkspaceTabStrip.tsx` 支持滚轮横滚与中键关闭；`useInspectorLayout.ts` 持久化导航栏宽度并补齐拖拽卸载清理；`useWorkspaceTree.ts` 通过 `treeStateRef` 稳定回调并支持 `revealPath`。
-  - **聊天行号跳转闭环**：`markdown-links.ts`、`local-file-path-links.ts`、`rehype-local-file-paths.ts`、`Markdown.tsx`、`LocalFilePathLink.tsx`、`useChatFileOpener.ts` 端到端支持 `#L行号` / `:line` / `:line:col` 独立提取与透传至 Monaco 定位高亮；同步 `docs/wiki/{src/components,src/hooks,server/routes}/README.md`。
-  - **遗留测试修复**：同步 `tests/frontend/bot-mascot-goal-strip.test.ts` 与 `ae514c36` 在 `ChatSurface.tsx` 引入的 `goalStripOccupiesRow || Boolean(visibleNextIntents)` 占行条件，消除全量测试最后 1 处红点。
-- **验证**：`4bca51fa` 已提交并推送至 `origin/dev`；`npx vitest run` 覆盖 16 组 workspace 测试（105/105）、聊天链接与行号测试（75/75）及 `bot-mascot-goal-strip.test.ts` 全绿；`npx tsc -b` 与全仓 `eslint .` 均通过。
+  - 将 `feature_list.json` 中唯一遗留项 `chat-transcript-v3-offscreen-rows` 标为 `superseded` 并归档（活文件清空）。
+  - 清除 `docs/design/` 下的废弃设计与提案文件：窗口 v1/v2 与对话界面 v3 设计稿及一次性构建/校验脚本（7 个文件）、`bot-office-workbench/`、`workbench-redesign/`、`chat-error-display/`、`markdown-link-palette.html`，以及 `bot-mascot/` 下的预览 HTML、旧造型 GIF/PNG、`progress.md` 与 `series/` 预览图。
+  - 保留两处仍在发挥作用的文件：`docs/design/bot-mascot/generate-bot-gif.py`（前端吉祥物 CSS/几何代码生成器）及其精简后的 `README.md`，以及 `docs/design/per-compaction-records.zh-CN.md`（已落地的压缩记录文字契约）。
+  - 同步清理 `docs/wiki/src/components/README.md` 与 `docs/wiki/server/bots.md` 中指向已删预览 HTML 的死链引用。
+- **验证**：`node scripts/archive-harness.mjs` 归档成功；`tests/frontend/bot-mascot.test.ts`、`tests/frontend/windowed-messages.test.ts`、`tests/frontend/bot-mascot-goal-strip.test.ts` 通过；未触碰源码及生成产物。
 
 ## Notes
 

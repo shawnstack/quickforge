@@ -4,18 +4,8 @@
 
 ```
 docs/design/bot-mascot/
-├── series/               # 动作系列（当前主推，512px）
-│   ├── idle.gif          # 待机        2.40s
-│   ├── thinking.gif      # 思考        2.40s
-│   ├── working.gif       # 干活中      0.96s
-│   ├── happy.gif         # 开心        1.20s
-│   ├── sleepy.gif        # 犯困        3.60s
-│   ├── alert.gif         # 提醒        1.60s
-│   ├── palette.html      # 调色板网页：改色、看动作、拿命令
-│   ├── *-128.gif         # 同一批动作的 128px 版本
-│   └── *-still.png       # 各状态透明静帧
-├── generate-bot-gif.py   # 生成脚本（动作 + 配色 + 调色板网页都由它产出）
-└── bot.gif / bot-128.gif # 旧版造型：蓝色渐变 + 天线（保留，可对照）
+├── generate-bot-gif.py   # 生成脚本（--emit-web 产出前端 CSS 关键帧与几何数据；按需也可重新生成 GIF/调色板）
+└── README.md             # 造型参数、配色与导出命令说明
 ```
 
 ## 动作语言：关键帧 + 缓动

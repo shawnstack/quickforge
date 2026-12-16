@@ -3,12 +3,12 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：侧边栏代码阅读整体优化与收尾核查（2026-12-16）
+## 本轮：清理历史过期设计稿与废弃计划（2026-12-16）
 
-> **从这里接**：侧边栏代码阅读三批优化与聊天行号跳转闭环（44 文件）已提交 `4bca51fa` 并推送至 `origin/dev`。核查发现工作区原本无未提交在途改动，全量测试唯一红点 `tests/frontend/bot-mascot-goal-strip.test.ts` 来自前序提交 `ae514c36` 更新 `ChatSurface.tsx` 占行条件后未同步断言，现已修复并同步状态文件（待按需提交）。
+> **从这里接**：已按用户要求清除 `docs/design/` 下的历史废弃设计稿、提案 HTML 与一次性脚本，并将 `feature_list.json` 中遗留的 `chat-transcript-v3-offscreen-rows` 标记为 `superseded` 归档；同步清除了 `docs/wiki/` 的死链引用，仅保留 `bot-mascot/generate-bot-gif.py`（代码生成脚本）、`bot-mascot/README.md` 与 `per-compaction-records.zh-CN.md`。改动尚未提交（工作区另含此前已删除的 5 个 `docs/prototypes/*.html`）。
 
-- **改动**：`tests/frontend/bot-mascot-goal-strip.test.ts`（同步 `visibleNextIntents` 占行断言）、`progress.md`、`session-handoff.md` 及归档脚本输出。
-- **验证**：`bot-mascot-goal-strip.test.ts` 通过、eslint 0 错。
-- **下一步**：如需把这笔测试修复与状态归档一并入库，可直接 commit 并 push；后续待推进的 feature 见 `feature_list.json`（`chat-transcript-v3-offscreen-rows`）。
+- **改动**：清理 `docs/design/` 下废弃文件与目录，更新 `feature_list.json`、`docs/design/bot-mascot/README.md`、`docs/wiki/src/components/README.md`、`docs/wiki/server/bots.md`、`progress.md`、`session-handoff.md` 及归档文件。
+- **验证**：`node scripts/archive-harness.mjs` 通过；`bot-mascot` / `windowed-messages` 相关测试全绿。
+- **下一步**：如需入库，可将本轮清理与已删的 `docs/prototypes/*.html` 一并提交并推送。
 - **blocker**：无。
 

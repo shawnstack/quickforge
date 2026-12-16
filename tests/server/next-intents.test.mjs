@@ -1,4 +1,6 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
+import { agentEvents } from '../../server/agent-session-events.mjs'
 import { composeSystemPrompt } from '../../server/system-prompt.mjs'
 import { serverConvertToLlm } from '../../server/message-converters.mjs'
 import {
@@ -446,5 +448,91 @@ describe('next-intents sidecar & concurrency safety', () => {
     )
     expect(merged).toHaveLength(3)
     expect(merged.map((i) => i.label)).toEqual(['运行测试验证改动', '补充边界用例', '检查类型定义'])
+  })
+
+  it('skips sidecar prediction when no live client exists, and triggers for global agentEvents or session eventBus agent_event listeners', async () => {
+    const settings = { enabled: true, mode: 'sidecar', modelRef: null }
+    const makeSession = (extra = {}) => createFakeSession({
+      sseConnected: false,
+      eventBus: new EventEmitter(),
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            { role: 'user', content: '帮我看下结果' },
+            { role: 'assistant', id: 'turn-live', content: [{ type: 'text', text: '已看完。' }] },
+          ],
+        },
+      },
+      ...extra,
+    })
+
+    const idleSession = makeSession()
+    const idleFin = finalizeNextIntentsBeforePersistSync(idleSession, { endStatus: 'idle', settingsOverride: settings })
+    const idlePredictor = vi.fn(async () => [{ id: 'p0', label: '不应触发', prompt: '不应触发', kind: 'followup', source: 'model' }])
+    const idleEmitted = []
+    scheduleSidecarNextIntents(idleSession, {
+      signature: idleFin.signature,
+      turnMessages: idleFin.turnMessages,
+      ruleItems: idleFin.items,
+      settings,
+      debounceMs: 0,
+      isSessionActive: () => true,
+      emitSessionEvent: (_s, event) => idleEmitted.push(event),
+      predictor: idlePredictor,
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(idlePredictor).not.toHaveBeenCalled()
+    expect(idleEmitted).toHaveLength(0)
+
+    const globalListener = () => {}
+    agentEvents.on('agent_event', globalListener)
+    try {
+      const globalSession = makeSession()
+      const globalFin = finalizeNextIntentsBeforePersistSync(globalSession, { endStatus: 'idle', settingsOverride: settings })
+      const globalPredictor = vi.fn(async () => [{ id: 'p1', label: '全局流触发预测', prompt: '全局流触发预测', kind: 'followup', source: 'model' }])
+      const globalEmitted = []
+      scheduleSidecarNextIntents(globalSession, {
+        signature: globalFin.signature,
+        turnMessages: globalFin.turnMessages,
+        ruleItems: globalFin.items,
+        settings,
+        debounceMs: 0,
+        isSessionActive: () => true,
+        emitSessionEvent: (_s, event) => globalEmitted.push(event),
+        predictor: globalPredictor,
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(globalPredictor).toHaveBeenCalledTimes(1)
+      expect(globalEmitted).toHaveLength(1)
+      expect(globalEmitted[0].type).toBe('next_intents_updated')
+      expect(globalEmitted[0].items.map((i) => i.label)).toEqual(['全局流触发预测'])
+    } finally {
+      agentEvents.removeListener('agent_event', globalListener)
+    }
+
+    const busSession = makeSession()
+    busSession.eventBus.on('agent_event', () => {})
+    const busFin = finalizeNextIntentsBeforePersistSync(busSession, { endStatus: 'idle', settingsOverride: settings })
+    const busPredictor = vi.fn(async () => [{ id: 'p2', label: '会话总线触发预测', prompt: '会话总线触发预测', kind: 'followup', source: 'model' }])
+    const busEmitted = []
+    scheduleSidecarNextIntents(busSession, {
+      signature: busFin.signature,
+      turnMessages: busFin.turnMessages,
+      ruleItems: busFin.items,
+      settings,
+      debounceMs: 0,
+      isSessionActive: () => true,
+      emitSessionEvent: (_s, event) => busEmitted.push(event),
+      predictor: busPredictor,
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(busPredictor).toHaveBeenCalledTimes(1)
+    expect(busEmitted).toHaveLength(1)
+    expect(busEmitted[0].type).toBe('next_intents_updated')
+    expect(busEmitted[0].items.map((i) => i.label)).toEqual(['会话总线触发预测'])
   })
 })

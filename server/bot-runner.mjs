@@ -244,97 +244,100 @@ async function markIdle(bot, reason) {
  * 手动触发或 bot.heartbeat.alwaysWake 打开时跳过「有没有活」的判定。
  */
 export async function runBotHeartbeat(bot, options = {}) {
-  if (running.has(bot.id)) {
+  const botId = bot.id
+  if (running.has(botId)) {
     return { woke: false, reason: 'already-waking' }
   }
-  await ensureBotWorkspace(bot).catch(() => {})
-  if (!bot?.sessionId || !(await sessionExists(bot.sessionId))) {
-    try {
-      bot = await ensureBotSession(bot)
-    } catch (error) {
-      logger.warn(`Bot ${bot?.name} has no session yet:`, error)
+  running.add(botId)
+  try {
+    await ensureBotWorkspace(bot).catch(() => {})
+    if (!bot?.sessionId || !(await sessionExists(bot.sessionId))) {
+      try {
+        bot = await ensureBotSession(bot)
+      } catch (error) {
+        logger.warn(`Bot ${bot?.name} has no session yet:`, error)
+        return { woke: false, reason: 'no-session' }
+      }
+    }
+    if (!bot?.sessionId) {
       return { woke: false, reason: 'no-session' }
     }
-  }
-  if (!bot?.sessionId) {
-    return { woke: false, reason: 'no-session' }
-  }
-  if (isSessionFileRollbackBusy(bot.sessionId)) {
-    return markIdle(bot, 'busy')
-  }
+    if (isSessionFileRollbackBusy(bot.sessionId)) {
+      return await markIdle(bot, 'busy')
+    }
 
-  let wakeReason = options.manual ? 'manual' : 'always-wake'
-  if (!options.manual && bot?.heartbeat?.alwaysWake !== true) {
-    const work = await inspectBotWork(bot)
-    if (!work.hasWork) return markIdle(bot, work.reason)
-    wakeReason = work.reason
-  }
+    let wakeReason = options.manual ? 'manual' : 'always-wake'
+    if (!options.manual && bot?.heartbeat?.alwaysWake !== true) {
+      const work = await inspectBotWork(bot)
+      if (!work.hasWork) return await markIdle(bot, work.reason)
+      wakeReason = work.reason
+    }
 
-  running.add(bot.id)
-  let claimedInbox = null
-  let cancelWatch = null
-  try {
-    const startedAt = new Date().toISOString()
-    claimedInbox = await claimBotInbox(bot).catch(() => null)
-    const hasQuickforgeApi = await hasQuickforgeApiForBot(bot)
-    const content = await heartbeatInstruction(bot, {
-      wakeReason,
-      inboxContent: claimedInbox?.content ?? null,
-      hasQuickforgeApi,
-    })
-    cancelWatch = watchBotHeartbeatReport(bot, bot.sessionId, `${bot.id}:${startedAt}`, {
-      timeoutMs: options.timeoutMs,
-    })
-    await runPrompt(bot.sessionId, {
-      role: 'user',
-      content,
-      timestamp: startedAt,
-      details: { quickforgeBotHeartbeat: { version: 1, wakeReason } },
-    }, [], null, null, { source: 'bot-heartbeat', botId: bot.id })
-    await archiveClaimedInbox(bot, claimedInbox).catch((error) => {
-      logger.warn(`Failed to archive claimed inbox for ${bot.name} (${bot.id}):`, error)
-    })
-    const updated = await patchBotRecord(bot.id, (existing) => ({
-      heartbeat: {
-        lastWakeAt: startedAt,
-        lastSessionId: bot.sessionId,
-        lastIdleReason: null,
-        lastError: null,
-        consecutiveFailures: 0,
-        nextRunAt: nextHeartbeatAt(existing),
-      },
-    }))
-    logger.info(`Bot heartbeat woke ${bot.name} (${bot.id})`, { manual: Boolean(options.manual), wakeReason })
-    return { woke: true, reason: options.manual ? 'manual' : 'signal', wakeReason, nextRunAt: updated.heartbeat.nextRunAt }
-  } catch (error) {
-    cancelWatch?.()
-    await releaseClaimedInbox(bot, claimedInbox).catch((releaseError) => {
-      logger.warn(`Failed to restore claimed inbox for ${bot.name} (${bot.id}):`, releaseError)
-    })
-    const isGenerating = error?.statusCode === 409 || error?.errorCode === 'GENERATION_ALREADY_RUNNING'
-    await patchBotRecord(bot.id, (existing) => {
-      if (isGenerating) {
+    let claimedInbox = null
+    let cancelWatch = null
+    try {
+      const startedAt = new Date().toISOString()
+      claimedInbox = await claimBotInbox(bot).catch(() => null)
+      const hasQuickforgeApi = await hasQuickforgeApiForBot(bot)
+      const content = await heartbeatInstruction(bot, {
+        wakeReason,
+        inboxContent: claimedInbox?.content ?? null,
+        hasQuickforgeApi,
+      })
+      cancelWatch = watchBotHeartbeatReport(bot, bot.sessionId, `${bot.id}:${startedAt}`, {
+        timeoutMs: options.timeoutMs,
+      })
+      await runPrompt(bot.sessionId, {
+        role: 'user',
+        content,
+        timestamp: startedAt,
+        details: { quickforgeBotHeartbeat: { version: 1, wakeReason } },
+      }, [], null, null, { source: 'bot-heartbeat', botId: bot.id })
+      await archiveClaimedInbox(bot, claimedInbox).catch((error) => {
+        logger.warn(`Failed to archive claimed inbox for ${bot.name} (${bot.id}):`, error)
+      })
+      const updated = await patchBotRecord(bot.id, (existing) => ({
+        heartbeat: {
+          lastWakeAt: startedAt,
+          lastSessionId: bot.sessionId,
+          lastIdleReason: null,
+          lastError: null,
+          consecutiveFailures: 0,
+          nextRunAt: nextHeartbeatAt(existing),
+        },
+      }))
+      logger.info(`Bot heartbeat woke ${bot.name} (${bot.id})`, { manual: Boolean(options.manual), wakeReason })
+      return { woke: true, reason: options.manual ? 'manual' : 'signal', wakeReason, nextRunAt: updated.heartbeat.nextRunAt }
+    } catch (error) {
+      cancelWatch?.()
+      await releaseClaimedInbox(bot, claimedInbox).catch((releaseError) => {
+        logger.warn(`Failed to restore claimed inbox for ${bot.name} (${bot.id}):`, releaseError)
+      })
+      const isGenerating = error?.statusCode === 409 || error?.errorCode === 'GENERATION_ALREADY_RUNNING'
+      await patchBotRecord(bot.id, (existing) => {
+        if (isGenerating) {
+          return {
+            heartbeat: {
+              lastError: null,
+              lastIdleReason: 'generating',
+              nextRunAt: nextHeartbeatAt(existing),
+            },
+          }
+        }
+        const nextFailures = (existing.heartbeat?.consecutiveFailures ?? 0) + 1
         return {
           heartbeat: {
-            lastError: null,
-            lastIdleReason: 'generating',
-            nextRunAt: nextHeartbeatAt(existing),
+            lastError: error?.message || String(error),
+            consecutiveFailures: nextFailures,
+            nextRunAt: nextHeartbeatAfterFailure(existing, nextFailures),
           },
         }
-      }
-      const nextFailures = (existing.heartbeat?.consecutiveFailures ?? 0) + 1
-      return {
-        heartbeat: {
-          lastError: error?.message || String(error),
-          consecutiveFailures: nextFailures,
-          nextRunAt: nextHeartbeatAfterFailure(existing, nextFailures),
-        },
-      }
-    }).catch(() => {})
-    if (!isGenerating) logger.error(`Bot heartbeat failed for ${bot.name} (${bot.id}):`, error)
-    return { woke: false, reason: isGenerating ? 'generating' : 'error' }
+      }).catch(() => {})
+      if (!isGenerating) logger.error(`Bot heartbeat failed for ${bot.name} (${bot.id}):`, error)
+      return { woke: false, reason: isGenerating ? 'generating' : 'error' }
+    }
   } finally {
-    running.delete(bot.id)
+    running.delete(botId)
   }
 }
 

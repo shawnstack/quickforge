@@ -420,4 +420,53 @@ describe('runBotHeartbeat inbox, watcher, backoff, timeout, and concurrency', ()
     expect(latest.heartbeat.intervalMinutes).toBe(45)
     expect(latest.heartbeat.lastWakeAt).toBe('2026-12-15T08:00:00.000Z')
   })
+
+  it('rejects concurrent runBotHeartbeat calls while async preflight awaits are pending and releases the lock on early returns', async () => {
+    let releaseFirstPreflight
+    let markFirstEntered
+    const firstEntered = new Promise((resolve) => { markFirstEntered = resolve })
+    const firstGate = new Promise((resolve) => { releaseFirstPreflight = resolve })
+    let sessionExistsCalls = 0
+
+    vi.doMock('../../server/agent-manager.mjs', () => ({
+      abortRun: vi.fn(async () => {}),
+      agentEvents: { emit: () => {} },
+      getSessionEventBus: () => null,
+      isSessionFileRollbackBusy: () => false,
+      runPrompt: vi.fn(async (_sessionId, _prompt, _history, _a, _b, meta) => {
+        promptCalls.push(meta ?? null)
+        return {}
+      }),
+    }))
+    vi.doMock('../../server/bot-session.mjs', () => ({
+      sessionExists: vi.fn(async () => {
+        sessionExistsCalls += 1
+        if (sessionExistsCalls === 1) {
+          markFirstEntered()
+          await firstGate
+        }
+        return true
+      }),
+      ensureBotSession: vi.fn(async (candidate) => candidate),
+    }))
+    const { runBotHeartbeat } = await import('../../server/bot-runner.mjs')
+    const bot = await seedBotRecord('racy-bot', { heartbeat: { lastWakeAt: new Date(Date.now() + 60_000).toISOString() } })
+
+    const firstRun = runBotHeartbeat(bot, { manual: true })
+    await firstEntered
+    const secondResult = await runBotHeartbeat(bot, { manual: true })
+    releaseFirstPreflight()
+    const firstResult = await firstRun
+
+    expect(secondResult).toEqual({ woke: false, reason: 'already-waking' })
+    expect(firstResult.woke).toBe(true)
+    expect(promptCalls).toHaveLength(1)
+
+    const idleAfterRelease = await runBotHeartbeat(bot)
+    expect(idleAfterRelease.woke).toBe(false)
+    expect(idleAfterRelease.reason).toBe('idle')
+    const thirdResult = await runBotHeartbeat(bot, { manual: true })
+    expect(thirdResult.woke).toBe(true)
+    expect(promptCalls).toHaveLength(2)
+  })
 })

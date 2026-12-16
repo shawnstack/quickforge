@@ -1,7 +1,7 @@
 import { isBotOwnedSessionId } from '../bots.mjs'
 import { activeGoalStatus } from '../goal/engine.mjs'
 import { agentSessions } from '../agent-session-store.mjs'
-import { getSessionContextUsage } from '../agent-session-events.mjs'
+import { agentEvents, getSessionContextUsage } from '../agent-session-events.mjs'
 import { getCachedNextIntentsSettings, isNextIntentsSettingsCacheLoaded, readNextIntentsSettings } from './settings.mjs'
 import { extractNextIntentsFromMessage } from './parser.mjs'
 import { buildRuleNextIntents } from './rules.mjs'
@@ -241,6 +241,14 @@ export async function finalizeNextIntentsBeforePersist(session, { endStatus = 'i
   return finalizeNextIntentsBeforePersistSync(session, { endStatus, settingsOverride: settings })
 }
 
+function hasLiveClient(session) {
+  return Boolean(
+    session.sseConnected
+    || (session.eventBus?.listenerCount?.('agent_event') > 0)
+    || (agentEvents.listenerCount('agent_event') > 0),
+  )
+}
+
 /**
  * Schedule an asynchronous debounced sidecar prediction that cancels on new turns
  * and rejects stale responses whose generation or tail signature no longer match.
@@ -258,7 +266,7 @@ export function scheduleSidecarNextIntents(session, {
   isSessionActive = (candidate) => agentSessions.get(candidate.sessionId) === candidate,
 }) {
   if (!session || !signature || !settings?.enabled || settings.mode !== 'sidecar') return
-  if (requireLiveClient && !session.sseConnected && !(session.eventBus?.listenerCount?.('event') > 0)) {
+  if (requireLiveClient && !hasLiveClient(session)) {
     return
   }
 

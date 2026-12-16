@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { clearMarkdownElementCache, MarkdownBlock } from '../../src/components/chat/surface/Markdown'
+import { resolveMarkdownLocalFileTarget } from '../../src/components/chat/surface/markdown-links'
 import { LocalFilePathHandlerContext } from '../../src/components/chat/surface/surface-context'
 
 describe('local file path markdown integration', () => {
@@ -185,5 +186,18 @@ describe('local file path markdown integration', () => {
     } finally {
       target.remove()
     }
+  })
+
+  it('preserves line numbers for percent-encoded colon hrefs without breaking anchors, plain colons, invalid escapes, or external URLs', () => {
+    expect(resolveMarkdownLocalFileTarget('src/foo.ts%3A42')).toEqual({ path: 'src/foo.ts', line: 42 })
+    expect(resolveMarkdownLocalFileTarget('src/foo.ts%3a42')).toEqual({ path: 'src/foo.ts', line: 42 })
+    expect(resolveMarkdownLocalFileTarget('src/foo.ts%3A42%3A7')).toEqual({ path: 'src/foo.ts', line: 42 })
+    expect(resolveMarkdownLocalFileTarget('src/foo.ts%3a42:7')).toEqual({ path: 'src/foo.ts', line: 42 })
+    expect(resolveMarkdownLocalFileTarget('file:///D:/quickforge/src/util.ts%3A18')).toEqual({ path: 'D:/quickforge/src/util.ts', line: 18 })
+    expect(resolveMarkdownLocalFileTarget('src/foo.ts#L42')).toEqual({ path: 'src/foo.ts', line: 42 })
+    expect(resolveMarkdownLocalFileTarget('src/foo.ts:42')).toEqual({ path: 'src/foo.ts', line: 42 })
+    expect(resolveMarkdownLocalFileTarget('src/foo.ts%3A42#L99')).toEqual({ path: 'src/foo.ts', line: 99 })
+    expect(resolveMarkdownLocalFileTarget('src/foo%ZZ.ts:12')).toEqual({ path: 'src/foo%ZZ.ts', line: 12 })
+    expect(resolveMarkdownLocalFileTarget('https://example.com/src/foo.ts%3A42')).toBeNull()
   })
 })

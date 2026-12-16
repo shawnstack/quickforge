@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -274,9 +274,20 @@ export function BotMemorySection({
   onError: (message: string | null) => void
 }) {
   const [memory, setMemory] = useState('')
-  const [memoryLoading, setMemoryLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
   const [savingMemory, setSavingMemory] = useState(false)
   const [memorySaved, setMemorySaved] = useState(false)
+  const onErrorRef = useRef(onError)
+
+  useEffect(() => {
+    onErrorRef.current = onError
+  }, [onError])
+
+  const requestKey = `${botId}:${reloadNonce}`
+  const memoryLoading = Boolean(botId) && loadedKey !== requestKey
+  const loadFailed = Boolean(botId) && failedKey === requestKey
 
   useEffect(() => {
     if (!botId) return
@@ -285,15 +296,19 @@ export function BotMemorySection({
       .then((payload) => {
         if (cancelled) return
         setMemory(payload.content ?? '')
-        setMemoryLoading(false)
+        setFailedKey(null)
+        setMemorySaved(false)
+        setLoadedKey(requestKey)
       })
       .catch((err) => {
         if (cancelled) return
-        onError(err instanceof Error ? err.message : String(err))
-        setMemoryLoading(false)
+        setFailedKey(requestKey)
+        setMemorySaved(false)
+        setLoadedKey(requestKey)
+        onErrorRef.current(err instanceof Error ? err.message : String(err))
       })
     return () => { cancelled = true }
-  }, [botId, onError])
+  }, [botId, requestKey])
 
   return (
     <section className="mb-5">
@@ -301,6 +316,20 @@ export function BotMemorySection({
       {memoryLoading ? (
         <div className="flex items-center gap-2 py-3 text-xs text-muted-foreground">
           <Loader2 className="size-3.5 animate-spin" />{t('loading')}
+        </div>
+      ) : loadFailed ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
+          <span>{t('requestFailed')}</span>
+          <button
+            type="button"
+            className={cn(DIALOG_GHOST, 'h-6 px-2 text-[11px]')}
+            onClick={() => {
+              onError(null)
+              setReloadNonce((count) => count + 1)
+            }}
+          >
+            {t('retry')}
+          </button>
         </div>
       ) : (
         <textarea
@@ -318,9 +347,9 @@ export function BotMemorySection({
         <button
           type="button"
           className={DIALOG_GHOST}
-          disabled={savingMemory}
+          disabled={savingMemory || memoryLoading || loadFailed || !botId}
           onClick={async () => {
-            if (!botId) return
+            if (!botId || memoryLoading || loadFailed) return
             setSavingMemory(true)
             onError(null)
             try {
@@ -335,7 +364,7 @@ export function BotMemorySection({
         >
           {savingMemory ? <Loader2 className="size-4 animate-spin" /> : t('save')}
         </button>
-        {memorySaved ? <span className="text-[11px] text-muted-foreground">{t('saved')}</span> : null}
+        {memorySaved && !memoryLoading && !loadFailed ? <span className="text-[11px] text-muted-foreground">{t('saved')}</span> : null}
       </div>
       <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botMemoryHint')}</div>
     </section>

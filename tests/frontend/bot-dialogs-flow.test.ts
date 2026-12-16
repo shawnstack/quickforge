@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSettingsDialog, NewBotDialog } from '@/components/bots/BotDialogs'
 import { BotHeartbeatTemplateSection } from '@/components/bots/BotHeartbeatSections'
+import { BotMemorySection } from '@/components/bots/BotSettingsSections'
 import type { BotSummary } from '@/components/bots/bots-data'
 import * as botsData from '@/components/bots/bots-data'
 import * as confirmDialog from '@/components/ui/confirm-dialog'
@@ -369,6 +370,86 @@ describe('Bot 对话框闭环与防误删回归', () => {
         await Promise.resolve()
       })
       expect(host.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('# C号模板')
+      expect(findButton(t('save'))?.disabled).toBe(false)
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it('BotMemorySection 加载失败时回调 onError、保持保存禁用并支持重试与切 bot 重置', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const fetchSpy = vi.spyOn(botsData, 'fetchBotMemory')
+      .mockRejectedValueOnce(new Error('读取记忆失败'))
+      .mockResolvedValueOnce({
+        content: '# 已恢复记忆',
+        file: 'MEMORY.md',
+      })
+      .mockRejectedValueOnce(new Error('B号记忆失败'))
+      .mockResolvedValueOnce({
+        content: '# C号记忆',
+        file: 'MEMORY.md',
+      })
+    const saveSpy = vi.spyOn(botsData, 'saveBotMemory').mockResolvedValue({
+      content: '',
+      file: 'MEMORY.md',
+    })
+    const onError = vi.fn()
+
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+
+    try {
+      await act(async () => {
+        root.render(createElement(BotMemorySection, { botId: 'bot-a', onError }))
+      })
+      await act(async () => {
+        await Promise.resolve()
+      })
+
+      expect(onError).toHaveBeenCalledWith('读取记忆失败')
+      const findButton = (label: string) =>
+        Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((btn) => btn.textContent?.trim() === label)
+
+      const saveButton = findButton(t('save'))
+      expect(saveButton?.disabled).toBe(true)
+      expect(host.querySelector('textarea')).toBeNull()
+
+      await act(async () => {
+        saveButton?.click()
+      })
+      expect(saveSpy).not.toHaveBeenCalled()
+
+      const retryButton = findButton(t('retry'))
+      expect(retryButton).toBeTruthy()
+      await act(async () => {
+        retryButton?.click()
+      })
+      await act(async () => {
+        await Promise.resolve()
+      })
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+      expect(host.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('# 已恢复记忆')
+      expect(findButton(t('save'))?.disabled).toBe(false)
+
+      await act(async () => {
+        root.render(createElement(BotMemorySection, { botId: 'bot-b', onError }))
+      })
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(onError).toHaveBeenCalledWith('B号记忆失败')
+      expect(findButton(t('save'))?.disabled).toBe(true)
+      expect(host.querySelector('textarea')).toBeNull()
+
+      await act(async () => {
+        root.render(createElement(BotMemorySection, { botId: 'bot-c', onError }))
+      })
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(host.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('# C号记忆')
       expect(findButton(t('save'))?.disabled).toBe(false)
     } finally {
       await act(async () => root.unmount())

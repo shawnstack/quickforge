@@ -93,6 +93,13 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
   const { panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openAgentBrowserTabRef } = tabState
 
   const [reviewFilterOpen, setReviewFilterOpen] = useState(false)
+  const [reviewFilesNavTarget, setReviewFilesNavTarget] = useState<{
+    projectId?: string
+    tabId: string
+    reviewView?: 'review' | 'changes'
+    readerTabId?: string
+    requestId?: number
+  } | null>(null)
 
   const layoutState = useInspectorLayoutState({ open, leftSidebarWidth, conversationMinWidth })
   const { leftWidth, isNavResizing, mounted, visible, mobileOverlay, width, isResizing, fullscreen, fullscreenAnimating, asideRef } = layoutState
@@ -147,8 +154,19 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
   const isFilesLanding = activePanelTab?.kind === 'files'
   const hasReaderPane = hasFileTab || isFilesLanding
   const showNavigationPanel = isFilesLanding || !hasFileTab || readerNavigationVisible
+  const reviewFilesNavActive = Boolean(
+    activePanelTab?.kind === 'review'
+    && hasFileTab
+    && readerNavigationVisible
+    && reviewFilesNavTarget
+    && reviewFilesNavTarget.projectId === projectId
+    && reviewFilesNavTarget.tabId === activePanelTab.id
+    && reviewFilesNavTarget.reviewView === activePanelTab.reviewView
+    && reviewFilesNavTarget.readerTabId === activeReaderTabId
+    && reviewFilesNavTarget.requestId === request?.id,
+  )
   const navView: 'overview' | 'files' | 'changes' = activePanelTab?.kind === 'review'
-    ? activePanelTab.reviewView === 'review' ? 'overview' : 'changes'
+    ? reviewFilesNavActive ? 'files' : activePanelTab.reviewView === 'review' ? 'overview' : 'changes'
     : 'files'
   const lastRunPaths = useMemo(() => lastRunChangePaths(artifacts, project?.path), [artifacts, project?.path])
 
@@ -268,7 +286,31 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
     await tree.refreshTree(refreshActiveReader)
   }
 
+  function handleReaderNavigationVisibleChange(nextVisible: boolean) {
+    if (!nextVisible) setReviewFilesNavTarget(null)
+    setReaderNavigationVisible(nextVisible)
+  }
+
+  function handleActivatePanelTab(tab: WorkspacePanelTab) {
+    setReviewFilesNavTarget(null)
+    activatePanelTab(tab)
+  }
+
+  function handleOpenPanelTab(...args: Parameters<typeof openPanelTab>) {
+    setReviewFilesNavTarget(null)
+    return openPanelTab(...args)
+  }
+
   function revealFileInTree(filePath: string) {
+    if (activePanelTab?.kind === 'review') {
+      setReviewFilesNavTarget({
+        projectId,
+        tabId: activePanelTab.id,
+        reviewView: activePanelTab.reviewView,
+        readerTabId: activeReaderTabId,
+        requestId: request?.id,
+      })
+    }
     setReaderNavigationVisible(true)
     tree.revealPath(filePath)
   }
@@ -345,14 +387,14 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
             menuOpen={menuOpen}
             setMenuOpen={setMenuOpen}
             draggingPanelTabId={draggingPanelTabId}
-            activatePanelTab={activatePanelTab}
+            activatePanelTab={handleActivatePanelTab}
             closePanelTab={closePanelTab}
             closeOtherPanelTabs={closeOtherPanelTabs}
             closeAllPanelTabs={closeAllPanelTabs}
             handlePanelTabDragStart={handlePanelTabDragStart}
             finishPanelTabDrag={finishPanelTabDrag}
             handlePanelTabDragEnd={handlePanelTabDragEnd}
-            openPanelTab={openPanelTab}
+            openPanelTab={handleOpenPanelTab}
             availablePanelTabItems={availablePanelTabItems}
             fullscreen={fullscreen}
             fullscreenAnimating={fullscreenAnimating}
@@ -441,7 +483,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
               hasReaderPane={hasReaderPane}
               isFilesLanding={isFilesLanding}
               readerNavigationVisible={readerNavigationVisible}
-              setReaderNavigationVisible={setReaderNavigationVisible}
+              setReaderNavigationVisible={handleReaderNavigationVisibleChange}
               showNavigationPanel={showNavigationPanel}
               navView={navView}
               navWidth={leftWidth}

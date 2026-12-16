@@ -62,7 +62,7 @@ function extractMarkdownHrefLine(rawHref: string): number | undefined {
       if (Number.isFinite(line) && line > 0) return line
     }
   }
-  const withoutQueryAndHash = stripQueryAndHash(rawHref)
+  const withoutQueryAndHash = safeDecodePercent(stripQueryAndHash(rawHref)).trim()
   const colonMatch = COLON_LINE_COL_REGEX.exec(withoutQueryAndHash) ?? COLON_LINE_ONLY_REGEX.exec(withoutQueryAndHash)
   if (colonMatch) {
     const beforeColon = withoutQueryAndHash.slice(0, colonMatch.index)

@@ -17,33 +17,35 @@
 
 .quickforge-composer > div:first-child {
   overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent) !important;
+  border: 1px solid rgb(0 0 0 / 0.095) !important;
   border-radius: 1.125rem !important;
   background: var(--card) !important;
   box-shadow:
-    0 1px 2px rgb(15 23 42 / 0.04),
-    0 10px 26px -14px rgb(15 23 42 / 0.14) !important;
+    0 1px 2px rgb(0 0 0 / 0.03),
+    0 4px 12px -6px rgb(0 0 0 / 0.06) !important;
   transition: border-color var(--quickforge-dur-base) var(--quickforge-ease-out), box-shadow var(--quickforge-dur-base) var(--quickforge-ease-out), background var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
 
 html.dark .quickforge-composer > div:first-child {
+  border-color: rgb(255 255 255 / 0.095) !important;
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.35),
-    0 12px 28px -14px rgb(0 0 0 / 0.6),
-    inset 0 1px 0 rgb(255 255 255 / 0.05) !important;
+    0 1px 2px rgb(0 0 0 / 0.28),
+    0 6px 16px -8px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.04) !important;
 }
 
 .quickforge-composer:focus-within > div:first-child {
-  border-color: color-mix(in oklab, var(--ring) 72%, var(--border)) !important;
+  border-color: rgb(0 0 0 / 0.28) !important;
   box-shadow:
-    0 0 0 2px color-mix(in oklab, var(--ring) 28%, transparent),
-    0 8px 22px -12px rgb(15 23 42 / 0.14) !important;
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 8px 20px -10px rgb(0 0 0 / 0.1) !important;
 }
 
 html.dark .quickforge-composer:focus-within > div:first-child {
+  border-color: rgb(255 255 255 / 0.26) !important;
   box-shadow:
-    0 0 0 2px color-mix(in oklab, var(--ring) 34%, transparent),
-    0 10px 26px -12px rgb(0 0 0 / 0.65),
+    0 1px 3px rgb(0 0 0 / 0.36),
+    0 10px 24px -10px rgb(0 0 0 / 0.62),
     inset 0 1px 0 rgb(255 255 255 / 0.07) !important;
 }
 

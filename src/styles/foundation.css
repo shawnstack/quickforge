@@ -66,18 +66,18 @@ body {
 
 :root {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.16 0.004 260);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.004 260);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0.004 260);
-  --primary: oklch(0.205 0.004 260);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.968 0.004 85);
-  --secondary-foreground: oklch(0.205 0.004 260);
-  --muted: oklch(0.968 0.004 85);
-  --muted-foreground: oklch(0.52 0.006 260);
-  --accent: oklch(0.968 0.004 85);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.4 0.18 240);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(1 0 0);
@@ -86,22 +86,22 @@ body {
   --warning: oklch(0.7 0.15 70);
   --quickforge-warn-strong: #d97706;
   --info: oklch(0.4 0.18 240);
-  --border: oklch(0.915 0.004 85);
-  --input: oklch(0.915 0.004 85);
-  --ring: oklch(0.68 0.006 260);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.81 0.1 252);
   --chart-2: oklch(53.553% 0.02798 259.829);
   --chart-3: oklch(0.55 0.22 263);
   --chart-4: oklch(0.49 0.22 264);
   --chart-5: oklch(0.42 0.18 266);
-  --sidebar: oklch(0.956 0.004 85);
-  --sidebar-foreground: oklch(0.16 0.004 260);
-  --sidebar-primary: oklch(0.205 0.004 260);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.924 0.005 85);
-  --sidebar-accent-foreground: oklch(0.16 0.004 260);
-  --sidebar-border: oklch(0.915 0.004 85);
-  --sidebar-ring: oklch(0.68 0.006 260);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
@@ -247,9 +247,9 @@ body {
 @layer base {
   :root {
     color-scheme: light;
-    --quickforge-sidebar-bg: oklch(0.956 0.004 85);
-    --quickforge-sidebar-hover-bg: oklch(0.924 0.005 85);
-    --quickforge-sidebar-active-bg: oklch(1 0 0);
+    --quickforge-sidebar-bg: #f3f4f6;
+    --quickforge-sidebar-hover-bg: #e5e7eb;
+    --quickforge-sidebar-active-bg: #ffffff;
     --quickforge-main-bg: #ffffff;
     --quickforge-chat-content-max-width: 56rem;
     --quickforge-desktop-titlebar-bg: var(--quickforge-sidebar-bg);

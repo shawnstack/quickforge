@@ -188,8 +188,8 @@ export function WindowToolbar(props: {
           aria-label={terminalDockOpen ? t('terminalCollapse') : t('rightPanelTerminal')}
           title={terminalDockOpen ? t('terminalCollapse') : t('rightPanelTerminal')}
           className={cn(
-            'rounded-[10px] hover:bg-[var(--quickforge-sidebar-hover-bg)] disabled:opacity-40',
-            terminalDockOpen ? 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground' : undefined,
+            'rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40',
+            terminalDockOpen ? 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground' : undefined,
           )}
         >
           <SquareTerminal className="size-[18px] stroke-[1.85]" />
@@ -215,7 +215,9 @@ export function WindowToolbar(props: {
         title={workspaceInspectorOpen ? t('workspaceCollapseRightPanel') : t('workspaceExpandRightPanel')}
         className={cn(
           'rounded-[10px] hover:bg-[var(--quickforge-sidebar-hover-bg)] disabled:opacity-40 inline-flex',
-          workspaceInspectorOpen ? 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground' : undefined,
+          workspaceInspectorOpen
+            ? 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground'
+            : 'text-muted-foreground hover:text-foreground',
         )}
       >
         <PanelRight className="size-[18px] stroke-[1.85]" />

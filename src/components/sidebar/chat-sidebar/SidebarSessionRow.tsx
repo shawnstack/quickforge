@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n'
 import { sessionTitle } from '@/lib/types'
 import type { BackgroundTaskStatus, QuickForgeSessionMetadata } from '@/lib/types'
 import {
-  activeActionOverlayClass,
+  activeActionOverlayBgClass,
   activeRowClass,
   activeSessionTitleClass,
   actionOverlayClass,
@@ -137,7 +137,7 @@ export function SidebarSessionRow({
               <span className={cn(timeClass, !actionsSuppressed && sessionMetaHoverHiddenClass)}>{timeSlotContent}</span>
             </button>
           )}
-          <div className={cn(selected ? activeActionOverlayClass : actionOverlayClass, actionsSuppressed && 'hidden')}>
+          <div className={cn(actionOverlayClass, selected && activeActionOverlayBgClass, actionsSuppressed && 'hidden')}>
             {confirmingDelete ? (
               <Button
                 variant="destructive"

@@ -36,7 +36,7 @@
 
 主结构分割线（左侧功能区与对话区之间的竖线、顶部栏与内容区之间的横线）应该统一使用同一套强度。
 
-当前统一配方：1px 宽度 + `color-mix(in_oklab,var(--border)_60%,transparent)`（`components/app/AppMain.tsx:232` 对话区包裹线 / `components/app/ConversationHeader.tsx:88` 对话 header 底线、`components/sidebar/chat-sidebar/SidebarFooter.tsx:39` 侧栏 footer 顶线、`components/settings/SettingsWorkspacePage.tsx` 的 `:269` 包裹线与 `:270` 设置 header 底线共用）。调整强度时需全组同步，不要只改个别位置。
+当前统一配方：1px 宽度 + `color-mix(in_oklab,var(--border)_60%,transparent)`（`components/app/AppMain.tsx` 对话区包裹线、`components/app/ConversationHeader.tsx` 对话 header 底线、`components/sidebar/chat-sidebar/SidebarFooter.tsx` 侧栏 footer 顶线、`components/workspace/WorkspaceInspectorHeader.tsx` 右侧面板 header 底线、`App.tsx` 主区与右侧面板竖线，以及 `components/settings/SettingsWorkspacePage.tsx` 包裹线与设置 header 底线共用）。调整强度时需全组同步，不要只改个别位置。
 
 不要不同位置用不同强度的分割线，否则页面结构会显得不统一、不齐整。
 

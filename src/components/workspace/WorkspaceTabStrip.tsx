@@ -238,7 +238,7 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                       <button
                         type="button"
                         className={cn(
-                          'mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] hover:bg-foreground/12 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100',
+                          'mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] hover:bg-[color-mix(in_oklab,var(--foreground)_12%,transparent)] hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100',
                           active && 'opacity-100',
                         )}
                         onPointerDown={(event) => event.stopPropagation()}

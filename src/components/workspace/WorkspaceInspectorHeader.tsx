@@ -67,7 +67,7 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
               variant="ghost"
               size="icon"
               type="button"
-              className="rounded-[10px] hover:bg-[var(--quickforge-sidebar-hover-bg)] disabled:opacity-40"
+              className="rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40"
               onClick={() => setMenuOpen((value) => !value)}
               aria-label={t('rightPanelAddTab')}
               title={t('rightPanelAddTab')}
@@ -89,7 +89,7 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
                       'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors',
                       active
                         ? 'bg-muted text-foreground'
-                        : 'text-foreground/80 hover:bg-muted/70 hover:text-foreground',
+                        : 'text-[color-mix(in_oklab,var(--foreground)_80%,transparent)] hover:bg-muted hover:text-foreground',
                     )}
                     onClick={() => openPanelTab(item.kind, viewFromPanelKind(item.kind))}
                     role="menuitem"
@@ -106,7 +106,7 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
         <Button
           variant="ghost"
           size="icon"
-          className="shrink-0 rounded-[10px] hover:bg-[var(--quickforge-sidebar-hover-bg)] disabled:opacity-40"
+          className="shrink-0 rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40"
           disabled={fullscreenAnimating}
           onClick={() => toggleFullscreen()}
           aria-label={fullscreen ? t('workspaceExitFullscreen') : t('workspaceFullscreen')}
@@ -120,8 +120,8 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
               variant="ghost"
               size="icon"
               className={cn(
-                'shrink-0 rounded-[10px] hover:bg-[var(--quickforge-sidebar-hover-bg)] disabled:opacity-40',
-                globalTerminalOpen && 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground',
+                'shrink-0 rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40',
+                globalTerminalOpen && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
               )}
               disabled={fullscreenAnimating || !onShowGlobalTerminal}
               onClick={() => toggleFullscreen(onShowGlobalTerminal)}
@@ -133,7 +133,7 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
             <Button
               variant="ghost"
               size="icon"
-              className="shrink-0 rounded-[10px] bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+              className="shrink-0 rounded-[10px] bg-[var(--quickforge-sidebar-hover-bg)] text-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40"
               disabled={fullscreenAnimating}
               onClick={() => toggleFullscreen(() => onOpenChange(false))}
               aria-label={t('workspaceCollapseRightPanel')}

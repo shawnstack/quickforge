@@ -117,9 +117,9 @@ export function ConversationHeader({
           </div>
           {!mobileShell && projectName ? (
             <>
-              <span aria-hidden="true" className="hidden select-none text-muted-foreground/40 md:inline">/</span>
+              <span aria-hidden="true" className="hidden select-none text-muted-foreground/50 md:inline">/</span>
               <div
-                className="hidden h-7 max-w-[200px] shrink-0 items-center gap-1.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/65 px-2.5 text-xs text-foreground/85 md:inline-flex"
+                className="hidden h-7 max-w-[200px] shrink-0 items-center gap-1.5 px-1 text-xs text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] md:inline-flex"
                 title={projectName}
               >
                 <Folder className="size-3.5 shrink-0 text-muted-foreground" />
@@ -132,8 +132,8 @@ export function ConversationHeader({
               <button
                 type="button"
                 className={cn(
-                  'inline-flex h-7 max-w-[210px] items-center gap-1.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/65 px-2.5 text-xs text-foreground/85 transition-[background-color,color,border-color] duration-(--quickforge-dur-fast) hover:border-border hover:bg-muted hover:text-foreground',
-                  branchMenuOpen && 'border-border bg-muted text-foreground',
+                  'inline-flex h-7 max-w-[210px] items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-xs text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] transition-[background-color,color,border-color] duration-(--quickforge-dur-fast) hover:border-[color-mix(in_oklab,var(--border)_75%,transparent)] hover:bg-muted hover:text-foreground',
+                  branchMenuOpen && 'border-[color-mix(in_oklab,var(--border)_75%,transparent)] bg-muted text-foreground',
                 )}
                 onClick={onBranchMenuToggle}
                 aria-label={t('gitBranchMenu')}
@@ -188,7 +188,10 @@ export function ConversationHeader({
             <Button
               variant="ghost"
               size="icon"
-              className={cn(conversationMenuOpen && 'bg-muted text-foreground')}
+              className={cn(
+                'size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground',
+                conversationMenuOpen && 'bg-muted text-foreground',
+              )}
               onClick={toggleConversationMenu}
               disabled={conversationMenuDisabled}
               aria-label={t('moreOptions')}

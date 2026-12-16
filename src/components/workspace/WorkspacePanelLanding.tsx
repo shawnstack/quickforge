@@ -23,7 +23,7 @@ export function WorkspacePanelLanding({ items, onOpenPanelTab }: WorkspacePanelL
               <button
                 key={item.kind}
                 type="button"
-                className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/55 px-4 py-3 text-left transition-[background-color,border-color] duration-(--quickforge-dur-fast) hover:border-border hover:bg-muted"
+                className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/60 px-4 py-3 text-left transition-[background-color,border-color] duration-(--quickforge-dur-fast) hover:border-border hover:bg-muted"
                 onClick={() => onOpenPanelTab(item.kind)}
               >
                 <Icon className="size-4 shrink-0 text-muted-foreground" />

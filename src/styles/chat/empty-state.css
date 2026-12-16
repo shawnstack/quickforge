@@ -86,34 +86,36 @@
 }
 
 .quickforge-chat-panel-empty-host .quickforge-composer > div:first-child {
-  border-color: color-mix(in oklab, var(--border) 92%, transparent) !important;
+  border-color: rgb(0 0 0 / 0.095) !important;
   border-radius: 1.25rem !important;
   background: var(--card) !important;
   box-shadow:
-    0 1px 2px rgb(15 23 42 / 0.04),
-    0 14px 36px -18px rgb(15 23 42 / 0.16) !important;
+    0 1px 2px rgb(0 0 0 / 0.03),
+    0 6px 16px -8px rgb(0 0 0 / 0.07) !important;
   backdrop-filter: none;
   pointer-events: auto;
 }
 
 html.dark .quickforge-chat-panel-empty-host .quickforge-composer > div:first-child {
+  border-color: rgb(255 255 255 / 0.095) !important;
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.38),
-    0 16px 38px -18px rgb(0 0 0 / 0.68),
-    inset 0 1px 0 rgb(255 255 255 / 0.05) !important;
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 8px 20px -10px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.04) !important;
 }
 
 .quickforge-chat-panel-empty-host .quickforge-composer:focus-within > div:first-child {
-  border-color: color-mix(in oklab, var(--ring) 72%, var(--border)) !important;
+  border-color: rgb(0 0 0 / 0.28) !important;
   box-shadow:
-    0 0 0 2px color-mix(in oklab, var(--ring) 28%, transparent),
-    0 12px 30px -16px rgb(15 23 42 / 0.16) !important;
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 10px 24px -12px rgb(0 0 0 / 0.11) !important;
 }
 
 html.dark .quickforge-chat-panel-empty-host .quickforge-composer:focus-within > div:first-child {
+  border-color: rgb(255 255 255 / 0.26) !important;
   box-shadow:
-    0 0 0 2px color-mix(in oklab, var(--ring) 34%, transparent),
-    0 14px 34px -16px rgb(0 0 0 / 0.7),
+    0 1px 3px rgb(0 0 0 / 0.38),
+    0 12px 28px -12px rgb(0 0 0 / 0.66),
     inset 0 1px 0 rgb(255 255 255 / 0.07) !important;
 }
 

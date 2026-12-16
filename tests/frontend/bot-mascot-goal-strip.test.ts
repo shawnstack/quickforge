@@ -20,8 +20,8 @@ describe('goal 控制条不被输入框上方的吉祥物遮挡', () => {
     expect(stripSource).toContain('buildGoalControlStripView(goal)')
   })
 
-  it('吉祥物 wrapper 的 top 随占行切换：占行时上移到条顶，无条时回编辑器顶', () => {
-    expect(surfaceSource).toContain("goalStripOccupiesRow ? '-top-[2.375rem]' : 'top-0'")
+  it('吉祥物 wrapper 的 top 随占行切换：Goal 条或下一步意图条占行时上移到条顶，无条时回编辑器顶', () => {
+    expect(surfaceSource).toContain("goalStripOccupiesRow || Boolean(visibleNextIntents) ? '-top-[2.375rem]' : 'top-0'")
     expect(surfaceSource).toContain(
       "'pointer-events-none absolute right-4 z-10 -translate-y-[80%] transition-[top]'",
     )

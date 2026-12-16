@@ -233,9 +233,9 @@
 .quickforge-settings-select:focus,
 .quickforge-settings-input:focus,
 .quickforge-settings-textarea:focus {
-  border-color: color-mix(in oklab, var(--primary) 42%, var(--border));
+  border-color: color-mix(in oklab, var(--foreground) 32%, transparent);
   background: var(--background);
-  box-shadow: var(--shadow-quickforge);
+  box-shadow: none;
 }
 
 .quickforge-settings-select:disabled,

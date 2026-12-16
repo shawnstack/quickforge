@@ -412,7 +412,7 @@ export function BotSettingsDialog({
           <div>
             <button
               type="button"
-              className={cn(DIALOG_GHOST, 'text-destructive hover:text-destructive')}
+              className={cn(DIALOG_GHOST, 'hover:border-[color-mix(in_oklab,var(--destructive)_50%,transparent)] hover:bg-destructive/10 hover:text-destructive')}
               disabled={busy}
               onClick={async () => {
                 if (!botId) return

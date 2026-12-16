@@ -193,13 +193,13 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
   }
 
   const dialog = (
-    <div ref={dialogRef} className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 px-6 py-8" role="dialog" aria-modal="true" aria-label={t('gitToolsCommitOrPush')} onMouseDown={(event) => {
+    <div ref={dialogRef} className="quickforge-dialog-backdrop-in fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-6 py-8" role="dialog" aria-modal="true" aria-label={t('gitToolsCommitOrPush')} onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) {
         setBranchMenuOpen(false)
         onClose()
       }
     }}>
-      <div className="flex max-h-[min(700px,calc(100vh-64px))] w-full max-w-[760px] flex-col overflow-hidden rounded-3xl border border-[color-mix(in_oklab,var(--border)_42%,transparent)] bg-background shadow-2xl">
+      <div className="quickforge-dialog-panel-in flex max-h-[min(700px,calc(100vh-64px))] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-border bg-popover shadow-quickforge">
         <div className="flex items-center justify-between px-6 py-5">
           <div className="relative min-w-0" onClick={(event) => event.stopPropagation()}>
             <button
@@ -272,14 +272,14 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
           </button>
         </div>
 
-        <div className="border-t border-[color-mix(in_oklab,var(--border)_24%,transparent)] px-6 py-3 text-sm">
+        <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-6 py-3 text-sm">
           <div className="flex items-center justify-between gap-4">
             <label className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 className={cn(
-                  'flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors',
-                  includeUnstaged ? 'border-black bg-black text-white' : 'border-border bg-background text-transparent',
+                  'flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md border transition-colors',
+                  includeUnstaged ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-transparent hover:border-muted-foreground/50',
                 )}
                 onClick={() => {
                   setIncludeUnstaged((value) => !value)
@@ -300,7 +300,7 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
           </div>
           {includeUnstaged ? <div className="mt-2 text-xs text-muted-foreground">{t('gitIncludeUnstagedWarning')}</div> : null}
           {filesExpanded ? (
-            <div className="mt-3 max-h-44 space-y-1 overflow-y-auto border-t border-[color-mix(in_oklab,var(--border)_24%,transparent)] pt-3">
+            <div className="mt-3 max-h-44 space-y-1 overflow-y-auto border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] pt-3">
               {(status?.files ?? []).map((file) => {
                 const selected = selectedPaths.has(file.path)
                 return (
@@ -326,23 +326,23 @@ export function GitCommitPushDialog({ open, projectId, status, onClose, onChecko
         {error ? <div className="mx-6 mb-3 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
         {status?.counts?.conflicts ? <div className="mx-6 mb-3 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{t('gitCommitConflictsBlocked')}</div> : null}
 
-        <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] px-6 py-4">
+        <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-6 py-4">
           {pushError ? (
-            <button type="button" className="flex h-12 w-full items-center gap-3 rounded-2xl px-3 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45" disabled={Boolean(busy) || detached} onClick={() => void runAction('push')}>
+            <button type="button" className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45" disabled={Boolean(busy) || detached} onClick={() => void runAction('push')}>
               {busy === 'push' ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <ArrowUpFromLine className="size-4 shrink-0 text-muted-foreground" />}
               <span>{t('gitRetryPush')}</span>
             </button>
           ) : (
             <div className="space-y-1.5 text-base">
-              <button type="button" className="flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45" disabled={Boolean(busy) || !canCommit} onClick={() => void runAction('commit')}>
+              <button type="button" className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45" disabled={Boolean(busy) || !canCommit} onClick={() => void runAction('commit')}>
                 {busy === 'commit' ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <GitCommitHorizontal className="size-4 shrink-0 text-muted-foreground" />}
                 <span>{t('gitCommitOnly')}</span>
               </button>
-              <button type="button" className="flex h-12 w-full items-center gap-3 rounded-2xl px-3 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45" disabled={Boolean(busy) || !canCommit} onClick={() => void runAction('commit-push')}>
+              <button type="button" className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45" disabled={Boolean(busy) || !canCommit} onClick={() => void runAction('commit-push')}>
                 {busy === 'commit-push' ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <UploadCloud className="size-4 shrink-0 text-muted-foreground" />}
                 <span className="flex-1">{t('gitCommitAndPush')}</span>
               </button>
-              <button type="button" className="flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35" disabled={Boolean(busy) || refreshing || detached} onClick={() => void runAction('push')}>
+              <button type="button" className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35" disabled={Boolean(busy) || refreshing || detached} onClick={() => void runAction('push')}>
                 {busy === 'push' ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <ArrowUpFromLine className="size-4 shrink-0 text-muted-foreground" />}
                 <span>{t('gitPushOnly')}</span>
               </button>

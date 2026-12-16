@@ -77,14 +77,14 @@ export function ProjectOpenMenu({ project, disabled, disabledTargets, targetDisa
     <div ref={ref} className="relative shrink-0">
       <div
         className={cn(
-          'inline-flex h-8 overflow-hidden rounded-xl border border-[color-mix(in_oklab,var(--border)_38%,transparent)] bg-background/90 text-foreground transition-colors',
-          open && 'border-[color-mix(in_oklab,var(--border)_50%,transparent)] bg-background',
+          'inline-flex h-8 overflow-hidden rounded-xl border border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background/90 text-foreground transition-colors',
+          open && 'border-border bg-background',
           unavailable && 'opacity-50',
         )}
       >
         <button
           type="button"
-          className="flex h-full w-8 items-center justify-center bg-background/90 transition-colors disabled:pointer-events-none"
+          className="flex h-full w-8 cursor-pointer items-center justify-center bg-background/90 transition-colors hover:bg-muted disabled:pointer-events-none"
           disabled={unavailable || selectedTargetDisabled}
           onClick={handleOpenSelectedTarget}
           aria-label={selectedOpenLabel}
@@ -94,7 +94,7 @@ export function ProjectOpenMenu({ project, disabled, disabledTargets, targetDisa
         </button>
         <button
           type="button"
-          className="flex h-full w-7 items-center justify-center border-l border-[color-mix(in_oklab,var(--border)_34%,transparent)] transition-colors disabled:pointer-events-none"
+          className="flex h-full w-7 cursor-pointer items-center justify-center border-l border-[color-mix(in_oklab,var(--border)_60%,transparent)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none"
           disabled={unavailable}
           onClick={() => setOpen((value) => !value)}
           aria-label={t('chooseWorkspaceOpenTarget')}
@@ -106,10 +106,10 @@ export function ProjectOpenMenu({ project, disabled, disabledTargets, targetDisa
         </button>
       </div>
       {open && project ? (
-        <div className="quickforge-menu-in absolute right-0 top-10 z-50 w-52 origin-top-right overflow-hidden rounded-2xl border border-[color-mix(in_oklab,var(--border)_38%,transparent)] bg-popover py-1.5 text-popover-foreground shadow-quickforge" role="menu">
+        <div className="quickforge-menu-in absolute right-0 top-10 z-50 w-52 origin-top-right overflow-hidden rounded-xl border border-border bg-popover py-1.5 text-popover-foreground shadow-quickforge" role="menu">
           <button
             type="button"
-            className="flex h-10 w-full items-center gap-3 px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+            className="flex h-10 w-full cursor-pointer items-center gap-3 px-3 text-left text-sm font-medium transition-colors hover:bg-muted hover:text-foreground"
             onClick={() => handleSelectTarget('explorer')}
             role="menuitem"
           >
@@ -119,7 +119,7 @@ export function ProjectOpenMenu({ project, disabled, disabledTargets, targetDisa
           </button>
           <button
             type="button"
-            className="flex h-10 w-full items-center gap-3 px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex h-10 w-full cursor-pointer items-center gap-3 px-3 text-left text-sm font-medium transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-45"
             onClick={() => handleSelectTarget('vscode')}
             disabled={Boolean(disabledTargets?.vscode)}
             title={disabledTargets?.vscode ? targetDisabledLabel : undefined}
@@ -131,7 +131,7 @@ export function ProjectOpenMenu({ project, disabled, disabledTargets, targetDisa
           </button>
           <button
             type="button"
-            className="flex h-10 w-full items-center gap-3 px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex h-10 w-full cursor-pointer items-center gap-3 px-3 text-left text-sm font-medium transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-45"
             onClick={() => handleSelectTarget('idea')}
             disabled={Boolean(disabledTargets?.idea)}
             title={disabledTargets?.idea ? targetDisabledLabel : undefined}

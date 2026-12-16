@@ -146,10 +146,10 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
         key={item.key}
         type="button"
         className={cn(
-          'group relative flex w-full items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1.5 text-left text-sm leading-5 transition-[background-color,color,box-shadow] duration-160 ease-out',
+          'group relative flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg border px-2 py-1.5 text-left text-sm leading-5 transition-[background-color,color,border-color,box-shadow] duration-160 ease-out',
           active
-            ? 'bg-[var(--quickforge-sidebar-active-bg)] font-medium shadow-[0_8px_22px_-20px_rgb(15_23_42_/_0.32)]'
-            : 'hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:shadow-[0_8px_20px_-18px_rgb(15_23_42_/_0.35)]',
+            ? 'border-[color-mix(in_oklab,var(--border)_75%,transparent)] bg-[var(--quickforge-sidebar-active-bg)] font-medium text-foreground shadow-[0_1px_2px_rgb(15_23_42_/_0.045)]'
+            : 'border-transparent text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
         )}
         onClick={() => selectTab(index)}
         aria-current={active ? 'page' : undefined}
@@ -188,7 +188,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
         <div className="shrink-0 px-3 pb-2 pt-3">
           <button
             type="button"
-            className="group relative flex w-full items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-left transition-[background-color,color,box-shadow] duration-160 ease-out hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:shadow-[0_8px_20px_-18px_rgb(15_23_42_/_0.35)]"
+            className="group relative flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-left text-[color-mix(in_oklab,var(--foreground)_82%,transparent)] transition-[background-color,color] duration-160 ease-out hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
             onClick={onBack}
             aria-label="返回工作区"
           >
@@ -208,7 +208,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
               }}
               placeholder={t('searchSettings')}
               aria-label={t('searchSettings')}
-              className="h-8 w-full rounded-lg border border-transparent bg-[var(--quickforge-sidebar-hover-bg)] pl-8 pr-7 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-8 w-full rounded-lg border border-transparent bg-[var(--quickforge-sidebar-hover-bg)] pl-8 pr-7 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background"
             />
             {searchQuery
               ? (

@@ -35,10 +35,10 @@ const TERMINAL_THEMES = {
     selectionBackground: '#dbeafe',
   },
   dark: {
-    background: '#171717',
+    background: '#16171b',
     foreground: '#e5e7eb',
     cursor: '#e5e7eb',
-    selectionBackground: '#3f3f46',
+    selectionBackground: '#313542',
   },
 }
 

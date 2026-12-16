@@ -12,9 +12,11 @@ import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-ki
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import {
+  actionOverlayClass,
+  activeActionOverlayBgClass,
   activeRowClass,
-  iconButtonClass,
   inactiveRowClass,
+  overlayIconButtonClass,
   sidebarRowClass,
   sidebarSessionTitleClass,
 } from '../sidebar/chat-sidebar/sidebar-classes'
@@ -105,7 +107,7 @@ function BotRow({
         <span className={sidebarSessionTitleClass}>{bot.name}</span>
         <span
           className={cn(
-            'ml-auto shrink-0 text-[11px] leading-4 tabular-nums transition-opacity group-hover:opacity-0',
+            'ml-auto shrink-0 text-[11px] leading-4 tabular-nums transition-opacity group-hover:opacity-0 group-focus-within:opacity-0',
             STATUS_TONE_CLASS[status.tone],
           )}
         >
@@ -114,25 +116,33 @@ function BotRow({
       </button>
       {/* 催一下：跳过判活立刻跑一跳。在忙（busy）时禁用——上一跳还没收尾，
           再催也只是被单飞约束挡掉。 */}
-      <button
-        type="button"
-        className={cn(iconButtonClass, 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100')}
-        disabled={bot.busy || bot.status === 'running'}
-        onClick={() => onWakeBot(bot)}
-        aria-label={bot.busy || bot.status === 'running' ? t('botWakeBusy') : t('botWake')}
-        title={bot.busy || bot.status === 'running' ? t('botWakeBusy') : t('botWake')}
-      >
-        <AlarmClock className="size-3.5" />
-      </button>
-      <button
-        type="button"
-        className={cn(iconButtonClass, 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100')}
-        onClick={() => onOpenBotSettings(bot)}
-        aria-label={t('botSettings')}
-        title={t('botSettings')}
-      >
-        <Settings2 className="size-3.5" />
-      </button>
+      <div className={cn(actionOverlayClass, active && activeActionOverlayBgClass)}>
+        <button
+          type="button"
+          className={cn(overlayIconButtonClass, 'inline-flex cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-45')}
+          disabled={bot.busy || bot.status === 'running'}
+          onClick={(event) => {
+            event.stopPropagation()
+            onWakeBot(bot)
+          }}
+          aria-label={bot.busy || bot.status === 'running' ? t('botWakeBusy') : t('botWake')}
+          title={bot.busy || bot.status === 'running' ? t('botWakeBusy') : t('botWake')}
+        >
+          <AlarmClock className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          className={cn(overlayIconButtonClass, 'inline-flex cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground')}
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpenBotSettings(bot)
+          }}
+          aria-label={t('botSettings')}
+          title={t('botSettings')}
+        >
+          <Settings2 className="size-3.5" />
+        </button>
+      </div>
     </div>
   )
 }

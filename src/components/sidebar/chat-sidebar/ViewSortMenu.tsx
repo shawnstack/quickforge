@@ -35,9 +35,9 @@ export function ViewSortMenu({
         className={viewSortMenuItemClass}
         onClick={() => onSelectViewMode('project')}
       >
-        <Folder className="size-4 shrink-0" />
+        <Folder className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{t('sidebarViewByProject')}</span>
-        {sessionViewMode === 'project' ? <Check className="size-4 shrink-0" /> : <span className="size-4 shrink-0" />}
+        {sessionViewMode === 'project' ? <Check className="size-4 shrink-0 text-muted-foreground" /> : <span className="size-4 shrink-0" />}
       </button>
       <button
         type="button"
@@ -46,11 +46,11 @@ export function ViewSortMenu({
         className={viewSortMenuItemClass}
         onClick={() => onSelectViewMode('timeline')}
       >
-        <Clock className="size-4 shrink-0" />
+        <Clock className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{t('sidebarViewTimeline')}</span>
-        {sessionViewMode === 'timeline' ? <Check className="size-4 shrink-0" /> : <span className="size-4 shrink-0" />}
+        {sessionViewMode === 'timeline' ? <Check className="size-4 shrink-0 text-muted-foreground" /> : <span className="size-4 shrink-0" />}
       </button>
-      <div className="my-1 border-t" style={{ borderColor: 'color-mix(in oklab, var(--muted-foreground) 50%, transparent)' }} />
+      <div className="my-1 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]" />
       <div className={viewSortMenuSectionLabelClass}>{t('sortBy')}</div>
       <button
         type="button"
@@ -59,9 +59,9 @@ export function ViewSortMenu({
         className={viewSortMenuItemClass}
         onClick={() => onSelectSortMode('updatedAt')}
       >
-        <Clock className="size-4 shrink-0" />
+        <Clock className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{t('sortByUpdatedAt')}</span>
-        {sessionSortMode === 'updatedAt' ? <Check className="size-4 shrink-0" /> : <span className="size-4 shrink-0" />}
+        {sessionSortMode === 'updatedAt' ? <Check className="size-4 shrink-0 text-muted-foreground" /> : <span className="size-4 shrink-0" />}
       </button>
       <button
         type="button"
@@ -70,9 +70,9 @@ export function ViewSortMenu({
         className={viewSortMenuItemClass}
         onClick={() => onSelectSortMode('createdAt')}
       >
-        <CalendarPlus className="size-4 shrink-0" />
+        <CalendarPlus className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{t('sortByCreatedAt')}</span>
-        {sessionSortMode === 'createdAt' ? <Check className="size-4 shrink-0" /> : <span className="size-4 shrink-0" />}
+        {sessionSortMode === 'createdAt' ? <Check className="size-4 shrink-0 text-muted-foreground" /> : <span className="size-4 shrink-0" />}
       </button>
     </div>,
     document.body,

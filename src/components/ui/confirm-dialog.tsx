@@ -90,7 +90,7 @@ function MessageDialog({
       <div
         ref={dialogRef}
         className={cn(
-          'quickforge-dialog-panel-in w-full max-w-[420px] rounded-2xl border border-border bg-background p-5 shadow-quickforge',
+          'quickforge-dialog-panel-in w-full max-w-[420px] rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-quickforge',
         )}
         role="dialog"
         aria-modal="true"
@@ -98,8 +98,8 @@ function MessageDialog({
         aria-describedby="message-dialog-description"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        {title ? <h2 id="message-dialog-title" className="text-base font-semibold">{title}</h2> : null}
-        <p id="message-dialog-description" className={cn('text-sm leading-6', title ? 'mt-2' : undefined)}>{description}</p>
+        {title ? <h2 id="message-dialog-title" className="text-base font-semibold text-foreground">{title}</h2> : null}
+        <p id="message-dialog-description" className={cn('text-sm leading-6 text-muted-foreground', title ? 'mt-2' : undefined)}>{description}</p>
         <div className="mt-6 flex justify-end gap-2">
           {actions.map((action, index) => (
             <Button

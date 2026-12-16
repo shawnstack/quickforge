@@ -261,52 +261,52 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
               <MoreHorizontal className="size-4" />
             </Button>
             {menuOpen ? (
-              <div className="absolute right-0 top-10 z-50 w-56 rounded-2xl border border-[color-mix(in_oklab,var(--border)_38%,transparent)] bg-popover p-1.5 text-popover-foreground shadow-quickforge" role="menu" aria-label={t('readerMoreActions')}>
+              <div className="quickforge-menu-in absolute right-0 top-10 z-50 w-56 origin-top-right rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-quickforge" role="menu" aria-label={t('readerMoreActions')}>
                 <button
                   type="button"
-                  className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45"
+                  className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-45"
                   onClick={() => void copyToClipboard('path', title)}
                   disabled={!title}
                   role="menuitem"
                 >
-                  {copied === 'path' ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0" />}
+                  {copied === 'path' ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0 text-muted-foreground" />}
                   <span>{t('copyPath')}</span>
                 </button>
                 <button
                   type="button"
-                  className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45"
+                  className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-45"
                   onClick={() => void copyToClipboard('content', copyableContent)}
                   disabled={!copyableContent}
                   role="menuitem"
                 >
-                  {copied === 'content' ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0" />}
+                  {copied === 'content' ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0 text-muted-foreground" />}
                   <span>{mode === 'file' ? t('copyFileContent') : t('copyDiffContent')}</span>
                 </button>
                 {onRevealInTree && title && allowExternalOpen ? (
                   <button
                     type="button"
-                    className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+                    className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors hover:bg-muted hover:text-foreground"
                     onClick={() => {
                       onRevealInTree(title)
                       setMenuOpenScope(null)
                     }}
                     role="menuitem"
                   >
-                    <FolderTree className="size-4 shrink-0" />
+                    <FolderTree className="size-4 shrink-0 text-muted-foreground" />
                     <span>{t('readerRevealInTree')}</span>
                   </button>
                 ) : null}
                 <button
                   type="button"
-                  className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45"
+                  className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-45"
                   onClick={toggleWordWrap}
                   disabled={!sourceVisible}
                   role="menuitemcheckbox"
                   aria-checked={wordWrap}
                 >
-                  <CornerDownLeft className="size-4 shrink-0" />
+                  <CornerDownLeft className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">{t('enableWordWrap')}</span>
-                  {wordWrap ? <Check className="size-4 shrink-0" /> : null}
+                  {wordWrap ? <Check className="size-4 shrink-0 text-muted-foreground" /> : null}
                 </button>
               </div>
             ) : null}

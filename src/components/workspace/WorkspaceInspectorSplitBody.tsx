@@ -170,7 +170,7 @@ export function WorkspaceInspectorSplitBody({
         <div
           className={cn(
             'flex min-h-0 min-w-0 flex-col',
-            hasReaderPane ? 'shrink-0 border-l-[0.5px] border-[color-mix(in_oklab,var(--border)_34%,transparent)]' : 'flex-1',
+            hasReaderPane ? 'shrink-0 border-l border-[color-mix(in_oklab,var(--border)_60%,transparent)]' : 'flex-1',
           )}
           style={hasReaderPane ? { width: navWidth, minWidth: NAV_PANEL_MIN_WIDTH, maxWidth: NAV_PANEL_MAX_WIDTH } : undefined}
         >

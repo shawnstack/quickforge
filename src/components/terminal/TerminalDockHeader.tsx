@@ -124,7 +124,7 @@ export function TerminalDockHeader({
           <div className="flex items-center overflow-hidden rounded-md border border-border bg-background">
             <button
               type="button"
-              className="inline-flex h-7 w-7 items-center justify-center transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               onClick={() => onCreateSession()}
               disabled={createDisabled}
               title={defaultProfile ? t('terminalNewWithProfile', { name: defaultProfile.name }) : t('terminalNew')}
@@ -135,7 +135,7 @@ export function TerminalDockHeader({
             {shellProfiles.length > 0 ? (
               <button
                 type="button"
-                className="inline-flex h-7 w-7 items-center justify-center border-l border-border transition-colors disabled:pointer-events-none disabled:opacity-50"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center border-l border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
                 onClick={onToggleShellMenu}
                 disabled={createDisabled}
                 title={t('terminalSelectShell')}
@@ -148,27 +148,27 @@ export function TerminalDockHeader({
           </div>
           {shellMenuOpen ? (
             <div className={cn(
-              'absolute right-0 z-30 w-64 overflow-hidden rounded-lg border border-border bg-background p-1.5 shadow-[0_16px_38px_-22px_rgb(15_23_42_/_0.65)]',
-              isPanel ? 'top-9' : 'bottom-9',
+              'quickforge-menu-in absolute right-0 z-30 w-64 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-quickforge',
+              isPanel ? 'top-9 origin-top-right' : 'bottom-9 origin-bottom-right',
             )}>
-              <div className="px-2 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-wide">{t('terminalNewWith')}</div>
+              <div className="px-2 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t('terminalNewWith')}</div>
               {shellProfiles.map((profile) => {
                 return (
                   <button
                     key={profile.id}
                     type="button"
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs"
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted"
                     onClick={() => {
                       onCloseShellMenu()
                       onCreateSession(profile.id)
                     }}
                   >
-                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded text-[10px]">
+                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-medium text-muted-foreground">
                       {profile.name.slice(0, 1).toUpperCase()}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{profile.name}</span>
-                      <span className="block truncate font-mono text-[11px]">{profile.command}</span>
+                      <span className="block truncate font-medium text-foreground">{profile.name}</span>
+                      <span className="block truncate font-mono text-[11px] text-muted-foreground">{profile.command}</span>
                     </span>
                   </button>
                 )

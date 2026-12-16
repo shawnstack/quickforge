@@ -285,7 +285,7 @@ export function ProjectDirectoryPicker({
               {parentPath ? (
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm disabled:opacity-50"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted disabled:opacity-50"
                   onClick={() => loadDirectory(parentPath)}
                   disabled={loading || submitting || creatingFolder}
                 >
@@ -302,7 +302,7 @@ export function ProjectDirectoryPicker({
                 <button
                   key={directory.path}
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm disabled:opacity-50"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted disabled:opacity-50"
                   onClick={() => loadDirectory(directory.path)}
                   disabled={loading || submitting || creatingFolder}
                   title={directory.path}

@@ -242,12 +242,12 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') void unlock() }}
-            className="mt-5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+            className="mt-5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
             placeholder="密码"
             aria-label={t('sharePasswordTitle')}
             autoFocus
           />
-          {error ? <div className="mt-3 rounded-md border bg-destructive/10 px-3 py-2 text-sm text-destructive">{error.kind === 'key' ? t(error.key) : error.text}</div> : null}
+          {error ? <div className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error.kind === 'key' ? t(error.key) : error.text}</div> : null}
           <Button className="mt-5 w-full" onClick={() => void unlock()} disabled={loading || !password.trim()}>
             {loading ? t('loading') : '用密码打开分享对话'}
           </Button>
@@ -258,16 +258,16 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
 
   return (
     <div className="flex h-screen min-h-0 flex-col bg-background text-foreground">
-      <header className={cn('shrink-0 border-b px-4 py-3', operate ? 'border-red-300 bg-red-50 text-red-950' : 'border-border bg-background')}>
+      <header className={cn('shrink-0 border-b px-4 py-3', operate ? 'border-destructive/50 bg-destructive/10 text-foreground' : 'border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background')}>
         <div className="mx-auto flex max-w-4xl items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{title}</div>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', operate ? 'bg-red-100 text-red-700' : 'bg-muted text-muted-foreground')}>
+              <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', operate ? 'bg-destructive/10 text-[var(--destructive)]' : 'bg-muted text-muted-foreground')}>
                 {operate ? <AlertTriangle className="size-3.5" /> : null}
                 {operate ? '高危可操作' : '只读分享'}
               </span>
-              <span className={cn(operate ? 'text-red-800' : 'text-muted-foreground')}>
+              <span className={cn(operate ? 'text-[var(--destructive)]' : 'text-muted-foreground')}>
                 {operate ? '正在操作分享者的原始对话' : '只能查看，不能发送或修改'}
               </span>
             </div>
@@ -275,7 +275,7 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
               <div className="mt-1 text-xs leading-5 text-muted-foreground">界面与正常对话保持一致</div>
             ) : null}
           </div>
-          <Button variant="ghost" size="sm" className={cn('shrink-0', operate ? 'text-red-700 hover:bg-red-100 hover:text-red-800' : undefined)} onClick={() => void copyTextToClipboard(window.location.href)} aria-label={operate ? '复制高危分享链接' : '复制分享链接'} title={operate ? '复制高危分享链接' : '复制分享链接'}>
+          <Button variant="ghost" size="sm" className={cn('shrink-0', operate ? 'text-[var(--destructive)] hover:bg-destructive/10 hover:text-[var(--destructive)]' : undefined)} onClick={() => void copyTextToClipboard(window.location.href)} aria-label={operate ? '复制高危分享链接' : '复制分享链接'} title={operate ? '复制高危分享链接' : '复制分享链接'}>
             <Copy className="size-4" />
             <span className="hidden sm:inline">{operate ? '复制高危链接' : '复制链接'}</span>
           </Button>

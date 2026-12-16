@@ -62,11 +62,11 @@ export function ProjectMenu({
       ) : (
         <button
           type="button"
-          className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+          className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
           aria-label={t('deleteProject')}
           onClick={(event) => onRequestDelete(event, project.id)}
         >
-          <Trash2 className="size-4 shrink-0" />
+          <Trash2 className="size-4 shrink-0 text-muted-foreground" />
           <span>{t('deleteProject')}</span>
         </button>
       )}

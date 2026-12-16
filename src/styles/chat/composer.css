@@ -165,10 +165,10 @@ html.dark .quickforge-scroll-bottom-badge {
   margin: 0;
   max-height: 17rem;
   overflow-y: auto;
-  border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
   border-radius: 1rem;
-  background: color-mix(in oklab, var(--popover) 96%, transparent);
-  box-shadow: 0 18px 46px -28px rgb(15 23 42 / 0.38);
+  background: var(--popover);
+  box-shadow: var(--shadow-quickforge);
   transform-origin: bottom left;
 }
 

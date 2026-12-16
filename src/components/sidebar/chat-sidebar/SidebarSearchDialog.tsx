@@ -39,9 +39,9 @@ export function SidebarSearchDialog({
 
   return (
     <div ref={overlayRef} className={searchDialogClass} role="dialog" aria-modal="true" aria-label={t('searchDialog')} onMouseDown={() => onClose()}>
-      <div ref={panelRef} className="w-full max-w-xl rounded-2xl border border-border bg-popover p-3 shadow-quickforge" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-3 py-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
-          <Search className="size-4 shrink-0" />
+      <div ref={panelRef} className="quickforge-dialog-panel-in w-full max-w-xl rounded-2xl border border-border bg-popover p-3 shadow-quickforge" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-3 py-2 transition-colors focus-within:border-ring">
+          <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
             ref={inputRef}
             value={query}
@@ -51,7 +51,7 @@ export function SidebarSearchDialog({
             }}
             placeholder={t('searchDialog')}
             aria-label={t('searchDialog')}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
           />
         </div>
         <div className="mt-2 max-h-[50vh] overflow-y-auto">
@@ -62,20 +62,20 @@ export function SidebarSearchDialog({
                   key={session.id}
                   type="button"
                   aria-busy={loadingSessionId === session.id}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted"
                   onClick={() => onSelectResult(session.id)}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{sessionTitle(session.title)}</span>
-                    <span className="block truncate text-[11px]">{projectName || t('normalChat')} · {formatSessionTime(session.lastModified)}</span>
+                    <span className="block truncate text-sm text-foreground">{sessionTitle(session.title)}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground">{projectName || t('normalChat')} · {formatSessionTime(session.lastModified)}</span>
                   </span>
                 </button>
               ))
             ) : (
-              <div className="px-3 py-3 text-xs">{t('noSearchResults')}</div>
+              <div className="px-3 py-3 text-xs text-muted-foreground">{t('noSearchResults')}</div>
             )
           ) : (
-            <div className="px-3 py-3 text-xs">{t('searchHint')}</div>
+            <div className="px-3 py-3 text-xs text-muted-foreground">{t('searchHint')}</div>
           )}
         </div>
       </div>

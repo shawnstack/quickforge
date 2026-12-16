@@ -95,9 +95,9 @@ function ShareEditDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-quickforge" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="shrink-0 border-b border-border px-5 py-4">
+    <div className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="quickforge-dialog-panel-in flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-quickforge" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="shrink-0 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-4">
           <h2 className="text-base font-semibold">{t('editShareTitle')}</h2>
           <p className="mt-1 truncate text-sm text-muted-foreground">{share.titleSnapshot || t('untitledConversation')}</p>
         </div>
@@ -106,13 +106,13 @@ function ShareEditDialog({
           <div>
             <div className="mb-2 text-sm font-medium">{t('sharePermissionTitle')}</div>
             <div className="grid gap-2 sm:grid-cols-2">
-              <button type="button" className={`rounded-xl border p-3 text-left text-sm ${permission === 'read' ? 'border-primary bg-primary/10' : 'border-border'}`} onClick={() => setPermission('read')}>
+              <button type="button" className={`cursor-pointer rounded-xl border p-3 text-left text-sm transition-colors ${permission === 'read' ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted'}`} onClick={() => setPermission('read')}>
                 <div className="font-medium">{t('sharePermissionRead')}</div>
                 <div className="mt-1 text-xs text-muted-foreground">{t('sharePermissionReadHint')}</div>
               </button>
-              <button type="button" className={`rounded-xl border p-3 text-left text-sm ${permission === 'operate' ? 'border-red-400 bg-red-50 text-red-950' : 'border-border'}`} onClick={() => setPermission('operate')}>
-                <div className="font-medium text-red-700">{t('sharePermissionOperate')}</div>
-                <div className="mt-1 text-xs text-red-700">{t('sharePermissionOperateHint')}</div>
+              <button type="button" className={`cursor-pointer rounded-xl border p-3 text-left text-sm transition-colors ${permission === 'operate' ? 'border-destructive/50 bg-destructive/10 text-foreground' : 'border-border hover:bg-muted'}`} onClick={() => setPermission('operate')}>
+                <div className="font-medium text-destructive">{t('sharePermissionOperate')}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{t('sharePermissionOperateHint')}</div>
               </button>
             </div>
           </div>
@@ -124,7 +124,7 @@ function ShareEditDialog({
                 value={passwordInput}
                 onChange={(event) => setPasswordInput(event.target.value)}
                 disabled={removePassword}
-                className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none"
                 placeholder={share.hasPassword ? t('sharePasswordPlaceholderKeep') : t('sharePasswordPlaceholderNone')}
                 aria-label={t('sharePasswordTitle')}
                 type="text"
@@ -144,7 +144,7 @@ function ShareEditDialog({
               </span>
             )}
             {share.hasPassword && !removePassword ? (
-              <Button variant="ghost" size="sm" className="h-8 text-destructive" onClick={() => { setPasswordInput(''); setRemovePassword(true) }}>
+              <Button variant="ghost" size="sm" className="h-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => { setPasswordInput(''); setRemovePassword(true) }}>
                 <Trash2 className="mr-2 size-3.5" />{t('removePassword')}
               </Button>
             ) : null}
@@ -152,7 +152,7 @@ function ShareEditDialog({
 
           <label className="block text-sm font-medium">
             {t('shareExpiresAt')}
-            <select value={expirationChoice} onChange={(event) => setExpirationChoice(event.target.value as typeof expirationChoice)} className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+            <select value={expirationChoice} onChange={(event) => setExpirationChoice(event.target.value as typeof expirationChoice)} className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3 text-sm transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none">
               <option value="keep">{t('keepCurrentExpiration')}</option>
               <option value="1h">{t('oneHour')}</option>
               <option value="24h">{t('twentyFourHours')}</option>

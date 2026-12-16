@@ -28,7 +28,7 @@
 
 .quickforge-working-memory-note-error {
   padding: 1rem 1.25rem;
-  color: color-mix(in oklab, #b91c1c 72%, var(--foreground));
+  color: var(--destructive);
   font-size: 0.8125rem;
   line-height: 1.45;
 }

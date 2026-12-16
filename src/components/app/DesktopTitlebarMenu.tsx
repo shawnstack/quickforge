@@ -20,7 +20,7 @@ export function DesktopTitlebarMenu({
     <div className="quickforge-desktop-titlebar fixed left-0 right-0 top-0 z-40 hidden h-8 items-center px-2">
       <button
         type="button"
-        className="quickforge-desktop-titlebar-trigger inline-flex h-8 translate-y-1 items-center gap-2.5 rounded-none px-3 text-[13px] font-medium leading-none transition-colors hover:bg-accent hover:text-accent-foreground"
+        className="quickforge-desktop-titlebar-trigger inline-flex h-8 translate-y-1 items-center gap-2.5 rounded-none px-3 text-[13px] font-medium leading-none transition-colors hover:bg-muted hover:text-foreground"
         onClick={(event) => {
           event.stopPropagation()
           onToggleMenu()
@@ -47,21 +47,21 @@ export function DesktopTitlebarMenu({
       </button>
       {menuOpen && (
         <div
-          className="quickforge-desktop-titlebar-menu absolute left-2 top-8 min-w-40 overflow-hidden rounded-md border border-border bg-popover py-1 text-[13px] text-popover-foreground shadow-lg"
+          className="quickforge-desktop-titlebar-menu quickforge-menu-in absolute left-2 top-8 min-w-40 origin-top-left overflow-hidden rounded-xl border border-border bg-popover p-1 text-[13px] text-popover-foreground shadow-quickforge"
           role="menu"
           onClick={(event) => event.stopPropagation()}
         >
-          <button type="button" className="flex h-8 w-full items-center gap-2.5 px-3 text-left hover:bg-accent hover:text-accent-foreground" role="menuitem" onClick={onOpenAbout}>
-            <Info className="size-4" />
+          <button type="button" className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors hover:bg-muted hover:text-foreground" role="menuitem" onClick={onOpenAbout}>
+            <Info className="size-4 text-muted-foreground" />
             <span>{t('about')}</span>
           </button>
-          <button type="button" className="flex h-8 w-full items-center gap-2.5 px-3 text-left hover:bg-accent hover:text-accent-foreground" role="menuitem" onClick={onOpenUpdate}>
-            <RefreshCw className="size-4" />
+          <button type="button" className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors hover:bg-muted hover:text-foreground" role="menuitem" onClick={onOpenUpdate}>
+            <RefreshCw className="size-4 text-muted-foreground" />
             <span>{t('desktopUpdate')}</span>
           </button>
-          <div className="my-1 border-t border-border" />
-          <button type="button" className="flex h-8 w-full items-center gap-2.5 px-3 text-left text-destructive hover:bg-destructive/10" role="menuitem" onClick={onExit}>
-            <LogOut className="size-4" />
+          <div className="my-1 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]" />
+          <button type="button" className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" role="menuitem" onClick={onExit}>
+            <LogOut className="size-4 text-muted-foreground" />
             <span>{t('desktopExit')}</span>
           </button>
         </div>

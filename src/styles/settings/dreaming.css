@@ -11,7 +11,7 @@
 }
 
 .quickforge-dreaming-dot[data-state='on'] {
-  background: color-mix(in oklab, #10b981 78%, var(--foreground));
+  background: var(--success);
 }
 
 .quickforge-dreaming-dot[data-state='running'] {
@@ -41,7 +41,7 @@
 }
 
 .quickforge-dreaming-status-text[data-state='on'] {
-  color: color-mix(in oklab, #047857 76%, var(--foreground));
+  color: var(--success);
 }
 
 .quickforge-dreaming-status-text[data-state='error'] {
@@ -52,8 +52,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   border-radius: 0.625rem;
-  background: color-mix(in oklab, var(--muted) 62%, transparent);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
   padding: 0.25rem;
 }
 
@@ -88,10 +89,11 @@
 }
 
 .quickforge-dreaming-tab[aria-selected='true'] {
-  border-color: color-mix(in oklab, var(--border) 72%, transparent);
+  border-color: color-mix(in oklab, var(--border) 75%, transparent);
   background: var(--background);
   color: var(--foreground);
-  font-weight: 540;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.045);
 }
 
 .quickforge-dreaming-tab-count {
@@ -144,9 +146,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.quickforge-dreaming-metrics span[data-tone='added'] { color: color-mix(in oklab, #047857 80%, var(--foreground)); }
-.quickforge-dreaming-metrics span[data-tone='changed'] { color: color-mix(in oklab, #b45309 78%, var(--foreground)); }
-.quickforge-dreaming-metrics span[data-tone='removed'] { color: color-mix(in oklab, #b91c1c 72%, var(--foreground)); }
+.quickforge-dreaming-metrics span[data-tone='added'] { color: var(--success); }
+.quickforge-dreaming-metrics span[data-tone='changed'] { color: color-mix(in oklab, var(--warning) 82%, var(--foreground)); }
+.quickforge-dreaming-metrics span[data-tone='removed'] { color: var(--destructive); }
 
 .quickforge-dreaming-summary {
   color: var(--foreground);
@@ -197,15 +199,15 @@
 }
 
 .quickforge-dreaming-stat[data-tone='added'] .quickforge-dreaming-stat-value {
-  color: color-mix(in oklab, #047857 80%, var(--foreground));
+  color: var(--success);
 }
 
 .quickforge-dreaming-stat[data-tone='removed'] .quickforge-dreaming-stat-value {
-  color: color-mix(in oklab, #b91c1c 72%, var(--foreground));
+  color: var(--destructive);
 }
 
 .quickforge-dreaming-stat[data-tone='dropped'] .quickforge-dreaming-stat-value {
-  color: color-mix(in oklab, #b45309 78%, var(--foreground));
+  color: color-mix(in oklab, var(--warning) 82%, var(--foreground));
 }
 
 .quickforge-dreaming-alert {
@@ -247,15 +249,15 @@
 }
 
 .quickforge-dreaming-diff-label[data-tone='added'] {
-  color: color-mix(in oklab, #047857 80%, var(--foreground));
+  color: var(--success);
 }
 
 .quickforge-dreaming-diff-label[data-tone='removed'] {
-  color: color-mix(in oklab, #b91c1c 72%, var(--foreground));
+  color: var(--destructive);
 }
 
 .quickforge-dreaming-diff-label[data-tone='dropped'] {
-  color: color-mix(in oklab, #b45309 78%, var(--foreground));
+  color: color-mix(in oklab, var(--warning) 82%, var(--foreground));
 }
 
 .quickforge-dreaming-diff-item {
@@ -282,15 +284,15 @@
 }
 
 .quickforge-dreaming-diff-item[data-tone='added'] .quickforge-dreaming-diff-mark {
-  color: color-mix(in oklab, #047857 80%, var(--foreground));
+  color: var(--success);
 }
 
 .quickforge-dreaming-diff-item[data-tone='removed'] .quickforge-dreaming-diff-mark {
-  color: color-mix(in oklab, #b91c1c 72%, var(--foreground));
+  color: var(--destructive);
 }
 
 .quickforge-dreaming-diff-item[data-tone='dropped'] .quickforge-dreaming-diff-mark {
-  color: color-mix(in oklab, #b45309 78%, var(--foreground));
+  color: color-mix(in oklab, var(--warning) 82%, var(--foreground));
 }
 
 .quickforge-dreaming-diff-body {

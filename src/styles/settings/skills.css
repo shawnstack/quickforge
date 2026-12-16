@@ -81,7 +81,7 @@
   background: var(--popover, var(--background));
   color: var(--popover-foreground, var(--foreground));
   padding: 0.875rem;
-  box-shadow: var(--shadow-quickforge), 0 16px 40px -24px rgb(15 23 42 / 0.35);
+  box-shadow: var(--shadow-quickforge);
 }
 
 .quickforge-skills-popover-head {
@@ -230,8 +230,8 @@
 }
 
 .quickforge-skills-search:focus-within {
-  border-color: color-mix(in oklab, var(--ring) 84%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 13%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+  box-shadow: none;
 }
 
 .quickforge-skills-search-icon {
@@ -358,7 +358,7 @@
   border-radius: 0.625rem;
   background: var(--popover, var(--background));
   padding: 0.3125rem;
-  box-shadow: var(--shadow-quickforge), 0 16px 40px -24px rgb(15 23 42 / 0.35);
+  box-shadow: var(--shadow-quickforge);
 }
 
 .quickforge-skills-menu-item {
@@ -412,14 +412,15 @@
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
+  border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   border-radius: 0.5625rem;
-  background: color-mix(in oklab, var(--muted) 62%, transparent);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
   padding: 0.125rem;
 }
 
 .quickforge-skills-segmented button {
   height: 1.75rem;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 0.4375rem;
   background: transparent;
   color: var(--muted-foreground);
@@ -427,7 +428,7 @@
   font-size: 0.75rem;
   line-height: 1;
   white-space: nowrap;
-  transition: background-color 140ms ease-out, color 140ms ease-out, box-shadow 140ms ease-out;
+  transition: background-color 140ms ease-out, color 140ms ease-out, border-color 140ms ease-out, box-shadow 140ms ease-out;
 }
 
 .quickforge-skills-segmented button:not(:disabled) {
@@ -439,10 +440,11 @@
 }
 
 .quickforge-skills-segmented button.is-active {
+  border-color: color-mix(in oklab, var(--border) 75%, transparent);
   background: var(--background);
   color: var(--foreground);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.09);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.045);
 }
 
 .quickforge-skills-segmented button:focus-visible {

@@ -36,8 +36,8 @@
 }
 
 .quickforge-appearance-theme-tile[aria-pressed="true"] {
-  border-color: color-mix(in oklab, var(--foreground) 38%, var(--border));
-  box-shadow: 0 8px 22px -20px rgb(15 23 42 / 0.32);
+  border-color: color-mix(in oklab, var(--foreground) 36%, var(--border));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.045);
 }
 
 .quickforge-appearance-theme-tile:focus-visible {

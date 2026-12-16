@@ -4,10 +4,10 @@
   margin: auto;
   padding: 28px;
   border: 1px solid var(--border);
-  border-radius: 22px;
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: 0 20px 65px -28px rgb(0 0 0 / 30%);
+  border-radius: 1rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-quickforge);
   overflow-y: auto;
   font-size: 14px;
   line-height: 1.6;
@@ -15,7 +15,7 @@
 .quickforge-file-rollback-dialog[open] {
   animation: quickforge-file-rollback-enter var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
-.quickforge-file-rollback-dialog::backdrop { background: rgb(0 0 0 / 22%); }
+.quickforge-file-rollback-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .quickforge-file-rollback-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .quickforge-file-rollback-heading h2 { margin: 0; font-size: 20px; font-weight: 600; }
 .quickforge-file-rollback-dialog button { cursor: pointer; transition: background var(--quickforge-dur-fast) var(--quickforge-ease-out); }

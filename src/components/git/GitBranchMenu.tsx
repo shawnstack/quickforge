@@ -101,15 +101,15 @@ export function GitBranchMenu({
 
   return (
     <div className={cn('quickforge-menu-in absolute left-0 top-10 z-40 w-[340px] origin-top-left overflow-hidden rounded-2xl border border-border bg-popover shadow-quickforge', className)} style={style} onClick={(event) => event.stopPropagation()}>
-      <div className="border-b-[0.5px] border-[color-mix(in_oklab,var(--border)_34%,transparent)] p-3">
+      <div className="border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] p-3">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('searchBranches')}
-            className="h-10 rounded-xl border-transparent bg-background pl-9 text-sm shadow-none"
+            className="h-9 rounded-xl border-transparent bg-muted/50 pl-9 text-sm shadow-none"
           />
         </div>
       </div>
@@ -117,7 +117,7 @@ export function GitBranchMenu({
       {onOpenChanges ? (
         <button
           type="button"
-          className={cn('flex w-full items-center justify-center gap-2 border-b-[0.5px] border-[color-mix(in_oklab,var(--border)_34%,transparent)] px-3 py-3 text-sm text-muted-foreground transition-colors hover:text-foreground', openChangesClassName)}
+          className={cn('flex w-full cursor-pointer items-center justify-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', openChangesClassName)}
           onClick={onOpenChanges}
         >
           <span>{t('uncommittedChanges')}</span>
@@ -143,8 +143,8 @@ export function GitBranchMenu({
               key={`${branch.remote ? 'remote' : 'local'}:${branch.name}`}
               type="button"
               className={cn(
-                'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors',
-                active ? 'bg-muted text-foreground' : '',
+                'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors',
+                active ? 'bg-muted font-medium text-foreground' : 'cursor-pointer text-[color-mix(in_oklab,var(--foreground)_85%,transparent)] hover:bg-muted hover:text-foreground',
               )}
               onClick={() => void handleCheckout(branch)}
               disabled={active || Boolean(busyBranch)}
@@ -159,11 +159,11 @@ export function GitBranchMenu({
       </div>
 
       {onCreated || onOpenGraph ? (
-        <div className="border-t-[0.5px] border-[color-mix(in_oklab,var(--border)_34%,transparent)] p-2">
+        <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] p-2">
           {onCreated ? (
             <button
               type="button"
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors"
+              className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
               onClick={() => void handleCreateBranch()}
               disabled={Boolean(busyBranch)}
             >
@@ -174,7 +174,7 @@ export function GitBranchMenu({
           {onOpenGraph ? (
             <button
               type="button"
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors"
+              className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
               onClick={onOpenGraph}
             >
               <GitGraph className="size-4 text-muted-foreground" />

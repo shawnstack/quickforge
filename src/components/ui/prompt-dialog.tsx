@@ -54,7 +54,7 @@ function PromptDialogInner({
 
   return createPortal(
     <div
-      className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45"
       onClick={(event) => {
         if (event.target === event.currentTarget) onResolve(null)
       }}
@@ -66,7 +66,7 @@ function PromptDialogInner({
         aria-labelledby={titleId}
         aria-describedby={options.description ? descriptionId : undefined}
         className={cn(
-          'quickforge-dialog-panel-in w-full max-w-sm rounded-lg border border-border bg-background p-6 shadow-quickforge',
+          'quickforge-dialog-panel-in w-full max-w-sm rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-quickforge',
           'mx-4',
         )}
       >

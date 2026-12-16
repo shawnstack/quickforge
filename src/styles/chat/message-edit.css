@@ -21,11 +21,20 @@
   max-height: none !important;
   overflow: visible !important;
   padding: 0.65rem 0.65rem 0.5rem 0.95rem !important;
-  border-color: color-mix(in oklab, var(--primary) 34%, var(--border)) !important;
-  border-radius: 1rem 1rem 0.5rem 1rem !important;
+  border-color: rgb(0 0 0 / 0.24) !important;
+  border-radius: 0.9375rem !important;
   background: var(--card) !important;
-  box-shadow: 0 16px 40px -32px color-mix(in oklab, var(--primary) 58%, black) !important;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 8px 20px -10px rgb(0 0 0 / 0.1) !important;
   transition: max-width 180ms ease, border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+html.dark :is(.qf-user-message, .quickforge-user-message) > .user-message-container.quickforge-inline-editor-host {
+  border-color: rgb(255 255 255 / 0.24) !important;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.36),
+    0 10px 24px -10px rgb(0 0 0 / 0.6) !important;
 }
 
 .quickforge-inline-editor {
@@ -107,11 +116,11 @@
   width: max-content;
   max-width: min(21rem, 68vw);
   padding: 0.5rem 0.6rem;
-  border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
   border-radius: 0.6rem;
-  background: color-mix(in oklab, var(--popover) 97%, transparent);
+  background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 16px 40px -26px rgb(15 23 42 / 0.4);
+  box-shadow: var(--shadow-quickforge);
   font-size: 0.78rem;
   line-height: 1.45;
   white-space: normal;

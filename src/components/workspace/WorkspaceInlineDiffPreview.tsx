@@ -104,31 +104,31 @@ export function WorkspaceInlineDiffPreview({ diff, loading, error, noChanges }: 
   }, [diff])
 
   if (loading) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceLoadingDiff')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceLoadingDiff')}</div>
   }
 
   if (noChanges) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceFileNoWorkingTreeChanges')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceFileNoWorkingTreeChanges')}</div>
   }
 
   if (error) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-destructive">{error}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-3 py-4 text-sm text-destructive">{error}</div>
   }
 
   if (!diff) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceNoDiffPreview')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceNoDiffPreview')}</div>
   }
 
   if (!rows) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceDiffTooLarge')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceDiffTooLarge')}</div>
   }
 
   if (rows.length === 0) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceNoDiffPreview')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceNoDiffPreview')}</div>
   }
 
   return (
-    <div className="min-w-0 max-w-full overflow-hidden rounded-b-xl border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background">
+    <div className="min-w-0 max-w-full overflow-hidden rounded-b-xl border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background">
       <div className="max-h-[28rem] min-w-0 overflow-auto pb-1">
         <div className="w-max min-w-full py-1.5">
           {rows.map((row) => {

@@ -143,15 +143,15 @@ export function PinnedSummarySections({
         <section aria-labelledby="pinned-environment-title">
           <div id="pinned-environment-title" className="mb-2 pr-8 text-xs font-medium text-muted-foreground">{t('gitToolsTitle')}</div>
           <div className="space-y-1 text-sm">
-            <button type="button" className={cn('hidden h-11 w-full items-center gap-3 rounded-2xl px-2.5 text-left transition-colors hover:text-foreground md:flex', mobileShell && 'md:hidden')} onClick={onOpenChanges}>
+            <button type="button" className={cn('hidden h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 text-left transition-colors hover:bg-muted hover:text-foreground md:flex', mobileShell && 'md:hidden')} onClick={onOpenChanges}>
               <FileDiff className="size-4 shrink-0 text-muted-foreground" />
               <span className="flex-1 font-medium">{t('gitToolsChanges')}</span>
-              <span className="font-medium text-emerald-600">+{totals.additions}</span>
-              <span className="font-medium text-red-600">-{totals.deletions}</span>
+              <span className="font-medium text-emerald-600 dark:text-emerald-400">+{totals.additions}</span>
+              <span className="font-medium text-red-600 dark:text-red-400">-{totals.deletions}</span>
             </button>
 
             <div className="relative">
-              <button ref={branchRowRef} type="button" className="flex h-11 w-full items-center gap-3 rounded-2xl px-2.5 text-left transition-colors hover:text-foreground" onClick={toggleBranchMenu} aria-expanded={branchMenuOpen}>
+              <button ref={branchRowRef} type="button" className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 text-left transition-colors hover:bg-muted hover:text-foreground" onClick={toggleBranchMenu} aria-expanded={branchMenuOpen}>
                 <GitBranch className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-medium">{status.branch || t('unknown')}</span>
                 <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', branchMenuOpen && 'rotate-180')} />
@@ -186,7 +186,7 @@ export function PinnedSummarySections({
               ) : null}
             </div>
 
-            <button type="button" className="flex h-11 w-full items-center gap-3 rounded-2xl px-2.5 text-left transition-colors hover:text-foreground" onClick={onOpenCommitPush}>
+            <button type="button" className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 text-left transition-colors hover:bg-muted hover:text-foreground" onClick={onOpenCommitPush}>
               <SlidersHorizontal className="size-4 shrink-0 text-muted-foreground" />
               <span className="font-medium">{t('gitToolsCommitOrPush')}</span>
             </button>

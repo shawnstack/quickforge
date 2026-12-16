@@ -214,8 +214,8 @@ export function GitToolsPinnedSummary({
           ref={topTriggerRef}
           type="button"
           className={cn(
-            'inline-flex size-9 items-center justify-center rounded-2xl bg-transparent transition-colors',
-            floatingSummaryVisible && '',
+            'inline-flex size-9 cursor-pointer items-center justify-center rounded-[10px] bg-transparent text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
+            floatingSummaryVisible && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground',
           )}
           onClick={toggleSummaryFromToolbar}
           aria-label={t('togglePinnedSummary')}

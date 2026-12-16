@@ -74,9 +74,9 @@ function Toast({ toast, onDismiss, onClick }: ToastProps) {
   const iconClassName = cn(
     'size-5',
     isError && 'text-destructive',
-    isSuccess && 'text-emerald-500',
-    presentation.tone === 'aborted' && 'text-amber-600',
-    presentation.tone === 'running' && 'text-blue-600',
+    isSuccess && 'text-[var(--success)]',
+    presentation.tone === 'aborted' && 'text-[var(--warning)]',
+    presentation.tone === 'running' && 'text-[var(--info)]',
     presentation.tone === 'neutral' && 'text-muted-foreground',
   )
 
@@ -86,7 +86,7 @@ function Toast({ toast, onDismiss, onClick }: ToastProps) {
       aria-live={isError ? undefined : 'polite'}
       onClick={() => onClick(toast.sessionId)}
       className={cn(
-        'pointer-events-auto flex w-80 cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 shadow-quickforge transition-[translate,opacity] ease-(--quickforge-ease-out) motion-reduce:transition-none',
+        'pointer-events-auto flex w-80 cursor-pointer items-start gap-3 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-quickforge transition-[translate,opacity] ease-(--quickforge-ease-out) motion-reduce:transition-none',
         visible && !leaving
           ? 'duration-(--quickforge-dur-base) translate-x-0 opacity-100'
           : 'duration-(--quickforge-dur-exit) translate-x-4 opacity-0',
@@ -115,7 +115,7 @@ function Toast({ toast, onDismiss, onClick }: ToastProps) {
           e.stopPropagation()
           handleDismiss()
         }}
-        className="shrink-0 rounded-md p-0.5 transition-colors hover:text-foreground"
+        className="shrink-0 cursor-pointer rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         aria-label={t('close')}
       >
         <X className="size-4" />

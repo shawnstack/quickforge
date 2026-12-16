@@ -167,7 +167,7 @@
   border-radius: 0.625rem;
   background: var(--popover, var(--background));
   padding: 0.3125rem;
-  box-shadow: var(--shadow-quickforge), 0 16px 40px -24px rgb(15 23 42 / 0.35);
+  box-shadow: var(--shadow-quickforge);
   animation: quickforge-providers-pop-in 160ms var(--quickforge-ease-out);
 }
 
@@ -533,7 +533,7 @@
     z-index: 10;
     border: 0;
     padding: 0;
-    background: color-mix(in oklab, var(--foreground) 18%, transparent);
+    background: rgb(0 0 0 / 0.45);
     opacity: 0;
     pointer-events: none;
     transition: opacity 180ms var(--quickforge-ease-out);

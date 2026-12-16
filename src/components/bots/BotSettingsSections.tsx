@@ -5,6 +5,7 @@ import { t } from '@/lib/i18n'
 import {
   feedBot,
   fetchBotMemory,
+  formatBotIdleReason,
   heartbeatIntervalMinutes,
   openBotWorkspace,
   saveBotMemory,
@@ -12,6 +13,8 @@ import {
   type HeartbeatIntervalUnit,
 } from './bots-data'
 import { DIALOG_FIELD, DIALOG_GHOST } from './bot-dialog-styles'
+
+export { BotHeartbeatStatusSummary, BotHeartbeatTemplateSection } from './BotHeartbeatSections'
 
 const INTERVAL_PRESETS: Array<{ amount: number; unit: HeartbeatIntervalUnit }> = [
   { amount: 5, unit: 'minutes' },
@@ -181,17 +184,45 @@ export function BotHeartbeatIntervalFields({
   )
 }
 
-/** 投喂分区：往 bot 收件箱投递一条待处理指令。 */
+/** 投喂分区：往 bot 收件箱投递一条待处理指令；心跳关闭时提供立刻唤醒选项。 */
 export function BotFeedSection({
   botId,
+  heartbeatEnabled = true,
   onError,
+  onWoke,
 }: {
   botId: string
+  heartbeatEnabled?: boolean
   onError: (message: string | null) => void
+  onWoke?: () => void
 }) {
   const [feedDraft, setFeedDraft] = useState('')
   const [feeding, setFeeding] = useState(false)
-  const [fedFlash, setFedFlash] = useState(false)
+  const [fedMessage, setFedMessage] = useState<string | null>(null)
+
+  const submitFeed = async (wakeNow: boolean) => {
+    if (!botId || !feedDraft.trim()) return
+    setFeeding(true)
+    onError(null)
+    try {
+      const result = await feedBot(botId, feedDraft, wakeNow ? { wakeNow: true } : undefined)
+      setFeedDraft('')
+      if (wakeNow) {
+        setFedMessage(
+          result.wakeResult?.woke === false
+            ? t('botWakeSkipped', { reason: formatBotIdleReason(result.wakeResult.reason) })
+            : t('botFedWoke'),
+        )
+        onWoke?.()
+      } else {
+        setFedMessage(result.willWakeSoon === false || !heartbeatEnabled ? t('botFedAsleep') : t('botFed'))
+      }
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setFeeding(false)
+    }
+  }
 
   return (
     <section className="mb-5">
@@ -202,35 +233,34 @@ export function BotFeedSection({
         placeholder={t('botFeed')}
         onChange={(event) => {
           setFeedDraft(event.target.value)
-          setFedFlash(false)
+          setFedMessage(null)
         }}
         aria-label={t('botFeed')}
       />
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
           className={DIALOG_GHOST}
           disabled={feeding || !feedDraft.trim()}
-          onClick={async () => {
-            if (!botId || !feedDraft.trim()) return
-            setFeeding(true)
-            onError(null)
-            try {
-              await feedBot(botId, feedDraft)
-              setFeedDraft('')
-              setFedFlash(true)
-            } catch (err) {
-              onError(err instanceof Error ? err.message : String(err))
-            } finally {
-              setFeeding(false)
-            }
-          }}
+          onClick={() => void submitFeed(false)}
         >
           {feeding ? <Loader2 className="size-4 animate-spin" /> : t('botFeed')}
         </button>
-        {fedFlash ? <span className="text-[11px] text-muted-foreground">{t('botFed')}</span> : null}
+        {!heartbeatEnabled ? (
+          <button
+            type="button"
+            className={DIALOG_GHOST}
+            disabled={feeding || !feedDraft.trim()}
+            onClick={() => void submitFeed(true)}
+          >
+            {feeding ? <Loader2 className="size-4 animate-spin" /> : t('botFeedWakeNow')}
+          </button>
+        ) : null}
+        {fedMessage ? <span className="text-[11px] text-muted-foreground">{fedMessage}</span> : null}
       </div>
-      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botFeedHint')}</div>
+      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">
+        {heartbeatEnabled ? t('botFeedHint') : t('botFeedAsleepHint')}
+      </div>
     </section>
   )
 }
@@ -312,14 +342,16 @@ export function BotMemorySection({
   )
 }
 
-/** 工作空间分区：展示本地目录并在系统文件管理器中打开。 */
+/** 工作空间分区：展示本地目录并在系统文件管理器中打开（远端客户端隐藏本机打开动作）。 */
 export function BotWorkspaceSection({
   botId,
   workspacePath,
+  remoteClient,
   onError,
 }: {
   botId: string
   workspacePath: string
+  remoteClient?: boolean
   onError: (message: string | null) => void
 }) {
   const [openingWorkspace, setOpeningWorkspace] = useState(false)
@@ -330,28 +362,30 @@ export function BotWorkspaceSection({
       <div className="truncate rounded-lg border border-border px-3 py-2 font-mono text-xs leading-5 text-muted-foreground">
         {workspacePath}
       </div>
-      <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
-          className={cn(DIALOG_GHOST, 'gap-1.5')}
-          disabled={openingWorkspace || !botId}
-          onClick={async () => {
-            if (!botId) return
-            setOpeningWorkspace(true)
-            onError(null)
-            try {
-              await openBotWorkspace(botId)
-            } catch (err) {
-              onError(err instanceof Error ? err.message : String(err))
-            } finally {
-              setOpeningWorkspace(false)
-            }
-          }}
-        >
-          {openingWorkspace ? <Loader2 className="size-4 animate-spin" /> : <FolderOpen className="size-4" />}
-          {t('openInExplorer')}
-        </button>
-      </div>
+      {!remoteClient ? (
+        <div className="mt-2 flex items-center gap-2">
+          <button
+            type="button"
+            className={cn(DIALOG_GHOST, 'gap-1.5')}
+            disabled={openingWorkspace || !botId}
+            onClick={async () => {
+              if (!botId) return
+              setOpeningWorkspace(true)
+              onError(null)
+              try {
+                await openBotWorkspace(botId)
+              } catch (err) {
+                onError(err instanceof Error ? err.message : String(err))
+              } finally {
+                setOpeningWorkspace(false)
+              }
+            }}
+          >
+            {openingWorkspace ? <Loader2 className="size-4 animate-spin" /> : <FolderOpen className="size-4" />}
+            {t('openInExplorer')}
+          </button>
+        </div>
+      ) : null}
       <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botWorkspaceHint')}</div>
     </section>
   )

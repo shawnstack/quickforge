@@ -182,7 +182,9 @@ export async function writeWorkspaceMemory(params = {}, workspaceRoot, options =
   if (typeof workspaceRoot !== 'string' || !workspaceRoot.trim()) {
     throw requestError('Memory workspace root is required.')
   }
-  await assertMemoryEnabled(options)
+  if (options.enabled === false) {
+    throw requestError('Bot workspace memory is disabled.', 403)
+  }
   const validated = validateGlobalMemoryMarkdown(params.markdown)
   return withMemoryWriteLock(async () => writeResult('Bot workspace memory saved.', {
     markdown: validated,

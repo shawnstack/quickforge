@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- exports the two menu halves (trigger + popover) plus their shared controller hook. */
-import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { t } from '@/lib/i18n'
 import type { CapabilitySuggestion } from '../capability-suggestions'
 
@@ -112,10 +113,60 @@ export function ComposerPlusTrigger({ controller, disabled = false }: ComposerPl
         event.preventDefault()
         event.stopPropagation()
       }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'ArrowDown') return
+        event.preventDefault()
+        event.stopPropagation()
+        if (disabled) return
+        toggle()
+      }}
     >
       {PlusIcon}
     </button>
   )
+}
+
+const PLUS_MENU_WIDTH = 320
+const PLUS_MENU_GAP = 8
+const PLUS_MENU_EDGE = 12
+const PLUS_MENU_FALLBACK_HEIGHT = 120
+const PLUS_MENU_MIN_MAX_HEIGHT = 140
+const PLUS_MENU_PREFER_BELOW_HEIGHT = 180
+
+export type PlusPopoverAnchor = {
+  left: number
+  top: number
+  width: number
+  maxHeight: number
+  placement: 'top' | 'bottom'
+}
+
+/** Measure fixed popover coordinates from the trigger rect, flipping above when space below is tight. */
+export function positionPlusPopover(
+  rect: { left: number; top: number; bottom: number; width: number },
+  measuredHeight: number,
+  viewport: { width: number; height: number },
+): PlusPopoverAnchor {
+  const width = Math.min(PLUS_MENU_WIDTH, Math.max(160, viewport.width - PLUS_MENU_EDGE * 2))
+  const left = Math.max(PLUS_MENU_EDGE, Math.min(rect.left, viewport.width - width - PLUS_MENU_EDGE))
+  const height = measuredHeight > 0 ? measuredHeight : PLUS_MENU_FALLBACK_HEIGHT
+  const spaceBelow = viewport.height - rect.bottom - PLUS_MENU_GAP - PLUS_MENU_EDGE
+  const spaceAbove = rect.top - PLUS_MENU_GAP - PLUS_MENU_EDGE
+
+  if (spaceBelow >= height || (spaceBelow >= PLUS_MENU_PREFER_BELOW_HEIGHT && spaceBelow >= spaceAbove)) {
+    const maxHeight = Math.max(PLUS_MENU_MIN_MAX_HEIGHT, Math.floor(spaceBelow))
+    const visibleHeight = Math.min(height, maxHeight)
+    const top = Math.max(
+      PLUS_MENU_EDGE,
+      Math.min(rect.bottom + PLUS_MENU_GAP, viewport.height - visibleHeight - PLUS_MENU_EDGE),
+    )
+    return { left, top, width, maxHeight, placement: 'bottom' }
+  }
+
+  const maxHeight = Math.max(PLUS_MENU_MIN_MAX_HEIGHT, Math.floor(spaceAbove))
+  const visibleHeight = Math.min(height, maxHeight)
+  const top = Math.max(PLUS_MENU_EDGE, rect.top - visibleHeight - PLUS_MENU_GAP)
+  return { left, top, width, maxHeight, placement: 'top' }
 }
 
 function PlusMenuItem({
@@ -136,9 +187,16 @@ function PlusMenuItem({
   return (
     <button
       type="button"
+      role="menuitem"
       className={`quickforge-plus-popover-item${className ? ` ${className}` : ''}`}
       data-quickforge-plugin-name={pluginName}
       onPointerDown={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onSelect()
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
         event.stopPropagation()
         onSelect()
@@ -172,25 +230,87 @@ export function ComposerPlusPopover({
 }: ComposerPlusPopoverProps) {
   const { open, view, setView, close, triggerRef } = controller
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  const [anchor, setAnchor] = useState<PlusPopoverAnchor | null>(null)
+
+  useLayoutEffect(() => {
+    if (!open) return undefined
+    const reposition = () => {
+      const trigger = triggerRef.current
+      if (!trigger) return
+      const rect = trigger.getBoundingClientRect()
+      const menuEl = popoverRef.current
+      const measuredHeight = menuEl ? Math.max(menuEl.scrollHeight, menuEl.offsetHeight) : 0
+      setAnchor(positionPlusPopover(
+        { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width },
+        measuredHeight,
+        { width: window.innerWidth, height: window.innerHeight },
+      ))
+    }
+    reposition()
+    window.addEventListener('resize', reposition, true)
+    window.addEventListener('scroll', reposition, true)
+    return () => {
+      window.removeEventListener('resize', reposition, true)
+      window.removeEventListener('scroll', reposition, true)
+    }
+  }, [open, view, triggerRef])
 
   useEffect(() => {
     if (!open) return undefined
-    // Dismiss on any pointerdown outside the popover and its trigger — the same
-    // document-level capture listener the decoration installed.
     const onPointerDown = (event: Event) => {
       const target = event.target as Node | null
       if (popoverRef.current?.contains(target ?? null)) return
       if (triggerRef.current?.contains(target ?? null)) return
       close()
     }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+        triggerRef.current?.focus()
+        return
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const items = Array.from(popoverRef.current?.querySelectorAll<HTMLButtonElement>('.quickforge-plus-popover-item') ?? [])
+      if (items.length === 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
+      let nextIndex: number
+      if (event.key === 'Home') nextIndex = 0
+      else if (event.key === 'End') nextIndex = items.length - 1
+      else if (event.key === 'ArrowDown') nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length
+      else nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length
+      items[nextIndex]?.focus()
+    }
     document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
   }, [close, open, triggerRef])
 
   if (!open) return null
 
-  return (
-    <div ref={popoverRef} className="quickforge-plus-popover" role="menu">
+  const popover = (
+    <div
+      ref={popoverRef}
+      className="quickforge-plus-popover quickforge-menu-in"
+      role="menu"
+      aria-label={view === 'plugins' ? t('composerAddPlugins') : t('composerAddMenu')}
+      data-placement={anchor?.placement ?? 'bottom'}
+      style={anchor
+        ? {
+            left: `${anchor.left}px`,
+            top: `${anchor.top}px`,
+            width: `${anchor.width}px`,
+            maxHeight: `${anchor.maxHeight}px`,
+          }
+        : { left: '-9999px', top: '-9999px', width: `${PLUS_MENU_WIDTH}px` }}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
       <div className="quickforge-plus-popover-header">
         {view === 'plugins' ? t('composerAddPlugins') : t('composerAddMenu')}
       </div>
@@ -239,4 +359,8 @@ export function ComposerPlusPopover({
       )}
     </div>
   )
+
+  return typeof document !== 'undefined' && document.body
+    ? createPortal(popover, document.body)
+    : popover
 }

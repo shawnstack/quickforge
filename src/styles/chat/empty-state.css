@@ -1,4 +1,5 @@
 .quickforge-task-launcher {
+  container-type: inline-size;
   padding: 0.25rem 0 0.65rem;
   color: var(--foreground);
   pointer-events: auto;
@@ -22,7 +23,13 @@
 .quickforge-empty-chat:has(.quickforge-task-launcher) { --quickforge-task-top: max(6rem, calc(50% - 8rem)); overflow-y: auto; }
 .quickforge-empty-chat:has(.quickforge-task-launcher) .quickforge-empty-chat-hero { top: calc(var(--quickforge-task-top) - 4.5rem); }
 .quickforge-chat-panel-empty-host:has(.quickforge-task-launcher) .quickforge-composer-dock { top: var(--quickforge-task-top); transform: translateX(-50%); }
-.quickforge-empty-chat:has(.quickforge-task-launcher) .quickforge-empty-project-picker { top: calc(var(--quickforge-task-top) + var(--quickforge-task-dock-height, 17rem) - 1.8rem); }
+.quickforge-empty-chat:has(.quickforge-task-launcher) .quickforge-empty-project-picker {
+  top: calc(var(--quickforge-task-top) + var(--quickforge-task-dock-height, 17rem) - 1.8rem);
+  padding-bottom: 1.5rem;
+}
+@container (width < 36rem) {
+  .quickforge-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (width < 640px) {
   .quickforge-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -45,11 +52,11 @@
 
 .quickforge-empty-chat-title {
   margin: 0;
-  color: color-mix(in oklab, var(--foreground) 92%, transparent);
+  color: color-mix(in oklab, var(--foreground) 94%, transparent);
   font-size: clamp(1.9rem, 3.2vw, 2.65rem);
-  font-weight: 400;
-  letter-spacing: -0.045em;
-  line-height: 1.08;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
 }
 
 .quickforge-chat-panel-empty-host {
@@ -79,20 +86,40 @@
 }
 
 .quickforge-chat-panel-empty-host .quickforge-composer > div:first-child {
-  border-color: color-mix(in oklab, var(--border) 82%, transparent) !important;
-  border-radius: 1.5rem !important;
-  background: color-mix(in oklab, var(--card) 96%, white) !important;
+  border-color: color-mix(in oklab, var(--border) 92%, transparent) !important;
+  border-radius: 1.25rem !important;
+  background: var(--card) !important;
   box-shadow:
-    0 34px 90px -46px rgb(15 23 42 / 0.36),
-    0 18px 44px -32px rgb(15 23 42 / 0.28),
-    inset 0 1px 0 rgb(255 255 255 / 0.8) !important;
+    0 1px 2px rgb(15 23 42 / 0.04),
+    0 14px 36px -18px rgb(15 23 42 / 0.16) !important;
   backdrop-filter: none;
   pointer-events: auto;
 }
 
+html.dark .quickforge-chat-panel-empty-host .quickforge-composer > div:first-child {
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.38),
+    0 16px 38px -18px rgb(0 0 0 / 0.68),
+    inset 0 1px 0 rgb(255 255 255 / 0.05) !important;
+}
+
+.quickforge-chat-panel-empty-host .quickforge-composer:focus-within > div:first-child {
+  border-color: color-mix(in oklab, var(--ring) 72%, var(--border)) !important;
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--ring) 28%, transparent),
+    0 12px 30px -16px rgb(15 23 42 / 0.16) !important;
+}
+
+html.dark .quickforge-chat-panel-empty-host .quickforge-composer:focus-within > div:first-child {
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--ring) 34%, transparent),
+    0 14px 34px -16px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.07) !important;
+}
+
 .quickforge-chat-panel-empty-host .quickforge-composer-shell :is(
   .quickforge-command-suggestions,
-  .quickforge-plus-popover
+  .quickforge-file-reference-suggestions
 ) {
   pointer-events: auto;
 }
@@ -310,9 +337,12 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
 }
 
 .quickforge-project-picker-popover {
+  display: flex;
+  flex-direction: column;
   z-index: 1000;
   width: min(25rem, calc(100vw - 2rem));
   padding: 0.55rem;
+  overflow: hidden;
   pointer-events: auto;
 }
 
@@ -344,6 +374,8 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
 }
 
 .quickforge-project-picker-list {
+  min-height: 0;
+  flex: 1 1 auto;
   max-height: 18rem;
   overflow-y: auto;
 }

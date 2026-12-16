@@ -1,19 +1,13 @@
 /* eslint-disable react-refresh/only-export-components -- exports the control components plus the shared access-mode labels used by the menu and the trigger. */
 import { forwardRef, type RefObject, type SyntheticEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { t } from '@/lib/i18n'
 import type { AgentAccessMode } from '@/lib/types'
 
 /**
  * Composer plan-mode and agent-access controls: the two triggers in the editor's
- * left control row, plus the agent-access menu as a fixed-position layer
- * measured from its trigger — the same shape as the thinking selector and the
- * "+" menu. Do not move the menu to `document.body` behind rect math again; it
- * then has to re-measure and re-dismiss itself by hand.
- *
- * Class names, `aria-pressed` / `aria-expanded` mirrors, the full-access warning
- * tone and the menu/trigger label copy are load-bearing:
- * `src/styles/chat/composer-controls.css` styles them and the compact-layout
- * rules key off these classes.
+ * left control row, plus the agent-access menu portaled to `document.body` so
+ * ancestor transforms or overflow clipping cannot offset fixed coordinates.
  */
 
 export function agentAccessLabel(mode: AgentAccessMode): string {
@@ -114,32 +108,54 @@ const MENU_FALLBACK_HEIGHT = 96
 
 export type AgentAccessMenuProps = {
   mode: AgentAccessMode
-  anchor: { left: number; top: number; width: number } | null
+  anchor: { left: number; top: number; width: number; placement?: 'top' | 'bottom' } | null
   menuRef: RefObject<HTMLDivElement | null>
   onSelect: (mode: AgentAccessMode) => void
 }
 
-/** Measure the fixed menu position for a trigger rect. */
-export function positionAgentAccessMenu(rect: { left: number; top: number; width: number }, measuredHeight: number, viewport: { width: number; height: number }) {
+/** Measure fixed menu coordinates for a trigger rect, flipping below when space above is tighter. */
+export function positionAgentAccessMenu(
+  rect: { left: number; top: number; bottom?: number; width: number },
+  measuredHeight: number,
+  viewport: { width: number; height: number },
+) {
   const width = Math.min(MENU_WIDTH, viewport.width - MENU_EDGE * 2)
+  const left = Math.max(MENU_EDGE, Math.min(rect.left, viewport.width - width - MENU_EDGE))
+  const height = measuredHeight || MENU_FALLBACK_HEIGHT
+  const preferredTop = rect.top - height - MENU_GAP
+
+  if (preferredTop < MENU_EDGE && typeof rect.bottom === 'number') {
+    const spaceAbove = rect.top - MENU_GAP - MENU_EDGE
+    const spaceBelow = viewport.height - rect.bottom - MENU_GAP - MENU_EDGE
+    if (spaceBelow > spaceAbove) {
+      return {
+        width,
+        left,
+        top: Math.max(MENU_EDGE, Math.min(rect.bottom + MENU_GAP, viewport.height - height - MENU_EDGE)),
+        placement: 'bottom' as const,
+      }
+    }
+  }
+
   return {
     width,
-    left: Math.max(MENU_EDGE, Math.min(rect.left, viewport.width - width - MENU_EDGE)),
-    top: Math.max(MENU_EDGE, rect.top - (measuredHeight || MENU_FALLBACK_HEIGHT) - MENU_GAP),
+    left,
+    top: Math.max(MENU_EDGE, preferredTop),
+    placement: 'top' as const,
   }
 }
 
 export function AgentAccessMenu({ mode, anchor, menuRef, onSelect }: AgentAccessMenuProps) {
-  return (
+  const menu = (
     <div
       ref={menuRef}
-      className="quickforge-agent-access-menu"
+      className="quickforge-agent-access-menu quickforge-menu-in"
       role="menu"
       aria-label={t('agentAccessMenuLabel')}
+      data-placement={anchor?.placement ?? 'top'}
       style={anchor
         ? { left: `${anchor.left}px`, top: `${anchor.top}px`, width: `${anchor.width}px` }
-        :
-          { left: '-9999px', top: '-9999px', width: `${MENU_WIDTH}px` }}
+        : { left: '-9999px', top: '-9999px', width: `${MENU_WIDTH}px` }}
       onPointerDown={(event) => event.stopPropagation()}
     >
       {(['default', 'full-access'] as const).map((itemMode) => {
@@ -168,6 +184,10 @@ export function AgentAccessMenu({ mode, anchor, menuRef, onSelect }: AgentAccess
       })}
     </div>
   )
+
+  return typeof document !== 'undefined' && document.body
+    ? createPortal(menu, document.body)
+    : menu
 }
 
 export type PlanModeTriggerProps = {

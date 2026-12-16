@@ -28,6 +28,7 @@ export type BotHeartbeat = {
   lastSessionId: string | null
   lastIdleReason: string | null
   lastError: string | null
+  consecutiveFailures?: number
 }
 
 export type BotMascot = {
@@ -78,10 +79,44 @@ export async function fetchBots(): Promise<BotSummary[]> {
   return payload.bots ?? []
 }
 
-export async function createBot(name: string, mascot?: Partial<BotMascot>): Promise<BotSummary> {
+/** 读取单个 bot 原样详情（包含心跳关闭时仍保留的最近错误）。 */
+export async function fetchBot(botId: string): Promise<BotSummary> {
+  const payload = await requestJson<{ bot: BotSummary; busy?: boolean; status?: string }>(
+    `/api/bots/${encodeURIComponent(botId)}`,
+  )
+  return {
+    ...payload.bot,
+    ...(payload.busy !== undefined ? { busy: payload.busy } : {}),
+    ...(payload.status !== undefined ? { status: payload.status } : {}),
+  }
+}
+
+export type CreateBotOptions = {
+  mascot?: Partial<BotMascot>
+  goal?: string
+  heartbeat?: Partial<Pick<BotHeartbeat, 'enabled' | 'alwaysWake' | 'intervalMinutes'>>
+}
+
+function isCreateBotOptions(value: Partial<BotMascot> | CreateBotOptions | undefined): value is CreateBotOptions {
+  if (!value || typeof value !== 'object') return false
+  return 'mascot' in value || 'goal' in value || 'heartbeat' in value
+}
+
+export async function createBot(
+  name: string,
+  mascotOrOptions?: Partial<BotMascot> | CreateBotOptions,
+): Promise<BotSummary> {
+  const body = isCreateBotOptions(mascotOrOptions)
+    ? {
+        name,
+        ...(mascotOrOptions.mascot ? { mascot: mascotOrOptions.mascot } : {}),
+        ...(mascotOrOptions.goal?.trim() ? { goal: mascotOrOptions.goal.trim() } : {}),
+        ...(mascotOrOptions.heartbeat ? { heartbeat: mascotOrOptions.heartbeat } : {}),
+      }
+    : (mascotOrOptions ? { name, mascot: mascotOrOptions } : { name })
   const payload = await requestJson<{ bot: BotSummary }>('/api/bots', {
     method: 'POST',
-    body: JSON.stringify(mascot ? { name, mascot } : { name }),
+    body: JSON.stringify(body),
   })
   return payload.bot
 }
@@ -89,6 +124,7 @@ export async function createBot(name: string, mascot?: Partial<BotMascot>): Prom
 export type BotPatch = {
   name?: string
   thinkingLevel?: string
+  accessMode?: string
   heartbeat?: Partial<BotHeartbeat>
   mascot?: Partial<BotMascot>
 }
@@ -125,6 +161,32 @@ export async function saveBotMemory(botId: string, content: string): Promise<voi
   })
 }
 
+export type BotHeartbeatTemplatePayload = {
+  content: string
+  file: string
+  isDefault: boolean
+}
+
+export async function fetchBotHeartbeatTemplate(botId: string): Promise<BotHeartbeatTemplatePayload> {
+  return requestJson<BotHeartbeatTemplatePayload>(`/api/bots/${encodeURIComponent(botId)}/heartbeat-template`)
+}
+
+export async function saveBotHeartbeatTemplate(
+  botId: string,
+  content: string,
+): Promise<BotHeartbeatTemplatePayload> {
+  return requestJson<BotHeartbeatTemplatePayload>(`/api/bots/${encodeURIComponent(botId)}/heartbeat-template`, {
+    method: 'PUT',
+    body: JSON.stringify({ content }),
+  })
+}
+
+export async function resetBotHeartbeatTemplate(botId: string): Promise<BotHeartbeatTemplatePayload> {
+  return requestJson<BotHeartbeatTemplatePayload>(`/api/bots/${encodeURIComponent(botId)}/heartbeat-template`, {
+    method: 'DELETE',
+  })
+}
+
 /** 打开 bot 前先确保它那条会话在场；返回真正可用的 sessionId。 */
 export async function ensureBotSessionOpen(botId: string): Promise<string> {
   const payload = await requestJson<{ sessionId: string }>(
@@ -141,6 +203,7 @@ export async function wakeBot(botId: string): Promise<{ woke: boolean; reason: s
   })
 }
 
+export const DEFAULT_HEARTBEAT_MINUTES = 15
 export const MIN_HEARTBEAT_MINUTES = 5
 
 export type HeartbeatIntervalUnit = 'minutes' | 'hours' | 'days'
@@ -180,12 +243,32 @@ export async function openBotWorkspace(botId: string): Promise<void> {
   })
 }
 
-/** 投喂：写进 .bot/inbox.md。服务端只提前节拍不直接唤醒，30 秒内 runner 会叫醒它。 */
-export async function feedBot(botId: string, text: string): Promise<void> {
-  await requestJson<{ ok: boolean }>(`/api/bots/${encodeURIComponent(botId)}/inbox`, {
+export type FeedBotResult = {
+  ok: boolean
+  file: string
+  willWakeSoon?: boolean
+  wakeResult?: { woke: boolean; reason: string }
+}
+
+/** 投喂：写进 .bot/inbox.md。心跳开启时 30 秒内自动唤醒；传 wakeNow 可立刻触发一跳。 */
+export async function feedBot(
+  botId: string,
+  text: string,
+  options?: { wakeNow?: boolean },
+): Promise<FeedBotResult> {
+  return requestJson<FeedBotResult>(`/api/bots/${encodeURIComponent(botId)}/inbox`, {
     method: 'POST',
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(options?.wakeNow ? { text, wakeNow: true } : { text }),
   })
+}
+
+/** 将服务端判活枚举转为可读文案。 */
+export function formatBotIdleReason(reason: string | null | undefined): string {
+  if (!reason) return '—'
+  if (reason === 'idle') return t('botIdleReasonIdle')
+  if (reason === 'busy') return t('botIdleReasonBusy')
+  if (reason === 'generating') return t('botIdleReasonGenerating')
+  return reason
 }
 
 export type BotStatusTone = 'busy' | 'error' | 'asleep' | 'idle'

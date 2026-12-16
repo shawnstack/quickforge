@@ -227,6 +227,14 @@ export function AppMain(props: AppMainProps) {
   const handleOpenChatView = useCallback(() => setConversationView('chat'), [setConversationView])
   const currentToolProjectId = agentManager.currentToolProject?.id
   const currentSessionId = agentManager.currentSessionId
+  const isCurrentBotSession = Boolean(activeBot) || Boolean(currentSessionId?.startsWith('bot-'))
+  const handleHeaderRename = useCallback(() => {
+    if (activeBot && openBotSettings) {
+      openBotSettings(activeBot)
+      return
+    }
+    handleRenameCurrentSession()
+  }, [activeBot, handleRenameCurrentSession, openBotSettings])
   const handleArtifactsChange = useCallback((artifacts: AiTurnArtifact[]) => {
     setCurrentSessionArtifactsState({
       projectId: currentToolProjectId,
@@ -315,9 +323,10 @@ export function AppMain(props: AppMainProps) {
         conversationView={conversationView}
         onSetConversationView={setConversationView}
         conversationMenuDisabled={!agentManager.currentSessionId || needsModelSetup}
+        isBotSession={isCurrentBotSession}
         currentSessionPinned={currentSessionPinned}
         onTogglePinned={handleToggleCurrentSessionPinned}
-        onRename={handleRenameCurrentSession}
+        onRename={handleHeaderRename}
         onShare={handleShareCurrentSession}
         onArchive={handleArchiveCurrentSession}
         mobileShell={mobileShell}
@@ -341,7 +350,7 @@ export function AppMain(props: AppMainProps) {
             <>
               <ChatConversationSurface className={cn(
                 showNewChatEmptyState ? 'quickforge-empty-chat' : undefined,
-                renderedLoadingSessionId === visibleLoadingSessionId && 'quickforge-conversation-enter',
+                Boolean(visibleLoadingSessionId) && renderedLoadingSessionId === visibleLoadingSessionId && 'quickforge-conversation-enter',
               )}>
                 {/*
                   轨迹视图：铺在对话区之上的同级视图（不是浮层、不是侧栏）。

@@ -83,6 +83,8 @@ const ASK_USER_SKIP_REASON_KEYS: Record<string, AppTextKey> = {
   timeout: 'askUserSkipReasonTimeout',
   aborted: 'askUserSkipReasonAborted',
   'no-questions': 'askUserSkipReasonNoQuestions',
+  busy: 'askUserSkipReasonBusy',
+  'non-interactive': 'askUserSkipReasonNonInteractive',
 }
 
 function askUserSkipReasonText(skipReason: string | undefined): string {

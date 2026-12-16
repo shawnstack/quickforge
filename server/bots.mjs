@@ -3,16 +3,36 @@ import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { atomicProjectConfigUpdate, dataDir, readStore, atomicUpdate } from './storage.mjs'
+import {
+  BOT_INBOX_ARCHIVE_FILE,
+  BOT_INBOX_FILE,
+  BOT_META_DIR,
+  appendBotInbox,
+  archiveClaimedInbox,
+  claimBotInbox,
+  readBotInbox,
+  releaseClaimedInbox,
+} from './bot-inbox.mjs'
+
+export {
+  BOT_INBOX_ARCHIVE_FILE,
+  BOT_INBOX_FILE,
+  BOT_META_DIR,
+  appendBotInbox,
+  archiveClaimedInbox,
+  claimBotInbox,
+  readBotInbox,
+  releaseClaimedInbox,
+}
 
 export const BOT_STORE = 'bots'
 export const BOT_DIR_NAME = 'bots'
-export const BOT_META_DIR = '.bot'
 export const BOT_MEMORY_FILE = 'MEMORY.md'
-export const BOT_INBOX_FILE = path.join(BOT_META_DIR, 'inbox.md')
 export const BOT_HEARTBEAT_TEMPLATE_FILE = path.join(BOT_META_DIR, 'heartbeat.md')
 export const DEFAULT_HEARTBEAT_MINUTES = 15
 export const MIN_HEARTBEAT_MINUTES = 5
 export const MAX_IDLE_WAKE_MINUTES = 180
+export const MAX_FAILURE_BACKOFF_MINUTES = 360
 
 export const BOT_SESSION_ID_PREFIX = 'bot-'
 
@@ -120,11 +140,13 @@ function displayPath(absolutePath) {
   return absolutePath
 }
 
-function defaultMemoryTemplate(name, workspacePath) {
+function defaultMemoryTemplate(name, workspacePath, goal = '') {
+  const trimmedGoal = typeof goal === 'string' ? goal.trim() : ''
+  const goalSection = trimmedGoal ? `\n## 职责与目标\n${trimmedGoal}\n` : ''
   return `# ${name}
 
 常驻 bot。目录：\`${displayPath(workspacePath)}\`。这份记忆是我的，结构由我定，下面只是起点，不好用就改。
-
+${goalSection}
 ## 在做的事
 （下一件事从这挑：是什么 / 为什么值得 / 卡在哪）
 
@@ -207,6 +229,11 @@ function normalizeHeartbeat(input, previous = null) {
   const intervalMinutes = Number.isFinite(rawMinutes)
     ? Math.max(MIN_HEARTBEAT_MINUTES, Math.round(rawMinutes))
     : fallbackMinutes
+  const rawFailures = source.consecutiveFailures
+  const prevFailures = Number.isInteger(previous?.consecutiveFailures) && previous.consecutiveFailures >= 0
+    ? previous.consecutiveFailures
+    : 0
+  const consecutiveFailures = Number.isInteger(rawFailures) && rawFailures >= 0 ? rawFailures : prevFailures
   return {
     enabled: source.enabled === undefined ? (previous?.enabled ?? true) : source.enabled === true,
     alwaysWake: source.alwaysWake === undefined ? (previous?.alwaysWake ?? false) : source.alwaysWake === true,
@@ -222,6 +249,7 @@ function normalizeHeartbeat(input, previous = null) {
     lastError: source.lastError === null
       ? null
       : (typeof source.lastError === 'string' ? source.lastError : (previous?.lastError ?? null)),
+    consecutiveFailures,
   }
 }
 
@@ -310,11 +338,35 @@ export async function saveBotRecord(bot) {
   return record
 }
 
-export async function patchBotRecord(botId, patch) {
-  const existing = await requireBotRecord(botId)
-  const next = normalizeBotRecord({ ...existing, ...patch }, existing)
-  await atomicUpdate(BOT_STORE, (store) => ({ ...store, [botId]: next }))
-  return next
+/** 原子化局部更新单条 bot 记录，避免并发读写互相覆盖嵌套字段。 */
+export async function patchBotRecord(botId, patchOrUpdater) {
+  let updated = null
+  let found = false
+  await atomicUpdate(BOT_STORE, (store) => {
+    const existing = store[botId]
+    if (!existing) return store
+    found = true
+    const patch = typeof patchOrUpdater === 'function' ? patchOrUpdater(existing) : (patchOrUpdater || {})
+    const merged = {
+      ...existing,
+      ...patch,
+      ...(patch?.heartbeat && typeof patch.heartbeat === 'object'
+        ? { heartbeat: { ...(existing.heartbeat || {}), ...patch.heartbeat } }
+        : {}),
+      ...(patch?.mascot && typeof patch.mascot === 'object'
+        ? { mascot: { ...(existing.mascot || {}), ...patch.mascot } }
+        : {}),
+    }
+    updated = normalizeBotRecord(merged, existing)
+    return { ...store, [botId]: updated }
+  })
+  if (!found) {
+    const error = new Error('Bot not found')
+    error.statusCode = 404
+    error.errorCode = 'BOT_NOT_FOUND'
+    throw error
+  }
+  return updated
 }
 
 export async function removeBotRecord(botId) {
@@ -357,14 +409,14 @@ export async function reorderBotRecords(orderedIds) {
 // 工作空间（目录 + 记忆文件）
 // ---------------------------------------------------------------------------
 
-export async function ensureBotWorkspace(bot) {
+export async function ensureBotWorkspace(bot, options = {}) {
   await fs.mkdir(bot.workspacePath, { recursive: true })
   await fs.mkdir(path.join(bot.workspacePath, BOT_META_DIR), { recursive: true })
   const memoryFile = bot.memoryFile || memoryFilePath(bot.workspacePath)
   try {
     await fs.access(memoryFile)
   } catch {
-    await fs.writeFile(memoryFile, defaultMemoryTemplate(bot.name, bot.workspacePath), 'utf8')
+    await fs.writeFile(memoryFile, defaultMemoryTemplate(bot.name, bot.workspacePath, options.goal), 'utf8')
   }
   const heartbeatTemplateFile = path.join(bot.workspacePath, BOT_HEARTBEAT_TEMPLATE_FILE)
   try {
@@ -391,17 +443,31 @@ export async function writeBotMemory(bot, content) {
   return file
 }
 
-/**
- * 投喂：把一段话追加进 .bot/inbox.md。inbox 有内容本身就是判活信号
- * （inspectBotWork 的第二判据），所以这里只管落盘，不直接叫醒——
- * 由路由层把 nextRunAt 提前到当前时间，下一轮扫描（≤30s）自然醒来。
- */
-export async function appendBotInbox(bot, text) {
-  const file = path.join(bot.workspacePath, BOT_INBOX_FILE)
+/** 读取 bot 的心跳操作模板；缺失或空文件时回退默认模板。 */
+export async function readBotHeartbeatTemplate(bot) {
+  const file = path.join(bot.workspacePath, BOT_HEARTBEAT_TEMPLATE_FILE)
+  const fallback = defaultHeartbeatTemplate()
+  try {
+    const raw = await fs.readFile(file, 'utf8')
+    const content = raw.trim() ? raw : fallback
+    return { content, file, isDefault: content.trim() === fallback.trim() }
+  } catch {
+    return { content: fallback, file, isDefault: true }
+  }
+}
+
+/** 写入 bot 的心跳操作模板。 */
+export async function writeBotHeartbeatTemplate(bot, content) {
+  const file = path.join(bot.workspacePath, BOT_HEARTBEAT_TEMPLATE_FILE)
   await fs.mkdir(path.dirname(file), { recursive: true })
-  const stamped = `\n## ${new Date().toISOString()}\n\n${String(text ?? '').trim()}\n`
-  await fs.appendFile(file, stamped, 'utf8')
-  return file
+  const text = String(content ?? '')
+  await fs.writeFile(file, text, 'utf8')
+  return { file, content: text, isDefault: text.trim() === defaultHeartbeatTemplate().trim() }
+}
+
+/** 将 bot 的心跳操作模板重置为默认种子。 */
+export async function resetBotHeartbeatTemplate(bot) {
+  return writeBotHeartbeatTemplate(bot, defaultHeartbeatTemplate())
 }
 
 /**
@@ -457,6 +523,15 @@ export function nextHeartbeatAt(bot, from = Date.now()) {
   return new Date(from + minutes * 60_000).toISOString()
 }
 
+/** 连续失败 3 次起启用指数退避，避免持续报错时机械刷屏。 */
+export function nextHeartbeatAfterFailure(bot, consecutiveFailures, from = Date.now()) {
+  const base = bot?.heartbeat?.intervalMinutes ?? DEFAULT_HEARTBEAT_MINUTES
+  const failures = Number.isInteger(consecutiveFailures) && consecutiveFailures > 0 ? consecutiveFailures : 1
+  const multiplier = failures >= 3 ? 2 ** Math.min(failures - 2, 6) : 1
+  const minutes = Math.min(MAX_FAILURE_BACKOFF_MINUTES, Math.max(base, base * multiplier))
+  return new Date(from + minutes * 60_000).toISOString()
+}
+
 const SIGNAL_IGNORED = new Set([BOT_MEMORY_FILE, BOT_META_DIR, '.git'])
 
 async function newestWorkspaceEntry(workspacePath, sinceMs) {
@@ -495,10 +570,11 @@ async function newestWorkspaceEntry(workspacePath, sinceMs) {
  * 「这一班值不值得叫醒它」。
  *
  * 判据全部是文件事实，不花 token，也不问模型「你觉得有事吗」——
- * 那正是把它变成打卡机的做法。三种情况值得醒：
+ * 那正是把它变成打卡机的做法。四种情况值得醒：
  *   1. 从没醒过（第一次得认识一下环境）
  *   2. .bot/inbox.md 里有内容（有人/有流程给它留了话）
  *   3. 工作空间里出现了上次醒来之后的新文件
+ *   4. 距上次唤醒已达到或超过 180 分钟兜底间隔（stale）
  */
 export async function inspectBotWork(bot) {
   const lastWakeMs = bot?.heartbeat?.lastWakeAt ? Date.parse(bot.heartbeat.lastWakeAt) : 0

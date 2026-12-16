@@ -89,6 +89,7 @@ const BLOCKER_KEY: Record<string, string> = {
   approval_timeout: 'goalBlockerApprovalTimeout',
   approval_rejected: 'goalBlockerApprovalRejected',
   ask_skipped: 'goalBlockerAskSkipped',
+  ask_timeout: 'goalBlockerAskTimeout',
   'Server restarted while the goal was in flight; resume to continue.': 'goalBlockerRestarted',
 }
 

@@ -394,4 +394,73 @@ describe('bots API', () => {
     )
     expect(openPathInFileManager).not.toHaveBeenCalled()
   })
+
+  it('seeds initial goal into MEMORY.md and respects creation heartbeat options', async () => {
+    const before = Date.now()
+    const disabled = await callBots('POST', 'http://localhost/api/bots', {
+      name: 'goal-bot',
+      goal: '每天巡检关键测试并总结失败原因',
+      accessMode: 'default',
+      heartbeat: { enabled: false, intervalMinutes: 45, alwaysWake: true },
+    })
+    expect(disabled.status).toBe(201)
+    expect(disabled.body.bot.accessMode).toBe('default')
+    expect(disabled.body.bot.heartbeat.enabled).toBe(false)
+    expect(disabled.body.bot.heartbeat.intervalMinutes).toBe(45)
+    expect(disabled.body.bot.heartbeat.alwaysWake).toBe(true)
+    expect(disabled.body.bot.heartbeat.nextRunAt).toBeNull()
+    const seededMemory = await readFile(disabled.body.bot.memoryFile, 'utf8')
+    expect(seededMemory).toContain('## 职责与目标')
+    expect(seededMemory).toContain('每天巡检关键测试并总结失败原因')
+
+    const enabled = await callBots('POST', 'http://localhost/api/bots', {
+      name: 'interval-bot',
+      heartbeat: { enabled: true, intervalMinutes: 45 },
+    })
+    expect(enabled.status).toBe(201)
+    const deltaMinutes = Math.round((Date.parse(enabled.body.bot.heartbeat.nextRunAt) - before) / 60_000)
+    expect(deltaMinutes).toBeGreaterThanOrEqual(44)
+    expect(deltaMinutes).toBeLessThanOrEqual(46)
+  })
+
+  it('reads, updates, and resets .bot/heartbeat.md via /heartbeat-template', async () => {
+    const created = await callBots('POST', 'http://localhost/api/bots', { name: 'tpl-bot' })
+    const bot = created.body.bot
+    const initial = await callBots('GET', `http://localhost/api/bots/${encodeURIComponent(bot.id)}/heartbeat-template`)
+    expect(initial.status).toBe(200)
+    expect(initial.body.isDefault).toBe(true)
+    expect(initial.body.content).toContain('# 我的心跳操作模板')
+
+    const saved = await callBots(
+      'PUT',
+      `http://localhost/api/bots/${encodeURIComponent(bot.id)}/heartbeat-template`,
+      { content: '# 自定义心跳流程\n只检查构建日志。' },
+    )
+    expect(saved.status).toBe(200)
+    expect(saved.body.isDefault).toBe(false)
+
+    const reread = await callBots('GET', `http://localhost/api/bots/${encodeURIComponent(bot.id)}/heartbeat-template`)
+    expect(reread.body.content).toBe('# 自定义心跳流程\n只检查构建日志。')
+    expect(reread.body.isDefault).toBe(false)
+
+    const reset = await callBots('DELETE', `http://localhost/api/bots/${encodeURIComponent(bot.id)}/heartbeat-template`)
+    expect(reset.status).toBe(200)
+    expect(reset.body.isDefault).toBe(true)
+    expect(reset.body.content).toContain('# 我的心跳操作模板')
+  })
+
+  it('reports willWakeSoon accurately when feeding an asleep bot', async () => {
+    const created = await callBots('POST', 'http://localhost/api/bots', {
+      name: 'asleep-feed',
+      heartbeat: { enabled: false },
+    })
+    const bot = created.body.bot
+    const fed = await callBots(
+      'POST',
+      `http://localhost/api/bots/${encodeURIComponent(bot.id)}/inbox`,
+      { text: '先存进收件箱' },
+    )
+    expect(fed.status).toBe(200)
+    expect(fed.body.willWakeSoon).toBe(false)
+  })
 })

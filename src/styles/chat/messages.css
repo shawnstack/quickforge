@@ -184,18 +184,17 @@ body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge
 .quickforge-user-message .user-message-container {
   --quickforge-input-clamp-bg: color-mix(in oklab, var(--primary) 6%, var(--card));
   max-width: min(78%, 45rem) !important;
-  border: 1px solid color-mix(in oklab, var(--primary) 12%, var(--border)) !important;
-  border-radius: 1.125rem 1.125rem 0.375rem 1.125rem !important;
+  border: 1px solid color-mix(in oklab, var(--primary) 8%, var(--border)) !important;
+  border-radius: 0.9375rem !important;
   background: var(--quickforge-input-clamp-bg) !important;
   color: var(--foreground) !important;
-  box-shadow:
-    0 10px 28px -24px color-mix(in oklab, var(--primary) 55%, black),
-    inset 0 1px 0 rgb(255 255 255 / 0.08) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04) !important;
 }
 
 html:not(.dark) .qf-user-message .user-message-container,
 html:not(.dark) .quickforge-user-message .user-message-container {
   --quickforge-input-clamp-bg: color-mix(in oklab, var(--primary) 3%, var(--card));
+  box-shadow: none !important;
 }
 
 .quickforge-user-message .quickforge-message-actions {
@@ -247,7 +246,7 @@ html:not(.dark) .quickforge-user-message .user-message-container {
   height: calc(22px + var(--quickforge-input-clamp-control-safe-area, 30px));
   background: linear-gradient(to bottom, transparent, var(--quickforge-input-clamp-bg, transparent) 76%);
   pointer-events: none;
-  border-radius: 17px 17px 5px 17px;
+  border-radius: 0 0 14px 14px;
 }
 
 .quickforge-input-clamp-toggle {

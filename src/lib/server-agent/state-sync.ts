@@ -177,6 +177,9 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
     if (state.pendingToolApproval !== undefined) {
       core.state.pendingToolApproval = state.pendingToolApproval
     }
+    if (state.pendingAsk !== undefined) {
+      core.state.pendingAsk = state.pendingAsk
+    }
     if (state.pendingToolCalls !== undefined) {
       core.state.pendingToolCalls = new Set(state.pendingToolCalls)
     }

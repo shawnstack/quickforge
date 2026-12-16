@@ -5,6 +5,7 @@ vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }), { virtual: true })
 
 import {
   injectAskUserCard,
+  removeAskUserCard,
   submitAskTextToPendingAsk,
 } from '../../src/components/chat/panel-decoration/ask-user-card'
 
@@ -119,5 +120,73 @@ describe('composer text routed into a pending ask card', () => {
     inject(panel, makeAsk(), { disabled: true })
     expect(submitAskTextToPendingAsk(panel, '答案')).toBe(false)
     expect(progressText(panel)).toBe('askUserProgress')
+  })
+
+  it('preserves filled answers, step, and remark when disabled toggles on the same ask', async () => {
+    const panel = makePanel()
+    const ask = makeAsk({
+      questions: [
+        { question: '问题 1', options: [{ label: 'A' }, { label: 'B' }] },
+        { question: '问题 2', options: [{ label: 'X' }, { label: 'Y' }] },
+      ],
+    })
+    const onSubmit = vi.fn()
+    const onSkip = vi.fn()
+    injectAskUserCard({ panel, onSubmit, onSkip, disabled: false }, ask)
+    const mountedCard = panel.querySelector('.quickforge-ask-card')
+
+    expect(submitAskTextToPendingAsk(panel, '第一题回答')).toBe(true)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(submitAskTextToPendingAsk(panel, '第二题回答')).toBe(true)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(submitAskTextToPendingAsk(panel, '保留这份备注')).toBe(true)
+
+    injectAskUserCard({ panel, onSubmit, onSkip, disabled: true, disabledReason: '另一个窗口正在编辑' }, ask)
+    expect(panel.querySelector('.quickforge-ask-card')).toBe(mountedCard)
+    expect(progressText(panel)).toBe('askUserReviewTitle')
+    expect(panel.querySelector<HTMLButtonElement>('.quickforge-ask-button--primary')?.disabled).toBe(true)
+    expect(panel.querySelector<HTMLElement>('.quickforge-ask-message')?.textContent).toBe('另一个窗口正在编辑')
+    expect(panel.querySelector<HTMLElement>('.quickforge-ask-message')?.hidden).toBe(false)
+
+    injectAskUserCard({ panel, onSubmit, onSkip, disabled: false }, ask)
+    expect(panel.querySelector('.quickforge-ask-card')).toBe(mountedCard)
+    expect(panel.querySelector<HTMLButtonElement>('.quickforge-ask-button--primary')?.disabled).toBe(false)
+    expect(panel.querySelector<HTMLElement>('.quickforge-ask-message')?.hidden).toBe(true)
+
+    panel.querySelector<HTMLButtonElement>('.quickforge-ask-button--primary')?.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onSubmit).toHaveBeenCalledWith(
+      [{ custom: '第一题回答' }, { custom: '第二题回答' }],
+      '保留这份备注',
+    )
+  })
+
+  it('captures rapid consecutive composer inputs during the 150ms step transition without dropping them', async () => {
+    const panel = makePanel()
+    const ask = makeAsk({
+      questions: [
+        { question: '问题 1', options: [{ label: 'A' }, { label: 'B' }] },
+        { question: '问题 2', options: [{ label: 'X' }, { label: 'Y' }] },
+      ],
+    })
+    const { onSubmit } = inject(panel, ask)
+
+    expect(submitAskTextToPendingAsk(panel, '第一题')).toBe(true)
+    expect(submitAskTextToPendingAsk(panel, '第二题')).toBe(true)
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(progressText(panel)).toBe('askUserReviewTitle')
+    panel.querySelector<HTMLButtonElement>('.quickforge-ask-button--primary')?.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onSubmit).toHaveBeenCalledWith([{ custom: '第一题' }, { custom: '第二题' }], undefined)
+  })
+
+  it('clears pending card timers when removeAskUserCard unmounts the card', async () => {
+    const panel = makePanel()
+    inject(panel)
+    expect(submitAskTextToPendingAsk(panel, '快速回答')).toBe(true)
+    panel.querySelector<HTMLButtonElement>('.quickforge-ask-actions button:nth-child(4)')?.click()
+    removeAskUserCard(panel)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

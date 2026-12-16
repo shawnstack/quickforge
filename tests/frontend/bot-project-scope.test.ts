@@ -103,8 +103,8 @@ describe('删除 bot 不把它的实时对话留在主区', () => {
     expect(leaveAt).toBeLessThan(catchAt)
   })
 
-  it('handleDeleteBot 的依赖数组带上 bots / currentSessionId / startNewDefaultSession', () => {
-    expect(deleteHandler).toContain('}, [bots, currentSessionId, startNewDefaultSession])')
+  it('handleDeleteBot 的依赖数组带上 bots / currentSessionId / openBotSession / setBotMode / startNewDefaultSession', () => {
+    expect(deleteHandler).toContain('}, [bots, currentSessionId, openBotSession, setBotMode, startNewDefaultSession])')
   })
 })
 

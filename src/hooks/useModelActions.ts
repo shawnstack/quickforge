@@ -213,9 +213,11 @@ export function useModelActions({
           }
 
           setChatPanelRevision((value) => value + 1)
-          void saveActiveModel(storage, nextModel).catch((error) => {
-            logger.error('Failed to save active model:', error)
-          })
+          if (!currentAgent.sessionId?.startsWith('bot-')) {
+            void saveActiveModel(storage, nextModel).catch((error) => {
+              logger.error('Failed to save active model:', error)
+            })
+          }
         },
         async (model) => {
           openSettingsDialog('customModels', model.provider)
@@ -233,12 +235,14 @@ export function useModelActions({
                   void currentAgent.updateThinkingLevel(level).catch((error) => {
                     logger.error('Failed to sync thinking level to server:', error)
                   })
-                  try {
-                    void saveActiveThinkingLevel(storage, level).catch((error) => {
+                  if (!currentAgent.sessionId?.startsWith('bot-')) {
+                    try {
+                      void saveActiveThinkingLevel(storage, level).catch((error) => {
+                        logger.error('Failed to save active thinking level:', error)
+                      })
+                    } catch (error) {
                       logger.error('Failed to save active thinking level:', error)
-                    })
-                  } catch (error) {
-                    logger.error('Failed to save active thinking level:', error)
+                    }
                   }
                   setChatPanelRevision((value) => value + 1)
                 },

@@ -40,26 +40,20 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-}
-
-.quickforge-process-chevron,
-.quickforge-process-stage-chevron {
-  visibility: hidden;
-  opacity: 0;
+  opacity: 0.45;
   pointer-events: none;
   transition:
-    visibility 0s linear 140ms,
-    opacity 140ms ease,
-    transform 160ms ease;
+    opacity var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
 
 .quickforge-process-summary:hover > .quickforge-process-chevron,
 .quickforge-process-summary:focus-visible > .quickforge-process-chevron,
 .quickforge-process-stage-summary:hover > .quickforge-process-stage-chevron,
-.quickforge-process-stage-summary:focus-visible > .quickforge-process-stage-chevron {
-  visibility: visible;
-  opacity: 1;
-  transition-delay: 0s;
+.quickforge-process-stage-summary:focus-visible > .quickforge-process-stage-chevron,
+.quickforge-process-group[data-expanded="true"] > .quickforge-process-summary .quickforge-process-chevron,
+.quickforge-process-stage[data-expanded="true"] > .quickforge-process-stage-summary .quickforge-process-stage-chevron {
+  opacity: 0.92;
 }
 
 .quickforge-process-label,

@@ -202,6 +202,7 @@ export async function executeTask(task, trigger = 'schedule', onStarted) {
     const session = await createAgent(sessionId, {
       scope: executionProject ? 'project' : 'global',
       projectId: executionProject?.id || null,
+      source: 'scheduled',
       yoloMode,
       model: binding?.model || task.model,
       modelRef: binding?.modelRef || task.modelRef || null,

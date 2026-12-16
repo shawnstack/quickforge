@@ -343,6 +343,38 @@ details:focus-within > .quickforge-tool-summary .quickforge-tool-meta-hover {
   opacity: 1;
 }
 
+.quickforge-tool-status-error {
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.quickforge-tool-status-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--destructive) 78%, var(--muted-foreground));
+  box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--destructive) 14%, transparent);
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    box-shadow var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+html.dark .quickforge-tool-status-dot {
+  background-color: color-mix(in oklab, var(--destructive) 84%, var(--muted-foreground));
+  box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--destructive) 18%, transparent);
+}
+
+.quickforge-tool-summary:hover .quickforge-tool-status-dot,
+.quickforge-tool-summary:focus-visible .quickforge-tool-status-dot,
+.quickforge-workflow-detail-agent:hover .quickforge-tool-status-dot,
+.quickforge-workflow-detail-agent:focus-visible .quickforge-tool-status-dot {
+  background-color: var(--destructive);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
+}
+
 .quickforge-process-body .qf-tool-message details > .mt-3.space-y-3 {
   margin-top: 0.375rem !important;
 }
@@ -388,7 +420,8 @@ details:focus-within > .quickforge-tool-summary .quickforge-tool-meta-hover {
 @media (prefers-reduced-motion: reduce) {
   .quickforge-process-body,
   .quickforge-process-stage-body,
-  .quickforge-process-body-inner {
+  .quickforge-process-body-inner,
+  .quickforge-tool-status-dot {
     transition: none;
   }
 }

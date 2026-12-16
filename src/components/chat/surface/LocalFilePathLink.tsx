@@ -1,3 +1,4 @@
+import { Children, type ReactNode } from 'react'
 import { t } from '@/lib/i18n'
 import { artifactFileName } from '@/components/workspace/artifact-preview-utils'
 import { fileIconUrl } from '@/components/workspace/file-icon-assets'
@@ -20,10 +21,18 @@ import { useLocalFilePathHandler } from './surface-context'
  * `tests/frontend/local-file-path-links.test.ts` pins the contract.
  */
 
+function hasRenderableChildren(children: ReactNode): boolean {
+  return Children.toArray(children).some((child) => {
+    if (typeof child === 'string') return child.trim().length > 0
+    return child !== null && child !== undefined && typeof child !== 'boolean'
+  })
+}
+
 /** One inline path button; `title`/`aria-label` carry the full path text. */
-export function LocalFilePathLink({ path }: { path: string }) {
+export function LocalFilePathLink({ path, children }: { path: string; children?: ReactNode }) {
   const onOpen = useLocalFilePathHandler()
-  if (!onOpen) return <>{path}</>
+  const hasCustomLabel = hasRenderableChildren(children)
+  if (!onOpen) return <>{hasCustomLabel ? children : path}</>
   return (
     <button
       type="button"
@@ -37,10 +46,8 @@ export function LocalFilePathLink({ path }: { path: string }) {
         onOpen(path)
       }}
     >
-      {/* The icon source is shared with the tool card summary (same helper), so
-          a path renders the same glyph in both places. */}
       <img src={fileIconUrl(path)} alt="" draggable={false} aria-hidden="true" />
-      <span>{artifactFileName(path)}</span>
+      <span>{hasCustomLabel ? children : artifactFileName(path)}</span>
     </button>
   )
 }

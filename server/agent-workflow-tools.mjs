@@ -35,6 +35,7 @@ export async function createWorkflowToolset(parentSession) {
     {
       includeSubagentTool: false,
       includeWorkflowTool: false,
+      includeAskUserTool: false,
       parentSessionId: parentSession.sessionId,
       sessionId: parentSession.sessionId,
       scope: parentSession.scope,

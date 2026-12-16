@@ -437,7 +437,7 @@ function MainApp() {
       />
       {agentManager.currentToolProject?.id || agentManager.currentSessionId || workspaceInspectorOpen ? (
         <>
-          {workspaceInspectorOpen ? <div aria-hidden="true" className="hidden w-px shrink-0 bg-[color-mix(in_oklab,var(--border)_30%,var(--quickforge-sidebar-bg))] lg:block" /> : null}
+          {workspaceInspectorOpen ? <div aria-hidden="true" className="hidden w-px shrink-0 bg-[color-mix(in_oklab,var(--border)_60%,transparent)] lg:block" /> : null}
           <Suspense fallback={<LazyOverlayFallback />}>
             <WorkspaceInspector
               {...workspaceInspectorProps}

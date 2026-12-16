@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ComposerPlusPopover,
   ComposerPlusTrigger,
+  positionPlusPopover,
   useComposerPlusMenu,
 } from '../../src/components/chat/surface/ComposerPlusMenu'
 import type { CapabilitySuggestion } from '../../src/components/chat/capability-suggestions'
@@ -78,8 +79,8 @@ describe('composer plus menu', () => {
   }
 
   const trigger = () => container.querySelector<HTMLButtonElement>('.quickforge-plus-inline')
-  const popover = () => container.querySelector<HTMLElement>('.quickforge-plus-popover')
-  const items = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.quickforge-plus-popover-item'))
+  const popover = () => document.body.querySelector<HTMLElement>('.quickforge-plus-popover')
+  const items = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('.quickforge-plus-popover-item'))
 
   function open() {
     act(() => {
@@ -104,7 +105,7 @@ describe('composer plus menu', () => {
     expect(trigger()!.getAttribute('aria-expanded')).toBe('true')
     expect(popover()).not.toBeNull()
     expect(popover()!.getAttribute('role')).toBe('menu')
-    expect(container.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddMenu')
+    expect(document.body.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddMenu')
     expect(items().map((item) => item.textContent)).toEqual([
       'composerAddAttachment',
       'composerAddPlugins',
@@ -150,7 +151,7 @@ describe('composer plus menu', () => {
     act(() => {
       items()[1].dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
     })
-    expect(container.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddPlugins')
+    expect(document.body.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddPlugins')
     const pluginItems = items()
     expect(pluginItems[0].className).toContain('quickforge-plus-popover-back')
     expect(pluginItems).toHaveLength(2)
@@ -161,7 +162,7 @@ describe('composer plus menu', () => {
     act(() => {
       pluginItems[0].dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
     })
-    expect(container.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddMenu')
+    expect(document.body.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddMenu')
   })
 
   it('selects a plugin capability and closes', () => {
@@ -201,5 +202,64 @@ describe('composer plus menu', () => {
       document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
     })
     expect(popover()).toBeNull()
+  })
+
+  it('portals the popover directly into document.body outside the composer container', () => {
+    render()
+    open()
+
+    const menu = popover()!
+    expect(menu.parentElement).toBe(document.body)
+    expect(container.contains(menu)).toBe(false)
+  })
+
+  it('supports keyboard opening, arrow navigation, Enter selection and Escape closing', () => {
+    render()
+
+    act(() => {
+      trigger()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    expect(popover()).not.toBeNull()
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    })
+    expect(document.activeElement).toBe(items()[0])
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    })
+    expect(document.activeElement).toBe(items()[1])
+
+    act(() => {
+      items()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    expect(document.body.querySelector('.quickforge-plus-popover-header')!.textContent).toBe('composerAddPlugins')
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(popover()).toBeNull()
+    expect(document.activeElement).toBe(trigger())
+  })
+
+  it('opens below the trigger in centered new-chat layouts and flips above at the bottom dock', () => {
+    const centered = positionPlusPopover(
+      { left: 320, top: 440, bottom: 472, width: 32 },
+      130,
+      { width: 1280, height: 800 },
+    )
+    expect(centered.placement).toBe('bottom')
+    expect(centered.top).toBe(480)
+    expect(centered.left).toBe(320)
+
+    const bottomDock = positionPlusPopover(
+      { left: 320, top: 740, bottom: 772, width: 32 },
+      130,
+      { width: 1280, height: 800 },
+    )
+    expect(bottomDock.placement).toBe('top')
+    expect(bottomDock.top).toBe(740 - 130 - 8)
+    expect(bottomDock.left).toBe(320)
   })
 })

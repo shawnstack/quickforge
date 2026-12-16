@@ -1,6 +1,9 @@
 import { t } from '@/lib/i18n'
 import { ensureComposerContextChips, syncComposerContextChipsAriaLabel, type ComposerDraft, type FileContextReference, type MessageEditorElement } from './chat-utils'
 import { capabilityIcons, folderIcon } from './capability-icons'
+import { bindSuggestionMenuReposition, positionSuggestionMenu } from './suggestion-menu-position'
+
+const FILE_REFERENCE_MAX_HEIGHT_PX = 320
 
 type FileMentionEntry = { name: string; path: string; type: 'file' | 'directory' }
 type FileMentionToken = { start: number; end: number; query: string }
@@ -130,6 +133,7 @@ export function createFileReferenceSuggestions({
   let currentQuery = ''
   let composing = false
   let renderedSignature: string | null = null
+  let repositionCleanup: (() => void) | null = null
 
   const suggestionsElement = () => panel.querySelector<FileSuggestionElement>('.quickforge-file-reference-suggestions')
   const readEditor = () => {
@@ -148,6 +152,10 @@ export function createFileReferenceSuggestions({
     entries = []
     state = 'idle'
     const suggestions = suggestionsElement()
+    if (repositionCleanup) {
+      repositionCleanup()
+      repositionCleanup = null
+    }
     if (suggestions?.__quickforgeDismissHandler) document.removeEventListener('pointerdown', suggestions.__quickforgeDismissHandler, true)
     suggestions?.remove()
     renderedSignature = null
@@ -324,7 +332,13 @@ export function createFileReferenceSuggestions({
     footer.textContent = t('fileReferenceFooter')
     suggestions.append(footer)
 
-    if (!existing) editor.parentElement?.insertBefore(suggestions, editor)
+    if (!existing) {
+      editor.parentElement?.insertBefore(suggestions, editor)
+      repositionCleanup?.()
+      repositionCleanup = bindSuggestionMenuReposition(suggestions, editor, FILE_REFERENCE_MAX_HEIGHT_PX)
+    } else {
+      positionSuggestionMenu(suggestions, editor, FILE_REFERENCE_MAX_HEIGHT_PX)
+    }
     setActiveRow(Array.from(suggestions.querySelectorAll<HTMLButtonElement>('.quickforge-file-reference-item')), 0)
     suggestions.__quickforgeDismissHandler = (event: Event) => {
       if (suggestions.contains(event.target as Node) || editor.contains(event.target as Node)) return

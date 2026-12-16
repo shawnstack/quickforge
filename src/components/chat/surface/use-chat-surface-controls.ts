@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 import { getAppStorage } from '@/storage'
 import { showAlert } from '@/components/ui/confirm-dialog'
 import { registerAgentAccessMenuCloser } from '../panel-decoration/agent-access-menu'
@@ -68,7 +68,7 @@ export function useComposerStoreControls(
   }
 }
 
-export type AgentAccessMenuAnchor = { left: number; top: number; width: number }
+export type AgentAccessMenuAnchor = { left: number; top: number; width: number; placement?: 'top' | 'bottom' }
 
 export type AgentAccessMenuState = {
   triggerRef: RefObject<HTMLButtonElement | null>
@@ -101,7 +101,7 @@ export function useAgentAccessMenu(
     return () => registerAgentAccessMenuCloser(null)
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return undefined
     const reposition = () => {
       const trigger = triggerRef.current
@@ -109,7 +109,7 @@ export function useAgentAccessMenu(
       const measured = menuRef.current?.offsetHeight ?? 0
       const rect = trigger.getBoundingClientRect()
       setAnchor(positionAgentAccessMenu(
-        { left: rect.left, top: rect.top, width: rect.width },
+        { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width },
         measured,
         { width: window.innerWidth, height: window.innerHeight },
       ))
@@ -117,6 +117,14 @@ export function useAgentAccessMenu(
     reposition()
     window.addEventListener('resize', reposition, true)
     window.addEventListener('scroll', reposition, true)
+    return () => {
+      window.removeEventListener('resize', reposition, true)
+      window.removeEventListener('scroll', reposition, true)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return undefined
     const onPointerDown = (event: Event) => {
       const target = event.target as Node | null
       if (menuRef.current?.contains(target ?? null)) return
@@ -131,8 +139,6 @@ export function useAgentAccessMenu(
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('resize', reposition, true)
-      window.removeEventListener('scroll', reposition, true)
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown, true)
     }

@@ -115,6 +115,41 @@ describe('parseHeartbeatReport ([报告] first-line contract)', () => {
     expect(parseHeartbeatReport([])).toBeNull()
     expect(parseHeartbeatReport(undefined)).toBeNull()
   })
+
+  it('parses real LLM content-block arrays and tolerates light markdown around the marker', () => {
+    expect(parseHeartbeatReport([
+      { role: 'user', content: '[心跳] 本轮唤醒' },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: '先检查结果' },
+          { type: 'text', text: `${BOT_HEARTBEAT_REPORT_PREFIX} 修复了空指针并跑过单测\n详细说明` },
+        ],
+      },
+    ])).toBe('修复了空指针并跑过单测')
+
+    expect(parseHeartbeatReport([
+      { role: 'assistant', content: [{ type: 'text', text: '**[报告]** 构建已恢复' }] },
+    ])).toBe('构建已恢复')
+
+    expect(parseHeartbeatReport([
+      { role: 'assistant', content: [{ type: 'text', text: '### 【报告】需要确认发布窗口' }] },
+    ])).toBe('需要确认发布窗口')
+
+    expect(parseHeartbeatReport([
+      { role: 'assistant', content: [{ type: 'text', text: '常规巡检\n[报告] 第二行不算' }] },
+    ])).toBeNull()
+  })
+
+  it('never leaks an earlier turn report when the current turn ends empty or without a marker', () => {
+    const messages = [
+      { role: 'user', content: '[心跳] 上一轮' },
+      { role: 'assistant', content: [{ type: 'text', text: `${BOT_HEARTBEAT_REPORT_PREFIX} 上一轮旧报告` }] },
+      { role: 'user', content: '[心跳] 本轮' },
+      { role: 'assistant', content: [] },
+    ]
+    expect(parseHeartbeatReport(messages)).toBeNull()
+  })
 })
 
 describe('nextHeartbeatAt', () => {
@@ -228,5 +263,161 @@ describe('runBotHeartbeat alwaysWake', () => {
     expect(result.woke).toBe(false)
     expect(result.reason).toBe('idle')
     expect(promptCalls).toHaveLength(0)
+  })
+})
+
+describe('runBotHeartbeat inbox, watcher, backoff, timeout, and concurrency', () => {
+  let promptCalls
+
+  setupBotEnvSandbox('qf-bot-flow-')
+
+  beforeEach(() => {
+    promptCalls = []
+  })
+
+  it('injects inbox content into the prompt, archives it atomically, and preserves concurrent mid-flight feeds', async () => {
+    const capturedPrompts = []
+    let botRef = null
+    const runBotHeartbeat = await importBotRunnerWithMocks(promptCalls, {
+      onPrompt: (prompt) => {
+        capturedPrompts.push(prompt)
+      },
+      agentManager: {
+        runPrompt: vi.fn(async (_sessionId, prompt, _history, _a, _b, meta) => {
+          promptCalls.push(meta ?? null)
+          capturedPrompts.push(prompt)
+          if (capturedPrompts.length === 1) {
+            const { appendBotInbox } = await import('../../server/bots.mjs')
+            await appendBotInbox(botRef, '中途到达的第二条投喂')
+          }
+          return {}
+        }),
+      },
+    })
+    const lastWakeAt = new Date(Date.now() + 60_000).toISOString()
+    botRef = await seedBotRecord('feeder', { heartbeat: { lastWakeAt } })
+    const { appendBotInbox, inspectBotWork, readBotInbox, BOT_INBOX_ARCHIVE_FILE } = await import('../../server/bots.mjs')
+    await appendBotInbox(botRef, '第一条投喂内容')
+
+    const first = await runBotHeartbeat(botRef)
+    expect(first.woke).toBe(true)
+    expect(first.wakeReason).toBe('inbox')
+    expect(capturedPrompts[0].content).toContain('<bot_inbox>')
+    expect(capturedPrompts[0].content).toContain('第一条投喂内容')
+    expect(capturedPrompts[0].content).toContain('本次唤醒原因：用户向收件箱投喂了新内容')
+
+    const archive = await fs.readFile(path.join(botRef.workspacePath, BOT_INBOX_ARCHIVE_FILE), 'utf8')
+    expect(archive).toContain('第一条投喂内容')
+
+    const remainingInbox = await readBotInbox(botRef)
+    expect(remainingInbox).toContain('中途到达的第二条投喂')
+    expect(remainingInbox).not.toContain('第一条投喂内容')
+
+    const second = await runBotHeartbeat(botRef)
+    expect(second.woke).toBe(true)
+    expect(capturedPrompts[1].content).toContain('中途到达的第二条投喂')
+    expect((await readBotInbox(botRef)).trim()).toBe('')
+
+    const afterConsumed = await inspectBotWork({
+      ...botRef,
+      heartbeat: { ...botRef.heartbeat, lastWakeAt: new Date(Date.now() + 60_000).toISOString() },
+    })
+    expect(afterConsumed).toEqual({ hasWork: false, reason: 'idle' })
+  })
+
+  it('restores claimed inbox content when runPrompt fails and backs off exponentially after 3 failures', async () => {
+    const failError = new Error('provider quota exceeded')
+    const runBotHeartbeat = await importBotRunnerWithMocks(promptCalls, {
+      agentManager: {
+        runPrompt: vi.fn(async () => {
+          throw failError
+        }),
+      },
+    })
+    const bot = await seedBotRecord('backoff-bot', { heartbeat: { intervalMinutes: 15 } })
+    const { appendBotInbox, getBotRecord, readBotInbox } = await import('../../server/bots.mjs')
+    await appendBotInbox(bot, '失败时不能丢的投喂')
+
+    const r1 = await runBotHeartbeat(bot, { manual: true })
+    expect(r1).toEqual({ woke: false, reason: 'error' })
+    expect(await readBotInbox(bot)).toContain('失败时不能丢的投喂')
+    const after1 = await getBotRecord(bot.id)
+    expect(after1.heartbeat.consecutiveFailures).toBe(1)
+
+    await runBotHeartbeat(after1, { manual: true })
+    const after2 = await getBotRecord(bot.id)
+    expect(after2.heartbeat.consecutiveFailures).toBe(2)
+
+    const before3 = Date.now()
+    await runBotHeartbeat(after2, { manual: true })
+    const after3 = await getBotRecord(bot.id)
+    expect(after3.heartbeat.consecutiveFailures).toBe(3)
+    const delay3Minutes = Math.round((Date.parse(after3.heartbeat.nextRunAt) - before3) / 60_000)
+    expect(delay3Minutes).toBeGreaterThanOrEqual(29)
+    expect(delay3Minutes).toBeLessThanOrEqual(31)
+
+    const before4 = Date.now()
+    await runBotHeartbeat(after3, { manual: true })
+    const after4 = await getBotRecord(bot.id)
+    expect(after4.heartbeat.consecutiveFailures).toBe(4)
+    const delay4Minutes = Math.round((Date.parse(after4.heartbeat.nextRunAt) - before4) / 60_000)
+    expect(delay4Minutes).toBeGreaterThanOrEqual(59)
+    expect(delay4Minutes).toBeLessThanOrEqual(61)
+  })
+
+  it('catches [报告] over global agentEvents on cold start, enforces hourly rate limit, and aborts on timeout', async () => {
+    const { EventEmitter } = await import('node:events')
+    const globalBus = new EventEmitter()
+    const abortSpy = vi.fn(async () => {})
+    const notifications = []
+    globalBus.on('agent_event', (event) => {
+      if (event?.type === 'bot_heartbeat_notification') notifications.push(event)
+    })
+
+    const runBotHeartbeat = await importBotRunnerWithMocks(promptCalls, {
+      agentManager: {
+        abortRun: abortSpy,
+        agentEvents: globalBus,
+        getSessionEventBus: () => null,
+      },
+    })
+    const { BOT_REPORT_MAX_PER_WINDOW, resetBotReportRateLimits } = await import('../../server/bot-runner.mjs')
+    resetBotReportRateLimits()
+
+    const bot = await seedBotRecord('cold-notifier')
+    for (let i = 0; i < BOT_REPORT_MAX_PER_WINDOW + 2; i += 1) {
+      await runBotHeartbeat(bot, { manual: true })
+      globalBus.emit('agent_event', {
+        type: 'agent_end',
+        sessionId: bot.sessionId,
+        messages: [
+          { role: 'user', content: '[心跳] wake' },
+          { role: 'assistant', content: [{ type: 'text', text: `[报告] 第 ${i + 1} 条汇报` }] },
+        ],
+      })
+    }
+    expect(notifications).toHaveLength(BOT_REPORT_MAX_PER_WINDOW)
+    expect(notifications[0].message).toBe('第 1 条汇报')
+
+    vi.useFakeTimers()
+    try {
+      await runBotHeartbeat(bot, { manual: true, timeoutMs: 25 })
+      await vi.advanceTimersByTimeAsync(30)
+      expect(abortSpy).toHaveBeenCalledWith(bot.sessionId)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('preserves both concurrent patchBotRecord updates without clobbering nested heartbeat fields', async () => {
+    const { getBotRecord, patchBotRecord } = await import('../../server/bots.mjs')
+    const bot = await seedBotRecord('concurrent-patch')
+    await Promise.all([
+      patchBotRecord(bot.id, { heartbeat: { intervalMinutes: 45 } }),
+      patchBotRecord(bot.id, { heartbeat: { lastWakeAt: '2026-12-15T08:00:00.000Z' } }),
+    ])
+    const latest = await getBotRecord(bot.id)
+    expect(latest.heartbeat.intervalMinutes).toBe(45)
+    expect(latest.heartbeat.lastWakeAt).toBe('2026-12-15T08:00:00.000Z')
   })
 })

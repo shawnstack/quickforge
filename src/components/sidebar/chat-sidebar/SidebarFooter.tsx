@@ -42,7 +42,7 @@ export function SidebarFooter({
           type="button"
           className={cn(
             footerRowClass,
-            'relative mb-2 w-full border bg-primary/5 text-primary',
+            'relative mb-2 w-full rounded-lg border border-[color-mix(in_oklab,var(--border)_75%,transparent)] bg-primary/5 text-primary hover:bg-primary/10',
           )}
           onClick={onOpenUpdate}
           aria-label={t('newVersionAvailable', { version: latestVersion })}

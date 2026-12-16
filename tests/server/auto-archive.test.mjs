@@ -470,4 +470,33 @@ describe('automatic conversation archive', () => {
       }
     })
   })
+
+  it('never auto-archives persistent bot-* sessions even after 30 days of inactivity', async () => {
+    await withTempStorage(async (storage, autoArchive) => {
+      const now = Date.parse('2026-12-15T00:00:00.000Z')
+      await storage.writeStore('settings', { 'auto-archive-settings': { enabled: true } })
+      await seedSession(storage, {
+        id: 'bot-12345678-abcd',
+        title: '常驻助手',
+        createdAt: daysAgo(now, 60),
+        lastModified: daysAgo(now, 45),
+        messageCount: 12,
+        taskStatus: 'idle',
+      })
+      await seedSession(storage, {
+        id: 'ordinary-old-session',
+        title: '普通旧对话',
+        createdAt: daysAgo(now, 60),
+        lastModified: daysAgo(now, 45),
+        messageCount: 12,
+        taskStatus: 'idle',
+      })
+
+      const result = await autoArchive.archiveInactiveSessions({ now, storage })
+      expect(result.archivedCount).toBe(1)
+      const metadata = await storage.readStore('sessions-metadata')
+      expect(metadata['bot-12345678-abcd'].archivedAt).toBeUndefined()
+      expect(metadata['ordinary-old-session'].archivedAt).toBeDefined()
+    })
+  })
 })

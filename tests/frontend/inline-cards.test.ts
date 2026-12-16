@@ -509,5 +509,32 @@ describe('inline cards draft pending-* skipping, external URL allowlist, and lan
     expect(useInlineCardsStore.getState().cardsBySession['sess-a']?.['card_inactive_retry']?.id).toBe('card_inactive_retry')
     expect(container.querySelector('input')?.disabled).toBe(false)
   })
+
+  it('keeps the card wrapper mounted across streaming to finalized transitions and defers formulas until finalized', () => {
+    const surface: InlineCardsSurfaceConfig = { sessionId: null, baseUrl: '', readOnly: false }
+    const streamingContent = '<card title="Live Calc"><slider name="n" label="N" min="1" max="10" default="3" />'
+    const closedStillStreaming = '<card title="Live Calc"><slider name="n" label="N" min="1" max="10" default="3" /><stat label="Double" value="{n*2}" /></card>\nStill streaming...'
+
+    act(() => {
+      root.render(renderCardContent(surface, { content: streamingContent, finalized: false, itemId: 'msg:stream:1' }))
+    })
+    const wrapperDuringStream = container.querySelector('.qf-inline-card-host > div')
+    expect(wrapperDuringStream).not.toBeNull()
+
+    act(() => {
+      root.render(renderCardContent(surface, { content: closedStillStreaming, finalized: false, itemId: 'msg:stream:1' }))
+    })
+    const wrapperWhileReplyStreaming = container.querySelector('.qf-inline-card-host > div')
+    expect(wrapperWhileReplyStreaming).toBe(wrapperDuringStream)
+    expect(container.textContent).toContain('{n*2}')
+
+    act(() => {
+      root.render(renderCardContent(surface, { content: closedStillStreaming, finalized: true, itemId: 'msg:stream:1' }))
+    })
+    const wrapperAfterFinalized = container.querySelector('.qf-inline-card-host > div')
+    expect(wrapperAfterFinalized).toBe(wrapperDuringStream)
+    expect(container.textContent).toContain('6')
+    expect(container.textContent).not.toContain('{n*2}')
+  })
 })
 

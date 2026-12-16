@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Pencil } from 'lucide-react'
+import { Check, Loader2, Pencil, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
+import { showConfirm } from '@/components/ui/confirm-dialog'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import { useModalIsolation } from '@/hooks/useModalIsolation'
 import {
+  DEFAULT_HEARTBEAT_MINUTES,
+  fetchBot,
   patchBot,
   type BotMascot as BotMascotSettings,
   type BotSummary,
 } from './bots-data'
 import { BotMascot } from './mascot/BotMascot'
 import {
-  MASCOT_CAT_ACCESSORY_OPTIONS,
-  MASCOT_DESKBOT_ACCESSORY_OPTIONS,
-  MASCOT_PALETTES,
-  MASCOT_SHAPE_OPTIONS,
-  MASCOT_TOPPER_OPTIONS,
   isMascotCatAccessory,
   isMascotDeskbotAccessory,
   isMascotShape,
@@ -23,6 +21,7 @@ import {
   type MascotStateId,
 } from './mascot/mascot-geometry'
 import { resolveMascotTitle } from './mascot/mascot-state'
+import { BotMascotAppearanceControls } from './BotMascotAppearanceControls'
 import {
   DIALOG_CARD,
   DIALOG_FIELD,
@@ -32,23 +31,14 @@ import {
 import {
   BotFeedSection,
   BotHeartbeatIntervalFields,
+  BotHeartbeatStatusSummary,
+  BotHeartbeatTemplateSection,
   BotMemorySection,
   BotWorkspaceSection,
   SwitchRow,
 } from './BotSettingsSections'
 
 export { NewBotDialog } from './NewBotDialog'
-
-const PALETTE_LABEL_KEYS: Record<string, Parameters<typeof t>[0]> = {
-  ink: 'botMascotPaletteInk',
-  inverse: 'botMascotPaletteInverse',
-  indigo: 'botMascotPaletteIndigo',
-  tangerine: 'botMascotPaletteTangerine',
-  mint: 'botMascotPaletteMint',
-  grape: 'botMascotPaletteGrape',
-  butter: 'botMascotPaletteButter',
-  slate: 'botMascotPaletteSlate',
-}
 
 const PREVIEW_STATE_OPTIONS: ReadonlyArray<{
   id: MascotStateId
@@ -91,23 +81,27 @@ function normalizeDraftMascot(input?: Partial<BotMascotSettings> | null): BotMas
 /** bot 设置弹窗：形象、节拍、投喂、记忆、工作空间。全是这个 bot 独享的东西。 */
 export function BotSettingsDialog({
   bot,
+  remoteClient,
   onClose,
   onChanged,
   onDeleted,
 }: {
   bot: BotSummary | null
+  remoteClient?: boolean
   onClose: () => void
   onChanged: (bot: BotSummary) => void
   onDeleted: (botId: string) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [detailBot, setDetailBot] = useState<BotSummary | null>(null)
   const [mascotDraft, setMascotDraft] = useState<BotMascotSettings>(() => normalizeDraftMascot(bot?.mascot))
   const [previewState, setPreviewState] = useState<MascotStateId>('idle')
   const mascotTimer = useRef<number | null>(null)
   const pendingMascotRef = useRef<BotMascotSettings | null>(null)
   const botIdRef = useRef<string | null>(bot?.id ?? null)
   const onChangedRef = useRef(onChanged)
+  const detailRequestSeq = useRef(0)
 
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -148,6 +142,21 @@ export function BotSettingsDialog({
 
   const botId = bot?.id ?? null
 
+  const reloadDetail = useCallback(() => {
+    if (!botId) return
+    const requestSeq = ++detailRequestSeq.current
+    void fetchBot(botId)
+      .then((fresh) => {
+        if (detailRequestSeq.current !== requestSeq) return
+        setDetailBot(fresh)
+      })
+      .catch(() => {})
+  }, [botId])
+
+  useEffect(() => {
+    reloadDetail()
+  }, [reloadDetail])
+
   useEffect(() => {
     if (!bot) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -162,7 +171,9 @@ export function BotSettingsDialog({
     setBusy(true)
     setError(null)
     try {
-      onChanged(await patchBot(botId, patch))
+      const updated = await patchBot(botId, patch)
+      setDetailBot(updated)
+      onChanged(updated)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -212,9 +223,8 @@ export function BotSettingsDialog({
 
   if (!bot) return null
 
-  const heartbeat = bot.heartbeat
-  const secondColorLabelKey: Parameters<typeof t>[0] =
-    mascotDraft.shape === 'deskbot' ? 'botMascotScreenGlow' : 'botMascotEye'
+  const activeBot = detailBot && detailBot.id === bot.id ? { ...bot, ...detailBot } : bot
+  const heartbeat = activeBot.heartbeat
 
   return (
     <div
@@ -260,9 +270,31 @@ export function BotSettingsDialog({
                       cancelRename()
                     }
                   }}
-                  onBlur={cancelRename}
                 />
-                {renamePending ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" /> : null}
+                {renamePending ? (
+                  <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={cn(DIALOG_GHOST, 'size-7 px-0')}
+                      onClick={() => void submitRename()}
+                      aria-label={t('save')}
+                      title={t('save')}
+                    >
+                      <Check className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className={cn(DIALOG_GHOST, 'size-7 px-0')}
+                      onClick={cancelRename}
+                      aria-label={t('cancel')}
+                      title={t('cancel')}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </>
+                )}
               </div>
             )}
             <div className="text-[11px] leading-4 text-muted-foreground">{t('botSettings')}</div>
@@ -314,150 +346,7 @@ export function BotSettingsDialog({
               </div>
             </div>
 
-            <div className="mb-2.5 grid grid-cols-4 gap-2" role="group" aria-label={t('botMascotShape')}>
-              {MASCOT_SHAPE_OPTIONS.map((option) => {
-                const active = mascotDraft.shape === option.id
-                const label = t(option.labelKey)
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    data-mascot-shape={option.id}
-                    className={cn(
-                      'flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-xs transition-[background-color,border-color,color]',
-                      active
-                        ? 'border-primary bg-muted/60 font-medium text-foreground'
-                        : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:bg-muted hover:text-foreground',
-                    )}
-                    aria-pressed={active}
-                    onClick={() => scheduleMascotSave({ ...mascotDraft, shape: option.id })}
-                  >
-                    <BotMascot
-                      state="idle"
-                      size={34}
-                      look={{ ...mascotDraft, shape: option.id, animated: false }}
-                      className="shrink-0"
-                    />
-                    <span className="truncate text-[11px] leading-4">{label}</span>
-                  </button>
-                )
-              })}
-            </div>
-            {mascotDraft.shape === 'mochi' ? (
-              <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotTopper')}>
-                <span className="mr-1 text-[11px] leading-4 text-muted-foreground">{t('botMascotTopper')}</span>
-                {MASCOT_TOPPER_OPTIONS.map((option) => {
-                  const active = mascotDraft.topper === option.id
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      data-mascot-topper={option.id}
-                      className={cn(
-                        'rounded-md border px-2.5 py-0.5 text-[11px] leading-5 transition-[background-color,border-color,color]',
-                        active
-                          ? 'border-primary bg-primary font-medium text-primary-foreground'
-                          : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
-                      )}
-                      aria-pressed={active}
-                      onClick={() => scheduleMascotSave({ ...mascotDraft, topper: option.id })}
-                    >
-                      {t(option.labelKey)}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : null}
-            {mascotDraft.shape === 'cat' ? (
-              <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotCatAccessory')}>
-                <span className="mr-1 text-[11px] leading-4 text-muted-foreground">{t('botMascotCatAccessory')}</span>
-                {MASCOT_CAT_ACCESSORY_OPTIONS.map((option) => {
-                  const active = mascotDraft.catAccessory === option.id
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      data-mascot-cat-accessory={option.id}
-                      className={cn(
-                        'rounded-md border px-2.5 py-0.5 text-[11px] leading-5 transition-[background-color,border-color,color]',
-                        active
-                          ? 'border-primary bg-primary font-medium text-primary-foreground'
-                          : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
-                      )}
-                      aria-pressed={active}
-                      onClick={() => scheduleMascotSave({ ...mascotDraft, catAccessory: option.id })}
-                    >
-                      {t(option.labelKey)}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : null}
-            {mascotDraft.shape === 'deskbot' ? (
-              <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotDeskbotAccessory')}>
-                <span className="mr-1 text-[11px] leading-4 text-muted-foreground">{t('botMascotDeskbotAccessory')}</span>
-                {MASCOT_DESKBOT_ACCESSORY_OPTIONS.map((option) => {
-                  const active = mascotDraft.deskbotAccessory === option.id
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      data-mascot-deskbot-accessory={option.id}
-                      className={cn(
-                        'rounded-md border px-2.5 py-0.5 text-[11px] leading-5 transition-[background-color,border-color,color]',
-                        active
-                          ? 'border-primary bg-primary font-medium text-primary-foreground'
-                          : 'border-border bg-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
-                      )}
-                      aria-pressed={active}
-                      onClick={() => scheduleMascotSave({ ...mascotDraft, deskbotAccessory: option.id })}
-                    >
-                      {t(option.labelKey)}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : null}
-            <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('botMascotPalette')}>
-              {MASCOT_PALETTES.map((palette) => {
-                const active = mascotDraft.body === palette.body && mascotDraft.eye === palette.eye
-                const labelKey = PALETTE_LABEL_KEYS[palette.id]
-                const label = labelKey ? t(labelKey) : palette.id
-                return (
-                  <button
-                    key={palette.id}
-                    type="button"
-                    className={cn(
-                      'size-6 rounded-full border transition-[box-shadow,border-color]',
-                      active
-                        ? 'border-[color-mix(in_oklab,var(--ring)_70%,transparent)] ring-2 ring-[color-mix(in_oklab,var(--ring)_45%,transparent)]'
-                        : 'border-border hover:border-muted-foreground/50',
-                    )}
-                    style={{ backgroundColor: palette.body, boxShadow: `inset 0 0 0 3px ${palette.eye}` }}
-                    aria-label={label}
-                    aria-pressed={active}
-                    title={label}
-                    onClick={() => scheduleMascotSave({ ...mascotDraft, body: palette.body, eye: palette.eye })}
-                  />
-                )
-              })}
-            </div>
-            {([
-              ['botMascotBody', 'body'],
-              [secondColorLabelKey, 'eye'],
-            ] as const).map(([labelKey, field]) => (
-              <div key={field} className="flex items-center gap-3 border-b border-border py-2 last:border-b-0">
-                <div className="min-w-0 flex-1 text-xs">{t(labelKey)}</div>
-                <span className="font-mono text-[11px] text-muted-foreground">{mascotDraft[field]}</span>
-                <input
-                  type="color"
-                  className="h-7 w-9 shrink-0 rounded-md border border-border bg-background p-0.5"
-                  value={mascotDraft[field]}
-                  aria-label={t(labelKey)}
-                  onChange={(event) => scheduleMascotSave({ ...mascotDraft, [field]: event.target.value.toUpperCase() })}
-                />
-              </div>
-            ))}
+            <BotMascotAppearanceControls mascotDraft={mascotDraft} onChange={scheduleMascotSave} />
             <SwitchRow
               label={t('botMascotAnimated')}
               checked={mascotDraft.animated}
@@ -488,15 +377,33 @@ export function BotSettingsDialog({
               hint={t('botHeartbeatAlwaysWakeHint')}
             />
             <BotHeartbeatIntervalFields
-              intervalMinutes={heartbeat?.intervalMinutes ?? 60}
+              intervalMinutes={heartbeat?.intervalMinutes ?? DEFAULT_HEARTBEAT_MINUTES}
               disabled={busy}
               onCommit={commitHeartbeatInterval}
             />
+            <BotHeartbeatStatusSummary
+              botId={bot.id}
+              heartbeat={heartbeat}
+              busy={busy || activeBot.busy || activeBot.status === 'running'}
+              onError={setError}
+              onWoke={reloadDetail}
+            />
           </section>
 
-          <BotFeedSection botId={bot.id} onError={setError} />
+          <BotFeedSection
+            botId={bot.id}
+            heartbeatEnabled={heartbeat?.enabled !== false}
+            onError={setError}
+            onWoke={reloadDetail}
+          />
+          <BotHeartbeatTemplateSection botId={bot.id} onError={setError} />
           <BotMemorySection botId={bot.id} onError={setError} />
-          <BotWorkspaceSection botId={bot.id} workspacePath={bot.workspacePath} onError={setError} />
+          <BotWorkspaceSection
+            botId={bot.id}
+            workspacePath={bot.workspacePath}
+            remoteClient={remoteClient}
+            onError={setError}
+          />
 
           {error ? <div className="mt-4 text-xs leading-5 text-destructive">{error}</div> : null}
         </div>
@@ -507,8 +414,16 @@ export function BotSettingsDialog({
               type="button"
               className={cn(DIALOG_GHOST, 'text-destructive hover:text-destructive')}
               disabled={busy}
-              onClick={() => {
+              onClick={async () => {
                 if (!botId) return
+                const confirmed = await showConfirm({
+                  title: t('botDeleteConfirmTitle', { name: bot.name }),
+                  description: t('botDeleteConfirmDescription'),
+                  confirmLabel: t('botDelete'),
+                  cancelLabel: t('cancel'),
+                  variant: 'destructive',
+                })
+                if (!confirmed) return
                 onDeleted(botId)
               }}
             >

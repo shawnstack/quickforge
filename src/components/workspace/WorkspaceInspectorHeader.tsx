@@ -40,7 +40,7 @@ type WorkspaceInspectorHeaderProps = {
 export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectName, tabListOpen, setTabListOpen, tabListRef, menuRef, menuOpen, setMenuOpen, draggingPanelTabId, activatePanelTab, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, openPanelTab, availablePanelTabItems, fullscreen, fullscreenAnimating, globalTerminalOpen, onShowGlobalTerminal, onOpenChange, toggleFullscreen }: WorkspaceInspectorHeaderProps) {
   return (
     <div className={cn(
-      'flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background pl-3 transition-opacity duration-150',
+      'flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background pl-3 transition-opacity duration-150',
       fullscreen ? 'pr-2' : 'pr-[5.5rem]',
       fullscreenAnimating ? 'opacity-0' : 'opacity-100',
     )}>
@@ -77,7 +77,7 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
               <Plus className="size-[18px] stroke-[1.85]" />
             </Button>
             {menuOpen ? (
-            <div className="absolute right-0 top-12 z-40 w-64 rounded-2xl border border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-popover p-2 shadow-quickforge" role="menu">
+            <div className="absolute right-0 top-12 z-40 w-64 rounded-xl border border-border bg-popover p-1.5 shadow-quickforge" role="menu">
               {availablePanelTabItems.map((item) => {
                 const Icon = item.icon
                 const active = item.kind === activePanelTab?.kind
@@ -86,13 +86,15 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
                     key={item.kind}
                     type="button"
                     className={cn(
-                      'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors',
-                      active ? 'text-foreground' : 'hover:text-foreground',
+                      'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors',
+                      active
+                        ? 'bg-muted text-foreground'
+                        : 'text-foreground/80 hover:bg-muted/70 hover:text-foreground',
                     )}
                     onClick={() => openPanelTab(item.kind, viewFromPanelKind(item.kind))}
                     role="menuitem"
                   >
-                    <Icon className="size-4 shrink-0" />
+                    <Icon className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   </button>
                 )

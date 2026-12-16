@@ -44,7 +44,9 @@ export function useAgentAccessActions({
     const sync = async () => {
       try {
         if (currentAgent) await currentAgent.updateAccessMode(next)
-        if (storage) await saveAgentAccessMode(storage, next)
+        if (storage && !currentAgent?.sessionId?.startsWith('bot-')) {
+          await saveAgentAccessMode(storage, next)
+        }
         setChatPanelRevision((value) => value + 1)
         notifySettingsChanged()
       } catch (error) {

@@ -128,12 +128,14 @@ describe('composer access controls', () => {
       return onSelect
     }
 
-    const items = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.quickforge-agent-access-item'))
+    const items = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('.quickforge-agent-access-item'))
 
-    it('lists both modes with the current one checked', () => {
+    it('lists both modes with the current one checked and portals into document.body', () => {
       renderMenu('full-access')
 
-      const menu = container.querySelector<HTMLElement>('.quickforge-agent-access-menu')!
+      const menu = document.body.querySelector<HTMLElement>('.quickforge-agent-access-menu')!
+      expect(menu.parentElement).toBe(document.body)
+      expect(container.contains(menu)).toBe(false)
       expect(menu.getAttribute('role')).toBe('menu')
       expect(menu.getAttribute('aria-label')).toBe('agentAccessMenuLabel')
 
@@ -157,16 +159,19 @@ describe('composer access controls', () => {
     it('renders off-screen until it can be measured', () => {
       renderMenu('default')
 
-      const menu = container.querySelector<HTMLElement>('.quickforge-agent-access-menu')!
+      const menu = document.body.querySelector<HTMLElement>('.quickforge-agent-access-menu')!
       expect(menu.style.left).toBe('-9999px')
       expect(menu.style.top).toBe('-9999px')
     })
 
-    it('positions above the trigger and clamps into the viewport', () => {
+    it('positions above the trigger, flips below when space above is tighter, and clamps into the viewport', () => {
       expect(positionAgentAccessMenu({ left: 300, top: 400, width: 120 }, 110, { width: 1280, height: 800 }))
-        .toEqual({ width: 196, left: 300, top: 282 })
+        .toEqual({ width: 196, left: 300, top: 282, placement: 'top' })
 
       expect(positionAgentAccessMenu({ left: 300, top: 400, width: 120 }, 500, { width: 1280, height: 800 }).top).toBe(12)
+
+      expect(positionAgentAccessMenu({ left: 300, top: 60, bottom: 92, width: 120 }, 110, { width: 1280, height: 800 }))
+        .toEqual({ width: 196, left: 300, top: 100, placement: 'bottom' })
 
       expect(positionAgentAccessMenu({ left: 1200, top: 400, width: 120 }, 110, { width: 1280, height: 800 }).left)
         .toBe(1280 - 196 - 12)

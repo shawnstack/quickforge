@@ -22,7 +22,10 @@ export function handleAskUserRequired(core: ServerAgentCore, event: Record<strin
   return true
 }
 
-export function handleAskUserAnswered(core: ServerAgentCore): boolean {
-  core.state.pendingAsk = null
+export function handleAskUserAnswered(core: ServerAgentCore, event?: Record<string, unknown>): boolean {
+  const askId = typeof event?.askId === 'string' ? event.askId : undefined
+  if (!askId || core.state.pendingAsk?.askId === askId) {
+    core.state.pendingAsk = null
+  }
   return true
 }

@@ -50,15 +50,20 @@ export function answerAsk(sessionId, askId, { answers, skipped = false, remark }
       errorCode: 'ASK_ALREADY_SETTLED',
     })
   }
-  const normalizedAnswers = (Array.isArray(answers) ? answers : []).slice(0, ask.questions.length).map((answer) => ({
-    choices: (Array.isArray(answer?.choices) ? answer.choices : [])
+  const normalizedAnswers = (Array.isArray(answers) ? answers : []).slice(0, ask.questions.length).map((answer, index) => {
+    const question = ask.questions[index]
+    const rawChoices = (Array.isArray(answer?.choices) ? answer.choices : [])
       .filter((choice) => typeof choice === 'string')
       .map((choice) => choice.slice(0, 500))
-      .slice(0, 8),
-    ...(typeof answer?.custom === 'string' && answer.custom.trim()
-      ? { custom: answer.custom.slice(0, 4000) }
-      : {}),
-  }))
+    const choices = question?.multiSelect === true ? rawChoices.slice(0, 8) : rawChoices.slice(0, 1)
+    const allowCustom = question?.allowCustom !== false
+    return {
+      choices,
+      ...(allowCustom && typeof answer?.custom === 'string' && answer.custom.trim()
+        ? { custom: answer.custom.slice(0, 4000) }
+        : {}),
+    }
+  })
   const normalizedRemark = typeof remark === 'string' && remark.trim() ? remark.trim().slice(0, 4000) : undefined
   if (skipped) ask.finish({ skipped: true })
   else ask.finish({ answers: normalizedAnswers, ...(normalizedRemark ? { remark: normalizedRemark } : {}) })

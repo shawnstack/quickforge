@@ -100,11 +100,26 @@ export function NewChatProjectPicker({
     const rect = trigger.getBoundingClientRect()
     const width = Math.min(350, window.innerWidth - 24)
     const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12)
+    const spaceBelow = window.innerHeight - rect.bottom - 18
+    const spaceAbove = rect.top - 18
+    if (spaceBelow >= 240 || spaceBelow >= spaceAbove) {
+      setPopoverStyle({
+        position: 'fixed',
+        left,
+        top: Math.max(12, rect.bottom + 8),
+        width,
+        maxHeight: Math.max(180, Math.floor(spaceBelow)),
+        transformOrigin: 'top left',
+      })
+      return
+    }
     setPopoverStyle({
       position: 'fixed',
       left,
       bottom: Math.max(12, window.innerHeight - rect.top + 10),
       width,
+      maxHeight: Math.max(180, Math.floor(spaceAbove)),
+      transformOrigin: 'bottom left',
     })
   }, [])
 
@@ -133,10 +148,10 @@ export function NewChatProjectPicker({
       if (event.key === 'Escape') setOpen(false)
     }
 
-    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('pointerdown', handlePointerDown, true)
     document.addEventListener('keydown', handleKeyDown)
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('pointerdown', handlePointerDown, true)
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [open])
@@ -261,7 +276,7 @@ export function NewChatProjectPicker({
   } as const
 
   const popover = open && popoverStyle ? (
-    <div ref={popoverRef} className="quickforge-project-picker-popover" style={popoverStyle} role="menu">
+    <div ref={popoverRef} className="quickforge-project-picker-popover quickforge-menu-in" style={popoverStyle} role="menu">
       {view === 'list' ? (
         <>
           <label className="quickforge-project-picker-search">

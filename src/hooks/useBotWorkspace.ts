@@ -4,10 +4,12 @@ import {
   deleteBot as deleteBotRequest,
   ensureBotSessionOpen,
   fetchBots,
+  formatBotIdleReason,
   reorderBots,
   wakeBot as wakeBotRequest,
   type BotMascot,
   type BotSummary,
+  type CreateBotOptions,
 } from '@/components/bots/bots-data'
 import { containsPraise, useMascotActions } from '@/components/bots/mascot/use-mascot-actions'
 import { useMascotStroll } from '@/components/bots/mascot/use-mascot-stroll'
@@ -120,11 +122,18 @@ export function useBotWorkspace(context: {
     setNewBotOpen(false)
   }, [])
 
-  const handleCreateBot = useCallback(async (name: string, mascot?: Partial<BotMascot>) => {
+  const handleCreateBot = useCallback(async (
+    name: string,
+    mascot?: Partial<BotMascot>,
+    extra?: Pick<CreateBotOptions, 'goal' | 'heartbeat'>,
+  ) => {
     setNewBotPending(true)
     setNewBotError(null)
     try {
-      const bot = await createBotRequest(name, mascot)
+      const bot = await createBotRequest(name, {
+        ...(mascot ? { mascot } : {}),
+        ...(extra ?? {}),
+      })
       setBots((previous) => [...previous, bot])
       setNewBotOpen(false)
       setBotMode(true)
@@ -145,19 +154,30 @@ export function useBotWorkspace(context: {
     try {
       await deleteBotRequest(botId)
       const deleted = bots.find((bot) => bot.id === botId)
-      setBots((previous) => previous.filter((bot) => bot.id !== botId))
+      const remaining = bots.filter((bot) => bot.id !== botId)
+      setBots(remaining)
       setBotSettings(null)
       if (deleted?.sessionId && deleted.sessionId === currentSessionId) {
-        startNewDefaultSession()
+        const nextBot = remaining.find((bot) => bot.sessionId) ?? remaining[0]
+        if (nextBot) {
+          void openBotSession(nextBot)
+        } else {
+          setBotMode(false)
+          startNewDefaultSession()
+        }
       }
     } catch (error) {
       setBotsError(error instanceof Error ? error.message : String(error))
     }
-  }, [bots, currentSessionId, startNewDefaultSession])
+  }, [bots, currentSessionId, openBotSession, setBotMode, startNewDefaultSession])
 
   const handleWakeBot = useCallback(async (bot: BotSummary) => {
+    setBotsError(null)
     try {
-      await wakeBotRequest(bot.id)
+      const result = await wakeBotRequest(bot.id)
+      if (result && result.woke === false) {
+        void showAlert(t('botWakeSkipped', { reason: formatBotIdleReason(result.reason) }))
+      }
       void refreshBots()
     } catch (error) {
       setBotsError(error instanceof Error ? error.message : String(error))

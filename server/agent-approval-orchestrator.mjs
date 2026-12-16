@@ -10,6 +10,7 @@ import {
   normalizeAskQuestions,
   formatAskResult,
   formatAskBusyResult,
+  formatAskNonInteractiveResult,
   enqueueAskForSession,
 } from './ask-store.mjs'
 import {
@@ -102,6 +103,33 @@ export function createApprovalPromise(session, toolCallId, toolName, args, sourc
   })
 }
 
+/** Collect unique valid AbortSignals from the session and optional caller scope. */
+function collectAbortSignals(session, extraSignal) {
+  return [...new Set([session?.agent?.signal, extraSignal].filter((signal) => signal && typeof signal.addEventListener === 'function'))]
+}
+
+/** Whether the session currently runs without an interactive ask-card UI. */
+function isNonInteractiveAskContext(session) {
+  if (!session) return false
+  if (session.interactiveAsk === false) return true
+  if (session.source === 'acp' || session.source === 'scheduled') return true
+  return Boolean(session.activeHeartbeat)
+}
+
+/** Build an immediate skipped ask result when an ask is aborted before activation. */
+function abortedAskResult(questions) {
+  return {
+    content: [{ type: 'text', text: formatAskResult(questions, null, true, 'aborted') }],
+    details: {
+      askId: null,
+      questions,
+      answers: null,
+      skipped: true,
+      skipReason: 'aborted',
+    },
+  }
+}
+
 /**
  * Create a Promise that resolves when the user answers (or skips) an ask_user
  * tool call. The tool's execute blocks on this promise, pausing the agent loop
@@ -112,16 +140,58 @@ export function createApprovalPromise(session, toolCallId, toolName, args, sourc
  * assistant message waits for the first to settle (and only then emits its own
  * `ask_user_required`) instead of overwriting it. See `enqueueAskForSession`.
  */
-export function createAskUserPromise(session, toolCallId, params) {
+export function createAskUserPromise(session, toolCallId, params, options = {}) {
   const questions = normalizeAskQuestions(params)
+  if (isNonInteractiveAskContext(session)) {
+    return Promise.resolve({
+      content: [{ type: 'text', text: formatAskNonInteractiveResult() }],
+      details: {
+        askId: null,
+        questions,
+        answers: null,
+        skipped: true,
+        skipReason: 'non-interactive',
+      },
+    })
+  }
   if (!questions.length) {
     return Promise.resolve({
       content: [{ type: 'text', text: formatAskResult(questions, null, true, 'no-questions') }],
-      details: { askId: null, skipped: true },
+      details: { askId: null, skipped: true, skipReason: 'no-questions' },
     })
   }
-  const queued = enqueueAskForSession(session.sessionId, () => activateAsk(session, toolCallId, questions))
+  const capturedSignals = collectAbortSignals(session, options.signal)
+  if (capturedSignals.some((signal) => signal.aborted)) {
+    return Promise.resolve(abortedAskResult(questions))
+  }
+  let queuedAborted = false
+  const onQueuedAbort = () => {
+    queuedAborted = true
+  }
+  for (const signal of capturedSignals) {
+    signal.addEventListener('abort', onQueuedAbort, { once: true })
+  }
+  const detachQueuedAbort = () => {
+    for (const signal of capturedSignals) {
+      signal.removeEventListener('abort', onQueuedAbort)
+    }
+  }
+  const queued = enqueueAskForSession(session.sessionId, () => {
+    detachQueuedAbort()
+    if (queuedAborted || capturedSignals.some((signal) => signal.aborted)) {
+      return Promise.resolve(abortedAskResult(questions))
+    }
+    if (
+      session.goalRun
+      && session.goal?.status === 'paused'
+      && (session.goal.blocker === 'ask_skipped' || session.goal.blocker === 'ask_timeout')
+    ) {
+      return Promise.resolve(abortedAskResult(questions))
+    }
+    return activateAsk(session, toolCallId, questions, capturedSignals)
+  })
   if (queued) return queued
+  detachQueuedAbort()
   return Promise.resolve({
     content: [{ type: 'text', text: formatAskBusyResult() }],
     details: { askId: null, skipped: true, skipReason: 'busy' },
@@ -129,12 +199,13 @@ export function createAskUserPromise(session, toolCallId, params) {
 }
 
 /** Register one ask, emit it to the client and wait for the answer. */
-function activateAsk(session, toolCallId, questions) {
+function activateAsk(session, toolCallId, questions, capturedSignals = []) {
   const askId = randomUUID()
   return new Promise((resolve) => {
     let settled = false
     const requestedAt = Date.now()
     const expiresAt = requestedAt + ASK_TIMEOUT_MS
+    const abortSignals = []
 
     const timeout = setTimeout(() => {
       if (settled) return
@@ -147,7 +218,11 @@ function activateAsk(session, toolCallId, questions) {
       if (settled) return
       settled = true
       clearTimeout(timeout)
-      if (onAbort && session.agent.signal) session.agent.signal.removeEventListener('abort', onAbort)
+      if (onAbort) {
+        for (const signal of abortSignals) signal.removeEventListener('abort', onAbort)
+        abortSignals.length = 0
+        onAbort = null
+      }
       pendingAsks.delete(askId)
       const answers = payload.skipped ? null : payload.answers
       const remark = payload.skipped ? undefined : payload.remark
@@ -173,14 +248,17 @@ function activateAsk(session, toolCallId, questions) {
       })
     }
 
-    const signal = session.agent.signal
-    if (signal) {
-      if (signal.aborted) {
-        finish({ skipped: true, reason: 'aborted' })
-        return
-      }
+    const signals = [...new Set([...capturedSignals, session.agent?.signal].filter((signal) => signal && typeof signal.addEventListener === 'function'))]
+    if (signals.length > 0) {
       onAbort = () => finish({ skipped: true, reason: 'aborted' })
-      signal.addEventListener('abort', onAbort, { once: true })
+      for (const signal of signals) {
+        if (signal.aborted) {
+          finish({ skipped: true, reason: 'aborted' })
+          return
+        }
+        signal.addEventListener('abort', onAbort, { once: true })
+        abortSignals.push(signal)
+      }
     }
 
     pendingAsks.set(askId, {
@@ -198,6 +276,8 @@ function activateAsk(session, toolCallId, questions) {
       askId,
       toolCallId,
       questions,
+      requestedAt,
+      expiresAt,
     })
     void notifyGoalAskRequested(session)
   })

@@ -1,5 +1,6 @@
 import type { Element, ElementContent, Parent, Root, RootContent, Text } from 'hast'
 import { splitLocalFilePaths } from '../panel-decoration/local-file-path-links'
+import { resolveMarkdownLocalFileHref } from './markdown-links'
 
 const SKIP_TAGS = new Set(['code', 'pre', 'a', 'button', 'textarea', 'input', 'select'])
 
@@ -25,6 +26,20 @@ function splitTextNode(node: Text): RootContent[] | null {
   ))
 }
 
+function convertLocalFileAnchor(node: Element): Element | null {
+  if (node.tagName !== 'a') return null
+  const href = node.properties?.href
+  if (typeof href !== 'string') return null
+  const localPath = resolveMarkdownLocalFileHref(href)
+  if (!localPath) return null
+  return {
+    type: 'element',
+    tagName: FILE_PATH_TAG,
+    properties: { 'data-path': localPath, 'data-link': 'true' },
+    children: node.children,
+  }
+}
+
 /**
  * Walk the tree once, depth-first. Children produced by this pass are never
  * revisited (the loop below recurses into the *original* children only), so the
@@ -43,6 +58,14 @@ function transformChildren(parent: Parent): void {
         if (!next) next = original.slice(0, index)
         next.push(...replaced)
         for (const node of replaced) produced.add(node)
+        continue
+      }
+    } else if (child.type === 'element' && child.tagName === 'a') {
+      const converted = convertLocalFileAnchor(child)
+      if (converted) {
+        if (!next) next = original.slice(0, index)
+        next.push(converted)
+        produced.add(converted)
         continue
       }
     }

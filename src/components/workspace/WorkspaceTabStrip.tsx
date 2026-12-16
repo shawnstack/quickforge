@@ -198,11 +198,11 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                   {({ listeners, attributes, isDragging }) => (
                     <div
                       className={cn(
-                        'group relative flex h-8 items-center gap-1.5 rounded-xl text-[13px] font-medium transition-[background-color,color,box-shadow]',
+                        'group relative flex h-8 items-center gap-1.5 rounded-lg border text-[13px] font-medium transition-[background-color,color,border-color,box-shadow]',
                         compactTabs ? 'w-full min-w-0' : 'max-w-40',
                         active
-                          ? 'bg-[color-mix(in_oklab,var(--muted)_86%,transparent)] hover:bg-[color-mix(in_oklab,var(--muted)_86%,transparent)]'
-                          : 'hover:bg-[color-mix(in_oklab,var(--muted)_72%,transparent)]',
+                          ? 'border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-[color-mix(in_oklab,var(--muted)_86%,transparent)] text-foreground'
+                          : 'border-transparent text-muted-foreground hover:bg-[color-mix(in_oklab,var(--muted)_65%,transparent)] hover:text-foreground',
                         draggingPanelTabId ? 'cursor-grabbing' : 'cursor-grab',
                         isDragging && 'shadow-quickforge',
                       )}
@@ -214,7 +214,7 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                         role="tab"
                         aria-selected={active}
                         className={cn(
-                          'flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-xl text-left',
+                          'flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-lg text-left',
                           compactTabs ? 'w-full min-w-0 px-2' : 'max-w-40 px-3',
                         )}
                         onClick={() => {
@@ -225,20 +225,20 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                         {filePath ? (
                           <FileIcon path={filePath} className={cn('size-4 shrink-0 transition-opacity', active ? 'opacity-100' : 'opacity-55 group-hover:opacity-85')} />
                         ) : tab.kind === 'subagent' ? (
-                          <Bot className={cn('size-4 shrink-0', active ? '' : '')} />
+                          <Bot className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         ) : tab.kind === 'workflow' ? (
-                          <Workflow className={cn('size-4 shrink-0', active ? '' : '')} />
+                          <Workflow className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         ) : Icon ? (
-                          <Icon className={cn('size-4 shrink-0', active ? '' : '')} />
+                          <Icon className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         ) : (
-                          <Code2 className={cn('size-4 shrink-0', active ? '' : '')} />
+                          <Code2 className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         )}
                         <span className={cn('quickforge-inspector-tab-label flex-1', compactTabs && 'is-faded')}>{label}</span>
                       </button>
                       <button
                         type="button"
                         className={cn(
-                          'mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full opacity-0 transition-[opacity,background-color,color] hover:bg-black hover:text-white focus-visible:opacity-100 group-hover:opacity-100',
+                          'mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] hover:bg-foreground/12 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100',
                           active && 'opacity-100',
                         )}
                         onPointerDown={(event) => event.stopPropagation()}

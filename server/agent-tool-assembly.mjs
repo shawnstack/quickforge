@@ -6,7 +6,7 @@ import { runSubagent } from './agent-subagent-runner.mjs'
 import { runWorkflow } from './agent-workflow-runner.mjs'
 import { createAskUserPromise } from './agent-approval-orchestrator.mjs'
 import { loadSkillToolContext } from './tools/index.mjs'
-import { createSkillTools, globalMemoryTool, memoryNoteTools, workspaceTools } from './tools/definitions.mjs'
+import { askUserTool, createSkillTools, globalMemoryTool, memoryNoteTools, workspaceTools } from './tools/definitions.mjs'
 import { createMcpToolDefinitions } from './mcp/registry.mjs'
 import { createPluginToolDefinitions } from './plugins/registry.mjs'
 import { mergeSkills } from './skills.mjs'
@@ -78,10 +78,15 @@ function wrapWorkflowToolDefinition(definition, parentSessionId) {
   }
 }
 
+/** Whether a session source has an interactive UI able to render and answer ask_user cards. */
+export function supportsInteractiveAsk(source) {
+  return source !== 'acp' && source !== 'scheduled'
+}
+
 function wrapAskUserToolDefinition(definition, parentSessionId) {
   return {
     ...definition,
-    execute: async (toolCallId, params) => {
+    execute: async (toolCallId, params, signal) => {
       const session = agentSessions.get(parentSessionId)
       if (!session) {
         return {
@@ -89,7 +94,7 @@ function wrapAskUserToolDefinition(definition, parentSessionId) {
           details: { askId: null, skipped: true },
         }
       }
-      return createAskUserPromise(session, toolCallId, params || {})
+      return createAskUserPromise(session, toolCallId, params || {}, { signal })
     },
   }
 }
@@ -121,6 +126,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
     allowedToolNames = null,
     includeSubagentTool = true,
     includeWorkflowTool = true,
+    includeAskUserTool = true,
     includeMcpTools = true,
     includePluginTools = true,
     includeSkillTools = true,
@@ -165,7 +171,8 @@ export async function createServerTools(projectId, projectContext, skillsContext
     .filter(isAllowed)
     .map((definition) => wrapToolDefinition(definition, toolContext, toolPermissions))
 
-  if (!allowedTools && await isGlobalMemoryEnabled()) {
+  const isBotProject = projectContext?.project?.kind === 'bot'
+  if (!allowedTools && (isBotProject || await isGlobalMemoryEnabled())) {
     tools.push(wrapToolDefinition(globalMemoryTool, toolContext, toolPermissions))
   }
 
@@ -181,9 +188,17 @@ export async function createServerTools(projectId, projectContext, skillsContext
     }
   }
 
+  if (includeAskUserTool && parentSessionId) {
+    const askDefinition = askUserTool || workspaceTools.find((definition) => definition.name === 'ask_user')
+    if (askDefinition && isAllowed(askDefinition)) {
+      tools.push(wrapAskUserToolDefinition(askDefinition, parentSessionId))
+    }
+  }
+
   if (includeWorkspaceTools && projectContext) {
     const definitions = workspaceTools.filter((definition) => (
-      (includeSubagentTool || definition.name !== 'run_subagent')
+      definition.name !== 'ask_user'
+      && (includeSubagentTool || definition.name !== 'run_subagent')
       && (includeWorkflowTool || definition.name !== 'run_workflow')
     ))
     tools.push(...definitions
@@ -245,6 +260,7 @@ export async function rebuildSessionTools(session) {
           allowedToolNames: profileToolNames,
           includeSubagentTool: false,
           includeWorkflowTool: false,
+          includeAskUserTool: false,
           includeMcpTools: false,
           parentSessionId: session.sessionId,
           sessionId: session.sessionId,
@@ -252,6 +268,7 @@ export async function rebuildSessionTools(session) {
           getTurnId: () => currentSessionTurnId(session.sessionId),
         }
       : {
+          includeAskUserTool: supportsInteractiveAsk(session.source),
           parentSessionId: session.sessionId,
           sessionId: session.sessionId,
           scope: session.scope,

@@ -1,6 +1,14 @@
 import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { logger } from '../utils/logger.mjs'
-import { destroyAgent, getSessionStatus, isSessionFileRollbackBusy, updateSessionTitle } from '../agent-manager.mjs'
+import {
+  destroyAgent,
+  getSessionStatus,
+  isSessionFileRollbackBusy,
+  updateSessionAccessMode,
+  updateSessionModel,
+  updateSessionThinkingLevel,
+  updateSessionTitle,
+} from '../agent-manager.mjs'
 import { ensureBotSession } from '../bot-session.mjs'
 import {
   BOT_STORE,
@@ -14,11 +22,14 @@ import {
   normalizeBotRecord,
   normalizeMascot,
   patchBotRecord,
+  readBotHeartbeatTemplate,
   readBotMemory,
   removeBotRecord,
   reorderBotRecords,
   requireBotRecord,
+  resetBotHeartbeatTemplate,
   saveBotRecord,
+  writeBotHeartbeatTemplate,
   writeBotMemory,
 } from '../bots.mjs'
 import { atomicProjectConfigUpdate } from '../storage.mjs'
@@ -41,6 +52,8 @@ function publicBot(bot) {
     memoryFile: bot.memoryFile,
     projectId: bot.projectId,
     sessionId: bot.sessionId,
+    model: bot.model ?? null,
+    modelRef: bot.modelRef ?? null,
     thinkingLevel: bot.thinkingLevel,
     accessMode: bot.accessMode,
     sortOrder: bot.sortOrder ?? null,
@@ -95,16 +108,33 @@ async function createBot(body) {
     throw requestError('A bot with this name already exists', 409, 'BOT_NAME_TAKEN')
   }
 
+  const requestedHeartbeat = body?.heartbeat && typeof body.heartbeat === 'object' ? body.heartbeat : {}
+  const heartbeatEnabled = requestedHeartbeat.enabled === undefined ? true : requestedHeartbeat.enabled === true
   let bot = normalizeBotRecord({
     name,
     thinkingLevel: body?.thinkingLevel ?? 'xhigh',
+    accessMode: body?.accessMode ?? 'full-access',
     modelRef: body?.modelRef ?? null,
     model: body?.model ?? null,
     mascot: body?.mascot,
     sortOrder: existing.length,
+    heartbeat: {
+      enabled: heartbeatEnabled,
+      alwaysWake: requestedHeartbeat.alwaysWake === true,
+      ...(requestedHeartbeat.intervalMinutes !== undefined
+        ? { intervalMinutes: requestedHeartbeat.intervalMinutes }
+        : {}),
+    },
   })
+  bot = normalizeBotRecord({
+    ...bot,
+    heartbeat: {
+      ...bot.heartbeat,
+      nextRunAt: bot.heartbeat.enabled ? nextHeartbeatAt(bot) : null,
+    },
+  }, bot)
 
-  await ensureBotWorkspace(bot)
+  await ensureBotWorkspace(bot, { goal: typeof body?.goal === 'string' ? body.goal : '' })
   const { project } = await ensureBotProject({ name, workspacePath: bot.workspacePath })
   bot = { ...bot, projectId: project.id }
   bot = await saveBotRecord(bot)
@@ -114,15 +144,6 @@ async function createBot(body) {
   } catch (error) {
     logger.warn(`Bot ${bot.name} created without a session yet:`, error)
   }
-
-  bot = await patchBotRecord(bot.id, {
-    heartbeat: {
-      ...bot.heartbeat,
-      enabled: body?.heartbeat?.enabled ?? true,
-      intervalMinutes: body?.heartbeat?.intervalMinutes ?? bot.heartbeat.intervalMinutes,
-      nextRunAt: nextHeartbeatAt(bot),
-    },
-  })
 
   return bot
 }
@@ -193,42 +214,46 @@ export async function handleBotsApi(req, res, url, context = {}) {
     if (req.method === 'PATCH' || req.method === 'PUT') {
       const existing = await requireBotRecord(botId)
       const body = await readJsonBody(req)
-      const patch = {}
+      const basePatch = {}
       if (body?.name !== undefined && body.name !== existing.name) {
         const name = normalizeBotName(body.name)
         const others = await listBotRecords()
         if (others.some((bot) => bot.id !== botId && bot.name === name)) {
           throw requestError('A bot with this name already exists', 409, 'BOT_NAME_TAKEN')
         }
-        patch.name = name
+        basePatch.name = name
       }
-      if (body?.thinkingLevel !== undefined) patch.thinkingLevel = body.thinkingLevel
-      if (body?.modelRef !== undefined) patch.modelRef = body.modelRef
-      if (body?.model !== undefined) patch.model = body.model
-      if (body?.accessMode !== undefined) patch.accessMode = body.accessMode
-      if (body?.mascot !== undefined) patch.mascot = body.mascot
+      if (body?.thinkingLevel !== undefined) basePatch.thinkingLevel = body.thinkingLevel
+      if (body?.modelRef !== undefined) basePatch.modelRef = body.modelRef
+      if (body?.model !== undefined) basePatch.model = body.model
+      if (body?.accessMode !== undefined) basePatch.accessMode = body.accessMode
+      if (body?.mascot !== undefined) basePatch.mascot = body.mascot
 
-      if (body?.heartbeat !== undefined) {
-        const nextHeartbeat = { ...existing.heartbeat, ...(body.heartbeat || {}) }
-        if (nextHeartbeat.intervalMinutes !== existing.heartbeat.intervalMinutes
-          || (nextHeartbeat.enabled && !existing.heartbeat.enabled)) {
-          nextHeartbeat.nextRunAt = nextHeartbeatAt(
-            { heartbeat: { ...existing.heartbeat, intervalMinutes: nextHeartbeat.intervalMinutes } },
-          )
+      const bot = await patchBotRecord(botId, (current) => {
+        const nextPatch = { ...basePatch }
+        if (body?.heartbeat !== undefined) {
+          const nextHeartbeat = { ...current.heartbeat, ...(body.heartbeat || {}) }
+          if (nextHeartbeat.intervalMinutes !== current.heartbeat.intervalMinutes
+            || (nextHeartbeat.enabled && !current.heartbeat.enabled)) {
+            nextHeartbeat.nextRunAt = nextHeartbeatAt(
+              { heartbeat: { ...current.heartbeat, intervalMinutes: nextHeartbeat.intervalMinutes } },
+            )
+          }
+          if (!nextHeartbeat.enabled) nextHeartbeat.nextRunAt = null
+          if (nextHeartbeat.enabled && !nextHeartbeat.nextRunAt) {
+            nextHeartbeat.nextRunAt = nextHeartbeatAt({ heartbeat: nextHeartbeat })
+          }
+          if (nextHeartbeat.enabled !== current.heartbeat.enabled) {
+            nextHeartbeat.lastError = null
+            nextHeartbeat.lastIdleReason = null
+            nextHeartbeat.consecutiveFailures = 0
+          }
+          nextPatch.heartbeat = nextHeartbeat
         }
-        if (!nextHeartbeat.enabled) nextHeartbeat.nextRunAt = null
-        if (nextHeartbeat.enabled && !nextHeartbeat.nextRunAt) {
-          nextHeartbeat.nextRunAt = nextHeartbeatAt({ heartbeat: nextHeartbeat })
-        }
-        if (nextHeartbeat.enabled !== existing.heartbeat.enabled) {
-          nextHeartbeat.lastError = null
-          nextHeartbeat.lastIdleReason = null
-        }
-        patch.heartbeat = nextHeartbeat
-      }
+        return nextPatch
+      })
 
-      const bot = await patchBotRecord(botId, patch)
-      if (patch.name !== undefined && patch.name !== existing.name) {
+      if (basePatch.name !== undefined && basePatch.name !== existing.name) {
         try {
           await ensureBotProject({ name: bot.name, workspacePath: bot.workspacePath })
         } catch (error) {
@@ -242,6 +267,31 @@ export async function handleBotsApi(req, res, url, context = {}) {
           }
         }
       }
+
+      if (bot.sessionId) {
+        if (basePatch.thinkingLevel !== undefined && basePatch.thinkingLevel !== existing.thinkingLevel) {
+          try {
+            await updateSessionThinkingLevel(bot.sessionId, bot.thinkingLevel)
+          } catch (error) {
+            logger.warn(`Failed to sync thinkingLevel for bot ${bot.id}:`, error)
+          }
+        }
+        if (basePatch.accessMode !== undefined && basePatch.accessMode !== existing.accessMode) {
+          try {
+            await updateSessionAccessMode(bot.sessionId, bot.accessMode)
+          } catch (error) {
+            logger.warn(`Failed to sync accessMode for bot ${bot.id}:`, error)
+          }
+        }
+        if ((basePatch.model !== undefined || basePatch.modelRef !== undefined) && bot.model) {
+          try {
+            await updateSessionModel(bot.sessionId, bot.model, bot.modelRef ?? null)
+          } catch (error) {
+            logger.warn(`Failed to sync model for bot ${bot.id}:`, error)
+          }
+        }
+      }
+
       sendJson(res, 200, { bot: publicBot(bot) })
       return
     }
@@ -302,6 +352,27 @@ export async function handleBotsApi(req, res, url, context = {}) {
     throw requestError('Method not allowed', 405)
   }
 
+  if (sub === 'heartbeat-template') {
+    const bot = await requireBotRecord(botId)
+    if (req.method === 'GET') {
+      sendJson(res, 200, await readBotHeartbeatTemplate(bot))
+      return
+    }
+    if (req.method === 'PUT' || req.method === 'PATCH') {
+      const body = await readJsonBody(req)
+      if (typeof body?.content !== 'string') throw requestError('content is required')
+      const saved = await writeBotHeartbeatTemplate(bot, body.content)
+      sendJson(res, 200, { ok: true, ...saved })
+      return
+    }
+    if (req.method === 'DELETE') {
+      const reset = await resetBotHeartbeatTemplate(bot)
+      sendJson(res, 200, { ok: true, ...reset })
+      return
+    }
+    throw requestError('Method not allowed', 405)
+  }
+
   if (sub === 'wake') {
     if (req.method !== 'POST') throw requestError('Method not allowed', 405)
     const bot = await requireBotRecord(botId)
@@ -318,13 +389,21 @@ export async function handleBotsApi(req, res, url, context = {}) {
     if (!text) throw requestError('text is required')
     if (text.length > 20000) throw requestError('text is too long')
     const file = await appendBotInbox(bot, text)
-    if (bot.heartbeat?.enabled) {
-      await patchBotRecord(bot.id, {
-        heartbeat: { ...bot.heartbeat, nextRunAt: new Date().toISOString() },
-      })
+    const willWakeSoon = Boolean(bot.heartbeat?.enabled)
+    let latest = bot
+    if (willWakeSoon) {
+      latest = await patchBotRecord(bot.id, (current) => (
+        current.heartbeat?.enabled
+          ? { heartbeat: { nextRunAt: new Date().toISOString() } }
+          : {}
+      ))
     }
-    logger.info(`Fed bot ${bot.name} (${bot.id})`, { chars: text.length })
-    sendJson(res, 200, { ok: true, file })
+    let wakeResult = null
+    if (body?.wakeNow === true) {
+      wakeResult = await runBotHeartbeat(latest, { manual: true })
+    }
+    logger.info(`Fed bot ${bot.name} (${bot.id})`, { chars: text.length, wakeNow: body?.wakeNow === true })
+    sendJson(res, 200, { ok: true, file, willWakeSoon, ...(wakeResult ? { wakeResult } : {}) })
     return
   }
 

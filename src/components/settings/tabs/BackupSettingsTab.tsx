@@ -7,7 +7,7 @@ import { SettingsSwitch } from './shared'
 
 const BACKUP_FILE_PREFIX = 'quickforge-backup'
 
-type BackupExportSection = 'settings' | 'mcp' | 'providerKeys' | 'customProviders' | 'scheduledTasks'
+type BackupExportSection = 'settings' | 'mcp' | 'providerKeys' | 'customProviders' | 'scheduledTasks' | 'bots'
 type BackupRestoreSection = BackupExportSection
 type BackupRestoreMode = 'replace' | 'merge'
 type BackupImportSummary = Record<string, number>
@@ -47,6 +47,7 @@ const dataSections: Array<{ id: BackupExportSection; countKey: keyof BackupImpor
   { id: 'providerKeys', countKey: 'providerKeys', label: () => t('restoreProviderKeys'), description: () => t('restoreProviderKeysDescription') },
   { id: 'customProviders', countKey: 'customProviders', label: () => t('restoreCustomProviders'), description: () => t('restoreCustomProvidersDescription') },
   { id: 'scheduledTasks', countKey: 'scheduledTasks', label: () => t('restoreScheduledTasks'), description: () => t('restoreScheduledTasksDescription') },
+  { id: 'bots', countKey: 'bots', label: () => t('restoreBots'), description: () => t('restoreBotsDescription') },
 ]
 
 const restoreSections = dataSections

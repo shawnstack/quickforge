@@ -6,7 +6,7 @@ import { existsSync, promises as fs } from 'node:fs'
 import { ensureProjectCache, readProjectConfigData, atomicProjectConfigUpdate, dataDir, readStore, atomicUpdate } from './storage.mjs'
 import { setWorkspaceRoot, assertDirectory } from './utils/workspace.mjs'
 import { loadSelectedGlobalSkills, loadSelectedProjectSkills, mergeSkills } from './skills.mjs'
-import { isGlobalMemoryEnabled, readGlobalMemoryPrompt } from './global-memory.mjs'
+import { readGlobalMemoryPrompt } from './global-memory.mjs'
 import { readWorkingMemoryPrompt } from './working-memory.mjs'
 import { readExperiencesPrompt } from './experiences.mjs'
 import * as pluginRegistry from './plugins/registry.mjs'
@@ -427,17 +427,12 @@ const WORKSPACE_MEMORY_SOURCE = 'bot workspace MEMORY.md'
  */
 async function readWorkspaceMemoryPrompt(workspaceRoot) {
   if (!workspaceRoot) return null
-  if (!(await isGlobalMemoryEnabled())) return null
-
-  let content = null
   try {
-    content = (await fs.readFile(path.join(workspaceRoot, 'MEMORY.md'), 'utf8')).trim() || null
+    const content = (await fs.readFile(path.join(workspaceRoot, 'MEMORY.md'), 'utf8')).trim() || null
+    return { source: WORKSPACE_MEMORY_SOURCE, content, enabled: true }
   } catch {
-    // 还没有自己的记忆：给一份空文档。**绝不退回用户的全局记忆**——bot 在提示词里
-    // 看到别人的记忆，就是这个 bug 的读侧（2026-11-16 实测：新建 bot 的
-    // <global_user_memory> 里装的正是用户的偏好）。
+    return { source: WORKSPACE_MEMORY_SOURCE, content: null, enabled: true }
   }
-  return { source: WORKSPACE_MEMORY_SOURCE, content, enabled: true }
 }
 
 /**

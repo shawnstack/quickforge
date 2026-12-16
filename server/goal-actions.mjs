@@ -288,12 +288,14 @@ export async function notifyGoalAskRequested(session) {
   await commitGoal(session, goalState.setGoalStatus(goal, 'awaiting_input'))
 }
 
-export async function notifyGoalAskOutcome(session, { skipped = false } = {}) {
+export async function notifyGoalAskOutcome(session, { skipped = false, reason } = {}) {
   const goal = session?.goal
   if (!goal || !session.goalRun) return
+  if (reason === 'aborted') return
   if (skipped) {
     goalStats(session).pauseRequested = true
-    await commitGoal(session, goalState.setGoalStatus(goal, 'paused', { blocker: 'ask_skipped' }))
+    const blocker = reason === 'timeout' ? 'ask_timeout' : 'ask_skipped'
+    await commitGoal(session, goalState.setGoalStatus(goal, 'paused', { blocker }))
     return
   }
   if (goal.status === 'awaiting_input') await commitGoal(session, goalState.setGoalStatus(goal, 'running'))

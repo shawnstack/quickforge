@@ -14,7 +14,7 @@ export function WorkspacePanelLanding({ items, onOpenPanelTab }: WorkspacePanelL
       <div className="w-full max-w-[26rem] space-y-4">
         <div className="text-center font-sans">
           <div className="text-lg font-semibold leading-tight tracking-[-0.01em]">{t('rightPanelOpenTabsTitle')}</div>
-          <div className="mt-2 text-sm leading-5">{t('rightPanelOpenTabsDescription')}</div>
+          <div className="mt-2 text-sm leading-5 text-muted-foreground">{t('rightPanelOpenTabsDescription')}</div>
         </div>
         <div className="space-y-2">
           {items.map((item) => {
@@ -23,13 +23,13 @@ export function WorkspacePanelLanding({ items, onOpenPanelTab }: WorkspacePanelL
               <button
                 key={item.kind}
                 type="button"
-                className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-muted/60 px-4 py-3 text-left transition-colors"
+                className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/55 px-4 py-3 text-left transition-[background-color,border-color] duration-(--quickforge-dur-fast) hover:border-border hover:bg-muted"
                 onClick={() => onOpenPanelTab(item.kind)}
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">{item.label}</div>
-                  <div className="mt-0.5 text-xs leading-4">{item.description}</div>
+                  <div className="mt-0.5 text-xs leading-4 text-muted-foreground">{item.description}</div>
                 </div>
               </button>
             )

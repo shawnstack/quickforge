@@ -51,6 +51,15 @@ export function clearAskQueues() {
   askQueueDepth.clear()
 }
 
+/** Settle and remove every active pending ask belonging to a session (used on destroy). */
+export function cancelPendingAsksForSession(sessionId, reason = 'aborted') {
+  for (const [, ask] of [...pendingAsks.entries()]) {
+    if (ask.sessionId === sessionId) {
+      ask.finish({ skipped: true, reason })
+    }
+  }
+}
+
 export function getPendingAskForSession(sessionId) {
   for (const [askId, ask] of pendingAsks) {
     if (ask.sessionId === sessionId) {
@@ -78,18 +87,21 @@ export function normalizeAskQuestions(params) {
   return rawQuestions
     .filter((q) => q && typeof q.question === 'string' && q.question.trim())
     .slice(0, 4)
-    .map((q) => ({
-      question: String(q.question),
-      multiSelect: q.multiSelect === true,
-      allowCustom: q.allowCustom === false ? false : true,
-      options: (Array.isArray(q.options) ? q.options : [])
+    .map((q) => {
+      const options = (Array.isArray(q.options) ? q.options : [])
         .filter((option) => option && typeof option.label === 'string' && option.label.trim())
         .slice(0, 4)
         .map((option) => ({
           label: String(option.label),
           ...(typeof option.description === 'string' && option.description ? { description: option.description } : {}),
-        })),
-    }))
+        }))
+      return {
+        question: String(q.question),
+        multiSelect: q.multiSelect === true,
+        allowCustom: options.length === 0 ? true : (q.allowCustom === false ? false : true),
+        options,
+      }
+    })
 }
 
 /** Render the tool-result text returned to the model. */
@@ -125,4 +137,13 @@ export function formatAskResult(questions, answers, skipped, reason, remark) {
  */
 export function formatAskBusyResult() {
   return '这个问题没有显示给用户：已经有问题在等待用户回答。请等用户回答当前问题后再继续，不要重复追问同一个问题。'
+}
+
+/**
+ * Render the tool-result text for an ask invoked inside a non-interactive or
+ * unattended run (ACP, scheduled task, bot heartbeat) so the agent continues
+ * immediately instead of blocking for 30 minutes.
+ */
+export function formatAskNonInteractiveResult() {
+  return '当前运行环境不支持向用户弹窗提问（非交互或无人值守任务）。请按你的默认方案直接继续，不要再调用 ask_user。'
 }

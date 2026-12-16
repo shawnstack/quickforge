@@ -16,8 +16,8 @@ function ruleFor(selector: string) {
 }
 
 describe('composer control hover feedback', () => {
-  it('keeps the global composer hover rule while overriding only the target neutral controls', () => {
-    expect(ruleFor('.quickforge-composer button:hover:not(:disabled)').body).toMatch(/transform:\s*translateY\(-1px\)/)
+  it('keeps composer buttons stationary on hover while applying neutral hover feedback to toolbar controls', () => {
+    expect(ruleFor('.quickforge-composer button:hover:not(:disabled)').body).toMatch(/transform:\s*none/)
 
     const neutralHover = ruleFor('.quickforge-composer .quickforge-plus-inline:hover:not(:disabled)')
     expect(neutralHover.selectors).toEqual([

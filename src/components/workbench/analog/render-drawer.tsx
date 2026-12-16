@@ -2,7 +2,12 @@ import type { RefObject } from 'react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { formatTokenCount } from '@/lib/workbench-today-stats'
-import type { BotHeartbeat, BotSummary } from '@/components/bots/bots-data'
+import {
+  DEFAULT_HEARTBEAT_MINUTES,
+  formatBotIdleReason,
+  type BotHeartbeat,
+  type BotSummary,
+} from '@/components/bots/bots-data'
 import type { ScheduledTask } from '@/components/scheduled-tasks/scheduled-tasks-types'
 import type { WorkbenchProject, WorkbenchSession } from '../workbench-analog-data'
 import { fmtHm } from '../workbench-format'
@@ -71,7 +76,7 @@ export function renderWorkbenchDrawer(params: {
             <h3>{drawerBot?.name ?? drawerTask?.title ?? drawerSession?.title ?? '—'}</h3>
             <p>
               {drawerBot
-                ? `${t('wbKindHeartbeat')} · ${intervalText(drawerBot.heartbeat?.intervalMinutes ?? 60)}`
+                ? `${t('wbKindHeartbeat')} · ${intervalText(drawerBot.heartbeat?.intervalMinutes ?? DEFAULT_HEARTBEAT_MINUTES)}`
                 : drawerTask
                   ? `${t('wbKindTask')} · ${scheduleTypeText(drawerTask.scheduleType)}`
                   : drawerSession
@@ -88,8 +93,8 @@ export function renderWorkbenchDrawer(params: {
                 <dt>{t('wbColStatus')}</dt><dd>{botChip(drawerBot).text}</dd>
                 <dt>{t('wbNextWake')}</dt><dd className="qf-wb9__mono">{drawerBot.heartbeat?.nextRunAt ? `${dayLabel(Date.parse(drawerBot.heartbeat.nextRunAt), now)} ${fmtHm(Date.parse(drawerBot.heartbeat.nextRunAt))}` : '—'}</dd>
                 <dt>{t('wbLastWake')}</dt><dd className="qf-wb9__mono">{drawerBot.heartbeat?.lastWakeAt ? `${dayLabel(Date.parse(drawerBot.heartbeat.lastWakeAt), now)} ${fmtHm(Date.parse(drawerBot.heartbeat.lastWakeAt))}` : '—'}</dd>
-                <dt>{t('wbInterval')}</dt><dd>{intervalText(drawerBot.heartbeat?.intervalMinutes ?? 60)}</dd>
-                <dt>{t('wbLastIdle')}</dt><dd>{drawerBot.heartbeat?.lastIdleReason || '—'}</dd>
+                <dt>{t('wbInterval')}</dt><dd>{intervalText(drawerBot.heartbeat?.intervalMinutes ?? DEFAULT_HEARTBEAT_MINUTES)}</dd>
+                <dt>{t('wbLastIdle')}</dt><dd>{formatBotIdleReason(drawerBot.heartbeat?.lastIdleReason)}</dd>
                 <dt>{t('wbLastError')}</dt><dd className={drawerBot.heartbeat?.lastError ? 'qf-wb9__dl__err' : undefined}>{drawerBot.heartbeat?.lastError || '—'}</dd>
               </dl>
               <div className="qf-wb9__sect">
@@ -100,7 +105,7 @@ export function renderWorkbenchDrawer(params: {
                 </div>
                 <div className="qf-wb9__ctl">
                   <span>{t('wbIntervalLabel')}</span>
-                  <select value={drawerBot.heartbeat?.intervalMinutes ?? 60} disabled={actionBusy} aria-label={t('wbIntervalLabel')} onChange={(e) => onPatchBot(drawerBot, { intervalMinutes: Number(e.target.value) })}>
+                  <select value={drawerBot.heartbeat?.intervalMinutes ?? DEFAULT_HEARTBEAT_MINUTES} disabled={actionBusy} aria-label={t('wbIntervalLabel')} onChange={(e) => onPatchBot(drawerBot, { intervalMinutes: Number(e.target.value) })}>
                     {intervalOptions.map((m) => <option key={m} value={m}>{intervalText(m)}</option>)}
                   </select>
                 </div>

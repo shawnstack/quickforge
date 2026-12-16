@@ -135,4 +135,43 @@ describe('backup import — file inspect', () => {
       expect(json.warnings.some((warning) => warning.includes('local machine data'))).toBe(true)
     })
   })
+
+  it('exports and restores bots with MEMORY.md, heartbeat template, and project registration', async () => {
+    await withTempBackup(async (backup, storage) => {
+      const { readFile } = await import('node:fs/promises')
+      const path = await import('node:path')
+      const botsMod = await import('../../server/bots.mjs')
+      const created = botsMod.normalizeBotRecord({ id: 'bot-backup-1', name: '备份助手' })
+      await botsMod.ensureBotWorkspace(created, { goal: '守护发布流水线' })
+      await botsMod.writeBotHeartbeatTemplate(created, '# 自定义备份模板\n保持巡检。')
+      await botsMod.saveBotRecord(created)
+
+      const { res: exportRes, json: exported } = await callExport(
+        backup,
+        'http://localhost/api/backup/export?sections=bots',
+      )
+      expect(exportRes._status).toBe(200)
+      expect(exported.data.bots['bot-backup-1'].backupFiles.memory).toContain('守护发布流水线')
+      expect(exported.data.bots['bot-backup-1'].backupFiles.heartbeatTemplate).toContain('自定义备份模板')
+
+      await storage.writeStore('bots', {})
+      const crossMachine = structuredClone(exported)
+      crossMachine.data.bots['bot-backup-1'].workspacePath = '/foreign-machine/bots/bot-backup-1'
+
+      const { res: importRes } = await callImportHttp(backup, {
+        backup: crossMachine,
+        sections: ['bots'],
+        mode: 'replace',
+      })
+      expect(importRes._status).toBe(200)
+
+      const restored = await botsMod.getBotRecord('bot-backup-1')
+      expect(restored).toBeTruthy()
+      expect(restored.workspacePath).toBe(botsMod.botWorkspacePath('bot-backup-1'))
+      expect(restored.projectId).toBeTruthy()
+      expect(await readFile(restored.memoryFile, 'utf8')).toContain('守护发布流水线')
+      expect(await readFile(path.join(restored.workspacePath, botsMod.BOT_HEARTBEAT_TEMPLATE_FILE), 'utf8'))
+        .toContain('自定义备份模板')
+    })
+  })
 })

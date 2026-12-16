@@ -285,7 +285,7 @@ describe('panel session runtime plugin hooks wiring', () => {
       trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
     })
 
-    const mainItems = Array.from(plusContainer.querySelectorAll<HTMLButtonElement>('.quickforge-plus-popover-item'))
+    const mainItems = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.quickforge-plus-popover-item'))
     expect(mainItems.map((item) => item.textContent)).toEqual([
       'composerAddAttachment',
       'composerAddPlugins',
@@ -295,7 +295,7 @@ describe('panel session runtime plugin hooks wiring', () => {
       mainItems[1].dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
     })
 
-    const pluginButton = plusContainer.querySelector<HTMLButtonElement>('[data-quickforge-plugin-name="spreadsheets"]')
+    const pluginButton = document.body.querySelector<HTMLButtonElement>('[data-quickforge-plugin-name="spreadsheets"]')
     expect(pluginButton).not.toBeNull()
 
     act(() => {

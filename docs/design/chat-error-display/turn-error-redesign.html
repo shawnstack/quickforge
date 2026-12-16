@@ -1,0 +1,1872 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QuickForge · 生成失败报错样式优化方案</title>
+<style>
+/* ==========================================================================
+   产品真实设计 Token（直接取自 src/styles/foundation.css）
+   ========================================================================== */
+:root {
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.55 0.13 158);
+  --warning: oklch(0.7 0.15 70);
+  --quickforge-warn-strong: #d97706;
+  --info: oklch(0.4 0.18 240);
+  --border: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --divider: color-mix(in oklab, var(--border) 60%, transparent);
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+    sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    "PingFang SC", "Microsoft YaHei", monospace;
+  --quickforge-dur-fast: 120ms;
+  --quickforge-dur-base: 180ms;
+  --quickforge-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --qf-msg-size: 14px;
+}
+
+html.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --popover: oklch(0.269 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.75 0.15 160);
+  --warning: oklch(0.78 0.14 75);
+  --quickforge-warn-strong: #f59e0b;
+  --info: oklch(0.75 0.14 240);
+  --border: oklch(0.275 0 0);
+  --ring: oklch(0.556 0 0);
+  --divider: color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; }
+
+/* ==========================================================================
+   展示台外框（不属于产品 UI）
+   ========================================================================== */
+.shell {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.hero h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.hero p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  max-width: 70ch;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.segmented button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+              background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.segmented button:hover { color: var(--foreground); }
+
+.segmented button[aria-pressed="true"] {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--divider);
+}
+
+.scenario-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 0;
+  margin-bottom: 20px;
+  background: color-mix(in oklab, var(--background) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--divider);
+}
+
+.scenario-bar-label {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-right: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.chip:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+
+.chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.65;
+}
+
+.chip[data-tone="warn"] .dot { background: var(--quickforge-warn-strong); opacity: 1; }
+.chip[data-tone="danger"] .dot { background: var(--destructive); opacity: 1; }
+.chip[data-tone="muted"] .dot { background: var(--muted-foreground); opacity: 0.7; }
+.chip[aria-pressed="true"] .dot { background: currentColor; opacity: 0.9; }
+
+.section {
+  margin-top: 34px;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.section-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1080px) {
+  .grid-3 { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 860px) {
+  .grid-2 { grid-template-columns: 1fr; }
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: var(--background);
+  overflow: hidden;
+}
+
+.frame.is-recommended {
+  border-color: color-mix(in oklab, var(--foreground) 22%, var(--border));
+}
+
+.frame-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--divider);
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
+}
+
+.frame-title-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.frame-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+  background: var(--background);
+}
+
+.pill.rec {
+  border-color: color-mix(in oklab, var(--info) 40%, transparent);
+  color: var(--info);
+  background: color-mix(in oklab, var(--info) 8%, var(--background));
+}
+
+.pill.now {
+  border-color: color-mix(in oklab, var(--destructive) 30%, transparent);
+  color: color-mix(in oklab, var(--destructive) 85%, var(--foreground));
+  background: color-mix(in oklab, var(--destructive) 6%, var(--background));
+}
+
+.frame-sub {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.frame-body {
+  padding: 16px 0 18px;
+  flex: 1;
+}
+
+.frame-foot {
+  padding: 9px 14px;
+  border-top: 1px solid var(--divider);
+  background: color-mix(in oklab, var(--muted) 25%, var(--background));
+  font-size: 12px;
+  color: var(--muted-foreground);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.frame-foot strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   模拟 QuickForge 真实对话区上下文（含 1rem 左对齐基准线可视化开关）
+   ========================================================================== */
+.chat-canvas {
+  position: relative;
+  font-size: var(--qf-msg-size);
+  line-height: 1.625;
+}
+
+.show-guides .chat-canvas::before {
+  content: "正文对齐轴 (1rem)";
+  position: absolute;
+  top: -12px;
+  bottom: -14px;
+  left: 1rem;
+  border-left: 1px dashed color-mix(in oklab, var(--info) 55%, transparent);
+  pointer-events: none;
+  font-size: 10px;
+  line-height: 1;
+  padding-left: 4px;
+  color: var(--info);
+  z-index: 5;
+}
+
+.qf-user-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 1rem;
+  margin-bottom: 12px;
+}
+
+.qf-user-bubble {
+  max-width: 82%;
+  padding: 8px 13px;
+  border-radius: 1rem 1rem 0.35rem 1rem;
+  background: color-mix(in oklab, var(--primary) 4%, var(--card));
+  border: 1px solid color-mix(in oklab, var(--primary) 11%, var(--border));
+  font-size: var(--qf-msg-size);
+  color: var(--foreground);
+}
+
+html.dark .qf-user-bubble {
+  background: color-mix(in oklab, var(--primary) 7%, var(--card));
+}
+
+.qf-assistant-body {
+  padding: 0 1rem;
+  color: var(--foreground);
+}
+
+.qf-assistant-body p {
+  margin: 0 0 8px;
+}
+
+.qf-assistant-body p:last-child {
+  margin-bottom: 0;
+}
+
+.qf-process-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.qf-process-chip svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
+}
+
+/* ==========================================================================
+   现状样式（逐字复刻 src/styles/chat/runtime-notices.css L396-545）
+   ========================================================================== */
+.quickforge-error-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 1rem 0;
+  padding-left: 1rem; /* 现状痛点：叠加后缩进 2rem，偏离正文轴 */
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  animation: qf-enter 180ms ease-out both;
+}
+
+.quickforge-error-icon {
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--destructive);
+}
+
+.quickforge-error-icon svg { width: 100%; height: 100%; }
+
+.quickforge-error-text {
+  color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  overflow-wrap: anywhere;
+}
+
+.quickforge-error-retry {
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 1px 9px;
+  transition: background 0.12s ease;
+}
+
+.quickforge-error-retry svg { width: 0.75rem; height: 0.75rem; }
+.quickforge-error-retry:hover { background: var(--muted); }
+
+.quickforge-error-details-toggle {
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.15rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  transition: color 0.12s ease;
+}
+
+.quickforge-error-details-toggle:hover { color: var(--foreground); }
+.quickforge-error-details-toggle svg { width: 0.7rem; height: 0.7rem; transition: transform 0.12s ease; }
+.quickforge-error-details-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+
+.quickforge-error-line.quickforge-error-retrying .quickforge-error-icon,
+.quickforge-error-line.quickforge-error-retrying .quickforge-error-text {
+  color: var(--muted-foreground);
+}
+
+.quickforge-error-line.quickforge-error-retrying .quickforge-error-icon svg {
+  animation: qf-spin 0.9s linear infinite;
+}
+
+.quickforge-error-escalate {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.25rem 0 0 2.5rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 88%, var(--foreground));
+}
+
+.quickforge-error-switch-model {
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 92%, var(--foreground));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklab, var(--quickforge-warn-strong) 45%, transparent);
+}
+
+.quickforge-error-details {
+  display: none;
+  margin: 0.25rem 1rem 0 2.5rem;
+  max-width: 34rem;
+  border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, var(--background) 65%, var(--muted));
+  padding: 0.4rem 0.6rem;
+}
+
+.quickforge-error-details.open { display: block; }
+
+.quickforge-error-details pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.55;
+  color: color-mix(in oklab, var(--foreground) 82%, transparent);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* 现状只读回退红块（AssistantMessage.tsx:289） */
+.legacy-readonly-block {
+  margin: 0.75rem 1rem 0;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  padding: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--destructive);
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   通用动画与共享操作按钮原子
+   ========================================================================== */
+@keyframes qf-enter {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes qf-spin {
+  to { transform: rotate(360deg); }
+}
+
+.spin-svg {
+  animation: qf-spin 0.9s linear infinite;
+}
+
+/* ==========================================================================
+   方案 A（推荐）：轻量左锚条 + 语义分级 + 对齐正文轴
+   核心设计：
+   - 严格对齐 1rem 正文左轴，彻底消除 2rem 错位
+   - 2px 左侧语义色条 + 极浅微染底（3%），轻盈克制，无重边框/阴影
+   - 瞬时波动用琥珀、配置硬错用克制红、历史旧错误自动降噪成中性灰
+   - 结论一句话 + 人性化时长 + 场景化主次动作 + 统一可展开可复制的原文抽屉
+   ========================================================================== */
+.err-a {
+  --tone: var(--quickforge-warn-strong);
+  margin: 0.625rem 1rem 0;
+  padding: 0.5rem 0.75rem 0.5rem 0.75rem;
+  border-left: 2px solid color-mix(in oklab, var(--tone) 75%, transparent);
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: color-mix(in oklab, var(--tone) 4%, transparent);
+  animation: qf-enter 180ms var(--quickforge-ease-out) both;
+}
+
+.err-a[data-tone="danger"] {
+  --tone: var(--destructive);
+}
+
+.err-a[data-tone="muted"] {
+  --tone: var(--muted-foreground);
+  border-left-color: color-mix(in oklab, var(--border) 90%, var(--muted-foreground));
+  background: transparent;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+.err-a[data-retrying="true"] {
+  --tone: var(--muted-foreground);
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+}
+
+.err-a-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  min-height: 1.5rem;
+}
+
+.err-a-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex: none;
+  color: var(--tone);
+}
+
+.err-a-icon svg { width: 100%; height: 100%; }
+
+.err-a-headline {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.45rem;
+  min-width: 0;
+  flex: 1 1 16rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.err-a-title {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.err-a[data-tone="muted"] .err-a-title {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.err-a-summary {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.err-a-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--tone) 88%, var(--foreground));
+  background: color-mix(in oklab, var(--tone) 10%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.err-a-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.err-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.55rem;
+  padding: 0 0.55rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+              border-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+              color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.err-btn svg { width: 0.75rem; height: 0.75rem; flex: none; }
+
+.err-btn:hover {
+  background: var(--muted);
+  border-color: color-mix(in oklab, var(--foreground) 20%, var(--border));
+}
+
+.err-btn.primary {
+  border-color: color-mix(in oklab, var(--foreground) 18%, var(--border));
+  font-weight: 500;
+}
+
+.err-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  padding: 0 0.35rem;
+}
+
+.err-btn.ghost:hover {
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+  color: var(--foreground);
+  border-color: transparent;
+}
+
+.err-btn .chev {
+  transition: transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.err-btn[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+
+.err-a-hint {
+  margin-top: 0.25rem;
+  padding-left: 1.4375rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.err-a-escalate {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  padding-left: 1.4375rem;
+  border-top: 1px dashed color-mix(in oklab, var(--tone) 26%, var(--border));
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 88%, var(--foreground));
+}
+
+.err-link-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  cursor: pointer;
+}
+
+.err-link-btn:hover {
+  text-decoration-color: currentColor;
+}
+
+/* 统一原文抽屉（所有方案复用，带顶部工具条 + 一键复制） */
+.err-drawer {
+  display: none;
+  margin-top: 0.5rem;
+  margin-left: 1.4375rem;
+  border: 1px solid var(--divider);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
+  overflow: hidden;
+}
+
+.err-drawer.open { display: block; }
+
+.err-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 10px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.err-drawer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.err-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.err-copy-btn svg { width: 12px; height: 12px; }
+.err-copy-btn:hover { background: var(--muted); color: var(--foreground); }
+.err-copy-btn.copied { color: var(--success); }
+
+.err-drawer pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 11rem;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: color-mix(in oklab, var(--foreground) 84%, transparent);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ==========================================================================
+   方案 B：极简内联升级版（零底色、零边框、最小视觉侵入）
+   ========================================================================== */
+.err-b {
+  --tone: var(--quickforge-warn-strong);
+  margin: 0.5rem 1rem 0;
+  padding: 0.15rem 0;
+  animation: qf-enter 180ms var(--quickforge-ease-out) both;
+}
+
+.err-b[data-tone="danger"] { --tone: var(--destructive); }
+.err-b[data-tone="muted"] { --tone: var(--muted-foreground); }
+.err-b[data-retrying="true"] { --tone: var(--muted-foreground); }
+
+.err-b-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.err-b-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--tone);
+  flex: none;
+}
+
+.err-b-text {
+  color: color-mix(in oklab, var(--tone) 55%, var(--foreground));
+  min-width: 0;
+}
+
+.err-b[data-tone="muted"] .err-b-text {
+  color: var(--muted-foreground);
+}
+
+.err-b-sub {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.err-b-sep {
+  color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+}
+
+.err-b-escalate {
+  margin: 0.25rem 0 0 0.95rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--quickforge-warn-strong) 88%, var(--foreground));
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.err-b .err-drawer {
+  margin-left: 0.95rem;
+}
+
+/* ==========================================================================
+   方案 C：结构化微卡（复用 border-border + bg-background/60）
+   ========================================================================== */
+.err-c {
+  --tone: var(--quickforge-warn-strong);
+  margin: 0.625rem 1rem 0;
+  border: 1px solid var(--divider);
+  border-radius: 0.625rem;
+  background: color-mix(in oklab, var(--muted) 22%, var(--background));
+  padding: 0.65rem 0.8rem;
+  animation: qf-enter 180ms var(--quickforge-ease-out) both;
+}
+
+.err-c[data-tone="danger"] {
+  --tone: var(--destructive);
+  border-color: color-mix(in oklab, var(--destructive) 22%, var(--border));
+}
+
+.err-c[data-tone="muted"] {
+  --tone: var(--muted-foreground);
+  background: transparent;
+}
+
+.err-c[data-retrying="true"] {
+  --tone: var(--muted-foreground);
+}
+
+.err-c-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.err-c-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.err-c-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--tone) 90%, var(--foreground));
+  background: color-mix(in oklab, var(--tone) 11%, transparent);
+  flex: none;
+}
+
+.err-c-badge svg { width: 12px; height: 12px; }
+
+.err-c-title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.err-c-meta {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.err-c-desc {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.err-c-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--divider);
+}
+
+.err-c-foot-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.err-c .err-drawer {
+  margin-left: 0;
+  margin-top: 0.55rem;
+}
+
+/* ==========================================================================
+   全状态矩阵卡片
+   ========================================================================== */
+.matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 860px) {
+  .matrix-grid { grid-template-columns: 1fr; }
+}
+
+.matrix-item {
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  padding: 12px 0 14px;
+  background: var(--background);
+}
+
+.matrix-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 1rem 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+}
+
+.matrix-label strong { font-weight: 600; color: var(--foreground); }
+.matrix-label span { color: var(--muted-foreground); }
+
+/* ==========================================================================
+   底部对比清单表
+   ========================================================================== */
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.spec-table th, .spec-table td {
+  text-align: left;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--divider);
+  vertical-align: top;
+}
+
+.spec-table th {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
+}
+
+.spec-table tr:last-child td { border-bottom: 0; }
+.spec-table code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+</style>
+</head>
+<body>
+<div class="shell" id="app">
+  <header class="hero">
+    <div>
+      <h1>对话生成失败报错样式 · 分析与重设计方案</h1>
+      <p>基于 QuickForge 真实主题变量（<code>foundation.css</code>）与 <code>DESIGN_LANGUAGE.md</code>「轻盈、克制、对齐、工具感」原则。点击下方场景与各方案中的「重试 / 查看原文 / 复制」可直接交互体验。</p>
+    </div>
+    <div class="controls">
+      <div class="segmented" role="group" aria-label="主题">
+        <button type="button" data-theme="light" aria-pressed="true">亮色</button>
+        <button type="button" data-theme="dark" aria-pressed="false">暗色</button>
+      </div>
+      <div class="segmented" role="group" aria-label="消息字号">
+        <button type="button" data-size="13px" aria-pressed="false">13px</button>
+        <button type="button" data-size="14px" aria-pressed="true">14px</button>
+      </div>
+      <div class="segmented" role="group" aria-label="对齐参考线">
+        <button type="button" data-guides="off" aria-pressed="true">参考线关</button>
+        <button type="button" data-guides="on" aria-pressed="false">显示对齐轴</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="scenario-bar" id="scenario-bar" aria-label="切换报错场景">
+    <span class="scenario-bar-label">切换真实报错场景：</span>
+  </nav>
+
+  <!-- 一、现状 vs 推荐方案 A 直接对照 -->
+  <section class="section">
+    <div class="section-head">
+      <h2>一、现状 vs 推荐方案（方案 A）同场景直觉对照</h2>
+      <p>开启右上角「显示对齐轴」可直观看到现状 <code>margin 1rem + padding 1rem = 2rem</code> 的缩进错位，以及长报错撑爆排版的问题</p>
+    </div>
+    <div class="grid-2" id="compare-primary"></div>
+  </section>
+
+  <!-- 二、三套优化方案横向对比 -->
+  <section class="section">
+    <div class="section-head">
+      <h2>二、三套视觉重量方案横向对比</h2>
+      <p>同样使用分级文案、人性化时长、场景化操作与可复制原文抽屉，仅在视觉边界重量上做三档梯度</p>
+    </div>
+    <div class="grid-3" id="compare-three"></div>
+  </section>
+
+  <!-- 三、方案 A 全状态矩阵 -->
+  <section class="section">
+    <div class="section-head">
+      <h2>三、推荐方案 A · 全状态与边界矩阵</h2>
+      <p>一次性校验瞬时警告、硬错误、上下文超长、重试过渡、多次失败升级、历史消息降噪、以及只读/子代理视图统一</p>
+    </div>
+    <div class="matrix-grid" id="matrix-grid"></div>
+  </section>
+
+  <!-- 四、关键改动点对照表 -->
+  <section class="section">
+    <div class="section-head">
+      <h2>四、文案与时长格式化映射示例（中 / 英）</h2>
+      <p>把机器毫秒数与原始英文翻译为一眼看懂的中文事实，原文统一收敛进可复制抽屉</p>
+    </div>
+    <table class="spec-table">
+      <thead>
+        <tr>
+          <th style="width:28%">原始报错（保留于「原文」抽屉）</th>
+          <th style="width:24%">现状展示</th>
+          <th style="width:24%">优化后主行（中文）</th>
+          <th style="width:24%">优化后主行（English）</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>AI stream idle timeout after 180000ms</code></td>
+          <td>生成失败 · 模型连接空闲超时（180000ms 无响应）。</td>
+          <td><strong>模型响应超时</strong> · 空闲 3 分钟无响应</td>
+          <td><strong>Model response timed out</strong> · Idle for 3m</td>
+        </tr>
+        <tr>
+          <td><code>AI stream total timeout after 600000ms</code></td>
+          <td>生成失败 · 模型连接总时长超时（超过 600000ms）。</td>
+          <td><strong>单次生成超时</strong> · 已持续 10 分钟</td>
+          <td><strong>Generation timed out</strong> · Exceeded 10m limit</td>
+        </tr>
+        <tr>
+          <td><code>429 {"error":{"message":"Rate limit reached...","code":"rate_limit_exceeded"}}</code></td>
+          <td>生成失败 · 429 {"error":{"message":"Rate limit reached...（整段红字折多行，无详情折叠）</td>
+          <td><strong>触发速率限制</strong> · <code>429</code> 请求过于频繁，可稍后重试或切换模型</td>
+          <td><strong>Rate limit reached</strong> · <code>429</code> Try again shortly or switch model</td>
+        </tr>
+        <tr>
+          <td><code>context_length_exceeded: maximum context length is 200000 tokens...</code></td>
+          <td>生成失败 · context_length_exceeded: maximum context length...（只有重试按钮）</td>
+          <td><strong>对话超出上下文上限</strong> · 压缩历史后可继续</td>
+          <td><strong>Context limit exceeded</strong> · Compact history to continue</td>
+        </tr>
+        <tr>
+          <td><code>401 Unauthorized: Incorrect API key provided</code></td>
+          <td>生成失败 · 401 Unauthorized: Incorrect API key...（只给重试，重试必挂）</td>
+          <td><strong>API 密钥无效或已过期</strong> · <code>401</code> 请检查模型配置</td>
+          <td><strong>Invalid API key</strong> · <code>401</code> Check provider settings</td>
+        </tr>
+        <tr>
+          <td><code>Anthropic stream ended before message_stop</code></td>
+          <td>生成失败 · Anthropic 模型流在消息结束前中断。</td>
+          <td><strong>输出流意外中断</strong> · 响应未完整接收</td>
+          <td><strong>Response stream interrupted</strong> · Ended before completion</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+(() => {
+  const ICONS = {
+    warn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+    clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+    key: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L21 8l-3-3"/></svg>`,
+    gauge: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`,
+    layers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>`,
+    wifiOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2 22 22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2.01-1.6"/></svg>`,
+    retry: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15.36-5.64L21 9"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15.36 5.64L3 15"/></svg>`,
+    chev: `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`,
+    copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
+    check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
+    swap: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>`,
+    compress: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>`,
+    settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+    spark: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`,
+  };
+
+  const SCENARIOS = [
+    {
+      id: 'idle-timeout',
+      chip: '空闲超时 (180000ms)',
+      tone: 'warn',
+      icon: 'clock',
+      badge: '连接超时',
+      code: 'IDLE_TIMEOUT',
+      model: 'claude-sonnet-4-6',
+      title: '模型响应超时',
+      summary: '空闲 3 分钟无响应',
+      hint: '上游推理耗时过长或连接卡住，通常重试一次即可恢复；若反复超时建议切换模型。',
+      raw: 'AI stream idle timeout after 180000ms',
+      currentText: '模型连接空闲超时（180000ms 无响应）。',
+      currentHasDetails: true,
+      primaryAction: { id: 'retry', label: '重试', icon: 'retry' },
+      secondaryAction: { id: 'switch-model', label: '换模型', icon: 'swap' },
+    },
+    {
+      id: 'rate-limit',
+      chip: '429 限流（长 JSON 原文）',
+      tone: 'warn',
+      icon: 'gauge',
+      badge: '速率限制',
+      code: 'HTTP 429',
+      model: 'gpt-5.4',
+      title: '触发速率限制',
+      summary: '当前请求过于频繁',
+      hint: '建议等待约 20 秒后再试，或临时切换到其他可用模型继续本轮对话。',
+      raw: '429 {"error":{"message":"Rate limit reached for gpt-5.4 in organization org-9f2a8c11 on tokens per min (TPM): Limit 400000, Used 398912, Requested 18420. Please try again in 18s.","type":"rate_limit_error","param":null,"code":"rate_limit_exceeded"}}',
+      currentText: null,
+      currentHasDetails: false,
+      primaryAction: { id: 'retry', label: '稍后重试', icon: 'retry' },
+      secondaryAction: { id: 'switch-model', label: '换模型', icon: 'swap' },
+    },
+    {
+      id: 'context-limit',
+      chip: '上下文超长',
+      tone: 'danger',
+      icon: 'layers',
+      badge: '上下文超限',
+      code: 'CONTEXT_LIMIT',
+      model: 'claude-sonnet-4-6',
+      title: '对话超出上下文上限',
+      summary: '当前约 214K / 上限 200K tokens',
+      hint: '直接重试仍会失败。压缩较早的对话记录后，可以保留关键结论并继续。',
+      raw: '400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 214832 tokens > 200000 maximum"}}',
+      currentText: null,
+      currentHasDetails: false,
+      primaryAction: { id: 'compact', label: '压缩后继续', icon: 'compress' },
+      secondaryAction: { id: 'switch-model', label: '换大窗口模型', icon: 'swap' },
+    },
+    {
+      id: 'auth-error',
+      chip: '401 密钥失效',
+      tone: 'danger',
+      icon: 'key',
+      badge: '鉴权失败',
+      code: 'HTTP 401',
+      model: 'openai / gpt-5.4',
+      title: 'API 密钥无效或已过期',
+      summary: '服务端拒绝了当前凭据',
+      hint: '重试无法解决该问题，请前往设置核对 API Key 或切换其他已配置的供应商。',
+      raw: '401 Unauthorized: Incorrect API key provided: sk-proj-****8f2a. You can find your API key at https://platform.openai.com/account/api-keys.',
+      currentText: null,
+      currentHasDetails: false,
+      primaryAction: { id: 'settings', label: '检查密钥', icon: 'settings' },
+      secondaryAction: { id: 'switch-model', label: '换模型', icon: 'swap' },
+    },
+    {
+      id: 'stream-ended',
+      chip: '输出流中断',
+      tone: 'warn',
+      icon: 'wifiOff',
+      badge: '流中断',
+      code: 'STREAM_EOF',
+      model: 'claude-opus-4-6',
+      title: '输出流意外中断',
+      summary: '响应在结束前断开',
+      hint: '多由网络代理波动或上游连接提前关闭导致，点击重试将重新生成本轮回复。',
+      raw: 'Anthropic stream ended before message_stop',
+      currentText: 'Anthropic 模型流在消息结束前中断。',
+      currentHasDetails: true,
+      primaryAction: { id: 'retry', label: '重试', icon: 'retry' },
+      secondaryAction: null,
+    },
+    {
+      id: 'escalated',
+      chip: '连续失败 2 次（升级态）',
+      tone: 'warn',
+      icon: 'clock',
+      badge: '连续超时',
+      code: 'IDLE_TIMEOUT',
+      model: 'claude-sonnet-4-6',
+      title: '模型响应超时',
+      summary: '空闲 3 分钟无响应',
+      hint: '',
+      escalated: true,
+      retryCount: 2,
+      raw: 'AI stream idle timeout after 180000ms',
+      currentText: '模型连接空闲超时（180000ms 无响应）。',
+      currentHasDetails: true,
+      primaryAction: { id: 'retry', label: '再次重试', icon: 'retry' },
+      secondaryAction: { id: 'switch-model', label: '切换模型', icon: 'swap' },
+    },
+    {
+      id: 'history',
+      chip: '历史旧报错（非尾条）',
+      tone: 'muted',
+      icon: 'clock',
+      badge: '历史记录',
+      code: 'IDLE_TIMEOUT',
+      model: 'claude-sonnet-4-6',
+      title: '此轮生成超时中断',
+      summary: '空闲 3 分钟无响应',
+      hint: '',
+      isHistory: true,
+      raw: 'AI stream idle timeout after 180000ms',
+      currentText: '模型连接空闲超时（180000ms 无响应）。',
+      currentHasDetails: true,
+      primaryAction: null,
+      secondaryAction: null,
+    },
+  ];
+
+  let activeScenarioId = 'idle-timeout';
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[ch]));
+  }
+
+  function wrapChatContext(innerHtml, isHistory) {
+    return `
+      <div class="chat-canvas">
+        <div class="qf-user-row">
+          <div class="qf-user-bubble">帮我排查一下登录接口在弱网下偶尔重复提交的问题</div>
+        </div>
+        <div class="qf-assistant-body">
+          <div class="qf-process-chip">${ICONS.spark}<span>已执行 3 个工具调用 · 2.4s</span></div>
+          <p>我先看了表单提交入口和请求封装层，发现防重锁是在响应返回后才释放，但超时重试分支漏掉了状态复位——</p>
+        </div>
+        ${innerHtml}
+        ${isHistory ? `
+          <div class="qf-user-row" style="margin-top:16px">
+            <div class="qf-user-bubble">换个模型继续刚才的分析</div>
+          </div>
+          <div class="qf-assistant-body">
+            <p>好的，接着定位：在 <code>src/lib/auth-submit.ts</code> 的 catch 分支里补上 <code>finally</code> 即可……</p>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderDrawer(s, uid) {
+    return `
+      <div class="err-drawer" id="drawer-${uid}">
+        <div class="err-drawer-bar">
+          <span class="err-drawer-meta">${esc(s.model)} · ${esc(s.code)}</span>
+          <button type="button" class="err-copy-btn" data-copy="${esc(s.raw)}">
+            ${ICONS.copy}<span>复制原文</span>
+          </button>
+        </div>
+        <pre>${esc(s.raw)}</pre>
+      </div>
+    `;
+  }
+
+  function renderCurrent(s, uid) {
+    const display = s.currentText || s.raw;
+    const showDetails = !s.isHistory && s.currentHasDetails;
+    const showRetry = !s.isHistory;
+    return `
+      <div class="demo-host" data-variant="current" data-uid="${uid}">
+        <div class="quickforge-error-line">
+          <span class="quickforge-error-icon">${ICONS.warn}</span>
+          <span class="quickforge-error-text">生成失败 · ${esc(display)}</span>
+          ${showRetry ? `<button type="button" class="quickforge-error-retry" data-demo-retry="${uid}">${ICONS.retry}重试</button>` : ''}
+          ${showDetails ? `<button type="button" class="quickforge-error-details-toggle" data-toggle-cur="${uid}" aria-expanded="false">${ICONS.chev}详情</button>` : ''}
+        </div>
+        ${s.escalated ? `
+          <div class="quickforge-error-escalate">
+            已重试 ${s.retryCount} 次仍失败，可能是网络或当前模型不稳定
+            <button type="button" class="quickforge-error-switch-model" data-toast="已打开模型选择器">切换模型</button>
+          </div>
+        ` : ''}
+        ${showDetails ? `
+          <div class="quickforge-error-details" id="cur-details-${uid}">
+            <pre>${esc(s.raw)}</pre>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderPlanA(s, uid, opts = {}) {
+    const retrying = Boolean(opts.retrying);
+    const escalated = opts.escalated ?? s.escalated;
+    const retryCount = opts.retryCount ?? s.retryCount ?? 2;
+    const tone = s.isHistory ? 'muted' : s.tone;
+    const showCode = !s.isHistory && s.code && !s.code.startsWith('IDLE') && !s.code.startsWith('STREAM');
+    const showActions = !s.isHistory && !retrying && !opts.readOnly;
+
+    if (retrying) {
+      return `
+        <div class="err-a" data-tone="muted" data-retrying="true">
+          <div class="err-a-top">
+            <span class="err-a-icon">${ICONS.retry.replace('<svg', '<svg class="spin-svg"')}</span>
+            <div class="err-a-headline">
+              <span class="err-a-title">正在重试…</span>
+              <span class="err-a-summary">使用 ${esc(s.model)} 重新发起请求</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="err-a" data-tone="${tone}" data-uid="${uid}">
+        <div class="err-a-top">
+          <span class="err-a-icon">${ICONS[s.icon] || ICONS.warn}</span>
+          <div class="err-a-headline">
+            <span class="err-a-title">${esc(s.title)}</span>
+            <span class="err-a-summary">${esc(s.summary)}</span>
+            ${showCode ? `<span class="err-a-code">${esc(s.code)}</span>` : ''}
+          </div>
+          <div class="err-a-actions">
+            ${showActions && s.primaryAction ? `
+              <button type="button" class="err-btn primary" ${s.primaryAction.id === 'retry' ? `data-sim-retry="${uid}"` : `data-toast="触发动作：${esc(s.primaryAction.label)}"`}>
+                ${ICONS[s.primaryAction.icon] || ''}<span>${esc(s.primaryAction.label)}</span>
+              </button>
+            ` : ''}
+            ${showActions && s.secondaryAction && !escalated ? `
+              <button type="button" class="err-btn ghost" data-toast="触发动作：${esc(s.secondaryAction.label)}">
+                ${esc(s.secondaryAction.label)}
+              </button>
+            ` : ''}
+            <button type="button" class="err-btn ghost" data-toggle-drawer="${uid}" aria-expanded="false">
+              ${ICONS.chev}<span>原文</span>
+            </button>
+          </div>
+        </div>
+        ${!s.isHistory && s.hint && !escalated ? `<div class="err-a-hint">${esc(s.hint)}</div>` : ''}
+        ${!s.isHistory && escalated ? `
+          <div class="err-a-escalate">
+            <span>已连续重试 ${retryCount} 次仍失败，可能是当前模型或网络不稳定</span>
+            <button type="button" class="err-link-btn" data-toast="已打开模型切换菜单">切换到其他模型</button>
+          </div>
+        ` : ''}
+        ${renderDrawer(s, uid)}
+      </div>
+    `;
+  }
+
+  function renderPlanB(s, uid, opts = {}) {
+    const retrying = Boolean(opts.retrying);
+    const escalated = opts.escalated ?? s.escalated;
+    const retryCount = opts.retryCount ?? s.retryCount ?? 2;
+    const tone = s.isHistory ? 'muted' : s.tone;
+
+    if (retrying) {
+      return `
+        <div class="err-b" data-tone="muted" data-retrying="true">
+          <div class="err-b-row">
+            <span class="err-a-icon">${ICONS.retry.replace('<svg', '<svg class="spin-svg"')}</span>
+            <span class="err-b-sub">正在重试…</span>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="err-b" data-tone="${tone}" data-uid="${uid}">
+        <div class="err-b-row">
+          <span class="err-b-dot" aria-hidden="true"></span>
+          <span class="err-b-text">${esc(s.title)}</span>
+          <span class="err-b-sep">·</span>
+          <span class="err-b-sub">${esc(s.summary)}</span>
+          ${!s.isHistory && s.primaryAction ? `
+            <button type="button" class="err-btn" ${s.primaryAction.id === 'retry' ? `data-sim-retry-b="${uid}"` : `data-toast="触发动作：${esc(s.primaryAction.label)}"`}>
+              ${ICONS[s.primaryAction.icon] || ''}<span>${esc(s.primaryAction.label)}</span>
+            </button>
+          ` : ''}
+          ${!s.isHistory && s.secondaryAction && !escalated ? `
+            <button type="button" class="err-btn ghost" data-toast="触发动作：${esc(s.secondaryAction.label)}">${esc(s.secondaryAction.label)}</button>
+          ` : ''}
+          <button type="button" class="err-btn ghost" data-toggle-drawer="${uid}" aria-expanded="false">
+            ${ICONS.chev}<span>原文</span>
+          </button>
+        </div>
+        ${!s.isHistory && escalated ? `
+          <div class="err-b-escalate">
+            <span>已重试 ${retryCount} 次仍失败</span>
+            <button type="button" class="err-link-btn" data-toast="已打开模型切换菜单">切换模型</button>
+          </div>
+        ` : ''}
+        ${renderDrawer(s, uid)}
+      </div>
+    `;
+  }
+
+  function renderPlanC(s, uid, opts = {}) {
+    const retrying = Boolean(opts.retrying);
+    const escalated = opts.escalated ?? s.escalated;
+    const retryCount = opts.retryCount ?? s.retryCount ?? 2;
+    const tone = s.isHistory ? 'muted' : s.tone;
+
+    if (retrying) {
+      return `
+        <div class="err-c" data-tone="muted" data-retrying="true">
+          <div class="err-c-head">
+            <div class="err-c-left">
+              <span class="err-a-icon">${ICONS.retry.replace('<svg', '<svg class="spin-svg"')}</span>
+              <span class="err-c-title">正在重试本轮生成…</span>
+            </div>
+            <span class="err-c-meta">${esc(s.model)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="err-c" data-tone="${tone}" data-uid="${uid}">
+        <div class="err-c-head">
+          <div class="err-c-left">
+            <span class="err-c-badge">${ICONS[s.icon] || ICONS.warn}<span>${esc(s.badge)}</span></span>
+            <span class="err-c-title">${esc(s.title)}</span>
+          </div>
+          <span class="err-c-meta">${esc(s.code)}</span>
+        </div>
+        <p class="err-c-desc">
+          ${esc(s.summary)}${s.hint && !s.isHistory ? ` — ${esc(s.hint)}` : ''}
+          ${!s.isHistory && escalated ? `（已连续重试 ${retryCount} 次仍失败，建议切换模型）` : ''}
+        </p>
+        <div class="err-c-foot">
+          ${!s.isHistory && s.primaryAction ? `
+            <button type="button" class="err-btn primary" ${s.primaryAction.id === 'retry' ? `data-sim-retry-c="${uid}"` : `data-toast="触发动作：${esc(s.primaryAction.label)}"`}>
+              ${ICONS[s.primaryAction.icon] || ''}<span>${esc(s.primaryAction.label)}</span>
+            </button>
+          ` : ''}
+          ${!s.isHistory && s.secondaryAction ? `
+            <button type="button" class="err-btn" data-toast="触发动作：${esc(s.secondaryAction.label)}">
+              ${ICONS[s.secondaryAction.icon] || ''}<span>${esc(s.secondaryAction.label)}</span>
+            </button>
+          ` : ''}
+          <div class="err-c-foot-right">
+            <button type="button" class="err-btn ghost" data-copy="${esc(s.raw)}">
+              ${ICONS.copy}<span>复制</span>
+            </button>
+            <button type="button" class="err-btn ghost" data-toggle-drawer="${uid}" aria-expanded="false">
+              ${ICONS.chev}<span>原文</span>
+            </button>
+          </div>
+        </div>
+        ${renderDrawer(s, uid)}
+      </div>
+    `;
+  }
+
+  function renderScenarioBar() {
+    const bar = document.getElementById('scenario-bar');
+    bar.innerHTML = `<span class="scenario-bar-label">切换真实报错场景：</span>` + SCENARIOS.map((s) => `
+      <button type="button" class="chip" data-scenario="${s.id}" data-tone="${s.tone}" aria-pressed="${s.id === activeScenarioId}">
+        <span class="dot"></span>${esc(s.chip)}
+      </button>
+    `).join('');
+  }
+
+  function renderMainComparisons() {
+    const s = SCENARIOS.find((x) => x.id === activeScenarioId) || SCENARIOS[0];
+
+    document.getElementById('compare-primary').innerHTML = `
+      <div class="frame">
+        <div class="frame-head">
+          <div class="frame-title-group">
+            <span class="frame-title">当前产品现状</span>
+            <span class="pill now">Before</span>
+          </div>
+          <span class="frame-sub">TurnErrorLine · runtime-notices.css</span>
+        </div>
+        <div class="frame-body">
+          ${wrapChatContext(renderCurrent(s, 'cmp-cur'), s.isHistory)}
+        </div>
+        <div class="frame-foot">
+          <span><strong>问题：</strong>缩进 2rem 偏离正文轴</span>
+          <span>一律红字不分轻重</span>
+          <span>原始毫秒 / 长英文直接炸行</span>
+          <span>无一键复制</span>
+        </div>
+      </div>
+
+      <div class="frame is-recommended">
+        <div class="frame-head">
+          <div class="frame-title-group">
+            <span class="frame-title">方案 A · 轻量左锚条</span>
+            <span class="pill rec">推荐方案</span>
+          </div>
+          <span class="frame-sub">2px 语义色条 · 对齐 1rem 正文轴</span>
+        </div>
+        <div class="frame-body" id="slot-cmp-a">
+          ${wrapChatContext(renderPlanA(s, 'cmp-a'), s.isHistory)}
+        </div>
+        <div class="frame-foot">
+          <span><strong>改进：</strong>严格对齐正文轴</span>
+          <span>瞬时琥珀 / 硬错红 / 历史灰</span>
+          <span>场景化动作 + 原文可复制</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('compare-three').innerHTML = `
+      <div class="frame is-recommended">
+        <div class="frame-head">
+          <div class="frame-title-group">
+            <span class="frame-title">方案 A · 轻量左锚条</span>
+            <span class="pill rec">推荐</span>
+          </div>
+          <span class="frame-sub">视觉轻盈 + 中断锚点清晰</span>
+        </div>
+        <div class="frame-body" id="slot-3a">
+          ${wrapChatContext(renderPlanA(s, 't3-a'), s.isHistory)}
+        </div>
+        <div class="frame-foot">最契合 <strong>DESIGN_LANGUAGE.md</strong>：无厚重外框，却能在长回复后给出明确的中断收口。</div>
+      </div>
+
+      <div class="frame">
+        <div class="frame-head">
+          <div class="frame-title-group">
+            <span class="frame-title">方案 B · 极简内联条</span>
+            <span class="pill">最轻量</span>
+          </div>
+          <span class="frame-sub">零底色 · 状态色点 + 紧凑行</span>
+        </div>
+        <div class="frame-body" id="slot-3b">
+          ${wrapChatContext(renderPlanB(s, 't3-b'), s.isHistory)}
+        </div>
+        <div class="frame-foot">改动最小、几乎零视觉存在感；缺点是在正文很长时，中断点不如左色条一眼可见。</div>
+      </div>
+
+      <div class="frame">
+        <div class="frame-head">
+          <div class="frame-title-group">
+            <span class="frame-title">方案 C · 结构化微卡</span>
+            <span class="pill">信息最全</span>
+          </div>
+          <span class="frame-sub">1px 细边框 · 错误码 + 独立动作底栏</span>
+        </div>
+        <div class="frame-body" id="slot-3c">
+          ${wrapChatContext(renderPlanC(s, 't3-c'), s.isHistory)}
+        </div>
+        <div class="frame-foot">技术信息与操作边界最明确；但在多轮错误并存时卡片感略重，偏离轻盈基调一点。</div>
+      </div>
+    `;
+  }
+
+  function renderMatrix() {
+    const byId = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));
+    const items = [
+      {
+        title: '1. 瞬时可恢复（琥珀语义）',
+        note: '180000ms → 空闲 3 分钟，可重试或直接换模型',
+        html: renderPlanA(byId['idle-timeout'], 'm-1'),
+      },
+      {
+        title: '2. 上游长 JSON 限流（不炸行）',
+        note: '提炼结论 + HTTP 429 标签，300 字原文收进抽屉',
+        html: renderPlanA(byId['rate-limit'], 'm-2'),
+      },
+      {
+        title: '3. 配置 / 鉴权硬错（克制危险红）',
+        note: '主动作改为「检查密钥」，不误导用户反复点重试',
+        html: renderPlanA(byId['auth-error'], 'm-3'),
+      },
+      {
+        title: '4. 上下文超限（场景化主操作）',
+        note: '主动作改为「压缩后继续」+ 次动作「换大窗口模型」',
+        html: renderPlanA(byId['context-limit'], 'm-4'),
+      },
+      {
+        title: '5. 点击重试后的就地过渡态',
+        note: '原位平滑切换，避免布局跳动，显示当前模型名',
+        html: renderPlanA(byId['idle-timeout'], 'm-5', { retrying: true }),
+      },
+      {
+        title: '6. 连续失败升级态（一体融入）',
+        note: '用虚线分隔融入同一色条块，取代原来错位 2.5rem 的独立行',
+        html: renderPlanA(byId['escalated'], 'm-6'),
+      },
+      {
+        title: '7. 历史回合旧报错（自动降噪）',
+        note: '非尾条时褪去彩色与底色，隐藏操作按钮，仅留原文入口',
+        html: renderPlanA(byId['history'], 'm-7'),
+      },
+      {
+        title: '8. 只读 / 子代理轨迹统一（淘汰红底大块）',
+        note: '替换 AssistantMessage.tsx:289 的 bg-destructive/10 粗块',
+        html: `
+          <div style="padding:0 1rem 4px;font-size:11px;color:var(--muted-foreground)">旧版只读回退块（将被替换）：</div>
+          <div class="legacy-readonly-block" style="margin-top:0;margin-bottom:8px;opacity:0.75"><strong>错误：</strong> AI stream idle timeout after 180000ms</div>
+          <div style="padding:0 1rem 2px;font-size:11px;color:var(--muted-foreground)">统一为同源只读态（无重试按钮，保留译文与原文抽屉）：</div>
+          ${renderPlanA(byId['idle-timeout'], 'm-8', { readOnly: true })}
+        `,
+      },
+    ];
+
+    document.getElementById('matrix-grid').innerHTML = items.map((it) => `
+      <div class="matrix-item">
+        <div class="matrix-label">
+          <strong>${esc(it.title)}</strong>
+          <span>${esc(it.note)}</span>
+        </div>
+        ${it.html}
+      </div>
+    `).join('');
+  }
+
+  // 轻量交互反馈条
+  let toastTimer = null;
+  function showToast(msg) {
+    let el = document.getElementById('demo-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'demo-toast';
+      el.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:8px;background:var(--primary);color:var(--primary-foreground);font-size:12.5px;z-index:99;box-shadow:0 8px 24px -10px rgba(0,0,0,0.35);transition:opacity 160ms ease;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+  }
+
+  // 事件委托
+  document.addEventListener('click', (e) => {
+    const themeBtn = e.target.closest('[data-theme]');
+    if (themeBtn) {
+      const dark = themeBtn.dataset.theme === 'dark';
+      document.documentElement.classList.toggle('dark', dark);
+      document.querySelectorAll('[data-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b === themeBtn)));
+      return;
+    }
+
+    const sizeBtn = e.target.closest('[data-size]');
+    if (sizeBtn) {
+      document.documentElement.style.setProperty('--qf-msg-size', sizeBtn.dataset.size);
+      document.querySelectorAll('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(b === sizeBtn)));
+      return;
+    }
+
+    const guideBtn = e.target.closest('[data-guides]');
+    if (guideBtn) {
+      document.body.classList.toggle('show-guides', guideBtn.dataset.guides === 'on');
+      document.querySelectorAll('[data-guides]').forEach((b) => b.setAttribute('aria-pressed', String(b === guideBtn)));
+      return;
+    }
+
+    const scenBtn = e.target.closest('[data-scenario]');
+    if (scenBtn) {
+      activeScenarioId = scenBtn.dataset.scenario;
+      renderScenarioBar();
+      renderMainComparisons();
+      return;
+    }
+
+    const curToggle = e.target.closest('[data-toggle-cur]');
+    if (curToggle) {
+      const uid = curToggle.dataset.toggleCur;
+      const box = document.getElementById(`cur-details-${uid}`);
+      if (box) {
+        const open = !box.classList.contains('open');
+        box.classList.toggle('open', open);
+        curToggle.setAttribute('aria-expanded', String(open));
+      }
+      return;
+    }
+
+    const drawerBtn = e.target.closest('[data-toggle-drawer]');
+    if (drawerBtn) {
+      const uid = drawerBtn.dataset.toggleDrawer;
+      const drawer = document.getElementById(`drawer-${uid}`);
+      if (drawer) {
+        const open = !drawer.classList.contains('open');
+        drawer.classList.toggle('open', open);
+        drawerBtn.setAttribute('aria-expanded', String(open));
+      }
+      return;
+    }
+
+    const copyBtn = e.target.closest('[data-copy]');
+    if (copyBtn) {
+      const text = copyBtn.dataset.copy;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      const prev = copyBtn.innerHTML;
+      copyBtn.classList.add('copied');
+      copyBtn.innerHTML = `${ICONS.check}<span>已复制</span>`;
+      setTimeout(() => {
+        copyBtn.classList.remove('copied');
+        copyBtn.innerHTML = prev;
+      }, 1500);
+      return;
+    }
+
+    const retryA = e.target.closest('[data-sim-retry]');
+    if (retryA) {
+      const uid = retryA.dataset.simRetry;
+      const host = retryA.closest('.err-a');
+      const s = SCENARIOS.find((x) => x.id === activeScenarioId) || SCENARIOS[0];
+      if (!host) return;
+      const parent = host.parentElement;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderPlanA(s, uid, { retrying: true });
+      const loadingNode = tmp.firstElementChild;
+      parent.replaceChild(loadingNode, host);
+      setTimeout(() => {
+        const tmp2 = document.createElement('div');
+        tmp2.innerHTML = renderPlanA(s, uid, { escalated: true, retryCount: 2 });
+        loadingNode.parentElement?.replaceChild(tmp2.firstElementChild, loadingNode);
+      }, 1100);
+      return;
+    }
+
+    const retryB = e.target.closest('[data-sim-retry-b]');
+    if (retryB) {
+      const uid = retryB.dataset.simRetryB;
+      const host = retryB.closest('.err-b');
+      const s = SCENARIOS.find((x) => x.id === activeScenarioId) || SCENARIOS[0];
+      if (!host) return;
+      const parent = host.parentElement;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderPlanB(s, uid, { retrying: true });
+      const loadingNode = tmp.firstElementChild;
+      parent.replaceChild(loadingNode, host);
+      setTimeout(() => {
+        const tmp2 = document.createElement('div');
+        tmp2.innerHTML = renderPlanB(s, uid, { escalated: true, retryCount: 2 });
+        loadingNode.parentElement?.replaceChild(tmp2.firstElementChild, loadingNode);
+      }, 1100);
+      return;
+    }
+
+    const retryC = e.target.closest('[data-sim-retry-c]');
+    if (retryC) {
+      const uid = retryC.dataset.simRetryC;
+      const host = retryC.closest('.err-c');
+      const s = SCENARIOS.find((x) => x.id === activeScenarioId) || SCENARIOS[0];
+      if (!host) return;
+      const parent = host.parentElement;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderPlanC(s, uid, { retrying: true });
+      const loadingNode = tmp.firstElementChild;
+      parent.replaceChild(loadingNode, host);
+      setTimeout(() => {
+        const tmp2 = document.createElement('div');
+        tmp2.innerHTML = renderPlanC(s, uid, { escalated: true, retryCount: 2 });
+        loadingNode.parentElement?.replaceChild(tmp2.firstElementChild, loadingNode);
+      }, 1100);
+      return;
+    }
+
+    const demoCurRetry = e.target.closest('[data-demo-retry]');
+    if (demoCurRetry) {
+      const host = demoCurRetry.closest('.demo-host');
+      if (!host) return;
+      const line = host.querySelector('.quickforge-error-line');
+      if (line) {
+        line.classList.add('quickforge-error-retrying');
+        line.innerHTML = `<span class="quickforge-error-icon">${ICONS.retry}</span><span class="quickforge-error-text">正在重试…</span>`;
+        setTimeout(() => renderMainComparisons(), 1100);
+      }
+      return;
+    }
+
+    const toastBtn = e.target.closest('[data-toast]');
+    if (toastBtn) {
+      showToast(toastBtn.dataset.toast);
+    }
+  });
+
+  renderScenarioBar();
+  renderMainComparisons();
+  renderMatrix();
+})();
+</script>
+</body>
+</html>

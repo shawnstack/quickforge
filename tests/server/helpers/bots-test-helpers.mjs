@@ -89,15 +89,18 @@ export async function seedBotRecord(name, options = {}) {
 }
 
 /** Import runBotHeartbeat with stubbed agent-manager and bot-session dependencies. */
-export async function importBotRunnerWithMocks(promptCalls) {
+export async function importBotRunnerWithMocks(promptCalls, overrides = {}) {
   vi.doMock('../../../server/agent-manager.mjs', () => ({
+    abortRun: vi.fn(async () => {}),
     agentEvents: { emit: () => {} },
     getSessionEventBus: () => null,
     isSessionFileRollbackBusy: () => false,
-    runPrompt: vi.fn(async (_sessionId, _prompt, _history, _a, _b, meta) => {
+    runPrompt: vi.fn(async (_sessionId, prompt, _history, _a, _b, meta) => {
       promptCalls.push(meta ?? null)
+      overrides.onPrompt?.(prompt, meta)
       return {}
     }),
+    ...overrides.agentManager,
   }))
   vi.doMock('../../../server/bot-session.mjs', () => ({
     sessionExists: vi.fn(async () => true),
@@ -110,12 +113,16 @@ export async function importBotRunnerWithMocks(promptCalls) {
 /** Import the bots route handler with a spyable destroyAgent mock. */
 export async function importBotsRouteWithMocks(destroyAgentMock) {
   vi.doMock('../../../server/agent-manager.mjs', () => ({
+    abortRun: vi.fn(async () => {}),
     agentEvents: { emit: () => {} },
     getSessionEventBus: () => null,
     isSessionFileRollbackBusy: () => false,
     destroyAgent: destroyAgentMock,
     getSessionStatus: vi.fn(() => ({ status: 'idle' })),
     runPrompt: vi.fn(async () => ({})),
+    updateSessionAccessMode: vi.fn(async () => ({})),
+    updateSessionModel: vi.fn(async () => ({})),
+    updateSessionThinkingLevel: vi.fn(async () => ({})),
     updateSessionTitle: vi.fn(async () => ({})),
   }))
   vi.doMock('../../../server/bot-session.mjs', () => ({

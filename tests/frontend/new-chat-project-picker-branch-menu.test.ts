@@ -108,4 +108,68 @@ describe('new chat branch selector', () => {
     expect(onCheckout).toHaveBeenCalledWith('main')
     expect(document.querySelector('.quickforge-empty-project-branch-menu')).toBeNull()
   })
+
+  it('dismisses project and branch popovers even when an outside control stops pointerdown propagation', async () => {
+    const projectTrigger = container.querySelector<HTMLElement>('.quickforge-empty-project-chip')!
+    const branchTrigger = container.querySelector<HTMLButtonElement>('button.quickforge-empty-project-branch')!
+    const outsideButton = document.createElement('button')
+    outsideButton.addEventListener('pointerdown', (event) => event.stopPropagation())
+    document.body.appendChild(outsideButton)
+
+    await act(async () => {
+      projectTrigger.click()
+    })
+    expect(document.querySelector('.quickforge-project-picker-popover')).not.toBeNull()
+
+    await act(async () => {
+      outsideButton.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
+    })
+    expect(document.querySelector('.quickforge-project-picker-popover')).toBeNull()
+
+    await act(async () => {
+      branchTrigger.click()
+    })
+    await flush()
+    const branchMenu = document.querySelector<HTMLElement>('.quickforge-empty-project-branch-menu')
+    expect(branchMenu).not.toBeNull()
+    expect(branchMenu?.className).toContain('z-[1000]')
+
+    await act(async () => {
+      outsideButton.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
+    })
+    expect(document.querySelector('.quickforge-empty-project-branch-menu')).toBeNull()
+  })
+
+  it('opens project and branch popovers below when space below is ample and flips above near the viewport bottom', async () => {
+    const originalHeight = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
+    const projectTrigger = container.querySelector<HTMLElement>('.quickforge-empty-project-chip')!
+    const branchTrigger = container.querySelector<HTMLButtonElement>('button.quickforge-empty-project-branch')!
+
+    vi.spyOn(projectTrigger, 'getBoundingClientRect').mockReturnValue({
+      left: 200, top: 420, bottom: 452, right: 360, width: 160, height: 32, x: 200, y: 420, toJSON: () => ({}),
+    })
+    await act(async () => {
+      projectTrigger.click()
+    })
+    const openBelowProject = document.querySelector<HTMLElement>('.quickforge-project-picker-popover')!
+    expect(openBelowProject.style.top).toBe('460px')
+    expect(openBelowProject.style.bottom).toBe('')
+    await act(async () => {
+      projectTrigger.click()
+    })
+
+    vi.spyOn(branchTrigger, 'getBoundingClientRect').mockReturnValue({
+      left: 360, top: 720, bottom: 752, right: 440, width: 80, height: 32, x: 360, y: 720, toJSON: () => ({}),
+    })
+    await act(async () => {
+      branchTrigger.click()
+    })
+    await flush()
+    const openAboveBranch = document.querySelector<HTMLElement>('.quickforge-empty-project-branch-menu')!
+    expect(openAboveBranch.style.top).toBe('auto')
+    expect(openAboveBranch.style.bottom).toBe('88px')
+
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
+  })
 })

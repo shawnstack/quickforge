@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- exports the MarkdownBlock component plus the pure image-scheme guard covered by tests. */
-import { Fragment, isValidElement, memo, useMemo, type ReactNode } from 'react'
+import { Fragment, isValidElement, memo, useMemo, type MouseEvent, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { preprocessLatexDelimiters, rehypeQfMath } from '@/lib/chat-math'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { CodeBlock, codeBlockLanguage } from './CodeBlock'
 import { KatexMath } from './KatexMath'
 import { LocalFilePathLink } from './LocalFilePathLink'
+import { classifyMarkdownLinkHref } from './markdown-links'
 import { splitStableMarkdown } from './markdown-stream-chunks'
 import { rehypeQfLocalFilePaths } from './rehype-local-file-paths'
 
@@ -43,14 +44,49 @@ export function isSafeMarkdownImageSrc(src: string): boolean {
   return scheme === 'data' && /^image\//i.test(src.slice(schemeMatch[0].length))
 }
 
+function handleHashLinkClick(event: MouseEvent<HTMLAnchorElement>, href: string): void {
+  const rawId = href.slice(1)
+  let targetId: string
+  try {
+    targetId = decodeURIComponent(rawId)
+  } catch {
+    targetId = rawId
+  }
+  const target = targetId ? document.getElementById(targetId) : null
+  event.preventDefault()
+  target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 const markdownComponents: Components = {
-  // 旧 `<markdown-block>` 渲染器对超链接无条件加 `target="_blank"` +
-  // `rel="noopener noreferrer"`（不区分协议）。
-  a: ({ href, children }) => (
-    <a className="text-primary underline" href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => {
+    const link = classifyMarkdownLinkHref(href)
+    if (link.kind === 'external' || link.kind === 'internal') {
+      return (
+        <a className="text-primary underline" href={link.href} target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+      )
+    }
+    if (link.kind === 'protocol') {
+      return (
+        <a className="text-primary underline" href={link.href} rel="noopener noreferrer">
+          {children}
+        </a>
+      )
+    }
+    if (link.kind === 'hash') {
+      return (
+        <a
+          className="text-primary underline"
+          href={link.href}
+          onClick={(event) => handleHashLinkClick(event, link.href)}
+        >
+          {children}
+        </a>
+      )
+    }
+    return <span>{children}</span>
+  },
   img: ({ src, alt, title }) => (
     <img
       className="my-2 max-w-full rounded-lg"
@@ -99,9 +135,17 @@ const markdownComponents: Components = {
 const markdownComponentsWithMath: Components = {
   ...markdownComponents,
   'qf-math': KatexMath,
-  'qf-file-path': ({ node }: { node?: { properties?: Record<string, unknown> } }) => {
+  'qf-file-path': ({
+    node,
+    children,
+  }: {
+    node?: { properties?: Record<string, unknown> }
+    children?: ReactNode
+  }) => {
     const path = node?.properties?.['data-path']
-    return typeof path === 'string' ? <LocalFilePathLink path={path} /> : null
+    if (typeof path !== 'string') return null
+    const isLink = node?.properties?.['data-link'] === 'true'
+    return isLink ? <LocalFilePathLink path={path}>{children}</LocalFilePathLink> : <LocalFilePathLink path={path} />
   },
 } as Components
 

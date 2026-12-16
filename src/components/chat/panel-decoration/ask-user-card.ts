@@ -55,15 +55,30 @@ export function buildAskDisplaySignature(ask: ServerAgentPendingAsk, disabled: b
   return JSON.stringify({ askId: ask.askId, count: ask.questions.length, disabled })
 }
 
-const cardTextHandlers = new WeakMap<HTMLElement, (text: string) => boolean>()
+type AskCardController = {
+  applyComposerText: (text: string) => boolean
+  updateDisabled: (nextDisabled: boolean, nextDisabledReason?: string) => void
+  cleanup: () => void
+}
+
+const cardControllers = new WeakMap<HTMLElement, AskCardController>()
 
 export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPendingAsk) {
   const { panel } = deps
-  const disabled = deps.disabled === true
+  let disabled = deps.disabled === true
+  let disabledReason = deps.disabledReason
   const signature = buildAskDisplaySignature(ask, disabled)
 
   const existing = panel.querySelector<HTMLElement>(`${ASK_CARD_SELECTOR}[data-ask-id="${CSS.escape(ask.askId)}"]`)
-  if (existing?.dataset.displaySignature === signature) return
+  if (existing) {
+    if (existing.dataset.displaySignature === signature) return
+    const controller = cardControllers.get(existing)
+    if (controller && Number(existing.dataset.questionCount) === ask.questions.length) {
+      existing.dataset.displaySignature = signature
+      controller.updateDisabled(disabled, disabledReason)
+      return
+    }
+  }
 
   removeAskUserCard(panel)
 
@@ -71,10 +86,12 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
   const answers: ServerAgentAskAnswer[] = questions.map(() => ({}))
   let step = 0
   let remark = ''
+  let isSubmitting = false
 
   const card = document.createElement('section')
   card.className = 'quickforge-ask-card'
   card.dataset.askId = ask.askId
+  card.dataset.questionCount = String(questions.length)
   card.dataset.displaySignature = signature
 
   const head = document.createElement('div')
@@ -278,39 +295,51 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
   }
 
   let advancing = false
+  let advanceTimer: number | undefined
+  let enterTimer: number | undefined
+  const cancelAdvanceTimer = () => {
+    if (advanceTimer !== undefined) {
+      window.clearTimeout(advanceTimer)
+      advanceTimer = undefined
+    }
+    advancing = false
+    body.classList.remove('quickforge-ask-body--leaving')
+  }
+  const finishPendingAdvance = () => {
+    if (!advancing) return
+    cancelAdvanceTimer()
+    step = Math.min(step + 1, questions.length)
+    renderStep()
+  }
   const advance = () => {
     if (advancing) return false
     disarmSkip()
     advancing = true
     body.classList.add('quickforge-ask-body--leaving')
-    window.setTimeout(() => {
-      advancing = false
-      step = Math.min(step + 1, questions.length)
-      body.classList.remove('quickforge-ask-body--leaving')
-      renderStep()
+    advanceTimer = window.setTimeout(() => {
+      advanceTimer = undefined
+      finishPendingAdvance()
       body.classList.add('quickforge-ask-body--enter')
-      window.setTimeout(() => body.classList.remove('quickforge-ask-body--enter'), 220)
+      if (enterTimer !== undefined) window.clearTimeout(enterTimer)
+      enterTimer = window.setTimeout(() => {
+        enterTimer = undefined
+        body.classList.remove('quickforge-ask-body--enter')
+      }, 220)
     }, 150)
     return true
   }
 
-  const showMessage = (text: string) => {
+  const showMessage = (text: string, disabledNotice = false) => {
     message.textContent = text
     message.hidden = false
+    if (disabledNotice) message.dataset.disabledNotice = 'true'
+    else delete message.dataset.disabledNotice
   }
 
-  /**
-   * Consume composer text as if it had been typed into the card.
-   *
-   * Question step → the text becomes the free-form answer (advancing exactly
-   * like the card's own Enter handler), or an exact option label when the
-   * question only allows the given options. Review step → the text becomes the
-   * card-level remark. Returns false when the text cannot be applied, so the
-   * host falls back to its normal streaming behaviour instead of dropping it.
-   */
   const applyComposerText = (text: string): boolean => {
     const value = text.trim()
     if (!value || disabled) return false
+    if (advancing) finishPendingAdvance()
     if (step >= questions.length) {
       remark = remark.trim() ? `${remark.trim()}\n${value}` : value
       renderStep()
@@ -321,6 +350,7 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
     if (question.allowCustom !== false) {
       answers[step].custom = value
       message.hidden = true
+      delete message.dataset.disabledNotice
       return advance()
     }
     const label = (question.options ?? []).find((option) => option.label.trim().toLowerCase() === value.toLowerCase())?.label
@@ -330,11 +360,13 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
     if (question.multiSelect === true) {
       if (!answer.choices.includes(label)) answer.choices.push(label)
       message.hidden = true
+      delete message.dataset.disabledNotice
       renderStep()
       return true
     }
     answer.choices = [label]
     message.hidden = true
+    delete message.dataset.disabledNotice
     return advance()
   }
 
@@ -347,27 +379,57 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
   })
 
   backBtn.addEventListener('click', () => {
+    cancelAdvanceTimer()
     message.hidden = true
+    delete message.dataset.disabledNotice
     disarmSkip()
     step = Math.max(0, step - 1)
     renderStep()
   })
 
   const setSubmitting = (submitting: boolean) => {
+    isSubmitting = submitting
     submitBtn.disabled = submitting || disabled
     skipBtn.disabled = submitting || disabled
     nextBtn.disabled = submitting || disabled
     backBtn.disabled = submitting
+    body.querySelectorAll<HTMLButtonElement>('.quickforge-ask-option').forEach((optionBtn) => {
+      optionBtn.disabled = submitting || disabled
+    })
+    const customInput = body.querySelector<HTMLTextAreaElement>('.quickforge-ask-custom-input')
+    if (customInput) customInput.disabled = submitting || disabled
     const remarkInput = body.querySelector<HTMLTextAreaElement>('.quickforge-ask-remark-input')
     if (remarkInput) remarkInput.disabled = submitting || disabled
     if (submitting) submitBtn.textContent = t('askUserSubmitting')
     else submitBtn.textContent = t('askUserSubmit')
   }
 
+  const updateDisabled = (nextDisabled: boolean, nextDisabledReason?: string) => {
+    disabled = nextDisabled
+    disabledReason = nextDisabledReason
+    setSubmitting(isSubmitting)
+    if (nextDisabled) {
+      showMessage(disabledReason || t('askUserUnavailable'), true)
+    } else if (!isSubmitting && message.dataset.disabledNotice === 'true') {
+      message.hidden = true
+      delete message.dataset.disabledNotice
+    }
+  }
+
+  const cleanup = () => {
+    if (skipArmTimer !== undefined) window.clearTimeout(skipArmTimer)
+    if (advanceTimer !== undefined) window.clearTimeout(advanceTimer)
+    if (enterTimer !== undefined) window.clearTimeout(enterTimer)
+    skipArmTimer = undefined
+    advanceTimer = undefined
+    enterTimer = undefined
+  }
+
   submitBtn.addEventListener('click', (event) => {
     event.stopPropagation()
     event.preventDefault()
     message.hidden = true
+    delete message.dataset.disabledNotice
     disarmSkip()
     setSubmitting(true)
     const trimmedRemark = remark.trim()
@@ -382,6 +444,7 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
     event.stopPropagation()
     event.preventDefault()
     message.hidden = true
+    delete message.dataset.disabledNotice
     if (!skipArmed) {
       skipArmed = true
       skipBtn.textContent = t('askUserSkipConfirm')
@@ -398,8 +461,8 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
 
   if (disabled) {
     skipBtn.disabled = true
-    if (deps.disabledReason) showMessage(deps.disabledReason)
-    else if (!deps.disabledReason) showMessage(t('askUserUnavailable'))
+    if (disabledReason) showMessage(disabledReason, true)
+    else if (!disabledReason) showMessage(t('askUserUnavailable'), true)
   }
   setSubmitting(false)
   renderStep()
@@ -407,7 +470,7 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
   const messageList = panel.querySelector('.qf-message-list')
   if (messageList) messageList.append(card)
   else panel.querySelector('.qf-chat-panel')?.append(card)
-  cardTextHandlers.set(card, applyComposerText)
+  cardControllers.set(card, { applyComposerText, updateDisabled, cleanup })
   card.scrollIntoView({ behavior: 'smooth', block: 'end' })
 }
 
@@ -418,10 +481,13 @@ export function injectAskUserCard(deps: AskUserCardDeps, ask: ServerAgentPending
  */
 export function submitAskTextToPendingAsk(panel: HTMLElement, text: string): boolean {
   const card = panel.querySelector<HTMLElement>(ASK_CARD_SELECTOR)
-  const handler = card ? cardTextHandlers.get(card) : undefined
-  return handler ? handler(text) : false
+  const controller = card ? cardControllers.get(card) : undefined
+  return controller ? controller.applyComposerText(text) : false
 }
 
 export function removeAskUserCard(panel: HTMLElement) {
-  panel.querySelectorAll(ASK_CARD_SELECTOR).forEach((element) => element.remove())
+  panel.querySelectorAll<HTMLElement>(ASK_CARD_SELECTOR).forEach((element) => {
+    cardControllers.get(element)?.cleanup()
+    element.remove()
+  })
 }

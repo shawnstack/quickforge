@@ -12,9 +12,9 @@ function renderMarkdown(content: string) {
   return renderToStaticMarkup(createElement(MarkdownBlock, { content }))
 }
 
-describe('markdown link parity with the legacy markdown-block renderer', () => {
-  it('opens every link in a new tab with the legacy rel pair', () => {
-    const markup = renderMarkdown('[docs](https://example.com/docs) and [local](/workspace/notes.md)')
+describe('markdown link handling', () => {
+  it('opens external and app-route links in a new tab with the safe rel pair', () => {
+    const markup = renderMarkdown('[docs](https://example.com/docs) and [preview](/api/workspace/preview/1/a.png)')
     const anchors = markup.match(/<a[^>]*>/g) ?? []
 
     expect(anchors).toHaveLength(2)
@@ -24,12 +24,19 @@ describe('markdown link parity with the legacy markdown-block renderer', () => {
     }
   })
 
-  it('keeps anchors without href in the legacy shape', () => {
-    const markup = renderMarkdown('[](#anchor)')
+  it('keeps in-page hash links on the current page without target="_blank"', () => {
+    const markup = renderMarkdown('[section](#anchor)')
     const anchor = markup.match(/<a[^>]*>/)?.[0] ?? ''
 
-    expect(anchor).toContain('target="_blank"')
-    expect(anchor).toContain('rel="noopener noreferrer"')
+    expect(anchor).toContain('href="#anchor"')
+    expect(anchor).not.toContain('target="_blank"')
+  })
+
+  it('never renders empty href anchors for file:// or sanitized protocols', () => {
+    const markup = renderMarkdown('[notes](file:///D:/quickforge/notes.md) and [bad](javascript:alert(1))')
+
+    expect(markup).not.toContain('<a ')
+    expect(markup).not.toContain('href=""')
   })
 })
 

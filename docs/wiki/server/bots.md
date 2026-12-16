@@ -35,6 +35,7 @@
     enabled, intervalMinutes, nextRunAt,
     lastWakeAt, lastSessionId,
     lastIdleReason, lastError,
+    consecutiveFailures, // 连续失败次数（≥3 次按 2x 指数退避，封顶 360 分钟；成功或切换开关归零）
     alwaysWake,          // 到点必醒（默认 false）：跳过「有没有活」的判定、每跳都真醒，见 §4
   },
   mascot: { shape, topper, catAccessory, deskbotAccessory, body, eye, animated, showOnComposer },   // 吉祥物外观：shape 四形态（mochi/deskbot/cat/classic），topper 软团子头顶饰件（ahoge/sprout/orb），catAccessory 小猫样式（classic/bell/floppy），deskbotAccessory 机宠款式（antenna/dual/retro），showOnComposer 控制输入框上方那只（默认 true），见 §7.2
@@ -50,10 +51,11 @@
 
 ## 3. 记忆：每个 bot 一份
 
-`buildInstructionsPayload()` 在项目 `kind === 'bot'` 时读 `<workspaceRoot>/MEMORY.md` 顶替全局 `~/.quickforge/memory/MEMORY.md` 那一块。于是：
+`buildInstructionsPayload()` 在项目 `kind === 'bot'` 时读 `<workspaceRoot>/MEMORY.md`（与全局记忆开关 `memory-settings.enabled` 解耦，关掉全局用户记忆不影响 bot 自身记忆与 `manage_global_memory` 工具）。系统提示词对 bot 会话改用专属的 `<bot_memory_policy>` 与 `<bot_memory>`，不再复用面向普通聊天的 `<memory_policy>` / `<global_user_memory>`（避免“不要存临时任务细节”与 bot 记进行中事项冲突）。于是：
 
-- 甲的 memory 不会出现在乙的提示词里；
-- 用户可以在设置抽屉里直接编辑它，改完下一轮生效。
+- 甲的 memory 不会出现在乙的提示词里，也不会误读用户全局记忆；
+- 用户可以在设置弹窗里直接编辑它，改完下一轮生效；
+- 备份与恢复的 `bots` 分区会连同 `MEMORY.md` 与 `.bot/heartbeat.md` 一并导出和跨机还原。
 
 工作记忆与经验库仍然是全局的——那两份是「这台机器上的我」的长期记忆，只属于单个 bot 的记忆用 `MEMORY.md`。
 
@@ -67,9 +69,10 @@
 
 | 情况 | 结论 |
 | --- | --- |
-| 从没醒过 | 醒（先认识环境） |
-| `.bot/inbox.md` 有内容 | 醒 |
-| 工作空间里有 `lastWakeAt` 之后的新文件 | 醒 |
+| 从没醒过 | 醒（`first-wake`，先认识环境） |
+| `.bot/inbox.md` 有内容 | 醒（`inbox`） |
+| 工作空间里有 `lastWakeAt` 之后的新文件 | 醒（`workspace-changed`） |
+| 距上次唤醒达到或超过 180 分钟 | 醒（`stale`，例行兜底） |
 | 其它 | 不醒，只把 `nextRunAt` 推后 |
 
 不醒的那一班**不往对话里写任何东西**——否则一小时一条「我醒了」，一天就把会话淹了。这是把「心跳」和「打卡」分开的地方。
@@ -84,22 +87,20 @@
 
 ### 4.1 心跳指令:固定头 + 可自我修改的操作模板 + 固定尾
 
-指令 = 服务端拼的固定头(处境 + botPath + **自进化授权**:模板和记忆都可以自己改 + **项目活派活半径**:发现/拆解/派活/验收自己做,**调研和实现**一律 spawn 给绑定该项目的子会话,且必须带 `--project <项目 id>`) + `.bot/heartbeat.md`(bot 的操作模板,创建时播种、可自我修改、缺失回退种子) + 固定尾(`[报告]` 契约、不 commit、不提问)。分界口诀:每次醒来都一样的放指令模板,每次醒来会变的放记忆;丢了会坏机制([报告]/不 commit/授权入口/派活半径)的钉在服务端。种子保持引导式给判断标准,不写场景化步骤(防过拟合)。文案全文见 [Bot 主动性设计](../../architecture/bot-proactivity.zh-CN.md) §3.2。
+指令 = 服务端拼的固定头(处境 + botPath + 本次唤醒原因 + 服务端认领的 `<bot_inbox>` 投喂正文 + **自进化授权**:模板和记忆都可以自己改 + 在 `quickforge-api` 启用时的**项目活派活半径**:发现/拆解/派活/验收自己做,**调研和实现**一律 spawn 给绑定该项目的子会话,且必须带 `--project <项目 id>`) + `.bot/heartbeat.md`(bot 的操作模板,创建时播种、可自我修改、缺失回退种子) + 固定尾(纯文本 `[报告]` 契约、不 commit、不提问)。分界口诀:每次醒来都一样的放指令模板,每次醒来会变的放记忆;丢了会坏机制([报告]/不 commit/授权入口/派活半径)的钉在服务端。种子保持引导式给判断标准,不写场景化步骤(防过拟合)。文案全文见 [Bot 主动性设计](../../architecture/bot-proactivity.zh-CN.md) §3.2。
 
-**半径同时写进了系统提示词(2026-11-25)。** 心跳指令只在心跳轮出现;用户直接找 bot 聊项目问题时没有心跳,那一轮里原先没有任何一句告诉它「项目活要派出去」,全靠 bot 自己从记忆里学。所以 `composeSystemPrompt()` 现在对 `kind: 'bot'` 的项目注入 `<bot_identity>`(常驻身份 + 项目活派给子会话 + `--project` + 自己验收),由 `buildInstructionsPayload()` 的 `botIdentity` 标记驱动,**且只在 quickforge-api skill 可用时渲染**(同 `<continuity>` 的条件:没有 skill 还写这段话,就是在教模型用不存在的东西)。普通项目会话自己就在项目目录里,没有「派给子会话」这回事,不注入。相应地,种子模板里的「半径」一节删掉了——规矩每轮都在系统提示词里,种子再写一份只是多一处会漂移的副本;种子只留 bot 自己的工作方式(接上上次的自己 / 做一件值得做的事 / 留痕与回滚)。
-
-为什么把「调研」也划进项目活:原先只写「实现不在本会话里做(探索、只读可以直接走 API)」,而「只读走 API」指的是 qf-api 的会话/状态查询,**不是读项目代码**。bot 要读用户项目源码只有两条路——`run_command`(绕过沙箱)或 `run_subagent`(子 agent 的工作目录是 bot 自己的目录,碰不到用户项目,也没有 skill 工具)。写明「读代码、查调用链、跑测试都算项目活」并钉住 `--project`(不带时 spawn 落在 bot 自己的项目里,子会话读不到用户项目的文件),两条歧路一起堵。
+**常驻身份与策略隔离。** `composeSystemPrompt()` 对 `kind: 'bot'` 的项目无条件注入 `<bot_identity>`（常驻身份、心跳轮次豁免「先请示再行动」原则、不自建常驻 `[自约]` 定时任务），项目派活段按 `quickforge-api` 是否启用条件拼接；同时对 bot 会话屏蔽 `<continuity>`，避免与自身心跳形成双节拍内耗。
 
 存量 bot 也有:`runBotHeartbeat` 每次开头跑一次幂等的 `ensureBotWorkspace`——建于模板化之前的 bot,下一次被 runner 扫到(最多 30 秒,或手动催醒)就会补上模板文件,已有记忆与已演化的模板不会被碰。
 
-### 4.2 `[报告]` 首行契约与通知
+### 4.2 `[报告]` 首行契约、超时与频控
 
-心跳轮回复的**首行以 `[报告]` 开头**才算有事要通知用户。`runBotHeartbeat` 发出 prompt 前先挂一个不阻塞 tick 链的 watcher（`watchBotHeartbeatReport`）：等 `agent_end`，解析最后一条 assistant 回复的首行（`parseHeartbeatReport`），带标记才经全局事件通道 emit `bot_heartbeat_notification`（payload 带 `reportKey` 去重）。无标记、idle 跳、心跳自身报错都不发。前端 App 层全局 SSE 收到后走现有 toast + `showTaskSystemNotification`（摘要进通知正文，点击打开 bot 会话）。
+心跳轮回复的**首行以 `[报告]`（容错轻度 Markdown 或 `【报告】`）开头**才算有事要通知用户。`runBotHeartbeat` 发出 prompt 前先挂一个不阻塞 tick 链的 watcher（`watchBotHeartbeatReport`；当会话因冷启动或空闲回收不在内存时回退监听全局 `agentEvents`）：等 `agent_end`，调用 `parseHeartbeatReport`（同时兼容字符串与 LLM content block 数组，并在遇到本轮 `user` 消息时停止回溯，避免空完成误报上一轮旧报告），通过每 bot 每小时上限（默认 6 条）频控后 emit `bot_heartbeat_notification`（payload 带 `reportKey` 去重）。单跳超过运行超时（默认 30 分钟）会自动触发 `abortRun` 兜底；连续失败 ≥3 次按 2x 指数退避（封顶 360 分钟），成功或翻转心跳开关归零。无标记、idle 跳、心跳自身报错都不发通知。前端 App 层全局 SSE 收到后走现有 toast + `showTaskSystemNotification`（摘要进通知正文，点击打开 bot 会话）。
 
 ### 4.3 投喂与催醒
 
-- **投喂**：`POST /api/bots/:id/inbox`（`appendBotInbox`）把文本带时间戳追加进 `.bot/inbox.md`；心跳开着时把 `nextRunAt` 提前到当前时间——只提前节拍不直接唤醒（保持单飞约束），下一轮扫描（≤30 秒）自然醒。入口在 bot 设置弹窗，投喂内容不进会话消息流。
-- **催醒**：侧栏 bot 行 hover 出「催它一下」（`AlarmClock`），调既有 `POST /api/bots/:id/wake` 跳过判活立刻跑一跳；busy 时禁用。
+- **投喂**：`POST /api/bots/:id/inbox`（`appendBotInbox`）在工作区锁内把文本带时间戳追加进 `.bot/inbox.md`；心跳开着时原子提前 `nextRunAt`（响应返回 `willWakeSoon: true`），心跳关着时提示已入收件箱并支持 `wakeNow: true` 立刻催醒。唤醒时服务端经 `claimBotInbox` 原子认领内容注入 `<bot_inbox>`：成功发出后归档至 `.bot/inbox-processed.md`（期间新到投喂写入全新 `inbox.md` 不会丢失）；启动失败则通过 `releaseClaimedInbox` 归还头部。
+- **催醒**：侧栏 bot 行 hover 出「催它一下」（`AlarmClock`），设置弹窗心跳状态卡也提供「催它一下」，调 `POST /api/bots/:id/wake` 跳过判活立刻跑一跳；busy 时禁用。
 
 ## 5. 上下文预算
 
@@ -110,15 +111,16 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/bots` | 列表（附 `busy` / `status` / `lastActivityAt`），按 `sortOrder` → `createdAt` 排序 |
-| POST | `/api/bots` | 建 bot：`{ name }`。会建目录、`MEMORY.md`、注册项目、建会话；新 bot 排在列表末尾 |
+| POST | `/api/bots` | 建 bot：`{ name, goal?, mascot?, accessMode?, heartbeat? }`。会建目录、`MEMORY.md`（若带 `goal` 写入「职责与目标」）、`.bot/heartbeat.md`、注册项目、建会话；`heartbeat.enabled: false` 时 `nextRunAt` 为 `null` |
 | PUT | `/api/bots/reorder` | 整组重排：`{ orderedIds }` 重编 `sortOrder`（0,1,2…），漏掉的按原相对顺序追在后面，返回新顺序的完整列表。与 `PUT /api/project/reorder` 同构 |
-| GET | `/api/bots/:id` | 单条 |
-| PATCH | `/api/bots/:id` | 改名字 / 技能 / 思考档 / 心跳（改间隔会重算 `nextRunAt`，关掉会清空它）/ 吉祥物外观（`mascot`，可只传部分字段）。**改名不动目录**——目录由 id 决定；改名会尽力同步两处外部引用：`projects.json` 里 `kind:'bot'` 项目的显示名、该 bot 会话的标题（失败只记日志，不回滚改名） |
-| DELETE | `/api/bots/:id` | 删记录和项目注册，**销毁会话**（`destroyAgent`：abort 在途生成、停 watcher、最终 persist 后从内存移除；历史消息保留在存储里），**目录保留** |
+| GET | `/api/bots/:id` | 单条（含完整心跳诊断与 `model` / `modelRef`） |
+| PATCH | `/api/bots/:id` | 原子化局部更新名字 / 模型 / 思考档 / 权限 / 心跳（改间隔重算 `nextRunAt`，关掉清空它，切换开关清错并归零 `consecutiveFailures`）/ 吉祥物外观（`mascot`）。改名同步 `projects.json` 与会话标题；改模型/思考档/权限同步到已存在的 bot 会话（对话区修改 bot 会话也会反向写回 `bots.json` 且不覆写全局默认） |
+| DELETE | `/api/bots/:id` | 删记录和项目注册，**销毁会话**（`destroyAgent`），**目录保留** |
 | GET | `/api/bots/:id/memory` | 读 `MEMORY.md` |
 | PUT | `/api/bots/:id/memory` | 写 `MEMORY.md` |
+| GET / PUT / DELETE | `/api/bots/:id/heartbeat-template` | 读取、保存、重置 `.bot/heartbeat.md` 为默认种子 |
 | POST | `/api/bots/:id/wake` | 立刻催醒一次（跳过「有没有活」的判断） |
-| POST | `/api/bots/:id/inbox` | 投喂：`{ text }` 追加进 `.bot/inbox.md`；心跳开着时把 `nextRunAt` 提前到当前时间 |
+| POST | `/api/bots/:id/inbox` | 投喂：`{ text, wakeNow? }` 追加进 `.bot/inbox.md`；返回 `willWakeSoon`，支持 `wakeNow: true` 立刻催醒 |
 | POST | `/api/bots/:id/open-in-explorer` | 在系统文件管理器里打开这个 bot 的目录（`workspacePath`）；**只放行本机调用**，远端 / 局域网请求 403（与 `POST /api/project/:id/open-in-explorer` 同一条边界） |
 
 `lastActivityAt` 是**实时算出来**的，不落库：取该 bot 会话 metadata 的 `lastModified`，用户直聊和心跳真醒都会刷新。会话在内存中时直接读内存态；服务重启或空闲回收后会话尚未加载，则回退读持久化 metadata 的 `lastModified`——只看内存会让刚重启后的 bot 退回更旧的 `heartbeat.lastWakeAt`（后者只在**整跳心跳完成**时才写，用户聊完侧栏仍显示几小时前，就是这条差异造成的）。

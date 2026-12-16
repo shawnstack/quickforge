@@ -1,4 +1,5 @@
 import { atomicSessionValueUpdate, atomicUpdate, atomicSessionRecordUpdate, isSessionStateAuthoritative, readSessionValue, readStore } from './storage.mjs'
+import { isBotOwnedSessionId } from './bots.mjs'
 import { logger } from './utils/logger.mjs'
 import { withSessionPersistenceLock } from './session-persistence-lock.mjs'
 
@@ -76,6 +77,7 @@ async function archiveInactiveSessionsUnlocked(options = {}) {
   const candidates = []
 
   for (const [sessionId, metadata] of Object.entries(metadataStore)) {
+    if (isBotOwnedSessionId(sessionId)) continue
     if (!metadata || metadata.archivedAt || metadata.messageCount === 0 || metadata.taskStatus === 'running') continue
     const metadataActivityTime = sessionActivityTime(metadata)
     if (metadataActivityTime !== null) {

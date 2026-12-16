@@ -57,7 +57,7 @@ describe('agent access menu close handshake', () => {
   it('leaves the React menu mounted, so the unmount stays clean', () => {
     let open = true
     act(() => { root.render(createElement(Harness, { open })) })
-    expect(container.querySelector('.quickforge-agent-access-menu')).not.toBeNull()
+    expect(document.body.querySelector('.quickforge-agent-access-menu')).not.toBeNull()
 
     registerAgentAccessMenuCloser(() => {
       open = false
@@ -65,7 +65,7 @@ describe('agent access menu close handshake', () => {
     })
     removeAgentAccessMenu(document.createElement('div'))
 
-    expect(container.querySelector('.quickforge-agent-access-menu')).toBeNull()
+    expect(document.body.querySelector('.quickforge-agent-access-menu')).toBeNull()
     expect(() => act(() => root.unmount())).not.toThrow()
     root = createRoot(container)
   })

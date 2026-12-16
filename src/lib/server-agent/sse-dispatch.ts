@@ -146,7 +146,7 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     }
 
     case 'ask_user_answered': {
-      forward = handleAskUserAnswered(core)
+      forward = handleAskUserAnswered(core, event)
       break
     }
 

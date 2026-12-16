@@ -6,19 +6,21 @@ const mocks = vi.hoisted(() => ({
   createGoalControlTools: vi.fn(),
   currentSessionTurnId: vi.fn(),
   deliverBackgroundCommandNotification: vi.fn(),
+  createAskUserPromise: vi.fn(),
   agentSessions: new Map(),
 }))
 
 vi.mock('../../server/agent-session-store.mjs', () => ({ agentSessions: mocks.agentSessions }))
 vi.mock('../../server/agent-subagent-runner.mjs', () => ({ runSubagent: vi.fn() }))
 vi.mock('../../server/agent-workflow-runner.mjs', () => ({ runWorkflow: vi.fn() }))
-vi.mock('../../server/agent-approval-orchestrator.mjs', () => ({ createAskUserPromise: vi.fn() }))
+vi.mock('../../server/agent-approval-orchestrator.mjs', () => ({ createAskUserPromise: mocks.createAskUserPromise }))
 vi.mock('../../server/tools/index.mjs', () => ({ loadSkillToolContext: vi.fn(async () => ({ globalSkills: [], projectSkills: [] })) }))
 vi.mock('../../server/tools/definitions.mjs', () => ({
+  askUserTool: { name: 'ask_user' },
   createSkillTools: vi.fn(async () => []),
   globalMemoryTool: { name: 'global_memory' },
   memoryNoteTools: [],
-  workspaceTools: [],
+  workspaceTools: [{ name: 'ask_user' }, { name: 'read_file' }],
 }))
 vi.mock('../../server/mcp/registry.mjs', () => ({ createMcpToolDefinitions: vi.fn(async () => []) }))
 vi.mock('../../server/plugins/registry.mjs', () => ({ createPluginToolDefinitions: vi.fn(async () => []) }))
@@ -42,7 +44,7 @@ vi.mock('../../server/agent-background-commands.mjs', () => ({
   deliverBackgroundCommandNotification: mocks.deliverBackgroundCommandNotification,
 }))
 
-const { attachTurnIdGetter, appendGoalTools } = await import('../../server/agent-tool-assembly.mjs')
+const { attachTurnIdGetter, appendGoalTools, createServerTools, supportsInteractiveAsk } = await import('../../server/agent-tool-assembly.mjs')
 
 describe('attachTurnIdGetter', () => {
   it('returns the same context object', () => {
@@ -190,5 +192,84 @@ describe('appendGoalTools', () => {
     appendGoalTools(session)
 
     expect(mocks.createGoalControlTools).not.toHaveBeenCalled()
+  })
+})
+
+describe('ask_user tool assembly', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.agentSessions.clear()
+  })
+
+  it('recognizes non-interactive session sources', () => {
+    expect(supportsInteractiveAsk(null)).toBe(true)
+    expect(supportsInteractiveAsk('web')).toBe(true)
+    expect(supportsInteractiveAsk('acp')).toBe(false)
+    expect(supportsInteractiveAsk('scheduled')).toBe(false)
+  })
+
+  it('mounts ask_user in global chats without a project context', async () => {
+    const tools = await createServerTools(
+      null,
+      null,
+      { globalSkillNames: [], projectSkillNames: [] },
+      false,
+      () => null,
+      {
+        includeAskUserTool: true,
+        includeMcpTools: false,
+        includePluginTools: false,
+        includeSkillTools: false,
+        parentSessionId: 'global-session-1',
+        sessionId: 'global-session-1',
+      },
+    )
+
+    expect(tools.map((tool) => tool.name)).toEqual(['ask_user'])
+  })
+
+  it('omits ask_user when includeAskUserTool is false even with a project context', async () => {
+    const tools = await createServerTools(
+      'proj-1',
+      { workspaceRoot: '/repo', project: { id: 'proj-1', name: 'Repo' } },
+      { globalSkillNames: [], projectSkillNames: [] },
+      true,
+      () => null,
+      {
+        includeAskUserTool: false,
+        includeMcpTools: false,
+        includePluginTools: false,
+        includeSkillTools: false,
+        parentSessionId: 'scheduled-session-1',
+        sessionId: 'scheduled-session-1',
+      },
+    )
+
+    expect(tools.map((tool) => tool.name)).toEqual(['read_file'])
+  })
+
+  it('forwards the execute abort signal to createAskUserPromise', async () => {
+    const session = { sessionId: 'sess-sig', agent: {} }
+    mocks.agentSessions.set('sess-sig', session)
+    mocks.createAskUserPromise.mockResolvedValue({ content: [], details: { askId: 'a1', skipped: false } })
+    const tools = await createServerTools(
+      null,
+      null,
+      { globalSkillNames: [], projectSkillNames: [] },
+      false,
+      () => null,
+      {
+        includeAskUserTool: true,
+        includeMcpTools: false,
+        includePluginTools: false,
+        includeSkillTools: false,
+        parentSessionId: 'sess-sig',
+        sessionId: 'sess-sig',
+      },
+    )
+    const askTool = tools.find((tool) => tool.name === 'ask_user')
+    const controller = new AbortController()
+    await askTool.execute('call-1', { question: 'Ready?' }, controller.signal)
+    expect(mocks.createAskUserPromise).toHaveBeenCalledWith(session, 'call-1', { question: 'Ready?' }, { signal: controller.signal })
   })
 })

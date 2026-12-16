@@ -11,7 +11,7 @@ import {
   DIALOG_OVERLAY,
   DIALOG_PRIMARY,
 } from './bot-dialog-styles'
-import type { BotMascot as BotMascotSettings, BotSummary } from './bots-data'
+import type { BotMascot as BotMascotSettings, BotSummary, CreateBotOptions } from './bots-data'
 import { BotMascot } from './mascot/BotMascot'
 import {
   MASCOT_SHAPE_OPTIONS,
@@ -19,8 +19,11 @@ import {
   pickRandomMascotPreset,
   type MascotAppearancePreset,
 } from './mascot/mascot-geometry'
+import { SwitchRow } from './BotSettingsSections'
 
-/** 新建 bot：问名字并可选初始形态与随机外观（自动错开已有 bot），其余由服务端建。 */
+export type NewBotExtraOptions = Pick<CreateBotOptions, 'goal' | 'heartbeat'>
+
+/** 新建 bot：问名字、可选职责与心跳初态、可选初始形态与随机外观（自动错开已有 bot）。 */
 export function NewBotDialog({
   open,
   existingBots,
@@ -34,9 +37,11 @@ export function NewBotDialog({
   pending?: boolean
   error?: string | null
   onCancel: () => void
-  onCreate: (name: string, mascot?: Partial<BotMascotSettings>) => void
+  onCreate: (name: string, mascot?: Partial<BotMascotSettings>, extra?: NewBotExtraOptions) => void
 }) {
   const [name, setName] = useState('')
+  const [goal, setGoal] = useState('')
+  const [autoHeartbeatOverride, setAutoHeartbeatOverride] = useState<boolean | null>(null)
   const [mascotDraft, setMascotDraft] = useState<MascotAppearancePreset>(() =>
     pickDistinctInitialMascot(existingBots),
   )
@@ -47,9 +52,20 @@ export function NewBotDialog({
   useModalIsolation(overlayRef, { enabled: open })
 
   const trimmed = name.trim()
+  const trimmedGoal = goal.trim()
+  const autoHeartbeat = autoHeartbeatOverride ?? Boolean(trimmedGoal)
+
   if (!open) return null
 
   const activeShapeMeta = MASCOT_SHAPE_OPTIONS.find((item) => item.id === mascotDraft.shape) ?? MASCOT_SHAPE_OPTIONS[0]
+
+  const submitCreate = () => {
+    if (!trimmed || pending) return
+    onCreate(trimmed, mascotDraft, {
+      ...(trimmedGoal ? { goal: trimmedGoal } : {}),
+      heartbeat: { enabled: autoHeartbeat },
+    })
+  }
 
   return (
     <div ref={overlayRef} className={DIALOG_OVERLAY} role="dialog" aria-modal="true" aria-label={t('newBot')}>
@@ -66,11 +82,30 @@ export function NewBotDialog({
             placeholder={t('newBotNamePlaceholder')}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && trimmed && !pending) onCreate(trimmed, mascotDraft)
+              if (event.key === 'Enter') submitCreate()
               if (event.key === 'Escape') onCancel()
             }}
             aria-label={t('newBotName')}
           />
+          <textarea
+            className={cn(DIALOG_FIELD, 'min-h-16 resize-y text-xs leading-5')}
+            value={goal}
+            rows={2}
+            placeholder={t('newBotGoalPlaceholder')}
+            onChange={(event) => setGoal(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') onCancel()
+            }}
+            aria-label={t('newBotGoal')}
+          />
+          <div className="rounded-lg border border-border px-3 py-1">
+            <SwitchRow
+              label={t('newBotAutoHeartbeat')}
+              checked={autoHeartbeat}
+              onToggle={() => setAutoHeartbeatOverride(!autoHeartbeat)}
+              hint={t('newBotAutoHeartbeatHint')}
+            />
+          </div>
           <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2">
             <BotMascot
               state="idle"
@@ -137,7 +172,7 @@ export function NewBotDialog({
             type="button"
             className={DIALOG_PRIMARY}
             disabled={!trimmed || pending}
-            onClick={() => onCreate(trimmed, mascotDraft)}
+            onClick={submitCreate}
           >
             {pending ? <Loader2 className="size-4 animate-spin" /> : t('create')}
           </button>

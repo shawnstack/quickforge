@@ -239,10 +239,25 @@ describe('createApprovalPromise', () => {
 describe('createAskUserPromise', () => {
   it('skips immediately when the params contain no usable question', async () => {
     const result = await createAskUserPromise(makeSession(), 'call-1', {})
-    expect(result.details).toEqual({ askId: null, skipped: true })
+    expect(result.details).toEqual({ askId: null, skipped: true, skipReason: 'no-questions' })
     expect(result.content[0].text).toContain('问题列表无效')
     expect(pendingAsks.size).toBe(0)
     expect(mocks.emitSessionEvent).not.toHaveBeenCalled()
+  })
+
+  it('returns immediately without blocking in non-interactive or unattended runs', async () => {
+    for (const overrides of [
+      { source: 'acp' },
+      { source: 'scheduled' },
+      { activeHeartbeat: { botId: 'bot-1', wakeAt: 1 } },
+      { interactiveAsk: false },
+    ]) {
+      const result = await createAskUserPromise(makeSession(overrides), 'call-ni', { question: 'Need input?' })
+      expect(result.details).toMatchObject({ askId: null, skipped: true, skipReason: 'non-interactive' })
+      expect(result.content[0].text).toContain('非交互')
+      expect(pendingAsks.size).toBe(0)
+      expect(mocks.emitSessionEvent).not.toHaveBeenCalled()
+    }
   })
 
   it('registers the ask and resolves with formatted answers', async () => {
@@ -262,6 +277,8 @@ describe('createAskUserPromise', () => {
       askId,
       toolCallId: 'call-1',
       questions: entry.questions,
+      requestedAt: entry.requestedAt,
+      expiresAt: entry.expiresAt,
     })
 
     entry.finish({ answers: [{ choices: ['A'] }] })
@@ -328,6 +345,8 @@ describe('createAskUserPromise', () => {
       askId: secondAskId,
       toolCallId: 'call-2',
       questions: secondEntry.questions,
+      requestedAt: secondEntry.requestedAt,
+      expiresAt: secondEntry.expiresAt,
     })
 
     secondEntry.finish({ skipped: true })
@@ -394,6 +413,59 @@ describe('createAskUserPromise', () => {
       await vi.advanceTimersByTimeAsync(0)
     }
     await Promise.all(asks.slice(0, ASK_QUEUE_MAX_WAITING + 1))
+    expect(pendingAsks.size).toBe(0)
+  })
+
+  it('settles a queued ask as aborted even when the session starts a fresh run with a new signal', async () => {
+    const firstRun = new AbortController()
+    const nextRun = new AbortController()
+    const session = makeSession({ sessionId: 'session-abort-race', agent: { signal: firstRun.signal } })
+    const first = createAskUserPromise(session, 'call-1', { question: 'First?' })
+    const second = createAskUserPromise(session, 'call-2', { question: 'Second?' })
+
+    mocks.emitSessionEvent.mockClear()
+    firstRun.abort()
+    session.agent.signal = nextRun.signal
+
+    await expect(first).resolves.toMatchObject({ details: { skipReason: 'aborted' } })
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(second).resolves.toMatchObject({ details: { askId: null, skipReason: 'aborted' } })
+    expect(pendingAsks.size).toBe(0)
+    expect(mocks.emitSessionEvent).not.toHaveBeenCalledWith(session, expect.objectContaining({
+      type: 'ask_user_required',
+      toolCallId: 'call-2',
+    }))
+  })
+
+  it('aborts an ask when the caller-provided tool signal aborts independently', async () => {
+    const sessionController = new AbortController()
+    const toolController = new AbortController()
+    const session = makeSession({ sessionId: 'session-tool-sig', agent: { signal: sessionController.signal } })
+    const promise = createAskUserPromise(session, 'call-1', { question: 'Proceed?' }, { signal: toolController.signal })
+
+    expect(pendingAsks.size).toBe(1)
+    toolController.abort()
+    await expect(promise).resolves.toMatchObject({ details: { skipped: true, skipReason: 'aborted' } })
+    expect(pendingAsks.size).toBe(0)
+  })
+
+  it('does not show a queued ask after an earlier ask paused the active goal', async () => {
+    const session = makeSession({
+      sessionId: 'session-goal-paused',
+      goalRun: { id: 'run-1' },
+      goal: { status: 'running' },
+    })
+    const first = createAskUserPromise(session, 'call-1', { question: 'First?' })
+    const second = createAskUserPromise(session, 'call-2', { question: 'Second?' })
+
+    const [, firstEntry] = pendingAsks.entries().next().value
+    session.goal = { status: 'paused', blocker: 'ask_skipped' }
+    firstEntry.finish({ skipped: true })
+    await first
+    await vi.advanceTimersByTimeAsync(0)
+
+    const secondResult = await second
+    expect(secondResult.details).toMatchObject({ askId: null, skipped: true, skipReason: 'aborted' })
     expect(pendingAsks.size).toBe(0)
   })
 

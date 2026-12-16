@@ -11,6 +11,7 @@ import {
   commandToolPermissionError,
   createCommandToolPermissions,
 } from './approval-store.mjs'
+import { cancelPendingAsksForSession } from './ask-store.mjs'
 import { createApprovalPromise } from './agent-approval-orchestrator.mjs'
 import { isMcpToolName, isReadOnlyMcpTool } from './mcp/registry.mjs'
 import { isPluginToolName } from './plugins/registry.mjs'
@@ -36,7 +37,7 @@ import {
   agentSessions,
   takeStashedSubagentErrorDetails,
 } from './agent-session-store.mjs'
-import { createServerTools, rebuildSessionTools, appendGoalTools, workflowApprovalArgs } from './agent-tool-assembly.mjs'
+import { createServerTools, rebuildSessionTools, appendGoalTools, supportsInteractiveAsk, workflowApprovalArgs } from './agent-tool-assembly.mjs'
 import { transformSessionContext } from './agent-context-transform.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { subscribeAgentSessionEvents } from './agent-run-events.mjs'
@@ -167,6 +168,7 @@ export async function createAgent(sessionId, config = {}) {
           allowedToolNames: profileToolNames,
           includeSubagentTool: false,
           includeWorkflowTool: false,
+          includeAskUserTool: false,
           includeMcpTools: false,
           mcpWaitForConnections,
           parentSessionId: sessionId,
@@ -175,6 +177,7 @@ export async function createAgent(sessionId, config = {}) {
           getTurnId: () => currentSessionTurnId(sessionId),
         }
       : {
+          includeAskUserTool: supportsInteractiveAsk(source),
           mcpWaitForConnections,
           parentSessionId: sessionId,
           sessionId,
@@ -363,6 +366,7 @@ export async function destroyAgent(sessionId) {
   for (const [_toolCallId, approval] of pendingApprovals) {
     if (approval.sessionId === sessionId) approval.reject(new Error('Session destroyed'))
   }
+  cancelPendingAsksForSession(sessionId, 'aborted')
 
   await persistSession(session).catch(() => undefined)
 

@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n'
 import { getToolRenderer } from '@/lib/tool-renderer-registry'
 import { useLiveToolResult } from '@/lib/live-tool-results-store'
 import { parseMcpToolName, McpToolRenderer } from '@/lib/tool-renderers/mcp-tool-renderer'
-import { isRecord, renderToolChevron, ToolDetails } from '@/lib/tool-renderers/shared'
+import { isRecord, renderStatusIcon, renderToolChevron, ToolDetails } from '@/lib/tool-renderers/shared'
 import { fetchToolResultFullText } from './attachment-client'
 import type { AgentTool, ToolCall, ToolResultMessage } from './ChatTypes'
 
@@ -141,7 +141,7 @@ function ToolStatusIcon({ state }: { state: ToolCardState }) {
     <Code
       className={cn(
         'inline-block size-4',
-        state === 'error' ? 'text-destructive' : 'text-green-600 dark:text-green-500',
+        state === 'error' ? 'quickforge-tool-type-icon text-muted-foreground' : 'text-green-600 dark:text-green-500',
       )}
     />
   )
@@ -201,6 +201,7 @@ function DefaultToolCardBody({
               {result ? `: ${toolName}` : ''}
             </span>
             {renderToolChevron()}
+            {state === 'error' ? renderStatusIcon('error') : null}
           </summary>
         }
       >

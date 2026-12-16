@@ -14,6 +14,9 @@ import {
 } from './slash-invocation-chip'
 import type { SlashCatalog } from '@/lib/slash-catalog'
 import { t } from '@/lib/i18n'
+import { bindSuggestionMenuReposition, positionSuggestionMenu } from './suggestion-menu-position'
+
+const COMMAND_SUGGESTIONS_MAX_HEIGHT_PX = 336
 
 type CommandSuggestionsOptions = {
   panel: HTMLElement
@@ -53,6 +56,7 @@ export function createCommandSuggestions({
   let menuOpenAtLastUpdate = false
   let menuDismissedUntilExplicitUpdate = false
   let documentDismissHandler: ((event: Event) => void) | null = null
+  let repositionCleanup: (() => void) | null = null
   let renderedSignature: string | null = null
 
   const chip = createSlashInvocationChip({ panel })
@@ -102,6 +106,10 @@ export function createCommandSuggestions({
   }
 
   const removeMenu = () => {
+    if (repositionCleanup) {
+      repositionCleanup()
+      repositionCleanup = null
+    }
     if (documentDismissHandler) {
       document.removeEventListener('pointerdown', documentDismissHandler, true)
       documentDismissHandler = null
@@ -393,6 +401,10 @@ export function createCommandSuggestions({
 
     if (!existing) {
       editor.parentElement?.insertBefore(suggestions, editor)
+      repositionCleanup?.()
+      repositionCleanup = bindSuggestionMenuReposition(suggestions, editor, COMMAND_SUGGESTIONS_MAX_HEIGHT_PX)
+    } else {
+      positionSuggestionMenu(suggestions, editor, COMMAND_SUGGESTIONS_MAX_HEIGHT_PX)
     }
 
     setActiveRow(visibleRows(), 0)

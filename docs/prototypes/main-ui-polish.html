@@ -1,0 +1,2069 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-variant="refined" data-theme="light" data-scene="chat">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge 主界面质感优化方案 — 交互原型</title>
+  <style>
+    /* ================================================================
+       QuickForge Main UI Polish Proposal
+       Supports live switching:
+         data-variant: "refined" (优化方案) | "before" (当前线上基线)
+         data-theme:   "light" | "dark"
+         data-scene:   "chat" | "empty"
+       ================================================================ */
+
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
+
+      --dur-fast: 120ms;
+      --dur-base: 180ms;
+      --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --sidebar-w: 256px;
+      --inspector-w: 368px;
+      --header-h: 48px;
+      --canvas-radius: 14px;
+      --chat-max-w: 760px;
+    }
+
+    /* ---------------- REFINED · LIGHT (微暖纸感石材中性色) ---------------- */
+    html[data-variant="refined"][data-theme="light"] {
+      color-scheme: light;
+      --shell-bg: #F4F3F0;
+      --shell-hover: #EAE8E3;
+      --shell-active: #FFFFFF;
+      --shell-active-border: rgba(24, 24, 27, 0.08);
+      --shell-active-shadow: 0 1px 2px rgba(24, 24, 27, 0.045);
+
+      --canvas-bg: #FFFFFF;
+      --surface-subtle: #F7F6F3;
+      --surface-elevated: #FFFFFF;
+      --surface-code: #F8F7F5;
+      --surface-code-head: #F2F1EE;
+
+      --ink-1: #18181B;
+      --ink-2: #52525B;
+      --ink-3: #8A8A93;
+      --ink-4: #A8A8B0;
+
+      --hairline: rgba(24, 24, 27, 0.085);
+      --hairline-strong: rgba(24, 24, 27, 0.14);
+      --accent: #0F766E;
+      --accent-soft: rgba(15, 118, 110, 0.09);
+      --accent-ink: #0D655E;
+      --link: #2563A8;
+      --warn: #B45309;
+      --success: #15803D;
+
+      --composer-bg: #FFFFFF;
+      --composer-border: rgba(24, 24, 27, 0.11);
+      --composer-border-focus: rgba(24, 24, 27, 0.24);
+      --composer-shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 10px 26px -14px rgba(24, 24, 27, 0.13);
+      --composer-shadow-focus: 0 0 0 3px rgba(24, 24, 27, 0.06), 0 8px 22px -12px rgba(24, 24, 27, 0.14);
+      --composer-radius: 18px;
+
+      --user-bubble-bg: #F4F3F0;
+      --user-bubble-border: rgba(24, 24, 27, 0.075);
+      --user-bubble-radius: 14px;
+      --user-bubble-shadow: none;
+
+      --send-bg: #18181B;
+      --send-ink: #FFFFFF;
+      --seg-track: rgba(24, 24, 27, 0.055);
+      --seg-active: #FFFFFF;
+      --seg-active-border: rgba(24, 24, 27, 0.07);
+      --scroll-thumb: rgba(24, 24, 27, 0.14);
+      --scroll-thumb-hover: rgba(24, 24, 27, 0.28);
+
+      --syn-kw: #8B3A7E;
+      --syn-str: #1C7A52;
+      --syn-prop: #1F5B99;
+      --syn-num: #B45309;
+      --syn-cm: #8E8E98;
+    }
+
+    /* ---------------- REFINED · DARK (微冷石墨炭黑，无白边泄漏) ---------------- */
+    html[data-variant="refined"][data-theme="dark"] {
+      color-scheme: dark;
+      --shell-bg: #111215;
+      --shell-hover: rgba(255, 255, 255, 0.055);
+      --shell-active: #1D1F25;
+      --shell-active-border: rgba(255, 255, 255, 0.085);
+      --shell-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+      --canvas-bg: #16171B;
+      --surface-subtle: #1C1E24;
+      --surface-elevated: #1E2027;
+      --surface-code: #121317;
+      --surface-code-head: #191B20;
+
+      --ink-1: #ECEEF2;
+      --ink-2: #A0A5B1;
+      --ink-3: #6C727F;
+      --ink-4: #4E5360;
+
+      --hairline: rgba(255, 255, 255, 0.08);
+      --hairline-strong: rgba(255, 255, 255, 0.15);
+      --accent: #2DD4BF;
+      --accent-soft: rgba(45, 212, 191, 0.12);
+      --accent-ink: #5EEAD4;
+      --link: #7AB3F0;
+      --warn: #F59E0B;
+      --success: #34D399;
+
+      --composer-bg: #1C1E24;
+      --composer-border: rgba(255, 255, 255, 0.11);
+      --composer-border-focus: rgba(255, 255, 255, 0.24);
+      --composer-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --composer-shadow-focus: 0 0 0 3px rgba(255, 255, 255, 0.06), 0 10px 26px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --composer-radius: 18px;
+
+      --user-bubble-bg: #20222A;
+      --user-bubble-border: rgba(255, 255, 255, 0.08);
+      --user-bubble-radius: 14px;
+      --user-bubble-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+      --send-bg: #ECEEF2;
+      --send-ink: #111215;
+      --seg-track: rgba(255, 255, 255, 0.05);
+      --seg-active: #252831;
+      --seg-active-border: rgba(255, 255, 255, 0.09);
+      --scroll-thumb: rgba(255, 255, 255, 0.13);
+      --scroll-thumb-hover: rgba(255, 255, 255, 0.25);
+
+      --syn-kw: #D291C8;
+      --syn-str: #7EE0B5;
+      --syn-prop: #7AB3F0;
+      --syn-num: #F6B96B;
+      --syn-cm: #697080;
+    }
+
+    /* ---------------- BEFORE · LIGHT (还原当前线上基线特征) ---------------- */
+    html[data-variant="before"][data-theme="light"] {
+      color-scheme: light;
+      --header-h: 56px;
+      --canvas-radius: 16px;
+      --shell-bg: #F3F4F6;
+      --shell-hover: #E5E7EB;
+      --shell-active: #E5E7EB;
+      --shell-active-border: transparent;
+      --shell-active-shadow: 0 8px 22px -20px rgba(15, 23, 42, 0.32);
+
+      --canvas-bg: #FFFFFF;
+      --surface-subtle: #F7F7F7;
+      --surface-elevated: #FFFFFF;
+      --surface-code: #F7F7F7;
+      --surface-code-head: #F1F1F1;
+
+      --ink-1: #0A0A0A;
+      --ink-2: #525252;
+      --ink-3: #737373;
+      --ink-4: #A3A3A3;
+
+      --hairline: rgba(229, 229, 229, 0.78);
+      --hairline-strong: #E5E5E5;
+      --accent: #171717;
+      --accent-soft: rgba(23, 23, 23, 0.07);
+      --accent-ink: #171717;
+      --link: #2E649E;
+      --warn: #D97706;
+      --success: #059669;
+
+      --composer-bg: rgba(255, 255, 255, 0.88);
+      --composer-border: rgba(229, 229, 229, 0.85);
+      --composer-border-focus: rgba(23, 23, 23, 0.42);
+      --composer-shadow: 0 22px 70px -34px rgba(15, 23, 42, 0.45), 0 10px 28px -22px rgba(10, 10, 10, 0.45);
+      --composer-shadow-focus: 0 18px 48px -34px rgba(15, 23, 42, 0.38);
+      --composer-radius: 24px;
+
+      --user-bubble-bg: #F8F8F8;
+      --user-bubble-border: #E5E5E5;
+      --user-bubble-radius: 18px 18px 6px 18px;
+      --user-bubble-shadow: 0 10px 28px -24px rgba(0, 0, 0, 0.55);
+
+      --send-bg: #171717;
+      --send-ink: #FFFFFF;
+      --seg-track: rgba(245, 245, 245, 0.5);
+      --seg-active: #FFFFFF;
+      --seg-active-border: #E5E5E5;
+      --scroll-thumb: #E5E5E5;
+      --scroll-thumb-hover: rgba(0, 0, 0, 0);
+
+      --syn-kw: #8B3A7E;
+      --syn-str: #1C7A52;
+      --syn-prop: #1F5B99;
+      --syn-num: #B45309;
+      --syn-cm: #8E8E98;
+    }
+
+    /* ---------------- BEFORE · DARK (含现状纯灰 & 空态白边泄漏复现) ---------------- */
+    html[data-variant="before"][data-theme="dark"] {
+      color-scheme: dark;
+      --header-h: 56px;
+      --canvas-radius: 16px;
+      --shell-bg: #0E0E0E;
+      --shell-hover: rgba(64, 64, 64, 0.55);
+      --shell-active: rgba(64, 64, 64, 0.55);
+      --shell-active-border: transparent;
+      --shell-active-shadow: 0 8px 22px -20px rgba(0, 0, 0, 0.55);
+
+      --canvas-bg: #0A0A0A;
+      --surface-subtle: #1B1B1B;
+      --surface-elevated: #1F1F1F;
+      --surface-code: #141414;
+      --surface-code-head: #1C1C1C;
+
+      --ink-1: #FAFAFA;
+      --ink-2: #A3A3A3;
+      --ink-3: #737373;
+      --ink-4: #525252;
+
+      --hairline: rgba(64, 64, 64, 0.65);
+      --hairline-strong: #3F3F3F;
+      --accent: #E5E5E5;
+      --accent-soft: rgba(255, 255, 255, 0.08);
+      --accent-ink: #FAFAFA;
+      --link: #7AB3F0;
+      --warn: #F59E0B;
+      --success: #34D399;
+
+      --composer-bg: rgba(31, 31, 31, 0.88);
+      --composer-border: rgba(64, 64, 64, 0.78);
+      --composer-border-focus: rgba(229, 229, 229, 0.42);
+      --composer-shadow: 0 22px 70px -34px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --composer-shadow-focus: 0 18px 48px -34px rgba(0, 0, 0, 0.75);
+      --composer-radius: 24px;
+
+      --user-bubble-bg: #1E1E1E;
+      --user-bubble-border: #333333;
+      --user-bubble-radius: 18px 18px 6px 18px;
+      --user-bubble-shadow: 0 10px 28px -24px rgba(0, 0, 0, 0.8);
+
+      --send-bg: #E5E5E5;
+      --send-ink: #171717;
+      --seg-track: rgba(64, 64, 64, 0.35);
+      --seg-active: #0A0A0A;
+      --seg-active-border: #3F3F3F;
+      --scroll-thumb: #333333;
+      --scroll-thumb-hover: rgba(0, 0, 0, 0);
+
+      --syn-kw: #D291C8;
+      --syn-str: #7EE0B5;
+      --syn-prop: #7AB3F0;
+      --syn-num: #F6B96B;
+      --syn-cm: #697080;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    *::-webkit-scrollbar { width: 7px; height: 7px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: var(--scroll-thumb-hover);
+      background-clip: content-box;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--ink-1);
+      background: var(--shell-bg);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.97); }
+
+    svg { display: block; flex-shrink: 0; }
+
+    /* ---------------- 顶部方案评审切换条 (原型专用壳层) ---------------- */
+    .preview-bar {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 14px;
+      background: var(--shell-bg);
+      border-bottom: 1px solid var(--hairline);
+      font-size: 12px;
+      color: var(--ink-2);
+      user-select: none;
+    }
+
+    .preview-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .preview-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: var(--ink-1);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .preview-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .preview-hint {
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .preview-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .pill-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--seg-track);
+      border: 1px solid var(--hairline);
+    }
+
+    .pill-btn {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .pill-btn:hover { color: var(--ink-1); }
+    .pill-btn[aria-pressed="true"] {
+      background: var(--seg-active);
+      color: var(--ink-1);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .pill-btn-diff[aria-pressed="true"] {
+      color: var(--accent-ink);
+    }
+
+    /* ---------------- 主应用三栏骨架 ---------------- */
+    .app-shell {
+      display: flex;
+      height: calc(100vh - 40px);
+      width: 100%;
+      background: var(--shell-bg);
+      padding-top: 4px;
+      transition: background var(--dur-base) var(--ease-out);
+    }
+
+    /* ---------------- L0: 左侧边栏 ---------------- */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--shell-bg);
+      transition: width var(--dur-base) var(--ease-out), background var(--dur-base) var(--ease-out);
+      overflow: hidden;
+    }
+    .sidebar.is-collapsed { width: 56px; }
+    .sidebar.is-collapsed .hide-when-collapsed { display: none !important; }
+    .sidebar.is-collapsed .sidebar-top { padding: 8px 10px 6px; }
+    .sidebar.is-collapsed .sidebar-nav-row { justify-content: center; padding: 0; width: 36px; margin: 0 auto; }
+
+    .sidebar-top {
+      padding: 6px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 32px;
+    }
+
+    .brand-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 30px;
+      padding: 0 6px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink-1);
+      transition: background var(--dur-fast) var(--ease-out);
+    }
+    .brand-btn:hover { background: var(--shell-hover); }
+
+    .brand-mark {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--ink-1);
+      color: var(--canvas-bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .icon-btn:hover { background: var(--shell-hover); color: var(--ink-1); }
+
+    /* 对话 / Bot 模式切换 */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--seg-track);
+    }
+
+    .mode-switch-btn {
+      height: 26px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      border: 1px solid transparent;
+      transition: all var(--dur-fast) var(--ease-out);
+    }
+    .mode-switch-btn:hover { color: var(--ink-1); }
+    .mode-switch-btn.is-active {
+      background: var(--seg-active);
+      color: var(--ink-1);
+      border-color: var(--seg-active-border);
+      box-shadow: var(--shell-active-shadow);
+    }
+
+    html[data-variant="before"] .mode-switch-btn { font-weight: 350; }
+    html[data-variant="before"] .mode-switch-btn.is-active { box-shadow: none; }
+
+    /* 快捷操作行 */
+    .sidebar-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .sidebar-nav-row {
+      height: 31px;
+      padding: 0 8px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 450;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .sidebar-nav-row:hover {
+      background: var(--shell-hover);
+      color: var(--ink-1);
+    }
+    .sidebar-nav-row .kbd {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline);
+      background: var(--canvas-bg);
+      opacity: 0.85;
+    }
+    html[data-variant="before"] .sidebar-nav-row { font-weight: 350; }
+    html[data-variant="before"] .sidebar-nav-row .kbd { display: none; }
+
+    /* 列表滚动区 */
+    .sidebar-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 4px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sidebar-section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 8px 4px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: var(--ink-3);
+      user-select: none;
+    }
+    html[data-variant="before"] .sidebar-section-label {
+      font-size: 13px;
+      font-weight: 350;
+      letter-spacing: 0;
+      color: var(--ink-4);
+    }
+
+    .sidebar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .session-row {
+      position: relative;
+      height: 31px;
+      padding: 0 8px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 420;
+      color: var(--ink-2);
+      border: 1px solid transparent;
+      text-align: left;
+      width: 100%;
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+    }
+    .session-row:hover {
+      background: var(--shell-hover);
+      color: var(--ink-1);
+    }
+    .session-row.is-child {
+      padding-left: 26px;
+    }
+
+    .session-row.is-active {
+      background: var(--shell-active);
+      color: var(--ink-1);
+      font-weight: 500;
+      border-color: var(--shell-active-border);
+      box-shadow: var(--shell-active-shadow);
+    }
+
+    /* 优化版选中态：左侧极细 2px 精致指示微条 */
+    html[data-variant="refined"] .session-row.is-active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      bottom: 7px;
+      width: 2.5px;
+      border-radius: 99px;
+      background: var(--accent);
+    }
+
+    html[data-variant="before"] .session-row { font-weight: 350; }
+    html[data-variant="before"] .session-row.is-active { font-weight: 350; }
+
+    .session-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .session-time {
+      flex-shrink: 0;
+      font-size: 11px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--success);
+      flex-shrink: 0;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--hairline);
+      padding: 8px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    /* ---------------- L1: 中央主画布 ---------------- */
+    .main-canvas {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--canvas-bg);
+      border-top-left-radius: var(--canvas-radius);
+      border-top: 1px solid var(--hairline);
+      border-left: 1px solid var(--hairline);
+      overflow: hidden;
+      transition: background var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
+    }
+
+    /* 顶部栏 */
+    .conv-header {
+      height: var(--header-h);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 14px 0 18px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--canvas-bg);
+    }
+
+    .conv-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .conv-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--ink-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 280px;
+    }
+
+    .header-slash {
+      color: var(--ink-4);
+      font-weight: 300;
+      user-select: none;
+    }
+    html[data-variant="before"] .header-slash { display: none; }
+
+    .meta-chip {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12.5px;
+      font-weight: 450;
+      color: var(--ink-2);
+      background: var(--surface-subtle);
+      border: 1px solid var(--hairline);
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+      white-space: nowrap;
+    }
+    button.meta-chip:hover {
+      background: var(--shell-hover);
+      color: var(--ink-1);
+      border-color: var(--hairline-strong);
+    }
+
+    .dirty-badge {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--warn);
+      background: rgba(180, 83, 9, 0.1);
+      padding: 0 5px;
+      border-radius: 99px;
+      line-height: 16px;
+    }
+    html[data-theme="dark"] .dirty-badge { background: rgba(245, 158, 11, 0.14); }
+
+    html[data-variant="before"] .meta-chip {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: transparent;
+      border-color: transparent;
+      font-size: 13px;
+    }
+    html[data-variant="before"] .dirty-badge { display: none; }
+
+    .conv-header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--seg-track);
+      border: 1px solid var(--hairline);
+    }
+
+    .view-switch-btn {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: all var(--dur-fast) var(--ease-out);
+    }
+    .view-switch-btn.is-active {
+      background: var(--seg-active);
+      color: var(--ink-1);
+      box-shadow: var(--shell-active-shadow);
+    }
+
+    .header-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--hairline);
+      margin: 0 2px;
+    }
+
+    /* ---------------- 对话主体容器 ---------------- */
+    .chat-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .scene-chat, .scene-empty {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    html[data-scene="chat"] .scene-empty { display: none; }
+    html[data-scene="empty"] .scene-chat { display: none; }
+
+    /* 消息滚动流 */
+    .message-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-gutter: stable both-edges;
+      padding: 24px 20px 28px;
+    }
+
+    .message-column {
+      max-width: var(--chat-max-w);
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* 用户消息 */
+    .msg-user-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .msg-user-bubble {
+      max-width: min(76%, 560px);
+      padding: 10px 15px;
+      border-radius: var(--user-bubble-radius);
+      background: var(--user-bubble-bg);
+      border: 1px solid var(--user-bubble-border);
+      box-shadow: var(--user-bubble-shadow);
+      color: var(--ink-1);
+      font-size: 14px;
+      line-height: 1.6;
+      letter-spacing: -0.005em;
+    }
+
+    /* AI 消息与过程折叠 */
+    .msg-assistant {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      color: var(--ink-1);
+    }
+
+    .process-group {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .process-summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      padding: 4px 0 8px;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 12.5px;
+      color: var(--ink-3);
+      text-align: left;
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+    .process-summary:hover { color: var(--ink-1); }
+
+    .process-chevron {
+      width: 14px;
+      height: 14px;
+      color: var(--ink-3);
+      transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+    }
+    .process-group[data-open="true"] .process-chevron { transform: rotate(90deg); }
+
+    /* 对比还原：旧版 chevron 默认隐藏 */
+    html[data-variant="before"] .process-chevron { opacity: 0; }
+    html[data-variant="before"] .process-summary:hover .process-chevron { opacity: 1; }
+
+    .process-duration {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-4);
+    }
+
+    .process-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows var(--dur-base) var(--ease-out);
+    }
+    .process-group[data-open="true"] .process-body { grid-template-rows: 1fr; }
+
+    .process-body-inner {
+      overflow: hidden;
+    }
+
+    .process-timeline {
+      margin: 10px 0 4px 7px;
+      padding-left: 14px;
+      border-left: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .thinking-line {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      line-height: 1.55;
+      padding: 2px 0;
+    }
+
+    .tool-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px;
+      margin-left: -8px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-out);
+    }
+    .tool-row:hover { background: var(--surface-subtle); }
+
+    .tool-name { font-weight: 500; color: var(--ink-2); }
+    .tool-arg {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-3);
+      background: var(--surface-subtle);
+      border: 1px solid var(--hairline);
+      padding: 1px 6px;
+      border-radius: 5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    html[data-variant="before"] .tool-arg {
+      background: transparent;
+      border-color: transparent;
+      padding: 0;
+    }
+    .tool-stat {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-4);
+    }
+
+    /* AI Markdown 正文 */
+    .md-prose {
+      font-size: 14.5px;
+      line-height: 1.72;
+      color: var(--ink-1);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .md-prose p { color: var(--ink-1); }
+    .md-prose strong { font-weight: 600; color: var(--ink-1); }
+
+    .md-prose ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .md-prose li::marker { color: var(--ink-3); }
+
+    .file-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--link);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent);
+      transition: text-decoration-color var(--dur-fast);
+    }
+    .file-link:hover { text-decoration-color: var(--link); }
+
+    .inline-code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 1.5px 5.5px;
+      border-radius: 5px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--hairline);
+      color: var(--ink-1);
+    }
+
+    /* 代码块 */
+    .code-card {
+      border-radius: 11px;
+      border: 1px solid var(--hairline);
+      background: var(--surface-code);
+      overflow: hidden;
+    }
+    .code-card-head {
+      height: 34px;
+      padding: 0 10px 0 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface-code-head);
+      border-bottom: 1px solid var(--hairline);
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+    .code-lang {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-2);
+    }
+    .copy-btn {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background var(--dur-fast), color var(--dur-fast);
+    }
+    .copy-btn:hover { background: var(--shell-hover); color: var(--ink-1); }
+
+    .code-card pre {
+      padding: 13px 15px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--ink-1);
+    }
+    .syn-kw { color: var(--syn-kw); }
+    .syn-str { color: var(--syn-str); }
+    .syn-prop { color: var(--syn-prop); }
+    .syn-num { color: var(--syn-num); }
+    .syn-cm { color: var(--syn-cm); }
+
+    /* 消息操作行 */
+    .msg-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      margin-top: -4px;
+      opacity: 0.72;
+      transition: opacity var(--dur-fast);
+    }
+    .msg-assistant:hover .msg-actions { opacity: 1; }
+    .msg-action-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-3);
+      transition: background var(--dur-fast), color var(--dur-fast);
+    }
+    .msg-action-btn:hover { background: var(--surface-subtle); color: var(--ink-1); }
+
+    /* ---------------- L2: Composer 输入区 ---------------- */
+    .composer-dock {
+      flex-shrink: 0;
+      padding: 4px 20px 16px;
+      background: linear-gradient(to top, var(--canvas-bg) 82%, transparent);
+    }
+
+    .composer-shell {
+      max-width: var(--chat-max-w);
+      margin: 0 auto;
+    }
+
+    .composer-box {
+      border-radius: var(--composer-radius);
+      border: 1px solid var(--composer-border);
+      background: var(--composer-bg);
+      box-shadow: var(--composer-shadow);
+      transition:
+        border-color var(--dur-base) var(--ease-out),
+        box-shadow var(--dur-base) var(--ease-out),
+        background var(--dur-base) var(--ease-out);
+      overflow: hidden;
+    }
+    .composer-box:focus-within {
+      border-color: var(--composer-border-focus);
+      box-shadow: var(--composer-shadow-focus);
+    }
+
+    /* 复现现状空态在深色模式下硬编码 white 导致的顶边泛白缺陷 */
+    html[data-variant="before"][data-theme="dark"] .scene-empty .composer-box {
+      background: color-mix(in oklab, #222 92%, white);
+      box-shadow: 0 34px 90px -46px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .composer-input {
+      width: 100%;
+      min-height: 54px;
+      max-height: 180px;
+      padding: 14px 16px 6px;
+      border: 0;
+      outline: 0;
+      resize: none;
+      background: transparent;
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .composer-input::placeholder { color: var(--ink-3); }
+
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px 10px;
+    }
+
+    .composer-tools-left,
+    .composer-tools-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .composer-chip {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-2);
+      border: 1px solid transparent;
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+    }
+    .composer-chip:hover {
+      background: var(--surface-subtle);
+      color: var(--ink-1);
+    }
+    .composer-chip.is-bordered {
+      border-color: var(--hairline);
+      background: var(--surface-subtle);
+    }
+    .composer-chip.is-active {
+      border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .composer-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .composer-icon-btn:hover { background: var(--surface-subtle); color: var(--ink-1); }
+
+    /* 复现现状：所有 composer 按钮 hover 上跳 1px */
+    html[data-variant="before"] .composer-box button:hover {
+      transform: translateY(-1px);
+    }
+
+    .send-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      background: var(--send-bg);
+      color: var(--send-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity var(--dur-fast), transform var(--dur-fast);
+    }
+    .send-btn:hover { opacity: 0.88; }
+
+    .composer-footnote {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 6px 0;
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    /* ---------------- 空态欢迎页 ---------------- */
+    .scene-empty {
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px 64px;
+    }
+
+    .empty-inner {
+      width: 100%;
+      max-width: var(--chat-max-w);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .empty-hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .empty-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      background: var(--surface-subtle);
+      border: 1px solid var(--hairline);
+    }
+    html[data-variant="before"] .empty-eyebrow { display: none; }
+
+    .empty-title {
+      font-family: var(--font-display);
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 500;
+      letter-spacing: -0.035em;
+      line-height: 1.15;
+      color: var(--ink-1);
+    }
+    html[data-variant="before"] .empty-title { font-weight: 400; }
+
+    .empty-composer-wrap { width: 100%; }
+
+    .empty-context-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 0 4px;
+    }
+
+    .empty-context-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .quick-prompts {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: -6px;
+    }
+
+    .quick-prompt-card {
+      padding: 11px 13px;
+      border-radius: 11px;
+      border: 1px solid var(--hairline);
+      background: var(--surface-subtle);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: background var(--dur-fast), border-color var(--dur-fast);
+    }
+    .quick-prompt-card:hover {
+      background: var(--shell-hover);
+      border-color: var(--hairline-strong);
+    }
+    .quick-prompt-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-1);
+    }
+    .quick-prompt-desc {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ---------------- L1-R: 右侧工作区 Inspector ---------------- */
+    .inspector {
+      width: var(--inspector-w);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--canvas-bg);
+      border-top: 1px solid var(--hairline);
+      border-left: 1px solid var(--hairline);
+      transition: width var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
+      overflow: hidden;
+    }
+    .inspector.is-hidden {
+      width: 0;
+      border-left-width: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .inspector-header {
+      height: var(--header-h);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 8px 0 10px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .inspector-tabs {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .inspector-tabs::-webkit-scrollbar { display: none; }
+
+    .inspector-tab {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 450;
+      color: var(--ink-3);
+      white-space: nowrap;
+      border: 1px solid transparent;
+      transition: all var(--dur-fast) var(--ease-out);
+    }
+    .inspector-tab:hover { color: var(--ink-1); background: var(--surface-subtle); }
+    .inspector-tab.is-active {
+      color: var(--ink-1);
+      font-weight: 500;
+      background: var(--surface-subtle);
+      border-color: var(--hairline);
+    }
+
+    .inspector-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .file-path-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-3);
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .diff-block {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.7;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: var(--surface-code);
+      overflow: hidden;
+    }
+
+    .diff-line {
+      display: grid;
+      grid-template-columns: 32px 1fr;
+      padding: 0 10px 0 0;
+    }
+    .diff-ln {
+      text-align: right;
+      padding-right: 10px;
+      color: var(--ink-4);
+      user-select: none;
+    }
+    .diff-code { white-space: pre; overflow-x: hidden; text-overflow: ellipsis; }
+    .diff-del { background: rgba(220, 38, 38, 0.08); color: #B91C1C; }
+    .diff-add { background: rgba(21, 128, 61, 0.09); color: #15803D; }
+    html[data-theme="dark"] .diff-del { background: rgba(248, 113, 113, 0.12); color: #FCA5A5; }
+    html[data-theme="dark"] .diff-add { background: rgba(52, 211, 153, 0.12); color: #6EE7B7; }
+
+    .callout-note {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--hairline);
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink-2);
+    }
+    .callout-note strong { color: var(--ink-1); font-weight: 600; }
+
+    /* ---------------- 差异高亮标注层 (可选开启) ---------------- */
+    .diff-callout-bar {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 6px 14px;
+      background: var(--accent-soft);
+      border-bottom: 1px solid var(--hairline);
+      font-size: 12px;
+      color: var(--accent-ink);
+    }
+    html[data-show-notes="true"] .diff-callout-bar { display: flex; }
+    html[data-show-notes="true"] .app-shell { height: calc(100vh - 73px); }
+
+    @media (max-width: 1080px) {
+      .inspector { width: 300px; }
+    }
+    @media (max-width: 860px) {
+      .inspector { display: none; }
+      .quick-prompts { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部评审控制栏 -->
+  <div class="preview-bar">
+    <div class="preview-bar-left">
+      <span class="preview-tag">
+        <span class="preview-dot"></span>
+        QuickForge 主界面质感方案
+      </span>
+      <span class="preview-hint" id="variantHint">微暖石材色阶 · 实底选中态 · 48px 紧致顶栏 · 物理收紧阴影</span>
+    </div>
+    <div class="preview-controls">
+      <div class="pill-group" role="group" aria-label="方案对比">
+        <button class="pill-btn pill-btn-diff" data-set-variant="refined" aria-pressed="true">优化方案</button>
+        <button class="pill-btn" data-set-variant="before" aria-pressed="false">当前基线</button>
+      </div>
+      <div class="pill-group" role="group" aria-label="场景切换">
+        <button class="pill-btn" data-set-scene="chat" aria-pressed="true">对话态</button>
+        <button class="pill-btn" data-set-scene="empty" aria-pressed="false">空态欢迎页</button>
+      </div>
+      <div class="pill-group" role="group" aria-label="明暗主题">
+        <button class="pill-btn" data-set-theme="light" aria-pressed="true">浅色</button>
+        <button class="pill-btn" data-set-theme="dark" aria-pressed="false">深色</button>
+      </div>
+      <button class="pill-btn" id="toggleNotesBtn" aria-pressed="false" style="border:1px solid var(--hairline);background:var(--canvas-bg);">改动要点</button>
+    </div>
+  </div>
+
+  <!-- 可折叠的改动速览条 -->
+  <div class="diff-callout-bar">
+    <span>① 侧栏与主区统一暖石/石墨色温</span>
+    <span>② 选中会话实底卡片 + 2px 左侧微条 + 500 字重</span>
+    <span>③ 顶栏收紧至 48px + 面包屑胶囊</span>
+    <span>④ 输入框紧致物理阴影 + 聚焦微光环（去按钮上跳）</span>
+    <span>⑤ 过程折叠常驻指示箭头 + 滚动条 hover 不消失</span>
+  </div>
+
+  <!-- 主应用三栏骨架 -->
+  <div class="app-shell">
+    <!-- 左侧边栏 -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-brand-row">
+          <button class="brand-btn" title="QuickForge 工作台">
+            <span class="brand-mark">Q</span>
+            <span class="hide-when-collapsed">QuickForge</span>
+          </button>
+          <button class="icon-btn hide-when-collapsed" id="collapseSidebarBtn" title="收起侧栏" aria-label="收起侧栏">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+          </button>
+        </div>
+
+        <div class="mode-switch hide-when-collapsed" role="group" aria-label="模式切换">
+          <button class="mode-switch-btn is-active" data-mode="chat">
+            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>对话</span>
+          </button>
+          <button class="mode-switch-btn" data-mode="bot">
+            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+            <span>Bot</span>
+          </button>
+        </div>
+
+        <div class="sidebar-actions">
+          <button class="sidebar-nav-row" data-quick-empty>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            <span class="hide-when-collapsed">新对话</span>
+            <span class="kbd hide-when-collapsed">⌘N</span>
+          </button>
+          <button class="sidebar-nav-row">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span class="hide-when-collapsed">搜索会话</span>
+            <span class="kbd hide-when-collapsed">⌘K</span>
+          </button>
+          <button class="sidebar-nav-row">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span class="hide-when-collapsed">定时任务</span>
+          </button>
+          <button class="sidebar-nav-row">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            <span class="hide-when-collapsed">技能库</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll hide-when-collapsed">
+        <div>
+          <div class="sidebar-section-label">
+            <span>项目</span>
+          </div>
+          <div class="sidebar-list">
+            <button class="session-row" style="color:var(--ink-1);">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              <span class="session-title">quickforge</span>
+            </button>
+            <button class="session-row is-child is-active" data-session>
+              <span class="status-dot" title="活跃会话"></span>
+              <span class="session-title">主界面视觉与质感评审</span>
+              <span class="session-time">刚刚</span>
+            </button>
+            <button class="session-row is-child" data-session>
+              <span class="session-title">修复深色模式空态输入框高光</span>
+              <span class="session-time">2小时</span>
+            </button>
+            <button class="session-row is-child" data-session>
+              <span class="session-title">Git Status 单飞请求合并</span>
+              <span class="session-time">昨天</span>
+            </button>
+            <button class="session-row">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              <span class="session-title">design-tokens-kit</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sidebar-section-label">
+            <span>最近对话</span>
+          </div>
+          <div class="sidebar-list">
+            <button class="session-row" data-session>
+              <span class="session-title">整理本周发版 CHANGELOG</span>
+              <span class="session-time">周二</span>
+            </button>
+            <button class="session-row" data-session>
+              <span class="session-title">排查 Windows 桌面端快捷键冲突</span>
+              <span class="session-time">周一</span>
+            </button>
+            <button class="session-row" data-session>
+              <span class="session-title">设计 Agent 子会话上下文裁剪策略</span>
+              <span class="session-time">12/11</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-nav-row" id="expandSidebarBtn" style="display:none;" title="展开侧栏">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+        </button>
+        <button class="sidebar-nav-row">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
+          <span class="hide-when-collapsed">远程服务器</span>
+        </button>
+        <button class="sidebar-nav-row">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="hide-when-collapsed">设置</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 中央主对话画布 -->
+    <main class="main-canvas">
+      <header class="conv-header">
+        <div class="conv-header-left">
+          <span class="conv-title" id="headerTitle">主界面视觉与质感评审</span>
+          <span class="header-slash">/</span>
+          <span class="meta-chip" title="当前项目">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+            quickforge
+          </span>
+          <button class="meta-chip" title="切换 Git 分支">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+            dev
+            <span class="dirty-badge">4</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+
+        <div class="conv-header-right">
+          <div class="view-switch" role="tablist" aria-label="视图切换">
+            <button class="view-switch-btn is-active" data-view="chat">
+              <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              对话
+            </button>
+            <button class="view-switch-btn" data-view="trace">
+              <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              轨迹
+            </button>
+          </div>
+          <span class="header-divider"></span>
+          <button class="icon-btn" title="更多操作" aria-label="更多操作">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          </button>
+          <button class="icon-btn" id="toggleInspectorBtn" title="切换右侧工作区" aria-label="切换右侧工作区" style="background:var(--surface-subtle);color:var(--ink-1);">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="chat-stage">
+        <!-- 场景 1：对话态 -->
+        <section class="scene-chat">
+          <div class="message-scroll">
+            <div class="message-column">
+              <!-- 用户消息 -->
+              <div class="msg-user-wrap">
+                <div class="msg-user-bubble">
+                  评审一下当前主界面的样式，在不破坏轻盈克制的前提下，怎么把整体质感再提一个档次？
+                </div>
+              </div>
+
+              <!-- AI 回复 -->
+              <div class="msg-assistant">
+                <!-- 可点击展开/折叠的过程时间线 -->
+                <div class="process-group" id="processGroup" data-open="true">
+                  <button class="process-summary" id="processToggle" aria-expanded="true">
+                    <svg class="process-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    <span>已执行 3 个工具调用</span>
+                    <span class="process-duration">2.4s</span>
+                  </button>
+                  <div class="process-body">
+                    <div class="process-body-inner">
+                      <div class="process-timeline">
+                        <div class="thinking-line">先对照 DESIGN_LANGUAGE.md 与基础样式令牌，重点检查表面层级、侧栏选中态、输入框阴影与深浅色一致性。</div>
+                        <div class="tool-row">
+                          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                          <span class="tool-name">读取文件</span>
+                          <span class="tool-arg">src/styles/foundation.css</span>
+                          <span class="tool-stat">315 行</span>
+                        </div>
+                        <div class="tool-row">
+                          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                          <span class="tool-name">读取文件</span>
+                          <span class="tool-arg">src/styles/chat/composer.css</span>
+                          <span class="tool-stat">318 行</span>
+                        </div>
+                        <div class="tool-row">
+                          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                          <span class="tool-name">检索样式</span>
+                          <span class="tool-arg">sidebar-classes.ts · ConversationHeader.tsx</span>
+                          <span class="tool-stat">7 处发现</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 编辑级正文排版 -->
+                <div class="md-prose">
+                  <p>整体骨架已经具备很好的「画布嵌入工作台」基因，真正拉开高级质感差距的不是加特效，而是把<strong>色温统一、层级克制、边界锐度</strong>三件事做准：</p>
+                  <ul>
+                    <li><strong>消除冷灰与纯白的断层</strong>：将 <a class="file-link" href="#!">src/styles/foundation.css</a> 中侧栏的冷蓝灰 <code class="inline-code">#f3f4f6</code> 与纯零饱和灰统一为极微暖石材色阶（深色对应微冷石墨炭黑），并移除空态输入框的硬编码 <code class="inline-code">white</code> 高光。</li>
+                    <li><strong>拉清侧栏选中态</strong>：修复 <a class="file-link" href="#!">sidebar-classes.ts</a> 中选中态复用 <code class="inline-code">--quickforge-sidebar-hover-bg</code> 的问题，改用干净实底卡片 + 左侧 2px 微条 + <code class="inline-code">500</code> 字重，去掉发脏的小位移阴影。</li>
+                    <li><strong>收紧输入框物理投影</strong>：将 <a class="file-link" href="#!">composer.css</a> 中 70px 扩散的晕影收敛为贴地双层阴影，聚焦时呈现清晰的微光环，同时去掉工具栏按钮 hover 时的 1px 上跳抖动。</li>
+                  </ul>
+
+                  <!-- 精致代码块 -->
+                  <div class="code-card">
+                    <div class="code-card-head">
+                      <span class="code-lang">
+                        <span>CSS</span>
+                        <span style="opacity:.45">·</span>
+                        <span>src/styles/chat/composer.css</span>
+                      </span>
+                      <button class="copy-btn" id="copyCodeBtn">
+                        <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                        <span>复制</span>
+                      </button>
+                    </div>
+                    <pre><code><span class="syn-cm">/* 紧致双层物理阴影，消除 70px 脏灰晕影 */</span>
+<span class="syn-kw">.quickforge-composer</span> &gt; div:first-child {
+  <span class="syn-prop">border-radius</span>: <span class="syn-num">1.125rem</span>;
+  <span class="syn-prop">border</span>: <span class="syn-num">1px</span> solid <span class="syn-str">var(--composer-border)</span>;
+  <span class="syn-prop">box-shadow</span>:
+    <span class="syn-num">0 1px 2px</span> rgb(24 24 27 / <span class="syn-num">0.04</span>),
+    <span class="syn-num">0 10px 26px -14px</span> rgb(24 24 27 / <span class="syn-num">0.13</span>);
+}</code></pre>
+                  </div>
+                </div>
+
+                <!-- 消息底部操作条 -->
+                <div class="msg-actions">
+                  <button class="msg-action-btn" title="复制回复">
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  </button>
+                  <button class="msg-action-btn" title="重新生成">
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部输入区 -->
+          <div class="composer-dock">
+            <div class="composer-shell">
+              <div class="composer-box">
+                <textarea class="composer-input" rows="2" placeholder="输入指令、粘贴代码，或键入 / 调用斜杠命令…"></textarea>
+                <div class="composer-toolbar">
+                  <div class="composer-tools-left">
+                    <button class="composer-icon-btn" title="添加附件或技能">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                    </button>
+                    <button class="composer-chip is-bordered">
+                      <span>Claude Sonnet 4.5</span>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <button class="composer-chip is-active" id="planToggleBtn">
+                      <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                      <span>Plan</span>
+                    </button>
+                    <button class="composer-chip">
+                      <span>思考 · 中</span>
+                    </button>
+                  </div>
+                  <div class="composer-tools-right">
+                    <span style="font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin-right:4px;">24% 上下文</span>
+                    <button class="send-btn" title="发送 (Enter)" aria-label="发送">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="composer-footnote">
+                <span>点击上方「优化方案 / 当前基线」可即时对比阴影、色温与聚焦态</span>
+                <span>Enter 发送 · Shift+Enter 换行</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 场景 2：新对话空态欢迎页 -->
+        <section class="scene-empty">
+          <div class="empty-inner">
+            <div class="empty-hero">
+              <span class="empty-eyebrow">
+                <span class="status-dot"></span>
+                工作区已就绪 · quickforge (dev)
+              </span>
+              <h1 class="empty-title">今天想一起完成什么？</h1>
+            </div>
+
+            <div class="empty-composer-wrap">
+              <div class="composer-box">
+                <textarea class="composer-input" rows="3" placeholder="描述你想实现的功能、要排查的问题，或键入 @ 引用文件…"></textarea>
+                <div class="composer-toolbar">
+                  <div class="composer-tools-left">
+                    <button class="composer-icon-btn" title="添加附件或技能">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                    </button>
+                    <button class="composer-chip is-bordered">
+                      <span>Claude Sonnet 4.5</span>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <button class="composer-chip">
+                      <span>完整权限</span>
+                    </button>
+                  </div>
+                  <div class="composer-tools-right">
+                    <button class="send-btn" title="发送">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="empty-context-row">
+              <div class="empty-context-left">
+                <button class="meta-chip">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                  quickforge
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <button class="meta-chip">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                  dev
+                </button>
+              </div>
+              <span style="font-size:11.5px;color:var(--ink-3);">切换至「深色 + 当前基线」可直观看到空态顶边白线泄漏</span>
+            </div>
+
+            <div class="quick-prompts">
+              <button class="quick-prompt-card" data-jump-chat>
+                <span class="quick-prompt-title">评审主界面样式与对比度</span>
+                <span class="quick-prompt-desc">检查 foundation.css 与侧栏层级</span>
+              </button>
+              <button class="quick-prompt-card" data-jump-chat>
+                <span class="quick-prompt-title">排查未提交的 Git 变更</span>
+                <span class="quick-prompt-desc">查看 4 个修改文件的 diff 摘要</span>
+              </button>
+              <button class="quick-prompt-card" data-jump-chat>
+                <span class="quick-prompt-title">生成本轮小版本发版清单</span>
+                <span class="quick-prompt-desc">校验测试、构建与 CHANGELOG</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- 右侧工作区 Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="inspector-header">
+        <div class="inspector-tabs" role="tablist">
+          <button class="inspector-tab is-active" data-tab="tokens">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>foundation.css</span>
+          </button>
+          <button class="inspector-tab" data-tab="sidebar">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>sidebar-classes.ts</span>
+          </button>
+          <button class="inspector-tab" data-tab="diff">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/></svg>
+            <span>变更 (4)</span>
+          </button>
+        </div>
+        <button class="icon-btn" id="closeInspectorBtn" title="关闭面板" aria-label="关闭面板">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="inspector-body" id="inspectorBody">
+        <div class="file-path-bar">
+          <span>src/styles/foundation.css</span>
+          <span style="color:var(--success);">+14 / -9</span>
+        </div>
+
+        <div class="diff-block">
+          <div class="diff-line diff-del"><span class="diff-ln">247</span><span class="diff-code">- --quickforge-sidebar-bg: #f3f4f6;</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">248</span><span class="diff-code">- --quickforge-sidebar-hover-bg: #e5e7eb;</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">249</span><span class="diff-code">- --quickforge-sidebar-active-bg: #d9dee7;</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">247</span><span class="diff-code">+ --quickforge-sidebar-bg: oklch(0.964 0.004 85);</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">248</span><span class="diff-code">+ --quickforge-sidebar-hover-bg: oklch(0.934 0.005 85);</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">249</span><span class="diff-code">+ --quickforge-sidebar-active-bg: oklch(1 0 0);</span></div>
+          <div class="diff-line"><span class="diff-ln">25</span><span class="diff-code">  *::-webkit-scrollbar-thumb:hover {</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">26</span><span class="diff-code">-   background-color: rgba(0, 0, 0, 0);</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">26</span><span class="diff-code">+   background-color: var(--ring);</span></div>
+          <div class="diff-line"><span class="diff-ln">27</span><span class="diff-code">  }</span></div>
+        </div>
+
+        <div class="callout-note">
+          <strong>材质三层约定</strong><br />
+          L0 壳层（侧栏）哑光微暖底 → L1 画布（主对话 &amp; 右侧栏）纯净底面，1px 统一墨线切分 → L2 浮起控件（输入框 &amp; 浮层）紧致物理投影。
+        </div>
+
+        <div class="callout-note">
+          <strong>为什么克制更有质感？</strong><br />
+          不靠大圆角、强渐变或厚重阴影刷存在感，而是通过色温一致、字重清晰（400/500/600）、边界干净，让工具在长时间阅读和编码时保持安静与稳定。
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const root = document.documentElement;
+    const hint = document.getElementById('variantHint');
+
+    function setGroupState(attr, value, selector, dataKey) {
+      root.setAttribute(attr, value);
+      document.querySelectorAll(selector).forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn.dataset[dataKey] === value));
+      });
+    }
+
+    document.querySelectorAll('[data-set-variant]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.setVariant;
+        setGroupState('data-variant', v, '[data-set-variant]', 'setVariant');
+        hint.textContent = v === 'refined'
+          ? '微暖石材色阶 · 实底选中态 · 48px 紧致顶栏 · 物理收紧阴影'
+          : '还原当前源码：冷灰侧栏 · active 复用 hover · 56px 顶栏 · 70px 晕影 + 按钮上跳';
+      });
+    });
+
+    document.querySelectorAll('[data-set-scene]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setGroupState('data-scene', btn.dataset.setScene, '[data-set-scene]', 'setScene');
+      });
+    });
+
+    document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setGroupState('data-theme', btn.dataset.setTheme, '[data-set-theme]', 'setTheme');
+      });
+    });
+
+    const toggleNotesBtn = document.getElementById('toggleNotesBtn');
+    toggleNotesBtn.addEventListener('click', () => {
+      const next = root.getAttribute('data-show-notes') !== 'true';
+      root.setAttribute('data-show-notes', String(next));
+      toggleNotesBtn.setAttribute('aria-pressed', String(next));
+    });
+
+    // 侧栏收起 / 展开
+    const sidebar = document.getElementById('sidebar');
+    const collapseBtn = document.getElementById('collapseSidebarBtn');
+    const expandBtn = document.getElementById('expandSidebarBtn');
+    collapseBtn.addEventListener('click', () => {
+      sidebar.classList.add('is-collapsed');
+      expandBtn.style.display = 'flex';
+    });
+    expandBtn.addEventListener('click', () => {
+      sidebar.classList.remove('is-collapsed');
+      expandBtn.style.display = 'none';
+    });
+
+    // 侧栏会话切换
+    document.querySelectorAll('[data-session]').forEach((row) => {
+      row.addEventListener('click', () => {
+        document.querySelectorAll('[data-session]').forEach((r) => r.classList.remove('is-active'));
+        row.classList.add('is-active');
+        const title = row.querySelector('.session-title')?.textContent;
+        if (title) document.getElementById('headerTitle').textContent = title;
+        setGroupState('data-scene', 'chat', '[data-set-scene]', 'setScene');
+      });
+    });
+
+    document.querySelectorAll('[data-quick-empty]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setGroupState('data-scene', 'empty', '[data-set-scene]', 'setScene');
+      });
+    });
+    document.querySelectorAll('[data-jump-chat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setGroupState('data-scene', 'chat', '[data-set-scene]', 'setScene');
+      });
+    });
+
+    // 对话 / Bot 模式切换
+    document.querySelectorAll('.mode-switch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-switch-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+      });
+    });
+
+    // 对话 / 轨迹 切换
+    document.querySelectorAll('.view-switch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.view-switch-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+      });
+    });
+
+    // 过程折叠展开/收起
+    const processGroup = document.getElementById('processGroup');
+    const processToggle = document.getElementById('processToggle');
+    processToggle.addEventListener('click', () => {
+      const open = processGroup.getAttribute('data-open') === 'true';
+      processGroup.setAttribute('data-open', String(!open));
+      processToggle.setAttribute('aria-expanded', String(!open));
+    });
+
+    // Plan 开关
+    document.getElementById('planToggleBtn').addEventListener('click', (e) => {
+      e.currentTarget.classList.toggle('is-active');
+    });
+
+    // 复制按钮反馈
+    const copyBtn = document.getElementById('copyCodeBtn');
+    copyBtn.addEventListener('click', () => {
+      const span = copyBtn.querySelector('span');
+      const prev = span.textContent;
+      span.textContent = '已复制';
+      setTimeout(() => { span.textContent = prev; }, 1400);
+    });
+
+    // 右侧 Inspector 开关 & Tab 切换
+    const inspector = document.getElementById('inspector');
+    const toggleInspectorBtn = document.getElementById('toggleInspectorBtn');
+    const closeInspectorBtn = document.getElementById('closeInspectorBtn');
+    function setInspectorOpen(open) {
+      inspector.classList.toggle('is-hidden', !open);
+      toggleInspectorBtn.style.background = open ? 'var(--surface-subtle)' : 'transparent';
+      toggleInspectorBtn.style.color = open ? 'var(--ink-1)' : 'var(--ink-2)';
+    }
+    toggleInspectorBtn.addEventListener('click', () => {
+      setInspectorOpen(inspector.classList.contains('is-hidden'));
+    });
+    closeInspectorBtn.addEventListener('click', () => setInspectorOpen(false));
+
+    const tabContents = {
+      tokens: `
+        <div class="file-path-bar"><span>src/styles/foundation.css</span><span style="color:var(--success);">+14 / -9</span></div>
+        <div class="diff-block">
+          <div class="diff-line diff-del"><span class="diff-ln">247</span><span class="diff-code">- --quickforge-sidebar-bg: #f3f4f6;</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">248</span><span class="diff-code">- --quickforge-sidebar-hover-bg: #e5e7eb;</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">249</span><span class="diff-code">- --quickforge-sidebar-active-bg: #d9dee7;</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">247</span><span class="diff-code">+ --quickforge-sidebar-bg: oklch(0.964 0.004 85);</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">248</span><span class="diff-code">+ --quickforge-sidebar-hover-bg: oklch(0.934 0.005 85);</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">249</span><span class="diff-code">+ --quickforge-sidebar-active-bg: oklch(1 0 0);</span></div>
+          <div class="diff-line"><span class="diff-ln">25</span><span class="diff-code">  *::-webkit-scrollbar-thumb:hover {</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">26</span><span class="diff-code">-   background-color: rgba(0, 0, 0, 0);</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">26</span><span class="diff-code">+   background-color: var(--ring);</span></div>
+          <div class="diff-line"><span class="diff-ln">27</span><span class="diff-code">  }</span></div>
+        </div>
+        <div class="callout-note"><strong>材质三层约定</strong><br />L0 壳层（侧栏）哑光微暖底 → L1 画布（主对话 &amp; 右侧栏）纯净底面，1px 统一墨线切分 → L2 浮起控件（输入框 &amp; 浮层）紧致物理投影。</div>`,
+      sidebar: `
+        <div class="file-path-bar"><span>src/components/sidebar/.../sidebar-classes.ts</span><span style="color:var(--success);">+5 / -4</span></div>
+        <div class="diff-block">
+          <div class="diff-line diff-del"><span class="diff-ln">2</span><span class="diff-code">- sidebarActiveBgClass = 'bg-[var(--quickforge-sidebar-hover-bg)]'</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">2</span><span class="diff-code">+ sidebarActiveBgClass = 'bg-[var(--quickforge-sidebar-active-bg)]'</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">16</span><span class="diff-code">- activeRowClass = '... shadow-[0_8px_22px_-20px_...]'</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">16</span><span class="diff-code">+ activeRowClass = '... border border-border/70 shadow-2xs'</span></div>
+          <div class="diff-line diff-del"><span class="diff-ln">39</span><span class="diff-code">- activeSessionTitleClass = 'font-[350]'</span></div>
+          <div class="diff-line diff-add"><span class="diff-ln">39</span><span class="diff-code">+ activeSessionTitleClass = 'font-medium'</span></div>
+        </div>
+        <div class="callout-note"><strong>解决的痛点</strong><br />修复选中态与悬停态共用同一背景变量、350 细字重在低 DPI 下发虚，以及列表项残留脏阴影的问题。</div>`,
+      diff: `
+        <div class="file-path-bar"><span>拟改动范围（低风险纯样式层）</span><span>4 个文件</span></div>
+        <div class="callout-note"><strong>1. src/styles/foundation.css</strong><br />统一浅色暖石 / 深色石墨 OKLCH 色阶，修复滚动条 hover 变透明。</div>
+        <div class="callout-note"><strong>2. sidebar-classes.ts</strong><br />接通 active 变量、实底选中态、左侧 2px 微条与 500 字重。</div>
+        <div class="callout-note"><strong>3. ConversationHeader.tsx</strong><br />顶栏收紧至 h-12，项目/分支改用轻量紧凑胶囊与斜杠分隔。</div>
+        <div class="callout-note"><strong>4. composer.css &amp; empty-state.css</strong><br />收紧物理阴影、补清聚焦微光环、移除按钮 hover 上跳与深色白线泄漏。</div>`
+    };
+
+    document.querySelectorAll('.inspector-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.inspector-tab').forEach((t) => t.classList.remove('is-active'));
+        tab.classList.add('is-active');
+        document.getElementById('inspectorBody').innerHTML = tabContents[tab.dataset.tab] || '';
+      });
+    });
+  </script>
+</body>
+</html>

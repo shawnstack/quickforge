@@ -13,15 +13,22 @@
   gap: 0.25rem;
   vertical-align: baseline;
   border: 0;
+  border-radius: 0.2rem;
   padding: 0;
   background: transparent;
-  --quickforge-file-path-link-color: oklch(0.546 0.245 262.881);
+  --quickforge-file-path-link-color: oklch(0.45 0.085 245);
+  --quickforge-file-path-link-hover-color: oklch(0.36 0.115 245);
   color: var(--quickforge-file-path-link-color);
   font: inherit;
   text-align: inherit;
   text-decoration-line: underline;
-  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, currentColor 38%, transparent);
+  text-underline-offset: 3px;
   cursor: pointer;
+  transition:
+    color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out, cubic-bezier(0.2, 0, 0, 1)),
+    text-decoration-color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .quickforge-file-path-link img {
@@ -30,12 +37,23 @@
   flex-shrink: 0;
 }
 
+.quickforge-file-path-link code {
+  color: inherit;
+}
+
 html.dark .quickforge-file-path-link {
-  --quickforge-file-path-link-color: oklch(0.707 0.165 254.624);
+  --quickforge-file-path-link-color: oklch(0.74 0.068 245);
+  --quickforge-file-path-link-hover-color: oklch(0.83 0.082 245);
 }
 
 .quickforge-file-path-link:hover {
-  color: color-mix(in oklab, var(--quickforge-file-path-link-color) 80%, transparent);
+  color: var(--quickforge-file-path-link-hover-color);
+  text-decoration-color: color-mix(in oklab, currentColor 76%, transparent);
+}
+
+.quickforge-file-path-link:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--ring) 60%, transparent);
+  outline-offset: 2px;
 }
 
 .quickforge-user-message .user-message-container :where(p, ul, ol, pre, blockquote):first-child,

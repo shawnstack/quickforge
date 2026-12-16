@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { MarkdownBlock } from '../../src/components/chat/surface/Markdown'
+import { clearMarkdownElementCache, MarkdownBlock } from '../../src/components/chat/surface/Markdown'
 import { LocalFilePathHandlerContext } from '../../src/components/chat/surface/surface-context'
 
 describe('local file path markdown integration', () => {
@@ -12,6 +12,7 @@ describe('local file path markdown integration', () => {
 
   beforeEach(() => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    clearMarkdownElementCache()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -57,5 +58,123 @@ describe('local file path markdown integration', () => {
 
     expect(container.querySelectorAll('.quickforge-file-path-link')).toHaveLength(0)
     expect(container.textContent).toBe('see src/App.tsx')
+  })
+
+  it('opens file://, OS absolute, and workspace-relative markdown links via LocalFilePathLink instead of empty href anchors', () => {
+    const onOpen = vi.fn()
+    render([
+      '[配置说明](file:///D:/quickforge/docs/config.md#L10-L20)',
+      '[Space Notes](file:///Users/dev/my%20docs/notes.md)',
+      '[Localhost](file://localhost/D:/quickforge/src/App.tsx)',
+      '[TwoSlash](file://D:/quickforge/src/main.ts)',
+      '[WinAbs](D:/quickforge/src/util.ts:42:5)',
+      '[WinBackslash](D:\\quickforge\\AGENTS.md)',
+      '[WinFileUriBackslash](file:///D:\\quickforge\\README.md)',
+      '[WinRelBackslash](src\\components\\chat\\surface\\Markdown.tsx)',
+      '[WinDotBackslash](.\\README.md)',
+      '[HashInFileName](file:///D:/quickforge/docs/a%231.md#L10)',
+      '[UnixAbs](/workspace/notes.md)',
+      '[Relative](src/components/chat/surface/Markdown.tsx#L49-L53)',
+      '[DotRel](./README.md)',
+      '[RootFile](AGENTS.md)',
+      '[](file:///D:/quickforge/src/fallback.ts)',
+    ].join(' '), onOpen)
+
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.quickforge-file-path-link'))
+    expect(buttons.map((button) => button.dataset.quickforgeFilePath)).toEqual([
+      'D:/quickforge/docs/config.md',
+      '/Users/dev/my docs/notes.md',
+      'D:/quickforge/src/App.tsx',
+      'D:/quickforge/src/main.ts',
+      'D:/quickforge/src/util.ts',
+      'D:\\quickforge\\AGENTS.md',
+      'D:\\quickforge\\README.md',
+      'src\\components\\chat\\surface\\Markdown.tsx',
+      '.\\README.md',
+      'D:/quickforge/docs/a#1.md',
+      '/workspace/notes.md',
+      'src/components/chat/surface/Markdown.tsx',
+      './README.md',
+      'AGENTS.md',
+      'D:/quickforge/src/fallback.ts',
+    ])
+    expect(buttons[0].textContent).toBe('配置说明')
+    expect(buttons[5].textContent).toBe('WinBackslash')
+    expect(buttons[14].textContent).toBe('fallback.ts')
+
+    act(() => {
+      buttons[0].click()
+      buttons[5].click()
+      buttons[11].click()
+    })
+    expect(onOpen).toHaveBeenNthCalledWith(1, 'D:/quickforge/docs/config.md')
+    expect(onOpen).toHaveBeenNthCalledWith(2, 'D:\\quickforge\\AGENTS.md')
+    expect(onOpen).toHaveBeenNthCalledWith(3, 'src/components/chat/surface/Markdown.tsx')
+  })
+
+  it('degrades local file markdown links to plain label text when read-only without opener', () => {
+    render('[配置说明](file:///D:/quickforge/docs/config.md#L10)', null)
+
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+    expect(container.querySelectorAll('.quickforge-file-path-link')).toHaveLength(0)
+    expect(container.textContent).toBe('配置说明')
+  })
+
+  it('degrades sanitized, unsafe, remote file://, and empty href links instead of rendering href=""', () => {
+    render([
+      '[RemoteUNC](file://attacker.example/share/a.txt)',
+      '[XSS](javascript:alert(1))',
+      '[Conv](conversation://405e9b4d)',
+      '[Tel](tel:12345)',
+      '[Empty]()',
+      '[BareDomain](example.com)',
+    ].join(' '))
+
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+    expect(container.querySelectorAll('.quickforge-file-path-link')).toHaveLength(0)
+    expect(container.textContent).toBe('RemoteUNC XSS Conv Tel Empty BareDomain')
+  })
+
+  it('keeps external, protocol, internal route, and in-page hash links properly separated', () => {
+    const target = document.createElement('div')
+    target.id = 'section-1'
+    target.scrollIntoView = vi.fn()
+    document.body.appendChild(target)
+
+    try {
+      render([
+        '[Docs](https://example.com/docs)',
+        '[Preview](/api/workspace/preview/1/image.png)',
+        '[Mail](mailto:hi@example.com)',
+        '[Jump](#section-1)',
+      ].join(' '))
+
+      const anchors = Array.from(container.querySelectorAll<HTMLAnchorElement>('a'))
+      expect(anchors).toHaveLength(4)
+
+      expect(anchors[0].getAttribute('href')).toBe('https://example.com/docs')
+      expect(anchors[0].getAttribute('target')).toBe('_blank')
+      expect(anchors[0].getAttribute('rel')).toBe('noopener noreferrer')
+
+      expect(anchors[1].getAttribute('href')).toBe('/api/workspace/preview/1/image.png')
+      expect(anchors[1].getAttribute('target')).toBe('_blank')
+
+      expect(anchors[2].getAttribute('href')).toBe('mailto:hi@example.com')
+      expect(anchors[2].getAttribute('target')).toBeNull()
+
+      expect(anchors[3].getAttribute('href')).toBe('#section-1')
+      expect(anchors[3].getAttribute('target')).toBeNull()
+
+      const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true })
+      act(() => {
+        anchors[3].dispatchEvent(clickEvent)
+      })
+      expect(clickEvent.defaultPrevented).toBe(true)
+      expect(target.scrollIntoView).toHaveBeenCalledTimes(1)
+    } finally {
+      target.remove()
+    }
   })
 })

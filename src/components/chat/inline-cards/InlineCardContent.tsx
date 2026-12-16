@@ -208,14 +208,14 @@ export default function InlineCardContent({
           : undefined
 
         return (
-          <div key={`card-${absoluteCardIndex}-${segment.streaming ? 'stream' : digest}`}>
+          <div key={`card-${absoluteCardIndex}`}>
             <CardView
               card={matchedRecord ? undefined : segment.card}
               record={matchedRecord}
               includeVersion={true}
               readOnly={isReadOnly}
               skeleton={segment.streaming}
-              formulas={isStreamingCard ? false : undefined}
+              formulas={!finalized || isStreamingCard ? false : undefined}
               messages={messages}
               renderMarkdown={renderCardMarkdown}
               onOpenUrl={openExternalCardUrl}

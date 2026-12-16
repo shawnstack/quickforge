@@ -274,7 +274,7 @@ export const ChatSidebar = memo(function ChatSidebar({
           onPointerCancel={stopResizing}
         >
           <span className={cn(
-            'absolute inset-y-0 right-0 w-px opacity-0 transition-opacity',
+            'absolute inset-y-0 right-0 w-px bg-[color-mix(in_oklab,var(--foreground)_22%,transparent)] opacity-0 transition-opacity',
             isResizing ? 'opacity-100' : 'group-hover:opacity-100',
           )} />
         </div>

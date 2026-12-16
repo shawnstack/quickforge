@@ -277,7 +277,7 @@ export function renderToolChevron() {
 }
 
 function statusIconClass(status: ToolStatusKey) {
-  if (status === 'error') return 'text-destructive'
+  if (status === 'error') return 'quickforge-tool-status-error'
   if (status === 'running') return 'text-primary animate-spin'
   return 'text-muted-foreground'
 }
@@ -288,7 +288,13 @@ export function renderStatusIcon(status: ToolStatusKey) {
   const label = t(status)
 
   if (status === 'running') return <svg className={className} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}><path d="M21 12a9 9 0 1 1-6.2-8.6" /></svg>
-  if (status === 'error') return <svg className={className} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+  if (status === 'error') {
+    return (
+      <span className={className} role="img" aria-label={label}>
+        <span className="quickforge-tool-status-dot" aria-hidden="true" />
+      </span>
+    )
+  }
   return <svg className={className} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" /></svg>
 }
 

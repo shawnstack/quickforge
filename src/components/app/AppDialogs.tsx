@@ -36,6 +36,7 @@ type BotDialogsProps = {
   onCancelNewBot: ComponentProps<typeof NewBotDialog>['onCancel']
   onCreateBot: ComponentProps<typeof NewBotDialog>['onCreate']
   settings: ComponentProps<typeof BotSettingsDialog>['bot']
+  remoteClient?: boolean
   onCloseSettings: (bot: ComponentProps<typeof BotSettingsDialog>['bot']) => void
   onSettingsChanged: ComponentProps<typeof BotSettingsDialog>['onChanged']
   onDeleteBot: ComponentProps<typeof BotSettingsDialog>['onDeleted']
@@ -102,11 +103,12 @@ export function AppOverlays({
         pending={bot.newBotPending}
         error={bot.newBotError}
         onCancel={bot.onCancelNewBot}
-        onCreate={(name, mascot) => { void bot.onCreateBot(name, mascot) }}
+        onCreate={(name, mascot, extra) => { void bot.onCreateBot(name, mascot, extra) }}
       />
       <BotSettingsDialog
         key={bot.settings?.id ?? 'no-bot'}
         bot={bot.settings}
+        remoteClient={bot.remoteClient}
         onClose={() => { bot.onCloseSettings(null) }}
         onChanged={bot.onSettingsChanged}
         onDeleted={(botId) => { void bot.onDeleteBot(botId) }}

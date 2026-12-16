@@ -488,8 +488,8 @@ describe('BotMascot 设计评审回归项', () => {
     expect(appSource).toContain('title={composerMascotTitle}')
     expect(appSource).toContain('onActionClick={handleComposerMascotActionClick}')
 
-    const dialogsSource = readRepoFile('src/components/bots/BotDialogs.tsx')
-    expect(dialogsSource).toContain("mascotDraft.shape === 'deskbot' ? 'botMascotScreenGlow' : 'botMascotEye'")
+    const appearanceSource = readRepoFile('src/components/bots/BotMascotAppearanceControls.tsx')
+    expect(appearanceSource).toContain("mascotDraft.shape === 'deskbot' ? 'botMascotScreenGlow' : 'botMascotEye'")
     expect(appTranslations.en.botMascotScreenGlow).toBe('Screen glow')
     expect(appTranslations.zh.botMascotScreenGlow).toBe('屏幕光色')
   })
@@ -511,10 +511,10 @@ describe('BotMascot 设计评审回归项', () => {
       expect(appTranslations.zh[key]).toBeTruthy()
       expect(appTranslations.zh[key]).not.toBe(appTranslations.en[key])
     }
-    const dialogsSource = readRepoFile('src/components/bots/BotDialogs.tsx')
-    expect(dialogsSource).toContain('PALETTE_LABEL_KEYS')
-    expect(dialogsSource).not.toContain('aria-label={palette.id}')
-    expect(dialogsSource).not.toContain('title={palette.id}')
+    const appearanceSource = readRepoFile('src/components/bots/BotMascotAppearanceControls.tsx')
+    expect(appearanceSource).toContain('PALETTE_LABEL_KEYS')
+    expect(appearanceSource).not.toContain('aria-label={palette.id}')
+    expect(appearanceSource).not.toContain('title={palette.id}')
   })
 
   it('旧 BotAvatar 组件及样式已清理', () => {

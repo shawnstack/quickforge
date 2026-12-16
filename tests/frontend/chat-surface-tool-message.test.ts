@@ -81,7 +81,10 @@ describe('chat surface ToolMessage registry consumption', () => {
 
   it('treats an aborted call without a result as an error result', () => {
     const collapsed = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool'), aborted: true }))
-    expect(collapsed).toContain('text-destructive')
+    expect(collapsed).toContain('quickforge-tool-status-error')
+    expect(collapsed).toContain('quickforge-tool-status-dot')
+    expect(collapsed).toContain('aria-label="Error"')
+    expect(collapsed).not.toContain('text-destructive')
     expect(collapsed).not.toContain('(no output)')
     rememberToolDetailsOpen('call-unknown_tool', true)
     try {

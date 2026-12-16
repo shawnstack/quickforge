@@ -46,6 +46,7 @@ export function ConversationHeader({
   conversationView,
   onSetConversationView,
   conversationMenuDisabled,
+  isBotSession,
   currentSessionPinned,
   onTogglePinned,
   onRename,
@@ -70,6 +71,7 @@ export function ConversationHeader({
   conversationView: 'chat' | 'trace'
   onSetConversationView: (view: 'chat' | 'trace') => void
   conversationMenuDisabled: boolean
+  isBotSession?: boolean
   currentSessionPinned: boolean
   onTogglePinned: () => void
   onRename: () => void
@@ -114,23 +116,37 @@ export function ConversationHeader({
             ) : null}
           </div>
           {!mobileShell && projectName ? (
-            <div className="hidden h-9 max-w-[220px] shrink-0 items-center gap-2 rounded-full px-3 text-sm md:inline-flex" title={projectName}>
-              <Folder className="size-4 text-muted-foreground" />
-              <span className="min-w-0 truncate">{projectName}</span>
-            </div>
+            <>
+              <span aria-hidden="true" className="hidden select-none text-muted-foreground/40 md:inline">/</span>
+              <div
+                className="hidden h-7 max-w-[200px] shrink-0 items-center gap-1.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/65 px-2.5 text-xs text-foreground/85 md:inline-flex"
+                title={projectName}
+              >
+                <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate">{projectName}</span>
+              </div>
+            </>
           ) : null}
           {!mobileShell && projectId && gitRepository && gitBranch ? (
             <div className="relative hidden shrink-0 md:block" onClick={(event) => event.stopPropagation()}>
               <button
                 type="button"
-                className="inline-flex h-9 max-w-[220px] items-center gap-2 rounded-full px-3 text-sm transition-colors hover:bg-muted"
+                className={cn(
+                  'inline-flex h-7 max-w-[210px] items-center gap-1.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/65 px-2.5 text-xs text-foreground/85 transition-[background-color,color,border-color] duration-(--quickforge-dur-fast) hover:border-border hover:bg-muted hover:text-foreground',
+                  branchMenuOpen && 'border-border bg-muted text-foreground',
+                )}
                 onClick={onBranchMenuToggle}
                 aria-label={t('gitBranchMenu')}
                 aria-expanded={branchMenuOpen}
               >
-                <GitBranch className="size-4 text-muted-foreground" />
+                <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 truncate">{gitBranch}</span>
-                <ChevronDown className="size-4 text-muted-foreground" />
+                {gitDirtyCount > 0 ? (
+                  <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,var(--quickforge-warn-strong)_14%,transparent)] px-1.5 font-mono text-[10.5px] font-semibold leading-4 text-[var(--quickforge-warn-strong)]">
+                    {gitDirtyCount}
+                  </span>
+                ) : null}
+                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
               </button>
               {branchMenuOpen ? (
                 <GitBranchMenu
@@ -172,7 +188,7 @@ export function ConversationHeader({
             <Button
               variant="ghost"
               size="icon"
-              className={cn(conversationMenuOpen && '')}
+              className={cn(conversationMenuOpen && 'bg-muted text-foreground')}
               onClick={toggleConversationMenu}
               disabled={conversationMenuDisabled}
               aria-label={t('moreOptions')}
@@ -190,15 +206,17 @@ export function ConversationHeader({
                 role="menu"
                 aria-label={t('moreOptions')}
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
-                  onClick={onTogglePinned}
-                >
-                  {currentSessionPinned ? <PinOff className="size-[18px]" /> : <Pin className="size-[18px]" />}
-                  <span>{currentSessionPinned ? t('unpinSession') : t('pinSession')}</span>
-                </button>
+                {!isBotSession ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
+                    onClick={onTogglePinned}
+                  >
+                    {currentSessionPinned ? <PinOff className="size-[18px]" /> : <Pin className="size-[18px]" />}
+                    <span>{currentSessionPinned ? t('unpinSession') : t('pinSession')}</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -217,15 +235,17 @@ export function ConversationHeader({
                   <Share2 className="size-[18px]" />
                   <span>{t('shareSession')}</span>
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
-                  onClick={onArchive}
-                >
-                  <Archive className="size-[18px]" />
-                  <span>{t('archiveSession')}</span>
-                </button>
+                {!isBotSession ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
+                    onClick={onArchive}
+                  >
+                    <Archive className="size-[18px]" />
+                    <span>{t('archiveSession')}</span>
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>

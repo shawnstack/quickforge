@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { readScheduledTasksForBackup } from '../../scheduled-runs-backup.mjs'
+import { exportBotsForBackup } from '../../bots-backup.mjs'
 import { isSessionStateAuthoritative } from '../../session-state-service.mjs'
 import { exportSessionStateForBackup } from '../../session-state-backup.mjs'
 import { exportShareStateForBackup } from '../../share-backup.mjs'
@@ -39,6 +40,7 @@ export async function buildBackup(scope = 'all', options = {}) {
       shouldInclude('providerKeys') ? readStore('provider-keys').then((value) => ['providerKeys', value]) : null,
       shouldInclude('customProviders') ? readStore('custom-providers').then((value) => ['customProviders', value]) : null,
       shouldInclude('scheduledTasks') ? readScheduledTasksForBackup().then((value) => ['scheduledTasks', value]) : null,
+      shouldInclude('bots') ? exportBotsForBackup().then((value) => ['bots', value]) : null,
       options.includeLocalProjects ? readProjectConfigData().then((value) => ['projects', value]) : null,
     ])
     for (const entry of entries) {

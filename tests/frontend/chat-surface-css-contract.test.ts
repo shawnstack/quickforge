@@ -109,14 +109,14 @@ describe('chat markdown typography contract', () => {
 
   it('styles markdown links and tables from scoped CSS instead of utility classes', () => {
     expect(css).toContain('.qf-markdown-block a:hover')
-    expect(css).toMatch(/\.qf-markdown-block a:hover \{[\s\S]*?color-mix\(in oklab, var\(--primary\) 80%, transparent\)/)
+    expect(css).toMatch(/\.qf-markdown-block a:hover \{[\s\S]*?text-decoration-color: color-mix\(in oklab, currentColor 76%, transparent\)/)
     expect(css).toContain('.qf-markdown-block table')
     expect(css).toMatch(/\.qf-markdown-block table \{[\s\S]*?border-collapse: collapse;/)
   })
 
-  it('keeps the markdown link hover guarded by hover-capable media with a color-mix fallback', () => {
+  it('keeps the markdown link hover guarded by hover-capable media', () => {
     expect(css).toMatch(
-      /@media \(hover: hover\) \{\s*\.qf-markdown-block a:hover \{\s*color: var\(--primary\);\s*\}\s*@supports \(color: color-mix\(in lab, red, red\)\) \{\s*\.qf-markdown-block a:hover \{\s*color: color-mix\(in oklab, var\(--primary\) 80%, transparent\);\s*\}\s*\}/,
+      /@media \(hover: hover\) \{\s*\.qf-markdown-block a:hover \{\s*color: var\(--primary\);\s*text-decoration-color: color-mix\(in oklab, currentColor 76%, transparent\);\s*\}\s*\}/,
     )
     expect(css).not.toMatch(/\n\.qf-markdown-block a:hover \{/)
   })
@@ -173,6 +173,33 @@ describe('tool row flattening contract', () => {
     expect(markup).toMatch(/quickforge-subagent-label">[^<]+</)
     expect(markup).not.toContain('quickforge-tool-status-icon')
     expect(markup).not.toContain('animate-spin')
+  })
+
+  it('renders a soft status dot instead of a solid red cross circle for failed tool calls', () => {
+    getLocalWorkspaceTools([
+      { name: 'mcp__contract__fail', label: 'Fail', parameters: { type: 'object' }, description: 'MCP tool' },
+    ])
+    const markup = renderToStaticMarkup(createElement(ToolMessage, {
+      toolCall: toolCall('mcp__contract__fail'),
+      result: {
+        role: 'toolResult',
+        toolCallId: 'call-mcp__contract__fail',
+        toolName: 'mcp__contract__fail',
+        content: [{ type: 'text', text: 'boom' }],
+        isError: true,
+        timestamp: 1,
+      },
+    }))
+
+    expect(markup).toContain('quickforge-tool-status-icon')
+    expect(markup).toContain('quickforge-tool-status-error')
+    expect(markup).toContain('quickforge-tool-status-dot')
+    expect(markup).toContain('role="img"')
+    expect(markup).not.toContain('text-destructive')
+    expect(markup).not.toContain('m15 9-6 6')
+    expect(css).toContain('.quickforge-tool-status-dot {')
+    expect(css).toContain('html.dark .quickforge-tool-status-dot {')
+    expect(css).toContain('.quickforge-tool-summary:hover .quickforge-tool-status-dot')
   })
 
   it('shrinks a long subagent title instead of splitting leftover space with the command marquee', () => {

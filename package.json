@@ -81,7 +81,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@vscode/os-proxy-resolver": "^0.3.0",
     "@vscode/ripgrep": "^1.18.0",
-    "simple-intelligent-ui": "^0.2.1",
+    "simple-intelligent-ui": "^0.3.1",
     "socks": "^2.8.9",
     "undici": "^7.29.0",
     "ws": "^8.20.1"

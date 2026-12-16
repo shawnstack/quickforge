@@ -31,12 +31,12 @@ export function DesktopTitlebarMenu({
         <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 64 64" aria-hidden="true">
           <defs>
             <linearGradient id="titlebarIconStroke" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#9ca3af" />
-              <stop offset="1" stopColor="#4b5563" />
+              <stop offset="0" stopColor="var(--muted-foreground)" stopOpacity="0.7" />
+              <stop offset="1" stopColor="var(--muted-foreground)" />
             </linearGradient>
             <linearGradient id="titlebarIconBolt" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#374151" />
-              <stop offset="1" stopColor="#0f172a" />
+              <stop offset="0" stopColor="var(--foreground)" stopOpacity="0.82" />
+              <stop offset="1" stopColor="var(--foreground)" />
             </linearGradient>
           </defs>
           <polygon points="32,6 52.78,18 52.78,42 32,54 11.22,42 11.22,18" fill="none" stroke="url(#titlebarIconStroke)" strokeWidth="4.5" strokeLinejoin="round" />

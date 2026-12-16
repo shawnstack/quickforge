@@ -311,6 +311,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
       onCancelNewBot: botWorkspace.closeNewBotDialog,
       onCreateBot: botWorkspace.handleCreateBot,
       settings: botWorkspace.botSettings,
+      remoteClient,
       onCloseSettings: botWorkspace.closeBotSettings,
       onSettingsChanged: botWorkspace.handleBotChanged,
       onDeleteBot: botWorkspace.handleDeleteBot,

@@ -1,4 +1,5 @@
 import { readScheduledTasksForBackup, restoreScheduledTasks } from '../../scheduled-runs-backup.mjs'
+import { restoreBotsFromBackup } from '../../bots-backup.mjs'
 import { restoreShareStateSnapshot } from '../../share-backup.mjs'
 import { restoreLanAccessStateSnapshot } from '../../lan-access-backup.mjs'
 import { refreshAllSessionModels } from '../../agent-manager.mjs'
@@ -51,6 +52,11 @@ export async function restoreSettingsSections(sections, mode = 'replace') {
     const value = merge ? mergeRecordStore(await readScheduledTasksForBackup(), safeTasks) : safeTasks
     await restoreScheduledTasks(value, { mode: 'replace' })
     summary.scheduledTasks = countKeys(value)
+  }
+
+  if (sections.bots !== undefined) {
+    const value = await restoreBotsFromBackup(sections.bots, { mode })
+    summary.bots = countKeys(value)
   }
 
   return summary

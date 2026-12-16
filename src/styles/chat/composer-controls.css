@@ -3,7 +3,7 @@
 }
 
 .quickforge-composer button:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: none;
 }
 
 .quickforge-composer .quickforge-native-attachment-hidden {
@@ -29,13 +29,21 @@
 }
 
 .quickforge-plus-popover {
+  position: fixed;
+  z-index: 10000;
   width: min(20rem, calc(100vw - 2rem));
-  margin: 0 0.75rem 0.5rem;
-  overflow: hidden;
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
   border-radius: 1rem;
-  background: color-mix(in oklab, var(--popover) 96%, transparent);
+  background: color-mix(in oklab, var(--popover) 98%, transparent);
   box-shadow: 0 18px 46px -28px rgb(15 23 42 / 0.42);
+  transform-origin: top left;
+}
+
+.quickforge-plus-popover[data-placement="top"] {
+  transform-origin: bottom left;
 }
 
 .quickforge-plus-popover-header {
@@ -56,8 +64,10 @@
   text-align: left;
 }
 
-.quickforge-plus-popover-item:hover {
+.quickforge-plus-popover-item:hover,
+.quickforge-plus-popover-item:focus-visible {
   background: color-mix(in oklab, var(--muted) 62%, transparent) !important;
+  outline: none;
   transform: none !important;
 }
 
@@ -162,11 +172,16 @@
   z-index: 10000;
   overflow: hidden;
   padding: 0.35rem;
-  border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
   border-radius: 0.85rem;
-  background: color-mix(in oklab, var(--popover) 98%, white);
+  background: var(--popover);
   color: var(--foreground);
-  box-shadow: 0 18px 46px -26px rgb(15 23 42 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.72) inset;
+  box-shadow: var(--shadow-quickforge);
+  transform-origin: bottom left;
+}
+
+.quickforge-agent-access-menu[data-placement="bottom"] {
+  transform-origin: top left;
 }
 
 .quickforge-agent-access-item {
@@ -258,11 +273,11 @@ html.dark .quickforge-subagent-running-badge {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.35rem;
-  border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
   border-radius: 0.85rem;
-  background: color-mix(in oklab, var(--popover) 98%, white);
+  background: var(--popover);
   color: var(--foreground);
-  box-shadow: 0 18px 46px -26px rgb(15 23 42 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.72) inset;
+  box-shadow: var(--shadow-quickforge);
 }
 
 .quickforge-subagent-running-menu-title {
@@ -617,11 +632,11 @@ html.dark .quickforge-subagent-running-badge {
   overflow: hidden;
   max-height: min(32rem, calc(100dvh - 3rem));
   padding: 0;
-  border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
-  border-radius: 1.05rem;
-  background: color-mix(in oklab, var(--popover) 98%, white);
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  border-radius: 1rem;
+  background: var(--popover);
   color: var(--foreground);
-  box-shadow: 0 18px 46px -26px rgb(15 23 42 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.72) inset;
+  box-shadow: var(--shadow-quickforge);
 }
 
 .quickforge-model-menu-top {
@@ -912,11 +927,11 @@ html.dark .quickforge-subagent-running-badge {
   max-height: min(70dvh, calc(100dvh - 1.5rem));
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
   border-radius: 1.2rem;
-  background: color-mix(in oklab, var(--popover) 98%, white);
+  background: var(--popover);
   color: var(--foreground);
-  box-shadow: 0 20px 52px -28px rgb(15 23 42 / 0.48), 0 0 0 1px rgb(255 255 255 / 0.72) inset;
+  box-shadow: var(--shadow-quickforge);
 }
 
 .quickforge-model-sheet-drag-zone {
@@ -1017,7 +1032,7 @@ html.dark .quickforge-subagent-running-badge {
 .quickforge-model-sheet-footer {
   margin: 0;
   padding: 0.4rem 0.7rem max(0.4rem, env(safe-area-inset-bottom));
-  background: color-mix(in oklab, var(--popover) 98%, white);
+  background: var(--popover);
 }
 
 .quickforge-model-sheet-footer .quickforge-model-settings-link {

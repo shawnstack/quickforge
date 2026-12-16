@@ -203,6 +203,23 @@ describe('goal runner control flow, interrupts and waiters', () => {
     expect(session.goal).toMatchObject({ status: 'paused', blocker: 'ask_skipped' })
   })
 
+  it('records ask_timeout when an ask times out and ignores aborted outcomes for run-end settlement', async () => {
+    const timedOut = makeSession()
+    await confirmedGoal(timedOut)
+    beginGoalRun(timedOut, 'execution')
+    await notifyGoalAskRequested(timedOut)
+    await notifyGoalAskOutcome(timedOut, { skipped: true, reason: 'timeout' })
+    expect(timedOut.goal).toMatchObject({ status: 'paused', blocker: 'ask_timeout' })
+
+    const aborted = makeSession()
+    await confirmedGoal(aborted)
+    beginGoalRun(aborted, 'execution')
+    await notifyGoalAskRequested(aborted)
+    await notifyGoalAskOutcome(aborted, { skipped: true, reason: 'aborted' })
+    expect(aborted.goal.status).toBe('awaiting_input')
+    expect(aborted.goal.blocker).toBeUndefined()
+  })
+
   it('fails closed when the final persist did not succeed', async () => {
     const session = makeSession()
     await confirmedGoal(session)

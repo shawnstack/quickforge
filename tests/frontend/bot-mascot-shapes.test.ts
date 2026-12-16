@@ -452,6 +452,7 @@ describe('Bot 宠物多形态系统', () => {
         body: expect.stringMatching(/^#[0-9A-F]{6}$/),
         eye: expect.stringMatching(/^#[0-9A-F]{6}$/),
       }),
+      { heartbeat: { enabled: false } },
     )
 
     await act(async () => {

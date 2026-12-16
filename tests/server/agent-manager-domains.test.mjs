@@ -118,7 +118,7 @@ describe('agent manager domain contracts before and after extraction', () => {
 
   it('bounds ask answers without trimming accepted custom text', () => {
     const finish = vi.fn()
-    pendingAsks.set(askId, { sessionId: id, questions: [{ question: '?' }], finish })
+    pendingAsks.set(askId, { sessionId: id, questions: [{ question: '?', multiSelect: true }], finish })
     const result = manager.answerAsk(id, askId, { answers: [
       { choices: [123, ...Array(10).fill('x'.repeat(600))], custom: ` ${'y'.repeat(4500)}` },
       { custom: 'extra answer' },

@@ -43,6 +43,7 @@ export function normalizeBackupPayload(payload) {
     customProviders: section(data, 'customProviders', 'custom-providers'),
     projects: section(data, 'projects'),
     scheduledTasks: section(data, 'scheduledTasks', 'scheduled-tasks'),
+    bots: section(data, 'bots'),
     sessions: section(data, 'sessions'),
     sessionsMetadata: section(data, 'sessionsMetadata', 'sessions-metadata'),
     shares: section(data, 'shares'),
@@ -126,6 +127,7 @@ export function validateBackupPayload(payload, normalizeSessionMetadata) {
     providerKeys: assertObjectSection(sections.providerKeys, 'providerKeys'),
     customProviders: assertObjectSection(sections.customProviders, 'customProviders'),
     scheduledTasks: assertObjectSection(sections.scheduledTasks, 'scheduledTasks'),
+    bots: assertObjectSection(sections.bots, 'bots'),
     sessions,
     sessionsMetadata,
     shares: assertObjectSection(sections.shares, 'shares'),
@@ -192,6 +194,7 @@ function filterRestoreSections(sections, selected) {
     providerKeys: selected.has('providerKeys') ? sections.providerKeys : undefined,
     customProviders: selected.has('customProviders') ? sections.customProviders : undefined,
     scheduledTasks: selected.has('scheduledTasks') ? sections.scheduledTasks : undefined,
+    bots: selected.has('bots') ? sections.bots : undefined,
     sessions: selected.has('conversations') ? sections.sessions : undefined,
     sessionsMetadata: selected.has('conversations') ? sections.sessionsMetadata : undefined,
     shares: selected.has('shares') ? sections.shares : undefined,
@@ -228,6 +231,7 @@ function buildSummary(sections) {
   if (sections.providerKeys !== undefined) summary.providerKeys = countKeys(sections.providerKeys)
   if (sections.customProviders !== undefined) summary.customProviders = countKeys(sections.customProviders)
   if (sections.scheduledTasks !== undefined) summary.scheduledTasks = countKeys(sections.scheduledTasks)
+  if (sections.bots !== undefined) summary.bots = countKeys(sections.bots)
   if (sections.sessions !== undefined) summary.sessions = countKeys(filterSessionsByMetadata(sections.sessions, sections.sessionsMetadata))
   if (sections.sessionsMetadata !== undefined) summary.sessionsMetadata = countKeys(sections.sessionsMetadata)
   if (sections.shares !== undefined) summary.shares = countKeys(sections.shares)

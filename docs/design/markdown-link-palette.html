@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge 对话 Markdown 链接配色设计稿</title>
+  <style>
+    :root {
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --dur-fast: 120ms;
+      --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --page-bg: #f6f7f9;
+      --page-fg: oklch(0.145 0 0);
+      --page-muted: oklch(0.50 0 0);
+      --page-border: oklch(0.89 0 0);
+      --page-card: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--page-bg);
+      color: var(--page-fg);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: color-mix(in oklab, var(--page-card) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--page-border);
+    }
+
+    .topbar-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .topbar-title h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar-title p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--page-muted);
+    }
+
+    .view-switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 9px;
+      background: oklch(0.95 0 0);
+      border: 1px solid oklch(0.90 0 0);
+      gap: 2px;
+    }
+
+    .view-switch button {
+      border: 0;
+      background: transparent;
+      color: oklch(0.45 0 0);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+
+    .view-switch button.active {
+      background: #ffffff;
+      color: oklch(0.145 0 0);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .scheme-card {
+      background: var(--page-card);
+      border: 1px solid var(--page-border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+    }
+
+    .scheme-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid color-mix(in oklab, var(--page-border) 75%, transparent);
+    }
+
+    .scheme-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .scheme-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .scheme-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid oklch(0.88 0 0);
+      background: oklch(0.97 0 0);
+      color: oklch(0.38 0 0);
+    }
+
+    .tag.current {
+      border-color: oklch(0.78 0.05 245);
+      background: oklch(0.95 0.02 245);
+      color: oklch(0.38 0.09 245);
+    }
+
+    .tag.before {
+      border-color: oklch(0.86 0.04 25);
+      background: oklch(0.96 0.015 25);
+      color: oklch(0.48 0.11 25);
+    }
+
+    .scheme-desc {
+      margin: 0;
+      font-size: 12px;
+      color: var(--page-muted);
+    }
+
+    .swatches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid oklch(0.91 0 0);
+      background: oklch(0.985 0 0);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: oklch(0.35 0 0);
+    }
+
+    .swatch-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      border: 1px solid rgb(0 0 0 / 0.12);
+      flex-shrink: 0;
+    }
+
+    .surfaces {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    body[data-view="light"] .surfaces { grid-template-columns: 1fr; }
+    body[data-view="light"] .surface.dark { display: none; }
+    body[data-view="dark"] .surfaces { grid-template-columns: 1fr; }
+    body[data-view="dark"] .surface.light { display: none; }
+
+    @media (max-width: 900px) {
+      .surfaces { grid-template-columns: 1fr; }
+    }
+
+    .surface {
+      padding: 20px 24px 22px;
+      position: relative;
+    }
+
+    .surface.light {
+      --bg: oklch(1 0 0);
+      --fg: oklch(0.145 0 0);
+      --primary: oklch(0.205 0 0);
+      --muted: oklch(0.97 0 0);
+      --muted-fg: oklch(0.556 0 0);
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      background: var(--bg);
+      color: var(--fg);
+      border-right: 1px solid color-mix(in oklab, var(--page-border) 75%, transparent);
+    }
+
+    .surface.dark {
+      --bg: oklch(0.145 0 0);
+      --fg: oklch(0.985 0 0);
+      --primary: oklch(0.922 0 0);
+      --muted: oklch(0.269 0 0);
+      --muted-fg: oklch(0.708 0 0);
+      --border: oklch(0.275 0 0);
+      --ring: oklch(0.556 0 0);
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    .surface-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--muted-fg);
+    }
+
+    /* 复刻 QuickForge 真实对话正文排版（14px / 1.625） */
+    .qf-prose {
+      font-size: 14px;
+      line-height: 1.625;
+      color: var(--fg);
+    }
+
+    .qf-prose p {
+      margin: 0 0 12px;
+    }
+
+    .qf-prose ul {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .qf-prose code {
+      font-family: var(--font-mono);
+      font-size: 0.875em;
+      background: var(--muted);
+      color: var(--fg);
+      padding: 1.5px 5px;
+      border-radius: 4px;
+    }
+
+    .qf-ext-link {
+      color: var(--primary);
+      text-decoration-line: underline;
+      text-decoration-thickness: 1px;
+      text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+      text-underline-offset: 3px;
+      transition: color var(--dur-fast) var(--ease-out), text-decoration-color var(--dur-fast) var(--ease-out);
+    }
+
+    .qf-ext-link:hover {
+      text-decoration-color: color-mix(in oklab, currentColor 76%, transparent);
+    }
+
+    /* 文件链接基础结构 */
+    .qf-file-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      vertical-align: baseline;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      font: inherit;
+      text-align: inherit;
+      cursor: pointer;
+    }
+
+    .qf-file-link svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* 0. 原版：高饱和电光蓝 */
+    .scheme-before .surface.light .qf-file-link {
+      --link-c: oklch(0.546 0.245 262.881);
+      color: var(--link-c);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .scheme-before .surface.dark .qf-file-link {
+      --link-c: oklch(0.707 0.165 254.624);
+      color: var(--link-c);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .scheme-before .qf-file-link:hover {
+      color: color-mix(in oklab, var(--link-c) 80%, transparent);
+    }
+    .scheme-before .qf-ext-link {
+      text-decoration-color: currentColor;
+      text-underline-offset: 2px;
+    }
+
+    /* A. 当前已应用：柔和石板蓝 */
+    .scheme-a .surface.light .qf-file-link {
+      --link-c: oklch(0.45 0.085 245);
+      --link-h: oklch(0.36 0.115 245);
+    }
+    .scheme-a .surface.dark .qf-file-link {
+      --link-c: oklch(0.74 0.068 245);
+      --link-h: oklch(0.83 0.082 245);
+    }
+    .scheme-a .qf-file-link {
+      color: var(--link-c);
+      border-radius: 3px;
+      text-decoration-line: underline;
+      text-decoration-thickness: 1px;
+      text-decoration-color: color-mix(in oklab, currentColor 38%, transparent);
+      text-underline-offset: 3px;
+      transition: color var(--dur-fast) var(--ease-out), text-decoration-color var(--dur-fast) var(--ease-out);
+    }
+    .scheme-a .qf-file-link:hover {
+      color: var(--link-h);
+      text-decoration-color: color-mix(in oklab, currentColor 76%, transparent);
+    }
+    .scheme-a .qf-file-link code { color: inherit; }
+
+    /* B. 更沉静：雾蓝灰 */
+    .scheme-b .surface.light .qf-file-link {
+      --link-c: oklch(0.42 0.045 245);
+      --link-h: oklch(0.30 0.075 245);
+    }
+    .scheme-b .surface.dark .qf-file-link {
+      --link-c: oklch(0.76 0.038 245);
+      --link-h: oklch(0.86 0.055 245);
+    }
+    .scheme-b .qf-file-link {
+      color: var(--link-c);
+      border-radius: 3px;
+      text-decoration-line: underline;
+      text-decoration-thickness: 1px;
+      text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+      text-underline-offset: 3px;
+      transition: color var(--dur-fast) var(--ease-out), text-decoration-color var(--dur-fast) var(--ease-out);
+    }
+    .scheme-b .qf-file-link:hover {
+      color: var(--link-h);
+      text-decoration-color: color-mix(in oklab, currentColor 72%, transparent);
+    }
+    .scheme-b .qf-file-link code { color: inherit; }
+
+    /* C. 纯中性工具风：微胶囊芯片（无蓝色、无下划线） */
+    .scheme-c .surface.light .qf-file-link {
+      --chip-bg: oklch(0.962 0 0);
+      --chip-bg-h: oklch(0.928 0 0);
+      --chip-bd: oklch(0.90 0 0);
+      --chip-bd-h: oklch(0.82 0 0);
+      --link-c: oklch(0.24 0 0);
+      --link-h: oklch(0.145 0 0);
+    }
+    .scheme-c .surface.dark .qf-file-link {
+      --chip-bg: oklch(0.22 0 0);
+      --chip-bg-h: oklch(0.275 0 0);
+      --chip-bd: oklch(0.295 0 0);
+      --chip-bd-h: oklch(0.38 0 0);
+      --link-c: oklch(0.90 0 0);
+      --link-h: oklch(0.985 0 0);
+    }
+    .scheme-c .qf-file-link {
+      color: var(--link-c);
+      background: var(--chip-bg);
+      border: 1px solid var(--chip-bd);
+      border-radius: 5px;
+      padding: 0 5px;
+      line-height: 1.45;
+      text-decoration: none;
+      transition:
+        background var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
+    }
+    .scheme-c .qf-file-link:hover {
+      color: var(--link-h);
+      background: var(--chip-bg-h);
+      border-color: var(--chip-bd-h);
+    }
+    .scheme-c .qf-file-link code {
+      background: transparent;
+      padding: 0;
+      color: inherit;
+    }
+
+    /* D. 青石工具蓝 + Hover 极轻微底色 */
+    .scheme-d .surface.light .qf-file-link {
+      --link-c: oklch(0.44 0.065 225);
+      --link-h: oklch(0.34 0.095 225);
+      --hover-bg: oklch(0.44 0.065 225 / 0.08);
+    }
+    .scheme-d .surface.dark .qf-file-link {
+      --link-c: oklch(0.75 0.058 220);
+      --link-h: oklch(0.84 0.075 220);
+      --hover-bg: oklch(0.75 0.058 220 / 0.13);
+    }
+    .scheme-d .qf-file-link {
+      color: var(--link-c);
+      border-radius: 4px;
+      padding: 0 3px;
+      margin: 0 -3px;
+      text-decoration-line: underline;
+      text-decoration-thickness: 1px;
+      text-decoration-color: color-mix(in oklab, currentColor 34%, transparent);
+      text-underline-offset: 3px;
+      transition:
+        color var(--dur-fast) var(--ease-out),
+        background var(--dur-fast) var(--ease-out),
+        text-decoration-color var(--dur-fast) var(--ease-out);
+    }
+    .scheme-d .qf-file-link:hover {
+      color: var(--link-h);
+      background: var(--hover-bg);
+      text-decoration-color: color-mix(in oklab, currentColor 70%, transparent);
+    }
+    .scheme-d .qf-file-link code { color: inherit; }
+
+    /* 自定义实验室 */
+    .lab-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      padding: 16px 18px;
+      background: oklch(0.985 0 0);
+      border-bottom: 1px solid color-mix(in oklab, var(--page-border) 75%, transparent);
+    }
+
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .control-head {
+      display: flex;
+      justify-content: space-between;
+      color: oklch(0.38 0 0);
+    }
+
+    .control-head output {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: oklch(0.2 0 0);
+    }
+
+    .control input[type="range"] {
+      width: 100%;
+      accent-color: oklch(0.38 0.08 245);
+    }
+
+    .copy-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px;
+      background: oklch(0.975 0 0);
+      border-top: 1px solid color-mix(in oklab, var(--page-border) 75%, transparent);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: oklch(0.30 0 0);
+    }
+
+    .copy-btn {
+      border: 1px solid oklch(0.84 0 0);
+      background: #ffffff;
+      color: oklch(0.20 0 0);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      background: oklch(0.96 0 0);
+    }
+
+    .scheme-lab .surface.light .qf-file-link {
+      color: var(--lab-light);
+      text-decoration-line: underline;
+      text-decoration-thickness: 1px;
+      text-decoration-color: color-mix(in oklab, currentColor var(--lab-ul, 38%), transparent);
+      text-underline-offset: 3px;
+      transition: color var(--dur-fast) var(--ease-out), text-decoration-color var(--dur-fast) var(--ease-out);
+    }
+    .scheme-lab .surface.light .qf-file-link:hover {
+      color: var(--lab-light-hover);
+      text-decoration-color: color-mix(in oklab, currentColor 76%, transparent);
+    }
+    .scheme-lab .surface.dark .qf-file-link {
+      color: var(--lab-dark);
+      text-decoration-line: underline;
+      text-decoration-thickness: 1px;
+      text-decoration-color: color-mix(in oklab, currentColor var(--lab-ul, 38%), transparent);
+      text-underline-offset: 3px;
+      transition: color var(--dur-fast) var(--ease-out), text-decoration-color var(--dur-fast) var(--ease-out);
+    }
+    .scheme-lab .surface.dark .qf-file-link:hover {
+      color: var(--lab-dark-hover);
+      text-decoration-color: color-mix(in oklab, currentColor 76%, transparent);
+    }
+    .scheme-lab .qf-file-link code { color: inherit; }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      background: oklch(0.20 0 0);
+      color: #ffffff;
+      font-size: 12px;
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+      transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body data-view="split">
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>QuickForge 对话 Markdown 链接配色方案对比</h1>
+      <p>模拟真实 14px / 1.625 对话正文语境，支持直接把鼠标移上去体验 hover 反馈</p>
+    </div>
+    <div class="view-switch" role="tablist" aria-label="视图模式">
+      <button type="button" class="active" data-mode="split">浅色 + 深色对照</button>
+      <button type="button" data-mode="light">仅浅色</button>
+      <button type="button" data-mode="dark">仅深色</button>
+    </div>
+  </header>
+
+  <main class="container" id="app"></main>
+  <div class="toast" id="toast">已复制色值</div>
+
+  <template id="prose-template">
+    <div class="qf-prose">
+      <p>
+        已完成排查：根因是
+        <button type="button" class="qf-file-link" data-demo-path="src/components/chat/surface/Markdown.tsx">
+          <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="#3178C6"/><path d="M5.2 6.8h4.2v.95H7.8v4.05H6.8V7.75H5.2V6.8zm4.85 3.85c.35.22.8.36 1.28.36.5 0 .78-.19.78-.49 0-.29-.22-.43-.85-.64-.86-.28-1.38-.68-1.38-1.36 0-.77.64-1.34 1.66-1.34.55 0 .98.12 1.29.28l-.26.82c-.24-.12-.59-.24-1.01-.24-.45 0-.71.19-.71.44 0 .28.25.41.91.64.89.3 1.35.72 1.35 1.4 0 .78-.6 1.38-1.78 1.38-.58 0-1.14-.14-1.45-.34l.16-.91z" fill="#fff"/></svg>
+          <span>Markdown.tsx</span>
+        </button>
+        在渲染链接时没有接管本地路径，导致 <code>file://</code> 被清空成空地址。
+      </p>
+      <ul>
+        <li>
+          核心分类逻辑已抽离到
+          <button type="button" class="qf-file-link" data-demo-path="src/components/chat/surface/markdown-links.ts">
+            <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="#3178C6"/><path d="M5.2 6.8h4.2v.95H7.8v4.05H6.8V7.75H5.2V6.8zm4.85 3.85c.35.22.8.36 1.28.36.5 0 .78-.19.78-.49 0-.29-.22-.43-.85-.64-.86-.28-1.38-.68-1.38-1.36 0-.77.64-1.34 1.66-1.34.55 0 .98.12 1.29.28l-.26.82c-.24-.12-.59-.24-1.01-.24-.45 0-.71.19-.71.44 0 .28.25.41.91.64.89.3 1.35.72 1.35 1.4 0 .78-.6 1.38-1.78 1.38-.58 0-1.14-.14-1.45-.34l.16-.91z" fill="#fff"/></svg>
+            <span><code>markdown-links.ts</code></span>
+          </button>，设计原则参考
+          <button type="button" class="qf-file-link" data-demo-path="DESIGN_LANGUAGE.md">
+            <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.2" opacity=".75"/><path d="M4 10.5V5.5l2 2.2 2-2.2v5m2.5-5v4.5m0 0-1.3-1.3m1.3 1.3 1.3-1.3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/></svg>
+            <span>DESIGN_LANGUAGE.md</span>
+          </button>。
+        </li>
+        <li>
+          外部链接如 <a class="qf-ext-link" href="https://github.com" target="_blank" rel="noopener noreferrer">GitHub 文档</a> 与本地配置
+          <button type="button" class="qf-file-link" data-demo-path="package.json">
+            <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="#d97706" opacity=".88"/><path d="M6.4 5.2c-.8 0-1.1.4-1.1 1.1v.9c0 .5-.3.8-.8.8.5 0 .8.3.8.8v.9c0 .7.3 1.1 1.1 1.1M9.6 5.2c.8 0 1.1.4 1.1 1.1v.9c0 .5.3.8.8.8-.5 0-.8.3-.8.8v.9c0 .7-.3 1.1-1.1 1.1" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/></svg>
+            <span>查看 package.json</span>
+          </button> 并排显示时层次清晰、互不抢戏。
+        </li>
+      </ul>
+    </div>
+  </template>
+
+  <script>
+    const schemes = [
+      {
+        id: 'scheme-before',
+        title: '原版（优化前 · 电光蓝）',
+        badge: { text: '问题对照', cls: 'before' },
+        desc: '高饱和 blue-600 / blue-400 + 100% 实线下划线；放在中性界面里发亮刺眼，hover 反而变淡。',
+        swatches: [
+          { label: '浅 oklch(0.546 0.245 263)', color: 'oklch(0.546 0.245 262.881)' },
+          { label: '深 oklch(0.707 0.165 255)', color: 'oklch(0.707 0.165 254.624)' },
+        ],
+      },
+      {
+        id: 'scheme-a',
+        title: '方案 A · 柔和石板蓝（当前已应用）',
+        badge: { text: '当前落地 · 推荐', cls: 'current' },
+        desc: '沿用项目 --info 245° 冷蓝系，色度砍半以上，38% 细下划线；既能一眼认出可点文件，又不抢正文阅读流。',
+        swatches: [
+          { label: '浅 oklch(0.45 0.085 245)', color: 'oklch(0.45 0.085 245)' },
+          { label: '深 oklch(0.74 0.068 245)', color: 'oklch(0.74 0.068 245)' },
+        ],
+      },
+      {
+        id: 'scheme-b',
+        title: '方案 B · 极克制雾蓝灰',
+        badge: { text: '更低调', cls: '' },
+        desc: '色度再降一半（C=0.045 / 0.038），视觉上几乎融进中性正文，靠文件图标 + 淡淡冷调区分，适合极简偏好。',
+        swatches: [
+          { label: '浅 oklch(0.42 0.045 245)', color: 'oklch(0.42 0.045 245)' },
+          { label: '深 oklch(0.76 0.038 245)', color: 'oklch(0.76 0.038 245)' },
+        ],
+      },
+      {
+        id: 'scheme-c',
+        title: '方案 C · 纯中性微胶囊芯片（无蓝色 / 无下划线）',
+        badge: { text: 'IDE 工具风', cls: '' },
+        desc: '完全零色度纯灰，参考 Cursor / Linear 行内文件引用芯片；彻底去掉彩色下划线，用淡底 + 1px 细边表达可点击。',
+        swatches: [
+          { label: '浅底 oklch(0.962 0 0)', color: 'oklch(0.962 0 0)' },
+          { label: '深底 oklch(0.22 0 0)', color: 'oklch(0.22 0 0)' },
+        ],
+      },
+      {
+        id: 'scheme-d',
+        title: '方案 D · 青石工具蓝 + Hover 微底色',
+        badge: { text: '交互感更强', cls: '' },
+        desc: '色相略向青灰偏（225°），平时沉稳耐看，hover 时浮现一层极轻的 8% 淡蓝底色，指向反馈最明确。',
+        swatches: [
+          { label: '浅 oklch(0.44 0.065 225)', color: 'oklch(0.44 0.065 225)' },
+          { label: '深 oklch(0.75 0.058 220)', color: 'oklch(0.75 0.058 220)' },
+        ],
+      },
+    ]
+
+    const app = document.getElementById('app')
+    const proseTpl = document.getElementById('prose-template')
+    const toast = document.getElementById('toast')
+    let toastTimer = null
+
+    function showToast(text) {
+      toast.textContent = text
+      toast.classList.add('show')
+      clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 1800)
+    }
+
+    function createSurfaces() {
+      const wrap = document.createElement('div')
+      wrap.className = 'surfaces'
+      for (const mode of ['light', 'dark']) {
+        const s = document.createElement('section')
+        s.className = `surface ${mode}`
+        const label = document.createElement('div')
+        label.className = 'surface-label'
+        label.innerHTML = `<span>${mode === 'light' ? 'Light · 浅色主题' : 'Dark · 深色主题'}</span><span>Hover 预览交互态</span>`
+        s.appendChild(label)
+        s.appendChild(proseTpl.content.cloneNode(true))
+        wrap.appendChild(s)
+      }
+      return wrap
+    }
+
+    for (const item of schemes) {
+      const card = document.createElement('article')
+      card.className = `scheme-card ${item.id}`
+      card.innerHTML = `
+        <div class="scheme-head">
+          <div class="scheme-meta">
+            <div class="scheme-title-row">
+              <h2 class="scheme-title">${item.title}</h2>
+              <span class="tag ${item.badge.cls}">${item.badge.text}</span>
+            </div>
+            <p class="scheme-desc">${item.desc}</p>
+          </div>
+          <div class="swatches">
+            ${item.swatches.map((sw) => `
+              <span class="swatch">
+                <span class="swatch-dot" style="background:${sw.color}"></span>
+                ${sw.label}
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `
+      card.appendChild(createSurfaces())
+      app.appendChild(card)
+    }
+
+    // 底部实时微调实验室
+    const lab = document.createElement('article')
+    lab.className = 'scheme-card scheme-lab'
+    lab.innerHTML = `
+      <div class="scheme-head">
+        <div class="scheme-meta">
+          <div class="scheme-title-row">
+            <h2 class="scheme-title">自定义微调实验室</h2>
+            <span class="tag">实时拖动调色</span>
+          </div>
+          <p class="scheme-desc">基于 OKLCH 感知均匀色彩空间微调，满意后点击右侧复制色值直接发给我应用。</p>
+        </div>
+      </div>
+      <div class="lab-controls">
+        <label class="control">
+          <span class="control-head"><span>浅色亮度 L</span><output id="out-ll">0.45</output></span>
+          <input id="in-ll" type="range" min="0.24" max="0.62" step="0.01" value="0.45" />
+        </label>
+        <label class="control">
+          <span class="control-head"><span>深色亮度 L</span><output id="out-dl">0.74</output></span>
+          <input id="in-dl" type="range" min="0.58" max="0.90" step="0.01" value="0.74" />
+        </label>
+        <label class="control">
+          <span class="control-head"><span>饱和度 C（色度）</span><output id="out-c">0.085</output></span>
+          <input id="in-c" type="range" min="0" max="0.18" step="0.005" value="0.085" />
+        </label>
+        <label class="control">
+          <span class="control-head"><span>色相 H（210青 → 260蓝）</span><output id="out-h">245</output></span>
+          <input id="in-h" type="range" min="180" max="280" step="1" value="245" />
+        </label>
+        <label class="control">
+          <span class="control-head"><span>默认下划线透明度</span><output id="out-ul">38%</output></span>
+          <input id="in-ul" type="range" min="0" max="100" step="2" value="38" />
+        </label>
+      </div>
+    `
+    lab.appendChild(createSurfaces())
+    const copyBar = document.createElement('div')
+    copyBar.className = 'copy-bar'
+    copyBar.innerHTML = `<span id="lab-code"></span><button type="button" class="copy-btn" id="copy-lab">复制色值</button>`
+    lab.appendChild(copyBar)
+    app.appendChild(lab)
+
+    function updateLab() {
+      const ll = Number(document.getElementById('in-ll').value)
+      const dl = Number(document.getElementById('in-dl').value)
+      const c = Number(document.getElementById('in-c').value)
+      const h = Number(document.getElementById('in-h').value)
+      const ul = Number(document.getElementById('in-ul').value)
+
+      const lc = c.toFixed(3)
+      const dc = (c * 0.8).toFixed(3)
+      const lightVal = `oklch(${ll.toFixed(2)} ${lc} ${h})`
+      const lightHover = `oklch(${Math.max(0.2, ll - 0.09).toFixed(2)} ${Math.min(0.2, c + 0.03).toFixed(3)} ${h})`
+      const darkVal = `oklch(${dl.toFixed(2)} ${dc} ${h})`
+      const darkHover = `oklch(${Math.min(0.95, dl + 0.09).toFixed(2)} ${Math.min(0.18, c * 0.95).toFixed(3)} ${h})`
+
+      document.getElementById('out-ll').textContent = ll.toFixed(2)
+      document.getElementById('out-dl').textContent = dl.toFixed(2)
+      document.getElementById('out-c').textContent = lc
+      document.getElementById('out-h').textContent = String(h)
+      document.getElementById('out-ul').textContent = `${ul}%`
+
+      lab.style.setProperty('--lab-light', lightVal)
+      lab.style.setProperty('--lab-light-hover', lightHover)
+      lab.style.setProperty('--lab-dark', darkVal)
+      lab.style.setProperty('--lab-dark-hover', darkHover)
+      lab.style.setProperty('--lab-ul', `${ul}%`)
+
+      document.getElementById('lab-code').textContent = `light: ${lightVal} | dark: ${darkVal} | underline: ${ul}%`
+    }
+
+    for (const id of ['in-ll', 'in-dl', 'in-c', 'in-h', 'in-ul']) {
+      document.getElementById(id).addEventListener('input', updateLab)
+    }
+    updateLab()
+
+    document.getElementById('copy-lab').addEventListener('click', () => {
+      const text = document.getElementById('lab-code').textContent
+      navigator.clipboard?.writeText(text).then(() => showToast('已复制自定义色值')).catch(() => showToast(text))
+    })
+
+    document.querySelectorAll('.view-switch button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.view-switch button').forEach((b) => b.classList.remove('active'))
+        btn.classList.add('active')
+        document.body.dataset.view = btn.dataset.mode
+      })
+    })
+
+    app.addEventListener('click', (event) => {
+      const btn = event.target.closest('.qf-file-link')
+      if (!btn) return
+      showToast(`模拟打开文件：${btn.dataset.demoPath}`)
+    })
+  </script>
+</body>
+</html>

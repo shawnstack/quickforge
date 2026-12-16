@@ -13,7 +13,19 @@ import {
 } from './agent-access-mode.mjs'
 import { subscribeMcpToolsetChanged } from './mcp/registry.mjs'
 import { getSessionState } from './agent-manager.mjs'
+import { findBotBySessionId, isBotOwnedSessionId, patchBotRecord } from './bots.mjs'
 import { logger } from './utils/logger.mjs'
+
+async function syncBotRecordFromSession(sessionId, patch) {
+  if (!isBotOwnedSessionId(sessionId)) return
+  try {
+    const bot = await findBotBySessionId(sessionId)
+    if (!bot) return
+    await patchBotRecord(bot.id, patch)
+  } catch (error) {
+    logger.warn(`Failed to sync bot record from session ${sessionId}:`, error)
+  }
+}
 
 export async function updateSessionTitle(sessionId, title) {
   let session = agentSessions.get(sessionId)
@@ -51,6 +63,7 @@ export async function updateSessionAccessMode(sessionId, accessMode) {
 
   const state = getSessionState(sessionId)
   emitSessionEvent(session, { type: 'state', ...state })
+  await syncBotRecordFromSession(sessionId, { accessMode: session.accessMode })
 
   return { sessionId, accessMode: session.accessMode, yoloMode: session.yoloMode }
 }
@@ -79,6 +92,7 @@ export async function updateSessionModel(sessionId, model, modelRef = null) {
   session.modelRef = modelRef
   session.resolvePersistedModel = true
   session.agent.state.model = model
+  await syncBotRecordFromSession(sessionId, { model, modelRef })
 
   return { sessionId, model, modelRef: modelRef || undefined }
 }
@@ -98,6 +112,7 @@ export async function updateSessionThinkingLevel(sessionId, thinkingLevel) {
 
   session.thinkingLevel = thinkingLevel
   session.agent.state.thinkingLevel = thinkingLevel
+  await syncBotRecordFromSession(sessionId, { thinkingLevel })
 
   return { sessionId, thinkingLevel }
 }

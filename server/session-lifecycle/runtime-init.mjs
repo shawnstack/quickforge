@@ -12,6 +12,7 @@ import { getGlobalMemoryRevision, getWorkspaceMemoryRevision, isGlobalMemoryEnab
 import { getWorkingMemoryRevision, isWorkingMemoryEnabled } from '../working-memory.mjs'
 import { getExperiencesRevision } from '../experiences.mjs'
 import { getPluginsRevision } from '../plugins/runtime-state.mjs'
+import { getNextIntentsSettingsRevision } from '../next-intents/settings.mjs'
 import { buildSystemPrompt } from '../session-utils.mjs'
 import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
@@ -23,8 +24,23 @@ export function agentProfileSystemPrompt(agentProfile) {
     : ''
 }
 
-export async function resolvedSessionSystemPrompt(projectId, agentProfile) {
-  return `${await buildSystemPrompt(projectId)}${agentProfileSystemPrompt(agentProfile)}`
+function allowsNextIntentsPrompt(agentProfile, source) {
+  if (agentProfile) return false
+  const normalized = typeof source === 'string' ? source.trim().toLowerCase() : ''
+  if (!normalized) return true
+  return !(
+    normalized.includes('bot')
+    || normalized.includes('subagent')
+    || normalized.includes('workflow')
+    || normalized.includes('scheduled')
+    || normalized === 'dreaming'
+    || normalized === 'heartbeat'
+  )
+}
+
+export async function resolvedSessionSystemPrompt(projectId, agentProfile, source = null) {
+  const allowNextIntents = allowsNextIntentsPrompt(agentProfile, source)
+  return `${await buildSystemPrompt(projectId, { allowNextIntents })}${agentProfileSystemPrompt(agentProfile)}`
 }
 
 function skillsSelectionForSession(config, projectId) {
@@ -89,14 +105,16 @@ export async function reconcileSessionRuntimeConfig(session) {
   const workingMemoryRevision = workingMemoryEnabled ? await getWorkingMemoryRevision() : null
   const experiencesRevision = await getExperiencesRevision().catch(() => null)
   const pluginsRevision = getPluginsRevision()
+  const nextIntentsRevision = getNextIntentsSettingsRevision()
   const skillsSelection = skillsSelectionForSession(await readProjectConfig(), session.projectId)
 
   const memoryChanged = session.memoryEnabled !== memoryEnabled || session.memoryRevision !== memoryRevision
   const workingMemoryChanged = session.workingMemoryEnabled !== workingMemoryEnabled || session.workingMemoryRevision !== workingMemoryRevision
   const experiencesChanged = session.experiencesRevision !== experiencesRevision
   const pluginsChanged = session.pluginsRevision !== pluginsRevision
+  const nextIntentsChanged = session.nextIntentsRevision !== nextIntentsRevision
   const skillsChanged = !sameSkillSelection(sessionSkillsContext(session), skillsSelection)
-  if (!memoryChanged && !workingMemoryChanged && !experiencesChanged && !pluginsChanged && !skillsChanged) return false
+  if (!memoryChanged && !workingMemoryChanged && !experiencesChanged && !pluginsChanged && !nextIntentsChanged && !skillsChanged) return false
 
   session.memoryEnabled = memoryEnabled
   session.memoryRevision = memoryRevision
@@ -104,11 +122,12 @@ export async function reconcileSessionRuntimeConfig(session) {
   session.workingMemoryRevision = workingMemoryRevision
   session.experiencesRevision = experiencesRevision
   session.pluginsRevision = pluginsRevision
+  session.nextIntentsRevision = nextIntentsRevision
   session.globalSkillNames = skillsSelection.globalSkillNames
   session.projectSkillNames = skillsSelection.projectSkillNames
 
   if (session.managedSystemPrompt !== false) {
-    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(session.projectId, session.agentProfile)
+    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(session.projectId, session.agentProfile, session.source)
   }
   return true
 }
@@ -125,6 +144,7 @@ export async function resolveSessionCreationContext({
   modelAccessContext,
   thinkingLevel,
   agentProfile,
+  source = null,
   restoredGoal,
 }) {
   const initialGoal = restoredGoal?.phase
@@ -150,7 +170,8 @@ export async function resolveSessionCreationContext({
     projectSkillNames: configuredProject?.skills,
   }
   const profileSystemPrompt = agentProfileSystemPrompt(agentProfile)
-  const resolvedSystemPrompt = systemPrompt ?? `${await buildSystemPrompt(projectId)}${profileSystemPrompt}`
+  const allowNextIntents = allowsNextIntentsPrompt(agentProfile, source)
+  const resolvedSystemPrompt = systemPrompt ?? `${await buildSystemPrompt(projectId, { allowNextIntents })}${profileSystemPrompt}`
 
   let resolvedAgentProfile = agentProfile
   let resolvedModel = model
@@ -192,6 +213,7 @@ export async function resolveSessionCreationContext({
   const initialWorkingMemoryRevision = initialWorkingMemoryEnabled ? await getWorkingMemoryRevision() : null
   const initialExperiencesRevision = await getExperiencesRevision().catch(() => null)
   const initialPluginsRevision = getPluginsRevision()
+  const initialNextIntentsRevision = getNextIntentsSettingsRevision()
 
   return {
     initialGoal,
@@ -208,6 +230,7 @@ export async function resolveSessionCreationContext({
     initialWorkingMemoryRevision,
     initialExperiencesRevision,
     initialPluginsRevision,
+    initialNextIntentsRevision,
   }
 }
 
@@ -246,6 +269,7 @@ export function createSessionRecord({
   initialWorkingMemoryRevision,
   initialExperiencesRevision = null,
   initialPluginsRevision = null,
+  initialNextIntentsRevision = null,
   systemPrompt,
   initialGoal,
   resolvedGoalEngine,
@@ -313,6 +337,10 @@ export function createSessionRecord({
     workingMemoryRevision: initialWorkingMemoryRevision,
     experiencesRevision: initialExperiencesRevision,
     pluginsRevision: initialPluginsRevision,
+    nextIntentsRevision: initialNextIntentsRevision,
+    nextIntentsGeneration: 0,
+    nextIntentsTimer: null,
+    nextIntentsAbortController: null,
     managedSystemPrompt: systemPrompt == null,
     goal: initialGoal,
     goalEngine: resolvedGoalEngine,

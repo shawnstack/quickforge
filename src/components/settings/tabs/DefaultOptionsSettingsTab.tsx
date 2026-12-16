@@ -3,6 +3,7 @@ import { getAppStorage } from '@/storage'
 import { loadToolDisplaySettings } from '@/lib/tool-display-settings'
 import { loadAutoCompactSettings } from '@/lib/auto-compact-settings'
 import { loadTurnSummarySettings } from '@/lib/turn-summary-settings'
+import { loadNextIntentsSettings } from '@/lib/next-intents-settings'
 import { loadGoalSettings } from '@/lib/goal-settings'
 import { loadAutoArchiveSettings } from '@/lib/auto-archive-settings'
 import { applyAppLanguage, getAppLanguage, t, type AppLanguage } from '@/lib/i18n'
@@ -19,6 +20,7 @@ import {
   getTerminalShellOptions,
 } from './default-options/helpers'
 import { useToolDisplaySettings } from './default-options/useToolDisplaySettings'
+import { useNextIntentsSettingsState } from './default-options/useNextIntentsSettingsState'
 import { useTerminalShellSettings } from './default-options/useTerminalShellSettings'
 import { useSystemNotificationSettings } from './default-options/useSystemNotificationSettings'
 import { useSessionContextSettings } from './default-options/useSessionContextSettings'
@@ -60,6 +62,13 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     setError,
   })
 
+  const nextIntents = useNextIntentsSettingsState({
+    loadPendingRef,
+    markSaved,
+    setSaved,
+    setError,
+  })
+
   const sessionContext = useSessionContextSettings({
     loadPendingRef,
     markSaved,
@@ -83,11 +92,13 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
     const requestId = ++loadRequestRef.current
     loadPendingRef.current = true
     toolDisplay.resetToolDisplayEditedBeforeLoad()
+    nextIntents.resetNextIntentsEditedBeforeLoad()
     sessionContext.resetTurnSummaryEditedBeforeLoad()
     try {
       const storage = getAppStorage()
-      const [toolDisplaySettings, autoCompactSettings, turnSummarySettings, goalSettings, autoArchiveSettings] = await Promise.all([
+      const [toolDisplaySettings, nextIntentsSettings, autoCompactSettings, turnSummarySettings, goalSettings, autoArchiveSettings] = await Promise.all([
         loadToolDisplaySettings(storage),
+        loadNextIntentsSettings(storage),
         loadAutoCompactSettings(storage),
         loadTurnSummarySettings(storage),
         loadGoalSettings(storage),
@@ -95,6 +106,8 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
       ])
       if (requestId !== loadRequestRef.current) return
       toolDisplay.applyLoadedToolDisplaySettings(toolDisplaySettings)
+      nextIntents.applyLoadedNextIntentsSettings(nextIntentsSettings)
+      void nextIntents.loadAvailableModels()
       sessionContext.applyLoadedSessionContextSettings({
         autoCompactSettings,
         turnSummarySettings,
@@ -237,11 +250,18 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         systemNotificationsEnabled: notifications.systemNotificationsEnabled,
         systemNotificationPermission: notifications.systemNotificationPermission,
         systemNotificationBusy: notifications.systemNotificationBusy,
+        nextIntentsEnabled: nextIntents.nextIntentsEnabled,
+        nextIntentsMode: nextIntents.nextIntentsMode,
+        nextIntentsModelKey: nextIntents.nextIntentsModelKey,
+        nextIntentsModelOptions: nextIntents.nextIntentsModelOptions,
         onUpdateToolDisplayMode: toolDisplay.updateToolDisplayMode,
         onUpdateSystemNotifications: notifications.updateSystemNotifications,
         onSendTestSystemNotification: notifications.sendTestSystemNotification,
         onUpdateShowContextUsage: toolDisplay.updateShowContextUsage,
         onUpdateShowConversationTrace: toolDisplay.updateShowConversationTrace,
+        onUpdateNextIntentsEnabled: nextIntents.updateNextIntentsEnabled,
+        onUpdateNextIntentsMode: nextIntents.updateNextIntentsMode,
+        onUpdateNextIntentsModelKey: nextIntents.updateNextIntentsModelRefByKey,
       })}
 
       {renderContextSection({

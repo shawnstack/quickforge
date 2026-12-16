@@ -13,6 +13,7 @@ import { initializeAppLanguage, applyAppLanguageFromSnapshot, t } from '@/lib/i1
 import { HttpStorageBackend } from '@/lib/http-storage-backend'
 import { applyToolDisplaySettingsValue, loadToolDisplaySettings } from '@/lib/tool-display-settings'
 import { loadTurnSummarySettings } from '@/lib/turn-summary-settings'
+import { loadNextIntentsSettings } from '@/lib/next-intents-settings'
 import { applyFontSizeSettings, loadAndApplyFontSizeSettings, normalizeFontSizeSettings } from '@/lib/font-size-settings'
 import {
   applyAppearanceSettings,
@@ -160,6 +161,7 @@ export function useAppBootstrap({
         const language = await initializeAppLanguage(storage)
         const toolDisplaySettings = await loadToolDisplaySettings(storage)
         await loadTurnSummarySettings(storage).catch(() => {})
+        await loadNextIntentsSettings(storage).catch(() => {})
         const appearanceSettings = await loadAndApplyAppearanceSettings(storage)
         const fontSizeSettings = await loadAndApplyFontSizeSettings(storage)
         await loadProj()

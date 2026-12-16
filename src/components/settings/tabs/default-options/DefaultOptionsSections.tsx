@@ -1,9 +1,11 @@
 import type { ToolDisplayMode } from '@/lib/tool-display-settings'
+import type { NextIntentsMode } from '@/lib/next-intents-settings'
 import {
   TURN_SUMMARY_FORCE_MAX,
   TURN_SUMMARY_SUGGESTED_MAX,
   TURN_SUMMARY_SUGGESTED_MIN,
 } from '@/lib/turn-summary-settings'
+import type { NextIntentsModelOption } from './useNextIntentsSettingsState'
 import { t, type AppLanguage } from '@/lib/i18n'
 import type { SystemNotificationPermission } from '@/lib/system-notifications'
 import { InfoTip } from '@/components/ui/info-tip'
@@ -27,11 +29,18 @@ export type InteractionSectionProps = {
   systemNotificationsEnabled: boolean
   systemNotificationPermission: SystemNotificationPermission
   systemNotificationBusy: boolean
+  nextIntentsEnabled: boolean
+  nextIntentsMode: NextIntentsMode
+  nextIntentsModelKey: string
+  nextIntentsModelOptions: NextIntentsModelOption[]
   onUpdateToolDisplayMode: (next: ToolDisplayMode) => void
   onUpdateSystemNotifications: (checked: boolean) => Promise<void>
   onSendTestSystemNotification: () => Promise<void>
   onUpdateShowContextUsage: (checked: boolean) => void
   onUpdateShowConversationTrace: (checked: boolean) => void
+  onUpdateNextIntentsEnabled: (checked: boolean) => void
+  onUpdateNextIntentsMode: (next: NextIntentsMode) => void
+  onUpdateNextIntentsModelKey: (key: string) => void
 }
 
 export type ContextSectionProps = {
@@ -90,12 +99,25 @@ export function renderInteractionSection({
   systemNotificationsEnabled,
   systemNotificationPermission,
   systemNotificationBusy,
+  nextIntentsEnabled,
+  nextIntentsMode,
+  nextIntentsModelKey,
+  nextIntentsModelOptions,
   onUpdateToolDisplayMode,
   onUpdateSystemNotifications,
   onSendTestSystemNotification,
   onUpdateShowContextUsage,
   onUpdateShowConversationTrace,
+  onUpdateNextIntentsEnabled,
+  onUpdateNextIntentsMode,
+  onUpdateNextIntentsModelKey,
 }: InteractionSectionProps) {
+  const nextIntentsModeOptions: Array<{ value: NextIntentsMode; label: string }> = [
+    { value: 'auto', label: t('nextIntentsModeAuto') },
+    { value: 'sidecar', label: t('nextIntentsModeSidecar') },
+    { value: 'rules', label: t('nextIntentsModeRules') },
+  ]
+
   const renderToolDisplayModeOption = (option: { value: ToolDisplayMode; label: () => string }) => {
     const selected = toolDisplayMode === option.value
     return (
@@ -176,6 +198,63 @@ export function renderInteractionSection({
             <SettingsSwitch checked={showConversationTrace} onChange={onUpdateShowConversationTrace} />
           </div>
         </div>
+
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">
+              {t('nextIntentsEnabled')}
+              <InfoTip label={t('nextIntentsDescription')} />
+            </div>
+          </div>
+          <div className="quickforge-settings-row-control">
+            <SettingsSwitch
+              checked={nextIntentsEnabled}
+              onChange={onUpdateNextIntentsEnabled}
+              aria-label={t('nextIntentsEnabled')}
+            />
+          </div>
+        </div>
+
+        {nextIntentsEnabled ? (
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('nextIntentsMode')}
+                <InfoTip label={t('nextIntentsModeDescription')} />
+              </div>
+            </div>
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
+              <SettingsSelect
+                value={nextIntentsMode}
+                options={nextIntentsModeOptions}
+                label={t('nextIntentsMode')}
+                onChange={(value) => onUpdateNextIntentsMode(value as NextIntentsMode)}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {nextIntentsEnabled && nextIntentsMode === 'sidecar' ? (
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('nextIntentsModel')}
+                <InfoTip label={t('nextIntentsModelDescription')} />
+              </div>
+            </div>
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
+              <SettingsSelect
+                value={nextIntentsModelKey}
+                options={nextIntentsModelOptions}
+                label={t('nextIntentsModel')}
+                searchable
+                searchPlaceholder={t('nextIntentsModelSearchPlaceholder')}
+                noResultsLabel={t('nextIntentsModelNoResults')}
+                onChange={onUpdateNextIntentsModelKey}
+              />
+            </div>
+          </div>
+        ) : null}
       </section>
     </div>
   )

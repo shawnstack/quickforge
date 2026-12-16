@@ -1,5 +1,6 @@
 import type { CardState } from 'simple-intelligent-ui'
 import { useInlineCardsStore } from '@/stores/inline-cards-store'
+import { useNextIntentsStore } from '@/stores/next-intents-store'
 import type { ServerAgentCore } from './core'
 import { handleAskUserAnswered, handleAskUserRequired, handleToolApprovalRequired } from './sse-approvals'
 import { handleAutoCompactCompleted, handleAutoCompactState, handlePersistDegraded } from './sse-compaction-events'
@@ -28,6 +29,7 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     }
 
     case 'agent_start': {
+      useNextIntentsStore.getState().clearSessionIntents(core.sessionId)
       forward = handleAgentStart(core)
       break
     }
@@ -152,6 +154,15 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
       const cards = Array.isArray(event.cards) ? (event.cards as CardState[]) : []
       if (cards.length > 0) {
         useInlineCardsStore.getState().mergeSessionCards(core.sessionId, cards)
+      }
+      forward = true
+      break
+    }
+
+    case 'next_intents_updated': {
+      const signature = typeof event.signature === 'string' ? event.signature : ''
+      if (signature) {
+        useNextIntentsStore.getState().setSessionIntents(core.sessionId, signature, event.items)
       }
       forward = true
       break

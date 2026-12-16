@@ -40,6 +40,7 @@ import { createServerTools, rebuildSessionTools, appendGoalTools, workflowApprov
 import { transformSessionContext } from './agent-context-transform.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { subscribeAgentSessionEvents } from './agent-run-events.mjs'
+import { cancelPendingNextIntents } from './next-intents/service.mjs'
 import { currentSessionTurnId } from './agent-turn-ids.mjs'
 import {
   refreshSessionModelBinding,
@@ -136,6 +137,7 @@ export async function createAgent(sessionId, config = {}) {
     initialWorkingMemoryRevision,
     initialExperiencesRevision,
     initialPluginsRevision,
+    initialNextIntentsRevision,
   } = await resolveSessionCreationContext({
     sessionId,
     projectId,
@@ -145,6 +147,7 @@ export async function createAgent(sessionId, config = {}) {
     modelAccessContext,
     thinkingLevel,
     agentProfile,
+    source,
     restoredGoal,
   })
 
@@ -305,6 +308,7 @@ export async function createAgent(sessionId, config = {}) {
     initialWorkingMemoryRevision,
     initialExperiencesRevision,
     initialPluginsRevision,
+    initialNextIntentsRevision,
     systemPrompt,
     initialGoal,
     resolvedGoalEngine,
@@ -350,6 +354,7 @@ export async function destroyAgent(sessionId) {
     session.persistTimer = null
   }
   session.toolTimings?.clear()
+  cancelPendingNextIntents(session)
   stopGoalForSession(session)
 
   runIgnoringError(() => session.agent.abort())

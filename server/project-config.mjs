@@ -10,6 +10,7 @@ import { isGlobalMemoryEnabled, readGlobalMemoryPrompt } from './global-memory.m
 import { readWorkingMemoryPrompt } from './working-memory.mjs'
 import { readExperiencesPrompt } from './experiences.mjs'
 import * as pluginRegistry from './plugins/registry.mjs'
+import { isNextIntentsPromptEnabled, readNextIntentsSettings } from './next-intents/settings.mjs'
 
 let defaultWorkspaceRoot = ''
 
@@ -501,7 +502,7 @@ function projectInstructionCandidates(workspaceRoot) {
   ]
 }
 
-export async function buildInstructionsPayload(projectId) {
+export async function buildInstructionsPayload(projectId, options = {}) {
   const config = await readProjectConfig()
   let projectInstructionSources = []
   let project = projectId ? config.projects.find((item) => item.id === projectId) ?? null : null
@@ -532,6 +533,10 @@ export async function buildInstructionsPayload(projectId) {
   const preferredProject = project?.name || ''
   const experiences = await readExperiencesPrompt({ preferredProject }).catch(() => null)
   const workingMemory = await readWorkingMemoryPrompt({ preferredProject })
+  const nextIntentSettings = options?.allowNextIntents === false || project?.kind === 'bot'
+    ? null
+    : await readNextIntentsSettings()
+  const nextIntentsPromptEnabled = nextIntentSettings ? isNextIntentsPromptEnabled(nextIntentSettings) : false
   let enabledPluginFeatures = []
   try {
     const getter = pluginRegistry.getEnabledPluginFeatures
@@ -562,6 +567,7 @@ export async function buildInstructionsPayload(projectId) {
     experiences,
     workingMemory,
     enabledPluginFeatures,
+    nextIntentsPromptEnabled,
     globalSkills: globalSkills.map(stripRuntimeFields),
     projectSkills: projectSkills.map(stripRuntimeFields),
     skills: activeSkills.map(stripRuntimeFields),

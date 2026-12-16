@@ -9,8 +9,8 @@ import { logger } from './utils/logger.mjs'
 // System prompt
 // ---------------------------------------------------------------------------
 
-export async function buildSystemPrompt(projectId) {
-  const instructions = await buildInstructionsPayload(projectId)
+export async function buildSystemPrompt(projectId, options = {}) {
+  const instructions = await buildInstructionsPayload(projectId, options)
   let workspaceRoot = instructions.workspace?.root || null
   if (projectId && !workspaceRoot) {
     try {

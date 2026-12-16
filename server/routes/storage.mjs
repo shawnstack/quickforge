@@ -3,6 +3,7 @@ import { readStore, writeStore, atomicUpdate, getComparable, getStoreRevision, r
 import { AUTO_ARCHIVE_SETTINGS_KEY, archiveInactiveSessions, normalizeAutoArchiveSettings } from '../auto-archive.mjs'
 import { HOOKS_SETTINGS_KEY } from '../hooks/hooks-settings.mjs'
 import { refreshHooksSettings } from '../hooks/hook-engine.mjs'
+import { NEXT_INTENTS_SETTINGS_KEY, bumpNextIntentsSettingsRevision } from '../next-intents/settings.mjs'
 import { listSessions, refreshAllSessionModels, destroyAgent } from '../agent-manager.mjs'
 import { logger } from '../utils/logger.mjs'
 import { directorySize } from '../utils/workspace.mjs'
@@ -350,6 +351,9 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
           logger.error('Failed to refresh hooks settings after update:', error)
         }
       }
+      if (store === 'settings' && key === NEXT_INTENTS_SETTINGS_KEY) {
+        bumpNextIntentsSettingsRevision(body?.value)
+      }
       if (store === 'custom-providers') {
         try {
           await refreshAllSessionModels()
@@ -377,6 +381,9 @@ export async function handleStorageApi(req, res, url, context = { isLocalRequest
         delete data[key]
         return data
       })
+      if (store === 'settings' && key === NEXT_INTENTS_SETTINGS_KEY) {
+        bumpNextIntentsSettingsRevision(null)
+      }
       if (store === 'custom-providers') {
         try {
           await refreshAllSessionModels()

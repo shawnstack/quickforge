@@ -1,3 +1,12 @@
+const NEXT_INTENTS_PROMPT = [
+  'At the very end of a normal conversational reply, you may append a compact `<next>` block predicting 2–3 short next actions or follow-up questions the user is most likely to want next (same language as the user, one line per item, 6–16 words/chars, no numbering or bullets):',
+  '<next>',
+  'First concise next step',
+  'Second concise next step',
+  '</next>',
+  'Omit `<next>` whenever the user asks for raw code/JSON/data only, or when you are asking the user a question or waiting for confirmation.',
+].join('\n')
+
 const INLINE_CARDS_PROMPT = [
   '回复正文里可直接写 `<card title="…" subtitle="…" badge="…" tone="…">…</card>`（或显式使用 ```` ```card ```` 围栏）展示内联卡片；不要放进普通代码块（如 `xml`/`html`/`tsx`）。',
   '- 常用展示组件：`<stat>`（指标，支持 `trend`）、`<badge>`（状态词）、`<item>`（同类条目）、`<progress>`（进度）、`<share>`（占比）、`<trend>`（趋势）、`<bars>`（对比条）、`<timeline>`（时间线）、`<callout>`（提示框）、`<details>`（折叠）。卡片内照常支持 Markdown。',
@@ -235,6 +244,13 @@ When instructions from different sources conflict, prefer project-specific instr
 <inline_cards>
 ${INLINE_CARDS_PROMPT}
 </inline_cards>`)
+  }
+
+  if (instructions.nextIntentsPromptEnabled === true && instructions.botIdentity !== true) {
+    parts.push(`
+<next_intents>
+${NEXT_INTENTS_PROMPT}
+</next_intents>`)
   }
 
   appendSkillsCatalog(parts, skills)

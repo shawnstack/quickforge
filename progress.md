@@ -3,14 +3,16 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 清理仓库无用脚本与本地临时残留（2026-12-15）
+## 对话底部下一步意图识别（规则层 + 搭便车尾标 + 独立轻量模型旁路）（2026-12-16）
 
-- **目标**：移除已确认无用的遗留探针、废弃脚本、零引用临时截图，以及本地未跟踪的临时日志/测试残留/旧构建目录，并同步更新 wiki 与架构文档引用。
+- **目标**：在对话底部输入框上方新增低 Token 消耗的下一步意图识别功能，一次性实现全部三档模式（自动：本地规则 + `<next>` 尾标搭便车；独立模型：轻量异步旁路；仅本地规则：0 Token）与完整设置项。
 - **改动**：
-  - 删除已跟踪文件（6 个）：`tests/frontend/__probe-trace.test.ts`、`docs/design/chat-error-display/_shot-dark.png`、`docs/design/chat-error-display/_shot-light.png`、`deploy.bat`、`scripts/session-index-query-benchmark.mjs`、`scripts/sqlite-synchronous-benchmark.mjs`。
-  - 清理本地未跟踪临时残留（约 665 MB）：根目录 20 个临时日志（18 个 `.tmp-*.log`、`tmp-renderer.log`、`_m3.log`）、5 个 `.tmp-scheduled-commands-*` 目录、`.playwright-mcp/`、`desktop-dist-next/`（v2.3.7 旧构建目录，约 663 MB）、`docs/design/bot-mascot/__pycache__/`。
-  - 同步文档：`docs/wiki/root-config.md`、`docs/wiki/scripts/README.md` 移除已删条目；`docs/architecture/sqlite-storage-foundation.zh-CN.md` 与 `docs/architecture/session-index-query-migration.zh-CN.md` 注明历史基准脚本已移除。
-- **验证**：`tests/scripts/prepare-patch-release.test.mjs`、`tests/server/session-message-benchmark.test.mjs`、`tests/server/sqlite-compatibility-spike.test.mjs` 全部通过（3 files / 7 tests）；`npm run check:wiki` 无未解析引用（`unresolved=0`）；`npx tsc -b` 通过；未触碰在途 `workbench` 改动及 `dist/`、`package-dist/`、`package-offline/`。
+  - 后端 `server/next-intents/`（新增 `settings.mjs`、`parser.mjs`、`rules.mjs`、`sidecar.mjs`、`service.mjs`）：实现设置持久化与修订号热缓存、跳过代码围栏的 `<next>` 尾标剥离/流式掩蔽、0-Token 规则引擎（报错/未测改动/未完成 Todo/高上下文 `/compact`/Plan 态）、思考关闭且限流截断的独立旁路预测器（含 300ms 防抖、`AbortController` 取消与代次/签名防晚到覆盖）、5 条防白烧 Token 门控。
+  - 后端集成：`server/system-prompt.mjs`、`server/project-config.mjs`、`server/session-utils.mjs`、`server/session-lifecycle/runtime-init.mjs`、`server/agent-session-lifecycle.mjs`、`server/routes/storage.mjs`、`server/message-converters.mjs`、`server/agent-run-events.mjs`（轮次边界提示词热更新、`agent_end` 同步落库前剥离合并、LLM 上下文兜底剥离防滚雪球、SSE `next_intents_updated` 广播）。
+  - 前端运行时与 UI：新增 `src/lib/next-intents-settings.ts`（`useSyncExternalStore` + `BroadcastChannel` 实时生效）、`src/lib/next-intents-parser.ts`、`src/stores/next-intents-store.ts`、`src/components/chat/surface/NextIntentsStrip.tsx`、`src/components/chat/surface/use-next-intents-surface.ts`，接入 `ChatSurface.tsx`、`content-parts.ts`、`AssistantMessage.tsx`、`message-utils.ts`、`sse-dispatch.ts`、`useAppBootstrap.ts`、`observer-strips.css`（单击填入防误触、箭头/`Ctrl/Cmd+Click` 直发、收起按钮、输入/流式/审批态自动退让）。
+  - 设置页与双语：新增 `src/components/settings/tabs/default-options/useNextIntentsSettingsState.ts`，接入 `DefaultOptionsSections.tsx`、`DefaultOptionsSettingsTab.tsx`、`src/lib/i18n.ts`（开关、识别方式选择、独立模型搜索下拉与中英文对照）。
+  - 测试：新增 `tests/server/next-intents.test.mjs`（13 条）与 `tests/frontend/next-intents.test.ts`（6 条）。
+- **验证**：`npx vitest run` 跑通 11 个相关测试文件共 127 条用例全绿（含 `next-intents` 前后端 19 条、`system-prompt` 19 条、`message-converters` 7 条、`default-options-*` 26 条、`inline-cards` 30 条、`turn-summary-handoff` 8 条、`message-utils` 18 条）、`npx tsc -b` 通过、全部 30 个新增/改动文件 `npx eslint` 0 错误 0 警告；未触碰 `dist/`、`package-dist/`、`package-offline/`。
 
 ## Notes
 

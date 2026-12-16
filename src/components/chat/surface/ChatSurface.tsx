@@ -12,6 +12,7 @@ import { MessageList } from './MessageList'
 import { TodoWriteSummary } from './TodoWriteSummary'
 import { GoalControlStrip } from './GoalControlStrip'
 import { TurnSummaryHandoffStrip } from './TurnSummaryHandoffStrip'
+import { NextIntentsStrip, useChatSurfaceNextIntents } from './use-next-intents-surface'
 import { ModelRetryNotice, ReconnectNotice, UnreachableStrip, useSseConnectionStatus } from './ConnectionNotices'
 import { resolveAssistantWaitingRow } from './AssistantWaitingBubble'
 import { isRenderableMessage } from './content-parts'
@@ -415,15 +416,16 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     openAttachmentPicker?.()
   }, [openAttachmentPicker])
 
+  const nextIntents = useChatSurfaceNextIntents({ sessionId, snapshot, readOnly, isReplyWaiting, leaseObserver, turnSummaryVisible: Boolean(turnSummaryHandoff?.visible), composerStore, composerDockRef, applyEditorText, sendMessage })
+
   if (!agent || !snapshot) {
     return <div className="qf-chat-panel p-4 text-center text-muted-foreground">{t('noSessionSet')}</div>
   }
 
   const streamingAssistant = snapshot.streamingMessage?.role === 'assistant' ? snapshot.streamingMessage : undefined
   const goalState = (agent.state as { goal?: GoalState | null }).goal ?? null
-  const goalStripOccupiesRow = Boolean(
-    enableGoalStrip && sessionId && onGoalAction && goalState && buildGoalControlStripView(goalState),
-  )
+  const goalStripOccupiesRow = Boolean(enableGoalStrip && sessionId && onGoalAction && goalState && buildGoalControlStripView(goalState))
+  const visibleNextIntents = goalStripOccupiesRow ? null : nextIntents.items
 
   return (
     <CommandActionsEnabledContext.Provider value={commandActionsEnabled}>
@@ -480,6 +482,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                   onConfirm={props.onConfirmTurnSummaryHandoff}
                   onSnooze={props.onSnoozeTurnSummaryHandoff}
                 />
+                {visibleNextIntents ? <NextIntentsStrip items={visibleNextIntents} onFill={nextIntents.onFill} onSend={nextIntents.onSend} onDismiss={nextIntents.onDismiss} /> : null}
                 <div className="relative">
                   <ChatComposerEditor
                     agent={agent}
@@ -512,7 +515,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                     <div
                       className={[
                         'pointer-events-none absolute right-4 z-10 -translate-y-[80%] transition-[top]',
-                        goalStripOccupiesRow ? '-top-[2.375rem]' : 'top-0',
+                        goalStripOccupiesRow || Boolean(visibleNextIntents) ? '-top-[2.375rem]' : 'top-0',
                       ].join(' ')}
                     >
                       {composerMascot}

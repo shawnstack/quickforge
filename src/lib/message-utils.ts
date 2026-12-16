@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { t } from '@/lib/i18n'
+import { stripNextIntentsTrailer } from '@/lib/next-intents-parser'
 import { isCompactionMessage } from '@/components/chat/surface/compaction-message'
 
 function textFromContentBlocks(content: unknown, separator = ' ') {
@@ -21,7 +22,7 @@ function textFromContentBlocks(content: unknown, separator = ' ') {
 
 export function assistantText(message: AgentMessage) {
   if (message.role !== 'assistant') return ''
-  return textFromContentBlocks(message.content, '\n\n').trim()
+  return stripNextIntentsTrailer(textFromContentBlocks(message.content, '\n\n')).trim()
 }
 
 /**

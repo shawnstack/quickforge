@@ -1,4 +1,5 @@
 import type { AgentMessage, AssistantMessage as AssistantMessageType, ToolCall, ToolResultMessage } from './ChatTypes'
+import { stripNextIntentsTrailer } from '@/lib/next-intents-parser'
 
 export type RenderableMessage = Extract<AgentMessage, { role: 'user' | 'user-with-attachments' | 'assistant' }>
 
@@ -139,6 +140,7 @@ export type AssistantContentPartOptions = {
   hidePendingToolCalls?: boolean
   pendingToolCalls?: ReadonlySet<string>
   toolResultsById?: Map<string, ToolResultMessage>
+  isStreaming?: boolean
 }
 
 /**
@@ -152,12 +154,13 @@ export function assistantContentParts(
   message: AssistantMessageType,
   options: AssistantContentPartOptions = {},
 ): AssistantContentPart[] {
-  const { hidePendingToolCalls = false, pendingToolCalls, toolResultsById } = options
+  const { hidePendingToolCalls = false, pendingToolCalls, toolResultsById, isStreaming = false } = options
   const parts: AssistantContentPart[] = []
   message.content.forEach((chunk, index) => {
     if (!chunk || typeof chunk !== 'object') return
     if (chunk.type === 'text') {
-      const text = typeof chunk.text === 'string' ? chunk.text : ''
+      const rawText = typeof chunk.text === 'string' ? chunk.text : ''
+      const text = stripNextIntentsTrailer(rawText, { streaming: isStreaming })
       if (text.trim() === '') return
       parts.push({ kind: 'text', key: `text:${index}`, index, text })
       return

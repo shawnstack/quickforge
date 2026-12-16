@@ -24,6 +24,11 @@ import { clearSessionTurn } from './agent-turn-ids.mjs'
 import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { generateAiTitle } from './session-utils.mjs'
 import { assistantMessageHasPotentialInlineCards } from './inline-cards/parser.mjs'
+import {
+  cancelPendingNextIntents,
+  finalizeNextIntentsBeforePersistSync,
+  scheduleSidecarNextIntents,
+} from './next-intents/service.mjs'
 import { logger } from './utils/logger.mjs'
 
 async function syncPotentialInlineCards(session, message, messageIndex) {
@@ -157,6 +162,10 @@ export function subscribeAgentSessionEvents(session) {
           ? 'error'
           : 'idle'
       : undefined
+    let nextIntentsResult = null
+    if (timedEvent.type === 'agent_start') {
+      cancelPendingNextIntents(session)
+    }
     if (timedEvent.type === 'agent_end') {
       const heartbeat = session.activeHeartbeat
       session.activeHeartbeat = null
@@ -174,6 +183,11 @@ export function subscribeAgentSessionEvents(session) {
       if (runError) {
         agent.state.messages = appendAssistantErrorMessageOnce(agent.state.messages, runError, session.model)
       }
+      try {
+        nextIntentsResult = finalizeNextIntentsBeforePersistSync(session, { endStatus: eventEndStatus })
+      } catch (err) {
+        logger.warn(`Failed to finalize next intents for session ${sessionId}:`, err?.message || err, { sessionId })
+      }
     }
     const forwardEvent = timedEvent.type === 'agent_end'
       ? {
@@ -187,6 +201,14 @@ export function subscribeAgentSessionEvents(session) {
     const shouldForwardEvent = !(timedEvent.type === 'agent_end' && session.abortEndEmitted)
     if (shouldForwardEvent) {
       emitSessionEvent(session, forwardEvent)
+      if (timedEvent.type === 'agent_end' && nextIntentsResult?.signature) {
+        emitSessionEvent(session, {
+          type: 'next_intents_updated',
+          sessionId,
+          signature: nextIntentsResult.signature,
+          items: nextIntentsResult.items,
+        })
+      }
     }
 
     if (event.type === 'agent_start') {
@@ -221,6 +243,16 @@ export function subscribeAgentSessionEvents(session) {
                 logger.warn(`Failed to sync inline cards on agent_end for session ${sessionId}:`, err?.message || err, { sessionId })
               })
             }
+          }
+          if (nextIntentsResult?.shouldScheduleSidecar) {
+            scheduleSidecarNextIntents(session, {
+              signature: nextIntentsResult.signature,
+              turnMessages: nextIntentsResult.turnMessages,
+              ruleItems: nextIntentsResult.items,
+              settings: nextIntentsResult.settings,
+              emitSessionEvent,
+              scheduleSessionPersist,
+            })
           }
           void afterGoalRunPersisted(session, metadata, eventEndStatus)
           void afterBotTurnPersisted(session, metadata, eventEndStatus)

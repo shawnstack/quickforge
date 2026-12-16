@@ -146,7 +146,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     }
   }, [inlineProcessExpanded, inlineProcessPlan, toggleInlineProcess])
 
-  const parts = assistantContentParts(message, { hidePendingToolCalls, pendingToolCalls, toolResultsById })
+  const parts = assistantContentParts(message, { hidePendingToolCalls, pendingToolCalls, toolResultsById, isStreaming })
   const inlineCardsEnabled = usePluginFeatureEnabled('inline-cards')
   const inlineCardOffsets = useMemo(() => {
     if (!inlineCardsEnabled) return null

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { isTextAttachmentPath } from './text-attachments.mjs'
+import { stripNextIntentsFromMessageForLlm } from './next-intents/parser.mjs'
 
 /**
  * LLM message format converters.
@@ -63,7 +64,7 @@ export function serverConvertToLlm(messages) {
           if (block?.type === 'toolCall' && block.id) pendingToolCallIds.add(block.id)
         }
       }
-      converted.push(omitDetailsForLlm(m))
+      converted.push(stripNextIntentsFromMessageForLlm(omitDetailsForLlm(m)))
     } else if (m.role === 'toolResult') {
       if (!m.toolCallId || !pendingToolCallIds.has(m.toolCallId)) continue
       pendingToolCallIds.delete(m.toolCallId)

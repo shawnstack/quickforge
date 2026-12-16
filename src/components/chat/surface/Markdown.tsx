@@ -144,8 +144,13 @@ const markdownComponentsWithMath: Components = {
   }) => {
     const path = node?.properties?.['data-path']
     if (typeof path !== 'string') return null
+    const rawLine = node?.properties?.['data-line']
+    const parsedLine = typeof rawLine === 'string' || typeof rawLine === 'number' ? Number(rawLine) : undefined
+    const line = parsedLine && Number.isInteger(parsedLine) && parsedLine > 0 ? parsedLine : undefined
     const isLink = node?.properties?.['data-link'] === 'true'
-    return isLink ? <LocalFilePathLink path={path}>{children}</LocalFilePathLink> : <LocalFilePathLink path={path} />
+    return isLink
+      ? <LocalFilePathLink path={path} line={line}>{children}</LocalFilePathLink>
+      : <LocalFilePathLink path={path} line={line} />
   },
 } as Components
 

@@ -83,7 +83,7 @@ export type ChatPanelHostApprovalProps = {
 
 export type ChatPanelHostArtifactProps = {
   onOpenWorkspaceGitChanges?: () => void
-  onOpenLocalFilePath?: (path: string) => void
+  onOpenLocalFilePath?: (path: string, line?: number) => void
   onOpenFilePreview?: (relativePath: string) => void
   onRollbackTurn?: (turnIds: string[]) => void
   rolledBackTurns?: ReadonlySet<string>
@@ -136,7 +136,7 @@ export type PropsRef = {
   onRejectToolCall: (toolCallId: string) => Promise<void> | void
   onAnswerAsk?: (askId: string, answers: ServerAgentAskAnswer[], skipped: boolean, remark?: string) => Promise<void> | void
   onOpenWorkspaceGitChanges?: () => void
-  onOpenLocalFilePath?: (path: string) => void
+  onOpenLocalFilePath?: (path: string, line?: number) => void
   onOpenFilePreview?: (relativePath: string) => void
   onRollbackTurn?: (turnIds: string[]) => void
   rolledBackTurns?: ReadonlySet<string>

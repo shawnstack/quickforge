@@ -1,6 +1,6 @@
 import type { Element, ElementContent, Parent, Root, RootContent, Text } from 'hast'
 import { splitLocalFilePaths } from '../panel-decoration/local-file-path-links'
-import { resolveMarkdownLocalFileHref } from './markdown-links'
+import { resolveMarkdownLocalFileTarget } from './markdown-links'
 
 const SKIP_TAGS = new Set(['code', 'pre', 'a', 'button', 'textarea', 'input', 'select'])
 
@@ -19,7 +19,10 @@ function splitTextNode(node: Text): RootContent[] | null {
       ? ({
           type: 'element',
           tagName: FILE_PATH_TAG,
-          properties: { 'data-path': segment.path },
+          properties: {
+            'data-path': segment.path,
+            ...(segment.line ? { 'data-line': String(segment.line) } : {}),
+          },
           children: [{ type: 'text', value: segment.path }],
         } as Element)
       : { type: 'text', value: segment.value }
@@ -30,12 +33,16 @@ function convertLocalFileAnchor(node: Element): Element | null {
   if (node.tagName !== 'a') return null
   const href = node.properties?.href
   if (typeof href !== 'string') return null
-  const localPath = resolveMarkdownLocalFileHref(href)
-  if (!localPath) return null
+  const target = resolveMarkdownLocalFileTarget(href)
+  if (!target) return null
   return {
     type: 'element',
     tagName: FILE_PATH_TAG,
-    properties: { 'data-path': localPath, 'data-link': 'true' },
+    properties: {
+      'data-path': target.path,
+      'data-link': 'true',
+      ...(target.line ? { 'data-line': String(target.line) } : {}),
+    },
     children: node.children,
   }
 }

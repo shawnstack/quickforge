@@ -1,8 +1,7 @@
-import { Check, ChevronDown, ChevronRight, Code2, Copy, CornerDownLeft, Eye, Folder, MoreHorizontal } from 'lucide-react'
+import { Check, ChevronRight, Columns2, Copy, CornerDownLeft, FileWarning, Folder, FolderTree, MoreHorizontal, RefreshCw, Rows2, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { ProjectInfo } from '@/lib/types'
-import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -12,15 +11,39 @@ import { MarkdownReader } from './MarkdownReader'
 import { MonacoCodeViewer } from './MonacoCodeViewer'
 import { MonacoDiffViewer } from './MonacoDiffViewer'
 import { countDiffLines } from './diff-line-counts'
-import { FileIcon } from './file-icon'
 import { openWorkspaceExternal } from './workspace-api'
-import { artifactFileName, isBrowserPreviewablePath, isDocumentPreviewablePath, isPresentationPath, presentArtifacts } from './artifact-preview-utils'
 import { normalizeWorkspacePath } from './workspace-path-utils'
 import type { ReaderMode, ReaderTab } from './workspace-inspector-tabs'
 import type { GitFileDiffResponse, WorkspaceFileResponse } from './workspace-types'
 
+const READER_WORD_WRAP_STORAGE_KEY = 'quickforge_readerWordWrap_v1'
+
+function readPersistedWordWrap(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(READER_WORD_WRAP_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writePersistedWordWrap(enabled: boolean) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(READER_WORD_WRAP_STORAGE_KEY, enabled ? '1' : '0')
+  } catch {
+    return
+  }
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function isMarkdownFile(file?: WorkspaceFileResponse) {
-  if (!file) return false
+  if (!file || file.binary) return false
   return file.language === 'markdown' || /\.(md|mdx|markdown)$/i.test(file.path)
 }
 
@@ -29,7 +52,7 @@ function readerDiffText(diff: GitFileDiffResponse) {
   return `Diff for ${header}\n\n--- OLD\n${diff.oldContent}\n\n--- NEW\n${diff.newContent}`
 }
 
-export function InlineReader({ project, path, mode, file, diff, loading, error, noChanges, navigationVisible, onNavigationVisibleChange, allowExternalOpen = true, onOpenCurrentFile, titleLabel }: {
+export function InlineReader({ project, path, mode, file, diff, loading, error, noChanges, targetLine, targetLineNonce, navigationVisible, onNavigationVisibleChange, allowExternalOpen = true, onOpenCurrentFile, onRefresh, onRevealInTree, titleLabel }: {
   project?: ProjectInfo
   path?: string
   mode: ReaderMode
@@ -38,24 +61,48 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
   loading?: boolean
   error?: string
   noChanges?: boolean
+  targetLine?: number
+  targetLineNonce?: number
   navigationVisible: boolean
   onNavigationVisibleChange: (visible: boolean) => void
   allowExternalOpen?: boolean
   onOpenCurrentFile?: () => void
+  onRefresh?: () => void
+  onRevealInTree?: (path: string) => void
   titleLabel?: string
 }) {
-  const [copied, setCopied] = useState<'path' | 'content'>()
-  const [markdownMode, setMarkdownMode] = useState<'preview' | 'source'>('preview')
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [wordWrap, setWordWrap] = useState(false)
+  const title = mode === 'file' ? file?.path || path : diff?.path || path
+  const scopeKey = `${mode}:${title ?? ''}:${targetLine ?? ''}:${targetLineNonce ?? 0}`
+
+  const [copiedState, setCopiedState] = useState<{ scope: string; kind: 'path' | 'content' } | null>(null)
+  const [markdownModeState, setMarkdownModeState] = useState<{ scope: string; mode: 'preview' | 'source' } | null>(null)
+  const [menuOpenScope, setMenuOpenScope] = useState<string | null>(null)
+  const [wordWrap, setWordWrap] = useState(readPersistedWordWrap)
+  const [diffSideBySide, setDiffSideBySide] = useState(true)
+  const [findNonce, setFindNonce] = useState(0)
   const actionsRef = useRef<HTMLDivElement | null>(null)
+  const copiedTimerRef = useRef<number | null>(null)
+
+  const copied = copiedState?.scope === scopeKey ? copiedState.kind : undefined
+  const markdownMode: 'preview' | 'source' = markdownModeState?.scope === scopeKey
+    ? markdownModeState.mode
+    : (targetLine ? 'source' : 'preview')
+  const menuOpen = menuOpenScope === scopeKey
+
+  useEffect(() => () => {
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+  }, [])
 
   async function copyToClipboard(kind: 'path' | 'content', value?: string) {
     if (!value) return
     await navigator.clipboard.writeText(value)
-    setCopied(kind)
-    setMenuOpen(false)
-    window.setTimeout(() => setCopied(undefined), 1200)
+    setCopiedState({ scope: scopeKey, kind })
+    setMenuOpenScope(null)
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null
+      setCopiedState(null)
+    }, 1200)
   }
 
   async function openExternal(target: 'explorer' | 'vscode' | 'idea') {
@@ -72,15 +119,16 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
     }
   }
 
-  const title = mode === 'file' ? file?.path || path : diff?.path || path
   const pathSegments = useMemo(
     () => (titleLabel ? [titleLabel] : normalizeWorkspacePath(title).split('/').filter(Boolean)),
     [title, titleLabel],
   )
   const breadcrumbTitle = [project?.name, ...pathSegments].filter(Boolean).join(' > ')
+  const isBinaryFile = Boolean(mode === 'file' && file?.binary)
   const isMarkdown = mode === 'file' && isMarkdownFile(file)
-  const sourceVisible = mode === 'file' && (!isMarkdown || markdownMode === 'source')
-  const copyableContent = mode === 'file' ? file?.content : diff ? readerDiffText(diff) : undefined
+  const sourceVisible = mode === 'file' && !isBinaryFile && (!isMarkdown || markdownMode === 'source')
+  const canFind = (sourceVisible && Boolean(file)) || (mode === 'diff' && Boolean(diff))
+  const copyableContent = mode === 'file' ? (isBinaryFile ? undefined : file?.content) : diff ? readerDiffText(diff) : undefined
   const diffStats = useMemo(
     () => (mode === 'diff' && diff ? countDiffLines(diff.oldContent, diff.newContent) : undefined),
     [mode, diff],
@@ -89,10 +137,10 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
   useEffect(() => {
     if (!menuOpen) return undefined
     const handlePointerDown = (event: PointerEvent) => {
-      if (!actionsRef.current?.contains(event.target as Node)) setMenuOpen(false)
+      if (!actionsRef.current?.contains(event.target as Node)) setMenuOpenScope(null)
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape') setMenuOpenScope(null)
     }
     document.addEventListener('pointerdown', handlePointerDown)
     document.addEventListener('keydown', handleKeyDown)
@@ -102,25 +150,40 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
     }
   }, [menuOpen])
 
+  function toggleWordWrap() {
+    setWordWrap((value) => {
+      const next = !value
+      writePersistedWordWrap(next)
+      return next
+    })
+    setMenuOpenScope(null)
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-3">
         {diffStats ? (
           <span className="shrink-0 font-mono text-[11px] font-medium">
             <span className="text-emerald-600 dark:text-emerald-400">+{diffStats.added}</span>
             <span className="ml-1.5 text-red-600 dark:text-red-400">-{diffStats.removed}</span>
           </span>
         ) : null}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-sm" title={breadcrumbTitle || title}>
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm" title={breadcrumbTitle || title}>
           {project?.name ? (
-            <span className="shrink-0 truncate">{project.name}</span>
+            <span className="min-w-0 shrink truncate text-muted-foreground">{project.name}</span>
           ) : null}
           {pathSegments.map((segment, index) => {
             const isCurrentFile = index === pathSegments.length - 1
             return (
-              <div key={`${segment}-${index}`} className={cn('flex min-w-0 items-center gap-1.5', isCurrentFile ? 'min-w-0' : 'shrink-0')}>
-                {(project?.name || index > 0) ? <ChevronRight className="size-4 shrink-0" /> : null}
-                <span className={cn('truncate', isCurrentFile ? 'font-medium ' : '')}>
+              <div
+                key={`${segment}-${index}`}
+                className={cn(
+                  'flex items-center gap-1',
+                  isCurrentFile ? 'min-w-0 max-w-[65%] shrink-0' : 'min-w-0 shrink',
+                )}
+              >
+                {(project?.name || index > 0) ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" /> : null}
+                <span className={cn('truncate', isCurrentFile ? 'font-medium text-foreground' : 'text-muted-foreground')}>
                   {segment}
                 </span>
               </div>
@@ -131,21 +194,65 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
           {isMarkdown ? (
             <button
               type="button"
-              className="inline-flex h-8 items-center rounded-xl px-2.5 text-sm font-medium transition-colors hover:text-foreground"
+              className="inline-flex h-8 items-center rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
               onClick={() => {
-                setMarkdownMode((value) => value === 'preview' ? 'source' : 'preview')
-                setMenuOpen(false)
+                setMarkdownModeState({ scope: scopeKey, mode: markdownMode === 'preview' ? 'source' : 'preview' })
+                setMenuOpenScope(null)
               }}
             >
               {markdownMode === 'preview' ? t('viewMarkdownSource') : t('returnToMarkdownPreview')}
             </button>
           ) : null}
+          {canFind ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-xl text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
+              onClick={() => setFindNonce((value) => value + 1)}
+              aria-label={t('readerFindInFile')}
+              title={t('readerFindInFile')}
+            >
+              <Search className="size-4" />
+            </Button>
+          ) : null}
+          {mode === 'diff' && diff ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                'size-8 rounded-xl text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
+                !diffSideBySide && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground',
+              )}
+              onClick={() => setDiffSideBySide((value) => !value)}
+              aria-label={diffSideBySide ? t('readerDiffInline') : t('readerDiffSideBySide')}
+              title={diffSideBySide ? t('readerDiffInline') : t('readerDiffSideBySide')}
+              aria-pressed={!diffSideBySide}
+            >
+              {diffSideBySide ? <Rows2 className="size-4" /> : <Columns2 className="size-4" />}
+            </Button>
+          ) : null}
+          {onRefresh ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-xl text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
+              onClick={onRefresh}
+              disabled={loading}
+              aria-label={t('readerRefreshFile')}
+              title={t('readerRefreshFile')}
+            >
+              <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+            </Button>
+          ) : null}
           <div className="relative">
             <Button
               variant="ghost"
               size="icon"
-              className={cn('size-8 rounded-xl', menuOpen && '')}
-              onClick={() => setMenuOpen((value) => !value)}
+              className={cn(
+                'size-8 rounded-xl text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
+                menuOpen && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground',
+              )}
+              onClick={() => setMenuOpenScope((value) => (value === scopeKey ? null : scopeKey))}
               aria-label={t('readerMoreActions')}
               title={t('readerMoreActions')}
               aria-haspopup="menu"
@@ -175,13 +282,24 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
                   {copied === 'content' ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0" />}
                   <span>{mode === 'file' ? t('copyFileContent') : t('copyDiffContent')}</span>
                 </button>
+                {onRevealInTree && title && allowExternalOpen ? (
+                  <button
+                    type="button"
+                    className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+                    onClick={() => {
+                      onRevealInTree(title)
+                      setMenuOpenScope(null)
+                    }}
+                    role="menuitem"
+                  >
+                    <FolderTree className="size-4 shrink-0" />
+                    <span>{t('readerRevealInTree')}</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-45"
-                  onClick={() => {
-                    setWordWrap((value) => !value)
-                    setMenuOpen(false)
-                  }}
+                  onClick={toggleWordWrap}
                   disabled={!sourceVisible}
                   role="menuitemcheckbox"
                   aria-checked={wordWrap}
@@ -196,7 +314,10 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
           <Button
             variant="ghost"
             size="icon"
-            className={cn('size-8 rounded-xl', navigationVisible && '')}
+            className={cn(
+              'size-8 rounded-xl text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
+              navigationVisible && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground',
+            )}
             onClick={() => onNavigationVisibleChange(!navigationVisible)}
             aria-label={navigationVisible ? t('hideFileNavigation') : t('showFileNavigation')}
             title={navigationVisible ? t('hideFileNavigation') : t('showFileNavigation')}
@@ -216,10 +337,10 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
         </div>
       </div>
       <div className="min-h-0 flex-1 bg-background">
-        {loading ? <div className="p-4 text-sm">{t('openingReader')}</div> : null}
+        {loading ? <div className="p-4 text-sm text-muted-foreground">{t('openingReader')}</div> : null}
         {!loading && noChanges ? (
           <div className="p-4">
-            <div className="text-sm">{t('workspaceFileNoWorkingTreeChanges')}</div>
+            <div className="text-sm text-muted-foreground">{t('workspaceFileNoWorkingTreeChanges')}</div>
             {onOpenCurrentFile ? (
               <Button
                 variant="outline"
@@ -233,11 +354,48 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
           </div>
         ) : null}
         {!loading && error ? <div className="p-4 text-sm text-destructive">{error}</div> : null}
-        {!loading && !error && mode === 'file' && file ? (
+        {!loading && !error && mode === 'file' && file && isBinaryFile ? (
+          <div className="flex h-full items-center justify-center px-6">
+            <div className="max-w-sm text-center">
+              <FileWarning className="mx-auto size-8 stroke-[1.6] text-muted-foreground" />
+              <div className="mt-3 text-sm font-medium text-foreground">{t('workspaceBinaryFileTitle')}</div>
+              <div className="mt-1 text-xs leading-5 text-muted-foreground">
+                {t('workspaceBinaryFileDescription', { size: formatByteSize(file.size) })}
+              </div>
+              {allowExternalOpen ? (
+                <div className="mt-4 flex justify-center gap-2">
+                  <Button variant="outline" size="sm" className="rounded-xl" onClick={() => { void openExternal('explorer') }}>
+                    {t('openInExplorer')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {!loading && !error && mode === 'file' && file && !isBinaryFile ? (
           isMarkdown ? (
-            <MarkdownReader key={file.path} projectId={project?.id} path={file.path} content={file.content} language={file.language} mode={markdownMode} wordWrap={wordWrap} />
+            <MarkdownReader
+              key={file.path}
+              projectId={project?.id}
+              path={file.path}
+              content={file.content}
+              language={file.language}
+              mode={markdownMode}
+              wordWrap={wordWrap}
+              line={targetLine}
+              revealNonce={targetLineNonce}
+              findNonce={findNonce}
+            />
           ) : (
-            <MonacoCodeViewer path={file.path} content={file.content} language={file.language} wordWrap={wordWrap} />
+            <MonacoCodeViewer
+              path={file.path}
+              content={file.content}
+              language={file.language}
+              wordWrap={wordWrap}
+              line={targetLine}
+              revealNonce={targetLineNonce}
+              findNonce={findNonce}
+            />
           )
         ) : null}
         {!loading && !error && mode === 'diff' && diff ? (
@@ -247,149 +405,10 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
             newContent={diff.newContent}
             language={diff.language}
             status={diff.status}
+            sideBySide={diffSideBySide}
+            findNonce={findNonce}
           />
         ) : null}
-      </div>
-    </div>
-  )
-}
-
-/** 文件 Tab 落地页：WorkspaceOverview/当前产物 + 项目与分支摘要。 */
-export function WorkspaceOverview({ project, artifacts, changesCount, changedPaths, isGitRepository, gitBranch, onSelectFile, onSelectDiff, onPreviewFile }: {
-  project?: ProjectInfo
-  artifacts: AiTurnArtifact[]
-  changesCount: number
-  changedPaths: Set<string>
-  isGitRepository: boolean
-  gitBranch?: string
-  onSelectFile: (path: string) => void
-  onSelectDiff: (path: string) => void
-  onPreviewFile: (path: string) => void
-}) {
-  const [commandsOpen, setCommandsOpen] = useState(false)
-  const [expandedCommandIds, setExpandedCommandIds] = useState<Set<string>>(() => new Set())
-  const fileArtifacts = presentArtifacts(artifacts)
-  const commandArtifacts = artifacts.filter((artifact) => artifact.command)
-
-  function toggleCommand(id: string) {
-    setExpandedCommandIds((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  return (
-    <div className="space-y-3 p-2">
-      <div className="rounded-lg border border-border bg-background px-3 py-3">
-        <div className="flex items-center gap-2 text-xs font-semibold">
-          <Code2 className="size-3.5 text-emerald-600 dark:text-emerald-500" />
-          {t('workspaceCurrentArtifacts')}
-        </div>
-        {artifacts.length === 0 ? (
-          <div className="mt-2 text-xs leading-5">{t('workspaceNoArtifacts')}</div>
-        ) : (
-          <div className="mt-3 space-y-3">
-            {fileArtifacts.length ? (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-medium uppercase tracking-wide">{t('workspaceFiles')} {fileArtifacts.length}</div>
-                {fileArtifacts.slice(0, 8).map((artifact) => {
-                  const path = artifact.path
-                  const canPreview = isBrowserPreviewablePath(path) || isDocumentPreviewablePath(path)
-                  const canViewDiff = changedPaths.has(path)
-                  const hasDiff = typeof artifact.addedLines === 'number' || typeof artifact.removedLines === 'number'
-                  return (
-                    <div key={artifact.id} className="group flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors">
-                      <FileIcon path={path} className="size-3.5 shrink-0" />
-                      <button
-                        type="button"
-                        className="min-w-0 flex-1 truncate text-left font-medium"
-                        onClick={() => canPreview || isPresentationPath(path) ? onPreviewFile(path) : canViewDiff ? onSelectDiff(path) : onSelectFile(path)}
-                        title={path}
-                      >
-                        {artifact.title || artifactFileName(path)}
-                      </button>
-                      {hasDiff ? (
-                        <span className="shrink-0 font-mono text-[10px] font-medium">
-                          <span className="text-emerald-600 dark:text-emerald-400">+{artifact.addedLines ?? 0}</span>
-                          <span className="ml-1 text-red-600 dark:text-red-400">-{artifact.removedLines ?? 0}</span>
-                        </span>
-                      ) : null}
-                      <span className="shrink-0 rounded-full bg-muted/30 px-1.5 py-0.5 text-[10px] font-medium">{artifact.kind}</span>
-                      {canPreview ? (
-                        <button
-                          type="button"
-                          className="shrink-0 inline-flex size-5 items-center justify-center text-blue-600 opacity-0 transition-opacity hover:bg-blue-500/10 hover:text-blue-700 group-hover:opacity-100 dark:text-blue-400"
-                          onClick={() => onPreviewFile(path)}
-                          aria-label={t('previewArtifact')}
-                          title={t('previewArtifact')}
-                        >
-                          <Eye className="size-3.5" />
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium opacity-0 transition-opacity group-hover:opacity-100"
-                        onClick={() => canViewDiff ? onSelectDiff(path) : onSelectFile(path)}
-                      >
-                        {canViewDiff ? t('workspaceViewDiff') : t('artifactPreviewViewSource')}
-                      </button>
-                    </div>
-                  )
-                })}
-                {fileArtifacts.length > 8 ? <div className="px-2 text-[11px]">+{fileArtifacts.length - 8}</div> : null}
-              </div>
-            ) : null}
-            {commandArtifacts.length ? (
-              <div className="space-y-1.5">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[11px] font-medium uppercase tracking-wide transition-colors"
-                  onClick={() => setCommandsOpen((value) => !value)}
-                  aria-expanded={commandsOpen}
-                >
-                  <ChevronDown className={cn('size-3.5 transition-transform', commandsOpen ? '' : '-rotate-90')} />
-                  <span className="min-w-0 flex-1 truncate">{t('workspaceCommands')} {commandArtifacts.length}</span>
-                </button>
-                {commandsOpen ? (
-                  <div className="space-y-1">
-                    {commandArtifacts.map((artifact, index) => {
-                      const expanded = expandedCommandIds.has(artifact.id)
-                      return (
-                        <div key={artifact.id} className="rounded-md text-[11px]">
-                          <button
-                            type="button"
-                            className="flex w-full items-center gap-2 px-2 py-1.5 text-left transition-colors"
-                            onClick={() => toggleCommand(artifact.id)}
-                            aria-expanded={expanded}
-                          >
-                            <ChevronDown className={cn('size-3 shrink-0 transition-transform', expanded ? '' : '-rotate-90')} />
-                            <span className="shrink-0 font-medium">#{index + 1}</span>
-                            <span className="min-w-0 flex-1 truncate font-mono">{artifact.command}</span>
-                          </button>
-                          {expanded ? (
-                            <div className="space-y-1 px-2 pb-2 pt-1.5">
-                              <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-5">{artifact.command}</pre>
-                              {artifact.outputFile ? <div className="text-[10px]">{t('workspaceCommandOutput')}: <span className="font-mono">{artifact.outputFile}</span></div> : null}
-                            </div>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-lg border border-border px-3 py-3">
-        <div className="text-xs font-medium">{project?.name ?? t('noProjectSelected')}</div>
-        <div className="mt-1 text-[11px]">
-          {isGitRepository ? `${t('workspaceCurrentBranch')}: ${gitBranch || t('unknown')} · ${changesCount} ${t('workspaceChangeCount')}` : t('workspaceNotGitRepository')}
-        </div>
       </div>
     </div>
   )
@@ -403,16 +422,17 @@ type WorkspaceReaderPaneProps = {
   onNavigationVisibleChange: (visible: boolean) => void
   allowExternalOpen: boolean
   titleLabel?: string
-  openFileTabRef: RefObject<((path: string) => void) | undefined>
+  openFileTabRef: RefObject<((path: string, line?: number) => void) | undefined>
+  onRefresh?: () => void
+  onRevealInTree?: (path: string) => void
 }
 
 /** 右侧 reader 列：内联 reader，或在文件落地页显示空态提示。 */
-export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, navigationVisible, onNavigationVisibleChange, allowExternalOpen, titleLabel, openFileTabRef }: WorkspaceReaderPaneProps) {
+export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, navigationVisible, onNavigationVisibleChange, allowExternalOpen, titleLabel, openFileTabRef, onRefresh, onRevealInTree }: WorkspaceReaderPaneProps) {
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-background">
       {activeReaderTab ? (
         <InlineReader
-          key={activeReaderTab.id}
           project={project}
           path={activeReaderTab.path}
           mode={activeReaderTab.mode}
@@ -421,7 +441,11 @@ export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, 
           loading={activeReaderTab.loading}
           error={activeReaderTab.error}
           noChanges={activeReaderTab.noChanges}
+          targetLine={activeReaderTab.targetLine}
+          targetLineNonce={activeReaderTab.targetLineNonce}
           onOpenCurrentFile={activeReaderTab.noChanges ? () => { void openFileTabRef.current?.(activeReaderTab.path) } : undefined}
+          onRefresh={onRefresh}
+          onRevealInTree={onRevealInTree}
           navigationVisible={navigationVisible}
           onNavigationVisibleChange={onNavigationVisibleChange}
           allowExternalOpen={allowExternalOpen}
@@ -430,9 +454,9 @@ export function WorkspaceReaderPane({ project, activeReaderTab, isFilesLanding, 
       ) : isFilesLanding ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-6">
           <div className="max-w-sm text-center">
-            <Folder className="mx-auto size-8 stroke-[1.6]" />
-            <div className="mt-3 text-sm font-medium">{t('workspaceOpenFileTitle')}</div>
-            <div className="mt-1 text-xs leading-5">{t('workspaceOpenFileDescription')}</div>
+            <Folder className="mx-auto size-8 stroke-[1.6] text-muted-foreground" />
+            <div className="mt-3 text-sm font-medium text-foreground">{t('workspaceOpenFileTitle')}</div>
+            <div className="mt-1 text-xs leading-5 text-muted-foreground">{t('workspaceOpenFileDescription')}</div>
           </div>
         </div>
       ) : null}

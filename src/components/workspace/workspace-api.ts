@@ -264,15 +264,25 @@ function gitPostJson<T>(url: string, body: { projectId: string; [key: string]: u
 
 const GIT_FILE_DIFF_TIMEOUT_MS = 10_000
 
-export function getGitFileDiff(projectId: string, path: string) {
+export function getGitFileDiff(projectId: string, path: string, signal?: AbortSignal) {
   const controller = new AbortController()
   const timer = setTimeout(() => {
     controller.abort(new DOMException('Git file diff request timed out', 'TimeoutError'))
   }, GIT_FILE_DIFF_TIMEOUT_MS)
+  const onExternalAbort = () => {
+    if (!controller.signal.aborted) controller.abort(signal?.reason)
+  }
+  if (signal) {
+    if (signal.aborted) onExternalAbort()
+    else signal.addEventListener('abort', onExternalAbort)
+  }
   return fetchJson<GitFileDiffResponse>(
     `/api/git/file-diff?${projectQuery(projectId)}&path=${encodeURIComponent(path)}`,
     controller.signal,
-  ).finally(() => clearTimeout(timer))
+  ).finally(() => {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onExternalAbort)
+  })
 }
 
 export function stageGitFile(projectId: string, path: string) {

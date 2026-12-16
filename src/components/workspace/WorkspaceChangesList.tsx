@@ -80,7 +80,7 @@ export function WorkspaceChangesList({
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="min-h-0 min-w-0 flex-1 overflow-auto px-2 pb-20 pt-1">
         {files.length === 0 ? (
-          <div className="px-3 py-4 text-xs">{emptyMessage}</div>
+          <div className="px-3 py-4 text-xs text-muted-foreground">{emptyMessage}</div>
         ) : (
           <div className="min-w-0 divide-y divide-[color-mix(in_oklab,var(--border)_28%,transparent)]">
             {files.map((file) => {
@@ -104,7 +104,7 @@ export function WorkspaceChangesList({
                   <div
                     className={cn(
                       'grid min-h-[40px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl transition-colors',
-                      isSelected ? '' : '',
+                      isSelected ? 'bg-[var(--quickforge-sidebar-hover-bg)]/60' : 'hover:bg-[var(--quickforge-sidebar-hover-bg)]',
                     )}
                   >
                     <button
@@ -124,10 +124,10 @@ export function WorkspaceChangesList({
                       ) : <span className="min-w-[64px]" />}
                     </button>
 
-                    <div className="flex shrink-0 items-center gap-1 pr-2 opacity-80 transition-opacity group-hover:opacity-100">
+                    <div className="flex shrink-0 items-center gap-1 pr-2 text-muted-foreground opacity-75 transition-opacity group-hover:opacity-100">
                       <button
                         type="button"
-                        className="inline-flex size-[26px] items-center justify-center rounded-full transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex size-[26px] items-center justify-center rounded-full transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
                         onClick={() => onRestoreFile?.(file)}
                         disabled={restoreDisabled}
                         aria-label={t('workspaceRestoreFile')}
@@ -152,7 +152,7 @@ export function WorkspaceChangesList({
                       </button>
                       <button
                         type="button"
-                        className="inline-flex size-[26px] items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex size-[26px] items-center justify-center rounded-full transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                         onClick={() => onOpenFile?.(file)}
                         disabled={openDisabled}
                         aria-label={t('workspaceOpenFileInNewTab')}

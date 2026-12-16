@@ -100,7 +100,8 @@ it('bounds navigation resize at 140/400 and cancels pending resize frames on unm
   expect(render().leftWidth).toBe(140)
   render().navResize(pointer(-1000)); render().stopNavResizing(pointer(-1000))
   expect(render().leftWidth).toBe(400)
-  expect(document.body.style).toEqual({ cursor: '', userSelect: '' })
+  expect(document.body.style).toEqual({ cursor: 'crosshair', userSelect: 'text' })
+  expect(storage.get('quickforge_workspaceNavWidth_v1')).toBe('400')
   const node = aside(); render().asideRef.current = node.element
   render().startResizing(pointer(500)); render().resize(pointer(400))
   render().startNavResizing(pointer(500)); render().navResize(pointer(400))
@@ -108,6 +109,16 @@ it('bounds navigation resize at 140/400 and cancels pending resize frames on unm
   lifecycle.unmount()
   expect(frames.size).toBe(0)
   expect(node.element.removeAttribute).toHaveBeenCalledWith('style')
+  expect(document.body.style).toEqual({ cursor: 'crosshair', userSelect: 'text' })
+})
+it('restores persisted navigation width within bounds and cleans up body style when nav drag unmounts mid-flight', () => {
+  storage.set('quickforge_workspaceNavWidth_v1', '268')
+  const props = inputs(); const render = () => lifecycle.render(() => useLayout(props))
+  expect(render().leftWidth).toBe(268)
+  render().startNavResizing(pointer(500))
+  expect(document.body.style).toEqual({ cursor: 'col-resize', userSelect: 'none' })
+  lifecycle.unmount()
+  expect(document.body.style).toEqual({ cursor: 'crosshair', userSelect: 'text' })
 })
 it('opens after microtask/RAF and waits 180ms on close, cancelling stale close timers', async () => {
   const props = inputs(); const render = () => lifecycle.render(() => useLayout(props))

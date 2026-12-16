@@ -184,6 +184,12 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
             role="tablist"
             aria-label={t('workspacePanel')}
             className={cn('quickforge-inspector-tab-strip flex h-8 min-w-0 flex-1 items-center overflow-x-auto', panelTabs.length > 1 ? 'gap-0.5' : 'gap-1', draggingPanelTabId && 'cursor-grabbing')}
+            onWheel={(event) => {
+              if (event.deltaY === 0 || event.deltaX !== 0) return
+              const target = event.currentTarget
+              if (target.scrollWidth <= target.clientWidth) return
+              target.scrollLeft += event.deltaY
+            }}
           >
             {panelTabs.map((tab) => {
               const item = panelTabMeta(tab)
@@ -206,6 +212,12 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                         draggingPanelTabId ? 'cursor-grabbing' : 'cursor-grab',
                         isDragging && 'shadow-quickforge',
                       )}
+                      onAuxClick={(event) => {
+                        if (event.button === 1) {
+                          event.preventDefault()
+                          closePanelTab(tab.id)
+                        }
+                      }}
                     >
                       <button
                         type="button"

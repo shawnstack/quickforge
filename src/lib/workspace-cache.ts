@@ -229,7 +229,7 @@ export async function writeWorkspaceFileCache(serverKey: string, projectId: stri
  * 纯函数：缓存快照与服务器元信息是否一致。size 与 mtimeMs 必须同时存在且
  * 相等才视为匹配；任一缺失（如旧版本响应）即 false，触发全量重拉。
  */
-export function workspaceFileMatchesMeta(entry: WorkspaceFileCacheEntry, meta: WorkspaceFileMetaLike): boolean {
+export function workspaceFileMatchesMeta(entry: Pick<WorkspaceFileCacheEntry, 'size' | 'mtimeMs'>, meta: WorkspaceFileMetaLike): boolean {
   if (typeof meta.size !== 'number' || !Number.isFinite(meta.size)) return false
   if (typeof meta.mtimeMs !== 'number' || !Number.isFinite(meta.mtimeMs)) return false
   return entry.size === meta.size && entry.mtimeMs === meta.mtimeMs

@@ -191,9 +191,11 @@ components/
 │   ├── BackgroundTasksTabContent.tsx # 后台任务面板内容：筛选（全部/运行中/已结束）+ 搜索、任务列表、详情元信息、日志预览、跟随输出（2s 轮询，仅运行中任务）与停止/查看完整日志入口；输出区按内容占位并封顶 18rem（≈14~16 行，超出内滚），高度上限与列表滚动见 `styles/workspace/background-tasks.css`；面板自身不含打开入口，入口只有置顶摘要「后台命令」区块（标题右侧「查看全部」+ 整行命令主体）与 Composer 左下角命令图标两处——前者在 App 内直接 `requestWorkspaceInspector`，后者经 `quickforge:open-background-tasks` 窗口事件通知 App，App 按 `sessionId` 过滤后调 `requestWorkspaceInspector({ kind: 'background-tasks' })`
 │   ├── WorkspaceTreePanel.tsx      # Files 视图：搜索框、刷新、目录树/搜索结果
 │   ├── WorkspaceReviewPanel.tsx    # Review 视图：过滤菜单、工具栏与变更列表
-│   ├── WorkspaceReaderPanel.tsx    # reader 列：InlineReader + 文件落地空态 + WorkspaceOverview
-│   ├── useWorkspaceTree.ts         # 目录树/搜索状态、目录缓存 seed、项目切换重置与展开状态恢复
-│   ├── useWorkspaceReader.ts       # reader/document/diff/命令日志 tab 的打开与加载（缓存优先 + meta 校准）
+│   ├── WorkspaceReaderPanel.tsx    # reader 列：InlineReader（工具栏查找/刷新/Diff切换/目录定位/二进制提示）+ 文件落地空态
+│   ├── WorkspaceOverview.tsx       # 文件/审查概览页：当前产物 + 项目与分支摘要
+│   ├── inline-diff-lines.ts        # 公共前后缀裁剪 + 有界 LCS 行级内联 diff 纯函数
+│   ├── useWorkspaceTree.ts         # 目录树/搜索状态、目录缓存 seed、项目切换重置、展开状态恢复与 revealPath 定位
+│   ├── useWorkspaceReader.ts       # reader/document/diff/命令日志 tab 的打开与加载（缓存优先 + meta 校准 + AbortSignal/seq 竞态防护 + 静默重开）
 │   ├── workspace-panel-tabs.ts     # 面板 Tab 元数据与标签/标题派生
 │   ├── workspace-path-utils.ts     # 工作区路径归一化与「最近一轮改动」路径集合
 │   ├── GoalInspectorContent.tsx    # Goal progress/edit 子视图：独立滚动内容区+底部固定动作栏、tone 状态行与 ? 说明浮层、预算计量条、验收 badge、安全保存和冲突提示
@@ -205,10 +207,10 @@ components/
 │   ├── subagent-trace-structure.ts  # subagent trace 的结构签名纯函数（消息行 + assistant 实际渲染的 part 结构），折叠释放门控用
 │   ├── WorkspaceFileTree.tsx       # 项目文件树
 │   ├── WorkspaceChangesList.tsx    # Git 工作区变更列表
-│   ├── monaco-basic-languages.ts   # Monaco Monarch 基础语言贡献聚合（静态注册全部着色器）
-│   ├── monaco-local.ts             # Monaco 本地打包运行时懒加载初始化（仅 editor worker，无 CDN）
-│   ├── MonacoCodeViewer.tsx        # Monaco 只读代码查看器
-│   └── MonacoDiffViewer.tsx        # Monaco 单文件 Diff 查看器
+│   ├── monaco-basic-languages.ts   # Monaco Monarch 基础语言贡献按需动态加载映射（ensureBasicLanguage）
+│   ├── monaco-local.ts             # Monaco 本地打包运行时懒加载初始化（仅 editor worker，内置轻量 JSON Monarch 与亮/暗主题融合，无 CDN）
+│   ├── MonacoCodeViewer.tsx        # Monaco 只读代码查看器（单实例多 Model 复用、视图态记忆、代码折叠、行号定位与查找）
+│   └── MonacoDiffViewer.tsx        # Monaco 单文件 Diff 查看器（单列行号、窄栏自适应行内/并排切换）
 ├── terminal/
 │   ├── TerminalDock.tsx             # 多会话终端 Dock，支持新建时选择 Shell profile
 │   ├── TerminalPane.tsx             # xterm.js 终端实例面板
@@ -510,8 +512,8 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - Review tab 通过 `/api/git/status` 展示 Git 工作区变更，并在同一个 Review/Changes tab 内通过 `/api/git/file-diff` 展示单文件差异；Changes 顶部刷新按钮右侧提供提交入口并打开 `GitCommitPushDialog`，提交入口左侧常驻项目打开方式菜单：未选择变更文件时在资源管理器、VS Code 或 IntelliJ IDEA 中打开项目，选择文件后则在资源管理器中打开其所在目录或在编辑器中直接打开该文件；Changes 列表提供单文件还原、暂存、退回未暂存、在新标签中打开文件，以及底部批量还原/暂存/退回操作，分别调用 `/api/git/restore`、`/api/git/stage`、`/api/git/unstage`、`/api/git/restore-all`、`/api/git/stage-all`、`/api/git/unstage-all`；标题栏 Git 更改入口会聚焦该 Review/Changes 工作区。`/api/git/file-diff` 对无工作区变更的文件返回 404 `File has no working tree changes`（产物卡的「N 个文件已更改」是会话累计口径，文件被 commit/revert/撤销后 Git 工作区已无变更）；前端 `workspace-api.ts` 的 fetchJson/postJson 抛错时附加 HTTP `status`，产物卡「审查」直达的 diff tab（`openDiffTab`）与 Changes 列表内联展开（`toggleReviewDiff`）两条路径都把该 404 转为本地化友好空态（`workspaceFileNoWorkingTreeChanges`）而非红色错误，diff tab 空态提供「查看文件当前内容」按钮（`workspaceOpenCurrentFile`）降级打开 file reader。`getGitFileDiff` 请求带 10s 超时（TimeoutError 中止，与 `getGitStatus` 同款连接池保护：file-diff 服务端每次先跑全量 git status，无超时的挂起请求会钉死同源连接池一个槽位并拖住其他请求）；`openDiffTab` 对已存在的 diff reader：请求在途时仅激活不重复发起，已是终态（diff/error/noChanges 空态）时重置为 loading 重新拉取（经共享 `loadDiffIntoReaderTab`）——超时/失败或产物被删除后的空态都能通过再次点「审查」恢复，不会永久复用旧结果。
 - 标题栏 Git 分支 chip 通过 `/api/git/branches`、`/api/git/checkout`、`/api/git/create-branch` 和 `/api/git/log` 提供分支切换、创建并检出新分支和 Git 图谱弹窗；标题栏的 status 刷新走 `getGitStatus(projectId, signal, { force })`（full 口径）——`titleGitStatus` 同时供 `GitToolsPinnedSummary` / `GitCommitPushDialog` 消费，需要 `files[].additions/deletions`；服务端已支持 `light=1`（跳过 numstat 与行数统计，只返回 branch/counts）与独立缓存键，ChatPanelHost 顶部分支徽标探测已接入（缓存键 `projectId::light` 与标题栏 full 请求分离，首屏同项目最多 full+light 两条短连接）；Workspace Inspector 仍聚焦文件浏览、产物预览和 diff review
 - AI 产物展示统一进入 Workspace Inspector：`present_files` 可用于 HTML、SVG/图片、Markdown、代码、配置、报告、PDF/DOCX/XLS/XLSX 文档和其他可读文本；Markdown/代码/文本打开项目级 Reader Tab，HTML/SVG/图片打开项目级 Browser Tab，PDF/DOCX/XLS/XLSX 打开项目级 Document Tab（`WorkspaceDocumentContent` 按格式动态加载 pdfjs-dist/docx-preview/xlsx 渲染，复用 `/api/workspace/preview` 二进制流与 50 MiB 上限，仅持久化 path/format），不支持直接展示的文件仍保留在产物列表。工具卡片的预览按钮使用相同分流规则，可在关闭后重新打开对应 Reader、Browser 或 Document Tab；Tab 恢复由项目级持久化状态负责。Browser 在加载工作区文件前通过预检接口统一识别文件不存在、不支持类型、文件过大、路径受限和服务异常等状态，以轻量空状态展示友好说明，并在可展开的“错误详情”中保留状态码、错误代码、文件路径和后端原始报错。
-- 重复预览同一文件时复用已有 tab 而非叠加新 tab：Reader 命中已打开的 file tab 时激活并置为 loading、清除 error，复用统一加载 effect 重新读取最新内容；Browser 按同一底层文件路径（`browserTabFilePath`/`panelTabFilePath` 归一化，兼容 Windows 路径分隔符）或精确 web URL 查找已有 browser tab，命中则激活并递增不持久化的 `reloadNonce`，经 `WebPreviewContent` 的 `externalReloadToken` 纳入 iframe key 强制重载，未命中才新建 tab。仅同 kind 去重，不做 Reader/Browser 跨类型合并，也不改变 tab 的 localStorage 序列化格式。
-- `MonacoCodeViewer.tsx` / `MonacoDiffViewer.tsx` 底层的 Monaco 编辑器为本地打包：`monaco-local.ts` 在首次打开查看器时懒加载初始化（editor 核心 + editor.all 特性 + 仅 editor worker，经 `@monaco-editor/react` 的 `loader.config` 注册本地实例），不再依赖 jsdelivr CDN 运行时加载，离线（package-offline）环境可用。只读查看器不引入 json / css / html / ts 语言服务 worker 与对应 vs/language 贡献：TS/JS/CSS/SCSS/LESS/HTML 等语言由 `monaco-basic-languages.ts` 聚合的 Monarch 着色器覆盖（按需懒加载），JSON 无 Monarch 着色器、以纯文本呈现。
+- 重复预览同一文件时复用已有 tab 而非叠加新 tab：Reader 命中已打开且已有内容的 file tab 时直接激活并后台静默 `meta` 校准（不清空编辑器、不闪白，携带 `line` 时更新目标行定位），尚无内容或失败态时置为 loading 重新读取；Browser 按同一底层文件路径（`browserTabFilePath`/`panelTabFilePath` 归一化，兼容 Windows 路径分隔符）或精确 web URL 查找已有 browser tab，命中则激活并递增不持久化的 `reloadNonce`，经 `WebPreviewContent` 的 `externalReloadToken` 纳入 iframe key 强制重载，未命中才新建 tab。仅同 kind 去重，不做 Reader/Browser 跨类型合并，也不改变 tab 的 localStorage 序列化格式。
+- `MonacoCodeViewer.tsx` / `MonacoDiffViewer.tsx` 底层的 Monaco 编辑器为本地打包：`monaco-local.ts` 在首次打开查看器时懒加载初始化（editor 核心 + editor.all 特性 + 仅 editor worker，经 `@monaco-editor/react` 的 `loader.config` 注册本地实例，并通过 `isLocalMonacoReady` 消除切文件重挂载闪白、通过 `syncQuickForgeMonacoTheme` 读取应用 CSS token 融合亮/暗背景色），不再依赖 jsdelivr CDN 运行时加载，离线（package-offline）环境可用。只读查看器不引入 json / css / html / ts 语言服务 worker 与对应 vs/language 贡献：TS/JS/CSS/SCSS/LESS/HTML 等语言由 `monaco-basic-languages.ts` 按需动态加载（`ensureBasicLanguage`），JSON/JSONC 由 `monaco-local.ts` 内置的纯词法 Monarch tokenizer 提供零 worker 语法高亮。`MonacoCodeViewer` 通过 `path` 复用单编辑器实例并记忆最多 50 个文件的滚动/折叠视图状态，开启鼠标悬停代码折叠，支持页内查找与从聊天路径链接（`:line` / `#L行号`）直达并短暂高亮目标行。
 
 ### Terminal Dock (`terminal/`)
 

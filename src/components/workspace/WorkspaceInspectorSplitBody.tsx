@@ -9,7 +9,8 @@ import { NAV_PANEL_MAX_WIDTH, NAV_PANEL_MIN_WIDTH } from './useInspectorLayout'
 import type { useInspectorGit, useInspectorGitState } from './useInspectorGit'
 import type { useWorkspaceTree } from './useWorkspaceTree'
 import type { ReaderTab } from './workspace-inspector-tabs'
-import { WorkspaceOverview, WorkspaceReaderPane } from './WorkspaceReaderPanel'
+import { WorkspaceOverview } from './WorkspaceOverview'
+import { WorkspaceReaderPane } from './WorkspaceReaderPanel'
 import { WorkspaceTreePanel } from './WorkspaceTreePanel'
 import { WorkspaceReviewPanel } from './WorkspaceReviewPanel'
 
@@ -41,7 +42,7 @@ type WorkspaceInspectorSplitBodyProps = {
   setReaderNavigationVisible: (visible: boolean) => void
   showNavigationPanel: boolean
   navView: 'overview' | 'files' | 'changes'
-  leftWidth: number
+  navWidth: number
   isNavResizing: boolean
   startNavResizing: (event: PointerEvent<HTMLDivElement>) => void
   navResize: (event: PointerEvent<HTMLDivElement>) => void
@@ -52,11 +53,13 @@ type WorkspaceInspectorSplitBodyProps = {
   reviewFilterOpen: boolean
   setReviewFilterOpen: Dispatch<SetStateAction<boolean>>
   reviewFilterRef: RefObject<HTMLDivElement | null>
-  openFileTabRef: RefObject<((path: string) => void) | undefined>
-  openFileTab: (path: string) => void | Promise<void>
+  openFileTabRef: RefObject<((path: string, line?: number) => void) | undefined>
+  openFileTab: (path: string, line?: number) => void | Promise<void>
   selectDiffInPlace: (path: string) => void
   selectPreviewFile: (path: string) => void
   refreshWorkspace: () => void
+  refreshActiveReader: () => void
+  onRevealInTree: (path: string) => void
   onOpenCommitPush?: () => void
   onOpenProjectInExplorer?: (project: ProjectInfo) => void
   onOpenProjectInVSCode?: (project: ProjectInfo) => void
@@ -75,7 +78,7 @@ export function WorkspaceInspectorSplitBody({
   setReaderNavigationVisible,
   showNavigationPanel,
   navView,
-  leftWidth,
+  navWidth,
   isNavResizing,
   startNavResizing,
   navResize,
@@ -91,6 +94,8 @@ export function WorkspaceInspectorSplitBody({
   selectDiffInPlace,
   selectPreviewFile,
   refreshWorkspace,
+  refreshActiveReader,
+  onRevealInTree,
   onOpenCommitPush,
   onOpenProjectInExplorer,
   onOpenProjectInVSCode,
@@ -138,6 +143,8 @@ export function WorkspaceInspectorSplitBody({
             ? (activeReaderTab.label ? t('commandLogTabLabel', { command: activeReaderTab.label }) : t('commandLogTabFallback'))
             : undefined}
           openFileTabRef={openFileTabRef}
+          onRefresh={refreshActiveReader}
+          onRevealInTree={onRevealInTree}
         />
       ) : null}
 
@@ -147,7 +154,7 @@ export function WorkspaceInspectorSplitBody({
           aria-orientation="vertical"
           aria-valuemin={NAV_PANEL_MIN_WIDTH}
           aria-valuemax={NAV_PANEL_MAX_WIDTH}
-          aria-valuenow={leftWidth}
+          aria-valuenow={navWidth}
           className={cn(
             'group relative z-10 w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors',
             isNavResizing ? '' : 'hover:bg-[color-mix(in_oklab,var(--border)_52%,transparent)]',
@@ -165,7 +172,7 @@ export function WorkspaceInspectorSplitBody({
             'flex min-h-0 min-w-0 flex-col',
             hasReaderPane ? 'shrink-0 border-l-[0.5px] border-[color-mix(in_oklab,var(--border)_34%,transparent)]' : 'flex-1',
           )}
-          style={hasReaderPane ? { width: leftWidth, minWidth: NAV_PANEL_MIN_WIDTH, maxWidth: NAV_PANEL_MAX_WIDTH } : undefined}
+          style={hasReaderPane ? { width: navWidth, minWidth: NAV_PANEL_MIN_WIDTH, maxWidth: NAV_PANEL_MAX_WIDTH } : undefined}
         >
           <div className={cn('min-h-0 min-w-0 flex-1 p-2', navView === 'changes' ? 'flex flex-col overflow-hidden' : 'overflow-auto')}>
             {navView === 'overview' ? (

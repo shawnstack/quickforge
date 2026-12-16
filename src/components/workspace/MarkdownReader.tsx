@@ -1,6 +1,8 @@
-import { isValidElement, useMemo, type ReactNode } from 'react'
+import { Check, Copy } from 'lucide-react'
+import { isValidElement, useMemo, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { t } from '@/lib/i18n'
 import { isMermaidLanguage } from '@/lib/mermaid-renderer'
 import { MermaidDiagram } from './MermaidDiagram'
 import { MonacoCodeViewer } from './MonacoCodeViewer'
@@ -13,6 +15,9 @@ type MarkdownReaderProps = {
   language: string
   mode: MarkdownMode
   wordWrap?: boolean
+  line?: number
+  revealNonce?: number
+  findNonce?: number
 }
 
 type MarkdownMode = 'preview' | 'source'
@@ -24,6 +29,39 @@ type CodeElementProps = {
 
 function codeLanguage(className: string | undefined) {
   return className?.match(/(?:^|\s)language-([^\s]+)/)?.[1]
+}
+
+function MarkdownCodeFigure({ language, source, children }: { language?: string; source: string; children: ReactNode }) {
+  const [copied, setCopied] = useState(false)
+
+  async function handleCopy() {
+    if (!source) return
+    try {
+      await navigator.clipboard.writeText(source)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1200)
+    } catch {
+      return
+    }
+  }
+
+  return (
+    <figure className="my-5 overflow-hidden rounded-xl border border-border">
+      <figcaption className="flex items-center justify-between border-b border-border bg-muted/50 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+        <span>{language || 'code'}</span>
+        <button
+          type="button"
+          className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
+          onClick={() => { void handleCopy() }}
+          aria-label={t('copy')}
+          title={t('copy')}
+        >
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+        </button>
+      </figcaption>
+      <pre className="overflow-auto p-4 text-[12px] leading-5 [&_code]:rounded-none [&_code]:bg-transparent [&_code]:p-0">{children}</pre>
+    </figure>
+  )
 }
 
 function createMarkdownComponents(projectId: string | undefined, path: string): Components {
@@ -58,7 +96,7 @@ function createMarkdownComponents(projectId: string | undefined, path: string): 
         />
       )
     },
-    blockquote: ({ children }) => <blockquote className="my-4 border-l-2 border-border pl-4">{children}</blockquote>,
+    blockquote: ({ children }) => <blockquote className="my-4 border-l-2 border-border pl-4 text-muted-foreground">{children}</blockquote>,
     ul: ({ children, className }) => <ul className={`my-4 list-disc space-y-1 pl-6 ${className ?? ''}`}>{children}</ul>,
     ol: ({ children, className }) => <ol className={`my-4 list-decimal space-y-1 pl-6 ${className ?? ''}`}>{children}</ol>,
     li: ({ children, className }) => <li className={className}>{children}</li>,
@@ -68,9 +106,9 @@ function createMarkdownComponents(projectId: string | undefined, path: string): 
         <table className="w-full border-collapse text-left text-sm">{children}</table>
       </div>
     ),
-    thead: ({ children }) => <thead className="">{children}</thead>,
+    thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
     tbody: ({ children }) => <tbody>{children}</tbody>,
-    tr: ({ children }) => <tr className="border-t first:border-t-0">{children}</tr>,
+    tr: ({ children }) => <tr className="border-t border-border first:border-t-0">{children}</tr>,
     th: ({ children }) => <th className="border-b border-border px-3 py-2 font-semibold">{children}</th>,
     td: ({ children }) => <td className="px-3 py-2 align-top">{children}</td>,
     pre: ({ children }) => {
@@ -80,14 +118,13 @@ function createMarkdownComponents(projectId: string | undefined, path: string): 
       if (isMermaidLanguage(language)) return <MermaidDiagram source={source} />
 
       return (
-        <figure className="my-5 overflow-hidden rounded-xl border border-border">
-          {language ? <figcaption className="border-b border-border px-3 py-1.5 font-mono text-[11px]">{language}</figcaption> : null}
-          <pre className="overflow-auto p-4 text-[12px] leading-5 [&_code]:rounded-none [&_code]:bg-transparent [&_code]:p-0">{children}</pre>
-        </figure>
+        <MarkdownCodeFigure language={language} source={source}>
+          {children}
+        </MarkdownCodeFigure>
       )
     },
     code: ({ className, children }) => (
-      <code className={`${className ?? ''} rounded px-1 py-0.5 font-mono text-[0.85em]`}>
+      <code className={`${className ?? ''} rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[0.85em]`}>
         {children}
       </code>
     ),
@@ -97,14 +134,14 @@ function createMarkdownComponents(projectId: string | undefined, path: string): 
   }
 }
 
-export function MarkdownReader({ projectId, path, content, language, mode, wordWrap = false }: MarkdownReaderProps) {
+export function MarkdownReader({ projectId, path, content, language, mode, wordWrap = false, line, revealNonce, findNonce }: MarkdownReaderProps) {
   const components = useMemo(() => createMarkdownComponents(projectId, path), [projectId, path])
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <div className="min-h-0 flex-1">
         {mode === 'source' ? (
-          <MonacoCodeViewer path={path} content={content} language={language} wordWrap={wordWrap} />
+          <MonacoCodeViewer path={path} content={content} language={language} wordWrap={wordWrap} line={line} revealNonce={revealNonce} findNonce={findNonce} />
         ) : (
           <div className="h-full overflow-auto bg-background">
             <article className="quickforge-markdown-reader mx-auto max-w-3xl px-8 py-7 text-sm leading-7">
@@ -112,7 +149,7 @@ export function MarkdownReader({ projectId, path, content, language, mode, wordW
                 <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} skipHtml>
                   {content}
                 </ReactMarkdown>
-              ) : <p className="">This Markdown file is empty.</p>}
+              ) : <p className="text-muted-foreground">{t('workspaceMarkdownEmpty')}</p>}
             </article>
           </div>
         )}

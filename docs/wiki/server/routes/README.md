@@ -35,7 +35,7 @@
 | `workspace-git-service.mjs` | 691 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
 | `workspace-browser-service.mjs` | 527 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
 | `workspace-presentation-service.mjs` | 62 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |
-| `workspace-file-service.mjs` | 228 | 文本读取、语言/MIME、预览安全校验与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |
+| `workspace-file-service.mjs` | 284 | 文本读取（5MB 上限 + 前 8KB 二进制嗅探 `isBinaryBuffer`，命中返回 `binary: true` 与空正文）、扩展语言/MIME 映射、预览安全校验（静态预览维持 50MB）与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |
 | `workspace-request-control.mjs` | 27 | 请求取消信号和清理、AbortError识别、复用 `process-tree.mjs` 进程树终止；Git/browser/tools 共同使用 |
 | `static.mjs` | 160 | 静态文件服务；`index.html` 与可替换的 APK 下载使用 `no-cache`，其余构建资产长期缓存 |
 | `bots.mjs` | 334 | Bots 常驻伴生会话管理（/api/bots*：列表、详情、创建、唤醒、消息查看）；列表出口对心跳关着的 bot 不再带出旧 `lastError`（`presentHeartbeat`），出口统一归一化 `mascot` 以零迁移兼容旧记录 |

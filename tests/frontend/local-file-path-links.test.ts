@@ -259,4 +259,34 @@ describe('LocalFilePathText 渲染', () => {
     expect(links().map((button) => button.dataset.quickforgeFilePath)).toEqual(['src/a.ts', 'docs/b.md'])
     expect(container.textContent).toBe('先改 a.ts 再看 b.md 完成')
   })
+
+  it('extracts optional :line / :line:col / #Lline suffixes and forwards line separately', () => {
+    const text = '报错在 src/App.tsx:42:7 以及 D:\\repo\\src\\index.ts#L18-L25后面还有说明'
+    expect(splitLocalFilePaths(text)).toEqual([
+      { kind: 'text', value: '报错在 ' },
+      { kind: 'path', path: 'src/App.tsx', line: 42 },
+      { kind: 'text', value: ' 以及 ' },
+      { kind: 'path', path: 'D:\\repo\\src\\index.ts', line: 18 },
+      { kind: 'text', value: '后面还有说明' },
+    ])
+
+    render(text)
+    const buttons = links()
+    expect(buttons).toHaveLength(2)
+    expect(buttons[0].dataset.quickforgeFilePath).toBe('src/App.tsx')
+    expect(buttons[0].dataset.quickforgeFileLine).toBe('42')
+    expect(buttons[0].textContent).toBe('App.tsx:42')
+    expect(buttons[0].querySelector('img')!.getAttribute('src')).toBe('mock-file-icon:src/App.tsx')
+
+    expect(buttons[1].dataset.quickforgeFilePath).toBe('D:\\repo\\src\\index.ts')
+    expect(buttons[1].dataset.quickforgeFileLine).toBe('18')
+    expect(buttons[1].textContent).toBe('index.ts:18')
+
+    act(() => {
+      buttons[0].click()
+      buttons[1].click()
+    })
+    expect(onOpenLocalFilePath).toHaveBeenNthCalledWith(1, 'src/App.tsx', 42)
+    expect(onOpenLocalFilePath).toHaveBeenNthCalledWith(2, 'D:\\repo\\src\\index.ts', 18)
+  })
 })

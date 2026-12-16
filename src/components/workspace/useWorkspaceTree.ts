@@ -51,6 +51,10 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
   const { gitControllerRef, setChanges, setGitBranch, setGitError, setGitLoadStatus, setIsGitRepository } = projectReset
 
   const [treeState, dispatchTree] = useReducer(workspaceTreeReducer, {})
+  const treeStateRef = useRef(treeState)
+  useEffect(() => {
+    treeStateRef.current = treeState
+  }, [treeState])
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set())
   const [treeRefreshing, setTreeRefreshing] = useState(false)
   const [searchState, setSearchState] = useState<WorkspaceSearchState>(() => beginWorkspaceSearch(''))
@@ -80,7 +84,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
   const loadTreeDirectory = useCallback(async (rawPath: string, options: { append?: boolean; force?: boolean; cursor?: string } = {}) => {
     if (!projectId) return false
     const directoryPath = normalizeWorkspaceTreePath(rawPath)
-    const current = workspaceTreeDirectory(treeState, directoryPath)
+    const current = workspaceTreeDirectory(treeStateRef.current, directoryPath)
     if (!options.force && !options.append && (current.status === 'loading' || current.status === 'loaded')) return true
     if (treeRequestsRef.current.has(directoryPath)) return false
 
@@ -119,10 +123,11 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
         if (nextCursor === null) {
           void writeWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath, refreshedEntries, nextCursor, false)
         }
-        const missing = missingWorkspaceTreePaths(treeState, directoryPath, refreshedEntries)
+        const latestState = treeStateRef.current
+        const missing = missingWorkspaceTreePaths(latestState, directoryPath, refreshedEntries)
         if (missing.length > 0) {
           for (const missingPath of missing) treeRemovedPathsRef.current.add(missingPath)
-          const removedPaths = workspaceTreePathsForRemoval(treeState, missing)
+          const removedPaths = workspaceTreePathsForRemoval(latestState, missing)
           dispatchTree({ type: 'remove', paths: missing })
           setExpandedPaths((currentExpanded) => {
             const next = new Set(currentExpanded)
@@ -140,7 +145,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
           void writeWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath, response.entries, response.nextCursor, response.truncated)
         }
         if (!options.append && !response.nextCursor) {
-          const missing = missingWorkspaceTreePaths(treeState, directoryPath, response.entries)
+          const missing = missingWorkspaceTreePaths(treeStateRef.current, directoryPath, response.entries)
           if (missing.length > 0) {
             for (const missingPath of missing) treeRemovedPathsRef.current.add(missingPath)
             dispatchTree({ type: 'remove', paths: missing })
@@ -162,7 +167,37 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     } finally {
       if (treeRequestsRef.current.get(directoryPath) === controller) treeRequestsRef.current.delete(directoryPath)
     }
-  }, [projectGuardRef, projectId, treeState])
+  }, [projectGuardRef, projectId])
+
+  /** 展开并按需加载目标文件的所有祖先目录，用于在文件树中定位当前打开的文件。 */
+  const revealPath = useCallback((rawPath: string) => {
+    const normalized = normalizeWorkspaceTreePath(rawPath)
+    if (!normalized || normalized === '.') return
+    const segments = normalized.split('/').filter(Boolean)
+    if (segments.length <= 1) return
+    const ancestors: string[] = []
+    for (let i = 1; i < segments.length; i += 1) {
+      ancestors.push(segments.slice(0, i).join('/'))
+    }
+    setFilter('')
+    setExpandedPaths((current) => {
+      const next = new Set(current)
+      let changed = false
+      for (const ancestor of ancestors) {
+        if (!next.has(ancestor)) {
+          next.add(ancestor)
+          changed = true
+        }
+      }
+      if (changed && projectId) {
+        void writeWorkspaceExpandedCache(resolveServerCacheKey(), projectId, [...next])
+      }
+      return changed ? next : current
+    })
+    for (const ancestor of ancestors) {
+      void loadTreeDirectory(ancestor)
+    }
+  }, [loadTreeDirectory, projectId])
 
   function toggleTreeDirectory(path: string) {
     const normalized = normalizeWorkspaceTreePath(path)
@@ -234,7 +269,6 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
 
   useEffect(() => {
     if (!projectId || !shouldLoadWorkspaceTreeRoot(open, workspaceTreeDirectory(treeState, '.').status)) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTreeDirectory('.')
   }, [loadTreeDirectory, open, projectId, treeState])
 
@@ -314,6 +348,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     displayedEntries,
     loadTreeDirectory,
     toggleTreeDirectory,
+    revealPath,
     runWorkspaceSearch,
     refreshTree,
   }

@@ -93,12 +93,12 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
 
   const handledRequestIdRef = useRef<number | undefined>(undefined)
   const projectGuardRef = useRef(createWorkspaceInspectorProjectGuard())
-  const openFileTabRef = useRef<((path: string) => void) | undefined>(undefined)
+  const openFileTabRef = useRef<((path: string, line?: number) => void) | undefined>(undefined)
   const openCommandLogTabRef = useRef<((logPath: string, logSessionId: string, label?: string) => void) | undefined>(undefined)
   const openDocumentTabRef = useRef<((path: string, format: DocumentFormat) => void) | undefined>(undefined)
   const openDiffTabRef = useRef<((path: string, switchToChanges: boolean) => void) | undefined>(undefined)
 
-  useInspectorViewport({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: undefined, activeReaderTabId: undefined })
+  useInspectorViewport({ setNarrowViewport: layoutState.setNarrowViewport })
 
   useEffect(() => {
     const guard = projectGuardRef.current
@@ -187,7 +187,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
         setReaderNavigationVisible(false)
       }
     } else if (request.kind === 'reader') {
-      openFileTabRef.current?.(request.path)
+      openFileTabRef.current?.(request.path, request.line)
     } else if (request.kind === 'command-log') {
       openCommandLogTabRef.current?.(request.path, request.sessionId, request.label)
     } else if (request.kind === 'document') {
@@ -251,6 +251,11 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
 
   async function refreshWorkspace() {
     await tree.refreshTree(refreshActiveReader)
+  }
+
+  function revealFileInTree(filePath: string) {
+    setReaderNavigationVisible(true)
+    tree.revealPath(filePath)
   }
 
   const { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen } = useInspectorLayoutActions({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
@@ -391,7 +396,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
               setReaderNavigationVisible={setReaderNavigationVisible}
               showNavigationPanel={showNavigationPanel}
               navView={navView}
-              leftWidth={leftWidth}
+              navWidth={leftWidth}
               isNavResizing={isNavResizing}
               startNavResizing={startNavResizing}
               navResize={navResize}
@@ -407,6 +412,8 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
               selectDiffInPlace={selectDiffInPlace}
               selectPreviewFile={selectPreviewFile}
               refreshWorkspace={refreshWorkspace}
+              refreshActiveReader={refreshActiveReader}
+              onRevealInTree={revealFileInTree}
               onOpenCommitPush={onOpenCommitPush}
               onOpenProjectInExplorer={onOpenProjectInExplorer}
               onOpenProjectInVSCode={onOpenProjectInVSCode}

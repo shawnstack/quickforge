@@ -19,6 +19,8 @@ export type ReaderTab = {
   loading: boolean
   error?: string
   noChanges?: boolean
+  targetLine?: number
+  targetLineNonce?: number
 }
 
 export type WorkspacePanelPrimaryTabKind = 'files' | 'review' | 'terminal' | 'background-tasks' | 'browser' | 'side-chat'

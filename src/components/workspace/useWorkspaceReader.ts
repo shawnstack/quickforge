@@ -26,6 +26,10 @@ function readerTabId(mode: ReaderMode, path: string) {
   return mode === 'browser' ? 'browser' : `${mode}:${path}`
 }
 
+function isAbortError(err: unknown) {
+  return err instanceof DOMException && err.name === 'AbortError'
+}
+
 type ReaderPanelTabFactory = (kind: WorkspacePanelTabKind, options?: { url?: string; readerTab?: ReaderTab; document?: { path: string; format: DocumentFormat }; reviewView?: 'review' | 'changes' }) => WorkspacePanelTab
 
 type UseWorkspaceReaderOptions = {
@@ -41,7 +45,7 @@ type UseWorkspaceReaderOptions = {
   openPanelTab: (kind: WorkspacePanelPrimaryTabKind, nextView?: WorkspacePanelView, options?: { url?: string; readerTab?: ReaderTab }) => WorkspacePanelTab
   updatePanelTab: (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => void
   onPreviewArtifact?: (projectId: string, path: string) => void
-  openFileTabRef: MutableRefObject<((path: string) => void) | undefined>
+  openFileTabRef: MutableRefObject<((path: string, line?: number) => void) | undefined>
   openCommandLogTabRef: MutableRefObject<((logPath: string, logSessionId: string, label?: string) => void) | undefined>
   openDocumentTabRef: MutableRefObject<((path: string, format: DocumentFormat) => void) | undefined>
   openDiffTabRef: MutableRefObject<((path: string, switchToChanges: boolean) => void) | undefined>
@@ -51,9 +55,43 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
   const loadingReaderKeysRef = useRef<Set<string>>(new Set())
   const refreshedReaderIdsRef = useRef<Set<string>>(new Set())
   const commandLogRequestSeqRef = useRef<Map<string, number>>(new Map())
+  const fileRequestSeqRef = useRef<Map<string, number>>(new Map())
+  const fileControllersRef = useRef<Map<string, AbortController>>(new Map())
+  const diffRequestSeqRef = useRef<Map<string, number>>(new Map())
+  const diffControllersRef = useRef<Map<string, AbortController>>(new Map())
 
-  const loadReaderFileFromCacheOrServer = useCallback(async (panelTabId: string, readerId: string, filePath: string, projectToken: WorkspaceInspectorProjectToken, options: { bypassCacheRead?: boolean } = {}) => {
+  useEffect(() => {
+    const fileControllers = fileControllersRef.current
+    const diffControllers = diffControllersRef.current
+    return () => {
+      for (const controller of fileControllers.values()) controller.abort()
+      fileControllers.clear()
+      for (const controller of diffControllers.values()) controller.abort()
+      diffControllers.clear()
+    }
+  }, [])
+
+  const loadReaderFileFromCacheOrServer = useCallback(async (
+    panelTabId: string,
+    readerId: string,
+    filePath: string,
+    projectToken: WorkspaceInspectorProjectToken,
+    options: { bypassCacheRead?: boolean; silent?: boolean; currentFile?: WorkspaceFileResponse } = {},
+  ) => {
     if (!projectId) return
+    const loadingKey = `${projectToken.projectId}:${readerId}`
+    const requestSeq = (fileRequestSeqRef.current.get(loadingKey) ?? 0) + 1
+    fileRequestSeqRef.current.set(loadingKey, requestSeq)
+    fileControllersRef.current.get(loadingKey)?.abort()
+    const controller = new AbortController()
+    fileControllersRef.current.set(loadingKey, controller)
+    loadingReaderKeysRef.current.add(loadingKey)
+
+    const isLatest = () => (
+      !controller.signal.aborted
+      && projectGuardRef.current.isCurrent(projectToken)
+      && fileRequestSeqRef.current.get(loadingKey) === requestSeq
+    )
     const serverKey = resolveServerCacheKey()
     const applyFile = (file: WorkspaceFileResponse) => {
       updatePanelTab(panelTabId, (tab) => ({
@@ -68,34 +106,58 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       }))
     }
 
-    if (!options.bypassCacheRead) {
-      const cached = await readWorkspaceFileCache(serverKey, projectId, filePath)
-      if (cached) {
-        applyFile({ path: cached.path, content: cached.content, size: cached.size, mtimeMs: cached.mtimeMs, language: cached.language, readonly: true })
+    try {
+      if (options.silent && options.currentFile) {
         try {
-          const meta = await getWorkspaceFileMeta(projectId, filePath)
-          if (!projectGuardRef.current.isCurrent(projectToken)) return
-          if (workspaceFileMatchesMeta(cached, meta)) return
-          const file = await getWorkspaceFile(projectId, filePath)
-          if (!projectGuardRef.current.isCurrent(projectToken)) return
+          const meta = await getWorkspaceFileMeta(projectId, filePath, controller.signal)
+          if (!isLatest()) return
+          if (workspaceFileMatchesMeta(options.currentFile, meta)) return
+          const file = await getWorkspaceFile(projectId, filePath, controller.signal)
+          if (!isLatest()) return
           applyFile(file)
-          void writeWorkspaceFileCache(serverKey, projectId, file)
+          if (!file.binary) void writeWorkspaceFileCache(serverKey, projectId, file)
         } catch {
-          // 后台校准失败：保留缓存渲染，下次打开/刷新仍会校准。
+          return
         }
         return
       }
+
+      if (!options.bypassCacheRead) {
+        const cached = await readWorkspaceFileCache(serverKey, projectId, filePath)
+        if (!isLatest()) return
+        if (cached) {
+          applyFile({ path: cached.path, content: cached.content, size: cached.size, mtimeMs: cached.mtimeMs, language: cached.language, readonly: true })
+          try {
+            const meta = await getWorkspaceFileMeta(projectId, filePath, controller.signal)
+            if (!isLatest()) return
+            if (workspaceFileMatchesMeta(cached, meta)) return
+            const file = await getWorkspaceFile(projectId, filePath, controller.signal)
+            if (!isLatest()) return
+            applyFile(file)
+            if (!file.binary) void writeWorkspaceFileCache(serverKey, projectId, file)
+          } catch {
+            return
+          }
+          return
+        }
+      }
+      try {
+        const file = await getWorkspaceFile(projectId, filePath, controller.signal)
+        if (!isLatest()) return
+        applyFile(file)
+        if (!file.binary) void writeWorkspaceFileCache(serverKey, projectId, file)
+      } catch (err) {
+        if (!isLatest() || isAbortError(err)) return
+        applyError(err)
+      }
+    } finally {
+      if (fileControllersRef.current.get(loadingKey) === controller) {
+        fileControllersRef.current.delete(loadingKey)
+      }
+      if (fileRequestSeqRef.current.get(loadingKey) === requestSeq) {
+        loadingReaderKeysRef.current.delete(loadingKey)
+      }
     }
-    try {
-      const file = await getWorkspaceFile(projectId, filePath)
-      if (!projectGuardRef.current.isCurrent(projectToken)) return
-      applyFile(file)
-      void writeWorkspaceFileCache(serverKey, projectId, file)
-    } catch (err) {
-      if (!projectGuardRef.current.isCurrent(projectToken)) return
-      applyError(err)
-    }
-  // Preserve the original project-only cache callback identity; updatePanelTab only closes over the stable setter.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
 
@@ -127,7 +189,6 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
         loadingReaderKeysRef.current.delete(loadingKey)
       }
     }
-  // updatePanelTab 只闭包稳定 setter，保持与 loadReaderFileFromCacheOrServer 一致。
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -142,19 +203,14 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     for (const { panelTabId, reader } of loadingReaders) {
       const key = `${projectId}:${reader.id}`
       if (loadingReaderKeysRef.current.has(key)) continue
-      loadingReaderKeysRef.current.add(key)
       const projectToken = projectGuardRef.current.token(projectId)
       const bypassCacheRead = refreshedReaderIdsRef.current.has(reader.id)
       refreshedReaderIdsRef.current.delete(reader.id)
       void loadReaderFileFromCacheOrServer(panelTabId, reader.id, reader.path, projectToken, { bypassCacheRead })
-        .finally(() => {
-          loadingReaderKeysRef.current.delete(key)
-        })
     }
   }, [loadReaderFileFromCacheOrServer, panelTabs, projectGuardRef, projectId])
 
-  // 命令日志 tab：与 openFileTab 结构对齐，但内容来自受限的 command-log 端点，
-  // 不走工作区文件缓存（logs 在工作区外，缓存/校准对它没有意义）。
+  /** 打开命令日志只读标签页，绕过工作区文件缓存直接走受限命令日志接口。 */
   async function openCommandLogTab(logPath: string, logSessionId: string, label?: string) {
     if (!projectId || !logSessionId || !logPath) return
     const projectToken = projectGuardRef.current.token(projectId)
@@ -199,31 +255,54 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     void openFileTab(path)
   }
 
-  async function openFileTab(path: string) {
+  /** 打开或聚焦工作区文件标签页；已有内容时后台静默校准，避免重复加载闪白。 */
+  async function openFileTab(path: string, line?: number) {
     if (!projectId) return
     const projectToken = projectGuardRef.current.token(projectId)
     const id = readerTabId('file', path)
-    const existingReaderTab = panelTabs.find((tab) => tab.kind === 'reader' && tab.readerTabs?.some((item) => item.id === id))
-    if (existingReaderTab) {
-      setActivePanelTabId(existingReaderTab.id)
-      updatePanelTab(existingReaderTab.id, (tab) => ({
+    const existingPanelTab = panelTabs.find((tab) => tab.kind === 'reader' && tab.readerTabs?.some((item) => item.id === id))
+    if (existingPanelTab) {
+      const existingReader = existingPanelTab.readerTabs?.find((item) => item.id === id)
+      setActivePanelTabId(existingPanelTab.id)
+      if (existingReader?.file && !existingReader.error) {
+        updatePanelTab(existingPanelTab.id, (tab) => ({
+          ...tab,
+          activeReaderTabId: id,
+          readerTabs: (tab.readerTabs || []).map((item) => item.id === id ? {
+            ...item,
+            ...(line ? { targetLine: line, targetLineNonce: (item.targetLineNonce ?? 0) + 1 } : {}),
+          } : item),
+        }))
+        await loadReaderFileFromCacheOrServer(existingPanelTab.id, id, path, projectToken, {
+          silent: true,
+          currentFile: existingReader.file,
+        })
+        return
+      }
+      updatePanelTab(existingPanelTab.id, (tab) => ({
         ...tab,
         activeReaderTabId: id,
-        readerTabs: (tab.readerTabs || []).map((item) => item.id === id ? { ...item, loading: true, error: undefined } : item),
+        readerTabs: (tab.readerTabs || []).map((item) => item.id === id ? {
+          ...item,
+          loading: true,
+          error: undefined,
+          ...(line ? { targetLine: line, targetLineNonce: (item.targetLineNonce ?? 0) + 1 } : {}),
+        } : item),
       }))
+      await loadReaderFileFromCacheOrServer(existingPanelTab.id, id, path, projectToken)
       return
     }
-    const newTab: ReaderTab = { id, mode: 'file', path, loading: true }
+    const newTab: ReaderTab = {
+      id,
+      mode: 'file',
+      path,
+      loading: true,
+      ...(line ? { targetLine: line, targetLineNonce: 1 } : {}),
+    }
     const targetTab = createReaderPanelTab(newTab)
     setPanelTabs((prev) => [...prev, targetTab])
     setActivePanelTabId(targetTab.id)
-    const loadingKey = `${projectId}:${id}`
-    loadingReaderKeysRef.current.add(loadingKey)
-    try {
-      await loadReaderFileFromCacheOrServer(targetTab.id, id, path, projectToken)
-    } finally {
-      loadingReaderKeysRef.current.delete(loadingKey)
-    }
+    await loadReaderFileFromCacheOrServer(targetTab.id, id, path, projectToken)
   }
   openFileTabRef.current = openFileTab
 
@@ -246,18 +325,33 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
   openDocumentTabRef.current = openDocumentTab
   openDiffTabRef.current = openDiffTab
 
-  // 拉取单文件 git diff 并写回对应 reader tab；guard 失效（项目已切换）时放弃写入。
+  /** 拉取单文件 git diff 并写回对应 reader tab；项目切换或被新请求取代时放弃写入。 */
   async function loadDiffIntoReaderTab(panelTabId: string, readerId: string, path: string, projectToken: WorkspaceInspectorProjectToken) {
+    const loadingKey = `${projectToken.projectId}:${readerId}`
+    const requestSeq = (diffRequestSeqRef.current.get(loadingKey) ?? 0) + 1
+    diffRequestSeqRef.current.set(loadingKey, requestSeq)
+    diffControllersRef.current.get(loadingKey)?.abort()
+    const controller = new AbortController()
+    diffControllersRef.current.set(loadingKey, controller)
+    const isLatest = () => (
+      !controller.signal.aborted
+      && projectGuardRef.current.isCurrent(projectToken)
+      && diffRequestSeqRef.current.get(loadingKey) === requestSeq
+    )
     try {
-      const diff = await getGitFileDiff(projectToken.projectId, path)
-      if (!projectGuardRef.current.isCurrent(projectToken)) return
+      const diff = await getGitFileDiff(projectToken.projectId, path, controller.signal)
+      if (!isLatest()) return
       updatePanelTab(panelTabId, (tab) => ({ ...tab, readerTabs: (tab.readerTabs || []).map((item) => item.id === readerId ? { ...item, diff, loading: false, error: undefined, noChanges: undefined } : item) }))
     } catch (err) {
-      if (!projectGuardRef.current.isCurrent(projectToken)) return
+      if (!isLatest() || isAbortError(err)) return
       const noChanges = isNoWorkingTreeChangesError(err)
       updatePanelTab(panelTabId, (tab) => ({ ...tab, readerTabs: (tab.readerTabs || []).map((item) => item.id === readerId ? (noChanges
         ? { ...item, loading: false, error: undefined, noChanges: true }
         : { ...item, loading: false, error: err instanceof Error ? err.message : t('workspaceOpenDiffFailed'), noChanges: undefined }) : item) }))
+    } finally {
+      if (diffControllersRef.current.get(loadingKey) === controller) {
+        diffControllersRef.current.delete(loadingKey)
+      }
     }
   }
 
@@ -294,13 +388,22 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     await openDiffTab(path, false)
   }
 
-  // 刷新工作区后的 reader 重读：文件 reader 走缓存绕过路径重新全量拉取，
-  // 命令日志 reader 不走工作区加载 effect，需要在这里显式重拉。
+  /** 重新拉取当前激活的 reader 内容（文件绕过缓存直读，Diff 重拉，命令日志显式重拉）。 */
   async function refreshActiveReader() {
-    if (!activePanelTab || activeReaderTab?.mode !== 'file') return
+    if (!activePanelTab || !activeReaderTab || !projectId) return
     const readerId = activeReaderTab.id
+    if (activeReaderTab.mode === 'diff') {
+      updatePanelTab(activePanelTab.id, (tab) => ({
+        ...tab,
+        readerTabs: (tab.readerTabs || []).map((reader) => reader.id === readerId
+          ? { ...reader, loading: true, error: undefined, noChanges: undefined }
+          : reader),
+      }))
+      await loadDiffIntoReaderTab(activePanelTab.id, readerId, activeReaderTab.path, projectGuardRef.current.token(projectId))
+      return
+    }
+    if (activeReaderTab.mode !== 'file') return
     if (activeReaderTab.source === 'command-log' && activeReaderTab.sessionId) {
-      if (!projectId) return
       updatePanelTab(activePanelTab.id, (tab) => ({
         ...tab,
         readerTabs: (tab.readerTabs || []).map((reader) => reader.id === readerId
@@ -310,13 +413,22 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       await loadCommandLogIntoReaderTab(activePanelTab.id, readerId, activeReaderTab.path, activeReaderTab.sessionId, projectGuardRef.current.token(projectId))
       return
     }
-    if (!activeReaderTab.loading) refreshedReaderIdsRef.current.add(readerId)
-    updatePanelTab(activePanelTab.id, (tab) => ({
-      ...tab,
-      readerTabs: (tab.readerTabs || []).map((reader) => reader.id === readerId
-        ? { ...reader, loading: true, error: undefined }
-        : reader),
-    }))
+    const hasExistingFile = Boolean(activeReaderTab.file)
+    if (!hasExistingFile) {
+      updatePanelTab(activePanelTab.id, (tab) => ({
+        ...tab,
+        readerTabs: (tab.readerTabs || []).map((reader) => reader.id === readerId
+          ? { ...reader, loading: true, error: undefined }
+          : reader),
+      }))
+    }
+    await loadReaderFileFromCacheOrServer(
+      activePanelTab.id,
+      readerId,
+      activeReaderTab.path,
+      projectGuardRef.current.token(projectId),
+      { bypassCacheRead: true },
+    )
   }
 
   return {

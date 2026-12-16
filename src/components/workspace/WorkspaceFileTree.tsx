@@ -1,6 +1,7 @@
 import { ChevronRight, Eye, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { DirectoryIcon, FileIcon } from './file-icon'
 import { inferArtifactKind, isBrowserPreviewablePath, isDocumentPreviewablePath, isPresentationPath, workspacePreviewUrl } from './artifact-preview-utils'
 import {
@@ -73,65 +74,62 @@ function WorkspaceTreeRows({ entries, depth, props }: {
 
     return (
       <div key={node.path}>
-        <button
-          type="button"
-          className={`group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors ${
-            isSelected ? '' : ''
-          }`}
-          style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
-          onClick={() => {
-            if (canExpandDirectory) props.onToggleDirectory(nodePath)
-            else if (isDirectory) return
-            else if ((isImage || isDocumentPreviewablePath(node.path) || isPresentationPath(node.path)) && props.onPreviewFile) props.onPreviewFile(node.path)
-            else props.onSelectFile(node.path)
-          }}
-          title={node.path}
-        >
-          {isDirectory ? (
-            canExpandDirectory && directory.status === 'loading' && directory.entries.length === 0
-              ? <Loader2 className="size-3.5 shrink-0 animate-spin" />
-              : canExpandDirectory
-                ? <ChevronRight className={`size-3.5 shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`} />
-                : <span className="w-3.5 shrink-0" />
-          ) : <span className="w-3.5 shrink-0" />}
-          {isDirectory ? (
-            <DirectoryIcon name={node.name} open={expanded} className="size-4 shrink-0" />
-          ) : showThumbnail ? (
-            <FileThumbnail projectId={props.projectId as string} path={node.path} />
-          ) : (
-            <FileIcon path={node.path} className="size-4 shrink-0" />
+        <div
+          className={cn(
+            'group flex h-8 w-full items-center rounded-md pr-1.5 transition-colors',
+            isSelected
+              ? 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground'
+              : 'text-[color-mix(in_oklab,var(--foreground)_82%,transparent)] hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
           )}
-          <span className="min-w-0 flex-1 truncate">{node.name}</span>
-          {status ? <span className="shrink-0 font-mono text-xs text-emerald-600 dark:text-emerald-500">{status}</span> : null}
+        >
+          <button
+            type="button"
+            className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pr-1 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
+            onClick={() => {
+              if (canExpandDirectory) props.onToggleDirectory(nodePath)
+              else if (isDirectory) return
+              else if ((isImage || isDocumentPreviewablePath(node.path) || isPresentationPath(node.path)) && props.onPreviewFile) props.onPreviewFile(node.path)
+              else props.onSelectFile(node.path)
+            }}
+            title={node.path}
+            aria-current={isSelected ? 'page' : undefined}
+          >
+            {isDirectory ? (
+              canExpandDirectory && directory.status === 'loading' && directory.entries.length === 0
+                ? <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                : canExpandDirectory
+                  ? <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} />
+                  : <span className="w-3.5 shrink-0" />
+            ) : <span className="w-3.5 shrink-0" />}
+            {isDirectory ? (
+              <DirectoryIcon name={node.name} open={expanded} className="size-4 shrink-0" />
+            ) : showThumbnail ? (
+              <FileThumbnail projectId={props.projectId as string} path={node.path} />
+            ) : (
+              <FileIcon path={node.path} className="size-4 shrink-0" />
+            )}
+            <span className={cn('min-w-0 flex-1 truncate', isSelected && 'font-medium')}>{node.name}</span>
+            {status ? <span className="shrink-0 font-mono text-xs text-emerald-600 dark:text-emerald-500">{status}</span> : null}
+          </button>
           {canPreview ? (
-            <span
-              role="button"
-              tabIndex={0}
+            <button
+              type="button"
               aria-label={t('openPreview')}
               title={t('openPreview')}
-              className="-mr-1 shrink-0 rounded p-0.5 opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
-              onClick={(event) => {
-                event.stopPropagation()
-                props.onPreviewFile?.(node.path)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  props.onPreviewFile?.(node.path)
-                }
-              }}
+              className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
+              onClick={() => props.onPreviewFile?.(node.path)}
             >
-              <Eye className="size-4" />
-            </span>
+              <Eye className="size-3.5" />
+            </button>
           ) : null}
-        </button>
+        </div>
         {isDirectory && expanded ? (
           <div>
             {directory.status === 'error' ? (
               <div className="py-1 text-xs text-destructive" style={{ paddingLeft: `${1.75 + depth * 0.75}rem` }}>
                 <div className="truncate" title={directory.error}>{directory.error || t('workspaceLoadFailed')}</div>
-                <button type="button" className="mt-1 text-xs font-medium hover:text-foreground" onClick={() => {
+                <button type="button" className="mt-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => {
                   const retry = workspaceTreeRetryRequest(directory)
                   if (retry.append) props.onLoadMore(nodePath)
                   else props.onRetryDirectory(nodePath)
@@ -139,13 +137,13 @@ function WorkspaceTreeRows({ entries, depth, props }: {
               </div>
             ) : null}
             {directory.status === 'loaded' && directory.entries.length === 0 ? (
-              <div className="py-1 text-xs" style={{ paddingLeft: `${1.75 + depth * 0.75}rem` }}>{t('workspaceEmptyDirectory')}</div>
+              <div className="py-1 text-xs text-muted-foreground" style={{ paddingLeft: `${1.75 + depth * 0.75}rem` }}>{t('workspaceEmptyDirectory')}</div>
             ) : null}
             <WorkspaceTreeRows entries={directory.entries} depth={depth + 1} props={props} />
             {workspaceTreeCanLoadMore(props.treeState, nodePath) ? (
               <button
                 type="button"
-                className="my-1 text-xs font-medium hover:text-foreground disabled:opacity-50"
+                className="my-1 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
                 style={{ marginLeft: `${1.75 + depth * 0.75}rem` }}
                 disabled={directory.status === 'loading'}
                 onClick={() => props.onLoadMore(nodePath)}
@@ -166,7 +164,7 @@ export function WorkspaceFileTree(props: WorkspaceFileTreeProps) {
     return (
       <div className="px-2 py-3 text-sm text-destructive">
         <div>{root.error || t('workspaceLoadFailed')}</div>
-        <button type="button" className="mt-2 text-xs font-medium hover:text-foreground" onClick={() => {
+        <button type="button" className="mt-2 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => {
           const retry = workspaceTreeRetryRequest(root)
           if (retry.append) props.onLoadMore('.')
           else props.onRetryDirectory('.')
@@ -175,17 +173,17 @@ export function WorkspaceFileTree(props: WorkspaceFileTreeProps) {
     )
   }
   if (root.status === 'loading' && props.rootEntries.length === 0) {
-    return <div className="px-2 py-3 text-xs">{t('workspaceLoading')}</div>
+    return <div className="px-2 py-3 text-xs text-muted-foreground">{t('workspaceLoading')}</div>
   }
   if (root.status === 'loaded' && props.rootEntries.length === 0) {
-    return <div className="px-2 py-3 text-sm">{t('workspaceNoFilesToDisplay')}</div>
+    return <div className="px-2 py-3 text-sm text-muted-foreground">{t('workspaceNoFilesToDisplay')}</div>
   }
   return (
     <div className="space-y-0.5">
       {root.status === 'error' ? (
         <div className="px-2 py-1 text-xs text-destructive">
           <span>{root.error || t('workspaceLoadFailed')}</span>{' '}
-          <button type="button" className="font-medium hover:text-foreground" onClick={() => {
+          <button type="button" className="font-medium text-muted-foreground hover:text-foreground" onClick={() => {
             const retry = workspaceTreeRetryRequest(root)
             if (retry.append) props.onLoadMore('.')
             else props.onRetryDirectory('.')
@@ -196,7 +194,7 @@ export function WorkspaceFileTree(props: WorkspaceFileTreeProps) {
       {workspaceTreeCanLoadMore(props.treeState, '.') ? (
         <button
           type="button"
-          className="my-1 ml-2 text-xs font-medium hover:text-foreground disabled:opacity-50"
+          className="my-1 ml-2 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
           disabled={root.status === 'loading'}
           onClick={() => props.onLoadMore('.')}
         >

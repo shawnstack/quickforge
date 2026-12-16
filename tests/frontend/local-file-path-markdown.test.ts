@@ -106,12 +106,21 @@ describe('local file path markdown integration', () => {
 
     act(() => {
       buttons[0].click()
+      buttons[4].click()
       buttons[5].click()
+      buttons[9].click()
       buttons[11].click()
     })
-    expect(onOpen).toHaveBeenNthCalledWith(1, 'D:/quickforge/docs/config.md')
-    expect(onOpen).toHaveBeenNthCalledWith(2, 'D:\\quickforge\\AGENTS.md')
-    expect(onOpen).toHaveBeenNthCalledWith(3, 'src/components/chat/surface/Markdown.tsx')
+    expect(buttons[0].dataset.quickforgeFileLine).toBe('10')
+    expect(buttons[4].dataset.quickforgeFileLine).toBe('42')
+    expect(buttons[5].dataset.quickforgeFileLine).toBeUndefined()
+    expect(buttons[9].dataset.quickforgeFileLine).toBe('10')
+    expect(buttons[11].dataset.quickforgeFileLine).toBe('49')
+    expect(onOpen).toHaveBeenNthCalledWith(1, 'D:/quickforge/docs/config.md', 10)
+    expect(onOpen).toHaveBeenNthCalledWith(2, 'D:/quickforge/src/util.ts', 42)
+    expect(onOpen).toHaveBeenNthCalledWith(3, 'D:\\quickforge\\AGENTS.md')
+    expect(onOpen).toHaveBeenNthCalledWith(4, 'D:/quickforge/docs/a#1.md', 10)
+    expect(onOpen).toHaveBeenNthCalledWith(5, 'src/components/chat/surface/Markdown.tsx', 49)
   })
 
   it('degrades local file markdown links to plain label text when read-only without opener', () => {

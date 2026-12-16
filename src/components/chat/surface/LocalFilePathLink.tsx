@@ -29,25 +29,29 @@ function hasRenderableChildren(children: ReactNode): boolean {
 }
 
 /** One inline path button; `title`/`aria-label` carry the full path text. */
-export function LocalFilePathLink({ path, children }: { path: string; children?: ReactNode }) {
+export function LocalFilePathLink({ path, line, children }: { path: string; line?: number; children?: ReactNode }) {
   const onOpen = useLocalFilePathHandler()
   const hasCustomLabel = hasRenderableChildren(children)
-  if (!onOpen) return <>{hasCustomLabel ? children : path}</>
+  const fallbackText = line ? `${path}:${line}` : path
+  const displayLabel = hasCustomLabel ? children : (line ? `${artifactFileName(path)}:${line}` : artifactFileName(path))
+  if (!onOpen) return <>{hasCustomLabel ? children : fallbackText}</>
   return (
     <button
       type="button"
       className="quickforge-file-path-link"
       data-quickforge-file-path={path}
+      data-quickforge-file-line={line ? String(line) : undefined}
       title={path}
       aria-label={t('openLocalFileWithPath', { path })}
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        onOpen(path)
+        if (line) onOpen(path, line)
+        else onOpen(path)
       }}
     >
       <img src={fileIconUrl(path)} alt="" draggable={false} aria-hidden="true" />
-      <span>{hasCustomLabel ? children : artifactFileName(path)}</span>
+      <span>{displayLabel}</span>
     </button>
   )
 }
@@ -67,7 +71,7 @@ export function LocalFilePathText({ text }: { text: string }) {
     <>
       {segments.map((segment, index) => (
         segment.kind === 'path'
-          ? <LocalFilePathLink key={`${index}:${segment.path}`} path={segment.path} />
+          ? <LocalFilePathLink key={`${index}:${segment.path}:${segment.line ?? ''}`} path={segment.path} line={segment.line} />
           : <span key={`${index}:text`}>{segment.value}</span>
       ))}
     </>

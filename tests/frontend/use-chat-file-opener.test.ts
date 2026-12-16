@@ -47,7 +47,7 @@ describe('useChatFileOpener', () => {
     projectPath?: string
     requestWorkspaceInspector: (request: WorkspaceInspectorOpenRequestInput, scope?: WorkspaceInspectorRuntimeScope) => boolean
   }) {
-    let opener!: (filePath: string) => Promise<void>
+    let opener!: (filePath: string, line?: number) => Promise<void>
     const scopeRef = { current: { scopeId: 'session-1', projectId: options.projectId } as WorkspaceInspectorRuntimeScope }
     const projectIdRef = { current: options.projectId }
     const requestIdRef = { current: 0 }
@@ -153,6 +153,75 @@ describe('useChatFileOpener', () => {
         url: 'D:/quickforge/new.png',
       }),
       expect.anything(),
+    )
+  })
+
+  it('解析路径末尾的 :line / :line:col / #L行号并透传给 reader 请求', async () => {
+    const requestWorkspaceInspector = vi.fn().mockReturnValue(true)
+    const { opener, scopeRef } = mountOpener({
+      projectId: 'proj-1',
+      projectPath: 'D:/quickforge',
+      requestWorkspaceInspector,
+    })
+
+    mockedResolveWorkspacePath.mockResolvedValueOnce({
+      relativePath: 'src/App.tsx',
+      exists: true,
+      isDirectory: false,
+    })
+    await act(async () => {
+      await opener('src/App.tsx:42:7')
+    })
+
+    expect(mockedResolveWorkspacePath).toHaveBeenLastCalledWith('proj-1', 'src/App.tsx')
+    expect(requestWorkspaceInspector).toHaveBeenLastCalledWith(
+      {
+        projectId: 'proj-1',
+        kind: 'reader',
+        path: 'src/App.tsx',
+        line: 42,
+      },
+      scopeRef.current,
+    )
+
+    mockedResolveWorkspacePath.mockResolvedValueOnce({
+      relativePath: 'docs/guide.md',
+      exists: true,
+      isDirectory: false,
+    })
+    await act(async () => {
+      await opener('docs/guide.md#L18')
+    })
+
+    expect(mockedResolveWorkspacePath).toHaveBeenLastCalledWith('proj-1', 'docs/guide.md')
+    expect(requestWorkspaceInspector).toHaveBeenLastCalledWith(
+      {
+        projectId: 'proj-1',
+        kind: 'reader',
+        path: 'docs/guide.md',
+        line: 18,
+      },
+      scopeRef.current,
+    )
+
+    mockedResolveWorkspacePath.mockResolvedValueOnce({
+      relativePath: 'src/main.ts',
+      exists: true,
+      isDirectory: false,
+    })
+    await act(async () => {
+      await opener('src/main.ts', 99)
+    })
+
+    expect(mockedResolveWorkspacePath).toHaveBeenLastCalledWith('proj-1', 'src/main.ts')
+    expect(requestWorkspaceInspector).toHaveBeenLastCalledWith(
+      {
+        projectId: 'proj-1',
+        kind: 'reader',
+        path: 'src/main.ts',
+        line: 99,
+      },
+      scopeRef.current,
     )
   })
 })

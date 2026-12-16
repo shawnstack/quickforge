@@ -16,7 +16,7 @@ export type WorkspaceInspectorOpenRequest =
   | ({ id: number; projectId: string; kind: 'goal'; sessionId: string; goalId: string; view: 'progress' | 'edit' } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'review'; view: 'review' | 'changes'; /** 指定文件时在 Review 面板内直达该文件的 diff tab */ path?: string } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'files' | 'terminal' | 'side-chat' | 'background-tasks' } & WorkspaceInspectorRequestScope)
-  | ({ id: number; projectId: string; kind: 'reader'; path: string } & WorkspaceInspectorRequestScope)
+  | ({ id: number; projectId: string; kind: 'reader'; path: string; line?: number } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'command-log'; sessionId: string; path: string; label?: string } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'document'; path: string; format: 'pdf' | 'docx' | 'excel' } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'browser'; url: string } & WorkspaceInspectorRequestScope)
@@ -81,6 +81,7 @@ export type WorkspaceFileResponse = {
   mtimeMs: number
   language: string
   readonly: true
+  binary?: boolean
 }
 
 export type CommandLogResponse = WorkspaceFileResponse & {

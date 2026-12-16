@@ -72,22 +72,22 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
       </div>
     )
   }
-  if (gitLoading) return <div className="px-2 py-3 text-xs">{t('workspaceLoading')}</div>
-  if (!isGitRepository) return <div className="px-2 py-3 text-xs">{t('workspaceNotGitRepository')}</div>
+  if (gitLoading) return <div className="px-2 py-3 text-xs text-muted-foreground">{t('workspaceLoading')}</div>
+  if (!isGitRepository) return <div className="px-2 py-3 text-xs text-muted-foreground">{t('workspaceNotGitRepository')}</div>
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pb-2">
         <div ref={reviewFilterRef} className="relative min-w-24 flex-1">
           <button
             type="button"
-            className="inline-flex h-8 w-full min-w-0 max-w-full items-center gap-2 rounded-xl border border-[color-mix(in_oklab,var(--border)_45%,transparent)] bg-background px-3 text-sm font-medium transition-colors hover:text-foreground"
+            className="inline-flex h-8 w-full min-w-0 max-w-full items-center gap-2 rounded-xl border border-[color-mix(in_oklab,var(--border)_45%,transparent)] bg-background px-3 text-sm font-medium text-[color-mix(in_oklab,var(--foreground)_85%,transparent)] transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
             onClick={() => setReviewFilterOpen((value) => !value)}
             aria-haspopup="menu"
             aria-expanded={reviewFilterOpen}
             title={t('workspaceReviewFilter')}
           >
             <span className="min-w-0 flex-1 truncate text-left">{REVIEW_FILTER_ITEMS.find((item) => item.value === reviewFilter)?.label}</span>
-            <ChevronDown className={cn('size-3.5 shrink-0 transition-transform', reviewFilterOpen && 'rotate-180')} />
+            <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', reviewFilterOpen && 'rotate-180')} />
           </button>
           {reviewFilterOpen ? (
             <div className="absolute left-0 top-10 z-40 w-48 rounded-2xl border border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-popover p-1.5 shadow-quickforge" role="menu" aria-label={t('workspaceReviewFilter')}>
@@ -99,7 +99,9 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
                     type="button"
                     className={cn(
                       'flex h-9 w-full items-center gap-2 rounded-xl px-2.5 text-left text-sm font-medium transition-colors',
-                      active ? 'text-foreground' : 'hover:text-foreground',
+                      active
+                        ? 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground'
+                        : 'text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
                     )}
                     onClick={() => {
                       setReviewFilter(item.value)
@@ -119,7 +121,7 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <button
             type="button"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => void loadGitStatus(true)}
             disabled={gitLoading}
             aria-label={t('refreshWorkspace')}
@@ -140,7 +142,7 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
           {onOpenCommitPush ? (
             <button
               type="button"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl transition-colors"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
               onClick={onOpenCommitPush}
               aria-label={t('gitToolsCommitOrPush')}
               title={t('gitToolsCommitOrPush')}

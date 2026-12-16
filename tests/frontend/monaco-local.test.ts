@@ -14,6 +14,7 @@ describe('monaco local bundling (no CDN)', () => {
   it('loads monaco-editor through a dynamic import', () => {
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.api')")
     expect(monacoLocalSource).toContain('export function ensureLocalMonaco(): Promise<void>')
+    expect(monacoLocalSource).toContain('export function isLocalMonacoReady(): boolean')
     expect(monacoLocalSource).toContain("import { loader } from '@monaco-editor/react'")
   })
 
@@ -22,30 +23,34 @@ describe('monaco local bundling (no CDN)', () => {
     expect(monacoLocalSource).not.toContain('jsdelivr')
   })
 
-  it('registers the local worker and loader config without language-service workers', () => {
+  it('registers the local worker, custom theme sync, and lightweight JSON monarch tokenizer without language-service workers', () => {
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.api')")
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.all')")
     expect(monacoLocalSource).toContain("import('monaco-editor/esm/vs/editor/editor.worker?worker')")
     expect(monacoLocalSource).not.toContain("import('monaco-editor/esm/vs/language/")
     expect(monacoLocalSource).toContain('MonacoEnvironment')
     expect(monacoLocalSource).toContain('loader.config({ monaco: monacoModule })')
+    expect(monacoLocalSource).toContain("monacoModule.languages.setMonarchTokensProvider('json'")
+    expect(monacoLocalSource).toContain('export function syncQuickForgeMonacoTheme')
   })
 
-  it('loads monarch basic languages through the aggregator module', () => {
-    expect(monacoLocalSource).toContain("import('./monaco-basic-languages')")
-    expect(basicLanguagesSource).toContain("import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution.js'")
-    expect(basicLanguagesSource).toContain("import 'monaco-editor/esm/vs/basic-languages/css/css.contribution.js'")
-    expect(basicLanguagesSource).toContain("import 'monaco-editor/esm/vs/basic-languages/html/html.contribution.js'")
-    expect(basicLanguagesSource).not.toContain("import 'monaco-editor/esm/vs/language/")
+  it('loads monarch basic languages lazily on demand without bundling language workers', () => {
+    expect(monacoLocalSource).toContain("import { ensureBasicLanguage } from './monaco-basic-languages'")
+    expect(basicLanguagesSource).toContain("typescript: () => import('monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution.js')")
+    expect(basicLanguagesSource).toContain("css: () => import('monaco-editor/esm/vs/basic-languages/css/css.contribution.js')")
+    expect(basicLanguagesSource).toContain("html: () => import('monaco-editor/esm/vs/basic-languages/html/html.contribution.js')")
+    expect(basicLanguagesSource).not.toContain("import('monaco-editor/esm/vs/language/")
     expect(basicLanguagesSource).not.toContain('/json/')
   })
 
-  it('gates both monaco viewers behind ensureLocalMonaco before mounting', () => {
+  it('gates both monaco viewers behind ensureLocalMonaco and sync ready check before mounting', () => {
     for (const [name, source] of [
       ['MonacoCodeViewer', codeViewerSource],
       ['MonacoDiffViewer', diffViewerSource],
     ] as const) {
-      expect(source, name).toContain("import { ensureLocalMonaco } from './monaco-local'")
+      expect(source, name).toContain('ensureLocalMonaco')
+      expect(source, name).toContain('isLocalMonacoReady')
+      expect(source, name).toContain('ensureMonacoLanguage')
       expect(source, name).toContain('void ensureLocalMonaco().then(')
       expect(source, name).toContain('cancelled = true')
       expect(source, name).toContain('if (!monacoReady)')
@@ -53,10 +58,19 @@ describe('monaco local bundling (no CDN)', () => {
     }
   })
 
-  it('shows a single line-number column in the diff viewer (original side off)', () => {
+  it('reuses Monaco Editor instance across files and preserves view state', () => {
+    expect(codeViewerSource).not.toContain('key={path}')
+    expect(codeViewerSource).toContain('path={path}')
+    expect(codeViewerSource).toContain('saveViewState')
+    expect(codeViewerSource).toContain('restoreViewState')
+    expect(codeViewerSource).toContain('folding: true')
+  })
+
+  it('shows a single line-number column in the diff viewer and adapts to narrow space', () => {
     expect(diffViewerSource).toContain('type DiffOnMount')
     expect(diffViewerSource).toContain("editor.getOriginalEditor().updateOptions({ lineNumbers: 'off' })")
     expect(diffViewerSource).toContain('onMount={handleDiffMount}')
+    expect(diffViewerSource).toContain('useInlineViewWhenSpaceIsLimited: true')
   })
 
   it('disables ambiguous unicode highlighting in the diff viewer', () => {

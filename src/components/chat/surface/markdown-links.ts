@@ -4,7 +4,10 @@ const WINDOWS_ABS_PATH_REGEX = /^[A-Za-z]:[\\/]/
 const RELATIVE_DOT_PATH_REGEX = /^\.\.?[\\/]/
 const UNIX_LOCAL_ABS_PATH_REGEX = /^\/(?:Users|home|workspace|mnt|Volumes|private|tmp|var|opt|etc|root)\/.+/
 const URI_SCHEME_PREFIX_REGEX = /^([A-Za-z][A-Za-z0-9+.-]*):/
+const HASH_LINE_REGEX = /^#L(\d+)(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/i
 const LINE_COL_SUFFIX_REGEX = /:\d+(?::\d+)?$/
+const COLON_LINE_COL_REGEX = /:(\d+):\d+$/
+const COLON_LINE_ONLY_REGEX = /:(\d+)$/
 const SINGLE_FILE_NAME_REGEX = /^[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,10}$/
 const PERCENT_ENCODED_REGEX = /%[0-9A-Fa-f]{2}/
 const HOST_TLD_EXTENSIONS = new Set([
@@ -48,6 +51,27 @@ function safeDecodePercent(value: string): string {
 
 function stripLineColumnSuffix(value: string): string {
   return value.replace(LINE_COL_SUFFIX_REGEX, '')
+}
+
+function extractMarkdownHrefLine(rawHref: string): number | undefined {
+  const hashIndex = rawHref.indexOf('#')
+  if (hashIndex >= 0) {
+    const hashMatch = HASH_LINE_REGEX.exec(rawHref.slice(hashIndex))
+    if (hashMatch) {
+      const line = Number.parseInt(hashMatch[1], 10)
+      if (Number.isFinite(line) && line > 0) return line
+    }
+  }
+  const withoutQueryAndHash = stripQueryAndHash(rawHref)
+  const colonMatch = COLON_LINE_COL_REGEX.exec(withoutQueryAndHash) ?? COLON_LINE_ONLY_REGEX.exec(withoutQueryAndHash)
+  if (colonMatch) {
+    const beforeColon = withoutQueryAndHash.slice(0, colonMatch.index)
+    if (beforeColon && !/^[A-Za-z]$/.test(beforeColon)) {
+      const line = Number.parseInt(colonMatch[1], 10)
+      if (Number.isFinite(line) && line > 0) return line
+    }
+  }
+  return undefined
 }
 
 function finalizeLocalPath(rawPath: string): string | null {
@@ -120,6 +144,14 @@ export function resolveMarkdownLocalFileHref(rawHref: string | undefined): strin
   }
 
   return null
+}
+
+/** 解析 Markdown 本地文件链接为规范路径与可选目标行号（保留 `#L行号` / `:行号` 以便侧边栏跳转）。 */
+export function resolveMarkdownLocalFileTarget(rawHref: string | undefined): { path: string; line?: number } | null {
+  const path = resolveMarkdownLocalFileHref(rawHref)
+  if (!path || typeof rawHref !== 'string') return null
+  const line = extractMarkdownHrefLine(rawHref.trim())
+  return line ? { path, line } : { path }
 }
 
 /**

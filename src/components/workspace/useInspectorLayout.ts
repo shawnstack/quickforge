@@ -17,9 +17,27 @@ const WORKSPACE_INSPECTOR_MAX_VIEWPORT_RATIO = 0.75
 
 const WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH = 640
 const WORKSPACE_INSPECTOR_WIDTH_STORAGE_KEY = 'quickforge_workspaceInspectorWidth_v2'
+const WORKSPACE_NAV_WIDTH_STORAGE_KEY = 'quickforge_workspaceNavWidth_v1'
 export const NAV_PANEL_MIN_WIDTH = 140
 const NAV_PANEL_DEFAULT_WIDTH = 200
 export const NAV_PANEL_MAX_WIDTH = 400
+
+function clampNavWidth(width: number) {
+  return Math.min(NAV_PANEL_MAX_WIDTH, Math.max(NAV_PANEL_MIN_WIDTH, width))
+}
+
+function readPersistedNavWidth(): number {
+  if (typeof window === 'undefined') return NAV_PANEL_DEFAULT_WIDTH
+  try {
+    const raw = window.localStorage.getItem(WORKSPACE_NAV_WIDTH_STORAGE_KEY)
+    if (!raw) return NAV_PANEL_DEFAULT_WIDTH
+    const value = Number(raw)
+    if (!Number.isFinite(value)) return NAV_PANEL_DEFAULT_WIDTH
+    return clampNavWidth(value)
+  } catch {
+    return NAV_PANEL_DEFAULT_WIDTH
+  }
+}
 
 export function getInspectorMaxWidth(leftSidebarWidth = 0, conversationMinWidth = 0) {
   if (typeof window === 'undefined') return WORKSPACE_INSPECTOR_MAX_WIDTH
@@ -49,7 +67,7 @@ function readPersistedInspectorWidth(leftSidebarWidth = 0, conversationMinWidth 
 }
 
 export function useInspectorLayoutState({ open, leftSidebarWidth, conversationMinWidth }: { open: boolean; leftSidebarWidth: number; conversationMinWidth: number }) {
-  const [leftWidth, setLeftWidth] = useState(NAV_PANEL_DEFAULT_WIDTH)
+  const [leftWidth, setLeftWidth] = useState(readPersistedNavWidth)
   const [isNavResizing, setIsNavResizing] = useState(false)
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
@@ -72,7 +90,7 @@ export function useInspectorLayoutState({ open, leftSidebarWidth, conversationMi
 
 type LayoutOptions = ReturnType<typeof useInspectorLayoutState> & { open: boolean; onFullscreenChange?: (fullscreen: boolean) => void; leftSidebarWidth: number; conversationMinWidth: number; activePanelTab?: WorkspacePanelTab; activeReaderTabId?: string }
 
-export function useInspectorViewport({ setNarrowViewport }: LayoutOptions) {
+export function useInspectorViewport({ setNarrowViewport }: Pick<LayoutOptions, 'setNarrowViewport'>) {
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined
     const query = window.matchMedia('(min-width: 1024px)')
@@ -206,6 +224,12 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
 
   function startNavResizing(event: React.PointerEvent<HTMLDivElement>) {
     navResizeDragRef.current = { startX: event.clientX, startWidth: leftWidth, currentWidth: leftWidth }
+    if (!previousBodyStyleRef.current) {
+      previousBodyStyleRef.current = {
+        cursor: document.body.style.cursor,
+        userSelect: document.body.style.userSelect,
+      }
+    }
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     setIsNavResizing(true)
@@ -216,10 +240,7 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
   function navResize(event: React.PointerEvent<HTMLDivElement>) {
     const start = navResizeDragRef.current
     if (!start) return
-    start.currentWidth = Math.min(
-      NAV_PANEL_MAX_WIDTH,
-      Math.max(NAV_PANEL_MIN_WIDTH, start.startWidth + start.startX - event.clientX),
-    )
+    start.currentWidth = clampNavWidth(start.startWidth + start.startX - event.clientX)
     if (navResizeFrameRef.current !== null) return
     navResizeFrameRef.current = window.requestAnimationFrame(() => {
       navResizeFrameRef.current = null
@@ -235,9 +256,20 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
       window.cancelAnimationFrame(navResizeFrameRef.current)
       navResizeFrameRef.current = null
     }
-    if (typeof finalWidth === 'number') setLeftWidth(finalWidth)
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
+    if (typeof finalWidth === 'number') {
+      setLeftWidth(finalWidth)
+      try {
+        window.localStorage.setItem(WORKSPACE_NAV_WIDTH_STORAGE_KEY, String(finalWidth))
+      } catch {
+        /* ignore quota / privacy mode */
+      }
+    }
+    const previousBodyStyle = previousBodyStyleRef.current
+    if (previousBodyStyle) {
+      document.body.style.cursor = previousBodyStyle.cursor
+      document.body.style.userSelect = previousBodyStyle.userSelect
+      previousBodyStyleRef.current = null
+    }
     setIsNavResizing(false)
     try { event.currentTarget.releasePointerCapture(event.pointerId) } catch { /* ignore */ }
   }
@@ -382,6 +414,7 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
     if (previousBodyStyle) {
       document.body.style.cursor = previousBodyStyle.cursor
       document.body.style.userSelect = previousBodyStyle.userSelect
+      previousBodyStyleRef.current = null
     }
   }, [asideRef, fullscreenAnimationRef, navResizeFrameRef, previousBodyStyleRef, resizeFrameRef])
   return { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen }

@@ -105,7 +105,7 @@ describe('workspace file route', () => {
     )).rejects.toMatchObject({ code: 'ENOENT' })
 
     const bigPath = path.join(workspaceRoot, 'big.bin')
-    await writeFile(bigPath, Buffer.alloc(50 * 1024 * 1024 + 1))
+    await writeFile(bigPath, Buffer.alloc(5 * 1024 * 1024 + 1))
     await expect(handleWorkspaceApi(
       { method: 'GET' },
       mockRes(),
@@ -116,6 +116,53 @@ describe('workspace file route', () => {
       mockRes(),
       new URL('http://localhost/api/workspace/file?projectId=unknown&path=big.bin&meta=1'),
     )).rejects.toMatchObject({ statusCode: 413 })
+  })
+
+  it('detects binary files and returns empty content with binary marker', async () => {
+    const workspaceRoot = await createWorkspace()
+    setDefaultWorkspaceRoot(workspaceRoot)
+    const binPath = path.join(workspaceRoot, 'sample.wasm')
+    await writeFile(binPath, Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]))
+
+    const res = mockRes()
+    await handleWorkspaceApi(
+      { method: 'GET' },
+      res,
+      new URL('http://localhost/api/workspace/file?projectId=unknown&path=sample.wasm'),
+    )
+    expect(res.status).toBe(200)
+    const payload = JSON.parse(res.body)
+    expect(payload).toMatchObject({
+      path: 'sample.wasm',
+      content: '',
+      size: 8,
+      binary: true,
+      readonly: true,
+    })
+  })
+
+  it('maps extended code and config file names to Monaco language ids', async () => {
+    const workspaceRoot = await createWorkspace()
+    setDefaultWorkspaceRoot(workspaceRoot)
+    const cases = [
+      ['Makefile', 'shell'],
+      ['Dockerfile.prod', 'dockerfile'],
+      ['schema.graphql', 'graphql'],
+      ['service.proto', 'protobuf'],
+      ['.gitignore', 'ini'],
+      ['App.vue', 'html'],
+    ]
+    for (const [name, expectedLanguage] of cases) {
+      await writeFile(path.join(workspaceRoot, name), 'sample')
+      const res = mockRes()
+      await handleWorkspaceApi(
+        { method: 'GET' },
+        res,
+        new URL(`http://localhost/api/workspace/file?projectId=unknown&path=${encodeURIComponent(name)}&meta=1`),
+      )
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body).language, name).toBe(expectedLanguage)
+    }
   })
 
   // 缺文件/不可读的失败语义：曾有 17 次 500——读已删掉的临时 .cjs 时，

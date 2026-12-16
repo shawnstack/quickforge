@@ -21,7 +21,7 @@ export function useInAssistantMessage(): boolean | null {
   return useContext(InAssistantMessageContext)
 }
 
-export type OpenLocalFilePath = (path: string) => void
+export type OpenLocalFilePath = (path: string, line?: number) => void
 
 export const LocalFilePathHandlerContext = createContext<OpenLocalFilePath | null>(null)
 

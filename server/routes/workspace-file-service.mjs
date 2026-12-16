@@ -4,29 +4,75 @@ import { promises as fs } from 'node:fs'
 import { openPathInFileManager, openPathInVSCode, openPathInIDEA, openPresentationFile } from '../utils/platform.mjs'
 import { inspectPresentation } from './workspace-presentation-service.mjs'
 
-const MAX_PREVIEW_BYTES = 50 * 1024 * 1024
+const MAX_PREVIEW_BYTES = 5 * 1024 * 1024
 
 const MAX_STATIC_PREVIEW_BYTES = 50 * 1024 * 1024
+
+const BINARY_SAMPLE_BYTES = 8192
 
 const PREVIEW_ALLOWED_EXTENSIONS = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.txt', '.md', '.pdf', '.docx', '.xls', '.xlsx'])
 
 const extensionLanguageMap = new Map([
-  ['ts', 'typescript'], ['tsx', 'typescript'], ['js', 'javascript'], ['jsx', 'javascript'],
-  ['mjs', 'javascript'], ['cjs', 'javascript'], ['json', 'json'], ['jsonc', 'json'],
-  ['css', 'css'], ['scss', 'scss'], ['less', 'less'], ['html', 'html'], ['htm', 'html'],
-  ['md', 'markdown'], ['mdx', 'markdown'], ['markdown', 'markdown'], ['py', 'python'], ['rb', 'ruby'], ['go', 'go'],
-  ['rs', 'rust'], ['java', 'java'], ['c', 'c'], ['h', 'c'], ['cpp', 'cpp'], ['cc', 'cpp'],
-  ['cxx', 'cpp'], ['hpp', 'cpp'], ['cs', 'csharp'], ['php', 'php'], ['swift', 'swift'],
-  ['kt', 'kotlin'], ['kts', 'kotlin'], ['sh', 'shell'], ['bash', 'shell'], ['zsh', 'shell'],
-  ['ps1', 'powershell'], ['yml', 'yaml'], ['yaml', 'yaml'], ['xml', 'xml'], ['sql', 'sql'],
-  ['toml', 'toml'], ['ini', 'ini'], ['env', 'ini'],
+  ['ts', 'typescript'], ['tsx', 'typescript'], ['mts', 'typescript'], ['cts', 'typescript'],
+  ['js', 'javascript'], ['jsx', 'javascript'], ['mjs', 'javascript'], ['cjs', 'javascript'],
+  ['json', 'json'], ['jsonc', 'json'], ['json5', 'json'],
+  ['css', 'css'], ['scss', 'scss'], ['less', 'less'],
+  ['html', 'html'], ['htm', 'html'], ['vue', 'html'], ['svelte', 'html'], ['svg', 'xml'],
+  ['md', 'markdown'], ['markdown', 'markdown'], ['mdx', 'mdx'],
+  ['py', 'python'], ['rb', 'ruby'], ['go', 'go'], ['rs', 'rust'],
+  ['java', 'java'], ['groovy', 'java'], ['gradle', 'java'],
+  ['c', 'c'], ['h', 'c'], ['cpp', 'cpp'], ['cc', 'cpp'], ['cxx', 'cpp'], ['hpp', 'cpp'],
+  ['cs', 'csharp'], ['php', 'php'], ['swift', 'swift'], ['kt', 'kotlin'], ['kts', 'kotlin'],
+  ['sh', 'shell'], ['bash', 'shell'], ['zsh', 'shell'],
+  ['bat', 'bat'], ['cmd', 'bat'], ['ps1', 'powershell'],
+  ['yml', 'yaml'], ['yaml', 'yaml'], ['xml', 'xml'], ['sql', 'sql'],
+  ['toml', 'ini'], ['ini', 'ini'], ['env', 'ini'], ['conf', 'ini'], ['cfg', 'ini'], ['properties', 'ini'],
+  ['graphql', 'graphql'], ['gql', 'graphql'], ['proto', 'protobuf'],
+  ['lua', 'lua'], ['dart', 'dart'], ['hcl', 'hcl'], ['tf', 'hcl'], ['tfvars', 'hcl'],
+  ['r', 'r'], ['scala', 'scala'], ['ex', 'elixir'], ['exs', 'elixir'],
+  ['clj', 'clojure'], ['cljs', 'clojure'], ['pl', 'perl'], ['pm', 'perl'],
+  ['dockerfile', 'dockerfile'], ['rst', 'restructuredtext'], ['pug', 'pug'],
+  ['handlebars', 'handlebars'], ['hbs', 'handlebars'], ['twig', 'twig'], ['liquid', 'liquid'],
+  ['sol', 'solidity'], ['wgsl', 'wgsl'], ['bicep', 'bicep'], ['coffee', 'coffee'],
+  ['fs', 'fsharp'], ['fsx', 'fsharp'], ['jl', 'julia'], ['pas', 'pascal'], ['scm', 'scheme'],
+  ['sv', 'systemverilog'], ['tcl', 'tcl'], ['vb', 'vb'], ['tsp', 'typespec'],
+])
+
+const specialFileNameLanguageMap = new Map([
+  ['dockerfile', 'dockerfile'],
+  ['makefile', 'shell'],
+  ['gnumakefile', 'shell'],
+  ['.gitignore', 'ini'],
+  ['.gitattributes', 'ini'],
+  ['.dockerignore', 'ini'],
+  ['.editorconfig', 'ini'],
+  ['.npmrc', 'ini'],
+  ['.env', 'ini'],
 ])
 
 export function languageFromPath(filePath) {
   const fileName = path.basename(filePath).toLowerCase()
-  if (fileName === 'dockerfile' || fileName.endsWith('.dockerfile')) return 'dockerfile'
+  if (fileName === 'dockerfile' || fileName.endsWith('.dockerfile') || fileName.startsWith('dockerfile.')) return 'dockerfile'
+  if (fileName.startsWith('.env.')) return 'ini'
+  const specialLanguage = specialFileNameLanguageMap.get(fileName)
+  if (specialLanguage) return specialLanguage
   const extension = fileName.includes('.') ? fileName.split('.').pop() : fileName
   return extensionLanguageMap.get(extension) || 'plaintext'
+}
+
+/** 通过采样前 8KB 判断缓冲区是否包含 NUL 或高比例控制字节，避免把二进制文件当 UTF-8 文本返回。 */
+export function isBinaryBuffer(buffer) {
+  const length = Math.min(buffer.length, BINARY_SAMPLE_BYTES)
+  if (length === 0) return false
+  let suspicious = 0
+  for (let i = 0; i < length; i += 1) {
+    const byte = buffer[i]
+    if (byte === 0) return true
+    if (byte < 7 || (byte > 13 && byte < 32 && byte !== 27)) {
+      suspicious += 1
+    }
+  }
+  return suspicious / length > 0.1
 }
 
 function previewContentType(filePath) {
@@ -104,6 +150,9 @@ export async function readWorkspaceTextFile(context, relativePath) {
     buffer = await fs.readFile(info.file)
   } catch (error) {
     throw workspaceFileIssueFromError(error)
+  }
+  if (isBinaryBuffer(buffer)) {
+    return { content: '', size: info.size, mtimeMs: info.mtimeMs, path: info.path, binary: true }
   }
   return { content: buffer.toString('utf8'), size: info.size, mtimeMs: info.mtimeMs, path: info.path }
 }

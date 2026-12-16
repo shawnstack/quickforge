@@ -1,4 +1,4 @@
-import { RefreshCw, Search } from 'lucide-react'
+import { RefreshCw, Search, X } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { WorkspaceFileTree } from './WorkspaceFileTree'
@@ -31,18 +31,29 @@ export function WorkspaceTreePanel({ projectId, filter, setFilter, trimmedFilter
   return (
     <>
       <div className="mb-2 flex items-center gap-1">
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border-[0.5px] border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-2.5 py-2 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
-          <Search className="size-4 shrink-0" />
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border-[0.5px] border-[color-mix(in_oklab,var(--border)_45%,transparent)] bg-background px-2.5 py-1.5 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
+          <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
             placeholder={t('workspaceFilterFiles')}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
           />
+          {filter ? (
+            <button
+              type="button"
+              className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
+              onClick={() => setFilter('')}
+              aria-label={t('workspaceClearSearch')}
+              title={t('workspaceClearSearch')}
+            >
+              <X className="size-3" />
+            </button>
+          ) : null}
         </label>
         <button
           type="button"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
           onClick={() => {
             if (workspaceRefreshTarget(filter) === 'search') void runWorkspaceSearch(filter)
             else void refreshWorkspace()
@@ -54,22 +65,22 @@ export function WorkspaceTreePanel({ projectId, filter, setFilter, trimmedFilter
           <RefreshCw className={cn('size-3.5', (treeRefreshing || searchState.status === 'loading') && 'animate-spin')} />
         </button>
       </div>
-      {filter.trim().length === 1 ? <div className="px-2 py-2 text-xs">{t('workspaceSearchMinChars')}</div> : null}
+      {filter.trim().length === 1 ? <div className="px-2 py-2 text-xs text-muted-foreground">{t('workspaceSearchMinChars')}</div> : null}
       {searchState.status === 'error' ? (
         <div className="flex items-start gap-2 px-2 py-2 text-xs text-destructive">
           <span className="min-w-0 flex-1">{searchState.error || t('workspaceLoadFailed')}</span>
           <button
             type="button"
-            className="shrink-0 rounded-md px-1.5 py-0.5 font-medium hover:text-foreground"
+            className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-muted-foreground hover:text-foreground"
             onClick={() => void runWorkspaceSearch(filter)}
           >
             {t('retry')}
           </button>
         </div>
       ) : null}
-      {searchState.status === 'debouncing' || searchState.status === 'loading' ? <div className="px-2 py-2 text-xs">{t('workspaceSearching')}</div> : null}
-      {searchState.status === 'loaded' && displayedEntries.length === 0 ? <div className="px-2 py-3 text-sm">{t('workspaceNoSearchResults')}</div> : null}
-      {searchState.status === 'loaded' && searchState.truncated ? <div className="px-2 py-1 text-xs">{t('workspaceSearchTruncated')}</div> : null}
+      {searchState.status === 'debouncing' || searchState.status === 'loading' ? <div className="px-2 py-2 text-xs text-muted-foreground">{t('workspaceSearching')}</div> : null}
+      {searchState.status === 'loaded' && displayedEntries.length === 0 ? <div className="px-2 py-3 text-sm text-muted-foreground">{t('workspaceNoSearchResults')}</div> : null}
+      {searchState.status === 'loaded' && searchState.truncated ? <div className="px-2 py-1 text-xs text-muted-foreground">{t('workspaceSearchTruncated')}</div> : null}
       {trimmedFilter.length < 2 || (searchState.status === 'loaded' && displayedEntries.length > 0) ? (
         <WorkspaceFileTree
           treeState={trimmedFilter.length >= 2 ? { '.': { entries: displayedEntries, status: 'loaded', nextCursor: null, generation: 0 } } : treeState}

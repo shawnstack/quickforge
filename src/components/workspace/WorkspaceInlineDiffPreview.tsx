@@ -2,14 +2,8 @@ import { ChevronDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { buildInlineDiffLines, type DiffLine } from './inline-diff-lines'
 import type { GitFileDiffResponse } from './workspace-types'
-
-type DiffLine = {
-  kind: 'context' | 'add' | 'delete'
-  oldLine?: number
-  newLine?: number
-  text: string
-}
 
 type CollapsedDiffLine = {
   kind: 'collapsed'
@@ -28,60 +22,6 @@ type WorkspaceInlineDiffPreviewProps = {
 }
 
 const INLINE_DIFF_CONTEXT_RADIUS = 3
-const INLINE_DIFF_MAX_CELLS = 50_000_000
-
-function contentLines(content: string) {
-  const lines = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
-  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
-  return lines
-}
-
-function buildDiffLines(oldContent: string, newContent: string): DiffLine[] | undefined {
-  const oldLines = contentLines(oldContent)
-  const newLines = contentLines(newContent)
-  const cells = oldLines.length * newLines.length
-  if (cells > INLINE_DIFF_MAX_CELLS) return undefined
-
-  const table = Array.from({ length: oldLines.length + 1 }, () => new Uint32Array(newLines.length + 1))
-  for (let oldIndex = oldLines.length - 1; oldIndex >= 0; oldIndex -= 1) {
-    for (let newIndex = newLines.length - 1; newIndex >= 0; newIndex -= 1) {
-      table[oldIndex][newIndex] = oldLines[oldIndex] === newLines[newIndex]
-        ? table[oldIndex + 1][newIndex + 1] + 1
-        : Math.max(table[oldIndex + 1][newIndex], table[oldIndex][newIndex + 1])
-    }
-  }
-
-  const rows: DiffLine[] = []
-  let oldIndex = 0
-  let newIndex = 0
-  let oldLine = 1
-  let newLine = 1
-  while (oldIndex < oldLines.length || newIndex < newLines.length) {
-    if (oldIndex < oldLines.length && newIndex < newLines.length && oldLines[oldIndex] === newLines[newIndex]) {
-      rows.push({ kind: 'context', oldLine, newLine, text: oldLines[oldIndex] })
-      oldIndex += 1
-      newIndex += 1
-      oldLine += 1
-      newLine += 1
-      continue
-    }
-
-    if (newIndex < newLines.length && (oldIndex >= oldLines.length || table[oldIndex][newIndex + 1] >= table[oldIndex + 1][newIndex])) {
-      rows.push({ kind: 'add', newLine, text: newLines[newIndex] })
-      newIndex += 1
-      newLine += 1
-      continue
-    }
-
-    if (oldIndex < oldLines.length) {
-      rows.push({ kind: 'delete', oldLine, text: oldLines[oldIndex] })
-      oldIndex += 1
-      oldLine += 1
-    }
-  }
-
-  return rows
-}
 
 function collapseUnmodifiedRows(rows: DiffLine[]) {
   const keep = rows.map((row) => row.kind !== 'context')
@@ -132,9 +72,9 @@ function DiffContentLine({ row }: { row: DiffLine }) {
   const lineNumber = row.kind === 'delete' ? row.oldLine : row.newLine ?? row.oldLine
   return (
     <div className={cn('grid w-max min-w-full grid-cols-[3rem_auto] text-[13px] leading-6', lineClassName(row.kind))}>
-      <span className={cn('select-none pr-3 text-right font-mono', row.kind === 'delete' && 'text-red-600 dark:text-red-500', row.kind === 'add' && 'text-emerald-600 dark:text-emerald-500', row.kind === 'context' && '')}>{lineNumber ?? ''}</span>
+      <span className={cn('select-none pr-3 text-right font-mono text-xs leading-6', row.kind === 'delete' && 'text-red-600 dark:text-red-500', row.kind === 'add' && 'text-emerald-600 dark:text-emerald-500', row.kind === 'context' && 'text-muted-foreground')}>{lineNumber ?? ''}</span>
       <code className="whitespace-pre pr-4 font-mono">
-        <span className={cn('mr-3 select-none', row.kind === 'add' && 'text-emerald-600 dark:text-emerald-500', row.kind === 'delete' && 'text-red-600 dark:text-red-500')}>{linePrefix(row.kind)}</span>
+        <span className={cn('mr-3 select-none', row.kind === 'add' && 'text-emerald-600 dark:text-emerald-500', row.kind === 'delete' && 'text-red-600 dark:text-red-500', row.kind === 'context' && 'text-muted-foreground/50')}>{linePrefix(row.kind)}</span>
         {row.text || ' '}
       </code>
     </div>
@@ -145,7 +85,12 @@ function toggleExpandedGroup(current: Record<string, string[]>, diffKey: string,
   const currentGroups = new Set(current[diffKey] ?? [])
   if (currentGroups.has(id)) currentGroups.delete(id)
   else currentGroups.add(id)
-  return { ...current, [diffKey]: [...currentGroups] }
+  const keys = Object.keys(current)
+  const next = keys.length >= 24 && !Object.prototype.hasOwnProperty.call(current, diffKey)
+    ? Object.fromEntries(keys.slice(-23).map((key) => [key, current[key]]))
+    : { ...current }
+  next[diffKey] = [...currentGroups]
+  return next
 }
 
 export function WorkspaceInlineDiffPreview({ diff, loading, error, noChanges }: WorkspaceInlineDiffPreviewProps) {
@@ -154,16 +99,16 @@ export function WorkspaceInlineDiffPreview({ diff, loading, error, noChanges }: 
   const expandedGroups = useMemo(() => new Set(expandedGroupsByDiff[diffKey] ?? []), [diffKey, expandedGroupsByDiff])
   const rows = useMemo(() => {
     if (!diff) return undefined
-    const diffRows = buildDiffLines(diff.oldContent, diff.newContent)
+    const diffRows = buildInlineDiffLines(diff.oldContent, diff.newContent)
     return diffRows ? collapseUnmodifiedRows(diffRows) : undefined
   }, [diff])
 
   if (loading) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm">{t('workspaceLoadingDiff')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceLoadingDiff')}</div>
   }
 
   if (noChanges) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm">{t('workspaceFileNoWorkingTreeChanges')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceFileNoWorkingTreeChanges')}</div>
   }
 
   if (error) {
@@ -171,41 +116,41 @@ export function WorkspaceInlineDiffPreview({ diff, loading, error, noChanges }: 
   }
 
   if (!diff) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm">{t('workspaceNoDiffPreview')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceNoDiffPreview')}</div>
   }
 
   if (!rows) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm">{t('workspaceDiffTooLarge')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceDiffTooLarge')}</div>
   }
 
   if (rows.length === 0) {
-    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm">{t('workspaceNoDiffPreview')}</div>
+    return <div className="border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background px-3 py-4 text-sm text-muted-foreground">{t('workspaceNoDiffPreview')}</div>
   }
 
   return (
     <div className="min-w-0 max-w-full overflow-hidden rounded-b-xl border-t border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-background">
       <div className="max-h-[28rem] min-w-0 overflow-auto pb-1">
-        <div className="w-max min-w-full py-2">
+        <div className="w-max min-w-full py-1.5">
           {rows.map((row) => {
             if (row.kind !== 'collapsed') return <DiffContentLine key={`${row.kind}:${row.oldLine ?? ''}:${row.newLine ?? ''}:${row.text}`} row={row} />
             const expanded = expandedGroups.has(row.id)
             return (
               <div key={row.id}>
-                <div className="grid w-full min-w-0 grid-cols-[3rem_minmax(0,1fr)] gap-1 py-1 pr-4">
+                <div className="grid w-full min-w-0 grid-cols-[3rem_minmax(0,1fr)] gap-1 px-1 py-0.5">
                   <button
                     type="button"
-                    className="flex h-12 items-center justify-center rounded-lg bg-muted/60 transition-colors"
+                    className="flex h-7 items-center justify-center rounded-md bg-muted/60 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     onClick={() => {
                       setExpandedGroupsByDiff((current) => toggleExpandedGroup(current, diffKey, row.id))
                     }}
                     aria-expanded={expanded}
                     title={t('workspaceUnmodifiedLines', { count: row.count })}
                   >
-                    <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
+                    <ChevronDown className={cn('size-3.5 transition-transform', expanded && 'rotate-180')} />
                   </button>
                   <button
                     type="button"
-                    className="flex h-12 items-center rounded-lg bg-muted/60 px-4 text-left text-base font-medium transition-colors"
+                    className="flex h-7 items-center rounded-md bg-muted/60 px-3 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     onClick={() => {
                       setExpandedGroupsByDiff((current) => toggleExpandedGroup(current, diffKey, row.id))
                     }}

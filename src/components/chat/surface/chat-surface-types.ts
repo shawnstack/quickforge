@@ -47,7 +47,7 @@ export type WindowedChatSurfaceProps = ChatSurfaceProps & {
   showAgentAccessControl?: boolean
   agentAccessMode?: AgentAccessMode
   onAccessModeChange?: (mode: AgentAccessMode) => void
-  onOpenLocalFilePath?: (path: string) => void
+  onOpenLocalFilePath?: (path: string, line?: number) => void
   sessionId?: string
   enableGoalStrip?: boolean
   onGoalAction?: (action: GoalAction, objective?: string) => Promise<void>

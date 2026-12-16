@@ -28,7 +28,7 @@ import {
 
 export const MEMORY_NOTE_SCOPES = Object.freeze(['working', 'experience'])
 
-const SCOPE_DESCRIPTION = 'Which folder: "working" = the notes folder (~/.quickforge/memory/notes), "experience" = the experience library (~/.quickforge/memory/experiences). Both are shared across every project.'
+const SCOPE_DESCRIPTION = '"working" (notes folder) or "experience" (experience library).'
 
 function scopeLabel(scope) {
   return scope === 'experience' ? 'experience library' : 'notes'
@@ -54,18 +54,18 @@ function assertScopeAllowed(scope, options) {
 export const listMemoryNotesTool = {
   name: 'list_memory_notes',
   label: 'List memory notes',
-  description: 'List or search notes in the working memory folder or the experience library. Supports optional keyword query, project filter, sort order ("activity", "recent_edit", "recent_recall", "most_recalled", "oldest"), pagination (offset/limit), and read-only archived listing.',
+  description: 'List or search notes in working memory or the experience library with optional keyword query, project filter, sort order, pagination, or archived listing.',
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
-    query: Type.Optional(Type.String({ description: 'Optional space-separated keywords matched against title, description, project tag, and body.' })),
-    project: Type.Optional(Type.String({ description: 'Optional project name filter.' })),
+    query: Type.Optional(Type.String({ description: 'Space-separated keywords matched against title, description, project tag, and body.' })),
+    project: Type.Optional(Type.String({ description: 'Project name filter.' })),
     sort: Type.Optional(Type.Union(
       NOTE_SORT_MODES.map((mode) => Type.Literal(mode)),
-      { description: 'Sort order: "activity" (default, max of edit/recall time with current project boosted), "recent_edit", "recent_recall", "most_recalled", or "oldest".' },
+      { description: 'Sort order: "activity" (default, boosts current project), "recent_edit", "recent_recall", "most_recalled", or "oldest".' },
     )),
     offset: Type.Optional(Type.Number({ description: 'Zero-based pagination offset.' })),
-    limit: Type.Optional(Type.Number({ description: 'Maximum notes to return (1-200).' })),
-    archived: Type.Optional(Type.Boolean({ description: 'When true, list retired notes in _archive/ instead of active notes.' })),
+    limit: Type.Optional(Type.Number({ description: 'Max notes to return (1-200).' })),
+    archived: Type.Optional(Type.Boolean({ description: 'When true, list retired notes in _archive/.' })),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
 }
@@ -73,11 +73,11 @@ export const listMemoryNotesTool = {
 export const readMemoryNoteTool = {
   name: 'read_memory_note',
   label: 'Read memory note',
-  description: 'Read one note in full. Use this instead of guessing a note\'s content from its file name: names are summaries, not the text. Pass archived=true to inspect a retired note in _archive/ read-only.',
+  description: 'Read one note in full (file names are only summaries). Pass archived=true to inspect a retired note read-only.',
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
-    name: Type.String({ description: 'Note name, with or without the .md suffix.' }),
-    archived: Type.Optional(Type.Boolean({ description: 'When true, read from _archive/ without incrementing recall metadata.' })),
+    name: Type.String({ description: 'Note name, with or without .md.' }),
+    archived: Type.Optional(Type.Boolean({ description: 'Read from _archive/ without updating recall metadata.' })),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
 }
@@ -85,11 +85,11 @@ export const readMemoryNoteTool = {
 export const writeMemoryNoteTool = {
   name: 'write_memory_note',
   label: 'Write memory note',
-  description: 'Create or replace one memory note. The file name is the note\'s one-sentence summary, so pass a name that reads like the conclusion; the content must start with a "# title" line. Writing an empty body is refused — to retire a note, move it into _archive/ instead. Never fabricate, edit, or delete the system-maintained recall footer (calls/last_recalled/recent_recalls).',
+  description: 'Create or replace one memory note. File name is the one-sentence summary/conclusion; content must include a "# title" heading or front matter title. Empty bodies are refused (use move_memory_note to retire). Never fabricate, edit, or delete the system-maintained recall footer (calls/last_recalled/recent_recalls).',
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
-    name: Type.String({ description: 'File name without the .md suffix; it must be the note\'s summary in one sentence.' }),
-    content: Type.String({ description: 'Full Markdown body, starting with "# <title>".' }),
+    name: Type.String({ description: 'Note name without .md (one-sentence summary).' }),
+    content: Type.String({ description: 'Full Markdown body with "# <title>" heading or front matter title.' }),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
 }
@@ -97,11 +97,11 @@ export const writeMemoryNoteTool = {
 export const moveMemoryNoteTool = {
   name: 'move_memory_note',
   label: 'Move memory note',
-  description: 'Rename a note, retire it by moving it to "_archive/<name>", or restore a retired note from "_archive/<name>". Nothing is ever deleted, so an archived note stays readable and a bad cleanup can be undone.',
+  description: 'Rename a note, retire it to "_archive/<name>", or restore it from "_archive/<name>" (notes are never deleted).',
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
-    from: Type.String({ description: 'Current note name, or "_archive/<name>" to restore a retired note.' }),
-    to: Type.String({ description: 'New name, or "_archive/<name>" to retire it.' }),
+    from: Type.String({ description: 'Current note name, or "_archive/<name>" to restore.' }),
+    to: Type.String({ description: 'New name, or "_archive/<name>" to retire.' }),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
 }

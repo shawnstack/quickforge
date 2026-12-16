@@ -30,20 +30,23 @@ describe('subagent definitions', () => {
     expect(explore.description).toContain('call-chain lookup')
     expect(explore.description).toContain('tests/docs/wiki discovery')
     expect(explore.description).toContain('impact analysis')
-    expect(general.description).toContain('Prefer Explore for focused read-only repository discovery')
+    expect(general.description).toContain('Prefer Explore for broad read-only repository discovery')
   })
 
-  it('describes inherited capability tools dynamically and removes unavailable skills catalog', () => {
+  it('describes inherited capability tools dynamically, removes unavailable skills catalog, and avoids redundant unavailable-tool disclaimers', () => {
     const definition = getSubagentDefinition('explore')
     const disabled = composeSubagentSystemPrompt({ definition, parentSystemPrompt: '<available_skills>fake</available_skills>', effectiveAllowedTools: definition.allowedTools })
     expect(disabled).not.toContain('fake')
+    expect(disabled).not.toContain('MCP tools are not available')
+    expect(disabled).not.toContain('Agent Skill tools are not available')
+    expect(disabled).not.toContain('run_subagent is not available')
     const enabled = composeSubagentSystemPrompt({ definition, parentSystemPrompt: '<available_skills>real</available_skills>', effectiveAllowedTools: [...definition.allowedTools, 'mcp__server__tool', 'activate_skill'] })
     expect(enabled).toContain('real')
     expect(enabled).toContain('mcp__server__tool')
-    expect(enabled).toContain('MCP tools inherited from the parent session')
+    expect(enabled).toContain('Inherited MCP tools remain subject to the parent session approval/YOLO policy.')
   })
 
-  it('does not give Explore conflicting command instructions', () => {
+  it('does not give Explore conflicting command or output-structure instructions', () => {
     const prompt = composeSubagentSystemPrompt({
       definition: getSubagentDefinition('explore'),
       parentSystemPrompt: '',
@@ -51,9 +54,10 @@ describe('subagent definitions', () => {
     })
 
     expect(prompt).toContain('Allowed tools: read_file, grep_files, run_command, list_memory_notes, read_memory_note')
-    expect(prompt).toContain('Use run_command only for safe inspection or diagnostic commands.')
+    expect(prompt).toContain('Read-only mode: use run_command only for safe inspection or diagnostic commands.')
     expect(prompt).not.toContain('Do not modify files or run commands.')
     expect(prompt).not.toContain('cannot modify files or run commands')
+    expect(prompt).not.toContain('4. Suggested next steps')
   })
 
   it('lets built-in subagents read memory notes but never write them', () => {
@@ -85,22 +89,23 @@ describe('subagent definitions', () => {
     const explore = getSubagentDefinition('explore')
     const prompt = explore.systemPrompt
 
-    expect(prompt).toContain('repository evidence')
-    expect(prompt).toContain('Do not design solutions or propose implementation, architecture, refactoring, or code changes')
+    expect(prompt).toContain('grounded in evidence')
+    expect(prompt).toContain('do not design solutions, propose code changes, or add implementation plans/next steps unless explicitly requested by the parent')
     expect(prompt).toContain('verified facts, reasonable inferences, and unknowns')
     expect(prompt).toContain('never present an inference as a verified fact')
-    expect(prompt).toContain('do not provide an implementation plan, recommendations, or suggested next steps')
   })
 
   it('strips parent prompt sections that subagents cannot use while keeping readable context', () => {
     const parentSystemPrompt = [
       '<workspace_context>ws</workspace_context>',
       '<memory_policy>write-policy</memory_policy>',
+      '<bot_memory_policy>bot-write-policy</bot_memory_policy>',
       '<global_user_memory source="~/.quickforge/memory/MEMORY.md">Prefer Chinese</global_user_memory>',
       '<experiences>exp-block</experiences>',
       '<working_memory>notes-block</working_memory>',
       '<continuity>shift-block</continuity>',
       '<bot_identity>bot-block</bot_identity>',
+      '<inline_cards>cards-block</inline_cards>',
       '<available_skills>skills-block</available_skills>',
       '<available_subagents>subagents-block</available_subagents>',
     ].join('\n\n')
@@ -116,9 +121,11 @@ describe('subagent definitions', () => {
     expect(explorePrompt).toContain('<working_memory>notes-block</working_memory>')
     expect(explorePrompt).not.toContain('shift-block')
     expect(explorePrompt).not.toContain('bot-block')
+    expect(explorePrompt).not.toContain('cards-block')
     expect(explorePrompt).not.toContain('skills-block')
     expect(explorePrompt).not.toContain('subagents-block')
     expect(explorePrompt).not.toContain('write-policy')
+    expect(explorePrompt).not.toContain('bot-write-policy')
 
     const noMemoryPrompt = composeSubagentSystemPrompt({
       definition: getSubagentDefinition('explore'),
@@ -154,6 +161,7 @@ describe('subagent definitions', () => {
         count: 2,
         highlights: ['SURVIVING_WORKING_HIGHLIGHT'],
       },
+      enabledPluginFeatures: ['inline-cards'],
       skills: [{ name: 'quickforge-api', description: 'Local API' }],
       subagents: [{ name: 'explore', description: 'Explore', allowedTools: ['read_file'] }],
     })
@@ -170,13 +178,14 @@ describe('subagent definitions', () => {
     expect(explorePrompt).toContain('SURVIVING_WORKING_HIGHLIGHT')
     expect(explorePrompt).not.toContain('</continuity>')
     expect(explorePrompt).not.toContain('schedule a future shift')
+    expect(explorePrompt).not.toContain('<inline_cards>')
     expect(explorePrompt).not.toContain('<available_subagents>')
     expect(explorePrompt).not.toContain('<available_skills>')
     expect(explorePrompt).not.toContain('How to write a note:')
     expect(explorePrompt).not.toContain('write_memory_note')
     expect(explorePrompt).not.toContain('Finish: if a decision')
-    expect(explorePrompt).not.toContain('set run_command run_in_background to true')
-    expect(explorePrompt).not.toContain('Before taking action, confirm with the user.')
+    expect(explorePrompt).not.toContain('run_in_background: true')
+    expect(explorePrompt).not.toContain('Confirm with the user before high-impact')
     expect(explorePrompt).toContain('never use run_command with run_in_background')
     expect(explorePrompt).not.toContain('\nWorkspace context:\n')
   })

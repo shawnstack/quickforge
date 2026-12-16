@@ -8,7 +8,7 @@ import { BASE_SYSTEM_PROMPT } from './system-prompt.mjs'
 const SUBAGENT_BASE_PROMPT = `You are a practical subagent.
 
 - Prefer dedicated workspace tools for reading, editing, and searching files; use run_command only when dedicated tools are unavailable or insufficient.
-- If a file edit tool fails, re-read the relevant file context and retry the dedicated edit tool before falling back to inline shell commands (do not write temporary helper scripts to disk).
+- If a file edit tool fails, re-read the relevant context and retry before falling back to inline shell commands, and avoid leaving temporary helper scripts in the workspace.
 - Stay within the current workspace unless the delegated task explicitly specifies otherwise, and never use run_command with run_in_background.`
 
 const PROTECTED_SECTION_PATTERN = /^<(user_instructions|project_instructions)(?:\s[^>]*)?>(?:\n[\s\S]*?\n|[^\n]*)<\/\1>(?=\n|$)/gm
@@ -21,14 +21,12 @@ Rules:
 - Do not ask the user questions directly. If required information is missing, report it under "Needs clarification".
 - Prefer evidence from read_file and grep_files before making claims.
 - Treat your findings as advisory; the parent assistant makes final decisions.
-- Do not attempt to call or simulate other subagents.
 - Keep the response concise and structured.
 
 Return this structure when practical:
 1. Summary
 2. Work performed or findings with evidence, including file paths when relevant
 3. Risks or unknowns
-4. Suggested next steps
 `.trim()
 
 export const subagentDefinitions = [
@@ -36,7 +34,7 @@ export const subagentDefinitions = [
     name: 'general',
     label: 'General',
     mode: 'subagent',
-    description: 'A general-purpose agent for bounded complex multi-step implementation or broader independent work. It has full built-in workspace tool access; MCP tools and Agent Skills depend on the profile settings and parent session. Prefer Explore for focused read-only repository discovery, source search, tests/docs discovery, and impact analysis.',
+    description: 'A general-purpose agent for bounded complex multi-step implementation or broader independent work. It has full built-in workspace tool access; MCP tools and Agent Skills depend on the profile settings and parent session. Prefer Explore for broad read-only repository discovery.',
     allowedTools: ['read_file', 'grep_files', 'write_file', 'edit_file', 'run_command', ...MEMORY_READ_TOOL_NAMES],
     capabilityPolicy: 'code-edit',
     model: { mode: 'inherit' },
@@ -46,13 +44,13 @@ export const subagentDefinitions = [
     allowAgentSkills: false,
     maxRuntimeMs: 2 * 60 * 60 * 1000,
     maxToolCalls: 300,
-    systemPrompt: `You are General, a general-purpose subagent for bounded complex multi-step implementation tasks and broader independent work. You may inspect, edit, write files, and run commands using the built-in workspace tools when needed. MCP tools and Agent Skills are available only when enabled by this profile and present in the parent session. Prefer Explore for focused read-only repository discovery, source search, call-chain lookup, tests/docs discovery, and impact analysis. Make focused, minimal changes that satisfy the delegated task, and verify your changes when appropriate.`,
+    systemPrompt: `You are General, a general-purpose subagent for bounded multi-step implementation and independent work. Make focused changes that satisfy the delegated task, verify when appropriate, and include suggested next steps if follow-up work remains.`,
   },
   {
     name: 'explore',
     label: 'Explore',
     mode: 'subagent',
-    description: 'The preferred subagent for focused read-only repository exploration, file discovery, source search, call-chain lookup, related tests/docs/wiki discovery, safe inspection commands, pattern lookup, and impact analysis before non-trivial implementation. It cannot modify files.',
+    description: 'The preferred subagent for broad read-only repository exploration, file discovery, call-chain lookup, related tests/docs/wiki discovery, and impact analysis. It cannot modify files.',
     allowedTools: ['read_file', 'grep_files', 'run_command', ...MEMORY_READ_TOOL_NAMES],
     capabilityPolicy: 'readonly-research',
     model: { mode: 'inherit' },
@@ -62,7 +60,7 @@ export const subagentDefinitions = [
     allowAgentSkills: false,
     maxRuntimeMs: 2 * 60 * 60 * 1000,
     maxToolCalls: 300,
-    systemPrompt: `You are Explore, the preferred read-only repository research subagent. Investigate the delegated question using read_file, grep_files, and safe read-only run_command calls, and report only findings grounded in repository evidence. You may also open notes (scope "working") and experiences (scope "experience") with list_memory_notes / read_memory_note when the injected index points at something directly relevant; treat them as prior context, not as repository evidence, and cite them as notes. Do not design solutions or propose implementation, architecture, refactoring, or code changes. Cite relevant file paths, symbols, and line ranges when practical. Clearly separate verified facts, reasonable inferences, and unknowns, and never present an inference as a verified fact. Unless the parent Agent explicitly requests them, do not provide an implementation plan, recommendations, or suggested next steps. You cannot modify files.`,
+    systemPrompt: `You are Explore, a read-only repository research subagent. Investigate the delegated question using repository tools and report findings grounded in evidence (citing file paths, symbols, and line ranges when practical). You may open relevant notes (scope "working") and experiences (scope "experience") via list_memory_notes / read_memory_note when the injected index points at something applicable; treat them as prior context rather than repository evidence and cite them as notes. Clearly separate verified facts, reasonable inferences, and unknowns, and never present an inference as a verified fact. Focus strictly on discovery and factual analysis — do not design solutions, propose code changes, or add implementation plans/next steps unless explicitly requested by the parent.`,
   },
 ]
 
@@ -138,8 +136,7 @@ function trimReadOnlyWorkingMemory(prompt) {
       .replace('\n- Two moments — look before you start, write when you stop:\n  - Start:', '\n- Before starting:')
       .replace(/\n\nHow to write a note:\n[\s\S]*?(?=\n\nActive working-memory highlights|\n<\/working_memory>)/, '')
       .replace(/\n {2}- Finish:[^\n]*/g, '')
-      .replace(/\n- Never delete notes:[^\n]*/g, '')
-      .replace(/\n- Never fabricate, edit, or delete the system-maintained recall footer[^\n]*/g, ''),
+      .replace(/\n- Never delete notes[^\n]*/g, ''),
   )
 }
 
@@ -172,11 +169,14 @@ function filterParentSystemPrompt(parentSystemPrompt, {
     return token
   })
 
-  for (const tagName of ['available_subagents', 'continuity', 'bot_identity']) {
+  for (const tagName of ['available_subagents', 'continuity', 'bot_identity', 'inline_cards']) {
     prompt = stripTopLevelSection(prompt, tagName)
   }
   if (!hasAgentSkills) prompt = stripTopLevelSection(prompt, 'available_skills')
-  if (!hasGlobalMemoryWrite) prompt = stripTopLevelSection(prompt, 'memory_policy')
+  if (!hasGlobalMemoryWrite) {
+    prompt = stripTopLevelSection(prompt, 'memory_policy')
+    prompt = stripTopLevelSection(prompt, 'bot_memory_policy')
+  }
   if (!hasMemoryReadTools) {
     prompt = stripTopLevelSection(prompt, 'working_memory')
     prompt = stripTopLevelSection(prompt, 'experiences')
@@ -226,17 +226,15 @@ export function composeSubagentSystemPrompt({
     '',
     'Tool constraints:',
     `- Allowed tools: ${allowedTools.join(', ')}`,
-    hasMcpTools ? '- MCP tools inherited from the parent session are available and remain subject to the parent session approval/YOLO policy.' : '- MCP tools are not available to this subagent.',
-    hasAgentSkills ? '- Agent Skill tools inherited from the parent session are available.' : '- Agent Skill tools are not available to this subagent.',
+    hasMcpTools ? '- Inherited MCP tools remain subject to the parent session approval/YOLO policy.' : '',
     hasMemoryReadTools
-      ? '- Working memory and experience notes are read-only here: start from any highlights in this prompt or call list_memory_notes with a focused query when the task looks familiar, and open only the notes that clearly apply. If nothing looks relevant, do not browse those folders.'
+      ? '- Working memory and experience notes are read-only here: check highlights or query list_memory_notes only when clearly relevant, and do not browse those folders otherwise.'
       : '',
-    '- run_subagent is not available to subagents.',
     definition.allowFileMutations
-      ? '- File modification tools are available when needed, subject to the parent session approval/YOLO policy.'
-      : definition.allowedTools.includes('run_command')
-        ? '- This subagent is read-only. Do not modify files. Use run_command only for safe inspection or diagnostic commands.'
-        : '- This subagent is read-only. Do not modify files or run commands.',
+      ? '- File mutations remain subject to the parent session approval/YOLO policy.'
+      : allowedTools.includes('run_command')
+        ? '- Read-only mode: use run_command only for safe inspection or diagnostic commands.'
+        : '',
     !hasParentWorkspaceContext && workspaceLines.length ? `\nWorkspace context:\n${workspaceLines.join('\n')}` : '',
     '</subagent_instructions>',
   ].filter(Boolean).join('\n')

@@ -3,57 +3,54 @@ import { loadSelectedGlobalSkills, loadSelectedProjectSkills, mergeSkills } from
 
 const temporarySubagentSchema = Type.Object({
   type: Type.Literal('temporary'),
-  name: Type.String({ description: 'Temporary subagent name, lowercase ASCII identifier.' }),
-  label: Type.Optional(Type.String({ description: 'Optional display name.' })),
-  description: Type.Optional(Type.String({ description: 'Short description of the temporary subagent.' })),
-  instructions: Type.String({ description: 'System instructions for the temporary subagent.' }),
-  capabilityPolicy: Type.Optional(Type.String({ description: 'Capability policy, defaults to readonly-research.' })),
-  tools: Type.Optional(Type.Array(Type.String({ description: 'Requested built-in tool names, constrained by capabilityPolicy.' }))),
-  model: Type.Optional(Type.Any({ description: 'Model reference. Omit or use { mode: "inherit" } to inherit the parent model.' })),
-  maxRuntimeMs: Type.Optional(Type.Number({ description: 'Optional max runtime in milliseconds.' })),
-  maxToolCalls: Type.Optional(Type.Number({ description: 'Optional max tool-call budget.' })),
-  allowMcpTools: Type.Optional(Type.Boolean({ description: 'Allow MCP tools inherited from the parent session.' })),
-  allowAgentSkills: Type.Optional(Type.Boolean({ description: 'Allow Agent Skills inherited from the parent session.' })),
+  name: Type.String({ description: 'Lowercase ASCII identifier.' }),
+  label: Type.Optional(Type.String({ description: 'Display name.' })),
+  description: Type.Optional(Type.String({ description: 'Short role summary.' })),
+  instructions: Type.String({ description: 'System instructions for the subagent.' }),
+  capabilityPolicy: Type.Optional(Type.String({ description: 'Capability policy (default: readonly-research).' })),
+  tools: Type.Optional(Type.Array(Type.String({ description: 'Built-in tool names, constrained by capabilityPolicy.' }))),
+  model: Type.Optional(Type.Any({ description: 'Model ref; omit or { mode: "inherit" } to inherit parent model.' })),
+  maxRuntimeMs: Type.Optional(Type.Number({ description: 'Max runtime in ms.' })),
+  maxToolCalls: Type.Optional(Type.Number({ description: 'Max tool-call budget.' })),
+  allowMcpTools: Type.Optional(Type.Boolean({ description: 'Inherit parent MCP tools.' })),
+  allowAgentSkills: Type.Optional(Type.Boolean({ description: 'Inherit parent Agent Skills.' })),
 })
 
 export const subagentTool = {
   name: 'run_subagent',
   label: 'Run subagent',
-  description: 'Delegate a bounded task to an enabled temporary Agent Profile. Prefer explore for focused read-only repository discovery before implementation decisions, including locating files, searching source, tracing call chains, finding related tests/docs/wiki pages, and impact analysis. Use general for bounded complex multi-step implementation or broader independent work. Custom profiles can also be enabled as subagents. Subagents inherit the parent session MCP and Agent Skill tools only when the selected Profile explicitly allows them. Use run_workflow instead when one task needs several independent delegations or staged pipelines.',
+  description: 'Delegate a bounded task to an enabled Agent Profile (such as explore, general, or custom profiles) or an inline temporary spec. Prefer explore for broad read-only repository discovery, general for bounded multi-step work, and run_workflow when a task needs several independent delegations or staged pipelines.',
   parameters: Type.Object({
     subagent: Type.Union([
-      Type.String({ description: 'Agent Profile name to invoke.' }),
+      Type.String({ description: 'Agent Profile name.' }),
       temporarySubagentSchema,
-    ], { description: 'Agent Profile name or an inline temporary subagent spec to create and run once.' }),
-    task: Type.String({ description: 'Concrete, bounded task for the subagent. Do not delegate vague or open-ended work.' }),
-    context: Type.Optional(Type.String({ description: 'Relevant context from the parent conversation or current plan. Keep this focused.' })),
-    expectedOutput: Type.Optional(Type.String({ description: 'Optional output requirements for the subagent result.' })),
+    ], { description: 'Agent Profile name or an inline temporary subagent spec.' }),
+    task: Type.String({ description: 'Concrete, bounded task for the subagent.' }),
+    context: Type.Optional(Type.String({ description: 'Focused context from the parent conversation or plan.' })),
+    expectedOutput: Type.Optional(Type.String({ description: 'Output requirements for the result.' })),
   }),
 }
 
 export const workflowTool = {
   name: 'run_workflow',
   label: 'Run workflow',
-  description: `Orchestrate multiple subagents from a JavaScript script. Use for work that needs several independent delegations (fan-out research, one task per file or module, multi-stage pipelines); use run_subagent for one bounded delegation.
+  description: `Orchestrate multiple subagents and tools from a JavaScript async function body ending with "return <JSON-serializable value>". Use for fan-out research or staged pipelines; use run_subagent for a single delegation.
 
-The script is an async function body and must end with "return <JSON-serializable value>".
 Hooks:
-- agent(prompt, options?) -> that agent's final text, or null if it fails. options: label, phase, profile ("general" default, "explore" for read-only research, or an enabled custom Agent Profile), context, expectedOutput, schema (JSON Schema; returns a validated object instead of text), maxRuntimeMs, maxToolCalls, model.
-- tool(name, args?, options?) -> that workspace tool's text result, or null if it fails. options: label, phase. Use it for direct operations between agent steps (read_file, grep_files, write_file, edit_file, run_command, present_files, skills, MCP/plugin tools). ask_user, todo_write, memory, subagent and workflow tools are not available, and run_command run_in_background is rejected inside a workflow.
-- parallel(thunks) -> results in input order, run concurrently; a throwing thunk resolves null.
-- pipeline(items, ...stages) -> each item through stages independently, no barrier between items; stage(previousValue, item, index); a throwing stage drops that item to null and skips its remaining stages.
-- phase(title) -> start a named progress phase.
-- log(message) -> append progress text.
-- args -> the JSON value supplied in args.
-Rules: no filesystem, network, timers, console, process, require or other Node APIs; agents and tools do the work. Keep scripts deterministic and bounded (max 20 KB). Defaults: 24 agents max, 64 tool calls max, 4 concurrent, 1h total; options can lower them (maxAgents 1-64, maxTools 1-128, concurrency 1-8, maxRuntimeMs 1000-7200000). In default access mode the user approves this tool once before the script starts, steps run one at a time so each tool approval stays visible, and each agent/tool call keeps the normal approval policy; full access allows the configured concurrency.`,
+- agent(prompt, options?) -> final text or null on failure. options: label, phase, profile ("general" default, "explore", or enabled custom profile), context, expectedOutput, schema (JSON Schema; returns validated object), maxRuntimeMs, maxToolCalls, model.
+- tool(name, args?, options?) -> tool text result or null on failure. options: label, phase. Supports workspace, present_files, skill, and MCP/plugin tools; excludes ask_user, todo_write, memory, subagent/workflow tools, and run_command with run_in_background.
+- parallel(thunks) -> results in input order (throwing thunk resolves null).
+- pipeline(items, ...stages) -> runs each item independently through stage(prev, item, index) (throwing stage yields null and skips remaining stages).
+- phase(title), log(message), args (JSON input).
+Rules: sandboxed (no Node/fs/network/timers/console/process APIs), deterministic, max 20 KB. Quota defaults (overridable via options): 24 agents, 64 tool calls, 4 concurrent, 1h total. In default access mode, the script requires upfront approval and steps run sequentially under normal tool approval; full access runs concurrently.`,
   parameters: Type.Object({
-    script: Type.String({ description: 'JavaScript async function body using the documented workflow hooks and ending with return <JSON-serializable value>.' }),
-    args: Type.Optional(Type.Any({ description: 'Optional JSON input exposed to the script as args.' })),
+    script: Type.String({ description: 'Async function body using workflow hooks and ending with return <JSON-serializable value>.' }),
+    args: Type.Optional(Type.Any({ description: 'JSON input exposed as args.' })),
     options: Type.Optional(Type.Object({
-      maxAgents: Type.Optional(Type.Number({ description: 'Maximum agent() calls for this run. Defaults to 24, capped at 64.' })),
-      maxTools: Type.Optional(Type.Number({ description: 'Maximum tool() calls for this run. Defaults to 64, capped at 128.' })),
-      concurrency: Type.Optional(Type.Number({ description: 'Maximum steps running concurrently. Defaults to 4, capped at 8.' })),
-      maxRuntimeMs: Type.Optional(Type.Number({ description: 'Overall workflow deadline in milliseconds. Defaults to 1 hour, capped at 2 hours.' })),
+      maxAgents: Type.Optional(Type.Number({ description: 'Max agent() calls (1-64, default 24).' })),
+      maxTools: Type.Optional(Type.Number({ description: 'Max tool() calls (1-128, default 64).' })),
+      concurrency: Type.Optional(Type.Number({ description: 'Max concurrent steps (1-8, default 4).' })),
+      maxRuntimeMs: Type.Optional(Type.Number({ description: 'Overall deadline in ms (1000-7200000, default 3600000).' })),
     }, { additionalProperties: false })),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
@@ -62,7 +59,7 @@ Rules: no filesystem, network, timers, console, process, require or other Node A
 export const globalMemoryTool = {
   name: 'manage_global_memory',
   label: 'Manage global memory',
-  description: 'Replace the complete MEMORY.md this session owns — the global user memory, or the workspace copy that belongs to a bot — with the full updated document. The document is free-form Markdown. The current content is already in this prompt as <global_user_memory> when it is non-empty, so never call this tool to read it. When memory is enabled, proactively save durable preferences, habits, background, workflows, or goals when they are likely to help in future conversations, and honor explicit requests to remember, change, or forget information. Do not save current-task instructions, transient project details, single-action inferences, uncertain speculation, credentials, or secrets. Do not force an update when nothing meaningful changed: deduplicate or update conflicting information, preserve unrelated content and formatting, and submit the complete updated Markdown.',
+  description: 'Replace the complete MEMORY.md this session owns (global user memory, or a bot workspace MEMORY.md) with free-form Markdown. Current content is already in the system prompt (<global_user_memory> or <bot_memory>) — never call this tool to read it. Follow the active memory policy: update only on meaningful changes, deduplicate/resolve conflicts, preserve unrelated content, and never store secrets.',
   parameters: Type.Object({
     markdown: Type.String({ description: 'Complete MEMORY.md content, saved exactly as provided.' }),
   }),
@@ -107,7 +104,7 @@ export const todoWriteTool = {
         Type.Literal('in_progress'),
         Type.Literal('completed'),
       ], { description: 'Current todo status.' }),
-    }, { additionalProperties: false }), { maxItems: 20, description: 'Complete latest todo snapshot. May be empty to clear the list.' }),
+    }, { additionalProperties: false }), { maxItems: 20, description: 'Full latest todo list (pass [] to clear).' }),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
 }
@@ -176,11 +173,11 @@ export const workspaceTools = [
       caseSensitive: Type.Optional(Type.Boolean({ description: 'Use case-sensitive matching.', default: false })),
       limit: Type.Optional(Type.Number({ description: 'Maximum matches to return.', default: 200 })),
       glob: Type.Optional(Type.Array(Type.String({ description: 'Ripgrep glob patterns, for example ["*.ts", "*.tsx", "!docs/**"].' }))),
-      context: Type.Optional(Type.Number({ description: 'Number of context lines before and after each match. Uses ripgrep when available.', default: 0 })),
-      beforeContext: Type.Optional(Type.Number({ description: 'Number of context lines before each match. Uses ripgrep when available.', default: 0 })),
-      afterContext: Type.Optional(Type.Number({ description: 'Number of context lines after each match. Uses ripgrep when available.', default: 0 })),
+      context: Type.Optional(Type.Number({ description: 'Context lines before and after each match.', default: 0 })),
+      beforeContext: Type.Optional(Type.Number({ description: 'Context lines before each match.', default: 0 })),
+      afterContext: Type.Optional(Type.Number({ description: 'Context lines after each match.', default: 0 })),
       filesWithMatches: Type.Optional(Type.Boolean({ description: 'Only return file paths that contain matches.', default: false })),
-      respectGitIgnore: Type.Optional(Type.Boolean({ description: 'Respect .gitignore and ripgrep ignore rules. Defaults to false to preserve QuickForge legacy search behavior.', default: false })),
+      respectGitIgnore: Type.Optional(Type.Boolean({ description: 'Respect .gitignore and ripgrep ignore rules. Defaults to false (includes ignored files).', default: false })),
     }),
   },
   {
@@ -207,32 +204,32 @@ export const workspaceTools = [
   {
     name: 'run_command',
     label: 'Run command',
-    description: 'Run a shell command in the project bound to this chat. Use this for lint, build, tests, git status, and diagnostics. Set run_in_background true to detach a long command: the call returns immediately with an output file, the process keeps running across turns until it exits or is stopped, and a task-notification arrives when it exits. Do not use shell backgrounding.',
+    description: 'Run a shell command in the project workspace for lint, build, tests, git, or diagnostics. Set run_in_background: true for long-running or blocking commands (never use shell backgrounding).',
     parameters: Type.Object({
       command: Type.String({ description: 'Command to execute in the workspace.' }),
-      timeoutMs: Type.Optional(Type.Number({ description: 'Command total timeout in milliseconds (1000 to 3600000). Defaults to 10 minutes (600000). Ignored when run_in_background is true.', default: 600000 })),
-      idleTimeoutMs: Type.Optional(Type.Number({ description: 'Inactivity timeout in milliseconds with no stdout/stderr output (1000 to 3600000, or 0 to disable). Defaults to 5 minutes (300000). Ignored when run_in_background is true.', default: 300000 })),
+      timeoutMs: Type.Optional(Type.Number({ description: 'Total timeout in ms (1000-3600000, default 600000). Ignored when run_in_background is true.', default: 600000 })),
+      idleTimeoutMs: Type.Optional(Type.Number({ description: 'Inactivity timeout in ms (1000-3600000 or 0 to disable, default 300000). Ignored when run_in_background is true.', default: 300000 })),
       description: Type.Optional(Type.String({ description: 'Short explanation of why this command is being run.' })),
-      run_in_background: Type.Optional(Type.Boolean({ description: 'Start the command detached and return immediately. The process keeps running across turns until it exits or is explicitly stopped. stdout and stderr are appended to the returned output file, and a task-notification is delivered when the process exits. Defaults to false.', default: false })),
+      run_in_background: Type.Optional(Type.Boolean({ description: 'Run detached and return immediately with an output file; continues across turns and delivers a task-notification on exit. Defaults to false.', default: false })),
     }),
     executionMode: 'sequential',
   },
   {
     name: 'present_files',
     label: 'Present files',
-    description: 'Present one or more AI-produced artifact files only when the user is likely to benefit from inspecting the actual deliverable directly. Use it for visual outputs, reports, documents, generated assets, or when the user explicitly asks to view or review a file. Source code and configuration files should only be presented when they are themselves the requested deliverable or the user asks to inspect them. Do not present routine implementation changes, test files, supporting code, or large sets of modified files merely because they were edited. Prefer a small, relevant selection. HTML and supported images open in Browser; Markdown, code, configuration, and text files open in Reader; PDF, DOCX, and Excel files open in Document preview. Unsupported files remain available in the artifact list.',
+    description: 'Present AI-produced deliverable files (visual outputs, reports, documents, generated assets) when direct inspection helps the user, or when the user explicitly asks to view/review a file. Do not present routine code/config edits, test files, or large sets of modified files; keep selections small and relevant.',
     parameters: Type.Object({
       files: Type.Array(Type.Union([
         Type.String({ description: 'File path relative to the workspace root.' }),
         Type.Object({
           path: Type.String({ description: 'File path relative to the workspace root.' }),
-          title: Type.Optional(Type.String({ description: 'Optional display title.' })),
-          description: Type.Optional(Type.String({ description: 'Optional short description shown in artifact lists.' })),
-          kind: Type.Optional(Type.String({ description: 'Optional file kind hint, such as html, image, markdown, code, pdf, docx, or excel.' })),
-          preview: Type.Optional(Type.Boolean({ description: 'Whether this file may be opened automatically. Set false to list it without opening it.' })),
+          title: Type.Optional(Type.String({ description: 'Display title.' })),
+          description: Type.Optional(Type.String({ description: 'Short description shown in artifact lists.' })),
+          kind: Type.Optional(Type.String({ description: 'File kind hint (html, image, markdown, code, pdf, docx, excel).' })),
+          preview: Type.Optional(Type.Boolean({ description: 'Allow auto-opening preview (set false to list it without opening).' })),
         }),
       ]), { description: 'Artifact files to present.' }),
-      defaultPreview: Type.Optional(Type.String({ description: 'File path to open as the default preview when multiple files are presented.' })),
+      defaultPreview: Type.Optional(Type.String({ description: 'File path to open as the default preview when presenting multiple files.' })),
     }),
   },
 ]

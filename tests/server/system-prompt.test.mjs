@@ -36,15 +36,26 @@ describe('system prompt', () => {
     expect(todoRule).toContain('no stale pending or in_progress items remain')
   })
 
-  it('exempts explicitly authorized /goal execution from repeated confirmation without bypassing planning or safety gates', () => {
+  it('scopes confirmation to high-impact or ambiguous actions and exempts authorized /goal execution without bypassing planning or safety gates', () => {
     const prompt = composeSystemPrompt()
-    const confirmationRule = prompt.split('\n').find((line) => line.startsWith('- Before taking action, confirm with the user.'))
-    expect(confirmationRule).toContain('Exception: an explicit /goal request authorizes automatic execution within that goal\'s scope')
+    const confirmationRule = prompt.split('\n').find((line) => line.startsWith('- Confirm with the user before high-impact,'))
+    expect(confirmationRule).toContain('proceed directly on clear, reversible local work')
+    expect(confirmationRule).toContain('An explicit /goal request authorizes automatic execution within that goal\'s scope')
+    expect(confirmationRule).toContain('once the read-only planning turn ends normally and durable persistence succeeds')
     expect(confirmationRule).toContain('do not ask for plan confirmation again')
-    expect(confirmationRule).toContain('only after the read-only planning turn ends normally and durable persistence succeeds')
-    expect(confirmationRule).toContain('Still ask necessary questions for ambiguous requirements')
-    expect(confirmationRule).toContain('do not bypass tool approvals or safety boundaries')
+    expect(confirmationRule).toContain('while still asking necessary questions for ambiguous requirements')
+    expect(confirmationRule).toContain('never bypassing tool approvals or safety boundaries')
+    expect(prompt).not.toContain('Before taking action, confirm with the user.')
     expect(prompt).toContain('Do not assume requirements. If ambiguous, state assumptions or ask.')
+  })
+
+  it('omits over-prescriptive shell, python, and blanket background-command rules', () => {
+    const prompt = composeSystemPrompt()
+
+    expect(prompt).not.toContain('When possible, prefer running commands in the background')
+    expect(prompt).not.toContain('Use Python through the shell')
+    expect(prompt).not.toContain('do not write temporary helper scripts to disk')
+    expect(prompt).toContain('avoid leaving temporary helper scripts in the workspace')
   })
 
   it('agent approval hook explicitly exempts todo_write and goal control tools without classifying them as safe reads', async () => {
@@ -55,7 +66,7 @@ describe('system prompt', () => {
     )
   })
 
-  it('prioritizes Explore for repository discovery in base instructions and subagent catalog', () => {
+  it('splits background vs synchronous commands and scopes Explore delegation to broad repository discovery', () => {
     const prompt = composeSystemPrompt({
       subagents: [
         {
@@ -71,14 +82,15 @@ describe('system prompt', () => {
       ],
     })
 
-    expect(prompt).toContain('When possible, prefer running commands in the background: set run_command run_in_background to true')
-    expect(prompt).toContain('task-notification arrives when it exits')
-    expect(prompt).toContain('Do not background commands with shell syntax')
-    expect(prompt).toContain('use Explore first for read-only repository research before implementation decisions')
+    expect(prompt).toContain('Use run_command with run_in_background: true for long-running, blocking, or daemon commands')
+    expect(prompt).toContain('run quick read-only or diagnostic commands synchronously')
+    expect(prompt).toContain('Never background commands with shell syntax')
+    expect(prompt).toContain('For broad or unfamiliar repository exploration')
     expect(prompt).toContain('file discovery')
-    expect(prompt).toContain('call-chain lookup')
-    expect(prompt).toContain('locating related tests, docs, wiki pages')
-    expect(prompt).toContain('use General only for bounded assistance')
+    expect(prompt).toContain('cross-module call chains')
+    expect(prompt).toContain('locating related tests/docs/wiki pages')
+    expect(prompt).toContain('for localized lookups in known files, inspect directly')
+    expect(prompt).toContain('Use General for bounded multi-step assistance')
     expect(prompt).toContain('Delegate bounded work via `run_subagent` by profile name')
   })
 
@@ -141,9 +153,8 @@ describe('system prompt', () => {
     expect(prompt).toContain('_archive/<name>')
     expect(prompt).toContain('Finish:')
     expect(prompt).toContain('if nothing qualifies, skip it')
-    expect(prompt).toContain('system-maintained recall footer')
-    expect(prompt).toContain('Never fabricate, edit, or delete the system-maintained recall footer')
-    expect(prompt).toContain('Never store secrets, credentials, or sensitive content')
+    expect(prompt).toContain('or store secrets')
+    expect(prompt).not.toContain('system-maintained recall footer')
     expect(prompt.match(/<working_memory>/g)).toHaveLength(1)
     expect(prompt).not.toContain('list the folder with run_command')
     expect(prompt).toContain('One note per topic &lt;the name is the summary&gt;')
@@ -170,11 +181,10 @@ describe('system prompt', () => {
     expect(prompt).toContain('if none fit, proceed without browsing further')
     expect(prompt).toContain('（特殊）')
     expect(prompt).toContain('★')
-    expect(prompt).toContain('system-maintained recall footer')
-    expect(prompt).toContain('Never fabricate, edit, or delete the system-maintained recall footer')
+    expect(prompt).not.toContain('system-maintained recall footer')
   })
 
-  it('renders bounded active highlights and keeps recall footer guidance self-contained in each memory section', () => {
+  it('renders bounded active highlights and delegates recall footer protection to the write tool', () => {
     const prompt = composeSystemPrompt({
       workingMemory: {
         enabled: true,
@@ -195,14 +205,14 @@ describe('system prompt', () => {
     expect(prompt).toContain('- [quickforge] 构建先清 dist')
     expect(prompt).toContain('Active experience highlights (top 2 of 5')
     expect(prompt).toContain('- ★ 改配置前先备份')
-    expect(prompt.match(/system-maintained recall footer/g)).toHaveLength(2)
+    expect(prompt).not.toContain('system-maintained recall footer')
   })
 
   it('keeps the experience section out of the prompt when the library is empty', () => {
     expect(composeSystemPrompt({ experiences: null })).not.toContain('<experiences>')
   })
 
-  it('injects the continuity block only when the quickforge-api skill is available', () => {
+  it('injects a concise continuity block with core limits only when the quickforge-api skill is available', () => {
     expect(composeSystemPrompt({ skills: [] })).not.toContain('<continuity>')
     expect(composeSystemPrompt({ skills: [{ name: 'skill-creator' }] })).not.toContain('<continuity>')
 
@@ -211,25 +221,47 @@ describe('system prompt', () => {
     expect(prompt).toContain('schedule a future shift')
     expect(prompt).toContain('Choosing to do nothing is valid; silence beats noise')
     expect(prompt).toContain('task-add --self-scheduled')
-    expect(prompt).toContain('at most one `[自约]` task at any time')
-    expect(prompt).toContain('only delete tasks created with `--self-scheduled`')
-    expect(prompt).toContain('Two kinds of shift')
-    expect(prompt).toContain('Standing (`daily` / `weekly` / `interval`)')
-    expect(prompt).toContain('do not delete yourself')
-    expect(prompt).toContain('never delete a standing shift')
+    expect(prompt).toContain('at most one `[自约]` task')
+    expect(prompt).toContain('never schedule another shift from inside a shift')
+    expect(prompt).toContain('never delete a standing shift or a user task')
+    expect(prompt).toContain('write your conclusion to memory before deleting a one-off shift')
+    expect(prompt).toContain('Activate `quickforge-api` for full continuity and shift procedures')
+    expect(prompt).not.toContain('Two kinds of shift')
   })
 
-  it('injects the bot identity block only for a bot session that has the quickforge-api skill', () => {
-    expect(composeSystemPrompt({ botIdentity: true, skills: [] })).not.toContain('<bot_identity>')
-    expect(composeSystemPrompt({ botIdentity: true, skills: [{ name: 'skill-creator' }] })).not.toContain('<bot_identity>')
+  it('injects bot identity unconditionally for bots, scopes project delegation to quickforge-api, and omits continuity', () => {
+    const withoutSkill = composeSystemPrompt({ botIdentity: true, skills: [] })
+    expect(withoutSkill).toContain('<bot_identity>')
+    expect(withoutSkill).toContain('You are a resident bot, not a one-off chat')
+    expect(withoutSkill).toContain('During autonomous `[心跳]` turns')
+    expect(withoutSkill).toContain('do not create standing [自约] scheduled tasks')
+    expect(withoutSkill).toContain('`quickforge-api` skill is not enabled')
+    expect(withoutSkill).not.toContain('spawn --project <project id>')
+    expect(withoutSkill).not.toContain('<continuity>')
 
-    const prompt = composeSystemPrompt({ botIdentity: true, skills: [{ name: 'quickforge-api' }] })
-    expect(prompt).toContain('<bot_identity>')
-    expect(prompt).toContain('You are a resident bot, not a one-off chat')
-    expect(prompt).toContain('a question about its code, a bug to investigate, a change to make')
-    expect(prompt).toContain('let it research or implement there')
-    expect(prompt).toContain('spawn --project <project id>')
-    expect(prompt).toContain('verify it yourself')
+    const withSkill = composeSystemPrompt({ botIdentity: true, skills: [{ name: 'quickforge-api' }] })
+    expect(withSkill).toContain('<bot_identity>')
+    expect(withSkill).toContain('a question about its code, a bug to investigate, a change to make')
+    expect(withSkill).toContain('let it research or implement there')
+    expect(withSkill).toContain('spawn --project <project id>')
+    expect(withSkill).toContain('verify it yourself')
+    expect(withSkill).not.toContain('<continuity>')
+  })
+
+  it('uses dedicated bot_memory_policy and bot_memory sections for bot sessions', () => {
+    const prompt = composeSystemPrompt({
+      botIdentity: true,
+      globalMemory: {
+        enabled: true,
+        source: 'bot workspace MEMORY.md',
+        content: '## 在做的事\n- 巡检构建',
+      },
+    })
+    expect(prompt).toContain('<bot_memory_policy>')
+    expect(prompt).toContain('<bot_memory source="bot workspace MEMORY.md">')
+    expect(prompt).toContain('## 在做的事')
+    expect(prompt).not.toContain('<memory_policy>')
+    expect(prompt).not.toContain('<global_user_memory')
   })
 
   it('keeps the bot identity block out of ordinary sessions even when the skill is on', () => {

@@ -23,7 +23,7 @@ export const createGoalTool = {
 export const updateGoalTool = {
   name: 'update_goal',
   label: 'Update current goal',
-  description: 'Update the current goal. edit, pause and resume require a direct top-level human request; complete and blocked are also allowed during an automatic continuation of this goal. Always read get_goal first and pass the exact id and revision.',
+  description: 'Update the current goal. edit, pause, and resume require a direct top-level human request (resume cannot unpause a paused goal — only the user can); complete and blocked are also allowed during automatic continuation. Always call get_goal first and pass the exact id and revision.',
   parameters: Type.Object({
     goal_id: Type.String({ minLength: 1, description: 'Exact id returned by get_goal.' }),
     revision: Type.Number({ description: 'Exact positive revision returned by get_goal.' }),

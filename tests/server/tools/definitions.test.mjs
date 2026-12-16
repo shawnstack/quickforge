@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { subagentTool, workflowTool, globalMemoryTool, todoWriteTool, workspaceTools, createSkillTools } from '../../../server/tools/definitions.mjs'
+import { subagentTool, workflowTool, globalMemoryTool, todoWriteTool, workspaceTools, createSkillTools, writeMemoryNoteTool } from '../../../server/tools/definitions.mjs'
+import { updateGoalTool } from '../../../server/goal/tools.mjs'
 
 describe('definitions', () => {
   describe('subagentTool', () => {
@@ -16,13 +17,12 @@ describe('definitions', () => {
       expect(typeof subagentTool.description).toBe('string')
     })
 
-    it('prioritizes explore for repository discovery', () => {
-      expect(subagentTool.description).toContain('Prefer explore')
-      expect(subagentTool.description).toContain('locating files')
-      expect(subagentTool.description).toContain('tracing call chains')
-      expect(subagentTool.description).toContain('related tests/docs/wiki pages')
-      expect(subagentTool.description).toContain('impact analysis')
-      expect(subagentTool.description).toContain('Use general for bounded complex multi-step implementation')
+    it('guides delegation to explore, general, custom profiles, or run_workflow without mislabeling profiles as temporary', () => {
+      expect(subagentTool.description).toContain('enabled Agent Profile')
+      expect(subagentTool.description).not.toContain('enabled temporary Agent Profile')
+      expect(subagentTool.description).toContain('Prefer explore for broad read-only repository discovery')
+      expect(subagentTool.description).toContain('general for bounded multi-step work')
+      expect(subagentTool.description).toContain('run_workflow')
     })
 
     it('has parameters with subagent and task', () => {
@@ -42,8 +42,9 @@ describe('definitions', () => {
       expect(workflowTool.description).toContain('pipeline(items, ...stages)')
       expect(workflowTool.description).toContain('phase(title)')
       expect(workflowTool.description).toContain('return <JSON-serializable value>')
-      expect(workflowTool.description).toContain('24 agents max')
-      expect(workflowTool.description).toContain('64 tool calls max')
+      expect(workflowTool.description).toContain('24 agents')
+      expect(workflowTool.description).toContain('64 tool calls')
+      expect(workflowTool.description).not.toContain('options can lower them')
       expect(workflowTool.description).toContain('approval')
       expect(Object.keys(workflowTool.parameters.properties)).toEqual(['script', 'args', 'options'])
       expect(workflowTool.parameters.additionalProperties).toBe(false)
@@ -57,16 +58,17 @@ describe('definitions', () => {
   })
 
   describe('globalMemoryTool', () => {
-    it('is a write-only, sequential tool', () => {
+    it('is a write-only, sequential tool that delegates detailed policy to the system prompt', () => {
       expect(globalMemoryTool.name).toBe('manage_global_memory')
       expect(globalMemoryTool.executionMode).toBe('sequential')
       expect(globalMemoryTool.description).toContain('MEMORY.md this session owns')
-      expect(globalMemoryTool.description).toContain('the workspace copy that belongs to a bot')
+      expect(globalMemoryTool.description).toContain('bot workspace MEMORY.md')
       expect(globalMemoryTool.description).not.toContain('global MEMORY.md shared by all chats')
-      expect(globalMemoryTool.description).toContain('proactively save durable preferences')
-      expect(globalMemoryTool.description).toContain('current-task instructions')
-      expect(globalMemoryTool.description).toContain('Do not force an update')
-      expect(globalMemoryTool.description).toContain('deduplicate or update conflicting information')
+      expect(globalMemoryTool.description).toContain('never call this tool to read it')
+      expect(globalMemoryTool.description).toContain('update only on meaningful changes')
+      expect(globalMemoryTool.description).toContain('deduplicate/resolve conflicts')
+      expect(globalMemoryTool.description).toContain('never store secrets')
+      expect(globalMemoryTool.description).not.toContain('For ordinary chats, when memory is enabled')
       expect(globalMemoryTool.parameters.properties).not.toHaveProperty('action')
       expect(globalMemoryTool.parameters.required).toEqual(['markdown'])
       expect(globalMemoryTool.parameters.properties).toHaveProperty('markdown')
@@ -146,15 +148,13 @@ describe('definitions', () => {
       }
     })
 
-    it('present_files requires user-benefit intent and avoids routine code changes', () => {
+    it('present_files focuses on deliverables and excludes routine code edits', () => {
       const tool = workspaceTools.find((t) => t.name === 'present_files')
-      expect(tool.description).toContain('only when the user is likely to benefit')
-      expect(tool.description).toContain('explicitly asks to view or review a file')
-      expect(tool.description).toContain('Source code and configuration files should only be presented')
-      expect(tool.description).toContain('Do not present routine implementation changes')
+      expect(tool.description).toContain('deliverable files')
+      expect(tool.description).toContain('explicitly asks to view/review a file')
+      expect(tool.description).toContain('Do not present routine code/config edits')
       expect(tool.description).toContain('large sets of modified files')
-      expect(tool.description).toContain('Prefer a small, relevant selection')
-      expect(tool.description).toContain('open in Reader')
+      expect(tool.description).toContain('keep selections small and relevant')
       expect(tool.parameters.properties).toHaveProperty('defaultPreview')
       expect(tool.parameters.properties.files.items.anyOf[1].properties.preview.description).toContain('list it without opening')
     })
@@ -169,13 +169,28 @@ describe('definitions', () => {
       expect(ef.executionMode).toBe('sequential')
     })
 
-    it('run_command has executionMode sequential', () => {
+    it('run_command has executionMode sequential and documents background notification on the parameter', () => {
       const rc = workspaceTools.find((t) => t.name === 'run_command')
       expect(rc.executionMode).toBe('sequential')
       expect(rc.parameters.properties).toHaveProperty('run_in_background')
       expect(rc.parameters.properties.timeoutMs.default).toBe(600000)
       expect(rc.parameters.properties.idleTimeoutMs.default).toBe(300000)
-      expect(rc.description).toContain('task-notification')
+      expect(rc.description).toContain('never use shell backgrounding')
+      expect(rc.parameters.properties.run_in_background.description).toContain('task-notification')
+    })
+
+    it('grep_files avoids legacy implementation phrasing in respectGitIgnore', () => {
+      const gf = workspaceTools.find((t) => t.name === 'grep_files')
+      expect(gf.parameters.properties.respectGitIgnore.description).not.toContain('legacy search behavior')
+    })
+
+    it('write_memory_note preserves recall footer protection and documents both title forms', () => {
+      expect(writeMemoryNoteTool.description).toContain('recall footer')
+      expect(writeMemoryNoteTool.description).toContain('front matter title')
+    })
+
+    it('update_goal clarifies that resume cannot unpause a paused goal', () => {
+      expect(updateGoalTool.description).toContain('resume cannot unpause a paused goal')
     })
 
     it('read_file has path parameter', () => {

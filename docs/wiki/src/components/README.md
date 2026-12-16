@@ -92,6 +92,7 @@ components/
 │   ├── file-rollback-state.ts      # 撤销弹窗状态机：createFileRollbackController / createTurnRollbackController（409→conflict、网络错→unconfirmed 禁再执行）(193 行)
 │   ├── command-suggestions.ts      # 聊天输入框 / 斜杠菜单：指令·技能·子智能体三分组补全 + 选中态 chip（方案 A）(489 行)
 │   ├── file-reference-suggestions.ts # Composer @ 当前项目逐层目录浏览、文件筛选/选择与结构化文件 chip (453 行)
+│   ├── suggestion-menu-position.ts # Composer 建议浮层视口定位与 resize/scroll 重排 (79 行)
 │   ├── capability-suggestions.ts   # + 菜单/快捷任务共享插件目录与结构化插件 chip（不占用 @）
 │   ├── task-launcher.ts            # 主聊天开发/办公双 Tab、8 个任务模板与草稿冲突保护
 │   ├── capability-icons.ts         # @ 文件引用与非 Slash 插件菜单/chip 的中立图标表
@@ -108,6 +109,7 @@ components/
 │   └── surface/                    # 自研 React 聊天面板核心（self-hosted-chat-ui；T5 起由 ChatPanelHost 挂载）
 │       ├── ChatSurface.tsx         # 顶层组件：props 合并 ChatPanel+AgentInterface 契约（agent/enable*/onApiKeyRequired/onBeforeSend/onCostClick/onModelSelect），ref 暴露 setInput/setAutoScroll；订阅 AgentEvent 维护快照；sendMessage 流程（本地 providerKeys 检查→onApiKeyRequired→onBeforeSend→清空编辑器→prompt/user-with-attachments）
 │       ├── TurnSummaryHandoffStrip.tsx # 按轮次总结交接轻量确认条：挂在输入框上方，区分建议/强制态并提供「总结并交接」与「稍后」按钮 (56 行)
+│       ├── NextIntentsStrip.tsx    # 输入框上方下一步建议胶囊条：单击填入、箭头/Cmd+Click 直发与关闭 (98 行)
 │       ├── ChatTypes.ts            # 类型面：pi-agent-core/pi-ai 消息模型重导出 + 本地 Attachment/ArtifactMessage 类型与 CustomAgentMessages augmentation（T7 起本地定义）+ ChatSurfaceProps/Handle
 │       ├── MessageList.tsx         # 消息构建规则：artifact 跳过、toolResult 不独立渲染并按 toolCallId 内联进 assistant、user/user-with-attachments/assistant 分发；支持 `enableNativeProcessFolding` 原生 React 回合过程折叠投影（`data-quickforge-native-process-folding="true"`），行 key 用消息身份（role+timestamp，无 timestamp 回退内容指纹）
 │       ├── UserMessage.tsx         # 用户气泡（原生 goal 内部消息标记 + 能力/文件上下文芯片 + Markdown + 粘贴路径芯片 + 附件缩略图 + 原生操作栏 + 原生 Goal 轮次分隔线）
@@ -129,6 +131,7 @@ components/
 │       ├── usage-format.ts         # 消息级用量行格式化纯函数（formatUsage / formatTokenCount / formatCost，`↑10 ↓20 R100 W5 $0.0030`）；composer 底部汇总统计行已移除，位置留成 `qf-usage-spacer`（h-5）占位
 │       ├── ApiKeyPromptDialog.tsx  # promptApiKey(provider)=>Promise<boolean>：渲染弹窗、轮询本地 providerKeys 出现 key 即 true、关闭 false
 │       ├── Markdown.tsx            # react-markdown+remark-gfm 封装（复刻 markdown-block 容器 class 链 + qf-markdown-block）；链接无条件加 `target=_blank` + `rel=noopener noreferrer`（对齐旧 `<markdown-block>` 渲染器、不区分协议）；表格外包 `overflow-x-auto my-2 border border-border rounded` 滚动容器（对齐旧渲染器，宽表格横向滚动、不再撑破消息列）
+│       ├── markdown-links.ts       # Markdown 链接安全分类与本地文件路径/行号解析 (171 行)
 │       ├── CodeBlock.tsx           # Markdown fenced 代码块（memo）：语言标题栏 + 复制按钮、自研 code-highlight 着色、```svg 安全预览（lightbox + ⋯ 菜单）、```mermaid 渲染与错误态、shell 块「在终端中执行」（门控见 surface-context）；assistant 身份仍按 .qf-assistant-message 祖先探测，流式门控改由 AssistantStreamingContext 显式传入（isStreaming prop 优先）；标题栏复制按钮为导出组件 `CodeBlockCopyButton`——对齐旧 mini-lit `copy-button` 的 `showText` 行为：复制后图标换 Check **并**显示可见文本（`copiedBang`：Copied! / 已复制！），`title` / `aria-label` 恒为 `copyCode`（Copy code / 复制代码），2000ms 复位
 │       ├── surface-context.ts      # 两个 surface 级门控 context：CommandActionsEnabledContext（终端命令类动作，ChatSurface 按 !sideChatMode && !readOnly 提供）、AssistantStreamingContext（本消息是否仍在流式，AssistantMessage 行内提供——外层提供值 OR 行级 isStreaming；subagent trace 仍按 payload.status 给整棵子树提供）；CodeBlock 消费两者，均默认 fail-closed
 │       ├── content-parts.ts        # 纯投影（无 React 运行时依赖）：assistantContentParts（渲染哪些分块 + 按源索引生成 key）与 messageRenderKeys（消息行身份 key；messageRenderIdentity 无 timestamp 时回退内容指纹 FNV-1a，永不按数组位置），MessageList/AssistantMessage 与 SubagentTrace 结构签名共用
@@ -145,6 +148,7 @@ components/
 │   ├── bots-data.ts                 # bot 类型与 `/api/bots*` 请求、心跳间隔拆分、状态投影（「X 分钟前」优先 lastActivityAt）
 │   ├── BotSidebarList.tsx           # 侧栏 bot 列表：复用会话行样式 + dnd-kit 拖拽排序
 │   ├── BotDialogs.tsx               # 新建 bot / bot 设置两个对话框（心跳、吉祥物外观、记忆编辑）
+│   ├── BotMascotAppearanceControls.tsx # 吉祥物外观选择器：4 形态卡片、分形态饰件、色板与自定义色 (183 行)
 │   ├── BotHeartbeatSections.tsx     # 心跳诊断摘要（上次/下次唤醒、判活、失败/报错与立即催醒）+ `.bot/heartbeat.md` 模板查看/编辑/重置分区（经 BotSettingsSections 桶 re-export，供 BotDialogs 渲染）
 │   └── mascot/                      # 吉祥物子系统（几何 / 状态 / 交互 / 自主动作 / 漫步 + 两份 CSS）
 ├── dreaming/                        # Dreaming（内存策展）设置页与数据层，概览见下文「Dreaming」小节
@@ -414,6 +418,11 @@ components/
 - 菜单复用 Composer 浮层视觉，当前层结果不固定截断，由既有 `max-height + overflow-y:auto` 滚动浏览；目录优先排序，目录与文件使用不同图标/辅助文案。支持 loading/empty/error、名称匹配高亮、ArrowUp/Down 循环、Enter/Tab 进入目录或选择文件、Esc 关闭和 IME 放行，并与 `/`、`+` 菜单互斥。
 - 选择文件后删除活动 `@token` 而不插入 `@path`，保留 token 前后正文、附件和 caret；结构化 `contextReferences` 最多 8 个并去重，目录绝不加入引用。文件 chip 显示文件名并以项目相对路径作为 title，绝不显示绝对路径。文件 chip 与插件 chip 共用 `.quickforge-context-chips`，每次同步都通过 `ensureComposerContextChips` 保证标签行位于真正输入卡片内部、textarea 之前，并在自身 chip 增删后通过共享 helper 按仅文件、仅插件、混合三态同步 aria-label，避免两个控制器因同步顺序搬移容器或覆盖错误可访问名称。
 
+**suggestion-menu-position.ts** (79 行)
+- Composer 浮层建议菜单的视口感知定位与重排工具，供 `command-suggestions.ts`（`/` 斜杠菜单）与 `file-reference-suggestions.ts`（`@` 文件引用菜单）共用
+- `computeSuggestionMenuPosition` 纯函数根据 `editorRect`、`shellRect`、`viewportHeight` 与 `maxHeightPx` 计算相对 composer shell 的偏移与最大高度：上方可用空间 ≥180px 或不小于下方时向上弹出（`placement='top'`），否则向下翻转（`placement='bottom'`），保留 8px 间距、12px 视口边距与 140px 最小高度下限
+- `positionSuggestionMenu` 写入 `menu.dataset.placement`、`style.top`/`style.bottom` 与 `style.maxHeight`；`bindSuggestionMenuReposition` 在 capture 阶段监听 `window` 的 `resize` 与 `scroll` 持续重排并返回解绑清理函数
+
 **capability-suggestions.ts / capability-icons.ts / slash-icons.ts**
 - 插件目录只供 `+ → 插件` 使用，来源仍是 enabled + loaded 插件；用户界面与无障碍文案统一使用「插件 / Plugins」「已选插件 / Selected plugins」「移除插件 / Remove plugin」，内部 capability 类型、`selectedCapabilities` 字段与发送协议不重命名。选择后产生可删除结构化插件 chip，不向正文插入 `@Documents`，发送时 `consumeSelectedCapabilities()` 只消费显式选择，不从文本推断；选择/草稿/发送共用 `src/lib/selected-capabilities.ts` 规范化（合法对象和字符串、长度裁剪、按 `type+pluginName+name` 去重、保持顺序、最多 4 项）。
 - 插件 chip 与文件 chip 共用的标签行固定在 `message-editor` 真正输入卡片内部、textarea 之前；两个控制器每次同步都调用共享 `ensureComposerContextChips`，完成自身 chip 增删后再统一同步可访问名称：仅插件为「已选插件 / Selected plugins」，仅文件复用「引用的文件 / Referenced files」，混合为「已选插件和引用的文件 / Selected plugins and referenced files」，空容器移除，因此不受先后顺序影响且不会互相覆盖错误语义。内置 `documents` / `spreadsheets` / `presentations` 按 `pluginName` 使用 `capability-icons.ts` 的 document / spreadsheet / presentation 专用图标，未知插件回退通用 plugin 图标；标签保留显式 × 删除，视觉尺寸参考 `.quickforge-slash-chip` 的紧凑排布，但不复用 Slash overlay 控制器。
@@ -489,6 +498,8 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - **类型面（ChatTypes.ts）**：消息模型从 `@earendil-works/pi-agent-core`/`pi-ai` 重导出（Agent/AgentEvent/AgentMessage/AgentTool/ThinkingLevel/AssistantMessage/ToolCall/ToolResultMessage/Usage/Model/Api 等）；`Attachment`/`UserMessageWithAttachments`/`ArtifactMessage` 已在 T7 本地定义（不再从外部包重导出，CustomAgentMessages augmentation 在本地类型上生效）。
 - 组件测试 `tests/frontend/chat-surface-*.test.ts`（Node 环境 renderToStaticMarkup + 纯函数/FakeDOM 惯例，与 markdown-reader/confirm-dialog 一致）：消息构建规则（artifact 跳过/toolResult 内联）、分块顺序、composer 键盘决策（Enter/Shift+Enter/IME/Esc）、附件上限、sendMessage key 检查与 onApiKeyRequired 中止/onBeforeSend 顺序、消息级 usage 行格式化（composer 底部汇总统计行已移除）、ApiKeyPromptDialog 轮询与关闭语义、ToolMessage registry 消费（ReactNode/无渲染器回退/aborted）、ChatSurface 快照与渲染；`tests/frontend/attachment-loader.test.ts` 覆盖 PDF（mock pdfjs）/DOCX/PPTX/XLSX/XLS 解析、空 MIME 按扩展名识别、损坏文件容错、extractedText 产出与超限/不支持类型拒绝。
 - **Surface 文案统一走 i18n**：`MessageEditor`/`ThinkingBlock`/`AssistantMessage`/`ToolMessage`/`AttachmentTile`/`AttachmentOverlay`/`AttachmentPreview`/`ApiKeyPromptDialog`/`ChatSurface` 不再硬编码文案，统一调用 `t()`；新增键落在 `src/lib/i18n.ts` 的 `appTranslations.en/zh`（composerSend/composerAttachFiles/composerRemoveAttachment/composerDropFiles/composerMaxFiles/composerFileTooLarge/composerFileFailed/thinkingBlockLabel/assistantErrorPrefix/assistantRequestAborted/toolCallLabel/toolCallPreparing/toolCallNoOutput/noSessionSet/attachmentPreviewLoading/attachmentPreviewPage/attachmentPreviewUnavailable/attachmentShowPreview/attachmentShowText/download/apiKeyPromptTitle/apiKeyPromptDescription/apiKeyPromptPlaceholder/apiKeyPromptSaveFailed），并复用既有 `thinkingOff…thinkingXHigh`/`input`/`output`/`stop`/`close`/`save`/`cancel`/`composerPlaceholder`。本轮新增 4 键：`copyCode`（Copy code / 复制代码，聊天与工具卡代码块标题栏复制按钮的恒定 tooltip）、`copiedBang`（Copied! / 已复制！，复制后的可见反馈文本）、`copyOutput`（Copy output / 复制输出，console 输出块复制按钮的恒定 tooltip）、`consoleBlockLabel`（console / 控制台，console 输出块标题栏左标签）——四键取值均来自旧 pi 英文表与原 `piChineseOverrides` 覆盖表，与消息操作/⋯ 菜单仍在用的 `copy`/`copied`（Copy/Copied、复制/已复制）**刻意分开**。语言在每次 `t()` 调用时读取（快照预应用/切换后立即生效），document lang/dir 契约不变；surface 组件的 `renderToStaticMarkup` 测试因默认语言回退 `navigator.language`（中文机器上即 zh），在文件级 `beforeEach(applyAppLanguageFromSnapshot('en'))` 固定语言，另各保留一处 zh 断言覆盖本地化生效。子 agent 运行详情 Tab 已无独立行内组件：`AbortedMessage.tsx`（“Request aborted” 硬编码组件）无使用者已删除，不再从 surface 桶导出。
+- **Markdown 链接分类与本地文件解析**：`surface/markdown-links.ts` (171 行) 为纯函数模块，由 `surface/rehype-local-file-paths.ts` 与 `surface/Markdown.tsx` 共用。`resolveMarkdownLocalFileHref` / `resolveMarkdownLocalFileTarget` 识别 `file://` URI、Windows 绝对路径、白名单前缀 Unix 本地路径、相对路径及排除常见域名 TLD 的单文件名，完成 percent-decode、query/hash 剥离与 `#L行号` / `:line[:col]` 行号提取，供 `rehype-local-file-paths.ts` 将本地文件 `<a>` 转为 `<qf-file-path>` 跳转节点；`classifyMarkdownLinkHref` 在 `Markdown.tsx` 的 `a` 渲染器中将 href 分为 `external` / `internal`（新标签打开）、`protocol`（`mailto:`）、`hash`（页内平滑滚动）与 `invalid`（降级为 `<span>` 防误跳当前会话 URL 或执行不安全协议）。
+- **下一步建议条**：`surface/NextIntentsStrip.tsx` (98 行) 渲染挂在输入框上方的轻量建议胶囊条（`.quickforge-next-intents-strip`，`items` 为空时返回 `null`）；每条胶囊默认单击调 `onFill` 填入输入框防误触，按住 `Ctrl/Cmd` 点击或点击右侧发送箭头调 `onSend` 直接发送，末尾提供 `onDismiss` 收起按钮；由 `surface/use-next-intents-surface.ts` re-export，经 `surface/ChatSurface.tsx` 在 `.quickforge-composer-stack`（`TurnSummaryHandoffStrip` 下方）挂载。
 
 ### 标题栏 Git 组件 (`git/`)
 
@@ -611,6 +622,7 @@ bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自�
 - `bots/bots-data.ts` (329 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
 - `bots/BotSidebarList.tsx` (263 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物（`quietIdle` 待机静止）+ 状态文本
 - `bots/BotDialogs.tsx` (439 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（顶栏 44px 预览 + 68px 可试玩小橱窗与 7 状态试播 / 4 形态实时预览卡片 / 软团子顶饰 + 小猫样式 + 小机宠款式胶囊 / 预设色板中英文名 / 身体色 / 眼睛色或小机宠屏幕光色 / 是否动 / `showOnComposer`，含防抖卸载补写）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）
+- `bots/BotMascotAppearanceControls.tsx` (183 行) # 助手形象外观选择器：4 形态实时预览卡片（34px 静态 `BotMascot`）、按形态条件渲染的饰件胶囊（`mochi` 顶饰 / `cat` 样式 / `deskbot` 款式）、8 组预设色板（`MASCOT_PALETTES` + 中英文名）与身体色 / 眼睛色（`deskbot` 为屏幕光色）自定义取色器；由 `bots/BotDialogs.tsx` 在 bot 设置对话框内挂载并接入 `scheduleMascotSave`
 - `bots/BotHeartbeatSections.tsx` (244 行) # 心跳诊断摘要与操作模板分区：导出 `BotHeartbeatStatusSummary`（展示上次/下次唤醒时间、最近判活/跳过原因、连续失败次数与 `lastError` 原文，并提供 `wakeBot` 立即催醒入口）与 `BotHeartbeatTemplateSection`（折叠面板查看、编辑、保存或重置 `.bot/heartbeat.md`，带默认/自定义徽标与切 bot `cancelled` 竞态守卫）；经 `bots/BotSettingsSections.tsx` 桶 re-export，由 `bots/BotDialogs.tsx` 在 bot 设置对话框内渲染
 - `bots/NewBotDialog.tsx` (183 行) # 新建 bot 对话框：名称输入、44px 实时预览 +「随机一套」按钮、自动错开已有 bot 外观的 4 形态选择器，创建时传入完整 `mascot`
 - `bots/mascot/BotMascot.tsx` (287 行) # 吉祥物主体：按 `shape` 分发渲染 4 套形态（`mochi` 软团子 / `deskbot` 桌面小机宠 / `cat` 极简小猫团 / `classic` 经典圆球）与专属饰件、`useId()` 隔离每实例 `<defs>` ID、自适应微描边、按亮度设置 `data-body-tone` 与 `deriveMascotColors` 辅色变量、`quietIdle` 列表待机静止、空闲视线轻追鼠标、`waiting`/`alert` 态 `onActionClick` 快捷入口、贴脸汗滴与独立空气浮标双层挂载；`BotMascotLook` 与服务端 `bot.mascot` 对齐

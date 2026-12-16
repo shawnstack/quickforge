@@ -5,8 +5,9 @@
 ```
 .github/
 ├── workflows/
-│   ├── ci.yml              # CI 工作流 (29 行)
-│   └── desktop-build.yml   # 桌面三端构建工作流
+│   ├── ci.yml              # CI 工作流 (25 行)
+│   ├── desktop-build.yml   # 桌面三端构建工作流
+│   └── lockfile-check.yml  # 依赖锁文件 npm ci 校验工作流 (43 行)
 ├── ISSUE_TEMPLATE/
 │   ├── bug_report.md        # Bug 报告模板 (38 行)
 │   └── feature_request.md   # 功能请求模板 (23 行)
@@ -15,18 +16,28 @@
 
 ---
 
-## `workflows/ci.yml` — CI 工作流 (29 行)
+## `workflows/ci.yml` — CI 工作流 (25 行)
 
 - **触发**: push / pull request 到 main 或 master 分支
 - **运行环境**: ubuntu-latest
-- **Node 版本**: 22.19.x
+- **Node 版本**: 跟随 `.nvmrc`（当前 `24`）
 - **步骤**:
   1. `actions/checkout@v4`
-  2. `actions/setup-node@v4` (带 npm 缓存)
+  2. `actions/setup-node@v4` (`node-version-file: '.nvmrc'`，带 npm 缓存)
   3. `npm ci`
   4. `npm run lint`
   5. `npm run test`
   6. `npm run build`
+
+## `workflows/lockfile-check.yml` — 依赖锁文件校验工作流 (43 行)
+
+- **触发**: push / pull request 到 `dev`、`main` 或 `master` 分支，且改动涉及 `package.json`、`package-lock.json`、`.nvmrc`、`desktop-build.yml` 或 `lockfile-check.yml`
+- **运行环境**: ubuntu-latest
+- **Node 版本**: 跟随 `.nvmrc`（当前 `24`）
+- **步骤**:
+  1. `actions/checkout@v4`
+  2. `actions/setup-node@v4` (`node-version-file: '.nvmrc'`，带 npm 缓存)
+  3. `npm ci --ignore-scripts`（在发版打 tag 之前及早暴露 lockfile 与 `package.json` 或 npm 版本不兼容问题）
 
 ## `workflows/desktop-build.yml` — 桌面三端构建工作流
 
@@ -36,10 +47,10 @@
   - Windows: `windows-latest` → `npm run desktop:build:win`
   - macOS: `macos-latest` → `npm run desktop:build:mac`
   - Linux: `ubuntu-latest` → `npm run desktop:build:linux`
-- **Node 版本**: 22.19.x
+- **Node 版本**: 跟随 `.nvmrc`（当前 `24`）
 - **步骤**:
   1. `actions/checkout@v4`
-  2. `actions/setup-node@v4` (带 npm 缓存)
+  2. `actions/setup-node@v4` (`node-version-file: '.nvmrc'`，带 npm 缓存)
   3. Linux runner 额外安装 `libarchive-tools` 和 FUSE 2 兼容库（`libfuse2t64`，回退 `libfuse2`），并设置 `APPIMAGE_EXTRACT_AND_RUN=1` 以支持 AppImage 工具链
   4. `npm ci`
   5. 按平台执行桌面构建脚本；Linux AppImage 显式使用安全可执行名 `quickforge`，避免从 scoped npm 包名推导出非法路径字符

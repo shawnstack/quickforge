@@ -80,4 +80,4 @@
 
 ### `.nvmrc`
 
-- Node 版本管理配置
+- Node 版本管理配置（当前 `24`），作为本地开发与 `.github/workflows/` 统一的 Node/npm 版本基准（对外运行兼容下限仍由 `package.json` 的 `engines.node` 维护）

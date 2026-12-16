@@ -125,6 +125,14 @@ npm run lint
 npm run build
 ```
 
+若自上一个 tag 以来修改过 `package.json` 或 `package-lock.json`（或切换了 `.nvmrc` 的 Node 版本），还必须额外执行一次 lockfile 一致性预检，确保与 GitHub Actions（`.nvmrc` 指定版本）兼容：
+
+```bash
+npm ci --dry-run
+```
+
+> 若本地与 `.nvmrc` / CI 的 npm 主版本不同，改用 CI 同款 npm 版本执行 `npx --yes npm@<ci-npm-version> ci --dry-run`；若报 `Missing: ... from lock file`，先用对应版本执行 `install --package-lock-only` 补齐后再继续发版。
+
 test 为发布硬门禁：正式发布任何 test 失败，不得创建 release commit、tag 或 push，不能以“历史失败”豁免；修复并重新通过后才可继续。
 
 如命令失败：
@@ -182,6 +190,8 @@ git status --short
 git log --oneline -1
 git tag --points-at HEAD
 ```
+
+随后核对 GitHub Actions 的 `Desktop Build` 工作流是否已被新 tag 触发并顺利通过 `Run npm ci`（可通过 GitHub 页面或 API 查询对应 tag 的最新 run），确认没有因依赖或环境问题早退后再结束发版流程。
 
 ## 4. npm 发布策略
 
@@ -270,7 +280,7 @@ npm deprecate @shawnstack/quickforge@<version> "Deprecated release, please upgra
 1. 检查工作区和分支。
 2. 默认按 3.3–3.6 手动流程执行：patch 递增、发布文档更新、test/lint/build 验证、运行时包和离线包生成；`npm run release:patch:prepare` 仅当人工明确要求调试该脚本时使用（见 3.2）。
 3. 复核脚本输出、`git diff` 和 `git status`。
-4. Git commit、tag、push。
+4. Git commit、tag、push，并核对对应 tag 的 `Desktop Build` Actions 工作流已触发且未在 `Run npm ci` 阶段早退。
 5. 不自动 npm publish；最终给用户完整 npm 发布指令。
 
 最终回复必须包含：
@@ -278,7 +288,8 @@ npm deprecate @shawnstack/quickforge@<version> "Deprecated release, please upgra
 - 新版本号。
 - release commit。
 - tag。
-- test、lint、build、离线包生成结果。
+- test、lint、build、离线包生成结果（以及改过依赖时的 `npm ci --dry-run` 结果）。
 - 离线包路径。
+- `Desktop Build` 工作流触发/状态。
 - npm 发布指令。
 - 发现的 warning / 风险。

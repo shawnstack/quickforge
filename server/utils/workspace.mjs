@@ -17,7 +17,13 @@ export function getToolWorkspaceRoot(context) {
 
 export function isInside(parent, child) {
   const relative = path.relative(parent, child)
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+  return relative === '' || (
+    relative !== '..'
+    && !relative.startsWith(`..${path.sep}`)
+    && !relative.startsWith('../')
+    && !relative.startsWith('..\\')
+    && !path.isAbsolute(relative)
+  )
 }
 
 export function resolveWorkspacePath(input = '.', context) {
@@ -41,7 +47,7 @@ export function toWorkspaceRelative(fullPath, context) {
 
 export function isSensitiveWorkspacePath(fullPath, context) {
   const relative = toWorkspaceRelative(fullPath, context)
-  const parts = relative.split('/').map((part) => part.toLocaleLowerCase())
+  const parts = relative.split('/').map((part) => part.toLowerCase())
   const name = parts.at(-1) || ''
   return (
     parts.includes('.git') ||
@@ -75,6 +81,13 @@ async function realpathNearestExistingParent(inputPath) {
       return await fs.realpath(current)
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error
+      const linkStat = await fs.lstat(current).catch(() => null)
+      if (linkStat?.isSymbolicLink()) {
+        const escapeError = new Error('Path traverses a dangling symbolic link')
+        escapeError.statusCode = 403
+        escapeError.errorCode = 'WORKSPACE_PATH_ESCAPE'
+        throw escapeError
+      }
       const parent = path.dirname(current)
       if (parent === current) throw error
       current = parent
@@ -92,6 +105,13 @@ async function assertSafeWorkspacePathWithRoot(fullPath, context, workspaceReal,
     targetReal = await fs.realpath(fullPath)
   } catch (error) {
     if (options.forWrite && error?.code === 'ENOENT') {
+      const targetLstat = await fs.lstat(fullPath).catch(() => null)
+      if (targetLstat?.isSymbolicLink()) {
+        const escapeError = new Error(`Path resolves outside the selected project: ${toWorkspaceRelative(fullPath, context)}`)
+        escapeError.statusCode = 403
+        escapeError.errorCode = 'WORKSPACE_PATH_ESCAPE'
+        throw escapeError
+      }
       targetReal = await realpathNearestExistingParent(path.dirname(fullPath))
     } else if (options.ignoreMissing && error?.code === 'ENOENT') {
       return
@@ -143,7 +163,7 @@ export async function pathExists(dir) {
 export async function assertDirectory(dir) {
   const stat = await fs.stat(dir).catch(() => null)
   if (!stat || !stat.isDirectory()) {
-    const error = new Error(`Project directory does not exist: ${dir}`)
+    const error = new Error('Project directory does not exist')
     error.statusCode = 400
     throw error
   }
@@ -190,7 +210,7 @@ export async function directorySize(dir) {
 }
 
 export function shouldSkipSearchDir(name) {
-  return ['.git', 'node_modules', 'dist', 'dist-ssr', '.vite'].includes(name)
+  return ['.git', 'node_modules', 'dist', 'dist-ssr', '.vite'].includes(String(name || '').toLowerCase())
 }
 
 export function shouldSearchFile(name) {

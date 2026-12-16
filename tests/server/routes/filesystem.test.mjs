@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promises as fs } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { handleFilesystemApi } from '../../../server/routes/filesystem.mjs'
+import { handleFilesystemApi, isPathWithinRoots } from '../../../server/routes/filesystem.mjs'
 
 const cleanupPaths = []
 
@@ -109,11 +109,32 @@ describe('filesystem routes', () => {
     ).rejects.toMatchObject({ statusCode: 400 })
   })
 
-  it('rejects a non-existent parentPath with 404', async () => {
+  it('rejects a non-existent parentPath with 404 without leaking the host path', async () => {
     const missingParent = path.join(os.homedir(), `.quickforge-mkdir-test-missing-${Date.now()}`)
-    await expect(
-      handleFilesystemApi(request('POST', { parentPath: missingParent, name: 'child' }), createResponse().res, mkdirUrl()),
-    ).rejects.toMatchObject({ statusCode: 404 })
+    try {
+      await handleFilesystemApi(request('POST', { parentPath: missingParent, name: 'child' }), createResponse().res, mkdirUrl())
+      throw new Error('Expected request to fail')
+    } catch (error) {
+      expect(error.statusCode).toBe(404)
+      expect(error.message).not.toContain(missingParent)
+    }
+  })
+
+  it('allows creating and listing directories with ..foo names under an allowed root', async () => {
+    const baseDir = await makeBaseDir()
+    const { res, captured } = createResponse()
+    await handleFilesystemApi(request('POST', { parentPath: baseDir, name: '..foo' }), res, mkdirUrl())
+    expect(captured.status).toBe(200)
+    const dotdotDir = path.join(baseDir, '..foo')
+    const list = createResponse()
+    await handleFilesystemApi(
+      request('GET'),
+      list.res,
+      new URL(`http://localhost/api/filesystem/directories?path=${encodeURIComponent(dotdotDir)}`),
+    )
+    expect(list.captured.status).toBe(200)
+    expect(isPathWithinRoots(path.join(baseDir, '..foo'), [baseDir])).toBe(true)
+    expect(isPathWithinRoots(path.join(baseDir, '..', 'outside'), [baseDir])).toBe(false)
   })
 
   it('rejects a parentPath outside allowed roots with 403 when constructible', async () => {

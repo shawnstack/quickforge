@@ -68,7 +68,13 @@ export function normalizeSkillNames(value) {
 
 function isPathInside(root, target) {
   const relative = path.relative(root, target)
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+  return relative === '' || (
+    relative !== '..'
+    && !relative.startsWith(`..${path.sep}`)
+    && !relative.startsWith('../')
+    && !relative.startsWith('..\\')
+    && !path.isAbsolute(relative)
+  )
 }
 
 async function readJsonFile(file, defaultValue = {}) {
@@ -125,10 +131,15 @@ function normalizeMetadata(value) {
 
 async function listSkillDirectories(root) {
   if (!root || !existsSync(root)) return []
-  const entries = await fs.readdir(root, { withFileTypes: true })
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => path.join(root, entry.name))
+  try {
+    const entries = await fs.readdir(root, { withFileTypes: true })
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join(root, entry.name))
+  } catch (error) {
+    if (['ENOTDIR', 'EACCES', 'EPERM', 'ENOENT'].includes(error?.code)) return []
+    throw error
+  }
 }
 
 function splitMetadataList(value) {
@@ -533,7 +544,20 @@ export async function readSkillResource(skill, resourcePath, options = {}) {
     throw error
   }
 
-  const stat = await fs.stat(file).catch(() => null)
+  const rootReal = await fs.realpath(rootDir).catch(() => null)
+  const fileReal = await fs.realpath(file).catch(() => null)
+  if (!rootReal || !fileReal) {
+    const error = new Error(`skill resource not found: ${input}`)
+    error.statusCode = 404
+    throw error
+  }
+  if (!isPathInside(rootReal, fileReal)) {
+    const error = new Error(`resource path is outside the skill directory: ${input}`)
+    error.statusCode = 403
+    throw error
+  }
+
+  const stat = await fs.stat(fileReal).catch(() => null)
   if (!stat || !stat.isFile()) {
     const error = new Error(`skill resource not found: ${input}`)
     error.statusCode = 404
@@ -545,7 +569,7 @@ export async function readSkillResource(skill, resourcePath, options = {}) {
     throw error
   }
 
-  const text = await fs.readFile(file, 'utf8')
+  const text = await fs.readFile(fileReal, 'utf8')
   const lines = text.split(/\r?\n/)
   const offset = clampNumber(options.offset || undefined, 1, 1, Number.MAX_SAFE_INTEGER)
   const limit = clampNumber(options.limit || undefined, 200, 1, 2000)

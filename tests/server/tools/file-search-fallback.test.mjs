@@ -38,6 +38,10 @@ beforeAll(async () => {
   await fs.writeFile(path.join(tmpDir, 'credentials.json'), '{"token":"sk-live-secret"}\n', 'utf8')
   await fs.mkdir(path.join(tmpDir, 'config'), { recursive: true })
   await fs.writeFile(path.join(tmpDir, 'config', 'secrets.json'), '{"token":"sk-live-secret"}\n', 'utf8')
+  await fs.writeFile(path.join(tmpDir, '.ENV'), 'API_KEY=sk-upper-secret\n', 'utf8')
+  await fs.writeFile(path.join(tmpDir, 'Server.PEM'), 'sk-upper-secret\n', 'utf8')
+  await fs.mkdir(path.join(tmpDir, 'sub', '.git'), { recursive: true })
+  await fs.writeFile(path.join(tmpDir, 'sub', '.git', 'config'), 'sk-upper-secret\n', 'utf8')
 })
 
 afterAll(async () => {
@@ -67,5 +71,18 @@ describe('grep_files Node fallback', () => {
   it('still skips sensitive files in filesWithMatches mode', async () => {
     const result = await toolGrepFiles({ query: 'sk-live-secret', filesWithMatches: true }, context)
     expect(result.content).toBe('No matches found.')
+  })
+
+  it('skips uppercase sensitive files and nested .git directories in Node fallback', async () => {
+    const result = await toolGrepFiles({ query: 'sk-upper-secret' }, context)
+    expect(result.content).toBe('No matches found.')
+    expect(result.details.count).toBe(0)
+  })
+
+  it('searches a single file path without throwing ENOTDIR in Node fallback', async () => {
+    const result = await toolGrepFiles({ query: 'needle', path: 'app.js' }, context)
+    expect(result.details.backend).toBe('node')
+    expect(result.details.count).toBe(1)
+    expect(result.content).toContain('app.js:1:')
   })
 })

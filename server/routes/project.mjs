@@ -12,6 +12,7 @@ import { configuredCommandDirectories, listProjectCommands, createCommandFile } 
 import { atomicProjectConfigUpdate } from '../storage.mjs'
 import { getWorkspaceRoot, setWorkspaceRoot } from '../utils/workspace.mjs'
 import { selectDirectoryDialog, openPathInFileManager, openPathInIDEA, openPathInVSCode } from '../utils/platform.mjs'
+import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
 function isPathWithinAllowedRoot(targetPath, rootDir) {
@@ -21,7 +22,51 @@ function isPathWithinAllowedRoot(targetPath, rootDir) {
   const comparableTarget = process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget
   const comparableRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot
   const relative = path.relative(comparableRoot, comparableTarget)
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+  return relative === '' || (
+    relative !== '..'
+    && !relative.startsWith(`..${path.sep}`)
+    && !relative.startsWith('../')
+    && !relative.startsWith('..\\')
+    && !path.isAbsolute(relative)
+  )
+}
+
+async function resolveRealOrAnchoredPath(inputPath, rejectDanglingSymlink) {
+  let current = path.resolve(inputPath)
+  while (true) {
+    try {
+      const currentReal = await fs.realpath(current)
+      const suffix = path.relative(current, path.resolve(inputPath))
+      return suffix ? path.join(currentReal, suffix) : currentReal
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+      if (rejectDanglingSymlink) {
+        const linkStat = await fs.lstat(current).catch(() => null)
+        if (linkStat?.isSymbolicLink()) {
+          const escapeError = new Error('Path resolves outside allowed project directories')
+          escapeError.statusCode = 403
+          escapeError.errorCode = 'WORKSPACE_PATH_ESCAPE'
+          throw escapeError
+        }
+      }
+      const parent = path.dirname(current)
+      if (parent === current) throw error
+      current = parent
+    }
+  }
+}
+
+async function assertRealPathWithinAllowedRoots(resolvedTarget, allowedRoots) {
+  const allowedRealRoots = await Promise.all(
+    allowedRoots.map((rootDir) => resolveRealOrAnchoredPath(rootDir, false).catch(() => path.resolve(rootDir))),
+  )
+  const targetReal = await resolveRealOrAnchoredPath(resolvedTarget, true)
+  if (!allowedRealRoots.some((allowedRoot) => isPathWithinAllowedRoot(targetReal, allowedRoot))) {
+    const error = new Error('Path resolves outside allowed project directories')
+    error.statusCode = 403
+    error.errorCode = 'WORKSPACE_PATH_ESCAPE'
+    throw error
+  }
 }
 
 function allowedProjectOpenRoots(root, commandDir) {
@@ -194,6 +239,7 @@ export async function handleProjectApi(req, res, url, context = {}) {
       error.errorCode = 'PATH_OUTSIDE_PROJECT'
       throw error
     }
+    await assertRealPathWithinAllowedRoots(resolved, allowedRoots)
     await openPathInFileManager(resolved)
     sendJson(res, 200, { ok: true })
     return

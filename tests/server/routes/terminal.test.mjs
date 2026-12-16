@@ -1,7 +1,10 @@
+import { EventEmitter } from 'node:events'
+import { createRequire } from 'node:module'
 import { Readable } from 'node:stream'
 import os from 'node:os'
 import path from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { WebSocketServer } from 'ws'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleTerminalApi, handleTerminalUpgrade } from '../../../server/routes/terminal.mjs'
 
 const mocks = vi.hoisted(() => ({
@@ -319,5 +322,191 @@ describe('terminal websocket upgrade', () => {
 
     expect(socket.write).toHaveBeenCalledWith('HTTP/1.1 403 Terminal is only available from localhost\r\n\r\n')
     expect(socket.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('handles socket error while assertLocalTerminalRequest is pending without crashing or upgrading', async () => {
+    let resolveCapabilities
+    mocks.terminalCapabilities.mockImplementation(() => new Promise((resolve) => {
+      resolveCapabilities = resolve
+    }))
+
+    const socket = Object.assign(new EventEmitter(), {
+      write: vi.fn(),
+      destroy: vi.fn(function () {
+        this.destroyed = true
+      }),
+      destroyed: false,
+    })
+    const handleUpgradeSpy = vi.spyOn(WebSocketServer.prototype, 'handleUpgrade').mockImplementation(() => {})
+
+    try {
+      handleTerminalUpgrade(
+        { method: 'GET', headers: {} },
+        socket,
+        Buffer.alloc(0),
+        url('/api/terminal/sessions/s1/ws'),
+        { isLocalRequest: true },
+      )
+
+      expect(() => socket.emit('error', new Error('ECONNRESET'))).not.toThrow()
+      resolveCapabilities({ enabled: true })
+      await flushAsync()
+
+      expect(handleUpgradeSpy).not.toHaveBeenCalled()
+    } finally {
+      handleUpgradeSpy.mockRestore()
+    }
+  })
+})
+
+describe('terminal-manager quota, concurrency, and resize validation', () => {
+  const requireFromHere = createRequire(import.meta.url)
+  const savedMaxTerminals = process.env.QUICKFORGE_MAX_TERMINALS
+  let savedVendorCacheEntry
+  let vendorEntryPath
+  let realManager
+  let spawnedPtys
+
+  function createFakePty() {
+    let exitHandler = null
+    const pty = {
+      resize: vi.fn(),
+      write: vi.fn(),
+      kill: vi.fn(),
+      onData: vi.fn(),
+      onExit: vi.fn((cb) => {
+        exitHandler = cb
+      }),
+      emitExit(exitCode = 0, signal = null) {
+        exitHandler?.({ exitCode, signal })
+      },
+    }
+    return pty
+  }
+
+  async function loadRealManager(maxSessions = 2) {
+    process.env.QUICKFORGE_MAX_TERMINALS = String(maxSessions)
+    vi.resetModules()
+    spawnedPtys = []
+    const mod = await vi.importActual('../../../server/terminal/terminal-manager.mjs')
+    vendorEntryPath = mod.vendoredPtyEntryPath()
+    savedVendorCacheEntry = requireFromHere.cache[vendorEntryPath]
+    requireFromHere.cache[vendorEntryPath] = {
+      id: vendorEntryPath,
+      filename: vendorEntryPath,
+      loaded: true,
+      exports: {
+        spawn: vi.fn(() => {
+          const instance = createFakePty()
+          spawnedPtys.push(instance)
+          return instance
+        }),
+      },
+    }
+    realManager = mod
+    return mod
+  }
+
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) mock.mockReset()
+    mocks.resolveTerminalShellProfile.mockResolvedValue({ id: 'default', name: 'Shell', command: 'auto' })
+  })
+
+  afterEach(() => {
+    realManager?.shutdownTerminalSessions?.()
+    realManager = null
+    if (vendorEntryPath) {
+      if (savedVendorCacheEntry) requireFromHere.cache[vendorEntryPath] = savedVendorCacheEntry
+      else delete requireFromHere.cache[vendorEntryPath]
+      vendorEntryPath = null
+      savedVendorCacheEntry = undefined
+    }
+    if (savedMaxTerminals === undefined) delete process.env.QUICKFORGE_MAX_TERMINALS
+    else process.env.QUICKFORGE_MAX_TERMINALS = savedMaxTerminals
+  })
+
+  it('does not count exited sessions against MAX_SESSIONS active quota', async () => {
+    const manager = await loadRealManager(2)
+    await manager.createTerminalSession({ cwd: workspaceRoot, name: 't1' })
+    await manager.createTerminalSession({ cwd: workspaceRoot, name: 't2' })
+
+    spawnedPtys[0].emitExit(0, null)
+
+    const third = await manager.createTerminalSession({ cwd: workspaceRoot, name: 't3' })
+    expect(third.name).toBe('t3')
+    expect(manager.listTerminalSessions().filter((s) => !s.exited)).toHaveLength(2)
+  })
+
+  it('prevents concurrent createTerminalSession calls from exceeding MAX_SESSIONS', async () => {
+    const manager = await loadRealManager(2)
+    let releaseGate
+    const gate = new Promise((resolve) => {
+      releaseGate = resolve
+    })
+    mocks.resolveTerminalShellProfile.mockImplementation(async () => {
+      await gate
+      return { id: 'default', name: 'Shell', command: 'auto' }
+    })
+
+    const settledPromise = Promise.allSettled([
+      manager.createTerminalSession({ cwd: workspaceRoot, name: 'c1' }),
+      manager.createTerminalSession({ cwd: workspaceRoot, name: 'c2' }),
+      manager.createTerminalSession({ cwd: workspaceRoot, name: 'c3' }),
+      manager.createTerminalSession({ cwd: workspaceRoot, name: 'c4' }),
+    ])
+
+    await flushAsync()
+    releaseGate()
+
+    const results = await settledPromise
+    const fulfilled = results.filter((item) => item.status === 'fulfilled')
+    const rejected = results.filter((item) => item.status === 'rejected')
+
+    expect(fulfilled).toHaveLength(2)
+    expect(rejected).toHaveLength(2)
+    for (const item of rejected) {
+      expect(item.reason).toMatchObject({ statusCode: 429 })
+    }
+  })
+
+  it('rejects NaN and Infinity resize with 400 without mutating existing cols/rows', async () => {
+    const manager = await loadRealManager(4)
+    const session = await manager.createTerminalSession({ cwd: workspaceRoot, cols: 90, rows: 28 })
+    const fakePty = spawnedPtys[0]
+
+    expect(typeof manager.resizeTerminalSession).toBe('function')
+    expect(() => manager.resizeTerminalSession(session.id, Infinity, 28)).toThrow()
+    try {
+      manager.resizeTerminalSession(session.id, Infinity, 28)
+    } catch (err) {
+      expect(err).toMatchObject({ statusCode: 400 })
+    }
+    try {
+      manager.resizeTerminalSession(session.id, Number.NaN, 28)
+    } catch (err) {
+      expect(err).toMatchObject({ statusCode: 400 })
+    }
+    expect(fakePty.resize).not.toHaveBeenCalled()
+
+    const wsClient = Object.assign(new EventEmitter(), {
+      OPEN: 1,
+      readyState: 1,
+      send: vi.fn(),
+      close: vi.fn(),
+    })
+    manager.attachTerminalClient(session.id, wsClient)
+
+    wsClient.emit('message', Buffer.from(JSON.stringify({ type: 'resize', cols: 'Infinity', rows: 28 })))
+    wsClient.emit('message', Buffer.from(JSON.stringify({ type: 'resize', cols: 'NaN', rows: 28 })))
+    expect(fakePty.resize).not.toHaveBeenCalled()
+
+    const current = manager.listTerminalSessions().find((item) => item.id === session.id)
+    expect(current.cols).toBe(90)
+    expect(current.rows).toBe(28)
+
+    const resized = manager.resizeTerminalSession(session.id, 132, 42)
+    expect(fakePty.resize).toHaveBeenCalledWith(132, 42)
+    expect(resized.cols).toBe(132)
+    expect(resized.rows).toBe(42)
   })
 })

@@ -49,10 +49,16 @@ async function getFilesystemRoots() {
   return roots
 }
 
-function isPathWithinRoots(resolved, allowedRoots) {
+export function isPathWithinRoots(resolved, allowedRoots) {
   return allowedRoots.some((root) => {
     const rel = path.relative(root, resolved)
-    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+    return rel === '' || (
+      rel !== '..'
+      && !rel.startsWith(`..${path.sep}`)
+      && !rel.startsWith('../')
+      && !rel.startsWith('..\\')
+      && !path.isAbsolute(rel)
+    )
   })
 }
 
@@ -122,7 +128,7 @@ async function createFilesystemDirectory(parentPath, name, allowedRoots) {
   try {
     await assertDirectory(resolvedParent)
   } catch {
-    const error = new Error(`Parent directory does not exist: ${resolvedParent}`)
+    const error = new Error('Parent directory does not exist')
     error.statusCode = 404
     throw error
   }

@@ -1,3 +1,4 @@
+import os from 'node:os'
 import { renderLanUnlockPage } from '../routes/lan-access.mjs'
 import { serveStatic } from '../routes/static.mjs'
 import { handleTerminalUpgrade } from '../routes/terminal.mjs'
@@ -6,11 +7,23 @@ import { isLoopbackAddress } from '../utils/network.mjs'
 import { parseCookies } from '../share-store.mjs'
 import { lanAccessCookieName, verifyLanAccessToken } from '../lan-access-store.mjs'
 
+function normalizeHostname(value) {
+  const trimmed = String(value || '').trim().toLowerCase()
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    return trimmed.slice(1, -1)
+  }
+  return trimmed
+}
+
 function parseHostHeader(value) {
-  if (!value) return null
+  if (typeof value !== 'string' || !value) return null
+  if (/[\s/?#\\@]/.test(value) || value.endsWith(':')) return null
   try {
     const parsed = new URL(`http://${value}`)
-    return { hostname: parsed.hostname, port: parsed.port }
+    if (parsed.username || parsed.password) return null
+    if (parsed.pathname !== '/' || parsed.search || parsed.hash) return null
+    if (!parsed.hostname) return null
+    return { hostname: normalizeHostname(parsed.hostname), port: parsed.port }
   } catch {
     return null
   }
@@ -91,12 +104,49 @@ export function isStreamingResponse(res) {
 }
 
 // 构建 Host 校验、CORS 预检、局域网鉴权与静态/分享兜底响应策略。
-export function createHttpAccessPolicy({ host, port, vitePort, shareLanEnabled }) {
+export function createHttpAccessPolicy({
+  host,
+  port,
+  vitePort,
+  shareLanEnabled,
+  getNetworkInterfaces = os.networkInterfaces,
+  env,
+}) {
+  function collectAllowedHostnames() {
+    const activeEnv = env || process.env
+    const allowedHosts = new Set(['localhost', '127.0.0.1', '::1'])
+    const normalizedBindHost = normalizeHostname(host)
+    if (normalizedBindHost) allowedHosts.add(normalizedBindHost)
+
+    const extraHosts = String(activeEnv.QUICKFORGE_ALLOWED_HOSTS || '')
+      .split(',')
+      .map((item) => normalizeHostname(item))
+      .filter(Boolean)
+    for (const item of extraHosts) allowedHosts.add(item)
+
+    if (activeEnv.QUICKFORGE_ALLOW_REMOTE === '1' || shareLanEnabled) {
+      allowedHosts.add('0.0.0.0')
+      const interfaces = getNetworkInterfaces() || {}
+      for (const entries of Object.values(interfaces)) {
+        for (const entry of entries || []) {
+          if (!entry || entry.internal || typeof entry.address !== 'string') continue
+          const address = entry.address.split('%')[0]
+          const normalized = normalizeHostname(address)
+          if (normalized) allowedHosts.add(normalized)
+        }
+      }
+    }
+
+    return allowedHosts
+  }
+
   function isAllowedCorsOrigin(origin) {
+    if (typeof origin !== 'string' || !origin) return false
     try {
       const parsed = new URL(origin)
       if (!['http:', 'https:'].includes(parsed.protocol)) return false
-      if (!['localhost', '127.0.0.1'].includes(parsed.hostname)) return false
+      if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return false
+      if (!collectAllowedHostnames().has(normalizeHostname(parsed.hostname))) return false
       const originPort = parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
       return originPort === String(port) || originPort === String(vitePort)
     } catch {
@@ -107,11 +157,7 @@ export function createHttpAccessPolicy({ host, port, vitePort, shareLanEnabled }
   function isAllowedHostHeader(value) {
     const parsed = parseHostHeader(value)
     if (!parsed) return false
-    const allowedHosts = new Set(['localhost', '127.0.0.1', host])
-    if (process.env.QUICKFORGE_ALLOW_REMOTE === '1' || shareLanEnabled) {
-      allowedHosts.add('0.0.0.0')
-      allowedHosts.add(parsed.hostname)
-    }
+    const allowedHosts = collectAllowedHostnames()
     const expectedPort = String(port)
     const hostPort = parsed.port || '80'
     return allowedHosts.has(parsed.hostname) && hostPort === expectedPort
@@ -123,15 +169,23 @@ export function createHttpAccessPolicy({ host, port, vitePort, shareLanEnabled }
 
   function applyCorsAndPreflight(req, res) {
     const origin = req.headers.origin
-    if (origin && isAllowedCorsOrigin(origin)) {
+    const originAllowed = origin ? isAllowedCorsOrigin(origin) : false
+    if (origin && originAllowed) {
       res.setHeader('Access-Control-Allow-Origin', origin)
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
       res.setHeader('Access-Control-Allow-Headers', 'content-type, x-quickforge-action')
       res.setHeader('Access-Control-Max-Age', '86400')
     }
-    if (req.method === 'OPTIONS') {
-      res.writeHead(origin && !isAllowedCorsOrigin(origin) ? 403 : 204)
+    const method = String(req.method || 'GET').toUpperCase()
+    if (method === 'OPTIONS') {
+      res.writeHead(origin && !originAllowed ? 403 : 204)
       res.end()
+      return true
+    }
+    const isSafeMethod = method === 'GET' || method === 'HEAD'
+    if (origin && !originAllowed && !isSafeMethod) {
+      res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ error: 'Forbidden origin' }))
       return true
     }
     return false
@@ -198,6 +252,12 @@ export function createHttpAccessPolicy({ host, port, vitePort, shareLanEnabled }
 
   function handleUpgrade(req, socket, head) {
     if (!isAllowedRequestHost(req)) {
+      writeAndDestroySocket(socket, 'HTTP/1.1 403 Forbidden')
+      return
+    }
+
+    const origin = req.headers?.origin
+    if (origin && !isAllowedCorsOrigin(origin)) {
       writeAndDestroySocket(socket, 'HTTP/1.1 403 Forbidden')
       return
     }

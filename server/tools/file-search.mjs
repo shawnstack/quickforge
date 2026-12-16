@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { resolveWorkspacePath, toWorkspaceRelative, assertSafeWorkspacePath, truncateText, splitLines, walkFiles, getToolWorkspaceRoot } from '../utils/workspace.mjs'
+import { resolveWorkspacePath, toWorkspaceRelative, assertSafeWorkspacePath, isSensitiveWorkspacePath, shouldSearchFile, truncateText, splitLines, walkFiles, getToolWorkspaceRoot } from '../utils/workspace.mjs'
 import { resolveRipgrepExecutable } from '../utils/ripgrep.mjs'
 import { isCommandLogPath } from '../utils/command-log.mjs'
 import { signalProcessTree } from '../utils/process-tree.mjs'
@@ -39,6 +39,7 @@ const RIPGREP_MAX_FILESIZE = '1M'
 const RIPGREP_TIMEOUT_MS = 60 * 1000
 const DEFAULT_EXCLUDE_GLOBS = [
   '!.git/**',
+  '!**/.git/**',
   '!node_modules/**',
   '!dist/**',
   '!dist-ssr/**',
@@ -177,8 +178,8 @@ function buildRipgrepArgs(options, context) {
   if (options.afterContext > 0) args.push('-A', String(options.afterContext))
 
   for (const pattern of options.glob) args.push('--glob', pattern)
-  for (const pattern of DEFAULT_EXCLUDE_GLOBS) args.push('--glob', pattern)
-  for (const pattern of SENSITIVE_EXCLUDE_GLOBS) args.push('--glob', pattern)
+  for (const pattern of DEFAULT_EXCLUDE_GLOBS) args.push('--iglob', pattern)
+  for (const pattern of SENSITIVE_EXCLUDE_GLOBS) args.push('--iglob', pattern)
 
   args.push('--', options.query, toWorkspaceRelative(options.root, context) || '.')
   return args
@@ -277,16 +278,26 @@ async function grepFilesWithRipgrep(executable, options, context, runtime = {}) 
       killedForLimit = true
       stopRipgrep()
     }
+    const isSensitiveRipgrepFile = (relPath) => {
+      if (!relPath) return false
+      const fullPath = path.isAbsolute(relPath) ? path.resolve(relPath) : path.resolve(cwd, relPath)
+      return isSensitiveWorkspacePath(fullPath, context)
+    }
     const processLine = (line) => {
       if (!line || matches.length >= options.limit) return
       if (options.filesWithMatches) {
-        matches.push(ripgrepRelativePath(line))
+        const relPath = ripgrepRelativePath(line)
+        if (!relPath || isSensitiveRipgrepFile(relPath)) return
+        matches.push(relPath)
       } else {
         try {
-          const formatted = formatRipgrepJsonEvent(JSON.parse(line))
+          const event = JSON.parse(line)
+          const relPath = ripgrepRelativePath(event?.data?.path?.text)
+          if (relPath && isSensitiveRipgrepFile(relPath)) return
+          const formatted = formatRipgrepJsonEvent(event)
           if (formatted) matches.push(formatted)
         } catch {
-          // Ignore malformed partial output and let process exit handling decide fallback.
+          return
         }
       }
       if (matches.length >= options.limit) stopForLimit()
@@ -348,7 +359,10 @@ async function grepFilesWithNode(options, context, extraDetails = {}) {
     ? new RegExp(options.query, flags)
     : new RegExp(escapeRegExp(options.query), flags)
 
-  const files = await walkFiles(options.root, [], context)
+  const rootStat = await fs.stat(options.root)
+  const files = rootStat.isFile()
+    ? (isSensitiveWorkspacePath(options.root, context) || !shouldSearchFile(path.basename(options.root)) ? [] : [options.root])
+    : await walkFiles(options.root, [], context)
   const matches = []
 
   const candidateResults = await poolMap(files, async (file) => {

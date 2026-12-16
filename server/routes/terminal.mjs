@@ -122,17 +122,28 @@ export function handleTerminalUpgrade(req, socket, head, url, options = {}) {
 }
 
 async function handleTerminalUpgradeAsync(req, socket, head, url, options = {}) {
+  let socketFailed = false
+  const onSocketError = () => {
+    socketFailed = true
+    if (!socket.destroyed) {
+      socket.destroy?.()
+    }
+  }
+  socket.on?.('error', onSocketError)
+
   try {
     await assertLocalTerminalRequest(req, options.isLocalRequest)
+    if (socketFailed || socket.destroyed) return
+
     const match = url.pathname.match(/^\/api\/terminal\/sessions\/([^/]+)\/ws$/)
     if (!match) throw error('Not found', 404)
     const sessionId = decodeSegment(match[1])
+    if (socketFailed || socket.destroyed) return
 
     wsServer.handleUpgrade(req, socket, head, (ws) => {
-      ws.on('error', () => {
-        // The terminal manager installs its own handler after a successful attach.
-        // Keep this fallback so attach failures do not leave an unhandled ws error.
-      })
+      if (typeof socket.off === 'function') socket.off('error', onSocketError)
+      else socket.removeListener?.('error', onSocketError)
+      ws.on('error', () => undefined)
       try {
         attachTerminalClient(sessionId, ws)
       } catch (err) {
@@ -149,10 +160,14 @@ async function handleTerminalUpgradeAsync(req, socket, head, url, options = {}) 
       }
     })
   } catch (err) {
-    socket.on('error', () => {})
-    if (!socket.destroyed) {
-      try { socket.write(`HTTP/1.1 ${err.statusCode || 500} ${err.message || 'Terminal upgrade failed'}\r\n\r\n`) } catch { /* ignore */ }
+    if (!socketFailed && !socket.destroyed) {
+      try {
+        socket.write(`HTTP/1.1 ${err.statusCode || 500} ${err.message || 'Terminal upgrade failed'}\r\n\r\n`)
+      } catch {
+        socket.destroy?.()
+        return
+      }
     }
-    socket.destroy()
+    socket.destroy?.()
   }
 }

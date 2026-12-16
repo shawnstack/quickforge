@@ -145,14 +145,67 @@ export function createVSCodeOpenArgs(targetPath, platform = process.platform) {
 }
 
 export function shouldHideVSCodeLauncherWindow(command, platform = process.platform) {
-  return platform === 'win32' && path.win32.basename(command).toLowerCase() === 'cmd.exe'
+  if (platform !== 'win32') return false
+  const base = path.win32.basename(command).toLowerCase()
+  return base === 'cmd.exe' || base === 'powershell.exe' || base === 'pwsh.exe'
 }
 
-async function findIntelliJIdeaExecutable() {
+async function findWindowsExecutableInPath(exeNames, env = process.env, shimSiblingExes = []) {
+  const rawPath = env?.PATH ?? env?.Path ?? ''
+  if (!rawPath) return undefined
+  const dirs = String(rawPath)
+    .split(path.win32.delimiter)
+    .map((entry) => entry.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean)
+
+  for (const dir of dirs) {
+    const direct = await findExistingFile(exeNames.map((name) => path.join(dir, name)))
+    if (direct) return direct
+    for (const entry of shimSiblingExes) {
+      const shimPath = await findExistingFile([path.join(dir, entry.shim)])
+      if (!shimPath) continue
+      const sibling = await findExistingFile(entry.relativeExes.map((rel) => path.resolve(dir, rel)))
+      if (sibling) return sibling
+    }
+  }
+  return undefined
+}
+
+/** Build a PowerShell launch that resolves the Windows CLI shim and passes the target via environment variables. */
+export function createWindowsEditorFallbackLaunch(commandName, fixedArgs, targetPath, baseEnv = process.env) {
+  const env = createExternalAppEnv(baseEnv)
+  env.QUICKFORGE_OPEN_CMD = commandName
+  env.QUICKFORGE_OPEN_TARGET = targetPath
+  const prefix = fixedArgs.length ? `${fixedArgs.join(' ')} ` : ''
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    '$cmd = Get-Command -Name $env:QUICKFORGE_OPEN_CMD -ErrorAction Stop',
+    "$quoted = [char]34 + ($env:QUICKFORGE_OPEN_TARGET -replace '(\\\\*)$', '$1$1') + [char]34",
+    '$p = New-Object System.Diagnostics.ProcessStartInfo',
+    '$p.FileName = $cmd.Source',
+    '$p.UseShellExecute = $false',
+    `$p.Arguments = '${prefix}' + $quoted`,
+    '[void][System.Diagnostics.Process]::Start($p)',
+  ].join('; ')
+  const command = path.win32.join(
+    baseEnv?.SystemRoot || 'C:\\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  )
+  return {
+    command,
+    args: ['-NoProfile', '-NonInteractive', '-Command', script],
+    env,
+  }
+}
+
+async function findIntelliJIdeaExecutable(env = process.env) {
   const roots = [
-    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : undefined,
-    process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'JetBrains') : undefined,
-    process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)'], 'JetBrains') : undefined,
+    env?.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs') : undefined,
+    env?.PROGRAMFILES ? path.join(env.PROGRAMFILES, 'JetBrains') : undefined,
+    env?.['PROGRAMFILES(X86)'] ? path.join(env['PROGRAMFILES(X86)'], 'JetBrains') : undefined,
   ].filter(Boolean)
   const candidates = []
 
@@ -185,7 +238,7 @@ export function createFileManagerOpenArgs(targetPath, isDirectory, platform = pr
 /** Spawn the platform file manager directly, using verbatim arguments on Windows so `/select,` is never quoted. */
 async function spawnFileManagerProcess(resolved, isDirectory, platform, launch) {
   if (platform === 'win32' && resolved.includes('"')) {
-    const error = new Error(`Invalid Windows path: ${resolved}`)
+    const error = new Error('Invalid Windows path')
     error.statusCode = 400
     throw error
   }
@@ -242,7 +295,7 @@ export async function openPathInFileManager(targetPath, { platform = process.pla
   const resolved = path.resolve(String(targetPath || ''))
   const stat = await fs.stat(resolved).catch(() => null)
   if (!stat || (!stat.isDirectory() && !stat.isFile())) {
-    const error = new Error(`Path does not exist: ${resolved}`)
+    const error = new Error('Path does not exist')
     error.statusCode = 400
     throw error
   }
@@ -261,101 +314,132 @@ export async function openPathInFileManager(targetPath, { platform = process.pla
   await spawnFileManagerProcess(resolved, isDirectory, platform, launch)
 }
 
-export async function openPathInVSCode(targetPath) {
+export async function openPathInVSCode(targetPath, { platform = process.platform, launch = spawn, env = process.env } = {}) {
   const resolved = path.resolve(String(targetPath || ''))
   const stat = await fs.stat(resolved).catch(() => null)
   if (!stat || (!stat.isDirectory() && !stat.isFile())) {
-    const error = new Error(`Path does not exist: ${resolved}`)
+    const error = new Error('Path does not exist')
+    error.statusCode = 400
+    throw error
+  }
+  if (platform === 'win32' && resolved.includes('"')) {
+    const error = new Error('Invalid Windows path')
     error.statusCode = 400
     throw error
   }
 
   let command = 'code'
   let args = [resolved]
-  if (process.platform === 'darwin') {
+  let spawnEnv = createExternalAppEnv(env)
+  if (platform === 'darwin') {
     command = 'open'
     args = ['-a', 'Visual Studio Code', resolved]
-  } else if (process.platform === 'win32') {
+  } else if (platform === 'win32') {
     const candidates = [
-      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe') : undefined,
-      process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'Microsoft VS Code', 'Code.exe') : undefined,
-      process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)'], 'Microsoft VS Code', 'Code.exe') : undefined,
+      env?.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe') : undefined,
+      env?.PROGRAMFILES ? path.join(env.PROGRAMFILES, 'Microsoft VS Code', 'Code.exe') : undefined,
+      env?.['PROGRAMFILES(X86)'] ? path.join(env['PROGRAMFILES(X86)'], 'Microsoft VS Code', 'Code.exe') : undefined,
     ].filter(Boolean)
     const codeExecutable = await findExistingFile(candidates)
+      ?? await findWindowsExecutableInPath(
+        ['Code.exe', 'code.exe'],
+        env,
+        [{ shim: 'code.cmd', relativeExes: ['../Code.exe'] }],
+      )
     if (codeExecutable) {
       command = codeExecutable
-      args = createVSCodeOpenArgs(resolved)
+      args = createVSCodeOpenArgs(resolved, platform)
     } else {
-      command = 'cmd.exe'
-      args = ['/d', '/s', '/c', 'start', '""', '/b', 'code', '--reuse-window', resolved]
+      const fallback = createWindowsEditorFallbackLaunch('code', ['--reuse-window'], resolved, env)
+      command = fallback.command
+      args = fallback.args
+      spawnEnv = fallback.env
     }
   }
 
   await new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const child = launch(command, args, {
       detached: true,
       stdio: 'ignore',
-      windowsHide: shouldHideVSCodeLauncherWindow(command),
+      windowsHide: shouldHideVSCodeLauncherWindow(command, platform),
       shell: false,
-      env: createExternalAppEnv(),
+      env: spawnEnv,
     })
     child.once('error', (error) => {
       error.statusCode = 500
       reject(error)
     })
     child.once('spawn', () => {
-      child.unref()
+      child.unref?.()
       resolve()
     })
   })
 }
 
-export async function openPathInIDEA(targetPath) {
+export async function openPathInIDEA(targetPath, { platform = process.platform, launch = spawn, env = process.env } = {}) {
   const resolved = path.resolve(String(targetPath || ''))
   const stat = await fs.stat(resolved).catch(() => null)
   if (!stat || (!stat.isDirectory() && !stat.isFile())) {
-    const error = new Error(`Path does not exist: ${resolved}`)
+    const error = new Error('Path does not exist')
+    error.statusCode = 400
+    throw error
+  }
+  if (platform === 'win32' && resolved.includes('"')) {
+    const error = new Error('Invalid Windows path')
     error.statusCode = 400
     throw error
   }
 
   let command = 'idea'
   let args = [resolved]
-  if (process.platform === 'darwin') {
+  let spawnEnv = createExternalAppEnv(env)
+  if (platform === 'darwin') {
     command = 'open'
     args = ['-a', 'IntelliJ IDEA', resolved]
-  } else if (process.platform === 'win32') {
+  } else if (platform === 'win32') {
     const fixedCandidates = [
-      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'IntelliJ IDEA', 'bin', 'idea64.exe') : undefined,
-      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'IntelliJ IDEA', 'bin', 'idea.exe') : undefined,
-      process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea64.exe') : undefined,
-      process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea.exe') : undefined,
-      process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)'], 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea64.exe') : undefined,
-      process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)'], 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea.exe') : undefined,
+      env?.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'IntelliJ IDEA', 'bin', 'idea64.exe') : undefined,
+      env?.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'IntelliJ IDEA', 'bin', 'idea.exe') : undefined,
+      env?.PROGRAMFILES ? path.join(env.PROGRAMFILES, 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea64.exe') : undefined,
+      env?.PROGRAMFILES ? path.join(env.PROGRAMFILES, 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea.exe') : undefined,
+      env?.['PROGRAMFILES(X86)'] ? path.join(env['PROGRAMFILES(X86)'], 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea64.exe') : undefined,
+      env?.['PROGRAMFILES(X86)'] ? path.join(env['PROGRAMFILES(X86)'], 'JetBrains', 'IntelliJ IDEA', 'bin', 'idea.exe') : undefined,
     ].filter(Boolean)
-    const ideaExecutable = await findExistingFile(fixedCandidates) ?? await findIntelliJIdeaExecutable()
+    const ideaExecutable = await findExistingFile(fixedCandidates)
+      ?? await findIntelliJIdeaExecutable(env)
+      ?? await findWindowsExecutableInPath(
+        ['idea64.exe', 'idea.exe'],
+        env,
+        [
+          { shim: 'idea.bat', relativeExes: ['idea64.exe', 'idea.exe'] },
+          { shim: 'idea.cmd', relativeExes: ['idea64.exe', 'idea.exe'] },
+        ],
+      )
     if (ideaExecutable) {
       command = ideaExecutable
       args = [resolved]
     } else {
-      command = 'cmd.exe'
-      args = ['/d', '/s', '/c', 'start', '""', '/b', 'idea', resolved]
+      const fallback = createWindowsEditorFallbackLaunch('idea', [], resolved, env)
+      command = fallback.command
+      args = fallback.args
+      spawnEnv = fallback.env
     }
   }
 
   await new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const child = launch(command, args, {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
       shell: false,
+      env: spawnEnv,
     })
     child.once('error', (error) => {
       error.statusCode = 500
       reject(error)
     })
     child.once('spawn', () => {
-      child.unref()
+      child.unref?.()
       resolve()
     })
   })

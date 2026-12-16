@@ -19,24 +19,9 @@ export function createContextUsageTipController(
   let data: ContextUsageTipData | null = null
   let compactAction: (() => void) | undefined
   let dataSignature = ''
-  let hoverTimer: ReturnType<typeof setTimeout> | undefined
   let boundTrigger: HTMLElement | null = null
   let positionFrame: number | null = null
 
-  const handleTriggerEnter = () => scheduleOpen()
-  const handleTriggerLeave = () => scheduleClose()
-  const handleTriggerFocus = () => open()
-  const handleTriggerBlur = (event: FocusEvent) => {
-    if (tip?.contains(event.relatedTarget as Node | null)) return
-    scheduleClose()
-  }
-  const handleTipEnter = () => clearHoverTimer()
-  const handleTipLeave = () => scheduleClose()
-  const handleTipFocusOut = (event: FocusEvent) => {
-    if (tip?.contains(event.relatedTarget as Node | null)) return
-    if (event.relatedTarget === trigger) return
-    scheduleClose()
-  }
   const handleTriggerKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
@@ -52,19 +37,9 @@ export function createContextUsageTipController(
 
   const unbindTrigger = () => {
     if (!boundTrigger) return
-    boundTrigger.removeEventListener('mouseenter', handleTriggerEnter)
-    boundTrigger.removeEventListener('mouseleave', handleTriggerLeave)
-    boundTrigger.removeEventListener('focus', handleTriggerFocus)
-    boundTrigger.removeEventListener('blur', handleTriggerBlur)
     boundTrigger.removeEventListener('keydown', handleTriggerKeyDown)
     boundTrigger.removeEventListener('click', handleTriggerClick)
     boundTrigger = null
-  }
-
-  const clearHoverTimer = () => {
-    if (!hoverTimer) return
-    clearTimeout(hoverTimer)
-    hoverTimer = undefined
   }
 
   const cancelPositionFrame = () => {
@@ -78,7 +53,7 @@ export function createContextUsageTipController(
     tip?.remove()
     tip = null
     trigger?.setAttribute('aria-expanded', 'false')
-    trigger?.removeAttribute('aria-describedby')
+    trigger?.removeAttribute('aria-controls')
   }
 
   const positionTip = () => {
@@ -114,7 +89,8 @@ export function createContextUsageTipController(
     const popover = document.createElement('div')
     popover.className = 'quickforge-context-usage-tip'
     popover.id = 'quickforge-context-usage-tip'
-    popover.setAttribute('role', 'tooltip')
+    popover.setAttribute('role', 'dialog')
+    popover.setAttribute('aria-label', t('contextUsageTitle'))
 
     const header = document.createElement('div')
     header.className = 'quickforge-context-usage-tip-header'
@@ -165,15 +141,12 @@ export function createContextUsageTipController(
         compactAction?.()
       })
       popover.append(compactButton)
-      popover.addEventListener('mouseenter', handleTipEnter)
-      popover.addEventListener('mouseleave', handleTipLeave)
-      popover.addEventListener('focusout', handleTipFocusOut)
     }
 
     document.body.append(popover)
     tip = popover
     trigger.setAttribute('aria-expanded', 'true')
-    trigger.setAttribute('aria-describedby', popover.id)
+    trigger.setAttribute('aria-controls', popover.id)
     positionTip()
     if (hadFocusInside) {
       if (compactButton && !compactButton.disabled) compactButton.focus()
@@ -182,28 +155,17 @@ export function createContextUsageTipController(
   }
 
   const open = () => {
-    clearHoverTimer()
     renderTip()
   }
 
   const close = () => {
-    clearHoverTimer()
     removeTip()
   }
 
-  const scheduleOpen = () => {
-    clearHoverTimer()
-    hoverTimer = setTimeout(open, 150)
-  }
-
-  const scheduleClose = () => {
-    clearHoverTimer()
-    hoverTimer = setTimeout(close, 120)
-  }
-
   const handlePointerDown = (event: PointerEvent) => {
+    if (!tip) return
     const target = event.target as Node | null
-    if (target && (trigger?.contains(target) || tip?.contains(target))) return
+    if (target && (trigger?.contains(target) || tip.contains(target))) return
     close()
   }
 
@@ -245,12 +207,8 @@ export function createContextUsageTipController(
       boundTrigger = nextTrigger
       nextTrigger.tabIndex = 0
       nextTrigger.setAttribute('role', 'button')
-      nextTrigger.setAttribute('aria-haspopup', 'true')
+      nextTrigger.setAttribute('aria-haspopup', 'dialog')
       nextTrigger.setAttribute('aria-expanded', 'false')
-      nextTrigger.addEventListener('mouseenter', handleTriggerEnter)
-      nextTrigger.addEventListener('mouseleave', handleTriggerLeave)
-      nextTrigger.addEventListener('focus', handleTriggerFocus)
-      nextTrigger.addEventListener('blur', handleTriggerBlur)
       nextTrigger.addEventListener('keydown', handleTriggerKeyDown)
       nextTrigger.addEventListener('click', handleTriggerClick)
     } else if (tip && (dataChanged || actionChanged)) {
@@ -259,7 +217,6 @@ export function createContextUsageTipController(
   }
 
   const cleanup = () => {
-    clearHoverTimer()
     removeTip()
     unbindTrigger()
     document.removeEventListener('pointerdown', handlePointerDown, true)

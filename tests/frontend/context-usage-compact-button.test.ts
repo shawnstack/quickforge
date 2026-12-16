@@ -31,10 +31,7 @@ const serverUsage = () => ({
   inputTokenSource: 'provider' as const,
 })
 
-/**
- * 真实渲染路径：环挂在带模型按钮的控件行里，浮层由 focus 事件打开（hover 走定时器，
- * jsdom 下 MouseEvent 不会派发 mouseenter，focus 是最稳定的打开方式）。
- */
+/** 真实渲染路径：环挂在带模型按钮的控件行里，浮层由点击事件打开。 */
 function createRingIndicator(options: {
   onCompact?: () => void
   getCompactionState?: () => { compacting: boolean; disabled: boolean }
@@ -63,7 +60,7 @@ function createRingIndicator(options: {
 }
 
 function openTip(ring: HTMLElement) {
-  ring.dispatchEvent(new FocusEvent('focus'))
+  ring.click()
   const tip = document.getElementById('quickforge-context-usage-tip')
   if (!tip) throw new Error('tip not opened')
   return tip
@@ -142,46 +139,54 @@ describe('context usage tip compaction button', () => {
     expect(button?.textContent).toBe('contextUsageCompactAction')
   })
 
-  it('keeps the tip open while the pointer moves into it and closes after it leaves', () => {
+  it('does not open on hover or focus and toggles cleanly on click', () => {
     vi.useFakeTimers()
     const { ring } = createRingIndicator({ onCompact: vi.fn() })
+
+    ring.dispatchEvent(new MouseEvent('mouseenter'))
+    ring.dispatchEvent(new FocusEvent('focus'))
+    vi.advanceTimersByTime(500)
+    expect(document.getElementById('quickforge-context-usage-tip')).toBeNull()
+    expect(ring.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(ring.getAttribute('aria-expanded')).toBe('false')
+
     const tip = openTip(ring)
+    expect(tip.getAttribute('role')).toBe('dialog')
+    expect(tip.getAttribute('aria-label')).toBe('contextUsageTitle')
+    expect(ring.getAttribute('aria-expanded')).toBe('true')
+    expect(ring.getAttribute('aria-controls')).toBe(tip.id)
 
     ring.dispatchEvent(new MouseEvent('mouseleave'))
-    expect(document.getElementById('quickforge-context-usage-tip')).toBe(tip)
-
-    tip.dispatchEvent(new MouseEvent('mouseenter'))
-    vi.advanceTimersByTime(500)
-    expect(document.getElementById('quickforge-context-usage-tip')).toBe(tip)
-
     tip.dispatchEvent(new MouseEvent('mouseleave'))
-    vi.advanceTimersByTime(500)
-    expect(document.getElementById('quickforge-context-usage-tip')).toBeNull()
-  })
-
-  it('keeps the tip open when focus moves from the ring into the tip (keyboard Tab to the button)', () => {
-    vi.useFakeTimers()
-    const { ring } = createRingIndicator({ onCompact: vi.fn() })
-    const tip = openTip(ring)
-    const button = tip.querySelector<HTMLButtonElement>('.quickforge-context-usage-tip-compact')
-
-    button?.focus()
-    ring.dispatchEvent(new FocusEvent('blur', { relatedTarget: button }))
-    vi.advanceTimersByTime(500)
-    expect(document.getElementById('quickforge-context-usage-tip')).toBe(tip)
-
-    button?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }))
-    vi.advanceTimersByTime(500)
-    expect(document.getElementById('quickforge-context-usage-tip')).toBeNull()
-  })
-
-  it('closes the tip when the ring blurs to somewhere outside the tip', () => {
-    vi.useFakeTimers()
-    const { ring } = createRingIndicator({ onCompact: vi.fn() })
-    openTip(ring)
-
     ring.dispatchEvent(new FocusEvent('blur', { relatedTarget: document.body }))
     vi.advanceTimersByTime(500)
+    expect(document.getElementById('quickforge-context-usage-tip')).toBe(tip)
+
+    ring.click()
+    expect(document.getElementById('quickforge-context-usage-tip')).toBeNull()
+    expect(ring.getAttribute('aria-expanded')).toBe('false')
+    expect(ring.getAttribute('aria-controls')).toBeNull()
+  })
+
+  it('toggles via Enter/Space and closes on Escape while restoring focus to the ring', () => {
+    const { ring } = createRingIndicator({ onCompact: vi.fn() })
+
+    ring.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    const tip = document.getElementById('quickforge-context-usage-tip')
+    expect(tip).not.toBeNull()
+
+    const button = tip?.querySelector<HTMLButtonElement>('.quickforge-context-usage-tip-compact')
+    button?.focus()
+    expect(document.activeElement).toBe(button)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(document.getElementById('quickforge-context-usage-tip')).toBeNull()
+    expect(document.activeElement).toBe(ring)
+
+    ring.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    expect(document.getElementById('quickforge-context-usage-tip')).not.toBeNull()
+
+    ring.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
     expect(document.getElementById('quickforge-context-usage-tip')).toBeNull()
   })
 
@@ -249,6 +254,12 @@ describe('context usage tip compaction button', () => {
   })
 
   describe('CSS contract', () => {
+    it('uses a pointer cursor on the clickable ring trigger', () => {
+      const ring = ruleFor('.quickforge-composer .quickforge-context-usage')
+      expect(ring.body).toMatch(/cursor:\s*pointer/)
+      expect(ring.body).not.toMatch(/cursor:\s*help/)
+    })
+
     it('makes the tip interactive so the button inside can receive pointer events', () => {
       const tip = ruleFor('.quickforge-context-usage-tip')
       expect(tip.body).toMatch(/pointer-events:\s*auto/)

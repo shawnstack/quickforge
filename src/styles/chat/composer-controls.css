@@ -413,7 +413,7 @@ html.dark .quickforge-subagent-running-badge {
 
 .quickforge-composer .quickforge-context-usage {
   align-self: center;
-  cursor: help;
+  cursor: pointer;
 }
 
 .quickforge-composer .quickforge-context-usage:focus-visible {

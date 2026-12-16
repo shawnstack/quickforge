@@ -268,7 +268,7 @@ export async function syncAssistantMessageInlineCards(session, message, messageI
     }
   }
 
-  if (allIssues.length > 0) {
+  if (options.recordIssues !== false && allIssues.length > 0) {
     const formatted = formatCardIssues(allIssues)
     if (formatted) session.pendingInlineCardIssues = formatted
   }
@@ -327,6 +327,7 @@ export async function listAndEnsureSessionInlineCards(session, options = {}) {
       ...options,
       force: true,
       emit: false,
+      recordIssues: options.recordIssues === true,
       database,
       sessionExistsChecked: true,
       existingKeys,

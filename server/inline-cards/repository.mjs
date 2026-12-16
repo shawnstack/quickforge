@@ -301,7 +301,7 @@ export function submitInlineCardAction({
     const descriptor = actionId
       ? descriptors.find((item) => item?.id === actionId)
       : (descriptors.length === 1 ? descriptors[0] : null)
-    if (descriptors.length > 0 && !descriptor) {
+    if (descriptors.length === 0 || !descriptor) {
       return { ok: false, code: 'INVALID_ACTION', record: existing }
     }
 

@@ -429,6 +429,23 @@ describe('server inline cards persistence, concurrency, context injection, and c
     expect(committed.replyText).toContain('- 口感评分：4/5')
     expect(committed.replyText).toContain('- 预热设备：是')
   })
+  it('rejects pseudo-submission on live cards with empty actions without freezing card status', async () => {
+    const msg = { role: 'assistant', timestamp: 1700000022222, content: [{ type: 'text', text: '<card title="Live Checklist"><toggle name="check_a" label="Verify build" /><toggle name="check_b" label="Verify tests" /></card>' }] }
+    const session = createFakeSession({ sessionId: 'sess-1', messages: [msg] })
+    const { created } = await syncAssistantMessageInlineCards(session, msg, 0, { force: true, emit: false, database: db })
+    expect(created).toMatchObject([{ actions: [] }])
+    expect(await commitSessionInlineCardAction(session, created[0].id, { version: 1, form_value: { check_a: true } }, { emit: false, database: db })).toMatchObject({ ok: false, code: 'INVALID_ACTION' })
+    expect(await commitSessionInlineCardAction(session, created[0].id, { action_id: 'forged', version: 1, form_value: { check_a: true } }, { emit: false, database: db })).toMatchObject({ ok: false, code: 'INVALID_ACTION' })
+    expect(listSessionInlineCards({ scope: 'global', projectId: '', sessionId: 'sess-1' }, db)[0]).toMatchObject({ status: 'open', version: 1 })
+  })
+  it('does not re-inject historical card syntax issues when listing or reopening a session', async () => {
+    const msg = { role: 'assistant', timestamp: 1700000033333, content: [{ type: 'text', text: '<card title="Broken Card"><unknown_widget foo="bar" /><toggle name="ok" label="Still interactive" /></card>' }] }
+    const session = createFakeSession({ sessionId: 'sess-1', messages: [msg] })
+    expect((await syncAssistantMessageInlineCards(session, msg, 0, { force: true, emit: false, database: db })).issues.length).toBeGreaterThan(0)
+    expect(await buildPendingInlineCardContextPrompt(session, { force: true, database: db })).toContain('<inline_card_syntax_feedback>')
+    await listAndEnsureSessionInlineCards(session, { force: true, database: db })
+    expect([session.pendingInlineCardIssues, await buildPendingInlineCardContextPrompt(session, { force: true, database: db })]).toEqual([null, null])
+  })
 })
 
 describe('system prompt pluggable inline-cards injection', () => {

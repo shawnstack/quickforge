@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import { promisify } from 'node:util'
 import { commitAndPushGitChanges, handleGitApi, listGitStatus } from '../../../server/routes/workspace.mjs'
 import { stageGitPath } from '../../../server/routes/workspace-git-service.mjs'
@@ -62,6 +63,12 @@ function mockRes() {
 
 function mockReq(method = 'GET') {
   const req = new EventEmitter()
+  req.method = method
+  return req
+}
+
+function mockJsonReq(body, method = 'POST') {
+  const req = Readable.from([Buffer.from(JSON.stringify(body))])
   req.method = method
   return req
 }
@@ -504,5 +511,56 @@ describe('workspace git status single-flight', () => {
     hungStatusChild.emit('close', 0)
     const staleResult = await staleRead
     expect(staleResult.isGitRepository).toBe(true)
+  })
+
+  it.each([
+    ['checkout', '/api/git/checkout', 'feature-existing', true],
+    ['create-branch', '/api/git/create-branch', 'feature-created', false],
+  ])('does not let POST %s reuse an in-flight pre-write status snapshot', async (_label, pathname, targetBranch, precreateBranch) => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'quickforge-git-'))
+    tempDirs.push(workspaceRoot)
+    await initRepoWithCommit(workspaceRoot)
+    const initialBranch = (await git(workspaceRoot, 'branch', '--show-current')).stdout.trim()
+    if (precreateBranch) await git(workspaceRoot, 'branch', targetBranch)
+    setDefaultWorkspaceRoot(workspaceRoot)
+
+    let statusSpawns = 0
+    let hungStatusChild = null
+    spawnControl.impl = (command, args, options, actualSpawn) => {
+      if (command === 'git' && args[0] === 'status') {
+        statusSpawns += 1
+        if (statusSpawns === 1) {
+          hungStatusChild = fakeChild(4301)
+          return hungStatusChild
+        }
+      }
+      return actualSpawn(command, args, options)
+    }
+
+    const staleRead = listGitStatus({ workspaceRoot })
+    await vi.waitFor(() => expect(hungStatusChild).not.toBeNull(), { timeout: 5000 })
+
+    const res = mockRes()
+    await handleGitApi(
+      mockJsonReq({ projectId: 'unknown', branch: targetBranch }),
+      res,
+      new URL(`http://localhost${pathname}`),
+    )
+
+    expect(res.status).toBe(200)
+    expect(statusSpawns).toBe(2)
+    expect(JSON.parse(res.body)).toMatchObject({
+      isGitRepository: true,
+      branch: targetBranch,
+      detached: false,
+    })
+
+    hungStatusChild.stdout.emit('data', Buffer.from(`## ${initialBranch}\0`))
+    hungStatusChild.emit('close', 0)
+    const staleResult = await staleRead
+    expect(staleResult).toMatchObject({
+      isGitRepository: true,
+      branch: initialBranch,
+    })
   })
 })

@@ -181,36 +181,42 @@ function countTextLines(text) {
   return text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
 }
 
-// numstat 的路径列对 rename 用 "prefix/{old => new}" 或 "old => new" 形式，取新路径
-function numstatNewPath(rawPath) {
-  const arrow = rawPath.indexOf(' => ')
-  if (arrow < 0) return rawPath
-  const head = rawPath.slice(0, arrow)
-  const tail = rawPath.slice(arrow + 4)
-  const brace = head.lastIndexOf('{')
-  if (brace < 0) return tail
-  return `${head.slice(0, brace)}${tail.replace(/\}$/, '')}`
-}
-
-// 工作区 vs HEAD 的每个文件增删行数（口径与 git diff --numstat 一致）
-async function collectNumstat(context, signal) {
+/** 解析 `git diff --numstat -z` 输出，按 NUL 状态机消费重命名的 old/new 路径并防止空键污染。 */
+export function parseGitNumstatZ(buffer) {
   const map = new Map()
-  const result = await git(['diff', 'HEAD', '--numstat', '-z'], context.workspaceRoot, { allowFailure: true, signal })
-  if (result.code !== 0) return map
-  const records = result.stdout.toString('utf8').split('\0').filter(Boolean)
-  for (const record of records) {
-    const fields = record.split('\t')
-    if (fields.length < 3) continue
-    const added = fields[0]
-    const removed = fields[1]
-    const rawPath = fields.slice(2).join('\t')
+  const tokens = buffer.toString('utf8').split('\0')
+  for (let index = 0; index < tokens.length; index += 1) {
+    const record = tokens[index]
+    if (!record) continue
+    const firstTab = record.indexOf('\t')
+    if (firstTab < 0) continue
+    const secondTab = record.indexOf('\t', firstTab + 1)
+    if (secondTab < 0) continue
+    const added = record.slice(0, firstTab)
+    const removed = record.slice(firstTab + 1, secondTab)
+    let rawPath = record.slice(secondTab + 1)
+    if (rawPath === '') {
+      const newPath = tokens[index + 2]
+      index += 2
+      if (!newPath) continue
+      rawPath = newPath
+    }
     if (added === '-' || removed === '-') continue
     const additions = Number(added)
     const deletions = Number(removed)
     if (!Number.isFinite(additions) || !Number.isFinite(deletions)) continue
-    map.set(numstatNewPath(rawPath), { additions, deletions })
+    const normalizedPath = rawPath.replace(/\\/g, '/')
+    if (!normalizedPath) continue
+    map.set(normalizedPath, { additions, deletions })
   }
   return map
+}
+
+/** 工作区 vs HEAD 的每个文件增删行数（口径与 git diff --numstat 一致）。 */
+async function collectNumstat(context, signal) {
+  const result = await git(['diff', 'HEAD', '--numstat', '-z'], context.workspaceRoot, { allowFailure: true, signal })
+  if (result.code !== 0) return new Map()
+  return parseGitNumstatZ(result.stdout)
 }
 
 async function readUtf8FileAtMost(fullPath, maxBytes) {

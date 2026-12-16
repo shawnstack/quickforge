@@ -7,6 +7,7 @@ import { sendJson, readJsonBody } from '../utils/response.mjs'
 import { resolveModelBinding } from '../model-catalog.mjs'
 import { createRequestAbortState, isAbortError } from './workspace-request-control.mjs'
 import {
+  invalidateGitStatusInFlight,
   listGitStatus,
   listGitBranches,
   listGitLog,
@@ -96,6 +97,7 @@ async function handleGitCheckout(req, res) {
   }
   const branch = await assertValidBranchName(context.workspaceRoot, body?.branch)
   await git(['checkout', branch], context.workspaceRoot)
+  invalidateGitStatusInFlight(context.workspaceRoot)
   sendJson(res, 200, await listGitStatus(context))
 }
 
@@ -115,6 +117,7 @@ async function handleGitCreateBranch(req, res) {
   }
   const branch = await assertValidBranchName(context.workspaceRoot, body?.branch)
   await git(['checkout', '-b', branch], context.workspaceRoot)
+  invalidateGitStatusInFlight(context.workspaceRoot)
   sendJson(res, 200, await listGitStatus(context))
 }
 

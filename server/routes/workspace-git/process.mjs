@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { killProcessTree } from '../workspace-request-control.mjs'
 
 const DEFAULT_GIT_TIMEOUT_MS = 2 * 60 * 1000
+const DEFAULT_MAX_GIT_OUTPUT_BYTES = 32 * 1024 * 1024
 
 function gitAbortError() {
   return Object.assign(new Error('git request aborted'), { code: 'ABORT_ERR', name: 'AbortError' })
@@ -12,6 +13,9 @@ export function git(args, cwd, options = {}) {
   if (signal?.aborted) return Promise.reject(gitAbortError())
   return new Promise((resolve, reject) => {
     const timeoutMs = Number.isFinite(options.timeoutMs) ? Math.max(1, options.timeoutMs) : DEFAULT_GIT_TIMEOUT_MS
+    const maxOutputBytes = Number.isFinite(options.maxOutputBytes)
+      ? Math.max(1, options.maxOutputBytes)
+      : DEFAULT_MAX_GIT_OUTPUT_BYTES
     const child = spawn('git', args, {
       cwd,
       shell: false,
@@ -27,6 +31,7 @@ export function git(args, cwd, options = {}) {
     })
     const stdout = []
     const stderr = []
+    let outputBytes = 0
     let settled = false
     const onAbort = () => {
       killProcessTree(child)
@@ -38,6 +43,22 @@ export function git(args, cwd, options = {}) {
       clearTimeout(timeout)
       signal?.removeEventListener('abort', onAbort)
       callback()
+    }
+    const appendChunk = (target, chunk) => {
+      if (settled) return
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      outputBytes += buffer.length
+      if (outputBytes > maxOutputBytes) {
+        killProcessTree(child)
+        finish(() => {
+          const error = new Error(`git ${args.join(' ')} output exceeded ${maxOutputBytes} bytes`)
+          error.statusCode = 413
+          error.code = 'GIT_OUTPUT_LIMIT'
+          reject(error)
+        })
+        return
+      }
+      target.push(buffer)
     }
     const timeout = setTimeout(() => {
       killProcessTree(child)
@@ -51,9 +72,28 @@ export function git(args, cwd, options = {}) {
     timeout.unref?.()
     signal?.addEventListener('abort', onAbort)
 
-    child.stdout.on('data', (chunk) => stdout.push(chunk))
-    child.stderr.on('data', (chunk) => stderr.push(chunk))
-    child.once('error', (error) => finish(() => reject(error)))
+    child.stdout.on('data', (chunk) => appendChunk(stdout, chunk))
+    child.stderr.on('data', (chunk) => appendChunk(stderr, chunk))
+    child.once('error', (error) => finish(() => {
+      if (options.allowFailure) {
+        resolve({
+          code: -1,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.from(error?.message || String(error || 'git spawn failed')),
+          errorCode: error?.code,
+        })
+        return
+      }
+      if (error?.code === 'ENOENT') {
+        const mapped = new Error('Git is not installed or unavailable in PATH')
+        mapped.statusCode = 503
+        mapped.code = 'ENOENT'
+        mapped.errorCode = 'GIT_NOT_AVAILABLE'
+        reject(mapped)
+        return
+      }
+      reject(error)
+    }))
     child.once('close', (code) => finish(() => {
       const out = Buffer.concat(stdout)
       const err = Buffer.concat(stderr).toString('utf8').trim()

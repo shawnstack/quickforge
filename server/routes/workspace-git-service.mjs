@@ -88,16 +88,32 @@ export async function stageAllGitChanges(context) {
   return listFreshGitStatus(context)
 }
 
+async function hasHeadCommit(workspaceRoot) {
+  const result = await git(['rev-parse', '--verify', '--quiet', 'HEAD'], workspaceRoot, { allowFailure: true })
+  return result.code === 0
+}
+
+/** 有 HEAD 时走 restore --staged；unborn HEAD 无根提交时改用 rm --cached 取消暂存。 */
+async function unstagePaths(workspaceRoot, targets, hasHead) {
+  if (hasHead) {
+    await git(['restore', '--staged', '--', ...targets], workspaceRoot)
+    return
+  }
+  await git(['rm', '--cached', '-r', '--force', '--ignore-unmatch', '--', ...targets], workspaceRoot)
+}
+
 export async function unstageGitPath(context, value) {
   await assertGitRepository(context)
   const relativePath = await normalizeGitOperationPath(context, value)
-  await git(['restore', '--staged', '--', relativePath], context.workspaceRoot)
+  const hasHead = await hasHeadCommit(context.workspaceRoot)
+  await unstagePaths(context.workspaceRoot, [relativePath], hasHead)
   return listFreshGitStatus(context)
 }
 
 export async function unstageAllGitChanges(context) {
   await assertGitRepository(context)
-  await git(['restore', '--staged', '--', '.'], context.workspaceRoot)
+  const hasHead = await hasHeadCommit(context.workspaceRoot)
+  await unstagePaths(context.workspaceRoot, ['.'], hasHead)
   return listFreshGitStatus(context)
 }
 
@@ -115,19 +131,20 @@ export async function restoreGitPath(context, value) {
     return listFreshGitStatus(context)
   }
 
+  const hasHead = await hasHeadCommit(context.workspaceRoot)
   const targets = [...new Set([changedFile.path, changedFile.oldPath].filter(Boolean))]
   if (changedFile.staged) {
-    await git(['restore', '--staged', '--', ...targets], context.workspaceRoot, { allowFailure: true })
+    await unstagePaths(context.workspaceRoot, targets, hasHead)
   }
 
-  if (changedFile.status === 'added') {
+  if (!hasHead || changedFile.status === 'added') {
     await git(['clean', '-fd', '--', changedFile.path], context.workspaceRoot)
     return listFreshGitStatus(context)
   }
 
   if (changedFile.oldPath) {
-    await git(['restore', '--worktree', '--', changedFile.oldPath], context.workspaceRoot, { allowFailure: true })
-    await git(['clean', '-fd', '--', changedFile.path], context.workspaceRoot, { allowFailure: true })
+    await git(['restore', '--worktree', '--', changedFile.oldPath], context.workspaceRoot)
+    await git(['clean', '-fd', '--', changedFile.path], context.workspaceRoot)
   } else {
     await git(['restore', '--worktree', '--', changedFile.path], context.workspaceRoot)
   }
@@ -136,8 +153,11 @@ export async function restoreGitPath(context, value) {
 
 export async function restoreAllGitChanges(context) {
   await assertGitRepository(context)
-  await git(['restore', '--staged', '--', '.'], context.workspaceRoot, { allowFailure: true })
-  await git(['restore', '--worktree', '--', '.'], context.workspaceRoot, { allowFailure: true })
+  const hasHead = await hasHeadCommit(context.workspaceRoot)
+  await unstagePaths(context.workspaceRoot, ['.'], hasHead)
+  if (hasHead) {
+    await git(['restore', '--worktree', '--', '.'], context.workspaceRoot)
+  }
   await git(['clean', '-fd'], context.workspaceRoot)
   return listFreshGitStatus(context)
 }

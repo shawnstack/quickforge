@@ -113,3 +113,66 @@ describe('workspace git process abort', () => {
     expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
   })
 })
+
+describe('workspace git process ENOENT and output buffer limits', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    mocks.spawn.mockReset()
+  })
+
+  it('returns a structured failure result instead of throwing when spawn emits ENOENT with allowFailure', async () => {
+    const child = fakeChild()
+    mocks.spawn.mockReturnValueOnce(child)
+    const { git } = await import('../../../server/routes/workspace-git/process.mjs')
+
+    const promise = git(['status'], process.cwd(), { allowFailure: true })
+    const enoent = Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' })
+    child.emit('error', enoent)
+
+    const result = await promise
+    expect(result.code).toBe(-1)
+    expect(Buffer.isBuffer(result.stdout)).toBe(true)
+    expect(result.stdout.length).toBe(0)
+    expect(Buffer.isBuffer(result.stderr)).toBe(true)
+    expect(result.stderr.toString('utf8')).toContain('spawn git ENOENT')
+    expect(result.errorCode).toBe('ENOENT')
+  })
+
+  it('maps ENOENT to a non-500 error when allowFailure is false', async () => {
+    const child = fakeChild()
+    mocks.spawn.mockReturnValueOnce(child)
+    const { git } = await import('../../../server/routes/workspace-git/process.mjs')
+
+    const promise = git(['status'], process.cwd())
+    const enoent = Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' })
+    child.emit('error', enoent)
+
+    await expect(promise).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'ENOENT',
+    })
+  })
+
+  it('kills the child process and rejects with 413 when output exceeds maxOutputBytes', async () => {
+    const child = fakeChild()
+    const killer = fakeChild(5678)
+    mocks.spawn.mockReturnValueOnce(child).mockReturnValueOnce(killer)
+    const { git } = await import('../../../server/routes/workspace-git/process.mjs')
+
+    const promise = git(['diff'], process.cwd(), { maxOutputBytes: 16 })
+    const rejection = expect(promise).rejects.toMatchObject({
+      statusCode: 413,
+      code: 'GIT_OUTPUT_LIMIT',
+    })
+    child.stdout.emit('data', Buffer.alloc(10, 'a'))
+    child.stdout.emit('data', Buffer.alloc(10, 'b'))
+    await rejection
+
+    if (process.platform === 'win32') {
+      expect(mocks.spawn).toHaveBeenNthCalledWith(2, 'taskkill.exe', ['/PID', '1234', '/T', '/F'], expect.any(Object))
+    } else {
+      expect(child.kill).toHaveBeenCalledWith('SIGKILL')
+    }
+  })
+})

@@ -71,12 +71,10 @@ describe('subagent running indicator background commands', () => {
     expect(dom.panel.querySelector('.quickforge-background-command-trigger')).toBeNull()
   })
 
-  it('stops a background command from the running Subagent menu', async () => {
+  it('keeps the running Subagent menu free of background commands and counts only subagents', async () => {
     const dom = buildDom()
     vi.stubGlobal('document', dom.document)
     vi.stubGlobal('window', dom.windowObject)
-    const fetchMock = vi.fn(async () => ({ ok: true }))
-    vi.stubGlobal('fetch', fetchMock)
     const store = new SubagentRunStore()
     store.publish(payload('run-1', 'running'))
     const { setupSubagentRunningIndicator } = await loadSubagentIndicatorModule()
@@ -100,16 +98,15 @@ describe('subagent running indicator background commands', () => {
       store,
     })
 
-    dom.panel.querySelector('.quickforge-subagent-running-trigger')!.onpointerdown!(new FakeEvent())
-    const item = dom.body.querySelector('.quickforge-subagent-running-menu')!.querySelector('.quickforge-background-command-item')!
-    expect(item.querySelector('.quickforge-subagent-running-task')!.textContent).toBe('npm test')
-    const stop = item.querySelector('.quickforge-background-command-stop')!
-    stop.onclick!(new FakeEvent())
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
-    expect(fetchMock).toHaveBeenCalledWith('/api/agents/session-1/abort-tool', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ toolCallId: 'tool-1' }),
-    }))
-    expect(stop.disabled).toBe(true)
+    const subagentTrigger = dom.panel.querySelector('.quickforge-subagent-running-trigger')!
+    expect(subagentTrigger.querySelector('.quickforge-subagent-running-badge')!.textContent).toBe('1')
+    const bgTrigger = dom.panel.querySelector('.quickforge-background-command-trigger')!
+    expect(bgTrigger.innerHTML).toContain('<span class="quickforge-background-command-badge" aria-hidden="true">1</span>')
+
+    subagentTrigger.onpointerdown!(new FakeEvent())
+    const menu = dom.body.querySelector('.quickforge-subagent-running-menu')!
+    expect(menu.querySelector('.quickforge-subagent-running-menu-title')!.textContent).toBe('Running subagents · 1')
+    expect(menu.querySelectorAll('.quickforge-subagent-running-item')).toHaveLength(1)
+    expect(menu.querySelector('.quickforge-background-command-item')).toBeNull()
   })
 })

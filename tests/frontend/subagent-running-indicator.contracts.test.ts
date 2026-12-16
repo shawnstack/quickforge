@@ -72,13 +72,13 @@ describe('subagent running indicator source contracts', () => {
     for (const selector of [
       '.quickforge-background-command-trigger',
       '.quickforge-background-command-badge',
-      '.quickforge-background-command-item',
-      '.quickforge-background-command-copy',
+      'html.dark .quickforge-background-command-badge',
       '.quickforge-background-command-stop',
-      '.quickforge-background-command-log',
     ]) {
       expect(cssSource).toContain(selector)
     }
+    expect(cssSource).not.toContain('.quickforge-background-command-item')
+    expect(cssSource).not.toContain('.quickforge-background-command-log')
     expect(cssSource).not.toContain('.quickforge-subagent-running-spinner')
     expect(cssSource).not.toContain('.quickforge-subagent-running-trigger-label')
   })

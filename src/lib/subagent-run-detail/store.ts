@@ -52,3 +52,33 @@ export class SubagentRunStore {
 }
 
 export const subagentRunStore = new SubagentRunStore()
+
+class ActiveSubagentRunStore {
+  private runId: string | undefined
+  private readonly listeners = new Set<() => void>()
+
+  get(): string | undefined {
+    return this.runId
+  }
+
+  set(runId: string | undefined): void {
+    if (this.runId === runId) return
+    this.runId = runId
+    for (const listener of Array.from(this.listeners)) {
+      try {
+        listener()
+      } catch {
+        continue
+      }
+    }
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+}
+
+export const activeSubagentRunStore = new ActiveSubagentRunStore()

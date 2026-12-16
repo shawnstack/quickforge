@@ -1,6 +1,8 @@
 .quickforge-subagent-label {
   flex: 0 1 auto;
   max-width: 100%;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 88%, transparent);
 }
 
 .quickforge-tool-label,
@@ -15,8 +17,7 @@
   flex: 0 1 auto;
 }
 
-.quickforge-tool-summary:has(.quickforge-command-summary) .quickforge-tool-label,
-.quickforge-subagent-tool > .quickforge-tool-summary .quickforge-subagent-label {
+.quickforge-tool-summary:has(.quickforge-command-summary) .quickforge-tool-label {
   flex: 0 0 auto;
   max-width: none;
   overflow: visible;

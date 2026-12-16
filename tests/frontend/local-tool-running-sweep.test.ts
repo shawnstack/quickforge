@@ -21,13 +21,16 @@ function ruleFor(selector: string) {
 }
 
 describe('ordinary local tool running sweep wiring', () => {
-  it('adds the sweep class only to the running label and keeps non-visual busy semantics', () => {
+  it('adds the sweep class only to the running label and marks background commands with a badge instead of strikethrough', () => {
     expect(renderer).toContain("aria-busy={status === 'running' ? 'true' : undefined}")
-    expect(renderer).toContain("status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true ? 'quickforge-tool-label line-through' : 'quickforge-tool-label'")
+    expect(renderer).toContain("status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : 'quickforge-tool-label'")
+    expect(renderer).toContain("t('backgroundCommandBadge')")
+    expect(renderer).not.toContain('line-through')
+    expect(renderer).toMatch(/quickforge-tool-running-sweep/)
     expect(renderer.match(/quickforge-tool-running-sweep/g)).toHaveLength(1)
 
     const labelStart = renderer.indexOf("<span className={status === 'running'")
-    const labelEnd = renderer.indexOf('</span>', labelStart)
+    const labelEnd = renderer.indexOf('{renderToolChevron()}', labelStart)
     expect(labelStart).toBeGreaterThan(-1)
     expect(labelEnd).toBeGreaterThan(labelStart)
     expect(renderer.slice(labelStart, labelEnd)).toContain('quickforge-tool-summary-detail')
@@ -51,8 +54,10 @@ describe('ordinary local tool running sweep wiring', () => {
     expect(renderer).not.toMatch(/^\s*\{renderStatus\(status, timing\)\}\s*$/m)
   })
 
-  it('keeps run_command output expansion and termination behavior unchanged', () => {
-    expect(renderer).toContain("this.toolName === 'run_command' ? renderConsoleBlock(output, variant, runCommandLogContext(params, result)) : renderCodeBlock(output, 'text')")
+  it('keeps run_command output expansion, empty placeholder, and termination behavior intact', () => {
+    expect(renderer).toContain('renderConsoleBlock(output, variant, runCommandLogContext(params, result))')
+    expect(renderer).toContain("t('consoleWaitingOutput')")
+    expect(renderer).toContain("t('consoleNoOutput')")
     expect(renderer).toContain('{rawSummary}</span>')
     expect(renderer).toContain('{renderTerminateCommandButton(this.toolName, status, result?.details)}')
   })

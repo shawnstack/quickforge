@@ -20,12 +20,11 @@
    定高一行（0.75rem × line-height 1.5）是双视图纵向滚动切换的度量前提。 */
 .quickforge-subagent-marquee {
   display: inline-flex;
-  flex: 0 0 auto;
-  width: max-content;
-  max-width: none;
+  flex: 1 1 auto;
+  min-width: 0;
   position: relative;
-  overflow: visible;
-  white-space: pre;
+  overflow: hidden;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   line-height: 1.5;
@@ -41,10 +40,10 @@
 
 .quickforge-subagent-marquee .quickforge-marquee-static {
   display: block;
-  width: max-content;
-  overflow: visible;
-  text-overflow: clip;
-  white-space: pre;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .quickforge-subagent-marquee .quickforge-marquee-moving {
@@ -85,18 +84,28 @@
 }
 
 /* subagent 运行摘要按钮：聊天内是打开 Workspace Inspector 运行详情 Tab 的入口，
- * 需要明确的 hover / focus-visible 反馈与可访问焦点环（轻背景、不跳动）。 */
+ * 需要与 workflow 卡片一致的轻量触控边距、hover / focus-visible 与已打开态反馈。 */
 .quickforge-subagent-tool > .quickforge-tool-summary {
+  min-height: 1.625rem;
+  box-sizing: border-box;
+  margin: 0 -0.3125rem;
+  padding: 0.125rem 0.3125rem;
+  width: calc(100% + 0.625rem);
+  max-width: calc(100% + 0.625rem);
   border-radius: 0.5rem;
   transition:
-    background-color 140ms ease,
-    color 140ms ease;
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
 .quickforge-subagent-tool > .quickforge-tool-summary:hover,
 .quickforge-subagent-tool > .quickforge-tool-summary:focus-visible {
-  background-color: color-mix(in oklab, var(--muted) 42%, transparent);
+  background-color: color-mix(in oklab, var(--muted) 55%, transparent);
   color: color-mix(in oklab, var(--foreground) 90%, transparent);
+}
+
+.quickforge-subagent-tool > .quickforge-tool-summary[data-open='true'] {
+  background-color: color-mix(in oklab, var(--muted) 38%, transparent);
 }
 
 .quickforge-subagent-tool > .quickforge-tool-summary:focus-visible {

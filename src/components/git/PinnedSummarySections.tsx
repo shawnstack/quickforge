@@ -229,16 +229,15 @@ export function PinnedSummarySections({
           </div>
           <div className="space-y-1">
             {backgroundCommands.map((command) => (
-              <div key={command.taskId} className="flex min-h-11 items-center gap-2.5 px-1.5">
-                {/* 行主体是按钮、停止是兄弟按钮：整行可点时不再单独渲染「查看」入口。 */}
+              <div key={command.taskId} className="flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 transition-colors hover:bg-muted">
                 <button
                   type="button"
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-colors"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left transition-colors hover:text-foreground disabled:cursor-default"
                   onClick={onOpenBackgroundTasks}
                   disabled={!onOpenBackgroundTasks}
                   aria-label={t('backgroundTaskOpenAria', { command: command.command })}
                 >
-                  <SquareTerminal className="size-4 shrink-0" aria-hidden="true" />
+                  <SquareTerminal className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{command.description || t('backgroundCommandLabel')}</span>
                     <span className="block truncate text-xs text-muted-foreground">{command.command}</span>
@@ -252,13 +251,13 @@ export function PinnedSummarySections({
       ) : null}
 
       {runningSubagentRuns.length > 0 || finishedSubagentRuns.length > 0 ? (
-        <section className={cn((hasGoalSection || hasGitSection || todos.length > 0) && 'mt-3 border-t-[0.5px] border-[color-mix(in_oklab,var(--border)_28%,transparent)] pt-3')} aria-labelledby="pinned-subagents-title">
+        <section className={cn((hasGoalSection || hasGitSection || todos.length > 0 || backgroundCommands.length > 0) && 'mt-3 border-t-[0.5px] border-[color-mix(in_oklab,var(--border)_28%,transparent)] pt-3')} aria-labelledby="pinned-subagents-title">
           <div id="pinned-subagents-title" className="mb-2 flex items-center justify-between gap-3 pr-8 text-xs font-medium text-muted-foreground">
             <span>{t('pinnedSubagentsTitle')}</span>
           </div>
           {runningSubagentRuns.length > 0 ? (
             <div className="mb-2">
-              <div className="mb-1 px-1.5 text-[11px]">{t('pinnedSubagentsRunningSection')}</div>
+              <div className="mb-1 px-2.5 text-[11px] text-muted-foreground">{t('pinnedSubagentsRunningSection')}</div>
               <div className="space-y-1">
                 {runningSubagentRuns.map((payload) => {
                   const label = payload.label || payload.name || t('subagentGeneral')
@@ -266,11 +265,11 @@ export function PinnedSummarySections({
                     <button
                       key={payload.canonicalToolCallId || payload.runId}
                       type="button"
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-1.5 text-left transition-colors"
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 text-left transition-colors hover:bg-muted hover:text-foreground"
                       onClick={() => onOpenSubagentRun(payload)}
                       aria-label={t('pinnedSubagentOpenAria', { name: label, task: payload.task })}
                     >
-                      <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+                      <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{label}</span>
                         <span className="block truncate text-xs text-muted-foreground">{payload.task}</span>
@@ -285,7 +284,7 @@ export function PinnedSummarySections({
             <div>
               <button
                 type="button"
-                className="flex w-full items-center justify-between gap-3 rounded-lg px-1.5 py-1 text-[11px] transition-colors hover:text-foreground"
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 onClick={onToggleFinishedSubagentRuns}
                 aria-expanded={!finishedSubagentRunsCollapsed}
               >
@@ -303,18 +302,18 @@ export function PinnedSummarySections({
                       <button
                         key={payload.canonicalToolCallId || payload.runId}
                         type="button"
-                        className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-1.5 text-left transition-colors"
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 text-left transition-colors hover:bg-muted hover:text-foreground"
                         onClick={() => onOpenSubagentRun(payload)}
                         aria-label={t('pinnedSubagentOpenAria', { name: label, task: payload.task })}
                       >
                         {payload.status === 'error'
                           ? <XCircle className="size-4 shrink-0 text-destructive" />
-                          : <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />}
+                          : <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{label}</span>
                           <span className="block truncate text-xs text-muted-foreground">{payload.task}</span>
                         </span>
-                        {duration ? <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{duration}</span> : <Bot className="size-3.5 shrink-0" />}
+                        {duration ? <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{duration}</span> : <Bot className="size-3.5 shrink-0 text-muted-foreground" />}
                       </button>
                     )
                   })}

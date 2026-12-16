@@ -41,10 +41,10 @@ type TerminalDockNoticeProps = {
 }
 
 function connectionDotClassName(session: TerminalSession, status?: TerminalConnectionStatus) {
-  if (session.exited || status === 'exited' || status === 'unavailable') return ''
+  if (session.exited || status === 'exited' || status === 'unavailable') return 'bg-muted-foreground/30'
   if (status === 'connected') return 'bg-emerald-500/80'
   if (status === 'connecting' || status === 'reconnecting') return 'bg-amber-500/80'
-  return ''
+  return 'bg-muted-foreground/30'
 }
 
 /** Renders the terminal dock tab bar, shell launcher menu, and window controls. */
@@ -71,51 +71,52 @@ export function TerminalDockHeader({
 }: TerminalDockHeaderProps) {
   return (
     <div className="flex h-9 items-center gap-1 border-b border-border px-2">
-      <SquareTerminal className="size-4 shrink-0" />
+      <SquareTerminal className="size-4 shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
         {displaySessions.map((session) => {
+          const isActive = activeSession?.id === session.id
           const sessionHeaderClassName = cn(
-            'flex max-w-44 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs',
-            activeSession?.id === session.id && '',
+            'flex max-w-44 shrink-0 items-center gap-1 rounded-md text-xs transition-colors',
+            isActive
+              ? 'bg-muted font-medium text-foreground'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           )
           if (singlePanelSession) {
             return (
-              <div key={session.id} className={sessionHeaderClassName} title={`${session.name} — ${session.cwd}`}>
-                <span className={cn('size-1.5 rounded-full', connectionDotClassName(session, connectionStates[session.id]?.status))} />
+              <div key={session.id} className={cn(sessionHeaderClassName, 'px-2 py-1')} title={`${session.name} — ${session.cwd}`}>
+                <span className={cn('size-1.5 shrink-0 rounded-full', connectionDotClassName(session, connectionStates[session.id]?.status))} />
                 <span className="truncate">{session.name}</span>
               </div>
             )
           }
           return (
-            <button
+            <div
               key={session.id}
-              type="button"
-              className={cn(sessionHeaderClassName, '')}
-              onClick={() => onSelectSession(session.id)}
-              title={`${session.name} — ${session.cwd}`}
+              className={sessionHeaderClassName}
+              data-active={isActive ? 'true' : 'false'}
             >
-              <span className={cn('size-1.5 rounded-full', connectionDotClassName(session, connectionStates[session.id]?.status))} />
-              <span className="truncate">{session.name}</span>
-              <span
-                role="button"
-                tabIndex={0}
-                className="ml-1 rounded-sm p-0.5 opacity-60 hover:opacity-100"
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 pl-2 pr-0.5 text-left"
+                onClick={() => onSelectSession(session.id)}
+                aria-pressed={isActive}
+                title={`${session.name} — ${session.cwd}`}
+              >
+                <span className={cn('size-1.5 shrink-0 rounded-full', connectionDotClassName(session, connectionStates[session.id]?.status))} />
+                <span className="truncate">{session.name}</span>
+              </button>
+              <button
+                type="button"
+                className="mr-1 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm p-0.5 text-muted-foreground opacity-70 transition-opacity hover:opacity-100 hover:text-foreground"
                 onClick={(event) => {
                   event.stopPropagation()
                   onCloseSession(session.id)
                 }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    onCloseSession(session.id)
-                  }
-                }}
                 aria-label={t('terminalCloseSession', { name: session.name })}
               >
                 <X className="size-3" />
-              </span>
-            </button>
+              </button>
+            </div>
           )
         })}
       </div>

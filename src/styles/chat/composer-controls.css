@@ -336,10 +336,6 @@ html.dark .quickforge-subagent-running-badge {
   font-variant-numeric: tabular-nums;
 }
 
-.quickforge-background-command .line-through {
-  text-decoration: line-through;
-}
-
 .quickforge-background-command-trigger {
   position: relative;
 }
@@ -350,51 +346,37 @@ html.dark .quickforge-subagent-running-badge {
   right: -0.3rem;
   min-width: 1.05rem;
   height: 1.05rem;
+  padding: 0 0.25rem;
   border-radius: 999px;
   background: rgb(5 150 105);
-  color: #fff;
+  color: #ffffff;
+  border: 2px solid var(--background);
   font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.quickforge-background-command-item {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.55rem 0.6rem;
-  border-radius: 0.55rem;
+html.dark .quickforge-background-command-badge {
+  background: rgb(52 211 153);
+  color: rgb(5 46 31);
 }
 
-.quickforge-background-command-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.quickforge-background-command-stop,
-.quickforge-background-command-log {
+.quickforge-background-command-stop {
   flex: 0 0 auto;
   border-radius: 999px;
   padding: 0.2rem 0.55rem;
   color: var(--muted-foreground);
   font-size: 0.72rem;
+  cursor: pointer;
 }
 
 .quickforge-background-command-stop:hover,
-.quickforge-background-command-stop:focus-visible,
-.quickforge-background-command-log:hover,
-.quickforge-background-command-log:focus-visible {
+.quickforge-background-command-stop:focus-visible {
   background: color-mix(in oklab, var(--muted) 72%, transparent);
   color: var(--foreground);
-}
-
-.quickforge-background-command-log[hidden] {
-  display: none;
 }
 
 .quickforge-subagent-running-task {
@@ -618,6 +600,7 @@ html.dark .quickforge-subagent-running-badge {
 .quickforge-composer .quickforge-plus-inline:hover:not(:disabled),
 .quickforge-composer .quickforge-agent-access-inline:hover:not(:disabled),
 .quickforge-composer .quickforge-subagent-running-trigger:hover:not(:disabled),
+.quickforge-composer .quickforge-background-command-trigger:hover:not(:disabled),
 .quickforge-composer .quickforge-model-trigger:hover:not(:disabled) {
   background: var(--quickforge-sidebar-hover-bg) !important;
   color: var(--foreground) !important;

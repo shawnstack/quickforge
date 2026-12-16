@@ -171,7 +171,7 @@ describe('TerminalDock project switch race guards', () => {
     })
 
     const closeButton = container.querySelector<HTMLElement>(
-      `[role="button"][aria-label="${t('terminalCloseSession', { name: existingA.name })}"]`,
+      `button[aria-label="${t('terminalCloseSession', { name: existingA.name })}"]`,
     )
     expect(closeButton).not.toBeNull()
 

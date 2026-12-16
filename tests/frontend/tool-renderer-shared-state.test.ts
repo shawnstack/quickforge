@@ -288,34 +288,55 @@ describe('renderConsoleBlock auto-scroll', () => {
     const pre = nodes(renderArea(output)).find((node) => node.type === 'pre')
     expect(pre).toBeDefined()
 
-    const host = { scrollTop: 0, scrollHeight: 0, scrollLeft: 0, scrollWidth: 0, clientWidth: 0, dataset: {} }
+    const host = { scrollTop: 0, scrollHeight: 0, clientHeight: 200, scrollLeft: 0, scrollWidth: 0, clientWidth: 0, dataset: {} }
     ;(pre!.props as { ref: { current: unknown } }).ref.current = host
     return { host, pre: pre!, renderArea }
   }
 
-  it('pins the legacy console scroll container to the bottom on every update', () => {
+  it('auto-scrolls to bottom on new output while pinned and respects manual scroll-up', () => {
     const { host, pre, renderArea } = mountScrollArea(new HookLifecycle())
+    const fireScroll = () => {
+      ;(pre.props as { onScroll: (event: { currentTarget: typeof host }) => void }).onScroll({ currentTarget: host })
+    }
 
     expect(String(pre.props.className)).toContain('overflow-auto')
 
     host.scrollHeight = 480
     host.scrollTop = 0
-    renderArea(output)
+    renderArea(`${output}\nline 2`)
     expect(host.scrollTop).toBe(480)
 
-    host.scrollHeight = 960
     host.scrollTop = 120
-    renderArea(`${output}\nline 2`)
-    expect(host.scrollTop).toBe(960)
+    fireScroll()
+
+    host.scrollHeight = 960
+    renderArea(`${output}\nline 2\nline 3`)
+    expect(host.scrollTop).toBe(120)
+
+    host.scrollTop = 750
+    fireScroll()
+
+    host.scrollHeight = 1200
+    renderArea(`${output}\nline 2\nline 3\nline 4`)
+    expect(host.scrollTop).toBe(1200)
   })
 
-  it('does not distinguish a manual scroll-up (legacy updated() always re-pins)', () => {
+  it('does not hijack scroll position on unrelated re-renders with identical content', () => {
     const { host, renderArea } = mountScrollArea(new HookLifecycle())
 
     host.scrollHeight = 960
-    host.scrollTop = 0
-    renderArea(output) // 无内容变化的普通重渲染
-    expect(host.scrollTop).toBe(960)
+    host.scrollTop = 120
+    renderArea(output)
+    expect(host.scrollTop).toBe(120)
+  })
+
+  it('keeps error console output readable with neutral background and soft error accents', () => {
+    const frame = renderConsoleBlock('FAIL test.ts\nAssertionError', 'error') as TestNode
+    expect(frame.props['data-variant']).toBe('error')
+    expect(String(frame.props.className)).toContain('bg-muted/30')
+    expect(String(frame.props.className)).toContain('text-foreground')
+    expect(String(frame.props.className)).toContain('border-destructive/50')
+    expect(String(frame.props.className)).not.toContain('bg-destructive/10')
   })
 
   it('keeps long command lines inside a fixed-width horizontal scroller with edge fades', () => {

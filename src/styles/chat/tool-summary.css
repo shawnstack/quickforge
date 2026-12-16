@@ -78,8 +78,7 @@
   overflow: hidden;
 }
 
-.quickforge-tool-summary:has(.quickforge-command-summary),
-.quickforge-subagent-tool > .quickforge-tool-summary {
+.quickforge-tool-summary:has(.quickforge-command-summary) {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
@@ -87,8 +86,7 @@
   scrollbar-width: none;
 }
 
-.quickforge-tool-summary:has(.quickforge-command-summary)::-webkit-scrollbar,
-.quickforge-subagent-tool > .quickforge-tool-summary::-webkit-scrollbar {
+.quickforge-tool-summary:has(.quickforge-command-summary)::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;

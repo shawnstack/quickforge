@@ -1,7 +1,7 @@
 export type { SubagentRunStatus, SubagentToolDisplayMode, SubagentRunI18n, SubagentRunErrorSource, SubagentRunPayload } from './subagent-run-detail/types'
 export { OPEN_SUBAGENT_RUN_EVENT, MAX_SUBAGENT_RUN_SNAPSHOTS, MAX_TERMINAL_SUBAGENT_RUNS } from './subagent-run-detail/types'
 
-export { SubagentRunStore, subagentRunStore } from './subagent-run-detail/store'
+export { SubagentRunStore, subagentRunStore, activeSubagentRunStore } from './subagent-run-detail/store'
 
 export { stringifyValue, type ToolResultLike } from './subagent-run-detail/guards'
 

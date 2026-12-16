@@ -1,6 +1,5 @@
 import { t } from '@/lib/i18n'
 import { dispatchOpenBackgroundTasks } from '@/lib/background-tasks-open'
-import { dispatchViewCommandLog } from '@/lib/tool-renderers/shared'
 import {
   OPEN_SUBAGENT_RUN_EVENT,
   resolveSubagentRunPayloadForOpen,
@@ -111,91 +110,15 @@ export function removeSubagentRunningIndicator(panel: HTMLElement) {
   panel.querySelector<HTMLButtonElement>('.quickforge-subagent-running-trigger')?.remove()
 }
 
-function renderBackgroundCommandItems(options: {
-  list: HTMLElement
-  commands: BackgroundCommandSummary[]
-  sessionId: string
-  onStopped: () => void
-}) {
-  const { list, commands, sessionId, onStopped } = options
-  const existing = new Map<string, HTMLDivElement>()
-  for (const item of list.querySelectorAll<HTMLDivElement>('.quickforge-background-command-item')) {
-    if (item.dataset.taskId) existing.set(item.dataset.taskId, item)
-  }
-  let previous: HTMLElement | null = null
-  for (const command of commands) {
-    let item = existing.get(command.taskId)
-    if (!item) {
-      item = document.createElement('div')
-      item.className = 'quickforge-background-command-item'
-      item.dataset.taskId = command.taskId
-      const copy = document.createElement('span')
-      copy.className = 'quickforge-background-command-copy'
-      const label = document.createElement('span')
-      label.className = 'quickforge-subagent-running-item-label'
-      const task = document.createElement('span')
-      task.className = 'quickforge-subagent-running-task'
-      copy.append(label, task)
-      const stop = document.createElement('button')
-      stop.type = 'button'
-      stop.className = 'quickforge-background-command-stop'
-      stop.textContent = t('backgroundCommandStop')
-      const viewLog = document.createElement('button')
-      viewLog.type = 'button'
-      viewLog.className = 'quickforge-background-command-log'
-      viewLog.textContent = t('viewCommandLog')
-      item.append(copy, viewLog, stop)
-    }
-    const labelText = command.description || t('backgroundCommandLabel')
-    const label = item.querySelector<HTMLElement>('.quickforge-subagent-running-item-label')
-    if (label && label.textContent !== labelText) label.textContent = labelText
-    const task = item.querySelector<HTMLElement>('.quickforge-subagent-running-task')
-    if (task && task.textContent !== command.command) task.textContent = command.command
-    const stop = item.querySelector<HTMLButtonElement>('.quickforge-background-command-stop')
-    if (stop) {
-      stop.setAttribute('aria-label', t('backgroundCommandStopAria', { command: command.command }))
-      stop.onclick = (event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        stop.disabled = true
-        void stopBackgroundCommand(command.sessionId || sessionId, command).finally(onStopped)
-      }
-    }
-    const viewLog = item.querySelector<HTMLButtonElement>('.quickforge-background-command-log')
-    if (viewLog) {
-      const hasLog = Boolean(command.outputFile && (command.sessionId || sessionId))
-      viewLog.hidden = !hasLog
-      viewLog.setAttribute('aria-label', t('viewCommandLog'))
-      viewLog.onclick = (event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        dispatchViewCommandLog({
-          sessionId: command.sessionId || sessionId,
-          outputFile: command.outputFile || '',
-          command: command.description || command.command,
-        })
-      }
-    }
-    const reference: ChildNode | null = previous ? previous.nextSibling : (Array.from(list.children)[0] ?? null)
-    if (item !== reference) list.insertBefore(item, reference)
-    previous = item
-  }
-  for (const [taskId, item] of existing) {
-    if (!commands.some((command) => command.taskId === taskId)) item.remove()
-  }
-}
-
 function renderMenuItems(options: {
   menu: HTMLElement
   panel: HTMLElement
   getRunningRuns: () => SubagentRunPayload[]
-  commands?: BackgroundCommandSummary[]
-  sessionId?: string
   store: SubagentRunStoreReader
 }) {
-  const { menu, panel, getRunningRuns, commands = [], sessionId = '', store } = options
+  const { menu, panel, getRunningRuns, store } = options
   const runs = getRunningRuns()
-  if (runs.length === 0 && commands.length === 0) {
+  if (runs.length === 0) {
     removeSubagentRunningIndicator(panel)
     return
   }
@@ -206,7 +129,7 @@ function renderMenuItems(options: {
     heading.className = 'quickforge-subagent-running-menu-title'
     menu.append(heading)
   }
-  heading.textContent = t('subagentRunningIndicatorMenuTitle', { count: runs.length + commands.length })
+  heading.textContent = t('subagentRunningIndicatorMenuTitle', { count: runs.length })
 
   let list = menu.querySelector<HTMLElement>('.quickforge-subagent-running-list')
   if (!list) {
@@ -272,24 +195,16 @@ function renderMenuItems(options: {
   for (const [runId, item] of existing) {
     if (!runs.some((run) => run.runId === runId)) item.remove()
   }
-  renderBackgroundCommandItems({
-    list,
-    commands,
-    sessionId,
-    onStopped: () => renderMenuItems(options),
-  })
 }
 
 function openSubagentRunningMenu(options: {
   panel: HTMLElement
   trigger: HTMLButtonElement
   getRunningRuns: () => SubagentRunPayload[]
-  commands: BackgroundCommandSummary[]
-  sessionId: string
   store: SubagentRunStoreReader
   dismissComposerMenus: () => void
 }) {
-  const { panel, trigger, getRunningRuns, commands, sessionId, store, dismissComposerMenus } = options
+  const { panel, trigger, getRunningRuns, store, dismissComposerMenus } = options
   const existing = document.querySelector<SubagentRunningMenuElement>('.quickforge-subagent-running-menu')
   if (existing?.__quickforgeOwnerPanel === panel) {
     removeSubagentRunningIndicatorMenu(panel)
@@ -298,7 +213,7 @@ function openSubagentRunningMenu(options: {
 
   dismissComposerMenus()
   removeSubagentRunningIndicatorMenu(panel)
-  if (getRunningRuns().length === 0 && commands.length === 0) {
+  if (getRunningRuns().length === 0) {
     removeSubagentRunningIndicator(panel)
     return
   }
@@ -309,7 +224,7 @@ function openSubagentRunningMenu(options: {
   menu.__quickforgeOwnerTrigger = trigger
   menu.setAttribute('role', 'menu')
   menu.setAttribute('aria-label', t('subagentRunningIndicatorMenuAria'))
-  renderMenuItems({ menu, panel, getRunningRuns, commands, sessionId, store })
+  renderMenuItems({ menu, panel, getRunningRuns, store })
 
   const positionMenu = () => {
     const anchor = menu.__quickforgeOwnerTrigger ?? trigger
@@ -349,16 +264,6 @@ function openSubagentRunningMenu(options: {
   positionMenu()
   trigger.setAttribute('aria-expanded', 'true')
   menu.__quickforgeElapsedTimer = window.setInterval(() => updateElapsedLabels(menu), 1000)
-}
-
-async function stopBackgroundCommand(sessionId: string, command: BackgroundCommandSummary) {
-  if (!sessionId || !command.toolCallId) return false
-  const response = await fetch(`/api/agents/${encodeURIComponent(sessionId)}/abort-tool`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ toolCallId: command.toolCallId }),
-  }).catch(() => null)
-  return response?.ok === true
 }
 
 export function setupSubagentRunningIndicator(options: {
@@ -417,7 +322,7 @@ export function setupSubagentRunningIndicator(options: {
   trigger.onpointerdown = (event) => {
     event.preventDefault()
     event.stopPropagation()
-    openSubagentRunningMenu({ panel, trigger: trigger!, getRunningRuns, commands, sessionId, store, dismissComposerMenus })
+    openSubagentRunningMenu({ panel, trigger: trigger!, getRunningRuns, store, dismissComposerMenus })
   }
   trigger.onclick = (event) => {
     event.preventDefault()
@@ -426,7 +331,7 @@ export function setupSubagentRunningIndicator(options: {
   trigger.onkeydown = (event) => {
     if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'ArrowDown') return
     event.preventDefault()
-    openSubagentRunningMenu({ panel, trigger: trigger!, getRunningRuns, commands, sessionId, store, dismissComposerMenus })
+    openSubagentRunningMenu({ panel, trigger: trigger!, getRunningRuns, store, dismissComposerMenus })
   }
 
   const accessButton = leftControls.querySelector<HTMLButtonElement>('.quickforge-agent-access-inline')
@@ -439,7 +344,7 @@ export function setupSubagentRunningIndicator(options: {
 
   if (ownedMenu?.__quickforgeOwnerPanel === panel) {
     ownedMenu.__quickforgeOwnerTrigger = trigger
-    renderMenuItems({ menu: ownedMenu, panel, getRunningRuns, commands, sessionId, store })
+    renderMenuItems({ menu: ownedMenu, panel, getRunningRuns, store })
   }
   }
 

@@ -101,7 +101,17 @@ export function usePinnedSummaryCapsule({
         content: (
           <>
             <Bot className="size-3.5" aria-hidden="true" />
-            <span>{agentRunningCount}/{agentFinishedCount}</span>
+            {agentRunningCount > 0 ? (
+              <>
+                <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                <span>{agentRunningCount}</span>
+                {agentFinishedCount > 0 ? (
+                  <span className="text-muted-foreground">· {agentFinishedCount}</span>
+                ) : null}
+              </>
+            ) : (
+              <span>{agentFinishedCount}</span>
+            )}
           </>
         ),
       })

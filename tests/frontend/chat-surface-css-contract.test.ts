@@ -166,11 +166,11 @@ describe('tool row flattening contract', () => {
     expect(markup).not.toContain('shadow-xs')
   })
 
-  it('hides the running status icon on the subagent run summary while the run is streaming', () => {
+  it('hides the running status icon and applies the running sweep on the subagent summary while streaming', () => {
     const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('run_subagent'), pending: true }))
 
     expect(markup).toContain('quickforge-subagent-tool')
-    expect(markup).toMatch(/quickforge-subagent-label">[^<]+</)
+    expect(markup).toMatch(/class="quickforge-subagent-label quickforge-tool-running-sweep">[^<]+</)
     expect(markup).not.toContain('quickforge-tool-status-icon')
     expect(markup).not.toContain('animate-spin')
   })
@@ -202,9 +202,9 @@ describe('tool row flattening contract', () => {
     expect(css).toContain('.quickforge-tool-summary:hover .quickforge-tool-status-dot')
   })
 
-  it('shrinks a long subagent title instead of splitting leftover space with the command marquee', () => {
-    expect(css).toMatch(/\.quickforge-subagent-label \{\s*flex: 0 1 auto;\s*max-width: 100%;\s*\}/)
-    expect(css).toMatch(/\.quickforge-subagent-marquee \{\s*display: inline-flex;\s*flex: 0 0 auto;/)
+  it('gives the subagent command marquee flexible remaining width so horizontal scrolling can activate', () => {
+    expect(css).toMatch(/\.quickforge-subagent-label \{\s*flex: 0 1 auto;\s*max-width: 100%;/)
+    expect(css).toMatch(/\.quickforge-subagent-marquee \{\s*display: inline-flex;\s*flex: 1 1 auto;\s*min-width: 0;/)
   })
 
   it('keeps the fallback tool card carded in the panel and flattens it only inside process groups', () => {
@@ -411,7 +411,7 @@ describe('chat row font scale contract', () => {
     const commandSummary = declarationBlock('.quickforge-command-summary {')
     expect(commandSummary).toContain('white-space: pre;')
     expect(commandSummary).not.toContain('text-overflow: ellipsis;')
-    const commandRow = declarationBlock('.quickforge-tool-summary:has(.quickforge-command-summary),\n.quickforge-subagent-tool > .quickforge-tool-summary {')
+    const commandRow = declarationBlock('.quickforge-tool-summary:has(.quickforge-command-summary) {')
     expect(commandRow).toContain('overflow-x: auto;')
     expect(commandRow).toContain('-webkit-overflow-scrolling: touch;')
   })

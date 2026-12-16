@@ -72,6 +72,8 @@ export class LocalWorkspaceToolRenderer {
       : rawSummary
     const diff = getDiffDetails(result?.details)
 
+    const isBackgroundCommand = this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true
+
     return {
       isCustom: true,
       content: (
@@ -83,10 +85,14 @@ export class LocalWorkspaceToolRenderer {
                 initiallyOpen={false}
                 aria-busy={status === 'running' ? 'true' : undefined}
                 summary={
-                  <summary className={this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true ? 'quickforge-tool-summary quickforge-background-command flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none' : 'quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none'}>
+                  <summary className={isBackgroundCommand ? 'quickforge-tool-summary quickforge-background-command flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none' : 'quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none'}>
                     {renderToolIcon(this.toolName)}
                     <span className="quickforge-tool-title min-w-0">
-                      <span className={status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : this.toolName === 'run_command' && isRecord(result?.details) && result.details.background === true ? 'quickforge-tool-label line-through' : 'quickforge-tool-label'}>{t(this.labelKey)}{summary ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {summary}</span> : null}</span>
+                      <span className={status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : 'quickforge-tool-label'}>
+                        {t(this.labelKey)}
+                        {summary ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {summary}</span> : null}
+                        {isBackgroundCommand ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {t('backgroundCommandBadge')}</span> : null}
+                      </span>
                       {renderToolChevron()}
                       {(this.toolName === 'write_file' || this.toolName === 'edit_file') ? renderInlineDiffStats(diff) : null}
                       {status === 'running' ? null : renderStatus(status, timing)}
@@ -106,10 +112,15 @@ export class LocalWorkspaceToolRenderer {
                 const isNewFile = isRecord(result?.details) && result?.details?.created === true
                 const details = detailed ? stringifyValue(diff ? detailsWithoutDiffText(result?.details) : result?.details) : ''
                 const variant = status === 'error' ? 'error' as const : 'default' as const
+                const commandEmptyLabel = status === 'running' ? t('consoleWaitingOutput') : t('consoleNoOutput')
                 return (
                   <div className="quickforge-tool-panel mt-3 min-w-0 max-w-full space-y-3">
                     {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
-                    {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{this.toolName === 'run_command' ? renderConsoleBlock(output, variant, runCommandLogContext(params, result)) : renderCodeBlock(output, 'text')}</div> : null}
+                    {this.toolName === 'run_command'
+                      ? (output
+                          ? renderConsoleBlock(output, variant, runCommandLogContext(params, result))
+                          : <div className="px-1 text-xs text-muted-foreground">{commandEmptyLabel}</div>)
+                      : (output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{renderCodeBlock(output, 'text')}</div> : null)}
                     {typeof diff?.text === 'string' ? renderDiff(diff, isNewFile) : null}
                     {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}
                   </div>

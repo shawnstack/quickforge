@@ -91,17 +91,28 @@ function syncConsoleScrollFades(element: HTMLElement) {
   if (dataset.overflowEnd !== overflowEnd) dataset.overflowEnd = overflowEnd
 }
 
-/** 控制台输出滚动区：每次 commit 后先读几何同步横向 fade 再置底，与既有 console-block 语义保持一致。 */
+const CONSOLE_STICK_TO_BOTTOM_THRESHOLD_PX = 24
+
+/** 判断滚动容器是否仍处于底部附近，用于在流式输出期间尊重用户手动上滚回看。 */
+function isConsoleNearBottom(element: HTMLElement) {
+  if (element.clientHeight <= 0) return true
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= CONSOLE_STICK_TO_BOTTOM_THRESHOLD_PX
+}
+
+/** 控制台输出滚动区：仅在用户仍贴底且内容更新时跟随置底，手动上滚回看时不再强拽回底部。 */
 function ConsoleScrollArea({ content }: { content: string }) {
   const scrollRef = useRef<HTMLPreElement | null>(null)
+  const stickToBottomRef = useRef(true)
 
   useEffect(() => {
     const element = scrollRef.current
     if (!element) return
     const scrollHeight = element.scrollHeight
     syncConsoleScrollFades(element)
-    element.scrollTop = scrollHeight
-  })
+    if (stickToBottomRef.current) {
+      element.scrollTop = scrollHeight
+    }
+  }, [content])
 
   return (
     <pre
@@ -109,7 +120,11 @@ function ConsoleScrollArea({ content }: { content: string }) {
       className="qf-console-scroll max-h-96 w-full max-w-full min-w-0 overflow-auto p-3"
       data-overflow-start="false"
       data-overflow-end="false"
-      onScroll={(event) => syncConsoleScrollFades(event.currentTarget)}
+      onScroll={(event) => {
+        const element = event.currentTarget
+        syncConsoleScrollFades(element)
+        stickToBottomRef.current = isConsoleNearBottom(element)
+      }}
     >{content}</pre>
   )
 }
@@ -159,13 +174,20 @@ function ViewCommandLogButton({ log }: { log: CommandLogRequest }) {
   )
 }
 
-/** 渲染命令输出控制台块，包含标签、可选查看日志按钮、复制按钮与自动置底滚动区。 */
+/** 渲染命令输出控制台块，包含标签、可选查看日志按钮、复制按钮与智能贴底滚动区。 */
 export function renderConsoleBlock(content: string, variant: 'default' | 'error', log?: CommandLogRequest) {
   const logRequest = log && log.sessionId && log.outputFile ? log : undefined
+  const isError = variant === 'error'
   return (
-    <div className={`qf-console-block w-full max-w-full min-w-0 overflow-hidden rounded-md border font-mono text-xs ${variant === 'error' ? 'border-destructive/50 bg-destructive/10 text-destructive' : 'border-border bg-muted/30 text-foreground'}`}>
-      <div className="flex items-center justify-between gap-2 px-3 py-1">
-        <span className="text-muted-foreground">{t('consoleBlockLabel')}</span>
+    <div
+      data-variant={variant}
+      className={`qf-console-block w-full max-w-full min-w-0 overflow-hidden rounded-lg border font-mono text-xs bg-muted/30 text-foreground ${isError ? 'border-destructive/50' : 'border-border'}`}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1">
+        <span className="inline-flex items-center gap-1.5">
+          {isError ? <span className="inline-block size-1.5 shrink-0 rounded-full bg-destructive opacity-80" aria-hidden="true" /> : null}
+          <span className={isError ? 'text-destructive' : 'text-muted-foreground'}>{t('consoleBlockLabel')}</span>
+        </span>
         <span className="flex items-center gap-1">
           {logRequest ? <ViewCommandLogButton log={logRequest} /> : null}
           <ConsoleCopyButton content={content} />

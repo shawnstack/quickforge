@@ -18,7 +18,7 @@ import { SideChatTabContent, type SideChatComposerDraftMemory } from './SideChat
 import { BackgroundTasksTabContent } from './BackgroundTasksTabContent'
 import type { BackgroundTaskView } from '@/lib/background-tasks-model'
 import type { SideChatAgent } from './side-chat-agent'
-import { subagentRunStore } from '@/lib/subagent-run-detail'
+import { subagentRunStore, activeSubagentRunStore } from '@/lib/subagent-run-detail'
 import { workflowRunStore, activeWorkflowRunStore } from '@/lib/workflow-run-payload'
 import type { PendingTerminalCommand } from '@/components/terminal/terminal-api'
 import type { WorkspaceInspectorOpenRequest } from './workspace-types'
@@ -118,9 +118,14 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
   )
 
   useEffect(() => {
-    const runId = open && activePanelTab?.kind === 'workflow' ? activePanelTab.workflowRun?.runId : undefined
-    activeWorkflowRunStore.set(runId)
-    return () => activeWorkflowRunStore.set(undefined)
+    const workflowRunId = open && activePanelTab?.kind === 'workflow' ? activePanelTab.workflowRun?.runId : undefined
+    activeWorkflowRunStore.set(workflowRunId)
+    const subagentRunId = open && activePanelTab?.kind === 'subagent' ? activePanelTab.subagentRun?.runId : undefined
+    activeSubagentRunStore.set(subagentRunId)
+    return () => {
+      activeWorkflowRunStore.set(undefined)
+      activeSubagentRunStore.set(undefined)
+    }
   }, [activePanelTab, open])
   const activeReaderTabId = activePanelTab?.activeReaderTabId
   const activeReaderTabs = useMemo(() => activePanelTab?.readerTabs || [], [activePanelTab?.readerTabs])

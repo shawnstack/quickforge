@@ -1,6 +1,9 @@
+/* eslint-disable react-refresh/only-export-components -- exports the renderer class and summary factory alongside its internal view component. */
+import { useCallback, useSyncExternalStore } from 'react'
 import { t } from '@/lib/i18n'
 import { getCachedToolDisplaySettings } from '@/lib/tool-display-settings'
 import {
+  activeSubagentRunStore,
   currentSubagentToolSummariesWithMemory,
   buildSubagentRunPayload,
   canOpenSubagentRunPayload,
@@ -14,6 +17,7 @@ import {
 import { renderStatus, renderToolIcon, renderToolMarquee, type ToolResultLike } from './shared'
 
 const subagentToolSummaryMemory = new SubagentToolSummaryMemory()
+const subscribeActiveSubagentRun = (onChange: () => void) => activeSubagentRunStore.subscribe(onChange)
 
 export type SubagentRunSummaryOptions = {
   meta?: string
@@ -24,20 +28,40 @@ export type SubagentRunSummaryOptions = {
   onOpen?: (payload: SubagentRunPayload) => void
 }
 
-export function renderSubagentRunSummary(
-  payload: SubagentRunPayload,
-  options: SubagentRunSummaryOptions = {},
-) {
+/** 订阅当前在右侧 Inspector 激活的 subagent 运行详情，让聊天卡片同步呈现已打开态。 */
+function useSubagentRunOpened(runId: string) {
+  const getSnapshot = useCallback(
+    () => Boolean(runId) && activeSubagentRunStore.get() === runId,
+    [runId],
+  )
+  return useSyncExternalStore(subscribeActiveSubagentRun, getSnapshot, getSnapshot)
+}
+
+function SubagentRunSummary({
+  payload,
+  options,
+}: {
+  payload: SubagentRunPayload
+  options: SubagentRunSummaryOptions
+}) {
+  const opened = useSubagentRunOpened(payload.runId)
   const canOpen = canOpenSubagentRunPayload(payload)
   const disabled = options.disabled === true || !canOpen
   const label = options.label ?? payload.statusLabel
   const title = options.title ?? (canOpen ? t('viewSubagentRunDetails') : payload.statusLabel)
   const currentTools = currentSubagentToolSummariesWithMemory(payload, subagentToolSummaryMemory)
+  const baseLabelClassName = options.labelClassName ?? 'quickforge-subagent-label'
+  const labelClassName = payload.status === 'running'
+    ? `${baseLabelClassName} quickforge-tool-running-sweep`
+    : baseLabelClassName
+
   return (
     <div className="quickforge-subagent-tool">
       <button
         type="button"
         className="quickforge-tool-summary flex w-full cursor-pointer list-none items-center gap-2 text-left text-sm text-muted-foreground select-none disabled:cursor-not-allowed disabled:opacity-70"
+        data-open={opened ? 'true' : 'false'}
+        aria-expanded={opened}
         title={title}
         aria-label={`${label} · ${title}`}
         aria-disabled={disabled ? 'true' : 'false'}
@@ -51,17 +75,23 @@ export function renderSubagentRunSummary(
       >
         {renderToolIcon('run_subagent')}
         <span className="quickforge-subagent-title min-w-0">
-          <span className={options.labelClassName ?? 'quickforge-subagent-label'}>
+          <span className={labelClassName}>
             {label}
             {options.meta ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {options.meta}</span> : null}
           </span>
           {currentTools.length > 0 ? renderToolMarquee(currentTools.join(' · '), t('subagentRunningTools'), 'quickforge-subagent-marquee') : null}
-          {/* 运行中隐藏状态区（icon+耗时），与 local-workspace 渲染器一致；运行态由 statusLabel 文案 + 跑马灯表达。 */}
           {payload.status === 'running' ? null : renderStatus(payload.status, payload.timing)}
         </span>
       </button>
     </div>
   )
+}
+
+export function renderSubagentRunSummary(
+  payload: SubagentRunPayload,
+  options: SubagentRunSummaryOptions = {},
+) {
+  return <SubagentRunSummary payload={payload} options={options} />
 }
 
 export class SubagentToolRenderer {

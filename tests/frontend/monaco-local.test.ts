@@ -60,7 +60,8 @@ describe('monaco local bundling (no CDN)', () => {
 
   it('reuses Monaco Editor instance across files and preserves view state', () => {
     expect(codeViewerSource).not.toContain('key={path}')
-    expect(codeViewerSource).toContain('path={path}')
+    expect(codeViewerSource).toContain('path={modelUri}')
+    expect(codeViewerSource).toContain('buildCodeViewerModelUri')
     expect(codeViewerSource).toContain('saveViewState')
     expect(codeViewerSource).toContain('restoreViewState')
     expect(codeViewerSource).toContain('folding: true')

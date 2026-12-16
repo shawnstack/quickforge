@@ -30,6 +30,11 @@ function isAbortError(err: unknown) {
   return err instanceof DOMException && err.name === 'AbortError'
 }
 
+function normalizeTargetLine(line?: number): number | undefined {
+  if (typeof line !== 'number' || !Number.isFinite(line) || line < 1) return undefined
+  return Math.floor(line)
+}
+
 type ReaderPanelTabFactory = (kind: WorkspacePanelTabKind, options?: { url?: string; readerTab?: ReaderTab; document?: { path: string; format: DocumentFormat }; reviewView?: 'review' | 'changes' }) => WorkspacePanelTab
 
 type UseWorkspaceReaderOptions = {
@@ -59,6 +64,7 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
   const fileControllersRef = useRef<Map<string, AbortController>>(new Map())
   const diffRequestSeqRef = useRef<Map<string, number>>(new Map())
   const diffControllersRef = useRef<Map<string, AbortController>>(new Map())
+  const targetLineNonceRef = useRef(0)
 
   useEffect(() => {
     const fileControllers = fileControllersRef.current
@@ -260,9 +266,18 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     if (!projectId) return
     const projectToken = projectGuardRef.current.token(projectId)
     const id = readerTabId('file', path)
+    const validLine = normalizeTargetLine(line)
+    const nextLineNonce = (existingNonce?: number) => {
+      const next = Math.max(targetLineNonceRef.current, existingNonce ?? 0) + 1
+      targetLineNonceRef.current = next
+      return next
+    }
     const existingPanelTab = panelTabs.find((tab) => tab.kind === 'reader' && tab.readerTabs?.some((item) => item.id === id))
     if (existingPanelTab) {
       const existingReader = existingPanelTab.readerTabs?.find((item) => item.id === id)
+      const nextLinePatch = validLine !== undefined
+        ? { targetLine: validLine, targetLineNonce: nextLineNonce(existingReader?.targetLineNonce) }
+        : { targetLine: undefined }
       setActivePanelTabId(existingPanelTab.id)
       if (existingReader?.file && !existingReader.error) {
         updatePanelTab(existingPanelTab.id, (tab) => ({
@@ -270,7 +285,7 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
           activeReaderTabId: id,
           readerTabs: (tab.readerTabs || []).map((item) => item.id === id ? {
             ...item,
-            ...(line ? { targetLine: line, targetLineNonce: (item.targetLineNonce ?? 0) + 1 } : {}),
+            ...nextLinePatch,
           } : item),
         }))
         await loadReaderFileFromCacheOrServer(existingPanelTab.id, id, path, projectToken, {
@@ -286,7 +301,7 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
           ...item,
           loading: true,
           error: undefined,
-          ...(line ? { targetLine: line, targetLineNonce: (item.targetLineNonce ?? 0) + 1 } : {}),
+          ...nextLinePatch,
         } : item),
       }))
       await loadReaderFileFromCacheOrServer(existingPanelTab.id, id, path, projectToken)
@@ -297,7 +312,7 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       mode: 'file',
       path,
       loading: true,
-      ...(line ? { targetLine: line, targetLineNonce: 1 } : {}),
+      ...(validLine !== undefined ? { targetLine: validLine, targetLineNonce: nextLineNonce() } : {}),
     }
     const targetTab = createReaderPanelTab(newTab)
     setPanelTabs((prev) => [...prev, targetTab])
@@ -413,7 +428,7 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       await loadCommandLogIntoReaderTab(activePanelTab.id, readerId, activeReaderTab.path, activeReaderTab.sessionId, projectGuardRef.current.token(projectId))
       return
     }
-    const hasExistingFile = Boolean(activeReaderTab.file)
+    const hasExistingFile = Boolean(activeReaderTab.file && !activeReaderTab.error)
     if (!hasExistingFile) {
       updatePanelTab(activePanelTab.id, (tab) => ({
         ...tab,

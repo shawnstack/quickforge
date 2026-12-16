@@ -17,6 +17,17 @@ export function isLocalMonacoReady(): boolean {
   return localMonacoReady
 }
 
+/** 生成带项目命名空间且对特殊字符安全编码的 Monaco model URI，同时用作 viewState 缓存键。 */
+export function buildCodeViewerModelUri(projectId: string | undefined, filePath: string): string {
+  const encodedProject = encodeURIComponent(projectId ?? '')
+  const encodedPath = filePath
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
+  return `inmemory://quickforge/${encodedProject}/${encodedPath}`
+}
+
 function cssColorToHex(value: string, fallback: string): string {
   const trimmed = value.trim()
   if (!trimmed) return fallback
@@ -76,7 +87,6 @@ export function syncQuickForgeMonacoTheme(mode: 'light' | 'dark'): string {
 
 function registerJsonMonarchLanguage(monacoModule: MonacoApi) {
   if (jsonLanguageRegistered) return
-  jsonLanguageRegistered = true
   monacoModule.languages.register({
     id: 'json',
     extensions: ['.json', '.jsonc', '.json5'],
@@ -102,6 +112,7 @@ function registerJsonMonarchLanguage(monacoModule: MonacoApi) {
       ],
     },
   })
+  jsonLanguageRegistered = true
 }
 
 /**
@@ -109,7 +120,15 @@ function registerJsonMonarchLanguage(monacoModule: MonacoApi) {
  * 并通过 @monaco-editor/react 的 `loader.config` 注册本地实例，替代默认 CDN 加载。
  */
 export function ensureLocalMonaco(): Promise<void> {
-  localMonacoPromise ??= initializeLocalMonaco()
+  if (!localMonacoPromise) {
+    const pending = initializeLocalMonaco().catch((error) => {
+      if (localMonacoPromise === pending) {
+        localMonacoPromise = undefined
+      }
+      throw error
+    })
+    localMonacoPromise = pending
+  }
   return localMonacoPromise
 }
 

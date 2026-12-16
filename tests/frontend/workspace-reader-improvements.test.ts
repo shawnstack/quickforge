@@ -218,6 +218,52 @@ describe('useWorkspaceReader race protection and silent reopen', () => {
     await firstOpen
     expect(harness.getReaderTab('diff', 'src/app.ts')?.diff?.newContent).toBe('fresh')
   })
+
+  it('clears stale targetLine when reopening a file without a line number', async () => {
+    apiMocks.getWorkspaceFile.mockResolvedValueOnce(filePayload('docs/guide.md', '# Guide\nline 2', 10, { language: 'markdown' }))
+    apiMocks.getWorkspaceFileMeta.mockResolvedValue({ path: 'docs/guide.md', size: 14, mtimeMs: 10, language: 'markdown', readonly: true })
+
+    harness = createHarness()
+    await harness.openFileTab('docs/guide.md', 50)
+    expect(harness.getReaderTab('file', 'docs/guide.md')).toMatchObject({
+      targetLine: 50,
+      targetLineNonce: 1,
+    })
+
+    await harness.openFileTab('docs/guide.md')
+    expect(harness.getReaderTab('file', 'docs/guide.md')?.targetLine).toBeUndefined()
+  })
+
+  it('sets loading=true and clears error when refreshing an errored file tab that retains stale file content', async () => {
+    const retryRequest = deferred<WorkspaceFileResponse>()
+    apiMocks.getWorkspaceFile
+      .mockResolvedValueOnce(filePayload('src/flaky.ts', 'const v1 = 1', 10))
+      .mockRejectedValueOnce(new Error('network blip'))
+      .mockReturnValueOnce(retryRequest.promise)
+
+    harness = createHarness()
+    await harness.openFileTab('src/flaky.ts')
+    await harness.refreshActiveReader()
+    expect(harness.getReaderTab('file', 'src/flaky.ts')).toMatchObject({
+      loading: false,
+      error: 'network blip',
+      file: { content: 'const v1 = 1' },
+    })
+
+    const retryPromise = harness.refreshActiveReader()
+    expect(harness.getReaderTab('file', 'src/flaky.ts')).toMatchObject({
+      loading: true,
+      error: undefined,
+    })
+
+    retryRequest.resolve(filePayload('src/flaky.ts', 'const v2 = 2', 20))
+    await retryPromise
+    expect(harness.getReaderTab('file', 'src/flaky.ts')).toMatchObject({
+      loading: false,
+      error: undefined,
+      file: { content: 'const v2 = 2' },
+    })
+  })
 })
 
 describe('buildInlineDiffLines prefix/suffix trimming', () => {

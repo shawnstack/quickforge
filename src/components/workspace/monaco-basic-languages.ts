@@ -92,7 +92,15 @@ export function ensureBasicLanguage(language: string): Promise<void> {
   if (!loader) return Promise.resolve()
   const existing = loadedLanguages.get(normalized)
   if (existing) return existing
-  const promise = loader().then(() => undefined)
+  const promise = Promise.resolve()
+    .then(() => loader())
+    .then(() => undefined)
+    .catch((error) => {
+      if (loadedLanguages.get(normalized) === promise) {
+        loadedLanguages.delete(normalized)
+      }
+      throw error
+    })
   loadedLanguages.set(normalized, promise)
   return promise
 }

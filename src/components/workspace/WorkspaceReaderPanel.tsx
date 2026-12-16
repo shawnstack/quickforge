@@ -378,7 +378,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
         {!loading && !error && mode === 'file' && file && !isBinaryFile ? (
           isMarkdown ? (
             <MarkdownReader
-              key={file.path}
+              key={`${project?.id ?? ''}:${file.path}`}
               projectId={project?.id}
               path={file.path}
               content={file.content}
@@ -391,6 +391,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
             />
           ) : (
             <MonacoCodeViewer
+              projectId={project?.id}
               path={file.path}
               content={file.content}
               language={file.language}
@@ -403,6 +404,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
         ) : null}
         {!loading && !error && mode === 'diff' && diff ? (
           <MonacoDiffViewer
+            projectId={project?.id}
             path={diff.path}
             oldContent={diff.oldContent}
             newContent={diff.newContent}

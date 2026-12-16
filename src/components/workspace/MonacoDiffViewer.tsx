@@ -12,6 +12,7 @@ import {
 } from './monaco-local'
 
 type MonacoDiffViewerProps = {
+  projectId?: string
   path: string
   oldContent: string
   newContent: string
@@ -28,7 +29,7 @@ function resolveMonoFontFamily() {
   return getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || DEFAULT_MONO_FONT
 }
 
-export function MonacoDiffViewer({ path, oldContent, newContent, language, status, sideBySide = true, findNonce = 0 }: MonacoDiffViewerProps) {
+export function MonacoDiffViewer({ projectId, path, oldContent, newContent, language, status, sideBySide = true, findNonce = 0 }: MonacoDiffViewerProps) {
   const theme = useAppTheme()
   const codeFontMetrics = useCodeFontMetrics()
   const [monacoReady, setMonacoReady] = useState(() => isLocalMonacoReady())
@@ -40,7 +41,7 @@ export function MonacoDiffViewer({ path, oldContent, newContent, language, statu
     if (!monacoReady) {
       void ensureLocalMonaco().then(() => {
         if (!cancelled) setMonacoReady(true)
-      })
+      }).catch(() => undefined)
     }
     return () => {
       cancelled = true
@@ -51,7 +52,7 @@ export function MonacoDiffViewer({ path, oldContent, newContent, language, statu
     let cancelled = false
     void ensureMonacoLanguage(language).then(() => {
       if (!cancelled) setLanguageReadyVersion((value) => value + 1)
-    })
+    }).catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -109,7 +110,7 @@ export function MonacoDiffViewer({ path, oldContent, newContent, language, statu
 
   return (
     <DiffEditor
-      key={`${status}:${path}`}
+      key={`${projectId ?? ''}:${status}:${path}`}
       original={oldContent}
       modified={newContent}
       language={language}

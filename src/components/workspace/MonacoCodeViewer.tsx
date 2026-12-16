@@ -1,9 +1,10 @@
 import Editor, { type OnMount } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppTheme } from '@/hooks/useAppTheme'
 import { useCodeFontMetrics } from '@/hooks/useCodeFontMetrics'
 import {
+  buildCodeViewerModelUri,
   ensureLocalMonaco,
   ensureMonacoLanguage,
   isLocalMonacoReady,
@@ -11,6 +12,7 @@ import {
 } from './monaco-local'
 
 type MonacoCodeViewerProps = {
+  projectId?: string
   path: string
   content: string
   language: string
@@ -22,15 +24,28 @@ type MonacoCodeViewerProps = {
 
 const DEFAULT_MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace'
 const MAX_VIEW_STATE_ENTRIES = 50
+const MAX_CONSUMED_REVEAL_ENTRIES = 200
+const HIGHLIGHT_DURATION_MS = 1800
 const codeViewerViewStates = new Map<string, editor.ICodeEditorViewState>()
+const consumedRevealTokens = new Map<string, string>()
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-function saveCodeViewerState(path: string, state: editor.ICodeEditorViewState | null) {
+function saveCodeViewerState(modelUri: string, state: editor.ICodeEditorViewState | null) {
   if (!state) return
-  codeViewerViewStates.delete(path)
-  codeViewerViewStates.set(path, state)
+  codeViewerViewStates.delete(modelUri)
+  codeViewerViewStates.set(modelUri, state)
   if (codeViewerViewStates.size > MAX_VIEW_STATE_ENTRIES) {
     const oldest = codeViewerViewStates.keys().next().value
     if (oldest !== undefined) codeViewerViewStates.delete(oldest)
+  }
+}
+
+function markRevealConsumed(modelUri: string, token: string) {
+  consumedRevealTokens.delete(modelUri)
+  consumedRevealTokens.set(modelUri, token)
+  if (consumedRevealTokens.size > MAX_CONSUMED_REVEAL_ENTRIES) {
+    const oldest = consumedRevealTokens.keys().next().value
+    if (oldest !== undefined) consumedRevealTokens.delete(oldest)
   }
 }
 
@@ -39,22 +54,86 @@ function resolveMonoFontFamily() {
   return getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || DEFAULT_MONO_FONT
 }
 
-export function MonacoCodeViewer({ path, content, language, wordWrap = false, line, revealNonce = 0, findNonce = 0 }: MonacoCodeViewerProps) {
+export function MonacoCodeViewer({ projectId, path, content, language, wordWrap = false, line, revealNonce = 0, findNonce = 0 }: MonacoCodeViewerProps) {
   const theme = useAppTheme()
   const codeFontMetrics = useCodeFontMetrics()
+  const modelUri = useMemo(() => buildCodeViewerModelUri(projectId, path), [projectId, path])
   const [monacoReady, setMonacoReady] = useState(() => isLocalMonacoReady())
   const [languageReadyVersion, setLanguageReadyVersion] = useState(0)
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
-  const activePathRef = useRef(path)
-  const highlightDecorationsRef = useRef<string[]>([])
+  const activeModelUriRef = useRef(modelUri)
+  const latestTargetRef = useRef({ modelUri, line, revealNonce })
+  const highlightStateRef = useRef<{ model: editor.ITextModel | null; decorations: string[] }>({ model: null, decorations: [] })
   const highlightTimerRef = useRef<number | null>(null)
+
+  const clearHighlight = useCallback(() => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current)
+      highlightTimerRef.current = null
+    }
+    const { model, decorations } = highlightStateRef.current
+    highlightStateRef.current = { model: null, decorations: [] }
+    if (decorations.length === 0) return
+    if (model && typeof model.deltaDecorations === 'function') {
+      if (typeof model.isDisposed === 'function' && model.isDisposed()) return
+      model.deltaDecorations(decorations, [])
+      return
+    }
+    const instance = editorRef.current
+    if (instance) {
+      instance.deltaDecorations(decorations, [])
+    }
+  }, [])
+
+  const revealAndHighlightLine = useCallback((
+    instance: editor.IStandaloneCodeEditor,
+    targetModelUri: string,
+    targetLine: number,
+    targetRevealNonce: number,
+  ): boolean => {
+    const token = `${targetRevealNonce}:${targetLine}`
+    if (consumedRevealTokens.get(targetModelUri) === token) return false
+    clearHighlight()
+    const model = instance.getModel()
+    const safeLine = model ? Math.min(targetLine, model.getLineCount()) : targetLine
+    instance.revealLineInCenter(safeLine)
+    instance.setPosition({ lineNumber: safeLine, column: 1 })
+    const nextDecoration: editor.IModelDeltaDecoration = {
+      range: { startLineNumber: safeLine, startColumn: 1, endLineNumber: safeLine, endColumn: 1 },
+      options: { isWholeLine: true, className: 'bg-amber-500/15' },
+    }
+    const decorations = model && typeof model.deltaDecorations === 'function'
+      ? model.deltaDecorations([], [nextDecoration])
+      : instance.deltaDecorations([], [nextDecoration])
+    highlightStateRef.current = { model, decorations }
+    highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = null
+      clearHighlight()
+    }, HIGHLIGHT_DURATION_MS)
+    markRevealConsumed(targetModelUri, token)
+    return true
+  }, [clearHighlight])
+
+  useIsomorphicLayoutEffect(() => {
+    latestTargetRef.current = { modelUri, line, revealNonce }
+  }, [line, modelUri, revealNonce])
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      clearHighlight()
+      const instance = editorRef.current
+      if (instance) {
+        saveCodeViewerState(modelUri, instance.saveViewState())
+      }
+    }
+  }, [clearHighlight, modelUri])
 
   useEffect(() => {
     let cancelled = false
     if (!monacoReady) {
       void ensureLocalMonaco().then(() => {
         if (!cancelled) setMonacoReady(true)
-      })
+      }).catch(() => undefined)
     }
     return () => {
       cancelled = true
@@ -65,7 +144,7 @@ export function MonacoCodeViewer({ path, content, language, wordWrap = false, li
     let cancelled = false
     void ensureMonacoLanguage(language).then(() => {
       if (!cancelled) setLanguageReadyVersion((value) => value + 1)
-    })
+    }).catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -73,46 +152,32 @@ export function MonacoCodeViewer({ path, content, language, wordWrap = false, li
 
   useEffect(() => {
     const instance = editorRef.current
-    const previousPath = activePathRef.current
-    if (instance && previousPath !== path) {
-      saveCodeViewerState(previousPath, instance.saveViewState())
-    }
-    activePathRef.current = path
-    if (!instance || previousPath === path) return
-    const saved = codeViewerViewStates.get(path)
+    const previousUri = activeModelUriRef.current
+    activeModelUriRef.current = modelUri
+    if (!instance || previousUri === modelUri) return
+    const saved = codeViewerViewStates.get(modelUri)
     if (saved) instance.restoreViewState(saved)
     else instance.setScrollTop(0)
-  }, [path])
+  }, [modelUri])
 
   useEffect(() => {
     return () => {
-      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current)
-      const instance = editorRef.current
-      if (instance) saveCodeViewerState(activePathRef.current, instance.saveViewState())
+      clearHighlight()
+      editorRef.current = null
     }
-  }, [])
+  }, [clearHighlight])
 
   useEffect(() => {
     const instance = editorRef.current
-    if (!instance || !line || line < 1) return
-    const model = instance.getModel()
-    const safeLine = model ? Math.min(line, model.getLineCount()) : line
-    instance.revealLineInCenter(safeLine)
-    instance.setPosition({ lineNumber: safeLine, column: 1 })
-    highlightDecorationsRef.current = instance.deltaDecorations(highlightDecorationsRef.current, [
-      {
-        range: { startLineNumber: safeLine, startColumn: 1, endLineNumber: safeLine, endColumn: 1 },
-        options: { isWholeLine: true, className: 'bg-amber-500/15' },
-      },
-    ])
-    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current)
-    highlightTimerRef.current = window.setTimeout(() => {
-      highlightTimerRef.current = null
-      if (editorRef.current) {
-        highlightDecorationsRef.current = editorRef.current.deltaDecorations(highlightDecorationsRef.current, [])
+    if (!instance) return
+    if (!line || line < 1) {
+      if (highlightStateRef.current.model && highlightStateRef.current.model !== instance.getModel()) {
+        clearHighlight()
       }
-    }, 1800)
-  }, [line, revealNonce, path, monacoReady])
+      return
+    }
+    revealAndHighlightLine(instance, modelUri, line, revealNonce)
+  }, [clearHighlight, line, modelUri, monacoReady, revealAndHighlightLine, revealNonce])
 
   useEffect(() => {
     if (!findNonce || !editorRef.current) return
@@ -152,15 +217,13 @@ export function MonacoCodeViewer({ path, content, language, wordWrap = false, li
 
   const handleMount: OnMount = (instance) => {
     editorRef.current = instance
-    activePathRef.current = path
-    if (line && line > 0) {
-      const model = instance.getModel()
-      const safeLine = model ? Math.min(line, model.getLineCount()) : line
-      instance.revealLineInCenter(safeLine)
-      instance.setPosition({ lineNumber: safeLine, column: 1 })
-      return
+    const latest = latestTargetRef.current
+    activeModelUriRef.current = latest.modelUri
+    if (latest.line && latest.line >= 1) {
+      const revealed = revealAndHighlightLine(instance, latest.modelUri, latest.line, latest.revealNonce)
+      if (revealed) return
     }
-    const saved = codeViewerViewStates.get(path)
+    const saved = codeViewerViewStates.get(latest.modelUri)
     if (saved) instance.restoreViewState(saved)
   }
 
@@ -172,7 +235,8 @@ export function MonacoCodeViewer({ path, content, language, wordWrap = false, li
 
   return (
     <Editor
-      path={path}
+      path={modelUri}
+      saveViewState={false}
       value={content}
       language={language}
       theme={monacoTheme}

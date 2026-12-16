@@ -13,7 +13,19 @@ type UnrefableBroadcastChannel = BroadcastChannel & { unref?: () => void }
 
 const providerKeysCache = new Map<string, string | null>()
 const providerKeysInFlight = new Map<string, Promise<string | null>>()
+const providerKeyVersions = new Map<string, number>()
+let cacheEpoch = 0
 let syncChannel: UnrefableBroadcastChannel | null | undefined
+
+function getProviderKeyVersion(provider: string): number {
+  return providerKeyVersions.get(provider) ?? 0
+}
+
+function bumpProviderKeyVersion(provider: string): number {
+  const next = getProviderKeyVersion(provider) + 1
+  providerKeyVersions.set(provider, next)
+  return next
+}
 
 function handleSyncMessage(event: MessageEvent<ProviderKeysSyncMessage>) {
   try {
@@ -54,13 +66,17 @@ export function getCachedProviderKey(provider: string): string | null | undefine
 
 /** 写入缓存值（含 null=确认无 key）；同时确保跨标签监听已建立。 */
 export function rememberCachedProviderKey(provider: string, value: string | null): void {
+  bumpProviderKeyVersion(provider)
   providerKeysCache.set(provider, value)
+  providerKeysInFlight.delete(provider)
   getSyncChannel()
 }
 
 /** delete 写穿：把 provider 标记为已确认无 key。 */
 export function forgetCachedProviderKey(provider: string): void {
+  bumpProviderKeyVersion(provider)
   providerKeysCache.set(provider, null)
+  providerKeysInFlight.delete(provider)
   getSyncChannel()
 }
 
@@ -76,23 +92,46 @@ export async function resolveProviderKeyThroughCache(
   if (cached !== undefined) return cached
   const inFlight = providerKeysInFlight.get(provider)
   if (inFlight) return inFlight
+  const requestEpoch = cacheEpoch
+  const requestVersion = getProviderKeyVersion(provider)
+  let loadPromise: Promise<string | null>
+  try {
+    loadPromise = load()
+  } catch (error) {
+    return Promise.reject(error)
+  }
+  const pendingRef: { promise: Promise<string | null> | null } = { promise: null }
   const pending = (async () => {
     try {
-      const value = await load()
-      rememberCachedProviderKey(provider, value)
-      return value
+      const value = await loadPromise
+      if (
+        cacheEpoch === requestEpoch
+        && getProviderKeyVersion(provider) === requestVersion
+        && providerKeysInFlight.get(provider) === pendingRef.promise
+      ) {
+        providerKeysCache.set(provider, value)
+        getSyncChannel()
+        return value
+      }
+      const latest = providerKeysCache.get(provider)
+      return latest !== undefined ? latest : value
     } finally {
-      providerKeysInFlight.delete(provider)
+      if (providerKeysInFlight.get(provider) === pendingRef.promise) {
+        providerKeysInFlight.delete(provider)
+      }
     }
   })()
+  pendingRef.promise = pending
   providerKeysInFlight.set(provider, pending)
   return pending
 }
 
 /** 清空缓存（含 in-flight 表与同步通道）；备份导入/跨标签失效/整表 clear 用。 */
 export function clearProviderKeysCache(): void {
+  cacheEpoch += 1
   providerKeysCache.clear()
   providerKeysInFlight.clear()
+  providerKeyVersions.clear()
   if (syncChannel) {
     try {
       syncChannel.close()

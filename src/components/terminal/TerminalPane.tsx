@@ -136,6 +136,14 @@ export function TerminalPane({
       if (!disposed) onConnectionState(session.id, state)
     }
 
+    const closeSocketQuietly = (socket: WebSocket | null) => {
+      try {
+        socket?.close()
+      } catch {
+        return
+      }
+    }
+
     const connect = () => {
       if (disposed || exited || sessionUnavailable) return
       const sequence = ++connectionSequence
@@ -143,19 +151,20 @@ export function TerminalPane({
       let ready = false
       const ws = new WebSocket(`${getWebSocketBaseUrl()}/api/terminal/sessions/${encodeURIComponent(session.id)}/ws`)
       wsRef.current = ws
+      const isCurrentConnection = () => !disposed && sequence === connectionSequence && wsRef.current === ws
       setConnectionState(retriesUsed === 0 ? { status: 'connecting' } : {
         status: 'reconnecting',
         reconnectAttempt: retriesUsed,
       })
 
       const connectionTimeout = window.setTimeout(() => {
-        if (disposed || exited || sessionUnavailable || ready || sequence !== connectionSequence) return
+        if (!isCurrentConnection() || exited || sessionUnavailable || ready) return
         handleFailure(t('terminalConnectionTimedOut'))
-        try { ws.close() } catch { /* ignore */ }
+        closeSocketQuietly(ws)
       }, TERMINAL_CONNECT_TIMEOUT_MS)
 
       const handleFailure = (message: string) => {
-        if (disposed || exited || sessionUnavailable || failureHandled || sequence !== connectionSequence) return
+        if (!isCurrentConnection() || exited || sessionUnavailable || failureHandled) return
         failureHandled = true
         window.clearTimeout(connectionTimeout)
         dataDisposableRef.current?.dispose()
@@ -174,18 +183,21 @@ export function TerminalPane({
       }
 
       ws.addEventListener('open', () => {
-        if (disposed || exited || failureHandled || sequence !== connectionSequence) {
-          try { ws.close() } catch { /* ignore */ }
+        if (!isCurrentConnection() || exited || sessionUnavailable || failureHandled) {
+          closeSocketQuietly(ws)
           return
         }
         dataDisposableRef.current?.dispose()
         dataDisposableRef.current = terminalRef.current?.onData((data) => {
-          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'input', data }))
+          if (isCurrentConnection() && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'input', data }))
+          }
         }) ?? null
         window.setTimeout(fitAndResizeRef.current, 0)
       })
 
       ws.addEventListener('message', (event) => {
+        if (!isCurrentConnection() || exited || sessionUnavailable || failureHandled) return
         try {
           const message = JSON.parse(String(event.data)) as TerminalMessage
           if (message.type === 'ready') {
@@ -219,25 +231,28 @@ export function TerminalPane({
               dataDisposableRef.current = null
               setConnectionState({ status: 'unavailable' })
               onConnectionError(session.id, t('terminalSessionUnavailable'))
-              try { ws.close() } catch { /* ignore */ }
+              closeSocketQuietly(ws)
             } else {
               handleFailure(message.message || t('terminalConnectionFailed'))
+              closeSocketQuietly(ws)
             }
           }
         } catch {
-          // Ignore malformed terminal messages.
+          return
         }
       })
 
       ws.addEventListener('error', () => {
+        if (!isCurrentConnection()) return
         handleFailure(ready ? t('terminalConnectionClosedUnexpectedly') : t('terminalConnectionFailed'))
       })
 
       ws.addEventListener('close', () => {
         window.clearTimeout(connectionTimeout)
+        if (!isCurrentConnection()) return
         dataDisposableRef.current?.dispose()
         dataDisposableRef.current = null
-        if (disposed || exited || sessionUnavailable || failureHandled || sequence !== connectionSequence) return
+        if (exited || sessionUnavailable || failureHandled) return
         handleFailure(ready ? t('terminalConnectionClosedUnexpectedly') : t('terminalConnectionFailed'))
       })
     }

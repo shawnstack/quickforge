@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { t } from '@/lib/i18n'
 import { createTerminalSession, deleteTerminalSession, sendTerminalInput } from './terminal-api'
@@ -58,6 +58,15 @@ export function useTerminalPendingCommand({
   const pendingCommandCreationIdsRef = useRef<Set<number>>(new Set())
   const pendingCommandSendingIdsRef = useRef<Set<number>>(new Set())
   const pendingCommandSessionIdsRef = useRef<Map<number, string>>(new Map())
+  const activeProjectIdRef = useRef<string | undefined>(projectId)
+  const projectEpochRef = useRef(0)
+
+  useLayoutEffect(() => {
+    if (activeProjectIdRef.current !== projectId) {
+      activeProjectIdRef.current = projectId
+      projectEpochRef.current += 1
+    }
+  }, [projectId])
 
   useEffect(() => {
     if (!pendingCommand) return
@@ -65,9 +74,17 @@ export function useTerminalPendingCommand({
     if (pendingCommandSessionIdsRef.current.has(pendingCommand.id)) return
     if (pendingCommandCreationIdsRef.current.has(pendingCommand.id)) return
     if (loading || creating || !capabilities) return
+    const requestProjectId = projectId
+    const requestEpoch = projectEpochRef.current
+    const isCurrentProject = () => (
+      mountedRef.current
+      && projectEpochRef.current === requestEpoch
+      && activeProjectIdRef.current === requestProjectId
+    )
     if (!capabilities.enabled) {
       handledPendingCommandIdsRef.current.add(pendingCommand.id)
       window.setTimeout(() => {
+        if (!isCurrentProject()) return
         setError(capabilities.reason || t('terminalUnavailable'))
         onPendingCommandHandled?.(pendingCommand.id)
       }, 0)
@@ -78,25 +95,25 @@ export function useTerminalPendingCommand({
     if (target) {
       pendingCommandSessionIdsRef.current.set(pendingCommand.id, target.id)
       window.setTimeout(() => {
-        if (mountedRef.current) setActiveSessionId(target.id)
+        if (isCurrentProject()) setActiveSessionId(target.id)
       }, 0)
       return
     }
 
     pendingCommandCreationIdsRef.current.add(pendingCommand.id)
     window.setTimeout(() => {
-      if (mountedRef.current) setError(undefined)
+      if (isCurrentProject()) setError(undefined)
     }, 0)
     const profile = profileFromCapabilities(capabilities)
     createTerminalSession({
-      projectId,
+      projectId: requestProjectId,
       name: nextTerminalName(sessions, profile),
       cols: 120,
       rows: 30,
       shellProfileId: profile?.id,
       shellProfileName: profile?.name,
     }).then((session) => {
-      if (!mountedRef.current) {
+      if (!isCurrentProject()) {
         void deleteTerminalSession(session.id).catch(() => {})
         return
       }
@@ -104,7 +121,7 @@ export function useTerminalPendingCommand({
       setSessions((current) => current.some((item) => item.id === session.id) ? current : [...current, session])
       setActiveSessionId(session.id)
     }).catch((err) => {
-      if (!mountedRef.current) return
+      if (!isCurrentProject()) return
       setError(err instanceof Error ? err.message : t('terminalCommandExecuteFailed'))
       handledPendingCommandIdsRef.current.add(pendingCommand.id)
       onPendingCommandHandled?.(pendingCommand.id)
@@ -124,9 +141,16 @@ export function useTerminalPendingCommand({
       : activeSession && !activeSession.exited ? activeSession : sessions.find((session) => !session.exited)
     if (!target || target.exited || !readySessionIds.has(target.id)) return
 
+    const requestProjectId = projectId
+    const requestEpoch = projectEpochRef.current
+    const isCurrentProject = () => (
+      mountedRef.current
+      && projectEpochRef.current === requestEpoch
+      && activeProjectIdRef.current === requestProjectId
+    )
     pendingCommandSendingIdsRef.current.add(pendingCommand.id)
     window.setTimeout(() => {
-      if (mountedRef.current) {
+      if (isCurrentProject()) {
         setActiveSessionId(target.id)
         setError(undefined)
       }
@@ -143,7 +167,7 @@ export function useTerminalPendingCommand({
           await sendTerminalInput(target.id, pendingCommand.command)
         }
       } catch (err) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : t('terminalCommandExecuteFailed'))
+        if (isCurrentProject()) setError(err instanceof Error ? err.message : t('terminalCommandExecuteFailed'))
       } finally {
         handledPendingCommandIdsRef.current.add(pendingCommand.id)
         pendingCommandSendingIdsRef.current.delete(pendingCommand.id)
@@ -153,5 +177,5 @@ export function useTerminalPendingCommand({
     }
 
     void sendCommand()
-  }, [activeSession, mountedRef, onPendingCommandHandled, pendingCommand, readySessionIds, sessions, setActiveSessionId, setError])
+  }, [activeSession, mountedRef, onPendingCommandHandled, pendingCommand, projectId, readySessionIds, sessions, setActiveSessionId, setError])
 }

@@ -351,6 +351,7 @@ export function WorkspaceInspector({ goalBinding, project, sessionId, runtimeSco
             />
           ) : activePanelTab.kind === 'document' && activePanelTab.document && projectId ? (
             <WorkspaceDocumentContent
+              key={activePanelTab.id}
               projectId={projectId}
               path={activePanelTab.document.path}
               format={activePanelTab.document.format}

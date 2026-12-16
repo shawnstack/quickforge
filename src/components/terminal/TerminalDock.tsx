@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -41,6 +41,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
   const [shellMenuOpen, setShellMenuOpen] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const creatingRef = useRef(false)
+  const createTokenRef = useRef(0)
   const panelSessionCreatedRef = useRef(false)
   const latestPendingCommandRef = useRef<PendingTerminalCommand | null | undefined>(pendingCommand)
   const mountedRef = useRef(true)
@@ -49,12 +50,21 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null)
   const shellMenuRef = useRef<HTMLDivElement | null>(null)
   const projectId = project?.id
+  const activeProjectIdRef = useRef<string | undefined>(projectId)
+  const projectEpochRef = useRef(0)
   const isPanelInstance = variant === 'panel' && Boolean(panelInstanceId)
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId) ?? sessions[0],
     [activeSessionId, sessions],
   )
+
+  useLayoutEffect(() => {
+    if (activeProjectIdRef.current !== projectId) {
+      activeProjectIdRef.current = projectId
+      projectEpochRef.current += 1
+    }
+  }, [projectId])
 
   useEffect(() => {
     latestPendingCommandRef.current = pendingCommand
@@ -64,47 +74,76 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
     onPanelSessionReadyRef.current = onPanelSessionReady
   }, [onPanelSessionReady])
 
-  useEffect(() => () => { mountedRef.current = false }, [])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
+  const isCurrentProjectRequest = useCallback(
+    (requestEpoch: number, requestProjectId: string | undefined) => (
+      mountedRef.current
+      && projectEpochRef.current === requestEpoch
+      && activeProjectIdRef.current === requestProjectId
+    ),
+    [],
+  )
 
   const refreshSessions = useCallback(async () => {
-    const payload = await listTerminalSessions(projectId)
+    const requestProjectId = projectId
+    const requestEpoch = projectEpochRef.current
+    const payload = await listTerminalSessions(requestProjectId)
+    if (!isCurrentProjectRequest(requestEpoch, requestProjectId)) return []
     setSessions(payload.sessions)
     setActiveSessionId((current) => {
       if (current && payload.sessions.some((session) => session.id === current)) return current
       return payload.sessions[0]?.id
     })
     return payload.sessions
-  }, [projectId])
+  }, [isCurrentProjectRequest, projectId])
 
   const createSession = useCallback(async (existingSessions: TerminalSession[], shellProfileId?: string) => {
     if (creatingRef.current) return
+    const requestProjectId = projectId
+    const requestEpoch = projectEpochRef.current
+    const requestToken = createTokenRef.current + 1
+    createTokenRef.current = requestToken
     const profile = profileFromCapabilities(capabilities, shellProfileId)
     creatingRef.current = true
     setCreating(true)
     setError(undefined)
     try {
       const session = await createTerminalSession({
-        projectId,
+        projectId: requestProjectId,
         name: nextTerminalName(existingSessions, profile),
         cols: 120,
         rows: 30,
         shellProfileId: profile?.id,
         shellProfileName: profile?.name,
       })
+      if (!isCurrentProjectRequest(requestEpoch, requestProjectId)) {
+        void deleteTerminalSession(session.id).catch(() => {})
+        return
+      }
       setSessions((current) => [...current, session])
       setActiveSessionId(session.id)
       if (isPanelInstance) onPanelSessionReadyRef.current?.(session.id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('terminalCreateFailed'))
+      if (isCurrentProjectRequest(requestEpoch, requestProjectId)) {
+        setError(err instanceof Error ? err.message : t('terminalCreateFailed'))
+      }
     } finally {
-      creatingRef.current = false
-      setCreating(false)
+      if (createTokenRef.current === requestToken) {
+        creatingRef.current = false
+        if (mountedRef.current) setCreating(false)
+      }
     }
-  }, [capabilities, isPanelInstance, projectId])
+  }, [capabilities, isCurrentProjectRequest, isPanelInstance, projectId])
 
   useEffect(() => {
     let disposed = false
     const load = async () => {
+      creatingRef.current = false
+      setCreating(false)
       setLoading(true)
       setError(undefined)
       try {
@@ -217,6 +256,8 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
   })
 
   const closeSession = async (sessionId: string) => {
+    const requestProjectId = projectId
+    const requestEpoch = projectEpochRef.current
     setError(undefined)
     setConnectionErrors((current) => {
       if (!current[sessionId]) return current
@@ -242,6 +283,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
     try {
       await deleteTerminalSession(sessionId)
     } catch (err) {
+      if (!isCurrentProjectRequest(requestEpoch, requestProjectId)) return
       setError(err instanceof Error ? err.message : t('terminalCloseFailed'))
       void refreshSessions().catch(() => {})
     }
@@ -300,8 +342,11 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
   }, [])
 
   const startNewTerminal = async (sessionId: string) => {
+    const requestProjectId = projectId
+    const requestEpoch = projectEpochRef.current
     const remaining = sessions.filter((session) => session.id !== sessionId)
     await closeSession(sessionId)
+    if (!isCurrentProjectRequest(requestEpoch, requestProjectId)) return
     await createSession(remaining)
   }
 

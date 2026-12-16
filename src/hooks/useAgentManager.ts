@@ -55,10 +55,9 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
   const currentTitleRef = useRef('New chat')
   const currentCreatedAtRef = useRef<string | undefined>(undefined)
   const loadSessionRef = useRef<AgentManager['loadSession'] | null>(null)
-  const loadSessionRequestRef = useRef(0)
+  const sessionTransitionSeqRef = useRef(0)
   const loadSessionAbortRef = useRef<AbortController | null>(null)
   const loadSessionInflightRef = useRef<{ sessionId: string; promise: Promise<boolean> } | null>(null)
-  const deferredSessionRequestRef = useRef(0)
   const onTaskCompleteRef = useRef(deps.onTaskComplete)
 
   useEffect(() => {
@@ -235,13 +234,16 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
   )
 
   const startDeferredSession = useCallback(async (options: StartDeferredSessionOptions) => {
-    const requestId = ++deferredSessionRequestRef.current
+    const transitionId = ++sessionTransitionSeqRef.current
+    loadSessionAbortRef.current?.abort()
+    loadSessionAbortRef.current = null
+    loadSessionInflightRef.current = null
+    setLoadingSessionId(undefined)
     const { model: resolvedModel, thinkingLevel: resolvedThinkingLevel } = await resolveSessionModelAndThinking({
       storage: storageRef.current,
       fallbackModel: activeModelRef.current,
       preservesBoundModel: false,
     })
-    activeModelRef.current = resolvedModel
 
     const scope = options.scope
     const project = scope === 'project' ? options.project : (options.project ?? defaultWorkspaceRef.current)
@@ -254,17 +256,18 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
       yoloMode: agentAccessModeToYoloMode(agentAccessModeRef.current),
       createAgent,
     })
+    if (transitionId !== sessionTransitionSeqRef.current || options.shouldAttachToView?.() === false) {
+      deferredAgent.dispose()
+      return deferredAgent
+    }
+
+    activeModelRef.current = resolvedModel
     deferredAgent.subscribe((event) => {
       if (agentRef.current !== deferredAgent) return
       if (event.type === 'message_start' || event.type === 'agent_end') {
         setChatPanelRevision((current) => current + 1)
       }
     })
-
-    if (requestId !== deferredSessionRequestRef.current || options.shouldAttachToView?.() === false) {
-      deferredAgent.dispose()
-      return deferredAgent
-    }
 
     disposeDetachedAgent(agentRef.current)
     const runtimeScopeId = deferredAgent.sessionId
@@ -283,15 +286,15 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
     syncSessionUrl(undefined)
     pruneIdleTasks(undefined)
     return deferredAgent
-  }, [activeModelRef, createAgent, defaultWorkspaceRef, disposeDetachedAgent, pruneIdleTasks, storageRef, agentAccessModeRef, setChatPanelRevision, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject])
+  }, [activeModelRef, createAgent, defaultWorkspaceRef, disposeDetachedAgent, pruneIdleTasks, storageRef, agentAccessModeRef, setChatPanelRevision, setChatScope, setCurrentRuntimeScopeId, setCurrentSessionId, setCurrentTitle, setCurrentToolProject, setLoadingSessionId])
 
   const performLoadSession = useCallback(
     async (sessionId: string, hints?: LoadSessionHints) => {
-      const requestId = ++loadSessionRequestRef.current
+      const transitionId = ++sessionTransitionSeqRef.current
       loadSessionAbortRef.current?.abort()
       const controller = new AbortController()
       loadSessionAbortRef.current = controller
-      const isLatestRequest = () => loadSessionRequestRef.current === requestId && !controller.signal.aborted
+      const isLatestRequest = () => sessionTransitionSeqRef.current === transitionId && !controller.signal.aborted
       setLoadingSessionId(sessionId)
 
       try {
@@ -319,6 +322,10 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
 
         const loaded = await loadOrRestoreServerAgent(sessionId, controller.signal, isLatestRequest)
         if (!loaded) return false
+        if (!isLatestRequest()) {
+          loaded.agent.dispose()
+          return false
+        }
         const { agent: restoredAgent, snapshot, loadedViaView } = loaded
 
         const scope = hints?.scope ?? snapshot.scope ?? 'global'
@@ -390,7 +397,7 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         return true
       } finally {
         if (loadSessionAbortRef.current === controller) loadSessionAbortRef.current = null
-        if (loadSessionRequestRef.current === requestId) setLoadingSessionId(undefined)
+        if (sessionTransitionSeqRef.current === transitionId) setLoadingSessionId(undefined)
       }
     },
     [activeModelRef, activeProjectRef, agentAccessModeRef, attachTaskToView, defaultWorkspaceRef, pruneIdleTasks, refreshSessions, setAgentAccessMode, switchActiveProject, syncSessionUI, updateSessionTitle, setChatPanelRevision, setCurrentTitle, setLoadingSessionId, setTaskStatuses],

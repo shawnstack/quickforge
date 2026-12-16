@@ -20,9 +20,9 @@ type WorkspaceDocumentContentProps = {
 }
 
 type PreviewState =
-  | { status: 'loading' }
-  | { status: 'error'; issue: PreviewIssue }
-  | { status: 'ready'; data: ArrayBuffer }
+  | { status: 'loading'; url: string; format: DocumentFormat }
+  | { status: 'error'; url: string; format: DocumentFormat; issue: PreviewIssue }
+  | { status: 'ready'; url: string; format: DocumentFormat; data: ArrayBuffer }
 
 function previewIssueFromError(path: string, error: unknown) {
   return classifyPreviewIssue({
@@ -45,8 +45,10 @@ function PdfPage({ pdf, pageNumber }: { pdf: Pick<PDFDocumentProxy, 'getPage'>; 
   const hostRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined')
-  const [rendered, setRendered] = useState(false)
-  const [error, setError] = useState('')
+  const [renderedTarget, setRenderedTarget] = useState<{ pdf: Pick<PDFDocumentProxy, 'getPage'>; pageNumber: number } | null>(null)
+  const [renderError, setRenderError] = useState<{ pdf: Pick<PDFDocumentProxy, 'getPage'>; pageNumber: number; message: string } | null>(null)
+  const rendered = renderedTarget?.pdf === pdf && renderedTarget.pageNumber === pageNumber
+  const error = renderError?.pdf === pdf && renderError.pageNumber === pageNumber ? renderError.message : ''
 
   useEffect(() => {
     const host = hostRef.current
@@ -87,10 +89,14 @@ function PdfPage({ pdf, pageNumber }: { pdf: Pick<PDFDocumentProxy, 'getPage'>; 
       renderTask = nextRenderTask
       return nextRenderTask.promise
     }).then(() => {
-      if (!cancelled) setRendered(true)
-    }).catch((renderError) => {
-      if (!cancelled && renderError?.name !== 'RenderingCancelledException') {
-        setError(renderError instanceof Error ? renderError.message : String(renderError))
+      if (!cancelled) setRenderedTarget({ pdf, pageNumber })
+    }).catch((err) => {
+      if (!cancelled && err?.name !== 'RenderingCancelledException') {
+        setRenderError({
+          pdf,
+          pageNumber,
+          message: err instanceof Error ? err.message : String(err),
+        })
       }
     })
     return () => {
@@ -110,8 +116,13 @@ function PdfPage({ pdf, pageNumber }: { pdf: Pick<PDFDocumentProxy, 'getPage'>; 
 }
 
 function PdfDocument({ data }: { data: ArrayBuffer }) {
-  const [pdf, setPdf] = useState<PDFDocumentProxy>()
-  const [error, setError] = useState('')
+  const docIdRef = useRef(0)
+  const [parseState, setParseState] = useState<{
+    data: ArrayBuffer
+    pdf?: PDFDocumentProxy
+    error: string | null
+    docId: number
+  }>({ data, error: null, docId: 0 })
 
   useEffect(() => {
     let disposed = false
@@ -122,9 +133,18 @@ function PdfDocument({ data }: { data: ArrayBuffer }) {
       loadingTask = pdfjs.getDocument({ data: new Uint8Array(data), disableRange: true, disableStream: true })
       return loadingTask.promise
     }).then((document) => {
-      if (!disposed && document) setPdf(document)
+      if (!disposed && document) {
+        docIdRef.current += 1
+        setParseState({ data, pdf: document, error: null, docId: docIdRef.current })
+      }
     }).catch((parseError) => {
-      if (!disposed) setError(parseError instanceof Error ? parseError.message : String(parseError))
+      if (!disposed) {
+        setParseState({
+          data,
+          error: parseError instanceof Error ? parseError.message : String(parseError),
+          docId: docIdRef.current,
+        })
+      }
     })
     return () => {
       disposed = true
@@ -132,12 +152,17 @@ function PdfDocument({ data }: { data: ArrayBuffer }) {
     }
   }, [data])
 
-  if (error) return <div className="p-6 text-sm text-destructive">{error}</div>
-  if (!pdf) return <WorkspaceDocumentLoading />
+  const activeState = parseState.data === data ? parseState : { data, pdf: undefined, error: null, docId: 0 }
+
+  if (activeState.error) return <div className="p-6 text-sm text-destructive">{activeState.error}</div>
+  if (!activeState.pdf) return <WorkspaceDocumentLoading />
+  const pdf = activeState.pdf
   return (
     <div className="h-full overflow-auto px-4 py-5">
       <div className="mx-auto flex max-w-[72rem] flex-col gap-5">
-        {Array.from({ length: pdf.numPages }, (_, index) => <PdfPage key={index + 1} pdf={pdf} pageNumber={index + 1} />)}
+        {Array.from({ length: pdf.numPages }, (_, index) => (
+          <PdfPage key={`${activeState.docId}-${index + 1}`} pdf={pdf} pageNumber={index + 1} />
+        ))}
       </div>
     </div>
   )
@@ -146,33 +171,40 @@ function PdfDocument({ data }: { data: ArrayBuffer }) {
 function DocxDocument({ data }: { data: ArrayBuffer }) {
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const styleRef = useRef<HTMLDivElement | null>(null)
-  const [error, setError] = useState('')
+  const [errorState, setErrorState] = useState<{ data: ArrayBuffer; message: string } | null>(null)
+  const error = errorState?.data === data ? errorState.message : null
 
   useEffect(() => {
+    if (error) return undefined
     let disposed = false
     const body = bodyRef.current
     const styles = styleRef.current
     if (!body || !styles) return undefined
     body.replaceChildren()
     styles.replaceChildren()
-    void import('docx-preview').then(({ renderAsync }) => renderAsync(data.slice(0), body, styles, {
-      className: 'quickforge-docx-preview',
-      inWrapper: true,
-      breakPages: true,
-      renderHeaders: true,
-      renderFooters: true,
-      ignoreWidth: false,
-      ignoreHeight: false,
-      useBase64URL: false,
-    })).catch((parseError) => {
-      if (!disposed) setError(parseError instanceof Error ? parseError.message : String(parseError))
+    void import('docx-preview').then(({ renderAsync }) => {
+      if (disposed) return undefined
+      return renderAsync(data.slice(0), body, styles, {
+        className: 'quickforge-docx-preview',
+        inWrapper: true,
+        breakPages: true,
+        renderHeaders: true,
+        renderFooters: true,
+        ignoreWidth: false,
+        ignoreHeight: false,
+        useBase64URL: false,
+      })
+    }).catch((parseError) => {
+      if (!disposed) {
+        setErrorState({ data, message: parseError instanceof Error ? parseError.message : String(parseError) })
+      }
     })
     return () => {
       disposed = true
       body.replaceChildren()
       styles.replaceChildren()
     }
-  }, [data])
+  }, [data, error])
 
   if (error) return <div className="p-6 text-sm text-destructive">{error}</div>
   return (
@@ -193,15 +225,22 @@ type ExcelSheet = {
 }
 
 function ExcelDocument({ data }: { data: ArrayBuffer }) {
-  const [sheets, setSheets] = useState<ExcelSheet[]>([])
+  const [parseState, setParseState] = useState<{
+    data: ArrayBuffer
+    sheets: ExcelSheet[]
+    error: string | null
+  }>({ data, sheets: [], error: null })
   const [sheetState, setSheetState] = useState({ data, sheet: 0, page: 0 })
-  const [error, setError] = useState('')
+  const activeParse = parseState.data === data ? parseState : { data, sheets: [], error: null }
+  const sheets = activeParse.sheets
+  const error = activeParse.error
   const activeSheet = sheetState.data === data ? sheetState.sheet : 0
   const page = sheetState.data === data ? sheetState.page : 0
 
   useEffect(() => {
     let disposed = false
     void import('xlsx').then((xlsx) => {
+      if (disposed) return undefined
       const workbook = xlsx.read(data.slice(0), { type: 'array', cellDates: true })
       return workbook.SheetNames.map((name) => {
         const worksheet = workbook.Sheets[name]
@@ -211,9 +250,11 @@ function ExcelDocument({ data }: { data: ArrayBuffer }) {
         return { name, rows, totalRows, truncated: totalRows > EXCEL_MAX_ROWS }
       })
     }).then((nextSheets) => {
-      if (!disposed) setSheets(nextSheets)
+      if (!disposed && nextSheets) setParseState({ data, sheets: nextSheets, error: null })
     }).catch((parseError) => {
-      if (!disposed) setError(parseError instanceof Error ? parseError.message : String(parseError))
+      if (!disposed) {
+        setParseState({ data, sheets: [], error: parseError instanceof Error ? parseError.message : String(parseError) })
+      }
     })
     return () => { disposed = true }
   }, [data])
@@ -277,23 +318,29 @@ function ExcelDocument({ data }: { data: ArrayBuffer }) {
 }
 
 export function WorkspaceDocumentContent({ projectId, path, format, reloadNonce = 0 }: WorkspaceDocumentContentProps) {
-  const [manualNonce, setManualNonce] = useState(reloadNonce)
-  const [state, setState] = useState<PreviewState>({ status: 'loading' })
-  const revision = Math.max(reloadNonce, manualNonce)
+  const [manualNonce, setManualNonce] = useState(0)
+  const revision = reloadNonce + manualNonce
   const previewUrl = workspacePreviewUrl(projectId, path, revision)
+  const [state, setState] = useState<PreviewState>(() => ({ status: 'loading', url: previewUrl, format }))
+  const activeState: PreviewState = state.url === previewUrl && state.format === format
+    ? state
+    : { status: 'loading', url: previewUrl, format }
 
   const reload = useCallback(() => {
-    setState({ status: 'loading' })
-    setManualNonce((current) => Math.max(current, reloadNonce) + 1)
-  }, [reloadNonce])
+    setManualNonce((current) => current + 1)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     void fetch(workspacePreviewCheckUrl(previewUrl), { cache: 'no-store', signal: controller.signal }).then(async (response) => {
+      if (controller.signal.aborted) return undefined
       const payload = await response.json().catch(() => null)
+      if (controller.signal.aborted) return undefined
       if (!response.ok) {
         setState({
           status: 'error',
+          url: previewUrl,
+          format,
           issue: classifyPreviewIssue({
             status: response.status,
             code: typeof payload?.code === 'string' ? payload.code : undefined,
@@ -305,14 +352,18 @@ export function WorkspaceDocumentContent({ projectId, path, format, reloadNonce 
       }
       return fetch(previewUrl, { cache: 'no-cache', signal: controller.signal })
     }).then(async (response) => {
-      if (!response) return
+      if (!response || controller.signal.aborted) return
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim())
-      setState({ status: 'ready', data: await response.arrayBuffer() })
+      const data = await response.arrayBuffer()
+      if (controller.signal.aborted) return
+      setState({ status: 'ready', url: previewUrl, format, data })
     }).catch((error) => {
-      if (!controller.signal.aborted) setState({ status: 'error', issue: previewIssueFromError(path, error) })
+      if (!controller.signal.aborted) {
+        setState({ status: 'error', url: previewUrl, format, issue: previewIssueFromError(path, error) })
+      }
     })
     return () => controller.abort()
-  }, [path, previewUrl])
+  }, [format, path, previewUrl])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -324,11 +375,11 @@ export function WorkspaceDocumentContent({ projectId, path, format, reloadNonce 
         </Button>
       </div>
       <div className="min-h-0 flex-1">
-        {state.status === 'loading' ? <WorkspaceDocumentLoading /> : null}
-        {state.status === 'error' ? <PreviewErrorState issue={state.issue} onRetry={reload} /> : null}
-        {state.status === 'ready' && format === 'pdf' ? <PdfDocument data={state.data} /> : null}
-        {state.status === 'ready' && format === 'docx' ? <DocxDocument data={state.data} /> : null}
-        {state.status === 'ready' && format === 'excel' ? <ExcelDocument data={state.data} /> : null}
+        {activeState.status === 'loading' ? <WorkspaceDocumentLoading /> : null}
+        {activeState.status === 'error' ? <PreviewErrorState issue={activeState.issue} onRetry={reload} /> : null}
+        {activeState.status === 'ready' && format === 'pdf' ? <PdfDocument data={activeState.data} /> : null}
+        {activeState.status === 'ready' && format === 'docx' ? <DocxDocument data={activeState.data} /> : null}
+        {activeState.status === 'ready' && format === 'excel' ? <ExcelDocument data={activeState.data} /> : null}
       </div>
     </div>
   )

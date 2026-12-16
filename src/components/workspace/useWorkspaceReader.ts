@@ -50,6 +50,7 @@ type UseWorkspaceReaderOptions = {
 export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setPanelTabs, setActivePanelTabId, activePanelTab, activeReaderTab, createPanelTab, createReaderPanelTab, openPanelTab, updatePanelTab, onPreviewArtifact, openFileTabRef, openCommandLogTabRef, openDocumentTabRef, openDiffTabRef }: UseWorkspaceReaderOptions) {
   const loadingReaderKeysRef = useRef<Set<string>>(new Set())
   const refreshedReaderIdsRef = useRef<Set<string>>(new Set())
+  const commandLogRequestSeqRef = useRef<Map<string, number>>(new Map())
 
   const loadReaderFileFromCacheOrServer = useCallback(async (panelTabId: string, readerId: string, filePath: string, projectToken: WorkspaceInspectorProjectToken, options: { bypassCacheRead?: boolean } = {}) => {
     if (!projectId) return
@@ -99,6 +100,11 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
   }, [projectId])
 
   const loadCommandLogIntoReaderTab = useCallback(async (panelTabId: string, readerId: string, logPath: string, logSessionId: string, projectToken: WorkspaceInspectorProjectToken) => {
+    const loadingKey = `${projectToken.projectId}:${readerId}`
+    const requestSeq = (commandLogRequestSeqRef.current.get(loadingKey) ?? 0) + 1
+    commandLogRequestSeqRef.current.set(loadingKey, requestSeq)
+    loadingReaderKeysRef.current.add(loadingKey)
+    const isLatest = () => projectGuardRef.current.isCurrent(projectToken) && commandLogRequestSeqRef.current.get(loadingKey) === requestSeq
     const apply = (reader: Partial<ReaderTab>) => {
       updatePanelTab(panelTabId, (tab) => ({
         ...tab,
@@ -107,15 +113,19 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     }
     try {
       const log = await getCommandLog(logSessionId, logPath)
-      if (!projectGuardRef.current.isCurrent(projectToken)) return
+      if (!isLatest()) return
       apply({
         file: { path: log.path, content: log.content, size: log.size, mtimeMs: log.mtimeMs, language: log.language, readonly: true },
         loading: false,
         error: undefined,
       })
     } catch (err) {
-      if (!projectGuardRef.current.isCurrent(projectToken)) return
+      if (!isLatest()) return
       apply({ loading: false, error: err instanceof Error ? err.message : t('commandLogUnavailable') })
+    } finally {
+      if (commandLogRequestSeqRef.current.get(loadingKey) === requestSeq) {
+        loadingReaderKeysRef.current.delete(loadingKey)
+      }
     }
   // updatePanelTab 只闭包稳定 setter，保持与 loadReaderFileFromCacheOrServer 一致。
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,21 +165,23 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
       updatePanelTab(existingPanelTab.id, (tab) => ({
         ...tab,
         activeReaderTabId: id,
-        readerTabs: (tab.readerTabs || []).map((item) => item.id === id ? { ...item, loading: true, error: undefined } : item),
+        readerTabs: (tab.readerTabs || []).map((item) => item.id === id ? {
+          ...item,
+          source: 'command-log',
+          sessionId: logSessionId,
+          ...(label !== undefined ? { label } : {}),
+          loading: true,
+          error: undefined,
+        } : item),
       }))
+      await loadCommandLogIntoReaderTab(existingPanelTab.id, id, logPath, logSessionId, projectToken)
       return
     }
     const readerTab: ReaderTab = { id, mode: 'file', path: logPath, source: 'command-log', sessionId: logSessionId, label, loading: true }
     const targetTab = createReaderPanelTab(readerTab)
     setPanelTabs((prev) => [...prev, targetTab])
     setActivePanelTabId(targetTab.id)
-    const loadingKey = `${projectId}:${id}`
-    loadingReaderKeysRef.current.add(loadingKey)
-    try {
-      await loadCommandLogIntoReaderTab(targetTab.id, id, logPath, logSessionId, projectToken)
-    } finally {
-      loadingReaderKeysRef.current.delete(loadingKey)
-    }
+    await loadCommandLogIntoReaderTab(targetTab.id, id, logPath, logSessionId, projectToken)
   }
   openCommandLogTabRef.current = openCommandLogTab
 
@@ -288,13 +300,14 @@ export function useWorkspaceReader({ projectId, projectGuardRef, panelTabs, setP
     if (!activePanelTab || activeReaderTab?.mode !== 'file') return
     const readerId = activeReaderTab.id
     if (activeReaderTab.source === 'command-log' && activeReaderTab.sessionId) {
+      if (!projectId) return
       updatePanelTab(activePanelTab.id, (tab) => ({
         ...tab,
         readerTabs: (tab.readerTabs || []).map((reader) => reader.id === readerId
           ? { ...reader, loading: true, error: undefined }
           : reader),
       }))
-      await loadCommandLogIntoReaderTab(activePanelTab.id, readerId, activeReaderTab.path, activeReaderTab.sessionId, projectGuardRef.current.token(projectId as string))
+      await loadCommandLogIntoReaderTab(activePanelTab.id, readerId, activeReaderTab.path, activeReaderTab.sessionId, projectGuardRef.current.token(projectId))
       return
     }
     if (!activeReaderTab.loading) refreshedReaderIdsRef.current.add(readerId)

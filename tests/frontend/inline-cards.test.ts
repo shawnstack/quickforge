@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CardState } from 'simple-intelligent-ui'
 import { parseSafeInlineCardReply } from '../../src/lib/inline-cards-parser'
+import { resetSessionViewActivity } from '../../src/lib/session-view-activity'
+import { SessionViewPool } from '../../src/components/chat/SessionViewPool'
 import {
   applyPluginFeaturesSnapshot,
   isPluginFeatureEnabledSync,
@@ -28,14 +30,26 @@ import InlineCardContent, {
 } from '../../src/components/chat/inline-cards/InlineCardContent'
 import { InlineCardsSurfaceContext, type InlineCardsSurfaceConfig } from '../../src/components/chat/surface/surface-context'
 
+function jsonResponse(payload: unknown, status = 200) {
+  return new Response(JSON.stringify(payload), { status })
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
   return { promise, resolve, reject }
+}
+
+function renderCardContent(surface: InlineCardsSurfaceConfig, props: Parameters<typeof InlineCardContent>[0]) {
+  return createElement(InlineCardsSurfaceContext.Provider, { value: surface }, createElement(InlineCardContent, props))
+}
+
+function inlineCardsPluginFixture(enabled: boolean, status: 'disabled' | 'loaded') {
+  return {
+    name: 'inline-cards', displayName: 'Inline Cards', version: '1.0.0', dir: '/plugins/inline-cards',
+    enabled, status, permissions: [], tools: [], features: ['inline-cards'],
+  }
 }
 
 function cardFixture(overrides: Partial<CardState> = {}): CardState {
@@ -101,16 +115,10 @@ describe('inline cards store race safety, keepalive flush, and version conflict 
     store.setActiveSession('sess-b')
     const loadB = store.loadSessionCards('sess-b')
 
-    fastSessionB.resolve(new Response(JSON.stringify({
-      enabled: true,
-      cards: [cardFixture({ id: 'card_b', values: { owner: 'Bob' } })],
-    }), { status: 200 }))
+    fastSessionB.resolve(jsonResponse({ enabled: true, cards: [cardFixture({ id: 'card_b', values: { owner: 'Bob' } })] }))
     await loadB
 
-    slowSessionA.resolve(new Response(JSON.stringify({
-      enabled: true,
-      cards: [cardFixture({ id: 'card_a', values: { owner: 'StaleAlice' } })],
-    }), { status: 200 }))
+    slowSessionA.resolve(jsonResponse({ enabled: true, cards: [cardFixture({ id: 'card_a', values: { owner: 'StaleAlice' } })] }))
     await loadA
 
     const state = useInlineCardsStore.getState()
@@ -133,22 +141,12 @@ describe('inline cards store race safety, keepalive flush, and version conflict 
       const target = String(url)
       calls.push({ url: target, init })
       if (target.endsWith('/values')) {
-        return new Response(JSON.stringify({
-          ok: true,
-          card: cardFixture({ id: 'card_1', version: 2, values: { owner: 'DraftSaved' } }),
-        }), { status: 200 })
+        return jsonResponse({ ok: true, card: cardFixture({ id: 'card_1', version: 2, values: { owner: 'DraftSaved' } }) })
       }
       if (target.includes('/card_conflict/')) {
-        return new Response(JSON.stringify({
-          ok: false,
-          code: 'VERSION_CONFLICT',
-          card: cardFixture({ id: 'card_conflict', version: 5, status: 'done' }),
-        }), { status: 409 })
+        return jsonResponse({ ok: false, code: 'VERSION_CONFLICT', card: cardFixture({ id: 'card_conflict', version: 5, status: 'done' }) }, 409)
       }
-      return new Response(JSON.stringify({
-        ok: false,
-        code: 'PLUGIN_DISABLED',
-      }), { status: 503 })
+      return jsonResponse({ ok: false, code: 'PLUGIN_DISABLED' }, 503)
     }) as typeof fetch
 
     const store = useInlineCardsStore.getState()
@@ -161,11 +159,7 @@ describe('inline cards store race safety, keepalive flush, and version conflict 
     expect(calls[0]?.init?.keepalive).toBe(true)
     expect((calls[0]?.init?.headers as Record<string, string>)['x-quickforge-session-lease']).toBe('lease-token-1')
 
-    const conflictOutcome = await store.submitCardAction('sess-1', 'card_conflict', {
-      action: { action: 'deploy' },
-      action_id: 'act-1',
-      version: 1,
-    })
+    const conflictOutcome = await store.submitCardAction('sess-1', 'card_conflict', { action: { action: 'deploy' }, action_id: 'act-1', version: 1 })
     expect(conflictOutcome?.ok).toBe(false)
     if (conflictOutcome && !conflictOutcome.ok) {
       expect(conflictOutcome.final).toBe(true)
@@ -173,28 +167,14 @@ describe('inline cards store race safety, keepalive flush, and version conflict 
     }
     expect(useInlineCardsStore.getState().cardsBySession['sess-1']?.['card_conflict']?.status).toBe('done')
 
-    const disabledOutcome = await store.submitCardAction('sess-1', 'card_disabled', {
-      action: { action: 'deploy' },
-      action_id: 'act-1',
-    })
+    const disabledOutcome = await store.submitCardAction('sess-1', 'card_disabled', { action: { action: 'deploy' }, action_id: 'act-1' })
     expect(disabledOutcome?.ok).toBe(false)
-    if (disabledOutcome && !disabledOutcome.ok) {
-      expect(disabledOutcome.final).toBe(true)
-    }
+    if (disabledOutcome && !disabledOutcome.ok) expect(disabledOutcome.final).toBe(true)
   })
 
   it('matches persisted card records by timestamp suffix when paginated window index differs from server index', () => {
-    const record = cardFixture({
-      id: 'card_paginated',
-      source: { itemId: 'msg:42:1700000005555', cardIndex: 1, digest: 'digest-xyz' },
-    })
-    const matched = findMatchingInlineCardRecord(
-      { [record.id!]: record },
-      'msg:2:1700000005555',
-      1,
-      'digest-xyz',
-      1700000005555,
-    )
+    const record = cardFixture({ id: 'card_paginated', source: { itemId: 'msg:42:1700000005555', cardIndex: 1, digest: 'digest-xyz' } })
+    const matched = findMatchingInlineCardRecord({ [record.id!]: record }, 'msg:2:1700000005555', 1, 'digest-xyz', 1700000005555)
     expect(matched?.id).toBe('card_paginated')
   })
 
@@ -206,82 +186,45 @@ describe('inline cards store race safety, keepalive flush, and version conflict 
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}
       requests.push({ url: target, body })
       if (target.includes('/card_queued/action')) {
-        return new Response(JSON.stringify({
-          ok: true,
-          card: cardFixture({ id: 'card_queued', version: 2, status: 'done' }),
-          dispatched: 'follow-up',
-        }), { status: 200 })
+        return jsonResponse({ ok: true, card: cardFixture({ id: 'card_queued', version: 2, status: 'done' }), dispatched: 'follow-up' })
       }
       if (target.includes('/card_fail/action')) {
-        return new Response(JSON.stringify({
-          ok: true,
-          card: cardFixture({ id: 'card_fail', version: 2, status: 'done' }),
-          dispatched: 'failed',
-          dispatchError: 'Model backend temporarily busy',
-        }), { status: 200 })
+        return jsonResponse({ ok: true, card: cardFixture({ id: 'card_fail', version: 2, status: 'done' }), dispatched: 'failed', dispatchError: 'Model backend temporarily busy' })
       }
       if (target.includes('/card_fail/retry-dispatch')) {
         if (!retryShouldSucceed) {
-          return new Response(JSON.stringify({
-            ok: false,
-            code: 'DISPATCH_FAILED',
-            dispatched: 'failed',
-            error: 'Still busy',
-          }), { status: 502 })
+          return jsonResponse({ ok: false, code: 'DISPATCH_FAILED', dispatched: 'failed', error: 'Still busy' }, 502)
         }
-        return new Response(JSON.stringify({
-          ok: true,
-          card: cardFixture({ id: 'card_fail', version: 2, status: 'done' }),
-          dispatched: 'prompt',
-        }), { status: 200 })
+        return jsonResponse({ ok: true, card: cardFixture({ id: 'card_fail', version: 2, status: 'done' }), dispatched: 'prompt' })
       }
-      return new Response(JSON.stringify({ ok: false }), { status: 500 })
+      return jsonResponse({ ok: false }, 500)
     }) as typeof fetch
 
     const store = useInlineCardsStore.getState()
     const dispatchedModes: string[] = []
 
-    const queuedOutcome = await store.submitCardAction('sess-1', 'card_queued', {
-      action: { action: 'go' },
-      action_id: 'act-1',
-    }, {
-      onDispatched: (mode) => dispatchedModes.push(mode),
-    })
+    const queuedOutcome = await store.submitCardAction('sess-1', 'card_queued', { action: { action: 'go' }, action_id: 'act-1' }, { onDispatched: (mode) => dispatchedModes.push(mode) })
     expect(queuedOutcome).toEqual({ ok: true })
     expect(dispatchedModes).toEqual(['follow-up'])
-    expect(useInlineCardsStore.getState().dispatchStateByCard[inlineCardDispatchKey('sess-1', 'card_queued')]).toEqual({
-      status: 'queued',
-    })
+    expect(useInlineCardsStore.getState().dispatchStateByCard[inlineCardDispatchKey('sess-1', 'card_queued')]).toEqual({ status: 'queued' })
 
     store.clearSessionQueuedDispatches('sess-1')
     expect(useInlineCardsStore.getState().dispatchStateByCard[inlineCardDispatchKey('sess-1', 'card_queued')]).toBeUndefined()
 
-    const failOutcome = await store.submitCardAction('sess-1', 'card_fail', {
-      action: { action: 'go' },
-      action_id: 'act-1',
-    }, {
-      note: 'Also update timeout',
-      onDispatched: (mode) => dispatchedModes.push(mode),
-    })
+    const failOutcome = await store.submitCardAction('sess-1', 'card_fail', { action: { action: 'go' }, action_id: 'act-1' }, { note: 'Also update timeout', onDispatched: (mode) => dispatchedModes.push(mode) })
     expect(failOutcome).toEqual({ ok: true })
     expect(requests[1]?.body?.note).toBe('Also update timeout')
     expect(useInlineCardsStore.getState().dispatchStateByCard[inlineCardDispatchKey('sess-1', 'card_fail')]).toEqual({
-      status: 'failed',
-      error: 'Model backend temporarily busy',
-      note: 'Also update timeout',
+      status: 'failed', error: 'Model backend temporarily busy', note: 'Also update timeout',
     })
 
-    const firstRetry = await store.retryCardDispatch('sess-1', 'card_fail', {
-      onDispatched: (mode) => dispatchedModes.push(mode),
-    })
+    const firstRetry = await store.retryCardDispatch('sess-1', 'card_fail', { onDispatched: (mode) => dispatchedModes.push(mode) })
     expect(firstRetry).toBe(false)
     expect(requests[2]?.body?.note).toBe('Also update timeout')
     expect(useInlineCardsStore.getState().dispatchStateByCard[inlineCardDispatchKey('sess-1', 'card_fail')]?.status).toBe('failed')
 
     retryShouldSucceed = true
-    const secondRetry = await store.retryCardDispatch('sess-1', 'card_fail', {
-      onDispatched: (mode) => dispatchedModes.push(mode),
-    })
+    const secondRetry = await store.retryCardDispatch('sess-1', 'card_fail', { onDispatched: (mode) => dispatchedModes.push(mode) })
     expect(secondRetry).toBe(true)
     expect(dispatchedModes).toEqual(['follow-up', 'prompt'])
     expect(useInlineCardsStore.getState().dispatchStateByCard[inlineCardDispatchKey('sess-1', 'card_fail')]).toBeUndefined()
@@ -356,40 +299,12 @@ describe('plugin features hot-plug client and PluginsPage localization', () => {
 
   it('renders localized inline-cards plugin name and description in PluginsPage', () => {
     applyAppLanguageFromSnapshot('zh')
-    const zhHtml = renderToStaticMarkup(createElement(PluginListItem, {
-      plugin: {
-        name: 'inline-cards',
-        displayName: 'Inline Cards',
-        version: '1.0.0',
-        dir: '/plugins/inline-cards',
-        enabled: false,
-        status: 'disabled',
-        permissions: [],
-        tools: [],
-        features: ['inline-cards'],
-      },
-      busy: false,
-      onToggle: vi.fn(),
-    }))
+    const zhHtml = renderToStaticMarkup(createElement(PluginListItem, { plugin: inlineCardsPluginFixture(false, 'disabled'), busy: false, onToggle: vi.fn() }))
     expect(zhHtml).toContain('对话卡片（Inline Cards）')
     expect(zhHtml).toContain('状态持久化')
 
     applyAppLanguageFromSnapshot('en')
-    const enHtml = renderToStaticMarkup(createElement(PluginListItem, {
-      plugin: {
-        name: 'inline-cards',
-        displayName: 'Inline Cards',
-        version: '1.0.0',
-        dir: '/plugins/inline-cards',
-        enabled: true,
-        status: 'loaded',
-        permissions: [],
-        tools: [],
-        features: ['inline-cards'],
-      },
-      busy: false,
-      onToggle: vi.fn(),
-    }))
+    const enHtml = renderToStaticMarkup(createElement(PluginListItem, { plugin: inlineCardsPluginFixture(true, 'loaded'), busy: false, onToggle: vi.fn() }))
     expect(enHtml).toContain('Inline Cards')
     expect(enHtml).toContain('persisted state')
   })
@@ -453,30 +368,17 @@ describe('inline cards draft pending-* skipping, external URL allowlist, and lan
     expect(useInlineCardsStore.getState().activeSessionId).toBe('pending-draft-surface')
     expect(fetchSpy).toHaveBeenCalledTimes(1)
 
-    slowRealSession.resolve(new Response(JSON.stringify({
-      enabled: true,
-      cards: [cardFixture({ id: 'card_late', values: { owner: 'Stale' } })],
-    }), { status: 200 }))
+    slowRealSession.resolve(jsonResponse({ enabled: true, cards: [cardFixture({ id: 'card_late', values: { owner: 'Stale' } })] }))
     await realLoad
     expect(useInlineCardsStore.getState().cardsBySession['sess-real']).toBeUndefined()
 
-    const draftSurface: InlineCardsSurfaceConfig = {
-      sessionId: 'pending-draft-content',
-      baseUrl: '',
-      readOnly: false,
-    }
+    const draftSurface: InlineCardsSurfaceConfig = { sessionId: 'pending-draft-content', baseUrl: '', readOnly: false }
     act(() => {
-      root.render(
-        createElement(
-          InlineCardsSurfaceContext.Provider,
-          { value: draftSurface },
-          createElement(InlineCardContent, {
-            content: '<card title="Draft Form"><input name="owner" label="Owner" /><button primary submit>Go</button></card>',
-            finalized: true,
-            itemId: 'msg:0:1',
-          }),
-        ),
-      )
+      root.render(renderCardContent(draftSurface, {
+        content: '<card title="Draft Form"><input name="owner" label="Owner" /><button primary submit>Go</button></card>',
+        finalized: true,
+        itemId: 'msg:0:1',
+      }))
     })
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
@@ -496,64 +398,116 @@ describe('inline cards draft pending-* skipping, external URL allowlist, and lan
     expect(openSpy).toHaveBeenNthCalledWith(3, 'https://example.com/UPPER', '_blank', 'noopener,noreferrer')
 
     openSpy.mockClear()
-    for (const unsafeUrl of [
-      'javascript:alert(1)',
-      '  javascript:alert(1)',
-      'data:text/html,<script>alert(1)</script>',
-      'file:///etc/passwd',
-      'vbscript:msgbox(1)',
-      '/relative/path',
-      '',
-      '   ',
-    ]) {
+    for (const unsafeUrl of ['javascript:alert(1)', '  javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'file:///etc/passwd', 'vbscript:msgbox(1)', '/relative/path', '', '   ']) {
       expect(() => openExternalCardUrl(unsafeUrl)).not.toThrow()
     }
     expect(openSpy).not.toHaveBeenCalled()
   })
 
   it('updates built-in card messages when app language changes without freezing initial useMemo value', () => {
-    const surface: InlineCardsSurfaceConfig = {
-      sessionId: null,
-      baseUrl: '',
-      readOnly: false,
-    }
-    const content = [
-      '<card title="Rate">',
-      '<rating name="score" label="Score" />',
-      '</card>',
-    ].join('\n')
+    const surface: InlineCardsSurfaceConfig = { sessionId: null, baseUrl: '', readOnly: false }
+    const content = '<card title="Rate">\n<rating name="score" label="Score" />\n</card>'
 
     applyAppLanguageFromSnapshot('en')
-    act(() => {
-      root.render(
-        createElement(
-          InlineCardsSurfaceContext.Provider,
-          { value: surface },
-          createElement(InlineCardContent, {
-            content,
-            finalized: true,
-            itemId: 'msg:lang:1',
-          }),
-        ),
-      )
-    })
+    act(() => { root.render(renderCardContent(surface, { content, finalized: true, itemId: 'msg:lang:1' })) })
     expect(container.textContent).toContain('Not rated')
 
     applyAppLanguageFromSnapshot('zh')
-    act(() => {
-      root.render(
-        createElement(
-          InlineCardsSurfaceContext.Provider,
-          { value: surface },
-          createElement(InlineCardContent, {
-            content,
-            finalized: true,
-            itemId: 'msg:lang:1',
-          }),
-        ),
-      )
-    })
+    act(() => { root.render(renderCardContent(surface, { content, finalized: true, itemId: 'msg:lang:1' })) })
     expect(container.textContent).toContain('未评分')
+  })
+
+  it('re-syncs activeSessionId and reloads dropped cards when switching back to a pooled session without remounting', async () => {
+    resetSessionViewActivity()
+    applyPluginFeaturesSnapshot(['inline-cards'], 1)
+
+    const cardMarkup = '<card title="Deploy Form"><input name="owner" label="Owner" /><button primary submit>Confirm</button></card>'
+    const parsedCard = parseSafeInlineCardReply(cardMarkup, { streaming: false }).segments.find((segment) => segment.type === 'card')
+    if (!parsedCard || parsedCard.type !== 'card') throw new Error('Expected parsed card segment')
+    const recordA = cardFixture({ id: 'card_pooled_a', source: { itemId: 'msg:a:1', cardIndex: 0, digest: parsedCard.digest }, card: parsedCard.card, values: { owner: 'Alice' } })
+    const recordB = cardFixture({ id: 'card_pooled_b', source: { itemId: 'msg:b:1', cardIndex: 0, digest: parsedCard.digest }, card: parsedCard.card, values: { owner: 'Bob' } })
+
+    const slowFirstLoadsA: Array<ReturnType<typeof deferred<Response>>> = []
+    let phase: 'initial-a' | 'switched-b' | 'returned-a' = 'initial-a'
+    globalThis.fetch = vi.fn((url: string | URL | Request) => {
+      const target = String(url)
+      if (target.includes('/sess-a/')) {
+        if (phase === 'initial-a') {
+          const pending = deferred<Response>()
+          slowFirstLoadsA.push(pending)
+          return pending.promise
+        }
+        return Promise.resolve(jsonResponse({ enabled: true, cards: [recordA] }))
+      }
+      if (target.includes('/sess-b/')) return Promise.resolve(jsonResponse({ enabled: true, cards: [recordB] }))
+      return Promise.resolve(jsonResponse({ enabled: true, cards: [] }))
+    }) as unknown as typeof fetch
+
+    function PooledSessionView({ sessionId, itemId }: { sessionId: string; itemId: string }) {
+      const surface = useInlineCardsSurfaceState({ agent: { getBaseUrl: () => '' }, sessionId, readOnly: false })
+      return renderCardContent(surface, { content: cardMarkup, finalized: true, itemId })
+    }
+
+    const viewA = createElement(PooledSessionView, { key: 'sess-a', sessionId: 'sess-a', itemId: 'msg:a:1' })
+    const viewB = createElement(PooledSessionView, { key: 'sess-b', sessionId: 'sess-b', itemId: 'msg:b:1' })
+
+    await act(async () => { root.render(createElement(SessionViewPool, { activeKey: 'sess-a', activeView: viewA, maxInactive: 2 })) })
+    expect(useInlineCardsStore.getState().activeSessionId).toBe('sess-a')
+    expect(slowFirstLoadsA.length).toBeGreaterThan(0)
+
+    phase = 'switched-b'
+    await act(async () => { root.render(createElement(SessionViewPool, { activeKey: 'sess-b', activeView: viewB, maxInactive: 2 })) })
+    expect(useInlineCardsStore.getState().activeSessionId).toBe('sess-b')
+    expect(useInlineCardsStore.getState().cardsBySession['sess-b']?.['card_pooled_b']?.id).toBe('card_pooled_b')
+
+    await act(async () => {
+      for (const pending of slowFirstLoadsA) pending.resolve(jsonResponse({ enabled: true, cards: [recordA] }))
+      await Promise.resolve()
+    })
+    expect(useInlineCardsStore.getState().cardsBySession['sess-a']).toBeUndefined()
+
+    phase = 'returned-a'
+    await act(async () => {
+      root.render(createElement(SessionViewPool, { activeKey: 'sess-a', activeView: viewA, maxInactive: 2 }))
+      await Promise.resolve()
+    })
+
+    expect(useInlineCardsStore.getState().activeSessionId).toBe('sess-a')
+    expect(useInlineCardsStore.getState().cardsBySession['sess-a']?.['card_pooled_a']?.id).toBe('card_pooled_a')
+    const slotA = container.querySelector('[data-quickforge-view="sess-a"]')
+    expect(slotA?.querySelector('input')?.disabled).toBe(false)
+    expect(slotA?.querySelector('button')?.disabled).toBe(false)
+    resetSessionViewActivity()
+  })
+
+  it('does not let an inactive InlineCardContent consume its retry key before the session becomes active again', async () => {
+    resetSessionViewActivity()
+    const cardMarkup = '<card title="Hidden Form"><input name="owner" label="Owner" /><button primary submit>Send</button></card>'
+    const parsedCard = parseSafeInlineCardReply(cardMarkup, { streaming: false }).segments.find((segment) => segment.type === 'card')
+    if (!parsedCard || parsedCard.type !== 'card') throw new Error('Expected parsed card segment')
+    const recordA = cardFixture({ id: 'card_inactive_retry', source: { itemId: 'msg:hidden:1', cardIndex: 0, digest: parsedCard.digest }, card: parsedCard.card, values: { owner: 'Carol' } })
+
+    const fetchSpy = vi.fn(async () => jsonResponse({ enabled: true, cards: [recordA] }))
+    globalThis.fetch = fetchSpy as unknown as typeof fetch
+
+    useInlineCardsStore.getState().setActiveSession('sess-b')
+    const surfaceA: InlineCardsSurfaceConfig = { sessionId: 'sess-a', baseUrl: '', readOnly: false }
+    await act(async () => {
+      root.render(renderCardContent(surfaceA, { content: cardMarkup, finalized: true, itemId: 'msg:hidden:1' }))
+      await Promise.resolve()
+    })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(useInlineCardsStore.getState().cardsBySession['sess-a']).toBeUndefined()
+
+    await act(async () => {
+      useInlineCardsStore.getState().setActiveSession('sess-a')
+      await Promise.resolve()
+    })
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(useInlineCardsStore.getState().cardsBySession['sess-a']?.['card_inactive_retry']?.id).toBe('card_inactive_retry')
+    expect(container.querySelector('input')?.disabled).toBe(false)
   })
 })
 

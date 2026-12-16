@@ -32,6 +32,8 @@ type UseSessionPaginationOptions = {
 
 type RefreshRound = {
   startedAt: number
+  viewMode: SidebarSessionViewMode
+  sortMode: SidebarSessionSortMode
   pendingBroadcast: boolean
   promise: Promise<void>
 }
@@ -215,14 +217,21 @@ export function useSessionPagination({
     if (!backendRef.current) return Promise.resolve()
 
     const existing = refreshRoundRef.current
-    if (existing && Date.now() - existing.startedAt < REFRESH_SESSIONS_MERGE_MS) {
+    if (
+      existing
+      && existing.viewMode === viewMode
+      && existing.sortMode === sortMode
+      && Date.now() - existing.startedAt < REFRESH_SESSIONS_MERGE_MS
+    ) {
       if (opts?.broadcast) existing.pendingBroadcast = true
       return existing.promise
     }
 
     const round: RefreshRound = {
       startedAt: Date.now(),
-      pendingBroadcast: Boolean(opts?.broadcast),
+      viewMode,
+      sortMode,
+      pendingBroadcast: Boolean(opts?.broadcast) || Boolean(existing?.pendingBroadcast),
       promise: Promise.resolve(),
     }
     refreshRoundRef.current = round
@@ -245,7 +254,10 @@ export function useSessionPagination({
             return next
           })
           await loadProjectTimelineSessions(0, version)
-          if (round.pendingBroadcast && isCurrentRequest(version)) onBroadcastSessionsChanged?.()
+          if (round.pendingBroadcast && isCurrentRequest(version)) {
+            round.pendingBroadcast = false
+            onBroadcastSessionsChanged?.()
+          }
           return
         }
 
@@ -260,14 +272,17 @@ export function useSessionPagination({
           await Promise.all([...loadedProjectIds].map((projectId) => loadProjectSessions(projectId, 0, version)))
         }
 
-        if (round.pendingBroadcast && isCurrentRequest(version)) onBroadcastSessionsChanged?.()
+        if (round.pendingBroadcast && isCurrentRequest(version)) {
+          round.pendingBroadcast = false
+          onBroadcastSessionsChanged?.()
+        }
       } finally {
         if (refreshRoundRef.current === round) refreshRoundRef.current = null
       }
     })()
 
     return round.promise
-  }, [backendRef, isCurrentRequest, loadGlobalSessions, loadPinnedSessions, loadProjectSessions, loadProjectTimelineSessions, nextRequestVersion, onBroadcastSessionsChanged, setProjectPages, setProjectTimelinePage, viewMode])
+  }, [backendRef, isCurrentRequest, loadGlobalSessions, loadPinnedSessions, loadProjectSessions, loadProjectTimelineSessions, nextRequestVersion, onBroadcastSessionsChanged, setProjectPages, setProjectTimelinePage, sortMode, viewMode])
 
   const upsertSessionMetadata = useCallback((session: QuickForgeSessionMetadata) => {
     if (isValidPinnedAt(session.pinnedAt)) {

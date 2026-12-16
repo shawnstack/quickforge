@@ -17,6 +17,7 @@ import type { ChatCapabilities } from '@/lib/chat-capabilities'
 import { logger } from '@/lib/logger'
 import { randomId } from '@/lib/random-id'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
+import { useProjectStore } from '@/stores/project-store'
 import { resolveAttachmentsForDraft, resolveMessagesForUpload } from '@/components/chat/surface/attachment-client'
 
 type UseChatActionsOptions = {
@@ -47,6 +48,14 @@ function clearSessionQueryParam() {
 
 type StartNewChatResult = 'created' | 'reused' | 'cancelled'
 
+const newChatRequestSeqByRef = new WeakMap<object, number>()
+
+function nextNewChatRequestSeq(key: object): number {
+  const next = (newChatRequestSeqByRef.get(key) ?? 0) + 1
+  newChatRequestSeqByRef.set(key, next)
+  return next
+}
+
 export function useChatActions({
   activeModelRef,
   activeProjectRef,
@@ -71,6 +80,7 @@ export function useChatActions({
       return 'cancelled'
     }
 
+    nextNewChatRequestSeq(activeProjectRef)
     closeWorkspacePage()
     const currentAgent = agentRef.current
     const reusableBlankSession = currentAgent instanceof DeferredSessionAgent
@@ -83,7 +93,7 @@ export function useChatActions({
 
     await startDeferredSession({ scope: 'global' })
     return 'created'
-  }, [agentRef, currentChatScopeRef, needsModelSetup, setRestoredDraft, closeWorkspacePage, startDeferredSession])
+  }, [activeProjectRef, agentRef, currentChatScopeRef, needsModelSetup, setRestoredDraft, closeWorkspacePage, startDeferredSession])
 
   const startNewProjectChat = useCallback(async (targetProject?: ProjectInfo): Promise<StartNewChatResult> => {
     if (needsModelSetup) {
@@ -96,6 +106,7 @@ export function useChatActions({
     const nextProject = targetProject ?? activeProjectRef.current
     if (!nextProject) return 'cancelled'
 
+    const requestSeq = nextNewChatRequestSeq(activeProjectRef)
     const currentAgent = agentRef.current
     const matchesCurrentProject = activeProjectRef.current?.id === nextProject.id
     const reusableBlankSession = matchesCurrentProject
@@ -107,7 +118,27 @@ export function useChatActions({
     if (reusableBlankSession) return 'reused'
 
     if (!matchesCurrentProject) {
-      await switchActiveProject(nextProject.id)
+      const previousProjectId = activeProjectRef.current?.id
+      try {
+        await switchActiveProject(nextProject.id)
+      } catch (error) {
+        logger.error('Failed to switch project for new chat:', error)
+        if (newChatRequestSeqByRef.get(activeProjectRef) === requestSeq) {
+          void showAlert(t('projectSwitchFailed'))
+        }
+        return 'cancelled'
+      }
+      if (newChatRequestSeqByRef.get(activeProjectRef) !== requestSeq) {
+        return 'cancelled'
+      }
+      const storeActiveProjectId = useProjectStore.getState().activeProject?.id
+      if (storeActiveProjectId !== undefined && storeActiveProjectId !== nextProject.id) {
+        return 'cancelled'
+      }
+      const refActiveProjectId = activeProjectRef.current?.id
+      if (refActiveProjectId !== undefined && refActiveProjectId !== nextProject.id && refActiveProjectId !== previousProjectId) {
+        return 'cancelled'
+      }
     }
 
     setRestoredDraft(undefined)

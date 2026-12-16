@@ -27,7 +27,7 @@ export type ComposerSuggestionsDeps = {
   customCommandsRef: { current: CustomCommandSummary[] }
   slashCatalogProjectIdRef: { current: string | undefined }
   schedulePersistDraft: (key: string, draft: ComposerDraft, context: ComposerDraftContext) => void
-  surfaceSendHooksRef: {
+  surfaceSendHooksRef?: {
     current: {
       availablePluginRows?: () => CapabilitySuggestion[]
       selectPluginCapability?: (pluginName: string) => void
@@ -77,10 +77,6 @@ export function setupComposerSuggestions(deps: ComposerSuggestionsDeps) {
     enabled: capabilitiesEnabled,
     restoreDraftIntoComposer: restoreSuggestionDraft,
   })
-  if (deps.surfaceSendHooksRef.current) {
-    deps.surfaceSendHooksRef.current.availablePluginRows = capabilitySuggestions.availablePluginRows
-    deps.surfaceSendHooksRef.current.selectPluginCapability = capabilitySuggestions.selectPlugin
-  }
 
   const taskLauncher = taskLauncherEnabled && !sideChatMode && !readOnly && !('shareId' in agent)
     ? createTaskLauncher({

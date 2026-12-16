@@ -95,6 +95,7 @@ export default function InlineCardContent({
   cardIndexOffset = 0,
 }: InlineCardContentProps) {
   const surface = useInlineCardsSurface()
+  const activeSessionId = useInlineCardsStore((state) => state.activeSessionId)
   const sessionCards = useInlineCardsStore((state) => (
     surface.sessionId ? state.cardsBySession[surface.sessionId] : undefined
   ))
@@ -146,12 +147,17 @@ export default function InlineCardContent({
   }, [finalized, indexedSegments, itemId, messageTimestamp, sessionCards, surface.sessionId])
 
   useEffect(() => {
-    if (!hasUnmatchedInteractiveCard || !surface.sessionId || isPendingSessionId(surface.sessionId)) return
+    if (!surface.sessionId || isPendingSessionId(surface.sessionId)) return
+    if (activeSessionId && activeSessionId !== surface.sessionId) {
+      retriedSyncKeyRef.current = null
+      return
+    }
+    if (!hasUnmatchedInteractiveCard) return
     const retryKey = `${surface.sessionId}:${itemId}`
     if (retriedSyncKeyRef.current === retryKey) return
     retriedSyncKeyRef.current = retryKey
     void loadSessionCards(surface.sessionId, { baseUrl: surface.baseUrl })
-  }, [hasUnmatchedInteractiveCard, itemId, loadSessionCards, surface.baseUrl, surface.sessionId])
+  }, [activeSessionId, hasUnmatchedInteractiveCard, itemId, loadSessionCards, surface.baseUrl, surface.sessionId])
 
   if (!hasCards) {
     return (

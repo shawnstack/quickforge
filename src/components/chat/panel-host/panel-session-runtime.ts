@@ -122,31 +122,35 @@ export function createPanelSessionRuntime(deps: {
   })
   internalRefs.restoreSideChatDraftRef.current = sideChatMode ? composer.composerInput.restoreSideChatDraft : null
 
-  internalRefs.surfaceSendHooksRef.current = createSurfaceSendHooks({
-    sideChatMode,
-    sessionId,
-    currentDraftKey: draftRefs.currentDraftKey,
-    anchorSentUserMessage: hostProps.anchorSentUserMessage,
-    draftRestoreGuard: draftRefs.draftRestoreGuard,
-    restoredDraftRef: draftRefs.restoredDraftRef,
-    composerDraftsRef: draftRefs.composerDraftsRef,
-    taskLauncherStateRef: projectCommands.taskLauncherStateRef,
-    cancelRestoredDraftRestore: drafts.cancelRestoredDraftRestore,
-    cancelPendingDraftSave: drafts.cancelPendingDraftSave,
-    consumeRestoredDraft: drafts.consumeRestoredDraft,
-    onResetSideChatDraft: deps.onResetSideChatDraft,
-    scrollSync,
-    getControls: () => ({
-      dismissAllSuggestions: () => {
-        composer.cmdSuggestions.remove()
-        composer.capabilitySuggestions.remove()
-        composer.fileReferenceSuggestions.remove()
-      },
-      hideTaskLauncher: () => composer.taskLauncher?.hide(),
-      removeCommandSuggestions: () => composer.cmdSuggestions.remove(),
-      markComposerClearedForSend: () => composer.composerInput.markComposerClearedForSend(),
+  internalRefs.surfaceSendHooksRef.current = {
+    ...createSurfaceSendHooks({
+      sideChatMode,
+      sessionId,
+      currentDraftKey: draftRefs.currentDraftKey,
+      anchorSentUserMessage: hostProps.anchorSentUserMessage,
+      draftRestoreGuard: draftRefs.draftRestoreGuard,
+      restoredDraftRef: draftRefs.restoredDraftRef,
+      composerDraftsRef: draftRefs.composerDraftsRef,
+      taskLauncherStateRef: projectCommands.taskLauncherStateRef,
+      cancelRestoredDraftRestore: drafts.cancelRestoredDraftRestore,
+      cancelPendingDraftSave: drafts.cancelPendingDraftSave,
+      consumeRestoredDraft: drafts.consumeRestoredDraft,
+      onResetSideChatDraft: deps.onResetSideChatDraft,
+      scrollSync,
+      getControls: () => ({
+        dismissAllSuggestions: () => {
+          composer.cmdSuggestions.remove()
+          composer.capabilitySuggestions.remove()
+          composer.fileReferenceSuggestions.remove()
+        },
+        hideTaskLauncher: () => composer.taskLauncher?.hide(),
+        removeCommandSuggestions: () => composer.cmdSuggestions.remove(),
+        markComposerClearedForSend: () => composer.composerInput.markComposerClearedForSend(),
+      }),
     }),
-  })
+    availablePluginRows: composer.capabilitySuggestions.availablePluginRows,
+    selectPluginCapability: composer.capabilitySuggestions.selectPlugin,
+  }
 
   const turnSummaryWiring = setupTurnSummaryWiring({
     panel,

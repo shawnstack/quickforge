@@ -159,4 +159,66 @@ describe('provider keys memory cache', () => {
     }).not.toThrow()
     expect(getCachedProviderKey('anthropic')).toBeNull()
   })
+
+  it('does not overwrite a concurrent rememberCachedProviderKey with a stale in-flight load', async () => {
+    let releaseSlowLoad: ((value: string | null) => void) | undefined
+    const slowLoad = vi.fn(() => new Promise<string | null>((resolve) => {
+      releaseSlowLoad = resolve
+    }))
+
+    const pending = resolveProviderKeyThroughCache('openai', slowLoad)
+    rememberCachedProviderKey('openai', 'new-key')
+    releaseSlowLoad?.('stale-key')
+
+    await expect(pending).resolves.toBe('new-key')
+    expect(getCachedProviderKey('openai')).toBe('new-key')
+  })
+
+  it('does not overwrite a concurrent forgetCachedProviderKey with a stale in-flight load', async () => {
+    let releaseSlowLoad: ((value: string | null) => void) | undefined
+    const slowLoad = vi.fn(() => new Promise<string | null>((resolve) => {
+      releaseSlowLoad = resolve
+    }))
+
+    const pending = resolveProviderKeyThroughCache('openai', slowLoad)
+    forgetCachedProviderKey('openai')
+    releaseSlowLoad?.('stale-key')
+
+    await expect(pending).resolves.toBeNull()
+    expect(getCachedProviderKey('openai')).toBeNull()
+  })
+
+  it('does not resurrect cache or evict a newer in-flight load after clearProviderKeysCache', async () => {
+    let releaseFirst: ((value: string | null) => void) | undefined
+    let releaseSecond: ((value: string | null) => void) | undefined
+    const firstLoad = vi.fn(() => new Promise<string | null>((resolve) => {
+      releaseFirst = resolve
+    }))
+    const secondLoad = vi.fn(() => new Promise<string | null>((resolve) => {
+      releaseSecond = resolve
+    }))
+
+    const first = resolveProviderKeyThroughCache('openai', firstLoad)
+    clearProviderKeysCache()
+    releaseFirst?.('stale-before-clear')
+    await first
+    expect(getCachedProviderKey('openai')).toBeUndefined()
+
+    let releaseOld: ((value: string | null) => void) | undefined
+    const oldLoad = vi.fn(() => new Promise<string | null>((resolve) => {
+      releaseOld = resolve
+    }))
+    const oldPending = resolveProviderKeyThroughCache('openai', oldLoad)
+    clearProviderKeysCache()
+    const newPending = resolveProviderKeyThroughCache('openai', secondLoad)
+    releaseOld?.('stale-overlap')
+    await oldPending
+    expect(getCachedProviderKey('openai')).toBeUndefined()
+
+    const dedupPending = resolveProviderKeyThroughCache('openai', vi.fn(async () => 'should-not-run'))
+    releaseSecond?.('fresh-after-clear')
+    await expect(newPending).resolves.toBe('fresh-after-clear')
+    await expect(dedupPending).resolves.toBe('fresh-after-clear')
+    expect(getCachedProviderKey('openai')).toBe('fresh-after-clear')
+  })
 })

@@ -243,3 +243,10 @@ export type GitWorktreeMergeResponse = {
   removedWorktree: boolean
   deletedBranch: string | null
 }
+
+export type GitWorktreeRootInfoResponse = {
+  defaultRoot: string
+  configuredRoot: string
+  effectiveRoot: string
+  isLocalRequest: boolean
+}

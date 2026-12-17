@@ -32,6 +32,10 @@ import {
   inspectWorktreeSafety,
   removeGitWorktree,
 } from './worktree-service.mjs'
+import {
+  isSubagentWorktreeIsolationAllowed,
+  readWorktreeSettings,
+} from './worktree-settings.mjs'
 
 const SUBAGENT_TRACE_THROTTLE_MS = 150
 
@@ -138,6 +142,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
   logLifecycle('info', 'started')
 
   let isolatedWorktree = null
+  let isolatedWorktreeSettings = null
   let effectiveProjectContext = parentSession.projectContext
   let worktreeSettlement = null
   const mainRepoRoot = parentSession.projectContext?.mainWorkspaceRoot || parentSession.projectContext?.workspaceRoot
@@ -147,29 +152,15 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     const wt = isolatedWorktree
     try {
       const safety = await inspectWorktreeSafety(mainRepoRoot, wt.path, wt.baseBranch)
-      if (safety.exists && safety.dirtyCount === 0 && safety.unmergedCommits === 0) {
-        await removeGitWorktree(mainRepoRoot, wt.path, {
-          force: true,
-          deleteBranch: true,
-          baseBranch: wt.baseBranch,
-        })
-        worktreeSettlement = {
-          path: wt.path,
-          branch: wt.branch,
-          baseBranch: wt.baseBranch,
-          cleaned: true,
-          dirtyCount: 0,
-          unmergedCommits: 0,
-        }
+      const shouldClean = isolatedWorktreeSettings?.subagentCleanup !== 'never'
+        && safety.exists
+        && safety.dirtyCount === 0
+        && safety.unmergedCommits === 0
+      if (shouldClean) {
+        await removeGitWorktree(mainRepoRoot, wt.path, { force: true, deleteBranch: true, baseBranch: wt.baseBranch })
+        worktreeSettlement = { path: wt.path, branch: wt.branch, baseBranch: wt.baseBranch, cleaned: true, dirtyCount: 0, unmergedCommits: 0 }
       } else {
-        worktreeSettlement = {
-          path: wt.path,
-          branch: wt.branch,
-          baseBranch: wt.baseBranch,
-          cleaned: false,
-          dirtyCount: safety.dirtyCount,
-          unmergedCommits: safety.unmergedCommits,
-        }
+        worktreeSettlement = { path: wt.path, branch: wt.branch, baseBranch: wt.baseBranch, cleaned: false, dirtyCount: safety.dirtyCount, unmergedCommits: safety.unmergedCommits }
       }
     } catch (cleanupError) {
       logger.warn('Failed to settle isolated subagent worktree', {
@@ -177,24 +168,24 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         worktreePath: wt.path,
         error: cleanupError?.message || cleanupError,
       })
-      worktreeSettlement = {
-        path: wt.path,
-        branch: wt.branch,
-        baseBranch: wt.baseBranch,
-        cleaned: false,
-      }
+      worktreeSettlement = { path: wt.path, branch: wt.branch, baseBranch: wt.baseBranch, cleaned: false }
     }
     return worktreeSettlement
   }
 
   try {
     if (options.isolation === 'worktree') {
+      isolatedWorktreeSettings = await readWorktreeSettings()
+      if (!isSubagentWorktreeIsolationAllowed(isolatedWorktreeSettings)) {
+        throw new Error('Git worktree isolation for subagents is disabled in settings.')
+      }
       const baseProject = parentSession.projectContext?.project
         ? { ...parentSession.projectContext.project, path: mainRepoRoot }
         : { id: parentSession.projectId || 'subagent', name: 'workspace', path: mainRepoRoot }
       isolatedWorktree = await createGitWorktree(baseProject, {
-        branch: generateWorktreeBranchName('qf-sub'),
+        branch: generateWorktreeBranchName(isolatedWorktreeSettings.subagentBranchPrefix),
         runBootstrap: true,
+        worktreeSettings: isolatedWorktreeSettings,
       })
       effectiveProjectContext = {
         ...parentSession.projectContext,

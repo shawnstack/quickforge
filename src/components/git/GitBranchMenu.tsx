@@ -27,6 +27,7 @@ import type {
 } from '@/components/workspace/workspace-types'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { useWorktreeSettings } from '@/lib/worktree-settings'
 import { showPrompt } from '@/components/ui/prompt-dialog'
 import { showAlert, showConfirm } from '@/components/ui/confirm-dialog'
 
@@ -75,7 +76,10 @@ export function GitBranchMenu({
   onWorktreeChanged,
 }: GitBranchMenuProps) {
   const searchRef = useRef<HTMLInputElement>(null)
-  const [tab, setTab] = useState<'branches' | 'worktrees'>(initialTab)
+  const worktreeSettings = useWorktreeSettings()
+  const showWorktreesTab = worktreeSettings.enabled || Boolean(worktreePath)
+  const [tab, setTab] = useState<'branches' | 'worktrees'>(showWorktreesTab ? initialTab : 'branches')
+  const activeTab = showWorktreesTab ? tab : 'branches'
   const [query, setQuery] = useState('')
   const [branches, setBranches] = useState<GitBranchSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -119,18 +123,18 @@ export function GitBranchMenu({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void refresh()
-      if (tab === 'branches') searchRef.current?.focus()
+      if (activeTab === 'branches') searchRef.current?.focus()
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [refresh, tab])
+  }, [refresh, activeTab])
 
   useEffect(() => {
-    if (tab !== 'worktrees') return
+    if (activeTab !== 'worktrees') return
     const timer = window.setTimeout(() => {
       void refreshWorktrees()
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [tab, refreshWorktrees])
+  }, [activeTab, refreshWorktrees])
 
   const visibleBranches = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -244,35 +248,37 @@ export function GitBranchMenu({
 
   return (
     <div className={cn('quickforge-menu-in absolute left-0 top-10 z-40 w-[340px] origin-top-left overflow-hidden rounded-2xl border border-border bg-popover shadow-quickforge', className)} style={style} onClick={(event) => event.stopPropagation()}>
-      <div className="flex items-center gap-1 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-3 py-2">
-        <button
-          type="button"
-          className={cn(
-            'inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
-            tab === 'branches' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
-          )}
-          onClick={() => setTab('branches')}
-        >
-          <GitBranch className="size-3.5" />
-          <span>{t('gitBranchesTab')}</span>
-        </button>
-        <button
-          type="button"
-          className={cn(
-            'inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
-            tab === 'worktrees' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
-          )}
-          onClick={() => setTab('worktrees')}
-        >
-          <GitFork className="size-3.5" />
-          <span>{t('gitWorktrees')}</span>
-          {extraWorktreeCount > 0 ? (
-            <span className="rounded-full bg-background px-1.5 text-[10px] text-muted-foreground">{extraWorktreeCount}</span>
-          ) : null}
-        </button>
-      </div>
+      {showWorktreesTab ? (
+        <div className="flex items-center gap-1 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-3 py-2">
+          <button
+            type="button"
+            className={cn(
+              'inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+              activeTab === 'branches' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setTab('branches')}
+          >
+            <GitBranch className="size-3.5" />
+            <span>{t('gitBranchesTab')}</span>
+          </button>
+          <button
+            type="button"
+            className={cn(
+              'inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+              activeTab === 'worktrees' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setTab('worktrees')}
+          >
+            <GitFork className="size-3.5" />
+            <span>{t('gitWorktrees')}</span>
+            {extraWorktreeCount > 0 ? (
+              <span className="rounded-full bg-background px-1.5 text-[10px] text-muted-foreground">{extraWorktreeCount}</span>
+            ) : null}
+          </button>
+        </div>
+      ) : null}
 
-      {tab === 'branches' ? (
+      {activeTab === 'branches' ? (
         <>
           <div className="border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] p-3">
             <div className="relative">

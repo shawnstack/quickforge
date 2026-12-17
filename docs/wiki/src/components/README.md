@@ -690,6 +690,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 - `settings/tabs/AppearanceSettingsTab.tsx` (283 行) # 外观页：主题（light / dark）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用
 - `settings/tabs/DefaultOptionsSettingsTab.tsx` (961 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档等一批「新会话默认值」的读取与保存
 - `settings/tabs/ProjectCommandsSettingsTab.tsx` (419 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口
+- `settings/tabs/WorktreeSettingsTab.tsx` (490 行) # Git Worktree 统一设置页：全局开关/默认模式/路径分支/合流清理策略，以及按项目覆盖默认模式/基准分支/忽略文件/初始化命令与 Prune 维护；展示分组拆至 `settings/tabs/worktree/WorktreeGlobalSections.tsx` (284 行)、`settings/tabs/worktree/WorktreeProjectSection.tsx` (210 行) 与 `settings/tabs/worktree/helpers.ts` (82 行)
 
 ## 流式渲染缓存与有界窗口（2026-10-29）
 

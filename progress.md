@@ -3,14 +3,14 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## Git Worktree 隔离会话与 Subagent 隔离（2026-12-17）
+## Git Worktree 统一设置页与全局/项目级配置（2026-12-17）
 
-- **需求**：实现 QuickForge Git Worktree 全栈支持（会话级隔离、生命周期管理、全链路透传、合流/清理/失效恢复及 Subagent 隔离），并变基整合至最新 `origin/dev`。
+- **需求**：在设置中统一设计并实现 Git Worktree 开关与全局/项目级配置（默认模式、Subagent 隔离与清理策略、托管根目录、分支前缀、合流默认选项、项目级覆盖与 Prune 维护）。
 - **改动**：
-  - 后端：新增 `server/worktree-service.mjs`、`server/worktree-helpers.mjs`、`server/routes/workspace-worktree-routes.mjs`；更新 `server/routes/workspace.mjs`、`server/routes/workspace-git-routes.mjs`、`server/routes/agent/session-routes.mjs`、`server/routes/terminal.mjs`、`server/session-lifecycle/*`、`server/agent-session-lifecycle.mjs`、`server/agent-persistence.mjs`、`server/agent-subagent-runner.mjs`、`server/agent-workflow-runner.mjs`、`server/workflow/validation.mjs`、`server/tools/definitions.mjs`、`server/tools/process-control.mjs`、`server/system-prompt.mjs`。
-  - 前端：新增 `src/lib/worktree-types.ts`、`src/components/git/GitWorktreeDialog.tsx`、`src/components/chat/NewChatProjectWorktreeControl.tsx`；更新 `src/lib/server-agent/*`、`src/hooks/useAgentManager.ts`、`src/hooks/agent-manager/*`、`src/hooks/useAppGit.ts`、`src/hooks/useSessionActions.ts`、`src/components/workspace/*`、`src/components/terminal/*`、`src/components/git/*`、`src/components/app/*`、`src/components/chat/NewChatProjectPicker.tsx`、`src/components/chat/NewChatProjectBranchControl.tsx`、`src/components/sidebar/chat-sidebar/SidebarSessionRow.tsx`、`src/lib/i18n.ts`。
-  - 测试与文档：新增 `tests/server/worktree-service.test.mjs` 与 `tests/frontend/worktree-api.test.ts`，同步更新 `docs/wiki`。
-- **验证**：变基至 `origin/dev` 后运行 `npx tsc -b`、`npm run lint`、`npm run build`、`npm run check:wiki` 及全量测试验证通过并推送至 `origin/dev`。
+  - 后端：新增 `server/worktree-settings.mjs`；更新 `server/worktree-helpers.mjs`、`server/worktree-service.mjs`（支持自定义 `rootDir` 同时保持默认目录 `managed` 兼容、全局前缀与项目 `defaultBaseBranch`）、`server/session-lifecycle/runtime-init.mjs`、`server/agent-subagent-runner.mjs`（隔离总开关与 `subagentBranchPrefix` / `subagentCleanup`）、`server/agent-tool-assembly.mjs`（禁用隔离时从 `run_subagent` / `run_workflow` 收口 `isolation`）、`server/routes/workspace-git-routes.mjs`、`server/routes/workspace-worktree-routes.mjs`（新增 `GET /api/git/worktrees/root` 与本机限制的 `POST /api/git/worktrees/open-root`）、`server/routes/project.mjs`（新增 `PUT /api/project/:id/worktree-config`）。
+  - 前端：新增 `src/lib/worktree-settings.ts`、`src/components/settings/tabs/WorktreeSettingsTab.tsx` 及 `src/components/settings/tabs/worktree/{WorktreeGlobalSections.tsx,WorktreeProjectSection.tsx,helpers.ts}`；在 `settings-tab-definitions.ts` / `react-settings-tabs.tsx` / `SettingsWorkspacePage.tsx` 注册「自动化 → Git Worktree」Tab；在 `useAppBootstrap.ts` 启动加载并打通 `NewChatProjectPicker.tsx`、`NewChatProjectWorktreeControl.tsx`、`GitBranchMenu.tsx`、`GitWorktreeDialog.tsx`、`AppDialogs.tsx`、`useAppWorkspaceServices.ts`、`workspace-api.ts`、`workspace-types.ts`、`worktree-types.ts`、`types.ts`、`i18n.ts`。
+  - 测试与文档：新增 `tests/server/worktree-settings.test.mjs` 与 `tests/frontend/worktree-settings-tab.test.ts`（覆盖归一化、路由守卫、工具 schema 收口、晚到响应防覆盖、受控换行保留、卸载/切换项目 flush），更新 `tests/frontend/settings-workspace-react.test.ts` 与 `docs/wiki`。
+- **验证**：`npx tsc -b`、`npm run lint`、`npm run build` 与全量 `npm run test`（749/749 测试文件，7379 passed / 1 skipped）全部通过。
 
 ## Notes
 

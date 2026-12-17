@@ -13,6 +13,7 @@ import {
   isManagedWorktreePath,
   sameWorktreePath,
 } from '../worktree-service.mjs'
+import { readWorktreeSettings } from '../worktree-settings.mjs'
 import { readStore } from '../storage.mjs'
 import { getGlobalMemoryRevision, getWorkspaceMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
 import { getWorkingMemoryRevision, isWorkingMemoryEnabled } from '../working-memory.mjs'
@@ -88,13 +89,15 @@ export async function resolveSessionWorktree(baseContext, rawWorktree) {
     if (matched.isMain) {
       return { projectContext: baseContext, worktree: null }
     }
+    const worktreeSettings = await readWorktreeSettings()
+    const extraRoots = worktreeSettings.rootDir ? [worktreeSettings.rootDir] : []
     const worktree = {
       path: matched.path,
       branch: matched.branch || rawWorktree.branch,
       baseBranch: typeof rawWorktree.baseBranch === 'string' && rawWorktree.baseBranch.trim()
         ? rawWorktree.baseBranch.trim()
         : undefined,
-      managed: isManagedWorktreePath(matched.path),
+      managed: isManagedWorktreePath(matched.path, extraRoots),
       createdAt: new Date().toISOString(),
       status: 'active',
     }
@@ -104,16 +107,17 @@ export async function resolveSessionWorktree(baseContext, rawWorktree) {
     }
   }
 
-  // Persisted worktree snapshot (restore path).
   if (typeof rawWorktree.path === 'string' && rawWorktree.path.trim()) {
     try {
       const matched = await assertValidProjectWorktree(baseContext.workspaceRoot, rawWorktree.path, { allowMissing: true })
       if (matched.exists && !matched.isMain) {
+        const worktreeSettings = await readWorktreeSettings()
+        const extraRoots = worktreeSettings.rootDir ? [worktreeSettings.rootDir] : []
         const worktree = {
           path: matched.path,
           branch: matched.branch || rawWorktree.branch,
           baseBranch: rawWorktree.baseBranch,
-          managed: rawWorktree.managed === true || isManagedWorktreePath(matched.path),
+          managed: rawWorktree.managed === true || isManagedWorktreePath(matched.path, extraRoots),
           createdAt: rawWorktree.createdAt,
           status: 'active',
         }

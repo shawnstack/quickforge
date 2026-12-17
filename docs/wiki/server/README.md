@@ -119,8 +119,9 @@ server/
 ├── scheduled-task-instruction-parser.mjs # 自然语言→cron 草稿解析 (113 行)
 ├── terminal/                 # 本地交互式终端 PTY 会话管理
 ├── project-route-context.mjs # 路由层把 projectId 解析成请求上下文（resolveRequestedProject）
-├── worktree-service.mjs      # Git Worktree 生命周期服务：列举/创建/安全校验/句柄释放/删除/merge·squash 合流/prune（572 行）
-├── worktree-helpers.mjs      # Worktree 路径归一化、porcelain 解析与 .worktreeinclude / setupCommand bootstrap（245 行）
+├── worktree-settings.mjs     # Git Worktree 全局与项目级设置归一化、默认策略与 Subagent 隔离判定 (159 行)
+├── worktree-service.mjs      # Git Worktree 生命周期服务：列举/创建/安全校验/句柄释放/删除/merge·squash 合流/prune (536 行)
+├── worktree-helpers.mjs      # Worktree 路径归一化、Git 状态辅助、porcelain 解析与 bootstrap (314 行)
 ├── routes/                   # API 路由处理器
 ├── tools/                    # 工作区工具定义和实现
 └── utils/                    # 工具函数

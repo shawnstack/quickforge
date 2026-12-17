@@ -87,7 +87,7 @@ export function AppGitDialogs({ git }: { git: GitDialogsProps }) {
         <GitWorktreeCreateDialog
           open
           projectId={project.id}
-          defaultBaseBranch={git.status?.branch}
+          defaultBaseBranch={project.worktree?.defaultBaseBranch || git.status?.branch}
           onClose={() => git.onWorktreeCreateOpenChange(false)}
           onCreated={git.onWorktreeCreated}
         />

@@ -1,7 +1,11 @@
+import { promises as fs } from 'node:fs'
 import { projectContextFromId } from '../project-config.mjs'
 import { sendJson, readJsonBody } from '../utils/response.mjs'
+import { openPathInFileManager } from '../utils/platform.mjs'
 import { createRequestAbortState, isAbortError } from './workspace-request-control.mjs'
 import {
+  getWorktreesRoot,
+  resolveWorktreesRoot,
   listGitWorktrees,
   createGitWorktree,
   inspectWorktreeSafety,
@@ -10,6 +14,7 @@ import {
   mergeGitWorktree,
   sameWorktreePath,
 } from '../worktree-service.mjs'
+import { readWorktreeSettings } from '../worktree-settings.mjs'
 
 async function collectProjectWorktreeSessions(projectId) {
   const bySessionId = new Map()
@@ -207,7 +212,40 @@ async function handleGitWorktreePrune(req, res) {
   }
 }
 
-export async function handleGitWorktreeRoutes(req, res, url) {
+async function handleGitWorktreeRootInfo(_req, res, requestContext) {
+  const settings = await readWorktreeSettings()
+  const defaultRoot = getWorktreesRoot()
+  const configuredRoot = settings.rootDir
+  const effectiveRoot = resolveWorktreesRoot(configuredRoot)
+  sendJson(res, 200, {
+    defaultRoot,
+    configuredRoot,
+    effectiveRoot,
+    isLocalRequest: requestContext?.isLocalRequest === true,
+  })
+}
+
+async function handleGitWorktreeOpenRoot(_req, res, requestContext) {
+  if (requestContext?.isLocalRequest !== true) {
+    sendJson(res, 403, { error: 'Opening directories is only allowed from this computer' })
+    return
+  }
+  const settings = await readWorktreeSettings()
+  const effectiveRoot = resolveWorktreesRoot(settings.rootDir)
+  await fs.mkdir(effectiveRoot, { recursive: true })
+  await openPathInFileManager(effectiveRoot)
+  sendJson(res, 200, { ok: true, path: effectiveRoot })
+}
+
+export async function handleGitWorktreeRoutes(req, res, url, requestContext = {}) {
+  if (req.method === 'GET' && url.pathname === '/api/git/worktrees/root') {
+    await handleGitWorktreeRootInfo(req, res, requestContext)
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/api/git/worktrees/open-root') {
+    await handleGitWorktreeOpenRoot(req, res, requestContext)
+    return true
+  }
   if (req.method === 'GET' && url.pathname === '/api/git/worktrees') {
     await handleGitWorktreesList(req, res, url)
     return true

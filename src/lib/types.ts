@@ -6,8 +6,14 @@ import { t } from './i18n'
 
 export type { AgentAccessMode } from './agent-access-mode'
 export { agentAccessModeFromYoloMode, normalizeAgentAccessMode, agentAccessModeToYoloMode } from './agent-access-mode'
-export type { SessionWorktree, SessionWorktreeRequest } from './worktree-types'
-import type { SessionWorktree } from './worktree-types'
+export type {
+  ProjectWorktreeConfig,
+  ProjectWorktreeDefaultMode,
+  SessionWorktree,
+  SessionWorktreeRequest,
+  WorktreeNewSessionMode,
+} from './worktree-types'
+import type { ProjectWorktreeConfig, SessionWorktree } from './worktree-types'
 
 export type BackgroundTaskStatus = 'running' | 'idle' | 'error' | 'aborted'
 
@@ -26,10 +32,7 @@ export type ProjectInfo = {
   skills?: string[]
   commandDir?: string
   kind?: 'bot'
-  worktree?: {
-    copyIgnoredFiles?: string[]
-    setupCommand?: string
-  }
+  worktree?: ProjectWorktreeConfig
 }
 
 export type SkillsScope = 'global' | 'project'

@@ -4,6 +4,7 @@ import { Check, ChevronDown, Folder, GitFork, Loader2 } from 'lucide-react'
 import { getGitWorktrees } from '@/components/workspace/workspace-api'
 import type { GitWorktreeInfo } from '@/components/workspace/workspace-types'
 import type { SessionWorktreeRequest } from '@/lib/types'
+import { useWorktreeSettings } from '@/lib/worktree-settings'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +30,7 @@ export function NewChatProjectWorktreeControl({
 }: NewChatProjectWorktreeControlProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  const worktreeSettings = useWorktreeSettings()
   const [menuStyle, setMenuStyle] = useState<CSSProperties>()
   const [existingWorktrees, setExistingWorktrees] = useState<GitWorktreeInfo[]>([])
   const [loadingWorktrees, setLoadingWorktrees] = useState(false)
@@ -192,7 +194,9 @@ export function NewChatProjectWorktreeControl({
                     onClose()
                   }
                 }}
-                placeholder={t('gitWorktreeBranchPlaceholder')}
+                placeholder={worktreeSettings.branchPrefix === 'qf'
+                  ? t('gitWorktreeBranchPlaceholder')
+                  : `${worktreeSettings.branchPrefix}/wt-...`}
                 className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-ring"
               />
             </div>

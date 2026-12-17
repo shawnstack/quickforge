@@ -14,6 +14,7 @@ import { HttpStorageBackend } from '@/lib/http-storage-backend'
 import { applyToolDisplaySettingsValue, loadToolDisplaySettings } from '@/lib/tool-display-settings'
 import { loadTurnSummarySettings } from '@/lib/turn-summary-settings'
 import { loadNextIntentsSettings } from '@/lib/next-intents-settings'
+import { loadWorktreeSettings } from '@/lib/worktree-settings'
 import { applyFontSizeSettings, loadAndApplyFontSizeSettings, normalizeFontSizeSettings } from '@/lib/font-size-settings'
 import {
   applyAppearanceSettings,
@@ -162,6 +163,7 @@ export function useAppBootstrap({
         const toolDisplaySettings = await loadToolDisplaySettings(storage)
         await loadTurnSummarySettings(storage).catch(() => {})
         await loadNextIntentsSettings(storage).catch(() => {})
+        await loadWorktreeSettings(storage).catch(() => {})
         const appearanceSettings = await loadAndApplyAppearanceSettings(storage)
         const fontSizeSettings = await loadAndApplyFontSizeSettings(storage)
         await loadProj()

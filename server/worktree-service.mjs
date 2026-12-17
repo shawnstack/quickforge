@@ -8,6 +8,7 @@ import { destroyTerminalSessionsForCwd } from './terminal/terminal-manager.mjs'
 import { logger } from './utils/logger.mjs'
 import {
   getWorktreesRoot,
+  resolveWorktreesRoot,
   normalizeWorktreePath,
   sameWorktreePath,
   canonicalPathForCompare,
@@ -16,10 +17,23 @@ import {
   generateWorktreeBranchName,
   parseWorktreeListPorcelain,
   runWorktreeBootstrap,
+  createWorktreeError,
+  pathExists,
+  countDirtyFiles,
+  aheadBehindCount,
+  branchExists,
+  currentMainBranch,
 } from './worktree-helpers.mjs'
+import {
+  DEFAULT_WORKTREE_SETTINGS,
+  normalizeProjectWorktreeConfig,
+  normalizeWorktreeSettings,
+  readWorktreeSettings,
+} from './worktree-settings.mjs'
 
 export {
   getWorktreesRoot,
+  resolveWorktreesRoot,
   normalizeWorktreePath,
   sameWorktreePath,
   isManagedWorktreePath,
@@ -29,63 +43,6 @@ export {
 
 const WINDOWS_REMOVE_RETRIES = 3
 const WINDOWS_REMOVE_RETRY_DELAY_MS = 180
-
-function createWorktreeError(message, statusCode = 400, errorCode, extra = {}) {
-  const error = new Error(message)
-  error.statusCode = statusCode
-  if (errorCode) error.errorCode = errorCode
-  Object.assign(error, extra)
-  return error
-}
-
-async function pathExists(targetPath) {
-  try {
-    const stat = await fs.stat(targetPath)
-    return stat.isDirectory()
-  } catch {
-    return false
-  }
-}
-
-async function countDirtyFiles(cwd, signal) {
-  const result = await git(['status', '--porcelain=v1', '-z'], cwd, { allowFailure: true, signal })
-  if (result.code !== 0) return 0
-  const entries = result.stdout.toString('utf8').split('\0').filter(Boolean)
-  let count = 0
-  for (let i = 0; i < entries.length; i += 1) {
-    const entry = entries[i]
-    count += 1
-    // Rename/copy entries consume a second NUL-delimited path token.
-    if (entry[0] === 'R' || entry[1] === 'R' || entry[0] === 'C' || entry[1] === 'C') i += 1
-  }
-  return count
-}
-
-async function aheadBehindCount(cwd, baseRef, signal) {
-  if (!baseRef) return { ahead: 0, behind: 0 }
-  const result = await git(['rev-list', '--left-right', '--count', `${baseRef}...HEAD`], cwd, { allowFailure: true, signal })
-  if (result.code !== 0) return { ahead: 0, behind: 0 }
-  const parts = result.stdout.toString('utf8').trim().split(/\s+/)
-  const behind = Number.parseInt(parts[0] || '0', 10)
-  const ahead = Number.parseInt(parts[1] || '0', 10)
-  return {
-    ahead: Number.isFinite(ahead) ? ahead : 0,
-    behind: Number.isFinite(behind) ? behind : 0,
-  }
-}
-
-async function branchExists(cwd, branchName, signal) {
-  if (!branchName) return false
-  const result = await git(['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`], cwd, { allowFailure: true, signal })
-  return result.code === 0
-}
-
-async function currentMainBranch(mainWorkspaceRoot, signal) {
-  const result = await git(['branch', '--show-current'], mainWorkspaceRoot, { allowFailure: true, signal })
-  const branch = result.stdout.toString('utf8').trim()
-  if (branch) return branch
-  return 'HEAD'
-}
 
 export async function listRawGitWorktrees(mainWorkspaceRoot, signal) {
   if (!(await isGitRepository(mainWorkspaceRoot, signal))) return []
@@ -102,10 +59,14 @@ export async function listGitWorktrees(mainWorkspaceRoot, options = {}) {
   const rawList = await listRawGitWorktrees(mainWorkspaceRoot, signal)
   const mainEntry = rawList.find((item) => item.isMain)
   const mainBranch = mainEntry?.branch || await currentMainBranch(mainWorkspaceRoot, signal)
+  const settings = options.worktreeSettings
+    ? normalizeWorktreeSettings(options.worktreeSettings)
+    : await readWorktreeSettings()
+  const extraRoots = settings.rootDir ? [settings.rootDir] : []
 
   const enriched = await Promise.all(rawList.map(async (entry) => {
     const exists = await pathExists(entry.path)
-    const managed = !entry.isMain && isManagedWorktreePath(entry.path)
+    const managed = !entry.isMain && isManagedWorktreePath(entry.path, extraRoots)
     let dirtyCount = 0
     let ahead = 0
     let behind = 0
@@ -215,17 +176,21 @@ export async function createGitWorktree(project, options = {}) {
     throw createWorktreeError('This project is not a Git repository', 400, 'NOT_A_GIT_REPOSITORY')
   }
 
+  const settings = options.worktreeSettings
+    ? normalizeWorktreeSettings(options.worktreeSettings)
+    : await readWorktreeSettings()
+  const projectWorktreeConfig = normalizeProjectWorktreeConfig(project.worktree)
+  const extraRoots = settings.rootDir ? [settings.rootDir] : []
   const rawExisting = await listRawGitWorktrees(mainWorkspaceRoot)
-  const defaultBaseBranch = (await currentMainBranch(mainWorkspaceRoot))
+  const defaultBaseBranch = projectWorktreeConfig.defaultBaseBranch || (await currentMainBranch(mainWorkspaceRoot))
   const requestedBase = typeof options.baseBranch === 'string' && options.baseBranch.trim()
     ? options.baseBranch.trim()
     : defaultBaseBranch
 
   const requestedBranch = typeof options.branch === 'string' && options.branch.trim()
     ? await assertValidBranchName(mainWorkspaceRoot, options.branch.trim())
-    : generateWorktreeBranchName()
+    : generateWorktreeBranchName(options.branchPrefix || settings.branchPrefix || DEFAULT_WORKTREE_SETTINGS.branchPrefix)
 
-  // Git does not allow the same branch to be checked out in two worktrees at once.
   const checkedOutIn = rawExisting.find((entry) => entry.branch && entry.branch === requestedBranch)
   if (checkedOutIn) {
     throw createWorktreeError(
@@ -241,7 +206,7 @@ export async function createGitWorktree(project, options = {}) {
   const branchSeg = safeSegment(requestedBranch.replace(/\//g, '-'), 'wt', 32)
   const targetPath = options.customPath
     ? path.resolve(options.customPath)
-    : path.join(getWorktreesRoot(), projectSeg, `${shortId}-${branchSeg}`)
+    : path.join(resolveWorktreesRoot(settings.rootDir), projectSeg, `${shortId}-${branchSeg}`)
 
   await fs.mkdir(path.dirname(targetPath), { recursive: true })
 
@@ -254,10 +219,9 @@ export async function createGitWorktree(project, options = {}) {
     await git(args, mainWorkspaceRoot)
   }
 
-  const managed = isManagedWorktreePath(targetPath)
+  const managed = isManagedWorktreePath(targetPath, extraRoots)
   let bootstrap = { copiedFiles: [], skippedFiles: [], setup: null }
   if (options.runBootstrap !== false) {
-    const projectWorktreeConfig = project.worktree && typeof project.worktree === 'object' ? project.worktree : {}
     bootstrap = await runWorktreeBootstrap(mainWorkspaceRoot, targetPath, {
       copyIgnoredFiles: options.copyIgnoredFiles ?? projectWorktreeConfig.copyIgnoredFiles,
       setupCommand: options.setupCommand ?? projectWorktreeConfig.setupCommand,

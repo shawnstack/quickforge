@@ -16,6 +16,7 @@ import type {
 } from '@/components/workspace/workspace-types'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { useWorktreeSettings } from '@/lib/worktree-settings'
 
 type GitWorktreeCreateDialogProps = {
   open: boolean
@@ -33,6 +34,7 @@ export function GitWorktreeCreateDialog({
   onCreated,
 }: GitWorktreeCreateDialogProps) {
   const titleId = useId()
+  const worktreeSettings = useWorktreeSettings()
   const [branch, setBranch] = useState('')
   const [baseBranch, setBaseBranch] = useState(defaultBaseBranch || '')
   const [branches, setBranches] = useState<GitBranchSummary[]>([])
@@ -143,7 +145,9 @@ export function GitWorktreeCreateDialog({
             <Input
               value={branch}
               onChange={(event) => setBranch(event.target.value)}
-              placeholder={t('gitWorktreeBranchPlaceholder')}
+              placeholder={worktreeSettings.branchPrefix === 'qf'
+                ? t('gitWorktreeBranchPlaceholder')
+                : `${worktreeSettings.branchPrefix}/wt-...`}
               disabled={busy}
               className="h-9 rounded-xl text-sm"
               autoFocus
@@ -193,12 +197,15 @@ export function GitWorktreeMergeDialog({
   onMerged,
 }: GitWorktreeMergeDialogProps) {
   const titleId = useId()
+  const worktreeSettings = useWorktreeSettings()
   const [targetBranch, setTargetBranch] = useState(defaultTargetBranch || '')
   const [branches, setBranches] = useState<GitBranchSummary[]>([])
-  const [strategy, setStrategy] = useState<'merge' | 'squash'>('merge')
+  const [strategy, setStrategy] = useState<'merge' | 'squash'>(worktreeSettings.defaultMergeStrategy)
   const [commitMessage, setCommitMessage] = useState('')
-  const [removeAfter, setRemoveAfter] = useState(true)
-  const [deleteBranchAfter, setDeleteBranchAfter] = useState(true)
+  const [removeAfter, setRemoveAfter] = useState(worktreeSettings.removeAfterMerge)
+  const [deleteBranchAfter, setDeleteBranchAfter] = useState(
+    worktreeSettings.removeAfterMerge && worktreeSettings.deleteBranchAfterMerge,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 

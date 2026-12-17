@@ -12,6 +12,7 @@ import { configuredCommandDirectories, listProjectCommands, createCommandFile } 
 import { atomicProjectConfigUpdate } from '../storage.mjs'
 import { getWorkspaceRoot, setWorkspaceRoot } from '../utils/workspace.mjs'
 import { selectDirectoryDialog, openPathInFileManager, openPathInIDEA, openPathInVSCode } from '../utils/platform.mjs'
+import { normalizeProjectWorktreeConfig } from '../worktree-settings.mjs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
@@ -188,6 +189,39 @@ export async function handleProjectApi(req, res, url, context = {}) {
         throw error
       }
       project.commandDir = commandDir
+      return cfg
+    })
+    const project = updated.projects.find((item) => item.id === id)
+    sendJson(res, 200, { ok: true, project, projects: updated.projects, workspaceRoot: getWorkspaceRoot() })
+    return
+  }
+
+  if (req.method === 'PUT' && url.pathname.startsWith('/api/project/') && url.pathname.endsWith('/worktree-config')) {
+    const id = decodeSegment(url.pathname.split('/').filter(Boolean)[2])
+    const body = await readJsonBody(req, 64 * 1024)
+    const rawConfig = body && typeof body === 'object' && body.worktree && typeof body.worktree === 'object'
+      ? body.worktree
+      : body
+    if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
+      const error = new Error('Worktree configuration object is required')
+      error.statusCode = 400
+      throw error
+    }
+    if (typeof rawConfig.setupCommand === 'string' && rawConfig.setupCommand.includes('\0')) {
+      const error = new Error('Setup command contains invalid characters')
+      error.statusCode = 400
+      throw error
+    }
+    const normalized = normalizeProjectWorktreeConfig(rawConfig)
+
+    const updated = await atomicProjectConfigUpdate((cfg) => {
+      const project = cfg.projects.find((item) => item.id === id)
+      if (!project) {
+        const error = new Error('Unknown project')
+        error.statusCode = 404
+        throw error
+      }
+      project.worktree = normalized
       return cfg
     })
     const project = updated.projects.find((item) => item.id === id)

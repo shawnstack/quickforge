@@ -11,6 +11,7 @@ import type {
   GitWorktreeCreateResponse,
   GitWorktreeMergeResponse,
   GitWorktreeRemoveResponse,
+  GitWorktreeRootInfoResponse,
   GitWorktreeSafetyResponse,
   GitWorktreesResponse,
   WorkspaceChildrenResponse,
@@ -444,4 +445,12 @@ export function mergeGitWorktreeApi(
 export function pruneGitWorktreesApi(projectId: string) {
   invalidateGitStatusCache(projectId)
   return postJson<GitWorktreesResponse>('/api/git/worktrees/prune', { projectId })
+}
+
+export function getGitWorktreeRootInfo(signal?: AbortSignal) {
+  return fetchJson<GitWorktreeRootInfoResponse>('/api/git/worktrees/root', signal)
+}
+
+export function openGitWorktreeRootFolder() {
+  return postJson<{ ok: boolean; path: string }>('/api/git/worktrees/open-root', {})
 }

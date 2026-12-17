@@ -308,7 +308,7 @@ export async function handleGitApi(req, res, url, requestContext = {}) {
     await handleGitCommitAndPush(req, res)
     return
   }
-  if (await handleGitWorktreeRoutes(req, res, url)) {
+  if (await handleGitWorktreeRoutes(req, res, url, requestContext)) {
     return
   }
 

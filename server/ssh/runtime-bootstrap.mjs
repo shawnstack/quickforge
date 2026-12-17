@@ -85,13 +85,27 @@ export async function probeRemoteHost(conn, hash) {
     'GLIBC_VER="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk \'{print $2}\')"',
     'NODE_BIN=""',
     'NODE_VER=""',
+    'FALLBACK_NODE_BIN=""',
+    'FALLBACK_NODE_VER=""',
     `MANAGED="$BASE/runtime/node-${MANAGED_NODE_VERSION}/bin/node"`,
     'for cand in "$MANAGED" "$(command -v node 2>/dev/null)" /usr/local/bin/node /opt/homebrew/bin/node "$HOME/.nvm/current/bin/node"; do',
     '  if [ -n "$cand" ] && [ -x "$cand" ]; then',
     '    ver=$("$cand" -v 2>/dev/null || true)',
-    '    if [ -n "$ver" ]; then NODE_BIN="$cand"; NODE_VER="$ver"; break; fi',
+    '    if [ -n "$ver" ]; then',
+    '      major=${ver#v}',
+    '      major=${major%%.*}',
+    '      case "$major" in \'\'|*[!0-9]*) major=0 ;; esac',
+    `      if [ "$major" -ge ${MIN_NODE_MAJOR} ]; then`,
+    '        NODE_BIN="$cand"; NODE_VER="$ver"; break',
+    '      elif [ -z "$FALLBACK_NODE_BIN" ]; then',
+    '        FALLBACK_NODE_BIN="$cand"; FALLBACK_NODE_VER="$ver"',
+    '      fi',
+    '    fi',
     '  fi',
     'done',
+    'if [ -z "$NODE_BIN" ] && [ -n "$FALLBACK_NODE_BIN" ]; then',
+    '  NODE_BIN="$FALLBACK_NODE_BIN"; NODE_VER="$FALLBACK_NODE_VER"',
+    'fi',
     'PID_FILE="$BASE/run/qf-remote-$HASH.pid"',
     'SOCK_FILE="$BASE/run/qf-remote-$HASH.sock"',
     'PORT_FILE="$BASE/run/qf-remote-$HASH.port"',
@@ -278,11 +292,12 @@ export async function deployAndStartRemoteDaemon(conn, hostProfile, options = {}
       const token = (await sftpReadText(sftp, tokenFile)).trim()
       if (token) {
         const probeWithRuntime = { ...probe, nodeBin: probe.nodeBin, nodeVersion: probe.nodeVersion }
+        const quotedProbeNodeBin = shellQuote(probe.nodeBin || '')
         const runtimeForReuse = (probe.nodeBin && probe.nodeMajor >= MIN_NODE_MAJOR)
           ? { nodeBin: probe.nodeBin }
           : await sshExec(
             conn,
-            `BASE="$HOME/.quickforge-server"; MANAGED="$BASE/runtime/node-${MANAGED_NODE_VERSION}/bin/node"; if [ -x "$MANAGED" ]; then echo "$MANAGED"; elif [ -n "${probe.nodeBin}" ] && [ -x "${probe.nodeBin}" ]; then echo "${probe.nodeBin}"; fi`,
+            `BASE="$HOME/.quickforge-server"; MANAGED="$BASE/runtime/node-${MANAGED_NODE_VERSION}/bin/node"; if [ -x "$MANAGED" ]; then echo "$MANAGED"; elif [ -n ${quotedProbeNodeBin} ] && [ -x ${quotedProbeNodeBin} ]; then echo ${quotedProbeNodeBin}; fi`,
             { timeoutMs: 10_000 },
           ).then((r) => ({ nodeBin: r.stdout.trim() })).catch(() => ({ nodeBin: '' }))
         return {
@@ -331,17 +346,20 @@ export async function deployAndStartRemoteDaemon(conn, hostProfile, options = {}
   const startScript = [
     `rm -f ${shellQuote(socketPath)} ${shellQuote(portFile)} ${shellQuote(tokenFile)} ${shellQuote(pidFile)}`,
     `nohup ${shellQuote(runtime.nodeBin)} ${shellQuote(bundlePath)} --base-dir ${shellQuote(remoteBase)} --hash ${shellQuote(hash)} --transport ${shellQuote(preferredTransport)} --socket ${shellQuote(socketPath)} --token-file ${shellQuote(tokenFile)} --pid-file ${shellQuote(pidFile)} --port-file ${shellQuote(portFile)} </dev/null >>${shellQuote(daemonLogFile)} 2>&1 &`,
+    'TOKEN=""',
+    'PID=""',
+    'PORT=""',
     'i=0',
     'while [ "$i" -lt 60 ]; do',
-    `  if [ -f ${shellQuote(tokenFile)} ] && { [ -S ${shellQuote(socketPath)} ] || [ -f ${shellQuote(portFile)} ]; }; then`,
+    `  TOKEN=$(cat ${shellQuote(tokenFile)} 2>/dev/null || true)`,
+    `  PID=$(cat ${shellQuote(pidFile)} 2>/dev/null || true)`,
+    `  PORT=$(cat ${shellQuote(portFile)} 2>/dev/null || true)`,
+    `  if [ -n "$TOKEN" ] && [ -n "$PID" ] && { [ -S ${shellQuote(socketPath)} ] || [ -n "$PORT" ]; }; then`,
     '    break',
     '  fi',
     '  sleep 0.1',
     '  i=$((i + 1))',
     'done',
-    `TOKEN=$(cat ${shellQuote(tokenFile)} 2>/dev/null || true)`,
-    `PID=$(cat ${shellQuote(pidFile)} 2>/dev/null || true)`,
-    `PORT=$(cat ${shellQuote(portFile)} 2>/dev/null || true)`,
     `HAS_SOCK=0; if [ -S ${shellQuote(socketPath)} ]; then HAS_SOCK=1; fi`,
     'printf "TOKEN=%s\\nPID=%s\\nPORT=%s\\nHAS_SOCK=%s\\n" "$TOKEN" "$PID" "$PORT" "$HAS_SOCK"',
   ].join('\n')

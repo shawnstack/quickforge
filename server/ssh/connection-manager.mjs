@@ -13,6 +13,8 @@ const MAX_PROGRESS_LOG_LINES = 80
 const MAX_RECONNECT_ATTEMPTS = 5
 const BASE_RECONNECT_DELAY_MS = 1500
 
+const GUARDED_EMITTERS = new WeakSet()
+
 function createHostState(hostId) {
   return {
     hostId,
@@ -28,21 +30,51 @@ function createHostState(hostId) {
     logs: [],
     conn: null,
     jumpConn: null,
+    jumpConns: [],
     rpc: null,
     heartbeatTimer: null,
     reconnectTimer: null,
     pendingConnect: null,
     intentionalDisconnect: false,
+    connectEpoch: 0,
   }
+}
+
+function createCodedError(message, code, statusCode) {
+  return Object.assign(new Error(message), { code, statusCode })
+}
+
+function projectChallenge(c) {
+  return {
+    challengeId: c.challengeId,
+    hostId: c.hostId,
+    hostName: c.hostName,
+    host: c.host,
+    port: c.port,
+    keyType: c.keyType,
+    fingerprint: c.fingerprint,
+    createdAt: c.createdAt,
+  }
+}
+
+function attachPersistentErrorGuard(emitter) {
+  if (!emitter || typeof emitter.on !== 'function' || GUARDED_EMITTERS.has(emitter)) return
+  GUARDED_EMITTERS.add(emitter)
+  emitter.on('error', () => {})
 }
 
 function safeClose(target, method) {
   if (!target || typeof target[method] !== 'function') return
-  try {
-    target[method]()
-  } catch {
-    return
-  }
+  attachPersistentErrorGuard(target)
+  try { target[method]() } catch { return }
+}
+
+function closeLocalResources({ rpc, stream, conn, jumpConns }) {
+  safeClose(rpc, 'close')
+  safeClose(stream, 'close')
+  safeClose(stream, 'destroy')
+  safeClose(conn, 'end')
+  for (const jump of jumpConns || []) safeClose(jump, 'end')
 }
 
 /** Create the SSH connection manager handling pooling, single-flight bootstrap, TOFU, and reconnects. */
@@ -109,24 +141,34 @@ export function createSshConnectionManager(options = {}) {
 
   const cleanupTransport = (state) => {
     clearTimers(state)
-    safeClose(state.rpc, 'close')
+    const jumps = new Set(state.jumpConns || [])
+    if (state.jumpConn) jumps.add(state.jumpConn)
+    closeLocalResources({ rpc: state.rpc, conn: state.conn, jumpConns: jumps })
     state.rpc = null
-    safeClose(state.conn, 'end')
     state.conn = null
-    safeClose(state.jumpConn, 'end')
+    state.jumpConns = []
     state.jumpConn = null
   }
 
-  const requestHostKeyConfirmation = (state, hostProfile, verification, keyBuffer) => {
+  const rejectPendingChallengesForHost = (hostId, reason = 'SSH connection disconnected') => {
+    for (const challenge of [...pendingChallenges.values()]) {
+      if (challenge.hostId === hostId) challenge.abort(reason)
+    }
+  }
+
+  const requestHostKeyConfirmation = (state, hostProfile, verification, keyBuffer, epoch) => {
+    if (epoch !== undefined && (state.connectEpoch !== epoch || state.intentionalDisconnect)) {
+      return Promise.reject(createCodedError('SSH connection aborted before host key verification', 'SSH_DISCONNECTED', 499))
+    }
     const challengeId = `hk_${randomUUID().slice(0, 12)}`
     return new Promise((resolve, reject) => {
+      let settled = false
       const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
         pendingChallenges.delete(challengeId)
         emitter.emit('challenge_resolved', { challengeId, accepted: false, timedOut: true })
-        const err = new Error('Host key verification timed out')
-        err.code = 'SSH_HOST_KEY_TIMEOUT'
-        err.statusCode = 408
-        reject(err)
+        reject(createCodedError('Host key verification timed out', 'SSH_HOST_KEY_TIMEOUT', 408))
       }, HOST_KEY_CHALLENGE_TIMEOUT_MS)
       timer.unref?.()
 
@@ -139,19 +181,30 @@ export function createSshConnectionManager(options = {}) {
         keyType: verification.keyType,
         fingerprint: verification.fingerprint,
         createdAt: Date.now(),
+        abort: (reason = 'SSH connection disconnected') => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          pendingChallenges.delete(challengeId)
+          emitter.emit('challenge_resolved', { challengeId, accepted: false, cancelled: true })
+          reject(createCodedError(reason, 'SSH_DISCONNECTED', 499))
+        },
         resolve: async (accept) => {
+          if (settled) return
+          settled = true
           clearTimeout(timer)
           pendingChallenges.delete(challengeId)
           emitter.emit('challenge_resolved', { challengeId, accepted: Boolean(accept) })
           if (!accept) {
-            const err = new Error('SSH host key rejected by user')
-            err.code = 'SSH_HOST_KEY_REJECTED'
-            err.statusCode = 403
-            reject(err)
+            reject(createCodedError('SSH host key rejected by user', 'SSH_HOST_KEY_REJECTED', 403))
             return
           }
           try {
             await appendKnownHostKey(hostProfile.host, hostProfile.port, keyBuffer, knownHostsPath)
+            if (epoch !== undefined && (state.connectEpoch !== epoch || state.intentionalDisconnect)) {
+              reject(createCodedError('SSH connection aborted during host key confirmation', 'SSH_DISCONNECTED', 499))
+              return
+            }
             resolve(true)
           } catch (writeErr) {
             reject(writeErr)
@@ -161,16 +214,7 @@ export function createSshConnectionManager(options = {}) {
 
       pendingChallenges.set(challengeId, challenge)
       updateState(state, { status: 'verifying_host_key', phase: `Waiting for host key confirmation (${verification.fingerprint})` })
-      emitter.emit('host_key_challenge', {
-        challengeId: challenge.challengeId,
-        hostId: challenge.hostId,
-        hostName: challenge.hostName,
-        host: challenge.host,
-        port: challenge.port,
-        keyType: challenge.keyType,
-        fingerprint: challenge.fingerprint,
-        createdAt: challenge.createdAt,
-      })
+      emitter.emit('host_key_challenge', projectChallenge(challenge))
     })
   }
 
@@ -194,25 +238,21 @@ export function createSshConnectionManager(options = {}) {
     state.reconnectTimer.unref?.()
   }
 
-  const dialDeps = {
-    hostStore,
-    knownHostsPath,
-    readyTimeoutMs: options.readyTimeoutMs,
-    autoAcceptUnknownHostKey: options.autoAcceptUnknownHostKey,
-    pushLog,
-    requestHostKeyConfirmation,
-  }
-
   const performConnect = async (hostId, connectOptions = {}) => {
-    const hostProfile = await hostStore.getHost(hostId)
-    if (!hostProfile) {
-      const err = new Error(`SSH host not found: ${hostId}`)
-      err.statusCode = 404
-      throw err
+    const state = getOrCreateState(hostId)
+    const epoch = state.connectEpoch + 1
+    state.connectEpoch = epoch
+    state.intentionalDisconnect = false
+
+    const isAborted = () => state.connectEpoch !== epoch || state.intentionalDisconnect
+    const assertActive = () => {
+      if (isAborted()) throw createCodedError('SSH connection aborted', 'SSH_DISCONNECTED', 499)
     }
 
-    const state = getOrCreateState(hostId)
-    state.intentionalDisconnect = false
+    const hostProfile = await hostStore.getHost(hostId)
+    assertActive()
+    if (!hostProfile) throw createCodedError(`SSH host not found: ${hostId}`, 'SSH_HOST_NOT_FOUND', 404)
+
     cleanupTransport(state)
     updateState(state, {
       status: 'connecting',
@@ -222,23 +262,82 @@ export function createSshConnectionManager(options = {}) {
     })
     pushLog(state, `Dialing SSH ${hostProfile.username}@${hostProfile.host}:${hostProfile.port}`)
 
+    const attemptDialDeps = {
+      hostStore,
+      knownHostsPath,
+      readyTimeoutMs: options.readyTimeoutMs,
+      autoAcceptUnknownHostKey: options.autoAcceptUnknownHostKey,
+      pushLog: (targetState, message) => {
+        if (!isAborted()) pushLog(targetState, message)
+      },
+      requestHostKeyConfirmation: (targetState, profile, verification, keyBuffer) =>
+        requestHostKeyConfirmation(targetState, profile, verification, keyBuffer, epoch),
+    }
+
+    let localConn = null
+    let localJumpConns = []
+    let localStream = null
+    let localRpc = null
+    let detachBootstrapErrorListeners = null
+
     try {
-      const { conn, jumpConn } = await dialSshClient(hostProfile, state, dialDeps, connectOptions)
-      state.conn = conn
-      state.jumpConn = jumpConn
+      const dialResult = await dialSshClient(hostProfile, state, attemptDialDeps, connectOptions)
+      localConn = dialResult.conn
+      localJumpConns = Array.isArray(dialResult.jumpConns)
+        ? [...dialResult.jumpConns]
+        : (dialResult.jumpConn ? [dialResult.jumpConn] : [])
+
+      attachPersistentErrorGuard(localConn)
+      for (const jump of localJumpConns) {
+        attachPersistentErrorGuard(jump)
+      }
+      assertActive()
+
+      state.conn = localConn
+      state.jumpConn = localJumpConns[0] || null
+      state.jumpConns = localJumpConns
+
+      const onBootstrapTransportError = (err) => {
+        if (isAborted() || state.conn !== localConn) return
+        if (!state.error) {
+          state.error = err?.message || 'SSH transport error'
+          state.errorCode = err?.code || 'SSH_DISCONNECTED'
+        }
+        pushLog(state, `SSH transport error during bootstrap: ${err?.message || err}`)
+      }
+      localConn.on?.('error', onBootstrapTransportError)
+      for (const jump of localJumpConns) {
+        jump.on?.('error', onBootstrapTransportError)
+      }
+
+      detachBootstrapErrorListeners = () => {
+        localConn.removeListener?.('error', onBootstrapTransportError)
+        for (const jump of localJumpConns) {
+          jump.removeListener?.('error', onBootstrapTransportError)
+        }
+      }
 
       updateState(state, { status: 'bootstrapping', phase: 'Bootstrapping remote qf-remote daemon...' })
-      const daemonInfo = await deployAndStartRemoteDaemon(conn, hostProfile, {
+      const daemonInfo = await deployAndStartRemoteDaemon(localConn, hostProfile, {
         transport: options.preferredTransport,
-        onProgress: (msg) => pushLog(state, msg),
+        onProgress: (msg) => {
+          if (!isAborted()) pushLog(state, msg)
+        },
       })
+      assertActive()
       state.daemonInfo = daemonInfo
 
       pushLog(state, `Opening tunnel to daemon (${daemonInfo.transport})...`)
-      const stream = await openDaemonStream(conn, daemonInfo)
+      const stream = await openDaemonStream(localConn, daemonInfo)
+      localStream = stream
+      assertActive()
+
       const rpc = createRemoteRpcClient(stream, {
-        onError: (err) => pushLog(state, `RPC warning: ${err?.message || err}`),
+        onError: (err) => {
+          if (!isAborted()) pushLog(state, `RPC warning: ${err?.message || err}`)
+        },
       })
+      localRpc = rpc
       state.rpc = rpc
 
       rpc.onNotification((method, params) => {
@@ -257,15 +356,19 @@ export function createSshConnectionManager(options = {}) {
         token: daemonInfo.token,
         protocolVersion: REMOTE_PROTOCOL_VERSION,
       }, { timeoutMs: 15_000 })
+      assertActive()
 
       const systemInfo = await rpc.call('system.inspect', {}, { timeoutMs: 15_000 })
+      assertActive()
+
+      detachBootstrapErrorListeners()
       state.systemInfo = systemInfo
       state.connectedAt = Date.now()
       state.lastPingAt = Date.now()
       state.reconnectAttempt = 0
 
       const handleUnexpectedDrop = (reason) => {
-        if (state.conn !== conn) return
+        if (state.conn !== localConn || state.connectEpoch !== epoch) return
         cleanupTransport(state)
         if (state.intentionalDisconnect) {
           updateState(state, { status: 'disconnected', phase: 'Disconnected' })
@@ -278,15 +381,21 @@ export function createSshConnectionManager(options = {}) {
         scheduleReconnect(hostId)
       }
 
-      conn.once('close', () => handleUnexpectedDrop('SSH transport closed'))
-      conn.once('error', (err) => handleUnexpectedDrop(err?.message || 'SSH transport error'))
+      localConn.once('close', () => handleUnexpectedDrop('SSH transport closed'))
+      localConn.once('error', (err) => handleUnexpectedDrop(err?.message || 'SSH transport error'))
+      for (const jump of localJumpConns) {
+        jump.once?.('close', () => handleUnexpectedDrop('SSH jump host transport closed'))
+        jump.once?.('error', (err) => handleUnexpectedDrop(err?.message || 'SSH jump host transport error'))
+      }
       rpc.onClose((err) => handleUnexpectedDrop(err?.message || 'Daemon RPC stream closed'))
 
       state.heartbeatTimer = setInterval(() => {
-        if (!state.rpc || state.rpc.isClosed()) return
+        if (state.connectEpoch !== epoch || state.conn !== localConn || !state.rpc || state.rpc.isClosed()) return
         state.rpc.call('system.ping', {}, { timeoutMs: 10_000 })
           .then(() => {
-            state.lastPingAt = Date.now()
+            if (state.connectEpoch === epoch && state.conn === localConn) {
+              state.lastPingAt = Date.now()
+            }
           })
           .catch((err) => {
             handleUnexpectedDrop(`Heartbeat failed: ${err?.message || err}`)
@@ -300,8 +409,16 @@ export function createSshConnectionManager(options = {}) {
       if (connectOptions.isReconnect) {
         emitter.emit('reconnected', { hostId, rpc, systemInfo })
       }
-      return { host: hostProfile, rpc, conn, daemonInfo, systemInfo }
+      return { host: hostProfile, rpc, conn: localConn, daemonInfo, systemInfo }
     } catch (error) {
+      detachBootstrapErrorListeners?.()
+      closeLocalResources({ rpc: localRpc, stream: localStream, conn: localConn, jumpConns: localJumpConns })
+      if (isAborted()) {
+        if (state.conn === localConn && localConn !== null) {
+          cleanupTransport(state)
+        }
+        throw error
+      }
       cleanupTransport(state)
       updateState(state, {
         status: 'error',
@@ -333,17 +450,20 @@ export function createSshConnectionManager(options = {}) {
   }
 
   const disconnect = async (hostId) => {
+    rejectPendingChallengesForHost(hostId)
     const state = states.get(hostId)
     if (!state) return { disconnected: true }
+    state.connectEpoch += 1
     state.intentionalDisconnect = true
+    state.pendingConnect = null
     cleanupTransport(state)
     updateState(state, { status: 'disconnected', error: null, errorCode: null, phase: 'Disconnected' })
     return { disconnected: true }
   }
 
   const shutdownAll = async () => {
-    for (const challenge of pendingChallenges.values()) {
-      void challenge.resolve(false)
+    for (const challenge of [...pendingChallenges.values()]) {
+      challenge.abort('SSH connection manager shutting down')
     }
     pendingChallenges.clear()
     for (const hostId of [...states.keys()]) {
@@ -363,16 +483,7 @@ export function createSshConnectionManager(options = {}) {
       return [...states.values()].map(snapshotState)
     },
     listPendingChallenges() {
-      return [...pendingChallenges.values()].map((c) => ({
-        challengeId: c.challengeId,
-        hostId: c.hostId,
-        hostName: c.hostName,
-        host: c.host,
-        port: c.port,
-        keyType: c.keyType,
-        fingerprint: c.fingerprint,
-        createdAt: c.createdAt,
-      }))
+      return [...pendingChallenges.values()].map(projectChallenge)
     },
     async resolveHostKeyChallenge(challengeId, accept) {
       const challenge = pendingChallenges.get(challengeId)

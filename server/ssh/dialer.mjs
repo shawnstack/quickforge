@@ -109,58 +109,146 @@ async function buildConnectConfig(hostProfile, state, deps, sock = null, connect
   return cfg
 }
 
+const GUARDED_EMITTERS = new WeakSet()
+
+function attachPersistentErrorGuard(emitter) {
+  if (!emitter || typeof emitter.on !== 'function' || GUARDED_EMITTERS.has(emitter)) return
+  GUARDED_EMITTERS.add(emitter)
+  emitter.on('error', () => {})
+}
+
+function closeClientSafely(client) {
+  if (!client) return
+  attachPersistentErrorGuard(client)
+  if (typeof client.end === 'function') {
+    try {
+      client.end()
+    } catch {
+      void 0
+    }
+  }
+}
+
+function closeStreamSafely(stream) {
+  if (!stream) return
+  attachPersistentErrorGuard(stream)
+  if (typeof stream.close === 'function') {
+    try {
+      stream.close()
+    } catch {
+      void 0
+    }
+  }
+  if (typeof stream.destroy === 'function') {
+    try {
+      stream.destroy()
+    } catch {
+      void 0
+    }
+  }
+}
+
+function openJumpTunnel(jumpClient, dstHost, dstPort) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const cleanup = () => {
+      jumpClient.removeListener?.('error', onJumpError)
+      jumpClient.removeListener?.('close', onJumpClose)
+    }
+    const onJumpError = (err) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(err)
+    }
+    const onJumpClose = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(new Error('Jump host SSH connection closed during tunnel setup'))
+    }
+    jumpClient.once?.('error', onJumpError)
+    jumpClient.once?.('close', onJumpClose)
+    jumpClient.forwardOut('127.0.0.1', 0, dstHost, dstPort, (err, stream) => {
+      if (settled) {
+        if (!err && stream) closeStreamSafely(stream)
+        return
+      }
+      settled = true
+      cleanup()
+      if (err) {
+        reject(err)
+        return
+      }
+      attachPersistentErrorGuard(stream)
+      resolve(stream)
+    })
+  })
+}
+
 /** Establish an ssh2 Client connection, recursively dialing ProxyJump hosts when configured. */
 export async function dialSshClient(hostProfile, state, deps, connectOptions = {}) {
   const ssh2 = await loadSsh2()
-  let jumpConn = null
+  const jumpConns = []
   let sock = null
 
-  if (hostProfile.jumpHostId) {
-    const jumpProfile = await deps.hostStore.getHost(hostProfile.jumpHostId)
-    if (!jumpProfile) {
-      throw Object.assign(new Error(`Jump host not found: ${hostProfile.jumpHostId}`), { statusCode: 404 })
-    }
-    deps.pushLog(state, `Connecting via jump host ${jumpProfile.name}...`)
-    const jumpDial = await dialSshClient(jumpProfile, state, deps, {})
-    jumpConn = jumpDial.conn
-    sock = await new Promise((resolve, reject) => {
-      jumpConn.forwardOut('127.0.0.1', 0, hostProfile.host, hostProfile.port || 22, (err, stream) => {
-        if (err) reject(err)
-        else resolve(stream)
-      })
-    })
-  }
-
-  const cfg = await buildConnectConfig(hostProfile, state, deps, sock, connectOptions)
-  const conn = new ssh2.Client()
-  await new Promise((resolve, reject) => {
-    const onReady = () => {
-      conn.removeListener('error', onError)
-      conn.removeListener('close', onPrematureClose)
-      resolve()
-    }
-    const onError = (err) => {
-      conn.removeListener('ready', onReady)
-      conn.removeListener('close', onPrematureClose)
-      if (state.errorCode === 'SSH_HOST_KEY_MISMATCH' || state.errorCode === 'SSH_HOST_KEY_REJECTED') {
-        const mapped = new Error(state.error || err.message)
-        mapped.code = state.errorCode
-        mapped.statusCode = state.errorCode === 'SSH_HOST_KEY_MISMATCH' ? 409 : 403
-        reject(mapped)
-        return
+  try {
+    if (hostProfile.jumpHostId) {
+      const jumpProfile = await deps.hostStore.getHost(hostProfile.jumpHostId)
+      if (!jumpProfile) {
+        throw Object.assign(new Error(`Jump host not found: ${hostProfile.jumpHostId}`), { statusCode: 404 })
       }
-      reject(err)
+      deps.pushLog(state, `Connecting via jump host ${jumpProfile.name}...`)
+      const jumpDial = await dialSshClient(jumpProfile, state, deps, {})
+      jumpConns.push(jumpDial.conn, ...(jumpDial.jumpConns || []))
+      sock = await openJumpTunnel(jumpDial.conn, hostProfile.host, hostProfile.port || 22)
     }
-    const onPrematureClose = () => {
-      conn.removeListener('ready', onReady)
-      conn.removeListener('error', onError)
-      reject(new Error(state.error || 'SSH connection closed before ready'))
-    }
-    conn.once('ready', onReady)
-    conn.once('error', onError)
-    conn.once('close', onPrematureClose)
-    conn.connect(cfg)
-  })
 
-  return { conn, jumpConn }
+    const cfg = await buildConnectConfig(hostProfile, state, deps, sock, connectOptions)
+    const conn = new ssh2.Client()
+    try {
+      await new Promise((resolve, reject) => {
+        const onReady = () => {
+          attachPersistentErrorGuard(conn)
+          conn.removeListener('error', onError)
+          conn.removeListener('close', onPrematureClose)
+          resolve()
+        }
+        const onError = (err) => {
+          attachPersistentErrorGuard(conn)
+          conn.removeListener('ready', onReady)
+          conn.removeListener('close', onPrematureClose)
+          if (state.errorCode === 'SSH_HOST_KEY_MISMATCH' || state.errorCode === 'SSH_HOST_KEY_REJECTED') {
+            const mapped = new Error(state.error || err.message)
+            mapped.code = state.errorCode
+            mapped.statusCode = state.errorCode === 'SSH_HOST_KEY_MISMATCH' ? 409 : 403
+            reject(mapped)
+            return
+          }
+          reject(err)
+        }
+        const onPrematureClose = () => {
+          attachPersistentErrorGuard(conn)
+          conn.removeListener('ready', onReady)
+          conn.removeListener('error', onError)
+          reject(new Error(state.error || 'SSH connection closed before ready'))
+        }
+        conn.once('ready', onReady)
+        conn.once('error', onError)
+        conn.once('close', onPrematureClose)
+        conn.connect(cfg)
+      })
+    } catch (err) {
+      closeClientSafely(conn)
+      throw err
+    }
+
+    return { conn, jumpConn: jumpConns[0] || null, jumpConns }
+  } catch (err) {
+    closeStreamSafely(sock)
+    for (const jump of jumpConns) {
+      closeClientSafely(jump)
+    }
+    throw err
+  }
 }

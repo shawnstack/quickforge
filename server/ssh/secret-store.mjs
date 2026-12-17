@@ -6,6 +6,21 @@ import * as storage from '../storage.mjs'
 
 const ENVELOPE_VERSION = 1
 const MEMORY_SECRETS = new Map()
+const FILE_WRITE_QUEUES = new Map()
+
+function serializeFileWrite(filePath, task) {
+  const queueKey = path.resolve(filePath)
+  const prev = FILE_WRITE_QUEUES.get(queueKey) || Promise.resolve()
+  const next = prev.then(task, task)
+  const tail = next.catch(() => {})
+  FILE_WRITE_QUEUES.set(queueKey, tail)
+  tail.finally(() => {
+    if (FILE_WRITE_QUEUES.get(queueKey) === tail) {
+      FILE_WRITE_QUEUES.delete(queueKey)
+    }
+  })
+  return next
+}
 
 function resolveEncryptionKey(explicitKey) {
   const raw = explicitKey ?? process.env.QUICKFORGE_SECRET_KEY ?? ''
@@ -18,7 +33,7 @@ function resolveEncryptionKey(explicitKey) {
 }
 
 function defaultSecretsFilePath() {
-  let dir = ''
+  let dir
   try {
     dir = typeof storage.configDir === 'string' ? storage.configDir : ''
   } catch {
@@ -60,21 +75,29 @@ async function readEncryptedMap(filePath, key) {
   try {
     const raw = await fs.readFile(filePath, 'utf8')
     const parsed = decryptPayload(raw, key)
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Decrypted secret store payload must be an object')
+    }
+    return parsed
   } catch (error) {
     if (error?.code === 'ENOENT') return {}
-    return {}
+    throw error
   }
 }
 
 async function writeEncryptedMap(filePath, mapObj, key) {
   await fs.mkdir(path.dirname(filePath), { recursive: true })
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`
   const encoded = encryptPayload(mapObj, key)
-  await fs.writeFile(tmpPath, encoded, { mode: 0o600 })
-  await fs.chmod(tmpPath, 0o600).catch(() => {})
-  await fs.rename(tmpPath, filePath)
-  await fs.chmod(filePath, 0o600).catch(() => {})
+  try {
+    await fs.writeFile(tmpPath, encoded, { mode: 0o600 })
+    await fs.chmod(tmpPath, 0o600).catch(() => {})
+    await fs.rename(tmpPath, filePath)
+    await fs.chmod(filePath, 0o600).catch(() => {})
+  } catch (error) {
+    await fs.rm(tmpPath, { force: true }).catch(() => {})
+    throw error
+  }
 }
 
 function normalizeSecretInput(secret) {
@@ -106,13 +129,18 @@ export function createSshSecretStore(options = {}) {
         await this.deleteSecret(hostId)
         return
       }
-      memoryMap.set(hostId, normalized)
       const key = getKey()
-      if (!key) return
+      if (!key) {
+        memoryMap.set(hostId, normalized)
+        return
+      }
       const filePath = getFilePath()
-      const existing = await readEncryptedMap(filePath, key)
-      existing[hostId] = normalized
-      await writeEncryptedMap(filePath, existing, key)
+      await serializeFileWrite(filePath, async () => {
+        const existing = await readEncryptedMap(filePath, key)
+        existing[hostId] = normalized
+        await writeEncryptedMap(filePath, existing, key)
+        memoryMap.set(hostId, normalized)
+      })
     },
 
     async getSecret(hostId) {
@@ -130,15 +158,20 @@ export function createSshSecretStore(options = {}) {
     },
 
     async deleteSecret(hostId) {
-      memoryMap.delete(hostId)
       const key = getKey()
-      if (!key) return
-      const filePath = getFilePath()
-      const existing = await readEncryptedMap(filePath, key)
-      if (hostId in existing) {
-        delete existing[hostId]
-        await writeEncryptedMap(filePath, existing, key)
+      if (!key) {
+        memoryMap.delete(hostId)
+        return
       }
+      const filePath = getFilePath()
+      await serializeFileWrite(filePath, async () => {
+        const existing = await readEncryptedMap(filePath, key)
+        if (hostId in existing) {
+          delete existing[hostId]
+          await writeEncryptedMap(filePath, existing, key)
+        }
+        memoryMap.delete(hostId)
+      })
     },
 
     clearMemory() {

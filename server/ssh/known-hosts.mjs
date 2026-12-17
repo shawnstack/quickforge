@@ -45,6 +45,59 @@ function matchHashedPattern(hashedToken, candidate) {
   }
 }
 
+const KNOWN_HOSTS_WRITE_QUEUES = new Map()
+
+function serializeKnownHostsWrite(filePath, task) {
+  const queueKey = path.resolve(filePath)
+  const prev = KNOWN_HOSTS_WRITE_QUEUES.get(queueKey) || Promise.resolve()
+  const next = prev.then(task, task)
+  const tail = next.catch(() => {})
+  KNOWN_HOSTS_WRITE_QUEUES.set(queueKey, tail)
+  tail.finally(() => {
+    if (KNOWN_HOSTS_WRITE_QUEUES.get(queueKey) === tail) {
+      KNOWN_HOSTS_WRITE_QUEUES.delete(queueKey)
+    }
+  })
+  return next
+}
+
+function matchGlob(pattern, candidate) {
+  let p = 0
+  let c = 0
+  let starIdx = -1
+  let matchIdx = 0
+  while (c < candidate.length) {
+    if (p < pattern.length && (pattern[p] === '?' || pattern[p] === candidate[c])) {
+      p += 1
+      c += 1
+    } else if (p < pattern.length && pattern[p] === '*') {
+      starIdx = p
+      matchIdx = c
+      p += 1
+    } else if (starIdx !== -1) {
+      p = starIdx + 1
+      matchIdx += 1
+      c = matchIdx
+    } else {
+      return false
+    }
+  }
+  while (p < pattern.length && pattern[p] === '*') {
+    p += 1
+  }
+  return p === pattern.length
+}
+
+function matchSinglePattern(token, expected, altHost) {
+  if (token.startsWith('|1|')) {
+    return matchHashedPattern(token, expected) || Boolean(altHost && matchHashedPattern(token, altHost))
+  }
+  const lower = token.toLowerCase()
+  if (matchGlob(lower, expected)) return true
+  if (altHost && matchGlob(lower, altHost)) return true
+  return false
+}
+
 function matchHostPatterns(hostField, host, port) {
   const expected = formatKnownHostPattern(host, port)
   const altHost = Number(port) === 22 ? `[${String(host).trim().toLowerCase()}]:22` : null
@@ -52,18 +105,11 @@ function matchHostPatterns(hostField, host, port) {
   let matched = false
   for (const token of tokens) {
     if (token.startsWith('!')) {
-      const neg = token.slice(1).toLowerCase()
-      if (neg === expected || (altHost && neg === altHost)) return false
+      const neg = token.slice(1)
+      if (neg && matchSinglePattern(neg, expected, altHost)) return false
       continue
     }
-    if (token.startsWith('|1|')) {
-      if (matchHashedPattern(token, expected) || (altHost && matchHashedPattern(token, altHost))) {
-        matched = true
-      }
-      continue
-    }
-    const lower = token.toLowerCase()
-    if (lower === expected || (altHost && lower === altHost)) {
+    if (matchSinglePattern(token, expected, altHost)) {
       matched = true
     }
   }
@@ -114,7 +160,7 @@ export async function verifyKnownHostKey(host, port, keyBuffer, knownHostsPath =
   }
 
   const entries = parseKnownHostsContent(content)
-  const matchedHostEntries = entries.filter((entry) => entry.marker !== '@revoked' && matchHostPatterns(entry.hostField, host, port))
+  const matchedHostEntries = entries.filter((entry) => entry.marker === null && matchHostPatterns(entry.hostField, host, port))
   const revokedEntries = entries.filter((entry) => entry.marker === '@revoked' && matchHostPatterns(entry.hostField, host, port))
 
   if (revokedEntries.some((entry) => entry.keyBase64 === keyBase64)) {
@@ -172,19 +218,21 @@ export async function appendKnownHostKey(host, port, keyBuffer, knownHostsPath =
   const keyBase64 = buf.toString('base64')
   const line = `${pattern} ${keyType} ${keyBase64}\n`
 
-  await fs.mkdir(path.dirname(knownHostsPath), { recursive: true, mode: 0o700 })
-  let existing = ''
-  try {
-    existing = await fs.readFile(knownHostsPath, 'utf8')
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error
-  }
-  const prefix = existing.length > 0 && !existing.endsWith('\n') ? '\n' : ''
-  await fs.appendFile(knownHostsPath, `${prefix}${line}`, { mode: 0o600 })
-  await fs.chmod(knownHostsPath, 0o600).catch(() => {})
-  return {
-    pattern,
-    keyType,
-    fingerprint: computeHostKeyFingerprint(buf),
-  }
+  return serializeKnownHostsWrite(knownHostsPath, async () => {
+    await fs.mkdir(path.dirname(knownHostsPath), { recursive: true, mode: 0o700 })
+    let existing = ''
+    try {
+      existing = await fs.readFile(knownHostsPath, 'utf8')
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+    const prefix = existing.length > 0 && !existing.endsWith('\n') ? '\n' : ''
+    await fs.appendFile(knownHostsPath, `${prefix}${line}`, { mode: 0o600 })
+    await fs.chmod(knownHostsPath, 0o600).catch(() => {})
+    return {
+      pattern,
+      keyType,
+      fingerprint: computeHostKeyFingerprint(buf),
+    }
+  })
 }

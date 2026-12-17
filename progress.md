@@ -3,16 +3,15 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 侧栏外层直接确认更新与共享更新状态（2026-12-16）
+## 中旬审计批次 4 与批次 6 修复验收与提交（2026-12-17）
 
-- **目标**：将软件更新的确认与执行从「必须点进设置 → 关于」前移到侧栏底部外层直接确认、原地展示进度与错误重试，并让关于页复用同一份全局更新状态。
+- **目标**：完成 Inline Cards 会话回滚清理、Plugins 多项目 LRU 缓存与 `serverBootId` 重启基线、以及工作台与屏保系统竞态修复的验收、Wiki 同步与本地提交。
 - **改动**：
-  - 扩展 `src/stores/update-check-store.ts` 与 `src/lib/update-check-poll.ts`：加入全局更新执行状态 `action`（`idle | updating | restarting | completed | error`、`message`、`error`、`logFile`）、`hasNewerVersion` 及检查序号守卫 `nextCheckSeq` / `commitCheckResult`，防止晚到旧检查结果覆盖新状态。
-  - 新增 `src/lib/update-runner.ts`：抽离统一确认弹窗、单飞防重入执行器 `confirmAndRunRuntimeUpdate` / `runRuntimeUpdate`、`/api/health` `bootId` 重启轮询与系统错误翻译。
-  - 更新 `src/hooks/useUpdateCheck.ts`、`src/components/sidebar/chat-sidebar/SidebarFooter.tsx`、`src/components/sidebar/chat-sidebar/sidebar-types.ts`、`src/components/sidebar/ChatSidebar.tsx`、`src/components/app/useAppNavigationShell.ts`、`src/lib/i18n.ts`：展开态/收起态外层直接弹出更新确认框、原地显示更新/重启进度与失败重试/详情入口，拆平嵌套按钮，补齐中英文文案并清理死键 `newVersionAvailableSub`。
-  - 改造 `src/components/settings/tabs/AboutSettingsTab.tsx`：直接消费全局更新检查结果与执行状态，发现新版本后无需二次点「检查更新」即可立即更新，并同步显示外层失败错误与日志路径。
-  - 新增/扩展单测：`tests/frontend/update-runner.test.ts`、`tests/frontend/sidebar-footer-update.test.ts`、`tests/frontend/about-settings-update.test.ts`、`tests/frontend/update-check-store.test.ts`。
-- **验证**：`npx vitest run sidebar i18n update about`（31 文件 199 用例）、`electron-autostart-structure`、`settings-workspace-react` 全通过；`npx tsc -b` 通过；全部 14 个改动及新增文件 `npx eslint` 0 错误；`SidebarFooter.tsx` 在 `semantic-color-class-parity.test.ts` 中 0 违规。
+  - **Inline Cards 与会话回滚**：`server/inline-cards/repository.mjs` 新增 `deleteInlineCardsByItemIds`；`server/agent-rollback.mjs` 与 `server/share-store.mjs` 在普通/共享会话回滚截断消息后同步清理被裁掉 assistant 消息的持久化卡片与 `pendingInlineCardIssues`；`src/lib/server-agent/sse-dispatch.ts` 处理 `messages_replaced` 时先清空再按需重拉；`src/stores/inline-cards-store.ts` 移除跨轮同模板兜底匹配并在 `clearSessionCards` 递增 `loadSeqBySession` 防晚到旧响应回灌；`src/components/chat/inline-cards/InlineCardContent.tsx` 在无未匹配交互卡时重置 `retriedSyncKeyRef`。
+  - **Plugins 注册表与前端特性基线**：`server/plugins/registry.mjs` 改为按项目隔离的多项目 LRU 目录缓存（上限 8）并在替换/淘汰/关闭时释放处理器；`server/plugins/runtime-state.mjs` 与 `server/routes/plugins.mjs` 输出进程级 `serverBootId`；`src/lib/plugin-features-client.ts`、`src/components/plugins/PluginsPage.tsx`、`src/components/plugins/plugin-api.ts` 在服务端重启后重置 `pluginsRevision` 基线并消除冷启动网络失败锁死。
+  - **工作台与屏保系统**：`src/components/workbench/analog/ScreensaverHost.tsx` 改用非空初始状态与分接口容错（保留上一帧数据），杜绝首屏/接口失败返回 `null` 隐形吞事件；`src/lib/workbench-screensaver-settings.ts`、`src/hooks/useWorkbenchScreensaver.ts`、`src/components/settings/tabs/WorkbenchScreensaverSettings.tsx` 补齐写代次守卫与防抖卸载补写防加载/编辑双向覆写；`src/components/workbench/WorkbenchAnalog.tsx`、`render-drawer.tsx`、`workbench-analog-types.ts` 给 Bot 抽屉请求补齐 `AbortController` 与序号/身份校验并解决无 `sessionId` 永久加载中问题。
+  - **测试与 Wiki**：新增/扩展 8 个前后端回归测试文件；同步 `docs/wiki/{server,server/routes,src/components,src/hooks,src/lib}/README.md` 行数与说明。
+- **验证**：全量 `npm run test`（762/762 Test Files 全绿）、`npx tsc -b` 0 错误、全仓 `npm run lint`（`eslint .`）0 错误、`npm run check:wiki:strict`（`bad=0`）全绿。
 
 ## Notes
 

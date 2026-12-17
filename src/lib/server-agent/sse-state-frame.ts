@@ -6,7 +6,7 @@ import type { ServerAgentStateSnapshot } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
 
 /** 零字符串分配的 JSON 等价比较：按数组从尾到头短路，避开整表 JSON.stringify。 */
-function jsonValuesEqual(a: unknown, b: unknown): boolean {
+export function jsonValuesEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
   if (Array.isArray(a)) {
@@ -84,6 +84,9 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
     core.state.thinkingLevel = s.thinkingLevel as ThinkingLevel
     core.syncingThinkingLevel = false
   }
+  const previousAccessMode = core.state.accessMode
+  const previousExecutionTarget = core.state.executionTarget ?? null
+  const previousRemote = core.state.remote ?? null
   if (s.accessMode !== undefined || s.yoloMode !== undefined) {
     const nextAccessMode = normalizeAgentAccessMode(s.accessMode, agentAccessModeFromYoloMode(s.yoloMode))
     core.state.accessMode = nextAccessMode
@@ -121,6 +124,18 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
   }
   if (s.remote !== undefined) {
     core.state.remote = s.remote ?? null
+  }
+  const executionTargetChanged = !jsonValuesEqual(previousExecutionTarget, core.state.executionTarget ?? null)
+  const remoteChanged = !jsonValuesEqual(previousRemote, core.state.remote ?? null)
+  const accessModeChanged = core.state.accessMode !== previousAccessMode
+  if (executionTargetChanged || remoteChanged || accessModeChanged) {
+    core.emitToListeners({
+      type: 'execution_target_updated',
+      executionTarget: core.state.executionTarget ?? null,
+      remote: core.state.remote ?? null,
+      accessMode: core.state.accessMode,
+      yoloMode: core.state.yoloMode,
+    })
   }
   if (s.goal !== undefined) {
     const goalResult = core.goalStateController.adopt(normalizeGoalState(s.goal))

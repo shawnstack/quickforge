@@ -26,6 +26,7 @@ function SshHostFormBody({
   const [privateKeyPath, setPrivateKeyPath] = useState(editingHost?.privateKeyPath || '')
   const [password, setPassword] = useState('')
   const [passphrase, setPassphrase] = useState('')
+  const [clearSecret, setClearSecret] = useState(false)
   const [jumpHostId, setJumpHostId] = useState(editingHost?.jumpHostId || '')
   const [defaultRemotePath, setDefaultRemotePath] = useState(editingHost?.defaultRemotePath || '')
   const [autoInstallRuntime, setAutoInstallRuntime] = useState(editingHost ? editingHost.autoInstallRuntime !== false : true)
@@ -36,22 +37,31 @@ function SshHostFormBody({
 
   const jumpCandidates = allHosts.filter((h) => h.id !== editingHost?.id)
 
+  const handleAuthTypeChange = (nextAuthType: SshAuthType) => {
+    setAuthType(nextAuthType)
+    if (nextAuthType !== 'password') setPassword('')
+    if (nextAuthType !== 'key') setPassphrase('')
+  }
+
   const handleSave = async (ev: React.FormEvent) => {
     ev.preventDefault()
     setSubmitting(true)
     setError(null)
     try {
+      const trimmedPrivateKeyPath = privateKeyPath.trim()
+      const trimmedDefaultRemotePath = defaultRemotePath.trim()
       const payload: SshHostInput = {
         name: name.trim() || undefined,
         host: host.trim(),
         port: Number.parseInt(port, 10) || 22,
         username: username.trim(),
         authType,
-        privateKeyPath: privateKeyPath.trim() || undefined,
-        ...(password ? { password } : {}),
-        ...(passphrase ? { passphrase } : {}),
+        privateKeyPath: editingHost ? trimmedPrivateKeyPath : (trimmedPrivateKeyPath || undefined),
+        ...(clearSecret ? { clearSecret: true } : {}),
+        ...(!clearSecret && authType === 'password' && password ? { password } : {}),
+        ...(!clearSecret && authType === 'key' && passphrase ? { passphrase } : {}),
         jumpHostId: jumpHostId || '',
-        defaultRemotePath: defaultRemotePath.trim() || undefined,
+        defaultRemotePath: editingHost ? trimmedDefaultRemotePath : (trimmedDefaultRemotePath || undefined),
         autoInstallRuntime,
         readOnly,
         disallowYolo,
@@ -138,7 +148,7 @@ function SshHostFormBody({
               <span className="text-muted-foreground">{t('sshAuthTypeLabel')}</span>
               <select
                 value={authType}
-                onChange={(e) => setAuthType(e.target.value as SshAuthType)}
+                onChange={(e) => handleAuthTypeChange(e.target.value as SshAuthType)}
                 className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-foreground outline-none focus-visible:border-ring"
               >
                 <option value="agent">SSH Agent</option>
@@ -185,8 +195,12 @@ function SshHostFormBody({
               <input
                 type="password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={editingHost?.hasSavedSecret ? t('sshSecretSavedPlaceholder') : ''}
+                disabled={clearSecret}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  if (e.target.value) setClearSecret(false)
+                }}
+                placeholder={editingHost?.hasSavedSecret && !clearSecret ? t('sshSecretSavedPlaceholder') : ''}
                 className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-foreground outline-none focus-visible:border-ring"
               />
             </label>
@@ -198,10 +212,37 @@ function SshHostFormBody({
               <input
                 type="password"
                 value={passphrase}
-                onChange={(e) => setPassphrase(e.target.value)}
-                placeholder={editingHost?.hasSavedSecret ? t('sshSecretSavedPlaceholder') : t('sshOptionalPlaceholder')}
+                disabled={clearSecret}
+                onChange={(e) => {
+                  setPassphrase(e.target.value)
+                  if (e.target.value) setClearSecret(false)
+                }}
+                placeholder={editingHost?.hasSavedSecret && !clearSecret ? t('sshSecretSavedPlaceholder') : t('sshOptionalPlaceholder')}
                 className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-foreground outline-none focus-visible:border-ring"
               />
+            </label>
+          )}
+
+          {editingHost?.hasSavedSecret && (
+            <label className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-2.5">
+              <input
+                type="checkbox"
+                data-ssh-clear-secret="true"
+                checked={clearSecret}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  setClearSecret(checked)
+                  if (checked) {
+                    setPassword('')
+                    setPassphrase('')
+                  }
+                }}
+                className="mt-0.5"
+              />
+              <div>
+                <div className="font-medium text-foreground">{t('sshClearSavedSecret')}</div>
+                <div className="text-[11px] text-muted-foreground">{t('sshClearSavedSecretHint')}</div>
+              </div>
             </label>
           )}
 

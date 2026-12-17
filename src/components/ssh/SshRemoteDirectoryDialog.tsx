@@ -65,36 +65,51 @@ function SshRemoteDirectoryBody({
   useEffect(() => {
     if (!effectiveHostId) return
     const reqId = ++requestSeqRef.current
-    const startPath = initialRemotePath || activeHost?.defaultRemotePath || undefined
+    const startPath = (effectiveHostId === initialHostId ? initialRemotePath : undefined)
+      || activeHost?.defaultRemotePath
+      || undefined
     let cancelled = false
-    void listRemoteDirectoriesApi(effectiveHostId, startPath)
-      .then((data) => {
+    const runInitialLoad = async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const data = await listRemoteDirectoriesApi(effectiveHostId, startPath)
         if (cancelled || reqId !== requestSeqRef.current) return
         setListing(data)
         setPathInput(data.currentPath)
         setError(null)
-      })
-      .catch((err) => {
+      } catch (err) {
         if (cancelled || reqId !== requestSeqRef.current) return
         setError(err instanceof Error ? err.message : String(err))
-      })
+      } finally {
+        if (!cancelled && reqId === requestSeqRef.current) {
+          setLoading(false)
+        }
+      }
+    }
+    void runInitialLoad()
     return () => {
       cancelled = true
     }
-  }, [effectiveHostId, initialRemotePath, activeHost?.defaultRemotePath])
+  }, [effectiveHostId, initialHostId, initialRemotePath, activeHost?.defaultRemotePath])
 
   const currentStatus = effectiveHostId ? statuses[effectiveHostId] : null
 
   const handleCreateDir = async () => {
     const trimmed = newDirName.trim()
-    if (!trimmed || !effectiveHostId || !listing) return
+    const targetHostId = effectiveHostId
+    const parentPath = listing?.currentPath
+    if (!trimmed || !targetHostId || !parentPath) return
+    const reqId = ++requestSeqRef.current
     setError(null)
     try {
-      const created = await createRemoteDirectoryApi(effectiveHostId, listing.currentPath, trimmed)
+      const created = await createRemoteDirectoryApi(targetHostId, parentPath, trimmed)
+      if (reqId !== requestSeqRef.current) return
       setNewDirName('')
       setCreatingDir(false)
-      await loadDirectory(effectiveHostId, created.path)
+      await loadDirectory(targetHostId, created.path)
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return
       setError(err instanceof Error ? err.message : String(err))
     }
   }
@@ -152,6 +167,8 @@ function SshRemoteDirectoryBody({
                     const nextId = e.target.value
                     setSelectedHostId(nextId)
                     setListing(null)
+                    setCreatingDir(false)
+                    setNewDirName('')
                     const found = hosts.find((h) => h.id === nextId)
                     setPathInput(found?.defaultRemotePath || '')
                   }}

@@ -1,27 +1,41 @@
-import { ShieldAlert } from 'lucide-react'
-import { useState } from 'react'
+import { ShieldAlert, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useSshStore } from '@/stores/ssh-store'
+import type { SshHostKeyChallenge } from '@/lib/ssh-types'
 import { t } from '@/lib/i18n'
 
-/** Global modal prompting the user to verify an unknown SSH server host key fingerprint (TOFU). */
-export function SshHostKeyDialog() {
-  const challenge = useSshStore((s) => s.pendingChallenges[0] ?? null)
-  const respondHostKeyChallenge = useSshStore((s) => s.respondHostKeyChallenge)
+type SshHostKeyDialogBodyProps = {
+  challenge: SshHostKeyChallenge
+  onRespond: (challengeId: string, accept: boolean) => Promise<void>
+  onDismiss: (challengeId: string) => void
+}
+
+function SshHostKeyDialogBody({ challenge, onRespond, onDismiss }: SshHostKeyDialogBodyProps) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const mountedRef = useRef(true)
 
-  if (!challenge) return null
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const handleDecision = async (accept: boolean) => {
     setSubmitting(true)
     setError(null)
     try {
-      await respondHostKeyChallenge(challenge.challengeId, accept)
+      await onRespond(challenge.challengeId, accept)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
-      setSubmitting(false)
+      if (mountedRef.current) {
+        setSubmitting(false)
+      }
     }
   }
 
@@ -42,6 +56,16 @@ export function SshHostKeyDialog() {
               {t('sshHostKeyDescription')}
             </p>
           </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 shrink-0"
+            data-ssh-host-key-dismiss="true"
+            onClick={() => onDismiss(challenge.challengeId)}
+          >
+            <X className="h-4 w-4" />
+          </Button>
         </div>
 
         <div className="mt-4 space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
@@ -86,5 +110,23 @@ export function SshHostKeyDialog() {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Global modal prompting the user to verify an unknown SSH server host key fingerprint (TOFU). */
+export function SshHostKeyDialog() {
+  const challenge = useSshStore((s) => s.pendingChallenges[0] ?? null)
+  const respondHostKeyChallenge = useSshStore((s) => s.respondHostKeyChallenge)
+  const dismissHostKeyChallenge = useSshStore((s) => s.dismissHostKeyChallenge)
+
+  if (!challenge) return null
+
+  return (
+    <SshHostKeyDialogBody
+      key={challenge.challengeId}
+      challenge={challenge}
+      onRespond={respondHostKeyChallenge}
+      onDismiss={dismissHostKeyChallenge}
+    />
   )
 }

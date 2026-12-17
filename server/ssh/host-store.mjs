@@ -8,7 +8,7 @@ import { sshSecretStore } from './secret-store.mjs'
 const VALID_AUTH_TYPES = new Set(['agent', 'key', 'password'])
 
 function defaultHostsFilePath() {
-  let dir = ''
+  let dir
   try {
     dir = typeof storage.configDir === 'string' ? storage.configDir : ''
   } catch {
@@ -53,13 +53,21 @@ function normalizeHostRecord(raw, existing = null) {
     throw createValidationError(`Unsupported authType: ${authType}`)
   }
 
-  const privateKeyPath = typeof raw.privateKeyPath === 'string'
-    ? raw.privateKeyPath.trim() || undefined
-    : existing?.privateKeyPath
+  const privateKeyPath = raw.privateKeyPath === null
+    ? undefined
+    : (typeof raw.privateKeyPath === 'string'
+      ? raw.privateKeyPath.trim() || undefined
+      : existing?.privateKeyPath)
 
   if (authType === 'key' && !privateKeyPath) {
     throw createValidationError('privateKeyPath is required when authType is "key"')
   }
+
+  const defaultRemotePath = raw.defaultRemotePath === null
+    ? undefined
+    : (typeof raw.defaultRemotePath === 'string'
+      ? normalizeRemotePath(raw.defaultRemotePath)
+      : normalizeRemotePath(existing?.defaultRemotePath))
 
   const name = String(raw.name ?? existing?.name ?? `${username}@${host}`).trim() || `${username}@${host}`
   const now = new Date().toISOString()
@@ -75,9 +83,7 @@ function normalizeHostRecord(raw, existing = null) {
     ...(typeof raw.jumpHostId === 'string'
       ? (raw.jumpHostId.trim() ? { jumpHostId: raw.jumpHostId.trim() } : {})
       : (existing?.jumpHostId ? { jumpHostId: existing.jumpHostId } : {})),
-    ...(normalizeRemotePath(raw.defaultRemotePath ?? existing?.defaultRemotePath)
-      ? { defaultRemotePath: normalizeRemotePath(raw.defaultRemotePath ?? existing?.defaultRemotePath) }
-      : {}),
+    ...(defaultRemotePath ? { defaultRemotePath } : {}),
     autoInstallRuntime: raw.autoInstallRuntime !== undefined
       ? Boolean(raw.autoInstallRuntime)
       : (existing?.autoInstallRuntime ?? true),

@@ -60,7 +60,15 @@ export function ProjectDirectoryPicker({
   const [newFolderName, setNewFolderName] = useState('')
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [sshPickerOpen, setSshPickerOpen] = useState(false)
+  const [prevOpen, setPrevOpen] = useState(open)
   const [error, setError] = useState('')
+
+  if (prevOpen !== open) {
+    setPrevOpen(open)
+    if (!open && sshPickerOpen) {
+      setSshPickerOpen(false)
+    }
+  }
 
   const loadDirectory = async (path: string) => {
     if (!path.trim()) return
@@ -145,11 +153,16 @@ export function ProjectDirectoryPicker({
   useEffect(() => {
     if (!open) return
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting && !creatingFolder) onOpenChange(false)
+      if (event.key !== 'Escape') return
+      if (sshPickerOpen) {
+        setSshPickerOpen(false)
+        return
+      }
+      if (!submitting && !creatingFolder) onOpenChange(false)
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [creatingFolder, onOpenChange, open, submitting])
+  }, [creatingFolder, onOpenChange, open, sshPickerOpen, submitting])
 
   if (!open) return null
 

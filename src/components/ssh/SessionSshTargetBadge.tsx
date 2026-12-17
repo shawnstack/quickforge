@@ -64,6 +64,21 @@ export function SessionSshTargetBadge({
   const activeStatus = activeHostId ? statuses[activeHostId] : null
   const activePath = remote?.remotePath || executionTarget?.remotePath || ''
 
+  const [prevScope, setPrevScope] = useState({
+    hostId: activeHostId,
+    path: activePath,
+    onChangeTarget,
+  })
+  if (
+    prevScope.hostId !== activeHostId
+    || prevScope.path !== activePath
+    || prevScope.onChangeTarget !== onChangeTarget
+  ) {
+    setPrevScope({ hostId: activeHostId, path: activePath, onChangeTarget })
+    if (menuOpen) setMenuOpen(false)
+    if (actionError !== null) setActionError(null)
+  }
+
   if (!activeHostId && !canSwitch) return null
 
   const runAction = async (fn: () => Promise<void> | void) => {
@@ -159,7 +174,7 @@ export function SessionSshTargetBadge({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void runAction(() => connectHost(activeHostId, { forceReconnect: true }))}
+                  onClick={() => void runAction(() => connectHost(activeHostId, { forceReconnect: activeStatus?.status === 'ready' }))}
                   className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] hover:bg-muted"
                 >
                   <RefreshCw className={cn('h-3 w-3', busy && 'animate-spin')} />

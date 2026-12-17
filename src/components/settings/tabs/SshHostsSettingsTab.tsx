@@ -80,7 +80,8 @@ export function SshHostsSettingsTab() {
     setBannerError(null)
     setBannerNotice(null)
     try {
-      await connectHost(host.id, { test: true })
+      const isReady = statuses[host.id]?.status === 'ready'
+      await connectHost(host.id, isReady ? { test: true, forceReconnect: true } : { test: true })
       setBannerNotice(`${host.name}: ${t('sshConnectedReady')}`)
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : String(err))

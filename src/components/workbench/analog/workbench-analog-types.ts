@@ -80,4 +80,4 @@ export type ObserveRefs = {
 
 export type BotMemoryState = { botId: string; content: string } | null
 
-export type BotGoalState = { sessionId: string; objective: string; status: string } | null
+export type BotGoalState = { botId: string; sessionId: string; objective: string; status: string } | null

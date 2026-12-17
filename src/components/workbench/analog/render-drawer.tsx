@@ -60,6 +60,10 @@ export function renderWorkbenchDrawer(params: {
     onOpenTaskSession, onOpenChatSession, onTogglePin, onOpenProjectFolder,
   } = params
 
+  const matchedMemory = drawerBot && memory && memory.botId === drawerBot.id ? memory : null
+  const expectedGoalSessionId = drawerBot ? (drawerBot.sessionId ?? drawerBot.heartbeat?.lastSessionId ?? '') : ''
+  const matchedGoal = drawerBot && goal && goal.botId === drawerBot.id && goal.sessionId === expectedGoalSessionId ? goal : null
+
   return (
     <>
       <div className={cn('qf-wb9__scrim', drawer && 'qf-wb9__is-on')} onClick={onCloseDrawer} />
@@ -121,11 +125,11 @@ export function renderWorkbenchDrawer(params: {
               </div>
               <div className="qf-wb9__sect">
                 <h4>{t('wbMemory')}</h4>
-                <p>{memory === null ? t('wbLoading') : (memory.content.slice(0, 220) || t('wbMemoryEmpty'))}</p>
+                <p>{matchedMemory === null ? t('wbLoading') : (matchedMemory.content.slice(0, 220) || t('wbMemoryEmpty'))}</p>
               </div>
               <div className="qf-wb9__sect">
                 <h4>{t('wbGoal')}</h4>
-                <p>{goal === null ? t('wbLoading') : (goal.objective || goal.status || t('wbGoalNone'))}</p>
+                <p>{matchedGoal === null ? t('wbLoading') : (matchedGoal.objective || matchedGoal.status || t('wbGoalNone'))}</p>
               </div>
             </>
           ) : drawerTask ? (

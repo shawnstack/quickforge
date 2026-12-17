@@ -4,6 +4,7 @@ import { t, type AppTextKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/stores/ui-store'
 import {
+  applyWorkbenchScreensaverSettings,
   DEFAULT_WORKBENCH_SCREENSAVER,
   normalizeWorkbenchScreensaver,
   randomizeScreensaverAppearance,
@@ -108,6 +109,10 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   const timerRef = useRef(0)
 
   useEffect(() => {
+    if (!dirtyRef.current) pendingRef.current = settings
+  }, [settings])
+
+  useEffect(() => {
     if (settings.style !== 'screensaver') return undefined
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
@@ -116,9 +121,10 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   const flush = useCallback(async () => {
     if (!dirtyRef.current) return
     dirtyRef.current = false
+    const snapshot = pendingRef.current
     try {
-      await saveWorkbenchScreensaverSettings(pendingRef.current)
-      setSaved(true)
+      await saveWorkbenchScreensaverSettings(snapshot)
+      if (!dirtyRef.current) setSaved(true)
       onError('')
     } catch {
       onError(t('requestFailed'))
@@ -127,18 +133,23 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
 
   useEffect(() => () => {
     window.clearTimeout(timerRef.current)
-    if (dirtyRef.current) void saveWorkbenchScreensaverSettings(pendingRef.current).catch(() => {})
+    if (dirtyRef.current) {
+      dirtyRef.current = false
+      void saveWorkbenchScreensaverSettings(pendingRef.current).catch(() => {})
+    }
   }, [])
 
   const update = useCallback((patch: Partial<WorkbenchScreensaverSettings>) => {
-    const next = normalizeWorkbenchScreensaver({ ...pendingRef.current, ...patch })
+    const base = dirtyRef.current ? pendingRef.current : settings
+    const next = normalizeWorkbenchScreensaver({ ...base, ...patch })
     pendingRef.current = next
     dirtyRef.current = true
+    applyWorkbenchScreensaverSettings(next)
     setSettings(next)
     setSaved(false)
     window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => void flush(), SAVE_DEBOUNCE_MS)
-  }, [flush, setSettings])
+  }, [flush, setSettings, settings])
 
   const commitIdle = (value: string | number) => {
     const parsed = Number(value)
@@ -319,7 +330,7 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
             <button
               type="button"
               className="quickforge-settings-button quickforge-settings-button-secondary"
-              onClick={() => update(randomizeScreensaverAppearance(pendingRef.current))}
+              onClick={() => update(randomizeScreensaverAppearance(dirtyRef.current ? pendingRef.current : settings))}
             >
               <Dices className="size-3.5" aria-hidden="true" />
               {t('workbenchScreensaverRandom')}

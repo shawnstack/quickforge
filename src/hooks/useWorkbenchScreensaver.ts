@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { useUIStore } from '@/stores/ui-store'
-import { loadWorkbenchScreensaverSettings, screensaverDue, type ScreensaverStyle } from '@/lib/workbench-screensaver-settings'
+import {
+  getWorkbenchScreensaverWriteSeq,
+  loadWorkbenchScreensaverSettings,
+  screensaverDue,
+  type ScreensaverStyle,
+} from '@/lib/workbench-screensaver-settings'
 
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
 const PASSIVE_ACTIVITY_EVENTS = new Set<string>(['pointermove', 'wheel'])
@@ -33,12 +38,16 @@ export function useWorkbenchScreensaver(): void {
   useEffect(() => {
     let alive = true
     let timer = 0
+    const writeSeqAtMount = getWorkbenchScreensaverWriteSeq()
     const attempt = async () => {
       try {
         const value = await loadWorkbenchScreensaverSettings()
-        if (alive) setWorkbenchScreensaver(value)
+        if (!alive || writeSeqAtMount !== getWorkbenchScreensaverWriteSeq()) return
+        setWorkbenchScreensaver(value)
       } catch {
-        if (alive) timer = window.setTimeout(() => void attempt(), 1000)
+        if (alive && writeSeqAtMount === getWorkbenchScreensaverWriteSeq()) {
+          timer = window.setTimeout(() => void attempt(), 1000)
+        }
       }
     }
     void attempt()

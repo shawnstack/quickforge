@@ -98,12 +98,55 @@ export function screensaverDue(
   return enabled && !workbenchOpen && now - lastActivity >= screensaverIdleMs(idleMinutes)
 }
 
-export async function loadWorkbenchScreensaverSettings(): Promise<WorkbenchScreensaverSettings> {
-  return normalizeWorkbenchScreensaver(await getAppStorage().settings.get<unknown>(WORKBENCH_SCREENSAVER_KEY))
+let cachedWorkbenchScreensaver: WorkbenchScreensaverSettings = { ...DEFAULT_WORKBENCH_SCREENSAVER }
+let latestWriteSeq = 0
+let latestLoadSeq = 0
+let cacheVersion = 0
+
+function writeCache(settings: WorkbenchScreensaverSettings): WorkbenchScreensaverSettings {
+  cacheVersion += 1
+  cachedWorkbenchScreensaver = settings
+  return settings
 }
 
-export async function saveWorkbenchScreensaverSettings(settings: WorkbenchScreensaverSettings): Promise<void> {
-  await getAppStorage().settings.set(WORKBENCH_SCREENSAVER_KEY, normalizeWorkbenchScreensaver(settings))
+export function getCachedWorkbenchScreensaverSettings(): WorkbenchScreensaverSettings {
+  return cachedWorkbenchScreensaver
+}
+
+export function getWorkbenchScreensaverWriteSeq(): number {
+  return latestWriteSeq
+}
+
+/** 立即记录本地编辑并推进写代次，避免防抖窗口内晚到的 load 覆写正在编辑的新值。 */
+export function applyWorkbenchScreensaverSettings(value: unknown): WorkbenchScreensaverSettings {
+  latestWriteSeq += 1
+  return writeCache(normalizeWorkbenchScreensaver(value))
+}
+
+export async function loadWorkbenchScreensaverSettings(): Promise<WorkbenchScreensaverSettings> {
+  const loadSeq = ++latestLoadSeq
+  const writeSeqAtStart = latestWriteSeq
+  const versionAtStart = cacheVersion
+  const normalized = normalizeWorkbenchScreensaver(
+    await getAppStorage().settings.get<unknown>(WORKBENCH_SCREENSAVER_KEY),
+  )
+  if (loadSeq !== latestLoadSeq || writeSeqAtStart !== latestWriteSeq || versionAtStart !== cacheVersion) {
+    return cachedWorkbenchScreensaver
+  }
+  return writeCache(normalized)
+}
+
+export async function saveWorkbenchScreensaverSettings(
+  settings: WorkbenchScreensaverSettings,
+): Promise<WorkbenchScreensaverSettings> {
+  const writeSeq = ++latestWriteSeq
+  const normalized = normalizeWorkbenchScreensaver(settings)
+  writeCache(normalized)
+  await getAppStorage().settings.set(WORKBENCH_SCREENSAVER_KEY, normalized)
+  if (writeSeq !== latestWriteSeq) {
+    return cachedWorkbenchScreensaver
+  }
+  return normalized
 }
 
 function randomInt(min: number, max: number): number {

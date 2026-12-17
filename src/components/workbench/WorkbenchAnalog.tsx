@@ -124,6 +124,12 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const drawerRef = useRef<HTMLElement | null>(null)
   const loadRequestRef = useRef(0)
+  const drawerRequestRef = useRef(0)
+  const botsRef = useRef<BotSummary[] | null>(null)
+
+  useEffect(() => {
+    botsRef.current = bots
+  }, [bots])
 
   const observe = useCallback((nextBots: BotSummary[], nextTasks: ScheduledTask[], nextSessions: SessionSummary[], at: number) => {
     const { newArrivals, newMissed, botSessionIds, taskSessionIds } = observeWorkbenchChanges({
@@ -204,6 +210,46 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     return undefined
   }, [drawer])
 
+  useEffect(() => {
+    const requestId = ++drawerRequestRef.current
+    if (!drawer || drawer.kind !== 'bot') return undefined
+    const target = drawer
+    const controller = new AbortController()
+    void fetchBotMemory(target.id)
+      .then((m) => {
+        if (requestId !== drawerRequestRef.current) return
+        setMemory({ botId: target.id, content: m.content })
+      })
+      .catch(() => {
+        if (requestId !== drawerRequestRef.current) return
+        setMemory({ botId: target.id, content: '' })
+      })
+    const bot = (botsRef.current ?? []).find((b) => b.id === target.id)
+    const sessionId = bot?.sessionId ?? bot?.heartbeat?.lastSessionId ?? null
+    if (sessionId) {
+      void fetch(`/api/agents/${encodeURIComponent(sessionId)}/status`, { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload) => {
+          if (requestId !== drawerRequestRef.current) return
+          const g = payload?.goal
+          setGoal({
+            botId: target.id,
+            sessionId,
+            objective: typeof g?.objective === 'string' ? g.objective : '',
+            status: typeof g?.status === 'string' ? g.status : '',
+          })
+        })
+        .catch(() => {
+          if (requestId !== drawerRequestRef.current) return
+          setGoal({ botId: target.id, sessionId, objective: '', status: '' })
+        })
+    }
+    return () => {
+      drawerRequestRef.current += 1
+      controller.abort()
+    }
+  }, [drawer])
+
   useDialogFocusTrap(rootRef, { enabled: !drawer, restoreFocus: true })
   useDialogFocusTrap(drawerRef, { enabled: Boolean(drawer) })
 
@@ -222,36 +268,24 @@ export function WorkbenchAnalog({ mode = 'off', onClose }: {
     ? Math.max(0, Math.min(100, Math.round((rateWindow.success / rateWindow.runs) * 100)))
     : null
 
-  const openDrawer = (target: DrawerTarget) => {
+  const openDrawer = useCallback((target: DrawerTarget) => {
     setDrawer(target)
     setInbox('')
     setMemory(null)
+    if (target.kind === 'bot') {
+      const bot = (bots ?? []).find((b) => b.id === target.id)
+      const sessionId = bot?.sessionId ?? bot?.heartbeat?.lastSessionId ?? null
+      setGoal(sessionId ? null : { botId: target.id, sessionId: '', objective: '', status: '' })
+      return
+    }
     setGoal(null)
-    if (target.kind !== 'bot') return
-    void fetchBotMemory(target.id)
-      .then((m) => setMemory({ botId: target.id, content: m.content }))
-      .catch(() => setMemory({ botId: target.id, content: '' }))
-    const bot = (bots ?? []).find((b) => b.id === target.id)
-    const sessionId = bot?.sessionId ?? bot?.heartbeat?.lastSessionId ?? null
-    if (!sessionId) return
-    void fetch(`/api/agents/${encodeURIComponent(sessionId)}/status`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        const g = payload?.goal
-        setGoal({
-          sessionId,
-          objective: typeof g?.objective === 'string' ? g.objective : '',
-          status: typeof g?.status === 'string' ? g.status : '',
-        })
-      })
-      .catch(() => setGoal({ sessionId, objective: '', status: '' }))
-  }
+  }, [bots])
 
-  const openArrival = (item: Arrival) => {
+  const openArrival = useCallback((item: Arrival) => {
     if (item.kind === 'bot') openDrawer({ kind: 'bot', id: item.refId })
     else if (item.kind === 'task') openDrawer({ kind: 'task', id: item.refId })
     else nav.openChatSession(item.refId)
-  }
+  }, [nav, openDrawer])
 
   const enterSession = useCallback(async (bot: BotSummary) => {
     if (entering) return

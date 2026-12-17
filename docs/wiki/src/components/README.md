@@ -182,9 +182,9 @@ components/
 │   ├── ShareConversationDialog.tsx # 分享对话对话框 (203 行)
 │   └── SharedConversationPage.tsx  # 查看分享的对话页面 (314 行)
 ├── app/                             # App 主装配层的独立 UI 区域（MainApp 保持接线，区域组件化）
-│   ├── AppDialogs.tsx               # 对话框层：`AppGitDialogs`（主区内 Git 图形 / 提交）+ `AppOverlays`（目录选择 / 技能 / 新建 bot / bot 设置 / 分享 / toast）
-│   ├── AppMain.tsx                  # `<main>` 主区：会话顶栏 / 对话区 / 全局终端坞（`AppMain` + 懒加载占位 `LazyPanelFallback`）
-│   ├── ConversationHeader.tsx       # 主区顶栏：标题/项目 chip/Git 分支菜单/对话-轨迹切换/会话 ⋯ 菜单
+│   ├── AppDialogs.tsx               # 对话框层：`AppGitDialogs`（主区内 Git 图形 / 提交）+ `AppOverlays`（SSH 主机指纹验证弹窗与 SSH 事件流 / 目录选择 / 技能 / 新建 bot / bot 设置 / 分享 / toast）
+│   ├── AppMain.tsx                  # `<main>` 主区：会话顶栏（经 `ssh/useSessionSshHeader` 派生 SSH props）/ 对话区 / 全局终端坞（`AppMain` + 懒加载占位 `LazyPanelFallback`）
+│   ├── ConversationHeader.tsx       # 主区顶栏：标题/项目 chip/SSH 目标胶囊（`SessionSshTargetBadge`）/Git 分支菜单/对话-轨迹切换/会话 ⋯ 菜单
 │   ├── DesktopTitlebarMenu.tsx      # 桌面标题栏入口与菜单（关于 / 检查更新 / 退出）
 │   ├── StartupErrorScreen.tsx       # 本地服务不可用的整屏错误页（重试 / 整页刷新）
 │   ├── StartupScreens.tsx           # 启动 splash 与会话加载屏（纯展示）
@@ -247,15 +247,22 @@ components/
 │   └── mcp-server-form.tsx          # 表单主体（名称 / transport / stdio 命令与环境），args 与 env 走文本互转
 ├── mcp-servers-dialog.tsx           # MCP 服务器管理面板（表单 / JSON 双模式编辑、启停与重连）
 ├── startup-splash-icon.tsx          # 启动闪屏螺栓图标（`app/StartupScreens.tsx` 复用）
-├── project-directory-picker.tsx    # 项目目录选择器 (329 行)
-├── settings/                        # 设置页：左导航 + tab 宿主 + 15 个设置页 + 自定义 Provider 面板，概览见下文「设置」小节
+├── project-directory-picker.tsx    # 项目目录选择器 (361 行)
+├── settings/                        # 设置页：左导航 + tab 宿主 + 各设置页 + 自定义 Provider 面板，概览见下文「设置」小节
 │   ├── SettingsWorkspacePage.tsx    # 设置页外壳：分组导航与 tab 宿主（tab 定义在 lib/settings-tabs）
 │   ├── SettingsSelect.tsx           # 可搜索下拉（键盘与 aria 由内部状态机驱动）
 │   ├── settings-select-state.ts     # 下拉的纯状态机：过滤与焦点移动
+│   ├── SshHostFormDialog.tsx        # SSH 主机新增/编辑模态表单弹窗 (291 行；由 `SshHostsSettingsTab` 挂载)
 │   ├── tabs/                        # 各设置页与共用控件（数字输入 / 开关 / 选择器）
+│   │   ├── SshHostsSettingsTab.tsx  # SSH 远程主机管理设置页 (397 行；经 `react-settings-tabs.tsx` 懒挂载)
 │   │   └── default-options/         # DefaultOptionsSettingsTab 拆分的状态 hook 与分区
 │   │       └── useNextIntentsSettingsState.ts (194 行) # 下一步建议设置状态 hook：开关/模式/模型目录选项、加载前编辑竞态守卫与保存失败回滚
 │   └── custom-providers/            # 自定义 Provider 面板（列表 / 详情 / 连接 / 模型清单）
+├── ssh/                             # SSH 远程执行前端组件，概览见下文「SSH 远程执行」小节
+│   ├── SessionSshTargetBadge.tsx    # 会话顶栏 SSH 主机状态胶囊与执行目标切换菜单 (251 行；由 `ConversationHeader` 挂载)
+│   ├── SshHostKeyDialog.tsx         # 全局 SSH 主机指纹首次信任（TOFU）验证弹窗 (90 行；由 `AppDialogs.AppOverlays` 挂载)
+│   ├── SshRemoteDirectoryDialog.tsx # 远端目录浏览与新建弹窗 (300 行；`project` / `session` 双模式，由 `SshHostsSettingsTab` 与 `SessionSshTargetBadge` 复用)
+│   └── useSessionSshHeader.ts       # 为 `ConversationHeader` 派生当前会话 SSH 状态与切换回调的 Hook (33 行；由 `AppMain` 调用)
 
 └── skills/                         # Skills 管理面板（数据层在 hooks/use-skills-manager + lib/skills-client，见下文 skills/ 小节）
     ├── SkillsManagerPanel.tsx      # 可嵌入的 Skills 选择/搜索/阅读/保存面板（数据层在 hooks/use-skills-manager + lib/skills-client，不在组件内）
@@ -565,7 +572,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - SSE 流式加载分享对话消息
 - 密码验证
 
-### project-directory-picker.tsx (329 行)
+### project-directory-picker.tsx (361 行)
 
 - 文件系统目录选择器
 - 树形浏览，支持选择任意目录作为项目路径
@@ -674,7 +681,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 #### 通用页与控件
 
-- `settings/SettingsWorkspacePage.tsx` (348 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页
+- `settings/SettingsWorkspacePage.tsx` (351 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页
 - `settings/SettingsSelect.tsx` (203 行) # 可搜索下拉：按钮触发 + 浮层选项，`searchable` 时才出搜索框；键盘与无障碍（`aria-activedescendant` 一类）走内部状态机
 - `settings/settings-select-state.ts` (36 行) # 下拉的纯状态机：`visibleSelectIndexes` 做大小写无关过滤，`moveSelectFocus` 处理 ↑↓ / Home / End，未聚焦时落到箭头指向的那一端
 - `settings/tabs/SettingsNumberInput.tsx` (39 行) # 数字输入：原生 `change` 是「失焦或点步进才提交」，与 React `onChange` 语义不同，所以拆成 `onInput`（打字中）与 `onCommit`（提交）
@@ -691,6 +698,11 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 - `settings/tabs/NetworkSettingsTab.tsx` (18 行) # 「网络」父页：把局域网访问与网络代理两段叠进一页，自身只负责分组标题与排版
 - `settings/tabs/NetworkProxySettingsSection.tsx` (310 行) # 网络代理：四模式（直连 / 系统 / 手动 / PAC）+ 运行时状态（生效模式、是否支持、来源、运行时类型）；平台不支持时 `unsupported` 只读回显，不给假开关
 - `settings/tabs/LanAccessSettingsTab.tsx` (406 行) # 局域网访问：开关、访问密码（可一键生成 16 位随机串）与已授权设备列表（地址、UA、签发与过期时间）
+
+#### SSH 远程主机
+
+- `settings/tabs/SshHostsSettingsTab.tsx` (397 行) # SSH 主机管理页（`sshHosts` tab，位于基础分组，由 `src/lib/react-settings-tabs.tsx` 懒加载并挂载于 `SettingsWorkspacePage`）：消费 `useSshStore` 展示凭证存储模式（加密 / 内存）、主机列表与实时守护进程状态（`ready` / `connecting` / `bootstrapping` / `reconnecting` / `verifying_host_key` / `error`）、系统平台/Node 版本/`qf-remote` 信息及可折叠引导日志；提供连接测试/重连/断开/编辑/删除、从 `~/.ssh/config` 预览并批量勾选导入（`fetchSshConfigImportCandidates` / `importSshConfigHostsApi`），并挂载 `SshHostFormDialog` 与 `SshRemoteDirectoryDialog`（`mode="project"`，经 `registerSshProjectApi` 注册并激活远程项目）
+- `settings/SshHostFormDialog.tsx` (291 行) # SSH 主机新增/编辑模态表单弹窗（由 `settings/tabs/SshHostsSettingsTab.tsx` 挂载）：维护名称、主机、端口、用户名、认证方式（`agent` / `key` / `password`）、私钥路径、密码/私钥口令、跳板机（`jumpHostId`，自动排除自身）、默认远端路径及三项策略开关（`autoInstallRuntime`、`readOnly`、`disallowYolo`）；内部 `SshHostFormBody` 以 `key={editingHost?.id ?? 'new'}` 在切换目标时重置表单状态
 
 #### 记忆与 Hooks
 
@@ -715,6 +727,15 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 - `settings/tabs/default-options/useNextIntentsSettingsState.ts` (194 行) # 下一步建议设置状态 hook：维护 `enabled` / `mode` / `modelRef` 及可用模型目录选项（`nextIntentsModelRefKey` / `buildNextIntentsModelOptions`，不可用模型仍保留占位回显），带 `editedBeforeLoadRef` 加载前编辑竞态守卫、目录加载序号防乱序与 `saveNextIntentsSettings` 失败时按缓存回滚；由 `DefaultOptionsSettingsTab.tsx` 调用，`NextIntentsModelOption` 供 `DefaultOptionsSections.tsx` 复用
 - `settings/tabs/ProjectCommandsSettingsTab.tsx` (426 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口
 - `settings/tabs/WorktreeSettingsTab.tsx` (490 行) # Git Worktree 统一设置页：全局开关/默认模式/路径分支/合流清理策略，以及按项目覆盖默认模式/基准分支/忽略文件/初始化命令与 Prune 维护；展示分组拆至 `settings/tabs/worktree/WorktreeGlobalSections.tsx` (284 行)、`settings/tabs/worktree/WorktreeProjectSection.tsx` (210 行) 与 `settings/tabs/worktree/helpers.ts` (82 行)
+
+### SSH 远程执行（`ssh/`）
+
+SSH 远端执行前端交互层：统一消费 `useSshStore` 状态与事件流，与设置页的 `SshHostsSettingsTab` / `SshHostFormDialog` 共同组成主机配置、指纹信任、目录浏览与会话执行目标切换链路。
+
+- `ssh/SessionSshTargetBadge.tsx` (251 行) # 会话顶栏 SSH 主机状态胶囊与下拉切换菜单（由 `app/ConversationHeader.tsx` 在非移动端、非 bot 会话时挂载，`sshRemote` / `sshExecutionTarget` / `onChangeSshExecutionTarget` 由 `app/AppMain.tsx` 调用 `useSessionSshHeader` 传入）：无活跃主机且不可切换时返回 `null`；胶囊展示连接状态点、主机名、远端路径与 `RO` 只读标记；下拉菜单展示 `user@host:path`、`qf-remote` hash/transport/pid、非 ready 阶段提示与只读/禁用完全访问标记，支持重连/连接/断开（`connectHost`/`disconnectHost`）、通过内置 `SshRemoteDirectoryDialog`（`mode="session"`）切换会话远端目录、切回本地执行（`onChangeTarget(null)`），以及快捷跳转设置页 `sshHosts`（`useUIStore.requestSettingsTab('sshHosts')`）
+- `ssh/SshHostKeyDialog.tsx` (90 行) # 全局 SSH 服务端主机指纹首次信任（TOFU）验证弹窗（由 `app/AppDialogs.tsx` 的 `AppOverlays` 全局挂载，同组件 `useEffect` 启动 `useSshStore.getState().startEventStream()`）：订阅 `useSshStore` 的 `pendingChallenges[0]`，存在待确认挑战时展示 `host:port`、密钥类型（`keyType`）与指纹（`fingerprint`），点击拒绝/信任后调用 `respondHostKeyChallenge(challengeId, accept)` 提交并回显错误
+- `ssh/SshRemoteDirectoryDialog.tsx` (300 行) # 远端目录浏览与新建目录弹窗（`mode="project" | "session"`，由 `settings/tabs/SshHostsSettingsTab.tsx` 与 `ssh/SessionSshTargetBadge.tsx` 复用）：支持切换目标主机、路径导航与新建子目录（`listRemoteDirectoriesApi` / `createRemoteDirectoryApi`），确认时回传选中的 `hostId`、`remotePath` 与可选 `projectName`
+- `ssh/useSessionSshHeader.ts` (33 行) # `app/AppMain.tsx` 使用的轻量 Hook：从当前 `agentManager.agent.state` 与 `headerProject.remote` 派生 `ConversationHeader` 所需的 `sshRemote` / `sshExecutionTarget`，并在存在 `currentSessionId` 且非 bot 会话时提供走 `updateSessionExecutionTargetApi` 的 `onChangeSshExecutionTarget` 回调
 
 ## 流式渲染缓存与有界窗口（2026-10-29）
 

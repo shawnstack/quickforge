@@ -6,11 +6,11 @@
 
 | Hook 文件 | 行数 | 用途 |
 |-----------|------|------|
-| [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 245 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准 + 会话恢复 |
-| [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 467 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
+| [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 247 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准 + 会话恢复 |
+| [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 505 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
 | [useChatActions.ts](../../../../src/hooks/useChatActions.ts) | 339 | 聊天操作：发送消息、回滚、分叉、复制、重试；按位置的动作入参是会话绝对 seq |
 | [useModelActions.ts](../../../../src/hooks/useModelActions.ts) | 290 | 模型操作：选择模型、切换访问模式、管理工具 |
-| [useSessionActions.ts](../../../../src/hooks/useSessionActions.ts) | 104 | 会话操作：归档、置顶、重命名、刷新 |
+| [useSessionActions.ts](../../../../src/hooks/useSessionActions.ts) | 158 | 会话操作：归档、置顶、重命名、刷新 |
 | [useSessionPagination.ts](../../../../src/hooks/useSessionPagination.ts) | 412 | 会话分页加载兼容层：四路分页状态（pinned/global/projectPages/projectTimelinePage）已迁入 `src/stores/sessions-store.ts`（zustand），本 hook 保留请求编排与返回契约；`refreshSessions()` 带 `REFRESH_SESSIONS_MERGE_MS`（250ms）in-flight 合并——窗口内重复调用复用同一轮 Promise，合并进来的 `broadcast` 需求仍在轮尾触发一次广播 |
 | [useProject.ts](../../../../src/hooks/useProject.ts) | 265 | 项目域兼容层：activeProject / projects / defaultWorkspace / expandedProjectIds / selectingProject / projectPickerOpen 已迁入 `src/stores/project-store.ts`（zustand，expandedProjectIds 的 localStorage 持久化为 action 内直写），返回结构与签名不变，仅 App.tsx 消费；fetch/api-cache 与 switch/path/create/reorder 等 POST 副作用编排保留在 hook。`applyActiveProject` 是写「当前项目」的唯一出口，拒绝 `kind: 'bot'` 的目录（bot 目录是注册项目，但不是用户的项目）。含 `defaultWorkspace`（全局对话默认工作目录的合成 project，由 `/api/project` 的 `defaultWorkspaceRoot` 构造）与 `createProjectInWorkspace(name)`（`POST /api/project/create`，在默认 workspace 下建目录并激活） |
 | [useProjectActions.ts](../../../../src/hooks/useProjectActions.ts) | 59 | 项目操作：切换、添加、删除 |
@@ -62,7 +62,7 @@
 
 ## 核心 Hooks 说明
 
-### useAppBootstrap.ts (245 行)
+### useAppBootstrap.ts (247 行)
 
 应用启动时执行的一次性初始化（含 Settings 快照 stale-while-revalidate 加速）:
 1. 发起本地 IndexedDB 设置快照读取（语言/外观/字号/工具展示，`app-settings-cache` store），命中即预应用；异步读取不阻塞后续序列
@@ -72,7 +72,7 @@
 5. 模型目录/active-model 与「最近一次选择的思考等级」（active-thinking-level）决策后创建启动会话；URL 携带 `?session=` 时统一委托 `useAgentManager.loadSession()` 走可取消的单次服务端恢复链路
 6. 校准后的 4 个设置值回写本地快照（成功路径 best-effort），随后标记 `ready`；标记模型是否已配置（`needsModelSetup`）
 
-### useAgentManager.ts (467 行)
+### useAgentManager.ts (505 行)
 
 核心 Agent 管理 Hook，封装了 Agent 的完整生命周期:
 - **创建/销毁 Agent**: `createAgent()`, `destroyAgent()`

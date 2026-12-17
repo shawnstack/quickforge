@@ -46,7 +46,7 @@ goal 路由错误补机器码：`POST /api/agents/:sessionId/goal` 对非法 act
 
 ```
 server/
-├── index.mjs                 # 服务器入口 (480 行)
+├── index.mjs                 # 服务器入口 (486 行)
 ├── health-redaction.mjs      # `/api/health` 的本机路径收口：远程客户端看到的 `*Dir` / `workspaceRoot` / `project.path` 一律 null (31 行)
 ├── log-file-name.mjs         # 日志文件名的日期口径（本地日期；服务端轮转与 CLI 打印/监听共用一份实现，别各写一遍）(26 行)
 ├── agent-manager.mjs         # Agent 生命周期编排 + facade (90 行；压缩/命令/审批/subagent/持久化已拆至 agent-* 模块)
@@ -102,7 +102,7 @@ server/
 ├── note-store.mjs            # 两个记忆目录共用的文件操作：命名校验 / 读 / 写 / 检索分页 / 归档式移动
 ├── note-recall.mjs           # 笔记调用尾注解析/合并、活跃度排序与提示词 Top-N 标题锚点辅助
 ├── experiences.mjs           # 经验库：目录、扫描生成 index.md、注入块
-├── project-config.mjs        # 项目配置管理 (570 行)
+├── project-config.mjs        # 项目配置管理 (579 行)
 ├── conversation-compaction.mjs # 对话历史压缩 (426 行)
 ├── context-references.mjs      # @ 文件引用请求校验、canonical details 与本轮路径提示
 ├── selected-capabilities.mjs   # 本轮插件选择规范化、持久化快照与模型临时提示 (76 行)
@@ -134,7 +134,7 @@ server/
 
 ## 核心模块
 
-### index.mjs (480 行)
+### index.mjs (486 行)
 
 **用途**: 服务器入口 / 主路由分发。启动 HTTP 服务器，注册所有 API 路由。
 

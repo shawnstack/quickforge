@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { cardElementChildren, CUSTOM_OPTION_VALUE } from 'simple-intelligent-ui'
 import { getSqliteStorage } from '../sqlite/database.mjs'
 
 function resolveDb(database) {
@@ -50,6 +51,75 @@ function rowToCardRecord(row) {
 
 function isPlainObject(value) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function walkCardElements(elements, visitor) {
+  if (!Array.isArray(elements)) return
+  for (const element of elements) {
+    if (!element || typeof element !== 'object') continue
+    visitor(element)
+    const children = cardElementChildren(element)
+    if (Array.isArray(children) && children.length > 0) {
+      walkCardElements(children, visitor)
+    }
+  }
+}
+
+function collectCardCustomFieldInfo(card) {
+  const declaredFieldNames = new Set()
+  const allowCustomFieldNames = new Set()
+  walkCardElements(card?.body?.elements, (element) => {
+    const name = typeof element.name === 'string' ? element.name.trim() : ''
+    if (!name) return
+    declaredFieldNames.add(name)
+    if (element.tag === 'select_static' && element.allow_custom === true) {
+      allowCustomFieldNames.add(name)
+    }
+  })
+  return { declaredFieldNames, allowCustomFieldNames }
+}
+
+/**
+ * Merges a field patch into stored card values, treating null/undefined as explicit key
+ * deletion and clearing stale `${name}__custom` companion keys when leaving custom mode.
+ */
+function mergeCardValuesPatch(currentValues, patch, card, { editedAt = null, now = null } = {}) {
+  const baseValues = isPlainObject(currentValues) ? currentValues : {}
+  const nextValues = { ...baseValues }
+  const nextEditedAt = editedAt ? { ...(isPlainObject(editedAt) ? editedAt : {}) } : null
+  const safePatch = isPlainObject(patch) ? patch : {}
+  const { declaredFieldNames, allowCustomFieldNames } = collectCardCustomFieldInfo(card)
+  let changed = false
+
+  for (const [fieldName, fieldValue] of Object.entries(safePatch)) {
+    if (fieldValue === undefined || fieldValue === null) {
+      if (Object.prototype.hasOwnProperty.call(nextValues, fieldName)) {
+        delete nextValues[fieldName]
+        if (nextEditedAt && now) nextEditedAt[fieldName] = now
+        changed = true
+      }
+    } else {
+      if (JSON.stringify(nextValues[fieldName]) !== JSON.stringify(fieldValue)) {
+        changed = true
+      }
+      nextValues[fieldName] = fieldValue
+      if (nextEditedAt && now) nextEditedAt[fieldName] = now
+    }
+  }
+
+  for (const [fieldName, fieldValue] of Object.entries(safePatch)) {
+    if (fieldName.endsWith('__custom') || fieldValue === CUSTOM_OPTION_VALUE) continue
+    const companionKey = `${fieldName}__custom`
+    if (declaredFieldNames.has(companionKey)) continue
+    if (!allowCustomFieldNames.has(fieldName) && baseValues[fieldName] !== CUSTOM_OPTION_VALUE) continue
+    if (Object.prototype.hasOwnProperty.call(nextValues, companionKey)) {
+      delete nextValues[companionKey]
+      if (nextEditedAt && now) nextEditedAt[companionKey] = now
+      changed = true
+    }
+  }
+
+  return { nextValues, nextEditedAt, changed }
 }
 
 function rollbackSafely(db) {
@@ -205,27 +275,15 @@ export function patchInlineCardValues({
       return { ok: false, code: 'ALREADY_SUBMITTED', record }
     }
 
+    const currentCard = parseJsonSafe(row.card_json, { body: { elements: [] } })
     const currentValues = parseJsonSafe(row.values_json, {})
     const currentEditedAt = parseJsonSafe(row.values_edited_at_json, {})
-    const nextValues = { ...(isPlainObject(currentValues) ? currentValues : {}) }
-    const nextEditedAt = { ...(isPlainObject(currentEditedAt) ? currentEditedAt : {}) }
-    let changed = false
-
-    for (const [fieldName, fieldValue] of Object.entries(patch)) {
-      if (fieldValue === undefined) {
-        if (Object.prototype.hasOwnProperty.call(nextValues, fieldName)) {
-          delete nextValues[fieldName]
-          nextEditedAt[fieldName] = now
-          changed = true
-        }
-      } else {
-        if (JSON.stringify(nextValues[fieldName]) !== JSON.stringify(fieldValue)) {
-          changed = true
-        }
-        nextValues[fieldName] = fieldValue
-        nextEditedAt[fieldName] = now
-      }
-    }
+    const { nextValues, nextEditedAt, changed } = mergeCardValuesPatch(
+      currentValues,
+      patch,
+      currentCard,
+      { editedAt: currentEditedAt, now },
+    )
 
     if (!changed && Object.keys(patch).length === 0) {
       const record = rowToCardRecord(row)
@@ -305,10 +363,11 @@ export function submitInlineCardAction({
       return { ok: false, code: 'INVALID_ACTION', record: existing }
     }
 
-    const mergedValues = {
-      ...(isPlainObject(existing.values) ? existing.values : {}),
-      ...(isPlainObject(formValues) ? formValues : {}),
-    }
+    const { nextValues: mergedValues } = mergeCardValuesPatch(
+      existing.values,
+      formValues,
+      existing.card,
+    )
 
     if (typeof validateBeforeCommit === 'function') {
       const validation = validateBeforeCommit({

@@ -3,6 +3,7 @@ import {
   cardNeedsRecord,
   cardRecordPlainText,
   checkNumericFieldValue,
+  CUSTOM_OPTION_VALUE,
   formatCardIssues,
   inlineCardDigest,
   mayHaveInlineCards,
@@ -144,6 +145,13 @@ export function validateCardSubmissionValues(card, values) {
       const code = checkNumericFieldValue(element, normalized, { strict: true })
       if (code) {
         errors[name] = formatNumericFieldValidationError(element, code)
+      }
+      return
+    }
+    if (element.tag === 'select_static' && value === CUSTOM_OPTION_VALUE) {
+      const customValue = element.allow_custom === true ? data[`${name}__custom`] : ''
+      if (isEmptyFieldValue(customValue) && (element.required === true || element.allow_custom === true)) {
+        errors[name] = '此项为必填'
       }
       return
     }
@@ -388,6 +396,20 @@ export async function commitSessionInlineCardAction(session, cardId, body, optio
     validateBeforeCommit: ({ record, descriptor, mergedValues }) => {
       if (descriptor?.submit === true) {
         return validateCardSubmissionValues(record.card, mergedValues)
+      }
+      if (
+        descriptor?.kind === 'choice'
+        && descriptor?.optionValue === CUSTOM_OPTION_VALUE
+        && descriptor?.fieldName
+        && isEmptyFieldValue(mergedValues?.[`${descriptor.fieldName}__custom`])
+      ) {
+        return {
+          ok: false,
+          feedback: {
+            errors: { [descriptor.fieldName]: '此项为必填' },
+            toast: { type: 'warning', content: '请先完善必填或格式有误的字段' },
+          },
+        }
       }
       return { ok: true }
     },

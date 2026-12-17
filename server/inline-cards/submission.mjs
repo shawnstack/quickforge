@@ -61,27 +61,39 @@ function collectCardFieldDescriptors(card) {
       label: extractCardText(element.label) || extractCardText(element.text) || name,
       tag: element.tag,
       unit: extractCardText(element.unit),
+      allowCustom: element.allow_custom === true,
       optionLabels,
     })
   })
   return descriptors
 }
 
-function formatFieldDisplayValue(descriptor, rawValue) {
+function resolveCustomFieldText(descriptor, values) {
+  if (!descriptor?.name || !isPlainObject(values)) return ''
+  return String(values[`${descriptor.name}__custom`] ?? '').trim()
+}
+
+function formatFieldDisplayValue(descriptor, rawValue, values = null) {
   if (rawValue === undefined || rawValue === null) return ''
   if (typeof rawValue === 'boolean') return rawValue ? '是' : '否'
   if (Array.isArray(rawValue)) {
     const items = rawValue
       .map((entry) => {
         const text = String(entry ?? '').trim()
-        if (!text || text === CUSTOM_OPTION_VALUE) return ''
+        if (!text) return ''
+        if (text === CUSTOM_OPTION_VALUE) {
+          return resolveCustomFieldText(descriptor, values)
+        }
         return descriptor?.optionLabels?.get(text) || text
       })
       .filter(Boolean)
     return items.join('、')
   }
   const text = String(rawValue).trim()
-  if (!text || text === CUSTOM_OPTION_VALUE) return ''
+  if (!text) return ''
+  if (text === CUSTOM_OPTION_VALUE) {
+    return resolveCustomFieldText(descriptor, values)
+  }
   if (descriptor?.tag === 'rating') {
     return `${text}/5`
   }
@@ -130,7 +142,7 @@ export function buildCardSubmissionPayload(record, options = {}) {
 
   if (kind === 'choice' && descriptor?.fieldName) {
     const rawChoiceValue = values[descriptor.fieldName]
-    const formattedChoice = formatFieldDisplayValue(descriptorByName.get(descriptor.fieldName), rawChoiceValue)
+    const formattedChoice = formatFieldDisplayValue(descriptorByName.get(descriptor.fieldName), rawChoiceValue, values)
     if (descriptor.optionValue === CUSTOM_OPTION_VALUE && formattedChoice) {
       actionLabel = formattedChoice
     } else if (!actionLabel && formattedChoice) {
@@ -142,8 +154,11 @@ export function buildCardSubmissionPayload(record, options = {}) {
   const visited = new Set()
   for (const fieldDescriptor of fieldDescriptors) {
     visited.add(fieldDescriptor.name)
+    if (fieldDescriptor.allowCustom || values[fieldDescriptor.name] === CUSTOM_OPTION_VALUE) {
+      visited.add(`${fieldDescriptor.name}__custom`)
+    }
     if (!Object.prototype.hasOwnProperty.call(values, fieldDescriptor.name)) continue
-    const displayValue = formatFieldDisplayValue(fieldDescriptor, values[fieldDescriptor.name])
+    const displayValue = formatFieldDisplayValue(fieldDescriptor, values[fieldDescriptor.name], values)
     if (!displayValue) continue
     fields.push({
       name: fieldDescriptor.name,

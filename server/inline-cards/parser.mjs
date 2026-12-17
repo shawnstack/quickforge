@@ -81,6 +81,60 @@ function restoreMaskedText(text, replacements) {
   return restored
 }
 
+function restoreMaskedValue(value, replacements, state) {
+  if (typeof value === 'string') {
+    const restored = restoreMaskedText(value, replacements)
+    if (restored !== value) state.changed = true
+    return restored
+  }
+  if (Array.isArray(value)) {
+    let arrayChanged = false
+    const next = value.map((item) => {
+      const itemState = { changed: false }
+      const restored = restoreMaskedValue(item, replacements, itemState)
+      if (itemState.changed) {
+        arrayChanged = true
+        state.changed = true
+      }
+      return restored
+    })
+    return arrayChanged ? next : value
+  }
+  if (value && typeof value === 'object') {
+    let objectChanged = false
+    const next = {}
+    for (const [key, entry] of Object.entries(value)) {
+      const entryState = { changed: false }
+      const restored = restoreMaskedValue(entry, replacements, entryState)
+      if (entryState.changed) {
+        objectChanged = true
+        state.changed = true
+      }
+      next[key] = restored
+    }
+    return objectChanged ? next : value
+  }
+  return value
+}
+
+function restoreMaskedCardSegment(segment, replacements) {
+  const cardState = { changed: false }
+  const restoredCard = restoreMaskedValue(segment.card, replacements, cardState)
+  const issuesState = { changed: false }
+  const restoredIssues = restoreMaskedValue(segment.issues, replacements, issuesState)
+  if (!cardState.changed && !issuesState.changed) return segment
+  const nextSegment = {
+    ...segment,
+    card: restoredCard,
+    issues: restoredIssues,
+    ...(cardState.changed ? { digest: inlineCardDigest(JSON.stringify(restoredCard)) } : {}),
+  }
+  if (Object.prototype.hasOwnProperty.call(segment, 'replyStreaming')) {
+    Object.defineProperty(nextSegment, 'replyStreaming', { value: segment.replyStreaming })
+  }
+  return nextSegment
+}
+
 /**
  * Safely parses assistant reply text for inline `<card>` blocks while leaving
  * standard fenced code blocks untouched.
@@ -104,12 +158,15 @@ export function parseSafeInlineCardReply(source, options = {}) {
   }
   const parsed = parseReply(masked, options)
   if (!replacements.length) return parsed
+  const topIssuesState = { changed: false }
+  const restoredTopIssues = restoreMaskedValue(parsed.issues, replacements, topIssuesState)
   return {
     ...parsed,
+    issues: restoredTopIssues,
     segments: parsed.segments.map((segment) => (
       segment.type === 'text'
         ? { ...segment, text: restoreMaskedText(segment.text, replacements) }
-        : segment
+        : restoreMaskedCardSegment(segment, replacements)
     )),
   }
 }

@@ -5,6 +5,33 @@ import { randomId } from '@/lib/random-id'
 import { t } from '@/lib/i18n'
 
 const CLIENT_ID = `qf_card_${randomId()}`
+const inFlightSaveByCard = new Map<string, Set<Promise<unknown>>>()
+
+function trackInFlightCardSave<T>(cardKey: string, task: Promise<T>): Promise<T> {
+  let bucket = inFlightSaveByCard.get(cardKey)
+  if (!bucket) {
+    bucket = new Set()
+    inFlightSaveByCard.set(cardKey, bucket)
+  }
+  const activeBucket = bucket
+  activeBucket.add(task)
+  return task.finally(() => {
+    activeBucket.delete(task)
+    if (activeBucket.size === 0 && inFlightSaveByCard.get(cardKey) === activeBucket) {
+      inFlightSaveByCard.delete(cardKey)
+    }
+  })
+}
+
+async function waitForInFlightCardSaves(cardKey: string): Promise<boolean> {
+  let waited = false
+  while (true) {
+    const pending = inFlightSaveByCard.get(cardKey)
+    if (!pending || pending.size === 0) return waited
+    waited = true
+    await Promise.allSettled(Array.from(pending))
+  }
+}
 
 type InlineCardHttpOptions = {
   baseUrl?: string
@@ -169,11 +196,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
         }
       })
     } catch {
-      const stateAfter = get()
-      if (stateAfter.loadSeqBySession[sessionId] !== nextSeq) return
-      set((state) => ({
-        loadedBySession: { ...state.loadedBySession, [sessionId]: true },
-      }))
+      return
     }
   },
 
@@ -190,62 +213,73 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
 
   async saveCardValues(sessionId, cardId, delta, options = {}) {
     if (!sessionId || !cardId || isPendingSessionId(sessionId)) return
+    const cardKey = inlineCardDispatchKey(sessionId, cardId)
     const baseUrl = options.baseUrl ?? ''
     const writeHeaders = options.getWriteHeaders?.() ?? {}
     const url = `${baseUrl}/api/agents/${encodeURIComponent(sessionId)}/inline-cards/${encodeURIComponent(cardId)}/values`
-    try {
-      const response = await fetch(url, {
-        method: 'PATCH',
-        keepalive: options.keepalive === true,
-        headers: {
-          ...writeHeaders,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          values: delta,
-          clientId: CLIENT_ID,
-        }),
-      })
-      const data = await response.json().catch(() => ({})) as {
-        ok?: boolean
-        code?: string
-        error?: string
-        card?: CardState
-      }
-      if (data.card) {
-        get().mergeSessionCards(sessionId, [data.card])
-      }
-      if (!response.ok || data.ok === false) {
-        if (data.code === 'PLUGIN_DISABLED') {
+    const run = async (): Promise<CardValuesOutcome> => {
+      try {
+        const response = await fetch(url, {
+          method: 'PATCH',
+          keepalive: options.keepalive === true,
+          headers: {
+            ...writeHeaders,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            values: delta,
+            clientId: CLIENT_ID,
+          }),
+        })
+        const data = await response.json().catch(() => ({})) as {
+          ok?: boolean
+          code?: string
+          error?: string
+          card?: CardState
+        }
+        if (data.card) {
+          get().mergeSessionCards(sessionId, [data.card])
+        }
+        if (!response.ok || data.ok === false) {
+          if (data.code === 'PLUGIN_DISABLED') {
+            return {
+              ok: false,
+              message: t('inlineCardPluginDisabledToast'),
+              final: true,
+            }
+          }
           return {
             ok: false,
-            message: t('inlineCardPluginDisabledToast'),
-            final: true,
+            message: data.error || `Failed to save (${response.status})`,
+            final: data.code === 'ALREADY_SUBMITTED',
           }
         }
+        return { ok: true }
+      } catch (error) {
         return {
           ok: false,
-          message: data.error || `Failed to save (${response.status})`,
-          final: data.code === 'ALREADY_SUBMITTED',
+          message: error instanceof Error ? error.message : 'Failed to save card values',
         }
       }
-      return { ok: true }
-    } catch (error) {
-      return {
-        ok: false,
-        message: error instanceof Error ? error.message : 'Failed to save card values',
-      }
     }
+    return trackInFlightCardSave(cardKey, run())
   },
 
   async submitCardAction(sessionId, cardId, request, options = {}) {
     if (!sessionId || !cardId || isPendingSessionId(sessionId)) return
     const baseUrl = options.baseUrl ?? ''
     const writeHeaders = options.getWriteHeaders?.() ?? {}
-    const currentRecord = get().cardsBySession[sessionId]?.[cardId]
     const url = `${baseUrl}/api/agents/${encodeURIComponent(sessionId)}/inline-cards/${encodeURIComponent(cardId)}/action`
     const note = typeof options.note === 'string' && options.note.trim() ? options.note.trim() : undefined
     const dispatchKey = inlineCardDispatchKey(sessionId, cardId)
+    const versionBeforeWait = get().cardsBySession[sessionId]?.[cardId]?.version
+    const waitedForInFlightSave = await waitForInFlightCardSaves(dispatchKey)
+    const currentRecord = get().cardsBySession[sessionId]?.[cardId]
+    const shouldRefreshVersion = waitedForInFlightSave
+      && (request.version === undefined || versionBeforeWait === undefined || request.version === versionBeforeWait)
+    const resolvedVersion = shouldRefreshVersion
+      ? (currentRecord?.version ?? request.version)
+      : (request.version ?? currentRecord?.version)
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -255,7 +289,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
         },
         body: JSON.stringify({
           ...request,
-          version: request.version ?? currentRecord?.version,
+          version: resolvedVersion,
           clientId: CLIENT_ID,
           ...(note ? { note } : {}),
         }),
@@ -473,6 +507,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
   },
 
   reset() {
+    inFlightSaveByCard.clear()
     set({
       cardsBySession: {},
       loadedBySession: {},

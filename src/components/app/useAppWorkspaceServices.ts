@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react'
 import type {
   GitWorktreeCreateResponse,
   GitWorktreeInfo,
@@ -9,6 +9,7 @@ import type {
 import { showAlert } from '@/components/ui/confirm-dialog'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
 import type { SessionWorktreeRequest } from '@/lib/types'
+import { resolveEffectiveNewSessionWorktreeMode, useWorktreeSettings } from '@/lib/worktree-settings'
 import { useAgentSessionEvents } from '@/hooks/useAgentSessionEvents'
 import type { AgentManager } from '@/hooks/useAgentManager'
 import { useAppBootstrap } from '@/hooks/useAppBootstrap'
@@ -117,16 +118,69 @@ export function useAppWorkspaceServices({
     ? undefined
     : agentManager.currentWorktree?.path
 
+  const worktreeSettings = useWorktreeSettings()
   const [pendingWorktreeEntry, setPendingWorktreeEntry] = useState<{
     scopeId: string
     projectId?: string
     request: SessionWorktreeRequest | null
   } | null>(null)
-  const pendingWorktreeRequest = agentManager.agent instanceof DeferredSessionAgent
-    ? (pendingWorktreeEntry && pendingWorktreeEntry.scopeId === agentManager.currentRuntimeScopeId && pendingWorktreeEntry.projectId === agentManager.currentToolProject?.id
-        ? pendingWorktreeEntry.request
-        : (agentManager.agent.worktreeRequest ?? null))
+  const deferredProjectAgent = agentManager.agent instanceof DeferredSessionAgent
+    && agentManager.agent.scope === 'project'
+    ? agentManager.agent
     : null
+  const hasExplicitPendingWorktree = Boolean(
+    pendingWorktreeEntry
+    && pendingWorktreeEntry.scopeId === agentManager.currentRuntimeScopeId
+    && pendingWorktreeEntry.projectId === agentManager.currentToolProject?.id,
+  )
+  const effectiveDefaultWorktreeMode = resolveEffectiveNewSessionWorktreeMode(
+    worktreeSettings,
+    agentManager.currentToolProject,
+  )
+  const defaultNewWorktreeBaseBranch = agentManager.currentToolProject?.worktree?.defaultBaseBranch
+    || gitState.titleGitStatus?.branch
+    || undefined
+  const isGitRepository = gitState.titleGitStatus?.isGitRepository === true
+  const pendingWorktreeRequest = useMemo<SessionWorktreeRequest | null>(() => {
+    if (!deferredProjectAgent) return null
+    if (hasExplicitPendingWorktree && pendingWorktreeEntry) {
+      return worktreeSettings.enabled || pendingWorktreeEntry.request?.mode === 'attach'
+        ? pendingWorktreeEntry.request
+        : null
+    }
+    if (deferredProjectAgent.worktreeRequest?.mode === 'attach') {
+      return deferredProjectAgent.worktreeRequest
+    }
+    if (isGitRepository && effectiveDefaultWorktreeMode === 'new') {
+      return { mode: 'new', baseBranch: defaultNewWorktreeBaseBranch }
+    }
+    return null
+  }, [
+    deferredProjectAgent,
+    hasExplicitPendingWorktree,
+    pendingWorktreeEntry,
+    worktreeSettings.enabled,
+    isGitRepository,
+    effectiveDefaultWorktreeMode,
+    defaultNewWorktreeBaseBranch,
+  ])
+
+  useEffect(() => {
+    if (!deferredProjectAgent) return
+    const current = deferredProjectAgent.worktreeRequest ?? null
+    const same = current === pendingWorktreeRequest || (
+      Boolean(current && pendingWorktreeRequest)
+      && current?.mode === pendingWorktreeRequest?.mode
+      && (current?.mode === 'attach' && pendingWorktreeRequest?.mode === 'attach'
+        ? current.path === pendingWorktreeRequest.path
+        : current?.mode === 'new' && pendingWorktreeRequest?.mode === 'new'
+          ? current.branch === pendingWorktreeRequest.branch && current.baseBranch === pendingWorktreeRequest.baseBranch
+          : false)
+    )
+    if (!same) {
+      agentManager.setDeferredWorktreeRequest(pendingWorktreeRequest)
+    }
+  }, [agentManager, deferredProjectAgent, pendingWorktreeRequest])
   const [worktreeCreateDialogOpen, setWorktreeCreateDialogOpen] = useState(false)
   const [worktreeMergeTarget, setWorktreeMergeTarget] = useState<{
     projectId: string

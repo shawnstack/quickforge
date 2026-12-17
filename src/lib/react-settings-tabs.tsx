@@ -12,6 +12,7 @@ const NetworkSettingsTab = lazy(() => import('@/components/settings/tabs/Network
 const DataSettingsTab = lazy(() => import('@/components/settings/tabs/DataSettingsTab').then((m) => ({ default: m.DataSettingsTab })))
 const AboutSettingsTab = lazy(() => import('@/components/settings/tabs/AboutSettingsTab').then((m) => ({ default: m.AboutSettingsTab })))
 const ProjectCommandsSettingsTab = lazy(() => import('@/components/settings/tabs/ProjectCommandsSettingsTab').then((m) => ({ default: m.ProjectCommandsSettingsTab })))
+const WorktreeSettingsTab = lazy(() => import('@/components/settings/tabs/WorktreeSettingsTab').then((m) => ({ default: m.WorktreeSettingsTab })))
 const HooksSettingsTab = lazy(() => import('@/components/settings/tabs/HooksSettingsTab').then((m) => ({ default: m.HooksSettingsTab })))
 const AgentProfilesPage = lazy(() => import('@/components/agent-profiles/AgentProfilesPage').then((m) => ({ default: m.AgentProfilesPage })))
 const McpServersPanel = lazy(() => import('@/components/mcp-servers-dialog').then((m) => ({ default: m.McpServersPanel })))
@@ -42,6 +43,7 @@ const tabContent = {
   scheduledTasks: () => <SettingsPanel><ScheduledTasksPage onOpenSession={openScheduledTaskSession} /></SettingsPanel>,
   dreaming: () => <DreamingSettingsTab />,
   projectCommands: () => <ProjectCommandsSettingsTab />,
+  worktree: () => <WorktreeSettingsTab />,
   hooks: () => <HooksSettingsTab />,
   data: (_customProvider?: string, active?: boolean) => <DataSettingsTab active={active} />,
   about: (_customProvider?: string, active?: boolean) => <AboutSettingsTab active={active} />,

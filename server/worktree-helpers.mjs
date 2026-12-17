@@ -4,14 +4,21 @@ import { randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { dataDir } from './storage.mjs'
 import { killProcessTree } from './routes/workspace-request-control.mjs'
+import { git } from './routes/workspace-git-service.mjs'
+import { normalizeBranchPrefix, normalizeWorktreeRootDir } from './worktree-settings.mjs'
 
 const MAX_INCLUDE_ENTRIES = 50
-const MAX_INCLUDE_FILE_BYTES = 2 * 1024 * 1024 // 2 MB per ignored file copy
-const SETUP_COMMAND_TIMEOUT_MS = 5 * 60 * 1000 // 5 minutes
+const MAX_INCLUDE_FILE_BYTES = 2 * 1024 * 1024
+const SETUP_COMMAND_TIMEOUT_MS = 5 * 60 * 1000
 const DEFAULT_WORKTREE_INCLUDE_FILE = '.worktreeinclude'
 
 export function getWorktreesRoot() {
   return path.join(dataDir, 'worktrees')
+}
+
+export function resolveWorktreesRoot(customRootDir) {
+  const normalized = normalizeWorktreeRootDir(customRootDir)
+  return normalized || getWorktreesRoot()
 }
 
 export function normalizeWorktreePath(value) {
@@ -36,13 +43,18 @@ export async function canonicalPathForCompare(targetPath) {
   }
 }
 
-export function isManagedWorktreePath(worktreePath) {
+export function isManagedWorktreePath(worktreePath, extraRoots = []) {
   if (!worktreePath || typeof worktreePath !== 'string') return false
-  const root = normalizeWorktreePath(getWorktreesRoot())
   const target = normalizeWorktreePath(worktreePath)
-  if (!root || !target) return false
-  const prefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`
-  return target.startsWith(prefix)
+  if (!target) return false
+  const roots = [getWorktreesRoot(), ...(Array.isArray(extraRoots) ? extraRoots : [extraRoots])]
+  for (const candidateRoot of roots) {
+    const root = normalizeWorktreePath(candidateRoot)
+    if (!root) continue
+    const prefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`
+    if (target.startsWith(prefix)) return true
+  }
+  return false
 }
 
 export function safeSegment(value, fallback = 'item', maxLength = 32) {
@@ -55,9 +67,10 @@ export function safeSegment(value, fallback = 'item', maxLength = 32) {
 }
 
 export function generateWorktreeBranchName(prefix = 'qf') {
+  const safePrefix = normalizeBranchPrefix(prefix, 'qf')
   const stamp = Date.now().toString(36).slice(-5)
   const rand = randomBytes(2).toString('hex')
-  return `${prefix}/wt-${stamp}-${rand}`
+  return `${safePrefix}/wt-${stamp}-${rand}`
 }
 
 /**
@@ -242,4 +255,60 @@ export async function runWorktreeBootstrap(mainWorkspaceRoot, worktreePath, opti
   }
 
   return { copiedFiles, skippedFiles, setup }
+}
+
+export function createWorktreeError(message, statusCode = 400, errorCode, extra = {}) {
+  const error = new Error(message)
+  error.statusCode = statusCode
+  if (errorCode) error.errorCode = errorCode
+  Object.assign(error, extra)
+  return error
+}
+
+export async function pathExists(targetPath) {
+  try {
+    const stat = await fs.stat(targetPath)
+    return stat.isDirectory()
+  } catch {
+    return false
+  }
+}
+
+export async function countDirtyFiles(cwd, signal) {
+  const result = await git(['status', '--porcelain=v1', '-z'], cwd, { allowFailure: true, signal })
+  if (result.code !== 0) return 0
+  const entries = result.stdout.toString('utf8').split('\0').filter(Boolean)
+  let count = 0
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]
+    count += 1
+    if (entry[0] === 'R' || entry[1] === 'R' || entry[0] === 'C' || entry[1] === 'C') i += 1
+  }
+  return count
+}
+
+export async function aheadBehindCount(cwd, baseRef, signal) {
+  if (!baseRef) return { ahead: 0, behind: 0 }
+  const result = await git(['rev-list', '--left-right', '--count', `${baseRef}...HEAD`], cwd, { allowFailure: true, signal })
+  if (result.code !== 0) return { ahead: 0, behind: 0 }
+  const parts = result.stdout.toString('utf8').trim().split(/\s+/)
+  const behind = Number.parseInt(parts[0] || '0', 10)
+  const ahead = Number.parseInt(parts[1] || '0', 10)
+  return {
+    ahead: Number.isFinite(ahead) ? ahead : 0,
+    behind: Number.isFinite(behind) ? behind : 0,
+  }
+}
+
+export async function branchExists(cwd, branchName, signal) {
+  if (!branchName) return false
+  const result = await git(['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`], cwd, { allowFailure: true, signal })
+  return result.code === 0
+}
+
+export async function currentMainBranch(mainWorkspaceRoot, signal) {
+  const result = await git(['branch', '--show-current'], mainWorkspaceRoot, { allowFailure: true, signal })
+  const branch = result.stdout.toString('utf8').trim()
+  if (branch) return branch
+  return 'HEAD'
 }

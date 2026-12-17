@@ -6,6 +6,7 @@ import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { NewChatProjectBranchControl, type NewChatBranchMenuOptions } from './NewChatProjectBranchControl'
 import { NewChatProjectWorktreeControl } from './NewChatProjectWorktreeControl'
 import type { ProjectInfo, SessionWorktreeRequest } from '@/lib/types'
+import { useWorktreeSettings } from '@/lib/worktree-settings'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 type NewChatProjectPickerProps = {
@@ -61,6 +62,7 @@ export function NewChatProjectPicker({
   const [createError, setCreateError] = useState<string>('')
   const nameInputRef = useRef<HTMLInputElement | null>(null)
   const isMobileViewport = useMobileViewport()
+  const worktreeSettings = useWorktreeSettings()
   const shownProject = selectedProject
   const selectedProjectId = shownProject?.id
   const shownBranch = selectedProjectId ? branch?.trim() || undefined : undefined
@@ -485,7 +487,7 @@ export function NewChatProjectPicker({
             onClose={closeBranchMenu}
           />
         ) : null}
-        {!isMobileViewport && selectedProjectId && shownBranch && onChangeWorktreeRequest ? (
+        {!isMobileViewport && worktreeSettings.enabled && selectedProjectId && shownBranch && onChangeWorktreeRequest ? (
           <NewChatProjectWorktreeControl
             projectId={selectedProjectId}
             branch={shownBranch}

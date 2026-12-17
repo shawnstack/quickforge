@@ -33,7 +33,7 @@
 | `system.mjs` | 125 | 本机 Windows 文件粘贴路径、系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
 | `workspace.mjs` | 565 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
 | `workspace-git-service.mjs` | 691 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
-| `workspace-worktree-routes.mjs` | 236 | Git Worktree 管理路由（`GET/POST/DELETE /api/git/worktrees`、`GET /api/git/worktrees/safety`、`POST /api/git/worktrees/merge`、`POST /api/git/worktrees/prune`） |
+| `workspace-worktree-routes.mjs` | 274 | Git Worktree 管理路由（`GET/POST/DELETE /api/git/worktrees`、`GET /api/git/worktrees/safety`、`POST /api/git/worktrees/merge`、`POST /api/git/worktrees/prune`、`GET /api/git/worktrees/root`、`POST /api/git/worktrees/open-root`） |
 | `workspace-browser-service.mjs` | 527 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
 | `workspace-presentation-service.mjs` | 62 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |
 | `workspace-file-service.mjs` | 284 | 文本读取（5MB 上限 + 前 8KB 二进制嗅探 `isBinaryBuffer`，命中返回 `binary: true` 与空正文）、扩展语言/MIME 映射、预览安全校验（静态预览维持 50MB）与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |

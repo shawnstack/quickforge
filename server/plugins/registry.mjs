@@ -20,27 +20,60 @@ import {
   PLUGIN_UI_ACTION_TIMEOUT_MS,
   createPluginUiRuntime,
 } from './ui-runtime.mjs'
-import { bumpPluginsRevision, getPluginsRevision } from './runtime-state.mjs'
+import { bumpPluginsRevision, getPluginsRevision, getPluginsServerBootId } from './runtime-state.mjs'
 
 export const DEFAULT_PLUGIN_TOOL_TIMEOUT_MS = 2 * 60 * 1000
+export const MAX_CACHED_CATALOGS = 8
 export {
   PLUGIN_UI_ACTION_MAX_CONCURRENCY,
   PLUGIN_UI_ACTION_TIMEOUT_MS,
   getPluginKv,
   getPluginsRevision,
+  getPluginsServerBootId,
   isPluginToolName,
   setPluginKv,
 }
 
-let cachedCatalog = null
-let cachedCatalogKey = null
-let catalogDirty = false
+const catalogCache = new Map()
+const inFlightRefreshes = new Map()
 let mutationVersion = 0
 let shutdownVersion = 0
-let inFlightRefresh = null
 
 function catalogKey(projectContext = null) {
   return projectContext?.workspaceRoot ? path.resolve(projectContext.workspaceRoot) : ''
+}
+
+function touchCachedCatalog(key) {
+  const entry = catalogCache.get(key)
+  if (!entry) return null
+  catalogCache.delete(key)
+  catalogCache.set(key, entry)
+  return entry
+}
+
+function setCachedCatalog(key, catalog, version) {
+  const previousEntry = catalogCache.get(key) || null
+  if (previousEntry) catalogCache.delete(key)
+  catalogCache.set(key, { catalog, mutationVersion: version })
+  const evicted = []
+  while (catalogCache.size > MAX_CACHED_CATALOGS) {
+    const oldestKey = catalogCache.keys().next().value
+    if (oldestKey === undefined) break
+    const oldestEntry = catalogCache.get(oldestKey)
+    catalogCache.delete(oldestKey)
+    if (oldestEntry) evicted.push(oldestEntry)
+  }
+  return { previousEntry, evicted }
+}
+
+function collectActiveHandlers() {
+  const active = new Set()
+  for (const entry of catalogCache.values()) {
+    for (const handler of entry.catalog?.handlers?.values() || []) {
+      active.add(handler)
+    }
+  }
+  return active
 }
 
 function withTimeout(promise, timeoutMs, message, onTimeout, signal) {
@@ -93,7 +126,7 @@ function combineAbortSignals(parentSignal, timeoutSignal) {
   return controller.signal
 }
 
-// 按目标项目串行加载插件目录，释放被替换项目的旧 handler 并在途变更时自动续刷。
+/** Loads a project's plugin catalog, updates the LRU cache, and disposes replaced or evicted handlers. */
 async function runSingleRefresh(projectContext, key, { bumpRevision }) {
   let latestCatalog
   let shouldBump = bumpRevision
@@ -102,29 +135,31 @@ async function runSingleRefresh(projectContext, key, { bumpRevision }) {
   do {
     const startMutation = mutationVersion
     const startShutdown = shutdownVersion
-    const priorCatalog = cachedCatalog
-    const fallbackCatalog = cachedCatalogKey === key ? priorCatalog : null
+    const priorCatalog = catalogCache.get(key)?.catalog || null
     const priorHandlers = new Set(priorCatalog?.handlers?.values() || [])
-    const catalog = await loadEnabledPlugins(projectContext, fallbackCatalog)
+    const catalog = await loadEnabledPlugins(projectContext, priorCatalog)
 
     if (shutdownVersion !== startShutdown) {
       await disposeHandlers(catalog, priorHandlers)
       return catalog
     }
 
-    const previousCatalog = cachedCatalog
-    cachedCatalog = catalog
-    cachedCatalogKey = key
+    const { previousEntry, evicted } = setCachedCatalog(key, catalog, startMutation)
     mutatedDuringLoad = mutationVersion !== startMutation
-    if (!mutatedDuringLoad) {
-      catalogDirty = false
-    }
     if (shouldBump) {
       bumpPluginsRevision()
       shouldBump = false
     }
     uiRuntime.invalidateUiSlotsSnapshot()
-    await disposeHandlers(previousCatalog, new Set(catalog.handlers.values()))
+
+    const retainedHandlers = collectActiveHandlers()
+    if (previousEntry?.catalog && previousEntry.catalog !== catalog) {
+      await disposeHandlers(previousEntry.catalog, retainedHandlers)
+    }
+    if (evicted.length > 0) {
+      await Promise.allSettled(evicted.map((entry) => disposeHandlers(entry.catalog, collectActiveHandlers())))
+    }
+
     latestCatalog = catalog
     if (shutdownVersion !== startShutdown) {
       return latestCatalog
@@ -136,12 +171,14 @@ async function runSingleRefresh(projectContext, key, { bumpRevision }) {
 
 export async function refreshPlugins(projectContext = null, { bumpRevision = true } = {}) {
   const key = catalogKey(projectContext)
-  while (inFlightRefresh) {
-    const sameTarget = inFlightRefresh.key === key && inFlightRefresh.startMutationVersion === mutationVersion
-    if (sameTarget && (!bumpRevision || inFlightRefresh.bumpRevision)) {
-      return inFlightRefresh.promise
+  while (true) {
+    const existing = inFlightRefreshes.get(key)
+    if (!existing) break
+    const sameVersion = existing.startMutationVersion === mutationVersion
+    if (sameVersion && (!bumpRevision || existing.bumpRevision)) {
+      return existing.promise
     }
-    await inFlightRefresh.promise.catch(() => {})
+    await existing.promise.catch(() => {})
   }
 
   const current = {
@@ -154,41 +191,44 @@ export async function refreshPlugins(projectContext = null, { bumpRevision = tru
     try {
       return await runSingleRefresh(projectContext, key, { bumpRevision })
     } finally {
-      if (inFlightRefresh === current) inFlightRefresh = null
+      if (inFlightRefreshes.get(key) === current) inFlightRefreshes.delete(key)
     }
   })()
   current.promise = promise
-  inFlightRefresh = current
+  inFlightRefreshes.set(key, current)
   return promise
 }
 
-// 停机时释放当前已加载的全部插件 handler 并清空目录缓存。
+/** Disposes all cached plugin handlers and waits for in-flight refreshes during shutdown. */
 export async function shutdownPlugins() {
   shutdownVersion += 1
-  const activeRefresh = inFlightRefresh
-  const currentCatalog = cachedCatalog
-  cachedCatalog = null
-  cachedCatalogKey = null
-  catalogDirty = false
+  const activeRefreshes = Array.from(inFlightRefreshes.values())
+  const cachedEntries = Array.from(catalogCache.values())
+  catalogCache.clear()
   uiRuntime.invalidateUiSlotsSnapshot()
-  await disposeHandlers(currentCatalog)
-  if (activeRefresh) {
-    await activeRefresh.promise.catch(() => {})
+  await Promise.allSettled(cachedEntries.map((entry) => disposeHandlers(entry.catalog)))
+  if (activeRefreshes.length > 0) {
+    await Promise.allSettled(activeRefreshes.map((entry) => entry.promise))
   }
 }
 
 async function getCatalog(projectContext = null) {
   const key = catalogKey(projectContext)
-  while (inFlightRefresh) {
-    if (inFlightRefresh.key === key && inFlightRefresh.startMutationVersion === mutationVersion) {
-      return inFlightRefresh.promise
+  while (true) {
+    const existing = inFlightRefreshes.get(key)
+    if (existing) {
+      if (existing.startMutationVersion === mutationVersion) {
+        return existing.promise
+      }
+      await existing.promise.catch(() => {})
+      continue
     }
-    await inFlightRefresh.promise.catch(() => {})
-  }
-  if (!cachedCatalog || cachedCatalogKey !== key || catalogDirty) {
+    const cached = touchCachedCatalog(key)
+    if (cached && cached.mutationVersion === mutationVersion) {
+      return cached.catalog
+    }
     return refreshPlugins(projectContext, { bumpRevision: false })
   }
-  return cachedCatalog
 }
 
 const uiRuntime = createPluginUiRuntime({ getCatalog, catalogKey })
@@ -245,6 +285,7 @@ export async function getPluginStatus(projectContext = null) {
     searchPaths: catalog.roots,
     errors: catalog.errors,
     pluginsRevision: getPluginsRevision(),
+    serverBootId: getPluginsServerBootId(),
     enabledFeatures: collectEnabledFeatures(catalog),
     plugins: catalog.plugins.map((plugin) => ({
       name: plugin.name,
@@ -280,18 +321,17 @@ export async function getPluginStatus(projectContext = null) {
 export async function setPluginEnabled(name, enabled) {
   await writePluginEnabled(name, enabled)
   mutationVersion += 1
-  catalogDirty = true
   bumpPluginsRevision()
+  uiRuntime.invalidateUiSlotsSnapshot()
 }
 
 export async function setPluginConfig(name, config) {
   await writePluginConfig(name, config)
   mutationVersion += 1
-  catalogDirty = true
   bumpPluginsRevision()
+  uiRuntime.invalidateUiSlotsSnapshot()
 }
 
-// Deletes a non-bundled plugin from disk, disposes its live instance, and clears stale store entries.
 export async function deletePlugin(name, projectContext = null) {
   let catalog = await getCatalog(projectContext)
   let plugin = catalog.plugins.find((item) => item.name === name)
@@ -313,7 +353,6 @@ export async function deletePlugin(name, projectContext = null) {
   await disposePluginHandler(catalog, name)
   await removePluginDirectory(plugin)
   mutationVersion += 1
-  catalogDirty = true
   const nextCatalog = await refreshPlugins(projectContext, { bumpRevision: true })
   if (!nextCatalog.plugins.some((item) => item.name === name)) {
     await removePluginStoreEntries(name)

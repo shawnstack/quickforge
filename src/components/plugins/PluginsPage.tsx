@@ -178,7 +178,7 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
       const next = mode === 'reload' ? await reloadPlugins() : await loadPlugins()
       setData(next)
       if (Array.isArray(next.enabledFeatures)) {
-        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision)
+        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision, next.serverBootId)
       }
       await refreshPluginUi()
       if (mode === 'reload') onChanged?.()
@@ -223,7 +223,7 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
       const next = await setPluginEnabled(name, enabled)
       setData(next)
       if (Array.isArray(next.enabledFeatures)) {
-        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision)
+        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision, next.serverBootId)
       }
       await refreshPluginUi()
       onChanged?.()
@@ -252,7 +252,7 @@ export function PluginsPage({ onChanged }: PluginsPageProps) {
       setData(next)
       setOpenPanel((current) => (current?.plugin === plugin.name ? null : current))
       if (Array.isArray(next.enabledFeatures)) {
-        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision)
+        applyPluginFeaturesSnapshot(next.enabledFeatures, next.pluginsRevision, next.serverBootId)
       }
       await refreshPluginUi()
       onChanged?.()

@@ -5,12 +5,14 @@ type PluginFeaturesSnapshot = {
   loaded: boolean
   enabledFeatures: ReadonlyArray<string>
   pluginsRevision: number
+  serverBootId: string | null
 }
 
 const INITIAL_SNAPSHOT: PluginFeaturesSnapshot = {
   loaded: false,
   enabledFeatures: [],
   pluginsRevision: 0,
+  serverBootId: null,
 }
 
 let snapshot: PluginFeaturesSnapshot = INITIAL_SNAPSHOT
@@ -43,32 +45,53 @@ function sameFeatures(left: ReadonlyArray<string>, right: ReadonlyArray<string>)
   return left.length === right.length && left.every((item, index) => item === right[index])
 }
 
+function normalizeBootId(bootId: unknown): string | null {
+  return typeof bootId === 'string' && bootId.trim().length > 0 ? bootId.trim() : null
+}
+
 function ensureSseSubscription() {
   if (sseUnsubscribe || typeof window === 'undefined' || typeof EventSource === 'undefined') return
   sseUnsubscribe = globalAgentSseClient.subscribeAll('', (event) => {
     if (event?.type !== 'plugins_changed') return
     const nextRevision = Number(event.pluginsRevision)
+    const nextBootId = normalizeBootId(event.serverBootId)
+    const bootChanged = Boolean(nextBootId && snapshot.serverBootId && nextBootId !== snapshot.serverBootId)
     applyPluginFeaturesSnapshot(
       Array.isArray(event.enabledFeatures) ? event.enabledFeatures : [],
-      Number.isFinite(nextRevision) ? nextRevision : snapshot.pluginsRevision + 1,
+      Number.isFinite(nextRevision) ? nextRevision : (bootChanged ? 1 : snapshot.pluginsRevision + 1),
+      nextBootId ?? undefined,
     )
   })
 }
 
-/** Applies a fresh plugin feature snapshot while ignoring stale out-of-order revisions. */
-export function applyPluginFeaturesSnapshot(enabledFeatures: unknown, pluginsRevision?: number): void {
+/** Applies a fresh plugin feature snapshot while resetting revision baseline on server restart. */
+export function applyPluginFeaturesSnapshot(
+  enabledFeatures: unknown,
+  pluginsRevision?: number,
+  serverBootId?: unknown,
+): void {
   const normalized = normalizeFeatures(enabledFeatures)
-  const incomingRevision = Number.isFinite(pluginsRevision) ? Number(pluginsRevision) : snapshot.pluginsRevision
-  if (snapshot.loaded && incomingRevision > 0 && incomingRevision < snapshot.pluginsRevision) {
+  const incomingBootId = normalizeBootId(serverBootId)
+  const bootChanged = Boolean(incomingBootId && snapshot.serverBootId && incomingBootId !== snapshot.serverBootId)
+  const hasExplicitRevision = Number.isFinite(pluginsRevision)
+  const incomingRevision = hasExplicitRevision ? Number(pluginsRevision) : (bootChanged ? 0 : snapshot.pluginsRevision)
+  if (!bootChanged && snapshot.loaded && incomingRevision > 0 && incomingRevision < snapshot.pluginsRevision) {
     return
   }
+  const nextBootId = bootChanged ? incomingBootId : (incomingBootId ?? snapshot.serverBootId)
+  const nextRevision = bootChanged
+    ? Math.max(0, incomingRevision)
+    : Math.max(snapshot.pluginsRevision, incomingRevision)
   const changed = !snapshot.loaded
-    || incomingRevision !== snapshot.pluginsRevision
+    || bootChanged
+    || nextBootId !== snapshot.serverBootId
+    || nextRevision !== snapshot.pluginsRevision
     || !sameFeatures(snapshot.enabledFeatures, normalized)
   snapshot = {
     loaded: true,
     enabledFeatures: normalized,
-    pluginsRevision: Math.max(snapshot.pluginsRevision, incomingRevision),
+    pluginsRevision: nextRevision,
+    serverBootId: nextBootId,
   }
   if (changed) emit()
 }
@@ -78,21 +101,43 @@ export async function loadPluginFeatures(force = false): Promise<void> {
   if (snapshot.loaded && !force) return
   if (loadPromise) return loadPromise
   const requestRevision = snapshot.pluginsRevision
+  const requestBootId = snapshot.serverBootId
   loadPromise = (async () => {
     try {
       const response = await fetch('/api/plugins/features', { headers: { accept: 'application/json' } })
       if (!response.ok) return
-      const data = await response.json() as { enabledFeatures?: unknown; pluginsRevision?: unknown }
+      const data = await response.json() as {
+        enabledFeatures?: unknown
+        pluginsRevision?: unknown
+        serverBootId?: unknown
+      }
       const revision = Number(data?.pluginsRevision)
-      if (snapshot.pluginsRevision > requestRevision && (!Number.isFinite(revision) || revision < snapshot.pluginsRevision)) {
+      const incomingBootId = normalizeBootId(data?.serverBootId)
+      const bootAdvancedDuringFetch = Boolean(
+        snapshot.serverBootId
+        && snapshot.serverBootId !== requestBootId
+        && (!incomingBootId || incomingBootId === requestBootId),
+      )
+      if (bootAdvancedDuringFetch) return
+      const isNewBoot = Boolean(
+        incomingBootId
+        && snapshot.serverBootId
+        && incomingBootId !== snapshot.serverBootId,
+      )
+      if (
+        !isNewBoot
+        && snapshot.pluginsRevision > requestRevision
+        && (!Number.isFinite(revision) || revision < snapshot.pluginsRevision)
+      ) {
         return
       }
-      applyPluginFeaturesSnapshot(data?.enabledFeatures, Number.isFinite(revision) ? revision : undefined)
+      applyPluginFeaturesSnapshot(
+        data?.enabledFeatures,
+        Number.isFinite(revision) ? revision : undefined,
+        incomingBootId ?? undefined,
+      )
     } catch {
-      if (!snapshot.loaded) {
-        snapshot = { ...snapshot, loaded: true }
-        emit()
-      }
+      return
     } finally {
       loadPromise = null
     }

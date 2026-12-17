@@ -10,6 +10,7 @@ import {
   getEnabledPluginFeatures,
   getPluginKv,
   getPluginsRevision,
+  getPluginsServerBootId,
   getPluginStatus,
   getUiSnapshot,
   readPluginAsset,
@@ -35,6 +36,7 @@ async function refreshPluginsAndAgentTools({ projectContext = null, refreshCatal
     type: 'plugins_changed',
     enabledFeatures: status.enabledFeatures,
     pluginsRevision: status.pluginsRevision,
+    serverBootId: status.serverBootId || getPluginsServerBootId(),
   })
   return { ...status, refreshedSessions }
 }
@@ -70,7 +72,11 @@ export async function handlePluginsApi(req, res, url, context = {}) {
 
   if (req.method === 'GET' && url.pathname === '/api/plugins/features') {
     const enabledFeatures = await getEnabledPluginFeatures(await projectContext())
-    sendJson(res, 200, { enabledFeatures, pluginsRevision: getPluginsRevision() })
+    sendJson(res, 200, {
+      enabledFeatures,
+      pluginsRevision: getPluginsRevision(),
+      serverBootId: getPluginsServerBootId(),
+    })
     return
   }
 

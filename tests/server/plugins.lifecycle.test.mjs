@@ -460,7 +460,7 @@ describe('plugin lifecycle', () => {
     })).rejects.toMatchObject({ statusCode: 400 })
   })
 
-  it('disposes previous project plugin handlers when switching to another project', async () => {
+  it('keeps previous project plugin handlers alive when switching to another project and disposes all on shutdown', async () => {
     await writePlugin('v1', { dispose: true })
     const projectB = path.join(testRoot, 'workspace-b')
     await fs.mkdir(projectB, { recursive: true })
@@ -469,6 +469,9 @@ describe('plugin lifecycle', () => {
     await registry.refreshPlugins({ workspaceRoot })
     await registry.refreshPlugins({ workspaceRoot: projectB })
 
+    expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(0)
+
+    await registry.shutdownPlugins()
     expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(1)
   })
 
@@ -522,7 +525,7 @@ describe('plugin lifecycle', () => {
       const [, statusB] = await Promise.all([refreshA, statusBPromise])
       expect(statusB.plugins.some((plugin) => plugin.name === 'lifecycle-test')).toBe(false)
       expect(statusB.plugins.some((plugin) => plugin.name === 'project-b-only')).toBe(true)
-      expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(1)
+      expect((await readTracker()).filter((line) => line === 'dispose:v1')).toHaveLength(0)
     } finally {
       gate.release()
       gate.cleanup()

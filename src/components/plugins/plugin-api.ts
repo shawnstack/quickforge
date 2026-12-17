@@ -43,6 +43,7 @@ export type PluginsResponse = {
   searchPaths: string[]
   errors: Array<{ dir?: string; sourceRoot?: string; error: string }>
   pluginsRevision?: number
+  serverBootId?: string
   enabledFeatures?: string[]
   plugins: QuickForgePlugin[]
   refreshedSessions?: Array<{ sessionId: string; ok: boolean; toolCount?: number; error?: string }>

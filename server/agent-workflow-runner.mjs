@@ -201,6 +201,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
         maxRuntimeMs: request.maxRuntimeMs,
         maxToolCalls: request.maxToolCalls,
         model: request.model,
+        ...(request.isolation ? { isolation: request.isolation } : {}),
       }, signal, (update) => {
         const toolCalls = Number(update?.details?.toolCalls)
         const toolCallsChanged = Number.isFinite(toolCalls) && toolCalls !== record.toolCalls

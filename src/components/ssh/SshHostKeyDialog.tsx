@@ -1,0 +1,90 @@
+import { ShieldAlert } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { useSshStore } from '@/stores/ssh-store'
+import { t } from '@/lib/i18n'
+
+/** Global modal prompting the user to verify an unknown SSH server host key fingerprint (TOFU). */
+export function SshHostKeyDialog() {
+  const challenge = useSshStore((s) => s.pendingChallenges[0] ?? null)
+  const respondHostKeyChallenge = useSshStore((s) => s.respondHostKeyChallenge)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (!challenge) return null
+
+  const handleDecision = async (accept: boolean) => {
+    setSubmitting(true)
+    setError(null)
+    try {
+      await respondHostKeyChallenge(challenge.challengeId, accept)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-md rounded-xl border border-border bg-background p-5 shadow-lg"
+      >
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400">
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold text-foreground">{t('sshHostKeyTitle')}</h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {t('sshHostKeyDescription')}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">{t('sshHostLabel')}</span>
+            <span className="font-mono text-foreground">{challenge.host}:{challenge.port}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">{t('sshKeyType')}</span>
+            <span className="font-mono text-foreground">{challenge.keyType}</span>
+          </div>
+          <div className="pt-1">
+            <div className="text-muted-foreground">{t('sshFingerprint')}</div>
+            <div className="mt-1 break-all rounded bg-background px-2 py-1.5 font-mono text-[11px] text-foreground">
+              {challenge.fingerprint}
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {error}
+          </div>
+        )}
+
+        <div className="mt-4 flex items-center justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={submitting}
+            onClick={() => void handleDecision(false)}
+          >
+            {t('sshHostKeyReject')}
+          </Button>
+          <Button
+            size="sm"
+            disabled={submitting}
+            onClick={() => void handleDecision(true)}
+          >
+            {t('sshHostKeyTrust')}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -31,9 +31,10 @@
 | `lan-access.mjs` | 432 | LAN 共享访问管理 |
 | `instructions.mjs` | 28 | 系统提示词 |
 | `system.mjs` | 124 | 本机 Windows 文件粘贴路径、系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
-| `workspace.mjs` | 276 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
-| `workspace-git-service.mjs` | 300 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
-| `workspace-browser-service.mjs` | 541 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
+| `workspace.mjs` | 297 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
+| `workspace-git-service.mjs` | 304 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
+| `workspace-worktree-routes.mjs` | 307 | Git Worktree 管理路由（`GET/POST/DELETE /api/git/worktrees`、`GET /api/git/worktrees/safety`、`POST /api/git/worktrees/merge`、`POST /api/git/worktrees/prune`、`GET /api/git/worktrees/root`、`POST /api/git/worktrees/open-root`） |
+| `workspace-browser-service.mjs` | 555 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
 | `workspace-presentation-service.mjs` | 60 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |
 | `workspace-file-service.mjs` | 284 | 文本读取（5MB 上限 + 前 8KB 二进制嗅探 `isBinaryBuffer`，命中返回 `binary: true` 与空正文）、扩展语言/MIME 映射、预览安全校验（静态预览维持 50MB）与 ETag、外部路径打开；**file 路由**（`/api/workspace/file`）缺文件/不可读映射成 404/403，文案固定且不含绝对路径；**preview 路由**错误同样映射成 404/403/400 并带稳定 `code`（`PREVIEW_FILE_NOT_FOUND` / `PREVIEW_PERMISSION_DENIED` / `PREVIEW_INVALID_PATH`），但 `payload.error` 有意保留原始 message（ENOENT 时含服务器路径，测试钉住）；本机 HTTP 门禁仍在入口 |
 | `workspace-request-control.mjs` | 27 | 请求取消信号和清理、AbortError识别、复用 `process-tree.mjs` 进程树终止；Git/browser/tools 共同使用 |
@@ -44,8 +45,10 @@
 | `memory.mjs` | 26 | 全局记忆 MEMORY.md 读写（/api/memory） |
 | `message-attachments.mjs` | 56 | 会话附件读取（?raw=1 返回字节，默认 JSON 返回 content 与元数据） |
 | `plugins.mjs` | 171 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`，附带 `serverBootId`）、重载、UI 资源与审计（/api/plugins*） |
-| `session-view.mjs` | 206 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
-| `terminal.mjs` | 173 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
+| `session-view.mjs` | 207 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
+| `terminal.mjs` | 214 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
+| `ssh.mjs` | 282 | SSH 远程主机 CRUD、连接测试/断开、~/.ssh/config 导入、Host Key TOFU 挑战确认、远端目录浏览与 /api/ssh/events SSE 流 |
+| `workspace-remote-service.mjs` | 143 | SSH 远程工作区文件树、搜索、文本读取、二进制嗅探与静态预览代理 |
 | `working-memory.mjs` | 92 | 工作记忆（beta）设置与笔记路由（/api/working-memory*） |
 
 ### system.mjs

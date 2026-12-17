@@ -4,6 +4,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { cacheDir, ensureStorage } from './storage.mjs'
 import { assertSafeWorkspacePath, isInside } from './utils/workspace.mjs'
 import { withSessionFileLock } from './session-file-lock.mjs'
+import {
+  resolveBackupRemoteBackend,
+  validateRemoteBackupPath,
+  readRemoteBackupCurrent,
+  applyRemoteBackupRollback,
+} from './ssh/backup-backend-io.mjs'
 
 export const sessionBackupsDir = path.join(cacheDir, 'global', 'session-backups')
 const BACKUP_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -13,11 +19,14 @@ const unavailableSessions = new Set()
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 // Windows spelling aliases share a key, but a key collision alone is NOT proof
 // of identity: Windows also supports case-sensitive directories.
-const pathKey = (value) => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value)
+const pathKey = (value, isRemote = false) => {
+  if (isRemote) return path.posix.normalize(String(value || '').replace(/\\/g, '/'))
+  return process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value)
+}
 
-async function findTargetEntry(entries, absolutePath) {
-  const entry = entries.find((candidate) => pathKey(candidate.path) === pathKey(absolutePath))
-  if (!entry || entry.path === absolutePath) return entry
+async function findTargetEntry(entries, absolutePath, isRemote = false) {
+  const entry = entries.find((candidate) => pathKey(candidate.path, Boolean(candidate.remoteTarget)) === pathKey(absolutePath, isRemote))
+  if (!entry || entry.path === absolutePath || entry.remoteTarget) return entry
   await validatePath(entry)
   const [savedReal, targetReal, savedStat, targetStat] = await Promise.all([
     fs.realpath(entry.path), fs.realpath(absolutePath), fs.lstat(entry.path), fs.lstat(absolutePath),
@@ -88,7 +97,11 @@ async function sweepExpiredBackups() {
 
 // Reject links (including directory links), hard links, non-files and changed
 // workspace roots. Existing workspace boundary/sensitive-path rules also apply.
-async function validatePath(entry) {
+async function validatePath(entry, explicitBackend = null) {
+  if (entry.remoteTarget) {
+    await validateRemoteBackupPath(entry, explicitBackend)
+    return
+  }
   if (!path.isAbsolute(entry.path) || !entry.workspaceRoot || !entry.workspaceReal || !entry.realPath) throw new Error('unsafe_path')
   if (!isInside(entry.workspaceRoot, entry.path) || entry.path === entry.workspaceRoot) throw new Error('unsafe_path')
   const rootReal = await fs.realpath(entry.workspaceRoot)
@@ -112,7 +125,10 @@ async function validatePath(entry) {
 function isText(bytes) {
   return !bytes.includes(0) && Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes)
 }
-async function readCurrent(entry) {
+async function readCurrent(entry, explicitBackend = null) {
+  if (entry.remoteTarget) {
+    return readRemoteBackupCurrent(entry, explicitBackend)
+  }
   await validatePath(entry)
   const stat = await fs.lstat(entry.path)
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) throw new Error('unsafe_path')
@@ -162,23 +178,39 @@ export async function backupFileBeforeWrite(sessionId, absolutePath, oldContent,
   let index = await readIndex(sessionId)
   if (index.rollbackStarted) throw new Error('incomplete_write')
   if (index.completed) index = { entries: [] }
-  let entry = await findTargetEntry(index.entries, absolutePath)
+  const isRemote = Boolean(meta.backend?.isRemote || meta.remoteTarget?.type === 'ssh')
+  let entry = await findTargetEntry(index.entries, absolutePath, isRemote)
   if (entry?.rollbackState === 'completed') {
     index.entries = index.entries.filter((candidate) => candidate !== entry)
     entry = undefined
   }
-  const workspaceRoot = meta.workspaceRoot ? path.resolve(meta.workspaceRoot) : null
-  const workspaceReal = workspaceRoot ? await fs.realpath(workspaceRoot) : null
-  const metadata = {
-    workspaceRoot, workspaceReal,
-    realPath: workspaceRoot ? path.resolve(workspaceReal, path.relative(workspaceRoot, absolutePath)) : null,
+  let workspaceRoot
+  let workspaceReal
+  let metadata
+  if (isRemote) {
+    const remoteMeta = await validateRemoteBackupPath({ path: absolutePath, workspaceRoot: meta.workspaceRoot, remoteTarget: meta.remoteTarget }, meta.backend)
+    workspaceRoot = remoteMeta.workspaceRoot
+    workspaceReal = remoteMeta.workspaceReal
+    metadata = {
+      workspaceRoot,
+      workspaceReal,
+      realPath: remoteMeta.realPath,
+      remoteTarget: meta.remoteTarget || (meta.backend?.hostId ? { type: 'ssh', hostId: meta.backend.hostId, remotePath: workspaceRoot } : undefined),
+    }
+  } else {
+    workspaceRoot = meta.workspaceRoot ? path.resolve(meta.workspaceRoot) : null
+    workspaceReal = workspaceRoot ? await fs.realpath(workspaceRoot) : null
+    metadata = {
+      workspaceRoot, workspaceReal,
+      realPath: workspaceRoot ? path.resolve(workspaceReal, path.relative(workspaceRoot, absolutePath)) : null,
+    }
+    if (workspaceRoot) await validatePath({ path: absolutePath, ...metadata })
   }
-  if (workspaceRoot) await validatePath({ path: absolutePath, ...metadata })
   if (entry) {
     if (entry.pending) entry.unsafeReason ||= 'incomplete_write'
     else if (!entry.afterHash || !entry.workspaceRoot) entry.unsafeReason ||= 'legacy_backup'
     else if (oldContent == null || hash(String(oldContent)) !== entry.afterHash) entry.unsafeReason ||= 'external_modified'
-    if (entry.workspaceReal !== workspaceReal || !entry.realPath || !metadata.realPath || pathKey(entry.realPath) !== pathKey(metadata.realPath)) entry.unsafeReason ||= 'unsafe_path'
+    if (entry.workspaceReal !== workspaceReal || !entry.realPath || !metadata.realPath || pathKey(entry.realPath, isRemote) !== pathKey(metadata.realPath, isRemote)) entry.unsafeReason ||= 'unsafe_path'
     if (!Array.isArray(entry.versions)) entry.versions = [implicitEntryVersion(entry)]
   } else {
     entry = {
@@ -209,7 +241,7 @@ export async function backupFileBeforeWrite(sessionId, absolutePath, oldContent,
 export async function recordFileAfterWrite(sessionId, absolutePath) {
   if (!sessionId) return
   const index = await readIndex(sessionId)
-  const entry = await findTargetEntry(index.entries, absolutePath)
+  const entry = await findTargetEntry(index.entries, absolutePath, Boolean(index.entries.some((e) => e.remoteTarget)))
   if (!entry?.pending || !entry.intendedHash) throw new Error('incomplete_write')
   entry.afterHash = entry.intendedHash
   entry.pending = false
@@ -243,7 +275,7 @@ async function readVersionBackupContent(sessionId, version) {
  * writes after the group's first matching version (any attribution),
  * unverifiable disk state vs the group's last after, or incomplete/legacy
  * version records all mark the file unsafe. `turnIds` is a Set of turn ids. */
-async function inspectTurnEntry(sessionId, entry, turnIds) {
+async function inspectTurnEntry(sessionId, entry, turnIds, explicitBackend = null) {
   const versions = Array.isArray(entry.versions) ? entry.versions : []
   const matches = []
   versions.forEach((version, index) => {
@@ -271,7 +303,7 @@ async function inspectTurnEntry(sessionId, entry, turnIds) {
     return result
   }
   try {
-    await validatePath(entry)
+    await validatePath(entry, explicitBackend)
   } catch {
     file.reason = 'stale-backup'
     return result
@@ -285,7 +317,7 @@ async function inspectTurnEntry(sessionId, entry, turnIds) {
     }
   }
   try {
-    result.current = await readCurrent(entry)
+    result.current = await readCurrent(entry, explicitBackend)
   } catch {
     file.reason = 'external-change'
     return result
@@ -298,8 +330,8 @@ async function inspectTurnEntry(sessionId, entry, turnIds) {
   return result
 }
 
-async function inspectTurnFile(sessionId, entry, turnIds) {
-  const inspected = await inspectTurnEntry(sessionId, entry, turnIds)
+async function inspectTurnFile(sessionId, entry, turnIds, explicitBackend = null) {
+  const inspected = await inspectTurnEntry(sessionId, entry, turnIds, explicitBackend)
   if (!inspected) return null
   inspected.file.revision = hash(JSON.stringify({ entry, file: inspected.file, backup: inspected.backup ?? null, current: inspected.current ?? null }))
   inspected.entry = entry
@@ -326,7 +358,7 @@ async function inspectTurnBatch(sessionId, turnIds, options = {}) {
   }
   const inspected = []
   for (const entry of remainingEntries(index)) {
-    const item = await inspectTurnFile(sessionId, entry, turnIdSet)
+    const item = await inspectTurnFile(sessionId, entry, turnIdSet, options.backend || null)
     if (item) inspected.push(item)
   }
   const files = inspected.map(({ file }) => file)
@@ -387,14 +419,16 @@ async function rollbackTurnSelection(sessionId, options = {}) {
       const entry = expected.entry
       activePath = expected.file.relativePath || expected.file.path
       if (options.isSessionBusy?.()) throw new Error('session_busy')
-      const fresh = await inspectTurnFile(sessionId, entry, turnIdSet)
+      const fresh = await inspectTurnFile(sessionId, entry, turnIdSet, options.backend || null)
       if (!fresh?.file.safe || fresh.file.revision !== expected.file.revision) throw new Error(fresh?.file.reason || 'batch_changed')
       entry.rollbackState = 'pending'
       await writeIndex(sessionId, index)
-      const current = await readCurrent(entry)
+      const current = await readCurrent(entry, options.backend || null)
       if (JSON.stringify(current) !== JSON.stringify(fresh.current)) throw new Error('external_modified')
       if (options.isSessionBusy?.()) throw new Error('session_busy')
-      if (expected.file.action === 'delete') {
+      if (entry.remoteTarget) {
+        await applyRemoteBackupRollback(entry, expected.file.action, fresh.backup, options.backend || resolveBackupRemoteBackend(entry))
+      } else if (expected.file.action === 'delete') {
         await fs.unlink(entry.path)
       } else {
         await fs.writeFile(entry.path, fresh.backup, 'utf8')

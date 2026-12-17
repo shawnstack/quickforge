@@ -73,6 +73,17 @@ export function createApprovalPromise(session, toolCallId, toolName, args, sourc
       }
     }
 
+    const remoteTarget = session.projectContext?.remote?.type === 'ssh'
+      ? {
+          hostId: session.projectContext.remote.hostId,
+          hostName: session.projectContext.remote.hostName,
+          host: session.projectContext.remote.host,
+          port: session.projectContext.remote.port,
+          username: session.projectContext.remote.username,
+          remotePath: session.projectContext.remote.remotePath,
+        }
+      : null
+
     pendingApprovals.set(toolCallId, {
       resolve: (approved) => {
         cleanup()
@@ -87,6 +98,7 @@ export function createApprovalPromise(session, toolCallId, toolName, args, sourc
       toolName,
       args,
       source,
+      remoteTarget,
       requestedAt,
       expiresAt,
     })
@@ -98,6 +110,7 @@ export function createApprovalPromise(session, toolCallId, toolName, args, sourc
       toolName,
       args,
       source,
+      ...(remoteTarget ? { remoteTarget } : {}),
     })
     void notifyGoalApprovalRequested(session)
   })

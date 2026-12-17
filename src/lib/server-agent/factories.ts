@@ -1,6 +1,7 @@
 import type { AgentMessage, ThinkingLevel } from '@earendil-works/pi-agent-core'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { agentAccessModeToYoloMode, normalizeAgentAccessMode, type AgentAccessMode } from '@/lib/agent-access-mode'
+import type { SessionWorktree, SessionWorktreeRequest } from '@/lib/worktree-types'
 import { logger } from '@/lib/logger'
 import { modelReferenceFromModel } from '../model-reference'
 import { fetchJsonWithTimeout } from '../server-agent-http'
@@ -106,6 +107,7 @@ export async function restoreSession<TAgent extends { messageOffset: number }>(
 export interface CreateServerAgentConfig {
   scope?: 'global' | 'project'
   projectId?: string
+  worktree?: SessionWorktreeRequest | null
   source?: 'acp'
   accessMode?: AgentAccessMode
   yoloMode?: boolean
@@ -135,6 +137,7 @@ export async function createSession<TAgent extends { messageOffset: number }>(
     body: JSON.stringify({
       scope: config.scope ?? 'global',
       projectId: config.projectId,
+      ...(config.worktree ? { worktree: config.worktree } : {}),
       source: config.source,
       accessMode: config.accessMode,
       yoloMode: config.yoloMode ?? agentAccessModeToYoloMode(normalizeAgentAccessMode(config.accessMode)),
@@ -184,6 +187,7 @@ export async function createSession<TAgent extends { messageOffset: number }>(
       pendingToolApproval: serverState.pendingToolApproval as ServerAgentPendingToolApproval | null | undefined,
       persistDegraded: serverState.persistDegraded === true ? true : undefined,
       title: (serverState.title ?? config.title) as string | undefined,
+      worktree: (serverState.worktree ?? null) as SessionWorktree | null,
       source: (serverState.source ?? config.source) as string | undefined,
       stateVersion: serverState.stateVersion as number | undefined,
     },

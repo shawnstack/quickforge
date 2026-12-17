@@ -1,3 +1,20 @@
+import path from 'node:path'
+
+function normalizeCwdForMatch(value) {
+  if (!value || typeof value !== 'string') return ''
+  const resolved = path.resolve(value)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function isSameOrInsideCwd(childCwd, parentCwd) {
+  const child = normalizeCwdForMatch(childCwd)
+  const parent = normalizeCwdForMatch(parentCwd)
+  if (!child || !parent) return false
+  if (child === parent) return true
+  const prefix = parent.endsWith(path.sep) ? parent : `${parent}${path.sep}`
+  return child.startsWith(prefix)
+}
+
 const runningCommands = new Map()
 
 export function registerRunningCommand(toolCallId, stop) {
@@ -69,6 +86,18 @@ export function stopBackgroundCommandTasksForSession(sessionId) {
   let stopped = 0
   for (const task of backgroundTasks.values()) {
     if (task.sessionId !== sessionId || task.status !== 'running') continue
+    const controlKey = task.toolCallId || task.taskId
+    if (abortRunningCommand(controlKey)) stopped += 1
+  }
+  return stopped
+}
+
+export function stopBackgroundCommandTasksForCwd(targetCwd) {
+  if (!targetCwd) return 0
+  let stopped = 0
+  for (const task of backgroundTasks.values()) {
+    if (task.status !== 'running') continue
+    if (!isSameOrInsideCwd(task.cwd, targetCwd)) continue
     const controlKey = task.toolCallId || task.taskId
     if (abortRunningCommand(controlKey)) stopped += 1
   }

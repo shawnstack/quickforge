@@ -4,15 +4,18 @@ import { ArrowLeft, Check, Folder, Loader2, Plus, Search, X } from 'lucide-react
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { NewChatProjectBranchControl, type NewChatBranchMenuOptions } from './NewChatProjectBranchControl'
-import type { ProjectInfo } from '@/lib/types'
+import { NewChatProjectWorktreeControl } from './NewChatProjectWorktreeControl'
+import type { ProjectInfo, SessionWorktreeRequest } from '@/lib/types'
+import { useWorktreeSettings } from '@/lib/worktree-settings'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-
 type NewChatProjectPickerProps = {
   projects: ProjectInfo[]
   selectedProject?: ProjectInfo
   branch?: string
   branchMenu?: NewChatBranchMenuOptions
+  worktreeRequest?: SessionWorktreeRequest | null
+  onChangeWorktreeRequest?: (next: SessionWorktreeRequest | null) => void
   workspacePath?: string
   onSelectProject: (project: ProjectInfo) => void
   onClearProject: () => void
@@ -36,6 +39,8 @@ export function NewChatProjectPicker({
   selectedProject,
   branch,
   branchMenu,
+  worktreeRequest = null,
+  onChangeWorktreeRequest,
   workspacePath,
   onSelectProject,
   onClearProject,
@@ -50,12 +55,14 @@ export function NewChatProjectPicker({
   const [query, setQuery] = useState('')
   const [popoverStyle, setPopoverStyle] = useState<CSSProperties>()
   const [branchMenuOpen, setBranchMenuOpen] = useState(false)
+  const [worktreeMenuOpen, setWorktreeMenuOpen] = useState(false)
   const [view, setView] = useState<'list' | 'create'>('list')
   const [projectName, setProjectName] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string>('')
   const nameInputRef = useRef<HTMLInputElement | null>(null)
   const isMobileViewport = useMobileViewport()
+  const worktreeSettings = useWorktreeSettings()
   const shownProject = selectedProject
   const selectedProjectId = shownProject?.id
   const shownBranch = selectedProjectId ? branch?.trim() || undefined : undefined
@@ -478,6 +485,21 @@ export function NewChatProjectPicker({
             open={branchMenuOpen}
             onToggle={toggleBranchMenu}
             onClose={closeBranchMenu}
+          />
+        ) : null}
+        {!isMobileViewport && worktreeSettings.enabled && selectedProjectId && shownBranch && onChangeWorktreeRequest ? (
+          <NewChatProjectWorktreeControl
+            projectId={selectedProjectId}
+            branch={shownBranch}
+            worktreeRequest={worktreeRequest}
+            onChangeWorktreeRequest={onChangeWorktreeRequest}
+            open={worktreeMenuOpen}
+            onToggle={() => {
+              setOpen(false)
+              setBranchMenuOpen(false)
+              setWorktreeMenuOpen((prev) => !prev)
+            }}
+            onClose={() => setWorktreeMenuOpen(false)}
           />
         ) : null}
       </div>

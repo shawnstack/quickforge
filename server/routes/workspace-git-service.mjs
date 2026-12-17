@@ -11,7 +11,7 @@ import { logger } from '../utils/logger.mjs'
 import { git, assertGitRepository, assertAttachedGitHead } from './workspace-git/process.mjs'
 import { invalidateGitStatusInFlight, listGitStatus } from './workspace-git/query.mjs'
 
-export { git, isGitRepository, readGitFile } from './workspace-git/process.mjs'
+export { git, runWithGitBackend, isGitRepository, readGitFile } from './workspace-git/process.mjs'
 export {
   assertValidBranchName,
   invalidateGitStatusInFlight,
@@ -126,8 +126,12 @@ export async function restoreGitPath(context, value) {
 
   if (changedFile.status === 'untracked') {
     const file = resolveWorkspacePath(changedFile.path, context)
-    await assertSafeWorkspacePath(file, context, { allowSensitive: true, ignoreMissing: true })
-    await fs.rm(file, { recursive: true, force: true })
+    if (context?.backend?.isRemote) {
+      await context.backend.rm(file, { recursive: true, force: true, allowSensitive: true })
+    } else {
+      await assertSafeWorkspacePath(file, context, { allowSensitive: true, ignoreMissing: true })
+      await fs.rm(file, { recursive: true, force: true })
+    }
     return listFreshGitStatus(context)
   }
 

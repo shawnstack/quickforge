@@ -34,6 +34,7 @@ type InspectorGitViewState = Pick<
 type WorkspaceInspectorSplitBodyProps = {
   project?: ProjectInfo
   projectId?: string
+  worktreePath?: string
   artifacts: AiTurnArtifact[]
   activeReaderTab?: ReaderTab
   hasReaderPane: boolean
@@ -71,6 +72,7 @@ type WorkspaceInspectorSplitBodyProps = {
 export function WorkspaceInspectorSplitBody({
   project,
   projectId,
+  worktreePath,
   artifacts,
   activeReaderTab,
   hasReaderPane,
@@ -123,7 +125,7 @@ export function WorkspaceInspectorSplitBody({
     }
     if (!projectId) return
     try {
-      await openWorkspaceExternal(projectId, git.selectedReviewFile.path, target)
+      await openWorkspaceExternal(projectId, git.selectedReviewFile.path, target, worktreePath)
     } catch (err) {
       const fallback = target === 'explorer'
         ? t('openInExplorerFailed')

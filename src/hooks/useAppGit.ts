@@ -40,6 +40,7 @@ export function useAppGitState() {
 type GitState = ReturnType<typeof useAppGitState>
 type GitOptions = GitState & {
   projectId: string | undefined
+  worktreePath?: string
   currentSessionId: string | undefined
   currentSessionIdRef: RefObject<string | undefined>
   currentToolProjectIdRef: RefObject<string | undefined>
@@ -47,7 +48,7 @@ type GitOptions = GitState & {
 }
 
 // The shared project-scope invalidation effect remains owned by MainApp.
-export function useAppGit({ projectId, currentSessionId, currentSessionIdRef, currentToolProjectIdRef, addToast, titleGitRequestIdRef, titleGitAbortRef, setTitleGitStatus, setBranchMenuOpen }: GitOptions) {
+export function useAppGit({ projectId, worktreePath, currentSessionId, currentSessionIdRef, currentToolProjectIdRef, addToast, titleGitRequestIdRef, titleGitAbortRef, setTitleGitStatus, setBranchMenuOpen }: GitOptions) {
   const refreshTitleGitStatus = useCallback(async (force = false) => {
     const requestId = titleGitRequestIdRef.current + 1
     titleGitRequestIdRef.current = requestId
@@ -59,7 +60,9 @@ export function useAppGit({ projectId, currentSessionId, currentSessionIdRef, cu
       return undefined
     }
     try {
-      const status = await getGitStatus(projectId, controller.signal, { force })
+      const status = worktreePath
+        ? await getGitStatus(projectId, controller.signal, { force, worktreePath })
+        : await getGitStatus(projectId, controller.signal, { force })
       if (!isCurrentProjectRequest({ projectId, requestId }, currentToolProjectIdRef.current, titleGitRequestIdRef.current)) return undefined
       setTitleGitStatus(status)
       return status
@@ -72,7 +75,7 @@ export function useAppGit({ projectId, currentSessionId, currentSessionIdRef, cu
     } finally {
       if (titleGitAbortRef.current === controller) titleGitAbortRef.current = null
     }
-  }, [projectId, currentToolProjectIdRef, titleGitRequestIdRef, titleGitAbortRef, setTitleGitStatus])
+  }, [projectId, worktreePath, currentToolProjectIdRef, titleGitRequestIdRef, titleGitAbortRef, setTitleGitStatus])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void refreshTitleGitStatus() }, 0)
@@ -106,7 +109,7 @@ export function useAppGit({ projectId, currentSessionId, currentSessionIdRef, cu
     const requestId = titleGitRequestIdRef.current + 1
     titleGitRequestIdRef.current = requestId
     try {
-      const status = await checkoutGitBranch(projectId, branch)
+      const status = await checkoutGitBranch(projectId, branch, worktreePath)
       if (!isCurrentProjectRequest({ projectId, requestId }, currentToolProjectIdRef.current, titleGitRequestIdRef.current)) return
       setTitleGitStatus(status)
       setBranchMenuOpen(false)
@@ -122,7 +125,7 @@ export function useAppGit({ projectId, currentSessionId, currentSessionIdRef, cu
       void showAlert(error instanceof Error ? error.message : t('gitCheckoutFailed'))
       throw error
     }
-  }, [addToast, currentSessionId, projectId, currentToolProjectIdRef, titleGitRequestIdRef, setTitleGitStatus, setBranchMenuOpen])
+  }, [addToast, currentSessionId, projectId, worktreePath, currentToolProjectIdRef, titleGitRequestIdRef, setTitleGitStatus, setBranchMenuOpen])
 
   const handleBranchCreated = useCallback((status: GitStatusResponse) => {
     setTitleGitStatus(status)

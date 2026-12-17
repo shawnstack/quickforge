@@ -6,7 +6,11 @@ import { backupFileBeforeWrite, recordFileAfterWrite } from '../session-file-bac
 import { withSessionFileLock } from '../session-file-lock.mjs'
 
 // --- write_file ---
-async function readTextForWrite(file) {
+async function readTextForWrite(file, context) {
+  if (context?.backend?.isRemote) {
+    const remote = await context.backend.readFile(file, { strictUtf8: true })
+    return remote.content
+  }
   const bytes = await fs.readFile(file)
   const text = bytes.toString('utf8')
   if (bytes.includes(0) || !Buffer.from(text, 'utf8').equals(bytes)) throw new Error('Only UTF-8 text files can be written with file tools')
@@ -26,7 +30,7 @@ async function writeFileLocked(params, context, runtime) {
   let oldText = ''
   let existed = true
   try {
-    oldText = await readTextForWrite(file)
+    oldText = await readTextForWrite(file, context)
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
     existed = false
@@ -41,10 +45,15 @@ async function writeFileLocked(params, context, runtime) {
   await backupFileBeforeWrite(context?.sessionId, file, existed ? oldText : null, {
     relativePath, workspaceRoot: getToolWorkspaceRoot(context), afterContent: content,
     turnId: context?.turnId ?? null, toolCallId: runtime?.toolCallId ?? null,
+    backend: context?.backend, remoteTarget: context?.executionTarget || context?.project?.remote || null,
   })
 
-  await fs.mkdir(path.dirname(file), { recursive: true })
-  await fs.writeFile(file, content, 'utf8')
+  if (context?.backend?.isRemote) {
+    await context.backend.writeFile(file, content, { encoding: 'utf8' })
+  } else {
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await fs.writeFile(file, content, 'utf8')
+  }
   await recordFileAfterWrite(context?.sessionId, file)
 
   return {
@@ -88,7 +97,7 @@ async function editFileLocked(params, context, runtime) {
 
   const rawOldText = String(params?.oldText ?? '')
   const rawNewText = String(params?.newText ?? '')
-  const text = await readTextForWrite(file)
+  const text = await readTextForWrite(file, context)
   const lineEnding = detectLineEnding(text)
   const oldText = convertToLineEnding(rawOldText, lineEnding)
   const newText = convertToLineEnding(rawNewText, lineEnding)
@@ -114,9 +123,14 @@ async function editFileLocked(params, context, runtime) {
   await backupFileBeforeWrite(context?.sessionId, file, text, {
     relativePath, workspaceRoot: getToolWorkspaceRoot(context), afterContent: nextText,
     turnId: context?.turnId ?? null, toolCallId: runtime?.toolCallId ?? null,
+    backend: context?.backend, remoteTarget: context?.executionTarget || context?.project?.remote || null,
   })
 
-  await fs.writeFile(file, nextText, 'utf8')
+  if (context?.backend?.isRemote) {
+    await context.backend.writeFile(file, nextText, { encoding: 'utf8' })
+  } else {
+    await fs.writeFile(file, nextText, 'utf8')
+  }
   await recordFileAfterWrite(context?.sessionId, file)
 
   return {

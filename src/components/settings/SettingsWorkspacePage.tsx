@@ -8,6 +8,7 @@ import {
   CalendarClock,
   ChevronRight,
   Database,
+  GitFork,
   Globe2,
   Info,
   NotebookPen,
@@ -45,6 +46,7 @@ const SETTINGS_TAB_ICONS = {
   memory: Brain,
   workingMemory: NotebookPen,
   network: Globe2,
+  sshHosts: Server,
   customModels: Database,
   agents: Bot,
   skills: BookOpen,
@@ -54,6 +56,7 @@ const SETTINGS_TAB_ICONS = {
   scheduledTasks: CalendarClock,
   dreaming: Sparkles,
   projectCommands: SquareTerminal,
+  worktree: GitFork,
   data: Archive,
   about: Info,
 } satisfies Record<SettingsInitialTab, LucideIcon>

@@ -8,6 +8,7 @@ import {
   Loader2,
   MessageSquarePlus,
   Plus,
+  Server,
   SlidersHorizontal,
 } from 'lucide-react'
 import {
@@ -329,7 +330,9 @@ export function SidebarProjectsSection({
                                       className={iconSlotClass}
                                       aria-label={expanded ? t('collapseProject') : t('expandProject')}
                                     >
-                                      {expanded ? <FolderOpen className="size-4" /> : <Folder className="size-4" />}
+                                      {item.remote?.type === 'ssh'
+                                        ? <Server className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                        : (expanded ? <FolderOpen className="size-4" /> : <Folder className="size-4" />)}
                                     </button>
                                     <button
                                       className="flex min-w-0 flex-1 items-center text-left"

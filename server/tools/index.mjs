@@ -17,7 +17,7 @@ export { toolWriteFile, toolEditFile } from './file-write.mjs'
 export { loadSkillToolContext, toolActivateSkill, toolReadSkillResource } from './skill-resources.mjs'
 export { toolPresentFiles } from './present-files.mjs'
 export { toolRunCommand } from './run-command.mjs'
-export { abortRunningCommand, listBackgroundCommandTasks, stopBackgroundCommandTasksForSession } from './process-control.mjs'
+export { abortRunningCommand, listBackgroundCommandTasks, stopBackgroundCommandTasksForSession, stopBackgroundCommandTasksForCwd } from './process-control.mjs'
 export { toolManageGlobalMemory } from './global-memory.mjs'
 export { toolTodoWrite } from './todo-write.mjs'
 

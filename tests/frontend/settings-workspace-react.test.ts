@@ -31,7 +31,7 @@ import { SettingsWorkspacePage } from '../../src/components/settings/SettingsWor
 import { CustomProvidersSettingsTab } from '../../src/components/settings/tabs/CustomProvidersSettingsTab'
 import { useUIStore } from '../../src/stores/ui-store'
 
-const keys: SettingsInitialTab[] = ['defaults', 'appearance', 'memory', 'workingMemory', 'network', 'customModels', 'agents', 'skills', 'mcp', 'plugins', 'hooks', 'scheduledTasks', 'dreaming', 'projectCommands', 'data', 'about']
+const keys: SettingsInitialTab[] = ['defaults', 'appearance', 'memory', 'workingMemory', 'network', 'sshHosts', 'customModels', 'agents', 'skills', 'mcp', 'plugins', 'hooks', 'scheduledTasks', 'dreaming', 'projectCommands', 'worktree', 'data', 'about']
 type TestNode = ReactElement<Record<string, unknown> & { children?: unknown }>
 function nodes(tree: unknown): TestNode[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
@@ -54,12 +54,12 @@ function render(initialTab: SettingsInitialTab = 'appearance', customProvider?: 
 function content(tree: TestNode[]) { return tree.find((node) => node.type === ReactSettingsTabContent)! }
 
 describe('pure React settings registry', () => {
-  it('preserves all sixteen ordered keys, names, descriptions and initial provider', () => {
+  it('preserves all eighteen ordered keys, names, descriptions and initial provider', () => {
     const registry = createSettingsTabs('provider-id')
     expect(registry.items.map((item) => item.key)).toEqual(keys)
     expect(registry.items.map((item) => item.getTabName())).toEqual([
-      'en:defaultOptions', 'en:appearance', 'en:memory', 'en:workingMemory', 'en:networkAndDevices', 'en:customModels', 'en:agentsTab', 'en:skills',
-      'en:mcpServers', 'en:plugins', 'en:hooksTab', 'en:scheduledTasks', 'en:dreamingTab', 'en:projectCommands', 'en:dataManagement', 'en:about',
+      'en:defaultOptions', 'en:appearance', 'en:memory', 'en:workingMemory', 'en:networkAndDevices', 'en:sshHosts', 'en:customModels', 'en:agentsTab', 'en:skills',
+      'en:mcpServers', 'en:plugins', 'en:hooksTab', 'en:scheduledTasks', 'en:dreamingTab', 'en:projectCommands', 'en:worktreeSettingsTab', 'en:dataManagement', 'en:about',
     ])
     expect(registry.items.filter((item) => item.beta).map((item) => item.key)).toEqual(['workingMemory', 'dreaming'])
     expect(registry.groups.map((group) => group.key)).toEqual(['basic', 'memory', 'ai', 'automation'])
@@ -84,12 +84,12 @@ describe('pure React settings registry', () => {
       const tree = nodes(ReactSettingsTabContent({ tabKey, customProvider: 'chosen' }))
       return tree.find((node) => typeof node.type === 'object')!
     })
-    expect(new Set(components.map((node) => node.type)).size).toBe(16)
-    expect(components[5].props.customProvider).toBe('chosen')
-    expect(components[7].props).toMatchObject({ active: true, scope: 'global', embedded: true })
-    expect(components[8].props.active).toBe(true)
+    expect(new Set(components.map((node) => node.type)).size).toBe(keys.length)
+    expect(components[keys.indexOf('customModels')].props.customProvider).toBe('chosen')
+    expect(components[keys.indexOf('skills')].props).toMatchObject({ active: true, scope: 'global', embedded: true })
+    expect(components[keys.indexOf('mcp')].props.active).toBe(true)
     useUIStore.setState({ openSessionRequest: null })
-    ;(components[11].props.onOpenSession as (sessionId: string) => void)('session-1')
+    ;(components[keys.indexOf('scheduledTasks')].props.onOpenSession as (sessionId: string) => void)('session-1')
     expect(useUIStore.getState().openSessionRequest).toMatchObject({ sessionId: 'session-1' })
   })
 

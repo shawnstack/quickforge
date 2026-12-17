@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Folder, FolderPlus, Loader2 } from 'lucide-react'
+import { ChevronLeft, Folder, FolderPlus, Loader2, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { SshRemoteDirectoryDialog } from '@/components/ssh/SshRemoteDirectoryDialog'
+import { registerSshProjectApi } from '@/lib/ssh-api'
+import { useProjectStore } from '@/stores/project-store'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
@@ -56,6 +59,7 @@ export function ProjectDirectoryPicker({
   const [showNewFolder, setShowNewFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [creatingFolder, setCreatingFolder] = useState(false)
+  const [sshPickerOpen, setSshPickerOpen] = useState(false)
   const [error, setError] = useState('')
 
   const loadDirectory = async (path: string) => {
@@ -315,15 +319,43 @@ export function ProjectDirectoryPicker({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border p-4">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting || creatingFolder}>
-            {t('cancel')}
+        <div className="flex items-center justify-between gap-2 border-t border-border p-4">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setSshPickerOpen(true)}
+            disabled={submitting || creatingFolder}
+          >
+            <Server className="mr-1.5 size-4" />
+            {t('sshAddRemoteProject')}
           </Button>
-          <Button type="button" onClick={selectCurrentPath} disabled={loading || submitting || creatingFolder || disabled || !(pathInput.trim() || currentPath)}>
-            {submitting ? t('selecting') : t('selectThisFolder')}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting || creatingFolder}>
+              {t('cancel')}
+            </Button>
+            <Button type="button" onClick={selectCurrentPath} disabled={loading || submitting || creatingFolder || disabled || !(pathInput.trim() || currentPath)}>
+              {submitting ? t('selecting') : t('selectThisFolder')}
+            </Button>
+          </div>
         </div>
       </div>
+      <SshRemoteDirectoryDialog
+        open={sshPickerOpen}
+        mode="project"
+        onClose={() => setSshPickerOpen(false)}
+        onConfirm={async (selection) => {
+          const res = await registerSshProjectApi({
+            hostId: selection.hostId,
+            remotePath: selection.remotePath,
+            name: selection.projectName,
+          })
+          const store = useProjectStore.getState()
+          store.setProjects(res.projects)
+          store.setActiveProject(res.project)
+          setSshPickerOpen(false)
+          onOpenChange(false)
+        }}
+      />
     </div>
   )
 }

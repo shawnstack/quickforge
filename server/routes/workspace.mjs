@@ -1,4 +1,5 @@
 import { projectContextFromId, registeredProjectContextFromId } from '../project-config.mjs'
+import { resolveWorkspaceContext } from '../worktree-service.mjs'
 import {
   resolveWorkspacePath,
   assertSafeWorkspacePath,
@@ -10,6 +11,7 @@ import { logger } from '../utils/logger.mjs'
 import { createRequestAbortState, isAbortError } from './workspace-request-control.mjs'
 import { sendPresentationAttachment } from './workspace-presentation-service.mjs'
 import { isAuthenticatedAppClient } from '../access-policy.mjs'
+import { executionTargetFromSearchParams } from './workspace-remote-service.mjs'
 import {
   listWorkspaceChildren,
   searchWorkspace,
@@ -47,12 +49,14 @@ export { handleGitApi } from './workspace-git-routes.mjs'
 
 async function projectContextFromUrl(url) {
   const projectId = url.searchParams.get('projectId')
-  if (!projectId) {
+  const executionTarget = executionTargetFromSearchParams(url.searchParams)
+  if (!projectId && !executionTarget) {
     const error = new Error('projectId is required')
     error.statusCode = 400
     throw error
   }
-  return projectContextFromId(projectId)
+  const worktreePath = url.searchParams.get('worktreePath') || undefined
+  return resolveWorkspaceContext(projectId || 'default', worktreePath, { executionTarget })
 }
 
 async function handleWorkspaceChildren(req, res, url) {
@@ -86,7 +90,10 @@ async function handleWorkspaceMentionChildren(req, res, url) {
     error.statusCode = 400
     throw error
   }
-  const context = await registeredProjectContextFromId(projectId)
+  const worktreePath = url.searchParams.get('worktreePath') || undefined
+  const context = worktreePath
+    ? await resolveWorkspaceContext(projectId, worktreePath)
+    : await registeredProjectContextFromId(projectId)
   sendJson(res, 200, await listWorkspaceMentionChildren(context, url.searchParams.get('path') || '.'))
 }
 
@@ -133,7 +140,9 @@ async function handleWorkspacePreview(req, res, url) {
       throw createWorkspacePreviewError('projectId and path are required', 400, 'PREVIEW_INVALID_PATH')
     }
 
-    const context = await projectContextFromId(projectId)
+    const worktreePath = url.searchParams.get('worktreePath') || undefined
+    const executionTarget = executionTargetFromSearchParams(url.searchParams)
+    const context = await resolveWorkspaceContext(projectId, worktreePath, { executionTarget })
     const preview = await inspectWorkspacePreviewFile(context, relativePath)
     const etag = buildPreviewEtag(preview.stat)
     if (url.searchParams.get('__quickforge_check') === '1') {
@@ -160,7 +169,9 @@ async function handleWorkspacePreview(req, res, url) {
 
     let buffer
     try {
-      buffer = await fs.readFile(preview.file)
+      buffer = typeof preview.readBuffer === 'function'
+        ? await preview.readBuffer()
+        : await fs.readFile(preview.file)
     } catch (error) {
       throw workspaceFileIssueFromError(error)
     }
@@ -195,16 +206,23 @@ async function handleWorkspaceResolvePath(req, res) {
     throw error
   }
 
-  const context = await projectContextFromId(projectId)
+  const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
+  const context = await resolveWorkspaceContext(projectId, worktreePath, { executionTarget: body?.executionTarget })
   const file = resolveWorkspacePath(inputPath, context)
-  let stat
+  let isFile
   try {
-    await assertSafeWorkspacePath(file, context)
-    stat = await fs.stat(file)
+    if (context?.backend?.isRemote) {
+      const stat = await context.backend.stat(file)
+      isFile = Boolean(stat.isFile)
+    } else {
+      await assertSafeWorkspacePath(file, context)
+      const stat = await fs.stat(file)
+      isFile = stat.isFile()
+    }
   } catch (error) {
     throw workspaceFileIssueFromError(error)
   }
-  if (!stat.isFile()) {
+  if (!isFile) {
     const error = new Error('Path is not a file')
     error.statusCode = 400
     throw error
@@ -225,7 +243,10 @@ async function handleWorkspaceOpenExternal(req, res) {
     error.statusCode = 400
     throw error
   }
-  const context = body?.target === 'presentation' ? await registeredProjectContextFromId(projectId) : await projectContextFromId(projectId)
+  const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
+  const context = worktreePath
+    ? await resolveWorkspaceContext(projectId, worktreePath)
+    : (body?.target === 'presentation' ? await registeredProjectContextFromId(projectId) : await projectContextFromId(projectId))
   sendJson(res, 200, await openWorkspaceExternalPath(context, body?.path, body?.target))
 }
 

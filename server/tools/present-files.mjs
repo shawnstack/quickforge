@@ -44,12 +44,22 @@ export async function toolPresentFiles(params, context) {
     const entry = normalizePresentFileEntry(raw)
     if (!entry?.path?.trim()) continue
     const file = resolveWorkspacePath(entry.path, context)
-    await assertSafeWorkspacePath(file, context)
-    const stat = await fs.stat(file)
-    if (!stat.isFile()) {
-      const error = new Error(`Path is not a file: ${entry.path}`)
-      error.statusCode = 400
-      throw error
+    let stat
+    if (context?.backend?.isRemote) {
+      stat = await context.backend.stat(file)
+      if (!stat.isFile) {
+        const error = new Error(`Path is not a file: ${entry.path}`)
+        error.statusCode = 400
+        throw error
+      }
+    } else {
+      await assertSafeWorkspacePath(file, context)
+      stat = await fs.stat(file)
+      if (!stat.isFile()) {
+        const error = new Error(`Path is not a file: ${entry.path}`)
+        error.statusCode = 400
+        throw error
+      }
     }
     const relativePath = toWorkspaceRelative(file, context)
     const key = relativePath.toLowerCase()

@@ -83,6 +83,7 @@
     "@vscode/ripgrep": "^1.18.0",
     "simple-intelligent-ui": "^0.3.1",
     "socks": "^2.8.9",
+    "ssh2": "^1.17.0",
     "undici": "^7.29.0",
     "ws": "^8.20.1"
   },

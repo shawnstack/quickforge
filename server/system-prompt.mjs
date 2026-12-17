@@ -120,6 +120,28 @@ export function composeSystemPrompt(instructions = {}) {
     if (instructions.workspace.name) lines.push(`- Project name: ${escapeXml(instructions.workspace.name)}`)
     if (instructions.workspace.root) lines.push(`- Workspace root: ${escapeXml(instructions.workspace.root)}`)
     if (instructions.workspace.id) lines.push(`- Project ID: ${escapeXml(instructions.workspace.id)}`)
+    if (instructions.workspace.worktreeBranch) {
+      const baseSuffix = instructions.workspace.worktreeBaseBranch
+        ? ` (base: ${escapeXml(instructions.workspace.worktreeBaseBranch)})`
+        : ''
+      lines.push(`- Git worktree branch: ${escapeXml(instructions.workspace.worktreeBranch)}${baseSuffix}`)
+    }
+    if (instructions.workspace.mainRoot) {
+      lines.push(`- Main repository root: ${escapeXml(instructions.workspace.mainRoot)}`)
+      lines.push('- This session runs in an isolated Git worktree. All file edits and shell commands operate inside the worktree root above.')
+    }
+    if (instructions.workspace.remote?.type === 'ssh') {
+      const r = instructions.workspace.remote
+      lines.push(`- Execution environment: Remote SSH host "${escapeXml(r.hostName || r.hostId)}" (${escapeXml(r.username)}@${escapeXml(r.host)}:${escapeXml(r.port ?? 22)}) via persistent qf-remote daemon`)
+      lines.push(`- Remote path style: POSIX (${escapeXml(r.remotePath || instructions.workspace.root || '/')})`)
+      lines.push('- All file tools, grep, git, and run_command execute on the remote SSH machine, not on the local QuickForge host.')
+      if (r.readOnly) {
+        lines.push('- Remote host policy: READ-ONLY. File writes, edits, and mutating git commands are blocked on this host.')
+      }
+      if (!r.forwardLocalApi) {
+        lines.push('- Local QuickForge HTTP API (QUICKFORGE_API_BASE) is not reachable from the remote machine.')
+      }
+    }
     if (lines.length) {
       parts.push(`
 <workspace_context>

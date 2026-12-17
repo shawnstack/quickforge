@@ -1,7 +1,7 @@
 import type { AgentEvent, AgentMessage, AgentState, ThinkingLevel } from '@earendil-works/pi-agent-core'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { ServerAgent, ServerAgentContextCompaction, ServerAgentContextUsage, PromptCapabilitySelection, FileContextReference } from '@/lib/server-agent'
-import type { AgentAccessMode, ChatScope, ProjectInfo } from '@/lib/types'
+import type { AgentAccessMode, ChatScope, ProjectInfo, SessionWorktreeRequest } from '@/lib/types'
 import { agentAccessModeToYoloMode, normalizeAgentAccessMode } from '@/lib/types'
 import type { GoalAction, GoalActionOptions, GoalState } from '@/lib/goal'
 import { randomId } from '@/lib/random-id'
@@ -10,6 +10,7 @@ import { normalizeSelectedCapabilities, withSelectedCapabilitiesSnapshot } from 
 type DeferredSessionAgentOptions = {
   scope: ChatScope
   project?: ProjectInfo
+  worktreeRequest?: SessionWorktreeRequest | null
   model: Model<Api>
   thinkingLevel: ThinkingLevel
   accessMode?: AgentAccessMode
@@ -20,6 +21,7 @@ type DeferredSessionAgentOptions = {
     options?: {
       scope?: ChatScope
       project?: ProjectInfo
+      worktree?: SessionWorktreeRequest | null
       attachToView?: boolean
       createdAt?: string
       title?: string
@@ -35,6 +37,7 @@ export class DeferredSessionAgent {
   getApiKey?: (provider: string) => Promise<string | undefined>
   readonly scope: ChatScope
   readonly project?: ProjectInfo
+  worktreeRequest?: SessionWorktreeRequest | null
   private readonly createAgent: DeferredSessionAgentOptions['createAgent']
   private readonly listeners = new Set<(event: AgentEvent) => void>()
   private disposed = false
@@ -68,6 +71,7 @@ export class DeferredSessionAgent {
     this.sessionId = `pending-${randomId()}`
     this.scope = options.scope
     this.project = options.project
+    this.worktreeRequest = options.worktreeRequest ?? null
     this.createAgent = options.createAgent
     const accessMode = normalizeAgentAccessMode(options.accessMode, options.yoloMode ? 'full-access' : 'default')
     this.state = {
@@ -296,6 +300,7 @@ export class DeferredSessionAgent {
         {
           scope: this.scope,
           project: this.project,
+          worktree: this.worktreeRequest ?? null,
           attachToView: true,
           accessMode: this.state.accessMode,
           yoloMode: this.state.yoloMode,

@@ -42,12 +42,13 @@ type WorkspaceTreeProjectReset = {
 
 type UseWorkspaceTreeOptions = {
   projectId?: string
+  worktreePath?: string
   open: boolean
   projectGuardRef: RefObject<WorkspaceInspectorProjectGuard>
   projectReset: WorkspaceTreeProjectReset
 }
 
-export function useWorkspaceTree({ projectId, open, projectGuardRef, projectReset }: UseWorkspaceTreeOptions) {
+export function useWorkspaceTree({ projectId, worktreePath, open, projectGuardRef, projectReset }: UseWorkspaceTreeOptions) {
   const { gitControllerRef, setChanges, setGitBranch, setGitError, setGitLoadStatus, setIsGitRepository } = projectReset
 
   const [treeState, dispatchTree] = useReducer(workspaceTreeReducer, {})
@@ -100,7 +101,9 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     const projectToken = projectGuardRef.current.token(projectId)
     dispatchTree({ type: 'request', path: directoryPath, generation, append: options.append, cursor: appendCursor })
     try {
-      if (!options.force && !options.append && current.status === 'idle') {
+      // 刷新后首次加载（idle）时读目录缓存 seed：TTL 内直接采用缓存（零网络）；
+      // 已过期则先用缓存渲染再走原有网络刷新（SWR），后续 success 会自然覆盖 seed。
+      if (!options.force && !options.append && current.status === 'idle' && !worktreePath) {
         const cached = await readWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath)
         if (cached && projectGuardRef.current.isCurrent(projectToken) && !controller.signal.aborted) {
           dispatchTree({ type: 'success', path: directoryPath, generation, entries: cached.entries, nextCursor: cached.nextCursor })
@@ -112,7 +115,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
         let cursor: string | undefined
         let nextCursor: string | null = null
         do {
-          const response = await getWorkspaceChildren(projectId, directoryPath, { cursor, signal: controller.signal })
+          const response = await getWorkspaceChildren(projectId, directoryPath, { cursor, signal: controller.signal, worktreePath })
           if (!projectGuardRef.current.isCurrent(projectToken) || controller.signal.aborted) return false
           refreshedEntries.push(...response.entries)
           nextCursor = response.nextCursor
@@ -120,7 +123,8 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
         } while (cursor && !workspaceTreeRefreshCoverageSatisfied(current, refreshedEntries, nextCursor))
 
         dispatchTree({ type: 'success', path: directoryPath, generation, entries: refreshedEntries, nextCursor })
-        if (nextCursor === null) {
+        // 仅聚合到完整目录（无下一页）才写缓存；部分页不写。
+        if (nextCursor === null && !worktreePath) {
           void writeWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath, refreshedEntries, nextCursor, false)
         }
         const latestState = treeStateRef.current
@@ -138,10 +142,11 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
           })
         }
       } else {
-        const response = await getWorkspaceChildren(projectId, directoryPath, { cursor: options.append ? appendCursor : undefined, signal: controller.signal })
+        const response = await getWorkspaceChildren(projectId, directoryPath, { cursor: options.append ? appendCursor : undefined, signal: controller.signal, worktreePath })
         if (!projectGuardRef.current.isCurrent(projectToken) || controller.signal.aborted) return false
         dispatchTree({ type: 'success', path: directoryPath, generation, entries: response.entries, nextCursor: response.nextCursor, append: options.append })
-        if (!options.append && response.nextCursor === null && !response.truncated) {
+        // 仅完整单页（非 append、无下一页、未截断）才写缓存。
+        if (!options.append && response.nextCursor === null && !response.truncated && !worktreePath) {
           void writeWorkspaceDirectoryCache(resolveServerCacheKey(), projectId, directoryPath, response.entries, response.nextCursor, response.truncated)
         }
         if (!options.append && !response.nextCursor) {
@@ -167,7 +172,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     } finally {
       if (treeRequestsRef.current.get(directoryPath) === controller) treeRequestsRef.current.delete(directoryPath)
     }
-  }, [projectGuardRef, projectId])
+  }, [projectGuardRef, projectId, worktreePath])
 
   /** 展开并按需加载目标文件的所有祖先目录，用于在文件树中定位当前打开的文件。 */
   const revealPath = useCallback((rawPath: string) => {
@@ -189,7 +194,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
           changed = true
         }
       }
-      if (changed && projectId) {
+      if (changed && projectId && !worktreePath) {
         void writeWorkspaceExpandedCache(resolveServerCacheKey(), projectId, [...next])
       }
       return changed ? next : current
@@ -197,7 +202,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     for (const ancestor of ancestors) {
       void loadTreeDirectory(ancestor)
     }
-  }, [loadTreeDirectory, projectId])
+  }, [loadTreeDirectory, projectId, worktreePath])
 
   function toggleTreeDirectory(path: string) {
     const normalized = normalizeWorkspaceTreePath(path)
@@ -206,7 +211,8 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     if (expanded) next.delete(normalized)
     else next.add(normalized)
     setExpandedPaths(next)
-    if (projectId) void writeWorkspaceExpandedCache(resolveServerCacheKey(), projectId, [...next])
+    // 展开状态变更即时同步缓存（含收起删除），供下次打开 Inspector 时恢复目录树。
+    if (projectId && !worktreePath) void writeWorkspaceExpandedCache(resolveServerCacheKey(), projectId, [...next])
     if (!expanded) void loadTreeDirectory(normalized)
   }
 
@@ -227,7 +233,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     const projectToken = projectGuardRef.current.token(projectId)
     setSearchState({ query, status: 'loading', entries: [], truncated: false })
     try {
-      const response = await searchWorkspace(projectId, query, { limit: 100, signal: controller.signal })
+      const response = await searchWorkspace(projectId, query, { limit: 100, signal: controller.signal, worktreePath })
       if (controller.signal.aborted || !projectGuardRef.current.isCurrent(projectToken)) return false
       setSearchState({ query, status: 'loaded', entries: response.entries, truncated: response.truncated })
       return true
@@ -244,7 +250,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
     } finally {
       if (searchControllerRef.current === controller) searchControllerRef.current = null
     }
-  }, [projectGuardRef, projectId])
+  }, [projectGuardRef, projectId, worktreePath])
 
   // 刷新按钮触发的重拉都走这里：目录树刷新期间保持 treeRefreshing，
   // afterRefresh（当前 reader 的重读）与目录刷新共享同一个 loading 窗口。
@@ -315,10 +321,10 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
       searchTimerRef.current = null
     }
     gitControllerRef.current?.abort()
-  }, [gitControllerRef, projectId, setChanges, setGitBranch, setGitError, setGitLoadStatus, setIsGitRepository])
+  }, [gitControllerRef, projectId, worktreePath, setChanges, setGitBranch, setGitError, setGitLoadStatus, setIsGitRepository])
 
   useEffect(() => {
-    if (!projectId || !open) return
+    if (!projectId || !open || worktreePath) return
     if (restoredExpandedProjectRef.current === projectId) return
     restoredExpandedProjectRef.current = projectId
     const projectToken = projectGuardRef.current.token(projectId)
@@ -343,7 +349,7 @@ export function useWorkspaceTree({ projectId, open, projectGuardRef, projectRese
       })
       for (const path of paths) void loadTreeDirectory(path)
     })()
-  }, [open, projectId, loadTreeDirectory, projectGuardRef])
+  }, [open, projectId, worktreePath, loadTreeDirectory, projectGuardRef])
 
   const rootEntries = workspaceTreeDirectory(treeState, '.').entries
   const trimmedFilter = filter.trim()

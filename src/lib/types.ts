@@ -6,6 +6,16 @@ import { t } from './i18n'
 
 export type { AgentAccessMode } from './agent-access-mode'
 export { agentAccessModeFromYoloMode, normalizeAgentAccessMode, agentAccessModeToYoloMode } from './agent-access-mode'
+export type {
+  ProjectWorktreeConfig,
+  ProjectWorktreeDefaultMode,
+  SessionWorktree,
+  SessionWorktreeRequest,
+  WorktreeNewSessionMode,
+} from './worktree-types'
+import type { ProjectWorktreeConfig, SessionWorktree } from './worktree-types'
+export type { SshExecutionTarget, SshRemoteInfo } from './ssh-types'
+import type { SshExecutionTarget } from './ssh-types'
 
 export type BackgroundTaskStatus = 'running' | 'idle' | 'error' | 'aborted'
 
@@ -24,6 +34,8 @@ export type ProjectInfo = {
   skills?: string[]
   commandDir?: string
   kind?: 'bot'
+  remote?: SshExecutionTarget
+  worktree?: ProjectWorktreeConfig
 }
 
 export type SkillsScope = 'global' | 'project'
@@ -55,6 +67,8 @@ export type SessionTitleSource = 'default' | 'fallback' | 'ai' | 'manual'
 export type QuickForgeSessionMetadata = SessionMetadata & {
   scope?: ChatScope
   projectId?: string
+  worktree?: SessionWorktree
+  executionTarget?: SshExecutionTarget
   source?: 'acp'
   titleSource?: SessionTitleSource
   accessMode?: AgentAccessMode
@@ -70,6 +84,8 @@ export type QuickForgeSessionMetadata = SessionMetadata & {
 export type QuickForgeSessionData = SessionData & {
   scope?: ChatScope
   projectId?: string
+  worktree?: SessionWorktree
+  executionTarget?: SshExecutionTarget
   source?: 'acp'
   titleSource?: SessionTitleSource
   accessMode?: AgentAccessMode
@@ -87,6 +103,7 @@ export type BackgroundTask = {
   agent: ServerAgent
   scope: ChatScope
   project?: ProjectInfo
+  worktree?: SessionWorktree | null
   title: string
   createdAt?: string
   status: BackgroundTaskStatus

@@ -7,6 +7,13 @@ import {
   resolveAgentProfileThinkingLevel,
 } from '../agent-profile-schema.mjs'
 import { projectContextFromId, defaultGlobalWorkspaceContext, readProjectConfig } from '../project-config.mjs'
+import {
+  createGitWorktree,
+  assertValidProjectWorktree,
+  isManagedWorktreePath,
+  sameWorktreePath,
+} from '../worktree-service.mjs'
+import { readWorktreeSettings } from '../worktree-settings.mjs'
 import { readStore } from '../storage.mjs'
 import { getGlobalMemoryRevision, getWorkspaceMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
 import { getWorkingMemoryRevision, isWorkingMemoryEnabled } from '../working-memory.mjs'
@@ -17,6 +24,7 @@ import { buildSystemPrompt } from '../session-utils.mjs'
 import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
 import { sessionSkillsContext } from '../tool-wiring.mjs'
+import { normalizeExecutionTarget, resolveRemoteWorkspaceContext } from '../workspace-backend/index.mjs'
 
 export function agentProfileSystemPrompt(agentProfile) {
   return agentProfile?.systemPrompt
@@ -38,9 +46,116 @@ function allowsNextIntentsPrompt(agentProfile, source) {
   )
 }
 
-export async function resolvedSessionSystemPrompt(projectId, agentProfile, source = null) {
+export function applyWorktreeToProjectContext(baseContext, worktree) {
+  if (!baseContext || !worktree || worktree.status === 'missing' || !worktree.path) return baseContext
+  if (sameWorktreePath(worktree.path, baseContext.workspaceRoot)) return baseContext
+  return {
+    ...baseContext,
+    workspaceRoot: worktree.path,
+    mainWorkspaceRoot: baseContext.mainWorkspaceRoot || baseContext.workspaceRoot,
+    isWorktree: true,
+    worktreePath: worktree.path,
+    worktreeBranch: worktree.branch,
+  }
+}
+
+export async function resolveSessionWorktree(baseContext, rawWorktree) {
+  if (!rawWorktree || typeof rawWorktree !== 'object' || !baseContext?.project?.path) {
+    return { projectContext: baseContext, worktree: null }
+  }
+
+  if (rawWorktree.mode === 'new') {
+    const created = await createGitWorktree(baseContext.project, {
+      branch: rawWorktree.branch,
+      baseBranch: rawWorktree.baseBranch,
+      copyIgnoredFiles: rawWorktree.copyIgnoredFiles,
+      setupCommand: rawWorktree.setupCommand,
+    })
+    const worktree = {
+      path: created.path,
+      branch: created.branch,
+      baseBranch: created.baseBranch,
+      managed: created.managed,
+      createdAt: created.createdAt,
+      status: 'active',
+    }
+    return {
+      projectContext: applyWorktreeToProjectContext(baseContext, worktree),
+      worktree,
+    }
+  }
+
+  if (rawWorktree.mode === 'attach') {
+    const matched = await assertValidProjectWorktree(baseContext.workspaceRoot, rawWorktree.path)
+    if (matched.isMain) {
+      return { projectContext: baseContext, worktree: null }
+    }
+    const worktreeSettings = await readWorktreeSettings()
+    const extraRoots = worktreeSettings.rootDir ? [worktreeSettings.rootDir] : []
+    const worktree = {
+      path: matched.path,
+      branch: matched.branch || rawWorktree.branch,
+      baseBranch: typeof rawWorktree.baseBranch === 'string' && rawWorktree.baseBranch.trim()
+        ? rawWorktree.baseBranch.trim()
+        : undefined,
+      managed: isManagedWorktreePath(matched.path, extraRoots),
+      createdAt: new Date().toISOString(),
+      status: 'active',
+    }
+    return {
+      projectContext: applyWorktreeToProjectContext(baseContext, worktree),
+      worktree,
+    }
+  }
+
+  if (typeof rawWorktree.path === 'string' && rawWorktree.path.trim()) {
+    try {
+      const matched = await assertValidProjectWorktree(baseContext.workspaceRoot, rawWorktree.path, { allowMissing: true })
+      if (matched.exists && !matched.isMain) {
+        const worktreeSettings = await readWorktreeSettings()
+        const extraRoots = worktreeSettings.rootDir ? [worktreeSettings.rootDir] : []
+        const worktree = {
+          path: matched.path,
+          branch: matched.branch || rawWorktree.branch,
+          baseBranch: rawWorktree.baseBranch,
+          managed: rawWorktree.managed === true || isManagedWorktreePath(matched.path, extraRoots),
+          createdAt: rawWorktree.createdAt,
+          status: 'active',
+        }
+        return {
+          projectContext: applyWorktreeToProjectContext(baseContext, worktree),
+          worktree,
+        }
+      }
+    } catch {
+      // Directory was removed or pruned outside QuickForge — degrade cleanly to missing.
+    }
+    return {
+      projectContext: baseContext,
+      worktree: {
+        path: rawWorktree.path,
+        branch: rawWorktree.branch,
+        baseBranch: rawWorktree.baseBranch,
+        managed: rawWorktree.managed === true || isManagedWorktreePath(rawWorktree.path),
+        createdAt: rawWorktree.createdAt,
+        status: 'missing',
+      },
+    }
+  }
+
+  return { projectContext: baseContext, worktree: null }
+}
+
+export async function resolvedSessionSystemPrompt(projectId, agentProfile, source = null, projectContext = null, worktree = null) {
   const allowNextIntents = allowsNextIntentsPrompt(agentProfile, source)
-  return `${await buildSystemPrompt(projectId, { allowNextIntents })}${agentProfileSystemPrompt(agentProfile)}`
+  const promptOptions = {
+    allowNextIntents,
+    ...(projectContext?.isRemote ? { projectContext } : {}),
+    ...(worktree && worktree.status !== 'missing' && worktree.path
+      ? { workspaceRoot: projectContext?.workspaceRoot || worktree.path, worktree }
+      : {}),
+  }
+  return `${await buildSystemPrompt(projectId, promptOptions)}${agentProfileSystemPrompt(agentProfile)}`
 }
 
 function skillsSelectionForSession(config, projectId) {
@@ -127,7 +242,13 @@ export async function reconcileSessionRuntimeConfig(session) {
   session.projectSkillNames = skillsSelection.projectSkillNames
 
   if (session.managedSystemPrompt !== false) {
-    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(session.projectId, session.agentProfile, session.source)
+    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
+      session.projectId,
+      session.agentProfile,
+      session.source,
+      session.projectContext,
+      session.worktree,
+    )
   }
   return true
 }
@@ -137,7 +258,10 @@ export async function reconcileSessionRuntimeConfig(session) {
  */
 export async function resolveSessionCreationContext({
   sessionId,
+  scope = 'global',
   projectId,
+  worktree: rawWorktree = null,
+  executionTarget: rawExecutionTarget = null,
   systemPrompt,
   model,
   modelRef,
@@ -161,6 +285,18 @@ export async function resolveSessionCreationContext({
   }
   projectContext ??= defaultGlobalWorkspaceContext()
 
+  const resolvedExecutionTarget = normalizeExecutionTarget(rawExecutionTarget)
+  if (resolvedExecutionTarget) {
+    projectContext = await resolveRemoteWorkspaceContext(projectContext, resolvedExecutionTarget)
+  }
+
+  let resolvedWorktree = null
+  if (scope === 'project' && projectId && rawWorktree && !projectContext?.isRemote) {
+    const worktreeResolution = await resolveSessionWorktree(projectContext, rawWorktree)
+    projectContext = worktreeResolution.projectContext
+    resolvedWorktree = worktreeResolution.worktree
+  }
+
   const projectConfig = await readProjectConfig()
   const configuredProject = projectId
     ? projectConfig.projects.find((project) => project.id === projectId)
@@ -169,9 +305,13 @@ export async function resolveSessionCreationContext({
     globalSkillNames: projectConfig.globalSkills,
     projectSkillNames: configuredProject?.skills,
   }
-  const profileSystemPrompt = agentProfileSystemPrompt(agentProfile)
-  const allowNextIntents = allowsNextIntentsPrompt(agentProfile, source)
-  const resolvedSystemPrompt = systemPrompt ?? `${await buildSystemPrompt(projectId, { allowNextIntents })}${profileSystemPrompt}`
+  const resolvedSystemPrompt = systemPrompt ?? await resolvedSessionSystemPrompt(
+    projectId,
+    agentProfile,
+    source,
+    projectContext,
+    resolvedWorktree,
+  )
 
   let resolvedAgentProfile = agentProfile
   let resolvedModel = model
@@ -218,6 +358,8 @@ export async function resolveSessionCreationContext({
   return {
     initialGoal,
     projectContext,
+    resolvedWorktree,
+    resolvedExecutionTarget: resolvedExecutionTarget || projectContext?.executionTarget || null,
     skillsContext,
     resolvedSystemPrompt,
     resolvedAgentProfile,
@@ -242,6 +384,8 @@ export function createSessionRecord({
   agent,
   projectContext,
   projectId,
+  worktree = null,
+  executionTarget = null,
   source,
   accessMode,
   resolvedYoloMode,
@@ -282,6 +426,8 @@ export function createSessionRecord({
     agent,
     projectContext,
     projectId,
+    worktree: worktree || null,
+    executionTarget: executionTarget || null,
     source: typeof source === 'string' && source.trim() ? source.trim() : null,
     accessMode,
     yoloMode: resolvedYoloMode,

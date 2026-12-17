@@ -19,6 +19,7 @@ import { createCommandToolPermissions } from './approval-store.mjs'
 import { createGoalControlTools, createGoalReportTool, activeGoalStatus } from './goal/engine.mjs'
 import { currentSessionTurnId } from './agent-turn-ids.mjs'
 import { deliverBackgroundCommandNotification } from './agent-background-commands.mjs'
+import { isSubagentWorktreeIsolationAllowed, readWorktreeSettings } from './worktree-settings.mjs'
 
 // ---------------------------------------------------------------------------
 // Tool definitions (server-side, no REST roundtrip)
@@ -99,9 +100,39 @@ function wrapAskUserToolDefinition(definition, parentSessionId) {
   }
 }
 
+function subagentToolForSettings(definition, allowWorktreeIsolation) {
+  if (allowWorktreeIsolation) return definition
+  const properties = definition?.parameters?.properties
+  if (!properties || !Object.prototype.hasOwnProperty.call(properties, 'isolation')) return definition
+  const { isolation: _removed, ...restProperties } = properties
+  return {
+    ...definition,
+    parameters: {
+      ...definition.parameters,
+      properties: restProperties,
+    },
+  }
+}
+
+function workflowToolForSettings(definition, allowWorktreeIsolation) {
+  if (allowWorktreeIsolation || typeof definition?.description !== 'string') return definition
+  return {
+    ...definition,
+    description: definition.description.replace(
+      ', isolation ("worktree" to run in an isolated temporary Git worktree)',
+      '',
+    ),
+  }
+}
+
 function wrapWorkspaceToolDefinition(definition, context, toolPermissions, options = {}) {
-  if (definition.name === 'run_subagent') return wrapSubagentToolDefinition(definition, options.parentSessionId)
-  if (definition.name === 'run_workflow') return wrapWorkflowToolDefinition(definition, options.parentSessionId)
+  const allowWorktreeIsolation = options.allowWorktreeIsolation !== false
+  if (definition.name === 'run_subagent') {
+    return wrapSubagentToolDefinition(subagentToolForSettings(definition, allowWorktreeIsolation), options.parentSessionId)
+  }
+  if (definition.name === 'run_workflow') {
+    return wrapWorkflowToolDefinition(workflowToolForSettings(definition, allowWorktreeIsolation), options.parentSessionId)
+  }
   if (definition.name === 'ask_user') return wrapAskUserToolDefinition(definition, options.parentSessionId)
   return wrapToolDefinition(definition, context, toolPermissions)
 }
@@ -196,6 +227,8 @@ export async function createServerTools(projectId, projectContext, skillsContext
   }
 
   if (includeWorkspaceTools && projectContext) {
+    const worktreeSettings = await readWorktreeSettings()
+    const allowWorktreeIsolation = isSubagentWorktreeIsolationAllowed(worktreeSettings)
     const definitions = workspaceTools.filter((definition) => (
       definition.name !== 'ask_user'
       && (includeSubagentTool || definition.name !== 'run_subagent')
@@ -203,7 +236,10 @@ export async function createServerTools(projectId, projectContext, skillsContext
     ))
     tools.push(...definitions
       .filter(isAllowed)
-      .map((definition) => wrapWorkspaceToolDefinition(definition, toolContext, toolPermissions, { parentSessionId })))
+      .map((definition) => wrapWorkspaceToolDefinition(definition, toolContext, toolPermissions, {
+        parentSessionId,
+        allowWorktreeIsolation,
+      })))
   }
 
   if (includeMcpTools) {

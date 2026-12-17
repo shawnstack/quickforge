@@ -20,6 +20,27 @@ export function normalizeAppearanceSettings(value: unknown): AppearanceSettings 
   }
 }
 
+const LIGHT_THEME_COLOR = '#ffffff'
+const DARK_THEME_COLOR = '#141518'
+
+type QuickForgeNativeBridge = {
+  setSystemBarTheme?: (dark: boolean) => void
+}
+
+/** Sync browser theme-color meta tag and Android native system bar icons with the active theme. */
+export function syncSystemBarTheme(theme: AppTheme) {
+  if (typeof document === 'undefined') return
+  const isDark = theme === 'dark'
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR)
+  const bridge = (window as Window & { QuickForgeBridge?: QuickForgeNativeBridge }).QuickForgeBridge
+  try {
+    bridge?.setSystemBarTheme?.(isDark)
+  } catch {
+    return
+  }
+}
+
 /**
  * Apply an appearance setting to the DOM.
  * Theme switching works by toggling the `dark` class on <html>: the light/dark
@@ -33,6 +54,7 @@ export function applyAppearanceSettings(settings: AppearanceSettings) {
   const root = document.documentElement
   root.classList.toggle('dark', normalized.theme === 'dark')
   root.style.setProperty('color-scheme', normalized.theme)
+  syncSystemBarTheme(normalized.theme)
 }
 
 /** Read the currently active theme straight from the DOM (always in sync). */

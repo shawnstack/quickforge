@@ -5,7 +5,7 @@
 
 ## 本轮：中旬审计批次 4 与批次 6 验收、Wiki 同步与本地提交（2026-12-17）
 
-> **从这里接**：已完成 Inline Cards 会话回滚清理、Plugins 注册表多项目 LRU 缓存与 `serverBootId` 重启基线、工作台抽屉与屏保双向竞态修复的全量验证、Wiki 同步、harness 归档与本地提交（尚未推送远端）。
+> **从这里接**：已完成 Inline Cards 会话回滚清理、Plugins 注册表多项目 LRU 缓存与 `serverBootId` 重启基线、工作台抽屉与屏保双向竞态修复的全量验证、Wiki 同步、harness 归档与本地提交，并已合流 `origin/dev` 的 Worktree 与 SSH 远程执行更新后推送至远端。
 
 - **改动**：22 个修改文件 + 5 个新增测试文件 + 5 个 `docs/wiki` 文档更新 + harness 归档。
 - **验证**：全量 `npm run test`（762/762 全绿）、`npx tsc -b` 0 错误、`npm run lint` 0 错误、`npm run check:wiki:strict` `bad=0`。

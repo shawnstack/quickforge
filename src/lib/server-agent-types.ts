@@ -4,11 +4,14 @@ import type { AgentAccessMode } from '@/lib/agent-access-mode'
 import type { GoalState } from '@/lib/goal'
 import type { SelectedCapability } from '@/lib/selected-capabilities'
 import type { SessionLeaseSnapshot } from '@/lib/session-lease-client'
+import type { SessionWorktree } from '@/lib/worktree-types'
+import type { SshExecutionTarget, SshRemoteInfo } from '@/lib/ssh-types'
 
 export type ServerAgentLocalEvent =
   | AgentEvent
   | { type: 'error'; error: string }
   | { type: 'goal_updated'; goal: GoalState | null }
+  | { type: 'worktree_updated'; worktree: SessionWorktree | null }
   | { type: 'message_metadata_updated' }
   | { type: 'session_lease'; lease: SessionLeaseSnapshot }
   | { type: 'title_updated'; title: string; titleSource?: string }
@@ -83,6 +86,14 @@ export type ServerAgentPendingToolApproval = {
     label?: string
     sessionId?: string
   }
+  remoteTarget?: {
+    hostId: string
+    hostName: string
+    host: string
+    port: number
+    username: string
+    remotePath: string
+  }
   requestedAt?: number
   expiresAt?: number
   sessionId?: string
@@ -140,6 +151,9 @@ export type ServerAgentConfig = {
     sessionLease?: SessionLeaseSnapshot
     goal?: GoalState | null
     title?: string
+    worktree?: SessionWorktree | null
+    executionTarget?: SshExecutionTarget | null
+    remote?: SshRemoteInfo | null
     stateVersion?: number
     source?: string
   }
@@ -248,4 +262,8 @@ export type ServerAgentStateSnapshot = {
   persistDegraded?: boolean
   lease?: { clientId?: string; acquiredAt?: string; renewedAt?: string; expiresAt?: string; fence?: number } | null
   goal?: GoalState | null
+  /** Bound git worktree metadata; null/absent means main project workspace. */
+  worktree?: SessionWorktree | null
+  executionTarget?: SshExecutionTarget | null
+  remote?: SshRemoteInfo | null
 }

@@ -26,6 +26,17 @@ import {
   lastAssistantTextEntry,
   withSubagentWorkReport,
 } from './subagent/progress-report.mjs'
+import {
+  createGitWorktree,
+  generateWorktreeBranchName,
+  inspectWorktreeSafety,
+  removeGitWorktree,
+} from './worktree-service.mjs'
+import {
+  isSubagentWorktreeIsolationAllowed,
+  readWorktreeSettings,
+} from './worktree-settings.mjs'
+import { createSubagentRemoteWorktree, settleSubagentRemoteWorktree } from './ssh/remote-worktree.mjs'
 
 const SUBAGENT_TRACE_THROTTLE_MS = 150
 
@@ -47,7 +58,9 @@ export async function runSubagent(parentSession, toolCallId, params, parentSigna
     task: params?.task,
     context: params?.context,
     expectedOutput: params?.expectedOutput,
-  }, parentSignal, onUpdate)
+  }, parentSignal, onUpdate, {
+    isolation: params?.isolation === 'worktree' ? 'worktree' : undefined,
+  })
 }
 
 /**
@@ -73,6 +86,7 @@ export async function runWorkflowSubagent(parentSession, toolCallId, params, par
   }, parentSignal, onUpdate, {
     stepLabel: params?.label,
     workflowLabel: params?.workflowLabel,
+    isolation: params?.isolation === 'worktree' ? 'worktree' : undefined,
     trace: false,
     workReport: false,
   })
@@ -128,7 +142,72 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
 
   logLifecycle('info', 'started')
 
+  let isolatedWorktree = null
+  let isolatedWorktreeSettings = null
+  let effectiveProjectContext = parentSession.projectContext
+  let worktreeSettlement = null
+  const mainRepoRoot = parentSession.projectContext?.mainWorkspaceRoot || parentSession.projectContext?.workspaceRoot
+
+  const settleIsolatedWorktree = async () => {
+    if (!isolatedWorktree || worktreeSettlement) return worktreeSettlement
+    const wt = isolatedWorktree
+    try {
+      if (parentSession.projectContext?.isRemote) {
+        worktreeSettlement = await settleSubagentRemoteWorktree(parentSession.projectContext, wt)
+        return worktreeSettlement
+      }
+      const safety = await inspectWorktreeSafety(mainRepoRoot, wt.path, wt.baseBranch)
+      const shouldClean = isolatedWorktreeSettings?.subagentCleanup !== 'never'
+        && safety.exists
+        && safety.dirtyCount === 0
+        && safety.unmergedCommits === 0
+      if (shouldClean) {
+        await removeGitWorktree(mainRepoRoot, wt.path, { force: true, deleteBranch: true, baseBranch: wt.baseBranch })
+        worktreeSettlement = { path: wt.path, branch: wt.branch, baseBranch: wt.baseBranch, cleaned: true, dirtyCount: 0, unmergedCommits: 0 }
+      } else {
+        worktreeSettlement = { path: wt.path, branch: wt.branch, baseBranch: wt.baseBranch, cleaned: false, dirtyCount: safety.dirtyCount, unmergedCommits: safety.unmergedCommits }
+      }
+    } catch (cleanupError) {
+      logger.warn('Failed to settle isolated subagent worktree', {
+        subagentSessionId,
+        worktreePath: wt.path,
+        error: cleanupError?.message || cleanupError,
+      })
+      worktreeSettlement = { path: wt.path, branch: wt.branch, baseBranch: wt.baseBranch, cleaned: false }
+    }
+    return worktreeSettlement
+  }
+
   try {
+    if (options.isolation === 'worktree') {
+      isolatedWorktreeSettings = await readWorktreeSettings()
+      if (!isSubagentWorktreeIsolationAllowed(isolatedWorktreeSettings)) {
+        throw new Error('Git worktree isolation for subagents is disabled in settings.')
+      }
+      if (parentSession.projectContext?.isRemote) {
+        const remoteWt = await createSubagentRemoteWorktree(parentSession.projectContext)
+        isolatedWorktree = remoteWt.worktree
+        effectiveProjectContext = remoteWt.projectContext
+      } else {
+        const baseProject = parentSession.projectContext?.project
+          ? { ...parentSession.projectContext.project, path: mainRepoRoot }
+          : { id: parentSession.projectId || 'subagent', name: 'workspace', path: mainRepoRoot }
+        isolatedWorktree = await createGitWorktree(baseProject, {
+          branch: generateWorktreeBranchName(isolatedWorktreeSettings.subagentBranchPrefix),
+          runBootstrap: true,
+          worktreeSettings: isolatedWorktreeSettings,
+        })
+        effectiveProjectContext = {
+          ...parentSession.projectContext,
+          workspaceRoot: isolatedWorktree.path,
+          mainWorkspaceRoot: mainRepoRoot,
+          isWorktree: true,
+          worktreePath: isolatedWorktree.path,
+          worktreeBranch: isolatedWorktree.branch,
+        }
+      }
+    }
+
     const {
       model: subagentModel,
       thinkingLevel: subagentThinkingLevel,
@@ -143,7 +222,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
 
     const tools = await createServerTools(
       parentSession.projectId,
-      parentSession.projectContext,
+      effectiveProjectContext,
       sessionSkillsContext(parentSession),
       true,
       (toolName) => {
@@ -221,7 +300,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     const systemPrompt = composeSubagentSystemPrompt({
       definition,
       parentSystemPrompt: parentSession.agent.state.systemPrompt,
-      projectContext: parentSession.projectContext,
+      projectContext: effectiveProjectContext,
       effectiveAllowedTools,
     })
     const userMessage = {
@@ -364,10 +443,18 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         phaseLabel: 'during this run',
         excludeIndex: finalEntry ? finalEntry.index : -1,
       })
+      const settledWorktree = await settleIsolatedWorktree()
+      let finalContent = options.workReport === false ? content : withSubagentWorkReport(content, workReport)
+      if (settledWorktree && !settledWorktree.cleaned) {
+        finalContent += `\n\n[Isolated Worktree Retained]\n- Branch: ${settledWorktree.branch}\n- Path: ${settledWorktree.path}\n- Uncommitted files: ${settledWorktree.dirtyCount ?? 0}, New commits: ${settledWorktree.unmergedCommits ?? 0}`
+      }
       logTerminalLifecycle('info', 'completed')
       return {
-        content: options.workReport === false ? content : withSubagentWorkReport(content, workReport),
-        details: buildSubagentFinalDetails(buildDetailsInput()),
+        content: finalContent,
+        details: {
+          ...buildSubagentFinalDetails(buildDetailsInput()),
+          ...(settledWorktree ? { worktree: settledWorktree } : {}),
+        },
       }
     } catch (error) {
       if (error && typeof error === 'object' && !error.quickforgeSubagentDetails) {
@@ -389,6 +476,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     } finally {
       clearTimeout(timeout)
       parentSignal?.removeEventListener?.('abort', onParentAbort)
+      await settleIsolatedWorktree()
       emitSubagentTrace()
     }
   } catch (error) {

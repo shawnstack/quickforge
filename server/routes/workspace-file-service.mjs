@@ -3,6 +3,11 @@ import { resolveWorkspacePath, assertSafeWorkspacePath, toWorkspaceRelative } fr
 import { promises as fs } from 'node:fs'
 import { openPathInFileManager, openPathInVSCode, openPathInIDEA, openPresentationFile } from '../utils/platform.mjs'
 import { inspectPresentation } from './workspace-presentation-service.mjs'
+import {
+  statRemoteWorkspaceTextFile,
+  readRemoteWorkspaceTextFile,
+  readRemoteWorkspacePreview,
+} from './workspace-remote-service.mjs'
 
 const MAX_PREVIEW_BYTES = 5 * 1024 * 1024
 
@@ -128,6 +133,9 @@ async function statWorkspaceFileChecked(file, context) {
 // 安全校验 + stat（不读内容）：普通读取与 meta 轻量探测共用，保证两条路径
 // 的 400/403/404/413 错误语义完全一致。
 export async function statWorkspaceTextFile(context, relativePath) {
+  if (context?.backend?.isRemote) {
+    return statRemoteWorkspaceTextFile(context, relativePath)
+  }
   const file = resolveWorkspacePath(relativePath, context)
   const stat = await statWorkspaceFileChecked(file, context)
   if (!stat.isFile()) {
@@ -144,6 +152,9 @@ export async function statWorkspaceTextFile(context, relativePath) {
 }
 
 export async function readWorkspaceTextFile(context, relativePath) {
+  if (context?.backend?.isRemote) {
+    return readRemoteWorkspaceTextFile(context, relativePath)
+  }
   const info = await statWorkspaceTextFile(context, relativePath)
   let buffer
   try {
@@ -194,6 +205,9 @@ export function workspacePreviewIssueFromError(error, requestedPath = '') {
 }
 
 export async function inspectWorkspacePreviewFile(context, relativePath) {
+  if (context?.backend?.isRemote) {
+    return readRemoteWorkspacePreview(context, relativePath, previewContentType, PREVIEW_ALLOWED_EXTENSIONS)
+  }
   const file = resolveWorkspacePath(relativePath, context)
   await assertSafeWorkspacePath(file, context)
   const extension = path.extname(file).toLowerCase()
@@ -232,6 +246,12 @@ export function ifNoneMatchSatisfied(headerValue, etag) {
 }
 
 export async function openWorkspaceExternalPath(context, inputPath, target, openers = {}) {
+  if (context?.backend?.isRemote) {
+    throw Object.assign(new Error('Opening remote SSH files in local desktop applications is not supported'), {
+      statusCode: 400,
+      errorCode: 'REMOTE_PROJECT_LOCAL_OPEN_UNSUPPORTED',
+    })
+  }
   if (target === 'presentation') {
     const { file } = await inspectPresentation(context, inputPath)
     await (openers.presentation ?? openPresentationFile)(file)

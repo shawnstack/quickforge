@@ -119,6 +119,12 @@ server/
 ├── scheduled-task-instruction-parser.mjs # 自然语言→cron 草稿解析 (113 行)
 ├── terminal/                 # 本地交互式终端 PTY 会话管理
 ├── project-route-context.mjs # 路由层把 projectId 解析成请求上下文（resolveRequestedProject）
+├── worktree-settings.mjs     # Git Worktree 全局与项目级设置归一化、默认策略与 Subagent 隔离判定 (159 行)
+├── worktree-service.mjs      # Git Worktree 生命周期服务：列举/创建/安全校验/句柄释放/删除/merge·squash 合流/prune
+├── worktree-helpers.mjs      # Worktree 路径归一化、Git 状态辅助、porcelain 解析与 bootstrap (314 行)
+├── remote-daemon/            # 远端常驻守护进程 qf-remote（protocol/fs/search/exec/pty/git/discover + 单文件零依赖 bundle 组装）
+├── ssh/                      # SSH 远程执行底座（ssh2 连接池、Single-Flight 自动部署与 Node 运行时引导、~/.ssh/config 解析、known_hosts TOFU/变更阻断、AES-256-GCM/内存分级凭证、远程项目与备份 IO 适配）
+├── workspace-backend/        # 统一 WorkspaceBackend 抽象层（LocalBackend / RemoteSshBackend + POSIX/win32 path-ops 解耦）
 ├── routes/                   # API 路由处理器
 ├── tools/                    # 工作区工具定义和实现
 └── utils/                    # 工具函数

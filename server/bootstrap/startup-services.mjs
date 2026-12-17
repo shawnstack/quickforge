@@ -43,6 +43,7 @@ import { shutdown as shutdownAgentManager } from '../agent-manager.mjs'
 import { shutdownMcpConnections } from '../mcp/registry.mjs'
 import { shutdownPlugins } from '../plugins/registry.mjs'
 import { shutdownTerminalSessions } from '../terminal/terminal-manager.mjs'
+import { sshConnectionManager } from '../ssh/connection-manager.mjs'
 import { getSqliteStorage } from '../sqlite/database.mjs'
 import { recoverScheduledRunsRestorePlan } from '../scheduled-runs-backup.mjs'
 import { getSessionIndexDiagnostics } from '../session-index-service.mjs'
@@ -138,6 +139,7 @@ export async function stopRuntimeServices({ stopVite }) {
   await shutdownMcpConnections()
   await shutdownPlugins()
   shutdownTerminalSessions()
+  await sshConnectionManager.shutdownAll()
 }
 
 // 关闭 SQLite 之前先释放各存储服务的定时刷新器。

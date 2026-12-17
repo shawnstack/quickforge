@@ -1,4 +1,4 @@
-import { Archive, Loader2, Pin, PinOff } from 'lucide-react'
+import { Archive, GitFork, Loader2, Pin, PinOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -83,10 +83,22 @@ export function SidebarSessionRow({
 }: SidebarSessionRowProps) {
   const timeSlotContent = sessionTimeSlotContent(session, timeText, sessionTaskStatus, completedSessionIds)
   const titleMarquee = (
-    <SessionTitleMarquee
-      className={cn(sidebarSessionTitleClass, selected && activeSessionTitleClass)}
-      title={sessionTitle(session.title)}
-    />
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      {session.worktree?.path ? (
+        <span
+          className="inline-flex shrink-0 text-muted-foreground"
+          title={session.worktree.branch
+            ? `${t('gitWorktree')}: ${session.worktree.branch}`
+            : t('gitWorktreeBadgeTitle', { path: session.worktree.path })}
+        >
+          <GitFork className="size-3" aria-hidden="true" />
+        </span>
+      ) : null}
+      <SessionTitleMarquee
+        className={cn(sidebarSessionTitleClass, selected && activeSessionTitleClass)}
+        title={sessionTitle(session.title)}
+      />
+    </span>
   )
 
   return (

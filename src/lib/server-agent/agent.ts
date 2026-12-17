@@ -2,6 +2,7 @@ import type { AgentEvent, AgentMessage, ThinkingLevel } from '@earendil-works/pi
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { AgentAccessMode } from '@/lib/agent-access-mode'
 import type { GoalAction, GoalActionOptions, GoalState } from '@/lib/goal'
+import type { SessionWorktree } from '@/lib/worktree-types'
 import { globalAgentSseClient } from '../global-agent-sse-client'
 import { clearSessionLiveToolResults } from '../live-tool-results-store'
 import { GoalStateController } from '../goal-state-controller'
@@ -511,6 +512,35 @@ export class ServerAgent {
     config: CreateServerAgentConfig = {},
   ): Promise<ServerAgent> {
     return createSession(sessionId, config, ServerAgent.factoryHooks)
+  }
+
+  async detachWorktree(): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/api/agents/${encodeURIComponent(this.sessionId)}/worktree/detach`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...this.writeHeaders() },
+    })
+    const body = await res.json().catch(() => null)
+    if (!res.ok) {
+      throw new Error(body?.error || `Failed to detach worktree: HTTP ${res.status}`)
+    }
+    this.state.worktree = null
+    this.emitToListeners({ type: 'worktree_updated', worktree: null })
+  }
+
+  async recreateWorktree(options?: { branch?: string; baseBranch?: string }): Promise<SessionWorktree | null> {
+    const res = await fetch(`${this.baseUrl}/api/agents/${encodeURIComponent(this.sessionId)}/worktree/recreate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...this.writeHeaders() },
+      body: JSON.stringify(options ?? {}),
+    })
+    const body = await res.json().catch(() => null)
+    if (!res.ok) {
+      throw new Error(body?.error || `Failed to recreate worktree: HTTP ${res.status}`)
+    }
+    const nextWorktree = (body?.worktree ?? null) as SessionWorktree | null
+    this.state.worktree = nextWorktree
+    this.emitToListeners({ type: 'worktree_updated', worktree: nextWorktree })
+    return nextWorktree
   }
 
   /** 轮级回滚 HTTP 目标：只依赖这三项，兼容不经构造函数的原型实例。 */

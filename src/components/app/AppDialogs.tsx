@@ -1,11 +1,15 @@
-import type { ComponentProps } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 import { BotSettingsDialog, NewBotDialog } from '@/components/bots/BotDialogs'
 import { GitCommitPushDialog } from '@/components/git/GitCommitPushDialog'
 import { GitGraphDialog } from '@/components/git/GitGraphDialog'
+import { GitWorktreeCreateDialog, GitWorktreeMergeDialog } from '@/components/git/GitWorktreeDialog'
+import type { GitWorktreeCreateResponse, GitWorktreeMergeResponse } from '@/components/workspace/workspace-types'
 import { ProjectDirectoryPicker } from '@/components/project-directory-picker'
 import { ShareConversationDialog } from '@/components/share/ShareConversationDialog'
 import { SkillsDialog } from '@/components/skills'
 import { ToastContainer } from '@/components/ui/toast'
+import { SshHostKeyDialog } from '@/components/ssh/SshHostKeyDialog'
+import { useSshStore } from '@/stores/ssh-store'
 import type { ProjectInfo } from '@/lib/types'
 import type { SkillsDialogRequest } from '@/stores/ui-store'
 
@@ -15,11 +19,23 @@ type GitDialogsProps = {
   commitOpen: boolean
   onCommitOpenChange: (open: boolean) => void
   project?: ProjectInfo
+  worktreePath?: string
   status?: ComponentProps<typeof GitCommitPushDialog>['status']
   onStatusChange: ComponentProps<typeof GitCommitPushDialog>['onStatusChange']
   onCheckout: ComponentProps<typeof GitCommitPushDialog>['onCheckout']
   onRefreshStatus: ComponentProps<typeof GitCommitPushDialog>['onRefreshStatus']
   onCompleted: ComponentProps<typeof GitCommitPushDialog>['onCompleted']
+  worktreeCreateOpen: boolean
+  onWorktreeCreateOpenChange: (open: boolean) => void
+  onWorktreeCreated: (created: GitWorktreeCreateResponse) => void
+  worktreeMergeTarget: {
+    projectId: string
+    worktreePath: string
+    worktreeBranch: string
+    defaultTargetBranch?: string
+  } | null
+  onWorktreeMergeTargetChange: (target: GitDialogsProps['worktreeMergeTarget']) => void
+  onWorktreeMerged: (result: GitWorktreeMergeResponse) => void
 }
 
 type SkillsDialogGroupProps = {
@@ -51,20 +67,42 @@ export function AppGitDialogs({ git }: { git: GitDialogsProps }) {
         <GitGraphDialog
           projectId={project.id}
           projectName={project.name}
+          worktreePath={git.worktreePath}
           onClose={() => git.onGraphOpenChange(false)}
         />
       ) : null}
       {git.commitOpen ? (
         <GitCommitPushDialog
-          key={project?.id ?? 'git-commit'}
+          key={`${project?.id ?? 'git-commit'}:${git.worktreePath ?? ''}`}
           open
           projectId={project?.id}
+          worktreePath={git.worktreePath}
           status={git.status}
           onClose={() => git.onCommitOpenChange(false)}
           onCheckout={git.onCheckout}
           onRefreshStatus={git.onRefreshStatus}
           onStatusChange={git.onStatusChange}
           onCompleted={git.onCompleted}
+        />
+      ) : null}
+      {git.worktreeCreateOpen && project?.id ? (
+        <GitWorktreeCreateDialog
+          open
+          projectId={project.id}
+          defaultBaseBranch={project.worktree?.defaultBaseBranch || git.status?.branch}
+          onClose={() => git.onWorktreeCreateOpenChange(false)}
+          onCreated={git.onWorktreeCreated}
+        />
+      ) : null}
+      {git.worktreeMergeTarget ? (
+        <GitWorktreeMergeDialog
+          open
+          projectId={git.worktreeMergeTarget.projectId}
+          worktreePath={git.worktreeMergeTarget.worktreePath}
+          worktreeBranch={git.worktreeMergeTarget.worktreeBranch}
+          defaultTargetBranch={git.worktreeMergeTarget.defaultTargetBranch}
+          onClose={() => git.onWorktreeMergeTargetChange(null)}
+          onMerged={git.onWorktreeMerged}
         />
       ) : null}
     </>
@@ -84,8 +122,10 @@ export function AppOverlays({
   share: ComponentProps<typeof ShareConversationDialog>
   toast: ComponentProps<typeof ToastContainer>
 }) {
+  useEffect(() => useSshStore.getState().startEventStream(), [])
   return (
     <>
+      <SshHostKeyDialog />
       <ProjectDirectoryPicker {...picker} />
       <SkillsDialog
         open={Boolean(skills.dialog)}

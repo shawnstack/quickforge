@@ -13,6 +13,7 @@ import { nextTerminalName, profileFromCapabilities, useTerminalPendingCommand } 
 
 type TerminalDockProps = {
   project?: ProjectInfo
+  worktreePath?: string
   onCollapse: () => void
   pendingCommand?: PendingTerminalCommand | null
   onPendingCommandHandled?: (id: number) => void
@@ -27,7 +28,7 @@ const MIN_HEIGHT = 180
 const MAX_HEIGHT_RATIO = 0.7
 const DEFAULT_HEIGHT = 320
 
-export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCommandHandled, variant = 'dock', singleSession = false, panelInstanceId, panelSessionId, onPanelSessionReady }: TerminalDockProps) {
+export function TerminalDock({ project, worktreePath, onCollapse, pendingCommand, onPendingCommandHandled, variant = 'dock', singleSession = false, panelInstanceId, panelSessionId, onPanelSessionReady }: TerminalDockProps) {
   const [capabilities, setCapabilities] = useState<TerminalCapabilities | null>(null)
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string>()
@@ -91,7 +92,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
   const refreshSessions = useCallback(async () => {
     const requestProjectId = projectId
     const requestEpoch = projectEpochRef.current
-    const payload = await listTerminalSessions(requestProjectId)
+    const payload = await listTerminalSessions(requestProjectId, worktreePath)
     if (!isCurrentProjectRequest(requestEpoch, requestProjectId)) return []
     setSessions(payload.sessions)
     setActiveSessionId((current) => {
@@ -99,7 +100,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
       return payload.sessions[0]?.id
     })
     return payload.sessions
-  }, [isCurrentProjectRequest, projectId])
+  }, [isCurrentProjectRequest, projectId, worktreePath])
 
   const createSession = useCallback(async (existingSessions: TerminalSession[], shellProfileId?: string) => {
     if (creatingRef.current) return
@@ -114,6 +115,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
     try {
       const session = await createTerminalSession({
         projectId: requestProjectId,
+        worktreePath,
         name: nextTerminalName(existingSessions, profile),
         cols: 120,
         rows: 30,
@@ -137,7 +139,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
         if (mountedRef.current) setCreating(false)
       }
     }
-  }, [capabilities, isCurrentProjectRequest, isPanelInstance, projectId])
+  }, [capabilities, isCurrentProjectRequest, isPanelInstance, projectId, worktreePath])
 
   useEffect(() => {
     let disposed = false
@@ -147,7 +149,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
       setLoading(true)
       setError(undefined)
       try {
-        const [nextCapabilities, payload] = await Promise.all([getTerminalCapabilities(), listTerminalSessions(projectId)])
+        const [nextCapabilities, payload] = await Promise.all([getTerminalCapabilities(), listTerminalSessions(projectId, worktreePath)])
         if (disposed) return
         setCapabilities(nextCapabilities)
         if (nextCapabilities.enabled && isPanelInstance && panelSessionId && payload.sessions.some((session) => session.id === panelSessionId)) {
@@ -162,6 +164,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
           try {
             const session = await createTerminalSession({
               projectId,
+              worktreePath,
               name: nextTerminalName(payload.sessions, defaultProfile),
               cols: 120,
               rows: 30,
@@ -186,6 +189,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
           const defaultProfile = profileFromCapabilities(nextCapabilities)
           createTerminalSession({
             projectId,
+            worktreePath,
             name: nextTerminalName([], defaultProfile),
             cols: 120,
             rows: 30,
@@ -212,7 +216,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
     void load()
 
     return () => { disposed = true }
-  }, [isPanelInstance, panelSessionId, projectId])
+  }, [isPanelInstance, panelSessionId, projectId, worktreePath])
 
   useEffect(() => {
     if (!shellMenuOpen) return undefined
@@ -243,6 +247,7 @@ export function TerminalDock({ project, onCollapse, pendingCommand, onPendingCom
     pendingCommand,
     onPendingCommandHandled,
     projectId,
+    worktreePath,
     capabilities,
     sessions,
     activeSession,

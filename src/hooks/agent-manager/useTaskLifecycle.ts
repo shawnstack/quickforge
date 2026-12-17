@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import type { ServerAgent } from '@/lib/server-agent'
 import type { DeferredSessionAgent } from '@/lib/deferred-session-agent'
 import { generateTitle, titleNeedsGeneration } from '@/lib/message-utils'
-import type { BackgroundTask, BackgroundTaskStatus, ChatScope, ProjectInfo } from '@/lib/types'
+import type { BackgroundTask, BackgroundTaskStatus, ChatScope, ProjectInfo, SessionWorktree } from '@/lib/types'
 import { disposeAgentTask, selectAgentTaskEvictions, touchAgentTask } from '@/lib/agent-task-retention'
 import { syncSessionUrl } from './session-loader'
 
@@ -21,6 +21,7 @@ interface TaskLifecycleParams {
   setCurrentRuntimeScopeId: Dispatch<SetStateAction<string>>
   setCurrentTitle: Dispatch<SetStateAction<string>>
   setCurrentToolProject: Dispatch<SetStateAction<ProjectInfo | undefined>>
+  setCurrentWorktree: Dispatch<SetStateAction<SessionWorktree | null>>
   setTaskStatuses: Dispatch<SetStateAction<Record<string, BackgroundTaskStatus>>>
 }
 
@@ -41,6 +42,7 @@ export function useTaskLifecycle(params: TaskLifecycleParams) {
     setCurrentRuntimeScopeId,
     setCurrentTitle,
     setCurrentToolProject,
+    setCurrentWorktree,
     setTaskStatuses,
   } = params
 
@@ -103,6 +105,7 @@ export function useTaskLifecycle(params: TaskLifecycleParams) {
     setCurrentRuntimeScopeId(runtimeScopeId)
     setCurrentTitle(task.title)
     setCurrentToolProject(task.project)
+    setCurrentWorktree(task.worktree ?? task.agent.state.worktree ?? null)
     agentRef.current = task.agent
     setAgent(task.agent)
     syncSessionUrl(task.sessionId)
@@ -120,6 +123,7 @@ export function useTaskLifecycle(params: TaskLifecycleParams) {
     setCurrentSessionId,
     setCurrentTitle,
     setCurrentToolProject,
+    setCurrentWorktree,
   ])
 
   return {

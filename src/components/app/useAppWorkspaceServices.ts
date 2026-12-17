@@ -1,5 +1,15 @@
-import { useCallback, useEffect, type MutableRefObject } from 'react'
-import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
+import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react'
+import type {
+  GitWorktreeCreateResponse,
+  GitWorktreeInfo,
+  GitWorktreeMergeResponse,
+  WorkspaceInspectorOpenRequestInput,
+  WorkspaceInspectorRuntimeScope,
+} from '@/components/workspace/workspace-types'
+import { showAlert } from '@/components/ui/confirm-dialog'
+import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
+import type { SessionWorktreeRequest } from '@/lib/types'
+import { resolveEffectiveNewSessionWorktreeMode, useWorktreeSettings } from '@/lib/worktree-settings'
 import { useAgentSessionEvents } from '@/hooks/useAgentSessionEvents'
 import type { AgentManager } from '@/hooks/useAgentManager'
 import { useAppBootstrap } from '@/hooks/useAppBootstrap'
@@ -104,14 +114,202 @@ export function useAppWorkspaceServices({
     requestWorkspaceInspector({ projectId, kind: 'review', view: 'changes' })
   }, [agentManager.currentToolProject?.id, requestWorkspaceInspector, setArtifactPreviewOpen])
 
+  const activeWorktreePath = agentManager.currentWorktree?.status === 'missing'
+    ? undefined
+    : agentManager.currentWorktree?.path
+
+  const worktreeSettings = useWorktreeSettings()
+  const [pendingWorktreeEntry, setPendingWorktreeEntry] = useState<{
+    scopeId: string
+    projectId?: string
+    request: SessionWorktreeRequest | null
+  } | null>(null)
+  const deferredProjectAgent = agentManager.agent instanceof DeferredSessionAgent
+    && agentManager.agent.scope === 'project'
+    ? agentManager.agent
+    : null
+  const hasExplicitPendingWorktree = Boolean(
+    pendingWorktreeEntry
+    && pendingWorktreeEntry.scopeId === agentManager.currentRuntimeScopeId
+    && pendingWorktreeEntry.projectId === agentManager.currentToolProject?.id,
+  )
+  const effectiveDefaultWorktreeMode = resolveEffectiveNewSessionWorktreeMode(
+    worktreeSettings,
+    agentManager.currentToolProject,
+  )
+  const defaultNewWorktreeBaseBranch = agentManager.currentToolProject?.worktree?.defaultBaseBranch
+    || gitState.titleGitStatus?.branch
+    || undefined
+  const isGitRepository = gitState.titleGitStatus?.isGitRepository === true
+  const pendingWorktreeRequest = useMemo<SessionWorktreeRequest | null>(() => {
+    if (!deferredProjectAgent) return null
+    if (hasExplicitPendingWorktree && pendingWorktreeEntry) {
+      return worktreeSettings.enabled || pendingWorktreeEntry.request?.mode === 'attach'
+        ? pendingWorktreeEntry.request
+        : null
+    }
+    if (deferredProjectAgent.worktreeRequest?.mode === 'attach') {
+      return deferredProjectAgent.worktreeRequest
+    }
+    if (isGitRepository && effectiveDefaultWorktreeMode === 'new') {
+      return { mode: 'new', baseBranch: defaultNewWorktreeBaseBranch }
+    }
+    return null
+  }, [
+    deferredProjectAgent,
+    hasExplicitPendingWorktree,
+    pendingWorktreeEntry,
+    worktreeSettings.enabled,
+    isGitRepository,
+    effectiveDefaultWorktreeMode,
+    defaultNewWorktreeBaseBranch,
+  ])
+
+  useEffect(() => {
+    if (!deferredProjectAgent) return
+    const current = deferredProjectAgent.worktreeRequest ?? null
+    const same = current === pendingWorktreeRequest || (
+      Boolean(current && pendingWorktreeRequest)
+      && current?.mode === pendingWorktreeRequest?.mode
+      && (current?.mode === 'attach' && pendingWorktreeRequest?.mode === 'attach'
+        ? current.path === pendingWorktreeRequest.path
+        : current?.mode === 'new' && pendingWorktreeRequest?.mode === 'new'
+          ? current.branch === pendingWorktreeRequest.branch && current.baseBranch === pendingWorktreeRequest.baseBranch
+          : false)
+    )
+    if (!same) {
+      agentManager.setDeferredWorktreeRequest(pendingWorktreeRequest)
+    }
+  }, [agentManager, deferredProjectAgent, pendingWorktreeRequest])
+  const [worktreeCreateDialogOpen, setWorktreeCreateDialogOpen] = useState(false)
+  const [worktreeMergeTarget, setWorktreeMergeTarget] = useState<{
+    projectId: string
+    worktreePath: string
+    worktreeBranch: string
+    defaultTargetBranch?: string
+  } | null>(null)
+
+  const handleChangePendingWorktreeRequest = useCallback((next: SessionWorktreeRequest | null) => {
+    setPendingWorktreeEntry({
+      scopeId: agentManager.currentRuntimeScopeId,
+      projectId: agentManager.currentToolProject?.id,
+      request: next,
+    })
+    agentManager.setDeferredWorktreeRequest(next)
+  }, [agentManager])
+
   const { refreshTitleGitStatus, handleCheckoutTitleBranch, handleBranchCreated, handleGitOperationCompleted } = useAppGit({
     ...gitState,
     projectId: agentManager.currentToolProject?.id,
+    worktreePath: activeWorktreePath,
     currentSessionId: agentManager.currentSessionId,
     currentSessionIdRef,
     currentToolProjectIdRef,
     addToast,
   })
+
+  const handleStartWorktreeSession = useCallback((wt: GitWorktreeInfo) => {
+    const project = agentManager.currentToolProject
+    if (!project) return
+    gitState.setBranchMenuOpen(false)
+    const request: SessionWorktreeRequest = {
+      mode: 'attach',
+      path: wt.path,
+      branch: wt.branch,
+      baseBranch: gitState.titleGitStatus?.branch,
+    }
+    setPendingWorktreeEntry(null)
+    void agentManager.startDeferredSession({
+      scope: 'project',
+      project,
+      worktreeRequest: request,
+    })
+  }, [agentManager, gitState])
+
+  const handleOpenWorktreeSession = useCallback((sessionId: string) => {
+    gitState.setBranchMenuOpen(false)
+    void agentManager.loadSession(sessionId)
+  }, [agentManager, gitState])
+
+  const handleOpenWorktreeMerge = useCallback((wt: GitWorktreeInfo) => {
+    const projectId = agentManager.currentToolProject?.id
+    if (!projectId || !wt.branch) return
+    gitState.setBranchMenuOpen(false)
+    setWorktreeMergeTarget({
+      projectId,
+      worktreePath: wt.path,
+      worktreeBranch: wt.branch,
+      defaultTargetBranch: agentManager.currentWorktree?.baseBranch,
+    })
+  }, [agentManager.currentToolProject?.id, agentManager.currentWorktree?.baseBranch, gitState])
+
+  const handleDetachCurrentWorktree = useCallback(async () => {
+    const currentAgent = agentManager.agent
+    if (!(currentAgent instanceof ServerAgent)) return
+    try {
+      await currentAgent.detachWorktree()
+      void refreshTitleGitStatus(true)
+      addToast({
+        sessionId: currentAgent.sessionId,
+        title: t('gitWorktreeDetached'),
+        status: 'idle',
+      })
+    } catch (err) {
+      await showAlert(err instanceof Error ? err.message : t('gitOperationFailed'))
+    }
+  }, [addToast, agentManager.agent, refreshTitleGitStatus])
+
+  const handleRecreateCurrentWorktree = useCallback(async () => {
+    const currentAgent = agentManager.agent
+    if (!(currentAgent instanceof ServerAgent)) return
+    try {
+      const recreated = await currentAgent.recreateWorktree()
+      void refreshTitleGitStatus(true)
+      addToast({
+        sessionId: currentAgent.sessionId,
+        title: t('gitWorktreeRecreated'),
+        status: 'idle',
+        message: recreated?.branch,
+      })
+    } catch (err) {
+      await showAlert(err instanceof Error ? err.message : t('gitWorktreeCreateFailed'))
+    }
+  }, [addToast, agentManager.agent, refreshTitleGitStatus])
+
+  const handleWorktreeCreated = useCallback((created: GitWorktreeCreateResponse) => {
+    setWorktreeCreateDialogOpen(false)
+    addToast({
+      sessionId: agentManager.currentSessionId ?? '',
+      title: t('gitWorktreeCreated'),
+      status: 'idle',
+      message: created.branch,
+    })
+    if (agentManager.currentToolProject) {
+      const request: SessionWorktreeRequest = {
+        mode: 'attach',
+        path: created.path,
+        branch: created.branch,
+        baseBranch: created.baseBranch,
+      }
+      setPendingWorktreeEntry(null)
+      void agentManager.startDeferredSession({
+        scope: 'project',
+        project: agentManager.currentToolProject,
+        worktreeRequest: request,
+      })
+    }
+  }, [addToast, agentManager])
+
+  const handleWorktreeMerged = useCallback((result: GitWorktreeMergeResponse) => {
+    setWorktreeMergeTarget(null)
+    void refreshTitleGitStatus(true)
+    addToast({
+      sessionId: agentManager.currentSessionId ?? '',
+      title: result.alreadyUpToDate ? t('gitWorktreeMergedUpToDate') : t('gitWorktreeMerged'),
+      status: 'idle',
+      message: `${result.mergedBranch} → ${result.targetBranch}`,
+    })
+  }, [addToast, agentManager.currentSessionId, refreshTitleGitStatus])
 
   const { openLocalFilePathFromChat } = useChatFileOpener({
     currentSessionId: agentManager.currentSessionId,
@@ -250,6 +448,20 @@ export function useAppWorkspaceServices({
     sideChatRevision,
     clearSideChat,
     openWorkspaceGitChanges,
+    activeWorktreePath,
+    pendingWorktreeRequest,
+    handleChangePendingWorktreeRequest,
+    worktreeCreateDialogOpen,
+    setWorktreeCreateDialogOpen,
+    worktreeMergeTarget,
+    setWorktreeMergeTarget,
+    handleStartWorktreeSession,
+    handleOpenWorktreeSession,
+    handleOpenWorktreeMerge,
+    handleDetachCurrentWorktree,
+    handleRecreateCurrentWorktree,
+    handleWorktreeCreated,
+    handleWorktreeMerged,
     refreshTitleGitStatus,
     handleCheckoutTitleBranch,
     handleBranchCreated,

@@ -76,6 +76,60 @@ export function useSessionActions({
     const metadata = await storage.sessions.getMetadata(sessionId) as QuickForgeSessionMetadata | null
     if (!metadata) return
 
+    const managedWorktree = session.worktree?.managed && session.projectId && session.worktree.path
+      ? session.worktree
+      : null
+    if (managedWorktree && session.projectId) {
+      const [{ showAlert, showConfirm }, { removeGitWorktreeApi }] = await Promise.all([
+        import('@/components/ui/confirm-dialog'),
+        import('@/components/workspace/workspace-api'),
+      ])
+      const shouldRemoveWorktree = await showConfirm({
+        title: t('gitWorktreeArchiveConfirmTitle'),
+        description: t('gitWorktreeArchiveConfirmDescription', {
+          branch: managedWorktree.branch || managedWorktree.path,
+        }),
+        confirmLabel: t('gitWorktreeArchiveAndRemove'),
+        cancelLabel: t('gitWorktreeArchiveOnly'),
+        variant: 'destructive',
+      })
+      if (shouldRemoveWorktree) {
+        try {
+          await removeGitWorktreeApi(session.projectId, managedWorktree.path, {
+            baseBranch: managedWorktree.baseBranch,
+          })
+        } catch (err) {
+          const apiErr = err as Error & { code?: string; dirtyCount?: number; unmergedCommits?: number; branch?: string }
+          if (apiErr?.code === 'WORKTREE_DIRTY_OR_UNMERGED') {
+            const forceRemove = await showConfirm({
+              title: t('gitWorktreeRemoveTitle'),
+              description: t('gitWorktreeRemoveForceConfirm', {
+                branch: apiErr.branch || managedWorktree.branch || managedWorktree.path,
+                dirty: String(apiErr.dirtyCount ?? 0),
+                unmerged: String(apiErr.unmergedCommits ?? 0),
+              }),
+              confirmLabel: t('gitWorktreeRemoveForceAction'),
+              cancelLabel: t('cancel'),
+              variant: 'destructive',
+            })
+            if (forceRemove) {
+              try {
+                await removeGitWorktreeApi(session.projectId, managedWorktree.path, {
+                  force: true,
+                  deleteBranch: true,
+                  baseBranch: managedWorktree.baseBranch,
+                })
+              } catch (forceErr) {
+                await showAlert(forceErr instanceof Error ? forceErr.message : t('gitWorktreeRemoveFailed'))
+              }
+            }
+          } else if (apiErr?.code !== 'WORKTREE_MISSING' && apiErr?.code !== 'INVALID_WORKTREE_PATH') {
+            await showAlert(err instanceof Error ? err.message : t('gitWorktreeRemoveFailed'))
+          }
+        }
+      }
+    }
+
     const archivedAt = new Date().toISOString()
     const nextSession: QuickForgeSessionData = { ...session, archivedAt }
     const nextMetadata: QuickForgeSessionMetadata = { ...metadata, archivedAt }

@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import { resolveRipgrepExecutable } from '../utils/ripgrep.mjs'
 import { killProcessTree } from './workspace-request-control.mjs'
 import { workspaceFileIssueFromError } from './workspace-file-service.mjs'
+import { listRemoteWorkspaceChildren, searchRemoteWorkspace } from './workspace-remote-service.mjs'
 
 const MAX_TREE_NODES = 50000
 
@@ -160,6 +161,9 @@ async function readWorkspaceDirectory(context, relativePath) {
 }
 
 export async function listWorkspaceChildren(context, relativePath = '.', options = {}) {
+  if (context?.backend?.isRemote) {
+    return listRemoteWorkspaceChildren(context, relativePath, options)
+  }
   const limit = parseBoundedLimit(options.limit ?? null, DEFAULT_CHILDREN_LIMIT, MAX_CHILDREN_LIMIT)
   const offset = decodeWorkspaceCursor(options.cursor || '')
   const { directory, requestedPath, validateWorkspacePath } = await readWorkspaceDirectory(context, relativePath)
@@ -330,6 +334,9 @@ export async function searchWorkspace(context, rawQuery, options = {}) {
     error.statusCode = 400
     throw error
   }
+  if (context?.backend?.isRemote) {
+    return searchRemoteWorkspace(context, query, options)
+  }
   const limit = parseBoundedLimit(options.limit ?? null, DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT)
   const validateWorkspacePath = await createWorkspacePathValidator(context)
   await validateWorkspacePath(context.workspaceRoot, { allowSensitive: true })
@@ -462,6 +469,10 @@ async function readMentionWorkspaceDirectory(context, relativePath) {
 }
 
 export async function listWorkspaceMentionChildren(context, relativePath = '.') {
+  if (context?.backend?.isRemote) {
+    const res = await listRemoteWorkspaceChildren(context, relativePath, { allowSensitive: false })
+    return { root: res.root, path: res.path, entries: res.entries }
+  }
   const { directory, requestedPath, validateWorkspacePath } = await readMentionWorkspaceDirectory(context, relativePath)
   let dirents
   try {
@@ -489,6 +500,9 @@ export async function searchWorkspaceMentions(context, rawQuery, options = {}) {
     const error = new Error('query must contain at least 2 characters')
     error.statusCode = 400
     throw error
+  }
+  if (context?.backend?.isRemote) {
+    return searchRemoteWorkspace(context, query, { ...options, allowSensitive: false })
   }
   const limit = parseBoundedLimit(options.limit ?? null, DEFAULT_MENTION_SEARCH_LIMIT, MAX_MENTION_SEARCH_LIMIT)
   const validateWorkspacePath = await createWorkspacePathValidator(context)

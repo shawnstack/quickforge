@@ -3,15 +3,18 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 中旬审计批次 4 与批次 6 修复验收与提交（2026-12-17）
+## SSH 远端运行时兼容老系统 + 色类白名单补登记（2026-12-17）
 
-- **目标**：完成 Inline Cards 会话回滚清理、Plugins 多项目 LRU 缓存与 `serverBootId` 重启基线、以及工作台与屏保系统竞态修复的验收、Wiki 同步与本地提交。
-- **改动**：
-  - **Inline Cards 与会话回滚**：`server/inline-cards/repository.mjs` 新增 `deleteInlineCardsByItemIds`；`server/agent-rollback.mjs` 与 `server/share-store.mjs` 在普通/共享会话回滚截断消息后同步清理被裁掉 assistant 消息的持久化卡片与 `pendingInlineCardIssues`；`src/lib/server-agent/sse-dispatch.ts` 处理 `messages_replaced` 时先清空再按需重拉；`src/stores/inline-cards-store.ts` 移除跨轮同模板兜底匹配并在 `clearSessionCards` 递增 `loadSeqBySession` 防晚到旧响应回灌；`src/components/chat/inline-cards/InlineCardContent.tsx` 在无未匹配交互卡时重置 `retriedSyncKeyRef`。
-  - **Plugins 注册表与前端特性基线**：`server/plugins/registry.mjs` 改为按项目隔离的多项目 LRU 目录缓存（上限 8）并在替换/淘汰/关闭时释放处理器；`server/plugins/runtime-state.mjs` 与 `server/routes/plugins.mjs` 输出进程级 `serverBootId`；`src/lib/plugin-features-client.ts`、`src/components/plugins/PluginsPage.tsx`、`src/components/plugins/plugin-api.ts` 在服务端重启后重置 `pluginsRevision` 基线并消除冷启动网络失败锁死。
-  - **工作台与屏保系统**：`src/components/workbench/analog/ScreensaverHost.tsx` 改用非空初始状态与分接口容错（保留上一帧数据），杜绝首屏/接口失败返回 `null` 隐形吞事件；`src/lib/workbench-screensaver-settings.ts`、`src/hooks/useWorkbenchScreensaver.ts`、`src/components/settings/tabs/WorkbenchScreensaverSettings.tsx` 补齐写代次守卫与防抖卸载补写防加载/编辑双向覆写；`src/components/workbench/WorkbenchAnalog.tsx`、`render-drawer.tsx`、`workbench-analog-types.ts` 给 Bot 抽屉请求补齐 `AbortController` 与序号/身份校验并解决无 `sessionId` 永久加载中问题。
-  - **测试与 Wiki**：新增/扩展 8 个前后端回归测试文件；同步 `docs/wiki/{server,server/routes,src/components,src/hooks,src/lib}/README.md` 行数与说明。
-- **验证**：全量 `npm run test`（762/762 Test Files 全绿）、`npx tsc -b` 0 错误、全仓 `npm run lint`（`eslint .`）0 错误、`npm run check:wiki:strict`（`bad=0`）全绿。
+- SSH 远端运行时兼容老系统：
+  - 问题：CentOS 7（glibc 2.17）上自动安装 Node 22 官方构建后无法执行，报一串 GLIBC/GLIBCXX 版本缺失；且该服务器禁止所有 SSH 端口转发，UDS/TCP 隧道均被拒。
+  - 修复：`server/ssh/runtime-bootstrap.mjs` 探测 `getconf GNU_LIBC_VERSION`，glibc >= 2.28 用官方构建、2.17~2.27 改用 unofficial-builds 的 `glibc-217` 兼容构建（仅 x64）、< 2.17 报明确错误；下载改为优先在远端执行（实测远端 3.4MB/s vs 本机 106KB/s），失败回退本地下载+SFTP 上传，两条路径均校验 SHA-256；隧道新增 stdio 桥接降级（在 exec 通道用远端 Node 桥接守护进程 UDS），解决转发被禁的机器。
+  - 重构：主文件 521 行超 max-lines 上限，拆出 `ssh-exec.mjs`、`shell-quote.mjs`、`runtime-downloader.mjs`、`daemon-stream-bridge.mjs`，主文件降至 416 行。
+  - 测试：`tests/server/ssh-core-units.test.mjs` 新增 5 例（选构建、边界值、glibc 过旧、探测输出、stdio 桥接），均做过变异验证（删实现后变红）；全量 14 例通过。
+  - 真实验证：在用户的 CentOS 7 主机上端到端跑通，连接 ready、文件读写删除、命令执行均正常。
+  - 文档：`docs/architecture/ssh-remote-execution.zh-CN.md` 同步引导流程与隧道降级说明。
+  - PATH 注入：`server/workspace-backend/remote-ssh-backend.mjs` 传 `QUICKFORGE_REMOTE_PATH_PREPEND`，远端 `exec-handlers.mjs` 的 `buildChildEnv` 把 `$HOME` 展开为真实家目录后前置到 PATH（不覆盖远端原 PATH，且删除该内部变量不泄漏给命令）；真机验证 `node -v` 由 command not found 变为 v22.14.0。新增 3 例单测（追加不覆盖、$HOME 展开、无变量时不变）。
+  - 未处理：该主机无 git/rg/python3（终端会退回普通 SSH shell、搜索走慢速遍历），未改远端系统。
+- 色类白名单补登记：`tests/frontend/semantic-color-class-parity.test.ts` 把合流 `origin/dev` 带入的 `MobileServerConnectPage.tsx`（`a50ab70b`）新增的 9 个带透明度语义色类登记进白名单（`active:bg-destructive/15`、`bg-foreground/8`、`bg-foreground/10`、`bg-muted/25`、`bg-muted/35`、`hover:bg-muted/60`、`hover:bg-muted/70`、`hover:border-destructive/30`、`text-muted-foreground/60`），条目断言 78 → 87；只改测试不动页面代码——这些值是那次移动端改版有意选的，且项目用 Tailwind v4（`color-mix`）任意透明度都能生成，产物无缺陷，回归在白名单未同步。全量 `npm run test` 转绿（7502/7502，2 skipped）。
 
 ## Notes
 

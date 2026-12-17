@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 const ALIVE_SEMANTIC_COLOR_CLASSES = [
   '[&>svg]:text-destructive',
   '[&>svg]:text-foreground',
+  'active:bg-destructive/15',
   'aria-invalid:border-destructive',
   'aria-invalid:ring-destructive/20',
   'bg-accent',
@@ -17,10 +18,14 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
   'bg-card',
   'bg-destructive',
   'bg-destructive/10',
+  'bg-foreground/10',
+  'bg-foreground/8',
   'bg-muted',
   'bg-muted-foreground',
   'bg-muted-foreground/30',
+  'bg-muted/25',
   'bg-muted/30',
+  'bg-muted/35',
   'bg-muted/50',
   'bg-muted/60',
   'bg-popover',
@@ -56,12 +61,15 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
   'hover:bg-destructive/80',
   'hover:bg-destructive/90',
   'hover:bg-muted',
+  'hover:bg-muted/60',
+  'hover:bg-muted/70',
   'hover:bg-primary/80',
   'hover:bg-primary/90',
   'hover:bg-secondary',
   'hover:bg-secondary/50',
   'hover:bg-secondary/80',
   'hover:border-border',
+  'hover:border-destructive/30',
   'hover:border-muted-foreground/50',
   'hover:text-accent-foreground',
   'hover:text-foreground',
@@ -76,6 +84,7 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
   'text-foreground',
   'text-muted-foreground',
   'text-muted-foreground/50',
+  'text-muted-foreground/60',
   'text-popover-foreground',
   'text-primary',
   'text-primary-foreground',
@@ -178,7 +187,7 @@ describe('semantic color opacity class parity with legacy build', () => {
 
   it('白名单与旧产物条目一一对应（无重复、条目数一致）', () => {
     expect(ALIVE_SEMANTIC_COLOR_CLASSES.length).toBe(ALIVE.size)
-    expect(ALIVE.size).toBe(78)
+    expect(ALIVE.size).toBe(87)
   })
 
   it('扫描器覆盖全部语义色工具类用法（防静默失效）', () => {

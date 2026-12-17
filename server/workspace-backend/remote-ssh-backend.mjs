@@ -1,4 +1,5 @@
 import { sshConnectionManager } from '../ssh/connection-manager.mjs'
+import { MANAGED_NODE_VERSION } from '../ssh/runtime-bootstrap.mjs'
 import { getPathOps, normalizePosixPath } from './path-ops.mjs'
 
 const GIT_READONLY_SUBCOMMANDS = new Set([
@@ -25,6 +26,13 @@ function createReadOnlyError(action) {
   err.statusCode = 403
   err.errorCode = 'SSH_HOST_READ_ONLY'
   return err
+}
+
+/** Ask the remote daemon to prepend the QuickForge-managed Node runtime to PATH, so `node` works even when not installed system-wide. */
+function buildRemotePathEnv() {
+  return {
+    QUICKFORGE_REMOTE_PATH_PREPEND: `$HOME/.quickforge-server/runtime/node-${MANAGED_NODE_VERSION}/bin`,
+  }
 }
 
 function isGitWriteCommand(args) {
@@ -238,6 +246,7 @@ export function createRemoteSshWorkspaceBackend(options = {}) {
     async execCommand(params, callbacks = {}) {
       const { rpc } = await getRpc()
       const cwd = params.cwd || workspaceRoot
+      const env = { ...buildRemotePathEnv(), ...(params.env || {}) }
       if (params.runInBackground === true) {
         const started = await rpc.call('exec.run', {
           command: params.command,
@@ -245,7 +254,7 @@ export function createRemoteSshWorkspaceBackend(options = {}) {
           description: params.description,
           sessionId: params.sessionId,
           taskId: params.taskId,
-          env: params.env,
+          env,
           runInBackground: true,
         })
         const taskId = started.taskId
@@ -306,7 +315,7 @@ export function createRemoteSshWorkspaceBackend(options = {}) {
           description: params.description,
           timeoutMs: params.timeoutMs,
           idleTimeoutMs: params.idleTimeoutMs,
-          env: params.env,
+          env,
           runInBackground: false,
         }, { signal: callbacks.signal, timeoutMs })
       } finally {

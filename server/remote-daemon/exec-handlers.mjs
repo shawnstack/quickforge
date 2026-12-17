@@ -7,6 +7,20 @@ import { RPC_ERROR_CODES, createRpcError } from './protocol.mjs'
 
 const MAX_BUFFER_BYTES = 512 * 1024
 const TERMINATE_GRACE_MS = 3000
+const REMOTE_PATH_PREPEND_VAR = 'QUICKFORGE_REMOTE_PATH_PREPEND'
+
+/** Merge the daemon environment with caller-provided vars, prepending the caller's extra PATH entries instead of replacing PATH. */
+export function buildChildEnv(callerEnv, homeDir = null) {
+  const merged = { ...process.env, ...(callerEnv || {}) }
+  const prepend = merged[REMOTE_PATH_PREPEND_VAR]
+  delete merged[REMOTE_PATH_PREPEND_VAR]
+  if (typeof prepend === 'string' && prepend.trim()) {
+    const expanded = prepend.trim().replace(/^\$HOME(?=\/|$)/, homeDir || os.homedir())
+    const base = merged.PATH || process.env.PATH || ''
+    merged.PATH = base ? `${expanded}:${base}` : expanded
+  }
+  return merged
+}
 
 function killChildTree(child) {
   if (!child || child.exitCode !== null || child.killed) return
@@ -91,7 +105,7 @@ export function createExecHandlers(options = {}) {
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
-      env: { ...process.env, ...(params?.env || {}) },
+      env: buildChildEnv(params?.env),
     })
 
     const task = {
@@ -215,7 +229,7 @@ export function createExecHandlers(options = {}) {
         detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
-        env: { ...process.env, ...(params?.env || {}) },
+        env: buildChildEnv(params?.env),
       })
     } catch (error) {
       reject(createRpcError(RPC_ERROR_CODES.INTERNAL_ERROR, error?.message || String(error)))

@@ -73,11 +73,15 @@ Bootstrap 流程：
 3. 若同版本 Daemon 已存活：读取 `~/.quickforge-server/run/qf-remote-<hash>.token` 直接建隧道握手复用。
 4. 若缺少合适 Node（`< 18` 或不存在）：
    - 按 `uname -sm` 映射官方精简包平台（`linux-x64`、`linux-arm64`、`darwin-arm64`、`darwin-x64`）；
-   - 若主机允许自动安装 runtime（默认开启），优先由本地缓存/下载对应 Node tarball（`~/.quickforge/cache/ssh-runtimes/`）经 SFTP 中转上传解压至 `~/.quickforge-server/runtime/<ver>/`，离线/受限环境也能工作；失败则报清晰错误与手动安装指引。
+   - **按 glibc 版本选构建**：探测 `getconf GNU_LIBC_VERSION`，glibc >= 2.28 用官方构建，2.17 ~ 2.27 改用 unofficial-builds 的 glibc-217 兼容构建（仅 x64），< 2.17 直接报错并提示升级系统；
+   - **下载优先在远端执行**：远端有 curl/wget 时由远端自己下载（服务器出海带宽通常远优于本机），失败再回退本地下载后经 SFTP 中转上传；两条路径都校验 SHA-256，不匹配即中止；
+   - 若主机允许自动安装 runtime（默认开启），离线/受限环境也能工作；失败则报清晰错误与手动安装指引。
 5. 若 `~/.quickforge-server/bin/<hash>/qf-remote.mjs` 缺失或 SHA-256 不匹配：通过 SFTP 写入临时文件 + 校验哈希 + 原子 `rename`。
 6. 启动 Daemon：通过独立后台进程（`nohup <node> <bundle> --hash <hash> ... </dev/null >>daemon.log 2>&1 &` 或 `setsid`）拉起，等待 ready 标记输出（包含 socket 路径 / fallback 端口 / token）。
-7. 建立传输隧道：优先 OpenSSH `openssh_forwardOutStreamLocal` 直连 UDS，不支持时回退 `forwardOut('127.0.0.1', 0, '127.0.0.1', port)`。
+7. 建立传输隧道：优先 OpenSSH `openssh_forwardOutStreamLocal` 直连 UDS，不支持时回退 `forwardOut('127.0.0.1', 0, '127.0.0.1', port)`。 两者都被服务器拒绝时（如 AllowTcpForwarding no），降级为 stdio 桥接：在 exec 通道里用远端自带的 Node 把守护进程 UDS 接到标准输入输出，无需转发权限。
 8. 发送 `system.handshake`（携带 token 与协议版本），进入 `ready` 并启动周期性 `system.ping` 心跳。
+
+执行命令时的 PATH 处理：本地只传 `QUICKFORGE_REMOTE_PATH_PREPEND`（值 `$HOME/.quickforge-server/runtime/node-<ver>/bin`），远端守护进程负责把 `$HOME` 展开为真实家目录并**前置**到自身 PATH 之前，随后删除该内部变量。这样既不会覆盖远端原有的 PATH，也不会把内部变量泄漏给被执行的命令；当远端未把 Node 装进系统 PATH 时，AI 在远端执行 `node` 仍可用。
 
 ### 3.3 空闲回收与断线恢复
 

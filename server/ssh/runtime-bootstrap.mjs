@@ -1,66 +1,15 @@
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
-import { createWriteStream } from 'node:fs'
-import { pipeline } from 'node:stream/promises'
-import { Readable } from 'node:stream'
-import { cacheDir } from '../storage.mjs'
 import { getRemoteDaemonBundle } from '../remote-daemon/bundle.mjs'
+import { shellQuote } from './shell-quote.mjs'
+import { openDaemonStreamViaStdio } from './daemon-stream-bridge.mjs'
+import { sshExec } from './ssh-exec.mjs'
+import { downloadRuntimeOnRemote, uploadRuntimeFromLocalCache } from './runtime-downloader.mjs'
 
 export const MANAGED_NODE_VERSION = 'v22.14.0'
 const MIN_NODE_MAJOR = 18
-const DEFAULT_RUNTIME_BASE_URL = 'https://nodejs.org/dist'
-
-function shellQuote(value) {
-  return `'${String(value).replace(/'/g, "'\\''")}'`
-}
-
-/** Run a single remote command over an established ssh2 client connection. */
-export function sshExec(conn, command, options = {}) {
-  const timeoutMs = Number(options.timeoutMs) || 30_000
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      const err = new Error(`SSH exec timed out after ${timeoutMs}ms`)
-      err.code = 'SSH_EXEC_TIMEOUT'
-      reject(err)
-    }, timeoutMs)
-    timer.unref?.()
-
-    conn.exec(command, (err, stream) => {
-      if (err) {
-        if (!settled) {
-          settled = true
-          clearTimeout(timer)
-          reject(err)
-        }
-        return
-      }
-      const stdout = []
-      const stderr = []
-      stream.on('data', (chunk) => stdout.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)))
-      stream.stderr?.on('data', (chunk) => stderr.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)))
-      stream.once('close', (code) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        resolve({
-          code: code ?? 0,
-          stdout: Buffer.concat(stdout).toString('utf8'),
-          stderr: Buffer.concat(stderr).toString('utf8'),
-        })
-      })
-      stream.once('error', (streamErr) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        reject(streamErr)
-      })
-    })
-  })
-}
-
+const OFFICIAL_RUNTIME_BASE_URL = 'https://nodejs.org/dist'
+const LEGACY_RUNTIME_BASE_URL = 'https://unofficial-builds.nodejs.org/download/release'
+const OFFICIAL_MIN_GLIBC = [2, 28]
+const LEGACY_MIN_GLIBC = [2, 17]
 function openSftp(conn) {
   return new Promise((resolve, reject) => {
     conn.sftp((err, sftp) => {
@@ -133,6 +82,7 @@ export async function probeRemoteHost(conn, hash) {
     'BASE="$HOME/.quickforge-server"',
     'UNAME_S=$(uname -s 2>/dev/null || echo unknown)',
     'UNAME_M=$(uname -m 2>/dev/null || echo unknown)',
+    'GLIBC_VER="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk \'{print $2}\')"',
     'NODE_BIN=""',
     'NODE_VER=""',
     `MANAGED="$BASE/runtime/node-${MANAGED_NODE_VERSION}/bin/node"`,
@@ -155,7 +105,7 @@ export async function probeRemoteHost(conn, hash) {
     'HAS_SOCK=0; if [ -S "$SOCK_FILE" ]; then HAS_SOCK=1; fi',
     'HAS_TOKEN=0; if [ -f "$TOKEN_FILE" ]; then HAS_TOKEN=1; fi',
     'HAS_BUNDLE=0; if [ -f "$BASE/bin/$HASH/qf-remote.mjs" ]; then HAS_BUNDLE=1; fi',
-    'printf "HOME=%s\\nUNAME_S=%s\\nUNAME_M=%s\\nNODE_BIN=%s\\nNODE_VER=%s\\nRUNNING=%s\\nPID=%s\\nPORT=%s\\nHAS_SOCK=%s\\nHAS_TOKEN=%s\\nHAS_BUNDLE=%s\\n" "$HOME" "$UNAME_S" "$UNAME_M" "$NODE_BIN" "$NODE_VER" "$RUNNING" "$PID_VAL" "$PORT_VAL" "$HAS_SOCK" "$HAS_TOKEN" "$HAS_BUNDLE"',
+    'printf "HOME=%s\\nUNAME_S=%s\\nUNAME_M=%s\\nGLIBC_VER=%s\\nNODE_BIN=%s\\nNODE_VER=%s\\nRUNNING=%s\\nPID=%s\\nPORT=%s\\nHAS_SOCK=%s\\nHAS_TOKEN=%s\\nHAS_BUNDLE=%s\\n" "$HOME" "$UNAME_S" "$UNAME_M" "$GLIBC_VER" "$NODE_BIN" "$NODE_VER" "$RUNNING" "$PID_VAL" "$PORT_VAL" "$HAS_SOCK" "$HAS_TOKEN" "$HAS_BUNDLE"',
   ].join('\n')
 
   const result = await sshExec(conn, probeScript, { timeoutMs: 20_000 })
@@ -170,6 +120,7 @@ export async function probeRemoteHost(conn, hash) {
     home: fields.HOME || '',
     unameS: fields.UNAME_S || 'unknown',
     unameM: fields.UNAME_M || 'unknown',
+    glibcVersion: fields.GLIBC_VER || '',
     nodeBin: fields.NODE_BIN || '',
     nodeVersion: fields.NODE_VER || '',
     nodeMajor: parseNodeMajor(fields.NODE_VER),
@@ -184,28 +135,59 @@ export async function probeRemoteHost(conn, hash) {
   }
 }
 
-async function downloadRuntimeToLocalCache(platformId, onProgress) {
-  const runtimeCacheDir = path.join(cacheDir, 'ssh-runtimes')
-  await fs.mkdir(runtimeCacheDir, { recursive: true })
-  const filename = `node-${MANAGED_NODE_VERSION}-${platformId}.tar.gz`
-  const localArchive = path.join(runtimeCacheDir, filename)
-  const existing = await fs.stat(localArchive).catch(() => null)
-  if (existing && existing.size > 1_000_000) {
-    onProgress?.(`Using cached Node ${MANAGED_NODE_VERSION} runtime (${platformId})`)
-    return { localArchive, filename }
+function parseGlibcVersion(text) {
+  const match = String(text || '').match(/(\d+)\.(\d+)/)
+  if (!match) return null
+  return [Number.parseInt(match[1], 10), Number.parseInt(match[2], 10)]
+}
+
+function compareVersionPair(a, b) {
+  if (a[0] !== b[0]) return a[0] - b[0]
+  return a[1] - b[1]
+}
+
+/** Resolve which Node runtime archive a remote Linux/macOS host can run, falling back to the glibc 2.17 build on old systems. */
+export function resolveNodeRuntimeArchive(unameS, unameM, glibcVersion) {
+  const osName = String(unameS || '').trim().toLowerCase()
+  if (osName === 'darwin') {
+    const platformId = resolveNodeRuntimePlatform(unameS, unameM)
+    if (!platformId) return { error: `Remote host platform (${unameS} ${unameM}) is not supported for automatic Node.js runtime installation.` }
+    return {
+      filename: `node-${MANAGED_NODE_VERSION}-${platformId}.tar.gz`,
+      baseUrl: OFFICIAL_RUNTIME_BASE_URL,
+    }
+  }
+  if (osName !== 'linux') {
+    return { error: `Remote host platform (${unameS} ${unameM}) is not supported for automatic Node.js runtime installation.` }
   }
 
-  const baseUrl = (process.env.QUICKFORGE_NODE_RUNTIME_BASE_URL || DEFAULT_RUNTIME_BASE_URL).replace(/\/+$/, '')
-  const url = `${baseUrl}/${MANAGED_NODE_VERSION}/${filename}`
-  onProgress?.(`Downloading Node ${MANAGED_NODE_VERSION} runtime (${platformId}) locally...`)
-  const response = await fetch(url)
-  if (!response.ok || !response.body) {
-    throw new Error(`Failed to download remote Node runtime from ${url}: HTTP ${response.status}`)
+  const archName = String(unameM || '').trim().toLowerCase()
+  const isX64 = archName === 'x86_64' || archName === 'amd64'
+  const isArm64 = archName === 'aarch64' || archName === 'arm64'
+  if (!isX64 && !isArm64) {
+    return { error: `Remote Linux architecture (${unameM}) is not supported for automatic Node.js runtime installation.` }
   }
-  const tmpFile = `${localArchive}.${process.pid}.${Date.now()}.tmp`
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(tmpFile))
-  await fs.rename(tmpFile, localArchive)
-  return { localArchive, filename }
+
+  const glibc = parseGlibcVersion(glibcVersion)
+  if (!glibc) {
+    return { error: `Could not determine the glibc version on the remote host (${unameS} ${unameM}). Please install Node.js >= ${MIN_NODE_MAJOR} manually.` }
+  }
+  if (compareVersionPair(glibc, OFFICIAL_MIN_GLIBC) >= 0) {
+    return {
+      filename: `node-${MANAGED_NODE_VERSION}-${isX64 ? 'linux-x64' : 'linux-arm64'}.tar.gz`,
+      baseUrl: OFFICIAL_RUNTIME_BASE_URL,
+    }
+  }
+  if (compareVersionPair(glibc, LEGACY_MIN_GLIBC) >= 0) {
+    if (!isX64) {
+      return { error: `Remote host glibc ${glibc.join('.')} is too old for the official Node.js build, and no compatible build exists for ${unameM}. Please install Node.js >= ${MIN_NODE_MAJOR} manually or upgrade the OS.` }
+    }
+    return {
+      filename: `node-${MANAGED_NODE_VERSION}-linux-x64-glibc-217.tar.gz`,
+      baseUrl: LEGACY_RUNTIME_BASE_URL,
+    }
+  }
+  return { error: `Remote host glibc ${glibc.join('.')} is too old. Node.js ${MANAGED_NODE_VERSION} requires glibc >= ${LEGACY_MIN_GLIBC.join('.')}. Please upgrade the OS or install Node.js manually.` }
 }
 
 /** Ensure a Node.js >= 18 runtime is available on the remote machine, auto-installing when enabled. */
@@ -221,28 +203,22 @@ export async function ensureRemoteNodeRuntime(conn, probe, hostProfile, onProgre
     )
   }
 
-  const platformId = resolveNodeRuntimePlatform(probe.unameS, probe.unameM)
-  if (!platformId) {
-    throw new Error(
-      `Remote host platform (${probe.unameS} ${probe.unameM}) is not supported for automatic Node.js runtime installation. `
-      + `Please install Node.js >= ${MIN_NODE_MAJOR} manually.`,
-    )
+  const archive = resolveNodeRuntimeArchive(probe.unameS, probe.unameM, probe.glibcVersion)
+  if (archive.error) {
+    const err = new Error(archive.error)
+    err.code = 'SSH_RUNTIME_UNSUPPORTED'
+    err.statusCode = 400
+    throw err
   }
 
-  const { localArchive, filename } = await downloadRuntimeToLocalCache(platformId, onProgress)
   const remoteBase = `${probe.home.replace(/\/+$/, '')}/.quickforge-server`
   const runtimeDir = `${remoteBase}/runtime`
-  const remoteArchive = `${runtimeDir}/${filename}`
   const targetDir = `${runtimeDir}/node-${MANAGED_NODE_VERSION}`
 
-  onProgress?.(`Uploading Node ${MANAGED_NODE_VERSION} runtime to remote host...`)
-  await sshExec(conn, `mkdir -p ${shellQuote(runtimeDir)}`, { timeoutMs: 15_000 })
-  const sftp = await openSftp(conn)
-  try {
-    await sftpUploadFile(sftp, localArchive, remoteArchive)
-  } finally {
-    sftp.end()
-  }
+  const remoteDownload = await downloadRuntimeOnRemote(conn, MANAGED_NODE_VERSION, archive, runtimeDir, onProgress)
+  const remoteArchive = remoteDownload
+    ? remoteDownload.remoteArchive
+    : await uploadRuntimeFromLocalCache(conn, MANAGED_NODE_VERSION, archive, runtimeDir, sftpUploadFile, openSftp, onProgress)
 
   onProgress?.(`Extracting Node ${MANAGED_NODE_VERSION} runtime on remote host...`)
   const extractCmd = [
@@ -254,7 +230,15 @@ export async function ensureRemoteNodeRuntime(conn, probe, hostProfile, onProgre
   ].join(' && ')
   const res = await sshExec(conn, extractCmd, { timeoutMs: 120_000 })
   if (res.code !== 0) {
-    throw new Error(`Failed to extract Node runtime on remote host: ${res.stderr || res.stdout}`)
+    const detail = (res.stderr || res.stdout || '').trim()
+    const isRuntimeFailure = /GLIBC|GLIBCXX|CXXABI|not found|No such file/i.test(detail)
+    const err = new Error(isRuntimeFailure
+      ? `The Node.js runtime was extracted but cannot run on the remote host (${archive.filename}). `
+        + `This usually means the system libraries are older than this build supports. Detail: ${detail}`
+      : `Failed to extract Node runtime on remote host: ${detail}`)
+    err.code = isRuntimeFailure ? 'SSH_RUNTIME_INCOMPATIBLE' : 'SSH_RUNTIME_EXTRACT_FAILED'
+    err.statusCode = 500
+    throw err
   }
 
   return {
@@ -293,6 +277,14 @@ export async function deployAndStartRemoteDaemon(conn, hostProfile, options = {}
     try {
       const token = (await sftpReadText(sftp, tokenFile)).trim()
       if (token) {
+        const probeWithRuntime = { ...probe, nodeBin: probe.nodeBin, nodeVersion: probe.nodeVersion }
+        const runtimeForReuse = (probe.nodeBin && probe.nodeMajor >= MIN_NODE_MAJOR)
+          ? { nodeBin: probe.nodeBin }
+          : await sshExec(
+            conn,
+            `BASE="$HOME/.quickforge-server"; MANAGED="$BASE/runtime/node-${MANAGED_NODE_VERSION}/bin/node"; if [ -x "$MANAGED" ]; then echo "$MANAGED"; elif [ -n "${probe.nodeBin}" ] && [ -x "${probe.nodeBin}" ]; then echo "${probe.nodeBin}"; fi`,
+            { timeoutMs: 10_000 },
+          ).then((r) => ({ nodeBin: r.stdout.trim() })).catch(() => ({ nodeBin: '' }))
         return {
           reused: true,
           hash,
@@ -301,8 +293,9 @@ export async function deployAndStartRemoteDaemon(conn, hostProfile, options = {}
           socketPath: probe.hasSock ? socketPath : null,
           port: probe.port || null,
           token,
+          nodeBin: runtimeForReuse.nodeBin || '',
           remoteBase,
-          probe,
+          probe: probeWithRuntime,
         }
       }
     } catch {
@@ -375,6 +368,7 @@ export async function deployAndStartRemoteDaemon(conn, hostProfile, options = {}
     socketPath: info.HAS_SOCK === '1' ? socketPath : null,
     port: info.PORT ? Number.parseInt(info.PORT, 10) : null,
     token: info.TOKEN,
+    nodeBin: runtime.nodeBin,
     remoteBase,
     probe,
   }
@@ -383,13 +377,21 @@ export async function deployAndStartRemoteDaemon(conn, hostProfile, options = {}
 /** Open an SSH forwarded stream to the remote daemon's UDS socket or loopback TCP port. */
 export function openDaemonStream(conn, daemonInfo) {
   return new Promise((resolve, reject) => {
+    const openStdioBridge = (reason) => {
+      if (!daemonInfo.nodeBin || !daemonInfo.socketPath) {
+        reject(reason || new Error('Failed to open a stream to the remote daemon'))
+        return
+      }
+      openDaemonStreamViaStdio(conn, daemonInfo).then(resolve, reject)
+    }
+
     const openTcp = () => {
       if (!daemonInfo.port) {
-        reject(new Error('Remote daemon TCP port is unavailable'))
+        openStdioBridge(new Error('Remote daemon TCP port is unavailable'))
         return
       }
       conn.forwardOut('127.0.0.1', 0, '127.0.0.1', daemonInfo.port, (err, stream) => {
-        if (err) reject(err)
+        if (err) openStdioBridge(err)
         else resolve(stream)
       })
     }
@@ -404,7 +406,7 @@ export function openDaemonStream(conn, daemonInfo) {
           openTcp()
           return
         }
-        reject(err || new Error('Failed to forward Unix domain socket to remote daemon'))
+        openStdioBridge(err || new Error('Failed to forward Unix domain socket to remote daemon'))
       })
       return
     }

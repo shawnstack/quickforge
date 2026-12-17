@@ -123,7 +123,7 @@ server/
 ├── worktree-service.mjs      # Git Worktree 生命周期服务：列举/创建/安全校验/句柄释放/删除/merge·squash 合流/prune
 ├── worktree-helpers.mjs      # Worktree 路径归一化、Git 状态辅助、porcelain 解析与 bootstrap (314 行)
 ├── remote-daemon/            # 远端常驻守护进程 qf-remote（protocol/fs/search/exec/pty/git/discover + 单文件零依赖 bundle 组装）
-├── ssh/                      # SSH 远程执行底座（ssh2 连接池、Single-Flight 自动部署与 Node 运行时引导、~/.ssh/config 解析、known_hosts TOFU/变更阻断、AES-256-GCM/内存分级凭证、远程项目与备份 IO 适配）
+├── ssh/                      # SSH 远程执行底座（ssh2 连接池、Single-Flight 自动部署与 Node 运行时引导（按远端 glibc 选官方/兼容构建、远端优先下载并校验 SHA-256、转发被禁时 stdio 桥接、远端 PATH 注入）、~/.ssh/config 解析、known_hosts TOFU/变更阻断、AES-256-GCM/内存分级凭证、远程项目与备份 IO 适配）
 ├── workspace-backend/        # 统一 WorkspaceBackend 抽象层（LocalBackend / RemoteSshBackend + POSIX/win32 path-ops 解耦）
 ├── routes/                   # API 路由处理器
 ├── tools/                    # 工作区工具定义和实现

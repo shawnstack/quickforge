@@ -2,13 +2,15 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import {
+  MAX_RPC_BASE64_PAYLOAD_BYTES,
+  MAX_RPC_LINE_BYTES,
   RPC_ERROR_CODES,
   createRpcError,
   isSensitiveRelativePath,
 } from './protocol.mjs'
 
 const MAX_READ_BYTES = 16 * 1024 * 1024
-const MAX_PREVIEW_BYTES = 50 * 1024 * 1024
+const MAX_PREVIEW_BYTES = MAX_RPC_BASE64_PAYLOAD_BYTES
 const DEFAULT_READDIR_LIMIT = 500
 const MAX_READDIR_LIMIT = 2000
 
@@ -98,6 +100,23 @@ async function assertSafePath(workspaceRoot, inputPath, options = {}) {
       }
       targetReal = await realpathNearestExistingParent(path.dirname(candidate))
     } else if (options.ignoreMissing && error?.code === 'ENOENT') {
+      const parentReal = await realpathNearestExistingParent(path.dirname(candidate))
+      if (!isInside(workspaceReal, parentReal)) {
+        throw createRpcError(RPC_ERROR_CODES.FORBIDDEN_PATH, `Path resolves outside the selected project: ${relative}`, {
+          statusCode: 403,
+          errorCode: 'WORKSPACE_PATH_ESCAPE',
+        })
+      }
+      const parentRealRelative = toRelativePosix(workspaceReal, parentReal)
+      const resolvedCandidateRelative = parentRealRelative === '.'
+        ? path.basename(candidate)
+        : `${parentRealRelative}/${path.basename(candidate)}`
+      if (!allowSensitive && (isSensitiveRelativePath(parentRealRelative) || isSensitiveRelativePath(resolvedCandidateRelative))) {
+        throw createRpcError(RPC_ERROR_CODES.SENSITIVE_PATH, `Access to sensitive path is blocked: ${relative}`, {
+          statusCode: 403,
+          errorCode: 'WORKSPACE_SENSITIVE_PATH',
+        })
+      }
       return { root, workspaceReal, candidate, targetReal: null, relative }
     } else {
       throw mapFsError(error, relative)
@@ -263,7 +282,7 @@ export function createFsHandlers() {
       const allowSensitive = params?.allowSensitive === true
       if (params?.workspaceRoot) {
         const checked = await assertSafePath(params.workspaceRoot, params?.path ?? '.', { allowSensitive })
-        targetDir = checked.candidate
+        targetDir = checked.targetReal
         workspaceReal = checked.workspaceReal
       } else {
         targetDir = path.resolve(String(params?.path || '/'))
@@ -275,19 +294,29 @@ export function createFsHandlers() {
       const entries = []
       for (const entry of rawEntries) {
         const full = path.join(targetDir, entry.name)
+        const rel = workspaceReal ? toRelativePosix(workspaceReal, full) : full
+        if (workspaceReal && !allowSensitive && isSensitiveRelativePath(rel)) continue
+
         let isDirectory = entry.isDirectory()
         let isFile = entry.isFile()
         const isSymbolicLink = entry.isSymbolicLink()
         if (isSymbolicLink) {
-          const linked = await fs.stat(full).catch(() => null)
-          if (linked) {
+          if (workspaceReal) {
+            const entryReal = await fs.realpath(full).catch(() => null)
+            if (!entryReal || !isInside(workspaceReal, entryReal)) continue
+            const entryRealRel = toRelativePosix(workspaceReal, entryReal)
+            if (!allowSensitive && isSensitiveRelativePath(entryRealRel)) continue
+            const linked = await fs.stat(entryReal).catch(() => null)
+            if (!linked) continue
             isDirectory = linked.isDirectory()
             isFile = linked.isFile()
+          } else {
+            const linked = await fs.stat(full).catch(() => null)
+            if (linked) {
+              isDirectory = linked.isDirectory()
+              isFile = linked.isFile()
+            }
           }
-        }
-        if (workspaceReal && !allowSensitive) {
-          const rel = toRelativePosix(workspaceReal, full)
-          if (isSensitiveRelativePath(rel)) continue
         }
         let size = 0
         let mtimeMs = 0
@@ -300,7 +329,7 @@ export function createFsHandlers() {
         }
         entries.push({
           name: entry.name,
-          path: workspaceReal ? toRelativePosix(workspaceReal, full) : full,
+          path: rel,
           fullPath: full,
           isDirectory,
           isFile,
@@ -348,6 +377,15 @@ export function createFsHandlers() {
         throw mapFsError(error, checked.relative)
       })
       const encoding = params?.encoding === 'base64' ? 'base64' : 'utf8'
+      const encodedBytes = encoding === 'base64'
+        ? Math.ceil(bytes.length / 3) * 4
+        : bytes.length
+      if (bytes.length > maxBytes || encodedBytes + 4096 > MAX_RPC_LINE_BYTES) {
+        throw createRpcError(RPC_ERROR_CODES.INVALID_PARAMS, `File exceeds size limit (${maxBytes} bytes): ${checked.relative}`, {
+          statusCode: 413,
+          errorCode: 'FILE_TOO_LARGE',
+        })
+      }
       if (encoding === 'utf8' && params?.strictUtf8 === true) {
         assertUtf8TextBuffer(bytes)
       }

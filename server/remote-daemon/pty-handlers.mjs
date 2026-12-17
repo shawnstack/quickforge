@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
@@ -7,6 +8,8 @@ import { RPC_ERROR_CODES, createRpcError } from './protocol.mjs'
 const RING_BUFFER_MAX_BYTES = 256 * 1024
 const RESIZE_PREFIX = '\x1b]9999;resize;'
 const RESIZE_SUFFIX = '\x07'
+const DEFAULT_MAX_ENDED_PTY_SESSIONS = 64
+const DEFAULT_ENDED_PTY_TTL_MS = 30 * 60 * 1000
 
 const PYTHON_PTY_BRIDGE = `
 import os, pty, select, signal, struct, sys, termios, fcntl
@@ -113,9 +116,37 @@ function resolveRemoteShell(requested) {
 }
 
 /** Build interactive PTY handlers with reconnect ring-buffer replay for the remote daemon. */
-export function createPtyHandlers() {
-  const pythonBin = detectPython3()
+export function createPtyHandlers(options = {}) {
+  const pythonBin = options.pythonBin !== undefined ? options.pythonBin : detectPython3()
+  const spawnFn = typeof options.spawnFn === 'function' ? options.spawnFn : spawn
+  const onActivityChange = typeof options.onActivityChange === 'function' ? options.onActivityChange : null
+  const maxEndedSessions = Number.isFinite(Number(options.maxEndedSessions)) && Number(options.maxEndedSessions) >= 0
+    ? Number(options.maxEndedSessions)
+    : DEFAULT_MAX_ENDED_PTY_SESSIONS
+  const endedSessionTtlMs = Number.isFinite(Number(options.endedSessionTtlMs)) && Number(options.endedSessionTtlMs) >= 0
+    ? Number(options.endedSessionTtlMs)
+    : DEFAULT_ENDED_PTY_TTL_MS
   const sessions = new Map()
+
+  const pruneEndedSessions = (now = Date.now()) => {
+    const ended = []
+    for (const [id, session] of sessions.entries()) {
+      if (session.running) continue
+      const finishedAt = session.finishedAt ?? session.createdAt
+      if (endedSessionTtlMs >= 0 && now - finishedAt > endedSessionTtlMs) {
+        sessions.delete(id)
+        continue
+      }
+      ended.push({ id, finishedAt })
+    }
+    if (ended.length > maxEndedSessions) {
+      ended.sort((a, b) => a.finishedAt - b.finishedAt)
+      const excess = ended.length - maxEndedSessions
+      for (let i = 0; i < excess; i += 1) {
+        sessions.delete(ended[i].id)
+      }
+    }
+  }
 
   const activeCount = () => {
     let count = 0
@@ -141,6 +172,19 @@ export function createPtyHandlers() {
     }
   }
 
+  const finalizeSession = (session, code, signal) => {
+    if (!session.running) return
+    session.running = false
+    session.exitCode = code
+    session.exitSignal = signal
+    session.finishedAt = Date.now()
+    for (const send of [...session.subscribers]) {
+      send('pty.exit', { ptyId: session.ptyId, code, signal })
+    }
+    pruneEndedSessions(session.finishedAt)
+    onActivityChange?.()
+  }
+
   const handlers = {
     'pty.capabilities': async () => ({
       supported: Boolean(pythonBin),
@@ -149,8 +193,25 @@ export function createPtyHandlers() {
     }),
 
     'pty.create': async (params, ctx) => {
+      pruneEndedSessions()
       const ptyId = String(params?.ptyId || `rpty_${randomUUID().slice(0, 12)}`)
       const cwd = path.resolve(String(params?.cwd || os.homedir()))
+      let cwdStat
+      try {
+        cwdStat = await fs.stat(cwd)
+      } catch (error) {
+        throw createRpcError(
+          error?.code === 'ENOENT' ? RPC_ERROR_CODES.NOT_FOUND : RPC_ERROR_CODES.INVALID_PARAMS,
+          `PTY working directory does not exist: ${cwd}`,
+          { statusCode: error?.code === 'ENOENT' ? 404 : 400, code: error?.code },
+        )
+      }
+      if (!cwdStat.isDirectory()) {
+        throw createRpcError(RPC_ERROR_CODES.INVALID_PARAMS, `PTY working directory is not a directory: ${cwd}`, {
+          statusCode: 400,
+        })
+      }
+
       const cols = Math.max(20, Math.min(400, Number(params?.cols) || 120))
       const rows = Math.max(5, Math.min(200, Number(params?.rows) || 30))
       const shell = resolveRemoteShell(params?.shell)
@@ -166,7 +227,7 @@ export function createPtyHandlers() {
         }
       }
 
-      const child = spawn(pythonBin, ['-u', '-c', PYTHON_PTY_BRIDGE, shell, cwd, String(cols), String(rows)], {
+      const child = spawnFn(pythonBin, ['-u', '-c', PYTHON_PTY_BRIDGE, shell, cwd, String(cols), String(rows)], {
         cwd,
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
@@ -187,6 +248,7 @@ export function createPtyHandlers() {
         exitCode: null,
         exitSignal: null,
         createdAt: Date.now(),
+        finishedAt: null,
         seq: 0,
         ring: [],
         ringBytes: 0,
@@ -198,15 +260,19 @@ export function createPtyHandlers() {
       }
       sessions.set(ptyId, session)
 
+      child.once('error', (error) => {
+        pushChunk(session, `\r\n[pty error] ${error?.message || String(error)}\r\n`)
+        finalizeSession(session, -1, null)
+      })
+      child.stdin?.on('error', () => {
+        finalizeSession(session, session.exitCode ?? -1, session.exitSignal ?? null)
+      })
+      child.stdout?.on('error', () => {})
+      child.stderr?.on('error', () => {})
       child.stdout?.on('data', (chunk) => pushChunk(session, chunk.toString('utf8')))
       child.stderr?.on('data', (chunk) => pushChunk(session, chunk.toString('utf8')))
       child.once('close', (code, signal) => {
-        session.running = false
-        session.exitCode = code
-        session.exitSignal = signal
-        for (const send of [...session.subscribers]) {
-          send('pty.exit', { ptyId, code, signal })
-        }
+        finalizeSession(session, code, signal)
       })
 
       return {
@@ -223,23 +289,33 @@ export function createPtyHandlers() {
 
     'pty.write': async (params) => {
       const session = sessions.get(String(params?.ptyId || ''))
-      if (!session || !session.running) {
+      if (!session || !session.running || !session.child.stdin || session.child.stdin.destroyed || !session.child.stdin.writable) {
         throw createRpcError(RPC_ERROR_CODES.NOT_FOUND, 'PTY session is not running', { statusCode: 404 })
       }
-      session.child.stdin?.write(String(params?.data ?? ''))
+      try {
+        session.child.stdin.write(String(params?.data ?? ''))
+      } catch {
+        finalizeSession(session, session.exitCode ?? -1, session.exitSignal ?? null)
+        throw createRpcError(RPC_ERROR_CODES.NOT_FOUND, 'PTY session is not running', { statusCode: 404 })
+      }
       return { ok: true }
     },
 
     'pty.resize': async (params) => {
       const session = sessions.get(String(params?.ptyId || ''))
-      if (!session || !session.running) {
+      if (!session || !session.running || !session.child.stdin || session.child.stdin.destroyed || !session.child.stdin.writable) {
         throw createRpcError(RPC_ERROR_CODES.NOT_FOUND, 'PTY session is not running', { statusCode: 404 })
       }
       const cols = Math.max(20, Math.min(400, Number(params?.cols) || session.cols))
       const rows = Math.max(5, Math.min(200, Number(params?.rows) || session.rows))
       session.cols = cols
       session.rows = rows
-      session.child.stdin?.write(`${RESIZE_PREFIX}${cols};${rows}${RESIZE_SUFFIX}`)
+      try {
+        session.child.stdin.write(`${RESIZE_PREFIX}${cols};${rows}${RESIZE_SUFFIX}`)
+      } catch {
+        finalizeSession(session, session.exitCode ?? -1, session.exitSignal ?? null)
+        throw createRpcError(RPC_ERROR_CODES.NOT_FOUND, 'PTY session is not running', { statusCode: 404 })
+      }
       return { ok: true, cols, rows }
     },
 
@@ -269,27 +345,38 @@ export function createPtyHandlers() {
       const session = sessions.get(ptyId)
       if (!session) return { killed: false }
       session.running = false
+      session.finishedAt = Date.now()
       try {
         session.child.kill('SIGHUP')
       } catch {
-        session.child.kill('SIGKILL')
+        try {
+          session.child.kill('SIGKILL')
+        } catch {
+          sessions.delete(ptyId)
+          onActivityChange?.()
+          return { killed: true }
+        }
       }
       sessions.delete(ptyId)
+      onActivityChange?.()
       return { killed: true }
     },
 
-    'pty.list': async () => ({
-      sessions: [...sessions.values()].map((s) => ({
-        ptyId: s.ptyId,
-        cwd: s.cwd,
-        shell: s.shell,
-        cols: s.cols,
-        rows: s.rows,
-        running: s.running,
-        createdAt: s.createdAt,
-        seq: s.seq,
-      })),
-    }),
+    'pty.list': async () => {
+      pruneEndedSessions()
+      return {
+        sessions: [...sessions.values()].map((s) => ({
+          ptyId: s.ptyId,
+          cwd: s.cwd,
+          shell: s.shell,
+          cols: s.cols,
+          rows: s.rows,
+          running: s.running,
+          createdAt: s.createdAt,
+          seq: s.seq,
+        })),
+      }
+    },
   }
 
   const detachClient = (notify) => {

@@ -8,6 +8,10 @@ import { RPC_ERROR_CODES, createRpcError } from './protocol.mjs'
 const MAX_BUFFER_BYTES = 512 * 1024
 const TERMINATE_GRACE_MS = 3000
 const REMOTE_PATH_PREPEND_VAR = 'QUICKFORGE_REMOTE_PATH_PREPEND'
+const SAFE_TASK_ID_RE = /^[a-zA-Z0-9._-]+$/
+const DEFAULT_MAX_ENDED_BACKGROUND_TASKS = 100
+const DEFAULT_ENDED_TASK_TTL_MS = 30 * 60 * 1000
+const activeKillTimers = new WeakMap()
 
 /** Merge the daemon environment with caller-provided vars, prepending the caller's extra PATH entries instead of replacing PATH. */
 export function buildChildEnv(callerEnv, homeDir = null) {
@@ -22,39 +26,97 @@ export function buildChildEnv(callerEnv, homeDir = null) {
   return merged
 }
 
-function killChildTree(child) {
-  if (!child || child.exitCode !== null || child.killed) return
+/** Validate and normalize a background task identifier to prevent log path traversal. */
+function validateBackgroundTaskId(rawTaskId) {
+  if (rawTaskId === undefined || rawTaskId === null) {
+    return `rtask_${randomUUID().slice(0, 12)}`
+  }
+  const taskId = String(rawTaskId)
+  if (!taskId || taskId === '.' || taskId === '..' || taskId.includes('..') || !SAFE_TASK_ID_RE.test(taskId)) {
+    throw createRpcError(RPC_ERROR_CODES.INVALID_PARAMS, `Invalid taskId: ${taskId}`, { statusCode: 400 })
+  }
+  return taskId
+}
+
+/** Terminate a spawned child and its process group, cancelling the grace SIGKILL timer once the child closes. */
+export function killChildTree(child, options = {}) {
+  if (!child || !child.pid) return
   const pid = child.pid
-  if (!pid) return
-  if (process.platform === 'win32') {
+  const platform = options.platform || process.platform
+  const graceMs = Number.isFinite(Number(options.graceMs)) && Number(options.graceMs) > 0
+    ? Number(options.graceMs)
+    : TERMINATE_GRACE_MS
+  const killPid = typeof options.killPid === 'function'
+    ? options.killPid
+    : (targetPid, signal) => process.kill(targetPid, signal)
+
+  if (platform === 'win32') {
+    if (child.exitCode !== null && child.killed) return
     try {
-      spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true })
-    } catch {
-      child.kill('SIGTERM')
-    }
-    return
-  }
-  try {
-    process.kill(-pid, 'SIGTERM')
-  } catch {
-    try {
-      child.kill('SIGTERM')
-    } catch {
-      return
-    }
-  }
-  const hard = setTimeout(() => {
-    try {
-      process.kill(-pid, 'SIGKILL')
+      const killer = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true })
+      killer.on('error', () => {})
     } catch {
       try {
-        child.kill('SIGKILL')
+        child.kill('SIGTERM')
       } catch {
         return
       }
     }
-  }, TERMINATE_GRACE_MS)
+    return
+  }
+
+  let groupAlive = true
+  try {
+    killPid(-pid, 'SIGTERM')
+  } catch (error) {
+    if (error?.code === 'ESRCH') {
+      groupAlive = false
+    }
+    if (child.exitCode === null && !child.killed) {
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        return
+      }
+    } else if (!groupAlive) {
+      return
+    }
+  }
+
+  const prevTimer = activeKillTimers.get(child)
+  if (prevTimer) {
+    clearTimeout(prevTimer)
+    activeKillTimers.delete(child)
+  }
+
+  const clearHard = () => {
+    const current = activeKillTimers.get(child)
+    if (current) {
+      clearTimeout(current)
+      activeKillTimers.delete(child)
+    }
+  }
+
+  const hard = setTimeout(() => {
+    activeKillTimers.delete(child)
+    try {
+      killPid(-pid, 'SIGKILL')
+    } catch {
+      if (child.exitCode === null) {
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          return
+        }
+      }
+    }
+  }, graceMs)
   hard.unref?.()
+  activeKillTimers.set(child, hard)
+
+  if (typeof child.once === 'function') {
+    child.once('close', clearHard)
+  }
 }
 
 function appendBounded(chunks, state, buf) {
@@ -69,9 +131,36 @@ function appendBounded(chunks, state, buf) {
 
 /** Build command execution and background task RPC handlers for the remote daemon. */
 export function createExecHandlers(options = {}) {
-  const logsDir = options.logsDir || path.join(os.homedir(), '.quickforge-server', 'logs', 'tasks')
+  const logsDir = path.resolve(options.logsDir || path.join(os.homedir(), '.quickforge-server', 'logs', 'tasks'))
+  const onActivityChange = typeof options.onActivityChange === 'function' ? options.onActivityChange : null
+  const maxEndedTasks = Number.isFinite(Number(options.maxEndedTasks)) && Number(options.maxEndedTasks) >= 0
+    ? Number(options.maxEndedTasks)
+    : DEFAULT_MAX_ENDED_BACKGROUND_TASKS
+  const endedTaskTtlMs = Number.isFinite(Number(options.endedTaskTtlMs)) && Number(options.endedTaskTtlMs) >= 0
+    ? Number(options.endedTaskTtlMs)
+    : DEFAULT_ENDED_TASK_TTL_MS
   const activeForeground = new Map()
   const backgroundTasks = new Map()
+
+  const pruneBackgroundTasks = (now = Date.now()) => {
+    const ended = []
+    for (const [id, task] of backgroundTasks.entries()) {
+      if (task.running) continue
+      const finishedAt = task.finishedAt ?? task.startedAt
+      if (endedTaskTtlMs >= 0 && now - finishedAt > endedTaskTtlMs) {
+        backgroundTasks.delete(id)
+        continue
+      }
+      ended.push({ id, finishedAt })
+    }
+    if (ended.length > maxEndedTasks) {
+      ended.sort((a, b) => a.finishedAt - b.finishedAt)
+      const excess = ended.length - maxEndedTasks
+      for (let i = 0; i < excess; i += 1) {
+        backgroundTasks.delete(ended[i].id)
+      }
+    }
+  }
 
   const activeCount = () => {
     let bgRunning = 0
@@ -89,15 +178,29 @@ export function createExecHandlers(options = {}) {
   }
 
   const startBackgroundTask = async (params, notify) => {
+    pruneBackgroundTasks()
     const command = String(params?.command || '')
     const cwd = path.resolve(String(params?.cwd || os.homedir()))
-    const taskId = String(params?.taskId || `rtask_${randomUUID().slice(0, 12)}`)
+    const taskId = validateBackgroundTaskId(params?.taskId)
     const sessionId = params?.sessionId ? String(params.sessionId) : null
     const startedAt = Date.now()
 
     await fs.mkdir(logsDir, { recursive: true }).catch(() => {})
-    const logPath = path.join(logsDir, `${taskId}.log`)
-    const logStream = createWriteStream(logPath, { flags: 'a' })
+    const logPath = path.resolve(logsDir, `${taskId}.log`)
+    if (path.dirname(logPath) !== logsDir) {
+      throw createRpcError(RPC_ERROR_CODES.INVALID_PARAMS, `Invalid taskId log path: ${taskId}`, { statusCode: 400 })
+    }
+
+    let logStreamFailed = false
+    const logStream = createWriteStream(logPath, { flags: 'a', mode: 0o600 })
+    logStream.on('error', () => {
+      logStreamFailed = true
+      try {
+        logStream.destroy()
+      } catch {
+        return
+      }
+    })
 
     const child = spawn(command, {
       cwd,
@@ -137,10 +240,12 @@ export function createExecHandlers(options = {}) {
       const text = buf.toString('utf8')
       const offset = task.offset
       task.offset += buf.length
-      try {
-        logStream.write(buf)
-      } catch {
-        return
+      if (!logStreamFailed && !logStream.destroyed && logStream.writable) {
+        try {
+          logStream.write(buf)
+        } catch {
+          logStreamFailed = true
+        }
       }
       task.chunks.push({ offset, stream: streamName, text })
       while (task.chunks.length > 500) {
@@ -163,10 +268,12 @@ export function createExecHandlers(options = {}) {
       task.code = code
       task.signal = signal
       task.finishedAt = Date.now()
-      try {
-        logStream.end()
-      } catch {
-        return
+      if (!logStreamFailed && !logStream.destroyed) {
+        try {
+          logStream.end()
+        } catch {
+          logStreamFailed = true
+        }
       }
       notifySubscribers(task, 'exec.exit', {
         taskId,
@@ -176,6 +283,8 @@ export function createExecHandlers(options = {}) {
         durationMs: task.finishedAt - task.startedAt,
         offset: task.offset,
       })
+      pruneBackgroundTasks(task.finishedAt)
+      onActivityChange?.()
     }
 
     child.once('error', (err) => {
@@ -290,6 +399,7 @@ export function createExecHandlers(options = {}) {
       clearTimers()
       activeForeground.delete(runId)
       signal?.removeEventListener('abort', abortChild)
+      onActivityChange?.()
       resolve({
         runId,
         pid: child.pid ?? null,
@@ -348,6 +458,7 @@ export function createExecHandlers(options = {}) {
     },
 
     'exec.listBackground': async (params) => {
+      pruneBackgroundTasks()
       const sessionId = params?.sessionId ? String(params.sessionId) : null
       const tasks = []
       for (const task of backgroundTasks.values()) {

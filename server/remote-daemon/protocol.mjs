@@ -1,5 +1,6 @@
 export const REMOTE_PROTOCOL_VERSION = 1
-export const MAX_RPC_LINE_BYTES = 32 * 1024 * 1024
+export const MAX_RPC_BASE64_PAYLOAD_BYTES = 50 * 1024 * 1024
+export const MAX_RPC_LINE_BYTES = 72 * 1024 * 1024
 export const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000
 
 export const RPC_ERROR_CODES = {
@@ -132,7 +133,15 @@ export function createNdjsonChannel(stream, options = {}) {
     send(payload) {
       if (closed || stream.destroyed || !stream.writable) return false
       try {
-        stream.write(encodeRpcMessage(payload))
+        const encoded = encodeRpcMessage(payload)
+        if (Buffer.byteLength(encoded, 'utf8') > maxLineBytes) {
+          onError(createRpcError(RPC_ERROR_CODES.INVALID_REQUEST, `Outgoing RPC frame exceeded ${maxLineBytes} bytes`, {
+            statusCode: 413,
+            errorCode: 'RPC_FRAME_TOO_LARGE',
+          }))
+          return false
+        }
+        stream.write(encoded)
         return true
       } catch (err) {
         onError(err)
@@ -141,7 +150,7 @@ export function createNdjsonChannel(stream, options = {}) {
     },
     close() {
       if (closed) return
-      closed = true
+      handleClose()
       try {
         stream.end?.()
       } catch {

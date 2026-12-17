@@ -48,7 +48,7 @@
 | `session-view.mjs` | 207 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
 | `terminal.mjs` | 214 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
 | `ssh.mjs` | 282 | SSH 远程主机 CRUD、连接测试/断开、~/.ssh/config 导入、Host Key TOFU 挑战确认、远端目录浏览与 /api/ssh/events SSE 流 |
-| `workspace-remote-service.mjs` | 143 | SSH 远程工作区文件树、搜索、文本读取、二进制嗅探与静态预览代理 |
+| `workspace-remote-service.mjs` | 144 | SSH 远程工作区文件树、搜索、文本读取、二进制嗅探与静态预览代理 |
 | `working-memory.mjs` | 92 | 工作记忆（beta）设置与笔记路由（/api/working-memory*） |
 
 ### system.mjs

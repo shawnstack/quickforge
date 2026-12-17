@@ -1,8 +1,9 @@
 import { toWorkspaceRelative, resolveWorkspacePath } from '../utils/workspace.mjs'
+import { MAX_RPC_BASE64_PAYLOAD_BYTES } from '../remote-daemon/protocol.mjs'
 
 const SKIP_DIRS = new Set(['.git', 'node_modules'])
 const MAX_PREVIEW_BYTES = 5 * 1024 * 1024
-const MAX_STATIC_PREVIEW_BYTES = 50 * 1024 * 1024
+const MAX_STATIC_PREVIEW_BYTES = MAX_RPC_BASE64_PAYLOAD_BYTES
 const BINARY_SAMPLE_BYTES = 8192
 
 function isRemoteBinaryBuffer(buffer) {

@@ -1,23 +1,85 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { RPC_ERROR_CODES, createRpcError } from './protocol.mjs'
+import {
+  MAX_RPC_BASE64_PAYLOAD_BYTES,
+  MAX_RPC_LINE_BYTES,
+  RPC_ERROR_CODES,
+  createRpcError,
+  isSensitiveRelativePath,
+} from './protocol.mjs'
 
 const DEFAULT_GIT_TIMEOUT_MS = 2 * 60 * 1000
 const DEFAULT_MAX_GIT_OUTPUT_BYTES = 32 * 1024 * 1024
 const MAX_INSTRUCTION_BYTES = 512 * 1024
+const PROBE_TIMEOUT_MS = 3000
+const MAX_PROBE_BYTES = 8 * 1024
 
-function probeCommand(bin, args = ['--version']) {
-  try {
-    const res = spawnSync(bin, args, { encoding: 'utf8', timeout: 3000, windowsHide: true })
-    if (res.status === 0) {
-      return (res.stdout || res.stderr || '').trim().split(/\r?\n/)[0] || 'available'
+function discoverIsInside(parent, child) {
+  const rel = path.relative(parent, child)
+  return rel === '' || (
+    rel !== '..'
+    && !rel.startsWith(`..${path.sep}`)
+    && !rel.startsWith('../')
+    && !rel.startsWith('..\\')
+    && !path.isAbsolute(rel)
+  )
+}
+
+function discoverToRelativePosix(root, target) {
+  return path.relative(root, target).replace(/\\/g, '/') || '.'
+}
+
+function probeCommand(bin, args = ['--version'], timeoutMs = PROBE_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    let child
+    try {
+      child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    } catch {
+      resolve(null)
+      return
     }
-  } catch {
-    return null
-  }
-  return null
+    const out = []
+    const err = []
+    let outBytes = 0
+    let errBytes = 0
+    let settled = false
+    const done = (value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(value)
+    }
+    const timer = setTimeout(() => {
+      try { child.kill('SIGTERM') } catch { done(null); return }
+      done(null)
+    }, timeoutMs)
+    timer.unref?.()
+    child.stdout?.on('data', (chunk) => {
+      if (settled || outBytes >= MAX_PROBE_BYTES) return
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      const remaining = MAX_PROBE_BYTES - outBytes
+      out.push(buf.length > remaining ? buf.subarray(0, remaining) : buf)
+      outBytes += Math.min(buf.length, remaining)
+    })
+    child.stderr?.on('data', (chunk) => {
+      if (settled || errBytes >= MAX_PROBE_BYTES) return
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      const remaining = MAX_PROBE_BYTES - errBytes
+      err.push(buf.length > remaining ? buf.subarray(0, remaining) : buf)
+      errBytes += Math.min(buf.length, remaining)
+    })
+    child.once('error', () => done(null))
+    child.once('close', (code) => {
+      if (code === 0) {
+        const text = (Buffer.concat(out).toString('utf8') || Buffer.concat(err).toString('utf8')).trim()
+        done(text.split(/\r?\n/)[0] || 'available')
+        return
+      }
+      done(null)
+    })
+  })
 }
 
 function runGitProcess(args, cwd, options = {}, signal = null) {
@@ -29,9 +91,10 @@ function runGitProcess(args, cwd, options = {}, signal = null) {
     const timeoutMs = Number.isFinite(Number(options.timeoutMs)) && Number(options.timeoutMs) > 0
       ? Number(options.timeoutMs)
       : DEFAULT_GIT_TIMEOUT_MS
-    const maxOutputBytes = Number.isFinite(Number(options.maxOutputBytes)) && Number(options.maxOutputBytes) > 0
+    const requestedMaxOutput = Number.isFinite(Number(options.maxOutputBytes)) && Number(options.maxOutputBytes) > 0
       ? Number(options.maxOutputBytes)
       : DEFAULT_MAX_GIT_OUTPUT_BYTES
+    const maxOutputBytes = Math.min(MAX_RPC_BASE64_PAYLOAD_BYTES, requestedMaxOutput)
 
     const child = spawn('git', args, {
       cwd,
@@ -115,6 +178,14 @@ function runGitProcess(args, cwd, options = {}, signal = null) {
       const outBuf = Buffer.concat(stdout)
       const errText = Buffer.concat(stderr).toString('utf8').trim()
       if (code === 0 || options.allowFailure) {
+        const estimatedFrameBytes = Math.ceil(outBuf.length / 3) * 4 + Buffer.byteLength(errText, 'utf8') * 2 + 4096
+        if (estimatedFrameBytes > MAX_RPC_LINE_BYTES) {
+          reject(createRpcError(RPC_ERROR_CODES.INTERNAL_ERROR, `git output exceeded RPC frame limit (${MAX_RPC_LINE_BYTES} bytes)`, {
+            statusCode: 413,
+            code: 'GIT_OUTPUT_LIMIT',
+          }))
+          return
+        }
         resolve({
           code: code ?? 0,
           stdoutBase64: outBuf.toString('base64'),
@@ -131,23 +202,30 @@ function runGitProcess(args, cwd, options = {}, signal = null) {
   })
 }
 
-async function readTextIfPresent(filePath) {
+async function readTextIfPresent(filePath, workspaceReal) {
   try {
-    const stat = await fs.stat(filePath)
+    const fileReal = await fs.realpath(filePath)
+    if (!discoverIsInside(workspaceReal, fileReal)) return null
+    const rel = discoverToRelativePosix(workspaceReal, fileReal)
+    if (isSensitiveRelativePath(rel)) return null
+    const stat = await fs.stat(fileReal)
     if (!stat.isFile() || stat.size > MAX_INSTRUCTION_BYTES) return null
-    return await fs.readFile(filePath, 'utf8')
+    return await fs.readFile(fileReal, 'utf8')
   } catch {
     return null
   }
 }
 
-async function listMarkdownFiles(dirPath) {
+async function listMarkdownFiles(dirPath, workspaceReal) {
+  const dirReal = await fs.realpath(dirPath).catch(() => null)
+  if (!dirReal || !discoverIsInside(workspaceReal, dirReal)) return []
   const results = []
-  const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => [])
+  const entries = await fs.readdir(dirReal, { withFileTypes: true }).catch(() => [])
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) continue
-    const full = path.join(dirPath, entry.name)
-    const content = await readTextIfPresent(full)
+    if (!entry.name.toLowerCase().endsWith('.md')) continue
+    if (!entry.isFile() && !entry.isSymbolicLink()) continue
+    const full = path.join(dirReal, entry.name)
+    const content = await readTextIfPresent(full, workspaceReal)
     if (content !== null) {
       results.push({ name: entry.name, path: full, content })
     }
@@ -155,7 +233,7 @@ async function listMarkdownFiles(dirPath) {
   return results
 }
 
-async function discoverSkills(workspaceRoot) {
+async function discoverSkills(workspaceRoot, workspaceReal) {
   const dirs = [
     path.join(workspaceRoot, '.quickforge', 'skills'),
     path.join(workspaceRoot, '.claude', 'skills'),
@@ -163,15 +241,22 @@ async function discoverSkills(workspaceRoot) {
   ]
   const found = []
   for (const dir of dirs) {
-    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
+    const dirReal = await fs.realpath(dir).catch(() => null)
+    if (!dirReal || !discoverIsInside(workspaceReal, dirReal)) continue
+    const entries = await fs.readdir(dirReal, { withFileTypes: true }).catch(() => [])
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue
-      const skillFile = path.join(dir, entry.name, 'SKILL.md')
-      const content = await readTextIfPresent(skillFile)
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue
+      const entryDir = path.join(dirReal, entry.name)
+      const entryReal = await fs.realpath(entryDir).catch(() => null)
+      if (!entryReal || !discoverIsInside(workspaceReal, entryReal)) continue
+      const entryStat = await fs.stat(entryReal).catch(() => null)
+      if (!entryStat?.isDirectory()) continue
+      const skillFile = path.join(entryReal, 'SKILL.md')
+      const content = await readTextIfPresent(skillFile, workspaceReal)
       if (content !== null) {
         found.push({
           name: entry.name,
-          dir: path.join(dir, entry.name),
+          dir: entryReal,
           skillFile,
           content,
         })
@@ -184,22 +269,29 @@ async function discoverSkills(workspaceRoot) {
 /** Build git, workspace discovery, and system inspection RPC handlers for the remote daemon. */
 export function createGitAndDiscoverHandlers() {
   return {
-    'system.inspect': async () => ({
-      platform: process.platform,
-      arch: process.arch,
-      hostname: os.hostname(),
-      homedir: os.homedir(),
-      username: os.userInfo?.().username || process.env.USER || '',
-      shell: process.env.SHELL || (process.platform === 'win32' ? (process.env.ComSpec || 'cmd.exe') : '/bin/sh'),
-      nodeVersion: process.version,
-      pid: process.pid,
-      pathStyle: process.platform === 'win32' ? 'win32' : 'posix',
-      tools: {
-        git: probeCommand('git', ['--version']),
-        rg: probeCommand('rg', ['--version']),
-        python3: probeCommand('python3', ['--version']),
-      },
-    }),
+    'system.inspect': async () => {
+      const [git, rg, python3] = await Promise.all([
+        probeCommand('git', ['--version']),
+        probeCommand('rg', ['--version']),
+        probeCommand('python3', ['--version']),
+      ])
+      return {
+        platform: process.platform,
+        arch: process.arch,
+        hostname: os.hostname(),
+        homedir: os.homedir(),
+        username: os.userInfo?.().username || process.env.USER || '',
+        shell: process.env.SHELL || (process.platform === 'win32' ? (process.env.ComSpec || 'cmd.exe') : '/bin/sh'),
+        nodeVersion: process.version,
+        pid: process.pid,
+        pathStyle: process.platform === 'win32' ? 'win32' : 'posix',
+        tools: {
+          git,
+          rg,
+          python3,
+        },
+      }
+    },
 
     'git.exec': async (params, { signal }) => {
       const args = Array.isArray(params?.args) ? params.args.map(String) : []
@@ -212,9 +304,19 @@ export function createGitAndDiscoverHandlers() {
     },
 
     'workspace.discover': async (params) => {
-      const workspaceRoot = path.resolve(String(params?.workspaceRoot || ''))
-      if (!workspaceRoot) {
+      const rawRoot = String(params?.workspaceRoot || '')
+      if (!rawRoot) {
         throw createRpcError(RPC_ERROR_CODES.INVALID_PARAMS, 'workspaceRoot is required')
+      }
+      const workspaceRoot = path.resolve(rawRoot)
+      let workspaceReal
+      try {
+        workspaceReal = await fs.realpath(workspaceRoot)
+      } catch (error) {
+        throw createRpcError(RPC_ERROR_CODES.NOT_FOUND, `Workspace root does not exist: ${workspaceRoot}`, {
+          statusCode: 400,
+          code: error?.code || 'ENOENT',
+        })
       }
       const instructionCandidates = [
         'AGENTS.md',
@@ -225,18 +327,18 @@ export function createGitAndDiscoverHandlers() {
       const instructions = []
       for (const rel of instructionCandidates) {
         const full = path.join(workspaceRoot, rel)
-        const content = await readTextIfPresent(full)
+        const content = await readTextIfPresent(full, workspaceReal)
         if (content !== null) {
           instructions.push({ source: rel.replace(/\\/g, '/'), content })
         }
       }
 
       const [skills, qfCommands, claudeCommands, qfAgents, claudeAgents] = await Promise.all([
-        discoverSkills(workspaceRoot),
-        listMarkdownFiles(path.join(workspaceRoot, '.quickforge', 'commands')),
-        listMarkdownFiles(path.join(workspaceRoot, '.claude', 'commands')),
-        listMarkdownFiles(path.join(workspaceRoot, '.quickforge', 'agents')),
-        listMarkdownFiles(path.join(workspaceRoot, '.claude', 'agents')),
+        discoverSkills(workspaceRoot, workspaceReal),
+        listMarkdownFiles(path.join(workspaceRoot, '.quickforge', 'commands'), workspaceReal),
+        listMarkdownFiles(path.join(workspaceRoot, '.claude', 'commands'), workspaceReal),
+        listMarkdownFiles(path.join(workspaceRoot, '.quickforge', 'agents'), workspaceReal),
+        listMarkdownFiles(path.join(workspaceRoot, '.claude', 'agents'), workspaceReal),
       ])
 
       return {

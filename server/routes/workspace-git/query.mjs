@@ -17,26 +17,26 @@ function classifyStatus(x, y) {
   if (x === 'U' || y === 'U' || (x === 'A' && y === 'A') || (x === 'D' && y === 'D')) return 'conflicted'
   if (x === '?' && y === '?') return 'untracked'
   if (x === 'R' || y === 'R') return 'renamed'
-  if (x === 'A' || y === 'A') return 'added'
+  if (x === 'A' || y === 'A' || x === 'C' || y === 'C') return 'added'
   if (x === 'D' || y === 'D') return 'deleted'
   return 'modified'
 }
 
 // `git status --porcelain=v1 --branch -z` 的第一条记录是 `## ...` 头记录（不是文件条目）
-function parseGitStatusHead(buffer) {
+export function parseGitStatusHead(buffer) {
   const header = (buffer.toString('utf8').split('\0')[0] ?? '').trim()
   if (!header.startsWith('## ')) return undefined
   const rest = header.slice(3).trim()
   if (rest === 'HEAD (no branch)') return { branch: undefined, detached: true }
   if (rest.startsWith('No commits yet on ')) {
-    const branch = rest.slice('No commits yet on '.length).trim()
+    const branch = rest.slice('No commits yet on '.length).split('...')[0].trim()
     return { branch: branch || undefined, detached: false }
   }
   const branch = rest.split('...')[0].trim()
   return { branch: branch || undefined, detached: false }
 }
 
-function parseGitStatus(buffer) {
+export function parseGitStatus(buffer) {
   const entries = buffer.toString('utf8').split('\0').filter(Boolean)
   const files = []
   for (let index = 0; index < entries.length; index += 1) {
@@ -54,7 +54,7 @@ function parseGitStatus(buffer) {
       x,
       y,
     }
-    if (status === 'renamed') {
+    if (x === 'R' || y === 'R' || x === 'C' || y === 'C') {
       const oldPath = entries[index + 1]
       if (oldPath) {
         file.oldPath = oldPath.replace(/\\/g, '/')

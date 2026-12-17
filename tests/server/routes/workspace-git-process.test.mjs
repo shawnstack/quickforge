@@ -52,6 +52,36 @@ describe('workspace git process timeout', () => {
       expect(child.kill).toHaveBeenCalledWith('SIGKILL')
     }
   })
+  it('pins LC_ALL and LANG to C while preserving non-interactive git env vars', async () => {
+    const prevLcAll = process.env.LC_ALL
+    const prevLang = process.env.LANG
+    process.env.LC_ALL = 'zh_CN.UTF-8'
+    process.env.LANG = 'zh_CN.UTF-8'
+    try {
+      const child = fakeChild()
+      mocks.spawn.mockReturnValueOnce(child)
+      const { git } = await import('../../../server/routes/workspace-git/process.mjs')
+
+      const promise = git(['status'], process.cwd())
+      child.emit('close', 0)
+      await promise
+
+      expect(mocks.spawn).toHaveBeenCalledWith('git', ['status'], expect.objectContaining({
+        env: expect.objectContaining({
+          LC_ALL: 'C',
+          LANG: 'C',
+          GIT_OPTIONAL_LOCKS: '0',
+          GIT_TERMINAL_PROMPT: '0',
+          GCM_INTERACTIVE: 'Never',
+        }),
+      }))
+    } finally {
+      if (prevLcAll === undefined) delete process.env.LC_ALL
+      else process.env.LC_ALL = prevLcAll
+      if (prevLang === undefined) delete process.env.LANG
+      else process.env.LANG = prevLang
+    }
+  })
 })
 
 describe('workspace git process abort', () => {

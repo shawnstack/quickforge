@@ -32,6 +32,29 @@ function stubControllableFetch() {
   return { calls, deferred }
 }
 
+/** 按调用顺序记录多个可控 fetch 请求，支持独立控制并发响应时序。 */
+function stubQueuedFetch() {
+  const calls: {
+    url: string
+    method: string
+    signal: AbortSignal | undefined
+    resolve: (response: Response) => void
+    reject: (reason: unknown) => void
+  }[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: { method?: string; signal?: AbortSignal }) => {
+    let resolve!: (response: Response) => void
+    let reject!: (reason: unknown) => void
+    const promise = new Promise<Response>((res, rej) => {
+      resolve = res
+      reject = rej
+      init?.signal?.addEventListener('abort', () => rej(init.signal?.reason))
+    })
+    calls.push({ url, method: init?.method ?? 'GET', signal: init?.signal, resolve, reject })
+    return promise
+  }))
+  return calls
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -73,13 +96,15 @@ describe('getGitStatus connection-pool guard', () => {
     expect((error as DOMException).name).toBe('AbortError')
   })
 
-  it('hands fetch an already aborted signal when the caller aborted beforehand', () => {
+  it('rejects immediately with AbortError without invoking fetch when the caller aborted beforehand', async () => {
     vi.useFakeTimers()
     const calls = stubPendingFetch()
     const external = new AbortController()
     external.abort()
-    void getGitStatus('project-a', external.signal).catch(() => undefined)
-    expect(calls[0]?.signal?.aborted).toBe(true)
+    const error = await getGitStatus('project-pre-aborted', external.signal).catch((err: unknown) => err)
+    expect(calls).toHaveLength(0)
+    expect(error).toBeInstanceOf(DOMException)
+    expect((error as DOMException).name).toBe('AbortError')
   })
 
   it('clears the timeout once the request settles successfully', async () => {
@@ -268,6 +293,114 @@ describe('getGitStatus in-flight deduplication and cache', () => {
     await stageGitFile('project-f', 'src/file.ts')
     await getGitStatus('project-f')
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('starts a fresh request when force refresh runs in the same tick after all callers abort', async () => {
+    const calls = stubQueuedFetch()
+    const firstCtrl = new AbortController()
+    const secondCtrl = new AbortController()
+
+    const first = getGitStatus('project-same-tick-force', firstCtrl.signal).catch((error: unknown) => error)
+    firstCtrl.abort()
+    const second = getGitStatus('project-same-tick-force', secondCtrl.signal, { force: true })
+
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.signal?.aborted).toBe(true)
+    expect(calls[1]?.signal?.aborted).toBe(false)
+
+    calls[1]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'fresh', files: [] })))
+    expect(await first).toBeInstanceOf(DOMException)
+    expect(await second).toEqual({ isGitRepository: true, branch: 'fresh', files: [] })
+  })
+
+  it('does not let a same-tick light request piggyback onto a just-aborted full request', async () => {
+    const calls = stubQueuedFetch()
+    const fullCtrl = new AbortController()
+    const lightCtrl = new AbortController()
+
+    const full = getGitStatus('project-same-tick-light', fullCtrl.signal).catch((error: unknown) => error)
+    fullCtrl.abort()
+    const light = getGitStatus('project-same-tick-light', lightCtrl.signal, { light: true })
+
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.url).toBe('/api/git/status?projectId=project-same-tick-light')
+    expect(calls[0]?.signal?.aborted).toBe(true)
+    expect(calls[1]?.url).toBe('/api/git/status?projectId=project-same-tick-light&light=1')
+    expect(calls[1]?.signal?.aborted).toBe(false)
+
+    calls[1]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'light-fresh', files: [] })))
+    expect(await full).toBeInstanceOf(DOMException)
+    expect(await light).toEqual({ isGitRepository: true, branch: 'light-fresh', files: [] })
+  })
+
+  it('detaches in-flight requests on force refresh and prevents a late stale response from overwriting fresh cache', async () => {
+    const calls = stubQueuedFetch()
+
+    const stale = getGitStatus('project-force-detaches')
+    const fresh = getGitStatus('project-force-detaches', undefined, { force: true })
+
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.signal?.aborted).toBe(false)
+    expect(calls[1]?.signal?.aborted).toBe(false)
+
+    calls[1]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'after-force', files: [] })))
+    expect(await fresh).toEqual({ isGitRepository: true, branch: 'after-force', files: [] })
+
+    calls[0]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'before-force', files: [] })))
+    expect(await stale).toEqual({ isGitRepository: true, branch: 'before-force', files: [] })
+
+    const cached = await getGitStatus('project-force-detaches')
+    expect(calls).toHaveLength(2)
+    expect(cached).toEqual({ isGitRepository: true, branch: 'after-force', files: [] })
+  })
+
+  it('detaches pre-write in-flight requests and invalidates again after write settlement so mid-write reads cannot poison cache', async () => {
+    const calls = stubQueuedFetch()
+
+    const preWrite = getGitStatus('project-write-epochs')
+    const writePromise = stageGitFile('project-write-epochs', 'a.ts')
+    const midWrite = getGitStatus('project-write-epochs')
+
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'GET /api/git/status?projectId=project-write-epochs',
+      'POST /api/git/stage',
+      'GET /api/git/status?projectId=project-write-epochs',
+    ])
+    expect(calls[0]?.signal?.aborted).toBe(false)
+
+    calls[1]?.resolve(new Response(JSON.stringify({ ok: true })))
+    await writePromise
+
+    calls[2]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'mid-write-stale', files: [] })))
+    expect(await midWrite).toEqual({ isGitRepository: true, branch: 'mid-write-stale', files: [] })
+
+    const postWrite = getGitStatus('project-write-epochs')
+    expect(calls).toHaveLength(4)
+    calls[3]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'post-write-fresh', files: [] })))
+    expect(await postWrite).toEqual({ isGitRepository: true, branch: 'post-write-fresh', files: [] })
+
+    calls[0]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'pre-write-stale', files: [] })))
+    expect(await preWrite).toEqual({ isGitRepository: true, branch: 'pre-write-stale', files: [] })
+  })
+
+  it('invalidates mid-write cached snapshots on write completion and preserves original write errors', async () => {
+    const calls = stubQueuedFetch()
+
+    const writePromise = stageGitFile('project-write-error', 'broken.ts').catch((error: unknown) => error)
+    const midWrite = getGitStatus('project-write-error')
+    calls[1]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'mid-write-cached', files: [] })))
+    expect(await midWrite).toEqual({ isGitRepository: true, branch: 'mid-write-cached', files: [] })
+
+    calls[0]?.resolve(new Response(JSON.stringify({ error: 'stage rejected' }), { status: 409 }))
+    const writeError = await writePromise
+    expect(writeError).toBeInstanceOf(Error)
+    expect((writeError as Error & { status?: number }).message).toBe('stage rejected')
+    expect((writeError as Error & { status?: number }).status).toBe(409)
+
+    const afterError = getGitStatus('project-write-error')
+    expect(calls).toHaveLength(3)
+    calls[2]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'after-error-fresh', files: [] })))
+    expect(await afterError).toEqual({ isGitRepository: true, branch: 'after-error-fresh', files: [] })
   })
 })
 

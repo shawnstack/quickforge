@@ -113,11 +113,13 @@ type GitStatusRequest = {
   controller: AbortController
   promise: Promise<GitStatusResponse>
   waiters: number
+  settled: boolean
 }
 
 const gitStatusRequests = new Map<string, GitStatusRequest>()
 const gitStatusCache = new Map<string, GitStatusCacheEntry>()
 const gitStatusEpoch = new Map<string, number>()
+const gitStatusKeyGeneration = new Map<string, number>()
 
 /**
  * 缓存/在途共享按「项目 + 模式」分键：light 结果没有 additions/deletions，
@@ -163,32 +165,49 @@ function writeGitStatusCache(cacheKey: string, value: GitStatusResponse) {
   gitStatusCache.set(cacheKey, { value, expiresAt: Date.now() + GIT_STATUS_CACHE_TTL_MS })
 }
 
-/** Git 写操作会改变仓库状态：立即失效缓存并自增 epoch，避免写操作之前的快照写回。 */
+/** Git 写操作会改变仓库状态：立即失效缓存、摘除写前在途索引并自增 epoch，避免旧快照写回或被后续请求搭便车。 */
 function invalidateGitStatusCache(projectId: string) {
-  gitStatusCache.delete(gitStatusCacheKey(projectId, false))
-  gitStatusCache.delete(gitStatusCacheKey(projectId, true))
+  const fullKey = gitStatusCacheKey(projectId, false)
+  const lightKey = gitStatusCacheKey(projectId, true)
+  gitStatusCache.delete(fullKey)
+  gitStatusCache.delete(lightKey)
+  gitStatusRequests.delete(fullKey)
+  gitStatusRequests.delete(lightKey)
   gitStatusEpoch.set(projectId, (gitStatusEpoch.get(projectId) ?? 0) + 1)
 }
 
 function acquireGitStatusRequest(projectId: string, cacheKey: string, url: string) {
   const existing = gitStatusRequests.get(cacheKey)
-  if (existing) return existing
+  if (existing && !existing.controller.signal.aborted) return existing
 
   const controller = new AbortController()
   const composed = composeGitStatusSignal(controller.signal)
   const epoch = gitStatusEpoch.get(projectId) ?? 0
-  const promise = (async () => {
+  const generation = (gitStatusKeyGeneration.get(cacheKey) ?? 0) + 1
+  gitStatusKeyGeneration.set(cacheKey, generation)
+  const request: GitStatusRequest = {
+    controller,
+    promise: Promise.resolve({ isGitRepository: false, files: [] }),
+    waiters: 0,
+    settled: false,
+  }
+  request.promise = (async () => {
     try {
       const value = await fetchJson<GitStatusResponse>(url, composed.signal)
-      if ((gitStatusEpoch.get(projectId) ?? 0) === epoch) writeGitStatusCache(cacheKey, value)
+      if (
+        (gitStatusEpoch.get(projectId) ?? 0) === epoch &&
+        gitStatusKeyGeneration.get(cacheKey) === generation
+      ) {
+        writeGitStatusCache(cacheKey, value)
+      }
       return value
     } finally {
+      request.settled = true
       composed.dispose()
-      if (gitStatusRequests.get(cacheKey)?.controller === controller) gitStatusRequests.delete(cacheKey)
+      if (gitStatusRequests.get(cacheKey) === request) gitStatusRequests.delete(cacheKey)
     }
   })()
-
-  const request: GitStatusRequest = { controller, promise, waiters: 0 }
+  request.promise.catch(() => undefined)
   gitStatusRequests.set(cacheKey, request)
   return request
 }
@@ -198,6 +217,9 @@ function acquireGitStatusRequest(projectId: string, cacheKey: string, url: strin
  * 任一调用方 abort 不影响其他调用方仍在等待的共享请求。
  */
 function joinGitStatusRequest(cacheKey: string, request: GitStatusRequest, signal?: AbortSignal) {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Git status request aborted', 'AbortError'))
+  }
   request.waiters += 1
   let released = false
   let rejectWaiter: (reason: unknown) => void = () => undefined
@@ -207,18 +229,15 @@ function joinGitStatusRequest(cacheKey: string, request: GitStatusRequest, signa
     released = true
     signal?.removeEventListener('abort', onWaiterAbort)
     request.waiters -= 1
-    if (request.waiters > 0 || request.controller.signal.aborted) return
-    if (gitStatusRequests.get(cacheKey) !== request) return
+    if (request.waiters > 0 || request.settled || request.controller.signal.aborted) return
+    if (gitStatusRequests.get(cacheKey) === request) gitStatusRequests.delete(cacheKey)
     request.controller.abort(new DOMException('All git status callers aborted', 'AbortError'))
   }
   const onWaiterAbort = () => {
     release()
     rejectWaiter(signal?.reason ?? new DOMException('Git status request aborted', 'AbortError'))
   }
-  if (signal) {
-    if (signal.aborted) onWaiterAbort()
-    else signal.addEventListener('abort', onWaiterAbort)
-  }
+  signal?.addEventListener('abort', onWaiterAbort)
   return Promise.race([request.promise, waiterAborted]).finally(release)
 }
 
@@ -226,7 +245,7 @@ function joinGitStatusRequest(cacheKey: string, request: GitStatusRequest, signa
  * 读取 git status。
  *
  * - 同 projectId + 同模式复用共享在途请求（同项目最多 1 条连接），各调用方按引用计数独立退出。
- * - 可选 `{ force: true }` 绕过短 TTL 缓存，供手动刷新使用。
+ * - 可选 `{ force: true }` 绕过短 TTL 缓存并摘除已有在途索引，供手动刷新使用。
  * - 可选 `{ light: true }` 请求 `light=1`（跳过服务端 numstat 与行数统计）；
  *   非 force 模式下若命中未过期 full 缓存或存在在途 full 请求，则直接复用超集结果，
  *   但 light 结果仍独立缓存，绝不写入或污染 full 缓存。
@@ -236,17 +255,23 @@ export function getGitStatus(
   signal?: AbortSignal,
   options: { force?: boolean; light?: boolean } = {},
 ) {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Git status request aborted', 'AbortError'))
+  }
   const light = options.light === true
   const cacheKey = gitStatusCacheKey(projectId, light)
   const fullKey = gitStatusCacheKey(projectId, false)
   if (options.force) {
     gitStatusCache.delete(cacheKey)
+    gitStatusRequests.delete(cacheKey)
   } else {
     const cached = readGitStatusCache(cacheKey) ?? (light ? readGitStatusCache(fullKey) : undefined)
     if (cached) return Promise.resolve(cached)
     if (light) {
       const existingFull = gitStatusRequests.get(fullKey)
-      if (existingFull) return joinGitStatusRequest(fullKey, existingFull, signal)
+      if (existingFull && !existingFull.controller.signal.aborted) {
+        return joinGitStatusRequest(fullKey, existingFull, signal)
+      }
     }
   }
   const url = `/api/git/status?${projectQuery(projectId)}${light ? '&light=1' : ''}`
@@ -254,12 +279,12 @@ export function getGitStatus(
 }
 
 /**
- * Git 写操作会改变仓库状态：请求发出时即失效 status 缓存，
- * 避免紧随其后的 status 读取拿到写操作之前的快照（不改变 postJson 本身行为）。
+ * Git 写操作会改变仓库状态：请求发出前与结束后均失效 status 缓存并摘除在途索引，
+ * 避免写前或写中途发起的 status 读取拿到旧快照或回填缓存（不改变 postJson 本身行为）。
  */
 function gitPostJson<T>(url: string, body: { projectId: string; [key: string]: unknown }) {
   invalidateGitStatusCache(body.projectId)
-  return postJson<T>(url, body)
+  return postJson<T>(url, body).finally(() => invalidateGitStatusCache(body.projectId))
 }
 
 const GIT_FILE_DIFF_TIMEOUT_MS = 10_000

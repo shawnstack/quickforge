@@ -13,7 +13,11 @@ import {
   unstageAllGitChanges,
   unstageGitPath,
 } from '../../../server/routes/workspace-git-service.mjs'
-import { parseGitNumstatZ } from '../../../server/routes/workspace-git/query.mjs'
+import {
+  parseGitNumstatZ,
+  parseGitStatus,
+  parseGitStatusHead,
+} from '../../../server/routes/workspace-git/query.mjs'
 
 function runGitSync(cwd, args) {
   return execFileSync('git', args, {
@@ -164,5 +168,58 @@ describe('workspace git numstat rename and unborn HEAD handling', () => {
     expect(afterRestoreAll.files).toEqual([])
     expect(existsSync(path.join(repoDir, 'staged.txt'))).toBe(false)
     expect(existsSync(path.join(repoDir, 'untracked.txt'))).toBe(false)
+  })
+
+  it('consumes original source paths for copied entries in -z status output without corrupting subsequent files', () => {
+    const raw = Buffer.from([
+      '## main',
+      'C  copied.txt',
+      'source.txt',
+      'CM copied-mod.txt',
+      'origin/base.txt',
+      ' M next.txt',
+      '',
+    ].join('\0'), 'utf8')
+
+    const files = parseGitStatus(raw)
+    expect(files.map((file) => file.path)).toEqual(['copied-mod.txt', 'copied.txt', 'next.txt'])
+    expect(files.find((file) => file.path === 'copied.txt')).toMatchObject({
+      path: 'copied.txt',
+      oldPath: 'source.txt',
+      status: 'added',
+      staged: true,
+      unstaged: false,
+    })
+    expect(files.find((file) => file.path === 'copied-mod.txt')).toMatchObject({
+      path: 'copied-mod.txt',
+      oldPath: 'origin/base.txt',
+      status: 'added',
+      staged: true,
+      unstaged: true,
+    })
+  })
+
+  it('strips upstream tracking suffixes from unborn HEAD status headers', async () => {
+    expect(parseGitStatusHead(Buffer.from('## No commits yet on main...origin/main\0', 'utf8'))).toEqual({
+      branch: 'main',
+      detached: false,
+    })
+    expect(parseGitStatusHead(Buffer.from('## No commits yet on feat/init...origin/feat/init [gone]\0', 'utf8'))).toEqual({
+      branch: 'feat/init',
+      detached: false,
+    })
+
+    const repoDir = createTempGitRepo()
+    const currentBranch = runGitSync(repoDir, ['symbolic-ref', '--short', 'HEAD']).trim()
+    runGitSync(repoDir, ['remote', 'add', 'origin', 'https://example.invalid/repo.git'])
+    runGitSync(repoDir, ['config', `branch.${currentBranch}.remote`, 'origin'])
+    runGitSync(repoDir, ['config', `branch.${currentBranch}.merge`, `refs/heads/${currentBranch}`])
+
+    const status = await listGitStatus({ workspaceRoot: repoDir }, { includeFileStats: false, bypassInFlight: true })
+    expect(status).toMatchObject({
+      isGitRepository: true,
+      branch: currentBranch,
+      detached: false,
+    })
   })
 })

@@ -24,6 +24,8 @@ export function git(args, cwd, options = {}) {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
+        LC_ALL: 'C',
+        LANG: 'C',
         GIT_OPTIONAL_LOCKS: '0',
         GIT_TERMINAL_PROMPT: '0',
         GCM_INTERACTIVE: 'Never',

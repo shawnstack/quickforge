@@ -24,6 +24,7 @@ import { buildSystemPrompt } from '../session-utils.mjs'
 import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
 import { sessionSkillsContext } from '../tool-wiring.mjs'
+import { normalizeExecutionTarget, resolveRemoteWorkspaceContext } from '../workspace-backend/index.mjs'
 
 export function agentProfileSystemPrompt(agentProfile) {
   return agentProfile?.systemPrompt
@@ -149,6 +150,7 @@ export async function resolvedSessionSystemPrompt(projectId, agentProfile, sourc
   const allowNextIntents = allowsNextIntentsPrompt(agentProfile, source)
   const promptOptions = {
     allowNextIntents,
+    ...(projectContext?.isRemote ? { projectContext } : {}),
     ...(worktree && worktree.status !== 'missing' && worktree.path
       ? { workspaceRoot: projectContext?.workspaceRoot || worktree.path, worktree }
       : {}),
@@ -259,6 +261,7 @@ export async function resolveSessionCreationContext({
   scope = 'global',
   projectId,
   worktree: rawWorktree = null,
+  executionTarget: rawExecutionTarget = null,
   systemPrompt,
   model,
   modelRef,
@@ -282,8 +285,13 @@ export async function resolveSessionCreationContext({
   }
   projectContext ??= defaultGlobalWorkspaceContext()
 
+  const resolvedExecutionTarget = normalizeExecutionTarget(rawExecutionTarget)
+  if (resolvedExecutionTarget) {
+    projectContext = await resolveRemoteWorkspaceContext(projectContext, resolvedExecutionTarget)
+  }
+
   let resolvedWorktree = null
-  if (scope === 'project' && projectId && rawWorktree) {
+  if (scope === 'project' && projectId && rawWorktree && !projectContext?.isRemote) {
     const worktreeResolution = await resolveSessionWorktree(projectContext, rawWorktree)
     projectContext = worktreeResolution.projectContext
     resolvedWorktree = worktreeResolution.worktree
@@ -351,6 +359,7 @@ export async function resolveSessionCreationContext({
     initialGoal,
     projectContext,
     resolvedWorktree,
+    resolvedExecutionTarget: resolvedExecutionTarget || projectContext?.executionTarget || null,
     skillsContext,
     resolvedSystemPrompt,
     resolvedAgentProfile,
@@ -376,6 +385,7 @@ export function createSessionRecord({
   projectContext,
   projectId,
   worktree = null,
+  executionTarget = null,
   source,
   accessMode,
   resolvedYoloMode,
@@ -417,6 +427,7 @@ export function createSessionRecord({
     projectContext,
     projectId,
     worktree: worktree || null,
+    executionTarget: executionTarget || null,
     source: typeof source === 'string' && source.trim() ? source.trim() : null,
     accessMode,
     yoloMode: resolvedYoloMode,

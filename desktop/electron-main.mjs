@@ -18,6 +18,7 @@ import { getDesktopRuntimeVersion, getStartupErrorMessage } from './lib/startup-
 import { createTrayAndMenuController } from './lib/tray-and-menu.mjs'
 import { isAllowedExternalUrl, isSameOriginUrl } from './lib/window-security.mjs'
 import { createWindowThemeController } from './lib/window-theme.mjs'
+import { ensureDesktopSecretKey } from './lib/secret-key.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -407,6 +408,7 @@ async function boot() {
     registerDesktopNotificationHandler()
     registerDesktopAutostartHandler()
     startHidden = resolveStartHidden()
+    await ensureDesktopSecretKey({ app })
     await startDesktopBrowserRuntime()
 
     const desktopRuntimeVersion = await getDesktopRuntimeVersion({

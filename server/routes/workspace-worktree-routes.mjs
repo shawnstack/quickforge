@@ -15,6 +15,14 @@ import {
   sameWorktreePath,
 } from '../worktree-service.mjs'
 import { readWorktreeSettings } from '../worktree-settings.mjs'
+import {
+  listRemoteGitWorktrees,
+  createRemoteGitWorktree,
+  inspectRemoteWorktreeSafety,
+  removeRemoteGitWorktree,
+  pruneRemoteGitWorktrees,
+  mergeRemoteGitWorktree,
+} from '../ssh/remote-worktree.mjs'
 
 async function collectProjectWorktreeSessions(projectId) {
   const bySessionId = new Map()
@@ -89,12 +97,14 @@ async function handleGitWorktreesList(req, res, url) {
   const context = await projectContextFromId(projectId)
   const { signal, dispose } = createRequestAbortState(req, res)
   try {
-    const result = await listGitWorktrees(context.workspaceRoot, { signal })
+    const result = context.isRemote
+      ? await listRemoteGitWorktrees(context, { signal })
+      : await listGitWorktrees(context.workspaceRoot, { signal })
     const sessions = result.isGitRepository ? await collectProjectWorktreeSessions(projectId) : []
     const worktrees = result.worktrees.map((wt) => ({
       ...wt,
       sessions: sessions
-        .filter((s) => sameWorktreePath(s.worktreePath, wt.path))
+        .filter((s) => (context.isRemote ? s.worktreePath === wt.path : sameWorktreePath(s.worktreePath, wt.path)))
         .map(({ worktreePath: _wp, ...rest }) => rest)
         .sort((a, b) => String(b.lastModified || '').localeCompare(String(a.lastModified || ''))),
     }))
@@ -116,11 +126,13 @@ async function handleGitWorktreeSafety(req, res, url) {
   }
   const context = await projectContextFromId(projectId)
   try {
-    const safety = await inspectWorktreeSafety(
-      context.workspaceRoot,
-      worktreePath,
-      url.searchParams.get('baseBranch') || undefined,
-    )
+    const safety = context.isRemote
+      ? await inspectRemoteWorktreeSafety(context, worktreePath, url.searchParams.get('baseBranch') || undefined)
+      : await inspectWorktreeSafety(
+          context.workspaceRoot,
+          worktreePath,
+          url.searchParams.get('baseBranch') || undefined,
+        )
     sendJson(res, 200, safety)
   } catch (error) {
     sendWorktreeStructuredError(res, error)
@@ -136,12 +148,17 @@ async function handleGitWorktreeCreate(req, res) {
   }
   const context = await projectContextFromId(projectId)
   try {
-    const created = await createGitWorktree(context.project, {
-      branch: body?.branch,
-      baseBranch: body?.baseBranch,
-      copyIgnoredFiles: body?.copyIgnoredFiles,
-      setupCommand: body?.setupCommand,
-    })
+    const created = context.isRemote
+      ? await createRemoteGitWorktree(context, {
+          branch: body?.branch,
+          baseBranch: body?.baseBranch,
+        })
+      : await createGitWorktree(context.project, {
+          branch: body?.branch,
+          baseBranch: body?.baseBranch,
+          copyIgnoredFiles: body?.copyIgnoredFiles,
+          setupCommand: body?.setupCommand,
+        })
     sendJson(res, 201, created)
   } catch (error) {
     sendWorktreeStructuredError(res, error)
@@ -158,11 +175,17 @@ async function handleGitWorktreeRemove(req, res) {
   }
   const context = await projectContextFromId(projectId)
   try {
-    const result = await removeGitWorktree(context.workspaceRoot, worktreePath, {
-      force: body?.force === true,
-      deleteBranch: body?.deleteBranch === true,
-      baseBranch: typeof body?.baseBranch === 'string' ? body.baseBranch : undefined,
-    })
+    const result = context.isRemote
+      ? await removeRemoteGitWorktree(context, worktreePath, {
+          force: body?.force === true,
+          deleteBranch: body?.deleteBranch === true,
+          baseBranch: typeof body?.baseBranch === 'string' ? body.baseBranch : undefined,
+        })
+      : await removeGitWorktree(context.workspaceRoot, worktreePath, {
+          force: body?.force === true,
+          deleteBranch: body?.deleteBranch === true,
+          baseBranch: typeof body?.baseBranch === 'string' ? body.baseBranch : undefined,
+        })
     await notifyWorktreeSessionsMissing(result.removedPath)
     sendJson(res, 200, result)
   } catch (error) {
@@ -180,13 +203,21 @@ async function handleGitWorktreeMerge(req, res) {
   }
   const context = await projectContextFromId(projectId)
   try {
-    const result = await mergeGitWorktree(context.workspaceRoot, worktreePath, {
-      targetBranch: body?.targetBranch,
-      strategy: body?.strategy === 'squash' ? 'squash' : 'merge',
-      commitMessage: body?.commitMessage,
-      removeAfter: body?.removeAfter === true,
-      deleteBranchAfter: body?.deleteBranchAfter === true,
-    })
+    const result = context.isRemote
+      ? await mergeRemoteGitWorktree(context, worktreePath, {
+          targetBranch: body?.targetBranch,
+          strategy: body?.strategy === 'squash' ? 'squash' : 'merge',
+          commitMessage: body?.commitMessage,
+          removeAfter: body?.removeAfter === true,
+          deleteBranchAfter: body?.deleteBranchAfter === true,
+        })
+      : await mergeGitWorktree(context.workspaceRoot, worktreePath, {
+          targetBranch: body?.targetBranch,
+          strategy: body?.strategy === 'squash' ? 'squash' : 'merge',
+          commitMessage: body?.commitMessage,
+          removeAfter: body?.removeAfter === true,
+          deleteBranchAfter: body?.deleteBranchAfter === true,
+        })
     if (result.removedWorktree) {
       await notifyWorktreeSessionsMissing(worktreePath)
     }
@@ -205,7 +236,9 @@ async function handleGitWorktreePrune(req, res) {
   }
   const context = await projectContextFromId(projectId)
   try {
-    const result = await pruneGitWorktrees(context.workspaceRoot)
+    const result = context.isRemote
+      ? await pruneRemoteGitWorktrees(context)
+      : await pruneGitWorktrees(context.workspaceRoot)
     sendJson(res, 200, result)
   } catch (error) {
     sendWorktreeStructuredError(res, error)

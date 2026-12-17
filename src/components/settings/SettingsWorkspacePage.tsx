@@ -46,6 +46,7 @@ const SETTINGS_TAB_ICONS = {
   memory: Brain,
   workingMemory: NotebookPen,
   network: Globe2,
+  sshHosts: Server,
   customModels: Database,
   agents: Bot,
   skills: BookOpen,

@@ -116,6 +116,12 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
     core.state.backgroundCommands = s.backgroundCommands
   }
   core.state.persistDegraded = s.persistDegraded === true ? true : undefined
+  if (s.executionTarget !== undefined) {
+    core.state.executionTarget = s.executionTarget ?? null
+  }
+  if (s.remote !== undefined) {
+    core.state.remote = s.remote ?? null
+  }
   if (s.goal !== undefined) {
     const goalResult = core.goalStateController.adopt(normalizeGoalState(s.goal))
     if (goalResult.changed) core.notifyGoalChanged()

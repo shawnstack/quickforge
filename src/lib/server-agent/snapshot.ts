@@ -27,6 +27,8 @@ export function initialStateFromSnapshot(snapshot: ServerAgentStateSnapshot): No
     goal: normalizeGoalState(snapshot.goal),
     title: snapshot.title,
     worktree: snapshot.worktree ?? null,
+    executionTarget: snapshot.executionTarget ?? null,
+    remote: snapshot.remote ?? null,
     source: snapshot.source,
     stateVersion: snapshot.stateVersion,
   }

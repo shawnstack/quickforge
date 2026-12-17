@@ -11,6 +11,7 @@ import { logger } from '../utils/logger.mjs'
 import { createRequestAbortState, isAbortError } from './workspace-request-control.mjs'
 import { sendPresentationAttachment } from './workspace-presentation-service.mjs'
 import { isAuthenticatedAppClient } from '../access-policy.mjs'
+import { executionTargetFromSearchParams } from './workspace-remote-service.mjs'
 import {
   listWorkspaceChildren,
   searchWorkspace,
@@ -48,13 +49,14 @@ export { handleGitApi } from './workspace-git-routes.mjs'
 
 async function projectContextFromUrl(url) {
   const projectId = url.searchParams.get('projectId')
-  if (!projectId) {
+  const executionTarget = executionTargetFromSearchParams(url.searchParams)
+  if (!projectId && !executionTarget) {
     const error = new Error('projectId is required')
     error.statusCode = 400
     throw error
   }
   const worktreePath = url.searchParams.get('worktreePath') || undefined
-  return resolveWorkspaceContext(projectId, worktreePath)
+  return resolveWorkspaceContext(projectId || 'default', worktreePath, { executionTarget })
 }
 
 async function handleWorkspaceChildren(req, res, url) {
@@ -139,7 +141,8 @@ async function handleWorkspacePreview(req, res, url) {
     }
 
     const worktreePath = url.searchParams.get('worktreePath') || undefined
-    const context = await resolveWorkspaceContext(projectId, worktreePath)
+    const executionTarget = executionTargetFromSearchParams(url.searchParams)
+    const context = await resolveWorkspaceContext(projectId, worktreePath, { executionTarget })
     const preview = await inspectWorkspacePreviewFile(context, relativePath)
     const etag = buildPreviewEtag(preview.stat)
     if (url.searchParams.get('__quickforge_check') === '1') {
@@ -166,7 +169,9 @@ async function handleWorkspacePreview(req, res, url) {
 
     let buffer
     try {
-      buffer = await fs.readFile(preview.file)
+      buffer = typeof preview.readBuffer === 'function'
+        ? await preview.readBuffer()
+        : await fs.readFile(preview.file)
     } catch (error) {
       throw workspaceFileIssueFromError(error)
     }
@@ -202,16 +207,22 @@ async function handleWorkspaceResolvePath(req, res) {
   }
 
   const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
-  const context = await resolveWorkspaceContext(projectId, worktreePath)
+  const context = await resolveWorkspaceContext(projectId, worktreePath, { executionTarget: body?.executionTarget })
   const file = resolveWorkspacePath(inputPath, context)
-  let stat
+  let isFile
   try {
-    await assertSafeWorkspacePath(file, context)
-    stat = await fs.stat(file)
+    if (context?.backend?.isRemote) {
+      const stat = await context.backend.stat(file)
+      isFile = Boolean(stat.isFile)
+    } else {
+      await assertSafeWorkspacePath(file, context)
+      const stat = await fs.stat(file)
+      isFile = stat.isFile()
+    }
   } catch (error) {
     throw workspaceFileIssueFromError(error)
   }
-  if (!stat.isFile()) {
+  if (!isFile) {
     const error = new Error('Path is not a file')
     error.statusCode = 400
     throw error

@@ -40,6 +40,7 @@ export function getPendingApprovalForSession(sessionId) {
         toolName: approval.toolName,
         args: approval.args,
         source: approval.source,
+        ...(approval.remoteTarget ? { remoteTarget: approval.remoteTarget } : {}),
         requestedAt: approval.requestedAt,
         expiresAt: approval.expiresAt,
       }

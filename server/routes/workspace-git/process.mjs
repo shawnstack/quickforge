@@ -1,5 +1,14 @@
 import { spawn } from 'node:child_process'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { killProcessTree } from '../workspace-request-control.mjs'
+
+const gitBackendStorage = new AsyncLocalStorage()
+
+/** Run an async operation with a WorkspaceBackend bound to all nested git() invocations. */
+export function runWithGitBackend(backend, fn) {
+  if (!backend?.isRemote) return fn()
+  return gitBackendStorage.run(backend, fn)
+}
 
 const DEFAULT_GIT_TIMEOUT_MS = 2 * 60 * 1000
 const DEFAULT_MAX_GIT_OUTPUT_BYTES = 32 * 1024 * 1024
@@ -9,6 +18,10 @@ function gitAbortError() {
 }
 
 export function git(args, cwd, options = {}) {
+  const activeBackend = options.backend || gitBackendStorage.getStore()
+  if (activeBackend?.isRemote) {
+    return activeBackend.execGit(args, { ...options, cwd })
+  }
   const signal = options.signal
   if (signal?.aborted) return Promise.reject(gitAbortError())
   return new Promise((resolve, reject) => {

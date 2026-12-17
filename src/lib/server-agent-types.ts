@@ -5,6 +5,7 @@ import type { GoalState } from '@/lib/goal'
 import type { SelectedCapability } from '@/lib/selected-capabilities'
 import type { SessionLeaseSnapshot } from '@/lib/session-lease-client'
 import type { SessionWorktree } from '@/lib/worktree-types'
+import type { SshExecutionTarget, SshRemoteInfo } from '@/lib/ssh-types'
 
 export type ServerAgentLocalEvent =
   | AgentEvent
@@ -85,6 +86,14 @@ export type ServerAgentPendingToolApproval = {
     label?: string
     sessionId?: string
   }
+  remoteTarget?: {
+    hostId: string
+    hostName: string
+    host: string
+    port: number
+    username: string
+    remotePath: string
+  }
   requestedAt?: number
   expiresAt?: number
   sessionId?: string
@@ -143,6 +152,8 @@ export type ServerAgentConfig = {
     goal?: GoalState | null
     title?: string
     worktree?: SessionWorktree | null
+    executionTarget?: SshExecutionTarget | null
+    remote?: SshRemoteInfo | null
     stateVersion?: number
     source?: string
   }
@@ -253,4 +264,6 @@ export type ServerAgentStateSnapshot = {
   goal?: GoalState | null
   /** Bound git worktree metadata; null/absent means main project workspace. */
   worktree?: SessionWorktree | null
+  executionTarget?: SshExecutionTarget | null
+  remote?: SshRemoteInfo | null
 }

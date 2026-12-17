@@ -36,6 +36,7 @@ import {
   isSubagentWorktreeIsolationAllowed,
   readWorktreeSettings,
 } from './worktree-settings.mjs'
+import { createSubagentRemoteWorktree, settleSubagentRemoteWorktree } from './ssh/remote-worktree.mjs'
 
 const SUBAGENT_TRACE_THROTTLE_MS = 150
 
@@ -151,6 +152,10 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     if (!isolatedWorktree || worktreeSettlement) return worktreeSettlement
     const wt = isolatedWorktree
     try {
+      if (parentSession.projectContext?.isRemote) {
+        worktreeSettlement = await settleSubagentRemoteWorktree(parentSession.projectContext, wt)
+        return worktreeSettlement
+      }
       const safety = await inspectWorktreeSafety(mainRepoRoot, wt.path, wt.baseBranch)
       const shouldClean = isolatedWorktreeSettings?.subagentCleanup !== 'never'
         && safety.exists
@@ -179,21 +184,27 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       if (!isSubagentWorktreeIsolationAllowed(isolatedWorktreeSettings)) {
         throw new Error('Git worktree isolation for subagents is disabled in settings.')
       }
-      const baseProject = parentSession.projectContext?.project
-        ? { ...parentSession.projectContext.project, path: mainRepoRoot }
-        : { id: parentSession.projectId || 'subagent', name: 'workspace', path: mainRepoRoot }
-      isolatedWorktree = await createGitWorktree(baseProject, {
-        branch: generateWorktreeBranchName(isolatedWorktreeSettings.subagentBranchPrefix),
-        runBootstrap: true,
-        worktreeSettings: isolatedWorktreeSettings,
-      })
-      effectiveProjectContext = {
-        ...parentSession.projectContext,
-        workspaceRoot: isolatedWorktree.path,
-        mainWorkspaceRoot: mainRepoRoot,
-        isWorktree: true,
-        worktreePath: isolatedWorktree.path,
-        worktreeBranch: isolatedWorktree.branch,
+      if (parentSession.projectContext?.isRemote) {
+        const remoteWt = await createSubagentRemoteWorktree(parentSession.projectContext)
+        isolatedWorktree = remoteWt.worktree
+        effectiveProjectContext = remoteWt.projectContext
+      } else {
+        const baseProject = parentSession.projectContext?.project
+          ? { ...parentSession.projectContext.project, path: mainRepoRoot }
+          : { id: parentSession.projectId || 'subagent', name: 'workspace', path: mainRepoRoot }
+        isolatedWorktree = await createGitWorktree(baseProject, {
+          branch: generateWorktreeBranchName(isolatedWorktreeSettings.subagentBranchPrefix),
+          runBootstrap: true,
+          worktreeSettings: isolatedWorktreeSettings,
+        })
+        effectiveProjectContext = {
+          ...parentSession.projectContext,
+          workspaceRoot: isolatedWorktree.path,
+          mainWorkspaceRoot: mainRepoRoot,
+          isWorktree: true,
+          worktreePath: isolatedWorktree.path,
+          worktreeBranch: isolatedWorktree.branch,
+        }
       }
     }
 

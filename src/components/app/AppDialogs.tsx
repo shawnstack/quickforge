@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 import { BotSettingsDialog, NewBotDialog } from '@/components/bots/BotDialogs'
 import { GitCommitPushDialog } from '@/components/git/GitCommitPushDialog'
 import { GitGraphDialog } from '@/components/git/GitGraphDialog'
@@ -8,6 +8,8 @@ import { ProjectDirectoryPicker } from '@/components/project-directory-picker'
 import { ShareConversationDialog } from '@/components/share/ShareConversationDialog'
 import { SkillsDialog } from '@/components/skills'
 import { ToastContainer } from '@/components/ui/toast'
+import { SshHostKeyDialog } from '@/components/ssh/SshHostKeyDialog'
+import { useSshStore } from '@/stores/ssh-store'
 import type { ProjectInfo } from '@/lib/types'
 import type { SkillsDialogRequest } from '@/stores/ui-store'
 
@@ -120,8 +122,10 @@ export function AppOverlays({
   share: ComponentProps<typeof ShareConversationDialog>
   toast: ComponentProps<typeof ToastContainer>
 }) {
+  useEffect(() => useSshStore.getState().startEventStream(), [])
   return (
     <>
+      <SshHostKeyDialog />
       <ProjectDirectoryPicker {...picker} />
       <SkillsDialog
         open={Boolean(skills.dialog)}

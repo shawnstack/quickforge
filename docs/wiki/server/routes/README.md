@@ -47,6 +47,8 @@
 | `plugins.mjs` | 166 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`）、重载、UI 资源与审计（/api/plugins*） |
 | `session-view.mjs` | 393 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
 | `terminal.mjs` | 158 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
+| `ssh.mjs` | 282 | SSH 远程主机 CRUD、连接测试/断开、~/.ssh/config 导入、Host Key TOFU 挑战确认、远端目录浏览与 /api/ssh/events SSE 流 |
+| `workspace-remote-service.mjs` | 143 | SSH 远程工作区文件树、搜索、文本读取、二进制嗅探与静态预览代理 |
 | `working-memory.mjs` | 91 | 工作记忆（beta）设置与笔记路由（/api/working-memory*） |
 
 ### system.mjs

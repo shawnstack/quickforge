@@ -27,7 +27,8 @@ import type { GitWorktreeInfo } from '@/components/workspace/workspace-types'
 import { SessionTitleMarquee } from '@/components/sidebar/chat-sidebar/SessionTitleMarquee'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
-import { sessionTitle, type SessionWorktree, type SessionWorktreeRequest } from '@/lib/types'
+import { sessionTitle, type SessionWorktree, type SessionWorktreeRequest, type SshExecutionTarget, type SshRemoteInfo } from '@/lib/types'
+import { SessionSshTargetBadge } from '@/components/ssh/SessionSshTargetBadge'
 import { useUIStore } from '@/stores/ui-store'
 import { useCallback, useState } from 'react'
 
@@ -58,6 +59,9 @@ export function ConversationHeader({
   gitBranch,
   gitDirtyCount,
   worktree,
+  sshRemote,
+  sshExecutionTarget,
+  onChangeSshExecutionTarget,
   branchMenuOpen,
   onBranchMenuToggle,
   onCheckout,
@@ -93,6 +97,9 @@ export function ConversationHeader({
   gitBranch?: string
   gitDirtyCount: number
   worktree?: SessionWorktree | null
+  sshRemote?: SshRemoteInfo | null
+  sshExecutionTarget?: SshExecutionTarget | null
+  onChangeSshExecutionTarget?: (target: SshExecutionTarget | null) => Promise<void> | void
   branchMenuOpen: boolean
   onBranchMenuToggle: () => void
   onCheckout: GitBranchMenuCallbacks['onCheckout']
@@ -220,6 +227,14 @@ export function ConversationHeader({
                 <span className="min-w-0 truncate">{projectName}</span>
               </div>
             </>
+          ) : null}
+          {!mobileShell && !isMobileViewport && !isBotSession ? (
+            <SessionSshTargetBadge
+              remote={sshRemote}
+              executionTarget={sshExecutionTarget}
+              canSwitch={Boolean(onChangeSshExecutionTarget)}
+              onChangeTarget={onChangeSshExecutionTarget}
+            />
           ) : null}
           {!mobileShell && !isMobileViewport && projectId && (gitRepository || isWorktreeSession) && displayedBranch ? (
             <div className="relative hidden shrink-0 items-center gap-1 md:flex" onClick={(event) => event.stopPropagation()}>

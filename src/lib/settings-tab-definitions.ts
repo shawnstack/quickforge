@@ -11,6 +11,7 @@ export const settingsTabDefinitions = [
   { key: 'memory', name: 'memory', description: 'memoryDescription', group: 'memory', keywords: '记忆 memory 偏好 习惯 用户 user' },
   { key: 'workingMemory', name: 'workingMemory', description: 'workingMemoryDescription', group: 'memory', beta: true, keywords: '工作记忆 working memory notes 笔记 跨项目 共享 beta' },
   { key: 'network', name: 'networkAndDevices', description: 'networkAndDevicesDescription', group: 'basic', keywords: '网络 设备 network devices lan 局域网 proxy 代理 pac 密码 设备' },
+  { key: 'sshHosts', name: 'sshHosts', description: 'sshHostsDescription', group: 'basic', keywords: 'SSH 远程 主机 remote server daemon sftp 跳板机 proxyjump 远端执行' },
   { key: 'customModels', name: 'customModels', description: 'customModelsDescription', group: 'ai', keywords: '模型 提供商 models providers 供应商 custom 自定义 openai api deepseek ollama' },
   { key: 'agents', name: 'agentsTab', description: 'agentsDescription', group: 'ai', keywords: '智能体 agents agent subagent 子代理 profiles' },
   { key: 'skills', name: 'skills', description: 'globalSkillsDescription', group: 'ai', keywords: '技能 skills skill SKILL.md' },

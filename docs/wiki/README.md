@@ -99,6 +99,7 @@ quickforge/
 | 文档 | 说明 |
 |------|------|
 | [工作流编排架构](../architecture/workflow-orchestration.zh-CN.md) | `run_workflow` 脚本编排 Agent 与工具（hook 契约、并发与审批、worker 隔离） |
+| [SSH 远程执行架构](../architecture/ssh-remote-execution.zh-CN.md) | 对齐业界 Remote-SSH Daemon 标准的远端执行架构：零外部依赖单文件 `qf-remote` 常驻守护进程（UDS/TCP + token 鉴权 + 断线保活与重连续传）、`ssh2` 连接池与 Single-Flight 自动部署、`known_hosts` TOFU/变更阻断、桌面端 `safeStorage` 加密凭证、`WorkspaceBackend` 全工具/回滚/PTY/Workspace/Git 透传，支持 SSH 远程项目与会话级 `executionTarget` |
 | [Bot 模式（已落地）](server/bots.md) | 一个 bot = 一条持久会话 + 独占目录 `~/.quickforge/bots/bot-<id 前 8 位>` + 独立 `MEMORY.md` + 可开关心跳；左上角「对话 / BOT」分段切换（仅侧栏展开时显示，折叠态只留展开侧栏按钮）。目录名跟显示名解耦：名字可随时改、可含中文。bot 目录是 `kind: 'bot'` 的注册项目，但不算「用户的当前项目」；bot 模式下主区不显示项目/分支 |
 | [Bot 主动性](../architecture/bot-proactivity.zh-CN.md) | 设计文档（**已落地**）：提示词驱动为主轴——心跳指令 = 固定头（自进化授权 + 项目活派活半径：调研和实现一律 spawn 给绑定该项目的子会话，必须带 `--project`）+ bot 可自我修改的操作模板 `.bot/heartbeat.md`（种子引导式防过拟合，缺失回退；半径不进种子）+ 固定尾（`[报告]` 首行、不 commit、不提问）；同一半径另以 `<bot_identity>` 进 bot 会话的系统提示词（只在 bot 项目 ∧ quickforge-api skill 可用时注入），覆盖「用户直接找 bot 聊项目问题」这种没有心跳的场景；`[报告]` 标记 → `bot_heartbeat_notification` → 现有 toast/桌面通知；催醒按钮、`POST /api/bots/:id/inbox` 投喂口；项目半径零代码复用 qf-api（`sessions` 自发现 + `spawn` 绑定项目的子会话）；判活扩展/单跳超时等列为阶段 3 可选 |
 | [自进化回路](../architecture/self-evolution-loop.zh-CN.md) | 设计文档（**部分落地**）：把「让 AI 自己改进自己」拆成六环回路（目标→感知→诊断→生成→验证→准入 + 回滚/预算横切），给出三条架构约束（最弱环决定上限、验证者必须与生成者隔离、准入按影响半径而非对错分级）与 R0/R1/R2 三档半径闸门；§10 记录 2026-11-10 落地的 `<continuity>` 提示词块与自约任务删除边界，以及「服务端识别不了调用方时改用声明式校验」这条取舍 |

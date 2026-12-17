@@ -32,6 +32,7 @@ import { handleLanAccessApi } from './routes/lan-access.mjs'
 import { handleMcpApi } from './routes/mcp.mjs'
 import { handlePluginsApi } from './routes/plugins.mjs'
 import { handleHooksApi } from './routes/hooks.mjs'
+import { handleSshApi } from './routes/ssh.mjs'
 import { handleWorkspaceApi, handleGitApi } from './routes/workspace.mjs'
 import { handleTerminalApi } from './routes/terminal.mjs'
 import { handleModelsApi } from './routes/models.mjs'
@@ -319,6 +320,11 @@ async function handleApi(req, res, url, requestContext = {}) {
 
   if (pathname === '/api/hooks' || pathname.startsWith('/api/hooks/')) {
     await handleHooksApi(req, res, url, requestContext)
+    return
+  }
+
+  if (pathname === '/api/ssh' || pathname.startsWith('/api/ssh/')) {
+    await handleSshApi(req, res, url, requestContext)
     return
   }
 

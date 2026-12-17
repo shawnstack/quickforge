@@ -101,6 +101,7 @@ export async function createAgent(sessionId, config = {}) {
     scope = 'global',
     projectId = null,
     worktree: rawWorktree = null,
+    executionTarget: rawExecutionTarget = null,
     source = null,
     accessMode: rawAccessMode,
     yoloMode = false,
@@ -132,6 +133,7 @@ export async function createAgent(sessionId, config = {}) {
     initialGoal,
     projectContext,
     resolvedWorktree,
+    resolvedExecutionTarget,
     skillsContext,
     resolvedSystemPrompt,
     resolvedAgentProfile,
@@ -150,6 +152,7 @@ export async function createAgent(sessionId, config = {}) {
     scope,
     projectId,
     worktree: rawWorktree,
+    executionTarget: rawExecutionTarget,
     systemPrompt,
     model,
     modelRef,
@@ -159,6 +162,9 @@ export async function createAgent(sessionId, config = {}) {
     source,
     restoredGoal,
   })
+
+  const effectiveAccessMode = projectContext?.remote?.disallowYolo ? 'default' : accessMode
+  const effectiveYoloMode = yoloModeFromAccessMode(effectiveAccessMode)
 
   const profileToolNames = Array.isArray(agentProfile?.allowedTools) ? agentProfile.allowedTools : null
   const tools = await createServerTools(
@@ -285,6 +291,12 @@ export async function createAgent(sessionId, config = {}) {
           reason: 'This session\'s Git worktree directory no longer exists on disk. Detach to the main workspace or recreate the worktree before making changes.',
         }
       }
+      if (currentSession?.projectContext?.remote?.readOnly && (toolName === 'write_file' || toolName === 'edit_file')) {
+        return {
+          block: true,
+          reason: `Remote SSH host "${currentSession.projectContext.remote.hostName}" is configured as read-only.`,
+        }
+      }
       if (!hasFullAccess(currentSession)) {
         if (safeReadTools.has(toolName)) return undefined
         return createApprovalPromise(currentSession, toolCallId, toolName, context.args)
@@ -299,9 +311,10 @@ export async function createAgent(sessionId, config = {}) {
     projectContext,
     projectId,
     worktree: resolvedWorktree,
+    executionTarget: resolvedExecutionTarget,
     source,
-    accessMode,
-    resolvedYoloMode,
+    accessMode: effectiveAccessMode,
+    resolvedYoloMode: effectiveYoloMode,
     resolvedModel,
     resolvedBinding,
     modelAccessContext,

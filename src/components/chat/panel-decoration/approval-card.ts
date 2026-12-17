@@ -17,12 +17,22 @@ export type ToolApprovalSource = {
   workflowLabel?: string
 }
 
+export type ToolApprovalRemoteTarget = {
+  hostId: string
+  hostName: string
+  host: string
+  port: number
+  username: string
+  remotePath: string
+}
+
 type Translate = typeof t
 
 type ApprovalCardModelInput = {
   toolName: string
   args: Record<string, unknown>
   source?: ToolApprovalSource
+  remoteTarget?: ToolApprovalRemoteTarget
   disabled?: boolean
   disabledReason?: string
   translate?: Translate
@@ -143,6 +153,7 @@ export function buildApprovalCardDisplayModel({
   toolName,
   args,
   source,
+  remoteTarget,
   disabled = false,
   disabledReason = '',
   translate = t,
@@ -183,7 +194,14 @@ export function buildApprovalCardDisplayModel({
     sourceBadges.push(translate('workflowBadge'))
     if (source.label && source.label !== toolName) sourceBadges.push(source.label)
   }
+  if (remoteTarget) {
+    criticalParameters.unshift({
+      label: 'SSH',
+      value: `${remoteTarget.hostName || remoteTarget.host} (${remoteTarget.username}@${remoteTarget.host}:${remoteTarget.remotePath})`,
+    })
+  }
   const badges = [
+    ...(remoteTarget ? [`SSH · ${remoteTarget.hostName || remoteTarget.host}`] : []),
     ...(mcpTool ? ['MCP'] : []),
     ...(pluginTool ? ['Plugin'] : []),
     ...sourceBadges,
@@ -246,6 +264,7 @@ export function injectApprovalCard(
   toolCallId: string,
   args: Record<string, unknown>,
   source?: ToolApprovalSource,
+  remoteTarget?: ToolApprovalRemoteTarget,
 ) {
   const { panel, onApprove, onReject } = deps
 
@@ -253,6 +272,7 @@ export function injectApprovalCard(
     toolName,
     args,
     source,
+    remoteTarget,
     disabled: deps.disabled,
     disabledReason: deps.disabledReason,
   })

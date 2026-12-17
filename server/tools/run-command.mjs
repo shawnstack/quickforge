@@ -5,6 +5,7 @@ import { buildChildProcessEnv } from '../runtime-info.mjs'
 import { registerRunningCommand, unregisterRunningCommand, getBackgroundTaskRecord, rememberBackgroundTask, listBackgroundCommandTasks } from './process-control.mjs'
 import { terminateProcessTree } from '../utils/process-tree.mjs'
 import { clampNumber } from './params.mjs'
+import { runRemoteSshCommand } from './run-command-remote.mjs'
 import {
   COMMAND_PREVIEW_LINES,
   COMMAND_PREVIEW_TOTAL_CHARS,
@@ -65,6 +66,17 @@ export async function toolRunCommand(params, context, runtime = {}) {
   const description = String(params?.description || '').trim().slice(0, 500)
   const runInBackground = params?.run_in_background === true
   const { timeoutMs, idleTimeoutMs } = resolveCommandTimeouts(params)
+  if (context?.backend?.isRemote) {
+    return runRemoteSshCommand({
+      command,
+      description,
+      runInBackground,
+      timeoutMs,
+      idleTimeoutMs,
+      context,
+      runtime,
+    })
+  }
   const cwd = getToolWorkspaceRoot(context)
   const startedAt = Date.now()
   const toolCallId = runtime.toolCallId

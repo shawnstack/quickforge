@@ -66,6 +66,7 @@ export function syncPendingApprovalCards({
       capturedToolCallId,
       pending.args,
       pending.source,
+      pending.remoteTarget,
     )
   } else {
     removeApprovalCard(panel)

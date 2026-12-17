@@ -9,6 +9,7 @@ const MemorySettingsTab = lazy(() => import('@/components/settings/tabs/MemorySe
 const WorkingMemorySettingsTab = lazy(() => import('@/components/settings/tabs/WorkingMemorySettingsTab').then((m) => ({ default: m.WorkingMemorySettingsTab })))
 const CustomProvidersSettingsTab = lazy(() => import('@/components/settings/tabs/CustomProvidersSettingsTab').then((m) => ({ default: m.CustomProvidersSettingsTab })))
 const NetworkSettingsTab = lazy(() => import('@/components/settings/tabs/NetworkSettingsTab').then((m) => ({ default: m.NetworkSettingsTab })))
+const SshHostsSettingsTab = lazy(() => import('@/components/settings/tabs/SshHostsSettingsTab').then((m) => ({ default: m.SshHostsSettingsTab })))
 const DataSettingsTab = lazy(() => import('@/components/settings/tabs/DataSettingsTab').then((m) => ({ default: m.DataSettingsTab })))
 const AboutSettingsTab = lazy(() => import('@/components/settings/tabs/AboutSettingsTab').then((m) => ({ default: m.AboutSettingsTab })))
 const ProjectCommandsSettingsTab = lazy(() => import('@/components/settings/tabs/ProjectCommandsSettingsTab').then((m) => ({ default: m.ProjectCommandsSettingsTab })))
@@ -34,6 +35,7 @@ const tabContent = {
   defaults: (_customProvider?: string, active?: boolean) => <DefaultOptionsSettingsTab active={active} />,
   memory: () => <MemorySettingsTab />,
   network: (_customProvider?: string, active?: boolean) => <NetworkSettingsTab active={active} />,
+  sshHosts: () => <SshHostsSettingsTab />,
   workingMemory: () => <WorkingMemorySettingsTab />,
   customModels: (customProvider?: string, active?: boolean) => <CustomProvidersSettingsTab customProvider={customProvider} active={active} />,
   agents: () => <SettingsPanel><AgentProfilesPage /></SettingsPanel>,

@@ -21,6 +21,7 @@ import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { ProjectInfo, RestoredDraft } from '@/lib/types'
+import { useSessionSshHeader } from '@/components/ssh/useSessionSshHeader'
 import { cn } from '@/lib/utils'
 
 const ChatPanelHost = lazy(() =>
@@ -248,6 +249,7 @@ export function AppMain(props: AppMainProps) {
       artifacts,
     })
   }, [currentSessionId, currentToolProjectId, setCurrentSessionArtifactsState])
+  const sshHeaderProps = useSessionSshHeader(agentManager, headerProject, isCurrentBotSession)
   const mascotAgentState = agentManager.agent?.state as
     | {
         errorMessage?: string | null
@@ -315,6 +317,7 @@ export function AppMain(props: AppMainProps) {
         gitBranch={headerGitBranch}
         gitDirtyCount={headerGitDirtyCount}
         worktree={agentManager.currentWorktree}
+        {...sshHeaderProps}
         branchMenuOpen={branchMenuOpen}
         onBranchMenuToggle={() => setBranchMenuOpen((value) => !value)}
         onCheckout={handleCheckoutTitleBranch}

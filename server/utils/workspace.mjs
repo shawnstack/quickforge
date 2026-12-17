@@ -15,19 +15,43 @@ export function getToolWorkspaceRoot(context) {
   return context?.workspaceRoot || getWorkspaceRoot()
 }
 
-export function isInside(parent, child) {
-  const relative = path.relative(parent, child)
+function isPosixContext(context) {
+  return Boolean(context?.pathStyle === 'posix' || context?.isRemote || context?.backend?.isRemote)
+}
+
+export function isInside(parent, child, pathStyle) {
+  const impl = pathStyle === 'posix' ? path.posix : path
+  const relative = impl.relative(parent, child)
   return relative === '' || (
     relative !== '..'
-    && !relative.startsWith(`..${path.sep}`)
+    && !relative.startsWith(`..${impl.sep}`)
     && !relative.startsWith('../')
     && !relative.startsWith('..\\')
-    && !path.isAbsolute(relative)
+    && !impl.isAbsolute(relative)
   )
+}
+
+function isDrivePath(value) {
+  return /^[A-Za-z]:[\\/]/.test(String(value || ''))
 }
 
 export function resolveWorkspacePath(input = '.', context) {
   const workspaceRoot = getToolWorkspaceRoot(context)
+  if (isPosixContext(context)) {
+    const posixRoot = path.posix.normalize(String(workspaceRoot || '/').replace(/\\/g, '/'))
+    const raw = String(input || '.').replace(/\\/g, '/')
+    const candidate = (path.posix.isAbsolute(raw) || isDrivePath(raw))
+      ? path.posix.normalize(raw)
+      : path.posix.normalize(`${posixRoot.replace(/\/+$/, '')}/${raw}`)
+    const rel = path.posix.relative(posixRoot, candidate)
+    if (rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel) || isDrivePath(rel)) {
+      const error = new Error(`Path is outside the selected project: ${input}`)
+      error.statusCode = 403
+      throw error
+    }
+    return candidate
+  }
+
   const candidate = path.isAbsolute(input)
     ? path.resolve(input)
     : path.resolve(workspaceRoot, input)
@@ -42,6 +66,11 @@ export function resolveWorkspacePath(input = '.', context) {
 }
 
 export function toWorkspaceRelative(fullPath, context) {
+  if (isPosixContext(context)) {
+    const posixRoot = path.posix.normalize(String(getToolWorkspaceRoot(context) || '/').replace(/\\/g, '/'))
+    const posixFull = String(fullPath || '').replace(/\\/g, '/')
+    return path.posix.relative(posixRoot, posixFull) || '.'
+  }
   return path.relative(getToolWorkspaceRoot(context), fullPath).replace(/\\/g, '/') || '.'
 }
 
@@ -133,11 +162,21 @@ async function assertSafeWorkspacePathWithRoot(fullPath, context, workspaceReal,
 }
 
 export async function createWorkspacePathValidator(context) {
+  if (context?.backend?.isRemote) {
+    return async (fullPath, options = {}) => {
+      const checked = await context.backend.assertSafePath(fullPath, options)
+      return checked.realPath
+    }
+  }
   const workspaceReal = await fs.realpath(getToolWorkspaceRoot(context))
   return (fullPath, options = {}) => assertSafeWorkspacePathWithRoot(fullPath, context, workspaceReal, options)
 }
 
 export async function assertSafeWorkspacePath(fullPath, context, options = {}) {
+  if (context?.backend?.isRemote) {
+    const checked = await context.backend.assertSafePath(fullPath, options)
+    return checked.realPath
+  }
   const validateWorkspacePath = await createWorkspacePathValidator(context)
   return validateWorkspacePath(fullPath, options)
 }

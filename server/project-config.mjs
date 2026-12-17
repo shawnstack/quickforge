@@ -11,6 +11,8 @@ import { readWorkingMemoryPrompt } from './working-memory.mjs'
 import { readExperiencesPrompt } from './experiences.mjs'
 import * as pluginRegistry from './plugins/registry.mjs'
 import { isNextIntentsPromptEnabled, readNextIntentsSettings } from './next-intents/settings.mjs'
+import { resolveRemoteWorkspaceContext } from './workspace-backend/index.mjs'
+import { resolveProjectInstructionsScope } from './ssh/project-helpers.mjs'
 
 let defaultWorkspaceRoot = ''
 
@@ -381,6 +383,11 @@ export async function createProjectInDefaultWorkspace(inputName) {
 export async function initializeActiveProject() {
   const config = await readProjectConfig()
   const activeProject = getActiveProject(config)
+  if (activeProject?.remote?.type === 'ssh') {
+    await ensureProjectCache(activeProject.id).catch(() => {})
+    setWorkspaceRoot(defaultWorkspaceRoot)
+    return
+  }
   if (activeProject?.path) {
     try {
       await assertDirectory(activeProject.path)
@@ -388,7 +395,8 @@ export async function initializeActiveProject() {
       setWorkspaceRoot(path.resolve(activeProject.path))
       return
     } catch {
-      // Fall back to the app project if the stored project was removed.
+      setWorkspaceRoot(defaultWorkspaceRoot)
+      return
     }
   }
 
@@ -403,6 +411,11 @@ export async function registeredProjectContextFromId(projectId) {
     error.statusCode = 404
     error.errorCode = 'PROJECT_NOT_FOUND'
     throw error
+  }
+
+  if (project.remote?.type === 'ssh') {
+    await ensureProjectCache(project.id)
+    return resolveRemoteWorkspaceContext({ project, workspaceRoot: project.remote.remotePath }, project.remote)
   }
 
   await assertDirectory(project.path)
@@ -499,35 +512,28 @@ function projectInstructionCandidates(workspaceRoot) {
 
 export async function buildInstructionsPayload(projectId, options = {}) {
   const config = await readProjectConfig()
-  let projectInstructionSources = []
-  let project = projectId ? config.projects.find((item) => item.id === projectId) ?? null : null
-  let projectWorkspaceRoot = null
-  const worktreeOverride = options?.worktree && options.worktree.status !== 'missing' && typeof options.worktree.path === 'string'
-    ? options.worktree
-    : null
-  const explicitWorkspaceRoot = typeof options?.workspaceRoot === 'string' && options.workspaceRoot.trim()
-    ? path.resolve(options.workspaceRoot.trim())
-    : (worktreeOverride ? path.resolve(worktreeOverride.path) : null)
-
-  if (projectId) {
-    try {
-      const context = await projectContextFromId(projectId)
-      project = context.project
-      projectWorkspaceRoot = explicitWorkspaceRoot || context.workspaceRoot
-      projectInstructionSources = await readInstructionSources(projectInstructionCandidates(projectWorkspaceRoot))
-      if (projectInstructionSources.length === 0 && explicitWorkspaceRoot && explicitWorkspaceRoot !== context.workspaceRoot) {
-        projectInstructionSources = await readInstructionSources(projectInstructionCandidates(context.workspaceRoot))
-      }
-    } catch {
-      // project not found or inaccessible — leave projectInstructions null
-    }
-  }
+  const {
+    project,
+    projectWorkspaceRoot,
+    projectInstructionSources,
+    isRemoteContext,
+    workspace,
+  } = await resolveProjectInstructionsScope({
+    projectId,
+    configProjects: config.projects,
+    options,
+    projectContextFromId,
+    readLocalSources: readInstructionSources,
+    localCandidates: projectInstructionCandidates,
+    defaultWorkspaceRoot,
+    resolveLocalPath: path.resolve,
+  })
 
   const globalInstructionSources = await readInstructionSources(globalInstructionCandidates())
   const globalInstructions = combineInstructionSources(globalInstructionSources)
   const projectInstructions = combineInstructionSources(projectInstructionSources)
   const globalSkills = await loadSelectedGlobalSkills(config.globalSkills)
-  const projectSkills = project?.path
+  const projectSkills = !isRemoteContext && project?.path
     ? await loadSelectedProjectSkills(project.skills, project.path)
     : []
   const activeSkills = mergeSkills(globalSkills, projectSkills)
@@ -554,20 +560,8 @@ export async function buildInstructionsPayload(projectId, options = {}) {
   }
   const stripRuntimeFields = ({ rootDir: _rootDir, instructions: _instructions, location: _location, ...skill }) => skill
 
-  const effectiveRoot = explicitWorkspaceRoot || project?.path
-  const isWorktreeWorkspace = Boolean(project?.path && explicitWorkspaceRoot && path.resolve(explicitWorkspaceRoot) !== path.resolve(project.path))
-
   return {
-    workspace: project
-      ? {
-          id: project.id,
-          name: project.name,
-          root: effectiveRoot,
-          ...(isWorktreeWorkspace ? { mainRoot: project.path } : {}),
-          ...(worktreeOverride?.branch ? { worktreeBranch: worktreeOverride.branch } : {}),
-          ...(worktreeOverride?.baseBranch ? { worktreeBaseBranch: worktreeOverride.baseBranch } : {}),
-        }
-      : (defaultWorkspaceRoot ? { name: 'workspace', root: defaultWorkspaceRoot } : null),
+    workspace,
     global: globalInstructions,
     project: projectInstructions,
     globalSources: globalInstructionSources,

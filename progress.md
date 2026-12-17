@@ -3,14 +3,16 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## Git Worktree 统一设置页与全局/项目级配置（2026-12-17）
+## SSH 远程执行（Remote-SSH Daemon 全栈支持）（2026-12-17）
 
-- **需求**：在设置中统一设计并实现 Git Worktree 开关与全局/项目级配置（默认模式、Subagent 隔离与清理策略、托管根目录、分支前缀、合流默认选项、项目级覆盖与 Prune 维护）。
+- **需求**：为 QuickForge 完整设计与实现对齐业界标准（VS Code Remote-SSH / Cursor / Zed）的 SSH 远程执行功能，可将任务、工具、终端、工作区与 Git 完整派发至远端 SSH 主机执行。
 - **改动**：
-  - 后端：新增 `server/worktree-settings.mjs`；更新 `server/worktree-helpers.mjs`、`server/worktree-service.mjs`（支持自定义 `rootDir` 同时保持默认目录 `managed` 兼容、全局前缀与项目 `defaultBaseBranch`）、`server/session-lifecycle/runtime-init.mjs`、`server/agent-subagent-runner.mjs`（隔离总开关与 `subagentBranchPrefix` / `subagentCleanup`）、`server/agent-tool-assembly.mjs`（禁用隔离时从 `run_subagent` / `run_workflow` 收口 `isolation`）、`server/routes/workspace-git-routes.mjs`、`server/routes/workspace-worktree-routes.mjs`（新增 `GET /api/git/worktrees/root` 与本机限制的 `POST /api/git/worktrees/open-root`）、`server/routes/project.mjs`（新增 `PUT /api/project/:id/worktree-config`）。
-  - 前端：新增 `src/lib/worktree-settings.ts`、`src/components/settings/tabs/WorktreeSettingsTab.tsx` 及 `src/components/settings/tabs/worktree/{WorktreeGlobalSections.tsx,WorktreeProjectSection.tsx,helpers.ts}`；在 `settings-tab-definitions.ts` / `react-settings-tabs.tsx` / `SettingsWorkspacePage.tsx` 注册「自动化 → Git Worktree」Tab；在 `useAppBootstrap.ts` 启动加载并打通 `NewChatProjectPicker.tsx`、`NewChatProjectWorktreeControl.tsx`、`GitBranchMenu.tsx`、`GitWorktreeDialog.tsx`、`AppDialogs.tsx`、`useAppWorkspaceServices.ts`、`workspace-api.ts`、`workspace-types.ts`、`worktree-types.ts`、`types.ts`、`i18n.ts`。
-  - 测试与文档：新增 `tests/server/worktree-settings.test.mjs` 与 `tests/frontend/worktree-settings-tab.test.ts`（覆盖归一化、路由守卫、工具 schema 收口、晚到响应防覆盖、受控换行保留、卸载/切换项目 flush），更新 `tests/frontend/settings-workspace-react.test.ts` 与 `docs/wiki`。
-- **验证**：`npx tsc -b`、`npm run lint`、`npm run build` 与全量 `npm run test`（749/749 测试文件，7379 passed / 1 skipped）全部通过。
+  - 架构文档：新增 `docs/architecture/ssh-remote-execution.zh-CN.md`，同步更新 `docs/wiki/README.md`、`docs/wiki/server/README.md`、`docs/wiki/server/routes/README.md`。
+  - 远端常驻守护进程与 SSH 底座：安装 `ssh2`（同步 `package.json` / `package-lock.json`）；新增 `server/remote-daemon/`（`protocol.mjs`、`fs-handlers.mjs`、`search-handlers.mjs`、`exec-handlers.mjs`、`pty-handlers.mjs`、`git-and-discover.mjs`、`entry.mjs`、`bundle.mjs`，运行期动态打包零依赖单文件 `qf-remote`）；新增 `server/ssh/`（`connection-manager.mjs`、`dialer.mjs`、`rpc-client.mjs`、`runtime-bootstrap.mjs`、`host-store.mjs`、`secret-store.mjs`、`known-hosts.mjs`、`ssh-config-parser.mjs`、`project-helpers.mjs`、`backup-backend-io.mjs`、`remote-worktree.mjs`）、`desktop/lib/secret-key.mjs`（Electron `safeStorage` 主密钥桥接）与 `server/routes/ssh.mjs`（`/api/ssh/*` 与 SSE 状态流）。
+  - WorkspaceBackend 与 Agent / 工作台全链路：新增 `server/workspace-backend/`（`path-ops.mjs`、`local-backend.mjs`、`remote-ssh-backend.mjs`、`index.mjs`）、`server/tools/run-command-remote.mjs`、`server/terminal/remote-pty-adapter.mjs`、`server/routes/workspace-remote-service.mjs`；改造 `project-config.mjs`、`worktree-service.mjs`、`system-prompt.mjs`、`utils/workspace.mjs`、`tools/{file-search,file-write,present-files,run-command}.mjs`、`session-file-backups.mjs`、`agent-session-{lifecycle,queries,updaters}.mjs`、`agent-persistence.mjs`、`agent-approval-orchestrator.mjs`、`approval-store.mjs`、`agent-subagent-runner.mjs`、`session-lifecycle/{runtime-init,storage-sync}.mjs`、`terminal/terminal-manager.mjs`、`routes/{project,terminal,workspace,workspace-browser-service,workspace-file-service,workspace-git-routes,workspace-git-service,workspace-git/process,workspace-worktree-routes,agent/session-routes,agent/assets-rollback}.mjs`。
+  - 前端 UI 与安全护栏：新增 `src/lib/ssh-types.ts`、`src/lib/ssh-api.ts`、`src/stores/ssh-store.ts`、`src/components/settings/SshHostFormDialog.tsx`、`src/components/settings/tabs/SshHostsSettingsTab.tsx`、`src/components/ssh/{SshHostKeyDialog.tsx,SshRemoteDirectoryDialog.tsx,SessionSshTargetBadge.tsx,useSessionSshHeader.ts}`；接入设置页「SSH 远程主机」、全局 Host Key TOFU 确认弹窗、侧栏与项目目录选择器远程项目入口、顶栏会话级 SSH 状态胶囊与切换菜单、工具审批卡远端主机标识及中英文 `i18n`。
+  - 测试：新增 `tests/server/ssh-core-units.test.mjs`、`tests/server/ssh-remote-e2e.test.mjs`（真实 `ssh2.Server` + `qf-remote` 端到端闭环，覆盖 TOFU/变更阻断/单飞/守护进程复用/全工具/后台命令/轮级回滚/Workspace/Git/远端 Worktree/只读防护）、`tests/frontend/ssh-store-and-approval.test.ts`（含迟到响应防覆盖与审批卡远端标识断言）。
+- **验证**：`npm run lint`、`npm run build`、全量 `npm run test` 全绿。
 
 ## Notes
 

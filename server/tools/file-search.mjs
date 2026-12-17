@@ -12,9 +12,14 @@ export async function toolReadFile(params, context) {
   const requestedPath = String(params?.path || '')
   const commandLog = path.isAbsolute(requestedPath) && isCommandLogPath(requestedPath)
   const file = commandLog ? path.resolve(requestedPath) : resolveWorkspacePath(requestedPath, context)
-  if (!commandLog) await assertSafeWorkspacePath(file, context)
-
-  const text = await fs.readFile(file, 'utf8')
+  let text
+  if (!commandLog && context?.backend?.isRemote) {
+    const remoteFile = await context.backend.readFile(file)
+    text = remoteFile.content
+  } else {
+    if (!commandLog) await assertSafeWorkspacePath(file, context)
+    text = await fs.readFile(file, 'utf8')
+  }
   const lines = splitLines(text)
   const offset = clampNumber(params?.offset || undefined, 1, 1, Number.MAX_SAFE_INTEGER)
   const limit = clampNumber(params?.limit || undefined, 200, 1, 2000)
@@ -435,6 +440,34 @@ async function grepFilesWithNode(options, context, extraDetails = {}) {
 
 export async function toolGrepFiles(params, context, runtime = {}) {
   const options = normalizeGrepParams(params, context)
+  if (context?.backend?.isRemote) {
+    const remote = await context.backend.grep({
+      query: options.query,
+      path: toWorkspaceRelative(options.root, context),
+      regex: options.regex,
+      caseSensitive: options.caseSensitive,
+      limit: options.limit,
+      glob: options.glob,
+      context: options.context,
+      beforeContext: options.beforeContext,
+      afterContext: options.afterContext,
+      filesWithMatches: options.filesWithMatches,
+      respectGitIgnore: options.respectGitIgnore,
+    }, { signal: runtime.signal })
+    const lines = Array.isArray(remote?.lines) ? remote.lines : []
+    return {
+      content: lines.length ? truncateText(lines.join('\n')) : 'No matches found.',
+      details: {
+        path: toWorkspaceRelative(options.root, context),
+        project: context?.project,
+        query: options.query,
+        count: lines.length,
+        limit: options.limit,
+        backend: `ssh:${remote?.engine || 'ripgrep'}`,
+        searchOptions: grepSearchOptionsDetails(options),
+      },
+    }
+  }
   await assertSafeWorkspacePath(options.root, context)
 
   const executable = await resolveRipgrepExecutable()

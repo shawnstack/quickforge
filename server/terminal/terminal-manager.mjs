@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { readTerminalShellConfig, resolveTerminalShellProfile } from '../project-config.mjs'
 import { logger } from '../utils/logger.mjs'
+import { createRemotePtyAdapter } from './remote-pty-adapter.mjs'
 
 const require = createRequire(import.meta.url)
 const VENDOR_PTY_ENTRY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'vendor', 'node-pty', 'lib', 'index.js')
@@ -114,6 +115,7 @@ function serializeSession(session) {
     exited: session.exited,
     exitCode: session.exitCode,
     signal: session.signal,
+    ...(session.remote ? { remote: session.remote } : {}),
   }
 }
 
@@ -210,7 +212,7 @@ export function listTerminalSessions(projectId) {
     .map(serializeSession)
 }
 
-export async function createTerminalSession({ cwd, projectId = null, name, cols = 120, rows = 30, shellProfileId, shellProfileName }) {
+export async function createTerminalSession({ cwd, projectId = null, name, cols = 120, rows = 30, shellProfileId, shellProfileName, remoteBackend = null, remote = null }) {
   if (TERMINAL_DISABLED) throw createError('Terminal is disabled', 403)
   const safeCols = resolveInitialDimension(cols, MIN_COLS, MAX_COLS, 120)
   const safeRows = resolveInitialDimension(rows, MIN_ROWS, MAX_ROWS, 30)
@@ -220,31 +222,42 @@ export async function createTerminalSession({ cwd, projectId = null, name, cols 
 
   pendingCreates += 1
   try {
-    const profile = await resolveTerminalShellProfile(shellProfileId)
-    const shell = await detectShell(profile?.id)
-    const ptyModule = loadPty()
     const id = randomUUID()
     const now = new Date().toISOString()
-    const profileName = typeof shellProfileName === 'string' && shellProfileName.trim() ? shellProfileName.trim() : profile?.name || ''
-    const ptyProcess = ptyModule.spawn(shell, [], {
-      name: 'xterm-256color',
-      cols: safeCols,
-      rows: safeRows,
-      cwd,
-      env: {
-        ...process.env,
-        TERM: 'xterm-256color',
-        COLORTERM: 'truecolor',
-        QUICKFORGE_TERMINAL: '1',
-      },
-    })
+    let shell
+    let ptyProcess
+    let defaultName
+    if (remoteBackend?.isRemote) {
+      ptyProcess = await createRemotePtyAdapter(remoteBackend, { cwd, cols: safeCols, rows: safeRows })
+      shell = ptyProcess.shell
+      defaultName = `SSH: ${remote?.hostName || remoteBackend.hostId}`
+    } else {
+      const profile = await resolveTerminalShellProfile(shellProfileId)
+      shell = await detectShell(profile?.id)
+      const ptyModule = loadPty()
+      const profileName = typeof shellProfileName === 'string' && shellProfileName.trim() ? shellProfileName.trim() : profile?.name || ''
+      defaultName = profileName || `Terminal ${sessions.size + 1}`
+      ptyProcess = ptyModule.spawn(shell, [], {
+        name: 'xterm-256color',
+        cols: safeCols,
+        rows: safeRows,
+        cwd,
+        env: {
+          ...process.env,
+          TERM: 'xterm-256color',
+          COLORTERM: 'truecolor',
+          QUICKFORGE_TERMINAL: '1',
+        },
+      })
+    }
 
     const session = {
       id,
-      name: String(name || profileName || `Terminal ${sessions.size + 1}`),
+      name: String(name || defaultName),
       projectId,
       cwd,
       shell,
+      remote: remote || null,
       pty: ptyProcess,
       clients: new Set(),
       cols: safeCols,

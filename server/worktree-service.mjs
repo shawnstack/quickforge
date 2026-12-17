@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { projectContextFromId } from './project-config.mjs'
+import { applyExecutionTargetOverride } from './workspace-backend/index.mjs'
 import { git, isGitRepository, assertValidBranchName } from './routes/workspace-git-service.mjs'
 import { stopBackgroundCommandTasksForCwd } from './tools/process-control.mjs'
 import { destroyTerminalSessionsForCwd } from './terminal/terminal-manager.mjs'
@@ -150,7 +151,8 @@ export async function assertValidProjectWorktree(mainWorkspaceRoot, worktreePath
  * standard `projectContextFromId(projectId)` context unchanged.
  */
 export async function resolveWorkspaceContext(projectId, worktreePath, options = {}) {
-  const baseContext = await projectContextFromId(projectId)
+  const baseContext = await applyExecutionTargetOverride(await projectContextFromId(projectId), options)
+  if (baseContext?.isRemote) return baseContext
   const trimmed = typeof worktreePath === 'string' ? worktreePath.trim() : ''
   if (!trimmed || sameWorktreePath(trimmed, baseContext.workspaceRoot)) {
     return baseContext

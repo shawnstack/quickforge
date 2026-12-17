@@ -12,6 +12,19 @@ import { resetSessionCompaction } from './agent-compaction.mjs'
 import { persistSession } from './agent-persistence.mjs'
 import { getSessionState } from './agent-manager.mjs'
 import { ensureFullyMaterialized } from './agent-session-lifecycle.mjs'
+import { inlineCardItemId, sessionScopeTarget } from './inline-cards/parser.mjs'
+import { deleteInlineCardsByItemIds } from './inline-cards/repository.mjs'
+import { logger } from './utils/logger.mjs'
+
+function collectAssistantInlineCardItemIds(messages, startIndex) {
+  const itemIds = []
+  for (let index = startIndex; index < messages.length; index += 1) {
+    const message = messages[index]
+    if (message?.role !== 'assistant') continue
+    itemIds.push(inlineCardItemId(message, index))
+  }
+  return itemIds
+}
 
 /**
  * 回滚起点：删除该索引处的消息及其之后的所有消息。
@@ -78,9 +91,18 @@ export async function rollbackSessionMessages(sessionId, rollbackMessageIndex) {
   await ensureFullyMaterialized(session)
   const messages = Array.isArray(session.agent.state.messages) ? session.agent.state.messages : []
   const rollbackIndex = Math.max(0, rollbackStartIndexFromMessage(messages, rollbackMessageIndex))
+  const removedItemIds = collectAssistantInlineCardItemIds(messages, rollbackIndex)
 
   const nextMessages = messages.slice(0, rollbackIndex)
   updateSessionMessages(session, nextMessages)
+  if (removedItemIds.length > 0) {
+    session.pendingInlineCardIssues = null
+    try {
+      deleteInlineCardsByItemIds(sessionScopeTarget(session), removedItemIds)
+    } catch (error) {
+      logger.warn(`Failed to delete rolled-back inline cards for session ${sessionId}:`, error?.message || error, { sessionId })
+    }
+  }
   const compactionIndex = lastCompactionMessageIndex(nextMessages)
   const legacyCut = Number(session.contextCompaction?.compactedUpToIndex) || 0
   if (compactionIndex >= 0) {

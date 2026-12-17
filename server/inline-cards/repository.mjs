@@ -446,3 +446,29 @@ export function markInlineCardsValuesSeen(cardIds, seenAt = new Date().toISOStri
     return count
   })
 }
+
+/** Deletes persisted inline card records whose source item_id belongs to rolled-back messages. */
+export function deleteInlineCardsByItemIds(target, itemIds, database = null) {
+  if (!Array.isArray(itemIds) || itemIds.length === 0) return 0
+  const uniqueIds = Array.from(new Set(
+    itemIds
+      .filter((id) => typeof id === 'string' && id.trim().length > 0)
+      .map((id) => id.trim()),
+  ))
+  if (uniqueIds.length === 0) return 0
+  const db = resolveDb(database)
+  const key = normalizeScopeKey(target)
+  if (!key.sessionId) return 0
+  return runImmediateTransaction(db, (tx) => {
+    const stmt = tx.prepare(
+      `DELETE FROM session_inline_cards
+       WHERE scope = ? AND project_id = ? AND session_id = ? AND item_id = ?`,
+    )
+    let deleted = 0
+    for (const itemId of uniqueIds) {
+      const info = stmt.run(key.scope, key.projectId, key.sessionId, itemId)
+      deleted += Number(info?.changes || 0)
+    }
+    return deleted
+  })
+}

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   resetSessionCompaction: vi.fn(),
   persistSession: vi.fn(),
   getSessionState: vi.fn(),
+  deleteInlineCardsByItemIds: vi.fn(() => 0),
 }))
 
 vi.mock('../../server/agent-session-store.mjs', () => ({ agentSessions: mocks.agentSessions }))
@@ -32,6 +33,9 @@ vi.mock('../../server/auto-compaction.mjs', () => ({
 vi.mock('../../server/agent-compaction.mjs', () => ({ resetSessionCompaction: mocks.resetSessionCompaction }))
 vi.mock('../../server/agent-persistence.mjs', () => ({ persistSession: mocks.persistSession }))
 vi.mock('../../server/agent-manager.mjs', () => ({ getSessionState: mocks.getSessionState }))
+vi.mock('../../server/inline-cards/repository.mjs', () => ({
+  deleteInlineCardsByItemIds: mocks.deleteInlineCardsByItemIds,
+}))
 
 const { rollbackStartIndexFromMessage, rollbackSessionMessages } = await import('../../server/agent-rollback.mjs')
 
@@ -262,5 +266,33 @@ describe('rollbackSessionMessages', () => {
     expect(mocks.syncCompactionIndex).not.toHaveBeenCalled()
     expect(mocks.resetSessionCompaction).not.toHaveBeenCalled()
     expect(session.lastTransformedContextMessages).toEqual(['stale context'])
+  })
+
+  it('deletes inline cards only for truncated assistant messages and keeps earlier assistant item IDs intact', async () => {
+    const session = makeSession({
+      scope: 'project',
+      projectId: 'p-normal',
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            user('u1'),
+            { role: 'assistant', id: 'asst-keep', timestamp: 1001, content: 'a1' },
+            user('u2'),
+            { role: 'assistant', timestamp: 2002, content: 'a2' },
+            { role: 'assistant', id: 'asst-cut-2', timestamp: 3003, content: 'a3' },
+          ],
+        },
+      },
+    })
+    mocks.agentSessions.set('session-1', session)
+
+    await rollbackSessionMessages('session-1', 2)
+
+    expect(mocks.deleteInlineCardsByItemIds).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteInlineCardsByItemIds).toHaveBeenCalledWith(
+      { scope: 'project', projectId: 'p-normal', sessionId: 'session-1' },
+      ['msg:3:2002', 'asst-cut-2'],
+    )
   })
 })

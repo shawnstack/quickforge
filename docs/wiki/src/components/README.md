@@ -107,7 +107,7 @@ components/
 │   ├── scroll-sync.ts              # 自动滚动同步 + 触顶加载回调 + 发送后用户消息置顶锚定（opt-in）(394 行)
 │   ├── windowed-messages.ts        # 超长会话窗口化控制器（超阈值时只渲染最近 3 轮，向上滚动逐页加载更早轮次；ChatSurface 以默认配置构造，窗口化默认开启）
 │   ├── inline-cards/               # 内联交互卡片渲染与 surface 绑定（受 inline-cards 插件开关门控，由 AssistantMessage 懒加载）
-│   │   ├── InlineCardContent.tsx (280 行) # `<card>` 分段交错渲染器：复用 MarkdownBlock 与 simple-intelligent-ui CardView，带外部 http(s) URL 白名单、缺记录自补拉、状态保存/动作提交与投递重试条
+│   │   ├── InlineCardContent.tsx (283 行) # `<card>` 分段交错渲染器：复用 MarkdownBlock 与 simple-intelligent-ui CardView，带外部 http(s) URL 白名单、缺记录自补拉、状态保存/动作提交与投递重试条
 │   │   ├── use-inline-cards-surface.ts (154 行) # surface 绑定 hook：订阅 inline-cards 插件特性与会话活跃度加载持久化卡片，流式结束清排队态，桥接 composer 纯文本草稿附注与回底回调
 │   │   └── inline-cards.css (132 行) # 内联卡片宿主、投递状态与只读提示样式
 │   └── surface/                    # 自研 React 聊天面板核心（self-hosted-chat-ui；T5 起由 ChatPanelHost 挂载）

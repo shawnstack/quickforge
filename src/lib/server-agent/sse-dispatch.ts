@@ -1,4 +1,5 @@
 import type { CardState } from 'simple-intelligent-ui'
+import { isPluginFeatureEnabledSync } from '@/lib/plugin-features-client'
 import { useInlineCardsStore } from '@/stores/inline-cards-store'
 import { useNextIntentsStore } from '@/stores/next-intents-store'
 import type { ServerAgentCore } from './core'
@@ -50,6 +51,11 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     }
 
     case 'messages_replaced': {
+      const inlineCardsStore = useInlineCardsStore.getState()
+      inlineCardsStore.clearSessionCards(core.sessionId)
+      if (isPluginFeatureEnabledSync('inline-cards')) {
+        void inlineCardsStore.loadSessionCards(core.sessionId, { baseUrl: core.baseUrl })
+      }
       forward = handleMessagesReplaced(core, event)
       break
     }

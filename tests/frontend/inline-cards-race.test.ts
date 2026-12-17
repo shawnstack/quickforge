@@ -11,7 +11,9 @@ import {
   applyPluginFeaturesSnapshot,
   resetPluginFeaturesForTest,
 } from '../../src/lib/plugin-features-client'
-import { useInlineCardsStore } from '../../src/stores/inline-cards-store'
+import { handleServerAgentSseEvent } from '../../src/lib/server-agent/sse-dispatch'
+import type { ServerAgentCore } from '../../src/lib/server-agent/core'
+import { findMatchingInlineCardRecord, useInlineCardsStore } from '../../src/stores/inline-cards-store'
 import { useInlineCardsSurfaceState } from '../../src/components/chat/inline-cards/use-inline-cards-surface'
 import InlineCardContent from '../../src/components/chat/inline-cards/InlineCardContent'
 import { InlineCardsSurfaceContext, type InlineCardsSurfaceConfig } from '../../src/components/chat/surface/surface-context'
@@ -276,5 +278,118 @@ describe('frontend inline cards PATCH/POST version race and transient load recov
     const slotRetry = container.querySelector('[data-quickforge-view="sess-retry"]')
     expect(slotRetry?.querySelector('input')?.disabled).toBe(false)
     expect(slotRetry?.querySelector('button')?.disabled).toBe(false)
+  })
+
+  it('clears cached cards on messages_replaced, drops pre-rollback late load responses, and reloads surviving cards', async () => {
+    applyPluginFeaturesSnapshot(['inline-cards'], 1)
+    const staleLoad = deferred<Response>()
+    const freshLoad = deferred<Response>()
+    let loadCount = 0
+
+    globalThis.fetch = vi.fn((url: string | URL | Request) => {
+      if (String(url).includes('/sess-rb/inline-cards')) {
+        loadCount += 1
+        return loadCount === 1 ? staleLoad.promise : freshLoad.promise
+      }
+      return Promise.resolve(jsonResponse({ enabled: true, cards: [] }))
+    }) as unknown as typeof fetch
+
+    const keepCard = cardFixture({
+      id: 'card_keep',
+      source: { itemId: 'msg:1:1700000001000', cardIndex: 0, digest: 'digest-1' },
+      values: { owner: 'Turn1' },
+    })
+    const rolledBackCard = cardFixture({
+      id: 'card_rolled_back',
+      source: { itemId: 'msg:3:1700000002000', cardIndex: 0, digest: 'digest-2' },
+      values: { owner: 'GhostDraft' },
+    })
+
+    const store = useInlineCardsStore.getState()
+    store.setActiveSession('sess-rb')
+    store.mergeSessionCards('sess-rb', [keepCard, rolledBackCard])
+    const preRollbackLoad = store.loadSessionCards('sess-rb')
+    expect(loadCount).toBe(1)
+
+    const fakeCore = {
+      sessionId: 'sess-rb',
+      baseUrl: '',
+      state: { messages: [], streamingMessage: undefined, contextCompaction: null, contextUsage: null },
+      stateVersion: 1,
+      noteSseEvent: () => true,
+      applyLog: vi.fn(),
+      localMessageEndSeq: () => 0,
+      reconcileMessagesFromSummary: vi.fn(async () => {}),
+      replayGoalIterationMarkers: vi.fn(),
+      forwardWireEvent: vi.fn(),
+    } as unknown as ServerAgentCore
+
+    handleServerAgentSseEvent(fakeCore, {
+      type: 'messages_replaced',
+      reason: 'rollback',
+      messages: [],
+    })
+
+    expect(useInlineCardsStore.getState().cardsBySession['sess-rb']).toBeUndefined()
+    expect(loadCount).toBe(2)
+
+    freshLoad.resolve(jsonResponse({ enabled: true, cards: [keepCard] }))
+    await Promise.resolve()
+    await Promise.resolve()
+    staleLoad.resolve(jsonResponse({ enabled: true, cards: [keepCard, rolledBackCard] }))
+    await preRollbackLoad
+    await Promise.resolve()
+
+    const finalCards = useInlineCardsStore.getState().cardsBySession['sess-rb']
+    expect(Object.keys(finalCards ?? {})).toEqual(['card_keep'])
+    expect(finalCards?.['card_rolled_back']).toBeUndefined()
+  })
+
+  it('does not cross-match an unpersisted later-turn card to an earlier turn record with the same digest', () => {
+    const turn1Card = cardFixture({
+      id: 'card_turn_1',
+      source: { itemId: 'msg:1:1700000001000', cardIndex: 0, digest: 'shared-template-digest' },
+      status: 'open',
+      values: { owner: 'Turn1User' },
+    })
+    const sessionCards = { [turn1Card.id!]: turn1Card }
+
+    expect(
+      findMatchingInlineCardRecord(sessionCards, 'msg:1:1700000001000', 0, 'shared-template-digest', 1700000001000)?.id,
+    ).toBe('card_turn_1')
+    expect(
+      findMatchingInlineCardRecord(sessionCards, 'msg:0:1700000001000', 0, 'shared-template-digest', 1700000001000)?.id,
+    ).toBe('card_turn_1')
+    expect(
+      findMatchingInlineCardRecord(sessionCards, 'msg:5:1700000003000', 0, 'shared-template-digest', 1700000003000),
+    ).toBeUndefined()
+
+    const templateMarkup = '<card title="Same Template"><input name="owner" label="Owner" /><button primary submit action="ok">OK</button></card>'
+    const parsedCard = parseSafeInlineCardReply(templateMarkup, { streaming: false }).segments.find((segment) => segment.type === 'card')
+    if (!parsedCard || parsedCard.type !== 'card') throw new Error('Expected parsed card segment')
+    const turn1RenderedCard = cardFixture({
+      id: 'card_turn_1_rendered',
+      source: { itemId: 'msg:1:1700000001000', cardIndex: 0, digest: parsedCard.digest },
+      card: parsedCard.card,
+      values: { owner: 'Turn1User' },
+    })
+    useInlineCardsStore.getState().mergeSessionCards('sess-dup', [turn1RenderedCard])
+
+    const surface: InlineCardsSurfaceConfig = {
+      sessionId: 'sess-dup',
+      baseUrl: '',
+      readOnly: false,
+    }
+    act(() => {
+      root.render(renderCardContent(surface, {
+        content: templateMarkup,
+        finalized: true,
+        itemId: 'msg:5:1700000003000',
+        messageTimestamp: 1700000003000,
+      }))
+    })
+
+    expect(container.querySelector('input')?.disabled).toBe(true)
+    expect(container.querySelector('button')?.disabled).toBe(true)
   })
 })

@@ -144,7 +144,7 @@ export function findMatchingInlineCardRecord(
     && record.source.digest === digest
   ))
   if (exact) return exact
-  if (typeof messageTimestamp === 'number' && Number.isFinite(messageTimestamp)) {
+  if (typeof messageTimestamp === 'number' && Number.isFinite(messageTimestamp) && Math.trunc(messageTimestamp) > 0) {
     const suffix = `:${Math.trunc(messageTimestamp)}`
     const byTimestamp = records.find((record) => (
       typeof record?.source?.itemId === 'string'
@@ -154,11 +154,7 @@ export function findMatchingInlineCardRecord(
     ))
     if (byTimestamp) return byTimestamp
   }
-  const byDigest = records.filter((record) => (
-    record?.source?.cardIndex === cardIndex
-    && record.source.digest === digest
-  ))
-  return byDigest.length === 1 ? byDigest[0] : undefined
+  return undefined
 }
 
 export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => ({
@@ -492,6 +488,10 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
     set((state) => {
       const nextCards = { ...state.cardsBySession }
       const nextLoaded = { ...state.loadedBySession }
+      const nextLoadSeq = {
+        ...state.loadSeqBySession,
+        [sessionId]: (state.loadSeqBySession[sessionId] ?? 0) + 1,
+      }
       const nextDispatch = { ...state.dispatchStateByCard }
       delete nextCards[sessionId]
       delete nextLoaded[sessionId]
@@ -501,6 +501,7 @@ export const useInlineCardsStore = create<InlineCardsStoreState>((set, get) => (
       return {
         cardsBySession: nextCards,
         loadedBySession: nextLoaded,
+        loadSeqBySession: nextLoadSeq,
         dispatchStateByCard: nextDispatch,
       }
     })

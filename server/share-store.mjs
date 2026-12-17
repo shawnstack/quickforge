@@ -370,6 +370,8 @@ function lastModifiedFromMessages(messages, fallback) {
 export async function rollbackSharedSessionMessages(record, rollbackMessageIndex) {
   const { readSessionValue, atomicSessionRecordUpdate } = await import('./storage.mjs')
   const { rollbackSessionMessages, rollbackStartIndexFromMessage } = await import('./agent-manager.mjs')
+  const { inlineCardItemId, sessionScopeTarget } = await import('./inline-cards/parser.mjs')
+  const { deleteInlineCardsByItemIds } = await import('./inline-cards/repository.mjs')
   const session = await readSessionValue(record.sessionId)
   if (!session) {
     const error = new Error('Session not found')
@@ -391,6 +393,12 @@ export async function rollbackSharedSessionMessages(record, rollbackMessageIndex
   }
 
   const nextMessages = messages.slice(0, rollbackIndex)
+  const removedItemIds = []
+  for (let index = rollbackIndex; index < messages.length; index += 1) {
+    const message = messages[index]
+    if (message?.role !== 'assistant') continue
+    removedItemIds.push(inlineCardItemId(message, index))
+  }
   const lastModified = lastModifiedFromMessages(nextMessages, session.createdAt || session.lastModified)
   const updated = await atomicSessionRecordUpdate(record.sessionId, ({ state, metadata }) => {
     if (state.archivedAt) return null
@@ -403,6 +411,17 @@ export async function rollbackSharedSessionMessages(record, rollbackMessageIndex
     const error = new Error('Session not found')
     error.statusCode = 404
     throw error
+  }
+  if (removedItemIds.length > 0) {
+    try {
+      deleteInlineCardsByItemIds(sessionScopeTarget({
+        scope: record.scope,
+        projectId: record.projectId,
+        sessionId: record.sessionId,
+      }), removedItemIds)
+    } catch {
+      return { session: { ...session, messages: nextMessages, lastModified }, rollbackIndex }
+    }
   }
   return { session: { ...session, messages: nextMessages, lastModified }, rollbackIndex }
 }

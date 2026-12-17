@@ -152,7 +152,10 @@ export default function InlineCardContent({
       retriedSyncKeyRef.current = null
       return
     }
-    if (!hasUnmatchedInteractiveCard) return
+    if (!hasUnmatchedInteractiveCard) {
+      retriedSyncKeyRef.current = null
+      return
+    }
     const retryKey = `${surface.sessionId}:${itemId}`
     if (retriedSyncKeyRef.current === retryKey) return
     retriedSyncKeyRef.current = retryKey

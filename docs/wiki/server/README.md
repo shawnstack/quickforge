@@ -93,7 +93,7 @@ server/
 ├── hooks/                    # Hooks 事件钩子（设置规范化 / 事件引擎 / 命令与 Webhook 执行器）
 ├── mcp/                      # MCP Client 配置、连接和工具适配
 ├── plugins/                  # 本地插件 manifest、加载和工具适配
-├── share-store.mjs           # 分享数据存储 (424 行)
+├── share-store.mjs           # 分享数据存储 (443 行)
 ├── session-utils.mjs         # 会话工具 (119 行)
 ├── agent-session-queries.mjs # 会话查询投影（createSessionQueries；从 session store 与审批 / ask store 汇总，依赖注入避免回指 manager）
 ├── text-attachments.mjs      # 粘贴文本附件的落盘（cacheDir/global/tmp/conversations，单条上限 200 万字符）
@@ -570,7 +570,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 **用途**: 设置页一键更新的外部更新器。由当前后端以 detached 子进程启动，等待旧服务退出后，在数据目录下执行 `npm install -g <package>@latest`，将 npm 输出写入 `~/.quickforge/logs/update-*.log`，成功后重新启动后端服务。这样避免 Windows 上“运行中的服务更新自己”导致安装目录文件被占用。重启服务时传入的 `serverCwd` 是调用方的真实工作目录（不是 `projectRoot`）：打包版 `server/` 在 `app.asar` 内，归档路径不能当子进程 `cwd`。
 
-### share-store.mjs (424 行)
+### share-store.mjs (443 行)
 
 **用途**: 对话分享的持久化和访问控制。
 

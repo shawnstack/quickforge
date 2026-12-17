@@ -146,15 +146,21 @@ export function MessageList({
       currentAssistants.push({
         rowIndex,
         rowKey: renderKeys.keys[index],
+        messageIndex: index + messageIndexOffset,
         message,
         isStreaming: false,
         hidePendingToolCalls: false,
       })
     }
     if (streamingAssistant && streamingRowKey) {
+      let streamingInsertIndex = messages.length
+      while (streamingInsertIndex > 0 && messages[streamingInsertIndex - 1].role === 'toolResult') {
+        streamingInsertIndex -= 1
+      }
       currentAssistants.push({
         rowIndex: items.length,
         rowKey: streamingRowKey,
+        messageIndex: streamingInsertIndex + messageIndexOffset,
         message: streamingAssistant,
         isStreaming: true,
         hidePendingToolCalls: true,
@@ -181,6 +187,8 @@ export function MessageList({
   }, [
     enableNativeProcessFolding,
     processDisplayMode,
+    messages,
+    messageIndexOffset,
     items,
     renderKeys,
     streamingAssistant,
@@ -213,7 +221,7 @@ export function MessageList({
       : { retrying: false, escalated: false, retryCount: 0 }
     const assistantActionIndexes = assistantActionDisplayIndexes(
       displayEntries.map(({ message }) => message),
-      effectiveActionsStreaming,
+      isStreaming,
     )
     return {
       lastUserFullIndex,
@@ -221,7 +229,7 @@ export function MessageList({
       assistantActionIndexes,
       turnErrorView,
     }
-  }, [actionsConfig, items, messageIndexOffset, effectiveActionsStreaming, turnErrorRevision])
+  }, [actionsConfig, items, messageIndexOffset, isStreaming, effectiveActionsStreaming, turnErrorRevision])
 
   const artifactPlans = useMemo(() => {
     if (!actionsConfig) return null

@@ -31,6 +31,7 @@ const PROCESS_THINKING_HINT_MAX_CHARS = 500
 export type TurnAssistantInput = {
   rowIndex: number
   rowKey: string
+  messageIndex?: number
   message: AssistantMessageType
   isStreaming: boolean
   hidePendingToolCalls: boolean
@@ -86,11 +87,11 @@ export type ProcessPlanCacheEntry = {
   processDisplayMode: ProcessDisplayMode
   isStreaming: boolean
   messages: AssistantMessageType[]
-  rowIndices: number[]
+  rowKeys: string[]
   tools: AgentTool[] | undefined
   toolsByName: ReadonlyMap<string, AgentTool> | undefined
   toolSignature: string
-  rowPlans: Map<number, AssistantRowProcessPlan>
+  plans: AssistantRowProcessPlan[]
 }
 
 const historicalTurnPlanCache = new WeakMap<AssistantMessageType, ProcessPlanCacheEntry>()
@@ -286,12 +287,25 @@ function sameMessagesArray(a: readonly AssistantMessageType[], b: readonly TurnA
   return true
 }
 
-function sameRowIndices(a: readonly number[], b: readonly TurnAssistantInput[]): boolean {
+function sameRowKeys(a: readonly string[], b: readonly TurnAssistantInput[]): boolean {
   if (a.length !== b.length) return false
   for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i].rowIndex) return false
+    if (a[i] !== b[i].rowKey) return false
   }
   return true
+}
+
+function resolveTurnKey(scopeKey: string, firstEntry: TurnAssistantInput): string {
+  const firstMessage = firstEntry.message
+  const rawId = (firstMessage as { id?: unknown }).id
+  if (typeof rawId === 'string' && rawId.trim()) {
+    return `scope:${scopeKey}:id:${rawId.trim()}`
+  }
+  const firstTimestamp = timestampFromUnknown(firstMessage.timestamp)
+  if (firstEntry.messageIndex !== undefined) {
+    return `scope:${scopeKey}:msg:${firstEntry.messageIndex}:started:${firstTimestamp ?? 'unknown'}`
+  }
+  return `scope:${scopeKey}:row:${firstEntry.rowKey}:started:${firstTimestamp ?? 'unknown'}`
 }
 
 /**
@@ -325,9 +339,9 @@ export function buildTurnProcessPlans(params: {
     const { turnIndex, assistants, isTurnStreaming } = turns[tIdx]
     if (assistants.length === 0) continue
 
-    const firstMessage = assistants[0].message
-    const firstTimestamp = timestampFromUnknown(firstMessage.timestamp)
-    const turnKey = `scope:${scopeKey}:turn:${turnIndex}:started:${firstTimestamp ?? 'unknown'}`
+    const firstEntry = assistants[0]
+    const firstMessage = firstEntry.message
+    const turnKey = resolveTurnKey(scopeKey, firstEntry)
     const toolSignature = buildTurnToolSignature(assistants, pendingToolCalls, toolResultsById)
 
     const cached = !isTurnStreaming ? historicalTurnPlanCache.get(firstMessage) : undefined
@@ -341,9 +355,11 @@ export function buildTurnProcessPlans(params: {
       && cached.toolsByName === toolsByName
       && cached.toolSignature === toolSignature
       && sameMessagesArray(cached.messages, assistants)
-      && sameRowIndices(cached.rowIndices, assistants)
+      && sameRowKeys(cached.rowKeys, assistants)
     ) {
-      cached.rowPlans.forEach((plan, rowIndex) => plansByRowIndex.set(rowIndex, plan))
+      for (let i = 0; i < assistants.length; i += 1) {
+        plansByRowIndex.set(assistants[i].rowIndex, cached.plans[i])
+      }
       continue
     }
 
@@ -352,6 +368,7 @@ export function buildTurnProcessPlans(params: {
         hidePendingToolCalls: entry.hidePendingToolCalls,
         pendingToolCalls,
         toolResultsById,
+        isStreaming: entry.isStreaming,
       }),
     )
 
@@ -359,7 +376,7 @@ export function buildTurnProcessPlans(params: {
       parts.some((part) => part.kind === 'thinking' || part.kind === 'toolCall')
     ))
 
-    const saveCache = (rowPlans: Map<number, AssistantRowProcessPlan>) => {
+    const saveCache = (plans: AssistantRowProcessPlan[]) => {
       if (isTurnStreaming) return
       historicalTurnPlanCache.set(firstMessage, {
         scopeKey,
@@ -367,15 +384,15 @@ export function buildTurnProcessPlans(params: {
         processDisplayMode,
         isStreaming: false,
         messages: assistants.map((a) => a.message),
-        rowIndices: assistants.map((a) => a.rowIndex),
+        rowKeys: assistants.map((a) => a.rowKey),
         tools,
         toolsByName,
         toolSignature,
-        rowPlans,
+        plans,
       })
     }
 
-    const rowPlans = new Map<number, AssistantRowProcessPlan>()
+    const turnPlans: AssistantRowProcessPlan[] = []
     if (!canFoldMarkdown) {
       for (let i = 0; i < assistants.length; i += 1) {
         const plan: AssistantRowProcessPlan = {
@@ -384,10 +401,10 @@ export function buildTurnProcessPlans(params: {
           finalSummaryPartKey: null,
           isProcessSourceEmpty: false,
         }
-        rowPlans.set(assistants[i].rowIndex, plan)
+        turnPlans.push(plan)
         plansByRowIndex.set(assistants[i].rowIndex, plan)
       }
-      saveCache(rowPlans)
+      saveCache(turnPlans)
       continue
     }
 
@@ -448,10 +465,10 @@ export function buildTurnProcessPlans(params: {
           finalSummaryPartKey: i === lastAssistantIdx ? finalSummaryPartKey : null,
           isProcessSourceEmpty: !hasVisibleParts && !hasErrorOrAborted,
         }
-        rowPlans.set(assistants[i].rowIndex, plan)
+        turnPlans.push(plan)
         plansByRowIndex.set(assistants[i].rowIndex, plan)
       }
-      saveCache(rowPlans)
+      saveCache(turnPlans)
       continue
     }
 
@@ -517,10 +534,10 @@ export function buildTurnProcessPlans(params: {
         finalSummaryPartKey: isLast ? finalSummaryPartKey : null,
         isProcessSourceEmpty,
       }
-      rowPlans.set(entry.rowIndex, plan)
+      turnPlans.push(plan)
       plansByRowIndex.set(entry.rowIndex, plan)
     }
-    saveCache(rowPlans)
+    saveCache(turnPlans)
   }
 
   return plansByRowIndex

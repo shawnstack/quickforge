@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MascotStateId } from './mascot-geometry'
 import { resolveMascotState, type MascotSignals } from './mascot-state'
 
@@ -11,6 +11,14 @@ import { resolveMascotState, type MascotSignals } from './mascot-state'
 export function useMascotState(signals: MascotSignals, holdMs = 1800): MascotStateId {
   const completed = Boolean(signals.justCompleted)
   const [holding, setHolding] = useState(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!completed) return
@@ -19,9 +27,10 @@ export function useMascotState(signals: MascotSignals, holdMs = 1800): MascotSta
     return () => {
       window.clearTimeout(startId)
       window.clearTimeout(endId)
+      if (mountedRef.current) setHolding(false)
     }
   }, [completed, holdMs])
 
   const base = resolveMascotState({ ...signals, justCompleted: false })
-  return holding && base === 'idle' ? 'happy' : base
+  return completed && holding && base === 'idle' ? 'happy' : base
 }

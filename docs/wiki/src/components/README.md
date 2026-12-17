@@ -638,10 +638,10 @@ bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自�
 - `bots/mascot/mascot-geometry.ts` (448 行) # 几何、形态与调色板常量：viewBox、4 形态路径与白名单元数据（`MASCOT_SHAPES`/`MASCOT_TOPPERS`/`MASCOT_CAT_ACCESSORIES`/`MASCOT_DESKBOT_ACCESSORIES` 及选项数组）、14 状态时长（含 `waiting`）、`MASCOT_PALETTES`、默认外观、`deriveMascotColors` 辅色推导，以及 `pickDistinctInitialMascot` / `pickRandomMascotPreset` 组合助手
 - `bots/mascot/mascot-state.ts` (129 行) # 纯状态判定、提示文案、亮度分类与点击定位：`resolveMascotState(signals)` 拆分出错（`alert`）与等待确认（`waiting`），`resolveMascotTitle` 全量走 `i18n` 词典生成 14 状态中英文 `title`，`resolveMascotBodyTone` 判定深浅球身亮度，`locateChatMascotTarget` 负责点击待处理/出错大宠物时平滑定位到对应卡片或错误提示
 - `bots/mascot/mascot-interactions.ts` (201 行) # 交互状态机（纯函数 + controller）：悬停、连点变晕、被戳惊讶、随机观望（15~25s）及各窗口时长常量；支持 `idle` / `sleepy` / `walk` 互动
-- `bots/mascot/use-mascot-state.ts` (27 行) # 状态 hook：在 `resolveMascotState` 之上叠一层「刚跑完先开心一会儿（默认 1.8s）再回真实状态」，定时器只在回调里 setState
+- `bots/mascot/use-mascot-state.ts` (36 行) # 状态 hook：在 `resolveMascotState` 之上叠一层「刚跑完先开心一会儿（默认 1.8s）再回真实状态」，定时器只在回调里 setState
 - `bots/mascot/use-mascot-interactions.ts` (44 行) # 交互 hook：把 `createMascotInteractController` 接到 DOM 事件（仅透出指针事件处理器），卸载时清理
 - `bots/mascot/use-mascot-gaze-follow.ts` (105 行) # 眼神轻追鼠标 hook 与纯函数 `computeMascotGazeOffset`：仅在空闲交互态启用，通过 rAF 节流写入 `--qf-mascot-look-x/y` 驱动独立包裹层，尊重 `prefers-reduced-motion`
-- `bots/mascot/use-mascot-actions.ts` (134 行) # 自主小动作：随机伸懒腰 / 打哈欠 / 偷看，含夸赞词表 `MASCOT_PRAISE_WORDS` 与 `containsPraise`，以及各动作间隔与阈值常量
+- `bots/mascot/use-mascot-actions.ts` (160 行) # 自主小动作：随机伸懒腰 / 打哈欠 / 偷看，含夸赞词表 `MASCOT_PRAISE_WORDS` 与 `containsPraise`，以及各动作间隔与阈值常量
 - `bots/mascot/use-mascot-stroll.ts` (54 行) # 空闲时偶尔溜达：每次 9s、间隔 45s、挂载后 12s 先走一轮；`prefers-reduced-motion` 或 `enabled=false`（有状态了 / 退出 bot 模式）立刻站定
 - `bots/mascot/mascot-anim.css` (1108 行) # 吉祥物动画表：球底锚点 `(256, 408)`、14 状态（含 `waiting`）与 5 交互关键帧、4 形态与专属饰件次级跟随动作（贴地影静态保留/呆毛/单双天线/猫耳/铃铛/尾巴/眼睑/机宠屏显）、视线追踪层、8 个轻语微气泡符号空气浮力动画与深浅主题语义变量、`deskbot` 符号去重与对比度兜底
 - `bots/mascot/mascot-stroll.css` (33 行) # 溜达的横向位移与轨道样式，周期与 `MASCOT_STROLL_DURATION_MS` 对齐（末帧回原位，互动期间暂停位移）

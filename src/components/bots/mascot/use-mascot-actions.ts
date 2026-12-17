@@ -42,7 +42,16 @@ export function useMascotActions(
   const [wave, setWave] = useState(false)
   const [ambient, setAmbient] = useState<'stretch' | 'yawn' | null>(null)
   const [peeking, setPeeking] = useState(false)
-  const [pendingPraise, setPendingPraise] = useState(false)
+  const [pendingPraiseBot, setPendingPraiseBot] = useState<string | null | undefined>(undefined)
+  const pendingPraise = pendingPraiseBot !== undefined && pendingPraiseBot === botId
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const seenBotRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
@@ -58,8 +67,10 @@ export function useMascotActions(
     seenBotRef.current = botId
     setWave(true)
     const stop = window.setTimeout(() => setWave(false), MASCOT_DURATIONS.wave * 1000)
-    return () => window.clearTimeout(stop)
-    // idle 不在依赖里：挥手是否可见由渲染层 gate 决定，计时不受状态切换打断
+    return () => {
+      window.clearTimeout(stop)
+      if (mountedRef.current) setWave(false)
+    }
   }, [enabled, botId])
 
   useEffect(() => {
@@ -86,6 +97,7 @@ export function useMascotActions(
     return () => {
       if (gapTimer !== undefined) window.clearTimeout(gapTimer)
       if (actTimer !== undefined) window.clearTimeout(actTimer)
+      if (mountedRef.current) setAmbient(null)
     }
   }, [idle])
 
@@ -111,19 +123,33 @@ export function useMascotActions(
     return () => {
       document.removeEventListener('input', onInput)
       if (lingerTimer !== undefined) window.clearTimeout(lingerTimer)
+      if (mountedRef.current) setPeeking(false)
     }
   }, [enabled])
 
   useEffect(() => {
-    if (praiseCounter <= 0) return
-    const mark = window.setTimeout(() => setPendingPraise(true), 0)
-    return () => window.clearTimeout(mark)
-  }, [praiseCounter])
+    if (!enabled) return
+    return () => {
+      if (mountedRef.current) setPendingPraiseBot(undefined)
+    }
+  }, [enabled])
+
+  const lastPraiseCounterRef = useRef(0)
   useEffect(() => {
-    if (!pendingPraise || businessState !== 'happy') return
-    const done = window.setTimeout(() => setPendingPraise(false), MASCOT_DURATIONS.pleased * 1000)
-    return () => window.clearTimeout(done)
-  }, [pendingPraise, businessState])
+    if (praiseCounter <= lastPraiseCounterRef.current) return
+    lastPraiseCounterRef.current = praiseCounter
+    const targetBotId = botId
+    const mark = window.setTimeout(() => setPendingPraiseBot(targetBotId), 0)
+    return () => window.clearTimeout(mark)
+  }, [praiseCounter, botId])
+  useEffect(() => {
+    if (!enabled || !pendingPraise || businessState !== 'happy') return
+    const done = window.setTimeout(() => setPendingPraiseBot(undefined), MASCOT_DURATIONS.pleased * 1000)
+    return () => {
+      window.clearTimeout(done)
+      if (mountedRef.current) setPendingPraiseBot(undefined)
+    }
+  }, [enabled, pendingPraise, businessState])
 
   if (!enabled) return null
   if (peeking && idle) return 'peek'

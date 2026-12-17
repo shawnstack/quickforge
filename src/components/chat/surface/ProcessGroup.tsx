@@ -265,15 +265,21 @@ export function processGroupBodyId(turnKey: string) {
   return `quickforge-${turnKey.replace(/[^a-z0-9_-]+/gi, '-')}`
 }
 
-/** 管理过程组的展开态并与会话级记忆同步；plan 为空时重置 token，切入时再读取最新记忆。 */
+/** 管理过程组的展开态并与会话级记忆同步；plan 为空或切换回合时重置 token，切入时再读取最新记忆。 */
 export function useProcessGroupExpanded(scopeKey: string, plan: TurnProcessGroupPlan | null) {
   const turnKey = plan?.turnKey ?? ''
   const defaultExpanded = plan?.defaultExpanded ?? false
-  const stateToken = `${scopeKey}|${turnKey}`
-  const [expandedState, setExpandedState] = useState(() => ({
+  const stateToken = plan ? `${scopeKey}|${turnKey}` : null
+  const [expandedState, setExpandedState] = useState<{ token: string | null; expanded: boolean }>(() => ({
     token: stateToken,
     expanded: plan ? readProcessExpandedState(scopeKey, turnKey, defaultExpanded) : false,
   }))
+  if (expandedState.token !== stateToken) {
+    setExpandedState({
+      token: stateToken,
+      expanded: plan ? readProcessExpandedState(scopeKey, turnKey, defaultExpanded) : false,
+    })
+  }
   const expanded = !plan
     ? false
     : expandedState.token === stateToken
@@ -281,7 +287,7 @@ export function useProcessGroupExpanded(scopeKey: string, plan: TurnProcessGroup
       : readProcessExpandedState(scopeKey, turnKey, defaultExpanded)
 
   const toggle = useCallback((target: HTMLElement) => {
-    if (!plan) return
+    if (!plan || !stateToken) return
     const next = !expanded
     writeProcessExpandedState(scopeKey, plan.turnKey, next)
     setExpandedState({ token: stateToken, expanded: next })

@@ -106,6 +106,10 @@ components/
 │   ├── panel-decoration/subagent-running-indicator.ts # Composer 当前会话 Subagent 运行 Bot 图标+数量角标指示（直接 run_subagent + pending run_workflow 下的嵌套 Agent）、运行列表 diff 更新与 Inspector 跳转桥接；菜单项只是详情入口（一行 label + 已运行时长，不平铺任务全文，任务只在 aria-label 里）；同文件另挂载 Composer 左下角的命令图标（终端图标 + 运行中数量角标），点击**直接**派发 `quickforge:open-background-tasks` 打开右侧后台任务面板，不再弹浮层（`openBackgroundCommandMenu` 与 `.quickforge-background-command-menu` 样式已删除）；`renderBackgroundCommandItems` 生成的 item/copy/stop/log 仍复用于 Subagent 运行浮层 (481 行)
 │   ├── scroll-sync.ts              # 自动滚动同步 + 触顶加载回调 + 发送后用户消息置顶锚定（opt-in）(394 行)
 │   ├── windowed-messages.ts        # 超长会话窗口化控制器（超阈值时只渲染最近 3 轮，向上滚动逐页加载更早轮次；ChatSurface 以默认配置构造，窗口化默认开启）
+│   ├── inline-cards/               # 内联交互卡片渲染与 surface 绑定（受 inline-cards 插件开关门控，由 AssistantMessage 懒加载）
+│   │   ├── InlineCardContent.tsx (280 行) # `<card>` 分段交错渲染器：复用 MarkdownBlock 与 simple-intelligent-ui CardView，带外部 http(s) URL 白名单、缺记录自补拉、状态保存/动作提交与投递重试条
+│   │   ├── use-inline-cards-surface.ts (154 行) # surface 绑定 hook：订阅 inline-cards 插件特性与会话活跃度加载持久化卡片，流式结束清排队态，桥接 composer 纯文本草稿附注与回底回调
+│   │   └── inline-cards.css (132 行) # 内联卡片宿主、投递状态与只读提示样式
 │   └── surface/                    # 自研 React 聊天面板核心（self-hosted-chat-ui；T5 起由 ChatPanelHost 挂载）
 │       ├── ChatSurface.tsx         # 顶层组件：props 合并 ChatPanel+AgentInterface 契约（agent/enable*/onApiKeyRequired/onBeforeSend/onCostClick/onModelSelect），ref 暴露 setInput/setAutoScroll；订阅 AgentEvent 维护快照；sendMessage 流程（本地 providerKeys 检查→onApiKeyRequired→onBeforeSend→清空编辑器→prompt/user-with-attachments）
 │       ├── TurnSummaryHandoffStrip.tsx # 按轮次总结交接轻量确认条：挂在输入框上方，区分建议/强制态并提供「总结并交接」与「稍后」按钮 (56 行)
@@ -249,6 +253,8 @@ components/
 │   ├── SettingsSelect.tsx           # 可搜索下拉（键盘与 aria 由内部状态机驱动）
 │   ├── settings-select-state.ts     # 下拉的纯状态机：过滤与焦点移动
 │   ├── tabs/                        # 各设置页与共用控件（数字输入 / 开关 / 选择器）
+│   │   └── default-options/         # DefaultOptionsSettingsTab 拆分的状态 hook 与分区
+│   │       └── useNextIntentsSettingsState.ts (194 行) # 下一步建议设置状态 hook：开关/模式/模型目录选项、加载前编辑竞态守卫与保存失败回滚
 │   └── custom-providers/            # 自定义 Provider 面板（列表 / 详情 / 连接 / 模型清单）
 
 └── skills/                         # Skills 管理面板（数据层在 hooks/use-skills-manager + lib/skills-client，见下文 skills/ 小节）
@@ -500,6 +506,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - **Surface 文案统一走 i18n**：`MessageEditor`/`ThinkingBlock`/`AssistantMessage`/`ToolMessage`/`AttachmentTile`/`AttachmentOverlay`/`AttachmentPreview`/`ApiKeyPromptDialog`/`ChatSurface` 不再硬编码文案，统一调用 `t()`；新增键落在 `src/lib/i18n.ts` 的 `appTranslations.en/zh`（composerSend/composerAttachFiles/composerRemoveAttachment/composerDropFiles/composerMaxFiles/composerFileTooLarge/composerFileFailed/thinkingBlockLabel/assistantErrorPrefix/assistantRequestAborted/toolCallLabel/toolCallPreparing/toolCallNoOutput/noSessionSet/attachmentPreviewLoading/attachmentPreviewPage/attachmentPreviewUnavailable/attachmentShowPreview/attachmentShowText/download/apiKeyPromptTitle/apiKeyPromptDescription/apiKeyPromptPlaceholder/apiKeyPromptSaveFailed），并复用既有 `thinkingOff…thinkingXHigh`/`input`/`output`/`stop`/`close`/`save`/`cancel`/`composerPlaceholder`。本轮新增 4 键：`copyCode`（Copy code / 复制代码，聊天与工具卡代码块标题栏复制按钮的恒定 tooltip）、`copiedBang`（Copied! / 已复制！，复制后的可见反馈文本）、`copyOutput`（Copy output / 复制输出，console 输出块复制按钮的恒定 tooltip）、`consoleBlockLabel`（console / 控制台，console 输出块标题栏左标签）——四键取值均来自旧 pi 英文表与原 `piChineseOverrides` 覆盖表，与消息操作/⋯ 菜单仍在用的 `copy`/`copied`（Copy/Copied、复制/已复制）**刻意分开**。语言在每次 `t()` 调用时读取（快照预应用/切换后立即生效），document lang/dir 契约不变；surface 组件的 `renderToStaticMarkup` 测试因默认语言回退 `navigator.language`（中文机器上即 zh），在文件级 `beforeEach(applyAppLanguageFromSnapshot('en'))` 固定语言，另各保留一处 zh 断言覆盖本地化生效。子 agent 运行详情 Tab 已无独立行内组件：`AbortedMessage.tsx`（“Request aborted” 硬编码组件）无使用者已删除，不再从 surface 桶导出。
 - **Markdown 链接分类与本地文件解析**：`surface/markdown-links.ts` (171 行) 为纯函数模块，由 `surface/rehype-local-file-paths.ts` 与 `surface/Markdown.tsx` 共用。`resolveMarkdownLocalFileHref` / `resolveMarkdownLocalFileTarget` 识别 `file://` URI、Windows 绝对路径、白名单前缀 Unix 本地路径、相对路径及排除常见域名 TLD 的单文件名，完成 percent-decode、query/hash 剥离与 `#L行号` / `:line[:col]` 行号提取，供 `rehype-local-file-paths.ts` 将本地文件 `<a>` 转为 `<qf-file-path>` 跳转节点；`classifyMarkdownLinkHref` 在 `Markdown.tsx` 的 `a` 渲染器中将 href 分为 `external` / `internal`（新标签打开）、`protocol`（`mailto:`）、`hash`（页内平滑滚动）与 `invalid`（降级为 `<span>` 防误跳当前会话 URL 或执行不安全协议）。
 - **下一步建议条**：`surface/NextIntentsStrip.tsx` (98 行) 渲染挂在输入框上方的轻量建议胶囊条（`.quickforge-next-intents-strip`，`items` 为空时返回 `null`）；每条胶囊默认单击调 `onFill` 填入输入框防误触，按住 `Ctrl/Cmd` 点击或点击右侧发送箭头调 `onSend` 直接发送，末尾提供 `onDismiss` 收起按钮；由 `surface/use-next-intents-surface.ts` re-export，经 `surface/ChatSurface.tsx` 在 `.quickforge-composer-stack`（`TurnSummaryHandoffStrip` 下方）挂载。
+- **内联交互卡片**：`chat/inline-cards/use-inline-cards-surface.ts` (154 行) 提供 `useInlineCardsSurfaceState`，在 `surface/ChatSurface.tsx` 中绑定 `inline-cards` 插件开关（`usePluginFeatureEnabled('inline-cards')`）与会话活跃态（含 pending → real 晋升兼容），按需加载持久化卡片记录、流式结束清理排队态，并桥接写头、composer 纯文本草稿附注（跳过含附件或 `/` 命令草稿）与发送回底回调后经 `surface-context` 下发；`chat/inline-cards/InlineCardContent.tsx` (280 行) 由 `surface/AssistantMessage.tsx` 以 `React.lazy` 按需加载，借助 `parseSafeInlineCardReply` 将助手回复交错渲染为 `MarkdownBlock` 与 `simple-intelligent-ui` 的 `CardView`，提供 `resolveSafeExternalCardUrl`/`openExternalCardUrl`（仅放行 `http:`/`https:`）、终态缺交互记录按 `sessionId:itemId` 补拉、字段保存/动作提交（自动携带并清理未变更草稿）以及 queued/failed 投递重试提示。
 
 ### 标题栏 Git 组件 (`git/`)
 
@@ -704,7 +711,8 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 - `settings/tabs/AboutSettingsTab.tsx` (515 行) # 关于页：应用信息（名称 / 版本 / 仓库 / 主页）+ 更新检查（频率 startup / daily / weekly / off、上次检查时间、被忽略的版本）+ 桌面端专属「开机自启动」开关（状态来自系统登录项，不落服务端设置）
 - `settings/tabs/AppearanceSettingsTab.tsx` (283 行) # 外观页：主题（light / dark）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用
-- `settings/tabs/DefaultOptionsSettingsTab.tsx` (297 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档等一批「新会话默认值」的读取与保存
+- `settings/tabs/DefaultOptionsSettingsTab.tsx` (297 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档、下一步建议等一批「新会话默认值」的读取与保存
+- `settings/tabs/default-options/useNextIntentsSettingsState.ts` (194 行) # 下一步建议设置状态 hook：维护 `enabled` / `mode` / `modelRef` 及可用模型目录选项（`nextIntentsModelRefKey` / `buildNextIntentsModelOptions`，不可用模型仍保留占位回显），带 `editedBeforeLoadRef` 加载前编辑竞态守卫、目录加载序号防乱序与 `saveNextIntentsSettings` 失败时按缓存回滚；由 `DefaultOptionsSettingsTab.tsx` 调用，`NextIntentsModelOption` 供 `DefaultOptionsSections.tsx` 复用
 - `settings/tabs/ProjectCommandsSettingsTab.tsx` (426 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口
 
 ## 流式渲染缓存与有界窗口（2026-10-29）

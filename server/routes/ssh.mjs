@@ -208,9 +208,10 @@ export async function handleSshApi(req, res, url, requestContext = {}) {
     }
 
     if ((action === 'connect' || action === 'test') && req.method === 'POST') {
+      assertLocalMutationAllowed(requestContext)
       const body = await readJsonBody(req, 32 * 1024) || {}
       const connected = await sshConnectionManager.ensureConnected(id, {
-        forceReconnect: action === 'test' && body.forceReconnect === true,
+        forceReconnect: body.forceReconnect === true,
         password: typeof body.password === 'string' ? body.password : undefined,
         passphrase: typeof body.passphrase === 'string' ? body.passphrase : undefined,
       })
@@ -229,12 +230,14 @@ export async function handleSshApi(req, res, url, requestContext = {}) {
     }
 
     if (action === 'disconnect' && req.method === 'POST') {
+      assertLocalMutationAllowed(requestContext)
       await sshConnectionManager.disconnect(id)
       sendJson(res, 200, { ok: true, status: sshConnectionManager.getStatus(id) })
       return
     }
 
     if (action === 'directories' && req.method === 'GET') {
+      assertLocalMutationAllowed(requestContext)
       const connected = await sshConnectionManager.ensureConnected(id)
       const requested = url.searchParams.get('path') || connected.systemInfo?.homedir || '/'
       const listing = await connected.rpc.call('fs.readdir', {

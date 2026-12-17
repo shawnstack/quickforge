@@ -86,6 +86,15 @@ function assertLocalExternalAction(context) {
   throw error
 }
 
+function assertLocalSshProjectAllowed(context) {
+  if (context?.isLocalRequest === false) {
+    const error = new Error('SSH host management is only available from local clients')
+    error.statusCode = 403
+    error.errorCode = 'SSH_LOCAL_ONLY'
+    throw error
+  }
+}
+
 export async function handleProjectApi(req, res, url, context = {}) {
   const externalAction = req.method === 'POST' && (
     url.pathname === '/api/project/select-directory'
@@ -156,6 +165,7 @@ export async function handleProjectApi(req, res, url, context = {}) {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/project/ssh') {
+    assertLocalSshProjectAllowed(context)
     const body = await readJsonBody(req)
     const result = await registerSshProject({
       hostId: body?.hostId,

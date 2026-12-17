@@ -10,9 +10,12 @@ import { projectContextFromId, defaultGlobalWorkspaceContext, readProjectConfig 
 import {
   createGitWorktree,
   assertValidProjectWorktree,
+  assertValidRemoteProjectWorktree,
+  deriveRemoteWorktreeBackend,
   isManagedWorktreePath,
   sameWorktreePath,
 } from '../worktree-service.mjs'
+import { createRemoteGitWorktree } from '../ssh/remote-worktree.mjs'
 import { readWorktreeSettings } from '../worktree-settings.mjs'
 import { readStore } from '../storage.mjs'
 import { getGlobalMemoryRevision, getWorkspaceMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
@@ -24,7 +27,11 @@ import { buildSystemPrompt } from '../session-utils.mjs'
 import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
 import { sessionSkillsContext } from '../tool-wiring.mjs'
-import { normalizeExecutionTarget, resolveRemoteWorkspaceContext } from '../workspace-backend/index.mjs'
+import {
+  normalizeExecutionTarget,
+  normalizePosixPath,
+  resolveRemoteWorkspaceContext,
+} from '../workspace-backend/index.mjs'
 
 export function agentProfileSystemPrompt(agentProfile) {
   return agentProfile?.systemPrompt
@@ -48,6 +55,20 @@ function allowsNextIntentsPrompt(agentProfile, source) {
 
 export function applyWorktreeToProjectContext(baseContext, worktree) {
   if (!baseContext || !worktree || worktree.status === 'missing' || !worktree.path) return baseContext
+  if (baseContext.isRemote) {
+    const mainRoot = normalizePosixPath(baseContext.mainWorkspaceRoot || baseContext.workspaceRoot || '/')
+    const nextPath = normalizePosixPath(worktree.path)
+    if (nextPath === mainRoot) return baseContext
+    return {
+      ...baseContext,
+      workspaceRoot: nextPath,
+      mainWorkspaceRoot: mainRoot,
+      isWorktree: true,
+      worktreePath: nextPath,
+      worktreeBranch: worktree.branch,
+      backend: deriveRemoteWorktreeBackend(baseContext, nextPath),
+    }
+  }
   if (sameWorktreePath(worktree.path, baseContext.workspaceRoot)) return baseContext
   return {
     ...baseContext,
@@ -60,75 +81,64 @@ export function applyWorktreeToProjectContext(baseContext, worktree) {
 }
 
 export async function resolveSessionWorktree(baseContext, rawWorktree) {
-  if (!rawWorktree || typeof rawWorktree !== 'object' || !baseContext?.project?.path) {
+  const isRemote = Boolean(baseContext?.isRemote)
+  if (!rawWorktree || typeof rawWorktree !== 'object' || (!isRemote && !baseContext?.project?.path)) {
     return { projectContext: baseContext, worktree: null }
   }
 
+  const resolveManaged = async (matched, fallbackManaged) => {
+    if (isRemote) return fallbackManaged || matched.managed === true
+    const settings = await readWorktreeSettings()
+    return fallbackManaged || isManagedWorktreePath(matched.path, settings.rootDir ? [settings.rootDir] : [])
+  }
+
   if (rawWorktree.mode === 'new') {
-    const created = await createGitWorktree(baseContext.project, {
-      branch: rawWorktree.branch,
-      baseBranch: rawWorktree.baseBranch,
-      copyIgnoredFiles: rawWorktree.copyIgnoredFiles,
-      setupCommand: rawWorktree.setupCommand,
-    })
-    const worktree = {
-      path: created.path,
-      branch: created.branch,
-      baseBranch: created.baseBranch,
-      managed: created.managed,
-      createdAt: created.createdAt,
-      status: 'active',
-    }
-    return {
-      projectContext: applyWorktreeToProjectContext(baseContext, worktree),
-      worktree,
-    }
+    const created = isRemote
+      ? await createRemoteGitWorktree(baseContext, { branch: rawWorktree.branch, baseBranch: rawWorktree.baseBranch })
+      : await createGitWorktree(baseContext.project, {
+          branch: rawWorktree.branch,
+          baseBranch: rawWorktree.baseBranch,
+          copyIgnoredFiles: rawWorktree.copyIgnoredFiles,
+          setupCommand: rawWorktree.setupCommand,
+        })
+    const worktree = { path: created.path, branch: created.branch, baseBranch: created.baseBranch, managed: created.managed, createdAt: created.createdAt, status: 'active' }
+    return { projectContext: applyWorktreeToProjectContext(baseContext, worktree), worktree }
   }
 
   if (rawWorktree.mode === 'attach') {
-    const matched = await assertValidProjectWorktree(baseContext.workspaceRoot, rawWorktree.path)
-    if (matched.isMain) {
-      return { projectContext: baseContext, worktree: null }
-    }
-    const worktreeSettings = await readWorktreeSettings()
-    const extraRoots = worktreeSettings.rootDir ? [worktreeSettings.rootDir] : []
+    const matched = isRemote
+      ? await assertValidRemoteProjectWorktree(baseContext, rawWorktree.path)
+      : await assertValidProjectWorktree(baseContext.workspaceRoot, rawWorktree.path)
+    if (matched.isMain) return { projectContext: baseContext, worktree: null }
     const worktree = {
       path: matched.path,
       branch: matched.branch || rawWorktree.branch,
-      baseBranch: typeof rawWorktree.baseBranch === 'string' && rawWorktree.baseBranch.trim()
-        ? rawWorktree.baseBranch.trim()
-        : undefined,
-      managed: isManagedWorktreePath(matched.path, extraRoots),
+      baseBranch: typeof rawWorktree.baseBranch === 'string' && rawWorktree.baseBranch.trim() ? rawWorktree.baseBranch.trim() : undefined,
+      managed: await resolveManaged(matched, false),
       createdAt: new Date().toISOString(),
       status: 'active',
     }
-    return {
-      projectContext: applyWorktreeToProjectContext(baseContext, worktree),
-      worktree,
-    }
+    return { projectContext: applyWorktreeToProjectContext(baseContext, worktree), worktree }
   }
 
   if (typeof rawWorktree.path === 'string' && rawWorktree.path.trim()) {
     try {
-      const matched = await assertValidProjectWorktree(baseContext.workspaceRoot, rawWorktree.path, { allowMissing: true })
+      const matched = isRemote
+        ? await assertValidRemoteProjectWorktree(baseContext, rawWorktree.path, { allowMissing: true })
+        : await assertValidProjectWorktree(baseContext.workspaceRoot, rawWorktree.path, { allowMissing: true })
       if (matched.exists && !matched.isMain) {
-        const worktreeSettings = await readWorktreeSettings()
-        const extraRoots = worktreeSettings.rootDir ? [worktreeSettings.rootDir] : []
         const worktree = {
           path: matched.path,
           branch: matched.branch || rawWorktree.branch,
           baseBranch: rawWorktree.baseBranch,
-          managed: rawWorktree.managed === true || isManagedWorktreePath(matched.path, extraRoots),
+          managed: await resolveManaged(matched, rawWorktree.managed === true),
           createdAt: rawWorktree.createdAt,
           status: 'active',
         }
-        return {
-          projectContext: applyWorktreeToProjectContext(baseContext, worktree),
-          worktree,
-        }
+        return { projectContext: applyWorktreeToProjectContext(baseContext, worktree), worktree }
       }
     } catch {
-      // Directory was removed or pruned outside QuickForge — degrade cleanly to missing.
+      void 0
     }
     return {
       projectContext: baseContext,
@@ -136,7 +146,7 @@ export async function resolveSessionWorktree(baseContext, rawWorktree) {
         path: rawWorktree.path,
         branch: rawWorktree.branch,
         baseBranch: rawWorktree.baseBranch,
-        managed: rawWorktree.managed === true || isManagedWorktreePath(rawWorktree.path),
+        managed: rawWorktree.managed === true || (!isRemote && isManagedWorktreePath(rawWorktree.path)),
         createdAt: rawWorktree.createdAt,
         status: 'missing',
       },
@@ -291,7 +301,7 @@ export async function resolveSessionCreationContext({
   }
 
   let resolvedWorktree = null
-  if (scope === 'project' && projectId && rawWorktree && !projectContext?.isRemote) {
+  if (scope === 'project' && projectId && rawWorktree) {
     const worktreeResolution = await resolveSessionWorktree(projectContext, rawWorktree)
     projectContext = worktreeResolution.projectContext
     resolvedWorktree = worktreeResolution.worktree

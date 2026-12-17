@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { sshConnectionManager } from '../ssh/connection-manager.mjs'
 import { MANAGED_NODE_VERSION } from '../ssh/runtime-bootstrap.mjs'
 import { getPathOps, normalizePosixPath } from './path-ops.mjs'
@@ -248,54 +249,110 @@ export function createRemoteSshWorkspaceBackend(options = {}) {
       const cwd = params.cwd || workspaceRoot
       const env = { ...buildRemotePathEnv(), ...(params.env || {}) }
       if (params.runInBackground === true) {
-        const started = await rpc.call('exec.run', {
-          command: params.command,
-          cwd,
-          description: params.description,
-          sessionId: params.sessionId,
-          taskId: params.taskId,
-          env,
-          runInBackground: true,
-        })
-        const taskId = started.taskId
+        const requestedTaskId = params.taskId || `rtask_${randomUUID().slice(0, 12)}`
+        let activeTaskId = requestedTaskId
         let lastOffset = 0
-        const offNotif = connectionManager.onNotification(hostId, (method, payload) => {
-          if (payload?.taskId !== taskId) return
+        let rpcResolved = false
+        let exited = false
+        let detached = false
+        let cleanedUp = false
+        const bufferedOutputs = []
+        let bufferedExit = null
+        let offNotif = () => {}
+        let offReconn = () => {}
+
+        const cleanup = () => {
+          if (cleanedUp) return
+          cleanedUp = true
+          offNotif()
+          offReconn()
+        }
+
+        const deliverExit = (payload) => {
+          if (exited) return
+          exited = true
+          cleanup()
+          callbacks.onExit?.(payload)
+        }
+
+        offNotif = connectionManager.onNotification(hostId, (method, payload) => {
+          if (payload?.taskId !== activeTaskId) return
           if (method === 'exec.output') {
             if (typeof payload.offset === 'number') lastOffset = payload.offset
+            if (!rpcResolved) {
+              bufferedOutputs.push({ stream: payload.stream, data: payload.data })
+              return
+            }
             callbacks.onOutput?.(payload.stream, payload.data)
           } else if (method === 'exec.exit') {
-            offNotif()
-            offReconn()
-            callbacks.onExit?.(payload)
+            if (!rpcResolved) {
+              bufferedExit = payload
+              cleanup()
+              return
+            }
+            deliverExit(payload)
           }
         })
-        const offReconn = connectionManager.on('reconnected', ({ hostId: reconnectedId, rpc: nextRpc }) => {
-          if (reconnectedId !== hostId) return
-          void nextRpc.call('exec.attachBackground', { taskId, fromOffset: lastOffset }).then((snap) => {
+
+        offReconn = connectionManager.on('reconnected', ({ hostId: reconnectedId, rpc: nextRpc }) => {
+          if (reconnectedId !== hostId || !rpcResolved || exited || detached) return
+          void nextRpc.call('exec.attachBackground', { taskId: activeTaskId, fromOffset: lastOffset }).then((snap) => {
+            if (exited || detached) return
             if (snap.missedOutput) {
               callbacks.onOutput?.('stdout', snap.missedOutput)
             }
             if (typeof snap.offset === 'number') lastOffset = snap.offset
             if (!snap.running) {
-              offNotif()
-              offReconn()
-              callbacks.onExit?.({
-                taskId,
+              deliverExit({
+                taskId: activeTaskId,
                 code: snap.code,
                 signal: snap.signal,
-                aborted: false,
+                aborted: Boolean(snap.aborted),
                 durationMs: 0,
               })
             }
           }).catch(() => {})
         })
+
+        let started
+        try {
+          started = await rpc.call('exec.run', {
+            command: params.command,
+            cwd,
+            description: params.description,
+            sessionId: params.sessionId,
+            taskId: requestedTaskId,
+            env,
+            runInBackground: true,
+          })
+        } catch (error) {
+          cleanup()
+          throw error
+        }
+
+        if (started?.taskId) {
+          activeTaskId = started.taskId
+        }
+        rpcResolved = true
+
+        while (bufferedOutputs.length > 0) {
+          const item = bufferedOutputs.shift()
+          callbacks.onOutput?.(item.stream, item.data)
+        }
+        if (bufferedExit) {
+          const pendingExit = bufferedExit
+          queueMicrotask(() => {
+            if (!detached) deliverExit(pendingExit)
+          })
+        }
+
         return {
           ...started,
-          stop: () => this.stopBackgroundTask(taskId),
+          taskId: activeTaskId,
+          stop: () => this.stopBackgroundTask(activeTaskId),
           detach: () => {
-            offNotif()
-            offReconn()
+            detached = true
+            cleanup()
           },
         }
       }
@@ -400,6 +457,17 @@ export function createRemoteSshWorkspaceBackend(options = {}) {
 
     onConnectionEvent(event, listener) {
       return connectionManager.on(event, listener)
+    },
+
+    withWorkspaceRoot(nextRemotePath) {
+      return createRemoteSshWorkspaceBackend({
+        hostId,
+        remotePath: nextRemotePath,
+        connectionManager,
+        hostProfile,
+        readOnly,
+        disallowYolo,
+      })
     },
   }
 }

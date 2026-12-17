@@ -250,12 +250,63 @@ async function poolMap(items, fn, concurrency) {
   return results
 }
 
+/** 通过远端 backend 统计未跟踪/新增文件行数，绝不访问宿主机本地 fs。 */
+async function collectRemoteWorkspaceLineCounts(context, candidates, signal) {
+  const backend = context?.backend
+  if (!backend || typeof backend.stat !== 'function' || typeof backend.readFile !== 'function') {
+    return new Map()
+  }
+
+  const inspected = await poolMap(candidates, async (file) => {
+    try {
+      const fullPath = resolveWorkspacePath(file.path, context)
+      const stat = await backend.stat(fullPath, { allowSensitive: true, signal })
+      const isFile = typeof stat?.isFile === 'function' ? stat.isFile() : stat?.isFile === true
+      if (!isFile || !Number.isFinite(stat?.size) || stat.size < 0 || stat.size > MAX_GIT_LINE_COUNT_FILE_BYTES) {
+        return null
+      }
+      return { file, fullPath, size: stat.size }
+    } catch {
+      return null
+    }
+  }, GIT_LINE_COUNT_CONCURRENCY)
+
+  let totalBytes = 0
+  const selected = []
+  for (const entry of inspected) {
+    if (!entry || totalBytes + entry.size > MAX_GIT_LINE_COUNT_TOTAL_BYTES) continue
+    totalBytes += entry.size
+    selected.push(entry)
+  }
+
+  const counts = await poolMap(selected, async ({ file, fullPath, size }) => {
+    try {
+      if (size === 0) return [file.path, 0]
+      const res = await backend.readFile(fullPath, {
+        encoding: 'utf8',
+        maxBytes: size,
+        allowSensitive: true,
+        signal,
+      })
+      const content = typeof res?.content === 'string' ? res.content : ''
+      return [file.path, countTextLines(content)]
+    } catch {
+      return null
+    }
+  }, GIT_LINE_COUNT_CONCURRENCY)
+  return new Map(counts.filter(Boolean))
+}
+
 // 未跟踪文件不在 numstat 中，在有界预算内按工作区文件行数估算新增行
-async function collectWorkspaceLineCounts(context, files) {
+async function collectWorkspaceLineCounts(context, files, signal) {
   const candidates = files
     .filter((file) => file.status === 'untracked' || file.status === 'added')
     .slice(0, MAX_GIT_LINE_COUNT_FILES)
   if (candidates.length === 0) return new Map()
+
+  if (context?.backend?.isRemote || context?.isRemote) {
+    return collectRemoteWorkspaceLineCounts(context, candidates, signal)
+  }
 
   const validateWorkspacePath = await createWorkspacePathValidator(context)
   const inspected = await poolMap(candidates, async (file) => {
@@ -293,19 +344,34 @@ async function collectWorkspaceLineCounts(context, files) {
 
 const inFlightGitStatus = new Map()
 
-function gitStatusInFlightKey(workspaceRoot, includeFileStats) {
-  return `${workspaceRoot}\0${includeFileStats ? 'full' : 'light'}`
+function resolveGitStatusScopeKey(target, explicitHostId = null) {
+  if (!target) return ''
+  if (typeof target === 'string') {
+    return explicitHostId ? `ssh:${explicitHostId}:${target}` : target
+  }
+  const workspaceRoot = typeof target.workspaceRoot === 'string' ? target.workspaceRoot : ''
+  if (!workspaceRoot) return ''
+  const hostId = explicitHostId
+    || target.remote?.hostId
+    || (target.backend?.isRemote ? target.backend.hostId : null)
+  return hostId ? `ssh:${hostId}:${workspaceRoot}` : workspaceRoot
+}
+
+function gitStatusInFlightKey(target, includeFileStats, explicitHostId = null) {
+  const scope = resolveGitStatusScopeKey(target, explicitHostId)
+  return `${scope}\0${includeFileStats ? 'full' : 'light'}`
 }
 
 function gitStatusAbortError() {
   return Object.assign(new Error('git status request aborted'), { code: 'ABORT_ERR', name: 'AbortError' })
 }
 
-/** 写操作完成后清除该仓库的在途索引，防止后续读请求搭上写前快照的便车。 */
-export function invalidateGitStatusInFlight(workspaceRoot) {
-  if (!workspaceRoot) return
-  inFlightGitStatus.delete(gitStatusInFlightKey(workspaceRoot, true))
-  inFlightGitStatus.delete(gitStatusInFlightKey(workspaceRoot, false))
+/** 写操作完成后清除该仓库（含远端宿主作用域）的在途索引，防止后续读请求搭上写前快照的便车。 */
+export function invalidateGitStatusInFlight(target, explicitHostId = null) {
+  const scope = resolveGitStatusScopeKey(target, explicitHostId)
+  if (!scope) return
+  inFlightGitStatus.delete(`${scope}\0full`)
+  inFlightGitStatus.delete(`${scope}\0light`)
 }
 
 async function runGitStatus(context, includeFileStats, signal) {
@@ -319,7 +385,7 @@ async function runGitStatus(context, includeFileStats, signal) {
   if (includeFileStats) {
     const numstat = await collectNumstat(context, signal)
     const fallbackFiles = files.filter((file) => !numstat.has(file.path))
-    const workspaceLineCounts = await collectWorkspaceLineCounts(context, fallbackFiles)
+    const workspaceLineCounts = await collectWorkspaceLineCounts(context, fallbackFiles, signal)
     for (const file of files) {
       const entry = numstat.get(file.path)
       if (entry) {
@@ -398,6 +464,6 @@ export async function listGitStatus(context, options = {}) {
   const includeFileStats = options.includeFileStats !== false
   if (signal?.aborted) throw gitStatusAbortError()
   if (options.bypassInFlight) return runGitStatus(context, includeFileStats, signal)
-  const key = gitStatusInFlightKey(context.workspaceRoot, includeFileStats)
+  const key = gitStatusInFlightKey(context, includeFileStats)
   return joinGitStatusRun(key, acquireGitStatusRun(key, context, includeFileStats), signal)
 }

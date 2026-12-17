@@ -22,7 +22,7 @@ export {
 
 /** 写操作结束后立即失效写前在途查询再读取状态，确保返回写后快照且不让并发读复用旧快照。 */
 function listFreshGitStatus(context) {
-  invalidateGitStatusInFlight(context.workspaceRoot)
+  invalidateGitStatusInFlight(context)
   return listGitStatus(context)
 }
 

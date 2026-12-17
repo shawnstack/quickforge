@@ -2,44 +2,29 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { projectContextFromId } from './project-config.mjs'
-import { applyExecutionTargetOverride } from './workspace-backend/index.mjs'
+import {
+  applyExecutionTargetOverride,
+  createRemoteSshWorkspaceBackend,
+  normalizePosixPath,
+} from './workspace-backend/index.mjs'
+import { listRemoteGitWorktrees } from './ssh/remote-worktree.mjs'
 import { git, isGitRepository, assertValidBranchName } from './routes/workspace-git-service.mjs'
 import { stopBackgroundCommandTasksForCwd } from './tools/process-control.mjs'
 import { destroyTerminalSessionsForCwd } from './terminal/terminal-manager.mjs'
 import { logger } from './utils/logger.mjs'
 import {
-  getWorktreesRoot,
-  resolveWorktreesRoot,
-  normalizeWorktreePath,
-  sameWorktreePath,
-  canonicalPathForCompare,
-  isManagedWorktreePath,
-  safeSegment,
-  generateWorktreeBranchName,
-  parseWorktreeListPorcelain,
-  runWorktreeBootstrap,
-  createWorktreeError,
-  pathExists,
-  countDirtyFiles,
-  aheadBehindCount,
-  branchExists,
-  currentMainBranch,
+  getWorktreesRoot, resolveWorktreesRoot, normalizeWorktreePath, sameWorktreePath,
+  canonicalPathForCompare, isManagedWorktreePath, safeSegment, generateWorktreeBranchName,
+  parseWorktreeListPorcelain, runWorktreeBootstrap, createWorktreeError, pathExists,
+  countDirtyFiles, aheadBehindCount, branchExists, currentMainBranch,
 } from './worktree-helpers.mjs'
 import {
-  DEFAULT_WORKTREE_SETTINGS,
-  normalizeProjectWorktreeConfig,
-  normalizeWorktreeSettings,
-  readWorktreeSettings,
+  DEFAULT_WORKTREE_SETTINGS, normalizeProjectWorktreeConfig, normalizeWorktreeSettings, readWorktreeSettings,
 } from './worktree-settings.mjs'
 
 export {
-  getWorktreesRoot,
-  resolveWorktreesRoot,
-  normalizeWorktreePath,
-  sameWorktreePath,
-  isManagedWorktreePath,
-  generateWorktreeBranchName,
-  parseWorktreeListPorcelain,
+  getWorktreesRoot, resolveWorktreesRoot, normalizeWorktreePath, sameWorktreePath,
+  isManagedWorktreePath, generateWorktreeBranchName, parseWorktreeListPorcelain,
 }
 
 const WINDOWS_REMOVE_RETRIES = 3
@@ -145,6 +130,39 @@ export async function assertValidProjectWorktree(mainWorkspaceRoot, worktreePath
   return { ...matched, exists }
 }
 
+/** Derive a RemoteSshWorkspaceBackend rooted at a validated remote worktree path. */
+export function deriveRemoteWorktreeBackend(baseContext, worktreePath) {
+  const normalizedPath = normalizePosixPath(worktreePath)
+  if (typeof baseContext?.backend?.withWorkspaceRoot === 'function') {
+    return baseContext.backend.withWorkspaceRoot(normalizedPath)
+  }
+  const r = baseContext?.remote
+  return createRemoteSshWorkspaceBackend({
+    hostId: r?.hostId || baseContext?.backend?.hostId,
+    remotePath: normalizedPath,
+    hostProfile: r ? { id: r.hostId, name: r.hostName, readOnly: r.readOnly, disallowYolo: r.disallowYolo } : undefined,
+  })
+}
+
+/** Verify that `worktreePath` is a registered worktree of a remote SSH Git repository. */
+export async function assertValidRemoteProjectWorktree(baseContext, worktreePath, options = {}) {
+  const { allowMissing = false, signal } = options
+  if (!worktreePath || typeof worktreePath !== 'string' || !worktreePath.trim()) {
+    throw createWorktreeError('worktreePath is required', 400, 'WORKTREE_PATH_REQUIRED')
+  }
+  const listed = await listRemoteGitWorktrees(baseContext, { signal })
+  if (!listed?.isGitRepository || !Array.isArray(listed.worktrees) || listed.worktrees.length === 0) {
+    throw createWorktreeError('This remote project is not a Git repository', 400, 'NOT_A_GIT_REPOSITORY')
+  }
+  const requestedNorm = normalizePosixPath(worktreePath.trim())
+  const matched = listed.worktrees.find((entry) => normalizePosixPath(entry.path) === requestedNorm)
+  if (!matched) throw createWorktreeError('Worktree does not belong to this remote project', 403, 'INVALID_WORKTREE_PATH')
+  if (!matched.exists && !allowMissing) {
+    throw createWorktreeError('Worktree directory no longer exists on remote host', 404, 'WORKTREE_MISSING', { worktreePath: matched.path, branch: matched.branch })
+  }
+  return matched
+}
+
 /**
  * Resolve workspace context for a project with optional worktree override.
  * When `worktreePath` is absent or points to the main project root, returns the
@@ -152,12 +170,22 @@ export async function assertValidProjectWorktree(mainWorkspaceRoot, worktreePath
  */
 export async function resolveWorkspaceContext(projectId, worktreePath, options = {}) {
   const baseContext = await applyExecutionTargetOverride(await projectContextFromId(projectId), options)
-  if (baseContext?.isRemote) return baseContext
   const trimmed = typeof worktreePath === 'string' ? worktreePath.trim() : ''
-  if (!trimmed || sameWorktreePath(trimmed, baseContext.workspaceRoot)) {
-    return baseContext
+  if (baseContext?.isRemote) {
+    const mainRoot = normalizePosixPath(baseContext.mainWorkspaceRoot || baseContext.workspaceRoot || '/')
+    if (!trimmed || normalizePosixPath(trimmed) === mainRoot) return baseContext
+    const matched = await assertValidRemoteProjectWorktree(baseContext, trimmed, options)
+    return {
+      ...baseContext,
+      workspaceRoot: matched.path,
+      mainWorkspaceRoot: mainRoot,
+      isWorktree: !matched.isMain,
+      worktreePath: matched.path,
+      worktreeBranch: matched.branch,
+      backend: deriveRemoteWorktreeBackend(baseContext, matched.path),
+    }
   }
-
+  if (!trimmed || sameWorktreePath(trimmed, baseContext.workspaceRoot)) return baseContext
   const matched = await assertValidProjectWorktree(baseContext.workspaceRoot, trimmed, options)
   return {
     ...baseContext,

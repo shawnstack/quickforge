@@ -4,7 +4,9 @@ import { buildChildProcessEnv } from '../runtime-info.mjs'
 import {
   registerRunningCommand,
   unregisterRunningCommand,
+  getBackgroundTaskRecord,
   rememberBackgroundTask,
+  listBackgroundCommandTasks,
 } from './process-control.mjs'
 import {
   COMMAND_PREVIEW_LINES,
@@ -14,18 +16,28 @@ import {
   createPreviewBuffer,
   formatCommandOutput,
   formatDurationMs,
+  writeCommandLog,
 } from './run-command-output.mjs'
 
 function buildRemoteCommandEnv(context) {
-  if (context?.remote?.forwardLocalApi === true) {
-    return buildChildProcessEnv(context)
-  }
-  return {
+  const base = {
     QUICKFORGE_SESSION_ID: context?.sessionId || '',
-    QUICKFORGE_PROJECT_ID: context?.project?.id || '',
+    QUICKFORGE_PROJECT_ID: context?.projectId || context?.project?.id || '',
     QUICKFORGE_WORKSPACE_ROOT: getToolWorkspaceRoot(context) || '',
     QUICKFORGE_REMOTE_HOST: context?.remote?.hostName || context?.remote?.hostId || '',
   }
+  if (context?.remote?.forwardLocalApi === true) {
+    const apiEnv = buildChildProcessEnv({
+      sessionId: base.QUICKFORGE_SESSION_ID,
+      projectId: base.QUICKFORGE_PROJECT_ID,
+      workspaceRoot: base.QUICKFORGE_WORKSPACE_ROOT,
+    }, {})
+    return {
+      ...base,
+      ...apiEnv,
+    }
+  }
+  return base
 }
 
 /** Execute run_command on a remote SSH host via qf-remote with streaming, logs, and reconnectable background tasks. */
@@ -167,7 +179,7 @@ export async function runRemoteSshCommand({
     let settled = false
     const record = {
       taskId,
-      toolCallId,
+      toolCallId: toolCallId || null,
       sessionId: context?.sessionId || null,
       command,
       description,
@@ -175,77 +187,151 @@ export async function runRemoteSshCommand({
       outputFile,
       pid: null,
       startedAt,
+      finishedAt: null,
       status: 'running',
+      code: null,
+      signal: null,
       remoteHostId: context?.remote?.hostId,
     }
     rememberBackgroundTask(record)
 
-    const bgHandle = await backend.execCommand({
-      command,
-      cwd,
-      description,
-      sessionId: context?.sessionId || null,
-      taskId,
-      env: buildRemoteCommandEnv(context),
-      runInBackground: true,
-    }, {
-      onOutput: (streamName, text) => {
-        if (streamName === 'stderr') {
-          stderrPreview.append(text)
-          logStream?.writeStderr(text)
-        } else {
-          stdoutPreview.append(text)
-          logStream?.writeStdout(text)
-        }
-      },
-      onExit: (exitInfo) => {
-        if (settled) return
-        settled = true
-        unregisterRunningCommand(controlKey)
-        const durationMs = exitInfo.durationMs || (Date.now() - startedAt)
-        const failed = exitInfo.aborted || exitInfo.code !== 0
-        record.status = exitInfo.aborted ? 'stopped' : (failed ? 'failed' : 'completed')
-        const balanced = buildBalancedPreview()
-        const exitDetails = createBaseDetails({
-          running: false,
-          background: true,
-          taskId,
-          pid: record.pid,
-          code: exitInfo.code,
-          signal: exitInfo.signal,
-          aborted: Boolean(exitInfo.aborted),
-          durationMs,
-          stdout: balanced.stdout,
-          stderr: balanced.stderr,
-          stdoutTruncated: balanced.stdoutTruncated,
-          stderrTruncated: balanced.stderrTruncated,
-          truncated: balanced.truncated,
-        })
-        void closeCommandLog({ content: '', details: exitDetails }, taskId).then(() => {
-          onBackgroundExit?.({
+    let bgHandle
+    try {
+      bgHandle = await backend.execCommand({
+        command,
+        cwd,
+        description,
+        sessionId: context?.sessionId || null,
+        taskId,
+        env: buildRemoteCommandEnv(context),
+        runInBackground: true,
+      }, {
+        onOutput: (streamName, text) => {
+          if (streamName === 'stderr') {
+            stderrPreview.append(text)
+            if (logStream && !logError) writeCommandLog(logStream, 'stderr', text)
+          } else {
+            stdoutPreview.append(text)
+            if (logStream && !logError) writeCommandLog(logStream, 'stdout', text)
+          }
+        },
+        onExit: (exitInfo = {}) => {
+          if (settled) return
+          settled = true
+          unregisterRunningCommand(controlKey)
+          const finishedAt = Date.now()
+          const durationMs = exitInfo.durationMs ?? (finishedAt - startedAt)
+          const isAborted = Boolean(exitInfo.aborted)
+          const isTimedOut = Boolean(exitInfo.timedOut)
+          const status = isAborted
+            ? 'aborted'
+            : isTimedOut
+              ? 'timed_out'
+              : exitInfo.code === 0
+                ? 'completed'
+                : 'failed'
+          const existing = getBackgroundTaskRecord(taskId)
+          const updatedRecord = {
+            ...existing,
+            ...record,
+            pid: record.pid ?? exitInfo.pid ?? null,
+            finishedAt,
+            status,
+            code: exitInfo.code ?? null,
+            signal: exitInfo.signal ?? null,
+          }
+          rememberBackgroundTask(updatedRecord)
+          const balanced = buildBalancedPreview()
+          const exitDetails = createBaseDetails({
+            running: false,
+            background: false,
             taskId,
-            toolCallId,
-            sessionId: context?.sessionId || null,
-            command,
-            description,
-            outputFile,
-            code: exitInfo.code,
-            signal: exitInfo.signal,
-            aborted: Boolean(exitInfo.aborted),
+            pid: updatedRecord.pid,
+            code: updatedRecord.code,
+            signal: updatedRecord.signal,
+            timedOut: isTimedOut,
+            aborted: isAborted,
+            startedAt,
+            finishedAt,
             durationMs,
-            status: record.status,
             stdout: balanced.stdout,
             stderr: balanced.stderr,
+            stdoutTruncated: balanced.stdoutTruncated,
+            stderrTruncated: balanced.stderrTruncated,
+            truncated: balanced.truncated,
+            ...(exitInfo.error ? { error: exitInfo.error } : {}),
           })
-        })
-      },
-    })
+          const exitResult = {
+            content: truncateText(formatCommandOutput(command, exitDetails.stdout, exitDetails.stderr, exitDetails)),
+            details: exitDetails,
+            ...(exitInfo.error ? { isError: true } : {}),
+          }
+          const text = [
+            '<task-notification>',
+            `Task ${taskId} exited.`,
+            `Command: ${command}`,
+            `Status: ${updatedRecord.status}`,
+            `Exit code: ${updatedRecord.code ?? 'unknown'}${updatedRecord.signal ? `, signal: ${updatedRecord.signal}` : ''}`,
+            exitInfo.error ? `Error: ${exitInfo.error}` : null,
+            outputFile ? `Output file: ${outputFile}` : null,
+            'Read the output file for the complete stdout and stderr. The process is no longer running.',
+            '</task-notification>',
+          ].filter(Boolean).join('\n')
+          void closeCommandLog(exitResult, taskId).then((closed) => {
+            try {
+              onBackgroundExit?.({
+                taskId,
+                sessionId: updatedRecord.sessionId,
+                toolCallId: updatedRecord.toolCallId,
+                outputFile,
+                text,
+                phase: 'exit',
+                tasks: listBackgroundCommandTasks(updatedRecord.sessionId),
+                result: closed,
+                details: updatedRecord,
+                code: updatedRecord.code,
+                signal: updatedRecord.signal,
+                aborted: isAborted,
+                durationMs,
+                status: updatedRecord.status,
+                stdout: balanced.stdout,
+                stderr: balanced.stderr,
+              })
+            } catch {
+              return
+            }
+          })
+        },
+      })
+    } catch (error) {
+      settled = true
+      unregisterRunningCommand(controlKey)
+      rememberBackgroundTask({
+        ...record,
+        finishedAt: Date.now(),
+        status: 'failed',
+      })
+      await closeCommandLog({
+        content: '',
+        details: createBaseDetails({
+          running: false,
+          background: false,
+          taskId,
+          durationMs: Date.now() - startedAt,
+          error: error?.message || String(error),
+        }),
+      }, taskId)
+      throw error
+    }
 
     record.pid = bgHandle.pid ?? null
-    registerRunningCommand(controlKey, () => {
-      void bgHandle.stop().catch(() => {})
-      return true
-    })
+    if (!settled) {
+      rememberBackgroundTask(record)
+      registerRunningCommand(controlKey, () => {
+        void bgHandle.stop().catch(() => {})
+        return true
+      })
+    }
 
     const details = createBaseDetails({
       running: true,
@@ -254,6 +340,19 @@ export async function runRemoteSshCommand({
       pid: record.pid,
       durationMs: Date.now() - startedAt,
     })
+    try {
+      onBackgroundExit?.({
+        taskId,
+        sessionId: context?.sessionId || null,
+        toolCallId: toolCallId || null,
+        outputFile,
+        phase: 'start',
+        tasks: listBackgroundCommandTasks(context?.sessionId),
+        details,
+      })
+    } catch {
+      void 0
+    }
     const summaryLines = [
       `Command: ${command}`,
       description ? `Description: ${description}` : null,
@@ -293,10 +392,10 @@ export async function runRemoteSshCommand({
       onOutput: (streamName, text) => {
         if (streamName === 'stderr') {
           stderrPreview.append(text)
-          logStream?.writeStderr(text)
+          if (logStream && !logError) writeCommandLog(logStream, 'stderr', text)
         } else {
           stdoutPreview.append(text)
-          logStream?.writeStdout(text)
+          if (logStream && !logError) writeCommandLog(logStream, 'stdout', text)
         }
         emitProgress(false)
       },

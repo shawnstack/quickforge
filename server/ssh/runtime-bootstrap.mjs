@@ -396,7 +396,7 @@ export async function deployAndStartRemoteDaemon(conn, hostProfile, options = {}
 export function openDaemonStream(conn, daemonInfo) {
   return new Promise((resolve, reject) => {
     const openStdioBridge = (reason) => {
-      if (!daemonInfo.nodeBin || !daemonInfo.socketPath) {
+      if (!daemonInfo.nodeBin || (!daemonInfo.socketPath && !daemonInfo.port)) {
         reject(reason || new Error('Failed to open a stream to the remote daemon'))
         return
       }

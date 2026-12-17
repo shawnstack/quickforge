@@ -3,7 +3,13 @@ import { replaceSvg } from '../chat-utils'
 import { t } from '@/lib/i18n'
 import { describeTurnError, translateErrorMessage } from '@/lib/error-messages'
 import { errorDetailsChevronIcon, errorWarningIcon, retryIcon } from './icons'
-import { turnErrorKeyOf, type TurnErrorTracker, type TurnErrorView } from './turn-error-state'
+import {
+  runTurnErrorRetry,
+  turnErrorKeyOf,
+  type RetryActionResult,
+  type TurnErrorTracker,
+  type TurnErrorView,
+} from './turn-error-state'
 
 /**
  * 回合终态错误的一行式轻量错误行。
@@ -49,7 +55,7 @@ type TurnErrorRowOptions = {
   disabled: boolean
   view: TurnErrorView
   tracker?: TurnErrorTracker
-  onRetry: (() => void) | null
+  onRetry: (() => RetryActionResult) | null
   onSwitchModel?: (anchor?: HTMLElement) => void
 }
 
@@ -80,8 +86,9 @@ function createRetryButton(options: TurnErrorRowOptions): HTMLElement {
   button.disabled = options.disabled
   button.onclick = (event) => {
     event.stopPropagation()
-    if (button.disabled) return
-    options.tracker?.noteRetryClicked(turnErrorKeyOf(options.message))
+    if (button.disabled || !options.onRetry) return
+    const errorKey = turnErrorKeyOf(options.message)
+    options.tracker?.noteRetryClicked(errorKey)
     const host = button.closest<HTMLElement>('assistant-message, .qf-assistant-message')
     if (host) {
       decorateTurnErrorRow(host, {
@@ -89,7 +96,23 @@ function createRetryButton(options: TurnErrorRowOptions): HTMLElement {
         view: { retrying: true, escalated: false, retryCount: options.view.retryCount },
       })
     }
-    options.onRetry?.()
+    runTurnErrorRetry(
+      () => options.onRetry?.(),
+      () => {
+        const cancelled = options.tracker ? options.tracker.cancelRetry(errorKey) : true
+        if (!cancelled || !host) return
+        const row = host.querySelector<HTMLElement>(`.${ERROR_LINE_CLASS}`)
+        if (!row || !row.className.split(/\s+/).includes(ERROR_RETRYING_CLASS)) return
+        if (row.dataset.quickforgeErrorKey && row.dataset.quickforgeErrorKey !== errorKey) return
+        const restoredView = options.tracker
+          ? options.tracker.observe(true, false, errorKey)
+          : { ...options.view, retrying: false }
+        decorateTurnErrorRow(host, {
+          ...options,
+          view: restoredView,
+        })
+      },
+    )
   }
   return button
 }
@@ -198,6 +221,7 @@ export function decorateTurnErrorRow(element: HTMLElement, options: TurnErrorRow
   }
 
   const signature = rowPresentationSignature(options, display)
+  row.dataset.quickforgeErrorKey = turnErrorKeyOf(message)
   if (row.dataset.quickforgeErrorSignature !== signature) {
     row.dataset.quickforgeErrorSignature = signature
     applyRowChildren(row, options, display, translated !== raw, descriptor.tone, descriptor.kind)

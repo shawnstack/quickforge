@@ -15,6 +15,7 @@ import type { CapabilitySuggestion } from '../capability-suggestions'
 import type { ContextUsageDisplayInfo } from '../context-usage'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
+import type { RetryActionResult } from '../panel-decoration/turn-error-state'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
 import type { AgentAccessMode, ChatScope, ProjectInfo, RestoredDraft } from '@/lib/types'
 import type { ProcessDisplayMode } from '../surface/process-turn-model'
@@ -67,7 +68,7 @@ export type ChatPanelHostSessionProps = {
 export type ChatPanelHostMessageActionProps = {
   onRollbackFromMessage: (messageIndex: number) => Promise<void> | void
   onRollbackForResend?: (messageIndex: number) => Promise<boolean>
-  onRetryFromMessage: (messageIndex: number) => void
+  onRetryFromMessage: (messageIndex: number) => RetryActionResult
   onCopyAnswer: (text: string) => Promise<void> | void
   onForkFromMessage: (messageIndex: number) => void
   disableFork?: boolean
@@ -128,7 +129,7 @@ export type PropsRef = {
   onCopyAnswer: (text: string) => Promise<void> | void
   onRollbackFromMessage: (messageIndex: number) => Promise<void> | void
   onRollbackForResend?: (messageIndex: number) => Promise<boolean>
-  onRetryFromMessage: (messageIndex: number) => void
+  onRetryFromMessage: (messageIndex: number) => RetryActionResult
   onForkFromMessage: (messageIndex: number) => void
   onAccessModeChange: (mode: AgentAccessMode) => void
   onTogglePlanMode: () => void

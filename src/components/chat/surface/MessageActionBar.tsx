@@ -25,7 +25,7 @@ import {
   openInlineMessageEditor,
 } from '../panel-decoration/inline-message-editor'
 import { showRollbackConfirmPopover } from '../panel-decoration/rollback-confirm-popover'
-import { turnErrorKeyOf } from '../panel-decoration/turn-error-state'
+import { hasFailedPromptStash, runTurnErrorRetry, turnErrorKeyOf } from '../panel-decoration/turn-error-state'
 import type { MessageActionsConfig } from './message-actions-context'
 
 const ACTION_BUTTON_CLASS = 'pointer-events-auto inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40'
@@ -317,7 +317,7 @@ export const TurnErrorLine = memo(function TurnErrorLine({
   const showRetryAction = terminal
     && !effectiveRetrying
     && Boolean(config?.onRetryAfterError)
-    && lastUserMessageIndex >= 0
+    && (lastUserMessageIndex >= 0 || hasFailedPromptStash(message))
     && isInteractive
     && Boolean(config?.allowRetry || config?.historyActionsDisabled)
   const retryDisabled = Boolean(config?.historyActionsDisabled) || isStreaming
@@ -345,12 +345,18 @@ export const TurnErrorLine = memo(function TurnErrorLine({
 
   const handleRetryClick = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (retryDisabled || !config) return
+    if (retryDisabled || !config?.onRetryAfterError) return
     config.turnErrorTracker?.noteRetryClicked(errorKey)
     setClickedRetryingToken(retryToken)
-    config.onRetryAfterError?.(message, () => {
-      if (lastUserMessageIndex >= 0) config.onRetryFromMessage(lastUserMessageIndex)
-    })
+    runTurnErrorRetry(
+      () => config.onRetryAfterError?.(message, () => (
+        lastUserMessageIndex >= 0 ? config.onRetryFromMessage(lastUserMessageIndex) : false
+      )),
+      () => {
+        config.turnErrorTracker?.cancelRetry(errorKey)
+        setClickedRetryingToken((current) => (current === retryToken ? null : current))
+      },
+    )
   }, [config, errorKey, lastUserMessageIndex, message, retryDisabled, retryToken])
 
   const handleToggleDetails = useCallback((event: MouseEvent<HTMLButtonElement>) => {

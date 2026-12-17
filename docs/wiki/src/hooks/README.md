@@ -8,7 +8,7 @@
 |-----------|------|------|
 | [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 245 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准 + 会话恢复 |
 | [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 467 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
-| [useChatActions.ts](../../../../src/hooks/useChatActions.ts) | 338 | 聊天操作：发送消息、回滚、分叉、复制、重试；按位置的动作入参是会话绝对 seq |
+| [useChatActions.ts](../../../../src/hooks/useChatActions.ts) | 339 | 聊天操作：发送消息、回滚、分叉、复制、重试；按位置的动作入参是会话绝对 seq |
 | [useModelActions.ts](../../../../src/hooks/useModelActions.ts) | 290 | 模型操作：选择模型、切换访问模式、管理工具 |
 | [useSessionActions.ts](../../../../src/hooks/useSessionActions.ts) | 104 | 会话操作：归档、置顶、重命名、刷新 |
 | [useSessionPagination.ts](../../../../src/hooks/useSessionPagination.ts) | 412 | 会话分页加载兼容层：四路分页状态（pinned/global/projectPages/projectTimelinePage）已迁入 `src/stores/sessions-store.ts`（zustand），本 hook 保留请求编排与返回契约；`refreshSessions()` 带 `REFRESH_SESSIONS_MERGE_MS`（250ms）in-flight 合并——窗口内重复调用复用同一轮 Promise，合并进来的 `broadcast` 需求仍在轮尾触发一次广播 |
@@ -86,7 +86,7 @@
 - **Deferred 交接**: 真实会话建成时先用 `createAgent` 的 `handoffMessages` 把用户已经看到的乐观消息装进真实 agent，再把它 attach 到视图——否则真实 agent 会以「0 条消息」的空会话形态上屏一帧，被空态规则判成全新空对话（自动落项目），把正在进行的会话顶掉、消息也发不出去
 - **全局会话默认工作目录**: 通过 `defaultWorkspaceRef`（来自 `useProject.defaultWorkspace`）为 global 作用域会话注入合成 project（id=`default`，指向 `~/.quickforge/workspace`），从而启用工作区面板/终端/Git；该合成 id 仅用于前端 UI 与 REST 端点，不会作为 `projectId` 发往后端创建 Agent
 
-### useChatActions.ts (338 行)
+### useChatActions.ts (339 行)
 
 聊天交互操作。**按位置的动作入参一律是会话绝对 `seq`**（行上 `data-message-index`），不是本地数组下标——按需分页后本地只有尾部窗口，两者相差 `agent.messageOffset`；换算只经 `src/lib/message-coordinates.ts`，目标落在更早历史里时先 `ensureMessagesLoaded(seq)` 取页，取不到提示 `historyUnavailable`、绝不静默放弃（契约见 `docs/architecture/message-log-consistency.zh-CN.md` §4.0）:
 - `startNewGlobalChat()` / `startNewProjectChat()` — 创建延迟会话，首条消息发送时才创建真实 Session

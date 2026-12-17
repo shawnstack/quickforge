@@ -28,11 +28,45 @@ describe('turn error tracker', () => {
     expect(tracker.observe(true, false, firstKey)).toEqual({ retrying: false, escalated: true, retryCount: 2 })
   })
 
-  it('resets once streaming recovers, even while the retried error is still presented', () => {
+  it('keeps retry count while streaming and escalates when the retried stream fails again', () => {
+    const tracker = createTurnErrorTracker()
+    const thirdKey = turnErrorKeyOf({ errorMessage: 'AI stream idle timeout after 60000ms', timestamp: 3 })
+
+    tracker.noteRetryClicked(firstKey)
+    expect(tracker.observe(false, true, '')).toEqual({ retrying: false, escalated: false, retryCount: 1 })
+    expect(tracker.observe(true, false, secondKey)).toEqual({ retrying: false, escalated: true, retryCount: 1 })
+
+    tracker.noteRetryClicked(secondKey)
+    expect(tracker.observe(false, true, '')).toEqual({ retrying: false, escalated: false, retryCount: 2 })
+    expect(tracker.observe(true, false, thirdKey)).toEqual({ retrying: false, escalated: true, retryCount: 2 })
+  })
+
+  it('resets retry count only after a retried stream finishes without a terminal error', () => {
     const tracker = createTurnErrorTracker()
     tracker.noteRetryClicked(firstKey)
-    expect(tracker.observe(false, true, '')).toEqual({ retrying: false, escalated: false, retryCount: 0 })
+    expect(tracker.observe(false, true, '')).toEqual({ retrying: false, escalated: false, retryCount: 1 })
+    expect(tracker.observe(false, false, '')).toEqual({ retrying: false, escalated: false, retryCount: 0 })
     expect(tracker.observe(true, false, secondKey)).toEqual({ retrying: false, escalated: false, retryCount: 0 })
+  })
+
+  it('cancels a failed retry click without losing prior retry count and ignores stale keys', () => {
+    const tracker = createTurnErrorTracker()
+    tracker.noteRetryClicked(firstKey)
+    expect(tracker.observe(true, false, firstKey)).toEqual({ retrying: true, escalated: false, retryCount: 1 })
+
+    expect(tracker.cancelRetry(firstKey)).toBe(true)
+    expect(tracker.observe(true, false, firstKey)).toEqual({ retrying: false, escalated: false, retryCount: 0 })
+
+    tracker.noteRetryClicked(firstKey)
+    expect(tracker.observe(false, true, '')).toEqual({ retrying: false, escalated: false, retryCount: 1 })
+    expect(tracker.observe(true, false, secondKey)).toEqual({ retrying: false, escalated: true, retryCount: 1 })
+    expect(tracker.cancelRetry(firstKey)).toBe(false)
+    expect(tracker.observe(true, false, secondKey)).toEqual({ retrying: false, escalated: true, retryCount: 1 })
+
+    tracker.noteRetryClicked(secondKey)
+    expect(tracker.observe(true, false, secondKey)).toEqual({ retrying: true, escalated: false, retryCount: 2 })
+    expect(tracker.cancelRetry(secondKey)).toBe(true)
+    expect(tracker.observe(true, false, secondKey)).toEqual({ retrying: false, escalated: true, retryCount: 1 })
   })
 
   it('keeps the count while a retry outcome is pending (error trimmed, not yet streaming)', () => {

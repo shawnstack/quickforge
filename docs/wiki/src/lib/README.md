@@ -71,7 +71,7 @@
 | `goal.ts` | 420 | Goal 模式前后端共享契约：状态/准则/证据/预算类型、防御归一化（容忍旧服务端缺字段、坏项丢弃）、状态语义纯函数（终态/活跃/旋转、可编辑/可确认/可暂停/可恢复/可接受、`goalAcceptanceCheck` 与时长整分钟展示） |
 | `goal-ui.ts` | — | Goal UI 共享 store：按 `sessionId + goalId` 管理 pending / dirty / error 与草稿；运行中可保留草稿，外部 objective 冲突保留 dirty 文本；dirty 允许 `revise` / `pause` / `cancel`，其余动作受守卫；挂载钉键/释放与 LRU 保留草稿，导航事件携带 progress/edit 打开侧栏 |
 | `goal-edit.ts` | — | 目标安全保存编排：确认 pause、限时等待权威 paused 且非 streaming，再 revise；校验 session/goal/基线，支持取消只读等待，不重试 POST、客户端不另发 confirm/resume；服务端 revise 的新规划正常持久化后自动执行 |
-| `server-agent.ts` | 33 | 上帝模块治理⑥（2026-11-12）后的**门面**：只 re-export `ServerAgent` 类（`server-agent/agent.ts`）、`fetchActiveAgentStatuses`（`server-agent/runtime-status.ts`）与既有 SSE 单例/共享类型（`global-agent-sse-client.ts` / `server-agent-types.ts`）；导出面与拆分前逐名一致，21 个导入方零改动 |
+| `server-agent.ts` | 34 | 上帝模块治理⑥（2026-11-12）后的**门面**：只 re-export `ServerAgent` 类（`server-agent/agent.ts`）、`fetchActiveAgentStatuses`（`server-agent/runtime-status.ts`）与既有 SSE 单例/共享类型（`global-agent-sse-client.ts` / `server-agent-types.ts`）；导出面与拆分前逐名一致，21 个导入方零改动 |
 | `server-agent/` | — | ServerAgent 拆分目录（原 2817 行单文件，纯重构逐字迁出）：`core.ts`（`ServerAgentState` 状态形状 + `ServerAgentCore` 内部协作面：类在构造时以闭包构建一次，模块经 core 读写私有状态，不复制实现）；`agent.ts`（类本体：字段/构造/订阅/租约薄门面/prompt·steer·continue 等委托 + 静态工厂入口 + 私有 `handleSseEvent`/`applyLog`/watchdog，测试经 cast 触达的私有成员全部保留在类上）；HTTP 动作族 `prompt-actions.ts`（prompt/retry/steer/followUp/continue/abort + stash 消费）、`approval-actions.ts`（approve/reject/answerAsk）、`goal-actions.ts`（updateGoal/refreshGoalForSave）、`rollback-actions.ts`（会话回滚/轮级预检与执行/guards，轮级两方法走轻量 `AgentHttpTarget` 兼容原型实例）；状态同步族 `state-sync.ts`（`/state`·`/status` 执行体）；历史族 `messages-channel.ts`（分页拉消息）、`history-reconcile.ts`（拉尾对账+退避重试、hydrate/ensureFullHistory）；事件族 `sse-dispatch.ts`（26 case 分发，`返回 true`=原 `break` 由分发层转发、`false`=族内自行处理转发）+ 按事件族拆的 `sse-state-frame.ts`（state 帧）、`sse-run-lifecycle.ts`（agent_start/agent_end/message_update）、`sse-message-sync.ts`（message_end/turn_end/messages_replaced/resync）、`sse-tool-events.ts`（tool_execution_*→subagent/workflow 发布器）、`sse-approvals.ts`（审批与 ask）、`sse-goal-events.ts`、`sse-compaction-events.ts`（压缩通知/persist_degraded）、`sse-session-events.ts`（error/background_commands/session_lease）；`goal-iteration-markers.ts`（marker 窄合并/收集/重放）、`snapshot.ts`（initialStateFromSnapshot）、`factories.ts`（loadView/restore/create，实例化与坐标落地经 hooks 回到类）、`errors.ts`（服务端错误文案助手）、`runtime-status.ts`（侧栏状态轮询去抖） |
 | `server-agent-types.ts` | 251 | 共享类型与事件边界：ServerAgentLocalEvent、只读 type?: unknown 的 ServerAgentWireEvent；无运行时依赖（`AgentAccessMode` 为 type-only 取自 `agent-access-mode.ts`） |
 | `server-agent-http.ts` | 16 | `fetchJsonWithTimeout`：请求超时、外部取消转发、JSON 解析与资源清理 |
@@ -238,7 +238,7 @@
 - `modelReferenceFromModel()` 为 Agent、Profile、任务和共享切换生成持久化引用。
 - `loadModelCatalog()` 读取同源 `/api/models/catalog`，不读取 Provider Key。
 
-### server-agent.ts (33 行)
+### server-agent.ts (34 行)
 
 **用途**: `ServerAgent` 类 — 与服务端 Agent 通信的客户端。
 

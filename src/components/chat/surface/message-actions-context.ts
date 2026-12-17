@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { MessageWithUsage } from '../chat-utils'
-import type { TurnErrorTracker } from '../panel-decoration/turn-error-state'
+import type { RetryActionResult, TurnErrorTracker } from '../panel-decoration/turn-error-state'
 
 export type MessageActionsConfig = {
   readOnly: boolean
@@ -14,9 +14,9 @@ export type MessageActionsConfig = {
   onCopyAnswer: (text: string) => Promise<void> | void
   onRollbackFromMessage: (messageIndex: number) => Promise<void> | void
   onEditMessageAndResend?: (messageIndex: number, text: string) => Promise<boolean>
-  onRetryFromMessage: (messageIndex: number) => void
+  onRetryFromMessage: (messageIndex: number) => RetryActionResult
   onForkFromMessage: (messageIndex: number) => void
-  onRetryAfterError?: (errorMessage: MessageWithUsage, fallbackRetry: () => void) => void
+  onRetryAfterError?: (errorMessage: MessageWithUsage, fallbackRetry: () => RetryActionResult) => RetryActionResult
   onSwitchModel?: (anchor?: HTMLElement) => void
   turnErrorTracker?: TurnErrorTracker
   onOpenFilePreview?: (relativePath: string) => void

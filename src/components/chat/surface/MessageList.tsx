@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- exports the MessageList component plus the pure toolResult collection helper covered by tests. */
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentMessage, AgentTool, AssistantMessage as AssistantMessageType, ToolResultMessage } from './ChatTypes'
 import type { MessageWithUsage } from '../chat-utils'
@@ -79,7 +79,15 @@ export function MessageList({
 }: MessageListProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const actionsConfig = useMessageActions()
+  const [turnErrorRevision, setTurnErrorRevision] = useState(0)
   const effectiveActionsStreaming = actionsStreaming ?? isStreaming
+  useEffect(() => {
+    const tracker = actionsConfig?.turnErrorTracker
+    if (!tracker?.subscribe) return
+    return tracker.subscribe(() => {
+      setTurnErrorRevision((value) => value + 1)
+    })
+  }, [actionsConfig?.turnErrorTracker])
   useEffect(() => {
     if (!actionsConfig || !listRef.current) return
     if (effectiveActionsStreaming || actionsConfig.readOnly || actionsConfig.historyActionsDisabled) {
@@ -196,7 +204,7 @@ export function MessageList({
     const trailingTurnAborted = isTrailingTurnAborted(displayEntries)
     const trailingMessage = displayEntries[displayEntries.length - 1]?.message
     const hasTerminalError = Boolean(trailingMessage && isErrorMessage(trailingMessage))
-    const turnErrorView = actionsConfig.turnErrorTracker
+    const turnErrorView = actionsConfig.turnErrorTracker && turnErrorRevision >= 0
       ? actionsConfig.turnErrorTracker.observe(
         hasTerminalError,
         effectiveActionsStreaming,
@@ -213,7 +221,7 @@ export function MessageList({
       assistantActionIndexes,
       turnErrorView,
     }
-  }, [actionsConfig, items, messageIndexOffset, effectiveActionsStreaming])
+  }, [actionsConfig, items, messageIndexOffset, effectiveActionsStreaming, turnErrorRevision])
 
   const artifactPlans = useMemo(() => {
     if (!actionsConfig) return null

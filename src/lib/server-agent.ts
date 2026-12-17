@@ -1,4 +1,5 @@
 export { ServerAgent } from './server-agent/agent'
+export type { RetryFailedPromptResult } from './server-agent/prompt-actions'
 export { fetchActiveAgentStatuses } from './server-agent/runtime-status'
 
 export {

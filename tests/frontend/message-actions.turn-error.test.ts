@@ -268,6 +268,52 @@ describe('turn error row', () => {
     expect(element.querySelector('.quickforge-error-line')?.querySelector('button[data-quickforge-action="error-retry"]')?.disabled).toBe(true)
   })
 
+  it('exits retrying state and restores the retry button when onRetryAfterError resolves false or rejects', async () => {
+    for (const factory of [
+      () => Promise.resolve(false),
+      () => Promise.reject(new Error('HTTP 409')),
+    ]) {
+      const tracker = createTurnErrorTracker()
+      const onRetryAfterError = vi.fn(factory)
+      const user = createUserMessageElement().element
+      const { element } = createErrorElement()
+      const errorMsg = errorMessageFixture()
+      decorateErrorPanel([user, element], [{ role: 'user', content: 'question' }, errorMsg], {
+        onRetryAfterError,
+        turnErrorTracker: tracker,
+      })
+
+      const row = element.querySelector('.quickforge-error-line')
+      row?.querySelector('button[data-quickforge-action="error-retry"]')?.onclick?.({ stopPropagation() {} })
+      expect(row?.className).toContain('quickforge-error-retrying')
+
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(row?.className).not.toContain('quickforge-error-retrying')
+      expect(row?.querySelector('button[data-quickforge-action="error-retry"]')).not.toBeNull()
+      expect(tracker.observe(true, false, `${errorMsg.timestamp}:${errorMsg.errorMessage}`)).toEqual({
+        retrying: false,
+        escalated: false,
+        retryCount: 0,
+      })
+    }
+  })
+
+  it('shows the retry button for a first-message failed prompt even when no user message remains', () => {
+    const onRetryAfterError = vi.fn()
+    const { element } = createErrorElement()
+    const failedFirst = errorMessageFixture({
+      quickforgeFailedPrompt: { role: 'user', content: 'first message', timestamp: 1_750_000_000_000 },
+    })
+    decorateErrorPanel([element], [failedFirst], { onRetryAfterError })
+
+    const retryButton = element.querySelector('.quickforge-error-line')?.querySelector('button[data-quickforge-action="error-retry"]')
+    expect(retryButton).not.toBeNull()
+    retryButton?.onclick?.({ stopPropagation() {} })
+    expect(onRetryAfterError).toHaveBeenCalledTimes(1)
+  })
+
   it('ships the turn-error rewrite contract across wiring, copy, and styles', () => {
     const hostSource = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')
     expect(hostSource).toContain('onRetryAfterError:')

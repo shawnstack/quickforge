@@ -291,15 +291,15 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
       try {
         decorateMessages({
           ...runtime.buildMessagesBase(messageRows, props),
-          onRetryAfterError: (errorMessage, fallbackRetry) => {
+          onRetryAfterError: async (errorMessage, fallbackRetry) => {
             const serverAgent = agent as ServerAgent
             if (typeof serverAgent.retryFailedPrompt === 'function') {
-              void serverAgent.retryFailedPrompt(errorMessage as import('@earendil-works/pi-agent-core').AgentMessage).then((retried) => {
-                if (!retried) fallbackRetry()
-              })
-              return
+              const result = await serverAgent.retryFailedPrompt(errorMessage as import('@earendil-works/pi-agent-core').AgentMessage)
+              if (result === 'sent') return true
+              if (result === 'failed') return false
             }
-            fallbackRetry()
+            const fallbackResult = await fallbackRetry()
+            return fallbackResult !== false
           },
           turnErrorTracker,
           onRollbackTurn: props.readOnly ? undefined : props.onRollbackTurn,

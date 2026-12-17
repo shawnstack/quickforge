@@ -21,7 +21,7 @@ import {
   hasInlineMessageEditor,
 } from './inline-message-editor'
 import { decorateTurnErrorRow, isErrorMessage } from './turn-error-row'
-import { turnErrorKeyOf, type TurnErrorTracker } from './turn-error-state'
+import { hasFailedPromptStash, turnErrorKeyOf, type RetryActionResult, type TurnErrorTracker } from './turn-error-state'
 import { assistantActionDisplayIndexes } from './message-action-visibility'
 import {
   createCopyActionButton,
@@ -81,9 +81,9 @@ export type MessageDecorationDeps = {
   onCopyAnswer: (text: string) => Promise<void> | void
   onRollbackFromMessage: (messageIndex: number) => Promise<void> | void
   onEditMessageAndResend?: (messageIndex: number, text: string) => Promise<boolean>
-  onRetryFromMessage: (messageIndex: number) => void
+  onRetryFromMessage: (messageIndex: number) => RetryActionResult
   onForkFromMessage: (messageIndex: number) => void
-  onRetryAfterError?: (errorMessage: MessageWithUsage, fallbackRetry: () => void) => void
+  onRetryAfterError?: (errorMessage: MessageWithUsage, fallbackRetry: () => RetryActionResult) => RetryActionResult
   onSwitchModel?: (anchor?: HTMLElement) => void
   turnErrorTracker?: TurnErrorTracker
   onOpenLocalFilePath?: (path: string) => void
@@ -318,7 +318,7 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     const isTerminalErrorEntry = displayIndex === displayEntries.length - 1 && isErrorMessage(entry.message)
     const showErrorRetryAction = isTerminalErrorEntry
       && Boolean(onRetryAfterError)
-      && Boolean(lastUserEntry)
+      && (Boolean(lastUserEntry) || hasFailedPromptStash(entry.message))
       && !readOnly
       && (allowRetry || historyActionsDisabled)
 
@@ -330,11 +330,9 @@ export function decorateMessages(deps: MessageDecorationDeps) {
           disabled: historyActionsDisabled || streaming,
           view: turnErrorView,
           tracker: turnErrorTracker,
-          onRetry: showErrorRetryAction ? () => {
-            onRetryAfterError?.(entry.message, () => {
-              if (lastUserEntry) onRetryFromMessage(lastUserLiveIndex())
-            })
-          } : null,
+          onRetry: showErrorRetryAction ? () => onRetryAfterError?.(entry.message, () => (
+            lastUserEntry ? onRetryFromMessage(lastUserLiveIndex()) : false
+          )) : null,
           onSwitchModel,
         })
       }

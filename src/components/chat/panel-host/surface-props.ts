@@ -8,7 +8,7 @@ import type { ServerAgent } from '@/lib/server-agent'
 import type { AgentAccessMode } from '@/lib/types'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { MessageWithUsage } from '../chat-utils'
-import type { TurnErrorTracker } from '../panel-decoration/turn-error-state'
+import type { RetryActionResult, TurnErrorTracker } from '../panel-decoration/turn-error-state'
 import type { TurnSummaryHandoffSnapshot } from '../panel-wiring/turn-summary-handoff'
 import { editMessageAndResend } from './helpers'
 import type { HostRuntimeRefs } from './use-host-refs'
@@ -99,15 +99,18 @@ export function useChatSurfaceExtraProps(params: {
     if (!rollback || !panel) return false
     return editMessageAndResend({ panel, agent, messageIndex, text, rollback })
   }, [agent, hostRef, propsRef])
-  const onRetryAfterError = useCallback((errorMessage: MessageWithUsage, fallbackRetry: () => void) => {
+  const onRetryAfterError = useCallback(async (
+    errorMessage: MessageWithUsage,
+    fallbackRetry: () => RetryActionResult,
+  ): Promise<boolean> => {
     const serverAgent = agent as ServerAgent | null
     if (serverAgent && typeof serverAgent.retryFailedPrompt === 'function') {
-      void serverAgent.retryFailedPrompt(errorMessage as AgentMessage).then((retried) => {
-        if (!retried) fallbackRetry()
-      })
-      return
+      const result = await serverAgent.retryFailedPrompt(errorMessage as AgentMessage)
+      if (result === 'sent') return true
+      if (result === 'failed') return false
     }
-    fallbackRetry()
+    const fallbackResult = await fallbackRetry()
+    return fallbackResult !== false
   }, [agent])
   const onOpenFilePreview = useCallback((relativePath: string) => {
     propsRef.current.onOpenFilePreview?.(relativePath)

@@ -274,25 +274,25 @@ export function useChatActions({
     refreshSessions({ broadcast: true }).catch((error) => logger.error('Failed to refresh sessions:', error))
   }, [activeModelRef, activeProjectRef, agentRef, capabilities, createAgent, currentChatScopeRef, refreshSessions])
 
-  const retryFromMessage = useCallback(async (messageIndex: number) => {
+  const retryFromMessage = useCallback(async (messageIndex: number): Promise<boolean> => {
     const currentAgent = agentRef.current
-    if (!currentAgent) return
+    if (!currentAgent) return false
 
     if (!capabilities.retry) {
       void showAlert(t('botHistoryImmutable'))
-      return
+      return false
     }
 
     if (currentAgent.state.isStreaming) {
       void showAlert(t('generationAlreadyRunning'))
-      return
+      return false
     }
 
     const messages = currentAgent.state.messages
-    if (messageIndex < 0 || messageIndex >= messages.length) return
+    if (messageIndex < 0 || messageIndex >= messages.length) return false
 
     const message = messages[messageIndex]
-    if (message.role !== 'user' && message.role !== 'user-with-attachments') return
+    if (message.role !== 'user' && message.role !== 'user-with-attachments') return false
 
     const turnFailed = turnEndedWithError(messages, messageIndex)
 
@@ -314,7 +314,7 @@ export function useChatActions({
     } catch (error) {
       logger.error('Failed to retry:', error)
       void showAlert(error instanceof Error ? error.message : t('retryFailed'))
-      return
+      return false
     }
 
     const currentTask = currentSessionIdRef.current
@@ -324,6 +324,7 @@ export function useChatActions({
       syncSessionUI(currentTask).catch((err) => logger.error('Failed to sync session UI after retry:', err))
       setChatPanelRevision((value) => value + 1)
     }
+    return true
   }, [agentRef, capabilities, currentSessionIdRef, setChatPanelRevision, syncSessionUI, taskMapRef])
 
   return {

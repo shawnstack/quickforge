@@ -53,6 +53,7 @@ import {
   continueAgentRun,
   followUpAgentMessage,
   retryFailedPrompt,
+  type RetryFailedPromptResult,
   serverAgentPrompt,
   steerAgentMessage,
 } from './prompt-actions'
@@ -307,7 +308,7 @@ export class ServerAgent {
   }
 
   /** 重试一条「发送失败」的错误消息（实现见 `server-agent/prompt-actions.ts`）。 */
-  async retryFailedPrompt(errorEntry: AgentMessage): Promise<boolean> {
+  async retryFailedPrompt(errorEntry: AgentMessage): Promise<RetryFailedPromptResult> {
     return retryFailedPrompt(this.core, errorEntry)
   }
 

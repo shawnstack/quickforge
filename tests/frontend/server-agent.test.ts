@@ -339,7 +339,7 @@ describe('ServerAgent', () => {
       })
       expect(agent.state.messages).toHaveLength(2)
 
-      await expect(agent.retryFailedPrompt(agent.state.messages.at(-1) as AgentMessage)).resolves.toBe(true)
+      await expect(agent.retryFailedPrompt(agent.state.messages.at(-1) as AgentMessage)).resolves.toBe('sent')
 
       expect(agent.state.messages).toHaveLength(2)
       expect(agent.state.messages.at(-1)).toMatchObject({ role: 'user', content: 'hello' })
@@ -359,7 +359,7 @@ describe('ServerAgent', () => {
     }
   })
 
-  it('retryFailedPrompt returns false for error entries without a stash', async () => {
+  it('retryFailedPrompt returns not-applicable for error entries without a stash', async () => {
     const agent = await createServerAgent({
       sessionId: 'session-retry-no-stash',
       initialState: {
@@ -373,7 +373,41 @@ describe('ServerAgent', () => {
         content: [{ type: 'text', text: '' }],
         stopReason: 'error',
         errorMessage: 'x',
-      } as AgentMessage)).resolves.toBe(false)
+      } as AgentMessage)).resolves.toBe('not-applicable')
+    } finally {
+      agent.dispose()
+    }
+  })
+
+  it('retryFailedPrompt returns failed when resending a stashed prompt fails again', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'server unavailable' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const agent = await createServerAgent({
+      sessionId: 'session-retry-fails-again',
+      initialState: {
+        model: { api: 'openai-completions', provider: 'mock', id: 'mock-model' },
+        messages: [
+          { role: 'user', content: 'old question', timestamp: 1 },
+          { role: 'assistant', content: [{ type: 'text', text: 'old answer' }], timestamp: 2 },
+        ] as AgentMessage[],
+      },
+    })
+    try {
+      await agent.prompt('new question')
+      const firstError = agent.state.messages.at(-1) as AgentMessage
+      expect(firstError).toMatchObject({ stopReason: 'error', errorMessage: 'server unavailable' })
+
+      await expect(agent.retryFailedPrompt(firstError)).resolves.toBe('failed')
+      expect(agent.state.messages.at(-1)).toMatchObject({
+        stopReason: 'error',
+        errorMessage: 'server unavailable',
+        quickforgeFailedPrompt: expect.objectContaining({ role: 'user', content: 'new question' }),
+      })
     } finally {
       agent.dispose()
     }
@@ -406,7 +440,7 @@ describe('ServerAgent', () => {
       await agent.prompt('second')
       expect(agent.state.isStreaming).toBe(true)
 
-      await expect(agent.retryFailedPrompt(errorEntry)).resolves.toBe(false)
+      await expect(agent.retryFailedPrompt(errorEntry)).resolves.toBe('failed')
     } finally {
       agent.dispose()
     }

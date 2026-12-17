@@ -138,16 +138,24 @@ export async function serverAgentPrompt(
   }
 }
 
+export type RetryFailedPromptResult = 'not-applicable' | 'sent' | 'failed'
+
 /**
  * 重试一条「发送失败」的错误消息（prompt HTTP 失败时乐观 user 消息已回滚，
- * 错误消息上挂有原始 quickforgeFailedPrompt）。移除该错误消息后原样重发；
- * 重发前把 stash 里的 capabilities/contextReferences 预置回 nextPrompt*，
- * 否则 prompt 的空快照逻辑会把它们从消息 details 中剥掉。
+ * 错误消息上挂有原始 quickforgeFailedPrompt）。
+ *
+ * 拆分返回语义以区分「未接管」与「重发失败」，防止重发失败误触发旧轮次续写：
+ * - `'not-applicable'`：错误消息未携带 `quickforgeFailedPrompt`，调用方可回退常规重试；
+ * - `'sent'`：已重新提交给服务端；
+ * - `'failed'`：带 stash 但无法发送（已销毁/流式中/无写租约）或重发再次失败，禁止回退。
  */
-export async function retryFailedPrompt(core: ServerAgentCore, errorEntry: AgentMessage): Promise<boolean> {
-  if (core.disposed || core.state.isStreaming) return false
+export async function retryFailedPrompt(
+  core: ServerAgentCore,
+  errorEntry: AgentMessage,
+): Promise<RetryFailedPromptResult> {
   const failedPrompt = (errorEntry as unknown as Record<string, unknown>).quickforgeFailedPrompt as AgentMessage | undefined
-  if (!failedPrompt) return false
+  if (!failedPrompt) return 'not-applicable'
+  if (core.disposed || core.state.isStreaming || !core.canWrite()) return 'failed'
   const details = (failedPrompt as unknown as { details?: unknown }).details
   if (details && typeof details === 'object' && !Array.isArray(details)) {
     const capabilities = selectedCapabilitiesFromDetails(details)
@@ -162,7 +170,8 @@ export async function retryFailedPrompt(core: ServerAgentCore, errorEntry: Agent
   if (index >= 0 && index === messages.length - 1) {
     core.state.messages = messages.slice(0, index)
   }
-  return await core.prompt(failedPrompt)
+  const sent = await core.prompt(failedPrompt)
+  return sent ? 'sent' : 'failed'
 }
 
 export function abortAgentRun(core: ServerAgentCore): void {

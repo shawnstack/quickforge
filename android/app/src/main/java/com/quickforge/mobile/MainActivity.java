@@ -2,14 +2,17 @@ package com.quickforge.mobile;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Message;
 import android.util.Log;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -17,6 +20,8 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebViewClient;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -51,7 +56,14 @@ public class MainActivity extends BridgeActivity {
     protected void load() {
         super.load();
 
+        boolean nightMode = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            == Configuration.UI_MODE_NIGHT_YES;
+        applySystemBarTheme(this, nightMode);
+
         WebView webView = bridge.getWebView();
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
         webView.getSettings().setSupportMultipleWindows(true);
         webView.addJavascriptInterface(new QuickForgeBridge(this), "QuickForgeBridge");
         bridge.setWebViewClient(new QuickForgeWebViewClient(bridge));
@@ -59,6 +71,19 @@ public class MainActivity extends BridgeActivity {
 
         String sessionId = getIntent().getStringExtra(QuickForgeNotificationService.EXTRA_SESSION_ID);
         if (sessionId != null && !sessionId.isEmpty()) pendingSessionId = sessionId;
+    }
+
+    /** Apply light or dark icon appearance to Android status and navigation bars. */
+    private static void applySystemBarTheme(Activity activity, boolean dark) {
+        Window window = activity.getWindow();
+        if (window == null) return;
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(!dark);
+            controller.setAppearanceLightNavigationBars(!dark);
+        }
     }
 
     @Override
@@ -120,6 +145,11 @@ public class MainActivity extends BridgeActivity {
                     activity.stopService(intent);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void setSystemBarTheme(boolean dark) {
+            activity.runOnUiThread(() -> applySystemBarTheme(activity, dark));
         }
     }
 

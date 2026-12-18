@@ -50,3 +50,24 @@
   - cmd 下不能写 heredoc；多段提交信息用多个 `-m`。
   - **交接文件里不要另起二级标题**：`archive-harness.mjs` 按 `## ` 分段、只保留第一段，补充内容写成本轮条目的列表项。
   - `.tmp-send-button-probe/probe.mjs` 是并行线的实测探针（未跟踪），不属于本线，未触碰。
+
+## 本轮：输入框字号接入统一 token（2026-12-18）
+
+> **从这里接**：用户问「描述你想做的事」这几个字的大小是否全局统一管理；核实是**不是**（输入框走 `composer.css` 手写的 `0.95rem`，与对话字号脱钩），用户要求「都统一管理」。经确认范围收窄为**只统一 composer**、计算方式为**界面字号 × 比例**。已实现并验证，**未提交**（工作区 4 个文件改动）。
+
+- **改动文件**：
+  - `src/styles/foundation.css`：unlayered `:root` 新增字号刻度 `--quickforge-fs-2xs…4xl`（0.625→1.5rem）与 `--quickforge-fs-composer: 0.95rem`
+  - `src/styles/chat/composer.css`：7 处字面量 → token（textarea、回到顶部角标、命令建议列表）
+  - `src/styles/chat/empty-state.css`：空对话输入框 1 处 → 同一个 composer token（两处不再分叉）
+  - `tests/frontend/font-size-tokens-css.test.ts`（新增 6 例）
+  - `docs/wiki/src/styles/README.md`（归属规则补字号刻度说明）
+  - `progress.md`、`session-handoff.md`
+- **验证**：全量前端 461 文件 / 4386 例全绿；`tsc -b` 通过；eslint 0 问题；`check:wiki` 无新增 DRIFT。7 条变异全部确认变红并已恢复。未跑 `npm run build`（非发布）。
+- **下一步（均为可选，没有待办）**：
+  - 若要把统一管理推到全局：其余 36 个样式文件约 390 处字面量按同一刻度迁移（口径见 wiki）；`composer-controls.css` / `composer-overlays.css` 里输入框弹层的约 36 处是否算「composer」需先与用户确认。
+  - 670 处 Tailwind `text-*` 类未纳入本次；若要统一需改 `@theme` 的 `--text-*` 定义，影响面大，单独评估。
+  - 用户若觉得取整后的字号（`0.7→0.6875`、`0.78→0.8125`）有视觉差异，可微调对应 token 值，只需改 `foundation.css` 一处。
+- **blocker**：无。
+- **环境备注**：
+  - PowerShell 批量脚本不要开 `$ErrorActionPreference='Stop'`——vitest 写 stderr 的正常日志会中断脚本；稍长脚本写临时 `.ps1` 用完即删，单行 `-Command` 里函数调用会被解析器拆错。
+  - 改 `progress.md` 时只做「在顶部插入新段落」，不要用带大段 `oldText` 的替换去触碰上一轮已提交的条目（本轮曾误删一条，已用 `git checkout -- progress.md` 恢复后重做）。

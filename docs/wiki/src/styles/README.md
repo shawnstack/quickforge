@@ -72,6 +72,7 @@ src/styles/
 - 新样式写到拥有该功能的模块；没有归属再新建模块并在入口登记。不要把规则继续堆到入口或相邻模块。
 - 同一 selector 默认只属于一个模块。确需跨模块覆盖时，在 `tests/frontend/css-architecture.test.ts` 的 `crossModuleSelectors` 登记并说明原因；当前只有 4 组（`:root` / `.dark` 的 token 命名空间、subagent 摘要行的排版与交互态、tool-summary detail 的布局与 reduced-motion）。
 - 共享 token、keyframes、动效原语放 `foundation.css` / `motion.css`，功能模块只消费。
+- **界面字号统一走 `foundation.css` 的 `--quickforge-fs-*` 刻度**（`2xs` 0.625rem → `4xl` 1.5rem，另有输入框专用的 `--quickforge-fs-composer` 0.95rem）。刻度全部是「界面字号 × 比例」的 rem 值，跟着设置页的「界面字号」滑块缩放，**不**引用 `--quickforge-message-font-size`（那是消息正文的独立字号）。模块样式里不要再写 `font-size: 0.75rem` 这类字面量；目前 `chat/composer.css` 与 `empty-state.css` 的输入框规则已全部接入，其余模块的字面量是存量、按同一刻度逐步迁移即可（`0.7rem`→`xs`、`0.78rem`→`md` 这类非刻度值就近归档）。契约由 `tests/frontend/font-size-tokens-css.test.ts` 守住：token 必须定义在 unlayered `:root`、严格递增、composer 的字号只允许引用 token。
 - 组件自持 CSS 只允许懒加载、class 前缀独占的 surface 使用；新增前先确认不会覆盖全局 selector。
 
 ## 测试与验证

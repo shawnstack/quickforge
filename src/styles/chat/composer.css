@@ -52,7 +52,7 @@ html.dark .quickforge-composer:focus-within > div:first-child {
 .quickforge-composer textarea {
   min-height: 3.5rem !important;
   padding: 1rem 1rem 0.5rem !important;
-  font-size: 0.95rem;
+  font-size: var(--quickforge-fs-composer);
   line-height: 1.5;
 }
 
@@ -134,7 +134,7 @@ html.dark .quickforge-composer:focus-within > div:first-child {
   background: rgb(5 150 105);
   color: #ffffff;
   border: 2px solid var(--background);
-  font-size: 0.66rem;
+  font-size: var(--quickforge-fs-xs);
   font-weight: 600;
   line-height: 1;
   display: flex;
@@ -195,7 +195,7 @@ html.dark .quickforge-scroll-bottom-badge {
   padding: 0.55rem 0.75rem 0.35rem;
   background: var(--popover);
   color: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
-  font-size: 0.72rem;
+  font-size: var(--quickforge-fs-sm);
   font-weight: 600;
 }
 
@@ -256,7 +256,7 @@ html.dark .quickforge-scroll-bottom-badge {
 .quickforge-command-suggestion-name {
   color: var(--foreground);
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: var(--quickforge-fs-md);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -304,7 +304,7 @@ html.dark .quickforge-scroll-bottom-badge {
   background: var(--popover);
   border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
   color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
-  font-size: 0.7rem;
+  font-size: var(--quickforge-fs-xs);
 }
 
 .quickforge-command-suggestions-foot kbd {
@@ -316,7 +316,7 @@ html.dark .quickforge-scroll-bottom-badge {
   border-radius: 0.3rem;
   background: color-mix(in oklab, var(--muted) 55%, transparent);
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: var(--quickforge-fs-xs);
   text-align: center;
   color: color-mix(in oklab, var(--foreground) 78%, transparent);
 }
@@ -325,7 +325,7 @@ html.dark .quickforge-scroll-bottom-badge {
   min-width: 0;
   overflow: hidden;
   color: var(--muted-foreground);
-  font-size: 0.78rem;
+  font-size: var(--quickforge-fs-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

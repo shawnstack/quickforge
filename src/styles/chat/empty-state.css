@@ -138,7 +138,7 @@ html.dark .quickforge-chat-panel-empty-host .quickforge-composer:focus-within > 
 .quickforge-chat-panel-empty-host .quickforge-composer textarea {
   min-height: 3.5rem !important;
   padding: 1rem 1rem 0.5rem !important;
-  font-size: 0.95rem;
+  font-size: var(--quickforge-fs-composer);
 }
 
 .quickforge-chat-panel-empty-host .quickforge-composer textarea::placeholder {

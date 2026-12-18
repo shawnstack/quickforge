@@ -31,6 +31,18 @@
 - 文档：`docs/wiki/src/styles/README.md`（目录树登记 `mobile.css` 并写明三条契约；`empty-state.css` 条目补「桌面写死垂直位置、手机由 mobile.css 改文档流」）。未写行数声明，故无 DRIFT 风险。
 - Git：`e74200e6 fix(chat): 手机端新对话空态的项目选择器贴合输入框`（5 文件，62 增 / 4 删），已推送 `origin/dev`（`ba2eee13..e74200e6`），已用 `ls-remote` + `rev-list`（差 `0 0`）复核。用户选择**只提本条线**：`styles/README.md` 只进本条线的两处（`artifact-cards.css` 那一行留给并行线）、`progress.md` Notes 的 `i18n.ts` 行数改写（5900）与归档文件都不在本次提交里。提交钩子跑了全量 `eslint .` 通过。**提交前未重跑全量测试**（用户选择只跑相关用例）：把暂存补丁应用到基于 HEAD 的独立工作树上单独验证——相关 5 文件 32 例全绿、`check:wiki` `unresolved=0`（`bad=14` 比工作区多 2 处，是 `i18n.ts doc=5892 actual=5898` 的既有 DRIFT，因未带并行线的文档修正而保留，属正确结果）。
 
+## 输入框字号接入统一 token（2026-12-18）
+
+- 起因：用户问「描述你想做的事」这几个字的大小是否全局统一管理。核实结论是**不是**：字号分三条路径——界面字号（`font-size-settings.ts` 写 `html.style.fontSize`，rem 基准）、对话字号（`--quickforge-message-font-size`，只覆盖消息正文/Markdown/Tool 输出等）、以及各 CSS 文件手写的 rem 字面量。输入框 placeholder 走的是第三条（`composer.css` 的 `0.95rem`，空对话页在 `empty-state.css` 重复声明一次），调「对话字号」对它无影响。用户要求「都统一管理」。
+- 范围（与用户确认后收窄）：`src/styles` 下共 **400 处**硬编码 `font-size`、分布在 37 个文件，另有 670 处 Tailwind `text-*` 类；用户选择**只统一 composer**，计算方式选**界面字号 × 比例**（不做界面/对话二分，也不取消对话字号滑块）。
+- 改动：`foundation.css` 的 unlayered `:root` 新增界面字号刻度 `--quickforge-fs-2xs…4xl`（0.625→1.5rem，严格递增）与输入框专用 `--quickforge-fs-composer: 0.95rem`；`chat/composer.css` 7 处、`chat/empty-state.css` 输入框 1 处全部改为 token 引用，**两处输入框字号从此共用同一个 token，不再分叉**。刻度化带来的取整：`0.7rem→xs(0.6875)`、`0.78rem→md(0.8125)`，13px 基准下差 0.3px。移动端 `mobile.css` 的 `16px !important`（防 iOS 缩放）是刻意为之，**未动**。
+- 测试：新增 `tests/frontend/font-size-tokens-css.test.ts`（6 例）——token 清单/全部为 rem 比例/定义在 unlayered `:root`、刻度严格递增且无重复、两处输入框字号引用同一 token、placeholder 规则只定义颜色不定义字号、`composer.css` 不留任何字面量字号、刻度不引用 `--quickforge-message-font-size`。
+- **变异验证（7 条，全部确认变红后恢复）**：① `composer.css` token→`0.95rem` 红 1；② `empty-state.css` token→`0.95rem` 红 1；③ 任一次级规则→`0.72rem` 红 1；④ 删除 composer token 红 1；⑤ composer token→`var(--quickforge-message-font-size)` 红 2；⑥ token→`13px` 红 1；⑦ 刻度乱序（`md` 改 `0.72rem`）红 1。恢复后核对：foundation 11 个 token、composer.css 7 处引用、empty-state.css 1 处。
+- 验证：全量前端 461 文件 / 4386 例全绿；`npx tsc -b` 通过；`eslint`（新测试 + `src/styles`）0 问题；`check:wiki` 与改前一致（14 处既有 DRIFT，`unresolved=0`，无新增）。未跑 `npm run build`（非发布）。
+- 文档：`docs/wiki/src/styles/README.md` 归属规则新增一条，说明字号刻度的来源、不引用对话字号、存量字面量的迁移口径与契约测试位置。
+- **遗留（本次刻意不做）**：其余 36 个样式文件的 ~390 处字面量与 670 处 Tailwind `text-*` 仍是硬编码；`composer-controls.css` / `composer-overlays.css` 里属于输入框弹层（加号菜单、模型菜单、上下文用量浮层等）的 ~36 处也未迁移——用户选的范围是「只统一 composer」主体，弹层是否算在内未确认，迁移口径已写进 wiki，可随时按同一刻度推进。
+- 操作备注：PowerShell 里 `$ErrorActionPreference='Stop'` 会把 vitest 写到 stderr 的正常日志当异常中断整个脚本，批量变异脚本不要开它；单行 `powershell -Command` 里函数调用 `Run 'label'` 会被解析器拆错，稍长的脚本写成临时 `.ps1` 用完即删。
+
 ## Notes
 
 - **GitHub Actions `CI` 工作流在 Linux 上 `npm run test` 持续红（2026-12-18 发版时发现，既有、未处理、未能定位到具体用例）**：master 本次 `01840c7f` 的 CI（run 50252556574）在 `Run npm run test` 步失败，`npm ci` / `lint` 均 success、`build` 被 skip；**发版前的 master `94efb062`（12-16）与 dev 上 12-16 的三次 CI（`1fda4a10` / `790953b9` / `94efb062`）同样全红**，master 上一次 CI 绿是 09-14。本地 Windows 全量 7591 例全绿，所以是 Linux 环境差异（路径 / shell / 权限 / 平台依赖一类）或 CI 机器上的并发超时（`testTimeout` 15s）。job 日志 API 需要认证（匿名下载返回 403，本机无 `gh` / token），**具体失败用例未拿到**；排查入口：`gh run view 50252556574 --log-failed` 或网页 https://github.com/shawnstack/quickforge/actions/runs/50252556574 。同批 `Lockfile Check`（master / dev）均 success，`Desktop Build` 见上一段。

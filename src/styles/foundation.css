@@ -236,6 +236,19 @@ body {
   --quickforge-dur-slow: 280ms;
   --quickforge-dur-exit: 140ms;
   --quickforge-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 界面字号刻度：一律按根字号（界面字号）的比例定义，不写死像素。 */
+  --quickforge-fs-2xs: 0.625rem;
+  --quickforge-fs-xs: 0.6875rem;
+  --quickforge-fs-sm: 0.75rem;
+  --quickforge-fs-md: 0.8125rem;
+  --quickforge-fs-base: 0.875rem;
+  --quickforge-fs-lg: 0.9375rem;
+  --quickforge-fs-xl: 1rem;
+  --quickforge-fs-2xl: 1.125rem;
+  --quickforge-fs-3xl: 1.25rem;
+  --quickforge-fs-4xl: 1.5rem;
+  --quickforge-fs-composer: 0.95rem;
 }
 
 @media (width >= 48rem) {

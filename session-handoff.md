@@ -3,6 +3,22 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
+## 本轮：左上角品牌 icon 改为侧栏开合（2026-12-18）
+
+> **从这里接**：用户要求「左上角品牌 icon 点击不要进工作台，改成切换侧边栏收缩/展开」。**已实现、已提交并推送**（哈希见本轮末尾「Git」条）。用户拍板：工作台**暂时不另找入口**。形态迭代两轮后的**最终形态**：展开态是品牌 icon + `PanelLeft` 两枚按钮（都调 `onToggleSidebar`，折叠侧栏），折叠态只有品牌 icon 一枚（展开侧栏），**没有 `PanelLeftOpen` 展开按钮**（用户原话「要收起不要展开的按钮」）。
+
+- **改动文件**：
+  - `src/components/sidebar/chat-sidebar/SidebarHeaderNav.tsx`：品牌 icon 在展开 / 折叠两态都改为 `onToggleSidebar`（原本两态都是 `setWorkbenchOpen(true)`），`aria-label` / `title` 换成 `t('toggleSidebar')`，加 `aria-expanded={sidebarOpen}`；**展开态的 `PanelLeft` 收起按钮保留**并补上 `aria-expanded`；**折叠态的 `PanelLeftOpen` 删除**（图标 import 也一并删）；删 `useUIStore` 导入与 `setWorkbenchOpen` 取用（不再有工作台入口）、改文件顶部说明注释。306 → 298 行。
+  - `tests/frontend/workbench.test.ts`：第 1 例由「logo 点击开工作台」翻成「不再有 `setWorkbenchOpen` / `workbenchTitle`」；新增第 2 例锁「`<QuickForgeBrandIcon` 出现 2 次 + 绑 `onToggleSidebar` + `PanelLeft` 在 + 没有 `PanelLeftOpen`」。
+  - `tests/frontend/sidebar-brand-toggle.test.ts`（新增 2 例，真渲染读 props）：展开态 **2** 枚 `toggleSidebar` 按钮（品牌 icon + `PanelLeft`）、`aria-expanded === true`；折叠态 **1** 枚（品牌 icon）、`aria-expanded === false`、图标列表不含 `PanelLeftOpen`；逐枚 `onClick()` 都真调到 `onToggleSidebar`，无 `workbenchTitle` 按钮。
+  - `docs/wiki/src/components/README.md`（`brand-icon.tsx` 使用方：两态各一枚都调 `onToggleSidebar`，展开态另有 `PanelLeft` 收起按钮）、`docs/wiki/server/bots.md` §7（展开态两枚 / 折叠态只剩品牌 icon，没有 `PanelLeftOpen`）。
+- **验证**（均为最终形态上重跑）：定向 4 文件 65 例全绿；`npx tsc -b` 通过；改动文件 eslint 0 问题；`npm run check:wiki` bad=12（并行线修掉 2 处 `i18n.ts` 行数漂移后的数字，无新增 DRIFT）；变异验证两条（品牌按钮改回 `workbenchTitle`、`PanelLeftOpen` 加回折叠态）各 2 例变红、恢复后全绿；全量 `npx vitest run` 结果见 `progress.md` 的「全量」条（唯一红是 `tests/server/ssh-remote-e2e.test.mjs` 整套加载失败：本机缺 `node_modules/ssh2`，环境缺包、与本轮无关）。未跑 `npm run build`（非发布）。
+- **副作用（用户已确认）**：工作台没有手动入口了——只剩空闲自动待机（`useWorkbenchScreensaver` 的 `enterWorkbenchScreensaver`）与设置页「全屏预览」（`enterScreensaver('preview')`）。
+- **下一步（可选，无待办）**：若以后想把工作台入口放回来，候选位是 `SidebarFooter`（顶栏 `ConversationHeader` 的图标是 11-13 那轮被专门移走的，不建议回退）。
+- **blocker**：无。
+- **未归档的原因**：`progress.md` / `session-handoff.md` 里还有另一条同日期、**未提交**的并行线（输入框字号 token），当前跑 `node scripts/archive-harness.mjs` 会把那一轮挤出活文件，故本轮**故意没跑归档**；等那条线落地或提交时再跑一次即可（脚本幂等）。
+- **与并行线的关系**：两个会话只碰各自文件，没有交叉（对方改 `src/styles/*` + `tests/frontend/font-size-tokens-css.test.ts`，本轮改 `SidebarHeaderNav.tsx` + 两个测试 + 两处 wiki）。
+
 ## 本轮：手机端「文件变化」聚合卡窄屏重排（2026-12-18）
 
 > **从这里接**：用户反馈手机端「N 个文件已更改」聚合卡展开后的文件行不好看，选定**方案 B**——窄屏「审查」「打开」收进「⋯」更多菜单、文件名/目录上下堆叠。**已实现并按用户要求提交、推送**：`27d00fe8 feat(chat): 手机端文件变更卡的窄屏重排，操作收进更多菜单`（11 文件，663 增 / 145 删），已推送 `origin/dev`（`e74200e6..27d00fe8`），并经 GitHub API 独立复核远端 `dev` 确实指向该提交。真实界面**尚未在手机上确认**——效果按 CSS 推算，未经真机验证。

@@ -3,6 +3,20 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
+## 左上角品牌 icon 改为侧栏开合（2026-12-18）
+
+- 需求（用户原话）：「左上角的品牌 icon 点击不要进入到工作台，点击切换侧边栏收缩，收缩完后点击这个品牌 icon 展开」。追问后用户拍板：工作台**暂时不另找入口**。形态迭代了两轮：① 我一度把 `PanelLeft` / `PanelLeftOpen` 两枚都删了 → 用户反馈「收起的按钮不要去掉」；② 两枚都加回后用户又澄清「要收起不要展开的按钮」→ 最终**只保留展开态的 `PanelLeft` 收起按钮，折叠态不放 `PanelLeftOpen`**（品牌 icon 本身就是展开入口）。
+- 定位：唯一改动点是 `src/components/sidebar/chat-sidebar/SidebarHeaderNav.tsx` 的桌面端分支。它原先在展开态与折叠态各渲染一枚 `QuickForgeBrandIcon` 按钮，`onClick={() => setWorkbenchOpen(true)}`（取用自 `useUIStore((s) => s.setWorkbenchOpen)`），旁边/下面另有一枚 `PanelLeft` / `PanelLeftOpen` 走 `onToggleSidebar`。`onToggleSidebar` 这个 prop 本来就是现成的（`ChatSidebar.tsx` 的 `toggleDesktopSidebar = setSidebarOpen(v => !v)`），不用新增接线。移动端分支没有品牌 icon，不受影响。
+- 改法：品牌 icon 在展开 / 折叠两态**都改为 `onToggleSidebar`**（原本两态都是 `setWorkbenchOpen(true)`），`aria-label` / `title` 改用已有的 `t('toggleSidebar')`（en/zh 双份文案现成），并加 `aria-expanded={sidebarOpen}`。**并保留展开态右侧的 `PanelLeft` 收起按钮**（同样补上 `aria-expanded`）；折叠态**不放** `PanelLeftOpen`（用户要的是「收起」不要「展开」，折叠态的品牌 icon 本身就是展开入口），`PanelLeftOpen` 图标连同 import 一起移除。最终形态：展开态一行两枚（品牌 icon + `PanelLeft`，都折叠侧栏），折叠态一枚（品牌 icon，展开侧栏）。删掉的是 `useUIStore` 导入与 `setWorkbenchOpen` 取用（不再有工作台入口）。文件 306 → 298 行。
+- 副作用（用户已确认接受）：**工作台失去唯一的手动入口**——全仓 `setWorkbenchOpen(true)` 原本只有这两处（`useWorkbenchScreensaver.ts` 的 `enterWorkbenchScreensaver` 是空闲自动进待机，设置页的 `enterScreensaver('preview')` 是全屏预览），现在只剩自动待机与设置页预览两条路能进。
+- 测试：`tests/frontend/workbench.test.ts` 第 1 例原本断言 `headerNavSource` 含 `onClick={() => setWorkbenchOpen(true)}` 与 `aria-label={t('workbenchTitle')}`，改成正向锁「不再有这两样」；新增第 2 例锁「`<QuickForgeBrandIcon` 出现 2 次（两态各一）、绑的是 `onToggleSidebar`、`PanelLeft` 收起着在、**没有 `PanelLeftOpen`**、没有 `setWorkbenchOpen`」。另建 `tests/frontend/sidebar-brand-toggle.test.ts`（2 例，真渲染组件读 props 而非源码字符串）：展开态有 **2** 枚 `aria-label='toggleSidebar'` 按钮（品牌 icon + `PanelLeft`）且 `aria-expanded === true`，折叠态只有 **1** 枚（品牌 icon）且 `aria-expanded === false`，逐枚调 `onClick` 都真能调到 `onToggleSidebar`，没有 `workbenchTitle` 按钮，折叠态图标列表里不含 `PanelLeftOpen`——用 `displayName` 断言（lucide 图标的 `name` 是 `undefined`，只有 `displayName` / `render.name` 可读）。
+- 变异验证（改回旧行为确认变红后恢复）：① 展开态品牌按钮改回 `aria-label={t('workbenchTitle')}` + 空 `onClick` → 2 例变红；② 把 `PanelLeftOpen` 按钮加回折叠态 → 2 例变红（workbench 契约 1 + brand-toggle 折叠态 1）。两次恢复后均全绿。
+- 文档：`docs/wiki/src/components/README.md` 的 `brand-icon.tsx` 段落把使用方说明由「工作台入口」改为「侧栏开合入口，展开 / 折叠两态各一枚，都调 `onToggleSidebar`；展开态另有 `PanelLeft` 收起按钮」；`docs/wiki/server/bots.md` §7 改为「展开态是品牌 icon + `PanelLeft` 两枚都调 `onToggleSidebar`，折叠态只剩品牌 icon 一枚，没有 `PanelLeftOpen`」——顺手修掉一条本来就更过时的描述（原文还写折叠态「平时显示 favicon，hover 换成 `PanelLeftOpen`」）。`docs/wiki/README.md` 目录行原文写「折叠态只留展开侧栏按钮」仍成立，未动。
+- `check:wiki`：bad=12（本轮收尾时复核；早先记的 14 是并行线修掉 2 处 `i18n.ts` 行数漂移之前的数字），全是既有的 SSH 系列 + `server-agent-types.ts`，无新增 DRIFT。
+- 验证：定向 4 文件 65 例全绿（最终形态上跑）；`npx tsc -b` 通过、改动文件 eslint 0 问题（同样在最终形态上重跑）。全量 `npx vitest run` 在最终形态上重跑，结果见下方「全量」条。未跑 `npm run build`（非发布）。
+- 全量（最终形态上重跑）：781 文件通过 / 1 文件加载失败（`tests/server/ssh-remote-e2e.test.mjs`，报 `Cannot find package 'ssh2'`——本机 `node_modules/ssh2` 未安装，属环境缺包、与本轮无关且用例未跑）、用例 7642 通过 / 2 跳过 / 0 失败。同一数字在上一版（两枚按钮都在）上也一致，因为改动只在组件 JSX 内部、用例数没变。
+- 备注：本次改动与工作区里另一条并行线（输入框字号 token）互不相干，各自只碰自己的文件；`progress.md` 段落在并行线提交 `e74200e6` 重排文件时被重新排版过（我这一段标题前一度少了空行，已补）。
+
 ## 手机端新对话空态：项目选择器贴合输入框（2026-12-18）
 
 - 起因：用户反馈「手机端的项目选择没有贴着输入框」，要求分析定位。**首轮分析结论是错的**：当时只读了 CSS 规则里的 padding 做加法，推算间隙约 16px，归因为「桌面绝对定位 vs 手机文档流的间距没跟着改」。

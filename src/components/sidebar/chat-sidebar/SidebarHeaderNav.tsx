@@ -1,9 +1,8 @@
-import { BookOpen, Bot, CalendarClock, MessageSquare, MessageSquarePlus, PanelLeft, PanelLeftOpen, Plus, Search, Server, X } from 'lucide-react'
+import { BookOpen, Bot, CalendarClock, MessageSquare, MessageSquarePlus, PanelLeft, Plus, Search, Server, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { t } from '@/lib/i18n'
 import { BotMascot } from '../../bots/mascot/BotMascot'
-import { useUIStore } from '@/stores/ui-store'
 import {
   iconButtonClass,
   iconSlotClass,
@@ -17,7 +16,7 @@ import {
   sidebarSessionTitleClass,
 } from './sidebar-classes'
 
-/** 侧栏顶部：logo（点击开工作台）/ 开合按钮 + 「对话 / BOT」模式切换 + 新对话、搜索、定时任务、技能、MCP、Agents 入口。 */
+/** 侧栏顶部：品牌 icon（点击切换侧栏开合）+ 收起按钮（仅展开态）+ 「对话 / BOT」模式切换 + 新对话、搜索、定时任务、技能、MCP、Agents 入口。 */
 export function SidebarHeaderNav({
   sidebarOpen,
   isMobile = false,
@@ -47,7 +46,6 @@ export function SidebarHeaderNav({
 }) {
   const rowClass = sidebarRowClass(sidebarOpen)
   const sessionTitleClass = sidebarSessionTitleClass
-  const setWorkbenchOpen = useUIStore((s) => s.setWorkbenchOpen)
   const selectMode = (next: 'chat' | 'bot') => {
     const alreadyActive = next === 'bot' ? botMode : !botMode
     if (alreadyActive) return
@@ -143,9 +141,10 @@ export function SidebarHeaderNav({
             <button
               type="button"
               className={cn(iconSlotClass, sidebarHoverBgClass)}
-              onClick={() => setWorkbenchOpen(true)}
-              aria-label={t('workbenchTitle')}
-              title={t('workbenchTitle')}
+              onClick={onToggleSidebar}
+              aria-label={t('toggleSidebar')}
+              aria-expanded={sidebarOpen}
+              title={t('toggleSidebar')}
             >
               <QuickForgeBrandIcon className="size-5 shrink-0" />
             </button>
@@ -154,6 +153,7 @@ export function SidebarHeaderNav({
               className={cn(iconButtonClass, 'ml-auto inline-flex items-center justify-center')}
               onClick={onToggleSidebar}
               aria-label={t('toggleSidebar')}
+              aria-expanded={sidebarOpen}
               title={t('toggleSidebar')}
             >
               <PanelLeft className="size-4" />
@@ -164,20 +164,12 @@ export function SidebarHeaderNav({
             <button
               type="button"
               className={cn(iconButtonClass, 'inline-flex items-center justify-center')}
-              onClick={() => setWorkbenchOpen(true)}
-              aria-label={t('workbenchTitle')}
-              title={t('workbenchTitle')}
-            >
-              <QuickForgeBrandIcon className="size-5 shrink-0" />
-            </button>
-            <button
-              type="button"
-              className={cn(iconButtonClass, 'inline-flex items-center justify-center')}
               onClick={onToggleSidebar}
               aria-label={t('toggleSidebar')}
+              aria-expanded={sidebarOpen}
               title={t('toggleSidebar')}
             >
-              <PanelLeftOpen className="size-4" />
+              <QuickForgeBrandIcon className="size-5 shrink-0" />
             </button>
           </div>
         )}

@@ -8,12 +8,20 @@ const headerSource = readWorkbenchFile('src/components/app/ConversationHeader.ts
 const headerNavSource = readWorkbenchFile('src/components/sidebar/chat-sidebar/SidebarHeaderNav.tsx')
 
 describe('工作台入口与文案契约', () => {
-  it('入口不单独占 icon：顶栏无 TowerControl，左上角 QuickForge logo 点击开工作台', () => {
+  it('入口不单独占 icon：顶栏无 TowerControl，左上角品牌 logo 不再开工作台（改为侧栏开合）', () => {
     expect(headerSource).not.toContain('TowerControl')
     expect(headerSource).toContain('<WorkbenchPortal open={workbenchOpen} onClose={() => setWorkbenchOpen(false)} />')
     expect(headerSource).toContain("import { WorkbenchPortal } from '@/components/workbench/WorkbenchAnalog'")
-    expect(headerNavSource).toContain('onClick={() => setWorkbenchOpen(true)}')
-    expect(headerNavSource).toContain("aria-label={t('workbenchTitle')}")
+    expect(headerNavSource).not.toContain('setWorkbenchOpen')
+    expect(headerNavSource).not.toContain("t('workbenchTitle')")
+  })
+
+  it('左上角品牌 icon 与展开态的收起按钮都绑 onToggleSidebar，且没有展开按钮与工作台入口', () => {
+    expect(headerNavSource.match(/<QuickForgeBrandIcon/g)?.length).toBe(2)
+    expect(headerNavSource).toContain('onClick={onToggleSidebar}')
+    expect(headerNavSource).toContain('<PanelLeft className="size-4" />')
+    expect(headerNavSource).not.toContain('PanelLeftOpen')
+    expect(headerNavSource).not.toContain('setWorkbenchOpen')
   })
 
   it('Portal 只有一种工作台：旧看板 v8 没有被带回来', () => {

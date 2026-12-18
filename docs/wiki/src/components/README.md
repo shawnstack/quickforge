@@ -676,7 +676,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 ### brand-icon.tsx (26 行)
 
-平台通用的品牌图标 `QuickForgeBrandIcon`：镂空六边形描边 + 锻棱闪电，颜色全部走 `--foreground` / `--muted-foreground` / `--background` 主题变量，浅深色自动跟随；渐变 id 用 `useId()` 生成，多个实例同屏不串色。与 `desktop/assets/icon.svg`、`public/favicon.svg`、PWA 图标同一套几何。使用方：`sidebar/chat-sidebar/SidebarHeaderNav.tsx`（工作台入口）、`app/DesktopTitlebarMenu.tsx`、`mobile/MobileServerConnectPage.tsx`。
+平台通用的品牌图标 `QuickForgeBrandIcon`：镂空六边形描边 + 锻棱闪电，颜色全部走 `--foreground` / `--muted-foreground` / `--background` 主题变量，浅深色自动跟随；渐变 id 用 `useId()` 生成，多个实例同屏不串色。与 `desktop/assets/icon.svg`、`public/favicon.svg`、PWA 图标同一套几何。使用方：`sidebar/chat-sidebar/SidebarHeaderNav.tsx`（侧栏开合入口，展开 / 折叠两态各一枚，都调 `onToggleSidebar`；展开态另有 `PanelLeft` 收起按钮）、`app/DesktopTitlebarMenu.tsx`、`mobile/MobileServerConnectPage.tsx`。
 
 ### startup-splash-icon.tsx (54 行)
 

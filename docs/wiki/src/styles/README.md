@@ -55,7 +55,7 @@ src/styles/
 │   ├── compact.css              # 对话区 icon-only 紧凑模式
 │   ├── interaction-cards.css    # 审批卡与 ask-user 向导卡（含回执分段 .quickforge-ask-answer-choice/-chip/-extra/-extra-label/-extra-text/-empty、跳过态 .quickforge-ask-review-row--skipped / .quickforge-ask-review-skip、已填写徽标 .quickforge-ask-custom-toggle--filled / .quickforge-ask-custom-filled）
 │   ├── runtime-notices.css      # 排队消息、SSE 重连、轮次错误
-│   ├── artifact-cards.css       # 产物文件卡与变更文件聚合卡
+│   ├── artifact-cards.css       # 产物文件卡与变更文件聚合卡；窄屏断点 767px（与 `useMobileViewport` 一致）下文件名/目录堆叠、行内按钮隐藏、显示「⋯」
 │   ├── goal-workflow.css        # goal 条带/报告、todo 历史、workflow 摘要卡
 │   ├── todo-summary.css         # Composer 上方 TodoWrite 收拢胶囊 + 悬停任务浮层
 │   ├── pinned-summary.css       # 桌面置顶摘要浮窗（固定位置、不可拖动；panel/capsule 交叉淡化）

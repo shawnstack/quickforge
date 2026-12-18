@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import { t } from '@/lib/i18n'
 import fileManagerIconUrl from '@/assets/icons/file-manager.svg'
@@ -35,6 +35,91 @@ function DiffBar({ added, removed }: { added: number; removed: number }) {
   )
 }
 
+/** 「打开」主入口文案：演示文稿按能否本地打开分为下载 / 打开演示，其余为预览。 */
+function artifactOpenPrimaryTitle(artifact: AiTurnArtifact, onOpenFilePreview?: (relativePath: string) => void): string {
+  const path = artifact.path ?? ''
+  const presentation = isPresentationPath(path)
+  const download = presentation && !canOpenPresentationLocally()
+  if (presentation) return t(download ? 'download' : 'presentationOpen')
+  return onOpenFilePreview && path ? t('assistantArtifactPreview') : t('assistantArtifactOpen')
+}
+
+function ArtifactOpenMenuItems({ artifact, onOpenFilePreview, onRevealFile, primaryTitle, canPreview, onSelect }: {
+  artifact: AiTurnArtifact
+  onOpenFilePreview?: (relativePath: string) => void
+  onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
+  primaryTitle: string
+  canPreview: boolean
+  onSelect: () => void
+}) {
+  const path = artifact.path ?? ''
+  return (
+    <>
+      {canPreview ? (
+        <button
+          type="button"
+          className="quickforge-assistant-open-menu-item"
+          role="menuitem"
+          onClick={(event) => {
+            event.stopPropagation()
+            onSelect()
+            onOpenFilePreview?.(path)
+          }}
+        >
+          <svg className="quickforge-assistant-open-menu-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          <span>{primaryTitle}</span>
+        </button>
+      ) : null}
+      {onRevealFile ? (
+        <>
+          <button
+            type="button"
+            className="quickforge-assistant-open-menu-item"
+            role="menuitem"
+            onClick={(event) => {
+              event.stopPropagation()
+              onSelect()
+              onRevealFile(path, 'explorer')
+            }}
+          >
+            <img className="quickforge-assistant-open-menu-icon" src={fileManagerIconUrl} alt="" draggable={false} aria-hidden="true" />
+            <span>{t('assistantArtifactReveal')}</span>
+          </button>
+          <button
+            type="button"
+            className="quickforge-assistant-open-menu-item"
+            role="menuitem"
+            onClick={(event) => {
+              event.stopPropagation()
+              onSelect()
+              onRevealFile(path, 'vscode')
+            }}
+          >
+            <img className="quickforge-assistant-open-menu-icon" src={vscodeIconUrl} alt="" draggable={false} aria-hidden="true" />
+            <span>{t('openInVSCode')}</span>
+          </button>
+          <button
+            type="button"
+            className="quickforge-assistant-open-menu-item"
+            role="menuitem"
+            onClick={(event) => {
+              event.stopPropagation()
+              onSelect()
+              onRevealFile(path, 'idea')
+            }}
+          >
+            <img className="quickforge-assistant-open-menu-icon" src={ideaIconUrl} alt="" draggable={false} aria-hidden="true" />
+            <span>{t('openInIDEA')}</span>
+          </button>
+        </>
+      ) : null}
+    </>
+  )
+}
+
 type ArtifactOpenMenuControlProps = {
   artifact: AiTurnArtifact
   compact: boolean
@@ -42,29 +127,22 @@ type ArtifactOpenMenuControlProps = {
   onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
 }
 
-function ArtifactOpenMenuControl({
-  artifact,
-  compact,
-  onOpenFilePreview,
-  onRevealFile,
-}: ArtifactOpenMenuControlProps) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const wrapperRef = useRef<HTMLSpanElement | null>(null)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
-
-  const path = artifact.path ?? ''
-  const canPreview = Boolean(onOpenFilePreview && path)
-  const presentation = isPresentationPath(path)
-  const download = presentation && !canOpenPresentationLocally()
-  const primaryTitle = presentation ? t(download ? 'download' : 'presentationOpen') : t('assistantArtifactPreview')
-
-  const closeMenu = useCallback(() => setMenuOpen(false), [])
-
+/**
+ * 产物卡菜单的打开态行为：fixed 定位到触发器、注册全局互斥、外点 / Escape /
+ * 滚动 / 缩放即关闭，并在关闭或卸载时逐项移除监听。行内「打开 ▾」与窄屏
+ * 「⋯」两个菜单共用，避免两处各写一份、改一处漏一处。
+ */
+function useArtifactOpenMenuBehavior(
+  menuOpen: boolean,
+  closeMenu: () => void,
+  wrapperRef: { current: HTMLSpanElement | null },
+  triggerRef: { current: HTMLButtonElement | null },
+  menuRef: { current: HTMLDivElement | null },
+) {
   useLayoutEffect(() => {
     if (!menuOpen || !triggerRef.current || !menuRef.current) return
     positionFixedDropdown(triggerRef.current, menuRef.current)
-  }, [menuOpen])
+  }, [menuOpen, menuRef, triggerRef])
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -91,7 +169,29 @@ function ArtifactOpenMenuControl({
       document.removeEventListener('scroll', handleScrollOrResize, true)
       window.removeEventListener('resize', handleScrollOrResize)
     }
-  }, [closeMenu, menuOpen])
+  }, [closeMenu, menuOpen, wrapperRef])
+}
+
+function ArtifactOpenMenuControl({
+  artifact,
+  compact,
+  onOpenFilePreview,
+  onRevealFile,
+}: ArtifactOpenMenuControlProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const wrapperRef = useRef<HTMLSpanElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  const path = artifact.path ?? ''
+  const canPreview = Boolean(onOpenFilePreview && path)
+  const presentation = isPresentationPath(path)
+  const download = presentation && !canOpenPresentationLocally()
+  const primaryTitle = artifactOpenPrimaryTitle(artifact, onOpenFilePreview)
+
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+
+  useArtifactOpenMenuBehavior(menuOpen, closeMenu, wrapperRef, triggerRef, menuRef)
 
   if (!path || (!onOpenFilePreview && !onRevealFile)) return null
   if (download && !canPreview) return null
@@ -153,67 +253,62 @@ function ArtifactOpenMenuControl({
       </button>
       {menuOpen ? (
         <div ref={menuRef} className="quickforge-assistant-open-menu" role="menu">
-          {canPreview ? (
-            <button
-              type="button"
-              className="quickforge-assistant-open-menu-item"
-              role="menuitem"
-              onClick={(event) => {
-                event.stopPropagation()
-                closeMenu()
-                onOpenFilePreview?.(path)
-              }}
-            >
-              <svg className="quickforge-assistant-open-menu-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-              <span>{primaryTitle}</span>
-            </button>
-          ) : null}
-          {onRevealFile ? (
-            <>
-              <button
-                type="button"
-                className="quickforge-assistant-open-menu-item"
-                role="menuitem"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closeMenu()
-                  onRevealFile(path, 'explorer')
-                }}
-              >
-                <img className="quickforge-assistant-open-menu-icon" src={fileManagerIconUrl} alt="" draggable={false} aria-hidden="true" />
-                <span>{t('assistantArtifactReveal')}</span>
-              </button>
-              <button
-                type="button"
-                className="quickforge-assistant-open-menu-item"
-                role="menuitem"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closeMenu()
-                  onRevealFile(path, 'vscode')
-                }}
-              >
-                <img className="quickforge-assistant-open-menu-icon" src={vscodeIconUrl} alt="" draggable={false} aria-hidden="true" />
-                <span>{t('openInVSCode')}</span>
-              </button>
-              <button
-                type="button"
-                className="quickforge-assistant-open-menu-item"
-                role="menuitem"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closeMenu()
-                  onRevealFile(path, 'idea')
-                }}
-              >
-                <img className="quickforge-assistant-open-menu-icon" src={ideaIconUrl} alt="" draggable={false} aria-hidden="true" />
-                <span>{t('openInIDEA')}</span>
-              </button>
-            </>
-          ) : null}
+          <ArtifactOpenMenuItems
+            artifact={artifact}
+            onOpenFilePreview={onOpenFilePreview}
+            onRevealFile={onRevealFile}
+            primaryTitle={primaryTitle}
+            canPreview={canPreview}
+            onSelect={closeMenu}
+          />
+        </div>
+      ) : null}
+    </span>
+  )
+}
+
+type ArtifactFileMoreMenuProps = {
+  label: string
+  children: (close: () => void) => ReactNode
+}
+
+/** 窄屏文件行的「⋯」更多菜单：图标按钮（设计规范允许「更多」icon-only），菜单 fixed 定位逃逸卡片裁剪。 */
+function ArtifactFileMoreMenu({ children, label }: ArtifactFileMoreMenuProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const wrapperRef = useRef<HTMLSpanElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const menuId = useId()
+
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+
+  useArtifactOpenMenuBehavior(menuOpen, closeMenu, wrapperRef, triggerRef, menuRef)
+
+  return (
+    <span className="quickforge-assistant-artifact-card-file-more" ref={wrapperRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="quickforge-assistant-artifact-card-file-more-trigger"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-controls={menuOpen ? menuId : undefined}
+        aria-label={label}
+        title={label}
+        onClick={(event) => {
+          event.stopPropagation()
+          setMenuOpen((open) => !open)
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+          <circle cx="19" cy="12" r="1.4" fill="currentColor" />
+        </svg>
+      </button>
+      {menuOpen ? (
+        <div ref={menuRef} id={menuId} className="quickforge-assistant-open-menu" role="menu" aria-label={label}>
+          {children(closeMenu)}
         </div>
       ) : null}
     </span>
@@ -398,6 +493,34 @@ export const AssistantArtifactCards = memo(function AssistantArtifactCards({
                           onOpenFilePreview={config.onOpenFilePreview}
                           onRevealFile={config.onRevealFile}
                         />
+                        <ArtifactFileMoreMenu label={t('assistantArtifactMoreActions')}>
+                          {(closeMenu) => (
+                            <>
+                              {config.onReviewFileChanges && path ? (
+                                <button
+                                  type="button"
+                                  className="quickforge-assistant-open-menu-item"
+                                  role="menuitem"
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    closeMenu()
+                                    config.onReviewFileChanges?.(path)
+                                  }}
+                                >
+                                  <span>{t('assistantArtifactReview')}</span>
+                                </button>
+                              ) : null}
+                              <ArtifactOpenMenuItems
+                                artifact={artifact}
+                                onOpenFilePreview={config.onOpenFilePreview}
+                                onRevealFile={config.onRevealFile}
+                                primaryTitle={artifactOpenPrimaryTitle(artifact, config.onOpenFilePreview)}
+                                canPreview={Boolean(config.onOpenFilePreview && path)}
+                                onSelect={closeMenu}
+                              />
+                            </>
+                          )}
+                        </ArtifactFileMoreMenu>
                       </div>
                     </div>
                   )

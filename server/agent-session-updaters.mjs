@@ -43,10 +43,26 @@ export async function updateSessionTitle(sessionId, title) {
     throw Object.assign(new Error('Title is too long'), { statusCode: 400 })
   }
 
+  const previousTitle = session.title
+  const previousTitleSource = session.titleSource
+  const previousTitleGenerationId = session.titleGenerationId
   session.titleGenerationId += 1
   session.title = normalizedTitle
   session.titleSource = 'manual'
-  await persistSession(session)
+  const persisted = await persistSession(session)
+  if (persisted === null) {
+    if (session.titleGenerationId === previousTitleGenerationId + 1
+      && session.title === normalizedTitle
+      && session.titleSource === 'manual') {
+      session.titleGenerationId = previousTitleGenerationId
+      session.title = previousTitle
+      session.titleSource = previousTitleSource
+    }
+    throw Object.assign(new Error('Failed to persist the session title. Try again.'), {
+      statusCode: 503,
+      errorCode: 'SESSION_PERSIST_FAILED',
+    })
+  }
   emitSessionEvent(session, { type: 'title_updated', title: normalizedTitle, titleSource: 'manual' })
   return { sessionId, title: normalizedTitle, titleSource: 'manual' }
 }

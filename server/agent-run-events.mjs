@@ -126,7 +126,17 @@ export function scheduleSessionTitleGeneration(session, userMessage) {
       if (!canApplyGeneratedTitle(session, generationId, expectedTitle)) return
       session.title = aiTitle
       session.titleSource = 'ai'
-      await persistSession(session)
+      const persisted = await persistSession(session)
+      if (persisted === null) {
+        if (session.titleGenerationId === generationId
+          && session.title === aiTitle
+          && session.titleSource === 'ai') {
+          session.title = expectedTitle
+          session.titleSource = 'fallback'
+        }
+        logger.warn(`Failed to persist generated title for session ${session.sessionId}`, { sessionId: session.sessionId })
+        return
+      }
       emitSessionEvent(session, { type: 'title_updated', title: aiTitle, titleSource: 'ai' })
     })
     .catch((err) => {

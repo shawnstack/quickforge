@@ -124,6 +124,44 @@ describe('updateSessionTitle', () => {
 
     expect(session.title).toHaveLength(200)
   })
+
+  it('rejects with 503 SESSION_PERSIST_FAILED and restores the session when persist fails', async () => {
+    const session = mocks.agentSessions.get('session-1')
+    session.titleSource = 'fallback'
+    mocks.persistSession.mockResolvedValueOnce(null)
+
+    await expect(updaters.updateSessionTitle('session-1', '  New title  ')).rejects.toMatchObject({
+      statusCode: 503,
+      errorCode: 'SESSION_PERSIST_FAILED',
+    })
+    expect(session.title).toBe('old title')
+    expect(session.titleSource).toBe('fallback')
+    expect(session.titleGenerationId).toBe(3)
+    expect(mocks.emitSessionEvent).not.toHaveBeenCalled()
+  })
+
+  it('keeps a newer rename intact when an earlier persist fails late', async () => {
+    const session = mocks.agentSessions.get('session-1')
+    let releaseFirstPersist
+    mocks.persistSession.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseFirstPersist = () => resolve(null)
+    }))
+
+    const first = updaters.updateSessionTitle('session-1', 'First title')
+    await updaters.updateSessionTitle('session-1', 'Second title')
+    releaseFirstPersist()
+
+    await expect(first).rejects.toMatchObject({ statusCode: 503, errorCode: 'SESSION_PERSIST_FAILED' })
+    expect(session.title).toBe('Second title')
+    expect(session.titleSource).toBe('manual')
+    expect(session.titleGenerationId).toBe(5)
+    expect(mocks.emitSessionEvent).toHaveBeenCalledTimes(1)
+    expect(mocks.emitSessionEvent).toHaveBeenCalledWith(session, {
+      type: 'title_updated',
+      title: 'Second title',
+      titleSource: 'manual',
+    })
+  })
 })
 
 describe('updateSessionAccessMode', () => {

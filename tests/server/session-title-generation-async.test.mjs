@@ -87,6 +87,55 @@ describe('async session title generation', () => {
     expect(emitSessionEvent).not.toHaveBeenCalled()
   })
 
+  it('does not broadcast an AI title whose persist failed and restores the fallback title', async () => {
+    generateAiTitle.mockResolvedValueOnce('Better title')
+    persistSession.mockResolvedValueOnce(null)
+    const session = makeSession()
+
+    scheduleSessionTitleGeneration(session, { role: 'user', content: 'summary' })
+    await session.titleGenerationPromise
+
+    expect(session.title).toBe('Compacted: Original chat')
+    expect(session.titleSource).toBe('fallback')
+    expect(emitSessionEvent).not.toHaveBeenCalled()
+  })
+
+  it('keeps a manual rename intact when the in-flight AI title fails to persist', async () => {
+    let releaseTitle
+    generateAiTitle.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseTitle = () => resolve('Better title')
+    }))
+    let markPersistStarted
+    const persistStarted = new Promise((resolve) => { markPersistStarted = resolve })
+    let releasePersist
+    persistSession.mockImplementationOnce(() => {
+      markPersistStarted()
+      return new Promise((resolve) => { releasePersist = () => resolve(null) })
+    })
+    const session = makeSession({ sessionId: 'session-title-persist-race' })
+    agentSessions.set(session.sessionId, session)
+
+    try {
+      scheduleSessionTitleGeneration(session, { role: 'user', content: 'summary' })
+      releaseTitle()
+      await persistStarted
+      await updateSessionTitle(session.sessionId, 'Manual title')
+      releasePersist()
+      await session.titleGenerationPromise
+
+      expect(session.title).toBe('Manual title')
+      expect(session.titleSource).toBe('manual')
+      expect(emitSessionEvent).toHaveBeenCalledTimes(1)
+      expect(emitSessionEvent).toHaveBeenCalledWith(session, {
+        type: 'title_updated',
+        title: 'Manual title',
+        titleSource: 'manual',
+      })
+    } finally {
+      agentSessions.delete(session.sessionId)
+    }
+  })
+
   it('drops a late AI title when the rename goes through the real updateSessionTitle updater', async () => {
     let releaseTitle
     generateAiTitle.mockImplementationOnce(() => new Promise((resolve) => {

@@ -27,7 +27,7 @@ _layout-repro.html
 _repro-*.png
 nul
 .goal-runtime-*
-.tmp-scheduled-commands-*/
+.tmp-*/
 .env
 .env.local
 .env.*.local

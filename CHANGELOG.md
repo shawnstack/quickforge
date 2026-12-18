@@ -2,6 +2,54 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.6.2] - 2026-12-18
+
+### Added
+
+- **Remote-SSH persistent daemon with full-chain remote execution.** Added a resident remote daemon, Remote-SSH session isolation, remote runtime compatibility for older systems (glibc-based build selection, remote-first download, PATH injection), a unified Git Worktree settings page with global/project-level configuration, and per-project isolation for plugin registries.
+
+- **Chat content width setting (standard / wide).** Added an appearance setting that widens messages and the composer of existing conversations in real time and synchronizes across tabs, while the new-chat empty state keeps the standard width.
+
+- **SSH feature master switch.** Added a global SSH toggle that immediately hides the SSH entries in the chat top bar and the directory picker when disabled.
+
+- **Brand icon refresh and shared `QuickForgeBrandIcon` component.** Redrew the desktop, PWA, and favicon icons as a hollow prism-bolt mark, extracted the inline SVG copies into a theme-aware shared component, and aligned the startup splash icon with the same geometry.
+
+- **Richer new-chat greetings.** Extended greeting slots to six periods and layered Monday-morning, Friday-wrap, and weekend occasions, avoiding repeats between consecutive new chats.
+
+### Changed
+
+- **Optimized mobile connection and display experience.** Refined the mobile connection page, error pages, and Android system-bar theme syncing, and trimmed non-core mobile features with zero desktop impact.
+
+- **Opened local files outside the project root from chat.** Allowed opening absolute local file paths outside the workspace from conversations instead of blocking them at the workspace boundary.
+
+### Fixed
+
+- **Hardened the SSH transport layer and daemon.** Fixed transport bootstrap crashes, disconnect revival, stream crash guards, path traversal, sandbox bypass, frame-limit tunnel teardown, atomic startup, bounded reclamation, environment passthrough, short-task races, LAN auth, Git status / Worktree isolation, PTY pre-subscription, and reconnect routing.
+
+- **Fixed SSH frontend state and SSE sync races.** Resolved state synchronization races, form field clearing, dialog cross-talk, and reconnect interactions.
+
+- **Fixed workbench, screensaver, and Bot state races.** Resolved invisible screensaver overlays, settings loading / editing races, Bot drawer cross-talk, Bot mascot transient action stalls, praise cross-talk, and four process-collapse state mismatches.
+
+- **Fixed inline-card and rollback persistence.** Resolved shared-session rollback card cleanup, cross-turn cross-talk, stale response re-injection, `allow-custom` cross-layer contracts, single-window PATCH/POST version races, sentinel leaks, and offline lockups.
+
+- **Fixed chat retry and Git frontend races.** Resolved error retry counter resets, stalls, failed resend into old turns, Git single-flight zombie requests, and workspace Markdown `projectId` isolation.
+
+- **Fixed workspace and frontend navigation edge cases.** Resolved Monaco reader scroll state overwrites, line-number jumps, lazy-load caches, error refresh states, review-view file tree positioning, encoded colon links, `BotMemorySection` failure guards, long-conversation next-intent offsets, and file tree expansion races.
+
+- **Fixed plugins registry caching.** Changed the registry to a per-project isolated LRU cache and added `serverBootId` baseline resets and cold-start recovery.
+
+- **Test hardening.** Updated the SSH e2e background-command assertion to wait for the `phase: 'exit'` notification instead of the first `onBackgroundExit` callback.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.6.2` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.6.2.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.6.2.tgz
+  ```
+
 ## [2.6.1] - 2026-12-16
 
 ### Added

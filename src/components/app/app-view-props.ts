@@ -40,6 +40,7 @@ type BuildAppViewPropsOptions = {
   handleSessionInitialRenderError: ComponentProps<typeof AppMain>['handleSessionInitialRenderError']
   handleToastClick: (sessionId: string) => void
   consumeRestoredDraft: (id: number) => void
+  openBotProcess: ComponentProps<typeof AppMain>['openBotProcess']
   sidebarWidth: number
   botMode: boolean
   chatCapabilities: ChatCapabilities
@@ -81,6 +82,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     handleSessionInitialRenderError,
     handleToastClick,
     consumeRestoredDraft,
+    openBotProcess,
     sidebarWidth,
     botMode,
     chatCapabilities,
@@ -222,6 +224,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     openFilePreviewFromArtifactCard: workspace.openFilePreviewFromArtifactCard,
     rolledBackTurns: workspace.rolledBackTurns,
     reviewFileChangesFromArtifactCard: workspace.reviewFileChangesFromArtifactCard,
+    openBotProcess,
     revealFileFromArtifactCard: workspace.revealFileFromArtifactCard,
     setCurrentSessionArtifactsState,
     openLivePresentedArtifacts: workspace.openLivePresentedArtifacts,
@@ -269,6 +272,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     project: agentManager.currentToolProject,
     worktreePath: workspace.activeWorktreePath,
     sessionId: agentManager.currentSessionId,
+    botProcessAgent: agentManager.agent,
     open: workspaceInspectorOpen,
     onOpenChange: handleWorkspaceInspectorOpenChange,
     onOpenCommitPush: () => gitState.setGitCommitDialogOpen(true),

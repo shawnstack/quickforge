@@ -26,6 +26,7 @@ import { usePinnedSummaryModel } from '@/hooks/usePinnedSummaryModel'
 import { useWorkbenchScreensaver } from '@/hooks/useWorkbenchScreensaver'
 import { resolveShareRouteId } from '@/lib/app-route'
 import { buildBackgroundTasks } from '@/lib/background-tasks-model'
+import { resolveBotProcessTurnRange, type BotProcessOpenRequest } from '@/lib/bot-process-turn'
 import { isBotProject } from '@/lib/bot-project'
 import { BOT_CHAT_CAPABILITIES, QUICKFORGE_CHAT_CAPABILITIES } from '@/lib/chat-capabilities'
 import type { GoalAction, GoalActionOptions } from '@/lib/goal'
@@ -205,6 +206,16 @@ function MainApp() {
     })
   }, [setWorkspaceInspectorRequest, workspaceInspectorScopeRef])
 
+  const openBotProcess = useCallback((anchor: BotProcessOpenRequest) => {
+    const messages = agentManager.agent?.state.messages ?? []
+    const turnNumber = resolveBotProcessTurnRange(messages, anchor)?.turnNumber ?? 1
+    requestWorkspaceInspector({
+      projectId: workspaceInspectorProjectId,
+      kind: 'bot-process',
+      payload: { ...anchor, turnNumber },
+    })
+  }, [agentManager.agent, requestWorkspaceInspector, workspaceInspectorProjectId])
+
   const handlePinnedGoalAction = useCallback(async (action: GoalAction, objective?: string, options?: GoalActionOptions) => {
     const agent = agentRef.current
     if (!agent || typeof agent.updateGoal !== 'function' || agent.sessionId !== pinnedSummaryGoalSessionId || agent.state.goal?.id !== pinnedSummaryGoal?.id || agent.state.goal?.sessionId !== pinnedSummaryGoalSessionId) throw new Error(t('goalUnavailable'))
@@ -299,6 +310,7 @@ function MainApp() {
     handleSessionInitialRenderError,
     handleToastClick,
     consumeRestoredDraft,
+    openBotProcess,
     sidebarWidth,
     botMode,
     chatCapabilities,

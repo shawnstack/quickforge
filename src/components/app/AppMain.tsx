@@ -111,6 +111,7 @@ type AppMainProps = {
   rollbackTurnFromArtifactCard: ChatPanelProps['onRollbackTurn']
   rolledBackTurns: ChatPanelProps['rolledBackTurns']
   reviewFileChangesFromArtifactCard: ChatPanelProps['onReviewFileChanges']
+  openBotProcess: ChatPanelProps['onOpenBotProcess']
   revealFileFromArtifactCard: ChatPanelProps['onRevealFile']
   setCurrentSessionArtifactsState: (state: SessionArtifactsState) => void
   openLivePresentedArtifacts: ChatPanelProps['onLivePresentArtifacts']
@@ -199,6 +200,7 @@ export function AppMain(props: AppMainProps) {
     rollbackTurnFromArtifactCard,
     rolledBackTurns,
     reviewFileChangesFromArtifactCard,
+  openBotProcess,
     revealFileFromArtifactCard,
     setCurrentSessionArtifactsState,
     openLivePresentedArtifacts,
@@ -436,6 +438,7 @@ export function AppMain(props: AppMainProps) {
                     onRollbackTurn={rollbackTurnFromArtifactCard}
                     rolledBackTurns={rolledBackTurns}
                     onReviewFileChanges={reviewFileChangesFromArtifactCard}
+                    onOpenBotProcess={openBotProcess}
                     onRevealFile={revealFileFromArtifactCard}
                     onArtifactsChange={handleArtifactsChange}
                     onLivePresentArtifacts={openLivePresentedArtifacts}
@@ -451,7 +454,7 @@ export function AppMain(props: AppMainProps) {
                       && agentManager.agent instanceof DeferredSessionAgent && !agentManager.currentSessionId && showNewChatEmptyState}
                     onTaskLauncherDismiss={invalidateTaskLauncher}
                     hideTurnNavigation={botMode || conversationView === 'trace'}
-                    processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'result-first' : 'standard'}
+                    processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'bot-panel' : 'standard'}
                   />
                     )}
                   />

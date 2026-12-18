@@ -61,7 +61,7 @@ export type ProcessStagePlan = {
 
 export type { ProcessDisplayMode }
 
-export type ProcessGroupPlacement = 'top' | 'action-bar'
+export type ProcessGroupPlacement = 'top' | 'action-bar' | 'panel'
 
 export type TurnProcessGroupPlan = {
   turnKey: string
@@ -502,12 +502,14 @@ export function buildTurnProcessPlans(params: {
       || entry.message.stopReason === 'error'
       || entry.message.stopReason === 'aborted'
     ))
-    const placement: ProcessGroupPlacement = processDisplayMode === 'result-first'
-      && !isTurnStreaming
-      && hasNonEmptyFinalSummary
-      && !hasTurnErrorOrAborted
-      ? 'action-bar'
-      : 'top'
+    const placement: ProcessGroupPlacement = processDisplayMode === 'bot-panel'
+      ? 'panel'
+      : processDisplayMode === 'result-first'
+        && !isTurnStreaming
+        && hasNonEmptyFinalSummary
+        && !hasTurnErrorOrAborted
+        ? 'action-bar'
+        : 'top'
     const groupPlan: TurnProcessGroupPlan = {
       turnKey,
       turnIndex,
@@ -518,7 +520,7 @@ export function buildTurnProcessPlans(params: {
       sections,
       itemCount: timelineItems.length,
     }
-    const groupOwnerIdx = placement === 'action-bar' ? lastAssistantIdx : 0
+    const groupOwnerIdx = placement === 'top' ? 0 : lastAssistantIdx
 
     for (let aIdx = 0; aIdx < assistants.length; aIdx += 1) {
       const entry = assistants[aIdx]

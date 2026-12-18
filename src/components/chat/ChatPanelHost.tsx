@@ -465,6 +465,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
     hasRollbackTurn: Boolean(rawProps.onRollbackTurn),
     hasReviewFileChanges: Boolean(rawProps.onReviewFileChanges),
     hasRevealFile: Boolean(rawProps.onRevealFile),
+    hasOpenBotProcess: Boolean(rawProps.onOpenBotProcess),
     rolledBackTurns,
     rollbackConfirmTitle: rawProps.rollbackConfirmTitle, rollbackConfirmDescription: rawProps.rollbackConfirmDescription,
     hostProps, sideChatMode, effectiveCapabilities, replyWaiting, planMode,

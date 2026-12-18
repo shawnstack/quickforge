@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bot 对话净化 · 底部「查看过程」在侧栏 tab 打开本轮</title>
+<style>
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --border: oklch(0.922 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.55 0.13 158);
+  --warning: oklch(0.7 0.15 70);
+
+  --qf-sidebar-bg: #f3f4f6;
+  --qf-sidebar-hover-bg: #e5e7eb;
+  --qf-sidebar-active-bg: #ffffff;
+  --qf-main-bg: #ffffff;
+
+  --qf-mascot-body: #0B0B0C;
+  --qf-mascot-eye: #FFFFFF;
+
+  --qf-trace-input: oklch(0.6 0.1 250);
+  --qf-trace-model: oklch(0.54 0.18 228);
+  --qf-trace-tool: oklch(0.57 0.15 188);
+
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 280ms;
+  --dur-exit: 140ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --msg-fs: 13px;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --shadow-quickforge: 0 8px 24px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
+}
+html.dark {
+  --background: oklch(0.195 0.006 260);
+  --foreground: oklch(0.945 0.004 260);
+  --card: oklch(0.232 0.007 260);
+  --popover: oklch(0.252 0.008 260);
+  --muted: oklch(0.255 0.007 260);
+  --muted-foreground: oklch(0.695 0.008 260);
+  --border: oklch(0.305 0.008 260);
+  --primary: oklch(0.935 0.004 260);
+  --primary-foreground: oklch(0.175 0.006 260);
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.75 0.15 160);
+  --warning: oklch(0.78 0.14 75);
+
+  --qf-sidebar-bg: oklch(0.172 0.006 260);
+  --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+  --qf-sidebar-active-bg: oklch(0.242 0.008 260);
+  --qf-main-bg: oklch(0.195 0.006 260);
+
+  --qf-mascot-body: #ffffff;
+  --qf-mascot-eye: #0B0B0C;
+
+  --qf-trace-input: oklch(0.72 0.1 250);
+  --qf-trace-model: oklch(0.7 0.15 228);
+  --qf-trace-tool: oklch(0.72 0.13 188);
+}
+
+html { font-size: 13px; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+svg { display: block; }
+button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+.ico { width: 1rem; height: 1rem; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ico.fill { fill: currentColor; stroke: none; }
+
+/* ---------- 页面外壳（设计稿，不属于产品 UI） ---------- */
+.wrap { max-width: 1360px; margin: 0 auto; padding: 28px 24px 72px; }
+.page-head h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.01em; }
+.page-head .lead { color: var(--muted-foreground); font-size: 13px; margin: 0 0 14px; }
+.page-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.page-ctl button {
+  font-size: 12px; padding: 4px 10px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--popover);
+}
+.page-ctl button[aria-pressed="true"] { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.page-ctl .seg { display: inline-flex; gap: 0; }
+.page-ctl .seg button:first-child { border-radius: 6px 0 0 6px; }
+.page-ctl .seg button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.page-ctl .tip { font-size: 12px; color: var(--muted-foreground); }
+
+/* ---------- 应用框架（对齐真实布局：侧栏 304 / 主区 flex / 右面板 400） ---------- */
+.stage { border-radius: 12px; border: 1px solid color-mix(in oklab, var(--border) 60%, transparent); background: var(--qf-main-bg); box-shadow: var(--shadow-quickforge); }
+.app {
+  width: 100%; height: 780px; min-height: 0; display: flex;
+  border-radius: 12px; overflow: hidden;
+  background: var(--qf-sidebar-bg); color: var(--foreground);
+  font-size: 1rem; line-height: 1.6;
+}
+
+/* ---------- 侧栏 ---------- */
+.sidebar { width: 304px; flex: 0 0 304px; background: var(--qf-sidebar-bg); display: flex; flex-direction: column; min-height: 0; }
+.side-top { padding: 0.75rem 0.75rem 0.25rem; }
+.side-brand { display: flex; align-items: center; justify-content: space-between; }
+.brand { width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; background: var(--foreground); color: var(--background); display: grid; place-items: center; }
+.brand .ico { width: 1rem; height: 1rem; }
+.icon-btn { width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; display: grid; place-items: center; color: var(--muted-foreground); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.icon-btn:hover { background: var(--qf-sidebar-hover-bg); color: var(--foreground); }
+.mode-switch { margin-top: 0.5rem; display: flex; align-items: center; gap: 0.125rem; padding: 0.25rem; border-radius: 0.5rem; border: 1px solid color-mix(in oklab, var(--border) 60%, transparent); background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.mode-switch button { flex: 1; height: 1.75rem; border-radius: 0.375rem; font-size: 1rem; font-weight: 450; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; color: var(--muted-foreground); border: 1px solid transparent; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.mode-switch button .ico { width: 0.875rem; height: 0.875rem; }
+.mode-switch button[aria-selected="true"] { background: var(--background); color: var(--foreground); border-color: color-mix(in oklab, var(--border) 75%, transparent); box-shadow: 0 1px 2px rgb(15 23 42 / 0.05); }
+.side-scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 0 0.5rem 0.5rem; }
+.new-bot { margin-top: 0.25rem; display: flex; align-items: center; gap: 0.5rem; height: 2rem; padding: 0 0.5rem; border-radius: 0.5rem; color: var(--foreground); }
+.new-bot:hover { background: var(--qf-sidebar-hover-bg); }
+.new-bot .ico { width: 0.875rem; height: 0.875rem; color: var(--muted-foreground); }
+.new-bot span { font-size: 1rem; }
+.side-section { display: flex; align-items: center; gap: 0.25rem; padding: 0.75rem 0.5rem 0.25rem; font-size: 0.846rem; line-height: 1rem; color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
+.side-section .label { flex: 1; }
+.side-section .count { font-variant-numeric: tabular-nums; }
+
+.bot-row { position: relative; display: flex; align-items: center; width: 100%; border-radius: 0.5rem; border: 1px solid transparent; }
+.bot-row + .bot-row { margin-top: 0.125rem; }
+.bot-row .body { display: flex; min-width: 0; flex: 1; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; text-align: left; }
+.bot-row.active { background: var(--qf-sidebar-active-bg); border-color: color-mix(in oklab, var(--border) 75%, transparent); box-shadow: 0 1px 2px rgb(15 23 42 / 0.045); --row-bg: var(--qf-sidebar-active-bg); }
+.bot-row:not(.active) { color: color-mix(in oklab, var(--foreground) 78%, transparent); --row-bg: var(--qf-sidebar-hover-bg); }
+.bot-row:not(.active):hover { background: var(--qf-sidebar-hover-bg); color: var(--foreground); }
+.bot-row .name { font-size: 1rem; font-weight: 350; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-row .status { margin-left: auto; flex: 0 0 auto; font-size: 0.846rem; line-height: 1rem; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--muted-foreground) 70%, transparent); transition: opacity var(--dur-fast) var(--ease); }
+.bot-row[data-state="working"] .status { color: var(--muted-foreground); }
+.bot-row[data-state="sleep"] .status { color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
+.bot-row:hover .status, .bot-row.force .status { opacity: 0; }
+.row-actions {
+  pointer-events: none; position: absolute; inset-block: 0; right: 0.5rem; z-index: 2;
+  display: flex; align-items: center; gap: 0.25rem; padding-left: 1.25rem;
+  border-radius: 0 0.5rem 0.5rem 0; opacity: 0;
+  background: linear-gradient(to left, var(--row-bg) 0%, color-mix(in oklab, var(--row-bg) 95%, transparent) 65%, transparent 100%);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.bot-row:hover .row-actions, .bot-row:focus-within .row-actions, .bot-row.force .row-actions { pointer-events: auto; opacity: 1; }
+.act-btn { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 999px; display: grid; place-items: center; color: var(--muted-foreground); transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+.act-btn:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+.act-btn .ico { width: 0.875rem; height: 0.875rem; }
+.act-btn.is-new { color: var(--foreground); }
+.app.drawer-open .act-btn.is-new { background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+.act-btn .live-dot { position: absolute; top: 0.125rem; right: 0.125rem; width: 0.3125rem; height: 0.3125rem; border-radius: 999px; background: var(--success); box-shadow: 0 0 0 2px var(--row-bg); }
+.act-btn .live-dot::after { content: ""; position: absolute; inset: -2px; border-radius: 999px; border: 1px solid var(--success); opacity: 0; animation: ping 2.4s var(--ease) infinite; }
+@keyframes ping { 0% { transform: scale(0.6); opacity: 0.7; } 70%, 100% { transform: scale(1.6); opacity: 0; } }
+.side-foot { border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent); padding: 0.5rem; display: flex; align-items: center; gap: 0.5rem; color: var(--muted-foreground); font-size: 1rem; }
+.side-foot .ico { width: 0.875rem; height: 0.875rem; }
+
+/* ---------- 吉祥物（黑球 + 豆豆眼，换色只走 CSS 变量） ---------- */
+.mascot { position: relative; flex: 0 0 auto; width: 24px; height: 24px; border-radius: 999px; background: var(--qf-mascot-body); }
+.mascot::before, .mascot::after { content: ""; position: absolute; top: 38%; width: 2px; height: 3.5px; border-radius: 999px; background: var(--qf-mascot-eye); }
+.mascot::before { left: 33%; }
+.mascot::after { right: 33%; }
+.mascot.big { width: 46px; height: 46px; }
+.mascot.big::before, .mascot.big::after { width: 4.5px; height: 8px; }
+.mascot.working { animation: bob 1.4s var(--ease) infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+
+/* ---------- 主区：纯净对话 ---------- */
+.main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--qf-main-bg); border-left: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
+.conv-head { flex: 0 0 auto; height: 3.5rem; display: flex; align-items: center; gap: 0.5rem; padding: 0 0.75rem; border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
+.conv-title { font-size: 1rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-head .spacer { flex: 1; }
+.conv-head .icon-btn:hover { background: color-mix(in oklab, var(--foreground) 6%, transparent); }
+.app.drawer-open .conv-head .icon-btn[data-drawer-toggle] { background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 1.125rem 0 0; }
+.chat-col { width: 100%; max-width: min(56rem, calc(100% - 2rem)); margin: 0 auto; display: flex; flex-direction: column; gap: 1.125rem; padding-bottom: 1rem; }
+.msg.user { display: flex; justify-content: flex-end; padding: 0 1rem; }
+.msg.user .bubble { max-width: min(78%, 32rem); border-radius: 0.9375rem; border: 1px solid color-mix(in oklab, var(--primary) 8%, var(--border)); background: color-mix(in oklab, var(--primary) 3%, var(--card)); padding: 0.5rem 0.75rem; font-size: var(--msg-fs); line-height: 1.625; }
+.msg.assistant { padding: 0 1rem; }
+.msg.assistant .content { font-size: var(--msg-fs); line-height: 1.625; }
+.msg.assistant .content p { margin: 0 0 0.5rem; }
+.msg.assistant .content p:last-child { margin-bottom: 0; }
+.msg.assistant .content ul { margin: 0.25rem 0 0.5rem; padding-left: 1.125rem; }
+.msg.assistant .content li { margin: 0.125rem 0; }
+.inline-code { font-family: var(--font-mono); font-size: 0.92em; padding: 0.0625rem 0.25rem; border-radius: 0.3125rem; background: color-mix(in oklab, var(--muted) 85%, transparent); }
+.msg-actions { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.25rem; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.msg.assistant:hover .msg-actions, .msg.assistant:focus-within .msg-actions { opacity: 1; }
+.msg-action { display: inline-flex; align-items: center; gap: 0.25rem; height: 1.75rem; padding: 0 0.375rem; border-radius: 0.375rem; font-size: 0.923rem; color: var(--muted-foreground); transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+.msg-action:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 5%, transparent); }
+.msg-action .ico { width: 0.875rem; height: 0.875rem; }
+.msg-action .chev { width: 0.875rem; height: 0.875rem; margin-top: 0; }
+.msg-action[aria-expanded="true"] { color: var(--foreground); }
+
+/* 纯净对话：运行中只留一行「在回」提示，不写步骤 */
+.typing { display: flex; align-items: center; gap: 0.375rem; padding: 0 1rem; font-size: 0.923rem; color: var(--muted-foreground); }
+.typing .dots { display: inline-flex; gap: 0.1875rem; }
+.typing .dots i { width: 0.25rem; height: 0.25rem; border-radius: 999px; background: currentColor; opacity: 0.35; animation: dot 1.2s var(--ease) infinite; }
+.typing .dots i:nth-child(2) { animation-delay: 0.15s; }
+.typing .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dot { 0%, 100% { opacity: 0.25; transform: translateY(0); } 45% { opacity: 0.9; transform: translateY(-1.5px); } }
+
+/* 输入框 */
+.composer-dock { position: relative; flex: 0 0 auto; padding: 0.5rem 1rem 0.875rem; }
+.composer { position: relative; width: 100%; max-width: min(56rem, 100%); margin: 0 auto; }
+.composer-box { display: flex; align-items: flex-end; gap: 0.5rem; padding: 0.625rem 0.625rem 0.625rem 0.875rem; border-radius: 1.125rem; border: 1px solid color-mix(in oklab, var(--border) 85%, transparent); background: var(--background); box-shadow: 0 1px 2px rgb(15 23 42 / 0.04); }
+.composer-box .ph { flex: 1; font-size: 0.95rem; color: var(--muted-foreground); align-self: center; }
+.composer-send { width: 1.875rem; height: 1.875rem; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); display: grid; place-items: center; }
+.composer-send .ico { width: 1rem; height: 1rem; }
+.composer-mascot { position: absolute; top: 0; right: 1.25rem; transform: translateY(-80%); }
+
+/* ---------- 现状对照（result-first）：过程仍长在对话里 ---------- */
+.legacy-only { display: none; }
+.app[data-mode="legacy"] .legacy-only { display: block; }
+.app[data-mode="legacy"] .clean-only { display: none; }
+.legacy-bar { display: flex; width: 100%; align-items: center; gap: 0.25rem; padding: 0.125rem 0 0.5rem; border-bottom: 1px solid color-mix(in oklab, var(--border) 78%, transparent); color: color-mix(in oklab, var(--muted-foreground) 88%, transparent); font-size: calc(var(--msg-fs) * 0.875); }
+.legacy-bar .chev { width: 1rem; height: 1rem; opacity: 0.45; margin-left: auto; }
+.legacy-inline { padding: 0; }
+.legacy-toggle { display: inline-flex; align-items: center; gap: 0.125rem; height: 1.75rem; padding: 0 0.375rem; border-radius: 0.375rem; font-size: 0.923rem; color: var(--muted-foreground); }
+.legacy-toggle:hover { color: var(--foreground); }
+.legacy-toggle .chev { width: 0.875rem; height: 0.875rem; }
+
+/* ---------- 右侧面板：一个 tab = 一轮的执行过程（互不合并） ---------- */
+.process-panel {
+  flex: 0 0 0; width: 0; min-width: 0; overflow: hidden; opacity: 0;
+  display: flex; flex-direction: column; background: var(--background);
+  border-left: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  transition: width var(--dur-slow) var(--ease), opacity var(--dur-base) var(--ease), flex-basis var(--dur-slow) var(--ease);
+}
+.app.drawer-open .process-panel { flex: 0 0 400px; width: 400px; opacity: 1; }
+.panel-inner { width: 400px; min-width: 400px; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+
+.insp-head { flex: 0 0 auto; height: 3.5rem; display: flex; align-items: center; gap: 0.25rem; padding: 0 0.5rem 0 0.5rem; border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
+.tabstrip { display: flex; align-items: center; gap: 0.125rem; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.tabstrip::-webkit-scrollbar { display: none; }
+.insp-tab { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 0.25rem; height: 2rem; min-width: 0; max-width: 10.5rem; padding: 0 0.375rem 0 0.5rem; border-radius: 0.5rem; border: 1px solid transparent; font-size: 1rem; color: var(--muted-foreground); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.insp-tab:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); color: var(--foreground); }
+.insp-tab .ico { width: 0.875rem; height: 0.875rem; opacity: 0.8; }
+.insp-tab .tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-tab .tab-dot { width: 0.3125rem; height: 0.3125rem; border-radius: 999px; background: var(--success); flex: 0 0 auto; }
+.insp-tab[aria-selected="true"] { background: color-mix(in oklab, var(--foreground) 6%, transparent); color: var(--foreground); border-color: color-mix(in oklab, var(--border) 75%, transparent); box-shadow: 0 1px 2px rgb(15 23 42 / 0.045); }
+.insp-tab .tab-close { width: 1rem; height: 1rem; border-radius: 0.25rem; display: grid; place-items: center; color: var(--muted-foreground); opacity: 0; transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); flex: 0 0 auto; }
+.insp-tab:hover .tab-close, .insp-tab[aria-selected="true"] .tab-close, .insp-tab:focus-within .tab-close { opacity: 1; }
+.insp-tab .tab-close:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+.insp-tab .tab-close .ico { width: 0.75rem; height: 0.75rem; opacity: 1; }
+.insp-head .head-btn { flex: 0 0 auto; }
+.insp-head .icon-btn:hover { background: color-mix(in oklab, var(--foreground) 6%, transparent); }
+
+.detail-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.turn-detail { display: none; padding: 0.75rem 0.75rem 1rem; }
+.turn-detail.is-active { display: block; }
+.detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; margin-bottom: 0.375rem; }
+.detail-head .idx { font-size: 0.923rem; font-weight: 600; color: var(--foreground); }
+.detail-head .time { font-size: 0.846rem; color: color-mix(in oklab, var(--muted-foreground) 85%, transparent); font-variant-numeric: tabular-nums; }
+.state { flex: 0 0 auto; display: inline-flex; align-items: center; height: 1.125rem; padding: 0 0.3125rem; border-radius: 999px; font-size: 0.769rem; line-height: 1; }
+.state.run { color: var(--success); border: 1px solid color-mix(in oklab, var(--success) 35%, transparent); }
+.state.err { color: var(--destructive); border: 1px solid color-mix(in oklab, var(--destructive) 30%, transparent); }
+.detail-meta { width: 100%; font-size: 0.846rem; color: color-mix(in oklab, var(--muted-foreground) 82%, transparent); font-variant-numeric: tabular-nums; }
+.turn-input { display: flex; align-items: center; gap: 0.3125rem; padding: 0.375rem 0.5rem; border-radius: 0.4375rem; background: color-mix(in oklab, var(--muted) 60%, transparent); font-size: calc(var(--msg-fs) * 0.875); line-height: 1.5; color: color-mix(in oklab, var(--foreground) 78%, transparent); }
+.turn-input .ico { width: 0.875rem; height: 0.875rem; opacity: 0.8; }
+.turn-input .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { flex: 0 0 auto; display: inline-flex; align-items: center; height: 1.125rem; padding: 0 0.3125rem; border-radius: 0.25rem; border: 1px solid color-mix(in oklab, var(--border) 90%, transparent); font-size: 0.769rem; line-height: 1; color: var(--muted-foreground); }
+.chip.auto { border-style: dashed; }
+
+.turn-body { padding-top: 0.5rem; }
+.trace-row { display: flex; align-items: flex-start; gap: 0.375rem; width: 100%; padding: 0.1875rem 0.25rem; margin: 0 -0.25rem; border-radius: 0.375rem; text-align: left; font-size: calc(var(--msg-fs) * 0.875); line-height: 1.5; color: color-mix(in oklab, var(--muted-foreground) 90%, transparent); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+button.trace-row:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); color: var(--foreground); }
+.trace-row .ico { width: 0.875rem; height: 0.875rem; margin-top: 0.125rem; opacity: 0.8; }
+.trace-row .label { flex: 0 0 auto; color: color-mix(in oklab, var(--foreground) 78%, transparent); }
+.trace-row .arg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 0.88em; color: color-mix(in oklab, var(--muted-foreground) 88%, transparent); }
+.trace-row .meta { flex: 0 0 auto; margin-left: auto; font-size: 0.846rem; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--muted-foreground) 78%, transparent); }
+.trace-row.step .label { font-weight: 500; }
+.trace-row .st { flex: 0 0 auto; width: 0.875rem; height: 0.875rem; margin-top: 0.1875rem; display: grid; place-items: center; color: color-mix(in oklab, var(--muted-foreground) 80%, transparent); }
+.trace-row .st .ico { width: 0.8125rem; height: 0.8125rem; margin: 0; }
+.trace-row.fail { color: var(--destructive); }
+.trace-row.fail .label { color: var(--destructive); }
+.trace-row.fail .st { color: var(--destructive); }
+.trace-row.running .label, .trace-row.running .arg { background-image: linear-gradient(90deg, currentColor 0%, color-mix(in oklab, currentColor 25%, transparent) 50%, currentColor 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: color-mix(in oklab, var(--foreground) 82%, transparent); animation: shimmer-text 1.8s linear infinite; }
+@keyframes shimmer-text { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.trace-row.running .st { color: var(--success); }
+.trace-row .chev { width: 0.8125rem; height: 0.8125rem; opacity: 0.5; margin-top: 0.25rem; transition: transform var(--dur-fast) var(--ease); }
+.tools { margin-left: 0.5rem; padding-left: 0.625rem; border-left: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
+.item > .trace-row { cursor: pointer; }
+.item.open > .trace-row .chev { transform: rotate(90deg); }
+.detail { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-base) var(--ease); }
+.item.open > .detail { grid-template-rows: 1fr; }
+.detail-inner { overflow: hidden; min-height: 0; }
+.detail-body { padding: 0.375rem 0 0.5rem 0.25rem; display: flex; flex-direction: column; gap: 0.375rem; }
+.detail-kv { font-size: 0.846rem; color: color-mix(in oklab, var(--muted-foreground) 80%, transparent); }
+.detail-pre { margin: 0.1875rem 0 0; padding: 0.375rem 0.5rem; border-radius: 0.375rem; background: color-mix(in oklab, var(--muted) 70%, transparent); font-family: var(--font-mono); font-size: 0.846rem; line-height: 1.5; color: color-mix(in oklab, var(--foreground) 82%, transparent); white-space: pre-wrap; word-break: break-word; }
+.detail-pre.err { color: color-mix(in oklab, var(--destructive) 85%, var(--foreground)); background: color-mix(in oklab, var(--destructive) 6%, var(--muted)); }
+.turn-note { margin: 0.5rem 0 0; font-size: 0.846rem; color: color-mix(in oklab, var(--muted-foreground) 78%, transparent); }
+
+.panel-empty { display: none; padding: 1.25rem 0.75rem; font-size: 0.923rem; color: var(--muted-foreground); }
+.app.drawer-open .process-panel.is-empty .detail-scroll { display: none; }
+.app.drawer-open .process-panel.is-empty .panel-empty { display: block; }
+
+/* ---------- 说明区 ---------- */
+.notes { margin-top: 36px; }
+.notes h2 { font-size: 15px; font-weight: 600; margin: 32px 0 10px; }
+.notes p { font-size: 13.5px; margin: 0 0 8px; }
+.notes ul { padding-left: 18px; margin: 6px 0 10px; font-size: 13.5px; }
+.notes li { margin: 3px 0; }
+.notes code { font-family: var(--font-mono); font-size: 12px; padding: 1px 4px; border-radius: 4px; background: color-mix(in oklab, var(--muted) 80%, transparent); }
+.notes .muted { color: var(--muted-foreground); font-size: 12.5px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin: 8px 0 12px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent); vertical-align: top; }
+th { color: var(--muted-foreground); font-weight: 500; white-space: nowrap; }
+.callout { border-left: 2px solid color-mix(in oklab, var(--foreground) 30%, transparent); padding: 2px 0 2px 12px; margin: 10px 0; font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 1.5M5 4l2 2M19 4l-2 2"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M18 15l.7 1.8L20.5 18l-1.8.7L18 20.5l-.7-1.8L15.5 18l1.8-.7z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3v5h5"/><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2z"/><path d="M7 13h7M7 17h5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.6"/></symbol>
+  <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+</svg>
+
+<div class="wrap">
+  <div class="page-head">
+    <h1>Bot 对话净化 · 底部「查看过程」→ 侧栏 tab 打开本轮</h1>
+    <p class="lead">每条回复底部一个「查看过程」，点了在右侧面板里<b>新开一个 tab</b>，tab 里<b>只放这一轮</b>的执行过程。点哪个开哪个，tab 之间互不合并；没有汇总、没有跨轮列表。</p>
+  </div>
+
+  <div class="page-ctl">
+    <div class="seg" role="group" aria-label="方案对照">
+      <button data-mode="clean" aria-pressed="true">新方案 · 纯净对话</button>
+      <button data-mode="legacy" aria-pressed="false">现状对照 · result-first</button>
+    </div>
+    <button data-drawer-toggle aria-pressed="false">打开 / 关闭右侧面板</button>
+    <button data-theme-toggle>深色 / 浅色</button>
+    <button data-force-actions aria-pressed="true">让侧栏操作常显</button>
+    <span class="tip">把鼠标放到某条回复上 → 操作栏里的「查看过程」；点不同轮会各开一个 tab。</span>
+  </div>
+
+  <div class="stage">
+    <div class="app drawer-open" data-mode="clean">
+      <!-- ============ 侧栏 ============ -->
+      <aside class="sidebar">
+        <div class="side-top">
+          <div class="side-brand">
+            <span class="brand"><svg class="ico fill"><use href="#i-bolt"/></svg></span>
+            <button class="icon-btn" title="收起侧栏"><svg class="ico"><use href="#i-panel-left"/></svg></button>
+          </div>
+          <div class="mode-switch" role="tablist" aria-label="模式切换">
+            <button role="tab" aria-selected="false"><svg class="ico"><use href="#i-chat"/></svg>对话</button>
+            <button role="tab" aria-selected="true"><svg class="ico"><use href="#i-bot"/></svg>Bot</button>
+          </div>
+        </div>
+
+        <div class="side-scroll">
+          <button class="new-bot"><svg class="ico"><use href="#i-plus"/></svg><span>创建 Bot</span></button>
+
+          <div class="side-section"><span class="label">Bot</span><span class="count">2</span></div>
+
+          <div class="bot-row active force" data-state="working">
+            <button class="body">
+              <span class="mascot working"></span>
+              <span class="name">小速</span>
+              <span class="status">干活中</span>
+            </button>
+            <div class="row-actions">
+              <button class="act-btn" title="催它一下"><svg class="ico"><use href="#i-alarm"/></svg></button>
+              <button class="act-btn is-new" title="查看最近一轮的过程" data-open-turn="4"><svg class="ico"><use href="#i-activity"/></svg><i class="live-dot"></i></button>
+              <button class="act-btn" title="Bot 设置"><svg class="ico"><use href="#i-sliders"/></svg></button>
+            </div>
+          </div>
+
+          <div class="bot-row" data-state="sleep">
+            <button class="body">
+              <span class="mascot"></span>
+              <span class="name">值守</span>
+              <span class="status">睡了</span>
+            </button>
+            <div class="row-actions">
+              <button class="act-btn" title="催它一下"><svg class="ico"><use href="#i-alarm"/></svg></button>
+              <button class="act-btn is-new" title="查看最近一轮的过程" data-open-turn="1"><svg class="ico"><use href="#i-activity"/></svg></button>
+              <button class="act-btn" title="Bot 设置"><svg class="ico"><use href="#i-sliders"/></svg></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="side-foot"><svg class="ico"><use href="#i-sliders"/></svg><span>设置</span></div>
+      </aside>
+
+      <!-- ============ 主区：纯净对话 ============ -->
+      <main class="main">
+        <header class="conv-head">
+          <span class="conv-title">小速</span>
+          <span class="spacer"></span>
+          <button class="icon-btn" title="右侧面板" data-drawer-toggle><svg class="ico"><use href="#i-panel-right"/></svg></button>
+          <button class="icon-btn" title="更多"><svg class="ico"><use href="#i-ellipsis"/></svg></button>
+        </header>
+
+        <div class="chat-scroll">
+          <div class="chat-col">
+
+            <div class="msg user">
+              <div class="bubble">帮我看下 bot 心跳那块的测试为啥红了</div>
+            </div>
+
+            <div class="msg assistant">
+              <div class="content">
+                <p>红在 <span class="inline-code">tests/server/bots.test.mjs</span> 的 3 条首行契约用例：实现已经同时接受 <span class="inline-code">[报告]</span> 和 <span class="inline-code">【报告】</span>，断言还在按旧前缀精确比。改断言即可，不用动实现。</p>
+              </div>
+              <div class="msg-actions">
+                <button class="msg-action" title="复制"><svg class="ico"><use href="#i-copy"/></svg></button>
+                <button class="msg-action" data-open-turn="1">查看过程<svg class="chev"><use href="#i-chev-right"/></svg></button>
+              </div>
+              <div class="legacy-only legacy-inline">
+                <div class="msg-actions" style="opacity:1">
+                  <button class="msg-action" title="复制"><svg class="ico"><use href="#i-copy"/></svg></button>
+                  <button class="legacy-toggle">查看过程<svg class="chev"><use href="#i-chev-right"/></svg></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="msg user">
+              <div class="bubble">行，顺手把文档也补一下</div>
+            </div>
+
+            <div class="msg assistant">
+              <div class="content">
+                <p>已补 <span class="inline-code">docs/wiki/server/bots.md</span> §4.2 的首行契约说明，同时修正了 <span class="inline-code">src/components/README.md</span> 一处过期行号。</p>
+                <ul>
+                  <li><span class="inline-code">npm run check:wiki</span> 现在 0 处漂移</li>
+                  <li><span class="inline-code">tests/server/bots.test.mjs</span> 3 条断言已改，全绿</li>
+                </ul>
+              </div>
+              <div class="msg-actions">
+                <button class="msg-action" title="复制"><svg class="ico"><use href="#i-copy"/></svg></button>
+                <button class="msg-action" data-open-turn="3">查看过程<svg class="chev"><use href="#i-chev-right"/></svg></button>
+              </div>
+              <div class="legacy-only legacy-inline">
+                <div class="msg-actions" style="opacity:1">
+                  <button class="msg-action" title="复制"><svg class="ico"><use href="#i-copy"/></svg></button>
+                  <button class="legacy-toggle">查看过程<svg class="chev"><use href="#i-chev-right"/></svg></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="msg user">
+              <div class="bubble">再顺手看下有没有别的测试也依赖旧后缀</div>
+            </div>
+
+            <div class="legacy-only" style="padding:0 1rem">
+              <button class="legacy-bar">
+                <span>执行中 · 12 秒</span>
+                <svg class="chev"><use href="#i-chev-right"/></svg>
+              </button>
+            </div>
+
+            <div class="typing clean-only">
+              <span>小速 正在回复</span>
+              <span class="dots"><i></i><i></i><i></i></span>
+              <button class="msg-action" data-open-turn="4">查看过程<svg class="chev"><use href="#i-chev-right"/></svg></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-dock">
+          <div class="composer">
+            <div class="composer-box">
+              <span class="ph">给 小速 发消息…</span>
+              <button class="composer-send" title="发送"><svg class="ico"><use href="#i-send"/></svg></button>
+            </div>
+            <span class="composer-mascot mascot big working"></span>
+          </div>
+        </div>
+      </main>
+
+      <!-- ============ 右侧面板：一个 tab = 一轮的执行过程 ============ -->
+      <aside class="process-panel" aria-label="执行过程">
+        <div class="panel-inner">
+          <header class="insp-head">
+            <div class="tabstrip" role="tablist" aria-label="执行过程页签"></div>
+            <button class="icon-btn head-btn" title="全屏"><svg class="ico"><use href="#i-maximize"/></svg></button>
+            <button class="icon-btn head-btn" title="关闭右侧面板" data-drawer-toggle><svg class="ico"><use href="#i-panel-right"/></svg></button>
+          </header>
+
+          <div class="detail-scroll">
+
+            <!-- 第 4 轮 -->
+            <section class="turn-detail" data-turn="4">
+              <div class="detail-head">
+                <span class="idx">第 4 轮</span>
+                <span class="time">14:06</span>
+                <span class="state run">进行中</span>
+                <span class="detail-meta">1 步 · 2 次工具调用 · 已跑 12 秒</span>
+              </div>
+              <div class="turn-input">
+                <svg class="ico"><use href="#i-user"/></svg>
+                <span class="text">再顺手看下有没有别的测试也依赖旧后缀</span>
+              </div>
+              <div class="turn-body">
+                <div class="trace-row step">
+                  <svg class="ico"><use href="#i-sparkles"/></svg>
+                  <span class="label">第 1 步 · glm-5.4</span>
+                  <span class="meta">2.1k 入 / 268 出 · 4.1s</span>
+                </div>
+                <div class="tools">
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-search"/></svg>
+                      <span class="label">grep_files</span>
+                      <span class="arg">【报告】|\[报告\] · tests/</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.2s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">参数<pre class="detail-pre">pattern: (【报告】|\[报告\])  glob: tests/**/*.mjs</pre></div>
+                      <div class="detail-kv">结果<pre class="detail-pre">3 matches in tests/server/bots.test.mjs
+  :418  expect(lines[0]).toBe('[报告]')
+  :441  expect(lines[0]).toBe('[报告]…')
+  :507  expect(lines[0]).toBe('[报告]')</pre></div>
+                    </div></div></div>
+                  </div>
+                  <div class="item">
+                    <button class="trace-row running" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-terminal"/></svg>
+                      <span class="label">run_command</span>
+                      <span class="arg">npm run test -- tests/server/bots.test.mjs</span>
+                      <span class="st"><svg class="ico"><use href="#i-loader"/></svg></span>
+                      <span class="meta">12s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">参数<pre class="detail-pre">command: npm run test -- tests/server/bots.test.mjs
+timeoutMs: 600000</pre></div>
+                      <div class="detail-kv">结果<pre class="detail-pre">运行中… 尚未输出</pre></div>
+                    </div></div></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 第 3 轮 -->
+            <section class="turn-detail" data-turn="3">
+              <div class="detail-head">
+                <span class="idx">第 3 轮</span>
+                <span class="time">14:02</span>
+                <span class="state err">1 次失败</span>
+                <span class="detail-meta">2 步 · 5 次工具调用 · 24.6 秒</span>
+              </div>
+              <div class="turn-input">
+                <svg class="ico"><use href="#i-user"/></svg>
+                <span class="text">行，顺手把文档也补一下</span>
+              </div>
+              <div class="turn-body">
+                <div class="trace-row step">
+                  <svg class="ico"><use href="#i-sparkles"/></svg>
+                  <span class="label">第 1 步 · glm-5.4</span>
+                  <span class="meta">6.4s</span>
+                </div>
+                <div class="tools">
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-file"/></svg>
+                      <span class="label">read_file</span>
+                      <span class="arg">docs/wiki/server/bots.md</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.1s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">201 行 · 读取 §4.2「[报告] 首行契约、超时与频控」</pre></div>
+                    </div></div></div>
+                  </div>
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-pencil"/></svg>
+                      <span class="label">edit_file</span>
+                      <span class="arg">docs/wiki/server/bots.md <span style="color:var(--success)">+6</span> <span style="color:var(--destructive)">−1</span></span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.2s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">改动<pre class="detail-pre">§4.2 补一句：首行同时接受 [报告] 与 【报告】，
+容错轻度 Markdown 包裹。</pre></div>
+                    </div></div></div>
+                  </div>
+                  <div class="item">
+                    <button class="trace-row fail" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-terminal"/></svg>
+                      <span class="label">run_command</span>
+                      <span class="arg">npm run check:wiki</span>
+                      <span class="st"><svg class="ico"><use href="#i-alert"/></svg></span>
+                      <span class="meta">2.1s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre err">exit 1 · 1 处 DRIFT
+src/components/README.md: ChatPanelHost.tsx 1795 → 1798</pre></div>
+                    </div></div></div>
+                  </div>
+                </div>
+                <div class="trace-row step">
+                  <svg class="ico"><use href="#i-sparkles"/></svg>
+                  <span class="label">第 2 步 · glm-5.4</span>
+                  <span class="meta">5.8s</span>
+                </div>
+                <div class="tools">
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-pencil"/></svg>
+                      <span class="label">edit_file</span>
+                      <span class="arg">src/components/README.md <span style="color:var(--success)">+1</span> <span style="color:var(--destructive)">−1</span></span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.1s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">改动<pre class="detail-pre">ChatPanelHost.tsx 1795 → 1798</pre></div>
+                    </div></div></div>
+                  </div>
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-terminal"/></svg>
+                      <span class="label">run_command</span>
+                      <span class="arg">npm run check:wiki</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">1.8s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">matched=458 resolved=445 bad=0 unresolved=0</pre></div>
+                    </div></div></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 第 2 轮：心跳 -->
+            <section class="turn-detail" data-turn="2">
+              <div class="detail-head">
+                <span class="idx">第 2 轮</span>
+                <span class="time">13:30</span>
+                <span class="chip auto">心跳</span>
+                <span class="detail-meta">1 步 · 2 次工具调用 · 12.8 秒</span>
+              </div>
+              <div class="turn-input">
+                <svg class="ico"><use href="#i-alarm"/></svg>
+                <span class="text">例行检查 · workspace 新增 2 个文件</span>
+              </div>
+              <div class="turn-body">
+                <div class="trace-row step">
+                  <svg class="ico"><use href="#i-sparkles"/></svg>
+                  <span class="label">第 1 步 · glm-5.4</span>
+                  <span class="meta">9.2s</span>
+                </div>
+                <div class="tools">
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-file"/></svg>
+                      <span class="label">read_file</span>
+                      <span class="arg">MEMORY.md</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.1s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">14 行 · 当前职责：盯 wiki 行号漂移</pre></div>
+                    </div></div></div>
+                  </div>
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-book"/></svg>
+                      <span class="label">list_memory_notes</span>
+                      <span class="arg">query: 心跳</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.1s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">2 条命中（均与本次变更无关）</pre></div>
+                    </div></div></div>
+                  </div>
+                </div>
+                <p class="turn-note">本轮没有 <span class="inline-code">[报告]</span>，按契约不推送通知、对话区不落任何内容。</p>
+              </div>
+            </section>
+
+            <!-- 第 1 轮 -->
+            <section class="turn-detail" data-turn="1">
+              <div class="detail-head">
+                <span class="idx">第 1 轮</span>
+                <span class="time">11:48</span>
+                <span class="detail-meta">2 步 · 4 次工具调用 · 1 分 6 秒</span>
+              </div>
+              <div class="turn-input">
+                <svg class="ico"><use href="#i-user"/></svg>
+                <span class="text">帮我看下 bot 心跳那块的测试为啥红了</span>
+              </div>
+              <div class="turn-body">
+                <div class="trace-row step">
+                  <svg class="ico"><use href="#i-sparkles"/></svg>
+                  <span class="label">第 1 步 · glm-5.4</span>
+                  <span class="meta">12.4s</span>
+                </div>
+                <div class="tools">
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-search"/></svg>
+                      <span class="label">grep_files</span>
+                      <span class="arg">parseHeartbeatReport · tests/</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.3s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">11 matches in tests/server/bots.test.mjs</pre></div>
+                    </div></div></div>
+                  </div>
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-file"/></svg>
+                      <span class="label">read_file</span>
+                      <span class="arg">tests/server/bots.test.mjs</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.1s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">612 行 · 定位到首行契约用例 3 条</pre></div>
+                    </div></div></div>
+                  </div>
+                </div>
+                <div class="trace-row step">
+                  <svg class="ico"><use href="#i-sparkles"/></svg>
+                  <span class="label">第 2 步 · glm-5.4</span>
+                  <span class="meta">8.9s</span>
+                </div>
+                <div class="tools">
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-terminal"/></svg>
+                      <span class="label">run_command</span>
+                      <span class="arg">npm run test -- tests/server/bots.test.mjs</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">2.4s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">Tests  3 failed | 27 passed
+  ✗ 首行 [报告] 被识别
+  ✗ 全角 【报告】 也被识别
+  ✗ 没有标记时不通知</pre></div>
+                    </div></div></div>
+                  </div>
+                  <div class="item">
+                    <button class="trace-row" type="button" aria-expanded="false">
+                      <svg class="ico"><use href="#i-search"/></svg>
+                      <span class="label">grep_files</span>
+                      <span class="arg">toBe('[报告] · tests/</span>
+                      <span class="st"><svg class="ico"><use href="#i-check"/></svg></span>
+                      <span class="meta">0.2s</span>
+                      <svg class="chev"><use href="#i-chev-right"/></svg>
+                    </button>
+                    <div class="detail"><div class="detail-inner"><div class="detail-body">
+                      <div class="detail-kv">结果<pre class="detail-pre">3 matches（:418 / :441 / :507）</pre></div>
+                    </div></div></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+          </div>
+
+          <p class="panel-empty">还没有打开任何一轮的过程。回到对话，在回复底部点「查看过程」。</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ============ 说明 ============ -->
+  <div class="notes">
+    <h2>这一版</h2>
+    <ul>
+      <li><b>入口 = 回复底部的「查看过程」</b>（每条回复的 hover 操作栏里，和「复制」并排；点开前不占版面，对话区不出现任何过程内容）。正在跑的那一轮也在「正在回复」后面带一个。</li>
+      <li><b>点它 → 右侧面板新开一个 tab</b>，tab 上写「第 N 轮」（正在跑的那轮带绿点）。tab 里<b>只放这一轮</b>：轮头（第 N 轮 · 时间 · 状态 · 步数/工具数/耗时）+ 这一轮的输入 + 这一轮的 step / tool；工具行还能点开看参数与结果。</li>
+      <li><b>互不合并</b>：不同轮各开各的 tab，并排停在右侧；同一个轮次再点一次只是聚焦已有的那个 tab，不会重复开。关掉 tab 就没了；tab 全关了面板自动收起。没有跨轮汇总、没有轮次列表、没有上一轮/下一轮。</li>
+      <li><b>侧栏 Bot 行那枚「执行过程」图标保留</b>（可选）：作用等同「打开最近一轮的过程 tab」，干活中带绿点。</li>
+    </ul>
+
+    <h2>交互细则</h2>
+    <table>
+      <tbody>
+        <tr><th>tab 标题</th><td><code>activity</code> 小图标 + 「第 N 轮」；进行中那轮补一个 <code>success</code> 小点；标题超长截断（400px 面板里同时能并排 2–3 个 tab，多了横向滚动）。</td></tr>
+        <tr><th>去重</th><td>按轮次 id 去重：已有该轮的 tab → 只切到它（<code>aria-selected</code>），不再开第二个。</td></tr>
+        <tr><th>关闭</th><td>tab 上的 ×（hover / 选中态显示）：关掉当前 tab 后切到相邻 tab；关掉最后一个 tab 时右侧面板收起。</td></tr>
+        <tr><th>宽度</th><td>默认 400px，可拖到 340–560px；<code>&lt; 1024px</code> 全屏。容器就是 <code>WorkspaceInspector</code> 的页签系统，新增一种 <code>kind: 'bot-process'</code>、带 <code>turnIndex</code> 的 tab。</td></tr>
+        <tr><th>空态</th><td>面板没打开任何 tab 时（不会露出）：「还没有打开任何一轮的过程 —— 到对话里点回复底部的『查看过程』。」</td></tr>
+        <tr><th>运行中</th><td>tab 内容实时跟着这一轮更新：新工具行追加，当前工具行流光；跑完变「已执行 · N 秒」。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>对话区边界：什么留在对话里</h2>
+    <table>
+      <thead><tr><th>留在对话区</th><th>进 tab（这一轮的过程）</th></tr></thead>
+      <tbody>
+        <tr><td>提问、回答正文（markdown、代码块、附件、产物卡）</td><td>工具调用（名称 / 参数 / 结果 / 耗时 / 状态）</td></tr>
+        <tr><td><b>审批卡、提问卡</b>——要人当场拍板的</td><td>思考文本、每步的模型与 token 用量</td></tr>
+        <tr><td><b>出错提示</b>（本轮失败 / 被中止）</td><td>「执行中 / 已执行 · N 秒」过程摘要条</td></tr>
+        <tr><td>底部操作栏的「查看过程」入口（不含任何明细）</td><td>心跳等内部轮次（<code>心跳</code> 徽标）及其工具</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">bot 模式下 <code>processDisplayMode</code> 不再渲染过程组（不是 <code>result-first</code> 那种「默认收起、可原地展开」），只保留 <code>MessageActionBar</code> 里的「查看过程」按钮，行为从「原地展开」改成「<code>requestWorkspaceInspector({ kind: 'bot-process', turnIndex })</code>」。普通对话（非 bot）完全不变。</p>
+
+    <h2>实现落点（确认后再动）</h2>
+    <ul>
+      <li><code>AppMain.tsx</code>：bot 语境下不再透传 <code>processDisplayMode: 'result-first'</code>（不渲染过程组），隐藏顶栏「对话 / 轨迹」切换；把 bot 会话的「查看过程」回调改成打开 inspector tab。</li>
+      <li><code>MessageActionBar.tsx</code>：bot 语境下「查看过程」不再是 <code>toggle-process</code>（原地展开），改为 <code>open-bot-process</code>，携带 <code>turnIndex</code>（或该轮的首条消息 id）。</li>
+      <li><code>workspace-panel-tabs.ts</code> + <code>WorkspaceInspector</code>：新增 tab kind <code>bot-process</code>（参数 <code>turnIndex</code>），去重键 = <code>bot-process:&lt;turnIndex&gt;</code>；tab 标题「第 N 轮」。</li>
+      <li>面板内容：<code>buildConversationTrace(messages).turns.find(t =&gt; t.index === turnIndex)</code>，渲染轮头 + 输入 + Step/Tool 行；行复用 <code>ConversationTraceView</code> 的 ledger 行与 <code>--qf-trace-*</code> 色相。</li>
+      <li>移动端：底部「查看过程」同样打开，走全屏面板。</li>
+    </ul>
+
+    <h2>待你拍板</h2>
+    <ul>
+      <li>不同轮开多个 tab 并排（现在这样），还是只保留一个「过程」tab、点别的轮就替换内容？</li>
+      <li>侧栏 Bot 行那枚「执行过程」图标保留吗？</li>
+      <li>tab 标题写「第 3 轮」够吗，还是要「过程 · 第 3 轮」？</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function () {
+  var app = document.querySelector('.app');
+  var panel = document.querySelector('.process-panel');
+  var tabstrip = document.querySelector('.tabstrip');
+  var details = Array.prototype.slice.call(document.querySelectorAll('.turn-detail'));
+
+  var TURNS = {
+    1: { title: '第 1 轮', running: false },
+    2: { title: '第 2 轮', running: false },
+    3: { title: '第 3 轮', running: false },
+    4: { title: '第 4 轮', running: true }
+  };
+
+  var openTabs = [4, 3];
+  var activeTurn = 4;
+
+  var modeButtons = document.querySelectorAll('.page-ctl [data-mode]');
+  modeButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      app.dataset.mode = btn.dataset.mode;
+      modeButtons.forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+    });
+  });
+
+  var drawerButtons = Array.prototype.slice.call(document.querySelectorAll('[data-drawer-toggle]'));
+  function syncDrawer() {
+    var open = app.classList.contains('drawer-open');
+    drawerButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(open)); });
+  }
+  drawerButtons.forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      app.classList.toggle('drawer-open');
+      syncDrawer();
+    });
+  });
+  syncDrawer();
+
+  document.querySelector('[data-theme-toggle]').addEventListener('click', function () {
+    document.documentElement.classList.toggle('dark');
+  });
+
+  var forceBtn = document.querySelector('[data-force-actions]');
+  forceBtn.addEventListener('click', function () {
+    var on = forceBtn.getAttribute('aria-pressed') === 'true';
+    forceBtn.setAttribute('aria-pressed', String(!on));
+    document.querySelectorAll('.bot-row').forEach(function (row) {
+      row.classList.toggle('force', !on);
+    });
+  });
+
+  function renderTabs() {
+    tabstrip.innerHTML = '';
+    if (openTabs.length === 0) {
+      panel.classList.add('is-empty');
+    } else {
+      panel.classList.remove('is-empty');
+    }
+    openTabs.forEach(function (turn) {
+      var info = TURNS[turn];
+      var btn = document.createElement('button');
+      btn.className = 'insp-tab';
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(turn === activeTurn));
+      btn.dataset.tabTurn = String(turn);
+      btn.innerHTML =
+        '<svg class="ico"><use href="#i-activity"/></svg>' +
+        '<span class="tab-label">' + info.title + '</span>' +
+        (info.running ? '<i class="tab-dot"></i>' : '') +
+        '<span class="tab-close" role="button" aria-label="关闭 ' + info.title + '"><svg class="ico"><use href="#i-x"/></svg></span>';
+      tabstrip.appendChild(btn);
+    });
+    details.forEach(function (d) {
+      d.classList.toggle('is-active', Number(d.dataset.turn) === activeTurn);
+    });
+    var scroll = document.querySelector('.detail-scroll');
+    if (scroll) scroll.scrollTop = 0;
+  }
+
+  function focusTurn(turn) {
+    if (openTabs.indexOf(turn) === -1) openTabs.push(turn);
+    activeTurn = turn;
+    if (!app.classList.contains('drawer-open')) {
+      app.classList.add('drawer-open');
+      syncDrawer();
+    }
+    renderTabs();
+  }
+
+  function closeTab(turn) {
+    var i = openTabs.indexOf(turn);
+    if (i === -1) return;
+    openTabs.splice(i, 1);
+    if (activeTurn === turn) {
+      activeTurn = openTabs.length ? openTabs[Math.min(i, openTabs.length - 1)] : null;
+    }
+    if (openTabs.length === 0) {
+      app.classList.remove('drawer-open');
+      syncDrawer();
+    }
+    renderTabs();
+  }
+
+  tabstrip.addEventListener('click', function (e) {
+    var tab = e.target.closest('.insp-tab');
+    if (!tab) return;
+    var turn = Number(tab.dataset.tabTurn);
+    if (e.target.closest('.tab-close')) {
+      e.stopPropagation();
+      closeTab(turn);
+      return;
+    }
+    activeTurn = turn;
+    renderTabs();
+  });
+
+  document.querySelectorAll('[data-open-turn]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      focusTurn(Number(btn.dataset.openTurn));
+    });
+  });
+
+  document.querySelectorAll('.item > .trace-row').forEach(function (row) {
+    row.addEventListener('click', function () {
+      var item = row.parentElement;
+      item.classList.toggle('open');
+      row.setAttribute('aria-expanded', String(item.classList.contains('open')));
+    });
+  });
+
+  renderTabs();
+})();
+</script>
+</body>
+</html>

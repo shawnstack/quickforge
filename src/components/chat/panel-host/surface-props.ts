@@ -3,6 +3,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { promptApiKey } from '../surface'
 import type { WindowedChatSurfaceProps } from '../surface/chat-surface-types'
 import type { MessageActionsConfig } from '../surface/message-actions-context'
+import type { BotProcessOpenRequest } from '@/lib/bot-process-turn'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
 import type { ServerAgent } from '@/lib/server-agent'
 import type { AgentAccessMode } from '@/lib/types'
@@ -28,6 +29,7 @@ export function useChatSurfaceExtraProps(params: {
   hasRollbackTurn: boolean
   hasReviewFileChanges: boolean
   hasRevealFile: boolean
+  hasOpenBotProcess: boolean
   rolledBackTurns?: ReadonlySet<string>
   rollbackConfirmTitle?: string
   rollbackConfirmDescription?: string
@@ -52,6 +54,7 @@ export function useChatSurfaceExtraProps(params: {
     hasRollbackTurn,
     hasReviewFileChanges,
     hasRevealFile,
+    hasOpenBotProcess,
     rolledBackTurns,
     rollbackConfirmTitle,
     rollbackConfirmDescription,
@@ -128,6 +131,9 @@ export function useChatSurfaceExtraProps(params: {
   const onRevealFile = useCallback((relativePath: string, target?: WorkspaceExternalOpenTarget) => {
     propsRef.current.onRevealFile?.(relativePath, target)
   }, [propsRef])
+  const onOpenBotProcess = useCallback((request: BotProcessOpenRequest) => {
+    propsRef.current.onOpenBotProcess?.(request)
+  }, [propsRef])
 
   const messageActions = useMemo<MessageActionsConfig>(() => ({
     readOnly: hostProps.readOnly,
@@ -149,6 +155,7 @@ export function useChatSurfaceExtraProps(params: {
     onRollbackTurn: !hostProps.readOnly && hasRollbackTurn ? onRollbackTurn : undefined,
     onReviewFileChanges: hasReviewFileChanges ? onReviewFileChanges : undefined,
     onRevealFile: !hostProps.readOnly && hasRevealFile ? onRevealFile : undefined,
+    onOpenBotProcess: !hostProps.readOnly && hasOpenBotProcess ? onOpenBotProcess : undefined,
   }), [
     hostProps.readOnly,
     sideChatMode,
@@ -174,6 +181,8 @@ export function useChatSurfaceExtraProps(params: {
     onReviewFileChanges,
     hasRevealFile,
     onRevealFile,
+    hasOpenBotProcess,
+    onOpenBotProcess,
   ])
 
   return {

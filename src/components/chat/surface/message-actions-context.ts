@@ -2,6 +2,9 @@ import { createContext, useContext } from 'react'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { MessageWithUsage } from '../chat-utils'
 import type { RetryActionResult, TurnErrorTracker } from '../panel-decoration/turn-error-state'
+import type { BotProcessOpenRequest } from '@/lib/bot-process-turn'
+
+export type { BotProcessOpenRequest } from '@/lib/bot-process-turn'
 
 export type MessageActionsConfig = {
   readOnly: boolean
@@ -23,6 +26,7 @@ export type MessageActionsConfig = {
   onRollbackTurn?: (turnIds: string[]) => void
   onReviewFileChanges?: (relativePath: string) => void
   onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
+  onOpenBotProcess?: (request: BotProcessOpenRequest) => void
 }
 
 export const MessageActionsContext = createContext<MessageActionsConfig | null>(null)

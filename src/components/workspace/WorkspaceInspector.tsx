@@ -15,6 +15,7 @@ const TerminalDock = lazy(() =>
   import('@/components/terminal/TerminalDock').then((m) => ({ default: m.TerminalDock })),
 )
 import { SubagentRunDetailContent } from './SubagentRunDetailContent'
+import { BotProcessTabContent, type BotProcessAgentLike } from './BotProcessTabContent'
 import { WorkflowRunDetailContent } from './WorkflowRunDetailContent'
 import { SideChatTabContent, type SideChatComposerDraftMemory } from './SideChatTabContent'
 import { BackgroundTasksTabContent } from './BackgroundTasksTabContent'
@@ -60,6 +61,7 @@ type WorkspaceInspectorProps = {
   sideChatAgent: SideChatAgent
   sideChatInputMemory: SideChatComposerDraftMemory
   sideChatRevision: number
+  botProcessAgent?: BotProcessAgentLike | null
   sideChatEnabled: boolean
   backgroundTasks?: BackgroundTaskView[]
   onStopBackgroundTask?: (task: BackgroundTaskView) => void
@@ -78,7 +80,7 @@ const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
   'side-chat',
 ])
 
-export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false }: WorkspaceInspectorProps) {
+export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, botProcessAgent, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false }: WorkspaceInspectorProps) {
   const gitState = useInspectorGitState()
   const { setChanges, setGitBranch, setIsGitRepository, setGitLoadStatus, setGitError, gitControllerRef } = gitState
 
@@ -91,7 +93,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     [canUseTerminal, sideChatEnabled],
   )
   const tabState = useInspectorTabsState({ project, sessionId, canUseTerminal })
-  const { panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openAgentBrowserTabRef } = tabState
+  const { panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, openAgentBrowserTabRef } = tabState
 
   const [reviewFilterOpen, setReviewFilterOpen] = useState(false)
   const [reviewFilesNavTarget, setReviewFilesNavTarget] = useState<{
@@ -243,11 +245,13 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     } else if (request.kind === 'workflow') {
       const latest = workflowRunStore.get(request.payload.runId) ?? request.payload
       openWorkflowRunTabRef.current?.(latest)
+    } else if (request.kind === 'bot-process') {
+      openBotProcessTabRef.current?.(request.payload)
     } else if (request.kind !== 'side-chat' || sideChatEnabled) {
       openPanelTabRef.current?.(request.kind, viewFromPanelKind(request.kind))
     }
     onRequestHandled?.(request.id)
-  }, [goalBinding, onRequestHandled, open, openAgentBrowserTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
+  }, [goalBinding, onRequestHandled, open, openAgentBrowserTabRef, openBotProcessTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
   useInspectorWidth({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
 
   function updatePanelTab(id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) {
@@ -413,7 +417,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
               {t('mobileDesktopOnlyHint')}
             </div>
-          ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'agent-browser' ? (
+          ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'bot-process' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'agent-browser' ? (
             <div className="p-4 text-sm">{t('workspaceSelectProject')}</div>
           ) : !activePanelTab ? (
             <WorkspacePanelLanding
@@ -428,6 +432,8 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             ) : <div className="p-4 text-sm text-muted-foreground">{t('goalUnavailable')}</div>
           ) : activePanelTab.kind === 'subagent' ? (
             <SubagentRunDetailContent payload={activePanelTab.subagentRun} />
+          ) : activePanelTab.kind === 'bot-process' ? (
+            <BotProcessTabContent payload={activePanelTab.botProcess} agent={botProcessAgent} sessionId={sessionId} />
           ) : activePanelTab.kind === 'workflow' ? (
             <WorkflowRunDetailContent payload={activePanelTab.workflowRun} />
           ) : activePanelTab.kind === 'side-chat' ? (

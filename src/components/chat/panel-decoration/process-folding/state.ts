@@ -173,14 +173,14 @@ export function syncProcessGroupExpandedState(
   }
 }
 
-export type ProcessDisplayMode = 'standard' | 'result-first'
+export type ProcessDisplayMode = 'standard' | 'result-first' | 'bot-panel'
 
-/** 顶层过程组默认展开值：标准模式下只有正在流式的回合默认展开，结果优先模式始终默认收起；用户手动展开/收起后由 saved state 优先（resolveProcessExpandedState）。 */
+/** 顶层过程组默认展开值：标准模式下只有正在流式的回合默认展开，结果优先与 bot 面板模式始终默认收起；用户手动展开/收起后由 saved state 优先（resolveProcessExpandedState）。 */
 export function processGroupDefaultExpanded(
   isAgentStreaming: boolean,
   displayMode: ProcessDisplayMode = 'standard',
 ) {
-  if (displayMode === 'result-first') return false
+  if (displayMode === 'result-first' || displayMode === 'bot-panel') return false
   return isAgentStreaming
 }
 

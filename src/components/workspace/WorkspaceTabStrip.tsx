@@ -1,3 +1,4 @@
+import { Activity } from 'lucide-react'
 import { Bot, ChevronDown, Code2, Workflow, X } from 'lucide-react'
 import type { CSSProperties, Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { useCallback, useMemo } from 'react'
@@ -130,7 +131,7 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                         role="menuitem"
                         title={title}
                       >
-                        {filePath ? <FileIcon path={filePath} className="size-4 shrink-0" /> : tab.kind === 'subagent' ? <Bot className="size-4 shrink-0" /> : tab.kind === 'workflow' ? <Workflow className="size-4 shrink-0" /> : Icon ? <Icon className="size-4 shrink-0" /> : <Code2 className="size-4 shrink-0" />}
+                        {filePath ? <FileIcon path={filePath} className="size-4 shrink-0" /> : tab.kind === 'subagent' ? <Bot className="size-4 shrink-0" /> : tab.kind === 'workflow' ? <Workflow className="size-4 shrink-0" /> : tab.kind === 'bot-process' ? <Activity className="size-4 shrink-0" /> : Icon ? <Icon className="size-4 shrink-0" /> : <Code2 className="size-4 shrink-0" />}
                         <span className="min-w-0 flex-1 truncate">{label}</span>
                       </button>
                       <button
@@ -240,6 +241,8 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                           <Bot className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         ) : tab.kind === 'workflow' ? (
                           <Workflow className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
+                        ) : tab.kind === 'bot-process' ? (
+                          <Activity className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         ) : Icon ? (
                           <Icon className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         ) : (

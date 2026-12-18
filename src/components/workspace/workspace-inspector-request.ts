@@ -24,7 +24,7 @@ export function shouldHandleWorkspaceInspectorRequest(
 ): request is WorkspaceInspectorOpenRequest {
   if (!request || request.id === handledRequestId) return false
   if (request.scope && !workspaceInspectorRuntimeScopeMatches(request.scope, currentScope)) return false
-  if (request.kind === 'subagent' || request.kind === 'workflow' || request.kind === 'agent-browser') {
+  if (request.kind === 'subagent' || request.kind === 'workflow' || request.kind === 'bot-process' || request.kind === 'agent-browser') {
     return !request.projectId || request.projectId === currentScope.projectId
   }
   return request.projectId === currentScope.projectId

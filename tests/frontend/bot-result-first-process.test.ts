@@ -466,12 +466,12 @@ describe('Bot result-first process display mode', () => {
     expect(resultFirstPlan.get(1)?.processGroup?.placement).toBe('action-bar')
   })
 
-  it('wires AppMain, i18n copy, and CSS flex order for result-first mode', () => {
+  it('wires AppMain, i18n copy, and CSS flex order for bot process display mode', () => {
     const appMainSource = readFileSync('src/components/app/AppMain.tsx', 'utf8')
     const i18nSource = readFileSync('src/lib/i18n.ts', 'utf8')
     const processCss = readFileSync('src/styles/chat/process.css', 'utf8')
 
-    expect(appMainSource).toContain("processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'result-first' : 'standard'}")
+    expect(appMainSource).toContain("processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'bot-panel' : 'standard'}")
     expect(i18nSource).toContain("viewProcess: 'View process'")
     expect(i18nSource).toContain("hideProcess: 'Hide process'")
     expect(i18nSource).toContain("viewProcess: '查看过程'")

@@ -17,6 +17,7 @@ import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { RetryActionResult } from '../panel-decoration/turn-error-state'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
+import type { BotProcessOpenRequest } from '@/lib/bot-process-turn'
 import type { AgentAccessMode, ChatScope, ProjectInfo, RestoredDraft } from '@/lib/types'
 import type { ProcessDisplayMode } from '../surface/process-turn-model'
 
@@ -90,6 +91,7 @@ export type ChatPanelHostArtifactProps = {
   rolledBackTurns?: ReadonlySet<string>
   onReviewFileChanges?: (relativePath: string) => void
   onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
+  onOpenBotProcess?: (request: BotProcessOpenRequest) => void
   onArtifactsChange?: (artifacts: AiTurnArtifact[]) => void
   onLivePresentArtifacts?: (sessionId: string, artifacts: AiTurnArtifact[]) => void
 }
@@ -143,6 +145,7 @@ export type PropsRef = {
   rolledBackTurns?: ReadonlySet<string>
   onReviewFileChanges?: (relativePath: string) => void
   onRevealFile?: (relativePath: string, target?: WorkspaceExternalOpenTarget) => void
+  onOpenBotProcess?: (request: BotProcessOpenRequest) => void
   onArtifactsChange?: (artifacts: AiTurnArtifact[]) => void
   onLivePresentArtifacts?: (sessionId: string, artifacts: AiTurnArtifact[]) => void
   onContextUsageDisplayChange?: (sessionId: string, info: ContextUsageDisplayInfo) => void
@@ -236,6 +239,7 @@ export function buildPropsRefSnapshot(
     rolledBackTurns: props.rolledBackTurns,
     onReviewFileChanges: props.onReviewFileChanges,
     onRevealFile: props.onRevealFile,
+    onOpenBotProcess: props.onOpenBotProcess,
     onArtifactsChange: props.onArtifactsChange,
     onLivePresentArtifacts: props.onLivePresentArtifacts,
     onContextUsageDisplayChange: props.onContextUsageDisplayChange,

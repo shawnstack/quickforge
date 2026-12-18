@@ -262,7 +262,6 @@
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
-    margin-bottom: auto;
     width: 100%;
   }
 
@@ -285,6 +284,11 @@
     pointer-events: auto !important;
   }
 
+  /* 空态的输入框不在屏幕底边，下面紧跟项目选择器：去掉给普通对话留的底部安全区，两者才贴合。 */
+  .quickforge-chat-panel-empty-host .qf-chat-panel > .shrink-0 > .quickforge-composer-stack {
+    padding-bottom: 0;
+  }
+
   .quickforge-chat-panel-empty-host .quickforge-composer-shell {
     pointer-events: auto !important;
   }
@@ -301,8 +305,13 @@
     left: auto !important;
     width: 100% !important;
     transform: none !important;
-    padding: 0.65rem 0.5rem max(1rem, var(--qf-safe-bottom)) !important;
+    padding: 0.5rem 0.5rem max(1rem, var(--qf-safe-bottom)) !important;
     pointer-events: auto !important;
+  }
+
+  /* 手机端选择器紧跟输入框，触发区不再需要桌面端的固定行高，高度由内容决定。 */
+  .quickforge-empty-project-picker .quickforge-empty-project-trigger {
+    min-height: 0;
   }
 
   .quickforge-task-launcher {

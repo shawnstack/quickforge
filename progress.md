@@ -3,6 +3,19 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
+## 手机端新对话空态：项目选择器贴合输入框（2026-12-18）
+
+- 起因：用户反馈「手机端的项目选择没有贴着输入框」，要求分析定位。**首轮分析结论是错的**：当时只读了 CSS 规则里的 padding 做加法，推算间隙约 16px，归因为「桌面绝对定位 vs 手机文档流的间距没跟着改」。
+- **更正（用无头 Chrome 实测后推翻）**：手机 390px 视口下输入框底边到项目胶囊的真实间隙是 **325.83px**——不是间距问题，是选择器被甩到了屏幕最底部。根因是 `mobile.css` 给空态容器 `.quickforge-chat-panel-empty-host` 加了 `margin-bottom: auto`：纵向 flex 列里 auto margin 吃掉全部剩余空间（实测 296.16px），把欢迎语/输入框推到上方、把项目选择器单独挤到屏幕底。
+- 修复（只动 `src/styles/mobile.css`，三处）：① 去掉空态容器的 `margin-bottom: auto`——欢迎语的 `margin-top: auto` 仍吃掉剩余空间，但现在是把「输入框 + 选择器」**作为一组**推到底部，组内贴合；② 空态下输入框槽 `padding-bottom: 0`（`.qf-chat-panel > .shrink-0 > .quickforge-composer-stack` 那条底部安全区是给普通对话用的，空态输入框不在屏幕底边、下面还跟着选择器，留着就多出一截）；③ 选择器触发区 `min-height: 0`（桌面的 `4.1rem` 固定行高 + `align-items: flex-end` 会在胶囊上方留 14.73px 死高），并把选择器上内边距由 `0.65rem` 收到 `0.5rem`。
+- **实测对照（390 / 360 / 1280）**：间隙 `325.83 → 6.5px`、`293.83 → 6.5px`、桌面 `-11.33px` **完全未变**；触发区高 `53.3 → 38.56px`，桌面仍 53.3px。桌面端走绝对定位，本次零波及。
+- **中途走过的两段弯路（都靠实测拦下，未进代码）**：① 一度想把 `margin-top: auto` 挪到选择器上——那只是把同一块空白换个写法，选择器照样被推到底；② 一度给 dock 加 `padding-bottom: 0`，实测间隙纹丝不动——那 6.5px 在 `.quickforge-composer-stack` 上，不在 dock 上。
+- 测试：`tests/frontend/chat-content-width-css.test.ts` 新增「keeps the mobile project picker attached below the composer in the empty state」，守住上面三条契约（空态容器无 `margin-bottom: auto`、触发区 `min-height: 0`、空态输入框槽 `padding-bottom: 0`、选择器无 `margin-top: auto`）。**三条变异验证均已确认变红后恢复**：① 加回 `margin-bottom: auto`；② 触发区改回 `4.1rem`；③ 底部安全区改回 `0.5rem`。
+- 验证：相关 5 个测试文件 32 例全绿；`npx tsc -b` 通过；改动文件 `npx eslint` 0 问题；`npm run check:wiki` 无新增 DRIFT（现存 12 处均为既有 SSH 系列）。未跑 `npm run build`（非发布）。
+- 实测方法（可复用）：本机无 playwright/puppeteer 且不新增依赖，用 Node 24 自带 `WebSocket` 走 CDP 驱动已装的无头 Chrome；页面用项目自带 Vite 起只读静态服务，渲染**真实的 `NewChatProjectPicker`** + 按真实层级手搭的输入框（dock > stack > shell > relative > editor）。**坑**：`.quickforge-composer-dock` 是 `editor-decorations.ts:110` 运行时给编辑器祖父加的类，静态页要手工补上，否则选择器全部落空。探针放 `node_modules/.cache/`（已被 git 忽略），用完删除。
+- 文档：`docs/wiki/src/styles/README.md`（目录树登记 `mobile.css` 并写明三条契约；`empty-state.css` 条目补「桌面写死垂直位置、手机由 mobile.css 改文档流」）。未写行数声明，故无 DRIFT 风险。
+- Git：只提交本条线的文件（`mobile.css`、`chat-content-width-css.test.ts`、`styles/README.md` 中本条线的两处、状态文件）；并行线「手机端文件变化聚合卡」原样留在工作区未提交。提交前只跑了相关用例（用户选择不全量重跑）：5 文件 32 例全绿、`tsc -b` 通过、改动文件 eslint 0 问题；提交钩子跑了全量 `eslint .`。**提交前未重跑全量测试**。
+
 ## 置顶摘要禁用拖动 + 展开时对话正文让位（2026-12-18）
 
 - 起因：用户反馈点击置顶摘要后浮窗卡片遮挡对话正文；要求禁用拖动，并在展开时让对话布局压缩、不遮挡正文。经确认采用**方案 B**（浮窗位置不动，正文右缩），胶囊态保持悬浮不占位。

@@ -51,7 +51,7 @@ src/styles/
 │   ├── composer.css             # composer 外壳、textarea、回到顶部、命令建议
 │   ├── composer-overlays.css    # slash chip、文件引用建议
 │   ├── composer-controls.css    # 附件、plus 菜单、思考/权限、模型菜单、发送/停止、后台命令图标（`.quickforge-background-command-trigger` + `-badge`，点击直接开右侧面板）与 Subagent 浮层里的命令行 item（`-item` / `-copy` / `-stop` / `-log`，`renderBackgroundCommandItems` 复用）
-│   ├── empty-state.css          # 任务启动器、空对话、项目选择（含「在 workspace 下新建项目」内嵌面板）；空态的标题 / 输入框 dock / 项目选择器固定标准宽度（`--quickforge-chat-empty-state-max-width`），不随外观「内容宽度 = 宽」变宽；置顶摘要面板展开时这三者的居中点随正文列左移同样的量（`left: calc(50% - var(--quickforge-chat-column-shift))`）
+│   ├── empty-state.css          # 任务启动器、空对话、项目选择（含「在 workspace 下新建项目」内嵌面板）；空态的标题 / 输入框 dock / 项目选择器固定标准宽度（`--quickforge-chat-empty-state-max-width`），不随外观「内容宽度 = 宽」变宽；置顶摘要面板展开时这三者的居中点随正文列左移同样的量（`left: calc(50% - var(--quickforge-chat-column-shift))`）。桌面端这三者各自绝对定位、垂直位置写死；手机端由 `mobile.css` 改成文档流，见该文件
 │   ├── compact.css              # 对话区 icon-only 紧凑模式
 │   ├── interaction-cards.css    # 审批卡与 ask-user 向导卡（含回执分段 .quickforge-ask-answer-choice/-chip/-extra/-extra-label/-extra-text/-empty、跳过态 .quickforge-ask-review-row--skipped / .quickforge-ask-review-skip、已填写徽标 .quickforge-ask-custom-toggle--filled / .quickforge-ask-custom-filled）
 │   ├── runtime-notices.css      # 排队消息、SSE 重连、轮次错误
@@ -60,6 +60,7 @@ src/styles/
 │   ├── todo-summary.css         # Composer 上方 TodoWrite 收拢胶囊 + 悬停任务浮层
 │   ├── pinned-summary.css       # 桌面置顶摘要浮窗（固定位置、不可拖动；panel/capsule 交叉淡化）
 │   └── file-rollback.css        # 会话文件回滚弹窗
+└── mobile.css                   # ≤767px 窄屏覆盖层（与 `useMobileViewport` 同断点）；新对话空态在这里改成纵向 flex 文档流：欢迎语 `margin-top: auto` 吃掉剩余空间，把「输入框 + 项目选择器」作为一组推到底部，两者贴合。空态容器**不得**再加 `margin-bottom: auto`（会把选择器单独甩到屏幕底）、输入框槽不留普通对话的底部安全区、选择器触发区不用桌面的固定行高——三条契约由 `tests/frontend/chat-content-width-css.test.ts` 守住
 └── workspace/
     ├── workflow-detail.css      # run_workflow 运行详情无时间轴单页：概览 + 吸顶阶段头 + 轻量 Agent 行 / ToolMessage 工具行 + 折叠日志；已删除 --wf-tl-* 与 bar/track/axis/legend/now/grid/phase-track/parallel-group；工具连接线落在 Agent 图标中心，失败入口 / foot 低强调；脚本 sheet 默认展开、底部按钮带 active 态；错误横幅折叠为一个图标（`-error-toggle` 图标按钮，点击展开后 `-error-text` 在 40vh 内滚动）；阶段日志一律默认收起（error 只留 `-logs-flag` 标记）
     ├── inspector-tabs.css       # Workspace Inspector 顶部 Tab 条

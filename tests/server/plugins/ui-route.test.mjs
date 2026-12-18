@@ -353,6 +353,37 @@ describe('POST /api/plugins/:name/ui', () => {
   }, 20000)
 })
 
+describe('GET /api/plugins/audit', () => {
+  async function seedAudit() {
+    const audit = await import('../../../server/plugins/audit.mjs')
+    for (const action of ['one', 'two', 'three']) {
+      await audit.recordPluginAudit({ plugin: 'ui-test', action, outcome: 'ok' })
+    }
+  }
+
+  it('returns the whole log in newest-first order when no limit is asked for', async () => {
+    const { routes } = await importModules()
+    await seedAudit()
+
+    const response = await callRoute(routes, { method: 'GET', pathname: '/api/plugins/audit' })
+    expect(response.status).toBe(200)
+    expect(response.body.entries.map((entry) => entry.action)).toEqual(['three', 'two', 'one'])
+  })
+
+  it('falls back to the default page size for an empty, zero, negative or unusable limit', async () => {
+    const { routes } = await importModules()
+    await seedAudit()
+
+    for (const query of ['limit=', 'limit=0', 'limit=-3', 'limit=abc']) {
+      const { body } = await callRoute(routes, { method: 'GET', pathname: `/api/plugins/audit?${query}` })
+      expect(body.entries).toHaveLength(3)
+    }
+
+    const limited = await callRoute(routes, { method: 'GET', pathname: '/api/plugins/audit?limit=2' })
+    expect(limited.body.entries.map((entry) => entry.action)).toEqual(['three', 'two'])
+  })
+})
+
 describe('GET /api/plugins/:name/assets/*', () => {
   it('serves a declared panel asset', async () => {
     const { registry, routes } = await importModules()

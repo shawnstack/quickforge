@@ -1,4 +1,4 @@
-import { readJsonBody, sendJson } from '../utils/response.mjs'
+import { decodeSegment, readJsonBody, sendJson } from '../utils/response.mjs'
 import { createDreamingRepository } from '../sqlite/dreaming-repository.mjs'
 import { normalizeDreamingSettings, readDreamingSettings, saveDreamingSettings } from '../dreaming/settings.mjs'
 import { isDreamingRunning, modelLabelOf, nextScheduledRunAt, resolveDreamingModel, runDreaming } from '../dreaming/runner.mjs'
@@ -223,7 +223,7 @@ export async function handleDreamingApi(req, res, url, options = {}) {
     }
     if (rest[2] === 'restore') {
       if (req.method !== 'POST') throw requestError('Method not allowed', 405)
-      const run = repository.findRun(decodeURIComponent(rest[1]))
+      const run = repository.findRun(decodeSegment(rest[1]))
       if (!run) throw requestError('Dreaming run not found.', 404)
       let restored
       try {
@@ -235,7 +235,7 @@ export async function handleDreamingApi(req, res, url, options = {}) {
       return
     }
     if (req.method !== 'GET') throw requestError('Method not allowed', 405)
-    const run = repository.findRun(decodeURIComponent(rest[1]))
+    const run = repository.findRun(decodeSegment(rest[1]))
     if (!run) throw requestError('Dreaming run not found.', 404)
     sendJson(res, 200, { run })
     return

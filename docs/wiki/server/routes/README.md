@@ -44,7 +44,7 @@
 | `mcp.mjs` | 50 | MCP 服务器配置与连接状态查询（/api/mcp*） |
 | `memory.mjs` | 26 | 全局记忆 MEMORY.md 读写（/api/memory） |
 | `message-attachments.mjs` | 56 | 会话附件读取（?raw=1 返回字节，默认 JSON 返回 content 与元数据） |
-| `plugins.mjs` | 171 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`，附带 `serverBootId`）、重载、UI 资源与审计（/api/plugins*） |
+| `plugins.mjs` | 172 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`，附带 `serverBootId`）、重载、UI 资源与审计（/api/plugins*） |
 | `session-view.mjs` | 207 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
 | `terminal.mjs` | 214 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
 | `ssh.mjs` | 285 | SSH 远程主机 CRUD、连接测试/断开、~/.ssh/config 导入、Host Key TOFU 挑战确认、远端目录浏览与 /api/ssh/events SSE 流 |

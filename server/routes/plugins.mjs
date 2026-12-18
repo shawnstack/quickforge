@@ -82,8 +82,9 @@ export async function handlePluginsApi(req, res, url, context = {}) {
 
   if (req.method === 'GET' && url.pathname === '/api/plugins/audit') {
     const plugin = url.searchParams.get('plugin') || ''
-    const limit = Number(url.searchParams.get('limit'))
-    sendJson(res, 200, { entries: await listPluginAudit({ plugin, limit: Number.isFinite(limit) ? limit : 50 }) })
+    const requestedLimit = Number(url.searchParams.get('limit'))
+    const limit = Number.isFinite(requestedLimit) && requestedLimit > 0 ? requestedLimit : 50
+    sendJson(res, 200, { entries: await listPluginAudit({ plugin, limit }) })
     return
   }
 

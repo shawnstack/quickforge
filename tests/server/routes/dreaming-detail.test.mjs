@@ -240,3 +240,15 @@ describe('POST /api/dreaming/runs/:id/restore', () => {
     expect(json.error).not.toContain(directory)
   })
 })
+
+describe('malformed run ids', () => {
+  it('answers a broken percent escape with 400 instead of a server error', async () => {
+    const detail = await callSerialized('GET', '/api/dreaming/runs/%ZZ')
+    expect(detail.status).toBe(400)
+    expect(detail.json).toMatchObject({ code: 'INVALID_URI_ENCODING' })
+
+    const restore = await callSerialized('POST', '/api/dreaming/runs/%ZZ/restore')
+    expect(restore.status).toBe(400)
+    expect(restore.json).toMatchObject({ code: 'INVALID_URI_ENCODING' })
+  })
+})

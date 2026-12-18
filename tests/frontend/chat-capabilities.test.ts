@@ -3,6 +3,7 @@ import {
   applyChatPagePolicy,
   BOT_CHAT_CAPABILITIES,
   QUICKFORGE_CHAT_CAPABILITIES,
+  SHARED_CONVERSATION_CHAT_CAPABILITIES,
   SIDE_CHAT_UI_CAPABILITIES,
   shouldSendComposerInput,
 } from '../../src/lib/chat-capabilities'
@@ -65,6 +66,24 @@ describe('chat capabilities', () => {
 
   it('returns the same capabilities when no page policy narrows them', () => {
     expect(applyChatPagePolicy(QUICKFORGE_CHAT_CAPABILITIES, {})).toBe(QUICKFORGE_CHAT_CAPABILITIES)
+  })
+
+  it('keeps retry and access mode unavailable on the operable shared page', () => {
+    const narrowed = Object.keys(QUICKFORGE_CHAT_CAPABILITIES)
+      .filter((key) => SHARED_CONVERSATION_CHAT_CAPABILITIES[key] !== QUICKFORGE_CHAT_CAPABILITIES[key])
+      .sort()
+    expect(narrowed).toEqual(['accessMode', 'retry'])
+    expect(SHARED_CONVERSATION_CHAT_CAPABILITIES).toMatchObject({
+      retry: false,
+      accessMode: false,
+    })
+    const operated = applyChatPagePolicy(SHARED_CONVERSATION_CHAT_CAPABILITIES, { disableFork: true })
+    expect(operated).toMatchObject({
+      retry: false,
+      accessMode: false,
+      forkFromMessage: false,
+      rollback: true,
+    })
   })
 
   it('guards attachment-only and mixed attachment sends when attachments are disabled', () => {

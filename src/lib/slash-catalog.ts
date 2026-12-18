@@ -15,6 +15,7 @@ export type SlashCatalog = {
 }
 
 const catalogCache = new Map<string, SlashCatalog>()
+let cacheGeneration = 0
 
 async function fetchJsonPayload(url: string): Promise<unknown> {
   const response = await fetch(url, { cache: 'no-store' })
@@ -62,6 +63,7 @@ export async function fetchSlashCatalog(projectId?: string): Promise<SlashCatalo
   const cacheKey = projectId ?? ''
   const cached = catalogCache.get(cacheKey)
   if (cached) return cached
+  const generation = cacheGeneration
   try {
     const skillsUrl = projectId
       ? `/api/skills?available=true&projectId=${encodeURIComponent(projectId)}`
@@ -77,7 +79,7 @@ export async function fetchSlashCatalog(projectId?: string): Promise<SlashCatalo
     const agents = normalizeAgents(agentsPayload)
     if (!skills || !agents) return null
     const catalog: SlashCatalog = { skills, agents }
-    catalogCache.set(cacheKey, catalog)
+    if (generation === cacheGeneration) catalogCache.set(cacheKey, catalog)
     return catalog
   } catch {
     return null
@@ -85,9 +87,11 @@ export async function fetchSlashCatalog(projectId?: string): Promise<SlashCatalo
 }
 
 export function invalidateSlashCatalog() {
+  cacheGeneration += 1
   catalogCache.clear()
 }
 
 export function __resetSlashCatalogCacheForTests() {
+  cacheGeneration += 1
   catalogCache.clear()
 }

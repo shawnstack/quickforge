@@ -19,6 +19,7 @@ import { SharedServerAgent } from '@/lib/shared-server-agent'
 import type { SharedSessionState } from '@/lib/shared-server-agent'
 import type { RestoredDraft } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { SHARED_CONVERSATION_CHAT_CAPABILITIES } from '@/lib/chat-capabilities'
 
 type SharedPageError =
   | { kind: 'message'; text: string }
@@ -286,6 +287,7 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
 
       <ChatPanelHost
         agent={agent}
+        capabilities={SHARED_CONVERSATION_CHAT_CAPABILITIES}
         revision={0}
         agentAccessMode={workspaceToolsEnabled ? 'full-access' : 'default'}
         workspaceToolsEnabled={workspaceToolsEnabled}

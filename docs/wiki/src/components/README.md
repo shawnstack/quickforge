@@ -180,7 +180,7 @@ components/
 │   └── ScheduledTasksPageSections.tsx # 编辑器/详情/列表/历史纯 render helpers
 ├── share/
 │   ├── ShareConversationDialog.tsx # 分享对话对话框 (203 行)
-│   └── SharedConversationPage.tsx  # 查看分享的对话页面 (314 行)
+│   └── SharedConversationPage.tsx  # 查看分享的对话页面 (316 行)
 ├── app/                             # App 主装配层的独立 UI 区域（MainApp 保持接线，区域组件化）
 │   ├── AppDialogs.tsx               # 对话框层：`AppGitDialogs`（主区内 Git 图形 / 提交）+ `AppOverlays`（SSH 主机指纹验证弹窗与 SSH 事件流 / 目录选择 / 技能 / 新建 bot / bot 设置 / 分享 / toast）
 │   ├── AppMain.tsx                  # `<main>` 主区：会话顶栏（经 `ssh/useSessionSshHeader` 派生 SSH props）/ 对话区 / 全局终端坞（`AppMain` + 懒加载占位 `LazyPanelFallback`）
@@ -571,7 +571,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 ### SharedConversationPage.tsx
 
 - 查看他人分享的对话
-- 支持只读和操作模式
+- 支持只读和操作模式；可操作页向 `ChatPanelHost` 传 `SHARED_CONVERSATION_CHAT_CAPABILITIES`，关闭 retry / accessMode 控件（分享端点不支持这两个操作）
 - SSE 流式加载分享对话消息
 - 密码验证
 

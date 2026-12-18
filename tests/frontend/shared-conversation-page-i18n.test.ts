@@ -59,6 +59,7 @@ import { SharedConversationPage } from '../../src/components/share/SharedConvers
 import { Button } from '@/components/ui/button'
 import { ChatPanelHost } from '@/components/chat/ChatPanelHost'
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
+import { SHARED_CONVERSATION_CHAT_CAPABILITIES } from '../../src/lib/chat-capabilities'
 
 type Node = ReactElement<{ children?: unknown; className?: string; type?: unknown; onClick?: () => void; [key: string]: unknown }>
 function nodes(tree: unknown): Node[] {
@@ -136,5 +137,14 @@ describe('SharedConversationPage error fallbacks follow i18n', () => {
     expect(errorText()).toBe('server said no')
     applyAppLanguageFromSnapshot('zh')
     expect(errorText()).toBe('server said no')
+  })
+
+  it('passes the shared capability table so operable pages hide retry and access mode', async () => {
+    shareClient.unlockSharedConversation.mockResolvedValue({ permission: 'operate', title: 'T', share: { titleSnapshot: 'TS' } })
+    shared.Ctor.loadState.mockResolvedValue(shared.agent.state)
+    await unlockExpectingSuccess()
+    const panel = render().find((node) => node.type === ChatPanelHost)!
+    expect(panel.props.capabilities).toEqual(SHARED_CONVERSATION_CHAT_CAPABILITIES)
+    expect(panel.props.capabilities).toMatchObject({ retry: false, accessMode: false })
   })
 })

@@ -143,4 +143,37 @@ describe('fetchSlashCatalog', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })
+
+  it('does not cache an in-flight response that resolves after invalidation', async () => {
+    let releaseSkills: () => void = () => undefined
+    const skillsGate = new Promise<void>((resolve) => { releaseSkills = resolve })
+    const staleSkills = { available: true, skills: [{ name: 'stale-skill' }] }
+    const freshSkills = { available: true, skills: [{ name: 'fresh-skill' }] }
+    let requestCount = 0
+    fetchMock.mockImplementation(async (url: string) => {
+      requestCount += 1
+      if (requestCount <= 2) {
+        if (String(url).startsWith('/api/skills')) {
+          await skillsGate
+          return { ok: true, json: async () => staleSkills }
+        }
+        return { ok: true, json: async () => agentsPayload }
+      }
+      return routeResponse(String(url), [
+        { url: '/api/skills', payload: freshSkills },
+        { url: '/api/agent-profiles', payload: agentsPayload },
+      ])
+    })
+
+    const staleCatalog = fetchSlashCatalog('p1')
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    invalidateSlashCatalog()
+    releaseSkills()
+    await staleCatalog
+
+    const catalog = await fetchSlashCatalog('p1')
+
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(catalog?.skills.map((skill) => skill.name)).toEqual(['fresh-skill'])
+  })
 })

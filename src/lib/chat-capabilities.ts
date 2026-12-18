@@ -59,6 +59,12 @@ export const BOT_CHAT_CAPABILITIES: ChatCapabilities = Object.freeze({
   forkFromMessage: false,
 })
 
+export const SHARED_CONVERSATION_CHAT_CAPABILITIES: ChatCapabilities = Object.freeze({
+  ...QUICKFORGE_CHAT_CAPABILITIES,
+  accessMode: false,
+  retry: false,
+})
+
 type ChatPagePolicy = {
   readOnly?: boolean
   disableFork?: boolean

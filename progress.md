@@ -11,7 +11,7 @@
 - 验证：`npm run check:wiki:strict` 通过，`matched=458 resolved=445 historical=13 unresolved=0 nonRepo=0 bad=0`（改前 `resolved=433 bad=12`，12 处由「数字对不上」转为已核对；`unresolved` 前后都是 0，说明没有把声明改歪成漏检）。`git diff -U0 docs/wiki/` 逐行复核：只有数字变，说明文字、括号、路径前缀、表格列数一字未动。**未跑 test / lint / build**——本轮只改 `docs/wiki/` 下三份 README 的数字，`src/`、`server/`、`tests/` 零改动，eslint / vitest 都不覆盖 wiki 文档；本轮针对性检查就是 `check:wiki:strict`。
 - 无相关测试可跑：`tests/` 下 grep `check-wiki-line-claims` 零命中，校验器 `scripts/check-wiki-line-claims.mjs` 没有配套测试文件（如需可另立一条线补）。
 - 未触碰：`src/styles/*`、`docs/wiki/src/styles/README.md`、`tests/frontend/font-size-tokens-css.test.ts` 属并行线「输入框字号接入统一 token」（已由 `f651f95b` 独立提交），本轮只写自己的三份 wiki README 与状态文件。
-- Git：**未提交**（用户当时未要求；本轮只改文档数字，改动为 `docs/wiki/{server/routes,src/components,src/lib}/README.md` 三文件 + 状态文件）。
+- Git：`05e11e4a docs(wiki): 清理行号漂移，check:wiki 归零`（5 文件，41 增 / 13 删），已推送 `origin/dev`（`4f2b39f4..05e11e4a`，`rev-list` 复核 `0 0`）。提交钩子跑了全量 `eslint .` 通过（0 errors，3 warning 来自既有 `coverage/`）。
 
 ## 左上角品牌 icon 改为侧栏开合（2026-12-18）
 
@@ -52,6 +52,7 @@
 - 文档：`docs/wiki/src/styles/README.md` 归属规则新增一条，说明字号刻度的来源、不引用对话字号、存量字面量的迁移口径与契约测试位置。
 - **遗留（本次刻意不做）**：其余 36 个样式文件的 ~390 处字面量与 670 处 Tailwind `text-*` 仍是硬编码；`composer-controls.css` / `composer-overlays.css` 里属于输入框弹层（加号菜单、模型菜单、上下文用量浮层等）的 ~36 处也未迁移——用户选的范围是「只统一 composer」主体，弹层是否算在内未确认，迁移口径已写进 wiki，可随时按同一刻度推进。
 - 操作备注：PowerShell 里 `$ErrorActionPreference='Stop'` 会把 vitest 写到 stderr 的正常日志当异常中断整个脚本，批量变异脚本不要开它；单行 `powershell -Command` 里函数调用 `Run 'label'` 会被解析器拆错，稍长的脚本写成临时 `.ps1` 用完即删。
+- Git：`f651f95b feat(styles): 输入框字号接入统一字号刻度 token`（7 文件，144 增 / 8 删），已推送 `origin/dev`（`4f2b39f4..05e11e4a`，`rev-list` 复核 `0 0`）。提交钩子跑了全量 `eslint .` 通过。
 
 ## Notes
 

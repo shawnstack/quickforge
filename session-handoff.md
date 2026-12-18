@@ -18,8 +18,8 @@
   - 12 处既有漂移已清零，之后跑 `npm run check:wiki` 若再出现 DRIFT 就是新引入的了（`npm run check:wiki:strict` 会拦截）。
   - 可选：给 `scripts/check-wiki-line-claims.mjs` 补一份校验器自身的测试（目前没有），另立一条线做。
 - **blocker**：无。
-- **未归档的原因**：并行线「输入框字号接入统一 token」的段落还在活文件里（它已由 `f651f95b` 单独提交，本轮已提交待补哈希）；此时跑 `node scripts/archive-harness.mjs` 会把别的线挤到归档里，故本轮**没跑归档**，等这边落地后再跑一次即可（脚本幂等，先 `--dry-run`）。
-- **Git**：本轮改动 = 上述 3 份 wiki README + `progress.md` + `session-handoff.md`（哈希见提交后回填条目）；并行线「输入框字号接入统一 token」已由 `f651f95b` 独立提交，未混入本次提交。
+- **未归档的原因**：`progress.md` / `session-handoff.md` 活文件里还并列着同日的另外三轮（品牌 icon 侧栏开合、手机端两条线、输入框字号 token），跑 `node scripts/archive-harness.mjs` 会按「只保留第一段」把其余几轮挤到归档里，故本轮**没跑归档**；之后任一轮落地或提交时再跑一次即可（脚本幂等，先 `--dry-run`）。
+- **Git**：`05e11e4a docs(wiki): 清理行号漂移，check:wiki 归零`（5 文件，41 增 / 13 删），已推送 `origin/dev`（`4f2b39f4..05e11e4a`，`rev-list` 复核 `0 0`）。本轮改动 = 3 份 wiki README + `progress.md` + `session-handoff.md`；并行线「输入框字号接入统一 token」已由 `f651f95b` 独立提交，未混入本次提交。
 
 ## 本轮：左上角品牌 icon 改为侧栏开合（2026-12-18）
 
@@ -71,7 +71,7 @@
 
 ## 本轮：输入框字号接入统一 token（2026-12-18）
 
-> **从这里接**：用户问「描述你想做的事」这几个字的大小是否全局统一管理；核实是**不是**（输入框走 `composer.css` 手写的 `0.95rem`，与对话字号脱钩），用户要求「都统一管理」。经确认范围收窄为**只统一 composer**、计算方式为**界面字号 × 比例**。已实现并验证，**未提交**（工作区 4 个文件改动）。
+> **从这里接**：用户问「描述你想做的事」这几个字的大小是否全局统一管理；核实是**不是**（输入框走 `composer.css` 手写的 `0.95rem`，与对话字号脱钩），用户要求「都统一管理」。经确认范围收窄为**只统一 composer**、计算方式为**界面字号 × 比例**。已实现、已提交并推送（`f651f95b`，见本轮末尾「Git」条）。
 
 - **改动文件**：
   - `src/styles/foundation.css`：unlayered `:root` 新增字号刻度 `--quickforge-fs-2xs…4xl`（0.625→1.5rem）与 `--quickforge-fs-composer: 0.95rem`
@@ -89,3 +89,4 @@
 - **环境备注**：
   - PowerShell 批量脚本不要开 `$ErrorActionPreference='Stop'`——vitest 写 stderr 的正常日志会中断脚本；稍长脚本写临时 `.ps1` 用完即删，单行 `-Command` 里函数调用会被解析器拆错。
   - 改 `progress.md` 时只做「在顶部插入新段落」，不要用带大段 `oldText` 的替换去触碰上一轮已提交的条目（本轮曾误删一条，已用 `git checkout -- progress.md` 恢复后重做）。
+- **Git**：`f651f95b feat(styles): 输入框字号接入统一字号刻度 token`（7 文件，144 增 / 8 删），已推送 `origin/dev`（`4f2b39f4..05e11e4a`，`rev-list` 复核 `0 0`）。提交钩子跑了全量 `eslint .` 通过。

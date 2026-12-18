@@ -49,6 +49,13 @@ export async function snapshotMemory({ runId, dataDir: baseDir } = {}) {
  * Replace-in-place rather than "undo the diff": the diff is the agent's own
  * account of what it did, and trusting it to describe a failed run is how you end
  * up with a half-restored folder.
+ *
+ * Both folders run to completion before the error escapes. `Promise.all` rejected
+ * the moment the first folder failed, which left its sibling mid-swap: the caller
+ * already had the error and a 500 in hand while the other folder was still building
+ * its staging copy and about to be renamed into place. Whoever checks what the
+ * restore did (a retry, the next run, a test asserting no scratch folders survive)
+ * would be reading a folder that was changing underneath it.
  */
 export async function restoreMemorySnapshot(runId, options = {}) {
   const root = snapshotDirOf(runId, options)
@@ -57,10 +64,14 @@ export async function restoreMemorySnapshot(runId, options = {}) {
   } catch {
     throw Object.assign(new Error('这次运行的文件快照已经不在了，无法回滚。'), { statusCode: 409 })
   }
-  const [working, experiences] = await Promise.all([
+  const restored = await Promise.allSettled([
     replaceNoteDirFromSnapshot(path.join(root, 'notes'), workingMemoryDir(options)),
     replaceNoteDirFromSnapshot(path.join(root, 'experiences'), experiencesDir(options)),
   ])
+  const failure = restored.find((result) => result.status === 'rejected')
+  if (failure) throw failure.reason
+  const working = restored[0].value
+  const experiences = restored[1].value
   const rebuilt = await readExperienceIndex(options).catch(() => null)
   if (rebuilt?.entries) {
     const repo = await resolveExperienceUsageRepository(options)

@@ -134,6 +134,38 @@ describe('memory snapshots', () => {
     expect(error.message).not.toContain(directory)
   })
 
+  it('waits for both folder restores to settle before reporting a failure', async () => {
+    await seedMemory()
+    await snapshotMemory({ runId: 'run-both', dataDir: directory })
+    await writeFile(path.join(notesDir(), '一.md'), '# 一\n\n被改坏了', 'utf8')
+    await writeFile(path.join(directory, 'memory', 'experiences', '经验.md'), '# 经验\n\n被改坏了', 'utf8')
+
+    const realCopyFile = fsPromises.copyFile
+    const experiencesSnapshot = path.join(snapshotDirOf('run-both', options()), 'experiences')
+    const spy = vi.spyOn(fsPromises, 'copyFile').mockImplementation(async (...args) => {
+      if (String(args[0]).startsWith(experiencesSnapshot)) {
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        return realCopyFile(...args)
+      }
+      throw Object.assign(
+        new Error(`EBUSY: resource busy or locked, copyfile '${String(args[0])}' -> '${String(args[1])}'`),
+        { code: 'EBUSY', path: args[0] },
+      )
+    })
+    try {
+      const { error } = await settle(restoreMemorySnapshot('run-both', options()))
+      const leftovers = await scratchLeftovers()
+      const experience = await readFile(path.join(directory, 'memory', 'experiences', '经验.md'), 'utf8')
+      await new Promise((resolve) => setTimeout(resolve, 150))
+
+      expect(error).toMatchObject({ statusCode: 500, targetPreserved: true })
+      expect(leftovers).toEqual([])
+      expect(experience).toContain('何时用')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('puts the old folder back when the swap itself fails', async () => {
     await seedNotes({ '一.md': '# 一\n\n回滚前的原文' })
     await snapshotMemory({ runId: 'run-rename', dataDir: directory })

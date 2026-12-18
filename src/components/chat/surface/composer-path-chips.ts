@@ -1,5 +1,3 @@
-import type { PastedPathRange } from '@/lib/pasted-path-ranges'
-
 export interface PathBatch {
   id: number
   at: number
@@ -25,22 +23,6 @@ export function expandPathBatches(text: string, batches: PathBatch[], ranges?: {
     cursor = batch.at
   }
   return expanded + text.slice(cursor)
-}
-
-/** Convert the current path batches to ranges in the canonical textarea text. */
-export function pastedPathRanges(text: string, batches: PathBatch[]): PastedPathRange[] {
-  let canonicalOffset = 0
-  const ranges: PastedPathRange[] = []
-  let cursor = 0
-  for (const [index, batch] of batches.entries()) {
-    const between = index > 0 && batch.at === cursor ? ' ' : text.slice(cursor, batch.at)
-    canonicalOffset += between.length
-    const pasted = formatPastedFilePaths(batch.paths.map(item => item.path))
-    ranges.push({ start: canonicalOffset, end: canonicalOffset + pasted.length })
-    canonicalOffset += pasted.length
-    cursor = batch.at
-  }
-  return ranges
 }
 
 /** The visual caret at an anchor is AFTER its chips. Thus typing at that

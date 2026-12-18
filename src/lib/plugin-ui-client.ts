@@ -47,10 +47,6 @@ export function usePluginUiSnapshot(): PluginUiSnapshot {
   return snapshot
 }
 
-export function getPluginUiSnapshot(): PluginUiSnapshot {
-  return snapshot
-}
-
 export async function loadPluginUi(): Promise<void> {
   if (loadPromise) return loadPromise
   loadPromise = (async () => {

@@ -20,11 +20,8 @@
 | F-13 | `src/components/chat/panel-decoration.ts` | readOnly 检查提前，避免给即将移除的 composer 注册 handler |
 | F-14 | `src/lib/share-client.ts` | 分享密码生成优先使用 `crypto.getRandomValues`，仅在不可用时回退 `Math.random` |
 | F-06 | `src/components/share/SharedConversationPage.tsx`, `src/components/settings/SettingsWorkspacePage.tsx`, `src/components/sidebar/chat-sidebar/SidebarSessionRow.tsx`, `src/hooks/useAppTerminal.ts` | 剩余硬编码中文全部改走 i18n：分享页 11 处（默认标题、局域网标题、密码说明、解锁按钮、徽标与状态、只读布局提示、复制按钮文案与 aria-label / title；密码 placeholder 复用 `sharePasswordTitle`，只读复制链接复用 `copyShareLink`）新增 12 个键；设置页「返回工作区 / 返回设置 / 返回顶部」（`backToWorkspace` / `backToSettings` / `backToTop`）；侧栏会话行运行中 / 未读 `aria-label`（`sessionRunning` / `sessionUnread`）；终端远程客户端拒绝提示（`terminalRemoteClientUnavailable`）。测试断言渲染结果随语言切换、且四个文件注释外无中文字面量 |
+| F-18 | `src/hooks/useSentinel.ts` | 哨兵节点改由 `useState` 持有、把 setter 当 callback ref 返回（原来只建一次 IntersectionObserver，节点被替换后观察的还是旧节点）。节点变化即重建观察者并 disconnect 旧的；首次渲染时哨兵尚未挂上、随后才出现也能被观察；`onIntersect` 经 `callbackRef` 取最新值；`enabled` 翻转与卸载同样断开。回归见 `tests/frontend/use-sentinel.test.ts`（节点替换后重新观察新节点 / 延迟挂载 / 交叉时用最新回调 / `enabled` 翻转与卸载断开 / 最近可滚动祖先作 root） |
 
 ## 保留：后续专项确认 / 修复
 
-### F-18. `useSentinel` IntersectionObserver 不在 DOM 节点变化时重新 observe
-
-**文件:** `src/hooks/useSentinel.ts`
-
-当前使用场景中 sentinel 节点较稳定，实际触发概率低。若后续列表 DOM 结构更频繁重建，再改为 callback ref + state 触发重新 observe。
+当前无条目（原 F-18 已修复，见上表）。

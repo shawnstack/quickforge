@@ -388,14 +388,6 @@ export function isGoalV2(goal: GoalState | null | undefined): boolean {
   return Boolean(goal?.phase)
 }
 
-export function isGoalV2Terminal(goal: GoalState): boolean {
-  return goal.phase === 'complete'
-}
-
-export function isGoalV2Active(goal: GoalState): boolean {
-  return goal.phase === 'active'
-}
-
 export function goalV2CanPause(goal: GoalState): boolean {
   return goal.phase === 'active'
 }
@@ -403,18 +395,4 @@ export function goalV2CanPause(goal: GoalState): boolean {
 export function goalV2CanResume(goal: GoalState): boolean {
   if (goal.phase === 'paused' || goal.phase === 'blocked') return true
   return goal.phase === 'active' && goal.activation === 'disarmed'
-}
-
-export function goalV2CanClear(goal: GoalState): boolean {
-  return goal.phase !== 'complete'
-}
-
-export function goalV2CanEdit(goal: GoalState): boolean {
-  return goal.phase !== 'complete'
-}
-
-export function goalV2RoundsRemaining(goal: GoalState): number {
-  const max = goal.maxRounds ?? goal.budget.maxIterations ?? 0
-  const used = goal.roundsStarted ?? goal.usage.iterations ?? 0
-  return Math.max(0, max - used)
 }

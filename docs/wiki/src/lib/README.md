@@ -64,11 +64,11 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5962 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5856 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
-| `goal.ts` | 420 | Goal 模式前后端共享契约：状态/准则/证据/预算类型、防御归一化（容忍旧服务端缺字段、坏项丢弃）、状态语义纯函数（终态/活跃/旋转、可编辑/可确认/可暂停/可恢复/可接受、`goalAcceptanceCheck` 与时长整分钟展示） |
+| `goal.ts` | 398 | Goal 模式前后端共享契约：状态/准则/证据/预算类型、防御归一化（容忍旧服务端缺字段、坏项丢弃）、状态语义纯函数（终态/活跃/旋转、可编辑/可确认/可暂停/可恢复/可接受、`goalAcceptanceCheck` 与时长整分钟展示） |
 | `goal-ui.ts` | — | Goal UI 共享 store：按 `sessionId + goalId` 管理 pending / dirty / error 与草稿；运行中可保留草稿，外部 objective 冲突保留 dirty 文本；dirty 允许 `revise` / `pause` / `cancel`，其余动作受守卫；挂载钉键/释放与 LRU 保留草稿，导航事件携带 progress/edit 打开侧栏 |
 | `goal-edit.ts` | — | 目标安全保存编排：确认 pause、限时等待权威 paused 且非 streaming，再 revise；校验 session/goal/基线，支持取消只读等待，不重试 POST、客户端不另发 confirm/resume；服务端 revise 的新规划正常持久化后自动执行 |
 | `server-agent.ts` | 34 | 上帝模块治理⑥（2026-11-12）后的**门面**：只 re-export `ServerAgent` 类（`server-agent/agent.ts`）、`fetchActiveAgentStatuses`（`server-agent/runtime-status.ts`）与既有 SSE 单例/共享类型（`global-agent-sse-client.ts` / `server-agent-types.ts`）；导出面与拆分前逐名一致，21 个导入方零改动 |
@@ -125,7 +125,7 @@
 | `types.ts` | 118 | 应用层共享类型定义（会话元数据/数据、项目、草稿等）；`AgentAccessMode` 与三个 `agentAccessMode*` 纯函数已迁到 `agent-access-mode.ts`，此处仅 re-export 以保持 `@/lib/types` 旧导入路径（20 处环外消费方零改动）；`ServerAgent` / `ServerAgentContextCompaction` 为 type-only 具名导入（`@/lib/server-agent/agent`、`@/lib/server-agent-types`），不再经 `@/lib/server-agent` 门面 |
 | `agent-access-mode.ts` | 17 | Agent 访问模式（`default` / `full-access`）契约：`AgentAccessMode` 类型与 `agentAccessModeFromYoloMode` / `normalizeAgentAccessMode` / `agentAccessModeToYoloMode` 纯函数（自 `types.ts` 逐字迁出，签名实现不变）；零 import，故 `server-agent/` 与 UI 都能直接依赖而不经 `types.ts`，切断 `types.ts ↔ server-agent` 运行时环 |
 | `utils.ts` | 6 | 通用工具函数（cn） |
-| `message-utils.ts` | 140 | 消息处理工具 |
+| `message-utils.ts` | 136 | 消息处理工具 |
 | `mermaid-renderer.ts` | 67 | 共享 Mermaid 动态加载、SVG 安全检查和渲染工具 |
 | `custom-model-selector.ts` | 233 | 自定义模型选择器；主聊天可通过可选无参回调在桌面浮层与移动抽屉底部显示“自定义模型”，点击先关闭选择器再打开设置，未传回调的共享对话/表单复用场景不显示 |
 | `clipboard-polyfill.ts` | 51 | 剪贴板 API polyfill |
@@ -183,7 +183,7 @@
 | `pinned-summary-events.ts` | 13 | 会改变置顶摘要投影的 agent 事件集合（todos / 终端 subagent / 运行中 subagent / 后台命令各自的**结构性**边界）；刻意不含 `tool_execution_update`——它按服务端合帧率（约 20fps）原地刷 toolResult 行 |
 | `plugin-features-client.ts` | 189 | 已启用插件特性前端状态客户端：单飞拉取 `GET /api/plugins/features`（`loadPluginFeatures` / `refreshPluginFeatures`，失败不锁死冷启动），并订阅 `globalAgentSseClient` 的 `plugins_changed` SSE 事件经 `applyPluginFeaturesSnapshot` 按 `serverBootId`（重启重置基线）与 `pluginsRevision` 单调递增防乱序更新；提供 `usePluginFeatureEnabled`（`useSyncExternalStore`）、`isPluginFeatureEnabledSync` 与 `subscribePluginFeatures`，供 `PluginsPage.tsx`、`AssistantMessage.tsx` 与 `use-inline-cards-surface.ts` 消费 |
 | `plugin-ui-bridge.ts` | 46 | L2 插件面板 postMessage 桥的契约：封闭方法表 `kv.get` / `kv.set` / `notify` / `callTool`，`callTool` 只接受 `plugin__<本插件>__<tool>`；刻意是纯函数，可脱离 React 与 DOM 单测 |
-| `plugin-ui-client.ts` | 189 | 声明式插件 UI 的客户端 store：一次冷加载快照（`GET /api/plugins/ui`）+ 每次动作的 slot 覆盖（`POST /api/plugins/:name/ui`），放在 React 之外，让三处挂载点共享同一次请求与同一份真相 |
+| `plugin-ui-client.ts` | 185 | 声明式插件 UI 的客户端 store：一次冷加载快照（`GET /api/plugins/ui`）+ 每次动作的 slot 覆盖（`POST /api/plugins/:name/ui`），放在 React 之外，让三处挂载点共享同一次请求与同一份真相 |
 | `plugin-ui-resolve.ts` | 29 | 插件 UI 载荷的纯替换：`resolvePluginUiPayload` 把 `$slot.*` / `$state.*` 换成当前作用域的值；独立成文件，既让渲染器保持组件模块（react-refresh），又可无 React 单测 |
 | `plugin-ui-types.ts` | 86 | 插件 UI 共享类型（节点类型 / slot 名 / 快照 / 事件 / toast），刻意零依赖，store 与展示组件都能直接导入 |
 | `project-expanded-ids.ts` | 58 | 项目树展开状态持久化（`quickforge:expanded-project-ids:v1`）：归一化、`load` / `save`、`pruneExpandedProjectIds` 清理已不存在的 id；localStorage 不可用时静默降级 |
@@ -206,7 +206,7 @@
 
 ## 核心模块
 
-### i18n.ts (5962 行)
+### i18n.ts (5856 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 
@@ -394,7 +394,7 @@
 
 `src/components/workspace/WorkflowRunDetailContent.tsx`（488 行）承担详情面板的**无时间轴单页步骤流**（完整契约见 `docs/wiki/src/components/README.md` 同名小节）：概览（状态点 + 总耗时 + 规模 + 派生统计；失败步骤显示「N 个失败步骤 · 定位」）+ 吸顶阶段头 + `workflowPhaseSteps` 交错的轻量 Agent 行 / ToolMessage 工具行 + 折叠日志。Agent 行只做入口：图标 + 任务名 + profile + 状态 + 外链提示，点击仍经 `subagentRunStore` + `OPEN_SUBAGENT_RUN_EVENT` 打开原子 Agent 详情，queued 禁用，不渲染当前工具跑马灯；工具行可展开 input/output，detailed 模式才显示参数 JSON；并行只在组首保留「并行×N」文字标记。日志一律默认收起（error 级只在头部留标记点，不自动铺开），时间/消息两列，错误只染消息；`run.error` 仍走错误横幅，折叠态只有一个错误图标（点击就地展开原文，展开后 40vh 内滚动）；底部固定区提供脚本与结果抽屉（脚本 sheet 默认展开、可手动收起；两者都无时整条隐藏，预算行随脚本 sheet 头部）。审批卡对 `run_workflow` 使用 `runWorkflow` 标签，`source.type === 'workflow'` 时显示 `toolApprovalRiskWorkflow` 风险说明；`tool()` 的审批 source 为 `workflow-tool`，显示 Workflow 徽标。回归见 `tests/frontend/workflow-renderer.test.ts` 与 `tests/frontend/workflow-step-interaction.test.ts`。
 
-**残留 i18n 键**：`workflowDetailTimelineLegend*`、`workflowDetailTimelineHint`、`workflowDetailNow`/`NowTitle`、`workflowDetailLogsExpand`/`LogsCollapse`、`workflowDetailCopyTrace` 只存在于 `src/lib/i18n.ts` 定义处（中英各一份），仓库内已无引用点，属时间轴时代的遗留，保留待清理。
+**残留 i18n 键**：时间轴时代的 `workflowDetailTimelineLegend*`（`Agent` / `Tool` / `Parallel`）与 `workflowDetailCopyTrace` 在 `src/`、`server/`、`tests/` 里已无任何引用，已从 `src/lib/i18n.ts` 删除；同批清掉的零引用键共 53 个，`src/lib/i18n.ts` (5926 行 → 5856 行，中英各删 53 行)。`workflowDetailTimelineHint`、`workflowDetailNow`/`NowTitle`、`workflowDetailLogsExpand`/`LogsCollapse` 仍被 `tests/frontend/workflow-renderer.contracts.test.ts` 钉住，定义保留。
 
 ### tool-artifacts.ts
 
@@ -517,7 +517,7 @@
 | `thinking-slider.ts` | 思考等级滑杆：五档常驻整列文字用 `translateY` 翻滚（不用节点入场/退场，避免快速换档重叠）、渐变轨道 + 单圆圈、canvas 粒子拖尾随档位改变密度/流速/拖尾长度并按轨道圆角裁剪。`prefers-reduced-motion` 下关闭粒子与动画。**定位文字列时不能假设已布局**：滑杆先创建、后 append 到弹层，首帧 `offsetHeight` 恒为 0，必须用根字号推算的兜底行高（`--quickforge-thinking-line` = 1.2rem），等 ResizeObserver 拿到实测值后再无动画校正；非法/不支持的档位（含上游 `minimal`）经 `toSliderLevel()` 收敛，避免 `indexOf(-1)` 把几何算成 NaN |
 | `thinking-levels.ts` | 思考等级词表与标签（off/low/medium/high/xhigh），跨模块契约：服务端同步、持久化、子代理运行详情共用 |
 
-### message-utils.ts (140 行)
+### message-utils.ts (136 行)
 
 **用途**: 消息处理工具函数。
 

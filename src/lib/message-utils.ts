@@ -134,7 +134,3 @@ export function titleNeedsGeneration(title: string) {
 export function hasUserMessage(messages: AgentMessage[]) {
   return messages.some((message) => message.role === 'user' || message.role === 'user-with-attachments')
 }
-
-export function shouldSaveSession(messages: AgentMessage[]) {
-  return hasUserMessage(messages) && messages.some((message) => message.role === 'assistant')
-}

@@ -176,7 +176,7 @@ export function ShareConversationDialog({
                           <Button variant="ghost" size="icon" onClick={() => void copyExistingShare(share)} aria-label={t('shareDialogCopyLink')} title={t('shareDialogCopyLink')}>
                             <Copy className="size-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="text-destructive" onClick={() => void revoke(share.id)} aria-label={t('shareDialogRevoke')} title={t('shareDialogRevoke')}>
+                          <Button variant="ghost" size="icon" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => void revoke(share.id)} aria-label={t('shareDialogRevoke')} title={t('shareDialogRevoke')}>
                             <Trash2 className="size-4" />
                           </Button>
                         </>

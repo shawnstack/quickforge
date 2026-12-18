@@ -1,5 +1,3 @@
-import type { AgentAccessMode } from '@/lib/types'
-
 export type AgentAccessMenuCloser = () => void
 
 let closeRequested: AgentAccessMenuCloser | null = null
@@ -24,13 +22,4 @@ export function registerAgentAccessMenuCloser(closer: AgentAccessMenuCloser | nu
 export function removeAgentAccessMenu(_panel?: HTMLElement | null, scoped = false): void {
   if (scoped && !closeRequested) return
   closeRequested?.()
-}
-
-/**
- * The access-mode vocabulary the trigger/menu labels use. Kept next to the close
- * path so callers that only need the label key do not pull in the React
- * component.
- */
-export function agentAccessModeLabelKey(mode: AgentAccessMode): 'agentAccessFullLabel' | 'agentAccessDefaultLabel' {
-  return mode === 'full-access' ? 'agentAccessFullLabel' : 'agentAccessDefaultLabel'
 }

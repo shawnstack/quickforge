@@ -16,6 +16,7 @@
 - 验证：定向 4 文件 65 例全绿（最终形态上跑）；`npx tsc -b` 通过、改动文件 eslint 0 问题（同样在最终形态上重跑）。全量 `npx vitest run` 在最终形态上重跑，结果见下方「全量」条。未跑 `npm run build`（非发布）。
 - 全量（最终形态上重跑）：781 文件通过 / 1 文件加载失败（`tests/server/ssh-remote-e2e.test.mjs`，报 `Cannot find package 'ssh2'`——本机 `node_modules/ssh2` 未安装，属环境缺包、与本轮无关且用例未跑）、用例 7642 通过 / 2 跳过 / 0 失败。同一数字在上一版（两枚按钮都在）上也一致，因为改动只在组件 JSX 内部、用例数没变。
 - 备注：本次改动与工作区里另一条并行线（输入框字号 token）互不相干，各自只碰自己的文件；`progress.md` 段落在并行线提交 `e74200e6` 重排文件时被重新排版过（我这一段标题前一度少了空行，已补）。
+- Git：`dc3b1a7d fix(sidebar): 左上角品牌 icon 改为侧栏开合，展开态保留收起按钮`（7 文件，127 增 / 22 删），已推送 `origin/dev`（`f29ee256..dc3b1a7d`，`rev-list` 复核 `0 0`）。用户选择**只提本条线**：并行线的 `src/styles/*`、`docs/wiki/src/styles/README.md` 与未跟踪的 `tests/frontend/font-size-tokens-css.test.ts` 都留在工作区未提交，`progress.md` / `session-handoff.md` 提交里也**只含我这一段**（并行线段落从提交版剔除、提交后又还原回工作区）。提交钩子跑了全量 `eslint .` 通过（0 errors，3 个 warning 来自既有的 `coverage/`）。
 
 ## 手机端新对话空态：项目选择器贴合输入框（2026-12-18）
 

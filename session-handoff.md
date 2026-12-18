@@ -16,7 +16,8 @@
 - **副作用（用户已确认）**：工作台没有手动入口了——只剩空闲自动待机（`useWorkbenchScreensaver` 的 `enterWorkbenchScreensaver`）与设置页「全屏预览」（`enterScreensaver('preview')`）。
 - **下一步（可选，无待办）**：若以后想把工作台入口放回来，候选位是 `SidebarFooter`（顶栏 `ConversationHeader` 的图标是 11-13 那轮被专门移走的，不建议回退）。
 - **blocker**：无。
-- **未归档的原因**：`progress.md` / `session-handoff.md` 里还有另一条同日期、**未提交**的并行线（输入框字号 token），当前跑 `node scripts/archive-harness.mjs` 会把那一轮挤出活文件，故本轮**故意没跑归档**；等那条线落地或提交时再跑一次即可（脚本幂等）。
+- **Git**：`dc3b1a7d fix(sidebar): 左上角品牌 icon 改为侧栏开合，展开态保留收起按钮`（7 文件，127 增 / 22 删），已推送 `origin/dev`（`f29ee256..dc3b1a7d`，`rev-list` 复核 `0 0`）。用户选择**只提本条线**：并行线的 `src/styles/*`、`docs/wiki/src/styles/README.md` 与未跟踪的 `tests/frontend/font-size-tokens-css.test.ts` 留在工作区未提交；`progress.md` / `session-handoff.md` 的提交版**只含本线段落**（并行线段落临时剔除，提交后已还原回工作区）。提交钩子跑了全量 `eslint .` 通过（0 errors，3 warning 来自既有 `coverage/`）。
+- **未归档的原因**：`progress.md` / `session-handoff.md` 里还有另一条同日期、**仍未提交**的并行线（输入框字号 token），跑 `node scripts/archive-harness.mjs` 会把那一轮挤出活文件，故本轮**没跑归档**；等那条线落地或提交时再跑一次即可（脚本幂等）。
 - **与并行线的关系**：两个会话只碰各自文件，没有交叉（对方改 `src/styles/*` + `tests/frontend/font-size-tokens-css.test.ts`，本轮改 `SidebarHeaderNav.tsx` + 两个测试 + 两处 wiki）。
 
 ## 本轮：手机端「文件变化」聚合卡窄屏重排（2026-12-18）

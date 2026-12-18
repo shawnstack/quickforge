@@ -3,12 +3,12 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：SSH 远端运行时兼容老系统 + 色类白名单补登记（2026-12-17）
+## 本轮：SSH 功能总开关与对话顶栏按需隐藏（2026-12-18）
 
-> **从这里接**：已解决 CentOS 7（glibc 2.17）且禁止 SSH 端口转发的服务器无法自动部署远端运行时的问题，并修复合流 `origin/dev` 带入的色类白名单测试回归。两个改动已拆为独立提交。
+> **从这里接**：已在「设置 → SSH 远程主机」顶部新增 SSH 功能总开关，关闭后对话顶栏（本地会话）与项目目录选择器中的 SSH 入口即时隐藏（无需刷新），同时保留已有主机配置及存量远程项目/会话的状态胶囊与切回本地能力。已提交 Git（未 push）。
 
-- **改动**：SSH 功能 11 个文件（`server/ssh/runtime-bootstrap.mjs` 重构 + 新增 `ssh-exec.mjs` / `shell-quote.mjs` / `runtime-downloader.mjs` / `daemon-stream-bridge.mjs`；`remote-daemon/exec-handlers.mjs`、`workspace-backend/remote-ssh-backend.mjs` 补 PATH 注入；`tests/server/ssh-core-units.test.mjs` +8 例；`docs/architecture/ssh-remote-execution.zh-CN.md`、`docs/wiki/server/README.md` 同步）+ `tests/frontend/semantic-color-class-parity.test.ts` 白名单 78 → 87。
-- **验证**：全量 `npm run test` 770/770 文件、7500 通过 / 2 skipped；`npm run lint` 0 错误（2 条既有 warning 在 `host-store.mjs` / `secret-store.mjs`，本轮未动）；改动文件 eslint 零问题。
-- **下一步**：该主机无 git/rg/python3（终端退回普通 SSH shell、搜索走慢速遍历）未处理；此前暂缓的中旬审计批次 7（D-21 至 D-25）仍需用户确认解除暂缓后方可执行。
+- **改动**：新增 `src/lib/ssh-settings.ts`、`src/components/settings/tabs/ssh/useSshEnabledSetting.ts`、`tests/frontend/ssh-settings.test.ts`；修改 `src/hooks/useAppBootstrap.ts`、`src/components/settings/tabs/SshHostsSettingsTab.tsx`、`src/components/ssh/SessionSshTargetBadge.tsx`、`src/components/project-directory-picker.tsx`、`src/components/app/AppDialogs.tsx`、`src/lib/i18n.ts`、`src/lib/settings-tab-definitions.ts`；同步 `docs/wiki/src/{README.md,lib/README.md,hooks/README.md,components/README.md}`。
+- **验证**：12 个相关前端测试文件 68 例全绿（含广播与先发后到竞态变异自检）、`npx tsc -b` 通过、改动文件 `npx eslint` 0 问题、`npm run check:wiki` 改动文件零 DRIFT。
+- **下一步**：已按用户指示提交（`feat(ssh-settings)`，分支 `dev`，未 push）；若后续需要进一步让服务端接口拒绝新建远程目标，可按需在 `server/routes/ssh.mjs` 补读 `ssh-settings`。
 - **blocker**：无。
 

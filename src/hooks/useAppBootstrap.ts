@@ -15,6 +15,7 @@ import { applyToolDisplaySettingsValue, loadToolDisplaySettings } from '@/lib/to
 import { loadTurnSummarySettings } from '@/lib/turn-summary-settings'
 import { loadNextIntentsSettings } from '@/lib/next-intents-settings'
 import { loadWorktreeSettings } from '@/lib/worktree-settings'
+import { loadSshSettings } from '@/lib/ssh-settings'
 import { applyFontSizeSettings, loadAndApplyFontSizeSettings, normalizeFontSizeSettings } from '@/lib/font-size-settings'
 import {
   applyAppearanceSettings,
@@ -164,6 +165,7 @@ export function useAppBootstrap({
         await loadTurnSummarySettings(storage).catch(() => {})
         await loadNextIntentsSettings(storage).catch(() => {})
         await loadWorktreeSettings(storage).catch(() => {})
+        await loadSshSettings(storage).catch(() => {})
         const appearanceSettings = await loadAndApplyAppearanceSettings(storage)
         const fontSizeSettings = await loadAndApplyFontSizeSettings(storage)
         await loadProj()

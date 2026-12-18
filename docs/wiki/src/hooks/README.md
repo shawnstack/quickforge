@@ -6,7 +6,7 @@
 
 | Hook 文件 | 行数 | 用途 |
 |-----------|------|------|
-| [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 247 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准 + 会话恢复 |
+| [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 249 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准 + 会话恢复 |
 | [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 505 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
 | [useChatActions.ts](../../../../src/hooks/useChatActions.ts) | 339 | 聊天操作：发送消息、回滚、分叉、复制、重试；按位置的动作入参是会话绝对 seq |
 | [useModelActions.ts](../../../../src/hooks/useModelActions.ts) | 290 | 模型操作：选择模型、切换访问模式、管理工具 |
@@ -62,7 +62,7 @@
 
 ## 核心 Hooks 说明
 
-### useAppBootstrap.ts (247 行)
+### useAppBootstrap.ts (249 行)
 
 应用启动时执行的一次性初始化（含 Settings 快照 stale-while-revalidate 加速）:
 1. 发起本地 IndexedDB 设置快照读取（语言/外观/字号/工具展示，`app-settings-cache` store），命中即预应用；异步读取不阻塞后续序列

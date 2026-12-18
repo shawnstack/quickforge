@@ -3,18 +3,15 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## SSH 远端运行时兼容老系统 + 色类白名单补登记（2026-12-17）
+## SSH 功能总开关与对话顶栏按需隐藏（2026-12-18）
 
-- SSH 远端运行时兼容老系统：
-  - 问题：CentOS 7（glibc 2.17）上自动安装 Node 22 官方构建后无法执行，报一串 GLIBC/GLIBCXX 版本缺失；且该服务器禁止所有 SSH 端口转发，UDS/TCP 隧道均被拒。
-  - 修复：`server/ssh/runtime-bootstrap.mjs` 探测 `getconf GNU_LIBC_VERSION`，glibc >= 2.28 用官方构建、2.17~2.27 改用 unofficial-builds 的 `glibc-217` 兼容构建（仅 x64）、< 2.17 报明确错误；下载改为优先在远端执行（实测远端 3.4MB/s vs 本机 106KB/s），失败回退本地下载+SFTP 上传，两条路径均校验 SHA-256；隧道新增 stdio 桥接降级（在 exec 通道用远端 Node 桥接守护进程 UDS），解决转发被禁的机器。
-  - 重构：主文件 521 行超 max-lines 上限，拆出 `ssh-exec.mjs`、`shell-quote.mjs`、`runtime-downloader.mjs`、`daemon-stream-bridge.mjs`，主文件降至 416 行。
-  - 测试：`tests/server/ssh-core-units.test.mjs` 新增 5 例（选构建、边界值、glibc 过旧、探测输出、stdio 桥接），均做过变异验证（删实现后变红）；全量 14 例通过。
-  - 真实验证：在用户的 CentOS 7 主机上端到端跑通，连接 ready、文件读写删除、命令执行均正常。
-  - 文档：`docs/architecture/ssh-remote-execution.zh-CN.md` 同步引导流程与隧道降级说明。
-  - PATH 注入：`server/workspace-backend/remote-ssh-backend.mjs` 传 `QUICKFORGE_REMOTE_PATH_PREPEND`，远端 `exec-handlers.mjs` 的 `buildChildEnv` 把 `$HOME` 展开为真实家目录后前置到 PATH（不覆盖远端原 PATH，且删除该内部变量不泄漏给命令）；真机验证 `node -v` 由 command not found 变为 v22.14.0。新增 3 例单测（追加不覆盖、$HOME 展开、无变量时不变）。
-  - 未处理：该主机无 git/rg/python3（终端会退回普通 SSH shell、搜索走慢速遍历），未改远端系统。
-- 色类白名单补登记：`tests/frontend/semantic-color-class-parity.test.ts` 把合流 `origin/dev` 带入的 `MobileServerConnectPage.tsx`（`a50ab70b`）新增的 9 个带透明度语义色类登记进白名单（`active:bg-destructive/15`、`bg-foreground/8`、`bg-foreground/10`、`bg-muted/25`、`bg-muted/35`、`hover:bg-muted/60`、`hover:bg-muted/70`、`hover:border-destructive/30`、`text-muted-foreground/60`），条目断言 78 → 87；只改测试不动页面代码——这些值是那次移动端改版有意选的，且项目用 Tailwind v4（`color-mix`）任意透明度都能生成，产物无缺陷，回归在白名单未同步。全量 `npm run test` 转绿（7502/7502，2 skipped）。
+- 新增前端设置模块 `src/lib/ssh-settings.ts`（`ssh-settings` 键，默认 `enabled: true` 兼容老用户），支持归一化、`settingsVersion` 代次防旧响应覆写、`useSshSettings`（`useSyncExternalStore`）即时广播及 `BroadcastChannel` 跨标签页同步，并接入 `src/hooks/useAppBootstrap.ts` 启动加载。
+- 在设置页「SSH 远程主机」（`src/components/settings/tabs/SshHostsSettingsTab.tsx` + `src/components/settings/tabs/ssh/useSshEnabledSetting.ts`）顶部新增「启用 SSH 远程执行」总开关（含加载前编辑竞态守卫、串行保存队列、保存失败回滚与中英文 i18n 文案）；关闭时收起主机管理区并停止加载主机列表，保留既有主机配置。
+- 前端消费方即时联动：
+  - 对话顶栏 `src/components/ssh/SessionSshTargetBadge.tsx`：关闭开关后，普通本地会话直接隐藏 `SSH` 按钮（不刷新页面立即生效）；已绑定远程主机的存量会话/项目仍保留状态胶囊、按需持有 SSE 事件流并支持重连/断开与「切回本地工作区」（切回本地后立即隐藏），隐藏新建/切换其他远程目标选项。
+  - 项目目录选择器 `src/components/project-directory-picker.tsx`：关闭时隐藏左下角「添加 SSH 远程项目」按钮并关闭内置远端目录弹窗。
+  - 全局浮层 `src/components/app/AppDialogs.tsx`：仅在 SSH 开启时常驻全局 `/api/ssh/events` SSE 订阅，关闭态由存量远程会话按需持有。
+- 测试与验证：新增 `tests/frontend/ssh-settings.test.ts`（6 例，覆盖默认归一化、即时广播、先发后到旧响应不覆写、本地会话即时隐藏、存量远程会话保留与切回本地隐藏、设置页串行保存/竞态/失败回滚、项目目录选择器隐藏），完成变异自检（删广播 3 例变红、删代次守卫 1 例变红）；针对性 12 个前端测试文件 68 例全绿、`npx tsc -b` 通过、改动文件 ESLint 0 错误 0 警告、`docs/wiki` 已同步且零新增 DRIFT。
 
 ## Notes
 

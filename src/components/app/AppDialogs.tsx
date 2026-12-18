@@ -9,6 +9,7 @@ import { ShareConversationDialog } from '@/components/share/ShareConversationDia
 import { SkillsDialog } from '@/components/skills'
 import { ToastContainer } from '@/components/ui/toast'
 import { SshHostKeyDialog } from '@/components/ssh/SshHostKeyDialog'
+import { useSshSettings } from '@/lib/ssh-settings'
 import { useSshStore } from '@/stores/ssh-store'
 import type { ProjectInfo } from '@/lib/types'
 import type { SkillsDialogRequest } from '@/stores/ui-store'
@@ -122,7 +123,11 @@ export function AppOverlays({
   share: ComponentProps<typeof ShareConversationDialog>
   toast: ComponentProps<typeof ToastContainer>
 }) {
-  useEffect(() => useSshStore.getState().startEventStream(), [])
+  const { enabled: sshEnabled } = useSshSettings()
+  useEffect(() => {
+    if (!sshEnabled) return undefined
+    return useSshStore.getState().startEventStream()
+  }, [sshEnabled])
   return (
     <>
       <SshHostKeyDialog />

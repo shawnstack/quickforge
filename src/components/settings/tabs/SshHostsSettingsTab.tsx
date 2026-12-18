@@ -26,6 +26,8 @@ import type { SshConfigImportCandidate, SshHostInput, SshHostProfile } from '@/l
 import { SshHostFormDialog } from '@/components/settings/SshHostFormDialog'
 import { SshRemoteDirectoryDialog } from '@/components/ssh/SshRemoteDirectoryDialog'
 import { t } from '@/lib/i18n'
+import { SettingsSwitch } from './shared'
+import { useSshEnabledSetting } from './ssh/useSshEnabledSetting'
 
 function statusTone(status?: string): string {
   if (status === 'ready') return 'bg-emerald-500'
@@ -62,9 +64,20 @@ export function SshHostsSettingsTab() {
   const [importing, setImporting] = useState(false)
   const [remoteProjectHostId, setRemoteProjectHostId] = useState<string | null>(null)
 
+  const { sshEnabled, handleToggleEnabled } = useSshEnabledSetting({
+    onDisabled: () => {
+      setFormOpen(false)
+      setImportCandidates(null)
+      setRemoteProjectHostId(null)
+    },
+    onError: setBannerError,
+    onNotice: setBannerNotice,
+  })
+
   useEffect(() => {
+    if (!sshEnabled) return
     void loadHosts()
-  }, [loadHosts])
+  }, [sshEnabled, loadHosts])
 
   const handleSaveHost = async (input: SshHostInput, editingId?: string) => {
     setBannerError(null)
@@ -148,27 +161,21 @@ export function SshHostsSettingsTab() {
 
   return (
     <div className="quickforge-settings-stack space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-muted-foreground">
-          {secretStorageMode === 'encrypted' ? t('sshSecretEncryptedMode') : t('sshSecretMemoryMode')}
+      <section className="quickforge-settings-section" aria-label={t('sshSettingsEnabledTitle')}>
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">{t('sshSettingsEnabledTitle')}</div>
+            <div className="quickforge-settings-row-description">{t('sshSettingsEnabledDescription')}</div>
+          </div>
+          <div className="quickforge-settings-row-control">
+            <SettingsSwitch
+              checked={sshEnabled}
+              label={t('sshSettingsEnabledTitle')}
+              onChange={handleToggleEnabled}
+            />
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void handlePreviewImport()}>
-            <Download className="mr-1.5 h-3.5 w-3.5" />
-            {t('sshImportConfig')}
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              setEditingHost(null)
-              setFormOpen(true)
-            }}
-          >
-            <Plus className="mr-1.5 h-3.5 w-3.5" />
-            {t('sshAddHost')}
-          </Button>
-        </div>
-      </div>
+      </section>
 
       {bannerError && (
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -181,7 +188,31 @@ export function SshHostsSettingsTab() {
         </div>
       )}
 
-      {importCandidates && (
+      {sshEnabled && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-muted-foreground">
+              {secretStorageMode === 'encrypted' ? t('sshSecretEncryptedMode') : t('sshSecretMemoryMode')}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => void handlePreviewImport()}>
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                {t('sshImportConfig')}
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditingHost(null)
+                  setFormOpen(true)
+                }}
+              >
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                {t('sshAddHost')}
+              </Button>
+            </div>
+          </div>
+
+          {importCandidates && (
         <div className="rounded-xl border border-border bg-muted/30 p-3.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="font-medium text-foreground">{t('sshImportConfigPreviewTitle')}</div>
@@ -377,22 +408,24 @@ export function SshHostsSettingsTab() {
         onSubmit={handleSaveHost}
       />
 
-      <SshRemoteDirectoryDialog
-        open={Boolean(remoteProjectHostId)}
-        mode="project"
-        initialHostId={remoteProjectHostId || undefined}
-        onClose={() => setRemoteProjectHostId(null)}
-        onConfirm={async (selection) => {
-          const res = await registerSshProjectApi({
-            hostId: selection.hostId,
-            remotePath: selection.remotePath,
-            name: selection.projectName,
-          })
-          setProjects(res.projects)
-          setActiveProject(res.project)
-          setBannerNotice(`${t('sshRemoteProjectAdded')}: ${res.project.name}`)
-        }}
-      />
+          <SshRemoteDirectoryDialog
+            open={Boolean(remoteProjectHostId)}
+            mode="project"
+            initialHostId={remoteProjectHostId || undefined}
+            onClose={() => setRemoteProjectHostId(null)}
+            onConfirm={async (selection) => {
+              const res = await registerSshProjectApi({
+                hostId: selection.hostId,
+                remotePath: selection.remotePath,
+                name: selection.projectName,
+              })
+              setProjects(res.projects)
+              setActiveProject(res.project)
+              setBannerNotice(`${t('sshRemoteProjectAdded')}: ${res.project.name}`)
+            }}
+          />
+        </>
+      )}
     </div>
   )
 }

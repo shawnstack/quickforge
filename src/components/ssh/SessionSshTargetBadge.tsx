@@ -1,6 +1,7 @@
 import { ChevronDown, Laptop, PlugZap, RefreshCw, Server, Shield, Unplug } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { useSshSettings } from '@/lib/ssh-settings'
 import { useSshStore } from '@/stores/ssh-store'
 import { useUIStore } from '@/stores/ui-store'
 import type { SshConnectionState, SshExecutionTarget, SshRemoteInfo } from '@/lib/ssh-types'
@@ -30,6 +31,7 @@ export function SessionSshTargetBadge({
   canSwitch = false,
   onChangeTarget,
 }: SessionSshTargetBadgeProps) {
+  const { enabled: sshEnabled } = useSshSettings()
   const hosts = useSshStore((s) => s.hosts)
   const statuses = useSshStore((s) => s.statuses)
   const loaded = useSshStore((s) => s.loaded)
@@ -64,22 +66,37 @@ export function SessionSshTargetBadge({
   const activeStatus = activeHostId ? statuses[activeHostId] : null
   const activePath = remote?.remotePath || executionTarget?.remotePath || ''
 
+  useEffect(() => {
+    if (!activeHostId) return undefined
+    return useSshStore.getState().startEventStream()
+  }, [activeHostId])
+
   const [prevScope, setPrevScope] = useState({
     hostId: activeHostId,
     path: activePath,
     onChangeTarget,
+    sshEnabled,
   })
   if (
     prevScope.hostId !== activeHostId
     || prevScope.path !== activePath
     || prevScope.onChangeTarget !== onChangeTarget
+    || prevScope.sshEnabled !== sshEnabled
   ) {
-    setPrevScope({ hostId: activeHostId, path: activePath, onChangeTarget })
-    if (menuOpen) setMenuOpen(false)
-    if (actionError !== null) setActionError(null)
+    setPrevScope({ hostId: activeHostId, path: activePath, onChangeTarget, sshEnabled })
+    if (!sshEnabled && pickerOpen) setPickerOpen(false)
+    if (
+      prevScope.hostId !== activeHostId
+      || prevScope.path !== activePath
+      || prevScope.onChangeTarget !== onChangeTarget
+      || (!sshEnabled && !activeHostId)
+    ) {
+      if (menuOpen) setMenuOpen(false)
+      if (actionError !== null) setActionError(null)
+    }
   }
 
-  if (!activeHostId && !canSwitch) return null
+  if (!activeHostId && (!sshEnabled || !canSwitch)) return null
 
   const runAction = async (fn: () => Promise<void> | void) => {
     setBusy(true)
@@ -195,20 +212,22 @@ export function SessionSshTargetBadge({
             </div>
           )}
 
-          {canSwitch && onChangeTarget && (
+          {canSwitch && onChangeTarget && (sshEnabled || activeHostId) && (
             <div className="space-y-1">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setMenuOpen(false)
-                  setPickerOpen(true)
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-muted"
-              >
-                <PlugZap className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>{activeHostId ? t('sshChangeSessionTarget') : t('sshRunOnRemoteHost')}</span>
-              </button>
+              {sshEnabled && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setPickerOpen(true)
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-muted"
+                >
+                  <PlugZap className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span>{activeHostId ? t('sshChangeSessionTarget') : t('sshRunOnRemoteHost')}</span>
+                </button>
+              )}
               {activeHostId && (
                 <button
                   type="button"
@@ -248,7 +267,7 @@ export function SessionSshTargetBadge({
       )}
 
       <SshRemoteDirectoryDialog
-        open={pickerOpen}
+        open={sshEnabled && pickerOpen}
         mode="session"
         initialHostId={activeHostId || undefined}
         initialRemotePath={activePath || undefined}

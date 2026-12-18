@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5824 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5836 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -192,6 +192,7 @@
 | `session-list-updates.ts` | 64 | 会话分页纯函数：`sortSessions` / `uniqueSessions` / `upsertSessionPage` / `patchSessionTitleInPage` / `removeSessionFromPage`；`appending` 只在 offset>0 的「加载更多」为真，offset=0 的静默刷新不扰动已挂载 UI |
 | `session-reload-guard.ts` | 28 | 同会话重复打开的加载短路（session-open-fast-path §2.2 的加载半边）：runningTask 存在、sessionId 相同、viewAgent 引用相同三者齐全才早退；少一条就必须重载，否则中间态跨渲染周期会触发「正在加载对话」兜底遮罩 |
 | `session-sidebar-mode.ts` | 44 | 侧栏模式的唯一判据：`isBotSession(sessionId, bots)` 先用已知 bots 的 `sessionId` 精确匹配（数据真相，服务端改 id 规则也不受影响），再用 `bot-` 前缀兜底（列表未加载或已过期）；普通会话是 UUID，前缀兜底不会误判 |
+| `ssh-settings.ts` | 112 | SSH 远程执行功能开关设置（`ssh-settings` 键，默认开启）：归一化、代次防旧响应覆写、内存缓存订阅（`useSshSettings`）与 `BroadcastChannel` 跨标签页同步 |
 | `subagent-process-trace.ts` | 25 | 从消息流里裁 subagent 过程 trace：`subagentProcessTraceMessages` 先收集 assistant 的 `toolCall` id，再过滤掉对应的过程消息 |
 | `title-git-status-refresh.ts` | 24 | 何时刷新标题栏 Git 状态：`shouldRefreshTitleGitStatusOnToolEnd` 只在会改工作区的工具（write_file / edit_file / run_command / run_subagent / run_workflow）结束时返回真 |
 | `update-check-settings.ts` | 64 | 更新检查设置（`update-check-settings` 键）：频率 startup / daily / weekly / off、上次成功检查时间、用户点「稍后」忽略的版本（只有更新的版本才再次提示） |
@@ -204,7 +205,7 @@
 
 ## 核心模块
 
-### i18n.ts (5824 行)
+### i18n.ts (5836 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 

@@ -3,18 +3,21 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## wiki 行号漂移清理（2026-12-18）
+## 提交前全量收尾验证（2026-12-19）
 
-- 需求（用户原话）：「清理 QuickForge 的 wiki 行号漂移（只改文档里的数字，风险很低）」。范围就是让 `npm run check:wiki` 全绿，不动任何源码、不改写法、不增删声明。
-- 做法：先 `npm run check:wiki` 拿清单（12 处 DRIFT，与 `progress.md` Notes 记录一致），每处都先用 `node -e` 独立复算换行符数量（wc -l 口径）确认校验器的 `actual` 没算错，再改文档数字；改完用 `--strict` 复核。
-- 12 处明细（原 → 现）：`server/routes/README.md` 3 处 —— `project.mjs` 表行 377→387、小节标题 `## project.mjs (377→387 行)`、`ssh.mjs` 表行 282→285；`src/components/README.md` 8 处 —— 目录树 4 处（`settings/` 下 `SshHostFormDialog.tsx` 291→332、`ssh/` 下 `SshHostKeyDialog.tsx` 90→132、`SshRemoteDirectoryDialog.tsx` 300→317、`useSessionSshHeader.ts` 33→126）+「SSH 远程执行」小节同 4 个文件各一处（`settings/SshHostFormDialog.tsx` 291→332、`ssh/SshHostKeyDialog.tsx` 90→132、`ssh/SshRemoteDirectoryDialog.tsx` 300→317、`ssh/useSessionSshHeader.ts` 33→126）；`src/lib/README.md` 1 处 —— `server-agent-types.ts` 表行 269→276。
-- 验证：`npm run check:wiki:strict` 通过，`matched=458 resolved=445 historical=13 unresolved=0 nonRepo=0 bad=0`（改前 `resolved=433 bad=12`，12 处由「数字对不上」转为已核对；`unresolved` 前后都是 0，说明没有把声明改歪成漏检）。`git diff -U0 docs/wiki/` 逐行复核：只有数字变，说明文字、括号、路径前缀、表格列数一字未动。**未跑 test / lint / build**——本轮只改 `docs/wiki/` 下三份 README 的数字，`src/`、`server/`、`tests/` 零改动，eslint / vitest 都不覆盖 wiki 文档；本轮针对性检查就是 `check:wiki:strict`。
-- 无相关测试可跑：`tests/` 下 grep `check-wiki-line-claims` 零命中，校验器 `scripts/check-wiki-line-claims.mjs` 没有配套测试文件（如需可另立一条线补）。
-- 未触碰：`src/styles/*`、`docs/wiki/src/styles/README.md`、`tests/frontend/font-size-tokens-css.test.ts` 属并行线「输入框字号接入统一 token」（已由 `f651f95b` 独立提交），本轮只写自己的三份 wiki README 与状态文件。
-- Git：`05e11e4a docs(wiki): 清理行号漂移，check:wiki 归零`（5 文件，41 增 / 13 删），已推送 `origin/dev`（`4f2b39f4..05e11e4a`，`rev-list` 复核 `0 0`）。提交钩子跑了全量 `eslint .` 通过（0 errors，3 warning 来自既有 `coverage/`）。
+- 需求（用户原话）：「派活：对 QuickForge 当前工作区做提交前的全量收尾验证并执行 npm run build（用户要求「先 build 再提交」）。不 commit。」
+- 结果（未改任何源码/测试、未 commit，工作区 34 处修改 + 2 个未跟踪测试文件原样保留）：
+  - `npm run test`：784 文件 / 7667 passed / 2 skipped / 0 failed（110.57s）。
+  - `npm run lint`：exit 0，0 errors / 3 warnings（3 条全是本地 `.cleanup-quarantine/2026-12-18/coverage/` 的 unused eslint-disable，已知噪音，不上库）。
+  - `npm run build`：exit 0（24.4s）——`tsc -b` 通过、vite built in 5.14s、`precompress` 247 files 13.75MB → 7.01MB；仅既有警告（chunk > 500kB、两处 INEFFECTIVE_DYNAMIC_IMPORT）。`dist/` 已忽略，不进入待提交清单。
+  - `npm run check:wiki:strict`：matched=458 resolved=445 historical=13 unresolved=0 bad=0。
+  - `npm run check:release`：bad=0（dirty=36 就是本批未提交改动本身，不算错）。
+  - `node scripts/archive-harness.mjs`：归档后复查无需再归档。
+- 结论：全部门禁通过，可以提交；**未 commit**。
 
 ## Notes
 
+- **并行会话的前端改动让 `check:wiki:strict` 报 3 处 DRIFT（2026-12-19 本轮开工后才出现，非本轮引入，未动）**：`src/components/README.md:183`（`SharedConversationPage.tsx` doc=314 actual=316）、`src/lib/README.md:119`（`slash-catalog.ts` doc=93 actual=97）、`src/lib/README.md:148`（`chat-capabilities.ts` doc=95 actual=101）。本轮开工时基线 `npm run check:wiki` 为 bad=0，跑完自己的改动后这三个 `src/` 文件才出现在 `git status` 里（本轮只改 `server/routes/plugins.mjs`、`server/routes/dreaming.mjs` + 两份测试 + 一处 wiki 行数）。谁提交这批前端改动，谁把这三处 wiki 行数声明同步到真实值。**已解决（2026-12-19 前端并行会话）**：三处声明已同步为 316 / 97 / 101，`npm run check:wiki:strict` bad=0。
 - **GitHub Actions `CI` 工作流在 Linux 上 `npm run test` 持续红（2026-12-18 发版时发现，既有、未处理、未能定位到具体用例）**：master 本次 `01840c7f` 的 CI（run 50252556574）在 `Run npm run test` 步失败，`npm ci` / `lint` 均 success、`build` 被 skip；**发版前的 master `94efb062`（12-16）与 dev 上 12-16 的三次 CI（`1fda4a10` / `790953b9` / `94efb062`）同样全红**，master 上一次 CI 绿是 09-14。本地 Windows 全量 7591 例全绿，所以是 Linux 环境差异（路径 / shell / 权限 / 平台依赖一类）或 CI 机器上的并发超时（`testTimeout` 15s）。job 日志 API 需要认证（匿名下载返回 403，本机无 `gh` / token），**具体失败用例未拿到**；排查入口：`gh run view 50252556574 --log-failed` 或网页 https://github.com/shawnstack/quickforge/actions/runs/50252556574 。同批 `Lockfile Check`（master / dev）均 success，`Desktop Build` 见上一段。
 - **`check:wiki` DRIFT 已清零（2026-12-18「wiki 行号漂移清理」一轮把存量 12 处全部同步为真实行数，`check:wiki:strict` 为 bad=0 / unresolved=0）**：以下留作历史记录，勿再当待办——当时的 12 处（2026-12-18 发版时记为 12 处，置顶摘要让位改动收尾时复核补记 2 处，均非当次改动引入；手机端产物卡窄屏重排时顺手修正了其中 `i18n.ts` 两处）：`server/routes/README.md` 3（`project.mjs` 377→387 ×2、`ssh.mjs` 282→285）、`src/components/README.md` 8（`SshHostFormDialog.tsx` 291→332 ×2、`SshHostKeyDialog.tsx` 90→132、`SshRemoteDirectoryDialog.tsx` 300→317、`useSessionSshHeader.ts` 33→126 各 ×2）、`src/lib/README.md` 1（`server-agent-types.ts` 269→276）。**已修正**：`i18n.ts` 原文档写 5892、实际 5898（HEAD 上就是 5898），本次新增 2 键后为 5900，两处声明已同步为 5900。SSH 系列来自 12-17 / 12-18 的提交改了源文件行数而 wiki 行数声明没跟上。
 - **既有红 `ssh-remote-e2e:482` 已修复（2026-12-18 发版 v2.6.2 时处理，见上方段落）**：此前记为「单跑稳定红、与改动无关、需 SSH 线排查」——该判断不准确，它不是实现缺陷而是**测试过时**：`onBackgroundExit` 先发 `phase: 'start'` 再发 `phase: 'exit'`，用例在第一次回调就断言 `code`。已在 `c7338d8c` 改为只认 exit，全量 7591 例已无失败。下文 12-18 早些时候「宽模式」段落里提到的「唯一失败为既有红」自本条起作废。

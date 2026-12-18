@@ -70,6 +70,10 @@ export function useChatSurfaceExtraProps(params: {
   const { surfaceSendHooksRef, confirmTurnSummary, snoozeTurnSummary } = runtimeRefs
 
   const onBeforeSend = useCallback(() => surfaceSendHooksRef.current?.onBeforeSend?.(), [surfaceSendHooksRef])
+  const persistRestoredSendDraft = useCallback(
+    () => surfaceSendHooksRef.current?.persistRestoredSendDraft?.(),
+    [surfaceSendHooksRef],
+  )
   const onBeforeAbort = useCallback(() => surfaceSendHooksRef.current?.dismissSuggestions?.(), [surfaceSendHooksRef])
   const availablePluginRows = useCallback(() => surfaceSendHooksRef.current?.availablePluginRows?.() ?? [], [surfaceSendHooksRef])
   const selectPluginCapability = useCallback(
@@ -180,6 +184,7 @@ export function useChatSurfaceExtraProps(params: {
       ? undefined
       : (provider: string) => promptApiKey(provider),
     onBeforeSend,
+    persistRestoredSendDraft,
     isReplyWaiting: replyWaiting,
     onBeforeAbort,
     onOpenLocalFilePath: hostProps.readOnly ? undefined : hostProps.onOpenLocalFilePath,

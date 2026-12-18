@@ -406,7 +406,8 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
 
   const sendMessage = useSurfaceSendMessage({
     agent, composerStore, onApiKeyRequired: props.onApiKeyRequired,
-    onBeforeSend: props.onBeforeSend, applyEditorText, applyEditorAttachments, resumeTail,
+    onBeforeSend: props.onBeforeSend, persistRestoredSendDraft: props.persistRestoredSendDraft,
+    applyEditorText, applyEditorAttachments, resumeTail,
   })
 
   useSurfaceEditorBridge({

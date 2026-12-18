@@ -175,6 +175,7 @@ type SurfaceSendMessageParams = {
   composerStore: ComposerStore
   onApiKeyRequired?: (provider: string) => Promise<boolean>
   onBeforeSend?: () => void | Promise<void>
+  persistRestoredSendDraft?: () => void
   applyEditorText: (text: string) => void
   applyEditorAttachments: (files: unknown[]) => void
   resumeTail: () => void
@@ -186,6 +187,7 @@ export function useSurfaceSendMessage({
   composerStore,
   onApiKeyRequired,
   onBeforeSend,
+  persistRestoredSendDraft,
   applyEditorText,
   applyEditorAttachments,
   resumeTail,
@@ -208,6 +210,7 @@ export function useSurfaceSendMessage({
         restoreEditor: (nextInput, nextAttachments) => {
           composerStore.setText(nextInput, ranges)
           applyEditorAttachments(nextAttachments ?? [])
+          persistRestoredSendDraft?.()
         },
         enableAutoScroll: resumeTail,
         prompt: (message) => (typeof message === 'string' ? agent.prompt(message) : agent.prompt(message)),
@@ -217,7 +220,7 @@ export function useSurfaceSendMessage({
         },
       })
     },
-    [agent, composerStore, onApiKeyRequired, onBeforeSend, applyEditorText, applyEditorAttachments, resumeTail],
+    [agent, composerStore, onApiKeyRequired, onBeforeSend, persistRestoredSendDraft, applyEditorText, applyEditorAttachments, resumeTail],
   )
 }
 

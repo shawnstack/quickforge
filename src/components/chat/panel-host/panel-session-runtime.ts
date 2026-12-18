@@ -146,6 +146,7 @@ export function createPanelSessionRuntime(deps: {
         hideTaskLauncher: () => composer.taskLauncher?.hide(),
         removeCommandSuggestions: () => composer.cmdSuggestions.remove(),
         markComposerClearedForSend: () => composer.composerInput.markComposerClearedForSend(),
+        persistRestoredSendDraft: () => composer.composerInput.persistRestoredSendDraft(),
       }),
     }),
     availablePluginRows: composer.capabilitySuggestions.availablePluginRows,

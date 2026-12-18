@@ -254,6 +254,7 @@ export function createSurfaceSendHooks(deps: {
     hideTaskLauncher: () => void
     removeCommandSuggestions: () => void
     markComposerClearedForSend: () => void
+    persistRestoredSendDraft: () => void
   }
 }): SurfaceSendHooks {
   return {
@@ -282,6 +283,9 @@ export function createSurfaceSendHooks(deps: {
       void clearComposerDraft(deps.currentDraftKey).catch((err) => logger.error('Failed to clear composer draft:', err))
       if (deps.anchorSentUserMessage) deps.scrollSync.enableWithAnchor()
       else deps.scrollSync.enable()
+    },
+    persistRestoredSendDraft: () => {
+      deps.getControls().persistRestoredSendDraft()
     },
   }
 }

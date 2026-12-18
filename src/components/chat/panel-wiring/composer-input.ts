@@ -163,6 +163,16 @@ export function createComposerInputWiring(deps: ComposerInputDeps) {
     if (textarea) textarea.value = text
   }
 
+  /** Send failed and the editor was refilled: the composer holds a real draft again, so persist it now. */
+  const persistRestoredSendDraft = () => {
+    composerClearedForSend = false
+    if (deps.sideChatMode) {
+      updateSideChatInputMemory()
+      return
+    }
+    deps.persistCurrentComposerDraft(panel, currentDraftKey, currentDraftContext)
+  }
+
   /** Must run from panel initialization, after the surface's first paint. */
   const restoreInitialDraft = () => {
     const draft = restoredDraftRef.current
@@ -230,6 +240,7 @@ export function createComposerInputWiring(deps: ComposerInputDeps) {
     updateSideChatInputMemory,
     restoreSideChatDraft,
     restoreInitialDraft,
+    persistRestoredSendDraft,
     /** Send started: the next flush must clear, not persist. */
     markComposerClearedForSend() {
       composerClearedForSend = true

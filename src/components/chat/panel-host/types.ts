@@ -168,6 +168,7 @@ export type PropsRef = {
 
 export type SurfaceSendHooks = {
   onBeforeSend?: () => void | Promise<void>
+  persistRestoredSendDraft?: () => void
   dismissSuggestions?: () => void
   availablePluginRows?: () => CapabilitySuggestion[]
   selectPluginCapability?: (pluginName: string) => void

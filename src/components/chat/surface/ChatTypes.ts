@@ -90,6 +90,7 @@ export interface ChatSurfaceProps {
   commandActionsEnabled?: boolean
   onApiKeyRequired?: (provider: string) => Promise<boolean>
   onBeforeSend?: () => void | Promise<void>
+  persistRestoredSendDraft?: () => void
   onCostClick?: () => void
   onModelSelect?: () => void
   isReplyWaiting?: boolean

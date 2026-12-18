@@ -48,6 +48,15 @@
   transform: translateX(-50%);
   pointer-events: none;
   text-align: center;
+  transition: left var(--quickforge-dur-slow) var(--quickforge-ease-out);
+}
+
+/* 置顶摘要面板展开时，空态的欢迎语、输入框与项目选择器随正文列左移同样的量
+   （`--quickforge-chat-column-shift` 定义在 messages.css，列只让开一半）。 */
+.qf-chat-panel[data-pinned-summary-reserve] .quickforge-empty-chat-hero,
+.qf-chat-panel[data-pinned-summary-reserve] .quickforge-empty-project-picker,
+.qf-chat-panel[data-pinned-summary-reserve] .quickforge-chat-panel-empty-host .quickforge-composer-dock {
+  left: calc(50% - var(--quickforge-chat-column-shift, 0px));
 }
 
 .quickforge-empty-chat-title {

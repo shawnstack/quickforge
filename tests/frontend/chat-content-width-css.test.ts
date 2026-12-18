@@ -13,6 +13,7 @@ function ruleBody(css: string, selector: string): string {
 const foundationCss = readStyle('foundation.css')
 const emptyStateCss = readStyle('chat/empty-state.css')
 const composerCss = readStyle('chat/composer.css')
+const messagesCss = readStyle('chat/messages.css')
 
 const STANDARD_EMPTY_STATE_WIDTH = 'width: min(var(--quickforge-chat-empty-state-max-width), calc(100% - 2rem));'
 const PINNED_EMPTY_STATE_SELECTORS = [
@@ -52,5 +53,36 @@ describe('chat content width CSS contract', () => {
     const shell = ruleBody(emptyStateCss, '.quickforge-chat-panel-empty-host .quickforge-composer-shell')
     expect(shell).toContain('width: 100% !important;')
     expect(shell).toContain('max-width: none !important;')
+  })
+
+  it('lets the conversation column yield to the pinned summary panel through a data attribute', () => {
+    const reserveSelector = '.qf-chat-panel[data-pinned-summary-reserve] > .qf-scroll-container'
+    expect(messagesCss).toContain(`${reserveSelector},`)
+    expect(messagesCss).toContain('--quickforge-chat-column-shift: calc(var(--quickforge-pinned-summary-content-inset, 0px) / 2);')
+    expect(messagesCss).toContain('padding-right: calc(var(--quickforge-chat-column-shift) * 2);')
+    expect(messagesCss).not.toContain('var(--quickforge-pinned-summary-content-inset, 0px) * 2)')
+    expect(messagesCss).toContain('.qf-chat-panel[data-pinned-summary-reserve] > .shrink-0:has(> .quickforge-composer-stack)')
+    expect(messagesCss).toContain('transition: padding-right var(--quickforge-dur-slow) var(--quickforge-ease-out);')
+    expect(messagesCss).toMatch(/@media \(max-width: 767px\) \{\s*\.qf-chat-panel\[data-pinned-summary-reserve\] > \.qf-scroll-container,[\s\S]*?padding-right: 0;/)
+    expect(messagesCss).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.qf-chat-panel > \.qf-scroll-container,[\s\S]*?transition: none;/)
+  })
+
+  it('recentres the empty-state hero, project picker and composer dock when the column yields', () => {
+    const recentreBlock = emptyStateCss.slice(
+      emptyStateCss.indexOf('.qf-chat-panel[data-pinned-summary-reserve] .quickforge-empty-chat-hero,'),
+      emptyStateCss.indexOf('}', emptyStateCss.indexOf('.qf-chat-panel[data-pinned-summary-reserve] .quickforge-empty-chat-hero,')),
+    )
+    expect(recentreBlock).toContain('.qf-chat-panel[data-pinned-summary-reserve] .quickforge-empty-project-picker,')
+    expect(recentreBlock).toContain('.qf-chat-panel[data-pinned-summary-reserve] .quickforge-chat-panel-empty-host .quickforge-composer-dock')
+    expect(recentreBlock).toContain('left: calc(50% - var(--quickforge-chat-column-shift, 0px));')
+    expect(ruleBody(emptyStateCss, '.quickforge-empty-chat-hero')).toContain('transition: left var(--quickforge-dur-slow) var(--quickforge-ease-out);')
+  })
+
+  it('shifts the empty state by exactly the same distance as the message column', () => {
+    const shiftDefinition = messagesCss.match(/--quickforge-chat-column-shift:\s*calc\(([^;]+)\);/)?.[1]
+    expect(shiftDefinition).toBe('var(--quickforge-pinned-summary-content-inset, 0px) / 2')
+    expect(messagesCss).toContain('padding-right: calc(var(--quickforge-chat-column-shift) * 2);')
+    expect(emptyStateCss).toContain('left: calc(50% - var(--quickforge-chat-column-shift, 0px));')
+    expect(emptyStateCss).not.toContain('--quickforge-pinned-summary-content-inset')
   })
 })

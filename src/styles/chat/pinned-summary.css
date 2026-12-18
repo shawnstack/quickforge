@@ -22,11 +22,6 @@
   pointer-events: none;
 }
 
-.quickforge-pinned-summary-widget[data-dragging="true"] {
-  animation: none;
-  transition: none;
-}
-
 .quickforge-pinned-summary-capsule,
 .quickforge-pinned-summary-panel {
   position: absolute;
@@ -67,11 +62,6 @@
 
 .quickforge-pinned-summary-widget[data-mode="capsule"] .quickforge-pinned-summary-capsule {
   transition-delay: 55ms, 0ms;
-}
-
-.quickforge-pinned-summary-widget[data-dragging="true"] .quickforge-pinned-summary-capsule,
-.quickforge-pinned-summary-widget[data-dragging="true"] .quickforge-pinned-summary-panel {
-  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

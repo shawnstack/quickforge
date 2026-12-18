@@ -49,11 +49,10 @@ describe('GitToolsPinnedSummary source contract', () => {
     )
     expect(widget).toContain('data-mode={desktopMode === \'closed\' ? \'capsule\' : desktopMode}')
     expect(widget).toContain('data-closing={desktopWidgetClosing ? \'true\' : \'false\'}')
-    expect(widget).toContain('data-dragging={dragging ? \'true\' : \'false\'}')
     expect(widget).toContain('quickforge-pinned-summary-capsule')
     expect(widget).toContain('quickforge-pinned-summary-panel')
     expect(layoutSource).toContain('new ResizeObserver(measure)')
-    expect(layoutSource).toContain('const layoutPosition = dragRef.current?.current ?? positionRef.current')
+    expect(layoutSource).toContain('resolvePinnedSummaryLayout(')
     expect(layoutSource).toContain("if (mode === 'panel') setPanelMaxHeight(layout.panelMaxHeight)")
     expect(applyResolvedLayoutBlock).not.toContain('updatePosition(layout.position)\n    setPanelMaxHeight')
     expect(layoutSource).toContain("'--quickforge-pinned-summary-panel-height'")
@@ -73,7 +72,7 @@ describe('GitToolsPinnedSummary source contract', () => {
     expect(cssSource).toContain('transform-origin: top right')
     expect(cssSource).toContain('.quickforge-pinned-summary-widget[data-mode="panel"] .quickforge-pinned-summary-capsule')
     expect(cssSource).toContain('.quickforge-pinned-summary-widget[data-mode="panel"] .quickforge-pinned-summary-panel')
-    expect(cssSource).toContain('.quickforge-pinned-summary-widget[data-dragging="true"]')
+    expect(cssSource).not.toContain('[data-dragging')
     expect(cssSource).toContain('@media (prefers-reduced-motion: reduce)')
     expect(cssSource).not.toContain('quickforge-pinned-summary-enter')
   })
@@ -161,7 +160,7 @@ describe('GitToolsPinnedSummary source contract', () => {
       'pinnedSummaryExpand',
       'pinnedSummaryMinimize',
       'pinnedSummaryClose',
-      'pinnedSummaryDrag',
+      'pinnedSummaryTitle',
       'pinnedSummaryCapsuleAria',
       'pinnedSummaryCapsuleTasksAria',
       'pinnedSummaryCapsuleGitAria',
@@ -172,12 +171,26 @@ describe('GitToolsPinnedSummary source contract', () => {
     ]) {
       expect(i18nSource.match(new RegExp(`${key}:`, 'g'))).toHaveLength(2)
     }
-    for (const removedKey of ['pinnedSummaryCapsuleRunningAria', 'pinnedSummaryCapsuleFinishedAria']) {
+    for (const removedKey of ['pinnedSummaryCapsuleRunningAria', 'pinnedSummaryCapsuleFinishedAria', 'pinnedSummaryDrag']) {
       expect(i18nSource).not.toContain(`${removedKey}:`)
     }
+    expect(i18nSource).toContain("pinnedSummaryTitle: 'Pinned summary'")
+    expect(i18nSource).toContain("pinnedSummaryTitle: '置顶摘要'")
     expect(i18nSource).toContain("pinnedSummaryMinimize: 'Minimize to summary'")
     expect(i18nSource).toContain("pinnedSummaryMinimize: '缩小为摘要'")
     expect(i18nSource).toContain("pinnedSummaryClose: 'Close pinned summary'")
     expect(i18nSource).toContain("pinnedSummaryClose: '关闭置顶摘要'")
+  })
+
+  it('keeps the desktop widget anchored and not draggable', () => {
+    expect(allSummarySources).not.toContain('beginDrag')
+    expect(allSummarySources).not.toContain('setPointerCapture')
+    expect(allSummarySources).not.toContain('cursor-grab')
+    expect(allSummarySources).not.toContain('GripHorizontal')
+    expect(allSummarySources).not.toContain('hasPinnedSummaryDragThreshold')
+    expect(allSummarySources).not.toContain('pointermove')
+    expect(widgetSource).not.toContain('onPointerDown')
+    expect(widgetSource).toContain("{t('pinnedSummaryTitle')}")
+    expect(layoutSource).toContain("window.addEventListener('resize', clampCurrentPosition)")
   })
 })

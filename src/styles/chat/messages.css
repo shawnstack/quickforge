@@ -11,6 +11,51 @@
   min-width: 0;
 }
 
+/* 置顶摘要面板展开时，正文列（消息 + 输入框）为浮窗让出右侧空间。
+   加在滚动容器与输入框槽上、而不是列自身：列仍由 `mx-auto` 居中，右侧 padding
+   让它在剩余空间里重新居中，列自身宽度与左右 auto 都不用动。
+
+   `--quickforge-pinned-summary-content-inset` 是「列完全让开浮窗」所需的
+   留白（居中列要留 2 倍重叠量才能让开）。这里只用它的一半：右留白 = 该值，
+   列实际左移 = 该值的一半。完全让开会让正文左移过多、右侧空白过大，所以只
+   让开一半，列的右缘与浮窗左缘之间会留有部分重叠，由浮窗盖住。
+   `--quickforge-chat-column-shift` 就是列的实际左移量，空态的居中点复用它。 */
+.qf-chat-panel > .qf-scroll-container,
+.qf-chat-panel > .shrink-0:has(> .quickforge-composer-stack) {
+  transition: padding-right var(--quickforge-dur-slow) var(--quickforge-ease-out);
+}
+
+.qf-chat-panel[data-pinned-summary-reserve] {
+  --quickforge-chat-column-shift: calc(var(--quickforge-pinned-summary-content-inset, 0px) / 2);
+}
+
+.qf-chat-panel[data-pinned-summary-reserve] > .qf-scroll-container,
+.qf-chat-panel[data-pinned-summary-reserve] > .shrink-0:has(> .quickforge-composer-stack) {
+  padding-right: calc(var(--quickforge-chat-column-shift) * 2);
+}
+
+/* 窄屏下置顶摘要走全宽面板、不发布让位；这里兜底，避免残留属性把正文挤扁。 */
+@media (max-width: 767px) {
+  .qf-chat-panel[data-pinned-summary-reserve] > .qf-scroll-container,
+  .qf-chat-panel[data-pinned-summary-reserve] > .shrink-0:has(> .quickforge-composer-stack) {
+    padding-right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qf-chat-panel > .qf-scroll-container,
+  .qf-chat-panel > .shrink-0:has(> .quickforge-composer-stack) {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qf-chat-panel > .qf-scroll-container > .max-w-3xl,
+  .qf-chat-panel > .shrink-0 > .max-w-3xl {
+    transition: none;
+  }
+}
+
 .qf-chat-panel .qf-assistant-message,
 .qf-chat-panel .qf-assistant-message > .flex {
   min-width: 0;

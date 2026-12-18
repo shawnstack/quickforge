@@ -45,9 +45,8 @@ describe('GitToolsPinnedSummary suspension contract', () => {
       layoutSource.indexOf("if (typeof window.matchMedia !== 'function')", layoutSource.indexOf('if (!suspended) return')),
     )
     expect(suspensionEffect).toContain('clearFocusFrame()')
-    expect(suspensionEffect).toContain('finishDrag()')
     expect(suspensionEffect).toContain('window.cancelAnimationFrame(responsiveCleanupFrameRef.current)')
-    expect(suspensionEffect).toContain('window.cancelAnimationFrame(dragFrameRef.current)')
+    expect(suspensionEffect).not.toContain('finishDrag')
     expect(suspensionEffect).toContain('queueMicrotask(() => setBranchMenuOpen(false))')
     expect(suspensionEffect).not.toContain('clearCloseAnimationTimer()')
     expect(suspensionEffect).not.toContain('setDesktopWidgetClosing(')
@@ -140,5 +139,21 @@ describe('GitToolsPinnedSummary suspension contract', () => {
     expect(resumeEffect).not.toContain('openDesktopPanel')
     expect(resumeEffect).not.toContain('minimizeDesktopPanel')
     expect(resumeEffect).not.toContain('.focus()')
+  })
+
+  it('stops reserving conversation space as soon as the summary is suspended', () => {
+    const reserveCondition = layoutSource.slice(
+      layoutSource.indexOf('const reservesConversationContent = desktopDraggable'),
+      layoutSource.indexOf('useEffect(() => {', layoutSource.indexOf('const reservesConversationContent = desktopDraggable')),
+    )
+    expect(reserveCondition).toContain("desktopMode === 'panel'")
+    expect(reserveCondition).toContain('!suspended')
+    expect(reserveCondition).toContain('!desktopWidgetClosing')
+    expect(reserveCondition).not.toContain('capsuleVisible')
+    const publishEffect = layoutSource.slice(
+      layoutSource.indexOf('publishPinnedSummaryLeft(reservesConversationContent'),
+      layoutSource.indexOf('useEffect(() => () => {', layoutSource.indexOf('publishPinnedSummaryLeft(reservesConversationContent')),
+    )
+    expect(publishEffect).toContain('[position, reservesConversationContent]')
   })
 })

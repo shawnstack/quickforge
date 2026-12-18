@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PINNED_SUMMARY_CONTENT_GAP,
+  PINNED_SUMMARY_MIN_CONTENT_RESERVE,
   PINNED_SUMMARY_PANEL_MIN_HEIGHT,
   getPinnedSummaryOutsideAction,
-  hasPinnedSummaryDragThreshold,
+  resolvePinnedSummaryContentInset,
   resolvePinnedSummaryInitialPosition,
   resolvePinnedSummaryLayout,
   shouldClosePinnedSummaryBeforeInspectorOpen,
@@ -80,11 +82,83 @@ describe('pinned summary drag helpers', () => {
     expect(getPinnedSummaryOutsideAction(true)).toBe('stay')
     expect(getPinnedSummaryOutsideAction(false)).toBe('close')
   })
+})
 
-  it('activates at the four pixel Euclidean drag threshold', () => {
-    const start = { x: 10, y: 10 }
-    expect(hasPinnedSummaryDragThreshold(start, { x: 13, y: 12 })).toBe(false)
-    expect(hasPinnedSummaryDragThreshold(start, { x: 14, y: 10 })).toBe(true)
-    expect(hasPinnedSummaryDragThreshold(start, { x: 13, y: 13 })).toBe(true)
+describe('pinned summary conversation content inset', () => {
+  const COLUMN_MAX = 896
+
+  it('does not reserve anything on a wide panel where the column already clears the widget', () => {
+    expect(resolvePinnedSummaryContentInset({
+      panelLeft: 260,
+      panelWidth: 1660,
+      columnMaxWidth: COLUMN_MAX,
+      widgetLeft: 1920 - 12 - 328,
+    })).toBe(0)
+  })
+
+  it('reserves twice the column overlap because the column stays centred', () => {
+    const panelWidth = 1280
+    const widgetLeft = panelWidth - 12 - 328
+    const reserved = resolvePinnedSummaryContentInset({
+      panelLeft: 0,
+      panelWidth,
+      columnMaxWidth: COLUMN_MAX,
+      widgetLeft,
+    })
+    expect(reserved).toBe(320)
+    const columnRight = (panelWidth - reserved) / 2 + COLUMN_MAX / 2
+    expect(columnRight + PINNED_SUMMARY_CONTENT_GAP).toBe(widgetLeft)
+  })
+
+  it('switches to the squeezed-column branch when reserving would push the column under its max width', () => {
+    const panelWidth = 1000
+    const widgetLeft = panelWidth - 12 - 328
+    const reserved = resolvePinnedSummaryContentInset({
+      panelLeft: 0,
+      panelWidth,
+      columnMaxWidth: COLUMN_MAX,
+      widgetLeft,
+    })
+    expect(reserved).toBe(1000 - widgetLeft + PINNED_SUMMARY_CONTENT_GAP - 16)
+    const columnWidth = panelWidth - reserved - 32
+    expect(columnWidth).toBeLessThan(COLUMN_MAX)
+    expect((panelWidth - reserved) / 2 + columnWidth / 2 + PINNED_SUMMARY_CONTENT_GAP).toBe(widgetLeft)
+  })
+
+  it('keeps the two branches continuous at the hand-off point', () => {
+    const panelWidth = 1400
+    const widgetLeft = COLUMN_MAX + PINNED_SUMMARY_CONTENT_GAP + 16
+    const base = { panelLeft: 0, panelWidth, columnMaxWidth: COLUMN_MAX, widgetLeft }
+    const atHandOff = resolvePinnedSummaryContentInset(base)
+    const justBelow = resolvePinnedSummaryContentInset({ ...base, widgetLeft: widgetLeft - 0.01 })
+    const justAbove = resolvePinnedSummaryContentInset({ ...base, widgetLeft: widgetLeft + 0.01 })
+    expect(Math.abs(atHandOff - justBelow)).toBeLessThan(0.1)
+    expect(Math.abs(atHandOff - justAbove)).toBeLessThan(0.1)
+  })
+
+  it('never squeezes the panel below the named minimum reserve', () => {
+    const panelWidth = 400
+    const reserved = resolvePinnedSummaryContentInset({
+      panelLeft: 0,
+      panelWidth,
+      columnMaxWidth: COLUMN_MAX,
+      widgetLeft: 100,
+    })
+    expect(reserved).toBe(panelWidth - PINNED_SUMMARY_MIN_CONTENT_RESERVE)
+  })
+
+  it('ignores non-finite input and a widget that is outside the panel', () => {
+    expect(resolvePinnedSummaryContentInset({
+      panelLeft: Number.NaN,
+      panelWidth: Number.POSITIVE_INFINITY,
+      columnMaxWidth: COLUMN_MAX,
+      widgetLeft: Number.NaN,
+    })).toBe(0)
+    expect(resolvePinnedSummaryContentInset({
+      panelLeft: 300,
+      panelWidth: 900,
+      columnMaxWidth: COLUMN_MAX,
+      widgetLeft: 100,
+    })).toBe(0)
   })
 })

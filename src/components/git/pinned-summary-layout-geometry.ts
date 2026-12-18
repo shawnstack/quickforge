@@ -8,7 +8,6 @@ export const PINNED_BRANCH_MENU_VIEWPORT_INSET = 12
 export const PINNED_BRANCH_MENU_MAX_HEIGHT = 352
 export const PINNED_BRANCH_MENU_MIN_HEIGHT = 160
 
-export type DragSource = 'capsule' | 'header'
 export type DesktopMode = 'panel' | 'capsule' | 'closed'
 
 export type PinnedSummaryWidgetStyle = CSSProperties & {
@@ -16,19 +15,6 @@ export type PinnedSummaryWidgetStyle = CSSProperties & {
   '--quickforge-pinned-summary-height'?: string
   '--quickforge-pinned-summary-panel-max-height'?: string
 }
-
-export type DragState = {
-  pointerId: number
-  start: PinnedSummaryPosition
-  origin: PinnedSummaryPosition
-  current: PinnedSummaryPosition
-  moved: boolean
-  source: DragSource
-  pointerTarget: HTMLElement
-  captureTarget?: HTMLElement
-}
-
-export type DragPointerEvent = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>
 
 export type PinnedBranchMenuPlacement = {
   side: 'left' | 'right'
@@ -57,15 +43,6 @@ export function isPinnedSummaryDesktopViewport() {
 
 export function getPinnedSummaryViewportSize() {
   return { width: window.innerWidth, height: window.innerHeight }
-}
-
-export function getPinnedSummaryActiveElement(
-  desktopMode: DesktopMode,
-  panel: HTMLElement | null,
-  capsule: HTMLElement | null,
-  widget: HTMLElement,
-) {
-  return desktopMode === 'panel' ? (panel ?? widget) : (capsule ?? widget)
 }
 
 export function writePinnedSummaryWidgetPosition(

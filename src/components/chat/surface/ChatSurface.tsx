@@ -25,6 +25,7 @@ import { shouldReleaseProcessGroups, type ProcessGroupReleaseGate } from './proc
 import type { MessageAreaProps, WindowedChatSurfaceHandle, WindowedChatSurfaceProps } from './chat-surface-types'
 import { executeWindowTransaction, measureMessageViewport, publishNextWindow, readWindow, useAutoFillMessageWindow } from './chat-surface-window'
 import { useAgentAccessMenu, useComposerStoreControls, useSessionLeaseActions, useSurfaceEditorBridge, useSurfaceSendMessage } from './use-chat-surface-controls'
+import { usePinnedSummaryContentInset } from './usePinnedSummaryContentInset'
 import { ChatAgentAccessPortal, ChatComposerEditor, ChatComposerPlusSlot, ChatSessionLeaseBanner } from './ChatComposerControls'
 
 export {
@@ -185,6 +186,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const composerDockRef = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const editorBridgeRef = useRef<SurfaceEditorBridgeElement | null>(null)
   const autoScrollRef = useRef(true)
   const pendingAnchorRef = useRef<ScrollAnchor | null>(null)
@@ -418,6 +420,8 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
 
   const nextIntents = useChatSurfaceNextIntents({ sessionId, snapshot, messageOffset: snapshot?.messageOffset, readOnly, isReplyWaiting, leaseObserver, turnSummaryVisible: Boolean(turnSummaryHandoff?.visible), composerStore, composerDockRef, applyEditorText, sendMessage })
 
+  usePinnedSummaryContentInset({ panelRef, enabled: Boolean(agent && snapshot) })
+
   if (!agent || !snapshot) {
     return <div className="qf-chat-panel p-4 text-center text-muted-foreground">{t('noSessionSet')}</div>
   }
@@ -432,7 +436,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
       <LocalFilePathHandlerContext.Provider value={onOpenLocalFilePath ?? null}>
         <InlineCardsSurfaceContext.Provider value={inlineCardsSurface}>
         <MessageActionsContext.Provider value={messageActions}>
-          <div className="qf-chat-panel flex h-full min-h-0 flex-col bg-background text-foreground">
+          <div ref={panelRef} className="qf-chat-panel flex h-full min-h-0 flex-col bg-background text-foreground">
           <div className="qf-scroll-container flex-1 overflow-y-auto" ref={scrollContainerRef}>
             <MessageArea
               contentRef={contentRef}

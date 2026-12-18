@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { GripHorizontal, Maximize2, Minimize2, X } from 'lucide-react'
+import { Maximize2, Minimize2, X } from 'lucide-react'
 import { GitBranchMenu } from '@/components/git/GitBranchMenu'
 import type { CapsuleSegment } from '@/components/git/usePinnedSummaryCapsule'
 import {
@@ -29,6 +29,8 @@ type PinnedSummaryDesktopWidgetProps = {
  * The single fixed desktop widget: capsule, panel and the branch menu that is
  * anchored beside the panel. It is only mounted while the layout hook says the
  * desktop widget is mounted; crossfading stays CSS-driven via `data-mode`.
+ * The widget stays where the layout hook anchors it; it is not draggable, and in
+ * panel mode the conversation column yields to it (see `usePinnedSummaryLayout`).
  */
 export function PinnedSummaryDesktopWidget({
   layout,
@@ -52,20 +54,17 @@ export function PinnedSummaryDesktopWidget({
     desktopPanelMinimizeRef,
     capsuleRef,
     capsuleMainRef,
-    suppressClickRef,
     desktopDraggable,
     desktopMode,
     desktopWidgetMounted,
     desktopWidgetClosing,
     desktopWidgetStyle,
-    dragging,
     branchMenuOpen,
     branchMenuPlacement,
     setBranchMenuOpen,
     openDesktopPanel,
     minimizeDesktopPanel,
     closeSummary,
-    beginDrag,
   } = layout
 
   if (!desktopDraggable || !desktopWidgetMounted) return null
@@ -75,7 +74,6 @@ export function PinnedSummaryDesktopWidget({
       ref={desktopWidgetRef}
       data-mode={desktopMode === 'closed' ? 'capsule' : desktopMode}
       data-closing={desktopWidgetClosing ? 'true' : 'false'}
-      data-dragging={dragging ? 'true' : 'false'}
       className={cn('quickforge-pinned-summary-widget fixed z-40', suspended && 'hidden')}
       style={desktopWidgetStyle}
       hidden={suspended}
@@ -84,11 +82,7 @@ export function PinnedSummaryDesktopWidget({
     >
       <div
         ref={capsuleRef}
-        className={cn(
-          'quickforge-pinned-summary-capsule flex min-h-11 max-w-[calc(100vw-1.5rem)] cursor-grab items-center rounded-full border border-[color-mix(in_oklab,var(--border)_55%,transparent)] bg-background text-foreground shadow-quickforge',
-          dragging && 'cursor-grabbing',
-        )}
-        onPointerDown={(event) => beginDrag(event, 'capsule')}
+        className="quickforge-pinned-summary-capsule flex min-h-11 max-w-[calc(100vw-1.5rem)] cursor-pointer items-center rounded-full border border-[color-mix(in_oklab,var(--border)_55%,transparent)] bg-background text-foreground shadow-quickforge"
         aria-hidden={desktopMode !== 'capsule'}
         inert={desktopMode !== 'capsule' ? true : undefined}
       >
@@ -96,10 +90,7 @@ export function PinnedSummaryDesktopWidget({
           ref={capsuleMainRef}
           type="button"
           className="quickforge-pinned-summary-capsule-main group flex min-w-0 flex-1 items-center gap-2 rounded-l-full py-1 pl-2.5 text-left transition-colors"
-          onClick={() => {
-            if (suppressClickRef.current) return
-            openDesktopPanel()
-          }}
+          onClick={() => openDesktopPanel()}
           aria-label={capsuleAria}
           title={t('pinnedSummaryExpand')}
           aria-expanded={false}
@@ -123,7 +114,6 @@ export function PinnedSummaryDesktopWidget({
             event.stopPropagation()
             closeSummary({ focusTrigger: true })
           }}
-          onPointerDown={(event) => event.stopPropagation()}
           aria-label={t('pinnedSummaryClose')}
           title={t('pinnedSummaryClose')}
           tabIndex={desktopMode === 'capsule' ? 0 : -1}
@@ -141,14 +131,9 @@ export function PinnedSummaryDesktopWidget({
       >
         <div
           ref={desktopPanelHeaderRef}
-          className={cn(
-            'flex min-h-10 shrink-0 cursor-grab items-center gap-2 rounded-t-3xl px-3 text-xs font-medium text-muted-foreground',
-            dragging && 'cursor-grabbing',
-          )}
-          onPointerDown={(event) => beginDrag(event, 'header')}
+          className="flex min-h-10 shrink-0 items-center gap-2 rounded-t-3xl px-3 text-xs font-medium text-muted-foreground"
         >
-          <GripHorizontal className="size-4" aria-hidden="true" />
-          <span className="flex-1">{t('pinnedSummaryDrag')}</span>
+          <span className="flex-1">{t('pinnedSummaryTitle')}</span>
           <button ref={desktopPanelMinimizeRef} type="button" className="inline-flex size-8 items-center justify-center rounded-full transition-colors hover:bg-muted" onClick={() => minimizeDesktopPanel()} aria-label={t('pinnedSummaryMinimize')} title={t('pinnedSummaryMinimize')} tabIndex={desktopMode === 'panel' ? 0 : -1}>
             <Minimize2 className="size-4" aria-hidden="true" />
           </button>

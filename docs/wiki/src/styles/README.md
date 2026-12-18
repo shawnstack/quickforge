@@ -35,7 +35,7 @@ src/styles/
 │   ├── skills.css               # 技能页：筛选工具条、来源分组、行、详情弹窗与 markdown
 │   └── custom-providers.css      # 模型与提供商页：提供商列表 / 连接 / 模型三层主从布局（窄屏抽屉）
 ├── chat/
-│   ├── messages.css             # 消息滚动、轮次导航、用量行、用户气泡、输入收起
+│   ├── messages.css             # 消息滚动、轮次导航、用量行、用户气泡、输入收起；置顶摘要面板展开时给滚动容器与输入框槽加右留白让正文避让（只让开一半，`--quickforge-chat-column-shift` 是列的实际左移量）
 │   ├── message-edit.css         # 回滚就地编辑：编辑态气泡、发送行、将被移除的消息预览与虚线说明
 │   ├── code-blocks.css          # 代码块/SVG/Mermaid 卡片兼容规则
 │   ├── markdown-content.css     # subagent trace 字号、文件路径链接、用户消息首尾距
@@ -51,14 +51,14 @@ src/styles/
 │   ├── composer.css             # composer 外壳、textarea、回到顶部、命令建议
 │   ├── composer-overlays.css    # slash chip、文件引用建议
 │   ├── composer-controls.css    # 附件、plus 菜单、思考/权限、模型菜单、发送/停止、后台命令图标（`.quickforge-background-command-trigger` + `-badge`，点击直接开右侧面板）与 Subagent 浮层里的命令行 item（`-item` / `-copy` / `-stop` / `-log`，`renderBackgroundCommandItems` 复用）
-│   ├── empty-state.css          # 任务启动器、空对话、项目选择（含「在 workspace 下新建项目」内嵌面板）；空态的标题 / 输入框 dock / 项目选择器固定标准宽度（`--quickforge-chat-empty-state-max-width`），不随外观「内容宽度 = 宽」变宽
+│   ├── empty-state.css          # 任务启动器、空对话、项目选择（含「在 workspace 下新建项目」内嵌面板）；空态的标题 / 输入框 dock / 项目选择器固定标准宽度（`--quickforge-chat-empty-state-max-width`），不随外观「内容宽度 = 宽」变宽；置顶摘要面板展开时这三者的居中点随正文列左移同样的量（`left: calc(50% - var(--quickforge-chat-column-shift))`）
 │   ├── compact.css              # 对话区 icon-only 紧凑模式
 │   ├── interaction-cards.css    # 审批卡与 ask-user 向导卡（含回执分段 .quickforge-ask-answer-choice/-chip/-extra/-extra-label/-extra-text/-empty、跳过态 .quickforge-ask-review-row--skipped / .quickforge-ask-review-skip、已填写徽标 .quickforge-ask-custom-toggle--filled / .quickforge-ask-custom-filled）
 │   ├── runtime-notices.css      # 排队消息、SSE 重连、轮次错误
 │   ├── artifact-cards.css       # 产物文件卡与变更文件聚合卡
 │   ├── goal-workflow.css        # goal 条带/报告、todo 历史、workflow 摘要卡
 │   ├── todo-summary.css         # Composer 上方 TodoWrite 收拢胶囊 + 悬停任务浮层
-│   ├── pinned-summary.css       # 桌面置顶摘要浮窗
+│   ├── pinned-summary.css       # 桌面置顶摘要浮窗（固定位置、不可拖动；panel/capsule 交叉淡化）
 │   └── file-rollback.css        # 会话文件回滚弹窗
 └── workspace/
     ├── workflow-detail.css      # run_workflow 运行详情无时间轴单页：概览 + 吸顶阶段头 + 轻量 Agent 行 / ToolMessage 工具行 + 折叠日志；已删除 --wf-tl-* 与 bar/track/axis/legend/now/grid/phase-track/parallel-group；工具连接线落在 Agent 图标中心，失败入口 / foot 低强调；脚本 sheet 默认展开、底部按钮带 active 态；错误横幅折叠为一个图标（`-error-toggle` 图标按钮，点击展开后 `-error-text` 在 40vh 内滚动）；阶段日志一律默认收起（error 只留 `-logs-flag` 标记）

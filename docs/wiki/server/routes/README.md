@@ -15,7 +15,7 @@
 | `agent.mjs` | 73 | Agent 会话管理、消息流式处理；SSE 传输已外提至 `sse-transport.mjs`（见下行），此处保留 re-export 以兼容既有导入 |
 | `sse-transport.mjs` | 104 | Agent SSE 传输机制：流式增量 trailing 合并节流、背压丢弃、keep-alive、帧序列化缓存与写出；自 agent.mjs 外提，agent.mjs 底部 re-export 保持既有导入兼容 |
 | `storage.mjs` | 402 | 存储 CRUD 操作 |
-| `project.mjs` | 377 | 项目管理 |
+| `project.mjs` | 387 | 项目管理 |
 | `filesystem.mjs` | 269 | 文件系统浏览、目录创建与本机路径打开 |
 | `tools.mjs` | 157 | 工具定义和执行（直调端点拒绝 `run_command` 后台模式并绑定 HTTP 断连中止信号） |
 | `skills.mjs` | 217 | Skills 管理 |
@@ -47,7 +47,7 @@
 | `plugins.mjs` | 171 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`，附带 `serverBootId`）、重载、UI 资源与审计（/api/plugins*） |
 | `session-view.mjs` | 207 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
 | `terminal.mjs` | 214 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
-| `ssh.mjs` | 282 | SSH 远程主机 CRUD、连接测试/断开、~/.ssh/config 导入、Host Key TOFU 挑战确认、远端目录浏览与 /api/ssh/events SSE 流 |
+| `ssh.mjs` | 285 | SSH 远程主机 CRUD、连接测试/断开、~/.ssh/config 导入、Host Key TOFU 挑战确认、远端目录浏览与 /api/ssh/events SSE 流 |
 | `workspace-remote-service.mjs` | 144 | SSH 远程工作区文件树、搜索、文本读取、二进制嗅探与静态预览代理 |
 | `working-memory.mjs` | 92 | 工作记忆（beta）设置与笔记路由（/api/working-memory*） |
 
@@ -134,7 +134,7 @@ Agent 会话管理核心路由。
 - `POST /api/backup/inspect-file` — 上传备份文件，按设置数据项检查并返回 `importToken`。旧完整备份中的对话和项目注册表会被忽略并明确告知；格式异常的数据项通过 `invalidSections` 返回，不阻塞其他有效项。
 - `POST /api/backup/import` — 使用 `{ "importToken": "...", "sections": [...], "mode": "replace|merge" }` 恢复所选数据，也兼容直接传入 `backup`。导入令牌仅在成功后删除，失败可重试；写入前会创建包含本机项目注册表的安全备份。项目绑定的定时任务若找不到对应本地项目，会保留绑定信息并自动暂停。
 
-## project.mjs (377 行)
+## project.mjs (387 行)
 
 项目管理路由。
 

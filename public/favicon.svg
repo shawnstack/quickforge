@@ -1,16 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <style>
+    .qf-hex { stroke: url(#qfHexLight); }
+    .qf-bolt { fill: url(#qfBoltLight); }
+    .qf-facet { fill: #e4e4e7; opacity: 0.45; }
+    @media (prefers-color-scheme: dark) {
+      .qf-hex { stroke: url(#qfHexDark); }
+      .qf-bolt { fill: url(#qfBoltDark); }
+      .qf-facet { fill: #ffffff; opacity: 0.35; }
+    }
+  </style>
   <defs>
-    <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#9ca3af" />
-      <stop offset="1" stop-color="#4b5563" />
+    <linearGradient id="qfHexLight" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a1a1aa" />
+      <stop offset="100%" stop-color="#52525b" />
     </linearGradient>
-    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#374151" />
-      <stop offset="1" stop-color="#0f172a" />
+    <linearGradient id="qfBoltLight" x1="20" y1="12" x2="44" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3f3f46" />
+      <stop offset="100%" stop-color="#09090b" />
+    </linearGradient>
+    <linearGradient id="qfHexDark" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d4d4d8" />
+      <stop offset="100%" stop-color="#71717a" />
+    </linearGradient>
+    <linearGradient id="qfBoltDark" x1="20" y1="12" x2="44" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#a1a1aa" />
     </linearGradient>
   </defs>
-  <polygon points="32,6 52.78,18 52.78,42 32,54 11.22,42 11.22,18"
-    fill="none" stroke="url(#stroke)" stroke-width="4.5" stroke-linejoin="round" />
-  <path d="M37.2 13 L22 34 L30.6 34 L26.8 50 L42.8 26 L33.8 26 Z" fill="url(#bolt)" />
-  <path d="M37.2 13 L22 34 L30.6 34 L33.8 26 Z" fill="#e5e7eb" opacity="0.4" />
+  <polygon class="qf-hex" points="32,5.5 54.95,18.75 54.95,45.25 32,58.5 9.05,45.25 9.05,18.75" stroke-width="4.4" stroke-linejoin="round" />
+  <path class="qf-bolt" d="M36.8 11.5 L20.5 34 L30.4 34 L27.2 52.5 L43.5 30 L33.6 30 Z" />
+  <path class="qf-facet" d="M36.8 11.5 L20.5 34 L30.4 34 L33.6 30 Z" />
 </svg>

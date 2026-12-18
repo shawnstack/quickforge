@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuickForge 方案 A · 镂空优化预览</title>
+    <style>
+      :root {
+        --bg: #fafafa;
+        --surface: #ffffff;
+        --surface-muted: #f4f4f5;
+        --border: rgba(24, 24, 27, 0.09);
+        --border-strong: rgba(24, 24, 27, 0.18);
+        --text: #18181b;
+        --text-muted: #71717a;
+        --text-subtle: #a1a1aa;
+        --accent: #f59e0b;
+        --accent-soft: rgba(245, 158, 11, 0.13);
+        --accent-text: #b45309;
+      }
+
+      [data-theme='dark'] {
+        --bg: #09090b;
+        --surface: #111114;
+        --surface-muted: #18181b;
+        --border: rgba(255, 255, 255, 0.09);
+        --border-strong: rgba(255, 255, 255, 0.2);
+        --text: #f4f4f5;
+        --text-muted: #a1a1aa;
+        --text-subtle: #71717a;
+        --accent-text: #fbbf24;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        -webkit-font-smoothing: antialiased;
+        transition: background-color 160ms ease, color 160ms ease;
+      }
+
+      .page {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 32px 24px 60px;
+      }
+
+      .header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .subtitle {
+        margin: 6px 0 0;
+        font-size: 13.5px;
+        color: var(--text-muted);
+        line-height: 1.55;
+      }
+
+      .toggle-group {
+        display: inline-flex;
+        padding: 4px;
+        gap: 4px;
+        border-radius: 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+
+      .toggle-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 6px 12px;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+
+      .toggle-btn.active {
+        background: var(--surface-muted);
+        color: var(--text);
+        box-shadow: inset 0 0 0 1px var(--border-strong);
+      }
+
+      .grid {
+        margin-top: 24px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+      }
+
+      @media (max-width: 920px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        cursor: pointer;
+        transition: border-color 150ms ease, transform 150ms ease;
+      }
+
+      .card:hover {
+        border-color: var(--border-strong);
+        transform: translateY(-1px);
+      }
+
+      .card.selected {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+
+      .tag {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: var(--surface-muted);
+        color: var(--text-muted);
+      }
+
+      .tag.rec {
+        background: var(--accent-soft);
+        color: var(--accent-text);
+      }
+
+      .card-title {
+        margin-top: 6px;
+        font-size: 15.5px;
+        font-weight: 600;
+      }
+
+      .dual-stage {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .swatch-box {
+        border-radius: 12px;
+        padding: 20px 12px 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        border: 1px solid var(--border);
+      }
+
+      .swatch-box.light {
+        background: #ffffff;
+        color: #52525b;
+      }
+
+      .swatch-box.dark {
+        background: #111114;
+        color: #a1a1aa;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+
+      .mini-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .desc {
+        margin: 0;
+        font-size: 12.8px;
+        line-height: 1.6;
+        color: var(--text-muted);
+      }
+
+      .preview-panel {
+        margin-top: 26px;
+        padding: 20px;
+        border-radius: 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+
+      .preview-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        margin-bottom: 14px;
+      }
+
+      .scene-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      @media (max-width: 900px) {
+        .scene-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .scene {
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--surface-muted);
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .scene-label {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+
+      .sidebar-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+      }
+
+      .sidebar-bar.light {
+        background: #ffffff;
+        color: #18181b;
+      }
+
+      .sidebar-bar.dark {
+        background: #141417;
+        color: #f4f4f5;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+
+      .brand-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .tab-strip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px 0;
+        border-radius: 8px;
+      }
+
+      .tab-strip.light {
+        background: #e4e4e7;
+        color: #18181b;
+      }
+
+      .tab-strip.dark {
+        background: #18181b;
+        color: #f4f4f5;
+      }
+
+      .tab-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 11px;
+        border-radius: 7px 7px 0 0;
+        font-size: 11.5px;
+        font-weight: 500;
+      }
+
+      .tab-strip.light .tab-item {
+        background: #ffffff;
+      }
+
+      .tab-strip.dark .tab-item {
+        background: #27272a;
+      }
+
+      .dock {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 12px;
+      }
+
+      .dock.light {
+        background: #eceef2;
+      }
+
+      .dock.dark {
+        background: #141417;
+      }
+
+      .dock-slot {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .dock.light .dock-slot.ph {
+        background: rgba(24, 24, 27, 0.08);
+        color: #52525b;
+      }
+
+      .dock.dark .dock-slot.ph {
+        background: rgba(255, 255, 255, 0.1);
+        color: #a1a1aa;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="header">
+        <div>
+          <h1>方案 A「锻棱」· 镂空无底框版本对比</h1>
+          <p class="subtitle">
+            去掉外层黑色方砖底框，恢复轻盈通透的镂空形态。下面对比 3 种镂空实现在浅色/深色侧栏、浏览器标签页与桌面任务栏的真实效果。
+          </p>
+        </div>
+        <div class="toggle-group">
+          <button class="toggle-btn active" data-theme-btn="light">页面浅色</button>
+          <button class="toggle-btn" data-theme-btn="dark">页面深色</button>
+        </div>
+      </header>
+
+      <main class="grid" id="cards"></main>
+
+      <section class="preview-panel">
+        <div class="preview-title">真实场景联动预览：<span id="sceneTitle">A1 · 纯透明镂空锻棱</span></div>
+        <div class="scene-grid">
+          <div class="scene">
+            <div class="scene-label">1. 应用侧栏头部（20px · 浅/深对比）</div>
+            <div class="sidebar-bar light">
+              <span class="brand-inline"><span id="sSideLight"></span>速构 QuickForge</span>
+              <span style="font-size: 11px; opacity: 0.45">Light</span>
+            </div>
+            <div class="sidebar-bar dark">
+              <span class="brand-inline"><span id="sSideDark"></span>速构 QuickForge</span>
+              <span style="font-size: 11px; opacity: 0.45">Dark</span>
+            </div>
+          </div>
+
+          <div class="scene">
+            <div class="scene-label">2. 浏览器标签页 Favicon（16px · 浅/深对比）</div>
+            <div class="tab-strip light">
+              <div class="tab-item"><span id="sTabLight"></span>速构 QuickForge</div>
+            </div>
+            <div class="tab-strip dark">
+              <div class="tab-item"><span id="sTabDark"></span>速构 QuickForge</div>
+            </div>
+          </div>
+
+          <div class="scene">
+            <div class="scene-label">3. 桌面任务栏（36px · 浅/深任务栏）</div>
+            <div class="dock light">
+              <div class="dock-slot ph">IDE</div>
+              <div class="dock-slot" id="sDockLight"></div>
+              <div class="dock-slot ph">&gt;_</div>
+            </div>
+            <div class="dock dark">
+              <div class="dock-slot ph">IDE</div>
+              <div class="dock-slot" id="sDockDark"></div>
+              <div class="dock-slot ph">&gt;_</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const VARIANTS = [
+        {
+          id: 'a1',
+          tag: '推荐 · 最轻盈通透',
+          rec: true,
+          title: 'A1 · 纯透明镂空锻棱',
+          desc: '完全去掉黑底方框，居中六棱环放大铺满画布。上半闪电随浅/深主题自动切换（浅底深炭黑 / 深底亮银白），下半保持锻炉琥珀，明暗背景都清晰不隐身。',
+          render(uid, mode) {
+            const hexStart = mode === 'dark' ? '#E4E4E7' : '#9CA3AF'
+            const hexEnd = mode === 'dark' ? '#71717A' : '#4B5563'
+            const topStart = mode === 'dark' ? '#FFFFFF' : '#3F3F46'
+            const topEnd = mode === 'dark' ? '#D4D4D8' : '#18181B'
+            return `
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+                <defs>
+                  <linearGradient id="${uid}-hex" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="${hexStart}"/>
+                    <stop offset="100%" stop-color="${hexEnd}"/>
+                  </linearGradient>
+                  <linearGradient id="${uid}-top" x1="20" y1="10" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="${topStart}"/>
+                    <stop offset="100%" stop-color="${topEnd}"/>
+                  </linearGradient>
+                  <linearGradient id="${uid}-bot" x1="26" y1="28" x2="44" y2="54" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FDE68A"/>
+                    <stop offset="45%" stop-color="#F59E0B"/>
+                    <stop offset="100%" stop-color="#EA580C"/>
+                  </linearGradient>
+                </defs>
+                <polygon points="32,6 54.5,19 54.5,45 32,58 9.5,45 9.5,19" stroke="url(#${uid}-hex)" stroke-width="4.5" stroke-linejoin="round"/>
+                <path d="M37 11 L20.5 34 L30.5 34 L34 29 Z" fill="url(#${uid}-top)"/>
+                <path d="M34 29 L43.5 29 L27 53 L30.5 34 Z" fill="url(#${uid}-bot)"/>
+              </svg>
+            `.trim()
+          },
+        },
+        {
+          id: 'a2',
+          tag: '统一固定配色 · 无需区分主题',
+          rec: false,
+          title: 'A2 · 镂空六棱 + 金银双面（恒定对比）',
+          desc: '同样彻底去掉方砖底框，采用在浅底与深底都保持高对比度的「中灰钛金属环 + 亮琥珀/深熔橙闪电」，PNG/ICO/桌面快捷方式在任何壁纸上都稳定醒目。',
+          render(uid) {
+            return `
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+                <defs>
+                  <linearGradient id="${uid}-hex" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#A1A1AA"/>
+                    <stop offset="50%" stop-color="#71717A"/>
+                    <stop offset="100%" stop-color="#52525B"/>
+                  </linearGradient>
+                  <linearGradient id="${uid}-top" x1="20" y1="10" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FCD34D"/>
+                    <stop offset="100%" stop-color="#F59E0B"/>
+                  </linearGradient>
+                  <linearGradient id="${uid}-bot" x1="26" y1="28" x2="44" y2="54" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#F59E0B"/>
+                    <stop offset="100%" stop-color="#C2410C"/>
+                  </linearGradient>
+                </defs>
+                <polygon points="32,6 54.5,19 54.5,45 32,58 9.5,45 9.5,19" stroke="url(#${uid}-hex)" stroke-width="4.5" stroke-linejoin="round"/>
+                <path d="M37 11 L20.5 34 L30.5 34 L34 29 Z" fill="url(#${uid}-top)"/>
+                <path d="M34 29 L43.5 29 L27 53 L30.5 34 Z" fill="url(#${uid}-bot)"/>
+              </svg>
+            `.trim()
+          },
+        },
+        {
+          id: 'a3',
+          tag: '内部闪电镂空 · 实心六边徽章',
+          rec: false,
+          title: 'A3 · 六边形徽章（内部闪电彻底镂空）',
+          desc: '无外层方框，六边形本体为左右咬合的「黑曜石 + 锻炉琥珀」双切面，正中闪电完全镂空透出背景色，既有实心徽章分量又极度清爽。',
+          render(uid, mode) {
+            const leftStart = mode === 'dark' ? '#E4E4E7' : '#3F3F46'
+            const leftEnd = mode === 'dark' ? '#A1A1AA' : '#18181B'
+            return `
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+                <defs>
+                  <linearGradient id="${uid}-left" x1="10" y1="8" x2="32" y2="56" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="${leftStart}"/>
+                    <stop offset="100%" stop-color="${leftEnd}"/>
+                  </linearGradient>
+                  <linearGradient id="${uid}-right" x1="34" y1="12" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FBBF24"/>
+                    <stop offset="55%" stop-color="#F59E0B"/>
+                    <stop offset="100%" stop-color="#EA580C"/>
+                  </linearGradient>
+                </defs>
+                <path d="M30.2 7.2 L9.5 19 L9.5 45 L23 52.8 L28.2 34 L19.2 34 Z" fill="url(#${uid}-left)" stroke="url(#${uid}-left)" stroke-width="1.6" stroke-linejoin="round"/>
+                <path d="M33.8 56.8 L54.5 45 L54.5 19 L41 11.2 L35.8 30 L44.8 30 Z" fill="url(#${uid}-right)" stroke="url(#${uid}-right)" stroke-width="1.6" stroke-linejoin="round"/>
+              </svg>
+            `.trim()
+          },
+        },
+      ]
+
+      let selected = 'a1'
+
+      function svgOf(v, size, mode, suffix) {
+        return v.render(`${v.id}-${mode}-${suffix}`, mode).replace('<svg ', `<svg width="${size}" height="${size}" style="display:block" `)
+      }
+
+      function render() {
+        document.getElementById('cards').innerHTML = VARIANTS.map((v) => `
+          <article class="card ${v.id === selected ? 'selected' : ''}" data-pick="${v.id}">
+            <div>
+              <span class="tag ${v.rec ? 'rec' : ''}">${v.tag}</span>
+              <div class="card-title">${v.title}</div>
+            </div>
+            <div class="dual-stage">
+              <div class="swatch-box light">
+                ${svgOf(v, 72, 'light', 'big')}
+                <div class="mini-row">
+                  ${svgOf(v, 28, 'light', 'm28')}
+                  ${svgOf(v, 20, 'light', 'm20')}
+                  ${svgOf(v, 16, 'light', 'm16')}
+                </div>
+              </div>
+              <div class="swatch-box dark">
+                ${svgOf(v, 72, 'dark', 'big')}
+                <div class="mini-row">
+                  ${svgOf(v, 28, 'dark', 'm28')}
+                  ${svgOf(v, 20, 'dark', 'm20')}
+                  ${svgOf(v, 16, 'dark', 'm16')}
+                </div>
+              </div>
+            </div>
+            <p class="desc">${v.desc}</p>
+          </article>
+        `).join('')
+
+        const active = VARIANTS.find((v) => v.id === selected) || VARIANTS[0]
+        document.getElementById('sceneTitle').textContent = active.title
+        document.getElementById('sSideLight').innerHTML = svgOf(active, 20, 'light', 'sl')
+        document.getElementById('sSideDark').innerHTML = svgOf(active, 20, 'dark', 'sd')
+        document.getElementById('sTabLight').innerHTML = svgOf(active, 16, 'light', 'tl')
+        document.getElementById('sTabDark').innerHTML = svgOf(active, 16, 'dark', 'td')
+        document.getElementById('sDockLight').innerHTML = svgOf(active, 32, 'light', 'dl')
+        document.getElementById('sDockDark').innerHTML = svgOf(active, 32, 'dark', 'dd')
+      }
+
+      document.addEventListener('click', (e) => {
+        const themeBtn = e.target.closest('[data-theme-btn]')
+        if (themeBtn) {
+          document.documentElement.dataset.theme = themeBtn.dataset.themeBtn
+          document.querySelectorAll('[data-theme-btn]').forEach((b) => b.classList.toggle('active', b === themeBtn))
+          return
+        }
+        const card = e.target.closest('[data-pick]')
+        if (card) {
+          selected = card.dataset.pick
+          render()
+        }
+      })
+
+      render()
+    </script>
+  </body>
+</html>

@@ -246,7 +246,8 @@ components/
 │   ├── mcp-server-card.tsx          # 单个服务器行：状态徽标、工具 chips、启停 / 编辑 / 删除 / 重连入口
 │   └── mcp-server-form.tsx          # 表单主体（名称 / transport / stdio 命令与环境），args 与 env 走文本互转
 ├── mcp-servers-dialog.tsx           # MCP 服务器管理面板（表单 / JSON 双模式编辑、启停与重连）
-├── startup-splash-icon.tsx          # 启动闪屏螺栓图标（`app/StartupScreens.tsx` 复用）
+├── brand-icon.tsx                   # 平台通用品牌图标（锻棱六边形 + 闪电，跟随主题色；侧栏 / 桌面标题栏 / 移动端连接页共用）
+├── startup-splash-icon.tsx          # 启动闪屏锻棱图标（`app/StartupScreens.tsx` 复用）
 ├── project-directory-picker.tsx    # 项目目录选择器 (380 行)
 ├── settings/                        # 设置页：左导航 + tab 宿主 + 各设置页 + 自定义 Provider 面板，概览见下文「设置」小节
 │   ├── SettingsWorkspacePage.tsx    # 设置页外壳：分组导航与 tab 宿主（tab 定义在 lib/settings-tabs）
@@ -673,9 +674,13 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 - `mcp/mcp-server-card.tsx` (105 行) # 单个 MCP 服务器行（`McpServerCard`）：状态徽标（connected / error / 其余为 muted）、工具 chips 最多露 12 个（`VISIBLE_TOOLS`）其余折叠成计数、启停 / 编辑 / 删除 / 重连四个入口（重连只在已启用且未连接时可点）
 - `mcp/mcp-server-form.tsx` (177 行) # 表单主体（`McpServerForm`）：名称、`transport` 选择，stdio 时才展开 command / args / cwd / env；args（每行一条）与 env（`key=value`）的解析复用 `src/lib/mcp-helpers.ts`；**输入框走草稿轨**——textarea 显示用户原文、数据仍按解析值即时提交（空行/半截 `FOO` 这类中间态不再被规范化掉），只有外部值不是本次派发的那份（如切到另一台服务器编辑）才回填
 
-### startup-splash-icon.tsx (23 行)
+### brand-icon.tsx (26 行)
 
-启动闪屏共用的螺栓图标（六边形描边 + 闪电，内联 SVG 渐变），动画类由 `src/styles/startup.css` 提供；由 `app/StartupScreens.tsx` 渲染。
+平台通用的品牌图标 `QuickForgeBrandIcon`：镂空六边形描边 + 锻棱闪电，颜色全部走 `--foreground` / `--muted-foreground` / `--background` 主题变量，浅深色自动跟随；渐变 id 用 `useId()` 生成，多个实例同屏不串色。与 `desktop/assets/icon.svg`、`public/favicon.svg`、PWA 图标同一套几何。使用方：`sidebar/chat-sidebar/SidebarHeaderNav.tsx`（工作台入口）、`app/DesktopTitlebarMenu.tsx`、`mobile/MobileServerConnectPage.tsx`。
+
+### startup-splash-icon.tsx (54 行)
+
+启动闪屏共用的锻棱图标（六边形描边 + 闪电，内联 SVG 渐变，几何与 `brand-icon.tsx` 对齐），描边 / 闪电 / 高光改用主题变量，`pathLength` 归一化以便 `src/styles/startup.css` 按比例做描绘动画；由 `app/StartupScreens.tsx` 渲染。
 
 ### 设置（`settings/`）
 

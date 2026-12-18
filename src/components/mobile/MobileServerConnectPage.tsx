@@ -9,6 +9,7 @@ import {
 } from '@/lib/mobile-server'
 import { applyAppearanceSettings } from '@/lib/appearance-settings'
 import { t } from '@/lib/i18n'
+import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import { useModalIsolation } from '@/hooks/useModalIsolation'
 
@@ -16,14 +17,9 @@ const CONNECT_ANIMATION_MS = 360
 const BORDER_SUBTLE = 'border-[color-mix(in_oklab,var(--border)_60%,transparent)]'
 const INPUT_FIELD_CLASS = 'mt-2 h-11 w-full rounded-xl border border-input bg-background px-3.5 text-[16px] outline-none transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring'
 
-/** Brand hexagon bolt mark matching favicon.svg and Android launcher icon. */
+/** Brand prism forge mark matching favicon.svg and desktop icon. */
 function QuickForgeBrandMark({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      <polygon points="32,6 52.78,18 52.78,42 32,54 11.22,42 11.22,18" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="4.5" strokeLinejoin="round" />
-      <path d="M37.2 13 L22 34 L30.6 34 L26.8 50 L42.8 26 L33.8 26 Z" fill="currentColor" />
-    </svg>
-  )
+  return <QuickForgeBrandIcon className={className} />
 }
 
 /** Sort saved servers so the most recently used server stays at the top. */

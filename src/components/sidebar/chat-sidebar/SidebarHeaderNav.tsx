@@ -1,5 +1,6 @@
 import { BookOpen, Bot, CalendarClock, MessageSquare, MessageSquarePlus, PanelLeft, PanelLeftOpen, Plus, Search, Server, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { t } from '@/lib/i18n'
 import { BotMascot } from '../../bots/mascot/BotMascot'
 import { useUIStore } from '@/stores/ui-store'
@@ -146,7 +147,7 @@ export function SidebarHeaderNav({
               aria-label={t('workbenchTitle')}
               title={t('workbenchTitle')}
             >
-              <img src="/favicon.svg" alt="" aria-hidden="true" className="size-5" />
+              <QuickForgeBrandIcon className="size-5 shrink-0" />
             </button>
             <button
               type="button"
@@ -167,7 +168,7 @@ export function SidebarHeaderNav({
               aria-label={t('workbenchTitle')}
               title={t('workbenchTitle')}
             >
-              <img src="/favicon.svg" alt="" aria-hidden="true" className="size-5" />
+              <QuickForgeBrandIcon className="size-5 shrink-0" />
             </button>
             <button
               type="button"

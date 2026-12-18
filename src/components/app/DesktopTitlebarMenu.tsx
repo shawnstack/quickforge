@@ -1,4 +1,5 @@
 import { Info, LogOut, RefreshCw } from 'lucide-react'
+import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { t } from '@/lib/i18n'
 
 /** 桌面端标题栏左侧入口（Windows 标题栏 / macOS 菜单栏）：logo + 菜单（关于 / 检查更新 / 退出）。
@@ -28,21 +29,7 @@ export function DesktopTitlebarMenu({
         aria-haspopup="menu"
         aria-expanded={menuOpen}
       >
-        <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 64 64" aria-hidden="true">
-          <defs>
-            <linearGradient id="titlebarIconStroke" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="var(--muted-foreground)" stopOpacity="0.7" />
-              <stop offset="1" stopColor="var(--muted-foreground)" />
-            </linearGradient>
-            <linearGradient id="titlebarIconBolt" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="var(--foreground)" stopOpacity="0.82" />
-              <stop offset="1" stopColor="var(--foreground)" />
-            </linearGradient>
-          </defs>
-          <polygon points="32,6 52.78,18 52.78,42 32,54 11.22,42 11.22,18" fill="none" stroke="url(#titlebarIconStroke)" strokeWidth="4.5" strokeLinejoin="round" />
-          <path d="M37.2 13 L22 34 L30.6 34 L26.8 50 L42.8 26 L33.8 26 Z" fill="url(#titlebarIconBolt)" />
-          <path d="M37.2 13 L22 34 L30.6 34 L33.8 26 Z" fill="#e5e7eb" opacity="0.4" />
-        </svg>
+        <QuickForgeBrandIcon className="h-[18px] w-[18px] shrink-0" />
         <span>QuickForge</span>
       </button>
       {menuOpen && (

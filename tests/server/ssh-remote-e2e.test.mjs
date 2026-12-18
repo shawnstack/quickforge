@@ -468,17 +468,27 @@ describe('SSH Remote Daemon End-to-End Integration (real ssh2 + qf-remote)', () 
     expect(await fs.readFile(path.join(remoteRepo, 'hello.txt'), 'utf8')).toContain('hello remote world')
     await expect(fs.stat(path.join(remoteRepo, 'notes', 'new-file.txt'))).rejects.toThrow()
 
+    // onBackgroundExit 合约先发 phase 'start'（任务已登记）再发 phase 'exit'（带退出码与输出），这里只认 exit
+    const bgNotices = []
     const bgExited = new Promise((resolve) => {
       void toolRunCommand(
         { command: 'node -e "setTimeout(() => console.log(\'bg-done-ssh\'), 80)"', run_in_background: true },
         context,
-        { toolCallId: 'tc-bg-1', onBackgroundExit: resolve },
+        {
+          toolCallId: 'tc-bg-1',
+          onBackgroundExit: (payload) => {
+            bgNotices.push(payload)
+            if (payload.phase === 'exit') resolve(payload)
+          },
+        },
       ).then((bgStart) => {
         expect(bgStart.details.background).toBe(true)
         expect(bgStart.content).toContain('running in background on remote daemon')
       })
     })
     const bgExitInfo = await bgExited
+    expect(bgNotices[0]?.phase).toBe('start')
+    expect(bgExitInfo.phase).toBe('exit')
     expect(bgExitInfo.code).toBe(0)
     expect(bgExitInfo.stdout).toContain('bg-done-ssh')
 

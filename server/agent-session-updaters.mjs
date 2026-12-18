@@ -29,6 +29,30 @@ async function syncBotRecordFromSession(sessionId, patch) {
   }
 }
 
+const sessionMutationGenerations = new WeakMap()
+
+/**
+ * Claim ownership of an in-flight user-triggered session mutation. A persist
+ * failure that lands late only rolls memory back while this token is still the
+ * newest one, so a newer update of the same session is never clobbered.
+ */
+function beginSessionMutation(session) {
+  const generation = (sessionMutationGenerations.get(session) || 0) + 1
+  sessionMutationGenerations.set(session, generation)
+  return generation
+}
+
+function ownsSessionMutation(session, generation) {
+  return sessionMutationGenerations.get(session) === generation
+}
+
+function sessionPersistFailedError(message) {
+  return Object.assign(new Error(message), {
+    statusCode: 503,
+    errorCode: 'SESSION_PERSIST_FAILED',
+  })
+}
+
 export async function updateSessionTitle(sessionId, title) {
   let session = agentSessions.get(sessionId)
   if (!session) session = await restoreAgent(sessionId)
@@ -82,10 +106,20 @@ export async function updateSessionAccessMode(sessionId, accessMode) {
     )
   }
 
+  const previousAccessMode = session.accessMode
+  const previousYoloMode = session.yoloMode
+  const mutation = beginSessionMutation(session)
   session.accessMode = nextAccessMode
   session.yoloMode = yoloModeFromAccessMode(session.accessMode)
   await rebuildSessionTools(session)
-  await persistSession(session)
+  const persisted = await persistSession(session)
+  if (persisted === null) {
+    if (ownsSessionMutation(session, mutation)) {
+      session.accessMode = previousAccessMode
+      session.yoloMode = previousYoloMode
+    }
+    throw sessionPersistFailedError('Failed to persist the access mode. Try again.')
+  }
 
   const state = getSessionState(sessionId)
   emitSessionEvent(session, { type: 'state', ...state })
@@ -120,6 +154,12 @@ export async function updateSessionExecutionTarget(sessionId, rawTarget) {
     ? await resolveRemoteWorkspaceContext(baseContext, normalized)
     : baseContext
 
+  const previousProjectContext = session.projectContext
+  const previousExecutionTarget = session.executionTarget
+  const previousAccessMode = session.accessMode
+  const previousYoloMode = session.yoloMode
+  const previousSystemPrompt = session.agent.state.systemPrompt
+  const mutation = beginSessionMutation(session)
   session.projectContext = nextContext
   session.executionTarget = normalized || nextContext?.executionTarget || null
   if (nextContext?.remote?.disallowYolo && session.accessMode === AGENT_ACCESS_MODE_FULL_ACCESS) {
@@ -136,7 +176,22 @@ export async function updateSessionExecutionTarget(sessionId, rawTarget) {
     )
   }
   await rebuildSessionTools(session)
-  await persistSession(session)
+  const persisted = await persistSession(session)
+  if (persisted === null) {
+    if (ownsSessionMutation(session, mutation)) {
+      session.projectContext = previousProjectContext
+      session.executionTarget = previousExecutionTarget
+      session.accessMode = previousAccessMode
+      session.yoloMode = previousYoloMode
+      session.agent.state.systemPrompt = previousSystemPrompt
+      try {
+        await rebuildSessionTools(session)
+      } catch (error) {
+        logger.warn(`Failed to rebuild session tools after rolling back the execution target for ${sessionId}: ${error?.message || error}`, { sessionId })
+      }
+    }
+    throw sessionPersistFailedError('Failed to persist the execution target. Try again.')
+  }
 
   const state = getSessionState(sessionId)
   emitSessionEvent(session, { type: 'state', ...state })

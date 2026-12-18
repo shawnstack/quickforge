@@ -11,6 +11,13 @@ const mocks = vi.hoisted(() => ({
   yoloModeFromAccessMode: vi.fn(),
   subscribeMcpToolsetChanged: vi.fn(),
   getSessionState: vi.fn(),
+  projectContextFromId: vi.fn(),
+  defaultGlobalWorkspaceContext: vi.fn(),
+  normalizeExecutionTarget: vi.fn(),
+  resolveRemoteWorkspaceContext: vi.fn(),
+  reconcileSessionRuntimeConfig: vi.fn(),
+  resolvedSessionSystemPrompt: vi.fn(),
+  getPluginsRevision: vi.fn(),
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
 
@@ -29,6 +36,19 @@ vi.mock('../../server/agent-access-mode.mjs', () => ({
   yoloModeFromAccessMode: mocks.yoloModeFromAccessMode,
 }))
 vi.mock('../../server/mcp/registry.mjs', () => ({ subscribeMcpToolsetChanged: mocks.subscribeMcpToolsetChanged }))
+vi.mock('../../server/project-config.mjs', () => ({
+  projectContextFromId: mocks.projectContextFromId,
+  defaultGlobalWorkspaceContext: mocks.defaultGlobalWorkspaceContext,
+}))
+vi.mock('../../server/workspace-backend/index.mjs', () => ({
+  normalizeExecutionTarget: mocks.normalizeExecutionTarget,
+  resolveRemoteWorkspaceContext: mocks.resolveRemoteWorkspaceContext,
+}))
+vi.mock('../../server/session-lifecycle/runtime-init.mjs', () => ({
+  reconcileSessionRuntimeConfig: mocks.reconcileSessionRuntimeConfig,
+  resolvedSessionSystemPrompt: mocks.resolvedSessionSystemPrompt,
+}))
+vi.mock('../../server/plugins/runtime-state.mjs', () => ({ getPluginsRevision: mocks.getPluginsRevision }))
 vi.mock('../../server/agent-manager.mjs', () => ({ getSessionState: mocks.getSessionState }))
 vi.mock('../../server/utils/logger.mjs', () => ({ logger: mocks.logger }))
 
@@ -205,6 +225,136 @@ describe('updateSessionAccessMode', () => {
 
     await expect(updaters.updateSessionAccessMode('missing', 'default')).rejects.toMatchObject({ statusCode: 404 })
     expect(mocks.rebuildSessionTools).not.toHaveBeenCalled()
+  })
+
+  it('rejects with 503 SESSION_PERSIST_FAILED and restores the mode when persist fails', async () => {
+    const session = mocks.agentSessions.get('session-1')
+    mocks.persistSession.mockResolvedValueOnce(null)
+
+    await expect(updaters.updateSessionAccessMode('session-1', 'full-access')).rejects.toMatchObject({
+      statusCode: 503,
+      errorCode: 'SESSION_PERSIST_FAILED',
+    })
+    expect(session.accessMode).toBe('default')
+    expect(session.yoloMode).toBe(false)
+    expect(mocks.emitSessionEvent).not.toHaveBeenCalled()
+  })
+
+  it('keeps a newer access mode intact when an earlier persist fails late', async () => {
+    const session = mocks.agentSessions.get('session-1')
+    let releaseFirstPersist
+    mocks.persistSession.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseFirstPersist = () => resolve(null)
+    }))
+
+    const first = updaters.updateSessionAccessMode('session-1', 'full-access')
+    await updaters.updateSessionAccessMode('session-1', 'full-access')
+    releaseFirstPersist()
+
+    await expect(first).rejects.toMatchObject({ statusCode: 503, errorCode: 'SESSION_PERSIST_FAILED' })
+    expect(session.accessMode).toBe('full-access')
+    expect(session.yoloMode).toBe(true)
+    expect(mocks.emitSessionEvent).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('updateSessionExecutionTarget', () => {
+  const remoteTarget = { host: 'ssh://box', disallowYolo: true }
+
+  function rebuildsToolsFromContext() {
+    mocks.rebuildSessionTools.mockImplementation(async (target) => {
+      target.agent.state.tools = [{ name: target.projectContext?.remote ? 'remote-tool' : 'local-tool' }]
+    })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.agentSessions.clear()
+    const session = makeSession({
+      projectId: 'project-1',
+      projectContext: { workspaceRoot: 'C:/local' },
+      executionTarget: null,
+      managedSystemPrompt: true,
+      accessMode: 'full-access',
+      yoloMode: true,
+    })
+    session.agent.state.systemPrompt = 'old system prompt'
+    mocks.agentSessions.set('session-1', session)
+    mocks.restoreAgent.mockResolvedValue(null)
+    mocks.getSessionState.mockReturnValue({ snapshot: true })
+    mocks.projectContextFromId.mockResolvedValue({ workspaceRoot: 'C:/local' })
+    mocks.defaultGlobalWorkspaceContext.mockReturnValue({ workspaceRoot: 'C:/fallback' })
+    mocks.normalizeExecutionTarget.mockImplementation((target) => target ?? null)
+    mocks.resolveRemoteWorkspaceContext.mockImplementation(async (base, target) => ({
+      workspaceRoot: base.workspaceRoot,
+      isRemote: true,
+      remote: { hostName: target.host, disallowYolo: target.disallowYolo === true },
+      executionTarget: target,
+    }))
+    mocks.resolvedSessionSystemPrompt.mockResolvedValue('remote system prompt')
+    mocks.rebuildSessionTools.mockImplementation(async () => {})
+  })
+
+  it('switches the target, re-resolves the prompt and tools, persists and emits state', async () => {
+    const session = mocks.agentSessions.get('session-1')
+    rebuildsToolsFromContext()
+
+    const result = await updaters.updateSessionExecutionTarget('session-1', remoteTarget)
+
+    expect(session.projectContext.isRemote).toBe(true)
+    expect(session.executionTarget).toBe(remoteTarget)
+    expect(session.agent.state.systemPrompt).toBe('remote system prompt')
+    expect(session.agent.state.tools).toEqual([{ name: 'remote-tool' }])
+    expect(session.accessMode).toBe('default')
+    expect(session.yoloMode).toBe(false)
+    expect(mocks.persistSession).toHaveBeenCalledWith(session)
+    expect(mocks.emitSessionEvent).toHaveBeenCalledWith(session, { type: 'state', snapshot: true })
+    expect(result).toEqual({
+      sessionId: 'session-1',
+      executionTarget: remoteTarget,
+      remote: { hostName: 'ssh://box', disallowYolo: true },
+      accessMode: 'default',
+      yoloMode: false,
+    })
+  })
+
+  it('rejects with 503 SESSION_PERSIST_FAILED and restores context, prompt, tools and access mode when persist fails', async () => {
+    const session = mocks.agentSessions.get('session-1')
+    const previousContext = session.projectContext
+    rebuildsToolsFromContext()
+    mocks.persistSession.mockResolvedValueOnce(null)
+
+    await expect(updaters.updateSessionExecutionTarget('session-1', remoteTarget)).rejects.toMatchObject({
+      statusCode: 503,
+      errorCode: 'SESSION_PERSIST_FAILED',
+    })
+    expect(session.projectContext).toBe(previousContext)
+    expect(session.executionTarget).toBeNull()
+    expect(session.agent.state.systemPrompt).toBe('old system prompt')
+    expect(session.agent.state.tools).toEqual([{ name: 'local-tool' }])
+    expect(session.accessMode).toBe('full-access')
+    expect(session.yoloMode).toBe(true)
+    expect(mocks.emitSessionEvent).not.toHaveBeenCalled()
+  })
+
+  it('keeps a newer target intact when an earlier persist fails late', async () => {
+    const session = mocks.agentSessions.get('session-1')
+    const newerTarget = { host: 'ssh://other', disallowYolo: false }
+    let releaseFirstPersist
+    mocks.persistSession.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseFirstPersist = () => resolve(null)
+    }))
+
+    const first = updaters.updateSessionExecutionTarget('session-1', remoteTarget)
+    await updaters.updateSessionExecutionTarget('session-1', newerTarget)
+    releaseFirstPersist()
+
+    await expect(first).rejects.toMatchObject({ statusCode: 503, errorCode: 'SESSION_PERSIST_FAILED' })
+    expect(session.executionTarget).toBe(newerTarget)
+    expect(session.projectContext.remote.hostName).toBe('ssh://other')
+    expect(session.accessMode).toBe('default')
+    expect(session.yoloMode).toBe(false)
+    expect(mocks.emitSessionEvent).toHaveBeenCalledTimes(1)
   })
 })
 

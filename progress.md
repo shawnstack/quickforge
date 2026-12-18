@@ -14,7 +14,7 @@
 - 验证：相关 5 个测试文件 32 例全绿；`npx tsc -b` 通过；改动文件 `npx eslint` 0 问题；`npm run check:wiki` 无新增 DRIFT（现存 12 处均为既有 SSH 系列）。未跑 `npm run build`（非发布）。
 - 实测方法（可复用）：本机无 playwright/puppeteer 且不新增依赖，用 Node 24 自带 `WebSocket` 走 CDP 驱动已装的无头 Chrome；页面用项目自带 Vite 起只读静态服务，渲染**真实的 `NewChatProjectPicker`** + 按真实层级手搭的输入框（dock > stack > shell > relative > editor）。**坑**：`.quickforge-composer-dock` 是 `editor-decorations.ts:110` 运行时给编辑器祖父加的类，静态页要手工补上，否则选择器全部落空。探针放 `node_modules/.cache/`（已被 git 忽略），用完删除。
 - 文档：`docs/wiki/src/styles/README.md`（目录树登记 `mobile.css` 并写明三条契约；`empty-state.css` 条目补「桌面写死垂直位置、手机由 mobile.css 改文档流」）。未写行数声明，故无 DRIFT 风险。
-- Git：**未提交**（按约定不主动 commit）。工作区另有并行线的在途改动（`AssistantArtifactCards.tsx`、`i18n.ts`、`artifact-cards.css`、`assistant-artifact-card-more-menu.test.ts` 等），本次只动 `mobile.css`、`chat-content-width-css.test.ts`、`styles/README.md` 三个文件，与并行线无重叠。
+- Git：`e74200e6 fix(chat): 手机端新对话空态的项目选择器贴合输入框`（5 文件，62 增 / 4 删），已推送 `origin/dev`（`ba2eee13..e74200e6`），已用 `ls-remote` + `rev-list`（差 `0 0`）复核。用户选择**只提本条线**：`styles/README.md` 只进本条线的两处（`artifact-cards.css` 那一行留给并行线）、`progress.md` Notes 的 `i18n.ts` 行数改写（5900）与归档文件都不在本次提交里。提交钩子跑了全量 `eslint .` 通过。**提交前未重跑全量测试**（用户选择只跑相关用例）：把暂存补丁应用到基于 HEAD 的独立工作树上单独验证——相关 5 文件 32 例全绿、`check:wiki` `unresolved=0`（`bad=14` 比工作区多 2 处，是 `i18n.ts doc=5892 actual=5898` 的既有 DRIFT，因未带并行线的文档修正而保留，属正确结果）。
 
 ## Notes
 

@@ -17,7 +17,7 @@
   - 测试：`tests/frontend/bot-concise-file-changes.test.ts`（新，8 例：能力位、React 渲染 presented 保留 / changed 与撤销·审查消失、DOM 兜底插卡、接线段言）；`chat-capabilities.test.ts` 与 `bot-chat-capabilities-wiring.test.ts` 差异键集合补 `fileChanges`；`inspector-tabs-hooks.test.ts` 新增持久化 files/review 页签过滤 1 例。
   - 文档：`docs/wiki/server/bots.md`（§7 补「文件变更类界面在 bot 模式下一律不显示」条目，改「产物卡仍留在对话区」与 `/rollback-turn` 表述）、`docs/wiki/src/lib/README.md`（`chat-capabilities.ts` 101→105 + 描述）、`docs/wiki/src/components/README.md`（`ChatPanelHost.tsx` 512→517 ×2）、`docs/wiki/src/hooks/README.md`（`useArtifactPreviewActions.ts` 148→149）、`docs/architecture/single-bot-workspace-ui.zh-CN.md`（§7「不做」补两条）。
 - 验证：定向 60 文件 / 623 例绿；`npx tsc -b` 通过；改动文件 eslint 0 error；`npm run lint` 0 error（3 warning 在 `.cleanup-quarantine` 生成物）；`npm run build` 通过；`npm run check:wiki` bad=0（matched=458 resolved=445）；全量 `npm run test` 789 文件 / 7720 passed / 2 skipped / 0 failed；变异验证两轮（撤 `showFileChanges` 守卫 / 撤 DOM `hideFileChanges` 分支 / 撤 `useInspectorTabsState` 过滤 → 4 例红）。
-- 未 commit。
+- 已提交并推送 `08e83aaa`（dev → origin/dev，同批含工作区里其它会话未提交改动）。
 
 ## Notes
 

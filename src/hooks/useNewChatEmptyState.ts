@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { createTaskLauncherVisibility } from '@/components/chat/task-launcher-visibility'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
 import { isBotProject } from '@/lib/bot-project'
 import { t } from '@/lib/i18n'
+import type { AppTextKey } from '@/lib/i18n'
 import { pickNewChatGreetingKey } from '@/lib/new-chat-greeting'
 import type { ProjectInfo } from '@/lib/types'
 
@@ -92,10 +93,26 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
     && (agent?.state.messages.length ?? 0) === 0
     && !currentSessionId
 
-  const newChatGreeting = useMemo(
-    () => (showNewChatEmptyState ? t(pickNewChatGreetingKey()) : ''),
-    [showNewChatEmptyState],
-  )
+  const [greetingState, setGreetingState] = useState<{
+    active: boolean
+    key: AppTextKey | null
+    lastKey: AppTextKey | undefined
+  }>(() => {
+    if (!showNewChatEmptyState) return { active: false, key: null, lastKey: undefined }
+    const initialKey = pickNewChatGreetingKey()
+    return { active: true, key: initialKey, lastKey: initialKey }
+  })
+
+  if (showNewChatEmptyState !== greetingState.active) {
+    if (showNewChatEmptyState) {
+      const nextKey = pickNewChatGreetingKey(undefined, undefined, greetingState.lastKey)
+      setGreetingState({ active: true, key: nextKey, lastKey: nextKey })
+    } else {
+      setGreetingState({ active: false, key: null, lastKey: greetingState.lastKey })
+    }
+  }
+
+  const newChatGreeting = showNewChatEmptyState && greetingState.key ? t(greetingState.key) : ''
 
   useEffect(() => {
     if (!showNewChatEmptyState && wasNewChatEmptyStateRef.current) {

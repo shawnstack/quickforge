@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5848 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5892 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -150,7 +150,7 @@
 | `background-tasks-open.ts` | 21 | 「打开后台任务面板」窗口事件桥：`OPEN_BACKGROUND_TASKS_EVENT`（`quickforge:open-background-tasks`）+ `dispatchOpenBackgroundTasks({ sessionId? })` + `normalizeOpenBackgroundTasksRequest(detail)`。后台任务面板挂在右侧 Inspector，而发起打开的位置（置顶摘要的后台命令区块、Composer 左下角命令图标）都在 Inspector 子树之外、既拿不到 `requestWorkspaceInspector` 也不该反向依赖面板状态，故统一用窗口事件把「打开」意图交给 `App.tsx`；payload 只放纯数据 `sessionId`（缺省表示用当前会话），`normalize` 逐字段校验、结构不符返回 `{}`，App 侧再按「只接受当前会话或缺省 sessionId」过滤，跨会话/跨项目的残留事件直接忽略。与 `quickforge:view-command-log` 同一模式 |
 | `system-notifications.ts` | 341 | 浏览器 Notification/Service Worker、Electron Desktop 原生通知与 Capacitor Android 本地通知统一适配；管理默认开启的设备偏好、权限、安卓远程浏览器首次发送授权、后台展示、点击打开会话和短时去重 |
 | `pinned-summary-drag.ts` | 129 | 置顶摘要桌面浮动摘要的纯状态/拖动/布局 helper：`resolvePinnedSummaryInitialPosition` 仅为无历史位置的首次 desktop 定位解析主对话 header 锚点（`x = header.right - targetWidth - 12px`、`y = ceil(header.bottom) + 10px`，header 不可用时先回退 toolbar root rect，toolbar root 也不可用时再回退 widget rect）；`resolvePinnedSummaryLayout` 统一处理首次定位后、panel/capsule 切换、resize、drag 与 Inspector resume 的 viewport 安全策略——横向 12px inset，capsule 常规 clamp；panel 优先保留当前 y，并返回当前位置到 viewport bottom 12px 的 `panelMaxHeight`，让 flex 内容区滚动，只有下方不足 `PINNED_SUMMARY_PANEL_MIN_HEIGHT=180` 时才向上调整，极矮 viewport 使用全部安全区域，不按整屏自然高度上移。组件契约中 `panelMaxHeight` 只在 panel mode 更新/消费；ResizeObserver 若与拖动并发，必须以 `dragRef.current.current` 作为布局 position，不能用尚未收敛的拖动起点覆盖 max-height，结束/取消再由统一 drag cleanup 收敛。`getPinnedSummaryOutsideAction` API 已简化为 desktop `stay` / mobile `close`，不再存在 desktop minimize action；desktop 组件结构上不安装摘要级 outside/Escape listener，mobile/mobileShell 仍使用 close。`shouldSuspendPinnedSummary` 判定 Inspector 已打开时是否进入 `>=1024px` 且非 `mobileShell` 的真实桌面右侧栏暂停；`shouldClosePinnedSummaryBeforeInspectorOpen` 的参数明确表示“即将打开 Inspector 时是否具备暂停/保留能力”；另含兼容的矩形 clamp 与 4px 拖动阈值。供 `App` / `GitToolsPinnedSummary` 共用，配套纯函数测试 `tests/frontend/pinned-summary-drag.test.ts` |
-| `new-chat-greeting.ts` | 31 | 新对话空状态欢迎语的时段选择纯函数：`getNewChatGreetingSlot(hour)` 按本地小时映射 morning(06–11)/afternoon(12–17)/evening(18–22)/lateNight(23–05)，越界与 NaN 归一化；`getNewChatGreetingKeys(slot)` 返回该时段 3 个 i18n key，`pickNewChatGreetingKey(date, random)` 随机取 key（random 可注入便于单测）；`NEW_CHAT_GREETING_FALLBACK_KEY` 指向 `newChatEmptyTitle` 兜底。`src/App.tsx` 以 `useMemo([showNewChatEmptyState])` 锁定随机结果，避免重渲染抖动 |
+| `new-chat-greeting.ts` | 112 | 新对话空状态欢迎语的时段与节律选择纯函数：`getNewChatGreetingSlot(hour)` 按本地小时映射 earlyMorning(05–08)/morning(09–11)/noon(12–13)/afternoon(14–17)/evening(18–22)/lateNight(23–04)，越界与 NaN 归一化；`getNewChatGreetingOccasion(date)` 识别周一上午（`mondayMorning`）、周五下午/晚间（`fridayWrap`）与周末白天（`weekend`），深夜保持静默不叠加节律；`getNewChatGreetingCandidates(date)` 合并时段与节律候选，`pickNewChatGreetingKey(date, random, excludeKey)` 随机抽取并避开上次展示的 key；`NEW_CHAT_GREETING_FALLBACK_KEY` 指向 `newChatEmptyTitle` 兜底。由 `src/hooks/useNewChatEmptyState.ts` 持有当前与上次 key，避免重渲染抖动和相邻两次新对话撞句 |
 | `agent-event-guards.ts` | 45 | Agent 事件形状守卫：`isScheduledTaskNotification` / `isScheduledTaskStarted` / `isBotHeartbeatNotification` / `isBackgroundTaskStatus` 把 wire 上的 `unknown` 字段收窄成可消费类型（`BotHeartbeatNotificationEvent` 为其结果形状），不信任 SSE / 服务端载荷形状 |
 | `agent-task-retention.ts` | 41 | 驻留 agent 的空闲回收策略：`MAX_IDLE_AGENT_TASKS = 0`——空闲副本一律不缓存（每个 agent 都持有全量 messages，工具结果可达 MB 级），切走即销毁、切回走服务端 restore；`touchAgentTask` / `selectAgentTaskEvictions` 只淘汰 idle / error / aborted 且非当前会话的任务 |
 | `api-cache.ts` | 94 | 通用 GET 响应缓存（内存优先 + localStorage 兜底，键前缀 `quickforge:api-cache:v1:`）：业务写成功后 `invalidateApiCache(pattern)` 失效，跨标签页靠 storage 事件丢内存副本；缓存永不是唯一数据源，读失败或过期一律回源 |
@@ -205,7 +205,7 @@
 
 ## 核心模块
 
-### i18n.ts (5848 行)
+### i18n.ts (5892 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 

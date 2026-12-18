@@ -223,7 +223,7 @@ src/components/chat/trace/ConversationTraceView.tsx
 - **不是原始事件浏览器**：只投影业务记录。要看未投影的事件（审批、goal、todo 等）需另建开发者视图。
 - **搜索只覆盖当前会话已加载的消息**；更早历史需要会话分页加载。
 - **Ledger 不窗口化**：全量渲染所有轮次（`d03077c9` 已移除 `TRACE_WINDOW_TURNS` 与「加载更早的 N 轮」入口），`TraceLedger` 直接 `model.turns.map`，搜索匹配的行也在同一份全量投影里。工具数级过大时（>500 行）首次渲染会变慢，属已知取舍。
-- **时间总览不合并**：每个记录各占一个 span（`d03077c9` 已移除 `data-aggregate` 聚合块，`trace.loadEarlierTurns` / `trace.aggregateTitle` 两个键因此成为死键），宽度仍被钳在 `MIN_SPAN_PERCENT`（0.9%），一条轨道最多并排放约 111 个；超过后后面的必然盖住前面的——被盖住的看不见也点不到，却照样是一个按钮。
+- **时间总览不合并**：每个记录各占一个 span（`d03077c9` 已移除 `data-aggregate` 聚合块，`trace.loadEarlierTurns` / `trace.aggregateTitle` 两个键因此成为死键，已随 i18n 死键清理从 `src/lib/i18n.ts` 删除），宽度仍被钳在 `MIN_SPAN_PERCENT`（0.9%），一条轨道最多并排放约 111 个；超过后后面的必然盖住前面的——被盖住的看不见也点不到，却照样是一个按钮。
 - **本视图不管「打开会话」的成本**：轨迹读的是已在内存里的 `agent.state.messages`。常驻 bot 会话打开慢（实测 `/messages` 最慢 17.6s）发生在轨迹出现之前——服务端把整个会话从库恢复进内存（`session-state-service.mjs` 的 `allMessages`）。那属于会话模型的范围，不是给视图加分页能解决的。
 - **不做 usage 的「已驻留 vs 磁盘全量」区分**：累计值等于 `agent.state.messages` 里的总和。
 

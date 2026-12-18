@@ -89,9 +89,9 @@ describe('user message bubble alignment contract', () => {
     expect(css).not.toContain('.quickforge-user-message > div.flex.justify-start')
   })
 
-  it('keeps the existing max-width ceiling for the bubble', () => {
+  it('keeps the max-width ceiling for the bubble tied to the chat content width', () => {
     const bubbleRule = css.match(/\.qf-user-message \.user-message-container,[\s\S]*?\n\}/)?.[0] ?? ''
-    expect(bubbleRule).toContain('max-width: min(78%, 45rem) !important')
+    expect(bubbleRule).toContain('max-width: min(78%, calc(var(--quickforge-chat-content-max-width) * 0.8)) !important')
     expect(css).toMatch(/@media \(width < 48rem\) \{\s*\.quickforge-user-message \.user-message-container,\s*\.qf-user-message \.user-message-container \{\s*max-width: min\(86%, 45rem\) !important;/)
   })
 

@@ -22,7 +22,7 @@
 
 .quickforge-lease-strip {
   margin: 0 auto 0.5rem;
-  max-width: 48rem;
+  max-width: min(var(--quickforge-chat-content-max-width), calc(100% - 2rem));
   padding: 0.5rem 0.75rem;
   border: 1px solid color-mix(in oklab, var(--quickforge-warn-strong) 32%, var(--border));
   border-radius: var(--radius);

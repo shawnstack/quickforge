@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_AUTO_ARCHIVE_SETTINGS,
   loadAutoArchiveSettings,
@@ -24,11 +24,17 @@ import {
   saveMemorySettings,
 } from '../../src/lib/memory-settings'
 import {
+  applyAppearanceSettings,
+  CHAT_CONTENT_WIDTH_MAX_WIDTH,
   DEFAULT_APPEARANCE_SETTINGS,
+  getCachedAppearanceSettings,
+  getCurrentChatContentWidth,
   getCurrentTheme,
+  loadAndApplyAppearanceSettings,
   loadAppearanceSettings,
   normalizeAppearanceSettings,
   saveAppearanceSettings,
+  subscribeAppearanceSettings,
 } from '../../src/lib/appearance-settings'
 import {
   DEFAULT_FONT_SIZE_SETTINGS,
@@ -268,14 +274,98 @@ describe('settings normalizers', () => {
 
   it('normalizes appearance settings and is a no-op in node without document', async () => {
     expect(normalizeAppearanceSettings(undefined)).toEqual(DEFAULT_APPEARANCE_SETTINGS)
-    expect(normalizeAppearanceSettings({ theme: 'dark' })).toEqual({ theme: 'dark' })
-    expect(normalizeAppearanceSettings({ theme: 'system' })).toEqual({ theme: 'light' })
+    expect(normalizeAppearanceSettings({ theme: 'dark' })).toEqual({ theme: 'dark', contentWidth: 'standard' })
+    expect(normalizeAppearanceSettings({ theme: 'dark', contentWidth: 'wide' })).toEqual({ theme: 'dark', contentWidth: 'wide' })
+    expect(normalizeAppearanceSettings({ theme: 'system', contentWidth: 'ultra' })).toEqual({ theme: 'light', contentWidth: 'standard' })
     expect(getCurrentTheme()).toBe('light')
+    expect(getCurrentChatContentWidth()).toBe('standard')
 
-    const { storage, values } = createStorage({ 'appearance-settings': { theme: 'dark' } })
-    await expect(loadAppearanceSettings(storage)).resolves.toEqual({ theme: 'dark' })
-    await saveAppearanceSettings(storage, { theme: 'dark' })
-    expect(values.get('appearance-settings')).toEqual({ theme: 'dark' })
+    const { storage, values } = createStorage({ 'appearance-settings': { theme: 'dark', contentWidth: 'wide' } })
+    await expect(loadAppearanceSettings(storage)).resolves.toEqual({ theme: 'dark', contentWidth: 'wide' })
+    await saveAppearanceSettings(storage, { theme: 'dark', contentWidth: 'wide' })
+    expect(values.get('appearance-settings')).toEqual({ theme: 'dark', contentWidth: 'wide' })
+  })
+
+  it('applies chat content width to DOM, broadcasts updates, and ignores stale late responses', async () => {
+    const classes = new Set<string>()
+    const attrs = new Map<string, string>()
+    const props = new Map<string, string>()
+    vi.stubGlobal('document', {
+      documentElement: {
+        classList: {
+          toggle: (name: string, force?: boolean) => {
+            if (force) classes.add(name)
+            else classes.delete(name)
+          },
+          contains: (name: string) => classes.has(name),
+        },
+        style: {
+          setProperty: (key: string, value: string) => { props.set(key, value) },
+        },
+        setAttribute: (key: string, value: string) => { attrs.set(key, value) },
+        getAttribute: (key: string) => attrs.get(key) ?? null,
+      },
+      querySelector: () => null,
+    })
+
+    const notifications: Array<ReturnType<typeof getCachedAppearanceSettings>> = []
+    const unsubscribe = subscribeAppearanceSettings(() => {
+      notifications.push(getCachedAppearanceSettings())
+    })
+
+    try {
+      applyAppearanceSettings({ theme: 'dark', contentWidth: 'wide' })
+      expect(getCurrentTheme()).toBe('dark')
+      expect(getCurrentChatContentWidth()).toBe('wide')
+      expect(props.get('--quickforge-chat-content-max-width')).toBe(CHAT_CONTENT_WIDTH_MAX_WIDTH.wide)
+      expect(attrs.get('data-chat-content-width')).toBe('wide')
+
+      let resolveSlowSave!: () => void
+      let resolveFastSave!: () => void
+      let saveCall = 0
+      const raceStorage: FakeStorage = {
+        settings: {
+          get: async () => ({ theme: 'light', contentWidth: 'standard' }) as never,
+          set: () => new Promise<void>((resolve) => {
+            saveCall += 1
+            if (saveCall === 1) resolveSlowSave = resolve
+            else resolveFastSave = resolve
+          }),
+        },
+      }
+
+      const firstSave = saveAppearanceSettings(raceStorage, { theme: 'light', contentWidth: 'standard' })
+      const secondSave = saveAppearanceSettings(raceStorage, { theme: 'dark', contentWidth: 'wide' })
+      resolveFastSave()
+      await secondSave
+      expect(getCachedAppearanceSettings()).toEqual({ theme: 'dark', contentWidth: 'wide' })
+      expect(props.get('--quickforge-chat-content-max-width')).toBe(CHAT_CONTENT_WIDTH_MAX_WIDTH.wide)
+
+      const countBeforeStale = notifications.length
+      resolveSlowSave()
+      await firstSave
+      expect(getCachedAppearanceSettings()).toEqual({ theme: 'dark', contentWidth: 'wide' })
+      expect(props.get('--quickforge-chat-content-max-width')).toBe(CHAT_CONTENT_WIDTH_MAX_WIDTH.wide)
+      expect(attrs.get('data-chat-content-width')).toBe('wide')
+      expect(notifications.length).toBe(countBeforeStale)
+
+      let resolveStaleLoad!: (value: unknown) => void
+      const staleLoadStorage: FakeStorage = {
+        settings: {
+          get: <T,>() => new Promise<T>((resolve) => { resolveStaleLoad = resolve as (value: unknown) => void }),
+          set: async () => undefined,
+        },
+      }
+      const pendingLoad = loadAndApplyAppearanceSettings(staleLoadStorage)
+      await saveAppearanceSettings(createStorage().storage, { theme: 'light', contentWidth: 'wide' })
+      resolveStaleLoad({ theme: 'dark', contentWidth: 'standard' })
+      await expect(pendingLoad).resolves.toEqual({ theme: 'light', contentWidth: 'wide' })
+      expect(getCachedAppearanceSettings()).toEqual({ theme: 'light', contentWidth: 'wide' })
+      expect(props.get('--quickforge-chat-content-max-width')).toBe(CHAT_CONTENT_WIDTH_MAX_WIDTH.wide)
+    } finally {
+      unsubscribe()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('normalizes font size settings with rounding, clamps, and legacy keys', async () => {

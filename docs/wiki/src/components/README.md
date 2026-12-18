@@ -724,7 +724,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 #### 其余设置页
 
 - `settings/tabs/AboutSettingsTab.tsx` (515 行) # 关于页：应用信息（名称 / 版本 / 仓库 / 主页）+ 更新检查（频率 startup / daily / weekly / off、上次检查时间、被忽略的版本）+ 桌面端专属「开机自启动」开关（状态来自系统登录项，不落服务端设置）
-- `settings/tabs/AppearanceSettingsTab.tsx` (283 行) # 外观页：主题（light / dark）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用
+- `settings/tabs/AppearanceSettingsTab.tsx` (408 行) # 外观页：主题（light / dark）、对话内容宽度（standard / wide，含串行保存队列、加载前编辑守卫、保存失败回滚与跨标签同步）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用并在对话预览区联动预览
 - `settings/tabs/DefaultOptionsSettingsTab.tsx` (297 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档、下一步建议等一批「新会话默认值」的读取与保存
 - `settings/tabs/default-options/useNextIntentsSettingsState.ts` (194 行) # 下一步建议设置状态 hook：维护 `enabled` / `mode` / `modelRef` 及可用模型目录选项（`nextIntentsModelRefKey` / `buildNextIntentsModelOptions`，不可用模型仍保留占位回显），带 `editedBeforeLoadRef` 加载前编辑竞态守卫、目录加载序号防乱序与 `saveNextIntentsSettings` 失败时按缓存回滚；由 `DefaultOptionsSettingsTab.tsx` 调用，`NextIntentsModelOption` 供 `DefaultOptionsSections.tsx` 复用
 - `settings/tabs/ProjectCommandsSettingsTab.tsx` (426 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口

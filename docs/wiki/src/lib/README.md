@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5836 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5848 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -155,7 +155,7 @@
 | `agent-task-retention.ts` | 41 | 驻留 agent 的空闲回收策略：`MAX_IDLE_AGENT_TASKS = 0`——空闲副本一律不缓存（每个 agent 都持有全量 messages，工具结果可达 MB 级），切走即销毁、切回走服务端 restore；`touchAgentTask` / `selectAgentTaskEvictions` 只淘汰 idle / error / aborted 且非当前会话的任务 |
 | `api-cache.ts` | 94 | 通用 GET 响应缓存（内存优先 + localStorage 兜底，键前缀 `quickforge:api-cache:v1:`）：业务写成功后 `invalidateApiCache(pattern)` 失效，跨标签页靠 storage 事件丢内存副本；缓存永不是唯一数据源，读失败或过期一律回源 |
 | `app-route.ts` | 15 | 顶层路由判别：`resolveShareRouteId(pathname)` 命中 `/share/<id>` 时返回解码后的分享 id，其余路径返回 undefined（渲染主应用）；`/share/a/b` 这类多段路径不算分享链接，畸形百分号转义（链接被聊天工具截断/改写、手改地址栏）按「不是分享链接」回落主应用，不让 `decodeURIComponent` 的 URIError 打穿渲染 |
-| `appearance-settings.ts` | 80 | 外观设置（`appearance-settings` 键）：主题 light / dark 的默认值与 `normalizeAppearanceSettings` 防御归一化 |
+| `appearance-settings.ts` | 174 | 外观设置（`appearance-settings` 键）：主题 `light / dark` 与对话内容宽度 `standard (56rem) / wide (88rem)` 的默认值、`normalizeAppearanceSettings` 防御归一化、DOM 应用（`dark` 类、`--quickforge-chat-content-max-width`、`data-chat-content-width`）、模块级缓存、`settingsVersion` 代次守卫与 `BroadcastChannel` 跨标签页同步 |
 | `auto-archive-settings.ts` | 24 | 自动归档设置（`auto-archive-settings` 键，默认关闭）：归一化 + `load` / `save` |
 | `auto-compact-settings.ts` | 41 | 自动压缩设置：默认开启、`thresholdPercent` 默认 80，`clampNumber` 夹取范围；缺字段按默认处理 |
 | `turn-summary-settings.ts` | 137 | 按轮次提示/强制自动交接设置（`turn-summary-settings` 键）：默认关闭，`suggestedTurns` 默认 40（5–100），`forceTurns` 默认 60（0 关闭强制，非 0 恒大于 `suggestedTurns`，上限 200）；模块级缓存 + `useSyncExternalStore` + `BroadcastChannel` 跨标签实时生效 |
@@ -205,7 +205,7 @@
 
 ## 核心模块
 
-### i18n.ts (5836 行)
+### i18n.ts (5848 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 

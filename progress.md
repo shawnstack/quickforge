@@ -3,18 +3,17 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## SSH 功能总开关与对话顶栏按需隐藏（2026-12-18）
+## 对话页面内容宽度设置（标准 / 宽）（2026-12-18）
 
-- 新增前端设置模块 `src/lib/ssh-settings.ts`（`ssh-settings` 键，默认 `enabled: true` 兼容老用户），支持归一化、`settingsVersion` 代次防旧响应覆写、`useSshSettings`（`useSyncExternalStore`）即时广播及 `BroadcastChannel` 跨标签页同步，并接入 `src/hooks/useAppBootstrap.ts` 启动加载。
-- 在设置页「SSH 远程主机」（`src/components/settings/tabs/SshHostsSettingsTab.tsx` + `src/components/settings/tabs/ssh/useSshEnabledSetting.ts`）顶部新增「启用 SSH 远程执行」总开关（含加载前编辑竞态守卫、串行保存队列、保存失败回滚与中英文 i18n 文案）；关闭时收起主机管理区并停止加载主机列表，保留既有主机配置。
-- 前端消费方即时联动：
-  - 对话顶栏 `src/components/ssh/SessionSshTargetBadge.tsx`：关闭开关后，普通本地会话直接隐藏 `SSH` 按钮（不刷新页面立即生效）；已绑定远程主机的存量会话/项目仍保留状态胶囊、按需持有 SSE 事件流并支持重连/断开与「切回本地工作区」（切回本地后立即隐藏），隐藏新建/切换其他远程目标选项。
-  - 项目目录选择器 `src/components/project-directory-picker.tsx`：关闭时隐藏左下角「添加 SSH 远程项目」按钮并关闭内置远端目录弹窗。
-  - 全局浮层 `src/components/app/AppDialogs.tsx`：仅在 SSH 开启时常驻全局 `/api/ssh/events` SSE 订阅，关闭态由存量远程会话按需持有。
-- 测试与验证：新增 `tests/frontend/ssh-settings.test.ts`（6 例，覆盖默认归一化、即时广播、先发后到旧响应不覆写、本地会话即时隐藏、存量远程会话保留与切回本地隐藏、设置页串行保存/竞态/失败回滚、项目目录选择器隐藏），完成变异自检（删广播 3 例变红、删代次守卫 1 例变红）；针对性 12 个前端测试文件 68 例全绿、`npx tsc -b` 通过、改动文件 ESLint 0 错误 0 警告、`docs/wiki` 已同步且零新增 DRIFT。
+- 扩展 `src/lib/appearance-settings.ts`（沿用 `appearance-settings` 键，自动复用既有 IndexedDB 启动快照预应用机制）：新增 `contentWidth: 'standard' | 'wide'`（默认 `'standard'` 对应当前 `56rem`，`'wide'` 对应 `88rem`），`applyAppearanceSettings` 同步设置 `--quickforge-chat-content-max-width` 与 `data-chat-content-width`，并补齐模块级缓存、`settingsVersion` 代次守卫（晚到读/写响应不覆写新状态）、`useAppearanceSettings` 及 `BroadcastChannel` 跨标签页实时同步。
+- 样式联动：`src/styles/foundation.css` 增加 `html[data-chat-content-width="wide"]` 映射并清理 `html.dark` 重复宽度定义；`src/styles/chat/messages.css` 将用户消息气泡上限由固定 `45rem` 改为 `calc(var(--quickforge-chat-content-max-width) * 0.8)` 使宽屏下同步舒展；`src/styles/chat/observer-strips.css` 使租约提示条与对话内容列等宽对齐。
+- 在「设置 → 外观」（`src/components/settings/tabs/AppearanceSettingsTab.tsx` + `src/styles/settings/appearance.css`）新增「内容宽度」分段选择器（`标准` / `宽`），支持点击即时生效、主题与宽度并发点击串行队列合并保存（不丢任一改动）、保存失败自动回滚 DOM 与界面状态、跨标签同步，以及下方「对话预览」区随选项平滑预览宽度变化；同步补齐中英文 i18n（`src/lib/i18n.ts`）与设置搜索关键词（`src/lib/settings-tab-definitions.ts`）。
+- 测试与验证：扩展 `tests/frontend/settings-normalizers.test.ts` 与 `tests/frontend/appearance-settings-tab.test.ts`（覆盖归一化、DOM 变量与属性应用、先发后到旧读/写响应不覆写、并发切换主题与宽度串行不丢改动、保存失败回滚）；6 个相关前端测试文件 50 例全绿、`npx tsc -b` 通过、改动文件 `npx eslint` 0 错误 0 警告、`docs/wiki` 已同步且改动文件零 DRIFT。
+- 提交前补充：同步更新 `tests/frontend/chat-surface-css-contract.test.ts` 的用户气泡宽度契约（上限由固定 `45rem` 改为跟随 `--quickforge-chat-content-max-width`；标准宽度下 `56rem × 0.8` 视觉等价，宽屏下气泡随内容列舒展而不被卡在 585px）；全量 `npm run test` 7585 通过 / 2 跳过 / 1 失败，唯一失败为既有红 `tests/server/ssh-remote-e2e.test.mjs:482`（详见 Notes）。
 
 ## Notes
 
+- **既有红（2026-12-18 提交内容宽度设置前全量发现，未处理）**：`tests/server/ssh-remote-e2e.test.mjs:482`「executes full Agent tools… over qf-remote」断言后台命令退出码 `bgExitInfo.code` 应为 `0`、实际为 `undefined`；单跑稳定红，且在干净 HEAD `496e7853` 的基线 worktree 上同样失败，与内容宽度改动及 `server/` 在途改动均无关。属 SSH 远程后台命令退出回传链路，需由 SSH 线排查。
 - **桌面端加固与本机安装（2026-12-12，会话内评审后一次性修复，不属于本段对话界面重构）**：主进程安全（`openExternal` 协议白名单、主窗口 `will-navigate` 拦截与 IPC 同源校验、退出时真正释放浏览器宿主 / MCP server / 托盘）、内嵌 AI 浏览器（工具调用串行化、CDP 超时透传以恢复熔断自愈、私网策略补 DNS 解析复核与未知 scheme 默认拒绝、session 与调试器监听器泄漏、截图命名与清理）、跨平台（preload 同步暴露桌面标识、macOS 标题栏交通灯留白、托盘图标位图优先、IPv6 回环直连）、Windows 安装器（路径改走环境变量、`--quit-for-update` 改非阻塞）以及 `desktop:build` / `desktop:build:all` 补 NSIS 补丁；新增 `tests/server/desktop-main-hardening.test.mjs` 并扩展 6 个桌面测试，桌面相关 20 个测试文件 202 条全过，`npx tsc -b` 与改动文件 eslint 通过，`docs/architecture/desktop-agent-browser.zh-CN.md` 与 `docs/wiki` 已同步。随后本机 `npm run desktop:build:win` 出包 2.5.3，`QuickForge Setup 2.5.3.exe /S /currentuser` 原地升级 2.3.7（安装目录 `%LOCALAPPDATA%\Programs\QuickForge`，桌面快捷方式保留），经桌面快捷方式启动后 5177 健康检查通过、内置 `desktop-browser` MCP 已连接。提交前补跑全量 `npm run test`（711/712 通过，唯一并发抖动 `tests/server/dreaming-snapshot.test.mjs` 单独重跑 7/7 全绿）与全量 `npm run lint`，提交并推送至 `origin/dev`。遗留（非本次引入，未动）：`docs/wiki/src/lib/README.md` 中 `desktop-autostart-bridge.ts` 与 `desktop-browser-bridge.ts` 两处行数声明仍是旧值；`check:wiki` 其余 DRIFT 同样未处理。
 - **更正两条过时记录（2026-12-09 发版排查时核实）**：① 下文「既有红清单」里的 `subagent-run-detail-react` 不是「单跑绿、全量偶红」——单跑 3/3 稳定红，且是 12-08 `1d3c79db` 引入的真回归（工具卡懒加载让子 agent 详情里命令输出首屏不可见），不在那 31 条里；用户已拍板「不默认展开」，测试已改为锁定该设计。② 那 31 条「既有红」不是「v2.5.0 时就有」——`git worktree` 在 v2.5.0 上跑同一批文件全绿，它们全部来自 11-30 `d03077c9` 那次「sync」把测试先行文件提交了、实现没进；本次已删 28 条预写测试、改 3 条过时断言，清单作废。`tests/frontend/__probe-trace.test.ts`（`d03077c9` 带入的遗留探针）仍在跟踪，本次未动。
 - **composer 贴底区域没有统一的堆叠约定（2026-12-09 修置底按钮叠放时发现，未扩大范围）**：`.quickforge-composer-dock > .max-w-3xl` 这一列里，todo 胶囊 / 消息队列 / 加号菜单 / goal 条 / 建议菜单各写各的间距（0.125 / 0.25 / 0.375 / 0.5rem），只有 `message-queue.ts:165-173` 的白名单容忍邻居；悬浮类（置底按钮 / goal 菜单 / todo 任务浮层）之间也没有互斥，靠左中右错开。再往这条带加元素前先看这条。另：`ChatSurface.tsx` 里 `define('pastedFilePaths', …)` 有一行重复（第二次覆盖第一次，无行为影响）；`:1029` 起 "+" popover 的 JSX 块注释仍是上一轮清注释漏掉的，本次只删了紧挨改动行的 todo 那段。

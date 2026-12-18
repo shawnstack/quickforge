@@ -180,6 +180,17 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  width: 100%;
+  margin-inline: auto;
+  transition: max-width var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-appearance-preview-thread[data-content-width="standard"] {
+  max-width: 72%;
+}
+
+.quickforge-appearance-preview-thread[data-content-width="wide"] {
+  max-width: 100%;
 }
 
 .quickforge-appearance-preview-user {
@@ -201,5 +212,15 @@
 @media (max-width: 640px) {
   .quickforge-appearance-theme-grid {
     grid-template-columns: 1fr;
+  }
+
+  .quickforge-appearance-preview-thread[data-content-width="standard"] {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickforge-appearance-preview-thread {
+    transition: none;
   }
 }

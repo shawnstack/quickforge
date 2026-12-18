@@ -183,7 +183,7 @@ body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge
 .qf-user-message .user-message-container,
 .quickforge-user-message .user-message-container {
   --quickforge-input-clamp-bg: color-mix(in oklab, var(--primary) 6%, var(--card));
-  max-width: min(78%, 45rem) !important;
+  max-width: min(78%, calc(var(--quickforge-chat-content-max-width) * 0.8)) !important;
   border: 1px solid color-mix(in oklab, var(--primary) 8%, var(--border)) !important;
   border-radius: 0.9375rem !important;
   background: var(--quickforge-input-clamp-bg) !important;

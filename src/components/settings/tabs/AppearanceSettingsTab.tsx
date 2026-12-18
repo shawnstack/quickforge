@@ -3,10 +3,17 @@ import type { CSSProperties } from 'react'
 import { Check, Moon, Sun } from 'lucide-react'
 import { getAppStorage } from '@/storage'
 import {
+  applyAppearanceSettings,
+  getCachedAppearanceSettings,
+  getCurrentChatContentWidth,
   getCurrentTheme,
   loadAppearanceSettings,
+  normalizeAppearanceSettings,
   saveAppearanceSettings,
+  subscribeAppearanceSettings,
+  type AppearanceSettings,
   type AppTheme,
+  type ChatContentWidth,
 } from '@/lib/appearance-settings'
 import {
   applyFontSizeSettings,
@@ -23,6 +30,11 @@ import { InfoTip } from '@/components/ui/info-tip'
 const THEME_OPTIONS: { value: AppTheme; label: () => string }[] = [
   { value: 'light', label: () => t('lightTheme') },
   { value: 'dark', label: () => t('darkTheme') },
+]
+
+const CHAT_CONTENT_WIDTH_OPTIONS: { value: ChatContentWidth; label: () => string }[] = [
+  { value: 'standard', label: () => t('contentWidthStandard') },
+  { value: 'wide', label: () => t('contentWidthWide') },
 ]
 
 /**
@@ -99,13 +111,40 @@ function ThemePreview({ theme }: { theme: AppTheme }) {
 
 export function AppearanceSettingsTab() {
   const [theme, setTheme] = useState<AppTheme>(() => getCurrentTheme())
+  const [contentWidth, setContentWidth] = useState<ChatContentWidth>(() => getCurrentChatContentWidth())
   const [interfaceFontSizePx, setInterfaceFontSizePx] = useState(DEFAULT_FONT_SIZE_SETTINGS.interfaceFontSizePx)
   const [messageFontSizePx, setMessageFontSizePx] = useState(DEFAULT_FONT_SIZE_SETTINGS.messageFontSizePx)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const mountedRef = useRef(true)
+  const latestAppearanceRef = useRef<AppearanceSettings>({
+    theme,
+    contentWidth,
+  })
+  const savingAppearanceRef = useRef(false)
+  const pendingAppearanceRef = useRef<AppearanceSettings | null>(null)
+  const editedAppearanceBeforeLoadRef = useRef(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    return subscribeAppearanceSettings(() => {
+      if (!mountedRef.current || savingAppearanceRef.current || pendingAppearanceRef.current !== null) return
+      const latest = getCachedAppearanceSettings()
+      latestAppearanceRef.current = latest
+      setTheme(latest.theme)
+      setContentWidth(latest.contentWidth)
+    })
+  }, [])
 
   useEffect(() => {
     let cancelled = false
+    editedAppearanceBeforeLoadRef.current = false
     void (async () => {
       setLoading(true)
       setError('')
@@ -116,7 +155,11 @@ export function AppearanceSettingsTab() {
           loadFontSizeSettings(storage),
         ])
         if (cancelled) return
-        setTheme(appearance.theme)
+        if (!editedAppearanceBeforeLoadRef.current && !savingAppearanceRef.current && pendingAppearanceRef.current === null) {
+          latestAppearanceRef.current = appearance
+          setTheme(appearance.theme)
+          setContentWidth(appearance.contentWidth)
+        }
         setInterfaceFontSizePx(fontSize.interfaceFontSizePx)
         setMessageFontSizePx(fontSize.messageFontSizePx)
       } catch (err) {
@@ -130,16 +173,61 @@ export function AppearanceSettingsTab() {
     }
   }, [])
 
-  // Theme is a discrete choice: apply + persist instantly on click.
-  const selectTheme = async (next: AppTheme) => {
-    if (theme === next) return
-    setTheme(next)
-    try {
-      await saveAppearanceSettings(getAppStorage(), { theme: next })
-      setError('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('requestFailed'))
+  const persistAppearance = async (next: AppearanceSettings) => {
+    const normalized = normalizeAppearanceSettings(next)
+    if (savingAppearanceRef.current) {
+      pendingAppearanceRef.current = normalized
+      return
     }
+    savingAppearanceRef.current = true
+    if (mountedRef.current) {
+      setError('')
+    }
+    try {
+      const saved = await saveAppearanceSettings(getAppStorage(), normalized)
+      if (mountedRef.current && pendingAppearanceRef.current === null) {
+        latestAppearanceRef.current = saved
+        setTheme(saved.theme)
+        setContentWidth(saved.contentWidth)
+      }
+    } catch (err) {
+      if (pendingAppearanceRef.current === null) {
+        const persisted = getCachedAppearanceSettings()
+        latestAppearanceRef.current = persisted
+        applyAppearanceSettings(persisted)
+        if (mountedRef.current) {
+          setTheme(persisted.theme)
+          setContentWidth(persisted.contentWidth)
+          setError(err instanceof Error ? err.message : t('requestFailed'))
+        }
+      }
+    } finally {
+      savingAppearanceRef.current = false
+      const queued = pendingAppearanceRef.current
+      if (queued) {
+        pendingAppearanceRef.current = null
+        void persistAppearance(queued)
+      }
+    }
+  }
+
+  const selectAppearance = (patch: Partial<AppearanceSettings>) => {
+    const next = normalizeAppearanceSettings({
+      ...latestAppearanceRef.current,
+      ...patch,
+    })
+    if (
+      next.theme === latestAppearanceRef.current.theme
+      && next.contentWidth === latestAppearanceRef.current.contentWidth
+    ) {
+      return
+    }
+    editedAppearanceBeforeLoadRef.current = true
+    latestAppearanceRef.current = next
+    setTheme(next.theme)
+    setContentWidth(next.contentWidth)
+    applyAppearanceSettings(next)
+    void persistAppearance(next)
   }
 
   const currentFontSizeSettings = (): FontSizeSettings =>
@@ -183,7 +271,7 @@ export function AppearanceSettingsTab() {
         type="button"
         className="quickforge-appearance-theme-tile"
         aria-pressed={selected ? 'true' : 'false'}
-        onClick={() => void selectTheme(option.value)}
+        onClick={() => selectAppearance({ theme: option.value })}
       >
         <ThemePreview theme={option.value} />
         <span className="quickforge-appearance-theme-label">
@@ -193,6 +281,21 @@ export function AppearanceSettingsTab() {
             {selected ? <Check className="size-3" /> : null}
           </span>
         </span>
+      </button>
+    )
+  }
+
+  const renderContentWidthOption = (option: { value: ChatContentWidth; label: () => string }) => {
+    const selected = contentWidth === option.value
+    return (
+      <button
+        key={option.value}
+        type="button"
+        className={`quickforge-settings-segmented-option${selected ? ' quickforge-settings-segmented-option-active' : ''}`}
+        aria-pressed={selected ? 'true' : 'false'}
+        onClick={() => selectAppearance({ contentWidth: option.value })}
+      >
+        {option.label()}
       </button>
     )
   }
@@ -236,6 +339,28 @@ export function AppearanceSettingsTab() {
 
       <div className="quickforge-settings-group">
         <div className="quickforge-appearance-group-head">
+          <h3 className="quickforge-settings-group-title">{t('contentWidth')}</h3>
+          <span className="quickforge-appearance-group-description">{t('contentWidthDescription')}</span>
+        </div>
+        <section className="quickforge-settings-section" aria-label={t('contentWidth')}>
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('chatContentWidth')}
+                <InfoTip label={t('chatContentWidthNote')} />
+              </div>
+            </div>
+            <div className="quickforge-settings-row-control">
+              <div className="quickforge-settings-segmented" role="group" aria-label={t('chatContentWidth')}>
+                {CHAT_CONTENT_WIDTH_OPTIONS.map((option) => renderContentWidthOption(option))}
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="quickforge-settings-group">
+        <div className="quickforge-appearance-group-head">
           <h3 className="quickforge-settings-group-title">{t('fontSize')}</h3>
           <span className="quickforge-appearance-group-description">{t('fontSizeRangeDescription')}</span>
         </div>
@@ -266,7 +391,7 @@ export function AppearanceSettingsTab() {
           <div className="quickforge-appearance-preview-head" style={{ fontSize: `${interfaceFontSizePx}px` }}>
             {t('appearancePreview')}
           </div>
-          <div className="quickforge-appearance-preview-thread">
+          <div className="quickforge-appearance-preview-thread" data-content-width={contentWidth}>
             <div className="quickforge-appearance-preview-user" style={{ fontSize: `${messageFontSizePx}px` }}>
               {t('appearancePreviewUser')}
             </div>

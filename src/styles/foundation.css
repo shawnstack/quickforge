@@ -261,8 +261,11 @@ body {
     --quickforge-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
     --quickforge-sidebar-active-bg: oklch(0.242 0.008 260);
     --quickforge-main-bg: var(--background);
-    --quickforge-chat-content-max-width: 56rem;
     --quickforge-desktop-titlebar-bg: var(--quickforge-sidebar-bg);
+  }
+
+  html[data-chat-content-width="wide"] {
+    --quickforge-chat-content-max-width: 88rem;
   }
 
   * {

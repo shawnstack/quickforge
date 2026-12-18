@@ -34,17 +34,18 @@ describe('chat capabilities', () => {
     ))
   })
 
-  it('narrows bot sessions to "history is memory": no fork, rollback or retry', () => {
+  it('narrows bot sessions to "history is memory": no fork, rollback, retry or file-change cards', () => {
     expect(BOT_CHAT_CAPABILITIES).toMatchObject({
       forkFromMessage: false,
       rollback: false,
       retry: false,
+      fileChanges: false,
     })
     expect(BOT_CHAT_CAPABILITIES.compaction).toBe(true)
     const narrowed = Object.keys(QUICKFORGE_CHAT_CAPABILITIES)
       .filter((key) => BOT_CHAT_CAPABILITIES[key] !== QUICKFORGE_CHAT_CAPABILITIES[key])
       .sort()
-    expect(narrowed).toEqual(['forkFromMessage', 'retry', 'rollback'])
+    expect(narrowed).toEqual(['fileChanges', 'forkFromMessage', 'retry', 'rollback'])
   })
 
   it('stacks shared/read-only page policy without changing the default table', () => {

@@ -355,6 +355,7 @@ export const AssistantArtifactCards = memo(function AssistantArtifactCards({
 
   const showRollback = plan.turnIds.length > 0 && Boolean(config.onRollbackTurn)
   const rollbackLabel = rolledBack ? t('assistantArtifactRollbackDone') : t('assistantArtifactRollbackTurn')
+  const showFileChanges = config.fileChanges !== false
 
   return (
     <>
@@ -395,7 +396,7 @@ export const AssistantArtifactCards = memo(function AssistantArtifactCards({
           </section>
         )
       })}
-      {plan.changed.length > 0 ? (
+      {showFileChanges && plan.changed.length > 0 ? (
         <section
           className="quickforge-assistant-artifact-card"
           data-quickforge-artifact-card="changed"

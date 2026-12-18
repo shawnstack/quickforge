@@ -164,3 +164,63 @@ describe('motion design batch 2', () => {
     expect(sessionRow.match(/duration-\(--quickforge-dur-exit\) ease-\(--quickforge-ease-out\)/g)).toHaveLength(2)
   })
 })
+
+function reducedMotionBlocks(source: string): string[] {
+  const marker = '@media (prefers-reduced-motion: reduce)'
+  const blocks: string[] = []
+  let cursor = source.indexOf(marker)
+
+  while (cursor !== -1) {
+    const open = source.indexOf('{', cursor)
+    let depth = 0
+    let end = open
+
+    while (end < source.length) {
+      if (source[end] === '{') depth += 1
+      if (source[end] === '}') {
+        depth -= 1
+        if (depth === 0) break
+      }
+      end += 1
+    }
+
+    blocks.push(source.slice(open + 1, end))
+    cursor = source.indexOf(marker, end)
+  }
+
+  return blocks
+}
+
+function animationOffSelectors(source: string): string[] {
+  return reducedMotionBlocks(source)
+    .flatMap((block) => [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
+    .filter((rule) => /animation:\s*none/.test(rule[2]))
+    .flatMap((rule) => rule[1].split(','))
+    .map((selector) => selector.trim().replace(/\s+/g, ' '))
+}
+
+describe('motion design batch 3', () => {
+  const waitingBubble = readSource('../../src/styles/chat/waiting-bubble.css')
+  const interactionCards = readSource('../../src/styles/chat/interaction-cards.css')
+
+  it('keeps the waiting bubble enter/dot animations and guards them under prefers-reduced-motion', () => {
+    expect(waitingBubble).toContain('animation: quickforge-waiting-enter 160ms ease-out both;')
+    expect(waitingBubble).toContain('animation: quickforge-waiting-dot 1.15s ease-in-out infinite;')
+    expect(animationOffSelectors(waitingBubble)).toEqual(
+      expect.arrayContaining(['.quickforge-assistant-waiting', '.quickforge-assistant-waiting-dots span']),
+    )
+  })
+
+  it('keeps the interaction card animations and guards them under prefers-reduced-motion', () => {
+    expect(interactionCards).toContain('animation: quickforge-approval-spin 750ms linear infinite;')
+    expect(interactionCards).toContain('animation: quickforge-ask-breathe 1.6s ease-in-out infinite;')
+    expect(interactionCards).toContain('animation: quickforge-ask-enter 200ms ease;')
+    expect(animationOffSelectors(interactionCards)).toEqual(
+      expect.arrayContaining([
+        '.quickforge-approval-button--loading::before',
+        '.quickforge-ask-dot',
+        '.quickforge-ask-body--enter',
+      ]),
+    )
+  })
+})

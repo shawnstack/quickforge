@@ -15,7 +15,7 @@ export function viewFromPanelKind(kind: WorkspacePanelPrimaryTabKind): Workspace
 
 // Preserve the original mount-only storage snapshot and ref-based counter initialization.
 /* eslint-disable react-hooks/refs */
-export function useInspectorTabsState({ project, sessionId, canUseTerminal }: { project?: { id: string }; sessionId?: string; canUseTerminal: boolean }) {
+export function useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges = false }: { project?: { id: string }; sessionId?: string; canUseTerminal: boolean; hideFileChanges?: boolean }) {
   const initialPanelTabStateRef = useRef<PersistedWorkspaceInspectorTabs | undefined>(undefined)
 
   if (!initialPanelTabStateRef.current) {
@@ -24,7 +24,10 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal }: { 
 
   const [panelTabs, setPanelTabs] = useState<WorkspacePanelTab[]>(() => {
     const tabs = initialPanelTabStateRef.current?.tabs ?? []
-    return canUseTerminal ? tabs : tabs.filter((tab) => tab.kind !== 'terminal')
+    return tabs.filter((tab) => (
+      (canUseTerminal || tab.kind !== 'terminal')
+      && (!hideFileChanges || (tab.kind !== 'files' && tab.kind !== 'review'))
+    ))
   })
 
   const [activePanelTabId, setActivePanelTabId] = useState<string | undefined>(() => initialPanelTabStateRef.current?.activePanelTabId)

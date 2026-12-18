@@ -203,12 +203,12 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
             type="button"
             className="group relative flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-left text-[color-mix(in_oklab,var(--foreground)_82%,transparent)] transition-[background-color,color] duration-160 ease-out hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
             onClick={onBack}
-            aria-label="返回工作区"
+            aria-label={t('backToWorkspace')}
           >
             <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full transition-colors">
               <ArrowLeft className="size-4" />
             </span>
-            <span className="truncate text-sm leading-5">返回工作区</span>
+            <span className="truncate text-sm leading-5">{t('backToWorkspace')}</span>
           </button>
           <div className="relative mt-2">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -270,7 +270,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
             size="icon"
             className="md:hidden"
             onClick={mobileDetail === null ? onBack : () => setMobileDetail(null)}
-            aria-label={mobileDetail === null ? '返回工作区' : '返回设置'}
+            aria-label={mobileDetail === null ? t('backToWorkspace') : t('backToSettings')}
           >
             <ArrowLeft className="size-4" />
           </Button>
@@ -336,7 +336,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
         <button
           type="button"
           onClick={() => contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label="返回顶部"
+          aria-label={t('backToTop')}
           className={cn(
             'absolute bottom-5 right-4 z-20 flex size-9 items-center justify-center rounded-[10px] border-[0.5px] border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-[var(--background)] shadow-[0_10px_24px_-16px_rgb(15_23_42_/_0.55)] transition-opacity duration-160 md:hidden',
             showToTop ? 'opacity-100' : 'pointer-events-none opacity-0',

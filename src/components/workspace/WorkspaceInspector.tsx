@@ -71,6 +71,7 @@ type WorkspaceInspectorProps = {
   conversationMinWidth?: number
   leftSidebarWidth?: number
   isMobileViewport?: boolean
+  hideFileChanges?: boolean
 }
 
 const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
@@ -80,7 +81,7 @@ const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
   'side-chat',
 ])
 
-export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, botProcessAgent, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false }: WorkspaceInspectorProps) {
+export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, botProcessAgent, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false, hideFileChanges = false }: WorkspaceInspectorProps) {
   const gitState = useInspectorGitState()
   const { setChanges, setGitBranch, setIsGitRepository, setGitLoadStatus, setGitError, gitControllerRef } = gitState
 
@@ -89,10 +90,11 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     () => PANEL_TAB_ITEMS.filter((item) => (
       (canUseTerminal || item.kind !== 'terminal')
       && (sideChatEnabled || item.kind !== 'side-chat')
+      && (!hideFileChanges || (item.kind !== 'files' && item.kind !== 'review'))
     )),
-    [canUseTerminal, sideChatEnabled],
+    [canUseTerminal, hideFileChanges, sideChatEnabled],
   )
-  const tabState = useInspectorTabsState({ project, sessionId, canUseTerminal })
+  const tabState = useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges })
   const { panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, openAgentBrowserTabRef } = tabState
 
   const [reviewFilterOpen, setReviewFilterOpen] = useState(false)
@@ -217,7 +219,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
       handledRequestIdRef.current,
     )) return
     handledRequestIdRef.current = request.id
-    if (request.kind === 'review') {
+    if (request.kind === 'review' && !hideFileChanges) {
       openPanelTabRef.current?.('review', request.view)
       if (request.path) {
         openDiffTabRef.current?.(request.path, false)
@@ -247,11 +249,11 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
       openWorkflowRunTabRef.current?.(latest)
     } else if (request.kind === 'bot-process') {
       openBotProcessTabRef.current?.(request.payload)
-    } else if (request.kind !== 'side-chat' || sideChatEnabled) {
+    } else if ((request.kind !== 'side-chat' || sideChatEnabled) && !(hideFileChanges && (request.kind === 'review' || request.kind === 'files'))) {
       openPanelTabRef.current?.(request.kind, viewFromPanelKind(request.kind))
     }
     onRequestHandled?.(request.id)
-  }, [goalBinding, onRequestHandled, open, openAgentBrowserTabRef, openBotProcessTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
+  }, [goalBinding, hideFileChanges, onRequestHandled, open, openAgentBrowserTabRef, openBotProcessTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
   useInspectorWidth({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
 
   function updatePanelTab(id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) {

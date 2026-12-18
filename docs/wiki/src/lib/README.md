@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5904 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5962 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -145,7 +145,7 @@
 | `sidebar-session-display.ts` | 86 | 左侧 Projects 时间线、项目会话与 Tasks 的五条递增展示纯行为：计算下一展示目标、判断是否需要请求下一页，并以 timeline/global/project 各 key 的 pending generation 合并快速重复点击；仅在异步加载确认新增数据且 generation 仍有效时提交展示数量，重置会使在途旧请求失效，失败保持原数量并允许重试 |
 | `sidebar-section-order.ts` | 77 | 左侧 Projects / Tasks 顶层区块顺序的 `localStorage` 安全读写与纯函数排序：规范化缺失、重复和外来 ID，固定映射 `tasks` 到现有 conversations UI；桌面/移动共用 App 状态，置顶区不参与排序 |
 | `project-drag-boundary.ts` | 37 | 侧栏拖拽纵向边界纯函数：`visibleProjectDragBoundary` 取列表区块与共享滚动视口的可见交集；`clampProjectDragTransform` 锁定横向并把纵向 transform 夹取在可见边界内（含拖动期间容器 scrollTop 滚动补偿），rect 缺失或退化（拖动节点高过可见区）时 fail-closed 双向锁定，不允许无界拖动。Projects 条目拖拽（`restrictProjectDragToViewport`）与 Projects/Tasks 顶层区块标题拖拽（`restrictSectionDragToViewport`，边界为区块排序容器）共用，均在 ChatSidebar 中以 modifier 接线 |
-| `chat-capabilities.ts` | 101 | 聊天页面 capability 静态表与页面策略 resolver：`QUICKFORGE_CHAT_CAPABILITIES` 主会话默认全开；`SIDE_CHAT_UI_CAPABILITIES`（兼容别名 `SIDE_CHAT_CAPABILITIES`）为全 false 的可执行能力表，Side Chat 仍复用主控件布局，但由共享装饰层将不支持控件原生禁用，服务端固定 `tools: []` 作为安全边界；`SHARED_CONVERSATION_CHAT_CAPABILITIES` 在默认表上关掉 `accessMode` / `retry`（分享端点不支持这两项，可操作页不再渲染点了没反应的控件）；`applyChatPagePolicy` 在其上叠加分享页 `readOnly` / `disableFork` 策略收窄 rollback/retry/forkFromMessage/attachments 等，`shouldSendComposerInput` 按 `attachments` 能力与文本/附件输入判定可发送 |
+| `chat-capabilities.ts` | 105 | 聊天页面 capability 静态表与页面策略 resolver：`QUICKFORGE_CHAT_CAPABILITIES` 主会话默认全开；`SIDE_CHAT_UI_CAPABILITIES`（兼容别名 `SIDE_CHAT_CAPABILITIES`）为全 false 的可执行能力表，Side Chat 仍复用主控件布局，但由共享装饰层将不支持控件原生禁用，服务端固定 `tools: []` 作为安全边界；`SHARED_CONVERSATION_CHAT_CAPABILITIES` 在默认表上关掉 `accessMode` / `retry`（分享端点不支持这两项，可操作页不再渲染点了没反应的控件）；`BOT_CHAT_CAPABILITIES` 在默认表上关掉 `fileChanges` / `rollback` / `retry` / `forkFromMessage`（bot 模式不显示「N 个文件已更改」变更卡与文件变更界面，见 `docs/wiki/server/bots.md` §7）；`applyChatPagePolicy` 在其上叠加分享页 `readOnly` / `disableFork` 策略收窄 rollback/retry/forkFromMessage/attachments 等，`shouldSendComposerInput` 按 `attachments` 能力与文本/附件输入判定可发送 |
 | `cross-tab-events.ts` | 7 | 跨标签 BroadcastChannel `'quickforge-sync'` 通信的稳定 per-tab source id：`getCrossTabSyncSourceId()` 返回模块级随机 id，用于广播时自忽略本 tab 的消息 |
 | `background-tasks-open.ts` | 21 | 「打开后台任务面板」窗口事件桥：`OPEN_BACKGROUND_TASKS_EVENT`（`quickforge:open-background-tasks`）+ `dispatchOpenBackgroundTasks({ sessionId? })` + `normalizeOpenBackgroundTasksRequest(detail)`。后台任务面板挂在右侧 Inspector，而发起打开的位置（置顶摘要的后台命令区块、Composer 左下角命令图标）都在 Inspector 子树之外、既拿不到 `requestWorkspaceInspector` 也不该反向依赖面板状态，故统一用窗口事件把「打开」意图交给 `App.tsx`；payload 只放纯数据 `sessionId`（缺省表示用当前会话），`normalize` 逐字段校验、结构不符返回 `{}`，App 侧再按「只接受当前会话或缺省 sessionId」过滤，跨会话/跨项目的残留事件直接忽略。与 `quickforge:view-command-log` 同一模式 |
 | `system-notifications.ts` | 341 | 浏览器 Notification/Service Worker、Electron Desktop 原生通知与 Capacitor Android 本地通知统一适配；管理默认开启的设备偏好、权限、安卓远程浏览器首次发送授权、后台展示、点击打开会话和短时去重 |
@@ -206,7 +206,7 @@
 
 ## 核心模块
 
-### i18n.ts (5904 行)
+### i18n.ts (5962 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 

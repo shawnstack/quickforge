@@ -23,6 +23,7 @@ import { extractToolExecutionArtifacts } from '@/lib/tool-artifacts'
 import type { ToolExecutionEvent } from '@/lib/tool-execution-events'
 import { getGitStatus } from '../workspace/workspace-api'
 import { applyChatPagePolicy, QUICKFORGE_CHAT_CAPABILITIES, SIDE_CHAT_UI_CAPABILITIES } from '@/lib/chat-capabilities'
+import { isBotProject } from '@/lib/bot-project'
 import { setupDecoratePipeline } from './panel-wiring/decorate-pipeline'
 import { setupManualCompaction, type ManualCompactionEvent } from './panel-wiring/manual-compaction'
 import type { TurnSummaryHandoffSnapshot } from './panel-wiring/turn-summary-handoff'
@@ -94,10 +95,14 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
   })
 
   const gitProjectId = project?.id ?? projectId
+  const botProject = isBotProject(project)
 
   useEffect(() => {
     let disposed = false
-    if (sideChatMode) return () => { disposed = true }
+    if (sideChatMode || botProject) {
+      setGitBranch(undefined)
+      return () => { disposed = true }
+    }
 
     const controller = new AbortController()
     queueMicrotask(() => {
@@ -119,7 +124,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
       disposed = true
       controller.abort()
     }
-  }, [sideChatMode, gitProjectId, revision])
+  }, [sideChatMode, botProject, gitProjectId, revision])
 
   const projectCommands = useProjectCommands({
     projectId: project?.id,

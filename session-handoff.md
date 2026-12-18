@@ -3,13 +3,13 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：提交前全量收尾验证（不 commit）（2026-12-19）
+## 本轮：bot 模式隐藏文件变更类界面（2026-12-19）
 
-> **从这里接**：用户派活「对当前工作区做提交前的全量收尾验证并执行 npm run build（先 build 再提交），不 commit」。已实跑完毕，工作区未改任何源码/测试、未 commit。
+> **从这里接**：用户说「bot 模式下不需要显示文件变更之类的，bot 模式要简洁」。评审 → 用户拍板 4 项 → 已落地：对话区只藏「N 个文件已更改」变更卡（保留 `present_files` 单文件卡）、右侧检查器隐藏 Files/Review 页签、bot 项目不自动弹预览。未 commit。
 
-- 全量门禁结果（2026-12-19）：`npm run test` 784 文件 / 7667 passed / 2 skipped / 0 failed（110.57s）；`npm run lint` exit 0（0 errors / 3 warnings，全是本地 `.cleanup-quarantine` 噪音）；`npm run build` exit 0（24.4s，tsc -b + vite 5.14s + precompress 247 files 13.75MB → 7.01MB）；`check:wiki:strict` bad=0 / unresolved=0；`check:release` bad=0（dirty=36，即本批改动）；归档脚本已跑，活文件只留当前状态。
-- 改动文件：只改了 `progress.md`、`session-handoff.md`（本段），源码/测试 0 改动。
+- 改动文件：`src/lib/chat-capabilities.ts`（新能力位 `fileChanges`，`BOT_CHAT_CAPABILITIES` 置 false）、`src/components/chat/surface/message-actions-context.ts`、`src/components/chat/panel-host/surface-props.ts`、`src/components/chat/surface/AssistantArtifactCards.tsx`、`src/components/chat/panel-host/composer-controllers.ts`、`src/components/chat/panel-decoration/message-actions.ts`、`src/components/chat/panel-decoration/assistant-artifact-card.ts`、`src/components/workspace/WorkspaceInspector.tsx`、`src/components/workspace/useInspectorTabs.ts`、`src/components/app/app-view-props.ts`、`src/components/chat/ChatPanelHost.tsx`、`src/hooks/useArtifactPreviewActions.ts`；测试 `tests/frontend/bot-concise-file-changes.test.ts`（新，8 例）+ `chat-capabilities.test.ts` / `bot-chat-capabilities-wiring.test.ts` / `inspector-tabs-hooks.test.ts`；文档 `docs/wiki/server/bots.md`、`docs/wiki/src/lib/README.md`、`docs/wiki/src/components/README.md`、`docs/wiki/src/hooks/README.md`、`docs/architecture/single-bot-workspace-ui.zh-CN.md`。
+- 验证：定向 60 文件 623 例绿；`npx tsc -b` 通过；改动文件 eslint 0 error；全量 `npm run lint` 0 error；`npm run build` 通过；全量 `npm run test` 789 文件 / 7720 passed / 2 skipped / 0 failed；`npm run check:wiki` bad=0；变异验证两轮（撤守卫 → 4 例红）。
 - blocker：无。
-- 下一步：工作区 34 处修改 + 2 个未跟踪测试文件（`tests/frontend/composer-failed-send-draft.test.ts`、`tests/scripts/ci-gates.test.mjs`）**等用户提交**；提交时按文件分线 add（CI 守门 / dreaming 回滚 / 复核修正 / 标题落盘 / 前端两处小修 / composer 草稿 / 状态文件）。只读调研候选只剩 #5 `useBotWorkspace.refreshBots` 请求序号未动。
+- 下一步：「查看过程」的 `bot-process` 页签里的工具卡 ±/diff 未动（用户主动钻取，评审建议保留）；若要「bot 模式完全不提文件变更」再评估。
 - **未 commit**。
 

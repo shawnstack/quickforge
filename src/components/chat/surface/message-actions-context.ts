@@ -12,6 +12,7 @@ export type MessageActionsConfig = {
   allowRollback: boolean
   allowRetry: boolean
   disableFork: boolean
+  fileChanges?: boolean
   rollbackConfirmTitle?: string
   rollbackConfirmDescription?: string
   onCopyAnswer: (text: string) => Promise<void> | void

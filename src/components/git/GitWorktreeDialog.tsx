@@ -14,7 +14,7 @@ import type {
   GitWorktreeCreateResponse,
   GitWorktreeMergeResponse,
 } from '@/components/workspace/workspace-types'
-import { t } from '@/lib/i18n'
+import { t, type AppTextKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useWorktreeSettings } from '@/lib/worktree-settings'
 
@@ -177,6 +177,55 @@ export function GitWorktreeCreateDialog({
   )
 }
 
+type GitWorktreeMergeError =
+  | { kind: 'key'; key: AppTextKey; params?: Record<string, string | number> }
+  | { kind: 'message'; text: string }
+
+type GitWorktreeMergeErrorContext = {
+  worktreePath: string
+  worktreeBranch: string
+}
+
+/** 把合流失败的结构化错误码映射到 i18n 键；未识别的错误保留服务端原文。 */
+function describeGitWorktreeMergeError(err: unknown, context: GitWorktreeMergeErrorContext): GitWorktreeMergeError {
+  const apiErr = err as GitWorktreeApiError
+  const code = apiErr?.code
+  if (code === 'MERGE_CONFLICT' && apiErr.conflicts?.length) {
+    return { kind: 'key', key: 'gitWorktreeMergeConflicts', params: { files: apiErr.conflicts.join(', ') } }
+  }
+  if (code === 'WORKTREE_HAS_UNCOMMITTED_CHANGES') {
+    return { kind: 'key', key: 'gitWorktreeMergeDirtyWorktree', params: { count: apiErr.dirtyCount ?? 0 } }
+  }
+  if (code === 'WORKTREE_DIRTY') {
+    return { kind: 'key', key: 'gitWorktreeMergeDirtyRemote', params: { count: apiErr.dirtyCount ?? 0 } }
+  }
+  if (code === 'MAIN_WORKSPACE_DIRTY') {
+    return { kind: 'key', key: 'gitWorktreeMergeDirtyMain', params: { count: apiErr.dirtyCount ?? 0 } }
+  }
+  if (code === 'WORKTREE_DETACHED_HEAD') return { kind: 'key', key: 'gitWorktreeMergeWorktreeDetachedHead' }
+  if (code === 'DETACHED_WORKTREE') return { kind: 'key', key: 'gitWorktreeMergeRemoteDetachedHead' }
+  if (code === 'MAIN_DETACHED_HEAD') return { kind: 'key', key: 'gitWorktreeMergeMainDetachedHead' }
+  if (code === 'SAME_BRANCH_MERGE') {
+    return {
+      kind: 'key',
+      key: 'gitWorktreeMergeSameBranch',
+      params: { branch: apiErr.branch || context.worktreeBranch },
+    }
+  }
+  if (code === 'CANNOT_MERGE_MAIN_WORKTREE') return { kind: 'key', key: 'gitWorktreeMergeMainWorktree' }
+  if (code === 'NOT_A_GIT_REPOSITORY') return { kind: 'key', key: 'gitWorktreeMergeNotGitRepository' }
+  if (code === 'INVALID_WORKTREE_PATH') return { kind: 'key', key: 'gitWorktreeMergeInvalidWorktree' }
+  if (code === 'WORKTREE_MISSING') {
+    return { kind: 'key', key: 'gitWorktreeMergeWorktreeMissing', params: { path: context.worktreePath } }
+  }
+  if (err instanceof Error) return { kind: 'message', text: err.message }
+  return { kind: 'key', key: 'gitWorktreeMergeFailed' }
+}
+
+function gitWorktreeMergeErrorText(error: GitWorktreeMergeError) {
+  return error.kind === 'key' ? t(error.key, error.params) : error.text
+}
+
 type GitWorktreeMergeDialogProps = {
   open: boolean
   projectId: string
@@ -207,7 +256,7 @@ export function GitWorktreeMergeDialog({
     worktreeSettings.removeAfterMerge && worktreeSettings.deleteBranchAfterMerge,
   )
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<GitWorktreeMergeError | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -248,7 +297,7 @@ export function GitWorktreeMergeDialog({
     event.preventDefault()
     if (busy) return
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       const result = await mergeGitWorktreeApi(projectId, worktreePath, {
         targetBranch: targetBranch.trim() || undefined,
@@ -259,12 +308,7 @@ export function GitWorktreeMergeDialog({
       })
       onMerged(result)
     } catch (err) {
-      const apiErr = err as GitWorktreeApiError
-      if (apiErr?.code === 'MERGE_CONFLICT' && apiErr.conflicts?.length) {
-        setError(t('gitWorktreeMergeConflicts', { files: apiErr.conflicts.join(', ') }))
-      } else {
-        setError(err instanceof Error ? err.message : t('gitWorktreeMergeFailed'))
-      }
+      setError(describeGitWorktreeMergeError(err, { worktreePath, worktreeBranch }))
     } finally {
       setBusy(false)
     }
@@ -376,7 +420,7 @@ export function GitWorktreeMergeDialog({
           {error ? (
             <div className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              <span className="min-w-0 break-words">{error}</span>
+              <span className="min-w-0 break-words">{gitWorktreeMergeErrorText(error)}</span>
             </div>
           ) : null}
 

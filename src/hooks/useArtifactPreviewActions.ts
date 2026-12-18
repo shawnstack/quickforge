@@ -6,6 +6,7 @@ import { openWorkspaceExternal } from '@/components/workspace/workspace-api'
 import type { WorkspaceInspectorOpenRequest, WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
 import { artifactPreviewMode, documentFormatFromPath, findBestPreviewableArtifact, isPresentationPath, workspaceArtifactDiskPath } from '@/components/workspace/artifact-preview-utils'
 import { t } from '@/lib/i18n'
+import { isBotProject } from '@/lib/bot-project'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { ProjectInfo } from '@/lib/types'
 import { useUIStore } from '@/stores/ui-store'
@@ -98,7 +99,7 @@ export function useArtifactPreviewActions(context: {
   const openLivePresentedArtifacts = useCallback((sessionId: string, artifacts: AiTurnArtifact[]) => {
     const project = currentToolProject
     const projectId = project?.id
-    if (!projectId || !sessionId || sessionId !== currentSessionId) return
+    if (!projectId || isBotProject(project) || !sessionId || sessionId !== currentSessionId) return
     const artifact = findBestPreviewableArtifact(artifacts)
     if (!artifact?.path) return
     const mode = artifactPreviewMode(artifact.path, artifact.kind)

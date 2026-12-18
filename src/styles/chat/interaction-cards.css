@@ -114,3 +114,18 @@
 .quickforge-ask-custom-toggle--filled { color: var(--foreground); }
 .quickforge-ask-custom-filled { margin-left: .375rem; padding: .0625rem .3125rem; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: .625rem; font-weight: 500; }
 @media (max-width: 40rem) { .quickforge-ask-card { margin-right: .75rem; margin-left: .75rem; } .quickforge-ask-actions { align-items: stretch; } .quickforge-ask-note { display: none; } .quickforge-ask-remark-optional { display: none; } .quickforge-ask-custom-filled { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .quickforge-approval-button--loading::before {
+    animation: none;
+    opacity: .55;
+  }
+
+  .quickforge-ask-dot {
+    animation: none;
+  }
+
+  .quickforge-ask-body--enter {
+    animation: none;
+  }
+}

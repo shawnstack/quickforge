@@ -28,7 +28,7 @@ export function useAppTerminal({ remoteClient, setArtifactPreviewOpen, setTermin
   useEffect(() => {
     const handleExecuteMarkdownCommand = (event: Event) => {
       if (remoteClient) {
-        void showAlert('远程客户端不能使用服务端终端')
+        void showAlert(t('terminalRemoteClientUnavailable'))
         return
       }
       const detail = (event as ExecuteMarkdownCommandEvent).detail

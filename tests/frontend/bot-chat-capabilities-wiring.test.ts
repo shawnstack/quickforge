@@ -7,16 +7,17 @@ const appSource = readAppSource()
 const chatActionsSource = readFileSync(new URL('../../src/hooks/useChatActions.ts', import.meta.url), 'utf8')
 
 describe('BOT_CHAT_CAPABILITIES', () => {
-  it('关掉 fork / 回滚 / 重试，保留压缩', () => {
+  it('关掉 fork / 回滚 / 重试 / 文件变更产物卡，保留压缩', () => {
     expect(BOT_CHAT_CAPABILITIES.forkFromMessage).toBe(false)
     expect(BOT_CHAT_CAPABILITIES.rollback).toBe(false)
     expect(BOT_CHAT_CAPABILITIES.retry).toBe(false)
+    expect(BOT_CHAT_CAPABILITIES.fileChanges).toBe(false)
     expect(BOT_CHAT_CAPABILITIES.compaction).toBe(true)
   })
 
   it('不是只读页面：没被关掉的能力位与主会话一致', () => {
     for (const key of Object.keys(QUICKFORGE_CHAT_CAPABILITIES) as Array<keyof typeof QUICKFORGE_CHAT_CAPABILITIES>) {
-      if (key === 'forkFromMessage' || key === 'rollback' || key === 'retry') continue
+      if (key === 'forkFromMessage' || key === 'rollback' || key === 'retry' || key === 'fileChanges') continue
       expect(BOT_CHAT_CAPABILITIES[key]).toBe(QUICKFORGE_CHAT_CAPABILITIES[key])
     }
   })

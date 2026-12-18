@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { appTranslations } from '../../src/lib/i18n'
 import { sidebarModule } from './helpers/sidebar-module'
 
 const sidebarSource = sidebarModule.chatSidebar
@@ -68,8 +69,19 @@ describe('sidebar session action alignment', () => {
     expect(slotFn).toContain('bg-emerald-500')
     const loaderClass = slotFn.match(/<Loader2 className="([^"]+)"/)?.[1] ?? ''
     expect(loaderClass).toContain('inline-block')
-    const unreadClass = slotFn.match(/<span className="([^"]+)" aria-label="未读"/)?.[1] ?? ''
+    const unreadClass = slotFn.match(/<span className="([^"]+)" aria-label=\{t\('sessionUnread'\)\}/)?.[1] ?? ''
     expect(unreadClass).toContain('inline-block')
+  })
+
+  it('running/unread status labels are i18n keys with both languages instead of hardcoded Chinese', () => {
+    expect(rowSource).toContain("aria-label={t('sessionRunning')}")
+    expect(rowSource).toContain("aria-label={t('sessionUnread')}")
+    expect(appTranslations.en.sessionRunning).toBe('Running')
+    expect(appTranslations.zh.sessionRunning).toBe('运行中')
+    expect(appTranslations.en.sessionUnread).toBe('Unread')
+    expect(appTranslations.zh.sessionUnread).toBe('未读')
+    const code = rowSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(code.match(/[\u4e00-\u9fff]/g)).toBeNull()
   })
 
   it('pin icons are one size everywhere (size-3.5): list overlays pin, the pinned section unpins', () => {

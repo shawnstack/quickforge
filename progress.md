@@ -3,20 +3,25 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 提交前全量收尾验证（2026-12-19）
+## bot 模式隐藏文件变更类界面（2026-12-19）
 
-- 需求（用户原话）：「派活：对 QuickForge 当前工作区做提交前的全量收尾验证并执行 npm run build（用户要求「先 build 再提交」）。不 commit。」
-- 结果（未改任何源码/测试、未 commit，工作区 34 处修改 + 2 个未跟踪测试文件原样保留）：
-  - `npm run test`：784 文件 / 7667 passed / 2 skipped / 0 failed（110.57s）。
-  - `npm run lint`：exit 0，0 errors / 3 warnings（3 条全是本地 `.cleanup-quarantine/2026-12-18/coverage/` 的 unused eslint-disable，已知噪音，不上库）。
-  - `npm run build`：exit 0（24.4s）——`tsc -b` 通过、vite built in 5.14s、`precompress` 247 files 13.75MB → 7.01MB；仅既有警告（chunk > 500kB、两处 INEFFECTIVE_DYNAMIC_IMPORT）。`dist/` 已忽略，不进入待提交清单。
-  - `npm run check:wiki:strict`：matched=458 resolved=445 historical=13 unresolved=0 bad=0。
-  - `npm run check:release`：bad=0（dirty=36 就是本批未提交改动本身，不算错）。
-  - `node scripts/archive-harness.mjs`：归档后复查无需再归档。
-- 结论：全部门禁通过，可以提交；**未 commit**。
+- 需求（用户原话）：「bot模式下不需要 显示文件变更之类的 因为bot模式 需要简洁 你评审一下 给一下方案」。评审确认 bot 模式已收敛 3 处（过程组进右面板 / 消息操作栏去 fork·回滚·重试 / 顶栏无项目分支），但「N 个文件已更改」回合产物卡与右侧检查器的 Files / Review 页签照常显示；用户拍板 4 件事：保留 `present_files` 单文件卡、接受「撤销本轮」入口随变更卡消失、Files+Review 页签都隐藏、bot 写文件不再自动弹右侧预览。
+- 改动：
+  - `src/lib/chat-capabilities.ts`：新能力位 `fileChanges`（QUICKFORGE true / SIDE_CHAT false / BOT false / SHARED 继承 true；Side Chat 无工具（`tools: []`）不产生产物，实为无操作）。
+  - `src/components/chat/surface/message-actions-context.ts`：`MessageActionsConfig.fileChanges?: boolean`（缺省显示）。
+  - `src/components/chat/panel-host/surface-props.ts`：`fileChanges: effectiveCapabilities.fileChanges` 进 messageActions + deps。
+  - `src/components/chat/surface/AssistantArtifactCards.tsx`：`showFileChanges = config.fileChanges !== false` 只门控「N 个文件已更改」聚合卡（连带 ± 行数 / 文件行 / 审查 / 撤销本轮），`present_files` 单文件卡照常渲染。
+  - `src/components/chat/panel-host/composer-controllers.ts` + `panel-decoration/message-actions.ts` + `panel-decoration/assistant-artifact-card.ts`：DOM 兜底路径吃同一能力位（`hideFileChanges` → `resolveArtifactCardInputs` 里 `changed` 取空、rollback 置 null）。
+  - `src/components/workspace/WorkspaceInspector.tsx` + `useInspectorTabs.ts` + `src/components/app/app-view-props.ts`：`hideFileChanges = botMode || isBotProject(currentToolProject)` 透传；`availablePanelTabItems` 与持久化恢复过滤 `files` / `review`；`request.kind` 为 review / files 时不打开（仍消费请求 id）。
+  - `src/components/app/app-view-props.ts`：`hideFileChanges` 时 `titleGitStatus` 传 undefined（置顶摘要不出 git 组）；`src/components/chat/ChatPanelHost.tsx`：bot 项目不拉 composer 分支；`src/hooks/useArtifactPreviewActions.ts`：`openLivePresentedArtifacts` 对 bot 项目直接返回（AppMain 接线不变）。
+  - 测试：`tests/frontend/bot-concise-file-changes.test.ts`（新，8 例：能力位、React 渲染 presented 保留 / changed 与撤销·审查消失、DOM 兜底插卡、接线段言）；`chat-capabilities.test.ts` 与 `bot-chat-capabilities-wiring.test.ts` 差异键集合补 `fileChanges`；`inspector-tabs-hooks.test.ts` 新增持久化 files/review 页签过滤 1 例。
+  - 文档：`docs/wiki/server/bots.md`（§7 补「文件变更类界面在 bot 模式下一律不显示」条目，改「产物卡仍留在对话区」与 `/rollback-turn` 表述）、`docs/wiki/src/lib/README.md`（`chat-capabilities.ts` 101→105 + 描述）、`docs/wiki/src/components/README.md`（`ChatPanelHost.tsx` 512→517 ×2）、`docs/wiki/src/hooks/README.md`（`useArtifactPreviewActions.ts` 148→149）、`docs/architecture/single-bot-workspace-ui.zh-CN.md`（§7「不做」补两条）。
+- 验证：定向 60 文件 / 623 例绿；`npx tsc -b` 通过；改动文件 eslint 0 error；`npm run lint` 0 error（3 warning 在 `.cleanup-quarantine` 生成物）；`npm run build` 通过；`npm run check:wiki` bad=0（matched=458 resolved=445）；全量 `npm run test` 789 文件 / 7720 passed / 2 skipped / 0 failed；变异验证两轮（撤 `showFileChanges` 守卫 / 撤 DOM `hideFileChanges` 分支 / 撤 `useInspectorTabsState` 过滤 → 4 例红）。
+- 未 commit。
 
 ## Notes
 
+- **Worktree 创建/移除/合流弹窗对未映射错误码仍回退显示英文原文（2026-12-19 合流脏状态本地化时发现，本次只做「未提交改动」这一族，未扩大范围）**：`GitWorktreeMergeDialog` 现按错误码本地化了 `WORKTREE_HAS_UNCOMMITTED_CHANGES` / `WORKTREE_DIRTY`（远程）/ `MAIN_WORKSPACE_DIRTY` / `MERGE_CONFLICT`，其余（`WORKTREE_DETACHED_HEAD`、`MAIN_DETACHED_HEAD`、`SAME_BRANCH_MERGE`、`NOT_A_GIT_REPOSITORY`、`INVALID_WORKTREE_PATH`、`WORKTREE_MISSING`、`MERGE_FAILED` 的 git stderr）以及 `GitWorktreeCreateDialog`、移除/切回等处的 `err.message` 仍是英文原文。要接着做就照 `describeGitWorktreeMergeError` 的写法补键；映射在 `src/components/git/GitWorktreeDialog.tsx`，键在 `src/lib/i18n.ts` 的 `gitWorktreeMerge*` 一段。
 - **并行会话的前端改动让 `check:wiki:strict` 报 3 处 DRIFT（2026-12-19 本轮开工后才出现，非本轮引入，未动）**：`src/components/README.md:183`（`SharedConversationPage.tsx` doc=314 actual=316）、`src/lib/README.md:119`（`slash-catalog.ts` doc=93 actual=97）、`src/lib/README.md:148`（`chat-capabilities.ts` doc=95 actual=101）。本轮开工时基线 `npm run check:wiki` 为 bad=0，跑完自己的改动后这三个 `src/` 文件才出现在 `git status` 里（本轮只改 `server/routes/plugins.mjs`、`server/routes/dreaming.mjs` + 两份测试 + 一处 wiki 行数）。谁提交这批前端改动，谁把这三处 wiki 行数声明同步到真实值。**已解决（2026-12-19 前端并行会话）**：三处声明已同步为 316 / 97 / 101，`npm run check:wiki:strict` bad=0。
 - **GitHub Actions `CI` 工作流在 Linux 上 `npm run test` 持续红（2026-12-18 发版时发现，既有、未处理、未能定位到具体用例）**：master 本次 `01840c7f` 的 CI（run 50252556574）在 `Run npm run test` 步失败，`npm ci` / `lint` 均 success、`build` 被 skip；**发版前的 master `94efb062`（12-16）与 dev 上 12-16 的三次 CI（`1fda4a10` / `790953b9` / `94efb062`）同样全红**，master 上一次 CI 绿是 09-14。本地 Windows 全量 7591 例全绿，所以是 Linux 环境差异（路径 / shell / 权限 / 平台依赖一类）或 CI 机器上的并发超时（`testTimeout` 15s）。job 日志 API 需要认证（匿名下载返回 403，本机无 `gh` / token），**具体失败用例未拿到**；排查入口：`gh run view 50252556574 --log-failed` 或网页 https://github.com/shawnstack/quickforge/actions/runs/50252556574 。同批 `Lockfile Check`（master / dev）均 success，`Desktop Build` 见上一段。
 - **`check:wiki` DRIFT 已清零（2026-12-18「wiki 行号漂移清理」一轮把存量 12 处全部同步为真实行数，`check:wiki:strict` 为 bad=0 / unresolved=0）**：以下留作历史记录，勿再当待办——当时的 12 处（2026-12-18 发版时记为 12 处，置顶摘要让位改动收尾时复核补记 2 处，均非当次改动引入；手机端产物卡窄屏重排时顺手修正了其中 `i18n.ts` 两处）：`server/routes/README.md` 3（`project.mjs` 377→387 ×2、`ssh.mjs` 282→285）、`src/components/README.md` 8（`SshHostFormDialog.tsx` 291→332 ×2、`SshHostKeyDialog.tsx` 90→132、`SshRemoteDirectoryDialog.tsx` 300→317、`useSessionSshHeader.ts` 33→126 各 ×2）、`src/lib/README.md` 1（`server-agent-types.ts` 269→276）。**已修正**：`i18n.ts` 原文档写 5892、实际 5898（HEAD 上就是 5898），本次新增 2 键后为 5900，两处声明已同步为 5900。SSH 系列来自 12-17 / 12-18 的提交改了源文件行数而 wiki 行数声明没跟上。

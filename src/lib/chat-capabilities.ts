@@ -8,6 +8,7 @@ export type ChatCapabilities = {
   capabilitySuggestions: boolean
   contextUsage: boolean
   compaction: boolean
+  fileChanges: boolean
   rollback: boolean
   retry: boolean
   forkFromMessage: boolean
@@ -26,6 +27,7 @@ export const QUICKFORGE_CHAT_CAPABILITIES: ChatCapabilities = Object.freeze({
   capabilitySuggestions: true,
   contextUsage: true,
   compaction: true,
+  fileChanges: true,
   rollback: true,
   retry: true,
   forkFromMessage: true,
@@ -44,6 +46,7 @@ export const SIDE_CHAT_UI_CAPABILITIES: ChatCapabilities = Object.freeze({
   capabilitySuggestions: false,
   contextUsage: false,
   compaction: false,
+  fileChanges: false,
   rollback: false,
   retry: false,
   forkFromMessage: false,
@@ -54,6 +57,7 @@ export const SIDE_CHAT_UI_CAPABILITIES: ChatCapabilities = Object.freeze({
 
 export const BOT_CHAT_CAPABILITIES: ChatCapabilities = Object.freeze({
   ...QUICKFORGE_CHAT_CAPABILITIES,
+  fileChanges: false,
   rollback: false,
   retry: false,
   forkFromMessage: false,

@@ -257,6 +257,7 @@ export function buildDecorateMessagesBaseOptions(deps: {
     disableFork: !props.capabilities.forkFromMessage,
     allowRollback: props.capabilities.rollback,
     allowRetry: props.capabilities.retry,
+    hideFileChanges: !props.capabilities.fileChanges,
     readOnly: props.readOnly,
     rollbackConfirmTitle: props.rollbackConfirmTitle,
     rollbackConfirmDescription: props.rollbackConfirmDescription,

@@ -7,6 +7,7 @@ import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope
 import type { AgentManager } from '@/hooks/useAgentManager'
 import type { usePinnedSummaryModel } from '@/hooks/usePinnedSummaryModel'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
+import { isBotProject } from '@/lib/bot-project'
 import type { GoalAction, GoalActionOptions } from '@/lib/goal'
 import type { ProjectInfo } from '@/lib/types'
 import { sessionTitle } from '@/lib/types'
@@ -120,6 +121,8 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
   const { externalOpen, handleSkillsSaved } = navigation
   const { botWorkspace, emptyState, chatActions, approvalActions, modelActions } = session
 
+  const hideFileChanges = botMode || isBotProject(agentManager.currentToolProject)
+
   const windowToolbarProps: Omit<ComponentProps<typeof WindowToolbar>, 'onGoalAction' | 'conversationHeaderRef'> = {
     fullscreen: workspaceInspectorFullscreen,
     remoteClient,
@@ -134,7 +137,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     canSuspendPinnedSummaryOnInspectorOpen,
     currentToolProject: agentManager.currentToolProject,
     currentAgentSessionId: agentManager.agent?.sessionId,
-    titleGitStatus: gitState.titleGitStatus,
+    titleGitStatus: hideFileChanges ? undefined : gitState.titleGitStatus,
     pinnedSummaryTodos: pinnedSummary.todos,
     pinnedSummarySubagentRuns: pinnedSummary.subagentRuns,
     pinnedSummaryRunningSubagentRuns: pinnedSummary.runningSubagentRuns,
@@ -300,6 +303,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     conversationMinWidth: 440,
     leftSidebarWidth: sidebarWidth,
     isMobileViewport,
+    hideFileChanges,
   }
 
   const gitDialogsProps: ComponentProps<typeof AppGitDialogs>['git'] = {

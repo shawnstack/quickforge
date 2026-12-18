@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 function nearestScrollableAncestor(node: HTMLElement) {
   let current = node.parentElement
@@ -17,21 +17,17 @@ function nearestScrollableAncestor(node: HTMLElement) {
  * Returns a ref to attach to a sentinel element. When the sentinel enters
  * its nearest scrollable ancestor, or the viewport when no scroll parent is
  * found, `onIntersect` is called.
- * Cleans up on unmount or when enabled becomes false.
+ * Re-observes whenever the sentinel node is replaced; cleans up on unmount
+ * or when enabled becomes false.
  */
 export function useSentinel(onIntersect: () => void, enabled: boolean) {
-  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const [node, setNode] = useState<HTMLDivElement | null>(null)
   const callbackRef = useRef(onIntersect)
   useEffect(() => {
     callbackRef.current = onIntersect
   }, [onIntersect])
 
-  const setRef = useCallback((node: HTMLDivElement | null) => {
-    sentinelRef.current = node
-  }, [])
-
   useEffect(() => {
-    const node = sentinelRef.current
     if (!node || !enabled) return
 
     const root = nearestScrollableAncestor(node)
@@ -50,7 +46,7 @@ export function useSentinel(onIntersect: () => void, enabled: boolean) {
 
     observer.observe(node)
     return () => observer.disconnect()
-  }, [enabled])
+  }, [node, enabled])
 
-  return setRef
+  return setNode
 }

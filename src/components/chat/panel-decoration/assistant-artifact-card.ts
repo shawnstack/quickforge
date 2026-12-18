@@ -39,6 +39,7 @@ type ArtifactCardDeps = {
   messageElements: HTMLElement[]
   messages: MessageWithUsage[]
   streaming: boolean
+  hideFileChanges?: boolean
   onOpenFilePreview?: (relativePath: string) => void
   onRollbackTurn?: (turnIds: string[]) => void
   rolledBackTurns?: ReadonlySet<string>
@@ -357,12 +358,12 @@ function resolveArtifactCardInputs(
   rollbackControl: TurnRollbackControl,
 ): ArtifactCardInputs {
   const presented = dedupePresentedArtifacts(artifacts.filter((artifact) => artifact.source === 'present_files'))
-  const changed = mergeChangedArtifactsByPath(artifacts.filter((artifact) => artifact.source !== 'present_files'))
+  const changed = mergeChangedArtifactsByPath(deps.hideFileChanges ? [] : artifacts.filter((artifact) => artifact.source !== 'present_files'))
   return {
     presented,
     changed,
     total: diffTotal(changed),
-    rollback: rollbackControl && deps.onRollbackTurn ? rollbackControl : null,
+    rollback: rollbackControl && deps.onRollbackTurn && changed.length > 0 ? rollbackControl : null,
   }
 }
 

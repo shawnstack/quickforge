@@ -77,6 +77,29 @@ it('restores isolated session tabs once, filters unavailable terminal and persis
   expect(render().panelTabs).toEqual([])
   expect(JSON.parse(storage.get(key)!).tabs).toHaveLength(2)
 })
+it('drops persisted files/review tabs when file changes are hidden, keeping the other tabs', () => {
+  const key = tabs.workspaceInspectorTabsStorageKey('p', 's')
+  storage.set(key, JSON.stringify({
+    tabs: [
+      { id: 'files-5', kind: 'files' },
+      { id: 'review-6', kind: 'review', reviewView: 'changes' },
+      { id: 'terminal-8', kind: 'terminal' },
+    ],
+    activePanelTabId: 'files-5',
+  }))
+  const props = { ...inputs(), hideFileChanges: true }
+  const render = () => lifecycle.render(() => useTabs(props))
+  expect(render().panelTabs.map((tab) => tab.kind)).toEqual(['terminal'])
+  expect(render().activePanelTabId).toBe('terminal-8')
+  lifecycle.unmount(); lifecycle = new HookLifecycle()
+  storage.set(key, JSON.stringify({
+    tabs: [{ id: 'files-5', kind: 'files' }, { id: 'review-6', kind: 'review', reviewView: 'changes' }],
+    activePanelTabId: 'review-6',
+  }))
+  const plain = inputs()
+  const renderPlain = () => lifecycle.render(() => useTabs(plain))
+  expect(renderPlain().panelTabs.map((tab) => tab.kind)).toEqual(['files', 'review'])
+})
 it('does not persist deferred tabs until session promotion, and does not persist runtime Goal/subagent tabs', () => {
   const props = inputs(); props.sessionId = undefined
   const render = () => lifecycle.render(() => useTabs(props))

@@ -96,6 +96,7 @@ export type MessageDecorationDeps = {
   disableFork: boolean
   allowRollback?: boolean
   allowRetry?: boolean
+  hideFileChanges?: boolean
   historyActionsDisabled?: boolean
   readOnly?: boolean
   rollbackConfirmTitle?: string
@@ -214,6 +215,7 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     disableFork,
     allowRollback = true,
     allowRetry = true,
+    hideFileChanges = false,
     historyActionsDisabled = false,
     readOnly = false,
     rollbackConfirmTitle = t('rollbackConfirmTitle'),
@@ -435,6 +437,7 @@ export function decorateMessages(deps: MessageDecorationDeps) {
     messageElements,
     messages: getArtifactMessages?.() ?? getMessages(),
     streaming,
+    hideFileChanges,
     onOpenFilePreview,
     onRollbackTurn,
     rolledBackTurns,

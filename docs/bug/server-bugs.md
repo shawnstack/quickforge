@@ -18,6 +18,7 @@
 | HIGH-10 | `server/index.mjs` | 信号处理包装 async shutdown，捕获 Promise rejection |
 | HIGH-11 | `server/mcp/registry.mjs` | MCP 连接失败后保留冷却期，后续 refresh 可重试 |
 | MED-7 | `server/utils/response.mjs` | `sendError` 在 headers 已发送时安全结束响应，避免二次写头 |
+| MED-9 | `server/routes/scheduled-tasks.mjs`, `server/scheduled-task-runs-service.mjs`, `server/sqlite/scheduled-task-runs-repository.mjs` | run history 分页落到 SQLite：当前 task IDs、taskTitle 命中的 keyword task IDs、run 文本 keyword 等过滤条件一次传给 repository，同一 deferred transaction 内执行 `COUNT(*)` 与当前页 `LIMIT/OFFSET`（排序 `started_at DESC, id DESC, task_id DESC`），孤立行按当前 task IDs 过滤、不计入 total；JSON 镜像 / phase 机制已移除，不再有内存完整性回退路径 |
 | MED-11 | `server/storage.mjs` | 日志清理仅在 `unlink` 成功后减少 `totalSize` |
 | LOW-2 | `server/system-prompt.mjs` | 统一 skill/subagent `allowedTools` 字符串化逻辑 |
 | LOW-3 | `server/agent-manager.mjs` | 预声明 `session`，降低 `onPayload` 闭包 TDZ 脆弱性 |
@@ -99,16 +100,6 @@
 **文件:** `server/mcp/registry.mjs`
 
 关闭过程和刷新过程可能交错。低频但可在 MCP 生命周期专项中用单一互斥/状态机处理。
-
----
-
-### MED-9: scheduled-tasks run history 内存分页（已解决）
-
-**文件:** `server/routes/scheduled-tasks.mjs`, `server/scheduled-task-runs-service.mjs`, `server/sqlite/scheduled-task-runs-repository.mjs`
-
-F5 authoritative/pending 模式下，history endpoint 将当前 task IDs、taskTitle 命中的 keyword task IDs、run 文本 keyword 及其他过滤条件一次传给 repository；SQLite 在同一 deferred transaction 内执行 `COUNT(*)` 与当前页 `LIMIT/OFFSET`，排序为 `started_at DESC, id DESC, task_id DESC`。孤立行通过当前 task IDs 过滤，不计入 total。
-
-F4 hybrid 仍保留 JSON 内存完整性路径，仅用于权威切换前或切换前失败回退；正常完成 F5 后不再承担历史分页。
 
 ---
 

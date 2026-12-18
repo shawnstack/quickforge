@@ -195,5 +195,31 @@
       "tests/frontend/worktree-api.test.ts"
     ],
     "updatedAt": "2026-12-17"
+  },
+  {
+    "id": "bot-concise-file-changes",
+    "title": "bot 模式隐藏文件变更类界面（回合变更卡 / 检查器 Files+Review / 自动弹预览）",
+    "status": "done",
+    "summary": "用户要求 bot 模式简洁、不显示文件变更类界面。评审确认 bot 模式已收敛 3 处（过程组进右面板 / 消息操作栏去 fork·回滚·重试 / 顶栏无项目分支），但「N 个文件已更改」回合产物卡与右侧检查器 Files / Review 页签照常显示。按用户拍板的 4 项落地：① 保留 `present_files` 单文件卡，只藏「N 个文件已更改」聚合卡（连带 ± 行数 / 文件行 / 审查 / 撤销本轮）；② 接受「撤销本轮」文件回滚入口随之消失（服务端 `/rollback-turn` 不变）；③ 右侧检查器隐藏 Files 与 Review 两个页签（含持久化恢复过滤与 review/files 请求不打开，bot-process 页签保留）；④ bot 写文件不再自动弹右侧预览。实现走能力位：`ChatCapabilities` 新增 `fileChanges`（`BOT_CHAT_CAPABILITIES` 置 false，QUICKFORGE true、SIDE_CHAT false、SHARED 继承 true），经 `surface-props.ts` 映射成 `MessageActionsConfig.fileChanges` 门控 `AssistantArtifactCards` 的变更卡；DOM 兜底路径同一能力位（`composer-controllers.ts` → `message-actions.ts` 的 `hideFileChanges` → `assistant-artifact-card.ts` 的 `resolveArtifactCardInputs` 把 changed 取空、rollback 置 null）。`useAppViewProps` 计算 `hideFileChanges = botMode || isBotProject(currentToolProject)` 并透传给 `WorkspaceInspector`，同时在该语境下不传 `titleGitStatus`（置顶摘要不出 git 组）；`ChatPanelHost` bot 项目不拉 composer 分支；`openLivePresentedArtifacts` 对 bot 项目直接返回（不自动弹预览）。",
+    "files": [
+      "src/lib/chat-capabilities.ts（新能力位 fileChanges）",
+      "src/components/chat/surface/message-actions-context.ts",
+      "src/components/chat/panel-host/surface-props.ts",
+      "src/components/chat/surface/AssistantArtifactCards.tsx",
+      "src/components/chat/panel-host/composer-controllers.ts",
+      "src/components/chat/panel-decoration/message-actions.ts",
+      "src/components/chat/panel-decoration/assistant-artifact-card.ts",
+      "src/components/workspace/WorkspaceInspector.tsx",
+      "src/components/workspace/useInspectorTabs.ts",
+      "src/components/app/app-view-props.ts",
+      "src/components/chat/ChatPanelHost.tsx",
+      "src/hooks/useArtifactPreviewActions.ts",
+      "tests/frontend/bot-concise-file-changes.test.ts（新，8 例）",
+      "tests/frontend/chat-capabilities.test.ts / bot-chat-capabilities-wiring.test.ts / inspector-tabs-hooks.test.ts（差异键集合与持久化页签过滤）",
+      "docs/wiki/server/bots.md / docs/wiki/src/lib/README.md / docs/wiki/src/components/README.md / docs/wiki/src/hooks/README.md / docs/architecture/single-bot-workspace-ui.zh-CN.md"
+    ],
+    "verification": "定向 60 文件 / 623 例绿；npx tsc -b 通过；改动文件 eslint 0 error；npm run lint 0 error（3 warning 为 .cleanup-quarantine 生成物）；npm run build 通过；npm run check:wiki bad=0（matched=458 resolved=445）；全量 npm run test 789 文件 / 7720 passed / 2 skipped / 0 failed；变异验证两轮（撤 showFileChanges 守卫 / 撤 DOM hideFileChanges 分支 / 撤 useInspectorTabsState 过滤 → 4 例红）。",
+    "updatedAt": "2026-12-19",
+    "boundaries": "未动「查看过程」的 bot-process 页签里的工具卡 ±/diff 与「编辑 N 个文件」阶段头（用户主动钻取，保留）；未改服务端 `/rollback-turn` 接口（只是界面入口随变更卡隐藏）；未改普通对话与分享页的产物卡行为；未新增依赖；未触碰 dist/ package-dist/ package-offline/ 生成产物；未 commit / tag / push。"
   }
 ]

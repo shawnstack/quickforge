@@ -20,7 +20,7 @@ v2 goal 的 composer 条带完全对标 DSH 交互：**单行**显示图标 + ph
 
 轨迹是**对话区的第二种视图**：对话区顶部「对话 / 轨迹」切换器把 `ChatSurface` 换成 `ConversationTraceView`，不弹窗、不占侧栏。实现分两层——`src/lib/conversation-trace.ts` 是纯投影（`agent.state.messages` → Turn→Step→Tool），`chat/trace/ConversationTraceView.tsx` 只负责画。
 
-- **入口是设置项，默认关闭**：切换器受「设置 → 通用 → 交互 → 对话轨迹」开关（`tool-display-settings.showConversationTrace`，默认 `false`）控制。详见 [对话轨迹架构 §8.1](../../architecture/conversation-trace.zh-CN.md)。`App.tsx` 用 `useToolDisplaySettings()` 订阅它，顶栏 `showViewSwitch` 与 `conversationView` 的派生都以它为前置条件——关着时既没有入口、轨迹层也恒不挂载；正在看轨迹时关掉开关，立即回到对话。开关只管入口，轨迹数据（`quickforgeTiming`）照常记录，打开后可回看历史会话。设置搜索「轨迹 / trace」能定位到「通用」页。
+- **入口是设置项，默认关闭**：切换器受「设置 → 通用 → 交互 → 对话轨迹」开关（`tool-display-settings.showConversationTrace`，默认 `false`）控制。详见 [对话轨迹架构 §8.1](../../../architecture/conversation-trace.zh-CN.md)。`App.tsx` 用 `useToolDisplaySettings()` 订阅它，顶栏 `showViewSwitch` 与 `conversationView` 的派生都以它为前置条件——关着时既没有入口、轨迹层也恒不挂载；正在看轨迹时关掉开关，立即回到对话。开关只管入口，轨迹数据（`quickforgeTiming`）照常记录，打开后可回看历史会话。设置搜索「轨迹 / trace」能定位到「通用」页。
 - **按需加载**：`ConversationTraceView` 在 `AppMain.tsx` 里是 `lazy(() => import(...))`，自带 `ErrorBoundary` + `Suspense` 边界；组件内部再 import 自己的 1100 多行 CSS。没打开开关的用户首屏包里既没有它的 JS 也没有它的样式，首次点「轨迹」才下载（下载期间显示 `LazyPanelFallback`）。
 - **挂载方式**：`AppMain.tsx` 在 `ChatConversationSurface` 内渲染 `.quickforge-trace-layer`（绝对定位覆盖层）。刻意**不卸载** `SessionViewPool`/`ChatPanelHost`——输入框草稿、滚动锚点、消息窗口都在里面，卸载后切回要整树重建。视图选择存 `useUIState.conversationViewScope = { scopeId, view }`，App 按 `scopeId === currentRuntimeScopeId` 派生，切会话自动回对话视图（不用 `useEffect` + `setState` 重置，那个写法会被 `react-hooks/set-state-in-effect` 判 error）。
 - **数据不新增持久化**：轮次来自 `user` 消息、步骤来自 `assistant` 消息、工具耗时来自 `details.quickforgeTiming`（服务端 `tool-wiring.mjs` 写入，canonical JSON 不裁剪，回放可用）。状态判定：有 result → `done`/`error`；无 result 且在 `pendingToolCalls` → `running`；否则 `interrupted`。
@@ -77,7 +77,7 @@ ServerAgent、converter、displayEntries 与 Goal 计划确认仍使用完整消
 components/
 ├── chat/
 │   ├── ChatConversationSurface.tsx # 主聊天与 Side Chat 共用的薄 conversation 布局/背景壳 (16 行)
-│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(512 行)
+│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(517 行)
 │   ├── panel-wiring/               # ChatPanelHost 的无 Hook 子系统接线（主 effect 按原顺序调用）
 │   │   ├── composer-input.ts       # 草稿捕获/落盘、editor input/file-change、侧聊草稿与初始恢复
 │   │   ├── composer-suggestions.ts # `/`、`+`、`@`、task launcher 建议与建议草稿恢复
@@ -281,7 +281,7 @@ components/
 
 ## 核心组件说明
 
-### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 512 行)
+### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 517 行)
 
 - 模块拆分（2026-10-26）：`ChatPanelHost.tsx` 2270 → 1750 行，主 effect ~1345 → 838 行。草稿/编辑器输入、建议、消息队列、审批卡对账、装饰调度五个子系统移到 `panel-wiring/*.ts` 的纯 setup 函数；主 effect 保持原调用顺序与 cleanup 顺序，effect 数量/依赖数组不变。装饰层所有权租约、CSS selector 契约、`decorate()` 本体、agent 事件扇出与 scroll sync 仍留在 host（与测试和 DOM 契约强耦合）。
 - **上下文浮层「压缩上下文」按钮接线**：`compactionAvailable = !sideChatMode && !readOnly && !('shareId' in agent) && sessionSource !== 'acp' && effectiveCapabilities.compaction`——分享页、只读视图、侧聊、ACP 会话与 bot 之外的页面策略都不传 `onCompact`，按钮不渲染（bot 会话 `compaction` 为真，按钮照常显示）。编排在 `panel-wiring/manual-compaction.ts` 的 `setupManualCompaction`：`send` 经 `waitForComposerSend(panel)` 走 composer 的 `onSend`（就是就地编辑提交用的那条桥），所以按钮字面上等于「替用户敲了 /compact」；订阅里每个事件转发给 `manualCompaction.handleEvent`，`agent_end` 结算——本次运行内收到过 `auto_compact_completed` 才弹「上下文已压缩」toast，带 error 弹「压缩失败」toast，「历史不够」既不算完成也不算失败、对话里已有回执所以不弹；composer 在无模型 / 无 API key / 已流式时静默返回，8 秒内没等到 `agent_start` 由看门狗复位按钮。按钮禁用条件 `agent.state.isStreaming || leaseObservedNow() || !agentCanWrite()`；租约归属与 toast action 都是**实时读**（`agent.state.sessionLease` / `useTaskToastsStore.getState()`），不进主 effect 依赖数组——只有 `effectiveCapabilities.compaction` 加入了数组（与 `goal` / `capabilitySuggestions` 同列），避免为这个按钮让整个面板在租约心跳期间重建。

@@ -126,9 +126,10 @@ op 只有四种：`snapshot` / `append` / `replace` / `update`。
 | 服务端只读视图 | `tests/server/routes/session-view.test.mjs` | `messagesSummary.logVersion`、`messagesAfter` |
 | 客户端投影 | `tests/frontend/message-log.test.ts` | 四种 op、空洞、前缀跳过、替换、单条更新 |
 | 客户端收敛 | `tests/frontend/server-agent-history-convergence.test.ts` | 拉取期间 SSE 落地不丢、失败返回 false、已全量早退、退避后收敛 |
-| 客户端回滚采纳 | `tests/frontend/server-agent-rollback-adoption.test.ts` | 回滚响应按全量坐标采纳（起点归零）、后续增量落到尾部、重试截断保持起点 |
 | 客户端回归 | `tests/frontend/server-agent.test.ts` | 增量合并经统一入口、终态帧、回滚帧、goal/lease |
 | 装饰层索引 | `tests/frontend/message-action-index-freshness.test.ts` | 回滚/重试/复制的索引与正文按行上 `data-message-index` 现读，偏移变化后不漂移 |
+
+> 2026-12-18 校正：本表原有一行「客户端回滚采纳 | `tests/frontend/server-agent-rollback-adoption.test.ts` | 回滚响应按全量坐标采纳（起点归零）、后续增量落到尾部、重试截断保持起点」，该测试文件已在 `2dc0aff2`（v2.5.1，2026-12-10）随分页时代的夹具一并删除，该行移除。`ServerAgent.rollback()` 的全量坐标采纳（`src/lib/server-agent/rollback-actions.ts` 的 `acceptRolledBackHistory`）与 `trimTrailingMessages` 保持起点这两条行为仍在实现里，但目前没有专门用例盯着。
 
 ## 8. 已知边界
 

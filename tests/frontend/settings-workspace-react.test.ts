@@ -314,11 +314,28 @@ describe('React settings workspace navigation', () => {
     click(mobile)
     tree = render('appearance', undefined, onBack)
     expect(content(tree).props.tabKey).toBe('about')
-    click(tree.find((node) => node.props['aria-label'] === '返回设置')!)
+    click(tree.find((node) => node.props['aria-label'] === 'en:backToSettings')!)
     tree = render('appearance', undefined, onBack)
-    expect(tree.some((node) => node.props['aria-label'] === '返回设置')).toBe(false)
+    expect(tree.some((node) => node.props['aria-label'] === 'en:backToSettings')).toBe(false)
     expect(content(tree).props.tabKey).toBe('about')
-    click(tree.find((node) => node.props['aria-label'] === '返回工作区')!)
+    click(tree.find((node) => node.props['aria-label'] === 'en:backToWorkspace')!)
     expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it('back and scroll-to-top labels come from i18n and follow the language', () => {
+    let tree = render()
+    expect(tree.some((node) => node.props['aria-label'] === 'en:backToWorkspace' && text(node) === 'en:backToWorkspace')).toBe(true)
+    expect(tree.some((node) => node.props['aria-label'] === 'en:backToTop')).toBe(true)
+    language.current = 'zh'
+    tree = render()
+    expect(tree.some((node) => node.props['aria-label'] === 'zh:backToWorkspace' && text(node) === 'zh:backToWorkspace')).toBe(true)
+    expect(tree.some((node) => node.props['aria-label'] === 'zh:backToTop')).toBe(true)
+  })
+
+  it('keeps no hardcoded Chinese string outside comments', () => {
+    const source = readFileSync(new URL('../../src/components/settings/SettingsWorkspacePage.tsx', import.meta.url), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(source.match(/[\u4e00-\u9fff]/g)).toBeNull()
   })
 })

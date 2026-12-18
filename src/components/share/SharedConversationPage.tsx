@@ -90,7 +90,7 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
   const [password, setPassword] = useState('')
   const [agent, setAgent] = useState<SharedServerAgent | null>(null)
   const [permission, setPermission] = useState<'read' | 'operate'>('read')
-  const [title, setTitle] = useState('QuickForge 分享对话')
+  const [title, setTitle] = useState(t('sharedPageDefaultTitle'))
   const [error, setError] = useState<SharedPageError>()
   const [loading, setLoading] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState<RestoredDraft>()
@@ -114,7 +114,7 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
     try {
       const result = await unlockSharedConversation(shareId, inputPassword)
       setPermission(result.permission)
-      setTitle(result.title || result.share.titleSnapshot || 'QuickForge 分享对话')
+      setTitle(result.title || result.share.titleSnapshot || t('sharedPageDefaultTitle'))
       const state = await SharedServerAgent.loadState(shareId)
       installSharedPageStorage(shareId, state.model)
       const sharedAgent = createAgentFromState(shareId, state)
@@ -235,22 +235,22 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
         <div className="w-full max-w-md rounded-2xl border border-border bg-background p-6 shadow-quickforge">
           <div className="flex items-center gap-2 text-base font-semibold">
             <AlertTriangle className="size-5 text-amber-500" />
-            QuickForge 局域网对话分享
+            {t('sharedPageLanTitle')}
           </div>
-           <p className="mt-2 text-sm text-muted-foreground">如果分享者设置了密码，请输入密码。未设置密码的链接会自动打开。</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t('sharedPagePasswordHint')}</p>
           <input
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') void unlock() }}
             className="mt-5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
-            placeholder="密码"
+            placeholder={t('sharePasswordTitle')}
             aria-label={t('sharePasswordTitle')}
             autoFocus
           />
           {error ? <div className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error.kind === 'key' ? t(error.key) : error.text}</div> : null}
           <Button className="mt-5 w-full" onClick={() => void unlock()} disabled={loading || !password.trim()}>
-            {loading ? t('loading') : '用密码打开分享对话'}
+            {loading ? t('loading') : t('sharedPageUnlockWithPassword')}
           </Button>
         </div>
       </div>
@@ -266,19 +266,19 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', operate ? 'bg-destructive/10 text-[var(--destructive)]' : 'bg-muted text-muted-foreground')}>
                 {operate ? <AlertTriangle className="size-3.5" /> : null}
-                {operate ? '高危可操作' : '只读分享'}
+                {operate ? t('sharedPageBadgeOperate') : t('sharedPageBadgeReadOnly')}
               </span>
               <span className={cn(operate ? 'text-[var(--destructive)]' : 'text-muted-foreground')}>
-                {operate ? '正在操作分享者的原始对话' : '只能查看，不能发送或修改'}
+                {operate ? t('sharedPageOperateStatus') : t('sharedPageReadOnlyStatus')}
               </span>
             </div>
             {!operate ? (
-              <div className="mt-1 text-xs leading-5 text-muted-foreground">界面与正常对话保持一致</div>
+              <div className="mt-1 text-xs leading-5 text-muted-foreground">{t('sharedPageReadOnlyLayoutNote')}</div>
             ) : null}
           </div>
-          <Button variant="ghost" size="sm" className={cn('shrink-0', operate ? 'text-[var(--destructive)] hover:bg-destructive/10 hover:text-[var(--destructive)]' : undefined)} onClick={() => void copyTextToClipboard(window.location.href)} aria-label={operate ? '复制高危分享链接' : '复制分享链接'} title={operate ? '复制高危分享链接' : '复制分享链接'}>
+          <Button variant="ghost" size="sm" className={cn('shrink-0', operate ? 'text-[var(--destructive)] hover:bg-destructive/10 hover:text-[var(--destructive)]' : undefined)} onClick={() => void copyTextToClipboard(window.location.href)} aria-label={operate ? t('sharedPageCopyOperateLinkAria') : t('copyShareLink')} title={operate ? t('sharedPageCopyOperateLinkAria') : t('copyShareLink')}>
             <Copy className="size-4" />
-            <span className="hidden sm:inline">{operate ? '复制高危链接' : '复制链接'}</span>
+            <span className="hidden sm:inline">{operate ? t('sharedPageCopyOperateLinkLabel') : t('sharedPageCopyLinkLabel')}</span>
           </Button>
         </div>
       </header>

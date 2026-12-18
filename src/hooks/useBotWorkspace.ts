@@ -57,15 +57,20 @@ export function useBotWorkspace(context: {
   const [newBotPending, setNewBotPending] = useState(false)
   const [newBotError, setNewBotError] = useState<string | null>(null)
   const [botSettings, setBotSettings] = useState<BotSummary | null>(null)
+  const botsSeqRef = useRef(0)
 
+  /** refresh 只在仍是最新一次写入时落状态：序号被更新的 refresh 或本地写入推进过就丢弃响应。 */
   const refreshBots = useCallback(async (): Promise<BotSummary[]> => {
+    botsSeqRef.current += 1
+    const seq = botsSeqRef.current
     try {
       const list = await fetchBots()
+      if (botsSeqRef.current !== seq) return list
       setBots(list)
       setBotsError(null)
       return list
     } catch (error) {
-      setBotsError(error instanceof Error ? error.message : String(error))
+      if (botsSeqRef.current === seq) setBotsError(error instanceof Error ? error.message : String(error))
       return []
     } finally {
       setBotsLoading(false)
@@ -134,6 +139,7 @@ export function useBotWorkspace(context: {
         ...(mascot ? { mascot } : {}),
         ...(extra ?? {}),
       })
+      botsSeqRef.current += 1
       setBots((previous) => [...previous, bot])
       setNewBotOpen(false)
       setBotMode(true)
@@ -147,6 +153,7 @@ export function useBotWorkspace(context: {
 
   const handleBotChanged = useCallback((bot: BotSummary) => {
     setBotSettings((current) => (current?.id === bot.id ? { ...current, ...bot } : current))
+    botsSeqRef.current += 1
     setBots((previous) => previous.map((item) => (item.id === bot.id ? { ...item, ...bot } : item)))
   }, [])
 
@@ -155,6 +162,7 @@ export function useBotWorkspace(context: {
       await deleteBotRequest(botId)
       const deleted = bots.find((bot) => bot.id === botId)
       const remaining = bots.filter((bot) => bot.id !== botId)
+      botsSeqRef.current += 1
       setBots(remaining)
       setBotSettings(null)
       if (deleted?.sessionId && deleted.sessionId === currentSessionId) {
@@ -185,6 +193,7 @@ export function useBotWorkspace(context: {
   }, [refreshBots])
 
   const handleReorderBots = useCallback(async (orderedIds: string[]) => {
+    botsSeqRef.current += 1
     setBots((previous) => {
       const byId = new Map(previous.map((bot) => [bot.id, bot]))
       const next: BotSummary[] = []
@@ -199,17 +208,25 @@ export function useBotWorkspace(context: {
     })
     try {
       const list = await reorderBots(orderedIds)
-      if (list.length > 0) setBots(list)
+      if (list.length > 0) {
+        botsSeqRef.current += 1
+        setBots(list)
+      }
     } catch (error) {
       logger.error('Failed to reorder bots:', error)
       void refreshBots()
     }
   }, [refreshBots])
 
+  const activeBotId = useMemo(
+    () => bots.find((bot) => bot.sessionId && bot.sessionId === currentSessionId)?.id,
+    [bots, currentSessionId],
+  )
+
   const botShell = useMemo(() => ({
     mode: botMode,
     bots,
-    activeBotId: bots.find((bot) => bot.sessionId && bot.sessionId === currentSessionId)?.id,
+    activeBotId,
     loading: botsLoading,
     error: botsError,
     onSelect: openBotSession,
@@ -221,6 +238,7 @@ export function useBotWorkspace(context: {
   }), [
     botMode,
     bots,
+    activeBotId,
     botsLoading,
     botsError,
     openBotSession,
@@ -228,12 +246,11 @@ export function useBotWorkspace(context: {
     handleReorderBots,
     toggleBotMode,
     openNewBotDialog,
-    currentSessionId,
   ])
 
   const activeBot = useMemo(
-    () => bots.find((bot) => bot.id === botShell.activeBotId) ?? null,
-    [bots, botShell.activeBotId],
+    () => bots.find((bot) => bot.id === activeBotId) ?? null,
+    [bots, activeBotId],
   )
   const activeBotSessionId = agent?.sessionId ?? null
   const agentState = agent?.state as
@@ -267,7 +284,7 @@ export function useBotWorkspace(context: {
     botMode && composerMascotVisible && (activeBot?.mascot.animated ?? true),
     mascotState,
     mascotStrolling,
-    botShell.activeBotId,
+    activeBotId,
     praiseCounter,
   )
   const handleComposerSend = useCallback((text: string) => {

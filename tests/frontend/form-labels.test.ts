@@ -100,7 +100,7 @@ describe('表单控件与弹层可访问名（#1 + #2 打包一刀）', () => {
     const shareLinks = src('components/share/ShareLinksSettingsPage.tsx')
     expect(shareLinks).toContain('autoComplete="new-password"')
     const sharedPage = src('components/share/SharedConversationPage.tsx')
-    expect(sharedPage).toContain('placeholder="密码"')
+    expect(sharedPage).toContain("placeholder={t('sharePasswordTitle')}")
     const archived = src('components/settings/tabs/ArchivedConversationsSettingsTab.tsx')
     expect(archived).not.toContain("searchSettings")
   })

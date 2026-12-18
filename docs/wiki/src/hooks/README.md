@@ -19,7 +19,7 @@
 | [useAppTheme.ts](../../../../src/hooks/useAppTheme.ts) | 22 | 应用主题状态 |
 | [useCodeFontMetrics.ts](../../../../src/hooks/useCodeFontMetrics.ts) | 16 | 代码字体尺寸状态 |
 | [useCrossTabSync.ts](../../../../src/hooks/useCrossTabSync.ts) | 101 | 跨标签页同步 |
-| [useSentinel.ts](../../../../src/hooks/useSentinel.ts) | 56 | 哨兵元素（用于 Infinite Scroll） |
+| [useSentinel.ts](../../../../src/hooks/useSentinel.ts) | 52 | 哨兵元素（用于 Infinite Scroll） |
 | [useTaskToasts.ts](../../../../src/hooks/useTaskToasts.ts) | 19 | 后台任务 Toast 兼容层（状态在 `src/stores/task-toasts-store.ts`，action 恒定） |
 | [useUIState.ts](../../../../src/hooks/useUIState.ts) | 71 | 应用 UI 状态兼容层（16 项状态在 `src/stores/ui-store.ts`；ChatSidebar/ConversationHeader 已直连 store 订阅，其余经 props） |
 | [useUpdateCheck.ts](../../../../src/hooks/useUpdateCheck.ts) | 124 | 应用更新检查兼容层（result 在 `src/stores/update-check-store.ts`；启动后台静默检查 + `update-check-poll.ts` 轮询非阻塞快照接口，失败静默） |
@@ -39,9 +39,9 @@
 | [useAgentSessionEvents.ts](../../../../src/hooks/useAgentSessionEvents.ts) | 96 | Agent 事件 → 会话列表联动 / 任务 Toast / 系统通知的统一出口（scheduled_task_started 展开项目并拉会话分页、session_created/title_updated/agent_end/session_forked 同步列表、scheduled_task_notification 与 bot_heartbeat_notification 的 Toast+通知）；事件类型守卫在 `src/lib/agent-event-guards.ts` |
 | [useChatFileOpener.ts](../../../../src/hooks/useChatFileOpener.ts) | 179 | 对话内本地文件路径打开规则（原 MainApp 的 openLocalFilePathFromChat）：QuickForge 临时文本附件走 `/open-text-attachment`；工作区内路径支持独立 `line` 参数及路径尾部 `:line` / `:line:col` / `#L行号` 解析，按 `/resolve-path` 归一化后演示文稿走系统打开/下载、PDF/Word/Excel 分流 Document 预览、图片分流 Browser、其余开 Reader tab 并透传目标行定位；项目外或无项目会话中的本机绝对路径（及目录）自动回退 `POST /api/filesystem/open-local` 由本机系统默认程序或文件管理器打开（不绕过 `WORKSPACE_SENSITIVE_PATH`）；全链路带「当前项目 + 请求序号 + inspector scope」三重迟到守卫 |
 | [useDeletedProjectRecovery.ts](../../../../src/hooks/useDeletedProjectRecovery.ts) | 90 | 「当前会话的项目已被删除」恢复策略执行：判据来自 `src/lib/deleted-project-recovery.ts`（纯函数），发现项目消失时收起挂在该项目上的瞬态 UI（inspector/预览/终端/产物/请求序号）并按「激活项目或全局」新建空会话兜底，失败清恢复标记等待重试 |
-| [useArtifactPreviewActions.ts](../../../../src/hooks/useArtifactPreviewActions.ts) | 148 | 产物预览统一规则：openArtifactPreview 按 Reader/Document/Browser 分流（产物列表与工具卡片同源）；openLivePresentedArtifacts 是自动预览唯一入口（live `tool_execution_end` 事件驱动，非状态差分）；文件卡三动作（预览/审查 diff/外部打开）与工具卡片预览桥接（ui-store 请求信号） |
+| [useArtifactPreviewActions.ts](../../../../src/hooks/useArtifactPreviewActions.ts) | 149 | 产物预览统一规则：openArtifactPreview 按 Reader/Document/Browser 分流（产物列表与工具卡片同源）；openLivePresentedArtifacts 是自动预览唯一入口（live `tool_execution_end` 事件驱动，非状态差分；bot 项目直接返回、不自动弹面板）；文件卡三动作（预览/审查 diff/外部打开）与工具卡片预览桥接（ui-store 请求信号） |
 | [useAppEventBridges.ts](../../../../src/hooks/useAppEventBridges.ts) | 129 | Inspector 子树之外的「意图桥」：view-command-log / background-tasks-open / goal-summary / subagent-run / workflow-run 五个窗口事件转 Inspector tab 打开请求；agent 开始驱动 desktop-browser 时自动切到内嵌浏览器标签 |
-| [useBotWorkspace.ts](../../../../src/hooks/useBotWorkspace.ts) | 297 | bot 模式工作区状态：bot 列表加载（bot 模式期间 30s 轮询刷新，侧栏「X 分钟前」跟随聊天/心跳更新）/增删改/拖动排序（乐观+失败回滚）/催醒；模式切换（进模式先刷新再自动打开第一个 bot、退模式反向补偿落到新对话空态）；主区吉祥物状态派生与 composer 显示开关 |
+| [useBotWorkspace.ts](../../../../src/hooks/useBotWorkspace.ts) | 314 | bot 模式工作区状态：bot 列表加载（bot 模式期间 30s 轮询刷新，侧栏「X 分钟前」跟随聊天/心跳更新；刷新带请求序号，先发后到的旧整表响应不覆盖本地新建/删除/改动）/增删改/拖动排序（乐观+失败回滚）/催醒；模式切换（进模式先刷新再自动打开第一个 bot、退模式反向补偿落到新对话空态）；主区吉祥物状态派生与 composer 显示开关 |
 | [useSideChatPanel.ts](../../../../src/hooks/useSideChatPanel.ts) | 62 | Workspace Inspector 侧聊宿主状态：独立 SideChatAgent 实例、上下文跟随当前会话、会话切换清空草稿与历史（bump revision），输入草稿放宿主避免 Inspector 卸载丢失 |
 | [useNewChatEmptyState.ts](../../../../src/hooks/useNewChatEmptyState.ts) | 179 | 「新对话」空态判定（真的没有会话，回滚产生的空消息会话不算）与新建会话路由：startNew* 三入口按「默认项目优先、显式全局其次」路由且 bot 项目永不落点；taskLauncher 显式新建意图的世代号可见性跟踪；欢迎语 key 在渲染期按「空态开 / 关」切换并记住上次 key，相邻两次新对话不撞句 |
 | [useWorkbenchScreensaver.ts](../../../../src/hooks/useWorkbenchScreensaver.ts) | 125 | 空闲接管屏幕的引擎（工作台待机 / 经典屏保共用）：设置开启后页面无操作达到配置时长（默认 10 分钟，取自 `workbenchScreensaver.idleMinutes`）自动接管全屏，进哪种形态由 `workbenchScreensaver.style` 决定（`idleScreenMode`：工作台 → `idle`、屏保 → `screensaver`）；移动鼠标与滚轮不退出待机或屏保；工作台待机（`idle`）保持完整可操作，点击 / 按键 / 滚轮 / 触摸后平滑唤醒为常规打开的工作台（不关闭）；经典屏保（`screensaver`）与全屏预览（`preview`）由点击 / 按键 / 触摸退出并拦截后续合成 click 防误点；设置里关掉开关时到点画面自动退出（预览不动）；刻意不监听 scroll（流式输出的自动滚动不算有人）；手动打开的工作台不受活动影响；5s 巡检一次；AppStorage 未就绪时每秒重试读配置 |
@@ -88,14 +88,14 @@
 
 ### useChatActions.ts (339 行)
 
-聊天交互操作。**按位置的动作入参一律是会话绝对 `seq`**（行上 `data-message-index`），不是本地数组下标——按需分页后本地只有尾部窗口，两者相差 `agent.messageOffset`；换算只经 `src/lib/message-coordinates.ts`，目标落在更早历史里时先 `ensureMessagesLoaded(seq)` 取页，取不到提示 `historyUnavailable`、绝不静默放弃（契约见 `docs/architecture/message-log-consistency.zh-CN.md` §4.0）:
+聊天交互操作。**按位置的动作入参一律是 `agent.state.messages` 的下标**（行上 `data-message-index` = 渲染窗口起点 + 窗口内序号，与 `state.messages` 同坐标系；装饰层在按钮触发时现读，不缓存）。按需分页时代的「会话绝对 `seq` + `src/lib/message-coordinates.ts` 换算 + `ensureMessagesLoaded(seq)` 取页 + `historyUnavailable` 提示」已随分页回退一并删除；坐标口径见 `docs/architecture/message-log-consistency.zh-CN.md` §4:
 - `startNewGlobalChat()` / `startNewProjectChat()` — 创建延迟会话，首条消息发送时才创建真实 Session
-- `rollbackFromMessage(seq)` — 回滚到指定消息，并把原文案回填到输入框（`performRollback(seq, true)`）
-- `rollbackForResend(seq)` — 就地编辑「发送」的截断半步：只移除该条及之后的历史、不回填输入框（`performRollback(seq, false)`），新文案由 `ChatPanelHost` 立刻交给 composer 的 `onSend`；无论截断后是否还有消息（编辑的是第一条时为空）都**留在当前会话**，绝不删会话/新建 agent，否则 `attachToView` 的 `?session=` 改写会表现为「跳回新对话页」。删空会话 + 重建只保留给 `rollbackFromMessage` 的传统回滚
-- `forkFromMessage(seq)` — 从指定消息分叉新对话（新 sessionId + `[fork] ` 标题前缀；服务端 createAgent 会立即持久化该会话，因此无需再发消息就出现在侧栏）；分叉前先把会话开头到本地窗口头部的历史逐页取到本地，新会话才带上完整上下文
-- `retryFromMessage(seq)` — 成功轮：乐观截断到该轮并 `continue(_, { fromSeq: seq })`，服务端截到这一轮重新生成；失败轮：保留历史、追加「继续」消息（已跑过的工具调用不被裁掉）
+- `rollbackFromMessage(messageIndex)` — 回滚到指定消息，并把原文案回填到输入框（`performRollback(messageIndex, true)`）
+- `rollbackForResend(messageIndex)` — 就地编辑「发送」的截断半步：只移除该条及之后的历史、不回填输入框（`performRollback(messageIndex, false)`），新文案由 `ChatPanelHost` 立刻交给 composer 的 `onSend`；无论截断后是否还有消息（编辑的是第一条时为空）都**留在当前会话**，绝不删会话/新建 agent，否则 `attachToView` 的 `?session=` 改写会表现为「跳回新对话页」。删空会话 + 重建只保留给 `rollbackFromMessage` 的传统回滚
+- `forkFromMessage(messageIndex)` — 从指定消息分叉新对话（新 sessionId + `[fork] ` 标题前缀；服务端 createAgent 会立即持久化该会话，因此无需再发消息就出现在侧栏）；新会话的上下文取自 `state.messages.slice(0, messageIndex + 1)`，发送前还原附件
+- `retryFromMessage(messageIndex)` — 成功轮：`trimTrailingMessages(messageIndex + 1)` 乐观截断到该轮后 `continue()`；失败轮：保留历史、追加「继续」消息再 `continue(continueMessage)`（已跑过的工具调用不被裁掉）
 - `copyAnswer(text)` — 复制回答到剪贴板
-- `performRollback`（内部）**不写消息数组**：截断后的窗口由 `ServerAgent.rollback(seq)` 自己采纳并广播，hook 只拿返回结果判断成功与否。发给服务端的就是入参 seq 本身，agent 层不再加窗口偏移。重试的乐观截断走 agent 的 `trimTrailingMessages(keepUntilSeq)`，因此消息数组只剩 `ServerAgent.applyLog` 一个写入入口
+- `performRollback`（内部）**不写消息数组**：截断后的历史由 `ServerAgent.rollback(messageIndex)` 自己采纳并广播，hook 只拿返回结果判断成功与否。agent 层把下标加上 `messageBaseSeq` 换成服务端全量下标发过去，响应按「全量坐标」采纳（`baseSeq` 归零）。重试的乐观截断走 agent 的 `trimTrailingMessages(keepCount)`，因此消息数组只剩 `ServerAgent.applyLog` 一个写入入口
 
 ### useModelActions.ts (290 行)
 

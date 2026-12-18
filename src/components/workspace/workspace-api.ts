@@ -126,6 +126,13 @@ export function openWorkspaceExternal(projectId: string, path: string, target: W
   )
 }
 
+export function openLocalFilesystemPath(path: string) {
+  return postJson<{ ok: true; opened: 'file' | 'directory'; mode: 'default-app' | 'file-manager' }>(
+    '/api/filesystem/open-local',
+    { path },
+  )
+}
+
 export async function downloadWorkspacePresentation(projectId: string, path: string) {
   const params = new URLSearchParams({ projectId, path })
   const response = await fetch(`/api/workspace/presentation-download?${params}`, { cache: 'no-store' })

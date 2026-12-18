@@ -83,12 +83,12 @@ describe('workspace resolve-path route', () => {
     })
   })
 
-  it('rejects a relative path escaping the workspace with 403', async () => {
+  it('rejects a relative path escaping the workspace with 403 and structured errorCode', async () => {
     await expect(workspaceRoute.handleWorkspaceApi(
       postReq({ projectId: 'project-1', path: '../outside' }),
       mockRes(),
       new URL('http://localhost/api/workspace/resolve-path'),
-    )).rejects.toMatchObject({ statusCode: 403 })
+    )).rejects.toMatchObject({ statusCode: 403, errorCode: 'WORKSPACE_PATH_OUTSIDE_PROJECT' })
   })
 
   it('still resolves an absolute path inside the workspace', async () => {

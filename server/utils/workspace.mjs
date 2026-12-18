@@ -47,6 +47,7 @@ export function resolveWorkspacePath(input = '.', context) {
     if (rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel) || isDrivePath(rel)) {
       const error = new Error(`Path is outside the selected project: ${input}`)
       error.statusCode = 403
+      error.errorCode = 'WORKSPACE_PATH_OUTSIDE_PROJECT'
       throw error
     }
     return candidate
@@ -59,6 +60,7 @@ export function resolveWorkspacePath(input = '.', context) {
   if (!isInside(workspaceRoot, candidate)) {
     const error = new Error(`Path is outside the selected project: ${input}`)
     error.statusCode = 403
+    error.errorCode = 'WORKSPACE_PATH_OUTSIDE_PROJECT'
     throw error
   }
 

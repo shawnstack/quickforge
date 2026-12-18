@@ -265,6 +265,41 @@ async function spawnFileManagerProcess(resolved, isDirectory, platform, launch) 
   })
 }
 
+/** Open a local file using the OS default application without passing the path through a shell command string. */
+export async function openFileWithDefaultApp(file, { platform = process.platform, launch = spawn } = {}) {
+  const resolved = path.resolve(String(file || ''))
+  const env = createExternalAppEnv()
+  let command
+  let args
+  if (platform === 'win32') {
+    command = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    env.QUICKFORGE_OPEN_FILE = resolved
+    args = ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference='Stop'; $p=New-Object System.Diagnostics.ProcessStartInfo; $p.UseShellExecute=$true; $p.Verb='open'; $p.FileName=$env:QUICKFORGE_OPEN_FILE; [void][System.Diagnostics.Process]::Start($p)"]
+  } else if (platform === 'darwin') {
+    command = '/usr/bin/open'
+    args = [resolved]
+  } else if (platform === 'linux') {
+    command = 'gio'
+    args = ['open', resolved]
+  } else {
+    throw Object.assign(new Error('Unsupported platform for opening local files'), { statusCode: 501 })
+  }
+  const runLaunch = (cmd, cmdArgs) => new Promise((resolve, reject) => {
+    const child = launch(cmd, cmdArgs, { shell: false, windowsHide: true, stdio: 'ignore', env })
+    child.once('error', reject)
+    child.once('close', (code) => (code === 0 ? resolve() : reject(new Error('Could not open the file with the default application'))))
+  })
+  try {
+    await runLaunch(command, args)
+  } catch (error) {
+    if (platform === 'linux' && error?.code === 'ENOENT') {
+      await runLaunch('xdg-open', [resolved])
+      return
+    }
+    throw error
+  }
+}
+
 // Keep the document path out of command text, including on Windows. ShellExecute
 // here selects the registered document association, not a command interpreter.
 export async function openPresentationFile(file, platform = process.platform, launch = spawn) {

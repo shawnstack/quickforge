@@ -272,7 +272,7 @@ async function handleApi(req, res, url, requestContext = {}) {
   }
 
   if (pathname === '/api/filesystem' || pathname.startsWith('/api/filesystem/')) {
-    await handleFilesystemApi(req, res, url)
+    await handleFilesystemApi(req, res, url, requestContext)
     return
   }
 

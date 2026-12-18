@@ -4,6 +4,17 @@ import { promises as fs } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { sendJson, readJsonBody } from '../utils/response.mjs'
 import { pathExists, assertDirectory } from '../utils/workspace.mjs'
+import { openFileWithDefaultApp, openPathInFileManager } from '../utils/platform.mjs'
+
+const EXECUTABLE_OR_SCRIPT_EXTENSIONS = new Set([
+  '.exe', '.msi', '.msp', '.bat', '.cmd', '.com', '.scr', '.pif',
+  '.ps1', '.psm1', '.psd1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh',
+  '.hta', '.cpl', '.msc', '.reg', '.lnk', '.url', '.inf', '.jar',
+  '.app', '.command', '.tool', '.pkg', '.dmg',
+  '.sh', '.bash', '.zsh', '.csh', '.ksh', '.run', '.appimage', '.desktop',
+])
+
+const WINDOWS_RESERVED_DEVICE_RE = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i
 
 const __filename = fileURLToPath(import.meta.url)
 const projectRoot = path.resolve(path.dirname(__filename), '../..')
@@ -153,7 +164,77 @@ async function createFilesystemDirectory(parentPath, name, allowedRoots) {
   return { ok: true, path: target }
 }
 
-export async function handleFilesystemApi(req, res, url) {
+/** Return true when launching the file via OS ShellExecute could execute code or scripts directly. */
+export function isExecutableOrScriptPath(filePath) {
+  const ext = path.extname(String(filePath || '')).toLowerCase()
+  return EXECUTABLE_OR_SCRIPT_EXTENSIONS.has(ext)
+}
+
+function validateLocalOpenPath(inputPath) {
+  if (typeof inputPath !== 'string' || !inputPath.trim()) {
+    throw Object.assign(new Error('path is required'), { statusCode: 400, errorCode: 'LOCAL_FILE_INVALID_PATH' })
+  }
+  const trimmed = inputPath.trim()
+  if (trimmed.includes('\0') || Array.from(trimmed).some((ch) => ch.charCodeAt(0) < 32)) {
+    throw Object.assign(new Error('Invalid file path'), { statusCode: 400, errorCode: 'LOCAL_FILE_INVALID_PATH' })
+  }
+  if (/^[\\/]{2}/.test(trimmed)) {
+    throw Object.assign(new Error('Network UNC paths are not allowed'), { statusCode: 400, errorCode: 'LOCAL_FILE_INVALID_PATH' })
+  }
+  const isWinDrive = /^[A-Za-z]:[\\/]/.test(trimmed)
+  if (!isWinDrive && !path.isAbsolute(trimmed)) {
+    throw Object.assign(new Error('Absolute path is required'), { statusCode: 400, errorCode: 'LOCAL_FILE_INVALID_PATH' })
+  }
+  if (process.platform === 'win32' || isWinDrive) {
+    const tail = trimmed.replace(/^[A-Za-z]:(?=[\\/])/, '')
+    if (tail.includes(':') || tail.split(/[\\/]/).some((part) => WINDOWS_RESERVED_DEVICE_RE.test(part))) {
+      throw Object.assign(new Error('Invalid file path'), { statusCode: 400, errorCode: 'LOCAL_FILE_INVALID_PATH' })
+    }
+  }
+  return trimmed
+}
+
+/** Open an arbitrary local file or directory on this machine; executables and scripts reveal in file manager instead of running. */
+export async function openLocalFilesystemPath(inputPath, openers = {}) {
+  const validated = validateLocalOpenPath(inputPath)
+  const resolved = path.resolve(validated)
+  let stat
+  try {
+    stat = await fs.stat(resolved)
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      throw Object.assign(new Error('File not found'), { statusCode: 404, errorCode: 'LOCAL_FILE_NOT_FOUND' })
+    }
+    if (error?.code === 'EACCES' || error?.code === 'EPERM') {
+      throw Object.assign(new Error('Permission denied'), { statusCode: 403, errorCode: 'LOCAL_FILE_PERMISSION_DENIED' })
+    }
+    throw error
+  }
+
+  const openFileManager = openers.openFileManager ?? openPathInFileManager
+  const openDefaultApp = openers.openDefaultApp ?? openFileWithDefaultApp
+
+  if (stat.isDirectory()) {
+    await openFileManager(resolved)
+    return { ok: true, opened: 'directory', mode: 'file-manager' }
+  }
+  if (!stat.isFile()) {
+    throw Object.assign(new Error('Path is not a file or directory'), { statusCode: 400, errorCode: 'LOCAL_FILE_INVALID_PATH' })
+  }
+  if (isExecutableOrScriptPath(resolved)) {
+    await openFileManager(resolved)
+    return { ok: true, opened: 'file', mode: 'file-manager' }
+  }
+  try {
+    await openDefaultApp(resolved)
+    return { ok: true, opened: 'file', mode: 'default-app' }
+  } catch {
+    await openFileManager(resolved)
+    return { ok: true, opened: 'file', mode: 'file-manager' }
+  }
+}
+
+export async function handleFilesystemApi(req, res, url, requestContext = {}) {
   if (req.method === 'GET' && url.pathname === '/api/filesystem/roots') {
     sendJson(res, 200, { roots: await getFilesystemRoots() })
     return
@@ -167,6 +248,18 @@ export async function handleFilesystemApi(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/filesystem/mkdir') {
     const body = await readJsonBody(req)
     sendJson(res, 200, await createFilesystemDirectory(body?.parentPath, body?.name, await getAllowedRootPaths()))
+    return
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/filesystem/open-local') {
+    if (requestContext.isLocalRequest !== true) {
+      throw Object.assign(
+        new Error('Opening local files is only allowed from this computer'),
+        { statusCode: 403, errorCode: 'LOCAL_OPEN_FORBIDDEN' },
+      )
+    }
+    const body = await readJsonBody(req, 16 * 1024)
+    sendJson(res, 200, await openLocalFilesystemPath(body?.path))
     return
   }
 

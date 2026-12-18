@@ -6,6 +6,7 @@ import {
   createExternalAppEnv,
   createFileManagerOpenArgs,
   createVSCodeOpenArgs,
+  openFileWithDefaultApp,
   openPathInFileManager,
   shouldHideVSCodeLauncherWindow,
 } from '../../../server/utils/platform.mjs'
@@ -131,6 +132,52 @@ describe('openPathInFileManager', () => {
     expect(calls[0].options.windowsVerbatimArguments).toBeUndefined()
     expect(calls[1].command).toBe('xdg-open')
     expect(calls[1].args).toEqual([path.resolve(dir)])
+  })
+})
+
+describe('openFileWithDefaultApp', () => {
+  it('opens local files on Windows via ShellExecute env var without shell interpolation', async () => {
+    const calls = []
+    const launch = (command, args, options) => {
+      calls.push({ command, args, options })
+      const child = new EventEmitter()
+      queueMicrotask(() => child.emit('close', 0))
+      return child
+    }
+    const target = 'C:\\Users\\xiaohao\\Desktop\\搜索词意图与搜索人数汇总分析.xlsx'
+
+    await openFileWithDefaultApp(target, { platform: 'win32', launch })
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].command.toLowerCase()).toContain('powershell.exe')
+    expect(calls[0].options.shell).toBe(false)
+    expect(calls[0].options.windowsHide).toBe(true)
+    expect(calls[0].options.env.QUICKFORGE_OPEN_FILE).toBe(path.resolve(target))
+  })
+
+  it('opens on macOS via /usr/bin/open and falls back from gio to xdg-open on Linux when gio is missing', async () => {
+    const calls = []
+    const launch = (command, args, options) => {
+      calls.push({ command, args, options })
+      const child = new EventEmitter()
+      if (command === 'gio') {
+        const err = Object.assign(new Error('spawn gio ENOENT'), { code: 'ENOENT' })
+        queueMicrotask(() => child.emit('error', err))
+      } else {
+        queueMicrotask(() => child.emit('close', 0))
+      }
+      return child
+    }
+
+    await openFileWithDefaultApp('/tmp/report.xlsx', { platform: 'darwin', launch })
+    await openFileWithDefaultApp('/tmp/report.xlsx', { platform: 'linux', launch })
+
+    expect(calls[0].command).toBe('/usr/bin/open')
+    expect(calls[0].args).toEqual([path.resolve('/tmp/report.xlsx')])
+    expect(calls[1].command).toBe('gio')
+    expect(calls[1].args).toEqual(['open', path.resolve('/tmp/report.xlsx')])
+    expect(calls[2].command).toBe('xdg-open')
+    expect(calls[2].args).toEqual([path.resolve('/tmp/report.xlsx')])
   })
 })
 

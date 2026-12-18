@@ -16,7 +16,7 @@
 | `sse-transport.mjs` | 104 | Agent SSE 传输机制：流式增量 trailing 合并节流、背压丢弃、keep-alive、帧序列化缓存与写出；自 agent.mjs 外提，agent.mjs 底部 re-export 保持既有导入兼容 |
 | `storage.mjs` | 402 | 存储 CRUD 操作 |
 | `project.mjs` | 377 | 项目管理 |
-| `filesystem.mjs` | 176 | 文件系统浏览与目录创建 |
+| `filesystem.mjs` | 269 | 文件系统浏览、目录创建与本机路径打开 |
 | `tools.mjs` | 157 | 工具定义和执行（直调端点拒绝 `run_command` 后台模式并绑定 HTTP 断连中止信号） |
 | `skills.mjs` | 217 | Skills 管理 |
 | `agent-profiles.mjs` | 231 | Agent Profile 管理 API，支持 AI 填充基础定义 |
@@ -152,9 +152,9 @@ Agent 会话管理核心路由。
 - `PUT /api/project/reorder` — 按顺序重排项目列表
 - `DELETE /api/project/:projectId` — 删除项目；删除当前项目时活动项目切换到剩余列表中的后继项目，没有剩余项目时前端使用合成的默认 workspace；删除最后一个项目时后端 `workspaceRoot` 回退到默认工作区。
 
-## filesystem.mjs (176 行)
+## filesystem.mjs (269 行)
 
-文件系统浏览与目录创建路由（供前端目录选择器使用）。
+文件系统浏览、目录创建与本机路径打开路由（供目录选择器与对话内点击项目外本地文件使用）。
 
 roots 为 Home/Desktop/Documents/Current project/盘符（Windows 枚举 A-Z 存在盘符，POSIX 为 `/` 与 macOS `/Volumes` 挂载点），已不含 QuickForge 安装目录；allowedRoots 白名单（roots + `os.homedir()` 兜底）由 directories 与 mkdir 共用。
 
@@ -162,6 +162,7 @@ roots 为 Home/Desktop/Documents/Current project/盘符（Windows 枚举 A-Z 存
 - `GET /api/filesystem/roots` — 获取文件系统根
 - `GET /api/filesystem/directories?path=...` — 列出目录内容
 - `POST /api/filesystem/mkdir` — 在 allowedRoots 白名单内的父目录下创建子目录（名称禁止路径分隔符/`.`/`..`，已存在返回 409）
+- `POST /api/filesystem/open-local` — 仅限本机请求（`isLocalRequest === true`，远程客户端返回 403 `LOCAL_OPEN_FORBIDDEN`）：接受任意本机绝对路径（拒绝相对路径、UNC 路径、控制字符与 Windows 保留设备名，不存在返回 404 不泄露宿主路径）；普通文档/图片/表格用系统默认程序打开（失败时降级到文件管理器定位），目录与可执行/脚本扩展名（如 `.exe`/`.bat`/`.ps1`/`.js`/`.sh`/`.lnk` 等）只用系统文件管理器打开/高亮定位、绝不直接执行
 
 ## tools.mjs (157 行)
 

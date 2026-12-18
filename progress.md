@@ -3,13 +3,16 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 对话页面内容宽度设置（标准 / 宽）（2026-12-18）
+## 对话内项目外本机文件路径放开打开（2026-12-18）
 
-- 扩展 `src/lib/appearance-settings.ts`（沿用 `appearance-settings` 键，自动复用既有 IndexedDB 启动快照预应用机制）：新增 `contentWidth: 'standard' | 'wide'`（默认 `'standard'` 对应当前 `56rem`，`'wide'` 对应 `88rem`），`applyAppearanceSettings` 同步设置 `--quickforge-chat-content-max-width` 与 `data-chat-content-width`，并补齐模块级缓存、`settingsVersion` 代次守卫（晚到读/写响应不覆写新状态）、`useAppearanceSettings` 及 `BroadcastChannel` 跨标签页实时同步。
-- 样式联动：`src/styles/foundation.css` 增加 `html[data-chat-content-width="wide"]` 映射并清理 `html.dark` 重复宽度定义；`src/styles/chat/messages.css` 将用户消息气泡上限由固定 `45rem` 改为 `calc(var(--quickforge-chat-content-max-width) * 0.8)` 使宽屏下同步舒展；`src/styles/chat/observer-strips.css` 使租约提示条与对话内容列等宽对齐。
-- 在「设置 → 外观」（`src/components/settings/tabs/AppearanceSettingsTab.tsx` + `src/styles/settings/appearance.css`）新增「内容宽度」分段选择器（`标准` / `宽`），支持点击即时生效、主题与宽度并发点击串行队列合并保存（不丢任一改动）、保存失败自动回滚 DOM 与界面状态、跨标签同步，以及下方「对话预览」区随选项平滑预览宽度变化；同步补齐中英文 i18n（`src/lib/i18n.ts`）与设置搜索关键词（`src/lib/settings-tab-definitions.ts`）。
-- 测试与验证：扩展 `tests/frontend/settings-normalizers.test.ts` 与 `tests/frontend/appearance-settings-tab.test.ts`（覆盖归一化、DOM 变量与属性应用、先发后到旧读/写响应不覆写、并发切换主题与宽度串行不丢改动、保存失败回滚）；6 个相关前端测试文件 50 例全绿、`npx tsc -b` 通过、改动文件 `npx eslint` 0 错误 0 警告、`docs/wiki` 已同步且改动文件零 DRIFT。
-- 提交前补充：同步更新 `tests/frontend/chat-surface-css-contract.test.ts` 的用户气泡宽度契约（上限由固定 `45rem` 改为跟随 `--quickforge-chat-content-max-width`；标准宽度下 `56rem × 0.8` 视觉等价，宽屏下气泡随内容列舒展而不被卡在 585px）；全量 `npm run test` 7585 通过 / 2 跳过 / 1 失败，唯一失败为既有红 `tests/server/ssh-remote-e2e.test.mjs:482`（详见 Notes）。
+- 起因：用户点击对话里的 `C:/Users/.../Desktop/xxx.xlsx` 报「无法打开文件 / Path is outside the selected project」，希望项目外的本机路径不再被拦截。
+- 服务端新增本机打开能力（**不放宽**工作区读 / 写 / 预览沙箱）：
+  - `server/utils/platform.mjs` 新增 `openFileWithDefaultApp()`：Windows 经环境变量 `QUICKFORGE_OPEN_FILE` + PowerShell `ProcessStartInfo` `UseShellExecute=$true` 走文件关联（路径不进命令行，避免注入并支持中文 / 空格），macOS `/usr/bin/open`，Linux `gio open`、`ENOENT` 时回退 `xdg-open`。
+  - `server/routes/filesystem.mjs` 新增 `POST /api/filesystem/open-local`（`server/index.mjs` 把 `requestContext` 透传给 filesystem 路由）：仅限 `isLocalRequest === true`（远程 403 `LOCAL_OPEN_FORBIDDEN`）；拒绝相对路径、UNC 网络共享、控制字符、Windows 保留设备名（400 `LOCAL_FILE_INVALID_PATH`）；不存在 404 `LOCAL_FILE_NOT_FOUND` 且不泄露宿主路径。目录与可执行 / 脚本扩展名（`.exe` `.bat` `.cmd` `.ps1` `.vbs` `.js` `.sh` `.lnk` 等）只在文件管理器打开 / 选中、**不直接执行**；其余文件用系统默认程序打开，失败降级文件管理器定位。
+  - `server/utils/workspace.mjs` 的 `resolveWorkspacePath()` 越界 403 补稳定 `errorCode: 'WORKSPACE_PATH_OUTSIDE_PROJECT'`（原只有 message，前端无法区分越界与敏感路径）。
+- 前端 `src/hooks/useChatFileOpener.ts`（`workspace-api.ts` 新增 `openLocalFilesystemPath`）：有项目时仍先走 `/resolve-path`；越界 403 且非 `WORKSPACE_SENSITIVE_PATH`、目录（400 非文件）、以及无项目会话里的本机绝对路径，回退 `open-local`；同时补上工作区内 PDF / Word / Excel → `document` 预览、PPT / PPTX → `openPresentationFromClick`（此前会误开 Reader）。保留「当前项目 + 请求序号 + inspector scope」三重迟到守卫，回退分支同样受守卫约束。
+- 测试：`tests/server/utils/platform.test.mjs`（+2）、`tests/server/routes/filesystem.test.mjs`（+5，含远程 403、非法路径矩阵、脚本不执行、默认程序失败降级）、`tests/server/routes/workspace-resolve-path.test.mjs`（errorCode 断言）、`tests/frontend/use-chat-file-opener.test.ts`（+5，含项目外回退、敏感路径不回退、无项目直达、文档分流、先发后到竞态）。
+- 验证：定向 7 文件 121 例全绿；提交前全量 `npm run test` 776 文件 775 通过 / 1 失败（既有红 `tests/server/ssh-remote-e2e.test.mjs:482`，见 Notes）、`npx tsc -b` 通过、全量 `npm run lint` exit 0、改动文件零 wiki DRIFT。
 
 ## Notes
 

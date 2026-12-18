@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>对话记录 · 命令悬停浮层设计稿</title>
+<style>
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --border: oklch(0.922 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --primary: oklch(0.205 0 0);
+  --success: oklch(0.55 0.13 158);
+  --quickforge-dur-fast: 120ms;
+  --quickforge-dur-base: 180ms;
+  --quickforge-dur-exit: 140ms;
+  --quickforge-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --shadow-quickforge: 0 8px 24px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+html.dark {
+  --background: oklch(0.195 0.006 260);
+  --foreground: oklch(0.945 0.004 260);
+  --popover: oklch(0.252 0.008 260);
+  --popover-foreground: oklch(0.945 0.004 260);
+  --muted: oklch(0.255 0.007 260);
+  --muted-foreground: oklch(0.695 0.008 260);
+  --border: oklch(0.305 0.008 260);
+  --destructive: oklch(0.704 0.191 22.216);
+  --primary: oklch(0.935 0.004 260);
+  --success: oklch(0.75 0.15 160);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 15px; font-weight: 600; margin: 36px 0 10px; }
+.lead { color: var(--muted-foreground); font-size: 13px; margin: 0 0 8px; }
+.oneline { font-size: 13.5px; margin: 0 0 16px; }
+.oneline b { font-weight: 600; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.toolbar button {
+  font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--popover); color: var(--foreground); cursor: pointer;
+}
+.toolbar button[aria-pressed="true"] { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.toolbar .tip { font-size: 12px; color: var(--muted-foreground); align-self: center; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent); vertical-align: top; }
+th { color: var(--muted-foreground); font-weight: 500; white-space: nowrap; }
+td code, li code, p code { font-family: var(--font-mono); font-size: 11.5px; }
+pre.spec {
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.55;
+  background: var(--popover); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px 16px; overflow: auto; margin: 0;
+}
+pre.spec .c { color: var(--muted-foreground); }
+ul { padding-left: 18px; margin: 6px 0; }
+li { margin: 2px 0; }
+.note { font-size: 12.5px; color: var(--muted-foreground); margin: 8px 0 0; }
+
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+.col-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted-foreground); white-space: nowrap; }
+.tag.pro { color: var(--foreground); border-color: color-mix(in oklab, var(--foreground) 30%, transparent); }
+.col-desc { font-size: 12px; color: var(--muted-foreground); }
+.surface {
+  position: relative;
+  background: var(--background);
+  border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  border-radius: 10px; padding: 20px 24px 22px;
+  min-height: 300px;
+}
+.msg { margin: 0 0 10px; font-size: 14px; }
+.hint { font-size: 11.5px; color: var(--muted-foreground); margin: 14px 0 0; }
+
+.toolrow { margin: 2px 0; }
+.row { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 12.25px; color: color-mix(in oklab, var(--muted-foreground) 88%, transparent); cursor: default; }
+.tool-label { white-space: nowrap; }
+.detail { font-family: var(--font-mono); color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.icon, .chev, .st { width: 14px; height: 14px; flex: 0 0 auto; }
+.chev { opacity: 0.62; }
+.st-err { display: inline-flex; width: 14px; height: 14px; align-items: center; justify-content: center; }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: color-mix(in oklab, var(--destructive) 78%, var(--muted-foreground)); box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--destructive) 14%, transparent); }
+.spin { color: var(--primary); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- 现状：原生 title 的模拟（无法主题化，照 Windows/Chromium 系统样式画） ---------- */
+.native-tip {
+  position: absolute; z-index: 5;
+  max-width: 360px; padding: 4px 8px;
+  background: rgb(249 249 249); color: rgb(0 0 0);
+  border: 1px solid rgb(118 118 118); border-radius: 3px;
+  font: 12px/1.35 "Segoe UI", system-ui, sans-serif;
+  box-shadow: 1px 1px 2px rgb(0 0 0 / 0.25);
+  white-space: pre-wrap; word-break: break-all;
+  pointer-events: none;
+}
+html.dark .native-tip { background: rgb(38 38 38); color: rgb(255 255 255); border-color: rgb(118 118 118); }
+
+/* ---------- 方案：自定义浮层 ---------- */
+.pop {
+  position: absolute; z-index: 10;
+  width: min(26rem, 100%);
+  display: grid; gap: 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  border-radius: 0.875rem;
+  background: color-mix(in oklab, var(--popover) 98%, transparent);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-quickforge);
+  padding: 0.75rem 0.875rem 0.875rem;
+  animation: pop-in var(--quickforge-dur-base) var(--quickforge-ease-out) both;
+  transform-origin: top left;
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
+.pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pop-title { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground); }
+.pop-title .icon { color: var(--muted-foreground); }
+.pop-actions { display: inline-flex; align-items: center; gap: 2px; }
+.pbtn {
+  display: inline-flex; width: 1.6rem; height: 1.6rem; align-items: center; justify-content: center;
+  border: 0; border-radius: 0.4rem; background: transparent; padding: 0; cursor: pointer;
+  color: var(--muted-foreground);
+  transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out), color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+.pbtn:hover, .pbtn:focus-visible { background: color-mix(in oklab, var(--foreground) 6%, transparent); color: var(--foreground); }
+.pbtn svg { width: 14px; height: 14px; }
+.pbtn.copied { color: var(--success); }
+.pop-body {
+  margin: 0; padding: 0.5rem 0.625rem;
+  font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.55; color: var(--foreground);
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  border-radius: 0.5rem;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 14rem; overflow: auto; user-select: text;
+}
+.pop-body.err { color: color-mix(in oklab, var(--destructive) 88%, var(--foreground)); }
+.pop-meta { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; color: var(--muted-foreground); }
+.pop-meta .sep { opacity: 0.5; }
+.pop-link {
+  margin-left: auto; border: 0; background: transparent; padding: 0; cursor: pointer;
+  font: inherit; color: var(--muted-foreground);
+  transition: color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+.pop-link:hover, .pop-link:focus-visible { color: var(--foreground); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>对话记录 · 命令悬停浮层设计稿</h1>
+  <p class="lead">QuickForge · 把工具行上停顿后弹出的原生 <code>title</code> 提示换成自定义浮层 · 左「现状」右「方案」</p>
+  <p class="oneline"><b>一句话：</b>悬停 400ms 后在命令行下方弹出一张跟应用同主题的小卡片——头部是「运行命令」+ 复制按钮，正文是<b>完整命令</b>（保留换行、可选中、超长内部滚动），底部一行弱化的 cwd / 退出码 / 耗时，有日志时带「查看完整日志」入口。</p>
+  <div class="toolbar">
+    <button id="lock" type="button" aria-pressed="false">锁定浮层（常显）</button>
+    <button id="theme" type="button" aria-pressed="false">深色：关</button>
+    <span class="tip">不点锁定就把鼠标停在下方的命令行上（约 0.4s）；卡片里的复制按钮可以点</span>
+  </div>
+
+  <div class="cols">
+    <div class="cur">
+      <div class="col-head"><span class="tag">现状</span><span class="col-desc">原生 title：系统样式、不跟主题、不能复制、长命令糊成一大段</span></div>
+      <div class="surface" id="cur-surface">
+        <p class="msg">我跑一下测试确认一下。</p>
+        <div class="toolrow"><div class="row">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          <span class="tool-label">运行命令</span><span class="detail"> · npm run test -- tests/frontend/tool-param-summary.test.ts</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </div></div>
+        <div class="toolrow"><div class="row">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          <span class="tool-label">运行命令</span><span class="detail"> · git diff --stat dev...HEAD</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </div></div>
+        <div class="toolrow"><div class="row">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          <span class="tool-label">运行命令</span><span class="detail"> · git push origin qf/wt-oyg8f-09ef</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          <span class="st-err"><span class="dot"></span></span>
+        </div></div>
+        <p class="hint">↑ 鼠标停上去约 1s 弹出系统灰框；位置跟光标、不能滚动、不能选中复制</p>
+      </div>
+    </div>
+
+    <div class="pro">
+      <div class="col-head"><span class="tag pro">方案</span><span class="col-desc">自定义浮层：同主题、完整命令可选中、带复制与日志入口</span></div>
+      <div class="surface" id="pro-surface">
+        <p class="msg">我跑一下测试确认一下。</p>
+        <div class="toolrow"><div class="row" data-pop="0">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          <span class="tool-label">运行命令</span><span class="detail"> · npm run test -- tests/frontend/tool-param-summary.test.ts</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </div></div>
+        <div class="toolrow"><div class="row" data-pop="1">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          <span class="tool-label">运行命令</span><span class="detail"> · git diff --stat dev...HEAD</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </div></div>
+        <div class="toolrow"><div class="row" data-pop="2">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          <span class="tool-label">运行命令</span><span class="detail"> · git push origin qf/wt-oyg8f-09ef</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          <span class="st-err"><span class="dot"></span></span>
+        </div></div>
+        <p class="hint">↑ 悬停 400ms 后在行下方弹出；鼠标可以移进卡片里滚动、选中、点复制，离开后再收起</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>一、定位</h2>
+  <table>
+    <thead><tr><th>项</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>触发源</td><td><code>src/lib/tool-renderers/local-workspace-tool-renderer.tsx</code> 第 67–72 行：<code>summaryTitle = summaryText + '\n' + commandText</code>，挂在 <code>&lt;span class="quickforge-command-summary" title={summaryTitle}&gt;</code> 上。所有走 <code>LocalWorkspaceToolRenderer</code> 的本地工具（run_command / read_file / write_file / edit_file / grep_files…）共用这一处</td></tr>
+      <tr><td>为什么差</td><td>原生 <code>title</code>：① 系统样式，不跟明暗主题，暗色下是一块突兀的浅灰/深灰；② 延迟固定约 1s 不可调；③ 跟光标走，超长时贴着屏幕边被截断；④ 文本不可选、不可复制；⑤ 行里已经有摘要了，浮层第一行还重复一遍摘要，真正的完整命令被挤在后面</td></tr>
+      <tr><td>仓内先例</td><td><code>src/components/chat/turn-navigation.ts</code> 的 <code>quickforge-turn-navigation-tooltip</code>（150ms 延迟、body 级、<code>role="tooltip"</code>、视口夹取）；侧栏 <code>SessionHoverTip</code>（400ms 延迟、portal）。浮层视觉配方沿用 <code>messages.css</code> 里 tooltip 那套：<code>border 72%</code> + <code>popover 98%</code> + <code>shadow-quickforge</code> + 0.875rem 圆角</td></tr>
+    </tbody>
+  </table>
+
+  <h2>二、浮层结构</h2>
+<pre class="spec">┌──────────────────────────────────────────────┐
+│ ▣ 运行命令                       [⧉] [⋯]        │  ← 头部：图标+标签（muted 小字）· 复制 · 更多
+│ ╭──────────────────────────────────────────╮ │
+│ │ npm run test --                           │ │  ← 正文：完整命令，mono，pre-wrap
+│ │   tests/frontend/tool-param-summary.test.ts│ │     可选中；超 14rem 内部滚动
+│ ╰──────────────────────────────────────────╯ │
+│ D:\quickforge · 退出码 0 · 2.3s   查看完整日志 › │  ← 元信息：弱化小字；有 outputFile 才有日志入口
+└──────────────────────────────────────────────┘</pre>
+  <ul>
+    <li><b>头部</b>：标签文案直接用工具的 <code>labelKey</code>（「运行命令」/「读取文件」…），不是写死的「命令」；右侧 icon-only 按钮走 <code>title</code> + <code>aria-label</code>。</li>
+    <li><b>正文</b>：只放 <b>完整命令</b>（<code>params.command</code> 原文，不压成单行），不再在前面重复行里已有的摘要。失败态正文文字偏红（<code>destructive 88%</code>）。</li>
+    <li><b>元信息</b>：<code>cwd</code>（仅当与项目根不同）、退出码（非 0 才显）、耗时；数据都已经在 <code>result.details</code> / timing 里。<code>sessionId</code> + <code>outputFile</code> 齐全时显示「查看完整日志」，复用现有 <code>dispatchViewCommandLog</code>。</li>
+    <li><b>非命令工具</b>（read_file / grep_files 等）只有头部 + 正文（正文放完整参数摘要或路径），元信息只留耗时。</li>
+  </ul>
+
+  <h2>三、交互</h2>
+  <table>
+    <thead><tr><th>项</th><th>规格</th></tr></thead>
+    <tbody>
+      <tr><td>触发</td><td>指针悬停 <b>400ms</b>（与侧栏会话行一致）；键盘 focus 立即显示，触发元素加 <code>aria-describedby</code></td></tr>
+      <tr><td>位置</td><td>默认在行<b>正下方</b>左对齐（不是跟光标），间隙 6px；下方不够时翻到上方；左右夹在视口内（padding 12px）</td></tr>
+      <tr><td>保持</td><td>指针从行移进浮层时保持显示（行的 leave 与浮层的 enter 之间用 120ms 宽限定时器桥接）</td></tr>
+      <tr><td>收起</td><td>指针离开行且未进入浮层（120ms 后）、Esc、对话框滚动、行被卸载/折叠；浮层内按下按钮不收起（复制反馈 1.5s）</td></tr>
+      <tr><td>进入动效</td><td>opacity 0→1 + translateY 4px + scale 0.97，<code>--quickforge-dur-base</code>（180ms）；<code>prefers-reduced-motion</code> 下无动效；退出瞬时</td></tr>
+      <tr><td>触屏</td><td><code>(hover: none)</code> 介质下不启用浮层，保留原生 <code>title</code> 兜底</td></tr>
+      <tr><td>单例</td><td>同时只有一个；从 A 行移到 B 行，A 的延迟定时器取消、B 重新计时</td></tr>
+    </tbody>
+  </table>
+
+  <h2>四、样式 token（全部复用 foundation.css，不新增）</h2>
+<pre class="spec"><span class="c">/* src/styles/chat/tool-summary.css（与工具行同模块，不跨模块） */</span>
+.quickforge-command-popover {
+  position: fixed;
+  z-index: 100;
+  display: grid;
+  width: min(26rem, calc(100vw - 1.5rem));
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem 0.875rem;
+  border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  border-radius: 0.875rem;
+  background: color-mix(in oklab, var(--popover) 98%, transparent);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-quickforge);
+  animation: quickforge-command-popover-in var(--quickforge-dur-base) var(--quickforge-ease-out) both;
+  transform-origin: top left;
+}
+
+.quickforge-command-popover[data-placement='top'] {
+  transform-origin: bottom left;
+}
+
+.quickforge-command-popover-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.quickforge-command-popover-body {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.quickforge-command-popover[data-variant='error'] .quickforge-command-popover-body {
+  color: color-mix(in oklab, var(--destructive) 88%, var(--foreground));
+}
+
+.quickforge-command-popover-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+}
+
+.quickforge-command-popover-link {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-command-popover-link:hover,
+.quickforge-command-popover-link:focus-visible {
+  color: var(--foreground);
+}
+
+@keyframes quickforge-command-popover-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickforge-command-popover { animation: none; }
+}</pre>
+
+  <h2>五、落地改动</h2>
+  <ul>
+    <li>新组件 <code>src/lib/tool-renderers/shared/command-summary.tsx</code>：<code>CommandSummary</code>（受控 React 组件，替换掉现在的 <code>&lt;span title=…&gt;</code>），内部持有 open 状态、show/hide 两个定时器、<code>createPortal</code> 到 body、<code>useLayoutEffect</code> 定位 + resize/scroll 时收起。注意渲染器 <code>render()</code> 是普通函数不是组件，所以必须抽成子组件才能用 hook。</li>
+    <li><code>local-workspace-tool-renderer.tsx</code>：把 <code>command</code>（原文）、<code>cwd</code>、<code>exitCode</code>、<code>timing</code>、<code>runCommandLogContext(...)</code> 一并传给 <code>CommandSummary</code>；其它 renderer（mcp / default / subagent）若也有 <code>title</code>，第二波对齐。</li>
+    <li>样式写在 <code>src/styles/chat/tool-summary.css</code>，selector 不跨模块，不用登记 <code>crossModuleSelectors</code>。</li>
+    <li>文案 key：<code>copyCommand</code>（复制命令）、<code>exitCode</code>（退出码）需要新增；「查看完整日志」复用 <code>viewCommandLog</code>。</li>
+    <li>测试：① 400ms 前不出现、之后出现；② 从行移到浮层不收起、离开浮层 120ms 后收起；③ Esc 收起；④ 卸载时清掉两个定时器并移除 portal（对照 DoD「延迟写的动作在卸载路径上必须补写或补发」同类要求）；⑤ 失败态 <code>data-variant</code>；⑥ 缺 <code>outputFile</code> 不渲染日志入口。</li>
+  </ul>
+
+  <h2>六、不做</h2>
+  <ul>
+    <li>不在浮层里放输出内容——输出有专门的展开面板和「查看完整日志」，浮层只回答「这一行到底跑了什么」。</li>
+    <li>不做跟光标移动的 tooltip（会抖，且无法把鼠标移进去）。</li>
+    <li>不加「在终端运行」按钮——运行中的命令不该被重跑，历史命令要去终端粘贴，复制已经够用。</li>
+    <li>不做语法高亮——短命令高亮没收益，正文一行一个颜色更安静。</li>
+  </ul>
+</div>
+
+<script>
+  const COMMANDS = [
+    { command: 'npm run test -- tests/frontend/tool-param-summary.test.ts', cwd: 'D:\\quickforge', exit: 0, ms: '2.3s', err: false, log: true },
+    { command: 'git diff --stat dev...HEAD', cwd: 'D:\\quickforge', exit: 0, ms: '0.4s', err: false, log: false },
+    { command: 'git push origin qf/wt-oyg8f-09ef', cwd: 'D:\\quickforge', exit: 1, ms: '3.1s', err: true, log: true },
+  ];
+  const ICON = {
+    term: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
+  };
+
+  function buildPopover(c) {
+    const el = document.createElement('div');
+    el.className = 'pop';
+    el.setAttribute('role', 'tooltip');
+    el.dataset.variant = c.err ? 'error' : 'default';
+    el.innerHTML =
+      '<div class="pop-head">' +
+        '<span class="pop-title">' + ICON.term + (c.err ? '<span class="dot"></span>' : '') + '运行命令</span>' +
+        '<span class="pop-actions">' +
+          '<button class="pbtn" type="button" data-copy title="复制命令" aria-label="复制命令">' + ICON.copy + '</button>' +
+          '<button class="pbtn" type="button" title="更多" aria-label="更多">' + ICON.more + '</button>' +
+        '</span>' +
+      '</div>' +
+      '<pre class="pop-body' + (c.err ? ' err' : '') + '"></pre>' +
+      '<div class="pop-meta"><span class="cwd"></span>' +
+        (c.exit ? '<span class="sep">·</span><span>退出码 ' + c.exit + '</span>' : '') +
+        '<span class="sep">·</span><span>' + c.ms + '</span>' +
+        (c.log ? '<button class="pop-link" type="button">查看完整日志 ›</button>' : '') +
+      '</div>';
+    el.querySelector('.pop-body').textContent = c.command;
+    el.querySelector('.cwd').textContent = c.cwd;
+    return el;
+  }
+
+  const proSurface = document.getElementById('pro-surface');
+  const curSurface = document.getElementById('cur-surface');
+  const SHOW = 400, HIDE = 120;
+  let active = null, showTimer = 0, hideTimer = 0;
+
+  function hide() {
+    clearTimeout(showTimer); clearTimeout(hideTimer);
+    if (active) { active.pop.remove(); active.row.removeAttribute('aria-describedby'); }
+    active = null;
+  }
+  function position(entry) {
+    const surface = proSurface.getBoundingClientRect();
+    const r = entry.row.getBoundingClientRect();
+    const p = entry.pop.getBoundingClientRect();
+    let left = r.left - surface.left;
+    left = Math.max(8, Math.min(left, surface.width - p.width - 8));
+    let top = r.bottom - surface.top + 6;
+    if (top + p.height > surface.height - 8) {
+      top = r.top - surface.top - p.height - 6;
+      entry.pop.dataset.placement = 'top';
+    }
+    entry.pop.style.left = left + 'px';
+    entry.pop.style.top = top + 'px';
+  }
+  function show(entry) {
+    hide();
+    const pop = buildPopover(entry.c);
+    pop.id = 'cmd-pop-' + entry.idx;
+    proSurface.appendChild(pop);
+    position(entry);
+    active = { ...entry, pop };
+    entry.row.setAttribute('aria-describedby', pop.id);
+    pop.addEventListener('pointerenter', () => clearTimeout(hideTimer));
+    pop.addEventListener('pointerleave', () => { hideTimer = setTimeout(hide, HIDE); });
+  }
+  function schedule(entry) {
+    clearTimeout(hideTimer);
+    if (active && active.idx === entry.idx) return;
+    clearTimeout(showTimer);
+    showTimer = setTimeout(() => show(entry), SHOW);
+  }
+  function scheduleHide() {
+    clearTimeout(showTimer);
+    hideTimer = setTimeout(hide, HIDE);
+  }
+
+  proSurface.querySelectorAll('[data-pop]').forEach((row, idx) => {
+    const entry = { row, idx, c: COMMANDS[idx] };
+    row.addEventListener('pointerenter', () => schedule(entry));
+    row.addEventListener('pointerleave', scheduleHide);
+    row.addEventListener('focus', () => show(entry));
+    row.addEventListener('blur', scheduleHide);
+    row.tabIndex = 0;
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pbtn[data-copy]');
+    if (!btn) return;
+    btn.classList.add('copied');
+    btn.innerHTML = ICON.check;
+    setTimeout(() => { btn.classList.remove('copied'); btn.innerHTML = ICON.copy; }, 1500);
+  });
+
+  const lock = document.getElementById('lock');
+  lock.addEventListener('click', () => {
+    const on = lock.getAttribute('aria-pressed') !== 'true';
+    lock.setAttribute('aria-pressed', String(on));
+    lock.textContent = on ? '解除锁定' : '锁定浮层（常显）';
+    document.querySelectorAll('.native-tip, .pop').forEach((n) => n.remove());
+    if (!on) { active = null; return; }
+    const rows = proSurface.querySelectorAll('[data-pop]');
+    rows.forEach((row, idx) => {
+      const pop = buildPopover(COMMANDS[idx]);
+      proSurface.appendChild(pop);
+      position({ row, pop });
+    });
+    const crows = curSurface.querySelectorAll('.toolrow');
+    const curRows = crows[0].querySelector('.row');
+    const native = document.createElement('div');
+    native.className = 'native-tip';
+    native.textContent = 'npm run test -- tests/frontend/tool-param-summary.test.ts\nnpm run test -- tests/frontend/tool-param-summary.test.ts';
+    const sr = curSurface.getBoundingClientRect(); const rr = curRows.getBoundingClientRect();
+    native.style.left = (rr.left - sr.left + 40) + 'px';
+    native.style.top = (rr.bottom - sr.top + 8) + 'px';
+    native.style.maxWidth = '300px';
+    curSurface.appendChild(native);
+  });
+
+  const theme = document.getElementById('theme');
+  theme.addEventListener('click', () => {
+    const dark = document.documentElement.classList.toggle('dark');
+    theme.setAttribute('aria-pressed', String(dark));
+    theme.textContent = dark ? '深色：开' : '深色：关';
+    if (active) position(active);
+  });
+</script>
+</body>
+</html>

@@ -1,8 +1,10 @@
 import { t, type AppTextKey } from '@/lib/i18n'
 import { summarizeParams } from '@/lib/tool-param-summary'
 import { extractQuickForgeTiming } from '@/lib/tool-execution-events'
+import { CommandSummary } from './shared/command-summary'
 import {
   detailsWithoutDiffText,
+  elapsedMsFromTiming,
   getDiffDetails,
   isRecord,
   ToolDetailsBound,
@@ -60,15 +62,34 @@ export class LocalWorkspaceToolRenderer {
       : this.toolName === 'present_files'
         ? renderPresentedFilesSummary(params)
         : summarizeParams(this.toolName, params, result)
-    const commandText = this.toolName === 'run_command' && typeof params?.command === 'string'
-      ? params.command.replace(/\s+/g, ' ').trim()
-      : ''
     const summaryText = typeof rawSummary === 'string' ? rawSummary : ''
-    const summaryTitle = summaryText && commandText && summaryText !== commandText
-      ? `${summaryText}\n${commandText}`
-      : summaryText
-    const summary = summaryText
-      ? <span className="quickforge-command-summary" title={summaryTitle}>{rawSummary}</span>
+    const details = isRecord(result?.details) ? result.details : undefined
+    const commandBody = typeof params?.command === 'string' && params.command.trim()
+      ? params.command
+      : typeof details?.command === 'string' && details.command.trim()
+        ? details.command
+        : ''
+    const exitCode = typeof details?.code === 'number' ? details.code : undefined
+    const cwd = typeof details?.cwd === 'string' && details.cwd ? details.cwd : undefined
+    const popoverMeta = this.toolName === 'run_command'
+      ? {
+        cwd,
+        exitCode: exitCode === 0 ? undefined : exitCode,
+        durationMs: elapsedMsFromTiming(timing),
+        log: runCommandLogContext(params, result),
+      }
+      : { durationMs: elapsedMsFromTiming(timing) }
+    const summary = summaryText || commandBody
+      ? (
+        <CommandSummary
+          body={commandBody || summaryText}
+          title={t(this.labelKey)}
+          variant={status === 'error' ? 'error' : 'default'}
+          meta={popoverMeta}
+        >
+          {rawSummary}
+        </CommandSummary>
+      )
       : rawSummary
     const diff = getDiffDetails(result?.details)
 

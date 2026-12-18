@@ -58,13 +58,16 @@ describe('ordinary local tool running sweep wiring', () => {
     expect(renderer).toContain('renderConsoleBlock(output, variant, runCommandLogContext(params, result))')
     expect(renderer).toContain("t('consoleWaitingOutput')")
     expect(renderer).toContain("t('consoleNoOutput')")
-    expect(renderer).toContain('{rawSummary}</span>')
+    expect(renderer).toMatch(/\{rawSummary}\s*<\/CommandSummary>/)
     expect(renderer).toContain('{renderTerminateCommandButton(this.toolName, status, result?.details)}')
   })
 
-  it('keeps the command reachable via the title when the summary shows the description', () => {
-    expect(renderer).toContain('title={summaryTitle}')
-    expect(renderer).toContain("? `${summaryText}\\n${commandText}`")
+  it('hands the full command to the hover popover instead of a native title when the summary shows the description', () => {
+    expect(renderer).not.toContain('title={summaryTitle}')
+    expect(renderer).toContain('<CommandSummary')
+    expect(renderer).toContain('body={commandBody || summaryText}')
+    expect(renderer).toContain('log: runCommandLogContext(params, result)')
+    expect(renderer).toContain('exitCode: exitCode === 0 ? undefined : exitCode')
   })
 })
 

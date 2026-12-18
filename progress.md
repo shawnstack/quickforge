@@ -3,13 +3,14 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 宽模式下新建对话界面保持标准宽度（2026-12-18）
+## 工具行悬停浮层替换原生 title（2026-12-18）
 
-- 起因：用户反馈开启「内容宽度 = 宽」后，新建对话界面的输入框也被一同拉宽，希望新建对话保持标准宽度——「宽」只应作用于已有对话的消息与输入区。
-- 实现：`src/styles/foundation.css` 新增不随外观设置变化的 `--quickforge-chat-empty-state-max-width: 56rem`（与标准内容宽度成对声明）；`src/styles/chat/empty-state.css` 的空态三件套——欢迎语标题、输入框 dock（任务启动器在其中随动）、紧贴输入框下方的项目选择器——连同 ≤768px 断点全部改用该变量，该文件不再引用 `--quickforge-chat-content-max-width`。已有对话的输入框仍由 `.quickforge-composer-shell` 跟随内容宽度。
-- 文案：`src/lib/i18n.ts` 的设置提示 `chatContentWidthNote`（中英）改为说明「加宽已有对话的消息与输入框；新建对话页面保持标准宽度」，避免开了宽模式后误以为设置没生效。
-- 测试：新增 `tests/frontend/chat-content-width-css.test.ts`（4 例：标准 / 宽两档定义唯一、对话输入框跟随内容宽度、空态三件套固定标准宽度且不引用内容宽度变量、空态输入框填满固定宽度的 dock）。变异自检：把 dock 改回 `var(--quickforge-chat-content-max-width)`、删掉新变量定义，均变红。
-- 验证：12 个相关测试文件 103 例全绿、改动文件 `npx eslint` 0 问题、`npx tsc -b` 通过、`npm run check:wiki` 无新增 DRIFT；同步 `docs/wiki/src/{styles,components,lib}/README.md`；提交前全量 `npm run test` 7590 通过 / 2 跳过 / 1 失败，唯一失败仍为既有红 `tests/server/ssh-remote-e2e.test.mjs:482`。已按用户指示提交 Git（首版内容宽度设置为 `ff6f7239`）。
+- 起因：用户反馈对话记录里 hover 停在命令行上约 1s 后弹出的原生 `title` 提示难看——系统样式不跟明暗主题、跟光标走、贴边被截断、文本不可选不可复制、第一行还重复行里已有的摘要。来源是 `local-workspace-tool-renderer.tsx` 里 `<span class="quickforge-command-summary" title={summaryTitle}>`，所有本地工具行（run_command / read_file / write_file / edit_file / grep_files…）共用。
+- 设计：`docs/design/command-hover-popover-proposal.html`（左现状右方案、可锁定/切深色）。方案对齐仓内两处先例（`turn-navigation.ts` 的 tooltip、侧栏 `SessionHoverTip`）：悬停 400ms 后在行正下方弹出自定义浮层，头部工具名 + 复制，正文完整命令（保留换行、可选中、超 14rem 内部滚动），底部 cwd / 非 0 退出码 / 耗时 / 「查看完整日志」。
+- 实现：新增 `src/lib/tool-renderers/shared/command-summary.tsx`（`CommandSummary`：portal 到 body + fixed 定位 + 视口夹取 + 下方不够翻上方；show 400ms / hide 120ms 宽限定时器，鼠标从行移进浮层不收起；Esc / 外部滚动 / resize 收起；卸载清两个定时器；`closest('summary')` 挂 focus/blur 供键盘用户；hover 能力用 `useSyncExternalStore` 订阅 `(hover: hover) and (pointer: fine)`，触屏退回原生 title）。`local-workspace-tool-renderer.tsx` 用 `<CommandSummary>` 替换原生 title，`run_command` 时传 cwd / 非 0 退出码 / 耗时 / `runCommandLogContext`。样式 `.quickforge-command-popover*` 写在 `src/styles/chat/tool-summary.css`（同模块不跨模块，全用现有 token，180ms 进入场，reduced-motion 降级）。i18n 新增 `copyCommand` / `commandPopoverCwd` / `commandPopoverExitCode`（中英）。
+- 测试：新增 `tests/frontend/command-summary-popover.test.ts` 11 例——400ms 前不出现后出现且 portal 在 body 不在容器、行→浮层保持 / 离开 120ms 后收起、Esc 收起 + 延迟前离开取消 show、show 定时器 pending 时卸载不留幽灵且无残留定时器、open 态卸载移除 portal 与监听、失败态 `data-variant` + 缺 `outputFile` 不渲染日志入口（这条抓到了一个真缺陷：原实现只判 `meta.log` 非空就渲染按钮，点下去静默无效）、日志入口派发 `view-command-log` 并收起、触屏退回原生 title、复制走剪贴板且 `data-copied` 反馈不收起、空 body 不渲染、键盘 focus/blur 可达。`local-tool-running-sweep.test.ts` 两条旧断言（`title={summaryTitle}` / `{rawSummary}</span>`）改为断言新接线。
+- 验证：5 个相关测试文件 76 例全绿（含 `css-architecture` 契约）、改动文件 `npx eslint` 0 问题、`npx tsc -b` 通过。未跑全量 `npm run test` / `npm run lint`（非发布）。Wiki 未更新：新增组件属 `tool-renderers/shared/` 内部实现，不改变模块职责或公共入口；`docs/wiki/src/lib/README.md` 若有该目录文件清单，提交前可顺手补一行。
+- 坑：worktree 没装依赖，`npm ci` 后才能跑 vitest；jsdom 没有 `matchMedia`，React 的 `onPointerEnter/Leave` 要用冒泡的 `pointerover/out` + `relatedTarget` 触发（直接 dispatch `pointerenter` 无效）；jsdom 测试需在文件头置 `IS_REACT_ACT_ENVIRONMENT = true`（仓库约定，每个测试文件自己置）。
 
 ## Notes
 

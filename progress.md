@@ -3,16 +3,13 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 对话内项目外本机文件路径放开打开（2026-12-18）
+## 宽模式下新建对话界面保持标准宽度（2026-12-18）
 
-- 起因：用户点击对话里的 `C:/Users/.../Desktop/xxx.xlsx` 报「无法打开文件 / Path is outside the selected project」，希望项目外的本机路径不再被拦截。
-- 服务端新增本机打开能力（**不放宽**工作区读 / 写 / 预览沙箱）：
-  - `server/utils/platform.mjs` 新增 `openFileWithDefaultApp()`：Windows 经环境变量 `QUICKFORGE_OPEN_FILE` + PowerShell `ProcessStartInfo` `UseShellExecute=$true` 走文件关联（路径不进命令行，避免注入并支持中文 / 空格），macOS `/usr/bin/open`，Linux `gio open`、`ENOENT` 时回退 `xdg-open`。
-  - `server/routes/filesystem.mjs` 新增 `POST /api/filesystem/open-local`（`server/index.mjs` 把 `requestContext` 透传给 filesystem 路由）：仅限 `isLocalRequest === true`（远程 403 `LOCAL_OPEN_FORBIDDEN`）；拒绝相对路径、UNC 网络共享、控制字符、Windows 保留设备名（400 `LOCAL_FILE_INVALID_PATH`）；不存在 404 `LOCAL_FILE_NOT_FOUND` 且不泄露宿主路径。目录与可执行 / 脚本扩展名（`.exe` `.bat` `.cmd` `.ps1` `.vbs` `.js` `.sh` `.lnk` 等）只在文件管理器打开 / 选中、**不直接执行**；其余文件用系统默认程序打开，失败降级文件管理器定位。
-  - `server/utils/workspace.mjs` 的 `resolveWorkspacePath()` 越界 403 补稳定 `errorCode: 'WORKSPACE_PATH_OUTSIDE_PROJECT'`（原只有 message，前端无法区分越界与敏感路径）。
-- 前端 `src/hooks/useChatFileOpener.ts`（`workspace-api.ts` 新增 `openLocalFilesystemPath`）：有项目时仍先走 `/resolve-path`；越界 403 且非 `WORKSPACE_SENSITIVE_PATH`、目录（400 非文件）、以及无项目会话里的本机绝对路径，回退 `open-local`；同时补上工作区内 PDF / Word / Excel → `document` 预览、PPT / PPTX → `openPresentationFromClick`（此前会误开 Reader）。保留「当前项目 + 请求序号 + inspector scope」三重迟到守卫，回退分支同样受守卫约束。
-- 测试：`tests/server/utils/platform.test.mjs`（+2）、`tests/server/routes/filesystem.test.mjs`（+5，含远程 403、非法路径矩阵、脚本不执行、默认程序失败降级）、`tests/server/routes/workspace-resolve-path.test.mjs`（errorCode 断言）、`tests/frontend/use-chat-file-opener.test.ts`（+5，含项目外回退、敏感路径不回退、无项目直达、文档分流、先发后到竞态）。
-- 验证：定向 7 文件 121 例全绿；提交前全量 `npm run test` 776 文件 775 通过 / 1 失败（既有红 `tests/server/ssh-remote-e2e.test.mjs:482`，见 Notes）、`npx tsc -b` 通过、全量 `npm run lint` exit 0、改动文件零 wiki DRIFT。
+- 起因：用户反馈开启「内容宽度 = 宽」后，新建对话界面的输入框也被一同拉宽，希望新建对话保持标准宽度——「宽」只应作用于已有对话的消息与输入区。
+- 实现：`src/styles/foundation.css` 新增不随外观设置变化的 `--quickforge-chat-empty-state-max-width: 56rem`（与标准内容宽度成对声明）；`src/styles/chat/empty-state.css` 的空态三件套——欢迎语标题、输入框 dock（任务启动器在其中随动）、紧贴输入框下方的项目选择器——连同 ≤768px 断点全部改用该变量，该文件不再引用 `--quickforge-chat-content-max-width`。已有对话的输入框仍由 `.quickforge-composer-shell` 跟随内容宽度。
+- 文案：`src/lib/i18n.ts` 的设置提示 `chatContentWidthNote`（中英）改为说明「加宽已有对话的消息与输入框；新建对话页面保持标准宽度」，避免开了宽模式后误以为设置没生效。
+- 测试：新增 `tests/frontend/chat-content-width-css.test.ts`（4 例：标准 / 宽两档定义唯一、对话输入框跟随内容宽度、空态三件套固定标准宽度且不引用内容宽度变量、空态输入框填满固定宽度的 dock）。变异自检：把 dock 改回 `var(--quickforge-chat-content-max-width)`、删掉新变量定义，均变红。
+- 验证：12 个相关测试文件 103 例全绿、改动文件 `npx eslint` 0 问题、`npx tsc -b` 通过、`npm run check:wiki` 无新增 DRIFT；同步 `docs/wiki/src/{styles,components,lib}/README.md`；提交前全量 `npm run test` 7590 通过 / 2 跳过 / 1 失败，唯一失败仍为既有红 `tests/server/ssh-remote-e2e.test.mjs:482`。已按用户指示提交 Git（首版内容宽度设置为 `ff6f7239`）。
 
 ## Notes
 

@@ -51,7 +51,7 @@ src/styles/
 │   ├── composer.css             # composer 外壳、textarea、回到顶部、命令建议
 │   ├── composer-overlays.css    # slash chip、文件引用建议
 │   ├── composer-controls.css    # 附件、plus 菜单、思考/权限、模型菜单、发送/停止、后台命令图标（`.quickforge-background-command-trigger` + `-badge`，点击直接开右侧面板）与 Subagent 浮层里的命令行 item（`-item` / `-copy` / `-stop` / `-log`，`renderBackgroundCommandItems` 复用）
-│   ├── empty-state.css          # 任务启动器、空对话、项目选择（含「在 workspace 下新建项目」内嵌面板）
+│   ├── empty-state.css          # 任务启动器、空对话、项目选择（含「在 workspace 下新建项目」内嵌面板）；空态的标题 / 输入框 dock / 项目选择器固定标准宽度（`--quickforge-chat-empty-state-max-width`），不随外观「内容宽度 = 宽」变宽
 │   ├── compact.css              # 对话区 icon-only 紧凑模式
 │   ├── interaction-cards.css    # 审批卡与 ask-user 向导卡（含回执分段 .quickforge-ask-answer-choice/-chip/-extra/-extra-label/-extra-text/-empty、跳过态 .quickforge-ask-review-row--skipped / .quickforge-ask-review-skip、已填写徽标 .quickforge-ask-custom-toggle--filled / .quickforge-ask-custom-filled）
 │   ├── runtime-notices.css      # 排队消息、SSE 重连、轮次错误

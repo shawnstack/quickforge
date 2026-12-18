@@ -588,7 +588,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - 动作行两条：「选择项目目录…」走 `onNewProject`（打开 `project-directory-picker`，只选已存在目录）；「新建项目」在 popover 内切到新建面板，只填名称，目录固定建在默认 workspace 下（`onCreateProject` → `POST /api/project/create`），路径预览实时跟随输入
 - 新建面板：Enter 提交、Esc 逐级返回（先清输入再回列表）、创建中禁用输入并显示 spinner；客户端同名/非法字符/超长校验与服务端规则一致，409 时给「直接使用该项目」入口
 - `onCreateProject` 未传入（如远程客户端）时不渲染「新建项目」动作行；创建成功后关闭 popover 并按普通选项流程 `onSelectProject`
-- 样式在 `src/styles/chat/empty-state.css`（`.quickforge-project-picker-*` 与 `.quickforge-project-create-*`）
+- 样式在 `src/styles/chat/empty-state.css`（`.quickforge-project-picker-*` 与 `.quickforge-project-create-*`）；空态的 Hero、输入框 dock 与项目选择器宽度固定为标准宽度，不随外观「内容宽度」设置变宽，契约由 `tests/frontend/chat-content-width-css.test.ts` 守住
 
 ### UI 组件 (button, input, confirm, prompt, toast, mobile-bottom-sheet)
 

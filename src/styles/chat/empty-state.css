@@ -44,7 +44,7 @@
   z-index: 2;
   top: calc(50% - 7.25rem);
   left: 50%;
-  width: min(var(--quickforge-chat-content-max-width), calc(100% - 2rem));
+  width: min(var(--quickforge-chat-empty-state-max-width), calc(100% - 2rem));
   transform: translateX(-50%);
   pointer-events: none;
   text-align: center;
@@ -72,7 +72,7 @@
   z-index: 5;
   top: calc(50% - 1.75rem + var(--quickforge-empty-composer-rest-height));
   left: 50%;
-  width: min(var(--quickforge-chat-content-max-width), calc(100% - 2rem));
+  width: min(var(--quickforge-chat-empty-state-max-width), calc(100% - 2rem));
   padding: 0 !important;
   transform: translate(-50%, -100%);
   background: transparent !important;
@@ -149,7 +149,7 @@ html.dark .quickforge-chat-panel-empty-host .quickforge-composer:focus-within > 
   z-index: 3;
   top: calc(50% + 3.9rem);
   left: 50%;
-  width: min(var(--quickforge-chat-content-max-width), calc(100% - 2rem));
+  width: min(var(--quickforge-chat-empty-state-max-width), calc(100% - 2rem));
   padding-inline: 1rem;
   transform: translateX(-50%);
   pointer-events: none;
@@ -619,12 +619,12 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
 @media (max-width: 768px) {
   .quickforge-empty-chat-hero {
     top: calc(50% - 7rem);
-    width: min(100% - 1.5rem, var(--quickforge-chat-content-max-width));
+    width: min(100% - 1.5rem, var(--quickforge-chat-empty-state-max-width));
   }
 
   .quickforge-chat-panel-empty-host .quickforge-composer-dock,
   .quickforge-empty-project-picker {
-    width: min(100% - 1.5rem, var(--quickforge-chat-content-max-width));
+    width: min(100% - 1.5rem, var(--quickforge-chat-empty-state-max-width));
   }
 
   .quickforge-empty-project-picker {

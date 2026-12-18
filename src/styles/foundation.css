@@ -252,6 +252,7 @@ body {
     --quickforge-sidebar-active-bg: #ffffff;
     --quickforge-main-bg: #ffffff;
     --quickforge-chat-content-max-width: 56rem;
+    --quickforge-chat-empty-state-max-width: 56rem;
     --quickforge-desktop-titlebar-bg: var(--quickforge-sidebar-bg);
   }
 

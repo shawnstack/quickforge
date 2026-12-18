@@ -5,7 +5,7 @@
 ```
 .github/
 ├── workflows/
-│   ├── ci.yml              # CI 工作流 (25 行)
+│   ├── ci.yml              # CI 工作流 (50 行)
 │   ├── desktop-build.yml   # 桌面三端构建工作流
 │   └── lockfile-check.yml  # 依赖锁文件 npm ci 校验工作流 (43 行)
 ├── ISSUE_TEMPLATE/
@@ -16,18 +16,26 @@
 
 ---
 
-## `workflows/ci.yml` — CI 工作流 (25 行)
+## `workflows/ci.yml` — CI 工作流 (50 行)
 
 - **触发**: push / pull request 到 main 或 master 分支
+- **权限**: `contents: read`（不写仓库）
+- **并发**: `concurrency.group = ci-${{ github.ref }}`，`cancel-in-progress: true`（同分支新 push 取消旧 run）
 - **运行环境**: ubuntu-latest
 - **Node 版本**: 跟随 `.nvmrc`（当前 `24`）
-- **步骤**:
+- **job `gates`（Docs & release gates）**——不装依赖，只跑需要仓库文本的确定性校验：
+  1. `actions/checkout@v4`
+  2. `actions/setup-node@v4` (`node-version-file: '.nvmrc'`，不带 npm 缓存，因为下面不跑 `npm ci`)
+  3. `npm run check:wiki:strict`（wiki 行数声明漂移即失败，与 `docs/wiki/README.md` 的「CI 用 strict」对齐）
+  4. `npm run check:release`（`package.json` / `CHANGELOG.md` / `README.md` 版本号三处对齐）
+- **job `build`**:
   1. `actions/checkout@v4`
   2. `actions/setup-node@v4` (`node-version-file: '.nvmrc'`，带 npm 缓存)
   3. `npm ci`
   4. `npm run lint`
   5. `npm run test`
   6. `npm run build`
+- 两个 job 相互独立：`gates` 秒级返回，不会被 `npm run test` 的耗时或失败挡住
 
 ## `workflows/lockfile-check.yml` — 依赖锁文件校验工作流 (43 行)
 

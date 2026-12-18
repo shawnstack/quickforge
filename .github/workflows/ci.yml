@@ -6,7 +6,32 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  gates:
+    name: Docs & release gates
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Wiki line claims (strict)
+        run: npm run check:wiki:strict
+
+      - name: Release consistency
+        run: npm run check:release
+
   build:
     runs-on: ubuntu-latest
 

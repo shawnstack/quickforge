@@ -77,7 +77,7 @@ ServerAgent、converter、displayEntries 与 Goal 计划确认仍使用完整消
 components/
 ├── chat/
 │   ├── ChatConversationSurface.tsx # 主聊天与 Side Chat 共用的薄 conversation 布局/背景壳 (16 行)
-│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(511 行)
+│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(512 行)
 │   ├── panel-wiring/               # ChatPanelHost 的无 Hook 子系统接线（主 effect 按原顺序调用）
 │   │   ├── composer-input.ts       # 草稿捕获/落盘、editor input/file-change、侧聊草稿与初始恢复
 │   │   ├── composer-suggestions.ts # `/`、`+`、`@`、task launcher 建议与建议草稿恢复
@@ -281,7 +281,7 @@ components/
 
 ## 核心组件说明
 
-### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 511 行)
+### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 512 行)
 
 - 模块拆分（2026-10-26）：`ChatPanelHost.tsx` 2270 → 1750 行，主 effect ~1345 → 838 行。草稿/编辑器输入、建议、消息队列、审批卡对账、装饰调度五个子系统移到 `panel-wiring/*.ts` 的纯 setup 函数；主 effect 保持原调用顺序与 cleanup 顺序，effect 数量/依赖数组不变。装饰层所有权租约、CSS selector 契约、`decorate()` 本体、agent 事件扇出与 scroll sync 仍留在 host（与测试和 DOM 契约强耦合）。
 - **上下文浮层「压缩上下文」按钮接线**：`compactionAvailable = !sideChatMode && !readOnly && !('shareId' in agent) && sessionSource !== 'acp' && effectiveCapabilities.compaction`——分享页、只读视图、侧聊、ACP 会话与 bot 之外的页面策略都不传 `onCompact`，按钮不渲染（bot 会话 `compaction` 为真，按钮照常显示）。编排在 `panel-wiring/manual-compaction.ts` 的 `setupManualCompaction`：`send` 经 `waitForComposerSend(panel)` 走 composer 的 `onSend`（就是就地编辑提交用的那条桥），所以按钮字面上等于「替用户敲了 /compact」；订阅里每个事件转发给 `manualCompaction.handleEvent`，`agent_end` 结算——本次运行内收到过 `auto_compact_completed` 才弹「上下文已压缩」toast，带 error 弹「压缩失败」toast，「历史不够」既不算完成也不算失败、对话里已有回执所以不弹；composer 在无模型 / 无 API key / 已流式时静默返回，8 秒内没等到 `agent_start` 由看门狗复位按钮。按钮禁用条件 `agent.state.isStreaming || leaseObservedNow() || !agentCanWrite()`；租约归属与 toast action 都是**实时读**（`agent.state.sessionLease` / `useTaskToastsStore.getState()`），不进主 effect 依赖数组——只有 `effectiveCapabilities.compaction` 加入了数组（与 `goal` / `capabilitySuggestions` 同列），避免为这个按钮让整个面板在租约心跳期间重建。
@@ -765,4 +765,14 @@ SSH 远端执行前端交互层：统一消费 `useSshStore` 状态与事件流�
 - **桌面判定单一来源**：`src/lib/desktop-app.ts` 的 `isDesktopApp()`（原先在更新检查、连接提示、关于页各写了一份）。
 
 验证：`tests/frontend/agent-browser-panel-contract.test.ts`、`desktop-browser-bridge.test.ts`。设计与安全边界见 [桌面端内嵌 AI 浏览器](../../../architecture/desktop-agent-browser.zh-CN.md)。
+
+## Bot 过程页签（`bot-process`，2026-12-18）
+
+- bot 模式 `processDisplayMode: 'bot-panel'`：对话区不渲染过程组（顶部过程条与原地展开体都不画），助手回复底部操作栏保留「查看过程」（`data-quickforge-action="open-bot-process"`，`MessageActionProcessToggle.kind: 'open-panel'`，普通对话仍是 `toggle-process` 原地展开）。
+- 点击经 `onOpenBotProcess`（`App.tsx` 的 `openBotProcess`，从 `AppMain` → `ChatPanelHost` → `surface-props` 的 `MessageActionsConfig` 透传）→ `requestWorkspaceInspector({ kind: 'bot-process', payload })`；payload 是 `src/lib/bot-process-turn.ts` 的 `BotProcessTabPayload`（`turnKey` + `anchorMessageIndex` + 可选 id/timestamp + `turnNumber`）。
+- `WorkspaceInspector` 新增 `bot-process` 运行时 tab：不入 `+` 菜单（`panelTabMeta` 返回 `undefined`）、不落盘（`serializePanelTabs` 跳过）、`upsertBotProcessTab` 按 `turnKey` 去重——同一轮再点只聚焦已有页签，不同轮各开一个页签、互不合并。
+- 内容组件 `BotProcessTabContent.tsx`：订阅 `botProcessAgent`（`App.tsx` 经 `app-view-props` 传 `agentManager.agent`）的过程事件，用 `resolveBotProcessTurnRange` 切出这一轮的 messages（该轮 user 消息 → 下一个 user 消息之前），交给 `MessageList`（原生过程折叠，`processScopeKey: bot-process:<sessionId>:<turnKey>`）复刻 subagent 运行详情的行渲染；尾巴仍在跑时带上 `streamingMessage` 与 1s live clock。
+- 无项目 scope 放行：`shouldHandleWorkspaceInspectorRequest` 对 `bot-process` 允许缺省 `projectId`，`WorkspaceInspector` 的「请选择项目」占位同样放行 `bot-process`。
+
+验证：`tests/frontend/bot-process-panel.test.ts`、`bot-result-first-process.test.ts`。
 

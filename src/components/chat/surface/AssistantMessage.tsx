@@ -123,19 +123,40 @@ export const AssistantMessage = memo(function AssistantMessage({
   const actionsConfig = useMessageActions()
   const renderReactActions = Boolean(actionsConfig && !isStreaming && actionMessageIndex !== undefined)
   const resolvedScopeKey = processScopeKey ?? 'default'
+  const processGroupPlan = processPlan?.processGroup ?? null
+  const processPlacement = processGroupPlan?.placement
+  const isPanelProcess = processPlacement === 'panel'
   const canAttachProcessToActionBar = Boolean(
-    processPlan?.processGroup?.placement === 'action-bar'
+    (processPlacement === 'action-bar' || isPanelProcess)
     && renderReactActions
     && showActionBar
     && actionsConfig,
   )
-  const topProcessGroup = canAttachProcessToActionBar ? null : processPlan?.processGroup ?? null
-  const inlineProcessPlan = canAttachProcessToActionBar ? processPlan?.processGroup ?? null : null
+  const topProcessGroup = isPanelProcess || canAttachProcessToActionBar ? null : processGroupPlan
+  const inlineProcessPlan = canAttachProcessToActionBar && !isPanelProcess ? processGroupPlan : null
+  const panelProcessPlan = isPanelProcess && canAttachProcessToActionBar ? processGroupPlan : null
   const { expanded: inlineProcessExpanded, toggle: toggleInlineProcess } = useProcessGroupExpanded(
     resolvedScopeKey,
     inlineProcessPlan,
   )
   const actionBarProcessToggle = useMemo(() => {
+    if (panelProcessPlan) {
+      const record = message as unknown as { id?: unknown; timestamp?: unknown }
+      return {
+        kind: 'open-panel' as const,
+        label: t('viewProcess'),
+        title: panelProcessPlan.label,
+        expanded: false,
+        onToggle: () => {
+          actionsConfig?.onOpenBotProcess?.({
+            turnKey: panelProcessPlan.turnKey,
+            anchorMessageIndex: actionMessageIndex ?? -1,
+            anchorMessageId: typeof record.id === 'string' && record.id ? record.id : undefined,
+            anchorTimestamp: typeof record.timestamp === 'number' ? record.timestamp : undefined,
+          })
+        },
+      }
+    }
     if (!inlineProcessPlan) return undefined
     return {
       label: inlineProcessExpanded ? t('hideProcess') : t('viewProcess'),
@@ -144,7 +165,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       controlsId: processGroupBodyId(inlineProcessPlan.turnKey),
       onToggle: toggleInlineProcess,
     }
-  }, [inlineProcessExpanded, inlineProcessPlan, toggleInlineProcess])
+  }, [actionsConfig, actionMessageIndex, inlineProcessExpanded, inlineProcessPlan, message, panelProcessPlan, toggleInlineProcess])
 
   const parts = assistantContentParts(message, { hidePendingToolCalls, pendingToolCalls, toolResultsById, isStreaming })
   const inlineCardsEnabled = usePluginFeatureEnabled('inline-cards')

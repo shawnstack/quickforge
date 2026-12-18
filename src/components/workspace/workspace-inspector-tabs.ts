@@ -2,6 +2,7 @@ import type { DocumentFormat } from './artifact-preview-utils'
 import type { GitFileDiffResponse, WorkspaceFileResponse } from './workspace-types'
 import type { SubagentRunPayload } from '@/lib/subagent-run-detail'
 import type { WorkflowRunPayload } from '@/lib/workflow-run-payload'
+import type { BotProcessTabPayload } from '@/lib/bot-process-turn'
 
 export type ReaderMode = 'file' | 'diff' | 'browser'
 
@@ -24,7 +25,7 @@ export type ReaderTab = {
 }
 
 export type WorkspacePanelPrimaryTabKind = 'files' | 'review' | 'terminal' | 'background-tasks' | 'browser' | 'side-chat'
-export type WorkspacePanelTabKind = WorkspacePanelPrimaryTabKind | 'reader' | 'document' | 'subagent' | 'workflow' | 'goal' | 'agent-browser'
+export type WorkspacePanelTabKind = WorkspacePanelPrimaryTabKind | 'reader' | 'document' | 'subagent' | 'workflow' | 'goal' | 'agent-browser' | 'bot-process'
 
 export type WorkspacePanelTab = {
   id: string
@@ -41,6 +42,7 @@ export type WorkspacePanelTab = {
   goal?: { sessionId: string; goalId: string; view: 'progress' | 'edit' }
   subagentRun?: SubagentRunPayload
   workflowRun?: WorkflowRunPayload
+  botProcess?: BotProcessTabPayload
   reloadNonce?: number
 }
 
@@ -177,7 +179,7 @@ export function serializePanelTabs(
 ): PersistedWorkspaceInspectorTabs {
   const persistedTabs = tabs.flatMap((tab): PersistedWorkspacePanelTab[] => {
     if (tab.kind === 'subagent' || tab.kind === 'workflow' || tab.kind === 'side-chat' || tab.kind === 'goal' || tab.kind === 'background-tasks') return []
-    if (tab.kind === 'agent-browser') return []
+    if (tab.kind === 'agent-browser' || tab.kind === 'bot-process') return []
     if (tab.kind === 'reader') {
       const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
       if (!reader || reader.mode !== 'file') return []
@@ -297,6 +299,30 @@ export function upsertWorkflowRunTab(
   }
   return {
     tabs: [...tabs, { id: newTabId, kind: 'workflow', workflowRun: payload }],
+    tabId: newTabId,
+    created: true,
+  }
+}
+
+function findBotProcessTab(tabs: readonly WorkspacePanelTab[], turnKey: string) {
+  return tabs.find((tab) => tab.kind === 'bot-process' && tab.botProcess?.turnKey === turnKey)
+}
+
+export function upsertBotProcessTab(
+  tabs: readonly WorkspacePanelTab[],
+  payload: BotProcessTabPayload,
+  newTabId: string,
+): { tabs: WorkspacePanelTab[]; tabId: string; created: boolean } {
+  const existing = findBotProcessTab(tabs, payload.turnKey)
+  if (existing) {
+    return {
+      tabs: tabs.map((tab) => tab.id === existing.id ? { ...tab, botProcess: payload } : tab),
+      tabId: existing.id,
+      created: false,
+    }
+  }
+  return {
+    tabs: [...tabs, { id: newTabId, kind: 'bot-process', botProcess: payload }],
     tabId: newTabId,
     created: true,
   }

@@ -1,9 +1,11 @@
-.quickforge-subagent-trace .qf-markdown-block {
+.quickforge-subagent-trace .qf-markdown-block,
+.quickforge-bot-process-trace .qf-markdown-block {
   font-size: var(--quickforge-message-font-size, 14px);
   overflow-wrap: anywhere;
 }
 
-.quickforge-subagent-trace .qf-markdown-block :where(p, li) {
+.quickforge-subagent-trace .qf-markdown-block :where(p, li),
+.quickforge-bot-process-trace .qf-markdown-block :where(p, li) {
   line-height: var(--quickforge-message-line-height, 1.625);
 }
 

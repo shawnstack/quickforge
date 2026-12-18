@@ -5,7 +5,8 @@ import type { WorkspacePanelView } from './workspace-types'
 import { subagentRunStore, type SubagentRunPayload } from '@/lib/subagent-run-detail'
 import { workflowRunStore, type WorkflowRunPayload } from '@/lib/workflow-run-payload'
 import { findBrowserTabToReuse } from './workspace-tab-file-path'
-import { nextPanelTabIndexFromTabs, readPersistedPanelTabs, reorderPanelTabs, updateSubagentRunTab, updateWorkflowRunTab, upsertSubagentRunTab, upsertWorkflowRunTab, writePersistedPanelTabs } from './workspace-inspector-tabs'
+import { nextPanelTabIndexFromTabs, readPersistedPanelTabs, reorderPanelTabs, updateSubagentRunTab, updateWorkflowRunTab, upsertBotProcessTab, upsertSubagentRunTab, upsertWorkflowRunTab, writePersistedPanelTabs } from './workspace-inspector-tabs'
+import type { BotProcessTabPayload } from '@/lib/bot-process-turn'
 import type { PersistedWorkspaceInspectorTabs, ReaderTab, WorkspacePanelPrimaryTabKind, WorkspacePanelTab, WorkspacePanelTabKind } from './workspace-inspector-tabs'
 
 export function viewFromPanelKind(kind: WorkspacePanelPrimaryTabKind): WorkspacePanelView {
@@ -42,8 +43,9 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal }: { 
 
   const openSubagentRunTabRef = useRef<((payload: SubagentRunPayload) => void) | undefined>(undefined)
   const openWorkflowRunTabRef = useRef<((payload: WorkflowRunPayload) => void) | undefined>(undefined)
+  const openBotProcessTabRef = useRef<((payload: BotProcessTabPayload) => void) | undefined>(undefined)
   const openAgentBrowserTabRef = useRef<(() => void) | undefined>(undefined)
-  return { initialPanelTabStateRef, panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, setDraggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, nextPanelTabIndexRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openAgentBrowserTabRef }
+  return { initialPanelTabStateRef, panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, setDraggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, nextPanelTabIndexRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, openAgentBrowserTabRef }
 }
 
 /* eslint-enable react-hooks/refs */
@@ -74,7 +76,7 @@ export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTa
   }, [activePanelTabId, panelTabs, setActivePanelTabId])
 }
 
-export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, setDraggingPanelTabId, setMenuOpen, setTabListOpen, nextPanelTabIndexRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openAgentBrowserTabRef, onClearSideChat, onOpenChange, updatePanelTab }: TabState & { onClearSideChat: () => void; onOpenChange: (open: boolean) => void; updatePanelTab: (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => void }) {
+export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, setDraggingPanelTabId, setMenuOpen, setTabListOpen, nextPanelTabIndexRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, openAgentBrowserTabRef, onClearSideChat, onOpenChange, updatePanelTab }: TabState & { onClearSideChat: () => void; onOpenChange: (open: boolean) => void; updatePanelTab: (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => void }) {
   function createPanelTab(kind: WorkspacePanelTabKind, options?: { url?: string; readerTab?: ReaderTab; document?: { path: string; format: DocumentFormat }; reviewView?: 'review' | 'changes' }): WorkspacePanelTab {
     const id = `${kind}-${nextPanelTabIndexRef.current++}`
     if (kind === 'browser') return { id, kind, url: options?.url || '' }
@@ -132,6 +134,17 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
   }
 
   openWorkflowRunTabRef.current = openWorkflowRunTab
+
+  function openBotProcessTab(payload: BotProcessTabPayload) {
+    const nextId = `bot-process-${nextPanelTabIndexRef.current}`
+    const result = upsertBotProcessTab(panelTabs, payload, nextId)
+    if (result.created) nextPanelTabIndexRef.current += 1
+    setPanelTabs(result.tabs)
+    setActivePanelTabId(result.tabId)
+    setMenuOpen(false)
+  }
+
+  openBotProcessTabRef.current = openBotProcessTab
 
   function openAgentBrowserTab() {
     const existing = panelTabs.find((tab) => tab.kind === 'agent-browser')

@@ -3,15 +3,22 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## wiki 行号漂移清理（2026-12-18）
+## Bot 对话净化：执行过程移入侧栏 tab（2026-12-18，已实现）
 
-- 需求（用户原话）：「清理 QuickForge 的 wiki 行号漂移（只改文档里的数字，风险很低）」。范围就是让 `npm run check:wiki` 全绿，不动任何源码、不改写法、不增删声明。
-- 做法：先 `npm run check:wiki` 拿清单（12 处 DRIFT，与 `progress.md` Notes 记录一致），每处都先用 `node -e` 独立复算换行符数量（wc -l 口径）确认校验器的 `actual` 没算错，再改文档数字；改完用 `--strict` 复核。
-- 12 处明细（原 → 现）：`server/routes/README.md` 3 处 —— `project.mjs` 表行 377→387、小节标题 `## project.mjs (377→387 行)`、`ssh.mjs` 表行 282→285；`src/components/README.md` 8 处 —— 目录树 4 处（`settings/` 下 `SshHostFormDialog.tsx` 291→332、`ssh/` 下 `SshHostKeyDialog.tsx` 90→132、`SshRemoteDirectoryDialog.tsx` 300→317、`useSessionSshHeader.ts` 33→126）+「SSH 远程执行」小节同 4 个文件各一处（`settings/SshHostFormDialog.tsx` 291→332、`ssh/SshHostKeyDialog.tsx` 90→132、`ssh/SshRemoteDirectoryDialog.tsx` 300→317、`ssh/useSessionSshHeader.ts` 33→126）；`src/lib/README.md` 1 处 —— `server-agent-types.ts` 表行 269→276。
-- 验证：`npm run check:wiki:strict` 通过，`matched=458 resolved=445 historical=13 unresolved=0 nonRepo=0 bad=0`（改前 `resolved=433 bad=12`，12 处由「数字对不上」转为已核对；`unresolved` 前后都是 0，说明没有把声明改歪成漏检）。`git diff -U0 docs/wiki/` 逐行复核：只有数字变，说明文字、括号、路径前缀、表格列数一字未动。**未跑 test / lint / build**——本轮只改 `docs/wiki/` 下三份 README 的数字，`src/`、`server/`、`tests/` 零改动，eslint / vitest 都不覆盖 wiki 文档；本轮针对性检查就是 `check:wiki:strict`。
-- 无相关测试可跑：`tests/` 下 grep `check-wiki-line-claims` 零命中，校验器 `scripts/check-wiki-line-claims.mjs` 没有配套测试文件（如需可另立一条线补）。
-- 未触碰：`src/styles/*`、`docs/wiki/src/styles/README.md`、`tests/frontend/font-size-tokens-css.test.ts` 属并行线「输入框字号接入统一 token」（已由 `f651f95b` 独立提交），本轮只写自己的三份 wiki README 与状态文件。
-- Git：`05e11e4a docs(wiki): 清理行号漂移，check:wiki 归零`（5 文件，41 增 / 13 删），已推送 `origin/dev`（`4f2b39f4..05e11e4a`，`rev-list` 复核 `0 0`）。提交钩子跑了全量 `eslint .` 通过（0 errors，3 warning 来自既有 `coverage/`）。
+- 需求（用户原话）：bot 对话只保持纯净对话；「底部的『查看过程』点击查看详情 在侧边栏 tab 展开 展开只看本轮的详情 其他任何都不要合并 点一个就打开一个查看过程 互相不合并」；「具体过程和 subagent 应该很像」。
+- 设计稿：`docs/design/bot-process-panel.html`（v4 定形；v1 全局台账、v2 多轮列表、v3 轮次胶囊都被否，过程都记在设计稿末尾说明区）。
+- 实现（按文件）：
+  - 过程模型：`process-folding/state.ts` 的 `ProcessDisplayMode` 加 `'bot-panel'`；`process-turn-model.ts` 的 `ProcessGroupPlacement` 加 `'panel'`（`bot-panel` 下过程组挂最后一条助手，`visiblePartKeys` 仍只留最终总结）；`AppMain.tsx` 在 `botMode || isBotProject(currentToolProject)` 时透传 `'bot-panel'`（原 `'result-first'`）。
+  - 对话区：`AssistantMessage.tsx` 在 `panel` placement 下不渲染过程组（top / inline 都不画），操作栏按钮 `kind: 'open-panel'`（`data-quickforge-action="open-bot-process"`、无 `aria-expanded`）；`MessageActionBar.tsx` 支持 `kind` 与可选 `controlsId`；点击调 `MessageActionsConfig.onOpenBotProcess`。
+  - 透传链：`App.tsx` 新增 `openBotProcess(anchor)`（算 `turnNumber` 后 `requestWorkspaceInspector({ kind: 'bot-process', payload })`）→ `app-view-props.ts` → `AppMain.openBotProcess` → `ChatPanelHost` → `panel-host/types.ts`（`onOpenBotProcess` 进 `PropsRef`）→ `panel-host/surface-props.ts` 的 `messageActions.onOpenBotProcess`（`hasOpenBotProcess` 开关，readOnly 下禁用）；`app-view-props.ts` 另把 `agentManager.agent` 作为 `botProcessAgent` 传给 `WorkspaceInspector`。
+  - 侧栏 tab：`workspace-types.ts` 加 `kind: 'bot-process'` 请求分支；`workspace-inspector-tabs.ts` 加运行时 kind `bot-process` + `botProcess` 载荷 + `upsertBotProcessTab`（按 `turnKey` 去重）+ `serializePanelTabs` 跳过；`useInspectorTabs.ts` 加 `openBotProcessTab`；`WorkspaceInspector.tsx` 消费请求并渲染 `BotProcessTabContent`、无项目占位放行 `bot-process`；`workspace-panel-tabs.ts` 标签/标题「第 N 轮」；`WorkspaceTabStrip.tsx` Activity 图标（单独一行 import，保住旧测试的 import 正则）；`useInspectorLayout.ts` 打开该 tab 时自动拉宽。
+  - 面板内容：新 `BotProcessTabContent.tsx`（订阅 agent 过程事件 `useBotProcessRevision` + `useLiveClock`）与新 `src/lib/bot-process-turn.ts`（`resolveBotProcessTurnRange` 切出该轮 user 消息 → 下一个 user 消息之前的切片，带 id/timestamp 回退定位）；切片交给 `MessageList`（原生过程折叠，同 subagent 运行详情），头部「第 N 轮 · 时间 · 执行中/处理出错 + `trace.turnStat`」，空态「这一轮的过程已不可用」。
+  - i18n：`botProcessTurnLabel`（第 {index} 轮）/ `botProcessUnavailable`（中英各一对）；`styles/chat/markdown-content.css` 把 `.quickforge-bot-process-trace` 并入 subagent trace 的 markdown 字号规则。
+- 测试：新增 `tests/frontend/bot-process-panel.test.ts`（切片纯函数与回退定位、`bot-panel` placement 与 visiblePartKeys、对话区无过程组且出现 `open-bot-process` 按钮、点击回传 `anchorMessageIndex`/`turnKey`、流式期间对话区保持纯净、页签按 `turnKey` 去重与「第 N 轮」标题、无项目 scope 请求可消费、面板只渲染本轮、空态、接线契约）；`tests/frontend/bot-result-first-process.test.ts` 的 AppMain 契约断言 `'result-first'` → `'bot-panel'`（`result-first` 自身行为与测试保留，普通对话/回退 unaffected）。
+- 验证：`node_modules\.bin\tsc.cmd -b` 通过；全量 `vitest run` **783 个测试文件全绿**；`eslint .` 通过（exit 0）；`npm run build` 通过（tsc + vite build + precompress）；`node scripts/check-wiki-line-claims.mjs` → `bad=0`（同步了 `App.tsx` 496、`ChatPanelHost.tsx` 512、`i18n.ts` 5904 三处行数声明；更新 `docs/wiki/server/bots.md` §7/§8、`docs/wiki/src/components/README.md` 新增「Bot 过程页签（bot-process）」小节）。
+- 环境备注：本 worktree 原本没有 `node_modules`，为跑校验用 `mklink /J node_modules C:\Users\20159\IdeaProjects\quickforge\node_modules` 做了本地目录联接（不在版本控制内，未改任何受控文件）。
+- 未做（超出本次确认范围）：bot 模式下顶栏「对话 / 轨迹」切换未隐藏；侧栏 Bot 行没有加「执行过程」图标（设计稿里是可选项，用户确认的入口只有底部「查看过程」）；「正在回复」那行的查看过程入口未加（运行中只有完成后的回复带按钮）。
+- 待用户验证：实际 app 里点一下「查看过程」确认 tab 呈现；不同轮并排 vs 单 tab 替换、tab 标题文案若想改一句话即可。
 
 ## Notes
 

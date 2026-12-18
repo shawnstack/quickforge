@@ -31,10 +31,11 @@ import type { MessageActionsConfig } from './message-actions-context'
 const ACTION_BUTTON_CLASS = 'pointer-events-auto inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40'
 
 export type MessageActionProcessToggle = {
+  kind?: 'toggle' | 'open-panel'
   label: string
   title: string
   expanded: boolean
-  controlsId: string
+  controlsId?: string
   onToggle: (target: HTMLElement) => void
 }
 
@@ -187,10 +188,10 @@ export const MessageActionBar = memo(function MessageActionBar({
       {isAssistant && processToggle ? (
         <button
           type="button"
-          data-quickforge-action="toggle-process"
+          data-quickforge-action={processToggle.kind === 'open-panel' ? 'open-bot-process' : 'toggle-process'}
           title={processToggle.title}
-          aria-controls={processToggle.controlsId}
-          aria-expanded={processToggle.expanded}
+          aria-controls={processToggle.kind === 'open-panel' ? undefined : processToggle.controlsId}
+          aria-expanded={processToggle.kind === 'open-panel' ? undefined : processToggle.expanded}
           className="quickforge-message-process-toggle pointer-events-auto inline-flex h-7 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
           onClick={handleToggleProcess}
         >

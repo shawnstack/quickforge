@@ -1,6 +1,9 @@
-import { createElement } from 'react'
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { appCss } from '../helpers/app-css'
 
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import { BotHeartbeatMessage } from '../../src/components/chat/surface/BotHeartbeatMessage'
@@ -52,6 +55,35 @@ describe('BotHeartbeatMessage', () => {
     expect(html).toContain('woke on its own')
     expect(html).not.toContain('user-message-container')
     expect(html).not.toContain('这不是用户在跟你说话')
+  })
+
+  it('keeps the entire instruction in a fixed-height scroll area below the toggle', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const content = `${HEARTBEAT_TEXT}\n\n${'检查任务进度。\n\n'.repeat(80)}末尾记录`
+    const message = { ...markedHeartbeat(), content } as unknown as AgentMessage
+    try {
+      act(() => root.render(createElement(BotHeartbeatMessage, { message })))
+      const toggle = host.querySelector('button')!
+      const selector = '.quickforge-bot-heartbeat-body'
+      expect(host.querySelector(selector)).toBeNull()
+      act(() => toggle.click())
+      const detail = host.querySelector<HTMLElement>(selector)!
+      expect(detail.textContent).toContain('末尾记录')
+      expect(detail.contains(toggle)).toBe(false)
+      expect(detail.querySelector('time')).toBeNull()
+      expect(detail.tabIndex).toBe(0)
+      const rule = appCss.split(`${selector} {`)[1]?.split('}')[0] ?? ''
+      expect(rule).toMatch(/\sheight: min\(14rem, 40dvh\);/)
+      expect(rule).toContain('overflow: auto;')
+      act(() => toggle.click())
+      expect(host.querySelector(selector)).toBeNull()
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps the raw instruction available for the expanded body', () => {

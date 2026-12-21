@@ -22,6 +22,7 @@ import {
 } from './mascot/mascot-geometry'
 import { resolveMascotTitle } from './mascot/mascot-state'
 import { BotMascotAppearanceControls } from './BotMascotAppearanceControls'
+import { BotReflectionSection } from './BotReflectionSection'
 import {
   DIALOG_CARD,
   DIALOG_FIELD,
@@ -102,6 +103,8 @@ export function BotSettingsDialog({
   const botIdRef = useRef<string | null>(bot?.id ?? null)
   const onChangedRef = useRef(onChanged)
   const detailRequestSeq = useRef(0)
+  const [memoryRefresh, setMemoryRefresh] = useState(0)
+  const refreshMemory = useCallback(() => setMemoryRefresh((version) => version + 1), [])
 
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -390,6 +393,7 @@ export function BotSettingsDialog({
             />
           </section>
 
+          <BotReflectionSection key={bot.id} botId={bot.id} onMemoryChange={refreshMemory} />
           <BotFeedSection
             botId={bot.id}
             heartbeatEnabled={heartbeat?.enabled !== false}
@@ -397,7 +401,7 @@ export function BotSettingsDialog({
             onWoke={reloadDetail}
           />
           <BotHeartbeatTemplateSection botId={bot.id} onError={setError} />
-          <BotMemorySection botId={bot.id} onError={setError} />
+          <BotMemorySection botId={bot.id} refresh={memoryRefresh} onError={setError} />
           <BotWorkspaceSection
             botId={bot.id}
             workspacePath={bot.workspacePath}

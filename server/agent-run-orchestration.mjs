@@ -1,4 +1,5 @@
 import { agentSessions } from './agent-session-store.mjs'
+import { interruptReflectionForSession } from './bot-reflection-activity.mjs'
 import {
   syncSessionFromStorage,
   restoreAgent,
@@ -87,6 +88,7 @@ function prepareHeartbeatMessage(session, message) {
  * Returns immediately; events are streamed via the event bus.
  */
 export async function runPrompt(sessionId, message, selectedCapabilities = [], promptCommand = null, transientContextPrompt = null, modelAccessContext = null, contextReferences = undefined) {
+  interruptReflectionForSession(sessionId)
   let session = await syncSessionFromStorage(sessionId)
   if (!session) {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })

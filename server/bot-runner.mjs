@@ -1,4 +1,5 @@
 import { logger } from './utils/logger.mjs'
+import { beginHeartbeat, cancelReflections, endHeartbeat } from './bot-reflection-activity.mjs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
@@ -152,7 +153,7 @@ function watchBotHeartbeatReport(bot, sessionId, reportKey, options = {}) {
   return finish
 }
 
-const running = new Set()
+const scheduledReflections = new Set()
 let timer = null
 let tickPromise = null
 
@@ -245,10 +246,7 @@ async function markIdle(bot, reason) {
  */
 export async function runBotHeartbeat(bot, options = {}) {
   const botId = bot.id
-  if (running.has(botId)) {
-    return { woke: false, reason: 'already-waking' }
-  }
-  running.add(botId)
+  if (!beginHeartbeat(botId)) return { woke: false, reason: 'already-waking' }
   try {
     await ensureBotWorkspace(bot).catch(() => {})
     if (!bot?.sessionId || !(await sessionExists(bot.sessionId))) {
@@ -337,8 +335,19 @@ export async function runBotHeartbeat(bot, options = {}) {
       return { woke: false, reason: isGenerating ? 'generating' : 'error' }
     }
   } finally {
-    running.delete(botId)
+    endHeartbeat(botId)
   }
+}
+
+function scheduleReflection(bot, now) {
+  if (!bot.reflection?.enabled || Date.parse(bot.reflection.nextRunAt) > now || scheduledReflections.has(bot.id)) return
+  scheduledReflections.add(bot.id)
+  void import('./bot-reflection.mjs')
+    .then(({ runReflection }) => scheduledReflections.has(bot.id) && runReflection(bot.id))
+    .catch(error => {
+      if (error.statusCode !== 409 && error.statusCode !== 404) logger.warn('Bot reflection failed', { botId: bot.id, status: error.statusCode })
+    })
+    .finally(() => scheduledReflections.delete(bot.id))
 }
 
 async function botTick() {
@@ -346,6 +355,8 @@ async function botTick() {
   const now = Date.now()
   for (const bot of bots) {
     const heartbeat = bot.heartbeat || {}
+    const heartbeatDue = heartbeat.enabled && Date.parse(heartbeat.nextRunAt) <= now
+    if (!heartbeatDue) scheduleReflection(bot, now)
     if (!heartbeat.enabled) continue
     if (!heartbeat.nextRunAt) {
       await patchBotRecord(bot.id, (existing) => ({
@@ -378,6 +389,8 @@ export function startBotRunner() {
 }
 
 export function stopBotRunner() {
+  scheduledReflections.clear()
+  cancelReflections()
   if (!timer) return
   clearInterval(timer)
   timer = null

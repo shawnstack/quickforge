@@ -102,6 +102,16 @@
 - **投喂**：`POST /api/bots/:id/inbox`（`appendBotInbox`）在工作区锁内把文本带时间戳追加进 `.bot/inbox.md`；心跳开着时原子提前 `nextRunAt`（响应返回 `willWakeSoon: true`），心跳关着时提示已入收件箱并支持 `wakeNow: true` 立刻催醒。唤醒时服务端经 `claimBotInbox` 原子认领内容注入 `<bot_inbox>`：成功发出后归档至 `.bot/inbox-processed.md`（期间新到投喂写入全新 `inbox.md` 不会丢失）；启动失败则通过 `releaseClaimedInbox` 归还头部。
 - **催醒**：侧栏 bot 行 hover 出「催它一下」（`AlarmClock`），设置弹窗心跳状态卡也提供「催它一下」，调 `POST /api/bots/:id/wake` 跳过判活立刻跑一跳；busy 时禁用。
 
+### 4.4 Bot 自省：独立于心跳的私有复盘
+
+[自省循环图](../../design/bot-reflection-cycle.svg) · 入口：Bot 设置 → 心跳下方「自省」。不是全局 Dreaming，不创建任务、会话或聊天消息。报告在该 Bot 的设置页查看。
+
+- **触发**：`bots.mjs` 为新旧 Bot 补齐 `reflection`。自动默认关闭、仅建议；开启后按本机时间每天一次（默认 03:00），周日用深度替代轻量。手动始终深度。`bot-runner.mjs` 复用 30 秒 tick，不依赖心跳开关；心跳同时到期时优先心跳，忙时等下一次检查。错过多次合并一次，跨周日按深度处理。无新资料的定时检查跳过模型；普通失败记 `failed` 并推进到下次排期。
+- **并发**：`bot-reflection-activity.mjs` 维护进程内每 Bot 互斥；`agent-run-orchestration.mjs` 中新对话抢占会中断同会话自省，定时检查不消耗窗口。`bot-reflection.mjs` 在调用前、返回后及改名写入前检查忙态，配置更新只允许时间、模式和开关，使用版本校验。
+- **资料**：`bot-reflection-source.mjs` 读取该 Bot 的完整安全记忆（最多 16 KiB）、心跳模板与工作日志尾部、实际唤醒状态和最近会话片段（最后 100 条中至多 24 条）。脚本仅检查根目录、`scripts/`、`.bot/scripts/` 第一层；至多 48 个、每个 64 KiB、合计 1 MiB。仅在本机比较内容，模型只看文件相对名与重复关系，不执行脚本。跳过疑似敏感内容、链接和超限资料，报告的 `limited` 标明范围。按资料指纹判变，不把历史报告作为新工作信号。
+- **分析**：`bot-reflection-analyzer.mjs` 使用会话、Bot、默认模型顺序解析，独立无工具请求，轻量 60 秒 / 1600 输出 token、深度 120 秒 / 4096 输出 token。把上次总结、教训、待办及建议处理状态用于下次复核。结构化结果包含记忆、心跳、脚本、待办和教训，只允许建议追加短条目，不让模型指定写入位置。
+- **写入和恢复**：`bot-reflection-reports.mjs` 仅向该 Bot 的 `MEMORY.md` 应用改动。不自动写入模型生成的内容。「安全整理」只自动合并相邻完全重复的普通列表项，其他建议仍需人工确认。每次优先处理去重，其余短条目可作为仅供参考的信息显示。报告和前后快照按 Bot ID 与创建时间隔离在服务端 `bot-reflections/`，不写 Bot 工作目录，不随现有 Bot 备份导出。先存意图再改文件，进程中断后按现有记忆版本判定。与记忆编辑器、记忆工具共用 `global-memory.mjs` 写队列；应用、恢复及带版本的人工保存均校验原文版本，冲突拒写，前端保留草稿。历史按游标分页，不按条数删除待办。
+
 ## 5. 上下文预算
 
 系统不做特殊处理：bot 可以由 `quickforge-api` 技能自己读油表（`qf-api context`）、自己触发压缩、自己把结论写回 `MEMORY.md`。会话之所以能一直活着，靠的是这套自我管理，而不是服务端替它裁剪。
@@ -116,8 +126,11 @@
 | GET | `/api/bots/:id` | 单条（含完整心跳诊断与 `model` / `modelRef`） |
 | PATCH | `/api/bots/:id` | 原子化局部更新名字 / 模型 / 思考档 / 权限 / 心跳（改间隔重算 `nextRunAt`，关掉清空它，切换开关清错并归零 `consecutiveFailures`）/ 吉祥物外观（`mascot`）。改名同步 `projects.json` 与会话标题；改模型/思考档/权限同步到已存在的 bot 会话（对话区修改 bot 会话也会反向写回 `bots.json` 且不覆写全局默认） |
 | DELETE | `/api/bots/:id` | 删记录和项目注册，**销毁会话**（`destroyAgent`），**目录保留** |
-| GET | `/api/bots/:id/memory` | 读 `MEMORY.md` |
-| PUT | `/api/bots/:id/memory` | 写 `MEMORY.md` |
+| GET | `/api/bots/:id/memory` | 读 `MEMORY.md` 及原文 `revision` |
+| PUT | `/api/bots/:id/memory` | 写 `MEMORY.md`，可带 `expectedRevision`，版本冲突返回 409 |
+| GET | `/api/bots/:id/reflection` | 读取自省配置、运行状态及最近 8 份报告，传 `cursor` 继续向前读 |
+| PATCH | `/api/bots/:id/reflection` | 带 `revision` 局部更新 `enabled`、`time`（HH:mm）、`mode`（review / safe） |
+| POST | `/api/bots/:id/reflection` | `action: run` 手动深度自省；`apply / dismiss / restore` 携带 `reportId`，服务端使用原报告内容 |
 | GET / PUT / DELETE | `/api/bots/:id/heartbeat-template` | 读取、保存、重置 `.bot/heartbeat.md` 为默认种子 |
 | POST | `/api/bots/:id/wake` | 立刻催醒一次（跳过「有没有活」的判断） |
 | POST | `/api/bots/:id/inbox` | 投喂：`{ text, wakeNow? }` 追加进 `.bot/inbox.md`；返回 `willWakeSoon`，支持 `wakeNow: true` 立刻催醒 |

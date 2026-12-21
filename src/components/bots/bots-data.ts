@@ -70,7 +70,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     },
   })
   const payload = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(payload?.error || t('requestFailed'))
+  if (!response.ok) throw Object.assign(new Error(payload?.error || t('requestFailed')), { status: response.status })
   return payload as T
 }
 
@@ -150,15 +150,70 @@ export async function deleteBot(botId: string): Promise<void> {
   await requestJson<{ ok: boolean }>(`/api/bots/${encodeURIComponent(botId)}`, { method: 'DELETE' })
 }
 
-export async function fetchBotMemory(botId: string): Promise<{ content: string; file: string }> {
-  return requestJson<{ content: string; file: string }>(`/api/bots/${encodeURIComponent(botId)}/memory`)
+export function isBotConflict(error: unknown) {
+  return error instanceof Error && 'status' in error && error.status === 409
 }
 
-export async function saveBotMemory(botId: string, content: string): Promise<void> {
-  await requestJson<{ ok: boolean }>(`/api/bots/${encodeURIComponent(botId)}/memory`, {
+export type BotMemory = { content: string; file: string; revision?: string | null }
+
+export async function fetchBotMemory(botId: string) {
+  return requestJson<BotMemory>(`/api/bots/${encodeURIComponent(botId)}/memory`)
+}
+
+export async function saveBotMemory(botId: string, content: string, expectedRevision?: string | null) {
+  return requestJson<{ ok: boolean; revision?: string | null }>(`/api/bots/${encodeURIComponent(botId)}/memory`, {
     method: 'PUT',
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ content, expectedRevision }),
   })
+}
+
+export type BotReflectionReport = {
+  id: string
+  createdAt: string
+  depth: 'light' | 'deep'
+  trigger: 'manual' | 'scheduled'
+  summary: string
+  findings: Record<'memory' | 'heartbeat' | 'scripts' | 'tasks' | 'lessons', string>
+  scripts: { path: string; duplicateOf?: string }[]
+  limited: string[]
+  suggestedNote?: string | null
+  proposal: null | {
+    before: string
+    after: string
+    status: 'pending' | 'applied' | 'dismissed' | 'restored' | 'conflict'
+  }
+}
+
+export type BotReflectionState = {
+  settings: {
+    enabled: boolean
+    time: string
+    mode: 'review' | 'safe'
+    nextRunAt: string | null
+    lastRunAt: string | null
+    lastStatus: 'done' | 'unchanged' | 'failed' | null
+    revision: number
+  }
+  running: boolean
+  reports: BotReflectionReport[]
+  nextCursor: string | null
+}
+
+export type BotReflectionRequest =
+  | { cursor?: string }
+  | ({ revision: number } & Partial<Pick<BotReflectionState['settings'], 'enabled' | 'time' | 'mode'>>)
+  | { action: 'run' }
+  | { action: 'apply' | 'dismiss' | 'restore'; reportId: string }
+
+export function requestBotReflection(botId: string, request: BotReflectionRequest = {}) {
+  const url = `/api/bots/${encodeURIComponent(botId)}/reflection`
+  if ('revision' in request || 'action' in request) {
+    return requestJson<BotReflectionState>(url, {
+      method: 'revision' in request ? 'PATCH' : 'POST',
+      body: JSON.stringify(request),
+    })
+  }
+  return requestJson<BotReflectionState>(request.cursor ? `${url}?cursor=${encodeURIComponent(request.cursor)}` : url)
 }
 
 export type BotHeartbeatTemplatePayload = {

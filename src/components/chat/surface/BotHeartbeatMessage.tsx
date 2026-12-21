@@ -33,7 +33,7 @@ export function BotHeartbeatMessage({ message }: { message: AgentMessage }) {
           </button>
         </div>
         {open ? (
-          <div className="quickforge-bot-heartbeat-body">
+          <div className="quickforge-bot-heartbeat-body" role="group" aria-label={t('botHeartbeatSelfWake')} tabIndex={0}>
             <MarkdownBlock content={botHeartbeatTextOf(message)} />
           </div>
         ) : null}

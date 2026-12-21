@@ -3,6 +3,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { atomicProjectConfigUpdate, dataDir, readStore, atomicUpdate } from './storage.mjs'
+import { readWorkspaceMemoryFile, workspaceMemoryFileExists, writeWorkspaceMemoryFile } from './global-memory.mjs'
 import {
   BOT_INBOX_ARCHIVE_FILE,
   BOT_INBOX_FILE,
@@ -253,6 +254,25 @@ function normalizeHeartbeat(input, previous = null) {
   }
 }
 
+export function normalizeReflection(input) {
+  const source = input && typeof input === 'object' ? input : {}
+  return {
+    enabled: source.enabled === true,
+    time: typeof source.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.time) ? source.time : '03:00',
+    mode: source.mode === 'safe' ? 'safe' : 'review',
+    nextRunAt: typeof source.nextRunAt === 'string' ? source.nextRunAt : null,
+    lastRunAt: typeof source.lastRunAt === 'string' ? source.lastRunAt : null,
+    lastStatus: ['done', 'unchanged', 'failed'].includes(source.lastStatus) ? source.lastStatus : null,
+    revision: Number.isSafeInteger(source.revision) && source.revision >= 0 ? source.revision : 0,
+    fingerprint: typeof source.fingerprint === 'string' ? source.fingerprint : null,
+    lastDeepAt: typeof source.lastDeepAt === 'string' ? source.lastDeepAt : null,
+  }
+}
+
+function withReflection(bot) {
+  return bot ? { ...bot, reflection: normalizeReflection(bot.reflection) } : null
+}
+
 export function normalizeBotRecord(input, previous = null) {
   const source = input && typeof input === 'object' ? input : {}
   const name = source.name !== undefined || !previous
@@ -282,6 +302,7 @@ export function normalizeBotRecord(input, previous = null) {
     createdAt,
     updatedAt: nowIso(),
     heartbeat,
+    reflection: normalizeReflection({ ...previous?.reflection, ...source.reflection }),
     mascot: normalizeMascot(source.mascot, previous?.mascot ?? null),
   }
 }
@@ -290,6 +311,7 @@ export async function listBotRecords() {
   const store = await readStore(BOT_STORE)
   return Object.values(store)
     .filter((bot) => bot && typeof bot === 'object' && typeof bot.id === 'string')
+    .map(withReflection)
     // 手动排序优先；没有 sortOrder 的老记录排后面，并按创建时间保持相对顺序。
     .sort((a, b) => {
       const orderA = Number.isInteger(a.sortOrder) ? a.sortOrder : Number.POSITIVE_INFINITY
@@ -302,7 +324,7 @@ export async function listBotRecords() {
 export async function getBotRecord(botId) {
   if (!botId) return null
   const store = await readStore(BOT_STORE)
-  return store[botId] ?? null
+  return withReflection(store[botId])
 }
 
 /**
@@ -316,9 +338,8 @@ export async function findBotBySessionId(sessionId) {
   if (!isBotOwnedSessionId(sessionId)) return null
   const store = await readStore(BOT_STORE)
   const records = Object.values(store).filter((bot) => bot && typeof bot === 'object')
-  return records.find((bot) => bot.sessionId === sessionId)
-    ?? records.find((bot) => bot.heartbeat?.lastSessionId === sessionId)
-    ?? null
+  return withReflection(records.find((bot) => bot.sessionId === sessionId)
+    ?? records.find((bot) => bot.heartbeat?.lastSessionId === sessionId))
 }
 
 export async function requireBotRecord(botId) {
@@ -343,7 +364,7 @@ export async function patchBotRecord(botId, patchOrUpdater) {
   let updated = null
   let found = false
   await atomicUpdate(BOT_STORE, (store) => {
-    const existing = store[botId]
+    const existing = withReflection(store[botId])
     if (!existing) return store
     found = true
     const patch = typeof patchOrUpdater === 'function' ? patchOrUpdater(existing) : (patchOrUpdater || {})
@@ -410,14 +431,14 @@ export async function reorderBotRecords(orderedIds) {
 // ---------------------------------------------------------------------------
 
 export async function ensureBotWorkspace(bot, options = {}) {
-  await fs.mkdir(bot.workspacePath, { recursive: true })
-  await fs.mkdir(path.join(bot.workspacePath, BOT_META_DIR), { recursive: true })
   const memoryFile = bot.memoryFile || memoryFilePath(bot.workspacePath)
-  try {
-    await fs.access(memoryFile)
-  } catch {
-    await fs.writeFile(memoryFile, defaultMemoryTemplate(bot.name, bot.workspacePath, options.goal), 'utf8')
+  if (!await workspaceMemoryFileExists(memoryFile)) {
+    const template = defaultMemoryTemplate(bot.name, bot.workspacePath, options.goal)
+    await writeBotMemory(bot, template, { expectedRevision: null }).catch((error) => {
+      if (error?.errorCode !== 'BOT_MEMORY_CONFLICT') throw error
+    })
   }
+  await fs.mkdir(path.join(bot.workspacePath, BOT_META_DIR), { recursive: true })
   const heartbeatTemplateFile = path.join(bot.workspacePath, BOT_HEARTBEAT_TEMPLATE_FILE)
   try {
     await fs.access(heartbeatTemplateFile)
@@ -427,20 +448,21 @@ export async function ensureBotWorkspace(bot, options = {}) {
   return memoryFile
 }
 
+export async function readBotMemoryVersion(bot) {
+  return readWorkspaceMemoryFile(bot.memoryFile || memoryFilePath(bot.workspacePath))
+}
+
 export async function readBotMemory(bot) {
-  const file = bot.memoryFile || memoryFilePath(bot.workspacePath)
   try {
-    return await fs.readFile(file, 'utf8')
+    return (await readBotMemoryVersion(bot)).content
   } catch {
     return ''
   }
 }
 
-export async function writeBotMemory(bot, content) {
+export async function writeBotMemory(bot, content, options = {}) {
   const file = bot.memoryFile || memoryFilePath(bot.workspacePath)
-  await fs.mkdir(path.dirname(file), { recursive: true })
-  await fs.writeFile(file, String(content ?? ''), 'utf8')
-  return file
+  return writeWorkspaceMemoryFile(file, String(content ?? ''), options)
 }
 
 /** 读取 bot 的心跳操作模板；缺失或空文件时回退默认模板。 */

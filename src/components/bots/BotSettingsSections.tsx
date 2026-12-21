@@ -7,7 +7,9 @@ import {
   fetchBotMemory,
   formatBotIdleReason,
   heartbeatIntervalMinutes,
+  isBotConflict,
   openBotWorkspace,
+  type BotMemory,
   saveBotMemory,
   splitHeartbeatInterval,
   type HeartbeatIntervalUnit,
@@ -265,50 +267,58 @@ export function BotFeedSection({
   )
 }
 
-/** 记忆编辑分区：加载并保存当前 bot 的 MEMORY.md 内容。 */
-export function BotMemorySection({
-  botId,
-  onError,
-}: {
+type BotMemoryProps = {
   botId: string
+  refresh?: number
   onError: (message: string | null) => void
-}) {
-  const [memory, setMemory] = useState('')
-  const [loadedKey, setLoadedKey] = useState<string | null>(null)
-  const [failedKey, setFailedKey] = useState<string | null>(null)
+}
+
+/** 记忆编辑分区：加载并保存当前 bot 的 MEMORY.md 内容。 */
+export function BotMemorySection(props: BotMemoryProps) {
+  return <BotMemoryEditor key={props.botId} {...props} />
+}
+
+function BotMemoryEditor({ botId, refresh, onError }: BotMemoryProps) {
+  const [current, setCurrent] = useState<BotMemory | null>(null)
+  const [draft, setDraft] = useState<{ text: string; base: BotMemory } | null>(null)
+  const [failed, setFailed] = useState(false)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [savingMemory, setSavingMemory] = useState(false)
   const [memorySaved, setMemorySaved] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const onErrorRef = useRef(onError)
+  const generation = useRef(0)
 
   useEffect(() => {
     onErrorRef.current = onError
   }, [onError])
 
-  const requestKey = `${botId}:${reloadNonce}`
-  const memoryLoading = Boolean(botId) && loadedKey !== requestKey
-  const loadFailed = Boolean(botId) && failedKey === requestKey
+  const memory = draft?.text ?? current?.content ?? ''
+  const loadFailed = failed && !current
+  const memoryLoading = !current && !loadFailed
+  const changed = conflict || !!(draft && current && (draft.base.revision !== current.revision || draft.base.content !== current.content))
 
   useEffect(() => {
-    if (!botId) return
-    let cancelled = false
+    if (!botId || savingMemory) return
+    const id = ++generation.current
     fetchBotMemory(botId)
       .then((payload) => {
-        if (cancelled) return
-        setMemory(payload.content ?? '')
-        setFailedKey(null)
-        setMemorySaved(false)
-        setLoadedKey(requestKey)
+        if (id !== generation.current) return
+        setCurrent(payload)
+        setFailed(false)
+        setDraft((old) => {
+          if (!old || old.text === payload.content) return null
+          return old.base.content === payload.content ? { ...old, base: payload } : old
+        })
       })
       .catch((err) => {
-        if (cancelled) return
-        setFailedKey(requestKey)
-        setMemorySaved(false)
-        setLoadedKey(requestKey)
+        if (id !== generation.current) return
+        setFailed(true)
         onErrorRef.current(err instanceof Error ? err.message : String(err))
       })
-    return () => { cancelled = true }
-  }, [botId, requestKey])
+  }, [botId, reloadNonce, refresh, savingMemory])
+
+  useEffect(() => () => { generation.current++ }, [])
 
   return (
     <section className="mb-5">
@@ -325,6 +335,7 @@ export function BotMemorySection({
             className={cn(DIALOG_GHOST, 'h-6 px-2 text-[11px]')}
             onClick={() => {
               onError(null)
+              setFailed(false)
               setReloadNonce((count) => count + 1)
             }}
           >
@@ -337,7 +348,8 @@ export function BotMemorySection({
           value={memory}
           spellCheck={false}
           onChange={(event) => {
-            setMemory(event.target.value)
+            const text = event.target.value
+            setDraft(current && (savingMemory || text !== current.content) ? { text, base: draft?.base ?? current } : null)
             setMemorySaved(false)
           }}
           aria-label={t('botMemory')}
@@ -347,25 +359,45 @@ export function BotMemorySection({
         <button
           type="button"
           className={DIALOG_GHOST}
-          disabled={savingMemory || memoryLoading || loadFailed || !botId}
+          disabled={savingMemory || !current || changed || !botId}
           onClick={async () => {
-            if (!botId || memoryLoading || loadFailed) return
+            if (!botId || !current || changed || savingMemory) return
+            const id = ++generation.current
             setSavingMemory(true)
+            setMemorySaved(false)
             onError(null)
             try {
-              await saveBotMemory(botId, memory)
+              const result = await saveBotMemory(botId, memory, current.revision)
+              if (id !== generation.current) return
+              const saved = { ...current, content: memory, revision: result?.revision === undefined ? current.revision : result.revision }
+              setCurrent(saved)
+              setDraft((old) => old && old.text !== memory ? { ...old, base: saved } : null)
               setMemorySaved(true)
             } catch (err) {
-              onError(err instanceof Error ? err.message : String(err))
+              if (id !== generation.current) return
+              if (isBotConflict(err)) setConflict(true)
+              else onError(err instanceof Error ? err.message : String(err))
             } finally {
-              setSavingMemory(false)
+              if (id === generation.current) setSavingMemory(false)
             }
           }}
         >
           {savingMemory ? <Loader2 className="size-4 animate-spin" /> : t('save')}
         </button>
-        {memorySaved && !memoryLoading && !loadFailed ? <span className="text-[11px] text-muted-foreground">{t('saved')}</span> : null}
+        {memorySaved && current && !draft && !changed ? <span className="text-[11px] text-muted-foreground">{t('saved')}</span> : null}
       </div>
+      {changed && (
+        <div className="mt-2 space-y-1 text-xs" role="alert">
+          <div>{t('botMemoryConflict')}</div>
+          <button type="button" className={cn(DIALOG_GHOST, 'h-7 px-2 text-xs')} onClick={() => {
+            setConflict(false)
+            setDraft(null)
+            setCurrent(null)
+            setFailed(false)
+            setReloadNonce((count) => count + 1)
+          }}>{t('botMemoryReload')}</button>
+        </div>
+      )}
       <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{t('botMemoryHint')}</div>
     </section>
   )

@@ -1,5 +1,7 @@
 import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { logger } from '../utils/logger.mjs'
+import { createHash } from 'node:crypto'
+import { withReflection } from '../bot-reflection-activity.mjs'
 import {
   destroyAgent,
   getSessionStatus,
@@ -23,7 +25,7 @@ import {
   normalizeMascot,
   patchBotRecord,
   readBotHeartbeatTemplate,
-  readBotMemory,
+  readBotMemoryVersion,
   removeBotRecord,
   reorderBotRecords,
   requireBotRecord,
@@ -297,7 +299,7 @@ export async function handleBotsApi(req, res, url, context = {}) {
     }
 
     if (req.method === 'DELETE') {
-      const existing = await removeBotRecord(botId)
+      const existing = await withReflection(await requireBotRecord(botId), () => removeBotRecord(botId))
       if (!existing) throw requestError('Bot not found', 404, 'BOT_NOT_FOUND')
       if (existing.sessionId) {
         try {
@@ -336,17 +338,27 @@ export async function handleBotsApi(req, res, url, context = {}) {
     return
   }
 
+  if (sub === 'reflection' && parts.length === 4) {
+    const { reflectionAction, reflectionState, configureReflection } = await import('../bot-reflection.mjs')
+    if (req.method === 'PATCH') await configureReflection(botId, await readJsonBody(req))
+    else if (req.method === 'POST') await reflectionAction(botId, await readJsonBody(req))
+    else if (req.method !== 'GET') throw requestError('Method not allowed', 405)
+    sendJson(res, 200, await reflectionState(botId, req.method === 'GET' ? url.searchParams.get('cursor') : null))
+    return
+  }
+
   if (sub === 'memory') {
     const bot = await requireBotRecord(botId)
     if (req.method === 'GET') {
-      sendJson(res, 200, { content: await readBotMemory(bot), file: bot.memoryFile })
+      sendJson(res, 200, { ...await readBotMemoryVersion(bot), file: bot.memoryFile })
       return
     }
     if (req.method === 'PUT' || req.method === 'PATCH') {
       const body = await readJsonBody(req)
       if (typeof body?.content !== 'string') throw requestError('content is required')
-      await writeBotMemory(bot, body.content)
-      sendJson(res, 200, { ok: true, file: bot.memoryFile })
+      await writeBotMemory(bot, body.content, { expectedRevision: body.expectedRevision })
+      const revision = createHash('sha256').update(body.content).digest('hex')
+      sendJson(res, 200, { ok: true, file: bot.memoryFile, revision })
       return
     }
     throw requestError('Method not allowed', 405)

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { promises as fs } from 'node:fs'
+import { constants, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { dataDir, memoryDirOf, readStore } from './storage.mjs'
 import { countExperiences } from './experiences.mjs'
@@ -69,17 +69,34 @@ export async function getGlobalMemoryRevision(options = {}) {
   }
 }
 
+export async function workspaceMemoryFileExists(file) {
+  try {
+    const directory = await fs.lstat(path.dirname(file))
+    if (!directory.isDirectory()) throw requestError('Bot memory requires a regular workspace directory.')
+    const entry = await fs.lstat(file)
+    if (!entry.isFile()) throw requestError('Bot memory requires a regular file.')
+    return true
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false
+    throw error
+  }
+}
+
+export async function readWorkspaceMemoryFile(file) {
+  if (!await workspaceMemoryFileExists(file)) return { content: '', revision: null }
+  try {
+    const bytes = await fs.readFile(file, { flag: constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) })
+    return { content: bytes.toString('utf8'), revision: createHash('sha256').update(bytes).digest('hex') }
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { content: '', revision: null }
+    throw error
+  }
+}
+
 /** Content revision of one bot workspace's `MEMORY.md` for turn-boundary prompt refresh. */
 export async function getWorkspaceMemoryRevision(workspaceRoot) {
   if (typeof workspaceRoot !== 'string' || !workspaceRoot.trim()) return null
-  const file = path.join(workspaceRoot, GLOBAL_MEMORY_FILE_NAME)
-  try {
-    const content = await fs.readFile(file)
-    return createHash('sha256').update(content).digest('hex')
-  } catch (error) {
-    if (error?.code === 'ENOENT') return null
-    throw error
-  }
+  return (await readWorkspaceMemoryFile(path.join(workspaceRoot, GLOBAL_MEMORY_FILE_NAME))).revision
 }
 
 export async function readGlobalMemory(options = {}) {
@@ -104,12 +121,43 @@ export async function readGlobalMemoryDocument(options = {}) {
   }
 }
 
-async function writeMarkdownAtomically(file, markdown) {
+async function checkWorkspaceMemoryRevision(file, expectedRevision) {
+  if (expectedRevision === undefined) {
+    await workspaceMemoryFileExists(file)
+    return
+  }
+  if ((await readWorkspaceMemoryFile(file)).revision !== expectedRevision) {
+    const error = requestError('Bot memory changed. Reload it before saving.', 409)
+    error.errorCode = 'BOT_MEMORY_CONFLICT'
+    throw error
+  }
+}
+
+async function writeMarkdownAtomically(file, markdown, workspaceOptions) {
   await fs.mkdir(path.dirname(file), { recursive: true })
+  if (workspaceOptions) await workspaceMemoryFileExists(file)
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
-  await fs.writeFile(temporary, markdown, 'utf8')
-  await fs.rename(temporary, file)
-  return file
+  const handle = await fs.open(temporary, 'wx')
+  try {
+    try {
+      await handle.writeFile(markdown, 'utf8')
+    } finally {
+      await handle.close()
+    }
+    if (workspaceOptions) {
+      await checkWorkspaceMemoryRevision(file, workspaceOptions.expectedRevision)
+      workspaceOptions.beforeCommit?.()
+    }
+    await fs.rename(temporary, file)
+    return file
+  } catch (error) {
+    await fs.unlink(temporary).catch(() => {})
+    throw error
+  }
+}
+
+export function writeWorkspaceMemoryFile(file, markdown, { expectedRevision, beforeCommit } = {}) {
+  return withMemoryWriteLock(() => writeMarkdownAtomically(file, markdown, { expectedRevision, beforeCommit }))
 }
 
 function withMemoryWriteLock(operation) {
@@ -186,10 +234,10 @@ export async function writeWorkspaceMemory(params = {}, workspaceRoot, options =
     throw requestError('Bot workspace memory is disabled.', 403)
   }
   const validated = validateGlobalMemoryMarkdown(params.markdown)
-  return withMemoryWriteLock(async () => writeResult('Bot workspace memory saved.', {
+  await writeWorkspaceMemoryFile(path.join(workspaceRoot, GLOBAL_MEMORY_FILE_NAME), validated, options)
+  return writeResult('Bot workspace memory saved.', {
     markdown: validated,
     chars: validated.length,
     path: WORKSPACE_MEMORY_DISPLAY_PATH,
-    file: await writeMarkdownAtomically(path.join(workspaceRoot, GLOBAL_MEMORY_FILE_NAME), validated),
-  }, 'workspace'))
+  }, 'workspace')
 }

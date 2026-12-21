@@ -210,6 +210,14 @@ body:has(.quickforge-chat-panel-host[data-turn-navigation='hidden']) .quickforge
   flex-direction: column !important;
 }
 
+.quickforge-bot-heartbeat-body {
+  height: min(14rem, 40dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+
 .qf-user-message > .user-message-container {
   order: 1;
   align-self: flex-end;

@@ -241,5 +241,19 @@
     "status": "done",
     "updatedAt": "2026-12-21",
     "verification": "7 个相关测试文件共 88 例通过，改动文件 ESLint 和 Wiki 严格检查通过。"
+  },
+  {
+    "id": "bot-heartbeat-detail-height",
+    "title": "Bot 心跳行展开详情固定高度并内部滚动",
+    "status": "done",
+    "updatedAt": "2026-12-21",
+    "verification": "4 个前端测试文件 73 例通过，相关 ESLint、Wiki 严格检查及 git diff --check 通过。"
+  },
+  {
+    "id": "bot-private-reflection",
+    "title": "Bot 自省：独立整理记忆、脚本与心跳，定时或手动触发，可审核、可恢复",
+    "status": "done",
+    "updatedAt": "2026-12-21",
+    "verification": "Bot 自省首版：41 文件 407 例通过（自省 59 例），tsc -b、涉及文件 ESLint、check:wiki:strict、git diff --check 通过；仅模拟模型，未开启任何真实 Bot 的自省。"
   }
 ]

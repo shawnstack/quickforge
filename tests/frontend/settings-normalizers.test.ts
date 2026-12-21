@@ -273,12 +273,14 @@ describe('settings normalizers', () => {
   })
 
   it('normalizes appearance settings and is a no-op in node without document', async () => {
+    expect(DEFAULT_APPEARANCE_SETTINGS.contentWidth).toBe('wide')
+    expect(CHAT_CONTENT_WIDTH_MAX_WIDTH).toEqual({ standard: '56rem', wide: '72rem' })
     expect(normalizeAppearanceSettings(undefined)).toEqual(DEFAULT_APPEARANCE_SETTINGS)
-    expect(normalizeAppearanceSettings({ theme: 'dark' })).toEqual({ theme: 'dark', contentWidth: 'standard' })
-    expect(normalizeAppearanceSettings({ theme: 'dark', contentWidth: 'wide' })).toEqual({ theme: 'dark', contentWidth: 'wide' })
-    expect(normalizeAppearanceSettings({ theme: 'system', contentWidth: 'ultra' })).toEqual({ theme: 'light', contentWidth: 'standard' })
+    expect(normalizeAppearanceSettings({ theme: 'dark' })).toEqual({ theme: 'dark', contentWidth: 'wide' })
+    expect(normalizeAppearanceSettings({ theme: 'dark', contentWidth: 'standard' })).toEqual({ theme: 'dark', contentWidth: 'standard' })
+    expect(normalizeAppearanceSettings({ theme: 'system', contentWidth: 'ultra' })).toEqual({ theme: 'light', contentWidth: 'wide' })
     expect(getCurrentTheme()).toBe('light')
-    expect(getCurrentChatContentWidth()).toBe('standard')
+    expect(getCurrentChatContentWidth()).toBe('wide')
 
     const { storage, values } = createStorage({ 'appearance-settings': { theme: 'dark', contentWidth: 'wide' } })
     await expect(loadAppearanceSettings(storage)).resolves.toEqual({ theme: 'dark', contentWidth: 'wide' })
@@ -314,7 +316,10 @@ describe('settings normalizers', () => {
     })
 
     try {
-      applyAppearanceSettings({ theme: 'dark', contentWidth: 'wide' })
+      expect(getCurrentChatContentWidth()).toBe('wide')
+      applyAppearanceSettings({ contentWidth: 'standard' })
+      expect(getCurrentChatContentWidth()).toBe('standard')
+      applyAppearanceSettings({ theme: 'dark' })
       expect(getCurrentTheme()).toBe('dark')
       expect(getCurrentChatContentWidth()).toBe('wide')
       expect(props.get('--quickforge-chat-content-max-width')).toBe(CHAT_CONTENT_WIDTH_MAX_WIDTH.wide)

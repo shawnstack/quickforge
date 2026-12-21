@@ -115,6 +115,15 @@ describe('React appearance settings font size sliders', () => {
 })
 
 describe('React appearance settings content width control', () => {
+  it('defaults to wide without writing preferences and still lets users save standard', async () => {
+    await mount()
+    expect(findButtonByText('contentWidthWide')?.props['aria-pressed']).toBe('true')
+    expect(storageSet.mock.calls.map(([key]) => key)).not.toContain('appearance-settings')
+    findButtonByText('contentWidthStandard')?.props.onClick()
+    expect(properties.get('--quickforge-chat-content-max-width')).toBe('56rem')
+    expect(storageSet).toHaveBeenCalledWith('appearance-settings', { theme: 'light', contentWidth: 'standard' })
+  })
+
   it('switches chat content width immediately, updates preview, and preserves theme on save', async () => {
     storageGet.mockImplementation(async (key: string) => (
       key === 'appearance-settings' ? { theme: 'dark', contentWidth: 'standard' } : null

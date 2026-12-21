@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { CHAT_CONTENT_WIDTH_MAX_WIDTH, getCurrentChatContentWidth } from '@/lib/appearance-settings'
 import { resolvePinnedSummaryContentInset } from '@/lib/pinned-summary-drag'
 import { readPinnedSummaryLeft, subscribePinnedSummaryLeft } from '@/lib/pinned-summary-content-inset'
 
@@ -10,19 +11,15 @@ type PinnedSummaryContentInsetTarget = {
   enabled: boolean
 }
 
-/** 读不到列宽上限时的回退值：56rem × 16px，与 `foundation.css` 的默认列宽一致。 */
-const DEFAULT_COLUMN_MAX_WIDTH = 896
-
-/** 读取列宽上限（px），跟随外观设置的 `--quickforge-chat-content-max-width`。 */
+/** 读取列宽上限（px），CSS 变量尚不可用时沿用当前外观设置。 */
 function readColumnMaxWidth(panel: HTMLElement): number {
   const raw = getComputedStyle(panel).getPropertyValue('--quickforge-chat-content-max-width').trim()
   const value = Number.parseFloat(raw)
-  if (!Number.isFinite(value) || value <= 0) return DEFAULT_COLUMN_MAX_WIDTH
-  if (raw.endsWith('rem')) {
-    const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    return value * rootFontSize
-  }
-  return value
+  const valid = Number.isFinite(value) && value > 0
+  if (valid && !raw.endsWith('rem')) return value
+  const rem = valid ? value : Number.parseFloat(CHAT_CONTENT_WIDTH_MAX_WIDTH[getCurrentChatContentWidth()])
+  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  return rem * rootFontSize
 }
 
 /**

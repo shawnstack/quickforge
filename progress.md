@@ -3,10 +3,10 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 前端改动合批提交（2026-12-21）
+## 对话宽屏收窄并设为默认（2026-12-21）
 
-- 按用户确认，合并提交移动端 H5 界面、手势和原型，ask_user 原地作答与队列保护，以及中文「连接器」入口。同步测试和 Wiki，目标 `origin/dev`。
-- `git diff --cached --check`、`npm run check:wiki:strict` 及 H5 原型内联脚本语法检查通过。
+- 宽档从 88rem 收至 72rem，标准档保持 56rem。未选择时从首屏开始使用宽档；保留保存的标准档，空态和手机布局不变。同步外观预览、置顶摘要避让和 Wiki。
+- 旧实现下 4 个测试文件各有一例失败。调整后 7 文件 88 例、改动文件 ESLint、Wiki 严格检查通过。宽屏改动单独提交到 `dev`。
 
 ## Notes
 

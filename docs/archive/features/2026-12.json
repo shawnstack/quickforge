@@ -234,5 +234,12 @@
     "title": "中文首页与设置页使用连接器，MCP 保留在说明及技术配置中",
     "status": "done",
     "updatedAt": "2026-12-21"
+  },
+  {
+    "id": "chat-content-width-wide-default",
+    "title": "外观：对话宽屏上限收至 72rem 并设为默认，保留已保存的标准宽度",
+    "status": "done",
+    "updatedAt": "2026-12-21",
+    "verification": "7 个相关测试文件共 88 例通过，改动文件 ESLint 和 Wiki 严格检查通过。"
   }
 ]

@@ -190,7 +190,7 @@
 }
 
 .quickforge-appearance-preview-thread[data-content-width="wide"] {
-  max-width: 100%;
+  max-width: calc(72% * 72 / 56);
 }
 
 .quickforge-appearance-preview-user {
@@ -214,7 +214,7 @@
     grid-template-columns: 1fr;
   }
 
-  .quickforge-appearance-preview-thread[data-content-width="standard"] {
+  .quickforge-appearance-preview-thread[data-content-width] {
     max-width: 100%;
   }
 }

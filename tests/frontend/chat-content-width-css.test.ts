@@ -23,12 +23,10 @@ const PINNED_EMPTY_STATE_SELECTORS = [
 ]
 
 describe('chat content width CSS contract', () => {
-  it('defines the standard column once and only widens the conversation column in wide mode', () => {
-    expect(foundationCss.match(/--quickforge-chat-content-max-width:\s*[^;]+;/g)).toEqual([
-      '--quickforge-chat-content-max-width: 56rem;',
-      '--quickforge-chat-content-max-width: 88rem;',
-    ])
-    expect(foundationCss).toMatch(/html\[data-chat-content-width="wide"\]\s*\{\s*--quickforge-chat-content-max-width: 88rem;\s*\}/)
+  it('starts at the narrower wide width before settings load and honors a standard selection', () => {
+    expect(ruleBody(foundationCss, '  :root')).toContain('--quickforge-chat-content-max-width: 72rem;')
+    expect(foundationCss.match(/--quickforge-chat-content-max-width:/g)).toHaveLength(2)
+    expect(ruleBody(foundationCss, '  html[data-chat-content-width="standard"]')).toContain('--quickforge-chat-content-max-width: 56rem;')
   })
 
   it('lets the conversation composer follow the content width setting', () => {

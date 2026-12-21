@@ -264,7 +264,7 @@ body {
     --quickforge-sidebar-hover-bg: #e5e7eb;
     --quickforge-sidebar-active-bg: #ffffff;
     --quickforge-main-bg: #ffffff;
-    --quickforge-chat-content-max-width: 56rem;
+    --quickforge-chat-content-max-width: 72rem;
     --quickforge-chat-empty-state-max-width: 56rem;
     --quickforge-desktop-titlebar-bg: var(--quickforge-sidebar-bg);
   }
@@ -278,8 +278,8 @@ body {
     --quickforge-desktop-titlebar-bg: var(--quickforge-sidebar-bg);
   }
 
-  html[data-chat-content-width="wide"] {
-    --quickforge-chat-content-max-width: 88rem;
+  html[data-chat-content-width="standard"] {
+    --quickforge-chat-content-max-width: 56rem;
   }
 
   * {

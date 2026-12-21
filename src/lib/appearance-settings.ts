@@ -14,12 +14,16 @@ export type AppearanceSettings = {
 
 export const CHAT_CONTENT_WIDTH_MAX_WIDTH: Record<ChatContentWidth, string> = {
   standard: '56rem',
-  wide: '88rem',
+  wide: '72rem',
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   theme: 'light',
-  contentWidth: 'standard',
+  contentWidth: 'wide',
+}
+
+function normalizeChatContentWidth(value: unknown): ChatContentWidth {
+  return value === 'standard' || value === 'wide' ? value : DEFAULT_APPEARANCE_SETTINGS.contentWidth
 }
 
 let cachedAppearanceSettings: AppearanceSettings = { ...DEFAULT_APPEARANCE_SETTINGS }
@@ -36,7 +40,7 @@ export function normalizeAppearanceSettings(value: unknown): AppearanceSettings 
   const settings = value as Partial<AppearanceSettings>
   return {
     theme: settings.theme === 'dark' ? 'dark' : 'light',
-    contentWidth: settings.contentWidth === 'wide' ? 'wide' : 'standard',
+    contentWidth: normalizeChatContentWidth(settings.contentWidth),
   }
 }
 
@@ -133,7 +137,7 @@ export function getCurrentTheme(): AppTheme {
 /** Read the currently active chat content width straight from the DOM (always in sync). */
 export function getCurrentChatContentWidth(): ChatContentWidth {
   if (typeof document === 'undefined') return DEFAULT_APPEARANCE_SETTINGS.contentWidth
-  return document.documentElement.getAttribute?.('data-chat-content-width') === 'wide' ? 'wide' : 'standard'
+  return normalizeChatContentWidth(document.documentElement.getAttribute?.('data-chat-content-width'))
 }
 
 /** Load persisted appearance settings without letting stale responses overwrite newer updates. */

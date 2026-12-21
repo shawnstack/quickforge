@@ -98,8 +98,17 @@ describe('usePinnedSummaryContentInset', () => {
     publishPinnedSummaryLeft(null)
   })
 
-  it('reserves twice the overlap while the panelled widget is open and clears it when withdrawn', () => {
+  it('uses the default 72rem column before the CSS variable is available', () => {
     const { container, unmount } = renderPanel()
+    layoutPanel(container, 0, 1440)
+    act(() => { publishPinnedSummaryLeft(1200) })
+    expect(container.style.getPropertyValue('--quickforge-pinned-summary-content-inset')).toBe('216px')
+    unmount()
+  })
+
+  it('reserves twice the overlap for a standard column and clears it when withdrawn', () => {
+    const { container, unmount } = renderPanel()
+    container.style.setProperty('--quickforge-chat-content-max-width', '56rem')
     layoutPanel(container, 0, 1280)
     act(() => { publishPinnedSummaryLeft(1280 - 12 - 328) })
     expect(container.style.getPropertyValue('--quickforge-pinned-summary-content-inset')).toBe('320px')
@@ -112,6 +121,7 @@ describe('usePinnedSummaryContentInset', () => {
 
   it('keeps whatever was published last when the left edge changes twice in a row', () => {
     const { container, unmount } = renderPanel()
+    container.style.setProperty('--quickforge-chat-content-max-width', '56rem')
     layoutPanel(container, 0, 1280)
     act(() => { publishPinnedSummaryLeft(1000) })
     expect(container.style.getPropertyValue('--quickforge-pinned-summary-content-inset')).toBe('200px')
@@ -124,8 +134,8 @@ describe('usePinnedSummaryContentInset', () => {
 
   it('reserves nothing on a wide panel whose column already clears the widget', () => {
     const { container, unmount } = renderPanel()
-    layoutPanel(container, 260, 1660)
-    act(() => { publishPinnedSummaryLeft(1580) })
+    layoutPanel(container, 260, 1920)
+    act(() => { publishPinnedSummaryLeft(1840) })
     expect(container.style.getPropertyValue('--quickforge-pinned-summary-content-inset')).toBe('')
     expect(container.hasAttribute('data-pinned-summary-reserve')).toBe(false)
     unmount()
@@ -186,7 +196,7 @@ describe('usePinnedSummaryContentInset', () => {
           callbacks[[...observed.keys()].indexOf(owner)](entry, owner as unknown as ResizeObserver)
         }
       })
-      expect(container.style.getPropertyValue('--quickforge-pinned-summary-content-inset')).toBe('320px')
+      expect(container.style.getPropertyValue('--quickforge-pinned-summary-content-inset')).toBe('336px')
       expect(container.getAttribute('data-pinned-summary-reserve')).toBe('true')
       unmount()
     } finally {

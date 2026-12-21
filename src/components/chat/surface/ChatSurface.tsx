@@ -99,11 +99,9 @@ const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
     <div className="mx-auto max-w-3xl p-4 pb-4" ref={contentRef}>
       <div className="flex flex-col gap-3">
         <MessageList
-          messages={messages}
-          fullMessages={fullMessages}
-          messageIndexOffset={messageIndexOffset}
-          tools={tools}
-          pendingToolCalls={pendingToolCalls}
+          messages={messages} fullMessages={fullMessages}
+          messageIndexOffset={messageIndexOffset} hasEarlierMessages={props.hasEarlierMessages}
+          tools={tools} pendingToolCalls={pendingToolCalls}
           streamingAssistant={rendersStreamingRow ? streamingAssistant : undefined}
           onCostClick={onCostClick}
           persistDegraded={persistDegraded}
@@ -442,9 +440,8 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
             <MessageArea
               contentRef={contentRef}
               processScopeKey={sessionId}
-              messages={messageWindow.messages}
-              fullMessages={snapshot.messages}
-              messageIndexOffset={messageWindow.start}
+              messages={messageWindow.messages} fullMessages={snapshot.messages}
+              messageIndexOffset={messageWindow.start} hasEarlierMessages={(snapshot.messageOffset ?? 0) > 0}
               atTail={messageWindow.atTail}
               tools={snapshot.tools}
               pendingToolCalls={snapshot.pendingToolCalls}

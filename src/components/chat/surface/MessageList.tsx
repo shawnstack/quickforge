@@ -1,5 +1,8 @@
 /* eslint-disable react-refresh/only-export-components -- exports the MessageList component plus the pure toolResult collection helper covered by tests. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BotReflectionMessage } from './BotReflectionMessage'
+import { BotReflectionContext, reflectionSlots } from './bot-reflection-events'
+import { useBotReflectionTimeline } from './useBotReflectionTimeline'
 import type { ReactNode } from 'react'
 import type { AgentMessage, AgentTool, AssistantMessage as AssistantMessageType, ToolResultMessage } from './ChatTypes'
 import type { MessageWithUsage } from '../chat-utils'
@@ -31,6 +34,7 @@ type MessageListProps = {
   messages: AgentMessage[]
   fullMessages?: AgentMessage[]
   messageIndexOffset?: number
+  hasEarlierMessages?: boolean
   tools?: AgentTool[]
   pendingToolCalls?: ReadonlySet<string>
   streamingAssistant?: AssistantMessageType
@@ -63,6 +67,7 @@ export function MessageList({
   messages,
   fullMessages,
   messageIndexOffset = 0,
+  hasEarlierMessages = false,
   tools,
   pendingToolCalls,
   streamingAssistant,
@@ -355,8 +360,15 @@ export function MessageList({
     ? Math.min(assistantWaitingRow, rows.length)
     : Number.POSITIVE_INFINITY
 
+  const botId = useContext(BotReflectionContext)
+  const events = useBotReflectionTimeline(botId, processScopeKey)
+  const slots = useMemo(() => reflectionSlots(events, fullMessages ?? messages, messageIndexOffset, items.length, hasEarlierMessages),
+    [events, fullMessages, messages, messageIndexOffset, items.length, hasEarlierMessages])
   const children: ReactNode[] = []
   for (let index = 0; index <= rows.length; index++) {
+    for (const event of slots.get(index) ?? []) {
+      children.push(<BotReflectionMessage key={`qf-reflection:${event.id}`} event={event} />)
+    }
     if (index === waitingRow) {
       children.push(<AssistantWaitingBubble key={'qf-assistant-waiting'} />)
     }

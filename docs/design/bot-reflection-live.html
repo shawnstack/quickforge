@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>QuickForge · 对话里的自动自省</title>
+<style>
+:root{color-scheme:light;--bg:#f2f3f5;--paper:#fff;--text:#212226;--sub:#6b7079;--line:#e6e8ec;--soft:#f5f6f8;--purple:#6854b8;--lilac:#f1eefc;--green:#267358;--mint:#eaf6ef;--warn:#a35c21;--sand:#fff2e5;--ease:cubic-bezier(.2,0,0,1)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased}button,select,textarea{color:inherit;font:inherit}button,select,summary{cursor:pointer}button{border:0;background:none;padding:0;border-radius:7px;transition:background .12s,color .12s}button:hover{background:var(--soft)}button:focus-visible,summary:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid #a798e5;outline-offset:2px}button:disabled{cursor:default;opacity:.35}svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}b,strong,h1{font-weight:600}h1,p{margin:0}h1{font-size:15px}small,.small,time{font-size:12px;color:var(--sub)}time,.duration{font-variant-numeric:tabular-nums}code{padding:2px 5px;background:var(--soft);border-radius:4px;font:12px/1.6 Consolas,monospace;overflow-wrap:anywhere}[hidden]{display:none!important}.row{display:flex;align-items:center;gap:9px}.grow{flex:1;min-width:0}.icon{width:31px;height:31px;display:grid;place-items:center;color:var(--sub)}
+.demo{max-width:1440px;margin:auto;min-height:56px;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}.demo b{font-size:13px}.demo .label{color:var(--purple);background:#eae6fb;border-radius:6px;padding:2px 7px;font-weight:600}.demo select,.demo button{height:32px;border:1px solid #dfe1e6;border-radius:8px;padding:0 10px;background:white;font-size:12px}.demo button:hover{border-color:#c9cad1}.demo button svg{width:14px;height:14px}.shell{height:calc(100vh - 72px);height:calc(100dvh - 72px);background:var(--paper);max-width:1400px;width:calc(100% - 32px);margin:auto;display:flex;border:1px solid #dfe1e6;border-radius:15px;overflow:hidden}.rail{width:clamp(210px,21vw,277px);background:#f7f8fa;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:0 13px;flex:none}.brand{height:58px;padding-left:9px;font-size:16px;letter-spacing:-.4px}.brand svg{width:23px;height:23px}.railTitle{margin:20px 10px 8px;font-size:11px;color:var(--sub);letter-spacing:1px}.botrow{padding:11px;display:flex;align-items:center;gap:11px;margin-bottom:3px;line-height:1.5}.botrow small{display:block;margin-top:2px}.botrow.active{background:var(--paper);border-radius:10px;border:1px solid var(--line);padding:10px}.initial{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#e7ecf6;color:#5d7096;font-weight:600}.initial.sand{background:#f7ebdc;color:#975928}.bot{width:32px;height:32px;fill:#18191d;stroke:none}.railFoot{font-size:12px;display:flex;align-items:center;gap:6px;color:var(--sub);margin-top:auto;padding:14px 9px;border-top:1px solid var(--line)}.online{background:var(--green);width:7px;height:7px;border-radius:50%;display:inline-block}.chat{display:flex;flex:1;min-width:0;flex-direction:column}.head{height:57px;flex:none;border-bottom:1px solid var(--line);padding:0 22px;gap:10px}.head .bot{width:29px;height:29px}.head small{padding-left:12px;border-left:1px solid var(--line)}.head .jump{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);padding:6px 8px}.jump svg{width:15px;height:15px}.feed{overflow:auto;min-height:0;flex:1;scrollbar-gutter:stable both-edges;overscroll-behavior:contain}.thread,.dock{width:min(100% - 50px,770px);margin-inline:auto}.thread{padding:24px 0 18px;overflow-wrap:anywhere}.date{text-align:center;color:var(--sub);font-size:12px;margin-bottom:23px}.msg{margin:0 0 22px}.msg:last-child{margin-bottom:0}.me{width:fit-content;max-width:85%;margin-left:auto;border-radius:15px 15px 4px 15px;padding:10px 15px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}.speaker{margin-bottom:6px;gap:7px;font-size:13px}.speaker .bot{width:25px;height:25px}.reply{line-height:1.85}.reply p+p{margin-top:7px}.line{font-size:12px;color:var(--sub);border-left:2px solid var(--line);padding-left:14px;margin:20px 0}.line svg{width:14px;color:var(--sub)}.line summary{display:flex;gap:8px;align-items:center}.line summary span{font-size:12px}.line summary span:hover{text-decoration:underline}.line p{margin-top:6px;max-height:min(14rem,40dvh);overflow:auto}.line[open] .expand,.line:not([open]) .collapse{display:none}summary{list-style:none}summary::-webkit-details-marker{display:none}
+.reflection{--a:var(--purple);--t:var(--lilac);position:relative;margin:22px 0 24px;padding:1px 0 2px 15px;border-left:2px solid color-mix(in srgb,var(--a) 30%,white);scroll-margin-block:22px;font-size:13px}.reflection[data-kind=done]{--a:var(--green);--t:var(--mint)}.reflection[data-kind=fail],.reflection[data-kind=conflict]{--a:var(--warn);--t:var(--sand)}.reflection[data-kind=yield],.reflection[data-kind=skip]{--a:var(--sub);--t:var(--soft)}.rh{display:flex;align-items:center;gap:9px;flex-wrap:wrap;line-height:22px}.rh .moon{color:var(--a);width:16px;height:16px}.rh b{color:var(--a);font-weight:600}.rh time,.duration{font-size:12px;color:var(--sub)}.rh button{padding:1px 5px;font-size:12px;color:var(--sub);display:flex;align-items:center;gap:2px;margin-left:3px}.rh button svg{width:13px;height:13px;transition:transform .18s var(--ease)}.rh button[aria-expanded=true] svg{transform:rotate(90deg)}.result{margin:5px 0 0;line-height:1.8}.details{position:relative;margin-top:11px;max-height:min(17rem,36dvh);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;animation:show .18s var(--ease);padding:2px 2px 1px}.steps{padding:0;list-style:none;margin:0}.step{position:relative;padding:0 0 13px 28px;color:var(--sub);min-height:30px;font-size:12px}.step:last-child{padding-bottom:0;min-height:20px}.step:not(:last-child):before{content:'';position:absolute;top:21px;bottom:3px;left:8px;width:1px;background:var(--line)}.step strong{font-weight:500;font-size:13px;color:var(--text);margin-right:12px}.step .desc{color:var(--sub)}.pin{display:grid;place-items:center;position:absolute;top:2px;left:0;width:17px;height:17px;border-radius:50%;border:1px solid var(--line);font-size:10px;color:#9297a1}.pin svg{width:12px;height:12px;stroke-width:2.2}.passed .pin{background:var(--mint);color:var(--green);border:none}.current .pin{background:var(--t);color:var(--a);border:none}.current strong{color:var(--a);font-weight:600}.pending strong{color:#8a8e96}.step details{padding-top:5px}.step summary{display:inline-flex;align-items:center;gap:2px;color:var(--sub)}.step summary:hover{color:var(--text)}.step summary svg{width:13px;height:13px}.step details[open] svg{transform:rotate(90deg)}.evidence{background:var(--soft);border-radius:8px;padding:9px 12px;margin-top:4px;max-width:500px;line-height:1.9;color:#565c67;white-space:pre-line}.evidence .plus{color:var(--green)}.evidence .minus{color:var(--warn)}.foot{font-size:12px;margin-top:13px;color:var(--sub);display:flex;gap:6px;align-items:center}.foot svg{width:14px}.spin{animation:spin 1.3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@keyframes show{from{opacity:0;transform:translateY(3px)}}.new{animation:show .18s var(--ease)}.after{padding-top:1px}.after:empty{display:none}.dock{flex:none;padding-bottom:14px}.compose{border:1px solid #dcdfe5;border-radius:16px;box-shadow:0 6px 17px #13192b0b,0 1px 3px #13192b08;padding:12px 14px 10px}.compose:focus-within{border-color:#b9afd8}.compose textarea{display:block;width:100%;height:45px;border:none;background:transparent;resize:none;outline:none;padding:0 3px}.compose textarea::placeholder{color:#91939b}.compose .bot{width:27px;height:27px}.send{background:var(--text);color:var(--paper);border-radius:50%}.send:hover{background:var(--text);opacity:.8}.note{display:block;text-align:center;font-size:11px;color:var(--sub);padding-top:7px}.feed,.details,.line p{scrollbar-width:thin;scrollbar-color:#c9cdd6 transparent}
+@media(max-width:940px){.rail{display:none}.demo .extra{display:none}.shell{width:calc(100% - 20px)}}
+@media(max-width:640px){.shell{width:100%;height:calc(100dvh - 50px);border-radius:0;border:0;border-top:1px solid var(--line)}.demo{min-height:50px;padding:8px 12px;gap:6px}.demo .row{gap:5px}.demo select,.demo button{padding:0 7px;font-size:12px}.demo .label{padding:2px 5px}.demo b{font-size:12px}.thread,.dock{width:calc(100% - 24px)}.thread{padding-top:17px}.head{height:47px;padding:0 14px;gap:7px}.head small{padding-left:8px}.feed{scrollbar-gutter:auto}.msg{margin-bottom:17px}.date{margin-bottom:17px}.reflection{padding-left:11px;margin:18px 0 21px}.rh{gap:6px}.rh button{margin-left:0}.step{padding-left:25px;padding-bottom:11px}.step .desc{display:block}.step strong{margin:0}.step details{padding-top:1px}.details{max-height:min(19rem,38dvh);scrollbar-gutter:auto}.me{max-width:93%}.dock{padding-bottom:max(env(safe-area-inset-bottom),7px)}.compose{padding:10px 11px 7px}.compose textarea{height:37px;font-size:16px}.note{padding-top:5px}.demo .wide{display:none}}
+@media(max-width:365px){.demo .label,.head small{display:none}.rh .moon{display:none}.rh{gap:5px}.rh button{padding:1px}.step{font-size:11px}}
+@media(max-height:610px){.note{display:none}.head{height:42px}.compose textarea{height:28px}.dock{padding-bottom:6px}.thread{padding-top:8px}.details{max-height:31dvh}.reflection{margin:11px 0 13px}.rh{line-height:20px}.result{margin-top:2px}.compose{padding:7px 9px}}
+@media(prefers-reduced-motion:reduce){*,*:after,*:before{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="width:0;height:0;position:absolute"><defs>
+<symbol id="bot" viewBox="0 0 40 40"><path d="M4 23C4 12 10 5 20 5S36 12 36 23Q36 34 27 34H13Q4 34 4 23Z"/><path d="M15 17v5m10-5v5" stroke="white" stroke-width="3.5"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/><path d="M17 3v6m-3-3h6"/></symbol>
+<symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/></symbol>
+<symbol id="replayIcon" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.7 7M3 5v6h6"/></symbol>
+<symbol id="beat" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="m12 3 8 3v5q0 7-8 10-8-3-8-10V6Z"/><path d="m8.5 11.5 2.5 2.6 4.5-5"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+</defs></svg>
+<div class="demo"><div class="row"><span class="label">原型</span><b>对话内自省</b><small class="extra">模拟数据 · 不调用模型，不写入文件</small></div><div class="row"><label class="wide" for="scene">演示场景</label><select aria-label="演示场景" id="scene"><option value="live">自动执行</option><option value="done">完成整理</option><option value="yield">对话优先</option><option value="skip">无新变化</option><option value="conflict">记忆冲突</option><option value="fail">执行失败</option></select><button id="replay" class="row"><svg><use href="#replayIcon"/></svg>重播</button></div></div>
+<div class="shell">
+<aside class="rail"><div class="brand row"><svg viewBox="0 0 24 24" stroke-width="2.5"><path d="M15 19a9 9 0 1 1 4-4m-6-2 8 8M8 12h4l-1-4"/></svg><b>QuickForge</b></div><div class="railTitle">我的 BOT</div><div class="botrow active"><svg class="bot"><use href="#bot"/></svg><div><b>小满</b><small>日常助理</small></div></div><div class="botrow"><span class="initial">研</span><div>调研助手<small>空闲</small></div></div><div class="botrow"><span class="initial sand">巡</span><div>巡检员<small>下次心跳 16:00</small></div></div><div class="railFoot"><span class="online"></span> 已连接</div></aside>
+<main class="chat">
+<header class="head row"><svg class="bot"><use href="#bot"/></svg><h1>小满</h1><small>常驻 Bot</small><div class="grow"></div><button class="jump" id="jump" title="定位到对话里的最近一条自省记录"><svg><use href="#moon"/></svg>最近自省</button></header>
+<div class="feed" id="feed"><div class="thread">
+<div class="date">今天 · 14:48</div>
+<div class="msg me">最近几次巡检，有没有重复做的事？</div>
+<div class="msg reply"><div class="speaker row"><svg class="bot"><use href="#bot"/></svg><b>小满</b><time>14:49</time></div><p>有。三次巡检的版本号都相同，但我每次都跑了完整检查。</p><p>我还发现，记忆里有两条一模一样的巡检记录。</p></div>
+<div class="msg me">记忆你自己整理就好，脚本先别改。</div>
+<div class="msg reply"><div class="speaker row"><svg class="bot"><use href="#bot"/></svg><b>小满</b><time>14:51</time></div>好。我会合并重复的记录，脚本只检查，不改动。</div>
+<details class="line"><summary><svg><use href="#beat"/></svg>它自己醒的 <time>15:00</time><span class="expand">展开</span><span class="collapse">收起</span></summary><p>检查了收件箱和工作日志，没有新的巡检请求。这次心跳没有运行脚本。</p></details>
+<article id="reflection" class="reflection" data-kind="live" aria-label="小满的自动自省记录">
+<div class="rh"><svg class="moon"><use href="#moon"/></svg><b id="title"></b><time>15:10</time><span class="duration" id="duration"></span><button id="toggle" aria-controls="detail" aria-expanded="true"><span id="toggleLabel">收起</span><svg><use href="#chev"/></svg></button></div>
+<p class="result" id="result" role="status" aria-live="polite"></p>
+<div class="details" id="detail" tabindex="0" role="group" aria-label="本次自省过程"><ol id="steps" class="steps"></ol><div class="foot"><svg><use href="#shield"/></svg><span id="foot"></span></div></div>
+</article>
+<div id="after" class="after"></div>
+</div></div>
+<div class="dock"><form id="form" class="compose"><textarea id="message" aria-label="给小满发消息" rows="1" placeholder="给小满发消息…"></textarea><div class="row"><svg class="bot"><use href="#bot"/></svg><small class="grow">小满</small><button type="submit" id="send" disabled class="icon send" aria-label="发送"><svg><use href="#up"/></svg></button></div></form><small class="note">演示对话 · 消息仅显示在本页</small></div>
+</main></div>
+<script>
+const $=id=>document.getElementById(id)
+const icon=(id,cls='')=>`<svg aria-hidden="true" class="${cls}"><use href="#${id}"/></svg>`
+const names=['收集资料','核对工作记录','复盘心跳和脚本','整理私有记忆','核验并保存']
+const active=['正在读取近期对话和私有记忆…','正在对照上次的待办和工作记录…','正在分析巡检是否重复，检查脚本清单…','正在合并重复的记忆条目…','正在核对记忆版本，保存本次记录…']
+const facts=['18 条对话节选、2 份工作记录和私有记忆','上次提到的巡检已完成，日志中有版本号','3 次巡检版本相同，6 个脚本中有 1 组重复','2 条相邻的相同记录合并为 1 条','已保留原文快照，记录已保存']
+const extras=[['查看资料范围','近期对话 · 18 条节选<br>私有记忆 · MEMORY.md<br>心跳模板 · .bot/heartbeat.md<br>工作日志 · .bot/worklog.md'],null,['查看重复脚本','check.mjs<br>scripts/check-copy.mjs<br>两个文件内容相同，仅做标记，没有执行或删除。'],['查看记忆变化','整理前<br>－ 巡检时在日志里记录版本号。<br><span class="minus">－ 巡检时在日志里记录版本号。</span><br>整理后<br><span class="plus">＋ 巡检时在日志里记录版本号。</span>'],null]
+const outcomes={done:['它完成了自省','合并了 1 条重复记忆，发现 1 组重复脚本。脚本和心跳设置均未改动。',5,16],yield:['自省已让路','先处理你的消息。空闲后会重新检查，没有写入记忆。',2,7],skip:['自省已跳过','资料没有变化，未调用模型。',1,1],conflict:['自省已结束','记忆刚刚有了新版本，已跳过本次合并，保留最新内容。',3,14],fail:['自省未完成','本次分析超时，记忆未改动。下次自省时会重新检查。',2,120]}
+let mode='live',phase=0,elapsed=0,timer,opened=true,reader=false,follow=true
+const feed=$('feed'),detail=$('detail'),after=$('after')
+const clock=sec=>`${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`
+function scrollEnd(force=false){if(force||follow)feed.scrollTop=feed.scrollHeight}
+function setOpen(value){opened=value;detail.hidden=!value;$('toggle').setAttribute('aria-expanded',String(value));$('toggleLabel').textContent=value?'收起':'查看过程'}
+function draw(){
+  const selected=[...detail.querySelectorAll('details[open]')].map(n=>n.dataset.step)
+  const top=detail.scrollTop
+  const live=mode==='live'
+  $('reflection').dataset.kind=mode;$('scene').value=mode;$('duration').textContent=clock(elapsed)
+  $('title').textContent=live?'它正在自省':outcomes[mode][0]
+  $('result').textContent=live?active[phase]:outcomes[mode][1]
+  $('foot').textContent=mode==='done'?'只整理了小满自己的记忆，已保留快照。':'仅分析本 Bot 的资料，不执行脚本。'
+  $('steps').innerHTML=names.map((name,i)=>{
+    const done=i<phase,current=i===phase,state=done?'passed':current?'current':'pending'
+    const mark=done?icon('tick'):current?live?icon('loader','spin'):icon('info'):i+1
+    const description=done?facts[i]:current?live?'进行中':({fail:'超时',yield:'已停止',skip:'资料无变化',conflict:'版本变化，已跳过'})[mode]:live?'等待中':'未执行'
+    const extra=done&&extras[i]?`<details data-step="${i}" ${selected.includes(String(i))?'open':''}><summary>${icon('chev')}${extras[i][0]}</summary><div class="evidence">${extras[i][1]}</div></details>`:''
+    return `<li class="step ${state}"><span class="pin">${mark}</span><strong>${name}</strong><span class="desc">${description}</span>${extra}</li>`
+  }).join('')
+  setOpen(opened);detail.scrollTop=top
+  if(opened&&!reader){const now=detail.querySelector('.current');if(now&&now.offsetTop+now.offsetHeight>detail.clientHeight+detail.scrollTop)detail.scrollTop=now.getBoundingClientRect().bottom-detail.getBoundingClientRect().bottom+detail.scrollTop+6}
+  scrollEnd()
+}
+function clear(){clearInterval(timer)}
+function addMessage(text,mine){
+  const msg=document.createElement('div');msg.className='msg new '+(mine?'me':'reply')
+  if(!mine)msg.innerHTML=`<div class="speaker row">${icon('bot','bot')}<b>小满</b><time>15:11</time></div>`
+  msg.append(document.createTextNode(text));after.append(msg);scrollEnd(mine)
+}
+function continueChat(){if(after.childElementCount)return;addMessage('那两个重复脚本还在吗？',true);addMessage('都在。我只标出了重复的文件，没有执行或删除它们。',false)}
+function complete(){clear();mode='done';phase=5;elapsed=16;if(!reader)opened=false;draw()}
+function reset(kind){
+  clear();after.replaceChildren();$('steps').replaceChildren();detail.scrollTop=0;reader=false;follow=true;mode=kind;opened=kind==='live';phase=0;elapsed=0
+  if(kind!=='live'){phase=outcomes[kind][2];elapsed=outcomes[kind][3];draw();if(kind==='done')continueChat();if(kind==='yield')addMessage('先帮我找一下今天的巡检日志。',true);scrollEnd(true);return}
+  draw();scrollEnd(true)
+  timer=setInterval(()=>{
+    elapsed++;if(elapsed>=16){complete();return}
+    const n=elapsed<3?0:elapsed<6?1:elapsed<11?2:elapsed<14?3:4
+    if(n!==phase){phase=n;draw()}else $('duration').textContent=clock(elapsed)
+  },1000)
+}
+$('toggle').onclick=()=>{reader=true;setOpen(!opened);if(opened){detail.scrollTop=0;$('reflection').scrollIntoView({block:'nearest'})}}
+$('jump').onclick=()=>{reader=true;setOpen(true);$('reflection').scrollIntoView({block:'center'})}
+detail.addEventListener('click',()=>{reader=true});detail.addEventListener('wheel',()=>{reader=true},{passive:true});detail.addEventListener('touchstart',()=>{reader=true},{passive:true});detail.addEventListener('focusin',()=>{reader=true})
+feed.addEventListener('scroll',()=>{follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<32},{passive:true})
+$('scene').onchange=e=>reset(e.target.value);$('replay').onclick=()=>reset('live')
+$('message').oninput=()=>{$('send').disabled=!$('message').value.trim()}
+$('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}}
+$('form').onsubmit=e=>{e.preventDefault();const text=$('message').value.trim();if(!text)return;clear();if(mode==='live'){mode='yield';opened=false;draw()}addMessage(text,true);$('message').value='';$('send').disabled=true;addMessage('收到，先处理你的消息。',false)}
+reset('live')
+</script>
+</body>
+</html>

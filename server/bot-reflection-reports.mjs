@@ -15,17 +15,16 @@ export function invalidReflection(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode })
 }
 
-function validateId(id) {
+export function validateId(id) {
   if (typeof id !== 'string' || !REPORT_ID.test(id)) throw invalidReflection('无效的自省记录。')
   return id
 }
 
-function directory(bot) {
+export function reflectionDirectory(bot) {
   return path.join(dataDir, 'bot-reflections', digest(JSON.stringify([bot.id, bot.createdAt])))
 }
 
-async function persist(bot, report) {
-  const dir = directory(bot)
+export async function persistReflectionRecord(bot, report, dir = reflectionDirectory(bot)) {
   const file = path.join(dir, `${validateId(report.id)}.json`)
   await fs.mkdir(dir, { recursive: true, mode: 0o700 })
   const tmp = `${file}.${randomUUID()}.tmp`
@@ -37,8 +36,8 @@ async function persist(bot, report) {
   }
 }
 
-async function readReport(bot, id) {
-  const file = path.join(directory(bot), `${validateId(id)}.json`)
+export async function readReport(bot, id) {
+  const file = path.join(reflectionDirectory(bot), `${validateId(id)}.json`)
   const text = await fs.readFile(file, 'utf8').catch(error => {
     if (error.code === 'ENOENT') throw invalidReflection('找不到自省记录。', 404)
     throw error
@@ -57,7 +56,7 @@ async function readReport(bot, id) {
 
 export async function listReflectionReports(bot, cursor = null) {
   if (cursor !== null) validateId(cursor)
-  const files = await fs.readdir(directory(bot)).catch(error => {
+  const files = await fs.readdir(reflectionDirectory(bot)).catch(error => {
     if (error.code === 'ENOENT') return []
     throw error
   })
@@ -81,26 +80,12 @@ export function mergeAdjacentMemory(text) {
   }).join('')
 }
 
-function proposalFor(memory, suggestion, limited) {
-  if (typeof memory !== 'string' || limited.includes('memory')) return null
-  const merged = mergeAdjacentMemory(memory)
-  if (merged !== memory) return { before: memory, after: merged, status: 'pending' }
-  if (!suggestion) return null
-  const newline = memory.includes('\r\n') ? '\r\n' : '\n'
-  const after = `${memory}${memory.endsWith('\n') ? '' : newline}${newline}- ${suggestion}${newline}`
-  if (Buffer.byteLength(after) > 16384) {
-    limited.push('memory')
-    return null
-  }
-  return { before: memory, after, status: 'pending' }
-}
-
 /** 先保存含原文的写入意图；若进程在两次落盘间中断，读取时按记忆版本识别实际结果。 */
 async function commitChange(bot, report, restore, guard) {
   const change = report.proposal
   const original = change.status
   change.status = restore ? 'restoring' : 'applying'
-  await persist(bot, report)
+  await persistReflectionRecord(bot, report)
   try {
     await writeWorkspaceMemory({ markdown: restore ? change.before : change.after }, bot.workspacePath, {
       expectedRevision: digest(restore ? change.after : change.before),
@@ -108,46 +93,42 @@ async function commitChange(bot, report, restore, guard) {
     })
   } catch (error) {
     change.status = error.errorCode === 'BOT_MEMORY_CONFLICT' ? 'conflict' : original
-    await persist(bot, report)
+    await persistReflectionRecord(bot, report)
     throw error
   }
   change.status = restore ? 'restored' : 'applied'
-  await persist(bot, report)
+  await persistReflectionRecord(bot, report)
 }
 
-export async function saveReflectionReport(bot, source, result, { depth, trigger, guard }) {
-  const limited = [...source.limited]
-  const proposal = proposalFor(source.memory, result.memorySuggestion, limited)
+export async function saveReflectionReport(bot, source, result, { depth, trigger, guard, run }) {
+  const before = source.memory
+  const after = bot.reflection.mode === 'safe' && typeof before === 'string' && !source.limited.includes('memory')
+    ? mergeAdjacentMemory(before) : before
+  const proposal = after !== before ? { before, after, status: 'pending' } : null
   const report = {
-    id: `${Date.now()}-${randomUUID()}`, createdAt: new Date().toISOString(), depth, trigger,
-    summary: result.summary, findings: result.findings, scripts: source.scripts, limited, proposal,
-    suggestedNote: result.memorySuggestion && !proposal?.after.includes(result.memorySuggestion) ? result.memorySuggestion : null,
+    id: run.id, createdAt: new Date().toISOString(), depth, trigger,
+    summary: result.summary, findings: result.findings, scripts: source.scripts, limited: source.limited, proposal,
+    suggestedNote: result.memorySuggestion ?? null,
   }
-  if (proposal && await getWorkspaceMemoryRevision(bot.workspacePath) !== digest(proposal.before)) proposal.status = 'conflict'
   guard()
-  if (bot.reflection.mode === 'safe' && proposal?.status === 'pending' && proposal.after === mergeAdjacentMemory(proposal.before)) {
+  run.advance('save')
+  if (proposal && await getWorkspaceMemoryRevision(bot.workspacePath) !== digest(before)) proposal.status = 'conflict'
+  guard()
+  if (proposal?.status === 'pending') {
     try {
       await commitChange(bot, report, false, guard)
     } catch (error) {
       if (error.errorCode !== 'BOT_MEMORY_CONFLICT') throw error
     }
   } else {
-    await persist(bot, report)
+    await persistReflectionRecord(bot, report)
   }
   return report
 }
 
-export async function decideReflection(bot, action, id, guard) {
+export async function restoreReflection(bot, id, guard) {
   const report = await readReport(bot, id)
-  const change = report.proposal
-  if (change?.status !== (action === 'restore' ? 'applied' : 'pending')) throw invalidReflection('该建议已处理或失效。', 409)
+  if (report.proposal?.status !== 'applied') throw invalidReflection('没有可恢复的记忆快照。', 409)
   guard()
-  if (action === 'dismiss') {
-    change.status = 'dismissed'
-    await persist(bot, report)
-  } else if (action === 'restore' || action === 'apply') {
-    await commitChange(bot, report, action === 'restore', guard)
-  } else {
-    throw invalidReflection('未知自省操作。')
-  }
+  await commitChange(bot, report, true, guard)
 }

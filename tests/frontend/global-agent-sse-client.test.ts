@@ -73,6 +73,15 @@ describe('globalAgentSseClient', () => {
     vi.unstubAllGlobals()
   })
 
+  it('forwards named Bot reflection progress frames to the global timeline subscriber', async () => {
+    const { subscribeToAgentEvents } = await import('../../src/lib/global-agent-sse-client')
+    const handle = vi.fn()
+    track(subscribeToAgentEvents(handle))
+    const event = { sessionId: 'bot-one-live', botId: 'one', reflection: { id: 'a', revision: 3 } }
+    latestSource().emit('bot_reflection_progress', event)
+    expect(handle).toHaveBeenCalledExactlyOnceWith({ type: 'bot_reflection_progress', ...event })
+  })
+
   it('shares one connection across multiple session subscriptions and routes only to matching sessions', async () => {
     const { globalAgentSseClient: client } = await import('../../src/lib/global-agent-sse-client')
     const first = vi.fn()

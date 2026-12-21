@@ -6,6 +6,7 @@ import { BotMascot } from '@/components/bots/mascot/BotMascot'
 import { locateChatMascotTarget, resolveMascotTitle } from '@/components/bots/mascot/mascot-state'
 import { ChatConversationSurface } from '@/components/chat/ChatConversationSurface'
 import { SessionViewPool } from '@/components/chat/SessionViewPool'
+import { BotReflectionContext } from '@/components/chat/surface/bot-reflection-events'
 import { ModelSetupEmptyState } from '@/components/chat/ModelSetupEmptyState'
 import { NewChatProjectPicker } from '@/components/chat/NewChatProjectPicker'
 import { FirstUseGuideCard } from '@/components/chat/FirstUseGuideCard'
@@ -178,9 +179,7 @@ export function AppMain(props: AppMainProps) {
     chatCapabilities,
     botMode,
     composerMascotVisible,
-    mascotStrolling,
-    mascotAction,
-    mascotState,
+    mascotStrolling, mascotAction, mascotState,
     activeBot,
     openBotSettings,
     handleComposerSend,
@@ -410,6 +409,7 @@ export function AppMain(props: AppMainProps) {
                     activeKey={agentManager.currentRuntimeScopeId}
                     activeWeight={agentManager.agent?.state.messages.length ?? 0}
                     activeView={(
+                  <BotReflectionContext.Provider value={activeBot && activeBot.sessionId === currentSessionId ? activeBot.id : undefined}>
                   <ChatPanelHost
                     agent={agentManager.agent}
                     capabilities={chatCapabilities}
@@ -456,6 +456,7 @@ export function AppMain(props: AppMainProps) {
                     hideTurnNavigation={botMode || conversationView === 'trace'}
                     processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'bot-panel' : 'standard'}
                   />
+                  </BotReflectionContext.Provider>
                     )}
                   />
                   </Suspense>

@@ -2,7 +2,8 @@ import { agentSessions } from './agent-session-store.mjs'
 import { isSessionFileRollbackBusy } from './agent-manager.mjs'
 import { normalizeReflection, patchBotRecord, requireBotRecord } from './bots.mjs'
 import { reflecting, reflectionBusy, withReflection } from './bot-reflection-activity.mjs'
-import { decideReflection, digest, invalidReflection, listReflectionReports, saveReflectionReport } from './bot-reflection-reports.mjs'
+import { beginReflectionRun, markReflectionRestored } from './bot-reflection-timeline.mjs'
+import { restoreReflection, digest, invalidReflection, listReflectionReports, saveReflectionReport } from './bot-reflection-reports.mjs'
 import { collectReflectionSource } from './bot-reflection-source.mjs'
 import { analyzeReflection } from './bot-reflection-analyzer.mjs'
 
@@ -94,30 +95,47 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
     const sunday = new Date(due)
     sunday.setDate(due.getDate() + (7 - due.getDay()) % 7)
     const depth = manual || sunday.getTime() <= Date.now() ? 'deep' : 'light'
+    const trigger = manual ? 'manual' : 'scheduled'
+    const run = beginReflectionRun(bot, depth, trigger)
     try {
       const source = await collectReflectionSource(bot)
       guard()
+      run.advance('compare', {
+        messageCount: source.messages.length, scriptCount: source.scripts.length,
+        duplicateCount: source.scripts.filter(script => script.duplicateOf).length,
+        limited: source.limited,
+      })
       const key = fingerprint(source)
       const nothing = !source.memory?.trim() && !source.heartbeat && !source.worklog && !source.messages.length && !source.scripts.length && !source.heartbeatState.lastError
       if (nothing || (!manual && key === settings.fingerprint)) {
         await recordCheck(bot, 'unchanged')
+        await run.finish('unchanged')
         return
       }
       const prior = (await listReflectionReports(bot)).reports[0]
       const previous = prior?.summary ?? null
       const followUp = prior ? { status: prior.proposal?.status ?? null, lessons: prior.findings.lessons, tasks: prior.findings.tasks } : null
       guard()
+      run.advance('analyze')
       const analysis = await analyze(bot, source, { depth, signal, previous, followUp })
       guard()
       ensureSameBot(bot, await requireBotRecord(id))
-      const report = await saveReflectionReport(bot, source, analysis, { depth, trigger: manual ? 'manual' : 'scheduled', guard })
+      run.advance('organize')
+      const report = await saveReflectionReport(bot, source, analysis, { depth, trigger, guard, run })
       if (report.proposal?.status === 'applied') source.memory = report.proposal.after
       await recordCheck(bot, 'done', {
         fingerprint: fingerprint(source),
         ...(depth === 'deep' ? { lastDeepAt: report.createdAt } : {}),
       })
+      const change = report.proposal
+      const mergedCount = change?.status === 'applied' ? change.before.split('\n').length - change.after.split('\n').length : 0
+      await run.finish(change?.status === 'conflict' ? 'conflict' : 'done', { mergedCount })
     } catch (error) {
-      if (signal.aborted || error.errorCode === 'BOT_REFLECTION_BUSY') throw reflectionBusy()
+      if (signal.aborted || error.errorCode === 'BOT_REFLECTION_BUSY') {
+        await run.finish('interrupted')
+        throw reflectionBusy()
+      }
+      await run.finish('failed')
       await recordCheck(bot, 'failed')
       throw invalidReflection('自省失败，请检查模型配置、资料和工作区后重试。', 502)
     }
@@ -126,10 +144,11 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
 
 export async function reflectionAction(id, body) {
   if (body?.action === 'run') return runReflection(id, { manual: true })
-  if (!['apply', 'restore', 'dismiss'].includes(body?.action)) throw invalidReflection('未知自省操作。')
+  if (body?.action !== 'restore') throw invalidReflection('未知自省操作。')
   const bot = await requireBotRecord(id)
   await withReflection(bot, async signal => {
     ensureSameBot(bot, await requireBotRecord(id))
-    await decideReflection(bot, body.action, body.reportId, () => assertIdle(bot, signal))
+    await restoreReflection(bot, body.reportId, () => assertIdle(bot, signal))
+    await markReflectionRestored(bot, body.reportId)
   })
 }

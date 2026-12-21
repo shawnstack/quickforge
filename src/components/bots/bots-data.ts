@@ -203,7 +203,7 @@ export type BotReflectionRequest =
   | { cursor?: string }
   | ({ revision: number } & Partial<Pick<BotReflectionState['settings'], 'enabled' | 'time' | 'mode'>>)
   | { action: 'run' }
-  | { action: 'apply' | 'dismiss' | 'restore'; reportId: string }
+  | { action: 'restore'; reportId: string }
 
 export function requestBotReflection(botId: string, request: BotReflectionRequest = {}) {
   const url = `/api/bots/${encodeURIComponent(botId)}/reflection`

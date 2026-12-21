@@ -77,6 +77,7 @@ export type MessageAreaProps = {
   messages: AgentMessage[]
   fullMessages?: AgentMessage[]
   messageIndexOffset: number
+  hasEarlierMessages?: boolean
   atTail: boolean
   tools: AgentTool[]
   pendingToolCalls: ReadonlySet<string>

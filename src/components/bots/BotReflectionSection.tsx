@@ -27,7 +27,7 @@ const sources = new Map<string, AppTextKey>([
   ['worklog', 'botReflectionWorklog'], ['messages', 'botReflectionMessages'],
 ])
 const proposalStatus = {
-  pending: 'botReflectionPending',
+  pending: 'botReflectionArchived',
   applied: 'botReflectionApplied',
   dismissed: 'botReflectionDismissed',
   restored: 'botReflectionRestored',
@@ -39,10 +39,10 @@ function dateTime(date: string | null) {
   return date ? new Date(date).toLocaleString(getDateLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
 
-function ReflectionReport({ report, disabled, onAction }: {
+function ReflectionReport({ report, disabled, onRestore }: {
   report: BotReflectionReport
   disabled: boolean
-  onAction: (action: 'apply' | 'dismiss' | 'restore') => void
+  onRestore: () => void
 }) {
   const { proposal } = report
   const text = 'max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border p-2 text-[11px] leading-4'
@@ -75,14 +75,8 @@ function ReflectionReport({ report, disabled, onAction }: {
             <pre className={text} tabIndex={0}>{proposal.before}</pre>
             <div className={hint}>{t('botReflectionAfter')}</div>
             <pre className={text} tabIndex={0}>{proposal.after}</pre>
-            {proposal.status === 'pending' && (
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={smallButton} disabled={disabled} onClick={() => onAction('apply')}>{t('botReflectionApply')}</button>
-                <button type="button" className={smallButton} disabled={disabled} onClick={() => onAction('dismiss')}>{t('botReflectionDismiss')}</button>
-              </div>
-            )}
             {proposal.status === 'applied' && (
-              <button type="button" className={smallButton} disabled={disabled} onClick={() => onAction('restore')}>{t('botReflectionRestore')}</button>
+              <button type="button" className={smallButton} disabled={disabled} onClick={onRestore}>{t('botReflectionRestore')}</button>
             )}
           </>
         )}
@@ -130,7 +124,7 @@ export function BotReflectionSection({ botId, onMemoryChange }: {
       } else {
         setState(result)
       }
-      if ((refreshMemory && !result.running) || action === 'run' || action === 'apply' || action === 'restore') onMemoryChange()
+      if ((refreshMemory && !result.running) || action === 'run' || action === 'restore') onMemoryChange()
     } catch (err) {
       if (id === sequence.current) setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -177,20 +171,14 @@ export function BotReflectionSection({ botId, onMemoryChange }: {
             {timeDraft !== null && timeDraft !== settings.time && (
               <button type="button" className={smallButton} disabled={disabled || !timeDraft} onClick={() => void update({ revision: settings.revision, time: timeDraft })}>{t('save')}</button>
             )}
-            <label className="flex flex-wrap items-center gap-2">
-              {t('botReflectionMode')}
-              <select className={field} value={settings.mode} disabled={disabled}
-                onChange={(event) => void update({ revision: settings.revision, mode: event.target.value === 'safe' ? 'safe' : 'review' })}>
-                <option value="review">{t('botReflectionReview')}</option>
-                <option value="safe">{t('botReflectionSafe')}</option>
-              </select>
-            </label>
           </div>
-          <div className={hint}>{t('botReflectionHint')}</div>
+          <SwitchRow label={t('botReflectionSafe')} hint={t('botReflectionHint')} checked={settings.mode === 'safe'} disabled={disabled}
+            onToggle={() => void update({ revision: settings.revision, mode: settings.mode === 'safe' ? 'review' : 'safe' })} />
           <div className="flex flex-wrap items-center gap-2 py-2">
             <button type="button" className={smallButton} disabled={disabled} onClick={() => void update({ action: 'run' })}>
               {running && <Loader2 className="size-3 animate-spin" />}{running ? t('running') : t('botReflectionRun')}
             </button>
+            <span className={hint}>{t('botReflectionChat')}</span>
             <span className={hint}>{t('botReflectionRunHint')}</span>
           </div>
           <div className={cn(hint, 'flex flex-wrap gap-x-3')} role="status">
@@ -201,7 +189,7 @@ export function BotReflectionSection({ botId, onMemoryChange }: {
           <div className="max-h-[min(20rem,45dvh)] overflow-y-auto leading-5 [overflow-wrap:anywhere]">
             {!state.reports.length && <div className={hint}>{t('botReflectionEmpty')}</div>}
             {state.reports.map((report) => (
-              <ReflectionReport key={report.id} report={report} disabled={disabled} onAction={(action) => void update({ action, reportId: report.id })} />
+              <ReflectionReport key={report.id} report={report} disabled={disabled} onRestore={() => void update({ action: 'restore', reportId: report.id })} />
             ))}
             {state.nextCursor && (
               <button type="button" className={smallButton} disabled={!!pending} onClick={() => void update({ cursor: state.nextCursor! })}>{t('botReflectionMore')}</button>

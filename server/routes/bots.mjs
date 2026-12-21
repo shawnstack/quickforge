@@ -338,6 +338,14 @@ export async function handleBotsApi(req, res, url, context = {}) {
     return
   }
 
+  if (sub === 'reflection-timeline' && parts.length === 4) {
+    if (req.method !== 'GET') throw requestError('Method not allowed', 405)
+    const { readTimeline } = await import('../bot-reflection-timeline.mjs')
+    const bot = await requireBotRecord(botId)
+    sendJson(res, 200, await readTimeline(bot, url.searchParams.get('sessionId'), url.searchParams.get('cursor'), url.searchParams.get('runId')))
+    return
+  }
+
   if (sub === 'reflection' && parts.length === 4) {
     const { reflectionAction, reflectionState, configureReflection } = await import('../bot-reflection.mjs')
     if (req.method === 'PATCH') await configureReflection(botId, await readJsonBody(req))

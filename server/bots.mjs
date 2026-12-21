@@ -259,7 +259,7 @@ export function normalizeReflection(input) {
   return {
     enabled: source.enabled === true,
     time: typeof source.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.time) ? source.time : '03:00',
-    mode: source.mode === 'safe' ? 'safe' : 'review',
+    mode: source.mode === 'review' ? 'review' : 'safe',
     nextRunAt: typeof source.nextRunAt === 'string' ? source.nextRunAt : null,
     lastRunAt: typeof source.lastRunAt === 'string' ? source.lastRunAt : null,
     lastStatus: ['done', 'unchanged', 'failed'].includes(source.lastStatus) ? source.lastStatus : null,

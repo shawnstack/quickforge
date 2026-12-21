@@ -142,7 +142,7 @@ describe('bot memory versions', () => {
 })
 
 const defaults = {
-  enabled: false, time: '03:00', mode: 'review', nextRunAt: null, lastRunAt: null,
+  enabled: false, time: '03:00', mode: 'safe', nextRunAt: null, lastRunAt: null,
   lastStatus: null, revision: 0, fingerprint: null, lastDeepAt: null,
 }
 

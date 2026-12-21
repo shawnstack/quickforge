@@ -9,6 +9,7 @@ import type { GoalState } from '@/lib/goal'
 import { t } from '@/lib/i18n'
 import type { AgentEvent, Attachment, SurfaceEditorBridgeElement } from './ChatTypes'
 import { MessageList } from './MessageList'
+import { useShowActivityWindow, type ShowActivityWindow } from './bot-summary-navigation'
 import { TodoWriteSummary } from './TodoWriteSummary'
 import { GoalControlStrip } from './GoalControlStrip'
 import { TurnSummaryHandoffStrip } from './TurnSummaryHandoffStrip'
@@ -78,7 +79,7 @@ export class ProcessGroupReleaseBoundary extends Component<ProcessGroupReleaseBo
  * Memoized message stream region isolated from composer keystroke renders so
  * typing cannot trigger process-group release/refold cycles.
  */
-const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
+const MessageArea = memo(function MessageArea(props: MessageAreaProps & { showActivityWindow: ShowActivityWindow }) {
   const {
     contentRef, processScopeKey, messages, fullMessages, messageIndexOffset, atTail,
     tools, pendingToolCalls, isStreaming, streamingAssistant, onCostClick, persistDegraded,
@@ -101,6 +102,7 @@ const MessageArea = memo(function MessageArea(props: MessageAreaProps) {
         <MessageList
           messages={messages} fullMessages={fullMessages}
           messageIndexOffset={messageIndexOffset} hasEarlierMessages={props.hasEarlierMessages}
+          showActivityWindow={props.showActivityWindow}
           tools={tools} pendingToolCalls={pendingToolCalls}
           streamingAssistant={rendersStreamingRow ? streamingAssistant : undefined}
           onCostClick={onCostClick}
@@ -244,6 +246,8 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     ),
     [measureViewport, publishWindow, windowController],
   )
+
+  const showActivityWindow = useShowActivityWindow(windowController, runWindowTransaction, pageInFlightRef, windowCommitCallbacksRef)
 
   useLayoutEffect(() => {
     committedWindowRef.current = messageWindow
@@ -442,6 +446,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
               processScopeKey={sessionId}
               messages={messageWindow.messages} fullMessages={snapshot.messages}
               messageIndexOffset={messageWindow.start} hasEarlierMessages={(snapshot.messageOffset ?? 0) > 0}
+              showActivityWindow={showActivityWindow}
               atTail={messageWindow.atTail}
               tools={snapshot.tools}
               pendingToolCalls={snapshot.pendingToolCalls}

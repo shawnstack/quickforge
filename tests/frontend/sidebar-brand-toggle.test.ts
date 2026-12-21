@@ -14,7 +14,7 @@ function nodes(tree: unknown): Node[] {
   return [node, ...nodes(node.props.children)]
 }
 
-function render(sidebarOpen: boolean, onToggleSidebar: () => void) {
+function render(sidebarOpen: boolean, onToggleSidebar: () => void, botMode = false) {
   return nodes(SidebarHeaderNav({
     sidebarOpen,
     onToggleSidebar,
@@ -24,7 +24,7 @@ function render(sidebarOpen: boolean, onToggleSidebar: () => void) {
     onOpenGlobalSkills: () => {},
     onOpenMcp: () => {},
     onOpenAgents: () => {},
-    botMode: false,
+    botMode,
     onToggleBotMode: () => {},
     onStartNewBot: () => {},
   }))
@@ -43,6 +43,18 @@ function iconNames(nodes: Node[]) {
     })
     .filter(Boolean)
 }
+
+describe('侧栏顶部操作', () => {
+  it.each([true, false])('Bot 只保留新建入口，对话保留完整菜单（展开：%s）', (sidebarOpen) => {
+    const actions = (botMode: boolean) => render(sidebarOpen, vi.fn(), botMode)
+      .filter((node) => node.type === 'button')
+      .map((node) => node.props['aria-label'])
+      .filter((label) => label && label !== 'toggleSidebar')
+
+    expect(actions(true)).toEqual(['newBot'])
+    expect(actions(false)).toEqual(['startNewChat', 'search', 'scheduledTasks', 'manageGlobalSkills', 'mcpServers', 'agentsTab'])
+  })
+})
 
 describe('左上角品牌 icon 与收起按钮都切换侧栏开合', () => {
   it('展开态：品牌 icon 与 PanelLeft 两枚按钮都能折叠侧栏，没有工作台入口', () => {

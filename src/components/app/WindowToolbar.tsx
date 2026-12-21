@@ -1,4 +1,6 @@
 import type { RefObject } from 'react'
+import { useBotVisit } from '@/hooks/useBotAwaySince'
+import type { BotSummaryInput } from '@/components/bots/bot-pinned-summary'
 import {
   PanelRight,
   SquareTerminal,
@@ -35,6 +37,7 @@ export function WindowToolbar(props: {
   currentAgentSessionId: string | undefined
   titleGitStatus: GitStatusResponse | undefined
   conversationHeaderRef: RefObject<HTMLElement | null>
+  botSummary?: BotSummaryInput
   pinnedSummaryTodos: TodoWriteItem[]
   pinnedSummarySubagentRuns: SubagentRunPayload[]
   pinnedSummaryRunningSubagentRuns: SubagentRunPayload[]
@@ -95,6 +98,7 @@ export function WindowToolbar(props: {
     onSetWorkspaceInspectorOpenScopeId,
     onRequestWorkspaceInspector,
   } = props
+  const visit = useBotVisit(props.botSummary?.bot.sessionId ?? undefined)
 
   return (
     <div
@@ -124,8 +128,10 @@ export function WindowToolbar(props: {
         || pinnedSummaryBackgroundCommands.length > 0
         || titleGitStatus?.isGitRepository
         || Boolean(pinnedSummaryGoal)
+        || Boolean(props.botSummary)
       ) ? (
         <GitToolsPinnedSummary
+          botSummary={props.botSummary ? { ...props.botSummary, visit } : undefined}
           projectId={currentToolProject?.id}
           status={titleGitStatus}
           todos={pinnedSummaryTodos}

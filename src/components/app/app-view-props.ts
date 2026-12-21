@@ -138,6 +138,15 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     currentToolProject: agentManager.currentToolProject,
     currentAgentSessionId: agentManager.agent?.sessionId,
     titleGitStatus: hideFileChanges ? undefined : gitState.titleGitStatus,
+    botSummary: botWorkspace.activeBot?.sessionId && botWorkspace.activeBot.sessionId === agentManager.agent?.sessionId
+      ? {
+        bot: botWorkspace.activeBot,
+        state: agentManager.agent.state,
+        snapshot: pinnedSummary.botMessages,
+        openSettings: botWorkspace.openBotSettings,
+        showChat: () => setConversationView('chat'),
+      }
+      : undefined,
     pinnedSummaryTodos: pinnedSummary.todos,
     pinnedSummarySubagentRuns: pinnedSummary.subagentRuns,
     pinnedSummaryRunningSubagentRuns: pinnedSummary.runningSubagentRuns,

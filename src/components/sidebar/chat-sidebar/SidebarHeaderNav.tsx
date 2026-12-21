@@ -219,80 +219,80 @@ export function SidebarHeaderNav({
           {sidebarOpen ? <span className={sessionTitleClass}>{t('newBot')}</span> : null}
         </button>
       ) : (
-        <button
-          type="button"
-          className={cn(rowClass, 'w-full', sidebarOpen ? 'mt-1' : 'mt-4', inactiveRowClass)}
-          onClick={onStartNewDefaultChat}
-          aria-label={t('startNewChat')}
-          title={t('startNewChat')}
-        >
-          <span className={iconSlotClass}>
-            <MessageSquarePlus className="size-4" />
-          </span>
-          {sidebarOpen ? <span className={sessionTitleClass}>{t('startNewChat')}</span> : null}
-        </button>
+        <>
+          <button
+            type="button"
+            className={cn(rowClass, 'w-full', sidebarOpen ? 'mt-1' : 'mt-4', inactiveRowClass)}
+            onClick={onStartNewDefaultChat}
+            aria-label={t('startNewChat')}
+            title={t('startNewChat')}
+          >
+            <span className={iconSlotClass}>
+              <MessageSquarePlus className="size-4" />
+            </span>
+            {sidebarOpen ? <span className={sessionTitleClass}>{t('startNewChat')}</span> : null}
+          </button>
+          <button
+            type="button"
+            className={cn(rowClass, 'w-full', inactiveRowClass)}
+            onClick={onOpenSearch}
+            aria-label={t('search')}
+          >
+            <span className={iconSlotClass}>
+              <Search className="size-4" />
+            </span>
+            {sidebarOpen ? <span className={sessionTitleClass}>{t('search')}</span> : null}
+          </button>
+          <button
+            type="button"
+            className={cn(rowClass, 'w-full', inactiveRowClass)}
+            onClick={onOpenScheduledTasks}
+            aria-label={t('scheduledTasks')}
+            title={t('scheduledTasks')}
+          >
+            <span className={iconSlotClass}>
+              <CalendarClock className="size-4" />
+            </span>
+            {sidebarOpen ? <span className={sessionTitleClass}>{t('scheduledTasks')}</span> : null}
+          </button>
+          <button
+            type="button"
+            className={cn(rowClass, 'w-full', inactiveRowClass)}
+            onClick={onOpenGlobalSkills}
+            aria-label={t('manageGlobalSkills')}
+            title={t('manageGlobalSkills')}
+          >
+            <span className={iconSlotClass}>
+              <BookOpen className="size-4" />
+            </span>
+            {sidebarOpen ? <span className={sessionTitleClass}>{t('skills')}</span> : null}
+          </button>
+          <button
+            type="button"
+            className={cn(rowClass, 'w-full', inactiveRowClass)}
+            onClick={onOpenMcp}
+            aria-label={t('mcpServers')}
+            title={t('mcpServers')}
+          >
+            <span className={iconSlotClass}>
+              <Server className="size-4" />
+            </span>
+            {sidebarOpen ? <span className={sessionTitleClass}>{t('mcpServers')}</span> : null}
+          </button>
+          <button
+            type="button"
+            className={cn(rowClass, 'w-full', inactiveRowClass)}
+            onClick={onOpenAgents}
+            aria-label={t('agentsTab')}
+            title={t('agentsTab')}
+          >
+            <span className={iconSlotClass}>
+              <Bot className="size-4" />
+            </span>
+            {sidebarOpen ? <span className={sessionTitleClass}>{t('agentsTab')}</span> : null}
+          </button>
+        </>
       )}
-      {!botMode ? (
-        <button
-          type="button"
-          className={cn(rowClass, 'w-full', inactiveRowClass)}
-          onClick={onOpenSearch}
-          aria-label={t('search')}
-        >
-          <span className={iconSlotClass}>
-            <Search className="size-4" />
-          </span>
-          {sidebarOpen ? <span className={sessionTitleClass}>{t('search')}</span> : null}
-        </button>
-      ) : null}
-      <button
-        type="button"
-        className={cn(rowClass, 'w-full', inactiveRowClass)}
-        onClick={onOpenScheduledTasks}
-        aria-label={t('scheduledTasks')}
-        title={t('scheduledTasks')}
-      >
-        <span className={iconSlotClass}>
-          <CalendarClock className="size-4" />
-        </span>
-        {sidebarOpen ? <span className={sessionTitleClass}>{t('scheduledTasks')}</span> : null}
-      </button>
-      <button
-        type="button"
-        className={cn(rowClass, 'w-full', inactiveRowClass)}
-        onClick={onOpenGlobalSkills}
-        aria-label={t('manageGlobalSkills')}
-        title={t('manageGlobalSkills')}
-      >
-        <span className={iconSlotClass}>
-          <BookOpen className="size-4" />
-        </span>
-        {sidebarOpen ? <span className={sessionTitleClass}>{t('skills')}</span> : null}
-      </button>
-      <button
-        type="button"
-        className={cn(rowClass, 'w-full', inactiveRowClass)}
-        onClick={onOpenMcp}
-        aria-label={t('mcpServers')}
-        title={t('mcpServers')}
-      >
-        <span className={iconSlotClass}>
-          <Server className="size-4" />
-        </span>
-        {sidebarOpen ? <span className={sessionTitleClass}>{t('mcpServers')}</span> : null}
-      </button>
-      <button
-        type="button"
-        className={cn(rowClass, 'w-full', inactiveRowClass)}
-        onClick={onOpenAgents}
-        aria-label={t('agentsTab')}
-        title={t('agentsTab')}
-      >
-        <span className={iconSlotClass}>
-          <Bot className="size-4" />
-        </span>
-        {sidebarOpen ? <span className={sessionTitleClass}>{t('agentsTab')}</span> : null}
-      </button>
     </div>
   )
 }

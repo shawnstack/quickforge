@@ -262,5 +262,23 @@
     "status": "done",
     "updatedAt": "2026-12-21",
     "verification": "56 份相关测试 668 例通过，随后补充历史分页并发用例，服务端自省生命周期 11 例重跑通过。涉及文件 ESLint、Wiki 严格校验和 git diff --check 通过。"
+  },
+  {
+    "id": "bot-sidebar-new-bot-only",
+    "title": "Bot 侧栏操作区只保留新建 Bot",
+    "status": "done",
+    "updatedAt": "2026-12-21"
+  },
+  {
+    "id": "bot-pinned-summary-prototype",
+    "title": "Bot 置顶摘要五态交互原型（仅设计）",
+    "status": "done",
+    "updatedAt": "2026-12-21"
+  },
+  {
+    "id": "bot-pinned-summary-live",
+    "title": "Bot 置顶摘要展示动态、离开期间进展和实时状态，支持原对话定位",
+    "status": "done",
+    "updatedAt": "2026-12-21"
   }
 ]

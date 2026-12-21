@@ -18,11 +18,16 @@ import {
 import { t } from '@/lib/i18n'
 
 const EMPTY_MESSAGES: AgentMessage[] = []
+const botActivityEvents = new Set([
+  'agent_start', 'agent_end', 'messages_replaced', 'state', 'error',
+  'tool_approval_required', 'ask_user_required', 'ask_user_answered',
+])
 
 type PinnedSummaryAgent = {
   state: {
     messages: AgentMessage[]
     pendingToolCalls: Set<string>
+    isStreaming?: boolean
     backgroundCommands?: BackgroundCommandSummary[]
     goal?: GoalState | null
   }
@@ -93,9 +98,16 @@ export function usePinnedSummaryModel({
       signatureRef.current = null
       return undefined
     }
+    const bot = agent.sessionId?.startsWith('bot-')
     signatureRef.current = computePinnedSummarySignature(agent, goalEnabled)
     return agent.subscribe((event) => {
-      if (!shouldInvalidatePinnedSummary(String(event.type ?? ''))) return
+      const type = String(event.type ?? '')
+      if (bot && (botActivityEvents.has(type) || (type === 'message_end' && agent.state.messages.at(-1)?.role === 'assistant' && !agent.state.isStreaming))) {
+        signatureRef.current = null
+        setRevision((value) => value + 1)
+        return
+      }
+      if (!shouldInvalidatePinnedSummary(type)) return
       const nextSignature = computePinnedSummarySignature(agent, goalEnabled)
       if (nextSignature === signatureRef.current) return
       signatureRef.current = nextSignature
@@ -151,6 +163,7 @@ export function usePinnedSummaryModel({
 
   return {
     messages,
+    botMessages: useMemo(() => ({ messages, revision }), [messages, revision]),
     todos,
     subagentRuns,
     backgroundCommands,

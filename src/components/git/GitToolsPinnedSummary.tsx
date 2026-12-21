@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState, type RefObject } from 'react'
 import { List, X } from 'lucide-react'
+import { BotPinnedSummary, BotSummaryBadge } from '@/components/bots/BotPinnedSummary'
+import { useBotPinnedSummary, type BotSummaryInput } from '@/components/bots/bot-pinned-summary'
 import type { BackgroundCommandSummary, TodoWriteItem } from '@/components/chat/panel-decoration'
 import type { SubagentRunPayload } from '@/lib/subagent-run-detail'
 import { buildGoalCardViewModel } from '@/components/chat/panel-decoration/goal-card'
@@ -14,6 +16,7 @@ import { t } from '@/lib/i18n'
 import type { GitStatusResponse } from '@/components/workspace/workspace-types'
 
 type GitToolsPinnedSummaryProps = {
+  botSummary?: BotSummaryInput
   projectId?: string
   status?: GitStatusResponse
   todos: TodoWriteItem[]
@@ -53,6 +56,7 @@ function gitTotals(status?: GitStatusResponse) {
  * `PinnedSummarySections`; the public props and DOM output stay unchanged.
  */
 export function GitToolsPinnedSummary({
+  botSummary,
   projectId,
   status,
   todos,
@@ -81,7 +85,7 @@ export function GitToolsPinnedSummary({
   const totals = useMemo(() => gitTotals(status), [status])
   const todoCounts = useMemo(() => todoWriteCounts(todos), [todos])
   const dirtyCount = status ? (status.counts?.total ?? status.files.length) : 0
-  const hasGitSection = Boolean(status?.isGitRepository && projectId)
+  const hasGitSection = !botSummary && Boolean(status?.isGitRepository && projectId)
   const hasGoalSection = Boolean(goal && goalSessionId)
   const goalView = useMemo(() => (goal && hasGoalSection ? buildGoalCardViewModel(goal) : null), [goal, hasGoalSection])
   const goalPassedCriteria = goalView ? goalView.criteria.filter((criterion) => criterion.status === 'passed').length : 0
@@ -134,15 +138,18 @@ export function GitToolsPinnedSummary({
     toggleSummaryFromToolbar,
   } = layout
 
+  const botView = useBotPinnedSummary(botSummary, floatingSummaryVisible, todos, goal, backgroundCommands.length + agentRunningCount)
+
   if (
-    !hasGoalSection
+    !botSummary
+    && !hasGoalSection
     && todos.length === 0
     && runningSubagentRuns.length === 0
     && finishedSubagentRuns.length === 0
     && !hasGitSection
   ) return null
 
-  const summarySections = (
+  const taskSections = (
     <PinnedSummarySections
       goal={goal}
       goalSessionId={goalSessionId}
@@ -182,12 +189,26 @@ export function GitToolsPinnedSummary({
     />
   )
 
+  const summarySections = botView && botSummary ? (
+    <BotPinnedSummary
+      key={botSummary.bot.sessionId}
+      input={botSummary}
+      view={botView}
+      onNavigate={() => {
+        if (!desktopDraggable) closeSummary()
+        botSummary.showChat()
+      }}
+    >
+      {taskSections}
+    </BotPinnedSummary>
+  ) : taskSections
+
   const desktopFloatingWidget = (
     <PinnedSummaryDesktopWidget
       layout={layout}
       suspended={suspended}
-      capsuleSegments={capsuleSegments}
-      capsuleAria={capsuleAria}
+      capsuleSegments={botView ? [{ key: 'bot', aria: botView.capsule, content: <BotSummaryBadge view={botView} compact /> }] : capsuleSegments}
+      capsuleAria={botView ? t('pinnedSummaryCapsuleAria', { summary: botView.capsule }) : capsuleAria}
       projectId={projectId}
       currentBranch={status?.branch}
       dirtyCount={dirtyCount}

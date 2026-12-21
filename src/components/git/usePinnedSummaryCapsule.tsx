@@ -6,7 +6,7 @@ import type { GoalCardViewModel } from '@/components/chat/panel-decoration/goal-
 import { t, type AppTextKey } from '@/lib/i18n'
 
 export type CapsuleSegment = {
-  key: 'goal' | 'tasks' | 'git' | 'agents' | 'commands' | 'fallback'
+  key: 'bot' | 'goal' | 'tasks' | 'git' | 'agents' | 'commands' | 'fallback'
   aria: string
   content: ReactNode
 }

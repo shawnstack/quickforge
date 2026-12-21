@@ -3,6 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import { BotReflectionMessage } from './BotReflectionMessage'
 import { BotReflectionContext, reflectionSlots } from './bot-reflection-events'
 import { useBotReflectionTimeline } from './useBotReflectionTimeline'
+import { useBotSummaryNavigation, type ShowActivityWindow } from './bot-summary-navigation'
 import type { ReactNode } from 'react'
 import type { AgentMessage, AgentTool, AssistantMessage as AssistantMessageType, ToolResultMessage } from './ChatTypes'
 import type { MessageWithUsage } from '../chat-utils'
@@ -35,6 +36,7 @@ type MessageListProps = {
   fullMessages?: AgentMessage[]
   messageIndexOffset?: number
   hasEarlierMessages?: boolean
+  showActivityWindow?: ShowActivityWindow
   tools?: AgentTool[]
   pendingToolCalls?: ReadonlySet<string>
   streamingAssistant?: AssistantMessageType
@@ -68,6 +70,7 @@ export function MessageList({
   fullMessages,
   messageIndexOffset = 0,
   hasEarlierMessages = false,
+  showActivityWindow,
   tools,
   pendingToolCalls,
   streamingAssistant,
@@ -362,6 +365,9 @@ export function MessageList({
 
   const botId = useContext(BotReflectionContext)
   const events = useBotReflectionTimeline(botId, processScopeKey)
+  useBotSummaryNavigation(botId ? processScopeKey : undefined, listRef, showActivityWindow, {
+    events, messages: fullMessages ?? messages, partial: hasEarlierMessages,
+  })
   const slots = useMemo(() => reflectionSlots(events, fullMessages ?? messages, messageIndexOffset, items.length, hasEarlierMessages),
     [events, fullMessages, messages, messageIndexOffset, items.length, hasEarlierMessages])
   const children: ReactNode[] = []

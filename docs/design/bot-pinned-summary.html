@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuickForge · Bot 置顶摘要</title>
+<style>
+:root{color-scheme:light;--paper:#fff;--bg:#f3f4f6;--ink:#232529;--sub:#676e78;--dim:#818792;--line:#e8e9ed;--soft:#f5f6f8;--green:#137957;--gold:#a35b11;--red:#be423a;--purple:#7251b1;--shadow:0 8px 32px #191e3110,0 2px 5px #191e3105}
+*{box-sizing:border-box}body{margin:0;font:13px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;border-radius:7px;transition:background .15s}button:hover{background:var(--soft)}button:focus-visible{outline:2px solid var(--purple);outline-offset:2px}button,svg{flex:none}svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}b,h1,h2,strong{font-weight:600}h1,h2,p{margin:0}[hidden]{display:none!important}.line{display:flex;align-items:center;gap:7px}.end{margin-left:auto}.grow{flex:1;min-width:0}small,time{font-size:11.5px;color:var(--sub)}.icon{display:grid;place-items:center;width:27px;height:27px;color:var(--sub);border-radius:50%}.mascot{width:24px;height:24px;stroke:none;fill:var(--ink)}.wrap{width:min(1030px,calc(100% - 48px));margin:clamp(20px,7vh,88px) auto 20px}.deck{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:19px}.deck h1{font-size:18px;letter-spacing:-.3px}.kicker{font-size:10px;font-weight:650;letter-spacing:1.8px;color:var(--sub);margin-bottom:3px}.states{display:flex;gap:2px;padding:3px;background:#e6e8ec;border-radius:11px;max-width:100%}.states button{padding:6px 14px;color:var(--sub);font-size:12px;white-space:nowrap;flex:1}.states button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 3px #14162112;color:var(--ink);font-weight:600}.shell{background:var(--paper);border:1px solid #dddfe4;border-radius:17px;overflow:hidden;box-shadow:0 4px 15px #262a3504}.bar{height:49px;border-bottom:1px solid var(--line);padding:0 15px 0 19px}.bar strong{font-size:14px}.bar .sub{font-size:12px;color:var(--sub);padding-left:11px;margin-left:4px;border-left:1px solid var(--line)}.bar button{padding:5px 8px;font-size:12px;color:var(--sub)}.bar button[aria-expanded=true]{background:var(--soft);color:var(--ink)}.scene{position:relative;min-height:485px}.content{padding:27px 320px 32px 38px;transition:padding .2s}.scene:not([data-view=full]) .content{padding-right:38px}.scene:not([data-view=full]) .feed{margin-top:25px}.feed{max-width:564px;margin:auto}.me{background:var(--soft);border-radius:14px 14px 4px 14px;padding:9px 14px;max-width:90%;width:fit-content;margin-left:auto;line-height:1.8}.cut{margin:21px 0 12px;display:flex;align-items:center;gap:12px;color:var(--dim);font-size:11px}.cut:before,.cut:after{content:'';height:1px;flex:1;background:var(--line)}.entry{padding:9px 10px 10px;margin:0 -10px;border-radius:10px;scroll-margin:24px;overflow-wrap:anywhere}.entry+.entry{margin-top:4px}.entry p{line-height:1.8;margin:5px 0 0 27px}.entry .mascot{width:20px;height:20px}.entry time{margin-left:4px}.entry.focus{background:var(--soft);box-shadow:inset 2px 0 var(--accent)}.event-title{font-size:12px;color:var(--sub)}.event-title svg{width:15px;margin-inline:2.5px}.event-title+.desc{font-size:12px;color:var(--sub)}.file,.answers{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 2px 27px}.file span,.answers button{display:inline-flex;align-items:center;gap:6px;border:1px solid #dfe1e6;background:var(--paper);border-radius:8px;padding:6px 10px;font-size:12px}.file svg{color:var(--sub);width:14px}.answers button:hover{border-color:var(--ink)}.answers button:first-child{background:var(--ink);color:var(--paper);border-color:var(--ink)}.answer{margin-top:15px}.foot{display:flex;justify-content:space-between;gap:10px;color:var(--sub);font-size:12px;margin:13px 3px}.foot span:last-child{white-space:nowrap;color:var(--dim)}
+.widget{position:absolute;top:10px;right:12px;max-width:calc(100% - 24px);width:267px;border:1px solid #e8e9ed;border-radius:19px;background:var(--paper);box-shadow:var(--shadow);padding:0 13px 10px;animation:appear .18s ease-out;transform-origin:top right}.whead{height:36px;margin:0 -6px 0 -2px;color:var(--sub);font-size:11.5px;gap:2px}.whead .mascot{width:20px;height:20px;margin-right:5px}.whead svg{width:14px}.hero{padding:5px 0 12px}.hero .tag{font-size:11.5px;font-weight:550;color:var(--accent);gap:5px}.hero .tag svg{width:14px;height:14px}.hero .tag time{margin-left:auto;font-weight:400}.hero h2{font-size:14px;line-height:1.55;margin:6px 0 3px;overflow-wrap:anywhere}.hero p{font-size:12px;line-height:1.65;color:var(--sub)}.cta{font-size:12px;gap:4px;padding:3px 6px;margin:7px 0 -2px -6px;color:var(--accent);font-weight:550}.cta svg,.more svg,.beat svg{width:14px;height:14px}.group{border-top:1px solid var(--line);padding:11px 0 9px}.group-title{font-size:11.5px;line-height:18px;color:var(--sub);margin-bottom:6px}.group-title time{font-size:11px;color:var(--dim)}.story{display:flex;gap:8px;align-items:center;width:calc(100% + 12px);margin:0 -6px;text-align:left;padding:6px;line-height:1.55;font-size:12.5px}.story>svg:first-child{width:15px;height:15px;color:var(--sub)}.story svg.chev{width:13px;color:var(--dim)}.story time{font-size:11px}.story span{min-width:0;flex:1}.story .ok{color:var(--green)!important}.story .moon{color:var(--purple)!important}.track{display:flex;gap:4px;margin:10px 0 1px}.track i{border-radius:3px;height:3px;flex:1;background:var(--line)}.track i.past{background:var(--green)}.track i.now{background:var(--ink)}.beat{border-top:1px solid var(--line);padding-top:8px}.beat button{font-size:11.5px;color:var(--sub);width:calc(100% + 12px);padding:5px 6px;margin:0 -6px;gap:6px}.beat .end{color:var(--ink)}.beat button[aria-expanded=true] .chev{transform:rotate(90deg)}.detail{margin:5px 0 3px;padding:7px 9px;border-radius:9px;background:var(--soft);font-size:11.5px;color:var(--sub);line-height:1.9}.detail div{display:flex;justify-content:space-between}.cap{width:auto;min-width:143px;border-radius:20px;display:flex;gap:2px;align-items:center;padding:3px 4px 3px 10px;min-height:36px}.cap .main{font-size:11.5px;gap:7px;border-radius:15px;padding:2px 4px 2px 0}.cap .main:hover{background:transparent}.cap .main .mascot{width:19px;height:19px}.cap .main svg:last-child{color:var(--sub);width:13px;margin-left:4px}.cap .icon svg{width:14px}.cap strong{color:var(--accent);font-weight:500}.cap time{border-left:1px solid var(--line);padding-left:7px;line-height:1.15}.scene[data-view=full] .cap,.scene:not([data-view=full]) .full,.scene[data-view=off] .cap{display:none}.scene[data-state=ask]{--accent:var(--gold)}.scene[data-state=work]{--accent:var(--ink)}.scene[data-state=rest]{--accent:var(--green)}.scene[data-state=reflect]{--accent:var(--purple)}.scene[data-state=error]{--accent:var(--red)}.spin{animation:spin 1.3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@keyframes appear{from{opacity:0;transform:translateY(-3px)}}
+@media(max-width:815px){.wrap{width:calc(100% - 24px);margin-top:18px}.content{padding:23px 298px 30px 21px}.deck{gap:11px;margin:0 3px 14px}.deck h1{font-size:16px}.states button{padding:6px 10px}.entry p,.file,.answers{margin-left:0}.foot{flex-wrap:wrap}.me{max-width:100%}}
+@media(max-width:650px){.wrap{max-width:500px}.deck{display:block}.states{margin-top:13px;width:100%}.states button{padding:6px 2px;font-size:11.5px}.bar{padding:0 10px 0 13px}.bar .sub{display:none}.scene{min-height:0;display:flex;flex-direction:column}.widget{position:relative;right:auto;top:auto;order:-1;align-self:center;margin:18px auto 7px}.cap{margin:11px 12px 0 auto}.scene .content,.scene:not([data-view=full]) .content{padding:20px}.scene:not([data-view=full]) .feed{margin-top:0}.scene[data-view=full]{background:linear-gradient(#f8f9fb,white 460px)}.foot{gap:3px}.kicker{font-size:9px}.shell{border-radius:13px}.bar{height:46px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="bot" viewBox="0 0 32 32"><path d="M2 19C2 10 7 4 16 4S30 10 30 19Q30 28 22 28H10Q2 28 2 19Z"/><path d="M11.5 15v4m9-4v4" stroke="white" stroke-width="3"/></symbol>
+<symbol id="heart" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a9 9 0 0 0 10 10ZM17 3v6m-3-3h6"/></symbol>
+<symbol id="done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="ask" viewBox="0 0 24 24"><path d="M8 19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-6l-5 3zM12 8v3m0 4h.01"/></symbol>
+<symbol id="error" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></symbol>
+<symbol id="progress" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" opacity=".22"/><path d="M12 3a9 9 0 0 1 9 9" stroke-width="2.5"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H5V3zm8 0v6h5M9 13h6m-6 4h5"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="jump" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="min" viewBox="0 0 24 24"><path d="M3 14h7v7M21 10h-7V3M14 10l7-7M3 21l7-7"/></symbol>
+<symbol id="max" viewBox="0 0 24 24"><path d="M3 14v7h7M21 10V3h-7M14 10l7-7M3 21l7-7"/></symbol>
+</defs></svg>
+<main class="wrap">
+<div class="deck"><div><div class="kicker">QUICKFORGE &nbsp; / &nbsp; BOT</div><h1>Bot 置顶摘要</h1></div>
+<nav class="states" aria-label="选择演示场景"><button data-state="ask">等你回复</button><button data-state="work">执行中</button><button data-state="rest">待机</button><button data-state="reflect">自省中</button><button data-state="error">心跳异常</button></nav></div>
+<section class="shell">
+<header class="bar line"><svg class="mascot"><use href="#bot"/></svg><strong>小墨</strong><span class="sub">用户反馈整理</span><button id="toggle" class="end line"><svg><use href="#list"/></svg>置顶摘要</button></header>
+<div id="scene" class="scene" data-view="full" data-state="ask">
+<div class="content"><div class="feed"><div class="me">帮我把这周的反馈整理成周报，优先看影响用户最多的问题。</div><div class="cut">上次看到这里 · 14:00</div><div id="log"></div></div></div>
+<aside class="widget full" aria-label="小墨的置顶摘要"><div class="whead line"><svg class="mascot"><use href="#bot"/></svg><span class="grow">小墨 · 动态</span><button class="icon" data-view="mini" title="最小化"><svg><use href="#min"/></svg></button><button class="icon" data-view="off" title="关闭"><svg><use href="#x"/></svg></button></div><div id="body"></div></aside>
+<aside class="widget cap"><button class="line main grow" data-view="full" title="展开摘要" id="mini"></button><button class="icon" data-view="off" title="关闭"><svg><use href="#x"/></svg></button></aside>
+</div></section>
+<footer class="foot"><span>切换场景，或点摘要里的条目回看对话。右上角可收起为胶囊。</span><span>交互原型 · 示例数据</span></footer>
+</main>
+<script>
+const $=selector=>document.querySelector(selector)
+const icon=(id,cls='')=>`<svg aria-hidden="true" class="${cls}"><use href="#${id}"/></svg>`
+const bot=icon('bot','mascot')
+const states={
+  ask:{label:'等你回复',symbol:'ask',time:'14:22',head:'周报里要引用客户原话吗？',desc:'已整理 36 条反馈，等你选好引用方式再生成周报。',action:'去回答',mini:'周报引用方式',next:'14:45',last:'14:15'},
+  work:{label:'正在执行',symbol:'progress',time:'14:24',head:'正在生成反馈周报',desc:'已完成归类和排序，正在整理前 3 个问题的典型案例。',action:'查看进度',mini:'周报 · 2/3',next:'14:45',last:'14:15'},
+  rest:{label:'待机',symbol:'done',time:'14:28',head:'反馈周报已生成',desc:'36 条反馈中，12 条提到导出慢。',action:'查看周报消息',mini:'下次心跳 14:45',next:'14:45',last:'14:15'},
+  reflect:{label:'自省中',symbol:'moon',time:'15:00',head:'正在检查重复记忆',desc:'正在比对相邻记录，尚未写入更改。',action:'查看自省过程',mini:'检查重复记忆',next:'15:15',last:'14:45'},
+  error:{label:'心跳异常',symbol:'error',time:'15:15',head:'连续 2 次唤醒失败',desc:'模型服务连接超时。最近一次成功唤醒在 14:15。',action:'查看失败记录',mini:'连续失败 2 次',next:'15:45',last:'14:15'}
+}
+const events={
+  sort:['14:18','反馈已归为 5 类','done','我把 36 条反馈归为 5 类。导出慢、搜索不准和同步延迟排在前三。'],
+  memory:['14:10','自省合并了 2 条重复记忆','moon','已合并 2 条重复记忆，未改动其他内容。'],
+  ask:['14:22','等你回复','ask','周报里要引用客户原话吗？'],
+  work:['14:24','生成周报','progress','正在整理典型案例，生成周报。'],
+  rest:['14:28','反馈周报已生成','file','周报已整理好。导出慢的反馈最多，占 12 条，主要集中在导出大表时。'],
+  reflect:['15:00','自省 · 检查重复记忆','moon','正在逐条比对相邻记忆。检查完成后，只会自动合并符合条件的重复项。'],
+  error:['15:15','心跳异常','error','14:45、15:15 两次唤醒均因模型服务连接超时失败。下一次计划检查时间：15:45。']
+}
+let answer=''
+const scene=$('#scene')
+function view(mode){scene.dataset.view=mode;$('#toggle').setAttribute('aria-expanded',String(mode!=='off'))}
+function message(id){
+  const [time,title,symbol,text]=events[id]
+  const system=['memory','reflect','error'].includes(id)
+  const heading=system?`<div class="event-title line">${icon(symbol)}${id==='memory'?'自省完成':title}<time>${time}</time></div>`:`<div class="line">${bot}<b>小墨</b><time>${time}</time></div>`
+  const extra=id==='rest'?`<div class="file"><span>${icon('file')}用户反馈周报.md</span></div>`:id==='ask'?'<div class="answers"><button data-answer="只写归纳结论">只写归纳结论</button><button data-answer="引用脱敏原话">引用脱敏原话</button></div>':''
+  const reply=answer&&id==='work'?`<div class="me answer">${answer}</div>`:''
+  return `${reply}<article class="entry" id="entry-${id}">${heading}<p class="desc">${text}</p>${extra}</article>`
+}
+function render(id){
+  scene.dataset.state=id
+  document.querySelectorAll('nav button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.state===id)))
+  const s=states[id]
+  const late=['error','reflect'].includes(id)
+  const history=late?['rest','sort','memory']:['sort','memory']
+  $('#log').innerHTML=[...history].reverse().concat(id).map(message).join('')
+  const desc=answer&&id==='work'?`按你的选择「${answer}」整理案例，已完成 2 个步骤。`:s.desc
+  const progress=id==='work'?'<div class="line" style="margin-top:8px"><small>周报进度</small><small class="end">2 / 3 步完成</small></div><div class="track"><i class="past"></i><i class="past"></i><i class="now"></i></div>':''
+  const hero=`<section class="hero"><div class="line tag">${icon(s.symbol,id==='work'?'spin':'')}${s.label}<time>${s.time}</time></div><h2>${s.head}</h2><p>${desc}</p>${progress}<button class="cta line" data-go="${id}">${s.action}${icon('jump')}</button></section>`
+  const stories=history.map(k=>{const [time,title,symbol]=events[k];return `<button class="story" data-go="${k}">${icon(symbol,k==='memory'?'moon':'ok')}<span>${title}</span><time>${time}</time>${icon('chev','chev')}</button>`}).join('')
+  const group=`<section class="group"><div class="group-title line">离开后完成的事<time class="end">14:00 起</time></div>${stories}</section>`
+  const beat=`<div class="beat"><button class="line" id="beat" aria-expanded="false">${icon('heart')}下次心跳<span class="end">${s.next}</span>${icon('chev','chev')}</button><div id="detail" class="detail" hidden><div>心跳间隔<span>30 分钟</span></div><div>上次成功唤醒<span>${s.last}</span></div><div>最近自省<span>${id==='reflect'?'本次进行中':'14:10 完成'}</span></div></div></div>`
+  $('#body').innerHTML=hero+group+beat
+  $('#mini').innerHTML=`${bot}<strong>${s.label}</strong><time>${s.mini}</time>${icon('max')}`
+  view(scene.dataset.view==='off'?'full':scene.dataset.view)
+}
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button');if(!button)return
+  const data=button.dataset
+  if(data.state){answer='';render(data.state)}
+  if(data.view)view(data.view)
+  if(button.id==='toggle')view(scene.dataset.view==='full'?'off':'full')
+  if(button.id==='beat'){$('#detail').hidden=!$('#detail').hidden;button.setAttribute('aria-expanded',String(!$('#detail').hidden))}
+  if(data.go){document.querySelectorAll('.entry').forEach(el=>el.classList.remove('focus'));const entry=$('#entry-'+data.go);entry.classList.add('focus');entry.scrollIntoView?.({block:'nearest'})}
+  if(data.answer){answer=data.answer;render('work');$('#scene').scrollIntoView?.({block:'nearest'})}
+})
+render('ask')
+</script>
+</body></html>

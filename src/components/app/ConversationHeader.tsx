@@ -19,7 +19,7 @@ import {
   Share2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { MobileConversationActionSheet, MobileConversationTitlePill } from '@/components/app/MobileConversationHeaderControls'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { WorkbenchPortal } from '@/components/workbench/WorkbenchAnalog'
 import { GitBranchMenu } from '@/components/git/GitBranchMenu'
@@ -161,11 +161,7 @@ export function ConversationHeader({
   }, [onRecreateWorktree, worktreeActionBusy])
 
   const displayTitle = sessionTitle(title)
-
-  const handleMobileAction = (action: () => void) => {
-    closeConversationMenu()
-    action()
-  }
+  const canOpenMobileWorkspace = isMobileViewport && Boolean(projectId) && !isBotSession
 
   return (
     <>
@@ -177,7 +173,7 @@ export function ConversationHeader({
       <Button
         variant="ghost"
         size="icon"
-        className={cn('md:hidden shrink-0', isMobileViewport && 'size-10 rounded-xl')}
+        className={cn('md:hidden shrink-0', isMobileViewport && 'quickforge-mobile-glass-btn size-10')}
         onClick={() => setMobileSidebarOpen(true)}
         aria-label={t('toggleSidebar')}
       >
@@ -186,36 +182,35 @@ export function ConversationHeader({
 
       <div className="min-w-0 flex-1">
         <div className="flex max-w-full min-w-0 items-center gap-2">
-          <div className={cn(isMobileViewport ? 'min-w-0 flex-1' : 'min-w-0 max-w-[24rem]')}>
-            {isMobileViewport ? (
-              <div className="truncate text-sm font-semibold leading-snug text-foreground">{displayTitle}</div>
-            ) : (
+          {isMobileViewport ? (
+            <MobileConversationTitlePill
+              title={displayTitle}
+              projectName={projectName}
+              gitDirtyCount={gitDirtyCount}
+              canOpenWorkspace={canOpenMobileWorkspace}
+              onOpenChanges={onOpenChanges}
+            />
+          ) : (
+            <div className="min-w-0 max-w-[24rem]">
               <SessionTitleMarquee className="block w-full text-sm font-semibold" title={displayTitle} />
-            )}
-            {isMobileViewport ? (
-              projectName ? (
-                <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] leading-tight text-muted-foreground" title={projectName}>
-                  <Folder className="size-3 shrink-0" />
-                  <span className="min-w-0 truncate">{projectName}</span>
+              {projectName || (gitRepository && gitBranch) ? (
+                <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[11px] leading-tight text-muted-foreground sm:hidden">
+                  {projectName ? (
+                    <div className="flex min-w-0 items-center gap-1" title={projectName}>
+                      <Folder className="size-3 shrink-0" />
+                      <span className="min-w-0 truncate">{projectName}</span>
+                    </div>
+                  ) : null}
+                  {gitRepository && gitBranch ? (
+                    <div className="flex min-w-0 items-center gap-1" title={gitBranch}>
+                      <GitBranch className="size-3 shrink-0" />
+                      <span className="min-w-0 truncate">{gitBranch}</span>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null
-            ) : projectName || (gitRepository && gitBranch) ? (
-              <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[11px] leading-tight text-muted-foreground sm:hidden">
-                {projectName ? (
-                  <div className="flex min-w-0 items-center gap-1" title={projectName}>
-                    <Folder className="size-3 shrink-0" />
-                    <span className="min-w-0 truncate">{projectName}</span>
-                  </div>
-                ) : null}
-                {gitRepository && gitBranch ? (
-                  <div className="flex min-w-0 items-center gap-1" title={gitBranch}>
-                    <GitBranch className="size-3 shrink-0" />
-                    <span className="min-w-0 truncate">{gitBranch}</span>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+              ) : null}
+            </div>
+          )}
           {!mobileShell && !isMobileViewport && projectName ? (
             <>
               <span aria-hidden="true" className="hidden select-none text-muted-foreground/50 md:inline">/</span>
@@ -337,7 +332,7 @@ export function ConversationHeader({
             <Button
               variant="ghost"
               size="icon"
-              className="size-10 shrink-0 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="quickforge-mobile-glass-btn size-10 shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
               onClick={onStartNewChat}
               aria-label={t('mobileNewChat')}
             >
@@ -350,7 +345,7 @@ export function ConversationHeader({
               variant="ghost"
               size="icon"
               className={cn(
-                isMobileViewport ? 'size-10 rounded-xl' : 'size-8 rounded-lg',
+                isMobileViewport ? 'quickforge-mobile-glass-btn size-10' : 'size-8 rounded-lg',
                 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 conversationMenuOpen && 'bg-muted text-foreground',
               )}
@@ -363,55 +358,19 @@ export function ConversationHeader({
               <Ellipsis className="size-[18px]" />
             </Button>
             {conversationMenuOpen && isMobileViewport ? (
-              <MobileBottomSheet
-                open
+              <MobileConversationActionSheet
                 title={displayTitle}
-                ariaLabel={t('moreOptions')}
+                canOpenWorkspace={canOpenMobileWorkspace}
+                gitDirtyCount={gitDirtyCount}
+                isBotSession={isBotSession}
+                currentSessionPinned={currentSessionPinned}
                 onClose={closeConversationMenu}
-              >
-                <div className="flex flex-col gap-0.5 py-1" role="menu" aria-label={t('moreOptions')}>
-                  {!isBotSession ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-foreground transition-colors hover:bg-muted"
-                      onClick={() => handleMobileAction(onTogglePinned)}
-                    >
-                      {currentSessionPinned ? <PinOff className="size-[18px] text-muted-foreground" /> : <Pin className="size-[18px] text-muted-foreground" />}
-                      <span>{currentSessionPinned ? t('unpinSession') : t('pinSession')}</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-foreground transition-colors hover:bg-muted"
-                    onClick={() => handleMobileAction(onRename)}
-                  >
-                    <Pencil className="size-[18px] text-muted-foreground" />
-                    <span>{t('renameSession')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-foreground transition-colors hover:bg-muted"
-                    onClick={() => handleMobileAction(onShare)}
-                  >
-                    <Share2 className="size-[18px] text-muted-foreground" />
-                    <span>{t('shareSession')}</span>
-                  </button>
-                  {!isBotSession ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-foreground transition-colors hover:bg-muted"
-                      onClick={() => handleMobileAction(onArchive)}
-                    >
-                      <Archive className="size-[18px] text-muted-foreground" />
-                      <span>{t('archiveSession')}</span>
-                    </button>
-                  ) : null}
-                </div>
-              </MobileBottomSheet>
+                onOpenChanges={onOpenChanges}
+                onTogglePinned={onTogglePinned}
+                onRename={onRename}
+                onShare={onShare}
+                onArchive={onArchive}
+              />
             ) : conversationMenuOpen ? (
               <div
                 className={cn(

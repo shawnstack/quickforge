@@ -221,5 +221,18 @@
     "verification": "定向 60 文件 / 623 例绿；npx tsc -b 通过；改动文件 eslint 0 error；npm run lint 0 error（3 warning 为 .cleanup-quarantine 生成物）；npm run build 通过；npm run check:wiki bad=0（matched=458 resolved=445）；全量 npm run test 789 文件 / 7720 passed / 2 skipped / 0 failed；变异验证两轮（撤 showFileChanges 守卫 / 撤 DOM hideFileChanges 分支 / 撤 useInspectorTabsState 过滤 → 4 例红）。",
     "updatedAt": "2026-12-19",
     "boundaries": "未动「查看过程」的 bot-process 页签里的工具卡 ±/diff 与「编辑 N 个文件」阶段头（用户主动钻取，保留）；未改服务端 `/rollback-turn` 接口（只是界面入口随变更卡隐藏）；未改普通对话与分享页的产物卡行为；未新增依赖；未触碰 dist/ package-dist/ package-offline/ 生成产物；未 commit / tag / push。"
+  },
+  {
+    "id": "ask-user-interaction-p0-p1",
+    "title": "ask_user 原地作答、显式提交与输入保护",
+    "status": "done",
+    "updatedAt": "2026-12-21",
+    "verification": "12 个相关测试文件 148 例通过；tsc -b、相关 ESLint、check:wiki 通过；3 项保护变异验证触发 4 例失败后恢复。"
+  },
+  {
+    "id": "mcp-connector-zh-labels",
+    "title": "中文首页与设置页使用连接器，MCP 保留在说明及技术配置中",
+    "status": "done",
+    "updatedAt": "2026-12-21"
   }
 ]

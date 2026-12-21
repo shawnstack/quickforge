@@ -111,8 +111,8 @@ export function setupMessageQueueWiring(deps: MessageQueueWiringDeps): MessageQu
     onChange: () => schedulePersistMessageQueue(),
     onComposerCleared: () => deps.onComposerCleared(),
     submitJump: async (item) => {
-      if (deps.isAskPending() && deps.submitAskText(item.text)) {
-        messageQueue.removeItem(item.id)
+      if (deps.isAskPending()) {
+        if (deps.submitAskText(item.text)) messageQueue.removeItem(item.id)
         return
       }
       if (!deps.getCapabilities().messageSteering || typeof (agent as ServerAgent).steer !== 'function' || !agent.state.isStreaming) {

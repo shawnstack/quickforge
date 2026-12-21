@@ -259,7 +259,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
       isDisposed: () => disposed, captureAnchor, leaseObservedNow, agentCanWrite,
       isManualCompacting: () => manualCompaction.isCompacting(),
       onResetSideChatDraft: () => sideChatInputMemory?.set(''),
-      submitAskText: (text) => submitAskTextToPendingAsk(panel, text),
+      submitAskText: (text) => submitAskTextToPendingAsk(panel, text, (agent as ServerAgent).state.pendingAsk?.askId),
     })
     const { taskLauncher, messageQueue, turnNavigation } = runtime
 

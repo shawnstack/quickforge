@@ -263,12 +263,12 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
           : null}
       </aside>
 
-      <main className="relative flex min-w-0 flex-1 flex-col bg-[var(--quickforge-main-bg)] md:overflow-hidden md:rounded-tl-2xl md:border-l md:border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]">
+      <main className="quickforge-mobile-main-shell relative flex min-w-0 flex-1 flex-col bg-[var(--quickforge-main-bg)] md:overflow-hidden md:rounded-tl-2xl md:border-l md:border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]">
         <header className="quickforge-mobile-safe-header flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-3 pr-4 md:px-5">
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="quickforge-mobile-glass-btn size-10 shrink-0 md:hidden"
             onClick={mobileDetail === null ? onBack : () => setMobileDetail(null)}
             aria-label={mobileDetail === null ? t('backToWorkspace') : t('backToSettings')}
           >
@@ -338,7 +338,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: Se
           onClick={() => contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label={t('backToTop')}
           className={cn(
-            'absolute bottom-5 right-4 z-20 flex size-9 items-center justify-center rounded-[10px] border-[0.5px] border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-[var(--background)] shadow-[0_10px_24px_-16px_rgb(15_23_42_/_0.55)] transition-opacity duration-160 md:hidden',
+            'quickforge-mobile-back-to-top absolute bottom-5 right-4 z-20 flex size-10 items-center justify-center rounded-full border-[0.5px] border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-[var(--background)] shadow-[0_10px_24px_-16px_rgb(15_23_42_/_0.55)] transition-opacity duration-160 md:hidden',
             showToTop ? 'opacity-100' : 'pointer-events-none opacity-0',
             mobileDetail === null && 'hidden',
           )}

@@ -47,31 +47,24 @@
 .quickforge-ask-waiting { margin-left: auto; display: inline-flex; align-items: center; gap: .375rem; font-weight: 500; }
 .quickforge-ask-dot { width: .4375rem; height: .4375rem; border-radius: 50%; background: var(--primary); animation: quickforge-ask-breathe 1.6s ease-in-out infinite; }
 @keyframes quickforge-ask-breathe { 50% { opacity: .35; } }
-.quickforge-ask-dots { display: flex; gap: .375rem; }
-.quickforge-ask-step { width: .5rem; height: .5rem; border-radius: 50%; border: 1.5px solid var(--border); transition: background-color 150ms ease, border-color 150ms ease; }
-.quickforge-ask-step--current { border-color: var(--foreground); }
-.quickforge-ask-step--done { border-color: transparent; background: var(--primary); opacity: .55; }
 .quickforge-ask-body { display: flex; flex-direction: column; gap: .4375rem; }
-.quickforge-ask-body--leaving { opacity: 0; transform: translateX(-.375rem); transition: opacity 150ms ease, transform 150ms ease; }
 .quickforge-ask-body--enter { animation: quickforge-ask-enter 200ms ease; }
-@keyframes quickforge-ask-enter { from { opacity: 0; transform: translateX(.375rem); } }
-.quickforge-ask-question { color: var(--foreground); font-size: .875rem; font-weight: 650; line-height: 1.5; }
+@keyframes quickforge-ask-enter { from { opacity: 0; } }
+.quickforge-ask-question { color: var(--foreground); font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; line-height: 1.5; }
 .quickforge-ask-chip { margin-left: .375rem; padding: .0625rem .4375rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted-foreground); font-size: .6875rem; font-weight: 500; vertical-align: .0625rem; white-space: nowrap; }
 .quickforge-ask-options { display: flex; flex-direction: column; gap: .375rem; }
-.quickforge-ask-option { display: flex; align-items: flex-start; gap: .625rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); cursor: pointer; font: inherit; font-size: .8125rem; line-height: 1.5; text-align: left; transition: background-color 120ms ease, border-color 120ms ease; }
-.quickforge-ask-option:hover:not(:disabled) { border-color: color-mix(in oklab, var(--foreground) 22%, var(--border)); background: color-mix(in oklab, var(--muted) 42%, var(--background)); }
-.quickforge-ask-option:disabled { cursor: not-allowed; opacity: .58; }
-.quickforge-ask-option--picked { border-color: var(--primary); background: color-mix(in oklab, var(--primary) 8%, var(--background)); box-shadow: 0 1px 2px rgb(15 23 42 / .05); }
-.quickforge-ask-check { flex: none; width: .9375rem; height: .9375rem; margin-top: .125rem; border: 1.5px solid var(--border); border-radius: 50%; transition: border-color 120ms ease, background-color 120ms ease; }
-.quickforge-ask-option:hover:not(:disabled) .quickforge-ask-check { border-color: var(--muted-foreground); }
-.quickforge-ask-option--picked .quickforge-ask-check { border-color: var(--primary); background: var(--primary); }
-.quickforge-ask-option--picked .quickforge-ask-check::after { display: block; width: .3125rem; height: .3125rem; margin: .25rem auto 0; border-radius: 50%; background: var(--primary-foreground); content: ""; }
+.quickforge-ask-option { display: flex; align-items: flex-start; gap: .625rem; padding: .5rem .75rem; border-radius: var(--radius); color: var(--foreground); cursor: pointer; font-size: .8125rem; line-height: 1.5; transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out); }
+.quickforge-ask-option:hover:not(:has(:disabled)) { background: color-mix(in oklab, var(--muted) 42%, var(--background)); }
+.quickforge-ask-option:has(:disabled) { cursor: not-allowed; opacity: .58; }
+.quickforge-ask-option--picked, .quickforge-ask-option--picked:hover:not(:has(:disabled)) { background: color-mix(in oklab, var(--primary) 8%, var(--background)); }
+.quickforge-ask-check { appearance: auto; flex: none; width: .9375rem; height: .9375rem; margin: .125rem 0 0; accent-color: var(--primary); cursor: inherit; }
 .quickforge-ask-option-body { display: flex; flex-direction: column; gap: .0625rem; min-width: 0; }
 .quickforge-ask-option-label { font-weight: 560; overflow-wrap: anywhere; }
-.quickforge-ask-option-desc { color: var(--muted-foreground); font-size: .75rem; }
-.quickforge-ask-option-arrow { margin-left: auto; align-self: center; color: var(--muted-foreground); font-size: .6875rem; user-select: none; }
-.quickforge-ask-custom-toggle { align-self: flex-start; padding: .125rem .25rem; border: 0; border-radius: calc(var(--radius) - .125rem); background: transparent; color: var(--muted-foreground); cursor: pointer; font-size: .75rem; }
-.quickforge-ask-custom-toggle:hover { color: var(--foreground); background: var(--muted); }
+.quickforge-ask-option-desc { color: var(--muted-foreground); font-size: .75rem; overflow-wrap: anywhere; }
+.quickforge-ask-custom-actions { display: flex; align-items: center; gap: .5rem; }
+.quickforge-ask-clear { margin-left: auto; }
+.quickforge-ask-custom-toggle, .quickforge-ask-clear { align-self: flex-start; padding: .125rem .25rem; border: 0; border-radius: calc(var(--radius) - .125rem); background: transparent; color: var(--muted-foreground); cursor: pointer; font-size: .75rem; }
+.quickforge-ask-custom-toggle:hover, .quickforge-ask-clear:hover { color: var(--foreground); background: var(--muted); }
 .quickforge-ask-custom { display: flex; flex-direction: column; gap: .375rem; }
 .quickforge-ask-custom[hidden] { display: none; }
 .quickforge-ask-custom-input { width: 100%; min-height: 3.5rem; padding: .5rem .625rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); font: inherit; font-size: .8125rem; line-height: 1.6; resize: vertical; outline: none; }
@@ -94,8 +87,8 @@
 .quickforge-ask-remark-input:disabled { cursor: not-allowed; opacity: .58; }
 .quickforge-ask-remark-optional { flex: none; margin-top: .125rem; color: var(--muted-foreground); font-size: .6875rem; user-select: none; }
 .quickforge-ask-message { padding: .5rem .5625rem; border-radius: var(--radius); background: color-mix(in oklab, var(--destructive) 10%, var(--background)); color: var(--destructive); font-size: .75rem; line-height: 1.5; }
-.quickforge-ask-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .1875rem; }
-.quickforge-ask-note { margin-left: auto; color: var(--muted-foreground); font-size: .6875rem; text-align: right; }
+.quickforge-ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; margin-top: .1875rem; }
+.quickforge-ask-skip { margin-right: auto; }
 .quickforge-ask-button { min-height: 2rem; padding: .375rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); cursor: pointer; font-size: .75rem; font-weight: 560; transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease; }
 .quickforge-ask-button--primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .quickforge-ask-button--primary:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 88%, black); }
@@ -108,12 +101,11 @@
 .quickforge-ask-answer-extra { display: flex; flex-direction: column; gap: .0625rem; margin-top: .1875rem; padding-left: .4375rem; border-left: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
 .quickforge-ask-answer-extra-label { color: var(--muted-foreground); font-size: .6875rem; line-height: 1.5; }
 .quickforge-ask-answer-extra-text { color: var(--foreground); font-size: .75rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
-.quickforge-ask-answer-empty { color: var(--muted-foreground); font-size: .75rem; }
 .quickforge-ask-review-row--skipped { border-left-color: color-mix(in oklab, var(--border) 80%, transparent); }
 .quickforge-ask-review-skip { color: var(--muted-foreground); font-size: .75rem; }
 .quickforge-ask-custom-toggle--filled { color: var(--foreground); }
 .quickforge-ask-custom-filled { margin-left: .375rem; padding: .0625rem .3125rem; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: .625rem; font-weight: 500; }
-@media (max-width: 40rem) { .quickforge-ask-card { margin-right: .75rem; margin-left: .75rem; } .quickforge-ask-actions { align-items: stretch; } .quickforge-ask-note { display: none; } .quickforge-ask-remark-optional { display: none; } .quickforge-ask-custom-filled { display: none; } }
+@media (max-width: 40rem) { .quickforge-ask-card { margin-right: .75rem; margin-left: .75rem; } .quickforge-ask-actions { align-items: stretch; } .quickforge-ask-remark-optional { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .quickforge-approval-button--loading::before {

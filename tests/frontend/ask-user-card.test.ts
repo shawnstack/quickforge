@@ -145,14 +145,14 @@ describe('ask-user card wiring', () => {
     for (const selector of [
       '.quickforge-ask-card',
       '.quickforge-ask-dot',
-      '.quickforge-ask-step--current',
+      '.quickforge-ask-options',
       '.quickforge-ask-option--picked',
       '.quickforge-ask-check',
       '.quickforge-ask-custom-input',
       '.quickforge-ask-review-row',
       '.quickforge-ask-answer-choice',
       '.quickforge-ask-answer-extra',
-      '.quickforge-ask-answer-empty',
+      '.quickforge-ask-answer-extra-text',
       '.quickforge-ask-actions',
       '.quickforge-ask-body--enter',
     ]) {
@@ -192,7 +192,7 @@ describe('ask-user card wiring', () => {
     expect(rendererBlock).toContain('className="quickforge-ask-answer-choice"')
     expect(rendererBlock).toContain('className="quickforge-ask-answer-chip"')
     expect(rendererBlock).toContain('className="quickforge-ask-answer-extra"')
-    expect(rendererBlock).toContain("t('askUserNoChoiceLabel')")
+    expect(rendererBlock).toContain('className="quickforge-ask-answer-extra-text"')
     expect(rendererBlock).toContain("t('askUserExtraLabel')")
     expect(rendererBlock).toContain('askUserSkipReasonText(review.skipReason)')
     expect(rendererBlock).not.toContain('quickforge-ask-review-edit')
@@ -212,69 +212,8 @@ describe('ask-user card wiring', () => {
     expect(serverAgent).toContain('/answer-ask')
   })
 
-  it('renders an explicit Next for multi-select or free-form questions', () => {
-    expect(card).toContain('actions.append(backBtn, nextBtn, submitBtn, skipBtn, note)')
-    expect(card).toContain("nextBtn.style.display = (!isReview && (question.multiSelect === true || question.allowCustom !== false)) ? '' : 'none'")
-    const nextBlock = card.slice(card.indexOf("nextBtn.addEventListener('click'"), card.indexOf("backBtn.addEventListener('click'"))
-    expect(nextBlock).toContain('isAskAnswered(answers[step])')
-    expect(nextBlock).toContain("t('askUserNeedAnswer')")
-    expect(card).not.toContain('quickforge-ask-next')
-    expect(css).not.toContain('.quickforge-ask-next')
-  })
-
-  it('free-form textarea confirms with Enter and keeps Shift+Enter newline', () => {
-    const customBlock = card.slice(card.indexOf("customInput?.addEventListener('keydown'"), card.indexOf('let skipArmed = false'))
-    expect(customBlock).toContain("e.key === 'Enter' && !e.shiftKey")
-    expect(customBlock).toContain('e.preventDefault()')
-    expect(customBlock).toContain('isAskAnswered(answers[step])')
-    expect(customBlock).toContain('advance()')
-  })
-
-  it('Enter during IME composition must not advance the wizard', () => {
-    const customBlock = card.slice(card.indexOf("customInput?.addEventListener('keydown'"), card.indexOf('let skipArmed = false'))
-    expect(customBlock).toContain('e.isComposing')
-    expect(customBlock).toContain('keyCode === 229')
-    expect(customBlock.indexOf('e.isComposing')).toBeLessThan(customBlock.indexOf("e.key === 'Enter'"))
-  })
-
-  it('the custom note box remembers what was typed', () => {
-    expect(card).toContain('quickforge-ask-custom-toggle--filled')
-    expect(card).toContain('quickforge-ask-custom-filled')
-    expect(card).toContain("t('askUserFilledHint')")
-    expect(card).toContain("customFilled ? '' : ' hidden'")
-    expect(card).toContain('customInput.value = answers[step].custom ??')
-  })
-
-  it('skip requires a second click and disarms on other interactions', () => {
-    const skipBlock = card.slice(card.indexOf("skipBtn.addEventListener('click'"), card.indexOf('if (disabled)'))
-    expect(skipBlock).toContain('if (!skipArmed)')
-    expect(skipBlock).toContain("t('askUserSkipConfirm')")
-    expect(skipBlock).toContain('window.setTimeout(disarmSkip, 5000)')
-    expect(card).toContain('const disarmSkip = () => {')
-    const backBlock = card.slice(card.indexOf("backBtn.addEventListener('click'"), card.indexOf('const setSubmitting'))
-    expect(backBlock).toContain('disarmSkip()')
-    const submitBlock = card.slice(card.indexOf("submitBtn.addEventListener('click'"), card.indexOf("skipBtn.addEventListener('click'"))
-    expect(submitBlock).toContain('disarmSkip()')
-    const advanceBlock = card.slice(card.indexOf('const advance = () =>'), card.indexOf('const showMessage'))
-    expect(advanceBlock).toContain('disarmSkip()')
-  })
-
-  it('free-form input is a supplement that keeps picked choices', () => {
-    expect(card).not.toContain('answers[step].choices = []')
-    expect(card).not.toContain("classList.remove('quickforge-ask-option--picked')")
-  })
-
-  it('review rows offer an edit button that jumps straight to the question', () => {
-    expect(card).toContain('class="quickforge-ask-review-edit" data-review-index="${index}"')
-    expect(css).toContain('.quickforge-ask-review-edit')
-    const editBlock = card.slice(card.indexOf("querySelectorAll<HTMLButtonElement>('.quickforge-ask-review-edit')"), card.indexOf("body.classList.remove('quickforge-ask-body--enter')") + 1)
-    expect(editBlock).toContain('disarmSkip()')
-    expect(editBlock).toContain('step = index')
-    expect(editBlock).toContain('renderStep()')
-  })
-
   it('i18n carries every ask key in both locales', () => {
-    for (const key of ['askUserTitle', 'askUserProgress', 'askUserSubmit', 'askUserSkip', 'askUserSkipConfirm', 'askUserNext', 'askUserBack', 'askUserCustomToggle', 'askUserCustomPlaceholder', 'askUserEdit', 'askUserFailed', 'askUserUnanswered', 'askUserComposerPlaceholder', 'askUserSkipReasonTimeout', 'askUserSkipReasonAborted', 'askUserSkipReasonNoQuestions', 'askUserSkipReasonUser', 'askUserExtraLabel', 'askUserNoChoiceLabel', 'askUserFilledHint']) {
+    for (const key of ['askUserTitle', 'askUserProgress', 'askUserSubmit', 'askUserSkip', 'askUserSkipConfirm', 'askUserNext', 'askUserBack', 'askUserCustomToggle', 'askUserCustomPlaceholder', 'askUserEdit', 'askUserFailed', 'askUserUnanswered', 'askUserComposerPlaceholder', 'askUserSkipReasonTimeout', 'askUserSkipReasonAborted', 'askUserSkipReasonNoQuestions', 'askUserSkipReasonUser', 'askUserExtraLabel', 'askUserSaveEdit', 'askUserSkipSingle', 'askUserOther', 'askUserClearChoice', 'askUserOptionRequired', 'askUserTextPlaceholder', 'askUserTooLong', 'askUserFilledHint']) {
       expect(i18n.match(new RegExp(`${key}:`, 'g'))?.length).toBeGreaterThanOrEqual(2)
     }
   })
@@ -316,8 +255,6 @@ describe('ask-user card wiring', () => {
     expect(card).toContain('let remark = \'\'')
     expect(card).toContain('const trimmedRemark = remark.trim()')
     expect(card).toContain('deps.onSubmit(answers.map((answer) => ({ ...answer })), trimmedRemark || undefined)')
-    const remarkBlock = card.slice(card.indexOf("querySelector<HTMLTextAreaElement>('.quickforge-ask-remark-input')"), card.indexOf("querySelectorAll<HTMLButtonElement>('.quickforge-ask-review-edit')"))
-    expect(remarkBlock).not.toContain("e.key === 'Enter'")
     for (const selector of ['.quickforge-ask-remark-field', '.quickforge-ask-remark-input', '.quickforge-ask-remark-optional', '.quickforge-ask-review-row--remark']) {
       expect(css).toContain(selector)
     }

@@ -255,27 +255,27 @@ export function createMessageQueuePanelController({
       if (!enabled) return
       if (event.isComposing || event.key === 'Process') return
       if (event.key !== 'Enter' || event.shiftKey) return
-      if (!isStreaming()) return
+      if (event.keyCode === 229) {
+        event.stopPropagation()
+        return
+      }
+      const askPending = isAskPending?.()
+      if (!askPending && !isStreaming()) return
       const editorAttachments = (editor as { attachments?: unknown[] } | null)?.attachments
       const hasAttachments = Array.isArray(editorAttachments) && editorAttachments.length > 0
       const value = (editor as { value?: string })?.value ?? textarea.value ?? ''
       if (!value.trim() && !hasAttachments) return
+      event.preventDefault()
+      event.stopPropagation()
       if (hasAttachments) {
-        event.preventDefault()
-        event.stopPropagation()
         void showAlert(t('queueAttachmentsUnsupported'))
         return
       }
-      if (isAskPending?.() && submitAskText?.(value)) {
-        event.preventDefault()
-        event.stopPropagation()
-        consumeComposer()
+      if (askPending) {
+        if (submitAskText?.(value)) consumeComposer()
         return
       }
-      event.preventDefault()
-      event.stopPropagation()
-      enqueueTextValue(value, (editor as { pastedFilePaths?: unknown })?.pastedFilePaths)
-      consumeComposer()
+      if (enqueueTextValue(value, (editor as { pastedFilePaths?: unknown })?.pastedFilePaths)) consumeComposer()
     }
     textarea.addEventListener('keydown', keydownHandler, true)
     boundTextarea = textarea

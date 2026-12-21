@@ -338,14 +338,12 @@ export function McpServersPanel({ active = true, className }: McpServersPanelPro
     <section className={cn('quickforge-settings-section', className)} aria-label={t('mcpConfiguredServers')}>
       <div className="quickforge-settings-toolbar">
         <div className="quickforge-settings-row-main">
-          <div className="quickforge-settings-row-title">
+          <div className="quickforge-settings-row-title flex-wrap">
             <Server className="size-4 text-primary" />
             {t('mcpConfiguredServers')}
-            <InfoTip label={t('mcpServersDescription')} />
-          </div>
-          <div className="quickforge-settings-meta">
             <span className="quickforge-settings-badge quickforge-settings-badge-muted">{t('mcpServersCount', { count: servers.length })}</span>
           </div>
+          <p className="quickforge-settings-row-description">{t('mcpServersDescription')}</p>
         </div>
         <button
           className="quickforge-settings-button quickforge-settings-button-primary"

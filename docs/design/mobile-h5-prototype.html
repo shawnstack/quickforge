@@ -1,0 +1,2480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>QuickForge H5 — Apple 磨玻璃拟物态交互原型</title>
+  <style>
+    :root {
+      --bg-canvas: #edf1f7;
+      --bg-stage: #e4e9f2;
+      --orb-1: rgba(96, 165, 250, 0.30);
+      --orb-2: rgba(167, 139, 250, 0.22);
+      --orb-3: rgba(56, 189, 248, 0.18);
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #7b8798;
+
+      --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 255, 255, 0.56) 100%);
+      --glass-bg-strong: linear-gradient(160deg, rgba(255, 255, 255, 0.90) 0%, rgba(248, 250, 252, 0.76) 100%);
+      --glass-bg-subtle: rgba(255, 255, 255, 0.54);
+      --glass-border: rgba(255, 255, 255, 0.78);
+      --glass-hairline: rgba(15, 23, 42, 0.07);
+      --glass-specular: rgba(255, 255, 255, 0.95);
+      --glass-shadow:
+        0 12px 32px -10px rgba(15, 23, 42, 0.11),
+        0 2px 8px -2px rgba(15, 23, 42, 0.05),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+        inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+      --glass-shadow-sm:
+        0 4px 14px -4px rgba(15, 23, 42, 0.08),
+        0 1px 3px rgba(15, 23, 42, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        inset 0 -0.5px 0 rgba(15, 23, 42, 0.04);
+
+      --well-bg: rgba(15, 23, 42, 0.055);
+      --well-shadow: inset 0 1.5px 3px rgba(15, 23, 42, 0.09), inset 0 -1px 0 rgba(255, 255, 255, 0.85);
+      --knob-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      --knob-shadow: 0 2px 6px rgba(15, 23, 42, 0.14), 0 0.5px 1px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff;
+
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.12);
+      --accent-glass: linear-gradient(165deg, #2b8dff 0%, #0071f2 100%);
+      --accent-shadow:
+        0 6px 18px -4px rgba(0, 122, 255, 0.42),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.45),
+        inset 0 -1px 0 rgba(0, 56, 130, 0.25);
+
+      --success: #16a34a;
+      --success-soft: rgba(22, 163, 74, 0.12);
+      --warning: #d97706;
+      --warning-soft: rgba(217, 119, 6, 0.13);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.10);
+
+      --code-bg: rgba(15, 23, 42, 0.055);
+      --backdrop-dim: rgba(15, 23, 42, 0.22);
+
+      --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+      --dur-fast: 140ms;
+      --dur-base: 260ms;
+      --dur-slow: 360ms;
+
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html.dark {
+      --bg-canvas: #090b10;
+      --bg-stage: #050609;
+      --orb-1: rgba(59, 130, 246, 0.22);
+      --orb-2: rgba(139, 92, 246, 0.17);
+      --orb-3: rgba(14, 165, 233, 0.14);
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #a1aec0;
+      --text-muted: #6e7b8f;
+
+      --glass-bg: linear-gradient(155deg, rgba(38, 43, 56, 0.74) 0%, rgba(22, 26, 35, 0.60) 100%);
+      --glass-bg-strong: linear-gradient(160deg, rgba(42, 47, 61, 0.88) 0%, rgba(24, 27, 36, 0.80) 100%);
+      --glass-bg-subtle: rgba(32, 37, 48, 0.56);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-hairline: rgba(255, 255, 255, 0.08);
+      --glass-specular: rgba(255, 255, 255, 0.22);
+      --glass-shadow:
+        0 16px 38px -10px rgba(0, 0, 0, 0.60),
+        0 2px 10px -2px rgba(0, 0, 0, 0.38),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.20),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+      --glass-shadow-sm:
+        0 6px 18px -4px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.16),
+        inset 0 -0.5px 0 rgba(0, 0, 0, 0.3);
+
+      --well-bg: rgba(0, 0, 0, 0.38);
+      --well-shadow: inset 0 1.5px 3.5px rgba(0, 0, 0, 0.55), inset 0 -0.5px 0 rgba(255, 255, 255, 0.09);
+      --knob-bg: linear-gradient(180deg, rgba(66, 73, 92, 0.95) 0%, rgba(46, 51, 66, 0.95) 100%);
+      --knob-shadow: 0 2px 8px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+
+      --accent: #3898ff;
+      --accent-soft: rgba(56, 152, 255, 0.18);
+      --accent-glass: linear-gradient(165deg, #439dff 0%, #0a78f5 100%);
+      --accent-shadow:
+        0 8px 22px -4px rgba(10, 120, 245, 0.48),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.38),
+        inset 0 -1px 0 rgba(0, 35, 90, 0.45);
+
+      --success: #4ade80;
+      --success-soft: rgba(74, 222, 128, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+
+      --code-bg: rgba(255, 255, 255, 0.06);
+      --backdrop-dim: rgba(0, 0, 0, 0.48);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      color: var(--text-primary);
+      background: var(--bg-stage);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+      background:
+        radial-gradient(circle at 20% 18%, var(--orb-1), transparent 42%),
+        radial-gradient(circle at 82% 76%, var(--orb-2), transparent 46%),
+        var(--bg-stage);
+      transition: background var(--dur-base) var(--ease-spring);
+    }
+
+    .preview-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow-sm);
+      z-index: 50;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .preview-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 0 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .preview-pill {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all var(--dur-fast) var(--ease-spring);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .preview-pill:hover {
+      color: var(--text-primary);
+      background: var(--well-bg);
+    }
+
+    .preview-pill.active {
+      color: var(--text-primary);
+      background: var(--knob-bg);
+      box-shadow: var(--knob-shadow);
+    }
+
+    .preview-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--glass-hairline);
+    }
+
+    .device-shell {
+      position: relative;
+      width: 393px;
+      height: min(844px, calc(100vh - 84px));
+      border-radius: 48px;
+      padding: 10px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.65), rgba(148, 163, 184, 0.28));
+      box-shadow:
+        0 32px 72px -18px rgba(15, 23, 42, 0.28),
+        0 10px 24px -10px rgba(15, 23, 42, 0.16),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.85);
+      transition: width var(--dur-base) var(--ease-spring), height var(--dur-base) var(--ease-spring), border-radius var(--dur-base) var(--ease-spring);
+    }
+
+    html.dark .device-shell {
+      background: linear-gradient(145deg, rgba(80, 88, 108, 0.65), rgba(18, 21, 28, 0.92));
+      box-shadow:
+        0 36px 84px -18px rgba(0, 0, 0, 0.78),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.22);
+    }
+
+    .device-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 38px;
+      overflow: hidden;
+      background: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+      isolation: isolate;
+    }
+
+    .stage.fullscreen-mode {
+      padding: 0;
+    }
+
+    .stage.fullscreen-mode .preview-bar {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      opacity: 0.85;
+    }
+
+    .stage.fullscreen-mode .device-shell {
+      width: 100vw;
+      height: 100dvh;
+      border-radius: 0;
+      padding: 0;
+      box-shadow: none;
+    }
+
+    .stage.fullscreen-mode .device-screen {
+      border-radius: 0;
+    }
+
+    @media (max-width: 520px) {
+      .stage {
+        padding: 0;
+      }
+      .preview-bar {
+        display: none;
+      }
+      .device-shell {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+        padding: 0;
+        box-shadow: none;
+        background: transparent;
+      }
+      .device-screen {
+        border-radius: 0;
+      }
+      .status-bar-mock {
+        display: none !important;
+      }
+    }
+
+    .ambient-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .ambient-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(56px);
+      opacity: 0.95;
+      transition: background var(--dur-slow) ease;
+    }
+
+    .ambient-orb.one {
+      width: 280px;
+      height: 280px;
+      top: -64px;
+      left: -60px;
+      background: var(--orb-1);
+    }
+
+    .ambient-orb.two {
+      width: 260px;
+      height: 260px;
+      top: 38%;
+      right: -90px;
+      background: var(--orb-2);
+    }
+
+    .ambient-orb.three {
+      width: 240px;
+      height: 240px;
+      bottom: -40px;
+      left: 14%;
+      background: var(--orb-3);
+    }
+
+    .status-bar-mock {
+      position: relative;
+      z-index: 25;
+      height: 36px;
+      padding: 10px 26px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .dynamic-island {
+      width: 96px;
+      height: 24px;
+      border-radius: 999px;
+      background: #090b10;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    .top-header-wrap {
+      position: absolute;
+      top: calc(var(--safe-top) + 38px);
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    @media (max-width: 520px) {
+      .top-header-wrap {
+        top: calc(var(--safe-top) + 10px);
+      }
+    }
+
+    .glass-circle-btn {
+      pointer-events: auto;
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px) saturate(190%);
+      -webkit-backdrop-filter: blur(22px) saturate(190%);
+      box-shadow: var(--glass-shadow-sm);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform var(--dur-fast) var(--ease-spring), background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+    }
+
+    .glass-circle-btn:active {
+      transform: scale(0.92);
+      box-shadow: var(--well-shadow);
+    }
+
+    .status-dot {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+    }
+
+    html.dark .status-dot {
+      box-shadow: 0 0 0 2px rgba(28, 32, 42, 0.9);
+    }
+
+    .header-title-pill {
+      pointer-events: auto;
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px) saturate(190%);
+      -webkit-backdrop-filter: blur(22px) saturate(190%);
+      box-shadow: var(--glass-shadow-sm);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform var(--dur-fast) var(--ease-spring);
+    }
+
+    .header-title-pill:active {
+      transform: scale(0.97);
+    }
+
+    .header-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+    }
+
+    .header-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      line-height: 1.2;
+      margin-top: 1px;
+    }
+
+    .header-subtitle-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .chat-scroll {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 64px 14px 168px;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .chat-scroll::-webkit-scrollbar {
+      width: 0;
+      display: none;
+    }
+
+    .empty-state {
+      min-height: calc(100% - 24px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px 8px;
+      animation: fadeUp var(--dur-base) var(--ease-spring);
+    }
+
+    .brand-gem {
+      width: 68px;
+      height: 68px;
+      border-radius: 22px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+      color: var(--accent);
+      position: relative;
+    }
+
+    .brand-gem::after {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      border-radius: 16px;
+      background: linear-gradient(150deg, var(--accent-soft), transparent 70%);
+      pointer-events: none;
+    }
+
+    .empty-title {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin: 0 0 6px;
+      color: var(--text-primary);
+    }
+
+    .empty-desc {
+      font-size: 14px;
+      color: var(--text-secondary);
+      margin: 0 0 24px;
+      line-height: 1.5;
+    }
+
+    .prompt-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .prompt-card {
+      text-align: left;
+      padding: 14px;
+      border-radius: 20px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px) saturate(170%);
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      box-shadow: var(--glass-shadow-sm);
+      cursor: pointer;
+      transition: transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) ease;
+    }
+
+    .prompt-card:active {
+      transform: scale(0.96);
+    }
+
+    .prompt-card-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+
+    .prompt-card-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 3px;
+    }
+
+    .prompt-card-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .msg-list {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      animation: fadeUp var(--dur-base) var(--ease-spring);
+    }
+
+    .msg-row.user {
+      align-items: flex-end;
+    }
+
+    .msg-row.assistant {
+      align-items: flex-start;
+    }
+
+    .user-bubble {
+      max-width: 84%;
+      padding: 11px 15px;
+      border-radius: 22px 22px 6px 22px;
+      background: var(--accent-glass);
+      color: #ffffff;
+      font-size: 15px;
+      line-height: 1.5;
+      box-shadow: var(--accent-shadow);
+      word-break: break-word;
+      letter-spacing: -0.005em;
+    }
+
+    .assistant-block {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .process-pill {
+      align-self: flex-start;
+      max-width: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px) saturate(170%);
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      box-shadow: var(--glass-shadow-sm);
+      overflow: hidden;
+      transition: all var(--dur-base) var(--ease-spring);
+    }
+
+    .process-trigger {
+      appearance: none;
+      border: none;
+      background: transparent;
+      width: 100%;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .process-trigger:active {
+      opacity: 0.75;
+    }
+
+    .process-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      flex-shrink: 0;
+    }
+
+    .process-dot.running {
+      background: var(--accent);
+      animation: pulseDot 1.3s ease-in-out infinite;
+    }
+
+    .process-chevron {
+      margin-left: auto;
+      transition: transform var(--dur-fast) var(--ease-spring);
+      color: var(--text-muted);
+    }
+
+    .process-pill.open .process-chevron {
+      transform: rotate(180deg);
+    }
+
+    .process-body {
+      display: none;
+      padding: 2px 12px 10px 18px;
+      border-top: 1px solid var(--glass-hairline);
+    }
+
+    .process-pill.open .process-body {
+      display: block;
+    }
+
+    .process-timeline {
+      border-left: 1.5px solid var(--glass-hairline);
+      padding-left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .process-step {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .process-step-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .assistant-prose {
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--text-primary);
+      padding: 0 2px;
+      word-break: break-word;
+    }
+
+    .assistant-prose p {
+      margin: 0 0 10px;
+    }
+
+    .assistant-prose p:last-child {
+      margin-bottom: 0;
+    }
+
+    .assistant-prose ul {
+      margin: 6px 0 10px;
+      padding-left: 18px;
+    }
+
+    .assistant-prose li {
+      margin-bottom: 5px;
+    }
+
+    .inline-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      padding: 2px 6px;
+      border-radius: 7px;
+      background: var(--code-bg);
+      color: var(--text-primary);
+    }
+
+    .file-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .file-chip {
+      appearance: none;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      box-shadow: var(--glass-shadow-sm);
+      border-radius: 14px;
+      padding: 8px 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: transform var(--dur-fast) var(--ease-spring);
+    }
+
+    .file-chip:active {
+      transform: scale(0.95);
+    }
+
+    .file-chip-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .approval-card {
+      width: 100%;
+      border-radius: 22px;
+      padding: 14px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(22px) saturate(185%);
+      -webkit-backdrop-filter: blur(22px) saturate(185%);
+      box-shadow: var(--glass-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .approval-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .approval-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      background: var(--warning-soft);
+      color: var(--warning);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .approval-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .approval-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .approval-cmd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--well-bg);
+      box-shadow: var(--well-shadow);
+      color: var(--text-primary);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .approval-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 10px;
+    }
+
+    .tactile-btn {
+      appearance: none;
+      height: 44px;
+      border-radius: 15px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) ease;
+    }
+
+    .tactile-btn:active {
+      transform: scale(0.95);
+    }
+
+    .tactile-btn.secondary {
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      box-shadow: var(--glass-shadow-sm);
+      color: var(--text-secondary);
+    }
+
+    .tactile-btn.primary {
+      border: none;
+      background: var(--accent-glass);
+      box-shadow: var(--accent-shadow);
+      color: #ffffff;
+    }
+
+    .approval-result {
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 12px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .approval-result.approved {
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .approval-result.rejected {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .msg-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: -2px;
+    }
+
+    .mini-icon-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-spring);
+    }
+
+    .mini-icon-btn:active {
+      transform: scale(0.9);
+      background: var(--well-bg);
+      color: var(--text-primary);
+    }
+
+    .composer-dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      padding: 10px 12px calc(12px + var(--safe-bottom));
+      background: linear-gradient(180deg, transparent 0%, var(--bg-canvas) 72%);
+      pointer-events: none;
+    }
+
+    .composer-context-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 8px;
+      padding: 0 2px;
+      pointer-events: auto;
+      overflow-x: auto;
+    }
+
+    .composer-context-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .context-pill {
+      appearance: none;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      box-shadow: var(--glass-shadow-sm);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform var(--dur-fast) var(--ease-spring), color var(--dur-fast) ease;
+    }
+
+    .context-pill:active {
+      transform: scale(0.95);
+    }
+
+    .context-pill strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .composer-capsule {
+      pointer-events: auto;
+      border-radius: 28px;
+      padding: 6px 6px 6px 8px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(26px) saturate(200%);
+      -webkit-backdrop-filter: blur(26px) saturate(200%);
+      box-shadow: var(--glass-shadow);
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      transition: box-shadow var(--dur-fast) ease, border-color var(--dur-fast) ease;
+    }
+
+    .composer-capsule:focus-within {
+      border-color: rgba(0, 122, 255, 0.35);
+      box-shadow:
+        0 14px 36px -10px rgba(0, 122, 255, 0.16),
+        0 2px 8px -2px rgba(15, 23, 42, 0.06),
+        inset 0 1.5px 0 var(--glass-specular);
+    }
+
+    .composer-plus-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      background: var(--well-bg);
+      box-shadow: var(--well-shadow);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform var(--dur-fast) var(--ease-spring), color var(--dur-fast) ease;
+    }
+
+    .composer-plus-btn:active {
+      transform: scale(0.91);
+      color: var(--text-primary);
+    }
+
+    .composer-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 1.4;
+      padding: 8px 4px;
+      max-height: 112px;
+      resize: none;
+      outline: none;
+    }
+
+    .composer-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .composer-send-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent-glass);
+      box-shadow: var(--accent-shadow);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) ease, filter var(--dur-fast) ease;
+    }
+
+    .composer-send-btn:active {
+      transform: scale(0.90);
+    }
+
+    .composer-send-btn.idle {
+      background: var(--well-bg);
+      box-shadow: var(--well-shadow);
+      color: var(--text-muted);
+    }
+
+    .home-indicator {
+      width: 126px;
+      height: 4.5px;
+      border-radius: 999px;
+      background: var(--text-primary);
+      opacity: 0.16;
+      margin: 10px auto 0;
+    }
+
+    @media (max-width: 520px) {
+      .home-indicator {
+        display: none;
+      }
+    }
+
+    .overlay-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      background: var(--backdrop-dim);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--dur-base) var(--ease-spring);
+    }
+
+    .overlay-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .glass-drawer {
+      position: absolute;
+      top: 10px;
+      bottom: 10px;
+      left: 10px;
+      width: min(82%, 312px);
+      z-index: 40;
+      border-radius: 30px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(30px) saturate(200%);
+      -webkit-backdrop-filter: blur(30px) saturate(200%);
+      box-shadow: var(--glass-shadow);
+      display: flex;
+      flex-direction: column;
+      padding: calc(16px + var(--safe-top)) 14px calc(14px + var(--safe-bottom));
+      transform: translateX(calc(-100% - 24px));
+      transition: transform var(--dur-slow) var(--ease-spring);
+    }
+
+    .glass-drawer.open {
+      transform: translateX(0);
+    }
+
+    .segmented-track {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 3px;
+      border-radius: 14px;
+      background: var(--well-bg);
+      box-shadow: var(--well-shadow);
+      margin-bottom: 12px;
+    }
+
+    .segmented-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: calc(50% - 3px);
+      height: calc(100% - 6px);
+      border-radius: 11px;
+      background: var(--knob-bg);
+      box-shadow: var(--knob-shadow);
+      transition: transform var(--dur-base) var(--ease-spring);
+    }
+
+    .segmented-track[data-active="bot"] .segmented-thumb {
+      transform: translateX(100%);
+    }
+
+    .segmented-btn {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      border: none;
+      background: transparent;
+      height: 32px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: color var(--dur-fast) ease;
+    }
+
+    .segmented-btn.active {
+      color: var(--text-primary);
+    }
+
+    .drawer-search {
+      height: 38px;
+      border-radius: 13px;
+      background: var(--well-bg);
+      box-shadow: var(--well-shadow);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .drawer-search input {
+      border: none;
+      background: transparent;
+      outline: none;
+      color: var(--text-primary);
+      font-size: 14px;
+      width: 100%;
+    }
+
+    .drawer-search input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .drawer-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .drawer-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 8px 10px 4px;
+      letter-spacing: 0.02em;
+    }
+
+    .drawer-item {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      padding: 10px 11px;
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      cursor: pointer;
+      transition: all var(--dur-fast) var(--ease-spring);
+    }
+
+    .drawer-item:active {
+      transform: scale(0.98);
+    }
+
+    .drawer-item.active {
+      background: var(--knob-bg);
+      border-color: var(--glass-border);
+      box-shadow: var(--glass-shadow-sm);
+    }
+
+    .drawer-item-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .drawer-item-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-footer {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--glass-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .server-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      padding: 7px 10px;
+      border-radius: 12px;
+      background: var(--well-bg);
+      flex: 1;
+      min-width: 0;
+    }
+
+    .server-badge span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bottom-sheet {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: calc(10px + var(--safe-bottom));
+      z-index: 45;
+      border-radius: 30px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(32px) saturate(210%);
+      -webkit-backdrop-filter: blur(32px) saturate(210%);
+      box-shadow: var(--glass-shadow);
+      padding: 10px 16px 18px;
+      transform: translateY(calc(100% + 28px));
+      transition: transform var(--dur-slow) var(--ease-spring);
+      max-height: 76%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bottom-sheet.open {
+      transform: translateY(0);
+    }
+
+    .sheet-grabber {
+      width: 38px;
+      height: 4.5px;
+      border-radius: 999px;
+      background: var(--text-muted);
+      opacity: 0.35;
+      margin: 0 auto 12px;
+      flex-shrink: 0;
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .sheet-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .sheet-close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: var(--well-bg);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .sheet-body {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sheet-option {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: 18px;
+      border: 1px solid transparent;
+      background: var(--glass-bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) ease;
+    }
+
+    .sheet-option:active {
+      transform: scale(0.98);
+    }
+
+    .sheet-option.selected {
+      background: var(--knob-bg);
+      border-color: rgba(0, 122, 255, 0.32);
+      box-shadow: var(--glass-shadow-sm);
+    }
+
+    .sheet-option-main {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sheet-option-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .sheet-option-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .check-circle {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent-glass);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--accent-shadow);
+      flex-shrink: 0;
+    }
+
+    .slider-card {
+      padding: 13px 14px;
+      border-radius: 18px;
+      background: var(--well-bg);
+      box-shadow: var(--well-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .slider-value {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .apple-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--glass-hairline);
+      outline: none;
+    }
+
+    .apple-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--knob-bg);
+      box-shadow: var(--knob-shadow);
+      border: 0.5px solid var(--glass-border);
+      cursor: pointer;
+    }
+
+    .plus-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .plus-tile {
+      appearance: none;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-subtle);
+      box-shadow: var(--glass-shadow-sm);
+      border-radius: 20px;
+      padding: 14px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      transition: transform var(--dur-fast) var(--ease-spring);
+    }
+
+    .plus-tile:active {
+      transform: scale(0.95);
+    }
+
+    .plus-tile-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .plus-tile-label {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .plus-tile-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .code-viewer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--well-bg);
+      box-shadow: var(--well-shadow);
+      overflow-x: auto;
+      color: var(--text-primary);
+    }
+
+    .diff-add {
+      display: block;
+      background: var(--success-soft);
+      color: var(--success);
+      margin: 0 -12px;
+      padding: 0 12px;
+    }
+
+    .diff-del {
+      display: block;
+      background: var(--danger-soft);
+      color: var(--danger);
+      margin: 0 -12px;
+      padding: 0 12px;
+    }
+
+    .toast-pill {
+      position: absolute;
+      top: 92px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px) scale(0.95);
+      z-index: 60;
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(22px) saturate(190%);
+      -webkit-backdrop-filter: blur(22px) saturate(190%);
+      box-shadow: var(--glass-shadow);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      opacity: 0;
+      pointer-events: none;
+      transition: all var(--dur-base) var(--ease-spring);
+      white-space: nowrap;
+    }
+
+    .toast-pill.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .shimmer-text {
+      background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-primary) 50%, var(--text-muted) 100%);
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shimmer 1.6s linear infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="preview-bar" role="toolbar" aria-label="原型预览切换">
+      <span class="preview-label">QuickForge H5 原型</span>
+      <div class="preview-divider"></div>
+      <button class="preview-pill active" data-scene="chat" type="button">对话态</button>
+      <button class="preview-pill" data-scene="empty" type="button">新对话</button>
+      <button class="preview-pill" data-scene="approval" type="button">审批卡</button>
+      <div class="preview-divider"></div>
+      <button class="preview-pill" id="themeToggleBtn" type="button">切换深色玻璃</button>
+      <button class="preview-pill" id="fullscreenBtn" type="button">全屏预览</button>
+    </div>
+
+    <div class="device-shell">
+      <div class="device-screen" id="deviceScreen">
+        <div class="ambient-bg" aria-hidden="true">
+          <div class="ambient-orb one"></div>
+          <div class="ambient-orb two"></div>
+          <div class="ambient-orb three"></div>
+        </div>
+
+        <div class="status-bar-mock" aria-hidden="true">
+          <span>9:41</span>
+          <div class="dynamic-island"></div>
+          <div class="status-icons">
+            <span>5G</span>
+            <span>94%</span>
+          </div>
+        </div>
+
+        <header class="top-header-wrap">
+          <button class="glass-circle-btn" id="openDrawerBtn" type="button" aria-label="打开会话列表">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="15" y2="12"></line>
+              <line x1="4" y1="17" x2="18" y2="17"></line>
+            </svg>
+            <span class="status-dot"></span>
+          </button>
+
+          <button class="header-title-pill" id="headerInfoBtn" type="button" aria-label="查看会话信息与文件">
+            <span class="header-title" id="headerTitle">移动端磨玻璃视觉改版</span>
+            <span class="header-subtitle">
+              <span class="header-subtitle-dot"></span>
+              <span id="headerProject">quickforge · main</span>
+            </span>
+          </button>
+
+          <div class="header-actions">
+            <button class="glass-circle-btn" id="newChatBtn" type="button" aria-label="新建对话">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <main class="chat-scroll" id="chatScroll"></main>
+
+        <section class="composer-dock" aria-label="消息输入区">
+          <div class="composer-context-row">
+            <button class="context-pill" id="modelSheetBtn" type="button">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path>
+              </svg>
+              <strong id="selectedModelLabel">Claude Sonnet 4</strong>
+              <span id="selectedEffortLabel">· 中</span>
+            </button>
+
+            <button class="context-pill" id="projectSheetBtn" type="button">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              </svg>
+              <span id="selectedProjectLabel">quickforge</span>
+            </button>
+
+            <button class="context-pill" id="filesQuickBtn" type="button">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+              </svg>
+              <span>变更 2</span>
+            </button>
+          </div>
+
+          <div class="composer-capsule">
+            <button class="composer-plus-btn" id="plusSheetBtn" type="button" aria-label="更多操作">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
+
+            <textarea
+              class="composer-input"
+              id="composerInput"
+              rows="1"
+              placeholder="发消息给 QuickForge..."
+              aria-label="输入消息"
+            ></textarea>
+
+            <button class="composer-send-btn idle" id="sendBtn" type="button" aria-label="发送消息">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="19" x2="12" y2="5"></line>
+                <polyline points="6 11 12 5 18 11"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div class="home-indicator" aria-hidden="true"></div>
+        </section>
+
+        <div class="toast-pill" id="toastPill" role="status" aria-live="polite"></div>
+
+        <div class="overlay-backdrop" id="backdrop"></div>
+
+        <aside class="glass-drawer" id="drawer" aria-label="会话导航抽屉">
+          <div class="segmented-track" id="modeSegment" data-active="chat">
+            <div class="segmented-thumb"></div>
+            <button class="segmented-btn active" data-mode="chat" type="button">对话</button>
+            <button class="segmented-btn" data-mode="bot" type="button">BOT</button>
+          </div>
+
+          <div class="drawer-search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="drawerSearchInput" type="search" placeholder="搜索会话或项目" />
+          </div>
+
+          <div class="drawer-list" id="drawerList"></div>
+
+          <div class="drawer-footer">
+            <div class="server-badge">
+              <span class="header-subtitle-dot"></span>
+              <span>mac-studio.ts.net:5176</span>
+            </div>
+            <button class="glass-circle-btn" id="drawerThemeBtn" type="button" style="width: 36px; height: 36px;" aria-label="切换主题">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </button>
+          </div>
+        </aside>
+
+        <div class="bottom-sheet" id="bottomSheet" role="dialog" aria-modal="true">
+          <div class="sheet-grabber"></div>
+          <div class="sheet-header">
+            <span class="sheet-title" id="sheetTitle">选择模型</span>
+            <button class="sheet-close-btn" id="sheetCloseBtn" type="button" aria-label="关闭">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="sheet-body" id="sheetBody"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      scene: "chat",
+      drawerMode: "chat",
+      activeSessionId: "s1",
+      model: "Claude Sonnet 4",
+      effortIndex: 1,
+      project: "quickforge",
+      approvalStatus: "pending",
+      sessions: {
+        chat: [
+          { id: "s1", title: "移动端磨玻璃视觉改版", project: "quickforge", time: "刚刚", scene: "chat" },
+          { id: "s2", title: "发布脚本权限审批确认", project: "quickforge", time: "14 分钟前", scene: "approval" },
+          { id: "s3", title: "排查 iOS 键盘顶起高度", project: "quickforge", time: "昨天", scene: "chat" },
+          { id: "s4", title: "设计组件库 Token 盘点", project: "design-kit", time: "周一", scene: "empty" }
+        ],
+        bot: [
+          { id: "b1", title: "巡检助手 · 每日构建日报", project: "BOT", time: "08:30", scene: "chat" },
+          { id: "b2", title: "PR 审阅官 · 响应式回归", project: "BOT", time: "昨天", scene: "approval" }
+        ]
+      },
+      models: [
+        { name: "Claude Sonnet 4", desc: "均衡速度与代码质量 · 推荐" },
+        { name: "Gemini 2.5 Pro", desc: "长上下文与复杂界面设计" },
+        { name: "GPT-5 Mini", desc: "轻量极速响应 · 适合移动端问答" }
+      ],
+      efforts: ["低", "中", "高"],
+      projects: [
+        { name: "quickforge", desc: "D:\\quickforge · main" },
+        { name: "design-kit", desc: "D:\\design-kit · feat/glass" },
+        { name: "mobile-shell", desc: "D:\\mobile-shell · main" }
+      ],
+      messages: [
+        {
+          role: "user",
+          text: "帮我把手机 H5 改得更顺手：像苹果那样的磨玻璃拟物态，同时交互要极简。"
+        },
+        {
+          role: "assistant",
+          steps: [
+            { label: "读取 DESIGN_LANGUAGE.md 与 mobile.css", time: "0.4s" },
+            { label: "收敛顶栏与输入舱为悬浮磨玻璃岛", time: "0.9s" },
+            { label: "将低频操作统一收纳至底部玻璃抽屉", time: "0.5s" }
+          ],
+          html: "<p>已按<strong>苹果磨玻璃拟物态 + 单手热区优先</strong>重构了手机端布局，只保留 3 个核心视觉层：</p><ul><li><strong>悬浮顶栏岛</strong>：仅保留抽屉、标题与新建，滚内容时文字从玻璃下穿过产生通透景深。</li><li><strong>底部输入舱</strong>：模型、项目与变更胶囊沉底贴近大拇指，点击唤起弹性磨玻璃 Sheet。</li><li><strong>轻拟物触感</strong>：1px 镜面高光顶边、微凹分段轨道与按压回缩反馈，克制不喧宾夺主。</li></ul>",
+          files: [
+            { name: "src/styles/mobile.css", delta: "+64 -28" },
+            { name: "mobile-bottom-sheet.tsx", delta: "+22 -9" }
+          ]
+        }
+      ]
+    };
+
+    const els = {
+      stage: document.getElementById("stage"),
+      chatScroll: document.getElementById("chatScroll"),
+      headerTitle: document.getElementById("headerTitle"),
+      headerProject: document.getElementById("headerProject"),
+      composerInput: document.getElementById("composerInput"),
+      sendBtn: document.getElementById("sendBtn"),
+      backdrop: document.getElementById("backdrop"),
+      drawer: document.getElementById("drawer"),
+      drawerList: document.getElementById("drawerList"),
+      drawerSearchInput: document.getElementById("drawerSearchInput"),
+      modeSegment: document.getElementById("modeSegment"),
+      bottomSheet: document.getElementById("bottomSheet"),
+      sheetTitle: document.getElementById("sheetTitle"),
+      sheetBody: document.getElementById("sheetBody"),
+      toastPill: document.getElementById("toastPill"),
+      selectedModelLabel: document.getElementById("selectedModelLabel"),
+      selectedEffortLabel: document.getElementById("selectedEffortLabel"),
+      selectedProjectLabel: document.getElementById("selectedProjectLabel"),
+      themeToggleBtn: document.getElementById("themeToggleBtn"),
+      fullscreenBtn: document.getElementById("fullscreenBtn")
+    };
+
+    let toastTimer = null;
+
+    function showToast(text) {
+      els.toastPill.textContent = text;
+      els.toastPill.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        els.toastPill.classList.remove("show");
+      }, 1900);
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderChat() {
+      if (state.scene === "empty") {
+        els.headerTitle.textContent = "新对话";
+        els.headerProject.textContent = state.project + " · 就绪";
+        els.chatScroll.innerHTML = `
+          <div class="empty-state">
+            <div class="brand-gem">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"></path>
+              </svg>
+            </div>
+            <h1 class="empty-title">准备就绪</h1>
+            <p class="empty-desc">随时在手机上审查变更、排查问题或推进任务</p>
+            <div class="prompt-grid">
+              <button class="prompt-card" data-prompt="帮我看一下今天工作区有哪些未提交改动" type="button">
+                <div class="prompt-card-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                  </svg>
+                </div>
+                <div class="prompt-card-title">查看工作区改动</div>
+                <div class="prompt-card-sub">快速汇总文件 Diff</div>
+              </button>
+              <button class="prompt-card" data-prompt="帮我跑一遍移动端相关的单测并总结结果" type="button">
+                <div class="prompt-card-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </div>
+                <div class="prompt-card-title">运行回归测试</div>
+                <div class="prompt-card-sub">自动定位失败用例</div>
+              </button>
+              <button class="prompt-card" data-prompt="帮我优化手机端输入法弹出时的滚动体验" type="button">
+                <div class="prompt-card-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="5" y="2" width="14" height="20" rx="3"></rect>
+                    <line x1="12" y1="18" x2="12.01" y2="18"></line>
+                  </svg>
+                </div>
+                <div class="prompt-card-title">优化移动端体验</div>
+                <div class="prompt-card-sub">安全区与单手热区</div>
+              </button>
+              <button class="prompt-card" data-prompt="总结当前分支最近 5 次提交的关键变更" type="button">
+                <div class="prompt-card-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <polyline points="12 7 12 12 15 15"></polyline>
+                  </svg>
+                </div>
+                <div class="prompt-card-title">回顾近期提交</div>
+                <div class="prompt-card-sub">一眼掌握项目进展</div>
+              </button>
+            </div>
+          </div>
+        `;
+        els.chatScroll.querySelectorAll(".prompt-card").forEach((card) => {
+          card.addEventListener("click", () => {
+            sendUserMessage(card.dataset.prompt);
+          });
+        });
+        return;
+      }
+
+      els.headerTitle.textContent = state.scene === "approval" ? "发布脚本权限审批确认" : "移动端磨玻璃视觉改版";
+      els.headerProject.textContent = state.project + " · main";
+
+      const items = state.messages.map((msg, idx) => {
+        if (msg.role === "user") {
+          return `
+            <div class="msg-row user">
+              <div class="user-bubble">${escapeHtml(msg.text)}</div>
+            </div>
+          `;
+        }
+
+        const stepsHtml = msg.steps
+          ? `
+            <div class="process-pill ${msg.open ? "open" : ""}" data-process-idx="${idx}">
+              <button class="process-trigger" type="button">
+                <span class="process-dot ${msg.running ? "running" : ""}"></span>
+                <span class="${msg.running ? "shimmer-text" : ""}">${msg.running ? "正在思考与检查工作区…" : `已完成 ${msg.steps.length} 个步骤 · 1.8s`}</span>
+                <svg class="process-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div class="process-body">
+                <div class="process-timeline">
+                  ${msg.steps
+                    .map(
+                      (s) => `
+                        <div class="process-step">
+                          <span>${escapeHtml(s.label)}</span>
+                          <span class="process-step-meta">${escapeHtml(s.time)}</span>
+                        </div>
+                      `
+                    )
+                    .join("")}
+                </div>
+              </div>
+            </div>
+          `
+          : "";
+
+        const filesHtml = msg.files
+          ? `
+            <div class="file-chips">
+              ${msg.files
+                .map(
+                  (f) => `
+                    <button class="file-chip" data-file="${escapeHtml(f.name)}" type="button">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                      </svg>
+                      <span>${escapeHtml(f.name)}</span>
+                      <span class="file-chip-badge">${escapeHtml(f.delta)}</span>
+                    </button>
+                  `
+                )
+                .join("")}
+            </div>
+          `
+          : "";
+
+        return `
+          <div class="msg-row assistant">
+            <div class="assistant-block">
+              ${stepsHtml}
+              ${msg.html ? `<div class="assistant-prose">${msg.html}</div>` : ""}
+              ${filesHtml}
+              ${
+                !msg.running
+                  ? `
+                    <div class="msg-actions">
+                      <button class="mini-icon-btn" data-copy-idx="${idx}" type="button" aria-label="复制回复">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                          <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                      </button>
+                    </div>
+                  `
+                  : ""
+              }
+            </div>
+          </div>
+        `;
+      });
+
+      if (state.scene === "approval") {
+        const approvalFooter =
+          state.approvalStatus === "pending"
+            ? `
+              <div class="approval-actions">
+                <button class="tactile-btn secondary" id="rejectCmdBtn" type="button">拒绝</button>
+                <button class="tactile-btn primary" id="approveCmdBtn" type="button">允许执行</button>
+              </div>
+            `
+            : state.approvalStatus === "approved"
+              ? `<div class="approval-result approved">已允许执行 · 24 个移动端测试全部通过</div>`
+              : `<div class="approval-result rejected">已拒绝执行该命令</div>`;
+
+        items.push(`
+          <div class="msg-row assistant">
+            <div class="approval-card">
+              <div class="approval-head">
+                <div class="approval-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  </svg>
+                </div>
+                <div>
+                  <div class="approval-title">请求运行终端命令</div>
+                  <div class="approval-sub">仅在当前工作区执行测试，不会修改远端</div>
+                </div>
+              </div>
+              <div class="approval-cmd">npm run test -- tests/frontend/mobile-*.test.ts</div>
+              ${approvalFooter}
+            </div>
+          </div>
+        `);
+      }
+
+      els.chatScroll.innerHTML = `<div class="msg-list">${items.join("")}</div>`;
+
+      els.chatScroll.querySelectorAll(".process-pill").forEach((pill) => {
+        pill.querySelector(".process-trigger").addEventListener("click", () => {
+          const idx = Number(pill.dataset.processIdx);
+          state.messages[idx].open = !state.messages[idx].open;
+          pill.classList.toggle("open");
+        });
+      });
+
+      els.chatScroll.querySelectorAll(".file-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          openFileSheet(chip.dataset.file);
+        });
+      });
+
+      els.chatScroll.querySelectorAll("[data-copy-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          showToast("已复制到剪贴板");
+        });
+      });
+
+      const approveBtn = document.getElementById("approveCmdBtn");
+      const rejectBtn = document.getElementById("rejectCmdBtn");
+      if (approveBtn) {
+        approveBtn.addEventListener("click", () => {
+          state.approvalStatus = "approved";
+          renderChat();
+          showToast("已授权并开始执行");
+        });
+      }
+      if (rejectBtn) {
+        rejectBtn.addEventListener("click", () => {
+          state.approvalStatus = "rejected";
+          renderChat();
+          showToast("已取消该命令");
+        });
+      }
+    }
+
+    function renderDrawer() {
+      const keyword = els.drawerSearchInput.value.trim().toLowerCase();
+      const list = state.sessions[state.drawerMode].filter(
+        (item) => !keyword || item.title.toLowerCase().includes(keyword) || item.project.toLowerCase().includes(keyword)
+      );
+
+      els.drawerList.innerHTML = `
+        <div class="drawer-section-label">${state.drawerMode === "chat" ? "最近会话" : "运行中的 BOT"}</div>
+        ${list
+          .map(
+            (item) => `
+              <button class="drawer-item ${item.id === state.activeSessionId ? "active" : ""}" data-sid="${item.id}" type="button">
+                <span class="drawer-item-title">${escapeHtml(item.title)}</span>
+                <span class="drawer-item-meta">
+                  <span>${escapeHtml(item.project)}</span>
+                  <span>${escapeHtml(item.time)}</span>
+                </span>
+              </button>
+            `
+          )
+          .join("")}
+      `;
+
+      els.drawerList.querySelectorAll(".drawer-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = list.find((item) => item.id === btn.dataset.sid);
+          if (!target) return;
+          state.activeSessionId = target.id;
+          state.scene = target.scene;
+          if (target.scene === "approval") {
+            state.approvalStatus = "pending";
+          }
+          syncPreviewPills();
+          renderDrawer();
+          renderChat();
+          closeOverlays();
+          showToast("已切换至「" + target.title + "」");
+        });
+      });
+    }
+
+    function openDrawer() {
+      closeSheetOnly();
+      els.backdrop.classList.add("open");
+      els.drawer.classList.add("open");
+    }
+
+    function closeSheetOnly() {
+      els.bottomSheet.classList.remove("open");
+    }
+
+    function closeOverlays() {
+      els.backdrop.classList.remove("open");
+      els.drawer.classList.remove("open");
+      els.bottomSheet.classList.remove("open");
+    }
+
+    function openSheet(title, html, bindFn) {
+      els.drawer.classList.remove("open");
+      els.sheetTitle.textContent = title;
+      els.sheetBody.innerHTML = html;
+      els.backdrop.classList.add("open");
+      els.bottomSheet.classList.add("open");
+      if (bindFn) bindFn();
+    }
+
+    function openModelSheet() {
+      const optionsHtml = state.models
+        .map(
+          (m) => `
+            <button class="sheet-option ${state.model === m.name ? "selected" : ""}" data-model="${escapeHtml(m.name)}" type="button">
+              <span class="sheet-option-main">
+                <span class="sheet-option-name">${escapeHtml(m.name)}</span>
+                <span class="sheet-option-desc">${escapeHtml(m.desc)}</span>
+              </span>
+              ${
+                state.model === m.name
+                  ? `<span class="check-circle"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`
+                  : ""
+              }
+            </button>
+          `
+        )
+        .join("");
+
+      const sliderHtml = `
+        <div class="slider-card">
+          <div class="slider-head">
+            <span>思考深度</span>
+            <span class="slider-value" id="effortSliderValue">${state.efforts[state.effortIndex]}</span>
+          </div>
+          <input class="apple-range" id="effortRange" type="range" min="0" max="2" step="1" value="${state.effortIndex}" />
+        </div>
+      `;
+
+      openSheet("模型与思考深度", optionsHtml + sliderHtml, () => {
+        els.sheetBody.querySelectorAll("[data-model]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.model = btn.dataset.model;
+            els.selectedModelLabel.textContent = state.model;
+            openModelSheet();
+            showToast("已切换模型：" + state.model);
+          });
+        });
+
+        const range = document.getElementById("effortRange");
+        const valEl = document.getElementById("effortSliderValue");
+        range.addEventListener("input", () => {
+          state.effortIndex = Number(range.value);
+          valEl.textContent = state.efforts[state.effortIndex];
+          els.selectedEffortLabel.textContent = "· " + state.efforts[state.effortIndex];
+        });
+      });
+    }
+
+    function openProjectSheet() {
+      const html = state.projects
+        .map(
+          (p) => `
+            <button class="sheet-option ${state.project === p.name ? "selected" : ""}" data-proj="${escapeHtml(p.name)}" type="button">
+              <span class="sheet-option-main">
+                <span class="sheet-option-name">${escapeHtml(p.name)}</span>
+                <span class="sheet-option-desc">${escapeHtml(p.desc)}</span>
+              </span>
+              ${
+                state.project === p.name
+                  ? `<span class="check-circle"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`
+                  : ""
+              }
+            </button>
+          `
+        )
+        .join("");
+
+      openSheet("切换工作区项目", html, () => {
+        els.sheetBody.querySelectorAll("[data-proj]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.project = btn.dataset.proj;
+            els.selectedProjectLabel.textContent = state.project;
+            renderChat();
+            closeOverlays();
+            showToast("当前项目：" + state.project);
+          });
+        });
+      });
+    }
+
+    function openPlusSheet() {
+      const html = `
+        <div class="plus-grid">
+          <button class="plus-tile" data-action="image" type="button">
+            <div class="plus-tile-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+            </div>
+            <div class="plus-tile-label">照片与截图</div>
+            <div class="plus-tile-sub">上传 UI 稿或报错图</div>
+          </button>
+
+          <button class="plus-tile" data-action="files" type="button">
+            <div class="plus-tile-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+              </svg>
+            </div>
+            <div class="plus-tile-label">工作区文件</div>
+            <div class="plus-tile-sub">单栏浏览代码与 Diff</div>
+          </button>
+
+          <button class="plus-tile" data-action="approval" type="button">
+            <div class="plus-tile-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </div>
+            <div class="plus-tile-label">权限模式</div>
+            <div class="plus-tile-sub">当前：写操作前询问</div>
+          </button>
+
+          <button class="plus-tile" data-action="theme" type="button">
+            <div class="plus-tile-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </div>
+            <div class="plus-tile-label">切换玻璃主题</div>
+            <div class="plus-tile-sub">浅色晨雾 / 深色曜石</div>
+          </button>
+        </div>
+      `;
+
+      openSheet("快捷操作", html, () => {
+        els.sheetBody.querySelectorAll("[data-action]").forEach((tile) => {
+          tile.addEventListener("click", () => {
+            const act = tile.dataset.action;
+            if (act === "files") {
+              openFileSheet("src/styles/mobile.css");
+            } else if (act === "theme") {
+              toggleTheme();
+              closeOverlays();
+            } else if (act === "approval") {
+              state.scene = "approval";
+              state.approvalStatus = "pending";
+              syncPreviewPills();
+              renderChat();
+              closeOverlays();
+            } else {
+              closeOverlays();
+              showToast("已打开系统相册选择器（演示）");
+            }
+          });
+        });
+      });
+    }
+
+    function openFileSheet(fileName) {
+      const html = `
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">单栏 Diff 预览 · 适配手机阅读</div>
+        <div class="code-viewer">
+          <div>.mobile-glass-surface {</div>
+          <span class="diff-del">-  background: var(--background);</span>
+          <span class="diff-del">-  border-top: 1px solid var(--border);</span>
+          <span class="diff-add">+  background: var(--qf-glass-bg);</span>
+          <span class="diff-add">+  backdrop-filter: blur(22px) saturate(185%);</span>
+          <span class="diff-add">+  border: 1px solid var(--qf-glass-border);</span>
+          <span class="diff-add">+  box-shadow: var(--qf-glass-shadow);</span>
+          <div>}</div>
+        </div>
+      `;
+      openSheet(fileName || "工作区变更", html);
+    }
+
+    function sendUserMessage(rawText) {
+      const text = (rawText !== undefined ? rawText : els.composerInput.value).trim();
+      if (!text) return;
+
+      if (state.scene === "empty") {
+        state.scene = "chat";
+        state.messages = [];
+        syncPreviewPills();
+      }
+
+      state.messages.push({ role: "user", text });
+      const replyIdx = state.messages.length;
+      state.messages.push({
+        role: "assistant",
+        running: true,
+        steps: [
+          { label: "理解移动端交互诉求", time: "0.3s" },
+          { label: "检查当前样式与组件结构", time: "0.6s" }
+        ],
+        html: ""
+      });
+
+      els.composerInput.value = "";
+      autoResizeInput();
+      updateSendState();
+      renderChat();
+      scrollToBottom();
+
+      setTimeout(() => {
+        state.messages[replyIdx] = {
+          role: "assistant",
+          running: false,
+          steps: [
+            { label: "理解移动端交互诉求", time: "0.3s" },
+            { label: "检查当前样式与组件结构", time: "0.6s" },
+            { label: "生成精简响应方案", time: "0.4s" }
+          ],
+          html: `<p>收到：「${escapeHtml(text)}」。</p><p>在手机端建议保持<strong>单手三步内完成</strong>：主屏只展示对话流，操作都收敛在底部悬浮输入舱和弹性磨玻璃 Sheet 里，不额外增加页面层级。</p>`
+        };
+        renderChat();
+        scrollToBottom();
+      }, 950);
+    }
+
+    function scrollToBottom() {
+      requestAnimationFrame(() => {
+        els.chatScroll.scrollTop = els.chatScroll.scrollHeight;
+      });
+    }
+
+    function autoResizeInput() {
+      els.composerInput.style.height = "auto";
+      els.composerInput.style.height = Math.min(els.composerInput.scrollHeight, 112) + "px";
+    }
+
+    function updateSendState() {
+      const hasText = els.composerInput.value.trim().length > 0;
+      els.sendBtn.classList.toggle("idle", !hasText);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle("dark");
+      els.themeToggleBtn.textContent = isDark ? "切换浅色玻璃" : "切换深色玻璃";
+      showToast(isDark ? "已切换：曜石深色磨玻璃" : "已切换：晨雾浅色磨玻璃");
+    }
+
+    function syncPreviewPills() {
+      document.querySelectorAll(".preview-pill[data-scene]").forEach((pill) => {
+        pill.classList.toggle("active", pill.dataset.scene === state.scene);
+      });
+    }
+
+    document.querySelectorAll(".preview-pill[data-scene]").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        state.scene = pill.dataset.scene;
+        if (state.scene === "approval") {
+          state.approvalStatus = "pending";
+        }
+        syncPreviewPills();
+        renderChat();
+        scrollToBottom();
+      });
+    });
+
+    els.themeToggleBtn.addEventListener("click", toggleTheme);
+    document.getElementById("drawerThemeBtn").addEventListener("click", toggleTheme);
+
+    els.fullscreenBtn.addEventListener("click", () => {
+      const isFull = els.stage.classList.toggle("fullscreen-mode");
+      els.fullscreenBtn.textContent = isFull ? "退出全屏" : "全屏预览";
+    });
+
+    document.getElementById("openDrawerBtn").addEventListener("click", openDrawer);
+    document.getElementById("headerInfoBtn").addEventListener("click", () => openFileSheet("src/styles/mobile.css"));
+    document.getElementById("newChatBtn").addEventListener("click", () => {
+      state.scene = "empty";
+      syncPreviewPills();
+      renderChat();
+      showToast("已开启新对话");
+    });
+
+    document.getElementById("modelSheetBtn").addEventListener("click", openModelSheet);
+    document.getElementById("projectSheetBtn").addEventListener("click", openProjectSheet);
+    document.getElementById("filesQuickBtn").addEventListener("click", () => openFileSheet("src/styles/mobile.css"));
+    document.getElementById("plusSheetBtn").addEventListener("click", openPlusSheet);
+
+    els.backdrop.addEventListener("click", closeOverlays);
+    document.getElementById("sheetCloseBtn").addEventListener("click", closeOverlays);
+
+    els.modeSegment.querySelectorAll(".segmented-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.drawerMode = btn.dataset.mode;
+        els.modeSegment.dataset.active = state.drawerMode;
+        els.modeSegment.querySelectorAll(".segmented-btn").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        renderDrawer();
+      });
+    });
+
+    els.drawerSearchInput.addEventListener("input", renderDrawer);
+
+    els.composerInput.addEventListener("input", () => {
+      autoResizeInput();
+      updateSendState();
+    });
+
+    els.composerInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 520) {
+        e.preventDefault();
+        sendUserMessage();
+      }
+    });
+
+    els.sendBtn.addEventListener("click", () => sendUserMessage());
+
+    let sheetStartY = 0;
+    els.bottomSheet.addEventListener("touchstart", (e) => {
+      sheetStartY = e.touches[0].clientY;
+    }, { passive: true });
+    els.bottomSheet.addEventListener("touchend", (e) => {
+      const deltaY = e.changedTouches[0].clientY - sheetStartY;
+      if (deltaY > 70) closeOverlays();
+    }, { passive: true });
+
+    let screenStartX = 0;
+    document.getElementById("deviceScreen").addEventListener("touchstart", (e) => {
+      screenStartX = e.touches[0].clientX;
+    }, { passive: true });
+    document.getElementById("deviceScreen").addEventListener("touchend", (e) => {
+      const deltaX = e.changedTouches[0].clientX - screenStartX;
+      if (screenStartX < 36 && deltaX > 65) openDrawer();
+      if (els.drawer.classList.contains("open") && deltaX < -65) closeOverlays();
+    }, { passive: true });
+
+    renderDrawer();
+    renderChat();
+  </script>
+</body>
+</html>

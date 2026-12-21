@@ -85,11 +85,11 @@ export function syncPendingApprovalCards({
         // the request succeeds; the card removal below is the optimistic UI.
         onSubmit: async (answers, remark) => {
           await propsRef.current.onAnswerAsk?.(capturedAskId, answers, false, remark)
-          removeAskUserCard(panel)
+          removeAskUserCard(panel, capturedAskId)
         },
         onSkip: async () => {
           await propsRef.current.onAnswerAsk?.(capturedAskId, [], true)
-          removeAskUserCard(panel)
+          removeAskUserCard(panel, capturedAskId)
         },
       },
       pendingAsk,

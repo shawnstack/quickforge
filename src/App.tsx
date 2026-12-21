@@ -21,6 +21,7 @@ import {
 import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
 import { useAppLoadingEffects, useAppLoadingTransitions } from '@/hooks/useAppLoadingTransitions'
 import { useCrossTabSync } from '@/hooks/useCrossTabSync'
+import { useMobileSidebarEdgeSwipe } from '@/hooks/useMobileSidebar'
 import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { usePinnedSummaryModel } from '@/hooks/usePinnedSummaryModel'
 import { useWorkbenchScreensaver } from '@/hooks/useWorkbenchScreensaver'
@@ -271,6 +272,8 @@ function MainApp() {
 
   const navigation = useAppNavigationShell({ core, crossTab, session })
 
+  useMobileSidebarEdgeSwipe(isMobileViewport && !ui.settingsDialogOpen && !workspaceInspectorOpen)
+
   const headerProject = botMode || isBotProject(agentManager.currentToolProject)
     ? undefined
     : agentManager.currentToolProject
@@ -403,7 +406,7 @@ function MainApp() {
     ) : null}
     <div
       className={cn(
-        'flex h-screen min-h-0 supports-[height:100dvh]:h-dvh bg-[var(--quickforge-sidebar-bg)] text-foreground',
+        'quickforge-mobile-app-shell flex h-screen min-h-0 supports-[height:100dvh]:h-dvh bg-[var(--quickforge-sidebar-bg)] text-foreground',
         ui.settingsDialogOpen && 'hidden',
       )}
       aria-hidden={ui.settingsDialogOpen || undefined}
@@ -428,11 +431,11 @@ function MainApp() {
         >
           <button
             type="button"
-            className="absolute inset-0 bg-black/35 backdrop-blur-[2px]"
+            className="quickforge-mobile-drawer-backdrop absolute inset-0"
             onClick={closeMobileSidebar}
             aria-label={t('toggleSidebar')}
           />
-          <div className="quickforge-mobile-drawer-panel absolute inset-y-0 left-0 shadow-quickforge">
+          <div className="quickforge-mobile-drawer-panel absolute">
             <ChatSidebar
               variant="mobile"
               {...sidebarCommonProps}

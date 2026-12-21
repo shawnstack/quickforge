@@ -308,7 +308,7 @@ export function AppMain(props: AppMainProps) {
 
   return (
     <main className={cn(
-      'flex min-w-0 flex-1 flex-col bg-[var(--quickforge-main-bg)] md:overflow-hidden md:rounded-tl-2xl md:border-l md:border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]',
+      'quickforge-mobile-main-shell flex min-w-0 flex-1 flex-col bg-[var(--quickforge-main-bg)] md:overflow-hidden md:rounded-tl-2xl md:border-l md:border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]',
     )}>
       <ConversationHeader
         headerRef={conversationHeaderRef}

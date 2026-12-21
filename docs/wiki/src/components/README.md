@@ -238,7 +238,7 @@ components/
 │   ├── button.tsx                  # 按钮组件 (40 行)
 │   ├── confirm-dialog.tsx          # 确认对话框（命令式 showConfirm/showAlert；模块级互斥防叠加、focus trap、关闭后焦点恢复）
 │   ├── input.tsx                   # 输入框组件 (19 行)：聚焦反馈 `focus-visible:border-ring` + `focus-visible:ring-2` + `focus-visible:ring-ring`（**有意补齐**：旧 `focus-visible:border-primary` 在移除依赖前是死类、不渲染聚焦边框，故与移除依赖前实际渲染不同）
-│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (95 行)：createPortal 挂载、遮罩点击与 Escape 关闭、兼容安全区
+│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (173 行)：createPortal 挂载、磨玻璃浮层、遮罩点击、下滑手势与 Escape 关闭、兼容安全区（纯函数辅助见 `mobile-bottom-sheet-helpers.ts`）
 │   ├── prompt-dialog.tsx           # 提示输入对话框 (128 行)
 │   └── toast.tsx                   # Toast 通知组件 (148 行)
 ├── ErrorBoundary.tsx               # 错误边界组件 (63 行)
@@ -480,9 +480,9 @@ components/
 - **后台命令回调不再无声消失**（`surface/BackgroundCommandNotice.tsx` + `surface/background-command-notice.ts`）：`run_in_background` 的命令退出时，服务端照旧写一条 role=user、带 `details.quickforgeBackgroundCommand` 的 `<task-notification>` 消息（它同时是后台任务面板终态的来源），这条消息以前被 `isRenderableMessage` 整行滤掉——用户在对话里看不到「哪条命令结束了、成功没有」，只能去工具卡或 Inspector 面板里找。现在它渲染成一行弱化摘要（状态词 + 命令 + 退出码 + 耗时，与心跳行同一配方）+ 展开看服务端原文；状态优先取通知的 `status`，缺失时按同 `toolCallId` 的终态 toolResult 的 `timedOut`/`aborted`/`code` 回退。轮次导航仍不为它开格子（`buildConversationTurns` 的跳过保持不变），编辑/回滚/重试等动作仍不挂到这一行。**它必须是消息行（`.qf-user-message`）**：过程折叠按消息行切轮（`decorateProcessBlocks` 遇 user 行 flush），而装饰层与 `MessageList` 的 `data-message-index` 又要求「DOM 行 ↔ 消息投影」一一对应——所以做法是把它留在 `message-actions` 的 `displayEntries` 里、在动作创建前按标记提前返回（同心跳/压缩行），而不是把它从行枚举里摘掉；摘掉的版本会让回调之后的 assistant 输出被并进上一轮、折进上一轮的过程组（已由 `process-folding-final-reply.test.ts` 的「回调行切轮」用例锁定）。
 - **心跳唤醒行不再冒充用户消息**（`surface/BotHeartbeatMessage.tsx` + `surface/bot-heartbeat-message.ts`）：bot 心跳走的是普通 prompt 通道，落库后 `role` 就是 `user`，界面上原本与用户亲手打的那句话长得一模一样——而那些字用户从没打过。现在 `MessageList` 先按 `details.quickforgeBotHeartbeat` 认领（升级前写入的旧数据没有标记，回退正文 `[心跳]` 前缀判定），命中就渲染成「它自己醒的」行、不进用户气泡，心跳指令原文折叠可展开；装饰层同样按 `isBotHeartbeatMessage` 跳过就地编辑/回滚/重试。判据与渲染分两处，纯函数在 `bot-heartbeat-message.ts`（同族做法见 `compaction-message.ts`），契约由 tests/frontend/bot-heartbeat-message.test.ts 覆盖。
 - Assistant Markdown 中的 ```svg 和 ```mermaid 代码块会在流式输出结束后默认进入安全图片预览，可在代码块右上角切换预览/源码；Mermaid 按需加载并在失败时保留源码
-- `panel-decoration/ask-user-card.ts` 是 ask_user 工具的交互卡（与审批卡同族的注入式卡片，`data-ask-id` + displaySignature 去重）：向导式多问题（单选点选自动进下一问；多选或含自由输入的问句另有显式「下一问」前进，导航按钮统一在卡片底部操作行——上一问/下一问/提交/跳过同行，注入时创建常驻、renderStep 按问型显隐）；自由输入为可叠加补充——展开不清空已选 choices，选项与补充可共存，textarea Enter 确认前进（Shift+Enter 换行；Enter 处理含 IME 守卫 `if (e.isComposing || keyCode === 229) return`，与 `MessageEditor.tsx` 同款，避免中文输入法上屏回车被当成「下一问」吞字）；补充框在已有内容时 toggle 追加 `quickforge-ask-custom-toggle--filled` 并在按钮内渲染 `quickforge-ask-custom-filled` 徽标（`askUserFilledHint`，已填写 / Filled in），容器预展开且每次渲染后回填 `customInput.value`（不只在 toggle 时同步——预展开的框必须显示它被展开的理由）；回执按分段语义渲染，不再把选项与补充合并成一行裸文本：选项渲染为 `.quickforge-ask-answer-choice` 内的 `.quickforge-ask-answer-chip`，自定义文本独立为 `.quickforge-ask-answer-extra`（`-label` = `askUserExtraLabel`「补充」、`-text` 为正文），只填自定义未选选项时用 `.quickforge-ask-answer-empty`（`askUserNoChoiceLabel`「未选择选项」）占位，两者皆空才落回 `askUserUnanswered`；回执与历史回显统一走 `splitAskAnswer()`（已导出），待答卡回执行与历史复用同一实现；末步回执摘要统一提交，每行「修改」按钮直达该题回改，与「上一问」同走 renderStep 并 disarmSkip）；「跳过」语义为跳过全部提问（服务端 skipped 回传后所有问题按未回答处理），两步确认防误触丢答案（首击仅切换为确认文案，5s 未复击或 back/提交/自动前进时自动复位，armed 下再击才真正跳过）；提交/跳过经 `onAnswerAsk` 回调（App → server-agent `answerAsk` → `POST /api/agents/:id/answer-ask`）放行服务端 pending Promise；回答后卡片移除，ask_user 调用作为普通工具消息留在消息流由既有折叠机制收纳；回执步末行是卡片级「补充信息」：内容不进 answers，由 onSubmit 第二参数经 ChatPanelHost → App → server-agent answerAsk 的 remark → 路由 → answerAsk 归一化（trim + slice(0,4000)）→ formatAskResult 追加「补充信息：…」并持久化 details.remark，历史回执由 askUserReviewRowsFromDetails 读 remark 复用同一行样式；readOnly/share 视图禁用并提示
+- `panel-decoration/ask-user-card.ts` 是 ask_user 的内嵌提问卡，`data-ask-id` + displaySignature 去重。单题原地提交，不显示进度；多题显式下一题，最后确认整组回答，从确认页修改一题后直接返回。原生单选 / 复选控件不自动前进；无选项时直接显示输入框，卡内文本框回车换行。选项和自填内容可共存；仅有自填内容时按答案正文显示。多题确认页和不允许自填的单题提供单独的 `remark`，与逐题 `custom` 分开提交；超过服务端 4000 字符限制时提示并保留内容。跳过整组需 5 秒内二次点击，改答或切题解除确认。提交 / 跳过时锁定整卡，失败可重试；成功后 `panel-wiring/approval-cards.ts` 只移除对应 askId 的卡片，不影响已到达的新问题。readOnly/share 视图禁用并提示。历史回执由工具渲染器只读展示。
 
-- **待答期间的输入框归属（ask_user 与排队消息的协同）**：`ask_user` 待答时 agent loop 阻塞在工具执行里、`state.isStreaming` 仍为真，所以输入框 Enter 原本会被排队消息的 capture keydown 收走（`enqueueTextValue` → 面板「立即」按钮再走 `agent.steer`）；而 steer 只在轮边界被消费，ask_user 那一轮永远走不到轮边界——用户打的那句话会一直看不到，最长等到 30 分钟超时。现在 capture keydown 先看 `isAskPending()`（来自 `state.pendingAsk`——ServerAgent 状态机是 pending 审批/提问的单一权威，面板不再用 ref 重建第二份）：为真则调用 `submitAskTextToPendingAsk(panel, text)` 交给已挂载的提问卡，并按卡片自身的语义消费文本——问题步写入该问的自由补充并前进（等价于卡片内 textarea 回车）；`allowCustom: false` 的选项题按选项标签精确匹配（忽略大小写与首尾空白），匹配不上返回 `false` 交回原入队逻辑，不吞字；回执步追加为卡片级「补充信息」。卡片用 `WeakMap` 按元素登记文本入口，重建卡片不会串用上一张的状态；待答时输入框 placeholder 换成 `askUserComposerPlaceholder`。排队消息面板的「立即」按钮同样先走这条通道，避免同一条消息被 steer 静默挂住。
+- **待答期间的输入框归属（ask_user 与排队消息的协同）**：`state.pendingAsk` 为准。主输入框 Enter 和队列「立即」只尝试填入当前 askId 的卡片，不直接提交、不自动前进，也不退回排队、steer 或普通发送。完整标签（忽略首尾空白和大小写）匹配时选择选项；否则追加自由回答，确认页追加整组备注。仅在卡片接受后清空输入或移除队列项，限定选项不匹配、超长、只读、提交中或卡片未挂载时保留原文。
 
 **scroll-sync.ts** (394 行)
 - 自动滚动同步管理
@@ -599,7 +599,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - confirm / prompt 通过 `createPortal` 实现模态对话框
 - confirm 对话框行为契约：同一时刻最多一个（互斥，并发请求按取消 resolve）；Tab 焦点循环（focus trap）；关闭后焦点恢复到触发元素；destructive 变体焦点初始落"取消"且 Enter 不触发确认
 - toast 按状态分级语义：error 用 `role="alert"`，success/running 用 `role="status"`（polite），支持自动消失和动画
-- `ui/mobile-bottom-sheet.tsx` (95 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，含顶部拖动手柄、可选标题与关闭按钮；支持遮罩点击/`pointerDown` 与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/ConversationHeader.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
+- `ui/mobile-bottom-sheet.tsx` (173 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，磨玻璃浮层样式，含顶部拖动手柄、可选标题与圆形关闭按钮；支持遮罩点击/`pointerDown`、下滑手势（纯函数判定见 `ui/mobile-bottom-sheet-helpers.ts`）与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/MobileConversationHeaderControls.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
 
 ### plugins/PluginSlot.tsx (275 行) & plugins/PluginFrame.tsx (231 行)
 
@@ -663,7 +663,9 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 - `dreaming/dreaming-data.ts` (253 行) # 传输类型与 fetch 层：`DreamingOverview` / `DreamingRun` / `DreamingExperience` / `DreamingSettings` 等类型，overview、settings 保存、手动触发、runs 列表与详情、restore，以及经验列表与「打开目录」，外加时间 / 耗时格式化（`formatDreamingTimestamp` / `formatDreamingDuration`）
 - `dreaming/DreamingSettingsTab.tsx` (804 行) # 「设置 → Dreaming」整页：概览、排期与模型选择（`formatModelOptionLabel` / `modelRefKey`）、手动触发与运行历史、经验库浏览与打开（列表 20 条/页前端分页，搜索结果从头一页开始）、restore 操作
 
-### mcp-servers-dialog.tsx (385 行)
+### mcp-servers-dialog.tsx (383 行)
+
+中文首页侧栏与设置页共用 `mcpServers` 文案「连接器」。列表副标题说明 MCP 协议，设置搜索保留 MCP 关键词，技术配置仍使用 MCP 服务器术语。
 
 设置页里的 MCP 服务器管理面板（`McpServersPanel`）：列表 + **表单 / JSON 双模式**编辑器（草稿互转复用 `src/lib/mcp-helpers.ts`）。增改走 `PUT /api/mcp/servers`，删除走 `DELETE /api/mcp/servers/:name`，启停走 `.../:name/enabled`，单个重连走 `POST /api/mcp/reconnect/:name`。JSON 视图里粘贴的配置若含多台服务器，保存会被明确拦下（草稿只装得下一台，照常保存＝其余静默消失），提示一次只能保存一台。
 

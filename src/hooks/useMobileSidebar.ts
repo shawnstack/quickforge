@@ -3,6 +3,86 @@ import type { ProjectInfo } from '@/lib/types'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import { useUIStore } from '@/stores/ui-store'
 
+export const MOBILE_EDGE_SWIPE_ZONE_PX = 32
+export const MOBILE_SIDEBAR_SWIPE_DISTANCE_PX = 64
+
+export type MobileSidebarSwipeAction = 'open' | 'close' | 'none'
+
+/** 根据触摸起止坐标与当前抽屉开关态判定左边缘右滑打开或左滑关闭动作。 */
+export function resolveMobileSidebarSwipeAction(input: {
+  startX: number
+  startY: number
+  endX: number
+  endY: number
+  isOpen: boolean
+}): MobileSidebarSwipeAction {
+  const deltaX = input.endX - input.startX
+  const deltaY = Math.abs(input.endY - input.startY)
+  if (Math.abs(deltaX) < MOBILE_SIDEBAR_SWIPE_DISTANCE_PX) return 'none'
+  if (Math.abs(deltaX) <= deltaY * 1.4) return 'none'
+  if (!input.isOpen && input.startX <= MOBILE_EDGE_SWIPE_ZONE_PX && deltaX >= MOBILE_SIDEBAR_SWIPE_DISTANCE_PX) {
+    return 'open'
+  }
+  if (input.isOpen && deltaX <= -MOBILE_SIDEBAR_SWIPE_DISTANCE_PX) {
+    return 'close'
+  }
+  return 'none'
+}
+
+/** 为移动端视图绑定左边缘右滑拉出与左滑收起侧栏抽屉手势。 */
+export function useMobileSidebarEdgeSwipe(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return undefined
+    let startPoint: { x: number; y: number; wasOpen: boolean } | null = null
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        startPoint = null
+        return
+      }
+      if (document.querySelector('.quickforge-mobile-sheet-backdrop, .quickforge-model-sheet-backdrop')) {
+        startPoint = null
+        return
+      }
+      const touch = event.touches[0]
+      startPoint = {
+        x: touch.clientX,
+        y: touch.clientY,
+        wasOpen: useUIStore.getState().mobileSidebarOpen,
+      }
+    }
+
+    const onTouchEnd = (event: TouchEvent) => {
+      const origin = startPoint
+      startPoint = null
+      if (!origin || event.changedTouches.length === 0) return
+      const touch = event.changedTouches[0]
+      const action = resolveMobileSidebarSwipeAction({
+        startX: origin.x,
+        startY: origin.y,
+        endX: touch.clientX,
+        endY: touch.clientY,
+        isOpen: origin.wasOpen,
+      })
+      if (action === 'open') useUIStore.getState().setMobileSidebarOpen(true)
+      else if (action === 'close') useUIStore.getState().setMobileSidebarOpen(false)
+    }
+
+    const onTouchCancel = () => {
+      startPoint = null
+    }
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true })
+    window.addEventListener('touchend', onTouchEnd, { passive: true })
+    window.addEventListener('touchcancel', onTouchCancel, { passive: true })
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchend', onTouchEnd)
+      window.removeEventListener('touchcancel', onTouchCancel)
+    }
+  }, [enabled])
+}
+
 /** 移动端侧栏抽屉：role=dialog + aria-modal，所以 Escape 必须关闭、打开时焦点移入、
  *  关闭时还原给打开者。这里的 `*FromSidebar` 包装先收抽屉再转发桌面同名动作，
  *  与桌面直连处理器分开保持引用稳定（memo 的桌面 ChatSidebar 不随无关状态重渲染）。

@@ -53,7 +53,7 @@ src/styles/
 │   ├── composer-controls.css    # 附件、plus 菜单、思考/权限、模型菜单、发送/停止、后台命令图标（`.quickforge-background-command-trigger` + `-badge`，点击直接开右侧面板）与 Subagent 浮层里的命令行 item（`-item` / `-copy` / `-stop` / `-log`，`renderBackgroundCommandItems` 复用）
 │   ├── empty-state.css          # 任务启动器、空对话、项目选择（含「在 workspace 下新建项目」内嵌面板）；空态的标题 / 输入框 dock / 项目选择器固定标准宽度（`--quickforge-chat-empty-state-max-width`），不随外观「内容宽度 = 宽」变宽；置顶摘要面板展开时这三者的居中点随正文列左移同样的量（`left: calc(50% - var(--quickforge-chat-column-shift))`）。桌面端这三者各自绝对定位、垂直位置写死；手机端由 `mobile.css` 改成文档流，见该文件
 │   ├── compact.css              # 对话区 icon-only 紧凑模式
-│   ├── interaction-cards.css    # 审批卡与 ask-user 向导卡（含回执分段 .quickforge-ask-answer-choice/-chip/-extra/-extra-label/-extra-text/-empty、跳过态 .quickforge-ask-review-row--skipped / .quickforge-ask-review-skip、已填写徽标 .quickforge-ask-custom-toggle--filled / .quickforge-ask-custom-filled）
+│   ├── interaction-cards.css    # 审批卡与 ask-user 原地作答卡（原生单选 / 复选、回执分段 .quickforge-ask-answer-choice/-chip/-extra/-extra-label/-extra-text、跳过态 .quickforge-ask-review-row--skipped / .quickforge-ask-review-skip、已填写徽标 .quickforge-ask-custom-toggle--filled / .quickforge-ask-custom-filled）
 │   ├── runtime-notices.css      # 排队消息、SSE 重连、轮次错误
 │   ├── artifact-cards.css       # 产物文件卡与变更文件聚合卡；窄屏断点 767px（与 `useMobileViewport` 一致）下文件名/目录堆叠、行内按钮隐藏、显示「⋯」
 │   ├── goal-workflow.css        # goal 条带/报告、todo 历史、workflow 摘要卡

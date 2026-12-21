@@ -97,15 +97,15 @@ describe('ask_user history receipt renders the review-step note', () => {
     expect(markup).not.toContain('quickforge-ask-tool-questions')
   })
 
-  it('renders a custom-only answer as its own note block, not one joined line', () => {
+  it('renders a custom-only answer as the answer and labels only supplementary text', () => {
     const markup = render({
       askId: 'a1',
       questions,
       answers: [{ custom: '只要最小改动' }, { choices: ['npm'], custom: '别碰 dist' }],
       skipped: false,
     })
-    expect(markup).toContain('quickforge-ask-answer-empty')
-    expect(markup).toContain('askUserNoChoiceLabel')
+    expect(markup).not.toContain('askUserNoChoiceLabel')
+    expect(markup.split('askUserExtraLabel')).toHaveLength(2)
     expect(markup).toContain('quickforge-ask-answer-extra')
     expect(markup).toContain('askUserExtraLabel')
     expect(markup).toContain('只要最小改动')

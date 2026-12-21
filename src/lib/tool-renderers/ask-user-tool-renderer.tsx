@@ -142,17 +142,15 @@ export class AskUserToolRenderer {
                         <span className="quickforge-ask-review-question">{row.question}</span>
                         {row.segments === null || (!row.segments.choices.length && !row.segments.custom) ? (
                           <span className="quickforge-ask-review-answer">{t('askUserUnanswered')}</span>
+                        ) : !row.segments.choices.length ? (
+                          <span className="quickforge-ask-answer-extra-text">{row.segments.custom}</span>
                         ) : (
                           <>
-                            {row.segments.choices.length ? (
-                              <div className="quickforge-ask-answer-choice">
-                                {row.segments.choices.map((choice, choiceIndex) => (
-                                  <span className="quickforge-ask-answer-chip" key={choiceIndex}>{choice}</span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="quickforge-ask-answer-empty">{t('askUserNoChoiceLabel')}</span>
-                            )}
+                            <div className="quickforge-ask-answer-choice">
+                              {row.segments.choices.map((choice, choiceIndex) => (
+                                <span className="quickforge-ask-answer-chip" key={choiceIndex}>{choice}</span>
+                              ))}
+                            </div>
                             {row.segments.custom ? (
                               <div className="quickforge-ask-answer-extra">
                                 <span className="quickforge-ask-answer-extra-label">{t('askUserExtraLabel')}</span>

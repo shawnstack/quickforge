@@ -56,12 +56,12 @@ export function SidebarHeaderNav({
     return (
       <div className="shrink-0 px-3 pt-2.5 pb-2">
         <div className="flex items-center gap-2">
-          <div className={cn(modeSwitcherTrackClass, 'mt-0 min-w-0 flex-1')} role="group" aria-label={t('modeSwitcherLabel')}>
+          <div className={cn(modeSwitcherTrackClass, 'quickforge-mobile-mode-track mt-0 min-w-0 flex-1')} role="group" aria-label={t('modeSwitcherLabel')}>
             <button
               type="button"
               className={cn(
                 modeSwitcherOptionClass,
-                'h-8',
+                'quickforge-mobile-mode-option h-8',
                 botMode ? modeSwitcherOptionIdleClass : modeSwitcherOptionActiveClass,
               )}
               onClick={() => selectMode('chat')}
@@ -74,7 +74,7 @@ export function SidebarHeaderNav({
               type="button"
               className={cn(
                 modeSwitcherOptionClass,
-                'h-8',
+                'quickforge-mobile-mode-option h-8',
                 botMode ? modeSwitcherOptionActiveClass : modeSwitcherOptionIdleClass,
               )}
               onClick={() => selectMode('bot')}
@@ -86,7 +86,7 @@ export function SidebarHeaderNav({
           </div>
           <button
             type="button"
-            className={cn(iconButtonClass, 'inline-flex size-9 shrink-0 items-center justify-center')}
+            className={cn(iconButtonClass, 'quickforge-mobile-glass-btn inline-flex size-9 shrink-0 items-center justify-center')}
             onClick={onToggleSidebar}
             aria-label={t('close')}
             title={t('close')}
@@ -95,11 +95,11 @@ export function SidebarHeaderNav({
           </button>
         </div>
 
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-2.5 flex items-center gap-2">
           {botMode ? (
             <button
               type="button"
-              className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              className="quickforge-mobile-drawer-action flex min-h-10 flex-1 items-center justify-center gap-2 px-3 text-sm font-medium text-foreground"
               onClick={onStartNewBot}
               aria-label={t('newBot')}
             >
@@ -110,7 +110,7 @@ export function SidebarHeaderNav({
             <>
               <button
                 type="button"
-                className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                className="quickforge-mobile-drawer-action flex min-h-10 flex-1 items-center justify-center gap-1.5 px-2.5 text-sm font-medium text-foreground"
                 onClick={onStartNewDefaultChat}
                 aria-label={t('startNewChat')}
               >
@@ -119,7 +119,7 @@ export function SidebarHeaderNav({
               </button>
               <button
                 type="button"
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="quickforge-mobile-drawer-action inline-flex size-10 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
                 onClick={onOpenSearch}
                 aria-label={t('search')}
                 title={t('search')}

@@ -160,13 +160,11 @@ describe('message queue source contracts', () => {
     expect(controllerSource).toContain('quickforge-msg-queue')
   })
 
-  it('answers the pending ask card instead of queueing while it waits', () => {
-    expect(controllerSource).toContain('if (isAskPending?.() && submitAskText?.(value))')
+  it('wires the pending ask card and composer placeholder into the queue', () => {
     expect(controllerSource).toContain("t('askUserComposerPlaceholder')")
-    expect(hostSource).toContain('if (deps.isAskPending() && deps.submitAskText(item.text))')
     expect(hostSource).toContain('isAskPending: () => deps.isAskPending()')
     expect(hostSource).toContain('submitAskText: (text) => deps.submitAskText(text)')
-    expect(hostSource).toContain('submitAskTextToPendingAsk(panel, text)')
+    expect(hostSource).toContain('submitAskTextToPendingAsk(panel, text, (agent as ServerAgent).state.pendingAsk?.askId)')
     expect(barrelSource).toContain('submitAskTextToPendingAsk')
   })
 

@@ -368,7 +368,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             <Button
               variant="ghost"
               size="icon"
-              className="size-10 shrink-0 rounded-xl text-foreground"
+              className="quickforge-mobile-glass-btn size-10 shrink-0 text-foreground"
               onClick={() => {
                 if (activePanelTab?.kind === 'review' && activeReaderTab) {
                   updatePanelTab(activePanelTab.id, (tab) => ({ ...tab, activeReaderTabId: undefined }))
@@ -380,8 +380,10 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             >
               <ArrowLeft className="size-5" />
             </Button>
-            <div className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-              {activePanelTab ? panelTabLabel(activePanelTab, project?.name) : t('workspacePanel')}
+            <div className="quickforge-mobile-title-pill">
+              <div className="max-w-full truncate text-sm font-semibold text-foreground">
+                {activePanelTab ? panelTabLabel(activePanelTab, project?.name) : t('workspacePanel')}
+              </div>
             </div>
           </header>
         ) : (

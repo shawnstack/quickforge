@@ -503,6 +503,9 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                     showPlanModeControl={props.showPlanModeControl ?? false} planMode={props.planMode ?? false}
                     showAgentAccessControl={showAgentAccessControl} agentAccessMode={agentAccessMode}
                     isRemoteSession={Boolean(props.isRemoteExecution || snapshot.isRemote)}
+                    inlinePrediction={nextIntents.inlinePrediction}
+                    onAcceptInlinePrediction={nextIntents.onAcceptInlinePrediction}
+                    onDismissInlinePrediction={nextIntents.onDismissInlinePrediction}
                     onBeforeAbort={props.onBeforeAbort}
                     onModelSelect={props.onModelSelect}
                     onTogglePlanMode={props.onTogglePlanMode}

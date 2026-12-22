@@ -51,7 +51,13 @@ vi.mock('@/lib/next-intents-settings', async (original) => {
 })
 
 import { readAgentSnapshot } from '@/components/chat/surface/chat-surface-agent'
+import { decorateEditor } from '@/components/chat/panel-decoration/editor-decorations'
 import { createComposerStore } from '@/components/chat/surface/composer-store'
+import { t } from '@/lib/i18n'
+import {
+  resolveInlinePredictionKeyDown,
+  resolveInlinePredictionSuffix,
+} from '@/components/chat/surface/message-editor-helpers'
 import { useChatSurfaceNextIntents } from '@/components/chat/surface/use-next-intents-surface'
 import { useNextIntentsSettingsState } from '@/components/settings/tabs/default-options/useNextIntentsSettingsState'
 import {
@@ -107,10 +113,15 @@ describe('useChatSurfaceNextIntents split window messageOffset', () => {
     const liveItems = [
       { id: 'm1', label: '补充单元测试', prompt: '补充单元测试', kind: 'action' as const, source: 'model' as const },
     ]
-    useNextIntentsStore.getState().setSessionIntents('sess-split', '199:9999', liveItems)
+    useNextIntentsStore.getState().setSessionIntents(
+      'sess-split',
+      '199:9999',
+      liveItems,
+      { text: '顺便把单测也补上', source: 'model' },
+    )
 
     harness.begin()
-    const result = useChatSurfaceNextIntents({
+    const inlineResult = useChatSurfaceNextIntents({
       sessionId: 'sess-split',
       snapshot,
       readOnly: false,
@@ -123,7 +134,117 @@ describe('useChatSurfaceNextIntents split window messageOffset', () => {
       sendMessage: vi.fn(),
     })
 
-    expect(result.items).toEqual(liveItems)
+    expect(inlineResult.items).toBeNull()
+    expect(inlineResult.inlinePrediction).toEqual({
+      signature: '199:9999',
+      text: '顺便把单测也补上',
+    })
+
+    applyNextIntentsSettingsValue({ ...DEFAULT_NEXT_INTENTS_SETTINGS, displayStyle: 'pills' })
+    harness.begin()
+    const pillsResult = useChatSurfaceNextIntents({
+      sessionId: 'sess-split',
+      snapshot,
+      readOnly: false,
+      isReplyWaiting: false,
+      leaseObserver: false,
+      turnSummaryVisible: false,
+      composerStore: createComposerStore(),
+      composerDockRef: { current: null },
+      applyEditorText: vi.fn(),
+      sendMessage: vi.fn(),
+    })
+
+    expect(pillsResult.items).toEqual(liveItems)
+    expect(pillsResult.inlinePrediction).toBeNull()
+  })
+})
+
+describe('inline composer prediction suffix and Tab-only keydown rules', () => {
+  it('computes full ghost text on empty input, matching suffix while typing, and hides on divergence or conflicts', () => {
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看')).toBe('跑下测试看看')
+    expect(resolveInlinePredictionSuffix('跑下', '跑下测试看看')).toBe('测试看看')
+    expect(resolveInlinePredictionSuffix('跑下测试看看', '跑下测试看看')).toBeNull()
+    expect(resolveInlinePredictionSuffix('改一下', '跑下测试看看')).toBeNull()
+    expect(resolveInlinePredictionSuffix('/compact', '/compact')).toBeNull()
+    expect(resolveInlinePredictionSuffix('看看 @src', '看看 @src/app.ts')).toBeNull()
+    expect(resolveInlinePredictionSuffix('第一行\n', '第一行\n第二行')).toBeNull()
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看', { isComposing: true })).toBeNull()
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看', { readOnly: true })).toBeNull()
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看', { hasAttachments: true })).toBeNull()
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看', { hasPathChips: true })).toBeNull()
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看', { suppressed: true })).toBeNull()
+  })
+
+  it('accepts strictly on unmodified Tab and never on ArrowRight, Enter, Shift+Tab, or IME composing', () => {
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab' }, { hasGhostSuffix: true, isStreaming: false })).toBe('accept')
+    expect(resolveInlinePredictionKeyDown({ key: 'ArrowRight' }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Enter' }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab', shiftKey: true }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab', ctrlKey: true }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab', metaKey: true }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab', altKey: true }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab', isComposing: true }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab', defaultPrevented: true }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Process' }, { hasGhostSuffix: true, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Tab' }, { hasGhostSuffix: false, isStreaming: false })).toBe('none')
+    expect(resolveInlinePredictionKeyDown({ key: 'Escape' }, { hasGhostSuffix: true, isStreaming: false })).toBe('dismiss')
+    expect(resolveInlinePredictionKeyDown({ key: 'Escape' }, { hasGhostSuffix: true, isStreaming: true })).toBe('none')
+  })
+
+  it('prevents decorateEditor from stamping composerPlaceholder over an active inline prediction', () => {
+    const textarea = {
+      placeholder: '',
+      dataset: { inlinePredictionActive: 'true' } as Record<string, string | undefined>,
+    }
+    const dock = { classList: { add: vi.fn() } }
+    const shell = { classList: { add: vi.fn() }, parentElement: dock }
+    const editor = {
+      classList: { add: vi.fn() },
+      dataset: {} as Record<string, string | undefined>,
+      parentElement: shell,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      querySelector: vi.fn((selector: string) => (selector === 'textarea' ? textarea : null)),
+      querySelectorAll: vi.fn(() => []),
+    }
+    const panel = {
+      querySelector: vi.fn((selector: string) => (selector === '.qf-message-editor' ? editor : null)),
+    }
+
+    const baseDeps = {
+      panel: panel as unknown as HTMLElement,
+      planMode: false,
+      workspaceToolsEnabled: false,
+      readOnly: false,
+      allowModelControls: false,
+      planModeEnabled: false,
+      accessModeEnabled: false,
+      commandSuggestionsEnabled: false,
+      capabilitySuggestionsEnabled: false,
+      attachmentsEnabled: false,
+      fileReferenceSuggestionsEnabled: false,
+      onTogglePlanMode: vi.fn(),
+      onInput: vi.fn(),
+      onFilesChange: vi.fn(),
+      removeCommandSuggestions: vi.fn(),
+      updateCommandSuggestions: vi.fn(),
+      setupCommandTextareaHandler: vi.fn(),
+      removeCapabilitySuggestions: vi.fn(),
+      updateCapabilitySuggestions: vi.fn(),
+      setupCapabilityTextareaHandler: vi.fn(),
+      removeFileReferenceSuggestions: vi.fn(),
+      updateFileReferenceSuggestions: vi.fn(),
+      setupFileReferenceTextareaHandler: vi.fn(),
+      syncContextChips: vi.fn(),
+    }
+
+    decorateEditor(baseDeps)
+    expect(textarea.placeholder).toBe('')
+
+    delete textarea.dataset.inlinePredictionActive
+    decorateEditor(baseDeps)
+    expect(textarea.placeholder).toBe(t('composerPlaceholder'))
   })
 })
 
@@ -168,8 +289,8 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     const secondRender = useRenderedSettingsState(callbacks)
     secondRender.updateNextIntentsMode('rules')
 
-    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'rules', modelRef: null }
-    const firstSettings: NextIntentsSettings = { enabled: false, mode: 'auto', modelRef: null }
+    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null }
+    const firstSettings: NextIntentsSettings = { enabled: false, mode: 'auto', displayStyle: 'inline', modelRef: null }
     second.resolve(secondSettings)
     await Promise.resolve()
     await Promise.resolve()
@@ -189,9 +310,10 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     expect(saveNextIntentsMock).toHaveBeenLastCalledWith(expect.anything(), {
       enabled: true,
       mode: 'rules',
+      displayStyle: 'inline',
       modelRef: null,
     })
-    third.resolve({ enabled: true, mode: 'rules', modelRef: null })
+    third.resolve({ enabled: true, mode: 'rules', displayStyle: 'inline', modelRef: null })
     await Promise.resolve()
   })
 
@@ -214,7 +336,7 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     const secondRender = useRenderedSettingsState(callbacks)
     secondRender.updateNextIntentsMode('sidecar')
 
-    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'sidecar', modelRef: null }
+    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'sidecar', displayStyle: 'inline', modelRef: null }
     second.resolve(secondSettings)
     await Promise.resolve()
     await Promise.resolve()
@@ -232,9 +354,10 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     expect(saveNextIntentsMock).toHaveBeenLastCalledWith(expect.anything(), {
       enabled: true,
       mode: 'sidecar',
+      displayStyle: 'inline',
       modelRef: null,
     })
-    third.resolve({ enabled: true, mode: 'sidecar', modelRef: null })
+    third.resolve({ enabled: true, mode: 'sidecar', displayStyle: 'inline', modelRef: null })
     await Promise.resolve()
   })
 })

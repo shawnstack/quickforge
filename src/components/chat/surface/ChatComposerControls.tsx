@@ -9,6 +9,7 @@ import type { ComposerStore } from './composer-store'
 import type { AgentSurfaceSnapshot } from './chat-surface-agent'
 import type { WindowedChatSurfaceProps } from './chat-surface-types'
 import type { Agent, Attachment, SurfaceEditorBridgeElement } from './ChatTypes'
+import type { InlineComposerPrediction } from './use-next-intents-surface'
 import type { AgentAccessMenuAnchor } from './use-chat-surface-controls'
 
 type PlusMenuController = ReturnType<typeof useComposerPlusMenu>
@@ -89,6 +90,9 @@ type ChatComposerEditorProps = {
   showAgentAccessControl: boolean
   agentAccessMode: AgentAccessMode
   isRemoteSession: boolean
+  inlinePrediction?: InlineComposerPrediction | null
+  onAcceptInlinePrediction?: (signature: string) => void
+  onDismissInlinePrediction?: (signature: string) => void
   onBeforeAbort?: () => void
   onModelSelect?: () => void
   onTogglePlanMode?: () => void
@@ -119,6 +123,9 @@ export const ChatComposerEditor = memo(function ChatComposerEditor({
   showAgentAccessControl,
   agentAccessMode,
   isRemoteSession,
+  inlinePrediction,
+  onAcceptInlinePrediction,
+  onDismissInlinePrediction,
   onBeforeAbort,
   onModelSelect,
   onTogglePlanMode,
@@ -215,6 +222,9 @@ export const ChatComposerEditor = memo(function ChatComposerEditor({
       pickAttachment={pickAttachment}
       composerControlsDisabled={composerControlsDisabled || leaseObserver}
       composerReadOnly={leaseObserver}
+      inlinePrediction={inlinePrediction}
+      onAcceptInlinePrediction={onAcceptInlinePrediction}
+      onDismissInlinePrediction={onDismissInlinePrediction}
       leadingControls={leadingControls}
     />
   )

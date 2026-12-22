@@ -1,6 +1,10 @@
 import { useCallback, useMemo, type RefObject } from 'react'
 import { useNextIntentsSettings } from '@/lib/next-intents-settings'
-import { readPersistedNextIntents, type NextIntentItem } from '@/lib/next-intents-parser'
+import {
+  readPersistedNextIntents,
+  resolveInlinePrediction,
+  type NextIntentItem,
+} from '@/lib/next-intents-parser'
 import { useNextIntentsStore } from '@/stores/next-intents-store'
 import { useComposerHasText, type ComposerStore } from './composer-store'
 import { NextIntentsStrip } from './NextIntentsStrip'
@@ -8,6 +12,11 @@ import type { AgentSurfaceSnapshot } from './chat-surface-agent'
 import type { Attachment } from './ChatTypes'
 
 export { NextIntentsStrip }
+
+export type InlineComposerPrediction = {
+  signature: string
+  text: string
+}
 
 type UseChatSurfaceNextIntentsParams = {
   sessionId?: string
@@ -23,7 +32,7 @@ type UseChatSurfaceNextIntentsParams = {
   sendMessage: (text: string, attachments?: Attachment[]) => Promise<void> | void
 }
 
-/** Resolve visible next-intent suggestions and click handlers for the active ChatSurface. */
+/** Resolve visible next-intent suggestions and inline ghost prediction for the active ChatSurface. */
 export function useChatSurfaceNextIntents({
   sessionId,
   snapshot,
@@ -44,20 +53,20 @@ export function useChatSurfaceNextIntents({
   const dismissIntents = useNextIntentsStore((state) => state.dismissSessionIntents)
   const effectiveMessageOffset = messageOffset ?? snapshot?.messageOffset ?? 0
 
-  const activeNextIntents = useMemo(() => {
+  const activeTurnData = useMemo(() => {
     if (!settings.enabled || !snapshot || readOnly || !sessionId) return null
-    if (snapshot.isStreaming || isReplyWaiting || composerHasText || leaseObserver || turnSummaryVisible) return null
+    if (snapshot.isStreaming || isReplyWaiting || leaseObserver || turnSummaryVisible) return null
     const persisted = readPersistedNextIntents(snapshot.messages, effectiveMessageOffset)
     if (!persisted) return null
     const signature = persisted.signature
     if (!signature || dismissedSignature === signature) return null
-    const items = liveRecord && liveRecord.signature === signature
-      ? liveRecord.items
-      : persisted.items
-    if (items.length === 0) return null
-    return { signature, items }
+    const useLive = Boolean(liveRecord && liveRecord.signature === signature)
+    const items = useLive ? liveRecord!.items : persisted.items
+    const prediction = useLive
+      ? (liveRecord!.prediction ?? resolveInlinePrediction(null, liveRecord!.items))
+      : resolveInlinePrediction(persisted.prediction, persisted.items)
+    return { signature, items, prediction }
   }, [
-    composerHasText,
     dismissedSignature,
     effectiveMessageOffset,
     isReplyWaiting,
@@ -70,7 +79,13 @@ export function useChatSurfaceNextIntents({
     turnSummaryVisible,
   ])
 
-  const activeSignature = activeNextIntents?.signature ?? null
+  const activeSignature = activeTurnData?.signature ?? null
+  const pillItems = settings.displayStyle === 'pills' && !composerHasText && activeTurnData && activeTurnData.items.length > 0
+    ? activeTurnData.items
+    : null
+  const inlinePrediction: InlineComposerPrediction | null = settings.displayStyle === 'inline' && activeTurnData?.prediction?.text
+    ? { signature: activeTurnData.signature, text: activeTurnData.prediction.text }
+    : null
 
   const handleFillNextIntent = useCallback((item: NextIntentItem) => {
     applyEditorText(item.prompt || item.label)
@@ -91,16 +106,20 @@ export function useChatSurfaceNextIntents({
     void sendMessage(text, [])
   }, [activeSignature, dismissIntents, sendMessage, sessionId])
 
-  const handleDismissNextIntents = useCallback(() => {
-    if (sessionId && activeSignature) {
-      dismissIntents(sessionId, activeSignature)
+  const handleDismissNextIntents = useCallback((targetSignature?: string) => {
+    const sig = targetSignature || activeSignature
+    if (sessionId && sig) {
+      dismissIntents(sessionId, sig)
     }
   }, [activeSignature, dismissIntents, sessionId])
 
   return {
-    items: activeNextIntents?.items ?? null,
+    items: pillItems,
+    inlinePrediction,
     onFill: handleFillNextIntent,
     onSend: handleSendNextIntent,
     onDismiss: handleDismissNextIntents,
+    onAcceptInlinePrediction: handleDismissNextIntents,
+    onDismissInlinePrediction: handleDismissNextIntents,
   }
 }

@@ -100,7 +100,7 @@ components/
 │   ├── slash-invocation-chip.ts    # Slash 选中态 chip：输入框内联覆盖层控制器 + 消息流 chip 共享元素 (494 行)
 │   ├── context-usage.ts            # 上下文用量环状指示器 + 悬浮明细（底部带「压缩上下文」按钮）：只认 provider 上报值，百分比按当前模型窗口前端换算 (653 行)
 │   ├── panel-decoration.ts         # 聊天面板 DOM 装饰兼容入口 / editor 编排 facade (51 行)
-│   ├── panel-decoration/editor-decorations.ts (195 行) # 编辑器装饰落地：`decorateEditor`（占位符、只读清理、left/right controls 定位）与 `disableComposerControls`，自 panel-decoration.ts 搬出
+│   ├── panel-decoration/editor-decorations.ts (197 行) # 编辑器装饰落地：`decorateEditor`（占位符、只读清理、left/right controls 定位）与 `disableComposerControls`，自 panel-decoration.ts 搬出
 │   ├── panel-decoration/goal-card.ts # Goal 卡：纯视图模型 + 原生 DOM 控制器（状态/准则/证据/预算、revise/pause/resume/extend_resume/cancel）；生产主路径已不再挂载，保留为兼容入口与摘要分区共用的视图模型
 │   ├── panel-decoration/goal-control-strip.ts # Goal 运行条视图投影（方案 A 目标卡）：13 个服务器状态收敛为 5 个用户可见状态词 + 阶段说明 + 唯一主操作（暂停/继续/去处理/追加预算）+ 验收计数/轮次/累计用时；纯投影，无 DOM
 │   ├── panel-decoration/subagent-running-indicator.ts # Composer 当前会话 Subagent 运行 Bot 图标+数量角标指示（直接 run_subagent + pending run_workflow 下的嵌套 Agent）、运行列表 diff 更新与 Inspector 跳转桥接；菜单项只是详情入口（一行 label + 已运行时长，不平铺任务全文，任务只在 aria-label 里）；同文件另挂载 Composer 左下角的命令图标（终端图标 + 运行中数量角标），点击**直接**派发 `quickforge:open-background-tasks` 打开右侧后台任务面板，不再弹浮层（`openBackgroundCommandMenu` 与 `.quickforge-background-command-menu` 样式已删除）；`renderBackgroundCommandItems` 生成的 item/copy/stop/log 仍复用于 Subagent 运行浮层 (481 行)
@@ -259,7 +259,7 @@ components/
 │   │   ├── ssh/                     # SSH 设置页拆分的状态 hook
 │   │   │   └── useSshEnabledSetting.ts (109 行) # SSH 功能总开关状态 hook：加载前编辑竞态守卫、串行保存队列与失败回滚
 │   │   └── default-options/         # DefaultOptionsSettingsTab 拆分的状态 hook 与分区
-│   │       └── useNextIntentsSettingsState.ts (194 行) # 下一步建议设置状态 hook：开关/模式/模型目录选项、加载前编辑竞态守卫与保存失败回滚
+│   │       └── useNextIntentsSettingsState.ts (210 行) # 输入预测设置状态 hook：开关/展示方式/模式/模型目录选项、加载前编辑竞态守卫与保存失败回滚
 │   └── custom-providers/            # 自定义 Provider 面板（列表 / 详情 / 连接 / 模型清单）
 ├── ssh/                             # SSH 远程执行前端组件，概览见下文「SSH 远程执行」小节
 │   ├── SessionSshTargetBadge.tsx    # 会话顶栏 SSH 主机状态胶囊与执行目标切换菜单 (285 行；由 `ConversationHeader` 挂载)
@@ -459,7 +459,7 @@ components/
 
 **panel-decoration.ts** (51 行)
 
-> 本文件是桶/门面：具体实现在 `panel-decoration/` 子模块里。其中 `decorateEditor` / `disableComposerControls` 已搬入 `panel-decoration/editor-decorations.ts`（195 行），本文件只做 re-export。
+> 本文件是桶/门面：具体实现在 `panel-decoration/` 子模块里。其中 `decorateEditor` / `disableComposerControls` 已搬入 `panel-decoration/editor-decorations.ts`（197 行），本文件只做 re-export。
 - 聊天面板 DOM 装饰的兼容入口，继续向 `ChatPanelHost.tsx` re-export 消息装饰、草稿、审批卡、上下文压缩提示、等待气泡等能力，并再导出 TodoWrite 摘要的纯函数（`readLatestTodoWriteSnapshot` / `isFinalTodoSnapshot` / `shouldRetireTodoSummary` / `todoWriteCounts`；渲染在 `surface/TodoWriteSummary.tsx`，DOM 装饰层不再持有该子树的 controller）
 - `panel-decoration/todo-write-summary.ts`（**仅纯函数**）：TodoWrite 最新快照的规范化、当前消息分支提取、计数、`isFinalTodoSnapshot`、`shouldRetireTodoSummary`（`idle` 且全部完成才算终局）。摘要的**渲染**在 `surface/TodoWriteSummary.tsx`——位于 `message-editor` 前，**默认收拢**为居中进度胶囊，悬停/聚焦从胶囊正上方弹出纯任务列表浮层（不占 Dock 高度、不挤压消息区、长列表在浮层内滚动）；`hovered`/`focused`/`pinned`、`retiredKey`（按快照 key 退休，不是布尔）与 `retiringKey`（按快照 key latch 住淡出窗口）都是组件 state（不再靠 `dataset` 与 `insertBefore` 争位置）；`ChatSurface` 直接把 `!snapshot.isStreaming` 作为 `idle` 传入，不额外维护「回合是否结束」的 state
 - `panel-decoration/message-queue.ts`（487 行）提供流式期 Composer 消息队列面板 controller：Enter capture 拦截入队、队列列表渲染（下一条标记、行内编辑、删除、「立即」插队按钮、⠿ 手柄拖拽排序）、暂停横幅与恢复按钮、占位符切换与清理；面板位于任务摘要之后、建议菜单之前，纯逻辑与持久化在 `src/lib/message-queue.ts`，会话切换后的后台续发在 `src/lib/message-queue-drainer.ts`（后台 task 触发，面板只处理当前查看会话）
@@ -735,8 +735,8 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 - `settings/tabs/AboutSettingsTab.tsx` (515 行) # 关于页：应用信息（名称 / 版本 / 仓库 / 主页）+ 更新检查（频率 startup / daily / weekly / off、上次检查时间、被忽略的版本）+ 桌面端专属「开机自启动」开关（状态来自系统登录项，不落服务端设置）
 - `settings/tabs/AppearanceSettingsTab.tsx` (408 行) # 外观页：主题（light / dark）、对话内容宽度（standard / wide，默认 wide，含串行保存队列、加载前编辑守卫、保存失败回滚与跨标签同步）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用并在对话预览区联动预览
-- `settings/tabs/DefaultOptionsSettingsTab.tsx` (297 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档、下一步建议等一批「新会话默认值」的读取与保存
-- `settings/tabs/default-options/useNextIntentsSettingsState.ts` (194 行) # 下一步建议设置状态 hook：维护 `enabled` / `mode` / `modelRef` 及可用模型目录选项（`nextIntentsModelRefKey` / `buildNextIntentsModelOptions`，不可用模型仍保留占位回显），带 `editedBeforeLoadRef` 加载前编辑竞态守卫、目录加载序号防乱序与 `saveNextIntentsSettings` 失败时按缓存回滚；由 `DefaultOptionsSettingsTab.tsx` 调用，`NextIntentsModelOption` 供 `DefaultOptionsSections.tsx` 复用
+- `settings/tabs/DefaultOptionsSettingsTab.tsx` (299 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档、输入预测等一批「新会话默认值」的读取与保存
+- `settings/tabs/default-options/useNextIntentsSettingsState.ts` (210 行) # 输入预测设置状态 hook：维护 `enabled` / `displayStyle` / `mode` / `modelRef` 及可用模型目录选项（`nextIntentsModelRefKey` / `buildNextIntentsModelOptions`，不可用模型仍保留占位回显），带 `editedBeforeLoadRef` 加载前编辑竞态守卫、目录加载序号防乱序与 `saveNextIntentsSettings` 失败时按缓存回滚；由 `DefaultOptionsSettingsTab.tsx` 调用，`NextIntentsModelOption` 供 `DefaultOptionsSections.tsx` 复用
 - `settings/tabs/ProjectCommandsSettingsTab.tsx` (426 行) # 项目斜杠命令：列出现有命令、创建 / 编辑 / 删除（走 `/api/project/commands`），另提供打开命令目录的入口
 - `settings/tabs/WorktreeSettingsTab.tsx` (490 行) # Git Worktree 统一设置页：全局开关/默认模式/路径分支/合流清理策略，以及按项目覆盖默认模式/基准分支/忽略文件/初始化命令与 Prune 维护；展示分组拆至 `settings/tabs/worktree/WorktreeGlobalSections.tsx` (284 行)、`settings/tabs/worktree/WorktreeProjectSection.tsx` (210 行) 与 `settings/tabs/worktree/helpers.ts` (82 行)
 

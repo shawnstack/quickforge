@@ -4,6 +4,67 @@
   pointer-events: none;
 }
 
+.quickforge-composer textarea[data-inline-prediction-active='true']::placeholder,
+textarea[data-inline-prediction-active='true']::placeholder {
+  color: transparent !important;
+}
+
+.quickforge-inline-prediction-overlay {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  animation: quickforge-inline-prediction-in var(--quickforge-dur-base, 180ms) var(--quickforge-ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+
+.quickforge-inline-prediction-line {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  white-space: pre;
+}
+
+.quickforge-inline-prediction-prefix {
+  flex: none;
+  color: transparent;
+  white-space: pre;
+}
+
+.quickforge-inline-prediction-suffix {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+}
+
+.quickforge-inline-prediction-kbd {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: 0.45rem;
+  padding: 0.04rem 0.34rem;
+  border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--muted) 42%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  vertical-align: 0.04em;
+}
+
+@keyframes quickforge-inline-prediction-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .quickforge-slash-ghost {
   display: block;
   box-sizing: border-box;
@@ -185,6 +246,7 @@ html.dark .quickforge-capability-chip { color: rgb(196 181 253); }
 .quickforge-context-chip-remove:focus-visible { background: color-mix(in oklab, currentColor 12%, transparent); opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
+  .quickforge-inline-prediction-overlay { animation: none !important; }
   .quickforge-file-reference-item,
   .quickforge-context-chip-remove { transition: none !important; }
 }

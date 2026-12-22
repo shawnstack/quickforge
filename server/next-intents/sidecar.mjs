@@ -5,16 +5,21 @@ import { logger } from '../utils/logger.mjs'
 import { parseNextIntentLines, stripNextIntentsFromText } from './parser.mjs'
 
 const SIDECAR_USER_MAX_CHARS = 400
-const SIDECAR_ASSISTANT_MAX_CHARS = 600
+const SIDECAR_ASSISTANT_MAX_CHARS = 800
 const SIDECAR_TOOLS_MAX_CHARS = 200
+const SIDECAR_STYLE_SAMPLES_LIMIT = 5
+const SIDECAR_STYLE_SAMPLE_MAX_CHARS = 120
 const SIDECAR_MAX_TOKENS = 140
-const SIDECAR_TIMEOUT_MS = 15_000
+const SIDECAR_TIMEOUT_MS = 8_000
 
 const SIDECAR_SYSTEM_PROMPT = [
-  'You predict 2-3 concise next actions or follow-up questions the user is most likely to want next.',
-  'Reply in the same language as the user.',
-  'Output one short phrase per line (6-18 words or 6-16 Chinese chars), no numbering, no bullets, no explanations.',
-  'If the assistant is already asking the user a direct question or waiting for confirmation, output NONE.',
+  'You predict what the user is most likely to type next into the chat input box based on their recent input style, their latest message, and the assistant final answer.',
+  'Put the single most likely next user input on line 1 (optionally 1-2 alternative follow-ups on lines 2-3).',
+  'Write strictly in the user voice and mirror their exact writing style from the samples and current turn: same language or mixed-language habits, similar length, casual vs formal tone, and punctuation habits (if the user omits trailing periods or separates phrases with spaces, do the same).',
+  'Output ready-to-send user text only — never third-person action labels, numbering, bullets, quotes, or explanations.',
+  'Keep each line concise and single-line (roughly 4-28 Chinese chars or 3-18 English words).',
+  'If the assistant asked a plain-text question or offered concrete options, predict the user’s most natural reply (for example confirming or picking the recommended option).',
+  'Output NONE only when the conversation has cleanly concluded with no likely follow-up.',
 ].join('\n')
 
 function extractPlainText(content) {
@@ -24,6 +29,62 @@ function extractPlainText(content) {
     .filter((block) => block?.type === 'text' && typeof block.text === 'string')
     .map((block) => block.text)
     .join('\n')
+}
+
+function isInternalAutomatedUserMessage(msg) {
+  if (!msg || typeof msg !== 'object') return true
+  if (msg.metadata?.quickforgeGoalRun) return true
+  const raw = extractPlainText(msg.content).trim()
+  if (!raw) return true
+  if (/^<task-notification[\s>]/i.test(raw)) return true
+  return false
+}
+
+function extractNaturalUserSample(rawText, maxChars = SIDECAR_STYLE_SAMPLE_MAX_CHARS) {
+  const withoutCode = rawText.replace(/```[\s\S]*?```/g, ' ').replace(/~~~[\s\S]*?~~~/g, ' ')
+  const lines = withoutCode
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^(?:at\s+\S+|Traceback\b|Error:|TypeError:|ReferenceError:|SyntaxError:|\s*[│├└┌┐┘─]+)/.test(line))
+  if (lines.length === 0) return ''
+  return lines.join(' ').replace(/\s+/g, ' ').trim().slice(0, maxChars)
+}
+
+/** Extract recent genuine user inputs (excluding the current turn) to anchor writing style. */
+export function extractUserStyleSamples(allMessages = [], currentUserMessage = null, maxSamples = SIDECAR_STYLE_SAMPLES_LIMIT) {
+  if (!Array.isArray(allMessages) || allMessages.length === 0 || maxSamples <= 0) return []
+  const samples = []
+  const seen = new Set()
+  const currentText = currentUserMessage ? extractNaturalUserSample(extractPlainText(currentUserMessage.content)) : ''
+  if (currentText) seen.add(currentText.toLowerCase())
+
+  for (let i = allMessages.length - 1; i >= 0 && samples.length < maxSamples; i -= 1) {
+    const msg = allMessages[i]
+    if (msg === currentUserMessage) continue
+    if (msg?.role !== 'user' && msg?.role !== 'user-with-attachments') continue
+    if (isInternalAutomatedUserMessage(msg)) continue
+    const sample = extractNaturalUserSample(extractPlainText(msg.content))
+    if (!sample) continue
+    const key = sample.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    samples.push(sample)
+  }
+
+  return samples.reverse()
+}
+
+/** Strip <next> trailers and collapse large fenced code bodies while preserving the final answer tail. */
+export function compactFinalAnswerForPrediction(rawText, maxChars = SIDECAR_ASSISTANT_MAX_CHARS) {
+  const cleaned = stripNextIntentsFromText(rawText, { streaming: false }).text.trim()
+  if (!cleaned) return ''
+  const compacted = cleaned.replace(/(```|~~~)([^\n]*)\n([\s\S]*?)\1/g, (full, _fence, lang, body) => {
+    if (body.length <= 160) return full
+    const tag = String(lang || '').trim()
+    return tag ? `[code: ${tag}]` : '[code]'
+  })
+  if (compacted.length <= maxChars) return compacted
+  return compacted.slice(-maxChars)
 }
 
 function summarizeToolActivity(turnMessages) {
@@ -54,23 +115,22 @@ function summarizeToolActivity(turnMessages) {
     .slice(0, SIDECAR_TOOLS_MAX_CHARS)
 }
 
-/** Build a compact single-turn summary payload to minimize sidecar input tokens. */
-export function buildSidecarTurnSummary(turnMessages = []) {
+/** Build a compact style-anchored summary payload from recent user inputs, the current turn, and final answer. */
+export function buildSidecarTurnSummary(turnMessages = [], allMessages = turnMessages) {
   let userText = ''
+  let currentUserMsg = null
   let assistantText = ''
 
   for (let i = turnMessages.length - 1; i >= 0; i -= 1) {
     const msg = turnMessages[i]
     if (!userText && (msg?.role === 'user' || msg?.role === 'user-with-attachments')) {
+      currentUserMsg = msg
       userText = extractPlainText(msg.content).trim().slice(0, SIDECAR_USER_MAX_CHARS)
     }
     if (!assistantText && msg?.role === 'assistant') {
-      const raw = extractPlainText(msg.content)
-      const cleaned = stripNextIntentsFromText(raw, { streaming: false }).text.trim()
-      if (cleaned) {
-        assistantText = cleaned.length > SIDECAR_ASSISTANT_MAX_CHARS
-          ? cleaned.slice(-SIDECAR_ASSISTANT_MAX_CHARS)
-          : cleaned
+      const compacted = compactFinalAnswerForPrediction(extractPlainText(msg.content))
+      if (compacted) {
+        assistantText = compacted
       }
     }
     if (userText && assistantText) break
@@ -78,8 +138,12 @@ export function buildSidecarTurnSummary(turnMessages = []) {
 
   if (!userText && !assistantText) return ''
 
+  const styleSamples = extractUserStyleSamples(allMessages, currentUserMsg)
   const toolsSummary = summarizeToolActivity(turnMessages)
   const sections = []
+  if (styleSamples.length > 0) {
+    sections.push(`User style samples:\n${styleSamples.map((line) => `- ${line}`).join('\n')}`)
+  }
   if (userText) sections.push(`User:\n${userText}`)
   if (toolsSummary) sections.push(`Tools used: ${toolsSummary}`)
   if (assistantText) sections.push(`Assistant:\n${assistantText}`)
@@ -135,17 +199,18 @@ async function resolveProviderApiKey(model, session) {
   return undefined
 }
 
-/** Run a lightweight, thinking-disabled sidecar LLM call to predict next user intents. */
+/** Run a lightweight, thinking-disabled sidecar LLM call to predict next user input in user's style. */
 export async function predictNextIntentsWithSidecar({
   session,
   settings,
   turnMessages,
+  allMessages = turnMessages,
   signal,
   streamFactory = streamSimpleWithAiHttpLogging,
 }) {
   if (signal?.aborted) return []
 
-  const turnSummary = buildSidecarTurnSummary(turnMessages)
+  const turnSummary = buildSidecarTurnSummary(turnMessages, allMessages)
   if (!turnSummary) return []
 
   const { model } = await resolveNextIntentsSidecarModel(settings, session)
@@ -165,10 +230,9 @@ export async function predictNextIntentsWithSidecar({
       {
         apiKey,
         maxTokens: SIDECAR_MAX_TOKENS,
-        temperature: 0.2,
+        temperature: 0.3,
         reasoning: undefined,
-        maxRetries: 1,
-        maxRetryDelayMs: 5_000,
+        maxRetries: 0,
         totalTimeoutMs: SIDECAR_TIMEOUT_MS,
         signal,
         metadata: { quickforgePurpose: 'next-intents' },

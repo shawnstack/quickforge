@@ -109,7 +109,9 @@ export function decorateEditor(deps: EditorDecorationDeps) {
   editor?.parentElement?.classList.add('quickforge-composer-shell')
   editor?.parentElement?.parentElement?.classList.add('quickforge-composer-dock')
   const textarea = editor?.querySelector<HTMLTextAreaElement>('textarea')
-  if (textarea) textarea.placeholder = t('composerPlaceholder')
+  if (textarea) {
+    textarea.placeholder = textarea.dataset.inlinePredictionActive === 'true' ? '' : t('composerPlaceholder')
+  }
 
   if (readOnly) {
     panel.querySelector<HTMLElement>('.quickforge-composer-dock')?.remove()

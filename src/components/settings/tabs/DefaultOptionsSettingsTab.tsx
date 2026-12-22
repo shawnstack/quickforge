@@ -252,6 +252,7 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         systemNotificationBusy: notifications.systemNotificationBusy,
         nextIntentsEnabled: nextIntents.nextIntentsEnabled,
         nextIntentsMode: nextIntents.nextIntentsMode,
+        nextIntentsDisplayStyle: nextIntents.nextIntentsDisplayStyle,
         nextIntentsModelKey: nextIntents.nextIntentsModelKey,
         nextIntentsModelOptions: nextIntents.nextIntentsModelOptions,
         onUpdateToolDisplayMode: toolDisplay.updateToolDisplayMode,
@@ -261,6 +262,7 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         onUpdateShowConversationTrace: toolDisplay.updateShowConversationTrace,
         onUpdateNextIntentsEnabled: nextIntents.updateNextIntentsEnabled,
         onUpdateNextIntentsMode: nextIntents.updateNextIntentsMode,
+        onUpdateNextIntentsDisplayStyle: nextIntents.updateNextIntentsDisplayStyle,
         onUpdateNextIntentsModelKey: nextIntents.updateNextIntentsModelRefByKey,
       })}
 

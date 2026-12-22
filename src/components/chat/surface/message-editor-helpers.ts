@@ -55,6 +55,75 @@ export function resolveEditorKeyDown(event: EditorKeyEventLike, context: EditorK
   return { action: 'none', preventDefault: false }
 }
 
+export interface InlinePredictionSuffixOptions {
+  readOnly?: boolean
+  isComposing?: boolean
+  hasAttachments?: boolean
+  hasPathChips?: boolean
+  suppressed?: boolean
+}
+
+/** 计算输入框内幽灵预测的可见后缀：空框展示整句，前缀匹配时仅展示未输入后缀，偏离或冲突态返回 null。 */
+export function resolveInlinePredictionSuffix(
+  visibleText: string,
+  predictionText: string | null | undefined,
+  options: InlinePredictionSuffixOptions = {},
+): string | null {
+  if (
+    options.readOnly
+    || options.isComposing
+    || options.hasAttachments
+    || options.hasPathChips
+    || options.suppressed
+  ) {
+    return null
+  }
+  const normalized = typeof predictionText === 'string'
+    ? predictionText.replace(/\s+/g, ' ').trim()
+    : ''
+  if (!normalized) return null
+  if (visibleText.includes('\n')) return null
+  if (visibleText.startsWith('/')) return null
+  if (/(?:^|\s)@[^\s@]*$/.test(visibleText)) return null
+  if (visibleText.length === 0) return normalized
+  if (normalized.startsWith(visibleText) && visibleText.length < normalized.length) {
+    return normalized.slice(visibleText.length)
+  }
+  return null
+}
+
+export interface InlinePredictionKeyEventLike {
+  key: string
+  shiftKey?: boolean
+  ctrlKey?: boolean
+  metaKey?: boolean
+  altKey?: boolean
+  isComposing?: boolean
+  defaultPrevented?: boolean
+}
+
+export interface InlinePredictionKeyContext {
+  hasGhostSuffix: boolean
+  isStreaming: boolean
+}
+
+/** 计算输入框内幽灵预测的快捷键动作：仅无修饰键 Tab 采纳，非流式 Esc 隐藏。 */
+export function resolveInlinePredictionKeyDown(
+  event: InlinePredictionKeyEventLike,
+  context: InlinePredictionKeyContext,
+): 'accept' | 'dismiss' | 'none' {
+  if (event.defaultPrevented || event.isComposing || event.key === 'Process' || !context.hasGhostSuffix) {
+    return 'none'
+  }
+  if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    return 'accept'
+  }
+  if (event.key === 'Escape' && !context.isStreaming) {
+    return 'dismiss'
+  }
+  return 'none'
+}
+
 export interface EditorFileLike {
   size: number
 }

@@ -1,10 +1,12 @@
 const NEXT_INTENTS_PROMPT = [
-  'At the very end of a normal conversational reply, you may append a compact `<next>` block predicting 2–3 short next actions or follow-up questions the user is most likely to want next (same language as the user, one line per item, 6–16 words/chars, no numbering or bullets):',
+  'At the very end of a normal conversational reply, you may append a compact `<next>` block predicting 1–3 exact messages the user is most likely to type next into the input box (put the single most likely message on the first line):',
+  '- Write as the user, mirroring the user’s own writing style in this conversation: same language/mixed-language habits, brevity, casual or formal tone, and punctuation habits (do not add trailing punctuation if the user omits it).',
+  '- Keep each line a short, ready-to-send user reply (roughly 4–24 Chinese chars or 3–16 words), one line per item, no numbering, no bullets, no quotes.',
   '<next>',
-  'First concise next step',
-  'Second concise next step',
+  'First most likely user input',
+  'Second likely user input',
   '</next>',
-  'Omit `<next>` whenever the user asks for raw code/JSON/data only, or when you are asking the user a question or waiting for confirmation.',
+  'Omit `<next>` whenever the user asks for raw code/JSON/data only, or when you already invoked `ask_user` or rendered an interactive `<card>` form.',
 ].join('\n')
 
 const INLINE_CARDS_PROMPT = [

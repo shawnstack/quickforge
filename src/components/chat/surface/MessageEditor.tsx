@@ -1,15 +1,13 @@
 /* eslint-disable react-refresh/only-export-components -- exports the MessageEditor component plus pure keyboard/limit helpers; the re-exported attachment loader is covered by tests. */
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { t, type AppTextKey } from '@/lib/i18n'
 import { showAlert } from '@/components/ui/confirm-dialog'
 import type { Api, Attachment, Model, ThinkingLevel } from './ChatTypes'
 import { loadSurfaceAttachment } from './attachment-loader'
-import { isTouchMobileDevice } from '@/hooks/useMobileViewport'
 import { hasDesktopFileBridge, partitionDesktopFiles } from '@/lib/desktop-file-bridge'
 import { canResolveWebPastedPaths, resolveWebPastedPaths } from '@/lib/web-pasted-file-paths'
-import { editedRange, expandPathBatches, splicePathBatches, type PathBatch } from './composer-path-chips'
-import { useComposerAttachments, useComposerText, type ComposerStore } from './composer-store'
+import type { ComposerStore } from './composer-store'
 import {
   DEFAULT_ACCEPTED_TYPES,
   DEFAULT_MAX_FILE_SIZE,
@@ -19,12 +17,19 @@ import {
   filterFilesByLimits,
   insertPastedText,
   resolveEditorKeyDown,
+  resolveInlinePredictionKeyDown,
+  resolveInlinePredictionSuffix,
   type EditorFileLike,
   type EditorKeyDownContext,
   type EditorKeyDownDecision,
   type EditorKeyEventLike,
   type FileLimitDecision,
+  type InlinePredictionKeyContext,
+  type InlinePredictionKeyEventLike,
+  type InlinePredictionSuffixOptions,
 } from './message-editor-helpers'
+import type { InlineComposerPrediction } from './use-next-intents-surface'
+import { ComposerTextarea } from './ComposerTextarea'
 import { ComposerAttachmentRow, MessageEditorToolbar } from './MessageEditorToolbar'
 
 export { loadSurfaceAttachment }
@@ -37,19 +42,17 @@ export {
   filterFilesByLimits,
   insertPastedText,
   resolveEditorKeyDown,
+  resolveInlinePredictionKeyDown,
+  resolveInlinePredictionSuffix,
   type EditorFileLike,
   type EditorKeyDownContext,
   type EditorKeyDownDecision,
   type EditorKeyEventLike,
   type FileLimitDecision,
+  type InlinePredictionKeyContext,
+  type InlinePredictionKeyEventLike,
+  type InlinePredictionSuffixOptions,
 }
-
-const textareaStyle = {
-  maxHeight: '200px',
-  minHeight: '1lh',
-  height: 'auto',
-  fieldSizing: 'content',
-} as CSSProperties
 
 export interface MessageEditorProps {
   store: ComposerStore
@@ -67,6 +70,9 @@ export interface MessageEditorProps {
   composerControlsDisabled?: boolean
   composerReadOnly?: boolean
   composerReadOnlyPlaceholderKey?: AppTextKey
+  inlinePrediction?: InlineComposerPrediction | null
+  onAcceptInlinePrediction?: (signature: string) => void
+  onDismissInlinePrediction?: (signature: string) => void
   maxFiles?: number
   maxPathReferences?: number
   maxFileSize?: number
@@ -79,132 +85,6 @@ export interface MessageEditorProps {
   onFilesChange?: (files: Attachment[]) => void
   loadAttachmentFile?: (file: File) => Promise<Attachment>
 }
-
-/** 输入框叶子组件，仅订阅文本与附件切片以避免输入时触发整卡重渲染。 */
-const ComposerTextarea = memo(function ComposerTextarea({
-  store,
-  textareaRef,
-  insertPathsRef,
-  isStreaming,
-  processingFiles,
-  readOnly = false,
-  readOnlyPlaceholderKey = 'sessionLeaseComposerPlaceholder',
-  onInput,
-  onSend,
-  onAbort,
-  onPaste,
-}: {
-  store: ComposerStore
-  textareaRef: RefObject<HTMLTextAreaElement | null>
-  insertPathsRef: MutableRefObject<((paths: string[]) => void) | null>
-  isStreaming: boolean
-  processingFiles: boolean
-  readOnly?: boolean
-  readOnlyPlaceholderKey?: AppTextKey
-  onInput?: (value: string) => void
-  onSend?: (input: string, attachments: Attachment[]) => void
-  onAbort?: () => void
-  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>, insertPaths: (paths: string[]) => void) => void
-}) {
-  const value = useComposerText(store)
-  const nextId = useRef(0)
-  const [projection, setProjection] = useState<{ text: string; canonical: string; batches: PathBatch[] } | null>(null)
-  const localValue = useRef<string | null>(null)
-  useLayoutEffect(() => store.subscribeText(() => {
-    if (localValue.current !== store.getText()) setProjection(null)
-  }), [store])
-  const current = projection?.canonical === value ? projection : null
-  const visible = current?.text ?? value
-  const batches = current?.batches ?? []
-
-  const commit = (text: string, groups: PathBatch[]) => {
-    const ranges: { start: number; end: number }[] = []
-    const canonical = expandPathBatches(text, groups, ranges)
-    setProjection(groups.length ? { text, canonical, batches: groups } : null)
-    localValue.current = canonical
-    store.setText(canonical, ranges)
-    localValue.current = null
-    onInput?.(canonical)
-  }
-
-  const insertPaths = (paths: string[]) => {
-    const textarea = textareaRef.current
-    if (!textarea || paths.length === 0) return
-    const start = textarea.selectionStart ?? textarea.value.length
-    const end = textarea.selectionEnd ?? start
-    const batch = { id: ++nextId.current, at: start, paths: paths.map(path => ({ id: ++nextId.current, path })) }
-    const text = insertPastedText(textarea, '')
-    commit(text, splicePathBatches(batches, start, end, 0, batch))
-  }
-
-  useLayoutEffect(() => {
-    insertPathsRef.current = insertPaths
-    return () => {
-      if (insertPathsRef.current === insertPaths) insertPathsRef.current = null
-    }
-  })
-
-  const removePath = (batchId: number, pathId: number) => {
-    const groups = batches.map(batch => batch.id !== batchId ? batch : {
-      ...batch, paths: batch.paths.filter(item => item.id !== pathId),
-    }).filter(batch => batch.paths.length)
-    commit(visible, groups)
-    textareaRef.current?.focus()
-  }
-  const hasAttachments = useComposerAttachments(store).length > 0
-  const canSend = !!value.trim() || hasAttachments
-
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (readOnly) {
-      if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
-      return
-    }
-    const decision = resolveEditorKeyDown(
-      { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing },
-      { isStreaming, processingFiles, canSend, enterInsertsNewline: isTouchMobileDevice() },
-    )
-    if (decision.preventDefault) event.preventDefault()
-    if (decision.action === 'send') onSend?.(store.getText(), store.getAttachments())
-    else if (decision.action === 'abort') onAbort?.()
-  }
-
-  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-    const next = event.currentTarget.value
-    if (!current) {
-      store.setText(next)
-      onInput?.(next)
-      return
-    }
-    const { start, end, insertedLength } = editedRange(visible, next, event.currentTarget.selectionStart)
-    commit(next, splicePathBatches(batches, start, end, insertedLength))
-  }
-
-  return (<>
-    {batches.length > 0 && <div className="flex flex-wrap gap-1 px-4 pt-3">
-      {batches.flatMap(batch => batch.paths.map(({ id, path }) => (
-        <span key={id} className="quickforge-context-chip" title={path}>
-          <span className="quickforge-context-chip-label">{path.split(/[\\/]/).at(-1)}</span>
-          <button type="button" className="quickforge-context-chip-remove" disabled={readOnly}
-            aria-label={t('removeFileReference', { path })} onClick={() => removePath(batch.id, id)}>×</button>
-        </span>
-      )))}
-    </div>}
-    <textarea
-      ref={textareaRef}
-      className="w-full resize-none overflow-y-auto bg-transparent p-4 text-foreground placeholder-muted-foreground outline-none"
-      placeholder={readOnly ? t(readOnlyPlaceholderKey) : t('composerPlaceholder')}
-      aria-label={t('composerInputLabel')}
-      rows={1}
-      style={textareaStyle}
-      value={visible}
-      readOnly={readOnly}
-      aria-readonly={readOnly || undefined}
-      onChange={handleChange}
-      onKeyDown={handleKeyDown}
-      onPaste={event => onPaste(event, insertPaths)}
-    />
-  </>)
-})
 
 export const MessageEditor = memo(function MessageEditor({
   store,
@@ -222,6 +102,9 @@ export const MessageEditor = memo(function MessageEditor({
   composerControlsDisabled = false,
   composerReadOnly = false,
   composerReadOnlyPlaceholderKey = 'sessionLeaseComposerPlaceholder',
+  inlinePrediction = null,
+  onAcceptInlinePrediction,
+  onDismissInlinePrediction,
   maxFiles = DEFAULT_MAX_FILES,
   maxPathReferences = DEFAULT_MAX_PATH_REFERENCES,
   maxFileSize = DEFAULT_MAX_FILE_SIZE,
@@ -465,6 +348,9 @@ export const MessageEditor = memo(function MessageEditor({
           processingFiles={processingFiles}
           readOnly={composerReadOnly}
           readOnlyPlaceholderKey={composerReadOnlyPlaceholderKey}
+          inlinePrediction={inlinePrediction}
+          onAcceptInlinePrediction={onAcceptInlinePrediction}
+          onDismissInlinePrediction={onDismissInlinePrediction}
           onInput={onInput}
           onSend={onSend}
           onAbort={onAbort}

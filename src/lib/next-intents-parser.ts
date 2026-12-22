@@ -8,11 +8,17 @@ export type NextIntentItem = {
   source: 'rule' | 'model'
 }
 
+export type NextIntentPrediction = {
+  text: string
+  source: 'rule' | 'model'
+}
+
 export type NextIntentsPayload = {
   version: number
   signature: string
   mode?: string
   items: NextIntentItem[]
+  prediction?: NextIntentPrediction | null
 }
 
 const OPEN_TAG = '<next>'
@@ -188,11 +194,39 @@ export function computeClientTurnSignature(
   return `${assistantIndex + messageOffset}:${identity}`
 }
 
+/** Normalize an inline input prediction received from SSE or persisted message details. */
+export function normalizeNextIntentPrediction(raw: unknown): NextIntentPrediction | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const candidate = raw as Record<string, unknown>
+  const text = typeof candidate.text === 'string'
+    ? candidate.text.replace(/\s+/g, ' ').trim()
+    : ''
+  if (!text) return null
+  return {
+    text,
+    source: candidate.source === 'rule' ? 'rule' : 'model',
+  }
+}
+
+/** Pick the single best inline prediction text, preferring explicit prediction then model items. */
+export function resolveInlinePrediction(
+  prediction: NextIntentPrediction | null | undefined,
+  items: ReadonlyArray<NextIntentItem>,
+): NextIntentPrediction | null {
+  if (prediction?.text) return prediction
+  const modelItem = items.find((item) => item.source === 'model' && (item.prompt || item.label).trim())
+  const fallbackItem = modelItem ?? items.find((item) => (item.prompt || item.label).trim())
+  if (!fallbackItem) return null
+  const text = (fallbackItem.prompt || fallbackItem.label).replace(/\s+/g, ' ').trim()
+  if (!text) return null
+  return { text, source: fallbackItem.source }
+}
+
 /** Read persisted next-intent suggestions from the latest tail assistant message details. */
 export function readPersistedNextIntents(
   messages: ReadonlyArray<MessageLike>,
   messageOffset = 0,
-): { signature: string; items: NextIntentItem[] } | null {
+): { signature: string; items: NextIntentItem[]; prediction: NextIntentPrediction | null } | null {
   const assistantIndex = findTailTurnAssistantIndex(messages)
   if (assistantIndex < 0) return null
   const msg = messages[assistantIndex]
@@ -202,12 +236,13 @@ export function readPersistedNextIntents(
     ? (rawDetails as Record<string, unknown>).quickforgeNextIntents
     : null
   if (!rawPayload || typeof rawPayload !== 'object') {
-    return { signature: fallbackSignature, items: [] }
+    return { signature: fallbackSignature, items: [], prediction: null }
   }
   const payload = rawPayload as Record<string, unknown>
   const signature = typeof payload.signature === 'string' && payload.signature.trim()
     ? payload.signature.trim()
     : fallbackSignature
   const items = normalizeNextIntentItems(payload.items)
-  return { signature, items }
+  const prediction = normalizeNextIntentPrediction(payload.prediction)
+  return { signature, items, prediction }
 }

@@ -1,5 +1,5 @@
 import type { ToolDisplayMode } from '@/lib/tool-display-settings'
-import type { NextIntentsMode } from '@/lib/next-intents-settings'
+import type { NextIntentsDisplayStyle, NextIntentsMode } from '@/lib/next-intents-settings'
 import {
   TURN_SUMMARY_FORCE_MAX,
   TURN_SUMMARY_SUGGESTED_MAX,
@@ -31,6 +31,7 @@ export type InteractionSectionProps = {
   systemNotificationBusy: boolean
   nextIntentsEnabled: boolean
   nextIntentsMode: NextIntentsMode
+  nextIntentsDisplayStyle: NextIntentsDisplayStyle
   nextIntentsModelKey: string
   nextIntentsModelOptions: NextIntentsModelOption[]
   onUpdateToolDisplayMode: (next: ToolDisplayMode) => void
@@ -40,6 +41,7 @@ export type InteractionSectionProps = {
   onUpdateShowConversationTrace: (checked: boolean) => void
   onUpdateNextIntentsEnabled: (checked: boolean) => void
   onUpdateNextIntentsMode: (next: NextIntentsMode) => void
+  onUpdateNextIntentsDisplayStyle: (next: NextIntentsDisplayStyle) => void
   onUpdateNextIntentsModelKey: (key: string) => void
 }
 
@@ -101,6 +103,7 @@ export function renderInteractionSection({
   systemNotificationBusy,
   nextIntentsEnabled,
   nextIntentsMode,
+  nextIntentsDisplayStyle,
   nextIntentsModelKey,
   nextIntentsModelOptions,
   onUpdateToolDisplayMode,
@@ -110,12 +113,17 @@ export function renderInteractionSection({
   onUpdateShowConversationTrace,
   onUpdateNextIntentsEnabled,
   onUpdateNextIntentsMode,
+  onUpdateNextIntentsDisplayStyle,
   onUpdateNextIntentsModelKey,
 }: InteractionSectionProps) {
   const nextIntentsModeOptions: Array<{ value: NextIntentsMode; label: string }> = [
     { value: 'auto', label: t('nextIntentsModeAuto') },
     { value: 'sidecar', label: t('nextIntentsModeSidecar') },
     { value: 'rules', label: t('nextIntentsModeRules') },
+  ]
+  const nextIntentsDisplayStyleOptions: Array<{ value: NextIntentsDisplayStyle; label: string }> = [
+    { value: 'inline', label: t('nextIntentsDisplayStyleInline') },
+    { value: 'pills', label: t('nextIntentsDisplayStylePills') },
   ]
 
   const renderToolDisplayModeOption = (option: { value: ToolDisplayMode; label: () => string }) => {
@@ -214,6 +222,25 @@ export function renderInteractionSection({
             />
           </div>
         </div>
+
+        {nextIntentsEnabled ? (
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('nextIntentsDisplayStyle')}
+                <InfoTip label={t('nextIntentsDisplayStyleDescription')} />
+              </div>
+            </div>
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
+              <SettingsSelect
+                value={nextIntentsDisplayStyle}
+                options={nextIntentsDisplayStyleOptions}
+                label={t('nextIntentsDisplayStyle')}
+                onChange={(value) => onUpdateNextIntentsDisplayStyle(value as NextIntentsDisplayStyle)}
+              />
+            </div>
+          </div>
+        ) : null}
 
         {nextIntentsEnabled ? (
           <div className="quickforge-settings-row">

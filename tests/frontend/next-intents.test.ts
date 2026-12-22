@@ -98,6 +98,7 @@ describe('next-intents settings cache & live broadcast', () => {
     await saveNextIntentsSettings(storage, {
       enabled: false,
       mode: 'rules',
+      displayStyle: 'pills',
       modelRef: null,
     })
 
@@ -105,15 +106,18 @@ describe('next-intents settings cache & live broadcast', () => {
     expect(getCachedNextIntentsSettings()).toEqual({
       enabled: false,
       mode: 'rules',
+      displayStyle: 'pills',
       modelRef: null,
     })
 
     const loaded = await loadNextIntentsSettings(storage)
     expect(loaded.enabled).toBe(false)
     expect(loaded.mode).toBe('rules')
+    expect(loaded.displayStyle).toBe('pills')
     expect(await storage.settings.get(NEXT_INTENTS_SETTINGS_KEY)).toEqual({
       enabled: false,
       mode: 'rules',
+      displayStyle: 'pills',
       modelRef: null,
     })
 
@@ -139,11 +143,13 @@ describe('next-intents settings cache & live broadcast', () => {
     const firstSave = saveNextIntentsSettings(storage, {
       enabled: false,
       mode: 'rules',
+      displayStyle: 'pills',
       modelRef: null,
     })
     const secondSave = saveNextIntentsSettings(storage, {
       enabled: true,
       mode: 'sidecar',
+      displayStyle: 'inline',
       modelRef: { version: 1, source: 'custom', providerId: 'p-new', modelId: 'm-new' },
     })
 
@@ -154,6 +160,7 @@ describe('next-intents settings cache & live broadcast', () => {
     expect(secondResult).toEqual({
       enabled: true,
       mode: 'sidecar',
+      displayStyle: 'inline',
       modelRef: { version: 1, source: 'custom', providerId: 'p-new', modelId: 'm-new' },
     })
     expect(getCachedNextIntentsSettings()).toEqual(secondResult)
@@ -164,6 +171,7 @@ describe('next-intents settings cache & live broadcast', () => {
     expect(firstResult).toEqual({
       enabled: false,
       mode: 'rules',
+      displayStyle: 'pills',
       modelRef: null,
     })
     expect(getCachedNextIntentsSettings()).toEqual(secondResult)
@@ -189,11 +197,12 @@ describe('next-intents settings cache & live broadcast', () => {
     const saved = await saveNextIntentsSettings(storage, {
       enabled: false,
       mode: 'sidecar',
+      displayStyle: 'inline',
       modelRef: null,
     })
     expect(getCachedNextIntentsSettings()).toEqual(saved)
 
-    deferredLoads[0]({ enabled: true, mode: 'auto', modelRef: null })
+    deferredLoads[0]({ enabled: true, mode: 'auto', displayStyle: 'pills', modelRef: null })
     const loadedAfterSave = await staleLoad
     expect(getCachedNextIntentsSettings()).toEqual(saved)
     expect(loadedAfterSave).toEqual(saved)
@@ -202,11 +211,11 @@ describe('next-intents settings cache & live broadcast', () => {
     const secondLoad = loadNextIntentsSettings(storage)
     deferredLoads[2]({ enabled: false, mode: 'rules', modelRef: null })
     await secondLoad
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null })
 
-    deferredLoads[1]({ enabled: true, mode: 'auto', modelRef: null })
+    deferredLoads[1]({ enabled: true, mode: 'auto', displayStyle: 'pills', modelRef: null })
     await firstLoad
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null })
   })
 })
 
@@ -233,11 +242,13 @@ describe('next-intents SSE dispatch & store lifecycle', () => {
       type: 'next_intents_updated',
       signature: '1:a1',
       items: [{ id: 'm1', label: '补一条回归测试', prompt: '补一条回归测试', kind: 'followup', source: 'model' }],
+      prediction: { text: '顺便补一条单测吧', source: 'model' },
     })
 
     expect(useNextIntentsStore.getState().bySession['sess-sse']).toEqual({
       signature: '1:a1',
       items: [{ id: 'm1', label: '补一条回归测试', prompt: '补一条回归测试', kind: 'followup', source: 'model' }],
+      prediction: { text: '顺便补一条单测吧', source: 'model' },
     })
 
     useNextIntentsStore.getState().dismissSessionIntents('sess-sse', '1:a1')

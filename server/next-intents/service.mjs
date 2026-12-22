@@ -8,7 +8,7 @@ import { buildRuleNextIntents } from './rules.mjs'
 import { predictNextIntentsWithSidecar } from './sidecar.mjs'
 
 const MAX_COMBINED_INTENTS = 3
-const DEFAULT_SIDECAR_DEBOUNCE_MS = 300
+const DEFAULT_SIDECAR_DEBOUNCE_MS = 150
 const MAX_SPLIT_PERSIST_MESSAGES = 120
 
 const INTERACTIVE_CARD_RE = /<card\b[\s\S]*?<(?:button|input|choice|checklist|slider|rating|date|time|toggle)\b/i
@@ -142,6 +142,28 @@ function attachNextIntentsDetails(messages, assistantIndex, payload) {
   messages[assistantIndex] = { ...target, details: nextDetails }
 }
 
+/** Pick the single best inline prediction, prioritizing model style-matched output over deterministic rules. */
+export function pickInlinePrediction({ modelItems = [], ruleItems = [], mode = 'auto', endStatus = 'idle' } = {}) {
+  const chooseFrom = (list) => {
+    if (!Array.isArray(list)) return null
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue
+      const text = (typeof item.prompt === 'string' && item.prompt.trim() ? item.prompt : item.label || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+      if (text) {
+        return { text, source: item.source === 'rule' ? 'rule' : 'model' }
+      }
+    }
+    return null
+  }
+
+  if (endStatus !== 'idle' || mode === 'rules') {
+    return chooseFrom(ruleItems)
+  }
+  return chooseFrom(modelItems) || chooseFrom(ruleItems)
+}
+
 /**
  * Synchronously strip <next> trailers and compute rule/trailer intents BEFORE emitting agent_end and persisting.
  * Keeping this synchronous preserves strict event ordering and avoids a second DB rewrite.
@@ -149,12 +171,12 @@ function attachNextIntentsDetails(messages, assistantIndex, payload) {
 export function finalizeNextIntentsBeforePersistSync(session, { endStatus = 'idle', settingsOverride = null } = {}) {
   const messages = session?.agent?.state?.messages
   if (!Array.isArray(messages) || messages.length === 0) {
-    return { signature: '', items: [], shouldScheduleSidecar: false, settings: null, turnMessages: [] }
+    return { signature: '', items: [], prediction: null, shouldScheduleSidecar: false, settings: null, turnMessages: [], allMessages: [] }
   }
 
   const assistantIndex = findLastTurnAssistantIndex(messages)
   if (assistantIndex < 0) {
-    return { signature: '', items: [], shouldScheduleSidecar: false, settings: null, turnMessages: [] }
+    return { signature: '', items: [], prediction: null, shouldScheduleSidecar: false, settings: null, turnMessages: [], allMessages: [] }
   }
 
   let trailerItems = []
@@ -175,12 +197,12 @@ export function finalizeNextIntentsBeforePersistSync(session, { endStatus = 'idl
   const settings = settingsOverride || getCachedNextIntentsSettings()
 
   if (!settings.enabled || shouldSkipNextIntentsForSession(session)) {
-    return { signature, items: [], shouldScheduleSidecar: false, settings, turnMessages: [] }
+    return { signature, items: [], prediction: null, shouldScheduleSidecar: false, settings, turnMessages: [], allMessages: [] }
   }
 
   const turnMessages = sliceLatestTurnMessages(messages)
   if (endStatus === 'idle' && turnHasBlockingInteraction(turnMessages)) {
-    return { signature, items: [], shouldScheduleSidecar: false, settings, turnMessages }
+    return { signature, items: [], prediction: null, shouldScheduleSidecar: false, settings, turnMessages, allMessages: [] }
   }
 
   const contextUsage = getSessionContextUsage(session)
@@ -193,45 +215,53 @@ export function finalizeNextIntentsBeforePersistSync(session, { endStatus = 'idl
 
   if (endStatus !== 'idle' || settings.mode === 'rules') {
     const items = mergeNextIntents(ruleItems, [], MAX_COMBINED_INTENTS)
-    if (items.length > 0) {
+    const prediction = pickInlinePrediction({ modelItems: [], ruleItems: items, mode: settings.mode, endStatus })
+    if (items.length > 0 || prediction) {
       attachNextIntentsDetails(messages, assistantIndex, {
         version: 1,
         signature,
         mode: settings.mode,
         items,
+        prediction,
       })
     }
-    return { signature, items, shouldScheduleSidecar: false, settings, turnMessages }
+    return { signature, items, prediction, shouldScheduleSidecar: false, settings, turnMessages, allMessages: [] }
   }
 
   if (settings.mode === 'auto') {
     const items = mergeNextIntents(ruleItems, trailerItems, MAX_COMBINED_INTENTS)
-    if (items.length > 0) {
+    const prediction = pickInlinePrediction({ modelItems: trailerItems, ruleItems, mode: 'auto', endStatus })
+    if (items.length > 0 || prediction) {
       attachNextIntentsDetails(messages, assistantIndex, {
         version: 1,
         signature,
         mode: 'auto',
         items,
+        prediction,
       })
     }
-    return { signature, items, shouldScheduleSidecar: false, settings, turnMessages }
+    return { signature, items, prediction, shouldScheduleSidecar: false, settings, turnMessages, allMessages: [] }
   }
 
-  if (ruleItems.length > 0) {
+  const initialPrediction = pickInlinePrediction({ modelItems: [], ruleItems, mode: 'sidecar', endStatus })
+  if (ruleItems.length > 0 || initialPrediction) {
     attachNextIntentsDetails(messages, assistantIndex, {
       version: 1,
       signature,
       mode: 'sidecar',
       items: ruleItems,
+      prediction: initialPrediction,
     })
   }
 
   return {
     signature,
     items: ruleItems,
+    prediction: initialPrediction,
     shouldScheduleSidecar: true,
     settings,
     turnMessages,
+    allMessages: messages.slice(),
   }
 }
 
@@ -256,6 +286,7 @@ function hasLiveClient(session) {
 export function scheduleSidecarNextIntents(session, {
   signature,
   turnMessages,
+  allMessages = turnMessages,
   ruleItems = [],
   settings,
   emitSessionEvent,
@@ -284,6 +315,7 @@ export function scheduleSidecarNextIntents(session, {
       session,
       settings,
       turnMessages,
+      allMessages,
       signal: abortController.signal,
     })
 
@@ -296,13 +328,15 @@ export function scheduleSidecarNextIntents(session, {
     if (computeNextIntentsSignature(liveMessages, liveAssistantIndex) !== signature) return
 
     const merged = mergeNextIntents(ruleItems, predicted, MAX_COMBINED_INTENTS)
-    if (merged.length === 0) return
+    const prediction = pickInlinePrediction({ modelItems: predicted, ruleItems, mode: 'sidecar', endStatus: 'idle' })
+    if (merged.length === 0 && !prediction) return
 
     attachNextIntentsDetails(liveMessages, liveAssistantIndex, {
       version: 1,
       signature,
       mode: 'sidecar',
       items: merged,
+      prediction,
     })
 
     emitSessionEvent?.(session, {
@@ -310,6 +344,7 @@ export function scheduleSidecarNextIntents(session, {
       sessionId: session.sessionId,
       signature,
       items: merged,
+      prediction,
     })
 
     const isLargeSplitHistory = session.persistedMessageStorage === 'split' && liveMessages.length > MAX_SPLIT_PERSIST_MESSAGES

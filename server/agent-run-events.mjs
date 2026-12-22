@@ -217,6 +217,7 @@ export function subscribeAgentSessionEvents(session) {
           sessionId,
           signature: nextIntentsResult.signature,
           items: nextIntentsResult.items,
+          prediction: nextIntentsResult.prediction ?? null,
         })
       }
     }
@@ -258,6 +259,7 @@ export function subscribeAgentSessionEvents(session) {
             scheduleSidecarNextIntents(session, {
               signature: nextIntentsResult.signature,
               turnMessages: nextIntentsResult.turnMessages,
+              allMessages: nextIntentsResult.allMessages,
               ruleItems: nextIntentsResult.items,
               settings: nextIntentsResult.settings,
               emitSessionEvent,

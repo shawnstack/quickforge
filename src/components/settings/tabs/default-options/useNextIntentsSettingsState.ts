@@ -5,6 +5,7 @@ import {
   DEFAULT_NEXT_INTENTS_SETTINGS,
   getCachedNextIntentsSettings,
   saveNextIntentsSettings,
+  type NextIntentsDisplayStyle,
   type NextIntentsMode,
   type NextIntentsSettings,
 } from '@/lib/next-intents-settings'
@@ -81,12 +82,14 @@ export function useNextIntentsSettingsState({
 }: NextIntentsSettingsParams) {
   const [enabled, setEnabled] = useState(DEFAULT_NEXT_INTENTS_SETTINGS.enabled)
   const [mode, setMode] = useState<NextIntentsMode>(DEFAULT_NEXT_INTENTS_SETTINGS.mode)
+  const [displayStyle, setDisplayStyle] = useState<NextIntentsDisplayStyle>(DEFAULT_NEXT_INTENTS_SETTINGS.displayStyle)
   const [modelRef, setModelRef] = useState<ModelReference | null>(DEFAULT_NEXT_INTENTS_SETTINGS.modelRef)
   const [catalogModels, setCatalogModels] = useState<Model<Api>[]>([])
 
   const settingsRef = useRef<NextIntentsSettings>({
     enabled,
     mode,
+    displayStyle,
     modelRef,
   })
   const editedBeforeLoadRef = useRef(false)
@@ -109,6 +112,7 @@ export function useNextIntentsSettingsState({
     if (!editedBeforeLoadRef.current) {
       setEnabled(loaded.enabled)
       setMode(loaded.mode)
+      setDisplayStyle(loaded.displayStyle)
       setModelRef(loaded.modelRef)
       settingsRef.current = loaded
     }
@@ -144,6 +148,7 @@ export function useNextIntentsSettingsState({
       const persisted = getCachedNextIntentsSettings()
       setEnabled(persisted.enabled)
       setMode(persisted.mode)
+      setDisplayStyle(persisted.displayStyle)
       setModelRef(persisted.modelRef)
       settingsRef.current = persisted
       setError(err instanceof Error ? err.message : t('requestFailed'))
@@ -167,6 +172,15 @@ export function useNextIntentsSettingsState({
     void persistCurrent()
   }
 
+  const updateNextIntentsDisplayStyle = (next: NextIntentsDisplayStyle) => {
+    if (settingsRef.current.displayStyle === next) return
+    markEdited()
+    setDisplayStyle(next)
+    settingsRef.current = { ...settingsRef.current, displayStyle: next }
+    setSaved(false)
+    void persistCurrent()
+  }
+
   const modelOptions = buildNextIntentsModelOptions(catalogModels, modelRef)
 
   const updateNextIntentsModelRefByKey = (key: string) => {
@@ -182,6 +196,7 @@ export function useNextIntentsSettingsState({
   return {
     nextIntentsEnabled: enabled,
     nextIntentsMode: mode,
+    nextIntentsDisplayStyle: displayStyle,
     nextIntentsModelKey: nextIntentsModelRefKey(modelRef),
     nextIntentsModelOptions: modelOptions,
     resetNextIntentsEditedBeforeLoad,
@@ -189,6 +204,7 @@ export function useNextIntentsSettingsState({
     loadAvailableModels,
     updateNextIntentsEnabled,
     updateNextIntentsMode,
+    updateNextIntentsDisplayStyle,
     updateNextIntentsModelRefByKey,
   }
 }

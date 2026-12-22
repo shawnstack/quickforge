@@ -9,12 +9,15 @@ import {
 import { buildRuleNextIntents } from '../../server/next-intents/rules.mjs'
 import {
   buildSidecarTurnSummary,
+  compactFinalAnswerForPrediction,
+  extractUserStyleSamples,
   predictNextIntentsWithSidecar,
 } from '../../server/next-intents/sidecar.mjs'
 import {
   cancelPendingNextIntents,
   finalizeNextIntentsBeforePersistSync,
   mergeNextIntents,
+  pickInlinePrediction,
   scheduleSidecarNextIntents,
 } from '../../server/next-intents/service.mjs'
 import {
@@ -65,10 +68,16 @@ function createFakeSession(overrides = {}) {
 describe('next-intents settings & prompt gating', () => {
   it('normalizes settings and bumps revision with synchronous cache refresh', () => {
     const beforeRev = getNextIntentsSettingsRevision()
-    const normalized = normalizeNextIntentsSettings({ enabled: true, mode: 'sidecar', modelRef: { version: 1, source: 'custom', providerId: 'p1', modelId: 'm1' } })
+    const normalized = normalizeNextIntentsSettings({
+      enabled: true,
+      mode: 'sidecar',
+      displayStyle: 'pills',
+      modelRef: { version: 1, source: 'custom', providerId: 'p1', modelId: 'm1' },
+    })
     expect(normalized).toEqual({
       enabled: true,
       mode: 'sidecar',
+      displayStyle: 'pills',
       modelRef: { version: 1, source: 'custom', providerId: 'p1', modelId: 'm1' },
     })
     expect(isNextIntentsPromptEnabled(normalized)).toBe(false)
@@ -77,10 +86,10 @@ describe('next-intents settings & prompt gating', () => {
 
     const afterRev = bumpNextIntentsSettingsRevision({ enabled: false, mode: 'rules' })
     expect(afterRev).toBe(beforeRev + 1)
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null })
 
     bumpNextIntentsSettingsRevision(null)
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: true, mode: 'auto', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: true, mode: 'auto', displayStyle: 'inline', modelRef: null })
   })
 
   it('injects <next_intents> only for interactive non-bot sessions when enabled', () => {
@@ -230,7 +239,7 @@ describe('next-intents sidecar & concurrency safety', () => {
       { role: 'user', content: longUser },
       { role: 'assistant', content: [{ type: 'toolCall', id: '1', name: 'edit_file' }, { type: 'text', text: longAssistant }] },
     ])
-    expect(summary.length).toBeLessThan(1300)
+    expect(summary.length).toBeLessThan(1500)
     expect(summary).toContain('Tools used: edit_file')
 
     let capturedContext = null
@@ -446,5 +455,77 @@ describe('next-intents sidecar & concurrency safety', () => {
     )
     expect(merged).toHaveLength(3)
     expect(merged.map((i) => i.label)).toEqual(['运行测试验证改动', '补充边界用例', '检查类型定义'])
+  })
+
+  it('extracts prior user style samples while skipping automated messages and compacts large final-answer code blocks', () => {
+    const currentUser = { role: 'user', content: '看下这个报错' }
+    const history = [
+      { role: 'user', content: '直接帮我改掉吧 不用问我' },
+      { role: 'assistant', content: [{ type: 'text', text: '好的。' }] },
+      { role: 'user', content: '自动续跑提示', metadata: { quickforgeGoalRun: true } },
+      { role: 'user', content: '<task-notification>done</task-notification>' },
+      { role: 'user', content: '顺便把单测也补一下' },
+      { role: 'assistant', content: [{ type: 'text', text: '已补。' }] },
+      currentUser,
+      {
+        role: 'assistant',
+        content: [{
+          type: 'text',
+          text: `先看下修改：\n\`\`\`ts\n${'const x = 1\n'.repeat(30)}\`\`\`\n已经定位原因，要我直接顺手修了吗？\n<next>\n直接修吧\n</next>`,
+        }],
+      },
+    ]
+
+    const samples = extractUserStyleSamples(history, currentUser)
+    expect(samples).toEqual(['直接帮我改掉吧 不用问我', '顺便把单测也补一下'])
+
+    const compacted = compactFinalAnswerForPrediction(history[history.length - 1].content[0].text)
+    expect(compacted).toContain('[code: ts]')
+    expect(compacted).toContain('要我直接顺手修了吗？')
+    expect(compacted).not.toContain('<next>')
+
+    const summary = buildSidecarTurnSummary(history.slice(-2), history)
+    expect(summary).toContain('User style samples:\n- 直接帮我改掉吧 不用问我\n- 顺便把单测也补一下')
+    expect(summary).toContain('User:\n看下这个报错')
+    expect(summary).toContain('Assistant:\n先看下修改：')
+  })
+
+  it('prioritizes style-matched model prediction over deterministic rule labels for inline prediction', () => {
+    const session = createFakeSession({
+      agent: {
+        state: {
+          isStreaming: false,
+          messages: [
+            { role: 'user', content: '把登录校验改一下' },
+            {
+              role: 'assistant',
+              id: 'a-edit',
+              content: [
+                { type: 'toolCall', id: 'c1', name: 'edit_file', arguments: { path: 'src/auth.ts' } },
+                { type: 'text', text: '改好了。\n<next>\n跑下测试看看过没过\n顺便看下 diff\n</next>' },
+              ],
+            },
+          ],
+        },
+      },
+    })
+
+    const fin = finalizeNextIntentsBeforePersistSync(session, {
+      endStatus: 'idle',
+      settingsOverride: { enabled: true, mode: 'auto', displayStyle: 'inline', modelRef: null },
+    })
+
+    expect(fin.items[0].source).toBe('rule')
+    expect(fin.prediction).toEqual({ text: '跑下测试看看过没过', source: 'model' })
+    expect(session.agent.state.messages[1].details.quickforgeNextIntents.prediction).toEqual({
+      text: '跑下测试看看过没过',
+      source: 'model',
+    })
+    expect(pickInlinePrediction({
+      modelItems: [],
+      ruleItems: fin.items,
+      mode: 'rules',
+      endStatus: 'idle',
+    })).toEqual({ text: fin.items[0].prompt, source: 'rule' })
   })
 })

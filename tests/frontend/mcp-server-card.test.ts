@@ -5,6 +5,9 @@ import { McpServerCard } from '../../src/components/mcp/mcp-server-card'
 import { applyAppLanguageFromSnapshot, t } from '../../src/lib/i18n'
 import type { McpServer } from '../../src/lib/types/mcp'
 
+const confirm = vi.hoisted(() => vi.fn())
+vi.mock('../../src/components/ui/confirm-dialog', () => ({ showConfirm: confirm }))
+
 type NodeProps = {
   children?: ReactNode
   onClick?: () => void
@@ -37,6 +40,22 @@ describe('MCP builtin card', () => {
     expect(html).toContain(`aria-label="${t('mcpEnabledSwitchLabel', { name: 'playwright' })}"`)
     expect(html).toContain(`aria-label="${t('mcpReconnectServer')}"`)
     expect(html).toContain('quickforge-settings-icon-action')
+  })
+  it.each(['zh', 'en'] as const)('requires confirmation before enabling Windows desktop access, never on disable (%s)', async (language) => {
+    applyAppLanguageFromSnapshot(language)
+    const p = props()
+    Object.assign(p.server, { name: 'windows-mcp', enabled: false, command: 'uvx' })
+    const toggle = () => elements(McpServerCard(p)).find((n) => n.props.onChange)!.props.onChange!()
+    confirm.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await toggle()
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Ctrl+Alt+Shift+Backspace'), variant: 'destructive' }))
+    expect(p.onToggle).not.toHaveBeenCalled()
+    await toggle()
+    expect(p.onToggle).toHaveBeenCalledOnce()
+    p.server.enabled = true
+    await toggle()
+    expect(p.onToggle).toHaveBeenCalledTimes(2)
+    expect(confirm).toHaveBeenCalledTimes(2)
   })
   it('keeps actual edit, toggle and reconnect handlers for builtin services', () => {
     const p = props()

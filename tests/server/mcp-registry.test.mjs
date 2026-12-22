@@ -127,6 +127,33 @@ afterEach(async () => {
 })
 
 describe('MCP registry lifecycle', () => {
+  it('guides desktop use through text snapshots and release without changing other tool descriptions', async () => {
+    mocks.servers = [{ ...enabledServer('windows-mcp'), builtin: true, command: 'uvx' }, enabledServer()]
+    const registry = await import('../../server/mcp/registry.mjs')
+    const definitions = await registry.createMcpToolDefinitions()
+    const desktop = definitions.find((tool) => tool.mcp.serverName === 'windows-mcp')
+    expect(desktop.description).toContain('Snapshot(use_vision=false)')
+    expect(desktop.description).toContain('ControlStatus(release=true)')
+    expect(definitions.find((tool) => tool.mcp.serverName === 'demo').description).toBe('[MCP:demo] Echo input')
+  })
+
+  it('only starts the Windows preset when enabled and allows a bounded uvx cold start', async () => {
+    const windows = { ...enabledServer('windows-mcp'), builtin: true, command: 'uvx', enabled: false }
+    mocks.servers = [windows]
+    mocks.connectBehavior = 'pending'
+    const registry = await import('../../server/mcp/registry.mjs')
+    await registry.refreshMcpConnections()
+    expect(mocks.transports).toHaveLength(0)
+    mocks.servers = [{ ...windows, enabled: true }]
+    const refresh = registry.refreshMcpConnections()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(mocks.clients[0].connect).toHaveBeenCalledWith(mocks.transports[0], { timeout: 120_000 })
+    expect(mocks.transports[0].close).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await refresh
+    expect(mocks.transports[0].close).toHaveBeenCalledOnce()
+  })
+
   it('closes the transport when connect times out', async () => {
     mocks.connectBehavior = 'pending'
     const registry = await import('../../server/mcp/registry.mjs')

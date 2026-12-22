@@ -32,7 +32,7 @@
 | `instructions.mjs` | 28 | 系统提示词 |
 | `system.mjs` | 124 | 本机 Windows 文件粘贴路径、系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
 | `workspace.mjs` | 297 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
-| `workspace-git-service.mjs` | 304 | Git 子进程、查询/解析、暂存还原、提交推送、AI 提交信息；保留取消/超时和错误语义；提交信息超 4000 字符报 400（原为静默截断） |
+| `workspace-git-service.mjs` | 432 | Git 子进程、查询/解析、暂存还原（含批量 `restoreGitPaths`）、按路径精确提交/Amend、远端 Fetch/Pull/Push、AI 提交信息；历史查询/单次提交详情与历史 Diff 拆至 `workspace-git/history.mjs`；保留取消/超时和错误语义；提交信息超 4000 字符报 400 |
 | `workspace-worktree-routes.mjs` | 307 | Git Worktree 管理路由（`GET/POST/DELETE /api/git/worktrees`、`GET /api/git/worktrees/safety`、`POST /api/git/worktrees/merge`、`POST /api/git/worktrees/prune`、`GET /api/git/worktrees/root`、`POST /api/git/worktrees/open-root`） |
 | `workspace-browser-service.mjs` | 555 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
 | `workspace-presentation-service.mjs` | 60 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |

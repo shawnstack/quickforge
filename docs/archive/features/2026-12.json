@@ -300,5 +300,11 @@
     "status": "done",
     "updatedAt": "2026-12-22",
     "verification": "57 targeted, 7956 passed / 2 skipped, lint, build, Windows NSIS and portable verified"
+  },
+  {
+    "id": "windows-mcp-preset",
+    "title": "Windows 主机内置 Windows-MCP 连接器，默认关闭并在开启时确认",
+    "status": "done",
+    "updatedAt": "2026-12-23"
   }
 ]

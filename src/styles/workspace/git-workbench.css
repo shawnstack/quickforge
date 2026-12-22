@@ -1,0 +1,130 @@
+.qf-git-workbench {
+  --qf-git-divider: color-mix(in oklab, var(--border) 60%, transparent);
+  --qf-git-modified: #0969da;
+  --qf-git-added: #1a7f37;
+  --qf-git-untracked: #b35920;
+  --qf-git-deleted: #7c8590;
+  --qf-git-renamed: #0e7490;
+  --qf-git-conflicted: #cf222e;
+  --qf-git-lane-0: #0969da;
+  --qf-git-lane-1: #1a7f37;
+  --qf-git-lane-2: #7c3aed;
+  --qf-git-lane-3: #d97706;
+  --qf-git-lane-4: #0e7490;
+  --qf-git-lane-5: #db2777;
+  --qf-git-ref-head-bg: color-mix(in oklab, #d97706 13%, transparent);
+  --qf-git-ref-head-fg: #b45309;
+  --qf-git-ref-head-bd: color-mix(in oklab, #d97706 38%, transparent);
+  --qf-git-ref-local-bg: color-mix(in oklab, #16a34a 12%, transparent);
+  --qf-git-ref-local-fg: #15803d;
+  --qf-git-ref-local-bd: color-mix(in oklab, #16a34a 32%, transparent);
+  --qf-git-ref-remote-bg: color-mix(in oklab, #7c3aed 10%, transparent);
+  --qf-git-ref-remote-fg: #6d28d9;
+  --qf-git-ref-remote-bd: color-mix(in oklab, #7c3aed 28%, transparent);
+  --qf-git-ref-tag-bg: color-mix(in oklab, #0284c7 10%, transparent);
+  --qf-git-ref-tag-fg: #0369a1;
+  --qf-git-ref-tag-bd: color-mix(in oklab, #0284c7 28%, transparent);
+}
+
+.dark .qf-git-workbench {
+  --qf-git-modified: #6897f5;
+  --qf-git-added: #6aab73;
+  --qf-git-untracked: #d17c57;
+  --qf-git-deleted: #7a7e85;
+  --qf-git-renamed: #56b6c2;
+  --qf-git-conflicted: #f75464;
+  --qf-git-lane-0: #6897f5;
+  --qf-git-lane-1: #6aab73;
+  --qf-git-lane-2: #a78bfa;
+  --qf-git-lane-3: #fbbf24;
+  --qf-git-lane-4: #38bdf8;
+  --qf-git-lane-5: #f472b6;
+  --qf-git-ref-head-bg: color-mix(in oklab, #f59e0b 16%, transparent);
+  --qf-git-ref-head-fg: #fbbf24;
+  --qf-git-ref-head-bd: color-mix(in oklab, #f59e0b 38%, transparent);
+  --qf-git-ref-local-bg: color-mix(in oklab, #4ade80 14%, transparent);
+  --qf-git-ref-local-fg: #86efac;
+  --qf-git-ref-local-bd: color-mix(in oklab, #4ade80 34%, transparent);
+  --qf-git-ref-remote-bg: color-mix(in oklab, #a78bfa 15%, transparent);
+  --qf-git-ref-remote-fg: #c4b5fd;
+  --qf-git-ref-remote-bd: color-mix(in oklab, #a78bfa 34%, transparent);
+  --qf-git-ref-tag-bg: color-mix(in oklab, #38bdf8 14%, transparent);
+  --qf-git-ref-tag-fg: #7dd3fc;
+  --qf-git-ref-tag-bd: color-mix(in oklab, #38bdf8 34%, transparent);
+}
+
+.qf-git-st-modified {
+  color: var(--qf-git-modified);
+}
+
+.qf-git-st-added {
+  color: var(--qf-git-added);
+}
+
+.qf-git-st-untracked {
+  color: var(--qf-git-untracked);
+}
+
+.qf-git-st-deleted {
+  color: var(--qf-git-deleted);
+  text-decoration: line-through;
+}
+
+.qf-git-st-renamed {
+  color: var(--qf-git-renamed);
+}
+
+.qf-git-st-conflicted {
+  color: var(--qf-git-conflicted);
+  font-weight: 500;
+}
+
+.qf-git-splitter {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+}
+
+.qf-git-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--qf-git-divider);
+  transition: background var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.qf-git-splitter:hover::after,
+.qf-git-splitter[data-dragging="true"]::after {
+  width: 2px;
+  left: 1.5px;
+  background: var(--ring);
+}
+
+.qf-git-ref-head {
+  background: var(--qf-git-ref-head-bg);
+  color: var(--qf-git-ref-head-fg);
+  border-color: var(--qf-git-ref-head-bd);
+}
+
+.qf-git-ref-branch {
+  background: var(--qf-git-ref-local-bg);
+  color: var(--qf-git-ref-local-fg);
+  border-color: var(--qf-git-ref-local-bd);
+}
+
+.qf-git-ref-remote {
+  background: var(--qf-git-ref-remote-bg);
+  color: var(--qf-git-ref-remote-fg);
+  border-color: var(--qf-git-ref-remote-bd);
+}
+
+.qf-git-ref-tag {
+  background: var(--qf-git-ref-tag-bg);
+  color: var(--qf-git-ref-tag-fg);
+  border-color: var(--qf-git-ref-tag-bd);
+}

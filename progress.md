@@ -11,15 +11,9 @@
   - **P2 性能与运行环境**：`ComposerTextarea.tsx` 将 `ResizeObserver` 依赖收敛至 `hasGhostSuffix`（匹配击键时仅轻量同步滚动，不重建观察者与强制回流）；`server/bootstrap/startup-services.mjs` 在启动阶段预热 `readNextIntentsSettings()`；移动端触屏（`isTouchMobileDevice()`）下 `Tab` 徽标渲染为可点击采纳按钮，桌面端保持纯键盘 `Tab` 采纳。
 - **验证**：新增 `tests/frontend/composer-inline-prediction.test.ts` 与 `tests/server/next-intents.inline-prediction.test.mjs`，9 份相关测试文件 69 条用例全绿；改动文件 `npx eslint`、`npx tsc -b`、`npm run check:wiki:strict`（`bad=0, unresolved=0`）与 `npm run build` 全部通过；已在 `dev` 提交。
 
-## 输入框内风格对齐输入预测（2026-12-23）
-
-- 基于既有 `next-intents` 子系统演进，默认改为**输入框内幽灵预测（仅 `Tab` 采纳）**，预测内容结合用户近期输入风格、本轮用户输入与最后一轮 final answer：
-  - **风格对齐预测后端**：`server/next-intents/sidecar.mjs` 新增 `extractUserStyleSamples`（倒序抽取最近 3–5 条真实用户输入，过滤 `quickforgeGoalRun` / `<task-notification>` / 堆栈日志）与 `compactFinalAnswerForPrediction`（剥离 `<next>` 并压缩大段代码块、保留尾部 800 字结论与提问），更新 `SIDECAR_SYSTEM_PROMPT` 与 `server/system-prompt.mjs` 的 `NEXT_INTENTS_PROMPT` 按第一人称用户口吻与标点习惯生成单句直接输入；Sidecar 防抖收紧至 150ms、超时 8s、不重试；`server/next-intents/service.mjs` 新增 `pickInlinePrediction`（模型风格预测优先于确定性规则）并在持久化与 `next_intents_updated` SSE 中携带 `prediction`。
-  - **前端输入框幽灵层与仅 Tab 采纳**：`src/lib/next-intents-settings.ts` 与 `server/next-intents/settings.mjs` 新增 `displayStyle: 'inline' | 'pills'`（默认 `'inline'`）；`src/lib/next-intents-parser.ts`、`src/stores/next-intents-store.ts`、`src/lib/server-agent/sse-dispatch.ts` 与 `src/components/chat/surface/use-next-intents-surface.ts` 贯通 `prediction` 状态；将 `ComposerTextarea` 从 `MessageEditor.tsx` 拆出至 `src/components/chat/surface/ComposerTextarea.tsx`（满足 ESLint 500 行 `max-lines` 限制），与 `src/components/chat/surface/message-editor-helpers.ts` 一起实现空框全句/输入前缀匹配剩余后缀的幽灵覆盖层（不改 `<textarea>` 父节点结构、与 `ResizeObserver` 同步几何尺寸与样式、隐藏原生 placeholder、IME 合成/`/`/`@`/附件/路径芯片/偏离编辑态自动隐藏），仅无修饰键 `Tab` 采纳填入末尾（不自动发送，`ArrowRight`/`Enter`/`Shift+Tab` 均不拦截），非流式 `Esc` 隐藏；`src/components/chat/panel-decoration/editor-decorations.ts` 与 `src/styles/chat/composer-overlays.css` 通过 `data-inline-prediction-active` 防止装饰刷新写回默认 `composerPlaceholder` 导致重叠。
-  - **设置页与文档**：设置页「通用 → 交互」新增「展示方式」下拉切换（默认输入框内幽灵预测，可切回顶部胶囊），补齐中英文 `src/lib/i18n.ts` 文案并同步 `docs/wiki/src/{components,lib}/README.md`。
-- **验证**：改动文件 `npx eslint` 零错误零警告、相关测试（含 `decorateEditor` 占位符防重叠与 jsdom `composer-store-isolation.test.ts`）全绿、`npm run build`（`tsc -b` + `vite build` + `precompress-assets.mjs`）通过、`npm run check:wiki:strict`（`bad=0, unresolved=0`）通过；已在 `dev` 提交。
-
 ## Notes
+
+- 2026-12-23 Windows-MCP 验证时 `check:wiki:strict` 剩两处并行改动导致的 DRIFT：`workspace-git-service.mjs`（304→432）、`AppDialogs.tsx`（165→173）。本轮未改这两处，待对应工作同步。
 
 - 2026-12-21 连接器文案验证时发现的 6 处行数差异已随移动端 Wiki 同步解决；合批时 `npm run check:wiki:strict` 通过（bad=0，unresolved=0）。
 

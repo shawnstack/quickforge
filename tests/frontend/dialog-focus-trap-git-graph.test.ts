@@ -7,7 +7,15 @@ import { GitGraphDialog } from '@/components/git/GitGraphDialog'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key, getDateLocale: () => 'en-US' }))
 vi.mock('@/components/workspace/workspace-api', () => ({
-  getGitLog: vi.fn(async () => ({ commits: [] })),
+  getGitLog: vi.fn(async () => ({ isGitRepository: true, commits: [] })),
+  getGitStatus: vi.fn(async () => ({ isGitRepository: true, files: [] })),
+  getGitBranches: vi.fn(async () => ({ isGitRepository: true, branches: [], tags: [] })),
+  getGitWorktrees: vi.fn(async () => ({ isGitRepository: true, worktrees: [] })),
+  getGitCommitDetail: vi.fn(async () => null),
+  getGitCommitFileDiff: vi.fn(async () => null),
+  fetchGitRemote: vi.fn(async () => ({ isGitRepository: true, files: [] })),
+  pullGitBranch: vi.fn(async () => ({ isGitRepository: true, files: [] })),
+  pushGitBranch: vi.fn(async () => ({ isGitRepository: true, files: [] })),
 }))
 
 const realOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')

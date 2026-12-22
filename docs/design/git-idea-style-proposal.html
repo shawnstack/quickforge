@@ -1,0 +1,2594 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>QuickForge · IDEA 风格 Git 查看器设计稿</title>
+<style>
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.96 0 0);
+  --border: oklch(0.922 0 0);
+  --divider: color-mix(in oklab, var(--border) 60%, transparent);
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.55 0.13 158);
+  --warning: oklch(0.7 0.15 70);
+  --sidebar-bg: #f3f4f6;
+  --sidebar-hover: #e5e7eb;
+  --sidebar-active: #ffffff;
+  --hover-bg: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+  --active-bg: color-mix(in oklab, var(--foreground) 7.5%, transparent);
+  --ring: oklch(0.708 0 0);
+
+  /* IDEA 文件状态语义色（亮色克制版） */
+  --git-modified: #0969da;
+  --git-added: #1a7f37;
+  --git-unversioned: #b35920;
+  --git-deleted: #7c8590;
+  --git-renamed: #0e7490;
+  --git-conflict: #cf222e;
+
+  /* Diff 高亮 */
+  --diff-add-bg: color-mix(in oklab, #22c55e 11%, transparent);
+  --diff-add-word: color-mix(in oklab, #22c55e 26%, transparent);
+  --diff-add-gutter: color-mix(in oklab, #22c55e 18%, transparent);
+  --diff-del-bg: color-mix(in oklab, #ef4444 10%, transparent);
+  --diff-del-word: color-mix(in oklab, #ef4444 24%, transparent);
+  --diff-del-gutter: color-mix(in oklab, #ef4444 17%, transparent);
+  --diff-empty-bg: repeating-linear-gradient(-45deg, transparent, transparent 4px, color-mix(in oklab, var(--foreground) 3%, transparent) 4px, color-mix(in oklab, var(--foreground) 3%, transparent) 8px);
+
+  /* Ref 标签 */
+  --ref-head-bg: color-mix(in oklab, #d97706 13%, transparent);
+  --ref-head-fg: #b45309;
+  --ref-head-bd: color-mix(in oklab, #d97706 38%, transparent);
+  --ref-local-bg: color-mix(in oklab, #16a34a 12%, transparent);
+  --ref-local-fg: #15803d;
+  --ref-local-bd: color-mix(in oklab, #16a34a 32%, transparent);
+  --ref-remote-bg: color-mix(in oklab, #7c3aed 10%, transparent);
+  --ref-remote-fg: #6d28d9;
+  --ref-remote-bd: color-mix(in oklab, #7c3aed 28%, transparent);
+  --ref-tag-bg: color-mix(in oklab, #0284c7 10%, transparent);
+  --ref-tag-fg: #0369a1;
+  --ref-tag-bd: color-mix(in oklab, #0284c7 28%, transparent);
+
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --shadow-qf: 0 8px 24px -10px rgb(15 23 42 / 0.16), 0 1px 3px rgb(15 23 42 / 0.06);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+html.dark {
+  --background: oklch(0.195 0.006 260);
+  --foreground: oklch(0.945 0.004 260);
+  --card: oklch(0.232 0.007 260);
+  --popover: oklch(0.252 0.008 260);
+  --primary: oklch(0.935 0.004 260);
+  --primary-foreground: oklch(0.195 0.006 260);
+  --muted: oklch(0.255 0.007 260);
+  --muted-foreground: oklch(0.695 0.008 260);
+  --accent: oklch(0.305 0.009 260);
+  --border: oklch(0.305 0.008 260);
+  --divider: color-mix(in oklab, var(--border) 60%, transparent);
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.75 0.15 160);
+  --warning: oklch(0.78 0.14 75);
+  --sidebar-bg: oklch(0.172 0.006 260);
+  --sidebar-hover: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+  --sidebar-active: oklch(0.242 0.008 260);
+  --hover-bg: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --active-bg: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --ring: oklch(0.56 0.01 260);
+
+  --git-modified: #6897f5;
+  --git-added: #6aab73;
+  --git-unversioned: #d17c57;
+  --git-deleted: #7a7e85;
+  --git-renamed: #56b6c2;
+  --git-conflict: #f75464;
+
+  --diff-add-bg: color-mix(in oklab, #4ade80 12%, transparent);
+  --diff-add-word: color-mix(in oklab, #4ade80 28%, transparent);
+  --diff-add-gutter: color-mix(in oklab, #4ade80 18%, transparent);
+  --diff-del-bg: color-mix(in oklab, #f87171 13%, transparent);
+  --diff-del-word: color-mix(in oklab, #f87171 28%, transparent);
+  --diff-del-gutter: color-mix(in oklab, #f87171 18%, transparent);
+
+  --ref-head-bg: color-mix(in oklab, #f59e0b 16%, transparent);
+  --ref-head-fg: #fbbf24;
+  --ref-head-bd: color-mix(in oklab, #f59e0b 38%, transparent);
+  --ref-local-bg: color-mix(in oklab, #4ade80 14%, transparent);
+  --ref-local-fg: #86efac;
+  --ref-local-bd: color-mix(in oklab, #4ade80 34%, transparent);
+  --ref-remote-bg: color-mix(in oklab, #a78bfa 15%, transparent);
+  --ref-remote-fg: #c4b5fd;
+  --ref-remote-bd: color-mix(in oklab, #a78bfa 34%, transparent);
+  --ref-tag-bg: color-mix(in oklab, #38bdf8 14%, transparent);
+  --ref-tag-fg: #7dd3fc;
+  --ref-tag-bd: color-mix(in oklab, #38bdf8 34%, transparent);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--muted) 50%, var(--background));
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 20px 24px 64px;
+}
+
+/* 顶部设计稿说明与控制台 */
+.spec-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.spec-title h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.spec-title p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--muted);
+  border: 1px solid var(--divider);
+}
+.segmented button {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.segmented button:hover {
+  color: var(--foreground);
+}
+.segmented button[aria-pressed="true"],
+.segmented button[aria-selected="true"] {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--divider);
+}
+.segmented .cnt {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 宿主框架模拟（支持独立工作台 vs 融入 QuickForge 右侧宽抽屉） */
+.host-shell {
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  box-shadow: var(--shadow-qf);
+  overflow: hidden;
+  display: flex;
+  height: 760px;
+  min-height: 620px;
+  transition: all var(--dur-base) var(--ease-out);
+}
+
+/* 模拟 QuickForge 左侧对话上下文（仅在 embedded 宿主模式下展示） */
+.qf-chat-context {
+  display: none;
+  width: 310px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--divider);
+  background: var(--background);
+  flex-direction: column;
+}
+.host-shell.mode-embedded .qf-chat-context {
+  display: flex;
+}
+.qf-chat-head {
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.qf-chat-branch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  border: 1px solid var(--divider);
+}
+.qf-chat-body {
+  flex: 1;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+  font-size: 12.5px;
+}
+.qf-bubble-user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.qf-bubble-ai {
+  color: var(--foreground);
+  line-height: 1.6;
+}
+.qf-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--divider);
+  background: color-mix(in oklab, var(--background) 60%, transparent);
+}
+.qf-chat-input {
+  margin: 10px 12px 12px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+/* Git 工作台主体 */
+.git-workbench {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+}
+
+/* 顶部统一栏 */
+.wb-topbar {
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wb-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+}
+.wb-project-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+}
+.wb-branch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--divider);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.wb-branch-btn:hover { background: var(--hover-bg); }
+.wb-ahead-badge {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+.wb-spacer { flex: 1; }
+
+/* 通用图标按钮 */
+.icon-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.icon-btn:hover {
+  background: var(--hover-bg);
+  color: var(--foreground);
+}
+.icon-btn:active { transform: scale(0.97); }
+.icon-btn.active {
+  background: var(--active-bg);
+  color: var(--foreground);
+}
+.icon-btn.danger:hover {
+  color: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+}
+.icon-btn[disabled] {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.icon-btn svg, .sm-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+.sm-btn {
+  appearance: none;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--divider);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.sm-btn:hover { background: var(--hover-bg); }
+.sm-btn:active { transform: scale(0.97); }
+.sm-btn.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.sm-btn.primary:hover { opacity: 0.9; }
+.sm-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.sm-btn.ghost:hover {
+  background: var(--hover-bg);
+  color: var(--foreground);
+}
+
+/* 视图容器 */
+.wb-view {
+  flex: 1;
+  min-height: 0;
+  display: none;
+}
+.wb-view.active {
+  display: flex;
+}
+
+/* ===========================
+   VIEW 1: LOCAL CHANGES (IDEA)
+   =========================== */
+.lc-left {
+  width: 340px;
+  min-width: 240px;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  flex-shrink: 0;
+}
+.splitter-v {
+  width: 5px;
+  cursor: col-resize;
+  position: relative;
+  flex-shrink: 0;
+  background: transparent;
+}
+.splitter-v::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--divider);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.splitter-v:hover::after,
+.splitter-v.dragging::after {
+  width: 2px;
+  left: 1.5px;
+  background: var(--ring);
+}
+
+.pane-toolbar {
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.pane-toolbar .sep {
+  width: 1px;
+  height: 14px;
+  background: var(--divider);
+  margin: 0 3px;
+}
+.pane-toolbar .toolbar-meta {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  margin-left: auto;
+  padding-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* IDEA 变更树 */
+.tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 4px;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding-right: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--foreground);
+  transition: background var(--dur-fast) var(--ease-out);
+  position: relative;
+}
+.tree-row:hover { background: var(--hover-bg); }
+.tree-row.selected { background: var(--active-bg); }
+.tree-row.group-row {
+  height: 28px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.tree-row.group-row:first-child { margin-top: 0; }
+.tree-twist {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.tree-twist.collapsed { transform: rotate(-90deg); }
+.tree-twist.empty { visibility: hidden; }
+.tree-check {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tree-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.tree-dir-hint {
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 2px;
+}
+.tree-count {
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.tree-stat {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.tree-row:hover .tree-stat.has-actions { display: none; }
+.tree-row-actions {
+  margin-left: auto;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.tree-row:hover .tree-row-actions { display: inline-flex; }
+.tree-row-actions .icon-btn { width: 22px; height: 22px; border-radius: 5px; }
+
+/* IDEA 文件状态颜色 */
+.st-modified { color: var(--git-modified); }
+.st-added { color: var(--git-added); }
+.st-unversioned { color: var(--git-unversioned); }
+.st-deleted { color: var(--git-deleted); text-decoration: line-through; }
+.st-renamed { color: var(--git-renamed); }
+.st-conflict { color: var(--git-conflict); font-weight: 500; }
+.stat-add { color: var(--git-added); }
+.stat-del { color: var(--destructive); }
+
+/* 底部一体化 Commit 区域 */
+.commit-box {
+  flex-shrink: 0;
+  border-top: 1px solid var(--divider);
+  padding: 10px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: color-mix(in oklab, var(--muted) 25%, var(--background));
+}
+.commit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.commit-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+.commit-opt input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.commit-input {
+  width: 100%;
+  min-height: 76px;
+  max-height: 150px;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.commit-input:focus {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 25%, transparent);
+}
+.commit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.commit-actions .sm-btn.primary { flex: 1; justify-content: center; height: 30px; }
+.commit-actions .sm-btn:not(.primary) { height: 30px; }
+
+/* 右侧实时 Diff 窗格 */
+.diff-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+}
+.diff-header {
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.diff-filepath {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diff-status-pill {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--divider);
+  background: var(--muted);
+  flex-shrink: 0;
+}
+.diff-subbar {
+  height: 28px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  background: color-mix(in oklab, var(--muted) 22%, var(--background));
+  flex-shrink: 0;
+}
+.diff-sides-head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.diff-sides-head > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+.diff-sides-head > div:first-child {
+  border-right: 1px solid var(--divider);
+}
+
+.diff-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* Side-by-Side 表格 */
+.diff-sbs {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.diff-sbs td {
+  padding: 0;
+  vertical-align: top;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diff-sbs .ln {
+  width: 44px;
+  text-align: right;
+  padding: 0 8px 0 4px;
+  color: var(--muted-foreground);
+  opacity: 0.65;
+  user-select: none;
+  font-size: 11px;
+  border-right: 1px solid var(--divider);
+}
+.diff-sbs .code {
+  padding: 0 10px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.diff-sbs .mid-gutter {
+  width: 28px;
+  border-left: 1px solid var(--divider);
+  border-right: 1px solid var(--divider);
+  text-align: center;
+  vertical-align: middle;
+  background: color-mix(in oklab, var(--muted) 28%, var(--background));
+}
+.diff-sbs tr.row-del .side-l { background: var(--diff-del-bg); }
+.diff-sbs tr.row-del .ln-l { background: var(--diff-del-gutter); opacity: 0.95; }
+.diff-sbs tr.row-add .side-r { background: var(--diff-add-bg); }
+.diff-sbs tr.row-add .ln-r { background: var(--diff-add-gutter); opacity: 0.95; }
+.diff-sbs tr.row-mod .side-l { background: var(--diff-del-bg); }
+.diff-sbs tr.row-mod .ln-l { background: var(--diff-del-gutter); opacity: 0.95; }
+.diff-sbs tr.row-mod .side-r { background: var(--diff-add-bg); }
+.diff-sbs tr.row-mod .ln-r { background: var(--diff-add-gutter); opacity: 0.95; }
+.diff-sbs td.empty-side { background: var(--diff-empty-bg); }
+.diff-sbs tr.hunk-focus td {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--git-modified) 55%, transparent);
+}
+.diff-sbs tr.hunk-sep td {
+  background: color-mix(in oklab, var(--muted) 55%, var(--background));
+  color: var(--muted-foreground);
+  font-size: 11px;
+  padding: 3px 10px;
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+}
+.word-del { background: var(--diff-del-word); border-radius: 3px; padding: 0 1px; }
+.word-add { background: var(--diff-add-word); border-radius: 3px; padding: 0 1px; }
+
+.hunk-op {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  width: 20px;
+  height: 18px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  padding: 0;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.hunk-op:hover {
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  color: var(--destructive);
+}
+
+/* Unified 模式 */
+.diff-uni {
+  width: 100%;
+  border-collapse: collapse;
+}
+.diff-uni td { padding: 0; vertical-align: top; }
+.diff-uni .ln {
+  width: 42px;
+  text-align: right;
+  padding: 0 6px;
+  color: var(--muted-foreground);
+  opacity: 0.65;
+  font-size: 11px;
+  user-select: none;
+  border-right: 1px solid var(--divider);
+}
+.diff-uni .sign {
+  width: 20px;
+  text-align: center;
+  user-select: none;
+  color: var(--muted-foreground);
+}
+.diff-uni .code {
+  padding: 0 10px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.diff-uni tr.u-del { background: var(--diff-del-bg); }
+.diff-uni tr.u-del .sign { color: var(--destructive); }
+.diff-uni tr.u-add { background: var(--diff-add-bg); }
+.diff-uni tr.u-add .sign { color: var(--git-added); }
+.diff-uni tr.u-sep td {
+  background: color-mix(in oklab, var(--muted) 55%, var(--background));
+  color: var(--muted-foreground);
+  font-size: 11px;
+  padding: 3px 10px;
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+}
+
+/* ===========================
+   VIEW 2: GIT LOG (IDEA 3-PANE)
+   =========================== */
+.log-branches {
+  width: 224px;
+  min-width: 180px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in oklab, var(--muted) 18%, var(--background));
+}
+.log-branches.collapsed { display: none; }
+.branch-search-wrap {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--divider);
+}
+.mini-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 8px 0 26px;
+  border-radius: 7px;
+  border: 1px solid var(--divider);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.mini-input:focus {
+  border-color: var(--ring);
+}
+.input-icon-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.input-icon-wrap svg {
+  position: absolute;
+  left: 8px;
+  width: 13px;
+  height: 13px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.branch-tree {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 6px;
+}
+.branch-section {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  padding: 8px 6px 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.branch-section:first-child { padding-top: 2px; }
+.branch-item {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--foreground);
+  transition: background var(--dur-fast);
+}
+.branch-item:hover { background: var(--hover-bg); }
+.branch-item.active {
+  background: var(--active-bg);
+  font-weight: 500;
+}
+.branch-item .b-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branch-item .b-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+.wt-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--warning);
+  flex-shrink: 0;
+}
+
+/* 中间 Log 主区域 */
+.log-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--divider);
+}
+.log-filterbar {
+  height: 38px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.log-filterbar .input-icon-wrap { width: 220px; }
+.filter-chip {
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--divider);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.filter-chip:hover { background: var(--hover-bg); color: var(--foreground); }
+.filter-chip.active {
+  color: var(--foreground);
+  border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+  background: var(--hover-bg);
+}
+
+.log-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.log-header-row,
+.log-row {
+  display: grid;
+  grid-template-columns: 82px minmax(260px, 1fr) 104px 112px 72px;
+  align-items: center;
+}
+.log-header-row {
+  height: 28px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: color-mix(in oklab, var(--muted) 42%, var(--background));
+  border-bottom: 1px solid var(--divider);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.log-header-row > div { padding: 0 8px; }
+.log-row {
+  height: 30px;
+  cursor: pointer;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 28%, transparent);
+  transition: background var(--dur-fast);
+}
+.log-row:hover { background: var(--hover-bg); }
+.log-row.selected { background: var(--active-bg); }
+.log-cell-graph {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+}
+.log-cell-msg {
+  min-width: 0;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+.log-subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.log-cell-author,
+.log-cell-date,
+.log-cell-hash {
+  padding: 0 8px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-cell-hash {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ref-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.ref-head { background: var(--ref-head-bg); color: var(--ref-head-fg); border-color: var(--ref-head-bd); }
+.ref-local { background: var(--ref-local-bg); color: var(--ref-local-fg); border-color: var(--ref-local-bd); }
+.ref-remote { background: var(--ref-remote-bg); color: var(--ref-remote-fg); border-color: var(--ref-remote-bd); }
+.ref-tag { background: var(--ref-tag-bg); color: var(--ref-tag-fg); border-color: var(--ref-tag-bd); }
+
+/* 右侧 Commit 详情栏 */
+.log-detail {
+  width: 370px;
+  min-width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+}
+.detail-files-head {
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.detail-files {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 4px;
+}
+.detail-meta {
+  flex-shrink: 0;
+  border-top: 1px solid var(--divider);
+  padding: 12px 14px;
+  background: color-mix(in oklab, var(--muted) 22%, var(--background));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.detail-subject {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.detail-body {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.detail-kv {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  row-gap: 4px;
+  column-gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+.detail-kv .v {
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.copy-hash {
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.copy-hash:hover { background: var(--hover-bg); color: var(--foreground); }
+
+/* 历史 Commit Diff 预览抽屉（在 Log 视图中点击文件打开） */
+.commit-diff-drawer {
+  display: none;
+  flex-direction: column;
+  border-top: 1px solid var(--divider);
+  height: 300px;
+  flex-shrink: 0;
+  background: var(--background);
+}
+.commit-diff-drawer.open { display: flex; }
+
+/* Toast 提示 */
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 60;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: var(--shadow-qf);
+  font-size: 12.5px;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 底部设计核对说明区 */
+.review-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+  margin-top: 22px;
+}
+@media (max-width: 1024px) {
+  .review-grid { grid-template-columns: 1fr; }
+}
+.doc-card {
+  border-radius: 12px;
+  border: 1px solid var(--divider);
+  background: var(--background);
+  padding: 16px 18px;
+}
+.doc-card h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.doc-table th, .doc-table td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--divider);
+  vertical-align: top;
+}
+.doc-table th {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.doc-table tr:last-child td { border-bottom: 0; }
+.badge-ready {
+  display: inline-block;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ref-local-bg);
+  color: var(--ref-local-fg);
+}
+.badge-new {
+  display: inline-block;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ref-head-bg);
+  color: var(--ref-head-fg);
+}
+.doc-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.doc-list li { margin: 4px 0; }
+.doc-list b { color: var(--foreground); font-weight: 500; }
+code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="spec-header">
+    <div class="spec-title">
+      <h1>QuickForge · IDEA 风格 Git 工作台设计稿（可交互核对）</h1>
+      <p>以 IntelliJ IDEA 的「Changelist 树形勾选 + 常驻并排 Diff + 三栏联动 Git Log」为交互骨架，套用 QuickForge 轻量视觉语言与亮/暗双主题。</p>
+    </div>
+    <div class="controls">
+      <div class="segmented" role="group" aria-label="宿主形态切换">
+        <button type="button" id="btnModeStandalone" aria-pressed="true">独立大工作台（推荐）</button>
+        <button type="button" id="btnModeEmbedded" aria-pressed="false">右侧宽抽屉联动对话</button>
+      </div>
+      <div class="segmented" role="group" aria-label="主题切换">
+        <button type="button" id="btnThemeLight" aria-pressed="true">浅色</button>
+        <button type="button" id="btnThemeDark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="host-shell" id="hostShell">
+    <!-- 仅在「右侧宽抽屉联动对话」模式下展示，帮助确认整体视觉强度一致 -->
+    <aside class="qf-chat-context" aria-label="对话区参考">
+      <div class="qf-chat-head">
+        <span>重构 Git 查看器</span>
+        <span class="qf-chat-branch-pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+          feat/idea-git
+        </span>
+      </div>
+      <div class="qf-chat-body">
+        <div class="qf-bubble-user">把 Git 查看方式改成 IDEA 那种，保留树形变更、右边直接看对比，Log 也能联动看历史改动。</div>
+        <div class="qf-tool-pill">已编辑 4 个文件 · +218 -64</div>
+        <div class="qf-bubble-ai">已完成 `GitIdeaWorkbench` 与后端 `commit-detail` 接口，可在右侧工作台直接逐文件核对 Diff 并勾选提交。</div>
+      </div>
+      <div class="qf-chat-input">继续对话，或按 ⌘K 呼出命令…</div>
+    </aside>
+
+    <main class="git-workbench">
+      <!-- 顶部主栏 -->
+      <header class="wb-topbar">
+        <div class="wb-brand">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="16" height="16" style="color:var(--muted-foreground)"><circle cx="5" cy="6" r="3"/><path d="M5 9v6"/><circle cx="5" cy="18" r="3"/><path d="M12 3v18"/><circle cx="19" cy="6" r="3"/><path d="M19 9a9 9 0 0 1-9 9"/></svg>
+          <span>Git</span>
+          <span class="wb-project-meta">· quickforge</span>
+        </div>
+
+        <div class="segmented" role="tablist" aria-label="Git 视图切换">
+          <button type="button" role="tab" id="tabLocal" aria-selected="true">
+            本地更改 <span class="cnt" id="localCountBadge">6</span>
+          </button>
+          <button type="button" role="tab" id="tabLog" aria-selected="false">
+            提交历史 <span class="cnt">Log</span>
+          </button>
+        </div>
+
+        <div class="wb-spacer"></div>
+
+        <button type="button" class="wb-branch-btn" id="branchBtn" title="切换分支 / 管理 Worktree">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" style="color:var(--muted-foreground)"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+          <span>feat/idea-git</span>
+          <span class="wb-ahead-badge">↑2</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" style="color:var(--muted-foreground)"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btnFetch" title="拉取远端（Fetch / Pull）">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnPush" title="推送到远端（Push ↑2）">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnRefresh" title="刷新 Git 状态">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </header>
+
+      <!-- ================= VIEW 1: LOCAL CHANGES (IDEA) ================= -->
+      <section class="wb-view active" id="viewLocal">
+        <div class="lc-left" id="lcLeft">
+          <div class="pane-toolbar">
+            <button type="button" class="icon-btn active" id="btnTreeMode" title="按目录分组（IDEA 树形视图）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h6"/><path d="M6 6v12h4"/><path d="M6 12h4"/><rect x="13" y="4" width="8" height="4" rx="1"/><rect x="13" y="10" width="8" height="4" rx="1"/><rect x="13" y="16" width="8" height="4" rx="1"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="btnFlatMode" title="平铺路径视图">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+            <span class="sep"></span>
+            <button type="button" class="icon-btn" id="btnExpandAll" title="展开全部目录">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="btnCollapseAll" title="折叠全部目录">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>
+            </button>
+            <span class="sep"></span>
+            <button type="button" class="icon-btn danger" id="btnRollbackSelected" title="还原选中文件（Rollback）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            </button>
+            <span class="toolbar-meta" id="selectedSummary">已选 5 / 6</span>
+          </div>
+
+          <div class="tree-scroll" id="localTree" tabindex="0" aria-label="本地变更文件树"></div>
+
+          <div class="commit-box">
+            <div class="commit-head">
+              <label class="commit-opt">
+                <input type="checkbox" id="chkAmend">
+                <span>Amend 追加到上次提交</span>
+              </label>
+              <button type="button" class="sm-btn ghost" id="btnAiMsg" title="使用当前默认模型生成 Commit Message">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+                AI 生成
+              </button>
+            </div>
+            <textarea class="commit-input" id="commitMsg" placeholder="输入提交说明…（⌘/Ctrl + Enter 提交）"></textarea>
+            <div class="commit-actions">
+              <button type="button" class="sm-btn primary" id="btnCommit">提交 (5)</button>
+              <button type="button" class="sm-btn" id="btnCommitPush">提交并推送…</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="splitter-v" id="lcSplitter" title="拖拽调整宽度"></div>
+
+        <div class="diff-pane">
+          <div class="diff-header">
+            <div class="diff-filepath" id="diffFileTitle"></div>
+            <div class="wb-spacer"></div>
+            <button type="button" class="icon-btn" id="btnPrevHunk" title="上一处变更 (Shift+F7)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+            <span style="font-size:11px;color:var(--muted-foreground);font-variant-numeric:tabular-nums" id="hunkCounter">1 / 2</span>
+            <button type="button" class="icon-btn" id="btnNextHunk" title="下一处变更 (F7)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="segmented" style="margin-left:4px">
+              <button type="button" id="btnDiffSbs" aria-pressed="true">并排</button>
+              <button type="button" id="btnDiffUni" aria-pressed="false">行内</button>
+            </div>
+            <button type="button" class="icon-btn" id="btnCollapseCtx" title="折叠未改动上下文">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16"/><path d="m9 7 3-3 3 3"/><path d="m9 17 3 3 3-3"/></svg>
+            </button>
+          </div>
+          <div class="diff-subbar" id="diffSubbar"></div>
+          <div class="diff-body" id="diffBody"></div>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 2: GIT LOG (IDEA 3-PANE) ================= -->
+      <section class="wb-view" id="viewLog">
+        <aside class="log-branches" id="logBranchesPane">
+          <div class="branch-search-wrap">
+            <div class="input-icon-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input class="mini-input" id="branchFilterInput" placeholder="筛选分支 / Worktree…">
+            </div>
+          </div>
+          <div class="branch-tree" id="branchTree"></div>
+        </aside>
+
+        <div class="log-center">
+          <div class="log-filterbar">
+            <button type="button" class="icon-btn active" id="btnToggleBranches" title="显示/隐藏分支面板">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </button>
+            <div class="input-icon-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input class="mini-input" id="logSearchInput" placeholder="搜索提交信息、作者、Hash…">
+            </div>
+            <button type="button" class="filter-chip" id="chipBranch">分支: 全部</button>
+            <button type="button" class="filter-chip" id="chipAuthor">作者: 全部</button>
+            <button type="button" class="filter-chip" id="chipClear" style="display:none">清除筛选</button>
+            <div class="wb-spacer"></div>
+            <span style="font-size:11.5px;color:var(--muted-foreground);font-variant-numeric:tabular-nums" id="logCountMeta">8 条提交</span>
+          </div>
+
+          <div class="log-table-wrap">
+            <div class="log-header-row">
+              <div>图谱</div>
+              <div>提交说明</div>
+              <div>作者</div>
+              <div>时间</div>
+              <div>Hash</div>
+            </div>
+            <div id="logRows"></div>
+          </div>
+
+          <!-- 点击右侧历史文件时在下方展开该次 Commit 的 Diff 预览 -->
+          <div class="commit-diff-drawer" id="commitDiffDrawer">
+            <div class="diff-header">
+              <div class="diff-filepath" id="commitDiffTitle"></div>
+              <div class="wb-spacer"></div>
+              <span style="font-size:11px;color:var(--muted-foreground)">历史提交只读对比</span>
+              <button type="button" class="icon-btn" id="btnCloseCommitDiff" title="关闭历史 Diff">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+            <div class="diff-body" id="commitDiffBody"></div>
+          </div>
+        </div>
+
+        <aside class="log-detail">
+          <div class="detail-files-head">
+            <span id="detailFilesTitle">改动文件 (0)</span>
+            <span style="font-size:11px;color:var(--muted-foreground);font-weight:400">单击文件查看该次 Diff</span>
+          </div>
+          <div class="detail-files" id="detailFilesTree"></div>
+          <div class="detail-meta" id="detailMeta"></div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <!-- 设计核对清单 -->
+  <div class="review-grid">
+    <div class="doc-card">
+      <h2>核对点一：相对现有 VS Code 风格的核心变化</h2>
+      <table class="doc-table">
+        <thead>
+          <tr><th>维度</th><th>现状（VS Code 式）</th><th>新设计（IDEA 式）</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>变更组织</td>
+            <td>扁平列表 + 下拉切「未暂存 / 已暂存」，靠 <code>+ / -</code> 来回搬运</td>
+            <td><strong>目录树</strong>（支持一键切平铺）+ <code>Changes</code> / <code>Unversioned Files</code> 分组 + <strong>勾选框</strong>直接决定本次提交内容</td>
+          </tr>
+          <tr>
+            <td>文件状态色</td>
+            <td>行尾字母徽标，文件名统一黑/白</td>
+            <td>IDEA 标志性文件名着色：修改蓝、新增绿、未跟踪砖红、删除灰+删除线、重命名青</td>
+          </tr>
+          <tr>
+            <td>Diff 查看</td>
+            <td>列表中原地折叠展开小块 unified diff，上下文割裂</td>
+            <td><strong>右侧常驻联动并排 Diff</strong>（支持切行内），支持 <code>↑/↓</code> 键盘浏览、块级跳转与单块回滚</td>
+          </tr>
+          <tr>
+            <td>提交入口</td>
+            <td>单独模态弹窗，离开 Diff 视野</td>
+            <td>与变更树上下一体化，边核对右侧 Diff 边勾选、AI 生成说明、Amend 与一键提交/推送</td>
+          </tr>
+          <tr>
+            <td>Git Log</td>
+            <td>单列伪竖线只读表，点提交无详情</td>
+            <td><strong>三栏联动</strong>：左 Branches + Worktrees 树过滤 / 中多轨彩色 SVG DAG / 右改动文件树 + 详情 + 历史 Diff 预览</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="doc-card">
+      <h2>核对点二：后端接口现状与待确认决策</h2>
+      <table class="doc-table">
+        <thead>
+          <tr><th>能力 / 接口</th><th>状态</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>/api/git/status</code> <code>branches</code> <code>file-diff</code> <code>commit</code> <code>restore</code> <code>worktrees</code></td>
+            <td><span class="badge-ready">已有</span></td>
+            <td>可复用，Commit 时将勾选文件集合同步 stage 后提交</td>
+          </tr>
+          <tr>
+            <td><code>GET /api/git/commit-detail?hash=</code></td>
+            <td><span class="badge-new">需新增</span></td>
+            <td>返回单次 commit 完整 message、parents、改动文件列表与增删统计</td>
+          </tr>
+          <tr>
+            <td><code>GET /api/git/commit-file-diff?hash=&path=</code></td>
+            <td><span class="badge-new">需新增</span></td>
+            <td>返回该 commit 与父提交的旧/新文本内容，支撑 Log 历史 Diff</td>
+          </tr>
+          <tr>
+            <td><code>GET /api/git/log</code> 支持 <code>branch/author/search/skip</code></td>
+            <td><span class="badge-new">需增强</span></td>
+            <td>目前固定 <code>--all --max-count=200</code>，需补筛选与分页</td>
+          </tr>
+          <tr>
+            <td><code>POST /api/git/fetch</code> &amp; <code>pull</code> &amp; <code>amend</code></td>
+            <td><span class="badge-new">可选新增</span></td>
+            <td>顶部拉取按钮与 Commit 区 Amend 勾选框</td>
+          </tr>
+        </tbody>
+      </table>
+      <ul class="doc-list">
+        <li><b>待确认 1（宿主形态）</b>：请用页面右上角按钮切换对比——你更偏向把这套 IDEA Git 做成<strong>独立大工作台（弹层/全页）</strong>，还是<strong>右侧可拉宽的抽屉面板</strong>，或者两者保留（抽屉点放大进全屏工作台）？</li>
+        <li><b>待确认 2（Stage 语义）</b>：IDEA 风格默认用勾选框控制提交文件（不强调中间态暂存区），是否完全采用「勾选即提交」还是保留一个显式的「分阶段（Staging Area）」开关？</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const LOCAL_FILES = [
+  {
+    id: 'f1',
+    group: 'changes',
+    path: 'src/components/git/GitIdeaWorkbench.tsx',
+    status: 'added',
+    checked: true,
+    additions: 142,
+    deletions: 0,
+    oldTitle: 'HEAD（不存在）',
+    newTitle: '工作区 · 新增文件',
+    hunks: [
+      {
+        header: '@@ -0,0 +1,14 @@ 新增 IDEA 风格双视图工作台入口',
+        rows: [
+          { type: 'add', lnL: '', lnR: 1, l: '', r: "import { useState } from 'react'" },
+          { type: 'add', lnL: '', lnR: 2, l: '', r: "import { GitLocalChangesView } from './GitLocalChangesView'" },
+          { type: 'add', lnL: '', lnR: 3, l: '', r: "import { GitLogWorkbenchView } from './GitLogWorkbenchView'" },
+          { type: 'add', lnL: '', lnR: 4, l: '', r: '' },
+          { type: 'add', lnL: '', lnR: 5, l: '', r: 'export function GitIdeaWorkbench({ projectId, worktreePath }: Props) {' },
+          { type: 'add', lnL: '', lnR: 6, l: '', r: "  const [activeTab, setActiveTab] = useState<'local' | 'log'>('local')" },
+          { type: 'add', lnL: '', lnR: 7, l: '', r: '  return (' },
+          { type: 'add', lnL: '', lnR: 8, l: '', r: '    <div className="flex h-full min-h-0 flex-col bg-background">' },
+          { type: 'add', lnL: '', lnR: 9, l: '', r: "      {activeTab === 'local' ? <GitLocalChangesView /> : <GitLogWorkbenchView />}" },
+          { type: 'add', lnL: '', lnR: 10, l: '', r: '    </div>' },
+          { type: 'add', lnL: '', lnR: 11, l: '', r: '  )' },
+          { type: 'add', lnL: '', lnR: 12, l: '', r: '}' },
+        ]
+      }
+    ]
+  },
+  {
+    id: 'f2',
+    group: 'changes',
+    path: 'src/components/git/GitLogGraph.tsx',
+    status: 'modified',
+    checked: true,
+    additions: 48,
+    deletions: 19,
+    oldTitle: 'HEAD · 8f2c91a',
+    newTitle: '工作区 · 已修改',
+    hunks: [
+      {
+        header: '@@ -42,10 +42,12 @@ computeCommitLanes() 多轨 DAG 布局算法',
+        rows: [
+          { type: 'ctx', lnL: 42, lnR: 42, l: 'export function computeCommitLanes(commits: GitLogCommit[]) {', r: 'export function computeCommitLanes(commits: GitLogCommit[]) {' },
+          { type: 'mod', lnL: 43, lnR: 43, l: '  return commits.map((c, idx) => ({ <span class="word-del">lane: 0, color: AMBER</span> }))', r: '  const activeLanes: (string | null)[] = []' },
+          { type: 'add', lnL: '', lnR: 44, l: '', r: '  return commits.map((commit) => assignLaneAndEdges(commit, activeLanes))' },
+          { type: 'ctx', lnL: 44, lnR: 45, l: '}', r: '}' },
+        ]
+      },
+      {
+        header: '@@ -88,8 +90,11 @@ 选中提交联动右侧详情与历史 Diff',
+        rows: [
+          { type: 'ctx', lnL: 88, lnR: 90, l: 'function onSelectCommit(hash: string) {', r: 'function onSelectCommit(hash: string) {' },
+          { type: 'del', lnL: 89, lnR: '', l: '  // 原版仅只读展示表格，点击无响应', r: '' },
+          { type: 'add', lnL: '', lnR: 91, l: '', r: '  setSelectedHash(hash)' },
+          { type: 'add', lnL: '', lnR: 92, l: '', r: '  const reqId = ++detailRequestSeqRef.current' },
+          { type: 'add', lnL: '', lnR: 93, l: '', r: '  void loadCommitDetail(hash, reqId)' },
+          { type: 'ctx', lnL: 90, lnR: 94, l: '}', r: '}' },
+        ]
+      }
+    ]
+  },
+  {
+    id: 'f3',
+    group: 'changes',
+    path: 'server/routes/workspace-git/query.mjs',
+    status: 'modified',
+    checked: true,
+    additions: 36,
+    deletions: 5,
+    oldTitle: 'HEAD · 8f2c91a',
+    newTitle: '工作区 · 已修改',
+    hunks: [
+      {
+        header: '@@ -137,9 +137,16 @@ getGitLog() 支持分支与关键字过滤',
+        rows: [
+          { type: 'mod', lnL: 137, lnR: 137, l: 'export async function getGitLog(rootDir<span class="word-del">)</span> {', r: 'export async function getGitLog(rootDir<span class="word-add">, options = {}</span>) {' },
+          { type: 'add', lnL: '', lnR: 138, l: '', r: '  const { branch, author, search, skip = 0, limit = 100 } = options' },
+          { type: 'mod', lnL: 138, lnR: 139, l: "  const args = ['log', <span class=\"word-del\">'--all', '--max-count=200'</span>]", r: "  const args = ['log', branch || '--all', `--skip=${skip}`, `--max-count=${limit}`]" },
+          { type: 'add', lnL: '', lnR: 140, l: '', r: "  if (author) args.push(`--author=${author}`)" },
+          { type: 'add', lnL: '', lnR: 141, l: '', r: "  if (search) args.push(`--grep=${search}`, '-i')" },
+          { type: 'ctx', lnL: 139, lnR: 142, l: '  return parseGitLogOutput(await runGit(rootDir, args))', r: '  return parseGitLogOutput(await runGit(rootDir, args))' },
+          { type: 'ctx', lnL: 140, lnR: 143, l: '}', r: '}' },
+        ]
+      }
+    ]
+  },
+  {
+    id: 'f4',
+    group: 'changes',
+    path: 'src/styles/workspace/git-workbench.css',
+    status: 'renamed',
+    oldPath: 'src/styles/workspace/git-review.css',
+    checked: true,
+    additions: 22,
+    deletions: 14,
+    oldTitle: '重命名自 src/styles/workspace/git-review.css',
+    newTitle: '工作区 · 已重命名并修改',
+    hunks: [
+      {
+        header: '@@ -12,6 +12,9 @@ IDEA 文件树语义色与分割线统一配方',
+        rows: [
+          { type: 'ctx', lnL: 12, lnR: 12, l: '.qf-git-pane {', r: '.qf-git-pane {' },
+          { type: 'mod', lnL: 13, lnR: 13, l: '  border-right: 1px solid <span class="word-del">var(--border)</span>;', r: '  border-right: 1px solid <span class="word-add">color-mix(in oklab, var(--border) 60%, transparent)</span>;' },
+          { type: 'add', lnL: '', lnR: 14, l: '', r: '  background: var(--background);' },
+          { type: 'ctx', lnL: 14, lnR: 15, l: '}', r: '}' },
+        ]
+      }
+    ]
+  },
+  {
+    id: 'f5',
+    group: 'changes',
+    path: 'src/components/git/GitGraphDialog.tsx',
+    status: 'deleted',
+    checked: true,
+    additions: 0,
+    deletions: 166,
+    oldTitle: 'HEAD · 8f2c91a',
+    newTitle: '工作区 · 已删除',
+    hunks: [
+      {
+        header: '@@ -46,8 +0,0 @@ 移除旧版单列伪图谱弹窗',
+        rows: [
+          { type: 'del', lnL: 46, lnR: '', l: 'function CommitGraphCell({ index, isLast }: { index: number; isLast: boolean }) {', r: '' },
+          { type: 'del', lnL: 47, lnR: '', l: '  return (', r: '' },
+          { type: 'del', lnL: 48, lnR: '', l: '    <div className="relative flex h-full min-h-14 w-full justify-center">', r: '' },
+          { type: 'del', lnL: 49, lnR: '', l: '      {!isLast ? <div className="absolute left-1/2 top-0 h-full w-px bg-amber-500/20" /> : null}', r: '' },
+          { type: 'del', lnL: 50, lnR: '', l: '    </div>', r: '' },
+          { type: 'del', lnL: 51, lnR: '', l: '  )', r: '' },
+          { type: 'del', lnL: 52, lnR: '', l: '}', r: '' },
+        ]
+      }
+    ]
+  },
+  {
+    id: 'f6',
+    group: 'unversioned',
+    path: 'docs/wiki/src/components/git-workbench.md',
+    status: 'unversioned',
+    checked: false,
+    additions: 34,
+    deletions: 0,
+    oldTitle: '未纳入版本控制（Unversioned）',
+    newTitle: '工作区 · 新建文档',
+    hunks: [
+      {
+        header: '@@ -0,0 +1,8 @@ 新建模块 Wiki 文档',
+        rows: [
+          { type: 'add', lnL: '', lnR: 1, l: '', r: '# Git 工作台模块（IDEA 风格）' },
+          { type: 'add', lnL: '', lnR: 2, l: '', r: '' },
+          { type: 'add', lnL: '', lnR: 3, l: '', r: '- `Local Changes`：目录树 + 勾选提交 + 右侧联动 Side-by-Side Diff。' },
+          { type: 'add', lnL: '', lnR: 4, l: '', r: '- `Git Log`：左侧分支/Worktree 树 + 多轨 DAG + 右侧改动文件树与历史 Diff。' },
+        ]
+      }
+    ]
+  }
+];
+
+const BRANCH_TREE = [
+  { section: 'HEAD', items: [{ id: 'all', label: '全部分支（All）', kind: 'all', meta: '8' }] },
+  {
+    section: 'Local',
+    items: [
+      { id: 'feat/idea-git', label: 'feat/idea-git', kind: 'local', current: true, meta: '↑2' },
+      { id: 'main', label: 'main', kind: 'local', meta: '' },
+      { id: 'fix/worktree-i18n', label: 'fix/worktree-i18n', kind: 'local', meta: '↑1' },
+    ]
+  },
+  {
+    section: 'Remote (origin)',
+    items: [
+      { id: 'origin/main', label: 'origin/main', kind: 'remote', meta: '' },
+      { id: 'origin/feat/idea-git', label: 'origin/feat/idea-git', kind: 'remote', meta: '' },
+    ]
+  },
+  {
+    section: 'Worktrees',
+    items: [
+      { id: 'wt-main', label: 'quickforge (主工作树)', kind: 'wt', branch: 'feat/idea-git', dirty: true, meta: '6 处改动' },
+      { id: 'wt-fix', label: 'wt-worktree-i18n', kind: 'wt', branch: 'fix/worktree-i18n', dirty: false, meta: 'clean' },
+    ]
+  },
+  {
+    section: 'Tags',
+    items: [
+      { id: 'v0.14.2', label: 'v0.14.2', kind: 'tag', meta: '' },
+    ]
+  }
+];
+
+const LANE_COLORS = ['#0969da', '#1a7f37', '#9333ea', '#d97706'];
+
+const COMMITS = [
+  {
+    hash: 'a4c91f28e7b104c',
+    shortHash: 'a4c91f2',
+    parents: ['8f2c91a'],
+    lane: 1,
+    edgesToNext: [[1, 1, 1], [0, 0, 0]],
+    branches: ['feat/idea-git', 'all'],
+    refs: [{ name: 'HEAD -> feat/idea-git', type: 'head' }],
+    subject: 'feat(git): 实现 IDEA 风格目录树与右侧联动 Diff 原型',
+    body: '将原有的扁平变更列表升级为 Changelist 树形勾选视图，并默认展示右侧并排 Diff。\n同时保留行内模式与块级跳转导航。',
+    author: 'Lin Chen',
+    date: '今天 00:12',
+    files: [
+      { path: 'src/components/git/GitIdeaWorkbench.tsx', status: 'added', add: 142, del: 0 },
+      { path: 'src/components/git/GitLocalChangesView.tsx', status: 'added', add: 186, del: 0 },
+      { path: 'src/styles/workspace/git-workbench.css', status: 'modified', add: 38, del: 12 },
+    ]
+  },
+  {
+    hash: '8f2c91a4d20c9aa',
+    shortHash: '8f2c91a',
+    parents: ['5e10b7d'],
+    lane: 1,
+    edgesToNext: [[1, 1, 1], [0, 0, 0]],
+    branches: ['feat/idea-git', 'origin/feat/idea-git', 'all'],
+    refs: [{ name: 'origin/feat/idea-git', type: 'remote' }],
+    subject: 'feat(server): 新增 /api/git/commit-detail 与 commit-file-diff 接口',
+    body: '补齐历史提交单次改动文件清单与旧/新内容比对接口，支持 SSH 远端 WorkspaceBackend 透传。',
+    author: 'Lin Chen',
+    date: '昨天 22:45',
+    files: [
+      { path: 'server/routes/workspace-git-routes.mjs', status: 'modified', add: 54, del: 4 },
+      { path: 'server/routes/workspace-git/query.mjs', status: 'modified', add: 71, del: 8 },
+      { path: 'tests/server/workspace-git.test.ts', status: 'added', add: 96, del: 0 },
+    ]
+  },
+  {
+    hash: '3b7d401e11a9c02',
+    shortHash: '3b7d401',
+    parents: ['5e10b7d'],
+    lane: 2,
+    edgesToNext: [[2, 0, 2], [1, 1, 1], [0, 0, 0]],
+    branches: ['fix/worktree-i18n', 'all'],
+    refs: [{ name: 'fix/worktree-i18n', type: 'local' }],
+    subject: 'fix(worktree): 合流弹窗错误改存描述符，切语言实时刷新',
+    body: '避免把翻译后的字符串写死进 state，改为在渲染阶段按当前 locale 解释错误描述符。',
+    author: 'Momo',
+    date: '昨天 19:30',
+    files: [
+      { path: 'src/components/git/GitWorktreeDialog.tsx', status: 'modified', add: 28, del: 17 },
+      { path: 'tests/frontend/worktree-dialog.test.ts', status: 'modified', add: 34, del: 2 },
+    ]
+  },
+  {
+    hash: '5e10b7d9c3304f1',
+    shortHash: '5e10b7d',
+    parents: ['c9012e4', '71ab3e0'],
+    lane: 0,
+    edgesToNext: [[0, 0, 0], [0, 1, 1]],
+    branches: ['main', 'origin/main', 'feat/idea-git', 'fix/worktree-i18n', 'all'],
+    refs: [
+      { name: 'main', type: 'local' },
+      { name: 'origin/main', type: 'remote' },
+      { name: 'v0.14.2', type: 'tag' }
+    ],
+    subject: "Merge branch 'feat/inspector-split' into main",
+    body: '合并右侧工作区可拖拽分栏优化与暗色分割线统一配方。',
+    author: 'Lin Chen',
+    date: '12-21 18:10',
+    files: [
+      { path: 'src/components/workspace/WorkspaceInspectorSplitBody.tsx', status: 'modified', add: 62, del: 31 },
+      { path: 'DESIGN_LANGUAGE.md', status: 'modified', add: 11, del: 3 },
+    ]
+  },
+  {
+    hash: '71ab3e0149fc28d',
+    shortHash: '71ab3e0',
+    parents: ['c9012e4'],
+    lane: 1,
+    edgesToNext: [[1, 0, 1], [0, 0, 0]],
+    branches: ['main', 'origin/main', 'all'],
+    refs: [],
+    subject: 'refactor(inspector): 抽取 WorkspaceInspectorHeader 分割线 token',
+    body: '对齐 DESIGN_LANGUAGE.md 中全站 1px 60% border 混合色。',
+    author: 'Alex Wu',
+    date: '12-21 15:24',
+    files: [
+      { path: 'src/components/workspace/WorkspaceInspectorHeader.tsx', status: 'modified', add: 14, del: 14 },
+    ]
+  },
+  {
+    hash: 'c9012e45f8801a9',
+    shortHash: 'c9012e4',
+    parents: ['2f046c4'],
+    lane: 0,
+    edgesToNext: [[0, 0, 0]],
+    branches: ['main', 'origin/main', 'all'],
+    refs: [],
+    subject: 'fix(git): 晚到的 status 响应不得覆盖最新本地写入',
+    body: '为 useAppGit 与 useInspectorGit 增加递增请求序号守卫，并补齐先发后到回归用例。',
+    author: 'Lin Chen',
+    date: '12-20 21:05',
+    files: [
+      { path: 'src/hooks/useAppGit.ts', status: 'modified', add: 19, del: 6 },
+      { path: 'src/components/workspace/useInspectorGit.ts', status: 'modified', add: 23, del: 7 },
+    ]
+  },
+  {
+    hash: '2f046c48a9b1170',
+    shortHash: '2f046c4',
+    parents: ['19a8d3c'],
+    lane: 0,
+    edgesToNext: [[0, 0, 0]],
+    branches: ['main', 'origin/main', 'all'],
+    refs: [],
+    subject: 'feat(git): 支持 Worktree 一键合流与冲突结构化提示',
+    body: '支持 merge --no-ff 与 squash 两种策略，合流后可选清理 worktree 与分支。',
+    author: 'Momo',
+    date: '12-19 16:40',
+    files: [
+      { path: 'server/routes/workspace-worktree-routes.mjs', status: 'modified', add: 88, del: 19 },
+      { path: 'src/components/git/GitWorktreeDialog.tsx', status: 'added', add: 210, del: 0 },
+    ]
+  },
+  {
+    hash: '19a8d3c005b7e21',
+    shortHash: '19a8d3c',
+    parents: [],
+    lane: 0,
+    edgesToNext: [],
+    branches: ['main', 'origin/main', 'all'],
+    refs: [],
+    subject: 'chore: 初始化工作区 Git 状态与基础 Diff 查看能力',
+    body: '接入 MonacoDiffViewer 与 /api/git/status、/api/git/file-diff。',
+    author: 'Alex Wu',
+    date: '12-18 11:20',
+    files: [
+      { path: 'src/components/workspace/MonacoDiffViewer.tsx', status: 'added', add: 164, del: 0 },
+    ]
+  }
+];
+
+const state = {
+  tab: 'local',
+  treeMode: true,
+  collapsedNodes: new Set(),
+  selectedFileId: 'f2',
+  diffMode: 'sbs',
+  collapseContext: false,
+  activeHunkIdx: 0,
+  selectedBranch: 'all',
+  branchQuery: '',
+  logQuery: '',
+  authorFilter: null,
+  selectedCommitHash: COMMITS[0].hash,
+  commitDiffFile: null
+};
+
+const statusMeta = {
+  modified: { label: '已修改', cls: 'st-modified', code: 'M' },
+  added: { label: '新增', cls: 'st-added', code: 'A' },
+  unversioned: { label: '未跟踪', cls: 'st-unversioned', code: 'U' },
+  deleted: { label: '已删除', cls: 'st-deleted', code: 'D' },
+  renamed: { label: '重命名', cls: 'st-renamed', code: 'R' },
+  conflict: { label: '冲突', cls: 'st-conflict', code: '!' }
+};
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function buildDirectoryTree(files) {
+  const root = { dirs: new Map(), files: [] };
+  for (const f of files) {
+    const parts = f.path.split('/');
+    let cur = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      if (!cur.dirs.has(seg)) cur.dirs.set(seg, { name: seg, fullPath: parts.slice(0, i + 1).join('/'), dirs: new Map(), files: [] });
+      cur = cur.dirs.get(seg);
+    }
+    cur.files.push({ ...f, fileName: parts[parts.length - 1], dirPath: parts.slice(0, -1).join('/') });
+  }
+  function compact(node) {
+    for (const [key, child] of node.dirs.entries()) {
+      compact(child);
+      if (child.files.length === 0 && child.dirs.size === 1) {
+        const only = [...child.dirs.values()][0];
+        child.name = child.name + '/' + only.name;
+        child.fullPath = only.fullPath;
+        child.dirs = only.dirs;
+        child.files = only.files;
+      }
+    }
+  }
+  compact(root);
+  return root;
+}
+
+function collectNodeFiles(node) {
+  let out = [...node.files];
+  for (const d of node.dirs.values()) out = out.concat(collectNodeFiles(d));
+  return out;
+}
+
+function svgChevron() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="m6 9 6 6 6-6"/></svg>';
+}
+function svgFolder() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+}
+function svgFile() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+}
+function svgRollback() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>';
+}
+
+function renderLocalTree() {
+  const container = document.getElementById('localTree');
+  container.innerHTML = '';
+
+  const groups = [
+    { key: 'changes', title: 'Changes', files: LOCAL_FILES.filter(f => f.group === 'changes') },
+    { key: 'unversioned', title: 'Unversioned Files', files: LOCAL_FILES.filter(f => f.group === 'unversioned') }
+  ];
+
+  const checkedCount = LOCAL_FILES.filter(f => f.checked).length;
+  document.getElementById('selectedSummary').textContent = `已选 ${checkedCount} / ${LOCAL_FILES.length}`;
+  document.getElementById('localCountBadge').textContent = String(LOCAL_FILES.length);
+  document.getElementById('btnCommit').textContent = `提交 (${checkedCount})`;
+  document.getElementById('btnCommit').disabled = checkedCount === 0;
+
+  for (const grp of groups) {
+    if (grp.files.length === 0) continue;
+    const grpId = 'grp:' + grp.key;
+    const isCollapsed = state.collapsedNodes.has(grpId);
+    const grpChecked = grp.files.filter(f => f.checked).length;
+
+    const row = document.createElement('div');
+    row.className = 'tree-row group-row';
+    row.style.paddingLeft = '6px';
+    row.innerHTML = `
+      <span class="tree-twist ${isCollapsed ? 'collapsed' : ''}">${svgChevron()}</span>
+      <input type="checkbox" class="tree-check">
+      <span class="tree-name">${grp.title}</span>
+      <span class="tree-count">${grp.files.length} 个文件</span>
+    `;
+    const cb = row.querySelector('.tree-check');
+    cb.checked = grpChecked === grp.files.length;
+    cb.indeterminate = grpChecked > 0 && grpChecked < grp.files.length;
+    cb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const target = cb.checked;
+      grp.files.forEach(f => { f.checked = target; });
+      renderLocalTree();
+    });
+    row.addEventListener('click', () => {
+      if (isCollapsed) state.collapsedNodes.delete(grpId);
+      else state.collapsedNodes.add(grpId);
+      renderLocalTree();
+    });
+    container.appendChild(row);
+
+    if (isCollapsed) continue;
+
+    if (!state.treeMode) {
+      for (const f of grp.files) {
+        const parts = f.path.split('/');
+        appendFileRow(container, { ...f, fileName: parts[parts.length - 1], dirPath: parts.slice(0, -1).join('/') }, 1, true);
+      }
+    } else {
+      const tree = buildDirectoryTree(grp.files);
+      renderDirNode(container, tree, grp.key, 1);
+    }
+  }
+}
+
+function renderDirNode(container, node, grpKey, depth) {
+  for (const dir of node.dirs.values()) {
+    const dirId = `dir:${grpKey}:${dir.fullPath}`;
+    const isCollapsed = state.collapsedNodes.has(dirId);
+    const subFiles = collectNodeFiles(dir);
+    const checkedN = subFiles.filter(f => f.checked).length;
+
+    const row = document.createElement('div');
+    row.className = 'tree-row';
+    row.style.paddingLeft = `${6 + depth * 16}px`;
+    row.innerHTML = `
+      <span class="tree-twist ${isCollapsed ? 'collapsed' : ''}">${svgChevron()}</span>
+      <input type="checkbox" class="tree-check">
+      <span class="tree-icon">${svgFolder()}</span>
+      <span class="tree-name">${dir.name}</span>
+      <span class="tree-count">${subFiles.length}</span>
+    `;
+    const cb = row.querySelector('.tree-check');
+    cb.checked = checkedN === subFiles.length;
+    cb.indeterminate = checkedN > 0 && checkedN < subFiles.length;
+    cb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ids = new Set(subFiles.map(x => x.id));
+      LOCAL_FILES.forEach(x => { if (ids.has(x.id)) x.checked = cb.checked; });
+      renderLocalTree();
+    });
+    row.addEventListener('click', () => {
+      if (isCollapsed) state.collapsedNodes.delete(dirId);
+      else state.collapsedNodes.add(dirId);
+      renderLocalTree();
+    });
+    container.appendChild(row);
+    if (!isCollapsed) renderDirNode(container, dir, grpKey, depth + 1);
+  }
+  for (const f of node.files) {
+    appendFileRow(container, f, depth, false);
+  }
+}
+
+function appendFileRow(container, f, depth, showDirHint) {
+  const meta = statusMeta[f.status];
+  const row = document.createElement('div');
+  row.className = 'tree-row' + (state.selectedFileId === f.id ? ' selected' : '');
+  row.style.paddingLeft = `${6 + depth * 16}px`;
+  row.innerHTML = `
+    <span class="tree-twist empty">${svgChevron()}</span>
+    <input type="checkbox" class="tree-check" ${f.checked ? 'checked' : ''}>
+    <span class="tree-icon">${svgFile()}</span>
+    <span class="tree-name ${meta.cls}">${f.fileName}</span>
+    ${showDirHint && f.dirPath ? `<span class="tree-dir-hint">${f.dirPath}</span>` : ''}
+    <span class="tree-stat has-actions">
+      ${f.additions ? `<span class="stat-add">+${f.additions}</span>` : ''}
+      ${f.deletions ? `<span class="stat-del">-${f.deletions}</span>` : ''}
+    </span>
+    <span class="tree-row-actions">
+      <button type="button" class="icon-btn danger" title="还原此文件（Rollback）">${svgRollback()}</button>
+    </span>
+  `;
+  const cb = row.querySelector('.tree-check');
+  cb.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const target = LOCAL_FILES.find(x => x.id === f.id);
+    if (target) target.checked = cb.checked;
+    renderLocalTree();
+  });
+  row.querySelector('.icon-btn.danger').addEventListener('click', (e) => {
+    e.stopPropagation();
+    showToast(`原型演示：已触发「还原 ${f.fileName}」确认`);
+  });
+  row.addEventListener('click', () => {
+    state.selectedFileId = f.id;
+    state.activeHunkIdx = 0;
+    renderLocalTree();
+    renderLocalDiff();
+  });
+  container.appendChild(row);
+}
+
+function renderLocalDiff() {
+  const file = LOCAL_FILES.find(f => f.id === state.selectedFileId) || LOCAL_FILES[0];
+  const meta = statusMeta[file.status];
+  document.getElementById('diffFileTitle').innerHTML = `
+    <span class="diff-status-pill ${meta.cls}">${meta.label}</span>
+    <span title="${file.path}">${file.path}</span>
+    ${file.oldPath ? `<span style="color:var(--muted-foreground);font-size:11px">← ${file.oldPath}</span>` : ''}
+  `;
+  const hunkCount = file.hunks.length;
+  if (state.activeHunkIdx >= hunkCount) state.activeHunkIdx = 0;
+  document.getElementById('hunkCounter').textContent = `${state.activeHunkIdx + 1} / ${hunkCount}`;
+
+  const subbar = document.getElementById('diffSubbar');
+  if (state.diffMode === 'sbs') {
+    subbar.innerHTML = `
+      <div class="diff-sides-head">
+        <div><span>${file.oldTitle}</span><span class="stat-del">${file.deletions ? '-' + file.deletions : ''}</span></div>
+        <div><span>${file.newTitle}</span><span class="stat-add">${file.additions ? '+' + file.additions : ''}</span></div>
+      </div>
+    `;
+  } else {
+    subbar.innerHTML = `<span>${file.oldTitle} → ${file.newTitle}</span><span><span class="stat-add">+${file.additions}</span> <span class="stat-del">-${file.deletions}</span></span>`;
+  }
+
+  document.getElementById('diffBody').innerHTML = buildDiffHtml(file.hunks, state.diffMode, state.activeHunkIdx, true);
+  document.querySelectorAll('#diffBody .hunk-op').forEach(btn => {
+    btn.addEventListener('click', () => {
+      showToast('原型演示：已回滚该变更块（IDEA 块级箭头操作）');
+    });
+  });
+}
+
+function buildDiffHtml(hunks, mode, activeHunkIdx, allowRollback) {
+  if (mode === 'sbs') {
+    let html = '<table class="diff-sbs"><colgroup><col style="width:44px"><col><col style="width:28px"><col style="width:44px"><col></colgroup><tbody>';
+    hunks.forEach((hunk, hIdx) => {
+      const focused = hIdx === activeHunkIdx;
+      html += `<tr class="hunk-sep ${focused ? 'hunk-focus' : ''}"><td colspan="5">${hunk.header}</td></tr>`;
+      hunk.rows.forEach((r, rIdx) => {
+        if (state.collapseContext && r.type === 'ctx') return;
+        const rowCls = r.type === 'add' ? 'row-add' : r.type === 'del' ? 'row-del' : r.type === 'mod' ? 'row-mod' : '';
+        const leftEmpty = r.type === 'add' ? 'empty-side' : 'side-l';
+        const rightEmpty = r.type === 'del' ? 'empty-side' : 'side-r';
+        const showOp = allowRollback && r.type !== 'ctx' && (rIdx === 0 || hunk.rows[rIdx - 1].type === 'ctx');
+        html += `<tr class="${rowCls}">
+          <td class="ln ln-l ${leftEmpty}">${r.lnL}</td>
+          <td class="code ${leftEmpty}">${r.l}</td>
+          <td class="mid-gutter">${showOp ? '<button type="button" class="hunk-op" title="回滚此变更块 (IDEA 风格 »)">»</button>' : ''}</td>
+          <td class="ln ln-r ${rightEmpty}">${r.lnR}</td>
+          <td class="code ${rightEmpty}">${r.r}</td>
+        </tr>`;
+      });
+    });
+    html += '</tbody></table>';
+    return html;
+  } else {
+    let html = '<table class="diff-uni"><tbody>';
+    hunks.forEach((hunk) => {
+      html += `<tr class="u-sep"><td colspan="4">${hunk.header}</td></tr>`;
+      hunk.rows.forEach((r) => {
+        if (state.collapseContext && r.type === 'ctx') return;
+        if (r.type === 'ctx') {
+          html += `<tr><td class="ln">${r.lnL}</td><td class="ln">${r.lnR}</td><td class="sign"> </td><td class="code">${r.r}</td></tr>`;
+        } else if (r.type === 'del') {
+          html += `<tr class="u-del"><td class="ln">${r.lnL}</td><td class="ln"></td><td class="sign">-</td><td class="code">${r.l}</td></tr>`;
+        } else if (r.type === 'add') {
+          html += `<tr class="u-add"><td class="ln"></td><td class="ln">${r.lnR}</td><td class="sign">+</td><td class="code">${r.r}</td></tr>`;
+        } else if (r.type === 'mod') {
+          html += `<tr class="u-del"><td class="ln">${r.lnL}</td><td class="ln"></td><td class="sign">-</td><td class="code">${r.l}</td></tr>`;
+          html += `<tr class="u-add"><td class="ln"></td><td class="ln">${r.lnR}</td><td class="sign">+</td><td class="code">${r.r}</td></tr>`;
+        }
+      });
+    });
+    html += '</tbody></table>';
+    return html;
+  }
+}
+
+/* ================= VIEW 2: GIT LOG ================= */
+function renderBranchTree() {
+  const wrap = document.getElementById('branchTree');
+  wrap.innerHTML = '';
+  const q = state.branchQuery.trim().toLowerCase();
+
+  for (const sec of BRANCH_TREE) {
+    const matched = sec.items.filter(item => !q || item.label.toLowerCase().includes(q));
+    if (matched.length === 0) continue;
+
+    const head = document.createElement('div');
+    head.className = 'branch-section';
+    head.innerHTML = `<span>${sec.section}</span><span>${matched.length}</span>`;
+    wrap.appendChild(head);
+
+    for (const item of matched) {
+      const targetBranch = item.kind === 'wt' ? item.branch : item.id;
+      const isActive = state.selectedBranch === targetBranch && (item.kind !== 'wt' || state.selectedBranch === item.branch);
+      const row = document.createElement('div');
+      row.className = 'branch-item' + (state.selectedBranch === item.id || (item.kind === 'wt' && state.selectedBranch === item.branch) ? ' active' : '');
+      const icon = item.kind === 'tag'
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" style="color:var(--ref-tag-fg)"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.41 0l6.59-6.59a1 1 0 0 0 0-1.41z"/><circle cx="7" cy="7" r="1.5"/></svg>'
+        : item.kind === 'wt'
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" style="color:var(--muted-foreground)"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" style="color:var(--muted-foreground)"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>';
+      row.innerHTML = `
+        ${icon}
+        <span class="b-name">${item.label}${item.current ? ' ★' : ''}</span>
+        ${item.dirty ? '<span class="wt-dot" title="存在未提交改动"></span>' : ''}
+        ${item.meta ? `<span class="b-meta">${item.meta}</span>` : ''}
+      `;
+      row.addEventListener('click', () => {
+        state.selectedBranch = item.kind === 'wt' ? item.branch : item.id;
+        renderBranchTree();
+        renderLogRows();
+      });
+      wrap.appendChild(row);
+    }
+  }
+}
+
+function getFilteredCommits() {
+  const q = state.logQuery.trim().toLowerCase();
+  return COMMITS.filter(c => {
+    if (state.selectedBranch !== 'all') {
+      if (state.selectedBranch === 'v0.14.2') {
+        if (!c.refs.some(r => r.name === 'v0.14.2')) return false;
+      } else if (!c.branches.includes(state.selectedBranch)) {
+        return false;
+      }
+    }
+    if (state.authorFilter && c.author !== state.authorFilter) return false;
+    if (q) {
+      const hay = `${c.subject} ${c.author} ${c.shortHash} ${c.hash}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderGraphSvg(commit, idx, total) {
+  const laneX = (l) => 12 + l * 16;
+  const cx = laneX(commit.lane);
+  const color = LANE_COLORS[commit.lane % LANE_COLORS.length];
+  let paths = '';
+
+  if (idx > 0) {
+    paths += `<line x1="${cx}" y1="0" x2="${cx}" y2="15" stroke="${color}" stroke-width="1.8" stroke-opacity="0.72" />`;
+  }
+  if (idx < total - 1) {
+    for (const [fromL, toL, colIdx] of commit.edgesToNext) {
+      const x1 = laneX(fromL);
+      const x2 = laneX(toL);
+      const ec = LANE_COLORS[colIdx % LANE_COLORS.length];
+      if (x1 === x2) {
+        paths += `<line x1="${x1}" y1="${fromL === commit.lane ? 15 : 0}" x2="${x2}" y2="30" stroke="${ec}" stroke-width="1.8" stroke-opacity="0.72" />`;
+      } else {
+        paths += `<path d="M ${x1} 15 C ${x1} 24, ${x2} 22, ${x2} 30" fill="none" stroke="${ec}" stroke-width="1.8" stroke-opacity="0.72" />`;
+      }
+    }
+  }
+  const isMerge = commit.parents.length > 1;
+  const node = isMerge
+    ? `<circle cx="${cx}" cy="15" r="4.5" fill="var(--background)" stroke="${color}" stroke-width="2" />`
+    : `<circle cx="${cx}" cy="15" r="3.6" fill="${color}" stroke="var(--background)" stroke-width="1.5" />`;
+
+  return `<svg width="74" height="30" viewBox="0 0 74 30">${paths}${node}</svg>`;
+}
+
+function renderLogRows() {
+  const list = getFilteredCommits();
+  document.getElementById('logCountMeta').textContent = `${list.length} 条提交`;
+  document.getElementById('chipBranch').textContent = `分支: ${state.selectedBranch === 'all' ? '全部' : state.selectedBranch}`;
+  document.getElementById('chipBranch').classList.toggle('active', state.selectedBranch !== 'all');
+  document.getElementById('chipAuthor').textContent = `作者: ${state.authorFilter || '全部'}`;
+  document.getElementById('chipAuthor').classList.toggle('active', Boolean(state.authorFilter));
+  document.getElementById('chipClear').style.display = (state.selectedBranch !== 'all' || state.authorFilter || state.logQuery) ? 'inline-flex' : 'none';
+
+  const wrap = document.getElementById('logRows');
+  wrap.innerHTML = '';
+
+  if (list.length === 0) {
+    wrap.innerHTML = '<div style="padding:28px;text-align:center;color:var(--muted-foreground);font-size:12.5px">当前筛选条件下没有匹配的提交</div>';
+    return;
+  }
+  if (!list.some(c => c.hash === state.selectedCommitHash)) {
+    state.selectedCommitHash = list[0].hash;
+  }
+
+  list.forEach((c, idx) => {
+    const row = document.createElement('div');
+    row.className = 'log-row' + (c.hash === state.selectedCommitHash ? ' selected' : '');
+    const refsHtml = c.refs.map(r => `<span class="ref-pill ref-${r.type}">${r.name}</span>`).join('');
+    row.innerHTML = `
+      <div class="log-cell-graph">${renderGraphSvg(c, idx, list.length)}</div>
+      <div class="log-cell-msg">${refsHtml}<span class="log-subject" title="${c.subject}">${c.subject}</span></div>
+      <div class="log-cell-author">${c.author}</div>
+      <div class="log-cell-date">${c.date}</div>
+      <div class="log-cell-hash">${c.shortHash}</div>
+    `;
+    row.addEventListener('click', () => {
+      state.selectedCommitHash = c.hash;
+      state.commitDiffFile = null;
+      document.getElementById('commitDiffDrawer').classList.remove('open');
+      renderLogRows();
+      renderCommitDetail();
+    });
+    wrap.appendChild(row);
+  });
+
+  renderCommitDetail();
+}
+
+function renderCommitDetail() {
+  const c = COMMITS.find(x => x.hash === state.selectedCommitHash) || COMMITS[0];
+  document.getElementById('detailFilesTitle').textContent = `改动文件 (${c.files.length})`;
+
+  const treeWrap = document.getElementById('detailFilesTree');
+  treeWrap.innerHTML = '';
+  const dirTree = buildDirectoryTree(c.files.map((f, i) => ({ ...f, id: 'cf' + i })));
+
+  function renderCommitDir(node, depth) {
+    for (const dir of node.dirs.values()) {
+      const row = document.createElement('div');
+      row.className = 'tree-row';
+      row.style.paddingLeft = `${6 + depth * 14}px`;
+      row.innerHTML = `
+        <span class="tree-icon">${svgFolder()}</span>
+        <span class="tree-name">${dir.name}</span>
+      `;
+      treeWrap.appendChild(row);
+      renderCommitDir(dir, depth + 1);
+    }
+    for (const f of node.files) {
+      const meta = statusMeta[f.status] || statusMeta.modified;
+      const row = document.createElement('div');
+      row.className = 'tree-row' + (state.commitDiffFile === f.path ? ' selected' : '');
+      row.style.paddingLeft = `${6 + depth * 14}px`;
+      row.innerHTML = `
+        <span class="tree-icon">${svgFile()}</span>
+        <span class="tree-name ${meta.cls}" title="${f.path}">${f.fileName}</span>
+        <span class="tree-stat">
+          ${f.add ? `<span class="stat-add">+${f.add}</span>` : ''}
+          ${f.del ? `<span class="stat-del">-${f.del}</span>` : ''}
+        </span>
+      `;
+      row.addEventListener('click', () => {
+        state.commitDiffFile = f.path;
+        openCommitDiffDrawer(c, f);
+        renderCommitDetail();
+      });
+      treeWrap.appendChild(row);
+    }
+  }
+  renderCommitDir(dirTree, 0);
+
+  document.getElementById('detailMeta').innerHTML = `
+    <div class="detail-subject">${c.subject}</div>
+    <div class="detail-body">${c.body}</div>
+    <div class="detail-kv">
+      <span>提交</span>
+      <span class="v">${c.shortHash} <button type="button" class="copy-hash" id="btnCopyHash">复制完整 Hash</button></span>
+      <span>作者</span>
+      <span class="v" style="font-family:var(--font-sans)">${c.author} · ${c.date}</span>
+      <span>父提交</span>
+      <span class="v">${c.parents.length ? c.parents.join(', ') : '（根提交）'}</span>
+    </div>
+  `;
+  document.getElementById('btnCopyHash').addEventListener('click', () => {
+    showToast(`已复制 ${c.hash}`);
+  });
+}
+
+function openCommitDiffDrawer(commit, file) {
+  const drawer = document.getElementById('commitDiffDrawer');
+  drawer.classList.add('open');
+  const meta = statusMeta[file.status] || statusMeta.modified;
+  document.getElementById('commitDiffTitle').innerHTML = `
+    <span class="diff-status-pill ${meta.cls}">${meta.label}</span>
+    <span>${file.path}</span>
+    <span style="color:var(--muted-foreground);font-size:11px">@ ${commit.shortHash}</span>
+  `;
+  const sampleHunks = [{
+    header: `@@ ${commit.parents[0] || 'empty'} → ${commit.shortHash} · ${file.path} @@`,
+    rows: [
+      { type: 'ctx', lnL: 18, lnR: 18, l: '// 该提交中对此文件的变更预览（支持左右并排只读对比）', r: '// 该提交中对此文件的变更预览（支持左右并排只读对比）' },
+      { type: 'mod', lnL: 19, lnR: 19, l: 'const prevMode = <span class="word-del">\'flat-vscode-list\'</span>', r: 'const nextMode = <span class="word-add">\'idea-tree-and-split-diff\'</span>' },
+      { type: 'add', lnL: '', lnR: 20, l: '', r: `// 提交说明：${commit.subject}` },
+      { type: 'ctx', lnL: 20, lnR: 21, l: 'export { nextMode }', r: 'export { nextMode }' },
+    ]
+  }];
+  document.getElementById('commitDiffBody').innerHTML = buildDiffHtml(sampleHunks, 'sbs', 0, false);
+}
+
+/* ================= 交互绑定 ================= */
+document.getElementById('tabLocal').addEventListener('click', () => {
+  state.tab = 'local';
+  document.getElementById('tabLocal').setAttribute('aria-selected', 'true');
+  document.getElementById('tabLog').setAttribute('aria-selected', 'false');
+  document.getElementById('viewLocal').classList.add('active');
+  document.getElementById('viewLog').classList.remove('active');
+});
+document.getElementById('tabLog').addEventListener('click', () => {
+  state.tab = 'log';
+  document.getElementById('tabLocal').setAttribute('aria-selected', 'false');
+  document.getElementById('tabLog').setAttribute('aria-selected', 'true');
+  document.getElementById('viewLocal').classList.remove('active');
+  document.getElementById('viewLog').classList.add('active');
+});
+
+document.getElementById('btnThemeLight').addEventListener('click', () => {
+  document.documentElement.classList.remove('dark');
+  document.getElementById('btnThemeLight').setAttribute('aria-pressed', 'true');
+  document.getElementById('btnThemeDark').setAttribute('aria-pressed', 'false');
+});
+document.getElementById('btnThemeDark').addEventListener('click', () => {
+  document.documentElement.classList.add('dark');
+  document.getElementById('btnThemeLight').setAttribute('aria-pressed', 'false');
+  document.getElementById('btnThemeDark').setAttribute('aria-pressed', 'true');
+});
+
+document.getElementById('btnModeStandalone').addEventListener('click', () => {
+  document.getElementById('hostShell').classList.remove('mode-embedded');
+  document.getElementById('btnModeStandalone').setAttribute('aria-pressed', 'true');
+  document.getElementById('btnModeEmbedded').setAttribute('aria-pressed', 'false');
+});
+document.getElementById('btnModeEmbedded').addEventListener('click', () => {
+  document.getElementById('hostShell').classList.add('mode-embedded');
+  document.getElementById('btnModeStandalone').setAttribute('aria-pressed', 'false');
+  document.getElementById('btnModeEmbedded').setAttribute('aria-pressed', 'true');
+});
+
+document.getElementById('btnTreeMode').addEventListener('click', () => {
+  state.treeMode = true;
+  document.getElementById('btnTreeMode').classList.add('active');
+  document.getElementById('btnFlatMode').classList.remove('active');
+  renderLocalTree();
+});
+document.getElementById('btnFlatMode').addEventListener('click', () => {
+  state.treeMode = false;
+  document.getElementById('btnFlatMode').classList.add('active');
+  document.getElementById('btnTreeMode').classList.remove('active');
+  renderLocalTree();
+});
+document.getElementById('btnExpandAll').addEventListener('click', () => {
+  state.collapsedNodes.clear();
+  renderLocalTree();
+});
+document.getElementById('btnCollapseAll').addEventListener('click', () => {
+  state.collapsedNodes.add('grp:changes');
+  state.collapsedNodes.add('grp:unversioned');
+  renderLocalTree();
+});
+document.getElementById('btnRollbackSelected').addEventListener('click', () => {
+  const n = LOCAL_FILES.filter(f => f.checked).length;
+  showToast(`原型演示：准备还原已勾选的 ${n} 个文件（将弹出确认框）`);
+});
+
+document.getElementById('btnDiffSbs').addEventListener('click', () => {
+  state.diffMode = 'sbs';
+  document.getElementById('btnDiffSbs').setAttribute('aria-pressed', 'true');
+  document.getElementById('btnDiffUni').setAttribute('aria-pressed', 'false');
+  renderLocalDiff();
+});
+document.getElementById('btnDiffUni').addEventListener('click', () => {
+  state.diffMode = 'uni';
+  document.getElementById('btnDiffSbs').setAttribute('aria-pressed', 'false');
+  document.getElementById('btnDiffUni').setAttribute('aria-pressed', 'true');
+  renderLocalDiff();
+});
+document.getElementById('btnCollapseCtx').addEventListener('click', (e) => {
+  state.collapseContext = !state.collapseContext;
+  e.currentTarget.classList.toggle('active', state.collapseContext);
+  renderLocalDiff();
+});
+document.getElementById('btnPrevHunk').addEventListener('click', () => {
+  const file = LOCAL_FILES.find(f => f.id === state.selectedFileId) || LOCAL_FILES[0];
+  state.activeHunkIdx = (state.activeHunkIdx - 1 + file.hunks.length) % file.hunks.length;
+  renderLocalDiff();
+});
+document.getElementById('btnNextHunk').addEventListener('click', () => {
+  const file = LOCAL_FILES.find(f => f.id === state.selectedFileId) || LOCAL_FILES[0];
+  state.activeHunkIdx = (state.activeHunkIdx + 1) % file.hunks.length;
+  renderLocalDiff();
+});
+
+document.getElementById('btnAiMsg').addEventListener('click', () => {
+  const input = document.getElementById('commitMsg');
+  input.value = 'feat(git): 升级为 IDEA 风格树形变更与三栏联动 Log 视图';
+  showToast('已按当前勾选的改动生成提交说明');
+});
+document.getElementById('btnCommit').addEventListener('click', () => {
+  const msg = document.getElementById('commitMsg').value.trim();
+  if (!msg) { showToast('请先输入提交说明或点击「AI 生成」'); return; }
+  showToast(`原型演示：已提交 ${LOCAL_FILES.filter(f => f.checked).length} 个文件`);
+});
+document.getElementById('btnCommitPush').addEventListener('click', () => {
+  showToast('原型演示：提交并推送到 origin/feat/idea-git');
+});
+document.getElementById('btnFetch').addEventListener('click', () => showToast('原型演示：已拉取远端更新'));
+document.getElementById('btnPush').addEventListener('click', () => showToast('原型演示：推送 2 个领先提交'));
+document.getElementById('btnRefresh').addEventListener('click', () => showToast('已刷新 Git 工作区状态'));
+document.getElementById('branchBtn').addEventListener('click', () => {
+  document.getElementById('tabLog').click();
+  showToast('已切换到 Git Log 分支面板');
+});
+
+/* 键盘上下键浏览文件树（还原 IDEA 体验） */
+document.getElementById('localTree').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const idx = LOCAL_FILES.findIndex(f => f.id === state.selectedFileId);
+  const next = e.key === 'ArrowDown'
+    ? (idx + 1) % LOCAL_FILES.length
+    : (idx - 1 + LOCAL_FILES.length) % LOCAL_FILES.length;
+  state.selectedFileId = LOCAL_FILES[next].id;
+  state.activeHunkIdx = 0;
+  renderLocalTree();
+  renderLocalDiff();
+});
+
+/* 拖拽左右分栏宽度 */
+(function initSplitter() {
+  const splitter = document.getElementById('lcSplitter');
+  const left = document.getElementById('lcLeft');
+  let dragging = false;
+  let startX = 0;
+  let startW = 0;
+  splitter.addEventListener('mousedown', (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startW = left.getBoundingClientRect().width;
+    splitter.classList.add('dragging');
+    document.body.style.userSelect = 'none';
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const nextW = Math.max(240, Math.min(540, startW + (e.clientX - startX)));
+    left.style.width = nextW + 'px';
+  });
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    splitter.classList.remove('dragging');
+    document.body.style.userSelect = '';
+  });
+})();
+
+/* Git Log 交互 */
+document.getElementById('btnToggleBranches').addEventListener('click', (e) => {
+  const pane = document.getElementById('logBranchesPane');
+  pane.classList.toggle('collapsed');
+  e.currentTarget.classList.toggle('active', !pane.classList.contains('collapsed'));
+});
+document.getElementById('branchFilterInput').addEventListener('input', (e) => {
+  state.branchQuery = e.target.value;
+  renderBranchTree();
+});
+document.getElementById('logSearchInput').addEventListener('input', (e) => {
+  state.logQuery = e.target.value;
+  renderLogRows();
+});
+const AUTHORS = [null, 'Lin Chen', 'Momo', 'Alex Wu'];
+document.getElementById('chipAuthor').addEventListener('click', () => {
+  const nextIdx = (AUTHORS.indexOf(state.authorFilter) + 1) % AUTHORS.length;
+  state.authorFilter = AUTHORS[nextIdx];
+  renderLogRows();
+});
+document.getElementById('chipBranch').addEventListener('click', () => {
+  state.selectedBranch = state.selectedBranch === 'all' ? 'feat/idea-git' : 'all';
+  renderBranchTree();
+  renderLogRows();
+});
+document.getElementById('chipClear').addEventListener('click', () => {
+  state.selectedBranch = 'all';
+  state.authorFilter = null;
+  state.logQuery = '';
+  document.getElementById('logSearchInput').value = '';
+  renderBranchTree();
+  renderLogRows();
+});
+document.getElementById('btnCloseCommitDiff').addEventListener('click', () => {
+  state.commitDiffFile = null;
+  document.getElementById('commitDiffDrawer').classList.remove('open');
+  renderCommitDetail();
+});
+
+renderLocalTree();
+renderLocalDiff();
+renderBranchTree();
+renderLogRows();
+</script>
+</body>
+</html>

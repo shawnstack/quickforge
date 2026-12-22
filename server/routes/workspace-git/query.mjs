@@ -92,14 +92,22 @@ function branchSortKey(branch, current) {
 
 export async function listGitBranches(context, options = {}) {
   const signal = options.signal
-  if (!(await isGitRepository(context.workspaceRoot, signal))) return { isGitRepository: false, branches: [] }
+  if (!(await isGitRepository(context.workspaceRoot, signal))) return { isGitRepository: false, branches: [], tags: [] }
   const current = await currentGitBranch(context.workspaceRoot, signal)
-  const result = await git([
-    'for-each-ref',
-    '--format=%(refname)%1f%(refname:short)%1f%(objectname:short)%1f%(committerdate:iso8601-strict)%1f%(upstream:short)',
-    'refs/heads',
-    'refs/remotes',
-  ], context.workspaceRoot, { signal })
+  const [result, tagsResult] = await Promise.all([
+    git([
+      'for-each-ref',
+      '--format=%(refname)%1f%(refname:short)%1f%(objectname:short)%1f%(committerdate:iso8601-strict)%1f%(upstream:short)',
+      'refs/heads',
+      'refs/remotes',
+    ], context.workspaceRoot, { signal }),
+    git([
+      'for-each-ref',
+      '--sort=-creatordate',
+      '--format=%(refname:short)',
+      'refs/tags',
+    ], context.workspaceRoot, { allowFailure: true, signal }),
+  ])
   const branches = result.stdout.toString('utf8').split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
@@ -117,50 +125,10 @@ export async function listGitBranches(context, options = {}) {
     })
     .filter((branch) => branch.name && !branch.name.endsWith('/HEAD'))
     .sort((left, right) => branchSortKey(left, current).localeCompare(branchSortKey(right, current)))
-  return { isGitRepository: true, current, branches }
-}
-
-function parseGitDecorations(raw) {
-  if (!raw) return []
-  return raw.split(', ')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      if (entry === 'HEAD') return { name: 'HEAD', type: 'head' }
-      if (entry.startsWith('HEAD -> ')) return { name: entry.slice('HEAD -> '.length), type: 'branch' }
-      if (entry.startsWith('tag: ')) return { name: entry.slice('tag: '.length), type: 'tag' }
-      if (entry.includes('/')) return { name: entry, type: 'remote' }
-      return { name: entry, type: 'branch' }
-    })
-}
-
-export async function listGitLog(context, options = {}) {
-  const signal = options.signal
-  if (!(await isGitRepository(context.workspaceRoot, signal))) return { isGitRepository: false, commits: [] }
-  const result = await git([
-    'log',
-    '--all',
-    '--date=iso-strict',
-    '--max-count=200',
-    '--format=%H%x1f%h%x1f%P%x1f%an%x1f%aI%x1f%D%x1f%s%x1e',
-  ], context.workspaceRoot, { allowFailure: true, signal })
-  if (result.code !== 0) return { isGitRepository: true, commits: [] }
-  const commits = result.stdout.toString('utf8').split('\x1e')
-    .map((record) => record.trim())
-    .filter(Boolean)
-    .map((record) => {
-      const [hash = '', shortHash = '', parents = '', author = '', date = '', decorations = '', subject = ''] = record.split('\x1f')
-      return {
-        hash,
-        shortHash,
-        parents: parents ? parents.split(' ').filter(Boolean) : [],
-        author,
-        date,
-        subject,
-        decorations: parseGitDecorations(decorations),
-      }
-    })
-  return { isGitRepository: true, commits }
+  const tags = tagsResult.code === 0
+    ? tagsResult.stdout.toString('utf8').split('\n').map((line) => line.trim()).filter(Boolean)
+    : []
+  return { isGitRepository: true, current, branches, tags }
 }
 
 function countGitStatus(files) {

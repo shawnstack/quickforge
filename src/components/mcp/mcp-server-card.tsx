@@ -1,4 +1,5 @@
 import { Edit3, Loader2, RotateCw, Trash2 } from 'lucide-react'
+import { showConfirm } from '@/components/ui/confirm-dialog'
 import { t } from '@/lib/i18n'
 import type { McpServer } from '@/lib/types/mcp'
 
@@ -25,11 +26,28 @@ export function McpServerCard({ server, toggling, reconnecting, onToggle, onEdit
   const totalCount = server.toolCount ?? server.tools?.length ?? 0
   const hiddenCount = Math.max(0, totalCount - visibleTools.length)
   const canReconnect = server.enabled && server.status !== 'connected'
+  const windowsDesktop = server.builtin && server.name === 'windows-mcp'
+
+  const toggle = async () => {
+    if (windowsDesktop && !server.enabled) {
+      const confirmed = await showConfirm({
+        description: t('mcpWindowsConfirm'),
+        confirmLabel: t('enable'),
+        cancelLabel: t('cancel'),
+        variant: 'destructive',
+      })
+      if (!confirmed) return
+    }
+    onToggle(server)
+  }
 
   return (
     <div className="quickforge-settings-list-item">
       <div className="quickforge-settings-list-item-main">
         <div className="quickforge-settings-row-title">{server.name}</div>
+        {windowsDesktop && server.command === 'uvx' ? (
+          <div className="quickforge-settings-row-description">{t('mcpWindowsHint')}</div>
+        ) : null}
         <div className="quickforge-settings-row-description quickforge-settings-mono break-all">
           {server.transport === 'stdio'
             ? `${server.command} ${(server.args || []).join(' ')}`
@@ -63,7 +81,7 @@ export function McpServerCard({ server, toggling, reconnecting, onToggle, onEdit
             checked={server.enabled}
             aria-label={t('mcpEnabledSwitchLabel', { name: server.name })}
             disabled={toggling}
-            onChange={() => onToggle(server)}
+            onChange={toggle}
           />
           <span aria-hidden="true" />
         </label>

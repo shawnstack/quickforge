@@ -46,6 +46,7 @@ type WorkspaceInspectorProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onOpenCommitPush?: () => void
+  onOpenGitWorkbench?: () => void
   onOpenProjectInExplorer?: (project: ProjectInfo) => void
   onOpenProjectInVSCode?: (project: ProjectInfo) => void
   onOpenProjectInIDEA?: (project: ProjectInfo) => void
@@ -78,7 +79,7 @@ const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
   'side-chat',
 ])
 
-export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, botProcessAgent, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false, hideFileChanges = false }: WorkspaceInspectorProps) {
+export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenGitWorkbench, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, botProcessAgent, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false, hideFileChanges = false }: WorkspaceInspectorProps) {
   const gitState = useInspectorGitState()
   const { setChanges, setGitBranch, setIsGitRepository, setGitLoadStatus, setGitError, gitControllerRef } = gitState
 
@@ -513,6 +514,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
               refreshActiveReader={refreshActiveReader}
               onRevealInTree={revealFileInTree}
               onOpenCommitPush={onOpenCommitPush}
+              onOpenGitWorkbench={onOpenGitWorkbench}
               onOpenProjectInExplorer={onOpenProjectInExplorer}
               onOpenProjectInVSCode={onOpenProjectInVSCode}
               onOpenProjectInIDEA={onOpenProjectInIDEA}

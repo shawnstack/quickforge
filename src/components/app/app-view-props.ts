@@ -157,7 +157,10 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     onBranchCreated: workspace.handleBranchCreated,
     onSetGitToolsExpanded: gitState.setGitToolsExpanded,
     onSetGitCommitDialogOpen: gitState.setGitCommitDialogOpen,
-    onSetGitGraphOpen: gitState.setGitGraphOpen,
+    onSetGitGraphOpen: (open: boolean) => {
+      if (open) gitState.setGitWorkbenchTab('log')
+      gitState.setGitGraphOpen(open)
+    },
     onOpenSubagentRun: workspace.openSubagentRun,
     onOpenWorkspaceGitChanges: workspace.openWorkspaceGitChanges,
     onOpenProjectInExplorerWithFeedback: externalOpen.openProjectInExplorerWithFeedback,
@@ -179,7 +182,10 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     setBranchMenuOpen: gitState.setBranchMenuOpen,
     handleCheckoutTitleBranch: workspace.handleCheckoutTitleBranch,
     handleBranchCreated: workspace.handleBranchCreated,
-    setGitGraphOpen: gitState.setGitGraphOpen,
+    setGitGraphOpen: (open: boolean) => {
+      if (open) gitState.setGitWorkbenchTab('log')
+      gitState.setGitGraphOpen(open)
+    },
     openWorkspaceGitChanges: workspace.openWorkspaceGitChanges,
     worktree: {
       activePath: workspace.activeWorktreePath,
@@ -288,6 +294,10 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     open: workspaceInspectorOpen,
     onOpenChange: handleWorkspaceInspectorOpenChange,
     onOpenCommitPush: () => gitState.setGitCommitDialogOpen(true),
+    onOpenGitWorkbench: () => {
+      gitState.setGitWorkbenchTab('local')
+      gitState.setGitGraphOpen(true)
+    },
     onOpenProjectInExplorer: remoteClient ? undefined : externalOpen.openProjectInExplorerWithFeedback,
     onOpenProjectInVSCode: remoteClient ? undefined : externalOpen.openProjectInVSCodeWithFeedback,
     onOpenProjectInIDEA: remoteClient ? undefined : externalOpen.openProjectInIDEAWithFeedback,
@@ -318,6 +328,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
   const gitDialogsProps: ComponentProps<typeof AppGitDialogs>['git'] = {
     graphOpen: gitState.gitGraphOpen,
     onGraphOpenChange: gitState.setGitGraphOpen,
+    workbenchTab: gitState.gitWorkbenchTab,
     commitOpen: gitState.gitCommitDialogOpen,
     onCommitOpenChange: gitState.setGitCommitDialogOpen,
     project: agentManager.currentToolProject,

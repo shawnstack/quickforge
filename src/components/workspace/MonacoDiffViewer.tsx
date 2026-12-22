@@ -19,7 +19,9 @@ type MonacoDiffViewerProps = {
   language: string
   status: GitFileStatus
   sideBySide?: boolean
+  showOriginalLineNumbers?: boolean
   findNonce?: number
+  navigateDiffRequest?: { direction: 'next' | 'previous'; nonce: number }
 }
 
 const DEFAULT_MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace'
@@ -29,7 +31,18 @@ function resolveMonoFontFamily() {
   return getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || DEFAULT_MONO_FONT
 }
 
-export function MonacoDiffViewer({ projectId, path, oldContent, newContent, language, status, sideBySide = true, findNonce = 0 }: MonacoDiffViewerProps) {
+export function MonacoDiffViewer({
+  projectId,
+  path,
+  oldContent,
+  newContent,
+  language,
+  status,
+  sideBySide = true,
+  showOriginalLineNumbers = false,
+  findNonce = 0,
+  navigateDiffRequest,
+}: MonacoDiffViewerProps) {
   const theme = useAppTheme()
   const codeFontMetrics = useCodeFontMetrics()
   const [monacoReady, setMonacoReady] = useState(() => isLocalMonacoReady())
@@ -62,6 +75,21 @@ export function MonacoDiffViewer({ projectId, path, oldContent, newContent, lang
     if (!findNonce || !diffEditorRef.current) return
     void diffEditorRef.current.getModifiedEditor().getAction('actions.find')?.run()
   }, [findNonce])
+
+  useEffect(() => {
+    if (!navigateDiffRequest?.nonce || !diffEditorRef.current) return
+    const editor = diffEditorRef.current as MonacoEditor.IStandaloneDiffEditor & {
+      goToDiff?: (target: 'next' | 'previous') => void
+    }
+    editor.goToDiff?.(navigateDiffRequest.direction)
+  }, [navigateDiffRequest])
+
+  useEffect(() => {
+    if (!diffEditorRef.current) return
+    diffEditorRef.current.getOriginalEditor().updateOptions({
+      lineNumbers: showOriginalLineNumbers ? 'on' : 'off',
+    })
+  }, [showOriginalLineNumbers])
 
   const monacoTheme = useMemo(
     () => (monacoReady ? syncQuickForgeMonacoTheme(theme === 'dark' ? 'dark' : 'light') : (theme === 'dark' ? 'vs-dark' : 'vs')),
@@ -96,10 +124,10 @@ export function MonacoDiffViewer({ projectId, path, oldContent, newContent, lang
     },
   }), [codeFontMetrics.fontSize, codeFontMetrics.lineHeight, fontFamily, sideBySide])
 
-  /** 左右两栏 diff 只保留一列行号（右栏新文件），隐藏左栏原文件行号。 */
+  /** 默认左右两栏 diff 只保留右栏行号；IDEA 工作台可开启双栏行号。 */
   const handleDiffMount: DiffOnMount = (editor) => {
     diffEditorRef.current = editor
-    editor.getOriginalEditor().updateOptions({ lineNumbers: 'off' })
+    editor.getOriginalEditor().updateOptions({ lineNumbers: showOriginalLineNumbers ? 'on' : 'off' })
   }
 
   if (!monacoReady) {

@@ -111,8 +111,9 @@ export function useAppWorkspaceServices({
     const projectId = agentManager.currentToolProject?.id
     if (!projectId) return
     setArtifactPreviewOpen(false)
-    requestWorkspaceInspector({ projectId, kind: 'review', view: 'changes' })
-  }, [agentManager.currentToolProject?.id, requestWorkspaceInspector, setArtifactPreviewOpen])
+    gitState.setGitWorkbenchTab('local')
+    gitState.setGitGraphOpen(true)
+  }, [agentManager.currentToolProject?.id, gitState, setArtifactPreviewOpen])
 
   const activeWorktreePath = agentManager.currentWorktree?.status === 'missing'
     ? undefined

@@ -12,11 +12,13 @@ import { SshHostKeyDialog } from '@/components/ssh/SshHostKeyDialog'
 import { useSshSettings } from '@/lib/ssh-settings'
 import { useSshStore } from '@/stores/ssh-store'
 import type { ProjectInfo } from '@/lib/types'
+import type { GitWorkbenchTab } from '@/stores/git-store'
 import type { SkillsDialogRequest } from '@/stores/ui-store'
 
 type GitDialogsProps = {
   graphOpen: boolean
   onGraphOpenChange: (open: boolean) => void
+  workbenchTab: GitWorkbenchTab
   commitOpen: boolean
   onCommitOpenChange: (open: boolean) => void
   project?: ProjectInfo
@@ -66,9 +68,15 @@ export function AppGitDialogs({ git }: { git: GitDialogsProps }) {
     <>
       {git.graphOpen && project?.id ? (
         <GitGraphDialog
+          key={`${project.id}:${git.worktreePath ?? ''}:${git.workbenchTab}`}
           projectId={project.id}
           projectName={project.name}
           worktreePath={git.worktreePath}
+          initialTab={git.workbenchTab}
+          status={git.status}
+          onStatusChange={git.onStatusChange}
+          onCheckout={git.onCheckout}
+          onCompleted={git.onCompleted}
           onClose={() => git.onGraphOpenChange(false)}
         />
       ) : null}

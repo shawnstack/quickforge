@@ -62,6 +62,7 @@ type WorkspaceInspectorSplitBodyProps = {
   refreshActiveReader: () => void
   onRevealInTree: (path: string) => void
   onOpenCommitPush?: () => void
+  onOpenGitWorkbench?: () => void
   onOpenProjectInExplorer?: (project: ProjectInfo) => void
   onOpenProjectInVSCode?: (project: ProjectInfo) => void
   onOpenProjectInIDEA?: (project: ProjectInfo) => void
@@ -100,6 +101,7 @@ export function WorkspaceInspectorSplitBody({
   refreshActiveReader,
   onRevealInTree,
   onOpenCommitPush,
+  onOpenGitWorkbench,
   onOpenProjectInExplorer,
   onOpenProjectInVSCode,
   onOpenProjectInIDEA,
@@ -234,6 +236,7 @@ export function WorkspaceInspectorSplitBody({
                 showExternalOpen={showExternalOpen}
                 onOpenSelectedChangeExternally={(target) => { void handleOpenSelectedChangeExternally(target) }}
                 onOpenCommitPush={onOpenCommitPush}
+                onOpenGitWorkbench={onOpenGitWorkbench}
                 reviewFiles={git.reviewFiles}
                 expandedDiffPath={gitState.expandedDiffPath}
                 expandedDiff={gitState.expandedDiff}

@@ -26,13 +26,19 @@ vi.mock('@/components/bots/bots-data', async (importOriginal) => {
   return { ...actual, fetchBotMemory: async () => ({ content: '' }) }
 })
 vi.mock('@/components/workspace/workspace-api', () => ({
-  getGitLog: async () => ({ commits: [] }),
+  getGitLog: async () => ({ isGitRepository: true, commits: [] }),
+  getGitStatus: async () => ({ isGitRepository: true, files: [] }),
+  getGitWorktrees: async () => ({ isGitRepository: true, worktrees: [] }),
+  getGitCommitDetail: async () => null,
+  getGitCommitFileDiff: async () => null,
+  fetchGitRemote: async () => ({ isGitRepository: true, files: [] }),
+  pullGitBranch: async () => ({ isGitRepository: true, files: [] }),
   commitAndPushGitChanges: async () => ({}),
   commitGitChanges: async () => ({}),
   generateGitCommitMessage: async () => 'generated',
   pushGitBranch: async () => ({}),
   createGitBranch: async () => ({}),
-  getGitBranches: async () => ({ branches: [] }),
+  getGitBranches: async () => ({ isGitRepository: true, branches: [], tags: [] }),
 }))
 
 /**

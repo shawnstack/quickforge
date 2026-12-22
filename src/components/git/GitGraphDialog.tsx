@@ -1,162 +1,351 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { GitBranch, GitGraph, Loader2, RefreshCw, Tag, X } from 'lucide-react'
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ChevronDown,
+  CloudDownload,
+  GitBranch,
+  GitGraph,
+  Loader2,
+  RefreshCw,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { getGitLog } from '@/components/workspace/workspace-api'
-import type { GitLogCommit, GitLogDecoration } from '@/components/workspace/workspace-types'
-import { getDateLocale, t } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
+import { GitBranchMenu } from '@/components/git/GitBranchMenu'
+import {
+  fetchGitRemote,
+  getGitStatus,
+  pullGitBranch,
+  pushGitBranch,
+} from '@/components/workspace/workspace-api'
+import type { GitStatusResponse } from '@/components/workspace/workspace-types'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import { useModalIsolation } from '@/hooks/useModalIsolation'
+import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import type { GitWorkbenchTab } from '@/stores/git-store'
+import { GitWorkbenchLocalChanges } from './GitWorkbenchLocalChanges'
+import { GitWorkbenchLog } from './GitWorkbenchLog'
 
 type GitGraphDialogProps = {
   projectId: string
   projectName: string
   worktreePath?: string
+  initialTab?: GitWorkbenchTab
+  status?: GitStatusResponse
+  onStatusChange?: (status: GitStatusResponse) => void
+  onCheckout?: (branch: string) => Promise<void>
+  onCompleted?: (status: GitStatusResponse) => void
   onClose: () => void
 }
 
-function formatCommitDate(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat(getDateLocale(), {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date)
-}
+type RemoteAction = 'fetch' | 'pull' | 'push'
 
-function decorationClass(decoration: GitLogDecoration) {
-  if (decoration.type === 'head') return 'border-amber-500 text-foreground'
-  if (decoration.type === 'tag') return 'border-emerald-600 text-emerald-700 dark:text-emerald-300'
-  if (decoration.type === 'remote') return 'border-border text-muted-foreground'
-  return 'border-border bg-muted/30 text-muted-foreground'
-}
-
-function CommitDecoration({ decoration }: { decoration: GitLogDecoration }) {
-  return (
-    <span className={cn('inline-flex h-6 items-center gap-1 rounded-lg border px-2 text-xs', decorationClass(decoration))}>
-      {decoration.type === 'tag' ? <Tag className="size-3" /> : <GitBranch className="size-3" />}
-      <span>{decoration.name}</span>
-    </span>
-  )
-}
-
-function CommitGraphCell({ index, isLast }: { index: number; isLast: boolean }) {
-  return (
-    <div className="relative flex h-full min-h-14 w-full justify-center" aria-hidden="true">
-      {!isLast ? <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-amber-500/20" /> : null}
-      {index > 0 ? <div className="absolute left-1/2 top-0 h-1/2 w-px -translate-x-1/2 bg-amber-500/20" /> : null}
-      <div className={cn('relative z-10 mt-5 rounded-full border bg-background', index === 0 ? 'size-3.5 border-2 border-amber-500/80' : 'size-2.5 border-amber-500/65')} />
-    </div>
-  )
-}
-
-export function GitGraphDialog({ projectId, projectName, worktreePath, onClose }: GitGraphDialogProps) {
-  const [commits, setCommits] = useState<GitLogCommit[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string>()
+/** IDEA 风格 Git 工作台弹窗：整合 Local Changes 树形勾选/常驻并排 Diff 与三栏联动 Git Log。 */
+export function GitGraphDialog({
+  projectId,
+  projectName,
+  worktreePath,
+  initialTab = 'log',
+  status: externalStatus,
+  onStatusChange,
+  onCheckout,
+  onCompleted,
+  onClose,
+}: GitGraphDialogProps) {
+  const [activeTab, setActiveTab] = useState<GitWorkbenchTab>(initialTab)
+  const [statusOverride, setStatusOverride] = useState<GitStatusResponse | undefined>(undefined)
+  const localStatus = statusOverride ?? externalStatus
+  const [statusLoading, setStatusLoading] = useState(false)
+  const [refreshToken, setRefreshToken] = useState(0)
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false)
+  const [remoteBusy, setRemoteBusy] = useState<RemoteAction>()
+  const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'error' } | null>(null)
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
+  const statusSeqRef = useRef(0)
+  const statusAbortRef = useRef<AbortController | null>(null)
+  const noticeTimerRef = useRef<number | undefined>(undefined)
 
   useDialogFocusTrap(dialogRef)
   useModalIsolation(dialogRef)
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    setError(undefined)
-    try {
-      const payload = await getGitLog(projectId, worktreePath)
-      setCommits(payload.commits)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('gitGraphFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [projectId, worktreePath])
+  const showNotice = useCallback((text: string, tone: 'info' | 'error' = 'info') => {
+    setNotice({ text, tone })
+    window.clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2600)
+  }, [])
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void refresh() }, 0)
-    return () => window.clearTimeout(timer)
-  }, [refresh])
+    return () => window.clearTimeout(noticeTimerRef.current)
+  }, [])
+
+  const refreshStatus = useCallback(async (force = true) => {
+    if (typeof getGitStatus !== 'function') return
+    statusAbortRef.current?.abort()
+    const seq = statusSeqRef.current + 1
+    statusSeqRef.current = seq
+    const controller = new AbortController()
+    statusAbortRef.current = controller
+    setStatusLoading(true)
+    try {
+      const payload = await getGitStatus(projectId, controller.signal, { force, worktreePath })
+      if (statusSeqRef.current !== seq) return
+      setStatusOverride(payload)
+      onStatusChange?.(payload)
+    } catch (err: unknown) {
+      if (statusSeqRef.current !== seq) return
+      if (err instanceof DOMException && err.name === 'AbortError') return
+    } finally {
+      if (statusSeqRef.current === seq) setStatusLoading(false)
+    }
+  }, [onStatusChange, projectId, worktreePath])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshStatus(false)
+    }, 0)
+    return () => {
+      window.clearTimeout(timer)
+      statusAbortRef.current?.abort()
+    }
+  }, [refreshStatus])
+
+  useEffect(() => {
+    if (!branchMenuOpen) return
+    const closeMenu = () => setBranchMenuOpen(false)
+    window.addEventListener('click', closeMenu)
+    return () => window.removeEventListener('click', closeMenu)
+  }, [branchMenuOpen])
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      if (branchMenuOpen) {
+        setBranchMenuOpen(false)
+        return
+      }
+      onClose()
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [onClose])
+  }, [branchMenuOpen, onClose])
 
-  const rows = useMemo(() => commits, [commits])
+  const handleStatusUpdated = useCallback((nextStatus: GitStatusResponse) => {
+    setStatusOverride(nextStatus)
+    onStatusChange?.(nextStatus)
+    setRefreshToken((value) => value + 1)
+  }, [onStatusChange])
+
+  const handleRefreshAll = useCallback(() => {
+    void refreshStatus(true)
+    setRefreshToken((value) => value + 1)
+  }, [refreshStatus])
+
+  const runRemoteAction = useCallback(async (action: RemoteAction) => {
+    if (remoteBusy) return
+    setRemoteBusy(action)
+    try {
+      let nextStatus: GitStatusResponse | undefined
+      if (action === 'fetch' && typeof fetchGitRemote === 'function') {
+        nextStatus = await fetchGitRemote(projectId, worktreePath)
+        showNotice(t('gitWorkbenchFetchDone'))
+      } else if (action === 'pull' && typeof pullGitBranch === 'function') {
+        nextStatus = await pullGitBranch(projectId, worktreePath)
+        showNotice(t('gitWorkbenchPullDone'))
+      } else if (action === 'push' && typeof pushGitBranch === 'function') {
+        nextStatus = await pushGitBranch(projectId, worktreePath)
+        showNotice(t('gitOperationCompleted'))
+      }
+      if (nextStatus) {
+        handleStatusUpdated(nextStatus)
+        onCompleted?.(nextStatus)
+      }
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : t('gitOperationFailed'), 'error')
+    } finally {
+      setRemoteBusy(undefined)
+    }
+  }, [handleStatusUpdated, onCompleted, projectId, remoteBusy, showNotice, worktreePath])
+
+  const dirtyCount = localStatus?.counts?.total ?? localStatus?.files?.length ?? 0
 
   return createPortal(
-    <div className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6 backdrop-blur-sm" onClick={(event) => event.target === event.currentTarget ? onClose() : undefined}>
+    <div
+      className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm sm:p-5"
+      onClick={(event) => (event.target === event.currentTarget ? onClose() : undefined)}
+    >
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="quickforge-dialog-panel-in flex h-[78vh] w-[86vw] max-w-[1500px] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-quickforge"
+        className="quickforge-dialog-panel-in flex qf-git-workbench h-[86vh] w-[92vw] max-w-[1560px] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-quickforge"
       >
-        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5">
-          <GitGraph className="size-5 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <div id={titleId} className="truncate text-base font-medium text-foreground">{t('gitGraph')}</div>
-            <div className="truncate text-xs text-muted-foreground">{projectName}</div>
+        <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-4">
+          <GitGraph className="size-4 shrink-0 text-muted-foreground" />
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <span id={titleId} className="truncate text-sm font-semibold text-foreground">
+              {t('gitWorkbenchTitle')}
+            </span>
+            <span className="hidden truncate text-xs text-muted-foreground sm:inline">· {projectName}</span>
           </div>
-          <Button variant="ghost" size="icon" className="size-8" onClick={() => void refresh()} aria-label={t('refresh')} disabled={loading}>
-            {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+
+          <div className="ml-1 inline-flex items-center rounded-lg bg-muted p-0.5" role="tablist" aria-label={t('gitWorkbenchTitle')}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'local'}
+              className={cn(
+                'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                activeTab === 'local'
+                  ? 'border border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={() => setActiveTab('local')}
+            >
+              <span>{t('gitWorkbenchTabLocal')}</span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{dirtyCount}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'log'}
+              className={cn(
+                'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                activeTab === 'log'
+                  ? 'border border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={() => setActiveTab('log')}
+            >
+              <span>{t('gitWorkbenchTabLog')}</span>
+            </button>
+          </div>
+
+          {notice ? (
+            <span
+              className={cn(
+                'hidden max-w-xs truncate rounded-md px-2 py-0.5 text-[11.5px] lg:inline-block',
+                notice.tone === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {notice.text}
+            </span>
+          ) : null}
+
+          <div className="flex-1" />
+
+          {localStatus?.branch && onCheckout ? (
+            <div className="relative" onClick={(event) => event.stopPropagation()}>
+              <button
+                type="button"
+                className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)]"
+                onClick={() => setBranchMenuOpen((value) => !value)}
+                aria-expanded={branchMenuOpen}
+              >
+                <GitBranch className="size-3.5 text-muted-foreground" />
+                <span className="max-w-[160px] truncate">{localStatus.branch}</span>
+                <ChevronDown className={cn('size-3 text-muted-foreground transition-transform', branchMenuOpen && 'rotate-180')} />
+              </button>
+              {branchMenuOpen ? (
+                <GitBranchMenu
+                  projectId={projectId}
+                  worktreePath={worktreePath}
+                  currentBranch={localStatus.branch}
+                  dirtyCount={dirtyCount}
+                  className="left-auto right-0 top-9"
+                  onCheckout={async (branch) => {
+                    await onCheckout(branch)
+                    setBranchMenuOpen(false)
+                    handleRefreshAll()
+                  }}
+                  onCreated={(nextStatus) => {
+                    handleStatusUpdated(nextStatus)
+                    onCompleted?.(nextStatus)
+                    setBranchMenuOpen(false)
+                  }}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={() => void runRemoteAction('fetch')}
+            disabled={Boolean(remoteBusy)}
+            aria-label={t('gitWorkbenchFetch')}
+            title={t('gitWorkbenchFetch')}
+          >
+            {remoteBusy === 'fetch' ? <Loader2 className="size-3.5 animate-spin" /> : <CloudDownload className="size-3.5" />}
           </Button>
-          <Button variant="ghost" size="icon" className="size-8" onClick={onClose} aria-label={t('close')}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={() => void runRemoteAction('pull')}
+            disabled={Boolean(remoteBusy)}
+            aria-label={t('gitWorkbenchPull')}
+            title={t('gitWorkbenchPull')}
+          >
+            {remoteBusy === 'pull' ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowDownToLine className="size-3.5" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={() => void runRemoteAction('push')}
+            disabled={Boolean(remoteBusy)}
+            aria-label={t('gitPushOnly')}
+            title={t('gitPushOnly')}
+          >
+            {remoteBusy === 'push' ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUpFromLine className="size-3.5" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={handleRefreshAll}
+            disabled={statusLoading}
+            aria-label={t('refresh')}
+            title={t('refresh')}
+          >
+            {statusLoading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={onClose}
+            aria-label={t('close')}
+            title={t('close')}
+          >
             <X className="size-4" />
           </Button>
         </div>
 
-        <div className="grid shrink-0 grid-cols-[72px_minmax(360px,1fr)_160px_140px_120px] border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] text-sm font-medium text-muted-foreground">
-          <div className="border-r border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3">{t('graphColumn')}</div>
-          <div className="border-r border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3">{t('description')}</div>
-          <div className="border-r border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3">{t('date')}</div>
-          <div className="border-r border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3">{t('author')}</div>
-          <div className="px-5 py-3">{t('commit')}</div>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-auto">
-          {loading ? (
-            <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" />
-              <span>{t('loading')}</span>
-            </div>
-          ) : error ? (
-            <div className="m-5 rounded-2xl border border-border bg-muted/30 p-5 text-sm text-muted-foreground">{error}</div>
-          ) : rows.length === 0 ? (
-            <div className="m-5 rounded-2xl border border-border bg-muted/30 p-5 text-sm text-muted-foreground">{t('noGitCommits')}</div>
-          ) : rows.map((commit, index) => {
-            const highlighted = commit.decorations.some((decoration) => decoration.type === 'head' || decoration.name ==='HEAD')
-            return (
-              <div
-                key={commit.hash}
-                className={cn(
-                  'grid min-h-14 grid-cols-[72px_minmax(360px,1fr)_160px_140px_120px] border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] text-sm',
-                  highlighted ? '' : 'bg-background',
-                )}
-              >
-                <CommitGraphCell index={index} isLast={index === rows.length - 1} />
-                <div className="flex min-w-0 items-center gap-2 px-5 py-3">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    {commit.decorations.map((decoration) => <CommitDecoration key={`${commit.hash}:${decoration.type}:${decoration.name}`} decoration={decoration} />)}
-                    <span className="min-w-0 break-words">{commit.subject}</span>
-                  </div>
-                </div>
-                <div className="flex items-center border-l border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 text-muted-foreground">{formatCommitDate(commit.date)}</div>
-                <div className="flex min-w-0 items-center border-l border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 text-muted-foreground">
-                  <span className="truncate">{commit.author}</span>
-                </div>
-                <div className="flex items-center border-l border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 font-mono text-muted-foreground">{commit.shortHash}</div>
-              </div>
-            )
-          })}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {activeTab === 'local' ? (
+            <GitWorkbenchLocalChanges
+              projectId={projectId}
+              worktreePath={worktreePath}
+              status={localStatus}
+              loading={statusLoading}
+              onStatusChange={handleStatusUpdated}
+              onCompleted={onCompleted}
+              onNotify={(text) => showNotice(text)}
+            />
+          ) : (
+            <GitWorkbenchLog
+              projectId={projectId}
+              worktreePath={worktreePath}
+              refreshToken={refreshToken}
+              onNotify={(text) => showNotice(text)}
+            />
+          )}
         </div>
       </div>
     </div>,

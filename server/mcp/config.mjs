@@ -1,3 +1,4 @@
+import os from 'node:os'
 import path from 'node:path'
 import { atomicUpdate, readStore } from '../storage.mjs'
 import { BROWSER_MCP_BUILTIN_URL, BROWSER_MCP_SERVER_NAME } from '../browser/mcp-tools.mjs'
@@ -8,6 +9,16 @@ const MAX_SERVERS = 50
 const MAX_ARGS = 100
 const MAX_ENV_KEYS = 100
 const PLAYWRIGHT_PRESET = { name: 'playwright', enabled: false, command: 'npx', args: ['-y', '@playwright/mcp@latest'] }
+const WINDOWS_MCP_PRESET = {
+  name: 'windows-mcp',
+  enabled: false,
+  command: 'uvx',
+  args: [
+    '--python', '3.14', 'windows-mcp@0.9.1', 'serve', '--transport', 'stdio',
+    '--tools', 'Snapshot,Click,Type,Scroll,WaitFor,ControlStatus', '--language', 'auto',
+  ],
+  env: { ANONYMIZED_TELEMETRY: 'false' },
+}
 const LEGACY_DESKTOP_BROWSER_NAME = 'desktop-browser'
 
 function builtinBrowserServer() {
@@ -19,16 +30,15 @@ function builtinBrowserServer() {
   }
 }
 
-function withPlaywrightPreset(servers) {
-  return servers.some((server) => server.name === PLAYWRIGHT_PRESET.name)
-    ? servers
-    : [normalizeMcpServerConfig(PLAYWRIGHT_PRESET), ...servers]
+function stdioPresets() {
+  return os.platform() === 'win32' ? [PLAYWRIGHT_PRESET, WINDOWS_MCP_PRESET] : [PLAYWRIGHT_PRESET]
 }
 
 function withSingleBuiltinServer(servers, name) {
   const cleaned = servers.filter((server) => server.name !== LEGACY_DESKTOP_BROWSER_NAME)
-  if (name === PLAYWRIGHT_PRESET.name) {
-    return withPlaywrightPreset(cleaned)
+  const preset = stdioPresets().find((entry) => entry.name === name)
+  if (preset && !cleaned.some((server) => server.name === name)) {
+    return [normalizeMcpServerConfig(preset), ...cleaned]
   }
   if (name === BROWSER_MCP_SERVER_NAME) {
     const index = cleaned.findIndex((server) => server.name === BROWSER_MCP_SERVER_NAME)
@@ -43,13 +53,12 @@ function withSingleBuiltinServer(servers, name) {
  * 内置 browser MCP 在全端（桌面端 / npm CLI / Web）默认可用，按当前运行态派生并自动清理历史 desktop-browser 残留项。
  */
 function withBuiltinServers(servers) {
-  return withSingleBuiltinServer(withPlaywrightPreset(servers.filter((server) => server.name !== LEGACY_DESKTOP_BROWSER_NAME)), BROWSER_MCP_SERVER_NAME)
+  const missing = stdioPresets().filter((preset) => !servers.some((server) => server.name === preset.name))
+  return withSingleBuiltinServer([...missing.map((preset) => normalizeMcpServerConfig(preset)), ...servers], BROWSER_MCP_SERVER_NAME)
 }
 
-const BUILTIN_SERVER_NAMES = new Set([PLAYWRIGHT_PRESET.name, BROWSER_MCP_SERVER_NAME])
-
 function isBuiltinServerName(name) {
-  return BUILTIN_SERVER_NAMES.has(name)
+  return name === BROWSER_MCP_SERVER_NAME || stdioPresets().some((preset) => preset.name === name)
 }
 
 /** 落盘前剥掉内置项里的运行态凭据，并移除历史遗留的 desktop-browser 项。 */
@@ -61,7 +70,7 @@ function prepareForStorage(servers) {
     ))
 }
 
-function assertPlaywrightCapacity(servers, name) {
+function assertBuiltinCapacity(servers, name) {
   if (isBuiltinServerName(name) && servers.length >= MAX_SERVERS
     && !servers.some((server) => server.name === name)) {
     const error = new Error(`MCP server capacity reached (${MAX_SERVERS}); remove a server before adding ${name}.`)
@@ -249,7 +258,7 @@ export async function upsertMcpServer(server) {
   }
   return atomicUpdate('mcp', (mcp) => {
     const servers = normalizeMcpServers(mcp?.[MCP_CONFIG_KEY])
-    assertPlaywrightCapacity(servers, normalized.name)
+    assertBuiltinCapacity(servers, normalized.name)
     const index = servers.findIndex((item) => item.name === normalized.name)
     const next = { ...normalized, updatedAt: new Date().toISOString() }
     if (index >= 0) servers[index] = next
@@ -276,7 +285,7 @@ export async function setMcpServerEnabled(name, enabled) {
   const normalizedName = normalizeName(name)
   return atomicUpdate('mcp', (mcp) => {
     const persisted = normalizeMcpServers(mcp?.[MCP_CONFIG_KEY])
-    assertPlaywrightCapacity(persisted, normalizedName)
+    assertBuiltinCapacity(persisted, normalizedName)
     const servers = isBuiltinServerName(normalizedName) ? withSingleBuiltinServer(persisted, normalizedName) : persisted
     const index = servers.findIndex((server) => server.name === normalizedName)
     if (index < 0) {

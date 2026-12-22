@@ -1,5 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { Check, ChevronDown, GitCommitHorizontal, RefreshCw } from 'lucide-react'
+import { Check, ChevronDown, GitCommitHorizontal, GitGraph, RefreshCw } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { ProjectInfo } from '@/lib/types'
@@ -38,6 +38,7 @@ type WorkspaceReviewPanelProps = {
   showExternalOpen: boolean
   onOpenSelectedChangeExternally: (target: 'explorer' | 'vscode' | 'idea') => void
   onOpenCommitPush?: () => void
+  onOpenGitWorkbench?: () => void
   reviewFiles: GitChangedFile[]
   expandedDiffPath?: string
   expandedDiff?: GitFileDiffResponse
@@ -56,7 +57,7 @@ type WorkspaceReviewPanelProps = {
 }
 
 /** 「审查」视图：Git 重试/加载/非仓库态 + 过滤菜单 + 变更列表。 */
-export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoading, isGitRepository, loadGitStatus, reviewFilter, setReviewFilter, reviewFilterOpen, setReviewFilterOpen, reviewFilterRef, selectedReviewFile, showExternalOpen, onOpenSelectedChangeExternally, onOpenCommitPush, reviewFiles, expandedDiffPath, expandedDiff, expandedDiffLoading, expandedDiffError, expandedDiffNoChanges, toggleReviewDiff, onOpenChangedFile, onRestoreFile, onStageFile, onUnstageFile, onRestoreAll, onStageAll, onUnstageAll, pendingGitAction }: WorkspaceReviewPanelProps) {
+export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoading, isGitRepository, loadGitStatus, reviewFilter, setReviewFilter, reviewFilterOpen, setReviewFilterOpen, reviewFilterRef, selectedReviewFile, showExternalOpen, onOpenSelectedChangeExternally, onOpenCommitPush, onOpenGitWorkbench, reviewFiles, expandedDiffPath, expandedDiff, expandedDiffLoading, expandedDiffError, expandedDiffNoChanges, toggleReviewDiff, onOpenChangedFile, onRestoreFile, onStageFile, onUnstageFile, onRestoreAll, onStageAll, onUnstageAll, pendingGitAction }: WorkspaceReviewPanelProps) {
   if (shouldShowWorkspaceGitRetry(gitLoadStatus)) {
     return (
       <div className="p-2 text-sm text-destructive">
@@ -138,6 +139,17 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
               onOpenInVSCode={() => { onOpenSelectedChangeExternally('vscode') }}
               onOpenInIDEA={() => { onOpenSelectedChangeExternally('idea') }}
             />
+          ) : null}
+          {onOpenGitWorkbench ? (
+            <button
+              type="button"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
+              onClick={onOpenGitWorkbench}
+              aria-label={t('gitWorkbenchOpen')}
+              title={t('gitWorkbenchOpen')}
+            >
+              <GitGraph className="size-3.5" />
+            </button>
           ) : null}
           {onOpenCommitPush ? (
             <button

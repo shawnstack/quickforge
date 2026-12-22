@@ -2,9 +2,12 @@ import type {
   CommandLogResponse,
   GitBranchesResponse,
   GitCheckoutResponse,
+  GitCommitDetailResponse,
+  GitCommitFileDiffResponse,
   GitCommitPushResponse,
   GitCreateBranchResponse,
   GitFileDiffResponse,
+  GitLogQueryOptions,
   GitLogResponse,
   GitOperationResponse,
   GitStatusResponse,
@@ -376,12 +379,24 @@ export function restoreGitFile(projectId: string, path: string, worktreePath?: s
   return gitPostJson<GitOperationResponse>('/api/git/restore', { projectId, path, ...(worktreePath ? { worktreePath } : {}) })
 }
 
+export function restoreGitPaths(projectId: string, paths: string[], worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/restore-paths', { projectId, paths, ...(worktreePath ? { worktreePath } : {}) })
+}
+
 export function restoreAllGitChanges(projectId: string, worktreePath?: string) {
   return gitPostJson<GitOperationResponse>('/api/git/restore-all', { projectId, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function getGitBranches(projectId: string, worktreePath?: string) {
-  return fetchJson<GitBranchesResponse>(`/api/git/branches?${projectQuery(projectId, worktreePath)}`)
+export function fetchGitRemote(projectId: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/fetch', { projectId, ...(worktreePath ? { worktreePath } : {}) })
+}
+
+export function pullGitBranch(projectId: string, worktreePath?: string) {
+  return gitPostJson<GitOperationResponse>('/api/git/pull', { projectId, ...(worktreePath ? { worktreePath } : {}) })
+}
+
+export function getGitBranches(projectId: string, worktreePath?: string, signal?: AbortSignal) {
+  return fetchJson<GitBranchesResponse>(`/api/git/branches?${projectQuery(projectId, worktreePath)}`, signal)
 }
 
 export function checkoutGitBranch(projectId: string, branch: string, worktreePath?: string) {
@@ -392,14 +407,40 @@ export function createGitBranch(projectId: string, branch: string, worktreePath?
   return gitPostJson<GitCreateBranchResponse>('/api/git/create-branch', { projectId, branch, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function getGitLog(projectId: string, worktreePath?: string) {
-  return fetchJson<GitLogResponse>(`/api/git/log?${projectQuery(projectId, worktreePath)}`)
+export function getGitLog(projectId: string, worktreePath?: string, options: GitLogQueryOptions = {}) {
+  const params = new URLSearchParams({ projectId })
+  if (worktreePath) params.set('worktreePath', worktreePath)
+  if (options.branch && options.branch !== 'all') params.set('branch', options.branch)
+  if (options.author) params.set('author', options.author)
+  if (options.search) params.set('search', options.search)
+  if (typeof options.skip === 'number' && options.skip > 0) params.set('skip', String(options.skip))
+  if (typeof options.limit === 'number' && options.limit > 0) params.set('limit', String(options.limit))
+  return fetchJson<GitLogResponse>(`/api/git/log?${params}`, options.signal)
+}
+
+export function getGitCommitDetail(projectId: string, hash: string, worktreePath?: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ projectId, hash })
+  if (worktreePath) params.set('worktreePath', worktreePath)
+  return fetchJson<GitCommitDetailResponse>(`/api/git/commit-detail?${params}`, signal)
+}
+
+export function getGitCommitFileDiff(projectId: string, hash: string, path: string, worktreePath?: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ projectId, hash, path })
+  if (worktreePath) params.set('worktreePath', worktreePath)
+  return fetchJson<GitCommitFileDiffResponse>(`/api/git/commit-file-diff?${params}`, signal)
 }
 
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { modelReferenceFromModel } from '@/lib/model-reference'
 
-export function generateGitCommitMessage(projectId: string, model: unknown, thinkingLevel: unknown, includeUnstaged: boolean, worktreePath?: string) {
+export function generateGitCommitMessage(
+  projectId: string,
+  model: unknown,
+  thinkingLevel: unknown,
+  includeUnstaged: boolean,
+  worktreePath?: string,
+  options: { paths?: string[] } = {},
+) {
   return postJson<{ message: string }>('/api/git/generate-commit-message', {
     projectId,
     ...(worktreePath ? { worktreePath } : {}),
@@ -407,19 +448,46 @@ export function generateGitCommitMessage(projectId: string, model: unknown, thin
     model,
     thinkingLevel,
     includeUnstaged,
+    ...(options.paths ? { paths: options.paths } : {}),
   })
 }
 
-export function commitGitChanges(projectId: string, message: string, includeUnstaged: boolean, worktreePath?: string) {
-  return gitPostJson<GitOperationResponse>('/api/git/commit', { projectId, message, includeUnstaged, ...(worktreePath ? { worktreePath } : {}) })
+export function commitGitChanges(
+  projectId: string,
+  message: string,
+  includeUnstaged: boolean,
+  worktreePath?: string,
+  options: { paths?: string[]; amend?: boolean } = {},
+) {
+  return gitPostJson<GitOperationResponse>('/api/git/commit', {
+    projectId,
+    message,
+    includeUnstaged,
+    ...(worktreePath ? { worktreePath } : {}),
+    ...(options.paths ? { paths: options.paths } : {}),
+    ...(options.amend ? { amend: true } : {}),
+  })
 }
 
 export function pushGitBranch(projectId: string, worktreePath?: string) {
   return gitPostJson<GitOperationResponse>('/api/git/push', { projectId, ...(worktreePath ? { worktreePath } : {}) })
 }
 
-export function commitAndPushGitChanges(projectId: string, message: string, includeUnstaged: boolean, worktreePath?: string) {
-  return gitPostJson<GitCommitPushResponse>('/api/git/commit-and-push', { projectId, message, includeUnstaged, ...(worktreePath ? { worktreePath } : {}) })
+export function commitAndPushGitChanges(
+  projectId: string,
+  message: string,
+  includeUnstaged: boolean,
+  worktreePath?: string,
+  options: { paths?: string[]; amend?: boolean } = {},
+) {
+  return gitPostJson<GitCommitPushResponse>('/api/git/commit-and-push', {
+    projectId,
+    message,
+    includeUnstaged,
+    ...(worktreePath ? { worktreePath } : {}),
+    ...(options.paths ? { paths: options.paths } : {}),
+    ...(options.amend ? { amend: true } : {}),
+  })
 }
 
 export function getGitWorktrees(projectId: string, signal?: AbortSignal) {

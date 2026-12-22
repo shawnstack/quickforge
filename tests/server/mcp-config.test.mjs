@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import os from 'node:os'
 import path from 'node:path'
 import { atomicUpdate } from '../../server/storage.mjs'
 
@@ -20,7 +21,56 @@ const withMetadata = (servers) => [browserBuiltin, ...servers.map((server) => se
 const preset = { name: 'playwright', enabled: false, transport: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'], url: '', cwd: '', env: {}, updatedAt: expect.any(String) }
 const otherServers = (count) => Array.from({ length: count }, (_, i) => normalizeMcpServerConfig(stdioServer({ name: `srv-${i}` })))
 
+afterEach(() => vi.restoreAllMocks())
+
+describe('Windows-MCP preset', () => {
+  beforeEach(() => { vi.spyOn(os, 'platform').mockReturnValue('win32') })
+
+  it('derives a disabled local preset without writing or sharing mutable arguments', async () => {
+    const servers = await readMcpServers()
+    expect(servers.map((server) => server.name)).toEqual(['browser', 'playwright', 'windows-mcp'])
+    const windows = servers[2]
+    expect(windows).toMatchObject({
+      builtin: true, enabled: false, transport: 'stdio', command: 'uvx',
+      args: ['--python', '3.14', 'windows-mcp@0.9.1', 'serve', '--transport', 'stdio', '--tools', 'Snapshot,Click,Type,Scroll,WaitFor,ControlStatus', '--language', 'auto'],
+      env: { ANONYMIZED_TELEMETRY: 'false' },
+    })
+    windows.args.push('unexpected')
+    expect((await readMcpServers())[2].args).not.toContain('unexpected')
+    await expect(deleteMcpServer('windows-mcp')).rejects.toMatchObject({ statusCode: 409 })
+    expect(atomicUpdate).not.toHaveBeenCalled()
+  })
+
+  it('materializes only the requested preset, retaining all existing services at the limit', async () => {
+    const others = otherServers(49)
+    mocks.stores.set('mcp', { mcpServers: others })
+    const saved = await setMcpServerEnabled('windows-mcp', true)
+    expect(saved).toEqual([expect.objectContaining({ name: 'windows-mcp', enabled: true, command: 'uvx' }), ...others])
+    expect(saved[0]).not.toHaveProperty('builtin')
+    await expect(setMcpServerEnabled('playwright', true)).rejects.toMatchObject({ statusCode: 409 })
+    expect(mocks.stores.get('mcp').mcpServers).toEqual(saved)
+    expect((await setMcpServerEnabled('windows-mcp', false))[0].enabled).toBe(false)
+    const full = otherServers(50)
+    mocks.stores.set('mcp', { mcpServers: full })
+    await expect(setMcpServerEnabled('windows-mcp', true)).rejects.toMatchObject({ statusCode: 409 })
+    expect(mocks.stores.get('mcp').mcpServers).toEqual(full)
+  })
+
+  it('respects existing settings and does not reserve the name on other hosts', async () => {
+    const custom = normalizeMcpServerConfig({ name: 'windows-mcp', enabled: false, command: 'custom', args: ['local'] })
+    mocks.stores.set('mcp', { mcpServers: [custom] })
+    expect((await readMcpServers()).filter((s) => s.name === custom.name)).toEqual([{ ...custom, builtin: true }])
+    expect(await setMcpServerEnabled(custom.name, true)).toEqual([{ ...custom, enabled: true, updatedAt: expect.any(String) }])
+    vi.mocked(os.platform).mockReturnValue('linux')
+    expect((await readMcpServers()).find((s) => s.name === custom.name)).not.toHaveProperty('builtin')
+    await deleteMcpServer(custom.name)
+    expect((await readMcpServers()).map((s) => s.name)).toEqual(['browser', 'playwright'])
+    await expect(setMcpServerEnabled(custom.name, true)).rejects.toMatchObject({ statusCode: 404 })
+  })
+})
+
 describe('Playwright MCP preset', () => {
+  beforeEach(() => { vi.spyOn(os, 'platform').mockReturnValue('linux') })
   it('derives a disabled builtin npx preset without writing, with independent args', async () => {
     expect(await readMcpServers()).toEqual([browserBuiltin, { ...preset, builtin: true }])
     expect(mocks.stores.has('mcp')).toBe(false)

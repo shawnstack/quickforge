@@ -32,9 +32,11 @@ export function useAppGitState() {
   const setGitCommitDialogOpen = useGitStore((s) => s.setGitCommitDialogOpen)
   const gitGraphOpen = useGitStore((s) => s.gitGraphOpen)
   const setGitGraphOpen = useGitStore((s) => s.setGitGraphOpen)
+  const gitWorkbenchTab = useGitStore((s) => s.gitWorkbenchTab)
+  const setGitWorkbenchTab = useGitStore((s) => s.setGitWorkbenchTab)
   const titleGitRequestIdRef = useRef(0)
   const titleGitAbortRef = useRef<AbortController | null>(null)
-  return { titleGitStatus, setTitleGitStatus, titleGitRequestIdRef, titleGitAbortRef, branchMenuOpen, setBranchMenuOpen, gitToolsExpanded, setGitToolsExpanded, gitCommitDialogOpen, setGitCommitDialogOpen, gitGraphOpen, setGitGraphOpen }
+  return { titleGitStatus, setTitleGitStatus, titleGitRequestIdRef, titleGitAbortRef, branchMenuOpen, setBranchMenuOpen, gitToolsExpanded, setGitToolsExpanded, gitCommitDialogOpen, setGitCommitDialogOpen, gitGraphOpen, setGitGraphOpen, gitWorkbenchTab, setGitWorkbenchTab }
 }
 
 type GitState = ReturnType<typeof useAppGitState>

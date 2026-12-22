@@ -135,6 +135,7 @@ export type GitBranchesResponse = {
   isGitRepository: boolean
   current?: string
   branches: GitBranchSummary[]
+  tags?: string[]
 }
 
 export type GitCheckoutResponse = GitStatusResponse & {
@@ -160,9 +161,52 @@ export type GitLogCommit = {
   decorations: GitLogDecoration[]
 }
 
+export type GitLogQueryOptions = {
+  branch?: string
+  author?: string
+  search?: string
+  skip?: number
+  limit?: number
+  signal?: AbortSignal
+}
+
 export type GitLogResponse = {
   isGitRepository: boolean
   commits: GitLogCommit[]
+  hasMore?: boolean
+}
+
+export type GitCommitDetailFile = {
+  path: string
+  oldPath?: string
+  status: 'added' | 'modified' | 'deleted' | 'renamed'
+  additions?: number
+  deletions?: number
+}
+
+export type GitCommitDetailResponse = {
+  hash: string
+  shortHash: string
+  parents: string[]
+  author: string
+  email: string
+  date: string
+  decorations: GitLogDecoration[]
+  subject: string
+  body: string
+  files: GitCommitDetailFile[]
+}
+
+export type GitCommitFileDiffResponse = {
+  hash: string
+  shortHash: string
+  parentHash?: string
+  path: string
+  oldPath?: string
+  status: GitFileStatus
+  oldContent: string
+  newContent: string
+  language: string
 }
 
 export type GitOperationResponse = GitStatusResponse & {

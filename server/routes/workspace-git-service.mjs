@@ -16,9 +16,13 @@ export {
   assertValidBranchName,
   invalidateGitStatusInFlight,
   listGitBranches,
-  listGitLog,
   listGitStatus,
 } from './workspace-git/query.mjs'
+export {
+  listGitLog,
+  getGitCommitDetail,
+  getGitCommitFileDiff,
+} from './workspace-git/history.mjs'
 
 /** 写操作结束后立即失效写前在途查询再读取状态，确保返回写后快照且不让并发读复用旧快照。 */
 function listFreshGitStatus(context) {
@@ -49,17 +53,87 @@ async function hasStagedChanges(context) {
   return result.code === 1
 }
 
-export async function commitGitChanges(context, message, includeUnstaged) {
+async function normalizeGitOperationPaths(context, values) {
+  if (!Array.isArray(values)) return []
+  const unique = new Set()
+  for (const raw of values) {
+    unique.add(await normalizeGitOperationPath(context, raw))
+  }
+  return [...unique]
+}
+
+/** 支持传统 stage 模式与 IDEA 勾选路径模式（paths + amend）的 Git 提交。 */
+export async function commitGitChanges(context, message, includeUnstaged, options = {}) {
   await assertGitRepository(context)
   await assertAttachedGitHead(context)
   const commitMessage = normalizeCommitMessage(message)
+  const amend = Boolean(options?.amend)
+  const hasExplicitPaths = Array.isArray(options?.paths)
+  const hasHead = await hasHeadCommit(context.workspaceRoot)
+
+  if (amend && !hasHead) {
+    const error = new Error('Cannot amend without an existing commit')
+    error.statusCode = 400
+    throw error
+  }
+
+  if (hasExplicitPaths) {
+    const selectedPaths = await normalizeGitOperationPaths(context, options.paths)
+    if (selectedPaths.length === 0) {
+      if (!amend) {
+        const error = new Error('No files selected to commit')
+        error.statusCode = 400
+        throw error
+      }
+      await git(['commit', '--amend', '--only', '-m', commitMessage], context.workspaceRoot)
+      return listFreshGitStatus(context)
+    }
+
+    const status = await listGitStatus(context)
+    const fileByPath = new Map(status.files.map((file) => [file.path, file]))
+    const commitTargets = []
+    const untrackedPaths = []
+    for (const selectedPath of selectedPaths) {
+      const changed = fileByPath.get(selectedPath)
+      if (!changed) continue
+      if (changed.oldPath) commitTargets.push(changed.oldPath)
+      commitTargets.push(changed.path)
+      if (changed.status === 'untracked') untrackedPaths.push(changed.path)
+    }
+    const uniqueTargets = [...new Set(commitTargets)]
+    if (uniqueTargets.length === 0) {
+      const error = new Error('No matching changes to commit')
+      error.statusCode = 400
+      throw error
+    }
+
+    if (!hasHead) {
+      await unstagePaths(context.workspaceRoot, ['.'], false)
+      await git(['add', '-A', '--', ...uniqueTargets], context.workspaceRoot)
+      await git(['commit', '-m', commitMessage], context.workspaceRoot)
+      return listFreshGitStatus(context)
+    }
+
+    if (untrackedPaths.length > 0) {
+      await git(['add', '--', ...untrackedPaths], context.workspaceRoot)
+    }
+    const commitArgs = ['commit', '--only']
+    if (amend) commitArgs.push('--amend')
+    commitArgs.push('-m', commitMessage, '--', ...uniqueTargets)
+    await git(commitArgs, context.workspaceRoot)
+    return listFreshGitStatus(context)
+  }
+
   if (includeUnstaged) await git(['add', '-A'], context.workspaceRoot)
-  if (!(await hasStagedChanges(context))) {
+  if (!amend && !(await hasStagedChanges(context))) {
     const error = new Error('No staged changes to commit')
     error.statusCode = 400
     throw error
   }
-  await git(['commit', '-m', commitMessage], context.workspaceRoot)
+  const args = ['commit']
+  if (amend) args.push('--amend')
+  args.push('-m', commitMessage)
+  await git(args, context.workspaceRoot)
   return listFreshGitStatus(context)
 }
 
@@ -166,6 +240,33 @@ export async function restoreAllGitChanges(context) {
   return listFreshGitStatus(context)
 }
 
+export async function restoreGitPaths(context, values) {
+  await assertGitRepository(context)
+  const paths = await normalizeGitOperationPaths(context, values)
+  if (paths.length === 0) {
+    const error = new Error('paths is required')
+    error.statusCode = 400
+    throw error
+  }
+  for (const relativePath of paths) {
+    await restoreGitPath(context, relativePath)
+  }
+  return listFreshGitStatus(context)
+}
+
+export async function fetchGitRemote(context) {
+  await assertGitRepository(context)
+  await git(['fetch', '--prune'], context.workspaceRoot)
+  return listFreshGitStatus(context)
+}
+
+export async function pullGitBranch(context) {
+  await assertGitRepository(context)
+  await assertAttachedGitHead(context)
+  await git(['pull'], context.workspaceRoot)
+  return listFreshGitStatus(context)
+}
+
 export async function pushGitBranch(context) {
   await assertGitRepository(context)
   await assertAttachedGitHead(context)
@@ -205,7 +306,7 @@ function normalizeAiCommitMessage(text) {
   return message
 }
 
-export async function generateGitCommitMessage(context, model, thinkingLevel = 'off', includeUnstaged = false) {
+export async function generateGitCommitMessage(context, model, thinkingLevel = 'off', includeUnstaged = false, options = {}) {
   await assertGitRepository(context)
   if (!model) {
     const error = new Error('Please configure a default model first')
@@ -220,19 +321,46 @@ export async function generateGitCommitMessage(context, model, thinkingLevel = '
     throw error
   }
 
-  const cachedStat = (await git(['diff', '--cached', '--stat'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
-  const cachedDiff = (await git(['diff', '--cached'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
-  const worktreeStat = includeUnstaged
-    ? (await git(['diff', '--stat'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
-    : ''
-  const worktreeDiff = includeUnstaged
-    ? (await git(['diff'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
-    : ''
-  const selectedFiles = includeUnstaged ? status.files : status.files.filter((file) => file.staged)
-  if (!selectedFiles.length) {
-    const error = new Error('No staged changes to summarize')
-    error.statusCode = 400
-    throw error
+  const hasExplicitPaths = Array.isArray(options?.paths) && options.paths.length > 0
+  let selectedFiles
+  let cachedStat
+  let cachedDiff
+  let worktreeStat = ''
+  let worktreeDiff = ''
+
+  if (hasExplicitPaths) {
+    const normalizedPaths = await normalizeGitOperationPaths(context, options.paths)
+    const selectedSet = new Set(normalizedPaths)
+    selectedFiles = status.files.filter((file) => selectedSet.has(file.path))
+    if (!selectedFiles.length) {
+      const error = new Error('No selected changes to summarize')
+      error.statusCode = 400
+      throw error
+    }
+    const diffTargets = [...new Set(selectedFiles.flatMap((file) => [file.oldPath, file.path].filter(Boolean)))]
+    const hasHead = await hasHeadCommit(context.workspaceRoot)
+    if (hasHead) {
+      cachedStat = (await git(['diff', 'HEAD', '--stat', '--', ...diffTargets], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+      cachedDiff = (await git(['diff', 'HEAD', '--', ...diffTargets], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+    } else {
+      cachedStat = (await git(['diff', '--cached', '--stat', '--', ...diffTargets], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+      cachedDiff = (await git(['diff', '--cached', '--', ...diffTargets], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+    }
+  } else {
+    cachedStat = (await git(['diff', '--cached', '--stat'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+    cachedDiff = (await git(['diff', '--cached'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+    worktreeStat = includeUnstaged
+      ? (await git(['diff', '--stat'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+      : ''
+    worktreeDiff = includeUnstaged
+      ? (await git(['diff'], context.workspaceRoot, { allowFailure: true })).stdout.toString('utf8')
+      : ''
+    selectedFiles = includeUnstaged ? status.files : status.files.filter((file) => file.staged)
+    if (!selectedFiles.length) {
+      const error = new Error('No staged changes to summarize')
+      error.statusCode = 400
+      throw error
+    }
   }
   const files = selectedFiles.map((file) => `- ${file.status}${file.staged ? ' staged' : ''}${file.unstaged ? ' unstaged' : ''}: ${file.oldPath ? `${file.oldPath} -> ` : ''}${file.path}`).join('\n')
   const systemPrompt = `You generate Git commit messages.
@@ -288,8 +416,8 @@ ${trimForPrompt(worktreeDiff)}`
   }
 }
 
-export async function commitAndPushGitChanges(context, message, includeUnstaged) {
-  const committedStatus = await commitGitChanges(context, message, includeUnstaged)
+export async function commitAndPushGitChanges(context, message, includeUnstaged, options = {}) {
+  const committedStatus = await commitGitChanges(context, message, includeUnstaged, options)
   try {
     const pushedStatus = await pushGitBranch(context)
     return { ...pushedStatus, committed: true, pushed: true }

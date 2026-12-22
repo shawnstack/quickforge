@@ -181,6 +181,10 @@ function resultContentToText(result) {
   return JSON.stringify(result, null, 2)
 }
 
+function isWindowsDesktopPreset(config) {
+  return config.builtin && config.name === 'windows-mcp' && config.command === 'uvx'
+}
+
 async function connectServer(config) {
   const client = new Client({ name: 'quickforge', version: '1.0.0' }, { capabilities: {} })
   const transport = createTransport(config)
@@ -208,10 +212,11 @@ async function connectServer(config) {
     connection.error = error?.message || 'MCP transport error'
   }
 
+  const connectTimeout = isWindowsDesktopPreset(config) ? 120_000 : CONNECT_TIMEOUT_MS
   try {
     await withTimeout(
-      client.connect(transport),
-      CONNECT_TIMEOUT_MS,
+      client.connect(transport, { timeout: connectTimeout }),
+      connectTimeout,
       `MCP server ${config.name} connection timed out`,
     )
     const listed = await withTimeout(
@@ -416,11 +421,14 @@ export async function createMcpToolDefinitions(options = {}) {
   const definitions = []
   for (const [serverName, connection] of connections) {
     if (connection.status !== 'connected') continue
+    const guidance = isWindowsDesktopPreset(connection.config)
+      ? 'Use Snapshot(use_vision=false) for desktop text. Stop on user takeover. Call ControlStatus(release=true) when done. '
+      : ''
     for (const tool of connection.tools || []) {
       definitions.push({
         name: createMcpToolName(serverName, tool.name),
         label: tool.title || tool.name,
-        description: `[MCP:${serverName}] ${tool.description || tool.name}`,
+        description: `[MCP:${serverName}] ${guidance}${tool.description || tool.name}`,
         parameters: isPlainObject(tool.inputSchema) ? tool.inputSchema : { type: 'object', properties: {} },
         mcp: { serverName, toolName: tool.name },
         annotations: isPlainObject(tool.annotations) ? tool.annotations : undefined,

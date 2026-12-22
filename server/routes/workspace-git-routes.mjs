@@ -12,6 +12,8 @@ import {
   listGitStatus,
   listGitBranches,
   listGitLog,
+  getGitCommitDetail,
+  getGitCommitFileDiff,
   isGitRepository,
   assertValidBranchName,
   git,
@@ -23,7 +25,10 @@ import {
   unstageGitPath,
   unstageAllGitChanges,
   restoreGitPath,
+  restoreGitPaths,
   restoreAllGitChanges,
+  fetchGitRemote,
+  pullGitBranch,
   commitGitChanges,
   pushGitBranch,
   commitAndPushGitChanges,
@@ -76,8 +81,55 @@ async function handleGitBranches(req, res, url) {
 async function handleGitLog(req, res, url) {
   const context = await projectContextFromUrl(url)
   const { signal, dispose } = createRequestAbortState(req, res)
+  const options = {
+    signal,
+    branch: url.searchParams.get('branch') || undefined,
+    author: url.searchParams.get('author') || undefined,
+    search: url.searchParams.get('search') || undefined,
+    skip: url.searchParams.get('skip') || undefined,
+    limit: url.searchParams.get('limit') || undefined,
+  }
   try {
-    sendJson(res, 200, await runWithGitBackend(context.backend, () => listGitLog(context, { signal })))
+    sendJson(res, 200, await runWithGitBackend(context.backend, () => listGitLog(context, options)))
+  } catch (error) {
+    if (isAbortError(error)) return
+    throw error
+  } finally {
+    dispose()
+  }
+}
+
+async function handleGitCommitDetail(req, res, url) {
+  const context = await projectContextFromUrl(url)
+  const hash = url.searchParams.get('hash') || ''
+  if (!hash) {
+    const error = new Error('hash is required')
+    error.statusCode = 400
+    throw error
+  }
+  const { signal, dispose } = createRequestAbortState(req, res)
+  try {
+    sendJson(res, 200, await runWithGitBackend(context.backend, () => getGitCommitDetail(context, hash, { signal })))
+  } catch (error) {
+    if (isAbortError(error)) return
+    throw error
+  } finally {
+    dispose()
+  }
+}
+
+async function handleGitCommitFileDiff(req, res, url) {
+  const context = await projectContextFromUrl(url)
+  const hash = url.searchParams.get('hash') || ''
+  const relativePath = url.searchParams.get('path') || ''
+  if (!hash || !relativePath) {
+    const error = new Error('hash and path are required')
+    error.statusCode = 400
+    throw error
+  }
+  const { signal, dispose } = createRequestAbortState(req, res)
+  try {
+    sendJson(res, 200, await runWithGitBackend(context.backend, () => getGitCommitFileDiff(context, hash, relativePath, { signal })))
   } catch (error) {
     if (isAbortError(error)) return
     throw error
@@ -203,7 +255,8 @@ async function contextFromGitBody(req) {
 async function handleGitGenerateCommitMessage(req, res, requestContext = {}) {
   const { context, body } = await contextFromGitBody(req)
   const binding = await resolveModelBinding(body, { context: requestContext, legacySnapshot: body?.model })
-  const message = await runWithGitBackend(context.backend, () => generateGitCommitMessage(context, binding.model, body?.thinkingLevel, Boolean(body?.includeUnstaged)))
+  const options = Array.isArray(body?.paths) ? { paths: body.paths } : undefined
+  const message = await runWithGitBackend(context.backend, () => generateGitCommitMessage(context, binding.model, body?.thinkingLevel, Boolean(body?.includeUnstaged), options))
   sendJson(res, 200, { message })
 }
 
@@ -232,14 +285,33 @@ async function handleGitRestore(req, res) {
   sendJson(res, 200, await runWithGitBackend(context.backend, () => restoreGitPath(context, body?.path)))
 }
 
+async function handleGitRestorePaths(req, res) {
+  const { context, body } = await contextFromGitBody(req)
+  sendJson(res, 200, await runWithGitBackend(context.backend, () => restoreGitPaths(context, body?.paths)))
+}
+
 async function handleGitRestoreAll(req, res) {
   const { context } = await contextFromGitBody(req)
   sendJson(res, 200, await runWithGitBackend(context.backend, () => restoreAllGitChanges(context)))
 }
 
+async function handleGitFetch(req, res) {
+  const { context } = await contextFromGitBody(req)
+  sendJson(res, 200, await runWithGitBackend(context.backend, () => fetchGitRemote(context)))
+}
+
+async function handleGitPull(req, res) {
+  const { context } = await contextFromGitBody(req)
+  sendJson(res, 200, await runWithGitBackend(context.backend, () => pullGitBranch(context)))
+}
+
 async function handleGitCommit(req, res) {
   const { context, body } = await contextFromGitBody(req)
-  sendJson(res, 200, await runWithGitBackend(context.backend, () => commitGitChanges(context, body?.message, Boolean(body?.includeUnstaged))))
+  const options = {
+    ...(Array.isArray(body?.paths) ? { paths: body.paths } : {}),
+    ...(body?.amend ? { amend: true } : {}),
+  }
+  sendJson(res, 200, await runWithGitBackend(context.backend, () => commitGitChanges(context, body?.message, Boolean(body?.includeUnstaged), options)))
 }
 
 async function handleGitPush(req, res) {
@@ -249,7 +321,11 @@ async function handleGitPush(req, res) {
 
 async function handleGitCommitAndPush(req, res) {
   const { context, body } = await contextFromGitBody(req)
-  sendJson(res, 200, await runWithGitBackend(context.backend, () => commitAndPushGitChanges(context, body?.message, Boolean(body?.includeUnstaged))))
+  const options = {
+    ...(Array.isArray(body?.paths) ? { paths: body.paths } : {}),
+    ...(body?.amend ? { amend: true } : {}),
+  }
+  sendJson(res, 200, await runWithGitBackend(context.backend, () => commitAndPushGitChanges(context, body?.message, Boolean(body?.includeUnstaged), options)))
 }
 
 export async function handleGitApi(req, res, url, requestContext = {}) {
@@ -263,6 +339,14 @@ export async function handleGitApi(req, res, url, requestContext = {}) {
   }
   if (req.method === 'GET' && url.pathname === '/api/git/log') {
     await handleGitLog(req, res, url)
+    return
+  }
+  if (req.method === 'GET' && url.pathname === '/api/git/commit-detail') {
+    await handleGitCommitDetail(req, res, url)
+    return
+  }
+  if (req.method === 'GET' && url.pathname === '/api/git/commit-file-diff') {
+    await handleGitCommitFileDiff(req, res, url)
     return
   }
   if (req.method === 'POST' && url.pathname === '/api/git/checkout') {
@@ -301,8 +385,20 @@ export async function handleGitApi(req, res, url, requestContext = {}) {
     await handleGitRestore(req, res)
     return
   }
+  if (req.method === 'POST' && url.pathname === '/api/git/restore-paths') {
+    await handleGitRestorePaths(req, res)
+    return
+  }
   if (req.method === 'POST' && url.pathname === '/api/git/restore-all') {
     await handleGitRestoreAll(req, res)
+    return
+  }
+  if (req.method === 'POST' && url.pathname === '/api/git/fetch') {
+    await handleGitFetch(req, res)
+    return
+  }
+  if (req.method === 'POST' && url.pathname === '/api/git/pull') {
+    await handleGitPull(req, res)
     return
   }
   if (req.method === 'POST' && url.pathname === '/api/git/commit') {

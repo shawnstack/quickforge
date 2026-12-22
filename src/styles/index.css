@@ -48,6 +48,7 @@
 @import "./chat/pinned-summary.css";
 @import "./workspace/inspector-tabs.css";
 @import "./workspace/background-tasks.css";
+@import "./workspace/git-workbench.css";
 @import "./chat/file-rollback.css";
 @import "./highlight.css";
 @import "./mobile.css";

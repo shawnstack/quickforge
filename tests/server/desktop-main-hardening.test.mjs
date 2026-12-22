@@ -1,9 +1,14 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
 import { describe, expect, it, vi } from 'vitest'
 import { isAllowedExternalUrl, isSameOriginUrl } from '../../desktop/lib/window-security.mjs'
 import { createWindowThemeController } from '../../desktop/lib/window-theme.mjs'
 import { createTrayAndMenuController } from '../../desktop/lib/tray-and-menu.mjs'
+import { applyNsisPatches } from '../../desktop/nsis-patch/apply.mjs'
 
+const require = createRequire(import.meta.url)
 const read = (relativePath) => readFileSync(new URL(`../../${relativePath}`, import.meta.url), 'utf8')
 
 const proxyMock = vi.hoisted(() => {
@@ -186,6 +191,122 @@ describe('desktop main, installer, and build script hardening contracts', () => 
     expect(nsh).not.toContain("'$INSTDIR'")
     expect(nsh).not.toContain('ExecWait \'"$INSTDIR\\${APP_EXECUTABLE_FILENAME}" --quit-for-update\'')
     expect(nsh).toContain('Exec \'"$INSTDIR\\${APP_EXECUTABLE_FILENAME}" --quit-for-update\'')
+    expect(nsh).toContain('${IfNot} ${FileExists} "$INSTDIR\\*.*"')
+    expect(nsh).toContain('${nsProcess::FindProcess}')
+    expect(nsh).toContain('$R2 != 603')
+    expect(nsh).toContain('${nsProcess::Unload}')
+    expect(nsh).toContain('!macro PROBE_QUICKFORGE_PROCESSES')
+    expect(nsh).toContain('!macro WAIT_AND_KILL_QUICKFORGE_PROCESSES')
+  })
+
+  it('patches upstream and legacy NSIS templates to bounded 2-attempt uninstall retries idempotently', () => {
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), 'qf-nsis-patch-'))
+    const silentLogger = { log: vi.fn(), error: vi.fn() }
+    try {
+      const includeDir = path.join(tempDir, 'include')
+      mkdirSync(includeDir, { recursive: true })
+      const installUtilPath = path.join(includeDir, 'installUtil.nsh')
+      const installSectionPath = path.join(tempDir, 'installSection.nsh')
+
+      const sharedTail = [
+        '    ExecWait \'"$uninstallerFileNameTemp" /S /KEEP_APP_DATA $0 _?=$installationDir\' $R0',
+        '    ifErrors TryInPlace CheckResult',
+        '',
+        '    TryInPlace:',
+        '      # the execution failed - might have been caused by some group policy restrictions',
+        '      # we try to execute the uninstaller in place',
+        '      ExecWait \'"$uninstallerFileName" /S /KEEP_APP_DATA $0 _?=$installationDir\' $R0',
+        '      ifErrors DoesNotExist',
+        '',
+        '    CheckResult:',
+        '      ${if} $R0 == 0',
+        '        Return',
+        '      ${endIf}',
+        '',
+        '    Sleep 1000',
+        '    Goto UninstallLoop',
+      ].join('\n')
+
+      writeFileSync(
+        installUtilPath,
+        [
+          '  UninstallLoop:',
+          '    IntOp $R5 $R5 + 1',
+          '',
+          '    ${if} $R5 > 5',
+          '      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY OneMoreAttempt',
+          '      Return',
+          '    ${endIf}',
+          '',
+          '  OneMoreAttempt:',
+          sharedTail,
+        ].join('\n'),
+        'utf8',
+      )
+      writeFileSync(
+        installSectionPath,
+        [
+          '!ifdef UNINSTALLER_ICON',
+          '  File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"',
+          '!endif',
+        ].join('\n'),
+        'utf8',
+      )
+
+      const firstRun = applyNsisPatches(tempDir, silentLogger)
+      expect(firstRun.ok).toBe(true)
+      expect(firstRun.results.every((item) => item.status === 'patched')).toBe(true)
+
+      const patchedUtil = readFileSync(installUtilPath, 'utf8')
+      expect(patchedUtil).toContain('${if} $R5 > 2')
+      expect(patchedUtil).toContain('Sleep 500')
+      expect(patchedUtil).not.toContain('MessageBox MB_RETRYCANCEL')
+      expect(readFileSync(installSectionPath, 'utf8')).toContain('File /nonfatal /oname=uninstallerIcon.ico')
+
+      const secondRun = applyNsisPatches(tempDir, silentLogger)
+      expect(secondRun.ok).toBe(true)
+      expect(secondRun.results.every((item) => item.status === 'already-patched')).toBe(true)
+
+      writeFileSync(
+        installUtilPath,
+        [
+          '  UninstallLoop:',
+          '    IntOp $R5 $R5 + 1',
+          '',
+          '    ${if} $R5 > 5',
+          '      # [QuickForge patch] Old uninstaller failed 6 times: do not block the user with',
+          '      # the "app cannot be closed" retry dialog. Log it and fall through to',
+          '      # handleUninstallResult, which continues with an overwrite install.',
+          '      DetailPrint "Old uninstaller did not finish after 6 attempts; continuing with overwrite install."',
+          '      Return',
+          '    ${endIf}',
+          sharedTail,
+        ].join('\n'),
+        'utf8',
+      )
+
+      const migratedRun = applyNsisPatches(tempDir, silentLogger)
+      expect(migratedRun.ok).toBe(true)
+      expect(migratedRun.results[0].status).toBe('patched')
+      expect(readFileSync(installUtilPath, 'utf8')).toContain('${if} $R5 > 2')
+
+      writeFileSync(installUtilPath, 'unexpected template content', 'utf8')
+      const failedRun = applyNsisPatches(tempDir, silentLogger)
+      expect(failedRun.ok).toBe(false)
+      expect(failedRun.results[0].status).toBe('mismatch')
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('excludes web precompressed assets and native build intermediates from desktop bundle', () => {
+    const builderConfig = require('../../desktop/electron-builder.config.cjs')
+    expect(builderConfig.files).toContain('dist/**')
+    expect(builderConfig.files).toContain('!dist/**/*.gz')
+    expect(builderConfig.files).toContain('!dist/**/*.br')
+    expect(builderConfig.files).toContain('!**/node_modules/cpu-features/deps/**')
+    expect(builderConfig.files).toContain('!**/node_modules/cpu-features/build/deps/**')
+    expect(builderConfig.files).toContain('!**/node_modules/cpu-features/build/Release/obj/**')
   })
 
   it('applies the NSIS patch across all Windows-capable desktop build scripts', () => {

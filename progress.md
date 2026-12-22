@@ -3,10 +3,10 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## QuickForge API 子会话协作可靠性（2026-12-22）
+## Windows NSIS 安装提速与桌面包精简（2026-12-22）
 
-- `show` / `messages` 复用限长脱敏预览；`spawn` 校验 JSON 模型引用，默认继承父模型并报告降级。`result` / `wait` 读取最后一轮，区分失败、取消、限流、空完成和未知；只读视图冷读后复核内存态。
-- 隔离定向 34 例、相关回归 76 例、`npx tsc -b`、改动文件 ESLint 和 Wiki 严格校验通过。仅交付工作树，未打包、未重启、未提交。
+- 优化 `desktop/installer.nsh`（目标目录空检查 + 原生 `nsProcess::FindProcess` 极速预检，无相关进程时跳过 PowerShell 冷启动；命中后单次合并探测并在单次 PowerShell 会话内 300ms 轮询等待与强杀）、`desktop/nsis-patch/apply.mjs`（旧卸载器重试上限 5→2 次、间隔 1000→500ms，导出可测函数并兼容新旧模板）与 `desktop/electron-builder.config.cjs`（排除 `!dist/**/*.gz`、`!dist/**/*.br` 与 `cpu-features` 编译中间产物）。
+- 更新 `tests/server/desktop-main-hardening.test.mjs` 与 `docs/wiki/root-config.md`；已清理本机 `%LOCALAPPDATA%\Programs\QuickForge` 下 515 个历史残留文件并重新产出 `desktop-dist\QuickForge Setup 2.6.2.exe`（119.14MB→111.27MB，解压文件数 283→181）。`npx tsc -b`、定向 16 例测试、改动文件 ESLint 与 `npm run check:wiki:strict` 全过。
 
 ## Notes
 

@@ -6,6 +6,7 @@ import { normalizeAccessMode } from '../agent-access-mode.mjs'
 import { stripStorageOwnedStateFields, canonicalStateJson } from '../agent-persistence.mjs'
 import { agentSessions, pendingRestores } from '../agent-session-store.mjs'
 import { isBotOwnedSessionId } from '../bots.mjs'
+import { normalizePersistedExternalReadPaths } from '../external-read-paths.mjs'
 
 const SLOW_RESTORE_LOG_MS = 1000
 const pendingMaterializations = new WeakMap()
@@ -112,6 +113,10 @@ export async function syncSessionFromStorageWith(sessionId, { restoreAgent, rese
     session.startedAt = stored.taskStartedAt || null
     session.finishedAt = stored.taskFinishedAt || null
     session.contextCompaction = stored.contextCompaction || null
+    session.authorizedExternalReadPaths = normalizePersistedExternalReadPaths([
+      ...(Array.isArray(stored.authorizedExternalReadPaths) ? stored.authorizedExternalReadPaths : []),
+      ...(Array.isArray(session.authorizedExternalReadPaths) ? session.authorizedExternalReadPaths : []),
+    ])
     const storedGoal = normalizeGoalState(stored.goal, { sessionId })
     if (storedGoal && (!session.goal || storedGoal.revision > session.goal.revision)) {
       session.goal = storedGoal
@@ -175,6 +180,7 @@ async function restoreAgentUnlocked(sessionId, createAgent) {
       persistedMessageCount: storedMessages?.count ?? (Array.isArray(sessionData.messages) ? sessionData.messages.length : 0),
       persistedTailDigest: storedMessages?.tailDigest || sessionMessagesTailDigest(sessionData.messages),
       restoredGoal: sessionData.goal || null,
+      authorizedExternalReadPaths: sessionData.authorizedExternalReadPaths,
       goalEvents: Array.isArray(sessionData.goalEvents) ? sessionData.goalEvents : null,
       goalEngine: sessionData.goalEngine === 'v2' ? 'v2' : undefined,
     })

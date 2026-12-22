@@ -10,7 +10,12 @@ const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const XLS_MIME = 'application/vnd.ms-excel'
 
-const TEXT_FILE_EXTENSIONS = ['.txt', '.md', '.json', '.xml', '.html', '.css', '.js', '.ts', '.jsx', '.tsx', '.yml', '.yaml']
+const TEXT_FILE_EXTENSIONS = [
+  '.txt', '.md', '.json', '.xml', '.html', '.css', '.js', '.ts', '.jsx', '.tsx', '.yml', '.yaml',
+  '.py', '.go', '.rs', '.java', '.c', '.cpp', '.h', '.hpp', '.cs', '.rb', '.php',
+  '.sh', '.bash', '.zsh', '.ps1', '.bat', '.cmd', '.sql', '.csv', '.tsv', '.log',
+  '.toml', '.ini', '.cfg', '.conf', '.vue', '.svelte', '.kt', '.swift', '.r', '.graphql', '.proto',
+]
 
 const PDF_EXTENSIONS = ['.pdf']
 const DOCX_EXTENSIONS = ['.docx']

@@ -88,6 +88,7 @@ type ChatComposerEditorProps = {
   planMode: boolean
   showAgentAccessControl: boolean
   agentAccessMode: AgentAccessMode
+  isRemoteSession: boolean
   onBeforeAbort?: () => void
   onModelSelect?: () => void
   onTogglePlanMode?: () => void
@@ -117,6 +118,7 @@ export const ChatComposerEditor = memo(function ChatComposerEditor({
   planMode,
   showAgentAccessControl,
   agentAccessMode,
+  isRemoteSession,
   onBeforeAbort,
   onModelSelect,
   onTogglePlanMode,
@@ -200,7 +202,8 @@ export const ChatComposerEditor = memo(function ChatComposerEditor({
       isWaiting={isReplyWaiting}
       currentModel={currentModel}
       thinkingLevel={thinkingLevel}
-      allowWebPathPaste={enableAttachments && !composerControlsDisabled && !('shareId' in agent)}
+      allowWebPathPaste={enableAttachments && !composerControlsDisabled && !('shareId' in agent) && !isRemoteSession}
+      allowDesktopFilePaths={enableAttachments && !composerControlsDisabled && !('shareId' in agent) && !isRemoteSession}
       showAttachmentButton={enableAttachments && !activePlusMenu}
       showModelSelector={enableModelSelector}
       onInput={handleInput}

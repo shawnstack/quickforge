@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { resolveWorkspacePath, toWorkspaceRelative, assertSafeWorkspacePath, isSensitiveWorkspacePath, shouldSearchFile, truncateText, splitLines, walkFiles, getToolWorkspaceRoot } from '../utils/workspace.mjs'
 import { resolveRipgrepExecutable } from '../utils/ripgrep.mjs'
 import { isCommandLogPath } from '../utils/command-log.mjs'
+import { readAuthorizedExternalFile } from '../external-read-paths.mjs'
 import { signalProcessTree } from '../utils/process-tree.mjs'
 import { clampNumber } from './params.mjs'
 
@@ -11,15 +12,34 @@ import { clampNumber } from './params.mjs'
 export async function toolReadFile(params, context) {
   const requestedPath = String(params?.path || '')
   const commandLog = path.isAbsolute(requestedPath) && isCommandLogPath(requestedPath)
-  const file = commandLog ? path.resolve(requestedPath) : resolveWorkspacePath(requestedPath, context)
+  let file
   let text
-  if (!commandLog && context?.backend?.isRemote) {
+  let externalRead = false
+
+  if (commandLog) {
+    file = path.resolve(requestedPath)
+    text = await fs.readFile(file, 'utf8')
+  } else if (context?.backend?.isRemote) {
+    file = resolveWorkspacePath(requestedPath, context)
     const remoteFile = await context.backend.readFile(file)
     text = remoteFile.content
   } else {
-    if (!commandLog) await assertSafeWorkspacePath(file, context)
-    text = await fs.readFile(file, 'utf8')
+    try {
+      file = resolveWorkspacePath(requestedPath, context)
+    } catch (error) {
+      if (error?.errorCode !== 'WORKSPACE_PATH_OUTSIDE_PROJECT') throw error
+      const external = await readAuthorizedExternalFile(requestedPath, context)
+      if (external.earlyResult) return external.earlyResult
+      file = external.file
+      text = external.text
+      externalRead = true
+    }
+    if (!externalRead) {
+      await assertSafeWorkspacePath(file, context)
+      text = await fs.readFile(file, 'utf8')
+    }
   }
+
   const lines = splitLines(text)
   const offset = clampNumber(params?.offset || undefined, 1, 1, Number.MAX_SAFE_INTEGER)
   const limit = clampNumber(params?.limit || undefined, 200, 1, 2000)
@@ -30,12 +50,13 @@ export async function toolReadFile(params, context) {
   return {
     content: truncateText(`${content}${suffix}`),
     details: {
-      path: commandLog ? file : toWorkspaceRelative(file, context),
+      path: commandLog || externalRead ? file : toWorkspaceRelative(file, context),
       project: context?.project,
       totalLines: lines.length,
       offset,
       limit,
       commandLog,
+      ...(externalRead ? { externalRead: true } : {}),
     },
   }
 }

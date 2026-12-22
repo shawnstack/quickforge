@@ -286,6 +286,9 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
       ? session.goalEvents
       : undefined,
     goalEngine: session.goalEngine === 'v2' ? 'v2' : undefined,
+    authorizedExternalReadPaths: Array.isArray(session.authorizedExternalReadPaths) && session.authorizedExternalReadPaths.length
+      ? session.authorizedExternalReadPaths
+      : undefined,
   }
   session.lastModified = lastModified
 

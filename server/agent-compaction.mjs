@@ -486,6 +486,7 @@ export async function clearSession(session) {
 
   updateSessionMessages(session, [])
   resetSessionCompaction(session)
+  session.authorizedExternalReadPaths = []
   session.status = 'idle'
   session.startedAt = null
   session.finishedAt = new Date().toISOString()

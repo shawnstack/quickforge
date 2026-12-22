@@ -19,6 +19,7 @@ import { createCommandToolPermissions } from './approval-store.mjs'
 import { createGoalControlTools, createGoalReportTool, activeGoalStatus } from './goal/engine.mjs'
 import { currentSessionTurnId } from './agent-turn-ids.mjs'
 import { deliverBackgroundCommandNotification } from './agent-background-commands.mjs'
+import { isSessionExternalReadPathAuthorized } from './external-read-paths.mjs'
 import { isSubagentWorktreeIsolationAllowed, readWorktreeSettings } from './worktree-settings.mjs'
 
 // ---------------------------------------------------------------------------
@@ -191,6 +192,11 @@ export async function createServerTools(projectId, projectContext, skillsContext
     allowWorkingMemoryScope: workingMemoryEnabled,
     projectName: projectContext?.project?.name || null,
     ...(sessionId ? { sessionId, scope, projectId } : {}),
+    ...(sessionId && !projectContext?.isRemote
+      ? {
+          isAuthorizedExternalReadPath: (realPath) => isSessionExternalReadPathAuthorized(agentSessions.get(sessionId), realPath),
+        }
+      : {}),
     onBackgroundCommandExit: (notification) => {
       const session = agentSessions.get(notification?.sessionId || sessionId)
       if (!session || notification?.sessionId !== session.sessionId) return

@@ -98,4 +98,155 @@ describe('MessageEditor file paste', () => {
     typeAtCaret(textarea, '!')
     expect(store.getText()).toBe(path + '!')
   })
+
+  it('removes file input accept restriction in local desktop sessions and keeps it when disabled', () => {
+    const store = createComposerStore()
+    act(() => root.render(createElement(MessageEditor, { store })))
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(input.getAttribute('accept')).toBeNull()
+
+    act(() => root.render(createElement(MessageEditor, { store, allowDesktopFilePaths: false })))
+    expect(input.getAttribute('accept')).toContain('image/*')
+    expect(input.getAttribute('accept')).toContain('.py')
+  })
+
+  it('routes non-image file picks and drops to zero-copy path chips regardless of type or size while keeping images multimodal', async () => {
+    const store = createComposerStore()
+    const loadAttachmentFile = vi.fn(async (file: File) => ({
+      id: `img-${file.name}`,
+      type: 'image' as const,
+      fileName: file.name,
+      mimeType: file.type || 'image/png',
+      size: file.size,
+      content: 'AQID',
+    }))
+    act(() => root.render(createElement(MessageEditor, { store, loadAttachmentFile })))
+    const editor = container.querySelector<HTMLElement>('.qf-message-editor')!
+
+    const png = new File(['png'], 'shot.png', { type: 'image/png' })
+    Object.assign(png, { path: 'D:\\shots\\shot.png' })
+    const hugeZip = new File(['z'], 'backup.zip', { type: 'application/zip' })
+    Object.defineProperty(hugeZip, 'size', { value: 500 * 1024 * 1024 })
+    Object.assign(hugeZip, { path: 'D:\\archives\\my backup.zip' })
+    const py = new File(['print(1)'], 'tool.py', { type: '' })
+    Object.assign(py, { path: 'D:\\scripts\\tool.py' })
+
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(dropEvent, 'dataTransfer', { value: { files: [png, hugeZip, py] } })
+    await act(async () => { editor.dispatchEvent(dropEvent) })
+
+    expect(store.getText()).toBe('"D:\\archives\\my backup.zip" D:\\scripts\\tool.py')
+    expect(store.getAttachments().map((item) => item.fileName)).toEqual(['shot.png'])
+    expect(loadAttachmentFile).toHaveBeenCalledExactlyOnceWith(png)
+
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const pickPng = new File(['png2'], 'pick.png', { type: 'image/png' })
+    Object.assign(pickPng, { path: 'D:\\shots\\pick.png' })
+    const pickSql = new File(['SELECT 1'], 'query.sql', { type: '' })
+    Object.assign(pickSql, { path: 'D:\\sql\\query.sql' })
+    Object.defineProperty(input, 'files', { configurable: true, value: [pickPng, pickSql] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+
+    expect(store.getText()).toContain('D:\\sql\\query.sql')
+    expect(store.getAttachments().map((item) => item.fileName)).toEqual(['shot.png', 'pick.png'])
+    expect(loadAttachmentFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps copied raster image files on the multimodal attachment channel on desktop paste', async () => {
+    const store = createComposerStore()
+    const loadAttachmentFile = vi.fn(async (file: File) => ({
+      id: `img-${file.name}`,
+      type: 'image' as const,
+      fileName: file.name,
+      mimeType: file.type || 'image/png',
+      size: file.size,
+      content: 'AQID',
+    }))
+    act(() => root.render(createElement(MessageEditor, { store, loadAttachmentFile })))
+    const textarea = container.querySelector('textarea')!
+
+    const png = new File(['png'], 'capture.png', { type: 'image/png' })
+    Object.assign(png, { path: 'C:\\Pictures\\capture.png' })
+    const script = new File(['x=1'], 'run.py', { type: '' })
+    Object.assign(script, { path: 'C:\\Work\\run.py' })
+
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        items: [
+          { kind: 'file', type: png.type, getAsFile: () => png },
+          { kind: 'file', type: script.type, getAsFile: () => script },
+        ],
+      },
+    })
+    await act(async () => { textarea.dispatchEvent(event) })
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(store.getText()).toBe('C:\\Work\\run.py')
+    expect(store.getAttachments().map((item) => item.fileName)).toEqual(['capture.png'])
+    expect(loadAttachmentFile).toHaveBeenCalledExactlyOnceWith(png)
+  })
+
+  it('does not insert local desktop paths when allowDesktopFilePaths is false (e.g. remote SSH or share)', async () => {
+    const store = createComposerStore()
+    const loadAttachmentFile = vi.fn(async (file: File) => ({
+      id: `doc-${file.name}`,
+      type: 'document' as const,
+      fileName: file.name,
+      mimeType: 'text/plain',
+      size: file.size,
+      content: 'eD0x',
+      extractedText: 'x=1',
+    }))
+    act(() => root.render(createElement(MessageEditor, { store, allowDesktopFilePaths: false, loadAttachmentFile })))
+    const editor = container.querySelector<HTMLElement>('.qf-message-editor')!
+
+    const script = new File(['x=1'], 'run.py', { type: 'text/plain' })
+    Object.assign(script, { path: 'C:\\Work\\run.py' })
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(dropEvent, 'dataTransfer', { value: { files: [script] } })
+    await act(async () => { editor.dispatchEvent(dropEvent) })
+
+    expect(store.getText()).toBe('')
+    expect(store.getAttachments().map((item) => item.fileName)).toEqual(['run.py'])
+    expect(loadAttachmentFile).toHaveBeenCalledExactlyOnceWith(script)
+  })
+
+  it('routes file picker selections to zero-copy path chips for non-images while uploading raster images', async () => {
+    const store = createComposerStore()
+    const loadAttachmentFile = vi.fn(async (file: File) => ({
+      id: `img-${file.name}`,
+      type: 'image' as const,
+      fileName: file.name,
+      mimeType: file.type || 'image/png',
+      size: file.size,
+      content: 'AQID',
+    }))
+    act(() => root.render(createElement(MessageEditor, { store, loadAttachmentFile })))
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const png = new File(['png'], 'diagram.png', { type: 'image/png' })
+    Object.assign(png, { path: 'D:\\pics\\diagram.png' })
+    const db = new File(['sqlite'], 'prod.sqlite', { type: '' })
+    Object.assign(db, { path: 'D:\\data\\prod.sqlite' })
+
+    Object.defineProperty(input, 'files', { configurable: true, value: [png, db] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+
+    expect(store.getText()).toBe('D:\\data\\prod.sqlite')
+    expect(store.getPastedFilePaths()).toEqual([{ start: 0, end: 'D:\\data\\prod.sqlite'.length }])
+    expect(store.getAttachments().map((item) => item.fileName)).toEqual(['diagram.png'])
+    expect(loadAttachmentFile).toHaveBeenCalledExactlyOnceWith(png)
+  })
+
+  it('enforces maxPathReferences without silently truncating the batch', async () => {
+    const store = createComposerStore()
+    act(() => root.render(createElement(MessageEditor, { store, maxPathReferences: 2 })))
+    const textarea = container.querySelector('textarea')!
+    pastePaths(textarea, '/a.py', '/b.py')
+    expect(store.getText()).toBe('/a.py /b.py')
+
+    pastePaths(textarea, '/c.py')
+    expect(store.getText()).toBe('/a.py /b.py')
+    expect(store.getPastedFilePaths()).toHaveLength(2)
+  })
 })

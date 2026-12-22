@@ -212,6 +212,7 @@ export function useChatSurfaceExtraProps(params: {
     agentAccessMode: hostProps.agentAccessMode,
     onAccessModeChange,
     showAgentAccessControl: sideChatMode || (effectiveCapabilities.accessMode && hostProps.workspaceToolsEnabled),
+    isRemoteExecution: Boolean(hostProps.project?.remote),
     composerControlsDisabled: sideChatMode,
     composerMascot: hostProps.composerMascot,
     leaseObserver,

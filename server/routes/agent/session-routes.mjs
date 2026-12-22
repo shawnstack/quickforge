@@ -33,6 +33,7 @@ import { assertSessionWriteAccess, isSelfSessionRequest } from './lease.mjs'
 
 const RESTORE_ONLY_AGENT_CONFIG_FIELDS = [
   'restoredGoal',
+  'authorizedExternalReadPaths',
   'persistedStateVersion',
   'persistedStorageRevision',
   'persistedStateJson',
@@ -351,7 +352,7 @@ export async function handleSessionCoreRoute(req, res, url, context, sessionId, 
       error.statusCode = 400
       throw error
     }
-    const result = steerAgent(sessionId, message)
+    const result = steerAgent(sessionId, message, context)
     sendJson(res, 200, result)
     return true
   }
@@ -365,7 +366,7 @@ export async function handleSessionCoreRoute(req, res, url, context, sessionId, 
       error.statusCode = 400
       throw error
     }
-    const result = followUpAgent(sessionId, message)
+    const result = followUpAgent(sessionId, message, context)
     sendJson(res, 200, result)
     return true
   }

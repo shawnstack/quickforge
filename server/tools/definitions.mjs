@@ -158,9 +158,9 @@ export const workspaceTools = [
   {
     name: 'read_file',
     label: 'Read file',
-    description: 'Read a UTF-8 text file inside the project bound to this chat. Use offset and limit for large files.',
+    description: 'Read a UTF-8 text file inside the project bound to this chat, or an external file explicitly attached by the user in this session. Use offset and limit for large files.',
     parameters: Type.Object({
-      path: Type.String({ description: 'File path relative to the workspace root.' }),
+      path: Type.String({ description: 'File path relative to the workspace root, or an authorized absolute path.' }),
       offset: Type.Optional(Type.Number({ description: '1-based line offset.', default: 1 })),
       limit: Type.Optional(Type.Number({ description: 'Maximum number of lines to return.', default: 200 })),
     }),

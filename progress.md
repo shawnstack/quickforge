@@ -3,11 +3,13 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## README 宣传重构与高保真真实 UI 界面 Showcase（2026-12-22）
+## 桌面端零拷贝路径直引与会话级外部文件只读授权（2026-12-22）
 
-- 基于 `DESIGN_LANGUAGE.md`、`src/styles/` 真实 `oklch` 设计 Token、`BotMascot` 矢量几何、`WorkbenchAnalog` 调度台、`SettingsWorkspacePage` / `DreamingSettingsTab` 与 `src/lib/i18n.ts` 精确中文文案，统一按 `1400×880`（1.5× DPR → `2100×1320`）重新渲染 6 张与真实 UI 高度一致的界面 Showcase 至 `docs/images/readme/`，并通过 DOM 几何对齐审计 + Windows OCR 逐像素坐标核验，彻底修复 `06` 顶栏标题折行/卡片不等高/搜索框换行/按钮裁切及 `01`–`05` 尺寸不一、按钮裁字、代码块断行、底部提示左偏与孤字折行等问题。
-- 更新 `README.md`，全部采用标准 GFM Markdown 图片与表格语法（兼容 QuickForge 内置 `MarkdownReader` 与 GitHub），同步对齐第 2 节（默认安全 + `/goal` + Remote-SSH / Worktree）与第 6 节（三层本地记忆）的图文对应；保留 `当前版本 **2.6.2**` 声明。未修改源码逻辑、架构或公共入口，无需更新 `docs/wiki/`。
-- 验证：6 张图 DOM 对齐/溢出/裁切审计全 `OK`、`npm run check:release`（`bad=0`）、`npm run check:wiki:strict`（`bad=0, unresolved=0`）、README 本地图片引用校验（7/7 命中，missing=0）全部通过；临时生成与检查目录均已清理。
+- 完成桌面端附件分流与零拷贝路径直引改造：
+  - 前端：`src/lib/desktop-file-bridge.ts` 新增 `hasDesktopFileBridge` / `isDesktopMultimodalImage` / `partitionDesktopFiles`；`MessageEditor.tsx` 统一文件选择、拖拽与剪贴板粘贴三条入口，在桌面端本机非远程/非分享会话下放开 `<input type="file">` 的 `accept` 白名单，安全光栅图片继续走多模态图片附件通道，SVG 及所有非图片文件按路径直引（上限 `DEFAULT_MAX_PATH_REFERENCES = 50`，不限扩展名与体积）；Web/移动端/远程 SSH/分享会话保持附件上传管线并补齐常见代码/脚本/日志文本后缀（`attachment-loader.ts` / `message-editor-helpers.ts`）；`ChatSurface.tsx` / `ChatComposerControls.tsx` / `surface-props.ts` / `chat-surface-agent.ts` 接入远端 SSH 会话感知，避免远程会话误插本机路径。
+  - 服务端：新增 `server/external-read-paths.mjs`，在 `runPrompt`、`continueSession`、`steerAgent`、`followUpAgent` 入口从 `details.pastedFilePaths` 提取本机非分享非 SSH 会话附加的工作区外常规文件，校验 `realpath` 并屏蔽敏感文件（复用 `server/utils/workspace.mjs#isSensitiveFilePath`）后登记到会话级 `authorizedExternalReadPaths`（最多 200 条，支持持久化、恢复、同步合并与 `/clear` 清空，并在 `RESTORE_ONLY_AGENT_CONFIG_FIELDS` 中禁止客户端伪造注入）；`server/tools/file-search.mjs` 与 `server/agent-tool-assembly.mjs` 在 `read_file` 接入只读白名单放行，防符号链接替换、防未授权路径存在性探测，对二进制或超过 20MB 的外部文件返回安全引导而非报错或撑爆内存。
+- 文档同步：更新 `docs/wiki/server/README.md`、`docs/wiki/server/tools/README.md`、`docs/wiki/server/utils/README.md` 与 `docs/wiki/src/components/README.md`。
+- 验证：新增/扩展 `tests/server/external-read-paths.test.mjs`、`tests/frontend/desktop-file-bridge.test.ts`、`tests/frontend/message-editor-paste.test.ts`、`tests/server/routes/agent.test.mjs`；全量测试 `npm run test -- --maxWorkers=4` 全绿（805 文件、7971 通过、2 跳过），`npm run check:wiki:strict`（`bad=0, unresolved=0`）、`npx tsc -b` 与全部改动文件 `npx eslint` 全通过。
 
 ## Notes
 

@@ -1,8 +1,9 @@
 export const DEFAULT_MAX_FILES = 10
+export const DEFAULT_MAX_PATH_REFERENCES = 50
 export const DEFAULT_MAX_FILE_SIZE = 20 * 1024 * 1024
 export const DEFAULT_MAX_TOTAL_FILE_SIZE = 32 * 1024 * 1024
 export const DEFAULT_ACCEPTED_TYPES =
-  'image/*,application/pdf,.docx,.pptx,.xlsx,.xls,.txt,.md,.json,.xml,.html,.css,.js,.ts,.jsx,.tsx,.yml,.yaml'
+  'image/*,application/pdf,.docx,.pptx,.xlsx,.xls,.txt,.md,.json,.xml,.html,.css,.js,.ts,.jsx,.tsx,.yml,.yaml,.py,.go,.rs,.java,.c,.cpp,.h,.hpp,.cs,.rb,.php,.sh,.bash,.zsh,.ps1,.bat,.cmd,.sql,.csv,.tsv,.log,.toml,.ini,.cfg,.conf,.vue,.svelte,.kt,.swift,.r,.graphql,.proto'
 
 /** 在当前选区插入路径文本，并返回新的光标位置。 */
 export function insertPastedText(textarea: HTMLTextAreaElement, text: string): string {

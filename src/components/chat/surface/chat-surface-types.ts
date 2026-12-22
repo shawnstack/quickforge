@@ -46,6 +46,7 @@ export type WindowedChatSurfaceProps = ChatSurfaceProps & {
   onTogglePlanMode?: () => void
   showAgentAccessControl?: boolean
   agentAccessMode?: AgentAccessMode
+  isRemoteExecution?: boolean
   onAccessModeChange?: (mode: AgentAccessMode) => void
   onOpenLocalFilePath?: (path: string, line?: number) => void
   sessionId?: string

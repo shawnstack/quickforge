@@ -32,6 +32,7 @@ import {
   normalizePosixPath,
   resolveRemoteWorkspaceContext,
 } from '../workspace-backend/index.mjs'
+import { normalizePersistedExternalReadPaths } from '../external-read-paths.mjs'
 
 export function agentProfileSystemPrompt(agentProfile) {
   return agentProfile?.systemPrompt
@@ -438,6 +439,7 @@ export function createSessionRecord({
     projectId,
     worktree: worktree || null,
     executionTarget: executionTarget || null,
+    authorizedExternalReadPaths: normalizePersistedExternalReadPaths(config.authorizedExternalReadPaths),
     source: typeof source === 'string' && source.trim() ? source.trim() : null,
     accessMode,
     yoloMode: resolvedYoloMode,

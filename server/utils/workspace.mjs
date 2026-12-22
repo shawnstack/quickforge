@@ -76,26 +76,38 @@ export function toWorkspaceRelative(fullPath, context) {
   return path.relative(getToolWorkspaceRoot(context), fullPath).replace(/\\/g, '/') || '.'
 }
 
-export function isSensitiveWorkspacePath(fullPath, context) {
-  const relative = toWorkspaceRelative(fullPath, context)
-  const parts = relative.split('/').map((part) => part.toLowerCase())
+const SENSITIVE_FILE_NAMES = new Set([
+  '.env',
+  'credentials.json',
+  'secrets.json',
+  'id_rsa',
+  'id_ed25519',
+])
+
+const SENSITIVE_FILE_SUFFIXES = [
+  '.pem',
+  '.key',
+  '.p12',
+  '.pfx',
+  '.crt',
+  '.cer',
+  '.token',
+]
+
+export function isSensitiveFilePath(filePath) {
+  const normalized = String(filePath || '').replace(/\\/g, '/')
+  const parts = normalized.split('/').filter(Boolean).map((part) => part.toLowerCase())
   const name = parts.at(-1) || ''
   return (
     parts.includes('.git') ||
-    name === '.env' ||
+    SENSITIVE_FILE_NAMES.has(name) ||
     name.startsWith('.env.') ||
-    name.endsWith('.pem') ||
-    name.endsWith('.key') ||
-    name.endsWith('.p12') ||
-    name.endsWith('.pfx') ||
-    name.endsWith('.crt') ||
-    name.endsWith('.cer') ||
-    name.endsWith('.token') ||
-    name === 'credentials.json' ||
-    name === 'secrets.json' ||
-    name === 'id_rsa' ||
-    name === 'id_ed25519'
+    SENSITIVE_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))
   )
+}
+
+export function isSensitiveWorkspacePath(fullPath, context) {
+  return isSensitiveFilePath(toWorkspaceRelative(fullPath, context))
 }
 
 function sensitivePathError(fullPath, context) {

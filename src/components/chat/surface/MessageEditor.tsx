@@ -1,13 +1,12 @@
 /* eslint-disable react-refresh/only-export-components -- exports the MessageEditor component plus pure keyboard/limit helpers; the re-exported attachment loader is covered by tests. */
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { t, type AppTextKey } from '@/lib/i18n'
 import { showAlert } from '@/components/ui/confirm-dialog'
 import type { Api, Attachment, Model, ThinkingLevel } from './ChatTypes'
 import { loadSurfaceAttachment } from './attachment-loader'
-import { isDesktopApp } from '@/lib/desktop-app'
 import { isTouchMobileDevice } from '@/hooks/useMobileViewport'
-import { getDesktopPastedFilePaths } from '@/lib/desktop-file-bridge'
+import { hasDesktopFileBridge, partitionDesktopFiles } from '@/lib/desktop-file-bridge'
 import { canResolveWebPastedPaths, resolveWebPastedPaths } from '@/lib/web-pasted-file-paths'
 import { editedRange, expandPathBatches, splicePathBatches, type PathBatch } from './composer-path-chips'
 import { useComposerAttachments, useComposerText, type ComposerStore } from './composer-store'
@@ -15,6 +14,7 @@ import {
   DEFAULT_ACCEPTED_TYPES,
   DEFAULT_MAX_FILE_SIZE,
   DEFAULT_MAX_FILES,
+  DEFAULT_MAX_PATH_REFERENCES,
   DEFAULT_MAX_TOTAL_FILE_SIZE,
   filterFilesByLimits,
   insertPastedText,
@@ -33,6 +33,7 @@ export {
   DEFAULT_ACCEPTED_TYPES,
   DEFAULT_MAX_FILE_SIZE,
   DEFAULT_MAX_FILES,
+  DEFAULT_MAX_PATH_REFERENCES,
   filterFilesByLimits,
   insertPastedText,
   resolveEditorKeyDown,
@@ -57,6 +58,7 @@ export interface MessageEditorProps {
   currentModel?: Model<Api>
   thinkingLevel?: ThinkingLevel
   allowWebPathPaste?: boolean
+  allowDesktopFilePaths?: boolean
   showAttachmentButton?: boolean
   showModelSelector?: boolean
   leadingControls?: ReactNode
@@ -66,6 +68,7 @@ export interface MessageEditorProps {
   composerReadOnly?: boolean
   composerReadOnlyPlaceholderKey?: AppTextKey
   maxFiles?: number
+  maxPathReferences?: number
   maxFileSize?: number
   acceptedTypes?: string
   onInput?: (value: string) => void
@@ -81,6 +84,7 @@ export interface MessageEditorProps {
 const ComposerTextarea = memo(function ComposerTextarea({
   store,
   textareaRef,
+  insertPathsRef,
   isStreaming,
   processingFiles,
   readOnly = false,
@@ -92,6 +96,7 @@ const ComposerTextarea = memo(function ComposerTextarea({
 }: {
   store: ComposerStore
   textareaRef: RefObject<HTMLTextAreaElement | null>
+  insertPathsRef: MutableRefObject<((paths: string[]) => void) | null>
   isStreaming: boolean
   processingFiles: boolean
   readOnly?: boolean
@@ -123,12 +128,21 @@ const ComposerTextarea = memo(function ComposerTextarea({
   }
 
   const insertPaths = (paths: string[]) => {
-    const textarea = textareaRef.current!
-    const { selectionStart: start, selectionEnd: end } = textarea
+    const textarea = textareaRef.current
+    if (!textarea || paths.length === 0) return
+    const start = textarea.selectionStart ?? textarea.value.length
+    const end = textarea.selectionEnd ?? start
     const batch = { id: ++nextId.current, at: start, paths: paths.map(path => ({ id: ++nextId.current, path })) }
     const text = insertPastedText(textarea, '')
     commit(text, splicePathBatches(batches, start, end, 0, batch))
   }
+
+  useLayoutEffect(() => {
+    insertPathsRef.current = insertPaths
+    return () => {
+      if (insertPathsRef.current === insertPaths) insertPathsRef.current = null
+    }
+  })
 
   const removePath = (batchId: number, pathId: number) => {
     const groups = batches.map(batch => batch.id !== batchId ? batch : {
@@ -199,6 +213,7 @@ export const MessageEditor = memo(function MessageEditor({
   currentModel,
   thinkingLevel,
   allowWebPathPaste = false,
+  allowDesktopFilePaths = true,
   showAttachmentButton = true,
   showModelSelector = true,
   leadingControls,
@@ -208,8 +223,9 @@ export const MessageEditor = memo(function MessageEditor({
   composerReadOnly = false,
   composerReadOnlyPlaceholderKey = 'sessionLeaseComposerPlaceholder',
   maxFiles = DEFAULT_MAX_FILES,
+  maxPathReferences = DEFAULT_MAX_PATH_REFERENCES,
   maxFileSize = DEFAULT_MAX_FILE_SIZE,
-  acceptedTypes = DEFAULT_ACCEPTED_TYPES,
+  acceptedTypes,
   onInput,
   onSend,
   onAbort,
@@ -233,7 +249,10 @@ export const MessageEditor = memo(function MessageEditor({
   }, [store, allowWebPathPaste, composerReadOnly, composerControlsDisabled, invalidatePaste])
   const [isDragging, setIsDragging] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const insertPathsRef = useRef<((paths: string[]) => void) | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const canAttachDesktopPaths = allowDesktopFilePaths && !composerControlsDisabled && !composerReadOnly && hasDesktopFileBridge()
+  const effectiveAcceptedTypes = acceptedTypes ?? (canAttachDesktopPaths ? undefined : DEFAULT_ACCEPTED_TYPES)
 
   useEffect(() => {
     textareaRef.current?.focus()
@@ -242,6 +261,20 @@ export const MessageEditor = memo(function MessageEditor({
   useEffect(() => {
     pickAttachment?.(() => fileInputRef.current?.click())
   }, [pickAttachment])
+
+  const insertDesktopPaths = useCallback(
+    (paths: string[], insert: (nextPaths: string[]) => void): boolean => {
+      if (paths.length === 0) return false
+      const existingCount = store.getPastedFilePaths().length
+      if (existingCount + paths.length > maxPathReferences) {
+        void showAlert(t('composerMaxFiles', { count: maxPathReferences }))
+        return false
+      }
+      insert(paths)
+      return true
+    },
+    [maxPathReferences, store],
+  )
 
   const addFiles = useCallback(
     async (files: File[], stillCurrent?: () => boolean): Promise<void> => {
@@ -296,21 +329,46 @@ export const MessageEditor = memo(function MessageEditor({
     [store, loadAttachmentFile, maxFiles, maxFileSize, onFilesChange],
   )
 
+  const addIncomingFiles = useCallback(
+    async (files: File[]): Promise<void> => {
+      if (files.length === 0) return
+      if (!canAttachDesktopPaths) {
+        await addFiles(files)
+        return
+      }
+      const { imageFiles, desktopPaths, fallbackFiles } = partitionDesktopFiles(files)
+      if (desktopPaths.length > 0 && insertPathsRef.current) {
+        if (insertDesktopPaths(desktopPaths, insertPathsRef.current)) {
+          textareaRef.current?.focus()
+        }
+      }
+      const uploadFiles = [...imageFiles, ...fallbackFiles]
+      if (uploadFiles.length > 0) await addFiles(uploadFiles)
+    },
+    [addFiles, canAttachDesktopPaths, insertDesktopPaths],
+  )
+
   const handlePaste = useCallback(async (event: ClipboardEvent<HTMLTextAreaElement>, insertPaths: (paths: string[]) => void) => {
     if (composerReadOnly) return
     const items = event.clipboardData?.items
     if (!items) return
 
     const textarea = event.currentTarget
-    const desktopPaths = isDesktopApp() && getDesktopPastedFilePaths(items)
-    if (desktopPaths) {
-      event.preventDefault()
-      insertPaths(desktopPaths)
-      return
-    }
-
     const fileItems = Array.from(items).filter(item => item.kind === 'file')
     const files = fileItems.map(item => item.getAsFile())
+    if (canAttachDesktopPaths && fileItems.length > 0) {
+      const resolvedFiles = files.filter((file): file is File => !!file)
+      if (resolvedFiles.length > 0) {
+        const { imageFiles, desktopPaths } = partitionDesktopFiles(resolvedFiles)
+        if (desktopPaths.length > 0 || imageFiles.length > 0) {
+          event.preventDefault()
+          if (desktopPaths.length > 0) insertDesktopPaths(desktopPaths, insertPaths)
+          if (imageFiles.length > 0) await addFiles(imageFiles)
+          return
+        }
+      }
+    }
+
     const images = files.filter((file, i): file is File => !!file && fileItems[i].type.startsWith('image/'))
     if (allowWebPathPaste && !composerControlsDisabled && files.length && files.every((file): file is File => !!file?.name)
       && canResolveWebPastedPaths()) {
@@ -321,18 +379,18 @@ export const MessageEditor = memo(function MessageEditor({
         && !textarea.readOnly && textarea.value === value && textarea.selectionStart === selectionStart && textarea.selectionEnd === selectionEnd
       const paths = await resolveWebPastedPaths(files.map(file => file.name))
       if (!stillCurrent()) return
-      if (paths) insertPaths(paths)
+      if (paths) insertDesktopPaths(paths, insertPaths)
       else await addFiles(images, stillCurrent)
     } else if (images.length) {
       event.preventDefault()
       await addFiles(images)
     }
-  }, [addFiles, allowWebPathPaste, composerControlsDisabled, composerReadOnly])
+  }, [addFiles, allowWebPathPaste, canAttachDesktopPaths, composerControlsDisabled, composerReadOnly, insertDesktopPaths])
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
     const files = Array.from(input.files ?? [])
-    if (files.length > 0) await addFiles(files)
+    if (files.length > 0) await addIncomingFiles(files)
     input.value = ''
   }
 
@@ -365,7 +423,7 @@ export const MessageEditor = memo(function MessageEditor({
     event.stopPropagation()
     setIsDragging(false)
     if (composerReadOnly) return
-    await addFiles(Array.from(event.dataTransfer?.files ?? []))
+    await addIncomingFiles(Array.from(event.dataTransfer?.files ?? []))
   }
 
   const handleAttachClick = () => {
@@ -402,6 +460,7 @@ export const MessageEditor = memo(function MessageEditor({
         <ComposerTextarea
           store={store}
           textareaRef={textareaRef}
+          insertPathsRef={insertPathsRef}
           isStreaming={isStreaming}
           processingFiles={processingFiles}
           readOnly={composerReadOnly}
@@ -417,7 +476,7 @@ export const MessageEditor = memo(function MessageEditor({
           type="file"
           className="hidden"
           multiple
-          accept={acceptedTypes}
+          accept={effectiveAcceptedTypes}
           aria-label={t('composerAttachFiles')}
           onChange={handleFilesSelected}
         />

@@ -19,6 +19,7 @@ describe('agent create route', () => {
       request({
         scope: 'global',
         restoredGoal: { id: 'goal_injected', status: 'running', objective: 'injected' },
+        authorizedExternalReadPaths: ['C:\\secret\\notes.txt'],
         persistedStateJson: '{"goal":{"id":"goal_injected"}}',
         persistedStorageRevision: 99,
         persistedMessageCount: 5,
@@ -32,6 +33,7 @@ describe('agent create route', () => {
     expect(agentManager.createAgent).toHaveBeenCalledTimes(1)
     const [, config] = agentManager.createAgent.mock.calls[0]
     expect(config).not.toHaveProperty('restoredGoal')
+    expect(config).not.toHaveProperty('authorizedExternalReadPaths')
     expect(config).not.toHaveProperty('persistedStateJson')
     expect(config).not.toHaveProperty('persistedStorageRevision')
     expect(config).not.toHaveProperty('persistedMessageCount')

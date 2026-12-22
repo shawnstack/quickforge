@@ -31,6 +31,12 @@ import {
 import { isGoalTerminalStatus } from './agent-goal-state.mjs'
 import { sanitizePromptMessageAttachments } from './client-attachments.mjs'
 import { isTextAttachmentPath } from './text-attachments.mjs'
+import {
+  authorizeSessionExternalReadPaths,
+  authorizeSessionExternalReadPathsSync,
+  externalReadPathsPrompt,
+  extractPastedFilePathsFromMessage,
+} from './external-read-paths.mjs'
 import { generateTitle } from './session-utils.mjs'
 import {
   contextReferencesFromMessage,
@@ -171,14 +177,22 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     }
   }
 
+  const authorizedExternalPaths = await authorizeSessionExternalReadPaths(
+    session,
+    extractPastedFilePathsFromMessage(canonicalInitialUserMessage),
+    { requestContext: modelAccessContext, message: canonicalInitialUserMessage },
+  )
+
   session.activeCommandName = commandState.commandName ?? null
   session.activeCommandPermissions = commandState.permissions ?? null
   session.activeCommandPrompt = commandState.commandPrompt ?? null
   session.activeCapabilityPrompt = selectedCapabilityPrompt(canonicalSelectedCapabilities)
   const referencePrompt = contextReferencesPrompt(canonicalContextReferences)
+  const externalPathsPrompt = externalReadPathsPrompt(authorizedExternalPaths)
   session.activeTransientContextPrompt = [
     typeof transientContextPrompt === 'string' && transientContextPrompt.trim() ? transientContextPrompt : null,
     referencePrompt,
+    externalPathsPrompt,
   ].filter(Boolean).join('\n\n') || null
 
   const turnId = beginSessionTurn(sessionId)
@@ -390,12 +404,21 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
     resetSessionCompaction(session)
   }
 
+  const authorizedExternalPaths = await authorizeSessionExternalReadPaths(
+    session,
+    extractPastedFilePathsFromMessage(continuedUserMessage),
+    { requestContext: modelAccessContext, message: continuedUserMessage },
+  )
+
   resetIdleTimer(session)
   session.activeCommandName = commandState.commandName ?? null
   session.activeCommandPermissions = commandState.permissions ?? null
   session.activeCommandPrompt = commandState.commandPrompt ?? null
   session.activeCapabilityPrompt = selectedCapabilityPrompt(canonicalSelectedCapabilities)
-  session.activeTransientContextPrompt = contextReferencesPrompt(canonicalContextReferences)
+  session.activeTransientContextPrompt = [
+    contextReferencesPrompt(canonicalContextReferences),
+    externalReadPathsPrompt(authorizedExternalPaths),
+  ].filter(Boolean).join('\n\n') || null
 
   beginSessionTurn(sessionId)
 
@@ -501,7 +524,7 @@ function assertNoSlashCommandForQueue(message, verb) {
 /**
  * Queue a steering message to inject after the current assistant turn.
  */
-export function steerAgent(sessionId, message) {
+export function steerAgent(sessionId, message, requestContext = null) {
   const session = agentSessions.get(sessionId)
   if (!session) {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })
@@ -515,6 +538,11 @@ export function steerAgent(sessionId, message) {
     { isAllowedPath: isTextAttachmentPath },
   )
   assertNoSlashCommandForQueue(agentMessage, 'steer the run')
+  authorizeSessionExternalReadPathsSync(
+    session,
+    extractPastedFilePathsFromMessage(agentMessage),
+    { requestContext, message: agentMessage },
+  )
 
   session.agent.steer(agentMessage)
   return { sessionId, steered: true }
@@ -523,7 +551,7 @@ export function steerAgent(sessionId, message) {
 /**
  * Queue a follow-up message to process after the agent would otherwise stop.
  */
-export function followUpAgent(sessionId, message) {
+export function followUpAgent(sessionId, message, requestContext = null) {
   const session = agentSessions.get(sessionId)
   if (!session) {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })
@@ -537,6 +565,11 @@ export function followUpAgent(sessionId, message) {
     { isAllowedPath: isTextAttachmentPath },
   )
   assertNoSlashCommandForQueue(agentMessage, 'queue a follow-up')
+  authorizeSessionExternalReadPathsSync(
+    session,
+    extractPastedFilePathsFromMessage(agentMessage),
+    { requestContext, message: agentMessage },
+  )
 
   session.agent.followUp(agentMessage)
   return { sessionId, followUp: true }

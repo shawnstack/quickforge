@@ -105,6 +105,7 @@ server/
 ├── project-config.mjs        # 项目配置管理 (579 行)
 ├── conversation-compaction.mjs # 对话历史压缩 (426 行)
 ├── context-references.mjs      # @ 文件引用请求校验、canonical details 与本轮路径提示
+├── external-read-paths.mjs     # 桌面端零拷贝外部文件直引：pastedFilePaths 提取、本机请求只读授权、会话持久化归一化与 read_file 安全读取（防越界/敏感文件/符号链接替换/二进制与超大文件）
 ├── selected-capabilities.mjs   # 本轮插件选择规范化、持久化快照与模型临时提示 (76 行)
 ├── custom-commands.mjs       # 自定义命令系统 (590 行)
 ├── reasoning-cache.mjs       # 推理内容缓存 (40 行)

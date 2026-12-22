@@ -10,7 +10,7 @@
 | [platform.mjs](../../../../server/utils/platform.mjs) | 平台工具 (跨平台) | 495 |
 | [response.mjs](../../../../server/utils/response.mjs) | HTTP 响应工具（`sendError` 序列化 + `requestErrorLogLevel` 请求级错误分级） | 89 |
 | [text-diff.mjs](../../../../server/utils/text-diff.mjs) | 文本差异对比 | 215 |
-| [workspace.mjs](../../../../server/utils/workspace.mjs) | 工作区路径工具 | 286 |
+| [workspace.mjs](../../../../server/utils/workspace.mjs) | 工作区路径工具 | 298 |
 | [password-auth.mjs](../../../../server/utils/password-auth.mjs) | 密码哈希和令牌生成 | 44 |
 | [package-update.mjs](../../../../server/utils/package-update.mjs) | Runtime 更新检查与 npm registry 解析 | 267 |
 | [command-log.mjs](../../../../server/utils/command-log.mjs) | 命令日志路径判定与只读读取（isCommandLogPath / readCommandLog，限 dataDir 下 logs/commands） | 98 |
@@ -73,11 +73,11 @@
 - 大文件保护：超过 200 万 cells 时回退到全删全插
 - 上下文行支持（默认 3 行）
 
-### workspace.mjs — 工作区工具 (286 行)
+### workspace.mjs — 工作区工具 (298 行)
 
 - `resolveWorkspacePath()` — 将相对/绝对路径解析为工作区内绝对路径；越界抛 403 `WORKSPACE_PATH_OUTSIDE_PROJECT`
 - `assertSafeWorkspacePath()` / `assertSafeWorkspacePathWithRoot()` — 路径安全断言：默认（`options.allowSensitive` 未开启）先按 `isSensitiveWorkspacePath()` 拦截，再做 realpath 与 workspace 边界检查，最后对真实目标**复查一次**敏感路径（防止普通路径经内部符号链接伪装指向敏感文件）；越界抛 403 `WORKSPACE_PATH_ESCAPE`，敏感抛 403 `WORKSPACE_SENSITIVE_PATH`（均带稳定 `errorCode`，供上层映射为业务错误码）
-- `isSensitiveWorkspacePath()` — 敏感路径判定；路径分段先 `toLocaleLowerCase()` 归一，**大小写不敏感**匹配 `.git`、`.env*`、密钥/证书、token、credentials/secrets 等
+- `isSensitiveFilePath()` / `isSensitiveWorkspacePath()` — 敏感路径判定（前者亦供 `external-read-paths.mjs` 复用于工作区外直引文件）；路径分段先 `toLowerCase()` 归一，**大小写不敏感**匹配 `.git`、`.env*`、密钥/证书、token、credentials/secrets 等
 - `createWorkspacePathValidator()` — 基于会话 workspace 上下文构造路径校验器（workspace 搜索/mention-search 遍历复用）
 - `toWorkspaceRelative()` — 将绝对路径转为工作区相对路径
 - `walkFiles()` — 递归遍历文件

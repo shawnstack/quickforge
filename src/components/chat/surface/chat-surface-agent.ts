@@ -107,6 +107,7 @@ export interface AgentSurfaceSnapshot {
   model?: Model<Api>
   thinkingLevel: ThinkingLevel
   persistDegraded: boolean
+  isRemote: boolean
   sessionLease?: SessionLeaseSnapshot
   contextCompaction?: ContextCompactionState | null
   compactionNotice?: ServerAgentCompactionNotice | null
@@ -160,6 +161,7 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
     ? ({ ...(state.streamingMessage as object) } as AgentMessage)
     : undefined
   const persistDegraded = (state as { persistDegraded?: boolean }).persistDegraded === true
+  const isRemote = Boolean((state as { executionTarget?: unknown; remote?: unknown }).executionTarget || (state as { remote?: unknown }).remote)
   const sessionLease = (state as { sessionLease?: SessionLeaseSnapshot }).sessionLease
   const contextCompaction = (state as { contextCompaction?: ContextCompactionState | null }).contextCompaction ?? null
   const compactionNotice = (state as { compactionNotice?: ServerAgentCompactionNotice | null }).compactionNotice ?? null
@@ -175,6 +177,7 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
     previous.model === state.model &&
     previous.thinkingLevel === state.thinkingLevel &&
     previous.persistDegraded === persistDegraded &&
+    previous.isRemote === isRemote &&
     previous.sessionLease === sessionLease &&
     previous.contextCompaction === contextCompaction &&
     previous.compactionNotice === compactionNotice &&
@@ -195,6 +198,7 @@ export function readAgentSnapshot(agent: Agent, previous?: AgentSurfaceSnapshot)
     model: state.model,
     thinkingLevel: state.thinkingLevel,
     persistDegraded,
+    isRemote,
     sessionLease,
     contextCompaction,
     compactionNotice,
@@ -218,6 +222,7 @@ const SUBSCRIBED_EVENTS = new Set([
   'tool_execution_end',
   'background_commands',
   'persist_degraded',
+  'execution_target_updated',
   'auto_compact_completed',
   'auto_compact_failed',
   'auto_compact_state',

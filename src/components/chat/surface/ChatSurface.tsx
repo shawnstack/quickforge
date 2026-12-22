@@ -498,14 +498,11 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
                     thinkingLevel={snapshot.thinkingLevel}
                     isReplyWaiting={isReplyWaiting}
                     sessionId={sessionId}
-                    enableAttachments={props.enableAttachments ?? true}
-                    enableModelSelector={props.enableModelSelector ?? true}
-                    composerControlsDisabled={props.composerControlsDisabled ?? false}
-                    leaseObserver={leaseObserver}
-                    showPlanModeControl={props.showPlanModeControl ?? false}
-                    planMode={props.planMode ?? false}
-                    showAgentAccessControl={showAgentAccessControl}
-                    agentAccessMode={agentAccessMode}
+                    enableAttachments={props.enableAttachments ?? true} enableModelSelector={props.enableModelSelector ?? true}
+                    composerControlsDisabled={props.composerControlsDisabled ?? false} leaseObserver={leaseObserver}
+                    showPlanModeControl={props.showPlanModeControl ?? false} planMode={props.planMode ?? false}
+                    showAgentAccessControl={showAgentAccessControl} agentAccessMode={agentAccessMode}
+                    isRemoteSession={Boolean(props.isRemoteExecution || snapshot.isRemote)}
                     onBeforeAbort={props.onBeforeAbort}
                     onModelSelect={props.onModelSelect}
                     onTogglePlanMode={props.onTogglePlanMode}

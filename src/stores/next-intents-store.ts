@@ -9,7 +9,7 @@ import {
 export type SessionNextIntentsRecord = {
   signature: string
   items: NextIntentItem[]
-  prediction: NextIntentPrediction | null
+  prediction: NextIntentPrediction | null | undefined
 }
 
 type NextIntentsStoreState = {
@@ -28,16 +28,21 @@ export const useNextIntentsStore = create<NextIntentsStoreState>((set) => ({
   setSessionIntents(sessionId, signature, rawItems, rawPrediction) {
     if (!sessionId || !signature) return
     const items = normalizeNextIntentItems(rawItems)
-    const prediction = normalizeNextIntentPrediction(rawPrediction)
+    const prediction = rawPrediction === undefined ? undefined : normalizeNextIntentPrediction(rawPrediction)
     set((state) => {
       const current = state.bySession[sessionId]
+      const samePrediction = current
+        && ((current.prediction === undefined && prediction === undefined)
+          || (current.prediction === null && prediction === null)
+          || (Boolean(current.prediction && prediction)
+            && current.prediction?.text === prediction?.text
+            && current.prediction?.source === prediction?.source))
       if (
         current
         && current.signature === signature
         && current.items.length === items.length
         && current.items.every((item, idx) => item.label === items[idx]?.label && item.prompt === items[idx]?.prompt)
-        && (current.prediction?.text ?? null) === (prediction?.text ?? null)
-        && (current.prediction?.source ?? null) === (prediction?.source ?? null)
+        && samePrediction
       ) {
         return state
       }

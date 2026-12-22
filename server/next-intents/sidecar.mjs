@@ -115,6 +115,12 @@ function summarizeToolActivity(turnMessages) {
     .slice(0, SIDECAR_TOOLS_MAX_CHARS)
 }
 
+function formatAttachmentSummary(msg) {
+  const count = Array.isArray(msg?.attachments) ? msg.attachments.length : 0
+  if (count <= 0) return ''
+  return `[attached ${count} ${count === 1 ? 'file' : 'files'}]`
+}
+
 /** Build a compact style-anchored summary payload from recent user inputs, the current turn, and final answer. */
 export function buildSidecarTurnSummary(turnMessages = [], allMessages = turnMessages) {
   let userText = ''
@@ -123,9 +129,13 @@ export function buildSidecarTurnSummary(turnMessages = [], allMessages = turnMes
 
   for (let i = turnMessages.length - 1; i >= 0; i -= 1) {
     const msg = turnMessages[i]
-    if (!userText && (msg?.role === 'user' || msg?.role === 'user-with-attachments')) {
+    if (!currentUserMsg && (msg?.role === 'user' || msg?.role === 'user-with-attachments')) {
       currentUserMsg = msg
-      userText = extractPlainText(msg.content).trim().slice(0, SIDECAR_USER_MAX_CHARS)
+      const plain = extractPlainText(msg.content).trim().slice(0, SIDECAR_USER_MAX_CHARS)
+      const attachmentNote = formatAttachmentSummary(msg)
+      userText = plain && attachmentNote
+        ? `${plain}\n${attachmentNote}`
+        : (plain || attachmentNote)
     }
     if (!assistantText && msg?.role === 'assistant') {
       const compacted = compactFinalAnswerForPrediction(extractPlainText(msg.content))
@@ -133,7 +143,7 @@ export function buildSidecarTurnSummary(turnMessages = [], allMessages = turnMes
         assistantText = compacted
       }
     }
-    if (userText && assistantText) break
+    if (currentUserMsg && assistantText) break
   }
 
   if (!userText && !assistantText) return ''

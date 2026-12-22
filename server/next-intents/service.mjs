@@ -243,21 +243,20 @@ export function finalizeNextIntentsBeforePersistSync(session, { endStatus = 'idl
     return { signature, items, prediction, shouldScheduleSidecar: false, settings, turnMessages, allMessages: [] }
   }
 
-  const initialPrediction = pickInlinePrediction({ modelItems: [], ruleItems, mode: 'sidecar', endStatus })
-  if (ruleItems.length > 0 || initialPrediction) {
+  if (ruleItems.length > 0) {
     attachNextIntentsDetails(messages, assistantIndex, {
       version: 1,
       signature,
       mode: 'sidecar',
       items: ruleItems,
-      prediction: initialPrediction,
+      prediction: null,
     })
   }
 
   return {
     signature,
     items: ruleItems,
-    prediction: initialPrediction,
+    prediction: null,
     shouldScheduleSidecar: true,
     settings,
     turnMessages,

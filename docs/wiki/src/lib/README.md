@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 5978 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 5980 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -177,7 +177,7 @@
 | `model-aggregation.ts` | 28 | 模型分组聚合：`mergeModelGroups` 按 `id + provider + api + 归一化 baseUrl` 判同，合并各来源可用模型并做归一化 / 可用性过滤 |
 | `model-list-cache.ts` | 73 | 模型列表本地缓存：`quickforge:model-list-cache:v1`、schemaVersion 1、TTL 10 分钟，内存缓存优先 + localStorage 兜底 |
 | `model-preference.ts` | 25 | 模型偏好的存取形状：`storedModelPreference` 同时存 `modelRef` 与完整快照，`modelFromStoredPreference` 读取时容忍坏数据 |
-| `next-intents-parser.ts` | 248 | 输入预测与下一步建议（`<next>`）解析与签名工具：`stripNextIntentsTrailer` 跳过 Markdown 代码围栏剥离 `<next>...</next>`（流式时同时隐去末尾未闭合块及 `<next` 前缀，供 `message-utils.ts` 与 `content-parts.ts` 复用）；`normalizeNextIntentItems` / `normalizeNextIntentPrediction` 与 `resolveInlinePrediction` 归一化模型优先的单句输入框幽灵预测与最多 3 条建议项；`findTailTurnAssistantIndex`、`computeClientTurnSignature` 与 `readPersistedNextIntents` 负责尾轮助手定位、防过时 SSE 签名计算与持久化 `details.quickforgeNextIntents` 读取（供 `next-intents-store.ts`、`use-next-intents-surface.ts`、`MessageEditor.tsx` 与 `NextIntentsStrip.tsx` 消费） |
+| `next-intents-parser.ts` | 347 | 输入预测与下一步建议（`<next>`）解析与签名工具：`stripNextIntentsTrailer` 跳过 Markdown 代码围栏与行内反引号代码段，仅剥离消息末尾行首的 `<next>...</next>`（流式与定稿均清理末尾未闭合独立行块，流式时同时隐去末尾行首 `<next` 前缀，避免正文引用被误截断；供 `message-utils.ts` 与 `content-parts.ts` 复用）；`normalizeNextIntentItems` / `normalizeNextIntentPrediction` 与 `resolveInlinePrediction` 归一化模型优先的单句输入框幽灵预测（区分显式 `null` 与历史缺字段回退）与最多 3 条建议项；`findTailTurnAssistantIndex`、`computeClientTurnSignature` 与 `readPersistedNextIntents` 负责尾轮助手定位、防过时 SSE 签名计算与持久化 `details.quickforgeNextIntents` 读取（供 `next-intents-store.ts`、`use-next-intents-surface.ts`、`MessageEditor.tsx` 与 `NextIntentsStrip.tsx` 消费） |
 | `next-intents-settings.ts` | 161 | 输入预测设置模块（`next-intent-settings` 键）：`enabled`（默认 `true`）、`displayStyle`（`inline`/`pills`，默认 `inline`）、`mode`（`auto`/`sidecar`/`rules`，默认 `auto`）与 `modelRef`（默认 `null` 跟随对话模型）的防御归一化；模块级缓存 + `useSyncExternalStore`（`useNextIntentsSettings`）+ `BroadcastChannel`（`quickforge-next-intents-settings`）跨标签实时生效，含 `loadSeq`/`writeSeq`/`cacheVersion` 竞态防覆写（由 `useAppBootstrap.ts`、`DefaultOptionsSettingsTab.tsx`、`useNextIntentsSettingsState.ts` 与 `use-next-intents-surface.ts` 消费） |
 | `open-session-from-settings.ts` | 38 | 从设置页打开会话的编排：先关设置页再排加载，可跳过「有没有持久化元数据」的预检——bot 会话首次发言前正是空壳（服务端会清理空会话，metadata 查不到不等于会话不存在），存在性交给 `loadSession` |
 | `pinned-summary-events.ts` | 13 | 会改变置顶摘要投影的 agent 事件集合（todos / 终端 subagent / 运行中 subagent / 后台命令各自的**结构性**边界）；刻意不含 `tool_execution_update`——它按服务端合帧率（约 20fps）原地刷 toolResult 行 |
@@ -206,7 +206,7 @@
 
 ## 核心模块
 
-### i18n.ts (5978 行)
+### i18n.ts (5980 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 

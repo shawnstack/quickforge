@@ -69,6 +69,8 @@ export const ComposerTextarea = memo(function ComposerTextarea({
   const nextId = useRef(0)
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const [isComposing, setIsComposing] = useState(false)
+  const [hasContextChips, setHasContextChips] = useState(false)
+  const [caretAtEnd, setCaretAtEnd] = useState(true)
   const [suppressedSignature, setSuppressedSignature] = useState<string | null>(null)
   const [projection, setProjection] = useState<{ text: string; canonical: string; batches: PathBatch[] } | null>(null)
   const localValue = useRef<string | null>(null)
@@ -123,8 +125,30 @@ export const ComposerTextarea = memo(function ComposerTextarea({
     isComposing,
     hasAttachments,
     hasPathChips: batches.length > 0,
+    hasContextChips,
+    caretAtEnd,
     suppressed: isPredictionSuppressed,
   })
+  const hasGhostSuffix = Boolean(ghostSuffix)
+  const isTouchMobile = isTouchMobileDevice()
+
+  const syncCaretAtEnd = useCallback((el: HTMLTextAreaElement | null) => {
+    if (!el) {
+      setCaretAtEnd(true)
+      return
+    }
+    const len = el.value.length
+    const atEnd = el.selectionStart === len && el.selectionEnd === len
+    setCaretAtEnd(atEnd)
+  }, [])
+
+  const syncPredictionScroll = useCallback(() => {
+    const textarea = textareaRef.current
+    const overlay = overlayRef.current
+    if (!textarea || !overlay) return
+    overlay.scrollTop = textarea.scrollTop
+    overlay.scrollLeft = textarea.scrollLeft
+  }, [textareaRef])
 
   const syncPredictionOverlay = useCallback(() => {
     const textarea = textareaRef.current
@@ -145,25 +169,85 @@ export const ComposerTextarea = memo(function ComposerTextarea({
     overlay.style.fontWeight = style.fontWeight
     overlay.style.letterSpacing = style.letterSpacing
     overlay.style.lineHeight = style.lineHeight
+    overlay.style.tabSize = style.tabSize
     overlay.scrollTop = textarea.scrollTop
     overlay.scrollLeft = textarea.scrollLeft
   }, [textareaRef])
 
   useLayoutEffect(() => {
-    if (!ghostSuffix) return
+    const textarea = textareaRef.current
+    const inputCard = textarea?.parentElement
+    if (!inputCard) return
+    const syncChipsAndPosition = () => {
+      const nextHasChips = Boolean(inputCard.querySelector('.quickforge-context-chips'))
+      setHasContextChips(nextHasChips)
+      if (!nextHasChips) syncPredictionOverlay()
+    }
+    syncChipsAndPosition()
+    if (typeof MutationObserver === 'undefined') return
+    const observer = new MutationObserver((records) => {
+      const hasExternalMutation = records.some((record) =>
+        [...record.addedNodes, ...record.removedNodes].some(
+          (node) => !(node instanceof HTMLElement && node.classList.contains('quickforge-inline-prediction-overlay')),
+        ))
+      if (hasExternalMutation) syncChipsAndPosition()
+    })
+    observer.observe(inputCard, { childList: true })
+    return () => observer.disconnect()
+  }, [syncPredictionOverlay, textareaRef])
+
+  useLayoutEffect(() => {
+    if (!hasGhostSuffix) return
     syncPredictionOverlay()
     const textarea = textareaRef.current
     if (!textarea || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => syncPredictionOverlay())
     observer.observe(textarea)
     return () => observer.disconnect()
-  }, [ghostSuffix, syncPredictionOverlay, textareaRef, visible])
+  }, [hasGhostSuffix, syncPredictionOverlay, textareaRef])
+
+  useLayoutEffect(() => {
+    if (!hasGhostSuffix) return
+    syncPredictionScroll()
+  }, [hasGhostSuffix, syncPredictionScroll, visible])
+
+  useLayoutEffect(() => {
+    if (!predictionText || visible.length === 0) {
+      setCaretAtEnd(true)
+      return
+    }
+    const handleSelectionChange = () => {
+      const textarea = textareaRef.current
+      if (!textarea || document.activeElement !== textarea) return
+      syncCaretAtEnd(textarea)
+    }
+    document.addEventListener('selectionchange', handleSelectionChange)
+    return () => document.removeEventListener('selectionchange', handleSelectionChange)
+  }, [predictionText, syncCaretAtEnd, textareaRef, visible.length])
+
+  const acceptPrediction = useCallback(() => {
+    if (!predictionText || !predictionSignature) return
+    store.setText(predictionText)
+    onInput?.(predictionText)
+    onAcceptInlinePrediction?.(predictionSignature)
+    setCaretAtEnd(true)
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      el.focus()
+      const end = el.value.length
+      el.setSelectionRange(end, end)
+    })
+  }, [onAcceptInlinePrediction, onInput, predictionSignature, predictionText, store, textareaRef])
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (readOnly) {
       if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
       return
     }
+    const target = event.currentTarget
+    const liveCaretAtEnd = target.value.length === 0
+      || (target.selectionStart === target.value.length && target.selectionEnd === target.value.length)
     const predictionAction = resolveInlinePredictionKeyDown(
       {
         key: event.key,
@@ -174,20 +258,11 @@ export const ComposerTextarea = memo(function ComposerTextarea({
         isComposing: event.nativeEvent.isComposing,
         defaultPrevented: event.defaultPrevented,
       },
-      { hasGhostSuffix: Boolean(ghostSuffix), isStreaming },
+      { hasGhostSuffix: hasGhostSuffix && liveCaretAtEnd, isStreaming },
     )
     if (predictionAction === 'accept' && predictionText && predictionSignature) {
       event.preventDefault()
-      store.setText(predictionText)
-      onInput?.(predictionText)
-      onAcceptInlinePrediction?.(predictionSignature)
-      requestAnimationFrame(() => {
-        const el = textareaRef.current
-        if (!el) return
-        el.focus()
-        const end = el.value.length
-        el.setSelectionRange(end, end)
-      })
+      acceptPrediction()
       return
     }
     if (predictionAction === 'dismiss' && predictionSignature) {
@@ -197,7 +272,7 @@ export const ComposerTextarea = memo(function ComposerTextarea({
     }
     const decision = resolveEditorKeyDown(
       { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing },
-      { isStreaming, processingFiles, canSend, enterInsertsNewline: isTouchMobileDevice() },
+      { isStreaming, processingFiles, canSend, enterInsertsNewline: isTouchMobile },
     )
     if (decision.preventDefault) event.preventDefault()
     if (decision.action === 'send') onSend?.(store.getText(), store.getAttachments())
@@ -206,6 +281,7 @@ export const ComposerTextarea = memo(function ComposerTextarea({
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const next = event.currentTarget.value
+    syncCaretAtEnd(event.currentTarget)
     if (predictionSignature && predictionText && next.length > 0 && !predictionText.startsWith(next)) {
       setSuppressedSignature(predictionSignature)
     }
@@ -241,22 +317,40 @@ export const ComposerTextarea = memo(function ComposerTextarea({
       aria-readonly={readOnly || undefined}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
+      onKeyUp={event => syncCaretAtEnd(event.currentTarget)}
+      onMouseUp={event => syncCaretAtEnd(event.currentTarget)}
+      onSelect={event => syncCaretAtEnd(event.currentTarget)}
+      onFocus={event => syncCaretAtEnd(event.currentTarget)}
       onCompositionStart={() => setIsComposing(true)}
-      onCompositionEnd={() => setIsComposing(false)}
-      onScroll={ghostSuffix ? syncPredictionOverlay : undefined}
+      onCompositionEnd={event => {
+        setIsComposing(false)
+        syncCaretAtEnd(event.currentTarget)
+      }}
+      onScroll={hasGhostSuffix ? syncPredictionScroll : undefined}
       onPaste={event => onPaste(event, insertPaths)}
     />
     {ghostSuffix ? (
       <div
         ref={overlayRef}
         className="quickforge-inline-prediction-overlay"
-        aria-hidden="true"
+        aria-hidden={isTouchMobile ? undefined : 'true'}
       >
-        <span className="quickforge-inline-prediction-line">
+        <div className="quickforge-inline-prediction-line">
           {visible ? <span className="quickforge-inline-prediction-prefix">{visible}</span> : null}
           <span className="quickforge-inline-prediction-suffix">{ghostSuffix}</span>
-          <span className="quickforge-inline-prediction-kbd">Tab</span>
-        </span>
+          {isTouchMobile ? (
+            <button
+              type="button"
+              className="quickforge-inline-prediction-kbd quickforge-inline-prediction-kbd--touch"
+              aria-label={t('nextIntentsAcceptPrediction')}
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={acceptPrediction}
+            >Tab</button>
+          ) : (
+            <span className="quickforge-inline-prediction-kbd">Tab</span>
+          )}
+        </div>
       </div>
     ) : null}
   </>)

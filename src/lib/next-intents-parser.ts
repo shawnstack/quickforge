@@ -61,21 +61,118 @@ function findOutsideCodeFenceRanges(source: string): Array<{ start: number; end:
   return ranges
 }
 
-function findTrailingPartialOpenTagStart(text: string, minStart: number): number {
-  const maxPrefix = OPEN_TAG.length - 1
-  for (let len = Math.min(maxPrefix, text.length - minStart); len >= 1; len -= 1) {
-    const start = text.length - len
-    const slice = text.slice(start).toLowerCase()
-    if (OPEN_TAG.startsWith(slice)) {
-      return start
+function findInlineCodeSpans(text: string): Array<{ start: number; end: number }> {
+  const spans: Array<{ start: number; end: number }> = []
+  let i = 0
+  while (i < text.length) {
+    if (text[i] !== '`') {
+      i += 1
+      continue
     }
+    const start = i
+    while (i < text.length && text[i] === '`') i += 1
+    const tickLen = i - start
+    let j = i
+    let closedEnd = -1
+    while (j < text.length) {
+      if (text[j] !== '`') {
+        j += 1
+        continue
+      }
+      const closeStart = j
+      while (j < text.length && text[j] === '`') j += 1
+      if (j - closeStart === tickLen) {
+        closedEnd = j
+        break
+      }
+    }
+    if (closedEnd !== -1) {
+      spans.push({ start, end: closedEnd })
+      i = closedEnd
+    }
+  }
+  return spans
+}
+
+function isInsideSpans(spans: ReadonlyArray<{ start: number; end: number }>, index: number): boolean {
+  for (const span of spans) {
+    if (index < span.start) return false
+    if (index < span.end) return true
+  }
+  return false
+}
+
+function isAtLineStart(text: string, index: number): boolean {
+  let cursor = index - 1
+  while (cursor >= 0 && (text[cursor] === ' ' || text[cursor] === '\t')) {
+    cursor -= 1
+  }
+  return cursor < 0 || text[cursor] === '\n' || text[cursor] === '\r'
+}
+
+function hasTagOutsideSpans(
+  lower: string,
+  tag: string,
+  fromIndex: number,
+  toIndex: number,
+  spans: ReadonlyArray<{ start: number; end: number }>,
+): boolean {
+  let cursor = fromIndex
+  while (cursor < toIndex) {
+    const idx = lower.indexOf(tag, cursor)
+    if (idx === -1 || idx >= toIndex) return false
+    if (!isInsideSpans(spans, idx)) return true
+    cursor = idx + tag.length
+  }
+  return false
+}
+
+function findLastLineStartOpenTag(
+  text: string,
+  lower: string,
+  beforeIndex: number,
+  spans: ReadonlyArray<{ start: number; end: number }>,
+): number {
+  let cursor = beforeIndex - 1
+  while (cursor >= 0) {
+    const idx = lower.lastIndexOf(OPEN_TAG, cursor)
+    if (idx === -1) return -1
+    if (isAtLineStart(text, idx) && !isInsideSpans(spans, idx)) {
+      return idx
+    }
+    cursor = idx - 1
+  }
+  return -1
+}
+
+function trimTrailingWhitespaceEnd(text: string, end: number): number {
+  let cursor = end
+  while (cursor > 0 && /\s/.test(text[cursor - 1])) {
+    cursor -= 1
+  }
+  return cursor
+}
+
+function findTrailingLineStartPartialOpenTagStart(
+  text: string,
+  spans: ReadonlyArray<{ start: number; end: number }>,
+): number {
+  const lineStart = text.lastIndexOf('\n') + 1
+  let start = lineStart
+  while (start < text.length && (text[start] === ' ' || text[start] === '\t')) {
+    start += 1
+  }
+  if (start >= text.length || isInsideSpans(spans, start)) return -1
+  const slice = text.slice(start).toLowerCase()
+  if (slice.length < OPEN_TAG.length && OPEN_TAG.startsWith(slice)) {
+    return start
   }
   return -1
 }
 
 /**
- * Strip <next>...</next> blocks outside Markdown code fences.
- * When streaming is true, also hides trailing unclosed <next> blocks or partial "<next" prefixes.
+ * Strip trailing <next>...</next> blocks outside Markdown code fences and inline code spans.
+ * Only matches line-start tags at the very end of the message so prose references to <next> are untouched.
  */
 export function stripNextIntentsTrailer(
   source: string,
@@ -86,54 +183,55 @@ export function stripNextIntentsTrailer(
   const outsideRanges = findOutsideCodeFenceRanges(source)
   if (outsideRanges.length === 0) return source
 
-  const removals: Array<{ start: number; end: number }> = []
+  const lastRange = outsideRanges[outsideRanges.length - 1]
+  if (lastRange.end !== source.length) return source
 
-  for (const range of outsideRanges) {
-    const slice = source.slice(range.start, range.end)
-    const lower = slice.toLowerCase()
-    let cursor = 0
-    while (cursor < slice.length) {
-      const openIdx = lower.indexOf(OPEN_TAG, cursor)
-      if (openIdx === -1) break
-      const bodyStart = openIdx + OPEN_TAG.length
-      const closeIdx = lower.indexOf(CLOSE_TAG, bodyStart)
-      if (closeIdx !== -1) {
-        const blockEnd = closeIdx + CLOSE_TAG.length
-        removals.push({ start: range.start + openIdx, end: range.start + blockEnd })
-        cursor = blockEnd
-        continue
-      }
-      if (streaming && range.end === source.length) {
-        removals.push({ start: range.start + openIdx, end: source.length })
-      }
+  const tail = source.slice(lastRange.start)
+  const lower = tail.toLowerCase()
+  const inlineCodeSpans = findInlineCodeSpans(tail)
+
+  let effectiveEnd = trimTrailingWhitespaceEnd(tail, tail.length)
+  let cutStart = -1
+
+  while (effectiveEnd >= CLOSE_TAG.length) {
+    const closeStart = effectiveEnd - CLOSE_TAG.length
+    if (lower.slice(closeStart, effectiveEnd) !== CLOSE_TAG || isInsideSpans(inlineCodeSpans, closeStart)) {
       break
     }
+    const openIdx = findLastLineStartOpenTag(tail, lower, closeStart, inlineCodeSpans)
+    if (openIdx === -1) break
+    const bodyStart = openIdx + OPEN_TAG.length
+    if (hasTagOutsideSpans(lower, CLOSE_TAG, bodyStart, closeStart, inlineCodeSpans)) {
+      break
+    }
+    cutStart = openIdx
+    effectiveEnd = trimTrailingWhitespaceEnd(tail, openIdx)
   }
 
-  if (streaming && outsideRanges.length > 0) {
-    const lastRange = outsideRanges[outsideRanges.length - 1]
-    if (lastRange.end === source.length) {
-      const coveredEnd = removals.length > 0 ? removals[removals.length - 1].end : -1
-      if (coveredEnd < source.length) {
-        const minStart = Math.max(lastRange.start, coveredEnd)
-        const partialStart = findTrailingPartialOpenTagStart(source, minStart)
-        if (partialStart !== -1) {
-          removals.push({ start: partialStart, end: source.length })
+  if (cutStart === -1) {
+    const openIdx = findLastLineStartOpenTag(tail, lower, tail.length, inlineCodeSpans)
+    if (openIdx !== -1) {
+      const bodyStart = openIdx + OPEN_TAG.length
+      if (!hasTagOutsideSpans(lower, CLOSE_TAG, bodyStart, tail.length, inlineCodeSpans)) {
+        const afterOpen = tail.slice(bodyStart)
+        const openTagAloneOnLine = /^[ \t]*(?:\r?\n|$)/.test(afterOpen)
+        const singleLineTail = streaming && !afterOpen.includes('\n')
+        if (openTagAloneOnLine || singleLineTail) {
+          cutStart = openIdx
         }
       }
     }
   }
 
-  if (removals.length === 0) return source
-
-  let rebuilt = ''
-  let prev = 0
-  for (const removal of removals) {
-    if (removal.start > prev) rebuilt += source.slice(prev, removal.start)
-    prev = Math.max(prev, removal.end)
+  if (cutStart === -1 && streaming) {
+    const partialStart = findTrailingLineStartPartialOpenTagStart(tail, inlineCodeSpans)
+    if (partialStart !== -1) {
+      cutStart = partialStart
+    }
   }
-  if (prev < source.length) rebuilt += source.slice(prev)
-  return rebuilt.replace(/\s+$/, '')
+
+  if (cutStart === -1) return source
+  return source.slice(0, lastRange.start + cutStart).replace(/\s+$/, '')
 }
 
 /** Normalize raw next-intent items received from SSE or persisted message details. */
@@ -208,12 +306,12 @@ export function normalizeNextIntentPrediction(raw: unknown): NextIntentPredictio
   }
 }
 
-/** Pick the single best inline prediction text, preferring explicit prediction then model items. */
+/** Pick the single best inline prediction text; respects an explicit null while keeping legacy item fallback. */
 export function resolveInlinePrediction(
   prediction: NextIntentPrediction | null | undefined,
   items: ReadonlyArray<NextIntentItem>,
 ): NextIntentPrediction | null {
-  if (prediction?.text) return prediction
+  if (prediction !== undefined) return prediction
   const modelItem = items.find((item) => item.source === 'model' && (item.prompt || item.label).trim())
   const fallbackItem = modelItem ?? items.find((item) => (item.prompt || item.label).trim())
   if (!fallbackItem) return null
@@ -226,7 +324,7 @@ export function resolveInlinePrediction(
 export function readPersistedNextIntents(
   messages: ReadonlyArray<MessageLike>,
   messageOffset = 0,
-): { signature: string; items: NextIntentItem[]; prediction: NextIntentPrediction | null } | null {
+): { signature: string; items: NextIntentItem[]; prediction: NextIntentPrediction | null | undefined } | null {
   const assistantIndex = findTailTurnAssistantIndex(messages)
   if (assistantIndex < 0) return null
   const msg = messages[assistantIndex]
@@ -236,13 +334,14 @@ export function readPersistedNextIntents(
     ? (rawDetails as Record<string, unknown>).quickforgeNextIntents
     : null
   if (!rawPayload || typeof rawPayload !== 'object') {
-    return { signature: fallbackSignature, items: [], prediction: null }
+    return { signature: fallbackSignature, items: [], prediction: undefined }
   }
   const payload = rawPayload as Record<string, unknown>
   const signature = typeof payload.signature === 'string' && payload.signature.trim()
     ? payload.signature.trim()
     : fallbackSignature
   const items = normalizeNextIntentItems(payload.items)
-  const prediction = normalizeNextIntentPrediction(payload.prediction)
+  const hasExplicitPrediction = Object.prototype.hasOwnProperty.call(payload, 'prediction')
+  const prediction = hasExplicitPrediction ? normalizeNextIntentPrediction(payload.prediction) : undefined
   return { signature, items, prediction }
 }

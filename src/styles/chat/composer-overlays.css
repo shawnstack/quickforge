@@ -19,29 +19,25 @@ textarea[data-inline-prediction-active='true']::placeholder {
 }
 
 .quickforge-inline-prediction-line {
-  display: inline-flex;
-  align-items: baseline;
-  max-width: 100%;
-  white-space: pre;
+  display: block;
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .quickforge-inline-prediction-prefix {
-  flex: none;
   color: transparent;
-  white-space: pre;
+  white-space: pre-wrap;
 }
 
 .quickforge-inline-prediction-suffix {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
+  white-space: pre-wrap;
   color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
 }
 
 .quickforge-inline-prediction-kbd {
   display: inline-flex;
-  flex: none;
   align-items: center;
   margin-left: 0.45rem;
   padding: 0.04rem 0.34rem;
@@ -53,7 +49,20 @@ textarea[data-inline-prediction-active='true']::placeholder {
   font-size: 0.6875rem;
   font-weight: 500;
   line-height: 1.35;
+  white-space: nowrap;
   vertical-align: 0.04em;
+}
+
+.quickforge-inline-prediction-kbd--touch {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out, cubic-bezier(0.2, 0, 0, 1)), color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.quickforge-inline-prediction-kbd--touch:active {
+  transform: scale(0.97);
+  background: color-mix(in oklab, var(--muted) 72%, transparent);
+  color: var(--foreground);
 }
 
 @keyframes quickforge-inline-prediction-in {
@@ -247,6 +256,7 @@ html.dark .quickforge-capability-chip { color: rgb(196 181 253); }
 
 @media (prefers-reduced-motion: reduce) {
   .quickforge-inline-prediction-overlay { animation: none !important; }
+  .quickforge-inline-prediction-kbd--touch,
   .quickforge-file-reference-item,
   .quickforge-context-chip-remove { transition: none !important; }
 }

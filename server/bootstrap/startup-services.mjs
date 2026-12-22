@@ -38,6 +38,7 @@ import { logger } from '../utils/logger.mjs'
 import { getRuntimeDiagnosticsSnapshot, startRuntimeDiagnostics, stopRuntimeDiagnostics } from '../runtime-diagnostics.mjs'
 import { getPackageInfo, getUpdateCheckState } from '../utils/package-update.mjs'
 import { installAiHttpLogger } from '../ai-http-logger.mjs'
+import { readNextIntentsSettings } from '../next-intents/settings.mjs'
 import { getLanUrls } from '../utils/network.mjs'
 import { shutdown as shutdownAgentManager } from '../agent-manager.mjs'
 import { shutdownMcpConnections } from '../mcp/registry.mjs'
@@ -115,6 +116,7 @@ export async function runCoreStorageServicesBootstrap() {
   await timedStartupStep('lan-access-restore-plan', () => recoverLanAccessRestorePlan())
   await timedStartupStep('default-global-skills', () => ensureDefaultGlobalSkills())
   await timedStartupStep('network-proxy', () => initializeNetworkProxy())
+  await timedStartupStep('next-intents-settings', () => readNextIntentsSettings())
   installAiHttpLogger()
 }
 

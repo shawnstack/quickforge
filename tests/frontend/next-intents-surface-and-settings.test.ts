@@ -158,12 +158,62 @@ describe('useChatSurfaceNextIntents split window messageOffset', () => {
     expect(pillsResult.items).toEqual(liveItems)
     expect(pillsResult.inlinePrediction).toBeNull()
   })
+
+  it('suppresses inline prediction when sidecar emits explicit null prediction with rule items', () => {
+    const agent = createSplitTailAgent(0, 2, 7777)
+    const snapshot = readAgentSnapshot(agent)
+    const ruleItems = [
+      { id: 'rule-verify-changes', label: '运行测试验证改动', prompt: '请运行测试验证', kind: 'action' as const, source: 'rule' as const },
+    ]
+    useNextIntentsStore.getState().setSessionIntents('sess-sidecar', '1:7777', ruleItems, null)
+
+    harness.begin()
+    const waitingResult = useChatSurfaceNextIntents({
+      sessionId: 'sess-sidecar',
+      snapshot,
+      readOnly: false,
+      isReplyWaiting: false,
+      leaseObserver: false,
+      turnSummaryVisible: false,
+      composerStore: createComposerStore(),
+      composerDockRef: { current: null },
+      applyEditorText: vi.fn(),
+      sendMessage: vi.fn(),
+    })
+    expect(waitingResult.inlinePrediction).toBeNull()
+
+    useNextIntentsStore.getState().setSessionIntents(
+      'sess-sidecar',
+      '1:7777',
+      ruleItems,
+      { text: '跑下测试看看', source: 'model' },
+    )
+    harness.begin()
+    const readyResult = useChatSurfaceNextIntents({
+      sessionId: 'sess-sidecar',
+      snapshot,
+      readOnly: false,
+      isReplyWaiting: false,
+      leaseObserver: false,
+      turnSummaryVisible: false,
+      composerStore: createComposerStore(),
+      composerDockRef: { current: null },
+      applyEditorText: vi.fn(),
+      sendMessage: vi.fn(),
+    })
+    expect(readyResult.inlinePrediction).toEqual({
+      signature: '1:7777',
+      text: '跑下测试看看',
+    })
+  })
 })
 
 describe('inline composer prediction suffix and Tab-only keydown rules', () => {
   it('computes full ghost text on empty input, matching suffix while typing, and hides on divergence or conflicts', () => {
     expect(resolveInlinePredictionSuffix('', '跑下测试看看')).toBe('跑下测试看看')
     expect(resolveInlinePredictionSuffix('跑下', '跑下测试看看')).toBe('测试看看')
+    expect(resolveInlinePredictionSuffix('跑下', '跑下测试看看', { caretAtEnd: false })).toBeNull()
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看', { caretAtEnd: false })).toBe('跑下测试看看')
     expect(resolveInlinePredictionSuffix('跑下测试看看', '跑下测试看看')).toBeNull()
     expect(resolveInlinePredictionSuffix('改一下', '跑下测试看看')).toBeNull()
     expect(resolveInlinePredictionSuffix('/compact', '/compact')).toBeNull()
@@ -173,6 +223,7 @@ describe('inline composer prediction suffix and Tab-only keydown rules', () => {
     expect(resolveInlinePredictionSuffix('', '跑下测试看看', { readOnly: true })).toBeNull()
     expect(resolveInlinePredictionSuffix('', '跑下测试看看', { hasAttachments: true })).toBeNull()
     expect(resolveInlinePredictionSuffix('', '跑下测试看看', { hasPathChips: true })).toBeNull()
+    expect(resolveInlinePredictionSuffix('', '跑下测试看看', { hasContextChips: true })).toBeNull()
     expect(resolveInlinePredictionSuffix('', '跑下测试看看', { suppressed: true })).toBeNull()
   })
 

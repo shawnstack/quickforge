@@ -11,6 +11,7 @@ import {
 } from '@/lib/next-intents-settings'
 import {
   readPersistedNextIntents,
+  resolveInlinePrediction,
   stripNextIntentsTrailer,
   type NextIntentItem,
 } from '@/lib/next-intents-parser'
@@ -39,7 +40,19 @@ describe('next-intents frontend parser, streaming mask & copy hygiene', () => {
     const codeSample = '示例：\n```xml\n<next>\n保留示例\n</next>\n```\n正文'
     expect(stripNextIntentsTrailer(`${codeSample}\n<ne`, { streaming: true })).toBe(codeSample)
     expect(stripNextIntentsTrailer(`${codeSample}\n<next>\n建议一`, { streaming: true })).toBe(codeSample)
+    expect(stripNextIntentsTrailer(`${codeSample}\n<next>\n建议一`, { streaming: false })).toBe(codeSample)
     expect(stripNextIntentsTrailer(`${codeSample}\n<next>\n建议一\n</next>`, { streaming: false })).toBe(codeSample)
+
+    const inlineMention = '剥离 `<next>` 等标签，保留后续全部说明。\n第二段正文完整显示。'
+    expect(stripNextIntentsTrailer(inlineMention, { streaming: true })).toBe(inlineMention)
+    expect(stripNextIntentsTrailer(inlineMention, { streaming: false })).toBe(inlineMention)
+    expect(stripNextIntentsTrailer(`${inlineMention}\n<next>\n继续吧\n</next>`, { streaming: false })).toBe(inlineMention)
+
+    const midBodyBlock = '示例：\n<next>\n举例\n</next>\n上面是格式说明。'
+    expect(stripNextIntentsTrailer(midBodyBlock, { streaming: false })).toBe(midBodyBlock)
+
+    expect(stripNextIntentsTrailer('当 x <', { streaming: true })).toBe('当 x <')
+    expect(stripNextIntentsTrailer('剥离 `<ne', { streaming: true })).toBe('剥离 `<ne')
   })
 
   it('strips <next> trailers in assistantContentParts and assistantText copy extraction', () => {
@@ -79,6 +92,32 @@ describe('next-intents frontend parser, streaming mask & copy hygiene', () => {
     const hydrated = readPersistedNextIntents(messages)
     expect(hydrated?.signature).toBe('1:a1')
     expect(hydrated?.items.map((i) => i.label)).toEqual(['继续测试'])
+    expect(hydrated?.prediction).toBeUndefined()
+    expect(resolveInlinePrediction(hydrated?.prediction, hydrated?.items ?? [])).toEqual({
+      text: '继续测试',
+      source: 'rule',
+    })
+
+    const withExplicitNull = [
+      { role: 'user', content: 'q1' },
+      {
+        role: 'assistant',
+        id: 'a2',
+        content: [{ type: 'text', text: 'ans2' }],
+        details: {
+          quickforgeNextIntents: {
+            version: 1,
+            signature: '1:a2',
+            mode: 'sidecar',
+            items: [{ id: '1', label: '运行测试验证改动', prompt: '请运行测试验证', kind: 'action', source: 'rule' }],
+            prediction: null,
+          },
+        },
+      },
+    ]
+    const pendingHydrated = readPersistedNextIntents(withExplicitNull)
+    expect(pendingHydrated?.prediction).toBeNull()
+    expect(resolveInlinePrediction(pendingHydrated?.prediction, pendingHydrated?.items ?? [])).toBeNull()
 
     const withTrailingUser = [...messages, { role: 'user', content: 'q2' }]
     expect(readPersistedNextIntents(withTrailingUser)).toBeNull()
@@ -258,8 +297,10 @@ describe('next-intents SSE dispatch & store lifecycle', () => {
       type: 'next_intents_updated',
       signature: '3:a2',
       items: [{ id: 'm2', label: '新一轮建议', prompt: '新一轮建议', kind: 'followup', source: 'model' }],
+      prediction: null,
     })
     expect(useNextIntentsStore.getState().dismissedSignatureBySession['sess-sse']).toBeUndefined()
+    expect(useNextIntentsStore.getState().bySession['sess-sse']?.prediction).toBeNull()
 
     handleServerAgentSseEvent(fakeCore, { type: 'agent_start' })
     expect(useNextIntentsStore.getState().bySession['sess-sse']).toBeUndefined()

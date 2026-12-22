@@ -41,13 +41,44 @@ function findOutsideCodeFenceRanges(source) {
   return ranges
 }
 
+const WRAPPER_PAIRS = [
+  ['"', '"'],
+  ["'", "'"],
+  ['`', '`'],
+  ['「', '」'],
+  ['『', '』'],
+  ['【', '】'],
+  ['[', ']'],
+  ['“', '”'],
+  ['‘', '’'],
+]
+
+function stripPairedWrappers(text) {
+  let current = text
+  while (current.length >= 2) {
+    let matched = false
+    for (const [open, close] of WRAPPER_PAIRS) {
+      if (current.startsWith(open) && current.endsWith(close)) {
+        const inner = current.slice(open.length, current.length - close.length)
+        if (!inner.includes(close)) {
+          current = inner.trim()
+          matched = true
+          break
+        }
+      }
+    }
+    if (!matched) break
+  }
+  return current
+}
+
 /** Normalize a single candidate line from a <next> trailer or sidecar model response. */
 export function normalizeIntentLine(rawLine) {
   if (typeof rawLine !== 'string') return ''
-  const cleaned = rawLine
+  const withoutPrefix = rawLine
     .trim()
     .replace(/^(?:[-*•·]+|\d+[.)、])\s*/, '')
-    .replace(/^["'`「『【[]+|["'`」』】\]]+$/g, '')
+  const cleaned = stripPairedWrappers(withoutPrefix)
     .replace(/\s+/g, ' ')
     .trim()
   if (!cleaned) return ''
@@ -80,22 +111,107 @@ export function parseNextIntentLines(rawBody, { source = 'model', maxItems = MAX
   return items
 }
 
-/** Find a trailing partial opening tag prefix (e.g. "<", "<ne", "<next") at the end of a streaming chunk. */
-function findTrailingPartialOpenTagStart(text, minStart) {
-  const maxPrefix = OPEN_TAG.length - 1
-  for (let len = Math.min(maxPrefix, text.length - minStart); len >= 1; len -= 1) {
-    const start = text.length - len
-    const slice = text.slice(start).toLowerCase()
-    if (OPEN_TAG.startsWith(slice)) {
-      return start
+/** Collect balanced Markdown inline code spans (`...`) so literal tags in backticks are ignored. */
+function findInlineCodeSpans(text) {
+  const spans = []
+  let i = 0
+  while (i < text.length) {
+    if (text[i] !== '`') {
+      i += 1
+      continue
     }
+    const start = i
+    while (i < text.length && text[i] === '`') i += 1
+    const tickLen = i - start
+    let j = i
+    let closedEnd = -1
+    while (j < text.length) {
+      if (text[j] !== '`') {
+        j += 1
+        continue
+      }
+      const closeStart = j
+      while (j < text.length && text[j] === '`') j += 1
+      if (j - closeStart === tickLen) {
+        closedEnd = j
+        break
+      }
+    }
+    if (closedEnd !== -1) {
+      spans.push({ start, end: closedEnd })
+      i = closedEnd
+    }
+  }
+  return spans
+}
+
+function isInsideSpans(spans, index) {
+  for (const span of spans) {
+    if (index < span.start) return false
+    if (index < span.end) return true
+  }
+  return false
+}
+
+function isAtLineStart(text, index) {
+  let cursor = index - 1
+  while (cursor >= 0 && (text[cursor] === ' ' || text[cursor] === '\t')) {
+    cursor -= 1
+  }
+  return cursor < 0 || text[cursor] === '\n' || text[cursor] === '\r'
+}
+
+function hasTagOutsideSpans(lower, tag, fromIndex, toIndex, spans) {
+  let cursor = fromIndex
+  while (cursor < toIndex) {
+    const idx = lower.indexOf(tag, cursor)
+    if (idx === -1 || idx >= toIndex) return false
+    if (!isInsideSpans(spans, idx)) return true
+    cursor = idx + tag.length
+  }
+  return false
+}
+
+function findLastLineStartOpenTag(text, lower, beforeIndex, spans) {
+  let cursor = beforeIndex - 1
+  while (cursor >= 0) {
+    const idx = lower.lastIndexOf(OPEN_TAG, cursor)
+    if (idx === -1) return -1
+    if (isAtLineStart(text, idx) && !isInsideSpans(spans, idx)) {
+      return idx
+    }
+    cursor = idx - 1
+  }
+  return -1
+}
+
+function trimTrailingWhitespaceEnd(text, end) {
+  let cursor = end
+  while (cursor > 0 && /\s/.test(text[cursor - 1])) {
+    cursor -= 1
+  }
+  return cursor
+}
+
+/** Find a trailing partial opening tag prefix (e.g. "<", "<ne", "<next") at line start during streaming. */
+function findTrailingLineStartPartialOpenTagStart(text, spans) {
+  const lineStart = text.lastIndexOf('\n') + 1
+  let start = lineStart
+  while (start < text.length && (text[start] === ' ' || text[start] === '\t')) {
+    start += 1
+  }
+  if (start >= text.length || isInsideSpans(spans, start)) return -1
+  const slice = text.slice(start).toLowerCase()
+  if (slice.length < OPEN_TAG.length && OPEN_TAG.startsWith(slice)) {
+    return start
   }
   return -1
 }
 
 /**
- * Strip <next>...</next> trailer blocks outside Markdown code fences and return parsed items.
- * When streaming is true, also masks an unclosed <next> block or partial "<next" prefix at the tail.
+ * Strip trailing <next>...</next> blocks outside Markdown code fences and inline code spans,
+ * and return parsed items. Only matches line-start tags at the very end of the message so prose
+ * references to <next> are never truncated.
  */
 export function stripNextIntentsFromText(source, { streaming = false } = {}) {
   if (typeof source !== 'string' || !source) {
@@ -110,59 +226,64 @@ export function stripNextIntentsFromText(source, { streaming = false } = {}) {
     return { text: source, items: [], changed: false }
   }
 
-  const removals = []
-  let lastBlockBody = ''
-
-  for (const range of outsideRanges) {
-    const slice = source.slice(range.start, range.end)
-    const lower = slice.toLowerCase()
-    let cursor = 0
-    while (cursor < slice.length) {
-      const openIdx = lower.indexOf(OPEN_TAG, cursor)
-      if (openIdx === -1) break
-      const bodyStart = openIdx + OPEN_TAG.length
-      const closeIdx = lower.indexOf(CLOSE_TAG, bodyStart)
-      if (closeIdx !== -1) {
-        const blockEnd = closeIdx + CLOSE_TAG.length
-        lastBlockBody = slice.slice(bodyStart, closeIdx)
-        removals.push({ start: range.start + openIdx, end: range.start + blockEnd })
-        cursor = blockEnd
-        continue
-      }
-      if (streaming && range.end === source.length) {
-        removals.push({ start: range.start + openIdx, end: source.length })
-      }
-      break
-    }
+  const lastRange = outsideRanges[outsideRanges.length - 1]
+  if (lastRange.end !== source.length) {
+    return { text: source, items: [], changed: false }
   }
 
-  if (streaming && outsideRanges.length > 0) {
-    const lastRange = outsideRanges[outsideRanges.length - 1]
-    if (lastRange.end === source.length) {
-      const coveredEnd = removals.length > 0 ? removals[removals.length - 1].end : -1
-      if (coveredEnd < source.length) {
-        const minStart = Math.max(lastRange.start, coveredEnd)
-        const partialStart = findTrailingPartialOpenTagStart(source, minStart)
-        if (partialStart !== -1) {
-          removals.push({ start: partialStart, end: source.length })
+  const tail = source.slice(lastRange.start)
+  const lower = tail.toLowerCase()
+  const inlineCodeSpans = findInlineCodeSpans(tail)
+
+  let effectiveEnd = trimTrailingWhitespaceEnd(tail, tail.length)
+  let cutStart = -1
+  let lastBlockBody = ''
+
+  while (effectiveEnd >= CLOSE_TAG.length) {
+    const closeStart = effectiveEnd - CLOSE_TAG.length
+    if (lower.slice(closeStart, effectiveEnd) !== CLOSE_TAG || isInsideSpans(inlineCodeSpans, closeStart)) {
+      break
+    }
+    const openIdx = findLastLineStartOpenTag(tail, lower, closeStart, inlineCodeSpans)
+    if (openIdx === -1) break
+    const bodyStart = openIdx + OPEN_TAG.length
+    if (hasTagOutsideSpans(lower, CLOSE_TAG, bodyStart, closeStart, inlineCodeSpans)) {
+      break
+    }
+    if (cutStart === -1) {
+      lastBlockBody = tail.slice(bodyStart, closeStart)
+    }
+    cutStart = openIdx
+    effectiveEnd = trimTrailingWhitespaceEnd(tail, openIdx)
+  }
+
+  if (cutStart === -1) {
+    const openIdx = findLastLineStartOpenTag(tail, lower, tail.length, inlineCodeSpans)
+    if (openIdx !== -1) {
+      const bodyStart = openIdx + OPEN_TAG.length
+      if (!hasTagOutsideSpans(lower, CLOSE_TAG, bodyStart, tail.length, inlineCodeSpans)) {
+        const afterOpen = tail.slice(bodyStart)
+        const openTagAloneOnLine = /^[ \t]*(?:\r?\n|$)/.test(afterOpen)
+        const singleLineTail = streaming && !afterOpen.includes('\n')
+        if (openTagAloneOnLine || singleLineTail) {
+          cutStart = openIdx
         }
       }
     }
   }
 
-  if (removals.length === 0) {
+  if (cutStart === -1 && streaming) {
+    const partialStart = findTrailingLineStartPartialOpenTagStart(tail, inlineCodeSpans)
+    if (partialStart !== -1) {
+      cutStart = partialStart
+    }
+  }
+
+  if (cutStart === -1) {
     return { text: source, items: [], changed: false }
   }
 
-  let rebuilt = ''
-  let prev = 0
-  for (const removal of removals) {
-    if (removal.start > prev) rebuilt += source.slice(prev, removal.start)
-    prev = Math.max(prev, removal.end)
-  }
-  if (prev < source.length) rebuilt += source.slice(prev)
-
-  const cleanedText = rebuilt.replace(/\s+$/, '')
+  const cleanedText = source.slice(0, lastRange.start + cutStart).replace(/\s+$/, '')
   const items = parseNextIntentLines(lastBlockBody, { source: 'model' })
   return {
     text: cleanedText,

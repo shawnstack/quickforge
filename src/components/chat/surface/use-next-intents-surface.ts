@@ -63,7 +63,7 @@ export function useChatSurfaceNextIntents({
     const useLive = Boolean(liveRecord && liveRecord.signature === signature)
     const items = useLive ? liveRecord!.items : persisted.items
     const prediction = useLive
-      ? (liveRecord!.prediction ?? resolveInlinePrediction(null, liveRecord!.items))
+      ? resolveInlinePrediction(liveRecord!.prediction, liveRecord!.items)
       : resolveInlinePrediction(persisted.prediction, persisted.items)
     return { signature, items, prediction }
   }, [

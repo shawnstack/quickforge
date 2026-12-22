@@ -60,10 +60,12 @@ export interface InlinePredictionSuffixOptions {
   isComposing?: boolean
   hasAttachments?: boolean
   hasPathChips?: boolean
+  hasContextChips?: boolean
+  caretAtEnd?: boolean
   suppressed?: boolean
 }
 
-/** 计算输入框内幽灵预测的可见后缀：空框展示整句，前缀匹配时仅展示未输入后缀，偏离或冲突态返回 null。 */
+/** 计算输入框内幽灵预测的可见后缀：空框展示整句，光标在末尾且前缀匹配时展示剩余后缀，偏离或冲突态返回 null。 */
 export function resolveInlinePredictionSuffix(
   visibleText: string,
   predictionText: string | null | undefined,
@@ -74,6 +76,7 @@ export function resolveInlinePredictionSuffix(
     || options.isComposing
     || options.hasAttachments
     || options.hasPathChips
+    || options.hasContextChips
     || options.suppressed
   ) {
     return null
@@ -86,6 +89,7 @@ export function resolveInlinePredictionSuffix(
   if (visibleText.startsWith('/')) return null
   if (/(?:^|\s)@[^\s@]*$/.test(visibleText)) return null
   if (visibleText.length === 0) return normalized
+  if (options.caretAtEnd === false) return null
   if (normalized.startsWith(visibleText) && visibleText.length < normalized.length) {
     return normalized.slice(visibleText.length)
   }

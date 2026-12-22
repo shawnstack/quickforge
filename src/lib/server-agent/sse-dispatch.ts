@@ -174,7 +174,13 @@ export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<s
     case 'next_intents_updated': {
       const signature = typeof event.signature === 'string' ? event.signature : ''
       if (signature) {
-        useNextIntentsStore.getState().setSessionIntents(core.sessionId, signature, event.items, event.prediction)
+        const hasPrediction = Object.prototype.hasOwnProperty.call(event, 'prediction')
+        useNextIntentsStore.getState().setSessionIntents(
+          core.sessionId,
+          signature,
+          event.items,
+          hasPrediction ? event.prediction : undefined,
+        )
       }
       forward = true
       break

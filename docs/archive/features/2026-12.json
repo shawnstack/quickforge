@@ -287,5 +287,11 @@
     "status": "done",
     "updatedAt": "2026-12-22",
     "verification": "34 targeted + 76 related tests; tsc -b; changed-file ESLint; check:wiki:strict"
+  },
+  {
+    "id": "desktop-win32-transparent-caption-overlay",
+    "title": "Windows 原生窗口按钮底色随弹窗遮罩变暗",
+    "status": "done",
+    "updatedAt": "2026-12-22"
   }
 ]

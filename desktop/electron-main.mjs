@@ -286,11 +286,7 @@ function createWindow(url) {
     icon: trayAndMenuController.getBrowserFaviconIcon(),
     backgroundColor: initialTitleBarTheme.color,
     titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: initialTitleBarTheme.color,
-      symbolColor: initialTitleBarTheme.symbolColor,
-      height: windowThemeController.titleBarHeight,
-    },
+    titleBarOverlay: initialTitleBarTheme.overlay,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'electron-preload.cjs'),

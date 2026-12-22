@@ -111,7 +111,15 @@ export function createWindowThemeController({ getMainWindow, getServiceUrl, plat
   let desktopTheme = 'light'
 
   function getTitleBarTheme(theme = desktopTheme) {
-    return DESKTOP_TITLE_BAR_THEMES[normalizeTheme(theme)] || DESKTOP_TITLE_BAR_THEMES.light
+    const { color, symbolColor } = DESKTOP_TITLE_BAR_THEMES[normalizeTheme(theme)]
+    return {
+      color,
+      overlay: {
+        color: platform === 'win32' ? '#00000000' : color,
+        symbolColor,
+        height: titleBarHeight,
+      },
+    }
   }
 
   function applyTheme(theme = desktopTheme) {
@@ -121,11 +129,7 @@ export function createWindowThemeController({ getMainWindow, getServiceUrl, plat
     if (!mainWindow || mainWindow.isDestroyed?.()) return
     mainWindow.setBackgroundColor(titleBarTheme.color)
     if (platform !== 'darwin') {
-      mainWindow.setTitleBarOverlay?.({
-        color: titleBarTheme.color,
-        symbolColor: titleBarTheme.symbolColor,
-        height: titleBarHeight,
-      })
+      mainWindow.setTitleBarOverlay?.(titleBarTheme.overlay)
     }
   }
 

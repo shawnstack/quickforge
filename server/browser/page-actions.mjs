@@ -110,25 +110,66 @@ async function pruneOldScreenshots(dir, maxFiles = MAX_SAVED_SCREENSHOTS) {
   }
 }
 
+/** 纯 CDP 页面动作层：不依赖 Electron webContents，统一服务于桌面端与 npm/Web 端。 */
 export class PageActions {
-  constructor({ cdp, webContents, screenshotDir }) {
+  constructor({ cdp, screenshotDir, onStateChange, onHighlight } = {}) {
     this.cdp = cdp
-    this.webContents = webContents
     this.screenshotDir = screenshotDir
+    this.onStateChange = onStateChange
+    this.onHighlight = onHighlight
     this.snapshot = null
     this.generation = 0
     this.enabled = false
     this.enablingPromise = null
     this.consoleErrors = []
-    this.bindInvalidation()
+    this.currentUrl = ''
+    this.currentTitle = ''
+    this.isLoading = false
+    this.canGoBack = false
+    this.canGoForward = false
+    this.mainFrameId = null
+    this.bindEvents()
   }
 
-  bindInvalidation() {
+  notifyStateChange() {
+    if (typeof this.onStateChange !== 'function') return
+    try {
+      this.onStateChange(this.state())
+    } catch {
+      return
+    }
+  }
+
+  bindEvents() {
+    this.cdp.on('Page.frameStartedLoading', (params) => {
+      if (this.mainFrameId && params?.frameId && params.frameId !== this.mainFrameId) return
+      this.isLoading = true
+      this.notifyStateChange()
+    })
+    this.cdp.on('Page.frameStoppedLoading', (params) => {
+      if (this.mainFrameId && params?.frameId && params.frameId !== this.mainFrameId) return
+      this.isLoading = false
+      void this.syncNavigationState().catch(() => {})
+    })
     this.cdp.on('Page.frameNavigated', (params) => {
       if (params?.frame?.parentId) return
+      if (params?.frame?.id) this.mainFrameId = params.frame.id
+      if (typeof params?.frame?.url === 'string' && params.frame.url !== 'about:blank') {
+        this.currentUrl = params.frame.url
+      }
       this.invalidateSnapshot()
+      void this.syncNavigationState().catch(() => {})
     })
-    this.cdp.on('Runtime.executionContextsCleared', () => this.invalidateSnapshot())
+    this.cdp.on('Page.navigatedWithinDocument', (params) => {
+      if (this.mainFrameId && params?.frameId && params.frameId !== this.mainFrameId) return
+      if (typeof params?.url === 'string') this.currentUrl = params.url
+      this.invalidateSnapshot()
+      void this.syncNavigationState().catch(() => {})
+    })
+    this.cdp.on('Runtime.executionContextsCleared', () => {
+      this.invalidateSnapshot()
+      this.notifyStateChange()
+    })
     this.cdp.on('Runtime.consoleAPICalled', (params) => {
       if (params?.type !== 'error' && params?.type !== 'assert') return
       const text = (params.args || [])
@@ -153,6 +194,7 @@ export class PageActions {
       await this.cdp.send('Page.enable')
       await this.cdp.send('Runtime.enable')
       await this.cdp.send('DOM.enable')
+      await this.cdp.send('Accessibility.enable').catch(() => {})
       this.enabled = true
     })().finally(() => {
       this.enablingPromise = null
@@ -165,14 +207,47 @@ export class PageActions {
   }
 
   state() {
-    const url = this.webContents?.isDestroyed?.() ? '' : (this.webContents?.getURL?.() || '')
-    const title = this.webContents?.isDestroyed?.() ? '' : (this.webContents?.getTitle?.() || '')
-    return { url, title, generation: this.generation, hasSnapshot: Boolean(this.snapshot) }
+    return {
+      url: this.currentUrl,
+      title: this.currentTitle,
+      isLoading: this.isLoading,
+      canGoBack: this.canGoBack,
+      canGoForward: this.canGoForward,
+      generation: this.generation,
+      hasSnapshot: Boolean(this.snapshot),
+    }
+  }
+
+  async syncNavigationState() {
+    if (!this.cdp?.attached) return this.state()
+    try {
+      const history = await this.cdp.send('Page.getNavigationHistory')
+      const entries = Array.isArray(history?.entries) ? history.entries : []
+      const currentIndex = Number.isInteger(history?.currentIndex) ? history.currentIndex : -1
+      const current = currentIndex >= 0 ? entries[currentIndex] : null
+      if (current && typeof current.url === 'string') {
+        this.currentUrl = current.url === 'about:blank' ? '' : current.url
+      }
+      if (current && typeof current.title === 'string') {
+        this.currentTitle = current.title
+      }
+      this.canGoBack = currentIndex > 0 && entries[currentIndex - 1]?.url !== 'about:blank'
+      this.canGoForward = currentIndex >= 0 && currentIndex < entries.length - 1
+    } catch (error) {
+      rethrowIfCdpTimeout(error)
+    }
+    this.notifyStateChange()
+    return this.state()
   }
 
   async docInfo() {
     const info = await this.evaluateRaw('({ url: location.href, title: document.title, readyState: document.readyState })')
-    return info && typeof info === 'object' ? info : { url: this.state().url, title: this.state().title, readyState: 'unknown' }
+    if (info && typeof info === 'object') {
+      if (typeof info.url === 'string' && info.url !== 'about:blank') this.currentUrl = info.url
+      if (typeof info.title === 'string') this.currentTitle = info.title
+      return info
+    }
+    return { url: this.currentUrl, title: this.currentTitle, readyState: 'unknown' }
   }
 
   async evaluateRaw(expression, { awaitPromise = false } = {}) {
@@ -191,31 +266,115 @@ export class PageActions {
 
   async navigate(url) {
     await this.ensureEnabled()
+    this.isLoading = true
+    this.currentUrl = url
+    this.notifyStateChange()
     const loaded = this.cdp.waitForEvent('Page.loadEventFired', { timeoutMs: LOAD_TIMEOUT_MS })
     let result
     try {
       result = await this.cdp.send('Page.navigate', { url })
     } catch (error) {
       loaded?.cancel?.()
+      this.isLoading = false
+      this.notifyStateChange()
       throw error
     }
+    if (result?.frameId && !this.mainFrameId) this.mainFrameId = result.frameId
     if (result?.errorText) {
       loaded?.cancel?.()
+      this.isLoading = false
+      this.notifyStateChange()
       return { ok: false, message: `Navigation failed: ${result.errorText}` }
     }
     const event = await loaded
+    this.isLoading = false
     this.invalidateSnapshot()
     const info = await this.docInfo().catch((error) => {
       rethrowIfCdpTimeout(error)
       return { url, title: '', readyState: 'unknown' }
     })
+    await this.syncNavigationState().catch((error) => {
+      rethrowIfCdpTimeout(error)
+    })
     return {
       ok: true,
-      url: info?.url || url,
-      title: info?.title || '',
+      url: info?.url || this.currentUrl || url,
+      title: info?.title || this.currentTitle || '',
       readyState: info?.readyState || 'unknown',
       loadTimedOut: event === null,
     }
+  }
+
+  async goBack() {
+    await this.ensureEnabled()
+    const history = await this.cdp.send('Page.getNavigationHistory')
+    const entries = Array.isArray(history?.entries) ? history.entries : []
+    const currentIndex = Number.isInteger(history?.currentIndex) ? history.currentIndex : -1
+    const target = currentIndex > 0 ? entries[currentIndex - 1] : null
+    if (!target || target.url === 'about:blank') {
+      return { ok: false, message: 'No previous page in history.' }
+    }
+    const loaded = this.cdp.waitForEvent('Page.loadEventFired', { timeoutMs: LOAD_TIMEOUT_MS })
+    try {
+      await this.cdp.send('Page.navigateToHistoryEntry', { entryId: target.id })
+    } catch (error) {
+      loaded?.cancel?.()
+      throw error
+    }
+    await loaded
+    this.invalidateSnapshot()
+    await this.syncNavigationState().catch((error) => rethrowIfCdpTimeout(error))
+    return { ok: true, url: this.currentUrl, title: this.currentTitle }
+  }
+
+  async goForward() {
+    await this.ensureEnabled()
+    const history = await this.cdp.send('Page.getNavigationHistory')
+    const entries = Array.isArray(history?.entries) ? history.entries : []
+    const currentIndex = Number.isInteger(history?.currentIndex) ? history.currentIndex : -1
+    const target = currentIndex >= 0 && currentIndex < entries.length - 1 ? entries[currentIndex + 1] : null
+    if (!target) {
+      return { ok: false, message: 'No forward page in history.' }
+    }
+    const loaded = this.cdp.waitForEvent('Page.loadEventFired', { timeoutMs: LOAD_TIMEOUT_MS })
+    try {
+      await this.cdp.send('Page.navigateToHistoryEntry', { entryId: target.id })
+    } catch (error) {
+      loaded?.cancel?.()
+      throw error
+    }
+    await loaded
+    this.invalidateSnapshot()
+    await this.syncNavigationState().catch((error) => rethrowIfCdpTimeout(error))
+    return { ok: true, url: this.currentUrl, title: this.currentTitle }
+  }
+
+  async reload() {
+    await this.ensureEnabled()
+    this.isLoading = true
+    this.notifyStateChange()
+    const loaded = this.cdp.waitForEvent('Page.loadEventFired', { timeoutMs: LOAD_TIMEOUT_MS })
+    try {
+      await this.cdp.send('Page.reload', { ignoreCache: false })
+    } catch (error) {
+      loaded?.cancel?.()
+      this.isLoading = false
+      this.notifyStateChange()
+      throw error
+    }
+    await loaded
+    this.isLoading = false
+    this.invalidateSnapshot()
+    await this.syncNavigationState().catch((error) => rethrowIfCdpTimeout(error))
+    return { ok: true, url: this.currentUrl, title: this.currentTitle }
+  }
+
+  async stopLoading() {
+    await this.ensureEnabled()
+    await this.cdp.send('Page.stopLoading')
+    this.isLoading = false
+    this.notifyStateChange()
+    return { ok: true }
   }
 
   async captureSnapshot({ maxChars } = {}) {
@@ -254,6 +413,7 @@ export class PageActions {
     const target = await this.resolveClickPoint(ref)
     if (!target.ok) return target
     const { x, y } = target.point
+    this.onHighlight?.({ x, y, kind: 'click' })
     const buttons = MOUSE_BUTTON_BITS[button] ?? MOUSE_BUTTON_BITS.left
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 })
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, buttons, clickCount })
@@ -265,8 +425,14 @@ export class PageActions {
   async typeText({ ref, text, submit = false }) {
     await this.ensureEnabled()
     if (ref) {
-      const clicked = await this.click({ ref })
-      if (!clicked.ok) return clicked
+      const target = await this.resolveClickPoint(ref)
+      if (!target.ok) return target
+      const { x, y } = target.point
+      this.onHighlight?.({ x, y, kind: 'type' })
+      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 })
+      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
+      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 })
+      await sleep(TYPE_SETTLE_MS)
     }
     const value = typeof text === 'string' ? text : ''
     if (value) await this.cdp.send('Input.insertText', { text: value })
@@ -340,7 +506,7 @@ export class PageActions {
     })
     const data = shot?.data
     if (typeof data !== 'string' || !data) {
-      return { ok: false, message: 'Screenshot capture returned no data. Make sure the browser panel is open.' }
+      return { ok: false, message: 'Screenshot capture returned no data.' }
     }
     await fs.mkdir(this.screenshotDir, { recursive: true })
     const filePath = path.join(this.screenshotDir, `browser-${Date.now()}-${randomUUID().slice(0, 8)}.png`)

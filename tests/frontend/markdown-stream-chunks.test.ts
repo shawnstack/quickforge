@@ -40,6 +40,19 @@ describe('splitStableMarkdown', () => {
     if (chunks) expect(chunks!.blocks.join('')).not.toContain('\\[')
   })
 
+  it('does not freeze a prefix inside an unclosed $$ display-math block spanning blank lines', () => {
+    const content = `${paragraph(1)}\n\n$$\n\\mathcal{H}_u(c) = 1\n\n+ \\sum_{\\tau \\le t} c_{u,\\tau}\n$$\n\n${paragraph(2)}\n`
+    const chunks = splitStableMarkdown(content)
+    if (chunks) expect(chunks!.blocks.join('')).not.toContain('$$')
+  })
+
+  it('ignores $$ inside inline code when checking display-math balance', () => {
+    const content = `${paragraph(1)} 示例 \`$$\` 符号。\n\n${paragraph(2)}\n\n${paragraph(3)}\n`
+    const chunks = splitStableMarkdown(content)
+    expect(chunks).not.toBeNull()
+    expect(chunks!.blocks.join('') + chunks!.tail).toBe(content)
+  })
+
   it('ignores HTML start lines inside a closed fence when freezing the prefix', () => {
     const content = `${paragraph(1)}\n\n\`\`\`tsx\n<div className="x">\n  {value}\n</div>\n\`\`\`\n\n${paragraph(2)}\n\n${paragraph(3)}\n`
     const chunks = splitStableMarkdown(content)

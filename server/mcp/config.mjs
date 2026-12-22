@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { atomicUpdate, readStore } from '../storage.mjs'
+import { BROWSER_MCP_BUILTIN_URL, BROWSER_MCP_SERVER_NAME } from '../browser/mcp-tools.mjs'
 import { isCanonicalMcpServerName } from './tool-name.mjs'
 
 const MCP_CONFIG_KEY = 'mcpServers'
@@ -7,18 +8,14 @@ const MAX_SERVERS = 50
 const MAX_ARGS = 100
 const MAX_ENV_KEYS = 100
 const PLAYWRIGHT_PRESET = { name: 'playwright', enabled: false, command: 'npx', args: ['-y', '@playwright/mcp@latest'] }
-const DESKTOP_BROWSER_NAME = 'desktop-browser'
+const LEGACY_DESKTOP_BROWSER_NAME = 'desktop-browser'
 
-function desktopBrowserServer() {
-  const url = process.env.QUICKFORGE_DESKTOP_BROWSER_URL
-  const token = process.env.QUICKFORGE_DESKTOP_BROWSER_TOKEN
-  if (!url || !token) return null
+function builtinBrowserServer() {
   return {
-    name: DESKTOP_BROWSER_NAME,
+    name: BROWSER_MCP_SERVER_NAME,
     enabled: true,
     transport: 'http',
-    url,
-    headers: { authorization: `Bearer ${token}` },
+    url: BROWSER_MCP_BUILTIN_URL,
   }
 }
 
@@ -28,33 +25,40 @@ function withPlaywrightPreset(servers) {
     : [normalizeMcpServerConfig(PLAYWRIGHT_PRESET), ...servers]
 }
 
-/**
- * 内置 server 的权威来源是「运行环境」，不是配置文件：
- * desktop-browser 每次读取都按当前 env 重建（端口/token 每次启动都不同），
- * 环境不存在时连同历史遗留项一起剔除，避免 UI 里留一个永远连不上的僵尸条目。
- */
-function withBuiltinServers(servers) {
-  let result = withPlaywrightPreset(servers)
-  const desktop = desktopBrowserServer()
-  if (!desktop) return result.filter((server) => server.name !== DESKTOP_BROWSER_NAME)
-  const index = result.findIndex((server) => server.name === DESKTOP_BROWSER_NAME)
-  const enabled = index >= 0 ? result[index].enabled !== false : true
-  const fresh = normalizeMcpServerConfig({ ...desktop, enabled })
-  result = index >= 0 ? result.map((server, itemIndex) => (itemIndex === index ? fresh : server)) : [fresh, ...result]
-  return result
+function withSingleBuiltinServer(servers, name) {
+  const cleaned = servers.filter((server) => server.name !== LEGACY_DESKTOP_BROWSER_NAME)
+  if (name === PLAYWRIGHT_PRESET.name) {
+    return withPlaywrightPreset(cleaned)
+  }
+  if (name === BROWSER_MCP_SERVER_NAME) {
+    const index = cleaned.findIndex((server) => server.name === BROWSER_MCP_SERVER_NAME)
+    const enabled = index >= 0 ? cleaned[index].enabled !== false : true
+    const fresh = normalizeMcpServerConfig({ ...builtinBrowserServer(), enabled })
+    return index >= 0 ? cleaned.map((server, itemIndex) => (itemIndex === index ? fresh : server)) : [fresh, ...cleaned]
+  }
+  return cleaned
 }
 
-const BUILTIN_SERVER_NAMES = new Set([PLAYWRIGHT_PRESET.name, DESKTOP_BROWSER_NAME])
+/**
+ * 内置 browser MCP 在全端（桌面端 / npm CLI / Web）默认可用，按当前运行态派生并自动清理历史 desktop-browser 残留项。
+ */
+function withBuiltinServers(servers) {
+  return withSingleBuiltinServer(withPlaywrightPreset(servers.filter((server) => server.name !== LEGACY_DESKTOP_BROWSER_NAME)), BROWSER_MCP_SERVER_NAME)
+}
+
+const BUILTIN_SERVER_NAMES = new Set([PLAYWRIGHT_PRESET.name, BROWSER_MCP_SERVER_NAME])
 
 function isBuiltinServerName(name) {
   return BUILTIN_SERVER_NAMES.has(name)
 }
 
-/** 落盘前剥掉内置项里的凭据：token 只存在于进程内存。 */
+/** 落盘前剥掉内置项里的运行态凭据，并移除历史遗留的 desktop-browser 项。 */
 function prepareForStorage(servers) {
-  return servers.map((server) => (
-    server.name === DESKTOP_BROWSER_NAME ? { ...server, env: {} } : server
-  ))
+  return servers
+    .filter((server) => server.name !== LEGACY_DESKTOP_BROWSER_NAME)
+    .map((server) => (
+      server.name === BROWSER_MCP_SERVER_NAME ? { ...server, env: {} } : server
+    ))
 }
 
 function assertPlaywrightCapacity(servers, name) {
@@ -238,8 +242,8 @@ export async function writeMcpServers(servers) {
 
 export async function upsertMcpServer(server) {
   const normalized = normalizeMcpServerConfig(server)
-  if (normalized.name === DESKTOP_BROWSER_NAME) {
-    const error = new Error('Built-in MCP server cannot be modified: desktop-browser')
+  if (normalized.name === BROWSER_MCP_SERVER_NAME) {
+    const error = new Error(`Built-in MCP server cannot be modified: ${BROWSER_MCP_SERVER_NAME}`)
     error.statusCode = 409
     throw error
   }
@@ -273,7 +277,7 @@ export async function setMcpServerEnabled(name, enabled) {
   return atomicUpdate('mcp', (mcp) => {
     const persisted = normalizeMcpServers(mcp?.[MCP_CONFIG_KEY])
     assertPlaywrightCapacity(persisted, normalizedName)
-    const servers = isBuiltinServerName(normalizedName) ? withBuiltinServers(persisted) : persisted
+    const servers = isBuiltinServerName(normalizedName) ? withSingleBuiltinServer(persisted, normalizedName) : persisted
     const index = servers.findIndex((server) => server.name === normalizedName)
     if (index < 0) {
       const error = new Error(`MCP server not found: ${normalizedName}`)

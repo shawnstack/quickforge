@@ -17,11 +17,26 @@ type MockPdfDoc = {
   pages: MockPdfPage[]
 }
 
+type MockPptxViewer = {
+  tag: string
+  options: Record<string, unknown>
+  slideCount: number
+  presentation: { slideSize: { cx: number; cy: number } }
+  renderedSlides: number[]
+  maxConcurrentRenders: number
+  destroyed: boolean
+  destroy: ReturnType<typeof vi.fn>
+  renderSlide: ReturnType<typeof vi.fn>
+}
+
 const mocks = vi.hoisted(() => ({
   pdfDocs: [] as MockPdfDoc[],
   pdfGetDocument: vi.fn(),
   docxRenderAsync: vi.fn(),
   xlsxRead: vi.fn(),
+  pptxViewers: [] as MockPptxViewer[],
+  pptxPendingLoads: new Map<string, { promise: Promise<void>; resolve: () => void; reject: (err: unknown) => void }>(),
+  openPresentationFromClick: vi.fn(),
 }))
 
 function encodeText(value: string): ArrayBuffer {
@@ -93,6 +108,61 @@ vi.mock('xlsx', () => ({
   },
 }))
 
+vi.mock('pptxviewjs', () => ({
+  PPTXViewer: class MockPPTXViewer {
+    tag = ''
+    options: Record<string, unknown>
+    slideCount = 0
+    presentation = { slideSize: { cx: 12192000, cy: 6858000 } }
+    renderedSlides: number[] = []
+    maxConcurrentRenders = 0
+    destroyed = false
+    private activeRenders = 0
+
+    destroy = vi.fn(() => {
+      this.destroyed = true
+    })
+
+    renderSlide = vi.fn(async (slideIndex: number) => {
+      this.activeRenders += 1
+      this.maxConcurrentRenders = Math.max(this.maxConcurrentRenders, this.activeRenders)
+      await Promise.resolve()
+      this.renderedSlides.push(slideIndex)
+      this.activeRenders -= 1
+      return this
+    })
+
+    constructor(options: Record<string, unknown> = {}) {
+      this.options = options
+    }
+
+    async loadFile(input: ArrayBuffer) {
+      const tag = decodeBytes(input)
+      this.tag = tag
+      mocks.pptxViewers.push(this)
+      const deferred = mocks.pptxPendingLoads.get(tag)
+      if (deferred) {
+        await deferred.promise
+      }
+      if (!tag.startsWith('PPTX:')) {
+        throw new Error(`Invalid PPTX archive: ${tag}`)
+      }
+      const match = /^PPTX:(\d+):/.exec(tag)
+      this.slideCount = match ? Number.parseInt(match[1], 10) : 2
+      return this
+    }
+
+    getSlideCount() {
+      return this.slideCount
+    }
+  },
+}))
+
+vi.mock('@/components/workspace/workspace-presentation', () => ({
+  canOpenPresentationLocally: () => true,
+  openPresentationFromClick: (...args: unknown[]) => mocks.openPresentationFromClick(...args),
+}))
+
 import { WorkspaceDocumentContent } from '@/components/workspace/WorkspaceDocumentContent'
 import { t } from '@/lib/i18n'
 
@@ -149,6 +219,9 @@ describe('WorkspaceDocumentContent switching, reload and race protection', () =>
     mocks.pdfGetDocument.mockClear()
     mocks.docxRenderAsync.mockClear()
     mocks.xlsxRead.mockClear()
+    mocks.pptxViewers.length = 0
+    mocks.pptxPendingLoads.clear()
+    mocks.openPresentationFromClick.mockClear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -374,6 +447,105 @@ describe('WorkspaceDocumentContent switching, reload and race protection', () =>
     await flushAsync()
     expect(container.textContent).not.toContain('Invalid XLSX workbook')
     expect(container.textContent).toContain('XLSX:recovered')
+  })
+
+  it('renders PPTX slides serially with zoom, slide navigation, empty state, and external open action', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('__quickforge_check=1')) return okCheckResponse()
+      if (url.includes('/deck.pptx')) return okBinaryResponse('PPTX:3:deck')
+      if (url.includes('/empty.pptx')) return okBinaryResponse('PPTX:0:empty')
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as typeof fetch
+
+    await act(async () => {
+      root.render(createElement(WorkspaceDocumentContent, { projectId: 'p1', path: 'deck.pptx', format: 'pptx' }))
+    })
+    await flushAsync()
+
+    const viewer = mocks.pptxViewers.find((entry) => entry.tag === 'PPTX:3:deck')
+    expect(viewer).toBeDefined()
+    expect(viewer?.options.autoChartRerenderDelayMs).toBe(0)
+    expect(viewer?.renderedSlides).toEqual([0, 1, 2])
+    expect(viewer?.maxConcurrentRenders).toBe(1)
+    expect(container.textContent).toContain(t('workspaceSlideCount', { count: 3 }))
+    expect(container.textContent).toContain('1 / 3')
+
+    const externalOpenBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t('presentationOpen')}"]`)
+    expect(externalOpenBtn).not.toBeNull()
+    act(() => externalOpenBtn!.click())
+    expect(mocks.openPresentationFromClick).toHaveBeenCalledExactlyOnceWith('p1', 'deck.pptx')
+
+    const nextBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t('workspaceNextPage')}"]`)
+    act(() => nextBtn!.click())
+    expect(container.textContent).toContain('2 / 3')
+
+    const zoomInBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t('workspaceSlideZoomIn')}"]`)
+    act(() => zoomInBtn!.click())
+    await flushAsync()
+    expect(container.textContent).toContain('125%')
+    expect(viewer?.renderedSlides.length).toBeGreaterThan(3)
+    expect(viewer?.maxConcurrentRenders).toBe(1)
+
+    await act(async () => {
+      root.render(createElement(WorkspaceDocumentContent, { projectId: 'p1', path: 'empty.pptx', format: 'pptx' }))
+    })
+    await flushAsync()
+    expect(viewer?.destroyed).toBe(true)
+    expect(container.textContent).toContain(t('workspaceSlideEmpty'))
+  })
+
+  it('destroys late-arriving PPTX viewer when switching A -> B and clears PPTX parse errors on reload', async () => {
+    const slowA = createDeferred<void>()
+    mocks.pptxPendingLoads.set('PPTX:2:slow-a', slowA)
+
+    let badDeckFetches = 0
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('__quickforge_check=1')) return okCheckResponse()
+      if (url.includes('/a.pptx')) return okBinaryResponse('PPTX:2:slow-a')
+      if (url.includes('/b.pptx')) return okBinaryResponse('PPTX:1:fast-b')
+      if (url.includes('/broken.pptx')) {
+        badDeckFetches += 1
+        return okBinaryResponse(badDeckFetches === 1 ? 'BAD-PPTX' : 'PPTX:1:recovered')
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as typeof fetch
+
+    await act(async () => {
+      root.render(createElement(WorkspaceDocumentContent, { projectId: 'p1', path: 'a.pptx', format: 'pptx' }))
+    })
+    await flushAsync()
+
+    await act(async () => {
+      root.render(createElement(WorkspaceDocumentContent, { projectId: 'p1', path: 'b.pptx', format: 'pptx' }))
+    })
+    await flushAsync()
+
+    const viewerB = mocks.pptxViewers.find((entry) => entry.tag === 'PPTX:1:fast-b')
+    expect(viewerB?.renderedSlides).toEqual([0])
+    expect(container.textContent).toContain(t('workspaceSlideCount', { count: 1 }))
+
+    slowA.resolve()
+    await flushAsync()
+
+    const viewerA = mocks.pptxViewers.find((entry) => entry.tag === 'PPTX:2:slow-a')
+    expect(viewerA?.destroyed).toBe(true)
+    expect(viewerA?.renderedSlides).toEqual([])
+    expect(container.textContent).toContain(t('workspaceSlideCount', { count: 1 }))
+
+    await act(async () => {
+      root.render(createElement(WorkspaceDocumentContent, { projectId: 'p1', path: 'broken.pptx', format: 'pptx', reloadNonce: 0 }))
+    })
+    await flushAsync()
+    expect(container.textContent).toContain('Invalid PPTX archive: BAD-PPTX')
+
+    await act(async () => {
+      root.render(createElement(WorkspaceDocumentContent, { projectId: 'p1', path: 'broken.pptx', format: 'pptx', reloadNonce: 1 }))
+    })
+    await flushAsync()
+    expect(container.textContent).not.toContain('Invalid PPTX archive')
+    expect(mocks.pptxViewers.find((entry) => entry.tag === 'PPTX:1:recovered')?.renderedSlides).toEqual([0])
   })
 
   it('isolates WorkspaceDocumentContent instances by activePanelTab.id in WorkspaceInspector', () => {

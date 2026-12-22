@@ -12,6 +12,7 @@ export const ARTIFACT_KIND_LABELS: Record<AiTurnArtifactKind, string> = {
   pdf: 'PDF',
   docx: 'DOCX',
   excel: 'XLSX',
+  pptx: 'PPTX',
   unknown: 'FILE',
 }
 
@@ -23,6 +24,7 @@ const ARTIFACT_KIND_CATEGORY_KEYS: Record<AiTurnArtifactKind, string> = {
   pdf: 'assistantArtifactCategoryDocument',
   docx: 'assistantArtifactCategoryDocument',
   excel: 'assistantArtifactCategorySpreadsheet',
+  pptx: 'assistantArtifactCategoryPresentation',
   unknown: 'assistantArtifactCategoryFile',
 }
 

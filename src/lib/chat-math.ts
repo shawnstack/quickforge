@@ -13,6 +13,8 @@ const DISPLAY_CLOSE = '\\]'
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t\r]*$/
 const INDENTED_CODE_RE = /^(?: {4}|\t)/
+const STANDALONE_BLOCK_PREFIX_RE = /^(?: {0,3}>[ \t]*)* {0,3}$/
+const BLOCKQUOTE_LINE_PREFIX_RE = /^ {0,3}(?:>[ \t]?)+/gm
 
 const INLINE_TOKEN_PREFIX = 'QFMTHI'
 const DISPLAY_TOKEN_PREFIX = 'QFMTHB'
@@ -23,31 +25,57 @@ function makeToken(latex: string, display: boolean, tokens: MathTokenMap): strin
   return id
 }
 
+function isBlank(ch: string | undefined): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
+}
+
+function isDigit(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= '0' && ch <= '9'
+}
+
 type LineRun = { code: boolean; lines: string[] }
 
 /**
  * Split content into runs of code lines (fenced blocks — tracked by fence
- * marker and length — and indented code) and prose lines. Fence/indent
- * detection is intentionally simplified (per line), which is enough for the
- * chat markdown surface: anything markdown itself would treat as code must
- * not get math placeholders.
+ * marker and length — and CommonMark indented code blocks starting at block
+ * boundaries) and prose lines. Indented lines continuing a prose or display
+ * math block (e.g. 4-space lines inside `$$\n\begin{aligned}...\end{aligned}\n$$`)
+ * remain prose so math delimiters are not split across runs.
  */
 function classifyLines(content: string): LineRun[] {
   const runs: LineRun[] = []
   let fence: { marker: string; length: number } | null = null
+  let atBlockBoundary = true
+  let inIndentedCode = false
   for (const line of content.split('\n')) {
     let code: boolean
     if (fence) {
       code = true
       const close = FENCE_CLOSE_RE.exec(line)
-      if (close && close[1][0] === fence.marker && close[1].length >= fence.length) fence = null
+      if (close && close[1][0] === fence.marker && close[1].length >= fence.length) {
+        fence = null
+        atBlockBoundary = true
+      }
+      inIndentedCode = false
     } else {
       const open = FENCE_OPEN_RE.exec(line)
       if (open && (open[1][0] === '~' || !open[2].includes('`'))) {
         fence = { marker: open[1][0], length: open[1].length }
         code = true
+        atBlockBoundary = false
+        inIndentedCode = false
+      } else if (line.trim() === '') {
+        code = false
+        atBlockBoundary = true
+        inIndentedCode = false
+      } else if ((atBlockBoundary || inIndentedCode) && INDENTED_CODE_RE.test(line)) {
+        code = true
+        atBlockBoundary = false
+        inIndentedCode = true
       } else {
-        code = INDENTED_CODE_RE.test(line)
+        code = false
+        atBlockBoundary = false
+        inIndentedCode = false
       }
     }
     const last = runs[runs.length - 1]
@@ -57,10 +85,142 @@ function classifyLines(content: string): LineRun[] {
   return runs
 }
 
+/** Find the end index of an inline code span starting at a backtick (same line). */
+function findInlineCodeEnd(text: string, start: number): number {
+  let length = 1
+  while (text[start + length] === '`') length++
+  const lineEnd = text.indexOf('\n', start + length)
+  const limit = lineEnd === -1 ? text.length : lineEnd
+  let j = start + length
+  while (j < limit) {
+    if (text[j] === '`') {
+      let runLength = 1
+      while (text[j + runLength] === '`') runLength++
+      if (runLength === length) return j + runLength
+      j += runLength
+    } else {
+      j++
+    }
+  }
+  return start + length
+}
+
 /**
- * Replace `\(...\)` / `\[...\]` (non-greedy, may span lines within the run)
- * with placeholder tokens, skipping inline code spans (backtick pairs,
- * simplified to same-line matching).
+ * Skip bare Markdown link destinations (`](https://...)`) so URLs containing
+ * `$` are never misinterpreted as math delimiters, while prose like
+ * `[说明](公式 $x^2$ 的推导)` (which contains whitespace and is not a bare URL)
+ * is still scanned normally.
+ */
+function findMarkdownLinkDestEnd(text: string, start: number): number {
+  if (text[start] !== ']' || text[start + 1] !== '(') return -1
+  let depth = 1
+  let j = start + 2
+  while (j < text.length) {
+    const ch = text[j]
+    if (isBlank(ch)) return -1
+    if (ch === '\\' && j + 1 < text.length) {
+      j += 2
+      continue
+    }
+    if (ch === '(') {
+      depth++
+    } else if (ch === ')') {
+      depth--
+      if (depth === 0) return j + 1
+    }
+    j++
+  }
+  return -1
+}
+
+/**
+ * Return the line prefix before `$$` when the opening `$$` occupies its own
+ * line (allowing optional indentation or blockquote `>` prefixes), or `null`
+ * for inline/same-line `$$` openings.
+ */
+function findStandaloneBlockPrefix(text: string, openIndex: number): string | null {
+  const lineStart = text.lastIndexOf('\n', openIndex - 1) + 1
+  const prefix = text.slice(lineStart, openIndex)
+  if (!STANDALONE_BLOCK_PREFIX_RE.test(prefix)) return null
+  let j = openIndex + 2
+  while (j < text.length && (text[j] === ' ' || text[j] === '\t' || text[j] === '\r')) j++
+  if (j < text.length && text[j] !== '\n') return null
+  return prefix
+}
+
+function hasBlankLineAt(text: string, index: number): boolean {
+  if (text[index] !== '\n') return false
+  let j = index + 1
+  while (j < text.length && (text[j] === ' ' || text[j] === '\t' || text[j] === '\r')) j++
+  return j < text.length && text[j] === '\n'
+}
+
+/**
+ * Match `$$...$$` display math before Markdown parsing so internal `_`, `*`,
+ * `\\`, `\;`, `<...>` or `|` are preserved verbatim for KaTeX. Standalone
+ * multi-line blocks (`$$\n...\n$$`) may span lines and strip blockquote `>`
+ * prefixes; inline `$$...$$` stops at blank lines so an unclosed `$$` cannot
+ * swallow subsequent paragraphs. Unescaped single `$` inside aborts matching.
+ */
+function findDoubleDollarMath(text: string, openIndex: number): { end: number; latex: string } | null {
+  const standalonePrefix = findStandaloneBlockPrefix(text, openIndex)
+  let j = openIndex + 2
+  while (j < text.length) {
+    const ch = text[j]
+    if (ch === '\\' && j + 1 < text.length && text[j + 1] !== '\n' && text[j + 1] !== '\r') {
+      j += 2
+      continue
+    }
+    if (standalonePrefix === null && ch === '\n' && hasBlankLineAt(text, j)) return null
+    if (ch === '$') {
+      if (text[j + 1] === '$') {
+        let raw = text.slice(openIndex + 2, j)
+        if (standalonePrefix && standalonePrefix.includes('>')) {
+          raw = raw.replace(BLOCKQUOTE_LINE_PREFIX_RE, '')
+        }
+        const latex = raw.trim()
+        if (!latex) return null
+        return { end: j + 2, latex }
+      }
+      return null
+    }
+    j++
+  }
+  return null
+}
+
+/**
+ * Match `$...$` inline math before Markdown parsing. Guards keep currency
+ * prose (`价格 $5 和 $6 之间`, `$5-$6`) literal: no line break inside, opening
+ * `$` is not followed by whitespace or `$`, closing `$` is not preceded by
+ * whitespace nor followed by `$` or a digit. Escaped `\$` inside math stays
+ * literal and does not terminate the span early.
+ */
+function findSingleDollarMath(text: string, openIndex: number): { end: number; latex: string } | null {
+  const first = text[openIndex + 1]
+  if (first === undefined || first === '$' || isBlank(first)) return null
+  let j = openIndex + 1
+  while (j < text.length) {
+    const ch = text[j]
+    if (ch === '\n' || ch === '\r') return null
+    if (ch === '\\' && j + 1 < text.length && text[j + 1] !== '\n' && text[j + 1] !== '\r') {
+      j += 2
+      continue
+    }
+    if (ch === '$') {
+      if (isBlank(text[j - 1])) return null
+      if (text[j + 1] === '$' || isDigit(text[j + 1])) return null
+      return { end: j + 1, latex: text.slice(openIndex + 1, j) }
+    }
+    j++
+  }
+  return null
+}
+
+/**
+ * Replace `\(...\)`, `\[...\]`, `$$...$$` and `$...$` with placeholder tokens
+ * prior to Markdown parsing, skipping inline code spans, bare link targets and
+ * backslash-escaped `\$`.
  */
 function replaceDelimitersInRun(text: string, tokens: MathTokenMap): string {
   let out = ''
@@ -68,43 +228,61 @@ function replaceDelimitersInRun(text: string, tokens: MathTokenMap): string {
   while (i < text.length) {
     const ch = text[i]
     if (ch === '`') {
-      let length = 1
-      while (text[i + length] === '`') length++
-      const lineEnd = text.indexOf('\n', i + length)
-      const limit = lineEnd === -1 ? text.length : lineEnd
-      let j = i + length
-      let spanEnd = -1
-      while (j < limit) {
-        if (text[j] === '`') {
-          let runLength = 1
-          while (text[j + runLength] === '`') runLength++
-          if (runLength === length) {
-            spanEnd = j + runLength
-            break
-          }
-          j += runLength
-        } else {
-          j++
-        }
-      }
-      const end = spanEnd === -1 ? i + length : spanEnd
+      const end = findInlineCodeEnd(text, i)
       out += text.slice(i, end)
       i = end
       continue
     }
-    if (text.startsWith(INLINE_OPEN, i)) {
-      const close = text.indexOf(INLINE_CLOSE, i + INLINE_OPEN.length)
-      if (close !== -1) {
-        out += makeToken(text.slice(i + INLINE_OPEN.length, close), false, tokens)
-        i = close + INLINE_CLOSE.length
+    if (ch === ']') {
+      const destEnd = findMarkdownLinkDestEnd(text, i)
+      if (destEnd !== -1) {
+        out += text.slice(i, destEnd)
+        i = destEnd
         continue
       }
     }
-    if (text.startsWith(DISPLAY_OPEN, i)) {
-      const close = text.indexOf(DISPLAY_CLOSE, i + DISPLAY_OPEN.length)
-      if (close !== -1) {
-        out += makeToken(text.slice(i + DISPLAY_OPEN.length, close), true, tokens)
-        i = close + DISPLAY_CLOSE.length
+    if (ch === '\\') {
+      const next = text[i + 1]
+      if (next === '\\' || next === '$') {
+        out += text.slice(i, i + 2)
+        i += 2
+        continue
+      }
+      if (text.startsWith(INLINE_OPEN, i)) {
+        const close = text.indexOf(INLINE_CLOSE, i + INLINE_OPEN.length)
+        if (close !== -1) {
+          out += makeToken(text.slice(i + INLINE_OPEN.length, close), false, tokens)
+          i = close + INLINE_CLOSE.length
+          continue
+        }
+      }
+      if (text.startsWith(DISPLAY_OPEN, i)) {
+        const close = text.indexOf(DISPLAY_CLOSE, i + DISPLAY_OPEN.length)
+        if (close !== -1) {
+          out += makeToken(text.slice(i + DISPLAY_OPEN.length, close), true, tokens)
+          i = close + DISPLAY_CLOSE.length
+          continue
+        }
+      }
+    }
+    if (ch === '$') {
+      if (text[i + 1] === '$') {
+        const block = findDoubleDollarMath(text, i)
+        if (block) {
+          out += makeToken(block.latex, true, tokens)
+          i = block.end
+          continue
+        }
+        let end = i + 2
+        while (text[end] === '$') end++
+        out += text.slice(i, end)
+        i = end
+        continue
+      }
+      const inline = findSingleDollarMath(text, i)
+      if (inline) {
+        out += makeToken(inline.latex, false, tokens)
+        i = inline.end
         continue
       }
     }
@@ -117,9 +295,10 @@ function replaceDelimitersInRun(text: string, tokens: MathTokenMap): string {
 const preprocessedMathCache = new ContentCache<PreprocessedMath>(500, 4 * 1024 * 1024)
 
 /**
- * Preprocess chat message content for math rendering. `\(...\)` becomes an
- * inline placeholder token and `\[...\]` a display one; the returned map
- * holds the LaTeX for each token and must be passed to `rehypeQfMath`.
+ * Preprocess Markdown content for math rendering. Inline math (`\(...\)`,
+ * `$...$`) becomes an inline placeholder token and display math (`\[...\]`,
+ * `$$...$$`) becomes a display token; the returned map holds the verbatim
+ * LaTeX for each token and must be passed to `rehypeQfMath`.
  *
  * `cacheable` is false for in-flight streaming content: every frame produces a
  * new content string, and caching those intermediates would retain one token
@@ -144,7 +323,6 @@ export function clearPreprocessedMathCache(): void {
 type MathHit = { start: number; end: number; latex: string; display: boolean }
 
 const MATH_TOKEN_RE = /QFMTH([IB])[0-9a-f]+/g
-const BLOCK_MATH_RE = /\$\$([^$]+?)\$\$/g
 
 function findTokenHit(value: string, from: number, tokens: MathTokenMap): MathHit | null {
   if (tokens.size === 0) return null
@@ -159,66 +337,6 @@ function findTokenHit(value: string, from: number, tokens: MathTokenMap): MathHi
   return null
 }
 
-/**
- * `$$...$$` block math, non-greedy and allowed to span lines. Matching is
- * not line-anchored: the old marked extension declared
- * `start: text => text.indexOf('$$')` on a `level: 'block'` extension, which
- * marked wires into `startBlock` — it ends the current paragraph right before
- * a mid-line `$$`, so `a $$x$$ b` rendered display math between two
- * paragraphs rather than staying literal.
- *
- * Same content rule as the old tokenizer (`[^$]+?`: at least one character,
- * no `$` inside) and the latex is trimmed before it reaches KaTeX.
- */
-function findBlockHit(value: string, from: number): MathHit | null {
-  BLOCK_MATH_RE.lastIndex = from
-  const match = BLOCK_MATH_RE.exec(value)
-  if (!match) return null
-  return { start: match.index, end: match.index + match[0].length, latex: match[1].trim(), display: true }
-}
-
-function isBlank(ch: string | undefined): boolean {
-  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
-}
-
-/**
- * `$...$` inline math: content holds no `$` and no line break. Guards keep
- * currency-like prose (`价格 $5 和 $6 之间`) and reserve the doubled dollars
- * of `$$...$$` for `findBlockHit`: the opening `$` is not doubled, the
- * first character after it is not whitespace, and the closing `$` is not
- * preceded by whitespace nor followed by another `$`.
- */
-function findInlineHit(value: string, from: number): MathHit | null {
-  for (let i = from; i < value.length - 1; i++) {
-    if (value[i] !== '$') continue
-    if (value[i - 1] === '$') continue
-    const first = value[i + 1]
-    if (first === '$' || isBlank(first)) continue
-    for (let j = i + 2; j < value.length; j++) {
-      const ch = value[j]
-      if (ch === '\n') break
-      if (ch !== '$') continue
-      if (isBlank(value[j - 1])) break
-      if (value[j + 1] === '$') break
-      return { start: i, end: j + 1, latex: value.slice(i + 1, j), display: false }
-    }
-  }
-  return null
-}
-
-function nextMathHit(value: string, from: number, tokens: MathTokenMap): MathHit | null {
-  const hasDollar = value.indexOf('$', from) !== -1
-  if (tokens.size === 0 && !hasDollar) return null
-  let best = findTokenHit(value, from, tokens)
-  if (hasDollar) {
-    const block = findBlockHit(value, from)
-    if (block && (!best || block.start < best.start)) best = block
-    const inline = findInlineHit(value, from)
-    if (inline && (!best || inline.start < best.start)) best = inline
-  }
-  return best
-}
-
 type MathPart = { latex: string; display: boolean }
 type TextPart = { text: string }
 
@@ -226,7 +344,7 @@ function splitByMath(value: string, tokens: MathTokenMap): Array<MathPart | Text
   const parts: Array<MathPart | TextPart> = []
   let pos = 0
   while (pos < value.length) {
-    const hit = nextMathHit(value, pos, tokens)
+    const hit = findTokenHit(value, pos, tokens)
     if (!hit) break
     if (hit.start > pos) parts.push({ text: value.slice(pos, hit.start) })
     parts.push({ latex: hit.latex, display: hit.display })
@@ -251,11 +369,12 @@ function isCodeElement(node: Parent): boolean {
 function transformTextNodes(parent: Parent, tokens: MathTokenMap): void {
   if (isCodeElement(parent)) return
   let rebuilt: Parent['children'] | null = null
-  for (const child of parent.children) {
+  for (let i = 0; i < parent.children.length; i++) {
+    const child = parent.children[i]
     if (child.type === 'text') {
       const parts = splitByMath(child.value, tokens)
       if (parts.length !== 1 || !('text' in parts[0])) {
-        if (!rebuilt) rebuilt = []
+        if (!rebuilt) rebuilt = parent.children.slice(0, i)
         for (const part of parts) {
           if ('text' in part) rebuilt.push({ type: 'text', value: part.text })
           else rebuilt.push(mathElement(part.latex, part.display))
@@ -320,11 +439,12 @@ function splitParagraphDisplayMath(paragraph: Element): RootContent[] | null {
 function splitDisplayMathParagraphs(parent: Parent): void {
   const children = parent.children
   let rebuilt: RootContent[] | null = null
-  for (const child of children) {
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]
     if (child.type === 'element' && child.tagName === 'p') {
       const parts = splitParagraphDisplayMath(child)
       if (parts) {
-        if (!rebuilt) rebuilt = []
+        if (!rebuilt) rebuilt = children.slice(0, i)
         rebuilt.push(...parts)
         continue
       }
@@ -340,12 +460,13 @@ function splitDisplayMathParagraphs(parent: Parent): void {
 export type RehypeQfMathOptions = { tokens: MathTokenMap }
 
 /**
- * Rehype plugin for the chat math pipeline. Pass the token map returned by
- * `preprocessLatexDelimiters` so `\(…\)`/`\[…\]` placeholders can be
- * resolved back to their LaTeX source.
+ * Rehype plugin for the Markdown math pipeline. Pass the token map returned by
+ * `preprocessLatexDelimiters` so math placeholders can be resolved back to
+ * their verbatim LaTeX source.
  */
 export function rehypeQfMath({ tokens }: RehypeQfMathOptions) {
   return (tree: Root) => {
+    if (tokens.size === 0) return
     transformTextNodes(tree, tokens)
     splitDisplayMathParagraphs(tree)
   }

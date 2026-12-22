@@ -228,7 +228,7 @@ export const workspaceTools = [
           path: Type.String({ description: 'File path relative to the workspace root.' }),
           title: Type.Optional(Type.String({ description: 'Display title.' })),
           description: Type.Optional(Type.String({ description: 'Short description shown in artifact lists.' })),
-          kind: Type.Optional(Type.String({ description: 'File kind hint (html, image, markdown, code, pdf, docx, excel).' })),
+          kind: Type.Optional(Type.String({ description: 'File kind hint (html, image, markdown, code, pdf, docx, excel, pptx).' })),
           preview: Type.Optional(Type.Boolean({ description: 'Allow auto-opening preview (set false to list it without opening).' })),
         }),
       ]), { description: 'Artifact files to present.' }),

@@ -3,13 +3,17 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：桌面端零拷贝路径直引与会话外部只读白名单（2026-12-22）
+## 本轮：全栈统一实时 CDP 浏览器（2026-12-22）
 
-- **目标**：放开桌面端本机非图片附件的类型与体积限制，统一选文件/拖拽/粘贴为「安全光栅图走多模态 + 非图片（含 SVG）零拷贝路径直引」，并在服务端建立会话级外部文件只读授权与 `read_file` 放行边界。
+- **目标**：让右侧手动打开的普通浏览器在 Electron 桌面端、npm CLI 与 Web/局域网端全栈统一走 CDP，支持实时显示页面变化、AI 操作反馈与用户键鼠/中文 IME 交互。
 - **改动文件**：
-  - 前端：`src/lib/desktop-file-bridge.ts`、`src/components/chat/surface/MessageEditor.tsx`、`src/components/chat/surface/message-editor-helpers.ts`、`src/components/chat/surface/attachment-loader.ts`、`src/components/chat/surface/ChatComposerControls.tsx`、`src/components/chat/surface/ChatSurface.tsx`、`src/components/chat/surface/chat-surface-agent.ts`、`src/components/chat/surface/chat-surface-types.ts`、`src/components/chat/panel-host/surface-props.ts`
-  - 服务端：`server/external-read-paths.mjs`（新增）、`server/utils/workspace.mjs`、`server/tools/file-search.mjs`、`server/tools/definitions.mjs`、`server/agent-tool-assembly.mjs`、`server/agent-run-orchestration.mjs`、`server/agent-persistence.mjs`、`server/agent-compaction.mjs`、`server/routes/agent/session-routes.mjs`、`server/session-lifecycle/runtime-init.mjs`、`server/session-lifecycle/storage-sync.mjs`
-  - 测试与文档：`tests/server/external-read-paths.test.mjs`（新增）、`tests/server/routes/agent.test.mjs`、`tests/frontend/desktop-file-bridge.test.ts`、`tests/frontend/message-editor-paste.test.ts`、`docs/wiki/server/README.md`、`docs/wiki/server/tools/README.md`、`docs/wiki/server/utils/README.md`、`docs/wiki/src/components/README.md`
-- **验证**：全量测试 `npm run test -- --maxWorkers=4` 全绿（805 文件、7971 通过、2 跳过）；`npm run check:wiki:strict`（`bad=0, unresolved=0`）、`npx tsc -b` 与全量 `npm run lint`（pre-commit hook）全通过。
-- **未完成 / 下一步**：已提交至本地 `dev` 分支（尚未推送远端）；如需连同 Web/移动端非图片文件改为流式落盘上传，可作为下一项演进继续推进；工作区仍保留历史 `windows-titlebar-comparison.png` 与 `v2.7.0` 发布待手动 `npm publish` 事项。
+  - 新增后端：`server/browser/{policy,page-snapshot,cdp-client,chromium-launcher,user-agent,input-and-viewport,page-actions,browser-host,mcp-tools,index}.mjs`、`server/routes/browser.mjs`
+  - 修改后端：`server/mcp/{config,registry}.mjs`、`server/bootstrap/{http-access,startup-services}.mjs`、`server/index.mjs`
+  - 新增前端：`src/lib/browser-stream-client.ts`、`src/components/preview/{LiveBrowserViewport.tsx,useLiveBrowserSession.ts,web-preview-utils.ts}`
+  - 修改前端：`src/components/preview/WebPreviewContent.tsx`、`src/hooks/useAppEventBridges.ts`、`src/components/workspace/{WorkspaceInspector.tsx,useInspectorTabs.ts,workspace-inspector-tabs.ts,workspace-panel-tabs.ts,workspace-inspector-request.ts,workspace-types.ts}`、`src/lib/i18n.ts`
+  - 清理旧桌面专属代码：删除 `desktop/browser/`、`src/components/browser/AgentBrowserPanel.tsx`、`src/lib/desktop-browser-bridge.ts` 及 13 份旧 `desktop-browser`/`agent-browser` 测试；精简 `desktop/electron-main.mjs`、`desktop/electron-preload.cjs`
+  - 测试与文档：新增 `tests/server/browser-{policy,snapshot,cdp-client,launcher,actions,host,mcp-and-routes,wiring-contract}.test.mjs`、`tests/frontend/live-browser.test.ts`；更新 `tests/server/{desktop-main-hardening,mcp-config}.test.mjs`、`docs/architecture/desktop-agent-browser.zh-CN.md`、`docs/wiki/{README.md,server/README.md,src/lib/README.md,src/hooks/README.md,src/components/README.md}`
+- **验证**：浏览器相关 9 份测试 34 条用例（含启动参数 `--force-device-scale-factor`、UA/Client Hints、无损 PNG Screencast 与 `3840×2400` 上限、前端帧格式透传）全绿、`npx tsc -b` 通过、改动文件 `npx eslint` 零错误、`npm run check:wiki:strict`（`bad=0, unresolved=0`）通过、本机真实 Chrome 端到端实测 `900×1000 @ DPR=2` 输出 `1800×2000` 无损 PNG、`800×600 @ DPR=1.5` 输出 `1200×900` 无损 PNG。
+- **合批范围**：按用户确认直接在 `dev` 提交本轮浏览器、PPTX 预览与产物卡、Markdown 公式及流式分块改动，连同已有附件提交 `494e7949` 推送到 `origin/dev`，不纳入 `windows-titlebar-comparison.png`。
+- **下一步**：服务端代码改动需重启 QuickForge 服务并重新打开浏览器页面后生效（旧的 headless Chrome 进程释放后新实例才会带 `--force-device-scale-factor=2` 启动）。
 

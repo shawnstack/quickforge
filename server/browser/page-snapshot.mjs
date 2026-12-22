@@ -68,10 +68,7 @@ function nameOf(node) {
   return normalizeText(node?.name?.value)
 }
 
-/**
- * @param {Array<Record<string, unknown>>} nodes Accessibility.getFullAXTree 的 nodes
- * @param {{ generation?: number, maxNodes?: number, maxChars?: number }} [options]
- */
+/** 将 CDP Accessibility.getFullAXTree 节点压缩为带世代 ref 的紧凑文本快照。 */
 export function buildSnapshot(nodes, options = {}) {
   const generation = Number.isInteger(options.generation) ? options.generation : 0
   const maxNodes = options.maxNodes ?? DEFAULT_MAX_NODES
@@ -92,10 +89,12 @@ export function buildSnapshot(nodes, options = {}) {
   const visit = (nodeId, depth) => {
     if (truncated) return
     const node = byId.get(nodeId)
-    if (!node || node.ignored === true) return
+    if (!node) return
     const role = roleOf(node)
     const name = clipText(nameOf(node))
-    const kept = (INTERACTIVE_ROLES.has(role) || Boolean(name)) && !SKIP_ROLES.has(role)
+    const kept = node.ignored !== true
+      && (INTERACTIVE_ROLES.has(role) || Boolean(name))
+      && !SKIP_ROLES.has(role)
       && !(role === 'StaticText' && TEXT_IN_NAME_ROLES.has(roleOf(byId.get(node.parentId))))
     if (kept) {
       if (lines.length >= maxNodes) {
@@ -138,10 +137,7 @@ export function parseRef(ref) {
   return { id: match[1], generation: Number(match[2]) }
 }
 
-/**
- * 把模型给的引用解析成 CDP 可用的 backendNodeId。
- * 世代不匹配时明确要求重新快照，绝不"尽力而为"地回退。
- */
+/** 把模型给的引用解析成 CDP 可用的 backendNodeId；世代不匹配直接拒绝，不猜位置。 */
 export function resolveRef(ref, snapshot) {
   const parsed = parseRef(ref)
   if (!parsed) {

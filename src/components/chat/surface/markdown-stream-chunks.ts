@@ -122,6 +122,26 @@ function isPositionInsideFence(fences: FenceRange[], cursor: number, position: n
   return position >= range.start && position < range.end
 }
 
+/** 在同行内跳过反引号行内代码片段，返回闭合反引号之后的下标。 */
+function skipInlineCodeSpan(content: string, start: number, limit: number): number {
+  let length = 1
+  while (start + length < limit && content.charCodeAt(start + length) === 96) length += 1
+  const lineEnd = content.indexOf('\n', start + length)
+  const endLimit = lineEnd === -1 || lineEnd > limit ? limit : lineEnd
+  let j = start + length
+  while (j < endLimit) {
+    if (content.charCodeAt(j) === 96) {
+      let runLength = 1
+      while (j + runLength < endLimit && content.charCodeAt(j + runLength) === 96) runLength += 1
+      if (runLength === length) return j + runLength
+      j += runLength
+    } else {
+      j += 1
+    }
+  }
+  return start + length
+}
+
 /** 扫描 `[from, to)` 区间内围栏外的 HTML 起始行与数学定界符净深度增量。 */
 function scanRangeBalance(
   content: string,
@@ -129,10 +149,11 @@ function scanRangeBalance(
   to: number,
   fences: FenceRange[],
   initialFenceCursor: number,
-): { hasHtmlBlock: boolean; displayDelta: number; inlineDelta: number; fenceCursor: number } {
+): { hasHtmlBlock: boolean; displayDelta: number; inlineDelta: number; dollarBlockToggled: boolean; fenceCursor: number } {
   let fenceCursor = initialFenceCursor
   let displayDelta = 0
   let inlineDelta = 0
+  let dollarBlockToggled = false
   let lineStart = from === 0 || content.charCodeAt(from - 1) === 10
 
   for (let i = from; i < to; i += 1) {
@@ -150,10 +171,10 @@ function scanRangeBalance(
         let spaces = 1
         while (spaces < 3 && i + spaces < to && content.charCodeAt(i + spaces) === 32) spaces += 1
         if (i + spaces < to && content.charCodeAt(i + spaces) === 60) {
-          return { hasHtmlBlock: true, displayDelta, inlineDelta, fenceCursor }
+          return { hasHtmlBlock: true, displayDelta, inlineDelta, dollarBlockToggled, fenceCursor }
         }
       } else if (ch === 60) {
-        return { hasHtmlBlock: true, displayDelta, inlineDelta, fenceCursor }
+        return { hasHtmlBlock: true, displayDelta, inlineDelta, dollarBlockToggled, fenceCursor }
       }
       lineStart = false
     }
@@ -161,8 +182,16 @@ function scanRangeBalance(
       lineStart = true
       continue
     }
+    if (ch === 96) {
+      i = skipInlineCodeSpan(content, i, to) - 1
+      continue
+    }
     if (ch === 92 && i + 1 < to) {
       const next = content.charCodeAt(i + 1)
+      if (next === 92 || next === 36) {
+        i += 1
+        continue
+      }
       if (next === 91) {
         displayDelta += 1
         i += 1
@@ -176,10 +205,17 @@ function scanRangeBalance(
         inlineDelta -= 1
         i += 1
       }
+      continue
+    }
+    if (ch === 36) {
+      let run = 1
+      while (i + run < to && content.charCodeAt(i + run) === 36) run += 1
+      if (run === 2) dollarBlockToggled = !dollarBlockToggled
+      i += run - 1
     }
   }
 
-  return { hasHtmlBlock: false, displayDelta, inlineDelta, fenceCursor }
+  return { hasHtmlBlock: false, displayDelta, inlineDelta, dollarBlockToggled, fenceCursor }
 }
 
 /**
@@ -198,6 +234,7 @@ export function splitStableMarkdown(content: string): StreamingMarkdownChunks | 
   let boundaryFenceCursor = 0
   let displayDepth = 0
   let inlineDepth = 0
+  let dollarBlockOpen = false
   let searchFrom = 0
 
   while (searchFrom < content.length) {
@@ -218,7 +255,8 @@ export function splitStableMarkdown(content: string): StreamingMarkdownChunks | 
     if (range.hasHtmlBlock) break
     displayDepth += range.displayDelta
     inlineDepth += range.inlineDelta
-    if (displayDepth !== 0 || inlineDepth !== 0) continue
+    if (range.dollarBlockToggled) dollarBlockOpen = !dollarBlockOpen
+    if (displayDepth !== 0 || inlineDepth !== 0 || dollarBlockOpen) continue
 
     blocks.push(content.slice(blockStart, cut))
     blockStart = cut

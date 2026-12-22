@@ -25,7 +25,7 @@ export type ReaderTab = {
 }
 
 export type WorkspacePanelPrimaryTabKind = 'files' | 'review' | 'terminal' | 'background-tasks' | 'browser' | 'side-chat'
-export type WorkspacePanelTabKind = WorkspacePanelPrimaryTabKind | 'reader' | 'document' | 'subagent' | 'workflow' | 'goal' | 'agent-browser' | 'bot-process'
+export type WorkspacePanelTabKind = WorkspacePanelPrimaryTabKind | 'reader' | 'document' | 'subagent' | 'workflow' | 'goal' | 'bot-process'
 
 export type WorkspacePanelTab = {
   id: string
@@ -98,7 +98,7 @@ function isWorkspacePanelTabKind(value: unknown): value is WorkspacePanelTabKind
 }
 
 function isDocumentFormat(value: unknown): value is DocumentFormat {
-  return value === 'pdf' || value === 'docx' || value === 'excel'
+  return value === 'pdf' || value === 'docx' || value === 'excel' || value === 'pptx'
 }
 
 function defaultStorage(): WorkspaceInspectorTabsStorage | undefined {
@@ -179,7 +179,7 @@ export function serializePanelTabs(
 ): PersistedWorkspaceInspectorTabs {
   const persistedTabs = tabs.flatMap((tab): PersistedWorkspacePanelTab[] => {
     if (tab.kind === 'subagent' || tab.kind === 'workflow' || tab.kind === 'side-chat' || tab.kind === 'goal' || tab.kind === 'background-tasks') return []
-    if (tab.kind === 'agent-browser' || tab.kind === 'bot-process') return []
+    if (tab.kind === 'bot-process') return []
     if (tab.kind === 'reader') {
       const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
       if (!reader || reader.mode !== 'file') return []

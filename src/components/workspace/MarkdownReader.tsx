@@ -2,11 +2,15 @@ import { Check, Copy } from 'lucide-react'
 import { isValidElement, useMemo, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { KatexMath } from '@/components/chat/surface/KatexMath'
+import { preprocessLatexDelimiters, rehypeQfMath } from '@/lib/chat-math'
 import { t } from '@/lib/i18n'
 import { isMermaidLanguage } from '@/lib/mermaid-renderer'
 import { MermaidDiagram } from './MermaidDiagram'
 import { MonacoCodeViewer } from './MonacoCodeViewer'
 import { resolveMarkdownImageSource } from './markdown-resource'
+
+const markdownRemarkPlugins = [remarkGfm]
 
 type MarkdownReaderProps = {
   projectId?: string
@@ -131,11 +135,20 @@ function createMarkdownComponents(projectId: string | undefined, path: string): 
     input: ({ type, checked, disabled }) => type === 'checkbox' ? (
       <input className="mr-2 align-middle" type="checkbox" checked={checked} disabled={disabled ?? true} readOnly />
     ) : null,
-  }
+    'qf-math': KatexMath,
+  } as Components
 }
 
 export function MarkdownReader({ projectId, path, content, language, mode, wordWrap = false, line, revealNonce, findNonce }: MarkdownReaderProps) {
   const components = useMemo(() => createMarkdownComponents(projectId, path), [projectId, path])
+  const preprocessed = useMemo(
+    () => (mode === 'preview' && content.trim() ? preprocessLatexDelimiters(content) : null),
+    [content, mode],
+  )
+  const rehypePlugins = useMemo(
+    () => (preprocessed ? [[rehypeQfMath, { tokens: preprocessed.tokens }] as [typeof rehypeQfMath, { tokens: typeof preprocessed.tokens }]] : undefined),
+    [preprocessed],
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -145,9 +158,9 @@ export function MarkdownReader({ projectId, path, content, language, mode, wordW
         ) : (
           <div className="h-full overflow-auto bg-background">
             <article className="quickforge-markdown-reader mx-auto max-w-3xl px-8 py-7 text-sm leading-7">
-              {content.trim() ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} skipHtml>
-                  {content}
+              {preprocessed ? (
+                <ReactMarkdown remarkPlugins={markdownRemarkPlugins} rehypePlugins={rehypePlugins} components={components} skipHtml>
+                  {preprocessed.content}
                 </ReactMarkdown>
               ) : <p className="text-muted-foreground">{t('workspaceMarkdownEmpty')}</p>}
             </article>

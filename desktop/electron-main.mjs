@@ -1,11 +1,7 @@
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, shell } from 'electron'
-import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startQuickForge, stopQuickForge } from '../server/public-api.mjs'
-import { createBrowserHost } from './browser/browser-host.mjs'
-import { createDesktopBrowserMcpServer } from './browser/mcp-server.mjs'
-import { parseBrowserRequest } from './browser/ipc-contract.mjs'
 import {
   buildLoginItemQuery,
   buildLoginItemSettings,
@@ -27,8 +23,6 @@ const appName = 'QuickForge'
 const appUserModelId = 'com.shawnstack.quickforge'
 const notificationRequestChannel = 'quickforge:desktop-notification-request'
 const notificationOpenSessionChannel = 'quickforge:desktop-notification-open-session'
-const browserRequestChannel = 'quickforge:desktop-browser-request'
-const browserStateChannel = 'quickforge:desktop-browser-state'
 const autostartRequestChannel = 'quickforge:desktop-autostart-request'
 const maxNotificationTitleLength = 200
 const maxNotificationBodyLength = 2_000
@@ -40,11 +34,8 @@ const quitForUpdateArgument = '--quit-for-update'
 let mainWindow = null
 let quickForgeInstance = null
 let notificationHandlerInitialized = false
-let browserHandlerInitialized = false
 let autostartHandlerInitialized = false
 let startHidden = false
-let browserHost = null
-let browserMcpServer = null
 const activeNotifications = new Set()
 let isQuitting = false
 let isStopping = false
@@ -157,28 +148,6 @@ function registerDesktopNotificationHandler() {
     if (!parsed) return false
     if (parsed.type === 'is-supported') return Notification.isSupported()
     return showDesktopNotification(parsed.payload)
-  })
-}
-
-function registerDesktopBrowserHandler() {
-  if (browserHandlerInitialized) return
-  browserHandlerInitialized = true
-  ipcMain.handle(browserRequestChannel, (event, request) => {
-    if (!isMainWindowMainFrame(event.senderFrame)) return null
-    const parsed = parseBrowserRequest(request)
-    if (!parsed) return null
-    if (parsed.type === 'is-available') return Boolean(browserHost)
-    if (!browserHost) return null
-    if (parsed.type === 'get-state') return browserHost.getState()
-    if (parsed.type === 'set-visible') {
-      browserHost.setVisible(parsed.visible)
-      return true
-    }
-    if (parsed.type === 'set-bounds') {
-      browserHost.setBounds(parsed.rect)
-      return true
-    }
-    return null
   })
 }
 
@@ -297,7 +266,6 @@ function createWindow(url) {
   })
 
   const desktopWindow = mainWindow
-  browserHost?.attachWindow(desktopWindow)
   windowThemeController.attachWindowTheme(desktopWindow, initialTitleBarTheme)
 
   mainWindow.webContents.on('context-menu', (_event, params) => {
@@ -316,11 +284,9 @@ function createWindow(url) {
   mainWindow.on('show', () => {
     trayAndMenuController.updateTrayMenu()
     void trayAndMenuController.refreshTrayLanguage()
-    browserHost?.resume()
   })
   mainWindow.on('hide', () => {
     trayAndMenuController.updateTrayMenu()
-    browserHost?.suspend()
   })
 
   mainWindow.on('close', (event) => {
@@ -331,7 +297,6 @@ function createWindow(url) {
 
   mainWindow.on('closed', () => {
     mainWindow = null
-    browserHost?.attachWindow(null)
     trayAndMenuController.updateTrayMenu()
   })
 
@@ -358,45 +323,6 @@ function createWindow(url) {
   void mainWindow.loadURL(url)
 }
 
-async function disposeDesktopBrowserRuntime() {
-  const host = browserHost
-  const server = browserMcpServer
-  browserHost = null
-  browserMcpServer = null
-  delete process.env.QUICKFORGE_DESKTOP_BROWSER_URL
-  delete process.env.QUICKFORGE_DESKTOP_BROWSER_TOKEN
-  host?.dispose()
-  if (server?.close) {
-    try {
-      await server.close()
-    } catch {
-      return
-    }
-  }
-}
-
-async function startDesktopBrowserRuntime() {
-  if (browserHost) return
-  const host = createBrowserHost({
-    screenshotDir: path.join(app.getPath('temp'), 'quickforge-browser'),
-    onStateChange: (state) => {
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(browserStateChannel, state)
-    },
-  })
-  browserHost = host
-  try {
-    const token = randomUUID()
-    const runtime = await createDesktopBrowserMcpServer({ host, token })
-    browserMcpServer = runtime
-    process.env.QUICKFORGE_DESKTOP_BROWSER_URL = runtime.url
-    process.env.QUICKFORGE_DESKTOP_BROWSER_TOKEN = token
-  } catch {
-    browserHost = null
-    host.dispose()
-  }
-  registerDesktopBrowserHandler()
-}
-
 async function boot() {
   try {
     app.setName(appName)
@@ -405,7 +331,6 @@ async function boot() {
     registerDesktopAutostartHandler()
     startHidden = resolveStartHidden()
     await ensureDesktopSecretKey({ app })
-    await startDesktopBrowserRuntime()
 
     const desktopRuntimeVersion = await getDesktopRuntimeVersion({
       projectRoot,
@@ -430,16 +355,11 @@ async function boot() {
       stdio: app.isPackaged ? 'ignore' : 'inherit',
     })
 
-    if (quickForgeInstance.reused) {
-      await disposeDesktopBrowserRuntime()
-    }
-
     await windowThemeController.refreshTheme()
     createWindow(quickForgeInstance.url)
     trayAndMenuController.createTray()
     void trayAndMenuController.refreshTrayLanguage()
   } catch (error) {
-    await disposeDesktopBrowserRuntime()
     const startupError = getStartupErrorMessage(error)
     await dialog.showMessageBox({
       type: 'error',
@@ -460,7 +380,6 @@ if (!gotSingleInstanceLock) {
   app.on('second-instance', handleSecondInstance)
 
   app.on('will-quit', () => {
-    void disposeDesktopBrowserRuntime()
     trayAndMenuController.destroyTray()
   })
 
@@ -488,10 +407,7 @@ if (!gotSingleInstanceLock) {
     const instance = quickForgeInstance
     quickForgeInstance = null
     try {
-      await Promise.allSettled([
-        stopQuickForge(instance),
-        disposeDesktopBrowserRuntime(),
-      ])
+      await stopQuickForge(instance)
       trayAndMenuController.destroyTray()
     } finally {
       app.quit()

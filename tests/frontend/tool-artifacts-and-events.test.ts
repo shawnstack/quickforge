@@ -120,15 +120,15 @@ describe('tool artifacts', () => {
     ])
   })
 
-  it('recognizes document files (PDF/DOCX/Excel) presented explicitly', () => {
+  it('recognizes document files (PDF/DOCX/Excel/PPTX) presented explicitly', () => {
     const artifacts = extractSessionArtifacts(messages([
       {
         role: 'toolResult',
         toolName: 'present_files',
         toolCallId: 'present-documents',
         details: {
-          files: ['report.pdf', 'brief.docx', 'data.xlsx', { path: 'legacy.xls', preview: false }],
-          previewed: ['report.pdf', 'brief.docx', 'data.xlsx'],
+          files: ['report.pdf', 'brief.docx', 'data.xlsx', 'deck.pptx', { path: 'legacy.xls', preview: false }],
+          previewed: ['report.pdf', 'brief.docx', 'data.xlsx', 'deck.pptx'],
         },
       },
     ]))
@@ -137,6 +137,7 @@ describe('tool artifacts', () => {
       { path: 'report.pdf', kind: 'pdf', preview: true },
       { path: 'brief.docx', kind: 'docx', preview: true },
       { path: 'data.xlsx', kind: 'excel', preview: true },
+      { path: 'deck.pptx', kind: 'pptx', preview: true },
       { path: 'legacy.xls', kind: 'excel', preview: false },
     ])
   })

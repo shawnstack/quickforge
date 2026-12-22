@@ -2,6 +2,7 @@ import os from 'node:os'
 import { renderLanUnlockPage } from '../routes/lan-access.mjs'
 import { serveStatic } from '../routes/static.mjs'
 import { handleTerminalUpgrade } from '../routes/terminal.mjs'
+import { handleBrowserUpgrade } from '../routes/browser.mjs'
 import { agentEvents } from '../agent-session-events.mjs'
 import { isLoopbackAddress } from '../utils/network.mjs'
 import { parseCookies } from '../share-store.mjs'
@@ -268,6 +269,25 @@ export function createHttpAccessPolicy({
         handleTerminalUpgrade(req, socket, head, url, {
           isLocalRequest: isLoopbackAddress(req.socket.remoteAddress),
         })
+        return
+      }
+      if (url.pathname === '/api/browser/stream') {
+        const isLocal = isLoopbackAddress(req.socket.remoteAddress)
+        if (isLocal) {
+          handleBrowserUpgrade(req, socket, head)
+          return
+        }
+        void isAuthorizedRemoteRequest(req)
+          .then((authorized) => {
+            if (!authorized) {
+              writeAndDestroySocket(socket, 'HTTP/1.1 401 Unauthorized')
+              return
+            }
+            handleBrowserUpgrade(req, socket, head)
+          })
+          .catch(() => {
+            writeAndDestroySocket(socket, 'HTTP/1.1 500 Internal Server Error')
+          })
         return
       }
       writeAndDestroySocket(socket, 'HTTP/1.1 404 Not Found')

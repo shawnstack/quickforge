@@ -5,7 +5,7 @@ import fileManagerIconUrl from '@/assets/icons/file-manager.svg'
 import vscodeIconUrl from '@/assets/icons/vscode.svg'
 import ideaIconUrl from '@/assets/icons/idea.svg'
 import { fileIconUrl } from '../../workspace/file-icon-assets'
-import { isPresentationPath } from '../../workspace/artifact-preview-utils'
+import { isExternalOnlyPresentationPath } from '../../workspace/artifact-preview-utils'
 import { canOpenPresentationLocally } from '../../workspace/workspace-presentation'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import { positionFixedDropdown } from '../panel-decoration/floating-position'
@@ -35,10 +35,10 @@ function DiffBar({ added, removed }: { added: number; removed: number }) {
   )
 }
 
-/** 「打开」主入口文案：演示文稿按能否本地打开分为下载 / 打开演示，其余为预览。 */
+/** 「打开」主入口文案：仅支持外部打开的演示文稿按环境分为下载 / 打开演示，其余为预览。 */
 function artifactOpenPrimaryTitle(artifact: AiTurnArtifact, onOpenFilePreview?: (relativePath: string) => void): string {
   const path = artifact.path ?? ''
-  const presentation = isPresentationPath(path)
+  const presentation = isExternalOnlyPresentationPath(path)
   const download = presentation && !canOpenPresentationLocally()
   if (presentation) return t(download ? 'download' : 'presentationOpen')
   return onOpenFilePreview && path ? t('assistantArtifactPreview') : t('assistantArtifactOpen')
@@ -185,7 +185,7 @@ function ArtifactOpenMenuControl({
 
   const path = artifact.path ?? ''
   const canPreview = Boolean(onOpenFilePreview && path)
-  const presentation = isPresentationPath(path)
+  const presentation = isExternalOnlyPresentationPath(path)
   const download = presentation && !canOpenPresentationLocally()
   const primaryTitle = artifactOpenPrimaryTitle(artifact, onOpenFilePreview)
 

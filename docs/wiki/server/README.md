@@ -46,7 +46,7 @@ goal 路由错误补机器码：`POST /api/agents/:sessionId/goal` 对非法 act
 
 ```
 server/
-├── index.mjs                 # 服务器入口 (486 行)
+├── index.mjs                 # 服务器入口 (494 行)
 ├── health-redaction.mjs      # `/api/health` 的本机路径收口：远程客户端看到的 `*Dir` / `workspaceRoot` / `project.path` 一律 null (31 行)
 ├── log-file-name.mjs         # 日志文件名的日期口径（本地日期；服务端轮转与 CLI 打印/监听共用一份实现，别各写一遍）(26 行)
 ├── agent-manager.mjs         # Agent 生命周期编排 + facade (90 行；压缩/命令/审批/subagent/持久化已拆至 agent-* 模块)
@@ -135,7 +135,7 @@ server/
 
 ## 核心模块
 
-### index.mjs (486 行)
+### index.mjs (494 行)
 
 **用途**: 服务器入口 / 主路由分发。启动 HTTP 服务器，注册所有 API 路由。
 
@@ -511,11 +511,11 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 ### mcp/ — MCP Client 集成
 
-**用途**: 管理全局 MCP Server，并把 MCP tools 适配为 QuickForge Agent tools。Playwright 仅预置普通 stdio 配置，复用现有连接、审批和设置界面，不包含额外 runtime 或浏览器管理。 桌面端另有由环境变量派生的内置 `desktop-browser`（见下），它连接的是主进程内的浏览器，不需要下载任何额外运行时。
+**用途**: 管理全局 MCP Server，并把 MCP tools 适配为 QuickForge Agent tools。Playwright 仅预置普通 stdio 配置，复用现有连接、审批和设置界面，不包含额外 runtime 或浏览器管理。全栈内置 `browser`（见下）经进程内 `InMemoryTransport` 直连 `server/browser/` 宿主，桌面端、npm CLI、Web 与局域网端统一可用。
 
 **核心文件**:
 - `mcp/tool-name.mjs` — MCP server canonical 规则与工具名 sanitize/encode/parse helper；registry 生成名称与 context usage 严格回退判定共用，避免规则漂移。
-- `mcp/config.mjs` — MCP Server 配置读写和校验，配置存放在独立的 `mcp` store（`config/mcp-servers.json`，内部 key 仍为 `mcpServers`）；兼容 `mcpServers` JSON 导入、`type`/`transport` 和远程 `headers` 配置；缺少同名服务时动态返回默认关闭的 `playwright` 预置，读取不写 store；已有同名配置完整优先。读取时仅为规范化名称 `playwright` 派生 `builtin: true`，不信任输入中的 builtin 字段，也不将该标记落盘。首次启停在原子更新内持久化；删除 Playwright 在名称规范化后、进入 `atomicUpdate` 前返回 409，普通 MCP 删除行为不变。批量 replace 遗漏 Playwright 时，后续读取仍返回关闭的预置项；已存满 50 项时，首次启停或保存 Playwright 返回 409，避免挤掉其他服务。内置项现在有两个：`playwright`（stdio 预置）与 `desktop-browser`（桌面端由 `QUICKFORGE_DESKTOP_BROWSER_URL` / `QUICKFORGE_DESKTOP_BROWSER_TOKEN` 派生，`transport: http`）。桌面端项每次读取都按当前 env 重建（端口与一次性 token 每次启动都不同），落盘时剥掉 `env`（token 只留在进程内存），可启停但拒绝删除与 upsert（409）；env 不存在时（Web/CLI）连历史遗留项一起剔除，避免 UI 留下永远连不上的僵尸条目。
+- `mcp/config.mjs` — MCP Server 配置读写和校验，配置存放在独立的 `mcp` store（`config/mcp-servers.json`，内部 key 仍为 `mcpServers`）；兼容 `mcpServers` JSON 导入、`type`/`transport` 和远程 `headers` 配置；内置项有两个：`browser`（全栈默认启用，经 `InMemoryTransport` 直连进程内 `server/browser/`，自动清理旧配置中残留的 `desktop-browser` 项，拒绝删除与 upsert 返回 409，支持启停）与 `playwright`（默认关闭的 stdio 预置，读取不写 store，已有同名配置完整优先，拒绝删除返回 409）。启停某内置项时仅按需物化该单项（`withSingleBuiltinServer`），避免在接近 50 项上限时挤掉用户自定义服务。
 - `mcp/registry.mjs` — stdio/SSE/Streamable HTTP 连接生命周期、工具发现、工具调用转发、关闭清理；支持全量刷新（`refreshMcpConnections`，对 error 状态有重试退避；可选 `reconnectDisconnected:true` 让 `disconnected` 连接也走 delete+close+重连，供后台刷新恢复被动断开的 server）和单 server 强制重连（`reconnectMcpServer`，绕过退避）；`createMcpToolDefinitions` 可选 `waitForConnections:false`：立即用当前连接快照（仅已连接 server）生成定义并 fire-and-forget 后台刷新；`subscribeMcpToolsetChanged(callback)` 返回退订函数，每次刷新完成后比较已连接 server 工具集签名（`${serverName}::${toolName}` 排序 join），变化时通知订阅者（无订阅者只更新基线）；single-flight 刷新期间 options 以首个调用方为准；连接、工具发现或工具调用超时后会取消请求并关闭异常 transport，后续调用再重连。工具定义会把 MCP `annotations` 原样透传（供审批分层使用），并导出 `isReadOnlyMcpTool(name)`：按当前连接读取 `annotations.readOnlyHint`，缺失或未连接一律按非只读处理。
 - `routes/mcp.mjs` — `/api/mcp/servers`（列表与 upsert 单个）、`/api/mcp/reconnect/:name`（单 server 重连）、启停开关与删除等管理接口。
 

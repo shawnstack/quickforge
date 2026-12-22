@@ -1,6 +1,6 @@
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import { t } from '@/lib/i18n'
-import { isPresentationPath } from '../../workspace/artifact-preview-utils'
+import { isExternalOnlyPresentationPath } from '../../workspace/artifact-preview-utils'
 import { canOpenPresentationLocally } from '../../workspace/workspace-presentation'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import fileManagerIconUrl from '@/assets/icons/file-manager.svg'
@@ -66,7 +66,7 @@ export function createOpenMenuControl(artifact: AiTurnArtifact, deps: OpenMenuDe
   wrapper.className = 'quickforge-assistant-open-action'
 
   const canPreview = Boolean(onOpenFilePreview && artifact.path)
-  const presentation = isPresentationPath(artifact.path)
+  const presentation = isExternalOnlyPresentationPath(artifact.path)
   const download = presentation && !canOpenPresentationLocally()
   if (download && !canPreview) return null
   const primaryTitle = presentation ? t(download ? 'download' : 'presentationOpen') : t('assistantArtifactPreview')

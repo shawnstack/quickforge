@@ -8,13 +8,14 @@ import {
   parseMcpToolName,
   sanitizeMcpToolName,
 } from './tool-name.mjs'
+import { getBrowserHost } from '../browser/index.mjs'
+import { BROWSER_MCP_SERVER_NAME, createBrowserInMemoryTransport } from '../browser/mcp-tools.mjs'
 import { logger } from '../utils/logger.mjs'
 
 const CONNECT_TIMEOUT_MS = 15_000
 const CALL_TIMEOUT_MS = 120_000
 const MAX_TEXT_LENGTH = 60_000
 const RETRY_ERROR_AFTER_MS = 30_000
-const DESKTOP_BROWSER_NAME = 'desktop-browser'
 
 const connections = new Map()
 const serverGenerations = new Map()
@@ -73,9 +74,9 @@ async function connectServerOrError(config, action = 'connect') {
   }
 }
 
-// 剥离内置 desktop-browser 的内存鉴权头，避免 Bearer token 经状态接口明文泄露。
+/** 剥离内置 browser 的内存鉴权头，避免凭据经状态接口明文泄露。 */
 function sanitizeServerForStatus(server) {
-  if (server?.name !== DESKTOP_BROWSER_NAME) return server
+  if (server?.name !== BROWSER_MCP_SERVER_NAME) return server
   const sanitized = { ...server, env: {} }
   delete sanitized.headers
   return sanitized
@@ -140,6 +141,9 @@ function resolveHeaders(env = {}) {
 }
 
 function createTransport(config) {
+  if (config.name === BROWSER_MCP_SERVER_NAME) {
+    return createBrowserInMemoryTransport(getBrowserHost())
+  }
   if (config.transport === 'stdio') {
     return new StdioClientTransport({
       command: config.command,

@@ -15,7 +15,7 @@ const MAX_STATIC_PREVIEW_BYTES = 50 * 1024 * 1024
 
 const BINARY_SAMPLE_BYTES = 8192
 
-const PREVIEW_ALLOWED_EXTENSIONS = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.txt', '.md', '.pdf', '.docx', '.xls', '.xlsx'])
+const PREVIEW_ALLOWED_EXTENSIONS = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.txt', '.md', '.pdf', '.docx', '.xls', '.xlsx', '.pptx'])
 
 const extensionLanguageMap = new Map([
   ['ts', 'typescript'], ['tsx', 'typescript'], ['mts', 'typescript'], ['cts', 'typescript'],
@@ -102,6 +102,7 @@ function previewContentType(filePath) {
     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     '.xls': 'application/vnd.ms-excel',
     '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   }
   return map[ext] || 'application/octet-stream'
 }

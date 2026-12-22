@@ -172,13 +172,12 @@ describe('desktop system proxy runtime', () => {
 })
 
 describe('desktop main, installer, and build script hardening contracts', () => {
-  it('enforces main-window navigation guard, openExternal whitelist, graceful quit, and reused-server browser cleanup', () => {
+  it('enforces main-window navigation guard, openExternal whitelist, and graceful quit', () => {
     const mainSource = read('desktop/electron-main.mjs')
     expect(mainSource).toContain("mainWindow.webContents.on('will-navigate'")
     expect(mainSource).toContain('isAllowedExternalUrl(targetUrl)')
     expect(mainSource).toContain('isSameOriginUrl(senderFrame.url, quickForgeInstance.url)')
-    expect(mainSource).toContain('if (quickForgeInstance.reused)')
-    expect(mainSource).toContain('await disposeDesktopBrowserRuntime()')
+    expect(mainSource).not.toContain('desktop/browser/')
     const beforeQuit = mainSource.match(/app\.on\('before-quit',[\s\S]*?\n {2}\}\)/)?.[0] ?? ''
     expect(beforeQuit).not.toContain('app.exit(0)')
     expect(beforeQuit).toContain('app.quit()')

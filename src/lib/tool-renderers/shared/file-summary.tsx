@@ -10,7 +10,7 @@ type PreviewableArtifact = {
 }
 
 function previewableArtifact(path: string, kind?: string): PreviewableArtifact | undefined {
-  const normalizedKind = kind === 'html' || kind === 'image' || kind === 'markdown' || kind === 'code' || kind === 'unknown'
+  const normalizedKind = kind === 'html' || kind === 'image' || kind === 'markdown' || kind === 'code' || kind === 'pdf' || kind === 'docx' || kind === 'excel' || kind === 'pptx' || kind === 'unknown'
     ? kind
     : undefined
   return isPresentationPath(path) || artifactPreviewMode(path, normalizedKind) ? { path, kind: normalizedKind } : undefined

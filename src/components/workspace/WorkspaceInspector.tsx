@@ -9,7 +9,6 @@ import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { WebPreviewContent } from '@/components/preview/WebPreviewContent'
-import { AgentBrowserPanel } from '@/components/browser/AgentBrowserPanel'
 import { WorkspaceDocumentContent } from './WorkspaceDocumentContent'
 const TerminalDock = lazy(() =>
   import('@/components/terminal/TerminalDock').then((m) => ({ default: m.TerminalDock })),
@@ -76,8 +75,6 @@ type WorkspaceInspectorProps = {
 
 const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
   'terminal',
-  'browser',
-  'agent-browser',
   'side-chat',
 ])
 
@@ -95,7 +92,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     [canUseTerminal, hideFileChanges, sideChatEnabled],
   )
   const tabState = useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges })
-  const { panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, openAgentBrowserTabRef } = tabState
+  const { panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef } = tabState
 
   const [reviewFilterOpen, setReviewFilterOpen] = useState(false)
   const [reviewFilesNavTarget, setReviewFilesNavTarget] = useState<{
@@ -232,9 +229,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     } else if (request.kind === 'document') {
       openDocumentTabRef.current?.(request.path, request.format)
     } else if (request.kind === 'browser') {
-      openPanelTabRef.current?.('browser', 'browser', { url: request.url })
-    } else if (request.kind === 'agent-browser') {
-      openAgentBrowserTabRef.current?.()
+      openPanelTabRef.current?.('browser', 'browser', { url: request.url, reuseExistingBrowser: !request.url })
     } else if (request.kind === 'goal') {
       if (workspaceInspectorGoalMatches(request, goalBinding)) {
         const identity = { sessionId: request.sessionId, goalId: request.goalId, view: request.view }
@@ -253,7 +248,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
       openPanelTabRef.current?.(request.kind, viewFromPanelKind(request.kind))
     }
     onRequestHandled?.(request.id)
-  }, [goalBinding, hideFileChanges, onRequestHandled, open, openAgentBrowserTabRef, openBotProcessTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
+  }, [goalBinding, hideFileChanges, onRequestHandled, open, openBotProcessTabRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, projectId, request, runtimeScopeId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
   useInspectorWidth({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
 
   function updatePanelTab(id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) {
@@ -421,7 +416,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
               {t('mobileDesktopOnlyHint')}
             </div>
-          ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'bot-process' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'agent-browser' ? (
+          ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'bot-process' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'browser' ? (
             <div className="p-4 text-sm">{t('workspaceSelectProject')}</div>
           ) : !activePanelTab ? (
             <WorkspacePanelLanding
@@ -446,8 +441,6 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
               inputMemory={sideChatInputMemory}
               revision={sideChatRevision}
             />
-          ) : activePanelTab.kind === 'agent-browser' ? (
-            <AgentBrowserPanel />
           ) : activePanelTab.kind === 'browser' ? (
             <WebPreviewContent
               url={activePanelTab.url || ''}

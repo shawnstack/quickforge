@@ -38,7 +38,7 @@ function createHarness(initialTabs: WorkspacePanelTab[] = []) {
   const projectGuardRef = { current: createWorkspaceInspectorProjectGuard() }
   const openFileTabRef = { current: undefined as ((path: string) => void) | undefined }
   const openCommandLogTabRef = { current: undefined as ((logPath: string, logSessionId: string, label?: string) => void) | undefined }
-  const openDocumentTabRef = { current: undefined as ((path: string, format: 'pdf' | 'docx' | 'excel') => void) | undefined }
+  const openDocumentTabRef = { current: undefined as ((path: string, format: 'pdf' | 'docx' | 'excel' | 'pptx') => void) | undefined }
   const openDiffTabRef = { current: undefined as ((path: string, switchToChanges: boolean) => void) | undefined }
 
   let panelTabs: WorkspacePanelTab[] = initialTabs

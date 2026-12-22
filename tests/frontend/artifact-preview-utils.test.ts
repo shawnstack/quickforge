@@ -12,8 +12,9 @@ describe('artifact preview classification', () => {
     ['proposal.docx', 'docx'],
     ['legacy.xls', 'excel'],
     ['budget.xlsx', 'excel'],
+    ['slides.pptx', 'pptx'],
     ['proposal.doc', 'unknown'],
-    ['slides.pptx', 'unknown'],
+    ['slides.ppt', 'unknown'],
     ['macro.xlsm', 'unknown'],
     ['query.sql', 'code'],
     ['app.log', 'code'],
@@ -35,8 +36,9 @@ describe('artifact preview classification', () => {
     ['proposal.docx', 'document'],
     ['legacy.xls', 'document'],
     ['budget.xlsx', 'document'],
+    ['slides.pptx', 'document'],
     ['proposal.doc', undefined],
-    ['slides.pptx', undefined],
+    ['slides.ppt', undefined],
     ['macro.xlsm', undefined],
     ['archive.bin', undefined],
   ] as const)('opens %s using %s', (path, mode) => {
@@ -51,12 +53,13 @@ describe('document preview classification', () => {
     ['proposal.docx', 'docx'],
     ['legacy.xls', 'excel'],
     ['budget.xlsx', 'excel'],
+    ['slides.pptx', 'pptx'],
   ] as const)('maps %s to %s', (path, format) => {
     expect(documentFormatFromPath(path)).toBe(format)
     expect(isDocumentPreviewablePath(path)).toBe(true)
   })
 
-  it.each(['proposal.doc', 'slides.ppt', 'slides.pptx', 'macro.xlsm'])('rejects unsupported office path %s', (path) => {
+  it.each(['proposal.doc', 'slides.ppt', 'macro.xlsm'])('rejects unsupported office path %s', (path) => {
     expect(documentFormatFromPath(path)).toBeUndefined()
     expect(isDocumentPreviewablePath(path)).toBe(false)
   })

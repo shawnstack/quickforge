@@ -1,7 +1,7 @@
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 
-export type ArtifactKind = 'html' | 'image' | 'markdown' | 'code' | 'pdf' | 'docx' | 'excel' | 'unknown'
-export type DocumentFormat = 'pdf' | 'docx' | 'excel'
+export type ArtifactKind = 'html' | 'image' | 'markdown' | 'code' | 'pdf' | 'docx' | 'excel' | 'pptx' | 'unknown'
+export type DocumentFormat = 'pdf' | 'docx' | 'excel' | 'pptx'
 
 type PresentedArtifact = {
   id: string
@@ -30,6 +30,7 @@ export function inferArtifactKind(path: string): ArtifactKind {
   if (lower.endsWith('.pdf')) return 'pdf'
   if (lower.endsWith('.docx')) return 'docx'
   if (/\.(xls|xlsx)$/i.test(lower)) return 'excel'
+  if (lower.endsWith('.pptx')) return 'pptx'
   if (/\.(svg|png|jpe?g|webp|gif|ico)$/i.test(lower)) return 'image'
   if (/\.(md|mdx|markdown)$/i.test(lower)) return 'markdown'
   if (fileName === 'dockerfile' || fileName.endsWith('.dockerfile') || fileName === 'makefile') return 'code'
@@ -37,14 +38,19 @@ export function inferArtifactKind(path: string): ArtifactKind {
   return 'unknown'
 }
 
-// Presentations support an explicit open/download action, never an inline or live preview.
+/** 识别所有演示文稿格式（含 .ppt 与 .pptx），用于外部系统应用打开与原文件下载动作。 */
 export function isPresentationPath(path: string) {
   return /\.pptx?$/i.test(path)
 }
 
+/** 识别仅支持外部打开/下载、不支持右侧内联渲染的旧版演示文稿（如 .ppt）。 */
+export function isExternalOnlyPresentationPath(path: string) {
+  return isPresentationPath(path) && !isDocumentPreviewablePath(path)
+}
+
 export function documentFormatFromPath(path: string): DocumentFormat | undefined {
   const kind = inferArtifactKind(path)
-  if (kind === 'pdf' || kind === 'docx' || kind === 'excel') return kind
+  if (kind === 'pdf' || kind === 'docx' || kind === 'excel' || kind === 'pptx') return kind
   return undefined
 }
 
@@ -67,7 +73,7 @@ export function isBrowserPreviewablePath(path: string) {
 
 export function artifactPreviewMode(path: string, kind: ArtifactKind = inferArtifactKind(path)): 'browser' | 'reader' | 'document' | undefined {
   if (kind === 'markdown' || kind === 'code') return 'reader'
-  if (kind === 'pdf' || kind === 'docx' || kind === 'excel') return 'document'
+  if (kind === 'pdf' || kind === 'docx' || kind === 'excel' || kind === 'pptx') return 'document'
   if ((kind === 'html' || kind === 'image') && isBrowserPreviewablePath(path)) return 'browser'
   return undefined
 }
@@ -106,7 +112,7 @@ function artifactSortScore(artifact: PresentedArtifact) {
   if (fileName === 'index.html') return 3
   if (artifact.kind === 'html') return 4
   if (artifact.kind === 'image') return 5
-  if (artifact.kind === 'pdf' || artifact.kind === 'docx' || artifact.kind === 'excel') return 6
+  if (artifact.kind === 'pdf' || artifact.kind === 'docx' || artifact.kind === 'excel' || artifact.kind === 'pptx') return 6
   if (artifact.kind === 'markdown') return 7
   if (artifact.kind === 'code') return 8
   return 20
@@ -159,11 +165,11 @@ export function presentArtifacts(artifacts: AiTurnArtifact[]): PresentedArtifact
 // 自动预览候选：仅 present_files（explicit）来源且 preview=true 的 artifact 才自动打开。
 // write_file/edit_file（inferred）产物仍会进入侧栏产物列表（presentArtifacts）供手动查看，但不自动弹 tab。
 // 渲染路径由调用方（App.tsx 的 live present 回调）按 kind 决定：
-//   html/image → browser iframe；markdown/code → Reader；PDF/DOCX/XLS/XLSX → Document。
+//   html/image → browser iframe；markdown/code → Reader；PDF/DOCX/XLS/XLSX/PPTX → Document。
 // 输入是单次 `tool_execution_end` 的产物（不是全量消息列表），因此不存在
 // 「历史 vs 新产物」的歧义；多个候选时按 artifacts 时序取最后一个。
 export function findBestPreviewableArtifact(artifacts: AiTurnArtifact[]): PresentedArtifact | undefined {
-  const candidates = presentArtifacts(artifacts).filter((artifact) => artifact.preview && artifact.explicit && !isPresentationPath(artifact.path))
+  const candidates = presentArtifacts(artifacts).filter((artifact) => artifact.preview && artifact.explicit && !isExternalOnlyPresentationPath(artifact.path))
   if (candidates.length <= 1) return candidates[0]
   const orderOfToolCall = new Map<string, number>()
   for (let i = 0; i < artifacts.length; i++) {

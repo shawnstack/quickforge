@@ -1,6 +1,7 @@
 import type { SubagentRunPayload } from '@/lib/subagent-run-detail'
 import type { WorkflowRunPayload } from '@/lib/workflow-run-payload'
 import type { BotProcessTabPayload } from '@/lib/bot-process-turn'
+import type { DocumentFormat } from './artifact-preview-utils'
 
 export type WorkspacePanelView = 'review' | 'files' | 'browser' | 'changes' | 'terminal' | 'document' | 'background-tasks'
 
@@ -19,9 +20,8 @@ export type WorkspaceInspectorOpenRequest =
   | ({ id: number; projectId: string; kind: 'files' | 'terminal' | 'side-chat' | 'background-tasks' } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'reader'; path: string; line?: number } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'command-log'; sessionId: string; path: string; label?: string } & WorkspaceInspectorRequestScope)
-  | ({ id: number; projectId: string; kind: 'document'; path: string; format: 'pdf' | 'docx' | 'excel' } & WorkspaceInspectorRequestScope)
-  | ({ id: number; projectId: string; kind: 'browser'; url: string } & WorkspaceInspectorRequestScope)
-  | ({ id: number; projectId?: string; kind: 'agent-browser' } & Partial<WorkspaceInspectorRequestScope>)
+  | ({ id: number; projectId: string; kind: 'document'; path: string; format: DocumentFormat } & WorkspaceInspectorRequestScope)
+  | ({ id: number; projectId?: string; kind: 'browser'; url?: string } & Partial<WorkspaceInspectorRequestScope>)
   | ({ id: number; projectId?: string; kind: 'subagent'; payload: SubagentRunPayload } & Partial<WorkspaceInspectorRequestScope>)
   | ({ id: number; projectId?: string; kind: 'workflow'; payload: WorkflowRunPayload } & Partial<WorkspaceInspectorRequestScope>)
   | ({ id: number; projectId?: string; kind: 'bot-process'; payload: BotProcessTabPayload } & Partial<WorkspaceInspectorRequestScope>)

@@ -15,7 +15,7 @@
 | [file-search.mjs](../../../../server/tools/file-search.mjs) | `read_file` + `grep_files`：ripgrep 优先、Node 回退、limit 短路；offset/limit 与 grep 参数统一走 `clampNumber`（非数字退回默认、小数截断） | 508 |
 | [file-write.mjs](../../../../server/tools/file-write.mjs) | `write_file` + `edit_file`：会话文件锁、写前备份 journal、行尾归一、替换串按字面写入（newText 里的 `$$` / `$&` / `` $` `` / `$'` 不参与 replace 语义） | 140 |
 | [skill-resources.mjs](../../../../server/tools/skill-resources.mjs) | `activate_skill` / `read_skill_resource` / `loadSkillToolContext` | 61 |
-| [present-files.mjs](../../../../server/tools/present-files.mjs) | `present_files`：kind 推断与预览分流 | 99 |
+| [present-files.mjs](../../../../server/tools/present-files.mjs) | `present_files`：kind 推断与预览分流 | 100 |
 | [run-command.mjs](../../../../server/tools/run-command.mjs) | `run_command`：子进程执行、双层超时（总超时 + 无输出空闲超时）、统一终止收口与后台 detach | 517 |
 | [run-command-output.mjs](../../../../server/tools/run-command-output.mjs) | `run_command` 输出辅助：跨分片 UTF-8/Windows GB18030 流解码、增量有界预览缓冲（含 `\r` 折叠）、格式化与 8MB 有界命令日志流 | 371 |
 | [process-control.mjs](../../../../server/tools/process-control.mjs) | 运行命令与后台任务注册表及 abort 入口（超限仅淘汰非 running 记录，进程树信号统一走 `utils/process-tree.mjs`） | 105 |

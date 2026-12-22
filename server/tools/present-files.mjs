@@ -8,6 +8,7 @@ function inferPresentedFileKind(relativePath) {
   if (lower.endsWith('.pdf')) return 'pdf'
   if (lower.endsWith('.docx')) return 'docx'
   if (/\.(xls|xlsx)$/.test(lower)) return 'excel'
+  if (lower.endsWith('.pptx')) return 'pptx'
   if (/\.(svg|png|jpe?g|webp|gif|ico)$/.test(lower)) return 'image'
   if (/\.(md|mdx|markdown)$/.test(lower)) return 'markdown'
   if (fileName === 'dockerfile' || fileName.endsWith('.dockerfile') || fileName === 'makefile') return 'code'

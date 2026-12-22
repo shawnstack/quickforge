@@ -4,7 +4,7 @@ import type { WorkspaceExternalOpenTarget } from '@/components/workspace/workspa
 import { openPresentationFromClick } from '@/components/workspace/workspace-presentation'
 import { openWorkspaceExternal } from '@/components/workspace/workspace-api'
 import type { WorkspaceInspectorOpenRequest, WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
-import { artifactPreviewMode, documentFormatFromPath, findBestPreviewableArtifact, isPresentationPath, workspaceArtifactDiskPath } from '@/components/workspace/artifact-preview-utils'
+import { artifactPreviewMode, documentFormatFromPath, findBestPreviewableArtifact, isExternalOnlyPresentationPath, workspaceArtifactDiskPath } from '@/components/workspace/artifact-preview-utils'
 import { t } from '@/lib/i18n'
 import { isBotProject } from '@/lib/bot-project'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
@@ -45,7 +45,7 @@ export function useArtifactPreviewActions(context: {
   const openArtifactPreview = useCallback((projectId: string, path: string, kind?: Parameters<typeof artifactPreviewMode>[1]) => {
     const project = currentToolProject
     if (!project || project.id !== projectId) return
-    if (isPresentationPath(path)) {
+    if (isExternalOnlyPresentationPath(path)) {
       void openPresentationFromClick(projectId, path)
       return
     }

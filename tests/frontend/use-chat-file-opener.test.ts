@@ -342,7 +342,21 @@ describe('useChatFileOpener', () => {
     await act(async () => {
       await opener('slides/deck.pptx')
     })
-    expect(mockedOpenPresentationFromClick).toHaveBeenCalledWith('proj-1', 'slides/deck.pptx')
+    expect(requestWorkspaceInspector).toHaveBeenLastCalledWith(
+      { projectId: 'proj-1', kind: 'document', path: 'slides/deck.pptx', format: 'pptx' },
+      scopeRef.current,
+    )
+    expect(mockedOpenPresentationFromClick).not.toHaveBeenCalled()
+
+    mockedResolveWorkspacePath.mockResolvedValueOnce({
+      relativePath: 'slides/legacy.ppt',
+      exists: true,
+      isDirectory: false,
+    })
+    await act(async () => {
+      await opener('slides/legacy.ppt')
+    })
+    expect(mockedOpenPresentationFromClick).toHaveBeenCalledWith('proj-1', 'slides/legacy.ppt')
   })
 
   it('先发后到竞态：晚到的项目外回退失败不得弹出错误 toast 或干扰后发成功结果', async () => {

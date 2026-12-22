@@ -1,12 +1,14 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, FileText, RefreshCw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PreviewErrorState } from '@/components/preview/PreviewErrorState'
 import { classifyPreviewIssue, workspacePreviewCheckUrl, type PreviewIssue } from '@/components/preview/preview-error'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { workspacePreviewUrl, type DocumentFormat } from './artifact-preview-utils'
+import { PptxDocument } from './PptxDocument'
+import { canOpenPresentationLocally, openPresentationFromClick } from './workspace-presentation'
 
 const EXCEL_PAGE_SIZE = 100
 const EXCEL_MAX_ROWS = 5000
@@ -365,11 +367,26 @@ export function WorkspaceDocumentContent({ projectId, path, format, reloadNonce 
     return () => controller.abort()
   }, [format, path, previewUrl])
 
+  const canOpenLocally = format === 'pptx' && canOpenPresentationLocally()
+  const presentationExternalLabel = canOpenLocally ? t('presentationOpen') : t('download')
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_42%,transparent)] px-3">
         <FileText className="size-4 shrink-0" />
         <div className="min-w-0 flex-1 truncate text-sm font-medium" title={path}>{path}</div>
+        {format === 'pptx' ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 rounded-xl"
+            onClick={() => void openPresentationFromClick(projectId, path)}
+            aria-label={presentationExternalLabel}
+            title={presentationExternalLabel}
+          >
+            {canOpenLocally ? <ExternalLink className="size-4" /> : <Download className="size-4" />}
+          </Button>
+        ) : null}
         <Button variant="ghost" size="icon" className="size-8 rounded-xl" onClick={reload} aria-label={t('refreshPreview')} title={t('refreshPreview')}>
           <RefreshCw className="size-4" />
         </Button>
@@ -380,6 +397,7 @@ export function WorkspaceDocumentContent({ projectId, path, format, reloadNonce 
         {activeState.status === 'ready' && format === 'pdf' ? <PdfDocument data={activeState.data} /> : null}
         {activeState.status === 'ready' && format === 'docx' ? <DocxDocument data={activeState.data} /> : null}
         {activeState.status === 'ready' && format === 'excel' ? <ExcelDocument data={activeState.data} /> : null}
+        {activeState.status === 'ready' && format === 'pptx' ? <PptxDocument data={activeState.data} /> : null}
       </div>
     </div>
   )

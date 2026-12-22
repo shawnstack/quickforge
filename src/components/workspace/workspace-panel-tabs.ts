@@ -37,13 +37,12 @@ export function browserTabLabel(previewUrl: string) {
 }
 
 export function panelTabMeta(tab: WorkspacePanelTab) {
-  if (tab.kind === 'reader' || tab.kind === 'document' || tab.kind === 'subagent' || tab.kind === 'workflow' || tab.kind === 'goal' || tab.kind === 'agent-browser' || tab.kind === 'bot-process') return undefined
+  if (tab.kind === 'reader' || tab.kind === 'document' || tab.kind === 'subagent' || tab.kind === 'workflow' || tab.kind === 'goal' || tab.kind === 'bot-process') return undefined
   return PANEL_TAB_BY_KIND[tab.kind]
 }
 
 export function panelTabLabel(tab: WorkspacePanelTab, projectName: string | undefined) {
   if (tab.kind === 'goal') return t('goalTitle')
-  if (tab.kind === 'agent-browser') return t('agentBrowserTitle')
   if (tab.kind === 'bot-process') return t('botProcessTurnLabel', { index: tab.botProcess?.turnNumber ?? 1 })
   if (tab.kind === 'workflow') {
     const phases = tab.workflowRun?.view.phases.length ?? 0

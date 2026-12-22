@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import {
   documentFormatFromPath,
   inferArtifactKind,
-  isPresentationPath,
+  isExternalOnlyPresentationPath,
   workspaceArtifactDiskPath,
   workspacePreviewUrl,
 } from '@/components/workspace/artifact-preview-utils'
@@ -135,7 +135,7 @@ export function useChatFileOpener(context: {
       const resolved = await resolveWorkspacePath(projectId, cleanPath)
       if (!isCurrentProjectRequest({ projectId, requestId }, currentToolProjectIdRef.current, chatFileRequestIdRef.current)) return
       if (!workspaceInspectorRuntimeScopeMatches(requestScope, workspaceInspectorScopeRef.current)) return
-      if (!resolved.isDirectory && isPresentationPath(resolved.relativePath)) {
+      if (!resolved.isDirectory && isExternalOnlyPresentationPath(resolved.relativePath)) {
         void openPresentationFromClick(projectId, resolved.relativePath)
       } else if (!resolved.isDirectory && documentFormatFromPath(resolved.relativePath)) {
         const format = documentFormatFromPath(resolved.relativePath)

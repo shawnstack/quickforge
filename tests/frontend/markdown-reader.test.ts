@@ -36,6 +36,29 @@ describe('MarkdownReader', () => {
     expect(markup).toContain('src="/api/workspace/preview/project%201/docs/docs_flow.svg"')
   })
 
+  it('renders inline and display LaTeX math in workspace Markdown preview without emphasis corruption', () => {
+    const markup = renderToStaticMarkup(createElement(MarkdownReader, {
+      projectId: 'project',
+      path: 'docs/formula.md',
+      content: [
+        '行内公式：$p,\\; F(p)$ 与 $\\mathcal{H}_u(c)$。',
+        '',
+        '$$',
+        '\\mathcal{H}_u(c) = \\sum_{\\tau \\le t} \\gamma^{t-\\tau} c_{u,\\tau}, \\quad \\gamma \\in (0, 1)',
+        '$$',
+      ].join('\n'),
+      language: 'markdown',
+      mode: 'preview',
+    }))
+
+    expect(markup).toContain('class="katex"')
+    expect(markup).toContain('katex-display')
+    expect(markup).not.toContain('katex-error')
+    expect(markup).not.toContain('<em>')
+    expect(markup).not.toContain('$$')
+    expect(markup).not.toContain('>;<')
+  })
+
   it('does not render raw HTML from workspace Markdown', () => {
     const markup = renderToStaticMarkup(createElement(MarkdownReader, {
       projectId: 'project',

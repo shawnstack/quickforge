@@ -58,11 +58,14 @@ describe('findBestPreviewableArtifact', () => {
     expect(artifact?.path).toBe('index.html')
   })
 
-  it('skips presentations even with an explicit preview request or misleading kind', () => {
-    const ppt = { id: 'slides', path: 'slides.PPTX', source: 'present_files', confidence: 'high', kind: 'code', preview: true, defaultPreview: true } as const
-    expect(findBestPreviewableArtifact([ppt])).toBeUndefined()
+  it('skips external-only presentations (.ppt) even with an explicit preview request, while allowing .pptx', () => {
+    const legacyPpt = { id: 'legacy-slides', path: 'slides.PPT', source: 'present_files', confidence: 'high', kind: 'code', preview: true, defaultPreview: true } as const
+    expect(findBestPreviewableArtifact([legacyPpt])).toBeUndefined()
     const others = extractToolExecutionArtifacts(presentFilesEvent(['notes.md']))
-    expect(findBestPreviewableArtifact([...others, ppt])?.path).toBe('notes.md')
+    expect(findBestPreviewableArtifact([...others, legacyPpt])?.path).toBe('notes.md')
+
+    const pptx = extractToolExecutionArtifacts(presentFilesEvent(['deck.pptx']))
+    expect(findBestPreviewableArtifact(pptx)?.path).toBe('deck.pptx')
   })
 
   it('skips non-previewable extensions so no panel opens for them', () => {

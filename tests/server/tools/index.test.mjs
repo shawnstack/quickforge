@@ -371,6 +371,8 @@ describe('toolPresentFiles', () => {
     await fs.writeFile(path.join(tmpDir, 'archive.bin'), 'binary-like', 'utf8')
     await fs.writeFile(path.join(tmpDir, 'report.pdf'), '%PDF-1.4 sample', 'utf8')
     await fs.writeFile(path.join(tmpDir, 'data.xlsx'), 'xlsx-bytes', 'utf8')
+    await fs.writeFile(path.join(tmpDir, 'deck.pptx'), 'pptx-bytes', 'utf8')
+    await fs.writeFile(path.join(tmpDir, 'legacy.ppt'), 'ppt-bytes', 'utf8')
   })
 
   afterAll(async () => {
@@ -407,16 +409,18 @@ describe('toolPresentFiles', () => {
     expect(result.details.previewed).toEqual(['README.markdown', 'report.csv', 'Dockerfile'])
   })
 
-  it('recognizes PDF, DOCX, and Excel documents as document previews', async () => {
+  it('recognizes PDF, DOCX, Excel, and PPTX documents as document previews while keeping .ppt unknown', async () => {
     const result = await toolHandlers.present_files({
-      files: ['report.pdf', { path: 'data.xlsx', preview: false }],
+      files: ['report.pdf', 'deck.pptx', 'legacy.ppt', { path: 'data.xlsx', preview: false }],
     }, context)
 
     expect(result.details.files).toMatchObject([
       { path: 'report.pdf', kind: 'pdf', preview: true },
+      { path: 'deck.pptx', kind: 'pptx', preview: true },
+      { path: 'legacy.ppt', kind: 'unknown', preview: false },
       { path: 'data.xlsx', kind: 'excel', preview: false },
     ])
-    expect(result.details.previewed).toEqual(['report.pdf'])
+    expect(result.details.previewed).toEqual(['report.pdf', 'deck.pptx'])
   })
 
   it('throws for paths outside workspace', async () => {

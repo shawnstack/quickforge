@@ -15,20 +15,21 @@ const { deleteMcpServer, normalizeMcpServerConfig, normalizeMcpServers, readMcpS
 beforeEach(() => { mocks.stores.clear(); vi.mocked(atomicUpdate).mockClear() })
 const stdioServer = (overrides = {}) => ({ name: 'docs', command: 'npx', ...overrides })
 const httpServer = (overrides = {}) => ({ name: 'web', transport: 'http', url: 'https://example.com/mcp', ...overrides })
-const withMetadata = (servers) => servers.map((server) => server.name === 'playwright' ? { ...server, builtin: true } : server)
+const browserBuiltin = { name: 'browser', enabled: true, transport: 'http', command: '', args: [], url: 'http://127.0.0.1/builtin/browser', cwd: '', env: {}, updatedAt: expect.any(String), builtin: true }
+const withMetadata = (servers) => [browserBuiltin, ...servers.map((server) => server.name === 'playwright' ? { ...server, builtin: true } : server)]
 const preset = { name: 'playwright', enabled: false, transport: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'], url: '', cwd: '', env: {}, updatedAt: expect.any(String) }
 const otherServers = (count) => Array.from({ length: count }, (_, i) => normalizeMcpServerConfig(stdioServer({ name: `srv-${i}` })))
 
 describe('Playwright MCP preset', () => {
   it('derives a disabled builtin npx preset without writing, with independent args', async () => {
-    expect(await readMcpServers()).toEqual([{ ...preset, builtin: true }])
+    expect(await readMcpServers()).toEqual([browserBuiltin, { ...preset, builtin: true }])
     expect(mocks.stores.has('mcp')).toBe(false)
     const stored = { mcpServers: [normalizeMcpServerConfig(stdioServer())], otherSetting: 'keep' }
     mocks.stores.set('mcp', structuredClone(stored))
     const servers = await readMcpServers()
-    expect(servers).toEqual([{ ...preset, builtin: true }, ...stored.mcpServers])
-    servers[0].args.push('--headless')
-    expect(await readMcpServers()).toEqual([{ ...preset, builtin: true }, ...stored.mcpServers])
+    expect(servers).toEqual([browserBuiltin, { ...preset, builtin: true }, ...stored.mcpServers])
+    servers[1].args.push('--headless')
+    expect(await readMcpServers()).toEqual([browserBuiltin, { ...preset, builtin: true }, ...stored.mcpServers])
     expect(mocks.stores.get('mcp')).toEqual(stored)
     expect(atomicUpdate).not.toHaveBeenCalled()
   })
@@ -54,7 +55,7 @@ describe('Playwright MCP preset', () => {
     const expected = normalizeMcpServerConfig(raw)
     const other = normalizeMcpServerConfig(stdioServer())
     mocks.stores.set('mcp', { mcpServers: [other, raw] })
-    expect(await readMcpServers()).toEqual([other, { ...expected, builtin: true }])
+    expect(await readMcpServers()).toEqual([browserBuiltin, other, { ...expected, builtin: true }])
     expect(mocks.stores.get('mcp').mcpServers).toEqual([other, raw])
     const toggled = await setMcpServerEnabled('playwright', !expected.enabled)
     expect(toggled).toEqual([other, { ...expected, enabled: !expected.enabled, updatedAt: expect.any(String) }])
@@ -76,7 +77,7 @@ describe('Playwright MCP preset', () => {
   it('does not trust or persist client builtin metadata and still permits editing', async () => {
     const custom = await upsertMcpServer(stdioServer({ name: 'playwright', command: 'custom', builtin: false }))
     expect(custom[0]).not.toHaveProperty('builtin')
-    expect((await readMcpServers())[0]).toMatchObject({ builtin: true, command: 'custom' })
+    expect((await readMcpServers()).find((s) => s.name === 'playwright')).toMatchObject({ builtin: true, command: 'custom' })
     await upsertMcpServer(stdioServer({ builtin: true }))
     expect((await readMcpServers()).find((s) => s.name === 'docs')).not.toHaveProperty('builtin')
     await deleteMcpServer('docs')
@@ -92,9 +93,9 @@ describe('Playwright MCP preset', () => {
     expect(await readMcpServers()).toEqual(withMetadata(replaced))
     const without = await writeMcpServers([httpServer()])
     expect(mocks.stores.get('mcp').mcpServers).toEqual(without)
-    expect(await readMcpServers()).toEqual([{ ...preset, builtin: true }, ...without])
+    expect(await readMcpServers()).toEqual([browserBuiltin, { ...preset, builtin: true }, ...without])
     expect(await writeMcpServers([])).toEqual([])
-    expect(await readMcpServers()).toEqual([{ ...preset, builtin: true }])
+    expect(await readMcpServers()).toEqual([browserBuiltin, { ...preset, builtin: true }])
     expect(mocks.stores.get('mcp').mcpServers).toEqual([])
   })
   const actions = [
@@ -197,7 +198,7 @@ describe('normalizeMcpServers', () => {
 describe('ordinary MCP store CRUD', () => {
   it('reads normalized persisted entries without changing them', async () => {
     mocks.stores.set('mcp', { mcpServers: [stdioServer(), httpServer()] })
-    expect((await readMcpServers()).filter((s) => s.name !== 'playwright')).toEqual(normalizeMcpServers([stdioServer(), httpServer()]).map((s) => ({ ...s, updatedAt: expect.any(String) })))
+    expect((await readMcpServers()).filter((s) => !s.builtin)).toEqual(normalizeMcpServers([stdioServer(), httpServer()]).map((s) => ({ ...s, updatedAt: expect.any(String) })))
   })
   it('writes normalized entries with refreshed timestamps', async () => {
     const saved = await writeMcpServers([stdioServer({ updatedAt: '2000-01-01' })])
@@ -211,7 +212,7 @@ describe('ordinary MCP store CRUD', () => {
     const saved = await upsertMcpServer(stdioServer({ command: 'node' }))
     expect(saved.map((s) => s.name)).toEqual(['docs', 'web'])
     expect(saved[0].command).toBe('node')
-    expect((await readMcpServers()).filter((s) => s.name !== 'playwright')).toEqual(saved)
+    expect((await readMcpServers()).filter((s) => !s.builtin)).toEqual(saved)
   })
   it('deletes ordinary names, is idempotent and validates names', async () => {
     await upsertMcpServer(stdioServer())

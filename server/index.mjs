@@ -35,6 +35,8 @@ import { handleHooksApi } from './routes/hooks.mjs'
 import { handleSshApi } from './routes/ssh.mjs'
 import { handleWorkspaceApi, handleGitApi } from './routes/workspace.mjs'
 import { handleTerminalApi } from './routes/terminal.mjs'
+import { handleBrowserApi } from './routes/browser.mjs'
+import { configureBrowserHost } from './browser/index.mjs'
 import { handleModelsApi } from './routes/models.mjs'
 import { handleSideChatApi } from './routes/side-chat.mjs'
 import { logger, flushLogger } from './utils/logger.mjs'
@@ -318,6 +320,11 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
+  if (pathname === '/api/browser' || pathname.startsWith('/api/browser/')) {
+    await handleBrowserApi(req, res, url)
+    return
+  }
+
   if (pathname === '/api/hooks' || pathname.startsWith('/api/hooks/')) {
     await handleHooksApi(req, res, url, requestContext)
     return
@@ -444,6 +451,7 @@ server.listen(port, host, () => {
   const address = server.address()
   const boundPort = typeof address === 'object' && address ? address.port : port
   setRuntimeInfo({ host, port: boundPort })
+  configureBrowserHost({ blockedPorts: isDev ? [boundPort, vitePort] : [boundPort] })
   logger.info(`QuickForge local API: http://${host}:${boundPort}`)
   if (shareLanEnabled) {
     const lanUrls = getLanUrls(boundPort)

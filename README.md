@@ -12,7 +12,7 @@ QuickForge 将对话协作、本地与 Remote-SSH 代码工程、实时 Diff 审
 
 先理解代码再动手，关键操作由你把关，所有数据默认留在你自己的电脑里。
 
-[下载桌面版](https://github.com/shawnstack/quickforge/releases/latest) · [界面一览](#界面一览) · [快速开始](#快速开始) · [核心能力](#核心能力) · [安全与隐私](#权限安全与隐私) · [更新记录](./CHANGELOG.md) · 当前版本 **2.6.2**
+[下载桌面版](https://github.com/shawnstack/quickforge/releases/latest) · [界面一览](#界面一览) · [快速开始](#快速开始) · [核心能力](#核心能力) · [安全与隐私](#权限安全与隐私) · [更新记录](./CHANGELOG.md) · 当前版本 **2.7.0**
 
 [![npm version](https://img.shields.io/npm/v/%40shawnstack%2Fquickforge?color=2563eb&label=npm)](https://www.npmjs.com/package/@shawnstack/quickforge)
 [![npm downloads](https://img.shields.io/npm/dm/%40shawnstack%2Fquickforge?color=0f766e&label=downloads)](https://www.npmjs.com/package/@shawnstack/quickforge)

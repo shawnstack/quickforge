@@ -2,6 +2,42 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.7.0] - 2026-12-22
+
+### Added
+
+- **Scheduled and manual Bot reflection with in-chat progress timeline.** Added automatic and manual Bot self-reflection, an inline 5-step reflection progress timeline in Bot chats, automatic merging of duplicate Bot memories, memory review and snapshot recovery, and scrollable heartbeat details.
+
+- **Dedicated Bot process tab, live pinned summary, and Bot mode capability gating.** Moved Bot intermediate execution steps into an isolated per-turn right-side `bot-process` tab, simplified the Bot sidebar while displaying live status and away-period activities in the pinned summary, and hid file-change UI surfaces in Bot mode via the `fileChanges` capability bit.
+
+- **Parent-model inheritance and latest-turn delivery reading in `quickforge-api`.** Updated `qf-api` sub-session spawning to inherit the parent session's `modelRef` by default and added support for reading the latest turn result from spawned sub-sessions.
+
+- **Custom tool-row hover popovers and CI consistency gates.** Replaced native browser `title` tooltips on chat tool rows with custom hover popovers, and added a CI `gates` job enforcing `npm run check:wiki:strict` and `npm run check:release`.
+
+### Changed
+
+- **Refined desktop and mobile chat ergonomics.** Narrowed wide chat content width to `72rem` and set it as the default, connected composer typography to shared font-size tokens, disabled pinned-summary dragging while shifting chat content aside when expanded, converted the top-left brand icon into a sidebar toggle, and improved mobile H5 ergonomics (`ask_user` inline answering, connector labels, narrow-screen file-change card actions menu, and composer-aligned empty-state project picker).
+
+- **Faster Windows desktop installer checks and slimmer desktop bundle.** Sped up Windows desktop installation checks and trimmed unnecessary desktop package contents.
+
+- **Rewrote README showcase and cleaned up dead code/i18n keys.** Refreshed `README.md` with six real-UI showcase visuals matching QuickForge's design language, removed 53 unused i18n keys and dead frontend exports, aligned share-dialog icon styling, resolved wiki line-claim drift, and ignored `.tmp-*` directories.
+
+### Fixed
+
+- **Hardened server persistence rollback and route validation.** Rolled back in-memory state and returned `503` without broadcasting stale events when persisting session titles, `accessMode`, or `executionTarget` fails; defaulted audit query `limit` to 50; returned `400` on malformed encoding in dreaming routes; and waited for both `notes` and `experiences` restores to finish before reporting snapshot-restore errors.
+
+- **Fixed frontend draft recovery, cache races, and desktop/Bot visual polish.** Preserved drafts restored after send failures across flush paths, added generation guards to the slash-command catalog cache, disabled retry and access-mode controls on shared pages, preserved 40% divider opacity in `BotPinnedSummary` with `color-mix`, and darkened Windows native caption button backgrounds with modal backdrops.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.7.0` for npm publishing with the `latest` tag.
+- Built offline release tarball: `package-offline/shawnstack-quickforge-2.7.0.tgz`.
+- The offline release tarball contains QuickForge runtime files and installs npm dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.7.0.tgz
+  ```
+
 ## [2.6.2] - 2026-12-18
 
 ### Added

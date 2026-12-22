@@ -1,17 +1,20 @@
 <div align="center">
-  <img src="./desktop/assets/icon.svg" alt="QuickForge Logo" width="96" height="96" />
+
+![QuickForge Logo](./desktop/assets/icon.svg)
 
 # 速构 QuickForge
 
 ### 让 AI 真正在你的项目里持续工作，而不只是停留在聊天框里
 
-**本地优先 · 模型自选 · 权限可控的 AI 工程工作台**
+**本地优先 · 模型自选 · 权限可控 · 可长期值守的 AI 工程工作台**
 
-QuickForge 将对话协作、本地代码工程、代码审查与 Git、多轮目标推进、长期驻守的 Bot、三层本地记忆，以及自动化工作流整合在一个本地应用中。先理解项目再动手，关键操作由你把关，所有数据默认留在你自己的电脑里。
+QuickForge 将对话协作、本地与 Remote-SSH 代码工程、实时 Diff 审查与 Git / Worktree、`/goal` 多轮目标推进、`run_workflow` 多代理编排、长期驻守的专属 Bot、三层本地记忆，以及内联交互卡片整合在一个轻盈克制的本地应用中。
 
-[下载桌面版](https://github.com/shawnstack/quickforge/releases/latest) · [快速开始](#快速开始) · [核心能力](#核心能力) · [多端与运行方式](#多端与运行方式) · [更新记录](./CHANGELOG.md)
+先理解代码再动手，关键操作由你把关，所有数据默认留在你自己的电脑里。
 
-[![npm version](https://img.shields.io/npm/v/%40shawnstack%2Fquickforge?color=2563eb&label=npm)](https://www.npmjs.com/package/@shawnstack/quickforge) · 当前版本 **2.6.2**
+[下载桌面版](https://github.com/shawnstack/quickforge/releases/latest) · [界面一览](#界面一览) · [快速开始](#快速开始) · [核心能力](#核心能力) · [安全与隐私](#权限安全与隐私) · [更新记录](./CHANGELOG.md) · 当前版本 **2.6.2**
+
+[![npm version](https://img.shields.io/npm/v/%40shawnstack%2Fquickforge?color=2563eb&label=npm)](https://www.npmjs.com/package/@shawnstack/quickforge)
 [![npm downloads](https://img.shields.io/npm/dm/%40shawnstack%2Fquickforge?color=0f766e&label=downloads)](https://www.npmjs.com/package/@shawnstack/quickforge)
 [![GitHub release](https://img.shields.io/github/v/release/shawnstack/quickforge?color=7c3aed&label=release)](https://github.com/shawnstack/quickforge/releases/latest)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -19,76 +22,106 @@ QuickForge 将对话协作、本地代码工程、代码审查与 Git、多轮�
 
 </div>
 
-<p align="center">
-  <img src="./welcome.png" alt="QuickForge 产品界面" width="920" />
-</p>
+![QuickForge 主工程工作台：三栏布局、工具调用折叠、内联交互卡片与实时代码审查 Diff](./docs/images/readme/01-hero-workbench.png)
+
+> 左侧导航与项目会话 · 中间对话流（思考/工具折叠 + 内联交互卡片 `<card>` + 上下文占用环）· 右侧实时 Diff 审查与 Git 工作流
 
 ---
 
-## 你能用 QuickForge 做什么？
+## 为什么选择 QuickForge？
 
-把本地代码库、日常研发任务或周期性巡检交给 QuickForge，它不只是陪你问答，而是直接在你的工程环境里把事情落到实处：
+多数 AI 工具要么停留在“复制粘贴代码”的聊天窗口，要么把你的代码和凭据锁进黑盒云端。QuickForge 为真实日常研发打造：
 
-- **接手并迭代真实项目**：读取目录、全文检索调用链，用 `/plan` 先做只读调研与方案对齐，确认后再精确改文件、跑测试与构建，并在应用内直接完成 Diff 审查和 Git 提交。
-- **交办长任务与多代理协作**：用 `/goal` 设定目标，让 AI 跨多轮持续推进而不是一问一答；复杂任务可拆分给专用 Subagent，或用 `run_workflow` 脚本串联多代理与本地工具并行处理。
-- **养自己的专属 Bot**：为巡检、值守、整理等长期工作创建独立 Bot——每个 Bot 拥有持久会话、独占目录和独立记忆，可按心跳定时醒来主动推进，有实质结果时通过桌面通知向你汇报，也可随时投喂指令或手动催醒。
-- **越用越顺手的本地记忆**：从你的长期偏好（`MEMORY.md`）、跨会话共享的工作记忆笔记，到自动从历史对话里沉淀出的经验库，常用背景和踩过的坑不必每次重说。
-- **桌面、命令行、IDE 与手机协同**：桌面端开箱即用（支持系统托盘、开机自启、多窗口与内嵌 AI 浏览器）；命令行可随手拉起本地服务；支持通过 ACP 接入兼容 IDE；也可配合 Android 远程客户端随时查看进度并接收任务完成提醒。
+| 核心优势 | 你将获得什么 |
+|---|---|
+| **🔌 你的模型，你来选择** | 不绑定单一厂商，无需注册 QuickForge 云端账号。同时支持 **OpenAI 兼容接口** 与 **Anthropic Messages API**，自由接入 Claude、GPT、DeepSeek、Qwen、OpenRouter、LiteLLM、Ollama 等云端或本机模型，并按任务随时切换模型与 5 档思考强度（`关 / 低 / 中 / 高 / 超高`）。 |
+| **🛡️ 默认安全，边界透明** | 默认权限下，只读查看与全文检索自动放行，任何写入文件、执行命令、调用 MCP / 插件或远端 SSH 变更前都会弹出**权限确认卡片**；信任项目时可一键切换为「完全访问」。路径隔离、敏感文件拦截与非沙箱 Shell 边界全部明示，不做黑盒承诺。 |
+| **🧩 从调研到提交，一屏闭环** | 对话、工具调用时间线、后台命令回传、内联交互卡片、代码 Diff 审查、Git 分支图谱与 Worktree 合流、集成终端、桌面端内嵌 AI 浏览器全部原生整合在同一工作台，告别在聊天窗、终端与编辑器间反复搬运上下文。 |
+| **🤖 不止被动问答，还能持续值守** | 用 `/goal` 驱动跨轮次目标闭环，用 `run_workflow` 编排多 Agent 并行调研与复验，或者创建你的专属 **Bot**——拥有独占目录、定时心跳、置顶动态摘要与对话内自省，配合**三层本地记忆**越用越懂你的仓库与习惯。 |
 
 ```mermaid
 flowchart LR
-    A[接入模型与项目] --> B[规划 /plan · 设目标 /goal · 或交办给 Bot]
-    B --> C[按权限审批执行读写与命令]
-    C --> D[应用内 Review Diff · Git · 终端验证]
-    D --> E[沉淀工作记忆与经验库]
-    E --> F[持续迭代或自动化运行]
+    A[接入任意模型与本地 / SSH 项目] --> B[规划 /plan · 设目标 /goal · 或交办给 Bot]
+    B --> C[按权限审批执行读写、命令与多代理工作流]
+    C --> D[应用内 Review Diff · Worktree 合流 · 终端验证]
+    D --> E[沉淀用户记忆 / 工作记忆 / 梦境经验库]
+    E --> F[持续迭代或按心跳自主巡检]
 ```
 
-## 为什么选择 QuickForge？
+---
 
-<table>
-<tr>
-<td width="50%" valign="top">
+## 界面一览
 
-### 🔌 你的模型，你来选择
+以下界面均严格按 QuickForge 真实前端设计语言与交互结构呈现，带你快速预览 6 大高频工程场景：
 
-不绑定单一厂商。可同时配置 OpenAI 兼容接口和 Anthropic Messages API，自由接入 OpenRouter、DeepSeek、Qwen、LiteLLM、Ollama 等云端或本地模型服务，并按任务随时切换模型与思考强度。
+### 1. 一体化工程工作台：对话协作、内联交互卡片与实时 Diff 审查
 
-</td>
-<td width="50%" valign="top">
+在同一个轻盈克制的三栏界面中完成上下文阅读、代码改动与验收（见上方主视觉界面，或在下方展开细看）：
 
-### 🛡️ 默认安全，边界透明
+- **清晰的执行过程**：思考过程与工具调用自动归组折叠，展开时通过细连接线清晰呈现阶段归属与每步耗时。
+- **内联交互卡片（`<card>`）**：AI 可直接在回复中渲染指标统计、对比条、趋势图、时间线、实时清单与交互表单，结论不再淹没在纯文本里。
+- **右侧即时 Review**：改动文件增删统计、行内 Diff 预览、单文件暂存/还原、AI 生成提交信息与一键推送触手可及。
 
-默认权限下，只读查看与搜索自动放行，写入文件、执行命令、调用外部工具前都会请求确认；信任当前项目时也可切换为完全访问模式。路径限制、敏感文件拦截与非沙箱命令边界全部明示，不做黑盒承诺。
+### 2. 默认安全、`/goal` 多轮推进与 Remote-SSH / Worktree 远端开发
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+把复杂工程任务交给 AI（无论在本机还是远端 Linux 服务器），同时牢牢握住控制权：
 
-### 🧩 一体化工程工作台
+- **可审计的权限确认卡片**：每次写文件、跑命令或操作远端主机前，卡片明确展示目标路径、完整命令与风险提示，支持「拒绝」或「仅本次允许」。
+- **`/goal` 多轮持续推进**：底部紧贴输入框的 Goal 状态条实时显示当前阶段（`执行中 / 需要你处理 / 已暂停 / 已受阻 / 已完成`）与分段验收进度，可随时暂停、继续或打开右侧目标详情面板。
+- **Remote-SSH 常驻守护进程 & Git Worktree**：通过零外部依赖单文件守护进程 `qf-remote`（UDS/TCP 复用、断线重连续传、`known_hosts` 校验与系统密钥链凭证）把工具链与终端透传至远端主机，并可在独立 Worktree 隔离改动、验证通过后一键**合流回主分支**。
+- **后台命令不阻塞对话**：耗时构建与测试转入后台运行，结束后自动将退出码与输出摘要回传到当前对话流。
 
-对话、文件阅读与多格式预览、工具调用过程、后台命令输出、代码 Diff Review、Git 图谱、集成终端与工作台调度全部整合在同一界面，无需在聊天窗、终端和多个工具间来回粘贴上下文。
+![权限确认卡片、Goal 多轮目标控制条与 Remote-SSH / Worktree 远端执行](./docs/images/readme/02-safety-goal-approval.png)
 
-</td>
-<td width="50%" valign="top">
+### 3. 多 Agent 分工与 `run_workflow` 脚本化编排（支持深色模式）
 
-### 💻 本地优先，无需云端账号
+面对需要多路并行调研或分阶段流水线的复杂任务，主会话可直接编排多个专用子智能体协同作战：
 
-会话记录、项目配置、API Key、三层记忆、定时任务与日志默认全部保存在本机 `~/.quickforge/` 目录。模型请求直接发往你自己配置的服务商，无需注册 QuickForge 账号。
+- **专用 Agent Profiles**：内置只读调研型 `explore` 与通用执行型 `general`，并支持自定义角色提示词、模型、工具白名单与预算上限。
+- **脚本化工作流（`run_workflow`）**：在隔离 Worker VM 中用简洁 JavaScript 串联 `parallel()` 并行扇出与 `pipeline()` 阶段流水线；默认权限下先展示完整脚本审批并串行执行，完全访问模式下支持多路并发。
+- **树状执行轨迹**：右侧工作流面板按阶段吸顶呈现每个 Agent 行及其缩进归属的 `tool()` 明细，点击任意 Agent 可直达独立运行详情。
 
-</td>
-</tr>
-</table>
+![多 Agent 协作与 run_workflow 工作流编排深色界面](./docs/images/readme/03-workflow-multi-agent.png)
+
+### 4. 专属 Bot 模式：定时心跳、置顶动态摘要与对话内自省
+
+在侧栏顶部一键从 **「对话」** 切换至 **「Bot」**，为巡检、值守、日报整理等长期事务养出专属常驻助手：
+
+- **独立身份与多造型互动吉祥物**：每个 Bot 拥有持久会话、独占工作目录（`~/.quickforge/bots/bot-<id>`）、独立 `MEMORY.md` 以及可定制的多造型桌宠吉祥物（软团子 / 小机宠 / 小猫等）。
+- **定时心跳与主动汇报**：按设定间隔自动醒来检查仓库或收件箱，需要改代码时自动派生绑定项目的子会话执行，有实质进展时通过桌面原生通知提醒你，也支持随时「催它一下」。
+- **置顶动态摘要与对话内自省**：右上角悬浮置顶摘要按你离开时段汇总进展并支持一键跳转锚点；Bot 还会定期在对话流中以五步时间线透明自省、整理私有记忆并保留快照，且严格不擅自修改项目脚本。
+
+![Bot 模式、置顶摘要浮窗与五步对话内自省时间线](./docs/images/readme/04-bot-proactive-reflection.png)
+
+### 5. 自适应工作台与调度台：翻页时钟、排期队列与 Bot 舰队
+
+当你配置了定时任务或常驻 Bot 时，工作台自动呈现**调度台**视图（无排期时自动切换为「最近工作」活跃视图）：
+
+- **高辨识度运行态势**：顶栏机械翻页时钟与跑道追光灯带一眼感知系统脉搏；高对比「下一件」焦点卡以进度环与大号倒计时标出下一次唤醒，支持一键「立即催醒」。
+- **全局掌控不漏项**：未来调度时间轴、按类型筛选的排期队列（Bot 心跳 / 定时任务 / AI `[自约]` 续跑班次），搭配右侧「在跑」「活跃项目」「最近完成」「全部 bot」卡片，离席还支持翻页时钟屏保与夜间待机。
+
+![QuickForge 自适应工作台调度台与机械翻页时钟](./docs/images/readme/05-workbench-dispatch.png)
+
+### 6. 三层本地记忆体系：用户偏好、工作记忆与梦境经验库
+
+让 AI 越用越懂你的项目上下文、个人习惯与踩过的坑，且全部本地留存、可检索、可回滚：
+
+1. **用户记忆（`MEMORY.md`）**：沉淀跨项目的语言风格、技术栈偏好与协作约定，设置页随时可编辑或开关。
+2. **工作记忆（`notes/`）**：共享笔记目录，一件事一篇活笔记、文件名即结论，帮助 AI 开工前按需回忆事实、完工后留存结论；过期笔记归档至 `_archive/` 永不误删。
+3. **梦境记忆 · 经验库（`experiences/`）**：每日定时逐会话自动提炼可复用做法与踩坑教训，渐进式按需加载并统计实际使用频次，高频通用经验自动标记 `★ 候选技能` 供升级为 Agent Skill，每次整理前自动保留整目录原文快照以便一键回滚。
+
+![QuickForge 三层本地记忆与梦境记忆经验库设置界面](./docs/images/readme/06-memory-and-remote.png)
+
+---
 
 ## 快速开始
 
 ### 方式一：下载桌面版（推荐）
 
-前往 [GitHub Releases](https://github.com/shawnstack/quickforge/releases/latest) 下载适用于 **Windows、macOS 或 Linux** 的安装包。
+前往 [GitHub Releases](https://github.com/shawnstack/quickforge/releases/latest) 下载适用于 **Windows、macOS 或 Linux** 的安装包：
 
-- 桌面版内置完整运行环境，日常使用无需提前安装 Node.js 或全局 `qf` 命令。
-- 支持 Windows 系统托盘 / macOS 菜单栏常驻、多窗口并行、开机自启动（Windows / macOS）以及桌面端专属的内嵌 AI 浏览器。
+- **开箱即用**：内置完整运行时，无需本机提前安装 Node.js 或全局 `qf` 命令。
+- **桌面原生体验**：支持 Windows 系统托盘 / macOS 菜单栏常驻、多窗口并行、开机自启（Windows / macOS）、系统原生任务完成通知，以及桌面版专属的**内嵌 AI 浏览器**。
 
 ### 方式二：通过 npm CLI 安装
 
@@ -99,7 +132,7 @@ npm install -g @shawnstack/quickforge@latest
 qf
 ```
 
-运行 `qf` 会启动本地服务并自动打开浏览器。常用维护命令：
+运行 `qf` 后将启动本地服务并自动打开浏览器。常用维护命令：
 
 ```bash
 qf status          # 查看本地服务运行状态
@@ -108,94 +141,86 @@ qf restart         # 重启本地服务
 qf stop            # 停止本地服务
 qf check-update    # 检查新版本
 qf update          # 升级到最新版本
+qf acp             # 以标准 stdio ACP Agent 模式启动（供兼容 IDE 接入）
 ```
 
 ### 配置你的第一个模型
 
-QuickForge 不内置默认模型。首次打开后，点击 **添加模型**，填写服务商名称、协议类型、API 地址、模型 ID 与 API Key 即可开始。
-
-以 OpenAI 兼容接口为例：
+QuickForge 不内置云端账号或默认模型。首次打开后点击 **添加模型**，填入你自己的服务商信息即可：
 
 ```text
-Provider name: OpenRouter / DeepSeek / LiteLLM / Ollama
-Protocol type: OpenAI Compatible
-Base URL:      服务商提供的 API 地址（通常以 /v1 结尾）
-Model ID:      服务商提供的模型 ID
-API Key:       本地模型或免鉴权代理可留空
+Provider name: OpenRouter / DeepSeek / Qwen / LiteLLM / Ollama
+Protocol type: OpenAI Compatible 或 Anthropic Messages
+Base URL:      服务商 API 地址（OpenAI 兼容接口通常以 /v1 结尾）
+Model ID:      目标模型 ID
+API Key:       本地模型（如 Ollama）或免鉴权代理可留空
 ```
 
-> 所有模型配置与 API Key 均保存在本机，请勿公开分享或提交 `~/.quickforge/` 目录。
+> 所有模型配置与 API Key 仅保存在本机 `~/.quickforge/` 目录（桌面端 SSH 凭证采用系统安全存储加密），请勿公开分享或提交该目录。
 
-### 第一次使用建议（5 步上手）
+### 5 步实战上手
 
-1. 添加一个常用模型。
-2. 新建普通对话，或将一个本地代码目录添加为项目。
-3. 先用只读模式摸清项目：
-
+1. **添加模型**：配置一个日常主力模型，按需选择思考强度。
+2. **绑定项目**：新建普通对话，或将一个本地代码目录 / Remote-SSH 远端目录添加为项目。
+3. **只读摸清代码库**：先用 `/plan` 对齐方案，不改任何文件：
    ```text
-   /plan 阅读这个项目，梳理目录结构、启动方式和主要风险，先不要修改文件。
+   /plan 阅读这个项目，梳理入口、核心调用链和主要风险，先不要修改文件。
    ```
+4. **可控执行与长任务推进**：确认方案后直接让 AI 动手，或用 `/goal` 交办需要多轮修改与回归测试的目标；高危操作由你点击确认后放行。
+5. **一屏验收并提交**：在右侧 **审查** 面板核对 Diff、确认测试通过，必要时从 Worktree **合流回主分支**，再用 AI 生成提交信息完成 Git 提交。
 
-4. 确认方案后，让 AI 动手完成一个小改动（或用 `/goal` 交办需要多轮验证的任务）。
-5. 在 **Review** 面板查看改动 Diff、运行测试或构建，确认无误后在内置 Git 面板提交。
+### 内置斜杠命令速查
 
-<details>
-<summary><strong>补充说明：预置 Playwright MCP</strong></summary>
+| 命令 | 作用 |
+|---|---|
+| `/init` | 调研当前仓库，生成或更新项目级 `AGENTS.md` |
+| `/plan` | 切换只读规划模式，先调研、出方案，确认后再动手 |
+| `/goal` | 设定带可验收标准的目标，驱动多轮持续执行直到达成 |
+| `/review` | 审查当前工作区改动与潜在边界缺陷 |
+| `/commit` | 核对改动并辅助验证、生成提交信息并完成 Git 提交 |
+| `/compact` | 一键压缩当前长对话上下文，防止上下文窗口溢出 |
+| `/summary` | 总结当前会话进展并丝滑衔接到新对话 |
+| `/clear` / `/help` | 清空当前上下文 / 查看可用命令（支持用户级、项目级与插件级自定义命令） |
 
-QuickForge 在「设置 → MCP」中预置了 Playwright MCP 配置（默认关闭）。启用后将通过 `npx -y @playwright/mcp@latest` 启动外部浏览器；该能力依赖本机 Node/npm 环境，首次启动需联网下载依赖包。如果使用桌面版，日常网页查看与交互也可以直接使用内置的桌面 AI 浏览器。
-
-</details>
+---
 
 ## 核心能力
 
-### 对话、上下文与自适应工作台
+### 对话引擎、可视化与运行观测
 
-- **高效对话控制**：支持流式回复、随时中断、消息编辑重发、回滚、重试、从任意节点创建对话分支，以及草稿自动保存、置顶、归档和全文搜索。
-- **防爆窗的长对话管理**：支持一键上下文压缩（`/compact`）、总结并丝滑衔接新对话（`/summary`），以及可按轮数开启的换聊提醒；超大工具输出按需展开加载，兼顾长对话流畅度。
-- **开箱即用的内置命令**：内置 `/init`（调研仓库并生成/更新 `AGENTS.md`）、`/plan`（只读规划）、`/goal`（多轮持续目标推进）、`/review`（代码审查）、`/commit`（验证并提交当前任务改动）、`/summary`、`/compact`、`/clear`、`/help`，同时支持用户级、项目级和插件级自定义命令。
-- **丰富的本地文件与产物预览**：支持图片附件、剪贴板文件粘贴为路径标签，并内置 Markdown、Mermaid、LaTeX 公式、HTML/SVG、图片、PDF、DOCX、XLSX 等多格式预览。
-- **自适应工作台与运行观测**：配置了 Bot 或定时任务时自动呈现「调度台」（翻页时钟、排期队列、运行态与 Bot 舰队）；无排期时自动切换为「最近工作」视图（近期会话、今日活跃节奏与常用项目）；离席支持夜间待机或翻页时钟屏保，并可在设置中按需开启「对话轨迹」排查视图。
+- **全掌控对话流**：流式输出、随时中断、编辑重发、精准回滚、从任意消息节点创建分支、草稿自动保存、置顶、归档与全文检索；对话末尾支持智能**下一步意图建议**与标准/宽屏内容列宽实时切换。
+- **长对话防爆窗**：底部实时上下文占用圆环（悬停查看系统提示词 / 工具 / 技能 / 消息 Token 明细）、`/compact` 一键压缩、`/summary` 衔接新聊与超大工具输出按需展开。
+- **内联交互卡片（`<card>`）**：内置 `inline-cards` 插件，支持统计指标、占比、趋势线、对比条、时间线、标签页、轮播、翻卡、表单、滑块、清单及本地公式计算（`{formula}` / `<calc>` / `<when>`）。
+- **多格式产物预览与对话轨迹**：原生支持图片、Markdown、Mermaid 图表、LaTeX 公式、HTML/SVG、PDF、DOCX、XLSX 预览；设置中可按需开启只读**对话轨迹（Trace）**视图排查 Turn → Step → Tool 执行细节。
 
-### 项目工具、Review 与 Git
+### 本地 & 远端工程工具、Git 与 Worktree
 
-- **工作区受限工具链**：普通对话使用默认本地工作区，项目对话绑定指定目录；支持读文件、Ripgrep 全文搜索、新建与精确编辑文件、运行本地命令。
-- **后台命令协作**：耗时的构建、测试或长驻命令可在后台运行，结束后自动将状态与输出摘要回传到对话中，运行中随时可终止。
-- **内置 Review 与 Git 工作流**：支持工作区变更汇总、单文件 Diff、暂存/取消暂存/还原、AI 生成并编辑提交信息、分支查看/搜索/切换/新建、Git 提交图谱与推送。
-- **终端与外部工具联动**：内置集成终端（可用性取决于运行方式和本地环境），支持一键在系统文件管理器、VS Code 或 IntelliJ IDEA 中打开项目和文件。
+- **工作区受限工具链**：内置读文件、Ripgrep 全文搜索、新建与精确锚点编辑、同步/后台 Shell 命令、交互式提问（`ask_user`）与待办清单（`todo_write`）。
+- **Remote-SSH 全链路远端开发**：通过零依赖 `qf-remote` 守护进程把文件读写、搜索、命令、回滚、Git 与 PTY 终端无缝透传至远端 Linux 主机，并支持会话级目标切换与全局 SSH 总开关。
+- **Git Review、提交图谱与 Worktree 隔离**：支持未暂存/已暂存/全部分支/上一轮更改筛选、行内 Diff、AI 生成提交信息、可视化提交图谱，以及全局/项目级 **Git Worktree** 创建、隔离开发与一键**合流回主分支**。
+- **集成终端与外部 IDE 联动**：内置交互式 PTY 终端，并支持一键在系统文件管理器、VS Code 或 IntelliJ IDEA 中打开项目或直达文件行号。
 
-### Agent 协作、工作流与 Bot
+### 多代理协作、Bot 与自动化生态
 
-- **Agent Profiles 与 Subagent**：内置只读调研型 `explore` 与通用执行型 `general` 角色，也支持自定义 Agent 的提示词、模型、思考等级、工具白名单与运行预算，将子任务清晰委托给 Subagent 执行并查看完整过程。
-- **脚本化工作流编排（`run_workflow`）**：当任务需要扇出并行调研或分阶段流水线处理时，主会话可用受限 JavaScript 脚本编排多个 Subagent 与工作区工具，集中跟踪阶段进度、并发执行状态与最终结果，默认权限下仍保持审批可见。
-- **Bot 模式与主动巡检**：在侧栏可一键在「对话 / BOT」间切换。每个 Bot 拥有独立持久化会话、独占目录和专属 `MEMORY.md`，可配置定时心跳自主巡检并把项目任务派发给对应项目子会话，有进展时主动通知，也支持外部收件箱投喂与手动催醒。
+- **Agent Profiles、Subagent 与 `run_workflow`**：支持自定义子代理配置、独立上下文委派与脚本化多阶段并行编排，并内置 `quickforge-api` 自省能力。
+- **专属 Bot 与自约续跑（`<continuity>`）**：Bot 支持心跳唤醒、外部收件箱投喂（`POST /api/bots/:id/inbox`）、结果优先展示模式与自动自省；普通会话与 Bot 均可按需为未尽长任务安排一次性 `[自约]` 班次，完工记录结论后自动清理。
+- **桌面端内嵌 AI 浏览器（仅 Desktop）**：基于独立分区的原生浏览器视图，AI 可直接打开网页、读取结构快照、点击、输入、滚动与截屏；导航与页面请求双层拦截本机与内网地址，只读浏览动作免反复审批。
+- **MCP、本地插件、Skills 与 Hooks**：完整支持 stdio / SSE / Streamable HTTP 协议 MCP（预置 Playwright MCP，默认关闭）；兼容 Claude / opencode / QuickForge 格式 Agent Skills；内置文档/表格/演示插件；支持在 Agent 启停、工具前后、审批与出错节点触发本地命令或 HTTP Webhook。
+- **网络代理、局域网与备份**：支持直连、跟随系统代理、手动 HTTP(S) 代理及 PAC（桌面端）；支持带鉴权与有效期的局域网访问、对话分享链接，以及按模块导出/导入的配置备份与恢复。
 
-### 三层本地记忆
-
-- **用户全局记忆（`MEMORY.md`）**：沉淀跨对话、跨项目的个人偏好、背景与协作习惯，可在设置中随时查看、编辑或关闭。
-- **工作记忆（Beta）**：共享笔记目录，一件事一篇笔记、文件名即结论，帮助 AI 在开工前快速回忆既有事实、完工后留存关键结论；退休笔记归档保留、不直接删除。
-- **经验库与自动记忆整理**：自动从历史会话中提炼可复用的做法与踩坑教训，写入经验库并按需检索读取，记录每条经验的实际使用频次，并可标记值得升级为 Agent Skill 的高频候选经验。
-
-### 扩展、浏览器与自动化
-
-- **桌面端内嵌 AI 浏览器（仅 Desktop）**：桌面应用内置专属浏览器视图，AI 可直接打开网页、查看结构快照、点击、输入、滚动与截屏；浏览器运行在独立会话分区中，自动拦截本地与内网地址访问，只读浏览动作免反复审批。
-- **MCP 与本地插件**：完整支持 stdio、SSE 与 Streamable HTTP 协议的 MCP 服务，以及可扩展自定义工具、Skills 和命令的本地插件体系（内置文档、表格、演示文稿等扩展能力）。
-- **Skills 生态兼容**：支持按需加载 Claude、opencode、共享目录及 QuickForge 格式的 Agent Skills，并内置 `skill-creator`、`plugin-creator` 与自省能力 `quickforge-api`。
-- **生命周期 Hooks**：支持在 Agent 启停、工具执行前后、等待审批、出错等节点自动触发本地命令或 HTTP Webhook，方便对接通知、审计或外部系统。
-- **定时任务与自约续跑**：支持一次性、每日、每周、每月、固定间隔与 Cron 定时任务；同时允许 AI 在确有必要时为未尽事项安排一次性自约班次，完成后记录结论并自动清理。
-- **网络、分享与备份**：支持直连、跟随系统代理、手动 HTTP(S) 代理及 PAC 地址（PAC 仅桌面端）；支持带鉴权的局域网访问、可控权限与有效期的对话分享链接，以及按模块导出/导入的配置备份与恢复。
+---
 
 ## 多端与运行方式
 
-| 形态 | 适合人群与场景 | 说明 |
+| 形态 | 适合场景 | 使用方式与特点 |
 |---|---|---|
-| **Desktop 桌面版** | 追求开箱即用的日常主力用户 | Windows / macOS / Linux 安装包，内置运行时；独享系统托盘、开机自启、多窗口与内嵌 AI 浏览器 |
-| **npm CLI（`qf`）** | 开发者、服务器或终端重度用户 | `npm install -g @shawnstack/quickforge@latest`，需 Node.js 22.19+ |
-| **Node.js SDK** | 需要把本地服务嵌入自有工具链的场景 | 通过 `startQuickForge()` 以编程方式启动和管理本地实例 |
-| **ACP Agent** | IDE 与第三方 Agent 客户端集成 | 通过 `qf acp` 暴露标准 stdio ACP Agent，复用现有会话与工具体系 |
-| **Android 远程客户端** | 离开电脑后随时看进度、收提醒 | 基于 Capacitor 的移动端远程客户端，直连桌面/服务端页面并在后台接收任务完成系统通知 |
+| **Desktop 桌面版** | 日常主力研发与 Bot 值守 | Windows / macOS / Linux 安装包，内置运行时；独享系统托盘、开机自启、多窗口、原生通知与**内嵌 AI 浏览器** |
+| **npm CLI（`qf`）** | 终端重度用户与本地快速启动 | `npm install -g @shawnstack/quickforge@latest`，需 Node.js 22.19+ |
+| **Node.js SDK** | 嵌入自有内部平台或工具链 | 通过 `startQuickForge()` 以编程方式启动并管理本地实例 |
+| **ACP Agent** | 接入支持 ACP 的 IDE 与客户端 | 运行 `qf acp` 暴露标准 stdio ACP Agent，复用全部会话、记忆与工具 |
+| **Android 远程客户端** | 离席随时看进度、收完工提醒 | 基于 Capacitor 的移动端远程壳，通过局域网 / Tailscale 直连服务端，后台接收任务完成系统通知 |
 
-<details>
-<summary><strong>Node.js SDK 启动示例</strong></summary>
+### Node.js SDK 启动示例
 
 ```js
 import { startQuickForge } from '@shawnstack/quickforge'
@@ -208,60 +233,57 @@ const app = await startQuickForge({
 console.log(app.url)
 ```
 
-</details>
+---
 
 ## 权限、安全与隐私
 
-QuickForge 能直接读写本地项目文件并执行命令，使用前请了解它的安全边界：
+QuickForge 可直接读写本地与远端项目文件并执行命令，所有安全边界完全透明：
 
 | 机制 | 实际行为与边界 |
 |---|---|
-| **默认权限模式** | 只读读取与搜索自动放行；写文件、运行命令、调用 MCP/插件等可能改变状态的操作均会弹出确认 |
-| **完全访问模式** | 在当前工作区和敏感路径保护范围内自动执行工具，适合可信项目与可信模型 |
-| **工作区路径隔离** | 文件工具严格限制在当前工作区内，并校验符号链接解析后的真实路径 |
+| **默认权限模式** | 只读读取与搜索自动放行；写文件、运行命令、调用 MCP / 插件或远端变更前均弹出审批确认 |
+| **完全访问模式** | 在当前工作区与敏感路径保护内自动执行工具，仅建议用于可信项目与可信模型 |
+| **工作区路径隔离** | 文件工具严格校验真实解析路径（含符号链接），防止越界读写 |
 | **敏感文件拦截** | 默认阻止读写 `.env`、私钥、证书、凭据文件及 `.git/` 等敏感目录 |
-| **Shell 命令边界** | 命令以当前操作系统用户权限运行，**不是系统级沙箱** |
-| **内嵌浏览器隔离** | 桌面端 AI 浏览器运行在独立分区，在导航与页面请求层面均拦截本机与内网地址 |
-| **本地数据归属** | 所有配置、会话与记忆保存在本机 `~/.quickforge/`；仅模型推理请求发送至你配置的服务商 |
+| **Shell 命令边界** | 命令以当前系统（或远端 SSH）用户权限运行，**不是系统级沙箱** |
+| **内嵌浏览器隔离** | 桌面端 AI 浏览器运行在独立 Session 分区，导航与页面请求双层拦截本机与内网地址 |
+| **SSH 凭证与主机校验** | 支持 `known_hosts` TOFU / 指纹变更阻断，桌面端密钥与密码采用系统 `safeStorage` 加密 |
+| **本地数据归属** | 所有配置、SQLite 会话与三层记忆保存在本机 `~/.quickforge/`；仅推理请求发往你自选的模型服务商 |
 
-重要项目的使用建议：
+重要项目建议：批量修改前先做好 Git 提交或启用 Worktree 隔离；复杂变更以 `/plan` 开局；开启局域网访问或可操作分享链接时务必设置强密码与有效期。完整安全说明见 [SECURITY.md](./SECURITY.md)。
 
-- 在让 AI 批量改动代码前，先做好 Git 提交或分支隔离。
-- 复杂修改优先以 `/plan` 开局，先核对方案再放行改动。
-- 仅在可信模型与可信仓库下开启完全访问模式。
-- 开启局域网访问或可操作对话分享时，务必设置强密码并限定网络范围与有效期。
+---
 
-完整安全说明见 [SECURITY.md](./SECURITY.md)。
+## 本地数据存储
 
-## 数据存储
-
-默认数据目录位于 `~/.quickforge/`（Windows 通常为 `%USERPROFILE%\.quickforge`，可通过环境变量 `QUICKFORGE_DATA_DIR` 自定义）：
+默认数据目录位于 `~/.quickforge/`（Windows 为 `%USERPROFILE%\.quickforge`，可通过环境变量 `QUICKFORGE_DATA_DIR` 自定义）：
 
 ```text
 ~/.quickforge/
-├── config/          # 应用、模型、MCP、插件、项目等配置
-├── storage/         # 本地 SQLite 数据库（会话、索引、任务运行记录、分享与局域网配置等）
+├── config/          # 应用、模型、SSH 主机、MCP、插件与项目配置
+├── storage/         # 本地 SQLite 数据库（会话日志、索引、任务记录、分享与局域网配置）
 ├── memory/          # 三层本地记忆（MEMORY.md、notes/ 工作记忆、experiences/ 经验库与快照）
-├── bots/            # 各个 Bot 的独占工作目录与独立记忆
+├── bots/            # 各个 Bot 的独占工作目录、心跳模板与私有记忆
 ├── agents/          # 自定义 Agent Profiles
 ├── commands/        # 用户级自定义斜杠命令
-├── workspace/       # 普通对话的默认本地工作区
+├── workspace/       # 普通对话默认工作区
 ├── cache/           # 可重新生成的本地缓存
 └── logs/            # 服务与命令运行日志
 ```
 
-> 该目录包含 API Key、项目路径、历史对话和命令输出，请勿将其打包上传或公开分享。
+> 该目录包含 API Key、项目路径、历史对话与命令日志，请勿打包上传或公开分享。
+
+---
 
 ## 文档与帮助
 
-- [中文使用教程](./docs/user-guide.zh-CN.md)
-- [English User Guide](./docs/user-guide.en-US.md)
+- [中文使用教程](./docs/user-guide.zh-CN.md) · [English User Guide](./docs/user-guide.en-US.md)
 - [代码 Wiki 与架构索引](./docs/wiki/README.md)
-- [更新记录](./CHANGELOG.md)
-- [安全策略](./SECURITY.md)
-- [贡献指南](./CONTRIBUTING.md)
-- [GitHub Releases](https://github.com/shawnstack/quickforge/releases/latest)
-- [问题反馈](https://github.com/shawnstack/quickforge/issues)
+- [设计语言规范](./DESIGN_LANGUAGE.md)
+- [更新记录](./CHANGELOG.md) · [安全策略](./SECURITY.md) · [贡献指南](./CONTRIBUTING.md)
+- [GitHub Releases](https://github.com/shawnstack/quickforge/releases/latest) · [提交 Issue / 功能建议](https://github.com/shawnstack/quickforge/issues)
+
+---
 
 ## 本地开发
 
@@ -272,15 +294,16 @@ npm ci
 npm run dev
 ```
 
-提交改动前建议运行：
+提交改动前建议运行验证：
 
 ```bash
 npm run lint
 npm run test
+npm run check:wiki:strict
 npm run build
 ```
 
-模块结构与开发约定请查阅 [代码 Wiki](./docs/wiki/README.md) 和 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+模块结构、架构文档与开发约定请查阅 [代码 Wiki](./docs/wiki/README.md) 和 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## License
 
@@ -290,7 +313,8 @@ QuickForge 基于 [MIT License](./LICENSE) 开源。
 
 <div align="center">
 
-如果 QuickForge 对你的日常开发有帮助，欢迎点一个 **Star**。<br />
-你的反馈、Issue 和贡献，会帮助它成为更好用的本地 AI 工程工作台。
+如果 QuickForge 让你的日常研发更顺手，欢迎点一个 **Star** ⭐
+
+你的反馈、Issue 和 PR，会帮助它成为更好用的本地 AI 工程工作台。
 
 </div>

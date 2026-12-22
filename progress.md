@@ -3,10 +3,11 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## Bot 置顶摘要边框与 Windows 2.6.2 重打包（2026-12-22）
+## README 宣传重构与高保真真实 UI 界面 Showcase（2026-12-22）
 
-- 经授权，`BotPinnedSummary.tsx` 三处 `border-border/40` 改为等效的 40% `color-mix`，不放宽语义色测试。仅调整样式，未改变组件职责或公共入口，无需更新 Wiki。
-- 定向 57 例通过；隔离宿主环境后全量 804 文件、7956 通过、2 跳过，项目 lint、Wiki 严格检查、构建通过。旧解包目录有文件锁，换新目录生成并核验 NSIS、便携版和 ASAR，双包已同步回 `desktop-dist/`；未安装。
+- 基于 `DESIGN_LANGUAGE.md`、`src/styles/` 真实 `oklch` 设计 Token、`BotMascot` 矢量几何、`WorkbenchAnalog` 调度台、`SettingsWorkspacePage` / `DreamingSettingsTab` 与 `src/lib/i18n.ts` 精确中文文案，统一按 `1400×880`（1.5× DPR → `2100×1320`）重新渲染 6 张与真实 UI 高度一致的界面 Showcase 至 `docs/images/readme/`，并通过 DOM 几何对齐审计 + Windows OCR 逐像素坐标核验，彻底修复 `06` 顶栏标题折行/卡片不等高/搜索框换行/按钮裁切及 `01`–`05` 尺寸不一、按钮裁字、代码块断行、底部提示左偏与孤字折行等问题。
+- 更新 `README.md`，全部采用标准 GFM Markdown 图片与表格语法（兼容 QuickForge 内置 `MarkdownReader` 与 GitHub），同步对齐第 2 节（默认安全 + `/goal` + Remote-SSH / Worktree）与第 6 节（三层本地记忆）的图文对应；保留 `当前版本 **2.6.2**` 声明。未修改源码逻辑、架构或公共入口，无需更新 `docs/wiki/`。
+- 验证：6 张图 DOM 对齐/溢出/裁切审计全 `OK`、`npm run check:release`（`bad=0`）、`npm run check:wiki:strict`（`bad=0, unresolved=0`）、README 本地图片引用校验（7/7 命中，missing=0）全部通过；临时生成与检查目录均已清理。
 
 ## Notes
 

@@ -15,9 +15,9 @@ function runCli(argv) {
 
 // 进程内起 stub 时不能用 spawnSync：它会卡住事件循环，stub 永远回不了话。
 // 所以这里异步 spawn，把 stdout/stderr 收齐、等退出码。
-function runCliAsync(argv, apiBase) {
+function runCliAsync(argv, apiBase, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, '--api', apiBase, ...argv], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, [CLI, '--api', apiBase, ...argv], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } })
     let stdout = ''
     let stderr = ''
     child.stdout.setEncoding('utf8')
@@ -126,6 +126,132 @@ describe('qf-api CLI：帮助与网络失败', () => {
       expect(stderr.trim().split('\n')).toHaveLength(1)
     }
   }, 30_000)
+})
+
+describe('qf-api CLI：子会话交付', () => {
+  it('0558 spawn: invalid argv cannot create or dispatch; valid argv binds once', async () => {
+    const model = (modelId) => ({ version: 1, source: 'custom', providerId: 'demo', modelId })
+    const chosen = JSON.stringify(model('chosen'))
+    const posts = []
+    const server = http.createServer(async (req, res) => {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      if (req.method === 'POST') posts.push({ url: req.url, body: JSON.parse(raw) })
+      if (req.url === '/api/models/catalog') return res.end(JSON.stringify({ models: ['parent', 'chosen'].map((id) => ({ quickforgeModelRef: model(id) })) }))
+      if (req.url.endsWith('/state')) return res.end(JSON.stringify({ modelRef: model('parent'), thinkingLevel: 'high' }))
+      res.end('{}')
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const api = `http://127.0.0.1:${server.address().port}`
+      const message = '保留正文 --model bad --thinking=bad 和空格'
+      const run = (flags) => runCliAsync(['spawn', '--message', message, '--project', 'work', ...flags], api, { QUICKFORGE_SESSION_ID: 'parent' })
+      const low = ['--thinking', 'low']
+      const repeatedThinking = [
+        ['bad', ['--thinking', 'bad']], ['empty', ['--thinking', '']], ['missing', ['--thinking']],
+      ].flatMap(([name, invalid]) => [
+        [`${name} thinking first`, [...invalid, ...low]],
+        [`${name} thinking last`, [...low, ...invalid]],
+        [`${name} thinking middle`, ['--thinking', 'off', ...invalid, ...low]],
+      ])
+      for (const [name, flags] of [
+        ...repeatedThinking,
+        ['bad first', ['--model', 'bad', '--model', chosen]], ['missing first', ['--model', '--model', chosen]],
+        ['hidden first', ['--model', JSON.stringify(model('hidden')), '--model', chosen]],
+        ['missing level', ['--thinking']], ['equals level', ['--thinking=bad']], ['empty level', ['--thinking', '']],
+        ['invalid level', ['--thinking', 'bad']], ['invalid model', ['--model', 'bad']], ['equals model', ['--model=bad']],
+      ]) {
+        const { status } = await run(flags)
+        const writes = posts.splice(0)
+        const prompts = writes.filter(({ url }) => url.endsWith('/prompt')).length
+        expect.soft([status, writes.length - prompts, prompts], name).toEqual([1, 0, 0])
+      }
+      for (const [flags, modelId, thinkingLevel, accessMode] of [
+        [[], 'parent', 'high', 'full-access'],
+        [['--other', 'value'], 'parent', 'high', 'full-access'],
+        [['--thinking', 'off', ...low], 'parent', 'low', 'full-access'],
+        [['--model', chosen, '--thinking', 'low', '--access-mode', 'default'], 'chosen', 'low', 'default'],
+      ]) {
+        expect((await run(flags)).status).toBe(0)
+        const writes = posts.splice(0)
+        expect(writes).toHaveLength(2)
+        expect(writes[0].url).toMatch(/^\/api\/agents\/[^/]+$/)
+        expect(writes[0].body).toMatchObject({ scope: 'project', projectId: 'work', modelRef: model(modelId), thinkingLevel, accessMode })
+        expect(writes[1]).toEqual({ url: `${writes[0].url}/prompt`, body: { message } })
+      }
+    } finally {
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  }, 30_000)
+
+  it('second review: explicit access mode never falls through to a wider permission', async () => {
+    const stub = await startProjectPathStub({})
+    try {
+      const argv = ['spawn', '--message', 'go', '--project', 'work']
+      for (const flags of [
+        ['--access-mode'], ['--access-mode', ''], ['--access-mode', 'invalid'],
+        ['--access-mode=default'], ['--access-mode=full-access'], ['--access-mode='],
+        ['--access-mode', 'default', '--access-mode', 'full-access'], ['--access-mode', '--thinking', 'off'],
+        ['--access-mode', 'default', 'full-access'], ['--accessMode', 'default'], ['--', '--access-mode', 'default'],
+      ]) {
+        const result = await runCliAsync([...argv, ...flags], stub.apiBase)
+        const writes = stub.requests.splice(0).filter((request) => request.method === 'POST')
+        expect.soft(writes.length, flags.join(' ')).toBe(0)
+        expect.soft(result.status, flags.join(' ')).toBe(1)
+      }
+      for (const mode of ['default', 'full-access']) {
+        const result = await runCliAsync([...argv, '--access-mode', mode], stub.apiBase)
+        const writes = stub.requests.splice(0).filter((request) => request.method === 'POST')
+        expect(result.status).toBe(0)
+        expect(writes).toHaveLength(2)
+        expect(writes[0].body).toMatchObject({ accessMode: mode, scope: 'project', projectId: 'work' })
+        expect(writes[1].url).toBe(`${writes[0].url}/prompt`)
+      }
+    } finally {
+      await stub.close()
+    }
+  }, 30_000)
+
+  it('单个 JSON argv 经 HTTP 发对象，prompt 429 留 id，result 只走 GET', async () => {
+    const modelRef = { version: 1, source: 'custom', providerId: 'demo', modelId: 'chosen' }
+    const posts = []
+    const server = http.createServer(async (req, res) => {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      if (req.method === 'POST') posts.push({ url: req.url, body: JSON.parse(raw) })
+      if (req.url === '/api/models/catalog') return res.end(JSON.stringify({ models: [{ quickforgeModelRef: modelRef }] }))
+      if (req.url.endsWith('/prompt')) {
+        res.writeHead(429)
+        return res.end(JSON.stringify({ error: 'PRIVATE' }))
+      }
+      if (req.method === 'POST') return res.end(JSON.stringify({ sessionId: req.url.split('/').at(-1) }))
+      if (req.url === '/api/sessions/child/view?tail=32') return res.end(JSON.stringify({
+        sessionId: 'child', status: 'idle', messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: 'ok', stopReason: 'stop' }],
+      }))
+      res.writeHead(403)
+      res.end('{}')
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const api = `http://127.0.0.1:${server.address().port}`
+      const spawn = await runCliAsync(['spawn', '--model', JSON.stringify(modelRef), '--thinking', 'off', '--message', 'go'], api)
+      expect(spawn.status).toBe(1)
+      expect(posts).toHaveLength(2)
+      expect(posts[0].body.modelRef).toEqual(modelRef)
+      expect(posts[1].url).toBe(`${posts[0].url}/prompt`)
+      expect(spawn.stderr).toContain(posts[0].url.split('/').at(-1))
+      expect(spawn.stderr).toContain('rate_limited')
+      expect(spawn.stderr).not.toContain('PRIVATE')
+      const read = await runCliAsync(['result', 'child'], api)
+      expect(read.status).toBe(0)
+      expect(JSON.parse(read.stdout)).toMatchObject({ outcome: 'completed', summary: 'ok' })
+      expect(posts).toHaveLength(2)
+    } finally {
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  })
 })
 
 describe('qf-api CLI：project-open 如实回报项目是否真的被激活', () => {

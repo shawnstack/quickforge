@@ -1,7 +1,8 @@
 import { sendJson, decodeSegment } from '../utils/response.mjs'
 import { getSessionState } from '../agent-manager.mjs'
 import { agentSessions } from '../agent-session-store.mjs'
-import { readSessionStateTail, readSessionMessageAt } from '../session-state-service.mjs'
+import { readSessionStateTail, readSessionMessageAt, readSessionStateRecord, sessionMessagesTailDigest } from '../session-state-service.mjs'
+import { createSessionStateRepository } from '../sqlite/session-state-repository.mjs'
 import { findSessionAttachment } from '../message-attachment-lookup.mjs'
 import { projectStateForClient, sessionAttachmentUrlFor } from '../client-attachments.mjs'
 import { sendMessageAttachment } from './message-attachments.mjs'
@@ -78,10 +79,86 @@ function readonlySessionView(sessionId, state, messages, totalMessageCount, opti
     contextCompaction: state.contextCompaction ?? null,
     contextUsage: null,
     isStreaming: false,
-    errorMessage: null,
+    errorMessage: state.errorMessage ?? null,
     goal: state.goal ?? null,
     readonly: true,
   }
+}
+
+/** A freshly attached runtime starts idle with no timestamps. Only project matching persisted terminal metadata. */
+function restoredTerminal(active) {
+  if (active.status !== 'idle' || active.isStreaming || active.startedAt || active.finishedAt || active.errorMessage) return null
+  const session = agentSessions.get(active.sessionId)
+  if (session?.persistedStorageRevision == null || session.persistedMessageCount !== active.messages?.length
+    || session.persistedTailDigest !== sessionMessagesTailDigest(active.messages)) return null
+  const record = readSessionStateRecord(active.sessionId)
+  if (record?.revision !== session.persistedStorageRevision) return null
+  const userSeq = active.messages.findLastIndex(realUser)
+  if (userSeq < 0) return null
+  const persistedDigest = record.state.messageStorage === 'split'
+    ? createSessionStateRepository().readMessageDigestAt({ ...record, seq: userSeq })
+    : sessionMessagesTailDigest(record.state.messages?.slice(userSeq, userSeq + 1))
+  if (persistedDigest !== sessionMessagesTailDigest([active.messages[userSeq]])) return { turnUnverified: true }
+  const { taskStatus, taskStartedAt, taskFinishedAt } = record.state
+  if (taskStatus && !['idle', 'completed', 'error', 'failed', 'cancelled', 'canceled', 'aborted'].includes(taskStatus)) return null
+  return { status: taskStatus ?? active.status, startedAt: taskStartedAt ?? null, finishedAt: taskFinishedAt ?? null,
+    errorMessage: record.state.errorMessage ?? null }
+}
+
+const observedTerminals = new Map()
+
+function realUser(message) {
+  return (message?.role === 'user' || message?.role === 'user-with-attachments') && !message.details?.quickforgeBackgroundCommand
+}
+
+function sessionErrorType(value) {
+  if (!value) return null
+  const limited = [value, value.status, value.statusCode, value.code, value.message].some((part) =>
+    part === 429 || (typeof part === 'string' && /\b429\b|rate[_ -]?limit|too many requests|请求过于频繁|限流/i.test(part)))
+  return limited ? 'rate_limited' : 'generation_error'
+}
+
+/** Remember only terminal metadata and boundary digests, never message bodies or raw errors. */
+function sendView(res, view) {
+  const { sessionId, messages, messagesAfter = 0 } = view
+  const start = messages.findLastIndex(realUser)
+  if (view.errorMessage) view.errorMessage = sessionErrorType(view.errorMessage)
+  if (view.turnUnverified) observedTerminals.delete(sessionId)
+  else if (start >= 0) {
+    const prior = observedTerminals.get(sessionId)
+    const userSeq = start + messagesAfter
+    const userDigest = sessionMessagesTailDigest([messages[start]])
+    const end = prior?.endSeq - messagesAfter
+    const sameBoundary = prior && prior.projectId === view.projectId && prior.createdAt === view.createdAt
+      && prior.userSeq === userSeq && prior.userDigest === userDigest && messages[end]
+      && prior.endDigest === sessionMessagesTailDigest([messages[end]])
+    if (sameBoundary && messages[end + 1]?.role === 'user' && messages[end + 1].details?.quickforgeBackgroundCommand) {
+      const { endSeq, status, finishedAt, errorType } = prior
+      const position = messages[end].role === 'assistant' ? { assistantSeq: endSeq } : { endSeq }
+      view.beforeNotice = { userSeq, ...position, status, finishedAt, errorType }
+    } else {
+      observedTerminals.delete(sessionId)
+      const last = messages.at(-1)
+      const cancelled = ['cancelled', 'canceled', 'aborted'].includes(view.status)
+      const failed = ['error', 'failed'].includes(view.status) || !!view.errorMessage
+      const terminal = failed || cancelled || (last?.role === 'assistant' && ['idle', 'completed'].includes(view.status))
+      if (terminal && !view.isStreaming && view.status !== 'running' && !view.pendingToolCalls?.length
+        && ['assistant', 'toolResult'].includes(last?.role)) {
+        if (failed && !cancelled && !view.errorMessage && sameBoundary && end === messages.length - 1
+          && prior.startedAt === view.startedAt && prior.finishedAt === view.finishedAt) {
+          view.errorMessage = prior.errorType
+        }
+        observedTerminals.set(sessionId, {
+          projectId: view.projectId, createdAt: view.createdAt, userSeq, userDigest,
+          endSeq: messagesAfter + messages.length - 1, endDigest: sessionMessagesTailDigest(messages),
+          status: failed && !cancelled ? 'error' : view.status, startedAt: view.startedAt, finishedAt: view.finishedAt,
+          errorType: cancelled ? null : view.errorMessage ?? null,
+        })
+        if (observedTerminals.size > 512) observedTerminals.delete(observedTerminals.keys().next().value)
+      }
+    }
+  }
+  sendJson(res, 200, projectStateForClient(view, sessionAttachmentUrlFor(sessionId)))
 }
 
 export async function handleSessionViewApi(req, res, url) {
@@ -154,8 +231,7 @@ export async function handleSessionViewApi(req, res, url) {
     throw error
   }
 
-  const active = getSessionState(sessionId)
-  if (active) {
+  const sendActiveView = (active) => {
     const totalMessages = Array.isArray(active.messages) ? active.messages.length : 0
     const tailParam = Number(new URLSearchParams(url.search).get('tail'))
     const tailCount = Number.isInteger(tailParam) && tailParam >= 1 ? tailParam : DEFAULT_VIEW_TAIL_MESSAGES
@@ -164,22 +240,33 @@ export async function handleSessionViewApi(req, res, url) {
     const logVersion = Number.isInteger(active.logVersion) ? active.logVersion : 0
     const view = {
       ...active,
+      ...restoredTerminal(active),
       messages: windowed ? active.messages.slice(messagesAfter) : active.messages,
       messagesAfter,
       logVersion,
       ...(windowed ? { messagesSummary: { count: totalMessages, logVersion } } : {}),
       readonly: true,
     }
-    sendJson(res, 200, projectStateForClient(view, sessionAttachmentUrlFor(sessionId)))
-    return
+    sendView(res, view)
   }
+  const active = getSessionState(sessionId)
+  if (active) return sendActiveView(active)
 
   const startedAt = performance.now()
   const tailParam = Number(new URLSearchParams(url.search).get('tail'))
   const tailMessages = Number.isInteger(tailParam) && tailParam >= 1 ? tailParam : DEFAULT_VIEW_TAIL_MESSAGES
   let stored
   try {
-    stored = await readSessionStateTail(sessionId, tailMessages)
+    for (let attempt = 0; ; attempt++) {
+      const before = readSessionStateRecord(sessionId)
+      stored = await readSessionStateTail(sessionId, tailMessages)
+      const resumed = getSessionState(sessionId)
+      if (resumed) return sendActiveView(resumed)
+      const after = readSessionStateRecord(sessionId)
+      if (before?.revision === after?.revision && before?.stateDigest === after?.stateDigest
+        && before?.createdAt === after?.createdAt && before?.projectId === after?.projectId) break
+      if (attempt >= 2) throw new Error('Session changed during read')
+    }
   } catch (error) {
     logger.error(`Failed to read session view ${sessionId}:`, error)
     const wrapped = new Error('Failed to read session view')
@@ -203,5 +290,5 @@ export async function handleSessionViewApi(req, res, url) {
     totalMessageCount: stored.total,
     durationMs: Math.round((performance.now() - startedAt) * 10) / 10,
   })
-  sendJson(res, 200, projectStateForClient(view, sessionAttachmentUrlFor(sessionId)))
+  sendView(res, view)
 }

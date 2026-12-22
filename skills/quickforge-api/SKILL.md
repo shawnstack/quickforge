@@ -39,7 +39,8 @@ node <skill-dir>/scripts/qf-api.mjs whoami
 | `context` | 我的上下文预算：已用多少 token、窗口多大、还剩多少（「油表」） |
 | `agents` | 内存中活跃的会话（正在跑的才在这里） |
 | `sessions --limit 20` | 存储里的历史会话，最新在前 |
-| `show <id> --tail 8` | 只读快照，**不会唤醒**会话 |
+| `show <id> --tail 8` | 只读快照，**不会唤醒**会话。与 `messages` 只预览可见文本（各限 200 / 400 字符），工具、图片、空内容和疑似秘密用类型摘要 |
+| `result <id> [--project ID] [--turn ID]` | 只读查询最新轮交付；可校验预期项目和轮次，不唤醒、不投递 |
 | `messages <id> --from 0 --limit 20` | 会话消息（`/api/agents/...` 会唤醒会话） |
 | `instructions --system-prompt` | 我实际收到的系统提示词（调 skill / 排查提示词） |
 | `skills` | 当前会话能激活哪些 skill |
@@ -60,7 +61,7 @@ node <skill-dir>/scripts/qf-api.mjs whoami
 | `thinking <off\|low\|medium\|high\|xhigh>` | 换思考档 |
 | `goal <confirm\|pause\|resume\|cancel\|revise\|accept>` | 目标模式动作 |
 | `compact` | 给自己压一次上下文：空闲就同步压完并回摘要正文，跑着就排到下一次模型请求之前 |
-| `wait --timeout 120` | 阻塞到当前会话不再流式输出 |
+| `wait --sessionId <id> --timeout 120` | 运行中轮询 `result`；省略 id 默认自己。只想看一眼时用 `result` |
 
 其它会话：
 
@@ -99,11 +100,20 @@ bot：
 |---|---|---|
 | `--thinking` | 继承我当前的思考档 | 读我自己的 `/state`，读不到才退回 `off` |
 | `--access-mode` | `full-access` | 子会话不逐条等审批；要它守规矩就传 `--access-mode default` |
-| 模型 | 我的默认模型 | `--model` 目前只收对象格式，字符串会 400，一般不要传 |
+| 模型 | 继承父会话当前 `modelRef` | `--model` 优先，用 `JSON.stringify(show.modelRef)` 作为**一个 argv**，不是裸模型 id。支持 `custom`（`providerId`）和 `legacy-custom`（`provider`、可选 `api` / `baseUrl`），均需 `modelId` |
 
 返回值里带 `thinkingSource`：`inherited` 表示继承来的，`flag` 表示我显式传的，`fallback` 表示没读到我的状态。
 
-实际权限和思考档以服务端为准，用 `show <id>` 复核（返回里有 `accessMode`、`thinkingLevel`）。
+`modelSource` 为 `flag` / `inherited` / `fallback`。显式引用非法、隐藏、目录中不存在或不唯一时创建前失败；父状态不可用、引用无效或不可唯一选择时省略模型交给服务端默认，并给出 `modelFallbackReason`。权限拒绝或目录请求失败不继续。用 `show <id>` 复核实际模型、`accessMode`、`thinkingLevel`。
+
+### 读取交付：只查自己或自己派出的会话
+
+`result <id>` 和 `wait --sessionId <id>` 返回相同结果字段。按 `sessionId` + `turnId`（最新用户消息的绝对序号和时间戳，时间未知用 `?`）去重；可加 `--project ID` 校验归属、`--turn ID` 防止误收别轮结果。轮次是快照定位符，不是永久任务 ID；改写历史后重新核对。只查询最新轮，不向父会话发消息。
+
+- `outcome=completed` 且 `delivery=available` 才有 `summary`（最多 1200 字符，可被脱敏）。`verification` 是本轮命令的消息序号和退出码，**不代表测试通过**；`artifacts` 仅取成功 `present_files` 的安全相对路径。缺证据返回空数组。
+- `running` 为非终态；`failed`、`cancelled`、`empty` 为终态但无成功交付。`unknown` 的 `terminal=null`：如只有工具中间态、证据不足或轮次不符。长轮最多读取尾部 2048 条，未找到边界时 `historyIncomplete=true`。不要根据 `idle` 或 CLI 退出码判断子任务成功。
+- `error.type` 区分 `rate_limited`（含 429）、`generation_error`、`length_limit`、`cancelled`、`empty_completion`、`turn_mismatch`；`retryable=null` 表示没有判断依据。等待 `timedOut=true` 仅表示没等到，可再次只读查询。
+- HTTP 失败时 CLI 非零退出，读取 `qf-api:` 后的错误对象。`stage=prompt` 表示已创建但派发未确认，保留 `sessionId` 先查，不自动重发、不要盲目重建。
 
 ### 定时任务：能建、能停，也能收掉自己的那条
 
@@ -134,7 +144,7 @@ node <skill-dir>/scripts/qf-api.mjs task-add \
 
 | 点 | 说明 |
 |---|---|
-| 模型 | 不传 `--model` 时用**我自己正在用的模型和思考档**，返回里的 `modelSource` 是 `self` / `flag` / `catalog`。`--model` 只收模型 id（`deepseek-v4-flash`），不收引用对象——**和 `spawn --model` 不一样**，那边只认引用对象、字符串会 400 |
+| 模型 | 不传 `--model` 时用**我自己正在用的模型和思考档**，返回里的 `modelSource` 是 `self` / `flag` / `catalog`。`--model` 只收模型 id（`deepseek-v4-flash`），不收引用对象——**和 `spawn --model` 不一样**，后者接收序列化的引用对象 |
 | 项目归属 | 默认落在当前项目（`QUICKFORGE_PROJECT_ID`）；`--project <id>` 换项目；`--project none` 建成全局 |
 | 建完先别开 | 加 `--paused` 建，让用户确认排期再 `task-resume`，别给他一个已经开始跑的日程 |
 | 时间是本机本地时间 | `--at` 早于现在会 400 |
@@ -340,7 +350,7 @@ node <skill-dir>/scripts/qf-api.mjs instructions --system-prompt
 ```bash
 node <skill-dir>/scripts/qf-api.mjs spawn --title "调查 X" --message "帮我调研 X 并给出结论"
 node <skill-dir>/scripts/qf-api.mjs wait --sessionId <id> --timeout 180
-node <skill-dir>/scripts/qf-api.mjs show <id>
+node <skill-dir>/scripts/qf-api.mjs result <id>
 ```
 `spawn` 出来的会话在 UI 里是独立会话，用户可以点进去看；它有自己的上下文，不污染我这条。
 默认是 `--access-mode full-access` 加继承我的思考档；要让子会话逐条走审批，加 `--access-mode default`。

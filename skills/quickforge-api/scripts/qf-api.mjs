@@ -14,6 +14,7 @@ import {
   commandProjectCreate,
   commandProjectOpen,
   commandProjects,
+  commandResult,
   commandSessions,
   commandShow,
   commandSkills,
@@ -87,6 +88,7 @@ async function main() {
     case 'project-open': result = await commandProjectOpen(client, options); break
     case 'sessions': result = await commandSessions(client, options); break
     case 'show': result = await commandShow(client, positional, options); break
+    case 'result': result = await commandResult(client, positional, options); break
     case 'messages': result = await commandMessages(client, positional, options); break
     case 'instructions': result = await commandInstructions(client, options); break
     case 'skills': result = await commandSkills(client, options); break
@@ -95,7 +97,10 @@ async function main() {
     case 'thinking': result = await commandThinking(client, positional, options); break
     case 'goal': result = await commandGoal(client, positional, options); break
     case 'wait': result = await commandWait(client, options); break
-    case 'spawn': result = await commandSpawn(client, options); break
+    case 'spawn':
+      if (positional.length) throw new Error('spawn accepts named options only')
+      result = await commandSpawn(client, options)
+      break
     case 'prompt': result = await commandPrompt(client, positional); break
     case 'abort': result = await commandAbort(client, positional); break
     case 'tasks': result = await commandTasks(client, options); break
@@ -121,5 +126,5 @@ async function main() {
 
 main().catch((error) => {
   process.stderr.write(`qf-api: ${error?.message || error}\n`)
-  process.exit(1)
+  process.exitCode = 1
 })

@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto'
+import { messagePreview, readResult, requestFailure } from './session-result.mjs'
 import {
   ALLOWED_ACCESS_MODES,
   ALLOWED_THINKING_LEVELS,
   DEFAULT_SPAWN_ACCESS_MODE,
   optionString,
   positiveInt,
+  readModelCatalog,
+  modelRefFromCatalogEntry,
   requireSelfSessionId,
   requiredOption,
   sleep,
 } from './client.mjs'
 import {
+  sensitiveText,
   summarizeOpenedProject,
   summarizeProject,
   summarizeSession,
@@ -171,20 +175,19 @@ export async function commandShow(client, positional, options) {
   const messages = Array.isArray(view.messages) ? view.messages : []
   return {
     sessionId: view.sessionId,
-    title: view.title ?? null,
+    title: sensitiveText(view.title) ? '[redacted]' : view.title ?? null,
     status: view.status ?? null,
-    modelRef: view.modelRef ?? null,
+    modelRef: spawnModelRef(view.modelRef),
     thinkingLevel: view.thinkingLevel ?? null,
     accessMode: view.accessMode ?? null,
     projectId: view.projectId ?? null,
     messagesAfter: view.messagesAfter ?? 0,
     totalMessages: view.messagesSummary?.count ?? messages.length,
-    goal: view.goal ?? null,
+    goal: view.goal && !sensitiveText(JSON.stringify(view.goal)) ? view.goal : null,
     messages: messages.map((message) => ({
       role: message.role ?? null,
       at: message.timestamp ?? null,
-      chars: typeof message.content === 'string' ? message.content.length : null,
-      preview: typeof message.content === 'string' ? message.content.slice(0, 200) : null,
+      ...messagePreview(message, 200),
     })),
   }
 }
@@ -204,7 +207,7 @@ export async function commandMessages(client, positional, options) {
     messages: messages.map((message) => ({
       role: message.role ?? null,
       at: message.timestamp ?? null,
-      preview: typeof message.content === 'string' ? message.content.slice(0, 400) : null,
+      preview: messagePreview(message, 400).preview,
     })),
   }
 }
@@ -263,33 +266,85 @@ export async function commandGoal(client, positional, options) {
   return client.post(`/api/agents/${encodeURIComponent(sessionId)}/goal`, body)
 }
 
+export async function commandResult(client, positional, options) {
+  if (!positional[0]) throw new Error('result needs a sessionId')
+  return readResult(client, positional[0], options)
+}
+
 export async function commandWait(client, options) {
   const sessionId = requireSelfSessionId(options)
   const timeoutSeconds = positiveInt(options.timeout, DEFAULT_WAIT_TIMEOUT_SECONDS)
   const intervalSeconds = positiveInt(options.interval, DEFAULT_WAIT_INTERVAL_SECONDS)
   const deadline = Date.now() + timeoutSeconds * 1000
-  let last = null
+  let last = { sessionId, terminal: null, outcome: 'unknown', delivery: 'unavailable', error: null, summary: null }
   while (Date.now() < deadline) {
-    last = summarizeSession(await client.get(`/api/agents/${encodeURIComponent(sessionId)}/status`))
-    if (last.isStreaming !== true && last.status !== 'running') return { ...last, timedOut: false }
-    await sleep(intervalSeconds * 1000)
+    const result = await readResult(client, sessionId, options, deadline)
+    if (!result) break
+    last = result
+    if (result.outcome !== 'running') return { ...last, timedOut: false }
+    await sleep(Math.min(intervalSeconds * 1000, Math.max(0, deadline - Date.now())))
   }
   return { ...last, timedOut: true, waitedSeconds: timeoutSeconds }
 }
 
-/**
- * 读取当前会话的思考档，使 spawn 默认继承父会话档位，读不到时静默回退。
- */
-async function resolveSelfThinkingLevel(client) {
+async function spawnParent(client) {
   const sessionId = process.env.QUICKFORGE_SESSION_ID
   if (!sessionId) return null
   try {
-    const state = await client.get(`/api/agents/${encodeURIComponent(sessionId)}/state`)
-    const level = state?.thinkingLevel
-    return ALLOWED_THINKING_LEVELS.includes(level) ? level : null
-  } catch {
+    return await client.get(`/api/agents/${encodeURIComponent(sessionId)}/state`)
+  } catch (error) {
+    if ([401, 403].includes(error.status)) throw new Error('Parent state access denied', { cause: error })
     return null
   }
+}
+
+/** Mirror the two selectable wire shapes in server/model-catalog.mjs without importing the server into the skill. */
+function spawnModelRef(value) {
+  const field = (s) => typeof s === 'string' && !sensitiveText(s) ? s.trim() : ''
+  const source = field(value?.source)
+  const modelId = field(value?.modelId || value?.id)
+  if (!modelId || (value.version !== undefined && value.version !== 1)) return null
+  if (source === 'custom' && field(value.providerId)) {
+    return { version: 1, source, providerId: field(value.providerId), modelId }
+  }
+  if (source !== 'legacy-custom' || !field(value.provider)) return null
+  const ref = { version: 1, source, provider: field(value.provider), modelId }
+  for (const key of ['api', 'baseUrl']) {
+    if (value[key] == null) continue
+    if (!field(value[key])) return null
+    ref[key] = field(value[key])
+  }
+  return ref
+}
+
+function matchesModel(entry, ref) {
+  const candidate = modelRefFromCatalogEntry(entry)
+  if (entry.quickforgeHidden || candidate.modelId !== ref.modelId) return false
+  if (ref.source === 'custom') return candidate.source === 'custom' && candidate.providerId === ref.providerId
+  const url = (value) => String(value || '').trim().replace(/\/$/, '')
+  return entry.provider === ref.provider && (!ref.api || ref.api === entry.api)
+    && (!ref.baseUrl || url(ref.baseUrl) === url(entry.baseUrl))
+}
+
+async function selectSpawnModel(client, explicit, parent) {
+  const refs = explicit.length ? explicit : [spawnModelRef(parent?.modelRef)]
+  if (!refs[0]) return { modelSource: 'fallback', modelFallbackReason: parent ? 'no_valid_reference' : 'no_parent_state' }
+  let entries
+  try {
+    entries = await readModelCatalog(client)
+  } catch (error) {
+    throw requestFailure('catalog', null, error)
+  }
+  let selected
+  for (const ref of refs) {
+    const matches = entries.filter((entry) => entry && matchesModel(entry, ref))
+    selected = matches.length === 1 ? spawnModelRef(modelRefFromCatalogEntry(matches[0])) : null
+    if (!selected) {
+      if (explicit.length) throw new Error('--model must identify one selectable model')
+      return { modelSource: 'fallback', modelFallbackReason: 'not_uniquely_selectable' }
+    }
+  }
+  return { modelSource: explicit.length ? 'flag' : 'inherited', modelRef: selected }
 }
 
 export async function commandSpawn(client, options) {
@@ -298,16 +353,37 @@ export async function commandSpawn(client, options) {
     ? options.project
     : (process.env.QUICKFORGE_PROJECT_ID || null)
 
-  const accessMode = typeof options['access-mode'] === 'string' ? options['access-mode'] : DEFAULT_SPAWN_ACCESS_MODE
-  if (!ALLOWED_ACCESS_MODES.includes(accessMode)) {
+  const accessMode = Object.hasOwn(options, 'access-mode') ? options['access-mode'] : DEFAULT_SPAWN_ACCESS_MODE
+  if (!ALLOWED_ACCESS_MODES.includes(accessMode) || Object.keys(options).some((key) => key !== 'access-mode' && /^access/i.test(key))) {
     throw new Error(`--access-mode needs one of: ${ALLOWED_ACCESS_MODES.join(', ')}`)
   }
 
-  const explicitThinking = typeof options.thinking === 'string' ? options.thinking : null
-  if (explicitThinking && !ALLOWED_THINKING_LEVELS.includes(explicitThinking)) {
+  const levels = Array.isArray(options.thinking) ? options.thinking : [options.thinking]
+  const validLevels = levels.length && levels.every((level) => ALLOWED_THINKING_LEVELS.includes(level))
+  if ((Object.hasOwn(options, 'thinking') && !validLevels)
+    || Object.keys(options).some((key) => key.startsWith('thinking='))) {
     throw new Error(`--thinking needs one of: ${ALLOWED_THINKING_LEVELS.join(', ')}`)
   }
-  const inheritedThinking = explicitThinking ? null : await resolveSelfThinkingLevel(client)
+  const explicitThinking = levels.at(-1)
+  if (Object.keys(options).some((key) => key.startsWith('model='))) throw new Error('--model needs a separate JSON argument')
+  const explicitModels = []
+  if (Object.hasOwn(options, 'model')) {
+    const values = Array.isArray(options.model) ? options.model : [options.model]
+    if (!values.length) throw new Error('--model needs a separate JSON argument')
+    for (const value of values) {
+      let ref
+      try {
+        ref = spawnModelRef(JSON.parse(value))
+      } catch {
+        ref = null
+      }
+      if (!ref) throw new Error('--model must be a JSON custom or legacy-custom model reference')
+      explicitModels.push(ref)
+    }
+  }
+  const parent = explicitThinking && explicitModels.length ? null : await spawnParent(client)
+  const selection = await selectSpawnModel(client, explicitModels, parent)
+  const inheritedThinking = ALLOWED_THINKING_LEVELS.includes(parent?.thinkingLevel) ? parent.thinkingLevel : null
   const thinkingLevel = explicitThinking || inheritedThinking || 'off'
 
   const createBody = {
@@ -319,19 +395,36 @@ export async function commandSpawn(client, options) {
     createBody.scope = 'project'
     createBody.projectId = projectId
   }
-  if (typeof options.model === 'string') createBody.modelRef = options.model
-  const created = await client.post(`/api/agents/${encodeURIComponent(sessionId)}`, createBody)
+  if (selection.modelRef) createBody.modelRef = selection.modelRef
+  let created
+  try {
+    created = await client.post(`/api/agents/${encodeURIComponent(sessionId)}`, createBody)
+  } catch (error) {
+    throw requestFailure('create', sessionId, error)
+  }
+  if (created.sessionId != null && created.sessionId !== sessionId) {
+    throw new Error(JSON.stringify({ stage: 'create', sessionId, type: 'session_mismatch', retryable: false }))
+  }
   const message = typeof options.message === 'string' ? options.message : ''
-  if (message) await client.post(`/api/agents/${encodeURIComponent(sessionId)}/prompt`, { message })
+  if (message) {
+    try {
+      await client.post(`/api/agents/${encodeURIComponent(sessionId)}/prompt`, { message })
+    } catch (error) {
+      throw requestFailure('prompt', sessionId, error)
+    }
+  }
   return {
-    sessionId: created.sessionId ?? sessionId,
+    sessionId,
     title: created.title ?? createBody.title,
     projectId: projectId ?? null,
     prompted: Boolean(message),
+    modelSource: selection.modelSource,
+    modelFallbackReason: selection.modelFallbackReason ?? null,
+    modelId: selection.modelRef?.modelId ?? null,
     accessMode: created.accessMode ?? accessMode,
     thinkingLevel: created.thinkingLevel ?? thinkingLevel,
     thinkingSource: explicitThinking ? 'flag' : (inheritedThinking ? 'inherited' : 'fallback'),
-    hint: 'Use "wait <sessionId>" to block until it finishes, or "show <sessionId>" for a read-only peek.',
+    hint: 'Use "wait --sessionId <id>" or "result <id>"; check outcome, not idle status.',
   }
 }
 

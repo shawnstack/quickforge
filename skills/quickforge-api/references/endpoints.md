@@ -14,16 +14,16 @@
 |---|---|---|---|
 | GET | `/api/health` | `whoami` | `ok` / `pid` / `port` / `mode` / `version` / `dataDir` / `workspaceRoot` / `project` |
 | GET | `/api/agents` | `agents` | 只含**内存中活跃**的会话；已归档的冷会话不在里面 |
-| GET | `/api/agents/:id/status` | `whoami` / `wait` | 轻量状态；会话不在内存时返回 404 |
-| GET | `/api/sessions/:id/view?tail=N` | `show` | 只读视图，**不唤醒**会话；长会话默认只回尾窗 |
+| GET | `/api/agents/:id/status` | `whoami` | 轻量状态；可能触发恢复 |
+| GET | `/api/sessions/:id/view?tail=N` | `show` / `result` / `wait` | 只读视图，**不唤醒**会话。按最新真实用户轮判定；终态之后的后台通知及回复不替换交付或证据，工具中间态上的通知不截断本轮。需要时扩大同一尾窗，不拼接跨轮响应 |
 | GET | `/api/agents/:id/messages?from=&limit=` | `messages` | 会触发会话恢复 |
 | GET | `/api/storage/sessions-metadata/index/lastModified?direction=desc&limit=&offset=` | `sessions` | 返回 `{ values, total }` |
 | GET | `/api/instructions?projectId=` | `instructions` | `{ base, systemPrompt, skills, ... }`，`systemPrompt` 体量大 |
 | GET | `/api/skills?available=true&projectId=` | `skills` | 当前会话真正能 `activate_skill` 的列表 |
 | GET | `/api/project` | `projects` | `{ project, projects }`；脚本只回 id/name/path/kind/active |
-| GET | `/api/agents/:id/state` | `whoami` / `spawn` / `task-add` | 读**自己**的 `modelRef` / `thinkingLevel`：`spawn` 靠它继承思考档，`task-add` 靠它把任务绑到同一个模型上。会话被驱逐或未建好时 404，调用方必须能接受 |
+| GET | `/api/agents/:id/state` | `whoami` / `spawn` / `task-add` | 读**自己**的 `modelRef` / `thinkingLevel`：`spawn` 靠它继承模型与思考档，`task-add` 靠它把任务绑到同一个模型上。会话被驱逐或未建好时 404，调用方必须能接受 |
 | GET | `/api/agents/:id/context-usage` | `context` | 上下文预算「油表」：`usage.inputTokens` / `contextWindow` / `percent` / `remainingTokens` / `breakdown` / `inputTokenSource`。轻量，不返回消息体；会话被驱逐时先尝试恢复，仍无则 404 |
-| GET | `/api/models/catalog` | `task-add` | 模型目录。只在 `--model` 显式指定、或读不到自己状态时用；`task-add --model` 收的是目录里的模型 id，不是引用对象 |
+| GET | `/api/models/catalog` | `task-add` / `spawn` | `spawn` 创建前按可选目录核对显式 JSON 引用或继承的父引用，POST 只发引用对象；`task-add --model` 收的是目录里的模型 id |
 | GET | `/api/bots` | `bots` / `bot` / `bot-create` / `bot-messages` / `bot-memory` / `bot-wake` | bot 列表（每项含 `busy` / `status`）。也是所有按名字定位的命令共享的**名字→id 解析前置**（名字全局唯一） |
 | GET | `/api/bots/:id` | `bot` | 单个 bot 详情：`publicBot` + `busy` + `status` |
 | GET | `/api/bots/:id/memory` | `bot-memory` | `{ content, file }`；脚本只回 `content`（`file` 是服务端绝对路径） |

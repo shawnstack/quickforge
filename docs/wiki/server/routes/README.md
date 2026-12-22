@@ -45,7 +45,7 @@
 | `memory.mjs` | 26 | 全局记忆 MEMORY.md 读写（/api/memory） |
 | `message-attachments.mjs` | 56 | 会话附件读取（?raw=1 返回字节，默认 JSON 返回 content 与元数据） |
 | `plugins.mjs` | 172 | 本地插件管理、启停、删除非内置插件、特性开关查询（`/api/plugins/features`，附带 `serverBootId`）、重载、UI 资源与审计（/api/plugins*） |
-| `session-view.mjs` | 207 | 只读会话视图（/api/sessions/:id/view 尾部窗口 + ?beforeSeq= 按需取更早一页 + /turns 轮次索引 + /messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
+| `session-view.mjs` | 294 | 只读会话视图（/api/sessions/:id/view 尾部窗口，冷读后复查活跃态和存储修订；刚挂载且修订、消息数、尾摘要与用户轮匹配时补回持久终态及起止时间，不复活旧 running；供 qf-api result / wait 读取最新轮，按用户与助手或工具结果边界复用进程内已观察到的通知前终态与脱敏错误分类；/messages/:seq/tool-result 取回截断的工具输出；均不建运行时） |
 | `terminal.mjs` | 214 | 交互式终端 PTY 会话管理与 WebSocket 升级（/api/terminal/*） |
 | `ssh.mjs` | 285 | SSH 远程主机 CRUD、连接测试/断开、~/.ssh/config 导入、Host Key TOFU 挑战确认、远端目录浏览与 /api/ssh/events SSE 流 |
 | `workspace-remote-service.mjs` | 144 | SSH 远程工作区文件树、搜索、文本读取、二进制嗅探与静态预览代理 |

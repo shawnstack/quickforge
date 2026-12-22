@@ -16,6 +16,7 @@ export function stripTrailingSlash(value) {
 export function parseArgs(argv) {
   const options = {}
   const positional = []
+  const priorSpawnValues = { model: [], thinking: [] }
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index]
     if (token === '--') {
@@ -27,12 +28,19 @@ export function parseArgs(argv) {
       continue
     }
     const key = token.slice(2)
+    if (key === 'access-mode' && Object.hasOwn(options, key)) throw new Error('Duplicate --access-mode')
+    if (Object.hasOwn(priorSpawnValues, key) && Object.hasOwn(options, key)) priorSpawnValues[key].push(options[key])
     const next = argv[index + 1]
     if (next === undefined || next.startsWith('--')) {
       options[key] = true
     } else {
       options[key] = next
       index += 1
+    }
+  }
+  if (positional[0] === 'spawn') {
+    for (const [key, prior] of Object.entries(priorSpawnValues)) {
+      if (prior.length) options[key] = [...prior, options[key]]
     }
   }
   return { options, positional }

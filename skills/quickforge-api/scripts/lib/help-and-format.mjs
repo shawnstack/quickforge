@@ -7,6 +7,8 @@ Read-only:
   sessions [--limit N]          List stored sessions, newest first
   show <sessionId> [--tail N]   Read-only session view (does not wake it)
   messages <sessionId> [--from N] [--limit N]
+  result <sessionId> [--project ID] [--turn ID]   Read latest turn without waking it
+        outcome: running|completed|failed|cancelled|empty|unknown; only completed has a summary.
   instructions [--projectId ID] [--system-prompt]
   skills [--projectId ID]       Skills this session can activate
 
@@ -21,11 +23,14 @@ Self control (own session by default):
         call it on myself) -> queues ONE forced compaction that lands before
         the next model request, so the same turn carries on with the summary.
         Response field scheduled=true means "queued, not done yet".
-  wait [--sessionId ID] [--timeout S] [--interval S]
+  wait [--sessionId ID] [--timeout S] [--interval S] [--project ID] [--turn ID]
+        Poll result while running. timedOut does not mean failure; no prompt is retried.
 
 Other sessions:
-  spawn [--title T] [--message M] [--project ID] [--model REF] [--thinking LEVEL]
+  spawn [--title T] [--message M] [--project ID] [--model JSON] [--thinking LEVEL]
         [--access-mode default|full-access]
+        --model: pass show.modelRef as one JSON argument (custom or legacy-custom).
+        Otherwise inherits my model; modelSource=flag|inherited|fallback (server default).
         title defaults to "Sub session"; thinking defaults to my current level; access-mode defaults to
         full-access (sub session runs without per-tool approvals)
   prompt <sessionId> <message...>
@@ -186,20 +191,50 @@ export function summarizeBotDetail(bot, extra = {}) {
   }
 }
 
-/**
- * 提取会话 view 中消息的文本预览，兼容 string（user）与 parts 数组（assistant）。
- */
-export function messagePreview(message, maxChars) {
-  const content = message?.content
-  if (typeof content === 'string') {
-    return { chars: content.length, preview: content.slice(0, maxChars) }
-  }
-  if (Array.isArray(content)) {
-    let text = ''
-    for (const part of content) {
-      if (part?.type === 'text' && typeof part.text === 'string') text += part.text
+const privateField = /(?:reasoning(?:[-_ ]?content)?|thinking|private[-_ ]?key|stdout|stderr)["']?\s*[:=]/i
+
+const toolEnvelope = /["'](?:role|type)["']\s*:\s*["'](?:tool(?:[_-]?(?:call|use|result|output))?|function[_-]?call(?:_output)?)["']|["'](?:tool[_-]?(?:calls?|results?|outputs?|input)|arguments)["']\s*:/i
+const credentialField = /(?:api[-_ ]?key|token|password|passwd|secret|authorization|cookie|密码|密钥)["']?\s*[:=]/i
+
+export function sensitiveText(text) {
+  return privateField.test(text) || toolEnvelope.test(text) || credentialField.test(text)
+    || /<\/?(?:think(?:ing)?|analysis|reasoning|tool_call|tool_result|task-notification)\b|data:[^\s,]*;base64,|-----BEGIN [^-]*PRIVATE KEY|\b(?:bearer|basic)\s+\S|\b(?:sk-|gh[pousr]_|github_pat_|AKIA)[\w-]{6,}|:\/\/[^/\s]+@|\beyJ[\w-]+\.[\w-]+\.|(?:stdout|stderr) preview:/i.test(text)
+}
+
+export function hasToolCall(message) {
+  const parts = Array.isArray(message?.content) ? message.content : [message?.content]
+  return parts.some((part) => ['toolCall', 'tool_use', 'tool_call'].includes(part?.type))
+}
+
+/** Only visible user/assistant text is eligible; never stringify arbitrary parts or tool output. */
+export function messageDisplay(message, maxChars) {
+  const summary = (type, visible = false) => ({ chars: null, preview: `[${type}]`.slice(0, maxChars), visible })
+  if (message?.details?.quickforgeBackgroundCommand || ['toolResult', 'tool'].includes(message?.role)) return summary('tool result')
+  if (!['user', 'user-with-attachments', 'assistant'].includes(message?.role)) return summary('non-text')
+  if (message.stopReason === 'error' || message.errorMessage) return summary('error')
+  const content = message.content
+  const parts = Array.isArray(content) ? content : [content]
+  const text = typeof content === 'string' ? content : parts
+    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .map((part) => part.text).join('')
+  if (text.trim()) {
+    const publicText = text.replace(/<(think(?:ing)?|analysis|reasoning|tool_call|tool_result|task-notification)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '').trim()
+    if (!publicText) return summary('non-text')
+    if (sensitiveText(text)) {
+      const prefix = publicText.split(credentialField, 1)[0]
+      const visible = !privateField.test(publicText) && !toolEnvelope.test(publicText)
+        && !sensitiveText(prefix) && !/^[{[]/.test(prefix) && /[\p{L}\p{N}]/u.test(prefix)
+      return summary('redacted', visible)
     }
-    if (text) return { chars: text.length, preview: text.slice(0, maxChars) }
+    return { chars: text.length, preview: text.slice(0, maxChars), visible: true }
   }
-  return { chars: null, preview: null }
+  if (hasToolCall(message)) return summary('tool call')
+  if (parts.some((p) => p?.type === 'image') || message.attachments?.some?.((p) => p?.type === 'image')) return summary('image', true)
+  if (message.attachments?.length || parts.some((p) => p && typeof p === 'object' && p.type !== 'text')) return summary('non-text')
+  return { chars: 0, preview: '[empty]', visible: false }
+}
+
+export function messagePreview(message, maxChars) {
+  const { chars, preview } = messageDisplay(message, maxChars)
+  return { chars, preview }
 }

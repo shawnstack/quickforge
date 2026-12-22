@@ -37,7 +37,7 @@ function ActivityList({ items, title, view, onNavigate }: {
   const [limit, setLimit] = useState(3)
   if (!items.length) return null
   return (
-    <section className="border-t border-border/40 py-3">
+    <section className="border-t border-[color-mix(in_oklab,var(--border)_40%,transparent)] py-3">
       <h3 className="mb-1 text-xs font-medium text-muted-foreground">{title}</h3>
       {items.slice(0, limit).map(({ text, time, target, files }) => {
         const reflection = 'runId' in target
@@ -94,8 +94,8 @@ export function BotPinnedSummary({ input, view, children, onNavigate }: {
       </div>
       <ActivityList items={recent} view={view} title={l.recent} onNavigate={onNavigate} />
       <ActivityList items={away} view={view} title={l.away} onNavigate={onNavigate} />
-      <div className="empty:hidden border-t border-border/40 py-3">{children}</div>
-      <details className="group border-t border-border/40 pt-2 text-xs text-muted-foreground">
+      <div className="empty:hidden border-t border-[color-mix(in_oklab,var(--border)_40%,transparent)] py-3">{children}</div>
+      <details className="group border-t border-[color-mix(in_oklab,var(--border)_40%,transparent)] pt-2 text-xs text-muted-foreground">
         <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1.5 hover:text-foreground">
           <Activity className={cn('size-4', error && 'text-destructive')} />
           {heartbeat.enabled ? l.next : l.off}

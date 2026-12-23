@@ -313,7 +313,7 @@ describe('thinking header visibility contract', () => {
     expect(headerRule).toMatch(/\bdisplay: flex;/)
     expect(headerRule).toMatch(/(?:^|[;{])\s*width: 100%;/)
     expect(headerRule).toContain('box-sizing: border-box;')
-    expect(headerRule).toContain('gap: 0.375rem;')
+    expect(headerRule).toContain('gap: 0.5rem;')
 
     const hintRule = css.match(/\.quickforge-process-thinking-hint \{[^}]*\}/)?.[0] ?? ''
     expect(hintRule).toContain('flex: 1 1 auto;')
@@ -323,6 +323,38 @@ describe('thinking header visibility contract', () => {
     expect(css).toMatch(
       /\.quickforge-process-thinking-hint \.quickforge-marquee-view \{\s*position: absolute;\s*inset: 0;/,
     )
+  })
+
+  it('aligns process thinking rows with tool rows on geometry, chevron visibility, hover states, and panel spacing', () => {
+    const iconBoxRule = css.match(
+      /\.quickforge-process-thinking-icon,\s*\.quickforge-process-thinking-chevron \{[^}]*\}/,
+    )?.[0] ?? ''
+    expect(iconBoxRule).toContain('width: 0.875rem;')
+    expect(iconBoxRule).toContain('height: 0.875rem;')
+
+    const iconSvgRule = css.match(
+      /\.quickforge-process-thinking-icon svg,\s*\.quickforge-process-thinking-chevron svg \{[^}]*\}/,
+    )?.[0] ?? ''
+    expect(iconSvgRule).toContain('width: 0.875rem;')
+    expect(iconSvgRule).toContain('height: 0.875rem;')
+
+    const chevronRule = css.match(/\n\n\.quickforge-process-thinking-chevron \{[^}]*\}/)?.[0] ?? ''
+    expect(chevronRule).toContain('margin-left: -0.25rem;')
+    expect(chevronRule).toContain('opacity: 0.62;')
+    expect(chevronRule).not.toContain('visibility: hidden;')
+
+    const expandedChevronRule = css.match(/(?:^|\n)\.quickforge-process-thinking-chevron-expanded \{[^}]*\}/)?.[0] ?? ''
+    expect(expandedChevronRule).toContain('transform: rotate(90deg);')
+    expect(expandedChevronRule).toContain('opacity: 1;')
+
+    expect(css).toContain('.quickforge-process-thinking-header:hover .quickforge-process-thinking-icon')
+    expect(css).toContain(':is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool) > .quickforge-tool-summary:hover')
+    expect(css).toContain(':is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool)[open] > .quickforge-tool-summary .quickforge-tool-chevron')
+    expect(css).toContain('.quickforge-process-body .quickforge-tool-summary')
+    expect(css).toContain('.quickforge-process-body .qf-tool-message .quickforge-tool-panel.mt-3')
+
+    const workflowCardRule = css.match(/\.quickforge-workflow-card \{[^}]*\}/)?.[0] ?? ''
+    expect(workflowCardRule).toContain('gap: 0.5rem;')
   })
 
   it('covers the adopted header wherever the decoration layer can place it', () => {

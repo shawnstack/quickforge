@@ -78,8 +78,18 @@
     transform 160ms ease;
 }
 
+:is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool) > .quickforge-tool-summary {
+  transition: color 160ms ease;
+}
+
+:is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool) > .quickforge-tool-summary:hover,
+:is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool) > .quickforge-tool-summary:focus-visible {
+  color: color-mix(in oklab, var(--foreground) 86%, transparent);
+}
+
 :is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool) > .quickforge-tool-summary:hover .quickforge-tool-chevron,
-:is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool) > .quickforge-tool-summary:focus-visible .quickforge-tool-chevron {
+:is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool) > .quickforge-tool-summary:focus-visible .quickforge-tool-chevron,
+:is(.quickforge-local-tool, .quickforge-mcp-tool, .quickforge-default-tool)[open] > .quickforge-tool-summary .quickforge-tool-chevron {
   opacity: 1;
 }
 
@@ -132,7 +142,8 @@
 
 .qf-thinking-block > .thinking-header:not(.quickforge-process-thinking-header):hover > svg,
 .qf-thinking-block > .thinking-header:not(.quickforge-process-thinking-header):focus-visible > svg,
-.qf-thinking-block > .thinking-header:not(.quickforge-process-thinking-header):focus-within > svg {
+.qf-thinking-block > .thinking-header:not(.quickforge-process-thinking-header):focus-within > svg,
+.qf-thinking-block > .thinking-header:not(.quickforge-process-thinking-header)[aria-expanded='true'] > svg {
   visibility: visible;
   opacity: 1;
   transition-delay: 0s;
@@ -144,7 +155,7 @@
   min-height: 1.625rem;
   box-sizing: border-box;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
   padding-top: 0;
   padding-bottom: 0;
   color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
@@ -156,15 +167,16 @@
   transition: color 160ms ease;
 }
 
-.quickforge-process-body .qf-thinking-block > .quickforge-process-thinking-header:hover {
+.quickforge-process-body .qf-thinking-block > .quickforge-process-thinking-header:hover,
+.quickforge-process-body .qf-thinking-block > .quickforge-process-thinking-header:focus-visible {
   color: color-mix(in oklab, var(--foreground) 86%, transparent);
 }
 
 .quickforge-process-thinking-icon,
 .quickforge-process-thinking-chevron {
   display: inline-flex;
-  width: 1rem;
-  height: 1rem;
+  width: 0.875rem;
+  height: 0.875rem;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -172,12 +184,18 @@
 
 .quickforge-process-thinking-icon {
   color: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
+  transition: color 160ms ease;
+}
+
+.quickforge-process-thinking-header:hover .quickforge-process-thinking-icon,
+.quickforge-process-thinking-header:focus-visible .quickforge-process-thinking-icon {
+  color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
 }
 
 .quickforge-process-thinking-icon svg,
 .quickforge-process-thinking-chevron svg {
-  width: 1rem;
-  height: 1rem;
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .quickforge-process-thinking-label {
@@ -215,25 +233,23 @@
 }
 
 .quickforge-process-thinking-chevron {
-  visibility: hidden;
-  opacity: 0;
+  margin-left: -0.25rem;
+  opacity: 0.62;
   pointer-events: none;
   transition:
-    visibility 0s linear 140ms,
     opacity 140ms ease,
     transform 160ms ease;
 }
 
 .quickforge-process-thinking-chevron-expanded {
   transform: rotate(90deg);
+  opacity: 1;
 }
 
 .quickforge-process-thinking-header:hover .quickforge-process-thinking-chevron,
 .quickforge-process-thinking-header:focus-visible .quickforge-process-thinking-chevron,
 .quickforge-process-thinking-header:focus-within .quickforge-process-thinking-chevron {
-  visibility: visible;
   opacity: 1;
-  transition-delay: 0s;
 }
 
 .quickforge-process-thinking-hint {
@@ -324,7 +340,8 @@
   background: transparent !important;
 }
 
-.qf-chat-panel .quickforge-tool-summary {
+.qf-chat-panel .quickforge-tool-summary,
+.quickforge-process-body .quickforge-tool-summary {
   box-sizing: border-box;
   min-height: 1.625rem;
 }
@@ -384,7 +401,8 @@ html.dark .quickforge-tool-status-dot {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
 }
 
-.quickforge-process-body .qf-tool-message details > .mt-3.space-y-3 {
+.quickforge-process-body .qf-tool-message details > .mt-3.space-y-3,
+.quickforge-process-body .qf-tool-message .quickforge-tool-panel.mt-3 {
   margin-top: 0.375rem !important;
 }
 

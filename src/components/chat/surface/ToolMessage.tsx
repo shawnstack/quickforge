@@ -136,12 +136,12 @@ function resultTextOutput(result: ToolResultMessage): { text: string; isJson: bo
 }
 
 function ToolStatusIcon({ state }: { state: ToolCardState }) {
-  if (state === 'inprogress') return <Loader2 className="inline-block size-4 animate-spin text-foreground" />
+  if (state === 'inprogress') return <Loader2 className="quickforge-tool-type-icon inline-block size-3.5 shrink-0 animate-spin text-foreground" />
   return (
     <Code
       className={cn(
-        'inline-block size-4',
-        state === 'error' ? 'quickforge-tool-type-icon text-muted-foreground' : 'text-green-600 dark:text-green-500',
+        'quickforge-tool-type-icon inline-block size-3.5 shrink-0',
+        state === 'error' ? 'text-muted-foreground' : 'text-green-600 dark:text-green-500',
       )}
     />
   )
@@ -196,12 +196,14 @@ function DefaultToolCardBody({
         summary={
           <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
             <ToolStatusIcon state={state} />
-            <span className="truncate">
-              {headerText}
-              {result ? `: ${toolName}` : ''}
+            <span className="quickforge-tool-title min-w-0">
+              <span className="quickforge-tool-label">
+                {headerText}
+                {result ? `: ${toolName}` : ''}
+              </span>
+              {renderToolChevron()}
+              {state === 'error' ? renderStatusIcon('error') : null}
             </span>
-            {renderToolChevron()}
-            {state === 'error' ? renderStatusIcon('error') : null}
           </summary>
         }
       >

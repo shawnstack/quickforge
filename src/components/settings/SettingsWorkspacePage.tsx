@@ -34,6 +34,7 @@ import { useUIStore } from '@/stores/ui-store'
 type SettingsWorkspacePageProps = {
   initialTab: SettingsInitialTab
   customProvider?: string
+  needsModelSetup?: boolean
   onBack: () => void
 }
 
@@ -86,11 +87,16 @@ const SETTINGS_SEARCH_INPUT_PROPS = {
   spellCheck: false,
 } as const
 
-export function SettingsWorkspacePage({ initialTab, customProvider, onBack }: SettingsWorkspacePageProps) {
-  const settings = useMemo(() => createSettingsTabs(customProvider), [customProvider])
+export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSetup, onBack }: SettingsWorkspacePageProps) {
+  const settings = useMemo(
+    () => createSettingsTabs(customProvider, { needsModelSetup, onFinishModelSetup: onBack }),
+    [customProvider, needsModelSetup, onBack],
+  )
   const defaultTabIndex = Math.max(0, settings.indexOf(initialTab))
   const [selectedTabIndex, setSelectedTabIndex] = useState<number | undefined>()
-  const [mobileDetail, setMobileDetail] = useState<number | null>(null)
+  const [mobileDetail, setMobileDetail] = useState<number | null>(() => (
+    needsModelSetup && initialTab === 'customModels' ? defaultTabIndex : null
+  ))
   const [searchQuery, setSearchQuery] = useState('')
   const activeTabIndex = selectedTabIndex ?? defaultTabIndex
   const activeItem = settings.items[activeTabIndex] ?? settings.items[0]

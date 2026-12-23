@@ -6,12 +6,12 @@
 
 | Hook 文件 | 行数 | 用途 |
 |-----------|------|------|
-| [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 249 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准 + 会话恢复 |
+| [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 260 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准（含新手引导状态）+ 优先 `startDeferredSession` 启动空态与会话恢复 |
 | [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 498 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
 | [useChatActions.ts](../../../../src/hooks/useChatActions.ts) | 339 | 聊天操作：发送消息、回滚、分叉、复制、重试；按位置的动作入参是会话绝对 seq |
-| [useModelActions.ts](../../../../src/hooks/useModelActions.ts) | 290 | 模型操作：选择模型、切换访问模式、管理工具 |
+| [useModelActions.ts](../../../../src/hooks/useModelActions.ts) | 265 | 模型操作：选择模型、预设直达模型设置（`openModelSetupPreset`）、首次激活优先进入延迟空态、切换访问模式 |
 | [useSessionActions.ts](../../../../src/hooks/useSessionActions.ts) | 158 | 会话操作：归档、置顶、重命名、刷新 |
-| [useSessionPagination.ts](../../../../src/hooks/useSessionPagination.ts) | 412 | 会话分页加载兼容层：四路分页状态（pinned/global/projectPages/projectTimelinePage）已迁入 `src/stores/sessions-store.ts`（zustand），本 hook 保留请求编排与返回契约；`refreshSessions()` 带 `REFRESH_SESSIONS_MERGE_MS`（250ms）in-flight 合并——窗口内重复调用复用同一轮 Promise，合并进来的 `broadcast` 需求仍在轮尾触发一次广播 |
+| [useSessionPagination.ts](../../../../src/hooks/useSessionPagination.ts) | 416 | 会话分页加载兼容层：四路分页状态与 `globalLoaded` 标记已迁入 `src/stores/sessions-store.ts`（zustand），本 hook 保留请求编排与返回契约；`refreshSessions()` 带 `REFRESH_SESSIONS_MERGE_MS`（250ms）in-flight 合并——窗口内重复调用复用同一轮 Promise，合并进来的 `broadcast` 需求仍在轮尾触发一次广播 |
 | [useProject.ts](../../../../src/hooks/useProject.ts) | 265 | 项目域兼容层：activeProject / projects / defaultWorkspace / expandedProjectIds / selectingProject / projectPickerOpen 已迁入 `src/stores/project-store.ts`（zustand，expandedProjectIds 的 localStorage 持久化为 action 内直写），返回结构与签名不变，仅 App.tsx 消费；fetch/api-cache 与 switch/path/create/reorder 等 POST 副作用编排保留在 hook。`applyActiveProject` 是写「当前项目」的唯一出口，拒绝 `kind: 'bot'` 的目录（bot 目录是注册项目，但不是用户的项目）。含 `defaultWorkspace`（全局对话默认工作目录的合成 project，由 `/api/project` 的 `defaultWorkspaceRoot` 构造）与 `createProjectInWorkspace(name)`（`POST /api/project/create`，在默认 workspace 下建目录并激活） |
 | [useProjectActions.ts](../../../../src/hooks/useProjectActions.ts) | 59 | 项目操作：切换、添加、删除 |
 | [useAgentAccessActions.ts](../../../../src/hooks/useAgentAccessActions.ts) | 67 | Agent 访问模式操作 |
@@ -62,7 +62,7 @@
 
 ## 核心 Hooks 说明
 
-### useAppBootstrap.ts (249 行)
+### useAppBootstrap.ts (260 行)
 
 应用启动时执行的一次性初始化（含 Settings 快照 stale-while-revalidate 加速）:
 1. 发起本地 IndexedDB 设置快照读取（语言/外观/字号/工具展示，`app-settings-cache` store），命中即预应用；异步读取不阻塞后续序列
@@ -97,13 +97,13 @@
 - `copyAnswer(text)` — 复制回答到剪贴板
 - `performRollback`（内部）**不写消息数组**：截断后的历史由 `ServerAgent.rollback(messageIndex)` 自己采纳并广播，hook 只拿返回结果判断成功与否。agent 层把下标加上 `messageBaseSeq` 换成服务端全量下标发过去，响应按「全量坐标」采纳（`baseSeq` 归零）。重试的乐观截断走 agent 的 `trimTrailingMessages(keepCount)`，因此消息数组只剩 `ServerAgent.applyLog` 一个写入入口
 
-### useModelActions.ts (290 行)
+### useModelActions.ts (265 行)
 
 模型/供应商配置操作:
-- `openModelSetup()` — 打开设置对话框
-- `selectModel(model)` — 切换当前模型；聊天模型选择器只显示未隐藏的自定义模型
-- 初始化/切换活动模型
-- Agent 访问模式与 workspace 工具的启用/禁用同步
+- `openModelSettings()` / `openModelSetupPreset(preset)` — 打开自定义模型设置页，或通过预设深链直达对应服务商草稿
+- `activateConfiguredModel()` — 激活首个可用模型，无当前 agent 时优先通过 `startDeferredSession` 进入新对话空态
+- `openCustomModelSelector()` — 切换当前模型；聊天模型选择器只显示未隐藏的自定义模型
+- 初始化/切换活动模型与思考等级同步
 
 ### useCrossTabSync.ts (101 行)
 
@@ -111,7 +111,7 @@
 - 同步事件: `sessions-changed`, `projects-changed`, `settings-changed`
 - 页面可见性变化时自动刷新 (`visibilitychange`)
 
-### useSessionPagination.ts (412 行)
+### useSessionPagination.ts (416 行)
 
 - 全局/项目会话分页 (每页 20 条)
 - 四路分页状态存于 `src/stores/sessions-store.ts`（zustand，action 引用恒定，set 同步应用）；hook 为兼容层，返回结构与签名不变，仅 App.tsx 消费

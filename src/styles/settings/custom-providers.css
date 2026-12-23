@@ -546,10 +546,62 @@
   }
 }
 
+.quickforge-providers-ready-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.875rem 1rem;
+  border: 1px solid color-mix(in oklab, var(--primary) 30%, var(--border));
+  border-radius: 0.875rem;
+  background: color-mix(in oklab, var(--primary) 6%, var(--card));
+  animation: quickforge-providers-pop-in var(--quickforge-dur-base, 180ms) var(--quickforge-ease-out);
+}
+
+.quickforge-providers-ready-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.quickforge-providers-ready-icon {
+  margin-top: 0.125rem;
+  color: var(--primary);
+}
+
+.quickforge-providers-ready-text {
+  min-width: 0;
+}
+
+.quickforge-providers-ready-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--foreground);
+  line-height: 1.35;
+}
+
+.quickforge-providers-ready-desc {
+  margin-top: 0.125rem;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+  line-height: 1.45;
+}
+
+.quickforge-providers-ready-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .quickforge-providers-popover,
   .quickforge-providers-detail,
-  .quickforge-providers-backdrop {
+  .quickforge-providers-backdrop,
+  .quickforge-providers-ready-banner {
     animation: none;
     transition: none;
   }

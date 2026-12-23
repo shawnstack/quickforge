@@ -404,6 +404,7 @@ export function useAppWorkspaceServices({
     loadProject,
     initAgentAccessMode,
     createAgent,
+    startDeferredSession: agentManager.startDeferredSession,
     loadSession: loadAgentSession,
     setNeedsModelSetup,
     onStorageReady: setStorage,

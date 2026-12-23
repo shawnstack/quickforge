@@ -9,7 +9,12 @@ import {
 
 export type { SettingsInitialTab }
 
-export function createSettingsTabs(customProvider?: string) {
+export type CreateSettingsTabsOptions = {
+  needsModelSetup?: boolean
+  onFinishModelSetup?: () => void
+}
+
+export function createSettingsTabs(customProvider?: string, options?: CreateSettingsTabsOptions) {
   const items = settingsTabDefinitions.map((definition) => {
     const { key, name, description, group, keywords } = definition
     return {
@@ -19,7 +24,13 @@ export function createSettingsTabs(customProvider?: string) {
       beta: (definition as { beta?: boolean }).beta === true,
       getTabName: () => t(name),
       getDescription: description ? () => t(description) : undefined,
-      content: createElement(ReactSettingsTabContent, { key: `${key}:${customProvider ?? ''}`, tabKey: key, customProvider }),
+      content: createElement(ReactSettingsTabContent, {
+        key: `${key}:${customProvider ?? ''}`,
+        tabKey: key,
+        customProvider,
+        needsModelSetup: options?.needsModelSetup,
+        onFinishModelSetup: options?.onFinishModelSetup,
+      }),
     }
   })
   const groups = settingsTabGroupDefinitions.map((group) => ({

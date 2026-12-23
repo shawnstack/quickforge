@@ -287,4 +287,28 @@ describe('useAppBootstrap settings snapshot (stale-while-revalidate)', () => {
     expect(reactStub.states[1]).toBeUndefined()
     expect(loggerMocks.error).not.toHaveBeenCalled()
   })
+
+  it('prefers startDeferredSession over creating an empty server session when provided', async () => {
+    const createAgent = vi.fn(async () => undefined)
+    const startDeferredSession = vi.fn(async () => undefined)
+    useAppBootstrap({
+      storageRef: { current: null },
+      backendRef: { current: null },
+      activeModelRef: { current: localModel() },
+      agentAccessModeRef: { current: 'default' },
+      taskMapRef: { current: new Map() },
+      refreshSessions: vi.fn(async () => undefined),
+      loadProject: vi.fn(async () => undefined),
+      initAgentAccessMode: vi.fn(async () => 'default'),
+      createAgent: createAgent as never,
+      startDeferredSession: startDeferredSession as never,
+      loadSession: vi.fn(async () => false) as never,
+      setNeedsModelSetup: vi.fn(),
+    })
+    await flushMicrotasks()
+
+    expect(startDeferredSession).toHaveBeenCalledWith({ scope: 'global' })
+    expect(createAgent).not.toHaveBeenCalled()
+    expect(reactStub.states[0]).toBe(true)
+  })
 })

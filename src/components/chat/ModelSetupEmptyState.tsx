@@ -1,40 +1,79 @@
-import { Bot, Database, Plus, Sparkles } from 'lucide-react'
+import { ArrowRight, Bot, Database, Plus, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { t } from '@/lib/i18n'
+import { PROVIDER_PRESETS, type PresetKey } from '@/components/settings/custom-providers/shared'
+import { t, type AppTextKey } from '@/lib/i18n'
 
 type ModelSetupEmptyStateProps = {
   onAddModel: () => void
-  onUseExample: () => void
+  onSelectPreset: (preset: PresetKey) => void
 }
 
-export function ModelSetupEmptyState({ onAddModel, onUseExample }: ModelSetupEmptyStateProps) {
+type SetupPresetItem = {
+  key: PresetKey
+  labelKey: AppTextKey
+  subText: string
+}
+
+const SETUP_PRESETS: readonly SetupPresetItem[] = [
+  { key: 'deepseek', labelKey: 'presetDeepseek', subText: PROVIDER_PRESETS.deepseek.baseUrl },
+  { key: 'openai', labelKey: 'presetOpenai', subText: PROVIDER_PRESETS.openai.baseUrl },
+  { key: 'glm', labelKey: 'presetGlm', subText: PROVIDER_PRESETS.glm.baseUrl },
+  { key: 'ollama', labelKey: 'presetOllama', subText: PROVIDER_PRESETS.ollama.baseUrl },
+  { key: 'litellm', labelKey: 'presetLitellm', subText: PROVIDER_PRESETS.litellm.baseUrl },
+  { key: 'custom', labelKey: 'presetManual', subText: '' },
+]
+
+/** 首次无可用模型时的引导空态：提供高频服务商预设直达草稿，替代盲目写入示例连接。 */
+export function ModelSetupEmptyState({ onAddModel, onSelectPreset }: ModelSetupEmptyStateProps) {
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-      <div className="w-full max-w-xl rounded-xl border border-border bg-background p-6 text-center">
-        <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Bot className="size-6" />
-        </div>
-        <h2 className="mt-4 text-lg font-medium text-foreground">{t('modelSetupTitle')}</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">{t('modelSetupDescription')}</p>
-
-        <div className="mt-5 grid gap-3 rounded-xl border border-border p-4 text-left text-sm">
-          <div className="flex gap-3">
-            <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
-            <span className="text-muted-foreground">{t('modelSetupSupports')}</span>
+    <div className="quickforge-model-setup">
+      <div className="quickforge-model-setup-card">
+        <div className="quickforge-model-setup-head">
+          <div className="quickforge-model-setup-icon" aria-hidden="true">
+            <Bot className="size-5" />
           </div>
-          <div className="flex gap-3">
-            <Database className="mt-0.5 size-4 shrink-0 text-primary" />
-            <span className="text-muted-foreground">{t('modelSetupLocalStorage')}</span>
-          </div>
+          <h2 className="quickforge-model-setup-title">{t('modelSetupTitle')}</h2>
+          <p className="quickforge-model-setup-desc">{t('modelSetupDescription')}</p>
         </div>
 
-        <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+        <div className="quickforge-model-setup-section">
+          <div className="quickforge-model-setup-section-label">{t('modelSetupQuickPick')}</div>
+          <div className="quickforge-model-setup-presets">
+            {SETUP_PRESETS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className="quickforge-model-setup-preset"
+                data-preset={item.key}
+                onClick={() => onSelectPreset(item.key)}
+              >
+                <span className="quickforge-model-setup-preset-copy">
+                  <span className="quickforge-model-setup-preset-name">{t(item.labelKey)}</span>
+                  <span className="quickforge-model-setup-preset-sub">
+                    {item.subText || t('presetManualSub')}
+                  </span>
+                </span>
+                <ArrowRight className="quickforge-model-setup-preset-arrow size-3.5" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="quickforge-model-setup-meta">
+          <div className="quickforge-model-setup-meta-row">
+            <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t('modelSetupSupports')}</span>
+          </div>
+          <div className="quickforge-model-setup-meta-row">
+            <Database className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t('modelSetupLocalStorage')}</span>
+          </div>
+        </div>
+
+        <div className="quickforge-model-setup-actions">
           <Button onClick={onAddModel} className="gap-2">
             <Plus className="size-4" />
             {t('modelSetupAddModel')}
-          </Button>
-          <Button variant="outline" onClick={onUseExample}>
-            {t('modelSetupUseLiteLlmExample')}
           </Button>
         </div>
       </div>

@@ -418,6 +418,8 @@ describe('custom providers connection section (child render)', () => {
     expect(tree.some((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')).toBe(true)
     expect(text(tree)).toContain('en:keySavedWithConnection')
     expect(text(tree)).toContain('en:keyNotConfigured')
+    expect(text(tree)).toContain('en:saveConnection')
+    expect(text(tree)).not.toContain('en:discard')
   })
 })
 

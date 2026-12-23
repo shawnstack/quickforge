@@ -2,16 +2,14 @@ import { useCallback } from 'react'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { AgentManager } from '@/hooks/useAgentManager'
 import {
-  buildConnectionModel,
-  DEFAULT_CONNECTION,
   initializePiStorage,
   loadInitialConfiguredModel,
   mergeAvailableModels,
   saveActiveModel,
   saveActiveThinkingLevel,
-  saveConnectionProfile,
   getSelectableConfiguredModels,
 } from '@/lib/pi-chat'
+import { encodePresetProviderTarget, type PresetKey } from '@/components/settings/custom-providers/shared'
 import { openCustomOnlyModelSelector } from '@/lib/custom-model-selector'
 import type { ModelSelectorHandle } from '@/lib/custom-model-selector'
 import type { ThinkingSliderLevel } from '@/lib/thinking-slider'
@@ -33,6 +31,7 @@ type UseModelActionsOptions = {
   activeModelRef: React.MutableRefObject<Model<Api>>
   agentRef: AgentManager['agentRef']
   createAgent: AgentManager['createAgent']
+  startDeferredSession?: AgentManager['startDeferredSession']
   updateCurrentAgentModel: AgentManager['updateCurrentAgentModel']
   setChatPanelRevision: AgentManager['setChatPanelRevision']
   setNeedsModelSetup: React.Dispatch<React.SetStateAction<boolean>>
@@ -46,6 +45,7 @@ export function useModelActions({
   activeModelRef,
   agentRef,
   createAgent,
+  startDeferredSession,
   updateCurrentAgentModel,
   setChatPanelRevision,
   setNeedsModelSetup,
@@ -71,6 +71,8 @@ export function useModelActions({
     if (currentAgent) {
       updateCurrentAgentModel(model)
       setChatPanelRevision((value) => value + 1)
+    } else if (startDeferredSession) {
+      await startDeferredSession({ scope: 'global' })
     } else {
       await createAgent(
         { model, tools: [] },
@@ -86,6 +88,7 @@ export function useModelActions({
     activeModelRef,
     agentRef,
     createAgent,
+    startDeferredSession,
     updateCurrentAgentModel,
     setChatPanelRevision,
     setNeedsModelSetup,
@@ -100,6 +103,10 @@ export function useModelActions({
     openSettingsDialog('customModels')
   }, [openSettingsDialog])
 
+  const openModelSetupPreset = useCallback((preset: PresetKey) => {
+    openSettingsDialog('customModels', encodePresetProviderTarget(preset))
+  }, [openSettingsDialog])
+
   const openDefaultOptionsSettings = useCallback(() => {
     openSettingsDialog('defaults')
   }, [openSettingsDialog])
@@ -107,38 +114,6 @@ export function useModelActions({
   const openAboutSettings = useCallback(() => {
     openSettingsDialog('about')
   }, [openSettingsDialog])
-
-  const activateLiteLlmExampleModel = useCallback(async () => {
-    const storage = storageRef.current
-    if (!storage) return
-
-    const model = buildConnectionModel(DEFAULT_CONNECTION)
-    await saveConnectionProfile(storage, DEFAULT_CONNECTION, model)
-    await saveActiveModel(storage, model)
-    activeModelRef.current = model
-    setNeedsModelSetup(false)
-
-    if (agentRef.current) {
-      updateCurrentAgentModel(model)
-      setChatPanelRevision((value) => value + 1)
-    } else {
-      await createAgent(
-        { model, tools: [] },
-        randomId(),
-        { scope: 'global', attachToView: true },
-      )
-    }
-    notifySettingsChanged()
-  }, [
-    storageRef,
-    activeModelRef,
-    agentRef,
-    createAgent,
-    updateCurrentAgentModel,
-    setChatPanelRevision,
-    setNeedsModelSetup,
-    notifySettingsChanged,
-  ])
 
   const openCustomModelSelector = useCallback((event?: Event | HTMLElement) => {
     const storage = storageRef.current
@@ -282,9 +257,9 @@ export function useModelActions({
   return {
     activateConfiguredModel,
     openModelSettings,
+    openModelSetupPreset,
     openDefaultOptionsSettings,
     openAboutSettings,
-    activateLiteLlmExampleModel,
     openCustomModelSelector,
   }
 }

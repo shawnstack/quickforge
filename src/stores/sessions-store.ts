@@ -11,10 +11,12 @@ function resolveUpdate<T>(update: T | ((prev: T) => T), prev: T): T {
 interface SessionsStore {
   pinnedPage: SessionPage
   globalPage: SessionPage
+  globalLoaded: boolean
   projectPages: Record<string, SessionPage>
   projectTimelinePage: SessionPage
   setPinnedPage: (update: SessionPageUpdate) => void
   setGlobalPage: (update: SessionPageUpdate) => void
+  setGlobalLoaded: (loaded: boolean) => void
   setProjectPages: (update: ProjectPagesUpdate) => void
   setProjectTimelinePage: (update: SessionPageUpdate) => void
 }
@@ -22,6 +24,7 @@ interface SessionsStore {
 export const useSessionsStore = create<SessionsStore>((set) => ({
   pinnedPage: { items: [], total: 0, loading: false },
   globalPage: { items: [], total: 0, loading: false },
+  globalLoaded: false,
   projectPages: {},
   projectTimelinePage: { items: [], total: 0, loading: false },
 
@@ -30,6 +33,9 @@ export const useSessionsStore = create<SessionsStore>((set) => ({
   },
   setGlobalPage: (update) => {
     set((state) => ({ globalPage: resolveUpdate(update, state.globalPage) }))
+  },
+  setGlobalLoaded: (loaded) => {
+    set({ globalLoaded: loaded })
   },
   setProjectPages: (update) => {
     set((state) => ({ projectPages: resolveUpdate(update, state.projectPages) }))

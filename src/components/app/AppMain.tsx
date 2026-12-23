@@ -19,7 +19,6 @@ import type { useNewChatEmptyState } from '@/hooks/useNewChatEmptyState'
 import { isBotProject } from '@/lib/bot-project'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
 import { t } from '@/lib/i18n'
-import { logger } from '@/lib/logger'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
 import type { ProjectInfo, RestoredDraft } from '@/lib/types'
 import { useSessionSshHeader } from '@/components/ssh/useSessionSshHeader'
@@ -86,7 +85,7 @@ type AppMainProps = {
   visibleLoadingSessionId: LoadingState['visibleLoadingSessionId']
   renderedLoadingSessionId: LoadingState['renderedLoadingSessionId']
   openModelSettings: ModelSetupProps['onAddModel']
-  activateLiteLlmExampleModel: () => Promise<unknown>
+  openModelSetupPreset: ModelSetupProps['onSelectPreset']
   chatCapabilities: ChatPanelProps['capabilities']
   botMode: boolean
   composerMascotVisible: BotWorkspace['composerMascotVisible']
@@ -137,7 +136,7 @@ type AppMainProps = {
   defaultWorkspace: ProjectInfo | undefined
   showFirstUseGuide: boolean
   selectProjectDirectory: GuideProps['onAddProject']
-  handleCopyFirstGuidePrompt: GuideProps['onCopyExamplePrompt']
+  handleFillFirstGuidePrompt: GuideProps['onFillExamplePrompt']
   handleDismissFirstUseGuide: GuideProps['onDismiss']
   terminalDockOpen: boolean
   pendingTerminalCommand: DockProps['pendingCommand']
@@ -175,7 +174,7 @@ export function AppMain(props: AppMainProps) {
     visibleLoadingSessionId,
     renderedLoadingSessionId,
     openModelSettings,
-    activateLiteLlmExampleModel,
+    openModelSetupPreset,
     chatCapabilities,
     botMode,
     composerMascotVisible,
@@ -224,7 +223,7 @@ export function AppMain(props: AppMainProps) {
     defaultWorkspace,
     showFirstUseGuide,
     selectProjectDirectory,
-    handleCopyFirstGuidePrompt,
+    handleFillFirstGuidePrompt,
     handleDismissFirstUseGuide,
     terminalDockOpen,
     pendingTerminalCommand,
@@ -363,9 +362,7 @@ export function AppMain(props: AppMainProps) {
         {needsModelSetup ? (
           <ModelSetupEmptyState
             onAddModel={openModelSettings}
-            onUseExample={() => {
-              void activateLiteLlmExampleModel().catch((error) => logger.error('Failed to use LiteLLM example:', error))
-            }}
+            onSelectPreset={openModelSetupPreset}
           />
         ) : (
             <>
@@ -450,7 +447,7 @@ export function AppMain(props: AppMainProps) {
                     newChatEmptyState={showNewChatEmptyState}
                     taskLauncherEnabled
                     anchorSentUserMessage
-                    taskLauncherVisible={taskLauncherAgent !== null && taskLauncherAgent === agentManager.agent
+                    taskLauncherVisible={!showFirstUseGuide && taskLauncherAgent !== null && taskLauncherAgent === agentManager.agent
                       && agentManager.agent instanceof DeferredSessionAgent && !agentManager.currentSessionId && showNewChatEmptyState}
                     onTaskLauncherDismiss={invalidateTaskLauncher}
                     hideTurnNavigation={botMode || conversationView === 'trace'}
@@ -489,16 +486,18 @@ export function AppMain(props: AppMainProps) {
                     workspacePath={defaultWorkspace?.path}
                   />
                 ) : null}
+                {showFirstUseGuide ? (
+                  <FirstUseGuideCard
+                    modelLabel={agentManager.agent?.state.model?.id}
+                    hasProject={Boolean(emptyStateProject?.id)}
+                    projectName={emptyStateProject?.name}
+                    onConfigureModel={openModelSettings}
+                    onAddProject={selectProjectDirectory}
+                    onFillExamplePrompt={handleFillFirstGuidePrompt}
+                    onDismiss={handleDismissFirstUseGuide}
+                  />
+                ) : null}
               </ChatConversationSurface>
-              {!isMobileViewport && showFirstUseGuide ? (
-                <FirstUseGuideCard
-                  hasProject={Boolean(agentManager.currentToolProject?.id)}
-                  onConfigureModel={openModelSettings}
-                  onAddProject={selectProjectDirectory}
-                  onCopyExamplePrompt={handleCopyFirstGuidePrompt}
-                  onDismiss={handleDismissFirstUseGuide}
-                />
-              ) : null}
 
             </>
         )}

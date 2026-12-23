@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { showAlert } from '@/components/ui/confirm-dialog'
 import { useAgentAccessActions } from '@/hooks/useAgentAccessActions'
 import { useAgentApprovalActions } from '@/hooks/useAgentApprovalActions'
@@ -18,6 +18,12 @@ import { useVisibleRuntimeStatuses } from '@/hooks/useVisibleRuntimeStatuses'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
 import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
+import {
+  ONBOARDING_GUIDE_VERSION,
+  saveOnboardingSettings,
+  shouldShowFirstUseGuide,
+  useOnboardingSettings,
+} from '@/lib/onboarding-settings'
 import { openSessionFromSettings } from '@/lib/open-session-from-settings'
 import type { ProjectInfo, QuickForgeSessionMetadata } from '@/lib/types'
 import { useUIStore } from '@/stores/ui-store'
@@ -63,7 +69,6 @@ export function useAppSessionController({
     setCurrentSessionArtifactsState,
     gitState,
     storage,
-    addToast,
     closeWorkspacePage,
     notifySessionsChanged,
     pagination,
@@ -80,7 +85,7 @@ export function useAppSessionController({
   } = projectState
   const { setArtifactPreviewOpen, setWorkspaceInspectorRequest, conversationMenuOpen, setConversationMenuOpen } = ui
   const { setPendingTerminalCommand, setTerminalDockOpen } = terminalState
-  const { allLoadedSessions, globalSessions, refreshSessions, removeSession } = pagination
+  const { allLoadedSessions, globalSessions, pinnedSessions, globalLoaded, refreshSessions, removeSession } = pagination
   const {
     createAgent,
     startDeferredSession,
@@ -196,6 +201,7 @@ export function useAppSessionController({
     activeModelRef,
     agentRef,
     createAgent,
+    startDeferredSession,
     updateCurrentAgentModel,
     setChatPanelRevision,
     setNeedsModelSetup,
@@ -279,32 +285,62 @@ export function useAppSessionController({
 
   const { handlePendingTerminalCommandHandled } = useAppTerminal({ ...terminalState, remoteClient, setArtifactPreviewOpen })
 
+  const onboardingSettings = useOnboardingSettings()
+  const botMode = useUIStore((s) => s.botMode)
+  const conversationView = ui.conversationViewScope?.scopeId === agentManager.currentRuntimeScopeId
+    ? ui.conversationViewScope.view
+    : 'chat'
+  const guideDraftSeqRef = useRef(0)
+  const [onboardingLatched, setOnboardingLatched] = useState(false)
+
+  const hasExistingSessions = allLoadedSessions.length > 0 || globalSessions.length > 0 || pinnedSessions.length > 0
+  const isFreshWorkspace = ready
+    && globalLoaded
+    && !onboardingSettings.firstUseGuideDismissed
+    && !ui.firstUseGuideDismissed
+    && projects.length === 0
+    && !hasExistingSessions
+
+  if (isFreshWorkspace && !onboardingLatched) {
+    setOnboardingLatched(true)
+  } else if (onboardingLatched && (onboardingSettings.firstUseGuideDismissed || ui.firstUseGuideDismissed || hasExistingSessions)) {
+    setOnboardingLatched(false)
+  }
+
   const handleDismissFirstUseGuide = useCallback(() => {
     ui.setFirstUseGuideDismissed(true)
-  }, [ui])
+    const activeStorage = storageRef.current
+    if (!activeStorage) return
+    void saveOnboardingSettings(activeStorage, {
+      version: ONBOARDING_GUIDE_VERSION,
+      firstUseGuideDismissed: true,
+    }).catch((error) => {
+      logger.error('Failed to persist first-use guide dismissal:', error)
+    })
+  }, [storageRef, ui])
 
-  const handleCopyFirstGuidePrompt = useCallback(() => {
-    const text = currentToolProject?.id
+  const handleFillFirstGuidePrompt = useCallback(() => {
+    const hasSelectedProject = agentManager.chatScope === 'project' && Boolean(currentToolProject?.id)
+    const text = hasSelectedProject
       ? t('firstUseGuideProjectPrompt')
       : t('firstUseGuideGeneralPrompt')
-    void navigator.clipboard.writeText(text)
-      .then(() => addToast({
-        sessionId: agentManager.currentSessionId ?? '',
-        title: t('copied'),
-        status: 'idle',
-        message: text,
-      }))
-      .catch((error) => {
-        logger.error('Failed to copy first-use guide prompt:', error)
-        void showAlert(t('copyFailed'))
-      })
-  }, [addToast, agentManager.currentSessionId, currentToolProject?.id])
+    guideDraftSeqRef.current += 1
+    setRestoredDraft({
+      id: Date.now() * 1000 + (guideDraftSeqRef.current % 1000),
+      text,
+    })
+  }, [agentManager.chatScope, currentToolProject?.id, setRestoredDraft])
 
-  const showFirstUseGuide = Boolean(storage)
-    && !ui.firstUseGuideDismissed
-    && !emptyState.showNewChatEmptyState
-    && projects.length === 0
-    && globalSessions.length === 0
+  const showFirstUseGuide = shouldShowFirstUseGuide({
+    hasStorage: Boolean(storage),
+    onboardingLatched,
+    persistedDismissed: onboardingSettings.firstUseGuideDismissed,
+    sessionDismissed: ui.firstUseGuideDismissed,
+    showNewChatEmptyState: emptyState.showNewChatEmptyState,
+    botMode,
+    conversationView,
+    hasSessions: hasExistingSessions,
+  })
 
   const handleToggleCurrentSessionPinned = useCallback(() => {
     const sessionId = agentManager.currentSessionId
@@ -379,7 +415,7 @@ export function useAppSessionController({
     sessionTaskStatus,
     handlePendingTerminalCommandHandled,
     handleDismissFirstUseGuide,
-    handleCopyFirstGuidePrompt,
+    handleFillFirstGuidePrompt,
     showFirstUseGuide,
     handleToggleCurrentSessionPinned,
     handleRenameCurrentSession,

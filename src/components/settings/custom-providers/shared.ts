@@ -9,6 +9,22 @@ export type HeaderRow = { key: string; value: string }
 
 export type PresetKey = 'openai' | 'deepseek' | 'glm' | 'ollama' | 'litellm' | 'custom'
 
+export const PRESET_PROVIDER_PREFIX = 'preset:'
+
+const PRESET_KEY_SET = new Set<PresetKey>(['openai', 'deepseek', 'glm', 'ollama', 'litellm', 'custom'])
+
+/** 将预设标识编码为设置页深链目标，与已有提供商名称区分。 */
+export function encodePresetProviderTarget(preset: PresetKey): string {
+  return `${PRESET_PROVIDER_PREFIX}${preset}`
+}
+
+/** 解析设置页深链目标中的预设标识；非预设深链返回 null。 */
+export function decodePresetProviderTarget(value?: string): PresetKey | null {
+  if (!value || !value.startsWith(PRESET_PROVIDER_PREFIX)) return null
+  const candidate = value.slice(PRESET_PROVIDER_PREFIX.length) as PresetKey
+  return PRESET_KEY_SET.has(candidate) ? candidate : null
+}
+
 export const PROVIDER_PRESETS: Record<Exclude<PresetKey, 'custom'>, {
   name: string
   baseUrl: string
@@ -144,4 +160,58 @@ export function buildModelFromDrafts(
   } satisfies AnyModel
 
   return normalizeModelForProvider(model)
+}
+
+const LAST_SELECTED_KEY = 'quickforge:custom-providers:last-selected:v1'
+
+export type LastSelectedProviderRef = { id: string; name: string }
+
+/** 上次最后访问的提供商（id 优先，改名后按名称兜底）；存储不可用时静默降级。 */
+export function readLastSelectedProvider(): LastSelectedProviderRef | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(LAST_SELECTED_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<LastSelectedProviderRef>
+    if (typeof parsed?.id === 'string' && typeof parsed?.name === 'string') {
+      return { id: parsed.id, name: parsed.name }
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+/** 记录最近选中的提供商标识，供再次打开设置页时恢复。 */
+export function writeLastSelectedProvider(ref: LastSelectedProviderRef): void {
+  try {
+    globalThis.localStorage?.setItem(LAST_SELECTED_KEY, JSON.stringify(ref))
+  } catch {
+    void 0
+  }
+}
+
+/** 根据预设标识构造待保存的提供商草稿对象。 */
+export function buildPresetProviderDraft(presetKey: PresetKey, draftId: string): CustomProvider {
+  if (presetKey === 'custom') {
+    return { id: draftId, name: '', baseUrl: '', type: 'openai-completions', models: [] }
+  }
+  const preset = PROVIDER_PRESETS[presetKey]
+  return {
+    id: draftId,
+    name: preset.name,
+    baseUrl: preset.baseUrl,
+    type: preset.protocol,
+    models: [buildModelFromDrafts(
+      { name: preset.name, baseUrl: preset.baseUrl, protocol: preset.protocol },
+      { ...emptyModelDraft(), modelId: preset.modelId, supportsImages: preset.supportsImages === true },
+      {},
+    )],
+  }
+}
+
+/** 判断已保存提供商列表中是否存在至少一个对选择器可见的模型。 */
+export function hasSelectableSavedModels(providers: readonly CustomProvider[]): boolean {
+  return providers.some(
+    (provider) => (provider.models ?? []).some((model) => (model as AnyModel).quickforgeHidden !== true),
+  )
 }

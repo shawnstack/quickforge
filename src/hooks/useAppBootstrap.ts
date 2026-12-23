@@ -14,6 +14,7 @@ import { HttpStorageBackend } from '@/lib/http-storage-backend'
 import { applyToolDisplaySettingsValue, loadToolDisplaySettings } from '@/lib/tool-display-settings'
 import { loadTurnSummarySettings } from '@/lib/turn-summary-settings'
 import { loadNextIntentsSettings } from '@/lib/next-intents-settings'
+import { loadOnboardingSettings } from '@/lib/onboarding-settings'
 import { loadWorktreeSettings } from '@/lib/worktree-settings'
 import { loadSshSettings } from '@/lib/ssh-settings'
 import { applyFontSizeSettings, loadAndApplyFontSizeSettings, normalizeFontSizeSettings } from '@/lib/font-size-settings'
@@ -43,6 +44,7 @@ type UseAppBootstrapOptions = {
   loadProject: () => Promise<void>
   initAgentAccessMode: (storage: Awaited<ReturnType<typeof initializePiStorage>>) => Promise<AgentAccessMode>
   createAgent: AgentManager['createAgent']
+  startDeferredSession?: AgentManager['startDeferredSession']
   loadSession: AgentManager['loadSession']
   setNeedsModelSetup: React.Dispatch<React.SetStateAction<boolean>>
   onStorageReady?: (storage: Awaited<ReturnType<typeof initializePiStorage>>) => void
@@ -78,6 +80,7 @@ export function useAppBootstrap({
   loadProject,
   initAgentAccessMode,
   createAgent,
+  startDeferredSession,
   loadSession,
   setNeedsModelSetup,
   onStorageReady,
@@ -91,6 +94,7 @@ export function useAppBootstrap({
     loadProject,
     initAgentAccessMode,
     createAgent,
+    startDeferredSession,
     loadSession,
     setNeedsModelSetup,
     onStorageReady,
@@ -101,6 +105,7 @@ export function useAppBootstrap({
       loadProject,
       initAgentAccessMode,
       createAgent,
+      startDeferredSession,
       loadSession,
       setNeedsModelSetup,
       onStorageReady,
@@ -116,6 +121,7 @@ export function useAppBootstrap({
         loadProject: loadProj,
         initAgentAccessMode: initAccessMode,
         createAgent: create,
+        startDeferredSession: startDeferred,
         loadSession: restoreSession,
         setNeedsModelSetup: setModelSetup,
         onStorageReady: onReady,
@@ -164,6 +170,7 @@ export function useAppBootstrap({
         const toolDisplaySettings = await loadToolDisplaySettings(storage)
         await loadTurnSummarySettings(storage).catch(() => {})
         await loadNextIntentsSettings(storage).catch(() => {})
+        await loadOnboardingSettings(storage).catch(() => {})
         await loadWorktreeSettings(storage).catch(() => {})
         await loadSshSettings(storage).catch(() => {})
         const appearanceSettings = await loadAndApplyAppearanceSettings(storage)
@@ -186,10 +193,14 @@ export function useAppBootstrap({
         const savedThinkingLevel = await loadActiveThinkingLevel(storage)
         const startupThinkingLevel = resolveNewSessionThinkingLevel(initialModel ?? undefined, savedThinkingLevel)
 
-        const createStartupSession = () => create(
-          { model: startupModel!, thinkingLevel: startupThinkingLevel, tools: [] },
-          randomId(),
-          { scope: 'global', attachToView: true },
+        const createStartupSession = () => (
+          startDeferred
+            ? startDeferred({ scope: 'global' })
+            : create(
+                { model: startupModel!, thinkingLevel: startupThinkingLevel, tools: [] },
+                randomId(),
+                { scope: 'global', attachToView: true },
+              )
         )
 
         const sessionId = new URLSearchParams(window.location.search).get('session')

@@ -37,7 +37,19 @@ const tabContent = {
   network: (_customProvider?: string, active?: boolean) => <NetworkSettingsTab active={active} />,
   sshHosts: () => <SshHostsSettingsTab />,
   workingMemory: () => <WorkingMemorySettingsTab />,
-  customModels: (customProvider?: string, active?: boolean) => <CustomProvidersSettingsTab customProvider={customProvider} active={active} />,
+  customModels: (
+    customProvider?: string,
+    active?: boolean,
+    needsModelSetup?: boolean,
+    onFinishModelSetup?: () => void,
+  ) => (
+    <CustomProvidersSettingsTab
+      customProvider={customProvider}
+      active={active}
+      needsModelSetup={needsModelSetup}
+      onFinishModelSetup={onFinishModelSetup}
+    />
+  ),
   agents: () => <SettingsPanel><AgentProfilesPage /></SettingsPanel>,
   skills: () => <SettingsPanel wide><SkillsManagerPanel active scope="global" embedded onSaved={() => undefined} /></SettingsPanel>,
   mcp: () => <SettingsPanel><McpServersPanel active /></SettingsPanel>,
@@ -55,12 +67,20 @@ export type ReactSettingsTabContentProps = {
   tabKey: keyof typeof tabContent
   customProvider?: string
   active?: boolean
+  needsModelSetup?: boolean
+  onFinishModelSetup?: () => void
 }
 
-export function ReactSettingsTabContent({ tabKey, customProvider, active }: ReactSettingsTabContentProps) {
+export function ReactSettingsTabContent({
+  tabKey,
+  customProvider,
+  active,
+  needsModelSetup,
+  onFinishModelSetup,
+}: ReactSettingsTabContentProps) {
   return (
     <Suspense fallback={<div className="quickforge-settings-note">{t('loading')}</div>}>
-      {tabContent[tabKey](customProvider, active)}
+      {tabContent[tabKey](customProvider, active, needsModelSetup, onFinishModelSetup)}
     </Suspense>
   )
 }

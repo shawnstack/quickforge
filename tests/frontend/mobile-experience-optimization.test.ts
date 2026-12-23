@@ -84,6 +84,7 @@ describe('Mobile experience optimization', () => {
   it('guards desktop UI while streamlining mobile header, sidebar, viewer and settings', () => {
     const appSource = readRepoFile('../../src/App.tsx')
     const appMainSource = readRepoFile('../../src/components/app/AppMain.tsx')
+    const mobileCss = readRepoFile('../../src/styles/mobile.css')
     const headerSource = readRepoFile('../../src/components/app/ConversationHeader.tsx')
     const sidebarSource = readRepoFile('../../src/components/sidebar/ChatSidebar.tsx')
     const inspectorSource = readRepoFile('../../src/components/workspace/WorkspaceInspector.tsx')
@@ -91,7 +92,8 @@ describe('Mobile experience optimization', () => {
     const settingsSource = readRepoFile('../../src/components/settings/SettingsWorkspacePage.tsx')
 
     expect(appSource).toContain('{!ui.settingsDialogOpen && !isMobileViewport && (')
-    expect(appMainSource).toContain('{!isMobileViewport && showFirstUseGuide ? (')
+    expect(appMainSource).toContain('{showFirstUseGuide ? (')
+    expect(mobileCss).toContain('.quickforge-first-use-guide {\n    position: static !important;')
     expect(headerSource).toContain("isMobileViewport ? 'quickforge-mobile-safe-header px-2 py-1.5' : 'h-14 px-3 pr-20'")
     expect(headerSource).toContain('isMobileViewport && conversationMenuDisabled ? null : (')
     expect(sidebarSource).toContain('const effectiveSidebarOpen = isMobile ? true : sidebarOpen')

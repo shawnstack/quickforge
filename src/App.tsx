@@ -400,6 +400,7 @@ function MainApp() {
         <SettingsWorkspacePage
           initialTab={ui.settingsInitialTab}
           customProvider={ui.settingsCustomProvider}
+          needsModelSetup={needsModelSetup}
           onBack={session.closeSettingsPage}
         />
       </Suspense>

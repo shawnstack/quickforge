@@ -86,7 +86,8 @@ components/
 │   │   ├── manual-compaction.ts    # 上下文浮层「压缩上下文」按钮的编排：经 composer 发 `/compact`、结算 toast、看门狗复位 (95 行)
 │   │   ├── turn-summary-handoff.ts # 按轮次提示与强制自动交接编排：统计最近摘要后的真实用户轮次，建议轮次弹确认条、强制轮次在新回合结束自动经 composer 发 `/summary`，失败不循环重试且交接后记录水位防回看误弹；排除 bot 固定会话（交由服务端原地整理）(497 行)
 │   │   └── decorate-pipeline.ts    # rAF 装饰调度、MutationObserver、流式快路径与 handoff
-│   ├── ModelSetupEmptyState.tsx    # 模型未配置时的空状态引导 (43 行)
+│   ├── ModelSetupEmptyState.tsx    # 模型未配置时的空状态引导：高频服务商预设直达草稿，替代盲目写入示例连接 (82 行)
+│   ├── FirstUseGuideCard.tsx       # 嵌入新对话空态的轻量化 3 步上手清单（模型/项目实时勾选、一键回填 `/plan` 示例、Esc 与持久化关闭）(120 行)
 │   ├── chat-utils.ts               # 共享类型、DOM 工具、token 估算 (221 行)
 │   ├── FileRollbackDialog.tsx      # 撤销确认弹窗：仅 TurnRollbackDialog（轮级，产物卡唯一撤销入口），App 唯一挂载点 (130 行)
 │   ├── file-rollback-state.ts      # 撤销弹窗状态机：createFileRollbackController / createTurnRollbackController（409→conflict、网络错→unconfirmed 禁再执行）(193 行)
@@ -287,7 +288,7 @@ components/
 - **上下文浮层「压缩上下文」按钮接线**：`compactionAvailable = !sideChatMode && !readOnly && !('shareId' in agent) && sessionSource !== 'acp' && effectiveCapabilities.compaction`——分享页、只读视图、侧聊、ACP 会话与 bot 之外的页面策略都不传 `onCompact`，按钮不渲染（bot 会话 `compaction` 为真，按钮照常显示）。编排在 `panel-wiring/manual-compaction.ts` 的 `setupManualCompaction`：`send` 经 `waitForComposerSend(panel)` 走 composer 的 `onSend`（就是就地编辑提交用的那条桥），所以按钮字面上等于「替用户敲了 /compact」；订阅里每个事件转发给 `manualCompaction.handleEvent`，`agent_end` 结算——本次运行内收到过 `auto_compact_completed` 才弹「上下文已压缩」toast，带 error 弹「压缩失败」toast，「历史不够」既不算完成也不算失败、对话里已有回执所以不弹；composer 在无模型 / 无 API key / 已流式时静默返回，8 秒内没等到 `agent_start` 由看门狗复位按钮。按钮禁用条件 `agent.state.isStreaming || leaseObservedNow() || !agentCanWrite()`；租约归属与 toast action 都是**实时读**（`agent.state.sessionLease` / `useTaskToastsStore.getState()`），不进主 effect 依赖数组——只有 `effectiveCapabilities.compaction` 加入了数组（与 `goal` / `capabilitySuggestions` 同列），避免为这个按钮让整个面板在租约心跳期间重建。
 
 - `ChatConversationSurface` 是主聊天与 Side Chat 共用的极薄 conversation 显示壳，只统一 `relative / flex / min-h-0 / flex-1 / flex-col / overflow-hidden` 和 `--quickforge-main-bg` 背景；不复制 `ChatPanelHost`，不包含业务逻辑或 Side Chat 专属 class/style。
-- App 主聊天在共享壳上继续叠加既有 `quickforge-empty-chat` 与 `quickforge-conversation-enter`，Hero、`NewChatProjectPicker`、`ErrorBoundary`、`Suspense` 和首次使用引导层级保持不变。Side Chat 使用同一壳包住同一 `ChatPanelHost`，普通空白空状态不显示 Hero、项目选择器或引导文案；两者仅因实际容器宽度不同而走同一响应式布局规则。
+- App 主聊天在共享壳上继续叠加既有 `quickforge-empty-chat` 与 `quickforge-conversation-enter`，Hero、`NewChatProjectPicker`、轻量化 3 步上手清单 `FirstUseGuideCard`（新用户 0 项目 0 会话时嵌入空态下方、与 `taskLauncher` 互斥，支持移动端流式排版）、`ErrorBoundary` 与 `Suspense` 共存于同一空对话流。Side Chat 使用同一壳包住同一 `ChatPanelHost`，普通空白空状态不显示 Hero、项目选择器或引导文案；两者仅因实际容器宽度不同而走同一响应式布局规则。
 - 核心聊天面板宿主
 - 渲染自研 React `ChatSurface`（`chat/surface/`，替代原外部包的 `ChatPanel`）
 - 装饰调度分两档：结构事件（`message_start/message_end/turn_end/agent_end`、工具边界、`messages_replaced`、props 变更）、MutationObserver 与视图重新激活走完整 `decorateMessages`；流式期间纯 `message_update` 走 `decorateStreamingMessages`（`panel-decoration/message-actions.ts`），只对账过程折叠/thinking hint 并调 `scrollBottomButton.setup()`，复用上一轮完整 pass 的已提交行快照（`createMessageRowSnapshot`），不再每帧全表扫描与重建动作按钮等行级装饰。调度由 `panel-decoration/decorate-scheduler.ts` 按帧合并，同一帧 pending 的 full 覆盖 streaming；`src/styles/chat/messages.css` 移除 `.user-message-container` 视觉无效的 `backdrop-filter: blur(10px)`（气泡与面板背景均不透明，blur 无可见差异，却为每条用户消息建一个合成层）。
@@ -693,7 +694,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 #### 通用页与控件
 
-- `settings/SettingsWorkspacePage.tsx` (351 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页
+- `settings/SettingsWorkspacePage.tsx` (357 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页；透传 `needsModelSetup` 与 `onBack` 给自定义模型页完成首次配置闭环，窄屏首次配置时直接进入 `customModels` 详情页
 - `settings/SettingsSelect.tsx` (203 行) # 可搜索下拉：按钮触发 + 浮层选项，`searchable` 时才出搜索框；键盘与无障碍（`aria-activedescendant` 一类）走内部状态机
 - `settings/settings-select-state.ts` (36 行) # 下拉的纯状态机：`visibleSelectIndexes` 做大小写无关过滤，`moveSelectFocus` 处理 ↑↓ / Home / End，未聚焦时落到箭头指向的那一端
 - `settings/tabs/SettingsNumberInput.tsx` (39 行) # 数字输入：原生 `change` 是「失焦或点步进才提交」，与 React `onChange` 语义不同，所以拆成 `onInput`（打字中）与 `onCommit`（提交）
@@ -724,12 +725,12 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 #### 自定义 Provider
 
-- `settings/tabs/CustomProvidersSettingsTab.tsx` (540 行) # 自定义 Provider 页装配层：列表 / 详情两栏，草稿态与已落库态分开处理，预设（openai / deepseek / glm / ollama / litellm / custom）、连接草稿与模型草稿的互转、协议推断
+- `settings/tabs/CustomProvidersSettingsTab.tsx` (536 行) # 自定义 Provider 页装配层：列表 / 详情两栏，草稿态与已落库态分开处理，支持从 `ModelSetupEmptyState` 经 `preset:<key>` 深链直接打开对应预设草稿，并在 `needsModelSetup` 首次配置出可用模型后顶部展示「模型已就绪 / 开始对话」收口横幅
 - `settings/custom-providers/provider-list-pane.tsx` (158 行) # 左栏列表：Provider 条目、密钥是否已配置的标记、按预设新增与删除
 - `settings/custom-providers/provider-detail-pane.tsx` (94 行) # 右栏详情壳：标题、返回、删除菜单与 `children` 插槽（连接段与模型清单塞进来）
-- `settings/custom-providers/connection-section.tsx` (252 行) # 连接段：baseUrl / 协议 / 自定义请求头；API Key 只在点「查看」时按需回显（草稿或未配置返回空串）
+- `settings/custom-providers/connection-section.tsx` (256 行) # 连接段：baseUrl / 协议 / 自定义请求头；API Key 只在点「查看」时按需回显（草稿或未配置返回空串）；草稿态默认展示「保存连接」以便本地 Ollama / LiteLLM 等免密钥预设一键落库
 - `settings/custom-providers/model-list-section.tsx` (352 行) # 模型清单：发现模型（草稿态未落库故不可发现）、增删改模型草稿、可见性开关与单模型连通性测试
-- `settings/custom-providers/shared.ts` (147 行) # 面板共用类型与预设常量：`ProviderProtocol` / `AnyModel` / `HeaderRow` / `PresetKey` / `PROVIDER_PRESETS`
+- `settings/custom-providers/shared.ts` (217 行) # 面板共用类型、预设常量与辅助函数：`ProviderProtocol` / `AnyModel` / `HeaderRow` / `PresetKey` / `PROVIDER_PRESETS`、预设深链编解码（`encodePresetProviderTarget` / `decodePresetProviderTarget`）、`buildPresetProviderDraft`、`hasSelectableSavedModels` 与最近选中项读写
 
 #### 其余设置页
 

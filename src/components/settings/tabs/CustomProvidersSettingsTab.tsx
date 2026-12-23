@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { getAppStorage, type CustomProvider } from '@/storage'
 import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
@@ -10,13 +11,17 @@ import { ProviderDetailEmpty, ProviderDetailPane } from '@/components/settings/c
 import { ConnectionSection } from '@/components/settings/custom-providers/connection-section'
 import { ModelListSection, type ModelTestOutcome } from '@/components/settings/custom-providers/model-list-section'
 import {
-  PROVIDER_PRESETS,
   buildModelFromDrafts,
+  buildPresetProviderDraft,
   connectionDraftOf,
+  decodePresetProviderTarget,
   emptyModelDraft,
+  hasSelectableSavedModels,
   headersFromRows,
   modelDraftOf,
   protocolOfProvider,
+  readLastSelectedProvider,
+  writeLastSelectedProvider,
   type AnyModel,
   type ConnectionDraft,
   type ModelDraft,
@@ -26,38 +31,19 @@ import {
 export type CustomProvidersSettingsTabProps = {
   customProvider?: string
   active?: boolean
+  needsModelSetup?: boolean
+  onFinishModelSetup?: () => void
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
 const DRAFT_ID = 'draft'
-const LAST_SELECTED_KEY = 'quickforge:custom-providers:last-selected:v1'
 
-type LastSelectedRef = { id: string; name: string }
-
-/** 上次最后访问的提供商（id 优先，改名后按名称兜底）；存储不可用时静默降级。 */
-function readLastSelected(): LastSelectedRef | null {
-  try {
-    const raw = globalThis.localStorage?.getItem(LAST_SELECTED_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<LastSelectedRef>
-    if (typeof parsed?.id === 'string' && typeof parsed?.name === 'string') {
-      return { id: parsed.id, name: parsed.name }
-    }
-  } catch {
-    // 隐私模式等存储不可用场景：不记忆即可
-  }
-  return null
-}
-
-function writeLastSelected(ref: LastSelectedRef) {
-  try {
-    globalThis.localStorage?.setItem(LAST_SELECTED_KEY, JSON.stringify(ref))
-  } catch {
-    // 同上：写入失败不影响功能
-  }
-}
-
-export function CustomProvidersSettingsTab({ customProvider, active }: CustomProvidersSettingsTabProps) {
+export function CustomProvidersSettingsTab({
+  customProvider,
+  active,
+  needsModelSetup,
+  onFinishModelSetup,
+}: CustomProvidersSettingsTabProps) {
   const [providers, setProviders] = useState<CustomProvider[]>([])
   const [draftProvider, setDraftProvider] = useState<CustomProvider | null>(null)
   const [draftSeq, setDraftSeq] = useState(0)
@@ -117,28 +103,13 @@ export function CustomProvidersSettingsTab({ customProvider, active }: CustomPro
     if (id !== DRAFT_ID) {
       const provider = providersRef.current.find((candidate) => candidate.id === id)
       if (provider) {
-        writeLastSelected({ id: provider.id, name: provider.name })
+        writeLastSelectedProvider({ id: provider.id, name: provider.name })
       }
     }
   }
 
   const addPreset = (presetKey: PresetKey) => {
-    const draft: CustomProvider = presetKey === 'custom'
-      ? { id: DRAFT_ID, name: '', baseUrl: '', type: 'openai-completions', models: [] }
-      : (() => {
-          const preset = PROVIDER_PRESETS[presetKey]
-          return {
-            id: DRAFT_ID,
-            name: preset.name,
-            baseUrl: preset.baseUrl,
-            type: preset.protocol,
-            models: [buildModelFromDrafts(
-              { name: preset.name, baseUrl: preset.baseUrl, protocol: preset.protocol },
-              { ...emptyModelDraft(), modelId: preset.modelId, supportsImages: preset.supportsImages === true },
-              {},
-            )],
-          }
-        })()
+    const draft = buildPresetProviderDraft(presetKey, DRAFT_ID)
     setDraftProvider(draft)
     draftRef.current = draft
     setDraftSeq((seq) => seq + 1)
@@ -456,12 +427,17 @@ export function CustomProvidersSettingsTab({ customProvider, active }: CustomPro
       if (cancelled) return
       if (customProvider && !autoEditConsumedRef.current) {
         autoEditConsumedRef.current = true
-        const provider = providersRef.current.find((candidate) => candidate.name === customProvider)
-        if (provider) {
-          selectProvider(provider.id)
+        const presetTarget = decodePresetProviderTarget(customProvider)
+        if (presetTarget) {
+          addPreset(presetTarget)
+        } else {
+          const provider = providersRef.current.find((candidate) => candidate.name === customProvider)
+          if (provider) {
+            selectProvider(provider.id)
+          }
         }
       } else if (selectedIdRef.current === null) {
-        const last = readLastSelected()
+        const last = readLastSelectedProvider()
         const restored = last
           ? providersRef.current.find((candidate) => candidate.id === last.id)
             ?? providersRef.current.find((candidate) => candidate.name === last.name)
@@ -483,9 +459,29 @@ export function CustomProvidersSettingsTab({ customProvider, active }: CustomPro
     : providers.find((provider) => provider.id === selectedId) ?? null
   const isDraft = selectedId === DRAFT_ID && draftProvider !== null
   const detailKey = isDraft ? `${DRAFT_ID}:${draftSeq}` : selectedProvider?.id ?? 'none'
+  const hasSelectableSavedModel = hasSelectableSavedModels(providers)
 
   return (
     <div className="quickforge-settings-stack">
+      {needsModelSetup && hasSelectableSavedModel && onFinishModelSetup ? (
+        <div className="quickforge-providers-ready-banner" role="status">
+          <div className="quickforge-providers-ready-copy">
+            <CheckCircle2 className="quickforge-providers-ready-icon size-4 shrink-0" aria-hidden="true" />
+            <div className="quickforge-providers-ready-text">
+              <div className="quickforge-providers-ready-title">{t('modelSetupReadyTitle')}</div>
+              <div className="quickforge-providers-ready-desc">{t('modelSetupReadyDescription')}</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="quickforge-settings-button quickforge-settings-button-primary quickforge-providers-ready-action"
+            onClick={onFinishModelSetup}
+          >
+            {t('modelSetupStartChat')}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
       <section
         className={`quickforge-providers-card${detailOpen && selectedProvider ? ' quickforge-providers-card-open' : ''}`}
         aria-label={t('customModelsTitle')}

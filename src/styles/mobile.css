@@ -705,6 +705,19 @@ html.dark {
     display: none !important;
   }
 
+  .quickforge-first-use-guide {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    width: 100% !important;
+    transform: none !important;
+    padding: 0 0.5rem max(1.25rem, var(--qf-safe-bottom)) !important;
+  }
+
+  .quickforge-first-use-guide-steps {
+    grid-template-columns: 1fr !important;
+  }
+
   .quickforge-settings-mobile-list {
     padding: 0.75rem 0.75rem max(1.5rem, var(--qf-safe-bottom));
   }

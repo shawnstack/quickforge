@@ -224,18 +224,22 @@ export function ConnectionSection(props: ConnectionSectionProps) {
         )
         : null}
 
-      {dirty
+      {dirty || isDraft
         ? (
           <div className="quickforge-providers-dirtybar">
-            <span>{t('connectionDirty')}</span>
-            <button
-              className="quickforge-settings-button quickforge-settings-button-secondary quickforge-settings-button-compact"
-              type="button"
-              disabled={saving}
-              onClick={() => { setDraft(baseline); setKeyValue('') }}
-            >
-              {t('discard')}
-            </button>
+            <span>{dirty ? t('connectionDirty') : t('providerDraftBadge')}</span>
+            {dirty
+              ? (
+                <button
+                  className="quickforge-settings-button quickforge-settings-button-secondary quickforge-settings-button-compact"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => { setDraft(baseline); setKeyValue('') }}
+                >
+                  {t('discard')}
+                </button>
+              )
+              : null}
             <button
               className="quickforge-settings-button quickforge-settings-button-primary quickforge-settings-button-compact"
               type="button"

@@ -55,6 +55,7 @@
    （`--quickforge-chat-column-shift` 定义在 messages.css，列只让开一半）。 */
 .qf-chat-panel[data-pinned-summary-reserve] .quickforge-empty-chat-hero,
 .qf-chat-panel[data-pinned-summary-reserve] .quickforge-empty-project-picker,
+.qf-chat-panel[data-pinned-summary-reserve] .quickforge-first-use-guide,
 .qf-chat-panel[data-pinned-summary-reserve] .quickforge-chat-panel-empty-host .quickforge-composer-dock {
   left: calc(50% - var(--quickforge-chat-column-shift, 0px));
 }
@@ -701,5 +702,410 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
 
   .quickforge-project-picker-popover {
     width: min(22rem, calc(100vw - 1.5rem));
+  }
+
+  .quickforge-first-use-guide {
+    width: min(100% - 1.5rem, var(--quickforge-chat-empty-state-max-width));
+  }
+}
+
+.quickforge-model-setup {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 1.5rem;
+}
+
+.quickforge-model-setup-card {
+  width: 100%;
+  max-width: 38rem;
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  border-radius: 1rem;
+  background: var(--card);
+  padding: 1.5rem;
+  animation: quickforge-onboarding-enter var(--quickforge-dur-base, 180ms) var(--quickforge-ease-out);
+}
+
+.quickforge-model-setup-head {
+  text-align: center;
+}
+
+.quickforge-model-setup-icon {
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.875rem;
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+
+.quickforge-model-setup-title {
+  margin: 0.875rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.quickforge-model-setup-desc {
+  margin: 0.4rem auto 0;
+  max-width: 29rem;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.quickforge-model-setup-section {
+  margin-top: 1.25rem;
+}
+
+.quickforge-model-setup-section-label {
+  margin-bottom: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.quickforge-model-setup-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.quickforge-model-setup-preset {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  border-radius: 0.75rem;
+  background: var(--background);
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out),
+    border-color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out);
+}
+
+.quickforge-model-setup-preset:hover {
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--muted) 55%, var(--background));
+}
+
+.quickforge-model-setup-preset:active {
+  transform: scale(0.985);
+}
+
+.quickforge-model-setup-preset:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.quickforge-model-setup-preset-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.quickforge-model-setup-preset-name {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--foreground);
+  line-height: 1.3;
+}
+
+.quickforge-model-setup-preset-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  line-height: 1.3;
+}
+
+.quickforge-model-setup-preset-arrow {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  transition: transform var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out);
+}
+
+.quickforge-model-setup-preset:hover .quickforge-model-setup-preset-arrow {
+  color: var(--foreground);
+  transform: translateX(2px);
+}
+
+.quickforge-model-setup-meta {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  padding-top: 0.875rem;
+}
+
+.quickforge-model-setup-meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.quickforge-model-setup-actions {
+  margin-top: 1.125rem;
+  display: flex;
+  justify-content: center;
+}
+
+.quickforge-empty-chat:has(.quickforge-first-use-guide) {
+  overflow-y: auto;
+}
+
+.quickforge-first-use-guide {
+  position: absolute;
+  z-index: 3;
+  top: calc(50% + 8.5rem);
+  left: 50%;
+  width: min(var(--quickforge-chat-empty-state-max-width), calc(100% - 2rem));
+  padding-bottom: 1.5rem;
+  transform: translateX(-50%);
+  transition: left var(--quickforge-dur-slow) var(--quickforge-ease-out);
+  animation: quickforge-onboarding-fade var(--quickforge-dur-base, 180ms) var(--quickforge-ease-out);
+}
+
+.quickforge-first-use-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+  padding-inline: 0.25rem;
+}
+
+.quickforge-first-use-guide-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.quickforge-first-use-guide-title {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.quickforge-first-use-guide-progress {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted) 75%, transparent);
+  padding: 0.1rem 0.45rem;
+  font-size: 0.7rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.quickforge-first-use-guide-dismiss {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background-color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out);
+}
+
+.quickforge-first-use-guide-dismiss:hover {
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+  color: var(--foreground);
+}
+
+.quickforge-first-use-guide-dismiss:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.quickforge-first-use-guide-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.quickforge-first-use-guide-step {
+  min-width: 0;
+}
+
+.quickforge-first-use-guide-step-btn {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, var(--card) 75%, var(--background));
+  padding: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out),
+    border-color var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast, 120ms) var(--quickforge-ease-out);
+}
+
+.quickforge-first-use-guide-step-btn:hover {
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--muted) 45%, var(--card));
+}
+
+.quickforge-first-use-guide-step-btn:active {
+  transform: scale(0.985);
+}
+
+.quickforge-first-use-guide-step-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.quickforge-first-use-guide-step-done .quickforge-first-use-guide-step-btn {
+  background: color-mix(in oklab, var(--muted) 28%, var(--background));
+}
+
+.quickforge-first-use-guide-badge {
+  display: inline-flex;
+  width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.quickforge-first-use-guide-badge-done {
+  border-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.quickforge-first-use-guide-step-copy {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.quickforge-first-use-guide-step-title {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--foreground);
+  line-height: 1.35;
+}
+
+.quickforge-first-use-guide-step-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.quickforge-first-use-guide-step-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.quickforge-first-use-guide-step-btn:hover .quickforge-first-use-guide-step-action {
+  color: var(--foreground);
+}
+
+.quickforge-first-use-guide-step-action-primary {
+  color: var(--primary);
+}
+
+.quickforge-first-use-guide-step-btn:hover .quickforge-first-use-guide-step-action-primary {
+  color: var(--primary);
+}
+
+@keyframes quickforge-onboarding-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes quickforge-onboarding-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .quickforge-model-setup {
+    padding: 1rem;
+  }
+
+  .quickforge-model-setup-card {
+    padding: 1.125rem;
+  }
+
+  .quickforge-model-setup-presets {
+    grid-template-columns: 1fr;
+  }
+
+  .quickforge-first-use-guide-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickforge-model-setup-card,
+  .quickforge-first-use-guide {
+    animation: none;
+    transition: none;
+  }
+
+  .quickforge-model-setup-preset,
+  .quickforge-model-setup-preset-arrow,
+  .quickforge-first-use-guide-step-btn,
+  .quickforge-first-use-guide-dismiss {
+    transition: none;
   }
 }

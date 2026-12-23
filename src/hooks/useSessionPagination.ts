@@ -62,10 +62,12 @@ export function useSessionPagination({
   onBroadcastSessionsChanged,
 }: UseSessionPaginationOptions) {
   const globalPage = useSessionsStore((s) => s.globalPage)
+  const globalLoaded = useSessionsStore((s) => s.globalLoaded)
   const pinnedPage = useSessionsStore((s) => s.pinnedPage)
   const projectPages = useSessionsStore((s) => s.projectPages)
   const projectTimelinePage = useSessionsStore((s) => s.projectTimelinePage)
   const setGlobalPage = useSessionsStore((s) => s.setGlobalPage)
+  const setGlobalLoaded = useSessionsStore((s) => s.setGlobalLoaded)
   const setPinnedPage = useSessionsStore((s) => s.setPinnedPage)
   const setProjectPages = useSessionsStore((s) => s.setProjectPages)
   const setProjectTimelinePage = useSessionsStore((s) => s.setProjectTimelinePage)
@@ -142,11 +144,12 @@ export function useSessionPagination({
           appending: false,
         }
       })
+      setGlobalLoaded(true)
     } catch {
       if (!isCurrentRequest(version)) return
       setGlobalPage((prev) => ({ ...prev, loading: false, appending: false }))
     }
-  }, [backendRef, isCurrentRequest, setGlobalPage, sortMode])
+  }, [backendRef, isCurrentRequest, setGlobalLoaded, setGlobalPage, sortMode])
 
   const loadProjectSessions = useCallback(async (projectId: string, offset: number, version = requestVersionRef.current) => {
     const backend = backendRef.current
@@ -394,6 +397,7 @@ export function useSessionPagination({
     globalHasMore: globalPage.items.length < globalPage.total,
     projectHasMore,
     globalLoading: globalPage.loading,
+    globalLoaded,
     globalAppending: globalPage.appending ?? false,
     projectLoading,
     projectAppending: useCallback((projectId: string) => projectPages[projectId]?.appending ?? false, [projectPages]),

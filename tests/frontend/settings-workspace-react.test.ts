@@ -61,7 +61,12 @@ describe('pure React settings registry', () => {
       'en:defaultOptions', 'en:appearance', 'en:memory', 'en:workingMemory', 'en:networkAndDevices', 'en:sshHosts', 'en:customModels', 'en:agentsTab', 'en:skills',
       'en:mcpServers', 'en:plugins', 'en:hooksTab', 'en:scheduledTasks', 'en:dreamingTab', 'en:projectCommands', 'en:worktreeSettingsTab', 'en:dataManagement', 'en:about',
     ])
-    expect(registry.items.filter((item) => item.beta).map((item) => item.key)).toEqual(['workingMemory', 'dreaming'])
+    for (const key of ['workingMemory', 'dreaming'] as const) {
+      const item = registry.items[registry.indexOf(key)]
+      expect(item).not.toHaveProperty('beta', true)
+      expect(item.keywords).not.toMatch(/beta/i)
+    }
+    expect(registry.items[registry.indexOf('dreaming')].keywords).toContain('经验记忆')
     expect(registry.groups.map((group) => group.key)).toEqual(['basic', 'memory', 'ai', 'automation'])
     expect(registry.groups.find((group) => group.key === 'memory')?.items.map((item) => item.key)).toEqual([
       'memory', 'workingMemory', 'dreaming',

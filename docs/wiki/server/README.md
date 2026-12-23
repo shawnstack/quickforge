@@ -98,7 +98,7 @@ server/
 ├── agent-session-queries.mjs # 会话查询投影（createSessionQueries；从 session store 与审批 / ask store 汇总，依赖注入避免回指 manager）
 ├── text-attachments.mjs      # 粘贴文本附件的落盘（cacheDir/global/tmp/conversations，单条上限 200 万字符）
 ├── system-prompt.mjs         # 系统提示词合成；todo_write 通用计划规则位于项目任务专属段之外
-├── working-memory.mjs        # 工作记忆（beta）：设置、笔记文件夹与大白话笔记提示词
+├── working-memory.mjs        # 工作记忆：设置、笔记文件夹与大白话笔记提示词
 ├── note-store.mjs            # 两个记忆目录共用的文件操作：命名校验 / 读 / 写 / 检索分页 / 归档式移动
 ├── note-recall.mjs           # 笔记调用尾注解析/合并、活跃度排序与提示词 Top-N 标题锚点辅助
 ├── experiences.mjs           # 经验库：目录、扫描生成 index.md、注入块
@@ -440,15 +440,15 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 失败语义：某个会话失败记一条并继续（全部失败才算整轮 `failed`）；时间预算（`MAX_RUN_MS`，默认 45 分钟）用尽则在会话边界停下，run 记 `operations.stopped`；把剩余会话留到下一轮。
 - 触发：开启即定时（无独立开关）；`startDreamingRunner()`（interval + unref + 首跑延迟，形态同 auto-archive）按 `nextRunAt` 每日执行；窗口 `[上次成功 period_to, now]`，首次为本地零点到当前。手动走 `POST /api/dreaming/run`。进程内单飞，重入返回 skipped。
 - 回滚：`POST /api/dreaming/runs/:id/restore` 用那一轮的目录快照整份覆盖回来（无快照 409）；不靠「反向执行 diff」——diff 是整理员自己的说法，用它还原等于信任一次失败的运行。`notes` 与 `experiences` 两个目录各自 staged 副本 + 两次 rename 换位，**两条分支都跑到终态才把错误抛出**（不是 `Promise.all` 那样一条 reject 就返回）：否则调用方已经拿到 500，另一侧目录还在半路被换掉，`targetPreserved` 与实际不符。快照里缺的那一侧不会按「空目录」恢复——`replaceNoteDirFromSnapshot` 的 `fs.access` 直接抛 409（此时另一侧照常换位）；首轮回滚能回到空，靠的是 `snapshotMemory()` 当时给不存在的目录建了空快照目录。
-- 默认关闭（`dreaming-settings.enabled=false`）；`allowSensitive` 默认 true，设置页给一次性风险提示而非每轮确认。
+- 梦境记忆默认开启（`dreaming-settings.enabled` 缺省为 `true`，保留显式 `false`），每天 03:00 调用模型整理，消耗模型 token。`allowSensitive` 默认 `true`，使用远程模型时会话内容会发送到该服务。
 - **模型选择**：`resolveDreamingModel()` 的优先级是 指定的 `dreaming-settings.modelRef` → 最近对话模型（`settings['active-model']`） → 目录第一条。指定的模型失效时降级到下一优先级而不中断 run，设置页用 `overview.model`（含 `effective`/`source`/`available`）显示实际生效的模型与原因，保存时先校验 `modelRef` 可解析（不可解析 400）。
 - **输出语言由代码判定**：`detectContentLanguage()` 只采样 user 消息文本（CJK 权重 1:4），给出 `zh/en/null`，提示词里以 `## Output language` 硬要求下发；`dreaming-settings.contentLanguage`（默认 `auto`）可手动固定，判定结果记在 `dreaming_runs.content_language`。
 
 ### working-memory.mjs
 
-**用途**: 管理工作记忆（beta）——一个跨项目、跨会话共享的笔记文件夹。
+**用途**: 管理工作记忆——一个跨项目、跨会话共享的笔记文件夹。
 
-- 设置项保存在 `settings['notes-settings']`（`{ enabled, prompt }`），默认关闭；设置页入口为「设置 → 记忆 → 工作记忆」，与「用户记忆」「记忆整理」同组，导航项带 Beta 徽章。
+- 设置项保存在 `settings['notes-settings']`（`{ enabled, prompt }`），默认开启，保留显式 `false`；设置页入口为「设置 → 记忆 → 工作记忆」，与「用户记忆」「梦境记忆」同组。
 - 笔记目录固定为 `~/.quickforge/memory/notes/`，开启时自动创建（`ensureWorkingMemoryDir()`）。一个 `.md` 文件只记一件事，**文件名就是内容的一句话总结**。
 - 读写走四个记忆工具（`list_memory_notes` / `read_memory_note` / `write_memory_note` / `move_memory_note`，`scope=working`），不再用 `run_command`：目录在 workspace 之外，工具把路径锁死在这两个目录里，既不用放宽沙箱，也不用每次审批。
 - 开启时 `buildInstructionsPayload()` 返回 `workingMemory`，`composeSystemPrompt()` 注入 `<working_memory>`：绝对路径 + 少量原则（**开工前先 `list_memory_notes` 列目录、只打开名字相关的笔记，都不相关就别继续翻**、**觉得任务做完时回头检查有没有值得留的东西**、允许什么都不写、文件名=一句话总结、不删只归档、禁存敏感信息）+ 笔记提示词。读触发点和写触发点写在同一块里成对出现（`look before you start, write when you stop`）：只有写触发点的版本会让模型把这个目录当成事后备查的档案，永远不会在动手之前想起它。

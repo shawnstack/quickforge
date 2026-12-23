@@ -349,5 +349,14 @@
     "title": "通用设置中明确对话预测开关并支持新旧名称搜索",
     "status": "done",
     "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "memory-stable-default-on",
+    "title": "工作记忆和梦境记忆转为正式功能并默认开启",
+    "status": "done",
+    "updatedAt": "2026-12-23",
+    "acceptance": [
+      "无 Beta 标记，缺省开启，保留显式关闭及原有排期和敏感内容设置"
+    ]
   }
 ]

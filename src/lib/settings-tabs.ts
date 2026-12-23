@@ -21,7 +21,6 @@ export function createSettingsTabs(customProvider?: string, options?: CreateSett
       key,
       group,
       keywords,
-      beta: (definition as { beta?: boolean }).beta === true,
       getTabName: () => t(name),
       getDescription: description ? () => t(description) : undefined,
       content: createElement(ReactSettingsTabContent, {

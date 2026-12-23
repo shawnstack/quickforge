@@ -31,7 +31,7 @@ export const DEFAULT_WORKING_MEMORY_PROMPT = `Write it the way you would explain
 One note per topic, not one big catch-all. The first line is the summary and also the file name, so rename the file when that summary changes. Keep notes current — rewrite what is out of date, and fold notes that say the same thing into one instead of piling new ones on top.`
 
 export const DEFAULT_WORKING_MEMORY_SETTINGS = {
-  enabled: false,
+  enabled: true,
   prompt: DEFAULT_WORKING_MEMORY_PROMPT,
 }
 
@@ -47,7 +47,7 @@ export function normalizeWorkingMemorySettings(value) {
     return { ...DEFAULT_WORKING_MEMORY_SETTINGS }
   }
   return {
-    enabled: value.enabled === true,
+    enabled: value.enabled === undefined ? DEFAULT_WORKING_MEMORY_SETTINGS.enabled : value.enabled === true,
     prompt: normalizePrompt(value.prompt),
   }
 }

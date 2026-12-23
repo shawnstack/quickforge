@@ -40,10 +40,8 @@ export function DreamingSettingsTab() {
             <div className="flex items-center gap-2 text-sm font-semibold">
               <span className="quickforge-dreaming-dot" data-state={dotState} aria-hidden="true" />
               {t('dreamingTab')}
-              <span className="quickforge-settings-beta">{t('dreamingBeta')}</span>
               <span className="quickforge-dreaming-status-text" data-state={dotState}>{t(STATE_TEXT_KEY[dotState])}</span>
               <InfoTip label={t('dreamingEnabledInfo')} />
-              <InfoTip label={t('dreamingBetaInfo')} />
             </div>
             <p className="mt-1 max-w-prose text-xs leading-relaxed text-muted-foreground">{t('dreamingDescription')}</p>
           </div>

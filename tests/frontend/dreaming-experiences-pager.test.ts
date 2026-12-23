@@ -117,6 +117,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Dreaming experience library pager', () => {
+  it('shows the curation information without a beta badge or disclaimer', async () => {
+    await mount()
+    const tree = render()
+    expect(tree.some((node) => node.props.label === 'dreamingEnabledInfo')).toBe(true)
+    expect(tree.some((node) => node.props.label === 'dreamingBetaInfo' || text(node) === 'dreamingBeta')).toBe(false)
+  })
+
   it('pages the list twenty rows at a time from the server, keeping the short tail page', async () => {
     await mount()
 

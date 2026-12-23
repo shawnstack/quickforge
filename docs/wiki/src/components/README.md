@@ -665,7 +665,7 @@ bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自�
 Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自起一次 agent turn，去改工作记忆目录、有必要时把一条经验提升进经验库。所以「一次 run」描述的是**每个会话各自做了什么**，经验库才是给人翻的那一面。本目录是它的设置页与数据层。
 
 - `dreaming/dreaming-data.ts` (253 行) # 传输类型与 fetch 层：`DreamingOverview` / `DreamingRun` / `DreamingExperience` / `DreamingSettings` 等类型，overview、settings 保存、手动触发、runs 列表与详情、restore，以及经验列表与「打开目录」，外加时间 / 耗时格式化（`formatDreamingTimestamp` / `formatDreamingDuration`）
-- `dreaming/DreamingSettingsTab.tsx` (804 行) # 「设置 → Dreaming」整页：概览、排期与模型选择（`formatModelOptionLabel` / `modelRefKey`）、手动触发与运行历史、经验库浏览与打开（列表 20 条/页前端分页，搜索结果从头一页开始）、restore 操作
+- `dreaming/DreamingSettingsTab.tsx` (204 行) # 「设置 → 记忆 → 梦境记忆」整页：概览、排期与模型选择（`formatModelOptionLabel` / `modelRefKey`）、手动触发与运行历史、经验库浏览与打开（列表 20 条/页前端分页，搜索结果从头一页开始）、restore 操作
 
 ### mcp-servers-dialog.tsx (383 行)
 
@@ -694,7 +694,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 #### 通用页与控件
 
-- `settings/SettingsWorkspacePage.tsx` (357 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页；透传 `needsModelSetup` 与 `onBack` 给自定义模型页完成首次配置闭环，窄屏首次配置时直接进入 `customModels` 详情页
+- `settings/SettingsWorkspacePage.tsx` (354 行) # 设置页外壳：左侧分组导航 + 右侧 tab 宿主，tab 定义来自 `@/lib/settings-tabs` 的 `createSettingsTabs`；按 `visited` 集合懒挂载，`initialTab` 决定首屏落在哪一页；透传 `needsModelSetup` 与 `onBack` 给自定义模型页完成首次配置闭环，窄屏首次配置时直接进入 `customModels` 详情页
 - `settings/SettingsSelect.tsx` (203 行) # 可搜索下拉：按钮触发 + 浮层选项，`searchable` 时才出搜索框；键盘与无障碍（`aria-activedescendant` 一类）走内部状态机
 - `settings/settings-select-state.ts` (36 行) # 下拉的纯状态机：`visibleSelectIndexes` 做大小写无关过滤，`moveSelectFocus` 处理 ↑↓ / Home / End，未聚焦时落到箭头指向的那一端
 - `settings/tabs/SettingsNumberInput.tsx` (39 行) # 数字输入：原生 `change` 是「失焦或点步进才提交」，与 React `onChange` 语义不同，所以拆成 `onInput`（打字中）与 `onCommit`（提交）

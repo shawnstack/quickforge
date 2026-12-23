@@ -67,7 +67,7 @@ function formatNoteTime(value: number) {
 }
 
 export function WorkingMemorySettingsTab() {
-  const [enabled, setEnabled] = useState(false)
+  const [enabled, setEnabled] = useState(true)
   const [folderPath, setFolderPath] = useState(FALLBACK_PATH)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)

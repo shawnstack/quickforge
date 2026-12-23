@@ -99,7 +99,7 @@ async function call(method, pathname, body, options) {
 }
 
 beforeEach(async () => {
-  settingsState.current = normalizeDreamingSettings({ enabled: true })
+  settingsState.current = normalizeDreamingSettings(undefined)
   experiencesState.entries = []
   experiencesState.index = ''
   directory = await mkdtemp(path.join(os.tmpdir(), 'qf-dreaming-routes-'))
@@ -123,7 +123,14 @@ describe('GET /api/dreaming', () => {
     expect(json.counts).toMatchObject({ experiences: 2, candidateSkills: 1 })
     expect(json.experienceIndex).toContain('★ 构建失败先清 dist')
     expect(json.manual).toContain('交互习惯')
-    expect(json.settings.enabled).toBe(true)
+    expect(json.settings).toMatchObject({ enabled: true, executeTime: '03:00', allowSensitive: true })
+  })
+
+  it('defaults a missing switch on without changing other settings or accepting malformed switches', () => {
+    expect(normalizeDreamingSettings({ executeTime: '04:15', allowSensitive: false })).toMatchObject({
+      enabled: true, executeTime: '04:15', allowSensitive: false,
+    })
+    expect(normalizeDreamingSettings({ enabled: 'true' }).enabled).toBe(false)
   })
 
   it('does not carry the removed pruning knobs', async () => {
@@ -146,7 +153,9 @@ describe('PUT /api/dreaming/settings', () => {
   it('drops the schedule when dreaming is turned off', async () => {
     settingsState.current = normalizeDreamingSettings({ enabled: true, nextRunAt: Date.now() + 60_000 })
     const { json } = await call('PUT', '/api/dreaming/settings', { enabled: false })
-    expect(json.nextRunAt).toBeNull()
+    expect(json).toMatchObject({ enabled: false, nextRunAt: null })
+    const updated = await call('PUT', '/api/dreaming/settings', { executeTime: '05:30' })
+    expect(updated.json).toMatchObject({ enabled: false, nextRunAt: null, executeTime: '05:30' })
   })
 
   it('ignores pruning fields an older client might still send', async () => {

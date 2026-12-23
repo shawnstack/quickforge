@@ -31,10 +31,10 @@ afterEach(async () => {
 })
 
 describe('working memory settings', () => {
-  it('is off by default and ships the plain-language note prompt', () => {
-    expect(DEFAULT_WORKING_MEMORY_SETTINGS.enabled).toBe(false)
+  it('is on by default and ships the plain-language note prompt', () => {
+    expect(DEFAULT_WORKING_MEMORY_SETTINGS.enabled).toBe(true)
     expect(normalizeWorkingMemorySettings(undefined)).toEqual({
-      enabled: false,
+      enabled: true,
       prompt: DEFAULT_WORKING_MEMORY_PROMPT,
     })
     expect(DEFAULT_WORKING_MEMORY_PROMPT).toContain('plain words, short lines')
@@ -44,11 +44,12 @@ describe('working memory settings', () => {
     expect(DEFAULT_WORKING_MEMORY_PROMPT).not.toContain('## 下一步')
   })
 
-  it('only enables on an explicit boolean true', () => {
+  it('defaults missing switches on while respecting opt-outs and rejecting non-boolean switches', () => {
+    expect(normalizeWorkingMemorySettings({ prompt: '自定义' })).toEqual({ enabled: true, prompt: '自定义' })
     expect(normalizeWorkingMemorySettings({ enabled: true }).enabled).toBe(true)
     expect(normalizeWorkingMemorySettings({ enabled: 'true' }).enabled).toBe(false)
     expect(normalizeWorkingMemorySettings({ enabled: false }).enabled).toBe(false)
-    expect(normalizeWorkingMemorySettings([])).toEqual({ enabled: false, prompt: DEFAULT_WORKING_MEMORY_PROMPT })
+    expect(normalizeWorkingMemorySettings([])).toEqual(DEFAULT_WORKING_MEMORY_SETTINGS)
   })
 
   it('trims and caps the editable prompt, falling back to the default when empty', () => {

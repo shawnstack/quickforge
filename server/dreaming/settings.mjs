@@ -3,7 +3,7 @@ import { atomicUpdate, readStore } from '../storage.mjs'
 export const DREAMING_SETTINGS_KEY = 'dreaming-settings'
 
 export const DEFAULT_DREAMING_SETTINGS = Object.freeze({
-  enabled: false,
+  enabled: true,
   executeTime: '03:00',
   modelRef: null,
   allowSensitive: true,
@@ -40,7 +40,7 @@ function normalizeTimestamp(value) {
 export function normalizeDreamingSettings(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
-    enabled: source.enabled === true,
+    enabled: source.enabled === undefined ? DEFAULT_DREAMING_SETTINGS.enabled : source.enabled === true,
     executeTime: normalizeExecuteTime(source.executeTime),
     modelRef: normalizeModelRef(source.modelRef),
     allowSensitive: source.allowSensitive !== false,

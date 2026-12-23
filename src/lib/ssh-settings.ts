@@ -9,7 +9,7 @@ export type SshSettings = {
 }
 
 export const DEFAULT_SSH_SETTINGS: SshSettings = {
-  enabled: true,
+  enabled: false,
 }
 
 let cachedSshSettings: SshSettings = { ...DEFAULT_SSH_SETTINGS }
@@ -27,7 +27,7 @@ export function normalizeSshSettings(value: unknown): SshSettings {
   }
   const source = value as Partial<SshSettings>
   return {
-    enabled: source.enabled !== false,
+    enabled: source.enabled === true,
   }
 }
 

@@ -28,7 +28,7 @@ export function useToolDisplaySettings({
   setError,
 }: ToolDisplaySettingsParams) {
   const [toolDisplayMode, setToolDisplayMode] = useState<ToolDisplayMode>('compact')
-  const [showContextUsage, setShowContextUsage] = useState(false)
+  const [showContextUsage, setShowContextUsage] = useState(() => getCachedToolDisplaySettings().showContextUsage)
   const [showConversationTrace, setShowConversationTrace] = useState(false)
 
   const toolDisplayModeRef = useRef(toolDisplayMode)

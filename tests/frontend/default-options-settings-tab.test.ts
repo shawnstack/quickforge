@@ -4,7 +4,11 @@ vi.mock('@/stores/ui-store', () => ({ useUIStore: (selector: (s: unknown) => unk
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(), ...(await import('./settings-react-harness')).hooks }))
 const mocks = vi.hoisted(() => ({ compact: vi.fn(), goal: vi.fn() }))
 vi.mock('@/storage', () => ({ getAppStorage: () => ({}) }))
-vi.mock('@/lib/tool-display-settings', () => ({ loadToolDisplaySettings: async () => ({ toolDisplayMode: 'compact', showContextUsage: false }), saveToolDisplaySettings: vi.fn() }))
+vi.mock('@/lib/tool-display-settings', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/tool-display-settings')>(),
+  loadToolDisplaySettings: async () => ({ toolDisplayMode: 'compact', showContextUsage: false }),
+  saveToolDisplaySettings: vi.fn(),
+}))
 vi.mock('@/lib/auto-compact-settings', () => ({ loadAutoCompactSettings: async () => ({ enabled: true, thresholdPercent: 80 }), saveAutoCompactSettings: mocks.compact }))
 vi.mock('@/lib/goal-settings', () => ({ loadGoalSettings: async () => ({ maxIterations: 20 }), saveGoalSettings: mocks.goal }))
 vi.mock('@/lib/auto-archive-settings', () => ({ loadAutoArchiveSettings: async () => ({ enabled: false }), saveAutoArchiveSettings: vi.fn() }))

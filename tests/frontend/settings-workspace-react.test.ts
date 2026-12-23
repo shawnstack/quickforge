@@ -145,8 +145,8 @@ describe('React settings workspace navigation', () => {
     expect(tree.some((node) => node.type === 'button' && text(node) === 'en:appearance')).toBe(true)
   })
 
-  it('finds the general tab when searching for the conversation trace switch in either language', () => {
-    for (const query of ['轨迹', 'trace']) {
+  it('finds the general tab when searching for conversation trace or prediction switches in either language', () => {
+    for (const query of ['轨迹', 'trace', '对话预测', '输入预测', '下一步建议', 'Input prediction', 'Suggested next steps']) {
       let tree = render('appearance')
       const search = tree.find((node) => node.type === 'input' && node.props['aria-label'] === 'en:searchSettings')!
       ;(search.props.onChange as (event: { currentTarget: { value: string } }) => void)({ currentTarget: { value: query } })

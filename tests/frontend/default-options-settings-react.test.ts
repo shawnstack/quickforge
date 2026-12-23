@@ -125,6 +125,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('React default options notification persistence', () => {
+  it('keeps the cached context usage switch when loading settings fails', async () => {
+    toolDisplay.cached.showContextUsage = true
+    toolDisplay.load.mockRejectedValueOnce(new Error('offline'))
+    await mount()
+    expect(settingsSwitch('showContextUsage').props.checked).toBe(true)
+  })
+
   it('preserves loaded sibling settings when rendered callbacks save a toggle', async () => {
     await mount()
     settingsSwitch('showContextUsage').props.onChange!(true)

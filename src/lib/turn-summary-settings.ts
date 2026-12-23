@@ -14,9 +14,9 @@ export type TurnSummarySettings = {
 }
 
 export const DEFAULT_TURN_SUMMARY_SETTINGS: TurnSummarySettings = {
-  enabled: false,
-  suggestedTurns: 40,
-  forceTurns: 60,
+  enabled: true,
+  suggestedTurns: 20,
+  forceTurns: 40,
 }
 
 let cachedTurnSummarySettings: TurnSummarySettings = { ...DEFAULT_TURN_SUMMARY_SETTINGS }
@@ -63,7 +63,7 @@ export function normalizeTurnSummarySettings(value: unknown): TurnSummarySetting
     }
   }
   return {
-    enabled: settings.enabled === true,
+    enabled: typeof settings.enabled === 'boolean' ? settings.enabled : DEFAULT_TURN_SUMMARY_SETTINGS.enabled,
     suggestedTurns,
     forceTurns,
   }

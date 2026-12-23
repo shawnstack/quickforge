@@ -110,12 +110,12 @@ describe('SSH feature enable/disable setting', () => {
     vi.restoreAllMocks()
   })
 
-  it('normalizes missing or invalid values to enabled by default', () => {
-    expect(normalizeSshSettings(null)).toEqual({ enabled: true })
-    expect(normalizeSshSettings(undefined)).toEqual({ enabled: true })
-    expect(normalizeSshSettings({})).toEqual({ enabled: true })
-    expect(normalizeSshSettings({ enabled: 'false' })).toEqual({ enabled: true })
-    expect(normalizeSshSettings({ enabled: false })).toEqual({ enabled: false })
+  it('keeps SSH disabled unless explicitly enabled with a boolean', () => {
+    expect(getCachedSshSettings()).toEqual({ enabled: false })
+    for (const value of [null, undefined, {}, { enabled: 'true' }, { enabled: 'false' }, { enabled: false }]) {
+      expect(normalizeSshSettings(value)).toEqual({ enabled: false })
+    }
+    expect(normalizeSshSettings({ enabled: true })).toEqual({ enabled: true })
   })
 
   it('broadcasts cache changes immediately and blocks stale load/save responses from overwriting newer state', async () => {
@@ -154,10 +154,14 @@ describe('SSH feature enable/disable setting', () => {
   })
 
   it('hides SessionSshTargetBadge immediately for local sessions when toggled off, without remounting', async () => {
-    const { storage } = makeMockStorage()
+    const { storage } = makeMockStorage({ get: vi.fn().mockResolvedValue({ enabled: true }) })
     const onChangeTarget = vi.fn()
     act(() => {
       root.render(createElement(SessionSshTargetBadge, { canSwitch: true, onChangeTarget }))
+    })
+    expect(container.innerHTML).toBe('')
+    await act(async () => {
+      await loadSshSettings(storage)
     })
     expect(container.querySelector('button')).not.toBeNull()
     expect(container.textContent).toContain('SSH')
@@ -214,6 +218,7 @@ describe('SSH feature enable/disable setting', () => {
   })
 
   it('toggles SSH in SshHostsSettingsTab with serialized saves, stale load guard, and error rollback', async () => {
+    applySshSettingsValue({ enabled: true })
     const initialLoad = deferred<unknown>()
     const firstSave = deferred<void>()
     const secondSave = deferred<void>()
@@ -301,6 +306,10 @@ describe('SSH feature enable/disable setting', () => {
       }))
     })
     await flushMicrotasks()
+    expect(container.textContent).not.toContain('sshAddRemoteProject')
+    await act(async () => {
+      await saveSshSettings(storage, { enabled: true })
+    })
     expect(container.textContent).toContain('sshAddRemoteProject')
 
     await act(async () => {

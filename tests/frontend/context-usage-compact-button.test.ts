@@ -344,7 +344,7 @@ describe('context usage tip compaction button', () => {
       expect(panel.querySelector('.quickforge-context-usage-slot')).toBeNull()
       expect(panel.querySelector('.quickforge-context-usage')).toBeNull()
 
-      applyToolDisplaySettingsValue({ showContextUsage: true })
+      applyToolDisplaySettingsValue({ toolDisplayMode: 'detailed' })
       const ring = panel.querySelector<HTMLElement>('.quickforge-context-usage')
       expect(panel.querySelector('.quickforge-context-usage-slot')).not.toBeNull()
       expect(ring).not.toBeNull()

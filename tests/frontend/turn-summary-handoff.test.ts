@@ -12,6 +12,7 @@ import {
   computeTurnSummarySnoozeStep,
   countTurnsSinceLastSummary,
   createMemoryTurnSummarySessionStateStore,
+  evaluateTurnSummaryHandoff,
   setupTurnSummaryHandoff,
   type TurnSummaryHandoffSnapshot,
 } from '../../src/components/chat/panel-wiring/turn-summary-handoff'
@@ -51,11 +52,14 @@ function buildConversation(turnCount: number) {
 describe('turn-summary-settings normalization and reactive broadcast', () => {
   it('normalizes defaults, clamps bounds, preserves 0 for disabled forceTurns, and enforces forceTurns > suggestedTurns', () => {
     expect(DEFAULT_TURN_SUMMARY_SETTINGS).toEqual({
-      enabled: false,
-      suggestedTurns: 40,
-      forceTurns: 60,
+      enabled: true,
+      suggestedTurns: 20,
+      forceTurns: 40,
     })
     expect(normalizeTurnSummarySettings(null)).toEqual(DEFAULT_TURN_SUMMARY_SETTINGS)
+    expect(normalizeTurnSummarySettings({})).toEqual(DEFAULT_TURN_SUMMARY_SETTINGS)
+    const saved = { enabled: false, suggestedTurns: 40, forceTurns: 60 }
+    expect(normalizeTurnSummarySettings(saved)).toEqual(saved)
     expect(normalizeTurnSummarySettings({ enabled: true, suggestedTurns: 2, forceTurns: 0 })).toEqual({
       enabled: true,
       suggestedTurns: 5,
@@ -71,6 +75,21 @@ describe('turn-summary-settings normalization and reactive broadcast', () => {
       suggestedTurns: 100,
       forceTurns: 200,
     })
+  })
+
+  it('suggests at 20 and forces at 40 completed turns by default', () => {
+    const modeAt = (turnCount: number) => evaluateTurnSummaryHandoff({
+      settings: normalizeTurnSummarySettings(undefined),
+      turnCount,
+      eligible: true,
+      isRunning: false,
+      completedTurnInView: true,
+      sessionState: { handledTurnCount: 0, snoozedUntilTurn: 0, autoAttemptedTurnCount: 0 },
+    }).mode
+    expect(modeAt(19)).toBe('none')
+    expect(modeAt(20)).toBe('prompt_suggested')
+    expect(modeAt(39)).toBe('prompt_suggested')
+    expect(modeAt(40)).toBe('auto_force')
   })
 
   it('broadcasts cache updates immediately on save without requiring a page reload', async () => {

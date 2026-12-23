@@ -157,12 +157,14 @@ describe('settings normalizers', () => {
   it('normalizes, loads, and saves tool display settings, dropping the retired expand-stage field', async () => {
     expect(DEFAULT_TOOL_DISPLAY_SETTINGS).toEqual({
       toolDisplayMode: 'compact',
-      showContextUsage: false,
+      showContextUsage: true,
       showConversationTrace: false,
     })
 
     const empty = createStorage()
     await expect(loadToolDisplaySettings(empty.storage)).resolves.toEqual(DEFAULT_TOOL_DISPLAY_SETTINGS)
+    await saveToolDisplaySettings(empty.storage, { showContextUsage: false })
+    await expect(loadToolDisplaySettings(empty.storage)).resolves.toMatchObject({ showContextUsage: false })
 
     const legacy = createStorage({
       'tool-display-settings': {

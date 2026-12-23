@@ -13,7 +13,7 @@ export type ToolDisplaySettings = {
 
 export const DEFAULT_TOOL_DISPLAY_SETTINGS: ToolDisplaySettings = {
   toolDisplayMode: 'compact',
-  showContextUsage: false,
+  showContextUsage: true,
   showConversationTrace: false,
 }
 
@@ -51,7 +51,7 @@ function normalizeToolDisplaySettings(value: unknown): ToolDisplaySettings {
   const settings = value as Partial<ToolDisplaySettings>
   return {
     toolDisplayMode: settings.toolDisplayMode === 'detailed' ? 'detailed' : 'compact',
-    showContextUsage: settings.showContextUsage === true,
+    showContextUsage: settings.showContextUsage !== false,
     showConversationTrace: settings.showConversationTrace === true,
   }
 }

@@ -4296,7 +4296,7 @@ export const appTranslations = {
     autoCompactHistoryPreserved: '完整聊天历史仍会保留在界面中；只有发送给模型的上下文会被压缩。',
     turnSummaryEnabled: '按轮次提示总结交接',
     turnSummaryDescription: '达到建议轮次后在输入框上方提示确认，达到强制轮次后在新一轮回答完毕时自动总结并交接到新对话；Bot 会话达到建议轮次时自动原地整理上下文。',
-    nextIntentsEnabled: '输入预测',
+    nextIntentsEnabled: '对话预测',
     nextIntentsDescription: '根据你的输入风格与最新回复，在输入框内直接给出下一句预测（按 Tab 采纳），也可切为输入框上方的建议胶囊；关闭后不会注入提示词或发起额外请求。',
     nextIntentsDisplayStyle: '展示方式',
     nextIntentsDisplayStyleDescription: '「输入框内幽灵预测」直接在输入框内显示最可能的下一句（仅按 Tab 采纳）；「输入框上方建议胶囊」在输入框上方展示最多 3 条可点击建议。',

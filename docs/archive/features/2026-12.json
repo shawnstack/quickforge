@@ -308,6 +308,24 @@
     "updatedAt": "2026-12-23"
   },
   {
+    "id": "ssh-default-off",
+    "title": "SSH 远程执行入口默认关闭，保留显式设置",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "turn-summary-default-on-20-40",
+    "title": "按轮次交接默认开启，20 轮建议、40 轮强制",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "context-usage-default-on",
+    "title": "默认显示上下文用量圆环，保留用户关闭设置",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
     "id": "message-queue-resume-ack-20261223",
     "title": "消息队列单行暂停状态与确认后移除",
     "status": "done",
@@ -323,6 +341,12 @@
   {
     "id": "subagent-workflow-handoff-50k",
     "description": "异常交接放宽至每次 50000 字符，短证据让出空间，超限保留步骤与省略标记。",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "conversation-prediction-settings-search",
+    "title": "通用设置中明确对话预测开关并支持新旧名称搜索",
     "status": "done",
     "updatedAt": "2026-12-23"
   }

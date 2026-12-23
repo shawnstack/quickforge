@@ -106,11 +106,14 @@ describe('bot turn-based in-place auto compaction', () => {
 
   it('normalizes turn-summary settings consistently with frontend defaults and bounds', () => {
     expect(DEFAULT_TURN_SUMMARY_SETTINGS).toEqual({
-      enabled: false,
-      suggestedTurns: 40,
-      forceTurns: 60,
+      enabled: true,
+      suggestedTurns: 20,
+      forceTurns: 40,
     })
     expect(normalizeTurnSummarySettings(null)).toEqual(DEFAULT_TURN_SUMMARY_SETTINGS)
+    expect(normalizeTurnSummarySettings({})).toEqual(DEFAULT_TURN_SUMMARY_SETTINGS)
+    const saved = { enabled: false, suggestedTurns: 40, forceTurns: 60 }
+    expect(normalizeTurnSummarySettings(saved)).toEqual(saved)
     expect(normalizeTurnSummarySettings({ enabled: true, suggestedTurns: 2, forceTurns: 0 })).toEqual({
       enabled: true,
       suggestedTurns: 5,
@@ -121,6 +124,20 @@ describe('bot turn-based in-place auto compaction', () => {
       suggestedTurns: 40,
       forceTurns: 41,
     })
+  })
+
+  it('defaults to in-place bot compaction at 20 turns, not 19', async () => {
+    mocks.readStore.mockResolvedValue({})
+    const session = makeSession({ messages: buildConversation(19) })
+    const compact = () => maybeAutoCompactBotSessionByTurns({
+      session,
+      emitSessionEvent: vi.fn(),
+      persistSession: mocks.persistSession,
+      logger: { warn: vi.fn(), info: vi.fn() },
+    })
+    expect(await compact()).toMatchObject({ compacted: false, reason: 'below_turn_threshold' })
+    session.agent.state.messages = buildConversation(20)
+    expect(await compact()).toMatchObject({ compacted: true, reason: 'bot_turn_auto_compact' })
   })
 
   it('counts human and heartbeat turns since last summary while ignoring internal messages', () => {

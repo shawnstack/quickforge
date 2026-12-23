@@ -13,9 +13,9 @@ export const TURN_SUMMARY_SUGGESTED_MAX = 100
 export const TURN_SUMMARY_FORCE_MAX = 200
 
 export const DEFAULT_TURN_SUMMARY_SETTINGS = {
-  enabled: false,
-  suggestedTurns: 40,
-  forceTurns: 60,
+  enabled: true,
+  suggestedTurns: 20,
+  forceTurns: 40,
 }
 
 function clampNumber(value, fallback, min, max) {
@@ -67,7 +67,7 @@ export function normalizeTurnSummarySettings(value) {
     }
   }
   return {
-    enabled: value.enabled === true,
+    enabled: typeof value.enabled === 'boolean' ? value.enabled : DEFAULT_TURN_SUMMARY_SETTINGS.enabled,
     suggestedTurns,
     forceTurns,
   }

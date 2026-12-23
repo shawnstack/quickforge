@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSshStore } from '@/stores/ssh-store'
+import { applySshSettingsValue, DEFAULT_SSH_SETTINGS } from '@/lib/ssh-settings'
 import { useAgentAccessModeStore } from '@/stores/agent-access-mode-store'
 import { handleStateFrame } from '@/lib/server-agent/sse-state-frame'
 import { doRefreshStateFromServer } from '@/lib/server-agent/state-sync'
@@ -86,6 +87,7 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
 
   beforeEach(() => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    applySshSettingsValue({ enabled: true })
     useSshStore.setState({ loadHosts: originalLoadHosts, connectHost: originalConnectHost })
     useSshStore.getState().reset()
     useAgentAccessModeStore.setState({ agentAccessMode: 'default' })
@@ -97,6 +99,7 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    applySshSettingsValue(DEFAULT_SSH_SETTINGS)
     useSshStore.setState({ loadHosts: originalLoadHosts, connectHost: originalConnectHost })
     useSshStore.getState().reset()
     globalThis.fetch = originalFetch

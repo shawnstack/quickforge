@@ -227,17 +227,27 @@ export function MessageList({
         trailingMessage ? turnErrorKeyOf(trailingMessage) : '',
       )
       : { retrying: false, escalated: false, retryCount: 0 }
+    const lastItem = items.at(-1)
+    let windowCutsTurn = false
+    if (lastItem?.message.role === 'assistant' && fullMessages) {
+      for (let i = messageIndexOffset + lastItem.index + 1; i < fullMessages.length; i++) {
+        if (!isRenderableMessage(fullMessages[i])) continue
+        windowCutsTurn = fullMessages[i].role === 'assistant'
+        break
+      }
+    }
     const assistantActionIndexes = assistantActionDisplayIndexes(
       displayEntries.map(({ message }) => message),
       isStreaming,
     )
     return {
       lastUserFullIndex,
+      windowCutsTurn,
       trailingTurnAborted,
       assistantActionIndexes,
       turnErrorView,
     }
-  }, [actionsConfig, items, messageIndexOffset, isStreaming, effectiveActionsStreaming, turnErrorRevision])
+  }, [actionsConfig, items, fullMessages, messageIndexOffset, isStreaming, effectiveActionsStreaming, turnErrorRevision])
 
   const artifactPlans = useMemo(() => {
     if (!actionsConfig) return null
@@ -312,6 +322,7 @@ export function MessageList({
         processScopeKey={resolvedScopeKey}
         actionMessageIndex={actionsConfig ? fullIndex : undefined}
         showActionBar={actionMetadata?.assistantActionIndexes.has(rowIndex) ?? false}
+        exportSessionId={isTerminalRow && actionMetadata?.windowCutsTurn ? undefined : processScopeKey}
         actionsStreaming={effectiveActionsStreaming}
         isTerminalError={isTerminalError}
         turnErrorRetrying={isTerminalError ? actionMetadata?.turnErrorView.retrying ?? false : false}
@@ -334,6 +345,7 @@ export function MessageList({
     onCostClick,
     processPlans,
     resolvedScopeKey,
+    processScopeKey,
     actionMetadata,
     actionsConfig,
     effectiveActionsStreaming,

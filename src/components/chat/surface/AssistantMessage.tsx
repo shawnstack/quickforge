@@ -49,6 +49,7 @@ type AssistantMessageProps = {
   processScopeKey?: string
   actionMessageIndex?: number
   showActionBar?: boolean
+  exportSessionId?: string
   actionsStreaming?: boolean
   isTerminalError?: boolean
   turnErrorRetrying?: boolean
@@ -57,6 +58,12 @@ type AssistantMessageProps = {
   lastUserMessageIndex?: number
   artifactPlan?: TurnArtifactCardPlan
   artifactRolledBack?: boolean
+}
+
+function isPrivate(value: object) {
+  type Flags = { hidden?: boolean; private?: boolean; internal?: boolean }
+  const record = value as Flags & { metadata?: Flags; details?: Flags }
+  return [record, record.metadata, record.details].some(flags => flags?.hidden || flags?.private || flags?.internal)
 }
 
 function areAssistantMessagePropsEqual(prev: AssistantMessageProps, next: AssistantMessageProps): boolean {
@@ -71,6 +78,7 @@ function areAssistantMessagePropsEqual(prev: AssistantMessageProps, next: Assist
     || prev.processScopeKey !== next.processScopeKey
     || prev.actionMessageIndex !== next.actionMessageIndex
     || prev.showActionBar !== next.showActionBar
+    || prev.exportSessionId !== next.exportSessionId
     || prev.actionsStreaming !== next.actionsStreaming
     || prev.isTerminalError !== next.isTerminalError
     || prev.turnErrorRetrying !== next.turnErrorRetrying
@@ -110,6 +118,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   processScopeKey,
   actionMessageIndex,
   showActionBar = false,
+  exportSessionId,
   actionsStreaming = false,
   isTerminalError = false,
   turnErrorRetrying = false,
@@ -193,6 +202,9 @@ export const AssistantMessage = memo(function AssistantMessage({
     ? parts.filter((part) => processPlan.visiblePartKeys!.has(part.key))
     : parts
   const hasContentStack = Boolean(topProcessGroup) || visibleParts.length > 0
+  const finalTexts = exportSessionId && showActionBar && (!message.stopReason || message.stopReason === 'stop') && !isPrivate(message)
+    ? visibleParts.flatMap(part => part.kind === 'text' && !isPrivate(message.content[part.index]) ? [part.text] : [])
+    : []
 
   const usage: Usage | undefined = message.usage
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -330,6 +342,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               isStreaming={actionsStreaming}
               config={actionsConfig}
               processToggle={actionBarProcessToggle}
+              finalAnswer={exportSessionId && finalTexts.length ? { sessionId: exportSessionId, texts: finalTexts } : undefined}
             />
           ) : null}
           {inlineProcessPlan ? (

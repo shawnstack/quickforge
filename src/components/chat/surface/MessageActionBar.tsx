@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { ExportAnswerButton, type FinalAnswer } from './ExportAnswerButton'
 import { t } from '@/lib/i18n'
 import { describeTurnError, type TurnErrorKind } from '@/lib/error-messages'
 import { assistantText, draftTextFromUserMessage } from '@/lib/message-utils'
@@ -47,6 +48,7 @@ type MessageActionBarProps = {
   isLastUserRow?: boolean
   config: MessageActionsConfig
   processToggle?: MessageActionProcessToggle
+  finalAnswer?: FinalAnswer
 }
 
 /**
@@ -61,6 +63,7 @@ export const MessageActionBar = memo(function MessageActionBar({
   isLastUserRow = false,
   config,
   processToggle,
+  finalAnswer,
 }: MessageActionBarProps) {
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<number | null>(null)
@@ -184,6 +187,9 @@ export const MessageActionBar = memo(function MessageActionBar({
           onClick={handleFork}
           dangerouslySetInnerHTML={{ __html: forkIcon }}
         />
+      ) : null}
+      {showFork && finalAnswer ? (
+        <ExportAnswerButton answer={finalAnswer} timestamp={timestamp} className={ACTION_BUTTON_CLASS} disabled={config.historyActionsDisabled} />
       ) : null}
       {isAssistant && processToggle ? (
         <button

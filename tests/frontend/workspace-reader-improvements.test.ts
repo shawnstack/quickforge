@@ -234,6 +234,42 @@ describe('useWorkspaceReader race protection and silent reopen', () => {
     expect(harness.getReaderTab('file', 'docs/guide.md')?.targetLine).toBeUndefined()
   })
 
+  it('recognizes structured and legacy missing files without mislabeling unrelated failures', async () => {
+    apiMocks.getWorkspaceFile
+      .mockRejectedValueOnce(Object.assign(new Error('Gone'), { code: 'WORKSPACE_FILE_NOT_FOUND', status: 404 }))
+      .mockRejectedValueOnce(new Error('File not found'))
+      .mockRejectedValueOnce(Object.assign(new Error('Project not found'), { status: 404 }))
+      .mockRejectedValueOnce(Object.assign(new Error('Permission denied'), { code: 'WORKSPACE_FILE_PERMISSION_DENIED', status: 403 }))
+
+    harness = createHarness()
+    const reader = () => harness?.getReaderTab('file', 'src/gone.ts')
+    await harness.openFileTab('src/gone.ts')
+    expect(reader()?.error).toEqual({ kind: 'file-not-found' })
+    await harness.refreshActiveReader()
+    expect(reader()?.error).toEqual({ kind: 'file-not-found' })
+    await harness.refreshActiveReader()
+    expect(reader()?.error).toBe('Project not found')
+    await harness.refreshActiveReader()
+    expect(reader()?.error).toBe('Permission denied')
+  })
+
+  it('retries a missing file without cache and ignores a late not-found after recovery', async () => {
+    const late = deferred<WorkspaceFileResponse>()
+    apiMocks.getWorkspaceFile
+      .mockRejectedValueOnce(new Error('File not found'))
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce(filePayload('restored.ts', 'recovered'))
+    harness = createHarness()
+    await harness.openFileTab('restored.ts')
+    const pending = harness.refreshActiveReader()
+    expect(harness.getReaderTab('file', 'restored.ts')).toMatchObject({ loading: true, error: undefined })
+    await harness.refreshActiveReader()
+    late.reject(new Error('File not found'))
+    await pending
+    expect(cacheMocks.readWorkspaceFileCache).toHaveBeenCalledTimes(1)
+    expect(harness.getReaderTab('file', 'restored.ts')).toMatchObject({ loading: false, error: undefined, file: { content: 'recovered' } })
+  })
+
   it('sets loading=true and clears error when refreshing an errored file tab that retains stale file content', async () => {
     const retryRequest = deferred<WorkspaceFileResponse>()
     apiMocks.getWorkspaceFile

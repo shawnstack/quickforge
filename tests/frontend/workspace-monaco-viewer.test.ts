@@ -184,6 +184,7 @@ vi.mock('../../src/components/workspace/MarkdownReader', () => ({
 import { MonacoCodeViewer } from '../../src/components/workspace/MonacoCodeViewer'
 import { MonacoDiffViewer } from '../../src/components/workspace/MonacoDiffViewer'
 import { InlineReader } from '../../src/components/workspace/WorkspaceReaderPanel'
+import { t } from '../../src/lib/i18n'
 
 function makeFile(path: string, lines = 800): WorkspaceFileResponse {
   const content = Array.from({ length: lines }, (_, index) => `export const line_${index + 1} = ${index + 1}`).join('\n')
@@ -242,6 +243,35 @@ describe('MonacoCodeViewer viewState, URI isolation, line reveal and error handl
     }
     container.remove()
     vi.useRealTimers()
+  })
+
+  it('shows a localized missing-file state with the requested path, copy feedback and retry', async () => {
+    const path = `docs/${'nested/'.repeat(15)}文件 #1.md`
+    const onRefresh = vi.fn()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const props = { path, mode: 'file' as const, navigationVisible: false, onNavigationVisibleChange: vi.fn(), onRefresh, allowExternalOpen: false }
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    try {
+      await renderNode(createElement(InlineReader, { ...props, error: { kind: 'file-not-found' } }))
+      const status = container.querySelector('[role="status"]')
+      expect(status?.querySelector('h3')?.textContent).toBe(t('previewErrorNotFoundTitle'))
+      expect(status?.textContent).toContain(t('previewErrorNotFoundDescription'))
+      expect(status?.querySelector('code')?.textContent).toBe(path)
+      const button = (label: string) => Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label)
+      await act(async () => { button(t('copyPath'))?.click() })
+      expect(writeText).toHaveBeenCalledWith(path)
+      expect(button(t('copied'))).toBeDefined()
+      button(t('retry'))?.click()
+      expect(onRefresh).toHaveBeenCalledTimes(1)
+      await renderNode(createElement(InlineReader, { ...props, loading: true }))
+      expect(button(t('retry'))).toBeUndefined()
+      expect(container.textContent).toContain(t('openingReader'))
+      await renderNode(createElement(InlineReader, { ...props, error: 'Permission denied' }))
+      expect(container.querySelector('[role="status"]')).toBeNull()
+      expect(container.textContent).toContain('Permission denied')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('preserves file A scrollTop=500 when child Editor switches model before parent effect runs', async () => {

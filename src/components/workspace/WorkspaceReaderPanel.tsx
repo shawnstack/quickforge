@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Columns2, Copy, CornerDownLeft, FileWarning, Folder, FolderTree, MoreHorizontal, RefreshCw, Rows2, Search } from 'lucide-react'
+import { Check, ChevronRight, Columns2, Copy, CornerDownLeft, FileWarning, FileX2, Folder, FolderTree, MoreHorizontal, RefreshCw, Rows2, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { ProjectInfo } from '@/lib/types'
@@ -59,7 +59,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
   file?: WorkspaceFileResponse
   diff?: GitFileDiffResponse
   loading?: boolean
-  error?: string
+  error?: ReaderTab['error']
   noChanges?: boolean
   targetLine?: number
   targetLineNonce?: number
@@ -96,7 +96,12 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
 
   async function copyToClipboard(kind: 'path' | 'content', value?: string) {
     if (!value) return
-    await navigator.clipboard.writeText(value)
+    try {
+      await navigator.clipboard.writeText(value)
+    } catch {
+      await showAlert(t('copyFailed'))
+      return
+    }
     setCopiedState({ scope: scopeKey, kind })
     setMenuOpenScope(null)
     if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
@@ -356,7 +361,37 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
             ) : null}
           </div>
         ) : null}
-        {!loading && error ? <div className="p-4 text-sm text-destructive">{error}</div> : null}
+        {!loading && error && typeof error === 'string' ? <div className="p-4 text-sm text-destructive">{error}</div> : null}
+        {!loading && typeof error === 'object' && error.kind === 'file-not-found' ? (
+          <div className="flex h-full flex-col overflow-auto p-5">
+            <div className="m-auto w-full max-w-xs shrink-0 text-center">
+              <div role="status">
+                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-muted/60 text-muted-foreground">
+                  <FileX2 aria-hidden="true" className="size-6 stroke-[1.6]" />
+                </div>
+                <h3 className="mt-3 text-sm font-medium text-foreground">{t('previewErrorNotFoundTitle')}</h3>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">{t('previewErrorNotFoundDescription')}</p>
+                {path ? (
+                  <code className="mt-3 block select-text whitespace-pre-wrap font-mono text-xs leading-5 text-foreground/80 [overflow-wrap:anywhere]">{path}</code>
+                ) : null}
+              </div>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {onRefresh ? (
+                  <Button type="button" variant="outline" size="sm" className="rounded-xl" onClick={onRefresh}>
+                    <RefreshCw aria-hidden="true" className="size-3.5" />
+                    {t('retry')}
+                  </Button>
+                ) : null}
+                {path ? (
+                  <Button type="button" variant="ghost" size="sm" className="rounded-xl text-muted-foreground" onClick={() => void copyToClipboard('path', path)}>
+                    {copied === 'path' ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+                    <span aria-live="polite">{copied === 'path' ? t('copied') : t('copyPath')}</span>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
         {!loading && !error && mode === 'file' && file && isBinaryFile ? (
           <div className="flex h-full items-center justify-center px-6">
             <div className="max-w-sm text-center">

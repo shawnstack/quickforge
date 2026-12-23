@@ -30,6 +30,15 @@ function isAbortError(err: unknown) {
   return err instanceof DOMException && err.name === 'AbortError'
 }
 
+function readerFileError(err: unknown): ReaderTab['error'] {
+  if (!(err instanceof Error)) return t('workspaceOpenFileFailed')
+  const code = 'code' in err ? err.code : undefined
+  if (code === 'WORKSPACE_FILE_NOT_FOUND' || (!code && err.message === 'File not found')) {
+    return { kind: 'file-not-found' }
+  }
+  return err.message
+}
+
 function normalizeTargetLine(line?: number): number | undefined {
   if (typeof line !== 'number' || !Number.isFinite(line) || line < 1) return undefined
   return Math.floor(line)
@@ -109,7 +118,7 @@ export function useWorkspaceReader({ projectId, worktreePath, projectGuardRef, p
     const applyError = (err: unknown) => {
       updatePanelTab(panelTabId, (tab) => ({
         ...tab,
-        readerTabs: (tab.readerTabs || []).map((item) => item.id === readerId ? { ...item, loading: false, error: err instanceof Error ? err.message : t('workspaceOpenFileFailed') } : item),
+        readerTabs: (tab.readerTabs || []).map((item) => item.id === readerId ? { ...item, loading: false, error: readerFileError(err) } : item),
       }))
     }
 

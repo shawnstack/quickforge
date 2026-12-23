@@ -3,8 +3,8 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：完整会话离线 HTML（2026-12-23）
+## 本轮：分支旁导出单轮最终回答（2026-12-23）
 
-- 会话 ⋯ → 导出离线 HTML。入口在 AppMain、ConversationHeader 和 MobileConversationHeaderControls；实现位于 server/routes/session-{view,export}.mjs、src/components/chat/export/ 与 i18n.ts，沿用已有私有会话授权，不读路径、不恢复 Agent。
-- session-export、conversation-html-export 等六组测试 82 项通过；node tests/frontend/conversation-html-browser.cjs 验证 5103 条合成消息离线重开。仅覆盖合成数据；图片和正文分享前仍需自行复核，已删除的原文无法重建。仅本地提交，不推送。现有运行版需用户自行加载新版服务端及前端构建；并行阅读器修改保留。
+- MessageList、AssistantMessage、MessageActionBar 和 ExportAnswerButton 绑定当前可见最终回答，download.ts 复用整会话 HTML 渲染，redact-sensitive-text.mjs 共用脱敏规则。完整会话导出基线为 78f5c36a。本次按用户要求与右侧阅读器文件缺失提示、重试和复制路径一起提交至 dev，不含本地对比截图。
+- 两次点击不同回答的 DOM 实测、窗口与只读边界、整会话回归等 40 项通过，独立 Electron 断网重开两种文件通过。无阻塞；本次不部署，运行环境如需启用新功能，仍须加载新版。
 

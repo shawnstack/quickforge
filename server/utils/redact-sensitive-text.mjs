@@ -18,3 +18,14 @@ export function redactSensitiveText(value) {
   }
   return result
 }
+
+/** Shared by the server transcript and the in-browser single-answer export. */
+export function redactExportText(value) {
+  if (typeof value !== 'string') return ''
+  return redactSensitiveText(value
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gi, '[REDACTED]')
+    .replace(/(\b(?:authorization|cookie|set-cookie)\s*:\s*)[^\r\n]+/gi, '$1[REDACTED]')
+    .replace(/<(think|thinking|analysis|reasoning|system_prompt|system-reminder)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '[REDACTED]')
+    .replace(/(\bbearer\s+)[\w.+/=-]+/gi, '$1[REDACTED]')
+    .replace(/((?:\b[\w-]*(?:token|secret|password|passwd|api[_-]?key|credentials?)\b|密码|密钥|令牌)["']?\s*[:=：]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;<>]+)/gi, '$1[REDACTED]'))
+}

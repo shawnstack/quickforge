@@ -52,13 +52,19 @@ async function inspect() {
   web.session.enableNetworkEmulation({ offline: true })
   web.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (event, done) => { requests.push(event.url); done({ cancel: true }) })
   await win.loadFile(path.join(dir, 'test.html'))
-  const saved = new Promise(resolve => web.session.once('will-download', (_event, item) => {
-    item.setSavePath(output)
-    item.once('done', (_, state) => resolve(state))
-  }))
-  const result = await web.executeJavaScript(`ExportTest.downloadTranscript('workspace').catch(error=>{console.error(error.stack);throw error})`)
-  assert.equal(await saved, 'completed')
-  assert.equal(result.visible, 5103)
+  async function save(filename, expression, expectedCount) {
+    const saved = new Promise(resolve => web.session.once('will-download', (_event, item) => {
+      item.setSavePath(filename)
+      item.once('done', (_, state) => resolve(state))
+    }))
+    const result = await web.executeJavaScript(expression)
+    assert.equal(await saved, 'completed')
+    assert.equal(result.visible, expectedCount)
+  }
+  await save(output, `ExportTest.downloadTranscript('workspace')`, 5103)
+  const answer = path.join(dir, 'answer.html')
+  await save(answer, `ExportTest.downloadFinalAnswer([pages['/api/sessions/workspace/export?from=0'].messages[1].parts[0].text, 'ANSWER_TAIL token=DO_NOT_LEAK'], 1770000000000)`, 1)
+  assert.doesNotMatch(fs.readFileSync(answer, 'utf8'), /DO_NOT_LEAK|evil\.invalid|<script|Row-0-end|ASSISTANT_TAIL/i)
   const html = fs.readFileSync(output, 'utf8')
   assert.doesNotMatch(html, /DO_NOT_LEAK|evil\.invalid|<script|<link|src="(?!data:)/i)
   web.debugger.attach('1.3')
@@ -84,7 +90,18 @@ async function inspect() {
       safe: !window.bad && !q('script,form,iframe,a[href],button:enabled,input:enabled') && !q('.tool').open
     }
   })()`)
-  console.log({ ...facts, requests, bytes: html.length })
+  await win.loadFile(answer)
+  const single = await web.executeJavaScript(`(async () => {
+    await document.fonts.ready
+    document.querySelector('.hc summary').click()
+    return !navigator.onLine && document.querySelectorAll('article').length === 1
+      && document.body.innerText.includes('ANSWER_TAIL') && document.body.innerText.includes('HIDDEN_DETAIL')
+      && !!document.querySelector('.hc-trend svg') && !!document.querySelector('.katex')
+      && !!document.querySelector('.qf-hl-keyword') && !!document.querySelector('table')
+      && !document.querySelector('.tool,.qf-user-message,a[href],script,button:enabled')
+  })()`)
+  assert.equal(single, true)
+  console.log({ ...facts, single, requests, bytes: html.length })
   assert.equal(requests.length, 0)
   assert.equal(facts.rows, 5103)
   assert.ok(Object.values(facts).every(Boolean))

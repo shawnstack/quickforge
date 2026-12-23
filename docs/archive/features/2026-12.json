@@ -393,8 +393,20 @@
     "updatedAt": "2026-12-23"
   },
   {
+    "id": "workspace-reader-missing-file",
+    "title": "右侧文件阅读器：本地化文件缺失提示、重试与复制路径",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
     "id": "conversation-offline-html",
     "title": "会话顶栏导出完整离线 HTML",
+    "status": "done",
+    "completedAt": "2026-12-23"
+  },
+  {
+    "id": "final-answer-offline-html",
+    "title": "分支按钮旁导出本轮最终回答为离线 HTML",
     "status": "done",
     "completedAt": "2026-12-23"
   }

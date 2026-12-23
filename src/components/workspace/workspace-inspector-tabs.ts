@@ -18,7 +18,7 @@ export type ReaderTab = {
   file?: WorkspaceFileResponse
   diff?: GitFileDiffResponse
   loading: boolean
-  error?: string
+  error?: string | { kind: 'file-not-found' }
   noChanges?: boolean
   targetLine?: number
   targetLineNonce?: number

@@ -391,5 +391,11 @@
     "status": "done",
     "verification": "npm 11.6.2/11.21.3 ci 预检、全量 7957 通过 2 跳过、lint、build、双包 Linux 文件摘要、Wiki 与发布一致性检查通过。",
     "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "conversation-offline-html",
+    "title": "会话顶栏导出完整离线 HTML",
+    "status": "done",
+    "completedAt": "2026-12-23"
   }
 ]

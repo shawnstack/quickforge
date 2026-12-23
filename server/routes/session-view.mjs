@@ -6,6 +6,7 @@ import { createSessionStateRepository } from '../sqlite/session-state-repository
 import { findSessionAttachment } from '../message-attachment-lookup.mjs'
 import { projectStateForClient, sessionAttachmentUrlFor } from '../client-attachments.mjs'
 import { sendMessageAttachment } from './message-attachments.mjs'
+import { sessionExportPage } from './session-export.mjs'
 import { normalizeAccessMode, yoloModeFromAccessMode } from '../agent-access-mode.mjs'
 import { logger } from '../utils/logger.mjs'
 
@@ -176,6 +177,16 @@ export async function handleSessionViewApi(req, res, url) {
     const error = new Error('Missing session ID')
     error.statusCode = 400
     throw error
+  }
+
+  if (action === 'export' && parts.length === 4) {
+    const page = sessionExportPage(sessionId, Number(url.searchParams.get('from')), {
+      session: agentSessions.get(sessionId),
+      readRecord: readSessionStateRecord,
+      readPage: options => createSessionStateRepository().readMessagesPage(options),
+    })
+    sendJson(res, 200, page)
+    return
   }
 
   if (action === 'messages') {

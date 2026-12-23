@@ -1,4 +1,4 @@
-import { Archive, Folder, Pencil, Pin, PinOff, Share2 } from 'lucide-react'
+import { Archive, Download, Folder, Pencil, Pin, PinOff, Share2 } from 'lucide-react'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { t } from '@/lib/i18n'
 
@@ -64,6 +64,8 @@ export function MobileConversationActionSheet({
   onTogglePinned,
   onRename,
   onShare,
+  exporting,
+  onExport,
   onArchive,
 }: {
   title: string
@@ -76,6 +78,8 @@ export function MobileConversationActionSheet({
   onTogglePinned: () => void
   onRename: () => void
   onShare: () => void
+  exporting: boolean
+  onExport: () => void
   onArchive: () => void
 }) {
   const runAction = (action: () => void) => {
@@ -128,6 +132,16 @@ export function MobileConversationActionSheet({
         >
           <Share2 className="size-[18px] text-muted-foreground" />
           <span>{t('shareSession')}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="quickforge-mobile-sheet-action flex min-h-12 w-full items-center gap-3 px-3.5 text-left text-sm font-medium text-foreground"
+          onClick={onExport}
+          disabled={exporting}
+        >
+          <Download className="size-[18px] text-muted-foreground" />
+          <span>{exporting ? t('exportBusy') : t('exportHtml')}</span>
         </button>
         {!isBotSession ? (
           <button

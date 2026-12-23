@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Archive,
   ChevronDown,
+  Download,
   Ellipsis,
   Folder,
   GitBranch,
@@ -30,7 +31,8 @@ import { t } from '@/lib/i18n'
 import { sessionTitle, type SessionWorktree, type SessionWorktreeRequest, type SshExecutionTarget, type SshRemoteInfo } from '@/lib/types'
 import { SessionSshTargetBadge } from '@/components/ssh/SessionSshTargetBadge'
 import { useUIStore } from '@/stores/ui-store'
-import { useCallback, useState } from 'react'
+import { useTaskToastsStore } from '@/stores/task-toasts-store'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 type GitBranchMenuCallbacks = React.ComponentProps<typeof GitBranchMenu>
 
@@ -52,6 +54,7 @@ export type AppMainWorktreeControls = {
  *  conversationMenu 开合与「打开移动侧栏」直连 ui-store（原 props 已去除）。 */
 export function ConversationHeader({
   headerRef,
+  sessionId,
   title,
   projectName,
   projectId,
@@ -91,6 +94,7 @@ export function ConversationHeader({
 }: {
   headerRef: React.RefObject<HTMLElement | null>
   title: string
+  sessionId?: string | null
   projectName?: string
   projectId?: string
   gitRepository: boolean
@@ -159,6 +163,33 @@ export function ConversationHeader({
       setWorktreeActionBusy(null)
     }
   }, [onRecreateWorktree, worktreeActionBusy])
+
+  const exportController = useRef<AbortController | null>(null)
+  const [exporting, setExporting] = useState(false)
+  useLayoutEffect(() => () => {
+    exportController.current?.abort()
+    exportController.current = null
+  }, [sessionId])
+
+  const handleExport = async () => {
+    if (!sessionId || exportController.current) return
+    closeConversationMenu()
+    const controller = new AbortController()
+    exportController.current = controller
+    setExporting(true)
+    const toast = { sessionId, title: t('exportHtml') }
+    try {
+      const { downloadTranscript } = await import('../chat/export/download')
+      controller.signal.throwIfAborted()
+      const result = await downloadTranscript(sessionId, controller.signal)
+      if (!controller.signal.aborted) useTaskToastsStore.getState().addToast({ ...toast, status: 'idle', message: t('exportRequested', result) })
+    } catch {
+      if (!controller.signal.aborted) useTaskToastsStore.getState().addToast({ ...toast, status: 'error', message: t('exportFailed') })
+    } finally {
+      if (controller === exportController.current) exportController.current = null
+      if (!exportController.current) setExporting(false)
+    }
+  }
 
   const displayTitle = sessionTitle(title)
   const canOpenMobileWorkspace = isMobileViewport && Boolean(projectId) && !isBotSession
@@ -355,7 +386,7 @@ export function ConversationHeader({
               aria-haspopup="menu"
               aria-expanded={conversationMenuOpen}
             >
-              <Ellipsis className="size-[18px]" />
+              {exporting ? <Loader2 aria-label={t('exportBusy')} className="size-[18px] animate-spin" /> : <Ellipsis className="size-[18px]" />}
             </Button>
             {conversationMenuOpen && isMobileViewport ? (
               <MobileConversationActionSheet
@@ -369,6 +400,8 @@ export function ConversationHeader({
                 onTogglePinned={onTogglePinned}
                 onRename={onRename}
                 onShare={onShare}
+                exporting={exporting}
+                onExport={handleExport}
                 onArchive={onArchive}
               />
             ) : conversationMenuOpen ? (
@@ -408,6 +441,16 @@ export function ConversationHeader({
                 >
                   <Share2 className="size-[18px]" />
                   <span>{t('shareSession')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
+                  onClick={handleExport}
+                  disabled={exporting}
+                >
+                  <Download className="size-[18px]" />
+                  <span>{exporting ? t('exportBusy') : t('exportHtml')}</span>
                 </button>
                 {!isBotSession ? (
                   <button

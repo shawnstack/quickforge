@@ -185,7 +185,7 @@ components/
 ├── app/                             # App 主装配层的独立 UI 区域（MainApp 保持接线，区域组件化）
 │   ├── AppDialogs.tsx               # 对话框层：`AppGitDialogs`（主区内 Git 图形 / 提交）+ `AppOverlays`（SSH 主机指纹验证弹窗与 SSH 事件流 / 目录选择 / 技能 / 新建 bot / bot 设置 / 分享 / toast）
 │   ├── AppMain.tsx                  # `<main>` 主区：会话顶栏（经 `ssh/useSessionSshHeader` 派生 SSH props）/ 对话区 / 全局终端坞（`AppMain` + 懒加载占位 `LazyPanelFallback`）
-│   ├── ConversationHeader.tsx       # 主区顶栏：标题/项目 chip/SSH 目标胶囊（`SessionSshTargetBadge`）/Git 分支菜单/对话-轨迹切换/会话 ⋯ 菜单
+│   ├── ConversationHeader.tsx       # 主区顶栏：标题/项目 chip/SSH 目标胶囊（`SessionSshTargetBadge`）/Git 分支菜单/对话-轨迹切换/会话 ⋯ 菜单（含移动端离线 HTML 导出；按需加载 chat/export，切会话取消）
 │   ├── DesktopTitlebarMenu.tsx      # 桌面标题栏入口与菜单（关于 / 检查更新 / 退出）
 │   ├── StartupErrorScreen.tsx       # 本地服务不可用的整屏错误页（重试 / 整页刷新）
 │   ├── StartupScreens.tsx           # 启动 splash 与会话加载屏（纯展示）

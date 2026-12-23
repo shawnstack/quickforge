@@ -311,6 +311,7 @@ export function AppMain(props: AppMainProps) {
       <ConversationHeader
         headerRef={conversationHeaderRef}
         title={agentManager.currentTitle}
+        sessionId={currentSessionId}
         projectName={headerProject?.name}
         projectId={headerProject?.id}
         gitRepository={headerGitRepository}

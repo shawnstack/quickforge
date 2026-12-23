@@ -121,7 +121,7 @@ export function runRuntimeUpdate(deps: RuntimeUpdateDeps = {}): Promise<boolean>
   if (activeUpdatePromise) return activeUpdatePromise
 
   const resolved = {
-    fetchImpl: deps.fetchImpl ?? fetch,
+    fetchImpl: deps.fetchImpl ?? globalThis.fetch.bind(globalThis),
     sleep: deps.sleep ?? defaultSleep,
     now: deps.now ?? (() => Date.now()),
     reload: deps.reload ?? defaultReload,
@@ -145,7 +145,7 @@ export function runRuntimeUpdate(deps: RuntimeUpdateDeps = {}): Promise<boolean>
         headers: { 'x-quickforge-action': 'update' },
       })
       const payload = (await response.json().catch(() => null)) as UpdateStartPayload | null
-      if (!response.ok) {
+      if (!response.ok || !payload || typeof payload !== 'object') {
         throw new Error(translateSystemActionError(payload, t('updateFailed')))
       }
 
@@ -194,7 +194,9 @@ export function runRuntimeUpdate(deps: RuntimeUpdateDeps = {}): Promise<boolean>
     } catch (err) {
       useUpdateCheckStore.getState().setAction({
         phase: 'error',
-        error: err instanceof Error ? err.message : t('updateFailed'),
+        error: err instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(err.message)
+          ? t('updateConnectionLost')
+          : err instanceof Error ? err.message : t('updateFailed'),
         logFile: latestLogFile,
       })
       return false

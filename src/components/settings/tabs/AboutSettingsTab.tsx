@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { isDesktopApp } from '@/lib/desktop-app'
 import { getAppStorage } from '@/storage'
 import { getDateLocale, t } from '@/lib/i18n'
@@ -9,14 +10,8 @@ import {
   saveUpdateCheckSettings,
   type UpdateCheckFrequency,
 } from '@/lib/update-check-settings'
-import { requestUpdateCheck } from '@/lib/update-check-poll'
-import {
-  clearSettledUpdateNotice,
-  confirmAndRunRuntimeUpdate,
-  isUpdateInProgress,
-  translateSystemActionError,
-} from '@/lib/update-runner'
-import { useUpdateCheckStore } from '@/stores/update-check-store'
+import { checkRuntimeUpdates, useUpdateActions } from '@/hooks/useUpdateCheck'
+import { translateSystemActionError } from '@/lib/update-runner'
 import { InfoTip } from '@/components/ui/info-tip'
 import { SettingsSwitch } from '@/components/settings/tabs/shared'
 import { useDesktopAutostart } from '@/hooks/useDesktopAutostart'
@@ -56,7 +51,6 @@ const FREQUENCY_OPTIONS: { value: UpdateCheckFrequency; label: () => string }[] 
 export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   const [about, setAbout] = useState<AboutInfo | undefined>(undefined)
   const [loading, setLoading] = useState(true)
-  const [checking, setChecking] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -65,12 +59,15 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   const [serviceStatus, setServiceStatus] = useState<ServiceStatus | undefined>(undefined)
   const autostart = useDesktopAutostart({ active })
 
-  const updateResult = useUpdateCheckStore((s) => s.result)
-  const updateAction = useUpdateCheckStore((s) => s.action)
-  const nextCheckSeq = useUpdateCheckStore((s) => s.nextCheckSeq)
-  const commitCheckResult = useUpdateCheckStore((s) => s.commitCheckResult)
-  const updating = isUpdateInProgress(updateAction.phase)
-  const hasNewerVersion = updateResult.hasNewerVersion ?? updateResult.updateAvailable
+  const {
+    result: updateResult,
+    action: updateAction,
+    checking,
+    updating,
+    canUpdate,
+    hasNewerVersion,
+    startUpdate,
+  } = useUpdateActions(about?.version)
 
   const loadServiceStatus = async () => {
     const response = await fetch('/api/health', { cache: 'no-store' })
@@ -124,75 +121,17 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
       return
     }
 
-    setChecking(true)
     setMessage('')
     setError('')
-    clearSettledUpdateNotice()
-
-    const seq = nextCheckSeq()
-    commitCheckResult(seq, (prev) => ({ ...prev, status: 'checking' }))
-
-    try {
-      const outcome = await requestUpdateCheck({
-        force: true,
-        intervalMs: POLL_INTERVAL_MS,
+    const payload = await checkRuntimeUpdates(getAppStorage(), 'manual')
+    if (payload?.name && payload.version && payload.repositoryUrl) {
+      setAbout({
+        name: payload.name,
+        version: payload.version,
+        repositoryUrl: payload.repositoryUrl,
+        homepage: payload.homepage,
+        bugsUrl: payload.bugsUrl,
       })
-      if (outcome.kind !== 'ok') throw new Error(outcome.message || t('updateCheckFailed'))
-      const payload = outcome.payload
-      const nextHasNewer = payload.updateAvailable === true
-      const nowIso = new Date().toISOString()
-
-      let ignoredVersion: string | null = null
-      try {
-        const storage = getAppStorage()
-        const settings = await loadUpdateCheckSettings(storage)
-        ignoredVersion = settings.ignoredVersion
-        await saveUpdateCheckSettings(storage, { ...settings, lastCheckAt: nowIso })
-        setLastCheckAt(nowIso)
-      } catch {
-        ignoredVersion = null
-      }
-
-      const committed = commitCheckResult(seq, {
-        status: 'done',
-        currentVersion: payload.currentVersion,
-        latestVersion: payload.latestVersion,
-        hasNewerVersion: nextHasNewer,
-        updateAvailable: nextHasNewer && payload.latestVersion !== ignoredVersion,
-        localVersionIsNewer: payload.localVersionIsNewer,
-        installCommand: payload.installCommand,
-        releaseUrl: payload.releaseUrl,
-      })
-      if (!committed) return
-
-      if (payload.name && payload.version && payload.repositoryUrl) {
-        setAbout({
-          name: payload.name,
-          version: payload.version,
-          repositoryUrl: payload.repositoryUrl,
-          homepage: payload.homepage,
-          bugsUrl: payload.bugsUrl,
-        })
-      }
-
-      if (nextHasNewer) {
-        setMessage(t('updateAvailableMessage', {
-          current: payload.currentVersion || about?.version || '-',
-          latest: payload.latestVersion || '-',
-        }))
-      } else if (payload.localVersionIsNewer) {
-        setMessage(t('localVersionNewerMessage', {
-          current: payload.currentVersion || about?.version || '-',
-          latest: payload.latestVersion || '-',
-        }))
-      } else {
-        setMessage(t('alreadyLatestVersion', { version: payload.currentVersion || about?.version || '-' }))
-      }
-    } catch (err) {
-      commitCheckResult(seq, (prev) => ({ ...prev, status: 'error' }))
-      setError(err instanceof Error ? err.message : t('updateCheckFailed'))
-    } finally {
-      setChecking(false)
     }
   }
 
@@ -247,31 +186,17 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
     }
   }
 
-  const updateQuickForge = async () => {
-    if (isDesktopApp()) {
-      window.open(QUICKFORGE_RELEASES_URL, '_blank', 'noopener,noreferrer')
-      setMessage(t('desktopUpdateHint'))
-      setError('')
-      return
-    }
-
-    if (!hasNewerVersion || updating) return
-
+  const updateQuickForge = () => {
     setMessage('')
     setError('')
-    await confirmAndRunRuntimeUpdate({
-      currentVersion: updateResult.currentVersion || about?.version,
-      latestVersion: updateResult.latestVersion,
-    })
+    void startUpdate()
   }
 
   const selectFrequency = async (next: UpdateCheckFrequency) => {
     if (frequency === next) return
     setFrequency(next)
     try {
-      const storage = getAppStorage()
-      const settings = await loadUpdateCheckSettings(storage)
-      await saveUpdateCheckSettings(storage, { ...settings, frequency: next })
+      await saveUpdateCheckSettings(getAppStorage(), { frequency: next })
       setError('')
     } catch (err) {
       setError(err instanceof Error ? err.message : t('requestFailed'))
@@ -334,41 +259,21 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   }
 
   const updateStatus = () => {
-    if (!updateResult.latestVersion && !updateAction.logFile) return null
-
-    return (
-      <>
-        {updateResult.latestVersion ? (
-          <div className="quickforge-settings-row">
-            <div className="quickforge-settings-row-main">
-              <div className="quickforge-settings-row-title">
-                {t('latestVersion')}
-                <InfoTip label={t('latestVersionDescription')} />
-              </div>
-            </div>
-            <div className="quickforge-settings-row-control quickforge-settings-readonly-value">{updateResult.latestVersion}</div>
-          </div>
-        ) : null}
-        {updateAction.logFile ? (
-          <div className="quickforge-settings-row">
-            <div className="quickforge-settings-row-main">
-              <div className="quickforge-settings-row-title">
-                {t('updateLog')}
-                <InfoTip label={t('updateLogDescription')} />
-              </div>
-            </div>
-            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide quickforge-settings-readonly-value">
-              <code>{updateAction.logFile}</code>
-            </div>
-          </div>
-        ) : null}
-      </>
-    )
+    if (updateAction.phase === 'error') return updateAction.error || t('updateFailed')
+    if (updateAction.phase === 'restarting') return t('updateStarted')
+    if (updating) return t('updateAutoReloadHint')
+    if (updateAction.message) return updateAction.message
+    if (updateResult.status !== 'done') return updateResult.checkError
+    const current = updateResult.currentVersion || about?.version || '-'
+    const latest = updateResult.latestVersion || '-'
+    if (hasNewerVersion) return t('updateAvailableMessage', { current, latest })
+    if (updateResult.localVersionIsNewer) return t('localVersionNewerMessage', { current, latest })
+    return t('alreadyLatestVersion', { version: current })
   }
 
   const restartSection = () => {
     const unsupportedReason = serviceStatus?.restartUnsupportedReason || t('backendRestartUnsupported')
-    const restartDisabled = restarting || !serviceStatus?.restartSupported
+    const restartDisabled = restarting || updating || !serviceStatus?.restartSupported
 
     return (
       <section className="quickforge-settings-section" aria-label={t('restartBackendService')}>
@@ -402,9 +307,11 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
   }
 
   const desktopApp = isDesktopApp()
-  const updateDisabled = checking || updating || !hasNewerVersion
-  const displayError = error || (updateAction.phase === 'error' ? (updateAction.error || t('updateFailed')) : '')
-  const displayMessage = displayError ? '' : (updateAction.message || message)
+  const checkedAt = updateResult.checkedAt ?? lastCheckAt
+  const updateMessage = desktopApp ? undefined : updateStatus()
+  const updateFailed = updateAction.phase === 'error' || Boolean(updateResult.checkError)
+  const updateLabel = updateAction.phase === 'restarting' ? t('updateRestartingShort')
+    : updating ? t('updatingQuickForge') : updateAction.phase === 'error' ? t('retry') : t('updateRuntimeNow')
 
   return (
     <div className="quickforge-settings-stack">
@@ -448,32 +355,28 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
 
       <section className="quickforge-settings-section" aria-label={desktopApp ? t('desktopUpdates') : t('runtimeUpdates')}>
         {desktopApp ? null : (
-          <>
-            <div className="quickforge-settings-row">
-              <div className="quickforge-settings-row-main">
-                <div className="quickforge-settings-row-title">
-                  {t('updateFrequencySection')}
-                  <InfoTip label={t('updateFrequencyDescription')} />
-                </div>
-                <div className="quickforge-settings-row-description">
-                  {lastCheckAt
-                    ? t('lastCheckedAt', { time: new Date(lastCheckAt).toLocaleString(getDateLocale()) })
-                    : t('lastCheckedNever')}
-                </div>
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('updateFrequencySection')}
+                <InfoTip label={t('updateFrequencyDescription')} />
               </div>
-              <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
-                <div
-                  className="quickforge-settings-segmented quickforge-settings-segmented-wrap"
-                  role="group"
-                  aria-label={t('updateFrequencySection')}
-                >
-                  {FREQUENCY_OPTIONS.map((option) => renderFrequencyOption(option))}
-                </div>
+              <div className="quickforge-settings-row-description">
+                {checkedAt
+                  ? t('lastCheckedAt', { time: new Date(checkedAt).toLocaleString(getDateLocale()) })
+                  : t('lastCheckedNever')}
               </div>
             </div>
-
-            {updateStatus()}
-          </>
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
+              <div
+                className="quickforge-settings-segmented quickforge-settings-segmented-wrap"
+                role="group"
+                aria-label={t('updateFrequencySection')}
+              >
+                {FREQUENCY_OPTIONS.map((option) => renderFrequencyOption(option))}
+              </div>
+            </div>
+          </div>
         )}
 
         <div className="quickforge-settings-row">
@@ -482,34 +385,54 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
               {desktopApp ? t('desktopUpdates') : t('runtimeUpdates')}
               <InfoTip label={desktopApp ? t('desktopUpdatesDescription') : t('runtimeUpdatesDescription')} />
             </div>
+            {updateMessage ? (
+              <div className={updateFailed ? 'quickforge-settings-alert' : 'quickforge-settings-row-description'} role={updateFailed ? 'alert' : 'status'}>
+                {updateMessage}
+              </div>
+            ) : null}
           </div>
           <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
             <button
               className="quickforge-settings-button quickforge-settings-button-secondary"
               type="button"
-              disabled={checking || updating}
+              disabled={checking || updating || restarting}
               onClick={() => void checkUpdate()}
             >
+              {checking ? <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : null}
               {checking ? t('checkingUpdate') : (desktopApp ? t('openDesktopReleases') : t('checkRuntimeUpdate'))}
             </button>
             {desktopApp ? null : (
               <button
                 className="quickforge-settings-button quickforge-settings-button-primary"
                 type="button"
-                disabled={updateDisabled}
-                onClick={() => void updateQuickForge()}
+                disabled={!canUpdate || restarting}
+                onClick={updateQuickForge}
               >
-                {updating ? t('updatingQuickForge') : t('updateRuntimeNow')}
+                {updating ? <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+                {updateLabel}
               </button>
             )}
           </div>
         </div>
+        {!desktopApp && updateAction.logFile ? (
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('updateLog')}
+                <InfoTip label={t('updateLogDescription')} />
+              </div>
+            </div>
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide quickforge-settings-readonly-value">
+              <code className="[overflow-wrap:anywhere]">{updateAction.logFile}</code>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {restartSection()}
 
-      {displayMessage ? <div className="quickforge-settings-message">{displayMessage}</div> : null}
-      {displayError ? <div className="quickforge-settings-alert" role="alert">{displayError}</div> : null}
+      {message && !error ? <div className="quickforge-settings-message" role="status">{message}</div> : null}
+      {error ? <div className="quickforge-settings-alert" role="alert">{error}</div> : null}
     </div>
   )
 }

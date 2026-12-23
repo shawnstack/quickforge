@@ -734,7 +734,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 
 #### 其余设置页
 
-- `settings/tabs/AboutSettingsTab.tsx` (515 行) # 关于页：应用信息（名称 / 版本 / 仓库 / 主页）+ 更新检查（频率 startup / daily / weekly / off、上次检查时间、被忽略的版本）+ 桌面端专属「开机自启动」开关（状态来自系统登录项，不落服务端设置）
+- `settings/tabs/AboutSettingsTab.tsx` (438 行) # 关于页：应用信息、更新频率与上次检查时间；更新行显示版本变化、重启状态或失败详情，日志单列。侧栏「查看详情」进入此页；「立即更新」与「重试」均使用同一确认动作。桌面端只打开发布下载页，另有系统「开机自启动」开关（不落服务端设置）
 - `settings/tabs/AppearanceSettingsTab.tsx` (408 行) # 外观页：主题（light / dark）、对话内容宽度（standard / wide，默认 wide，含串行保存队列、加载前编辑守卫、保存失败回滚与跨标签同步）与字号（界面 / 消息两套，12–18px、默认 13），保存后即时应用并在对话预览区联动预览
 - `settings/tabs/DefaultOptionsSettingsTab.tsx` (299 行) # 默认选项页：工具展示模式、自动压缩、按轮次总结交接（建议/强制双轮次）、Goal、自动归档等选项的读取与保存。对话预测开关位于「设置 → 通用 → 交互」，搜索「对话预测」「输入预测」或「下一步建议」均能找到通用页
 - `settings/tabs/default-options/useNextIntentsSettingsState.ts` (210 行) # 输入预测设置状态 hook：维护 `enabled` / `displayStyle` / `mode` / `modelRef` 及可用模型目录选项（`nextIntentsModelRefKey` / `buildNextIntentsModelOptions`，不可用模型仍保留占位回显），带 `editedBeforeLoadRef` 加载前编辑竞态守卫、目录加载序号防乱序与 `saveNextIntentsSettings` 失败时按缓存回滚；由 `DefaultOptionsSettingsTab.tsx` 调用，`NextIntentsModelOption` 供 `DefaultOptionsSections.tsx` 复用

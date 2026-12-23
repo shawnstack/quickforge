@@ -59,6 +59,15 @@ export async function loadUpdateCheckSettings(storage: AppStorage): Promise<Upda
   return normalizeUpdateCheckSettings(await storage.settings.get<unknown>(UPDATE_CHECK_SETTINGS_KEY))
 }
 
-export async function saveUpdateCheckSettings(storage: AppStorage, settings: UpdateCheckSettings): Promise<void> {
-  await storage.settings.set(UPDATE_CHECK_SETTINGS_KEY, normalizeUpdateCheckSettings(settings))
+const pendingWrites = new WeakMap<AppStorage, Promise<void>>()
+
+/** 同一实例的检查时间、检查频率和忽略版本按提交顺序合并，避免互相覆盖。 */
+export function saveUpdateCheckSettings(storage: AppStorage, patch: Partial<UpdateCheckSettings>): Promise<void> {
+  const previous = pendingWrites.get(storage) ?? Promise.resolve()
+  const write = previous.then(async () => {
+    const settings = await loadUpdateCheckSettings(storage)
+    await storage.settings.set(UPDATE_CHECK_SETTINGS_KEY, normalizeUpdateCheckSettings({ ...settings, ...patch }))
+  })
+  pendingWrites.set(storage, write.catch(() => {}))
+  return write
 }

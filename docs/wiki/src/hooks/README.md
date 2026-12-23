@@ -22,7 +22,7 @@
 | [useSentinel.ts](../../../../src/hooks/useSentinel.ts) | 52 | 哨兵元素（用于 Infinite Scroll） |
 | [useTaskToasts.ts](../../../../src/hooks/useTaskToasts.ts) | 19 | 后台任务 Toast 兼容层（状态在 `src/stores/task-toasts-store.ts`，action 恒定） |
 | [useUIState.ts](../../../../src/hooks/useUIState.ts) | 71 | 应用 UI 状态兼容层（16 项状态在 `src/stores/ui-store.ts`；ChatSidebar/ConversationHeader 已直连 store 订阅，其余经 props） |
-| [useUpdateCheck.ts](../../../../src/hooks/useUpdateCheck.ts) | 124 | 应用更新检查兼容层（result 在 `src/stores/update-check-store.ts`；启动后台静默检查 + `update-check-poll.ts` 轮询非阻塞快照接口，失败静默） |
+| [useUpdateCheck.ts](../../../../src/hooks/useUpdateCheck.ts) | 115 | `checkRuntimeUpdates` 统一启动静默检查和关于页手动强制检查，按序号提交结果、时间与错误；`useUpdateActions` 统一侧栏、关于页和重试的版本参数、可用性判断与更新确认。忽略版本只隐藏侧栏提示 |
 | [useVisibleRuntimeStatuses.ts](../../../../src/hooks/useVisibleRuntimeStatuses.ts) | 137 | 可见会话的后台任务状态轮询兼容层（statuses 在 `src/stores/runtime-statuses-store.ts`）；刷新 effect 只依赖会话 id 集合内容（`visibleSessionKey`），列表数组身份变化不再重复请求 `/api/agents` |
 | [useSidebarOrdering.ts](../../../../src/hooks/useSidebarOrdering.ts) | 23 | 侧栏「区块顺序 + 视图/排序模式」兼容层（状态在 `src/stores/sidebar-ordering-store.ts`，localStorage 持久化），桌面/移动两处 `ChatSidebar` 共享（组件已直连订阅） |
 | [useProjectExternalOpen.ts](../../../../src/hooks/useProjectExternalOpen.ts) | 66 | 「在资源管理器 / VS Code / IDEA 中打开项目」：裸请求 + 带 alert 反馈的两层封装 |

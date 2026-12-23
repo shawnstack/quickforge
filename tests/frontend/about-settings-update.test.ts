@@ -4,6 +4,7 @@ import { HookLifecycle } from './helpers/hook-lifecycle'
 
 const mocks = vi.hoisted(() => ({
   confirmAndRunRuntimeUpdate: vi.fn(async () => true),
+  desktop: false,
 }))
 
 vi.mock('react', async (importOriginal) => {
@@ -12,10 +13,10 @@ vi.mock('react', async (importOriginal) => {
   return reactMockWithRuntime(original)
 })
 vi.mock('@/lib/i18n', () => ({
-  t: (key: string) => key,
+  t: (key: string, params?: Record<string, string>) => params ? [key, ...Object.values(params)].join(' ') : key,
   getDateLocale: () => 'en-US',
 }))
-vi.mock('@/lib/desktop-app', () => ({ isDesktopApp: () => false }))
+vi.mock('@/lib/desktop-app', () => ({ isDesktopApp: () => mocks.desktop }))
 vi.mock('@/hooks/useDesktopAutostart', () => ({
   useDesktopAutostart: () => ({
     loading: false,
@@ -43,6 +44,8 @@ vi.mock('@/lib/update-runner', async (importOriginal) => {
   }
 })
 
+import { checkRuntimeUpdates, useUpdateCheck } from '../../src/hooks/useUpdateCheck'
+import { getAppStorage } from '../../src/storage'
 import { AboutSettingsTab } from '../../src/components/settings/tabs/AboutSettingsTab'
 import {
   INITIAL_UPDATE_ACTION_STATE,
@@ -71,6 +74,7 @@ let lifecycle = new HookLifecycle()
 
 beforeEach(() => {
   mocks.confirmAndRunRuntimeUpdate.mockClear()
+  mocks.desktop = false
   useUpdateCheckStore.setState({
     result: INITIAL_UPDATE_CHECK_RESULT,
     action: INITIAL_UPDATE_ACTION_STATE,
@@ -105,6 +109,65 @@ async function flushAsync() {
 }
 
 describe('AboutSettingsTab shared update state', () => {
+  it('侧栏重试和关于页使用同一确认动作与版本信息，不直接发送安装请求', async () => {
+    useUpdateCheckStore.setState({
+      result: { status: 'done', currentVersion: '2.3.1', latestVersion: '2.4.0', updateAvailable: true },
+      action: { phase: 'error', error: 'offline' },
+    })
+    const sidebar = lifecycle.render(() => useUpdateCheck({ current: getAppStorage() }, false))
+    await sidebar.startUpdate()
+    expect(mocks.confirmAndRunRuntimeUpdate).toHaveBeenCalledWith({ currentVersion: '2.3.1', latestVersion: '2.4.0' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('桌面版通过下载页更新，不触发 npm 检查或安装', async () => {
+    mocks.desktop = true
+    const open = vi.fn()
+    vi.stubGlobal('window', { open })
+    lifecycle.render(() => AboutSettingsTab({ active: true }))
+    await flushAsync()
+    const rendered = lifecycle.render(() => collectNodes(AboutSettingsTab({ active: true })))
+    const download = rendered.find((node) => node.type === 'button' && textOf(node) === 'openDesktopReleases')
+    ;(download?.props.onClick as () => void)()
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('/releases/latest'), '_blank', 'noopener,noreferrer')
+    expect(mocks.confirmAndRunRuntimeUpdate).not.toHaveBeenCalled()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/system/update'))).toBe(false)
+  })
+
+  it.each(['ok', 'error'])('启动检查先发后到（%s），不能覆盖手动结果、错误提示或最后检查时间', async (status) => {
+    const storage = getAppStorage()
+    const write = vi.spyOn(storage.settings, 'set')
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => { finish = resolve })
+    vi.mocked(fetch).mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json({
+      status: 'ok', currentVersion: '2.3.1', latestVersion: '2.5.0', updateAvailable: true,
+    }))
+    const startup = checkRuntimeUpdates(storage, 'startup')
+    await checkRuntimeUpdates(storage, 'manual')
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+      '/api/system/update/check', '/api/system/update/check?force=1',
+    ])
+    const fresh = useUpdateCheckStore.getState().result
+    expect(fresh).toMatchObject({ status: 'done', latestVersion: '2.5.0', updateAvailable: true })
+    finish(Response.json({ status, latestVersion: '2.4.0', updateAvailable: false, checkError: 'stale' }))
+    await startup
+    expect(useUpdateCheckStore.getState().result).toBe(fresh)
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(write).toHaveBeenCalledWith('update-check-settings', expect.objectContaining({ lastCheckAt: fresh.checkedAt }))
+  })
+
+  it('忽略版本只收起侧栏，不影响手动更新，新版本仍然提示', async () => {
+    const storage = getAppStorage()
+    vi.spyOn(storage.settings, 'get').mockResolvedValue({ ignoredVersion: '2.4.0' })
+    for (const latestVersion of ['2.4.0', '2.5.0']) {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'ok', latestVersion, updateAvailable: true }))
+      await checkRuntimeUpdates(storage, 'manual')
+      expect(useUpdateCheckStore.getState().result).toMatchObject({
+        latestVersion, hasNewerVersion: true, updateAvailable: latestVersion !== '2.4.0',
+      })
+    }
+  })
+
   it('复用启动检查结果：无需再次点击检查更新即可展示新版本并启用立即更新按钮', async () => {
     useUpdateCheckStore.setState({
       result: {
@@ -122,7 +185,9 @@ describe('AboutSettingsTab shared update state', () => {
     await flushAsync()
     const rendered = lifecycle.render(() => collectNodes(AboutSettingsTab({ active: true })))
 
-    expect(rendered.some((node) => textOf(node) === '2.4.0')).toBe(true)
+    const status = rendered.find((node) => node.props.role === 'status')
+    expect(textOf(status)).toContain('2.3.1')
+    expect(textOf(status)).toContain('2.4.0')
 
     const updateBtn = rendered.find(
       (node) => node.type === 'button' && textOf(node) === 'updateRuntimeNow',
@@ -161,6 +226,9 @@ describe('AboutSettingsTab shared update state', () => {
     const alertNode = rendered.find((node) => node.props.role === 'alert')
     expect(alertNode).toBeDefined()
     expect(textOf(alertNode)).toContain('disk full')
+    const retry = rendered.find((node) => node.type === 'button' && textOf(node) === 'retry')
+    ;(retry?.props.onClick as () => void)()
+    expect(mocks.confirmAndRunRuntimeUpdate).toHaveBeenCalledWith({ currentVersion: '2.3.1', latestVersion: '2.4.0' })
     expect(rendered.some((node) => node.type === 'code' && textOf(node) === '/tmp/quickforge-update.log')).toBe(true)
   })
 })

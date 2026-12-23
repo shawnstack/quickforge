@@ -5,6 +5,8 @@ export type UpdateCheckStatus = 'idle' | 'checking' | 'done' | 'error'
 
 export type UpdateCheckResult = {
   status: UpdateCheckStatus
+  checkedAt?: string
+  checkError?: string
   currentVersion?: string
   latestVersion?: string
   updateAvailable: boolean

@@ -84,7 +84,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   onOpenServer,
   onOpenUpdate,
   onConfirmUpdate,
-  onRetryUpdate,
+  updateChecking,
   onClearUpdateError,
   onDismissUpdate,
   updateAvailable,
@@ -438,7 +438,7 @@ export const ChatSidebar = memo(function ChatSidebar({
         currentVersion={currentVersion}
         updateAction={updateAction}
         onConfirmUpdate={onConfirmUpdate}
-        onRetryUpdate={onRetryUpdate}
+        updateChecking={updateChecking}
         onClearUpdateError={onClearUpdateError}
         onOpenUpdate={onOpenUpdate}
         onDismissUpdate={onDismissUpdate}

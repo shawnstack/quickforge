@@ -62,15 +62,21 @@ describe('SidebarFooter update card', () => {
     }
 
     const updateButtons = buttons.filter((el) => el.props.onClick === onConfirmUpdate)
-    expect(updateButtons).toHaveLength(2)
-    expect(updateButtons.some((el) => textContent(el).includes('2.4.0') && textContent(el).includes('2.3.1'))).toBe(true)
+    expect(updateButtons).toHaveLength(1)
+    const status = elements.find((el) => el.props.role === 'status')
+    expect(textContent(status)).toContain('2.4.0')
+    expect(textContent(status)).toContain('2.3.1')
 
     const dismissButton = buttons.find((el) => el.props.onClick === onDismissUpdate)
     expect(dismissButton).toBeDefined()
 
-    ;(updateButtons[1].props.onClick as () => void)()
+    const details = buttons.find((el) => el.props.onClick === onOpenUpdate)
+    ;(details?.props.onClick as () => void)()
+    expect(onConfirmUpdate).not.toHaveBeenCalled()
+    expect(onOpenUpdate).toHaveBeenCalledTimes(1)
+    ;(updateButtons[0].props.onClick as () => void)()
     expect(onConfirmUpdate).toHaveBeenCalledTimes(1)
-    expect(onOpenUpdate).not.toHaveBeenCalled()
+    expect(onOpenUpdate).toHaveBeenCalledTimes(1)
 
     ;(dismissButton?.props.onClick as () => void)()
     expect(onDismissUpdate).toHaveBeenCalledTimes(1)
@@ -116,8 +122,22 @@ describe('SidebarFooter update card', () => {
     expect(elements.filter((el) => el.type === 'button' && el.props.onClick === onConfirmUpdate)).toHaveLength(0)
   })
 
-  it('失败态：原地展示错误并提供重试、详情与关闭按钮', () => {
-    const onRetryUpdate = vi.fn()
+  it.each([true, false])('检查中时侧栏不再允许按旧版本更新，展开态 %s', (sidebarOpen) => {
+    const onConfirmUpdate = vi.fn()
+    const elements = collectElements(SidebarFooter({
+      sidebarOpen,
+      updateAvailable: true,
+      latestVersion: '2.4.0',
+      updateChecking: true,
+      onConfirmUpdate,
+      onOpenSettings: vi.fn(),
+    }))
+    expect(elements.some((el) => el.props.role === 'status')).toBe(true)
+    expect(elements.some((el) => el.props.onClick === onConfirmUpdate)).toBe(false)
+  })
+
+  it('失败态：展示错误、详情与关闭按钮，重试必须再次走更新确认', () => {
+    const onConfirmUpdate = vi.fn()
     const onOpenUpdate = vi.fn()
     const onClearUpdateError = vi.fn()
 
@@ -126,7 +146,7 @@ describe('SidebarFooter update card', () => {
       updateAvailable: true,
       latestVersion: '2.4.0',
       updateAction: { phase: 'error', error: 'npm install failed' },
-      onRetryUpdate,
+      onConfirmUpdate,
       onOpenUpdate,
       onClearUpdateError,
       onOpenSettings: vi.fn(),
@@ -138,7 +158,9 @@ describe('SidebarFooter update card', () => {
     expect(textContent(alertBox)).toContain('npm install failed')
 
     const buttons = elements.filter((el) => el.type === 'button')
-    expect(buttons.find((el) => el.props.onClick === onRetryUpdate)).toBeDefined()
+    const retry = buttons.find((el) => el.props.onClick === onConfirmUpdate)
+    ;(retry?.props.onClick as () => void)()
+    expect(onConfirmUpdate).toHaveBeenCalledOnce()
     expect(buttons.find((el) => el.props.onClick === onOpenUpdate)).toBeDefined()
     expect(buttons.find((el) => el.props.onClick === onClearUpdateError)).toBeDefined()
   })

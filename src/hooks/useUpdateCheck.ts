@@ -1,124 +1,115 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { isDesktopApp } from '@/lib/desktop-app'
-import type { initializePiStorage } from '@/lib/pi-chat'
+import { t } from '@/lib/i18n'
+import { logger } from '@/lib/logger'
+import { requestUpdateCheck } from '@/lib/update-check-poll'
 import {
   loadUpdateCheckSettings,
   saveUpdateCheckSettings,
   shouldCheckAtStartup,
 } from '@/lib/update-check-settings'
-import { requestUpdateCheck } from '@/lib/update-check-poll'
 import {
+  clearSettledUpdateNotice,
   clearUpdateError,
   confirmAndRunRuntimeUpdate,
-  runRuntimeUpdate,
+  isUpdateInProgress,
 } from '@/lib/update-runner'
-import { logger } from '@/lib/logger'
+import type { AppStorage } from '@/storage'
 import { useUpdateCheckStore } from '@/stores/update-check-store'
-import type { UpdateActionState, UpdateCheckResult } from '@/stores/update-check-store'
 
-type PiStorage = Awaited<ReturnType<typeof initializePiStorage>>
+/** 手动和启动检查共用结果提交路径；只有手动检查强制刷新服务端快照并展示错误。 */
+export async function checkRuntimeUpdates(storage: AppStorage, source: 'startup' | 'manual') {
+  const store = useUpdateCheckStore.getState()
+  if (isDesktopApp() || isUpdateInProgress(store.action.phase)) return
+  const manual = source === 'manual'
+  if (!manual && (store.result.status !== 'idle' || store.action.phase !== 'idle')) return
+  if (manual) clearSettledUpdateNotice()
+  const seq = store.nextCheckSeq()
+  store.commitCheckResult(seq, (prev) => ({ ...prev, status: 'checking', checkError: undefined }))
+  const outcome = await requestUpdateCheck({ force: manual })
+  if (useUpdateCheckStore.getState().checkSeq !== seq) return
+  if (outcome.kind === 'error') {
+    store.commitCheckResult(seq, (prev) => ({
+      ...prev,
+      status: 'error',
+      checkError: manual ? outcome.message || t('updateCheckFailed') : undefined,
+    }))
+    return
+  }
 
-type UpdateCheckInfo = {
-  result: UpdateCheckResult
-  action: UpdateActionState
-  dismissUpdate: () => void
-  startUpdate: () => Promise<boolean>
-  retryUpdate: () => Promise<boolean>
-  clearUpdateError: () => void
+  const { payload } = outcome
+  const checkedAt = new Date().toISOString()
+  const hasNewerVersion = payload.updateAvailable === true
+  let ignoredVersion: string | null = null
+  try {
+    ignoredVersion = (await loadUpdateCheckSettings(storage)).ignoredVersion
+  } catch (error) {
+    logger.error('Failed to load ignored update version:', error)
+  }
+  const committed = store.commitCheckResult(seq, (prev) => ({
+    status: 'done',
+    checkedAt,
+    currentVersion: payload.currentVersion || payload.version,
+    latestVersion: payload.latestVersion,
+    hasNewerVersion,
+    updateAvailable: hasNewerVersion && payload.latestVersion !== ignoredVersion
+      && !(prev.latestVersion === payload.latestVersion && prev.hasNewerVersion && !prev.updateAvailable),
+    localVersionIsNewer: payload.localVersionIsNewer,
+    installCommand: payload.installCommand,
+    releaseUrl: payload.releaseUrl,
+  }))
+  if (!committed) return
+  try {
+    await saveUpdateCheckSettings(storage, { lastCheckAt: checkedAt })
+  } catch (error) {
+    logger.error('Failed to persist last update-check time:', error)
+  }
+  if (useUpdateCheckStore.getState().checkSeq === seq) return payload
 }
 
-/** 驱动启动期自动检查更新，并向外层壳层暴露共享更新状态与操作。 */
-export function useUpdateCheck(
-  storageRef: React.MutableRefObject<PiStorage | null>,
-  ready: boolean,
-): UpdateCheckInfo {
+/** 侧栏、关于页和失败重试共用可用性判断、版本参数与确认入口。 */
+export function useUpdateActions(fallbackVersion?: string) {
   const result = useUpdateCheckStore((s) => s.result)
   const action = useUpdateCheckStore((s) => s.action)
-  const setResult = useUpdateCheckStore((s) => s.setResult)
-  const nextCheckSeq = useUpdateCheckStore((s) => s.nextCheckSeq)
-  const commitCheckResult = useUpdateCheckStore((s) => s.commitCheckResult)
+  const updating = isUpdateInProgress(action.phase)
+  const checking = result.status === 'checking'
+  const hasNewerVersion = result.hasNewerVersion ?? result.updateAvailable
+  const canUpdate = !isDesktopApp() && hasNewerVersion && !checking && !updating && action.phase !== 'completed'
+  const startUpdate = useCallback(async () => {
+    if (!canUpdate) return false
+    return confirmAndRunRuntimeUpdate({
+      currentVersion: result.currentVersion || fallbackVersion,
+      latestVersion: result.latestVersion,
+    })
+  }, [canUpdate, result.currentVersion, result.latestVersion, fallbackVersion])
+  return { result, action, checking, updating, hasNewerVersion, canUpdate, startUpdate }
+}
+
+/** 启动期按频率静默检查，忽略指定版本只隐藏侧栏提示。 */
+export function useUpdateCheck(storageRef: React.MutableRefObject<AppStorage | null>, ready: boolean) {
+  const { result, action, startUpdate } = useUpdateActions()
   const startedRef = useRef(false)
 
   useEffect(() => {
-    if (!ready || startedRef.current) return
-    if (isDesktopApp()) return
+    if (!ready || startedRef.current || isDesktopApp()) return
     const storage = storageRef.current
     if (!storage) return
     startedRef.current = true
-
-    void (async () => {
-      let settings
-      try {
-        settings = await loadUpdateCheckSettings(storage)
-      } catch (error) {
-        logger.error('Failed to load update-check settings:', error)
-        return
-      }
-      if (!shouldCheckAtStartup(settings)) return
-
-      const seq = nextCheckSeq()
-      commitCheckResult(seq, (prev) => ({ ...prev, status: 'checking' }))
-      try {
-        const outcome = await requestUpdateCheck()
-        if (outcome.kind !== 'ok') {
-          commitCheckResult(seq, (prev) => ({ ...prev, status: 'error' }))
-          return
-        }
-        const payload = outcome.payload
-        const hasNewerVersion = payload.updateAvailable === true
-        const updateAvailable = hasNewerVersion && payload.latestVersion !== settings.ignoredVersion
-        try {
-          await saveUpdateCheckSettings(storage, {
-            ...settings,
-            lastCheckAt: new Date().toISOString(),
-          })
-        } catch (error) {
-          logger.error('Failed to persist last update-check time:', error)
-        }
-        commitCheckResult(seq, {
-          status: 'done',
-          currentVersion: payload.currentVersion,
-          latestVersion: payload.latestVersion,
-          updateAvailable,
-          hasNewerVersion,
-          localVersionIsNewer: payload.localVersionIsNewer,
-          installCommand: payload.installCommand,
-          releaseUrl: payload.releaseUrl,
-        })
-      } catch (error) {
-        logger.error('Startup update check failed:', error)
-        commitCheckResult(seq, (prev) => ({ ...prev, status: 'error' }))
-      }
-    })()
-  }, [ready, storageRef, nextCheckSeq, commitCheckResult])
+    void loadUpdateCheckSettings(storage).then(async (settings) => {
+      if (shouldCheckAtStartup(settings)) await checkRuntimeUpdates(storage, 'startup')
+    }).catch((error) => logger.error('Startup update check failed:', error))
+  }, [ready, storageRef])
 
   const dismissUpdate = useCallback(() => {
     const storage = storageRef.current
     const latestVersion = result.latestVersion
     if (!storage || !latestVersion) return
-    setResult((prev) => ({ ...prev, updateAvailable: false }))
-    void (async () => {
-      try {
-        const settings = await loadUpdateCheckSettings(storage)
-        await saveUpdateCheckSettings(storage, {
-          ...settings,
-          ignoredVersion: latestVersion,
-        })
-      } catch (error) {
-        logger.error('Failed to persist ignored update version:', error)
-      }
-    })()
-  }, [result.latestVersion, storageRef, setResult])
+    useUpdateCheckStore.getState().setResult((prev) => (
+      prev.latestVersion === latestVersion ? { ...prev, updateAvailable: false } : prev
+    ))
+    void saveUpdateCheckSettings(storage, { ignoredVersion: latestVersion })
+      .catch((error) => logger.error('Failed to persist ignored update version:', error))
+  }, [result.latestVersion, storageRef])
 
-  const startUpdate = useCallback(() => confirmAndRunRuntimeUpdate(), [])
-  const retryUpdate = useCallback(() => runRuntimeUpdate(), [])
-
-  return {
-    result,
-    action,
-    dismissUpdate,
-    startUpdate,
-    retryUpdate,
-    clearUpdateError,
-  }
+  return { result, action, dismissUpdate, startUpdate, clearUpdateError }
 }

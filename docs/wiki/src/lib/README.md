@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 6112 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 6114 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -131,7 +131,7 @@
 | `clipboard-polyfill.ts` | 51 | 剪贴板 API polyfill |
 | `logger.ts` | 56 | 前端日志工具 |
 | `update-check-poll.ts` | 69 | 更新检查轮询助手：`requestUpdateCheck()` 对非阻塞的 `GET /api/system/update/check` 状态快照做有界轮询（默认 10 次 × 1s，可注入 fetch/sleep 单测）到 `ok`/`error` 终态，失败一律返回 `{ kind: 'error' }` 不抛出（fetch/sleep 可注入）；`force` 仅首次请求带 `?force=1`；兼容不带 `status` 字段的旧服务端 payload |
-| `update-runner.ts` | 243 | npm 运行时更新单飞执行器：`confirmAndRunRuntimeUpdate()`（经 `showConfirm` 弹出统一确认框并防重入）与 `runRuntimeUpdate()`（全局单飞 `POST /api/system/update` + 同步 `useUpdateCheckStore` 阶段 + 轮询 `/api/health` 等待 `bootId` 变化后重载，支持依赖注入单测），以及 `translateSystemActionError()`、`isUpdateInProgress()`、`clearUpdateError()`、`clearSettledUpdateNotice()`；供 `useUpdateCheck.ts`（侧栏入口）与 `AboutSettingsTab.tsx`（关于页入口）共用 |
+| `update-runner.ts` | 245 | npm 运行时更新单飞执行器：`confirmAndRunRuntimeUpdate()`（经 `showConfirm` 弹出统一确认框并防重入）与 `runRuntimeUpdate()`（全局单飞 `POST /api/system/update` + 同步 `useUpdateCheckStore` 阶段 + 轮询 `/api/health` 等待 `bootId` 变化后重载，支持依赖注入单测），以及 `translateSystemActionError()`、`isUpdateInProgress()`、`clearUpdateError()`、`clearSettledUpdateNotice()`；供 `useUpdateCheck.ts`（侧栏入口）与 `AboutSettingsTab.tsx`（关于页入口）共用 |
 | `random-id.ts` | 19 | UUID 生成 |
 | `browser-connection-diagnostics.ts` | 595 | 浏览器侧连接池 / 请求排队诊断采集器：`PerformanceObserver` 采同源资源计时（排队 = `requestStart - startTime`），包装 `window.fetch` 统计 in-flight 与常驻长连接（NDJSON 流式响应，clone 分支观测结束、不改原响应体），另用 Proxy 包装 `window.EventSource` 统计常驻 SSE（`close()` 或 readyState 进入 CLOSED 才释放，CONNECTING 的自动重连不算释放——SSE 不经过 fetch，不单独包就看不到每窗口那条 `/api/agents/events`），排队超阈值 `console.warn`（同 path 节流 30s），`window.__quickforgePerf()` 输出报告并异步拉取 `GET /api/diagnostics`；`VITE_QUICKFORGE_DIAGNOSTICS=0` 关闭 |
 | `tool-display-settings.ts` | 87 | Tool 与上下文用量展示设置 |
@@ -197,7 +197,7 @@
 | `ssh-settings.ts` | 112 | SSH 远程执行功能开关设置（`ssh-settings` 键，默认关闭，仅 `enabled: true` 时开启）：归一化、代次防旧响应覆写、内存缓存订阅（`useSshSettings`）与 `BroadcastChannel` 跨标签页同步 |
 | `subagent-process-trace.ts` | 25 | 从消息流里裁 subagent 过程 trace：`subagentProcessTraceMessages` 先收集 assistant 的 `toolCall` id，再过滤掉对应的过程消息 |
 | `title-git-status-refresh.ts` | 24 | 何时刷新标题栏 Git 状态：`shouldRefreshTitleGitStatusOnToolEnd` 只在会改工作区的工具（write_file / edit_file / run_command / run_subagent / run_workflow）结束时返回真 |
-| `update-check-settings.ts` | 64 | 更新检查设置（`update-check-settings` 键）：频率 startup / daily / weekly / off、上次成功检查时间、用户点「稍后」忽略的版本（只有更新的版本才再次提示） |
+| `update-check-settings.ts` | 73 | 更新检查设置（`update-check-settings` 键）：同一 AppStorage 实例串行合并检查频率、上次成功检查时间和侧栏「忽略此版本」，避免各入口覆盖对方字段 |
 | `workbench-screensaver-settings.ts` | 168 | 工作台屏保设置与纯判定：30 分钟 idle 阈值、`workbenchScreensaver` 存储键、`screensaverDue(lastActivity, now, enabled, workbenchOpen)`，含防抖本地编辑写序守卫与缓存同步 |
 | `workbench-today-stats.ts` | 114 | 工作台 TODAY 统计带数据层：今日会话数 / token / 任务运行数与成功率全部取自现成端点（sessions-metadata 索引的真实排序是「置顶 DESC → `pinnedAt` DESC → `lastModified` DESC」，所以翻页时**置顶行一律跳过**（置顶区里旧行排最前不代表后面更旧）、`lastModified` 缺失或解析不出只跳过该条，只有**非置顶行**越过今日零点才收手——否则置顶一条旧会话就会把整段统计打成 0；`isPinnedIndexEntry` 导出，台面 `workbench-analog-data.ts` 复用同一判定；`/api/scheduled-tasks/runs` 按 status 计数）；token 是「今日活跃会话」累计用量近似，usage 按会话累计、无按日切片 |
 | `worktree-settings.ts` | 250 | Git Worktree 全局与项目级设置前端归一化、缓存订阅（`useWorktreeSettings` + BroadcastChannel）与新会话默认模式解析 |
@@ -207,7 +207,7 @@
 
 ## 核心模块
 
-### i18n.ts (6112 行)
+### i18n.ts (6114 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 
@@ -530,9 +530,9 @@
 - `generateTitle()` / `titleNeedsGeneration()` — 标题生成（可取首条用户消息，46 字符预算）
 - `generateForkTitle()` / `FORK_TITLE_PREFIX` — 分支会话标题：`[fork] ` 前缀独立于 46 字符预算，不占用正文长度
 
-### update-runner.ts (243 行)
+### update-runner.ts (245 行)
 
-**用途**: npm 运行时更新的全局单飞编排与确认执行器，统一协调侧栏一键更新与关于页更新状态。
+**用途**: npm 运行时更新的全局单飞编排与确认执行器，统一协调侧栏与关于页的更新和重试。默认 `fetch` 绑定 `globalThis` 后再作为依赖对象的方法调用，防止更新 POST 与重启轮询出现 `Window: Illegal invocation`。请求断线时提示先核对连接及当前版本，不自动重发；空响应不能当成已是最新版本。
 
 **功能**:
 - `confirmAndRunRuntimeUpdate(options?)` — 经 `showConfirm` 弹出统一更新确认框（带模块级 `confirmDialogOpen` 与 `activeUpdatePromise` 防重入锁），用户确认后委托 `runRuntimeUpdate()`

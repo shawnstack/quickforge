@@ -38,7 +38,34 @@ describe('update-runner', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     resetUpdateRunnerForTest()
+  })
+
+  it('默认浏览器 fetch 在更新 POST 和重启轮询时都不能把依赖对象当作 Window', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', async function (this: unknown, input: RequestInfo | URL) {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+      }
+      calls.push(String(input))
+      return calls.length === 1
+        ? jsonResponse({ updateStarted: true, bootId: 'before' }, 202)
+        : jsonResponse({ ok: true, bootId: 'after' })
+    })
+    let clock = 0
+    const reload = vi.fn()
+    const ok = await confirmAndRunRuntimeUpdate({
+      confirmImpl: async () => true,
+      now: () => clock,
+      sleep: async (ms) => { clock += ms },
+      timeoutMs: 2000,
+      reload,
+    })
+    expect(useUpdateCheckStore.getState().action.error).toBeUndefined()
+    expect(ok).toBe(true)
+    expect(calls).toEqual(['/api/system/update', '/api/health?updatePoll=1000'])
+    expect(reload).toHaveBeenCalledOnce()
   })
 
   it('用户取消确认弹窗时不发起更新请求且状态保持 idle', async () => {
@@ -164,6 +191,24 @@ describe('update-runner', () => {
     clearUpdateError()
     clearSettledUpdateNotice()
     expect(useUpdateCheckStore.getState().action.phase).toBe('restarting')
+  })
+
+  it('更新请求断线时给出可读提示，不能推断安装成功或自动重复 POST', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'))
+    expect(await runRuntimeUpdate({ fetchImpl })).toBe(false)
+    expect(fetchImpl).toHaveBeenCalledOnce()
+    const { action, result } = useUpdateCheckStore.getState()
+    expect(action.phase).toBe('error')
+    expect(action.error).toMatch(/QuickForge/)
+    expect(result.updateAvailable).toBe(true)
+  })
+
+  it('空响应不能被当成已经是最新版本', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(''))
+    expect(await runRuntimeUpdate({ fetchImpl })).toBe(false)
+    const { action, result } = useUpdateCheckStore.getState()
+    expect(action.phase).toBe('error')
+    expect(result.updateAvailable).toBe(true)
   })
 
   it('等待重启超时时进入 error 并保留 logFile 供关于页查看', async () => {

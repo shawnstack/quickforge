@@ -432,4 +432,16 @@ describe('settings normalizers', () => {
     await saveUpdateCheckSettings(storage, { frequency: 'off', lastCheckAt: '2026-01-01T00:00:00.000Z', ignoredVersion: null })
     expect(values.get('update-check-settings')).toEqual({ frequency: 'off', lastCheckAt: '2026-01-01T00:00:00.000Z', ignoredVersion: null })
   })
+
+  it('并发记录检查时间、忽略版本和切换频率时，保留各字段及最后一次选择', async () => {
+    const { storage } = createStorage({})
+    const lastCheckAt = '2026-01-02T00:00:00.000Z'
+    await Promise.all([
+      saveUpdateCheckSettings(storage, { frequency: 'daily' }),
+      saveUpdateCheckSettings(storage, { lastCheckAt }),
+      saveUpdateCheckSettings(storage, { ignoredVersion: '2.4.0' }),
+      saveUpdateCheckSettings(storage, { frequency: 'weekly' }),
+    ])
+    expect(await loadUpdateCheckSettings(storage)).toEqual({ frequency: 'weekly', lastCheckAt, ignoredVersion: '2.4.0' })
+  })
 })

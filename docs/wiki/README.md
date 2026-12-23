@@ -123,7 +123,7 @@ quickforge/
 | [日志系统设计](../architecture/logging-design.zh-CN.md) | 日志分级、落盘与清理 |
 | [Android 远程客户端](../architecture/android-remote-client.zh-CN.md) | Capacitor 薄壳、Tailscale 直连与通知 |
 | [全栈统一内嵌 CDP 浏览器](../architecture/desktop-agent-browser.zh-CN.md) | 服务端托管本机 Chromium + CDP Screencast 实时视窗、InMemory MCP、QuickForge 自端口硬阻断与分源 Fetch 安全策略、崩溃/超时自愈与无浏览器降级 |
-| [小版本发布 Runbook](../architecture/patch-release-runbook.zh-CN.md) | patch 版本发布流程 |
+| [小版本发布 Runbook](../architecture/patch-release-runbook.zh-CN.md) | patch 发布流程；锁文件需同时用本机 npm 和 CI 对应的精确 npm 版本预检 |
 | [Bug 追踪](../bug/README.md) | server / 前端待修 bug 清单 |
 
 ## 项目概览

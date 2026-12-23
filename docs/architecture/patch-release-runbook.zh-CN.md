@@ -131,7 +131,7 @@ npm run build
 npm ci --dry-run
 ```
 
-> 若本地与 `.nvmrc` / CI 的 npm 主版本不同，改用 CI 同款 npm 版本执行 `npx --yes npm@<ci-npm-version> ci --dry-run`；若报 `Missing: ... from lock file`，先用对应版本执行 `install --package-lock-only` 补齐后再继续发版。
+> 另用 `.nvmrc` 对应最新 Node 补丁版自带的 npm 精确版本执行 `npx --yes npm@<ci-npm-version> ci --dry-run --ignore-scripts`，不能只对齐主版本。v2.7.1 的锁文件在 npm 11.6.2 通过，11.21.3 却报缺少 `@emnapi/core` 和 `@emnapi/runtime`。若报 `Missing: ... from lock file`，先补齐锁文件、复核差异并用两个版本重新验证，均通过才能继续发版。
 
 test 为发布硬门禁：正式发布任何 test 失败，不得创建 release commit、tag 或 push，不能以“历史失败”豁免；修复并重新通过后才可继续。
 

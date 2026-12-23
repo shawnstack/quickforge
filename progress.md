@@ -3,12 +3,12 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## QuickForge v2.7.1 发布（2026-12-23）
+## QuickForge v2.7.2 修复版（2026-12-23）
 
-- 包含 dev 累计变更及用户确认的 Linux glibc 2.28+ x64/ARM64 PTY；排除 `windows-titlebar-comparison.png`。版本、锁文件、README、CHANGELOG 已同步。修复 Git 工作台及更新卡片语义色，按当前输入框、置顶摘要和 Monaco 的实际行为更新契约，流式用例直接断言单帧只读取一次快照。
-- `npm ci --dry-run` 通过（本地 Node 24.12.0 对部分测试依赖有 EBADENGINE 提示），全量 810 文件、7957 通过、2 跳过、0 失败。此前 Notes 的六项前端失败已解决，Git 超时在本次 4 worker 全量运行中未复现。
+- v2.7.1（ca9a5181）已推送，桌面 CI 和 Lockfile Check 在 npm ci 失败；保留该标签。干净目录 npm 11.21.3 复现缺失 @emnapi/core 和 @emnapi/runtime 1.11.3，恢复与 v2.7.0 完全相同的两项 peer 记录，未更改依赖声明。更新 README、CHANGELOG、发布手册与 Wiki。
+- npm 11.6.2 本机和 11.21.3 干净副本 `ci --dry-run` 均通过。锁文件除两个版本字段及恢复的两项 peer 外与 v2.7.1 完全一致。
 
-- 全量 lint、生产构建、Wiki 与版本检查通过；两份 tgz 均含 1358 个条目，双架构原生文件、许可证、CLI 和前端资源已核对。Vite 提醒大块与两处未单独分包的动态导入。npm 未发布。
+- 重新完成全量测试（810 文件、7957 项通过、2 跳过）、lint、build、双份打包与内容校验。每份 1358 个条目，均含 Linux x64/ARM64 PTY 和许可，未混入 node_modules 或截图。Vite 有大块、动态导入与插件耗时提示，不阻塞构建。
 
 ## Notes
 

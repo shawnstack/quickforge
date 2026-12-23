@@ -384,5 +384,12 @@
     "status": "done",
     "verification": "全量 7957 通过、2 跳过；lint、build、锁文件、版本、Wiki 和两份 tgz 双架构摘要检查通过。npm 需用户手动发布。",
     "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "release-2-7-2",
+    "title": "补齐 @emnapi 锁记录并发布 v2.7.2，保留 v2.7.1 标签",
+    "status": "done",
+    "verification": "npm 11.6.2/11.21.3 ci 预检、全量 7957 通过 2 跳过、lint、build、双包 Linux 文件摘要、Wiki 与发布一致性检查通过。",
+    "updatedAt": "2026-12-23"
   }
 ]

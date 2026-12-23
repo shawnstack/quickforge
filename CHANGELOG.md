@@ -2,6 +2,22 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.7.2] - 2026-12-23
+
+### Fixed
+
+- **Desktop builds.** Restored the missing `@emnapi/core` and `@emnapi/runtime` 1.11.3 peer entries in the lockfile so clean installs work with newer npm versions. This release supersedes the failed 2.7.1 desktop build and includes its browser update fix and Linux x64/ARM64 terminal support.
+- If the update button in an older npm installation reports `Illegal invocation`, run `npm install -g @shawnstack/quickforge@2.7.2` after npm publication, then restart QuickForge.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.7.2` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.7.2.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.7.2.tgz
+  ```
+
 ## [2.7.1] - 2026-12-23
 
 ### Added

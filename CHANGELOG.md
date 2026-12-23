@@ -2,6 +2,33 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.7.1] - 2026-12-23
+
+### Added
+
+- **Linux terminal support.** Runtime and offline packages now ship x64 and ARM64 PTY binaries for glibc 2.28 or newer. Added rebuild, tarball and Linux desktop package checks. Alpine/musl is not covered.
+- **Composer predictions and file access.** Accept inline suggestions with Tab. Desktop chats can reference non-image files directly with session-scoped, read-only access.
+- **Git and previews.** Expanded the Git workbench, added a built-in Windows-MCP connector and PPTX previews, and connected the browser pane and browser tools to the same live page.
+
+### Changed
+
+- Simplified first-time model setup and new-chat guidance. Working memory and dreaming now default to enabled while respecting existing opt-outs. Updated SSH, turn handoff and context usage defaults.
+- The sidebar and About page now share update checks, confirmation and retry behavior. Version details and installation are separate actions, and skipping a version only hides its sidebar reminder.
+
+### Fixed
+
+- **Browser updates.** Fixed `Window.fetch: Illegal invocation` during installation and restart polling. If an older npm installation cannot update in the UI, run `npm install -g @shawnstack/quickforge@2.7.1` and restart QuickForge after this version is published.
+- Kept queued messages until the server confirms delivery, preserved evidence when subagents or workflows exit abnormally, and corrected Markdown formula rendering and inline suggestion alignment.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.7.1` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.7.1.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.7.1.tgz
+  ```
+
 ## [2.7.0] - 2026-12-22
 
 ### Added

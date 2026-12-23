@@ -360,6 +360,13 @@
     ]
   },
   {
+    "id": "linux-pty-prebuilds",
+    "title": "随包分发 Linux x64/arm64 交互终端原生运行时",
+    "status": "done",
+    "verification": "WSL x64 与 QEMU ARM64 通过 runtime/离线 tarball 的 PTY 读写、resize 与退出验收；42 项定向回归通过。AppImage 待桌面 CI。",
+    "updatedAt": "2026-12-23"
+  },
+  {
     "id": "unified-update-notice",
     "title": "侧栏更新提示复用关于页的版本检查、确认与重试，优化更新状态展示",
     "status": "done",
@@ -370,5 +377,12 @@
     "title": "修复 v2.6.1 起更新请求与重启轮询的 Window.fetch 非法调用",
     "status": "done",
     "date": "2026-12-23"
+  },
+  {
+    "id": "release-2-7-1",
+    "title": "发布 v2.7.1，包含浏览器更新修复、Linux 双架构交互终端和 dev 分支累计变更",
+    "status": "done",
+    "verification": "全量 7957 通过、2 跳过；lint、build、锁文件、版本、Wiki 和两份 tgz 双架构摘要检查通过。npm 需用户手动发布。",
+    "updatedAt": "2026-12-23"
   }
 ]

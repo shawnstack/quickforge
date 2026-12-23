@@ -44,7 +44,7 @@ export function GitWorkbenchLogBranches({
   )
 
   return (
-    <aside className="flex w-[220px] min-w-[180px] shrink-0 flex-col border-r border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-muted/15">
+    <aside className="flex w-[220px] min-w-[180px] shrink-0 flex-col border-r border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-[color-mix(in_oklab,var(--muted)_15%,transparent)]">
       <div className="border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] p-2">
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground" />

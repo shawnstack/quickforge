@@ -48,7 +48,7 @@ function SidebarUpdateCard({
       <Icon aria-hidden="true" className={cn('size-4', busy && 'animate-spin motion-reduce:animate-none')} />
     </span>
   )
-  const cardClass = 'mb-2 w-full rounded-lg border border-border/60 bg-background/50'
+  const cardClass = 'mb-2 w-full rounded-lg border border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-[color-mix(in_oklab,var(--background)_50%,transparent)]'
   const collapsedClass = cn(sidebarFooterRowClass(false), 'mb-1 min-h-9 w-full rounded-lg')
 
   if (busy || completed) {

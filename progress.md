@@ -3,10 +3,12 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 修复浏览器更新请求 Illegal invocation（2026-12-23）
+## QuickForge v2.7.1 发布（2026-12-23）
 
-- 对比 v2.5.5 至 v2.7.0，定位到 v2.6.1 引入的 8787fee9：抽取共享执行器后原生 fetch 以依赖对象作为 this。将默认 fetch 绑定 globalThis，覆盖安装 POST 与重启轮询，保留依赖注入和原更新流程。
-- 浏览器 data URL 复现原报错，修复后模拟 POST 和轮询均 200；新增回归先红后绿，与更新 UI 合并验证 11 文件 99/99，定向 ESLint 通过。未触发真实安装。
+- 包含 dev 累计变更及用户确认的 Linux glibc 2.28+ x64/ARM64 PTY；排除 `windows-titlebar-comparison.png`。版本、锁文件、README、CHANGELOG 已同步。修复 Git 工作台及更新卡片语义色，按当前输入框、置顶摘要和 Monaco 的实际行为更新契约，流式用例直接断言单帧只读取一次快照。
+- `npm ci --dry-run` 通过（本地 Node 24.12.0 对部分测试依赖有 EBADENGINE 提示），全量 810 文件、7957 通过、2 跳过、0 失败。此前 Notes 的六项前端失败已解决，Git 超时在本次 4 worker 全量运行中未复现。
+
+- 全量 lint、生产构建、Wiki 与版本检查通过；两份 tgz 均含 1358 个条目，双架构原生文件、许可证、CLI 和前端资源已核对。Vite 提醒大块与两处未单独分包的动态导入。npm 未发布。
 
 ## Notes
 

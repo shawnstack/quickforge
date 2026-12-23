@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -31,7 +33,16 @@ describe('vendored node-pty runtime layout', () => {
 
     const manifest = JSON.parse(fs.readFileSync(path.join(vendorDir, 'VENDOR.json'), 'utf8'))
     expect(manifest.source).toBe('node-pty')
-    expect(manifest.platforms).toEqual(['darwin-arm64', 'darwin-x64', 'win32-arm64', 'win32-x64'])
+    expect(manifest.platforms).toEqual(['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64'])
+    const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'))
+    expect(manifest.version).toBe(lock.packages['node_modules/node-pty'].version)
+    for (const [platform, machine] of [['linux-arm64', 183], ['linux-x64', 62]]) {
+      const data = fs.readFileSync(path.join(vendorDir, 'prebuilds', platform, 'pty.node'))
+      expect(data.subarray(0, 6).toString('hex')).toBe('7f454c460201')
+      expect(data.readUInt16LE(16)).toBe(3)
+      expect(data.readUInt16LE(18)).toBe(machine)
+      expect(createHash('sha256').update(data).digest('hex')).toBe(manifest.linuxSha256[platform])
+    }
     for (const platform of manifest.platforms) {
       const dir = path.join(vendorDir, 'prebuilds', platform)
       expect(fs.existsSync(path.join(dir, 'pty.node'))).toBe(true)
@@ -41,9 +52,40 @@ describe('vendored node-pty runtime layout', () => {
     }
   })
 
+  it('preserves both Linux binaries on resync and refuses stale binaries before replacing any files', () => {
+    const fixture = fs.mkdtempSync(path.join(root, '.tmp-pty-sync-'))
+    try {
+      const script = path.join(fixture, 'scripts/vendor-node-pty.mjs')
+      const vendor = path.join(fixture, 'vendor/node-pty')
+      const source = path.join(fixture, 'node_modules/node-pty')
+      fs.mkdirSync(path.dirname(script))
+      fs.copyFileSync(path.join(root, 'scripts/vendor-node-pty.mjs'), script)
+      fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(fixture, 'package-lock.json'))
+      fs.cpSync(vendorDir, vendor, { recursive: true })
+      fs.mkdirSync(path.join(source, 'prebuilds/win32-x64'), { recursive: true })
+      fs.mkdirSync(path.join(source, 'lib'))
+      for (const name of ['package.json', 'LICENSE']) fs.copyFileSync(path.join(root, 'node_modules/node-pty', name), path.join(source, name))
+      const sync = () => spawnSync(process.execPath, [script], { cwd: fixture, encoding: 'utf8' })
+      const result = sync()
+      expect(result.status, result.stderr).toBe(0)
+      for (const platform of ['linux-x64', 'linux-arm64']) {
+        const file = path.join('prebuilds', platform, 'pty.node')
+        expect(fs.readFileSync(path.join(vendor, file)).equals(fs.readFileSync(path.join(vendorDir, file)))).toBe(true)
+      }
+      fs.appendFileSync(path.join(vendor, 'prebuilds/linux-x64/pty.node'), 'changed')
+      fs.writeFileSync(path.join(vendor, 'lib/index.js'), 'previous')
+      const failed = sync()
+      expect(failed.status).not.toBe(0)
+      expect(failed.stderr).toContain('Stale or modified linux-x64')
+      expect(fs.readFileSync(path.join(vendor, 'lib/index.js'), 'utf8')).toBe('previous')
+    } finally {
+      fs.rmSync(fixture, { recursive: true, force: true })
+    }
+  })
+
   it('keeps license texts for upstream and bundled third-party binaries', () => {
     expect(fs.existsSync(path.join(vendorDir, 'LICENSE'))).toBe(true)
-    for (const name of ['README.md', 'winpty-LICENSE.txt', 'conpty-LICENSE.txt']) {
+    for (const name of ['README.md', 'winpty-LICENSE.txt', 'conpty-LICENSE.txt', 'linux-runtime-LICENSE.txt']) {
       expect(fs.existsSync(path.join(vendorDir, 'licenses', name))).toBe(true)
     }
   })
@@ -56,8 +98,9 @@ describe('vendored node-pty runtime layout', () => {
   })
 })
 
-const hasVendoredPrebuild = ['win32', 'darwin'].includes(process.platform)
-  && fs.existsSync(path.join(vendorDir, 'prebuilds', `${process.platform}-${process.arch}`))
+const hasVendoredPrebuild = ['x64', 'arm64'].includes(process.arch)
+  && (['win32', 'darwin'].includes(process.platform)
+    || (process.platform === 'linux' && Boolean(process.report.getReport().header.glibcVersionRuntime)))
 
 describe('terminal reconnect grace parsing', () => {
   it('falls back to 30 minutes for missing, invalid, or non-positive values and clamps short values', async () => {

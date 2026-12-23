@@ -360,7 +360,7 @@ export function GitWorkbenchLog({
         <div className="min-h-0 flex-1 overflow-auto">
           <div
             style={{ gridTemplateColumns: `${graphWidth + 12}px minmax(220px,1fr) 104px 104px 68px` }}
-            className="sticky top-0 z-10 grid h-7 items-center border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-muted/40 text-[11px] font-medium text-muted-foreground backdrop-blur-sm"
+            className="sticky top-0 z-10 grid h-7 items-center border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-[color-mix(in_oklab,var(--muted)_40%,transparent)] text-[11px] font-medium text-muted-foreground backdrop-blur-sm"
           >
             <div className="px-2">{t('graphColumn')}</div>
             <div className="px-2">{t('description')}</div>

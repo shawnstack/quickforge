@@ -8,6 +8,7 @@ import { splitStableMarkdown } from '../../src/components/chat/surface/markdown-
 import { shouldReleaseProcessGroups } from '../../src/components/chat/surface/process-group-release-gate'
 import { ChatSurface } from '../../src/components/chat/surface/ChatSurface'
 import { AssistantMessage } from '../../src/components/chat/surface/AssistantMessage'
+import * as surfaceAgent from '../../src/components/chat/surface/chat-surface-agent'
 import * as usageFormat from '../../src/components/chat/surface/usage-format'
 import { createComposerStore } from '../../src/components/chat/surface/composer-store'
 import { ComposerActionButton } from '../../src/components/chat/surface/MessageEditorToolbar'
@@ -177,6 +178,7 @@ describe('chat UI performance optimizations', () => {
     })
 
     renderCount.mockClear()
+    const snapshots = vi.spyOn(surfaceAgent, 'readAgentSnapshot')
     state.isStreaming = true
 
     act(() => {
@@ -189,13 +191,15 @@ describe('chat UI performance optimizations', () => {
     })
 
     expect(frames).toHaveLength(1)
+    expect(snapshots).not.toHaveBeenCalled()
     expect(renderCount).not.toHaveBeenCalled()
 
     act(() => {
       frames.shift()?.(16)
     })
 
-    expect(renderCount).toHaveBeenCalledTimes(1)
+    expect(snapshots).toHaveBeenCalledTimes(1)
+    expect(renderCount.mock.calls.filter(([, phase]) => phase === 'update')).toHaveLength(1)
     expect(container.textContent).toContain('t1 t2 t3')
 
     renderCount.mockClear()

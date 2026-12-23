@@ -4,8 +4,14 @@
   "platforms": [
     "darwin-arm64",
     "darwin-x64",
+    "linux-arm64",
+    "linux-x64",
     "win32-arm64",
     "win32-x64"
   ],
-  "generatedAt": "2026-08-26T04:20:21.319Z"
+  "linuxSha256": {
+    "linux-arm64": "08d3b8f7e88f914668ad6abbc95c5b18737bc5c1a748115a2b25e54c2a1547a1",
+    "linux-x64": "154954df66b835487ed52efd307022cfebfbdaeeb600a1eb1bd21f7ea82fe593"
+  },
+  "generatedAt": "2026-12-23T03:30:52.738Z"
 }

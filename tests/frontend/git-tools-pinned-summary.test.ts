@@ -72,7 +72,7 @@ describe('GitToolsPinnedSummary source contract', () => {
     expect(cssSource).toContain('transform-origin: top right')
     expect(cssSource).toContain('.quickforge-pinned-summary-widget[data-mode="panel"] .quickforge-pinned-summary-capsule')
     expect(cssSource).toContain('.quickforge-pinned-summary-widget[data-mode="panel"] .quickforge-pinned-summary-panel')
-    expect(cssSource).not.toContain('[data-dragging')
+    expect(cssSource).not.toMatch(/(?:\.quickforge-pinned-summary[^{}]*\[data-dragging|\[data-dragging[^{}]*\.quickforge-pinned-summary)/)
     expect(cssSource).toContain('@media (prefers-reduced-motion: reduce)')
     expect(cssSource).not.toContain('quickforge-pinned-summary-enter')
   })

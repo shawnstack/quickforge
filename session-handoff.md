@@ -3,8 +3,10 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：修复更新请求的 Window.fetch 调用（2026-12-23）
+## 本轮：QuickForge v2.7.1 发布（2026-12-23）
 
-- 在上一轮未提交的更新 UI 与状态统一基础上，`src/lib/update-runner.ts` 将默认 fetch 绑定 globalThis；`tests/frontend/update-runner.test.ts` 覆盖默认浏览器 fetch 的更新与轮询，`docs/wiki/src/lib/README.md` 同步。v2.6.1 起的共享执行器曾丢失正确的 this，v2.5.5/v2.6.0 的直接调用没有此问题。
-- 浏览器本地数据复现、回归先红后绿，提交前合并验证 11 文件 99/99，定向 ESLint 和 Wiki 严格检查通过。无阻塞；与更新 UI 一起提交到 dev。未打包、发布或实际更新，已安装的旧版仍需加载修复后的前端。
+- 在 `dev` 的 `e9725657` 基础上包含双架构 Linux PTY、工作流、许可与文档，更新包版本、README 和 CHANGELOG，修复前端语义色与过时测试。截图不纳入发布。
+- 全量测试 7957 通过、2 跳过。`npm whoami` 返回 401，npm 由用户重新登录后手动发布；旧版 npm 用户如遇浏览器更新报错，应在 npm 发布后手动安装 2.7.1 并重启。
+
+- lint、build、锁文件、版本和 Wiki 检查通过。已核对 `package-dist` / `package-offline` 两份 `shawnstack-quickforge-2.7.1.tgz` 内的 Linux 预编译与许可；推送 `v2.7.1` 后跟踪 Desktop Build 三平台安装步骤和 Linux AppImage 验收。
 

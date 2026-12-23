@@ -32,6 +32,27 @@ jobs:
       - name: Release consistency
         run: npm run check:release
 
+  linux-pty:
+    strategy:
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - name: Exercise packaged PTY without installed dependencies
+        run: |
+          node scripts/prepare-runtime-package.cjs
+          node scripts/prepare-offline-package.cjs
+          for dir in package-dist package-offline; do
+            target=$(mktemp -d)
+            (cd "$dir" && npm pack --ignore-scripts --silent --pack-destination "$target")
+            tar -xf "$target"/*.tgz -C "$target"
+            node scripts/smoke-linux-pty.mjs "$target/package"
+          done
+
   build:
     runs-on: ubuntu-latest
 

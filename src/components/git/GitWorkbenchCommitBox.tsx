@@ -36,7 +36,7 @@ export function GitWorkbenchCommitBox({
   onRetryPush,
 }: GitWorkbenchCommitBoxProps) {
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-muted/20 p-2.5">
+    <div className="flex shrink-0 flex-col gap-2 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-[color-mix(in_oklab,var(--muted)_20%,transparent)] p-2.5">
       <div className="flex items-center justify-between gap-2">
         <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-[11.5px] text-muted-foreground">
           <input
@@ -82,11 +82,11 @@ export function GitWorkbenchCommitBox({
       ) : null}
       {error ? <div className="text-[11.5px] text-destructive">{error}</div> : null}
       {pushError ? (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-[11.5px] text-destructive">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-[color-mix(in_oklab,var(--destructive)_30%,transparent)] bg-[color-mix(in_oklab,var(--destructive)_5%,transparent)] px-2.5 py-1.5 text-[11.5px] text-destructive">
           <span className="min-w-0 truncate">{pushError}</span>
           <button
             type="button"
-            className="shrink-0 rounded-md border border-destructive/30 px-2 py-0.5 text-[11px] font-medium hover:bg-destructive/10"
+            className="shrink-0 rounded-md border border-[color-mix(in_oklab,var(--destructive)_30%,transparent)] px-2 py-0.5 text-[11px] font-medium hover:bg-destructive/10"
             onClick={onRetryPush}
             disabled={Boolean(busyAction)}
           >

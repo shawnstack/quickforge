@@ -14,7 +14,8 @@
 | [migrate-bot-workspaces.mjs](../../../scripts/migrate-bot-workspaces.mjs) | 一次性迁移 bot 工作目录名（显示名 → bot- 加 id 前 8 位） | 166 |
 | [precompress-assets.mjs](../../../scripts/precompress-assets.mjs) | 为构建产物生成 .br / .gz 兄弟文件（npm run build 末尾调用） | 67 |
 | [session-message-benchmark.mjs](../../../scripts/session-message-benchmark.mjs) | 开发期基准：整身会话 messages 存储测量（拆表决策依据）；`sqliteCommitMs` 是派生值（saveMs − 单独测的 encodeMs），body-only 不再编码后可能算出负数，已夹到 0 | 356 |
-| [vendor-node-pty.mjs](../../../scripts/vendor-node-pty.mjs) | 同步最小 node-pty 运行时到 vendor/node-pty（lib + prebuilds） | 81 |
+| [vendor-node-pty.mjs](../../../scripts/vendor-node-pty.mjs) | 同步 node-pty；默认校验保留 Linux 双架构文件，`--build-linux` 用 Zig 交叉编译 | 139 |
+| [smoke-linux-pty.mjs](../../../scripts/smoke-linux-pty.mjs) | 从指定解包根目录直接加载 Linux PTY，验证真实 Shell 读写、调整尺寸和退出 | 29 |
 
 ---
 

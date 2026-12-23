@@ -67,9 +67,10 @@ describe('monaco local bundling (no CDN)', () => {
     expect(codeViewerSource).toContain('folding: true')
   })
 
-  it('shows a single line-number column in the diff viewer and adapts to narrow space', () => {
+  it('defaults to one diff line-number column, supports both and adapts to narrow space', () => {
     expect(diffViewerSource).toContain('type DiffOnMount')
-    expect(diffViewerSource).toContain("editor.getOriginalEditor().updateOptions({ lineNumbers: 'off' })")
+    expect(diffViewerSource).toContain('showOriginalLineNumbers = false')
+    expect(diffViewerSource).toContain("editor.getOriginalEditor().updateOptions({ lineNumbers: showOriginalLineNumbers ? 'on' : 'off' })")
     expect(diffViewerSource).toContain('onMount={handleDiffMount}')
     expect(diffViewerSource).toContain('useInlineViewWhenSpaceIsLimited: true')
   })

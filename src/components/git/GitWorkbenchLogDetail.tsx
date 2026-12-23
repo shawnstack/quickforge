@@ -98,7 +98,7 @@ export function GitWorkbenchLogDetail({
       </div>
 
       {detail ? (
-        <div className="flex shrink-0 flex-col gap-2 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-muted/20 p-3">
+        <div className="flex shrink-0 flex-col gap-2 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-[color-mix(in_oklab,var(--muted)_20%,transparent)] p-3">
           <div className="text-[13px] font-semibold leading-snug text-foreground">{detail.subject}</div>
           {detail.body ? (
             <div className="max-h-28 overflow-auto whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">

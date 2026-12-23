@@ -60,6 +60,12 @@ jobs:
       - name: Build ${{ matrix.name }} desktop package
         run: npm run ${{ matrix.script }}
 
+      - name: Verify bundled Linux PTY under Electron
+        if: runner.os == 'Linux'
+        run: |
+          desktop-dist/*.AppImage --appimage-extract > /dev/null
+          ELECTRON_RUN_AS_NODE=1 squashfs-root/quickforge scripts/smoke-linux-pty.mjs squashfs-root/resources/app.asar.unpacked
+
       - name: Upload ${{ matrix.name }} desktop artifact
         uses: actions/upload-artifact@v4
         with:

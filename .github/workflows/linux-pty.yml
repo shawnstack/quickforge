@@ -1,0 +1,47 @@
+name: Rebuild Linux PTY
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - run: npm ci --ignore-scripts
+      - name: Build both glibc targets from locked sources
+        run: |
+          curl -fsSL https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz -o zig.tar.xz
+          echo '24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c  zig.tar.xz' | sha256sum -c -
+          tar -xf zig.tar.xz
+          ZIG="$PWD/zig-x86_64-linux-0.14.1/zig" node scripts/vendor-node-pty.mjs --build-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-pty
+          path: |
+            vendor/node-pty/VENDOR.json
+            vendor/node-pty/prebuilds/linux-*/pty.node
+          if-no-files-found: error
+
+  smoke:
+    needs: rebuild
+    strategy:
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-pty
+          path: vendor/node-pty
+      - run: node scripts/smoke-linux-pty.mjs

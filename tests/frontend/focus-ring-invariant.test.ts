@@ -18,7 +18,7 @@ const EXEMPTIONS: FocusRingExemption[] = [
     reason: '移动端抽屉容器（role="dialog" + tabIndex={-1}），只为消除程序化聚焦轮廓，不是可聚焦控件；焦点落在内部侧栏。',
   },
   {
-    file: 'src/components/chat/surface/MessageEditor.tsx',
+    file: 'src/components/chat/surface/ComposerTextarea.tsx',
     tag: 'textarea',
     classNameIncludes: 'resize-none',
     reason: 'Composer 输入框，焦点反馈由 .quickforge-composer:focus-within 的边框/阴影承接（见 src/styles/chat/composer.css）；再加环会与设计里的一整块 composer 描边重复。',

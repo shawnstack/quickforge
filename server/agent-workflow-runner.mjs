@@ -71,7 +71,8 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
   })
   void completion.catch(() => {})
   const queue = []
-  let activeSteps = 0
+  const inFlight = new Set()
+  let stopping = false
   let toolsetPromise = null
 
   function ensurePhase(title) {
@@ -95,7 +96,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
   })
 
   function emitProgress(force = false) {
-    progressEmitter.emit(force)
+    if (!stopping) progressEmitter.emit(force)
   }
 
   function stopWorker() {
@@ -137,39 +138,49 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     }
   }
 
-  function failWorkflow(message, { status = 'error', timedOut = false, aborted = false } = {}) {
-    if (settled) return
+  /** Freeze scheduling first; give cancelled steps a bounded chance to return their terminal evidence. */
+  async function finishWorkflow(status, message, timedOut, aborted) {
+    if (stopping || settled) return
+    stopping = true
     state.status = status
     state.error = message
     state.timedOut = timedOut
     state.aborted = aborted
+    clearTimers()
+    cleanupParentListener()
+    stopWorker()
     controller.abort()
     abortQueuedSteps()
-    markRunningStepsStopped('Workflow stopped while this step was running.')
-    clearTimers()
-    stopWorker()
-    cleanupParentListener()
-    emitProgress(true)
+    markRunningStepsStopped(status === 'done' ? 'Workflow completed before this step settled.' : 'Workflow stopped while this step was running.')
+    if (inFlight.size) {
+      let timer
+      await Promise.race([
+        Promise.allSettled(inFlight),
+        new Promise((resolve) => { timer = setTimeout(resolve, 250) }),
+      ])
+      clearTimeout(timer)
+    }
+    progressEmitter.emit(true)
     settled = true
+    const details = buildDetails(status)
+    if (status === 'done') {
+      resolveWorkflow({ content: buildCompletionContent({ startedAt, state }), details })
+      return
+    }
     const error = new Error(buildFailureSummaryMessage(message, state))
     error.errorCode = aborted ? 'WORKFLOW_ABORTED' : timedOut ? 'WORKFLOW_TIMEOUT' : 'WORKFLOW_FAILED'
-    error.quickforgeWorkflowDetails = buildDetails(status)
+    error.quickforgeWorkflowDetails = details
     rejectWorkflow(error)
   }
 
+  function failWorkflow(message, { status = 'error', timedOut = false, aborted = false } = {}) {
+    void finishWorkflow(status, message, timedOut, aborted).catch(rejectWorkflow)
+  }
+
   function completeWorkflow(result) {
-    if (settled) return
-    state.status = 'done'
+    if (stopping || settled) return
     state.resultJson = stringifyResult(result)
-    controller.abort()
-    abortQueuedSteps()
-    markRunningStepsStopped('Workflow completed before this step settled.')
-    clearTimers()
-    stopWorker()
-    cleanupParentListener()
-    emitProgress(true)
-    settled = true
-    resolveWorkflow({ content: buildCompletionContent({ startedAt, state }), details: buildDetails('done') })
+    void finishWorkflow('done', null, false, false).catch(rejectWorkflow)
   }
 
   function sendAgentResult(requestId, response) {
@@ -203,6 +214,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
         model: request.model,
         ...(request.isolation ? { isolation: request.isolation } : {}),
       }, signal, (update) => {
+        if (settled || job.finished) return
         const toolCalls = Number(update?.details?.toolCalls)
         const toolCallsChanged = Number.isFinite(toolCalls) && toolCalls !== record.toolCalls
         const subagentRun = subagentRunDetails(update?.details)
@@ -210,9 +222,12 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
         if (toolCallsChanged) record.toolCalls = toolCalls
         if (subagentRun || toolCallsChanged) emitProgress()
       })
+      if (settled) return
       const subagentRun = subagentRunDetails(response?.details)
       if (subagentRun) record.subagentRun = subagentRun
       const text = String(response?.content ?? '')
+      record.resultText = text
+      if (stopping) return
       if (request.schema !== null && request.schema !== undefined) {
         const parsed = parseStructuredAgentResult(text)
         if (!parsed.ok) throw new Error(parsed.error)
@@ -222,11 +237,11 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
         record.resultText = stringifyResult(parsed.value)
         job.resolve({ ok: true, hasValue: true, value: parsed.value })
       } else {
-        record.resultText = text
         job.resolve({ ok: true, hasValue: false, text })
       }
       record.status = 'done'
     } catch (error) {
+      if (settled) return
       const message = error?.message || 'Agent run failed.'
       const stopped = state.aborted || state.timedOut || signal.aborted
       const terminalSubagentRun = subagentRunDetails(error?.quickforgeSubagentDetails)
@@ -236,6 +251,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
       if (!stopped) appendLog(`${record.label} failed: ${message}`, 'error', record.phase)
       job.resolve({ ok: false, aborted: stopped, error: message })
     } finally {
+      job.finished = true
       record.durationMs = record.startedAt ? Date.now() - record.startedAt : 0
       emitProgress(true)
     }
@@ -264,6 +280,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     const signal = AbortSignal.any(signalParts)
     try {
       const toolset = await getWorkflowToolset()
+      if (stopping) return
       const response = await runTool(parentSession, toolset, `workflow:tool:${runId}:${record.index}`, {
         name: record.name,
         args: record.args,
@@ -271,6 +288,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
         phase: record.phase,
         workflowLabel: runId,
       }, signal, (update) => {
+        if (settled || job.finished) return
         const partial = Array.isArray(update?.content)
           ? update.content.filter((block) => block?.type === 'text' && typeof block.text === 'string').map((block) => block.text).join('\n')
           : ''
@@ -279,10 +297,18 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
           emitProgress()
         }
       })
-      record.resultText = String(response?.content ?? '')
+      const text = String(response?.content ?? '')
+      if (settled) return
+      if (stopping) {
+        if (text && !record.resultText) record.resultText = text
+        else if (text && text !== record.resultText) record.resultText += '\n' + text
+        return
+      }
+      record.resultText = text
       record.status = 'done'
       job.resolve({ ok: true, content: record.resultText })
     } catch (error) {
+      if (settled) return
       const message = error?.message || 'Tool call failed.'
       const stopped = state.aborted || state.timedOut || signal.aborted
       record.status = stopped ? 'aborted' : 'error'
@@ -290,18 +316,20 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
       if (!stopped) appendLog(`${record.name} failed: ${message}`, 'error', record.phase)
       job.resolve({ ok: false, aborted: stopped, error: message })
     } finally {
+      job.finished = true
       record.durationMs = record.startedAt ? Date.now() - record.startedAt : 0
       emitProgress(true)
     }
   }
 
   function drainQueue() {
-    while (!settled && activeSteps < effectiveConcurrency && queue.length > 0) {
+    while (!stopping && inFlight.size < effectiveConcurrency && queue.length > 0) {
       const job = queue.shift()
-      activeSteps += 1
       const execute = job.kind === 'tool' ? executeTool : executeAgent
-      void execute(job).finally(() => {
-        activeSteps -= 1
+      const step = Promise.resolve().then(() => stopping ? undefined : execute(job))
+      inFlight.add(step)
+      void step.catch((error) => failWorkflow(error.message)).finally(() => {
+        inFlight.delete(step)
         drainQueue()
       })
     }
@@ -312,6 +340,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     if (settled) return Promise.resolve({ ok: false, aborted: true, error: 'Workflow is not running.' })
     if (state.agents.length >= options.maxAgents) {
       const error = `Agent budget exhausted (${options.maxAgents}); this agent() call was skipped.`
+      state.skipped.agents += 1
       appendLog(error, 'error', request.phase || currentPhase)
       return Promise.resolve({ ok: false, error })
     }
@@ -349,6 +378,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
     if (!request.name) return Promise.resolve({ ok: false, error: 'tool name is required' })
     if (state.tools.length >= options.maxTools) {
       const error = `Tool budget exhausted (${options.maxTools}); this tool() call was skipped.`
+      state.skipped.tools += 1
       appendLog(error, 'error', request.phase || currentPhase)
       return Promise.resolve({ ok: false, error })
     }
@@ -377,7 +407,7 @@ export async function runWorkflow(parentSession, toolCallId, params, parentSigna
   }
 
   function onWorkerMessage(message) {
-    if (!message || settled) return
+    if (!message || stopping) return
     if (message.type === 'phase') {
       const title = typeof message.title === 'string' ? message.title : ''
       if (!title) return

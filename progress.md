@@ -3,11 +3,12 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 新手引导阶段 2 重构（首次模型入口预设直达 + 空态轻量化清单）（2026-12-23）
+## 子 Agent 与 Workflow 异常成果交接（2026-12-23）
 
-- 重构首次模型入口 `ModelSetupEmptyState`：移除盲目写入未启动本地连接的「使用 LiteLLM 示例配置」，改为 6 个高频服务商预设直达 `CustomProvidersSettingsTab` 预填草稿（`preset:<key>` 深链编解码）；首次无模型配置出可用模型后在设置页顶部展示「模型已就绪 / 开始对话」收口横幅，草稿态默认展示「保存连接」支持 Ollama / LiteLLM 等免密钥预设一键落库，移动端首次进入自动展开模型详情页。
-- 统一首次使用引导与新对话空态：启动与首次激活模型优先经 `startDeferredSession` 进入延迟空态；`FirstUseGuideCard` 由全屏磨砂伪模态大浮层改为嵌入新对话空态下方的 3 步轻量化实时清单（模型/项目动态进度、按真实项目会话作用域一键回填 `/plan` 示例到输入框、兼容移动端流式排版、支持 `Escape` 关闭且跳过输入框焦点）；新增 `src/lib/onboarding-settings.ts` 持久化关闭状态并带单调序号并发防覆写、跨标签广播与 `botMode`/`trace`/历史会话门控。
-- 同步 `docs/wiki/src/{README,components/README,hooks/README,lib/README}.md` 与 `i18n.ts`；新增 `tests/frontend/onboarding-settings.test.ts` 与 `tests/frontend/first-use-onboarding.test.ts` 并更新相关测试；通过两套隔离本地预览服务实机验证新老用户首屏链路。验证：独立 worktree 基线上相关前端测试、`npx tsc -b`、改动文件 ESLint 与 `npm run check:wiki:strict` 全部通过。
+- 追加：单次异常正文预算由 16000 提至 50000 字符，按步骤、报告和工具证据动态调剂；脚本正常返回时仅限制附加交接段。3 条长输出测试旧实现均失败，调整后定向 11 文件 90/90 通过，最大 192 步模拟保留全部步骤且不超过 50000 字符。ESLint 和 Wiki 严格检查通过。
+
+- 修复模型流失败、截断、空交付、预算超限误用旧进度作为成功答案。直接异常正文和 Workflow 的独立交接段传递有限、脱敏、未验证的工具结果与阶段发现，保留脚本 null 契约。停止派发后最多等 250ms，接收在途结果，防止迟到更新覆盖终态。
+- 新增 18 条回归（首批 11 条先在旧实现复现），含真实 pi-agent-core 模拟流、并发停止、长输出、预算和送模正文。前后端定向 33 文件 333/333 通过；9 个改动文件 ESLint、Wiki 严格检查通过。本轮单独提交，未重启服务。
 
 ## Notes
 

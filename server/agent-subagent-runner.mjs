@@ -3,7 +3,8 @@ import { Agent } from '@earendil-works/pi-agent-core'
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
 import { composeSubagentSystemPrompt, formatSubagentTask } from './subagents.mjs'
 import { logger } from './utils/logger.mjs'
-import { serverConvertToLlm } from './message-converters.mjs'
+import { messageText, serverConvertToLlm } from './message-converters.mjs'
+import { HANDOFF_LIMIT, failureMessage, safeExcerpt, terminalFailure } from './subagent/failure-handoff.mjs'
 import { restoreReasoningContentInPayload } from './reasoning-cache.mjs'
 import { sessionSkillsContext } from './tool-wiring.mjs'
 import { safeReadTools, commandToolPermissionError } from './approval-store.mjs'
@@ -23,7 +24,6 @@ import {
   buildSubagentTimeoutErrorMessage,
   buildSubagentTraceDetails,
   buildSubagentWorkReport,
-  lastAssistantTextEntry,
   withSubagentWorkReport,
 } from './subagent/progress-report.mjs'
 import {
@@ -214,6 +214,9 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       runtimeDetails: subagentRuntimeDetails,
     } = await resolveSubagentRuntimeConfig(parentSession, definition)
     let latestMessages = []
+    let partialAssistant = ''
+    const partialTools = new Map()
+    let exceededBudget = false
     let latestPendingToolCalls = []
     let toolsForClient = []
     let lastTraceAt = 0
@@ -274,7 +277,10 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       lastTraceAt = Date.now()
       onUpdate?.({
         content: [],
-        details: buildSubagentTraceDetails(buildDetailsInput()),
+        details: {
+          ...buildSubagentTraceDetails(buildDetailsInput()),
+          ...(options.trace === false && partialTools.size ? { partial: [...partialTools.values()] } : {}),
+        },
       })
     }
 
@@ -336,6 +342,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         toolCalls += 1
         emitSubagentTrace()
         if (toolCalls > Number(definition.maxToolCalls || 300)) {
+          exceededBudget = true
           return { block: true, reason: `Subagent ${definition.name} exceeded its tool-call budget.` }
         }
         if (!effectiveAllowedTools.includes(toolName)) {
@@ -369,6 +376,19 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     subagent.subscribe((event) => {
       latestMessages = subagent.state.messages.slice()
       latestPendingToolCalls = Array.from(subagent.state.pendingToolCalls || [])
+      if (event.type === 'message_update' && event.message?.role === 'assistant') {
+        partialAssistant = messageText(event.message) || partialAssistant
+      }
+      if (event.type === 'message_end' && event.message?.role === 'assistant' && messageText(event.message)) partialAssistant = ''
+      if (event.type === 'tool_execution_update' && messageText(event.partialResult)) {
+        partialTools.set(event.toolCallId, {
+          role: 'toolResult', toolCallId: event.toolCallId, toolName: event.toolName,
+          content: event.partialResult.content, partial: true,
+        })
+      }
+      if (event.type === 'message_end' && event.message?.role === 'toolResult' && !event.message.isError && messageText(event.message)) {
+        partialTools.delete(event.message.toolCallId)
+      }
       if (event.type === 'message_start' || event.type === 'message_update') {
         if (event.message?.role === 'assistant') {
           latestMessages = [...latestMessages, event.message]
@@ -382,9 +402,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
     })
 
     let abortTrigger = null
-    let timedOut = false
     const timeout = setTimeout(() => {
-      timedOut = true
       abortTrigger ||= { type: 'timeout', triggeredAt: Date.now() }
       logLifecycle('warn', 'timeout_triggered')
       subagent.abort()
@@ -413,35 +431,19 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
           })
         }
       }
-      const terminalProgress = { toolCalls, messages: latestMessages, pendingToolCalls: latestPendingToolCalls }
-      const terminalWorkReport = (phaseLabel) => buildSubagentWorkReport({
-        name: definition.name,
-        messages: latestMessages,
-        pendingToolCalls: latestPendingToolCalls,
-        phaseLabel,
-        includePending: false,
-      })
-      if (timedOut) {
-        const timeoutMessage = buildSubagentTimeoutErrorMessage(definition.name, timeoutMs, terminalProgress)
-        const timeoutError = new Error(options.workReport === false ? timeoutMessage : withSubagentWorkReport(timeoutMessage, terminalWorkReport('before timeout')))
-        timeoutError.quickforgeSubagentDetails = buildTerminalSubagentDetails({ timedOut: true })
-        throw timeoutError
-      }
-      if (parentSignal?.aborted) {
-        const abortedMessage = buildSubagentAbortedErrorMessage(definition.name, terminalProgress)
-        const abortedError = new Error(options.workReport === false ? abortedMessage : withSubagentWorkReport(abortedMessage, terminalWorkReport('before abort')))
-        abortedError.quickforgeSubagentDetails = buildTerminalSubagentDetails({ aborted: true })
-        throw abortedError
+      const failure = terminalFailure(subagent.state, exceededBudget)
+      if (abortTrigger || failure) {
+        const [failureKind, reason] = failure || ['aborted', 'Stopped.']
+        throw Object.assign(new Error(`Subagent ${definition.name} ${failureKind}: ${reason}`), { failureKind })
       }
 
-      const finalEntry = lastAssistantTextEntry(subagent.state.messages)
-      const content = finalEntry?.text || `Subagent ${definition.name} completed without a text response.`
-      const workReport = buildSubagentWorkReport({
+      const content = messageText(subagent.state.messages.at(-1))
+      const workReport = options.workReport === false ? '' : buildSubagentWorkReport({
         name: definition.name,
         messages: subagent.state.messages,
         pendingToolCalls: subagent.state.pendingToolCalls,
         phaseLabel: 'during this run',
-        excludeIndex: finalEntry ? finalEntry.index : -1,
+        excludeIndex: subagent.state.messages.length - 1,
       })
       const settledWorktree = await settleIsolatedWorktree()
       let finalContent = options.workReport === false ? content : withSubagentWorkReport(content, workReport)
@@ -456,21 +458,32 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
           ...(settledWorktree ? { worktree: settledWorktree } : {}),
         },
       }
-    } catch (error) {
-      if (error && typeof error === 'object' && !error.quickforgeSubagentDetails) {
-        error.quickforgeSubagentDetails = buildTerminalSubagentDetails({})
-        if (typeof error.message === 'string' && options.workReport !== false) {
-          error.message = withSubagentWorkReport(error.message, buildSubagentWorkReport({
-            name: definition.name,
-            messages: latestMessages,
-            pendingToolCalls: latestPendingToolCalls,
-            phaseLabel: 'before failure',
-          }))
-        }
-      }
+    } catch (cause) {
+      const error = cause instanceof Error ? cause : new Error(String(cause))
+      const timedOut = abortTrigger?.type === 'timeout'
+      const parentAborted = abortTrigger?.type === 'parent_abort'
+      const failureKind = timedOut ? 'timeout' : parentAborted ? 'aborted' : error.failureKind || 'failed'
+      const partial = [...partialTools.values()]
+      if (partialAssistant) partial.push({ role: 'assistant', content: partialAssistant, partial: true })
+      const messages = [...latestMessages, ...partial]
+      const progress = { toolCalls, messages, pendingToolCalls: latestPendingToolCalls }
+      const reason = timedOut ? buildSubagentTimeoutErrorMessage(definition.name, timeoutMs, progress)
+        : parentAborted ? buildSubagentAbortedErrorMessage(definition.name, progress) : error.message
+      const report = options.workReport === false ? '' : buildSubagentWorkReport({
+        name: definition.name, messages, pendingToolCalls: latestPendingToolCalls,
+        phaseLabel: timedOut ? 'before timeout' : parentAborted ? 'before abort' : 'before failure',
+        includePending: !abortTrigger,
+      })
+      const worktree = await settleIsolatedWorktree()
+      const retained = worktree && !worktree.cleaned ? `\nRetained worktree: ${worktree.branch} at ${worktree.path}` : ''
+      error.message = options.workReport === false ? safeExcerpt(reason + retained, HANDOFF_LIMIT) : failureMessage(reason + retained, report, messages)
+      error.quickforgeSubagentDetails = buildTerminalSubagentDetails({
+        failureKind, ...(timedOut ? { timedOut: true } : {}), ...(failureKind === 'aborted' ? { aborted: true } : {}),
+        ...(partial.length ? { partial } : {}), ...(worktree ? { worktree } : {}),
+      })
       logTerminalLifecycle('warn', 'failed', {
-        outcome: timedOut ? 'timeout' : parentSignal?.aborted ? 'parent_aborted' : 'error',
-        errorName: error instanceof Error ? error.name : typeof error,
+        outcome: timedOut ? 'timeout' : parentAborted ? 'parent_aborted' : 'error',
+        errorName: error.name,
       })
       throw error
     } finally {

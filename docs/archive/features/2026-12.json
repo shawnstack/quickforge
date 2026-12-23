@@ -313,5 +313,17 @@
     "status": "done",
     "updatedAt": "2026-12-23",
     "verification": "51 项针对性测试、tsc -b、改动文件 ESLint、check:wiki:strict 通过"
+  },
+  {
+    "id": "subagent-workflow-failure-handoff",
+    "description": "识别子任务真实终态，向主模型交接异常退出前的脱敏证据，保留 Workflow null 契约。",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "subagent-workflow-handoff-50k",
+    "description": "异常交接放宽至每次 50000 字符，短证据让出空间，超限保留步骤与省略标记。",
+    "status": "done",
+    "updatedAt": "2026-12-23"
   }
 ]

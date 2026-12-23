@@ -1,5 +1,6 @@
 import { getSqliteStorage } from '../sqlite/database.mjs'
 import { extractCompactSummaryText, isCompactSummaryMessage } from '../conversation-compaction.mjs'
+import { redactSensitiveText } from '../utils/redact-sensitive-text.mjs'
 
 export const MAX_SESSION_CHARS = 30_000
 export const MAX_TOTAL_CHARS = 100_000
@@ -31,26 +32,7 @@ function clip(value, limit) {
   return `${text.slice(0, limit - 5)} ...`
 }
 
-const SENSITIVE_TEXT_REPLACEMENTS = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[REDACTED_PRIVATE_KEY]'],
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/gi, '[REDACTED_PRIVATE_KEY]'],
-  [/(\b[a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)([^@\s/]+)(@)/gi, '$1[REDACTED]$3'],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_JWT]'],
-  [/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})\b/g, '[REDACTED_TOKEN]'],
-  [/(\bauthorization\s*:\s*bearer\s+)[^\s,;'"`()[\]{}，。、；]+/gi, '$1[REDACTED]'],
-  [/(\bcookie\s*:\s*)[^\s,;'"`()[\]{}，。、；]+/gi, '$1[REDACTED]'],
-  [/(["']?\b(?:api[ _-]?key|apiKey|access[ _-]?token|accessToken|refresh[ _-]?token|refreshToken|client[ _-]?secret|clientSecret|auth[ _-]?token|authToken|private[ _-]?key|privateKey|password|passwd|secret)\b["']?\s*(?:is|是|为|:|=)\s*["']?)([^\s"',;}{]{8,})/gi, '$1[REDACTED]'],
-  [/((?:^|\s)[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS|PASSWORD|AUTH|COOKIE|CREDENTIAL|PRIVATE)[A-Z0-9_]*\s*=\s*["']?)([^\s"',;}{]{8,})/g, '$1[REDACTED]'],
-]
-
-/** Mask credentials, tokens, and private keys before transcript text enters a curator prompt. */
-export function redactSensitiveText(value) {
-  let result = String(value ?? '')
-  for (const [pattern, replacement] of SENSITIVE_TEXT_REPLACEMENTS) {
-    result = result.replace(pattern, replacement)
-  }
-  return result
-}
+export { redactSensitiveText }
 
 function hasToolCall(message) {
   if (!Array.isArray(message?.content)) return false

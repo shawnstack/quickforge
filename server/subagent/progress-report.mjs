@@ -78,7 +78,7 @@ function summarizeToolCallArgumentValue(value) {
 }
 
 /** 从消息历史提取工具调用单行清单（assistant toolCall 块 × 参数单行摘要）。 */
-function collectSubagentToolCallLines(messages) {
+function collectSubagentToolCallLines(messages, failure) {
   const lines = []
   for (const message of messages || []) {
     if (!message || message.role !== 'assistant' || !Array.isArray(message.content)) continue
@@ -89,29 +89,15 @@ function collectSubagentToolCallLines(messages) {
       if (block.arguments !== undefined && block.arguments !== null) {
         argsText = typeof block.arguments === 'object' && !Array.isArray(block.arguments)
           ? Object.entries(block.arguments)
+            .filter(([key, value]) => !failure || (['path', 'offset', 'limit', 'query', 'command'].includes(key) && ['string', 'number'].includes(typeof value)))
             .map(([key, value]) => `${key}=${summarizeToolCallArgumentValue(value)}`)
             .join(' ')
-          : summarizeToolCallArgumentValue(block.arguments)
+          : failure ? '' : summarizeToolCallArgumentValue(block.arguments)
       }
       lines.push(argsText ? `${name} ${argsText}` : name)
     }
   }
   return lines
-}
-
-/**
- * 最后一条非空 assistant 正文及其索引。成功回传时该条正文已是 toolResult content
- * 主体，部分成果报告按索引跳过它防重复（其余正文仍全量回传）。
- */
-export function lastAssistantTextEntry(messages) {
-  const list = Array.isArray(messages) ? messages : []
-  for (let index = list.length - 1; index >= 0; index -= 1) {
-    const message = list[index]
-    if (!message || message.role !== 'assistant') continue
-    const text = messageText(message)
-    if (text) return { index, text }
-  }
-  return null
 }
 
 /** 构建 subagent 部分成果报告（工具调用清单 + 全量 assistant 正文），供父模型续接。 */
@@ -122,7 +108,7 @@ export function buildSubagentWorkReport({ name, messages, pendingToolCalls, phas
     const running = pendingSubagentToolNames(list, pendingToolCalls)
     if (running.length > 0) sections.push(`Still running when interrupted: ${running.join(', ')}`)
   }
-  const toolLines = collectSubagentToolCallLines(list)
+  const toolLines = collectSubagentToolCallLines(list, excludeIndex < 0)
   if (toolLines.length > 0) {
     sections.push(`Tool calls (${toolLines.length}):\n${toolLines.map((line, index) => `${index + 1}. ${line}`).join('\n')}`)
   }

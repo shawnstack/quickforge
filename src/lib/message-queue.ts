@@ -54,6 +54,7 @@ export function queuedMessagePrompt(item: QueuedMessage): string | QueuedMessage
 export type MessageQueueState = {
   items: QueuedMessage[]
   paused: boolean
+  pauseReason?: 'error' | 'send-failed'
 }
 
 let idCounter = 0
@@ -136,6 +137,8 @@ export function normalizeStoredMessageQueueState(value: unknown): MessageQueueSt
   return {
     items: normalizeStoredItems(record.items),
     paused: record.paused === true,
+    ...(record.paused === true && (record.pauseReason === 'error' || record.pauseReason === 'send-failed')
+      ? { pauseReason: record.pauseReason } : {}),
   }
 }
 

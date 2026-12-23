@@ -20,7 +20,7 @@ const hostSource = [
   readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('../../src/components/chat/panel-wiring/message-queue.ts', import.meta.url), 'utf8'),
 ].join('\n')
-const agentManagerSource = readFileSync(new URL('../../src/hooks/useAgentManager.ts', import.meta.url), 'utf8')
+const agentManagerSource = readFileSync(new URL('../../src/hooks/agent-manager/task-subscription.ts', import.meta.url), 'utf8')
 const controllerSource = readFileSync(new URL('../../src/components/chat/panel-decoration/message-queue.ts', import.meta.url), 'utf8')
 const todoSource = readFileSync(new URL('../../src/components/chat/panel-decoration/todo-write-summary.ts', import.meta.url), 'utf8')
 const barrelSource = readFileSync(new URL('../../src/components/chat/panel-decoration.ts', import.meta.url), 'utf8')
@@ -142,14 +142,15 @@ describe('message queue source contracts', () => {
   it('wires the queue into the panel host lifecycle', () => {
     expect(hostSource).toContain('createMessageQueuePanelController({')
     expect(hostSource).toContain('loadStoredMessageQueueState(sessionId)')
-    expect(hostSource).toContain("endedStatus === 'aborted' || endedStatus === 'error'")
-    expect(hostSource).toContain("await serverAgent.steer({ role: 'user', content: item.text, timestamp: Date.now(), ...(item.details ? { details: item.details } : {}) })")
+    expect(hostSource).toContain("status === 'aborted' || status === 'error'")
+    expect(hostSource).toContain('sendQueueItem(sessionId, serverAgent, item, () => serverAgent.steer(')
+    expect(hostSource).toContain('...(item.details ? { details: item.details } : {})')
     expect(hostSource).not.toContain('steerSessionMessage')
     expect(hostSource).toContain('queuedPromptTimer = window.setTimeout(')
-    expect(hostSource).toContain('const head = messageQueue.getState().items[0]')
+    expect(hostSource).toContain('sendQueueItem(sessionId, serverAgent, items[0])')
     expect(hostSource).toContain('messageQueue.removeItem(item.id)')
     expect(hostSource).toContain('cancelQueuedPrompt()')
-    expect(hostSource).toContain('if (queuedPromptInFlight) messageQueue.restoreHead(queuedPromptInFlight)')
+    expect(hostSource).not.toContain('consumeHead(')
   })
 
   it('intercepts streaming Enter at capture phase and syncs the placeholder', () => {
@@ -234,7 +235,8 @@ describe('message queue source contracts', () => {
 
   it('hands the just-saved queue to the background drainer on cleanup', () => {
     const drainIndex = hostSource.indexOf('drainStoredMessageQueue(sessionId')
-    const cleanupSaveIndex = hostSource.lastIndexOf('saveStoredMessageQueueState(sessionId, messageQueue.getState())')
+    const cleanupSaveIndex = hostSource.lastIndexOf('saveStoredMessageQueueState(sessionId, savedQueue)')
+    expect(cleanupSaveIndex).toBeGreaterThan(-1)
     expect(drainIndex).toBeGreaterThan(cleanupSaveIndex)
     expect(hostSource).toContain('void drainStoredMessageQueue(sessionId, serverAgent)')
     expect(hostSource).toContain('savedQueue.items.length > 0 && !savedQueue.paused && !agent.state.isStreaming')
@@ -246,15 +248,12 @@ describe('message queue source contracts', () => {
     expect(restoreIndex).toBeGreaterThan(-1)
     expect(fallbackEnd).toBeGreaterThan(restoreIndex)
     const fallback = hostSource.slice(restoreIndex, fallbackEnd)
-    expect(fallback).toContain('!agent.state.isStreaming')
-    expect(fallback).toContain('storedQueue.items.length > 0 && !storedQueue.paused')
-    expect(fallback).toContain('queuedPromptTimer === undefined && queuedPromptInFlight === undefined')
-    expect(fallback).toContain('if (head) submitQueuedPrompt(head)')
+    expect(fallback).toContain('scheduleNext()')
   })
 
   it('drains background-task queues from the agent manager on agent_end', () => {
     expect(agentManagerSource).toContain('if (task.agent !== agentRef.current)')
-    expect(agentManagerSource).toContain("if (endedStatus === 'aborted' || endedStatus === 'error') pauseStoredMessageQueue(sessionId)")
-    expect(agentManagerSource).toContain('void drainStoredMessageQueue(sessionId, task.agent)')
+    expect(agentManagerSource).toContain("if (task.status === 'aborted' || task.status === 'error') pauseStoredMessageQueue(task.sessionId, task.status)")
+    expect(agentManagerSource).toContain('void drainStoredMessageQueue(task.sessionId, task.agent)')
   })
 })

@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n'
+import type { MessageQueueState } from '@/lib/message-queue'
 
 const SUGGESTION_MENU_CLASSES = [
   'quickforge-command-suggestions',
@@ -6,6 +7,7 @@ const SUGGESTION_MENU_CLASSES = [
 ]
 
 const ICONS = {
+  warning: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 3v.1"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
   grip: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="0.8"/><circle cx="15" cy="6" r="0.8"/><circle cx="9" cy="12" r="0.8"/><circle cx="15" cy="12" r="0.8"/><circle cx="9" cy="18" r="0.8"/><circle cx="15" cy="18" r="0.8"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.17 6.83a2.12 2.12 0 0 0-3-3L4 18v3h3z"/><path d="m14 6 4 4"/></svg>',
@@ -61,33 +63,35 @@ export function createDragGhost(rowEl: HTMLElement, rect: DOMRect): HTMLElement 
   return ghost
 }
 
-/** Build the header showing the current queued message count. */
-export function createQueueHeader(itemCount: number): HTMLDivElement {
+export function createQueueHeader(count: number, pause?: {
+  reason: MessageQueueState['pauseReason']
+  disabled: boolean
+  onResume: () => void
+}): HTMLDivElement {
   const head = document.createElement('div')
   head.className = 'quickforge-msg-queue-head'
-  const count = document.createElement('b')
-  count.textContent = t('messageQueueCount', { count: itemCount })
-  head.append(count)
-  return head
-}
-
-/** Build the paused-state banner with a resume trigger. */
-export function createPausedBanner(itemCount: number, onResume: () => void): HTMLDivElement {
-  const banner = document.createElement('div')
-  banner.className = 'quickforge-msg-queue-paused'
+  const label = document.createElement('b')
+  label.setAttribute('role', 'status')
+  if (!pause) {
+    label.textContent = t('messageQueueCount', { count })
+    head.append(label)
+    return head
+  }
   const icon = document.createElement('span')
   icon.className = 'quickforge-msg-queue-paused-icon'
-  icon.innerHTML = ICONS.pause
-  icon.setAttribute('aria-hidden', 'true')
-  const label = document.createElement('span')
-  label.textContent = t('messageQueuePaused', { count: itemCount })
+  icon.innerHTML = pause.reason ? ICONS.warning : ICONS.pause
+  if (pause.reason) head.dataset.error = 'true'
+  if (pause.reason === 'send-failed') label.textContent = t('messageQueueSendFailed', { count })
+  else if (pause.reason === 'error') label.textContent = t('messageQueueRunFailed', { count })
+  else label.textContent = count === 1 ? t('messageQueuePending') : t('messageQueuePaused', { count })
   const resume = document.createElement('button')
   resume.type = 'button'
   resume.className = 'quickforge-msg-queue-resume'
-  resume.textContent = t('messageQueueResume')
-  resume.addEventListener('click', onResume)
-  banner.append(icon, label, resume)
-  return banner
+  resume.disabled = pause.disabled
+  resume.textContent = pause.reason === 'send-failed' ? t('retry') : count === 1 ? t('composerSend') : t('messageQueueResume')
+  resume.addEventListener('click', pause.onResume)
+  head.append(icon, label, resume)
+  return head
 }
 
 /** Build the shared queue item row shell containing the drag handle, order badge, and actions container. */

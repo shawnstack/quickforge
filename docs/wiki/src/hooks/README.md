@@ -7,7 +7,7 @@
 | Hook 文件 | 行数 | 用途 |
 |-----------|------|------|
 | [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 249 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准 + 会话恢复 |
-| [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 505 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
+| [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 498 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
 | [useChatActions.ts](../../../../src/hooks/useChatActions.ts) | 339 | 聊天操作：发送消息、回滚、分叉、复制、重试；按位置的动作入参是会话绝对 seq |
 | [useModelActions.ts](../../../../src/hooks/useModelActions.ts) | 290 | 模型操作：选择模型、切换访问模式、管理工具 |
 | [useSessionActions.ts](../../../../src/hooks/useSessionActions.ts) | 158 | 会话操作：归档、置顶、重命名、刷新 |
@@ -72,7 +72,7 @@
 5. 模型目录/active-model 与「最近一次选择的思考等级」（active-thinking-level）决策后创建启动会话；URL 携带 `?session=` 时统一委托 `useAgentManager.loadSession()` 走可取消的单次服务端恢复链路
 6. 校准后的 4 个设置值回写本地快照（成功路径 best-effort），随后标记 `ready`；标记模型是否已配置（`needsModelSetup`）
 
-### useAgentManager.ts (505 行)
+### useAgentManager.ts (498 行)
 
 核心 Agent 管理 Hook，封装了 Agent 的完整生命周期:
 - **创建/销毁 Agent**: `createAgent()`, `destroyAgent()`
@@ -81,7 +81,7 @@
 - **会话列表**: `refreshSessions()` 负责完整刷新，并在 250ms 窗口内做 in-flight 合并（`agent_end` 的全局订阅与 `syncSessionUI` 两路、跨标签广播与 visibilitychange 叠加时不再各发一轮）；`session_created` / `title_updated` SSE 分别用于局部插入会话和更新标题；归档/删除会话（`useSessionActions.archiveSession`）走本地乐观移除（`useSessionPagination.removeSession`）+ 跨 tab 广播，不做全量刷新以避免侧栏列表闪烁
 - **标题生成**: 服务端先持久化首条消息及 fallback 标题，再异步生成 AI 标题；用户手动重命名优先
 - **后台任务**: 管理后台运行的任务状态；采用保守 LRU，始终保留当前会话和 running/streaming Agent，最多保留 5 个非当前空闲 Agent，淘汰时统一 unsubscribe、dispose 并清理本地状态；再次打开会话时由 ServerAgent 从服务端权威状态恢复
-- **排队消息后台续发**: 后台 task 收到 `agent_end` 时触发该会话排队消息的后台续发——正常结束（非 aborted/error）调 `src/lib/message-queue-drainer.ts` 的 `drainStoredMessageQueue` 逐条发送，`aborted`/`error` 调 `pauseStoredMessageQueue` 暂停；仅后台 task 触发，当前查看中的会话仍由面板既有链路处理，避免双写
+- **排队消息后台续发**: 新建、恢复会话共用 `agent-manager/task-subscription.ts`，后台 task 收到 `agent_end` 时触发该会话排队消息的后台续发——正常结束（非 aborted/error）调 `src/lib/message-queue-drainer.ts` 的 `drainStoredMessageQueue` 逐条发送，`aborted`/`error`（含错误消息推导）调 `pauseStoredMessageQueue` 暂停并区分原因；仅后台 task 触发，当前查看中的会话仍由面板既有链路处理，避免双写
 - **对话压缩**: 支持 `/summary` 创建总结后的新对话，支持 `/compact` 在当前会话内滚动压缩上下文
 - **Deferred 交接**: 真实会话建成时先用 `createAgent` 的 `handoffMessages` 把用户已经看到的乐观消息装进真实 agent，再把它 attach 到视图——否则真实 agent 会以「0 条消息」的空会话形态上屏一帧，被空态规则判成全新空对话（自动落项目），把正在进行的会话顶掉、消息也发不出去
 - **全局会话默认工作目录**: 通过 `defaultWorkspaceRef`（来自 `useProject.defaultWorkspace`）为 global 作用域会话注入合成 project（id=`default`，指向 `~/.quickforge/workspace`），从而启用工作区面板/终端/Git；该合成 id 仅用于前端 UI 与 REST 端点，不会作为 `projectId` 发往后端创建 Agent

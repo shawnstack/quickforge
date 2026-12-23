@@ -306,5 +306,12 @@
     "title": "Windows 主机内置 Windows-MCP 连接器，默认关闭并在开启时确认",
     "status": "done",
     "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "message-queue-resume-ack-20261223",
+    "title": "消息队列单行暂停状态与确认后移除",
+    "status": "done",
+    "updatedAt": "2026-12-23",
+    "verification": "51 项针对性测试、tsc -b、改动文件 ESLint、check:wiki:strict 通过"
   }
 ]

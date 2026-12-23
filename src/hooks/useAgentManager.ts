@@ -9,7 +9,6 @@ import { agentAccessModeToYoloMode, normalizeAgentAccessMode } from '@/lib/types
 import { randomId } from '@/lib/random-id'
 import { useAgentSessionStore } from '@/stores/agent-session-store'
 import { shouldSkipSessionReload } from '@/lib/session-reload-guard'
-import { drainStoredMessageQueue, pauseStoredMessageQueue } from '@/lib/message-queue-drainer'
 import type {
   AgentManager,
   AgentManagerDeps,
@@ -407,12 +406,6 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
           pruneIdleTasks,
           updateSessionTitle,
           refreshSessions,
-          onAgentEnd: (endedStatus) => {
-            if (task.agent !== agentRef.current) {
-              if (endedStatus === 'aborted' || endedStatus === 'error') pauseStoredMessageQueue(sessionId)
-              else void drainStoredMessageQueue(sessionId, task.agent)
-            }
-          },
         })
 
         taskMapRef.current.set(sessionId, task)

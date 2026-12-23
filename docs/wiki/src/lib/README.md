@@ -64,7 +64,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 6086 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 6092 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -118,8 +118,8 @@
 | `share-client.ts` | 159 | 分享功能客户端 API |
 | `slash-catalog.ts` | 97 | 斜杠菜单目录客户端：并行拉取 `/api/skills?available=true`（可带 projectId）与 `/api/agent-profiles`（可带 projectId），agents 过滤 `enabledAsSubagent === true`；任一失败/非 200/形状异常整体返回 null 静默降级；按 projectId 模块级缓存成功结果，写路径（skills 保存、跨标签页/visibilitychange 收敛）经 `invalidateSlashCatalog()` 失效，下次打开 / 菜单重新拉取。缓存带代次守卫：失效/重置会推进代次，失效前发出、失效后才 resolve 的旧响应不写回缓存（迟到的旧响应不得覆盖新状态） |
 | `composer-drafts.ts` | 240 | Composer 本地草稿：正文、结构化文件 `contextReferences` 与结构化能力 `selectedCapabilities` 按 session/project key 写入 localStorage；能力选择防御规范化、按 `type+pluginName+name` 去重且最多 4 个；正文为空但有 refs/capabilities 仍保留草稿，附件不持久化 |
-| `message-queue.ts` | 206 | 流式期 Composer 消息队列：纯函数入队/删除/编辑/置顶/拖拽重排 moveQueuedMessage（20 条上限、单条 2000 字符）与 per-session localStorage 持久化（含 paused 标记、无 localStorage 安全降级）；插队经 `ServerAgent.steer`（乐观显示）；会话切换后的自动续发见 `message-queue-drainer.ts` |
-| `message-queue-drainer.ts` | — | 基于 localStorage 的排队消息后台顺序发送器：per-session 防并发、顺序逐条发送、**只有 `ServerAgent.prompt` 明确返回 `true`（服务端 2xx 接受）才删条目**，静默未发送（已销毁 / 无写租约 / 已在流式）或抛错都保留队首并置 paused、agent 流式中不抢发、永不抛错；导出 `drainStoredMessageQueue`（把指定会话的排队消息从 localStorage 逐条自动发送到该会话）与 `pauseStoredMessageQueue`（置 paused 停止该会话后台续发）。面板侧 `submitQueuedPrompt` 同一判据：未接受则 `restoreHead` + 暂停，且 panel 在 `hydrate` 之前不用内存里的空队列覆盖存储；「立即」（steering）路径同理（`ServerAgent.steer` 返回 `Promise<boolean>`） |
+| `message-queue.ts` | 209 | 流式期 Composer 消息队列：纯函数入队/删除/编辑/置顶/拖拽重排 moveQueuedMessage（20 条上限、单条 2000 字符）与 per-session localStorage 持久化（含 paused 标记与可选 pauseReason，旧暂停记录按普通暂停展示、无 localStorage 安全降级）；插队经 `ServerAgent.steer`（乐观显示）；会话切换后的自动续发见 `message-queue-drainer.ts` |
+| `message-queue-drainer.ts` | — | 基于 localStorage 的排队消息后台顺序发送器：per-session 防并发、顺序逐条发送、**只有 `ServerAgent.prompt` 明确返回 `true`（服务端 2xx 接受）才删条目**，静默未发送（已销毁 / 无写租约 / 已在流式）或抛错都保留队首并置 paused、agent 流式中不抢发、永不抛错；导出 `drainStoredMessageQueue`（把指定会话的排队消息从 localStorage 逐条自动发送到该会话）与 `pauseStoredMessageQueue`（置 paused 停止该会话后台续发）。前后台与「立即」共享 `sendQueueItem`：按会话限制同时只投递一条；`attachQueuePanel` 让回执更新当前面板，已卸载则重读最新存储，按原 ID 与文本核对后只处理该条，未接受保留消息，切回时不会抢发在途消息 |
 | `startup-model.ts` | 52 | 主聊天启动模型的当前目录精确匹配与安全回退 |
 | `http-storage-backend.ts` | 275 | HTTP Storage Backend 实现；`set` 成功后 fire-and-forget 写通启动设置快照（`app-settings-cache`）；provider-keys store 挂接 `provider-keys-cache` 内存缓存（get/has 读穿、set/delete/clear 写通 + 跨标签广播，fake/override 短路不污染缓存） |
 | `types.ts` | 118 | 应用层共享类型定义（会话元数据/数据、项目、草稿等）；`AgentAccessMode` 与三个 `agentAccessMode*` 纯函数已迁到 `agent-access-mode.ts`，此处仅 re-export 以保持 `@/lib/types` 旧导入路径（20 处环外消费方零改动）；`ServerAgent` / `ServerAgentContextCompaction` 为 type-only 具名导入（`@/lib/server-agent/agent`、`@/lib/server-agent-types`），不再经 `@/lib/server-agent` 门面 |
@@ -206,7 +206,7 @@
 
 ## 核心模块
 
-### i18n.ts (6086 行)
+### i18n.ts (6092 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 

@@ -84,7 +84,9 @@ export function handleCoreAgentTailEvent(event: { type: string }, deps: CoreAgen
     deps.onClearModelRetry()
     deps.syncProcessStreamingState()
     deps.decoratePipeline.scheduleProcessHandoff()
-    deps.onMessageQueueAgentEnd((event as { status?: string }).status)
+    const end = event as { status?: string; errorMessage?: unknown }
+    const failed = end.errorMessage || deps.agent.state.errorMessage
+    deps.onMessageQueueAgentEnd(end.status !== 'aborted' && failed ? 'error' : end.status)
   }
   if (eventType === 'auto_compact_completed' || eventType === 'messages_replaced' || eventType === 'message_metadata_updated') {
     deps.scheduleDecorateRef.current?.()

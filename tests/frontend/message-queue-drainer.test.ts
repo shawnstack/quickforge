@@ -72,6 +72,7 @@ describe('drainStoredMessageQueue', () => {
     expect(loadStoredMessageQueueState('s1')).toEqual({
       items: [{ id: 'q1', text: 'one' }, { id: 'q2', text: 'two' }],
       paused: true,
+      pauseReason: 'send-failed',
     })
   })
 
@@ -87,6 +88,7 @@ describe('drainStoredMessageQueue', () => {
     expect(loadStoredMessageQueueState('s1')).toEqual({
       items: [{ id: 'q1', text: 'one' }, { id: 'q2', text: 'two' }],
       paused: true,
+      pauseReason: 'send-failed',
     })
   })
 
@@ -102,6 +104,7 @@ describe('drainStoredMessageQueue', () => {
     expect(loadStoredMessageQueueState('s1')).toEqual({
       items: [{ id: 'q2', text: 'two' }, { id: 'q3', text: 'three' }],
       paused: true,
+      pauseReason: 'send-failed',
     })
   })
 

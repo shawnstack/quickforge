@@ -7,7 +7,7 @@
 
 .quickforge-msg-queue-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.375rem;
   padding: 0.125rem 0.25rem 0.25rem;
   color: var(--muted-foreground);
@@ -19,18 +19,8 @@
   font-weight: 500;
 }
 
-.quickforge-msg-queue-paused {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.375rem;
-  border: 1px dashed color-mix(in oklab, var(--border) 78%, transparent);
-  border-radius: 0.5rem;
-  background: var(--background);
-  padding: 0.3rem 0.6rem;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-  line-height: 1.2rem;
+.quickforge-msg-queue-head[data-error] {
+  color: var(--destructive);
 }
 
 .quickforge-msg-queue-paused-icon {
@@ -64,7 +54,14 @@
   transition: background-color 140ms ease;
 }
 
-.quickforge-msg-queue-resume:hover {
+.quickforge-msg-queue-resume:disabled,
+.quickforge-msg-queue-item[aria-busy] .quickforge-msg-queue-actions,
+.quickforge-msg-queue-item[aria-busy] .quickforge-msg-queue-handle {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.quickforge-msg-queue-resume:not(:disabled):hover {
   background: color-mix(in oklab, var(--muted) 55%, transparent);
 }
 

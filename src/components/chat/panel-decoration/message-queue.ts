@@ -12,7 +12,6 @@ import {
   captureLiveEditSnapshot,
   clearComposerEditor,
   createDragGhost,
-  createPausedBanner,
   createQueueHeader,
   createQueueRowShell,
   isSuggestionMenu,
@@ -160,6 +159,7 @@ export function createMessageQueuePanelController({
   panel,
   enabled,
   isStreaming,
+  getSendingId,
   steeringEnabled,
   isAskPending,
   submitAskText,
@@ -171,6 +171,7 @@ export function createMessageQueuePanelController({
   panel: HTMLElement
   enabled: boolean
   isStreaming: () => boolean
+  getSendingId?: () => string | undefined
   steeringEnabled: () => boolean
   isAskPending?: () => boolean
   submitAskText?: (text: string) => boolean
@@ -181,6 +182,7 @@ export function createMessageQueuePanelController({
 }) {
   let root: HTMLElement | null = null
   let paused = false
+  let pauseReason: MessageQueueState['pauseReason']
   let items: QueuedMessage[] = []
   let editingId: string | null = null
   let jumpingId: string | null = null
@@ -196,17 +198,14 @@ export function createMessageQueuePanelController({
     render()
   }
 
-  // Hoisted so DOM closures below and the returned API share one implementation.
-  function setPausedFlag(value: boolean) {
-    if (paused === value) return
-    paused = value
-    notify()
-  }
-
   function removeItemById(id: string) {
+    if (pauseReason === 'send-failed' && items[0]?.id === id) pauseReason = undefined
     items = items.filter((item) => item.id !== id)
     if (editingId === id) editingId = null
-    if (items.length === 0) paused = false
+    if (items.length === 0) {
+      paused = false
+      pauseReason = undefined
+    }
     notify()
   }
 
@@ -293,7 +292,7 @@ export function createMessageQueuePanelController({
       renderDeferredByDrag = true
       return
     }
-    if (items.length === 0 && !paused) {
+    if (items.length === 0) {
       root?.remove()
       root = null
       return
@@ -302,7 +301,10 @@ export function createMessageQueuePanelController({
     if (!ensureRoot() || !root) return
     bindTextarea()
 
+    const sendingId = getSendingId?.()
     const signature = JSON.stringify({
+      pauseReason,
+      sendingId,
       items,
       paused,
       streaming: isStreaming(),
@@ -319,21 +321,11 @@ export function createMessageQueuePanelController({
 
     root.replaceChildren()
 
-    if (items.length > 0) {
-      root.append(createQueueHeader(items.length))
-    }
-
-    if (paused) {
-      root.append(createPausedBanner(items.length, () => {
-        setPausedFlag(false)
-        resumeQueue()
-      }))
-    }
-
-    if (items.length === 0) {
-      renderedSignature = signature
-      return
-    }
+    root.append(createQueueHeader(items.length, paused ? {
+      reason: pauseReason,
+      disabled: isStreaming() || Boolean(sendingId || editingId || jumpingId),
+      onResume: resumeQueue,
+    } : undefined))
     const list = document.createElement('ul')
     list.className = 'quickforge-msg-queue-list'
     items.forEach((item, index) => {
@@ -360,7 +352,7 @@ export function createMessageQueuePanelController({
         return
       }
 
-      const canJump = steeringEnabled() && isStreaming() && jumpingId !== item.id
+      const canJump = steeringEnabled() && isStreaming() && !jumpingId && !sendingId
       populateQueueDisplayRow({
         row,
         actions,
@@ -387,6 +379,12 @@ export function createMessageQueuePanelController({
         },
       })
 
+      if (item.id === sendingId || item.id === jumpingId) {
+        row.setAttribute('aria-busy', 'true')
+        actions.querySelectorAll('button').forEach((button) => { button.disabled = true })
+        list.append(row)
+        return
+      }
       dragHandle.addEventListener('pointerdown', (pointerEvent) => {
         if (dragSession) return
         dragSession = beginRowDragSession({
@@ -394,7 +392,9 @@ export function createMessageQueuePanelController({
           listEl: list,
           startEvent: pointerEvent,
           onCommit: (toIndex) => {
+            const previousHead = items[0]
             items = moveQueuedMessage(items, item.id, toIndex)
+            if (pauseReason === 'send-failed' && items[0] !== previousHead) pauseReason = undefined
             notify()
           },
           onEnd: (moved) => {
@@ -432,12 +432,13 @@ export function createMessageQueuePanelController({
       render()
     },
     getState(): MessageQueuePanelState {
-      return { items: [...items], paused }
+      return { items: [...items], paused, ...(pauseReason ? { pauseReason } : {}) }
     },
     hydrate(state: MessageQueuePanelState) {
       if (!enabled) return
       items = [...state.items]
       paused = state.paused
+      pauseReason = state.paused ? state.pauseReason : undefined
       notify()
     },
     enqueueText(text: string): QueuedMessage | null {
@@ -453,18 +454,10 @@ export function createMessageQueuePanelController({
       items = moveQueuedMessageToHead(items, id)
       notify()
     },
-    setPaused(value: boolean) {
-      setPausedFlag(value)
-    },
-    consumeHead(): QueuedMessage | null {
-      if (paused || items.length === 0) return null
-      const [head, ...rest] = items
-      items = rest
-      notify()
-      return head ?? null
-    },
-    restoreHead(item: QueuedMessage) {
-      items = [item, ...items.filter((candidate) => candidate.id !== item.id)]
+    setPaused(value: boolean, reason?: MessageQueueState['pauseReason']) {
+      if (paused === value && pauseReason === reason) return
+      paused = value
+      pauseReason = value ? reason : undefined
       notify()
     },
     cleanup() {

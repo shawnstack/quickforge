@@ -1,6 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { logger } from '@/lib/logger'
+import { drainStoredMessageQueue, pauseStoredMessageQueue } from '@/lib/message-queue-drainer'
 import type { ServerAgent } from '@/lib/server-agent'
 import type { DeferredSessionAgent } from '@/lib/deferred-session-agent'
 import type { BackgroundTask, BackgroundTaskStatus, ChatScope, SessionWorktree } from '@/lib/types'
@@ -24,7 +25,6 @@ export interface SubscribeServerAgentTaskParams {
   pruneIdleTasks: (currentSessionId?: string) => void
   updateSessionTitle: (sessionId: string, title: string) => void
   refreshSessions: (opts?: { broadcast?: boolean }) => Promise<void>
-  onAgentEnd?: (endedStatus: unknown) => void
 }
 
 /** Derives initial background task status for a freshly created server agent. */
@@ -64,7 +64,6 @@ export function subscribeServerAgentTask(params: SubscribeServerAgentTaskParams)
     pruneIdleTasks,
     updateSessionTitle,
     refreshSessions,
-    onAgentEnd,
   } = params
 
   return agent.subscribe((event) => {
@@ -84,7 +83,7 @@ export function subscribeServerAgentTask(params: SubscribeServerAgentTaskParams)
       const endEvent = event as { status?: unknown; errorMessage?: unknown }
       task.status = endEvent.status === 'aborted'
         ? 'aborted'
-        : endEvent.errorMessage || agent.state.errorMessage
+        : endEvent.status === 'error' || endEvent.errorMessage || agent.state.errorMessage
           ? 'error'
           : 'idle'
       task.finishedAt = new Date().toISOString()
@@ -95,7 +94,10 @@ export function subscribeServerAgentTask(params: SubscribeServerAgentTaskParams)
         onTaskCompleteRef.current?.(task.sessionId, task.title, task.status)
       }
       pruneIdleTasks(currentSessionIdRef.current)
-      onAgentEnd?.(endEvent.status)
+      if (task.agent !== agentRef.current) {
+        if (task.status === 'aborted' || task.status === 'error') pauseStoredMessageQueue(task.sessionId, task.status)
+        else void drainStoredMessageQueue(task.sessionId, task.agent)
+      }
     }
 
     if ((event as { type: string }).type === 'title_updated') {

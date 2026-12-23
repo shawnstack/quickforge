@@ -3,13 +3,10 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 输入框内风格对齐输入预测自审优化（2026-12-23）
+## 消息队列单行暂停与安全恢复（2026-12-23）
 
-- 针对 `bee8704b` 自审发现的 7 项交互/解析/性能细节完成一轮全量优化：
-  - **P0 交互与排版**：`ComposerTextarea.tsx` 与 `message-editor-helpers.ts` 监听 `inputCard` 内的 `.quickforge-context-chips` 增删（过滤覆盖层自身节点）以在 `@` 文件/`+` 插件芯片出现时隐藏并重对齐位置；补齐 `caretAtEnd` 校验（结合 `selectionchange` / `keyup` / `mouseup` / `select` 及 `handleKeyDown` 实时复核），非空输入光标不在末尾或有选区时隐藏后缀且禁止 `Tab` 覆写；`composer-overlays.css` 将幽灵层改为 `pre-wrap` + `overflow-wrap: break-word` 镜像排布并同步 `tabSize`，消除长句折行错位。
-  - **P1 解析与预测质量**：`server/next-intents/parser.mjs` 改为仅剥离首尾成对且内部不含闭合符的外框包裹（保护含反引号/方括号结尾的句子）；前后端 `stripNextIntentsFromText` / `stripNextIntentsTrailer` 新增行内反引号代码段跳过（`findInlineCodeSpans`）并限定仅剥离消息末尾行首的 `<next>...</next>` 块（以及末尾独立行未闭合块、流式行首 `<next` 前缀），彻底消除正文中引用 `<next>` 导致后文被整段截断的问题；`server/next-intents/service.mjs` 与前端 `next-intents-parser.ts` / `next-intents-store.ts` / `sse-dispatch.ts` / `use-next-intents-surface.ts` 以 `prediction: null`（区别于历史缺字段 `undefined`）杜绝 `sidecar` 等待期先闪规则腔后跳变；`server/next-intents/sidecar.mjs` 为 `user-with-attachments` 补充 `[attached N file(s)]` 线索。
-  - **P2 性能与运行环境**：`ComposerTextarea.tsx` 将 `ResizeObserver` 依赖收敛至 `hasGhostSuffix`（匹配击键时仅轻量同步滚动，不重建观察者与强制回流）；`server/bootstrap/startup-services.mjs` 在启动阶段预热 `readNextIntentsSettings()`；移动端触屏（`isTouchMobileDevice()`）下 `Tab` 徽标渲染为可点击采纳按钮，桌面端保持纯键盘 `Tab` 采纳。
-- **验证**：新增 `tests/frontend/composer-inline-prediction.test.ts` 与 `tests/server/next-intents.inline-prediction.test.mjs`，9 份相关测试文件 69 条用例全绿；改动文件 `npx eslint`、`npx tsc -b`、`npm run check:wiki:strict`（`bad=0, unresolved=0`）与 `npm run build` 全部通过；已在 `dev` 提交。
+- 合并队列标题和暂停操作，区分主动停止、执行出错和投递失败。生成期间禁用恢复，另发消息不自动解锁。前后台及插队共用按会话防重的发送流程，确认后才删除对应消息，回执能跟随当前面板。
+- 新增 `message-queue-resume.test.ts`，覆盖过期按钮、切换会话、迟到确认、失败重试与暂停计时器。6 个测试文件 51 项通过，`npx tsc -b`、12 个文件 ESLint、Wiki 严格检查及相关 diff 空白检查通过。
 
 ## Notes
 

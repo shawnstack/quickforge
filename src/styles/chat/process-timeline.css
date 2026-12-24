@@ -411,7 +411,7 @@ html.dark .quickforge-tool-status-dot {
   font-family: var(--font-sans);
   max-height: min(60vh, 20rem);
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
 }
 
 .qf-chat-panel .qf-thinking-block > .qf-markdown-block.text-sm {

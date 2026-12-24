@@ -324,7 +324,7 @@ describe('scroll-to-bottom button', () => {
     expect(env.button()!.classList.contains('is-visible')).toBe(true)
   })
 
-  it('a wheel-up during the jump cancels the resume of tail-following', () => {
+  it.each(['wheel', 'touchmove', 'keydown'])('a %s interruption cancels the resume of tail-following', (type) => {
     const env = createEnv()
     const onJumpSettled = vi.fn()
     const controller = createScrollToBottomButton({ panel: env.panel, returnToTail: vi.fn(), onJumpSettled })
@@ -333,7 +333,7 @@ describe('scroll-to-bottom button', () => {
     env.setDistance(400)
     env.scrollContainer.dispatch('scroll')
     env.button()!.dispatch('click')
-    env.scrollContainer.dispatch('wheel', { deltaY: -3 })
+    env.scrollContainer.dispatch(type, { deltaY: -3, key: 'PageUp' } as unknown as Event)
     flushTimeouts()
 
     expect(onJumpSettled).not.toHaveBeenCalled()

@@ -409,5 +409,31 @@
     "title": "分支按钮旁导出本轮最终回答为离线 HTML",
     "status": "done",
     "completedAt": "2026-12-23"
+  },
+  {
+    "id": "mobile-h5-focus-design-review",
+    "title": "手机 H5 设计评审与独立交互对照稿（不含产品实现）",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "mobile-h5-liquid-glass-mockup",
+    "title": "手机 H5 苹果式轻拟物交互设计稿",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "chat-upward-scroll-history-recovery",
+    "title": "修复回复中向上翻阅、触顶翻页、历史尾窗覆盖和嵌套手势",
+    "status": "done",
+    "summary": "上翻先解除自动跟随；触顶支持惯性、短溢出、键盘和手势重试。本地到头可补历史并平移窗口与阅读锚点，SSE 和 GET 连续尾窗保留前缀，回滚按绝对位置采纳，防止旧补齐覆盖新数据。工具内容纵向到边界后滚动对话。",
+    "verification": "54 个相关测试文件 716 条通过，前端类型、定向 ESLint、Wiki 严格检查、git diff --check 通过。手机手势待真机验证。",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "mobile-h5-liquid-glass-implementation",
+    "title": "手机 H5 Liquid Glass 轻拟物 UI 实施",
+    "status": "done",
+    "updatedAt": "2026-12-24"
   }
 ]

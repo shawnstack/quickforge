@@ -5,7 +5,7 @@ import { fetchJsonWithTimeout } from '../server-agent-http'
 import type { ServerAgentStateSnapshot } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
 import { STATE_REQUEST_TIMEOUT_MS } from './core'
-import { jsonValuesEqual } from './sse-state-frame'
+import { adoptStateMessages, jsonValuesEqual } from './sse-state-frame'
 
 const STATUS_REQUEST_TIMEOUT_MS = 10000
 
@@ -99,7 +99,8 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
       return
     }
 
-    if (versionBeforeFetch !== core.stateVersion) {
+    const logVersion = state.logVersion ?? state.messagesSummary?.logVersion
+    if (versionBeforeFetch !== core.stateVersion || (logVersion !== undefined && logVersion < core.messageLogVersion)) {
       core.goalStateController.adoptNewerRevision(state.goal, goalSeqBeforeFetch)
       return
     }
@@ -108,47 +109,12 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
       core.lastServerStateVersion = serverStateVersion
     }
 
-    const snapshotBaseSeq = typeof state.messagesAfter === 'number' ? state.messagesAfter : 0
-    const serverTotal = typeof state.messagesSummary?.count === 'number'
-      ? state.messagesSummary.count
-      : snapshotBaseSeq + (state.messages?.length ?? 0)
-    const localEnd = core.localMessageEndSeq()
-    const shouldReplaceMessages = Boolean(
-      state.messages
-        && (
-          options?.forceMessages
-          || serverTotal > localEnd
-          || (!core.state.isStreaming && serverTotal === localEnd)
-        ),
-    )
-    if (shouldReplaceMessages && state.messages) {
-      const changed = snapshotBaseSeq !== core.messageBaseSeq
-        || JSON.stringify(core.state.messages) !== JSON.stringify(state.messages)
-      if (changed) {
-        core.applyLog({
-          kind: 'snapshot',
-          baseSeq: snapshotBaseSeq,
-          messages: state.messages,
-          logVersion: state.logVersion,
-        })
-        core.stateVersion++
-        core.notifyMessageMetadataChanged()
-      }
-      core.state.contextUsage = state.contextUsage !== undefined ? state.contextUsage : null
-    } else if (!state.messages && state.messagesSummary) {
-      core.acceptGoalIterationMarkerSnapshot(state.goalIterationMarkers)
-      const summaryCount = state.messagesSummary.count
-      if (!options?.forceMessages && versionMatchesLocal
-        && typeof summaryCount === 'number' && summaryCount === core.localMessageEndSeq()) {
-        // Unchanged server version + matching summary count: the local
-        // message list (e.g. hydrated from the snapshot cache) is already
-        // in sync — skip the /messages fetch. forceMessages keeps the
-        // explicit syncState behaviour unchanged.
-      } else {
-        await core.reconcileMessagesFromSummary(state.messagesSummary, state.goalIterationMarkers, options?.forceMessages)
-      }
+    const adoption = adoptStateMessages(core, state, options?.forceMessages)
+    const shouldReplaceMessages = adoption === 'changed' || adoption === 'unchanged'
+    if (adoption === 'changed') {
+      core.state.contextUsage = state.contextUsage ?? null
+      core.notifyMessageMetadataChanged()
     }
-    if (state.messages) core.acceptFullGoalIterationMarkerSnapshot(state.messages)
     if (state.systemPrompt !== undefined) {
       core.state.systemPrompt = state.systemPrompt
     }
@@ -220,6 +186,7 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
       const goalResult = core.goalStateController.adopt(normalizeGoalState(state.goal), goalSeqBeforeFetch)
       if (goalResult.changed) core.notifyGoalChanged()
     }
+    let ended = false
     if (state.isStreaming !== undefined) {
       const wasStreaming = core.state.isStreaming
       const adopted = core.applyServerStreaming(Boolean(state.isStreaming))
@@ -236,10 +203,19 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
       if (adopted && options?.notify && wasStreaming && !state.isStreaming) {
         core.stateVersion++
         core.emitToListeners({ type: 'agent_end', messages: core.state.messages })
-        return
+        ended = true
       }
     }
-    if (options?.notify) {
+    if (adoption === 'gap') {
+      const count = state.messagesSummary?.count ?? (state.messagesAfter ?? 0) + (state.messages?.length ?? 0)
+      await core.reconcileMessagesFromSummary({ count }, undefined, true, 0, state.contextUsage !== undefined)
+    } else if (!state.messages && state.messagesSummary) {
+      core.acceptGoalIterationMarkerSnapshot(state.goalIterationMarkers)
+      if (options?.forceMessages || !versionMatchesLocal || state.messagesSummary.count !== core.localMessageEndSeq()) {
+        await core.reconcileMessagesFromSummary(state.messagesSummary, state.goalIterationMarkers, options?.forceMessages, 0, state.contextUsage !== undefined)
+      }
+    }
+    if (options?.notify && !ended) {
       if (state.isStreaming && shouldReplaceMessages) {
         const message = core.state.messages[core.state.messages.length - 1]
         if (message) {

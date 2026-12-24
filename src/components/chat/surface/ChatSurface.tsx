@@ -24,7 +24,7 @@ import { buildGoalControlStripView } from '../panel-decoration/goal-control-stri
 import { isSnapshotRefreshEvent, isStreamingDeltaEvent, readAgentSnapshot, runSendMessage, type AgentSurfaceSnapshot, type SendMessageContext } from './chat-surface-agent'
 import { shouldReleaseProcessGroups, type ProcessGroupReleaseGate } from './process-group-release-gate'
 import type { MessageAreaProps, WindowedChatSurfaceHandle, WindowedChatSurfaceProps } from './chat-surface-types'
-import { executeWindowTransaction, measureMessageViewport, publishNextWindow, readWindow, useAutoFillMessageWindow } from './chat-surface-window'
+import { executeWindowTransaction, measureMessageViewport, publishNextWindow, readWindow, syncHistoryWindow, useAutoFillMessageWindow } from './chat-surface-window'
 import { useAgentAccessMenu, useComposerStoreControls, useSessionLeaseActions, useSurfaceEditorBridge, useSurfaceSendMessage } from './use-chat-surface-controls'
 import { usePinnedSummaryContentInset } from './usePinnedSummaryContentInset'
 import { ChatAgentAccessPortal, ChatComposerEditor, ChatComposerPlusSlot, ChatSessionLeaseBanner } from './ChatComposerControls'
@@ -313,12 +313,12 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   const syncSnapshot = useCallback(() => {
     if (!agent) return
     const next = readAgentSnapshot(agent, snapshotRef.current ?? undefined)
+    syncHistoryWindow({ scrollContainerRef, scrollOwnerRef, windowController, pendingAnchorRef, autoScrollRef, measureViewport }, snapshotRef.current, next)
     snapshotRef.current = next
     fullMessagesRef.current = next.messages
-    windowController.setFullMessages(next.messages, autoScrollRef.current)
     setSnapshot(next)
     publishWindow()
-  }, [agent, publishWindow, windowController])
+  }, [agent, measureViewport, publishWindow, windowController])
 
   const streamSyncFrameRef = useRef<number | null>(null)
   const hiddenSyncDirtyRef = useRef(false)

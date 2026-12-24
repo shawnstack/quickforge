@@ -30,13 +30,13 @@ export function mergeGoalIterationMarkers(messages: AgentMessage[], markers: Goa
 }
 
 /** 从一份全量消息里收集 marker 快照（acceptFullGoalIterationMarkerSnapshot 的收集半步）。 */
-export function collectGoalIterationMarkers(messages: AgentMessage[]): GoalIterationMarkerSnapshot[] {
+export function collectGoalIterationMarkers(messages: AgentMessage[], baseSeq = 0): GoalIterationMarkerSnapshot[] {
   const markers: GoalIterationMarkerSnapshot[] = []
   messages.forEach((value, index) => {
     const message = value as AgentMessage & { id?: string; timestamp?: number; details?: Record<string, unknown> }
     const marker = message.details?.quickforgeGoalIteration
     if (marker && typeof marker === 'object' && !Array.isArray(marker)) {
-      markers.push({ index, role: message.role, id: message.id, timestamp: message.timestamp, quickforgeGoalIteration: marker as Record<string, unknown> })
+      markers.push({ index: baseSeq + index, role: message.role, id: message.id, timestamp: message.timestamp, quickforgeGoalIteration: marker as Record<string, unknown> })
     }
   })
   return markers
@@ -47,8 +47,11 @@ export function acceptGoalIterationMarkerSnapshot(core: ServerAgentCore, markers
   applyGoalIterationMarkers(core, markers)
 }
 
-export function acceptFullGoalIterationMarkerSnapshot(core: ServerAgentCore, messages: AgentMessage[]): void {
-  acceptGoalIterationMarkerSnapshot(core, collectGoalIterationMarkers(messages))
+export function acceptFullGoalIterationMarkerSnapshot(core: ServerAgentCore, messages: AgentMessage[], baseSeq = 0): void {
+  const prefix = baseSeq > core.messageBaseSeq
+    ? core.latestGoalIterationMarkers?.filter((marker) => (marker.seq ?? marker.index) < baseSeq) ?? []
+    : []
+  acceptGoalIterationMarkerSnapshot(core, prefix.concat(collectGoalIterationMarkers(messages, baseSeq)))
 }
 
 export function replayGoalIterationMarkers(core: ServerAgentCore): void {

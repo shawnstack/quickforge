@@ -398,6 +398,8 @@ export function injectApprovalCard(
   card.scrollIntoView({ behavior: 'smooth', block: 'end' })
 }
 
-export function removeApprovalCard(panel: HTMLElement) {
-  panel.querySelectorAll(APPROVAL_CARD_SELECTOR).forEach((element) => element.remove())
+export function removeApprovalCard(panel: HTMLElement, toolCallId?: string) {
+  panel.querySelectorAll<HTMLElement>(APPROVAL_CARD_SELECTOR).forEach((element) => {
+    if (toolCallId === undefined || element.dataset.toolCallId === toolCallId) element.remove()
+  })
 }

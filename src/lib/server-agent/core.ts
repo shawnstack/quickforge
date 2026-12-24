@@ -61,7 +61,9 @@ export interface ServerAgentCore {
   readonly disposed: boolean
   pendingPrompt: boolean
   runGeneration: number
-  messageBaseSeq: number
+  readonly messageBaseSeq: number
+  messageLogVersion: number
+  historyRevision: number
   stateVersion: number
   lastServerStateVersion: number
   lastSseEventAt: number
@@ -93,7 +95,7 @@ export interface ServerAgentCore {
   reconcileMessagesFromSummary(summary: { count?: number }, markers?: GoalIterationMarkerSnapshot[], forceMessages?: boolean, retryAttempt?: number, preserveContextUsage?: boolean): Promise<void>
   syncState(): Promise<void>
   acceptGoalIterationMarkerSnapshot(markers?: GoalIterationMarkerSnapshot[]): void
-  acceptFullGoalIterationMarkerSnapshot(messages: AgentMessage[]): void
+  acceptFullGoalIterationMarkerSnapshot(messages: AgentMessage[], baseSeq?: number): void
   replayGoalIterationMarkers(): void
   prompt(input: string | AgentMessage | AgentMessage[], options?: { messageAlreadyInState?: boolean }): Promise<boolean>
   setNextPromptCapabilities(capabilities: PromptCapabilitySelection[]): void

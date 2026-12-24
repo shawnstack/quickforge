@@ -7,7 +7,7 @@ export {
   type PropsRef,
   type SideChatComposerDraftMemory,
 } from './types'
-export { scheduleBackgroundHydration, waitForComposerSend } from './helpers'
+export { createHistoryPager, scheduleBackgroundHydration, waitForComposerSend } from './helpers'
 export { usePlanModeControl, useSessionLease } from './use-session-lease'
 export { useComposerDrafts } from './use-composer-drafts'
 export { useProjectCommands } from './use-project-commands'

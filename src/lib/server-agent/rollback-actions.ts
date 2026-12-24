@@ -1,4 +1,3 @@
-import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { fetchJsonWithTimeout } from '../server-agent-http'
 import type {
   ServerRollbackResult,
@@ -73,17 +72,7 @@ export async function executeTurnRollback(target: AgentHttpTarget, turnIds: stri
   throw turnRollbackApiError(response.status, serverErrorMessage(body ?? null, `Turn rollback result unconfirmed: HTTP ${response.status}`))
 }
 
-/**
- * Roll back from a message index on the authoritative server state.
- *
- * 响应带的是**截断后的完整会话历史**（不是本连接的尾部窗口），所以采纳也
- * 必须按「全量」坐标来：`baseSeq` 归零 + 整体替换 + 广播刷新。交给调用方
- * 去写 `state.messages` 是错的——本地可能正处于尾部窗口（`baseSeq > 0`），
- * 直接覆盖会让「数组」与「起点」拆开，之后所有下标换算、增量落位整体偏移
- * （表现为回滚后显示的历史不对）；而同一时刻 SSE 的 `messages_replaced`
- * 帧只带尾部窗口，两路谁后到决定本地是否自洽。收进本方法后两路都走
- * `applyLog`，无论先后都收敛到同一份自洽状态。
- */
+/** 回滚按绝对下标请求；HTTP 与 SSE 都可能返回截断后的尾部窗口。 */
 export async function rollbackSession(core: ServerAgentCore, messageIndex: number): Promise<ServerRollbackResult> {
   if (!core.canWrite()) throw new Error('Another window is writing to this session')
   const absoluteIndex = core.messageBaseSeq + messageIndex
@@ -95,14 +84,20 @@ export async function rollbackSession(core: ServerAgentCore, messageIndex: numbe
   })
   const payload = await res.json().catch(() => null) as (ServerRollbackResult & ServerErrorPayload) | null
   if (!res.ok) throw new Error(serverErrorMessage(payload, `Failed to roll back: HTTP ${res.status}`))
-  acceptRolledBackHistory(core, payload?.session?.messages)
+  acceptRolledBackHistory(core, payload?.session)
   return payload as ServerRollbackResult
 }
 
-/** 采纳回滚接口返回的全量历史（坐标口径见 `rollbackSession`）。 */
-function acceptRolledBackHistory(core: ServerAgentCore, messages?: AgentMessage[]): void {
-  if (!Array.isArray(messages)) return
-  core.applyLog({ kind: 'snapshot', baseSeq: 0, messages })
+function acceptRolledBackHistory(core: ServerAgentCore, session?: ServerRollbackResult['session']): void {
+  if (core.disposed || !Array.isArray(session?.messages)) return
+  const { messages, messagesAfter: baseSeq = 0, logVersion, stateVersion } = session
+  if (logVersion !== undefined && logVersion < core.messageLogVersion) return
+  if (stateVersion !== undefined && stateVersion < core.lastServerStateVersion) return
+  if (stateVersion !== undefined) core.lastServerStateVersion = stateVersion
+  core.applyLog({ kind: 'replace', baseSeq, messages, logVersion })
+  core.acceptFullGoalIterationMarkerSnapshot(messages, baseSeq)
+  core.state.contextUsage = session.contextUsage ?? null
+  if (session.contextCompaction !== undefined) core.state.contextCompaction = session.contextCompaction
   core.state.streamingMessage = undefined
   core.stateVersion++
   core.notifyMessageMetadataChanged()
@@ -120,7 +115,7 @@ export function trimTrailingMessages(core: ServerAgentCore, keepCount: number): 
   const count = Math.min(limit, core.state.messages.length)
   if (count === core.state.messages.length) return
   core.applyLog({
-    kind: 'snapshot',
+    kind: 'replace',
     baseSeq: core.messageBaseSeq,
     messages: core.state.messages.slice(0, count),
   })

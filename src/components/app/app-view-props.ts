@@ -178,6 +178,14 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     headerGitRepository,
     headerGitBranch,
     headerGitDirtyCount,
+    mobileActivity: isMobileViewport ? {
+      agent: agentManager.agent,
+      todos: pinnedSummary.todos,
+      files: !hideFileChanges && headerGitRepository ? gitState.titleGitStatus?.files : undefined,
+      openChanges: !hideFileChanges && headerGitRepository ? (path) => {
+        requestWorkspaceInspector({ projectId: workspaceInspectorProjectId, kind: 'review', view: 'changes', path })
+      } : undefined,
+    } : undefined,
     branchMenuOpen: gitState.branchMenuOpen,
     setBranchMenuOpen: gitState.setBranchMenuOpen,
     handleCheckoutTitleBranch: workspace.handleCheckoutTitleBranch,

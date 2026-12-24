@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
+import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { ConversationHeader, type AppMainWorktreeControls } from '@/components/app/ConversationHeader'
 import { ConversationLoadingScreen } from '@/components/app/StartupScreens'
 import { BotMascot } from '@/components/bots/mascot/BotMascot'
@@ -63,6 +64,7 @@ type AppMainProps = {
   headerGitRepository: boolean
   headerGitBranch: string | undefined
   headerGitDirtyCount: number
+  mobileActivity?: HeaderProps['mobileActivity']
   branchMenuOpen: boolean
   setBranchMenuOpen: GitState['setBranchMenuOpen']
   handleCheckoutTitleBranch: HeaderProps['onCheckout']
@@ -251,12 +253,7 @@ export function AppMain(props: AppMainProps) {
   }, [currentSessionId, currentToolProjectId, setCurrentSessionArtifactsState])
   const sshHeaderProps = useSessionSshHeader(agentManager, headerProject, isCurrentBotSession)
   const mascotAgentState = agentManager.agent?.state as
-    | {
-        errorMessage?: string | null
-        pendingToolApproval?: unknown
-        pendingAsk?: unknown
-      }
-    | undefined
+    { errorMessage?: string | null; pendingToolApproval?: unknown; pendingAsk?: unknown } | undefined
   const sessionMascotError = mascotAgentState?.errorMessage ?? null
   const heartbeatMascotError =
     activeBot?.heartbeat?.enabled !== false ? (activeBot?.heartbeat?.lastError ?? null) : null
@@ -310,6 +307,7 @@ export function AppMain(props: AppMainProps) {
     )}>
       <ConversationHeader
         headerRef={conversationHeaderRef}
+        mobileActivity={props.mobileActivity}
         title={agentManager.currentTitle}
         sessionId={currentSessionId}
         projectName={headerProject?.name}
@@ -391,6 +389,7 @@ export function AppMain(props: AppMainProps) {
                 ) : null}
                 {showNewChatEmptyState ? (
                   <div className="quickforge-empty-chat-hero" aria-hidden="true">
+                    {isMobileViewport ? <QuickForgeBrandIcon className="quickforge-mobile-brand" /> : null}
                     <h1 className="quickforge-empty-chat-title">{newChatGreeting}</h1>
                   </div>
                 ) : null}

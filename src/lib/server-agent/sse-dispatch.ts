@@ -19,6 +19,9 @@ import { handleToolExecutionEnd, handleToolExecutionStart, handleToolExecutionUp
  * 收尾路径里的转发）或刻意不转发）。
  */
 export function handleServerAgentSseEvent(core: ServerAgentCore, event: Record<string, unknown>): void {
+  const logVersion = event.logVersion ?? (event.messagesSummary as { logVersion?: number } | undefined)?.logVersion
+  if (typeof logVersion === 'number' && logVersion < core.messageLogVersion
+    && (event.type === 'state' || event.type === 'messages_replaced' || event.type === 'message_end' || event.type === 'turn_end')) return
   if (!core.noteSseEvent(event)) return
   const type = event.type as string
 

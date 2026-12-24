@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, createRef } from 'react'
+import type { WindowedChatSurfaceHandle } from '../../src/components/chat/surface/ChatSurface'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -59,6 +60,39 @@ describe('agent swap at Deferred→Real promotion (stable surface key)', () => {
       root.render(createElement(ChatSurface, { agent: agent as never }))
     })
   }
+
+  it.each([0, 38])('preserves the reading position at %ipx and expands only at the local top', (scrollTop) => {
+    const full = Array.from({ length: 40 }, (_, i) => ({ ...userMessage, content: `message ${i}`, timestamp: i + 1 }))
+    const agent = Object.assign(fakeAgent('history', full.slice(35)), { messageOffset: 35 })
+    const ref = createRef<WindowedChatSurfaceHandle>()
+    act(() => root.render(createElement(ChatSurface, { agent: agent as never, ref })))
+    const scroller = container.querySelector<HTMLElement>('.qf-scroll-container')!
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const rows = [...container.querySelectorAll('.qf-message-list > [data-message-index]')]
+      const top = rows.includes(this) ? rows.indexOf(this) * 30 - scroller.scrollTop : 0
+      return { top, bottom: top + 30, height: 30 } as DOMRect
+    })
+    try {
+      Object.defineProperty(scroller, 'clientHeight', { value: 90 })
+      Object.defineProperty(scroller, 'scrollHeight', { get: () => 30 * scroller.querySelectorAll('.qf-message-list > [data-message-index]').length })
+      ref.current!.setAutoScroll(false)
+      const emit = agent.subscribe.mock.calls[0][0]
+      act(() => {
+        scroller.scrollTop = scrollTop
+        ref.current!.captureScrollAnchor()
+        agent.messageOffset = 0
+        agent.state.messages = full
+        emit({ type: 'message_metadata_updated' })
+      })
+      const firstVisible = 35 + Math.floor(scrollTop / 30)
+      const row = container.querySelector<HTMLElement>(`.qf-message-list > [data-message-index="${firstVisible}"]`)
+      expect(row?.getBoundingClientRect().top).toBe(0 - scrollTop % 30)
+      if (scrollTop === 0) expect(ref.current!.getWindowStart()).toBeLessThan(35)
+      else expect(ref.current!.getWindowStart()).toBe(35)
+      expect(scroller.scrollTop).toBeGreaterThan(0)
+      expect(ref.current!.isFollowing()).toBe(false)
+    } finally { rect.mockRestore() }
+  })
 
   it('keeps the optimistic user row DOM node when the agent is swapped in place', () => {
     const deferred = fakeAgent('pending-abc', [userMessage])

@@ -107,7 +107,7 @@
   min-width: 0;
   max-height: 28rem;
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
   scrollbar-width: thin;

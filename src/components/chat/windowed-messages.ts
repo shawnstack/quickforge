@@ -26,7 +26,7 @@ export type MessageWindowController = {
    * `followTail` (default true) says whether the reader is at the tail: it only
    * decides whether a paged window keeps tracking the tail on its right edge.
    */
-  setFullMessages(messages: AgentMessage[], followTail?: boolean): AgentMessage[]
+  setFullMessages(messages: AgentMessage[], followTail?: boolean, prepended?: number): AgentMessage[]
   /**
    * Report the messages currently intersecting the scroll viewport.
    *
@@ -320,13 +320,14 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
   }
 
   return {
-    setFullMessages(messages, followTail = true) {
+    setFullMessages(messages, followTail = true, prepended = 0) {
       if (initialized && allMessages === messages && lastFollowTail === followTail) {
         return windowMessages
       }
       initialized = true
       lastFollowTail = followTail
       const wasAtEnd = endOrdinal >= turnStarts.length
+      const previousEnd = turnStarts[endOrdinal] ?? allMessages.length
       allMessages = messages
       turnStarts = collectTurnStarts(messages)
       const turnCount = turnStarts.length
@@ -345,7 +346,12 @@ export function createMessageWindow(options: MessageWindowOptions = {}): Message
         return messages
       }
       lastEviction = null
-      if (!pinned) {
+      if (prepended > 0 && !followTail && previousEnd > windowStart) {
+        startOrdinal = ordinalForMessage(windowStart + prepended)
+        endOrdinal = ordinalForMessage(previousEnd + prepended - 1) + 1
+        pinned = true
+        viewport = null
+      } else if (!pinned) {
         startOrdinal = tailOrdinal(turnCount)
         endOrdinal = turnCount
       } else {

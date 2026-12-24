@@ -36,10 +36,39 @@ export function jsonValuesEqual(a: unknown, b: unknown): boolean {
   return definedA === definedB
 }
 
-/**
- * SSE `state` 帧：整份权威快照的采纳（原 `handleSseEvent` 的 `case 'state'`，
- * 逐字迁出）。返回是否继续把原始帧转发给订阅者（state 帧从不转发）。
- */
+/** SSE 与 GET 共用的尾窗投影。连续区间按绝对位置合并，只有真实替换才丢弃已加载的前缀。 */
+export function adoptStateMessages(core: ServerAgentCore, state: ServerAgentStateSnapshot, force = false) {
+  const { messages, messagesSummary, messagesIncremental, messagesReplaced } = state
+  if (!messages) return 'none'
+  const localEnd = core.localMessageEndSeq()
+  const baseSeq = state.messagesAfter ?? (messagesIncremental ? localEnd : 0)
+  const end = baseSeq + messages.length
+  const total = messagesSummary?.count ?? end
+  const logVersion = state.logVersion ?? messagesSummary?.logVersion
+  const newer = logVersion !== undefined && logVersion > core.messageLogVersion
+  const replace = messagesReplaced || (total < localEnd && (newer || force))
+  if (!replace && total < localEnd) return 'none'
+  if (total !== end || (!replace && baseSeq > localEnd && core.state.messages.length > 0)) return 'gap'
+  const preserveLive = !replace && !force && core.state.isStreaming && total === localEnd
+  const prefixLength = replace || !core.state.messages.length ? 0 : Math.max(0, baseSeq - core.messageBaseSeq)
+  const changed = !preserveLive && (baseSeq - prefixLength !== core.messageBaseSeq
+    || end !== localEnd || !jsonValuesEqual(prefixLength ? core.state.messages.slice(prefixLength) : core.state.messages, messages))
+  if (changed) {
+    core.applyLog({
+      kind: replace ? 'replace' : 'snapshot',
+      baseSeq: baseSeq - prefixLength,
+      messages: prefixLength ? core.state.messages.slice(0, prefixLength).concat(messages) : messages,
+      logVersion,
+    })
+    core.stateVersion++
+  } else if (newer) {
+    core.messageLogVersion = logVersion
+  }
+  core.acceptFullGoalIterationMarkerSnapshot(messages, baseSeq)
+  return changed ? 'changed' : 'unchanged'
+}
+
+/** SSE `state` 帧：采纳状态，不转发原始帧。 */
 export function handleStateFrame(core: ServerAgentCore, event: Record<string, unknown>): boolean {
   const s = event as ServerAgentStateSnapshot
   if (s.source !== undefined) {
@@ -52,30 +81,7 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
   if (s.systemPrompt !== undefined) {
     core.state.systemPrompt = s.systemPrompt
   }
-  let metadataNotified = false
-  if (s.messages) {
-    const snapshotBaseSeq = typeof s.messagesAfter === 'number' ? s.messagesAfter : 0
-    const serverTotal = typeof s.messagesSummary?.count === 'number'
-      ? s.messagesSummary.count
-      : snapshotBaseSeq + s.messages.length
-    const localEnd = core.localMessageEndSeq()
-    const acceptSnapshot = serverTotal > localEnd
-      || (!core.state.isStreaming && serverTotal === localEnd)
-    const changed = snapshotBaseSeq !== core.messageBaseSeq
-      || !jsonValuesEqual(core.state.messages, s.messages)
-    if (acceptSnapshot && changed) {
-      core.applyLog({
-        kind: 'snapshot',
-        baseSeq: snapshotBaseSeq,
-        messages: s.messages,
-        logVersion: s.logVersion,
-      })
-      core.stateVersion++
-      core.notifyMessageMetadataChanged()
-      metadataNotified = true
-    }
-  }
-  if (s.messages) core.acceptFullGoalIterationMarkerSnapshot(s.messages)
+  const adoption = adoptStateMessages(core, s)
   if (s.model) {
     core.state.model = s.model
   }
@@ -101,7 +107,7 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
   const previousContextUsage = core.state.contextUsage ?? null
   if (s.contextUsage !== undefined) {
     core.state.contextUsage = s.contextUsage
-  } else if (s.messages) {
+  } else if (adoption === 'changed') {
     core.state.contextUsage = null
   }
   const contextUsageChanged = !jsonValuesEqual(previousContextUsage, core.state.contextUsage ?? null)
@@ -165,10 +171,13 @@ export function handleStateFrame(core: ServerAgentCore, event: Record<string, un
     core.stateVersion++
     core.emitToListeners({ type: 'agent_end', messages: core.state.messages })
   }
-  if (contextUsageChanged && !metadataNotified) {
+  if (contextUsageChanged || adoption === 'changed') {
     core.notifyMessageMetadataChanged()
   }
-  if (!s.messages && s.messagesSummary) {
+  if (adoption === 'gap') {
+    const count = s.messagesSummary?.count ?? (s.messagesAfter ?? 0) + (s.messages?.length ?? 0)
+    void core.reconcileMessagesFromSummary({ count }, undefined, true, 0, s.contextUsage !== undefined)
+  } else if (!s.messages && s.messagesSummary) {
     core.acceptGoalIterationMarkerSnapshot(s.goalIterationMarkers)
     void core.reconcileMessagesFromSummary(s.messagesSummary, s.goalIterationMarkers, false, 0, s.contextUsage !== undefined)
   }

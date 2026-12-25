@@ -3,11 +3,11 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 记忆笔记名称上限放宽至 100 字符并兼容存量超长文件（2026-12-25）
+## QuickForge v2.7.3 发布（2026-12-25）
 
-- 名称上限与存量兼容：`server/note-store.mjs` 将 `MAX_NOTE_NAME_CHARS` 从 `60` 放宽至 `100`（并清理 `note-recall.mjs` 冗余重导出导入），同时在 `readNoteFile`、`recordNoteRecall` 以及 `moveNoteFile` 的源名称/原名归档路径传 `enforceMaxLength: false`，确保存量超长笔记仍可读取、记召回、原名归档或改短；`server/experiences.mjs` 将 `MAX_EXPERIENCE_INDEX_CHARS` 从 `20000` 调整至 `24000` 以匹配 200 行最宽标题，并对 `recordExperienceRecall` / `parseExperienceMoveSource` 放行源名长度校验。
-- 工具描述、提示词与文档同步：`server/tools/memory-notes.mjs`（`write_memory_note` / `move_memory_note`）、`server/system-prompt.mjs`（`<working_memory>`）与 `server/dreaming/prompt.mjs`（curator / housekeeper）统一动态引用 `MAX_NOTE_NAME_CHARS` 明确 100 字符上限；同步更新 `docs/architecture/memory-system.zh-CN.md`、`docs/wiki/server/README.md` 与 `docs/wiki/server/tools/README.md`（修正 `memory-notes.mjs` 行数声明 `308 → 309`）及 4 份服务端测试。
-- 验证：定向 4 个服务端测试文件 91/91 通过、`npx tsc -b` 通过、改动文件 `eslint` 通过、`npm run check:wiki:strict` 通过（`bad=0`）。
+- 发版门禁修复：修复发版前全量测试暴露的 4 类失败与 1 条 ESLint warning——恢复误删的共用测试 helper `tests/server/helpers/scheduled-tasks-commands-test-helpers.mjs`（剔除已下线的 legacy Goal 辅助函数）；为 `tests/server/helpers/routes-agent-test-helpers.mjs` 的 mock `logger` 补齐 `child()` 并在 `resetSseMocks` 安全重置；为 `tests/frontend/composer-inline-prediction.test.ts` 的 `matchMedia` mock 补齐 `addEventListener`/`removeEventListener`；将 `src/components/workspace/WorkspaceReaderPanel.tsx:375` 的 `text-foreground/80` 调整为白名单语义色 `text-foreground`；移除 `tests/server/agent-tool-assembly.test.mjs` 未使用的 `appendGoalTools` 导入。
+- 版本与文档：`package.json` / `package-lock.json` 递增至 `2.7.3`（仅变更两个 `version` 字段，未变动依赖声明）；更新 `README.md` 当前版本与 `CHANGELOG.md` 的 `[2.7.3]` 发布说明（涵盖离线 HTML 导出、手机 H5 Liquid Glass、多会话隔离浏览器 MCP、Bot 实时运行详情、对话预测双开关并行、SSH 远程项目收口、Goal v2 收敛与记忆笔记 100 字符上限）；未触碰 `windows-titlebar-comparison.png`。
+- 全量验证与打包：`npm run test` 801 文件、7655 通过、2 跳过、0 失败；`npm run lint` 0 errors 0 warnings；`npm run check:wiki:strict` 通过（`bad=0`）；`npm run check:release` 通过（`bad=0`）；`npm run build` 通过（Vite 常规大 chunk、插件耗时与两处重复动态导入提示，预压缩 253 文件）；`npm ci --dry-run --ignore-scripts` 通过；`package-dist` 与 `package-offline/shawnstack-quickforge-2.7.3.tgz`（17.7 MB，1360 个条目）均核对包含 Linux x64/ARM64 `pty.node` 与许可文件，未混入 `node_modules` 或截图。未自动执行 `npm publish`。
 
 ## Notes
 

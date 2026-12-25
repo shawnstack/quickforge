@@ -2,6 +2,36 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.7.3] - 2026-12-25
+
+### Added
+
+- **Offline HTML exports.** Export full conversations or individual final assistant responses as self-contained single-file HTML archives with native cards, KaTeX fonts, and code highlighting, while excluding raw tool payloads and private blocks.
+- **Mobile H5 Liquid Glass experience.** Added floating translucent navigation, dynamic task island, mobile Git change review sheets, touch-friendly multiline Enter, full-access confirmation, and improved upward scroll history recovery.
+- **Multi-session isolated browser MCP.** Upgraded the built-in Chromium runtime to run isolated `BrowserSession` contexts across the user browser, Agent sessions, and subagents in parallel without sharing a global queue.
+- **Live Bot runtime details.** Added an inline live "Process details" anchor during Bot generation, streamed real-time `message_start` / `message_update` snapshots into the right-side `bot-process` tab, and reused the same tab across streaming-to-completed turn transitions.
+
+### Changed
+
+- **Parallel composer predictions.** Decoupled inline ghost predictions and suggestion pills into independent toggles (`inlineEnabled` / `pillsEnabled`, both enabled by default) with separate dismissal states.
+- **Streamlined Remote-SSH projects.** Unified host connection and project creation around a single remote project model, loaded remote `AGENTS.md` / `CLAUDE.md` on demand at turn boundaries, and removed the unused session-level `executionTarget` path.
+- **Goal v2 consolidation and Bot gating.** Removed the legacy Goal runner and `goal_report` tool in favor of Goal v2, disabled Todo/Goal capabilities for Bot sessions, and switched active-Goal error actions to open the Goal card instead of an invalid retry.
+- **Longer memory note names.** Raised the memory note filename limit from 60 to 100 characters while keeping existing longer files readable, recallable, and archivable.
+
+### Fixed
+
+- Fixed Bot pinned summary recent-activity items failing to collapse after expansion, Agent Profile validation edge cases, and workspace reader missing-file messaging and retry behavior.
+- Fixed workspace reader semantic color class parity and release test harness stability across scheduled command, agent route, and composer inline prediction suites.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.7.3` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.7.3.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.7.3.tgz
+  ```
+
 ## [2.7.2] - 2026-12-23
 
 ### Fixed

@@ -148,7 +148,7 @@ describe('ComposerTextarea inline prediction DOM behavior', () => {
 
   it('renders a clickable Tab button on touch mobile and a non-interactive span on desktop', () => {
     const onAcceptDesktop = vi.fn()
-    window.matchMedia = vi.fn(() => ({ matches: false })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     const desktop = mountEditor({ onAcceptInlinePrediction: onAcceptDesktop })
     try {
       const kbd = desktop.container.querySelector('.quickforge-inline-prediction-kbd')
@@ -158,7 +158,7 @@ describe('ComposerTextarea inline prediction DOM behavior', () => {
     }
 
     const onAcceptMobile = vi.fn()
-    window.matchMedia = vi.fn(() => ({ matches: true })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     const mobile = mountEditor({ onAcceptInlinePrediction: onAcceptMobile })
     try {
       const btn = mobile.container.querySelector<HTMLButtonElement>('button.quickforge-inline-prediction-kbd--touch')

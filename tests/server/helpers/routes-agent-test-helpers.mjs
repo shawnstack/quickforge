@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   getSessionLease: vi.fn(() => null),
   canWriteSession: vi.fn(() => ({ ok: true })),
   agentEvents: null,
-  logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+  logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn(), child() { return this } },
 }))
 
 const attachmentMocks = vi.hoisted(() => ({
@@ -178,7 +178,9 @@ export function resetSseMocks() {
   mocks.tryAcquireSse.mockReset()
   mocks.touchSession.mockReset()
   mocks.releaseSse.mockReset()
-  for (const method of Object.values(mocks.logger)) method.mockReset()
+  for (const method of Object.values(mocks.logger)) {
+    if (typeof method.mockReset === 'function') method.mockReset()
+  }
   mocks.agentEvents?.removeAllListeners()
 }
 

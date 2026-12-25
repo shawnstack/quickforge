@@ -3,14 +3,13 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：记忆笔记名称上限放宽至 100 字符并兼容存量超长文件（2026-12-25）
+## 本轮：QuickForge v2.7.3 小版本发布（2026-12-25）
 
-- 当前分支：`dev`（本轮改动将提交并推送至 `origin/dev`，未纳入本地未跟踪截图 `windows-titlebar-comparison.png`）。
+- 当前分支：`dev`（准备提交 `chore(release): v2.7.3`、打 tag `v2.7.3` 并推送至 `origin/dev`；未纳入本地未跟踪截图 `windows-titlebar-comparison.png`）。
 - 目标与改动：
-  - `server/note-store.mjs` 将 `MAX_NOTE_NAME_CHARS` 放宽至 `100`，对读取、记召回、源名称及原名归档传入 `{ enforceMaxLength: false }` 以兼容存量超长文件，并清理 `note-recall.mjs` 冗余导入；
-  - `server/experiences.mjs` 将 `MAX_EXPERIENCE_INDEX_CHARS` 提升至 `24000` 并放行 `recordExperienceRecall` / `parseExperienceMoveSource` 源名长度校验；
-  - `server/tools/memory-notes.mjs`、`server/system-prompt.mjs`、`server/dreaming/prompt.mjs` 统一在工具描述与系统/整理员提示词中动态写明 100 字符上限；
-  - 同步测试与文档：`tests/server/memory-notes.test.mjs`、`tests/server/dreaming-curator.test.mjs`、`tests/server/system-prompt.test.mjs`、`tests/server/tools/definitions.test.mjs`、`docs/architecture/memory-system.zh-CN.md`、`docs/wiki/server/README.md`、`docs/wiki/server/tools/README.md`。
-- 验证：定向 4 个测试文件 91/91 通过、`npx tsc -b` 通过、改动文件 `eslint` 通过、`npm run check:wiki:strict` 通过（`bad=0`）。
-- 下一步：无遗留阻塞项，后续可继续下一项需求。
+  - 修复发版门禁 4 类测试失败与 1 条 lint warning：`tests/server/helpers/scheduled-tasks-commands-test-helpers.mjs`、`tests/server/helpers/routes-agent-test-helpers.mjs`、`tests/frontend/composer-inline-prediction.test.ts`、`src/components/workspace/WorkspaceReaderPanel.tsx`、`tests/server/agent-tool-assembly.test.mjs`；
+  - 递增版本号至 `2.7.3` 并同步 `package.json`、`package-lock.json`、`README.md`、`CHANGELOG.md`；
+  - 生成运行时包 `package-dist/` 与离线包 `package-offline/shawnstack-quickforge-2.7.3.tgz`（17.7 MB，1360 条目，含 Linux x64/ARM64 PTY 预编译）。
+- 验证：全量 `npm run test`（801 文件 / 7655 通过 / 2 跳过 / 0 失败）、`npm run lint`（0 errors 0 warnings）、`npm run check:wiki:strict`（`bad=0`）、`npm run check:release`（`bad=0`）、`npm run build`、`npm ci --dry-run --ignore-scripts` 全部通过。
+- 下一步：推送 `dev` 与 `v2.7.3` tag 后核对 GitHub Actions `Desktop Build` 工作流状态；用户在本地登录 npm 后手动在 `package-offline` 执行 `npm publish --access public`。
 

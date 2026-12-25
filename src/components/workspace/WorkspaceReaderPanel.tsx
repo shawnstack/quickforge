@@ -372,7 +372,7 @@ export function InlineReader({ project, path, mode, file, diff, loading, error, 
                 <h3 className="mt-3 text-sm font-medium text-foreground">{t('previewErrorNotFoundTitle')}</h3>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">{t('previewErrorNotFoundDescription')}</p>
                 {path ? (
-                  <code className="mt-3 block select-text whitespace-pre-wrap font-mono text-xs leading-5 text-foreground/80 [overflow-wrap:anywhere]">{path}</code>
+                  <code className="mt-3 block select-text whitespace-pre-wrap font-mono text-xs leading-5 text-foreground [overflow-wrap:anywhere]">{path}</code>
                 ) : null}
               </div>
               <div className="mt-4 flex flex-wrap justify-center gap-2">

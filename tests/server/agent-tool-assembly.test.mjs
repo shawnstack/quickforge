@@ -40,7 +40,7 @@ vi.mock('../../server/agent-background-commands.mjs', () => ({
   deliverBackgroundCommandNotification: mocks.deliverBackgroundCommandNotification,
 }))
 
-const { attachTurnIdGetter, appendGoalTools, createServerTools, supportsInteractiveAsk } = await import('../../server/agent-tool-assembly.mjs')
+const { attachTurnIdGetter, createServerTools, supportsInteractiveAsk } = await import('../../server/agent-tool-assembly.mjs')
 
 describe('attachTurnIdGetter', () => {
   it('returns the same context object', () => {

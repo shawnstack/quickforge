@@ -53,6 +53,7 @@ function publicBot(bot) {
     workspacePath: bot.workspacePath,
     memoryFile: bot.memoryFile,
     projectId: bot.projectId,
+    managedProjectIds: bot.managedProjectIds ?? [],
     sessionId: bot.sessionId,
     model: bot.model ?? null,
     modelRef: bot.modelRef ?? null,

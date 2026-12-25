@@ -8,7 +8,7 @@ import {
   sessionMessagesTailDigest,
 } from './session-state-service.mjs'
 import { emitSessionEvent } from './agent-session-events.mjs'
-import { goalMetadataSummary } from './agent-goal-state.mjs'
+import { goalMetadataSummaryV2 } from './goal/state.mjs'
 
 let materializeTranscript = null
 
@@ -285,7 +285,6 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
     goalEvents: Array.isArray(session.goalEvents) && session.goalEvents.length
       ? session.goalEvents
       : undefined,
-    goalEngine: session.goalEngine === 'v2' ? 'v2' : undefined,
     authorizedExternalReadPaths: Array.isArray(session.authorizedExternalReadPaths) && session.authorizedExternalReadPaths.length
       ? session.authorizedExternalReadPaths
       : undefined,
@@ -348,7 +347,7 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
       usageBefore: contextCompaction.usageBefore,
     } : undefined,
     idleRetention: session.idleRetention || undefined,
-    goal: goalMetadataSummary(goalBody),
+    goal: goalMetadataSummaryV2(goalBody),
   }
 
   let persistedMetadata

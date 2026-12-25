@@ -3,7 +3,6 @@ import { createGoalV2, admitGoalRoundV2 } from '../../server/goal/state.mjs'
 import {
   createGoalEvent,
   foldGoalEvents,
-  migrateLegacyGoal,
 } from '../../server/goal/store.mjs'
 
 const NOW = Date.parse('2026-10-19T00:00:00.000Z')
@@ -79,53 +78,5 @@ describe('goal v2 store', () => {
     expect(folded.tombstone.goal.id).toBe(events[0].goal.id)
   })
 
-  it('migrates legacy active/blocked/completed snapshots', () => {
-    const base = {
-      id: 'goal_legacy',
-      sessionId: 's1',
-      revision: 2,
-      objective: 'Legacy',
-      criteria: [{ id: 'c1', description: 'x', required: true, status: 'pending', evidenceIds: [] }],
-      scope: ['server'],
-      summary: 'legacy plan',
-      budget: { maxIterations: 7, maxActiveDurationMs: null },
-      usage: { iterations: 2, activeDurationMs: 12 },
-      updatedAt: AT,
-    }
-    const active = migrateLegacyGoal({ ...base, status: 'running' }, { sessionId: 's1', at: AT })
-    expect(active.goal).toMatchObject({ phase: 'active', maxRounds: 7, roundsStarted: 2 })
-    expect(active.events).toHaveLength(1)
-    expect(active.events[0].operation).toBe('restore')
 
-    const blocked = migrateLegacyGoal({ ...base, status: 'needs_review', blocker: 'manual check' }, { sessionId: 's1', at: AT })
-    expect(blocked.goal.phase).toBe('blocked')
-    expect(blocked.goal.blocker).toEqual({ code: 'verification_failed', message: 'manual check' })
-
-    const complete = migrateLegacyGoal({ ...base, status: 'completed' }, { sessionId: 's1', at: AT })
-    expect(complete.goal.phase).toBe('complete')
-  })
-
-  it('migrates failed/cancelled snapshots to a tombstone with an outcome', () => {
-    const legacy = {
-      id: 'goal_failed',
-      sessionId: 's1',
-      revision: 3,
-      objective: 'Legacy',
-      status: 'cancelled',
-      criteria: [],
-      scope: [],
-      summary: '',
-      budget: { maxIterations: 20, maxActiveDurationMs: null },
-      usage: { iterations: 1, activeDurationMs: 10 },
-      blocker: 'user stopped',
-      updatedAt: AT,
-    }
-    const migrated = migrateLegacyGoal(legacy, { sessionId: 's1', at: AT })
-    expect(migrated.goal).toBeNull()
-    expect(migrated.tombstone).toMatchObject({ outcome: 'cancelled', reason: 'user stopped' })
-    expect(migrated.events.map((event) => event.operation)).toEqual(['restore', 'clear'])
-    const folded = foldGoalEvents(migrated.events)
-    expect(folded.goal).toBeNull()
-    expect(folded.tombstone.outcome).toBe('cancelled')
-  })
 })

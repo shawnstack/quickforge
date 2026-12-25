@@ -6,10 +6,6 @@
 
 `/goal` 命令支持裸状态、create、`edit/pause/resume/clear`；动作命令直接返回文本结果，不启动模型轮次。
 
-## Legacy Goal 契约：自动执行与无限累计时间
-
-规划整轮只读，正常轮末及持久化成功后自动执行，不需要计划确认。新 Goal 的 maxActiveDurationMs 为 JSON null（无限），累计用时仍记录，默认轮次20（设置·通用可配置），保留防空转/重复失败、工具审批、必要提问、暂停取消及单工具超时。旧快照不自动执行或改写终态；显式 resume/extend_resume/revise 移除旧时间上限，extend_resume 保留 CAS 且只给耗尽轮次追加配置轮次（默认 20）。有计划恢复 running，无计划重新 planning。complete 保留可信证据与正常轮末持久化屏障；needs_review 报告改为 blocked 并说明无法验证原因，不伪造 passed。历史 human evidence 与 accept API 兼容。当前聊天 controller 不再生成确认按钮，Inspector/card 不提供验收动作；历史 renderer 保留当时事实。
-
 # `src/lib/` — 前端工具库
 
 包含前端工具模块，涵盖存储、聊天逻辑、本地工具、国际化、设置选项卡等。
@@ -37,19 +33,8 @@
 - `i18n.ts` 提供规划/执行阶段文案；规划 iteration 可为 0，但不展示执行轮数。「计划已就绪」只消费服务端正常提交 plan 轮末与成功保存后的 marker，complete 工具成功也不冒充 completed。服务端 staged pair / CAS / 取消优先屏障见 [服务端契约](../../server/README.md#goal-自动完成与迭代记录现行契约)。
 - 相关验证：`tests/frontend/server-agent.test.ts`、`goal-iteration-divider.test.ts`、`message-actions.test.ts`；自动测试不等同真实浏览器或现场模型验收。考虑 SVG 后复用现有细线/SVG 图标，无需额外流程图。
 
-## Goal 报告工具呈现契约
-
-- `local-tools.ts` 导入时注册 `goal_report`，不依赖 `/api/tools` 返回该会话专属工具。复用 local-tool shell、summary、状态图标与原生 details；固定默认收起（与其他工具卡一致，`initiallyOpen={false}`，不随任何设置变化，`toolDetailsOpenMemory` 手动开合记忆优先，detailed 模式只控制内容渲染），可折叠。卡体为普通工具行形态（无卡片框、无 tone 染色），展开内容区带轻量边框（复用 code-block 框配方 border-border/rounded-lg，无背景无阴影，仅点开后可见），正文与普通工具统一为消息字号 ×0.8；类型图标为靶心 `GoalIcon`（内联 SVG），验收标准按 `criteriaDetails` 状态渲染通过/失败/待审/待定四种图标，范围改 mono chip，阻塞原因加固定 warning 色警示左框。
-- `goal-report-history.ts` 只读取成功结果 `details.type: goal_report_result` 内的 `goal`，不把请求参数、旧英文正文或当前 Goal 当成已记录计划。plan 有摘要与有效准则才显示「计划已生成」；快照为 awaiting_confirmation 时明确显示「当时等待确认」，不声称当前仍需确认。`criteriaDetails` 把每项准则归一为 description + status（pending/passed/failed/needs_review），`criteria` 字符串数组保留兼容。
-- running/error/缺失结果不展示成功快照；progress/blocked/needs_review/complete 等动作保留报告语义与摘要、阻塞原因，尤其 complete 工具成功不等于目标已完成。旧结果正文按纯文本回退，不解析成 Goal 状态，完整 JSON 仅详细模式显示。
-- Renderer 只展示历史内容，不生成计划确认 mount 或按钮；`ChatPanelHost` 的 controller 接线保留为 inert 兼容接口，不派发任何操作，以避免本轮扩展到装饰生命周期重构。自动执行只由服务端正常规划轮末持久化屏障触发。
-- 当前 UI 无计划确认或最终验收入口；历史 awaiting_confirmation 只表示当时事实，历史 human evidence/accept API 保留兼容。必要提问、工具审批、预算追加确认、暂停/取消与编辑仍可用。
-- 这是客户端预检，不新增后端 CAS；HTTP 已发之后跨客户端替换目标仍是既有 confirm API 边界，不能撤回/保证原子性。缺身份、旧消息或无法证明最新计划时不展示动作，可经 Inspector 使用现有入口。所有不可信正文经 React 文本节点或 textContent 输出，不使用 HTML 注入；中英 key 成对维护。工具卡不再使用 tone 变量/染色（与其他工具行一致），准则四态图标配色保留。
-- 验证见 `tests/frontend/goal-report-renderer.test.ts`（纯模型与真实 renderer class 的惰性模板捕获）；不是浏览器 CSS/焦点/屏幕阅读器验收。目标图标与准则状态图标均为内联细线 SVG，无新增外部资源。
-
 ## Goal 控制工具呈现契约
 
-- `local-tools.ts` 在导入时注册 `get_goal`、`create_goal`、`update_goal`，三者共用 `GoalToolRenderer`。卡片沿用 `goal_report` 的无边框 summary 行、靶心图标和默认收起；展开正文复用 `quickforge-goal-report-tool-body`，字号与 `goal_report` 一样统一为消息字号 ×0.8。
 - `goal-tool-history.ts` 只在调用成功后解析工具结果正文里的 compact goal JSON。摘要按工具显示读取/创建/更新，并附动作、phase 与目标；空读取显示「无目标」。phase 仅接受 active/paused/blocked/complete，activation 仅接受 armed/disarmed。
 - running、error、未返回和畸形结果不展示已记录目标。更新动作与请求中的目标/阻塞原因只作为调用前回退；成功结果优先使用服务端返回值。非 JSON 旧正文按纯文本展示，完整 JSON 仅详细模式可见。
 - 卡片是历史只读投影，不生成暂停、继续、完成或其他操作按钮。中英文案成对维护在 `goalTool*`。验证见 `tests/frontend/goal-tool-renderer.test.ts`。
@@ -58,13 +43,12 @@
 
 - `server-agent/goal-actions.ts` 的 `updateGoal`（`ServerAgent.updateGoal` 委托）对非 2xx 响应解析 body 的 `code` 字段并挂到抛出 Error 的 `.code`（message 仍取 `payload.error`，缺失时兜底 `Failed to update goal: HTTP <status>`，行为不变）；不识别的 code 原样保留，由展示层决定映射。
 - `goal-ui.ts` 新增 `GOAL_ACTION_ERROR_KEY`（11 个静态码：`GOAL_ACTIVE` / `GOAL_SESSION_BUSY` / `GOAL_BUDGET_EXHAUSTED` / `GOAL_REVISION_CONFLICT` / `GOAL_BUDGET_NOT_EXHAUSTED` / `GOAL_OBJECTIVE_REQUIRED` / `GOAL_ACTION_INVALID` / `GOAL_NOT_FOUND` / `GOAL_UNAVAILABLE` / `SESSION_NOT_FOUND` / `SESSION_PERSIST_FAILED`，i18n `goalError*` 中英成对）与 `goalActionErrorMessage(error)`：已知码显示本地化文案，未知/无码回退 Error 的英文 message，再兜底通用 `goalActionFailed`；`runGoalUiAction` 失败统一走该函数，动作面不各自翻译。
-- `goal-report-history.ts` 按 `details.type === 'goal_report_error'` 的 `details.code` 映射 15 个 `goalReportError*` key 显示本地化正文；无 code / 未知码（含历史旧数据与 `aborted` / `timedOut`）透传服务端原文，不猜语义。服务端错误契约见 [Goal 错误码与文案本地化](../../server/README.md#goal-错误码与文案本地化现行契约)。
 
 ---
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 6158 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 6106 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -88,11 +72,10 @@
 | `app-settings-cache.ts` | 100 | 启动 Settings 快照 store（F14）：追踪键白名单（language/外观/字号/工具展示）、结构校验读取（坏条目删除）、>4KB 跳写；`HttpStorageBackend.set` 经 `updateAppSettingSnapshotFromStorageSet` 写通，IndexedDB 不可用全程 no-op |
 | `provider-keys-cache.ts` | 139 | Provider keys 前端内存缓存：provider→key 模块级 Map（null=已确认无 key）+ in-flight 并发去重；`HttpStorageBackend` 对 provider-keys store 读穿/写通（set/delete/clear 后广播），备份导入统一失效；跨标签经 BroadcastChannel('quickforge-sync') 'provider-keys-changed' 广播互失效（sourceTabId 自忽略），通道不可用静默降级 |
 | `shared-server-agent.ts` | 522 | 共享会话 Agent 客户端 |
-| `local-tools.ts` | 94 | QuickForge 工具渲染器注册入口（仅注册逻辑）：导入时注册全部 React 渲染器（见 `tool-renderers/`），`getLocalWorkspaceTools` 透传服务端工具元数据并幂等注册 MCP 渲染器；渲染实现全部在 `tool-renderers/`，subagent 运行详情由 React 组件 `components/workspace/SubagentRunDetailContent.tsx` 承担 |
+| `local-tools.ts` | 92 | QuickForge 工具渲染器注册入口（仅注册逻辑）：导入时注册全部 React 渲染器（见 `tool-renderers/`），`getLocalWorkspaceTools` 透传服务端工具元数据并幂等注册 MCP 渲染器；渲染实现全部在 `tool-renderers/`，subagent 运行详情由 React 组件 `components/workspace/SubagentRunDetailContent.tsx` 承担 |
 | `tool-renderers/` | — | QuickForge 工具渲染器 React 实现集（按工具分文件，由原 local-tools 内联模板迁为 React）：`shared.tsx` 承载共用纯函数、attribute 驱动自定义元素（`quickforge-elapsed-time` / `quickforge-tool-marquee`）与 React 节点工厂（图标/状态/diff/按钮/code-block）；`local-workspace-tool-renderer.tsx`（本地工作区工具通用卡）、`subagent-tool-renderer.tsx`、`workflow-tool-renderer.tsx`（run_workflow 聊天摘要入口卡）；运行详情 `WorkflowRunDetailContent` 的 Agent 行已改为轻量入口（图标 + 任务名 + profile + 状态 + 外链提示），点击仍经 `subagentRunStore` + `OPEN_SUBAGENT_RUN_EVENT` 打开原 subagent 详情，不再调用 `renderSubagentRunSummary`（因此不显示当前工具跑马灯）、`generate-image-tool-renderer.tsx`、`ask-user-tool-renderer.tsx`（含 `askUserReviewRowsFromDetails` 回执行提取）、`goal-report-tool-renderer.tsx`、`goal-tool-renderer.tsx`（get/create/update goal 只读卡）、`todo-write-tool-renderer.tsx`、`mcp-tool-renderer.tsx`（含 `parseMcpToolName`）；`index.ts` 统一导出。渲染器 `render()` 返回 `{ content: ReactNode, isCustom }`，class 链与 DOM 结构逐字复刻原模板 |
 | `tool-renderer-registry.ts` | — | 纯本地工具渲染器 registry（self-hosted-chat-ui T2/T8）：模块级 `Map<string, ToolRenderer>`，`registerToolRenderer` 覆盖同名注册、`getToolRenderer` 立即返回、未知工具返回 `undefined`（无任何包级回退）；`ToolRenderResult.content` 为纯 `ReactNode`，无 DOM 宿主、无跨会话共享渲染器，chat / side chat / subagent trace 共用同一批实现；`render(params, result, isStreaming?, options?)` 的第四个参数带 `toolCallId`，渲染器用它作开合记忆的 key |
 | `code-highlight.ts` | 2654 | 自研聊天代码块语法高亮（无新依赖，对齐轮补齐 highlight.js 移除后的迁移缺口）：每语言族一个单遍线性 sticky-regex tokenizer（O(n)、无嵌套量词，防回溯灾难），16 组既有语言（javascript/jsx、typescript/tsx、json、bash/sh、python、css/scss/less、html/xml/svg、sql、java、c、cpp、go、rust、yaml、markdown、diff）+ 对齐轮新增 9 组（toml、ini、dockerfile、makefile、powershell、graphql、protobuf、nginx、apache），共 25 组（别名见 `LANGUAGE_ALIASES`），token → `qf-hl-*` class（13 个 token：comment/string/keyword/number/function/builtin/property/punct/tag/attr/addition/deletion/plain；其中 `punct` 与 `plain` 无独立样式——旧调色板没有 `.hljs-punctuation` 规则，故不声明 `--qf-hl-punct` 变量、标点与 plain 段一并继承正文字色；`addition`/`deletion` 对应旧 `.hljs-addition`/`.hljs-deletion` 的前景+底色对，`--qf-hl-addition/deletion-bg\|fg` 逐字等于旧 `--syntax-addition/deletion-*` 的亮/暗取值）；diff fence 严格按旧 highlight.js `Diff` 语法顺序 meta（hunk 头与 `***`/`---` 范围头，复用 `--qf-hl-number` 即旧 `.hljs-meta` 的 `--syntax-constant` 色）→ 注释（`Index: `/`index`/`===`/`---`/`*** `/`+++`/`diff --git` 整行、15 星分隔行）→ `+`/`!` 增行 → `-` 删行；超过 `MAX_HIGHLIGHT_LENGTH`（200KB）回退单一 plain 段；未注册的语言名改走保守通用回退 `tokenizeGeneric`（不再整块纯文本，纯文本仅限 `text`/`plaintext`/`txt`、空名与无判别 token 的输入；仍不做 hljs 式语言自动猜测）。已知局限为阅读级近似：JS/TS 模板串插值不再分词、正则字面量按前置显著 token 启发式（含 `/` 的字符类可提前截断）、JSX/Rust 嵌套注释与 bash heredoc/YAML block scalar 近似、流式中未闭合串/注释吞到行/块尾并随文本到达自愈。供 `chat/surface/CodeBlock.tsx` 消费；回归 `tests/frontend/code-highlight.test.ts` |
-| `goal-report-history.ts` | — | Goal 工具历史只读投影：成功 `details.type === 'goal_report_result'` 的 goal 提取摘要/验收/范围；错误、运行中与缺失结果不冒充计划成功 |
 | `render-cache.ts` | — | 内容寻址渲染缓存（进程内 LRU）：FNV-1a 摘要定位桶 + **命中时逐段严格比较原字符串**，摘要碰撞只会退化为 miss，绝不返回另一段内容的产物；`ContentCache` / `memoizeContent` / `memoizeContentAsync`（异步版本合并 in-flight）。接入 `chat-math.ts`（定界符预处理）、`code-highlight.ts`（`(language, code)` → segment 数组）、`mermaid-renderer.ts`（源码 → SVG）；产物只取决于输入内容，与组件生命周期无关，因此会话切换整树 remount 时这些计算不再重复。缓存值是共享只读产物，调用方不得原地修改。未缓存 `react-markdown` 元素树——remount 时 React 仍会重新执行 `ReactMarkdown`，缓存元素对象无法跳过 parse + 插件流水线 |
 | `session-open-timing.ts` | — | 会话打开耗时埋点：`performance.mark` 四段（click / load-start / first-paint / ready），`readSessionOpenTiming` 汇总 `clickToReadyMs` / `clickToFirstPaintMs` / `loadToReadyMs`；纯旁路，Performance API 缺失或会话 id 非法时静默跳过。用于验证打开会话优化的效果与防回退，见 [会话打开快路径](../../../architecture/session-open-fast-path.zh-CN.md) |
 | `session-view-pool.ts` | — | 会话视图保活池的**纯策略**：给定各视图的 `weight`（渲染行数近似）与访问序，选出要保留挂载的 key。默认保留 1 个非活跃视图 + 1500 行总量预算；活跃视图先计入预算且永不淘汰（超大会话会独占预算，退化为改动前的行为）。跳过超大视图用 `continue` 而非 `break`，避免一个巨型会话把其他会话的保活全部饿死。无 DOM 依赖，可直接单测 |
@@ -166,7 +149,7 @@
 | `deleted-project-recovery.ts` | 46 | 项目被删后的恢复决策：`ready` / 当前会话项目 / 项目列表（刻意不含 bot 目录）/ `activeProject` / `recoveringProjectId` → `none` / `project` / `global` 三选一 |
 | `desktop-app.ts` | 33 | 「是否运行在桌面端」唯一判定：`isDesktopApp()` 优先读 preload 同步暴露的 `window.QuickForgeDesktop.isDesktop`（消除 `dom-ready` 异步注入的首屏竞态），兼容主进程注入的 `__quickforgeDesktopApp` 与 `body.quickforge-desktop-app`，取代此前散在更新检查 / 连接提示 / 关于页的几份表达式；`getDesktopPlatform()` 取桌面端平台，非桌面端返回 null |
 | `desktop-autostart-bridge.ts` | 44 | 开机自启动的窄桥：渲染进程只会 `getState` / `setEnabled`，路径、`--hidden` 启动参数与注册表细节全在主进程（`desktop/autostart-contract.mjs`）；回包一律归一化，不支持的平台上 `openAtLogin` 强制为 false，非桌面端返回 null |
-| `browser-stream-client.ts` | 318 | 全栈实时 CDP 浏览器前端客户端：连接 `/api/browser/stream`（指数退避重连、离线命令合并并在 open 后 flush、状态/画面帧/点击高亮分发与卸载清理），以及 `fetchBrowserStatus` 探测 |
+| `browser-stream-client.ts` | 321 | 全栈实时 CDP 浏览器前端客户端：连接 `/api/browser/stream`（指数退避重连、离线命令合并并在 open 后 flush、状态/画面帧/点击高亮分发与卸载清理），以及 `fetchBrowserStatus` 探测 |
 | `font-size-settings.ts` | 119 | 字号设置：界面 / 消息两套 px（范围 12–18、默认 13），含一次性强制 13px 迁移键 `font-size-settings-force-13px-v1` |
 | `global-memory-tool-output.ts` | 42 | `manage_global_memory` 的输出文案投影：`formatManageGlobalMemoryOutput` 把空内容 / 已保存映射成 i18n key，**写入按 `details.target` 分流**（`workspace` → 「本 bot 的记忆已保存」，其余含无 target 的历史消息 → 「全局记忆已保存」），流式中不提前报结果 |
 | `inline-card-submission.ts` | 62 | 内联卡片提交回执解析：`inlineCardSubmissionFromDetails(details)` 从用户消息 `details.inlineCardSubmission` 校验并规范化回执元数据（`cardId`/`cardTitle`/`kind`（`choice`/`button`）/`actionLabel`/`actionName`/`itemTitle`/`fields` 最多 24 项/`note`）；由 `components/chat/surface/UserMessage.tsx` 消费渲染 |
@@ -207,7 +190,7 @@
 
 ## 核心模块
 
-### i18n.ts (6158 行)
+### i18n.ts (6106 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 
@@ -318,7 +301,6 @@
 
 **用途**: QuickForge 工具渲染器注册入口。渲染器实现全部为 React（见 `tool-renderers/`），本文件不再含渲染逻辑：
 
-- **注册**：导入时注册本地工作区工具（`manage_global_memory` / `read_file` / `grep_files` / `write_file` / `edit_file` / `run_command` / `present_files` / `activate_skill` / `read_skill_resource`）、`run_subagent`、`run_workflow`、`todo_write`、`ask_user`、`goal_report`；`getLocalWorkspaceTools(tools)` 仅透传服务端工具元数据（工具定义只在服务端 `server/tools/definitions.mjs` 与 `GET /api/tools`），并对 `mcp__server__tool` 名称按需幂等注册 `McpToolRenderer`（label 取服务端 label 或剥除 `[MCP:...]` 前缀的 description）。
 - **subagent 运行详情（React）**：Workspace Inspector 的运行详情由 `components/workspace/SubagentRunDetailContent.tsx` 渲染（纯逻辑与实时 store 见 `subagent-run-detail.ts`，展示层级遵循 `subagentRunBodyBlocks`），渲染后由 `syncInputClampBoxes` 幂等度量收起态；过程装饰由 `SubagentTrace` 自身承担（`getSnapshotBeforeUpdate` 释放过程组 + `componentDidUpdate` 对 `.qf-message-list` 调 `decorateProcessBlocks`），不再经由 `message-actions` 的共享入口；本文件不再提供任何详情模板或耗时徽标（耗时徽标见 `tool-renderers/shared` 的 `renderTiming`）。
 
 ### tool-renderers/
@@ -331,7 +313,6 @@
 - `workflow-tool-renderer.tsx` — run_workflow 摘要卡：聊天区只保留**一行入口**（`.quickforge-workflow-card` 是整行 `<button>`，不再是 `<details>`）。摘要显示运行状态与 Agent/工具数，运行中标题走 running sweep（与思考过程同一套 shimmer）并在标签后渲染 `quickforge-tool-marquee`（当前阶段名），右侧只留状态图标与耗时（运行中隐藏）。**不再渲染「查看详情」入口与阶段刻度短条**：整行本身可点，动作提示只保留在 `aria-label`（`workflowDetailOpenRun` / `workflowDetailOpened`），避免视觉噪音。点击时先用 `buildWorkflowRunPayload` 把渲染帧回填 `workflowRunStore`（`shouldPublishWorkflowRunPayload` 拒绝终态回退），再派发 `OPEN_WORKFLOW_RUN_EVENT`（detail 带 `runId` + payload）；App 监听后走 `requestWorkspaceInspector({ kind: 'workflow' })` 打开右侧 Tab。卡片仍通过 `activeWorkflowRunStore` 维护 `data-open` 与 aria 文案。**内联展开体与 `.quickforge-workflow-phase*` / `-tool-zone` / `-result-section` 等样式已全部删除**，明细统一在 Inspector。尚无 result 的 pending 帧显示 `workflowPreparing`；已有终态 result 但没有 workflow details（审批被拒、参数校验失败等）显示失败/完成状态与错误正文。数据契约见 `workflow-run-detail.ts` / `workflow-run-payload.ts` 与 `server/agent-workflow-runner.mjs`。
 - Inspector 侧 `src/components/workspace/WorkflowRunDetailContent.tsx`（无时间轴的单页步骤流，详见 `docs/wiki/src/components/README.md` 的同名小节）：概览 + 吸顶阶段头 + `workflowPhaseSteps` 交错的轻量 Agent 行 / ToolMessage 工具行 + 折叠日志；不再有刻度/条形/游标/网格/跨度条。失败步骤在概览给「N 个失败步骤 · 定位」，`run.error` 仍走错误横幅（折叠态只有一个错误图标，点击就地展开原文，展开后 40vh 内滚动）；日志一律默认收起，error 级只在头部留标记点。底部放脚本 / 结果抽屉，预算行随脚本 sheet 头部展示。
 - `ask-user-tool-renderer.tsx` — ask_user 卡：pending 展开列问题清单；已答/跳过历史复用回执确认步样式（`askUserReviewRowsFromDetails` 从持久化 details 提取规范化 questions/answers/skipped/skipReason/remark，`answers` 为 null 或缺失时不丢弃回执，按问映射 `undefined`，跳过态带 `quickforge-ask-review-skip` 原因行与 `quickforge-ask-review-row--skipped` 行态）。回执改为分段渲染：选项进 `.quickforge-ask-answer-choice`（每项 `.quickforge-ask-answer-chip`），自定义补充独立为 `.quickforge-ask-answer-extra`（`-label` = `askUserExtraLabel`、`-text` 为正文），仅有自由回答时直接显示正文，不标成补充或未选择，两段皆空才落 `askUserUnanswered`；切分复用 `ask-user-card.ts` 导出的 `splitAskAnswer`（回执与历史回显统一走该函数）。`reviewRemark` 不再排除 `skipped`：跳过/超时态同样回显卡片级补充信息。非 detailed 省略 output 文本块，detailed 仍保留原始 input/output。
-- `goal-report-tool-renderer.tsx` / `todo-write-tool-renderer.tsx` — 历史只读投影（视图模型见 `goal-report-history.ts` / `todo-write-history.ts`），固定默认折叠（`initiallyOpen={false}`，不随任何设置变化）、detailed 只决定是否附原始 JSON、不影响开合。`todo-write-tool-renderer.tsx` 不再自带状态图标与 label 映射：三态图标来自 `src/lib/todo-status-icon.tsx`、文案经 `TODO_STATUS_LABEL_KEY` 走共享映射（与 Composer 胶囊、置顶摘要一致）。
 - `mcp-tool-renderer.tsx` — MCP 动态渲染器（summary 行 server / 原名 / 参数摘要，`parseMcpToolName` 解析 `mcp__server__tool`）。
 - `index.ts` — 统一导出，`local-tools.ts` 注册入口消费。
 

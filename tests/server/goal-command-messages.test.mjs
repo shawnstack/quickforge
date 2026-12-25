@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { GOAL_MAX_OBJECTIVE_CHARS } from '../../server/agent-goal-state.mjs'
+import { GOAL_MAX_OBJECTIVE_CHARS } from '../../server/goal/state.mjs'
 
 const mocks = vi.hoisted(() => ({ readStore: vi.fn(async () => ({})) }))
 

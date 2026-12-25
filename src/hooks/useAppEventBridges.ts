@@ -36,9 +36,9 @@ export function useAppEventBridges(context: {
     setArtifactPreviewOpen,
   } = context
 
-  const requestLiveBrowserPanel = useCallback(() => {
+  const requestLiveBrowserPanel = useCallback((browserSessionId: string) => {
     setArtifactPreviewOpen(false)
-    requestWorkspaceInspector({ projectId: currentToolProjectId, kind: 'browser' })
+    requestWorkspaceInspector({ projectId: currentToolProjectId, kind: 'browser', browserSessionId })
   }, [currentToolProjectId, requestWorkspaceInspector, setArtifactPreviewOpen])
 
   useEffect(() => subscribeToAgentEvents((event) => {
@@ -46,7 +46,7 @@ export function useAppEventBridges(context: {
     const toolName = typeof event.toolName === 'string' ? event.toolName : ''
     if (!toolName.startsWith('mcp__browser__') && !toolName.startsWith('mcp__desktop-browser__')) return
     if (event.sessionId !== currentSessionId) return
-    requestLiveBrowserPanel()
+    requestLiveBrowserPanel(`agent-browser:${event.sessionId}`)
   }), [currentSessionId, requestLiveBrowserPanel])
 
   useEffect(() => {

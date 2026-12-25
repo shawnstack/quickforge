@@ -1,7 +1,7 @@
 import { logger } from '../utils/logger.mjs'
 import { emitSessionEvent } from '../agent-session-events.mjs'
 import { persistSession } from '../agent-persistence.mjs'
-import { isGoalActiveStatus } from '../agent-goal-state.mjs'
+import { isGoalActivePhase } from './state.mjs'
 import { createGoalService } from './service.mjs'
 import { isGoalSessionStopped } from './waiters.mjs'
 
@@ -33,7 +33,7 @@ export function serviceFor(session) {
     service = createGoalService()
     service.loadSession(session.sessionId, {
       events: Array.isArray(session.goalEvents) ? session.goalEvents : null,
-      legacyGoal: session.goal || null,
+      goalSnapshot: session.goal || null,
     })
     services.set(session.sessionId, service)
   }
@@ -84,8 +84,8 @@ export async function commitGoal(session) {
   const persisted = await persistGoal(session)
   if (isGoalSessionStopped(session)) return persisted
   emitGoalUpdated(session)
-  const wasActive = Boolean(previousGoal && isGoalActiveStatus(previousGoal.status))
-  const isActive = Boolean(session.goal && isGoalActiveStatus(session.goal.status))
+  const wasActive = Boolean(previousGoal && isGoalActivePhase(previousGoal.phase))
+  const isActive = Boolean(session.goal && isGoalActivePhase(session.goal.phase))
   if (wasActive !== isActive) {
     try {
       await runnerDeps.refreshTools?.(session)

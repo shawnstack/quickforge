@@ -9,7 +9,6 @@ import {
   activeGoalStatus,
   failGoalRunOnPersist,
   finishGoalRun,
-  recordGoalToolExecution,
   settleDeferredGoalContinuation,
 } from './goal/engine.mjs'
 import {
@@ -164,7 +163,6 @@ export function subscribeAgentSessionEvents(session) {
   agent.subscribe(async (event) => {
     const timedEvent = addToolTimingToEvent(session, event)
     updateRuntimeToolExecution(session, timedEvent)
-    if (timedEvent.type === 'tool_execution_end') recordGoalToolExecution(session, timedEvent)
     const eventEndStatus = event.type === 'agent_end'
       ? session.agent.signal?.aborted
         ? 'aborted'

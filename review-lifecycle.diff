@@ -1,0 +1,229 @@
+diff --git a/server/agent-manager.mjs b/server/agent-manager.mjs
+index 8c743564..f6bbc1fb 100644
+--- a/server/agent-manager.mjs
++++ b/server/agent-manager.mjs
+@@ -79,8 +79,7 @@ import { refreshSessionRuntime } from './agent-session-lifecycle.mjs'
+ configureGoalRunner({
+   beginTurn: beginSessionTurn,
+   endTurn: endSessionTurn,
+-  // Goal tools only exist while the session has an active goal (legacy
+-  // `goal_report`, v2 `get_goal`/`create_goal`/`update_goal`), so the tool set
++  // Goal tools only exist while the session has an active goal (`get_goal`/`create_goal`/`update_goal`), so the tool set
+   // is rebuilt whenever that flips (created/confirmed/finished).
+   refreshTools: (session) => rebuildSessionTools(session),
+   // Goal rounds bypass runPrompt and call agent.prompt directly, so they get
+diff --git a/server/agent-persistence.mjs b/server/agent-persistence.mjs
+index cda6d577..0318dca5 100644
+--- a/server/agent-persistence.mjs
++++ b/server/agent-persistence.mjs
+@@ -8,7 +8,7 @@ import {
+   sessionMessagesTailDigest,
+ } from './session-state-service.mjs'
+ import { emitSessionEvent } from './agent-session-events.mjs'
+-import { goalMetadataSummary } from './agent-goal-state.mjs'
++import { goalMetadataSummaryV2 } from './goal/state.mjs'
+ 
+ let materializeTranscript = null
+ 
+@@ -285,7 +285,6 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
+     goalEvents: Array.isArray(session.goalEvents) && session.goalEvents.length
+       ? session.goalEvents
+       : undefined,
+-    goalEngine: session.goalEngine === 'v2' ? 'v2' : undefined,
+     authorizedExternalReadPaths: Array.isArray(session.authorizedExternalReadPaths) && session.authorizedExternalReadPaths.length
+       ? session.authorizedExternalReadPaths
+       : undefined,
+@@ -348,7 +347,7 @@ async function persistSessionUnlocked(session, options = {}, diagnostics = null)
+       usageBefore: contextCompaction.usageBefore,
+     } : undefined,
+     idleRetention: session.idleRetention || undefined,
+-    goal: goalMetadataSummary(goalBody),
++    goal: goalMetadataSummaryV2(goalBody),
+   }
+ 
+   let persistedMetadata
+diff --git a/server/agent-session-lifecycle.mjs b/server/agent-session-lifecycle.mjs
+index 1610bc80..70d1d29d 100644
+--- a/server/agent-session-lifecycle.mjs
++++ b/server/agent-session-lifecycle.mjs
+@@ -18,8 +18,6 @@ import { createApprovalPromise } from './agent-approval-orchestrator.mjs'
+ import { isMcpToolName, isReadOnlyMcpTool } from './mcp/registry.mjs'
+ import { isPluginToolName } from './plugins/registry.mjs'
+ import {
+-  goalPlanningToolBlockReason,
+-  goalRunSettlementToolBlockReason,
+   stopGoalForSession,
+ } from './goal/engine.mjs'
+ import {
+@@ -45,6 +43,7 @@ import { resetIdleTimer } from './agent-idle-recycler.mjs'
+ import { subscribeAgentSessionEvents } from './agent-run-events.mjs'
+ import { cancelPendingNextIntents } from './next-intents/service.mjs'
+ import { currentSessionTurnId } from './agent-turn-ids.mjs'
++import { releaseBrowserHost } from './browser/index.mjs'
+ import {
+   refreshSessionModelBinding,
+   reconcileSessionRuntimeConfig,
+@@ -122,9 +121,7 @@ export async function createAgent(sessionId, config = {}) {
+     stateVersion = 0,
+     mcpToolsMode = 'await',
+     restoredGoal = null,
+-    goalEngine = process.env.QUICKFORGE_GOAL_ENGINE === 'legacy' ? 'legacy' : 'v2',
+   } = config
+-  const resolvedGoalEngine = goalEngine
+   const accessMode = normalizeAccessMode(rawAccessMode, yoloMode)
+   const resolvedYoloMode = yoloModeFromAccessMode(accessMode)
+   const mcpWaitForConnections = mcpToolsMode !== 'cached'
+@@ -240,21 +237,16 @@ export async function createAgent(sessionId, config = {}) {
+       const toolCallId = context.toolCall?.id
+       const currentSession = agentSessions.get(sessionId)
+       const isBotSession = currentSession?.projectContext?.project?.kind === 'bot' || String(currentSession?.sessionId || sessionId).startsWith('bot-')
+-      if (isBotSession && ['todo_write', 'goal_report', 'get_goal', 'create_goal', 'update_goal'].includes(toolName)) {
++      if (isBotSession && ['todo_write', 'get_goal', 'create_goal', 'update_goal'].includes(toolName)) {
+         return { block: true, reason: 'Bot sessions do not use Todo or Goal tools.' }
+       }
+       const commandPermissionError = commandToolPermissionError(currentSession, toolName)
+       if (commandPermissionError) return { block: true, reason: commandPermissionError }
+-      const goalPlanningError = goalPlanningToolBlockReason(currentSession, toolName, context.args)
+-      if (goalPlanningError) return { block: true, reason: goalPlanningError }
+-      const goalSettlementError = goalRunSettlementToolBlockReason(currentSession, toolName)
+-      if (goalSettlementError) return { block: true, reason: goalSettlementError }
+       const isSkillTool = toolName === 'activate_skill' || toolName === 'read_skill_resource'
+       if (isSkillTool) return undefined
+       if (
+         toolName === 'ask_user'
+         || toolName === 'todo_write'
+-        || toolName === 'goal_report'
+         || toolName === 'get_goal'
+         || toolName === 'create_goal'
+         || toolName === 'update_goal'
+@@ -346,7 +338,6 @@ export async function createAgent(sessionId, config = {}) {
+     initialNextIntentsRevision,
+     systemPrompt,
+     initialGoal,
+-    resolvedGoalEngine,
+   })
+ 
+   subscribeAgentSessionEvents(session)
+@@ -403,6 +394,7 @@ export async function destroyAgent(sessionId) {
+   await persistSession(session).catch(() => undefined)
+ 
+   session.eventBus.removeAllListeners()
++  await releaseBrowserHost(`agent-browser:${sessionId}`).catch(() => {})
+   agentSessions.delete(sessionId)
+   clearSessionLease(sessionId, { force: true })
+ }
+diff --git a/server/routes/agent/session-routes.mjs b/server/routes/agent/session-routes.mjs
+index 00f5dd67..e53df399 100644
+--- a/server/routes/agent/session-routes.mjs
++++ b/server/routes/agent/session-routes.mjs
+@@ -28,8 +28,10 @@ import {
+   stripSplitSessionState,
+ } from '../../agent-manager.mjs'
+ import { agentSessions } from '../../agent-session-store.mjs'
+-import { isGoalAction } from '../../agent-goal-state.mjs'
++import { isGoalAction } from '../../goal/engine.mjs'
+ import { assertSessionWriteAccess, isSelfSessionRequest } from './lease.mjs'
++import { readProjectConfig } from '../../project-config.mjs'
++import { recordBotManagedProject } from '../../bots.mjs'
+ 
+ const RESTORE_ONLY_AGENT_CONFIG_FIELDS = [
+   'restoredGoal',
+@@ -48,6 +50,15 @@ function clientAgentConfig(body) {
+   return config
+ }
+ 
++async function recordBotSpawnProject(req, config) {
++  const parentSessionId = req.headers['x-quickforge-agent-session']
++  if (typeof parentSessionId !== 'string' || !parentSessionId || config.scope !== 'project' || typeof config.projectId !== 'string' || !config.projectId) return
++  const projectConfig = await readProjectConfig()
++  const project = projectConfig.projects.find((item) => item.id === config.projectId)
++  if (!project || project.kind === 'bot') return
++  await recordBotManagedProject(parentSessionId, config.projectId)
++}
++
+ /** Handle session creation, restoration, queries, settings, prompts, and run controls. */
+ export async function handleSessionCoreRoute(req, res, url, context, sessionId, subPath, parts) {
+   if (req.method === 'POST' && subPath === 'prompt') {
+@@ -228,6 +239,11 @@ export async function handleSessionCoreRoute(req, res, url, context, sessionId,
+       config = { ...clientConfig, modelAccessContext: context, resolvePersistedModel: true }
+     }
+     const session = await createAgent(sessionId, config)
++    try {
++      await recordBotSpawnProject(req, config)
++    } catch (error) {
++      logger.warn(`Failed to record Bot managed project for ${sessionId}:`, error)
++    }
+     sendJson(res, 200, {
+       sessionId: session.sessionId,
+       status: session.status,
+diff --git a/server/session-lifecycle/runtime-init.mjs b/server/session-lifecycle/runtime-init.mjs
+index 3ea8c18a..46f159f4 100644
+--- a/server/session-lifecycle/runtime-init.mjs
++++ b/server/session-lifecycle/runtime-init.mjs
+@@ -24,7 +24,6 @@ import { getExperiencesRevision } from '../experiences.mjs'
+ import { getPluginsRevision } from '../plugins/runtime-state.mjs'
+ import { getNextIntentsSettingsRevision } from '../next-intents/settings.mjs'
+ import { buildSystemPrompt } from '../session-utils.mjs'
+-import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
+ import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
+ import { sessionSkillsContext } from '../tool-wiring.mjs'
+ import {
+@@ -282,9 +281,9 @@ export async function resolveSessionCreationContext({
+   source = null,
+   restoredGoal,
+ }) {
+-  const initialGoal = restoredGoal?.phase
++  const initialGoal = normalizeGoalV2(restoredGoal, { sessionId })
+     ? goalViewV2(normalizeGoalV2(restoredGoal, { sessionId }), { activation: 'disarmed', runtime: 'idle' })
+-    : goalAfterRestore(normalizeGoalState(restoredGoal, { sessionId }), Date.now())
++    : null
+ 
+   let projectContext = null
+   if (projectId) {
+@@ -427,7 +426,6 @@ export function createSessionRecord({
+   initialNextIntentsRevision = null,
+   systemPrompt,
+   initialGoal,
+-  resolvedGoalEngine,
+ }) {
+   const eventBus = new EventEmitter()
+   eventBus.setMaxListeners(100)
+@@ -501,7 +499,6 @@ export function createSessionRecord({
+     nextIntentsAbortController: null,
+     managedSystemPrompt: systemPrompt == null,
+     goal: initialGoal,
+-    goalEngine: resolvedGoalEngine,
+     goalEvents: Array.isArray(config.goalEvents) ? config.goalEvents : null,
+     goalRun: null,
+     goalStats: null,
+diff --git a/server/session-lifecycle/storage-sync.mjs b/server/session-lifecycle/storage-sync.mjs
+index acb136a6..f1f0b898 100644
+--- a/server/session-lifecycle/storage-sync.mjs
++++ b/server/session-lifecycle/storage-sync.mjs
+@@ -1,7 +1,7 @@
+ import { atomicUpdate, readSessionValue } from '../storage.mjs'
+ import { readSessionStateRecord, storedMessagesState, sessionMessagesTailDigest } from '../session-state-service.mjs'
+ import { logger } from '../utils/logger.mjs'
+-import { normalizeGoalState } from '../agent-goal-state.mjs'
++import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
+ import { normalizeAccessMode } from '../agent-access-mode.mjs'
+ import { stripStorageOwnedStateFields, canonicalStateJson } from '../agent-persistence.mjs'
+ import { agentSessions, pendingRestores } from '../agent-session-store.mjs'
+@@ -117,7 +117,8 @@ export async function syncSessionFromStorageWith(sessionId, { restoreAgent, rese
+       ...(Array.isArray(stored.authorizedExternalReadPaths) ? stored.authorizedExternalReadPaths : []),
+       ...(Array.isArray(session.authorizedExternalReadPaths) ? session.authorizedExternalReadPaths : []),
+     ])
+-    const storedGoal = normalizeGoalState(stored.goal, { sessionId })
++    const normalizedGoal = normalizeGoalV2(stored.goal, { sessionId })
++    const storedGoal = normalizedGoal ? goalViewV2(normalizedGoal, { activation: session.goal?.activation || 'disarmed', runtime: session.goal?.runtime || 'idle' }) : null
+     if (storedGoal && (!session.goal || storedGoal.revision > session.goal.revision)) {
+       session.goal = storedGoal
+     }
+@@ -182,7 +183,6 @@ async function restoreAgentUnlocked(sessionId, createAgent) {
+       restoredGoal: sessionData.goal || null,
+       authorizedExternalReadPaths: sessionData.authorizedExternalReadPaths,
+       goalEvents: Array.isArray(sessionData.goalEvents) ? sessionData.goalEvents : null,
+-      goalEngine: sessionData.goalEngine === 'v2' ? 'v2' : undefined,
+     })
+     const createMs = Date.now() - createStartedAt
+     const restoreMs = Date.now() - startedAt

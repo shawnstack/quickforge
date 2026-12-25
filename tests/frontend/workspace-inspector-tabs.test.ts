@@ -114,7 +114,7 @@ describe('workspace inspector tabs persistence', () => {
 
   it('serializes only restorable tab state and restores file readers as loading', () => {
     const tabs: WorkspacePanelTab[] = [
-      { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173' },
+      { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
       { id: 'subagent-9', kind: 'subagent', subagentRun: { runId: 'run-1' } as WorkspacePanelTab['subagentRun'] },
       { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
       { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' }, reloadNonce: 4 },
@@ -140,7 +140,7 @@ describe('workspace inspector tabs persistence', () => {
     const serialized = serializePanelTabs(tabs, 'reader-4')
     expect(serialized).toEqual({
       tabs: [
-        { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173' },
+        { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
         { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
         { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' } },
         { id: 'document-7', kind: 'document', document: { path: 'docs/slides.pptx', format: 'pptx' } },
@@ -151,7 +151,7 @@ describe('workspace inspector tabs persistence', () => {
     })
 
     expect(normalizePersistedPanelTabs(serialized.tabs)).toEqual([
-      { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173' },
+      { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
       { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
       { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' } },
       { id: 'document-7', kind: 'document', document: { path: 'docs/slides.pptx', format: 'pptx' } },

@@ -11,6 +11,7 @@ import {
 import { getBrowserHost } from '../browser/index.mjs'
 import { BROWSER_MCP_SERVER_NAME, createBrowserInMemoryTransport } from '../browser/mcp-tools.mjs'
 import { logger } from '../utils/logger.mjs'
+import { browserCallMeta } from './browser-call-context.mjs'
 
 const CONNECT_TIMEOUT_MS = 15_000
 const CALL_TIMEOUT_MS = 120_000
@@ -493,7 +494,7 @@ export function subscribeMcpToolsetChanged(callback) {
   }
 }
 
-export async function callMcpTool(toolName, params = {}) {
+export async function callMcpTool(toolName, params = {}, context = {}) {
   await refreshMcpConnections()
   const parsed = parseMcpToolName(toolName)
   if (!parsed) {
@@ -516,7 +517,11 @@ export async function callMcpTool(toolName, params = {}) {
   const controller = new AbortController()
   const result = await withTimeout(
     connection.client.callTool(
-      { name: tool.name, arguments: params || {} },
+      {
+        name: tool.name,
+        arguments: params || {},
+        ...((browserCallMeta(parsed.serverName, context)) ? { _meta: browserCallMeta(parsed.serverName, context) } : {}),
+      },
       undefined,
       { signal: controller.signal, timeout: CALL_TIMEOUT_MS },
     ),

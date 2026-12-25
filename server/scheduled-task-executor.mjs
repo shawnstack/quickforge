@@ -283,9 +283,9 @@ export async function executeTask(task, trigger = 'schedule', onStarted) {
         if (!goal) throw new Error('定时任务未能创建 Goal，请查看关联会话中的提示。')
         const completion = await waitForGoalCompletion(sessionId, goal.id)
         return {
-          ok: completion.goal.status === 'completed',
-          aborted: completion.goal.status === 'cancelled',
-          error: completion.goal.status === 'completed' ? undefined : (completion.goal.blocker || `Goal ${completion.goal.status}`),
+          ok: completion.goal.phase === 'complete',
+          aborted: completion.goal.lastRun?.outcome === 'cancelled',
+          error: completion.goal.phase === 'complete' ? undefined : (completion.goal.blocker?.message || `Goal ${completion.goal.phase}`),
           messages: completion.messages,
         }
       }

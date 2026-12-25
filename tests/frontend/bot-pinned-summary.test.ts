@@ -63,6 +63,14 @@ describe('Bot pinned summary', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
+  it('shows projects recorded from bot spawn in the pinned summary', () => {
+    const input = fixture()
+    input.managedProjects = [{ id: 'project-a', name: 'quickforge', path: 'C:/work/quickforge' }]
+    const html = renderPinnedSummary({ botSummary: input, mobileShell: true })
+    expect(html).toContain('管理中的项目')
+    expect(html).toContain('quickforge')
+  })
+
   it('minimizes into a live Bot capsule and restores without opening a second timeline', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     const input = fixture()

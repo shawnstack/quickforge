@@ -70,7 +70,7 @@ describe('system prompt', () => {
     const source = await import('node:fs/promises').then((fs) => fs.readFile(new URL('../../server/agent-session-lifecycle.mjs', import.meta.url), 'utf8'))
     const normalized = source.replace(/\s+/g, ' ')
     expect(normalized).toContain(
-      "if ( toolName === 'ask_user' || toolName === 'todo_write' || toolName === 'goal_report' || toolName === 'get_goal' || toolName === 'create_goal' || toolName === 'update_goal' ) return undefined",
+      "if ( toolName === 'ask_user' || toolName === 'todo_write' || toolName === 'get_goal' || toolName === 'create_goal' || toolName === 'update_goal' ) return undefined",
     )
   })
 

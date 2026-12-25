@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Activity, ArrowUpRight, ChevronRight, FileText, MessageSquare, MoonStar } from 'lucide-react'
+import { Activity, ArrowUpRight, ChevronRight, FileText, FolderKanban, MessageSquare, MoonStar } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { isInsideHiddenView } from '@/lib/session-view-activity'
 import { cn } from '@/lib/utils'
@@ -93,6 +93,19 @@ export function BotPinnedSummary({ input, view, children, onNavigate }: {
         {hero.mode === 'alert' && failure && <div className="mt-1 text-xs text-destructive">{failure}</div>}
         {hero.action && <button type="button" className="mt-1 inline-flex items-center gap-1 py-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={openAction}>{hero.action}<ArrowUpRight className="size-3.5" /></button>}
       </div>
+      {input.managedProjects?.length ? (
+        <section className="border-t border-[color-mix(in_oklab,var(--border)_40%,transparent)] py-3">
+          <h3 className="mb-1 text-xs font-medium text-muted-foreground">{l.projects}</h3>
+          <div className="space-y-0.5">
+            {input.managedProjects.map((project) => (
+              <div key={project.id} className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1.5 text-sm">
+                <FolderKanban className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate" title={project.path}>{project.name}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <ActivityList items={recent} view={view} title={l.recent} onNavigate={onNavigate} />
       <ActivityList items={away} view={view} title={l.away} onNavigate={onNavigate} />
       <div className="empty:hidden border-t border-[color-mix(in_oklab,var(--border)_40%,transparent)] py-3">{children}</div>

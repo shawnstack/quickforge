@@ -51,7 +51,7 @@ export function wrapToolDefinition(definition, context, toolPermissions) {
   }
 }
 
-export function wrapMcpToolDefinition(definition, toolPermissions) {
+export function wrapMcpToolDefinition(definition, toolPermissions, context = {}) {
   return {
     ...definition,
     execute: async (_toolCallId, params) => {
@@ -62,7 +62,10 @@ export function wrapMcpToolDefinition(definition, toolPermissions) {
 
       const startedAt = Date.now()
       const startedAtPerf = performance.now()
-      const result = await callMcpTool(definition.name, params || {})
+      const result = await callMcpTool(definition.name, params || {}, {
+        sessionId: context?.sessionId || null,
+        browserSessionId: context?.browserSessionId || 'user-browser',
+      })
       const finishedAt = Date.now()
       const durationMs = Math.max(0, Math.round(performance.now() - startedAtPerf))
       if (result.isError) {

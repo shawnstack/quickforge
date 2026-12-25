@@ -18,8 +18,6 @@ import { createApprovalPromise } from './agent-approval-orchestrator.mjs'
 import { isMcpToolName, isReadOnlyMcpTool } from './mcp/registry.mjs'
 import { isPluginToolName } from './plugins/registry.mjs'
 import {
-  goalPlanningToolBlockReason,
-  goalRunSettlementToolBlockReason,
   stopGoalForSession,
 } from './goal/engine.mjs'
 import {
@@ -45,6 +43,7 @@ import { resetIdleTimer } from './agent-idle-recycler.mjs'
 import { subscribeAgentSessionEvents } from './agent-run-events.mjs'
 import { cancelPendingNextIntents } from './next-intents/service.mjs'
 import { currentSessionTurnId } from './agent-turn-ids.mjs'
+import { releaseBrowserHost } from './browser/index.mjs'
 import {
   refreshSessionModelBinding,
   reconcileSessionRuntimeConfig,
@@ -122,9 +121,7 @@ export async function createAgent(sessionId, config = {}) {
     stateVersion = 0,
     mcpToolsMode = 'await',
     restoredGoal = null,
-    goalEngine = process.env.QUICKFORGE_GOAL_ENGINE === 'legacy' ? 'legacy' : 'v2',
   } = config
-  const resolvedGoalEngine = goalEngine
   const accessMode = normalizeAccessMode(rawAccessMode, yoloMode)
   const resolvedYoloMode = yoloModeFromAccessMode(accessMode)
   const mcpWaitForConnections = mcpToolsMode !== 'cached'
@@ -240,21 +237,16 @@ export async function createAgent(sessionId, config = {}) {
       const toolCallId = context.toolCall?.id
       const currentSession = agentSessions.get(sessionId)
       const isBotSession = currentSession?.projectContext?.project?.kind === 'bot' || String(currentSession?.sessionId || sessionId).startsWith('bot-')
-      if (isBotSession && ['todo_write', 'goal_report', 'get_goal', 'create_goal', 'update_goal'].includes(toolName)) {
+      if (isBotSession && ['todo_write', 'get_goal', 'create_goal', 'update_goal'].includes(toolName)) {
         return { block: true, reason: 'Bot sessions do not use Todo or Goal tools.' }
       }
       const commandPermissionError = commandToolPermissionError(currentSession, toolName)
       if (commandPermissionError) return { block: true, reason: commandPermissionError }
-      const goalPlanningError = goalPlanningToolBlockReason(currentSession, toolName, context.args)
-      if (goalPlanningError) return { block: true, reason: goalPlanningError }
-      const goalSettlementError = goalRunSettlementToolBlockReason(currentSession, toolName)
-      if (goalSettlementError) return { block: true, reason: goalSettlementError }
       const isSkillTool = toolName === 'activate_skill' || toolName === 'read_skill_resource'
       if (isSkillTool) return undefined
       if (
         toolName === 'ask_user'
         || toolName === 'todo_write'
-        || toolName === 'goal_report'
         || toolName === 'get_goal'
         || toolName === 'create_goal'
         || toolName === 'update_goal'
@@ -346,7 +338,6 @@ export async function createAgent(sessionId, config = {}) {
     initialNextIntentsRevision,
     systemPrompt,
     initialGoal,
-    resolvedGoalEngine,
   })
 
   subscribeAgentSessionEvents(session)
@@ -403,6 +394,7 @@ export async function destroyAgent(sessionId) {
   await persistSession(session).catch(() => undefined)
 
   session.eventBus.removeAllListeners()
+  await releaseBrowserHost(`agent-browser:${sessionId}`).catch(() => {})
   agentSessions.delete(sessionId)
   clearSessionLease(sessionId, { force: true })
 }

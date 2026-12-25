@@ -15,7 +15,6 @@ import {
 import {
   createGoalEvent,
   foldGoalEvents,
-  migrateLegacyGoal,
 } from './store.mjs'
 
 function emptySession() {
@@ -111,19 +110,17 @@ export function createGoalService(options = {}) {
   }
 
   return {
-    loadSession(sessionId, { events = null, legacyGoal = null } = {}) {
+    loadSession(sessionId, { events = null, goalSnapshot = null } = {}) {
       const state = emptySession()
       state.sessionId = sessionId
       if (Array.isArray(events) && events.length) {
         applyFold(state, events)
-      } else if (legacyGoal) {
-        const migrated = migrateLegacyGoal(legacyGoal, {
-          sessionId,
-          at: new Date(now()).toISOString(),
-        })
-        state.events = migrated.events
-        state.goal = migrated.goal
-        state.tombstone = migrated.tombstone
+      } else if (goalSnapshot) {
+        const normalized = normalizeGoalV2(goalSnapshot, { sessionId })
+        if (normalized) {
+          state.goal = normalized
+          state.events = [createGoalEvent({ operation: 'restore', goal: normalized, at: new Date(now()).toISOString() })]
+        }
       }
       state.activation = 'disarmed'
       state.runtime = 'idle'

@@ -27,6 +27,7 @@ import {
 } from '../panel-decoration/inline-message-editor'
 import { showRollbackConfirmPopover } from '../panel-decoration/rollback-confirm-popover'
 import { hasFailedPromptStash, runTurnErrorRetry, turnErrorKeyOf } from '../panel-decoration/turn-error-state'
+import { isGoalActive, isGoalV2, type GoalState } from '@/lib/goal'
 import type { MessageActionsConfig } from './message-actions-context'
 
 const ACTION_BUTTON_CLASS = 'pointer-events-auto inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40'
@@ -257,6 +258,10 @@ type TurnErrorLineProps = {
   config: MessageActionsConfig | null
 }
 
+function goalBlocksRetry(goal: GoalState | null | undefined): boolean {
+  return Boolean(goal && (isGoalV2(goal) ? goal.phase !== 'complete' : isGoalActive(goal.status)))
+}
+
 function iconForTurnErrorKind(kind: TurnErrorKind): string {
   switch (kind) {
     case 'timeout':
@@ -284,10 +289,6 @@ function readMessageModelLabel(message: MessageWithUsage): string | null {
   return trimmed
 }
 
-/**
- * React 原生回合错误行：以轻量左锚条呈现语义分级、简洁结论、场景化操作与
- * 可复制的原文抽屉，并同时覆盖只读/子代理轨迹视图。
- */
 export const TurnErrorLine = memo(function TurnErrorLine({
   message,
   rawError,
@@ -321,34 +322,17 @@ export const TurnErrorLine = memo(function TurnErrorLine({
   const effectiveTone = effectiveRetrying
     ? 'muted'
     : (!terminal && config !== null ? 'muted' : descriptor.tone)
-  const showRetryAction = terminal
-    && !effectiveRetrying
-    && Boolean(config?.onRetryAfterError)
-    && (lastUserMessageIndex >= 0 || hasFailedPromptStash(message))
-    && isInteractive
-    && Boolean(config?.allowRetry || config?.historyActionsDisabled)
+  const goalBlocked = goalBlocksRetry(config?.goal)
+  const showRetryAction = terminal && !effectiveRetrying && !goalBlocked && Boolean(config?.onRetryAfterError) && (lastUserMessageIndex >= 0 || hasFailedPromptStash(message)) && isInteractive && Boolean(config?.allowRetry || config?.historyActionsDisabled)
+  const showOpenGoalAction = terminal && !effectiveRetrying && goalBlocked && isInteractive && Boolean(config?.onOpenGoal)
   const retryDisabled = Boolean(config?.historyActionsDisabled) || isStreaming
   const showEscalate = terminal && escalated && !effectiveRetrying && config !== null
-  const showSwitchModelAction = terminal
-    && !effectiveRetrying
-    && !showEscalate
-    && isInteractive
-    && Boolean(config?.onSwitchModel)
-    && Boolean(descriptor.preferSwitchModel)
+  const showSwitchModelAction = terminal && !effectiveRetrying && !showEscalate && isInteractive && Boolean(config?.onSwitchModel) && Boolean(descriptor.preferSwitchModel)
   const showDetails = !effectiveRetrying && hasRaw
-  const showHint = terminal
-    && !effectiveRetrying
-    && !showEscalate
-    && isInteractive
-    && Boolean(descriptor.hint)
-  const showCodeBadge = effectiveTone !== 'muted'
-    && Boolean(descriptor.code)
-    && descriptor.code !== 'IDLE_TIMEOUT'
-    && descriptor.code !== 'TOTAL_TIMEOUT'
-    && descriptor.code !== 'STREAM_EOF'
+  const showHint = terminal && !effectiveRetrying && !showEscalate && isInteractive && Boolean(descriptor.hint)
+  const showCodeBadge = effectiveTone !== 'muted' && Boolean(descriptor.code) && descriptor.code !== 'IDLE_TIMEOUT' && descriptor.code !== 'TOTAL_TIMEOUT' && descriptor.code !== 'STREAM_EOF'
   const modelLabel = readMessageModelLabel(message)
   const detailsMeta = [modelLabel, descriptor.code].filter(Boolean).join(' · ')
-  const retryLabel = t(descriptor.retryLabelKey)
 
   const handleRetryClick = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
@@ -374,6 +358,11 @@ export const TurnErrorLine = memo(function TurnErrorLine({
   const handleSwitchModel = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
     config?.onSwitchModel?.(event.currentTarget)
+  }, [config])
+
+  const handleOpenGoal = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    config?.onOpenGoal?.()
   }, [config])
 
   const handleCopyRaw = useCallback(async (event: MouseEvent<HTMLButtonElement>) => {
@@ -403,13 +392,26 @@ export const TurnErrorLine = memo(function TurnErrorLine({
       type="button"
       data-quickforge-action="error-retry"
       className={descriptor.primarySwitchModel && showSwitchModelAction ? 'quickforge-error-retry quickforge-error-action-ghost' : 'quickforge-error-retry'}
-      title={retryLabel}
-      aria-label={retryLabel}
+      title={t(descriptor.retryLabelKey)}
+      aria-label={t(descriptor.retryLabelKey)}
       disabled={retryDisabled}
       onClick={handleRetryClick}
     >
       <span dangerouslySetInnerHTML={{ __html: retryIcon }} />
-      {retryLabel}
+      {t(descriptor.retryLabelKey)}
+    </button>
+  ) : null
+
+  const openGoalButton = showOpenGoalAction ? (
+    <button
+      type="button"
+      data-quickforge-action="error-open-goal"
+      className="quickforge-error-retry"
+      title={t('errorOpenGoal')}
+      aria-label={t('errorOpenGoal')}
+      onClick={handleOpenGoal}
+    >
+      {t('errorOpenGoal')}
     </button>
   ) : null
 
@@ -452,8 +454,9 @@ export const TurnErrorLine = memo(function TurnErrorLine({
             </>
           )}
         </div>
-        {!effectiveRetrying && (showRetryAction || showSwitchModelAction || showDetails) ? (
+        {!effectiveRetrying && (showRetryAction || showOpenGoalAction || showSwitchModelAction || showDetails) ? (
           <div className="quickforge-error-actions">
+            {showOpenGoalAction ? openGoalButton : null}
             {descriptor.primarySwitchModel ? (
               <>
                 {switchModelButton}
@@ -482,7 +485,7 @@ export const TurnErrorLine = memo(function TurnErrorLine({
           </div>
         ) : null}
       </div>
-      {showHint ? <div className="quickforge-error-hint">{descriptor.hint}</div> : null}
+      {goalBlocked ? <div className="quickforge-error-hint">{t('errorGoalActiveHint')}</div> : showHint ? <div className="quickforge-error-hint">{descriptor.hint}</div> : null}
       {showEscalate ? (
         <div className="quickforge-error-escalate">
           <span>{t('errorRetryEscalate', { count: String(retryCount) })}</span>

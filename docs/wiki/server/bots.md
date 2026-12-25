@@ -27,7 +27,8 @@
   id, name,
   workspacePath,     // <dataDir>/bots/bot-<id 前 8 位>
   memoryFile,        // <workspacePath>/MEMORY.md
-  projectId,         // 注册在 projects.json 里的项目 id
+  projectId,         // 注册在 projects.json 里的 bot 专属项目 id
+  managedProjectIds, // bot 通过 spawn --project 派活后记录的用户项目 id（去重、按首次派活顺序）
   sessionId,         // 这个 bot 唯一的那条会话
   thinkingLevel, model, modelRef, accessMode,
   sortOrder,          // 手动排序位（PUT /api/bots/reorder 维护）；老记录没有它，按 createdAt 兜底
@@ -121,7 +122,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/bots` | 列表（附 `busy` / `status` / `lastActivityAt`），按 `sortOrder` → `createdAt` 排序 |
+| GET | `/api/bots` | 列表（附 `busy` / `status` / `lastActivityAt` 与 `managedProjectIds`），按 `sortOrder` → `createdAt` 排序 |
 | POST | `/api/bots` | 建 bot：`{ name, goal?, mascot?, accessMode?, heartbeat? }`。会建目录、`MEMORY.md`（若带 `goal` 写入「职责与目标」）、`.bot/heartbeat.md`、注册项目、建会话；`heartbeat.enabled: false` 时 `nextRunAt` 为 `null` |
 | PUT | `/api/bots/reorder` | 整组重排：`{ orderedIds }` 重编 `sortOrder`（0,1,2…），漏掉的按原相对顺序追在后面，返回新顺序的完整列表。与 `PUT /api/project/reorder` 同构 |
 | GET | `/api/bots/:id` | 单条（含完整心跳诊断与 `model` / `modelRef`） |
@@ -149,6 +150,7 @@
 - **`botMode` 不持久化，刷新即归零**：会话内容却能经 URL `?session=` 恢复回来（点开 bot 时 `attachTaskToView` 会把它写进地址栏）。所以启动链里要做第三次对齐——`useAppBootstrap` 在恢复成功后若会话项目是 bot（`isBotProject`），把 `botMode` 拨回 true，侧栏才不会错亮「对话」。只挂在启动恢复成功的分支上，不与退出补偿冲突。bot 会话还没落过盘（从没发过消息）时恢复必然失败，落到新对话空态是数据本身不存在，不属于此列。
 - bot 模式下侧栏换成 bot 列表（`BotSidebarList`），一行一个，与会话行同一套样式。多于一个 bot 时整行可拖动排序（dnd-kit，`PointerSensor` 6px 激活与点击共存，复用 `SortableProjectItem` 包装）：拖完把新顺序交给 `App.tsx` 乐观重排并 `PUT /api/bots/reorder` 落盘，失败整表刷新回滚——顺序必须由服务端持有，`refreshBots` 会整组覆盖 `setBots`，纯前端顺序活不过下一次刷新。
 - Bot 列表上方的操作区只显示「新建 Bot」。桌面侧栏折叠后也只保留这个操作；搜索、定时任务、技能、MCP 和智能体入口在「对话」模式下显示。
+- **置顶摘要显示管理中的项目**：Bot 通过 `quickforge-api spawn --project <项目 id>` 创建项目子会话时，服务端按父 Bot 会话记录 `managedProjectIds`；Bot 模式置顶摘要从当前项目注册表解析项目名展示，Bot 自己的 `kind: 'bot'` 项目和其他 Bot 项目不计入。该字段只记录首次派活过的项目，不代表当前仍有子会话在运行。
 - **主区复用普通对话视图，但过程细节按「结果优先」展示**：bot 就是一条会话，点开走 `requestOpenSession(sessionId)`。界面收敛三处：
   - bot 模式下顶栏不显示项目胶囊与分支菜单，空态也不渲染项目胶囊（`App.tsx` 的 `headerProject` / `emptyStateProject`）。
   - bot 的专属目录虽然也注册成项目（`kind: 'bot'`，工具需要它的 path 当 workspaceRoot），但它不是「用户的当前项目」：`POST /api/project/active` 遇到 bot 项目只把项目返回给调用方、不改写 `activeProjectId`，`getActiveProject` 的命中与兜底都跳过 bot；前端 `useProject` 的 `applyActiveProject` 是写「当前项目」的唯一出口，同样拒绝 bot。否则打开一次 bot，之后每次「新对话」都会落进 bot 目录。

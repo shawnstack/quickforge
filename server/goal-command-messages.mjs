@@ -1,5 +1,5 @@
 import { readStore } from './storage.mjs'
-import { GOAL_MAX_OBJECTIVE_CHARS } from './agent-goal-state.mjs'
+import { GOAL_MAX_OBJECTIVE_CHARS } from './goal/state.mjs'
 
 export const GOAL_COMMAND_MESSAGES = Object.freeze({
   en: Object.freeze({

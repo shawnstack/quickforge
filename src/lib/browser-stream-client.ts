@@ -51,6 +51,7 @@ type BrowserStreamMessage =
   | { type: 'error'; message: string }
 
 export type BrowserStreamClientOptions = {
+  browserSessionId?: string
   wsUrl?: string
   WebSocketImpl?: typeof WebSocket
   maxReconnectAttempts?: number
@@ -98,10 +99,10 @@ const BASE_RECONNECT_MS = 500
 const MAX_RECONNECT_MS = 4_000
 
 /** 查询服务端内嵌 CDP 浏览器可用性与当前状态（不会触发 Chromium 懒启动）。 */
-export async function fetchBrowserStatus(signal?: AbortSignal): Promise<LiveBrowserState | null> {
+export async function fetchBrowserStatus(signal?: AbortSignal, browserSessionId = 'user-browser'): Promise<LiveBrowserState | null> {
   try {
     const base = getDirectBackendBaseUrl()
-    const response = await fetch(`${base}/api/browser/status`, { cache: 'no-store', signal })
+    const response = await fetch(`${base}/api/browser/status?browserSessionId=${encodeURIComponent(browserSessionId)}`, { cache: 'no-store', signal })
     if (!response.ok) return null
     return await response.json() as LiveBrowserState
   } catch {
@@ -212,7 +213,9 @@ export function createBrowserStreamClient(options: BrowserStreamClientOptions = 
   function openSocket() {
     if (disposed || !WS) return
     if (socket && (socket.readyState === WS.OPEN || socket.readyState === WS.CONNECTING)) return
-    const url = options.wsUrl || `${getWebSocketBaseUrl()}/api/browser/stream`
+    const baseUrl = options.wsUrl || `${getWebSocketBaseUrl()}/api/browser/stream`
+    const separator = baseUrl.includes('?') ? '&' : '?'
+    const url = `${baseUrl}${separator}browserSessionId=${encodeURIComponent(options.browserSessionId || 'user-browser')}`
     emitConnection(reconnectAttempts > 0 ? 'reconnecting' : 'connecting')
     const next = new WS(url)
     socket = next

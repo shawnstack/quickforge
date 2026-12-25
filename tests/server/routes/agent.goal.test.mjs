@@ -5,14 +5,14 @@ const mocks = vi.hoisted(() => ({
   restoreAgent: vi.fn(),
   handleGoalAction: vi.fn(),
   isGoalModeAvailable: vi.fn(() => true),
-  isGoalAction: (value) => ['confirm', 'pause', 'resume', 'extend_resume', 'cancel', 'revise', 'accept'].includes(value),
+  isGoalAction: (value) => ['pause', 'resume', 'extend_resume', 'cancel', 'revise', 'clear'].includes(value),
 }))
 
 vi.mock('../../../server/goal/engine.mjs', () => ({
   handleGoalAction: mocks.handleGoalAction,
   isGoalModeAvailable: mocks.isGoalModeAvailable,
+  isGoalAction: mocks.isGoalAction,
 }))
-vi.mock('../../../server/agent-goal-state.mjs', () => ({ isGoalAction: mocks.isGoalAction }))
 
 vi.mock('../../../server/agent-manager.mjs', () => ({
   abortRun: vi.fn(),
@@ -44,9 +44,7 @@ vi.mock('../../../server/agent-manager.mjs', () => ({
   updateSessionYoloMode: vi.fn(),
   stripSplitSessionState: (state) => state,
 }))
-vi.mock('../../../server/utils/logger.mjs', () => ({
-  logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
-}))
+vi.mock('../../../server/utils/logger.mjs', () => ({ logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
 vi.mock('../../../server/text-attachments.mjs', () => ({ createTextAttachment: vi.fn(), isTextAttachmentPath: vi.fn(), isSessionTextAttachmentPath: vi.fn() }))
 vi.mock('../../../server/utils/platform.mjs', () => ({ openPathInFileManager: vi.fn() }))
 vi.mock('../../../server/session-file-backups.mjs', () => ({
@@ -85,28 +83,22 @@ describe('agent goal route', () => {
 
   it('rejects unknown actions without touching the session', async () => {
     const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
-    await expect(handleAgentApi(
-      request({ action: 'explode' }),
-      response(),
-      new URL('http://localhost/api/agents/session-1/goal'),
-    )).rejects.toMatchObject({ statusCode: 400, errorCode: 'GOAL_ACTION_INVALID' })
+    await expect(handleAgentApi(request({ action: 'explode' }), response(), new URL('http://localhost/api/agents/session-1/goal')))
+      .rejects.toMatchObject({ statusCode: 400, errorCode: 'GOAL_ACTION_INVALID' })
     expect(mocks.handleGoalAction).not.toHaveBeenCalled()
   })
 
   it('returns 404 when the session cannot be restored', async () => {
     mocks.restoreAgent.mockResolvedValue(null)
     const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
-    await expect(handleAgentApi(
-      request({ action: 'pause' }),
-      response(),
-      new URL('http://localhost/api/agents/session-1/goal'),
-    )).rejects.toMatchObject({ statusCode: 404, errorCode: 'SESSION_NOT_FOUND' })
+    await expect(handleAgentApi(request({ action: 'pause' }), response(), new URL('http://localhost/api/agents/session-1/goal')))
+      .rejects.toMatchObject({ statusCode: 404, errorCode: 'SESSION_NOT_FOUND' })
   })
 
-  it('forwards the exact extend_resume CAS body and returns the authoritative goal', async () => {
+  it('forwards v2 actions and returns the authoritative goal', async () => {
     const session = { sessionId: 'session-1', goal: { id: 'goal_1' } }
     const body = { action: 'extend_resume', goalId: 'goal_1', expectedRevision: 4 }
-    const updated = { id: 'goal_1', status: 'running', revision: 5 }
+    const updated = { id: 'goal_1', phase: 'active', revision: 5 }
     mocks.restoreAgent.mockResolvedValue(session)
     mocks.handleGoalAction.mockResolvedValue(updated)
     const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
@@ -116,86 +108,12 @@ describe('agent goal route', () => {
     expect(JSON.parse(res.body)).toEqual({ goal: updated })
   })
 
-  it('applies the action and returns the authoritative goal', async () => {
-    const session = { sessionId: 'session-1', goal: { id: 'goal_1' } }
-    const updated = { id: 'goal_1', status: 'paused', revision: 4 }
-    mocks.restoreAgent.mockResolvedValue(session)
-    mocks.handleGoalAction.mockResolvedValue(updated)
-    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
-    const res = response()
-
-    await handleAgentApi(
-      request({ action: 'revise', objective: 'New scope' }),
-      res,
-      new URL('http://localhost/api/agents/session-1/goal'),
-    )
-
-    expect(mocks.handleGoalAction).toHaveBeenCalledWith(session, 'revise', 'New scope', null)
-    expect(JSON.parse(res.body)).toEqual({ goal: updated })
-  })
-
-  it('propagates goal conflicts as HTTP errors', async () => {
-    mocks.restoreAgent.mockResolvedValue({ sessionId: 'session-1', goal: { id: 'goal_1' } })
-    mocks.handleGoalAction.mockRejectedValue(Object.assign(new Error('Cannot confirm'), { statusCode: 409, errorCode: 'GOAL_ACTION_INVALID' }))
-    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
-    await expect(handleAgentApi(
-      request({ action: 'confirm' }),
-      response(),
-      new URL('http://localhost/api/agents/session-1/goal'),
-    )).rejects.toMatchObject({ statusCode: 409, errorCode: 'GOAL_ACTION_INVALID' })
-  })
-
-  it('allows goal actions after a shared request left a request-scoped source on the session', async () => {
-    const session = {
-      sessionId: 'session-1',
-      goal: { id: 'goal_1' },
-      source: null,
-      modelAccessContext: { source: 'shared' },
-    }
-    const updated = { id: 'goal_1', status: 'running' }
-    mocks.restoreAgent.mockResolvedValue(session)
-    mocks.handleGoalAction.mockResolvedValue(updated)
-    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
-    const res = response()
-
-    await handleAgentApi(
-      request({ action: 'confirm' }),
-      res,
-      new URL('http://localhost/api/agents/session-1/goal'),
-    )
-
-    expect(mocks.isGoalModeAvailable).toHaveBeenCalledWith(session, null)
-    expect(mocks.handleGoalAction).toHaveBeenCalledWith(session, 'confirm', undefined, null)
-    expect(JSON.parse(res.body)).toEqual({ goal: updated })
-  })
-
-  it('rejects goal actions at the request entry when the runner gate denies the session', async () => {
-    mocks.restoreAgent.mockResolvedValue({ sessionId: 'session-1', goal: { id: 'goal_1' }, source: 'acp' })
+  it('rejects goal actions when the session is unavailable for Goal mode', async () => {
+    mocks.restoreAgent.mockResolvedValue({ sessionId: 'session-1', source: 'acp' })
     mocks.isGoalModeAvailable.mockReturnValue(false)
     const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
-    await expect(handleAgentApi(
-      request({ action: 'accept' }),
-      response(),
-      new URL('http://localhost/api/agents/session-1/goal'),
-    )).rejects.toMatchObject({ statusCode: 409, errorCode: 'GOAL_UNAVAILABLE' })
+    await expect(handleAgentApi(request({ action: 'pause' }), response(), new URL('http://localhost/api/agents/session-1/goal')))
+      .rejects.toMatchObject({ statusCode: 409, errorCode: 'GOAL_UNAVAILABLE' })
     expect(mocks.handleGoalAction).not.toHaveBeenCalled()
-  })
-
-  it('passes the explicit accept action through to the runner', async () => {
-    const session = { sessionId: 'session-1', goal: { id: 'goal_1' } }
-    const updated = { id: 'goal_1', status: 'completed', humanAcceptedAt: '2026-01-01T00:00:00.000Z' }
-    mocks.restoreAgent.mockResolvedValue(session)
-    mocks.handleGoalAction.mockResolvedValue(updated)
-    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
-    const res = response()
-
-    await handleAgentApi(
-      request({ action: 'accept' }),
-      res,
-      new URL('http://localhost/api/agents/session-1/goal'),
-    )
-
-    expect(mocks.handleGoalAction).toHaveBeenCalledWith(session, 'accept', undefined, null)
-    expect(JSON.parse(res.body)).toEqual({ goal: updated })
   })
 })

@@ -28,7 +28,7 @@ import {
   notifyGoalAbort,
   sessionGoal,
 } from './goal/engine.mjs'
-import { isGoalTerminalStatus } from './agent-goal-state.mjs'
+import { isGoalTerminalPhase } from './goal/state.mjs'
 import { sanitizePromptMessageAttachments } from './client-attachments.mjs'
 import { isTextAttachmentPath } from './text-attachments.mjs'
 import {
@@ -161,7 +161,7 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
       errorCode: 'GOAL_ACTIVE',
     })
   }
-  if (!isBotSession && !commandState.goalRun && sessionGoal(session) && isGoalTerminalStatus(session.goal.status)) {
+  if (!isBotSession && !commandState.goalRun && sessionGoal(session) && isGoalTerminalPhase(session.goal.phase)) {
     await clearTerminalGoal(session)
   }
   if (commandState.goalRun && isBotSession) {
@@ -355,7 +355,7 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
       errorCode: 'GOAL_ACTIVE',
     })
   }
-  if (sessionGoal(session) && isGoalTerminalStatus(session.goal.status)) {
+  if (sessionGoal(session) && isGoalTerminalPhase(session.goal.phase)) {
     await clearTerminalGoal(session)
   }
   if (modelAccessContext) session.modelAccessContext = modelAccessContext
@@ -514,7 +514,7 @@ export function abortToolCall(sessionId, toolCallId) {
 function assertNoActiveGoal(session, verb) {
   const goal = activeGoalStatus(session)
   if (!goal) return
-  throw Object.assign(new Error(`This chat has an active goal (${goal.status}). Use the goal card to pause, cancel or revise it before you ${verb}.`), {
+  throw Object.assign(new Error(`This chat has an active goal (${goal.phase}). Use the goal card to pause, cancel or revise it before you ${verb}.`), {
     statusCode: 409,
     errorCode: 'GOAL_ACTIVE',
   })

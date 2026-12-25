@@ -2,19 +2,12 @@
 
 v2 goal 的 composer 条带完全对标 DSH 交互：**单行**显示图标 + phase 状态词（含轮次 `N/M`）+ 截断目标 + 操作按钮（暂停/继续 · 编辑 · 清除 · 详情）。不再显示累计时长，不再换行到第二行。
 
-- **行内编辑**：点击铅笔按钮，目标文本原位变为 `<input>`（与排队消息编辑一致的交互），出现 ✓ 保存和 ✕ 取消；Enter 保存、Escape 取消。v2 goal 在任何非 complete phase 都可直接编辑（DSH 对标，无需先暂停）；legacy goal 仍需走 Inspector 的 pause→revise 流程。
 - **保存**：调用共享 `revise` 动作，服务端 v2 `editGoalV2` 清空旧 plan/evidence 并以 revision fence 让在途轮次失效；active+armed 的 goal 下一轮自动重新规划，paused/blocked 保持原 phase 直到用户手动 resume。
 - **清除**：× 按钮弹出确认（继续工作 / 确认清除），Escape 取消确认。
 - **v2 编辑期间**：重绘保留 input 的值/焦点/光标（与排队消息编辑相同的 liveEdit 捕获），暂停/清除按钮隐藏，只显示保存/取消。
 - `data-phase` / `data-activation` / `data-editing` 提供给 CSS 做状态样式与编辑模式切换。
 
 `GoalInspectorContent`、`GoalSummarySection` 与 `goal-card.ts` 通过 `buildGoalCardViewModel` 读取 v2 phase/plan/budget；`goal-edit.ts` 仍以 pause → authoritative paused → revise 保存目标（Inspector 路径）。`goal-settings` 设置页新增「Goal 引擎」选择（v2/legacy）。
-
-## Legacy Goal 契约：自动执行与无限累计时间
-
-规划整轮只读，正常轮末及持久化成功后自动执行，不需要计划确认。新 Goal 的 maxActiveDurationMs 为 JSON null（无限），累计用时仍记录，默认轮次20（设置·通用可配置），保留防空转/重复失败、工具审批、必要提问、暂停取消及单工具超时。旧快照不自动执行或改写终态；显式 resume/extend_resume/revise 移除旧时间上限，extend_resume 保留 CAS 且只给耗尽轮次追加配置轮次（默认 20）。有计划恢复 running，无计划重新 planning。complete 保留可信证据与正常轮末持久化屏障；needs_review 报告改为 blocked 并说明无法验证原因，不伪造 passed。历史 human evidence 与 accept API 兼容。当前聊天 controller 不再生成确认按钮，Inspector/card 不提供验收动作；历史 renderer 保留当时事实。
-
-# `src/components/` — React 组件
 
 ## 对话轨迹视图（`chat/trace/`）
 
@@ -39,7 +32,6 @@ ServerAgent、converter、displayEntries 与 Goal 计划确认仍使用完整消
 
 ## Goal 聊天计划确认（兼容模块已移除）
 
-原 `panel-decoration/goal-plan-confirmation.ts` 无操作兼容模块、`ChatPanelHost` 的死接线与 `goal-card.ts` 内不再挂载的 DOM 控制器（createGoalCardController）已在僵尸代码清理中整体删除；goal_report renderer 不再输出计划动作 mount。自动执行仅由服务端正常规划轮末持久化屏障触发，历史计划不能授权当前动作；运行时无确认入口。`goal-card.ts` 仅保留 viewmodel（buildGoalCardViewModel，供置顶摘要/Goal Tab/Inspector 三 surface 消费）。详见 [Goal 报告工具呈现契约](../lib/README.md#goal-报告工具呈现契约)。
 
 ## Goal 迭代聊天分隔线
 
@@ -640,7 +632,7 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 
 bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自己的目录 + `MEMORY.md` + 可开关的心跳。本目录是它的前端外壳——侧栏列表、新建与设置对话框、接口与状态投影，以及 `mascot/` 吉祥物子系统。数据全部来自 `/api/bots*` 端点；侧栏那句「X 分钟前」的取值口径是 `lastActivityAt`（会话最后活动时间，用户直聊与心跳真醒都会更新），缺失时回退 `heartbeat.lastWakeAt`（只在整跳心跳跑完时才写）。
 
-- `bots/bots-data.ts` (384 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
+- `bots/bots-data.ts` (385 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
 - `bots/BotSidebarList.tsx` (263 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物（`quietIdle` 待机静止）+ 状态文本
 - `bots/BotReflectionSection.tsx` # 心跳下的「自省」分区：独立定时开关、本地时间、自动合并重复记忆、手动深度自省，查看分页报告、受限资料和前后快照。没有审批入口，保留按版本恢复；记忆编辑器刷新不覆盖未保存草稿。
 - `bots/BotDialogs.tsx` (443 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（顶栏 44px 预览 + 68px 可试玩小橱窗与 7 状态试播 / 4 形态实时预览卡片 / 软团子顶饰 + 小猫样式 + 小机宠款式胶囊 / 预设色板中英文名 / 身体色 / 眼睛色或小机宠屏幕光色 / 是否动 / `showOnComposer`，含防抖卸载补写）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）

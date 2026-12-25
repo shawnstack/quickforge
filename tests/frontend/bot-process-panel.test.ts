@@ -302,6 +302,45 @@ describe('bot process panel', () => {
     expect(html).not.toContain('第一轮回答')
   })
 
+  it('updates the open process tab from message_update while the Bot is still streaming', () => {
+    const messages: AgentMessage[] = [{ role: 'user', content: '继续检查', timestamp: 500 }]
+    const state = {
+      messages,
+      tools: [],
+      pendingToolCalls: new Set<string>(),
+      streamingMessage: makeAssistant([{ type: 'text', text: '正在读取文件' }], { timestamp: 1000, stopReason: undefined }),
+      isStreaming: true,
+    }
+    let listener: ((event: { type: string }) => void) | undefined
+    const agent = {
+      state,
+      subscribe: (next: (event: { type: string }) => void) => {
+        listener = next
+        return () => { listener = undefined }
+      },
+    }
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+
+    act(() => {
+      root!.render(createElement(BotProcessTabContent, {
+        payload: { turnKey: 'turn-1', anchorMessageIndex: 0, anchorTimestamp: 500, turnNumber: 1 },
+        agent: agent as never,
+        sessionId: 'bot-session',
+      }))
+    })
+    expect(host.textContent).toContain('正在读取文件')
+
+    act(() => {
+      state.streamingMessage = makeAssistant([{ type: 'text', text: '已经读到配置文件' }], { timestamp: 1200, stopReason: undefined })
+      listener?.({ type: 'message_update' })
+    })
+
+    expect(host.textContent).toContain('已经读到配置文件')
+    expect(host.textContent).not.toContain('正在读取文件')
+  })
+
   it('shows the empty hint when the turn can no longer be resolved', () => {
     const html = renderToStaticMarkup(createElement(BotProcessTabContent, {
       payload: { turnKey: 'gone', anchorMessageIndex: 99, anchorMessageId: 'missing-id', turnNumber: 3 },

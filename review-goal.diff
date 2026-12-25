@@ -1,0 +1,319 @@
+diff --git a/server/goal/runner.mjs b/server/goal/runner.mjs
+index 1ffa95ee..6aacacc7 100644
+--- a/server/goal/runner.mjs
++++ b/server/goal/runner.mjs
+@@ -429,14 +429,6 @@ export function createGoalControlTools(session) {
+   })
+ }
+ 
+-export function goalPlanningToolBlockReason(_session, _toolName, _args = {}) {
+-  return null
+-}
+-
+-export function goalRunSettlementToolBlockReason(_session, _toolName) {
+-  return null
+-}
+-
+ export async function notifyGoalAbort(session) {
+   if (!session?.goal) return
+   session.goalTerminationKind = 'abort'
+diff --git a/server/goal/service.mjs b/server/goal/service.mjs
+index 7ed9bd14..2dda53e3 100644
+--- a/server/goal/service.mjs
++++ b/server/goal/service.mjs
+@@ -15,7 +15,6 @@ import {
+ import {
+   createGoalEvent,
+   foldGoalEvents,
+-  migrateLegacyGoal,
+ } from './store.mjs'
+ 
+ function emptySession() {
+@@ -111,19 +110,17 @@ export function createGoalService(options = {}) {
+   }
+ 
+   return {
+-    loadSession(sessionId, { events = null, legacyGoal = null } = {}) {
++    loadSession(sessionId, { events = null, goalSnapshot = null } = {}) {
+       const state = emptySession()
+       state.sessionId = sessionId
+       if (Array.isArray(events) && events.length) {
+         applyFold(state, events)
+-      } else if (legacyGoal) {
+-        const migrated = migrateLegacyGoal(legacyGoal, {
+-          sessionId,
+-          at: new Date(now()).toISOString(),
+-        })
+-        state.events = migrated.events
+-        state.goal = migrated.goal
+-        state.tombstone = migrated.tombstone
++      } else if (goalSnapshot) {
++        const normalized = normalizeGoalV2(goalSnapshot, { sessionId })
++        if (normalized) {
++          state.goal = normalized
++          state.events = [createGoalEvent({ operation: 'restore', goal: normalized, at: new Date(now()).toISOString() })]
++        }
+       }
+       state.activation = 'disarmed'
+       state.runtime = 'idle'
+diff --git a/server/goal/state.mjs b/server/goal/state.mjs
+index 4c0ced43..897a3d0e 100644
+--- a/server/goal/state.mjs
++++ b/server/goal/state.mjs
+@@ -1,30 +1,19 @@
+-import {
+-  GOAL_MAX_BLOCKER_CHARS,
+-  GOAL_MAX_CRITERIA,
+-  GOAL_MAX_CRITERION_DESCRIPTION_CHARS,
+-  GOAL_MAX_EVIDENCE,
+-  GOAL_MAX_EVIDENCE_DESCRIPTION_CHARS,
+-  GOAL_MAX_OBJECTIVE_CHARS,
+-  GOAL_MAX_SCOPE,
+-  GOAL_MAX_SCOPE_ENTRY_CHARS,
+-  GOAL_MAX_SUMMARY_CHARS,
+-  normalizeGoalState,
+-} from '../agent-goal-state.mjs'
+ import { GoalError, GOAL_ERROR_CODES } from './errors.mjs'
+ 
+ export const GOAL_PHASES = Object.freeze(['active', 'paused', 'blocked', 'complete'])
++export const GOAL_BUDGET_DEFAULTS = Object.freeze({ maxIterations: 20 })
++export const GOAL_MAX_OBJECTIVE_CHARS = 4000
++export const GOAL_MAX_SUMMARY_CHARS = 4000
++export const GOAL_MAX_BLOCKER_CHARS = 1000
++export const GOAL_MAX_CRITERIA = 8
++export const GOAL_MAX_EVIDENCE = 40
++export const GOAL_MAX_SCOPE = 20
++export const GOAL_MAX_CRITERION_DESCRIPTION_CHARS = 500
++export const GOAL_MAX_EVIDENCE_DESCRIPTION_CHARS = 500
++export const GOAL_MAX_SCOPE_ENTRY_CHARS = 200
+ 
+ const PHASE_SET = new Set(GOAL_PHASES)
+ const TERMINAL_PHASES = new Set(['complete'])
+-const IN_FLIGHT_LEGACY = new Set([
+-  'planning',
+-  'running',
+-  'verifying',
+-  'awaiting_input',
+-  'awaiting_approval',
+-  'pausing',
+-])
+-
+ export function isGoalPhase(value) {
+   return typeof value === 'string' && PHASE_SET.has(value)
+ }
+@@ -33,6 +22,10 @@ export function isGoalActivePhase(value) {
+   return isGoalPhase(value) && !TERMINAL_PHASES.has(value)
+ }
+ 
++export function isGoalTerminalPhase(value) {
++  return TERMINAL_PHASES.has(value)
++}
++
+ export function goalRoundsRemaining(goal) {
+   if (!goal) return 0
+   return Math.max(0, nonNegativeInt(goal.maxRounds, 20) - nonNegativeInt(goal.roundsStarted))
+@@ -42,15 +35,6 @@ export function goalRoundsRemaining(goal) {
+  * Legacy status -> durable phase. `failed`/`cancelled` are kept as
+  * `paused` here; the store turns them into a tombstone with `lastRun`.
+  */
+-export function phaseFromLegacyStatus(status) {
+-  if (status === 'paused') return 'paused'
+-  if (status === 'blocked' || status === 'needs_review') return 'blocked'
+-  if (status === 'completed') return 'complete'
+-  if (status === 'failed' || status === 'cancelled') return 'paused'
+-  if (IN_FLIGHT_LEGACY.has(status)) return 'active'
+-  return 'active'
+-}
+-
+ function isRecord(value) {
+   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+ }
+@@ -173,55 +157,10 @@ function normalizeLastRun(raw) {
+   }
+ }
+ 
+-function legacyGoalToV2(raw, { sessionId = null } = {}) {
+-  const legacy = normalizeGoalState(raw, { sessionId })
+-  if (!legacy) return null
+-  const phase = phaseFromLegacyStatus(legacy.status)
+-  const plan = normalizePlan({
+-    criteria: legacy.criteria,
+-    scope: legacy.scope,
+-    summary: legacy.summary,
+-    submittedAt: legacy.updatedAt,
+-  })
+-  return {
+-    id: legacy.id,
+-    sessionId: legacy.sessionId,
+-    revision: legacy.revision,
+-    objective: legacy.objective,
+-    phase,
+-    maxRounds: positiveInt(legacy.budget?.maxIterations, 20),
+-    roundsStarted: nonNegativeInt(legacy.usage?.iterations),
+-    plan,
+-    evidence: legacy.evidence.map(normalizeEvidence).filter(Boolean).slice(0, GOAL_MAX_EVIDENCE),
+-    blocker: normalizeBlocker(legacy.blocker ? {
+-      code: legacy.status === 'needs_review' ? 'verification_failed' : 'legacy',
+-      message: legacy.blocker,
+-      ...(legacy.blockerHint ? { hint: legacy.blockerHint } : {}),
+-    } : null),
+-    attachments: Array.isArray(legacy.attachments)
+-      ? legacy.attachments.map(normalizeAttachment).filter(Boolean).slice(0, 32)
+-      : [],
+-    usage: { activeDurationMs: Math.max(0, finiteNumber(legacy.usage?.activeDurationMs)) },
+-    ...(legacy.humanAcceptedAt ? { humanAcceptedAt: legacy.humanAcceptedAt } : {}),
+-    ...(legacy.status === 'failed' || legacy.status === 'cancelled'
+-      ? { lastRun: { outcome: legacy.status, reason: legacy.blocker || null, at: legacy.updatedAt } }
+-      : {}),
+-    createdAt: text(raw.createdAt, 64) || legacy.updatedAt,
+-    updatedAt: legacy.updatedAt,
+-  }
+-}
+-
+-/**
+- * Defensive normalization for both v2 documents and legacy persisted goals.
+- * A legacy `status` payload is converted through the same mapping used by the
+- * store migration so old sessions keep working after a restart.
+- */
++/** Normalize a persisted v2 goal snapshot. Legacy status snapshots are not supported. */
+ export function normalizeGoalV2(raw, { sessionId = null } = {}) {
+   if (raw === null || raw === undefined) return null
+   if (!isRecord(raw)) return null
+-  if (typeof raw.phase !== 'string' && typeof raw.status === 'string') {
+-    return legacyGoalToV2(raw, { sessionId })
+-  }
+   const id = text(raw.id, 64)
+   const phase = isGoalPhase(raw.phase) ? raw.phase : null
+   if (!id || !phase) return null
+diff --git a/server/goal/store.mjs b/server/goal/store.mjs
+index 033711cb..078fa005 100644
+--- a/server/goal/store.mjs
++++ b/server/goal/store.mjs
+@@ -1,14 +1,11 @@
+ import { GoalError, GOAL_ERROR_CODES } from './errors.mjs'
+-import {
+-  normalizeGoalV2,
+-  phaseFromLegacyStatus,
+-} from './state.mjs'
++import { normalizeGoalV2 } from './state.mjs'
+ 
+ export const GOAL_EVENT_VERSION = 1
+ 
+ const ALLOWED_PHASE_TRANSITIONS = {
+   active: new Set(['active', 'paused', 'blocked', 'complete']),
+-  paused: new Set(['paused', 'active', 'complete']),
++  paused: new Set(['paused', 'active', 'blocked', 'complete']),
+   blocked: new Set(['blocked', 'active', 'complete']),
+   complete: new Set(['complete']),
+ }
+@@ -45,11 +42,6 @@ function assertBaseShape(event) {
+   }
+ }
+ 
+-/**
+- * Fold the persisted goal event log.
+- *
+- * @returns {{ goal: object|null, tombstone: object|null, lastError: string|null }}
+- */
+ export function foldGoalEvents(events, { sessionId = null } = {}) {
+   let goal = null
+   let tombstone = null
+@@ -61,15 +53,9 @@ export function foldGoalEvents(events, { sessionId = null } = {}) {
+         if (goal) throw new GoalError('Goal log starts a second lifecycle without clearing the previous one.')
+         const normalized = normalizeGoalV2(raw.goal, { sessionId })
+         if (!normalized) throw new GoalError('Goal log contains an invalid goal snapshot.')
+-        if (raw.operation === 'create' && normalized.revision !== 1) {
+-          throw new GoalError('Goal create must start at revision 1.')
+-        }
+-        if (raw.operation === 'create' && normalized.phase !== 'active') {
+-          throw new GoalError('Goal create must start active.')
+-        }
+-        if (raw.operation === 'create' && normalized.roundsStarted !== 0) {
+-          throw new GoalError('Goal create must start with zero rounds.')
+-        }
++        if (raw.operation === 'create' && normalized.revision !== 1) throw new GoalError('Goal create must start at revision 1.')
++        if (raw.operation === 'create' && normalized.phase !== 'active') throw new GoalError('Goal create must start active.')
++        if (raw.operation === 'create' && normalized.roundsStarted !== 0) throw new GoalError('Goal create must start with zero rounds.')
+         goal = normalized
+         tombstone = null
+         continue
+@@ -78,13 +64,11 @@ export function foldGoalEvents(events, { sessionId = null } = {}) {
+         const cleared = normalizeGoalV2(raw.goal, { sessionId }) || goal
+         tombstone = raw.tombstone
+           ? {
+-            outcome: ['completed', 'failed', 'cancelled', 'blocked'].includes(raw.tombstone.outcome)
+-              ? raw.tombstone.outcome
+-              : 'cancelled',
+-            reason: text(raw.tombstone.reason, 2000),
+-            at: text(raw.tombstone.at, 64) || text(raw.at, 64),
+-            goal: cleared,
+-          }
++              outcome: ['completed', 'failed', 'cancelled', 'blocked'].includes(raw.tombstone.outcome) ? raw.tombstone.outcome : 'cancelled',
++              reason: text(raw.tombstone.reason, 2000),
++              at: text(raw.tombstone.at, 64) || text(raw.at, 64),
++              goal: cleared,
++            }
+           : (goal ? { outcome: 'cancelled', reason: '', at: text(raw.at, 64), goal } : null)
+         goal = null
+         continue
+@@ -93,16 +77,10 @@ export function foldGoalEvents(events, { sessionId = null } = {}) {
+       if (!goal) throw new GoalError('Goal change has no current goal.')
+       if (!next) throw new GoalError('Goal change carries an invalid snapshot.')
+       if (next.id !== goal.id) throw new GoalError('Goal change cannot replace the goal id.')
+-      if (next.revision !== goal.revision + 1) {
+-        throw new GoalError(`Goal revision gap: ${goal.revision} -> ${next.revision}.`)
+-      }
+-      if (!ALLOWED_PHASE_TRANSITIONS[goal.phase]?.has(next.phase)) {
+-        throw new GoalError(`Invalid goal phase transition: ${goal.phase} -> ${next.phase}.`)
+-      }
++      if (next.revision !== goal.revision + 1) throw new GoalError(`Goal revision gap: ${goal.revision} -> ${next.revision}.`)
++      if (!ALLOWED_PHASE_TRANSITIONS[goal.phase]?.has(next.phase)) throw new GoalError(`Invalid goal phase transition: ${goal.phase} -> ${next.phase}.`)
+       if (raw.operation === 'round') {
+-        if (next.roundsStarted !== goal.roundsStarted + 1) {
+-          throw new GoalError('Goal round admission must advance roundsStarted by exactly one.')
+-        }
++        if (next.roundsStarted !== goal.roundsStarted + 1) throw new GoalError('Goal round admission must advance roundsStarted by exactly one.')
+         if (next.phase !== 'active') throw new GoalError('Goal round admission requires an active goal.')
+       } else if (next.roundsStarted !== goal.roundsStarted) {
+         throw new GoalError('Goal change other than round admission cannot move roundsStarted.')
+@@ -116,40 +94,3 @@ export function foldGoalEvents(events, { sessionId = null } = {}) {
+   if (lastError) return { goal: null, tombstone: null, lastError }
+   return { goal, tombstone, lastError: null }
+ }
+-
+-/**
+- * Convert one legacy persisted goal into v2 events.
+- *
+- * `failed`/`cancelled` become a tombstone with `lastRun`, preserving the
+- * outcome the scheduled-task waiter needs without adding a fifth phase.
+- */
+-export function migrateLegacyGoal(raw, { sessionId = null, at = new Date().toISOString() } = {}) {
+-  if (raw === null || raw === undefined) return { goal: null, tombstone: null, events: [] }
+-  const normalized = normalizeGoalV2(raw, { sessionId })
+-  if (!normalized) return { goal: null, tombstone: null, events: [] }
+-  const legacyStatus = typeof raw.status === 'string' ? raw.status : null
+-  if (legacyStatus === 'failed' || legacyStatus === 'cancelled') {
+-    const tombstone = {
+-      outcome: legacyStatus,
+-      reason: typeof raw.blocker === 'string' ? raw.blocker.slice(0, 2000) : '',
+-      at,
+-      goal: normalized,
+-    }
+-    return {
+-      goal: null,
+-      tombstone,
+-      events: [
+-        createGoalEvent({ operation: 'restore', goal: normalized, at }),
+-        createGoalEvent({ operation: 'clear', goal: normalized, at, tombstone }),
+-      ],
+-    }
+-  }
+-  if (legacyStatus === 'needs_review' && !normalized.blocker) {
+-    normalized.blocker = { code: 'verification_failed', message: 'The goal needs manual verification.' }
+-  }
+-  if (legacyStatus && phaseFromLegacyStatus(legacyStatus) === 'active' && normalized.phase === 'active') {
+-    // A restart keeps the durable phase but never resumes automatically.
+-    // Activation is process-local and is set to `disarmed` by the service.
+-  }
+-  return { goal: normalized, tombstone: null, events: [createGoalEvent({ operation: 'restore', goal: normalized, at })] }
+-}

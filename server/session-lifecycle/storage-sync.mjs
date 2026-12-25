@@ -1,7 +1,7 @@
 import { atomicUpdate, readSessionValue } from '../storage.mjs'
 import { readSessionStateRecord, storedMessagesState, sessionMessagesTailDigest } from '../session-state-service.mjs'
 import { logger } from '../utils/logger.mjs'
-import { normalizeGoalState } from '../agent-goal-state.mjs'
+import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
 import { normalizeAccessMode } from '../agent-access-mode.mjs'
 import { stripStorageOwnedStateFields, canonicalStateJson } from '../agent-persistence.mjs'
 import { agentSessions, pendingRestores } from '../agent-session-store.mjs'
@@ -117,7 +117,8 @@ export async function syncSessionFromStorageWith(sessionId, { restoreAgent, rese
       ...(Array.isArray(stored.authorizedExternalReadPaths) ? stored.authorizedExternalReadPaths : []),
       ...(Array.isArray(session.authorizedExternalReadPaths) ? session.authorizedExternalReadPaths : []),
     ])
-    const storedGoal = normalizeGoalState(stored.goal, { sessionId })
+    const normalizedGoal = normalizeGoalV2(stored.goal, { sessionId })
+    const storedGoal = normalizedGoal ? goalViewV2(normalizedGoal, { activation: session.goal?.activation || 'disarmed', runtime: session.goal?.runtime || 'idle' }) : null
     if (storedGoal && (!session.goal || storedGoal.revision > session.goal.revision)) {
       session.goal = storedGoal
     }
@@ -182,7 +183,6 @@ async function restoreAgentUnlocked(sessionId, createAgent) {
       restoredGoal: sessionData.goal || null,
       authorizedExternalReadPaths: sessionData.authorizedExternalReadPaths,
       goalEvents: Array.isArray(sessionData.goalEvents) ? sessionData.goalEvents : null,
-      goalEngine: sessionData.goalEngine === 'v2' ? 'v2' : undefined,
     })
     const createMs = Date.now() - createStartedAt
     const restoreMs = Date.now() - startedAt

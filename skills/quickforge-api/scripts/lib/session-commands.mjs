@@ -397,8 +397,12 @@ export async function commandSpawn(client, options) {
   }
   if (selection.modelRef) createBody.modelRef = selection.modelRef
   let created
+  const parentSessionId = process.env.QUICKFORGE_SESSION_ID
+  const spawnHeaders = parentSessionId ? { 'x-quickforge-agent-session': parentSessionId } : {}
   try {
-    created = await client.post(`/api/agents/${encodeURIComponent(sessionId)}`, createBody)
+    created = await (parentSessionId && projectId && typeof client.postWithHeaders === 'function'
+      ? client.postWithHeaders(`/api/agents/${encodeURIComponent(sessionId)}`, createBody, spawnHeaders)
+      : client.post(`/api/agents/${encodeURIComponent(sessionId)}`, createBody))
   } catch (error) {
     throw requestFailure('create', sessionId, error)
   }

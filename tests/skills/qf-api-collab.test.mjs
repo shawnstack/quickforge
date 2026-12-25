@@ -59,16 +59,22 @@ describe('preview', () => {
 function fixture(modelRef = ref('parent')) {
   vi.stubEnv('QUICKFORGE_SESSION_ID', 'parent')
   vi.stubEnv('QUICKFORGE_PROJECT_ID', 'work')
+  const post = vi.fn(async (path, body) => {
+    const binding = await resolveModelBinding(body.modelRef ? body : ref('global'))
+    return { sessionId: path.split('/').at(-1), modelRef: binding.modelRef }
+  })
+  const postWithHeaders = vi.fn(async (path, body, headers) => {
+    const result = await post(path, body)
+    return { ...result, headers }
+  })
   return {
     get: vi.fn(async (path) => {
       if (path === '/api/models/catalog') return { models: await listModelCatalog() }
       if (path === '/api/agents/parent/state') return { modelRef, thinkingLevel: 'high' }
       throw new Error('unexpected GET')
     }),
-    post: vi.fn(async (path, body) => {
-      const binding = await resolveModelBinding(body.modelRef ? body : ref('global'))
-      return { sessionId: path.split('/').at(-1), modelRef: binding.modelRef }
-    }),
+    post,
+    postWithHeaders,
   }
 }
 
@@ -394,6 +400,16 @@ describe('delivery', () => {
 })
 
 describe('spawn', () => {
+  it('passes the parent session header when creating a project child', async () => {
+    const client = fixture()
+    await commandSpawn(client, { project: 'other' })
+    expect(client.postWithHeaders).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/api\/agents\//),
+      expect.objectContaining({ scope: 'project', projectId: 'other' }),
+      { 'x-quickforge-agent-session': 'parent' },
+    )
+  })
+
   it('JSON argv resolves through real binding', async () => {
     const client = fixture()
     const { options } = parseArgs(['--model', JSON.stringify(ref('chosen')), '--access-mode', 'default'])

@@ -22,6 +22,8 @@ const BOT_PROCESS_EVENTS = new Set([
   'tool_execution_start',
   'tool_execution_update',
   'tool_execution_end',
+  'message_start',
+  'message_update',
   'message_end',
   'messages_replaced',
   'agent_start',

@@ -39,7 +39,6 @@ describe('approval store constants', () => {
     expect([...planAllowedTools].sort()).toEqual([
       'activate_skill',
       'ask_user',
-      'goal_report',
       'grep_files',
       'list_memory_notes',
       'read_file',
@@ -121,7 +120,6 @@ describe('commandToolPermissionError', () => {
     expect(commandToolPermissionError(session, 'grep_files')).toBeNull()
     expect(commandToolPermissionError(session, 'read_memory_note')).toBeNull()
     expect(commandToolPermissionError(session, 'ask_user')).toBeNull()
-    expect(commandToolPermissionError(session, 'goal_report')).toBeNull()
   })
 
   it('leaves unrestricted tools free regardless of permissions', () => {
@@ -220,11 +218,4 @@ describe('commandToolPermissionError', () => {
     expect(check('read_file')).toBeNull()
   })
 
-  it('allows read-only memory lookup during goal planning while keeping writes excluded', async () => {
-    const { GOAL_PLANNING_ALLOWED_TOOLS } = await import('../../server/goal-policy.mjs')
-    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('list_memory_notes')).toBe(true)
-    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('read_memory_note')).toBe(true)
-    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('write_memory_note')).toBe(false)
-    expect(GOAL_PLANNING_ALLOWED_TOOLS.has('move_memory_note')).toBe(false)
-  })
 })

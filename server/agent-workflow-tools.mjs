@@ -10,7 +10,6 @@ const WORKFLOW_EXCLUDED_TOOLS = new Set([
   'ask_user',
   'todo_write',
   'manage_global_memory',
-  'goal_report',
 ])
 
 const AUTO_APPROVED_TOOLS = new Set(['activate_skill', 'read_skill_resource'])

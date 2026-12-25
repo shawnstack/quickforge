@@ -463,5 +463,26 @@
     ],
     "verification": "npx vitest run tests/server/agent-goal-runner.test.mjs tests/server/system-prompt.test.mjs tests/frontend/bot-chat-capabilities-wiring.test.ts tests/frontend/bot-process-panel.test.ts tests/frontend/bot-pinned-summary.test.ts tests/server/agent-tool-assembly.test.mjs；npx tsc -b；改动文件 ESLint；npm run build；npm run check:wiki:strict；git diff --check",
     "updatedAt": "2026-12-24"
+  },
+  {
+    "id": "bot-managed-projects-pinned-summary",
+    "title": "Bot spawn 自动记录管理项目并显示在置顶摘要",
+    "status": "done",
+    "updatedAt": "2026-12-25",
+    "summary": "Bot 通过 spawn --project 创建项目子会话时原子记录 managedProjectIds，Bot 模式置顶摘要显示已管理的普通项目。"
+  },
+  {
+    "id": "browser-mcp-multi-session-parallelism",
+    "title": "浏览器 MCP 多会话并行与 BrowserSession 隔离",
+    "status": "done",
+    "updatedAt": "2026-12-25",
+    "summary": "单 Chromium 运行时按 user-browser、Agent 与 subagent BrowserSession 隔离 target/context、PageActions、MCP 调用、WebSocket 流和生命周期；不同会话可并行，同一会话仍串行保护页面 ref。"
+  },
+  {
+    "id": "goal-error-retry-guidance",
+    "title": "Goal 错误后的重试交互引导",
+    "status": "done",
+    "updatedAt": "2026-12-25",
+    "summary": "Goal 未完成时隐藏会被服务端拒绝的通用重试，改为打开目标卡片并提示先处理目标状态；普通错误保持可重试。"
   }
 ]

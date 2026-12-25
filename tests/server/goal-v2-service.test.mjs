@@ -41,25 +41,6 @@ describe('goal v2 service', () => {
     expect(restored.getActivation('s1')).toBe('disarmed')
   })
 
-  it('migrates an in-flight legacy goal to active/disarmed instead of writing a paused phase', () => {
-    const goals = service()
-    const loaded = goals.loadSession('s1', {
-      legacyGoal: {
-        id: 'goal_legacy',
-        sessionId: 's1',
-        revision: 3,
-        objective: 'Legacy',
-        status: 'running',
-        criteria: [{ id: 'c1', description: 'x', required: true, status: 'pending', evidenceIds: [] }],
-        scope: [],
-        summary: '',
-        budget: { maxIterations: 20, maxActiveDurationMs: null },
-        usage: { iterations: 2, activeDurationMs: 10 },
-        updatedAt: new Date(NOW).toISOString(),
-      },
-    })
-    expect(loaded).toMatchObject({ phase: 'active', activation: 'disarmed', roundsStarted: 2 })
-  })
 
   it('completes through the single durable transition (no plan/evidence or completion intent)', async () => {
     const goals = service()

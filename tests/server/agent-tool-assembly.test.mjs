@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  activeGoalStatus: vi.fn(),
-  createGoalReportTool: vi.fn(),
   createGoalControlTools: vi.fn(),
   currentSessionTurnId: vi.fn(),
   deliverBackgroundCommandNotification: vi.fn(),
@@ -35,8 +33,6 @@ vi.mock('../../server/tool-wiring.mjs', () => ({
 }))
 vi.mock('../../server/approval-store.mjs', () => ({ createCommandToolPermissions: vi.fn(() => ({})) }))
 vi.mock('../../server/goal/engine.mjs', () => ({
-  activeGoalStatus: mocks.activeGoalStatus,
-  createGoalReportTool: mocks.createGoalReportTool,
   createGoalControlTools: mocks.createGoalControlTools,
 }))
 vi.mock('../../server/agent-turn-ids.mjs', () => ({ currentSessionTurnId: mocks.currentSessionTurnId }))
@@ -106,131 +102,6 @@ describe('Bot tool policy', () => {
     expect(tools.map((tool) => tool.name)).toEqual(['global_memory', 'read_file'])
   })
 
-  it('does not append Goal tools to Bot sessions even with an active Goal', () => {
-    const session = {
-      sessionId: 'bot-session',
-      projectContext: { project: { kind: 'bot' } },
-      goalEngine: 'v2',
-      goal: { phase: 'executing' },
-      agent: { state: { tools: [{ name: 'existing' }] } },
-    }
-
-    appendGoalTools(session)
-
-    expect(session.agent.state.tools).toEqual([{ name: 'existing' }])
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-    expect(mocks.createGoalControlTools).not.toHaveBeenCalled()
-  })
-})
-
-describe('appendGoalTools', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.activeGoalStatus.mockReturnValue(null)
-    mocks.createGoalReportTool.mockReturnValue(null)
-    mocks.createGoalControlTools.mockReturnValue([])
-  })
-
-  function makeSession(overrides = {}) {
-    return {
-      sessionId: 'session-1',
-      goalEngine: 'legacy',
-      goal: null,
-      agent: { state: { tools: [{ name: 'existing' }] } },
-      ...overrides,
-    }
-  }
-
-  it('ignores a missing session', () => {
-    expect(() => appendGoalTools(null)).not.toThrow()
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-  })
-
-  it('skips sessions that carry another source', () => {
-    const session = makeSession({ source: 'subagent' })
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-    expect(mocks.createGoalControlTools).not.toHaveBeenCalled()
-  })
-
-  it('runs for scheduled sessions', () => {
-    const session = makeSession({ source: 'scheduled' })
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue({ name: 'goal_report' })
-
-    appendGoalTools(session)
-
-    expect(session.agent.state.tools).toContainEqual({ name: 'goal_report' })
-  })
-
-  it('bails out when the session has no tool array', () => {
-    const session = makeSession({ agent: { state: {} } })
-
-    expect(() => appendGoalTools(session)).not.toThrow()
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-  })
-
-  it('mounts the legacy report tool while a goal is active', () => {
-    const session = makeSession()
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue({ name: 'goal_report' })
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalReportTool).toHaveBeenCalledWith(session)
-    expect(session.agent.state.tools.map((tool) => tool.name)).toEqual(['existing', 'goal_report'])
-  })
-
-  it('does not stack a tool that is already mounted', () => {
-    const session = makeSession({ agent: { state: { tools: [{ name: 'goal_report' }] } } })
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue({ name: 'goal_report' })
-
-    appendGoalTools(session)
-
-    expect(session.agent.state.tools).toHaveLength(1)
-  })
-
-  it('skips the report tool entirely when the engine yields none (v2 sessions)', () => {
-    const session = makeSession()
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue(null)
-
-    appendGoalTools(session)
-
-    expect(session.agent.state.tools.map((tool) => tool.name)).toEqual(['existing'])
-  })
-
-  it('does not even consult the report tool when no goal is active', () => {
-    const session = makeSession()
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-  })
-
-  it('mounts v2 control tools whenever the engine or the goal phase says v2', () => {
-    const byEngine = makeSession({ goalEngine: 'v2' })
-    const byPhase = makeSession({ goal: { phase: 'executing' } })
-    mocks.createGoalControlTools.mockReturnValue([{ name: 'create_goal' }, { name: 'existing' }])
-
-    appendGoalTools(byEngine)
-    appendGoalTools(byPhase)
-
-    for (const session of [byEngine, byPhase]) {
-      expect(session.agent.state.tools.map((tool) => tool.name)).toEqual(['existing', 'create_goal'])
-    }
-  })
-
-  it('leaves legacy sessions without control tools', () => {
-    const session = makeSession()
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalControlTools).not.toHaveBeenCalled()
-  })
 })
 
 describe('ask_user tool assembly', () => {

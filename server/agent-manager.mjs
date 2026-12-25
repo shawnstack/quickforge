@@ -79,8 +79,7 @@ import { refreshSessionRuntime } from './agent-session-lifecycle.mjs'
 configureGoalRunner({
   beginTurn: beginSessionTurn,
   endTurn: endSessionTurn,
-  // Goal tools only exist while the session has an active goal (legacy
-  // `goal_report`, v2 `get_goal`/`create_goal`/`update_goal`), so the tool set
+  // Goal tools only exist while the session has an active goal (`get_goal`/`create_goal`/`update_goal`), so the tool set
   // is rebuilt whenever that flips (created/confirmed/finished).
   refreshTools: (session) => rebuildSessionTools(session),
   // Goal rounds bypass runPrompt and call agent.prompt directly, so they get

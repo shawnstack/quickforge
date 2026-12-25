@@ -215,6 +215,21 @@ export const AssistantMessage = memo(function AssistantMessage({
     bridge.isStreaming = isStreaming
   }, [message, isStreaming])
 
+  const hasUsageLine = Boolean(usage && !isStreaming)
+  const hasTurnError = Boolean(message.stopReason === 'error' && message.errorMessage)
+  const hasStoppedLabel = message.stopReason === 'aborted'
+  const hasArtifacts = Boolean(renderReactActions && artifactPlan && actionsConfig)
+  const hasActionBar = Boolean(renderReactActions && showActionBar && actionsConfig)
+  const isPanelRowEmpty = Boolean(
+    isPanelProcess
+    && !hasContentStack
+    && !hasUsageLine
+    && !hasTurnError
+    && !hasStoppedLabel
+    && !hasArtifacts
+    && !hasActionBar,
+  )
+
   return (
     <InAssistantMessageContext.Provider value={true}>
       <AssistantStreamingContext.Provider value={surfaceStreaming || isStreaming}>
@@ -222,7 +237,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           className={cn(
             'qf-assistant-message',
             renderReactActions && 'group relative quickforge-assistant-message',
-            processPlan?.isProcessSourceEmpty && 'quickforge-process-source-empty',
+            (processPlan?.isProcessSourceEmpty || isPanelRowEmpty) && 'quickforge-process-source-empty',
           )}
           data-qf-react-actions={renderReactActions ? 'true' : undefined}
           data-qf-react-turn-error={renderReactActions || Boolean(message.stopReason === 'error' && message.errorMessage) ? 'true' : undefined}

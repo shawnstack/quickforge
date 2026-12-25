@@ -146,7 +146,10 @@ export const MessageActionBar = memo(function MessageActionBar({
   const showFork = isAssistant && !config.readOnly && (!config.disableFork || config.historyActionsDisabled)
   const showRollback = !isAssistant && !config.readOnly && (config.allowRollback || config.historyActionsDisabled)
   const showRetry = !isAssistant && !config.readOnly && (config.allowRetry || config.historyActionsDisabled) && isLastUserRow
-  const keepVisible = Boolean(processToggle?.expanded)
+  const keepVisible = Boolean(
+    processToggle?.expanded
+    || (isAssistant && !copyText && processToggle?.kind === 'open-panel'),
+  )
   const timestamp = messageTimestamp(message)
   const formattedTime = timestamp > 0 ? formatMessageTime(timestamp) : ''
   const copyTitle = copied ? t('copied') : t('copy')

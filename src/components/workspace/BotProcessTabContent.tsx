@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AgentMessage, AgentTool } from '@/components/chat/surface/ChatTypes'
+import { resolveAssistantWaitingRow } from '@/components/chat/surface/AssistantWaitingBubble'
+import { isRenderableMessage } from '@/components/chat/surface/content-parts'
 import { MessageList } from '@/components/chat/surface/MessageList'
 import { AssistantStreamingContext } from '@/components/chat/surface/surface-context'
 import { useLiveClock } from '@/components/chat/trace/trace-view-helpers'
@@ -18,16 +20,19 @@ export type BotProcessAgentLike = {
   subscribe?: (listener: (event: { type: string }) => void) => () => void
 }
 
-const BOT_PROCESS_EVENTS = new Set([
-  'tool_execution_start',
-  'tool_execution_update',
-  'tool_execution_end',
+const BOT_PROCESS_IMMEDIATE_EVENTS = new Set([
   'message_start',
-  'message_update',
+  'tool_execution_start',
+  'tool_execution_end',
   'message_end',
   'messages_replaced',
   'agent_start',
   'agent_end',
+])
+
+const BOT_PROCESS_DELTA_EVENTS = new Set([
+  'message_update',
+  'tool_execution_update',
 ])
 
 const EMPTY_MESSAGES: AgentMessage[] = []
@@ -36,16 +41,51 @@ function useBotProcessRevision(agent: BotProcessAgentLike | null | undefined): n
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     if (!agent?.subscribe) return undefined
-    return agent.subscribe((event) => {
-      if (BOT_PROCESS_EVENTS.has(event.type)) setRevision((value) => value + 1)
+    let frameId: number | undefined
+    let pendingDelta = false
+    const bump = () => setRevision((value) => value + 1)
+    const cancelFrame = () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(frameId)
+      }
+      frameId = undefined
+      pendingDelta = false
+    }
+    const unsubscribe = agent.subscribe((event) => {
+      if (BOT_PROCESS_IMMEDIATE_EVENTS.has(event.type)) {
+        cancelFrame()
+        bump()
+        return
+      }
+      if (!BOT_PROCESS_DELTA_EVENTS.has(event.type)) return
+      if (typeof requestAnimationFrame !== 'function') {
+        bump()
+        return
+      }
+      if (frameId !== undefined) {
+        pendingDelta = true
+        return
+      }
+      bump()
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined
+        if (pendingDelta) {
+          pendingDelta = false
+          bump()
+        }
+      })
     })
+    return () => {
+      cancelFrame()
+      unsubscribe()
+    }
   }, [agent])
   return revision
 }
 
 function pendingSetOf(raw: BotProcessAgentLike['state']['pendingToolCalls'] | undefined): ReadonlySet<string> {
   if (!raw) return new Set<string>()
-  if (typeof (raw as ReadonlySet<string>).has === 'function') return raw as ReadonlySet<string>
+  if (typeof (raw as ReadonlySet<string>).has === 'function') return new Set<string>(raw as ReadonlySet<string>)
   return new Set<string>(raw as readonly string[])
 }
 
@@ -61,14 +101,21 @@ type BotProcessTabContentProps = {
  */
 export function BotProcessTabContent({ payload, agent, sessionId }: BotProcessTabContentProps) {
   const revision = useBotProcessRevision(agent)
-  const messages = (agent?.state.messages ?? EMPTY_MESSAGES) as AgentMessage[]
+  const messages = useMemo(() => {
+    void revision
+    const raw = agent?.state.messages
+    return raw ? ([...raw] as AgentMessage[]) : EMPTY_MESSAGES
+  }, [agent, revision])
   const tools = agent?.state.tools as AgentTool[] | undefined
-  const streamingMessage = agent?.state.streamingMessage as AgentMessage | undefined
+  const streamingMessage = useMemo(() => {
+    void revision
+    const raw = agent?.state.streamingMessage
+    return raw ? ({ ...(raw as object) } as AgentMessage) : undefined
+  }, [agent, revision])
   const pendingToolCalls = useMemo(() => {
     void revision
     return pendingSetOf(agent?.state.pendingToolCalls)
   }, [agent, revision])
-  const now = useLiveClock(pendingToolCalls.size > 0)
   const range = useMemo(
     () => (payload ? resolveBotProcessTurnRange(messages, payload) : null),
     [messages, payload],
@@ -77,20 +124,40 @@ export function BotProcessTabContent({ payload, agent, sessionId }: BotProcessTa
     () => (range ? messages.slice(range.startIndex, range.endIndex) : EMPTY_MESSAGES),
     [messages, range],
   )
+  const isTailTurn = Boolean(range && range.endIndex >= messages.length)
+  const agentStreaming = Boolean(agent?.state.isStreaming)
+  const isLive = Boolean(isTailTurn && (pendingToolCalls.size > 0 || agentStreaming))
+  const now = useLiveClock(isLive)
   const traceTurn = useMemo(() => {
     if (!range) return undefined
     const trace = buildConversationTrace(messages, { pendingToolCalls, now })
     return trace.turns.find((turn) => turn.steps.some((step) => step.messageIndex === range.anchorIndex))
+      ?? trace.turns.find((turn) => turn.userMessageIndex === range.startIndex)
       ?? trace.turns.find((turn) => turn.index === range.turnNumber)
   }, [messages, now, pendingToolCalls, range])
-  const steps = traceTurn?.steps.length ?? 0
-  const toolCount = traceTurn?.steps.reduce((total, step) => total + step.tools.length, 0) ?? 0
-  const running = Boolean(traceTurn?.steps.some((step) => step.tools.some((tool) => tool.status === 'running')))
-  const failed = Boolean(traceTurn?.steps.some((step) => Boolean(step.errorMessage)))
-  const duration = traceTurn ? formatTraceDuration(Math.max(0, traceTurn.endAt - traceTurn.startAt)) : ''
-  const isTailTurn = Boolean(range && range.endIndex >= messages.length)
   const streamingAssistant = isTailTurn && streamingMessage?.role === 'assistant' ? streamingMessage : undefined
-  const streaming = Boolean(isTailTurn && (running || agent?.state.isStreaming))
+  const steps = (traceTurn?.steps.length ?? 0) + (streamingAssistant ? 1 : 0)
+  const streamingToolCount = streamingAssistant && Array.isArray(streamingAssistant.content)
+    ? streamingAssistant.content.filter((part) => part && typeof part === 'object' && part.type === 'toolCall').length
+    : 0
+  const toolCount = (traceTurn?.steps.reduce((total, step) => total + step.tools.length, 0) ?? 0) + streamingToolCount
+  const running = Boolean(
+    isLive
+    || traceTurn?.steps.some((step) => step.tools.some((tool) => tool.status === 'running')),
+  )
+  const failed = Boolean(traceTurn?.steps.some((step) => Boolean(step.errorMessage)))
+  const endAt = traceTurn ? (running ? Math.max(traceTurn.endAt, now) : traceTurn.endAt) : 0
+  const duration = traceTurn ? formatTraceDuration(Math.max(0, endAt - traceTurn.startAt)) : ''
+  const streaming = Boolean(isTailTurn && (running || agentStreaming))
+  const assistantWaitingRow = useMemo(() => {
+    if (!streaming || streamingAssistant) return -1
+    return resolveAssistantWaitingRow({
+      messages: turnMessages,
+      waiting: true,
+      streaming: true,
+      isRenderable: isRenderableMessage,
+    })
+  }, [streaming, streamingAssistant, turnMessages])
 
   if (!payload || !range || turnMessages.length === 0) {
     return (
@@ -135,6 +202,7 @@ export function BotProcessTabContent({ payload, agent, sessionId }: BotProcessTa
               tools={tools}
               pendingToolCalls={pendingToolCalls}
               streamingAssistant={streamingAssistant}
+              assistantWaitingRow={assistantWaitingRow}
               enableNativeProcessFolding
               isStreaming={streaming}
               processScopeKey={`bot-process:${sessionId ?? ''}:${payload.turnKey}`}

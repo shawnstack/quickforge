@@ -305,8 +305,11 @@ export function upsertWorkflowRunTab(
   }
 }
 
-function findBotProcessTab(tabs: readonly WorkspacePanelTab[], turnKey: string) {
+function findBotProcessTab(tabs: readonly WorkspacePanelTab[], turnKey: string, turnNumber?: number) {
   return tabs.find((tab) => tab.kind === 'bot-process' && tab.botProcess?.turnKey === turnKey)
+    ?? (turnNumber !== undefined
+      ? tabs.find((tab) => tab.kind === 'bot-process' && tab.botProcess?.turnNumber === turnNumber)
+      : undefined)
 }
 
 export function upsertBotProcessTab(
@@ -314,7 +317,7 @@ export function upsertBotProcessTab(
   payload: BotProcessTabPayload,
   newTabId: string,
 ): { tabs: WorkspacePanelTab[]; tabId: string; created: boolean } {
-  const existing = findBotProcessTab(tabs, payload.turnKey)
+  const existing = findBotProcessTab(tabs, payload.turnKey, payload.turnNumber)
   if (existing) {
     return {
       tabs: tabs.map((tab) => tab.id === existing.id ? { ...tab, botProcess: payload } : tab),

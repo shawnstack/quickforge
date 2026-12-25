@@ -15,6 +15,8 @@ import { CompactionMessage } from './CompactionMessage'
 import { isCompactionMessage } from './compaction-message'
 import { BotHeartbeatMessage } from './BotHeartbeatMessage'
 import { isBotHeartbeatMessage } from './bot-heartbeat-message'
+import { BotLiveProcessAnchor } from './BotLiveProcessAnchor'
+import { buildBotLiveProcessState } from './bot-live-process'
 import { BackgroundCommandNotice } from './BackgroundCommandNotice'
 import { backgroundCommandNoticeDetailsOf } from './background-command-notice'
 import { isBackgroundCommandMessage } from '../conversation-message-visibility'
@@ -371,7 +373,34 @@ export function MessageList({
     ]
     : committedRows
 
-  const waitingRow = assistantWaitingRow !== undefined && assistantWaitingRow >= 0
+  const botLiveProcessState = useMemo(() => {
+    if (processDisplayMode !== 'bot-panel' || !isStreaming || !actionsConfig?.onOpenBotProcess) return null
+    const tailRowIndex = streamingAssistant ? items.length : items.length - 1
+    const tailGroup = tailRowIndex >= 0 ? processPlans?.get(tailRowIndex)?.processGroup : null
+    return buildBotLiveProcessState({
+      messages,
+      fullMessages,
+      messageIndexOffset,
+      streamingAssistant,
+      pendingToolCalls,
+      scopeKey: resolvedScopeKey,
+      tailTurnKey: tailGroup?.isStreaming ? tailGroup.turnKey : undefined,
+    })
+  }, [
+    processDisplayMode,
+    isStreaming,
+    actionsConfig?.onOpenBotProcess,
+    streamingAssistant,
+    items.length,
+    processPlans,
+    messages,
+    fullMessages,
+    messageIndexOffset,
+    pendingToolCalls,
+    resolvedScopeKey,
+  ])
+
+  const waitingRow = !botLiveProcessState && assistantWaitingRow !== undefined && assistantWaitingRow >= 0
     ? Math.min(assistantWaitingRow, rows.length)
     : Number.POSITIVE_INFINITY
 
@@ -418,6 +447,12 @@ export function MessageList({
         </div>
       ) : null}
       {children}
+      {botLiveProcessState && actionsConfig?.onOpenBotProcess ? (
+        <BotLiveProcessAnchor
+          state={botLiveProcessState}
+          onOpenBotProcess={actionsConfig.onOpenBotProcess}
+        />
+      ) : null}
       {compactionTrailing}
     </div>
   )

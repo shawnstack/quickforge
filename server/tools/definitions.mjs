@@ -112,44 +112,6 @@ export const todoWriteTool = {
   executionMode: 'sequential',
 }
 
-export const goalReportTool = {
-  name: 'goal_report',
-  label: 'Report goal progress',
-  description: 'Record the goal plan and its progress. Planning is read-only through the entire turn: submit action="plan" with verifiable criteria, scope and summary, then end the turn. Execution starts automatically after normal run end and durable persistence, without plan confirmation. Use action="progress" for evidence updates and action="blocked" with a concrete verification limitation or necessary question when unable to verify. The legacy action="needs_review" records blocked, never a fabricated pass or required human sign-off. Use action="complete" only when every required criterion has evidence bound to a real successful tool result (goal_report/todo_write/ask_user do not count). Completion requires normal run end and durable persistence. Goal has an iteration budget but no cumulative time limit; tool approvals, questions and individual tool timeouts remain in force.',
-  parameters: Type.Object({
-    action: Type.Union([
-      Type.Literal('plan'),
-      Type.Literal('progress'),
-      Type.Literal('complete'),
-      Type.Literal('blocked'),
-      Type.Literal('needs_review'),
-    ], { description: 'plan while planning; progress/blocked/needs_review/complete during execution.' }),
-    summary: Type.String({ maxLength: 4000, description: 'Current plan or progress summary. Required for plan and progress.' }),
-    criteria: Type.Optional(Type.Array(Type.Object({
-      description: Type.String({ minLength: 1, maxLength: 500, description: 'Objectively verifiable acceptance criterion.' }),
-      required: Type.Optional(Type.Boolean({ description: 'Required for completion. Defaults to true; use false for human-judgement criteria.' })),
-    }, { additionalProperties: false }), { maxItems: 8, description: 'Complete acceptance criteria list (action="plan" only). Replaces the previous plan.' })),
-    scope: Type.Optional(Type.Array(Type.String({ maxLength: 200 }), { maxItems: 20, description: 'Files/areas the work will touch (action="plan" only).' })),
-    evidence: Type.Optional(Type.Array(Type.Object({
-      id: Type.Optional(Type.String({ maxLength: 64, description: 'Stable id to reference from criterionUpdates in the same call. Server assigns one when omitted.' })),
-      description: Type.String({ minLength: 1, maxLength: 500, description: 'What this evidence shows.' }),
-      toolCallId: Type.String({ maxLength: 128, description: 'toolCallId of a successful tool result in this session.' }),
-    }, { additionalProperties: false }), { maxItems: 40, description: 'New evidence to append.' })),
-    criterionUpdates: Type.Optional(Type.Array(Type.Object({
-      id: Type.String({ maxLength: 64, description: 'Criterion id from the plan.' }),
-      status: Type.Union([
-        Type.Literal('pending'),
-        Type.Literal('passed'),
-        Type.Literal('failed'),
-        Type.Literal('needs_review'),
-      ], { description: 'New criterion status. "passed" requires evidenceIds bound to successful tool results.' }),
-      evidenceIds: Type.Optional(Type.Array(Type.String({ maxLength: 64 }), { maxItems: 40, description: 'Evidence ids proving this criterion.' })),
-    }, { additionalProperties: false }), { maxItems: 8, description: 'Criterion status updates.' })),
-    blocker: Type.Optional(Type.String({ maxLength: 1000, description: 'Concrete blocker (action="blocked" only).' })),
-  }, { additionalProperties: false }),
-  executionMode: 'sequential',
-}
-
 export const workspaceTools = [
   subagentTool,
   workflowTool,

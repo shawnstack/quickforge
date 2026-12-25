@@ -252,6 +252,7 @@ export function WorkspaceInspectorSplitBody({
                 onStageAll={git.handleStageAll}
                 onUnstageAll={git.handleUnstageAll}
                 pendingGitAction={gitState.pendingGitAction}
+                isMobileViewport={isMobileViewport}
               />
             ) : null}
           </div>

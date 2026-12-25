@@ -497,7 +497,7 @@ html.dark .quickforge-goal-report-criterion[data-status="passed"] .quickforge-go
 .quickforge-todo-history-list--scrollable {
   max-height: 7.5rem;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
 }
 
 .quickforge-todo-history-item {
@@ -698,7 +698,7 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
   min-width: 0;
   max-height: 40vh;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

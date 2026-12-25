@@ -77,6 +77,10 @@ class FakeElement {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
   }
 
+  removeEventListener(type: string, listener: Listener) {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((item) => item !== listener))
+  }
+
   click() {
     const event = { preventDefault: vi.fn(), stopPropagation: vi.fn(), target: this }
     for (const listener of this.listeners.get('click') ?? []) listener(event)

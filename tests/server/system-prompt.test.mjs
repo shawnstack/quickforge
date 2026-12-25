@@ -36,6 +36,14 @@ describe('system prompt', () => {
     expect(todoRule).toContain('no stale pending or in_progress items remain')
   })
 
+  it('does not advertise Todo or Goal mode to Bot sessions', () => {
+    const prompt = composeSystemPrompt({ botIdentity: true })
+
+    expect(prompt).not.toContain('When todo_write is available')
+    expect(prompt).not.toContain('An explicit /goal request authorizes')
+    expect(prompt).toContain('<bot_identity>')
+  })
+
   it('scopes confirmation to high-impact or ambiguous actions and exempts authorized /goal execution without bypassing planning or safety gates', () => {
     const prompt = composeSystemPrompt()
     const confirmationRule = prompt.split('\n').find((line) => line.startsWith('- Confirm with the user before high-impact,'))
@@ -62,7 +70,7 @@ describe('system prompt', () => {
     const source = await import('node:fs/promises').then((fs) => fs.readFile(new URL('../../server/agent-session-lifecycle.mjs', import.meta.url), 'utf8'))
     const normalized = source.replace(/\s+/g, ' ')
     expect(normalized).toContain(
-      "if ( toolName === 'ask_user' || toolName === 'todo_write' || toolName === 'goal_report' || toolName === 'get_goal' || toolName === 'create_goal' || toolName === 'update_goal' ) return undefined",
+      "if ( toolName === 'ask_user' || toolName === 'todo_write' || toolName === 'get_goal' || toolName === 'create_goal' || toolName === 'update_goal' ) return undefined",
     )
   })
 

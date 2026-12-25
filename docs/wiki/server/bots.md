@@ -27,7 +27,8 @@
   id, name,
   workspacePath,     // <dataDir>/bots/bot-<id 前 8 位>
   memoryFile,        // <workspacePath>/MEMORY.md
-  projectId,         // 注册在 projects.json 里的项目 id
+  projectId,         // 注册在 projects.json 里的 bot 专属项目 id
+  managedProjectIds, // bot 通过 spawn --project 派活后记录的用户项目 id（去重、按首次派活顺序）
   sessionId,         // 这个 bot 唯一的那条会话
   thinkingLevel, model, modelRef, accessMode,
   sortOrder,          // 手动排序位（PUT /api/bots/reorder 维护）；老记录没有它，按 createdAt 兜底
@@ -121,7 +122,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/bots` | 列表（附 `busy` / `status` / `lastActivityAt`），按 `sortOrder` → `createdAt` 排序 |
+| GET | `/api/bots` | 列表（附 `busy` / `status` / `lastActivityAt` 与 `managedProjectIds`），按 `sortOrder` → `createdAt` 排序 |
 | POST | `/api/bots` | 建 bot：`{ name, goal?, mascot?, accessMode?, heartbeat? }`。会建目录、`MEMORY.md`（若带 `goal` 写入「职责与目标」）、`.bot/heartbeat.md`、注册项目、建会话；`heartbeat.enabled: false` 时 `nextRunAt` 为 `null` |
 | PUT | `/api/bots/reorder` | 整组重排：`{ orderedIds }` 重编 `sortOrder`（0,1,2…），漏掉的按原相对顺序追在后面，返回新顺序的完整列表。与 `PUT /api/project/reorder` 同构 |
 | GET | `/api/bots/:id` | 单条（含完整心跳诊断与 `model` / `modelRef`） |
@@ -149,10 +150,15 @@
 - **`botMode` 不持久化，刷新即归零**：会话内容却能经 URL `?session=` 恢复回来（点开 bot 时 `attachTaskToView` 会把它写进地址栏）。所以启动链里要做第三次对齐——`useAppBootstrap` 在恢复成功后若会话项目是 bot（`isBotProject`），把 `botMode` 拨回 true，侧栏才不会错亮「对话」。只挂在启动恢复成功的分支上，不与退出补偿冲突。bot 会话还没落过盘（从没发过消息）时恢复必然失败，落到新对话空态是数据本身不存在，不属于此列。
 - bot 模式下侧栏换成 bot 列表（`BotSidebarList`），一行一个，与会话行同一套样式。多于一个 bot 时整行可拖动排序（dnd-kit，`PointerSensor` 6px 激活与点击共存，复用 `SortableProjectItem` 包装）：拖完把新顺序交给 `App.tsx` 乐观重排并 `PUT /api/bots/reorder` 落盘，失败整表刷新回滚——顺序必须由服务端持有，`refreshBots` 会整组覆盖 `setBots`，纯前端顺序活不过下一次刷新。
 - Bot 列表上方的操作区只显示「新建 Bot」。桌面侧栏折叠后也只保留这个操作；搜索、定时任务、技能、MCP 和智能体入口在「对话」模式下显示。
+- **置顶摘要显示管理中的项目**：Bot 通过 `quickforge-api spawn --project <项目 id>` 创建项目子会话时，服务端按父 Bot 会话记录 `managedProjectIds`；Bot 模式置顶摘要从当前项目注册表解析项目名展示，Bot 自己的 `kind: 'bot'` 项目和其他 Bot 项目不计入。该字段只记录首次派活过的项目，不代表当前仍有子会话在运行。
 - **主区复用普通对话视图，但过程细节按「结果优先」展示**：bot 就是一条会话，点开走 `requestOpenSession(sessionId)`。界面收敛三处：
   - bot 模式下顶栏不显示项目胶囊与分支菜单，空态也不渲染项目胶囊（`App.tsx` 的 `headerProject` / `emptyStateProject`）。
   - bot 的专属目录虽然也注册成项目（`kind: 'bot'`，工具需要它的 path 当 workspaceRoot），但它不是「用户的当前项目」：`POST /api/project/active` 遇到 bot 项目只把项目返回给调用方、不改写 `activeProjectId`，`getActiveProject` 的命中与兜底都跳过 bot；前端 `useProject` 的 `applyActiveProject` 是写「当前项目」的唯一出口，同样拒绝 bot。否则打开一次 bot，之后每次「新对话」都会落进 bot 目录。
-  - **执行过程不留在对话里（`processDisplayMode: 'bot-panel'`）**：`AppMain.tsx` 在 `botMode || isBotProject(currentToolProject)` 时透传 `bot-panel` 给 `ChatPanelHost` → `ChatSurface` → `MessageList`。bot 模式下对话区**不渲染过程组**（顶部过程条与原地展开体都不画），助手回复底部操作栏保留「查看过程」按钮（`data-quickforge-action="open-bot-process"`，`MessageActionProcessToggle.kind: 'open-panel'`），点击经 `onOpenBotProcess` → `App.tsx` 的 `requestWorkspaceInspector({ kind: 'bot-process', payload: { turnKey, anchorMessageIndex, anchorMessageId?, anchorTimestamp?, turnNumber } })`，在右侧 `WorkspaceInspector` **新开一个 `bot-process` 页签**（标题「第 N 轮」、`activity` 图标）。页签按 `turnKey` 去重（同一轮再点只聚焦已有页签），每个页签**只渲染这一轮**的 messages 切片（`src/lib/bot-process-turn.ts` 的 `resolveBotProcessTurnRange`：从该轮 user 消息切到下一个 user 消息之前），行渲染复用 subagent 运行详情那套 `MessageList` + 原生过程折叠；不同轮各开各的页签、互不合并，`bot-process` 页签不落盘（`serializePanelTabs` 跳过）。审批/提问卡、出错提示、正文留在对话区（回合产物卡在 bot 模式下不渲染，见下一条）；普通对话的 `standard` 与「对话轨迹」开关不受影响。
+  - **运行中的 Bot 详情可点击查看：置顶 Bot 摘要在 Bot 处于执行中时提供「查看执行详情」动作；点击后复用当前轮的 `bot-process` Inspector 页签，实时显示这一轮的工具调用、流式内容和结果。聊天回复底部仍保留同一轮的「查看过程」入口，运行中和完成后的查看路径一致。
+
+Bot 不使用 Todo / Goal：`BOT_CHAT_CAPABILITIES` 关闭 Goal UI；服务端工具装配不挂 `todo_write` 或 Goal 工具，执行前门禁和 slash command 也会拒绝 Todo / Goal，系统提示词不向 Bot 注入 Todo/Goal 工作流指引。普通会话不受影响。
+
+执行过程不留在对话里（`processDisplayMode: 'bot-panel'`）**：`AppMain.tsx` 在 `botMode || isBotProject(currentToolProject)` 时透传 `bot-panel` 给 `ChatPanelHost` → `ChatSurface` → `MessageList`。bot 模式下对话区**不渲染过程组**（顶部过程条与原地展开体都不画），助手回复底部操作栏保留「查看过程」按钮（`data-quickforge-action="open-bot-process"`，`MessageActionProcessToggle.kind: 'open-panel'`），点击经 `onOpenBotProcess` → `App.tsx` 的 `requestWorkspaceInspector({ kind: 'bot-process', payload: { turnKey, anchorMessageIndex, anchorMessageId?, anchorTimestamp?, turnNumber } })`，在右侧 `WorkspaceInspector` **新开一个 `bot-process` 页签**（标题「第 N 轮」、`activity` 图标）。页签按 `turnKey` 去重（同一轮再点只聚焦已有页签），每个页签**只渲染这一轮**的 messages 切片（`src/lib/bot-process-turn.ts` 的 `resolveBotProcessTurnRange`：从该轮 user 消息切到下一个 user 消息之前），行渲染复用 subagent 运行详情那套 `MessageList` + 原生过程折叠；不同轮各开各的页签、互不合并，`bot-process` 页签不落盘（`serializePanelTabs` 跳过）。审批/提问卡、出错提示、正文留在对话区（回合产物卡在 bot 模式下不渲染，见下一条）；普通对话的 `standard` 与「对话轨迹」开关不受影响。
   - **文件变更类界面在 bot 模式下一律不显示（`fileChanges: false`）**：`BOT_CHAT_CAPABILITIES` 关掉 `fileChanges`，`surface-props.ts` 把它映射成 `MessageActionsConfig.fileChanges`，`AssistantArtifactCards` 据此跳过「N 个文件已更改」聚合卡（`+N -M`、逐文件行、每文件「审查」与卡片头部「撤销本轮」全部随之消失）；`present_files` 单文件卡**保留**（它是「给你的文件」，不是变更摘要）。同一能力位经 `composer-controllers.ts` 的 `hideFileChanges` 传进 DOM 兜底路径（`resolveArtifactCardInputs` 把 `changed` 清空，只留 `presented`），防止 React 不画时兜底路径把变更卡插回来。右侧 `WorkspaceInspector` 由 `useAppViewProps` 的 `hideFileChanges`（`botMode || isBotProject(currentToolProject)`）隐藏 `files` / `review` 两个页签（`availablePanelTabItems`、落地页与持久化恢复一并过滤；`request.kind` 为 `review` / `files` 的请求直接消费不打开），`bot-process` 页签保留。边缘：`hideFileChanges` 时 `WindowToolbar` 不拿 `titleGitStatus`（置顶摘要不出 git 分组）、`ChatPanelHost` 不拉 composer 下沿的分支徽标、`useArtifactPreviewActions.openLivePresentedArtifacts` 对 bot 项目直接返回（bot 写文件不再自动弹右侧预览）。
 - 切进 bot 模式时若当前会话不属于任何 bot，会先刷新一次列表、再自动打开第一个 bot（`toggleBotMode`）。没有 bot 时主区保持原样，用侧栏「创建 bot」创建。
 - **「项目被删除」的恢复逻辑必须跳过 bot 项目**：`getDeletedProjectRecoveryDecision` 的判据是「当前项目不在 `projects` 列表里」，而 bot 项目按设计永远不在（`project-store` 过滤 `kind: 'bot'`）。不跳过的话，每次点开 bot 都会被判成「项目已删除」，随即新建一条空会话顶掉 bot 的对话——表现就是「bot 的历史对话不见了」。所以判据收整个 `currentToolProject`、先看 `kind`，而不是只收 id。

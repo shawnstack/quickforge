@@ -31,6 +31,7 @@ export type WorkspacePanelTab = {
   id: string
   kind: WorkspacePanelTabKind
   url?: string
+  browserSessionId?: string
   reviewView?: 'review' | 'changes'
   readerTabs?: ReaderTab[]
   activeReaderTabId?: string
@@ -53,7 +54,7 @@ export function upsertGoalTab(tabs: WorkspacePanelTab[], goal: NonNullable<Works
   return { tabs: existing ? tabs.map((entry) => entry.id === id ? tab : entry) : [...tabs, tab], activePanelTabId: id }
 }
 
-type PersistedWorkspacePanelTab = Pick<WorkspacePanelTab, 'id' | 'kind' | 'url' | 'reviewView' | 'terminalSessionId' | 'document'> & {
+type PersistedWorkspacePanelTab = Pick<WorkspacePanelTab, 'id' | 'kind' | 'url' | 'browserSessionId' | 'reviewView' | 'terminalSessionId' | 'document'> & {
   reader?: {
     mode: 'file'
     path: string
@@ -142,7 +143,7 @@ export function normalizePersistedPanelTabs(value: unknown): WorkspacePanelTab[]
     tabs.push({
       id: raw.id,
       kind: raw.kind,
-      ...(raw.kind === 'browser' && typeof raw.url === 'string' ? { url: raw.url } : {}),
+      ...(raw.kind === 'browser' ? { url: typeof raw.url === 'string' ? raw.url : '', browserSessionId: typeof raw.browserSessionId === 'string' && raw.browserSessionId ? raw.browserSessionId : 'user-browser' } : {}),
       ...(raw.kind === 'review' ? { reviewView: raw.reviewView === 'review' ? 'review' as const : 'changes' as const } : {}),
       ...(raw.kind === 'terminal' && typeof raw.terminalSessionId === 'string' ? { terminalSessionId: raw.terminalSessionId } : {}),
       ...(raw.kind === 'files' || raw.kind === 'review' ? { readerTabs: [], activeReaderTabId: undefined } : {}),
@@ -193,7 +194,7 @@ export function serializePanelTabs(
     return [{
       id: tab.id,
       kind: tab.kind,
-      ...(tab.kind === 'browser' ? { url: tab.url || '' } : {}),
+      ...(tab.kind === 'browser' ? { url: tab.url || '', browserSessionId: tab.browserSessionId || 'user-browser' } : {}),
       ...(tab.kind === 'review' ? { reviewView: tab.reviewView || 'changes' } : {}),
       ...(tab.kind === 'terminal' && tab.terminalSessionId ? { terminalSessionId: tab.terminalSessionId } : {}),
     }]

@@ -221,6 +221,39 @@ describe('MobileBottomSheet interactions and responsive viewport sync', () => {
       expect(document.body.querySelector('.quickforge-mobile-sheet-backdrop')).toBeNull()
     })
 
+    it('traps Tab focus inside the sheet and restores focus after Escape closes it', async () => {
+      const onClose = vi.fn()
+      const trigger = document.createElement('button')
+      trigger.textContent = 'open'
+      document.body.append(trigger)
+      trigger.focus()
+      const view = createElement(MobileBottomSheet, { open: true, title: 'Actions', ariaLabel: 'Actions', onClose },
+        createElement('button', { 'data-testid': 'first' }, 'First'),
+        createElement('button', { 'data-testid': 'last' }, 'Last'),
+      )
+      act(() => root.render(view))
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 0)) })
+      const sheet = document.body.querySelector<HTMLElement>('.quickforge-mobile-sheet')!
+      const buttons = sheet.querySelectorAll<HTMLButtonElement>('button')
+      for (const button of buttons) Object.defineProperty(button, 'offsetParent', { configurable: true, value: sheet })
+      const last = sheet.querySelector<HTMLButtonElement>('[data-testid="last"]')!
+      expect(document.activeElement).toBe(buttons[0])
+      act(() => {
+        buttons[0].focus()
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }))
+      })
+      expect(document.activeElement).toBe(last)
+      act(() => {
+        last.focus()
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+      })
+      expect(document.activeElement).toBe(buttons[0])
+      act(() => root.render(createElement(MobileBottomSheet, { open: false, title: 'Actions', ariaLabel: 'Actions', onClose })))
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 0)) })
+      expect(document.activeElement).toBe(trigger)
+      trigger.remove()
+    })
+
     it('ignores backdrop click when pointerdown started inside the sheet and still closes on Escape', () => {
       const onClose = vi.fn()
 
@@ -321,7 +354,7 @@ describe('MobileBottomSheet interactions and responsive viewport sync', () => {
       expect(document.body.querySelector('.quickforge-mobile-sheet')).toBeNull()
     })
 
-    it('does not select AgentAccessMenu items on pointerdown in mobile sheet and selects on click', () => {
+    it('only upgrades access after explicit confirmation in the mobile sheet', () => {
       installMatchMedia(true)
       const onSelect = vi.fn()
 
@@ -342,6 +375,16 @@ describe('MobileBottomSheet interactions and responsive viewport sync', () => {
       expect(onSelect).not.toHaveBeenCalled()
 
       act(() => { dispatchClick(fullAccessItem) })
+      expect(onSelect).not.toHaveBeenCalled()
+      const confirmation = () => document.querySelectorAll<HTMLButtonElement>('.quickforge-access-confirm button')
+      expect(confirmation()).toHaveLength(2)
+      act(() => { dispatchClick(confirmation()[0]) })
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(confirmation()).toHaveLength(0)
+      const retry = document.querySelector<HTMLButtonElement>('[data-quickforge-agent-access-mode="full-access"]')!
+      act(() => { dispatchClick(retry) })
+      act(() => { dispatchClick(confirmation()[1]) })
+      expect(onSelect).toHaveBeenCalledTimes(1)
       expect(onSelect).toHaveBeenCalledWith('full-access')
     })
 

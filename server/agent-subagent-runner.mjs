@@ -11,6 +11,7 @@ import { safeReadTools, commandToolPermissionError } from './approval-store.mjs'
 import { hasFullAccess, createServerTools, currentSessionTurnId } from './agent-manager.mjs'
 import { createApprovalPromise } from './agent-approval-orchestrator.mjs'
 import { emitSessionEvent } from './agent-session-events.mjs'
+import { releaseBrowserHost } from './browser/index.mjs'
 import {
   clampSubagentTimeoutMs,
   resolveEffectiveSubagentTools,
@@ -241,6 +242,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
         includePluginTools: false,
         includeSkillTools: definition.allowAgentSkills === true,
         sessionId: parentSession.sessionId,
+        browserSessionId: `agent-browser:${subagentSessionId}`,
         scope: parentSession.scope,
         getTurnId: () => currentSessionTurnId(parentSession.sessionId),
       },
@@ -490,6 +492,7 @@ async function executeSubagentRun(parentSession, toolCallId, definition, params,
       clearTimeout(timeout)
       parentSignal?.removeEventListener?.('abort', onParentAbort)
       await settleIsolatedWorktree()
+      await releaseBrowserHost(`agent-browser:${subagentSessionId}`).catch(() => {})
       emitSubagentTrace()
     }
   } catch (error) {

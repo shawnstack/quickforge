@@ -124,20 +124,39 @@ async function fetchJsonWithRetry(url, { fetchImpl = fetch, timeoutMs = 6_000 } 
   throw lastError || new Error(`Failed to fetch ${url}`)
 }
 
-async function resolvePageTargetWsUrl(debugOrigin, { fetchImpl = fetch } = {}) {
-  const targets = await fetchJsonWithRetry(`${debugOrigin}/json/list`, { fetchImpl })
-  const existing = Array.isArray(targets)
-    ? targets.find((item) => item?.type === 'page' && typeof item.webSocketDebuggerUrl === 'string')
-    : null
-  if (existing) return existing.webSocketDebuggerUrl
-
-  const created = await fetchImpl(`${debugOrigin}/json/new?about:blank`, { method: 'PUT' })
-    .then((res) => (res.ok ? res.json() : null))
-    .catch(() => null)
-  if (created && typeof created.webSocketDebuggerUrl === 'string') {
-    return created.webSocketDebuggerUrl
+function normalizeTargetDescriptor(target) {
+  if (!target || typeof target.webSocketDebuggerUrl !== 'string') return null
+  return {
+    targetId: typeof target.id === 'string' ? target.id : null,
+    wsUrl: target.webSocketDebuggerUrl,
+    url: typeof target.url === 'string' ? target.url : '',
+    type: typeof target.type === 'string' ? target.type : 'page',
   }
-  throw new Error('Could not find or create a Chromium page target')
+}
+
+async function listPageTargets(debugOrigin, { fetchImpl = fetch } = {}) {
+  const targets = await fetchJsonWithRetry(`${debugOrigin}/json/list`, { fetchImpl })
+  return Array.isArray(targets)
+    ? targets.map(normalizeTargetDescriptor).filter((item) => item?.type === 'page')
+    : []
+}
+
+async function createPageTarget(debugOrigin, { fetchImpl = fetch } = {}) {
+  const response = await fetchImpl(`${debugOrigin}/json/new?about:blank`, { method: 'PUT' })
+  const created = response.ok ? await response.json() : null
+  const descriptor = normalizeTargetDescriptor(created)
+  if (!descriptor) throw new Error('Could not create a Chromium page target')
+  return descriptor
+}
+
+async function closePageTarget(debugOrigin, targetId, { fetchImpl = fetch } = {}) {
+  if (!targetId) return
+  await fetchImpl(`${debugOrigin}/json/close/${encodeURIComponent(targetId)}`).catch(() => {})
+}
+
+async function resolvePageTarget(debugOrigin, { fetchImpl = fetch } = {}) {
+  const existing = (await listPageTargets(debugOrigin, { fetchImpl }))[0]
+  return existing || createPageTarget(debugOrigin, { fetchImpl })
 }
 
 function killProcessTree(child, platform = process.platform) {
@@ -201,11 +220,18 @@ export async function attachExternalCdp(cdpUrl, { fetchImpl = fetch } = {}) {
     }
   }
   const normalizedOrigin = trimmed.replace(/\/+$/, '')
-  const wsUrl = await resolvePageTargetWsUrl(normalizedOrigin, { fetchImpl })
+  const firstTarget = await resolvePageTarget(normalizedOrigin, { fetchImpl })
   return {
-    wsUrl,
+    wsUrl: firstTarget.wsUrl,
+    targetId: firstTarget.targetId,
+    browserWsUrl: null,
     external: true,
     pid: null,
+    createTarget: async () => {
+      const target = await createPageTarget(normalizedOrigin, { fetchImpl })
+      return { ...target, close: () => closePageTarget(normalizedOrigin, target.targetId, { fetchImpl }) }
+    },
+    closeTarget: (targetId) => closePageTarget(normalizedOrigin, targetId, { fetchImpl }),
     close: async () => {},
     onExit: () => () => {},
   }
@@ -339,21 +365,29 @@ export async function launchChromium({
 
   const parsed = new URL(browserWsUrl)
   const debugOrigin = `http://127.0.0.1:${parsed.port}`
-  let wsUrl
+  let firstTarget
   try {
-    wsUrl = await resolvePageTargetWsUrl(debugOrigin, { fetchImpl })
+    firstTarget = await resolvePageTarget(debugOrigin, { fetchImpl })
   } catch (error) {
     await killProcessTree(child, platform)
     throw error
   }
 
   return {
-    wsUrl,
+    wsUrl: firstTarget.wsUrl,
+    targetId: firstTarget.targetId,
     browserWsUrl,
+    debugOrigin,
     debugPort: Number(parsed.port),
     executablePath,
     pid: child.pid ?? null,
     external: false,
+    createTarget: async () => {
+      const target = await createPageTarget(debugOrigin, { fetchImpl })
+      return { ...target, close: () => closePageTarget(debugOrigin, target.targetId, { fetchImpl }) }
+    },
+    closeTarget: (targetId) => closePageTarget(debugOrigin, targetId, { fetchImpl }),
+    getTarget: async (targetId) => (await listPageTargets(debugOrigin, { fetchImpl })).find((item) => item.targetId === targetId) || null,
     close: () => killProcessTree(child, platform),
     onExit: (listener) => {
       child.on('exit', listener)

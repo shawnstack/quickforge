@@ -6,8 +6,6 @@ import {
   createGoalV2,
   editGoalV2,
   goalMetadataSummaryV2,
-  legacyStatusFromV2,
-  normalizeGoalV2,
   pauseGoalV2,
   resumeGoalV2,
 } from '../../server/goal/state.mjs'
@@ -91,32 +89,6 @@ describe('goal v2 state', () => {
     expect(() => resumeGoalV2({ ...second, phase: 'paused' }, NOW)).toThrow(/exhausted/)
   })
 
-  it('normalizes v2 and legacy snapshots and projects a legacy status', () => {
-    const goal = planned()
-    const normalized = normalizeGoalV2(JSON.parse(JSON.stringify(goal)))
-    expect(normalized).toMatchObject({ id: goal.id, phase: 'active', revision: goal.revision })
-    expect(normalized.plan.criteria).toHaveLength(2)
-
-    const legacy = normalizeGoalV2({
-      id: 'goal_legacy',
-      sessionId: 's1',
-      revision: 4,
-      objective: 'Legacy',
-      status: 'needs_review',
-      criteria: [{ id: 'c1', description: 'x', required: true, status: 'needs_review' }],
-      budget: { maxIterations: 20, maxActiveDurationMs: null },
-      usage: { iterations: 3, activeDurationMs: 10 },
-      blocker: 'needs a human',
-    })
-    expect(legacy).toMatchObject({
-      phase: 'blocked',
-      maxRounds: 20,
-      roundsStarted: 3,
-      blocker: { code: 'verification_failed', message: 'needs a human' },
-    })
-    expect(legacyStatusFromV2(legacy, { activation: 'disarmed', runtime: 'idle' })).toBe('needs_review')
-    expect(legacyStatusFromV2({ ...goal, phase: 'active' }, { activation: 'disarmed' })).toBe('paused')
-  })
 
   it('projects metadata with phase and revision', () => {
     const goal = planned()

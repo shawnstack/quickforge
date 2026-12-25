@@ -115,7 +115,6 @@ describe('goal v2 service cache lifecycle', () => {
       systemPrompt: '',
       messages: [{ role: 'user', content: 'hello', timestamp: '2026-01-01T00:00:00.000Z' }],
       title: 'Goal service cache session',
-      goalEngine: 'v2',
     })
   }
 

@@ -273,6 +273,9 @@ function withReflection(bot) {
   return bot ? { ...bot, reflection: normalizeReflection(bot.reflection) } : null
 }
 
+function normalizeManagedProjectIds(source, previous) {
+  return [...new Set((Array.isArray(source.managedProjectIds) ? source.managedProjectIds : (previous?.managedProjectIds ?? [])).filter((projectId) => typeof projectId === 'string' && projectId))]
+}
 export function normalizeBotRecord(input, previous = null) {
   const source = input && typeof input === 'object' ? input : {}
   const name = source.name !== undefined || !previous
@@ -291,6 +294,7 @@ export function normalizeBotRecord(input, previous = null) {
     workspacePath,
     memoryFile: memoryFilePath(workspacePath),
     projectId: previous?.projectId ?? (typeof source.projectId === 'string' ? source.projectId : null),
+    managedProjectIds: normalizeManagedProjectIds(source, previous),
     sessionId: previous?.sessionId ?? (typeof source.sessionId === 'string' ? source.sessionId : null),
     model: source.model ?? previous?.model ?? null,
     modelRef: source.modelRef ?? previous?.modelRef ?? null,
@@ -387,6 +391,19 @@ export async function patchBotRecord(botId, patchOrUpdater) {
     error.errorCode = 'BOT_NOT_FOUND'
     throw error
   }
+  return updated
+}
+
+export async function recordBotManagedProject(sessionId, projectId) {
+  let updated = null
+  await atomicUpdate(BOT_STORE, (store) => {
+    const entry = Object.entries(store).find(([, value]) => value?.sessionId === sessionId || value?.heartbeat?.lastSessionId === sessionId); if (!entry) return store
+    const [botId, rawBot] = entry
+    const existing = withReflection(rawBot)
+    const managedProjectIds = [...new Set([...(existing.managedProjectIds ?? []), projectId])]
+    updated = normalizeBotRecord({ ...existing, managedProjectIds }, existing)
+    return { ...store, [botId]: updated }
+  })
   return updated
 }
 

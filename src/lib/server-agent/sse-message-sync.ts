@@ -14,6 +14,8 @@ export function handleMessageEnd(core: ServerAgentCore, event: Record<string, un
   const msgEvent = event as { message?: AgentMessage; messages?: AgentMessage[]; messagesAfter?: number; messagesIncremental?: boolean; messagesSummary?: { count?: number; logVersion?: number }; logVersion?: number; contextUsage?: ServerAgentContextUsage | null }
   core.state.streamingMessage = undefined
   if (msgEvent.message) {
+    const logVersion = msgEvent.logVersion ?? msgEvent.messagesSummary?.logVersion
+    if (logVersion !== undefined) core.messageLogVersion = logVersion
     core.state.messages = upsertMessage(core.state.messages, msgEvent.message)
     const pendingIds = toolCallIdsWithoutToolResult(msgEvent.message, core.state.messages)
     if (pendingIds.length) {

@@ -147,17 +147,26 @@ function formatToolResult(toolName, result) {
 }
 
 /** 创建挂载在内置浏览器宿主上的标准 MCP Server 实例。 */
-export function createBrowserMcpServer(host) {
+export function createBrowserMcpServer(hostOrResolver) {
   const server = new Server(
     { name: 'quickforge-browser', version: '1.0.0' },
     { capabilities: { tools: {} } },
   )
+
+  const resolveHost = typeof hostOrResolver === 'function'
+    ? hostOrResolver
+    : () => hostOrResolver
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: BROWSER_TOOL_DEFINITIONS }))
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const toolName = request?.params?.name
     const args = request?.params?.arguments || {}
+    const meta = request?.params?._meta || {}
+    const host = resolveHost({
+      browserSessionId: typeof meta.browserSessionId === 'string' ? meta.browserSessionId : 'user-browser',
+      sessionId: typeof meta.quickforgeSessionId === 'string' ? meta.quickforgeSessionId : null,
+    })
     if (!BROWSER_TOOL_DEFINITIONS.some((tool) => tool.name === toolName)) {
       return { content: [{ type: 'text', text: `Unknown tool: ${toolName}` }], isError: true }
     }
@@ -179,9 +188,9 @@ export function createBrowserMcpServer(host) {
 }
 
 /** 为进程内 MCP Client 创建免端口、零 token 的内存直连传输通道。 */
-export function createBrowserInMemoryTransport(host) {
+export function createBrowserInMemoryTransport(hostOrResolver) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-  const server = createBrowserMcpServer(host)
+  const server = createBrowserMcpServer(hostOrResolver)
   const originalStart = clientTransport.start.bind(clientTransport)
   const originalClose = clientTransport.close.bind(clientTransport)
   let connected = false

@@ -175,6 +175,6 @@ describe('BotReflectionMessage', () => {
     const css = appCss.split('.quickforge-bot-reflection-body {')[1]?.split('}')[0]
     expect(css).toMatch(/max-height: min\(17rem, 36dvh\)/)
     expect(css).toContain('overflow: auto')
-    expect(css).toContain('overscroll-behavior: contain')
+    expect(css).toContain('overscroll-behavior-x: contain')
   })
 })

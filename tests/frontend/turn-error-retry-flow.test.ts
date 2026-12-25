@@ -192,6 +192,39 @@ describe('turn error retry React flow (D-13 & D-14)', () => {
     }
   })
 
+  it('does not offer retry while a Goal still owns the session and opens the Goal summary instead', async () => {
+    const onOpenGoal = vi.fn()
+    const onRetryAfterError = vi.fn().mockResolvedValue(true)
+    const fallbackRetry = vi.fn().mockResolvedValue(true)
+    const config = makeConfig({
+      onOpenGoal,
+      onRetryAfterError,
+      goal: {
+        id: 'goal-1',
+        sessionId: 'session-1',
+        phase: 'paused',
+        activation: 'disarmed',
+      } as never,
+    })
+    const user: AgentMessage = { role: 'user', content: 'hello', timestamp: 1000 }
+    const error = makeErrorAssistant(2000)
+
+    renderList([user, error], false, config)
+
+    expect(container.querySelector('button[data-quickforge-action="error-retry"]')).toBeNull()
+    const openGoalButton = container.querySelector<HTMLButtonElement>('button[data-quickforge-action="error-open-goal"]')
+    expect(openGoalButton).not.toBeNull()
+
+    await act(async () => {
+      openGoalButton!.click()
+      await Promise.resolve()
+    })
+
+    expect(onOpenGoal).toHaveBeenCalledTimes(1)
+    expect(onRetryAfterError).not.toHaveBeenCalled()
+    expect(fallbackRetry).not.toHaveBeenCalled()
+  })
+
   it('D-14: renders and executes retry for a blank-session first-message failed prompt, while hiding retry without stash', async () => {
     const tracker = createTurnErrorTracker()
     const onRetryAfterError = vi.fn().mockResolvedValue(true)

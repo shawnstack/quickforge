@@ -429,14 +429,6 @@ export function createGoalControlTools(session) {
   })
 }
 
-export function goalPlanningToolBlockReason(_session, _toolName, _args = {}) {
-  return null
-}
-
-export function goalRunSettlementToolBlockReason(_session, _toolName) {
-  return null
-}
-
 export async function notifyGoalAbort(session) {
   if (!session?.goal) return
   session.goalTerminationKind = 'abort'

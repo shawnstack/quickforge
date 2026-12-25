@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- exports the control components plus the shared access-mode labels used by the menu and the trigger. */
-import { forwardRef, type RefObject, type SyntheticEvent } from 'react'
+import { forwardRef, useState, type RefObject, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { useMobileViewport } from '@/hooks/useMobileViewport'
@@ -151,6 +151,7 @@ export function positionAgentAccessMenu(
 export function AgentAccessMenu({ mode, anchor, menuRef, onSelect, onClose }: AgentAccessMenuProps) {
   const mobileViewport = useMobileViewport()
   const useMobileSheet = mobileViewport && Boolean(onClose)
+  const [confirmFullAccess, setConfirmFullAccess] = useState(false)
   const items = (['default', 'full-access'] as const).map((itemMode) => {
     const selected = itemMode === mode
     return (
@@ -170,7 +171,8 @@ export function AgentAccessMenu({ mode, anchor, menuRef, onSelect, onClose }: Ag
         }}
         onClick={useMobileSheet ? (event) => {
           event.stopPropagation()
-          onSelect(itemMode)
+          if (itemMode === 'full-access' && !selected) setConfirmFullAccess(true)
+          else onSelect(itemMode)
         } : undefined}
       >
         <span className="quickforge-agent-access-check-slot">{selected ? <AccessCheckIcon /> : null}</span>
@@ -183,11 +185,23 @@ export function AgentAccessMenu({ mode, anchor, menuRef, onSelect, onClose }: Ag
   })
 
   if (useMobileSheet && onClose) {
+    const confirming = confirmFullAccess && mode !== 'full-access'
+    const title = confirming ? t('agentAccessFullLabel') : t('agentAccessMenuLabel')
     return (
-      <MobileBottomSheet open title={t('agentAccessMenuLabel')} ariaLabel={t('agentAccessMenuLabel')} contentRef={menuRef} onClose={onClose}>
-        <div role="menu" aria-label={t('agentAccessMenuLabel')} className="flex flex-col gap-1 py-1">
-          {items}
-        </div>
+      <MobileBottomSheet open title={title} ariaLabel={title} contentRef={menuRef} onClose={onClose}>
+        {confirming ? (
+          <div className="quickforge-access-confirm">
+            <p role="alert">{t('agentAccessFullTitle')}</p>
+            <div className="flex gap-2">
+              <button type="button" autoFocus onClick={() => setConfirmFullAccess(false)}>{t('cancel')}</button>
+              <button type="button" onClick={() => onSelect('full-access')}>{t('confirm')}</button>
+            </div>
+          </div>
+        ) : (
+          <div role="menu" aria-label={title} className="flex flex-col gap-1 py-1">
+            {items}
+          </div>
+        )}
       </MobileBottomSheet>
     )
   }

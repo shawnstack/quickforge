@@ -16,7 +16,7 @@ import { hasExperiences } from './experiences.mjs'
 import { MEMORY_READ_TOOL_NAMES } from './agent-profile-schema.mjs'
 import { wrapToolDefinition, wrapMcpToolDefinition, wrapPluginToolDefinition, sessionSkillsContext } from './tool-wiring.mjs'
 import { createCommandToolPermissions } from './approval-store.mjs'
-import { createGoalControlTools, createGoalReportTool, activeGoalStatus } from './goal/engine.mjs'
+import { createGoalControlTools } from './goal/engine.mjs'
 import { currentSessionTurnId } from './agent-turn-ids.mjs'
 import { deliverBackgroundCommandNotification } from './agent-background-commands.mjs'
 import { isSessionExternalReadPathAuthorized } from './external-read-paths.mjs'
@@ -167,6 +167,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
     sessionId = null,
     scope = 'global',
     getTurnId = null,
+    browserSessionId = null,
   } = options
   const allowedTools = allowedToolNames ? new Set(allowedToolNames) : null
   const isAllowed = (definition) => !allowedTools || allowedTools.has(definition.name)
@@ -192,6 +193,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
     allowWorkingMemoryScope: workingMemoryEnabled,
     projectName: projectContext?.project?.name || null,
     ...(sessionId ? { sessionId, scope, projectId } : {}),
+    browserSessionId: browserSessionId || (sessionId ? `agent-browser:${sessionId}` : 'user-browser'),
     ...(sessionId && !projectContext?.isRemote
       ? {
           isAuthorizedExternalReadPath: (realPath) => isSessionExternalReadPathAuthorized(agentSessions.get(sessionId), realPath),
@@ -209,6 +211,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
     .map((definition) => wrapToolDefinition(definition, toolContext, toolPermissions))
 
   const isBotProject = projectContext?.project?.kind === 'bot'
+  const isBotToolPolicy = isBotProject || String(sessionId || '').startsWith('bot-')
   if (!allowedTools && (isBotProject || await isGlobalMemoryEnabled())) {
     tools.push(wrapToolDefinition(globalMemoryTool, toolContext, toolPermissions))
   }
@@ -237,6 +240,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
     const allowWorktreeIsolation = isSubagentWorktreeIsolationAllowed(worktreeSettings)
     const definitions = workspaceTools.filter((definition) => (
       definition.name !== 'ask_user'
+      && (!isBotToolPolicy || definition.name !== 'todo_write')
       && (includeSubagentTool || definition.name !== 'run_subagent')
       && (includeWorkflowTool || definition.name !== 'run_workflow')
     ))
@@ -250,7 +254,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
 
   if (includeMcpTools) {
     const mcpTools = await createMcpToolDefinitions({ waitForConnections: mcpWaitForConnections })
-    tools.push(...mcpTools.filter(isAllowed).map((definition) => wrapMcpToolDefinition(definition, toolPermissions)))
+    tools.push(...mcpTools.filter(isAllowed).map((definition) => wrapMcpToolDefinition(definition, toolPermissions, toolContext)))
   }
 
   if (includePluginTools) {
@@ -266,21 +270,12 @@ export async function createServerTools(projectId, projectContext, skillsContext
  *
  * Always runs against a registered session: the engine is decided from the live
  * goal, so a not-yet-registered resolver used to fall back to `legacy` and leak
- * the v1 `goal_report` tool into restored v2 sessions (where every `goal_report`
- * action is rejected, which made the model's completion report disappear while
- * the round driver kept scheduling rounds).
  */
 export function appendGoalTools(session) {
-  if (!session || (session.source && session.source !== 'scheduled')) return
+  if (!session || session.projectContext?.project?.kind === 'bot' || String(session.sessionId || '').startsWith('bot-') || (session.source && session.source !== 'scheduled')) return
   const tools = session.agent?.state?.tools
   if (!Array.isArray(tools)) return
   const names = new Set(tools.map((tool) => tool?.name).filter(Boolean))
-  const reportTool = activeGoalStatus(session) ? createGoalReportTool(session) : null
-  if (reportTool && !names.has(reportTool.name)) {
-    tools.push(reportTool)
-    names.add(reportTool.name)
-  }
-  if (!(session.goalEngine === 'v2' || session.goal?.phase)) return
   for (const tool of createGoalControlTools(session)) {
     if (!names.has(tool.name)) {
       tools.push(tool)

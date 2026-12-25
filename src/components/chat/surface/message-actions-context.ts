@@ -3,6 +3,7 @@ import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { MessageWithUsage } from '../chat-utils'
 import type { RetryActionResult, TurnErrorTracker } from '../panel-decoration/turn-error-state'
 import type { BotProcessOpenRequest } from '@/lib/bot-process-turn'
+import type { GoalState } from '@/lib/goal'
 
 export type { BotProcessOpenRequest } from '@/lib/bot-process-turn'
 
@@ -21,6 +22,8 @@ export type MessageActionsConfig = {
   onRetryFromMessage: (messageIndex: number) => RetryActionResult
   onForkFromMessage: (messageIndex: number) => void
   onRetryAfterError?: (errorMessage: MessageWithUsage, fallbackRetry: () => RetryActionResult) => RetryActionResult
+  goal?: GoalState | null
+  onOpenGoal?: () => void
   onSwitchModel?: (anchor?: HTMLElement) => void
   turnErrorTracker?: TurnErrorTracker
   onOpenFilePreview?: (relativePath: string) => void

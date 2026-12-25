@@ -6,7 +6,6 @@ import {
   SubagentToolRenderer,
   WorkflowToolRenderer,
   AskUserToolRenderer,
-  GoalReportToolRenderer,
   GoalToolRenderer,
   TodoWriteToolRenderer,
   McpToolRenderer,
@@ -79,7 +78,6 @@ registerToolRenderer('run_workflow', new WorkflowToolRenderer())
 const todoWriteToolRenderer = new TodoWriteToolRenderer()
 registerToolRenderer('todo_write', todoWriteToolRenderer)
 registerToolRenderer('ask_user', new AskUserToolRenderer())
-registerToolRenderer('goal_report', new GoalReportToolRenderer())
 for (const name of ['get_goal', 'create_goal', 'update_goal']) {
   registerToolRenderer(name, new GoalToolRenderer(name))
 }

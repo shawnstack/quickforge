@@ -57,6 +57,7 @@ export const SIDE_CHAT_UI_CAPABILITIES: ChatCapabilities = Object.freeze({
 
 export const BOT_CHAT_CAPABILITIES: ChatCapabilities = Object.freeze({
   ...QUICKFORGE_CHAT_CAPABILITIES,
+  goal: false,
   fileChanges: false,
   rollback: false,
   retry: false,

@@ -90,7 +90,8 @@ export function usePinnedSummaryModel({
 }) {
   const [revision, setRevision] = useState(0)
   const goalSource = agent?.sessionSource
-  const goalEnabled = goalSource !== 'acp'
+  const isBotSession = agent?.sessionId?.startsWith('bot-') === true
+  const goalEnabled = goalSource !== 'acp' && !isBotSession
   const signatureRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -124,9 +125,9 @@ export function usePinnedSummaryModel({
   const pendingToolCalls = agent?.state.pendingToolCalls
 
   const todos = useMemo(() => (
-    extractLatestTodoWriteSnapshot(messages)?.todos ?? []
+    isBotSession ? [] : extractLatestTodoWriteSnapshot(messages)?.todos ?? []
   // eslint-disable-next-line react-hooks/exhaustive-deps -- revision tracks in-place agent state updates.
-  ), [agent, revision])
+  ), [agent, isBotSession, revision])
 
   const subagentRuns = useMemo(() => extractLatestTerminalSubagentRuns(
     messages,

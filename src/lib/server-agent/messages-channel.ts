@@ -2,13 +2,13 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { fetchJsonWithTimeout } from '../server-agent-http'
 import { STATE_REQUEST_TIMEOUT_MS } from './core'
 
-export type SessionMessagesPage = { messages: AgentMessage[]; count: number; hasMore: boolean }
+export type SessionMessagesPage = { messages: AgentMessage[]; count: number; hasMore: boolean; logVersion?: number }
 
 export async function fetchSessionMessagesPage(baseUrl: string, sessionId: string, after: number): Promise<SessionMessagesPage | null> {
   const url = `${baseUrl}/api/agents/${encodeURIComponent(sessionId)}/messages?after=${after}`
-  const { response, body } = await fetchJsonWithTimeout<{ messages?: AgentMessage[]; count?: number; hasMore?: boolean }>(url, STATE_REQUEST_TIMEOUT_MS)
-  if (!response.ok) return null
-  return { messages: body?.messages ?? [], count: body?.count ?? after, hasMore: Boolean(body?.hasMore) }
+  const { response, body } = await fetchJsonWithTimeout<Partial<SessionMessagesPage> & { after?: number }>(url, STATE_REQUEST_TIMEOUT_MS)
+  if (!response.ok || !Array.isArray(body?.messages) || (body.after !== undefined && body.after !== after)) return null
+  return { messages: body.messages, count: body.count ?? after + body.messages.length, hasMore: Boolean(body.hasMore), logVersion: body.logVersion }
 }
 
 export async function fetchAllSessionMessages(baseUrl: string, sessionId: string): Promise<AgentMessage[]> {

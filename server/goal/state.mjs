@@ -1,36 +1,29 @@
-import {
-  GOAL_MAX_BLOCKER_CHARS,
-  GOAL_MAX_CRITERIA,
-  GOAL_MAX_CRITERION_DESCRIPTION_CHARS,
-  GOAL_MAX_EVIDENCE,
-  GOAL_MAX_EVIDENCE_DESCRIPTION_CHARS,
-  GOAL_MAX_OBJECTIVE_CHARS,
-  GOAL_MAX_SCOPE,
-  GOAL_MAX_SCOPE_ENTRY_CHARS,
-  GOAL_MAX_SUMMARY_CHARS,
-  normalizeGoalState,
-} from '../agent-goal-state.mjs'
 import { GoalError, GOAL_ERROR_CODES } from './errors.mjs'
 
 export const GOAL_PHASES = Object.freeze(['active', 'paused', 'blocked', 'complete'])
+export const GOAL_BUDGET_DEFAULTS = Object.freeze({ maxIterations: 20 })
+export const GOAL_MAX_OBJECTIVE_CHARS = 4000
+export const GOAL_MAX_SUMMARY_CHARS = 4000
+export const GOAL_MAX_BLOCKER_CHARS = 1000
+export const GOAL_MAX_CRITERIA = 8
+export const GOAL_MAX_EVIDENCE = 40
+export const GOAL_MAX_SCOPE = 20
+export const GOAL_MAX_CRITERION_DESCRIPTION_CHARS = 500
+export const GOAL_MAX_EVIDENCE_DESCRIPTION_CHARS = 500
+export const GOAL_MAX_SCOPE_ENTRY_CHARS = 200
 
 const PHASE_SET = new Set(GOAL_PHASES)
 const TERMINAL_PHASES = new Set(['complete'])
-const IN_FLIGHT_LEGACY = new Set([
-  'planning',
-  'running',
-  'verifying',
-  'awaiting_input',
-  'awaiting_approval',
-  'pausing',
-])
-
 export function isGoalPhase(value) {
   return typeof value === 'string' && PHASE_SET.has(value)
 }
 
 export function isGoalActivePhase(value) {
   return isGoalPhase(value) && !TERMINAL_PHASES.has(value)
+}
+
+export function isGoalTerminalPhase(value) {
+  return TERMINAL_PHASES.has(value)
 }
 
 export function goalRoundsRemaining(goal) {
@@ -42,15 +35,6 @@ export function goalRoundsRemaining(goal) {
  * Legacy status -> durable phase. `failed`/`cancelled` are kept as
  * `paused` here; the store turns them into a tombstone with `lastRun`.
  */
-export function phaseFromLegacyStatus(status) {
-  if (status === 'paused') return 'paused'
-  if (status === 'blocked' || status === 'needs_review') return 'blocked'
-  if (status === 'completed') return 'complete'
-  if (status === 'failed' || status === 'cancelled') return 'paused'
-  if (IN_FLIGHT_LEGACY.has(status)) return 'active'
-  return 'active'
-}
-
 function isRecord(value) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
@@ -173,55 +157,10 @@ function normalizeLastRun(raw) {
   }
 }
 
-function legacyGoalToV2(raw, { sessionId = null } = {}) {
-  const legacy = normalizeGoalState(raw, { sessionId })
-  if (!legacy) return null
-  const phase = phaseFromLegacyStatus(legacy.status)
-  const plan = normalizePlan({
-    criteria: legacy.criteria,
-    scope: legacy.scope,
-    summary: legacy.summary,
-    submittedAt: legacy.updatedAt,
-  })
-  return {
-    id: legacy.id,
-    sessionId: legacy.sessionId,
-    revision: legacy.revision,
-    objective: legacy.objective,
-    phase,
-    maxRounds: positiveInt(legacy.budget?.maxIterations, 20),
-    roundsStarted: nonNegativeInt(legacy.usage?.iterations),
-    plan,
-    evidence: legacy.evidence.map(normalizeEvidence).filter(Boolean).slice(0, GOAL_MAX_EVIDENCE),
-    blocker: normalizeBlocker(legacy.blocker ? {
-      code: legacy.status === 'needs_review' ? 'verification_failed' : 'legacy',
-      message: legacy.blocker,
-      ...(legacy.blockerHint ? { hint: legacy.blockerHint } : {}),
-    } : null),
-    attachments: Array.isArray(legacy.attachments)
-      ? legacy.attachments.map(normalizeAttachment).filter(Boolean).slice(0, 32)
-      : [],
-    usage: { activeDurationMs: Math.max(0, finiteNumber(legacy.usage?.activeDurationMs)) },
-    ...(legacy.humanAcceptedAt ? { humanAcceptedAt: legacy.humanAcceptedAt } : {}),
-    ...(legacy.status === 'failed' || legacy.status === 'cancelled'
-      ? { lastRun: { outcome: legacy.status, reason: legacy.blocker || null, at: legacy.updatedAt } }
-      : {}),
-    createdAt: text(raw.createdAt, 64) || legacy.updatedAt,
-    updatedAt: legacy.updatedAt,
-  }
-}
-
-/**
- * Defensive normalization for both v2 documents and legacy persisted goals.
- * A legacy `status` payload is converted through the same mapping used by the
- * store migration so old sessions keep working after a restart.
- */
+/** Normalize a persisted v2 goal snapshot. Legacy status snapshots are not supported. */
 export function normalizeGoalV2(raw, { sessionId = null } = {}) {
   if (raw === null || raw === undefined) return null
   if (!isRecord(raw)) return null
-  if (typeof raw.phase !== 'string' && typeof raw.status === 'string') {
-    return legacyGoalToV2(raw, { sessionId })
-  }
   const id = text(raw.id, 64)
   const phase = isGoalPhase(raw.phase) ? raw.phase : null
   if (!id || !phase) return null

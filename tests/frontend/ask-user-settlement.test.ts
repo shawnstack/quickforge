@@ -38,6 +38,39 @@ function setup() {
   return { panel, onAnswerAsk, show, card, submit, sendA }
 }
 
+describe('approval settlement', () => {
+  it.each(['primary', 'reject'])('does not remove a newer retryable approval after a late %s response', async action => {
+    if (!globalThis.CSS?.escape) vi.stubGlobal('CSS', { escape: (value: string) => value })
+    const previous = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
+    try {
+      const panel = document.createElement('div')
+      panel.innerHTML = '<div class="qf-message-list"></div>'
+      const first = deferred<void>()
+      const second = deferred<void>()
+      const decide = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      for (const toolCallId of ['A', 'B']) {
+        syncPendingApprovalCards({
+          panel, sideChatMode: false, props: { approvalReadOnly: false },
+          agent: { sessionId: 'session', state: { pendingToolApproval: { toolCallId, toolName: 'run_command', args: { command: 'npm test' } } } },
+          propsRef: { current: { onApproveToolCall: decide, onRejectToolCall: decide } },
+        })
+        panel.querySelector<HTMLButtonElement>(`.quickforge-approval-button--${action}`)!.click()
+      }
+      expect(decide.mock.calls).toEqual([['A'], ['B']])
+      second.reject(new Error('retry'))
+      await flushPromises()
+      first.resolve()
+      await flushPromises()
+      expect(panel.querySelector<HTMLButtonElement>('[data-tool-call-id="B"] .quickforge-approval-button--primary')?.disabled).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+      if (previous) Element.prototype.scrollIntoView = previous
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
+  })
+})
+
 describe.each(['submit', 'skip'] as const)('ask_user %s settlement', (action) => {
   beforeEach(() => {
     if (!globalThis.CSS?.escape) vi.stubGlobal('CSS', { escape: (value: string) => value })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import { t } from '@/lib/i18n'
 import { resolveSheetSwipeOffset, shouldDismissSheetBySwipe } from './mobile-bottom-sheet-helpers'
 
@@ -23,6 +24,8 @@ export function MobileBottomSheet({
   children,
 }: MobileBottomSheetProps) {
   const pointerDownInsideSheetRef = useRef(false)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const dragStateRef = useRef<{
     startX: number
@@ -33,11 +36,19 @@ export function MobileBottomSheet({
   } | null>(null)
   const [dragOffsetY, setDragOffsetY] = useState(0)
   const [dragging, setDragging] = useState(false)
+  useDialogFocusTrap(sheetRef, { enabled: open })
 
   useEffect(() => {
     if (!open) return undefined
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     pointerDownInsideSheetRef.current = false
     dragStateRef.current = null
+    const focusFirst = () => {
+      const first = sheetRef.current?.querySelector<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )
+      first?.focus({ preventScroll: true })
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -47,7 +58,15 @@ export function MobileBottomSheet({
       }
     }
     document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
+    focusFirst()
+    const focusFrame = window.requestAnimationFrame(focusFirst)
+    return () => {
+      window.cancelAnimationFrame(focusFrame)
+      document.removeEventListener('keydown', handleKeyDown)
+      const previous = previousFocusRef.current
+      previousFocusRef.current = null
+      if (previous?.isConnected) window.setTimeout(() => previous.focus({ preventScroll: true }), 0)
+    }
   }, [open, onClose])
 
   const closeSheet = () => {
@@ -128,7 +147,10 @@ export function MobileBottomSheet({
       }}
     >
       <div
-        ref={contentRef}
+        ref={(element) => {
+          sheetRef.current = element
+          if (contentRef) contentRef.current = element
+        }}
         className={sheetClassName}
         style={dragOffsetY > 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
         role="dialog"

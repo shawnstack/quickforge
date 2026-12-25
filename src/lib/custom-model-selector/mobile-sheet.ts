@@ -1,4 +1,5 @@
 import { agentAccessCheckIcon } from '@/components/chat/panel-decoration/icons'
+import { resolveSheetSwipeOffset, shouldDismissSheetBySwipe } from '@/components/ui/mobile-bottom-sheet-helpers'
 import { t } from '@/lib/i18n'
 import { modelDisplayLabel as modelLabel } from '@/lib/model-display-label'
 import { createThinkingSlider, type ThinkingSliderHandle } from '@/lib/thinking-slider'
@@ -55,11 +56,8 @@ export function openMobileModelSelector(
   const closeButton = createButton('quickforge-model-sheet-close', '×')
   closeButton.setAttribute('aria-label', t('close'))
   closeButton.title = t('close')
-  closeButton.onpointerdown = (event) => {
-    event.preventDefault()
-    event.stopPropagation()
-    closeComposerModelMenu(anchor)
-  }
+  closeButton.onpointerdown = (event) => event.stopPropagation()
+  closeButton.onclick = () => closeComposerModelMenu(anchor)
   header.append(title, closeButton)
 
   const modelSectionLabel = document.createElement('div')
@@ -179,42 +177,64 @@ export function openMobileModelSelector(
     if (event.target === backdrop) closeComposerModelMenu(anchor)
   })
 
-  let dragStartY = 0
-  let dragging = false
-  let dragged = false
-  let closeTimer: ReturnType<typeof setTimeout> | undefined
+  let drag: { id: number | 'list'; x: number; y: number; offset: number | null } | null = null
 
+  const moveDrag = (point: PointerEvent | Touch) => {
+    if (!drag) return
+    const dy = point.clientY - drag.y
+    if (drag.offset === null) {
+      const dx = Math.abs(point.clientX - drag.x)
+      if (Math.max(dx, Math.abs(dy)) < TAP_SLOP_PX) return
+      if (dy <= dx) {
+        drag = null
+        return
+      }
+      if (pressPoint) pressPoint.duringScroll = true
+      sheet.setAttribute('data-dragging', 'true')
+    }
+    drag.offset = resolveSheetSwipeOffset(dy)
+    sheet.style.translate = `0 ${drag.offset}px`
+  }
+  const finishDrag = (cancelled: boolean) => {
+    const dismissSheet = !cancelled && shouldDismissSheetBySwipe(drag?.offset ?? 0)
+    drag = null
+    sheet.removeAttribute('data-dragging')
+    sheet.style.translate = ''
+    if (dismissSheet) closeComposerModelMenu(anchor)
+  }
   const onDragStart = (event: PointerEvent) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return
-    dragStartY = event.clientY
-    dragging = true
-    dragged = false
-    sheet.style.transition = 'none'
+    if (drag || event.button !== 0 || event.isPrimary === false) return
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: null }
   }
   const onDragMove = (event: PointerEvent) => {
-    if (!dragging) return
-    const dy = event.clientY - dragStartY
-    if (dy > 0) {
-      dragged = true
-      sheet.style.transform = `translateY(${dy}px)`
-      backdrop.style.background = `rgb(15 23 42 / ${Math.max(0, 0.34 * (1 - dy / 480))})`
-    }
+    if (drag && drag.id === event.pointerId) moveDrag(event)
   }
-  const onDragEnd = () => {
-    if (!dragging) return
-    dragging = false
-    sheet.style.transition = 'transform 0.24s ease'
-    const dy = dragged ? (Number.parseFloat(sheet.style.transform.replace(/[^0-9.-]/g, '')) || 0) : 0
-    if (dy >= 112) {
-      sheet.style.transform = 'translateY(110%)'
-      backdrop.style.background = 'rgb(15 23 42 / 0)'
-      closeTimer = setTimeout(() => closeComposerModelMenu(anchor), 220)
-    } else {
-      sheet.style.transform = ''
-      backdrop.style.background = ''
-    }
+  const onDragEnd = (event: PointerEvent) => {
+    if (drag && drag.id === event.pointerId) finishDrag(event.type === 'pointercancel')
   }
+  const onListStart = (event: TouchEvent) => {
+    if (event.touches.length !== 1) return finishDrag(true)
+    if (drag || modelList.scrollTop > 0 || pressPoint?.duringScroll) return
+    const touch = event.touches[0]
+    drag = { id: 'list', x: touch.clientX, y: touch.clientY, offset: null }
+  }
+  const onListMove = (event: TouchEvent) => {
+    if (drag?.id !== 'list') return
+    if (event.touches.length !== 1 || modelList.scrollTop > 0 || !event.cancelable) return finishDrag(true)
+    const touch = event.touches[0]
+    const pullingDown = touch.clientY - drag.y > Math.abs(touch.clientX - drag.x)
+    if (drag.offset !== null || pullingDown) event.preventDefault()
+    moveDrag(touch)
+  }
+  const onListEnd = (event: TouchEvent) => {
+    if (drag?.id === 'list') finishDrag(event.type === 'touchcancel')
+  }
+  modelList.addEventListener('touchstart', onListStart, { passive: true })
+  modelList.addEventListener('touchmove', onListMove, { passive: false })
+  modelList.addEventListener('touchend', onListEnd)
+  modelList.addEventListener('touchcancel', onListEnd)
   dragZone.addEventListener('pointerdown', onDragStart)
+  header.addEventListener('pointerdown', onDragStart)
   window.addEventListener('pointermove', onDragMove)
   window.addEventListener('pointerup', onDragEnd)
   window.addEventListener('pointercancel', onDragEnd)
@@ -229,7 +249,12 @@ export function openMobileModelSelector(
     closeComposerModelMenu(anchor)
   }
   backdrop.__quickforgeCleanup = () => {
-    if (closeTimer) clearTimeout(closeTimer)
+    modelList.removeEventListener('touchstart', onListStart)
+    modelList.removeEventListener('touchmove', onListMove)
+    modelList.removeEventListener('touchend', onListEnd)
+    modelList.removeEventListener('touchcancel', onListEnd)
+    dragZone.removeEventListener('pointerdown', onDragStart)
+    header.removeEventListener('pointerdown', onDragStart)
     thinkingSlider?.destroy()
     thinkingSlider = null
     document.removeEventListener('keydown', dismiss, true)

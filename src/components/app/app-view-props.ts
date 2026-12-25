@@ -8,6 +8,7 @@ import type { AgentManager } from '@/hooks/useAgentManager'
 import type { usePinnedSummaryModel } from '@/hooks/usePinnedSummaryModel'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
 import { isBotProject } from '@/lib/bot-project'
+import { buildBotProcessAnchor } from '@/lib/bot-process-turn'
 import type { GoalAction, GoalActionOptions } from '@/lib/goal'
 import type { ProjectInfo } from '@/lib/types'
 import { sessionTitle } from '@/lib/types'
@@ -141,10 +142,32 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     botSummary: botWorkspace.activeBot?.sessionId && botWorkspace.activeBot.sessionId === agentManager.agent?.sessionId
       ? {
         bot: botWorkspace.activeBot,
+        managedProjects: (botWorkspace.activeBot.managedProjectIds ?? [])
+          .map((projectId) => projectState.projects.find((project) => project.id === projectId))
+          .filter((project): project is ProjectInfo => Boolean(project)),
         state: agentManager.agent.state,
         snapshot: pinnedSummary.botMessages,
         openSettings: botWorkspace.openBotSettings,
         showChat: () => setConversationView('chat'),
+        openProcess: () => {
+          if (!openBotProcess) return
+          const messages = agentManager.agent?.state.messages ?? []
+          let anchorIndex = -1
+          for (let index = messages.length - 1; index >= 0; index -= 1) {
+            if (messages[index].role === 'user' || messages[index].role === 'user-with-attachments') {
+              anchorIndex = index
+              break
+            }
+          }
+          if (anchorIndex < 0) return
+          const userMessage = messages[anchorIndex]
+          const userCount = messages.slice(0, anchorIndex + 1).filter((message) => message.role === 'user' || message.role === 'user-with-attachments').length
+          openBotProcess(buildBotProcessAnchor(
+            userCount > 0 ? `u:${userCount - 1}` : 'leading',
+            anchorIndex,
+            userMessage,
+          ))
+        },
       }
       : undefined,
     pinnedSummaryTodos: pinnedSummary.todos,
@@ -170,6 +193,24 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     onSetArtifactPreviewOpen: ui.setArtifactPreviewOpen,
     onSetWorkspaceInspectorOpenScopeId: setWorkspaceInspectorOpenScopeId,
     onRequestWorkspaceInspector: requestWorkspaceInspector,
+    onOpenBotProcess: () => {
+      if (!openBotProcess) return
+      const messages = agentManager.agent?.state.messages ?? []
+      let anchorIndex = -1
+      for (let index = messages.length - 1; index >= 0; index -= 1) {
+        if (messages[index].role === 'user' || messages[index].role === 'user-with-attachments') {
+          anchorIndex = index
+          break
+        }
+      }
+      if (anchorIndex < 0) return
+      const userCount = messages.slice(0, anchorIndex + 1).filter((message) => message.role === 'user' || message.role === 'user-with-attachments').length
+      openBotProcess(buildBotProcessAnchor(
+        userCount > 0 ? `u:${userCount - 1}` : 'leading',
+        anchorIndex,
+        messages[anchorIndex],
+      ))
+    },
   }
 
   const appMainProps: Omit<ComponentProps<typeof AppMain>, 'rollbackTurnFromArtifactCard' | 'conversationHeaderRef'> = {
@@ -178,6 +219,14 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     headerGitRepository,
     headerGitBranch,
     headerGitDirtyCount,
+    mobileActivity: isMobileViewport ? {
+      agent: agentManager.agent,
+      todos: pinnedSummary.todos,
+      files: !hideFileChanges && headerGitRepository ? gitState.titleGitStatus?.files : undefined,
+      openChanges: !hideFileChanges && headerGitRepository ? (path) => {
+        requestWorkspaceInspector({ projectId: workspaceInspectorProjectId, kind: 'review', view: 'changes', path })
+      } : undefined,
+    } : undefined,
     branchMenuOpen: gitState.branchMenuOpen,
     setBranchMenuOpen: gitState.setBranchMenuOpen,
     handleCheckoutTitleBranch: workspace.handleCheckoutTitleBranch,

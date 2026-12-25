@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  activeGoalStatus: vi.fn(),
-  createGoalReportTool: vi.fn(),
   createGoalControlTools: vi.fn(),
   currentSessionTurnId: vi.fn(),
   deliverBackgroundCommandNotification: vi.fn(),
@@ -20,7 +18,7 @@ vi.mock('../../server/tools/definitions.mjs', () => ({
   createSkillTools: vi.fn(async () => []),
   globalMemoryTool: { name: 'global_memory' },
   memoryNoteTools: [],
-  workspaceTools: [{ name: 'ask_user' }, { name: 'read_file' }],
+  workspaceTools: [{ name: 'ask_user' }, { name: 'todo_write' }, { name: 'read_file' }],
 }))
 vi.mock('../../server/mcp/registry.mjs', () => ({ createMcpToolDefinitions: vi.fn(async () => []) }))
 vi.mock('../../server/plugins/registry.mjs', () => ({ createPluginToolDefinitions: vi.fn(async () => []) }))
@@ -35,8 +33,6 @@ vi.mock('../../server/tool-wiring.mjs', () => ({
 }))
 vi.mock('../../server/approval-store.mjs', () => ({ createCommandToolPermissions: vi.fn(() => ({})) }))
 vi.mock('../../server/goal/engine.mjs', () => ({
-  activeGoalStatus: mocks.activeGoalStatus,
-  createGoalReportTool: mocks.createGoalReportTool,
   createGoalControlTools: mocks.createGoalControlTools,
 }))
 vi.mock('../../server/agent-turn-ids.mjs', () => ({ currentSessionTurnId: mocks.currentSessionTurnId }))
@@ -85,114 +81,27 @@ describe('attachTurnIdGetter', () => {
   })
 })
 
-describe('appendGoalTools', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.activeGoalStatus.mockReturnValue(null)
-    mocks.createGoalReportTool.mockReturnValue(null)
-    mocks.createGoalControlTools.mockReturnValue([])
+describe('Bot tool policy', () => {
+  it('omits Todo from Bot project workspace tools', async () => {
+    const tools = await createServerTools(
+      'bot-project',
+      { workspaceRoot: '/repo', project: { id: 'bot-project', kind: 'bot' } },
+      { globalSkillNames: [], projectSkillNames: [] },
+      true,
+      () => null,
+      {
+        includeAskUserTool: false,
+        includeMcpTools: false,
+        includePluginTools: false,
+        includeSkillTools: false,
+        parentSessionId: 'bot-session',
+        sessionId: 'bot-session',
+      },
+    )
+
+    expect(tools.map((tool) => tool.name)).toEqual(['global_memory', 'read_file'])
   })
 
-  function makeSession(overrides = {}) {
-    return {
-      sessionId: 'session-1',
-      goalEngine: 'legacy',
-      goal: null,
-      agent: { state: { tools: [{ name: 'existing' }] } },
-      ...overrides,
-    }
-  }
-
-  it('ignores a missing session', () => {
-    expect(() => appendGoalTools(null)).not.toThrow()
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-  })
-
-  it('skips sessions that carry another source', () => {
-    const session = makeSession({ source: 'subagent' })
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-    expect(mocks.createGoalControlTools).not.toHaveBeenCalled()
-  })
-
-  it('runs for scheduled sessions', () => {
-    const session = makeSession({ source: 'scheduled' })
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue({ name: 'goal_report' })
-
-    appendGoalTools(session)
-
-    expect(session.agent.state.tools).toContainEqual({ name: 'goal_report' })
-  })
-
-  it('bails out when the session has no tool array', () => {
-    const session = makeSession({ agent: { state: {} } })
-
-    expect(() => appendGoalTools(session)).not.toThrow()
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-  })
-
-  it('mounts the legacy report tool while a goal is active', () => {
-    const session = makeSession()
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue({ name: 'goal_report' })
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalReportTool).toHaveBeenCalledWith(session)
-    expect(session.agent.state.tools.map((tool) => tool.name)).toEqual(['existing', 'goal_report'])
-  })
-
-  it('does not stack a tool that is already mounted', () => {
-    const session = makeSession({ agent: { state: { tools: [{ name: 'goal_report' }] } } })
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue({ name: 'goal_report' })
-
-    appendGoalTools(session)
-
-    expect(session.agent.state.tools).toHaveLength(1)
-  })
-
-  it('skips the report tool entirely when the engine yields none (v2 sessions)', () => {
-    const session = makeSession()
-    mocks.activeGoalStatus.mockReturnValue({ status: 'running' })
-    mocks.createGoalReportTool.mockReturnValue(null)
-
-    appendGoalTools(session)
-
-    expect(session.agent.state.tools.map((tool) => tool.name)).toEqual(['existing'])
-  })
-
-  it('does not even consult the report tool when no goal is active', () => {
-    const session = makeSession()
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
-  })
-
-  it('mounts v2 control tools whenever the engine or the goal phase says v2', () => {
-    const byEngine = makeSession({ goalEngine: 'v2' })
-    const byPhase = makeSession({ goal: { phase: 'executing' } })
-    mocks.createGoalControlTools.mockReturnValue([{ name: 'create_goal' }, { name: 'existing' }])
-
-    appendGoalTools(byEngine)
-    appendGoalTools(byPhase)
-
-    for (const session of [byEngine, byPhase]) {
-      expect(session.agent.state.tools.map((tool) => tool.name)).toEqual(['existing', 'create_goal'])
-    }
-  })
-
-  it('leaves legacy sessions without control tools', () => {
-    const session = makeSession()
-
-    appendGoalTools(session)
-
-    expect(mocks.createGoalControlTools).not.toHaveBeenCalled()
-  })
 })
 
 describe('ask_user tool assembly', () => {
@@ -245,7 +154,7 @@ describe('ask_user tool assembly', () => {
       },
     )
 
-    expect(tools.map((tool) => tool.name)).toEqual(['read_file'])
+    expect(tools.map((tool) => tool.name)).toEqual(['todo_write', 'read_file'])
   })
 
   it('forwards the execute abort signal to createAskUserPromise', async () => {

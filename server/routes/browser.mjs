@@ -88,64 +88,65 @@ async function handleClientCommand(host, message) {
 }
 
 /** 处理 `/api/browser/*` REST 控制与状态查询接口。 */
-export async function handleBrowserApi(req, res, url, { host = getBrowserHost() } = {}) {
+export async function handleBrowserApi(req, res, url, { host } = {}) {
+  const resolvedHost = host || getBrowserHost(url.searchParams.get('browserSessionId') || 'user-browser')
   const method = String(req.method || 'GET').toUpperCase()
   const pathname = url.pathname
 
   if (pathname === '/api/browser/status') {
     if (method !== 'GET') throw methodNotAllowed()
-    sendJson(res, 200, host.getState())
+    sendJson(res, 200, resolvedHost.getState())
     return
   }
 
   if (pathname === '/api/browser/navigate') {
     if (method !== 'POST') throw methodNotAllowed()
     const body = await readJsonBody(req, 16 * 1024)
-    const result = await host.navigateManual(body?.url)
-    sendJson(res, result?.ok === false ? 400 : 200, { ...result, state: host.getState() })
+    const result = await resolvedHost.navigateManual(body?.url)
+    sendJson(res, result?.ok === false ? 400 : 200, { ...result, state: resolvedHost.getState() })
     return
   }
 
   if (pathname === '/api/browser/back') {
     if (method !== 'POST') throw methodNotAllowed()
-    const result = await host.goBack()
-    sendJson(res, 200, { ...result, state: host.getState() })
+    const result = await resolvedHost.goBack()
+    sendJson(res, 200, { ...result, state: resolvedHost.getState() })
     return
   }
 
   if (pathname === '/api/browser/forward') {
     if (method !== 'POST') throw methodNotAllowed()
-    const result = await host.goForward()
-    sendJson(res, 200, { ...result, state: host.getState() })
+    const result = await resolvedHost.goForward()
+    sendJson(res, 200, { ...result, state: resolvedHost.getState() })
     return
   }
 
   if (pathname === '/api/browser/reload') {
     if (method !== 'POST') throw methodNotAllowed()
-    const result = await host.reload()
-    sendJson(res, 200, { ...result, state: host.getState() })
+    const result = await resolvedHost.reload()
+    sendJson(res, 200, { ...result, state: resolvedHost.getState() })
     return
   }
 
   if (pathname === '/api/browser/stop') {
     if (method !== 'POST') throw methodNotAllowed()
-    const result = await host.stopLoading()
-    sendJson(res, 200, { ...result, state: host.getState() })
+    const result = await resolvedHost.stopLoading()
+    sendJson(res, 200, { ...result, state: resolvedHost.getState() })
     return
   }
 
   if (pathname === '/api/browser/zoom') {
     if (method !== 'POST') throw methodNotAllowed()
     const body = await readJsonBody(req, 4 * 1024)
-    const state = await host.setZoom(body?.zoom)
+    const state = await resolvedHost.setZoom(body?.zoom)
     sendJson(res, 200, { ok: true, state })
     return
   }
 
   if (pathname === '/api/browser/close') {
     if (method !== 'POST') throw methodNotAllowed()
-    await host.discardSession()
-    sendJson(res, 200, { ok: true, state: host.getState() })
+    await resolvedHost.discardSession()
+    sendJson(res, 200, { ok: true, state: resolvedHost.getState() })
     return
   }
 
@@ -155,9 +156,11 @@ export async function handleBrowserApi(req, res, url, { host = getBrowserHost() 
 }
 
 /** 处理 `/api/browser/stream` WebSocket 升级：下推实时画面与状态，接收键鼠/IME/导航指令。 */
-export function handleBrowserUpgrade(req, socket, head, { host = getBrowserHost() } = {}) {
+export function handleBrowserUpgrade(req, socket, head, { host } = {}) {
+  const requestUrl = new URL(req.url || '/api/browser/stream', `http://${req.headers.host || '127.0.0.1'}`)
+  const resolvedHost = host || getBrowserHost(requestUrl.searchParams.get('browserSessionId') || 'user-browser')
   wsServer.handleUpgrade(req, socket, head, (ws) => {
-    const unsubscribe = host.subscribe((payload) => {
+    const unsubscribe = resolvedHost.subscribe((payload) => {
       sendSocketJson(ws, payload)
     })
 
@@ -168,7 +171,7 @@ export function handleBrowserUpgrade(req, socket, head, { host = getBrowserHost(
       } catch {
         return
       }
-      void handleClientCommand(host, message).catch((error) => {
+      void handleClientCommand(resolvedHost, message).catch((error) => {
         sendSocketJson(ws, {
           type: 'error',
           message: error instanceof Error ? error.message : String(error),

@@ -35,7 +35,7 @@ export function handleCoreAgentLifecycleEvent(event: { type: string }, deps: Cor
     deps.setReplyWaiting(true)
     deps.syncProcessStreamingState()
     deps.scheduleDecorateRef.current?.()
-    deps.scrollSync.enable()
+    if (deps.scrollSync.isEnabled) deps.scrollSync.scheduleScrollToBottom()
   }
   if (
     event.type === 'message_start'

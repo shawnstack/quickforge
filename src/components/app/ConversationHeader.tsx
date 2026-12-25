@@ -12,7 +12,7 @@ import {
   Loader2,
   Menu,
   MessageSquare,
-  MessageSquarePlus,
+  SquarePen,
   Pencil,
   Pin,
   PinOff,
@@ -54,6 +54,7 @@ export type AppMainWorktreeControls = {
  *  conversationMenu 开合与「打开移动侧栏」直连 ui-store（原 props 已去除）。 */
 export function ConversationHeader({
   headerRef,
+  mobileActivity,
   sessionId,
   title,
   projectName,
@@ -93,6 +94,7 @@ export function ConversationHeader({
   onStartNewChat,
 }: {
   headerRef: React.RefObject<HTMLElement | null>
+  mobileActivity?: React.ComponentProps<typeof MobileConversationTitlePill>['activity']
   title: string
   sessionId?: string | null
   projectName?: string
@@ -192,7 +194,7 @@ export function ConversationHeader({
   }
 
   const displayTitle = sessionTitle(title)
-  const canOpenMobileWorkspace = isMobileViewport && Boolean(projectId) && !isBotSession
+  const canOpenMobileWorkspace = isMobileViewport && Boolean(projectId && mobileActivity?.openChanges) && !isBotSession
 
   return (
     <>
@@ -215,11 +217,13 @@ export function ConversationHeader({
         <div className="flex max-w-full min-w-0 items-center gap-2">
           {isMobileViewport ? (
             <MobileConversationTitlePill
+              key={sessionId}
+              activity={mobileActivity}
               title={displayTitle}
               projectName={projectName}
               gitDirtyCount={gitDirtyCount}
               canOpenWorkspace={canOpenMobileWorkspace}
-              onOpenChanges={onOpenChanges}
+              onOpenChanges={mobileActivity?.openChanges ?? onOpenChanges}
             />
           ) : (
             <div className="min-w-0 max-w-[24rem]">
@@ -359,15 +363,14 @@ export function ConversationHeader({
           {!isMobileViewport ? (
             <PluginSlot slot="session.header" props={{ projectId, title }} className="shrink-0" />
           ) : null}
+          <div className={isMobileViewport ? 'quickforge-mobile-action-island' : 'contents'}>
           {isMobileViewport && !conversationMenuDisabled && !isBotSession && onStartNewChat ? (
-            <Button
-              variant="ghost"
-              size="icon"
+            <Button variant="ghost" size="icon"
               className="quickforge-mobile-glass-btn size-10 shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
               onClick={onStartNewChat}
               aria-label={t('mobileNewChat')}
             >
-              <MessageSquarePlus className="size-[18px]" />
+              <SquarePen className="size-[19px]" />
             </Button>
           ) : null}
           {isMobileViewport && conversationMenuDisabled ? null : (
@@ -396,7 +399,8 @@ export function ConversationHeader({
                 isBotSession={isBotSession}
                 currentSessionPinned={currentSessionPinned}
                 onClose={closeConversationMenu}
-                onOpenChanges={onOpenChanges}
+                onOpenChanges={mobileActivity?.openChanges ?? onOpenChanges}
+                onNewChat={!isBotSession ? onStartNewChat : undefined}
                 onTogglePinned={onTogglePinned}
                 onRename={onRename}
                 onShare={onShare}
@@ -467,6 +471,7 @@ export function ConversationHeader({
             ) : null}
           </div>
           )}
+          </div>
         </div>
       </div>
     </header>

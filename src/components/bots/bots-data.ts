@@ -48,6 +48,7 @@ export type BotSummary = {
   workspacePath: string
   memoryFile: string
   projectId: string | null
+  managedProjectIds?: string[]
   sessionId: string | null
   thinkingLevel: string
   accessMode: string

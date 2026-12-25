@@ -115,7 +115,6 @@ describe('goal v2 through the agent manager', () => {
       systemPrompt: '',
       messages: [{ role: 'user', content: 'hello', timestamp: '2026-01-01T00:00:00.000Z' }],
       title: 'Goal v2 session',
-      goalEngine: 'v2',
       ...extra,
     })
   }
@@ -257,7 +256,6 @@ describe('goal v2 through the agent manager', () => {
       })
       expect(result).toMatchObject({ content: [{ type: 'text' }] })
       expect(session.goal).toMatchObject({ phase: 'active', objective: 'Finish the migration', maxRounds: 5 })
-      expect(toolByName(session, 'goal_report')).toBeUndefined()
       const read = await toolByName(session, 'get_goal').execute('call-read', {})
       expect(JSON.parse(read.content[0].text).goal.objective).toBe('Finish the migration')
     } finally {
@@ -337,7 +335,6 @@ describe('goal v2 through the agent manager', () => {
       await agentManager.runPrompt(resumeSessionId, '/goal resume')
       expect(resumeSession.goal).toMatchObject({ phase: 'active', activation: 'armed' })
       expect(toolByName(resumeSession, 'update_goal')).toBeDefined()
-      expect(toolByName(resumeSession, 'goal_report')).toBeUndefined()
     } finally {
       await agentManager.destroyAgent(resumeSessionId)
     }

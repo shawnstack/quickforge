@@ -52,3 +52,5 @@
 @import "./chat/file-rollback.css";
 @import "./highlight.css";
 @import "./mobile.css";
+@import "./mobile-panels.css";
+@import "./mobile-composer.css";

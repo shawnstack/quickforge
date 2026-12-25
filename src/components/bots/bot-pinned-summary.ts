@@ -12,9 +12,11 @@ import type { ReflectionEvent } from '../chat/surface/bot-reflection-events'
 import { reflectionLabels } from '../chat/surface/bot-reflection-labels'
 import { useBotReflectionTimeline } from '../chat/surface/useBotReflectionTimeline'
 import type { BotSummary } from './bots-data'
+import type { ProjectInfo } from '@/lib/types'
 
 export type BotSummaryInput = {
   bot: BotSummary
+  managedProjects?: ProjectInfo[]
   state: {
     isStreaming?: boolean
     pendingAsk?: ServerAgentPendingAsk | null
@@ -24,6 +26,7 @@ export type BotSummaryInput = {
   snapshot: { messages: AgentMessage[]; revision: number }
   openSettings: (bot: BotSummary) => void
   showChat: () => void
+  openProcess?: () => void
 }
 
 type Activity = {
@@ -37,15 +40,15 @@ const labels = {
   zh: {
     idle: '待机', working: '执行中', waiting: '等你回复', approve: '等待审批', reflecting: '自省中', error: '心跳异常',
     answer: '去回答', review: '查看审批', settings: '查看心跳设置', process: '查看自省过程',
-    recent: '最近动态', away: '你离开后', next: '下次心跳', off: '心跳已关闭', last: '最近自省',
-    check: '正在处理当前任务', report: '有事找你', pending: '等待调度', interval: (n: number) => `每 ${n} 分钟`,
+    recent: '最近动态', away: '你离开后', projects: '管理中的项目', next: '下次心跳', off: '心跳已关闭', last: '最近自省',
+    check: '正在处理当前任务', report: '有事找你', viewProcess: '查看执行详情', pending: '等待调度', interval: (n: number) => `每 ${n} 分钟`,
     failed: (n: number) => `连续失败 ${n} 次`, more: (n: number) => `再显示 ${n} 条`,
   },
   en: {
     idle: 'Idle', working: 'Working', waiting: 'Needs a reply', approve: 'Needs approval', reflecting: 'Reflecting', error: 'Heartbeat error',
     answer: 'Reply in chat', review: 'Review request', settings: 'Heartbeat settings', process: 'View reflection',
-    recent: 'Recent activity', away: 'While you were away', next: 'Next heartbeat', off: 'Heartbeat off', last: 'Last reflection',
-    check: 'Working on the current task', report: 'Needs your attention', pending: 'Not scheduled', interval: (n: number) => `Every ${n} min`,
+    recent: 'Recent activity', away: 'While you were away', projects: 'Managed projects', next: 'Next heartbeat', off: 'Heartbeat off', last: 'Last reflection',
+    check: 'Working on the current task', report: 'Needs your attention', viewProcess: 'View execution details', pending: 'Not scheduled', interval: (n: number) => `Every ${n} min`,
     failed: (n: number) => `Failed ${n}×`, more: (n: number) => `Show ${n} more`,
   },
 }
@@ -111,7 +114,7 @@ function reflectionActivity(event: ReflectionEvent): Activity {
   }
 }
 
-export function botActivityState(input: BotSummaryInput, events: ReflectionEvent[], todos: TodoWriteItem[], goal: GoalState | null | undefined, running: number) {
+export function botActivityState(input: BotSummaryInput, events: ReflectionEvent[], _todos: TodoWriteItem[], _goal: GoalState | null | undefined, running: number) {
   const { bot, state } = input
   const l = labels[getAppLanguage()]
   const beat = bot.heartbeat
@@ -120,11 +123,7 @@ export function botActivityState(input: BotSummaryInput, events: ReflectionEvent
   const ask = state.pendingAsk
   const approval = state.pendingToolApproval
   const reflection = events.at(-1)
-  const current = todos.find(todo => todo.status === 'in_progress')
-  const activeGoal = goal && ['planning', 'running', 'verifying'].includes(goal.status) ? goal.objective : undefined
-  const working = state.isStreaming || bot.busy || running > 0 || activeGoal
-  const count = todos.filter(todo => todo.status === 'completed').length
-  const progress = current ? `${count}/${todos.length}` : ''
+  const working = state.isStreaming || bot.busy || running > 0
   const failure = beat.consecutiveFailures ? l.failed(beat.consecutiveFailures) : ''
   function status(): {
     mode: 'waiting' | 'thinking' | 'working' | 'alert' | 'idle'
@@ -141,7 +140,7 @@ export function botActivityState(input: BotSummaryInput, events: ReflectionEvent
       const text = reflectionLabels(reflection).stage[reflection.stage]
       return { mode: 'thinking', title: l.reflecting, text, action: l.process, runId: reflection.id, detail: text }
     }
-    if (working) return { mode: 'working', title: l.working, text: current?.content || activeGoal || l.check, detail: [current?.content, progress].filter(Boolean).join(' · ') }
+    if (working) return { mode: 'working', title: l.working, text: l.check, action: l.viewProcess }
     if (error) return { mode: 'alert', title: l.error, text: error, detail: failure, action: l.settings }
     return { mode: 'idle', title: l.idle, text: '', detail: beat.enabled ? `${l.next} ${next}` : next }
   }

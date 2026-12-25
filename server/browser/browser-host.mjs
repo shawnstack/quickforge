@@ -49,6 +49,8 @@ export function createBrowserHost({
   attachBrowser = attachExternalCdp,
   createCdpClient = (wsUrl) => new CdpClient(wsUrl),
   resolveHost,
+  browserRuntime = null,
+  sessionId = 'default',
 } = {}) {
   let currentBlockedPorts = Array.isArray(blockedPorts) ? [...blockedPorts] : []
   let currentUserDataDir = userDataDir || path.join(os.homedir(), '.quickforge', 'browser-profile')
@@ -56,6 +58,7 @@ export function createBrowserHost({
   const activeScreencastFormat = resolveScreencastFormat(screencastFormat)
 
   let runtime = null
+  let targetLease = null
   let unbindRuntimeExit = null
   let cdp = null
   let actions = null
@@ -98,7 +101,7 @@ export function createBrowserHost({
   }
 
   function getAvailability() {
-    return detectBrowser()
+    return browserRuntime?.getAvailability?.() || detectBrowser()
   }
 
   function getState() {
@@ -180,9 +183,11 @@ export function createBrowserHost({
   async function discardSession(reason = null) {
     clearIdleTimer()
     const currentRuntime = runtime
+    const currentLease = targetLease
     const currentCdp = cdp
     const unbind = unbindRuntimeExit
     runtime = null
+    targetLease = null
     unbindRuntimeExit = null
     cdp = null
     actions = null
@@ -199,7 +204,8 @@ export function createBrowserHost({
     } catch {
       cdp = null
     }
-    if (currentRuntime) await currentRuntime.close?.().catch(() => {})
+    if (currentLease) await currentLease.close?.().catch(() => {})
+    if (!browserRuntime && currentRuntime) await currentRuntime.close?.().catch(() => {})
     emitState()
   }
 
@@ -261,70 +267,85 @@ export function createBrowserHost({
     if (launchingPromise) return launchingPromise
 
     launchingPromise = (async () => {
-      const detected = detectBrowser()
-      if (!detected?.available) throw new Error(detected?.reason || 'No Chromium-based browser is available')
-
-      const launched = detected.mode === 'external-cdp'
-        ? await attachBrowser(detected.cdpUrl)
-        : await launchBrowser({
-            executablePath: detected.executablePath,
-            userDataDir: currentUserDataDir,
-            viewportWidth: viewport.width,
-            viewportHeight: viewport.height,
-            deviceScaleFactor: Math.max(2, viewport.deviceScaleFactor),
-          })
+      const launched = browserRuntime
+        ? await browserRuntime.acquireTarget(sessionId, { persistent: sessionId === 'user-browser' })
+        : await (async () => {
+            const detected = detectBrowser()
+            if (!detected?.available) throw new Error(detected?.reason || 'No Chromium-based browser is available')
+            return detected.mode === 'external-cdp'
+              ? await attachBrowser(detected.cdpUrl)
+              : await launchBrowser({
+                  executablePath: detected.executablePath,
+                  userDataDir: currentUserDataDir,
+                  viewportWidth: viewport.width,
+                  viewportHeight: viewport.height,
+                  deviceScaleFactor: Math.max(2, viewport.deviceScaleFactor),
+                })
+          })()
 
       const sessionCdp = createCdpClient(launched.wsUrl)
+      targetLease = browserRuntime ? launched : null
       try {
         await sessionCdp.attach()
       } catch (error) {
-        await launched.close?.().catch(() => {})
+        if (targetLease) await targetLease.close?.().catch(() => {})
+        else if (!browserRuntime) await launched.close?.().catch(() => {})
+        targetLease = null
         throw error
       }
 
-      const sessionActions = new PageActions({
-        cdp: sessionCdp,
-        screenshotDir: currentScreenshotDir,
-        onStateChange: () => emitState(),
-        onHighlight: ({ x, y, kind }) => {
-          const effective = computeEffectiveViewport(viewport, zoom)
-          broadcast({
-            type: 'highlight',
-            x,
-            y,
-            viewportWidth: effective.cssWidth,
-            viewportHeight: effective.cssHeight,
-            kind,
-          })
-        },
-      })
-
-      runtime = launched
-      cdp = sessionCdp
-      actions = sessionActions
-      lastError = null
-      unbindRuntimeExit = launched.onExit?.(() => {
-        if (runtime === launched) void discardSession('Chromium process exited unexpectedly')
-      }) || null
-
-      bindSessionListeners(sessionCdp, sessionActions)
-      await sessionActions.ensureEnabled()
-      const versionInfo = await sessionCdp.send('Browser.getVersion').catch((error) => {
-        if (error instanceof CdpTimeoutError) throw error
-        return null
-      })
-      const uaOverride = buildNormalizedUserAgentConfig(versionInfo)
-      if (uaOverride) {
-        await sessionCdp.send('Emulation.setUserAgentOverride', uaOverride).catch((error) => {
-          if (error instanceof CdpTimeoutError) throw error
+      try {
+        const sessionActions = new PageActions({
+          cdp: sessionCdp,
+          screenshotDir: currentScreenshotDir,
+          onStateChange: () => emitState(),
+          onHighlight: ({ x, y, kind }) => {
+            const effective = computeEffectiveViewport(viewport, zoom)
+            broadcast({
+              type: 'highlight',
+              x,
+              y,
+              viewportWidth: effective.cssWidth,
+              viewportHeight: effective.cssHeight,
+              kind,
+            })
+          },
         })
+
+        runtime = launched
+        cdp = sessionCdp
+        actions = sessionActions
+        lastError = null
+        unbindRuntimeExit = browserRuntime?.onExit?.(() => {
+          if (runtime === launched) void discardSession('Chromium process exited unexpectedly')
+        }) || launched.onExit?.(() => {
+          if (runtime === launched) void discardSession('Chromium process exited unexpectedly')
+        }) || null
+
+        bindSessionListeners(sessionCdp, sessionActions)
+        await sessionActions.ensureEnabled()
+        const versionInfo = await sessionCdp.send('Browser.getVersion').catch((error) => {
+          if (error instanceof CdpTimeoutError) throw error
+          return null
+        })
+        const uaOverride = buildNormalizedUserAgentConfig(versionInfo)
+        if (uaOverride) {
+          await sessionCdp.send('Emulation.setUserAgentOverride', uaOverride).catch((error) => {
+            if (error instanceof CdpTimeoutError) throw error
+          })
+        }
+        await sessionCdp.send('Fetch.enable', { patterns: CDP_FETCH_INTERCEPT_PATTERNS })
+        await applyViewportOverride()
+        await syncScreencast()
+        emitState()
+        touchActivity()
+        return { cdp: sessionCdp, actions: sessionActions }
+      } catch (error) {
+        await sessionCdp.detach?.()
+        await targetLease?.close?.().catch(() => {})
+        targetLease = null
+        throw error
       }
-      await sessionCdp.send('Fetch.enable', { patterns: CDP_FETCH_INTERCEPT_PATTERNS })
-      await applyViewportOverride()
-      await syncScreencast()
-      emitState()
-      touchActivity()
-      return { cdp: sessionCdp, actions: sessionActions }
     })().finally(() => {
       launchingPromise = null
     })

@@ -59,8 +59,8 @@ export function syncPendingApprovalCards({
         // ServerAgent.approveToolCall / rejectToolCall settle the state (CAS
         // by toolCallId) once the request succeeds; removing the card here is
         // the optimistic UI, not a second authority.
-        onApprove: async () => { await propsRef.current.onApproveToolCall(capturedToolCallId); removeApprovalCard(panel) },
-        onReject: async () => { await propsRef.current.onRejectToolCall(capturedToolCallId); removeApprovalCard(panel) },
+        onApprove: async () => { await propsRef.current.onApproveToolCall(capturedToolCallId); removeApprovalCard(panel, capturedToolCallId) },
+        onReject: async () => { await propsRef.current.onRejectToolCall(capturedToolCallId); removeApprovalCard(panel, capturedToolCallId) },
       },
       pending.toolName,
       capturedToolCallId,

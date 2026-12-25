@@ -93,6 +93,7 @@ export class ServerAgent {
   private _syncingThinkingLevel = false
   private refreshPromise: Promise<void> | null = null
   private statusPromise: Promise<void> | null = null
+  private historyPromise: Promise<boolean> | null = null
   private messageReconcileRetryTimer: ReturnType<typeof setTimeout> | null = null
   private historyHydrateWaiter: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | null = null
   private readonly goalStateController: GoalStateController
@@ -166,7 +167,9 @@ export class ServerAgent {
       get runGeneration() { return agent.runGeneration },
       set runGeneration(value) { agent.runGeneration = value },
       get messageBaseSeq() { return agent.messageWindow.baseSeq },
-      set messageBaseSeq(value) { agent.messageWindow.baseSeq = value },
+      get messageLogVersion() { return agent.messageWindow.logVersion },
+      set messageLogVersion(value) { agent.messageWindow.logVersion = value },
+      historyRevision: 0,
       get stateVersion() { return agent.stateVersion },
       set stateVersion(value) { agent.stateVersion = value },
       get lastServerStateVersion() { return agent.watchdog.lastServerStateVersion },
@@ -202,7 +205,7 @@ export class ServerAgent {
         reconcileMessagesAction(agent.core, summary, markers, forceMessages, retryAttempt, preserveContextUsage),
       syncState: () => agent.syncState(),
       acceptGoalIterationMarkerSnapshot: (markers) => acceptGoalIterationMarkers(agent.core, markers),
-      acceptFullGoalIterationMarkerSnapshot: (messages) => acceptFullGoalIterationMarkers(agent.core, messages),
+      acceptFullGoalIterationMarkerSnapshot: (messages, baseSeq) => acceptFullGoalIterationMarkers(agent.core, messages, baseSeq),
       replayGoalIterationMarkers: () => replayGoalIterationMarkersAction(agent.core),
       prompt: (input, options) => agent.prompt(input, options),
       setNextPromptCapabilities: (capabilities) => agent.setNextPromptCapabilities(capabilities),
@@ -437,6 +440,7 @@ export class ServerAgent {
 
   /** 应用消息日志操作并保持窗口坐标成对更新；遇 gap 触发强制对账。 */
   private applyLog(op: MessageLogOp<AgentMessage>): MessageLogApplyResult<AgentMessage> {
+    if (op.kind === 'replace') this.core.historyRevision++
     return this.messageWindow.applyOp(this.state, op, this.sessionId, () => {
       void this.refreshStateFromServer({ forceMessages: true }).catch(() => {})
     })
@@ -474,7 +478,12 @@ export class ServerAgent {
 
   /** 收敛循环：反复尝试补齐，直到 `baseSeq === 0` 或退避表耗尽。 */
   async ensureFullHistory(beforeReplace?: () => (() => void) | void): Promise<boolean> {
-    return ensureFullHistoryAction(this.core, beforeReplace)
+    if (this.messageOffset <= 0) return !this.disposed
+    if (this.historyPromise) return this.historyPromise
+    this.historyPromise = ensureFullHistoryAction(this.core, beforeReplace).finally(() => {
+      this.historyPromise = null
+    })
+    return this.historyPromise
   }
 
   private async refreshStateFromServer(options?: { notify?: boolean; forceMessages?: boolean }): Promise<void> {

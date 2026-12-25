@@ -1,9 +1,7 @@
 /**
  * Execution-time authority for model-facing goal controls.
  *
- * Mirrors the DSH split: a direct human turn may create/edit/pause/resume; an
- * admitted goal round may complete/block. QuickForge additionally keeps
- * `goal_report` as the evidence-bearing completion path.
+ * A direct human turn may create/edit/pause/resume; an admitted goal round may complete/block.
  */
 
 function lastUserMessage(session) {

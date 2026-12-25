@@ -1,5 +1,5 @@
 import { readStore } from './storage.mjs'
-import { GOAL_BUDGET_DEFAULTS } from './agent-goal-state.mjs'
+import { GOAL_BUDGET_DEFAULTS } from './goal/state.mjs'
 
 export const GOAL_SETTINGS_KEY = 'goal-settings'
 

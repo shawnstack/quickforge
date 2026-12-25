@@ -28,8 +28,10 @@ import {
   stripSplitSessionState,
 } from '../../agent-manager.mjs'
 import { agentSessions } from '../../agent-session-store.mjs'
-import { isGoalAction } from '../../agent-goal-state.mjs'
+import { isGoalAction } from '../../goal/engine.mjs'
 import { assertSessionWriteAccess, isSelfSessionRequest } from './lease.mjs'
+import { readProjectConfig } from '../../project-config.mjs'
+import { recordBotManagedProject } from '../../bots.mjs'
 
 const RESTORE_ONLY_AGENT_CONFIG_FIELDS = [
   'restoredGoal',
@@ -46,6 +48,15 @@ function clientAgentConfig(body) {
   const config = { ...(body && typeof body === 'object' ? body : {}) }
   for (const field of RESTORE_ONLY_AGENT_CONFIG_FIELDS) delete config[field]
   return config
+}
+
+async function recordBotSpawnProject(req, config) {
+  const parentSessionId = req.headers['x-quickforge-agent-session']
+  if (typeof parentSessionId !== 'string' || !parentSessionId || config.scope !== 'project' || typeof config.projectId !== 'string' || !config.projectId) return
+  const projectConfig = await readProjectConfig()
+  const project = projectConfig.projects.find((item) => item.id === config.projectId)
+  if (!project || project.kind === 'bot') return
+  await recordBotManagedProject(parentSessionId, config.projectId)
 }
 
 /** Handle session creation, restoration, queries, settings, prompts, and run controls. */
@@ -228,6 +239,11 @@ export async function handleSessionCoreRoute(req, res, url, context, sessionId, 
       config = { ...clientConfig, modelAccessContext: context, resolvePersistedModel: true }
     }
     const session = await createAgent(sessionId, config)
+    try {
+      await recordBotSpawnProject(req, config)
+    } catch (error) {
+      logger.warn(`Failed to record Bot managed project for ${sessionId}:`, error)
+    }
     sendJson(res, 200, {
       sessionId: session.sessionId,
       status: session.status,

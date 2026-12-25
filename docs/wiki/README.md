@@ -86,7 +86,7 @@ quickforge/
 | `android/` | Capacitor Android 原生工程；内置服务器连接页，通过 Tailscale 加载远端 QuickForge 页面；`QuickForgeNotificationService` 前台服务在后台轮询 `/api/agents`，任务结束时发通知栏提醒（由 `window.QuickForgeBridge` 控制启停） |
 | [bin/](bin/) | CLI 入口脚本 (`quickforge.mjs`) |
 | `desktop/` | Electron 桌面端入口（Windows/macOS/Linux 构建），复用 `server/public-api.mjs`；通过隔离 preload 暴露窄系统通知与开机自启桥接，由主进程创建原生通知并在点击时恢复/聚焦窗口、打开对应会话；桌面包内置 `server/` 与 `dist/` runtime，不依赖用户本机 Node/npm/qf，且只复用同版本的本地 QuickForge 服务 |
-| 内嵌 CDP 浏览器（全栈统一） | `server/browser/` 托管本机 Chromium + 原生 ws CDP 1.3 + WebSocket Screencast 实时视窗 + 进程内 InMemory MCP（`browser`），桌面端、npm CLI、Web 与局域网端统一可用；详见 [全栈统一内嵌 CDP 浏览器架构](../architecture/desktop-agent-browser.zh-CN.md) |
+| 内嵌 CDP 浏览器（全栈统一） | `server/browser/` 托管本机 Chromium + 原生 ws CDP 1.3 + WebSocket Screencast 实时视窗 + 进程内 InMemory MCP（`browser`），桌面端、npm CLI、Web 与局域网端统一可用；单 Chromium 运行时按 BrowserSession 隔离用户浏览器与 Agent target；详见 [全栈统一内嵌 CDP 浏览器架构](../architecture/desktop-agent-browser.zh-CN.md) |
 | [server/](server/) | 后端服务 (HTTP、Agent管理、存储、路由、工具) |
 | [src/](src/) | 前端 React 应用 (组件、Hooks、工具库) |
 | [scripts/](scripts/) | 打包辅助脚本 |
@@ -122,7 +122,7 @@ quickforge/
 | [前端状态管理迁移（Zustand）](../architecture/zustand-migration.zh-CN.md) | App 级状态迁入 `src/stores/` 的 10 个 zustand store（兼容层模式、请求信号替代 window 事件桥、迁移守则与测试适配） |
 | [日志系统设计](../architecture/logging-design.zh-CN.md) | 日志分级、落盘与清理 |
 | [Android 远程客户端](../architecture/android-remote-client.zh-CN.md) | Capacitor 薄壳、Tailscale 直连与通知 |
-| [全栈统一内嵌 CDP 浏览器](../architecture/desktop-agent-browser.zh-CN.md) | 服务端托管本机 Chromium + CDP Screencast 实时视窗、InMemory MCP、QuickForge 自端口硬阻断与分源 Fetch 安全策略、崩溃/超时自愈与无浏览器降级 |
+| [全栈统一内嵌 CDP 浏览器](../architecture/desktop-agent-browser.zh-CN.md) | 服务端托管本机 Chromium + CDP Screencast 实时视窗、InMemory MCP、按 BrowserSession 隔离 Agent/user target、QuickForge 自端口硬阻断与分源 Fetch 安全策略、崩溃/超时自愈与无浏览器降级 |
 | [小版本发布 Runbook](../architecture/patch-release-runbook.zh-CN.md) | patch 发布流程；锁文件需同时用本机 npm 和 CI 对应的精确 npm 版本预检 |
 | [Bug 追踪](../bug/README.md) | server / 前端待修 bug 清单 |
 

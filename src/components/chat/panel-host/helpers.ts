@@ -125,6 +125,33 @@ export function isGoalActivelyRunning(agent: AgentLike): boolean {
     || status === 'resuming'
 }
 
+/** 触顶时优先翻本地窗口。网络补齐不要占用程序滚动锁，否则等待期间不能回到底部。 */
+export function createHistoryPager(
+  agent: AgentLike,
+  getSurface: () => WindowedChatSurfaceHandle | null,
+  beginProgrammaticScroll: () => () => void,
+) {
+  let loading = false
+  return async () => {
+    const surface = getSurface()
+    if (!surface) return
+    if (surface.getWindowStart() > 0) {
+      const end = beginProgrammaticScroll()
+      try { await surface.loadMoreMessages() } finally { end() }
+      return
+    }
+    if (loading || !('hydrateFullHistory' in agent) || agent.messageOffset <= 0) return
+    loading = true
+    try {
+      await agent.hydrateFullHistory(() => getSurface()?.captureScrollAnchor())
+    } catch (error) {
+      logger.debug('History hydration at top failed:', error)
+    } finally {
+      loading = false
+    }
+  }
+}
+
 export function isCompactionNoticeSummarizing(agent: AgentLike): boolean {
   return (agent.state as { compactionNotice?: { phase?: string } | null }).compactionNotice?.phase === 'summarizing'
 }

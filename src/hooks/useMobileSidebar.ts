@@ -5,6 +5,8 @@ import { useUIStore } from '@/stores/ui-store'
 
 export const MOBILE_EDGE_SWIPE_ZONE_PX = 32
 export const MOBILE_SIDEBAR_SWIPE_DISTANCE_PX = 64
+const SWIPE_AXIS_RATIO = 1.4
+const SWIPE_SLOP_PX = 8
 
 export type MobileSidebarSwipeAction = 'open' | 'close' | 'none'
 
@@ -19,7 +21,7 @@ export function resolveMobileSidebarSwipeAction(input: {
   const deltaX = input.endX - input.startX
   const deltaY = Math.abs(input.endY - input.startY)
   if (Math.abs(deltaX) < MOBILE_SIDEBAR_SWIPE_DISTANCE_PX) return 'none'
-  if (Math.abs(deltaX) <= deltaY * 1.4) return 'none'
+  if (Math.abs(deltaX) <= deltaY * SWIPE_AXIS_RATIO) return 'none'
   if (!input.isOpen && input.startX <= MOBILE_EDGE_SWIPE_ZONE_PX && deltaX >= MOBILE_SIDEBAR_SWIPE_DISTANCE_PX) {
     return 'open'
   }
@@ -33,29 +35,49 @@ export function resolveMobileSidebarSwipeAction(input: {
 export function useMobileSidebarEdgeSwipe(enabled: boolean) {
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return undefined
-    let startPoint: { x: number; y: number; wasOpen: boolean } | null = null
+    let startPoint: { x: number; y: number; wasOpen: boolean; horizontal: boolean } | null = null
+    let panel: HTMLElement | null = null
+
+    const resetSwipe = () => {
+      startPoint = null
+      if (!panel) return
+      panel.removeAttribute('data-dragging')
+      panel.style.translate = ''
+      panel = null
+    }
 
     const onTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 1) {
-        startPoint = null
-        return
-      }
-      if (document.querySelector('.quickforge-mobile-sheet-backdrop, .quickforge-model-sheet-backdrop')) {
-        startPoint = null
-        return
-      }
+      resetSwipe()
+      if (event.touches.length !== 1) return
+      if (document.querySelector('.quickforge-mobile-sheet-backdrop, .quickforge-model-sheet-backdrop, .quickforge-mobile-drawer-panel [role="dialog"]')) return
       const touch = event.touches[0]
-      startPoint = {
-        x: touch.clientX,
-        y: touch.clientY,
-        wasOpen: useUIStore.getState().mobileSidebarOpen,
+      const wasOpen = useUIStore.getState().mobileSidebarOpen
+      if (!wasOpen && touch.clientX > MOBILE_EDGE_SWIPE_ZONE_PX) return
+      startPoint = { x: touch.clientX, y: touch.clientY, wasOpen, horizontal: false }
+    }
+
+    const onTouchMove = (event: TouchEvent) => {
+      if (!startPoint) return
+      if (event.touches.length !== 1) return resetSwipe()
+      const touch = event.touches[0]
+      const dx = touch.clientX - startPoint.x
+      const dy = touch.clientY - startPoint.y
+      if (!startPoint.horizontal) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_SLOP_PX) return
+        if (Math.abs(dx) <= Math.abs(dy) * SWIPE_AXIS_RATIO || (startPoint.wasOpen ? dx > 0 : dx < 0)) return resetSwipe()
+        startPoint.horizontal = true
+        if (startPoint.wasOpen) {
+          panel = document.querySelector('.quickforge-mobile-drawer-panel')
+          panel?.setAttribute('data-dragging', 'true')
+        }
       }
+      if (panel) panel.style.translate = `${Math.min(0, dx)}px 0`
     }
 
     const onTouchEnd = (event: TouchEvent) => {
       const origin = startPoint
-      startPoint = null
-      if (!origin || event.changedTouches.length === 0) return
+      resetSwipe()
+      if (!origin || event.changedTouches.length === 0 || origin.wasOpen !== useUIStore.getState().mobileSidebarOpen) return
       const touch = event.changedTouches[0]
       const action = resolveMobileSidebarSwipeAction({
         startX: origin.x,
@@ -68,17 +90,16 @@ export function useMobileSidebarEdgeSwipe(enabled: boolean) {
       else if (action === 'close') useUIStore.getState().setMobileSidebarOpen(false)
     }
 
-    const onTouchCancel = () => {
-      startPoint = null
-    }
-
     window.addEventListener('touchstart', onTouchStart, { passive: true })
+    window.addEventListener('touchmove', onTouchMove, { passive: true })
     window.addEventListener('touchend', onTouchEnd, { passive: true })
-    window.addEventListener('touchcancel', onTouchCancel, { passive: true })
+    window.addEventListener('touchcancel', resetSwipe, { passive: true })
     return () => {
+      resetSwipe()
       window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchmove', onTouchMove)
       window.removeEventListener('touchend', onTouchEnd)
-      window.removeEventListener('touchcancel', onTouchCancel)
+      window.removeEventListener('touchcancel', resetSwipe)
     }
   }, [enabled])
 }

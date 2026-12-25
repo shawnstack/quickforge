@@ -21,22 +21,22 @@ type ScrollSyncOptions = {
   setAutoScroll?: (enabled: boolean) => void
   getFollowing?: () => boolean
   canFollowTail?: () => boolean
+  hasEarlier?: () => boolean
   onReachTop?: () => void
   onReachBottom?: () => void
 }
 
-export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollowTail, onReachTop, onReachBottom }: ScrollSyncOptions) {
+export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollowTail, hasEarlier, onReachTop, onReachBottom }: ScrollSyncOptions) {
   let autoScrollEnabled = true
   let autoScrollFrame: number | undefined
   let lastScrollTop = 0
-  let lastTouchY: number | undefined
-  let lastUserScrollUpAt = Number.NEGATIVE_INFINITY
+  let lastTouch: Touch | undefined
+  let touchPaged = false
   let lastPossibleUserScrollAt = Number.NEGATIVE_INFINITY
   let scrollResizeObserver: ResizeObserver | undefined
   let programmaticScrollDepth = 0
 
   const userScrollIntentMs = 500
-  const releaseFollowDistancePx = 50
   const repinFollowDistancePx = 10
 
   let boundScrollContainer: HTMLElement | undefined
@@ -67,30 +67,34 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     setAutoScroll?.(enabled)
   }
 
-  const recentlyUserScrolled = () => {
-    const lastUserScrollAt = Math.max(lastUserScrollUpAt, lastPossibleUserScrollAt)
-    return window.performance.now() - lastUserScrollAt <= userScrollIntentMs
-  }
+  const recentlyUserScrolled = () => window.performance.now() - lastPossibleUserScrollAt <= userScrollIntentMs
 
   const disableAutoScroll = () => {
+    cancelPendingAnchor?.()
     if (autoScrollFrame !== undefined) {
       window.cancelAnimationFrame(autoScrollFrame)
       autoScrollFrame = undefined
     }
-    autoScrollEnabled = false
     setPanelAutoScroll(false)
   }
 
-  const markUserScrollUp = () => {
-    lastUserScrollUpAt = window.performance.now()
-    const scrollContainer = findScrollContainer()
-    if (
-      !scrollContainer ||
-      anchorMessage !== undefined ||
-      distanceFromBottom(scrollContainer) > releaseFollowDistancePx
-    ) {
-      disableAutoScroll()
+  const reachTop = () => {
+    if (programmaticScrollDepth > 0) return
+    touchPaged = true
+    lastScrollTop = 0
+    onReachTop?.()
+  }
+
+  const markUserScrollUp = (event: Event, touch = false) => {
+    const container = findScrollContainer()
+    if (!container || programmaticScrollDepth > 0) return
+    if (container.scrollHeight <= container.clientHeight && hasEarlier?.() === false) return
+    for (let node = event.target as HTMLElement | null; node && node !== container; node = node.parentElement) {
+      if (node.scrollTop > 0 && node.scrollHeight > node.clientHeight) return
     }
+    markPossibleUserScroll()
+    disableAutoScroll()
+    if (container.scrollTop <= 0 && (!touch || !touchPaged)) reachTop()
   }
 
   const markPossibleUserScroll = () => {
@@ -116,12 +120,14 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     autoScrollFrame = window.requestAnimationFrame(() => {
       autoScrollFrame = undefined
       scrollToBottom()
-      window.requestAnimationFrame(scrollToBottom)
+      autoScrollFrame = window.requestAnimationFrame(() => {
+        autoScrollFrame = undefined
+        scrollToBottom()
+      })
     })
   }
 
   const enableAutoScroll = () => {
-    autoScrollEnabled = true
     setPanelAutoScroll(true)
     scheduleScrollToBottom()
   }
@@ -141,7 +147,7 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
   const exitAnchor = (followTail: boolean) => {
     removeAnchorSpacer()
     anchorMessage = undefined
-    if (followTail && autoScrollEnabled) scheduleScrollToBottom()
+    if (followTail && isFollowing()) scheduleScrollToBottom()
   }
 
   /**
@@ -158,7 +164,9 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     const containerTop = scrollContainer.getBoundingClientRect().top
     const messageTop = anchorMessage.getBoundingClientRect().top
     const messageTopDoc = messageTop - containerTop + scrollContainer.scrollTop
-    const anchorTarget = Math.max(0, messageTopDoc - ANCHOR_TOP_OFFSET)
+    const viewport = scrollContainer.ownerDocument?.defaultView
+    const inset = viewport ? Number.parseFloat(viewport.getComputedStyle(scrollContainer).scrollPaddingTop) || 0 : 0
+    const anchorTarget = Math.max(0, messageTopDoc - ANCHOR_TOP_OFFSET - inset)
     const contentHeight = scrollContainer.scrollHeight - anchorSpacerHeight
     const nextSpacerHeight = Math.max(0, anchorTarget + scrollContainer.clientHeight - contentHeight)
     if (nextSpacerHeight === 0) {
@@ -179,7 +187,7 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
       anchorSpacerHeight = nextSpacerHeight
       anchorSpacer.style.height = `${nextSpacerHeight}px`
     }
-    if (autoScrollEnabled && Math.abs(scrollContainer.scrollTop - anchorTarget) > 0.5) {
+    if (isFollowing() && Math.abs(scrollContainer.scrollTop - anchorTarget) > 0.5) {
       scrollContainer.scrollTop = anchorTarget
       lastScrollTop = scrollContainer.scrollTop
     }
@@ -248,51 +256,36 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
     const scrollContainer = findScrollContainer()
     if (!scrollContainer) return
     const currentScrollTop = scrollContainer.scrollTop
-    const scrollingUp = currentScrollTop < lastScrollTop - 1
+    const scrollingUp = currentScrollTop < lastScrollTop
     if (programmaticScrollDepth > 0) {
       lastScrollTop = currentScrollTop
       return
     }
     const distance = distanceFromBottom(scrollContainer)
-    const userInitiatedScrollUp = scrollingUp && recentlyUserScrolled()
-    if (scrollingUp && isFollowing() && !userInitiatedScrollUp && !isNearBottom(scrollContainer)) {
-      lastScrollTop = currentScrollTop
-      if (canPinToTail()) scheduleScrollToBottom()
-      return
-    }
-    if (distance < repinFollowDistancePx) {
-      if (canPinToTail() && !isFollowing()) {
-        setPanelAutoScroll(true)
-        scheduleScrollToBottom()
-      }
-      if (programmaticScrollDepth === 0) onReachBottom?.()
-    } else if (
-      userInitiatedScrollUp &&
-      (anchorMessage !== undefined || distance > releaseFollowDistancePx)
-    ) {
+    if (scrollingUp && (recentlyUserScrolled() || !isFollowing())) {
       disableAutoScroll()
-      if (currentScrollTop <= 0 && lastScrollTop > 0) onReachTop?.()
-    } else if (currentScrollTop > lastScrollTop + 1 && recentlyUserScrolled() && isNearBottom(scrollContainer)) {
-      if (canPinToTail() && !isFollowing()) {
-        setPanelAutoScroll(true)
+      if (currentScrollTop <= 0 && lastScrollTop > 0) reachTop()
+    } else if (scrollingUp && !isNearBottom(scrollContainer)) {
+      if (canPinToTail()) scheduleScrollToBottom()
+    } else if (distance < repinFollowDistancePx && !scrollingUp) {
+      if (currentScrollTop > lastScrollTop && canPinToTail() && !isFollowing()) {
+        enableAutoScroll()
       }
+      onReachBottom?.()
     }
     lastScrollTop = currentScrollTop
   }
 
   const handleWheel = (event: WheelEvent) => {
-    markPossibleUserScroll()
+    if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
     if (event.deltaY < 0) {
-      markUserScrollUp()
-      if ((findScrollContainer()?.scrollTop ?? 1) <= 0 && programmaticScrollDepth === 0) onReachTop?.()
+      markUserScrollUp(event)
       return
     }
+    markPossibleUserScroll()
     const container = findScrollContainer()
-    if (
-      container
-      && container.scrollTop + container.clientHeight >= container.scrollHeight - 1
-      && programmaticScrollDepth === 0
-    ) {
+    if (container && distanceFromBottom(container) <= 1 && programmaticScrollDepth === 0) {
+      if (!isFollowing() && canPinToTail()) enableAutoScroll()
       onReachBottom?.()
     }
   }
@@ -302,20 +295,24 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
   }
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    markPossibleUserScroll()
-    if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') markUserScrollUp()
+    if (event.defaultPrevented || (event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]')) return
+    if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') markUserScrollUp(event)
+    else markPossibleUserScroll()
   }
 
   const handleTouchStart = (event: TouchEvent) => {
-    lastTouchY = event.touches[0]?.clientY
+    lastTouch = event.touches.length === 1 ? event.touches[0] : undefined
+    touchPaged = false
   }
 
   const handleTouchMove = (event: TouchEvent) => {
-    const currentTouchY = event.touches[0]?.clientY
-    if (currentTouchY === undefined || lastTouchY === undefined) return
-    markPossibleUserScroll()
-    if (currentTouchY > lastTouchY + 1) markUserScrollUp()
-    lastTouchY = currentTouchY
+    const previous = lastTouch
+    lastTouch = event.touches.length === 1 ? event.touches[0] : undefined
+    if (!lastTouch || !previous) return
+    const dy = lastTouch.clientY - previous.clientY
+    if (Math.abs(lastTouch.clientX - previous.clientX) > Math.abs(dy)) return
+    if (dy > 0) markUserScrollUp(event, true)
+    else if (dy < 0) markPossibleUserScroll()
   }
 
   const handleReadingIntent = () => {
@@ -350,14 +347,14 @@ export function createScrollSync({ panel, setAutoScroll, getFollowing, canFollow
         const observed = findScrollContainer()
         if (observed) refreshAnchor(observed)
       }
-      if (autoScrollEnabled) scheduleScrollToBottom()
+      if (isFollowing()) scheduleScrollToBottom()
     })
     scrollResizeObserver.observe(scrollContainer)
     const contentContainer = scrollContainer.querySelector<HTMLElement>('.max-w-3xl')
     if (contentContainer) scrollResizeObserver.observe(contentContainer)
     const composerDock = panel.querySelector<HTMLElement>('.quickforge-composer-dock')
     if (composerDock) scrollResizeObserver.observe(composerDock)
-    enableAutoScroll()
+    if (isFollowing()) enableAutoScroll()
   }
 
   const cleanup = () => {

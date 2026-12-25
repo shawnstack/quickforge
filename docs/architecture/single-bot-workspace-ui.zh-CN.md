@@ -72,6 +72,7 @@ bot 有独占目录 `<dataDir>/bots/bot-<id 前 8 位>/`，并注册成 `kind: '
 - 不做「连续静默 N 班」这类需要长期基线的指标；没有基线就只是噪声。
 - 不允许 fork 或回滚它的对话（`BOT_CHAT_CAPABILITIES` 关掉 `forkFromMessage` / `rollback` / `retry`，服务端 `rollbackSessionMessages` 对 bot 项目无条件 403 `BOT_SESSION_IMMUTABLE`）。会话是它的**记忆**，不是可编辑的工作区：fork 会复制出一份带着同样记忆和心跳指令的分身；截断会让记忆和压缩指针脱钩——压缩后的摘要本身就是数组里的一条消息，回滚到压缩点之前指针悬空、回滚到之后摘要描述的那段已不存在，之后每轮喂给模型的都是幻象。轮次写错了就接着说，不剪历史。文件回滚（只恢复被改坏的文件、不碰 messages）服务端不在此列，照常可用，但界面入口（产物卡「撤销本轮」）随产物卡在 bot 模式下不显示。
 - 不显示文件变更（`BOT_CHAT_CAPABILITIES.fileChanges: false`）：回合产物卡里的「N 个文件已更改」变更卡（`±` 行数、文件行、「审查」、撤销本轮）不渲染，`present_files` 单文件卡保留；右侧检查器隐藏 `files` / `review` 页签；bot 写文件不自动弹右侧预览。
+- 不使用 Todo / Goal：Bot 能力表关闭 Goal UI，服务端不挂载 `todo_write` 或 Goal 工具，并在工具执行、slash command、Goal API 的可用性检查处统一拒绝。运行中置顶摘要的「查看执行详情」按钮和聊天里的「查看过程」按钮都打开右侧 `bot-process` 页签，按当前轮实时查看工具调用、流式内容和结果。
 
 ## 8. 还没解决
 

@@ -56,7 +56,12 @@ export function SidebarHeaderNav({
     return (
       <div className="shrink-0 px-3 pt-2.5 pb-2">
         <div className="flex items-center gap-2">
-          <div className={cn(modeSwitcherTrackClass, 'quickforge-mobile-mode-track mt-0 min-w-0 flex-1')} role="group" aria-label={t('modeSwitcherLabel')}>
+          <div
+            className={cn(modeSwitcherTrackClass, 'quickforge-mobile-mode-track mt-0 min-w-0 flex-1')}
+            data-mode={botMode ? 'bot' : 'chat'}
+            role="group"
+            aria-label={t('modeSwitcherLabel')}
+          >
             <button
               type="button"
               className={cn(
@@ -110,21 +115,22 @@ export function SidebarHeaderNav({
             <>
               <button
                 type="button"
-                className="quickforge-mobile-drawer-action flex min-h-10 flex-1 items-center justify-center gap-1.5 px-2.5 text-sm font-medium text-foreground"
-                onClick={onStartNewDefaultChat}
-                aria-label={t('startNewChat')}
+                className="quickforge-mobile-drawer-search flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3.5 text-base text-muted-foreground"
+                onClick={onOpenSearch}
+                aria-label={t('searchDialog')}
+                aria-haspopup="dialog"
               >
-                <MessageSquarePlus className="size-4 shrink-0" />
-                <span className="truncate">{t('startNewChat')}</span>
+                <Search className="size-4 shrink-0" />
+                <span className="truncate">{t('searchDialog')}</span>
               </button>
               <button
                 type="button"
-                className="quickforge-mobile-drawer-action inline-flex size-10 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
-                onClick={onOpenSearch}
-                aria-label={t('search')}
-                title={t('search')}
+                className="quickforge-mobile-drawer-action inline-flex size-11 shrink-0 items-center justify-center text-foreground"
+                onClick={onStartNewDefaultChat}
+                aria-label={t('startNewChat')}
+                title={t('startNewChat')}
               >
-                <Search className="size-4" />
+                <MessageSquarePlus className="size-5" />
               </button>
             </>
           )}

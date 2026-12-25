@@ -20,7 +20,7 @@ import {
 } from '@/hooks/useMobileSidebar'
 import { useUIStore } from '@/stores/ui-store'
 
-vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
+vi.mock('@/lib/i18n', () => ({ t: (key: string, params?: { count?: number }) => key + (params?.count ?? '') }))
 
 function createTouchEvent(type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel', clientX: number, clientY: number): Event {
   const event = new Event(type, { bubbles: true, cancelable: true })
@@ -67,6 +67,10 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
     expect(mobileCss).toContain('--qf-glass-knob-shadow:')
     expect(mobileCss).toContain('html.dark {')
     expect(mobileCss).toContain('backdrop-filter: blur(32px) saturate(205%);')
+    expect(mobileCss).toContain('--qf-glass-backdrop-dim: rgb(10 29 54 / 0.42);')
+    expect(mobileCss).toContain('background: rgb(18 35 57 / 0.42);')
+    expect(mobileCss).toContain('backdrop-filter: blur(10px) saturate(110%);')
+    expect(mobileCss).toContain('.quickforge-project-directory-picker-panel')
     expect(mobileCss).toContain('.quickforge-mobile-title-pill')
     expect(mobileCss).toContain('.quickforge-mobile-glass-btn')
     expect(mobileCss).toContain('.user-message-container:not(.quickforge-inline-editor-host)')
@@ -119,13 +123,64 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
     expect(titlePill).not.toBeNull()
     expect(titlePill.textContent).toContain('3')
     act(() => titlePill.click())
+    expect(onOpenChanges).not.toHaveBeenCalled()
+    act(() => document.querySelector<HTMLButtonElement>('.quickforge-task-island button')!.click())
     expect(onOpenChanges).toHaveBeenCalledTimes(1)
 
     const menuItems = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-    expect(menuItems[0]?.textContent).toContain('workspaceFiles')
+    expect(menuItems[0]?.textContent).toContain('gitWorkbenchTabLocal')
     act(() => menuItems[0]?.click())
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(onOpenChanges).toHaveBeenCalledTimes(2)
+  })
+
+  it('follows only the active chat, keeps approvals scoped, and opens a selected diff', () => {
+    const onOpenChanges = vi.fn()
+    const listeners = new Set<() => void>()
+    const state = { isStreaming: true, pendingToolApproval: { sessionId: 'other' } }
+    const activity = {
+      agent: { sessionId: 'A', state, subscribe: (fn: () => void) => {
+        listeners.add(fn)
+        return () => { listeners.delete(fn) }
+      } },
+      todos: [{ content: 'read', status: 'completed' as const }, { content: 'test', status: 'in_progress' as const }],
+      files: [{ path: 'src/app.ts', status: 'modified' as const }],
+    }
+    const view = (active: boolean) => createElement('div', { 'data-quickforge-view-active': String(active) },
+      createElement('div', { className: 'qf-chat-panel' }, createElement('div', { className: 'qf-scroll-container' })))
+    const render = (id: string) => act(() => root.render(createElement('main', null,
+      createElement('header', null, createElement(MobileConversationTitlePill, {
+        key: id, title: id, activity: id === 'A' ? activity : undefined, gitDirtyCount: 1, canOpenWorkspace: true, onOpenChanges,
+      })), view(false), view(true))))
+    render('A')
+    const header = container.querySelector('header')!
+    const trigger = header.querySelector('button')!
+    expect(trigger.textContent).toContain('1/2')
+    const [inactive, active] = container.querySelectorAll('.qf-scroll-container')
+    const scroll = (el: Element, top: number) => {
+      el.scrollTop = top
+      el.dispatchEvent(new Event('scroll'))
+    }
+    scroll(inactive, 80)
+    expect(header.dataset.compact).toBeUndefined()
+    scroll(active, 60)
+    scroll(active, 19)
+    expect(header.dataset.compact).toBe('true')
+    scroll(active, 0)
+    expect(header.dataset.compact).toBeUndefined()
+    state.pendingToolApproval.sessionId = 'A'
+    act(() => listeners.forEach(fn => fn()))
+    expect(trigger.dataset.status).toBe('approval')
+    act(() => trigger.click())
+    const island = document.querySelector('.quickforge-task-island')!
+    expect(island.textContent).toContain('test')
+    act(() => island.querySelector<HTMLButtonElement>('button:last-child')!.click())
+    expect(onOpenChanges).toHaveBeenCalledWith()
+    act(() => trigger.click())
+    render('B')
+    expect(document.querySelector('.quickforge-task-island')).toBeNull()
+    expect(listeners.size).toBe(0)
+    expect(header.querySelector('button')?.dataset.status).toBe('idle')
   })
 
   it('calculates bottom-sheet swipe offsets and dismiss threshold accurately', () => {

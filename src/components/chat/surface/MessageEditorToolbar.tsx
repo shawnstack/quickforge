@@ -1,4 +1,5 @@
-import { memo, useCallback, type ReactNode } from 'react'
+import { memo, useCallback, useState, type ReactNode } from 'react'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { Loader2, Paperclip, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -119,6 +120,37 @@ export const ComposerActionButton = memo(function ComposerActionButton({
   )
 })
 
+export type ComposerQueueAction = {
+  kind: 'queue' | 'answer'
+  submit: () => void
+}
+
+export type ComposerToolbarElement = HTMLDivElement & {
+  setQueueAction?: (action: ComposerQueueAction | null) => void
+}
+
+function ComposerQueueButton({ store, action, processingFiles }: {
+  store: ComposerStore
+  action: ComposerQueueAction
+  processingFiles: boolean
+}) {
+  const hasText = useComposerHasText(store)
+  const hasAttachments = useComposerAttachments(store).length > 0
+  if (!hasText && !hasAttachments) return null
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="quickforge-composer-queue-action"
+      disabled={processingFiles}
+      onClick={action.submit}
+    >
+      {action.kind === 'answer' ? t('composerFillAnswer') : t('composerQueue')}
+    </Button>
+  )
+}
+
 export interface MessageEditorToolbarProps {
   store: ComposerStore
   isStreaming: boolean
@@ -159,12 +191,20 @@ export function MessageEditorToolbar({
   onAbort,
   onBeforeAbort,
 }: MessageEditorToolbarProps) {
+  const mobile = useMobileViewport()
+  const [queueAction, setQueueAction] = useState<ComposerQueueAction | null>(null)
+  const mobileAction = mobile && !composerReadOnly ? queueAction : null
+  const bindToolbar = useCallback((element: ComposerToolbarElement | null) => {
+    if (!element) return
+    element.setQueueAction = setQueueAction
+    return () => { delete element.setQueueAction }
+  }, [])
   const thinkingLabel = currentModel?.reasoning === true && thinkingLevel
     ? thinkingLevelLabel(toThinkingLevel(thinkingLevel))
     : null
 
   return (
-    <div className="flex items-center justify-between px-2 pb-2">
+    <div ref={bindToolbar} className="quickforge-composer-toolbar flex items-center justify-between px-2 pb-2">
       <div className="flex items-center gap-2">
         {leadingControls}
         {processingFiles ? (
@@ -204,16 +244,21 @@ export function MessageEditorToolbar({
           </Button>
         ) : null}
         {trailingControls}
-        <ComposerActionButton
-          store={store}
-          isStreaming={isStreaming}
-          isWaiting={isWaiting}
-          processingFiles={processingFiles}
-          readOnly={composerReadOnly}
-          onSend={onSend}
-          onAbort={onAbort}
-          onBeforeAbort={onBeforeAbort}
-        />
+        {mobileAction ? (
+          <ComposerQueueButton store={store} action={mobileAction} processingFiles={processingFiles} />
+        ) : null}
+        {isStreaming || mobileAction?.kind !== 'answer' ? (
+          <ComposerActionButton
+            store={store}
+            isStreaming={isStreaming}
+            isWaiting={isWaiting}
+            processingFiles={processingFiles}
+            readOnly={composerReadOnly}
+            onSend={onSend}
+            onAbort={onAbort}
+            onBeforeAbort={onBeforeAbort}
+          />
+        ) : null}
       </div>
     </div>
   )

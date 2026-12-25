@@ -7,6 +7,7 @@ import type { BotProcessOpenRequest } from '@/lib/bot-process-turn'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
 import type { ServerAgent } from '@/lib/server-agent'
 import type { AgentAccessMode } from '@/lib/types'
+import { requestOpenGoalSummary } from '@/lib/goal-ui'
 import type { WorkspaceExternalOpenTarget } from '../../workspace/workspace-api'
 import type { MessageWithUsage } from '../chat-utils'
 import type { RetryActionResult, TurnErrorTracker } from '../panel-decoration/turn-error-state'
@@ -100,6 +101,11 @@ export function useChatSurfaceExtraProps(params: {
   const onSwitchModel = useCallback((anchor?: HTMLElement) => {
     if (!sideChatMode) propsRef.current.onModelSelect?.(anchor)
   }, [propsRef, sideChatMode])
+  const onOpenGoal = useCallback(() => {
+    const goal = (agent?.state as { goal?: { id?: string } } | undefined)?.goal
+    if (!goal?.id || !agent?.sessionId) return
+    requestOpenGoalSummary(agent.sessionId, goal.id, 'progress')
+  }, [agent])
   const onEditMessageAndResend = useCallback(async (messageIndex: number, text: string) => {
     const rollback = propsRef.current.onRollbackForResend
     const panel = hostRef.current?.querySelector<HTMLElement>('.qf-chat-panel')
@@ -150,6 +156,7 @@ export function useChatSurfaceExtraProps(params: {
     onRetryFromMessage,
     onForkFromMessage,
     onRetryAfterError,
+    onOpenGoal,
     onSwitchModel: sideChatMode ? undefined : onSwitchModel,
     turnErrorTracker,
     onOpenFilePreview: hasOpenFilePreview ? onOpenFilePreview : undefined,
@@ -173,6 +180,7 @@ export function useChatSurfaceExtraProps(params: {
     onRetryFromMessage,
     onForkFromMessage,
     onRetryAfterError,
+    onOpenGoal,
     onSwitchModel,
     turnErrorTracker,
     hasOpenFilePreview,

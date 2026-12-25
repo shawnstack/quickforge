@@ -67,6 +67,32 @@ describe('built-in browser MCP config & registry', () => {
       .rejects.toMatchObject({ statusCode: 409 })
   })
 
+  it('routes concurrent browser MCP calls to the session selected by request metadata', async () => {
+    const calls = []
+    const entered = new Set()
+    let release
+    const allEntered = new Promise((resolve) => { release = resolve })
+    const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} })
+    const transport = createBrowserInMemoryTransport(({ browserSessionId }) => ({
+      execute: vi.fn(async (toolName, args) => {
+        calls.push({ browserSessionId, toolName, args })
+        entered.add(browserSessionId)
+        if (entered.size === 2) release()
+        await allEntered
+        return { ok: true, session: browserSessionId }
+      }),
+    }))
+    await client.connect(transport)
+    const [first, second] = await Promise.all([
+      client.callTool({ name: 'snapshot', arguments: {}, _meta: { browserSessionId: 'agent-browser:a' } }),
+      client.callTool({ name: 'snapshot', arguments: {}, _meta: { browserSessionId: 'agent-browser:b' } }),
+    ])
+    expect(first.content[0].text).toContain('agent-browser:a')
+    expect(second.content[0].text).toContain('agent-browser:b')
+    expect(calls.map((item) => item.browserSessionId)).toEqual(['agent-browser:a', 'agent-browser:b'])
+    await transport.close()
+  })
+
   it('connects built-in browser MCP in-memory with read-only annotations and 9 tools', async () => {
     const fakeHost = {
       execute: vi.fn(async (toolName, args) => {

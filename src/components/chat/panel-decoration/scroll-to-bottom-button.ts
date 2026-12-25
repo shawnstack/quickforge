@@ -138,9 +138,15 @@ export function createScrollToBottomButton({
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY < 0) interrupted = true
     }
+    const onTouchMove = () => { interrupted = true }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') interrupted = true
+    }
     const disposeJump = () => {
       container.removeEventListener('scrollend', settle)
       container.removeEventListener('wheel', onWheel)
+      container.removeEventListener('touchmove', onTouchMove)
+      container.removeEventListener('keydown', onKeyDown)
       window.clearTimeout(timeoutId)
       if (cancelPendingJump === cancelJump) cancelPendingJump = null
     }
@@ -156,6 +162,8 @@ export function createScrollToBottomButton({
       if (!interrupted) onJumpSettled()
     }
     container.addEventListener('wheel', onWheel, { passive: true })
+    container.addEventListener('touchmove', onTouchMove, { passive: true })
+    container.addEventListener('keydown', onKeyDown)
     container.addEventListener('scrollend', settle, { once: true })
     const timeoutId = window.setTimeout(settle, JUMP_SETTLE_MS)
     cancelPendingJump = cancelJump

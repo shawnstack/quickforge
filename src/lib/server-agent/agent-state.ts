@@ -97,7 +97,7 @@ export class MessageWindowCoordinates {
     this.baseSeq = typeof snapshot.messagesAfter === 'number'
       ? snapshot.messagesAfter
       : (summaryCount !== undefined && summaryCount > messageCount ? summaryCount - messageCount : 0)
-    this.logVersion = typeof snapshot.logVersion === 'number' ? snapshot.logVersion : 0
+    this.logVersion = snapshot.logVersion ?? snapshot.messagesSummary?.logVersion ?? 0
   }
 
   applyOp(

@@ -23,6 +23,7 @@ import { useLiveBrowserSession, type BrowserRenderMode } from '@/components/prev
 import { artifactFileName, inferArtifactKind, isBrowserPreviewablePath } from '@/components/workspace/artifact-preview-utils'
 
 type WebPreviewContentProps = {
+  browserSessionId?: string
   url: string
   onUrlChange: (url: string) => void
   projectId?: string
@@ -30,7 +31,7 @@ type WebPreviewContentProps = {
 }
 
 /** 右侧统一浏览器面板：网页默认走全栈实时 CDP 视窗，工作区文件/图片与降级态回退现有 DOM/iframe 预览。 */
-export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadToken = 0 }: WebPreviewContentProps) {
+export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUrlChange, projectId, externalReloadToken = 0 }: WebPreviewContentProps) {
   const normalized = useMemo(() => normalizePreviewUrl(url, projectId), [projectId, url])
   const [draftState, setDraftState] = useState({ sourceUrl: url, value: normalized.displayUrl })
   const [error, setError] = useState('')
@@ -74,6 +75,7 @@ export function WebPreviewContent({ url, onUrlChange, projectId, externalReloadT
   const liveEligible = !isWorkspacePreview && !isImagePreview
 
   const live = useLiveBrowserSession({
+    browserSessionId,
     enabled: liveEligible && renderMode !== 'iframe',
     previewUrl,
     url,

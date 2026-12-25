@@ -30,7 +30,7 @@ describe('fetchSessionMessagesPage', () => {
   })
 
   it('defaults the count to the offset and the flag to false when the body is empty', async () => {
-    mocks.fetchJsonWithTimeout.mockResolvedValue({ response: { ok: true }, body: {} })
+    mocks.fetchJsonWithTimeout.mockResolvedValue({ response: { ok: true }, body: { messages: [] } })
 
     const page = await fetchSessionMessagesPage('http://host', 's1', 9)
 

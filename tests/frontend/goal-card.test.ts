@@ -216,33 +216,6 @@ describe('buildGoalCardViewModel', () => {
     expect(buildGoalCardViewModel(goal({ status: 'paused' })).blockerHint).toBe('')
   })
 
-  it('labels real server human-acceptance evidence and prefers the trusted tool name', async () => {
-    const {
-      createGoalState,
-      applyGoalPlan,
-      applyGoalProgress,
-      applyHumanAcceptance,
-    } = await import('../../server/agent-goal-state.mjs')
-    const { normalizeGoalState } = await import('../../src/lib/goal')
-
-    const planned = applyGoalPlan(createGoalState({ sessionId: 'session-1', objective: 'Ship it' }), {
-      criteria: [{ description: 'Builds' }, { description: 'Docs updated', required: false }],
-      scope: [],
-      summary: '',
-    })
-    const progressed = applyGoalProgress(planned, {
-      evidence: [{ id: 'e1', description: 'npm run build', toolCallId: 'call-1' }],
-      criterionUpdates: [{ id: 'c1', status: 'passed', evidenceIds: ['e1'] }],
-      trustedToolNames: new Map([['call-1', 'run_command']]),
-    }).goal
-    const accepted = applyHumanAcceptance(progressed).goal
-
-    const view = buildGoalCardViewModel(normalizeGoalState(accepted)!)
-    expect(view.status).toBe('completed')
-    expect(view.evidence.find((entry) => entry.toolCallId === 'call-1')?.toolName).toBe('run_command')
-    const human = view.evidence.find((entry) => entry.source === 'human')
-    expect(human?.acceptedAt).toBe(accepted.humanAcceptedAt)
-  })
 })
 
 describe('goal wiring in the chat host', () => {

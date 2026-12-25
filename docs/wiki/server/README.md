@@ -22,11 +22,9 @@
 
 报告阶段由 `isGoalPlanning(session)`（goal 状态、当前 planning run 或 settling run）及未确认的 awaiting_confirmation 守卫，不能只看 `goal.status === 'planning'`。plan 提交后的同一规划轮与结算窗口仍拒绝 `progress` / `blocked` / `needs_review` / `complete`，避免覆盖已提交计划、阻止正常自动交接；重复 plan 继续按原有门禁拒绝。必要 `ask_user` 仍等待用户，不自动回答或跳过；异常、中止、取消、持久化失败不得启动执行。
 
-相关回归：`tests/server/agent-goal-runner.test.mjs`、`system-prompt.test.mjs`、`agent-goal-runtime.test.mjs`。runtime 使用真实 pi Agent、manager 与 SQLite，模型流为脚本，覆盖 prompt/persist 两种先后顺序均等双屏障后仅启动一次 execution 及必要提问；不等同真实模型或浏览器验收。
 
 ## Goal 自动完成与迭代记录（现行契约）
 
-`goal_report complete` 只记录待结算意图并进入 verifying；保留工具审批与原有可信工具证据检查。只有 execution 正常结束、消息 flush 成功、无中止/暂停/时长超限（轮次额度仅阻止下一轮，第 maxIterations 轮验证成功仍可完成），且最终完成状态与消息同次持久化成功后，才发布 completed（不需 accept）。完成持久化期间内存仍为 verifying，abort/cancel 可阻止完成；失败暂停且不调度。显式 needs_review 转 blocked，不假造证据；历史 human evidence 与 accept API 兼容，当前 UI 不提供验收按钮。
 
 planning / execution 轮末以 `details.quickforgeGoalIteration = {goalId, kind, iteration, outcome, blocker, finishedAt}` 记录在本 run 最新 assistant，无 assistant 回退本轮 user，不触碰前轮。`kind` 为 `planning` / `execution`，旧记录无 kind 按 execution 兼容；规划 iteration 可为 0，UI 只显示规划阶段、不显示轮数。只有已提交有效 plan、规划轮正常结束且保存成功，才发布 running 与「计划已就绪」marker；提交工具结果本身不是就绪信号。completed 使用同一正常轮末持久化屏障。历史独立于当前 Goal，没有本轮消息时不伪造前轮标记。
 
@@ -36,7 +34,6 @@ planning / execution 轮末以 `details.quickforgeGoalIteration = {goalId, kind,
 
 ## Goal 错误码与文案本地化（现行契约）
 
-`goal_report` 校验失败以「返回式错误结果」代替 throw：`createGoalReportTool.execute` 捕获 `goalReportError(message, code)`（全部 15 处附稳定机器码：`GOAL_REPORT_FIELD_REQUIRED` / `GOAL_REPORT_EVIDENCE_UNKNOWN` / `GOAL_REPORT_NO_GOAL` / `GOAL_REPORT_INACTIVE` / `GOAL_REPORT_ALREADY_REPORTED` / `GOAL_REPORT_PLAN_INVALID_STATUS` / `GOAL_REPORT_PLAN_NO_CRITERIA` / `GOAL_REPORT_PLAN_TOO_MANY_CRITERIA` / `GOAL_REPORT_PLAN_CRITERIA_DESCRIPTION` / `GOAL_REPORT_PLANNING_ONLY` / `GOAL_REPORT_REJECTED` / `GOAL_REPORT_COMPLETE_REJECTED` / `GOAL_REPORT_UNSUPPORTED_ACTION` / `GOAL_REPORT_NO_RUN` / `GOAL_REPORT_NO_SESSION`）后返回 `{ isError: true, content: [英文原文 text], details: { type: 'goal_report_error', code } }`，模型可见英文正文不变——pi-agent-core 对 throw 只保留 message，返回式结果才能保留携带机器码的 details。执行器只把 throw 标记为错误、忽略返回对象的 `isError`，因此 `agent-manager.mjs` 的 `afterToolCall` 对 goal_report 的返回式错误提升 isError 标记，toolResult 仍是带 details 的错误结果；前端按 `details.code` 映射本地化文案（见 [前端报告契约](../src/lib/README.md#goal-报告工具呈现契约)）。
 
 `/goal` 命令错误本地化：`startGoalPlanning` 失败返回 `{ error, errorCode }`（`GOAL_COMMAND_USAGE` / `GOAL_COMMAND_OBJECTIVE_TOO_LONG` / `GOAL_COMMAND_UNAVAILABLE` / `GOAL_COMMAND_SESSION_RUNNING`，catch 透传 requestError 携带的 `GOAL_ACTIVE` / `SESSION_PERSIST_FAILED`）；`agent-prompt-commands.mjs` 的 `goalCommandState` 对失败结果经新增 `server/goal-command-messages.mjs` 的 `goalCommandText` 按 `settings.language`（仅 `'zh'` 命中映射时）在 `textResponse` 输出中文，读取设置失败或未知码 fail-open 返回英文原文（服务端首个语言感知模块）；已持久化的历史消息保留当时语言，不回溯改写。
 
@@ -49,7 +46,7 @@ server/
 ├── index.mjs                 # 服务器入口 (494 行)
 ├── health-redaction.mjs      # `/api/health` 的本机路径收口：远程客户端看到的 `*Dir` / `workspaceRoot` / `project.path` 一律 null (31 行)
 ├── log-file-name.mjs         # 日志文件名的日期口径（本地日期；服务端轮转与 CLI 打印/监听共用一份实现，别各写一遍）(26 行)
-├── agent-manager.mjs         # Agent 生命周期编排 + facade (90 行；压缩/命令/审批/subagent/持久化已拆至 agent-* 模块)
+├── agent-manager.mjs         # Agent 生命周期编排 + facade (89 行；压缩/命令/审批/subagent/持久化已拆至 agent-* 模块)
 ├── agent-session-store.mjs   # 模块级可变状态唯一 owner（agentSessions / pendingRestores / subagent 错误 details 暂存）
 ├── agent-session-events.mjs  # 共享事件核心（emitSessionEvent/分帧转换/消息构造器/context usage）
 ├── message-log.mjs           # 消息日志：logVersion / 尾部窗口快照 / 每连接投递游标 / 绝对 seq 投影
@@ -66,16 +63,6 @@ server/
 ├── session-persistence-lock.mjs # 按 key 的 FIFO 持久化队列：同 key 严格串行、不同 key 并行（JSON 镜像与自动归档仍用全局 key）
 ├── session-lease.mjs         # 会话写入租约纯逻辑（TTL / 续约 / 接管 / fence / canWrite）
 ├── agent-session-lease.mjs   # 租约装配层（接 agentSessions + 广播 session_lease 帧）
-├── agent-goal-state.mjs      # Legacy Goal 纯状态模型（13 状态 / 预算 / 证据与验收校验 / 恢复映射）
-├── agent-goal-runner.mjs     # Legacy Goal 薄门面（re-export 26 个导出名，实现拆入下述 goal-* 模块）
-├── goal-policy.mjs           # Legacy Goal 常量与白名单（规划权限 / 证据与结算工具集 / 重试阈值 / requestError）
-├── goal-session-state.mjs    # Legacy Goal 会话记账（准入与模式判定 / stats / 终止意图 / 受信工具记录 / 每会话锁 / agent 空闲等待）
-├── goal-waiters.mjs          # Legacy Goal 完成等待器注册表（durable 终态快照 / stopped 会话 / per-session waiter 三容器在 Legacy 侧唯一持有；v2 的同名三容器在 goal/runner.mjs 内自成一套）
-├── goal-budget.mjs           # Legacy Goal 预算断言与用量核算（assertGoalBudget / budgetRemainingMs / usageOnly）
-├── goal-prompts.mjs          # Legacy Goal prompt 文案组装（规划与续跑提示词 / 可见轮文案 / XML 转义）
-├── goal-run-orchestration.mjs # Legacy Goal 运行编排（runnerDeps 注入 / commit 屏障 / begin-finish-fail / 续跑调度 / startGoalPlanning）
-├── goal-actions.mjs          # Legacy Goal 用户动作（handleGoalAction 与 confirm/pause/resume/extend/cancel/revise/accept / notify 钩子 / stopGoalForSession）
-├── goal-report-tools.mjs     # Legacy Goal goal_report 工具（isGoalPlanning / 证据校验 / applyGoalReport / 两个 toolBlockReason）
 ├── goal/                     # Goal v2：state/store/service/policy-free driver/prompts/report-tool/tools/engine
 ├── goal-command-messages.mjs # /goal 命令错误文案按 settings.language 本地化（fail-open 英文）
 ├── goal-settings.mjs         # Goal 默认预算与引擎设置（settings 键 goal-settings；maxIterations clamp 1–100，engine legacy/v2）
@@ -221,7 +208,6 @@ server/
 - **worker 协议**：worker → 主进程为 `{type:'agent',requestId,prompt,options}` / `{type:'tool',requestId,name,args,options}` / `{type:'phase',title,at}` / `{type:'log',message,phase,at}` / `{type:'done',result}` / `{type:'error',error}`；主进程 → worker 为 `{type:'agent-result',requestId,ok,hasValue?,value?,text?,content?,error?}`。`hasValue:true` 表示返回的是 JSON Schema 校验后的对象，否则为文本；`ok:false` 时脚本侧 `agent()`/`tool()` 解析为 `null`。**`phase` 与 `log` 没有 `requestId`**：guest 内校验失败时父进程因 `id` 为空而静默丢弃（`log` 超长会先在 guest 内截断到 2000 字符），所以超过 120 字符的 `phase()` 标题不会报错、但也不会出现在 `details.phases` 里，后续 `log()` 会被归到上一个阶段。
 - **有界队列**：`runWorkflow()` 维护 `queue` 与 `activeSteps`，按 `maxAgents`（默认 24、上限 64）与 `maxTools`（默认 64、上限 128）分别登记 Agent/工具，按 `effectiveConcurrency` 出队：默认权限下**固定为 1**（前端只有单个 pending approval 槽位，避免并发审批互相覆盖），完全访问下使用 `concurrency`（默认 4、上限 8）。`effectiveConcurrency = hasFullAccess(parentSession) ? options.concurrency : 1`，且 `details.concurrency` 上报的是**生效值**（默认权限下恒为 1），不是调用方传入值——UI 上看不出「配了 4 被降级」。达到预算后新的 `agent()`/`tool()` 直接返回 `null`、**不登记 record**（`agentCount`/`toolCount` 不增长）并追加 error 日志；超出并发的步骤排队；单步状态为 `queued → running → done/error/aborted`，阶段由 `phase()`、步骤的 `phase` 选项或缺失时的当前阶段确定。
 - **复用 subagent 生命周期**：`agent-subagent-runner.mjs` 的 `runWorkflowSubagent()` 按 `profile`（默认 `general`）解析已启用的 Agent Profile，允许按步覆盖 `label` / `model` / `maxRuntimeMs` / `maxToolCalls`，再调用 `executeSubagentRun()`。工具集、工具审批、模型解析、预算、超时、workspace 归因与错误 details 全部复用既有实现；工作流步骤传 `trace:false`、`workReport:false`：不把子步骤流进父聊天，也不把「Work done」报告回给编排脚本（脚本只拿最终文本或 schema 值）。点进 Subagent 详情仍走同一 Inspector：运行中 `onUpdate` 与完成/失败时 runner 都从 details（或错误携带的 `quickforgeSubagentDetails`）提取 trace，连同工具名/标签、allowedTools、model/thinkingLevel、pendingToolCalls 写入 `details.agents[].subagentRun`。实时 trace 保留最近 50 条消息，收到子任务终态时换回完整记录；运行中帧只携带 running/queued 的 Agent trace（上限为 `concurrency`），已结束 Agent 打 `subagentRunDeferred` 由前端复用上一次可见快照，终态帧带所有步骤截至收尾时可用的 trace。Subagent/Profile 会话构建工具时显式 `includeWorkflowTool:false`，不能递归 `run_workflow`。
-- **复用主 Agent 工具集**：`agent-workflow-tools.mjs` 的 `runWorkflowTool()` 在**首次 `tool()` 调用时**懒调用 `createServerTools()` 构建当前会话工具集并在整条 workflow 内缓存复用（排除 `run_subagent` / `run_workflow` / `ask_user` / `todo_write` / `manage_global_memory` / `goal_report`；构建失败会清空缓存以便下次重试，但运行期新连上的 MCP server 不会出现在本次 workflow 里），通过 `wrapToolDefinition` 的 execute 复用参数校验、命令权限与会话 workspace 沙箱；默认权限下按 `safeReadTools`/Skill 免审批、其余工具用 `createApprovalPromise`（source `workflow-tool`，监听步骤 signal），写入仍归因父会话当前 turn。`run_command run_in_background` 在工作流内被拒绝；工具失败把该 `tool()` 解析为 `null` 并记录 error。
 - **超时与 abort**：整体 `maxRuntimeMs`（默认 1 小时、上限 2 小时）到点置 `status:'error'`、`timedOut:true`、`errorCode:'WORKFLOW_TIMEOUT'`；父运行 signal 中止（含启动时已中止）置 `status:'aborted'`、`aborted:true`、`errorCode:'WORKFLOW_ABORTED'`。两条路径都会 abort 内部 controller、把排队中的 Agent/工具标为 `aborted`、把仍在运行的步骤标为 `aborted`、终止 worker 并 reject；在途步骤通过 `AbortSignal.any([controller.signal, parentSignal])` 收到中止，终态 details 不会留下 `running` 状态。
 - **失败与孤儿步骤**：`agent()` / `tool()` 失败仍向脚本返回 `null`。`workflow/trace-summary.mjs` 在 `<workflow_result>` 外另附 `<workflow_partial_results>`，包含失败/中止步骤原因、可用的未验证证据和预算跳过计数；整个工作流失败时在错误正文中按 seq 列全部已登记步骤，包括已完成和在途步骤，不再只取前 8 条。交接按步骤动态分配 50000 字符预算，短步骤的剩余额度可供长步骤使用。整体失败时错误原因和交接段合计不超过上限；脚本正常返回时只限制附加交接段，不裁剪脚本返回值。脚本异常、Worker 退出、超时、父取消或提前 return 时先停调度和 Worker，同步标记 queued/running 为 aborted，最多等 250ms 接收在途步骤收尾，再发送一次终态。忽略已完成步骤的迟到进度，窗口后不改写终态；未响应的步骤只交接已收到的快照。
 - **`schema` 只做后置校验**：`agent({ schema })` 的 JSON Schema **不会下发给子 Agent**——runner 调 `runAgent()` 时只传 `prompt/profile/label/context/expectedOutput/workflowLabel/maxRuntimeMs/maxToolCalls/model`；`runWorkflowSubagent()` 里的 `schemaHint`（把 schema 拼进 `expectedOutput`）依赖 `params.schema`，而该字段不会从 workflow 路径传入。所以工作流里的 `schema` 是纯事后断言：模型看不到契约，写散文时更容易解析失败而返回 `null`。需要前置约束时请把 schema 同时写进 `expectedOutput`。
@@ -229,45 +215,6 @@ server/
 
 details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationMs` / 预算（`maxAgents`/`maxTools`/`concurrency`(生效值)/`maxRuntimeMs`）/ `agentCount` / `failedAgentCount` / `toolCount` / `failedToolCount` / `phases` / `agents`（含 `seq`、`promptPreview`、`context`/`expectedOutput`、全量 `subagentRun` 或 `subagentRunDeferred`）/ `tools`（含 `seq`、结构化 `args`）/ `logs` / `resultPreview` / `error` / `timedOut` / `aborted`）与前端消费契约见 [前端共享库](../src/lib/README.md#workflow-run-detailts)。details 不按体积裁剪；日志只有条数上限 200 条。单 Agent 终态 trace 全量透传，运行中帧只携带 running/queued 的 Agent trace，其余打 `subagentRunDeferred`，终态帧带所有步骤截至收尾时可用的 trace。
 
-### Goal v2（默认，server/goal/*）
-
-**用途**: 以 DSH 完全相同的方式重做 QuickForge Goal——持久状态原语 + 自动续行。没有规划阶段、没有证据门禁、没有防空转检测、没有结算屏障。
-
-- **Round Driver（DSH 对标）**：每轮都是执行轮（objective + round number），没有规划轮。轮次正常结束 → 检查 complete/blocked → 如果是则停止，否则直接调度下一轮。错误 → disarm（不 block、不重试）。轮次上限 → block `round_limit`。没有 `goalRunSettling`、没有 settlement 屏障、没有 no_progress/repeated_failures 检测。
-- **模型工具**：v2 会话始终注入 `get_goal` / `create_goal` / `update_goal`，并且**不注入 `goal_report`**：v2 没有规划轮，`goal_report` 的「先提交 plan」前置条件永远无法满足，注入它只会让模型把完成上报成一次被拒的调用，而 driver 继续排下一轮。`update_goal complete` 在执行轮内直接生效（无证据检查）。`update_goal blocked` 允许执行轮或直接人类轮次。`create_goal` 可从直接人类轮次推断创建。`goal_report` 只对 legacy（v1）会话注入。
-- **Round 提示词**：DSH 式 `<goal_round>` — objective + round number + 继续工作指令。不含 criteria/evidence 引导。
-- **命令**：`/goal <objective>` 创建目标后返回文本响应（不产生规划模型轮次）；driver 通过 setImmediate 启动第一轮执行。
-- **事件与 CAS**：`server/goal/store.mjs` 把每次变更追加为 `goal/change` 事件（v1，完整快照），`clear` 写 tombstone；加载时严格校验 revision 连续、phase 转换与轮次连续，失败 fail-closed。`server/goal/service.mjs` 是唯一写入口，按 session 串行，所有动作都要求 `{id, revision}`；`admitRound` 只在 active + armed 时推进 `roundsStarted`。
-- **Round Driver**：`server/goal/runner.mjs` 在 agent idle、无 pending 工具/审批/ask、flush 成功后调度下一轮。运行结束先持久化，再按「complete/blocked → 停」「用户中止 → pause」「错误 → disarm」「否则正常结束 → 排下一轮；轮次用尽 → block `round_limit`」结算；**轮次间隙**（agent 已 idle、没有活跃 run 可结算，比如两轮之间或下一轮仍在准入中）按停止同样生效：清掉待续跑标记后直接 pause，语义与一轮结算一致，不静默丢弃；没有规划轮，也没有 pending completion / verification blocker / no-progress 这几条结算分支。排下一轮前先等 agent 回到 idle（最多 15 秒）；等不到就不派发、也不再重排，而是直接 disarm（与错误分支同一处置），把恢复交给用户 resume——否则会留下「active 且 armed、既没有 run 也没有待续跑标记」的死链，那种状态连 resume 都会被拒（`service.resume` 只接受 disarmed）。per-session 只保留一个活跃 goal。重启/fork 后 phase 保持 active、activation 置 disarmed，不自动重放。goal 轮直接调 `agent.prompt`（不走 `runPrompt`），因此每轮 prompt 前经注入的 `refreshRuntime` 做与普通轮相同的轮界对账（模型/记忆/skills），goal 运行中改设置下一轮即生效；`goal/engine.mjs` 的 `configureGoalRunner` 把该注入同时下发给 v2 与 Legacy 两套 runnerDeps。
-- **模型工具注入点**：goal 工具统一在会话注册之后由 `agent-manager.mjs` 的 `appendGoalTools()` 装配（`createServerTools` 不再接收 goal 相关参数），因此引擎判定永远基于已注册的真实会话；`goal_report` 由 `createGoalReportTool()` 在 v2 返回 `null`。
-- **模型工具**：v2 会话（即使尚无当前 goal）始终注入 `get_goal` / `create_goal` / `update_goal`，**不注入 `goal_report`**。`create_goal` 可从直接人类轮次推断（DSH 行为），创建后等待本轮 idle 再启动执行；`update_goal` 的 edit/pause/resume 需要直接人类轮次，`blocked`/`complete` 允许直接人类轮次或当前 goal 执行轮；`update_goal complete` 立即写入 complete（DSH 对标），是 v2 唯一的完成入口。权威判定在 `server/goal/authority.mjs`，不靠模型自述。
-- **持久化与迁移**：`agent-persistence.mjs` 同时持久化 `goal` 投影、`goalEvents` 与 `goalEngine`。`createAgent` 遇到带 `phase` 的 goal 走 v2 投影（active 保留但 disarmed）；旧 13 状态快照按 `store.migrateLegacyGoal` 转换，`failed/cancelled` 转 tombstone。
-- **命令与设置**：`/goal` 支持裸状态、`/goal <objective>`、`/goal edit <objective>`、`/goal pause`、`/goal resume`、`/goal clear`；动作命令不产生模型轮次。设置键 `goal-settings` 增加 `engine`（默认 `v2`，可切 `legacy`），`QUICKFORGE_GOAL_ENGINE` 可覆盖；测试默认 legacy 以保留历史契约，v2 专项测试显式 `goalEngine:'v2'`。
-- **前端投影**：v2 goal 仍带 legacy `status`、`budget`、`usage`、`criteria` 字段供旧组件读取，同时提供 `phase`、`activation`、`runtime`、`plan`、`maxRounds`、`roundsStarted`、`blockerInfo`；`goal-control-strip.ts` 对 v2 显示 phase/轮次与目标行，Inspector/card 通过 `buildGoalCardViewModel` 复用。
-- **相关回归**：`tests/server/goal-v2-{state,store,service,manager}.test.mjs`、`tests/frontend/goal-control-strip.test.ts`、`goal-card.test.ts`、`goal-settings.test.mjs`、`settings-normalizers.test.ts`；全量 `npm run test` 4672 passed / 2 skipped。
-
-### Goal 预算追加与恢复
-
-- `extend_resume` 仅接受 `{action:'extend_resume', goalId, expectedRevision}`；`goalId` 为非空字符串、`expectedRevision` 为正 safe integer，不接受客户端预算值或其他字段。仅此动作在会话 admission 锁内校验 goalId/revision CAS，旧请求返回 409 `GOAL_REVISION_CONFLICT`，不会重复追加；不可泛称所有 Goal 动作都有客户端 CAS。
-- 仅静止、可恢复且预算已耗尽的目标可追加；只给耗尽轮次追加一轮满额配置预算（`server/goal-settings.mjs` 读 settings store 键 `goal-settings`，整数 clamp 1–100，缺省/读取失败回落 20），旧时间上限移除为 JSON `null`，不追加分钟。保留 goal 身份、累计 usage、计划/准则/证据。预算及恢复状态同次 persist 成功后才调度；加一次轮次仍不足则保持 paused，不调度。
-- 额度足够后无 criteria → planning，有计划 → running 并记录 planConfirmed（当前含义为执行已获准，不再要求人工确认）。resume/extend_resume/revise 移除旧时间上限与 duration blocker；仅轮次耗尽阻止 resume/revise。awaiting_confirmation 兼容旧记录，允许显式 resume；恢复历史本身不自动运行、不修改终态事实。
-- 新计划正常轮末且持久化成功后自动执行；工具返回到轮末仍按 planning goalRun 强制只读。异常、中止、取消、持久化失败不得启动执行。轮次 gate 与防空转/重复失败保护保留。
-- 相关回归：`tests/server/agent-goal-state.test.mjs`、`agent-goal-runner.test.mjs`、`agent-goal-manager.test.mjs`、`tests/server/routes/agent.goal.test.mjs`。
-
-### Legacy Goal 模式（agent-goal-state.mjs / agent-goal-runner.mjs，opt-in）
-
-**用途**: 主聊天（QuickForge main chat）的 `/goal <目标>` 有界多轮执行。状态模型是纯函数（无 I/O、无会话/存储/SSE 依赖），runner 把它与既有会话/持久化/事件模块组合起来；`agent-manager.mjs` 只调用 runner 导出的 hook。runner 已按职责拆为 8 个 `goal-*.mjs` 单一职责模块（policy / session-state / waiters / budget / prompts / run-orchestration / actions / report-tools），`agent-goal-runner.mjs` 本身只保留 26 个导出名的 re-export 门面，行为零变化；共享可变状态（waiters 三容器、每会话锁、runnerDeps）各只有一份，分别唯一持有于 goal-waiters / goal-session-state / goal-run-orchestration（**范围仅指 legacy 自身**：v2 引擎的完成等待器在 `server/goal/runner.mjs` 内自成一套，`goalRunSettling` 守卫与终态判据都不同，两套不可互换，见两个文件头注释）。
-
-- **可用范围**：QuickForge 主聊天与定时任务可用；ACP 会话（持久化 `source`）与共享会话（请求级 `source:'shared'`）仍拒绝。请求级来源只拒绝该次请求，不会永久关掉 owner 的 goal 能力。定时任务复用既有 `runPrompt`→Goal runner，不新增执行器。
-- **流程**：`/goal` → 只读规划 → plan 内部 awaiting_confirmation 过渡 → 正常轮末与持久化屏障 → 自动 running → complete 可信证据检查及正常轮末持久化 → completed。定时任务通过 `waitForGoalCompletion` 复用 runner 的持久化终态屏障与 idle；仅 `completed` 才 schedule 成功，`paused`/`blocked`、预算耗尽与 awaiting 等继续视为 running 并保留 serial。关联聊天可 resume/cancel；静止后的 cancelled/failed 才使定时任务失败。当前 needs_review 报告落 blocked 并说明无法验证原因，不伪造 passed，不要求人工签字；历史 human evidence 与旧 accept API 保留。
-- **预算与超时**：默认 20 轮（settings 键 `goal-settings` 可配置，设置·通用页「Goal 最大轮次」数值项写入，整数 clamp 1–100，读取失败回落 20；新建 goal 预算与追加额度同源），无累计时间限制（maxActiveDurationMs: null）；Goal 豁免普通 1h/Profile 墙钟超时，新 Goal 不创建 duration watchdog，累计用时继续记录。审批、轮次、工具超时不提升或取消；不使用 Infinity 或巨型 timer。恢复历史保持旧数值，显式 resume/extend_resume/revise 才移除旧时间上限。普通任务超时语义不变。
-- **生命周期纪律**：每轮结束只有在运行真正结束且最终状态持久化成功后才调度下一轮（fail-closed：持久化失败则暂停为 `paused`/`blocker:'persist_failed'`）；`goalRun` 结算窗口用显式 barrier（`activePromptPromise`）与 abort generation 观测用户中止，避免 aborted 后仍继续。goal body 随会话 CAS 权威快照持久化，metadata 只存 `{id,status,updatedAt}` 投影；重启沿用 stale-run failed，Goal paused 不自动重放任何轮次。goal waiter 持有 idle eviction 保护，避免等待期间 Agent 被驱逐。
-- **会话级准入**：同一会话同时最多一个活跃 goal；不同会话（含共享同一工作区的多个全局对话、两个 projectId 指向同一目录）互不阻塞、可并行执行，`/goal` 不再返回工作区冲突 409。start/confirm/resume/revise/extend_resume 经按 `sessionId` 串行的 admission 队列执行"锁内 re-check + 提交所有权"，同会话并发请求不会各自提交活跃 goal；锁内 re-check 后只允许一个成功，其余返回 `already has an active goal`。
-- **用户动作**：`POST /api/agents/:sessionId/goal` 的 `confirm` / `pause` / `resume` / `cancel` / `revise`（需新 `objective`）/ `accept`（仅兼容旧 `needs_review`；当前 UI 不提供 confirm/accept，规划自动执行）。`pause` 在忙时先置 `pausing`；`cancel` 终止并持久化后拆除 run/watchdog（失败则保持活跃以便重试）；`resume` 只继续执行，从不隐式完成目标。
-- **人审与证据**：`goal_report` 是会话专用工具，仅在会话有活跃 goal 时注入，不进入 `workspaceTools`/`GET /api/tools`，也没有 REST handler。证据只能引用真实成功工具结果的 `toolCallId`（`run_command` 还要求 exit code 0 且无中止/超时/信号；`read_file`/`grep_files` 只要求传输成功），控制面/委派/Skill/记忆类工具永不作为证据；工具成功只是证据来源，不等于目标的语义验证。`accept` 由用户 API 写入 `source:'human'` 证据与 `acceptedAt`/`humanAcceptedAt`，模型无法伪造；required 准则为 `failed` 时拒绝接受，需先 `resume` 修复。
-- **与其他机制的关系**：规划轮只读（无写/命令/MCP/插件，子 Agent 仅只读）；报告 `complete` 后本轮剩余只允许只读检查；needs_review 转 blocked 后只允许 read_file/grep_files 与必要 ask_user，本轮不允许更多写入、命令、委派或 goal_report，问答或错误结束均不自动续跑；Profile 获准的 `goal_report` 不受 workspace 工具白名单过滤，但不扩展 workspace 能力。活跃 goal 期间普通 prompt/retry/steer/follow-up/消息回滚均被拒（`GOAL_ACTIVE`），终止后随下一条普通消息清除卡片；审批/ask/用户停止会驱动 goal 状态（`awaiting_approval`/`awaiting_input`/`paused`）。Goal 模式不会自动执行文件撤销或 git 提交/发布，这些仍由用户显式操作。
-
-### acp/ — ACP Agent 适配层
 
 **用途**: 通过 `@agentclientprotocol/sdk` 的 `AgentSideConnection` 将 QuickForge 暴露为 stdio ACP Agent。入口命令为 `quickforge acp` / `qf acp`，供支持 ACP 的 IDE/客户端启动并通信。
 

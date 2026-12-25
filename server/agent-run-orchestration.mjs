@@ -28,7 +28,7 @@ import {
   notifyGoalAbort,
   sessionGoal,
 } from './goal/engine.mjs'
-import { isGoalTerminalStatus } from './agent-goal-state.mjs'
+import { isGoalTerminalPhase } from './goal/state.mjs'
 import { sanitizePromptMessageAttachments } from './client-attachments.mjs'
 import { isTextAttachmentPath } from './text-attachments.mjs'
 import {
@@ -126,7 +126,8 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
   await refreshSessionRuntime(session)
   resetIdleTimer(session)
 
-  const commandState = await resolveCommandState(session, canonicalInitialUserMessage, promptCommand, requestSource)
+  const isBotSession = session.projectContext?.project?.kind === 'bot' || String(session.sessionId || '').startsWith('bot-')
+  const commandState = await resolveCommandState(session, canonicalInitialUserMessage, isBotSession ? null : promptCommand, requestSource)
   const resolvedUserMessage = commandState.userMessage ?? canonicalInitialUserMessage
 
   if (commandState.textResponse) {
@@ -154,14 +155,20 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     return compactSession(session, canonicalInitialUserMessage, commandState.compact)
   }
 
-  if (!commandState.goalRun && activeGoalStatus(session)) {
+  if (!isBotSession && !commandState.goalRun && activeGoalStatus(session)) {
     throw Object.assign(new Error('This chat has an active goal. Use the goal card to pause, cancel or revise it before sending another message.'), {
       statusCode: 409,
       errorCode: 'GOAL_ACTIVE',
     })
   }
-  if (!commandState.goalRun && sessionGoal(session) && isGoalTerminalStatus(session.goal.status)) {
+  if (!isBotSession && !commandState.goalRun && sessionGoal(session) && isGoalTerminalPhase(session.goal.phase)) {
     await clearTerminalGoal(session)
+  }
+  if (commandState.goalRun && isBotSession) {
+    throw Object.assign(new Error('Bot sessions do not use Goal mode.'), {
+      statusCode: 403,
+      errorCode: 'BOT_GOAL_DISABLED',
+    })
   }
   if (commandState.goalRun) await beginGoalRun(session, commandState.goalRun.kind)
 
@@ -348,7 +355,7 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
       errorCode: 'GOAL_ACTIVE',
     })
   }
-  if (sessionGoal(session) && isGoalTerminalStatus(session.goal.status)) {
+  if (sessionGoal(session) && isGoalTerminalPhase(session.goal.phase)) {
     await clearTerminalGoal(session)
   }
   if (modelAccessContext) session.modelAccessContext = modelAccessContext
@@ -507,7 +514,7 @@ export function abortToolCall(sessionId, toolCallId) {
 function assertNoActiveGoal(session, verb) {
   const goal = activeGoalStatus(session)
   if (!goal) return
-  throw Object.assign(new Error(`This chat has an active goal (${goal.status}). Use the goal card to pause, cancel or revise it before you ${verb}.`), {
+  throw Object.assign(new Error(`This chat has an active goal (${goal.phase}). Use the goal card to pause, cancel or revise it before you ${verb}.`), {
     statusCode: 409,
     errorCode: 'GOAL_ACTIVE',
   })

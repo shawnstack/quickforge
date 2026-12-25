@@ -102,7 +102,7 @@ function sanitizeSession(session, record) {
     systemPrompt: '',
     model: sanitizeModel(session?.model),
     thinkingLevel: session?.thinkingLevel || 'off',
-    tools: Array.isArray(session?.tools) ? session.tools.filter((tool) => tool?.name !== 'goal_report') : [],
+    tools: Array.isArray(session?.tools) ? session.tools : [],
     yoloMode: Boolean(session?.yoloMode),
     messages,
     contextCompaction: sanitizeContextCompaction(session?.contextCompaction),

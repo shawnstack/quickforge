@@ -445,11 +445,29 @@ describe('chat row font scale contract', () => {
     expect(commandSummary).not.toContain('text-overflow: ellipsis;')
     const commandRow = declarationBlock('.quickforge-tool-summary:has(.quickforge-command-summary) {')
     expect(commandRow).toContain('overflow-x: auto;')
+    expect(commandRow).toContain('overflow-y: hidden;')
     expect(commandRow).toContain('-webkit-overflow-scrolling: touch;')
+    expect(commandRow).toContain('touch-action: pan-x pan-y;')
+  })
+
+  it.each([
+    '.qf-console-scroll',
+    '.quickforge-diff-block',
+    '.quickforge-process-body .qf-thinking-block > .qf-markdown-block',
+    '.quickforge-bot-heartbeat-body',
+    '.quickforge-bot-reflection-body',
+    '.quickforge-todo-history-list--scrollable',
+    '.quickforge-workflow-error-text',
+  ])('keeps %s scrollable and chains vertical scrolling to the conversation at its edges', (selector) => {
+    const block = declarationBlock(`${selector} {`)
+    expect(block).toMatch(/overflow(?:-y)?: auto;/)
+    expect(block).toContain('overscroll-behavior-x: contain;')
+    expect(block).not.toMatch(/overscroll-behavior(?:-y)?:\s*(?:contain|none)/)
   })
 
   it('keeps the message scroller vertical-only and scrolls wide display math in place', () => {
     const scroller = declarationBlock('.qf-chat-panel > .qf-scroll-container {')
+    expect(scroller).toContain('overscroll-behavior-y: contain;')
     expect(scroller).toContain('overflow-anchor: none;')
     expect(scroller).toContain('overflow-x: hidden;')
     expect(scroller).toContain('scrollbar-gutter: stable both-edges;')

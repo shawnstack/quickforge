@@ -1,0 +1,185 @@
+.quickforge-mobile-drawer-panel,
+.quickforge-model-sheet {
+  border-radius: 31px;
+  transition: translate 260ms var(--qf-glass-ease-spring);
+}
+
+.quickforge-mobile-drawer-panel[data-dragging],
+.quickforge-model-sheet[data-dragging] {
+  transition: none;
+  user-select: none;
+}
+
+.quickforge-mobile-drawer-panel {
+  width: min(85vw, 328px);
+  touch-action: pan-y pinch-zoom;
+}
+
+[data-mobile-sidebar="true"] .quickforge-mobile-mode-track {
+  position: relative;
+  isolation: isolate;
+  gap: 0;
+  border-radius: 999px !important;
+  padding: 0.25rem !important;
+}
+
+.quickforge-mobile-mode-track::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0.25rem auto 0.25rem 0.25rem;
+  width: calc(50% - 0.25rem);
+  border: 1px solid var(--qf-glass-border);
+  border-radius: inherit;
+  background: var(--qf-glass-knob-bg);
+  box-shadow: var(--qf-glass-knob-shadow);
+  transition: transform 320ms var(--qf-glass-ease-spring);
+}
+
+.quickforge-mobile-mode-track[data-mode="bot"]::before {
+  transform: translateX(100%);
+}
+
+[data-mobile-sidebar="true"] .quickforge-mobile-mode-option {
+  min-height: 40px;
+  border-radius: 999px !important;
+  font-size: 14px;
+  transition: transform 150ms var(--qf-glass-ease-spring), color 150ms ease;
+}
+
+[data-mobile-sidebar="true"] .quickforge-mobile-mode-option[aria-pressed="true"] {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-weight: 600;
+}
+
+.quickforge-mobile-drawer-search {
+  border-radius: 1.125rem;
+  background: var(--qf-glass-well-bg);
+  box-shadow: var(--qf-glass-well-shadow);
+  transition: transform 150ms var(--qf-glass-ease-spring);
+}
+
+[data-mobile-sidebar="true"] .quickforge-mobile-drawer-action {
+  min-height: 44px;
+  border-radius: 999px !important;
+  background: var(--qf-glass-bg) !important;
+}
+
+.quickforge-mobile-mode-option:active,
+.quickforge-mobile-drawer-search:active,
+.quickforge-model-sheet-close:active {
+  transform: scale(0.96);
+}
+
+.quickforge-model-sheet-backdrop {
+  padding-bottom: max(0.9375rem, var(--qf-safe-bottom));
+}
+
+.quickforge-model-sheet {
+  max-height: calc(100dvh - var(--qf-safe-top) - max(0.9375rem, var(--qf-safe-bottom)) - 2.125rem);
+  animation: quickforge-mobile-sheet-in 320ms var(--qf-glass-ease-spring);
+}
+
+.quickforge-model-sheet-header,
+.quickforge-model-sheet-drag-zone {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.quickforge-model-sheet-title {
+  font-size: 17px;
+}
+
+.quickforge-model-sheet-close {
+  position: relative;
+  transition: transform 150ms var(--qf-glass-ease-spring);
+}
+
+.quickforge-model-sheet-close::after {
+  position: absolute;
+  content: '';
+  inset: -0.375rem;
+}
+
+.quickforge-model-sheet-model-list {
+  overscroll-behavior: contain;
+  padding: 0 0.875rem 0.875rem;
+}
+
+.quickforge-model-sheet-model-list .quickforge-model-menu-item {
+  min-height: 50px;
+  margin: 0;
+  background: transparent;
+  font-size: 15px;
+}
+
+.quickforge-model-sheet-model-list .quickforge-model-menu-item[aria-checked="true"] {
+  border-color: var(--qf-glass-border);
+  background: var(--qf-glass-bg) !important;
+  box-shadow: inset 0 1px var(--qf-glass-specular);
+}
+
+.quickforge-model-sheet .quickforge-model-menu-item-check-slot,
+.quickforge-model-sheet .quickforge-model-thinking-value {
+  color: var(--qf-glass-accent);
+}
+
+.quickforge-model-sheet .quickforge-model-thinking {
+  margin: 0 0.875rem 0.5rem;
+  padding: 0.75rem 0.5rem 0.25rem;
+  border-top-color: var(--qf-glass-hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.quickforge-model-sheet .quickforge-model-thinking-head {
+  justify-content: space-between;
+  margin: 0;
+}
+
+.quickforge-model-sheet .quickforge-model-thinking-track {
+  height: 44px;
+  background: transparent;
+}
+
+.quickforge-model-sheet .quickforge-model-thinking-track::before {
+  content: '';
+  position: absolute;
+  inset: 16px 0;
+  border-radius: inherit;
+  background: linear-gradient(to right, var(--qf-glass-accent) var(--qf-fill, 5%), var(--qf-glass-well-bg) 0);
+  box-shadow: var(--qf-glass-well-shadow);
+}
+
+.quickforge-model-sheet .quickforge-model-thinking-track[aria-valuenow="1"] { --qf-fill: 27.5%; }
+.quickforge-model-sheet .quickforge-model-thinking-track[aria-valuenow="2"] { --qf-fill: 50%; }
+.quickforge-model-sheet .quickforge-model-thinking-track[aria-valuenow="3"] { --qf-fill: 72.5%; }
+.quickforge-model-sheet .quickforge-model-thinking-track[aria-valuenow="4"] { --qf-fill: 95%; }
+
+.quickforge-model-sheet .quickforge-model-thinking-fx {
+  clip-path: inset(16px 0 round 999px);
+}
+
+.quickforge-model-sheet .quickforge-model-thinking-knob {
+  width: 27px;
+  height: 27px;
+  margin: -13.5px 0 0 -13.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickforge-mobile-drawer-panel,
+  .quickforge-model-sheet,
+  .quickforge-mobile-mode-track::before,
+  [data-mobile-sidebar="true"] .quickforge-mobile-mode-option,
+  .quickforge-mobile-drawer-search,
+  [data-mobile-sidebar="true"] .quickforge-mobile-drawer-action,
+  .quickforge-model-sheet-close,
+  .quickforge-model-sheet-model-list .quickforge-model-menu-item {
+    animation: none;
+    transition: none;
+  }
+}

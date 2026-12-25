@@ -2,19 +2,12 @@
 
 v2 goal 的 composer 条带完全对标 DSH 交互：**单行**显示图标 + phase 状态词（含轮次 `N/M`）+ 截断目标 + 操作按钮（暂停/继续 · 编辑 · 清除 · 详情）。不再显示累计时长，不再换行到第二行。
 
-- **行内编辑**：点击铅笔按钮，目标文本原位变为 `<input>`（与排队消息编辑一致的交互），出现 ✓ 保存和 ✕ 取消；Enter 保存、Escape 取消。v2 goal 在任何非 complete phase 都可直接编辑（DSH 对标，无需先暂停）；legacy goal 仍需走 Inspector 的 pause→revise 流程。
 - **保存**：调用共享 `revise` 动作，服务端 v2 `editGoalV2` 清空旧 plan/evidence 并以 revision fence 让在途轮次失效；active+armed 的 goal 下一轮自动重新规划，paused/blocked 保持原 phase 直到用户手动 resume。
 - **清除**：× 按钮弹出确认（继续工作 / 确认清除），Escape 取消确认。
 - **v2 编辑期间**：重绘保留 input 的值/焦点/光标（与排队消息编辑相同的 liveEdit 捕获），暂停/清除按钮隐藏，只显示保存/取消。
 - `data-phase` / `data-activation` / `data-editing` 提供给 CSS 做状态样式与编辑模式切换。
 
 `GoalInspectorContent`、`GoalSummarySection` 与 `goal-card.ts` 通过 `buildGoalCardViewModel` 读取 v2 phase/plan/budget；`goal-edit.ts` 仍以 pause → authoritative paused → revise 保存目标（Inspector 路径）。`goal-settings` 设置页新增「Goal 引擎」选择（v2/legacy）。
-
-## Legacy Goal 契约：自动执行与无限累计时间
-
-规划整轮只读，正常轮末及持久化成功后自动执行，不需要计划确认。新 Goal 的 maxActiveDurationMs 为 JSON null（无限），累计用时仍记录，默认轮次20（设置·通用可配置），保留防空转/重复失败、工具审批、必要提问、暂停取消及单工具超时。旧快照不自动执行或改写终态；显式 resume/extend_resume/revise 移除旧时间上限，extend_resume 保留 CAS 且只给耗尽轮次追加配置轮次（默认 20）。有计划恢复 running，无计划重新 planning。complete 保留可信证据与正常轮末持久化屏障；needs_review 报告改为 blocked 并说明无法验证原因，不伪造 passed。历史 human evidence 与 accept API 兼容。当前聊天 controller 不再生成确认按钮，Inspector/card 不提供验收动作；历史 renderer 保留当时事实。
-
-# `src/components/` — React 组件
 
 ## 对话轨迹视图（`chat/trace/`）
 
@@ -39,7 +32,6 @@ ServerAgent、converter、displayEntries 与 Goal 计划确认仍使用完整消
 
 ## Goal 聊天计划确认（兼容模块已移除）
 
-原 `panel-decoration/goal-plan-confirmation.ts` 无操作兼容模块、`ChatPanelHost` 的死接线与 `goal-card.ts` 内不再挂载的 DOM 控制器（createGoalCardController）已在僵尸代码清理中整体删除；goal_report renderer 不再输出计划动作 mount。自动执行仅由服务端正常规划轮末持久化屏障触发，历史计划不能授权当前动作；运行时无确认入口。`goal-card.ts` 仅保留 viewmodel（buildGoalCardViewModel，供置顶摘要/Goal Tab/Inspector 三 surface 消费）。详见 [Goal 报告工具呈现契约](../lib/README.md#goal-报告工具呈现契约)。
 
 ## Goal 迭代聊天分隔线
 
@@ -77,7 +69,7 @@ ServerAgent、converter、displayEntries 与 Goal 计划确认仍使用完整消
 components/
 ├── chat/
 │   ├── ChatConversationSurface.tsx # 主聊天与 Side Chat 共用的薄 conversation 布局/背景壳 (16 行)
-│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(517 行)
+│   ├── ChatPanelHost.tsx           # 聊天面板宿主（DOM 装饰接线与 React surface 桥）(516 行)
 │   ├── panel-wiring/               # ChatPanelHost 的无 Hook 子系统接线（主 effect 按原顺序调用）
 │   │   ├── composer-input.ts       # 草稿捕获/落盘、editor input/file-change、侧聊草稿与初始恢复
 │   │   ├── composer-suggestions.ts # `/`、`+`、`@`、task launcher 建议与建议草稿恢复
@@ -105,8 +97,8 @@ components/
 │   ├── panel-decoration/goal-card.ts # Goal 卡：纯视图模型 + 原生 DOM 控制器（状态/准则/证据/预算、revise/pause/resume/extend_resume/cancel）；生产主路径已不再挂载，保留为兼容入口与摘要分区共用的视图模型
 │   ├── panel-decoration/goal-control-strip.ts # Goal 运行条视图投影（方案 A 目标卡）：13 个服务器状态收敛为 5 个用户可见状态词 + 阶段说明 + 唯一主操作（暂停/继续/去处理/追加预算）+ 验收计数/轮次/累计用时；纯投影，无 DOM
 │   ├── panel-decoration/subagent-running-indicator.ts # Composer 当前会话 Subagent 运行 Bot 图标+数量角标指示（直接 run_subagent + pending run_workflow 下的嵌套 Agent）、运行列表 diff 更新与 Inspector 跳转桥接；菜单项只是详情入口（一行 label + 已运行时长，不平铺任务全文，任务只在 aria-label 里）；同文件另挂载 Composer 左下角的命令图标（终端图标 + 运行中数量角标），点击**直接**派发 `quickforge:open-background-tasks` 打开右侧后台任务面板，不再弹浮层（`openBackgroundCommandMenu` 与 `.quickforge-background-command-menu` 样式已删除）；`renderBackgroundCommandItems` 生成的 item/copy/stop/log 仍复用于 Subagent 运行浮层 (481 行)
-│   ├── scroll-sync.ts              # 自动滚动同步 + 触顶加载回调 + 发送后用户消息置顶锚定（opt-in）(394 行)
-│   ├── windowed-messages.ts        # 超长会话窗口化控制器（超阈值时只渲染最近 3 轮，向上滚动逐页加载更早轮次；ChatSurface 以默认配置构造，窗口化默认开启）
+│   ├── scroll-sync.ts              # 自动滚动同步 + 触顶加载回调 + 发送后用户消息置顶锚定（opt-in）(391 行)
+│   ├── windowed-messages.ts        # 超长会话窗口化控制器（超阈值时默认渲染最近 12 轮，向上滚动逐页加载更早轮次；ChatSurface 以默认配置构造，窗口化默认开启）
 │   ├── inline-cards/               # 内联交互卡片渲染与 surface 绑定（受 inline-cards 插件开关门控，由 AssistantMessage 懒加载）
 │   │   ├── InlineCardContent.tsx (283 行) # `<card>` 分段交错渲染器：复用 MarkdownBlock 与 simple-intelligent-ui CardView，带外部 http(s) URL 白名单、缺记录自补拉、状态保存/动作提交与投递重试条
 │   │   ├── use-inline-cards-surface.ts (154 行) # surface 绑定 hook：订阅 inline-cards 插件特性与会话活跃度加载持久化卡片，流式结束清排队态，桥接 composer 纯文本草稿附注与回底回调
@@ -240,7 +232,7 @@ components/
 │   ├── button.tsx                  # 按钮组件 (40 行)
 │   ├── confirm-dialog.tsx          # 确认对话框（命令式 showConfirm/showAlert；模块级互斥防叠加、focus trap、关闭后焦点恢复）
 │   ├── input.tsx                   # 输入框组件 (19 行)：聚焦反馈 `focus-visible:border-ring` + `focus-visible:ring-2` + `focus-visible:ring-ring`（**有意补齐**：旧 `focus-visible:border-primary` 在移除依赖前是死类、不渲染聚焦边框，故与移除依赖前实际渲染不同）
-│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (173 行)：createPortal 挂载、磨玻璃浮层、遮罩点击、下滑手势与 Escape 关闭、兼容安全区（纯函数辅助见 `mobile-bottom-sheet-helpers.ts`）
+│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (195 行)：createPortal 挂载、磨玻璃浮层、遮罩点击、下滑手势与 Escape 关闭、兼容安全区（纯函数辅助见 `mobile-bottom-sheet-helpers.ts`）
 │   ├── prompt-dialog.tsx           # 提示输入对话框 (128 行)
 │   └── toast.tsx                   # Toast 通知组件 (148 行)
 ├── ErrorBoundary.tsx               # 错误边界组件 (63 行)
@@ -283,7 +275,7 @@ components/
 
 ## 核心组件说明
 
-### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 517 行)
+### ChatConversationSurface.tsx / ChatPanelHost.tsx (16 / 516 行)
 
 - 模块拆分（2026-10-26）：`ChatPanelHost.tsx` 2270 → 1750 行，主 effect ~1345 → 838 行。草稿/编辑器输入、建议、消息队列、审批卡对账、装饰调度五个子系统移到 `panel-wiring/*.ts` 的纯 setup 函数；主 effect 保持原调用顺序与 cleanup 顺序，effect 数量/依赖数组不变。装饰层所有权租约、CSS selector 契约、`decorate()` 本体、agent 事件扇出与 scroll sync 仍留在 host（与测试和 DOM 契约强耦合）。
 - **上下文浮层「压缩上下文」按钮接线**：`compactionAvailable = !sideChatMode && !readOnly && !('shareId' in agent) && sessionSource !== 'acp' && effectiveCapabilities.compaction`——分享页、只读视图、侧聊、ACP 会话与 bot 之外的页面策略都不传 `onCompact`，按钮不渲染（bot 会话 `compaction` 为真，按钮照常显示）。编排在 `panel-wiring/manual-compaction.ts` 的 `setupManualCompaction`：`send` 经 `waitForComposerSend(panel)` 走 composer 的 `onSend`（就是就地编辑提交用的那条桥），所以按钮字面上等于「替用户敲了 /compact」；订阅里每个事件转发给 `manualCompaction.handleEvent`，`agent_end` 结算——本次运行内收到过 `auto_compact_completed` 才弹「上下文已压缩」toast，带 error 弹「压缩失败」toast，「历史不够」既不算完成也不算失败、对话里已有回执所以不弹；composer 在无模型 / 无 API key / 已流式时静默返回，8 秒内没等到 `agent_start` 由看门狗复位按钮。按钮禁用条件 `agent.state.isStreaming || leaseObservedNow() || !agentCanWrite()`；租约归属与 toast action 都是**实时读**（`agent.state.sessionLease` / `useTaskToastsStore.getState()`），不进主 effect 依赖数组——只有 `effectiveCapabilities.compaction` 加入了数组（与 `goal` / `capabilitySuggestions` 同列），避免为这个按钮让整个面板在租约心跳期间重建。
@@ -355,7 +347,7 @@ components/
 ### ChatSidebar.tsx
 
 - 模块拆分（2216 行 → 装配层 1202 行 + `chat-sidebar/` 目录 14 个文件）：`ChatSidebar.tsx` 保留 props 装配、区块/项目 DnD 接线与菜单状态；四个会话分区（置顶/时间线/项目内/全局）的行渲染统一为 `SidebarSessionRow`（变体判别 `pinned | timeline | project | global`，四个变体共用时间/状态槽：运行中显示 Loader2、完成未读显示 emerald 点，均替换时间文本）；类名常量集中在 `sidebar-classes.ts`、纯工具在 `sidebar-utils.ts`；宽度拖拽 `useSidebarResize`、渐进展示状态机 `useSidebarSessionDisplay`；`SessionHoverTip` / `ViewSortMenu` / `ProjectMenu` / `SidebarSearchDialog` / `SidebarHeaderNav` / `SidebarFooter` 为独立叶子组件（搜索弹层声明 `aria-modal`，焦点锁卡片、`inert` 背景隔离从遮罩起算，两者都走共享钩子）。源码契约测试统一从 `tests/frontend/helpers/sidebar-module.ts` 读取模块源码
-- 左侧聊天列表面板；移动端抽屉为 100% 全屏宽（`w-full`），不再受 85vw 上限限制；桌面侧栏默认/最小宽度为 304px、最大宽度为 520px，侧栏通过 `ResizeObserver` 回报实际宽度，供右侧 Workspace Inspector 在 1200px / 75vw 上限之外同时保留左栏、1px 分隔线和 440px 对话区
+- 左侧聊天列表面板；移动端为宽 `min(85vw, 328px)` 的浮动玻璃抽屉，支持跟手左滑关闭、分段切换对话/Bot、搜索框入口；桌面侧栏默认/最小宽度为 304px、最大宽度为 520px，侧栏通过 `ResizeObserver` 回报实际宽度，供右侧 Workspace Inspector 在 1200px / 75vw 上限之外同时保留左栏、1px 分隔线和 440px 对话区
 - 桌面侧栏收缩态固定为 `w-14`：不会因 `window.resize` 或浏览器缩放恢复展开宽度，收缩/移动清理时会移除遗留的内联 `width`
 - 支持全局会话 / 项目会话切换
 - 三类新建入口语义独立：顶部“发起新对话”继续使用默认规则，有 `activeProject` 时在该项目新建，否则新建 global；Tasks 标题右侧 MessageSquarePlus 始终显式新建 global，不读取 `activeProject`、当前任务或 `currentToolProject`，并使用默认 Workspace（`~/.quickforge/workspace`）；项目行 MessageSquarePlus 继续把对应 `item` 传给 `onStartNewProjectChat(item)`。桌面与移动均使用相同语义，移动端点击后仍先关闭侧栏
@@ -375,7 +367,7 @@ components/
 - 顶层排序容器按自然高度排列，折叠区块按当前顺序紧贴；Pinned / Projects / Tasks 与项目子列表均不再各自限制高度或创建内部纵向滚动，统一由侧栏中部共享滚动容器承载，底部设置区继续以 `mt-auto shrink-0` 固定
 - 顶层区块顺序由 `src/lib/sidebar-section-order.ts` 安全读写浏览器 `localStorage`；桌面与移动侧栏共用 App 中同一状态，刷新后恢复，不参与后端备份或跨设备同步
 - 长会话标题默认单行省略；桌面端仅在标题实际溢出时悬停滚动，并遵循系统的“减少动态效果”设置
-- 当前对话顶部“更多”菜单由 `src/App.tsx` 管理，提供置顶、重命名、分享和归档操作；手机端在标题栏下方以视口内固定浮层展示，Android 移动壳横屏时仍保持移动布局
+- 手机端 `ConversationHeader` 使用 `MobileConversationHeaderControls`：只监听当前保活视图的主滚动容器，滚过 34px 收起副标题和新建入口，回到 10px 以内展开。标题展开任务岛，订阅当前 Agent 的运行、审批和提问状态，复用 pinned summary 的 Todo，点变更进入 Inspector 的 review/changes 单栏视图。右侧“更多”打开底部操作面板，收起状态也能新建会话。移动壳横屏仍保持移动入口。
 - 小于 `640px` 的手机布局会在会话标题下方以弱化辅助行展示当前项目和 Git 分支；两项分别截断且保持单行，平板与桌面标题栏布局不变
 
 ### ScheduledTasksPage.tsx
@@ -464,7 +456,7 @@ components/
 > 本文件是桶/门面：具体实现在 `panel-decoration/` 子模块里。其中 `decorateEditor` / `disableComposerControls` 已搬入 `panel-decoration/editor-decorations.ts`（197 行），本文件只做 re-export。
 - 聊天面板 DOM 装饰的兼容入口，继续向 `ChatPanelHost.tsx` re-export 消息装饰、草稿、审批卡、上下文压缩提示、等待气泡等能力，并再导出 TodoWrite 摘要的纯函数（`readLatestTodoWriteSnapshot` / `isFinalTodoSnapshot` / `shouldRetireTodoSummary` / `todoWriteCounts`；渲染在 `surface/TodoWriteSummary.tsx`，DOM 装饰层不再持有该子树的 controller）
 - `panel-decoration/todo-write-summary.ts`（**仅纯函数**）：TodoWrite 最新快照的规范化、当前消息分支提取、计数、`isFinalTodoSnapshot`、`shouldRetireTodoSummary`（`idle` 且全部完成才算终局）。摘要的**渲染**在 `surface/TodoWriteSummary.tsx`——位于 `message-editor` 前，**默认收拢**为居中进度胶囊，悬停/聚焦从胶囊正上方弹出纯任务列表浮层（不占 Dock 高度、不挤压消息区、长列表在浮层内滚动）；`hovered`/`focused`/`pinned`、`retiredKey`（按快照 key 退休，不是布尔）与 `retiringKey`（按快照 key latch 住淡出窗口）都是组件 state（不再靠 `dataset` 与 `insertBefore` 争位置）；`ChatSurface` 直接把 `!snapshot.isStreaming` 作为 `idle` 传入，不额外维护「回合是否结束」的 state
-- `panel-decoration/message-queue.ts`（480 行）提供流式期 Composer 消息队列面板 controller：Enter capture 拦截入队、队列列表渲染（下一条标记、行内编辑、删除、「立即」插队按钮、⠿ 手柄拖拽排序）、单行状态标题与发送/继续发送/重试按钮、占位符切换与清理；面板位于任务摘要之后、建议菜单之前，纯逻辑与持久化在 `src/lib/message-queue.ts`，会话切换后的后台续发在 `src/lib/message-queue-drainer.ts`（后台 task 触发，面板只处理当前查看会话）
+- `panel-decoration/message-queue.ts`（500 行）提供流式期 Composer 消息队列面板 controller：桌面 Enter capture 拦截入队；触屏手机 Enter 换行，工具栏显式排队或填答，仅成功时清空草稿、队列列表渲染（下一条标记、行内编辑、删除、「立即」插队按钮、⠿ 手柄拖拽排序）、单行状态标题与发送/继续发送/重试按钮、占位符切换与清理；面板位于任务摘要之后、建议菜单之前，纯逻辑与持久化在 `src/lib/message-queue.ts`，会话切换后的后台续发在 `src/lib/message-queue-drainer.ts`（后台 task 触发，面板只处理当前查看会话）
 - **已迁移**：模型上游流重试提示、重连提示、不可达条三件现由 `surface/ConnectionNotices.tsx` 渲染（`ModelRetryNotice` / `ReconnectNotice` / `UnreachableStrip`）；宿主只持有 `modelRetryInfo` state，surface 通过 `useSseConnectionStatus` 订阅连接状态，倒计时共用一个 tick。以下三段是迁移前的原实现说明，保留以对照行为契约：
 - ~~`panel-decoration/model-retry-notice.ts`~~ 原为模型上游流重试提示 controller：ChatPanelHost 转发服务端 `model_stream_retry` SSE 事件（ai-http-logger 仅在首个实质事件前 idle 时透明重建上游流，最多重试 2 次，并上报动态 attempt/maxAttempts；新流恢复时上报 recovered），在 `message-list` 末尾显示居中轻量行「模型连接重试中… n/2」（复用 quickforge-reconnect 的 icon/count 样式词汇）；一旦已有文本、thinking、tool call 或其他非 `start` 事件，后续 idle 直接失败而不重试。message_update/message_end/agent_end/error 到达即带退场动画移除，decorate 周期 sync 重挂、destroy 清理；仅主聊天挂载（Side Chat 不挂）
 - ~~`panel-decoration/reconnect-notice.ts`~~ 原为全局 Agent SSE 弱网重连提示 controller（Tier1，方案 A）：订阅 `subscribeSseConnectionState`，在 `message-list` 末尾追加居中轻量行——重连中显示 spinner +「重新连接中… n/10」+ 每秒倒计时；重连广播携带 `unreachable:true`（server-agent 重连期间探测 `/api/health` 失败）时切换为琥珀双行即时态 `data-state="unreachable"`：主行静态三角警告图标 +「无法连接到本地服务」+「立即重试」按钮（调 `requestSseReconnectNow`），副行「健康检查失败 · Xs 后自动重试」倒计时，隐藏 n/10 计数（此态下后端无上限持续自动重试）；持续不可达 ≥`UNREACHABLE_STRIP_AFTER_MS`（30s，常量由 unreachable-strip 导出）时行内提示自动隐藏、交给 Tier2 常驻条接管（倒计时 tick 内复查，无新广播也到点消失）；恢复后短暂显示绿色「已重新连接」（约 2.2s 后带退场动画自动移除），若补播 `restarted:true`（断连期间服务重启、bootId 变化）则升级为「已重新连接 · 服务已重启」、显示延时延长到 4s 并重置淡出计时器（提示已移除则忽略该更新）；重试上限后显示琥珀色「连接失败，已重试 10 次」+「立即重试」按钮；元素幂等复用、decorate 周期 `sync()` 在消息列表重建后重新挂回末尾，卸载 `destroy()` 退订并清理计时器/DOM。仅主聊天挂载（Side Chat 走独立 NDJSON 流不共享该连接）；文案全部 createElement/textContent，innerHTML 仅静态 SVG 常量
@@ -488,10 +480,10 @@ components/
 
 - **待答期间的输入框归属（ask_user 与排队消息的协同）**：`state.pendingAsk` 为准。主输入框 Enter 和队列「立即」只尝试填入当前 askId 的卡片，不直接提交、不自动前进，也不退回排队、steer 或普通发送。完整标签（忽略首尾空白和大小写）匹配时选择选项；否则追加自由回答，确认页追加整组备注。仅在卡片接受后清空输入或移除队列项，限定选项不匹配、超长、只读、提交中或卡片未挂载时保留原文。
 
-**scroll-sync.ts** (394 行)
-- 自动滚动同步管理
-- 新消息时自动滚到底部；用户主动上滚时暂停自动滚动
-- 用户滚回底部时重新启用自动滚动
+**scroll-sync.ts** (391 行)
+- 主动上翻先停止自动跟随并取消待执行的发送锚点。流式更新、重放 `agent_start`、视图唤醒和面板重绑尊重阅读状态；向下滚至距底不足 10px 且窗口覆盖尾部，或发送、点击置底时恢复跟随。
+- 到顶翻页与距底判断分离，允许最后 1px 和触摸惯性到顶。顶部无 scroll 事件时，向上滚轮、键盘或同一触摸手势的一次纵向上翻可补发；程序跳转不翻页。嵌套工具内容未到顶时优先内部阅读，纵向到边界后交给外层对话。
+- 面板 `createHistoryPager` 先翻本地页；本地已到头且 `messageOffset` 仍为正时发起一次历史补齐，网络等待不锁滚动，失败允许再次上翻。补齐时 `syncHistoryWindow` 按前插条数平移阅读锚点和窗口边界，仍在本地顶部时多展开一页。
 - **阅读意图事件（READING_INTENT_EVENT，勿破坏）**：过程组 / stage / 思考块的手动开合是用户阅读意图——`process-folding.ts` 的 group/stage toggle 与 React `ThinkingBlock` 的 pointerdown / 键盘 click 都经 `emitReadingIntent` 从开关元素冒泡 `quickforge:reading-intent`，`scroll-sync.setup()` 在 panel 上监听并立即 `disableAutoScroll()`。没有它，展开的内容增高会同时触发内容 ResizeObserver 与每条流式事件的 `scheduleScrollToBottom`，把视口在下一帧拉回底部、越过用户刚展开的内容（「展开后滚动跳 / 重新展开感」的滚动侧根因）；跟随解除后按既有语义滚回距底 <10px 重挂。回归见 tests/frontend/scroll-sync.test.ts（reading intent describe）与 thinking-streaming-stage / thinking-block-interaction 的事件断言。
 - 发送后用户消息置顶锚定（opt-in，仅主聊天）：`enableWithAnchor()` 是发送路径专用的 `enable()` 变体——调用时先记录容器内已存在的最后一条 `.qf-user-message`，随后按帧（rAF）轮询等待出现「新出现的」最后一条用户消息（发送前无任何用户消息则等待第一条），找到后将其锚定到滚动可视区顶部（锚定位置留 12px 顶部边距：锚定目标 scrollTop = 消息顶部偏移 − 12px、clamp ≥ 0）；轮询超过 1000ms 仍未出现则回退 `enable()` 普通贴底并停止轮询（修复 React 提交晚于固定双 rAF 时锚错上一轮消息的竞态）。锚定激活期（spacer 存活期）不再钉死发送时捕获的 scrollTop，而是每次更新（既有 ResizeObserver 触发时）以目标消息实时位置重导出锚定：msgTopDoc = 消息 rect.top − 容器 rect.top + scrollTop，target = max(0, msgTopDoc − 12)，spacer = max(0, target + clientHeight − contentHeight)；spacer > 0 时写 scrollTop = target（保持「内容底贴视口底、消息钉在顶部下方 12px」不变量），布局变化（过程折叠释放/重折叠、装饰层注入、上方内容增减）在下一帧自动被吸收校正；spacer 归零（内容已满屏）即移除并退出锚定、恢复普通贴底跟随（消息自然被推走）；目标消息节点被替换/移除（isConnected=false）时静默清理 spacer、退出锚定不报错。spacer 为透明占位（`data-quickforge-anchor-spacer`、aria-hidden）不承载消息内容，`data-message-index` 锚点与窗口化渲染不受影响；`src/styles/chat/messages.css` 给 `.qf-scroll-container` 关闭浏览器原生 overflow-anchor 避免互扰，并加 `overflow-x:hidden` 让主滚动容器只承担纵向滚动（横向溢出由内容元素自己的局部滚动容器处理，H5 消息区不再浮出底部横向滚动条）；cleanup 与再次 enableWithAnchor 均取消等待、清除残余 spacer 并重置锚定状态。宿主接线：`ChatPanelHost` 仅在 `anchorSentUserMessage`（默认 false，仅 App.tsx 主聊天开启）时于 `onBeforeSend` 调用该变体，Side Chat / 分享页不受影响。
 - 上翻较深时的“回到底部”悬浮按钮（`panel-decoration/scroll-to-bottom-button.ts`）复用同一滚动容器的 scroll 监听独立判定显隐，点击后经 `scrollSync.enable()` 恢复尾部跟随；显隐阈值（280px 出 / 120px 消）与 scroll-sync 的 `isNearBottom`（80px）体系对齐但各自独立。按钮绝对定位在 `.quickforge-composer-shell` 里、居中悬浮于输入框卡片上方 0.625rem；TodoWrite 胶囊（文档流，居中，占输入框顶边上方 2.25rem，窄屏 2.1rem）与它共用同一基准边和中轴，因此 `composer.css` 用 `.quickforge-composer-stack:has(> .quickforge-todo-summary:not([data-fading="true"]))` 在胶囊在场时把 `--quickforge-composer-overhang` 置为胶囊高度、按钮 `bottom` 加上该变量——胶囊淡出的 140ms 内不提前回落；无胶囊时行为与原来完全一致
@@ -501,7 +493,7 @@ components/
 self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面板组件树，行为对齐原外部包的 `ChatPanel` + `AgentInterface` 组件树（包已卸载，实现全为 React），`ChatPanelHost` 已渲染 `ChatSurface`（panel-decoration/CSS 已切换到 qf-* 选择器）。关键决策与契约：
 
 - **不注册框架自定义元素**：React 版使用标准 HTML 标签 + 复刻原包内 class 链（user-message-container、thinking-block/thinking-header、工具卡 border/bg-card 配方等），并新增 `qf-*` hook class（qf-chat-panel/qf-message-list/qf-user-message/qf-assistant-message/qf-tool-message/qf-message-editor/qf-streaming-message 等）供 T5 批量切换 CSS 与装饰层 querySelector；T5 起 `src/styles/` 与 `panel-decoration` 已切到这批 `qf-*` 选择器。
-- **ChatSurface**（forwardRef）：props 为合并契约 `{agent?, enableAttachments/enableModelSelector/enableThinkingSelector, onApiKeyRequired?, onBeforeSend?, onCostClick?, onModelSelect?}`，ref 暴露 `setInput(text, attachments?)` / `setAutoScroll(enabled)`；`useEffect` 订阅 `agent.subscribe`（message_start/update/end、turn_start/end、agent_start/end、messages_replaced、message_metadata_updated 触发 `readAgentSnapshot` 拷贝 state——messages/tools/isStreaming/pendingToolCalls/streamingMessage/model/thinkingLevel；后两者覆盖 ServerAgent 回滚/清空/压缩原地替换 `state.messages` 与仅元数据刷新，白名单判断经 `isSnapshotRefreshEvent` 导出供测试）；`runSendMessage` 纯流程对齐包内 sendMessage：空输入（无附件，`attachments` 为 undefined 也拦截）或 isStreaming 直接返回 → `getAppStorage().providerKeys.get(provider)`（`@/storage` 本地存储层）→ 无 key 调 `onApiKeyRequired(provider)` 返回 false 中止（无 handler 则 onError 提示中止）→ await 后复核 isStreaming，仍流式则静默丢弃本次发送 → `onBeforeSend` → 清空编辑器（`composerStore.setText("")` + `setAttachments([])`）+ 恢复自动滚动 → 有附件构造 `{role:'user-with-attachments',content,attachments,timestamp}` 走 `agent.prompt()`，否则 `prompt(string)`；无模型（`chatNoModelSet`）与 prompt 拒绝（`chatSendFailed`，经 `restoreEditor` 回填文本+附件）都走 onError（宿主接线为 console.error + `window.alert`，沿用 MessageEditor 的 alert 提示惯例）而非裸 throw。自动滚动沿用包内启发式（内容 ResizeObserver 跟底、上滚 >50px 停用、距底 <10px 恢复、发送时重新启用）；主聊天发送的「用户消息置顶锚定」变体由宿主侧 `scroll-sync.ts` 的 `enableWithAnchor()` 承担（经 `onBeforeSend` 触发、在 surface 自身恢复贴底后的下一帧定位接管，surface 自身行为不变，详见 scroll-sync 条目）。宿主挂载 key：`ChatPanelHost` 以 `agentRuntimeScopeId ?? agent.sessionId` 作 ChatSurface 的 React key（App 传 `agentManager.currentRuntimeScopeId`）——Deferred→Real 会话提升（sessionId 由 `pending-*` 变真实 id）时 runtimeScopeId 不变，表面原地更新、乐观用户行 DOM 保留（jsdom 回归见 `tests/frontend/chat-surface-agent-swap.test.ts`）；会话切换时 runtimeScopeId 跟随目标会话 id 变化，仍整树重建。分享页 / 侧聊未传该 prop，回退 sessionId 语义不变。模型选择按钮无内置弹窗，由宿主 `onModelSelect` 决定。
+- **ChatSurface**（forwardRef）：props 为合并契约 `{agent?, enableAttachments/enableModelSelector/enableThinkingSelector, onApiKeyRequired?, onBeforeSend?, onCostClick?, onModelSelect?}`，ref 暴露 `setInput(text, attachments?)` / `setAutoScroll(enabled)`；`useEffect` 订阅 `agent.subscribe`（message_start/update/end、turn_start/end、agent_start/end、messages_replaced、message_metadata_updated 触发 `readAgentSnapshot` 拷贝 state——messages/tools/isStreaming/pendingToolCalls/streamingMessage/model/thinkingLevel；后两者覆盖 ServerAgent 回滚/清空/压缩原地替换 `state.messages` 与仅元数据刷新，白名单判断经 `isSnapshotRefreshEvent` 导出供测试）；`runSendMessage` 纯流程对齐包内 sendMessage：空输入（无附件，`attachments` 为 undefined 也拦截）或 isStreaming 直接返回 → `getAppStorage().providerKeys.get(provider)`（`@/storage` 本地存储层）→ 无 key 调 `onApiKeyRequired(provider)` 返回 false 中止（无 handler 则 onError 提示中止）→ await 后复核 isStreaming，仍流式则静默丢弃本次发送 → `onBeforeSend` → 清空编辑器（`composerStore.setText("")` + `setAttachments([])`）+ 恢复自动滚动 → 有附件构造 `{role:'user-with-attachments',content,attachments,timestamp}` 走 `agent.prompt()`，否则 `prompt(string)`；无模型（`chatNoModelSet`）与 prompt 拒绝（`chatSendFailed`，经 `restoreEditor` 回填文本+附件）都走 onError（宿主接线为 console.error + `window.alert`，沿用 MessageEditor 的 alert 提示惯例）而非裸 throw。自动滚动沿用包内启发式（内容 ResizeObserver 跟底、主动上翻立即停用、向下滚回距底 <10px 恢复、发送时重新启用）；主聊天发送的「用户消息置顶锚定」变体由宿主侧 `scroll-sync.ts` 的 `enableWithAnchor()` 承担（经 `onBeforeSend` 触发、在 surface 自身恢复贴底后的下一帧定位接管，surface 自身行为不变，详见 scroll-sync 条目）。宿主挂载 key：`ChatPanelHost` 以 `agentRuntimeScopeId ?? agent.sessionId` 作 ChatSurface 的 React key（App 传 `agentManager.currentRuntimeScopeId`）——Deferred→Real 会话提升（sessionId 由 `pending-*` 变真实 id）时 runtimeScopeId 不变，表面原地更新、乐观用户行 DOM 保留（jsdom 回归见 `tests/frontend/chat-surface-agent-swap.test.ts`）；会话切换时 runtimeScopeId 跟随目标会话 id 变化，仍整树重建。分享页 / 侧聊未传该 prop，回退 sessionId 语义不变。模型选择按钮无内置弹窗，由宿主 `onModelSelect` 决定。
 - **MessageList 构建规则**与包内一致：`artifact` 消息跳过（仅会话持久化）；`toolResult` 本体不渲染、按 `toolCallId` 收进 Map 内联进发起调用的 assistant；`user`/`user-with-attachments` → UserMessage；`assistant` → AssistantMessage；带 `details.quickforgeBackgroundCommand` 的 user 消息 → `BackgroundCommandNotice`（系统提示行，带 `.qf-user-message`，因此是过程折叠的轮次边界；装饰层按 `data-quickforge-background-command` 提前返回，不给它挂动作）。pending 工具行始终由消息列表渲染（message_end 前后同一 DOM 节点，spinner 不闪）。**流式 partial 由 MessageList 自己渲染为最后一行**（`streamingAssistant` prop，与已提交行同在一个 rows 数组）：行 key 由 `content-parts.ts#messageRenderKeys` 对合并数组 `[...messages, streamingAssistant]` 一次计算（`assistant:<timestamp>`，pi-ai 流式 partial 与最终消息是同一对象、timestamp 一致；重复身份经 occurrence suffix 消歧、两态一致），`message_end` 把 partial upsert 进 `messages` 后**同 key 就地转正**——同一 sibling 数组内按 key 匹配，React 复用同一 fiber/DOM 子树（流式行须与提交行同数组、同元素类型：独立 JSX slot 落入独立 reconcile scope、外层 wrapper 在转正时消失，两者都照样 remount；流式门控 `AssistantStreamingContext.Provider` 由 `AssistantMessage` 内部按「外层提供值 OR 行级 isStreaming」提供，行元素类型前后不变；真实 React 生命周期回归见 `tests/frontend/chat-surface-streaming-handoff.test.ts`），不再从 `.qf-streaming-message` 容器跨 React 子树迁移（旧迁移会 unmount/remount：展开的思考块弹回收起、代码高亮/动画重置、折叠组重建并搬移节点重启 spinner）。流式行传 `hidePendingToolCalls`（工具卡由已提交行渲染，避免双行）；列表外的 `.qf-streaming-message` 容器只剩 `animate-pulse` 光标锚点，经 `:has(> span.animate-pulse:only-child)` 自隐藏。
 - **AssistantMessage** 分块严格按源顺序渲染：text→MarkdownBlock、thinking→ThinkingBlock（空 trim 跳过）、toolCall→ToolMessage（`aborted = stopReason==='aborted' && 无 result`）；尾部 usage 行（`formatUsage` 同包内 `↑12 ↓3k R8k $0.0123` 格式，onCostClick 存在时为按钮）、error 红块与 aborted 斜体提示。
 - **ToolMessage 消费本地 registry**（`src/lib/tool-renderer-registry.ts`）：`ToolRenderResult.content` 为纯 `ReactNode`；React 渲染器返回 ReactNode 直接渲染（isCustom 免卡片包裹，否则包默认卡），无渲染器时回退到 React 默认工具卡（`DefaultToolCardBody`）：header 只保留一行工具名摘要，params/output 收进 `ToolDetails` 细节区、默认收起，不再恒展开直出。各工具渲染器（local-workspace / mcp / ask-user / todo-write / goal-report / workflow）与默认卡的 `ToolDetails` 固定默认收起（`initiallyOpen={false}`，不随任何设置变化，`toolDetailsOpenMemory` 手动开合记忆优先），简洁/详细（`toolDisplayMode`）只控制 input/details 的内容渲染。**详情正文按需生成**：`ToolDetails` 的摘要行始终渲染，正文只在展开时才生成、收起即卸载；`ToolMessage` 调渲染器时把 `toolCall.id` 作为 `options.toolCallId` 传入、各渲染器转成 `stateKey`，让开合记忆在首次渲染就同步命中（重新挂载不闪）。**截断的工具结果按需取全文**：服务端只把开头放进消息并打截断标记（`server/client-attachments.mjs`），`ToolMessage` 检测到标记后在卡片末尾渲染「开头几行 + 加载完整输出」按钮（折叠态也可见），点击才调 `fetchToolResultFullText`（`surface/attachment-client.ts`）；全文到手后替换结果（只换 `content`，摘要行读的是参数与 `details`，不变）、提示块消失，失败保留开头且不进缓存（重试会真的再请求），连续失败 3 次后按钮变成不可点的终态，按钮卸载后到达的响应被丢弃。`run_subagent` 与 `run_workflow` 不进入 process-folding 的工具摘要组（`isProcessToolsGroupMember` 返回 false），保持顶层可点击卡片；workflow 卡内每个 Agent/工具行再各自默认收起、点击展开，避免两级详情被过程组二次折叠。ask_user 的历史回执同样走该 registry：`askUserReviewRowsFromDetails` 容忍跳过/超时路径的 `answers: null` 或缺失（每问映射为 `undefined`），跳过态仍渲染完整回执行——每行加 `quickforge-ask-review-row--skipped`、首行保留 `quickforge-ask-review-skip` 跳过原因，且卡片级 `remark` 不再因 `skipped` 被屏蔽；见 `docs/wiki/src/lib/README.md` 的 `ask-user-tool-renderer.tsx` 条目。
@@ -603,7 +595,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - confirm / prompt 通过 `createPortal` 实现模态对话框
 - confirm 对话框行为契约：同一时刻最多一个（互斥，并发请求按取消 resolve）；Tab 焦点循环（focus trap）；关闭后焦点恢复到触发元素；destructive 变体焦点初始落"取消"且 Enter 不触发确认
 - toast 按状态分级语义：error 用 `role="alert"`，success/running 用 `role="status"`（polite），支持自动消失和动画
-- `ui/mobile-bottom-sheet.tsx` (173 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，磨玻璃浮层样式，含顶部拖动手柄、可选标题与圆形关闭按钮；支持遮罩点击/`pointerDown`、下滑手势（纯函数判定见 `ui/mobile-bottom-sheet-helpers.ts`）与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/MobileConversationHeaderControls.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
+- `ui/mobile-bottom-sheet.tsx` (195 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，磨玻璃浮层样式，含顶部拖动手柄、可选标题与圆形关闭按钮；支持遮罩点击/`pointerDown`、下滑手势（纯函数判定见 `ui/mobile-bottom-sheet-helpers.ts`）与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/MobileConversationHeaderControls.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
 
 ### plugins/PluginSlot.tsx (275 行) & plugins/PluginFrame.tsx (231 行)
 
@@ -640,7 +632,7 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 
 bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自己的目录 + `MEMORY.md` + 可开关的心跳。本目录是它的前端外壳——侧栏列表、新建与设置对话框、接口与状态投影，以及 `mascot/` 吉祥物子系统。数据全部来自 `/api/bots*` 端点；侧栏那句「X 分钟前」的取值口径是 `lastActivityAt`（会话最后活动时间，用户直聊与心跳真醒都会更新），缺失时回退 `heartbeat.lastWakeAt`（只在整跳心跳跑完时才写）。
 
-- `bots/bots-data.ts` (384 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
+- `bots/bots-data.ts` (385 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
 - `bots/BotSidebarList.tsx` (263 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物（`quietIdle` 待机静止）+ 状态文本
 - `bots/BotReflectionSection.tsx` # 心跳下的「自省」分区：独立定时开关、本地时间、自动合并重复记忆、手动深度自省，查看分页报告、受限资料和前后快照。没有审批入口，保留按版本恢复；记忆编辑器刷新不覆盖未保存草稿。
 - `bots/BotDialogs.tsx` (443 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（顶栏 44px 预览 + 68px 可试玩小橱窗与 7 状态试播 / 4 形态实时预览卡片 / 软团子顶饰 + 小猫样式 + 小机宠款式胶囊 / 预设色板中英文名 / 身体色 / 眼睛色或小机宠屏幕光色 / 是否动 / `showOnComposer`，含防抖卸载补写）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）

@@ -59,6 +59,7 @@ export function WindowToolbar(props: {
   onSetArtifactPreviewOpen: (value: boolean) => void
   onSetWorkspaceInspectorOpenScopeId: (value: string | null) => void
   onRequestWorkspaceInspector: (request: WorkspaceInspectorOpenRequestInput, scope?: WorkspaceInspectorRuntimeScope) => boolean
+  onOpenBotProcess?: () => void
 }) {
   const {
     fullscreen,
@@ -97,6 +98,7 @@ export function WindowToolbar(props: {
     onSetArtifactPreviewOpen,
     onSetWorkspaceInspectorOpenScopeId,
     onRequestWorkspaceInspector,
+    onOpenBotProcess,
   } = props
   const visit = useBotVisit(props.botSummary?.bot.sessionId ?? undefined)
 
@@ -131,7 +133,7 @@ export function WindowToolbar(props: {
         || Boolean(props.botSummary)
       ) ? (
         <GitToolsPinnedSummary
-          botSummary={props.botSummary ? { ...props.botSummary, visit } : undefined}
+          botSummary={props.botSummary ? { ...props.botSummary, visit, openProcess: onOpenBotProcess } : undefined}
           projectId={currentToolProject?.id}
           status={titleGitStatus}
           todos={pinnedSummaryTodos}

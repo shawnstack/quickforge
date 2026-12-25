@@ -47,6 +47,33 @@ function turns(count: number, opts: { withToolCalls?: boolean } = {}) {
 }
 
 describe('message windowing (by turns)', () => {
+  it('keeps both boundaries on the same messages when a prefix arrives while reading', () => {
+    const full = turns(80)
+    const window = createMessageWindow()
+    window.setFullMessages(full.slice(60))
+    window.loadMore()
+    window.loadMore()
+    window.loadMore()
+    const visible = window.getWindowMessages()
+    const start = window.getWindowStart()
+    window.setFullMessages(full, false, 60)
+    expect(window.getWindowStart()).toBe(start + 60)
+    expect(window.getWindowMessages()).toEqual(visible)
+    expect(window.hasMore()).toBe(true)
+    expect(window.hasMoreNewer()).toBe(true)
+  })
+
+  it('keeps the first partial turn when prepending history at the local top', () => {
+    const full = turns(60)
+    const window = createMessageWindow()
+    window.setFullMessages(full.slice(99))
+    while (window.hasMore()) window.loadMore()
+    window.setFullMessages(full, false, 99)
+    expect(window.getWindowMessages()).toContain(full[99])
+    expect(window.getWindowStart()).toBe(98)
+    expect(window.hasMore()).toBe(true)
+  })
+
   it('passes every message through when windowing is disabled', () => {
     const window = createMessageWindow({ enabled: false })
     const full = turns(50, { withToolCalls: true })

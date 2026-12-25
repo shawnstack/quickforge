@@ -29,7 +29,7 @@ import { setupManualCompaction, type ManualCompactionEvent } from './panel-wirin
 import type { TurnSummaryHandoffSnapshot } from './panel-wiring/turn-summary-handoff'
 import { syncPendingApprovalCards, type ApprovalCardsAgent } from './panel-wiring/approval-cards'
 import {
-  buildPropsRefSnapshot, createPanelSessionRuntime, normalizeHostProps, scheduleBackgroundHydration,
+  buildPropsRefSnapshot, createHistoryPager, createPanelSessionRuntime, normalizeHostProps, scheduleBackgroundHydration,
   useChatSurfaceExtraProps, useComposerDrafts, useHostRuntimeRefs, usePlanModeControl, useProjectCommands,
   useSessionLease, waitForComposerSend,
   type AgentWithCompaction, type AgentWithGoal, type ChatPanelHostBaseProps, type PropsRef, type SideChatComposerDraftMemory,
@@ -166,7 +166,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
     let pendingHistoryHydration = false
     let historyHydrated = false
 
-    const captureAnchor = () => surfaceRef.current?.captureScrollAnchor()
+    const captureAnchor = () => disposed ? undefined : surfaceRef.current?.captureScrollAnchor()
     const publishViewReady = () => {
       if (disposed) return
       cancelInitialRenderReady?.()
@@ -191,7 +191,6 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
           runtime.flushComposerDraft()
           return
         }
-        surfaceRef.current?.setAutoScroll(true)
         decorateFnRef.current?.()
         publishViewReady()
       },
@@ -202,16 +201,16 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
       setAutoScroll: (enabled) => surfaceRef.current?.setAutoScroll(enabled),
       getFollowing: () => surfaceRef.current?.isFollowing() ?? true,
       canFollowTail: () => surfaceRef.current?.coversTail() ?? true,
-      onReachTop: () => {
-        const endProgrammaticScroll = scrollSync.beginProgrammaticScroll()
-        void Promise.resolve(surfaceRef.current?.loadMoreMessages()).finally(endProgrammaticScroll)
-      },
+      hasEarlier: () => (surfaceRef.current?.getWindowStart() ?? 0) > 0 || ('messageOffset' in agent && agent.messageOffset > 0),
+      onReachTop: () => { void loadOlder() },
       onReachBottom: () => { void surfaceRef.current?.loadNewerMessages() },
     })
+    const loadOlder = createHistoryPager(agent, () => disposed ? null : surfaceRef.current, scrollSync.beginProgrammaticScroll)
     runtimeRefs.setScrollSync(scrollSync)
 
     const scrollBottomButton = createScrollToBottomButton({
       panel,
+      canFollowTail: () => surfaceRef.current?.coversTail() ?? true,
       returnToTail: () => surfaceRef.current?.returnToTail(),
       onJumpSettled: () => {
         const container = panel.querySelector<HTMLElement>('.qf-chat-panel .qf-scroll-container')

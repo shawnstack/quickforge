@@ -63,6 +63,14 @@ describe('Bot pinned summary', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
+  it('shows projects recorded from bot spawn in the pinned summary', () => {
+    const input = fixture()
+    input.managedProjects = [{ id: 'project-a', name: 'quickforge', path: 'C:/work/quickforge' }]
+    const html = renderPinnedSummary({ botSummary: input, mobileShell: true })
+    expect(html).toContain('管理中的项目')
+    expect(html).toContain('quickforge')
+  })
+
   it('minimizes into a live Bot capsule and restores without opening a second timeline', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     const input = fixture()
@@ -88,6 +96,18 @@ describe('Bot pinned summary', () => {
     expect(request).toHaveBeenCalledTimes(1)
   })
 
+  it('opens the current execution in the right-side process inspector while the Bot is running', async () => {
+    const input = fixture()
+    input.state.isStreaming = true
+    input.openProcess = vi.fn()
+    await act(async () => root.render(createElement(GitToolsPinnedSummary, { ...props, botSummary: input })))
+
+    const action = Array.from(host.querySelectorAll('button')).find((button) => button.textContent?.includes('查看执行详情'))
+    expect(action).toBeTruthy()
+    act(() => action?.click())
+    expect(input.openProcess).toHaveBeenCalledTimes(1)
+  })
+
   it('prioritizes pending input, ignores foreign approvals and keeps the capsule aligned with the live state', () => {
     const input = fixture()
     const project = () => botActivityState(input, [], [], null, 0)
@@ -97,7 +117,7 @@ describe('Bot pinned summary', () => {
     expect(project().capsule).toBe('待机 · 心跳已关闭')
     input.state.isStreaming = true
     input.state.pendingToolApproval = { sessionId: 'foreign', toolName: 'secret', args: {}, toolCallId: 'x' }
-    expect(botActivityState(input, [], [{ status: 'in_progress', content: '生成反馈周报' }], null, 0).capsule).toContain('生成反馈周报 · 0/1')
+    expect(botActivityState(input, [], [{ status: 'in_progress', content: '生成反馈周报' }], null, 0).capsule).toBe('执行中')
     expect(botActivityState(input, [reflection], [], null, 0).capsule).toContain('自省中 · 核对工作记录')
     input.state.pendingToolApproval.sessionId = sessionId
     expect(project().hero.toolCallId).toBe('x')

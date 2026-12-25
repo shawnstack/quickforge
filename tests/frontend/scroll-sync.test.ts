@@ -1,46 +1,10 @@
 import { readFileSync } from 'node:fs'
+import { createEnv } from './helpers/chat-scroll-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createScrollSync } from '../../src/components/chat/scroll-sync'
 
 const originalWindow = globalThis.window
 const originalResizeObserver = globalThis.ResizeObserver
-
-function createEnv() {
-  const listeners = new Map<string, EventListener>()
-  const panelListeners = new Map<string, EventListener>()
-  const scrollContainer = {
-    scrollTop: 120,
-    scrollHeight: 1000,
-    clientHeight: 100,
-    addEventListener: vi.fn((type: string, listener: EventListener) => listeners.set(type, listener)),
-    removeEventListener: vi.fn(),
-    querySelector: vi.fn(() => null),
-  }
-  const setAutoScroll = vi.fn()
-  const panel = {
-    querySelector: vi.fn((selector: string) => {
-      if (selector === '.qf-scroll-container') return scrollContainer
-      return null
-    }),
-    addEventListener: vi.fn((type: string, listener: EventListener) => panelListeners.set(type, listener)),
-    removeEventListener: vi.fn((type: string) => panelListeners.delete(type)),
-  } as unknown as HTMLElement
-
-  return {
-    panel,
-    scrollContainer,
-    setAutoScroll,
-    dispatch(type: string, event: Partial<Event> = {}) {
-      listeners.get(type)?.(event as Event)
-    },
-    dispatchPanel(type: string, event: Partial<Event> = {}) {
-      panelListeners.get(type)?.(event as Event)
-    },
-    panelListenerCount(type: string) {
-      return panelListeners.has(type)
-    },
-  }
-}
 
 beforeEach(() => {
   vi.stubGlobal('window', {
@@ -71,6 +35,23 @@ describe('scroll sync programmatic navigation', () => {
 
     expect(sync.isEnabled).toBe(false)
     end()
+  })
+
+  it('respects the reading state on setup and when a resize arrives', () => {
+    const env = createEnv()
+    let following = false
+    let resize: () => void = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe() {}
+    })
+    const sync = createScrollSync({ panel: env.panel, getFollowing: () => following, setAutoScroll: enabled => { following = enabled } })
+    sync.setup()
+    resize()
+    expect(following).toBe(false)
+    expect(window.requestAnimationFrame).not.toHaveBeenCalled()
+    sync.enable()
+    expect(following).toBe(true)
   })
 
   it('forwards the auto-scroll flag to the React ChatSurface handle', () => {
@@ -199,22 +180,107 @@ describe('scroll sync programmatic navigation', () => {
     })
   })
 
-  it('keeps tail-following while a user scroll-up stays within 50px of the tail', () => {
+  it('lets small upward steps accumulate across streaming frames, including the repin zone', () => {
     const env = createEnv()
-    const sync = createScrollSync({ panel: env.panel, setAutoScroll: env.setAutoScroll })
-    sync.setup()
-
+    const frames = new Map<number, FrameRequestCallback>()
+    let id = 0
+    window.requestAnimationFrame = (fn) => { frames.set(++id, fn); return id }
+    window.cancelAnimationFrame = (key) => { frames.delete(key) }
+    const flush = () => {
+      const pending = [...frames.values()]
+      frames.clear()
+      pending.forEach(fn => fn(0))
+    }
     env.scrollContainer.scrollTop = 900
+    let following = true
+    const sync = createScrollSync({ panel: env.panel, getFollowing: () => following, setAutoScroll: value => { following = value } })
+    sync.setup()
+    flush()
+    for (let step = 1; step <= 5; step++) {
+      env.dispatch('wheel', { deltaY: -4 } as Partial<WheelEvent>)
+      expect(following).toBe(false)
+      env.scrollContainer.scrollTop -= 4
+      env.dispatch('scroll')
+      sync.scheduleScrollToBottom()
+      flush()
+      expect(env.scrollContainer.scrollTop).toBe(900 - 4 * step)
+    }
+    env.scrollContainer.scrollTop = 885
     env.dispatch('scroll')
-    env.dispatch('wheel', { deltaY: -1 } as Partial<WheelEvent>)
-    env.scrollContainer.scrollTop = 870
+    expect(following).toBe(false)
+    env.scrollContainer.scrollTop = 895
     env.dispatch('scroll')
-    expect(sync.isEnabled).toBe(true)
+    expect(following).toBe(true)
+  })
 
-    env.dispatch('wheel', { deltaY: -1 } as Partial<WheelEvent>)
-    env.scrollContainer.scrollTop = 800
+  it.each([[1, 10], [100, 501], [30, 20], [5, 20]])('pages when the last %ipx reach the top after %ims', (start, delay) => {
+    let now = 0
+    window.performance.now = () => now
+    const env = createEnv()
+    env.scrollContainer.scrollTop = start
+    env.scrollContainer.scrollHeight = 100 + (start === 1 ? 900 : start)
+    const onReachTop = vi.fn()
+    const sync = createScrollSync({ panel: env.panel, onReachTop })
+    sync.setup()
+    env.dispatch('touchstart', { touches: [{ clientY: 50 }] } as unknown as TouchEvent)
+    env.dispatch('touchmove', { touches: [{ clientY: 60 }] } as unknown as TouchEvent)
+    now += delay
+    env.scrollContainer.scrollTop = 0
     env.dispatch('scroll')
+    env.dispatch('touchmove', { touches: [{ clientY: 70 }] } as unknown as TouchEvent)
+    expect(onReachTop).toHaveBeenCalledTimes(1)
     expect(sync.isEnabled).toBe(false)
+  })
+
+  it('retries once per vertical touch at the top without scroll events and respects navigation', () => {
+    const env = createEnv()
+    env.scrollContainer.scrollTop = 0
+    const onReachTop = vi.fn()
+    const sync = createScrollSync({ panel: env.panel, onReachTop })
+    sync.setup()
+    const touch = (type: string, clientX: number, clientY: number) => env.dispatch(type, { touches: [{ clientX, clientY }] } as unknown as TouchEvent)
+    const swipe = () => { touch('touchstart', 1, 10); touch('touchmove', 1, 15); touch('touchmove', 1, 20) }
+    touch('touchstart', 1, 10)
+    touch('touchmove', 40, 15)
+    expect(sync.isEnabled).toBe(true)
+    const end = sync.beginProgrammaticScroll()
+    swipe()
+    env.dispatch('wheel', { deltaY: -1 } as Partial<WheelEvent>)
+    end()
+    expect(onReachTop).not.toHaveBeenCalled()
+    swipe()
+    swipe()
+    expect(onReachTop).toHaveBeenCalledTimes(2)
+    env.dispatch('keydown', { key: 'PageUp' } as Partial<KeyboardEvent>)
+    expect(onReachTop).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps following a short chat with no scroll range or history', () => {
+    const env = createEnv()
+    env.scrollContainer.scrollTop = 0
+    env.scrollContainer.scrollHeight = env.scrollContainer.clientHeight
+    const onReachTop = vi.fn()
+    const sync = createScrollSync({ panel: env.panel, onReachTop, hasEarlier: () => false })
+    sync.setup()
+    env.dispatch('wheel', { deltaY: -1 } as Partial<WheelEvent>)
+    expect(sync.isEnabled).toBe(true)
+    expect(onReachTop).not.toHaveBeenCalled()
+  })
+
+  it('leaves scrollable tool content alone until it reaches its own top', () => {
+    const env = createEnv()
+    env.scrollContainer.scrollTop = 0
+    const onReachTop = vi.fn()
+    const sync = createScrollSync({ panel: env.panel, onReachTop })
+    sync.setup()
+    const target = { parentElement: env.scrollContainer, scrollTop: 5, clientHeight: 20, scrollHeight: 50 }
+    const wheel = () => env.dispatch('wheel', { target, deltaY: -1 } as unknown as WheelEvent)
+    wheel()
+    expect(onReachTop).not.toHaveBeenCalled()
+    expect(sync.isEnabled).toBe(true)
+    target.scrollTop = 0
+    wheel()
+    expect(onReachTop).toHaveBeenCalledTimes(1)
   })
 
   it('re-arms tail-following as soon as the viewport is back within 10px of the tail', () => {
@@ -366,6 +432,18 @@ describe('scroll sync sent-message anchor', () => {
     expect(env.scrollContainer.scrollTop).toBe(888)
     expect(env.userMessage.getBoundingClientRect().top).toBe(12)
     expect(sync.isEnabled).toBe(true)
+  })
+
+  it('does not rearm a pending send anchor after a user scrolls away', () => {
+    const sync = createScrollSync({ panel: env.panel })
+    sync.setup()
+    sync.enableWithAnchor()
+    env.dispatch('wheel', { deltaY: -2 } as Partial<WheelEvent>)
+    env.appendUserMessage()
+    flushFrame()
+    flushFrame()
+    expect(sync.isEnabled).toBe(false)
+    expect(env.column.appendChild).not.toHaveBeenCalled()
   })
 
   it('keeps waiting for the message when it commits later than a double rAF', () => {

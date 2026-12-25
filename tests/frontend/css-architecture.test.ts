@@ -71,6 +71,18 @@ describe('CSS architecture', () => {
     '.dark': 'foundation dark tokens + dark highlight palette',
     '.quickforge-subagent-tool > .quickforge-tool-summary': 'summary typography + interactive row states',
     '.quickforge-tool-summary-detail': 'inline label + reduced-motion typography',
+    '.quickforge-mobile-drawer-panel': 'mobile drawer panel base + mobile panel overrides',
+    '.quickforge-model-sheet': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet .quickforge-model-thinking': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet .quickforge-model-thinking-knob': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-backdrop': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-close': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-drag-zone': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-header': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-model-list': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-model-list .quickforge-model-menu-item': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-model-list .quickforge-model-menu-item[aria-checked="true"]': 'model sheet base + mobile panel overrides',
+    '.quickforge-model-sheet-title': 'model sheet base + mobile panel overrides',
   }
 
   it('imports Tailwind before every local module', () => {

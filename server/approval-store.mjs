@@ -20,7 +20,6 @@ export const planAllowedTools = new Set([
   'read_skill_resource',
   'run_subagent',
   'ask_user',
-  'goal_report',
 ])
 
 export const safeReadTools = new Set([

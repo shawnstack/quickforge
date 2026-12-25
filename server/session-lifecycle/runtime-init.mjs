@@ -24,7 +24,6 @@ import { getExperiencesRevision } from '../experiences.mjs'
 import { getPluginsRevision } from '../plugins/runtime-state.mjs'
 import { getNextIntentsSettingsRevision } from '../next-intents/settings.mjs'
 import { buildSystemPrompt } from '../session-utils.mjs'
-import { goalAfterRestore, normalizeGoalState } from '../agent-goal-state.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
 import { sessionSkillsContext } from '../tool-wiring.mjs'
 import {
@@ -282,9 +281,9 @@ export async function resolveSessionCreationContext({
   source = null,
   restoredGoal,
 }) {
-  const initialGoal = restoredGoal?.phase
+  const initialGoal = normalizeGoalV2(restoredGoal, { sessionId })
     ? goalViewV2(normalizeGoalV2(restoredGoal, { sessionId }), { activation: 'disarmed', runtime: 'idle' })
-    : goalAfterRestore(normalizeGoalState(restoredGoal, { sessionId }), Date.now())
+    : null
 
   let projectContext = null
   if (projectId) {
@@ -427,7 +426,6 @@ export function createSessionRecord({
   initialNextIntentsRevision = null,
   systemPrompt,
   initialGoal,
-  resolvedGoalEngine,
 }) {
   const eventBus = new EventEmitter()
   eventBus.setMaxListeners(100)
@@ -501,7 +499,6 @@ export function createSessionRecord({
     nextIntentsAbortController: null,
     managedSystemPrompt: systemPrompt == null,
     goal: initialGoal,
-    goalEngine: resolvedGoalEngine,
     goalEvents: Array.isArray(config.goalEvents) ? config.goalEvents : null,
     goalRun: null,
     goalStats: null,

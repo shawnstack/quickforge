@@ -91,16 +91,17 @@ op 只有四种：`snapshot` / `append` / `replace` / `update`。
 - 所有「整体替换」路径（state 帧、agent_end 全量、turn_end、messages_replaced、
   `/state` 刷新、补齐）都经由它，保证「数组 + baseSeq + logVersion」三者成对更新。
 - hook / 组件层**没有**写 `state.messages` 的能力：回滚结果由
-  `ServerAgent.rollback()` 自己按「全量坐标（`baseSeq = 0`）」采纳，重试的乐观截断走
+  `ServerAgent.rollback()` 按响应的 `messagesAfter` 与 `logVersion` 采纳（全量响应的起点才是 0），重试的乐观截断走
   `trimTrailingMessages(n)`（前缀截断，起点不变）。
 
 ## 5. 一致性与收敛
 
 - **实时**：同一会话的每个连接各自按游标投递，互不干扰。
 - **重连**：`Last-Event-ID` 重放 + `resync` 兜底。
+- **状态投影**：SSE `state` 和 HTTP `/state` 只携带尾窗时，连续部分按绝对下标合并，已有前缀保留。缺口走对账，过期版本不覆盖当前窗口，真实替换或截断按新窗口处理。
 - **历史补齐**：`ensureFullHistory()`（幂等 + 退避 `[0, 1s, 3s, 8s, 20s]`），
   由首帧、`visibilitychange`、`online` 触发；拉取期间若有新帧落地，
-  以服务端全量为基底、保留本地更新的尾部（不再整段丢弃）。
+  保留本地更新的重叠段和尾部。触顶且本地无更早页时可单次补齐，不等待后台退避。若发生回滚或后发补齐，旧响应不能覆盖新窗口。
 - **页面刷新**：先 `GET /api/sessions/:id/view`（只读通道）上屏，再由 `/state` 对账；2026-11-02 起不再有 IndexedDB 消息快照，`/view` 失败直接走 `POST /restore`。
 
 一致性等级：**同一 logVersion ⇒ 相同消息数组**；不同 logVersion 之间允许短暂滞后，
@@ -128,8 +129,7 @@ op 只有四种：`snapshot` / `append` / `replace` / `update`。
 | 客户端收敛 | `tests/frontend/server-agent-history-convergence.test.ts` | 拉取期间 SSE 落地不丢、失败返回 false、已全量早退、退避后收敛 |
 | 客户端回归 | `tests/frontend/server-agent.test.ts` | 增量合并经统一入口、终态帧、回滚帧、goal/lease |
 | 装饰层索引 | `tests/frontend/message-action-index-freshness.test.ts` | 回滚/重试/复制的索引与正文按行上 `data-message-index` 现读，偏移变化后不漂移 |
-
-> 2026-12-18 校正：本表原有一行「客户端回滚采纳 | `tests/frontend/server-agent-rollback-adoption.test.ts` | 回滚响应按全量坐标采纳（起点归零）、后续增量落到尾部、重试截断保持起点」，该测试文件已在 `2dc0aff2`（v2.5.1，2026-12-10）随分页时代的夹具一并删除，该行移除。`ServerAgent.rollback()` 的全量坐标采纳（`src/lib/server-agent/rollback-actions.ts` 的 `acceptRolledBackHistory`）与 `trimTrailingMessages` 保持起点这两条行为仍在实现里，但目前没有专门用例盯着。
+| 客户端尾窗与回滚 | `tests/frontend/server-agent-history-window.test.ts` | 连续尾窗、缺口恢复、乱序补历史、回滚后偏移与下一次绝对下标 |
 
 ## 8. 已知边界
 

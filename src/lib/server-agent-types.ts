@@ -191,6 +191,9 @@ export type ServerRollbackResult = {
   rollbackIndex: number
   session: {
     messages?: AgentMessage[]
+    messagesAfter?: number
+    logVersion?: number
+    stateVersion?: number
     systemPrompt?: string
     model?: Model<Api>
     thinkingLevel?: ThinkingLevel
@@ -248,6 +251,8 @@ export type ServerAgentStateSnapshot = {
   messageStorage?: 'split'
   messages?: AgentMessage[]
   messagesAfter?: number
+  messagesIncremental?: boolean
+  messagesReplaced?: boolean
   logVersion?: number
   messagesSummary?: { count?: number; logVersion?: number }
   goalIterationMarkers?: GoalIterationMarkerSnapshot[]

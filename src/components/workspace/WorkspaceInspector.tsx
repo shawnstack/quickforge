@@ -230,7 +230,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     } else if (request.kind === 'document') {
       openDocumentTabRef.current?.(request.path, request.format)
     } else if (request.kind === 'browser') {
-      openPanelTabRef.current?.('browser', 'browser', { url: request.url, reuseExistingBrowser: !request.url })
+      openPanelTabRef.current?.('browser', 'browser', { url: request.url, browserSessionId: request.browserSessionId || 'user-browser', reuseExistingBrowser: !request.url })
     } else if (request.kind === 'goal') {
       if (workspaceInspectorGoalMatches(request, goalBinding)) {
         const identity = { sessionId: request.sessionId, goalId: request.goalId, view: request.view }
@@ -444,7 +444,9 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             />
           ) : activePanelTab.kind === 'browser' ? (
             <WebPreviewContent
+              key={`${activePanelTab.id}:${activePanelTab.browserSessionId || 'user-browser'}`}
               url={activePanelTab.url || ''}
+               browserSessionId={activePanelTab.browserSessionId || 'user-browser'}
               onUrlChange={(url) => {
                 updatePanelTab(activePanelTab.id, (tab) => ({ ...tab, url }))
               }}

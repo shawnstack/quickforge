@@ -42,7 +42,7 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal, hide
 
   const nextPanelTabIndexRef = useRef(nextPanelTabIndexFromTabs(initialPanelTabStateRef.current?.tabs ?? []))
 
-  const openPanelTabRef = useRef<((kind: WorkspacePanelPrimaryTabKind, nextView?: WorkspacePanelView, options?: { url?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean }) => WorkspacePanelTab) | undefined>(undefined)
+  const openPanelTabRef = useRef<((kind: WorkspacePanelPrimaryTabKind, nextView?: WorkspacePanelView, options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean }) => WorkspacePanelTab) | undefined>(undefined)
 
   const openSubagentRunTabRef = useRef<((payload: SubagentRunPayload) => void) | undefined>(undefined)
   const openWorkflowRunTabRef = useRef<((payload: WorkflowRunPayload) => void) | undefined>(undefined)
@@ -79,9 +79,9 @@ export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTa
 }
 
 export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, setDraggingPanelTabId, setMenuOpen, setTabListOpen, nextPanelTabIndexRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, onClearSideChat, onOpenChange, updatePanelTab }: TabState & { onClearSideChat: () => void; onOpenChange: (open: boolean) => void; updatePanelTab: (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => void }) {
-  function createPanelTab(kind: WorkspacePanelTabKind, options?: { url?: string; readerTab?: ReaderTab; document?: { path: string; format: DocumentFormat }; reviewView?: 'review' | 'changes' }): WorkspacePanelTab {
+  function createPanelTab(kind: WorkspacePanelTabKind, options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; document?: { path: string; format: DocumentFormat }; reviewView?: 'review' | 'changes' }): WorkspacePanelTab {
     const id = `${kind}-${nextPanelTabIndexRef.current++}`
-    if (kind === 'browser') return { id, kind, url: options?.url || '' }
+    if (kind === 'browser') return { id, kind, url: options?.url || '', browserSessionId: options?.browserSessionId || 'user-browser' }
     if (kind === 'document') return { id, kind, document: options?.document }
     if (kind === 'reader') return { id, kind, readerTabs: options?.readerTab ? [options.readerTab] : [], activeReaderTabId: options?.readerTab?.id }
     if (kind === 'files' || kind === 'review') {
@@ -94,13 +94,13 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
     return createPanelTab('reader', { readerTab })
   }
 
-  function openPanelTab(kind: WorkspacePanelPrimaryTabKind, nextView: WorkspacePanelView = viewFromPanelKind(kind), options?: { url?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean }) {
+  function openPanelTab(kind: WorkspacePanelPrimaryTabKind, nextView: WorkspacePanelView = viewFromPanelKind(kind), options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean }) {
     const existing = kind === 'review' || kind === 'side-chat' || kind === 'background-tasks'
       ? panelTabs.find((tab) => tab.kind === kind)
       : kind === 'browser' && options?.url
-        ? findBrowserTabToReuse(panelTabs, options.url)
+        ? findBrowserTabToReuse(panelTabs.filter((tab) => tab.kind !== 'browser' || (tab.browserSessionId || 'user-browser') === (options.browserSessionId || 'user-browser')), options.url)
         : kind === 'browser' && options?.reuseExistingBrowser
-          ? panelTabs.find((tab) => tab.kind === 'browser')
+          ? panelTabs.find((tab) => tab.kind === 'browser' && (tab.browserSessionId || 'user-browser') === (options.browserSessionId || 'user-browser'))
           : undefined
     const targetTab = existing || createPanelTab(kind, { ...options, ...(kind === 'review' ? { reviewView: nextView === 'review' ? 'review' : 'changes' } : {}) })
     if (!existing) setPanelTabs((prev) => [...prev, targetTab])

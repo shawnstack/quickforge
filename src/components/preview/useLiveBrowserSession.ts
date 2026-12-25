@@ -13,6 +13,7 @@ const HIGHLIGHT_TTL_MS = 550
 export type BrowserRenderMode = 'auto' | 'live' | 'iframe'
 
 type UseLiveBrowserSessionOptions = {
+  browserSessionId?: string
   enabled: boolean
   previewUrl: string
   url: string
@@ -23,6 +24,7 @@ type UseLiveBrowserSessionOptions = {
 
 /** 管理右侧实时 CDP 浏览器的 WebSocket 生命周期、状态同步与防回环/防覆盖守卫。 */
 export function useLiveBrowserSession({
+  browserSessionId = 'user-browser',
   enabled,
   previewUrl,
   url,
@@ -52,6 +54,8 @@ export function useLiveBrowserSession({
   }, [isEditingAddress, onSyncedUrl, url])
 
   useEffect(() => {
+    lastSyncedLiveUrlRef.current = ''
+    pendingSubmittedUrlRef.current = null
     if (!enabled) {
       clientRef.current?.disconnect()
       clientRef.current = null
@@ -59,7 +63,8 @@ export function useLiveBrowserSession({
     }
 
     const nextClient = createBrowserStreamClient({
-      onState(nextState) {
+       browserSessionId,
+onState(nextState) {
         setLiveState(nextState)
         setStreamError(nextState.error || '')
 
@@ -107,7 +112,7 @@ export function useLiveBrowserSession({
       if (clientRef.current === nextClient) clientRef.current = null
       nextClient.disconnect()
     }
-  }, [enabled])
+  }, [browserSessionId, enabled])
 
   useEffect(() => {
     if (!enabled || !previewUrl) return

@@ -1,4 +1,7 @@
 import { t } from '@/lib/i18n'
+import { isMobileViewportNow, isTouchMobileDevice } from '@/hooks/useMobileViewport'
+import type { ComposerQueueAction, ComposerToolbarElement } from '../surface/MessageEditorToolbar'
+import type { MessageEditorElement } from '../chat-utils'
 import { showAlert } from '@/components/ui/confirm-dialog'
 import {
   moveQueuedMessage,
@@ -222,7 +225,7 @@ export function createMessageQueuePanelController({
     return items[items.length - 1] ?? null
   }
 
-  const getEditor = () => panel.querySelector<HTMLElement>('.qf-message-editor')
+  const getEditor = () => panel.querySelector<MessageEditorElement & { pastedFilePaths?: unknown }>('.qf-message-editor')
 
   const ensureRoot = () => {
     const editor = getEditor()
@@ -241,46 +244,55 @@ export function createMessageQueuePanelController({
     return true
   }
 
+  let boundToolbar: ComposerToolbarElement | null = null
+  const submitComposer = (event?: KeyboardEvent, intent?: ComposerQueueAction['kind']) => {
+    const textarea = boundTextarea
+    if (!enabled || disposed || !textarea || textarea.readOnly || textarea.disabled) return
+    const askPending = isAskPending?.()
+    if (intent && intent !== (askPending ? 'answer' : 'queue')) return
+    if (!askPending && !isStreaming()) return
+    const editor = getEditor()
+    if (!editor || editor.querySelector('textarea') !== textarea) return
+    const hasAttachments = Array.isArray(editor.attachments) && editor.attachments.length > 0
+    const value = editor.value ?? textarea.value
+    if (!value.trim() && !hasAttachments) return
+    event?.preventDefault()
+    event?.stopPropagation()
+    if (hasAttachments) {
+      void showAlert(t('queueAttachmentsUnsupported'))
+      return
+    }
+    const accepted = askPending ? submitAskText?.(value) : enqueueTextValue(value, editor.pastedFilePaths)
+    if (!accepted) return
+    clearComposerEditor(editor, textarea)
+    onComposerCleared()
+  }
+
+  const queueAction: ComposerQueueAction = { kind: 'queue', submit: () => submitComposer(undefined, 'queue') }
+  const answerAction: ComposerQueueAction = { kind: 'answer', submit: () => submitComposer(undefined, 'answer') }
+
   const bindTextarea = () => {
     const editor = getEditor()
     const textarea = editor?.querySelector<HTMLTextAreaElement>('textarea')
-    if (!textarea || textarea === boundTextarea) return
+    if (textarea === boundTextarea) return
     unbindTextarea()
-    const consumeComposer = () => {
-      clearComposerEditor(getEditor(), textarea)
-      onComposerCleared()
-    }
+    if (!textarea) return
     keydownHandler = (event: KeyboardEvent) => {
-      if (!enabled) return
       if (event.isComposing || event.key === 'Process') return
-      if (event.key !== 'Enter' || event.shiftKey) return
+      if (event.key !== 'Enter' || event.shiftKey || isTouchMobileDevice()) return
       if (event.keyCode === 229) {
         event.stopPropagation()
         return
       }
-      const askPending = isAskPending?.()
-      if (!askPending && !isStreaming()) return
-      const editorAttachments = (editor as { attachments?: unknown[] } | null)?.attachments
-      const hasAttachments = Array.isArray(editorAttachments) && editorAttachments.length > 0
-      const value = (editor as { value?: string })?.value ?? textarea.value ?? ''
-      if (!value.trim() && !hasAttachments) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (hasAttachments) {
-        void showAlert(t('queueAttachmentsUnsupported'))
-        return
-      }
-      if (askPending) {
-        if (submitAskText?.(value)) consumeComposer()
-        return
-      }
-      if (enqueueTextValue(value, (editor as { pastedFilePaths?: unknown })?.pastedFilePaths)) consumeComposer()
+      submitComposer(event)
     }
     textarea.addEventListener('keydown', keydownHandler, true)
     boundTextarea = textarea
   }
 
   const unbindTextarea = () => {
+    boundToolbar?.setQueueAction?.(null)
+    boundToolbar = null
     if (boundTextarea && keydownHandler) boundTextarea.removeEventListener('keydown', keydownHandler, true)
     boundTextarea = null
     keydownHandler = null
@@ -416,17 +428,25 @@ export function createMessageQueuePanelController({
   }
 
   const syncStreamingChrome = () => {
-    if (!enabled) return
-    const editor = getEditor()
-    const textarea = editor?.querySelector<HTMLTextAreaElement>('textarea')
+    const textarea = boundTextarea
     if (!textarea) return
-    if (isAskPending?.()) textarea.placeholder = t('askUserComposerPlaceholder')
-    else if (isStreaming()) textarea.placeholder = t('messageQueuePlaceholder')
+    const toolbar = getEditor()?.querySelector<ComposerToolbarElement>('.quickforge-composer-toolbar') ?? null
+    if (toolbar !== boundToolbar) {
+      boundToolbar?.setQueueAction?.(null)
+      boundToolbar = toolbar
+    }
+    const askPending = isAskPending?.()
+    const action = askPending ? (submitAskText ? answerAction : null) : isStreaming() ? queueAction : null
+    toolbar?.setQueueAction?.(textarea.readOnly || textarea.disabled ? null : action)
+    if (textarea.readOnly || textarea.disabled) return
+    if (askPending) {
+      textarea.placeholder = isMobileViewportNow() ? t('askUserMobileComposerPlaceholder') : t('askUserComposerPlaceholder')
+    } else if (action) textarea.placeholder = t('messageQueuePlaceholder')
   }
 
   return {
     update() {
-      if (!enabled) return
+      if (!enabled || disposed) return
       bindTextarea()
       syncStreamingChrome()
       render()

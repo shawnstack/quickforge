@@ -24,7 +24,7 @@ import { buildGoalControlStripView } from '../panel-decoration/goal-control-stri
 import { isSnapshotRefreshEvent, isStreamingDeltaEvent, readAgentSnapshot, runSendMessage, type AgentSurfaceSnapshot, type SendMessageContext } from './chat-surface-agent'
 import { shouldReleaseProcessGroups, type ProcessGroupReleaseGate } from './process-group-release-gate'
 import type { MessageAreaProps, WindowedChatSurfaceHandle, WindowedChatSurfaceProps } from './chat-surface-types'
-import { executeWindowTransaction, measureMessageViewport, publishNextWindow, readWindow, useAutoFillMessageWindow } from './chat-surface-window'
+import { executeWindowTransaction, measureMessageViewport, publishNextWindow, readWindow, syncHistoryWindow, useAutoFillMessageWindow } from './chat-surface-window'
 import { useAgentAccessMenu, useComposerStoreControls, useSessionLeaseActions, useSurfaceEditorBridge, useSurfaceSendMessage } from './use-chat-surface-controls'
 import { usePinnedSummaryContentInset } from './usePinnedSummaryContentInset'
 import { ChatAgentAccessPortal, ChatComposerEditor, ChatComposerPlusSlot, ChatSessionLeaseBanner } from './ChatComposerControls'
@@ -313,12 +313,12 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   const syncSnapshot = useCallback(() => {
     if (!agent) return
     const next = readAgentSnapshot(agent, snapshotRef.current ?? undefined)
+    syncHistoryWindow({ scrollContainerRef, scrollOwnerRef, windowController, pendingAnchorRef, autoScrollRef, measureViewport }, snapshotRef.current, next)
     snapshotRef.current = next
     fullMessagesRef.current = next.messages
-    windowController.setFullMessages(next.messages, autoScrollRef.current)
     setSnapshot(next)
     publishWindow()
-  }, [agent, publishWindow, windowController])
+  }, [agent, measureViewport, publishWindow, windowController])
 
   const streamSyncFrameRef = useRef<number | null>(null)
   const hiddenSyncDirtyRef = useRef(false)
@@ -430,7 +430,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
   }
 
   const streamingAssistant = snapshot.streamingMessage?.role === 'assistant' ? snapshot.streamingMessage : undefined
-  const goalState = (agent.state as { goal?: GoalState | null }).goal ?? null
+  const goalState = (agent.state as { goal?: GoalState | null }).goal ?? null; const messageActionConfig = messageActions && messageActions.goal === undefined ? { ...messageActions, goal: goalState } : messageActions
   const goalStripOccupiesRow = Boolean(enableGoalStrip && sessionId && onGoalAction && goalState && buildGoalControlStripView(goalState))
   const visibleNextIntents = goalStripOccupiesRow ? null : nextIntents.items
 
@@ -438,7 +438,7 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
     <CommandActionsEnabledContext.Provider value={commandActionsEnabled}>
       <LocalFilePathHandlerContext.Provider value={onOpenLocalFilePath ?? null}>
         <InlineCardsSurfaceContext.Provider value={inlineCardsSurface}>
-        <MessageActionsContext.Provider value={messageActions}>
+        <MessageActionsContext.Provider value={messageActionConfig}>
           <div ref={panelRef} className="qf-chat-panel flex h-full min-h-0 flex-col bg-background text-foreground">
           <div className="qf-scroll-container flex-1 overflow-y-auto" ref={scrollContainerRef}>
             <MessageArea

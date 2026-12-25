@@ -59,16 +59,6 @@ function planCommandState(userMessage, args) {
   }
 }
 
-function legacyGoalStatusText(goal) {
-  if (!goal) return 'No goal in this session.'
-  return [
-    `Objective: ${goal.objective}`,
-    `Status: ${goal.status}`,
-    `Rounds: ${goal.usage?.iterations ?? 0}/${goal.budget?.maxIterations ?? '?'}`,
-    ...(goal.blocker ? [`Blocker: ${goal.blocker}`] : []),
-  ].join('\n')
-}
-
 /**
  * `/goal [objective|edit|pause|resume|clear]`:
  * - no args: direct status output (no model turn)
@@ -78,7 +68,7 @@ function legacyGoalStatusText(goal) {
 async function goalCommandState(session, userMessage, args, requestSource = null) {
   const text = String(args || '').trim()
   if (!text) {
-    return { textResponse: session.goal?.phase ? goalStatusText(session) : legacyGoalStatusText(session.goal) }
+    return { textResponse: goalStatusText(session) }
   }
   const word = text.split(/\s+/)[0]
   const restText = text.slice(word.length).trim()
@@ -87,7 +77,7 @@ async function goalCommandState(session, userMessage, args, requestSource = null
     try {
       await handleGoalAction(session, word, undefined, requestSource)
       return {
-        textResponse: session.goal?.phase ? goalStatusText(session) : legacyGoalStatusText(session.goal),
+        textResponse: goalStatusText(session),
       }
     } catch (error) {
       return { textResponse: await goalCommandText({ error: error.message, errorCode: error.errorCode || error.code }) }
@@ -97,7 +87,7 @@ async function goalCommandState(session, userMessage, args, requestSource = null
     if (!restText) return { textResponse: 'Usage: /goal edit <objective>' }
     try {
       await handleGoalAction(session, 'revise', restText, requestSource)
-      return { textResponse: session.goal?.phase ? goalStatusText(session) : legacyGoalStatusText(session.goal) }
+      return { textResponse: goalStatusText(session) }
     } catch (error) {
       return { textResponse: await goalCommandText({ error: error.message, errorCode: error.errorCode || error.code }) }
     }
@@ -106,16 +96,8 @@ async function goalCommandState(session, userMessage, args, requestSource = null
     attachments: Array.isArray(userMessage?.attachments) ? userMessage.attachments : [],
   })
   if (result?.error) return { textResponse: await goalCommandText(result) }
-  if (session.goal?.phase) {
-    return { textResponse: goalStatusText(session) }
-  }
-  return {
-    userMessage,
-    commandPrompt: result.commandPrompt,
-    permissions: { allowEdit: false, allowCommands: false, allowSubagents: true },
-    commandName: 'plan',
-    goalRun: { kind: 'planning' },
-  }
+  if (session.goal?.phase) return { textResponse: goalStatusText(session) }
+  return { textResponse: await goalCommandText(result) }
 }
 
 function parseSlashNameAndTask(args) {
@@ -205,8 +187,12 @@ async function agentCommandState(session, userMessage, args) {
 }
 
 export async function resolveCommandState(session, userMessage, promptCommand = null, requestSource = null) {
+  const isBotSession = session?.projectContext?.project?.kind === 'bot' || String(session?.sessionId || '').startsWith('bot-')
   const command = normalizedPromptCommand(promptCommand) || promptCommandFromMessage(userMessage)
   const internalInvocation = internalInvocationForPromptCommand(userMessage, command)
+  if (isBotSession && internalInvocation?.type === 'goal') {
+    return { textResponse: 'Bot sessions do not use Todo or Goal mode.' }
+  }
   if (internalInvocation?.type === 'skill') return skillCommandState(session, userMessage, internalInvocation.args)
   if (internalInvocation?.type === 'agent') return agentCommandState(session, userMessage, internalInvocation.args)
   const internalResponse = await handleInternalCommand(

@@ -5,6 +5,7 @@ import type { ScrollAnchor } from '../scroll-anchor'
 import type { ScrollOwner } from '../scroll-owner'
 import type { AgentMessage } from './ChatTypes'
 import type { WindowSnapshot } from './chat-surface-types'
+import type { AgentSurfaceSnapshot } from './chat-surface-agent'
 
 type MessageWindowViewport = { startMessageIndex: number; endMessageIndex: number }
 
@@ -106,6 +107,34 @@ export function executeWindowTransaction(
     })
     refs.publishWindow()
   })
+}
+
+/** 历史前插时窗口、可见区和阅读锚点使用同一份平移量，不能把旧下标当作新消息。 */
+export function syncHistoryWindow(
+  refs: Pick<WindowTransactionRefs, 'scrollContainerRef' | 'scrollOwnerRef' | 'pendingAnchorRef' | 'windowController' | 'autoScrollRef' | 'measureViewport'>,
+  previous: AgentSurfaceSnapshot | null,
+  next: AgentSurfaceSnapshot,
+) {
+  const { windowController, scrollContainerRef, scrollOwnerRef, pendingAnchorRef, autoScrollRef, measureViewport } = refs
+  const offsetDelta = (previous?.messageOffset ?? 0) - (next.messageOffset ?? 0)
+  const prepended = previous && offsetDelta > 0 && next.messages.length >= previous.messages.length + offsetDelta ? offsetDelta : 0
+  const reading = !autoScrollRef.current && prepended > 0
+  const viewport = reading ? measureViewport() : null
+  const atLocalTop = reading && !windowController.hasMore() && (scrollContainerRef.current?.scrollTop ?? 1) <= 0
+  if (reading) {
+    const anchor = pendingAnchorRef.current ?? scrollOwnerRef.current?.capture()
+    if (anchor?.messageIndex !== undefined) {
+      pendingAnchorRef.current = { ...anchor, messageIndex: String(Number(anchor.messageIndex) + prepended) }
+    }
+  }
+  windowController.setFullMessages(next.messages, autoScrollRef.current, prepended)
+  if (atLocalTop && windowController.hasMore()) {
+    windowController.setViewport({
+      startMessageIndex: prepended + (viewport?.startMessageIndex ?? 0),
+      endMessageIndex: prepended + (viewport?.endMessageIndex ?? 0),
+    })
+    windowController.loadMore()
+  }
 }
 
 type AutoFillMessageWindowParams = {

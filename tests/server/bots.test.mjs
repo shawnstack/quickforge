@@ -8,7 +8,9 @@ import {
   ensureBotWorkspace,
   isBotOwnedSessionId,
   normalizeBotName,
+  getBotRecord,
   normalizeBotRecord,
+  recordBotManagedProject,
 } from '../../server/bots.mjs'
 import { stores } from '../../server/storage.mjs'
 import {
@@ -256,5 +258,26 @@ describe('normalizeBotRecord', () => {
     const patched = normalizeBotRecord({ ...legacy, thinkingLevel: 'high' }, legacy)
     expect(patched.workspacePath).toBe(legacy.workspacePath)
     expect(patched.memoryFile.endsWith(BOT_MEMORY_FILE)).toBe(true)
+  })
+})
+
+describe('bot managed projects', () => {
+  it('atomically retains projects from concurrent spawn records', async () => {
+    const { saveBotRecord } = await import('../../server/bots.mjs')
+    const bot = await saveBotRecord({
+      ...normalizeBotRecord({ name: 'dispatcher' }),
+      sessionId: 'bot-dispatcher',
+      managedProjectIds: ['project-a'],
+    })
+    await Promise.all([
+      recordBotManagedProject(bot.sessionId, 'project-b'),
+      recordBotManagedProject(bot.sessionId, 'project-c'),
+    ])
+    const stored = await getBotRecord(bot.id)
+    expect(stored.managedProjectIds).toEqual(['project-a', 'project-b', 'project-c'])
+  })
+
+  it('does not create a record for an unknown caller', async () => {
+    expect(await recordBotManagedProject('not-a-bot', 'project-a')).toBeNull()
   })
 })

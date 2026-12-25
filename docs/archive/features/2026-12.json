@@ -409,5 +409,80 @@
     "title": "分支按钮旁导出本轮最终回答为离线 HTML",
     "status": "done",
     "completedAt": "2026-12-23"
+  },
+  {
+    "id": "mobile-h5-focus-design-review",
+    "title": "手机 H5 设计评审与独立交互对照稿（不含产品实现）",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "mobile-h5-liquid-glass-mockup",
+    "title": "手机 H5 苹果式轻拟物交互设计稿",
+    "status": "done",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "chat-upward-scroll-history-recovery",
+    "title": "修复回复中向上翻阅、触顶翻页、历史尾窗覆盖和嵌套手势",
+    "status": "done",
+    "summary": "上翻先解除自动跟随；触顶支持惯性、短溢出、键盘和手势重试。本地到头可补历史并平移窗口与阅读锚点，SSE 和 GET 连续尾窗保留前缀，回滚按绝对位置采纳，防止旧补齐覆盖新数据。工具内容纵向到边界后滚动对话。",
+    "verification": "54 个相关测试文件 716 条通过，前端类型、定向 ESLint、Wiki 严格检查、git diff --check 通过。手机手势待真机验证。",
+    "updatedAt": "2026-12-23"
+  },
+  {
+    "id": "mobile-h5-liquid-glass-implementation",
+    "title": "手机 H5 Liquid Glass 轻拟物 UI 实施",
+    "status": "done",
+    "updatedAt": "2026-12-24"
+  },
+  {
+    "id": "bot-runtime-process-inspector-and-no-todo-goal",
+    "title": "Bot 运行详情侧栏与禁用 Todo/Goal",
+    "status": "done",
+    "summary": "Bot 运行中可从置顶摘要点击查看执行详情，复用当前轮 bot-process Inspector；Bot 前端关闭 Goal，服务端不挂载或执行 Todo/Goal 工具、命令与 Goal API。",
+    "files": [
+      "src/components/app/app-view-props.ts",
+      "src/components/app/WindowToolbar.tsx",
+      "src/components/bots/BotPinnedSummary.tsx",
+      "src/components/bots/bot-pinned-summary.ts",
+      "src/hooks/usePinnedSummaryModel.ts",
+      "src/lib/chat-capabilities.ts",
+      "server/agent-tool-assembly.mjs",
+      "server/agent-session-lifecycle.mjs",
+      "server/agent-prompt-commands.mjs",
+      "server/agent-run-orchestration.mjs",
+      "server/goal-session-state.mjs",
+      "server/system-prompt.mjs",
+      "tests/frontend/bot-pinned-summary.test.ts",
+      "tests/frontend/bot-chat-capabilities-wiring.test.ts",
+      "tests/server/agent-tool-assembly.test.mjs",
+      "tests/server/agent-goal-runner.test.mjs",
+      "docs/wiki/server/bots.md",
+      "docs/architecture/single-bot-workspace-ui.zh-CN.md"
+    ],
+    "verification": "npx vitest run tests/server/agent-goal-runner.test.mjs tests/server/system-prompt.test.mjs tests/frontend/bot-chat-capabilities-wiring.test.ts tests/frontend/bot-process-panel.test.ts tests/frontend/bot-pinned-summary.test.ts tests/server/agent-tool-assembly.test.mjs；npx tsc -b；改动文件 ESLint；npm run build；npm run check:wiki:strict；git diff --check",
+    "updatedAt": "2026-12-24"
+  },
+  {
+    "id": "bot-managed-projects-pinned-summary",
+    "title": "Bot spawn 自动记录管理项目并显示在置顶摘要",
+    "status": "done",
+    "updatedAt": "2026-12-25",
+    "summary": "Bot 通过 spawn --project 创建项目子会话时原子记录 managedProjectIds，Bot 模式置顶摘要显示已管理的普通项目。"
+  },
+  {
+    "id": "browser-mcp-multi-session-parallelism",
+    "title": "浏览器 MCP 多会话并行与 BrowserSession 隔离",
+    "status": "done",
+    "updatedAt": "2026-12-25",
+    "summary": "单 Chromium 运行时按 user-browser、Agent 与 subagent BrowserSession 隔离 target/context、PageActions、MCP 调用、WebSocket 流和生命周期；不同会话可并行，同一会话仍串行保护页面 ref。"
+  },
+  {
+    "id": "goal-error-retry-guidance",
+    "title": "Goal 错误后的重试交互引导",
+    "status": "done",
+    "updatedAt": "2026-12-25",
+    "summary": "Goal 未完成时隐藏会被服务端拒绝的通用重试，改为打开目标卡片并提示先处理目标状态；普通错误保持可重试。"
   }
 ]

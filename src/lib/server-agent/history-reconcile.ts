@@ -17,22 +17,23 @@ async function fetchMessagesFromServer(core: ServerAgentCore, after: number): Pr
  * 终态。restore/create 走的模块级 fetchAllSessionMessages 保持静默
  * 降级语义，不受影响。
  */
-async function fetchAllMessagesFromServer(core: ServerAgentCore): Promise<AgentMessage[] | null> {
+async function fetchAllMessagesFromServer(core: ServerAgentCore) {
   const all: AgentMessage[] = []
-  let after = 0
+  let logVersion: number | undefined
   for (let guard = 0; guard < 128; guard += 1) {
     let page: SessionMessagesPage | null
     try {
-      page = await fetchSessionMessagesPage(core.baseUrl, core.sessionId, after)
+      page = await fetchMessagesFromServer(core, all.length)
     } catch {
       return null
     }
-    if (!page) return null
+    if (!page || core.disposed || (logVersion !== undefined && page.logVersion !== logVersion)) return null
+    logVersion = page.logVersion
     all.push(...page.messages)
-    if (!page.hasMore || page.messages.length === 0) break
-    after += page.messages.length
+    if (!page.hasMore) return page.count === all.length ? { messages: all, logVersion } : null
+    if (page.messages.length === 0) return null
   }
-  return all
+  return null
 }
 
 /**
@@ -46,38 +47,32 @@ async function fetchAllMessagesFromServer(core: ServerAgentCore): Promise<AgentM
  * 不能在发起请求时就捕获——补齐要走一次网络往返，用户可能在这期间滚动，
  * 用过期锚点会把视口恢复到他早已离开的位置。
  *
- * 幂等且可重复调用：已经是全量（偏移 0）时直接返回。失败保持窗口状态不变。
- *
- * 补齐全量历史：把本地尾部窗口向前扩到会话开头。
- * 幂等、可重入：`baseSeq === 0` 时直接返回 true。返回 false 表示这次没成功
- * （网络失败 / 服务端无响应），调用方（`ensureFullHistory`）会退避重试。
- *
- * 与旧实现的区别（都是「补齐永久失败」的成因）：
- * - 不再因为「拉取期间有 SSE 帧推进了 stateVersion」就整段丢弃：服务端全量
- *   作为基底，本地更长的尾部保留，合并后提交；
- * - 不再静默吞掉失败，返回值让上层可以重试。
+ * 新补齐或替换操作会推进 historyRevision，旧响应不得覆盖新窗口。普通 SSE
+ * 更新则保留本地重叠段与新增尾部，仍可利用这次响应补齐前缀。
  */
 export async function hydrateFullHistory(core: ServerAgentCore, beforeReplace?: () => (() => void) | void): Promise<boolean> {
-  if (core.disposed || core.messageBaseSeq <= 0) return true
-  let all: AgentMessage[] | null
-  try {
-    all = await fetchAllMessagesFromServer(core)
-  } catch {
-    return false
-  }
   if (core.disposed) return false
-  if (!all) return false
-  if (all.length <= core.state.messages.length) {
-    core.messageBaseSeq = 0
-    return true
+  if (core.messageBaseSeq <= 0) return true
+  const revision = ++core.historyRevision
+  const original = core.state.messages
+  const startVersion = core.messageLogVersion
+  const startEnd = core.localMessageEndSeq()
+  const result = await fetchAllMessagesFromServer(core)
+  if (core.disposed) return false
+  if (core.messageBaseSeq <= 0) return true
+  if (!result || revision !== core.historyRevision) return false
+  const { messages: all, logVersion } = result
+  if (logVersion !== undefined && logVersion < startVersion) return false
+  if (all.length < startEnd || core.localMessageEndSeq() < startEnd) return false
+  if (original !== core.state.messages || startVersion !== core.messageLogVersion) {
+    if (logVersion === undefined || logVersion <= core.messageLogVersion) all.length = core.messageBaseSeq
+    for (const [index, message] of core.state.messages.entries()) {
+      all[core.messageBaseSeq + index] = message
+    }
   }
-  const localEnd = core.localMessageEndSeq()
-  const merged = all.length >= localEnd
-    ? all
-    : [...all, ...core.state.messages.slice(all.length - core.messageBaseSeq)]
   const cancelAnchor = beforeReplace?.()
-  core.applyLog({ kind: 'snapshot', baseSeq: 0, messages: merged })
-  core.state.contextUsage = null
+  core.applyLog({ kind: 'snapshot', baseSeq: 0, messages: all })
+  if (logVersion !== undefined && logVersion > core.messageLogVersion) core.messageLogVersion = logVersion
   core.stateVersion++
   core.notifyMessageMetadataChanged()
   if (typeof cancelAnchor === 'function') {
@@ -92,8 +87,7 @@ export async function hydrateFullHistory(core: ServerAgentCore, beforeReplace?: 
 /**
  * 收敛循环：反复尝试补齐，直到 `baseSeq === 0` 或退避表耗尽。
  *
- * 这是 UI 唯一该调用的入口。可被多次触发（首帧后 / 页面重新可见 / 网络恢复），
- * 已补齐时是零成本早退。
+ * 供首帧、页面重新可见和网络恢复触发；触顶可直接单次 hydrateFullHistory。
  */
 export async function ensureFullHistory(core: ServerAgentCore, beforeReplace?: () => (() => void) | void): Promise<boolean> {
   for (const delay of HISTORY_HYDRATE_RETRY_DELAYS_MS) {
@@ -185,19 +179,19 @@ export async function reconcileMessagesFromSummary(core: ServerAgentCore, summar
     return
   }
 
-  if (typeof summary.count === 'number' && summary.count < localEnd) {
+  const refetch = async () => {
     const all = await fetchAllMessagesFromServer(core)
     if (!isCurrent()) return
-    if (all === null) {
+    if (!all || (all.logVersion !== undefined && all.logVersion < core.messageLogVersion)) {
       scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
       return
     }
-    core.applyLog({ kind: 'snapshot', baseSeq: 0, messages: all })
+    core.applyLog({ kind: 'replace', baseSeq: 0, ...all })
     if (!preserveContextUsage) core.state.contextUsage = null
     core.stateVersion++
     finish()
-    return
   }
+  if (typeof summary.count === 'number' && summary.count < localEnd) return refetch()
 
   const summaryCount = typeof summary.count === 'number' ? summary.count : undefined
   const after = forceMessages && summaryCount === localEnd
@@ -224,21 +218,10 @@ export async function reconcileMessagesFromSummary(core: ServerAgentCore, summar
     clearTimeout(core.messageReconcileRetryTimer)
     core.messageReconcileRetryTimer = null
   }
-  if (page.count < after) {
-    const all = await fetchAllMessagesFromServer(core)
-    if (!isCurrent()) return
-    if (all === null) {
-      scheduleMessageReconcileRetry(core, summary, markers, forceMessages, retryAttempt, preserveContextUsage)
-      return
-    }
-    core.applyLog({ kind: 'snapshot', baseSeq: 0, messages: all })
-    if (!preserveContextUsage) core.state.contextUsage = null
-    core.stateVersion++
-    finish()
-    return
-  }
+  if (page.logVersion !== undefined && page.logVersion < core.messageLogVersion) return
+  if (page.count < after) return refetch()
   if (page.messages.length > 0) {
-    const applied = core.applyLog({ kind: 'append', after, messages: page.messages })
+    const applied = core.applyLog({ kind: 'append', after, messages: page.messages, logVersion: page.logVersion })
     if (applied.outcome === 'applied') {
       if (!preserveContextUsage) core.state.contextUsage = null
       core.stateVersion++

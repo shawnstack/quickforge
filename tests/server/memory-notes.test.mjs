@@ -4,6 +4,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EXPERIENCE_INDEX_FILE_NAME,
+  MAX_EXPERIENCE_INDEX_CHARS,
+  MAX_EXPERIENCE_INDEX_LINES,
   buildExperienceIndex,
   experiencesDir,
   listArchivedExperiences,
@@ -14,12 +16,14 @@ import {
   writeExperience,
 } from '../../server/experiences.mjs'
 import {
+  MAX_NOTE_NAME_CHARS,
   NoteStoreError,
   normalizeNoteName,
   noteTitleOfName,
 } from '../../server/note-store.mjs'
 import {
   describeMovedNote,
+  toolMoveMemoryNote,
   toolReadMemoryNote,
 } from '../../server/tools/memory-notes.mjs'
 import {
@@ -74,6 +78,17 @@ describe('note names', () => {
     for (const name of ['a/b', 'a\\b', 'a:b', 'a?b', '.hidden', 'a..b', '']) {
       expect(() => normalizeNoteName(name), name).toThrow(NoteStoreError)
     }
+  })
+
+  it('enforces MAX_NOTE_NAME_CHARS by default and allows bypassing length checks for existing files', () => {
+    const atLimit = '字'.repeat(MAX_NOTE_NAME_CHARS)
+    const overLimit = '字'.repeat(MAX_NOTE_NAME_CHARS + 1)
+
+    expect(normalizeNoteName(atLimit)).toBe(`${atLimit}.md`)
+    expect(normalizeNoteName(`${atLimit}.md`)).toBe(`${atLimit}.md`)
+    expect(() => normalizeNoteName(overLimit)).toThrow(new RegExp(`longer than ${MAX_NOTE_NAME_CHARS} characters`))
+    expect(normalizeNoteName(overLimit, { enforceMaxLength: false })).toBe(`${overLimit}.md`)
+    expect(() => normalizeNoteName(`../${overLimit}`, { enforceMaxLength: false })).toThrow(NoteStoreError)
   })
 })
 
@@ -134,6 +149,35 @@ describe('working memory notes', () => {
     await expect(moveWorkingMemoryNote(options(), '旧名', '更准的名字')).resolves.toMatchObject({ changed: true })
     expect((await listWorkingMemoryNotes(options())).map((note) => note.name))
       .toEqual(expect.arrayContaining(['更准的名字.md', '已存在.md']))
+  })
+
+  it('allows reading, recalling, shortening, and archiving pre-existing overlong notes while blocking new overlong writes', async () => {
+    const overlong = '超'.repeat(MAX_NOTE_NAME_CHARS + 15)
+    const workingDir = workingMemoryDir(options())
+    await mkdir(workingDir, { recursive: true })
+    await writeFile(path.join(workingDir, `${overlong}.md`), `# ${overlong}\n\n历史超长笔记正文。\n`, 'utf8')
+
+    await expect(writeWorkingMemoryNote(options(), overlong, `# ${overlong}\n\n新写入`))
+      .rejects.toThrow(new RegExp(`longer than ${MAX_NOTE_NAME_CHARS} characters`))
+
+    const readDirect = await readWorkingMemoryNote(options(), overlong)
+    expect(readDirect.content).toContain('历史超长笔记正文。')
+
+    const readTool = await toolReadMemoryNote({ scope: 'working', name: overlong }, options())
+    expect(readTool.content).toContain('历史超长笔记正文。')
+    expect(readTool.details.recall.calls).toBe(1)
+
+    await expect(moveWorkingMemoryNote(options(), overlong, `${overlong}再长一点`))
+      .rejects.toThrow(new RegExp(`longer than ${MAX_NOTE_NAME_CHARS} characters`))
+
+    await expect(toolMoveMemoryNote({ scope: 'working', from: overlong, to: `_archive/${overlong}` }, options()))
+      .resolves.toMatchObject({ details: { changed: true, archived: true } })
+
+    const archivedRead = await toolReadMemoryNote({ scope: 'working', name: overlong, archived: true }, options())
+    expect(archivedRead.content).toContain('历史超长笔记正文。')
+
+    await expect(toolMoveMemoryNote({ scope: 'working', from: `_archive/${overlong}`, to: '已改短的笔记' }, options()))
+      .resolves.toMatchObject({ details: { changed: true, restored: true, name: '已改短的笔记.md' } })
   })
 })
 
@@ -263,9 +307,9 @@ general: no
   })
 
   it('fits the worst-case line at the line cap without the character cap biting', () => {
-    const entries = Array.from({ length: 200 }, (_, index) => ({
+    const entries = Array.from({ length: MAX_EXPERIENCE_INDEX_LINES }, (_, index) => ({
       name: `e${index}.md`,
-      title: `经验 ${index}`.padEnd(60, '照'),
+      title: `经验 ${index}`.padEnd(MAX_NOTE_NAME_CHARS, '照'),
       description: '',
       general: false,
       candidateSkill: true,
@@ -274,12 +318,12 @@ general: no
     }))
     const markdown = buildExperienceIndex(entries)
     expect(markdown).toContain('（特殊）')
-    expect(markdown.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(200)
-    expect(markdown.length).toBeLessThanOrEqual(20000)
+    expect(markdown.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(MAX_EXPERIENCE_INDEX_LINES)
+    expect(markdown.length).toBeLessThanOrEqual(MAX_EXPERIENCE_INDEX_CHARS)
   })
 
   it('still truncates at the character cap if the line cap is ever raised', () => {
-    const entries = Array.from({ length: 200 }, (_, index) => ({
+    const entries = Array.from({ length: MAX_EXPERIENCE_INDEX_LINES }, (_, index) => ({
       name: `e${index}.md`,
       title: '长'.repeat(400),
       description: '',
@@ -289,7 +333,7 @@ general: no
       updatedAt: 1000 + index,
     }))
     const markdown = buildExperienceIndex(entries)
-    expect(markdown.length).toBe(20001)
+    expect(markdown.length).toBe(MAX_EXPERIENCE_INDEX_CHARS + 1)
   })
 
   it('returns null instead of an empty block when there is nothing to inject', async () => {
@@ -374,6 +418,28 @@ general: false
     await mkdir(experiencesDir(options()), { recursive: true })
     await writeFile(path.join(experiencesDir(options()), EXPERIENCE_INDEX_FILE_NAME), '# 索引\n', 'utf8')
     expect(await listExperiences(options())).toHaveLength(0)
+  })
+
+  it('allows reading, recalling, and shortening a pre-existing overlong experience', async () => {
+    const overlong = '经'.repeat(MAX_NOTE_NAME_CHARS + 12)
+    await mkdir(experiencesDir(options()), { recursive: true })
+    await writeFile(
+      path.join(experiencesDir(options()), `${overlong}.md`),
+      `---\ntitle: ${overlong}\ndescription: 历史经验\ngeneral: true\n---\n\n- 怎么做：照做\n`,
+      'utf8',
+    )
+
+    const readTool = await toolReadMemoryNote({ scope: 'experience', name: overlong }, options())
+    expect(readTool.content).toContain('- 怎么做：照做')
+    expect(readTool.details.recall.calls).toBe(1)
+
+    await expect(moveExperience(options(), overlong, '精简后的经验')).resolves.toMatchObject({
+      changed: true,
+      name: '精简后的经验.md',
+      titleSynced: true,
+    })
+    const renamed = await readFile(path.join(experiencesDir(options()), '精简后的经验.md'), 'utf8')
+    expect(renamed).toContain('title: 精简后的经验')
   })
 })
 

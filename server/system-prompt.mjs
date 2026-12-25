@@ -1,3 +1,5 @@
+import { MAX_NOTE_NAME_CHARS } from './note-store.mjs'
+
 const NEXT_INTENTS_PROMPT = [
   'At the very end of a normal conversational reply, you may append a compact `<next>` block predicting 1–3 exact messages the user is most likely to type next into the input box (put the single most likely message on the first line):',
   '- Write as the user, mirroring the user’s own writing style in this conversation: same language/mixed-language habits, brevity, casual or formal tone, and punctuation habits (do not add trailing punctuation if the user omits it).',
@@ -243,7 +245,7 @@ Shared experience library outside this workspace: ${escapeXml(instructions.exper
     parts.push(`
 <working_memory>
 Shared cross-project notes folder outside this workspace: ${escapeXml(instructions.workingMemory.displayPath || instructions.workingMemory.path)} (use \`list_memory_notes\` / \`read_memory_note\` / \`write_memory_note\` / \`move_memory_note\` with scope "working"; workspace file tools cannot reach it).
-- One note per file; the file name is its one-sentence summary (avoid / \\ : * ? " < > |). Tag project-specific notes with the project name or \`project:\` front matter.
+- One note per file; the file name is its one-sentence summary (max ${MAX_NOTE_NAME_CHARS} chars, avoid / \\ : * ? " < > |). Tag project-specific notes with the project name or \`project:\` front matter.
 - Two moments — look before you start, write when you stop:
   - Start: check \`list_memory_notes\` (scope "working", optional query/project) and open only related notes; if nothing fits, stop browsing.
   - Finish: if a decision, conclusion, pitfall, or clear next step is worth keeping, write or update a note; if nothing qualifies, skip it.

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { subagentTool, workflowTool, globalMemoryTool, todoWriteTool, workspaceTools, createSkillTools, writeMemoryNoteTool } from '../../../server/tools/definitions.mjs'
+import { MAX_NOTE_NAME_CHARS } from '../../../server/note-store.mjs'
+import { moveMemoryNoteTool } from '../../../server/tools/memory-notes.mjs'
 import { updateGoalTool } from '../../../server/goal/tools.mjs'
 
 describe('definitions', () => {
@@ -184,9 +186,13 @@ describe('definitions', () => {
       expect(gf.parameters.properties.respectGitIgnore.description).not.toContain('legacy search behavior')
     })
 
-    it('write_memory_note preserves recall footer protection and documents both title forms', () => {
+    it('write_memory_note preserves recall footer protection and documents both title forms and max name length', () => {
       expect(writeMemoryNoteTool.description).toContain('recall footer')
       expect(writeMemoryNoteTool.description).toContain('front matter title')
+      expect(writeMemoryNoteTool.description).toContain(`${MAX_NOTE_NAME_CHARS} characters`)
+      expect(writeMemoryNoteTool.parameters.properties.name.description).toContain(`max ${MAX_NOTE_NAME_CHARS} chars`)
+      expect(moveMemoryNoteTool.description).toContain(`${MAX_NOTE_NAME_CHARS} characters`)
+      expect(moveMemoryNoteTool.parameters.properties.to.description).toContain(`max ${MAX_NOTE_NAME_CHARS} chars`)
     })
 
     it('update_goal clarifies that resume cannot unpause a paused goal', () => {

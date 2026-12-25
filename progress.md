@@ -3,12 +3,11 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 对话预测恢复输入框幽灵预测与建议胶囊并行共存（2026-12-25）
+## 记忆笔记名称上限放宽至 100 字符并兼容存量超长文件（2026-12-25）
 
-- 设置模型去互斥化：将 `server/next-intents/settings.mjs` 与 `src/lib/next-intents-settings.ts` 中互斥的 `displayStyle: 'inline' | 'pills'` 拆分为两个独立开关 `inlineEnabled`（默认 `true`）与 `pillsEnabled`（默认 `true`）；历史配置里残留的 `displayStyle` 在归一化时自动恢复为双开并行；新增 `hasActiveNextIntentsCarrier`，在总开关开启但两项均关闭时跳过 `<next>` 提示词注入与 sidecar 调用（`server/next-intents/service.mjs`）。
-- 交互与关闭状态解耦：`src/stores/next-intents-store.ts` 将单一 `dismissedSignatureBySession` 拆分为 `dismissedPillsSignatureBySession` 与 `dismissedInlineSignatureBySession`（新增 `dismissSessionPills`、`dismissSessionInlinePrediction`，`dismissSessionIntents` 仅在直接发送时同时收起两者）；`src/components/chat/surface/use-next-intents-surface.ts` 同时派生 `items` 与 `inlinePrediction`，关闭建议胶囊条不再影响输入框幽灵预测，按 `Esc` 隐藏或 `Tab` 采纳幽灵预测也不影响建议胶囊条。
-- 设置页与文档同步：`DefaultOptionsSections.tsx`、`DefaultOptionsSettingsTab.tsx`、`useNextIntentsSettingsState.ts` 与 `src/lib/i18n.ts` 将「展示方式」下拉替换为「输入框内幽灵预测」与「输入框上方建议胶囊」两个独立开关；同步更新 `docs/wiki/src/lib/README.md` 与 `docs/wiki/src/components/README.md` 及 4 份前后端测试文件。
-- 验证：定向 6 个测试文件 41/41 通过，`npx tsc -b` 通过，全部改动文件 `eslint` 通过，`npm run check:wiki:strict` 通过（bad=0）。
+- 名称上限与存量兼容：`server/note-store.mjs` 将 `MAX_NOTE_NAME_CHARS` 从 `60` 放宽至 `100`（并清理 `note-recall.mjs` 冗余重导出导入），同时在 `readNoteFile`、`recordNoteRecall` 以及 `moveNoteFile` 的源名称/原名归档路径传 `enforceMaxLength: false`，确保存量超长笔记仍可读取、记召回、原名归档或改短；`server/experiences.mjs` 将 `MAX_EXPERIENCE_INDEX_CHARS` 从 `20000` 调整至 `24000` 以匹配 200 行最宽标题，并对 `recordExperienceRecall` / `parseExperienceMoveSource` 放行源名长度校验。
+- 工具描述、提示词与文档同步：`server/tools/memory-notes.mjs`（`write_memory_note` / `move_memory_note`）、`server/system-prompt.mjs`（`<working_memory>`）与 `server/dreaming/prompt.mjs`（curator / housekeeper）统一动态引用 `MAX_NOTE_NAME_CHARS` 明确 100 字符上限；同步更新 `docs/architecture/memory-system.zh-CN.md`、`docs/wiki/server/README.md` 与 `docs/wiki/server/tools/README.md`（修正 `memory-notes.mjs` 行数声明 `308 → 309`）及 4 份服务端测试。
+- 验证：定向 4 个服务端测试文件 91/91 通过、`npx tsc -b` 通过、改动文件 `eslint` 通过、`npm run check:wiki:strict` 通过（`bad=0`）。
 
 ## Notes
 

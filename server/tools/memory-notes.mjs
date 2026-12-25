@@ -19,6 +19,7 @@ import {
   writeWorkingMemoryNote,
 } from '../working-memory.mjs'
 import {
+  MAX_NOTE_NAME_CHARS,
   NOTE_SORT_MODES,
   NoteStoreError,
   formatLocalDate,
@@ -85,10 +86,10 @@ export const readMemoryNoteTool = {
 export const writeMemoryNoteTool = {
   name: 'write_memory_note',
   label: 'Write memory note',
-  description: 'Create or replace one memory note. File name is the one-sentence summary/conclusion; content must include a "# title" heading or front matter title. Empty bodies are refused (use move_memory_note to retire). Never fabricate, edit, or delete the system-maintained recall footer (calls/last_recalled/recent_recalls).',
+  description: `Create or replace one memory note. File name is a concise one-sentence summary/conclusion (at most ${MAX_NOTE_NAME_CHARS} characters, without .md); content must include a "# title" heading or front matter title. Empty bodies are refused (use move_memory_note to retire). Never fabricate, edit, or delete the system-maintained recall footer (calls/last_recalled/recent_recalls).`,
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
-    name: Type.String({ description: 'Note name without .md (one-sentence summary).' }),
+    name: Type.String({ description: `Note name without .md (one-sentence summary, max ${MAX_NOTE_NAME_CHARS} chars).` }),
     content: Type.String({ description: 'Full Markdown body with "# <title>" heading or front matter title.' }),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
@@ -97,11 +98,11 @@ export const writeMemoryNoteTool = {
 export const moveMemoryNoteTool = {
   name: 'move_memory_note',
   label: 'Move memory note',
-  description: 'Rename a note, retire it to "_archive/<name>", or restore it from "_archive/<name>" (notes are never deleted).',
+  description: `Rename a note (new name at most ${MAX_NOTE_NAME_CHARS} characters, without .md), retire it to "_archive/<name>", or restore it from "_archive/<name>" (notes are never deleted).`,
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
     from: Type.String({ description: 'Current note name, or "_archive/<name>" to restore.' }),
-    to: Type.String({ description: 'New name, or "_archive/<name>" to retire.' }),
+    to: Type.String({ description: `New name (max ${MAX_NOTE_NAME_CHARS} chars without .md), or "_archive/<name>" to retire.` }),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
 }

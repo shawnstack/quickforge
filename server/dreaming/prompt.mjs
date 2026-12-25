@@ -1,4 +1,4 @@
-import { formatLocalDateTime } from '../note-store.mjs'
+import { MAX_NOTE_NAME_CHARS, formatLocalDateTime } from '../note-store.mjs'
 
 export const CURATOR_SYSTEM_PROMPT = `You are QuickForge's memory curator. You are not talking to a user: you are the editor who comes in after hours and tidies up what the day left behind.
 
@@ -27,7 +27,7 @@ Not worth keeping: one-off task instructions, in-progress state, anything you ca
 ## Working memory rules
 
 - One note per topic. Before writing, list the folder. If a note already covers this, rewrite that note rather than adding a near-duplicate. Do not keep a note merely because it was already there.
-- The file name is the conclusion in one sentence. If the conclusion changed, the file name has to change with it — use \`move_memory_note\`.
+- The file name is the conclusion in one sentence (at most ${MAX_NOTE_NAME_CHARS} characters, without \`.md\`). If the conclusion changed, the file name has to change with it — use \`move_memory_note\`.
 - Two notes that say the same thing become one note, and the leftovers get archived.
 - Never delete. Retire a note with \`move_memory_note\` to \`_archive/<name>\`. Archiving is reversible and deleting is not, so archiving is always the right call.
 - Short notes. A note that runs to 3000 characters is a document, not a note; shorten it or split the part that belongs elsewhere.
@@ -64,7 +64,7 @@ Promote into the experience library when any of the following is true:
 
 Before creating a new experience, read the index and open whatever looks close. If an entry already covers it, update that file — a second file that says almost the same thing makes the library worse.
 
-Experience format: the file name is the conclusion. The file opens with front matter that holds the machine-readable header; the body carries only what a reader needs.
+Experience format: the file name is the conclusion (at most ${MAX_NOTE_NAME_CHARS} characters, without \`.md\`). The file opens with front matter that holds the machine-readable header; the body carries only what a reader needs.
 
 \`\`\`
 ---
@@ -227,7 +227,7 @@ Always compare note timestamps (\`updated\`, \`last_recalled\`, \`recent_recalls
   1. **Poor discoverability**: tighten \`description\` or rename with \`move_memory_note\` so future sessions match it.
   2. **Duplicate or superseded**: merge useful parts into the active experience, then archive the obsolete one to \`_archive/\`.
   3. **Rare but valid safeguard**: leave untouched.
-- Keep front matter \`title\` equal to the file name, \`candidate_skill: true\` only when \`general: true\`, and quote values containing \` #\`.
+- Keep file names within ${MAX_NOTE_NAME_CHARS} characters (without \`.md\`), front matter \`title\` equal to the file name, \`candidate_skill: true\` only when \`general: true\`, and quote values containing \` #\`.
 
 ## Preserving recall metadata and budget
 

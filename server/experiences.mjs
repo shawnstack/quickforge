@@ -29,7 +29,7 @@ export const EXPERIENCES_DIR_NAME = 'experiences'
 export const EXPERIENCE_INDEX_FILE_NAME = 'index.md'
 export const EXPERIENCES_DISPLAY_PATH = '~/.quickforge/memory/experiences'
 export const MAX_EXPERIENCE_INDEX_LINES = 200
-export const MAX_EXPERIENCE_INDEX_CHARS = 20000
+export const MAX_EXPERIENCE_INDEX_CHARS = 24000
 export const EXPERIENCE_INDEX_HEADER = `# 经验库索引
 
 <!-- 这个文件由程序扫描目录生成，手工修改会在下次生成时被覆盖。 -->
@@ -210,7 +210,7 @@ export async function readArchivedExperience(options = {}, name) {
 /** Record one real session recall on an experience file, skipping the generated index. */
 export async function recordExperienceRecall(options = {}, name, recallOptions = {}) {
   const dir = experiencesDir(options)
-  if (normalizeNoteName(name) === EXPERIENCE_INDEX_FILE_NAME) {
+  if (normalizeNoteName(name, { enforceMaxLength: false }) === EXPERIENCE_INDEX_FILE_NAME) {
     return readNoteFile(dir, name)
   }
   return recordNoteRecall(dir, name, recallOptions)
@@ -279,7 +279,9 @@ export async function resolveExperienceUsageRepository(options = {}) {
 function parseExperienceMoveSource(from) {
   const raw = String(from ?? '').trim()
   const archived = raw.startsWith(`${ARCHIVE_DIR_NAME}/`) || raw.startsWith(`${ARCHIVE_DIR_NAME}\\`)
-  const name = archived ? normalizeNoteName(raw.slice(ARCHIVE_DIR_NAME.length + 1)) : normalizeNoteName(raw)
+  const name = archived
+    ? normalizeNoteName(raw.slice(ARCHIVE_DIR_NAME.length + 1), { enforceMaxLength: false })
+    : normalizeNoteName(raw, { enforceMaxLength: false })
   return { name, archived }
 }
 

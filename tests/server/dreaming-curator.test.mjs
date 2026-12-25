@@ -11,7 +11,7 @@ import {
   buildCuratorUserPrompt,
   buildHousekeepingUserPrompt,
 } from '../../server/dreaming/prompt.mjs'
-import { formatLocalDateTime } from '../../server/note-store.mjs'
+import { MAX_NOTE_NAME_CHARS, formatLocalDateTime } from '../../server/note-store.mjs'
 import { MEMORY_NOTE_TOOL_NAMES } from '../../server/tools/memory-notes.mjs'
 
 /**
@@ -59,6 +59,7 @@ describe('curator prompt contract', () => {
   it('forbids deleting and names archiving as the way out', () => {
     expect(CURATOR_SYSTEM_PROMPT).toMatch(/Never delete/)
     expect(CURATOR_SYSTEM_PROMPT).toContain('_archive/')
+    expect(CURATOR_SYSTEM_PROMPT).toContain(`at most ${MAX_NOTE_NAME_CHARS} characters`)
   })
 
   it('tells the model the index is generated, so it must not write it', () => {
@@ -130,6 +131,7 @@ describe('curator prompt contract', () => {
     expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('> 60 days')
     expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain('> 90 days')
     expect(HOUSEKEEPING_SYSTEM_PROMPT).toMatch(/Never archive an experience solely because/i)
+    expect(HOUSEKEEPING_SYSTEM_PROMPT).toContain(`within ${MAX_NOTE_NAME_CHARS} characters`)
 
     const now = new Date(2026, 11, 11, 3, 0, 0).getTime()
     const userPrompt = buildHousekeepingUserPrompt({

@@ -4,19 +4,11 @@ import path from 'node:path'
 import { firstString, parseFrontmatter, setFrontmatterScalar } from './frontmatter.mjs'
 import { openPathInFileManager } from './utils/platform.mjs'
 import {
-  MAX_PROMPT_HIGHLIGHTS,
-  MAX_PROMPT_HIGHLIGHTS_CHARS,
   MAX_RECENT_RECALLS,
-  NOTE_SORT_MODES,
-  buildNoteHighlights,
   filterNotes,
-  formatLocalDate,
   formatLocalDateTime,
-  formatRecallMeta,
   hasRecallMeta,
   mergeRecallMeta,
-  noteActivityAt,
-  noteMatchesProject,
   parseLocalDateTimeMs,
   parseRecallMeta,
   sortNotes,
@@ -40,11 +32,11 @@ export {
   parseRecallMeta,
   stripRecallMeta,
   withRecallMeta,
-}
+} from './note-recall.mjs'
 
 export const NOTE_FILE_EXTENSION = '.md'
 export const ARCHIVE_DIR_NAME = '_archive'
-export const MAX_NOTE_NAME_CHARS = 60
+export const MAX_NOTE_NAME_CHARS = 100
 export const MAX_NOTES_PER_SCOPE = 200
 
 const ILLEGAL_NAME_CHARS = /[<>:"/\\|?*]/
@@ -317,7 +309,7 @@ export async function listNotePage(dir, { offset = 0, limit = 20 } = {}) {
 }
 
 export async function readNoteFile(dir, name) {
-  const fileName = normalizeNoteName(name)
+  const fileName = normalizeNoteName(name, { enforceMaxLength: false })
   try {
     const content = await fs.readFile(path.join(dir, fileName), 'utf8')
     return {
@@ -342,7 +334,7 @@ export async function readArchivedNoteFile(dir, name) {
  * so read frequency stays visible while last-edited time still reflects content edits.
  */
 export async function recordNoteRecall(dir, name, { recalledAt = Date.now() } = {}) {
-  const fileName = normalizeNoteName(name)
+  const fileName = normalizeNoteName(name, { enforceMaxLength: false })
   const file = path.join(dir, fileName)
   return withNoteFileLock(file, async () => {
     let stat
@@ -498,17 +490,18 @@ async function replaceNoteFileContent(file, text) {
  * note is left exactly as it was before this fix — callers have to surface it,
  * because the note cannot be written again until that header is fixed.
  */
-function parseMoveSpec(value, label) {
+function parseMoveSpec(value, label, { enforceMaxLength = true } = {}) {
   const raw = String(value ?? '').trim()
   if (!raw) throw new NoteStoreError(`${label} is required.`)
   const archived = raw.startsWith(`${ARCHIVE_DIR_NAME}/`) || raw.startsWith(`${ARCHIVE_DIR_NAME}\\`)
-  const name = archived ? normalizeNoteName(raw.slice(ARCHIVE_DIR_NAME.length + 1)) : normalizeNoteName(raw)
+  const name = normalizeNoteName(archived ? raw.slice(ARCHIVE_DIR_NAME.length + 1) : raw, { enforceMaxLength })
   return { name, archived }
 }
 
 export async function moveNoteFile(dir, from, to) {
-  const source = parseMoveSpec(from, 'Source name')
-  const target = parseMoveSpec(to, 'Destination name')
+  const source = parseMoveSpec(from, 'Source name', { enforceMaxLength: false })
+  const rawTarget = parseMoveSpec(to, 'Destination name', { enforceMaxLength: false })
+  const target = rawTarget.archived && rawTarget.name === source.name ? rawTarget : parseMoveSpec(to, 'Destination name')
   if (source.name === target.name && source.archived === target.archived) {
     return { changed: false, name: source.name, archived: target.archived, restored: false, titleSynced: null }
   }

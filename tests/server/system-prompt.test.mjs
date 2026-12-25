@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_NOTE_NAME_CHARS } from '../../server/note-store.mjs'
 import { composeSystemPrompt } from '../../server/system-prompt.mjs'
 
 describe('system prompt', () => {
@@ -152,6 +153,7 @@ describe('system prompt', () => {
     expect(prompt).toContain('<working_memory>')
     expect(prompt).toContain('/tmp/qf/working-memory')
     expect(prompt).toContain('file name is its one-sentence summary')
+    expect(prompt).toContain(`max ${MAX_NOTE_NAME_CHARS} chars`)
     expect(prompt).toContain('workspace file tools cannot reach it')
     expect(prompt).toContain('look before you start, write when you stop')
     expect(prompt).toContain('check `list_memory_notes` (scope "working"')

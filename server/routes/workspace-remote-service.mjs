@@ -134,11 +134,3 @@ export async function readRemoteWorkspacePreview(context, relativePath, previewC
     readBuffer,
   }
 }
-
-/** Extract optional SSH executionTarget query params from a workspace/git/terminal request URL. */
-export function executionTargetFromSearchParams(searchParams) {
-  const hostId = searchParams?.get('sshHostId')?.trim()
-  const remotePath = searchParams?.get('remotePath')?.trim()
-  if (!hostId || !remotePath) return null
-  return { type: 'ssh', hostId, remotePath }
-}

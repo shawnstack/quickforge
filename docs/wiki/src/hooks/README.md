@@ -7,7 +7,7 @@
 | Hook 文件 | 行数 | 用途 |
 |-----------|------|------|
 | [useAppBootstrap.ts](../../../../src/hooks/useAppBootstrap.ts) | 260 | 应用启动引导：Settings 快照预应用（SWR）+ Storage 初始化 + 设置校准（含新手引导状态）+ 优先 `startDeferredSession` 启动空态与会话恢复 |
-| [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 498 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
+| [useAgentManager.ts](../../../../src/hooks/useAgentManager.ts) | 504 | Agent 生命周期管理：创建、加载、切换会话；可序列化会话域状态（currentSessionId/currentTitle/chatScope/taskStatuses 等 8 项）在 `src/stores/agent-session-store.ts`，agent 实例与全部 ref/副作用（LRU 淘汰、in-flight 去重、事件订阅）留 hook；后台 task 的 `agent_end` 触发该会话排队消息后台续发（正常结束 drain / aborted、error 暂停，仅后台 task） |
 | [useChatActions.ts](../../../../src/hooks/useChatActions.ts) | 339 | 聊天操作：发送消息、回滚、分叉、复制、重试；按位置的动作入参是会话绝对 seq |
 | [useModelActions.ts](../../../../src/hooks/useModelActions.ts) | 265 | 模型操作：选择模型、预设直达模型设置（`openModelSetupPreset`）、首次激活优先进入延迟空态、切换访问模式 |
 | [useSessionActions.ts](../../../../src/hooks/useSessionActions.ts) | 158 | 会话操作：归档、置顶、重命名、刷新 |
@@ -72,7 +72,7 @@
 5. 模型目录/active-model 与「最近一次选择的思考等级」（active-thinking-level）决策后创建启动会话；URL 携带 `?session=` 时统一委托 `useAgentManager.loadSession()` 走可取消的单次服务端恢复链路
 6. 校准后的 4 个设置值回写本地快照（成功路径 best-effort），随后标记 `ready`；标记模型是否已配置（`needsModelSetup`）
 
-### useAgentManager.ts (498 行)
+### useAgentManager.ts (504 行)
 
 核心 Agent 管理 Hook，封装了 Agent 的完整生命周期:
 - **创建/销毁 Agent**: `createAgent()`, `destroyAgent()`

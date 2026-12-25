@@ -68,7 +68,6 @@ export type QuickForgeSessionMetadata = SessionMetadata & {
   scope?: ChatScope
   projectId?: string
   worktree?: SessionWorktree
-  executionTarget?: SshExecutionTarget
   source?: 'acp'
   titleSource?: SessionTitleSource
   accessMode?: AgentAccessMode
@@ -85,7 +84,6 @@ export type QuickForgeSessionData = SessionData & {
   scope?: ChatScope
   projectId?: string
   worktree?: SessionWorktree
-  executionTarget?: SshExecutionTarget
   source?: 'acp'
   titleSource?: SessionTitleSource
   accessMode?: AgentAccessMode

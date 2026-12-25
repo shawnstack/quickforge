@@ -126,9 +126,11 @@ export async function deleteUserAgentProfileMarkdown(profile) {
 
 export function agentProfileFromMarkdown(file, text, options = {}) {
   const parsed = parseFrontmatter(text)
-  if (!parsed.body) return null
-
   const metadata = parsed.metadata || {}
+  const managed = firstOptionalBoolean(metadata.managed) === true
+  const managedBy = firstString(metadata.managedBy, metadata['managed-by'])
+  if (!parsed.body && !(managed && managedBy === 'quickforge')) return null
+
   const name = normalizeName(metadata.name) || normalizeName(path.basename(file, '.md'))
   if (!name) return null
   if (options.reservedNames?.has(name)) return null
@@ -153,7 +155,6 @@ export function agentProfileFromMarkdown(file, text, options = {}) {
   const explicitReadonly = firstOptionalBoolean(metadata.readonly, metadata['read-only'])
   const allowMcpTools = firstOptionalBoolean(metadata['allow-mcp-tools'], metadata.allow_mcp_tools, metadata.allowMcpTools) === true
   const allowAgentSkills = firstOptionalBoolean(metadata['allow-agent-skills'], metadata.allow_agent_skills, metadata.allowAgentSkills) === true
-  const managedBy = firstString(metadata.managedBy, metadata['managed-by'])
   const profileId = firstString(metadata.id) || `${options.idPrefix || source || 'file'}:${name}`
 
   return {
@@ -169,7 +170,7 @@ export function agentProfileFromMarkdown(file, text, options = {}) {
       metadata['thinking-level'] ?? metadata.thinking_level ?? metadata.thinkingLevel,
     ),
     lifecycle,
-    managed: firstOptionalBoolean(metadata.managed) === true,
+    managed,
     managedBy,
     expiresAt: firstString(metadata.expiresAt, metadata['expires-at']),
     parentSessionId: firstString(metadata.parentSessionId, metadata['parent-session-id']),

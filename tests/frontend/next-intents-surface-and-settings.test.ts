@@ -107,7 +107,7 @@ describe('useChatSurfaceNextIntents split window messageOffset', () => {
     useNextIntentsStore.getState().reset()
   })
 
-  it('matches server absolute-index signature when split tail window has messageOffset > 0', () => {
+  it('matches server absolute-index signature when split tail window has messageOffset > 0 and exposes pills and inline prediction in parallel without interfering', () => {
     const agent = createSplitTailAgent(150, 50, 9999)
     const snapshot = readAgentSnapshot(agent)
     const liveItems = [
@@ -120,43 +120,74 @@ describe('useChatSurfaceNextIntents split window messageOffset', () => {
       { text: '顺便把单测也补上', source: 'model' },
     )
 
-    harness.begin()
-    const inlineResult = useChatSurfaceNextIntents({
-      sessionId: 'sess-split',
-      snapshot,
-      readOnly: false,
-      isReplyWaiting: false,
-      leaseObserver: false,
-      turnSummaryVisible: false,
-      composerStore: createComposerStore(),
-      composerDockRef: { current: null },
-      applyEditorText: vi.fn(),
-      sendMessage: vi.fn(),
-    })
+    const useRenderedSurface = () => {
+      harness.begin()
+      return useChatSurfaceNextIntents({
+        sessionId: 'sess-split',
+        snapshot,
+        readOnly: false,
+        isReplyWaiting: false,
+        leaseObserver: false,
+        turnSummaryVisible: false,
+        composerStore: createComposerStore(),
+        composerDockRef: { current: null },
+        applyEditorText: vi.fn(),
+        sendMessage: vi.fn(),
+      })
+    }
 
-    expect(inlineResult.items).toBeNull()
-    expect(inlineResult.inlinePrediction).toEqual({
+    const bothResult = useRenderedSurface()
+    expect(bothResult.items).toEqual(liveItems)
+    expect(bothResult.inlinePrediction).toEqual({
       signature: '199:9999',
       text: '顺便把单测也补上',
     })
 
-    applyNextIntentsSettingsValue({ ...DEFAULT_NEXT_INTENTS_SETTINGS, displayStyle: 'pills' })
-    harness.begin()
-    const pillsResult = useChatSurfaceNextIntents({
-      sessionId: 'sess-split',
-      snapshot,
-      readOnly: false,
-      isReplyWaiting: false,
-      leaseObserver: false,
-      turnSummaryVisible: false,
-      composerStore: createComposerStore(),
-      composerDockRef: { current: null },
-      applyEditorText: vi.fn(),
-      sendMessage: vi.fn(),
+    bothResult.onDismiss()
+    const afterDismissPills = useRenderedSurface()
+    expect(afterDismissPills.items).toBeNull()
+    expect(afterDismissPills.inlinePrediction).toEqual({
+      signature: '199:9999',
+      text: '顺便把单测也补上',
     })
 
-    expect(pillsResult.items).toEqual(liveItems)
-    expect(pillsResult.inlinePrediction).toBeNull()
+    useNextIntentsStore.getState().reset()
+    useNextIntentsStore.getState().setSessionIntents(
+      'sess-split',
+      '199:9999',
+      liveItems,
+      { text: '顺便把单测也补上', source: 'model' },
+    )
+    const freshResult = useRenderedSurface()
+    freshResult.onDismissInlinePrediction()
+    const afterDismissInline = useRenderedSurface()
+    expect(afterDismissInline.items).toEqual(liveItems)
+    expect(afterDismissInline.inlinePrediction).toBeNull()
+
+    useNextIntentsStore.getState().reset()
+    useNextIntentsStore.getState().setSessionIntents(
+      'sess-split',
+      '199:9999',
+      liveItems,
+      { text: '顺便把单测也补上', source: 'model' },
+    )
+    applyNextIntentsSettingsValue({ ...DEFAULT_NEXT_INTENTS_SETTINGS, inlineEnabled: true, pillsEnabled: false })
+    const inlineOnlyResult = useRenderedSurface()
+    expect(inlineOnlyResult.items).toBeNull()
+    expect(inlineOnlyResult.inlinePrediction).toEqual({
+      signature: '199:9999',
+      text: '顺便把单测也补上',
+    })
+
+    applyNextIntentsSettingsValue({ ...DEFAULT_NEXT_INTENTS_SETTINGS, inlineEnabled: false, pillsEnabled: true })
+    const pillsOnlyResult = useRenderedSurface()
+    expect(pillsOnlyResult.items).toEqual(liveItems)
+    expect(pillsOnlyResult.inlinePrediction).toBeNull()
+
+    applyNextIntentsSettingsValue({ ...DEFAULT_NEXT_INTENTS_SETTINGS, inlineEnabled: false, pillsEnabled: false })
+    const noneResult = useRenderedSurface()
+    expect(noneResult.items).toBeNull()
+    expect(noneResult.inlinePrediction).toBeNull()
   })
 
   it('suppresses inline prediction when sidecar emits explicit null prediction with rule items', () => {
@@ -340,8 +371,8 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     const secondRender = useRenderedSettingsState(callbacks)
     secondRender.updateNextIntentsMode('rules')
 
-    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null }
-    const firstSettings: NextIntentsSettings = { enabled: false, mode: 'auto', displayStyle: 'inline', modelRef: null }
+    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'rules', inlineEnabled: true, pillsEnabled: true, modelRef: null }
+    const firstSettings: NextIntentsSettings = { enabled: false, mode: 'auto', inlineEnabled: true, pillsEnabled: true, modelRef: null }
     second.resolve(secondSettings)
     await Promise.resolve()
     await Promise.resolve()
@@ -361,10 +392,11 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     expect(saveNextIntentsMock).toHaveBeenLastCalledWith(expect.anything(), {
       enabled: true,
       mode: 'rules',
-      displayStyle: 'inline',
+      inlineEnabled: true,
+      pillsEnabled: true,
       modelRef: null,
     })
-    third.resolve({ enabled: true, mode: 'rules', displayStyle: 'inline', modelRef: null })
+    third.resolve({ enabled: true, mode: 'rules', inlineEnabled: true, pillsEnabled: true, modelRef: null })
     await Promise.resolve()
   })
 
@@ -387,7 +419,7 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     const secondRender = useRenderedSettingsState(callbacks)
     secondRender.updateNextIntentsMode('sidecar')
 
-    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'sidecar', displayStyle: 'inline', modelRef: null }
+    const secondSettings: NextIntentsSettings = { enabled: false, mode: 'sidecar', inlineEnabled: true, pillsEnabled: true, modelRef: null }
     second.resolve(secondSettings)
     await Promise.resolve()
     await Promise.resolve()
@@ -405,10 +437,42 @@ describe('useNextIntentsSettingsState concurrent save sequence guard', () => {
     expect(saveNextIntentsMock).toHaveBeenLastCalledWith(expect.anything(), {
       enabled: true,
       mode: 'sidecar',
-      displayStyle: 'inline',
+      inlineEnabled: true,
+      pillsEnabled: true,
       modelRef: null,
     })
-    third.resolve({ enabled: true, mode: 'sidecar', displayStyle: 'inline', modelRef: null })
+    third.resolve({ enabled: true, mode: 'sidecar', inlineEnabled: true, pillsEnabled: true, modelRef: null })
     await Promise.resolve()
+  })
+
+  it('toggles inlineEnabled and pillsEnabled independently without disabling the other carrier', async () => {
+    saveNextIntentsMock.mockImplementation(async (_storage: unknown, next: NextIntentsSettings) => next)
+    const callbacks = { markSaved: vi.fn(), setSaved: vi.fn(), setError: vi.fn() }
+
+    const initial = useRenderedSettingsState(callbacks)
+    expect(initial.nextIntentsInlineEnabled).toBe(true)
+    expect(initial.nextIntentsPillsEnabled).toBe(true)
+
+    initial.updateNextIntentsPillsEnabled(false)
+    expect(saveNextIntentsMock).toHaveBeenLastCalledWith(expect.anything(), {
+      enabled: true,
+      mode: 'auto',
+      inlineEnabled: true,
+      pillsEnabled: false,
+      modelRef: null,
+    })
+
+    const afterPillsOff = useRenderedSettingsState(callbacks)
+    expect(afterPillsOff.nextIntentsInlineEnabled).toBe(true)
+    expect(afterPillsOff.nextIntentsPillsEnabled).toBe(false)
+
+    afterPillsOff.updateNextIntentsInlineEnabled(false)
+    expect(saveNextIntentsMock).toHaveBeenLastCalledWith(expect.anything(), {
+      enabled: true,
+      mode: 'auto',
+      inlineEnabled: false,
+      pillsEnabled: false,
+      modelRef: null,
+    })
   })
 })

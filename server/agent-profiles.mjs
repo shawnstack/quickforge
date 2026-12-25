@@ -117,8 +117,14 @@ function normalizeProfileInput(input, existing = null, { creating = false } = {}
   for (const toolName of allowedTools) {
     if (!allowedToolNames.has(toolName)) throw requestError(`Unsupported tool for custom agent: ${toolName}`)
   }
+  const hasExplicitPolicy = typeof input?.capabilityPolicy === 'string' && input.capabilityPolicy.trim().length > 0
+  const hasAllowedToolsInput = Boolean(
+    input && Object.prototype.hasOwnProperty.call(input, 'allowedTools') && input.allowedTools !== undefined,
+  )
   const capabilityPolicy = normalizeCapabilityPolicy(
-    input?.capabilityPolicy ?? existing?.capabilityPolicy,
+    hasExplicitPolicy
+      ? input.capabilityPolicy
+      : (hasAllowedToolsInput ? undefined : existing?.capabilityPolicy),
     allowedTools,
   )
   validateAgentProfileTools(allowedTools, capabilityPolicy)

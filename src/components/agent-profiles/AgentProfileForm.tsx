@@ -5,7 +5,6 @@ import { InfoTip } from '@/components/ui/info-tip'
 import { t } from '@/lib/i18n'
 import { AgentProfileCapabilitiesSection } from './AgentProfileCapabilitiesSection'
 import {
-  agentFormIsValid,
   type AgentFormState,
   type AgentProfile,
   type AnyModel,
@@ -106,11 +105,12 @@ export function AgentProfileForm({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-sm font-medium text-foreground">
-                {t('agentName')}
+                {t('agentName')} <span className="text-destructive">*</span>
                 <input className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60" value={agentForm.name} disabled={definitionReadonly} onChange={(event) => onUpdateAgentForm('name', event.target.value)} placeholder="reviewer" />
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">{t('agentNameHelp')}</span>
               </label>
               <label className="block text-sm font-medium text-foreground">
-                {t('agentLabel')}
+                {t('agentLabel')} <span className="text-destructive">*</span>
                 <input className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60" value={agentForm.label} disabled={definitionReadonly} onChange={(event) => onUpdateAgentForm('label', event.target.value)} placeholder={t('agentLabelPlaceholder')} />
               </label>
             </div>
@@ -152,7 +152,7 @@ export function AgentProfileForm({
 
         <div className="quickforge-settings-divider flex justify-end gap-2 px-5 py-4">
           <Button variant="outline" onClick={onClose} disabled={agentLoading || aiFillLoading}>{t('cancel')}</Button>
-          <Button onClick={onSaveAgent} disabled={agentLoading || aiFillLoading || modelReadonly || (!editingAgent?.builtin && !agentFormIsValid(agentForm)) || (agentForm.modelMode === 'fixed' && !agentForm.fixedModelValue)}>{t('save')}</Button>
+          <Button onClick={onSaveAgent} disabled={agentLoading || aiFillLoading || modelReadonly}>{t('save')}</Button>
         </div>
       </section>
     </div>

@@ -37,18 +37,16 @@ import {
   languageFromPath,
   readWorkspaceTextFile,
 } from './workspace-file-service.mjs'
-import { executionTargetFromSearchParams } from './workspace-remote-service.mjs'
 
 async function projectContextFromUrl(url) {
   const projectId = url.searchParams.get('projectId')
-  const executionTarget = executionTargetFromSearchParams(url.searchParams)
-  if (!projectId && !executionTarget) {
+  if (!projectId) {
     const error = new Error('projectId is required')
     error.statusCode = 400
     throw error
   }
   const worktreePath = url.searchParams.get('worktreePath') || undefined
-  return resolveWorkspaceContext(projectId || 'default', worktreePath, { executionTarget })
+  return resolveWorkspaceContext(projectId, worktreePath)
 }
 
 async function handleGitStatus(req, res, url) {
@@ -141,13 +139,13 @@ async function handleGitCommitFileDiff(req, res, url) {
 async function handleGitCheckout(req, res) {
   const body = await readJsonBody(req, 16 * 1024)
   const projectId = typeof body?.projectId === 'string' ? body.projectId : ''
-  if (!projectId && !body?.executionTarget) {
+  if (!projectId) {
     const error = new Error('projectId is required')
     error.statusCode = 400
     throw error
   }
   const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
-  const context = await resolveWorkspaceContext(projectId || 'default', worktreePath, { executionTarget: body?.executionTarget })
+  const context = await resolveWorkspaceContext(projectId, worktreePath)
   await runWithGitBackend(context.backend, async () => {
     if (!(await isGitRepository(context.workspaceRoot))) {
       const error = new Error('This project is not a Git repository')
@@ -164,13 +162,13 @@ async function handleGitCheckout(req, res) {
 async function handleGitCreateBranch(req, res) {
   const body = await readJsonBody(req, 16 * 1024)
   const projectId = typeof body?.projectId === 'string' ? body.projectId : ''
-  if (!projectId && !body?.executionTarget) {
+  if (!projectId) {
     const error = new Error('projectId is required')
     error.statusCode = 400
     throw error
   }
   const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
-  const context = await resolveWorkspaceContext(projectId || 'default', worktreePath, { executionTarget: body?.executionTarget })
+  const context = await resolveWorkspaceContext(projectId, worktreePath)
   await runWithGitBackend(context.backend, async () => {
     if (!(await isGitRepository(context.workspaceRoot))) {
       const error = new Error('This project is not a Git repository')
@@ -243,13 +241,13 @@ async function handleGitFileDiff(req, res, url) {
 async function contextFromGitBody(req) {
   const body = await readJsonBody(req, 1024 * 1024)
   const projectId = typeof body?.projectId === 'string' ? body.projectId : ''
-  if (!projectId && !body?.executionTarget) {
+  if (!projectId) {
     const error = new Error('projectId is required')
     error.statusCode = 400
     throw error
   }
   const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
-  return { context: await resolveWorkspaceContext(projectId || 'default', worktreePath, { executionTarget: body?.executionTarget }), body }
+  return { context: await resolveWorkspaceContext(projectId, worktreePath), body }
 }
 
 async function handleGitGenerateCommitMessage(req, res, requestContext = {}) {

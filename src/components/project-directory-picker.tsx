@@ -359,7 +359,6 @@ export function ProjectDirectoryPicker({
       {sshEnabled ? (
         <SshRemoteDirectoryDialog
           open={sshPickerOpen}
-          mode="project"
           onClose={() => setSshPickerOpen(false)}
           onConfirm={async (selection) => {
             const res = await registerSshProjectApi({

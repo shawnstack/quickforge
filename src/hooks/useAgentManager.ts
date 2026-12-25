@@ -171,6 +171,12 @@ export function useAgentManager(deps: AgentManagerDeps): AgentManager {
         contextCompaction: restInitialState.contextCompaction,
       })
 
+      const effectiveAccessMode = normalizeAgentAccessMode(nextAgent.state.accessMode, nextAgent.state.yoloMode)
+      if (effectiveAccessMode !== resolvedAccessMode) {
+        agentAccessModeRef.current = effectiveAccessMode
+        setAgentAccessMode(effectiveAccessMode)
+      }
+
       if (restInitialState.contextCompaction && !nextAgent.state.contextCompaction) {
         nextAgent.state.contextCompaction = restInitialState.contextCompaction
       }

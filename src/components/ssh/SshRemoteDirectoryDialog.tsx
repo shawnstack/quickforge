@@ -8,7 +8,6 @@ import { t } from '@/lib/i18n'
 
 type SshRemoteDirectoryDialogProps = {
   open: boolean
-  mode: 'project' | 'session'
   initialHostId?: string
   initialRemotePath?: string
   onClose: () => void
@@ -16,7 +15,6 @@ type SshRemoteDirectoryDialogProps = {
 }
 
 function SshRemoteDirectoryBody({
-  mode,
   initialHostId,
   initialRemotePath,
   onClose,
@@ -124,7 +122,7 @@ function SshRemoteDirectoryBody({
         type: 'ssh',
         hostId: effectiveHostId,
         remotePath: targetPath,
-        ...(mode === 'project' && projectName.trim() ? { projectName: projectName.trim() } : {}),
+        ...(projectName.trim() ? { projectName: projectName.trim() } : {}),
       })
       onClose()
     } catch (err) {
@@ -145,7 +143,7 @@ function SshRemoteDirectoryBody({
           <div className="flex items-center gap-2">
             <Server className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-sm font-semibold text-foreground">
-              {mode === 'project' ? t('sshAddRemoteProject') : t('sshSelectSessionTarget')}
+              {t('sshAddRemoteProject')}
             </h2>
           </div>
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onClose}>
@@ -273,15 +271,13 @@ function SshRemoteDirectoryBody({
                 )}
               </div>
 
-              {mode === 'project' && (
-                <input
-                  type="text"
-                  value={projectName}
-                  onChange={(e) => setProjectName(e.target.value)}
-                  placeholder={t('sshOptionalProjectName')}
-                  className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring"
-                />
-              )}
+              <input
+                type="text"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                placeholder={t('sshOptionalProjectName')}
+                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring"
+              />
             </>
           )}
 
@@ -302,7 +298,7 @@ function SshRemoteDirectoryBody({
             onClick={() => void handleConfirm()}
           >
             {submitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-            {mode === 'project' ? t('sshAddRemoteProjectConfirm') : t('sshUseTargetConfirm')}
+            {t('sshAddRemoteProjectConfirm')}
           </Button>
         </div>
       </div>
@@ -310,8 +306,8 @@ function SshRemoteDirectoryBody({
   )
 }
 
-/** Remote POSIX directory browser modal for registering SSH projects or picking a session target. */
+/** Remote POSIX directory browser modal for registering SSH remote projects. */
 export function SshRemoteDirectoryDialog({ open, ...rest }: SshRemoteDirectoryDialogProps) {
   if (!open) return null
-  return <SshRemoteDirectoryBody key={`${rest.mode}:${rest.initialHostId || ''}:${rest.initialRemotePath || ''}`} {...rest} />
+  return <SshRemoteDirectoryBody key={`${rest.initialHostId || ''}:${rest.initialRemotePath || ''}`} {...rest} />
 }

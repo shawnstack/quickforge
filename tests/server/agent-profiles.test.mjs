@@ -264,4 +264,74 @@ describe('managed custom agent markdown profiles', () => {
     const reloaded = await getAgentProfile('memory-reader')
     expect(reloaded.allowedTools).toEqual(['read_file', 'list_memory_notes', 'read_memory_note'])
   })
+
+  it('re-infers capabilityPolicy when updating allowedTools without an explicit capabilityPolicy', async () => {
+    const { createCustomAgentProfile, getAgentProfile, updateCustomAgentProfile } = await import('../../server/agent-profiles.mjs')
+
+    const created = await createCustomAgentProfile({
+      name: 'expandable',
+      label: 'Expandable Agent',
+      systemPrompt: 'Start read-only.',
+      allowedTools: ['read_file', 'grep_files'],
+    })
+    expect(created.capabilityPolicy).toBe('review-only')
+
+    const withCommand = await updateCustomAgentProfile(created.id, {
+      allowedTools: ['read_file', 'grep_files', 'run_command'],
+    })
+    expect(withCommand.capabilityPolicy).toBe('readonly-research')
+    expect(withCommand.allowedTools).toEqual(['read_file', 'grep_files', 'run_command'])
+
+    const withEdit = await updateCustomAgentProfile(created.id, {
+      allowedTools: ['read_file', 'grep_files', 'run_command', 'write_file', 'edit_file'],
+    })
+    expect(withEdit.capabilityPolicy).toBe('code-edit')
+    expect((await getAgentProfile(created.id))).toMatchObject({
+      capabilityPolicy: 'code-edit',
+      allowedTools: ['read_file', 'grep_files', 'run_command', 'write_file', 'edit_file'],
+    })
+  })
+
+  it('preserves existing capabilityPolicy on non-tool updates and enforces explicit capabilityPolicy mismatches', async () => {
+    const { createCustomAgentProfile, updateCustomAgentProfile } = await import('../../server/agent-profiles.mjs')
+
+    const created = await createCustomAgentProfile({
+      name: 'validator',
+      label: 'Validator',
+      systemPrompt: 'Validate.',
+      allowedTools: ['read_file', 'grep_files', 'run_command'],
+      capabilityPolicy: 'safe-validation',
+    })
+
+    const toggled = await updateCustomAgentProfile(created.id, { enabledAsSubagent: false })
+    expect(toggled.capabilityPolicy).toBe('safe-validation')
+    expect(toggled.enabledAsSubagent).toBe(false)
+
+    await expect(updateCustomAgentProfile(created.id, {
+      allowedTools: ['read_file', 'write_file'],
+      capabilityPolicy: 'review-only',
+    })).rejects.toThrow('Tool write_file is not allowed by capability policy review-only')
+  })
+
+  it('persists and reloads managed custom agents created with an empty system prompt', async () => {
+    const { createCustomAgentProfile, getAgentProfile, listAgentProfiles } = await import('../../server/agent-profiles.mjs')
+
+    const created = await createCustomAgentProfile({
+      name: 'blank-prompt',
+      label: 'Blank Prompt',
+      systemPrompt: '',
+      allowedTools: ['read_file', 'write_file'],
+    })
+
+    const loaded = await getAgentProfile(created.id)
+    expect(loaded).toMatchObject({
+      id: created.id,
+      name: 'blank-prompt',
+      systemPrompt: '',
+      capabilityPolicy: 'code-edit',
+      allowedTools: ['read_file', 'write_file'],
+    })
+    const all = await listAgentProfiles({ includeDisabled: true })
+    expect(all.some((profile) => profile.id === created.id)).toBe(true)
+  })
 })

@@ -5,7 +5,7 @@ import { fetchJsonWithTimeout } from '../server-agent-http'
 import type { ServerAgentStateSnapshot } from '../server-agent-types'
 import type { ServerAgentCore } from './core'
 import { STATE_REQUEST_TIMEOUT_MS } from './core'
-import { adoptStateMessages, jsonValuesEqual } from './sse-state-frame'
+import { adoptStateMessages } from './sse-state-frame'
 
 const STATUS_REQUEST_TIMEOUT_MS = 10000
 
@@ -126,9 +126,6 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
       core.state.thinkingLevel = state.thinkingLevel as ThinkingLevel
       core.syncingThinkingLevel = false
     }
-    const previousAccessMode = core.state.accessMode
-    const previousExecutionTarget = core.state.executionTarget ?? null
-    const previousRemote = core.state.remote ?? null
     if (state.accessMode !== undefined || state.yoloMode !== undefined) {
       const nextAccessMode = normalizeAgentAccessMode(state.accessMode, agentAccessModeFromYoloMode(state.yoloMode))
       core.state.accessMode = nextAccessMode
@@ -164,23 +161,8 @@ export async function doRefreshStateFromServer(core: ServerAgentCore, options?: 
     if (state.worktree !== undefined) {
       core.state.worktree = state.worktree ?? null
     }
-    if (state.executionTarget !== undefined) {
-      core.state.executionTarget = state.executionTarget ?? null
-    }
     if (state.remote !== undefined) {
       core.state.remote = state.remote ?? null
-    }
-    const executionTargetChanged = !jsonValuesEqual(previousExecutionTarget, core.state.executionTarget ?? null)
-    const remoteChanged = !jsonValuesEqual(previousRemote, core.state.remote ?? null)
-    const accessModeChanged = core.state.accessMode !== previousAccessMode
-    if (executionTargetChanged || remoteChanged || accessModeChanged) {
-      core.emitToListeners({
-        type: 'execution_target_updated',
-        executionTarget: core.state.executionTarget ?? null,
-        remote: core.state.remote ?? null,
-        accessMode: core.state.accessMode,
-        yoloMode: core.state.yoloMode,
-      })
     }
     if (state.goal !== undefined) {
       const goalResult = core.goalStateController.adopt(normalizeGoalState(state.goal), goalSeqBeforeFetch)

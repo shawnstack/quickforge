@@ -48,7 +48,7 @@
 
 | 文件 | 行数 | 用途 |
 |------|------|------|
-| `i18n.ts` | 6118 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
+| `i18n.ts` | 6134 | 国际化（中/英）翻译和语言管理；`applyAppLanguageFromSnapshot` 供启动快照预应用（不写库不 reload）；surface 文案统一走 `appTranslations.en/zh`，新增/修改 surface 文案必须同时补中英键；**未知键兜到键名本身**（返回键名而不是 `undefined`、带 params 也不抛 `TypeError`），开发态再补一条 `console.warn` |
 | `error-messages.ts` | 42 | 已知上游代码异常文案的展示层国际化：`translateErrorMessage(message)` 以「精确/参数正则 → i18n key」规则表映射 pi-ai（Request was aborted、流异常结束）、ai-http-logger（AI stream idle/total timeout）、undici fetch failed 与 server-agent prompt HTTP 兜底等已知英文异常串；数据层保持原文（持久化、appendAssistantErrorMessageOnce 去重、subagent trace 去重都依赖原始文本），仅在展示层（message-actions 错误红块装饰、local-tools subagent 错误原因卡）调用；未匹配的动态正文原样显示 |
 | `error-noise.ts` | 7 | 良性错误噪音识别：`isResizeObserverLoopError(value)` 对字符串或 `Error.message` 匹配 `ResizeObserver loop`（覆盖 "completed with undelivered notifications" 与 "loop limit exceeded" 变体，普通对象不识别）；`main.tsx` 全局 error/unhandledrejection 入口命中即降级 `logger.debug`（`quickforge_debug=1` 才可见），真实错误仍按 error 级别上报 |
 | `pi-chat.ts` | 477 | Pi Chat 初始化和模型管理 |
@@ -57,7 +57,7 @@
 | `goal-edit.ts` | — | 目标安全保存编排：确认 pause、限时等待权威 paused 且非 streaming，再 revise；校验 session/goal/基线，支持取消只读等待，不重试 POST、客户端不另发 confirm/resume；服务端 revise 的新规划正常持久化后自动执行 |
 | `server-agent.ts` | 34 | 上帝模块治理⑥（2026-11-12）后的**门面**：只 re-export `ServerAgent` 类（`server-agent/agent.ts`）、`fetchActiveAgentStatuses`（`server-agent/runtime-status.ts`）与既有 SSE 单例/共享类型（`global-agent-sse-client.ts` / `server-agent-types.ts`）；导出面与拆分前逐名一致，21 个导入方零改动 |
 | `server-agent/` | — | ServerAgent 拆分目录（原 2817 行单文件，纯重构逐字迁出）：`core.ts`（`ServerAgentState` 状态形状 + `ServerAgentCore` 内部协作面：类在构造时以闭包构建一次，模块经 core 读写私有状态，不复制实现）；`agent.ts`（类本体：字段/构造/订阅/租约薄门面/prompt·steer·continue 等委托 + 静态工厂入口 + 私有 `handleSseEvent`/`applyLog`/watchdog，测试经 cast 触达的私有成员全部保留在类上）；HTTP 动作族 `prompt-actions.ts`（prompt/retry/steer/followUp/continue/abort + stash 消费）、`approval-actions.ts`（approve/reject/answerAsk）、`goal-actions.ts`（updateGoal/refreshGoalForSave）、`rollback-actions.ts`（会话回滚/轮级预检与执行/guards，轮级两方法走轻量 `AgentHttpTarget` 兼容原型实例）；状态同步族 `state-sync.ts`（`/state`·`/status` 执行体）；历史族 `messages-channel.ts`（分页拉消息）、`history-reconcile.ts`（拉尾对账+退避重试、hydrate/ensureFullHistory）；事件族 `sse-dispatch.ts`（26 case 分发，`返回 true`=原 `break` 由分发层转发、`false`=族内自行处理转发）+ 按事件族拆的 `sse-state-frame.ts`（state 帧）、`sse-run-lifecycle.ts`（agent_start/agent_end/message_update）、`sse-message-sync.ts`（message_end/turn_end/messages_replaced/resync）、`sse-tool-events.ts`（tool_execution_*→subagent/workflow 发布器）、`sse-approvals.ts`（审批与 ask）、`sse-goal-events.ts`、`sse-compaction-events.ts`（压缩通知/persist_degraded）、`sse-session-events.ts`（error/background_commands/session_lease）；`goal-iteration-markers.ts`（marker 窄合并/收集/重放）、`snapshot.ts`（initialStateFromSnapshot）、`factories.ts`（loadView/restore/create，实例化与坐标落地经 hooks 回到类）、`errors.ts`（服务端错误文案助手）、`runtime-status.ts`（侧栏状态轮询去抖） |
-| `server-agent-types.ts` | 281 | 共享类型与事件边界：ServerAgentLocalEvent、只读 type?: unknown 的 ServerAgentWireEvent；无运行时依赖（`AgentAccessMode` 为 type-only 取自 `agent-access-mode.ts`） |
+| `server-agent-types.ts` | 272 | 共享类型与事件边界：ServerAgentLocalEvent、只读 type?: unknown 的 ServerAgentWireEvent；无运行时依赖（`AgentAccessMode` 为 type-only 取自 `agent-access-mode.ts`） |
 | `server-agent-http.ts` | 16 | `fetchJsonWithTimeout`：请求超时、外部取消转发、JSON 解析与资源清理 |
 | `global-agent-sse-client.ts` | 357 | 全局 SSE 单例、按会话分发、连接状态订阅、重连退避与健康探测 |
 | `session-lease-client.ts` | 151 | 会话写入租约客户端：标签页级 `clientId`（sessionStorage，刷新不变/新标签页新值）、`acquireLease` / `takeOverLease` / `releaseLease`（`POST\|DELETE /api/agents/:id/lease`，带 `x-quickforge-client-id` 头）、`leaseSnapshotFromWire` 把 `{clientId}` 翻译成 `owner`/`observer`，20s 心跳常量；409 与网络失败一律不降级成「可写」 |
@@ -105,7 +105,7 @@
 | `message-queue-drainer.ts` | — | 基于 localStorage 的排队消息后台顺序发送器：per-session 防并发、顺序逐条发送、**只有 `ServerAgent.prompt` 明确返回 `true`（服务端 2xx 接受）才删条目**，静默未发送（已销毁 / 无写租约 / 已在流式）或抛错都保留队首并置 paused、agent 流式中不抢发、永不抛错；导出 `drainStoredMessageQueue`（把指定会话的排队消息从 localStorage 逐条自动发送到该会话）与 `pauseStoredMessageQueue`（置 paused 停止该会话后台续发）。前后台与「立即」共享 `sendQueueItem`：按会话限制同时只投递一条；`attachQueuePanel` 让回执更新当前面板，已卸载则重读最新存储，按原 ID 与文本核对后只处理该条，未接受保留消息，切回时不会抢发在途消息 |
 | `startup-model.ts` | 52 | 主聊天启动模型的当前目录精确匹配与安全回退 |
 | `http-storage-backend.ts` | 275 | HTTP Storage Backend 实现；`set` 成功后 fire-and-forget 写通启动设置快照（`app-settings-cache`）；provider-keys store 挂接 `provider-keys-cache` 内存缓存（get/has 读穿、set/delete/clear 写通 + 跨标签广播，fake/override 短路不污染缓存） |
-| `types.ts` | 118 | 应用层共享类型定义（会话元数据/数据、项目、草稿等）；`AgentAccessMode` 与三个 `agentAccessMode*` 纯函数已迁到 `agent-access-mode.ts`，此处仅 re-export 以保持 `@/lib/types` 旧导入路径（20 处环外消费方零改动）；`ServerAgent` / `ServerAgentContextCompaction` 为 type-only 具名导入（`@/lib/server-agent/agent`、`@/lib/server-agent-types`），不再经 `@/lib/server-agent` 门面 |
+| `types.ts` | 116 | 应用层共享类型定义（会话元数据/数据、项目、草稿等）；`AgentAccessMode` 与三个 `agentAccessMode*` 纯函数已迁到 `agent-access-mode.ts`，此处仅 re-export 以保持 `@/lib/types` 旧导入路径（20 处环外消费方零改动）；`ServerAgent` / `ServerAgentContextCompaction` 为 type-only 具名导入（`@/lib/server-agent/agent`、`@/lib/server-agent-types`），不再经 `@/lib/server-agent` 门面 |
 | `agent-access-mode.ts` | 17 | Agent 访问模式（`default` / `full-access`）契约：`AgentAccessMode` 类型与 `agentAccessModeFromYoloMode` / `normalizeAgentAccessMode` / `agentAccessModeToYoloMode` 纯函数（自 `types.ts` 逐字迁出，签名实现不变）；零 import，故 `server-agent/` 与 UI 都能直接依赖而不经 `types.ts`，切断 `types.ts ↔ server-agent` 运行时环 |
 | `utils.ts` | 6 | 通用工具函数（cn） |
 | `message-utils.ts` | 136 | 消息处理工具 |
@@ -161,7 +161,7 @@
 | `model-list-cache.ts` | 73 | 模型列表本地缓存：`quickforge:model-list-cache:v1`、schemaVersion 1、TTL 10 分钟，内存缓存优先 + localStorage 兜底 |
 | `model-preference.ts` | 25 | 模型偏好的存取形状：`storedModelPreference` 同时存 `modelRef` 与完整快照，`modelFromStoredPreference` 读取时容忍坏数据 |
 | `next-intents-parser.ts` | 347 | 输入预测与下一步建议（`<next>`）解析与签名工具：`stripNextIntentsTrailer` 跳过 Markdown 代码围栏与行内反引号代码段，仅剥离消息末尾行首的 `<next>...</next>`（流式与定稿均清理末尾未闭合独立行块，流式时同时隐去末尾行首 `<next` 前缀，避免正文引用被误截断；供 `message-utils.ts` 与 `content-parts.ts` 复用）；`normalizeNextIntentItems` / `normalizeNextIntentPrediction` 与 `resolveInlinePrediction` 归一化模型优先的单句输入框幽灵预测（区分显式 `null` 与历史缺字段回退）与最多 3 条建议项；`findTailTurnAssistantIndex`、`computeClientTurnSignature` 与 `readPersistedNextIntents` 负责尾轮助手定位、防过时 SSE 签名计算与持久化 `details.quickforgeNextIntents` 读取（供 `next-intents-store.ts`、`use-next-intents-surface.ts`、`MessageEditor.tsx` 与 `NextIntentsStrip.tsx` 消费） |
-| `next-intents-settings.ts` | 161 | 输入预测设置模块（`next-intent-settings` 键）：`enabled`（默认 `true`）、`displayStyle`（`inline`/`pills`，默认 `inline`）、`mode`（`auto`/`sidecar`/`rules`，默认 `auto`）与 `modelRef`（默认 `null` 跟随对话模型）的防御归一化；模块级缓存 + `useSyncExternalStore`（`useNextIntentsSettings`）+ `BroadcastChannel`（`quickforge-next-intents-settings`）跨标签实时生效，含 `loadSeq`/`writeSeq`/`cacheVersion` 竞态防覆写（由 `useAppBootstrap.ts`、`DefaultOptionsSettingsTab.tsx`、`useNextIntentsSettingsState.ts` 与 `use-next-intents-surface.ts` 消费） |
+| `next-intents-settings.ts` | 158 | 输入预测设置模块（`next-intent-settings` 键）：`enabled`（默认 `true`）、`inlineEnabled`（输入框内幽灵预测，默认 `true`）、`pillsEnabled`（输入框上方建议胶囊，默认 `true`，两者并行生效、互不干扰）、`mode`（`auto`/`sidecar`/`rules`，默认 `auto`）与 `modelRef`（默认 `null` 跟随对话模型）的防御归一化；模块级缓存 + `useSyncExternalStore`（`useNextIntentsSettings`）+ `BroadcastChannel`（`quickforge-next-intents-settings`）跨标签实时生效，含 `loadSeq`/`writeSeq`/`cacheVersion` 竞态防覆写（由 `useAppBootstrap.ts`、`DefaultOptionsSettingsTab.tsx`、`useNextIntentsSettingsState.ts` 与 `use-next-intents-surface.ts` 消费） |
 | `onboarding-settings.ts` | 160 | 新手引导状态持久化与展示门控（`onboarding-settings` 键）：版本号 `ONBOARDING_GUIDE_VERSION` 与 `firstUseGuideDismissed` 归一化；模块级缓存 + `useSyncExternalStore`（`useOnboardingSettings`）+ `BroadcastChannel`（`quickforge-onboarding-settings`）跨标签页同步，含单调 `loadSeq`/`writeSeq` 竞态防覆写；`shouldShowFirstUseGuide` 统一门控空态、`botMode`、`trace` 视图、历史会话与关闭状态 |
 | `open-session-from-settings.ts` | 38 | 从设置页打开会话的编排：先关设置页再排加载，可跳过「有没有持久化元数据」的预检——bot 会话首次发言前正是空壳（服务端会清理空会话，metadata 查不到不等于会话不存在），存在性交给 `loadSession` |
 | `pinned-summary-events.ts` | 13 | 会改变置顶摘要投影的 agent 事件集合（todos / 终端 subagent / 运行中 subagent / 后台命令各自的**结构性**边界）；刻意不含 `tool_execution_update`——它按服务端合帧率（约 20fps）原地刷 toolResult 行 |
@@ -190,7 +190,7 @@
 
 ## 核心模块
 
-### i18n.ts (6118 行)
+### i18n.ts (6134 行)
 
 **用途**: 国际化支持。包含中英文翻译字典和应用语言管理。
 
@@ -410,7 +410,7 @@
 - 失效路径：backend set/delete/clear 写穿、备份导入（`components/settings/tabs/BackupSettingsTab.tsx` 绕过 backend 直写服务端，成功后统一 `clearProviderKeysCache` + 广播）、跨标签 `BroadcastChannel('quickforge-sync')` `provider-keys-changed`（与 `useCrossTabSync` 共用频道、sourceTabId 自忽略、未知类型互相安全忽略）。
 - 通道惰性建立（首次产生缓存项或广播时）而非 import 期：Node 测试环境未关闭通道会挂住事件循环（建立时 `unref` 兜底），且缓存为空时不存在跨标签过期窗口；BroadcastChannel 不可用/监听器异常静默降级。
 
-### types.ts (118 行)
+### types.ts (116 行)
 
 **类型**: `BackgroundTaskStatus`, `ChatScope`, `ProjectInfo`, `SkillsScope`, `SkillSummary`, `RestoredDraft`, `QuickForgeSessionMetadata`, `QuickForgeSessionData`, `BackgroundTask`
 

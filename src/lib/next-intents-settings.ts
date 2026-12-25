@@ -7,24 +7,23 @@ const NEXT_INTENTS_BROADCAST_CHANNEL = 'quickforge-next-intents-settings'
 
 export type NextIntentsMode = 'auto' | 'sidecar' | 'rules'
 
-export type NextIntentsDisplayStyle = 'inline' | 'pills'
-
 export type NextIntentsSettings = {
   enabled: boolean
   mode: NextIntentsMode
-  displayStyle: NextIntentsDisplayStyle
+  inlineEnabled: boolean
+  pillsEnabled: boolean
   modelRef: ModelReference | null
 }
 
 export const DEFAULT_NEXT_INTENTS_SETTINGS: NextIntentsSettings = {
   enabled: true,
   mode: 'auto',
-  displayStyle: 'inline',
+  inlineEnabled: true,
+  pillsEnabled: true,
   modelRef: null,
 }
 
 const VALID_MODES = new Set<NextIntentsMode>(['auto', 'sidecar', 'rules'])
-const VALID_DISPLAY_STYLES = new Set<NextIntentsDisplayStyle>(['inline', 'pills'])
 
 let cachedNextIntentsSettings: NextIntentsSettings = { ...DEFAULT_NEXT_INTENTS_SETTINGS }
 let latestWriteSeq = 0
@@ -70,13 +69,11 @@ export function normalizeNextIntentsSettings(value: unknown): NextIntentsSetting
   const mode = typeof source.mode === 'string' && VALID_MODES.has(source.mode as NextIntentsMode)
     ? (source.mode as NextIntentsMode)
     : DEFAULT_NEXT_INTENTS_SETTINGS.mode
-  const displayStyle = typeof source.displayStyle === 'string' && VALID_DISPLAY_STYLES.has(source.displayStyle as NextIntentsDisplayStyle)
-    ? (source.displayStyle as NextIntentsDisplayStyle)
-    : DEFAULT_NEXT_INTENTS_SETTINGS.displayStyle
   return {
     enabled: source.enabled !== false,
     mode,
-    displayStyle,
+    inlineEnabled: source.inlineEnabled !== false,
+    pillsEnabled: source.pillsEnabled !== false,
     modelRef: normalizeModelRef(source.modelRef),
   }
 }

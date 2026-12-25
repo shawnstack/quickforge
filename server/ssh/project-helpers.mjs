@@ -63,13 +63,30 @@ export async function registerSshProject({ hostId, remotePath, name }) {
   return { project, projects: updated.projects }
 }
 
-/** Discover instruction files (AGENTS.md / CLAUDE.md) from a connected remote SSH workspace. */
-export async function discoverRemoteProjectInstructions(projectContext) {
+/** Return a cache key representing the live SSH connection state for remote project instructions, or null if not ready. */
+export function getRemoteInstructionsSyncKey(projectContext) {
+  if (!projectContext?.backend?.isRemote) return null
+  const hostId = projectContext.remote?.hostId
+  if (!hostId) return null
+  const status = sshConnectionManager.getStatus(hostId)
+  if (status.status !== 'ready') return null
+  return `${hostId}:${projectContext.workspaceRoot || ''}:${status.connectedAt ?? 'ready'}`
+}
+
+/** Discover instruction files (AGENTS.md / CLAUDE.md) from a remote SSH workspace, optionally connecting on demand. */
+export async function discoverRemoteProjectInstructions(projectContext, options = {}) {
   if (!projectContext?.backend?.isRemote) return []
   const hostId = projectContext.remote?.hostId
   if (!hostId) return []
   const status = sshConnectionManager.getStatus(hostId)
-  if (status.status !== 'ready') return []
+  if (status.status !== 'ready') {
+    if (options.connectIfNeeded !== true) return []
+    try {
+      await sshConnectionManager.ensureConnected(hostId)
+    } catch {
+      return []
+    }
+  }
   try {
     const discovered = await projectContext.backend.discoverWorkspace()
     if (!Array.isArray(discovered?.instructions)) return []
@@ -107,17 +124,19 @@ export async function resolveProjectInstructionsScope({
     ? (isRemoteContext ? options.workspaceRoot.trim() : resolveLocalPath(options.workspaceRoot.trim()))
     : (worktreeOverride ? (isRemoteContext ? worktreeOverride.path : resolveLocalPath(worktreeOverride.path)) : null)
 
+  const connectIfNeeded = options?.connectRemoteIfNeeded === true
+
   if (isRemoteContext && explicitContext) {
     project = explicitContext.project || project
     projectWorkspaceRoot = explicitWorkspaceRoot || explicitContext.workspaceRoot
-    projectInstructionSources = await discoverRemoteProjectInstructions(explicitContext)
+    projectInstructionSources = await discoverRemoteProjectInstructions(explicitContext, { connectIfNeeded })
   } else if (projectId) {
     try {
       const context = await projectContextFromId(projectId)
       project = context.project
       projectWorkspaceRoot = explicitWorkspaceRoot || context.workspaceRoot
       if (context.isRemote) {
-        projectInstructionSources = await discoverRemoteProjectInstructions(context)
+        projectInstructionSources = await discoverRemoteProjectInstructions(context, { connectIfNeeded })
       } else {
         projectInstructionSources = await readLocalSources(localCandidates(projectWorkspaceRoot))
         if (projectInstructionSources.length === 0 && explicitWorkspaceRoot && explicitWorkspaceRoot !== context.workspaceRoot) {

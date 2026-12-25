@@ -134,4 +134,33 @@ QuickForge instructions.
     expect(reviewer.source).toBe('project')
     expect(reviewer.relativePath).toBe('.quickforge/agents/reviewer.md')
   })
+
+  it('loads managed QuickForge markdown files with an empty body while ignoring unmanaged empty files', () => {
+    const managed = agentProfileFromMarkdown('/user/.quickforge/agents/empty-managed.md', `---
+id: "agent-empty"
+name: empty-managed
+label: "Empty Managed"
+source: user
+managed: true
+managedBy: quickforge
+readonly: false
+tools: read_file, write_file
+capabilityPolicy: code-edit
+---
+`)
+    expect(managed).toMatchObject({
+      id: 'agent-empty',
+      name: 'empty-managed',
+      systemPrompt: '',
+      managed: true,
+      managedBy: 'quickforge',
+      readonly: false,
+    })
+
+    const unmanaged = agentProfileFromMarkdown('/workspace/.claude/agents/empty-external.md', `---
+name: empty-external
+---
+`)
+    expect(unmanaged).toBeNull()
+  })
 })

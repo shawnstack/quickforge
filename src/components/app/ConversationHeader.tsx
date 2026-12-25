@@ -64,8 +64,7 @@ export function ConversationHeader({
   gitDirtyCount,
   worktree,
   sshRemote,
-  sshExecutionTarget,
-  onChangeSshExecutionTarget,
+  sshProjectRemote,
   branchMenuOpen,
   onBranchMenuToggle,
   onCheckout,
@@ -104,8 +103,7 @@ export function ConversationHeader({
   gitDirtyCount: number
   worktree?: SessionWorktree | null
   sshRemote?: SshRemoteInfo | null
-  sshExecutionTarget?: SshExecutionTarget | null
-  onChangeSshExecutionTarget?: (target: SshExecutionTarget | null) => Promise<void> | void
+  sshProjectRemote?: SshExecutionTarget | null
   branchMenuOpen: boolean
   onBranchMenuToggle: () => void
   onCheckout: GitBranchMenuCallbacks['onCheckout']
@@ -261,9 +259,7 @@ export function ConversationHeader({
           {!mobileShell && !isMobileViewport && !isBotSession ? (
             <SessionSshTargetBadge
               remote={sshRemote}
-              executionTarget={sshExecutionTarget}
-              canSwitch={Boolean(onChangeSshExecutionTarget)}
-              onChangeTarget={onChangeSshExecutionTarget}
+              projectRemote={sshProjectRemote}
             />
           ) : null}
           {!mobileShell && !isMobileViewport && projectId && (gitRepository || isWorktreeSession) && displayedBranch ? (

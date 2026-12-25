@@ -45,7 +45,7 @@ async function writeFileLocked(params, context, runtime) {
   await backupFileBeforeWrite(context?.sessionId, file, existed ? oldText : null, {
     relativePath, workspaceRoot: getToolWorkspaceRoot(context), afterContent: content,
     turnId: context?.turnId ?? null, toolCallId: runtime?.toolCallId ?? null,
-    backend: context?.backend, remoteTarget: context?.executionTarget || context?.project?.remote || null,
+    backend: context?.backend, remoteTarget: context?.project?.remote || null,
   })
 
   if (context?.backend?.isRemote) {
@@ -123,7 +123,7 @@ async function editFileLocked(params, context, runtime) {
   await backupFileBeforeWrite(context?.sessionId, file, text, {
     relativePath, workspaceRoot: getToolWorkspaceRoot(context), afterContent: nextText,
     turnId: context?.turnId ?? null, toolCallId: runtime?.toolCallId ?? null,
-    backend: context?.backend, remoteTarget: context?.executionTarget || context?.project?.remote || null,
+    backend: context?.backend, remoteTarget: context?.project?.remote || null,
   })
 
   if (context?.backend?.isRemote) {

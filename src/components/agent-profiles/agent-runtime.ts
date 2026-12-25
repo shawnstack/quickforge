@@ -1,6 +1,6 @@
 export const DEFAULT_MAX_RUNTIME_MINUTES = 60
 export const MIN_RUNTIME_MINUTES = 1000 / 60_000
-export const MAX_RUNTIME_MINUTES = 60
+export const MAX_RUNTIME_MINUTES = 120
 
 const millisecondsPerMinute = 60_000
 const minimumRuntimeMs = 1000

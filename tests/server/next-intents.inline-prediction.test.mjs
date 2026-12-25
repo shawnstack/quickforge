@@ -123,11 +123,30 @@ describe('next-intents inline prediction parser & sidecar polish', () => {
     ])
     const fin = finalizeNextIntentsBeforePersistSync(session, {
       endStatus: 'idle',
-      settingsOverride: { enabled: true, mode: 'sidecar', displayStyle: 'inline', modelRef: null },
+      settingsOverride: { enabled: true, mode: 'sidecar', inlineEnabled: true, pillsEnabled: true, modelRef: null },
     })
     expect(fin.shouldScheduleSidecar).toBe(true)
     expect(fin.items.length).toBeGreaterThan(0)
     expect(fin.prediction).toBeNull()
     expect(session.agent.state.messages[1].details.quickforgeNextIntents.prediction).toBeNull()
+
+    const disabledSession = createFakeSession([
+      { role: 'user', content: '改下校验' },
+      {
+        role: 'assistant',
+        id: 'a-disabled',
+        content: [
+          { type: 'toolCall', id: 'c1', name: 'edit_file', arguments: { path: 'src/auth.ts' } },
+          { type: 'text', text: '改好了。' },
+        ],
+      },
+    ])
+    const skippedFin = finalizeNextIntentsBeforePersistSync(disabledSession, {
+      endStatus: 'idle',
+      settingsOverride: { enabled: true, mode: 'sidecar', inlineEnabled: false, pillsEnabled: false, modelRef: null },
+    })
+    expect(skippedFin.items).toEqual([])
+    expect(skippedFin.prediction).toBeNull()
+    expect(skippedFin.shouldScheduleSidecar).toBe(false)
   })
 })

@@ -11,7 +11,6 @@ import { logger } from '../utils/logger.mjs'
 import { createRequestAbortState, isAbortError } from './workspace-request-control.mjs'
 import { sendPresentationAttachment } from './workspace-presentation-service.mjs'
 import { isAuthenticatedAppClient } from '../access-policy.mjs'
-import { executionTargetFromSearchParams } from './workspace-remote-service.mjs'
 import {
   listWorkspaceChildren,
   searchWorkspace,
@@ -49,14 +48,13 @@ export { handleGitApi } from './workspace-git-routes.mjs'
 
 async function projectContextFromUrl(url) {
   const projectId = url.searchParams.get('projectId')
-  const executionTarget = executionTargetFromSearchParams(url.searchParams)
-  if (!projectId && !executionTarget) {
+  if (!projectId) {
     const error = new Error('projectId is required')
     error.statusCode = 400
     throw error
   }
   const worktreePath = url.searchParams.get('worktreePath') || undefined
-  return resolveWorkspaceContext(projectId || 'default', worktreePath, { executionTarget })
+  return resolveWorkspaceContext(projectId, worktreePath)
 }
 
 async function handleWorkspaceChildren(req, res, url) {
@@ -141,8 +139,7 @@ async function handleWorkspacePreview(req, res, url) {
     }
 
     const worktreePath = url.searchParams.get('worktreePath') || undefined
-    const executionTarget = executionTargetFromSearchParams(url.searchParams)
-    const context = await resolveWorkspaceContext(projectId, worktreePath, { executionTarget })
+    const context = await resolveWorkspaceContext(projectId, worktreePath)
     const preview = await inspectWorkspacePreviewFile(context, relativePath)
     const etag = buildPreviewEtag(preview.stat)
     if (url.searchParams.get('__quickforge_check') === '1') {
@@ -207,7 +204,7 @@ async function handleWorkspaceResolvePath(req, res) {
   }
 
   const worktreePath = typeof body?.worktreePath === 'string' ? body.worktreePath : undefined
-  const context = await resolveWorkspaceContext(projectId, worktreePath, { executionTarget: body?.executionTarget })
+  const context = await resolveWorkspaceContext(projectId, worktreePath)
   const file = resolveWorkspacePath(inputPath, context)
   let isFile
   try {

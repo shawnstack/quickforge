@@ -16,6 +16,8 @@ import {
   sameWorktreePath,
 } from '../worktree-service.mjs'
 import { createRemoteGitWorktree } from '../ssh/remote-worktree.mjs'
+import { getRemoteInstructionsSyncKey } from '../ssh/project-helpers.mjs'
+import { sshConnectionManager } from '../ssh/connection-manager.mjs'
 import { readWorktreeSettings } from '../worktree-settings.mjs'
 import { readStore } from '../storage.mjs'
 import { getGlobalMemoryRevision, getWorkspaceMemoryRevision, isGlobalMemoryEnabled } from '../global-memory.mjs'
@@ -26,11 +28,7 @@ import { getNextIntentsSettingsRevision } from '../next-intents/settings.mjs'
 import { buildSystemPrompt } from '../session-utils.mjs'
 import { goalViewV2, normalizeGoalV2 } from '../goal/state.mjs'
 import { sessionSkillsContext } from '../tool-wiring.mjs'
-import {
-  normalizeExecutionTarget,
-  normalizePosixPath,
-  resolveRemoteWorkspaceContext,
-} from '../workspace-backend/index.mjs'
+import { normalizePosixPath } from '../workspace-backend/index.mjs'
 import { normalizePersistedExternalReadPaths } from '../external-read-paths.mjs'
 
 export function agentProfileSystemPrompt(agentProfile) {
@@ -156,11 +154,19 @@ export async function resolveSessionWorktree(baseContext, rawWorktree) {
   return { projectContext: baseContext, worktree: null }
 }
 
-export async function resolvedSessionSystemPrompt(projectId, agentProfile, source = null, projectContext = null, worktree = null) {
+export async function resolvedSessionSystemPrompt(
+  projectId,
+  agentProfile,
+  source = null,
+  projectContext = null,
+  worktree = null,
+  options = {},
+) {
   const allowNextIntents = allowsNextIntentsPrompt(agentProfile, source)
   const promptOptions = {
     allowNextIntents,
     ...(projectContext?.isRemote ? { projectContext } : {}),
+    ...(options?.connectRemoteIfNeeded ? { connectRemoteIfNeeded: true } : {}),
     ...(worktree && worktree.status !== 'missing' && worktree.path
       ? { workspaceRoot: projectContext?.workspaceRoot || worktree.path, worktree }
       : {}),
@@ -233,13 +239,29 @@ export async function reconcileSessionRuntimeConfig(session) {
   const nextIntentsRevision = getNextIntentsSettingsRevision()
   const skillsSelection = skillsSelectionForSession(await readProjectConfig(), session.projectId)
 
+  let nextRemoteInstructionsKey = session.remoteInstructionsKey ?? null
+  let remoteInstructionsChanged = false
+  if (session.projectContext?.isRemote && session.managedSystemPrompt !== false) {
+    const hostId = session.projectContext.remote?.hostId
+    let liveRemoteKey = getRemoteInstructionsSyncKey(session.projectContext)
+    if (!liveRemoteKey && hostId) {
+      await sshConnectionManager.ensureConnected(hostId).catch(() => {})
+      liveRemoteKey = getRemoteInstructionsSyncKey(session.projectContext)
+    }
+    if (liveRemoteKey && liveRemoteKey !== session.remoteInstructionsKey) {
+      nextRemoteInstructionsKey = liveRemoteKey
+      remoteInstructionsChanged = true
+    }
+  }
+
   const memoryChanged = session.memoryEnabled !== memoryEnabled || session.memoryRevision !== memoryRevision
   const workingMemoryChanged = session.workingMemoryEnabled !== workingMemoryEnabled || session.workingMemoryRevision !== workingMemoryRevision
   const experiencesChanged = session.experiencesRevision !== experiencesRevision
   const pluginsChanged = session.pluginsRevision !== pluginsRevision
   const nextIntentsChanged = session.nextIntentsRevision !== nextIntentsRevision
   const skillsChanged = !sameSkillSelection(sessionSkillsContext(session), skillsSelection)
-  if (!memoryChanged && !workingMemoryChanged && !experiencesChanged && !pluginsChanged && !nextIntentsChanged && !skillsChanged) return false
+  const configChanged = memoryChanged || workingMemoryChanged || experiencesChanged || pluginsChanged || nextIntentsChanged || skillsChanged
+  if (!configChanged && !remoteInstructionsChanged) return false
 
   session.memoryEnabled = memoryEnabled
   session.memoryRevision = memoryRevision
@@ -250,6 +272,9 @@ export async function reconcileSessionRuntimeConfig(session) {
   session.nextIntentsRevision = nextIntentsRevision
   session.globalSkillNames = skillsSelection.globalSkillNames
   session.projectSkillNames = skillsSelection.projectSkillNames
+  if (remoteInstructionsChanged) {
+    session.remoteInstructionsKey = nextRemoteInstructionsKey
+  }
 
   if (session.managedSystemPrompt !== false) {
     session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
@@ -258,9 +283,10 @@ export async function reconcileSessionRuntimeConfig(session) {
       session.source,
       session.projectContext,
       session.worktree,
+      { connectRemoteIfNeeded: remoteInstructionsChanged },
     )
   }
-  return true
+  return configChanged
 }
 
 /**
@@ -271,7 +297,6 @@ export async function resolveSessionCreationContext({
   scope = 'global',
   projectId,
   worktree: rawWorktree = null,
-  executionTarget: rawExecutionTarget = null,
   systemPrompt,
   model,
   modelRef,
@@ -294,11 +319,6 @@ export async function resolveSessionCreationContext({
     }
   }
   projectContext ??= defaultGlobalWorkspaceContext()
-
-  const resolvedExecutionTarget = normalizeExecutionTarget(rawExecutionTarget)
-  if (resolvedExecutionTarget) {
-    projectContext = await resolveRemoteWorkspaceContext(projectContext, resolvedExecutionTarget)
-  }
 
   let resolvedWorktree = null
   if (scope === 'project' && projectId && rawWorktree) {
@@ -365,11 +385,15 @@ export async function resolveSessionCreationContext({
   const initialPluginsRevision = getPluginsRevision()
   const initialNextIntentsRevision = getNextIntentsSettingsRevision()
 
+  const initialRemoteInstructionsKey = systemPrompt == null
+    ? getRemoteInstructionsSyncKey(projectContext)
+    : null
+
   return {
     initialGoal,
     projectContext,
     resolvedWorktree,
-    resolvedExecutionTarget: resolvedExecutionTarget || projectContext?.executionTarget || null,
+    initialRemoteInstructionsKey,
     skillsContext,
     resolvedSystemPrompt,
     resolvedAgentProfile,
@@ -395,7 +419,7 @@ export function createSessionRecord({
   projectContext,
   projectId,
   worktree = null,
-  executionTarget = null,
+  initialRemoteInstructionsKey = null,
   source,
   accessMode,
   resolvedYoloMode,
@@ -436,7 +460,7 @@ export function createSessionRecord({
     projectContext,
     projectId,
     worktree: worktree || null,
-    executionTarget: executionTarget || null,
+    remoteInstructionsKey: initialRemoteInstructionsKey || null,
     authorizedExternalReadPaths: normalizePersistedExternalReadPaths(config.authorizedExternalReadPaths),
     source: typeof source === 'string' && source.trim() ? source.trim() : null,
     accessMode,

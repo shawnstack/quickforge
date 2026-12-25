@@ -3,7 +3,6 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { projectContextFromId } from './project-config.mjs'
 import {
-  applyExecutionTargetOverride,
   createRemoteSshWorkspaceBackend,
   normalizePosixPath,
 } from './workspace-backend/index.mjs'
@@ -169,7 +168,7 @@ export async function assertValidRemoteProjectWorktree(baseContext, worktreePath
  * standard `projectContextFromId(projectId)` context unchanged.
  */
 export async function resolveWorkspaceContext(projectId, worktreePath, options = {}) {
-  const baseContext = await applyExecutionTargetOverride(await projectContextFromId(projectId), options)
+  const baseContext = await projectContextFromId(projectId)
   const trimmed = typeof worktreePath === 'string' ? worktreePath.trim() : ''
   if (baseContext?.isRemote) {
     const mainRoot = normalizePosixPath(baseContext.mainWorkspaceRoot || baseContext.workspaceRoot || '/')

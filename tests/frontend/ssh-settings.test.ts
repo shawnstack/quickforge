@@ -153,32 +153,20 @@ describe('SSH feature enable/disable setting', () => {
     unsubscribe()
   })
 
-  it('hides SessionSshTargetBadge immediately for local sessions when toggled off, without remounting', async () => {
+  it('does not render SessionSshTargetBadge for local projects regardless of SSH toggle', async () => {
     const { storage } = makeMockStorage({ get: vi.fn().mockResolvedValue({ enabled: true }) })
-    const onChangeTarget = vi.fn()
     act(() => {
-      root.render(createElement(SessionSshTargetBadge, { canSwitch: true, onChangeTarget }))
+      root.render(createElement(SessionSshTargetBadge, { remote: null, projectRemote: null }))
     })
     expect(container.innerHTML).toBe('')
     await act(async () => {
       await loadSshSettings(storage)
     })
-    expect(container.querySelector('button')).not.toBeNull()
-    expect(container.textContent).toContain('SSH')
-
-    await act(async () => {
-      await saveSshSettings(storage, { enabled: false })
-    })
     expect(container.querySelector('button')).toBeNull()
     expect(container.innerHTML).toBe('')
-
-    await act(async () => {
-      await saveSshSettings(storage, { enabled: true })
-    })
-    expect(container.querySelector('button')).not.toBeNull()
   })
 
-  it('keeps active remote badge visible with switch-back-to-local when SSH is disabled, then hides once switched back', async () => {
+  it('keeps active remote project badge visible when SSH toggle is disabled, then stops SSE on switch back to local project', async () => {
     const stopStream = vi.fn()
     const startEventStream = vi.fn(() => stopStream)
     useSshStore.setState({
@@ -189,10 +177,9 @@ describe('SSH feature enable/disable setting', () => {
     })
     applySshSettingsValue({ enabled: false })
 
-    const onChangeTarget = vi.fn().mockResolvedValue(undefined)
     const remote = makeRemote()
     act(() => {
-      root.render(createElement(SessionSshTargetBadge, { remote, canSwitch: true, onChangeTarget }))
+      root.render(createElement(SessionSshTargetBadge, { remote }))
     })
     expect(startEventStream).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain('Prod Box')
@@ -200,18 +187,11 @@ describe('SSH feature enable/disable setting', () => {
     act(() => {
       container.querySelector('button')!.click()
     })
-    expect(container.textContent).toContain('sshSwitchBackToLocal')
-    expect(container.textContent).not.toContain('sshChangeSessionTarget')
-
-    await act(async () => {
-      Array.from(container.querySelectorAll('button'))
-        .find((button) => button.textContent?.includes('sshSwitchBackToLocal'))!
-        .click()
-    })
-    expect(onChangeTarget).toHaveBeenCalledWith(null)
+    expect(container.textContent).toContain('sshConnect')
+    expect(container.textContent).toContain('sshManageHosts')
 
     act(() => {
-      root.render(createElement(SessionSshTargetBadge, { remote: null, executionTarget: null, canSwitch: true, onChangeTarget }))
+      root.render(createElement(SessionSshTargetBadge, { remote: null, projectRemote: null }))
     })
     expect(container.innerHTML).toBe('')
     expect(stopStream).toHaveBeenCalledTimes(1)

@@ -1,8 +1,6 @@
 import { agentSessions } from './agent-session-store.mjs'
 import { restoreAgent, refreshSessionModelBinding } from './agent-session-lifecycle.mjs'
-import { reconcileSessionRuntimeConfig, resolvedSessionSystemPrompt } from './session-lifecycle/runtime-init.mjs'
-import { projectContextFromId, defaultGlobalWorkspaceContext } from './project-config.mjs'
-import { normalizeExecutionTarget, resolveRemoteWorkspaceContext } from './workspace-backend/index.mjs'
+import { reconcileSessionRuntimeConfig } from './session-lifecycle/runtime-init.mjs'
 import { getPluginsRevision } from './plugins/runtime-state.mjs'
 import { rebuildSessionTools } from './agent-tool-assembly.mjs'
 import { persistSession } from './agent-persistence.mjs'
@@ -130,78 +128,6 @@ export async function updateSessionAccessMode(sessionId, accessMode) {
 
 export async function updateSessionYoloMode(sessionId, yoloMode) {
   return updateSessionAccessMode(sessionId, yoloMode ? AGENT_ACCESS_MODE_FULL_ACCESS : AGENT_ACCESS_MODE_DEFAULT)
-}
-
-/** Switch or clear a session's remote SSH execution target and rebuild tools/system prompt. */
-export async function updateSessionExecutionTarget(sessionId, rawTarget) {
-  let session = agentSessions.get(sessionId)
-  if (!session) session = await restoreAgent(sessionId)
-  if (!session) {
-    throw Object.assign(new Error('Session not found'), { statusCode: 404 })
-  }
-  if (session.agent?.state?.isStreaming) {
-    throw Object.assign(new Error('Cannot switch execution target while session is running'), { statusCode: 409 })
-  }
-
-  const normalized = normalizeExecutionTarget(rawTarget)
-  let baseContext = null
-  if (session.projectId) {
-    baseContext = await projectContextFromId(session.projectId).catch(() => null)
-  }
-  baseContext ??= defaultGlobalWorkspaceContext()
-
-  const nextContext = normalized
-    ? await resolveRemoteWorkspaceContext(baseContext, normalized)
-    : baseContext
-
-  const previousProjectContext = session.projectContext
-  const previousExecutionTarget = session.executionTarget
-  const previousAccessMode = session.accessMode
-  const previousYoloMode = session.yoloMode
-  const previousSystemPrompt = session.agent.state.systemPrompt
-  const mutation = beginSessionMutation(session)
-  session.projectContext = nextContext
-  session.executionTarget = normalized || nextContext?.executionTarget || null
-  if (nextContext?.remote?.disallowYolo && session.accessMode === AGENT_ACCESS_MODE_FULL_ACCESS) {
-    session.accessMode = AGENT_ACCESS_MODE_DEFAULT
-    session.yoloMode = false
-  }
-  if (session.managedSystemPrompt !== false) {
-    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
-      session.projectId,
-      session.agentProfile,
-      session.source,
-      session.projectContext,
-      session.worktree,
-    )
-  }
-  await rebuildSessionTools(session)
-  const persisted = await persistSession(session)
-  if (persisted === null) {
-    if (ownsSessionMutation(session, mutation)) {
-      session.projectContext = previousProjectContext
-      session.executionTarget = previousExecutionTarget
-      session.accessMode = previousAccessMode
-      session.yoloMode = previousYoloMode
-      session.agent.state.systemPrompt = previousSystemPrompt
-      try {
-        await rebuildSessionTools(session)
-      } catch (error) {
-        logger.warn(`Failed to rebuild session tools after rolling back the execution target for ${sessionId}: ${error?.message || error}`, { sessionId })
-      }
-    }
-    throw sessionPersistFailedError('Failed to persist the execution target. Try again.')
-  }
-
-  const state = getSessionState(sessionId)
-  emitSessionEvent(session, { type: 'state', ...state })
-  return {
-    sessionId,
-    executionTarget: session.executionTarget,
-    remote: session.projectContext?.remote || null,
-    accessMode: session.accessMode,
-    yoloMode: session.yoloMode,
-  }
 }
 
 /**

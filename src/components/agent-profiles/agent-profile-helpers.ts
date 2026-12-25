@@ -164,13 +164,42 @@ export function buildAgentPayload(form: AgentFormState) {
   }
 }
 
+export type AgentFormValidationErrorKey =
+  | 'agentNameRequired'
+  | 'agentNameInvalid'
+  | 'agentLabelRequired'
+  | 'agentToolsRequired'
+  | 'agentMaxRuntimeInvalid'
+  | 'agentMaxToolCallsInvalid'
+  | 'agentFixedModelRequired'
+
+const agentNameRegex = /^[a-z][a-z0-9_-]{1,39}$/
+
+export function validateAgentForm(
+  form: AgentFormState,
+  options?: { builtin?: boolean },
+): AgentFormValidationErrorKey | null {
+  if (!options?.builtin) {
+    const normalizedName = form.name.trim().toLowerCase()
+    if (!normalizedName) return 'agentNameRequired'
+    if (!agentNameRegex.test(normalizedName)) return 'agentNameInvalid'
+    if (!form.label.trim()) return 'agentLabelRequired'
+    if (form.allowedTools.length === 0) return 'agentToolsRequired'
+    if (!isMaxRuntimeMinutesValid(form.maxRuntimeMinutes)) return 'agentMaxRuntimeInvalid'
+    const rawMaxToolCalls = form.maxToolCalls.trim()
+    if (rawMaxToolCalls) {
+      const parsedToolCalls = Number(rawMaxToolCalls)
+      if (!Number.isInteger(parsedToolCalls) || parsedToolCalls <= 0 || parsedToolCalls > 300) {
+        return 'agentMaxToolCallsInvalid'
+      }
+    }
+  }
+  if (form.modelMode === 'fixed' && !form.fixedModelValue) return 'agentFixedModelRequired'
+  return null
+}
+
 export function agentFormIsValid(form: AgentFormState) {
-  return Boolean(
-    form.name.trim()
-    && form.label.trim()
-    && form.allowedTools.length > 0
-    && isMaxRuntimeMinutesValid(form.maxRuntimeMinutes),
-  )
+  return validateAgentForm(form) === null
 }
 
 export function computeAgentMenuPosition(rect: DOMRect, viewportWidth: number, viewportHeight: number): AgentMenuPosition {

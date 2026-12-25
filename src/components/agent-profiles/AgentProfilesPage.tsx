@@ -12,7 +12,6 @@ import { AgentProfileForm } from './AgentProfileForm'
 import { AgentProfileList } from './AgentProfileList'
 import {
   agentFormFromProfile,
-  agentFormIsValid,
   buildAgentPayload,
   computeAgentMenuPosition,
   defaultAgentForm,
@@ -20,6 +19,7 @@ import {
   modelOptionValue,
   modelRefFromOption,
   requestJson,
+  validateAgentForm,
   type AgentFormState,
   type AgentMenuPosition,
   type AgentProfile,
@@ -166,6 +166,7 @@ export function AgentProfilesPage() {
   }
 
   function updateAgentForm<K extends keyof AgentFormState>(key: K, value: AgentFormState[K]) {
+    setError('')
     setAgentForm((current) => ({ ...current, [key]: value }))
   }
 
@@ -179,6 +180,7 @@ export function AgentProfilesPage() {
   }
 
   function toggleAgentTool(toolName: string) {
+    setError('')
     setAgentForm((current) => ({
       ...current,
       allowedTools: current.allowedTools.includes(toolName)
@@ -243,7 +245,11 @@ export function AgentProfilesPage() {
   }
 
   async function handleSaveAgent() {
-    if (!editingAgent?.builtin && !agentFormIsValid(agentForm)) return
+    const validationError = validateAgentForm(agentForm, { builtin: editingAgent?.builtin })
+    if (validationError) {
+      setError(t(validationError))
+      return
+    }
     setAgentLoading(true)
     setError('')
     const savedThinkingLevel =

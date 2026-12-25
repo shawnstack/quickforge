@@ -5,20 +5,13 @@ import type { GoalState } from '@/lib/goal'
 import type { SelectedCapability } from '@/lib/selected-capabilities'
 import type { SessionLeaseSnapshot } from '@/lib/session-lease-client'
 import type { SessionWorktree } from '@/lib/worktree-types'
-import type { SshExecutionTarget, SshRemoteInfo } from '@/lib/ssh-types'
+import type { SshRemoteInfo } from '@/lib/ssh-types'
 
 export type ServerAgentLocalEvent =
   | AgentEvent
   | { type: 'error'; error: string }
   | { type: 'goal_updated'; goal: GoalState | null }
   | { type: 'worktree_updated'; worktree: SessionWorktree | null }
-  | {
-      type: 'execution_target_updated'
-      executionTarget: SshExecutionTarget | null
-      remote: SshRemoteInfo | null
-      accessMode: AgentAccessMode
-      yoloMode: boolean
-    }
   | { type: 'message_metadata_updated' }
   | { type: 'session_lease'; lease: SessionLeaseSnapshot }
   | { type: 'title_updated'; title: string; titleSource?: string }
@@ -159,7 +152,6 @@ export type ServerAgentConfig = {
     goal?: GoalState | null
     title?: string
     worktree?: SessionWorktree | null
-    executionTarget?: SshExecutionTarget | null
     remote?: SshRemoteInfo | null
     stateVersion?: number
     source?: string
@@ -276,6 +268,5 @@ export type ServerAgentStateSnapshot = {
   goal?: GoalState | null
   /** Bound git worktree metadata; null/absent means main project workspace. */
   worktree?: SessionWorktree | null
-  executionTarget?: SshExecutionTarget | null
   remote?: SshRemoteInfo | null
 }

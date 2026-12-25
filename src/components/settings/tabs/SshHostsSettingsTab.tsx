@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useSshStore } from '@/stores/ssh-store'
 import { useProjectStore } from '@/stores/project-store'
+import { useUIStore } from '@/stores/ui-store'
 import {
   fetchSshConfigImportCandidates,
   importSshConfigHostsApi,
@@ -94,7 +95,7 @@ export function SshHostsSettingsTab() {
     setBannerNotice(null)
     try {
       const isReady = statuses[host.id]?.status === 'ready'
-      await connectHost(host.id, isReady ? { test: true, forceReconnect: true } : { test: true })
+      await connectHost(host.id, isReady ? { forceReconnect: true } : { forceReconnect: false })
       setBannerNotice(`${host.name}: ${t('sshConnectedReady')}`)
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : String(err))
@@ -329,30 +330,36 @@ export function SshHostsSettingsTab() {
                       variant="outline"
                       size="sm"
                       disabled={busy}
-                      onClick={() => void handleConnect(host)}
+                      onClick={() => setRemoteProjectHostId(host.id)}
+                      title={t('sshAddRemoteProject')}
                     >
-                      {busy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <PlugZap className="mr-1 h-3.5 w-3.5" />}
-                      {st?.status === 'ready' ? t('sshReconnect') : t('sshTestConnect')}
+                      <FolderPlus className="mr-1 h-3.5 w-3.5" />
+                      {t('sshAddRemoteProject')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      disabled={busy}
+                      onClick={() => void handleConnect(host)}
+                      title={st?.status === 'ready' ? t('sshReconnect') : t('sshConnect')}
+                      aria-label={st?.status === 'ready' ? t('sshReconnect') : t('sshConnect')}
+                    >
+                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
                     </Button>
                     {st?.status === 'ready' && (
                       <Button
-                        variant="outline"
-                        size="sm"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
                         disabled={busy}
                         onClick={() => void handleDisconnect(host)}
+                        title={t('sshDisconnect')}
+                        aria-label={t('sshDisconnect')}
                       >
                         <Unplug className="h-3.5 w-3.5" />
                       </Button>
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setRemoteProjectHostId(host.id)}
-                      title={t('sshAddRemoteProject')}
-                    >
-                      <FolderPlus className="h-3.5 w-3.5" />
-                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -410,7 +417,6 @@ export function SshHostsSettingsTab() {
 
           <SshRemoteDirectoryDialog
             open={Boolean(remoteProjectHostId)}
-            mode="project"
             initialHostId={remoteProjectHostId || undefined}
             onClose={() => setRemoteProjectHostId(null)}
             onConfirm={async (selection) => {
@@ -421,7 +427,8 @@ export function SshHostsSettingsTab() {
               })
               setProjects(res.projects)
               setActiveProject(res.project)
-              setBannerNotice(`${t('sshRemoteProjectAdded')}: ${res.project.name}`)
+              setRemoteProjectHostId(null)
+              useUIStore.getState().setSettingsDialogOpen(false)
             }}
           />
         </>

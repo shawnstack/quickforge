@@ -253,18 +253,8 @@ export async function handleSessionCoreRoute(req, res, url, context, sessionId, 
       accessMode: session.accessMode,
       yoloMode: session.yoloMode,
       worktree: session.worktree || null,
-      executionTarget: session.executionTarget || null,
       remote: session.projectContext?.remote || null,
     })
-    return true
-  }
-
-  if (req.method === 'POST' && subPath === 'execution-target') {
-    assertSessionWriteAccess(req, sessionId)
-    const body = await readJsonBody(req)
-    const { updateSessionExecutionTarget } = await import('../../agent-session-updaters.mjs')
-    const result = await updateSessionExecutionTarget(sessionId, body?.executionTarget ?? null)
-    sendJson(res, 200, result)
     return true
   }
 

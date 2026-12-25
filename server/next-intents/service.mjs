@@ -2,7 +2,12 @@ import { isBotOwnedSessionId } from '../bots.mjs'
 import { activeGoalStatus } from '../goal/engine.mjs'
 import { agentSessions } from '../agent-session-store.mjs'
 import { getActiveGlobalSseClientCount, getSessionContextUsage } from '../agent-session-events.mjs'
-import { getCachedNextIntentsSettings, isNextIntentsSettingsCacheLoaded, readNextIntentsSettings } from './settings.mjs'
+import {
+  getCachedNextIntentsSettings,
+  hasActiveNextIntentsCarrier,
+  isNextIntentsSettingsCacheLoaded,
+  readNextIntentsSettings,
+} from './settings.mjs'
 import { extractNextIntentsFromMessage } from './parser.mjs'
 import { buildRuleNextIntents } from './rules.mjs'
 import { predictNextIntentsWithSidecar } from './sidecar.mjs'
@@ -196,7 +201,7 @@ export function finalizeNextIntentsBeforePersistSync(session, { endStatus = 'idl
   const signature = computeNextIntentsSignature(messages, assistantIndex)
   const settings = settingsOverride || getCachedNextIntentsSettings()
 
-  if (!settings.enabled || shouldSkipNextIntentsForSession(session)) {
+  if (!hasActiveNextIntentsCarrier(settings) || shouldSkipNextIntentsForSession(session)) {
     return { signature, items: [], prediction: null, shouldScheduleSidecar: false, settings, turnMessages: [], allMessages: [] }
   }
 
@@ -295,7 +300,7 @@ export function scheduleSidecarNextIntents(session, {
   requireLiveClient = true,
   isSessionActive = (candidate) => agentSessions.get(candidate.sessionId) === candidate,
 }) {
-  if (!session || !signature || !settings?.enabled || settings.mode !== 'sidecar') return
+  if (!session || !signature || !hasActiveNextIntentsCarrier(settings) || settings.mode !== 'sidecar') return
   if (requireLiveClient && !hasLiveClient(session)) {
     return
   }

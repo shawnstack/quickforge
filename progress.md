@@ -3,12 +3,12 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## Bot 对话流运行中「运行详情」小口入口（2026-12-25）
+## 对话预测恢复输入框幽灵预测与建议胶囊并行共存（2026-12-25）
 
-- 在 Bot 对话界面（`processDisplayMode="bot-panel"`）正在回复的位置新增紧凑的「运行详情」小口按钮（`src/components/chat/surface/BotLiveProcessAnchor.tsx`、`src/components/chat/surface/bot-live-process.ts`、`src/styles/chat/process.css`），完整覆盖等首包、心跳唤醒、思考、工具执行、流式正文全阶段，并避免与等待气泡重复或空流式助手行留白。
-- 完善右侧 `bot-process` 页签流式衔接：`src/components/workspace/workspace-inspector-tabs.ts` 在流式与完成态 `turnKey` 切换时按 `turnNumber` 复用同一页签；`src/components/workspace/BotProcessTabContent.tsx` 补齐 `message_start`/`message_update` rAF 合帧实时刷新、浅拷贝流式快照与首包前等待态；`src/components/chat/surface/MessageActionBar.tsx` 保证仅工具调用无正文轮次完成后底部「查看过程」入口保持可见。
-- 同步 `src/lib/i18n.ts` 中英键与 `docs/wiki/server/bots.md`、`docs/wiki/src/lib/README.md`，新增 `tests/frontend/bot-live-process-anchor.test.ts`（7 例）。
-- 验证：定向前端 5 个测试文件 63/63 通过，`npx tsc -b` 通过，改动文件 `eslint` 通过，`npm run check:wiki:strict` 通过（bad=0）。
+- 设置模型去互斥化：将 `server/next-intents/settings.mjs` 与 `src/lib/next-intents-settings.ts` 中互斥的 `displayStyle: 'inline' | 'pills'` 拆分为两个独立开关 `inlineEnabled`（默认 `true`）与 `pillsEnabled`（默认 `true`）；历史配置里残留的 `displayStyle` 在归一化时自动恢复为双开并行；新增 `hasActiveNextIntentsCarrier`，在总开关开启但两项均关闭时跳过 `<next>` 提示词注入与 sidecar 调用（`server/next-intents/service.mjs`）。
+- 交互与关闭状态解耦：`src/stores/next-intents-store.ts` 将单一 `dismissedSignatureBySession` 拆分为 `dismissedPillsSignatureBySession` 与 `dismissedInlineSignatureBySession`（新增 `dismissSessionPills`、`dismissSessionInlinePrediction`，`dismissSessionIntents` 仅在直接发送时同时收起两者）；`src/components/chat/surface/use-next-intents-surface.ts` 同时派生 `items` 与 `inlinePrediction`，关闭建议胶囊条不再影响输入框幽灵预测，按 `Esc` 隐藏或 `Tab` 采纳幽灵预测也不影响建议胶囊条。
+- 设置页与文档同步：`DefaultOptionsSections.tsx`、`DefaultOptionsSettingsTab.tsx`、`useNextIntentsSettingsState.ts` 与 `src/lib/i18n.ts` 将「展示方式」下拉替换为「输入框内幽灵预测」与「输入框上方建议胶囊」两个独立开关；同步更新 `docs/wiki/src/lib/README.md` 与 `docs/wiki/src/components/README.md` 及 4 份前后端测试文件。
+- 验证：定向 6 个测试文件 41/41 通过，`npx tsc -b` 通过，全部改动文件 `eslint` 通过，`npm run check:wiki:strict` 通过（bad=0）。
 
 ## Notes
 

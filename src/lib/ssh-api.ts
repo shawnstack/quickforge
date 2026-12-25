@@ -1,6 +1,5 @@
 import type {
   SshConfigImportCandidate,
-  SshExecutionTarget,
   SshHostInput,
   SshHostKeyChallenge,
   SshHostProfile,
@@ -9,7 +8,6 @@ import type {
   SshSecretStorageMode,
 } from './ssh-types'
 import type { ProjectInfo } from './types'
-import { getClientId } from './session-lease-client'
 
 async function parseApiJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}))
@@ -59,15 +57,14 @@ export async function deleteSshHostApi(id: string): Promise<{ deleted: boolean; 
 
 export async function connectSshHostApi(
   id: string,
-  options?: { test?: boolean; forceReconnect?: boolean; password?: string; passphrase?: string },
+  options?: { forceReconnect?: boolean; password?: string; passphrase?: string },
 ): Promise<{
   ok: boolean
   status: SshHostStatus
   systemInfo: SshHostStatus['systemInfo']
   daemon: SshHostStatus['daemon']
 }> {
-  const endpoint = options?.test ? 'test' : 'connect'
-  const res = await fetch(`/api/ssh/hosts/${encodeURIComponent(id)}/${endpoint}`, {
+  const res = await fetch(`/api/ssh/hosts/${encodeURIComponent(id)}/connect`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -148,27 +145,6 @@ export async function registerSshProjectApi(input: {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(input),
-  })
-  return parseApiJson(res)
-}
-
-export async function updateSessionExecutionTargetApi(
-  sessionId: string,
-  executionTarget: SshExecutionTarget | null,
-): Promise<{
-  sessionId: string
-  executionTarget: SshExecutionTarget | null
-  remote: unknown
-  accessMode: string
-  yoloMode: boolean
-}> {
-  const res = await fetch(`/api/agents/${encodeURIComponent(sessionId)}/execution-target`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-quickforge-client-id': getClientId(),
-    },
-    body: JSON.stringify({ executionTarget }),
   })
   return parseApiJson(res)
 }

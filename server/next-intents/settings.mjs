@@ -5,17 +5,15 @@ export const NEXT_INTENTS_SETTINGS_KEY = 'next-intent-settings'
 
 export const NEXT_INTENTS_MODES = Object.freeze(['auto', 'sidecar', 'rules'])
 
-export const NEXT_INTENTS_DISPLAY_STYLES = Object.freeze(['inline', 'pills'])
-
 export const DEFAULT_NEXT_INTENTS_SETTINGS = Object.freeze({
   enabled: true,
   mode: 'auto',
-  displayStyle: 'inline',
+  inlineEnabled: true,
+  pillsEnabled: true,
   modelRef: null,
 })
 
 const VALID_MODES = new Set(NEXT_INTENTS_MODES)
-const VALID_DISPLAY_STYLES = new Set(NEXT_INTENTS_DISPLAY_STYLES)
 
 let nextIntentsSettingsRevision = 1
 let cachedNextIntentsSettings = { ...DEFAULT_NEXT_INTENTS_SETTINGS }
@@ -56,13 +54,11 @@ export function normalizeNextIntentsSettings(value) {
   const mode = typeof value.mode === 'string' && VALID_MODES.has(value.mode)
     ? value.mode
     : DEFAULT_NEXT_INTENTS_SETTINGS.mode
-  const displayStyle = typeof value.displayStyle === 'string' && VALID_DISPLAY_STYLES.has(value.displayStyle)
-    ? value.displayStyle
-    : DEFAULT_NEXT_INTENTS_SETTINGS.displayStyle
   return {
     enabled: value.enabled !== false,
     mode,
-    displayStyle,
+    inlineEnabled: value.inlineEnabled !== false,
+    pillsEnabled: value.pillsEnabled !== false,
     modelRef: normalizeModelReference(value.modelRef),
   }
 }
@@ -79,8 +75,14 @@ export async function readNextIntentsSettings() {
   }
 }
 
+/** Whether at least one presentation carrier (inline prediction or suggestion pills) is enabled. */
+export function hasActiveNextIntentsCarrier(settings) {
+  const normalized = normalizeNextIntentsSettings(settings)
+  return normalized.enabled && (normalized.inlineEnabled || normalized.pillsEnabled)
+}
+
 /** Whether the system prompt should instruct the main model to append a <next> trailer. */
 export function isNextIntentsPromptEnabled(settings) {
   const normalized = normalizeNextIntentsSettings(settings)
-  return normalized.enabled && normalized.mode === 'auto'
+  return hasActiveNextIntentsCarrier(normalized) && normalized.mode === 'auto'
 }

@@ -41,7 +41,6 @@ export function createInitialAgentState(
     persistDegraded: init.persistDegraded === true ? true : undefined,
     goal: normalizeGoalState(init.goal),
     worktree: init.worktree ?? null,
-    executionTarget: init.executionTarget ?? null,
     remote: init.remote ?? null,
   }
 

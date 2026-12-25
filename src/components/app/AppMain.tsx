@@ -21,8 +21,7 @@ import { isBotProject } from '@/lib/bot-project'
 import { DeferredSessionAgent } from '@/lib/deferred-session-agent'
 import { t } from '@/lib/i18n'
 import type { AiTurnArtifact } from '@/lib/tool-artifacts'
-import type { ProjectInfo, RestoredDraft } from '@/lib/types'
-import { useSessionSshHeader } from '@/components/ssh/useSessionSshHeader'
+import type { ProjectInfo, RestoredDraft, SshRemoteInfo } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const ChatPanelHost = lazy(() =>
@@ -251,7 +250,8 @@ export function AppMain(props: AppMainProps) {
       artifacts,
     })
   }, [currentSessionId, currentToolProjectId, setCurrentSessionArtifactsState])
-  const sshHeaderProps = useSessionSshHeader(agentManager, headerProject, isCurrentBotSession)
+  const sshRemote = (agentManager.agent?.state as { remote?: SshRemoteInfo | null } | undefined)?.remote ?? null
+  const sshProjectRemote = headerProject?.remote ?? null
   const mascotAgentState = agentManager.agent?.state as
     { errorMessage?: string | null; pendingToolApproval?: unknown; pendingAsk?: unknown } | undefined
   const sessionMascotError = mascotAgentState?.errorMessage ?? null
@@ -316,7 +316,8 @@ export function AppMain(props: AppMainProps) {
         gitBranch={headerGitBranch}
         gitDirtyCount={headerGitDirtyCount}
         worktree={agentManager.currentWorktree}
-        {...sshHeaderProps}
+        sshRemote={sshRemote}
+        sshProjectRemote={sshProjectRemote}
         branchMenuOpen={branchMenuOpen}
         onBranchMenuToggle={() => setBranchMenuOpen((value) => !value)}
         onCheckout={handleCheckoutTitleBranch}

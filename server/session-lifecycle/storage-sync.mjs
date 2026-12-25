@@ -155,7 +155,6 @@ async function restoreAgentUnlocked(sessionId, createAgent) {
       scope: sessionData.scope || 'global',
       projectId: sessionData.projectId || null,
       worktree: sessionData.worktree || null,
-      executionTarget: sessionData.executionTarget || null,
       source: sessionData.source || null,
       accessMode: normalizeAccessMode(sessionData.accessMode, sessionData.yoloMode),
       yoloMode: sessionData.yoloMode || false,

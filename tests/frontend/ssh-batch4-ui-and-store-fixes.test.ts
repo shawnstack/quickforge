@@ -3,19 +3,19 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSshStore } from '@/stores/ssh-store'
+import { useUIStore } from '@/stores/ui-store'
 import { applySshSettingsValue, DEFAULT_SSH_SETTINGS } from '@/lib/ssh-settings'
 import { useAgentAccessModeStore } from '@/stores/agent-access-mode-store'
 import { handleStateFrame } from '@/lib/server-agent/sse-state-frame'
 import { doRefreshStateFromServer } from '@/lib/server-agent/state-sync'
 import type { ServerAgentCore, ServerAgentState } from '@/lib/server-agent/core'
 import type { ServerAgentLocalEvent } from '@/lib/server-agent-types'
-import type { SshExecutionTarget, SshHostKeyChallenge, SshHostProfile, SshHostStatus, SshRemoteInfo } from '@/lib/ssh-types'
+import type { SshHostKeyChallenge, SshHostProfile, SshHostStatus, SshRemoteInfo } from '@/lib/ssh-types'
 import { SshHostsSettingsTab } from '@/components/settings/tabs/SshHostsSettingsTab'
 import { SshHostFormDialog } from '@/components/settings/SshHostFormDialog'
 import { SessionSshTargetBadge } from '@/components/ssh/SessionSshTargetBadge'
 import { SshHostKeyDialog } from '@/components/ssh/SshHostKeyDialog'
 import { SshRemoteDirectoryDialog } from '@/components/ssh/SshRemoteDirectoryDialog'
-import { useSessionSshHeader } from '@/components/ssh/useSessionSshHeader'
 import { ProjectDirectoryPicker } from '@/components/project-directory-picker'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
@@ -47,7 +47,7 @@ function makeFakeCore(initialState: Partial<ServerAgentState> = {}) {
     systemPrompt: '', model: null, thinkingLevel: 'off', messages: [], tools: [],
     accessMode: 'full-access', yoloMode: true, isStreaming: false, pendingToolCalls: new Set<string>(),
     backgroundCommands: [], contextCompaction: null, contextUsage: null, compactionNotice: null,
-    pendingToolApproval: null, pendingAsk: null, goal: null, worktree: null, executionTarget: null, remote: null,
+    pendingToolApproval: null, pendingAsk: null, goal: null, worktree: null, remote: null,
     ...initialState,
   } as unknown as ServerAgentState
   const core = {
@@ -106,8 +106,9 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
     vi.restoreAllMocks()
   })
 
-  it('P0-8: SshHostsSettingsTab passes forceReconnect: true only when host status is ready', async () => {
+  it('P0-8: SshHostsSettingsTab promotes Add Remote Project to primary action, closes settings on confirm, and passes forceReconnect correctly', async () => {
     const connectHost = vi.fn().mockResolvedValue(undefined)
+    useUIStore.setState({ settingsDialogOpen: true })
     useSshStore.setState({
       hosts: [makeHost({ id: 'h-ready', name: 'Ready' }), makeHost({ id: 'h-idle', name: 'Idle' })],
       statuses: { 'h-ready': makeStatus('h-ready', 'ready'), 'h-idle': makeStatus('h-idle', 'disconnected') },
@@ -116,12 +117,44 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
 
     act(() => { root.render(createElement(SshHostsSettingsTab)) })
     const buttons = Array.from(container.querySelectorAll('button'))
-    await act(async () => { buttons.find((b) => b.textContent?.includes('sshReconnect'))!.click() })
-    expect(connectHost).toHaveBeenCalledWith('h-ready', { test: true, forceReconnect: true })
+    expect(buttons.filter((b) => b.textContent?.includes('sshAddRemoteProject'))).toHaveLength(2)
+
+    await act(async () => { buttons.find((b) => b.getAttribute('aria-label') === 'sshReconnect')!.click() })
+    expect(connectHost).toHaveBeenCalledWith('h-ready', { forceReconnect: true })
 
     connectHost.mockClear()
-    await act(async () => { buttons.find((b) => b.textContent?.includes('sshTestConnect'))!.click() })
-    expect(connectHost).toHaveBeenCalledWith('h-idle', { test: true })
+    await act(async () => { buttons.find((b) => b.getAttribute('aria-label') === 'sshConnect')!.click() })
+    expect(connectHost).toHaveBeenCalledWith('h-idle', { forceReconnect: false })
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/hosts/h-idle/directories')) {
+        return Promise.resolve(jsonResp({
+          hostId: 'h-idle', currentPath: '/srv/app', parentPath: '/srv', homedir: '/home/dev', directories: [],
+        }))
+      }
+      if (url === '/api/project/ssh' && init?.method === 'POST') {
+        const project = {
+          id: 'proj-remote-1',
+          name: 'app (Idle)',
+          path: '/srv/app',
+          remote: { type: 'ssh', hostId: 'h-idle', remotePath: '/srv/app' },
+          lastOpenedAt: '2026-12-25T00:00:00.000Z',
+          sortOrder: 0,
+        }
+        return Promise.resolve(jsonResp({ project, projects: [project], workspaceRoot: '/srv/app' }))
+      }
+      return Promise.resolve(jsonResp({}))
+    }) as typeof fetch
+
+    const addButtons = Array.from(container.querySelectorAll('button')).filter((b) => b.textContent?.includes('sshAddRemoteProject'))
+    act(() => { addButtons[1]!.click() })
+    await flushMicrotasks()
+
+    const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('sshAddRemoteProjectConfirm'))!
+    await act(async () => { confirmBtn.click() })
+    await flushMicrotasks()
+    expect(useUIStore.getState().settingsDialogOpen).toBe(false)
   })
 
   it('P0-8: SessionSshTargetBadge passes forceReconnect: true when ready and false when disconnected', async () => {
@@ -132,7 +165,7 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
       loaded: true, connectHost,
     })
 
-    act(() => { root.render(createElement(SessionSshTargetBadge, { remote: makeRemote(), canSwitch: true, onChangeTarget: vi.fn() })) })
+    act(() => { root.render(createElement(SessionSshTargetBadge, { remote: makeRemote() })) })
     act(() => { container.querySelector('button')!.click() })
 
     await act(async () => { Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('sshConnect'))!.click() })
@@ -144,97 +177,21 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
     expect(connectHost).toHaveBeenCalledWith('h1', { forceReconnect: true })
   })
 
-  it('P0-8: sse-state-frame and state-sync sync executionTarget, remote, and accessMode and emit notification on change', async () => {
-    const { core, emitted } = makeFakeCore({ accessMode: 'full-access', yoloMode: true, executionTarget: null, remote: null })
-    const target: SshExecutionTarget = { type: 'ssh', hostId: 'h-prod', remotePath: '/srv/prod' }
+  it('P0-8: sse-state-frame and state-sync sync remote and accessMode cleanly', async () => {
+    const { core } = makeFakeCore({ accessMode: 'full-access', yoloMode: true, remote: null })
     const remote = makeRemote({ hostId: 'h-prod', hostName: 'Prod', remotePath: '/srv/prod', disallowYolo: true })
 
-    const forwarded = handleStateFrame(core, { type: 'state', executionTarget: target, remote, accessMode: 'default', yoloMode: false })
+    const forwarded = handleStateFrame(core, { type: 'state', remote, accessMode: 'default', yoloMode: false })
     expect(forwarded).toBe(false)
-    expect(core.state.executionTarget).toEqual(target)
     expect(core.state.remote).toEqual(remote)
     expect(core.state.accessMode).toBe('default')
-    expect(emitted).toContainEqual({ type: 'execution_target_updated', executionTarget: target, remote, accessMode: 'default', yoloMode: false })
-
-    emitted.length = 0
-    handleStateFrame(core, { type: 'state', executionTarget: target, remote, accessMode: 'default', yoloMode: false })
-    expect(emitted.filter((e) => e.type === 'execution_target_updated')).toHaveLength(0)
 
     globalThis.fetch = vi.fn().mockResolvedValue(jsonResp({
-      stateVersion: 2, executionTarget: null, remote: null, accessMode: 'full-access', yoloMode: true,
+      stateVersion: 2, remote: null, accessMode: 'full-access', yoloMode: true,
     })) as typeof fetch
     await doRefreshStateFromServer(core, { notify: false })
-    expect(core.state.executionTarget).toBeNull()
     expect(core.state.remote).toBeNull()
     expect(core.state.accessMode).toBe('full-access')
-    expect(emitted).toContainEqual({ type: 'execution_target_updated', executionTarget: null, remote: null, accessMode: 'full-access', yoloMode: true })
-  })
-
-  it('P0-8: useSessionSshHeader subscribes to agent updates, syncs accessMode on disallowYolo, and ignores stale out-of-order responses', async () => {
-    const listeners = new Set<(event: unknown) => void>()
-    const agentState: { executionTarget: SshExecutionTarget | null; remote: SshRemoteInfo | null; accessMode: 'default' | 'full-access'; yoloMode: boolean } = {
-      executionTarget: null, remote: null, accessMode: 'full-access', yoloMode: true,
-    }
-    const fakeAgent = {
-      state: agentState,
-      subscribeEvents: (fn: (event: unknown) => void) => { listeners.add(fn); return () => listeners.delete(fn) },
-    }
-    useAgentAccessModeStore.setState({ agentAccessMode: 'full-access' })
-
-    let latestHeader: ReturnType<typeof useSessionSshHeader> | null = null
-    function Harness() {
-      latestHeader = useSessionSshHeader({ currentSessionId: 'sess-1', agent: fakeAgent }, undefined, false)
-      return createElement('div', null, latestHeader.sshRemote?.hostName ?? 'local')
-    }
-
-    act(() => { root.render(createElement(Harness)) })
-    expect(container.textContent).toBe('local')
-
-    const sseTarget: SshExecutionTarget = { type: 'ssh', hostId: 'h-sse', remotePath: '/app' }
-    const sseRemote = makeRemote({ hostId: 'h-sse', hostName: 'SSE Host', remotePath: '/app', disallowYolo: true })
-    act(() => {
-      Object.assign(agentState, { executionTarget: sseTarget, remote: sseRemote, accessMode: 'default', yoloMode: false })
-      for (const fn of listeners) {
-        fn({ type: 'execution_target_updated', executionTarget: sseTarget, remote: sseRemote, accessMode: 'default', yoloMode: false })
-      }
-    })
-    expect(container.textContent).toBe('SSE Host')
-    expect(latestHeader!.sshExecutionTarget).toEqual(sseTarget)
-    expect(useAgentAccessModeStore.getState().agentAccessMode).toBe('default')
-
-    let resolveFirst: ((value: Response) => void) | null = null
-    let resolveSecond: ((value: Response) => void) | null = null
-    let callNum = 0
-    globalThis.fetch = vi.fn(() => {
-      callNum += 1
-      return new Promise<Response>((resolve) => {
-        if (callNum === 1) resolveFirst = resolve
-        else resolveSecond = resolve
-      })
-    }) as typeof fetch
-
-    const p1 = latestHeader!.onChangeSshExecutionTarget!({ type: 'ssh', hostId: 'h-old', remotePath: '/old' })
-    const p2 = latestHeader!.onChangeSshExecutionTarget!(null)
-
-    await act(async () => {
-      resolveSecond!(jsonResp({ sessionId: 'sess-1', executionTarget: null, remote: null, accessMode: 'full-access', yoloMode: true }))
-      await p2
-    })
-    expect(container.textContent).toBe('local')
-    expect(useAgentAccessModeStore.getState().agentAccessMode).toBe('full-access')
-
-    await act(async () => {
-      resolveFirst!(jsonResp({
-        sessionId: 'sess-1',
-        executionTarget: { type: 'ssh', hostId: 'h-old', remotePath: '/old' },
-        remote: makeRemote({ hostId: 'h-old', hostName: 'Stale Old Host', remotePath: '/old' }),
-        accessMode: 'default', yoloMode: false,
-      }))
-      await p1
-    })
-    expect(container.textContent).toBe('local')
-    expect(latestHeader!.sshExecutionTarget).toBeNull()
-    expect(useAgentAccessModeStore.getState().agentAccessMode).toBe('full-access')
   })
 
   it('P0-8 & P1-8: respondHostKeyChallenge removes challenge on 404, SshHostKeyDialog provides dismiss exit and resets error across challenges', async () => {
@@ -377,7 +334,7 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
 
     act(() => {
       root.render(createElement(SshRemoteDirectoryDialog, {
-        open: true, mode: 'session', initialHostId: 'h1', initialRemotePath: '/custom/a', onClose: vi.fn(), onConfirm: vi.fn(),
+        open: true, initialHostId: 'h1', initialRemotePath: '/custom/a', onClose: vi.fn(), onConfirm: vi.fn(),
       }))
     })
 
@@ -411,20 +368,21 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
     expect(requestedUrls.some((u) => u.includes('newdir'))).toBe(false)
   })
 
-  it('P1-8: SessionSshTargetBadge resets menuOpen and actionError when target or session changes', async () => {
+  it('P1-8: SessionSshTargetBadge resets menuOpen and actionError when target project changes', async () => {
     useSshStore.setState({
       hosts: [makeHost({ id: 'h1', name: 'Host 1' })],
       statuses: { h1: makeStatus('h1', 'error') },
       loaded: true, connectHost: vi.fn().mockRejectedValue(new Error('dial timeout')),
     })
     const remote1 = makeRemote({ hostId: 'h1', hostName: 'Host 1', remotePath: '/srv/a' })
+    const remote2 = makeRemote({ hostId: 'h1', hostName: 'Host 1', remotePath: '/srv/b' })
 
-    act(() => { root.render(createElement(SessionSshTargetBadge, { remote: remote1, canSwitch: true, onChangeTarget: vi.fn() })) })
+    act(() => { root.render(createElement(SessionSshTargetBadge, { remote: remote1 })) })
     act(() => { container.querySelector('button')!.click() })
     await act(async () => { Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('sshConnect'))!.click() })
     expect(container.textContent).toContain('dial timeout')
 
-    act(() => { root.render(createElement(SessionSshTargetBadge, { remote: remote1, canSwitch: true, onChangeTarget: vi.fn() })) })
+    act(() => { root.render(createElement(SessionSshTargetBadge, { remote: remote2 })) })
     expect(container.textContent).not.toContain('dial timeout')
     expect(container.textContent).not.toContain('sshManageHosts')
 

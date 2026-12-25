@@ -3,7 +3,6 @@ import { WebSocketServer } from 'ws'
 import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { projectContextFromId, readProjectConfig, getActiveProject, resolveTerminalShellProfile } from '../project-config.mjs'
 import { resolveWorkspaceContext, sameWorktreePath } from '../worktree-service.mjs'
-import { resolveRemoteWorkspaceContext, normalizeExecutionTarget } from '../workspace-backend/index.mjs'
 import { getWorkspaceRoot, assertDirectory } from '../utils/workspace.mjs'
 import {
   attachTerminalClient,
@@ -30,18 +29,7 @@ async function assertLocalTerminalRequest(req, isLocalRequest, options = {}) {
   if (!capabilities.enabled) throw error(capabilities.reason || 'Terminal is disabled', 403)
 }
 
-async function resolveTerminalCwd(projectId, worktreePath, executionTarget) {
-  const normalizedTarget = normalizeExecutionTarget(executionTarget)
-  if (normalizedTarget) {
-    const base = projectId ? await resolveWorkspaceContext(projectId, worktreePath).catch(() => null) : null
-    const remoteContext = await resolveRemoteWorkspaceContext(base || {}, normalizedTarget)
-    return {
-      cwd: remoteContext.workspaceRoot,
-      projectId: remoteContext.project?.id || projectId || null,
-      remoteBackend: remoteContext.backend,
-      remote: remoteContext.remote,
-    }
-  }
+async function resolveTerminalCwd(projectId, worktreePath) {
   if (projectId) {
     const context = await resolveWorkspaceContext(projectId, worktreePath)
     return {
@@ -85,8 +73,7 @@ export async function handleTerminalApi(req, res, url, options = {}) {
     const body = await readJsonBody(req, 16 * 1024) || {}
     const projectId = typeof body.projectId === 'string' && body.projectId ? body.projectId : null
     const worktreePath = typeof body.worktreePath === 'string' && body.worktreePath.trim() ? body.worktreePath.trim() : undefined
-    const executionTarget = body.executionTarget || (body.sshHostId && body.remotePath ? { type: 'ssh', hostId: body.sshHostId, remotePath: body.remotePath } : null)
-    const { cwd, projectId: resolvedProjectId, remoteBackend, remote } = await resolveTerminalCwd(projectId, worktreePath, executionTarget)
+    const { cwd, projectId: resolvedProjectId, remoteBackend, remote } = await resolveTerminalCwd(projectId, worktreePath)
     if (!remoteBackend) {
       await assertLocalTerminalRequest(req, options.isLocalRequest)
     }

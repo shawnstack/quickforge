@@ -14,16 +14,20 @@ export type SessionNextIntentsRecord = {
 
 type NextIntentsStoreState = {
   bySession: Record<string, SessionNextIntentsRecord>
-  dismissedSignatureBySession: Record<string, string>
+  dismissedPillsSignatureBySession: Record<string, string>
+  dismissedInlineSignatureBySession: Record<string, string>
   setSessionIntents: (sessionId: string, signature: string, rawItems: unknown, rawPrediction?: unknown) => void
   clearSessionIntents: (sessionId: string) => void
+  dismissSessionPills: (sessionId: string, signature: string) => void
+  dismissSessionInlinePrediction: (sessionId: string, signature: string) => void
   dismissSessionIntents: (sessionId: string, signature: string) => void
   reset: () => void
 }
 
 export const useNextIntentsStore = create<NextIntentsStoreState>((set) => ({
   bySession: {},
-  dismissedSignatureBySession: {},
+  dismissedPillsSignatureBySession: {},
+  dismissedInlineSignatureBySession: {},
 
   setSessionIntents(sessionId, signature, rawItems, rawPrediction) {
     if (!sessionId || !signature) return
@@ -46,16 +50,21 @@ export const useNextIntentsStore = create<NextIntentsStoreState>((set) => ({
       ) {
         return state
       }
-      const nextDismissed = { ...state.dismissedSignatureBySession }
-      if (nextDismissed[sessionId] && nextDismissed[sessionId] !== signature) {
-        delete nextDismissed[sessionId]
+      const nextDismissedPills = { ...state.dismissedPillsSignatureBySession }
+      if (nextDismissedPills[sessionId] && nextDismissedPills[sessionId] !== signature) {
+        delete nextDismissedPills[sessionId]
+      }
+      const nextDismissedInline = { ...state.dismissedInlineSignatureBySession }
+      if (nextDismissedInline[sessionId] && nextDismissedInline[sessionId] !== signature) {
+        delete nextDismissedInline[sessionId]
       }
       return {
         bySession: {
           ...state.bySession,
           [sessionId]: { signature, items, prediction },
         },
-        dismissedSignatureBySession: nextDismissed,
+        dismissedPillsSignatureBySession: nextDismissedPills,
+        dismissedInlineSignatureBySession: nextDismissedInline,
       }
     })
   },
@@ -63,14 +72,49 @@ export const useNextIntentsStore = create<NextIntentsStoreState>((set) => ({
   clearSessionIntents(sessionId) {
     if (!sessionId) return
     set((state) => {
-      if (!state.bySession[sessionId] && !state.dismissedSignatureBySession[sessionId]) return state
+      if (
+        !state.bySession[sessionId]
+        && !state.dismissedPillsSignatureBySession[sessionId]
+        && !state.dismissedInlineSignatureBySession[sessionId]
+      ) {
+        return state
+      }
       const nextBySession = { ...state.bySession }
       delete nextBySession[sessionId]
-      const nextDismissed = { ...state.dismissedSignatureBySession }
-      delete nextDismissed[sessionId]
+      const nextDismissedPills = { ...state.dismissedPillsSignatureBySession }
+      delete nextDismissedPills[sessionId]
+      const nextDismissedInline = { ...state.dismissedInlineSignatureBySession }
+      delete nextDismissedInline[sessionId]
       return {
         bySession: nextBySession,
-        dismissedSignatureBySession: nextDismissed,
+        dismissedPillsSignatureBySession: nextDismissedPills,
+        dismissedInlineSignatureBySession: nextDismissedInline,
+      }
+    })
+  },
+
+  dismissSessionPills(sessionId, signature) {
+    if (!sessionId || !signature) return
+    set((state) => {
+      if (state.dismissedPillsSignatureBySession[sessionId] === signature) return state
+      return {
+        dismissedPillsSignatureBySession: {
+          ...state.dismissedPillsSignatureBySession,
+          [sessionId]: signature,
+        },
+      }
+    })
+  },
+
+  dismissSessionInlinePrediction(sessionId, signature) {
+    if (!sessionId || !signature) return
+    set((state) => {
+      if (state.dismissedInlineSignatureBySession[sessionId] === signature) return state
+      return {
+        dismissedInlineSignatureBySession: {
+          ...state.dismissedInlineSignatureBySession,
+          [sessionId]: signature,
+        },
       }
     })
   },
@@ -78,17 +122,25 @@ export const useNextIntentsStore = create<NextIntentsStoreState>((set) => ({
   dismissSessionIntents(sessionId, signature) {
     if (!sessionId || !signature) return
     set((state) => {
-      if (state.dismissedSignatureBySession[sessionId] === signature) return state
+      const samePills = state.dismissedPillsSignatureBySession[sessionId] === signature
+      const sameInline = state.dismissedInlineSignatureBySession[sessionId] === signature
+      if (samePills && sameInline) return state
       return {
-        dismissedSignatureBySession: {
-          ...state.dismissedSignatureBySession,
-          [sessionId]: signature,
-        },
+        dismissedPillsSignatureBySession: samePills
+          ? state.dismissedPillsSignatureBySession
+          : { ...state.dismissedPillsSignatureBySession, [sessionId]: signature },
+        dismissedInlineSignatureBySession: sameInline
+          ? state.dismissedInlineSignatureBySession
+          : { ...state.dismissedInlineSignatureBySession, [sessionId]: signature },
       }
     })
   },
 
   reset() {
-    set({ bySession: {}, dismissedSignatureBySession: {} })
+    set({
+      bySession: {},
+      dismissedPillsSignatureBySession: {},
+      dismissedInlineSignatureBySession: {},
+    })
   },
 }))

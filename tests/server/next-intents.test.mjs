@@ -24,6 +24,7 @@ import {
   bumpNextIntentsSettingsRevision,
   getCachedNextIntentsSettings,
   getNextIntentsSettingsRevision,
+  hasActiveNextIntentsCarrier,
   isNextIntentsPromptEnabled,
   normalizeNextIntentsSettings,
 } from '../../server/next-intents/settings.mjs'
@@ -71,25 +72,30 @@ describe('next-intents settings & prompt gating', () => {
     const normalized = normalizeNextIntentsSettings({
       enabled: true,
       mode: 'sidecar',
-      displayStyle: 'pills',
+      inlineEnabled: false,
+      pillsEnabled: true,
       modelRef: { version: 1, source: 'custom', providerId: 'p1', modelId: 'm1' },
     })
     expect(normalized).toEqual({
       enabled: true,
       mode: 'sidecar',
-      displayStyle: 'pills',
+      inlineEnabled: false,
+      pillsEnabled: true,
       modelRef: { version: 1, source: 'custom', providerId: 'p1', modelId: 'm1' },
     })
+    expect(hasActiveNextIntentsCarrier(normalized)).toBe(true)
     expect(isNextIntentsPromptEnabled(normalized)).toBe(false)
     expect(isNextIntentsPromptEnabled({ enabled: true, mode: 'auto' })).toBe(true)
     expect(isNextIntentsPromptEnabled({ enabled: false, mode: 'auto' })).toBe(false)
+    expect(isNextIntentsPromptEnabled({ enabled: true, mode: 'auto', inlineEnabled: false, pillsEnabled: false })).toBe(false)
+    expect(normalizeNextIntentsSettings({ enabled: true, mode: 'auto', displayStyle: 'pills' })).toEqual({ enabled: true, mode: 'auto', inlineEnabled: true, pillsEnabled: true, modelRef: null })
 
     const afterRev = bumpNextIntentsSettingsRevision({ enabled: false, mode: 'rules' })
     expect(afterRev).toBe(beforeRev + 1)
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', inlineEnabled: true, pillsEnabled: true, modelRef: null })
 
     bumpNextIntentsSettingsRevision(null)
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: true, mode: 'auto', displayStyle: 'inline', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: true, mode: 'auto', inlineEnabled: true, pillsEnabled: true, modelRef: null })
   })
 
   it('injects <next_intents> only for interactive non-bot sessions when enabled', () => {
@@ -512,7 +518,7 @@ describe('next-intents sidecar & concurrency safety', () => {
 
     const fin = finalizeNextIntentsBeforePersistSync(session, {
       endStatus: 'idle',
-      settingsOverride: { enabled: true, mode: 'auto', displayStyle: 'inline', modelRef: null },
+      settingsOverride: { enabled: true, mode: 'auto', inlineEnabled: true, pillsEnabled: true, modelRef: null },
     })
 
     expect(fin.items[0].source).toBe('rule')

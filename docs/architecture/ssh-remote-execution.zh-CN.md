@@ -13,7 +13,7 @@
 - **执行面下沉远端常驻 Daemon（`qf-remote`）**：SSH 建连后在远端 `~/.quickforge-server/` 自动部署并拉起常驻守护进程，所有文件读写/编辑/敏感路径校验、ripgrep 搜索、命令执行与后台任务托管、交互式 PTY 终端、Git/Worktree、项目级配置发现全部在远端本地执行。
 - **断线不杀现场**：Daemon 以 `setsid` 脱离 SSH 会话常驻，监听 `0o600` Unix Domain Socket + token 鉴权；网络闪断或合盖重连后，正在运行的后台命令与 PTY 终端继续存活，重连凭游标无缝续传。
 - **内网/离线机可用**：`qf-remote` 打包为零外部原生依赖的单文件 ESM bundle，由本地经 SSH 通道直接推送至远端并校验 SHA-256，不依赖远端访问公网；优先复用远端 `node >= 18`，缺失时支持自动下载/中转推送精简 Node 运行时到 `~/.quickforge-server/runtime/`。
-- **本地/远端一等公民**：通过统一的 `WorkspaceBackend` 抽象层与 `pathOps`（POSIX/win32 解耦）同时支持 **SSH 远程项目** 与 **会话级 `executionTarget`**，Subagent、Workflow、Goal、影子备份与轮级回滚、文件树/预览、Git/Worktree、终端全链路透明继承。
+- **统一远程项目模型**：通过 `RemoteSshBackend` 与 `pathOps`（POSIX/win32 解耦）以 **SSH 远程项目**（`project.remote`）作为唯一远程入口，对话工具、Subagent、Workflow、Goal、影子备份与轮级回滚、文件树/预览、Git/Worktree、终端全链路天然对齐同一远端工作区；并在 turn 边界按需建连自动加载远端 `AGENTS.md`/`CLAUDE.md`，避免未提前点连接时静默丢失项目指令。
 
 ---
 
@@ -147,24 +147,20 @@ interface SshHostProfile {
 - 未记录 → 挂起连接进入 `verifying_host_key`，向前端返回 `{ challengeId, host, port, keyType, fingerprintSha256 }`；用户确认后写入 `~/.ssh/known_hosts` 并放行，拒绝则断开；
 - 已有记录但指纹变化 → **硬阻断**（`SSH_HOST_KEY_MISMATCH`），明确警告潜在中间人攻击或主机重装。
 
-### 4.4 项目与会话绑定
+### 4.4 远程项目绑定
 
-- **SSH 远程项目**：`ProjectInfo` 新增可选字段 `remote?: { type: 'ssh', hostId: string, remotePath: string }`。项目创建/校验跳过本地 `assertDirectory`，按远端路径规范化。
-- **会话级执行目标**：Session 元数据与持久化快照新增 `executionTarget?: { type: 'ssh', hostId: string, remotePath: string }`（与 `worktree` 平级）。
-  - 优先级：`session.executionTarget` > `project.remote` > 本地 `workspaceRoot`。
-  - 既支持长期维护的「SSH 远程项目」，也支持在任意对话里临时指定把当前任务发到某台 SSH 主机执行。
+- **SSH 远程项目**：`ProjectInfo` 新增可选字段 `remote?: { type: 'ssh', hostId: string, remotePath: string }`。项目创建/校验跳过本地 `assertDirectory`，按远端路径规范化。与 VS Code Remote-SSH 一致，会话、文件树、Git/Worktree 与终端全部围绕选定的 SSH 远程项目统一工作（已收敛掉早期的会话级临时 `executionTarget` 双轨）。
 - **权限叠加**：若目标主机开启 `readOnly: true`，强制阻止 `write_file` / `edit_file` 与写类 Git 操作，并提示模型主机为只读；若开启 `disallowYolo: true`，强制拒绝该会话切换为完全访问模式（审批始终生效）。
 
 ---
 
-## 5. `WorkspaceBackend` 抽象与模块改造范围
+## 5. `RemoteSshBackend` 适配与模块改造范围
 
-### 5.1 统一抽象接口（`server/workspace-backend/`）
+### 5.1 远程工作区适配（`server/workspace-backend/`）
 
-- `types.mjs` / `path-ops.mjs`：按 `pathStyle: 'posix' | 'win32'` 统一封装 `resolve` / `relative` / `join` / `dirname` / `isAbsolute` / `isInside` / `isSensitiveWorkspacePath`，消除宿主机 OS 泄漏。
-- `local-backend.mjs`：`LocalBackend`（包装现有 `node:fs` / `child_process` / `ripgrep` / `node-pty`）。
+- `path-ops.mjs`：按 `pathStyle: 'posix' | 'win32'` 统一封装 `resolve` / `relative` / `join` / `dirname` / `isAbsolute` / `isInside` / `isSensitiveWorkspacePath`，消除宿主机 OS 泄漏。
 - `remote-ssh-backend.mjs`：`RemoteSshBackend`（经 `SshConnectionManager` 调用 `qf-remote` JSON-RPC）。
-- `resolver.mjs`：`attachWorkspaceBackend(context)`，由 `resolveWorkspaceContext` 和 `projectContextFromId` 统一调用。
+- `index.mjs`：`resolveRemoteWorkspaceContext` / `isRemoteWorkspaceContext` / `normalizeExecutionTarget`，由 `projectContextFromId` 统一装配远端上下文（已移除未使用的 `local-backend.mjs` 包装层）。
 
 ### 5.2 消费模块改造清单
 

@@ -1,14 +1,12 @@
 import { sshHostStore } from '../ssh/host-store.mjs'
 import { sshConnectionManager } from '../ssh/connection-manager.mjs'
-import { createLocalWorkspaceBackend } from './local-backend.mjs'
 import { createRemoteSshWorkspaceBackend } from './remote-ssh-backend.mjs'
 import { getPathOps, normalizePosixPath } from './path-ops.mjs'
 
 export { getPathOps, normalizePosixPath }
-export { createLocalWorkspaceBackend } from './local-backend.mjs'
 export { createRemoteSshWorkspaceBackend } from './remote-ssh-backend.mjs'
 
-/** Normalize a raw executionTarget / project.remote descriptor into canonical SSH form or null. */
+/** Normalize a raw project.remote descriptor into canonical SSH form or null. */
 export function normalizeExecutionTarget(target) {
   if (!target || typeof target !== 'object') return null
   if (target.type !== 'ssh') return null
@@ -27,34 +25,10 @@ export function isRemoteWorkspaceContext(context) {
   return Boolean(context?.isRemote || context?.backend?.isRemote || context?.remote?.type === 'ssh')
 }
 
-/** Return the WorkspaceBackend bound to a context, lazily synthesizing LocalBackend if missing. */
-export function getWorkspaceBackend(context) {
-  if (context?.backend) return context.backend
-  const root = context?.workspaceRoot || ''
-  return createLocalWorkspaceBackend(root)
-}
-
-/** Resolve optional executionTarget override on a base workspace context. */
-export async function applyExecutionTargetOverride(baseContext, options = {}) {
-  const overrideTarget = normalizeExecutionTarget(options?.executionTarget)
-  if (overrideTarget) return resolveRemoteWorkspaceContext(baseContext, overrideTarget)
-  return baseContext
-}
-export function attachLocalBackend(context) {
-  if (!context || context.backend) return context
-  const pathStyle = context.pathStyle || (process.platform === 'win32' ? 'win32' : 'posix')
-  return {
-    ...context,
-    isRemote: false,
-    pathStyle,
-    backend: createLocalWorkspaceBackend(context.workspaceRoot),
-  }
-}
-
-/** Resolve an SSH execution target (from session or project) into a full remote WorkspaceContext. */
-export async function resolveRemoteWorkspaceContext(baseContext, executionTarget, deps = {}) {
-  const normalized = normalizeExecutionTarget(executionTarget)
-  if (!normalized) return attachLocalBackend(baseContext)
+/** Resolve an SSH project remote descriptor into a full remote WorkspaceContext. */
+export async function resolveRemoteWorkspaceContext(baseContext, remoteTarget, deps = {}) {
+  const normalized = normalizeExecutionTarget(remoteTarget)
+  if (!normalized) return baseContext
 
   const hostStore = deps.hostStore || sshHostStore
   const connectionManager = deps.connectionManager || sshConnectionManager
@@ -104,7 +78,6 @@ export async function resolveRemoteWorkspaceContext(baseContext, executionTarget
     isRemote: true,
     pathStyle: 'posix',
     remote: remoteInfo,
-    executionTarget: normalized,
     backend,
   }
 }

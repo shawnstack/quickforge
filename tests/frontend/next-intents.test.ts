@@ -137,7 +137,8 @@ describe('next-intents settings cache & live broadcast', () => {
     await saveNextIntentsSettings(storage, {
       enabled: false,
       mode: 'rules',
-      displayStyle: 'pills',
+      inlineEnabled: false,
+      pillsEnabled: true,
       modelRef: null,
     })
 
@@ -145,18 +146,21 @@ describe('next-intents settings cache & live broadcast', () => {
     expect(getCachedNextIntentsSettings()).toEqual({
       enabled: false,
       mode: 'rules',
-      displayStyle: 'pills',
+      inlineEnabled: false,
+      pillsEnabled: true,
       modelRef: null,
     })
 
     const loaded = await loadNextIntentsSettings(storage)
     expect(loaded.enabled).toBe(false)
     expect(loaded.mode).toBe('rules')
-    expect(loaded.displayStyle).toBe('pills')
+    expect(loaded.inlineEnabled).toBe(false)
+    expect(loaded.pillsEnabled).toBe(true)
     expect(await storage.settings.get(NEXT_INTENTS_SETTINGS_KEY)).toEqual({
       enabled: false,
       mode: 'rules',
-      displayStyle: 'pills',
+      inlineEnabled: false,
+      pillsEnabled: true,
       modelRef: null,
     })
 
@@ -182,13 +186,15 @@ describe('next-intents settings cache & live broadcast', () => {
     const firstSave = saveNextIntentsSettings(storage, {
       enabled: false,
       mode: 'rules',
-      displayStyle: 'pills',
+      inlineEnabled: false,
+      pillsEnabled: true,
       modelRef: null,
     })
     const secondSave = saveNextIntentsSettings(storage, {
       enabled: true,
       mode: 'sidecar',
-      displayStyle: 'inline',
+      inlineEnabled: true,
+      pillsEnabled: false,
       modelRef: { version: 1, source: 'custom', providerId: 'p-new', modelId: 'm-new' },
     })
 
@@ -199,7 +205,8 @@ describe('next-intents settings cache & live broadcast', () => {
     expect(secondResult).toEqual({
       enabled: true,
       mode: 'sidecar',
-      displayStyle: 'inline',
+      inlineEnabled: true,
+      pillsEnabled: false,
       modelRef: { version: 1, source: 'custom', providerId: 'p-new', modelId: 'm-new' },
     })
     expect(getCachedNextIntentsSettings()).toEqual(secondResult)
@@ -210,7 +217,8 @@ describe('next-intents settings cache & live broadcast', () => {
     expect(firstResult).toEqual({
       enabled: false,
       mode: 'rules',
-      displayStyle: 'pills',
+      inlineEnabled: false,
+      pillsEnabled: true,
       modelRef: null,
     })
     expect(getCachedNextIntentsSettings()).toEqual(secondResult)
@@ -236,12 +244,13 @@ describe('next-intents settings cache & live broadcast', () => {
     const saved = await saveNextIntentsSettings(storage, {
       enabled: false,
       mode: 'sidecar',
-      displayStyle: 'inline',
+      inlineEnabled: true,
+      pillsEnabled: false,
       modelRef: null,
     })
     expect(getCachedNextIntentsSettings()).toEqual(saved)
 
-    deferredLoads[0]({ enabled: true, mode: 'auto', displayStyle: 'pills', modelRef: null })
+    deferredLoads[0]({ enabled: true, mode: 'auto', inlineEnabled: false, pillsEnabled: true, modelRef: null })
     const loadedAfterSave = await staleLoad
     expect(getCachedNextIntentsSettings()).toEqual(saved)
     expect(loadedAfterSave).toEqual(saved)
@@ -250,11 +259,11 @@ describe('next-intents settings cache & live broadcast', () => {
     const secondLoad = loadNextIntentsSettings(storage)
     deferredLoads[2]({ enabled: false, mode: 'rules', modelRef: null })
     await secondLoad
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', inlineEnabled: true, pillsEnabled: true, modelRef: null })
 
-    deferredLoads[1]({ enabled: true, mode: 'auto', displayStyle: 'pills', modelRef: null })
+    deferredLoads[1]({ enabled: true, mode: 'auto', inlineEnabled: false, pillsEnabled: true, modelRef: null })
     await firstLoad
-    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', displayStyle: 'inline', modelRef: null })
+    expect(getCachedNextIntentsSettings()).toEqual({ enabled: false, mode: 'rules', inlineEnabled: true, pillsEnabled: true, modelRef: null })
   })
 })
 
@@ -290,8 +299,12 @@ describe('next-intents SSE dispatch & store lifecycle', () => {
       prediction: { text: '顺便补一条单测吧', source: 'model' },
     })
 
-    useNextIntentsStore.getState().dismissSessionIntents('sess-sse', '1:a1')
-    expect(useNextIntentsStore.getState().dismissedSignatureBySession['sess-sse']).toBe('1:a1')
+    useNextIntentsStore.getState().dismissSessionPills('sess-sse', '1:a1')
+    expect(useNextIntentsStore.getState().dismissedPillsSignatureBySession['sess-sse']).toBe('1:a1')
+    expect(useNextIntentsStore.getState().dismissedInlineSignatureBySession['sess-sse']).toBeUndefined()
+
+    useNextIntentsStore.getState().dismissSessionInlinePrediction('sess-sse', '1:a1')
+    expect(useNextIntentsStore.getState().dismissedInlineSignatureBySession['sess-sse']).toBe('1:a1')
 
     handleServerAgentSseEvent(fakeCore, {
       type: 'next_intents_updated',
@@ -299,11 +312,18 @@ describe('next-intents SSE dispatch & store lifecycle', () => {
       items: [{ id: 'm2', label: '新一轮建议', prompt: '新一轮建议', kind: 'followup', source: 'model' }],
       prediction: null,
     })
-    expect(useNextIntentsStore.getState().dismissedSignatureBySession['sess-sse']).toBeUndefined()
+    expect(useNextIntentsStore.getState().dismissedPillsSignatureBySession['sess-sse']).toBeUndefined()
+    expect(useNextIntentsStore.getState().dismissedInlineSignatureBySession['sess-sse']).toBeUndefined()
     expect(useNextIntentsStore.getState().bySession['sess-sse']?.prediction).toBeNull()
+
+    useNextIntentsStore.getState().dismissSessionIntents('sess-sse', '3:a2')
+    expect(useNextIntentsStore.getState().dismissedPillsSignatureBySession['sess-sse']).toBe('3:a2')
+    expect(useNextIntentsStore.getState().dismissedInlineSignatureBySession['sess-sse']).toBe('3:a2')
 
     handleServerAgentSseEvent(fakeCore, { type: 'agent_start' })
     expect(useNextIntentsStore.getState().bySession['sess-sse']).toBeUndefined()
+    expect(useNextIntentsStore.getState().dismissedPillsSignatureBySession['sess-sse']).toBeUndefined()
+    expect(useNextIntentsStore.getState().dismissedInlineSignatureBySession['sess-sse']).toBeUndefined()
   })
 })
 

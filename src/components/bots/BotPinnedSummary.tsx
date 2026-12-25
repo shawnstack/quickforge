@@ -36,10 +36,13 @@ function ActivityList({ items, title, view, onNavigate }: {
 }) {
   const [limit, setLimit] = useState(3)
   if (!items.length) return null
+  const visibleCount = Math.min(limit, items.length)
+  const hasMore = visibleCount < items.length
+  const expanded = visibleCount > 3
   return (
     <section className="border-t border-[color-mix(in_oklab,var(--border)_40%,transparent)] py-3">
       <h3 className="mb-1 text-xs font-medium text-muted-foreground">{title}</h3>
-      {items.slice(0, limit).map(({ text, time, target, files }) => {
+      {items.slice(0, visibleCount).map(({ text, time, target, files }) => {
         const reflection = 'runId' in target
         const Icon = reflection ? MoonStar : files?.length ? FileText : MessageSquare
         return (
@@ -59,9 +62,26 @@ function ActivityList({ items, title, view, onNavigate }: {
         )
       })}
       {items.length > 3 && (
-        <button type="button" className="px-1 py-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setLimit(limit < items.length ? limit + 10 : 3)}>
-          {limit < items.length ? view.l.more(Math.min(10, items.length - limit)) : t('pinnedCollapseTasks')}
-        </button>
+        <div className="flex items-center gap-3">
+          {hasMore && (
+            <button
+              type="button"
+              className="px-1 py-1 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setLimit((current) => Math.min(items.length, Math.min(current, items.length) + 10))}
+            >
+              {view.l.more(Math.min(10, items.length - visibleCount))}
+            </button>
+          )}
+          {expanded && (
+            <button
+              type="button"
+              className="px-1 py-1 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setLimit(3)}
+            >
+              {t('collapse')}
+            </button>
+          )}
+        </div>
       )}
     </section>
   )

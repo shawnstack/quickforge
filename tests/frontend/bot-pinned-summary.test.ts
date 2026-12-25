@@ -130,6 +130,93 @@ describe('Bot pinned summary', () => {
     expect(away.textContent).not.toContain('result-100')
   })
 
+  it('allows collapsing recent activity after partial or full expansion and repeating expand-collapse cycles', async () => {
+    const input = fixture()
+    input.snapshot.messages = Array.from({ length: 16 }, (_, idx) => idx + 1)
+      .flatMap(n => [user(`prompt-${n}`), reply(`recent-${String(n).padStart(2, '0')}`, n * 100)]) as unknown as AgentMessage[]
+    await act(async () => root.render(createElement(GitToolsPinnedSummary, { ...props, botSummary: input })))
+    const section = () => Array.from(host.querySelectorAll('section')).find(node => node.textContent.includes('最近动态'))!
+    const findButton = (text: string) => Array.from(section().querySelectorAll('button')).find(el => el.textContent.trim() === text)
+    const activityButtons = () => Array.from(section().querySelectorAll('button')).filter(el => el.textContent.includes('recent-'))
+
+    expect(activityButtons()).toHaveLength(3)
+    expect(section().textContent).toContain('recent-16')
+    expect(section().textContent).toContain('recent-14')
+    expect(section().textContent).not.toContain('recent-13')
+    expect(findButton('再显示 10 条')).toBeTruthy()
+    expect(findButton('收起')).toBeUndefined()
+
+    act(() => findButton('再显示 10 条')!.click())
+    expect(activityButtons()).toHaveLength(13)
+    expect(section().textContent).toContain('recent-04')
+    expect(section().textContent).not.toContain('recent-03')
+    expect(findButton('再显示 3 条')).toBeTruthy()
+    expect(findButton('收起')).toBeTruthy()
+
+    act(() => findButton('收起')!.click())
+    expect(activityButtons()).toHaveLength(3)
+    expect(section().textContent).toContain('recent-16')
+    expect(section().textContent).not.toContain('recent-13')
+    expect(section().textContent).not.toContain('recent-04')
+    expect(findButton('再显示 10 条')).toBeTruthy()
+    expect(findButton('收起')).toBeUndefined()
+
+    act(() => findButton('再显示 10 条')!.click())
+    act(() => findButton('再显示 3 条')!.click())
+    expect(activityButtons()).toHaveLength(16)
+    expect(section().textContent).toContain('recent-01')
+    expect(findButton('再显示 3 条')).toBeUndefined()
+    expect(findButton('收起')).toBeTruthy()
+
+    act(() => findButton('收起')!.click())
+    expect(activityButtons()).toHaveLength(3)
+    expect(section().textContent).not.toContain('recent-01')
+    expect(section().textContent).not.toContain('recent-13')
+    expect(findButton('再显示 10 条')).toBeTruthy()
+  })
+
+  it('keeps collapse available when new items arrive after full expansion and isolates away-section collapse', async () => {
+    const input = fixture()
+    input.visit = { since: 100, returnedAt: 1600 }
+    input.snapshot.messages = [
+      ...Array.from({ length: 15 }, (_, idx) => (idx + 2) * 100).flatMap(t => [user('away'), reply(`away-${t}`, t)]),
+      ...[1700, 1800, 1900, 2000, 2100].flatMap(t => [user('recent'), reply(`post-${t}`, t)]),
+    ] as unknown as AgentMessage[]
+    await act(async () => root.render(createElement(GitToolsPinnedSummary, { ...props, botSummary: input })))
+    const sectionByTitle = (title: string) => Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h3')?.textContent === title)!
+    const findButton = (title: string, text: string) => Array.from(sectionByTitle(title).querySelectorAll('button')).find(el => el.textContent.trim() === text)
+
+    act(() => findButton('最近动态', '再显示 2 条')!.click())
+    expect(sectionByTitle('最近动态').textContent).toContain('post-1700')
+    expect(findButton('最近动态', '收起')).toBeTruthy()
+
+    input.snapshot = {
+      revision: 1,
+      messages: [
+        ...input.snapshot.messages,
+        ...[2200, 2300].flatMap(t => [user('recent'), reply(`post-${t}`, t)]),
+      ] as unknown as AgentMessage[],
+    }
+    await act(async () => root.render(createElement(GitToolsPinnedSummary, { ...props, botSummary: { ...input } })))
+    expect(findButton('最近动态', '再显示 2 条')).toBeTruthy()
+    expect(findButton('最近动态', '收起')).toBeTruthy()
+    expect(sectionByTitle('最近动态').textContent).not.toContain('post-1700')
+
+    act(() => findButton('你离开后', '再显示 10 条')!.click())
+    expect(sectionByTitle('你离开后').textContent).toContain('away-400')
+    expect(findButton('你离开后', '再显示 2 条')).toBeTruthy()
+    expect(findButton('你离开后', '收起')).toBeTruthy()
+
+    act(() => findButton('你离开后', '收起')!.click())
+    expect(sectionByTitle('你离开后').textContent).not.toContain('away-400')
+    expect(sectionByTitle('最近动态').textContent).toContain('post-1900')
+    expect(findButton('最近动态', '收起')).toBeTruthy()
+
+    act(() => findButton('最近动态', '收起')!.click())
+    expect(sectionByTitle('最近动态').textContent).not.toContain('post-1900')
+    expect(findButton('最近动态', '再显示 4 条')).toBeTruthy()
+  })
+
   it('shares the timeline with chat, ignores a stale GET after the live completion and keeps it alive when the summary closes', async () => {
     const old = Promise.withResolvers<Response>()
     request.mockReturnValueOnce(old.promise)

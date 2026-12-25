@@ -248,20 +248,20 @@ html.dark {
     --qf-glass-sky: rgb(140 190 255 / 0.42);
     --qf-glass-violet: rgb(188 174 255 / 0.32);
     --qf-glass-mint: rgb(116 217 236 / 0.32);
-    --qf-glass-bg: linear-gradient(152deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.5) 36%, rgb(235 244 255 / 0.5) 70%, rgb(255 255 255 / 0.77));
-    --qf-glass-bg-strong: linear-gradient(152deg, rgb(255 255 255 / 0.94), rgb(245 249 255 / 0.8));
-    --qf-glass-border: rgb(255 255 255 / 0.82);
+    --qf-glass-bg: linear-gradient(152deg, rgb(255 255 255 / 0.96), rgb(255 255 255 / 0.86) 36%, rgb(235 244 255 / 0.84) 70%, rgb(255 255 255 / 0.93));
+    --qf-glass-bg-strong: linear-gradient(152deg, rgb(255 255 255 / 0.985), rgb(245 249 255 / 0.94));
+    --qf-glass-border: rgb(255 255 255 / 0.88);
     --qf-glass-shadow-sm: 0 9px 24px -9px rgb(39 71 118 / 0.2), 0 2px 5px rgb(54 90 129 / 0.07), 0 0 0 0.65px rgb(83 108 152 / 0.1), inset 0 1px 1px var(--qf-glass-specular), inset 0 -1px 2px rgb(147 174 212 / 0.16);
     --qf-glass-accent-bg: linear-gradient(150deg, #465b76, #121f35 70%);
-    --qf-glass-backdrop-dim: rgb(10 29 54 / 0.2);
+    --qf-glass-backdrop-dim: rgb(10 29 54 / 0.42);
   }
 
   html.dark {
     --qf-glass-sky: rgb(32 91 150 / 0.54);
     --qf-glass-violet: rgb(76 63 145 / 0.45);
     --qf-glass-mint: rgb(24 111 133 / 0.42);
-    --qf-glass-bg: linear-gradient(145deg, rgb(217 232 255 / 0.17), rgb(100 125 165 / 0.16) 44%, rgb(153 197 255 / 0.12) 80%, rgb(242 250 255 / 0.16));
-    --qf-glass-bg-strong: linear-gradient(150deg, rgb(42 56 78 / 0.91), rgb(24 35 54 / 0.9));
+    --qf-glass-bg: linear-gradient(145deg, rgb(217 232 255 / 0.27), rgb(100 125 165 / 0.24) 44%, rgb(153 197 255 / 0.2) 80%, rgb(242 250 255 / 0.25));
+    --qf-glass-bg-strong: linear-gradient(150deg, rgb(42 56 78 / 0.96), rgb(24 35 54 / 0.95));
   }
 
   .quickforge-mobile-app-shell {
@@ -406,9 +406,9 @@ html.dark {
   .quickforge-mobile-sheet-backdrop:has(.quickforge-task-island) {
     align-items: flex-start;
     padding-top: calc(var(--qf-safe-top) + 10px);
-    background: rgb(18 35 57 / 0.15);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
+    background: rgb(18 35 57 / 0.42);
+    backdrop-filter: blur(10px) saturate(110%);
+    -webkit-backdrop-filter: blur(10px) saturate(110%);
   }
 
   .quickforge-mobile-sheet:has(.quickforge-task-island):not(.is-dragging) {
@@ -486,11 +486,11 @@ html.dark {
   .quickforge-user-message .user-message-container:not(.quickforge-inline-editor-host) {
     --quickforge-input-clamp-bg: color-mix(in oklab, var(--card) 86%, #6396ef);
     max-width: 86% !important;
-    border: none !important;
+    border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--qf-glass-border)) !important;
     border-radius: 1.3125rem 1.3125rem 0.375rem 1.3125rem !important;
-    background: linear-gradient(125deg, rgb(109 169 255 / 0.10), rgb(86 136 250 / 0.16)) !important;
+    background: linear-gradient(125deg, rgb(157 201 255 / 0.34), rgb(122 163 255 / 0.28)) !important;
     color: var(--foreground) !important;
-    box-shadow: inset 0 1px 0 var(--qf-glass-border) !important;
+    box-shadow: inset 0 1px 0 var(--qf-glass-border), var(--qf-glass-shadow-sm) !important;
   }
 
   .quickforge-process-group {
@@ -941,6 +941,23 @@ html.dark {
   [data-mobile-sidebar="true"] .quickforge-sidebar-session-time {
     opacity: 1 !important;
     pointer-events: auto !important;
+  }
+
+  .quickforge-project-directory-picker {
+    align-items: flex-end;
+    padding: 0.625rem;
+    background: var(--qf-glass-backdrop-dim);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .quickforge-project-directory-picker-panel {
+    max-height: min(86dvh, calc(100dvh - var(--qf-safe-top) - 1.25rem));
+    border-radius: 1.75rem !important;
+    background: var(--qf-glass-bg-strong) !important;
+    backdrop-filter: blur(28px) saturate(185%);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    padding-bottom: var(--qf-safe-bottom);
   }
 
   .quickforge-mobile-sheet-popover {

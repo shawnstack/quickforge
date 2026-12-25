@@ -54,10 +54,11 @@ type WorkspaceReviewPanelProps = {
   onStageAll: () => void
   onUnstageAll: () => void
   pendingGitAction?: { action: GitChangeAction; path?: string }
+  isMobileViewport?: boolean
 }
 
 /** 「审查」视图：Git 重试/加载/非仓库态 + 过滤菜单 + 变更列表。 */
-export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoading, isGitRepository, loadGitStatus, reviewFilter, setReviewFilter, reviewFilterOpen, setReviewFilterOpen, reviewFilterRef, selectedReviewFile, showExternalOpen, onOpenSelectedChangeExternally, onOpenCommitPush, onOpenGitWorkbench, reviewFiles, expandedDiffPath, expandedDiff, expandedDiffLoading, expandedDiffError, expandedDiffNoChanges, toggleReviewDiff, onOpenChangedFile, onRestoreFile, onStageFile, onUnstageFile, onRestoreAll, onStageAll, onUnstageAll, pendingGitAction }: WorkspaceReviewPanelProps) {
+export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoading, isGitRepository, loadGitStatus, reviewFilter, setReviewFilter, reviewFilterOpen, setReviewFilterOpen, reviewFilterRef, selectedReviewFile, showExternalOpen, onOpenSelectedChangeExternally, onOpenCommitPush, onOpenGitWorkbench, reviewFiles, expandedDiffPath, expandedDiff, expandedDiffLoading, expandedDiffError, expandedDiffNoChanges, toggleReviewDiff, onOpenChangedFile, onRestoreFile, onStageFile, onUnstageFile, onRestoreAll, onStageAll, onUnstageAll, pendingGitAction, isMobileViewport = false }: WorkspaceReviewPanelProps) {
   if (shouldShowWorkspaceGitRetry(gitLoadStatus)) {
     return (
       <div className="p-2 text-sm text-destructive">
@@ -140,7 +141,7 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
               onOpenInIDEA={() => { onOpenSelectedChangeExternally('idea') }}
             />
           ) : null}
-          {onOpenGitWorkbench ? (
+          {!isMobileViewport && onOpenGitWorkbench ? (
             <button
               type="button"
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
@@ -151,7 +152,7 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
               <GitGraph className="size-3.5" />
             </button>
           ) : null}
-          {onOpenCommitPush ? (
+          {!isMobileViewport && onOpenCommitPush ? (
             <button
               type="button"
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
@@ -167,12 +168,12 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
 
       <WorkspaceChangesList
         files={reviewFiles}
-        selectedPath={expandedDiffPath}
+        selectedPath={isMobileViewport ? undefined : expandedDiffPath}
         expandedDiff={expandedDiff}
         expandedLoading={expandedDiffLoading}
         expandedError={expandedDiffError}
         expandedNoChanges={expandedDiffNoChanges}
-        onSelectFile={toggleReviewDiff}
+        onSelectFile={isMobileViewport ? () => undefined : toggleReviewDiff}
         onRestoreFile={onRestoreFile}
         onStageFile={onStageFile}
         onUnstageFile={onUnstageFile}
@@ -180,7 +181,9 @@ export function WorkspaceReviewPanel({ project, gitLoadStatus, gitError, gitLoad
         onRestoreAll={onRestoreAll}
         onStageAll={onStageAll}
         onUnstageAll={onUnstageAll}
-        showUnstageAll={reviewFilter === 'staged'}
+        showDiffPreview={!isMobileViewport}
+         showOpenFileAction={!isMobileViewport}
+         showUnstageAll={reviewFilter === 'staged'}
         pendingAction={pendingGitAction}
         emptyMessage={reviewEmptyMessage(reviewFilter)}
       />

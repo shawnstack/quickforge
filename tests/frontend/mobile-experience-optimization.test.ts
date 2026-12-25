@@ -93,6 +93,8 @@ describe('Mobile experience optimization', () => {
     const sidebarSource = readRepoFile('../../src/components/sidebar/ChatSidebar.tsx')
     const inspectorSource = readRepoFile('../../src/components/workspace/WorkspaceInspector.tsx')
     const readerSource = readRepoFile('../../src/components/workspace/WorkspaceReaderPanel.tsx')
+    const reviewSource = readRepoFile('../../src/components/workspace/WorkspaceReviewPanel.tsx')
+    const changesSource = readRepoFile('../../src/components/workspace/WorkspaceChangesList.tsx')
     const settingsSource = readRepoFile('../../src/components/settings/SettingsWorkspacePage.tsx')
 
     expect(appSource).toContain('{!ui.settingsDialogOpen && !isMobileViewport && (')
@@ -104,6 +106,10 @@ describe('Mobile experience optimization', () => {
     expect(sidebarSource).toContain('disabled: isMobile,')
     expect(inspectorSource).toContain('MOBILE_DESKTOP_ONLY_PANEL_KINDS')
     expect(readerSource).toContain('sideBySide={isMobileViewport ? false : diffSideBySide}')
+    expect(reviewSource).toContain('showDiffPreview={!isMobileViewport}')
+    expect(reviewSource).toContain('!isMobileViewport && onOpenGitWorkbench')
+    expect(reviewSource).toContain('!isMobileViewport && onOpenCommitPush')
+    expect(changesSource).toContain('showOpenFileAction?: boolean')
     expect(settingsSource).toContain('MOBILE_CORE_SETTINGS_TABS')
   })
 

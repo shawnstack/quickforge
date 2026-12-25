@@ -45,7 +45,7 @@ describe('chat capabilities', () => {
     const narrowed = Object.keys(QUICKFORGE_CHAT_CAPABILITIES)
       .filter((key) => BOT_CHAT_CAPABILITIES[key] !== QUICKFORGE_CHAT_CAPABILITIES[key])
       .sort()
-    expect(narrowed).toEqual(['fileChanges', 'forkFromMessage', 'retry', 'rollback'])
+    expect(narrowed).toEqual(['fileChanges', 'forkFromMessage', 'goal', 'retry', 'rollback'])
   })
 
   it('stacks shared/read-only page policy without changing the default table', () => {

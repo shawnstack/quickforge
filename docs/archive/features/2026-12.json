@@ -435,5 +435,33 @@
     "title": "手机 H5 Liquid Glass 轻拟物 UI 实施",
     "status": "done",
     "updatedAt": "2026-12-24"
+  },
+  {
+    "id": "bot-runtime-process-inspector-and-no-todo-goal",
+    "title": "Bot 运行详情侧栏与禁用 Todo/Goal",
+    "status": "done",
+    "summary": "Bot 运行中可从置顶摘要点击查看执行详情，复用当前轮 bot-process Inspector；Bot 前端关闭 Goal，服务端不挂载或执行 Todo/Goal 工具、命令与 Goal API。",
+    "files": [
+      "src/components/app/app-view-props.ts",
+      "src/components/app/WindowToolbar.tsx",
+      "src/components/bots/BotPinnedSummary.tsx",
+      "src/components/bots/bot-pinned-summary.ts",
+      "src/hooks/usePinnedSummaryModel.ts",
+      "src/lib/chat-capabilities.ts",
+      "server/agent-tool-assembly.mjs",
+      "server/agent-session-lifecycle.mjs",
+      "server/agent-prompt-commands.mjs",
+      "server/agent-run-orchestration.mjs",
+      "server/goal-session-state.mjs",
+      "server/system-prompt.mjs",
+      "tests/frontend/bot-pinned-summary.test.ts",
+      "tests/frontend/bot-chat-capabilities-wiring.test.ts",
+      "tests/server/agent-tool-assembly.test.mjs",
+      "tests/server/agent-goal-runner.test.mjs",
+      "docs/wiki/server/bots.md",
+      "docs/architecture/single-bot-workspace-ui.zh-CN.md"
+    ],
+    "verification": "npx vitest run tests/server/agent-goal-runner.test.mjs tests/server/system-prompt.test.mjs tests/frontend/bot-chat-capabilities-wiring.test.ts tests/frontend/bot-process-panel.test.ts tests/frontend/bot-pinned-summary.test.ts tests/server/agent-tool-assembly.test.mjs；npx tsc -b；改动文件 ESLint；npm run build；npm run check:wiki:strict；git diff --check",
+    "updatedAt": "2026-12-24"
   }
 ]

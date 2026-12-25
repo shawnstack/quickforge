@@ -145,6 +145,19 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
         snapshot: pinnedSummary.botMessages,
         openSettings: botWorkspace.openBotSettings,
         showChat: () => setConversationView('chat'),
+        openProcess: () => {
+          if (!openBotProcess) return
+          const messages = agentManager.agent?.state.messages ?? []
+          const anchorIndex = Math.max(0, messages.length - 1)
+          const anchor = messages[anchorIndex] as (typeof messages[number] & { id?: unknown }) | undefined
+          const userCount = messages.slice(0, anchorIndex + 1).filter((message) => message.role === 'user' || message.role === 'user-with-attachments').length
+          openBotProcess({
+            turnKey: userCount > 0 ? `u:${userCount - 1}` : 'leading',
+            anchorMessageIndex: anchorIndex,
+            ...(typeof anchor?.id === 'string' && anchor.id ? { anchorMessageId: anchor.id } : {}),
+            ...(typeof anchor?.timestamp === 'number' ? { anchorTimestamp: anchor.timestamp } : {}),
+          })
+        },
       }
       : undefined,
     pinnedSummaryTodos: pinnedSummary.todos,

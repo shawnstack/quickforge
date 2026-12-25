@@ -11,6 +11,7 @@ const REQUEST_SCOPED_MODEL_SOURCES = new Set(['shared'])
  */
 export function isGoalModeAvailable(session, requestSource = null) {
   if (!session) return false
+  if (session.projectContext?.project?.kind === 'bot' || String(session.sessionId || '').startsWith('bot-')) return false
   if (session.source && session.source !== 'scheduled') return false
   if (requestSource && requestSource !== 'scheduled') return false
   const boundSource = session.modelAccessContext?.source

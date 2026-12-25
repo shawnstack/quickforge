@@ -126,7 +126,8 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
   await refreshSessionRuntime(session)
   resetIdleTimer(session)
 
-  const commandState = await resolveCommandState(session, canonicalInitialUserMessage, promptCommand, requestSource)
+  const isBotSession = session.projectContext?.project?.kind === 'bot' || String(session.sessionId || '').startsWith('bot-')
+  const commandState = await resolveCommandState(session, canonicalInitialUserMessage, isBotSession ? null : promptCommand, requestSource)
   const resolvedUserMessage = commandState.userMessage ?? canonicalInitialUserMessage
 
   if (commandState.textResponse) {
@@ -154,14 +155,20 @@ export async function runPrompt(sessionId, message, selectedCapabilities = [], p
     return compactSession(session, canonicalInitialUserMessage, commandState.compact)
   }
 
-  if (!commandState.goalRun && activeGoalStatus(session)) {
+  if (!isBotSession && !commandState.goalRun && activeGoalStatus(session)) {
     throw Object.assign(new Error('This chat has an active goal. Use the goal card to pause, cancel or revise it before sending another message.'), {
       statusCode: 409,
       errorCode: 'GOAL_ACTIVE',
     })
   }
-  if (!commandState.goalRun && sessionGoal(session) && isGoalTerminalStatus(session.goal.status)) {
+  if (!isBotSession && !commandState.goalRun && sessionGoal(session) && isGoalTerminalStatus(session.goal.status)) {
     await clearTerminalGoal(session)
+  }
+  if (commandState.goalRun && isBotSession) {
+    throw Object.assign(new Error('Bot sessions do not use Goal mode.'), {
+      statusCode: 403,
+      errorCode: 'BOT_GOAL_DISABLED',
+    })
   }
   if (commandState.goalRun) await beginGoalRun(session, commandState.goalRun.kind)
 

@@ -135,11 +135,19 @@ describe('goal runner', () => {
     expect(session.goal.id).not.toBe(other.goal.id)
   })
 
-  it('does not offer goal mode to ACP sessions', async () => {
+  it('does not offer goal mode to ACP or Bot sessions', async () => {
     const acp = makeSession({ sessionId: 'acp-session', source: 'acp' })
     expect(isGoalModeAvailable(acp)).toBe(false)
     expect((await startGoalPlanning(acp, 'nope')).error).toContain('QuickForge main chat')
     await expect(handleGoalAction(acp, 'confirm')).rejects.toMatchObject({ statusCode: 409, errorCode: 'GOAL_UNAVAILABLE' })
+
+    const bot = makeSession({ sessionId: 'bot-session', projectContext: { project: { kind: 'bot' } } })
+    expect(isGoalModeAvailable(bot)).toBe(false)
+    expect((await startGoalPlanning(bot, 'nope')).error).toContain('QuickForge main chat')
+    await expect(handleGoalAction(bot, 'confirm')).rejects.toMatchObject({ statusCode: 409, errorCode: 'GOAL_UNAVAILABLE' })
+
+    const prefixedBot = makeSession({ sessionId: 'bot-legacy-session' })
+    expect(isGoalModeAvailable(prefixedBot)).toBe(false)
   })
 
   it('returns a stable errorCode for every /goal command failure', async () => {

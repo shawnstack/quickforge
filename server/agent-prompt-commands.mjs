@@ -205,8 +205,12 @@ async function agentCommandState(session, userMessage, args) {
 }
 
 export async function resolveCommandState(session, userMessage, promptCommand = null, requestSource = null) {
+  const isBotSession = session?.projectContext?.project?.kind === 'bot' || String(session?.sessionId || '').startsWith('bot-')
   const command = normalizedPromptCommand(promptCommand) || promptCommandFromMessage(userMessage)
   const internalInvocation = internalInvocationForPromptCommand(userMessage, command)
+  if (isBotSession && internalInvocation?.type === 'goal') {
+    return { textResponse: 'Bot sessions do not use Todo or Goal mode.' }
+  }
   if (internalInvocation?.type === 'skill') return skillCommandState(session, userMessage, internalInvocation.args)
   if (internalInvocation?.type === 'agent') return agentCommandState(session, userMessage, internalInvocation.args)
   const internalResponse = await handleInternalCommand(

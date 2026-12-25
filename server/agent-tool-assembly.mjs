@@ -209,6 +209,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
     .map((definition) => wrapToolDefinition(definition, toolContext, toolPermissions))
 
   const isBotProject = projectContext?.project?.kind === 'bot'
+  const isBotToolPolicy = isBotProject || String(sessionId || '').startsWith('bot-')
   if (!allowedTools && (isBotProject || await isGlobalMemoryEnabled())) {
     tools.push(wrapToolDefinition(globalMemoryTool, toolContext, toolPermissions))
   }
@@ -237,6 +238,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
     const allowWorktreeIsolation = isSubagentWorktreeIsolationAllowed(worktreeSettings)
     const definitions = workspaceTools.filter((definition) => (
       definition.name !== 'ask_user'
+      && (!isBotToolPolicy || definition.name !== 'todo_write')
       && (includeSubagentTool || definition.name !== 'run_subagent')
       && (includeWorkflowTool || definition.name !== 'run_workflow')
     ))
@@ -271,7 +273,7 @@ export async function createServerTools(projectId, projectContext, skillsContext
  * the round driver kept scheduling rounds).
  */
 export function appendGoalTools(session) {
-  if (!session || (session.source && session.source !== 'scheduled')) return
+  if (!session || session.projectContext?.project?.kind === 'bot' || String(session.sessionId || '').startsWith('bot-') || (session.source && session.source !== 'scheduled')) return
   const tools = session.agent?.state?.tools
   if (!Array.isArray(tools)) return
   const names = new Set(tools.map((tool) => tool?.name).filter(Boolean))

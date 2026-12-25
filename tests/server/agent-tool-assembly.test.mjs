@@ -20,7 +20,7 @@ vi.mock('../../server/tools/definitions.mjs', () => ({
   createSkillTools: vi.fn(async () => []),
   globalMemoryTool: { name: 'global_memory' },
   memoryNoteTools: [],
-  workspaceTools: [{ name: 'ask_user' }, { name: 'read_file' }],
+  workspaceTools: [{ name: 'ask_user' }, { name: 'todo_write' }, { name: 'read_file' }],
 }))
 vi.mock('../../server/mcp/registry.mjs', () => ({ createMcpToolDefinitions: vi.fn(async () => []) }))
 vi.mock('../../server/plugins/registry.mjs', () => ({ createPluginToolDefinitions: vi.fn(async () => []) }))
@@ -82,6 +82,44 @@ describe('attachTurnIdGetter', () => {
     const context = attachTurnIdGetter({ a: 1 }, () => 'turn-1')
 
     expect(Object.keys(context)).toContain('turnId')
+  })
+})
+
+describe('Bot tool policy', () => {
+  it('omits Todo from Bot project workspace tools', async () => {
+    const tools = await createServerTools(
+      'bot-project',
+      { workspaceRoot: '/repo', project: { id: 'bot-project', kind: 'bot' } },
+      { globalSkillNames: [], projectSkillNames: [] },
+      true,
+      () => null,
+      {
+        includeAskUserTool: false,
+        includeMcpTools: false,
+        includePluginTools: false,
+        includeSkillTools: false,
+        parentSessionId: 'bot-session',
+        sessionId: 'bot-session',
+      },
+    )
+
+    expect(tools.map((tool) => tool.name)).toEqual(['global_memory', 'read_file'])
+  })
+
+  it('does not append Goal tools to Bot sessions even with an active Goal', () => {
+    const session = {
+      sessionId: 'bot-session',
+      projectContext: { project: { kind: 'bot' } },
+      goalEngine: 'v2',
+      goal: { phase: 'executing' },
+      agent: { state: { tools: [{ name: 'existing' }] } },
+    }
+
+    appendGoalTools(session)
+
+    expect(session.agent.state.tools).toEqual([{ name: 'existing' }])
+    expect(mocks.createGoalReportTool).not.toHaveBeenCalled()
+    expect(mocks.createGoalControlTools).not.toHaveBeenCalled()
   })
 })
 
@@ -245,7 +283,7 @@ describe('ask_user tool assembly', () => {
       },
     )
 
-    expect(tools.map((tool) => tool.name)).toEqual(['read_file'])
+    expect(tools.map((tool) => tool.name)).toEqual(['todo_write', 'read_file'])
   })
 
   it('forwards the execute abort signal to createAskUserPromise', async () => {

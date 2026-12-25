@@ -23,6 +23,8 @@ type WorkspaceChangesListProps = {
   onStageAll?: () => void
   onUnstageAll?: () => void
   showUnstageAll?: boolean
+  showOpenFileAction?: boolean
+  showDiffPreview?: boolean
   pendingAction?: { action: GitChangeAction; path?: string }
   emptyMessage?: string
 }
@@ -66,6 +68,8 @@ export function WorkspaceChangesList({
   onStageAll,
   onUnstageAll,
   showUnstageAll = false,
+  showOpenFileAction = true,
+  showDiffPreview = true,
   pendingAction,
   emptyMessage = t('workspaceNoWorkingTreeChanges'),
 }: WorkspaceChangesListProps) {
@@ -150,20 +154,22 @@ export function WorkspaceChangesList({
                       >
                         {stagePending || unstagePending ? <Loader2 className="size-3.5 animate-spin" /> : isUnstageAction ? <Minus className="size-4" /> : <Plus className="size-4" />}
                       </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-[26px] items-center justify-center rounded-full transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                        onClick={() => onOpenFile?.(file)}
-                        disabled={openDisabled}
-                        aria-label={t('workspaceOpenFileInNewTab')}
-                        title={isDeleted ? t('workspaceCannotOpenDeletedFile') : t('workspaceOpenFileInNewTab')}
-                      >
-                        <ExternalLink className="size-4" />
-                      </button>
+                      {showOpenFileAction ? (
+                        <button
+                          type="button"
+                          className="inline-flex size-[26px] items-center justify-center rounded-full transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                          onClick={() => onOpenFile?.(file)}
+                          disabled={openDisabled}
+                          aria-label={t('workspaceOpenFileInNewTab')}
+                          title={isDeleted ? t('workspaceCannotOpenDeletedFile') : t('workspaceOpenFileInNewTab')}
+                        >
+                          <ExternalLink className="size-4" />
+                        </button>
+                      ) : null}
                     </div>
                   </div>
 
-                  {isSelected ? (
+                  {showDiffPreview && isSelected ? (
                     <WorkspaceInlineDiffPreview diff={expandedDiff} loading={expandedLoading} error={expandedError} noChanges={expandedNoChanges} />
                   ) : null}
                 </div>

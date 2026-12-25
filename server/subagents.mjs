@@ -153,11 +153,10 @@ function filterParentSystemPrompt(parentSystemPrompt, {
   hasGlobalMemoryWrite,
 }) {
   let prompt = String(parentSystemPrompt || '')
-  if (prompt.startsWith(BASE_SYSTEM_PROMPT)) {
-    const rest = prompt.slice(BASE_SYSTEM_PROMPT.length)
-    if (rest === '' || rest.startsWith('\n')) {
-      prompt = `${SUBAGENT_BASE_PROMPT}${rest}`
-    }
+  const basePromptIndex = prompt.indexOf(BASE_SYSTEM_PROMPT)
+  if (basePromptIndex >= 0) {
+    const rest = prompt.slice(basePromptIndex + BASE_SYSTEM_PROMPT.length)
+    prompt = `${SUBAGENT_BASE_PROMPT}${rest}`
   }
 
   let sentinel = '__QF_PROTECTED_BLOCK_'

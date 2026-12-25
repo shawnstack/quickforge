@@ -127,14 +127,7 @@ export function MobileConversationTitlePill({
               <button type="button" className="quickforge-island-row border-t border-border font-medium" onClick={() => { close(); onOpenChanges() }}>
                 <FileDiff />{t('gitWorkbenchTabLocal')} · {gitDirtyCount}<ChevronRight className="ml-auto" />
               </button>
-              {activity?.files?.map(file => (
-                <button key={file.path} type="button" className="quickforge-island-row" onClick={() => { close(); onOpenChanges(file.path) }}>
-                  <span className="min-w-0 flex-1 break-all">{file.path}</span>
-                  {file.additions != null ? <span className="text-xs text-emerald-700 dark:text-emerald-300">+{file.additions}</span> : null}
-                  {file.deletions != null ? <span className="text-xs text-muted-foreground">−{file.deletions}</span> : null}
-                  <ChevronRight />
-                </button>
-              ))}
+
             </> : null}
           </div>
         </MobileBottomSheet>

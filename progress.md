@@ -3,10 +3,12 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 手机 H5 Liquid Glass 实施（2026-12-24）
+## Bot 运行详情侧栏与禁用 Todo/Goal（2026-12-24）
 
-- 按已确认设计稿落地移动端悬浮玻璃导航、任务岛、滚动收缩、Todo/运行/审批状态、手机 Git 变更入口与单栏 review 请求；输入舱恢复权限模式，增加显式排队/填答，触控 Enter 保持换行，完全访问有二次确认；会话抽屉、模型面板和底部弹层统一玻璃材质、跟手关闭与焦点循环。
-- 关键验证：定向手机/审批/滚动测试最终通过（含 67 项核心回归；新增底部抽屉焦点测试 12/12），`npx tsc -b`、目标 ESLint、Wiki strict、`git diff --check` 通过；完整 lint/build 通过。完整测试剩余 1 个基线失败：`semantic-color-class-parity` 中 `WorkspaceReaderPanel.tsx` 的既有 `text-foreground/80` 不在旧产物白名单；本轮其余新增/受影响定向测试通过。已提交并推送。
+- Bot 运行中，置顶摘要新增「查看执行详情」入口，点击后复用当前轮 `bot-process` Inspector；聊天里的「查看过程」入口保持不变，右侧过程按轮实时显示工具调用、流式内容和结果。
+- Bot 前端关闭 Goal 能力；服务端 Bot 项目不挂 `todo_write` 与 Goal 工具，执行前门禁、slash command、Goal 可用性检查和系统提示词均不允许 Bot 使用 Todo/Goal。普通会话保持原行为。
+- 新增/更新 Bot 运行详情、能力表、工具装配和 Goal 禁止策略回归测试；同步 Bot Wiki 与单 Bot UI 架构文档。
+- 验证通过：定向测试 87/87、`npx tsc -b`、改动文件 ESLint、`npm run build`、`npm run check:wiki:strict`、`git diff --check`。
 
 ## Notes
 

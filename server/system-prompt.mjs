@@ -17,13 +17,15 @@ const INLINE_CARDS_PROMPT = [
   '- 需要完整属性、全部图标名、本地公式计算（`{formula}`/`<calc>`/`<when>`）或分页/轮播/翻卡等进阶组件时，按需调用 `activate_skill` 加载 `inline-cards` 技能。',
 ].join('\n')
 
-export const BASE_SYSTEM_PROMPT = `You are a practical assistant.
+const TODO_AND_GOAL_PROMPT = `
+- When todo_write is available, use it for non-trivial multi-step work and keep a short current plan; skip it for simple tasks. Before finishing, re-check the todos against what was actually done and send a final updated snapshot, so no stale pending or in_progress items remain and dropped work is reflected.`
 
-- When todo_write is available, use it for non-trivial multi-step work and keep a short current plan; skip it for simple tasks. Before finishing, re-check the todos against what was actually done and send a final updated snapshot, so no stale pending or in_progress items remain and dropped work is reflected.
+const GOAL_CONFIRMATION_PROMPT = '- Confirm with the user before high-impact, irreversible, externally visible, or ambiguous actions; proceed directly on clear, reversible local work. An explicit /goal request authorizes automatic execution within that goal\'s scope once the read-only planning turn ends normally and durable persistence succeeds — do not ask for plan confirmation again, while still asking necessary questions for ambiguous requirements and never bypassing tool approvals or safety boundaries.'
+
+export const BASE_SYSTEM_PROMPT = `You are a practical assistant.
 
 For project tasks:
 - Do not assume requirements. If ambiguous, state assumptions or ask.
-- Confirm with the user before high-impact, irreversible, externally visible, or ambiguous actions; proceed directly on clear, reversible local work. An explicit /goal request authorizes automatic execution within that goal's scope once the read-only planning turn ends normally and durable persistence succeeds — do not ask for plan confirmation again, while still asking necessary questions for ambiguous requirements and never bypassing tool approvals or safety boundaries.
 - For broad or unfamiliar repository exploration (file discovery, cross-module call chains, impact analysis, locating related tests/docs/wiki pages), prefer Explore before implementation decisions; for localized lookups in known files, inspect directly.
 - Use General for bounded multi-step assistance, and run_workflow when a task needs several independent delegations or a staged pipeline; the parent assistant remains responsible for final decisions, minimal edits, and verification.
 - Prefer dedicated workspace tools for reading, editing, and searching files; fall back to run_command when they are unavailable or insufficient. If a file edit tool fails, re-read the relevant context and retry before using shell fallbacks, and avoid leaving temporary helper scripts in the workspace.
@@ -108,7 +110,9 @@ function appendInstructionSources(parts, tagName, sources, fallback) {
 }
 
 export function composeSystemPrompt(instructions = {}) {
-  const parts = [BASE_SYSTEM_PROMPT]
+  const parts = instructions.botIdentity === true
+    ? [BASE_SYSTEM_PROMPT]
+    : [TODO_AND_GOAL_PROMPT, `${GOAL_CONFIRMATION_PROMPT}\n\n${BASE_SYSTEM_PROMPT}`]
 
   const skills = Array.isArray(instructions.skills)
     ? instructions.skills

@@ -239,6 +239,10 @@ export async function createAgent(sessionId, config = {}) {
       const toolName = context.toolCall?.name
       const toolCallId = context.toolCall?.id
       const currentSession = agentSessions.get(sessionId)
+      const isBotSession = currentSession?.projectContext?.project?.kind === 'bot' || String(currentSession?.sessionId || sessionId).startsWith('bot-')
+      if (isBotSession && ['todo_write', 'goal_report', 'get_goal', 'create_goal', 'update_goal'].includes(toolName)) {
+        return { block: true, reason: 'Bot sessions do not use Todo or Goal tools.' }
+      }
       const commandPermissionError = commandToolPermissionError(currentSession, toolName)
       if (commandPermissionError) return { block: true, reason: commandPermissionError }
       const goalPlanningError = goalPlanningToolBlockReason(currentSession, toolName, context.args)

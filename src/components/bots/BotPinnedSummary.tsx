@@ -83,6 +83,7 @@ export function BotPinnedSummary({ input, view, children, onNavigate }: {
     if (hero.mode === 'waiting') locateRequest(hero.askId, hero.toolCallId)
     if (hero.runId) jumpToBotActivity(session, { runId: hero.runId })
     if (hero.mode === 'alert') input.openSettings(bot)
+    if (hero.mode === 'working' && input.openProcess) input.openProcess()
   }
   return (
     <div className="text-sm">

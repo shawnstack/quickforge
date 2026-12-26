@@ -115,8 +115,8 @@ export function AttachmentOverlay({ attachment, onClose }: AttachmentOverlayProp
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [handleKeyDown])
 
-  useDialogFocusTrap(overlayRef)
   useModalIsolation(overlayRef)
+  useDialogFocusTrap(overlayRef, { restoreFocus: true })
 
   const handleDownload = () => {
     try {

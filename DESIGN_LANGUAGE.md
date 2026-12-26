@@ -28,15 +28,15 @@
 
 ### 背景保持干净
 
-默认背景优先使用应用的基础背景色。
+桌面端采用**双层轻量结构**：外层壳体（侧栏与桌面标题栏）使用极浅的 `--quickforge-sidebar-bg`（暗色略低于主画布），包裹左侧圆角（`rounded-tl-2xl`）的主内容画布（`--quickforge-main-bg` / `--background`）。
 
-只有在需要轻微层次时，才引入非常浅的弱化背景；不建议使用过深的背景或大面积灰底，除非是弹窗、浮层或非常明确的独立容器。
+在内容区内部优先使用基础画布背景色，只在需要轻微层次时引入极浅的弱化背景；不建议使用过深的大面积灰底或重卡片堆叠，除非是弹窗、浮层或非常明确的独立容器。
 
 ### 分割线要统一
 
-主结构分割线（左侧功能区与对话区之间的竖线、顶部栏与内容区之间的横线）应该统一使用同一套强度。
+主结构分割线（左侧功能区与对话区之间的竖线、顶部栏与内容区之间的横线、底部终端坞顶线）应该统一使用同一套强度。
 
-当前统一配方：1px 宽度 + `color-mix(in_oklab,var(--border)_60%,transparent)`（`components/app/AppMain.tsx` 对话区包裹线、`components/app/ConversationHeader.tsx` 对话 header 底线、`components/sidebar/chat-sidebar/SidebarFooter.tsx` 侧栏 footer 顶线、`components/workspace/WorkspaceInspectorHeader.tsx` 右侧面板 header 底线、`App.tsx` 主区与右侧面板竖线，以及 `components/settings/SettingsWorkspacePage.tsx` 包裹线与设置 header 底线共用）。调整强度时需全组同步，不要只改个别位置。
+当前统一配方：1px 宽度 + `color-mix(in_oklab,var(--border)_60%,transparent)`（`components/app/AppMain.tsx` 对话区包裹线、`components/app/ConversationHeader.tsx` 对话 header 底线、`components/sidebar/chat-sidebar/SidebarFooter.tsx` 侧栏 footer 顶线、`components/workspace/WorkspaceInspectorHeader.tsx` 右侧面板 header 底线、`App.tsx` 主区与右侧面板竖线、`components/terminal/TerminalDock.tsx` 底部终端坞顶线，以及 `components/settings/SettingsWorkspacePage.tsx` 包裹线与设置 header 底线共用）。调整强度时需全组同步，不要只改个别位置。
 
 不要不同位置用不同强度的分割线，否则页面结构会显得不统一、不齐整。
 
@@ -133,20 +133,18 @@ Hover 反馈需要存在，让可点击性明显，但不能太重：
 
 不要完全无反馈，也不要反馈过重导致界面跳动。
 
-### Active：淡背景 + 轻阴影
+### Active：表面背景 + 清晰字重
 
-当前选中项用淡背景和轻微阴影表达，避免边框、重阴影、卡片色——这些会让列表显得过重。
+当前选中项用比容器略亮/对比清晰的表面背景（必要时配极细边框）与略微加重的字重表达，避免依赖投影或厚重卡片色。
 
 ### 阴影克制
 
 阴影只用于：
 
 - 输入框
-- hover 反馈
-- active 轻反馈
-- 浮层 / 弹窗
+- 浮层 / 弹窗 / 下拉菜单 / Toast
 
-普通列表、section、空状态不默认使用阴影。
+普通列表、section、导航选中态、分段切换选中态与空状态不默认使用阴影。
 
 ---
 
@@ -250,14 +248,30 @@ Hover 反馈需要存在，让可点击性明显，但不能太重：
 
 左侧功能区不应被设计成强卡片区，而应像轻量导航：
 
-- 背景与右侧保持一致
+- 与外层壳体（`--quickforge-sidebar-bg`）融为一体，不比右侧对话区更黑、更重
 - 文字颜色更轻
-- 当前项用淡背景表达
+- 当前项用纯白/高亮表面背景表达
 - hover 有清晰但克制的反馈
 - 操作按钮默认弱化，hover 显示
 - Projects / Tasks 对齐统一
 
-不要大面积灰背景、每项都有边框、每项都有明显阴影、section header 像按钮一样厚重、图标太多太黑、子级层级线太明显。
+不要每项都有边框、每项都有明显阴影、section header 像按钮一样厚重、图标太多太黑、子级层级线太明显。
+
+### 弹窗原语（`src/components/ui/dialog.tsx`）
+
+新增模态弹窗优先复用 `Dialog` 与 `DialogHeader` 原语，统一以下契约，不再手写 `fixed inset-0` 遮罩和重复的键盘/焦点代码：
+
+- 遮罩：`bg-black/45 backdrop-blur-[2px]` + `.quickforge-dialog-backdrop-in`（移动端由 `mobile.css` 统一承接磨玻璃遮罩与底部安全区）。
+- 面板：`rounded-2xl border border-border bg-popover text-popover-foreground shadow-quickforge` + `.quickforge-dialog-panel-in`；标题栏使用统一 60% 分割线与带 `aria-label` 的关闭按钮。
+- 无障碍闭环：内置 `useModalIsolation` 背景 `inert` 隔离、`useDialogFocusTrap(..., { restoreFocus: true })`、初始聚焦与 `Escape` 关闭。
+
+### 移动端 H5（苹果式轻拟物与磨玻璃）
+
+桌面端坚持克制扁平的工具感，移动端 H5（`< 768px` 及原生移动壳）则采用**苹果式轻拟物 + 磨玻璃（Liquid Glass）**材质与触感，保持呼吸感与层次而不降级为生硬扁平风：
+
+- **统一材质 token**：所有移动端磨玻璃表面（顶栏玻璃钮/灵动岛标题胶囊、侧栏抽屉、底部弹层、输入框、消息气泡、设置一级/二级卡片、连接页、分享页与移动端弹窗）统一消费 `src/styles/mobile.css` 的 `--qf-glass-*` 亮暗双套 token（含径向环境光底板、顶缘高光、凹槽内阴影与 `@supports not (backdrop-filter)` 降级）。
+- **断点统一为 `767px`**：移动端样式媒体查询统一对齐 `@media (max-width: 767px)`（与 Tailwind `md:` 的 `768px` 无缝衔接），禁止新增 `640px` 导致 `641px–767px` 空窗。
+- **触控热区显式 `44px`**：应用根字号为 `13px`（非 `16px`），Tailwind 的 `rem` 尺寸在移动端会整体缩小约 18.75%。移动端可点击按钮必须使用显式 `44px`（如 `min-h-[44px]` / `size-[44px]`）或通过 `::after` 扩展不可见点击热区至 ≥ 44×44px，不得依赖 `size-9` / `h-10` 等受根字号缩放的刻度。
 
 ### 页内切换（segmented）
 
@@ -274,6 +288,26 @@ Hover 反馈需要存在，让可点击性明显，但不能太重：
 ### 空状态
 
 空状态不需要卡片化，保持极简的弱化文字即可，除非该区域确实需要引导操作。
+
+### 反馈与对比度
+
+- **Toast 通知**：容器必须避让顶部安全区与窄屏边距（`inset-x-4 top-[max(4rem,calc(var(--qf-safe-top)+0.75rem))]`），错误用 `role="alert"`、常规/运行态用 `role="status"`；可点击主体使用独立 `<button>` 并具备清晰焦点环，不与关闭按钮嵌套。
+- **表单与弹窗错误提示**：行内错误反馈统一声明 `role="alert"`，确保屏幕阅读器即时播报。
+- **弱化文字与辅助图标**：`--muted-foreground` 本身已处于中等对比度，叠加 `color-mix` 透明时交互图标（如 `?` 提示、下拉箭头、移动列表箭头）不低于 `78%`，避免在磨玻璃或浅色底上可读性不足。
+- **全局减弱动效**：所有关键帧与旋转加载动画（含 `.animate-spin`）均须在 `prefers-reduced-motion: reduce` 下停止；严禁在 CSS/TSX 中引用未定义的关键帧名或动效类名。
+
+### 垂直专业工作台视觉边界
+
+以下四个重度垂直视图允许使用独立 CSS 命名空间与专业领域配色，但必须遵守明确边界：
+
+| 垂直视图 | 样式文件与命名空间 | 允许独立的范围 | 必须对齐主设计的范围 |
+| --- | --- | --- | --- |
+| 翻页钟工作台 / 屏保 | `workbench/workbench-analog.css`（`.qf-wb9`）、`workbench-screensaver.css` | 反色深底翻页钟面板、专属时间刻度与屏保画布 | 关闭/退出交互、无障碍焦点陷阱与 `prefers-reduced-motion` |
+| Git 工作台 | `styles/workspace/git-workbench.css`（`--qf-git-*`） | Diff 增删色、提交图谱分支轨道色与 IDEA 风格状态标签 | 弹窗壳体、工具栏按钮、分割线强度与明暗模式切换 |
+| 对话轨迹 | `chat/trace/conversation-trace.css`（`--qf-trace-*`） | 蓝青三轨时间轴色相与步骤节点语义色 | 容器画布、正文阅读字号与辅助文字层级 |
+| 内联卡片 | `chat/inline-cards/inline-cards.css`（`.hc*` 桥接） | 第三方 `simple-intelligent-ui` 内部图表与卡片布局 | 通过语义变量映射对齐主主题背景、文字、边框与圆角 |
+
+除此之外的常规业务界面（对话、侧栏、设置、SSH、分享、Skills、MCP、定时任务等）不得自创独立色板或第二套控件样式，一律回流主语义 token 与 `src/components/ui/` 原语。
 
 ### 圆角
 

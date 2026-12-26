@@ -115,6 +115,7 @@ describe('workspace inspector tabs persistence', () => {
   it('serializes only restorable tab state and restores file readers as loading', () => {
     const tabs: WorkspacePanelTab[] = [
       { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
+      { id: 'browser-ai', kind: 'browser', url: 'https://agent.example', browserSessionId: 'agent-browser:session-a' },
       { id: 'subagent-9', kind: 'subagent', subagentRun: { runId: 'run-1' } as WorkspacePanelTab['subagentRun'] },
       { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
       { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' }, reloadNonce: 4 },
@@ -150,7 +151,10 @@ describe('workspace inspector tabs persistence', () => {
       readerNavigationVisible: true,
     })
 
-    expect(normalizePersistedPanelTabs(serialized.tabs)).toEqual([
+    expect(normalizePersistedPanelTabs([
+      ...serialized.tabs,
+      { id: 'browser-stale-ai', kind: 'browser', url: 'https://stale.example', browserSessionId: 'agent-browser:old-session' },
+    ])).toEqual([
       { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
       { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
       { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' } },

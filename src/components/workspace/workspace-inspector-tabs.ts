@@ -140,6 +140,9 @@ export function normalizePersistedPanelTabs(value: unknown): WorkspacePanelTab[]
       tabs.push({ id: raw.id, kind: raw.kind, document: { path: document.path, format: document.format } })
       continue
     }
+    if (raw.kind === 'browser' && typeof raw.browserSessionId === 'string' && raw.browserSessionId.startsWith('agent-browser:')) {
+      continue
+    }
     tabs.push({
       id: raw.id,
       kind: raw.kind,
@@ -181,6 +184,7 @@ export function serializePanelTabs(
   const persistedTabs = tabs.flatMap((tab): PersistedWorkspacePanelTab[] => {
     if (tab.kind === 'subagent' || tab.kind === 'workflow' || tab.kind === 'side-chat' || tab.kind === 'goal' || tab.kind === 'background-tasks') return []
     if (tab.kind === 'bot-process') return []
+    if (tab.kind === 'browser' && tab.browserSessionId?.startsWith('agent-browser:')) return []
     if (tab.kind === 'reader') {
       const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
       if (!reader || reader.mode !== 'file') return []

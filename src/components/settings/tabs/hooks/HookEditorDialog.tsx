@@ -64,14 +64,14 @@ function renderCommandFields(props: HookEditorDialogProps) {
         <span className="text-[0.6875rem] text-muted-foreground">{t('hooksInsertVariable')}</span>
         {HOOK_VARIABLES.map((variable) => (
           <button
-            className="rounded-lg border border-border px-2 py-px font-mono text-[0.6875rem] text-muted-foreground transition-[background-color,border-color,color] duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] hover:border-[color-mix(in_oklab,var(--foreground)_20%,transparent)] hover:bg-[color-mix(in_oklab,var(--muted)_60%,transparent)] hover:text-foreground active:scale-[0.97]"
+            className="rounded-lg border border-border px-2 py-px font-mono text-[0.6875rem] text-muted-foreground transition-[background-color,border-color,color] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) hover:border-[color-mix(in_oklab,var(--foreground)_20%,transparent)] hover:bg-[color-mix(in_oklab,var(--muted)_60%,transparent)] hover:text-foreground active:scale-[0.97]"
             key={variable}
             onClick={() => onInsertVariable(variable)}
             type="button"
           >{variable}</button>
         ))}
       </div>
-      {draftErrors.command ? <p className="text-xs text-destructive">{t('hooksValidationErrorCommand')}</p> : null}
+      {draftErrors.command ? <p role="alert" className="text-xs text-destructive">{t('hooksValidationErrorCommand')}</p> : null}
     </div>
   )
 }
@@ -106,7 +106,7 @@ function renderWebhookFields(props: HookEditorDialogProps) {
             onClearDraftError('url')
           }}
         />
-        {draftErrors.url ? <p className="text-xs text-destructive">{t('hooksValidationErrorUrl')}</p> : null}
+        {draftErrors.url ? <p role="alert" className="text-xs text-destructive">{t('hooksValidationErrorUrl')}</p> : null}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -130,12 +130,12 @@ function renderWebhookFields(props: HookEditorDialogProps) {
       <div>
         <button
           aria-expanded={webhookExtraOpen ? 'true' : 'false'}
-          className="-mx-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[color-mix(in_oklab,var(--muted)_55%,transparent)] hover:text-foreground"
+          className="-mx-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) hover:bg-[color-mix(in_oklab,var(--muted)_55%,transparent)] hover:text-foreground"
           onClick={onToggleWebhookExtra}
           type="button"
         >
           {t('hooksCustomHeaderBody')}
-          <ChevronDown className={`size-3.5 transition-transform duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)]${webhookExtraOpen ? ' rotate-180' : ''}`} aria-hidden="true" />
+          <ChevronDown className={`size-3.5 transition-transform duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)${webhookExtraOpen ? ' rotate-180' : ''}`} aria-hidden="true" />
         </button>
         {webhookExtraOpen ? (
           <div className="mt-3 flex flex-col gap-3.5 pl-1">
@@ -277,7 +277,7 @@ export function renderHookEditorDialog(props: HookEditorDialogProps) {
                 onClearDraftError('name')
               }}
             />
-            {draftErrors.name ? <p className="text-xs text-destructive">{t('hooksValidationErrorName')}</p> : null}
+            {draftErrors.name ? <p role="alert" className="text-xs text-destructive">{t('hooksValidationErrorName')}</p> : null}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -285,7 +285,7 @@ export function renderHookEditorDialog(props: HookEditorDialogProps) {
             <div
               aria-invalid={draftErrors.events ? 'true' : undefined}
               aria-labelledby="hooks-editor-events-label"
-              className={`flex flex-wrap gap-2 rounded-[0.625rem] border p-1 transition-colors duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)]${draftErrors.events ? ' border-destructive/50' : ' border-transparent'}`}
+              className={`flex flex-wrap gap-2 rounded-[0.625rem] border p-1 transition-colors duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)${draftErrors.events ? ' border-destructive/50' : ' border-transparent'}`}
               role="group"
             >
               {HOOK_EVENTS.map((event) => {
@@ -293,7 +293,7 @@ export function renderHookEditorDialog(props: HookEditorDialogProps) {
                 return (
                   <button
                     aria-pressed={selected ? 'true' : 'false'}
-                    className={`rounded-lg border px-2.5 py-1 text-[0.8125rem] transition-[background-color,border-color,color] duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] active:scale-[0.97]${selected
+                    className={`rounded-lg border px-2.5 py-1 text-[0.8125rem] transition-[background-color,border-color,color] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) active:scale-[0.97]${selected
                       ? ' border-[color-mix(in_oklab,var(--foreground)_25%,transparent)] bg-[color-mix(in_oklab,var(--muted)_70%,transparent)] font-medium text-foreground'
                       : ' border-border text-muted-foreground hover:border-[color-mix(in_oklab,var(--foreground)_20%,transparent)] hover:text-foreground'}`}
                     key={event}
@@ -303,7 +303,7 @@ export function renderHookEditorDialog(props: HookEditorDialogProps) {
                 )
               })}
             </div>
-            {draftErrors.events ? <p className="text-xs text-destructive">{t('hooksValidationErrorEvents')}</p> : null}
+            {draftErrors.events ? <p role="alert" className="text-xs text-destructive">{t('hooksValidationErrorEvents')}</p> : null}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -329,12 +329,12 @@ export function renderHookEditorDialog(props: HookEditorDialogProps) {
           <div>
             <button
               aria-expanded={advancedOpen ? 'true' : 'false'}
-              className="-mx-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[color-mix(in_oklab,var(--muted)_55%,transparent)] hover:text-foreground"
+              className="-mx-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) hover:bg-[color-mix(in_oklab,var(--muted)_55%,transparent)] hover:text-foreground"
               onClick={onToggleAdvanced}
               type="button"
             >
               {t('hooksAdvanced')}
-              <ChevronDown className={`size-3.5 transition-transform duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)]${advancedOpen ? ' rotate-180' : ''}`} aria-hidden="true" />
+              <ChevronDown className={`size-3.5 transition-transform duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)${advancedOpen ? ' rotate-180' : ''}`} aria-hidden="true" />
             </button>
             {advancedOpen ? (
               <div className="mt-3 flex flex-col gap-3.5 pl-1">

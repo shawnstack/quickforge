@@ -3,7 +3,23 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebPreviewContent } from '@/components/preview/WebPreviewContent'
+import { computeCanvasStageSize } from '@/components/preview/web-preview-utils'
+import { panelTabLabel, panelTabTitle } from '@/components/workspace/workspace-panel-tabs'
+import { useAppEventBridges } from '@/hooks/useAppEventBridges'
 import { createBrowserStreamClient, type LiveBrowserState } from '@/lib/browser-stream-client'
+import { applyAppLanguageFromSnapshot } from '@/lib/i18n'
+import { subscribeToAgentEvents } from '@/lib/server-agent'
+
+const { agentEventListeners } = vi.hoisted(() => ({
+  agentEventListeners: new Set<(event: Record<string, unknown>) => void>(),
+}))
+
+vi.mock('@/lib/server-agent', () => ({
+  subscribeToAgentEvents: vi.fn((listener: (event: Record<string, unknown>) => void) => {
+    agentEventListeners.add(listener)
+    return () => agentEventListeners.delete(listener)
+  }),
+}))
 
 class FakeBrowserWebSocket {
   static CONNECTING = 0
@@ -138,6 +154,8 @@ describe('WebPreviewContent unified live CDP browser', () => {
     act(() => root.unmount())
     container.remove()
     globalThis.WebSocket = originalWebSocket
+    applyAppLanguageFromSnapshot('en')
+    agentEventListeners.clear()
     vi.restoreAllMocks()
   })
 
@@ -242,5 +260,226 @@ describe('WebPreviewContent unified live CDP browser', () => {
     expect(container.querySelector('[data-live-browser-viewport="true"]')).toBeNull()
     expect(container.querySelector('iframe')).not.toBeNull()
     expect(container.textContent).toContain('No Chromium-based browser was found.')
+  })
+
+  it('releases the pending navigation guard after redirects and keeps syncing subsequent URLs', async () => {
+    const onUrlChange = vi.fn()
+
+    await act(async () => {
+      root.render(createElement(WebPreviewContent, {
+        url: 'https://start.example/',
+        onUrlChange,
+      }))
+    })
+
+    const ws = FakeBrowserWebSocket.instances[0]
+    await act(async () => {
+      ws.open()
+      ws.receive({
+        type: 'state',
+        state: makeState({ url: 'https://start.example/', generation: 1, isLoading: false }),
+      })
+    })
+
+    const input = container.querySelector<HTMLInputElement>('input')!
+    const form = container.querySelector<HTMLFormElement>('form')!
+    await act(async () => {
+      input.focus()
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      setter?.call(input, 'http://app.example/go')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.blur()
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+
+    onUrlChange.mockClear()
+    await act(async () => {
+      ws.receive({
+        type: 'state',
+        state: makeState({ url: 'https://app.example/login', generation: 2, isLoading: false }),
+      })
+    })
+    expect(onUrlChange).toHaveBeenCalledWith('https://app.example/login')
+
+    onUrlChange.mockClear()
+    await act(async () => {
+      ws.receive({
+        type: 'state',
+        state: makeState({ url: 'https://app.example/dashboard', generation: 3, isLoading: false }),
+      })
+    })
+    expect(onUrlChange).toHaveBeenCalledWith('https://app.example/dashboard')
+  })
+
+  it('mounts live viewport immediately for agent-browser sessions without flashing empty state or sending reverse navigate', async () => {
+    const onUrlChange = vi.fn()
+
+    await act(async () => {
+      root.render(createElement(WebPreviewContent, {
+        browserSessionId: 'agent-browser:session-42',
+        url: 'https://stale.example/',
+        onUrlChange,
+      }))
+    })
+
+    const ws = FakeBrowserWebSocket.instances[0]
+    expect(ws.url).toContain('browserSessionId=agent-browser%3Asession-42')
+    expect(container.querySelector('[data-live-browser-viewport="true"]')).not.toBeNull()
+    expect(container.querySelector('[data-agent-browser-badge="true"]')).not.toBeNull()
+
+    await act(async () => {
+      ws.open()
+    })
+    expect(ws.sent.some((message) => message.type === 'navigate')).toBe(false)
+
+    await act(async () => {
+      ws.receive({
+        type: 'state',
+        state: makeState({
+          running: false,
+          url: '',
+          isLoading: false,
+          activeAction: { tool: 'navigate', label: 'Navigating' },
+        }),
+      })
+    })
+    expect(container.querySelector('[data-live-browser-viewport="true"]')).not.toBeNull()
+    expect(container.querySelector('[data-live-browser-action-pill="true"]')?.textContent).toContain('Navigating')
+
+    await act(async () => {
+      ws.receive({
+        type: 'state',
+        state: makeState({
+          running: true,
+          url: 'https://live-agent.example/',
+          activeAction: null,
+        }),
+      })
+    })
+    expect(onUrlChange).toHaveBeenCalledWith('https://live-agent.example/')
+  })
+
+  it('localizes activeAction pill and blocks accidental canvas input while AI is controlling', async () => {
+    applyAppLanguageFromSnapshot('zh')
+
+    await act(async () => {
+      root.render(createElement(WebPreviewContent, {
+        browserSessionId: 'agent-browser:session-zh',
+        url: '',
+        onUrlChange: vi.fn(),
+      }))
+    })
+
+    const ws = FakeBrowserWebSocket.instances[0]
+    const canvas = container.querySelector('canvas')!
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    })
+
+    await act(async () => {
+      ws.open()
+      ws.receive({
+        type: 'state',
+        state: makeState({
+          url: 'https://example.com/',
+          activeAction: { tool: 'click', label: 'Clicking element' },
+        }),
+      })
+    })
+
+    expect(container.querySelector('[data-live-browser-action-pill="true"]')?.textContent).toContain('正在点击元素')
+    expect(container.querySelector('[data-live-browser-viewport="true"]')?.getAttribute('data-ai-controlling')).toBe('true')
+
+    ws.sent = []
+    await act(async () => {
+      canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 200, clientY: 150, button: 0 }))
+      canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, clientX: 200, clientY: 150, deltaY: 120 }))
+    })
+    expect(ws.sent.some((message) => message.type === 'mouse' || message.type === 'wheel')).toBe(false)
+
+    await act(async () => {
+      ws.receive({
+        type: 'state',
+        state: makeState({
+          url: 'https://example.com/',
+          activeAction: null,
+        }),
+      })
+    })
+
+    await act(async () => {
+      canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 200, clientY: 150, button: 0 }))
+    })
+    expect(ws.sent.some((message) => message.type === 'mouse' && message.eventType === 'mousePressed')).toBe(true)
+  })
+
+  it('preserves logical aspect ratio when the panel is narrower than the clamped CDP viewport', () => {
+    expect(computeCanvasStageSize(240, 600, 320, 600)).toEqual({ width: 240, height: 450 })
+    expect(computeCanvasStageSize(800, 600, 800, 600)).toEqual({ width: 800, height: 600 })
+    expect(computeCanvasStageSize(0, 600, 800, 600)).toBeNull()
+  })
+
+  it('distinguishes AI browser tabs from user browser tabs in tab label and tooltip', () => {
+    const userBlank = { id: 'browser-1', kind: 'browser' as const, url: '', browserSessionId: 'user-browser' }
+    const agentBlank = { id: 'browser-2', kind: 'browser' as const, url: '', browserSessionId: 'agent-browser:s1' }
+    const agentPage = { id: 'browser-3', kind: 'browser' as const, url: 'https://docs.example/guide', browserSessionId: 'agent-browser:s1' }
+
+    expect(panelTabLabel(userBlank, 'proj')).toBe('about:blank')
+    expect(panelTabLabel(agentBlank, 'proj')).toBe('AI Browser')
+    expect(panelTabTitle(agentPage, 'docs.example')).toBe('AI Browser · https://docs.example/guide')
+
+    applyAppLanguageFromSnapshot('zh')
+    expect(panelTabLabel(agentBlank, 'proj')).toBe('AI 浏览器')
+    expect(panelTabTitle(agentPage, 'docs.example')).toBe('AI 浏览器 · https://docs.example/guide')
+  })
+
+  it('auto-opens the AI browser tab once per agent turn without stealing focus on consecutive MCP tool calls', async () => {
+    const requestWorkspaceInspector = vi.fn(() => true)
+    const setArtifactPreviewOpen = vi.fn()
+
+    function Harness() {
+      useAppEventBridges({
+        currentSessionId: 'session-1',
+        currentToolProjectId: 'project-1',
+        pinnedSummaryGoal: null,
+        pinnedSummaryGoalSessionId: '',
+        requestWorkspaceInspector,
+        setArtifactPreviewOpen,
+      })
+      return null
+    }
+
+    await act(async () => {
+      root.render(createElement(Harness))
+    })
+
+    expect(subscribeToAgentEvents).toHaveBeenCalled()
+    for (const listener of agentEventListeners) {
+      listener({ type: 'tool_execution_start', sessionId: 'session-1', toolName: 'mcp__browser__navigate' })
+      listener({ type: 'tool_execution_start', sessionId: 'session-1', toolName: 'mcp__browser__snapshot' })
+      listener({ type: 'tool_execution_start', sessionId: 'session-1', toolName: 'mcp__browser__click' })
+    }
+
+    expect(requestWorkspaceInspector).toHaveBeenCalledTimes(1)
+    expect(requestWorkspaceInspector).toHaveBeenCalledWith({
+      projectId: 'project-1',
+      kind: 'browser',
+      browserSessionId: 'agent-browser:session-1',
+      focusIfExisting: false,
+    })
+
+    for (const listener of agentEventListeners) {
+      listener({ type: 'agent_end', sessionId: 'session-1' })
+      listener({ type: 'tool_execution_start', sessionId: 'session-1', toolName: 'mcp__browser__navigate' })
+    }
+    expect(requestWorkspaceInspector).toHaveBeenCalledTimes(2)
   })
 })

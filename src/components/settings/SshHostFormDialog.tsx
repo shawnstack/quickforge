@@ -1,6 +1,7 @@
-import { Loader2, Server, X } from 'lucide-react'
-import { useState } from 'react'
+import { Loader2, Server } from 'lucide-react'
+import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogHeader } from '@/components/ui/dialog'
 import type { SshAuthType, SshHostInput, SshHostProfile } from '@/lib/ssh-types'
 import { t } from '@/lib/i18n'
 
@@ -18,6 +19,7 @@ function SshHostFormBody({
   onClose,
   onSubmit,
 }: Omit<SshHostFormDialogProps, 'open'>) {
+  const titleId = useId()
   const [name, setName] = useState(editingHost?.name || '')
   const [host, setHost] = useState(editingHost?.host || '')
   const [port, setPort] = useState(String(editingHost?.port || 22))
@@ -76,22 +78,23 @@ function SshHostFormBody({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
-      <form
-        onSubmit={(ev) => void handleSave(ev)}
-        className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-xl border border-border bg-background shadow-lg"
-      >
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Server className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold text-foreground">
-              {editingHost ? t('sshEditHost') : t('sshAddHost')}
-            </h2>
-          </div>
-          <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
+    <Dialog
+      asForm
+      onSubmit={(ev) => void handleSave(ev)}
+      onClose={onClose}
+      closeDisabled={submitting}
+      ariaLabelledBy={titleId}
+      autoFocusSelector="input:not([disabled]), select:not([disabled])"
+      panelClassName="flex max-h-[88vh] max-w-lg flex-col overflow-hidden"
+    >
+      <DialogHeader
+        titleId={titleId}
+        icon={<Server className="h-4 w-4 text-muted-foreground" />}
+        title={editingHost ? t('sshEditHost') : t('sshAddHost')}
+        onClose={onClose}
+        closeDisabled={submitting}
+        className="px-4 py-3"
+      />
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -297,13 +300,13 @@ function SshHostFormBody({
           </div>
 
           {error && (
-            <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {error}
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-4 py-3">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             {t('cancel')}
           </Button>
@@ -312,8 +315,7 @@ function SshHostFormBody({
             {t('save')}
           </Button>
         </div>
-      </form>
-    </div>
+    </Dialog>
   )
 }
 

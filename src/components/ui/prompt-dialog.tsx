@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
@@ -30,9 +30,16 @@ function PromptDialogInner({
   const titleId = useId()
   const descriptionId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
+  const resolvedRef = useRef(false)
 
   useDialogFocusTrap(dialogRef, { restoreFocus: true })
   useModalIsolation(dialogRef)
+
+  const resolveOnce = useCallback((next: string | null) => {
+    if (resolvedRef.current) return
+    resolvedRef.current = true
+    onResolve(next)
+  }, [onResolve])
 
   useEffect(() => {
     valueRef.current = value
@@ -45,18 +52,35 @@ function PromptDialogInner({
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onResolve(null)
-      if (event.key === 'Enter' && valueRef.current.trim()) onResolve(valueRef.current.trim())
+      if (event.isComposing) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        resolveOnce(null)
+        return
+      }
+      if (event.key === 'Enter') {
+        const dialog = dialogRef.current
+        const active = document.activeElement
+        if (active instanceof HTMLButtonElement && dialog?.contains(active)) {
+          event.preventDefault()
+          active.click()
+          return
+        }
+        if (valueRef.current.trim()) {
+          event.preventDefault()
+          resolveOnce(valueRef.current.trim())
+        }
+      }
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [onResolve])
+  }, [resolveOnce])
 
   return createPortal(
     <div
-      className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45"
+      className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 quickforge-dialog-backdrop"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onResolve(null)
+        if (event.target === event.currentTarget) resolveOnce(null)
       }}
     >
       <div
@@ -66,7 +90,7 @@ function PromptDialogInner({
         aria-labelledby={titleId}
         aria-describedby={options.description ? descriptionId : undefined}
         className={cn(
-          'quickforge-dialog-panel-in w-full max-w-sm rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-quickforge',
+          'quickforge-dialog-panel-in w-full max-w-sm rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-quickforge quickforge-dialog-panel',
           'mx-4',
         )}
       >
@@ -88,13 +112,13 @@ function PromptDialogInner({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onResolve(null)}
+            onClick={() => resolveOnce(null)}
           >
             {options.cancelLabel ?? 'Cancel'}
           </Button>
           <Button
             size="sm"
-            onClick={() => value.trim() ? onResolve(value.trim()) : undefined}
+            onClick={() => value.trim() ? resolveOnce(value.trim()) : undefined}
             disabled={!value.trim()}
           >
             {options.confirmLabel ?? 'Save'}

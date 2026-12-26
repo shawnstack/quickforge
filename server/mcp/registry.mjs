@@ -143,7 +143,7 @@ function resolveHeaders(env = {}) {
 
 function createTransport(config) {
   if (config.name === BROWSER_MCP_SERVER_NAME) {
-    return createBrowserInMemoryTransport(getBrowserHost())
+    return createBrowserInMemoryTransport(({ browserSessionId } = {}) => getBrowserHost(browserSessionId))
   }
   if (config.transport === 'stdio') {
     return new StdioClientTransport({

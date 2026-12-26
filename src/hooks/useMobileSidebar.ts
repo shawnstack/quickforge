@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ProjectInfo } from '@/lib/types'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
+import { useModalIsolation } from '@/hooks/useModalIsolation'
 import { useUIStore } from '@/stores/ui-store'
 
 export const MOBILE_EDGE_SWIPE_ZONE_PX = 32
@@ -131,6 +132,7 @@ export function useMobileSidebar(options: {
   }, [setMobileSidebarOpen])
 
   const mobileSidebarDrawerRef = useRef<HTMLDivElement>(null)
+  useModalIsolation(mobileSidebarDrawerRef, { enabled: mobileSidebarOpen })
   useDialogFocusTrap(mobileSidebarDrawerRef, { enabled: mobileSidebarOpen })
   useEffect(() => {
     if (!mobileSidebarOpen) return

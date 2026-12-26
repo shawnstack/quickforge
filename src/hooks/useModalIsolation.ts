@@ -7,6 +7,46 @@ export type ModalIsolationOptions = {
 const adopted = new Map<Element, { count: number; prev: boolean }>()
 
 /**
+ * 为命令式或 React 弹层节点执行沿途兄弟节点的 `inert` 背景隔离，并返回同步还原函数。
+ * 与 `useModalIsolation` 共享同一份引用计数表，避免 React 弹层与命令式弹层叠加时互相覆盖。
+ */
+export function isolateModalAncestors(dialog: Element): () => void {
+  const touched: Element[] = []
+  for (
+    let node: Element | null = dialog;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    const parent: HTMLElement | null = node.parentElement
+    if (!parent || !parent.children) break
+    for (const sibling of Array.from(parent.children)) {
+      if (sibling === node || sibling.tagName === 'SCRIPT') continue
+      const record = adopted.get(sibling)
+      if (record) {
+        record.count += 1
+      } else {
+        adopted.set(sibling, { count: 1, prev: sibling.hasAttribute('inert') })
+        sibling.setAttribute('inert', '')
+      }
+      touched.push(sibling)
+    }
+  }
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    for (const node of touched) {
+      const record = adopted.get(node)
+      if (!record) continue
+      record.count -= 1
+      if (record.count > 0) continue
+      adopted.delete(node)
+      if (!record.prev) node.removeAttribute('inert')
+    }
+  }
+}
+
+/**
  * 弹层背景隔离：`aria-modal` 声明了「弹层以外的界面不可交互」，本钩子负责在
  * 无障碍树上兑现——挂载期间把弹层沿途每一层的**兄弟**设为 `inert`，卸载时按引用计数还原。
  *
@@ -32,35 +72,6 @@ export function useModalIsolation<T extends HTMLElement>(
     if (!enabled) return undefined
     const dialog = dialogRef.current
     if (!dialog) return undefined
-    const touched: Element[] = []
-    for (
-      let node: Element | null = dialog;
-      node && node !== document.body;
-      node = node.parentElement
-    ) {
-      const parent: HTMLElement | null = node.parentElement
-      if (!parent) break
-      for (const sibling of Array.from(parent.children)) {
-        if (sibling === node || sibling.tagName === 'SCRIPT') continue
-        const record = adopted.get(sibling)
-        if (record) {
-          record.count += 1
-        } else {
-          adopted.set(sibling, { count: 1, prev: sibling.hasAttribute('inert') })
-          sibling.setAttribute('inert', '')
-        }
-        touched.push(sibling)
-      }
-    }
-    return () => {
-      for (const node of touched) {
-        const record = adopted.get(node)
-        if (!record) continue
-        record.count -= 1
-        if (record.count > 0) continue
-        adopted.delete(node)
-        if (!record.prev) node.removeAttribute('inert')
-      }
-    }
+    return isolateModalAncestors(dialog)
   }, [enabled, dialogRef])
 }

@@ -181,7 +181,6 @@ body {
 .quickforge-goal-iteration-divider svg { width: 0.875rem; height: 0.875rem; flex-shrink: 0; }
 
 @theme {
-  --radius: 0.5rem;
   --shadow-quickforge: 0 8px 24px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
 }
 

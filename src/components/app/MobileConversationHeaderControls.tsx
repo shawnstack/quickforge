@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Archive, ChevronDown, ChevronRight, Download, FileDiff, Loader2, Pencil, Pin, PinOff, Share2, ShieldAlert, SquarePen } from 'lucide-react'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
-import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import type { TodoWriteItem } from '@/components/chat/panel-decoration/todo-write-summary'
 import type { GitChangedFile } from '@/components/workspace/workspace-types'
 import { TodoStatusIcon } from '@/lib/todo-status-icon'
@@ -49,15 +48,7 @@ export function MobileConversationTitlePill({
   const status = useSyncExternalStore(subscribe, () => readStatus(agent), () => readStatus(agent))
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const dialog = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
-  useDialogFocusTrap(dialog, { enabled: open })
-  useEffect(() => {
-    if (!open) return
-    const anchor = trigger.current
-    dialog.current?.querySelector('button')?.focus({ preventScroll: true })
-    return () => { anchor?.focus({ preventScroll: true }) }
-  }, [open])
   useEffect(() => {
     const header = trigger.current?.closest('header')
     const shell = header?.closest('main')
@@ -108,7 +99,7 @@ export function MobileConversationTitlePill({
         </span> : null}
       </button>
       {open ? (
-        <MobileBottomSheet open title={title} ariaLabel={title} contentRef={dialog} onClose={close}>
+        <MobileBottomSheet open title={title} ariaLabel={title} onClose={close}>
           <div className="quickforge-task-island">
             {projectName ? <div className="break-all px-2 text-xs text-muted-foreground">{projectName}</div> : null}
             {waiting ? <button type="button" className="quickforge-island-row text-amber-700 dark:text-amber-300" onClick={locate}>

@@ -252,7 +252,7 @@ export const ChatSidebar = memo(function ChatSidebar({
       ref={asideRef}
       data-mobile-sidebar={isMobile ? 'true' : undefined}
       className={cn(
-        'relative z-10 min-h-0 shrink-0 overflow-hidden bg-[var(--quickforge-sidebar-bg)] transition-[width] duration-200 ease-out motion-reduce:transition-none',
+        'relative z-10 min-h-0 shrink-0 overflow-hidden bg-[var(--quickforge-sidebar-bg)] transition-[width] duration-(--quickforge-dur-base) ease-(--quickforge-ease-out) motion-reduce:transition-none',
         isMobile ? 'flex h-full w-full flex-col' : 'hidden md:flex md:flex-col',
         !isMobile && !sidebarOpen ? 'w-14' : undefined,
         isResizing && 'transition-none',

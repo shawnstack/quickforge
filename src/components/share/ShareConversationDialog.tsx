@@ -1,6 +1,8 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Copy, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DIALOG_FOCUSABLE_SELECTOR, useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
+import { useModalIsolation } from '@/hooks/useModalIsolation'
 import { t } from '@/lib/i18n'
 import { copyTextToClipboard } from '@/lib/message-utils'
 import {
@@ -28,7 +30,9 @@ export function ShareConversationDialog({
   title: string
   onOpenChange: (open: boolean) => void
 }) {
+  const titleId = useId()
   const passwordFieldId = useId()
+  const dialogRef = useRef<HTMLDivElement>(null)
   const [permission, setPermission] = useState<SharePermission>('read')
   const [password, setPassword] = useState('')
   const [expiresIn, setExpiresIn] = useState('24h')
@@ -44,6 +48,24 @@ export function ShareConversationDialog({
     if (expiresIn === '7d') return defaultShareExpiresAt(24 * 7)
     return defaultShareExpiresAt(24)
   }, [expiresIn])
+
+  useModalIsolation(dialogRef, { enabled: open })
+  useDialogFocusTrap(dialogRef, { enabled: open, restoreFocus: true })
+
+  useEffect(() => {
+    if (!open) return undefined
+    const dialog = dialogRef.current
+    const initialTarget = dialog?.querySelector<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR) ?? dialog
+    initialTarget?.focus({ preventScroll: true })
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onOpenChange(false)
+      }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [open, onOpenChange])
 
   useEffect(() => {
     if (!open || !sessionId) return
@@ -96,9 +118,17 @@ export function ShareConversationDialog({
 
   return (
     <div className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onOpenChange(false) }}>
-      <div className="quickforge-dialog-panel-in flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-quickforge" onMouseDown={(event) => event.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="quickforge-dialog-panel-in flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-quickforge"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <div className="shrink-0 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-4">
-          <h2 className="text-base font-semibold">{t('shareDialogTitle')}</h2>
+          <h2 id={titleId} className="text-base font-semibold">{t('shareDialogTitle')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t('shareDialogIntro', { title })}</p>
         </div>
 
@@ -159,7 +189,7 @@ export function ShareConversationDialog({
               </div>
             ) : null}
 
-            {error ? <div className="rounded-md border bg-destructive/10 px-3 py-2 text-sm text-destructive">{error.kind === 'key' ? t(error.key) : error.text}</div> : null}
+            {error ? <div role="alert" className="rounded-md border bg-destructive/10 px-3 py-2 text-sm text-destructive">{error.kind === 'key' ? t(error.key) : error.text}</div> : null}
 
             {shares.length ? (
               <div>

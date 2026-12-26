@@ -1,6 +1,7 @@
 import { ShieldAlert, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
 import { useSshStore } from '@/stores/ssh-store'
 import type { SshHostKeyChallenge } from '@/lib/ssh-types'
 import { t } from '@/lib/i18n'
@@ -12,6 +13,7 @@ type SshHostKeyDialogBodyProps = {
 }
 
 function SshHostKeyDialogBody({ challenge, onRespond, onDismiss }: SshHostKeyDialogBodyProps) {
+  const titleId = useId()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mountedRef = useRef(true)
@@ -40,18 +42,19 @@ function SshHostKeyDialogBody({ challenge, onRespond, onDismiss }: SshHostKeyDia
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-xl border border-border bg-background p-5 shadow-lg"
-      >
+    <Dialog
+      onClose={() => onDismiss(challenge.challengeId)}
+      closeDisabled={submitting}
+      closeOnBackdrop={false}
+      ariaLabelledBy={titleId}
+      panelClassName="max-w-md p-5"
+    >
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400">
             <ShieldAlert className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-foreground">{t('sshHostKeyTitle')}</h2>
+            <h2 id={titleId} className="text-sm font-semibold text-foreground">{t('sshHostKeyTitle')}</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {t('sshHostKeyDescription')}
             </p>
@@ -62,6 +65,7 @@ function SshHostKeyDialogBody({ challenge, onRespond, onDismiss }: SshHostKeyDia
             size="icon"
             className="h-7 w-7 shrink-0"
             data-ssh-host-key-dismiss="true"
+            aria-label={t('close')}
             onClick={() => onDismiss(challenge.challengeId)}
           >
             <X className="h-4 w-4" />
@@ -86,7 +90,7 @@ function SshHostKeyDialogBody({ challenge, onRespond, onDismiss }: SshHostKeyDia
         </div>
 
         {error && (
-          <div className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div role="alert" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {error}
           </div>
         )}
@@ -108,8 +112,7 @@ function SshHostKeyDialogBody({ challenge, onRespond, onDismiss }: SshHostKeyDia
             {t('sshHostKeyTrust')}
           </Button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 

@@ -23,14 +23,14 @@ export function DataSettingsTab({ active }: { active?: boolean } = {}) {
 
   return (
     <div className="quickforge-settings-stack">
-      <div className="quickforge-settings-subtabs" role="tablist" aria-label={t('dataManagement')}>
+      <div className="quickforge-settings-segmented self-start" role="tablist" aria-label={t('dataManagement')}>
         {DATA_SUB_TABS.map((tab) => (
           <button
             key={tab.key}
             type="button"
             role="tab"
             aria-selected={selected === tab.key}
-            className={cn('quickforge-settings-subtab', selected === tab.key && 'quickforge-settings-subtab-active')}
+            className={cn('quickforge-settings-segmented-option', selected === tab.key && 'quickforge-settings-segmented-option-active')}
             onClick={() => setSelected(tab.key)}
           >
             {t(tab.label)}

@@ -173,7 +173,7 @@ components/
 │   ├── scheduled-tasks-types.ts    # 领域类型
 │   └── ScheduledTasksPageSections.tsx # 编辑器/详情/列表/历史纯 render helpers
 ├── share/
-│   ├── ShareConversationDialog.tsx # 分享对话对话框 (203 行)
+│   ├── ShareConversationDialog.tsx # 分享对话对话框 (233 行)
 │   └── SharedConversationPage.tsx  # 查看分享的对话页面 (316 行)
 ├── app/                             # App 主装配层的独立 UI 区域（MainApp 保持接线，区域组件化）
 │   ├── AppDialogs.tsx               # 对话框层：`AppGitDialogs`（主区内 Git 图形 / 提交）+ `AppOverlays`（SSH 主机指纹验证弹窗与 SSH 事件流 / 目录选择 / 技能 / 新建 bot / bot 设置 / 分享 / toast）
@@ -231,10 +231,11 @@ components/
 ├── ui/
 │   ├── button.tsx                  # 按钮组件 (40 行)
 │   ├── confirm-dialog.tsx          # 确认对话框（命令式 showConfirm/showAlert；模块级互斥防叠加、focus trap、关闭后焦点恢复）
+│   ├── dialog.tsx                  # 统一模态弹窗壳体原语 (176 行)：Dialog + DialogHeader，统一遮罩/圆角/阴影/动效、inert 背景隔离、Tab 焦点陷阱、Escape 与焦点归还
 │   ├── input.tsx                   # 输入框组件 (19 行)：聚焦反馈 `focus-visible:border-ring` + `focus-visible:ring-2` + `focus-visible:ring-ring`（**有意补齐**：旧 `focus-visible:border-primary` 在移除依赖前是死类、不渲染聚焦边框，故与移除依赖前实际渲染不同）
-│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (195 行)：createPortal 挂载、磨玻璃浮层、遮罩点击、下滑手势与 Escape 关闭、兼容安全区（纯函数辅助见 `mobile-bottom-sheet-helpers.ts`）
-│   ├── prompt-dialog.tsx           # 提示输入对话框 (128 行)
-│   └── toast.tsx                   # Toast 通知组件 (148 行)
+│   ├── mobile-bottom-sheet.tsx     # 手机端统一底部抽屉容器 (197 行)：createPortal 挂载、磨玻璃浮层、遮罩点击、下滑手势与 Escape 关闭、背景 inert 隔离、兼容安全区（纯函数辅助见 `mobile-bottom-sheet-helpers.ts`）
+│   ├── prompt-dialog.tsx           # 提示输入对话框 (152 行)
+│   └── toast.tsx                   # Toast 通知组件 (150 行)
 ├── ErrorBoundary.tsx               # 错误边界组件 (63 行)
 ├── mcp/                             # MCP 服务器管理面板拆件（卡片 / 表单），概览见下文「mcp/」小节
 │   ├── mcp-server-card.tsx          # 单个服务器行：状态徽标、工具 chips、启停 / 编辑 / 删除 / 重连入口
@@ -242,12 +243,12 @@ components/
 ├── mcp-servers-dialog.tsx           # MCP 服务器管理面板（表单 / JSON 双模式编辑、启停与重连）
 ├── brand-icon.tsx                   # 平台通用品牌图标（锻棱六边形 + 闪电，跟随主题色；侧栏 / 桌面标题栏 / 移动端连接页共用）
 ├── startup-splash-icon.tsx          # 启动闪屏锻棱图标（`app/StartupScreens.tsx` 复用）
-├── project-directory-picker.tsx    # 项目目录选择器 (379 行)
+├── project-directory-picker.tsx    # 项目目录选择器 (412 行)
 ├── settings/                        # 设置页：左导航 + tab 宿主 + 各设置页 + 自定义 Provider 面板，概览见下文「设置」小节
 │   ├── SettingsWorkspacePage.tsx    # 设置页外壳：分组导航与 tab 宿主（tab 定义在 lib/settings-tabs）
 │   ├── SettingsSelect.tsx           # 可搜索下拉（键盘与 aria 由内部状态机驱动）
 │   ├── settings-select-state.ts     # 下拉的纯状态机：过滤与焦点移动
-│   ├── SshHostFormDialog.tsx        # SSH 主机新增/编辑模态表单弹窗 (332 行；由 `SshHostsSettingsTab` 挂载)
+│   ├── SshHostFormDialog.tsx        # SSH 主机新增/编辑模态表单弹窗 (334 行；由 `SshHostsSettingsTab` 挂载)
 │   ├── tabs/                        # 各设置页与共用控件（数字输入 / 开关 / 选择器）
 │   │   ├── SshHostsSettingsTab.tsx (438 行) # SSH 远程主机管理设置页；经 `react-settings-tabs.tsx` 懒挂载
 │   │   ├── ssh/                     # SSH 设置页拆分的状态 hook
@@ -257,8 +258,8 @@ components/
 │   └── custom-providers/            # 自定义 Provider 面板（列表 / 详情 / 连接 / 模型清单）
 ├── ssh/                             # SSH 远程执行前端组件，概览见下文「SSH 远程执行」小节
 │   ├── SessionSshTargetBadge.tsx (199 行) # 远程项目顶栏 SSH 状态胶囊；由 `ConversationHeader` 挂载
-│   ├── SshHostKeyDialog.tsx (132 行) # 全局 SSH 主机指纹首次信任（TOFU）验证弹窗；由 `AppDialogs.AppOverlays` 挂载
-│   └── SshRemoteDirectoryDialog.tsx (313 行) # 远端目录浏览与新建弹窗；由 `SshHostsSettingsTab` 与 `ProjectDirectoryPicker` 复用
+│   ├── SshHostKeyDialog.tsx (135 行) # 全局 SSH 主机指纹首次信任（TOFU）验证弹窗；由 `AppDialogs.AppOverlays` 挂载
+│   └── SshRemoteDirectoryDialog.tsx (312 行) # 远端目录浏览与新建弹窗；由 `SshHostsSettingsTab` 与 `ProjectDirectoryPicker` 复用
 
 └── skills/                         # Skills 管理面板（数据层在 hooks/use-skills-manager + lib/skills-client，见下文 skills/ 小节）
     ├── SkillsManagerPanel.tsx      # 可嵌入的 Skills 选择/搜索/阅读/保存面板（数据层在 hooks/use-skills-manager + lib/skills-client，不在组件内）
@@ -570,7 +571,7 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - SSE 流式加载分享对话消息
 - 密码验证
 
-### project-directory-picker.tsx (379 行)
+### project-directory-picker.tsx (412 行)
 
 - 文件系统目录选择器
 - 树形浏览，支持选择任意目录作为项目路径
@@ -586,15 +587,16 @@ self-hosted-chat-ui T3 交付、T5 已完成集成挂载的 React 版聊天面�
 - `onCreateProject` 未传入（如远程客户端）时不渲染「新建项目」动作行；创建成功后关闭 popover 并按普通选项流程 `onSelectProject`
 - 样式在 `src/styles/chat/empty-state.css`（`.quickforge-project-picker-*` 与 `.quickforge-project-create-*`）；空态的 Hero、输入框 dock 与项目选择器宽度固定为标准宽度，不随外观「内容宽度」设置变宽，契约由 `tests/frontend/chat-content-width-css.test.ts` 守住
 
-### UI 组件 (button, input, confirm, prompt, toast, mobile-bottom-sheet)
+### UI 组件 (button, dialog, input, confirm, prompt, toast, mobile-bottom-sheet)
 
 - shadcn 风格的轻量 UI 原语
 - 使用 `class-variance-authority` 管理变体
 - 使用 `tailwind-merge` 合并 class
+- `ui/dialog.tsx` (176 行)：统一模态弹窗原语（`Dialog` + `DialogHeader`），收口遮罩/圆角/阴影/进入动效、移动端磨玻璃适配、`useModalIsolation` 背景 `inert` 隔离、`useDialogFocusTrap(..., { restoreFocus: true })`、初始聚焦与 `Escape` 关闭，支持可选 `portal` / `asForm` / `stopEscapePropagation` / `zIndexClass`
 - confirm / prompt 通过 `createPortal` 实现模态对话框
-- confirm 对话框行为契约：同一时刻最多一个（互斥，并发请求按取消 resolve）；Tab 焦点循环（focus trap）；关闭后焦点恢复到触发元素；destructive 变体焦点初始落"取消"且 Enter 不触发确认
+- confirm 对话框行为契约：同一时刻最多一个（互斥，并发请求按取消 resolve）；Tab 焦点循环（focus trap）；关闭后焦点恢复到触发元素；destructive 变体焦点初始落"取消"且 Enter 不触发确认；Enter 先检查当前焦点是否在弹窗内按钮上（是则激活该按钮，避免焦点在「取消」按回车误触主操作），prompt 弹窗同样遵守并在 `resolvedRef` 守卫下只 resolve 一次
 - toast 按状态分级语义：error 用 `role="alert"`，success/running 用 `role="status"`（polite），支持自动消失和动画
-- `ui/mobile-bottom-sheet.tsx` (195 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，磨玻璃浮层样式，含顶部拖动手柄、可选标题与圆形关闭按钮；支持遮罩点击/`pointerDown`、下滑手势（纯函数判定见 `ui/mobile-bottom-sheet-helpers.ts`）与 `Escape` 键关闭并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/MobileConversationHeaderControls.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
+- `ui/mobile-bottom-sheet.tsx` (197 行)：手机端统一底部抽屉容器（`MobileBottomSheet`），经 `createPortal(..., document.body)` 挂载，`role="dialog"` + `aria-modal="true"`，磨玻璃浮层样式，含顶部拖动手柄、可选标题与圆形关闭按钮；支持遮罩点击/`pointerDown`、下滑手势（纯函数判定见 `ui/mobile-bottom-sheet-helpers.ts`）与 `Escape` 键关闭、背景 `inert` 隔离并阻止抽屉内部冒泡，兼容底部安全区；挂载于 `app/MobileConversationHeaderControls.tsx`、`chat/surface/ComposerPlusMenu.tsx`、`chat/surface/ComposerAccessControls.tsx`、`chat/NewChatProjectPicker.tsx`
 
 ### plugins/PluginSlot.tsx (275 行) & plugins/PluginFrame.tsx (231 行)
 
@@ -707,7 +709,7 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 #### SSH 远程主机
 
 - `settings/tabs/SshHostsSettingsTab.tsx` (438 行) # SSH 主机管理页（`sshHosts` tab，位于基础分组，由 `src/lib/react-settings-tabs.tsx` 懒加载并挂载于 `SettingsWorkspacePage`）：顶部经 `settings/tabs/ssh/useSshEnabledSetting.ts` (109 行) 提供「启用 SSH 远程执行」总开关（关闭后收起主机管理区并隐藏项目目录选择器中的远程项目按钮，保留已有主机配置与存量远程项目）；开启态消费 `useSshStore` 展示凭证存储模式（加密 / 内存）、主机列表与实时守护进程状态（`ready` / `connecting` / `bootstrapping` / `reconnecting` / `verifying_host_key` / `error`）、系统平台/Node 版本/`qf-remote` 信息及可折叠引导日志；主按钮直接「添加远程项目」（经 `SshRemoteDirectoryDialog` 按需建连选目录，确认注册并激活后自动关闭设置页进入工作区），辅以连接/重连、断开、编辑、删除及从 `~/.ssh/config` 预览批量导入（`fetchSshConfigImportCandidates` / `importSshConfigHostsApi`），并挂载 `SshHostFormDialog` 与 `SshRemoteDirectoryDialog`
-- `settings/SshHostFormDialog.tsx` (332 行) # SSH 主机新增/编辑模态表单弹窗（由 `settings/tabs/SshHostsSettingsTab.tsx` 挂载）：维护名称、主机、端口、用户名、认证方式（`agent` / `key` / `password`）、私钥路径、密码/私钥口令、跳板机（`jumpHostId`，自动排除自身）、默认远端路径及三项策略开关（`autoInstallRuntime`、`readOnly`、`disallowYolo`）；内部 `SshHostFormBody` 以 `key={editingHost?.id ?? 'new'}` 在切换目标时重置表单状态
+- `settings/SshHostFormDialog.tsx` (334 行) # SSH 主机新增/编辑模态表单弹窗（由 `settings/tabs/SshHostsSettingsTab.tsx` 挂载）：维护名称、主机、端口、用户名、认证方式（`agent` / `key` / `password`）、私钥路径、密码/私钥口令、跳板机（`jumpHostId`，自动排除自身）、默认远端路径及三项策略开关（`autoInstallRuntime`、`readOnly`、`disallowYolo`）；内部 `SshHostFormBody` 以 `key={editingHost?.id ?? 'new'}` 在切换目标时重置表单状态
 
 #### 记忆与 Hooks
 
@@ -738,8 +740,8 @@ Dreaming 是「内存策展」（memory curator）：每跳跑完的会话各自
 SSH 远端执行前端交互层：统一消费 `useSshStore` 状态与事件流，与设置页的 `SshHostsSettingsTab` / `SshHostFormDialog` 共同组成主机配置、指纹信任、远程项目目录浏览与顶栏实时状态展示链路。
 
 - `ssh/SessionSshTargetBadge.tsx` (199 行) # SSH 远程项目顶栏状态胶囊（由 `app/ConversationHeader.tsx` 在非移动端、非 bot 会话时挂载，接收 `app/AppMain.tsx` 直传的 `sshRemote` 与 `sshProjectRemote`）：仅在当前为 SSH 远程项目时渲染（本地项目直接返回 `null`），并按需持有一个 `startEventStream` 引用，展示连接状态点、主机名、远端路径与 `RO` 只读标记；下拉菜单展示 `user@host:path`、`qf-remote` hash/transport/pid、非 ready 阶段提示与只读/禁用完全访问标记，提供连接/重连、断开及快捷跳转设置页 `sshHosts`（`useUIStore.requestSettingsTab('sshHosts')`）
-- `ssh/SshHostKeyDialog.tsx` (132 行) # 全局 SSH 服务端主机指纹首次信任（TOFU）验证弹窗（由 `app/AppDialogs.tsx` 的 `AppOverlays` 全局挂载，同组件 `useEffect` 启动 `useSshStore.getState().startEventStream()`）：订阅 `useSshStore` 的 `pendingChallenges[0]`，存在待确认挑战时展示 `host:port`、密钥类型（`keyType`）与指纹（`fingerprint`），点击拒绝/信任后调用 `respondHostKeyChallenge(challengeId, accept)` 提交并回显错误
-- `ssh/SshRemoteDirectoryDialog.tsx` (313 行) # 远端目录浏览与新建目录弹窗（由 `settings/tabs/SshHostsSettingsTab.tsx` 与 `project-directory-picker.tsx` 复用）：支持切换目标主机、路径导航与新建子目录（`listRemoteDirectoriesApi` / `createRemoteDirectoryApi`），确认时回传选中的 `hostId`、`remotePath` 与可选 `projectName`
+- `ssh/SshHostKeyDialog.tsx` (135 行) # 全局 SSH 服务端主机指纹首次信任（TOFU）验证弹窗（由 `app/AppDialogs.tsx` 的 `AppOverlays` 全局挂载，同组件 `useEffect` 启动 `useSshStore.getState().startEventStream()`）：订阅 `useSshStore` 的 `pendingChallenges[0]`，存在待确认挑战时展示 `host:port`、密钥类型（`keyType`）与指纹（`fingerprint`），点击拒绝/信任后调用 `respondHostKeyChallenge(challengeId, accept)` 提交并回显错误
+- `ssh/SshRemoteDirectoryDialog.tsx` (312 行) # 远端目录浏览与新建目录弹窗（由 `settings/tabs/SshHostsSettingsTab.tsx` 与 `project-directory-picker.tsx` 复用）：支持切换目标主机、路径导航与新建子目录（`listRemoteDirectoriesApi` / `createRemoteDirectoryApi`），确认时回传选中的 `hostId`、`remotePath` 与可选 `projectName`
 
 ## 流式渲染缓存与有界窗口（2026-10-29）
 

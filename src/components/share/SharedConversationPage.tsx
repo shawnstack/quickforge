@@ -231,8 +231,8 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
 
   if (!unlocked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-background p-6 shadow-quickforge">
+      <div className="quickforge-mobile-main-shell flex min-h-screen supports-[height:100dvh]:min-h-dvh items-center justify-center bg-background px-6 pb-[max(1.5rem,var(--qf-safe-bottom))] pt-[max(1.5rem,var(--qf-safe-top))] text-foreground">
+        <div className="quickforge-shared-unlock-card w-full max-w-md rounded-2xl border border-border bg-background p-6 shadow-quickforge">
           <div className="flex items-center gap-2 text-base font-semibold">
             <AlertTriangle className="size-5 text-amber-500" />
             {t('sharedPageLanTitle')}
@@ -243,13 +243,13 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') void unlock() }}
-            className="mt-5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+            className="mt-5 min-h-[44px] w-full rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
             placeholder={t('sharePasswordTitle')}
             aria-label={t('sharePasswordTitle')}
             autoFocus
           />
-          {error ? <div className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error.kind === 'key' ? t(error.key) : error.text}</div> : null}
-          <Button className="mt-5 w-full" onClick={() => void unlock()} disabled={loading || !password.trim()}>
+          {error ? <div className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error.kind === 'key' ? t(error.key) : error.text}</div> : null}
+          <Button className="mt-5 min-h-[44px] w-full" onClick={() => void unlock()} disabled={loading || !password.trim()}>
             {loading ? t('loading') : t('sharedPageUnlockWithPassword')}
           </Button>
         </div>
@@ -258,8 +258,8 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
   }
 
   return (
-    <div className="flex h-screen min-h-0 flex-col bg-background text-foreground">
-      <header className={cn('shrink-0 border-b px-4 py-3', operate ? 'border-destructive/50 bg-destructive/10 text-foreground' : 'border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background')}>
+    <div className="quickforge-mobile-main-shell flex h-screen supports-[height:100dvh]:h-dvh min-h-0 flex-col bg-background text-foreground">
+      <header className={cn('quickforge-shared-header shrink-0 border-b px-4 pb-3 pt-[max(0.75rem,var(--qf-safe-top))]', operate ? 'quickforge-shared-header-operate border-destructive/50 bg-destructive/10 text-foreground' : 'border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background')}>
         <div className="mx-auto flex max-w-4xl items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{title}</div>

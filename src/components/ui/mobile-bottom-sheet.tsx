@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject, type Touch
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
+import { useModalIsolation } from '@/hooks/useModalIsolation'
 import { t } from '@/lib/i18n'
 import { resolveSheetSwipeOffset, shouldDismissSheetBySwipe } from './mobile-bottom-sheet-helpers'
 
@@ -36,6 +37,7 @@ export function MobileBottomSheet({
   } | null>(null)
   const [dragOffsetY, setDragOffsetY] = useState(0)
   const [dragging, setDragging] = useState(false)
+  useModalIsolation(sheetRef, { enabled: open })
   useDialogFocusTrap(sheetRef, { enabled: open })
 
   useEffect(() => {

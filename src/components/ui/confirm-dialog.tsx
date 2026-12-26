@@ -63,8 +63,20 @@ function MessageDialog({
   useEffect(() => {
     focusRef.current?.focus()
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') resolveCancelOnce()
+      if (event.isComposing) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        resolveCancelOnce()
+        return
+      }
       if (event.key === 'Enter') {
+        const dialog = dialogRef.current
+        const active = document.activeElement
+        if (active instanceof HTMLButtonElement && dialog?.contains(active)) {
+          event.preventDefault()
+          active.click()
+          return
+        }
         let primary: DialogAction | undefined
         for (let i = actions.length - 1; i >= 0; i--) {
           if (actions[i].enter !== false) {
@@ -72,9 +84,11 @@ function MessageDialog({
             break
           }
         }
-        if (primary) runAction(primary)
+        if (primary) {
+          event.preventDefault()
+          runAction(primary)
+        }
       }
-      // Tab 焦点陷阱见上方的 useDialogFocusTrap：这里只管 Esc 与 Enter，别把两条路径混回一处。
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
@@ -82,7 +96,7 @@ function MessageDialog({
 
   return createPortal(
     <div
-      className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6"
+      className="quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6 quickforge-dialog-backdrop"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) resolveCancelOnce()
       }}
@@ -90,7 +104,7 @@ function MessageDialog({
       <div
         ref={dialogRef}
         className={cn(
-          'quickforge-dialog-panel-in w-full max-w-[420px] rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-quickforge',
+          'quickforge-dialog-panel-in w-full max-w-[420px] rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-quickforge quickforge-dialog-panel',
         )}
         role="dialog"
         aria-modal="true"

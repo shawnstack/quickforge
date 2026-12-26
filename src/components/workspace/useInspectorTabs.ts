@@ -42,7 +42,7 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal, hide
 
   const nextPanelTabIndexRef = useRef(nextPanelTabIndexFromTabs(initialPanelTabStateRef.current?.tabs ?? []))
 
-  const openPanelTabRef = useRef<((kind: WorkspacePanelPrimaryTabKind, nextView?: WorkspacePanelView, options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean }) => WorkspacePanelTab) | undefined>(undefined)
+  const openPanelTabRef = useRef<((kind: WorkspacePanelPrimaryTabKind, nextView?: WorkspacePanelView, options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean; focusIfExisting?: boolean }) => WorkspacePanelTab) | undefined>(undefined)
 
   const openSubagentRunTabRef = useRef<((payload: SubagentRunPayload) => void) | undefined>(undefined)
   const openWorkflowRunTabRef = useRef<((payload: WorkflowRunPayload) => void) | undefined>(undefined)
@@ -94,7 +94,7 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
     return createPanelTab('reader', { readerTab })
   }
 
-  function openPanelTab(kind: WorkspacePanelPrimaryTabKind, nextView: WorkspacePanelView = viewFromPanelKind(kind), options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean }) {
+  function openPanelTab(kind: WorkspacePanelPrimaryTabKind, nextView: WorkspacePanelView = viewFromPanelKind(kind), options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean; focusIfExisting?: boolean }) {
     const existing = kind === 'review' || kind === 'side-chat' || kind === 'background-tasks'
       ? panelTabs.find((tab) => tab.kind === kind)
       : kind === 'browser' && options?.url
@@ -110,7 +110,9 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
     if (existing?.kind === 'browser' && options?.url) {
       updatePanelTab(existing.id, (tab) => ({ ...tab, reloadNonce: (tab.reloadNonce ?? 0) + 1 }))
     }
-    setActivePanelTabId(targetTab.id)
+    if (!existing || options?.focusIfExisting !== false) {
+      setActivePanelTabId(targetTab.id)
+    }
     setMenuOpen(false)
     return targetTab
   }

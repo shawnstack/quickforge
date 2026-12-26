@@ -183,7 +183,7 @@ export function ModelRow(props: {
           aria-expanded={open ? 'true' : 'false'}
           onClick={() => { setOpen(!open); setTestOutcome(null) }}
         >
-          <ChevronRight className="size-3.5 transition-transform duration-150" style={{ transform: open ? 'rotate(90deg)' : undefined }} aria-hidden="true" />
+          <ChevronRight className="size-3.5 transition-transform duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)" style={{ transform: open ? 'rotate(90deg)' : undefined }} aria-hidden="true" />
         </button>
         <span className="quickforge-providers-model-id">{model.id}</span>
         <ModelCaps model={model} />

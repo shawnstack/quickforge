@@ -79,7 +79,7 @@ export function SwitchRow({
         >
           <span
             className={cn(
-              'absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-[left] duration-160',
+              'absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-[left] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)',
               checked ? 'left-[1.125rem]' : 'left-0.5',
             )}
           />

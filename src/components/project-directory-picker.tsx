@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Folder, FolderPlus, Loader2, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SshRemoteDirectoryDialog } from '@/components/ssh/SshRemoteDirectoryDialog'
+import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
+import { useModalIsolation } from '@/hooks/useModalIsolation'
 import { registerSshProjectApi } from '@/lib/ssh-api'
 import { useSshSettings } from '@/lib/ssh-settings'
 import { useProjectStore } from '@/stores/project-store'
@@ -47,6 +49,9 @@ export function ProjectDirectoryPicker({
   onOpenChange,
   onSelect,
 }: ProjectDirectoryPickerProps) {
+  const titleId = 'project-directory-picker-title'
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const newFolderInputRef = useRef<HTMLInputElement>(null)
   const loadDirectoryRequestRef = useRef(0)
@@ -152,15 +157,34 @@ export function ProjectDirectoryPicker({
     }
   }, [initialPath, open])
 
+  useModalIsolation(dialogRef, { enabled: open })
+  useDialogFocusTrap(dialogRef, { enabled: open && !sshPickerOpen })
+
+  useEffect(() => {
+    if (!open) return undefined
+    previousFocusRef.current =
+      typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    return () => {
+      const previous = previousFocusRef.current
+      previousFocusRef.current = null
+      if (!previous) return
+      window.setTimeout(() => {
+        if (previous.isConnected) previous.focus()
+      }, 0)
+    }
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (sshPickerOpen) {
-        setSshPickerOpen(false)
-        return
+      if (sshPickerOpen) return
+      if (!submitting && !creatingFolder) {
+        event.preventDefault()
+        onOpenChange(false)
       }
-      if (!submitting && !creatingFolder) onOpenChange(false)
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
@@ -184,15 +208,23 @@ export function ProjectDirectoryPicker({
   }
 
   return (
-    <div
-      className="quickforge-project-directory-picker quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !submitting && !creatingFolder) onOpenChange(false)
-      }}
-    >
-      <div className="quickforge-project-directory-picker-panel quickforge-dialog-panel-in flex max-h-[85vh] w-full max-w-2xl flex-col rounded-lg border border-border bg-background shadow-quickforge">
-        <div className="border-b border-border p-4">
-          <h2 className="text-base font-semibold text-foreground">{t('selectProjectDirectory')}</h2>
+    <>
+      <div
+        className="quickforge-project-directory-picker quickforge-dialog-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !submitting && !creatingFolder) onOpenChange(false)
+        }}
+      >
+        <div
+          ref={dialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          className="quickforge-project-directory-picker-panel quickforge-dialog-panel-in flex max-h-[85vh] w-full max-w-2xl flex-col rounded-lg border border-border bg-background shadow-quickforge"
+        >
+          <div className="border-b border-border p-4">
+            <h2 id={titleId} className="text-base font-semibold text-foreground">{t('selectProjectDirectory')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t('selectProjectDirectoryDescription')}</p>
         </div>
 
@@ -246,7 +278,7 @@ export function ProjectDirectoryPicker({
             </div>
           </form>
 
-          {error ? <div className="rounded-md border bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : null}
+          {error ? <div role="alert" className="rounded-md border bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : null}
 
           <div className="rounded-md border border-border">
             <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
@@ -354,6 +386,7 @@ export function ProjectDirectoryPicker({
               {submitting ? t('selecting') : t('selectThisFolder')}
             </Button>
           </div>
+          </div>
         </div>
       </div>
       {sshEnabled ? (
@@ -374,6 +407,6 @@ export function ProjectDirectoryPicker({
           }}
         />
       ) : null}
-    </div>
+    </>
   )
 }

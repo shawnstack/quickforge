@@ -64,8 +64,8 @@ export function GitCommitPushDialog({ open, projectId, worktreePath, status, onC
   const detached = isDetachedGitStatus(status)
   const canCommit = !refreshing && canCommitGitChanges(status, includeUnstaged, message)
 
-  useDialogFocusTrap(dialogRef)
   useModalIsolation(dialogRef)
+  useDialogFocusTrap(dialogRef, { restoreFocus: true })
 
   useEffect(() => {
     if (!open) return

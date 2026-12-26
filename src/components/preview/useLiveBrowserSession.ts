@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isAgentBrowserSessionId } from '@/components/preview/web-preview-utils'
 import {
   createBrowserStreamClient,
   type BrowserStreamClient,
@@ -11,6 +12,13 @@ import {
 const HIGHLIGHT_TTL_MS = 550
 
 export type BrowserRenderMode = 'auto' | 'live' | 'iframe'
+
+type PendingNavigation = {
+  targetUrl: string
+  previousUrl: string
+  baselineGeneration: number
+  sawLoading: boolean
+}
 
 type UseLiveBrowserSessionOptions = {
   browserSessionId?: string
@@ -41,11 +49,13 @@ export function useLiveBrowserSession({
   const clientRef = useRef<BrowserStreamClient | null>(null)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSyncedLiveUrlRef = useRef('')
-  const pendingSubmittedUrlRef = useRef<string | null>(null)
+  const pendingNavigationRef = useRef<PendingNavigation | null>(null)
+  const liveStateRef = useRef<LiveBrowserState | null>(null)
   const prevExternalReloadRef = useRef(externalReloadToken)
   const isEditingAddressRef = useRef(isEditingAddress)
   const onSyncedUrlRef = useRef(onSyncedUrl)
   const urlRef = useRef(url)
+  const isAgentBrowser = isAgentBrowserSessionId(browserSessionId)
 
   useEffect(() => {
     isEditingAddressRef.current = isEditingAddress
@@ -55,7 +65,8 @@ export function useLiveBrowserSession({
 
   useEffect(() => {
     lastSyncedLiveUrlRef.current = ''
-    pendingSubmittedUrlRef.current = null
+    pendingNavigationRef.current = null
+    liveStateRef.current = null
     if (!enabled) {
       clientRef.current?.disconnect()
       clientRef.current = null
@@ -63,16 +74,28 @@ export function useLiveBrowserSession({
     }
 
     const nextClient = createBrowserStreamClient({
-       browserSessionId,
-onState(nextState) {
+      browserSessionId,
+      onState(nextState) {
+        liveStateRef.current = nextState
         setLiveState(nextState)
         setStreamError(nextState.error || '')
 
+        const pending = pendingNavigationRef.current
+        if (pending) {
+          if (nextState.isLoading) pending.sawLoading = true
+          if (nextState.error) pendingNavigationRef.current = null
+        }
+
         const incomingUrl = nextState.url || ''
         if (!incomingUrl) return
-        if (pendingSubmittedUrlRef.current) {
-          if (incomingUrl === pendingSubmittedUrlRef.current) {
-            pendingSubmittedUrlRef.current = null
+        const activePending = pendingNavigationRef.current
+        if (activePending) {
+          const reachedTarget = incomingUrl === activePending.targetUrl
+          const advancedGeneration = nextState.generation > activePending.baselineGeneration
+          const finishedRedirect = activePending.sawLoading && !nextState.isLoading
+          const drivenByAgent = Boolean(nextState.activeAction) && incomingUrl !== activePending.previousUrl
+          if (reachedTarget || advancedGeneration || finishedRedirect || drivenByAgent) {
+            pendingNavigationRef.current = null
           } else {
             return
           }
@@ -95,6 +118,7 @@ onState(nextState) {
         }, HIGHLIGHT_TTL_MS)
       },
       onError(message) {
+        pendingNavigationRef.current = null
         setStreamError(message)
       },
       onConnectionChange(status) {
@@ -115,7 +139,7 @@ onState(nextState) {
   }, [browserSessionId, enabled])
 
   useEffect(() => {
-    if (!enabled || !previewUrl) return
+    if (!enabled || !previewUrl || isAgentBrowser) return
     if (previewUrl === lastSyncedLiveUrlRef.current) return
     if (liveState?.url === previewUrl) {
       lastSyncedLiveUrlRef.current = previewUrl
@@ -123,10 +147,15 @@ onState(nextState) {
     }
     const current = clientRef.current
     if (!current) return
-    pendingSubmittedUrlRef.current = previewUrl
+    pendingNavigationRef.current = {
+      targetUrl: previewUrl,
+      previousUrl: liveStateRef.current?.url || urlRef.current || '',
+      baselineGeneration: liveStateRef.current?.generation ?? 0,
+      sawLoading: false,
+    }
     lastSyncedLiveUrlRef.current = previewUrl
     current.navigate(previewUrl)
-  }, [enabled, liveState?.url, previewUrl])
+  }, [enabled, isAgentBrowser, liveState?.url, previewUrl])
 
   useEffect(() => {
     if (externalReloadToken === prevExternalReloadRef.current) return
@@ -138,7 +167,12 @@ onState(nextState) {
 
   const submitLiveUrl = useCallback((targetUrl: string) => {
     setStreamError('')
-    pendingSubmittedUrlRef.current = targetUrl
+    pendingNavigationRef.current = {
+      targetUrl,
+      previousUrl: liveStateRef.current?.url || urlRef.current || '',
+      baselineGeneration: liveStateRef.current?.generation ?? 0,
+      sawLoading: false,
+    }
     lastSyncedLiveUrlRef.current = targetUrl
     clientRef.current?.navigate(targetUrl)
   }, [])

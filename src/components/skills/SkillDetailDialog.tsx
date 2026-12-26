@@ -93,8 +93,8 @@ export function SkillDetailDialog({
     detailDialogRef.current?.focus({ preventScroll: true })
   }, [skill.name])
 
-  useDialogFocusTrap(detailDialogRef)
   useModalIsolation(detailDialogRef)
+  useDialogFocusTrap(detailDialogRef, { restoreFocus: true })
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {

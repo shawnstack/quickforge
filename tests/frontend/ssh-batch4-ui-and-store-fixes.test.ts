@@ -403,23 +403,27 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
     act(() => { root.render(createElement(ProjectDirectoryPicker, { open: true, onOpenChange, onSelect: vi.fn().mockResolvedValue(undefined) })) })
     await flushMicrotasks()
 
+    const findSshDialog = () => Array.from(container.querySelectorAll('[role="dialog"]')).find(
+      (node) => node.textContent?.includes('sshNoHostsHint'),
+    ) ?? null
+
     const addRemoteBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('sshAddRemoteProject'))!
     act(() => { addRemoteBtn.click() })
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(findSshDialog()).not.toBeNull()
 
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(onOpenChange).not.toHaveBeenCalled()
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(findSshDialog()).toBeNull()
 
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(onOpenChange).toHaveBeenCalledWith(false)
 
     act(() => { addRemoteBtn.click() })
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(findSshDialog()).not.toBeNull()
 
     act(() => { root.render(createElement(ProjectDirectoryPicker, { open: false, onOpenChange, onSelect: vi.fn().mockResolvedValue(undefined) })) })
     act(() => { root.render(createElement(ProjectDirectoryPicker, { open: true, onOpenChange, onSelect: vi.fn().mockResolvedValue(undefined) })) })
     await flushMicrotasks()
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(findSshDialog()).toBeNull()
   })
 })

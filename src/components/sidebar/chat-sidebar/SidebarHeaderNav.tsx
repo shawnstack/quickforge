@@ -91,7 +91,7 @@ export function SidebarHeaderNav({
           </div>
           <button
             type="button"
-            className={cn(iconButtonClass, 'quickforge-mobile-glass-btn inline-flex size-9 shrink-0 items-center justify-center')}
+            className={cn(iconButtonClass, 'quickforge-mobile-glass-btn inline-flex size-[44px] shrink-0 items-center justify-center')}
             onClick={onToggleSidebar}
             aria-label={t('close')}
             title={t('close')}
@@ -104,7 +104,7 @@ export function SidebarHeaderNav({
           {botMode ? (
             <button
               type="button"
-              className="quickforge-mobile-drawer-action flex min-h-10 flex-1 items-center justify-center gap-2 px-3 text-sm font-medium text-foreground"
+              className="quickforge-mobile-drawer-action flex min-h-[44px] flex-1 items-center justify-center gap-2 px-3 text-sm font-medium text-foreground"
               onClick={onStartNewBot}
               aria-label={t('newBot')}
             >
@@ -115,7 +115,7 @@ export function SidebarHeaderNav({
             <>
               <button
                 type="button"
-                className="quickforge-mobile-drawer-search flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3.5 text-base text-muted-foreground"
+                className="quickforge-mobile-drawer-search flex min-h-[44px] min-w-0 flex-1 items-center gap-2 px-3.5 text-base text-muted-foreground"
                 onClick={onOpenSearch}
                 aria-label={t('searchDialog')}
                 aria-haspopup="dialog"
@@ -125,7 +125,7 @@ export function SidebarHeaderNav({
               </button>
               <button
                 type="button"
-                className="quickforge-mobile-drawer-action inline-flex size-11 shrink-0 items-center justify-center text-foreground"
+                className="quickforge-mobile-drawer-action inline-flex size-[44px] shrink-0 items-center justify-center text-foreground"
                 onClick={onStartNewDefaultChat}
                 aria-label={t('startNewChat')}
                 title={t('startNewChat')}

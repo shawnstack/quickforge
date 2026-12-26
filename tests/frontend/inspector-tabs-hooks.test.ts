@@ -29,7 +29,7 @@ const useTabs = (process.env.QF_INSPECTOR_BASELINE_TEST === '1'
   : useCurrentTabs) as (props: ReturnType<typeof inputs>) => TabResult
 type TabResult = {
   panelTabs: WorkspacePanelTab[]; activePanelTabId?: string; readerNavigationVisible: boolean
-  openPanelTab: (kind: WorkspacePanelPrimaryTabKind, view?: 'review' | 'changes' | 'browser', options?: { url?: string }) => WorkspacePanelTab
+  openPanelTab: (kind: WorkspacePanelPrimaryTabKind, view?: 'review' | 'changes' | 'browser', options?: { url?: string; browserSessionId?: string; reuseExistingBrowser?: boolean; focusIfExisting?: boolean }) => WorkspacePanelTab
   setPanelTabs: (tabs: WorkspacePanelTab[]) => void; setReaderNavigationVisible: (visible: boolean) => void
   closePanelTab: (id: string) => void; closeOtherPanelTabs: () => void; closeAllPanelTabs: () => void
   activatePanelTab: (tab: WorkspacePanelTab) => void
@@ -118,4 +118,23 @@ it('close all clears side chat and closes Inspector without leaving an active ta
   render().openPanelTab('side-chat'); render().openPanelTab('files'); render().closeAllPanelTabs()
   expect(render().panelTabs).toEqual([]); expect(render().activePanelTabId).toBeUndefined()
   expect(props.onClearSideChat).toHaveBeenCalledOnce(); expect(props.onOpenChange).toHaveBeenCalledWith(false)
+})
+
+it('does not steal focus from the active tab when reusing an existing agent-browser tab with focusIfExisting false', () => {
+  const props = inputs(); const render = () => lifecycle.render(() => useTabs(props))
+  const aiBrowser = render().openPanelTab('browser', 'browser', {
+    browserSessionId: 'agent-browser:s',
+    reuseExistingBrowser: true,
+    focusIfExisting: false,
+  })
+  expect(render().activePanelTabId).toBe(aiBrowser.id)
+  const files = render().openPanelTab('files')
+  expect(render().activePanelTabId).toBe(files.id)
+  const reused = render().openPanelTab('browser', 'browser', {
+    browserSessionId: 'agent-browser:s',
+    reuseExistingBrowser: true,
+    focusIfExisting: false,
+  })
+  expect(reused.id).toBe(aiBrowser.id)
+  expect(render().activePanelTabId).toBe(files.id)
 })

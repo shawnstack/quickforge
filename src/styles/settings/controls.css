@@ -39,7 +39,6 @@
   background: var(--background);
   color: var(--foreground);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.045);
 }
 
 .quickforge-settings-slider-control {
@@ -470,7 +469,7 @@
   content: '·';
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .quickforge-lan-device-list .quickforge-settings-subrow {
     align-items: flex-start;
     flex-direction: column;
@@ -636,7 +635,7 @@
   font-size: 0.875rem;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .quickforge-settings-stack {
     gap: 1rem;
   }
@@ -759,7 +758,7 @@
     text-align: left;
     color: var(--foreground);
     cursor: pointer;
-    transition: background-color 160ms ease-out;
+    transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
   }
 
   .quickforge-settings-mobile-list-item:last-child {
@@ -796,7 +795,7 @@
 
   .quickforge-settings-mobile-list-chevron {
     flex: none;
-    color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+    color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
   }
 
   .quickforge-settings-heading {

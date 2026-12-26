@@ -16,10 +16,10 @@
   border: none;
   border-radius: 9999px;
   background: transparent;
-  color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
   cursor: help;
   flex-shrink: 0;
-  transition: color 160ms ease, background-color 160ms ease;
+  transition: color var(--quickforge-dur-fast) var(--quickforge-ease-out), background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
 .quickforge-info-tip-trigger:hover {

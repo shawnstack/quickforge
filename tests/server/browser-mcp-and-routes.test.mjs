@@ -10,8 +10,23 @@ import { handleBrowserApi, handleBrowserUpgrade } from '../../server/routes/brow
 
 const mocks = vi.hoisted(() => {
   const stores = new Map()
+  const sessionHosts = new Map()
+  const getBrowserHost = vi.fn((sessionId = 'user-browser') => {
+    if (!sessionHosts.has(sessionId)) {
+      sessionHosts.set(sessionId, {
+        sessionId,
+        execute: vi.fn(async (toolName, args) => ({
+          ok: true,
+          message: `session=${sessionId} tool=${toolName} args=${JSON.stringify(args)}`,
+        })),
+      })
+    }
+    return sessionHosts.get(sessionId)
+  })
   return {
     stores,
+    sessionHosts,
+    getBrowserHost,
     readStore: vi.fn(async (name) => structuredClone(stores.get(name) || {})),
     atomicUpdate: vi.fn(async (name, updater) => {
       const current = structuredClone(stores.get(name) || {})
@@ -28,6 +43,10 @@ vi.mock('../../server/storage.mjs', () => ({
   atomicUpdate: mocks.atomicUpdate,
 }))
 
+vi.mock('../../server/browser/index.mjs', () => ({
+  getBrowserHost: mocks.getBrowserHost,
+}))
+
 const {
   deleteMcpServer,
   readMcpServers,
@@ -40,6 +59,8 @@ const registry = await import('../../server/mcp/registry.mjs')
 describe('built-in browser MCP config & registry', () => {
   beforeEach(() => {
     mocks.stores.clear()
+    mocks.sessionHosts.clear()
+    mocks.getBrowserHost.mockClear()
   })
 
   afterEach(async () => {
@@ -121,6 +142,29 @@ describe('built-in browser MCP config & registry', () => {
     expect(registry.isReadOnlyMcpTool('mcp__browser__navigate')).toBe(false)
     expect(registry.isReadOnlyMcpTool('mcp__browser__click')).toBe(false)
     expect(registry.isReadOnlyMcpTool('mcp__browser__evaluate')).toBe(false)
+  })
+
+  it('routes registry.callMcpTool browser calls to isolated session hosts without touching user-browser', async () => {
+    const [first, second] = await Promise.all([
+      registry.callMcpTool(
+        'mcp__browser__navigate',
+        { url: 'https://alpha.example/' },
+        { sessionId: 'session-alpha', browserSessionId: 'agent-browser:session-alpha' },
+      ),
+      registry.callMcpTool(
+        'mcp__browser__navigate',
+        { url: 'https://beta.example/' },
+        { sessionId: 'session-beta', browserSessionId: 'agent-browser:session-beta' },
+      ),
+    ])
+
+    expect(first.isError).toBe(false)
+    expect(second.isError).toBe(false)
+    expect(first.content).toContain('session=agent-browser:session-alpha')
+    expect(second.content).toContain('session=agent-browser:session-beta')
+    expect(mocks.getBrowserHost).toHaveBeenCalledWith('agent-browser:session-alpha')
+    expect(mocks.getBrowserHost).toHaveBeenCalledWith('agent-browser:session-beta')
+    expect(mocks.sessionHosts.has('user-browser')).toBe(false)
   })
 })
 

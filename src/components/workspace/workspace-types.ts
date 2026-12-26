@@ -21,7 +21,7 @@ export type WorkspaceInspectorOpenRequest =
   | ({ id: number; projectId: string; kind: 'reader'; path: string; line?: number } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'command-log'; sessionId: string; path: string; label?: string } & WorkspaceInspectorRequestScope)
   | ({ id: number; projectId: string; kind: 'document'; path: string; format: DocumentFormat } & WorkspaceInspectorRequestScope)
-  | ({ id: number; projectId?: string; kind: 'browser'; url?: string; browserSessionId?: string } & Partial<WorkspaceInspectorRequestScope>)
+  | ({ id: number; projectId?: string; kind: 'browser'; url?: string; browserSessionId?: string; focusIfExisting?: boolean } & Partial<WorkspaceInspectorRequestScope>)
   | ({ id: number; projectId?: string; kind: 'subagent'; payload: SubagentRunPayload } & Partial<WorkspaceInspectorRequestScope>)
   | ({ id: number; projectId?: string; kind: 'workflow'; payload: WorkflowRunPayload } & Partial<WorkspaceInspectorRequestScope>)
   | ({ id: number; projectId?: string; kind: 'bot-process'; payload: BotProcessTabPayload } & Partial<WorkspaceInspectorRequestScope>)

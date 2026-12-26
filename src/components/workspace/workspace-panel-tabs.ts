@@ -1,6 +1,7 @@
 import { Activity, Folder, GitBranch, Globe, MessageCircle, SquareTerminal } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { workflowStatusLabelKey } from '@/lib/workflow-run-detail'
+import { isAgentBrowserSessionId } from '@/components/preview/web-preview-utils'
 import { artifactFileName } from './artifact-preview-utils'
 import type { WorkspacePanelPrimaryTabKind, WorkspacePanelTab } from './workspace-inspector-tabs'
 
@@ -22,9 +23,13 @@ export const PANEL_TAB_ITEMS: WorkspacePanelTabMeta[] = [
 
 export const PANEL_TAB_BY_KIND = Object.fromEntries(PANEL_TAB_ITEMS.map((item) => [item.kind, item])) as Record<WorkspacePanelPrimaryTabKind, WorkspacePanelTabMeta>
 
-export function browserTabLabel(previewUrl: string) {
+export function isAgentBrowserTab(tab: Pick<WorkspacePanelTab, 'kind' | 'browserSessionId'>) {
+  return tab.kind === 'browser' && isAgentBrowserSessionId(tab.browserSessionId)
+}
+
+export function browserTabLabel(previewUrl: string, isAgentBrowser = false) {
   const value = previewUrl.trim()
-  if (!value) return 'about:blank'
+  if (!value) return isAgentBrowser ? t('liveBrowserAgentTabTitle') : 'about:blank'
   if (/^[a-zA-Z]:[\\/]/.test(value)) return artifactFileName(value)
   try {
     const url = new URL(value)
@@ -53,7 +58,7 @@ export function panelTabLabel(tab: WorkspacePanelTab, projectName: string | unde
     return tab.subagentRun?.task ? `${label} · ${tab.subagentRun.task}` : label
   }
   if (tab.kind === 'terminal') return projectName || t('rightPanelTerminal')
-  if (tab.kind === 'browser') return browserTabLabel(tab.url || '')
+  if (tab.kind === 'browser') return browserTabLabel(tab.url || '', isAgentBrowserTab(tab))
   if (tab.kind === 'document') return artifactFileName(tab.document?.path || '')
   if (tab.kind === 'reader') {
     const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
@@ -73,7 +78,12 @@ export function panelTabTitle(tab: WorkspacePanelTab, fallbackLabel: string) {
   }
   if (tab.kind === 'subagent') return tab.subagentRun?.statusLabel || fallbackLabel
   if (tab.kind === 'bot-process') return t('botProcessTurnLabel', { index: tab.botProcess?.turnNumber ?? 1 })
-  if (tab.kind === 'browser') return tab.url || fallbackLabel
+  if (tab.kind === 'browser') {
+    if (isAgentBrowserTab(tab)) {
+      return tab.url ? `${t('liveBrowserAgentTabTitle')} · ${tab.url}` : t('liveBrowserAgentTabTitle')
+    }
+    return tab.url || fallbackLabel
+  }
   if (tab.kind === 'document') return tab.document?.path || fallbackLabel
   if (tab.kind !== 'reader') return fallbackLabel
   const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]

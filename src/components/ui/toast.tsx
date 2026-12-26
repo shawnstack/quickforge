@@ -84,38 +84,40 @@ function Toast({ toast, onDismiss, onClick }: ToastProps) {
     <div
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? undefined : 'polite'}
-      onClick={() => onClick(toast.sessionId)}
       className={cn(
-        'pointer-events-auto flex w-80 cursor-pointer items-start gap-3 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-quickforge transition-[translate,opacity] ease-(--quickforge-ease-out) motion-reduce:transition-none',
+        'pointer-events-auto flex w-full max-w-80 items-start gap-2 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-quickforge transition-[translate,opacity] ease-(--quickforge-ease-out) motion-reduce:transition-none sm:w-80',
         visible && !leaving
           ? 'duration-(--quickforge-dur-base) translate-x-0 opacity-100'
           : 'duration-(--quickforge-dur-exit) translate-x-4 opacity-0',
       )}
     >
-      <div className="mt-0.5 shrink-0">
-        {isSuccess ? (
-          <CheckCircle className={iconClassName} />
-        ) : (
-          <XCircle className={iconClassName} />
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={() => onClick(toast.sessionId)}
+        className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="mt-0.5 shrink-0">
+          {isSuccess ? (
+            <CheckCircle className={iconClassName} />
+          ) : (
+            <XCircle className={iconClassName} />
+          )}
+        </span>
 
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
-          {toast.title}
-        </p>
-        <p className="mt-0.5 line-clamp-3 text-xs text-muted-foreground">
-          {toast.message || presentation.message}
-        </p>
-      </div>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">
+            {toast.title}
+          </span>
+          <span className="mt-0.5 line-clamp-3 block text-xs text-muted-foreground">
+            {toast.message || presentation.message}
+          </span>
+        </span>
+      </button>
 
       <button
         type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          handleDismiss()
-        }}
-        className="shrink-0 cursor-pointer rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        onClick={handleDismiss}
+        className="shrink-0 cursor-pointer rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={t('close')}
       >
         <X className="size-4" />
@@ -134,7 +136,7 @@ export function ToastContainer({ toasts, onDismiss, onClick }: ToastContainerPro
   if (toasts.length === 0) return null
 
   return (
-    <div className="pointer-events-none fixed right-4 top-16 z-50 flex flex-col gap-2">
+    <div className="pointer-events-none fixed inset-x-4 top-[max(4rem,calc(var(--qf-safe-top)+0.75rem))] z-50 flex flex-col items-end gap-2 sm:inset-x-auto sm:right-4">
       {toasts.map((toast) => (
         <Toast
           key={toast.id}

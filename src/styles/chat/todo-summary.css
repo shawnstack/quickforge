@@ -290,7 +290,7 @@ html.dark .quickforge-todo-summary-item--completed .quickforge-todo-summary-stat
   transition: opacity var(--quickforge-dur-exit) var(--quickforge-ease-out);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .quickforge-todo-summary {
     padding: 0.2rem 0.5rem 0.4rem;
   }

@@ -10,7 +10,7 @@
 
 .quickforge-settings-select-chevron {
   flex: 0 0 auto;
-  color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
   font-size: 0.75rem;
   line-height: 1;
 }
@@ -67,11 +67,11 @@
   font-size: 0.875rem;
   line-height: 1.25rem;
   outline: none;
-  transition: border-color 160ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
+  transition: border-color var(--quickforge-dur-fast) var(--quickforge-ease-out), background-color var(--quickforge-dur-fast) var(--quickforge-ease-out), box-shadow var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
 .quickforge-settings-select-search-input::placeholder {
-  color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
 }
 
 .quickforge-settings-select-search-input:focus {

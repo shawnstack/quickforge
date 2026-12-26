@@ -165,7 +165,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
         key={item.key}
         type="button"
         className={cn(
-          'group relative flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg border px-2 py-1.5 text-left text-sm leading-5 transition-[background-color,color,border-color,box-shadow] duration-160 ease-out',
+          'group relative flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg border px-2 py-1.5 text-left text-sm leading-5 transition-[background-color,color,border-color,box-shadow] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)',
           active
             ? 'border-[color-mix(in_oklab,var(--border)_75%,transparent)] bg-[var(--quickforge-sidebar-active-bg)] font-medium text-foreground shadow-[0_1px_2px_rgb(15_23_42_/_0.045)]'
             : 'border-transparent text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
@@ -205,7 +205,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
         <div className="shrink-0 px-3 pb-2 pt-3">
           <button
             type="button"
-            className="group relative flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-left text-[color-mix(in_oklab,var(--foreground)_82%,transparent)] transition-[background-color,color] duration-160 ease-out hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
+            className="group relative flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-left text-[color-mix(in_oklab,var(--foreground)_82%,transparent)] transition-[background-color,color] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground"
             onClick={onBack}
             aria-label={t('backToWorkspace')}
           >
@@ -272,20 +272,20 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
           <Button
             variant="ghost"
             size="icon"
-            className="quickforge-mobile-glass-btn size-10 shrink-0 md:hidden"
+            className="quickforge-mobile-glass-btn size-[44px] shrink-0 md:hidden"
             onClick={mobileDetail === null ? onBack : () => setMobileDetail(null)}
             aria-label={mobileDetail === null ? t('backToWorkspace') : t('backToSettings')}
           >
             <ArrowLeft className="size-4" />
           </Button>
-          <div className="min-w-0 flex-1">
+          <div className="quickforge-mobile-settings-header-title min-w-0 flex-1">
             {/* 移动端主菜单：设置标题 */}
-            <div className={cn('flex min-w-0 items-center gap-2', mobileDetail === null ? 'md:hidden' : 'hidden')}>
+            <div className={cn('quickforge-mobile-settings-title-pill flex min-w-0 items-center gap-2', mobileDetail === null ? 'md:hidden' : 'hidden')}>
               <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
               <div className="min-w-0 truncate text-sm font-medium">{t('settings')}</div>
             </div>
             {/* 二级页 / 桌面端：当前 tab 标题 */}
-            <div className={cn('flex min-w-0 items-center gap-2', mobileDetail === null && 'hidden md:flex')}>
+            <div className={cn('quickforge-mobile-settings-title-pill flex min-w-0 items-center gap-2', mobileDetail === null && 'hidden md:flex')}>
               {ActiveIcon ? <ActiveIcon className="size-4 shrink-0" aria-hidden="true" /> : null}
               <div className="min-w-0 truncate text-sm font-medium">{activeItem?.getTabName()}</div>
               {activeDescription ? <InfoTip label={activeDescription} /> : null}
@@ -341,7 +341,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
           onClick={() => contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label={t('backToTop')}
           className={cn(
-            'quickforge-mobile-back-to-top absolute bottom-5 right-4 z-20 flex size-10 items-center justify-center rounded-full border-[0.5px] border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-[var(--background)] shadow-[0_10px_24px_-16px_rgb(15_23_42_/_0.55)] transition-opacity duration-160 md:hidden',
+            'quickforge-mobile-back-to-top absolute bottom-[max(1.25rem,var(--qf-safe-bottom))] right-4 z-20 flex size-[44px] items-center justify-center rounded-full border-[0.5px] border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-[var(--background)] shadow-[0_10px_24px_-16px_rgb(15_23_42_/_0.55)] transition-opacity duration-(--quickforge-dur-fast) md:hidden',
             showToTop ? 'opacity-100' : 'pointer-events-none opacity-0',
             mobileDetail === null && 'hidden',
           )}

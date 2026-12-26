@@ -1,5 +1,7 @@
 import { agentAccessCheckIcon } from '@/components/chat/panel-decoration/icons'
 import { resolveSheetSwipeOffset, shouldDismissSheetBySwipe } from '@/components/ui/mobile-bottom-sheet-helpers'
+import { DIALOG_FOCUSABLE_SELECTOR } from '@/hooks/useDialogFocusTrap'
+import { isolateModalAncestors } from '@/hooks/useModalIsolation'
 import { t } from '@/lib/i18n'
 import { modelDisplayLabel as modelLabel } from '@/lib/model-display-label'
 import { createThinkingSlider, type ThinkingSliderHandle } from '@/lib/thinking-slider'
@@ -35,6 +37,7 @@ export function openMobileModelSelector(
 
   const sheet = document.createElement('div')
   sheet.className = 'quickforge-model-sheet'
+  sheet.tabIndex = -1
   sheet.setAttribute('role', 'dialog')
   sheet.setAttribute('aria-modal', 'true')
   sheet.setAttribute('aria-label', t('selectCustomModel'))
@@ -239,14 +242,42 @@ export function openMobileModelSelector(
   window.addEventListener('pointerup', onDragEnd)
   window.addEventListener('pointercancel', onDragEnd)
 
+  const previouslyFocused =
+    typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+  let releaseIsolation: (() => void) | null = null
+
   const dismiss = (event: Event) => {
     if (event.type === 'resize') {
       if (window.innerWidth > 768) closeComposerModelMenu(anchor)
       return
     }
-    if (!(event instanceof KeyboardEvent) || event.key !== 'Escape') return
-    event.preventDefault()
-    closeComposerModelMenu(anchor)
+    if (!(event instanceof KeyboardEvent)) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeComposerModelMenu(anchor)
+      return
+    }
+    if (event.key === 'Tab') {
+      const focusables = Array.from(
+        sheet.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement)
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const active = document.activeElement
+      const focusInsideSheet = active instanceof HTMLElement && sheet.contains(active)
+      if (event.shiftKey) {
+        if (active === first || !focusInsideSheet) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (active === last || !focusInsideSheet) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
   }
   backdrop.__quickforgeCleanup = () => {
     modelList.removeEventListener('touchstart', onListStart)
@@ -262,13 +293,31 @@ export function openMobileModelSelector(
     window.removeEventListener('pointermove', onDragMove)
     window.removeEventListener('pointerup', onDragEnd)
     window.removeEventListener('pointercancel', onDragEnd)
+    releaseIsolation?.()
+    releaseIsolation = null
+    const restoreTarget = previouslyFocused?.isConnected ? previouslyFocused : anchor?.isConnected ? anchor : null
+    if (restoreTarget && typeof restoreTarget.focus === 'function') {
+      window.setTimeout(() => {
+        if (restoreTarget.isConnected && typeof restoreTarget.focus === 'function') {
+          restoreTarget.focus({ preventScroll: true })
+        }
+      }, 0)
+    }
   }
 
   backdrop.append(sheet)
   document.body.append(backdrop)
+  releaseIsolation = isolateModalAncestors(sheet)
   anchor?.setAttribute('aria-expanded', 'true')
   document.addEventListener('keydown', dismiss, true)
   window.addEventListener('resize', dismiss, true)
+  const initialFocus =
+    modelList.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled])')
+    ?? sheet.querySelector<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR)
+    ?? sheet
+  if (typeof initialFocus.focus === 'function') {
+    initialFocus.focus({ preventScroll: true })
+  }
 
   return {
     isOpen: () => document.body.contains(backdrop),

@@ -35,7 +35,7 @@ function renderExecutionRow(
   const expanded = expandedExecutionId === record.id
   return (
     <div className="border-b border-[color-mix(in_oklab,var(--border)_78%,transparent)] last:border-b-0" key={record.id}>
-      <div className="flex min-h-12 flex-wrap items-center gap-3 px-5 py-2 transition-colors duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[color-mix(in_oklab,var(--muted)_26%,transparent)]">
+      <div className="flex min-h-12 flex-wrap items-center gap-3 px-5 py-2 transition-colors duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) hover:bg-[color-mix(in_oklab,var(--muted)_26%,transparent)]">
         <span className="w-11 shrink-0 font-mono text-xs text-muted-foreground">{formatClockTime(record.startedAt)}</span>
         <span className="shrink-0 text-[0.8125rem] font-medium">{record.hookName}</span>
         <span className="quickforge-settings-badge quickforge-settings-badge-muted">
@@ -52,7 +52,7 @@ function renderExecutionRow(
         {failed && record.output ? (
           <button
             type="button"
-            className="rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[color-mix(in_oklab,var(--muted)_60%,transparent)] hover:text-foreground"
+            className="rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) hover:bg-[color-mix(in_oklab,var(--muted)_60%,transparent)] hover:text-foreground"
             aria-expanded={expanded ? 'true' : 'false'}
             onClick={() => onToggleExpanded(expanded ? null : record.id)}
           >{expanded ? t('hooksHideOutput') : t('hooksViewOutput')}</button>

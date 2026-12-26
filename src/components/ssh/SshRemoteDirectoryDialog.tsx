@@ -1,6 +1,7 @@
-import { ArrowUp, Folder, FolderPlus, Loader2, RefreshCw, Server, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowUp, Folder, FolderPlus, Loader2, RefreshCw, Server } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogHeader } from '@/components/ui/dialog'
 import { useSshStore } from '@/stores/ssh-store'
 import { createRemoteDirectoryApi, listRemoteDirectoriesApi } from '@/lib/ssh-api'
 import type { SshExecutionTarget, SshRemoteDirectoryListing } from '@/lib/ssh-types'
@@ -20,6 +21,7 @@ function SshRemoteDirectoryBody({
   onClose,
   onConfirm,
 }: Omit<SshRemoteDirectoryDialogProps, 'open'>) {
+  const titleId = useId()
   const hosts = useSshStore((s) => s.hosts)
   const statuses = useSshStore((s) => s.statuses)
   const loadHosts = useSshStore((s) => s.loadHosts)
@@ -133,23 +135,21 @@ function SshRemoteDirectoryBody({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="flex max-h-[82vh] w-full max-w-lg flex-col rounded-xl border border-border bg-background shadow-lg"
-      >
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Server className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold text-foreground">
-              {t('sshAddRemoteProject')}
-            </h2>
-          </div>
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
+    <Dialog
+      onClose={onClose}
+      closeDisabled={submitting}
+      stopEscapePropagation
+      ariaLabelledBy={titleId}
+      panelClassName="flex max-h-[82vh] max-w-lg flex-col overflow-hidden"
+    >
+      <DialogHeader
+        titleId={titleId}
+        icon={<Server className="h-4 w-4 text-muted-foreground" />}
+        title={t('sshAddRemoteProject')}
+        onClose={onClose}
+        closeDisabled={submitting}
+        className="px-4 py-3"
+      />
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
           {hosts.length === 0 ? (
@@ -282,13 +282,13 @@ function SshRemoteDirectoryBody({
           )}
 
           {error && (
-            <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {error}
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-4 py-3">
           <Button variant="outline" size="sm" onClick={onClose}>
             {t('cancel')}
           </Button>
@@ -301,8 +301,7 @@ function SshRemoteDirectoryBody({
             {t('sshAddRemoteProjectConfirm')}
           </Button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 

@@ -175,3 +175,11 @@
     font-size: 12px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) and (max-width: 767px) {
+  .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer > div:first-child,
+  .qf-message-editor.quickforge-composer textarea,
+  .quickforge-access-confirm button {
+    transition: none;
+  }
+}

@@ -285,7 +285,7 @@ describe('ChatSidebar section reorder wiring', () => {
       .split('\n')
       .find((line) => line.includes('conversationsVisuallyCollapsed ? collapsePanelClosedClass : collapsePanelOpenClass'))
 
-    expect(collapsePanelClass).toContain('transition-[grid-template-rows,opacity] duration-200')
+    expect(collapsePanelClass).toContain('transition-[grid-template-rows,opacity] duration-(--quickforge-dur-base)')
     expect(tasksPanelClassLine).toContain("conversationsVisuallyCollapsed && 'transition-none'")
     expect(tasksPanelClassLine).not.toContain("isSectionDragging && 'transition-none'")
   })

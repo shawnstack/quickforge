@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { AlertTriangle, GitFork, GitMerge, Loader2, X } from 'lucide-react'
+import { AlertTriangle, GitFork, GitMerge, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
   createGitWorktreeApi,
@@ -34,6 +34,8 @@ export function GitWorktreeCreateDialog({
   onCreated,
 }: GitWorktreeCreateDialogProps) {
   const titleId = useId()
+  const baseBranchFieldId = useId()
+  const branchFieldId = useId()
   const worktreeSettings = useWorktreeSettings()
   const [branch, setBranch] = useState('')
   const [baseBranch, setBaseBranch] = useState(defaultBaseBranch || '')
@@ -66,15 +68,6 @@ export function GitWorktreeCreateDialog({
     }
   }, [open, projectId, defaultBaseBranch])
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, busy, onClose])
-
   if (!open) return null
 
   const localBranches = branches.filter((item) => !item.remote)
@@ -97,33 +90,32 @@ export function GitWorktreeCreateDialog({
     }
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 px-6 py-8"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose()
-      }}
+  return (
+    <Dialog
+      open={open}
+      portal
+      zIndexClass="z-[80]"
+      onClose={onClose}
+      closeDisabled={busy}
+      ariaLabelledBy={titleId}
+      backdropClassName="px-6 py-8"
+      panelClassName="max-w-[440px] overflow-hidden"
     >
-      <div className="quickforge-dialog-in w-full max-w-[440px] overflow-hidden rounded-2xl border border-border bg-popover shadow-quickforge">
-        <div className="flex items-center justify-between border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <GitFork className="size-4 text-muted-foreground" />
-            <h2 id={titleId} className="text-sm font-semibold text-foreground">{t('gitWorktreeCreateTitle')}</h2>
-          </div>
-          <Button variant="ghost" size="icon" className="size-7" onClick={onClose} disabled={busy} aria-label={t('close')}>
-            <X className="size-4" />
-          </Button>
-        </div>
+      <DialogHeader
+        titleId={titleId}
+        icon={<GitFork className="size-4 text-muted-foreground" />}
+        title={t('gitWorktreeCreateTitle')}
+        onClose={onClose}
+        closeDisabled={busy}
+      />
 
         <form onSubmit={(e) => { void handleSubmit(e) }} className="space-y-4 p-5">
           <p className="text-xs leading-relaxed text-muted-foreground">{t('gitWorktreeCreateDescription')}</p>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-foreground">{t('gitWorktreeBaseBranchLabel')}</label>
+            <label htmlFor={baseBranchFieldId} className="block text-xs font-medium text-foreground">{t('gitWorktreeBaseBranchLabel')}</label>
             <select
+              id={baseBranchFieldId}
               value={baseBranch}
               onChange={(event) => setBaseBranch(event.target.value)}
               disabled={busy || loadingBranches}
@@ -141,8 +133,9 @@ export function GitWorktreeCreateDialog({
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-foreground">{t('gitWorktreeBranchLabel')}</label>
+            <label htmlFor={branchFieldId} className="block text-xs font-medium text-foreground">{t('gitWorktreeBranchLabel')}</label>
             <Input
+              id={branchFieldId}
               value={branch}
               onChange={(event) => setBranch(event.target.value)}
               placeholder={worktreeSettings.branchPrefix === 'qf'
@@ -155,7 +148,7 @@ export function GitWorktreeCreateDialog({
           </div>
 
           {error ? (
-            <div className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               <span className="min-w-0 break-words">{error}</span>
             </div>
@@ -171,9 +164,7 @@ export function GitWorktreeCreateDialog({
             </Button>
           </div>
         </form>
-      </div>
-    </div>,
-    document.body,
+    </Dialog>
   )
 }
 
@@ -246,6 +237,8 @@ export function GitWorktreeMergeDialog({
   onMerged,
 }: GitWorktreeMergeDialogProps) {
   const titleId = useId()
+  const targetBranchFieldId = useId()
+  const commitMessageFieldId = useId()
   const worktreeSettings = useWorktreeSettings()
   const [targetBranch, setTargetBranch] = useState(defaultTargetBranch || '')
   const [branches, setBranches] = useState<GitBranchSummary[]>([])
@@ -280,15 +273,6 @@ export function GitWorktreeMergeDialog({
     }
   }, [open, projectId, defaultTargetBranch, worktreeBranch])
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, busy, onClose])
-
   if (!open) return null
 
   const targetCandidates = branches.filter((item) => !item.remote && item.name !== worktreeBranch)
@@ -314,26 +298,24 @@ export function GitWorktreeMergeDialog({
     }
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 px-6 py-8"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose()
-      }}
+  return (
+    <Dialog
+      open={open}
+      portal
+      zIndexClass="z-[80]"
+      onClose={onClose}
+      closeDisabled={busy}
+      ariaLabelledBy={titleId}
+      backdropClassName="px-6 py-8"
+      panelClassName="max-w-[460px] overflow-hidden"
     >
-      <div className="quickforge-dialog-in w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-popover shadow-quickforge">
-        <div className="flex items-center justify-between border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <GitMerge className="size-4 text-muted-foreground" />
-            <h2 id={titleId} className="text-sm font-semibold text-foreground">{t('gitWorktreeMergeTitle')}</h2>
-          </div>
-          <Button variant="ghost" size="icon" className="size-7" onClick={onClose} disabled={busy} aria-label={t('close')}>
-            <X className="size-4" />
-          </Button>
-        </div>
+      <DialogHeader
+        titleId={titleId}
+        icon={<GitMerge className="size-4 text-muted-foreground" />}
+        title={t('gitWorktreeMergeTitle')}
+        onClose={onClose}
+        closeDisabled={busy}
+      />
 
         <form onSubmit={(e) => { void handleSubmit(e) }} className="space-y-4 p-5">
           <p className="text-xs leading-relaxed text-muted-foreground">
@@ -341,8 +323,9 @@ export function GitWorktreeMergeDialog({
           </p>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-foreground">{t('gitWorktreeMergeTargetLabel')}</label>
+            <label htmlFor={targetBranchFieldId} className="block text-xs font-medium text-foreground">{t('gitWorktreeMergeTargetLabel')}</label>
             <select
+              id={targetBranchFieldId}
               value={targetBranch}
               onChange={(event) => setTargetBranch(event.target.value)}
               disabled={busy}
@@ -382,8 +365,9 @@ export function GitWorktreeMergeDialog({
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-foreground">{t('gitWorktreeMergeMessageLabel')}</label>
+            <label htmlFor={commitMessageFieldId} className="block text-xs font-medium text-foreground">{t('gitWorktreeMergeMessageLabel')}</label>
             <Input
+              id={commitMessageFieldId}
               value={commitMessage}
               onChange={(event) => setCommitMessage(event.target.value)}
               placeholder={`Merge ${worktreeBranch}`}
@@ -418,7 +402,7 @@ export function GitWorktreeMergeDialog({
           </div>
 
           {error ? (
-            <div className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               <span className="min-w-0 break-words">{gitWorktreeMergeErrorText(error)}</span>
             </div>
@@ -434,8 +418,6 @@ export function GitWorktreeMergeDialog({
             </Button>
           </div>
         </form>
-      </div>
-    </div>,
-    document.body,
+    </Dialog>
   )
 }

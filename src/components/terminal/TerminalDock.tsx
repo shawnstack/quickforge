@@ -401,7 +401,7 @@ export function TerminalDock({ project, worktreePath, onCollapse, pendingCommand
   return (
     <div
       className={cn(
-        isPanel ? 'flex min-h-0 flex-1 flex-col bg-background' : 'shrink-0 border-t border-border bg-background',
+        isPanel ? 'flex min-h-0 flex-1 flex-col bg-background' : 'shrink-0 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background',
         fullscreen && 'quickforge-terminal-fullscreen z-40 flex flex-col border-t-0',
       )}
       style={fullscreen || isPanel ? undefined : { height }}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
 import { OPEN_BACKGROUND_TASKS_EVENT, normalizeOpenBackgroundTasksRequest } from '@/lib/background-tasks-open'
@@ -36,17 +36,30 @@ export function useAppEventBridges(context: {
     setArtifactPreviewOpen,
   } = context
 
+  const autoOpenedBrowserSessionsRef = useRef<Set<string>>(new Set())
+
   const requestLiveBrowserPanel = useCallback((browserSessionId: string) => {
     setArtifactPreviewOpen(false)
-    requestWorkspaceInspector({ projectId: currentToolProjectId, kind: 'browser', browserSessionId })
+    requestWorkspaceInspector({
+      projectId: currentToolProjectId,
+      kind: 'browser',
+      browserSessionId,
+      focusIfExisting: false,
+    })
   }, [currentToolProjectId, requestWorkspaceInspector, setArtifactPreviewOpen])
 
   useEffect(() => subscribeToAgentEvents((event) => {
+    if ((event?.type === 'agent_start' || event?.type === 'agent_end') && typeof event.sessionId === 'string') {
+      autoOpenedBrowserSessionsRef.current.delete(event.sessionId)
+      return
+    }
     if (event?.type !== 'tool_execution_start') return
     const toolName = typeof event.toolName === 'string' ? event.toolName : ''
     if (!toolName.startsWith('mcp__browser__') && !toolName.startsWith('mcp__desktop-browser__')) return
-    if (event.sessionId !== currentSessionId) return
-    requestLiveBrowserPanel(`agent-browser:${event.sessionId}`)
+    if (!currentSessionId || event.sessionId !== currentSessionId) return
+    if (autoOpenedBrowserSessionsRef.current.has(currentSessionId)) return
+    autoOpenedBrowserSessionsRef.current.add(currentSessionId)
+    requestLiveBrowserPanel(`agent-browser:${currentSessionId}`)
   }), [currentSessionId, requestLiveBrowserPanel])
 
   useEffect(() => {

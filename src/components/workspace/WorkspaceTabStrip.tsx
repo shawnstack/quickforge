@@ -24,7 +24,7 @@ import { t } from '@/lib/i18n'
 import { GoalIcon } from '@/components/goal-icon'
 import { FileIcon } from './file-icon'
 import { panelTabFilePath } from './workspace-tab-file-path'
-import { panelTabLabel, panelTabMeta, panelTabTitle } from './workspace-panel-tabs'
+import { isAgentBrowserTab, panelTabLabel, panelTabMeta, panelTabTitle } from './workspace-panel-tabs'
 import type { WorkspacePanelTab } from './workspace-inspector-tabs'
 
 function SortablePanelTab({ id, compact = false, children }: {
@@ -131,7 +131,7 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                         role="menuitem"
                         title={title}
                       >
-                        {filePath ? <FileIcon path={filePath} className="size-4 shrink-0" /> : tab.kind === 'subagent' ? <Bot className="size-4 shrink-0" /> : tab.kind === 'workflow' ? <Workflow className="size-4 shrink-0" /> : tab.kind === 'bot-process' ? <Activity className="size-4 shrink-0" /> : Icon ? <Icon className="size-4 shrink-0" /> : <Code2 className="size-4 shrink-0" />}
+                        {filePath ? <FileIcon path={filePath} className="size-4 shrink-0" /> : tab.kind === 'subagent' ? <Bot className="size-4 shrink-0" /> : isAgentBrowserTab(tab) ? <Bot className="size-4 shrink-0" /> : tab.kind === 'workflow' ? <Workflow className="size-4 shrink-0" /> : tab.kind === 'bot-process' ? <Activity className="size-4 shrink-0" /> : Icon ? <Icon className="size-4 shrink-0" /> : <Code2 className="size-4 shrink-0" />}
                         <span className="min-w-0 flex-1 truncate">{label}</span>
                       </button>
                       <button
@@ -238,6 +238,8 @@ export function WorkspaceTabStrip({ panelTabs, activePanelTabId, projectName, ta
                         {filePath ? (
                           <FileIcon path={filePath} className={cn('size-4 shrink-0 transition-opacity', active ? 'opacity-100' : 'opacity-55 group-hover:opacity-85')} />
                         ) : tab.kind === 'subagent' ? (
+                          <Bot className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
+                        ) : isAgentBrowserTab(tab) ? (
                           <Bot className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
                         ) : tab.kind === 'workflow' ? (
                           <Workflow className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />

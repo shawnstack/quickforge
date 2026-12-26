@@ -45,6 +45,8 @@ describe('unified full-stack browser security and wiring contract', () => {
     expect(mcpTools).toContain('readOnlyHint: true')
     expect(mcpTools).toContain('destructiveHint: true')
     expect(registry).toContain('createBrowserInMemoryTransport')
+    expect(registry).not.toContain('createBrowserInMemoryTransport(getBrowserHost())')
+    expect(registry).toContain('getBrowserHost(browserSessionId)')
     expect(registry).toContain('export function isReadOnlyMcpTool')
     expect(agentManager).toContain('isReadOnlyMcpTool(toolName)')
   })

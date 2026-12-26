@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { t } from '@/lib/i18n'
+import { computeCanvasStageSize, formatLiveBrowserActionLabel } from '@/components/preview/web-preview-utils'
 import type {
   BrowserStreamClient,
   BrowserStreamConnectionStatus,
@@ -43,6 +44,7 @@ function mapCanvasPoint(
 }
 
 type LiveBrowserViewportProps = {
+  isAgentBrowser?: boolean
   state: LiveBrowserState | null
   connectionStatus: BrowserStreamConnectionStatus
   latestFrame: LiveBrowserFrame | null
@@ -56,6 +58,7 @@ type LiveBrowserViewportProps = {
 
 /** 实时 CDP 浏览器视窗：绘制 Screencast 画面、转发键鼠与中文 IME 输入，并叠加无侵入点击高亮。 */
 export function LiveBrowserViewport({
+  isAgentBrowser = false,
   state,
   connectionStatus,
   latestFrame,
@@ -75,9 +78,14 @@ export function LiveBrowserViewport({
   const queuedFrameRef = useRef<LiveBrowserFrame | null>(null)
   const lastViewportKeyRef = useRef('')
   const [hasRenderedFrame, setHasRenderedFrame] = useState(false)
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number } | null>(null)
 
   const logicalWidth = state?.viewportWidth || 1024
   const logicalHeight = state?.viewportHeight || 768
+  const isAiControlling = Boolean(state?.activeAction)
+  const stageSize = containerSize
+    ? computeCanvasStageSize(containerSize.width, containerSize.height, logicalWidth, logicalHeight)
+    : null
 
   useEffect(() => {
     const container = containerRef.current
@@ -90,6 +98,7 @@ export function LiveBrowserViewport({
       const width = Math.round(rect.width)
       const height = Math.round(rect.height)
       if (width < 60 || height < 60) return
+      setContainerSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }))
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       const key = `${width}x${height}@${dpr}`
       if (key === lastViewportKeyRef.current) return
@@ -168,6 +177,7 @@ export function LiveBrowserViewport({
 
   function handleMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
     event.preventDefault()
+    if (isAiControlling) return
     focusInputProxy()
     const point = mapCanvasPoint(event, canvasRef.current, logicalWidth, logicalHeight)
     if (!point) return
@@ -184,6 +194,7 @@ export function LiveBrowserViewport({
 
   function handleMouseUp(event: React.MouseEvent<HTMLCanvasElement>) {
     event.preventDefault()
+    if (isAiControlling) return
     const point = mapCanvasPoint(event, canvasRef.current, logicalWidth, logicalHeight)
     if (!point) return
     onMouse({
@@ -198,6 +209,7 @@ export function LiveBrowserViewport({
   }
 
   function handleMouseMove(event: React.MouseEvent<HTMLCanvasElement>) {
+    if (isAiControlling) return
     const now = Date.now()
     if (event.buttons === 0 && now - lastMoveAtRef.current < MOUSE_MOVE_THROTTLE_MS) return
     lastMoveAtRef.current = now
@@ -215,6 +227,7 @@ export function LiveBrowserViewport({
   }
 
   function handleWheel(event: React.WheelEvent<HTMLCanvasElement>) {
+    if (isAiControlling) return
     const point = mapCanvasPoint(event, canvasRef.current, logicalWidth, logicalHeight)
     if (!point) return
     onWheel({
@@ -226,6 +239,7 @@ export function LiveBrowserViewport({
   }
 
   function handleProxyKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (isAiControlling) return
     if (composingRef.current || event.nativeEvent.isComposing || event.key === 'Process') return
     const modifiers = modifierBitmask(event)
     const isPrintable = event.key.length === 1 && modifiers === 0
@@ -244,6 +258,7 @@ export function LiveBrowserViewport({
   }
 
   function handleProxyKeyUp(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (isAiControlling) return
     if (composingRef.current || event.nativeEvent.isComposing || event.key === 'Process') return
     const modifiers = modifierBitmask(event)
     if (event.key.length === 1 && modifiers === 0) return
@@ -258,7 +273,10 @@ export function LiveBrowserViewport({
   }
 
   function handleProxyChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
-    if (composingRef.current) return
+    if (composingRef.current || isAiControlling) {
+      event.target.value = ''
+      return
+    }
     const text = event.target.value
     if (!text) return
     event.target.value = ''
@@ -269,10 +287,14 @@ export function LiveBrowserViewport({
     composingRef.current = false
     const text = event.currentTarget.value || event.data
     event.currentTarget.value = ''
-    if (text) onInsertText(text)
+    if (text && !isAiControlling) onInsertText(text)
   }
 
   function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    if (isAiControlling) {
+      event.preventDefault()
+      return
+    }
     const text = event.clipboardData?.getData('text/plain')
     if (!text) return
     event.preventDefault()
@@ -285,12 +307,21 @@ export function LiveBrowserViewport({
   const highlightTop = latestHighlight && latestHighlight.viewportHeight > 0
     ? `${Math.max(0, Math.min(100, (latestHighlight.y / latestHighlight.viewportHeight) * 100))}%`
     : null
+  const activeActionLabel = state?.activeAction ? formatLiveBrowserActionLabel(state.activeAction) : null
+  const showConnectingOverlay = !hasRenderedFrame && (
+    Boolean(state?.isLoading)
+    || Boolean(state?.activeAction)
+    || isAgentBrowser
+    || connectionStatus === 'connecting'
+    || connectionStatus === 'reconnecting'
+  )
 
   return (
     <div
       ref={containerRef}
       data-live-browser-viewport="true"
-      className="relative h-full w-full overflow-hidden bg-background select-none"
+      data-ai-controlling={isAiControlling ? 'true' : undefined}
+      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-background select-none"
     >
       <textarea
         ref={inputProxyRef}
@@ -309,36 +340,45 @@ export function LiveBrowserViewport({
         className="pointer-events-none fixed -left-[9999px] top-0 h-1 w-1 opacity-0"
       />
 
-      <canvas
-        ref={canvasRef}
-        onMouseDown={handleMouseDown}
-        onMouseUp={handleMouseUp}
-        onMouseMove={handleMouseMove}
-        onWheel={handleWheel}
-        onContextMenu={(event) => event.preventDefault()}
-        className="block h-full w-full cursor-default bg-background"
-      />
+      <div
+        data-live-browser-stage="true"
+        className={stageSize ? 'relative shrink-0' : 'relative h-full w-full'}
+        style={stageSize ? { width: `${stageSize.width}px`, height: `${stageSize.height}px` } : undefined}
+      >
+        <canvas
+          ref={canvasRef}
+          onMouseDown={handleMouseDown}
+          onMouseUp={handleMouseUp}
+          onMouseMove={handleMouseMove}
+          onWheel={handleWheel}
+          onContextMenu={(event) => event.preventDefault()}
+          className={`block h-full w-full bg-background ${isAiControlling ? 'cursor-progress' : 'cursor-default'}`}
+        />
 
-      {latestHighlight && highlightLeft && highlightTop ? (
+        {latestHighlight && highlightLeft && highlightTop ? (
+          <div
+            aria-hidden="true"
+            data-live-browser-highlight={latestHighlight.kind}
+            style={{ left: highlightLeft, top: highlightTop }}
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+          >
+            <span className="block size-7 animate-ping rounded-full border-2 border-[color-mix(in_oklab,var(--primary)_80%,transparent)] bg-[color-mix(in_oklab,var(--primary)_15%,transparent)]" />
+            <span className="absolute left-1/2 top-1/2 block size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow-sm" />
+          </div>
+        ) : null}
+      </div>
+
+      {activeActionLabel ? (
         <div
-          aria-hidden="true"
-          data-live-browser-highlight={latestHighlight.kind}
-          style={{ left: highlightLeft, top: highlightTop }}
-          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+          data-live-browser-action-pill="true"
+          className="pointer-events-none absolute right-3 top-3 flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur-sm"
         >
-          <span className="block size-7 animate-ping rounded-full border-2 border-[color-mix(in_oklab,var(--primary)_80%,transparent)] bg-[color-mix(in_oklab,var(--primary)_15%,transparent)]" />
-          <span className="absolute left-1/2 top-1/2 block size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow-sm" />
-        </div>
-      ) : null}
-
-      {state?.activeAction ? (
-        <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--border)_70%,transparent)] bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur-sm">
           <Loader2 className="size-3 animate-spin text-primary" />
-          <span>{state.activeAction.label}</span>
+          <span>{activeActionLabel}</span>
         </div>
       ) : null}
 
-      {!hasRenderedFrame && (state?.isLoading || connectionStatus === 'connecting' || connectionStatus === 'reconnecting') ? (
+      {showConnectingOverlay ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[color-mix(in_oklab,var(--background)_70%,transparent)] text-xs text-muted-foreground">
           <Loader2 className="mr-2 size-4 animate-spin" />
           <span>{connectionStatus === 'reconnecting' ? t('liveBrowserReconnecting') : t('liveBrowserConnecting')}</span>

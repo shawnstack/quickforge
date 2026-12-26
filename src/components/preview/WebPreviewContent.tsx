@@ -1,9 +1,10 @@
-import { ArrowLeft, ArrowRight, ExternalLink, Globe, Minus, MoreVertical, Plus, RefreshCw, Square } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, ExternalLink, Globe, RefreshCw, Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { PreviewErrorState } from '@/components/preview/PreviewErrorState'
 import { LiveBrowserViewport } from '@/components/preview/LiveBrowserViewport'
+import { WebPreviewMoreMenu } from '@/components/preview/WebPreviewMoreMenu'
 import { classifyPreviewIssue, workspacePreviewCheckUrl, type PreviewIssue } from '@/components/preview/preview-error'
 import {
   buildImagePreviewSrc,
@@ -12,9 +13,8 @@ import {
   FRAME_ZOOM_MAX,
   FRAME_ZOOM_MIN,
   FRAME_ZOOM_STEP,
-  IMAGE_ZOOM_MAX,
-  IMAGE_ZOOM_MIN,
   IMAGE_ZOOM_STEP,
+  isAgentBrowserSessionId,
   isImageContentType,
   isImagePreviewPath,
   normalizePreviewUrl,
@@ -264,8 +264,16 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
     window.open(targetUrl, '_blank', 'noopener,noreferrer')
   }
 
+  const isAgentBrowser = isAgentBrowserSessionId(browserSessionId)
   const effectiveActiveUrl = useLiveBrowser ? (live.liveState?.url || previewUrl) : previewUrl
-  const showLiveViewport = useLiveBrowser && Boolean(previewUrl || live.liveState?.url || live.liveState?.running || live.liveState?.isLoading)
+  const showLiveViewport = useLiveBrowser && Boolean(
+    previewUrl
+    || live.liveState?.url
+    || live.liveState?.running
+    || live.liveState?.isLoading
+    || live.liveState?.activeAction
+    || isAgentBrowser,
+  )
   const fallbackNotice = liveEligible && renderMode === 'auto' && live.liveState && !live.liveState.available
     ? (live.liveState.unavailableReason || t('liveBrowserFallbackHint'))
     : ''
@@ -316,8 +324,18 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
           >
             {useLiveBrowser && live.liveState?.isLoading ? <Square className="size-3.5" /> : <RefreshCw className="size-4" />}
           </Button>
-          <label className="mx-auto flex h-9 min-w-0 max-w-xl flex-1 items-center rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-3 text-sm transition-colors focus-within:border-ring focus-within:bg-background">
+          <label className="mx-auto flex h-9 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-3 text-sm transition-colors focus-within:border-ring focus-within:bg-background">
             <span className="sr-only">{t('previewUrl')}</span>
+            {isAgentBrowser ? (
+              <span
+                data-agent-browser-badge="true"
+                title={t('liveBrowserAgentSessionTooltip')}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-background/90 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+              >
+                <Bot className="size-3 shrink-0" />
+                <span>{t('liveBrowserAgentBadge')}</span>
+              </span>
+            ) : null}
             <input
               ref={urlInputRef}
               value={draftUrl}
@@ -334,97 +352,24 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
           <Button type="button" variant="ghost" size="icon" onClick={openInBrowser} disabled={!effectiveActiveUrl} aria-label={t('openInBrowser')} title={t('openInBrowser')}>
             <ExternalLink className="size-4" />
           </Button>
-          <div ref={menuRef} className="relative shrink-0">
-            <Button type="button" variant="ghost" size="icon" onClick={() => setMenuOpen((value) => !value)} aria-label={t('more')} title={t('more')} aria-haspopup="menu" aria-expanded={menuOpen}>
-              <MoreVertical className="size-4" />
-            </Button>
-            {menuOpen ? (
-              <div className={`absolute right-0 top-10 z-30 rounded-2xl border border-[color-mix(in_oklab,var(--border)_34%,transparent)] bg-popover p-2 shadow-quickforge ${isImagePreview ? 'w-56' : 'w-52'}`} role="menu">
-                <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                  <span>{t('zoom')}</span>
-                  {isImagePreview && hasNaturalSize && activeImageLoad ? (
-                    <span className="tabular-nums">{activeImageLoad.naturalWidth} × {activeImageLoad.naturalHeight}</span>
-                  ) : null}
-                </div>
-                <div className="flex items-center justify-between gap-2 rounded-xl px-1 py-1.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    disabled={isImagePreview ? (imageZoomMode === 'manual' && zoom <= IMAGE_ZOOM_MIN) : zoom <= FRAME_ZOOM_MIN}
-                    onClick={() => (isImagePreview ? stepImageZoom(-1) : stepFrameZoom(-1))}
-                    aria-label={t('zoomOut')}
-                    title={t('zoomOut')}
-                  >
-                    <Minus className="size-4" />
-                  </Button>
-                  <button
-                    type="button"
-                    className="min-w-16 rounded-lg px-2 py-1 text-sm font-medium transition-colors hover:bg-muted"
-                    onClick={() => (isImagePreview ? setImageFitMode() : resetFrameZoom())}
-                    title={isImagePreview ? t('fitToWindow') : t('resetZoom')}
-                  >
-                    {isImagePreview && imageZoomMode === 'fit' ? t('fitToWindow') : `${zoom}%`}
-                  </button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    disabled={isImagePreview ? (imageZoomMode === 'manual' && zoom >= IMAGE_ZOOM_MAX) : zoom >= FRAME_ZOOM_MAX}
-                    onClick={() => (isImagePreview ? stepImageZoom(1) : stepFrameZoom(1))}
-                    aria-label={t('zoomIn')}
-                    title={t('zoomIn')}
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                </div>
-                {liveEligible ? (
-                  <div className="mt-1 border-t border-border pt-1.5">
-                    <div className="px-2 py-1 text-xs font-medium text-muted-foreground">{t('liveBrowserModeLabel')}</div>
-                    <div className="grid grid-cols-2 gap-1">
-                      <Button
-                        type="button"
-                        variant={useLiveBrowser ? 'secondary' : 'ghost'}
-                        size="sm"
-                        className="h-7 rounded-lg px-2 text-xs"
-                        disabled={!liveAvailable}
-                        onClick={() => {
-                          setRenderMode('live')
-                          setMenuOpen(false)
-                        }}
-                      >
-                        {t('liveBrowserModeCdp')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={!useLiveBrowser ? 'secondary' : 'ghost'}
-                        size="sm"
-                        className="h-7 rounded-lg px-2 text-xs"
-                        onClick={() => {
-                          setRenderMode('iframe')
-                          setMenuOpen(false)
-                        }}
-                      >
-                        {t('liveBrowserModeIframe')}
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-                {isImagePreview ? (
-                  <div className="mt-1 grid grid-cols-2 gap-1 border-t border-border pt-1.5">
-                    <Button type="button" variant={imageZoomMode === 'fit' ? 'secondary' : 'ghost'} size="sm" className="h-7 rounded-lg px-2 text-xs" onClick={setImageFitMode}>
-                      {t('fitToWindow')}
-                    </Button>
-                    <Button type="button" variant={imageZoomMode === 'manual' && zoom === 100 ? 'secondary' : 'ghost'} size="sm" className="h-7 rounded-lg px-2 text-xs" onClick={setImageActualSize}>
-                      {t('actualSize')}
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+          <WebPreviewMoreMenu
+            menuRef={menuRef}
+            menuOpen={menuOpen}
+            onToggleMenu={() => setMenuOpen((value) => !value)}
+            onCloseMenu={() => setMenuOpen(false)}
+            isImagePreview={isImagePreview}
+            imageZoomMode={imageZoomMode}
+            zoom={zoom}
+            naturalSize={hasNaturalSize && activeImageLoad ? { width: activeImageLoad.naturalWidth, height: activeImageLoad.naturalHeight } : null}
+            liveEligible={liveEligible}
+            liveAvailable={liveAvailable}
+            useLiveBrowser={useLiveBrowser}
+            onStepZoom={(direction) => (isImagePreview ? stepImageZoom(direction) : stepFrameZoom(direction))}
+            onResetOrFitZoom={() => (isImagePreview ? setImageFitMode() : resetFrameZoom())}
+            onSetImageFitMode={setImageFitMode}
+            onSetImageActualSize={setImageActualSize}
+            onSelectRenderMode={setRenderMode}
+          />
         </form>
         {visibleError ? <div className="text-xs text-destructive">{visibleError}</div> : null}
         {!visibleError && fallbackNotice ? <div className="text-xs text-muted-foreground">{fallbackNotice}</div> : null}
@@ -440,6 +385,7 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
           </div>
         ) : showLiveViewport ? (
           <LiveBrowserViewport
+            isAgentBrowser={isAgentBrowser}
             state={live.liveState}
             connectionStatus={live.connectionStatus}
             latestFrame={live.latestFrame}

@@ -34,8 +34,8 @@ export function SidebarSearchDialog({
   const panelRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
 
-  useDialogFocusTrap(panelRef)
   useModalIsolation(overlayRef)
+  useDialogFocusTrap(panelRef, { restoreFocus: true })
 
   return (
     <div ref={overlayRef} className={searchDialogClass} role="dialog" aria-modal="true" aria-label={t('searchDialog')} onMouseDown={() => onClose()}>

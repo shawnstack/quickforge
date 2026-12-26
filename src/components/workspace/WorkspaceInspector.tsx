@@ -230,7 +230,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     } else if (request.kind === 'document') {
       openDocumentTabRef.current?.(request.path, request.format)
     } else if (request.kind === 'browser') {
-      openPanelTabRef.current?.('browser', 'browser', { url: request.url, browserSessionId: request.browserSessionId || 'user-browser', reuseExistingBrowser: !request.url })
+      openPanelTabRef.current?.('browser', 'browser', { url: request.url, browserSessionId: request.browserSessionId || 'user-browser', reuseExistingBrowser: !request.url, focusIfExisting: request.focusIfExisting })
     } else if (request.kind === 'goal') {
       if (workspaceInspectorGoalMatches(request, goalBinding)) {
         const identity = { sessionId: request.sessionId, goalId: request.goalId, view: request.view }
@@ -329,7 +329,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
       <aside
         ref={asideRef}
         className={cn(
-          'relative shrink-0 overflow-hidden flex-col bg-background transition-[width,min-width,max-width,opacity,transform] duration-200 ease-out lg:flex',
+          'relative shrink-0 overflow-hidden flex-col bg-background transition-[width,min-width,max-width,opacity,transform] duration-(--quickforge-dur-base) ease-(--quickforge-ease-out) lg:flex',
           mobileOverlay ? 'quickforge-workspace-inspector-fullscreen z-20 flex rounded-none border-l-0' : 'hidden',
           isMobileViewport && 'quickforge-mobile-safe-viewer',
           visible ? 'translate-x-0 opacity-100' : 'w-0 min-w-0 max-w-0 translate-x-4 opacity-0',
@@ -360,11 +360,11 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
           />
         ) : null}
         {isMobileViewport ? (
-          <header className="quickforge-mobile-safe-header flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background px-2 py-1.5">
+          <header className="quickforge-mobile-safe-header flex shrink-0 items-center gap-2 px-2 py-1.5">
             <Button
               variant="ghost"
               size="icon"
-              className="quickforge-mobile-glass-btn size-10 shrink-0 text-foreground"
+              className="quickforge-mobile-glass-btn size-[44px] shrink-0 text-foreground"
               onClick={() => {
                 if (activePanelTab?.kind === 'review' && activeReaderTab) {
                   updatePanelTab(activePanelTab.id, (tab) => ({ ...tab, activeReaderTabId: undefined }))
@@ -412,13 +412,13 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
           />
         )}
 
-        <div className={cn('flex min-h-0 flex-1 transition-opacity duration-150', fullscreenAnimating ? 'opacity-0' : 'opacity-100')}>
+        <div className={cn('flex min-h-0 flex-1 transition-opacity duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)', fullscreenAnimating ? 'opacity-0' : 'opacity-100')}>
           {isMobileViewport && activePanelTab && MOBILE_DESKTOP_ONLY_PANEL_KINDS.has(activePanelTab.kind) ? (
             <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
               {t('mobileDesktopOnlyHint')}
             </div>
           ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'bot-process' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'browser' ? (
-            <div className="p-4 text-sm">{t('workspaceSelectProject')}</div>
+            <div className="p-4 text-sm text-muted-foreground">{t('workspaceSelectProject')}</div>
           ) : !activePanelTab ? (
             <WorkspacePanelLanding
               items={isMobileViewport

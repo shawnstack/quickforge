@@ -35,18 +35,18 @@ html.dark .quickforge-composer > div:first-child {
 }
 
 .quickforge-composer:focus-within > div:first-child {
-  border-color: rgb(0 0 0 / 0.28) !important;
+  border-color: var(--ring) !important;
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.04),
-    0 8px 20px -10px rgb(0 0 0 / 0.1) !important;
+    0 0 0 2px color-mix(in oklab, var(--ring) 26%, transparent),
+    0 4px 12px -6px rgb(0 0 0 / 0.06) !important;
 }
 
 html.dark .quickforge-composer:focus-within > div:first-child {
-  border-color: rgb(255 255 255 / 0.26) !important;
+  border-color: var(--ring) !important;
   box-shadow:
-    0 1px 3px rgb(0 0 0 / 0.36),
-    0 10px 24px -10px rgb(0 0 0 / 0.62),
-    inset 0 1px 0 rgb(255 255 255 / 0.07) !important;
+    0 0 0 2px color-mix(in oklab, var(--ring) 32%, transparent),
+    0 6px 16px -8px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.06) !important;
 }
 
 .quickforge-composer textarea {
@@ -106,7 +106,7 @@ html.dark .quickforge-composer:focus-within > div:first-child {
   --quickforge-composer-overhang: 2.25rem;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .quickforge-composer-stack:has(> .quickforge-todo-summary:not([data-fading="true"])) {
     --quickforge-composer-overhang: 2.1rem;
   }

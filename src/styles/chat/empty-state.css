@@ -1077,7 +1077,7 @@ button.quickforge-empty-project-branch[aria-expanded="true"] {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .quickforge-model-setup {
     padding: 1rem;
   }

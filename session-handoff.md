@@ -11,8 +11,3 @@
 - GitHub Actions：`Desktop Build #84`、`Lockfile Check #16` 均已通过。
 - 下一步：用户在确认 npm 登录后执行 `cd package-offline && npm publish --access public`；本轮不自动发布 npm。
 
-## Notes
-
-- `npm ci --dry-run --ignore-scripts` 已通过；Node `v24.12.0` 下有既有 `EBADENGINE` warning（`@asamuzakjp/*`、`jsdom`、`w3c-xmlserializer`）。
-- `npm run build` 已通过；有既有大 chunk 和 ineffective dynamic import warning。
-- `npm publish` 需用户登录后手动执行，发布前先运行 `npm whoami`。

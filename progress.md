@@ -8,7 +8,8 @@
 - 已将 `package.json` / `package-lock.json` 从 2.7.4 提升至 2.7.5，并同步 README 与 CHANGELOG。
 - 发布内容包含 AI 重试与诊断、浏览器历史记录、统一浏览器工作区入口，以及聊天交互细节修正。
 - 已完成串行 `npm run test`（809 个文件、7773 passed、2 skipped）、`npm run lint`、`npm run build`，并生成 runtime/offline 包及 `package-offline/shawnstack-quickforge-2.7.5.tgz`。
-- 待完成：归档状态文件并创建 release commit/tag 推送；npm publish 仍由用户手动执行。
+- 已完成归档、release commit `c24874a9`、tag `v2.7.5`，并推送至 `origin/dev`；npm publish 仍由用户手动执行。
+- GitHub Actions：`Lockfile Check #16` 已通过；`Desktop Build #84` 已由 tag push 触发，当前仍在运行。
 
 ## Notes
 

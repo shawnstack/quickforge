@@ -5,10 +5,11 @@
 
 ## 本轮：v2.7.5 小版本发布（2026-12-28）
 
-- 当前目标：按 patch release runbook 发布 `v2.7.5`；版本、文档、验证、归档与包生成已完成，已创建 release commit/tag 并推送后即可收尾。
+- 当前目标：按 patch release runbook 发布 `v2.7.5`；版本、文档、验证、归档、包生成、commit/tag 和 push 均已完成。
 - 本版内容：AI 重试与诊断、浏览器历史记录、统一浏览器工作区入口，以及聊天交互细节修正。
-- 已完成：`npm run test`（809 个文件、7773 passed、2 skipped）、`npm run lint`、`npm run build`、runtime/offline 包生成；离线 tarball 为 `package-offline/shawnstack-quickforge-2.7.5.tgz`。
-- 下一步：创建 `chore(release): v2.7.5`、tag `v2.7.5` 并推送 `origin/dev`；不自动执行 npm publish。
+- 已完成：`npm run test`（809 个文件、7773 passed、2 skipped）、`npm run lint`、`npm run build`、runtime/offline 包生成；离线 tarball 为 `package-offline/shawnstack-quickforge-2.7.5.tgz`；release commit `c24874a9`、tag `v2.7.5` 已推送 `origin/dev`。
+- GitHub Actions：`Desktop Build #84`、`Lockfile Check #16` 已触发，当前仍在运行。
+- 下一步：用户在确认 npm 登录后执行 `cd package-offline && npm publish --access public`；本轮不自动发布 npm。
 
 ## Notes
 

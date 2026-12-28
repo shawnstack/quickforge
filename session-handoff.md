@@ -13,7 +13,8 @@
   - 重复用例：`tests/frontend/assistant-waiting-bubble.test.ts` 删 1 条、`tests/server/project-active-bot.test.mjs` 删 1 条、`tests/server/tools/definitions.test.mjs` 删 3 条。
 - 变异验证：临时破坏 `ui-schema.mjs` 上限判断、`network.mjs` 过滤逻辑、`skill-resources.mjs` 的 404 赋值，对应测试全部变红，源码已还原。
 - 验证状态：13 个改动文件 vitest 183/183 通过；eslint 0 errors / 0 warnings；`npx tsc -b` 通过；全量 `npm run test` **809 / 809** 测试文件、**7773** 项测试全部通过（2 skipped，用时 133.75s）。
-- 已提交并推送：`ad77f021 test: remove tautological assertions, dead fixtures and duplicate cases`（14 个文件，husky pre-commit `eslint .` 通过），已 push 到 `origin/dev`，远端 HEAD 为 `ad77f021`。
-- 未提交事项：工作区剩余改动全部属于其他会话的「右侧浏览器入口合二为一」（含 `inspector-tabs-hooks.test.ts` 尾部新增用例、`src/components/workspace/*`、`src/components/preview/*`、`src/lib/i18n.ts`、`docs/wiki/src/components/README.md`），本轮提交时已用 `git apply --cached` 按 hunk 切分，未带入。
-- 下一步：第四节 wiring 快照（`side-chat-workspace-tab`、`sidebar-section-order`、`chat-surface-behavior-alignment` 等）与 `process.cwd()` 读源码的 8 个文件留待独立 feature。
+- 已提交并推送：`ad77f021 test: remove tautological assertions, dead fixtures and duplicate cases`（14 个文件，husky pre-commit `eslint .` 通过），已 push 到 `origin/dev`。
+- 代为提交（用户要求「都提交」）：另一会话「右侧浏览器入口合二为一（方案 A）」的 19 个在途文件已作为 `1c35995c feat(workspace): merge the AI browser entry into a single browser tab` 提交并推送到 `origin/dev`，远端 HEAD 为 `1c35995c`，工作区干净。提交前验证：14 个代码/测试文件 eslint 0/0；`tsc -b` 通过；`check:wiki:strict` 本次改动 0 bad（6 处既有漂移见 Notes）；全量 `npm run test` 两次——第一次偶发 1 红（`bot-reflection` 时序，见 Notes），第二次 **809 / 809、7773 passed**。
+- 未提交事项：无。
+- 下一步：① `bot-reflection.test.mjs:163` 的 `vi.waitFor` 在高并发下偶发红（根因推断为 `22517109` 把 analyzer 改成 `maxRetries: 0`），归模型重试 feature 补时序保护；② 6 处 wiki 行数漂移归上一笔提交的收尾；③ 第四节 wiring 快照与 `process.cwd()` 读源码的 8 个文件留待独立 feature。
 

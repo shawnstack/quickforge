@@ -3,7 +3,7 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：QuickForge v2.7.4 小版本发布（2026-12-28）
+## 本轮：QuickForge v2.7.4 小版本发布完成（2026-12-28）
 
 - 当前分支：`dev`，上一发布 tag `v2.7.3`，当前目标版本 `2.7.4`；用户确认纳入既有 `progress.md` / `session-handoff.md` 状态改动。
 - 已完成版本与文档更新：`package.json`、`package-lock.json`、`README.md`、`CHANGELOG.md`。

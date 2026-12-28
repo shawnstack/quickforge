@@ -9,7 +9,10 @@
 - 已将 `package.json` / `package-lock.json` 版本提升至 `2.7.4`，同步更新 `README.md` 当前版本和 `CHANGELOG.md` 发布说明。
 - 发布门禁：`npm ci --dry-run --ignore-scripts` 通过（本机 Node `v24.12.0` / npm `11.6.2`，因 `.nvmrc` 仅指定 Node 24；有既有 EBADENGINE warning）；`npm run test` 通过（805 个文件、7690 通过、2 跳过、0 失败）；`npm run lint` 通过（0 errors / 0 warnings）；`npm run check:wiki:strict` 与 `npm run check:release` 通过。
 - `npm run build` 通过：TypeScript、Vite production build、资源预压缩均通过；生成 253 个预压缩文件，15.49MB → 8.20MB。
-- 当前下一步：生成 runtime/offline 包，核对 tarball，然后归档状态、提交 release commit、创建 `v2.7.4` tag 并推送 `origin/dev`。
+- runtime/offline 包已生成并核对：`package-dist/`、`package-offline/` 均为 `2.7.4`；`package-offline/shawnstack-quickforge-2.7.4.tgz` 为 17.7MB、1360 个条目，包含 Linux x64/ARM64 `pty.node`，未包含 `node_modules`。
+- 已执行 `node scripts/archive-harness.mjs`；提交 `6c3c2898 chore(release): v2.7.4`、tag `v2.7.4` 已推送到 `origin/dev`，远端分支与 tag 均指向 `6c3c2898361bfc24e276fc765484fa6571317f50`。
+- GitHub Actions `Desktop Build` 已由 tag push 触发，run `52216828486`（#83）当前为 Queued，3 个桌面 job 尚未完成；需稍后回看最终结果。
+- `npm whoami` 未登录（401），按约不执行 `npm publish`；用户需登录后手动发布离线包。
 
 ## Notes
 

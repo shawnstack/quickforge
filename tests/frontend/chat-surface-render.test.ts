@@ -333,7 +333,9 @@ describe('chat surface rendering', () => {
     const streamingIndex = markup.indexOf('qf-streaming-message')
     expect(cardIndex).toBeGreaterThanOrEqual(0)
     expect(cardIndex).toBeLessThan(streamingIndex)
-    expect(markup).toContain('animate-spin')
+    expect(markup).toContain('aria-busy="true"')
+    expect(markup).toContain('quickforge-tool-running-sweep')
+    expect(markup).not.toContain('animate-spin')
     expect(markup).toContain('waiting on the tool')
   })
 

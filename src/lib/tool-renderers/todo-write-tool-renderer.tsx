@@ -37,13 +37,14 @@ export class TodoWriteToolRenderer {
             className="group/tool quickforge-local-tool quickforge-todo-history-tool"
             initiallyOpen={false}
             stateKey={options?.toolCallId}
+            aria-busy={status === 'running' ? 'true' : undefined}
             summary={
               <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
                 {renderToolIcon('todo_write')}
                 <span className="quickforge-tool-title min-w-0">
-                  <span className="quickforge-tool-label">{t(viewModel.summaryKey, viewModel.summaryParams)}</span>
+                  <span className={status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : 'quickforge-tool-label'}>{t(viewModel.summaryKey, viewModel.summaryParams)}</span>
                   {renderToolChevron()}
-                  {renderStatus(status, timing)}
+                  {status === 'running' ? null : renderStatus(status, timing)}
                 </span>
               </summary>
             }

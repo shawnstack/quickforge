@@ -64,7 +64,17 @@
 .quickforge-command-summary {
   display: inline;
   white-space: pre;
-  vertical-align: bottom;
+}
+
+.quickforge-tool-file-summary {
+  vertical-align: top;
+}
+
+.quickforge-tool-type-icon,
+.quickforge-tool-status-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
 }
 
 .quickforge-tool-chevron {

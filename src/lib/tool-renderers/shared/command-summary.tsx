@@ -88,7 +88,7 @@ function PopoverCopyButton({ content }: { content: string }) {
       aria-label={label}
       onClick={() => { void copyTextToClipboard(content).then(() => setCopied(true)).catch(() => {}) }}
     >
-      {copied ? <Check size={14} /> : <Copy size={14} />}
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
       {copied ? <span>{t('copiedBang')}</span> : null}
     </button>
   )

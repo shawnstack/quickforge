@@ -175,6 +175,31 @@ describe('tool row flattening contract', () => {
     expect(markup).not.toContain('animate-spin')
   })
 
+  it.each([
+    ['mcp', { type: 'toolCall' as const, id: 'call-mcp-run', name: 'mcp__contract__run', arguments: { query: 'test' } }],
+    ['todo_write', { type: 'toolCall' as const, id: 'call-todo-run', name: 'todo_write', arguments: { todos: [] } }],
+    ['ask_user', { type: 'toolCall' as const, id: 'call-ask-run', name: 'ask_user', arguments: { question: 'Proceed?' } }],
+    ['default', { type: 'toolCall' as const, id: 'call-default-run', name: 'unknown_contract_tool', arguments: { query: 'test' } }],
+  ])('applies the title running sweep and hides the spinner while %s is running', (_kind, call) => {
+    const resultOf = (isError: boolean) => ({
+      role: 'toolResult' as const, toolCallId: call.id, toolName: call.name,
+      content: [{ type: 'text' as const, text: isError ? 'boom' : 'ok' }], isError, timestamp: 1,
+    })
+    const runningMarkup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: call, pending: true }))
+    expect(runningMarkup).toContain('aria-busy="true"')
+    expect(runningMarkup).toContain('class="quickforge-tool-label quickforge-tool-running-sweep"')
+    expect(runningMarkup).not.toContain('quickforge-tool-status-icon')
+    expect(runningMarkup).not.toContain('animate-spin')
+
+    const doneMarkup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: call, result: resultOf(false) }))
+    expect(doneMarkup).not.toContain('aria-busy="true"')
+    expect(doneMarkup).not.toContain('quickforge-tool-running-sweep')
+
+    const errorMarkup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: call, result: resultOf(true) }))
+    expect(errorMarkup).not.toContain('quickforge-tool-running-sweep')
+    expect(errorMarkup).toContain('quickforge-tool-status-error')
+  })
+
   it('renders a soft status dot instead of a solid red cross circle for failed tool calls', () => {
     getLocalWorkspaceTools([
       { name: 'mcp__contract__fail', label: 'Fail', parameters: { type: 'object' }, description: 'MCP tool' },
@@ -399,8 +424,46 @@ describe('chat row font scale contract', () => {
 
   it('covers the tool rows whose summary line carries the text-sm escape hatch', () => {
     const block = declarationBlock('.quickforge-local-tool > .quickforge-tool-summary,')
-    expect(block).toContain('.quickforge-tool-message > .space-y-2 > .quickforge-default-tool > .quickforge-tool-summary')
+    expect(block).toContain('.qf-tool-message > .space-y-2 > .quickforge-default-tool > .quickforge-tool-summary')
+    expect(block).not.toContain('.quickforge-tool-message')
     expect(block).toContain(MESSAGE_FONT_SCALE)
+
+    const fallbackMarkup = renderToStaticMarkup(createElement(ToolMessage, {
+      toolCall: { type: 'toolCall', id: 'call-fallback-scale', name: 'unknown_tool', arguments: {} },
+    }))
+    expect(fallbackMarkup).toContain('class="qf-tool-message ')
+    expect(fallbackMarkup).toContain('quickforge-default-tool')
+  })
+
+  it('unifies tool row icons on the 0.875rem scale and keeps inline summaries and workflow cards aligned', () => {
+    const toolIcons = declarationBlock('.quickforge-tool-type-icon,\n.quickforge-tool-status-icon {')
+    expect(toolIcons).toContain('width: 0.875rem;')
+    expect(toolIcons).toContain('height: 0.875rem;')
+    expect(toolIcons).toContain('flex: 0 0 auto;')
+
+    const chevron = declarationBlock('.quickforge-tool-chevron {')
+    expect(chevron).toContain('width: 0.875rem;')
+    expect(chevron).toContain('height: 0.875rem;')
+
+    const commandSummary = declarationBlock('.quickforge-command-summary {')
+    expect(commandSummary).not.toContain('vertical-align: bottom;')
+
+    const fileSummary = declarationBlock('\n.quickforge-tool-file-summary {')
+    expect(fileSummary).toContain('vertical-align: top;')
+
+    const webkitMarker = declarationBlock('.quickforge-tool-summary::-webkit-details-marker {')
+    expect(webkitMarker).toContain('display: none;')
+
+    const workflowShell = declarationBlock('.quickforge-workflow-tool-shell {')
+    expect(workflowShell).toContain('overflow: visible;')
+
+    const workflowCard = declarationBlock('.quickforge-workflow-card {')
+    expect(workflowCard).toContain('width: calc(100% + 0.625rem);')
+    expect(workflowCard).toContain('max-width: calc(100% + 0.625rem);')
+
+    const workflowPreparing = declarationBlock('.quickforge-workflow-preparing {')
+    expect(workflowPreparing).toContain('min-height: 1.625rem;')
+    expect(workflowPreparing).toContain('line-height: 1.5;')
   })
 
   it('locks the console to the chat column without horizontal-overflow shadows', () => {

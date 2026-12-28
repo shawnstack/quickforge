@@ -1,4 +1,4 @@
-import { Code, Loader2 } from 'lucide-react'
+import { Code } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -136,12 +136,11 @@ function resultTextOutput(result: ToolResultMessage): { text: string; isJson: bo
 }
 
 function ToolStatusIcon({ state }: { state: ToolCardState }) {
-  if (state === 'inprogress') return <Loader2 className="quickforge-tool-type-icon inline-block size-3.5 shrink-0 animate-spin text-foreground" />
   return (
     <Code
       className={cn(
         'quickforge-tool-type-icon inline-block size-3.5 shrink-0',
-        state === 'error' ? 'text-muted-foreground' : 'text-green-600 dark:text-green-500',
+        state === 'complete' ? 'text-green-600 dark:text-green-500' : 'text-muted-foreground',
       )}
     />
   )
@@ -193,11 +192,12 @@ function DefaultToolCardBody({
         className="group/tool quickforge-default-tool"
         initiallyOpen={false}
         stateKey={stateKey}
+        aria-busy={state === 'inprogress' ? 'true' : undefined}
         summary={
           <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
             <ToolStatusIcon state={state} />
             <span className="quickforge-tool-title min-w-0">
-              <span className="quickforge-tool-label">
+              <span className={state === 'inprogress' ? 'quickforge-tool-label quickforge-tool-running-sweep' : 'quickforge-tool-label'}>
                 {headerText}
                 {result ? `: ${toolName}` : ''}
               </span>

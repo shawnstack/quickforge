@@ -82,13 +82,14 @@ export class McpToolRenderer {
           className="group/tool quickforge-mcp-tool"
           initiallyOpen={false}
           stateKey={options?.toolCallId}
+          aria-busy={status === 'running' ? 'true' : undefined}
           summary={
             <summary className="quickforge-tool-summary flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground select-none">
               {renderToolIcon(this.toolName)}
               <span className="quickforge-tool-title min-w-0">
-                <span className="quickforge-tool-label">MCP{serverName ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {serverName}</span> : null}<span className="quickforge-tool-summary-detail text-muted-foreground"> · {title}</span>{summary ? <span className="quickforge-command-summary text-muted-foreground"> · {summary}</span> : null}</span>
+                <span className={status === 'running' ? 'quickforge-tool-label quickforge-tool-running-sweep' : 'quickforge-tool-label'}>MCP{serverName ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {serverName}</span> : null}<span className="quickforge-tool-summary-detail text-muted-foreground"> · {title}</span>{summary ? <span className="quickforge-command-summary text-muted-foreground"> · {summary}</span> : null}</span>
                 {renderToolChevron()}
-                {renderStatus(status, timing)}
+                {status === 'running' ? null : renderStatus(status, timing)}
               </span>
             </summary>
           }

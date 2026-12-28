@@ -44,12 +44,16 @@
 .quickforge-local-tool > .quickforge-tool-summary,
 .quickforge-mcp-tool > .quickforge-tool-summary,
 .quickforge-subagent-tool > .quickforge-tool-summary,
-.quickforge-tool-message > .space-y-2 > .quickforge-default-tool > .quickforge-tool-summary {
+.qf-tool-message > .space-y-2 > .quickforge-default-tool > .quickforge-tool-summary {
   color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
   font-family: var(--font-sans);
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
   font-weight: 400;
   line-height: 1.5;
+}
+
+.quickforge-tool-summary::-webkit-details-marker {
+  display: none;
 }
 
 .quickforge-tool-title,

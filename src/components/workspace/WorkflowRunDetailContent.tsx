@@ -146,7 +146,7 @@ function AgentStep({ agent, workflowRunId, parallelCount }: StepProps & { agent:
           </span>
         ) : null}
         {agentStatusIcon(agent.status)}
-        {disabled ? null : <ExternalLink className="quickforge-workflow-detail-agent-link" size={12} strokeWidth={1.8} aria-hidden="true" />}
+        {disabled ? null : <ExternalLink className="quickforge-workflow-detail-agent-link size-3" strokeWidth={1.8} aria-hidden="true" />}
       </button>
     </div>
   )
@@ -185,7 +185,7 @@ function PhaseLogs({ logs, logOrigin }: { logs: WorkflowPhaseView['logs']; logOr
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <List className="quickforge-workflow-detail-logs-icon" size={12} strokeWidth={1.8} aria-hidden="true" />
+        <List className="quickforge-workflow-detail-logs-icon size-3" strokeWidth={1.8} aria-hidden="true" />
         <span className="quickforge-workflow-detail-logs-label">{t('workflowDetailRunLogs')}</span>
         <span className="quickforge-workflow-detail-logs-count">{logs.length}</span>
         {hasError ? <i className="quickforge-workflow-detail-logs-flag" aria-hidden="true" /> : null}
@@ -307,7 +307,7 @@ function WorkflowErrorBanner({ error, onLocate }: { error: string; onLocate: () 
         title={label}
         onClick={() => setOpen((current) => !current)}
       >
-        <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
+        <AlertTriangle className="size-3.5" strokeWidth={2} aria-hidden="true" />
       </button>
       {open ? (
         <>

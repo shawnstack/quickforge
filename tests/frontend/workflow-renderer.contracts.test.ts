@@ -113,7 +113,7 @@ describe('workflow renderer wiring and contracts', () => {
     expect(css).toMatch(/\.quickforge-workflow-detail-agent\s*\{[\s\S]*?min-height:\s*1\.375rem;[\s\S]*?cursor:\s*pointer;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-agent-link\s*\{[\s\S]*?opacity:\s*0\.35;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]\s*\{[\s\S]*?padding-left:\s*calc\(var\(--qf-detail-pad\) \+ 1\.125rem\);/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 7px\);/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 0\.4375rem\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail\s+\.quickforge-tool-summary\s*\{[\s\S]*?min-height:\s*1\.375rem;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-parallel-tag\s*\{[\s\S]*?border-radius:\s*999px;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-failure\s*\{[\s\S]*?color:\s*var\(--destructive\);/)
@@ -151,7 +151,7 @@ describe('workflow renderer wiring and contracts', () => {
   })
 
   it('keeps the tool connector and log disclosure aligned without timeline layers', () => {
-    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 7px\);[\s\S]*?width:\s*1px;/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 0\.4375rem\);[\s\S]*?width:\s*1px;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]:first-child::before\s*\{\s*top:\s*-0\.6875rem;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]:last-child::before\s*\{\s*bottom:\s*calc\(100% - 0\.6875rem\);/)
     expect(css).not.toMatch(/(?:^|\n)\.quickforge-workflow-detail-step\[data-kind='tool'\]\s*\{/)

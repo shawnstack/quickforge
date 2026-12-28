@@ -52,7 +52,7 @@ function WorkflowFallbackError({ text }: { text: string }) {
         title={label}
         onClick={() => setOpen((current) => !current)}
       >
-        <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
+        <AlertTriangle className="size-3.5" strokeWidth={2} aria-hidden="true" />
       </button>
       {open ? <span className="quickforge-workflow-error-text">{text}</span> : null}
     </div>

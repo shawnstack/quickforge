@@ -440,9 +440,10 @@
 }
 
 .quickforge-goal-report-criterion-icon {
-  width: 14px;
-  height: 14px;
-  margin-top: 0.1875rem;
+  flex: 0 0 auto;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: max(0px, calc((var(--quickforge-message-font-size, 14px) * 1.2 - 0.875rem) / 2));
   color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
 }
 
@@ -520,7 +521,7 @@ html.dark .quickforge-goal-report-criterion[data-status="passed"] .quickforge-go
   flex: 0 0 auto;
   width: 0.875rem;
   height: 0.875rem;
-  margin-top: 0.0625rem;
+  margin-top: max(0px, calc((var(--quickforge-message-font-size, 14px) * 1.12 - 0.875rem) / 2));
   color: var(--muted-foreground);
 }
 
@@ -554,19 +555,26 @@ html.dark .quickforge-todo-history-item--completed .quickforge-todo-history-stat
   text-decoration-thickness: 1px;
 }
 
+.quickforge-workflow-tool-shell {
+  overflow: visible;
+}
+
 .quickforge-workflow-preparing {
   display: flex;
+  min-height: 1.625rem;
   align-items: center;
   gap: 0.5rem;
   color: var(--muted-foreground);
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
+  line-height: 1.5;
 }
 
 .quickforge-workflow-card {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  width: 100%;
+  width: calc(100% + 0.625rem);
+  max-width: calc(100% + 0.625rem);
   min-width: 0;
   min-height: 1.625rem;
   box-sizing: border-box;

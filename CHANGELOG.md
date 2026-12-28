@@ -2,6 +2,32 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.7.4] - 2026-12-28
+
+### Added
+
+- **Mobile server connection flow.** Added the mobile server add form and refreshed the remote connection experience for narrow screens.
+- **Live browser session coverage.** Added live browser viewport behavior and browser wiring tests for multi-session synchronization.
+
+### Changed
+
+- **Accessible dialogs and focus management.** Reworked the shared dialog, prompt, confirmation, focus-trap, and modal-isolation primitives to improve keyboard behavior and accessibility across the application.
+- **Mobile Liquid Glass polish.** Refined mobile sheets, composer layout, settings, preview controls, Git worktree dialogs, and workspace navigation with consistent responsive styling and interactions.
+- **Browser preview controls.** Improved live browser viewport controls, preview menus, event bridges, and browser session coordination.
+
+### Fixed
+
+- Fixed UI accessibility semantics, focus handling, mobile overflow and touch interactions, browser preview state transitions, and related workspace, SSH, Git, settings, sharing, skills, and terminal surfaces.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.7.4` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.7.4.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.7.4.tgz
+  ```
+
 ## [2.7.3] - 2026-12-25
 
 ### Added

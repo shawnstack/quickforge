@@ -3,13 +3,12 @@
 只保留最近一轮交接；更早轮次由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/handoffs/`（按月分文件）。
 新一轮的「本轮」段落加在最上面。
 
-## 本轮：QuickForge v2.7.4 小版本发布完成（2026-12-28）
+## 本轮：模型调用统一无损自动重试（2026-12-28）
 
-- 当前分支：`dev`，上一发布 tag `v2.7.3`，当前目标版本 `2.7.4`；用户确认纳入既有 `progress.md` / `session-handoff.md` 状态改动。
-- 已完成版本与文档更新：`package.json`、`package-lock.json`、`README.md`、`CHANGELOG.md`。
-- 验证已通过：`npm ci --dry-run --ignore-scripts`、`npm run test`（805 文件 / 7690 通过 / 2 跳过 / 0 失败）、`npm run lint`、`npm run check:wiki:strict`、`npm run check:release`、`npm run build`。
-- 已知 warning：npm dry-run 有既有 EBADENGINE（Node `v24.12.0` 低于部分依赖声明的 `24.15.0`）；build 有既有大 chunk、插件耗时和 ineffective dynamic import warning；均不影响退出码。
-- runtime/offline 包已生成并核对：`package-dist/`、`package-offline/` 均为 `2.7.4`；`package-offline/shawnstack-quickforge-2.7.4.tgz` 为 17.7MB、1360 个条目，包含 Linux x64/ARM64 `pty.node`，未包含 `node_modules`；生成目录未进入 Git。
-- 已执行 `node scripts/archive-harness.mjs`；release commit `6c3c2898 chore(release): v2.7.4`、tag `v2.7.4` 已推送，tag 指向 `6c3c2898361bfc24e276fc765484fa6571317f50`；随后状态文档提交 `6787d7a1` 已推送到 `origin/dev`。
-- GitHub Actions `Desktop Build` 已触发，run `52216828486`（#83）仍未结束：Windows/Linux 已完成并产出 artifact，macOS job 仍处于 queued；页面显示 2/3 jobs completed，最终状态待后续回看。
-- `npm whoami` 返回 401，未执行 npm publish；手动发布前先 `npm login`。
+- 当前目标：评审并落地 QuickForge 调用模型链路的无损自动重试，消除 HTTP 200 后首包前 SSE 错/断流未重试、双层重试乘法叠加、SDK 退避不可取消、429 余额耗尽误重试与辅助调用吞错/空输出问题。
+- 后端改动：`server/ai-stream-retry.mjs`（新增）、`server/ai-http-log-recorder.mjs`（新增）、`server/ai-http-logger.mjs`、`server/ai-provider-options.mjs`、`server/conversation-compaction.mjs`、`server/routes/agent-profiles.mjs`、`server/scheduled-task-instruction-parser.mjs`、`server/routes/workspace-git-service.mjs`、`server/session-utils.mjs`。
+- 测试与文档：`tests/server/ai-stream-retry.test.mjs`（新增）、`tests/server/ai-http-logger.retry.test.mjs`（新增）、`tests/server/ai-http-logger.test.mjs`、`tests/server/conversation-compaction.test.mjs`、`tests/server/routes/ai-timeout-budgets.test.mjs`；同步更新 `docs/wiki/server/README.md` 与 `docs/wiki/server/routes/README.md`。
+- 顺手修复：补齐 `tests/server/subagent-failure-handoff.test.mjs` 与 `tests/server/routes/agent.goal.test.mjs` 的 `logger.child` mock；更新 `tests/frontend/focus-ring-invariant.test.ts` 中 `WebPreviewToolbar.tsx` 的 URL 输入框豁免路径；将 `src/components/preview/{AgentBrowserSnapshotStage,BrowserActionHistoryPanel,WebPreviewContent,WebPreviewToolbar}.tsx` 中 12 处透明度语义色类名收敛到白名单。
+- 验证状态：全量 `npm run test` **809 / 809** 测试文件、**7760** 项测试全部通过（2 skipped）；全部改动/新增文件 `eslint` 0 errors / 0 warnings；`npx tsc -b` 通过；`npm run check:wiki:strict` 通过（0 bad / 0 unresolved）。
+- 未提交事项：所有改动保留在工作区（工作区同时包含上一轮未提交的 AI 浏览器持久化改动与本轮模型重试改动），尚未执行 git commit。
+- 下一步：如需提交可按需分批或整批 commit；如需继续扩展到有损/策略性恢复（如 Context Overflow 自动压缩重发 1 次，或已输出部分内容后重置草稿重连），需另行确认产品策略再实施。

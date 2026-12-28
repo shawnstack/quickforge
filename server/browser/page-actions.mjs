@@ -513,7 +513,14 @@ export class PageActions {
     const buffer = Buffer.from(data, 'base64')
     await fs.writeFile(filePath, buffer)
     void pruneOldScreenshots(this.screenshotDir)
-    return { ok: true, message: `Saved screenshot (${buffer.length} bytes).`, path: filePath }
+    return { ok: true, message: `Saved screenshot (${buffer.length} bytes).`, path: filePath, buffer }
+  }
+
+  /** 捕获当前视口的轻量 JPEG 快照，用于持久化会话最后状态与操作步骤缩略图。 */
+  async capturePreviewSnapshot({ quality = 72 } = {}) {
+    await this.ensureEnabled()
+    const shot = await this.cdp.send('Page.captureScreenshot', { format: 'jpeg', quality, captureBeyondViewport: false })
+    return typeof shot?.data === 'string' && shot.data ? Buffer.from(shot.data, 'base64') : null
   }
 
   async evaluate({ expression, awaitPromise = false }) {

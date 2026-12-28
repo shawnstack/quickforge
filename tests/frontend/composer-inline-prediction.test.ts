@@ -146,6 +146,33 @@ describe('ComposerTextarea inline prediction DOM behavior', () => {
     expect(disconnected).toHaveBeenCalledTimes(1)
   })
 
+  it('does not rebind document selectionchange on every non-empty keystroke while inline prediction is active', () => {
+    const addSpy = vi.spyOn(document, 'addEventListener')
+    const removeSpy = vi.spyOn(document, 'removeEventListener')
+    const countSelectionChange = (spy: typeof addSpy) =>
+      spy.mock.calls.filter(([type]) => type === 'selectionchange').length
+
+    const mounted = mountEditor()
+    try {
+      expect(countSelectionChange(addSpy)).toBe(0)
+      expect(countSelectionChange(removeSpy)).toBe(0)
+
+      act(() => mounted.store.setText('跑'))
+      expect(countSelectionChange(addSpy)).toBe(1)
+      expect(countSelectionChange(removeSpy)).toBe(0)
+
+      act(() => mounted.store.setText('跑下'))
+      act(() => mounted.store.setText('跑下测'))
+      act(() => mounted.store.setText('跑下测试'))
+
+      expect(countSelectionChange(addSpy)).toBe(1)
+      expect(countSelectionChange(removeSpy)).toBe(0)
+    } finally {
+      mounted.unmount()
+    }
+    expect(countSelectionChange(removeSpy)).toBe(1)
+  })
+
   it('renders a clickable Tab button on touch mobile and a non-interactive span on desktop', () => {
     const onAcceptDesktop = vi.fn()
     window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia

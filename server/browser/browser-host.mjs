@@ -23,6 +23,7 @@ import {
   shouldBlockSubresource,
 } from './policy.mjs'
 import { buildNormalizedUserAgentConfig } from './user-agent.mjs'
+import { createHostHistoryTracker } from './host-history-helper.mjs'
 
 const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60 * 1000
 const SCREENCAST_JPEG_QUALITY = 92
@@ -51,6 +52,8 @@ export function createBrowserHost({
   resolveHost,
   browserRuntime = null,
   sessionId = 'default',
+  onActionRecorded = null,
+  onManualNavigation = null,
 } = {}) {
   let currentBlockedPorts = Array.isArray(blockedPorts) ? [...blockedPorts] : []
   let currentUserDataDir = userDataDir || path.join(os.homedir(), '.quickforge', 'browser-profile')
@@ -66,6 +69,7 @@ export function createBrowserHost({
   let screencastActive = false
   let lastError = null
   let activeAction = null
+  const historyTracker = createHostHistoryTracker({ sessionId, onActionRecorded, onManualNavigation })
   let viewport = { ...DEFAULT_VIEWPORT }
   let zoom = 100
   let queueTail = null
@@ -301,13 +305,17 @@ export function createBrowserHost({
           onStateChange: () => emitState(),
           onHighlight: ({ x, y, kind }) => {
             const effective = computeEffectiveViewport(viewport, zoom)
-            broadcast({
-              type: 'highlight',
+            const payload = {
               x,
               y,
               viewportWidth: effective.cssWidth,
               viewportHeight: effective.cssHeight,
               kind,
+            }
+            historyTracker.recordHighlight(payload)
+            broadcast({
+              type: 'highlight',
+              ...payload,
             })
           },
         })
@@ -395,6 +403,8 @@ export function createBrowserHost({
 
   async function execute(toolName, args = {}) {
     return serialize(async () => {
+      const startedAt = Date.now()
+      historyTracker.beginAction()
       const runTool = async () => {
         if (toolName === 'navigate') return navigateInternal(args.url, { checkDns: true })
         const { actions: sessionActions } = await ensureSession()
@@ -413,29 +423,30 @@ export function createBrowserHost({
 
       activeAction = { tool: toolName, label: ACTION_LABELS[toolName] || toolName }
       emitState()
+      let outcome
       try {
-        let result
         try {
-          result = await runTool()
+          outcome = await runTool()
         } catch (error) {
           if (error instanceof CdpTimeoutError) {
             await discardSession(`${error.message}; retrying once`)
-            result = await runTool()
+            outcome = await runTool()
           } else {
             throw error
           }
         }
-        if (result?.ok !== false) lastError = null
-        else if (typeof result?.message === 'string') lastError = result.message
-        return result
+        if (outcome?.ok !== false) lastError = null
+        else if (typeof outcome?.message === 'string') lastError = outcome.message
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error)
-        return { ok: false, message: lastError }
+        outcome = { ok: false, message: lastError }
       } finally {
+        await historyTracker.finishAction({ toolName, args, outcome, startedAt, cdp, actions })
         activeAction = null
         emitState()
         touchActivity()
       }
+      return outcome
     })
   }
 
@@ -492,16 +503,24 @@ export function createBrowserHost({
     if (typeof nextShotDir === 'string' && nextShotDir.trim()) currentScreenshotDir = nextShotDir
   }
 
+  function runManual(task) {
+    return serialize(async () => {
+      const result = await task()
+      await historyTracker.finishManualNavigation({ result, cdp, actions })
+      return result
+    })
+  }
+
   return {
     configure,
     getAvailability,
     getState,
     ensureSession,
     execute,
-    navigateManual: (url) => serialize(() => navigateInternal(url, { checkDns: true })),
-    goBack: () => serialize(async () => (await ensureSession()).actions.goBack()),
-    goForward: () => serialize(async () => (await ensureSession()).actions.goForward()),
-    reload: () => serialize(async () => (await ensureSession()).actions.reload()),
+    navigateManual: (url) => runManual(() => navigateInternal(url, { checkDns: true })),
+    goBack: () => runManual(async () => (await ensureSession()).actions.goBack()),
+    goForward: () => runManual(async () => (await ensureSession()).actions.goForward()),
+    reload: () => runManual(async () => (await ensureSession()).actions.reload()),
     stopLoading: async () => (actions && cdp?.attached ? actions.stopLoading() : { ok: true }),
     setViewport,
     setZoom,
@@ -510,6 +529,7 @@ export function createBrowserHost({
     dispatchKey: async (payload) => { if (await forwardKeyEvent(cdp, payload)) touchActivity() },
     insertText: async (text) => { if (await forwardInsertText(cdp, text)) touchActivity() },
     subscribe,
+    broadcastEvent: broadcast,
     discardSession,
     dispose: async () => {
       disposed = true

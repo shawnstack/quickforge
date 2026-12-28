@@ -4,8 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MascotStateId } from '../../src/components/bots/mascot/mascot-geometry'
 import type { MascotSignals } from '../../src/components/bots/mascot/mascot-state'
+import { ComposerBotMascot } from '../../src/components/bots/mascot/ComposerBotMascot'
 import { useMascotState } from '../../src/components/bots/mascot/use-mascot-state'
 import {
+  MASCOT_PEEK_LINGER_MS,
   MASCOT_STRETCH_FIRST_MS,
   useMascotActions,
 } from '../../src/components/bots/mascot/use-mascot-actions'
@@ -334,5 +336,53 @@ describe('useMascotState & useMascotActions state reset and bot isolation', () =
       praiseCounter: 1,
     })
     expect(latest).toBeNull()
+  })
+
+  it('isolates ComposerBotMascot peek transitions inside the mascot leaf without re-rendering its parent', () => {
+    const composer = document.createElement('div')
+    composer.className = 'quickforge-composer'
+    const textarea = document.createElement('textarea')
+    composer.appendChild(textarea)
+    document.body.appendChild(composer)
+
+    let parentRenders = 0
+    const onActionClick = vi.fn()
+    function Host() {
+      parentRenders += 1
+      return createElement(ComposerBotMascot, {
+        botMode: true,
+        composerMascotVisible: true,
+        activeBot: null,
+        mascotState: 'idle',
+        mascotPraiseCounter: 0,
+        mascotError: null,
+        mascotWaitingForUser: false,
+        onActionClick,
+      })
+    }
+
+    try {
+      act(() => {
+        root!.render(createElement(Host))
+      })
+      const svg = () => host!.querySelector('svg.qf-mascot')
+      expect(parentRenders).toBe(1)
+      expect(svg()?.getAttribute('data-state')).toBe('idle')
+
+      textarea.value = 'typing'
+      act(() => {
+        textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(parentRenders).toBe(1)
+      expect(svg()?.getAttribute('data-state')).toBe('peek')
+
+      act(() => {
+        vi.advanceTimersByTime(MASCOT_PEEK_LINGER_MS)
+      })
+      expect(parentRenders).toBe(1)
+      expect(svg()?.getAttribute('data-state')).toBe('idle')
+    } finally {
+      composer.remove()
+    }
   })
 })

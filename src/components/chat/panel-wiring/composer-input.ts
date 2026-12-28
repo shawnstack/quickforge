@@ -101,8 +101,7 @@ export function createComposerInputWiring(deps: ComposerInputDeps) {
       deps.schedulePersistDraft(currentDraftKey, draft, currentDraftContext)
     } else {
       composerDraftsRef.current.delete(currentDraftKey)
-      deps.cancelPendingDraftSave()
-      void clearComposerDraft(currentDraftKey).catch((err) => logger.error('Failed to clear composer draft:', err))
+      deps.schedulePersistDraft(currentDraftKey, emptyDraft(), currentDraftContext)
     }
   }
 

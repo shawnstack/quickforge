@@ -1,11 +1,17 @@
+import { memo } from 'react'
 import { t } from '@/lib/i18n'
 import type { NextIntentItem } from '@/lib/next-intents-parser'
+import { useComposerHasText, type ComposerStore } from './composer-store'
 
 export type NextIntentsStripProps = {
   items: ReadonlyArray<NextIntentItem>
   onFill: (item: NextIntentItem) => void
   onSend: (item: NextIntentItem) => void
   onDismiss: () => void
+}
+
+export type ComposerNextIntentsSlotProps = NextIntentsStripProps & {
+  composerStore: ComposerStore
 }
 
 function SendArrowIcon() {
@@ -96,3 +102,23 @@ export function NextIntentsStrip({
     </div>
   )
 }
+
+/** Isolates composer has-text subscription to the suggestion strip leaf so typing does not re-render ChatSurface. */
+export const ComposerNextIntentsSlot = memo(function ComposerNextIntentsSlot({
+  composerStore,
+  items,
+  onFill,
+  onSend,
+  onDismiss,
+}: ComposerNextIntentsSlotProps) {
+  const composerHasText = useComposerHasText(composerStore)
+  if (composerHasText || !items || items.length === 0) return null
+  return (
+    <NextIntentsStrip
+      items={items}
+      onFill={onFill}
+      onSend={onSend}
+      onDismiss={onDismiss}
+    />
+  )
+})

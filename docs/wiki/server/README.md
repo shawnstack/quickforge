@@ -81,7 +81,7 @@ server/
 ├── mcp/                      # MCP Client 配置、连接和工具适配
 ├── plugins/                  # 本地插件 manifest、加载和工具适配
 ├── share-store.mjs           # 分享数据存储 (443 行)
-├── session-utils.mjs         # 会话工具 (119 行)
+├── session-utils.mjs         # 会话工具 (136 行)
 ├── agent-session-queries.mjs # 会话查询投影（createSessionQueries；从 session store 与审批 / ask store 汇总，依赖注入避免回指 manager）
 ├── text-attachments.mjs      # 粘贴文本附件的落盘（cacheDir/global/tmp/conversations，单条上限 200 万字符）
 ├── system-prompt.mjs         # 系统提示词合成；todo_write 通用计划规则位于项目任务专属段之外
@@ -90,7 +90,7 @@ server/
 ├── note-recall.mjs           # 笔记调用尾注解析/合并、活跃度排序与提示词 Top-N 标题锚点辅助
 ├── experiences.mjs           # 经验库：目录、扫描生成 index.md、注入块
 ├── project-config.mjs        # 项目配置管理 (579 行)
-├── conversation-compaction.mjs # 对话历史压缩 (426 行)
+├── conversation-compaction.mjs # 对话历史压缩 (443 行)
 ├── context-references.mjs      # @ 文件引用请求校验、canonical details 与本轮路径提示
 ├── external-read-paths.mjs     # 桌面端零拷贝外部文件直引：pastedFilePaths 提取、本机请求只读授权、会话持久化归一化与 read_file 安全读取（防越界/敏感文件/符号链接替换/二进制与超大文件）
 ├── selected-capabilities.mjs   # 本轮插件选择规范化、持久化快照与模型临时提示 (76 行)
@@ -104,7 +104,7 @@ server/
 ├── scheduled-task-store.mjs   # 定时任务记录领域规则与存取 (346 行)
 ├── scheduled-task-executor.mjs # 定时任务 executeTask 会话编排 (445 行)
 ├── scheduled-task-runner.mjs  # 常驻调度守护循环 (111 行)
-├── scheduled-task-instruction-parser.mjs # 自然语言→cron 草稿解析 (113 行)
+├── scheduled-task-instruction-parser.mjs # 自然语言→cron 草稿解析 (137 行)
 ├── terminal/                 # 本地交互式终端 PTY 会话管理
 ├── project-route-context.mjs # 路由层把 projectId 解析成请求上下文（resolveRequestedProject）
 ├── worktree-settings.mjs     # Git Worktree 全局与项目级设置归一化、默认策略与 Subagent 隔离判定 (159 行)
@@ -176,7 +176,7 @@ server/
 
 **功能**:
 - Agent 创建（`createAgent`）：初始化 QuickForge Agent，按传入配置解析模型、权限上下文、system prompt 与消息历史；已有内存会话复用并仅更新 idle retention。
-- Provider 请求重试与流超时：主 Agent、Subagent、对话压缩和辅助模型生成默认设置 `maxRetries: 3`，即首次请求失败后最多再重试 3 次（最多共 4 次请求）；是否可重试及退避由各 Provider 实现决定，模型连通性探测显式保持不重试，`maxRetryDelayMs` 只限制服务端要求的单次等待上限。统一 AI 流包装默认等待首个实质事件 90 秒；首个实质事件（任意非 `start` 流事件，包括文本、thinking、tool call）到达后，空闲超时切换为 3 分钟，另有 20 分钟总时长硬上限；同步等待模型完成的 4 个路由接口（模型连通性探测 60 秒、Agent Profile AI 填充 3 分钟、定时任务自然语言解析与 Git 提交信息生成各 2 分钟）按场景覆写更紧的 total 预算，常量位于 `ai-provider-options.mjs`。仅首个实质事件前的 idle 超时可透明重建上游流，最多重试 2 次；已有实质内容、用户中止或总时长超时均直接失败且不重建。显式 `idleTimeoutMs` / 兼容 `deadlineMs` 仍同时覆盖首事件与后续 idle 两档，但不改变“已有内容后不重试”的规则；超时会中止 Provider signal。
+- Provider 请求重试与流超时：主 Agent、Subagent、对话压缩和辅助模型生成默认设置 `maxRetries: 3`，即首次请求失败后最多再重试 3 次（最多共 4 次请求），模型连通性探测、Bot 自省与下一步预测显式传 `maxRetries: 0` 禁用重试。所有模型调用经 `ai-http-logger.mjs` 与 `ai-stream-retry.mjs` 统一收口：透传给底层 Provider SDK 的 `maxRetries` 固定为 `0`（避免与外层乘法叠加及 SDK 退避睡眠不可取消），由外层流包装器统一执行**首实质事件前（无任何文本/thinking/tool call 流出）**的无损重试——覆盖瞬态 HTTP 408/409/429/5xx、网络断连、HTTP 200 建流后首包前的 SSE 错误与提前 EOF，以及最多 1 次的正常结束空响应重试；自动排除 4xx 参数/认证/权限错、余额/配额耗尽（含伪装 429 的 `insufficient_quota`/`billing`）、内容审核、Context Overflow 与用户主动中止，并按 `maxRetryDelayMs`（默认 60 秒）封顶且在退避期间毫秒级响应 `AbortSignal` 与总超时。对话压缩、Agent Profile AI 填充、定时任务自然语言解析、Git 提交信息与 AI 标题生成同步校验 `stopReason === 'error' | 'aborted'`，并在正常结束但输出为空或 JSON 畸形时最多无损重试 1 次。统一 AI 流包装默认等待首个实质事件 90 秒；首个实质事件到达后，空闲超时切换为 3 分钟，另有 20 分钟总时长硬上限；同步等待模型完成的 4 个路由接口（模型连通性探测 60 秒、Agent Profile AI 填充 3 分钟、定时任务自然语言解析与 Git 提交信息生成各 2 分钟）按场景覆写更紧的 total 预算，常量位于 `ai-provider-options.mjs`。首个实质事件前的 idle 超时透明重建上游流最多 2 次（`maxRetries: 0` 时一并禁用）；已有实质内容、用户中止或总时长超时均直接失败且不重建。显式 `idleTimeoutMs` / 兼容 `deadlineMs` 仍同时覆盖首事件与后续 idle 两档，但不改变“已有内容后不重试”的规则；超时会中止 Provider signal。
 - Git 提交信息 AI 生成同样接收 `modelRef` 并通过统一 resolver；客户端提交的完整模型仅作兼容识别，不能覆盖 Provider Base URL。
 - 默认工作目录：全局会话（无 `projectId`）会合成默认 workspace 上下文（`defaultGlobalWorkspaceContext`，根目录 `~/.quickforge/workspace`，合成 project id 为 `default`），使「对话」与「项目」享有相同的文件工具（读/写/编辑/grep/命令）、工作区面板、终端和 Git 能力；文件操作受该目录沙箱约束，默认权限下读类工具放行、写入/命令/MCP/Plugin 等可能影响系统的工具走审批，完全访问权限则在既有沙箱与敏感文件限制内自动执行；`projectContextFromId` 找不到项目时同样回落到该默认 workspace。`@` 文件引用是更窄的项目会话契约，不支持合成默认 workspace/global 会话
 - 工作区敏感路径保护：默认（`allowSensitive` 未开启）按大小写不敏感规则拦截 `.git`、`.env*`、密钥/证书、token、credentials/secrets 等；完成 realpath 与 workspace 边界检查后还会对真实目标再检查一次，防止内部符号链接伪装指向敏感文件。显式 `allowSensitive:true` 的既有 Workspace Inspector search/children/Reader 行为保持不变
@@ -544,7 +544,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - 令牌认证（7天有效期）
 - 口令保护
 
-### conversation-compaction.mjs (426 行)
+### conversation-compaction.mjs (443 行)
 
 **用途**: 对话历史压缩。使用 AI 将长对话压缩为精炼摘要。
 
@@ -552,9 +552,9 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 **不再做任何截断**: transcript 构造（`formatMessageForTranscript` / `buildTranscript` / `safeJson`）已移除全部长度上限。此前的三层截断是「单条消息 10000 字符（掐头留尾）」「整个 transcript `min(160000, max(12000, contextWindow × 1.6))`」「工具调用参数 2000 字符」。它们最伤的正是压缩存在的场景——已经把大文件/长日志贴进对话的会话，中段事实会在摘要里静默消失。现在的取舍是「宁可让 provider 因为请求过大而报错」：报错会经 `auto_compact_failed` 明确暴露，而不是产出一份看不出来不完整的摘要。仍然保留的结构性替换只有 `[image omitted: mime]`、`[attachments omitted: N]`（内容本身无法以文本上送），以及逐条 `redactSensitive()` 的**定点**脱敏（`sk-*` / `AKIA*` / `AIza*` / `Bearer *` / `key=value` 形式），脱敏是替换而非截断，因此不损失其余正文。
 
-### ai-http-logger.mjs (452 行) / ai-provider-options.mjs
+### ai-http-logger.mjs (529 行) / ai-http-log-recorder.mjs (145 行) / ai-stream-retry.mjs (341 行) / ai-provider-options.mjs (18 行)
 
-**用途**: 服务端 → 模型供应商 API 的流包装层。`streamSimpleWithAiHttpLogging` 包装 pi-ai `streamSimple`：AI HTTP 日志（`QUICKFORGE_AI_HTTP_LOG`，AsyncLocalStorage trace + header 脱敏 jsonl）与流超时治理。默认首个实质事件（任意非 `start` 流事件，包括 text/thinking/toolcall delta）等待 90 秒；产出实质内容后 idle 预算为 3 分钟，total 硬上限为 20 分钟。仅首个实质事件前的 idle 超时会透明重建底层流，`MAX_STREAM_RETRIES=2`：每次尝试使用独立 AbortController（换流时打断上一次挂起连接，total timeout 跨尝试共享且不重置）、对外吞掉重试流的重复 `start`，`result()` 等待者跟随当前流迁移；重试进度经 `options.onStreamRetry` 上报 attempt/maxAttempts，新流首个实质事件上报 `recovered:true`，前端按动态上限显示「模型连接重试中… n/2」。一旦已有实质内容，后续 idle 直接失败且不重建；用户 parent signal 已 abort、total timeout 或重试额度用尽也不重试。显式 `idleTimeoutMs` / 兼容 `deadlineMs` 仍令首事件与后续 idle 两档同值，但不改变已有内容后不重试的规则。超时按原路径报 `AI stream idle/total timeout after Xms` 并中止 Provider signal；openai SDK 层的 `maxRetries=3` + 120s timeout 只覆盖请求建立阶段，流建立后的挂死由本层负责。`ai-provider-options.mjs` 另导出同步等待场景的 4 个 total 预算常量（`AI_TEST_CONNECTION_TOTAL_TIMEOUT_MS`=60s、`AI_AGENT_PROFILE_FILL_TOTAL_TIMEOUT_MS`=3min、`AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS`=2min、`AI_GIT_COMMIT_MESSAGE_TOTAL_TIMEOUT_MS`=2min），由上述 4 个路由接口的 options 显式传入。
+**用途**: 服务端 → 模型供应商 API 的统一流包装与无损重试层。`streamSimpleWithAiHttpLogging` 包装 pi-ai `streamSimple`：AI HTTP 日志（`QUICKFORGE_AI_HTTP_LOG`，AsyncLocalStorage trace + header 脱敏 jsonl）、流超时治理与统一的首实质事件前无损重试。透传给底层 SDK 的 `maxRetries` 固定为 `0`，由外层统一接管 `maxErrorRetries`（默认 3，显式 `maxRetries: 0` 时同时禁用错误重试与 idle 重试）：`ai-stream-retry.mjs` 复用 pi-ai `isRetryableAssistantError` / `isContextOverflow` 区分瞬态错与非瞬态错（排除余额/配额耗尽、4xx 认证与参数错、内容审核、Context Overflow 与用户中止），解析上游 `Retry-After` / 等待提示并受 `maxRetryDelayMs`（默认 60s）与剩余 `totalTimeoutMs` 封顶（超出则立即放弃不死等），退避等待期间暂停 idle 计时并毫秒级响应 `parentSignal` 中止。在首个实质事件（任意非 `start` / 非 `error` 流事件）到达前，对瞬态 HTTP/SSE `error` 事件、传输异常以及最多 1 次正常结束空响应（`stopReason === 'stop'` 且 `content` 为空）自动退避换流，同时守卫 `stream.result()` 与 `asyncIterator` 的同 tick 竞态，对外吞掉重复 `start` 与中间失败事件；默认首个实质事件等待 90 秒（`MAX_STREAM_RETRIES=2` 立即重建流），产出实质内容后 idle 预算切为 3 分钟且一切错误/断流/idle 均不再重试，total 硬上限为 20 分钟。重试进度经 `options.onStreamRetry` 上报 attempt/maxAttempts，新流恢复时上报 `recovered:true`，前端按动态上限显示「模型连接重试中… n/m」。`ai-stream-retry.mjs` 另提供 `assertCompletedAssistantMessage` 与 `runAuxiliaryModelWithFormatRetry`，供对话压缩、Agent Profile、定时任务解析、Git 提交信息与 AI 标题生成统一判错并在空输出/JSON 畸形时无损重试 1 次。`ai-provider-options.mjs` 导出默认重试/超时与 4 个同步路由 total 预算常量（`AI_TEST_CONNECTION_TOTAL_TIMEOUT_MS`=60s、`AI_AGENT_PROFILE_FILL_TOTAL_TIMEOUT_MS`=3min、`AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS`=2min、`AI_GIT_COMMIT_MESSAGE_TOTAL_TIMEOUT_MS`=2min）。
 
 ### auto-compaction.mjs
 
@@ -665,7 +665,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 机械判据：`x.replace(a, b)` 里 `b` 既不是字面量也不是函数时，逐个核对它是不是运行期数据。前端 `t()` 的具体口径见 `docs/wiki/src/lib/README.md` 的 `i18n.ts` 段。
 
-### session-utils.mjs (119 行)
+### session-utils.mjs (136 行)
 
 会话工具函数：构建系统提示词、生成会话标题。
 
@@ -715,7 +715,7 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 - `scheduled-task-store.mjs`（346 行）— 任务记录领域规则与存取：输入归一化、scheduleRule 组装、`calculateNextRun`/`isRecurringTask`、任务 CRUD、SQLite 运行历史装配（内含 `taskRunsService` 单例，`readTasks: getTasks`）与循环任务状态修复（`repairRecurringTaskStatuses`）。`getTask`/`createTaskRecord`/`removeTaskRecord` 是路由层原来直接 `readStore/atomicUpdate` 的等价封装。
 - `scheduled-task-executor.mjs`（445 行）— `executeTask` 会话编排（run 记录创建/补偿、模型与 Agent Profile 与绑定项目解析、`createAgent` + `runPrompt`、超时 `abortRun`、终态与元数据落库（异常终态的 run 行落库失败时，`currentRunIds` 清理仍尽力执行，避免 serial 任务被永久钉死）、`scheduled_task_started/notification` 事件）。进程内活跃 run 追踪（`runningTaskRunIds`）在此模块：`executeTask` 是唯一写入方，路由（手动 run 串行 409）与调度循环（tick 跳过、维护暂停 409）经 `hasActiveTaskRuns`/`hasInFlightRuns` 共享。
 - `scheduled-task-runner.mjs`（111 行）— 常驻调度守护循环：30 秒 tick、`start/stopScheduledTaskRunner`（`server/index.mjs` 启动链直接调用，不再经 routes re-export）、`recoverStaleScheduledTaskRuns` 启动恢复、`configureScheduledRunsRuntimeHooks` 维护窗口暂停/恢复钩子（模块加载时注册）。与 `bot-runner.mjs`/`auto-archive.mjs` 同属「常驻循环放 server 根目录」一族。
-- `scheduled-task-instruction-parser.mjs`（113 行）— `POST /api/scheduled-tasks/parse` 的 LLM 解析：中文自然语言 → cron 任务草稿 JSON，信息不足时 `needMoreInfo` 追问、不编造 cron；AI 总预算 `AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS`（2 分钟）。
+- `scheduled-task-instruction-parser.mjs`（137 行）— `POST /api/scheduled-tasks/parse` 的 LLM 解析：中文自然语言 → cron 任务草稿 JSON，信息不足时 `needMoreInfo` 追问、不编造 cron；AI 总预算 `AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS`（2 分钟）。
 
 `scheduled-task-runs-service.mjs`、`scheduled-runs-maintenance.mjs`、`scheduled-runs-backup.mjs` 与 `utils/scheduled-tasks.mjs`（纯时间算法）不变。
 

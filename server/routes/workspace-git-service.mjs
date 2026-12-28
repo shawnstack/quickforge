@@ -6,6 +6,10 @@ import {
 } from '../utils/workspace.mjs'
 import { readStore } from '../storage.mjs'
 import { streamSimpleWithAiHttpLogging } from '../ai-http-logger.mjs'
+import {
+  assertCompletedAssistantMessage,
+  runAuxiliaryModelWithFormatRetry,
+} from '../ai-stream-retry.mjs'
 import { DEFAULT_AI_MAX_RETRIES, AI_GIT_COMMIT_MESSAGE_TOTAL_TIMEOUT_MS } from '../ai-provider-options.mjs'
 import { logger } from '../utils/logger.mjs'
 import { git, assertGitRepository, assertAttachedGitHead } from './workspace-git/process.mjs'
@@ -385,28 +389,41 @@ Unstaged diff:
 ${trimForPrompt(worktreeDiff)}`
 
   try {
-    const stream = streamSimpleWithAiHttpLogging(
-      model,
-      {
-        systemPrompt,
-        messages: [{ role: 'user', content: userPrompt, timestamp: Date.now() }],
-        tools: [],
+    const apiKey = await getApiKey(model.provider)
+    return await runAuxiliaryModelWithFormatRetry({
+      totalTimeoutMs: AI_GIT_COMMIT_MESSAGE_TOTAL_TIMEOUT_MS,
+      run: async ({ remainingTimeoutMs }) => {
+        const stream = streamSimpleWithAiHttpLogging(
+          model,
+          {
+            systemPrompt,
+            messages: [{ role: 'user', content: userPrompt, timestamp: Date.now() }],
+            tools: [],
+          },
+          {
+            apiKey,
+            maxTokens: 500,
+            temperature: 0,
+            reasoning: thinkingLevel === 'off' ? undefined : thinkingLevel,
+            maxRetries: DEFAULT_AI_MAX_RETRIES,
+            maxRetryDelayMs: 60000,
+            totalTimeoutMs: remainingTimeoutMs,
+          },
+        )
+        const message = assertCompletedAssistantMessage(
+          await stream.result(),
+          'AI commit message generation failed',
+        )
+        const content = Array.isArray(message.content)
+          ? message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n')
+          : ''
+        try {
+          return { retry: false, value: normalizeAiCommitMessage(content) }
+        } catch (emptyError) {
+          return { retry: true, error: emptyError }
+        }
       },
-      {
-        apiKey: await getApiKey(model.provider),
-        maxTokens: 500,
-        temperature: 0,
-        reasoning: thinkingLevel === 'off' ? undefined : thinkingLevel,
-        maxRetries: DEFAULT_AI_MAX_RETRIES,
-        maxRetryDelayMs: 60000,
-        totalTimeoutMs: AI_GIT_COMMIT_MESSAGE_TOTAL_TIMEOUT_MS,
-      },
-    )
-    const message = await stream.result()
-    const content = Array.isArray(message.content)
-      ? message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n')
-      : ''
-    return normalizeAiCommitMessage(content)
+    })
   } catch (error) {
     if (error?.statusCode) throw error
     logger.warn('AI commit message generation failed:', error?.message || error)

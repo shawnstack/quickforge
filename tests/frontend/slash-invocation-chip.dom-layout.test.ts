@@ -134,4 +134,62 @@ describe('slash invocation chip controller DOM resilience and layout', () => {
     expect(chip.isActive()).toBe(false)
     expect(collectByClass(panel, 'quickforge-slash-overlay')).toHaveLength(0)
   })
+
+  it('skips font and geometry layout measurements on steady typing and IME updates until resize occurs', () => {
+    const resizeCallbacks = new Map<FakeNode, () => void>()
+    const observeResize = vi.fn((element: HTMLElement, callback: () => void) => {
+      const node = element as unknown as FakeNode
+      resizeCallbacks.set(node, callback)
+      return () => { resizeCallbacks.delete(node) }
+    })
+    const getFont = vi.fn(() => ({
+      fontFamily: 'sans-serif',
+      fontSize: '14px',
+      fontWeight: '400',
+      letterSpacing: '0px',
+      lineHeight: '21px',
+      tabSize: '8',
+      paddingTop: '16px',
+      paddingRight: '16px',
+      paddingBottom: '8px',
+      paddingLeft: '16px',
+    }))
+    const measure = vi.fn(() => 140)
+    const measureElementWidth = vi.fn(() => 40)
+    const h = createEnv({ observeResize, getFont, measure, measureElementWidth })
+    vi.stubGlobal('document', h.documentStub)
+    const shellRectSpy = vi.spyOn(h.shell, 'getBoundingClientRect')
+    const textareaRectSpy = vi.spyOn(h.textarea, 'getBoundingClientRect')
+
+    h.setText('/agent explore ')
+    h.chip.engage(agentInvocation)
+    expect(getFont).toHaveBeenCalledTimes(1)
+    expect(measure).toHaveBeenCalledTimes(1)
+    expect(measureElementWidth).toHaveBeenCalledTimes(1)
+    expect(shellRectSpy).toHaveBeenCalledTimes(1)
+    expect(textareaRectSpy).toHaveBeenCalledTimes(1)
+
+    h.setText('/agent explore a')
+    h.chip.update('/agent explore a')
+    h.setText('/agent explore ab')
+    h.chip.update('/agent explore ab')
+    h.textarea.dispatchEvent({ type: 'compositionstart' })
+    h.setText('/agent explore abcd')
+    for (const handler of h.textarea.listeners.compositionupdate ?? []) handler({ data: 'cd' })
+
+    expect(h.ghostText()).toBe(' ab')
+    expect(getFont).toHaveBeenCalledTimes(1)
+    expect(measure).toHaveBeenCalledTimes(1)
+    expect(measureElementWidth).toHaveBeenCalledTimes(1)
+    expect(shellRectSpy).toHaveBeenCalledTimes(1)
+    expect(textareaRectSpy).toHaveBeenCalledTimes(1)
+
+    h.setGeometry({ textareaTop: 96 })
+    resizeCallbacks.get(h.textarea)?.()
+    expect(getFont).toHaveBeenCalledTimes(2)
+    expect(measure).toHaveBeenCalledTimes(2)
+    expect(measureElementWidth).toHaveBeenCalledTimes(2)
+    expect(shellRectSpy).toHaveBeenCalledTimes(2)
+    expect(textareaRectSpy).toHaveBeenCalledTimes(2)
+  })
 })

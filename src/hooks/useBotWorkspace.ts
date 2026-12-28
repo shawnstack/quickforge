@@ -11,8 +11,7 @@ import {
   type BotSummary,
   type CreateBotOptions,
 } from '@/components/bots/bots-data'
-import { containsPraise, useMascotActions } from '@/components/bots/mascot/use-mascot-actions'
-import { useMascotStroll } from '@/components/bots/mascot/use-mascot-stroll'
+import { containsPraise } from '@/components/bots/mascot/use-mascot-actions'
 import { useMascotState } from '@/components/bots/mascot/use-mascot-state'
 import { showAlert } from '@/components/ui/confirm-dialog'
 import { t } from '@/lib/i18n'
@@ -277,18 +276,10 @@ export function useBotWorkspace(context: {
     justCompleted: Boolean(activeBotSessionId && completedSessionIds.has(activeBotSessionId)),
     paused: activeBot?.heartbeat?.enabled === false,
   })
-  const mascotStrolling = useMascotStroll(botMode && mascotState === 'idle')
   const composerMascotVisible = activeBot ? activeBot.mascot.showOnComposer !== false : true
-  const [praiseCounter, setPraiseCounter] = useState(0)
-  const mascotAction = useMascotActions(
-    botMode && composerMascotVisible && (activeBot?.mascot.animated ?? true),
-    mascotState,
-    mascotStrolling,
-    activeBotId,
-    praiseCounter,
-  )
+  const [mascotPraiseCounter, setMascotPraiseCounter] = useState(0)
   const handleComposerSend = useCallback((text: string) => {
-    if (containsPraise(text)) setPraiseCounter((n) => n + 1)
+    if (containsPraise(text)) setMascotPraiseCounter((n) => n + 1)
   }, [])
 
   return {
@@ -296,8 +287,7 @@ export function useBotWorkspace(context: {
     botShell,
     activeBot,
     mascotState,
-    mascotStrolling,
-    mascotAction,
+    mascotPraiseCounter,
     composerMascotVisible,
     handleComposerSend,
     newBotOpen,

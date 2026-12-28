@@ -152,6 +152,8 @@ describe('SQLite storage foundation', () => {
       'scheduled_runs_maintenance_lock',
       'scheduled_task_runs',
       'schema_migrations',
+      'session_browser_actions',
+      'session_browser_states',
       'session_inline_cards',
       'session_messages',
       'session_state_maintenance_lock',
@@ -164,6 +166,7 @@ describe('SQLite storage foundation', () => {
 
     expect(indexes.map((row) => row.name)).toEqual([
       'idx_dreaming_runs_started',
+      'idx_session_browser_actions_session',
       'idx_session_inline_cards_session',
       'idx_session_messages_session_id',
       'idx_session_messages_turn_start',

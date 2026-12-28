@@ -17,15 +17,19 @@ function controlledStream() {
   const queue = []
   const waiting = []
   let complete = false
+  let failureError = null
   let finalResult
   let resolveResult
-  const resultPromise = new Promise((resolve) => {
+  let rejectResult
+  const resultPromise = new Promise((resolve, reject) => {
     resolveResult = resolve
+    rejectResult = reject
   })
+  resultPromise.catch(() => {})
 
   const publish = (value) => {
     const waiter = waiting.shift()
-    if (waiter) waiter({ value, done: false })
+    if (waiter) waiter.resolve({ value, done: false })
     else queue.push(value)
   }
 
@@ -33,20 +37,29 @@ function controlledStream() {
     complete = true
     finalResult = result
     resolveResult(result)
-    while (waiting.length > 0) waiting.shift()({ value: undefined, done: true })
+    while (waiting.length > 0) waiting.shift().resolve({ value: undefined, done: true })
+  }
+
+  const fail = (error) => {
+    complete = true
+    failureError = error
+    rejectResult(error)
+    while (waiting.length > 0) waiting.shift().reject(error)
   }
 
   return {
     publish,
     finish,
+    fail,
     stream: {
       result: () => resultPromise,
       [Symbol.asyncIterator]() {
         return {
           next: () => {
             if (queue.length > 0) return Promise.resolve({ value: queue.shift(), done: false })
+            if (failureError) return Promise.reject(failureError)
             if (complete) return Promise.resolve({ value: finalResult, done: true })
-            return new Promise((resolve) => waiting.push(resolve))
+            return new Promise((resolve, reject) => waiting.push({ resolve, reject }))
           },
         }
       },

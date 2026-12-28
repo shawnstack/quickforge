@@ -3,8 +3,8 @@ import type { ComponentProps, ReactNode } from 'react'
 import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { ConversationHeader, type AppMainWorktreeControls } from '@/components/app/ConversationHeader'
 import { ConversationLoadingScreen } from '@/components/app/StartupScreens'
-import { BotMascot } from '@/components/bots/mascot/BotMascot'
-import { locateChatMascotTarget, resolveMascotTitle } from '@/components/bots/mascot/mascot-state'
+import { ComposerBotMascot } from '@/components/bots/mascot/ComposerBotMascot'
+import { locateChatMascotTarget } from '@/components/bots/mascot/mascot-state'
 import { ChatConversationSurface } from '@/components/chat/ChatConversationSurface'
 import { SessionViewPool } from '@/components/chat/SessionViewPool'
 import { BotReflectionContext } from '@/components/chat/surface/bot-reflection-events'
@@ -90,8 +90,7 @@ type AppMainProps = {
   chatCapabilities: ChatPanelProps['capabilities']
   botMode: boolean
   composerMascotVisible: BotWorkspace['composerMascotVisible']
-  mascotStrolling: BotWorkspace['mascotStrolling']
-  mascotAction: BotWorkspace['mascotAction']
+  mascotPraiseCounter: BotWorkspace['mascotPraiseCounter']
   mascotState: BotWorkspace['mascotState']
   activeBot: BotWorkspace['activeBot']
   openBotSettings?: BotWorkspace['openBotSettings']
@@ -179,7 +178,7 @@ export function AppMain(props: AppMainProps) {
     chatCapabilities,
     botMode,
     composerMascotVisible,
-    mascotStrolling, mascotAction, mascotState,
+    mascotPraiseCounter, mascotState,
     activeBot,
     openBotSettings,
     handleComposerSend,
@@ -277,28 +276,27 @@ export function AppMain(props: AppMainProps) {
       locateChatMascotTarget('waiting')
     }
   }, [activeBot, heartbeatMascotError, mascotError, mascotWaitingForUser, openBotSettings, sessionMascotError])
-  const composerMascotTitle = resolveMascotTitle(
-    mascotStrolling ? 'walk' : mascotAction ?? mascotState,
-    { error: mascotError, waitingForUser: mascotWaitingForUser },
-  )
   const composerMascotElement = useMemo(() => (isMobileViewport ? null : (
-    <BotMascot
-      state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}
-      size={79}
-      look={activeBot?.mascot}
-      title={composerMascotTitle}
-      stroll={mascotStrolling}
-      interactive
+    <ComposerBotMascot
+      botMode={botMode}
+      composerMascotVisible={composerMascotVisible}
+      activeBot={activeBot}
+      mascotState={mascotState}
+      mascotPraiseCounter={mascotPraiseCounter}
+      mascotError={mascotError}
+      mascotWaitingForUser={mascotWaitingForUser}
       onActionClick={handleComposerMascotActionClick}
     />
   )), [
-    activeBot?.mascot,
-    composerMascotTitle,
+    activeBot,
+    botMode,
+    composerMascotVisible,
     handleComposerMascotActionClick,
     isMobileViewport,
-    mascotAction,
+    mascotError,
+    mascotPraiseCounter,
     mascotState,
-    mascotStrolling,
+    mascotWaitingForUser,
   ])
 
   return (

@@ -1,146 +1,32 @@
-import fs from 'node:fs'
-import path from 'node:path'
-import { AsyncLocalStorage } from 'node:async_hooks'
-import { randomUUID } from 'node:crypto'
 import { streamSimple } from '@earendil-works/pi-ai/compat'
 import {
+  DEFAULT_AI_MAX_RETRIES,
+  DEFAULT_AI_MAX_RETRY_DELAY_MS,
   DEFAULT_AI_STREAM_FIRST_EVENT_TIMEOUT_MS,
   DEFAULT_AI_STREAM_IDLE_TIMEOUT_MS,
   DEFAULT_AI_STREAM_TOTAL_TIMEOUT_MS,
   withDefaultAiProviderOptions,
 } from './ai-provider-options.mjs'
 import {
+  computeModelRetryDelayMs,
+  createAbortedAssistantMessage,
+  createStreamAbortError,
+  isEmptyDoneAssistantMessage,
+  isRetryableModelError,
+  MAX_EMPTY_STREAM_RETRIES,
+  normalizeAiMaxRetries,
+  normalizeMaxRetryDelayMs,
+  notifyStreamRetry,
+} from './ai-stream-retry.mjs'
+import {
   combineAbortSignals,
   normalizeInternalLogContext,
-  readRequestBody,
-  requestHeaders,
-  requestMethod,
-  requestUrl,
   sanitizeHttpHeaders,
 } from './ai-http-logger-format.mjs'
-import { logsDir } from './storage.mjs'
+import { installAiHttpLogger, runWithAiHttpLogContext } from './ai-http-log-recorder.mjs'
 import { logger } from './utils/logger.mjs'
 
-export { sanitizeHttpHeaders }
-
-const PATCH_MARKER = Symbol.for('quickforge.aiHttpLogger.fetchPatched')
-const ORIGINAL_FETCH = Symbol.for('quickforge.aiHttpLogger.originalFetch')
-const enabledValues = new Set(['1', 'true', 'yes', 'on', 'full', 'raw'])
-const aiHttpLogEnabled = enabledValues.has(String(process.env.QUICKFORGE_AI_HTTP_LOG || '').toLowerCase())
-const aiHttpContext = new AsyncLocalStorage()
-
-function currentLogFile() {
-  const date = new Date().toISOString().slice(0, 10)
-  return path.join(logsDir, `ai-http-${date}.jsonl`)
-}
-
-let logsDirEnsured = false
-
-async function ensureLogsDir() {
-  if (logsDirEnsured) return
-  try {
-    const { promises: fsp } = await import('node:fs')
-    await fsp.mkdir(logsDir, { recursive: true })
-    logsDirEnsured = true
-  } catch {
-    // Keep AI calls working even when diagnostic logging fails.
-  }
-}
-
-function writeAiHttpRecord(record) {
-  if (!aiHttpLogEnabled) return
-  void ensureLogsDir().then(() => {
-    try {
-      fs.appendFile(currentLogFile(), `${JSON.stringify({ ts: new Date().toISOString(), ...record })}\n`, () => {})
-    } catch {
-      // Keep AI calls working even when diagnostic logging fails.
-    }
-  })
-}
-
-async function logResponseBody(response, baseRecord) {
-  try {
-    const body = await response.clone().text()
-    writeAiHttpRecord({
-      ...baseRecord,
-      type: 'ai_http_response',
-      response: {
-        status: response.status,
-        statusText: response.statusText,
-        headers: sanitizeHttpHeaders(response.headers),
-        body,
-      },
-    })
-  } catch (error) {
-    writeAiHttpRecord({
-      ...baseRecord,
-      type: 'ai_http_response_capture_error',
-      response: {
-        status: response.status,
-        statusText: response.statusText,
-        headers: sanitizeHttpHeaders(response.headers),
-      },
-      error: error instanceof Error ? error.message : String(error),
-    })
-  }
-}
-
-async function loggedFetch(originalFetch, input, init) {
-  const context = aiHttpContext.getStore()
-  if (!context) return originalFetch(input, init)
-
-  const httpRequestId = randomUUID()
-  const startedAt = Date.now()
-  const method = requestMethod(input, init)
-  const url = requestUrl(input)
-  const baseRecord = {
-    traceId: context.traceId,
-    httpRequestId,
-    sessionId: context.sessionId,
-    purpose: context.purpose,
-    provider: context.provider,
-    api: context.api,
-    model: context.model,
-    method,
-    url,
-  }
-
-  writeAiHttpRecord({
-    ...baseRecord,
-    type: 'ai_http_request',
-    request: {
-      method,
-      url,
-      headers: requestHeaders(input, init),
-      body: await readRequestBody(input, init),
-    },
-  })
-
-  try {
-    const response = await originalFetch(input, init)
-    const durationMs = Date.now() - startedAt
-    void logResponseBody(response, { ...baseRecord, durationMs })
-    return response
-  } catch (error) {
-    writeAiHttpRecord({
-      ...baseRecord,
-      type: 'ai_http_error',
-      durationMs: Date.now() - startedAt,
-      error: error instanceof Error ? error.stack || error.message : String(error),
-    })
-    throw error
-  }
-}
-
-export function installAiHttpLogger() {
-  if (!aiHttpLogEnabled || typeof globalThis.fetch !== 'function') return
-  if (globalThis[PATCH_MARKER]) return
-
-  const originalFetch = globalThis.fetch.bind(globalThis)
-  globalThis[ORIGINAL_FETCH] = originalFetch
-  globalThis.fetch = (input, init) => loggedFetch(originalFetch, input, init)
-  globalThis[PATCH_MARKER] = true
-}
+export { installAiHttpLogger, sanitizeHttpHeaders }
 
 export const MAX_STREAM_RETRIES = 2
 
@@ -149,8 +35,12 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
   firstEventTimeoutMs,
   totalTimeoutMs,
   maxStreamRetries = MAX_STREAM_RETRIES,
+  maxErrorRetries = DEFAULT_AI_MAX_RETRIES,
+  maxRetryDelayMs = DEFAULT_AI_MAX_RETRY_DELAY_MS,
+  maxEmptyRetries = MAX_EMPTY_STREAM_RETRIES,
   onStreamRetry = null,
   parentSignal = null,
+  modelInfo = null,
   provider,
   model,
   purpose,
@@ -159,11 +49,15 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
   const startedAt = Date.now()
   const queue = []
   const waiting = []
+  const retriedStreams = new WeakSet()
+  const resultWaiters = new Set()
   let lastEventAt = null
   let eventCount = 0
   let idleTimer
   let totalTimer
+  let retryTimer
   let settled = false
+  let settledOutcome = null
   let iterationClosed = false
   let iterationStopRequested = false
   let iterationError
@@ -171,8 +65,14 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
   let hasSubstantiveEvent = false
   let startPublished = false
   let streamRetries = 0
+  let errorRetries = 0
+  let emptyRetries = 0
+  let lastRetryAttempt = 0
+  let lastRetryMaxAttempts = 0
   let recoveryReported = false
   let pumpGeneration = 0
+  let pendingRetryAbortPayload = null
+  let parentAbortCleanup = null
 
   const timeoutPromise = new Promise((_, reject) => {
     rejectTimeout = reject
@@ -185,8 +85,20 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
   const clearTimers = () => {
     clearTimeout(idleTimer)
     clearTimeout(totalTimer)
+    clearTimeout(retryTimer)
     idleTimer = undefined
     totalTimer = undefined
+    retryTimer = undefined
+    if (parentAbortCleanup) {
+      parentAbortCleanup()
+      parentAbortCleanup = null
+    }
+  }
+
+  const enqueueEvent = (value) => {
+    const waiter = waiting.shift()
+    if (waiter) waiter.resolve({ value, done: false })
+    else queue.push(value)
   }
 
   const closeIteration = (error) => {
@@ -200,17 +112,34 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
     }
   }
 
+  const resolveResultWaiters = (value) => {
+    settledOutcome = { kind: 'resolve', value }
+    for (const waiter of resultWaiters) waiter.resolve(value)
+    resultWaiters.clear()
+  }
+
+  const rejectResultWaiters = (error) => {
+    settledOutcome = { kind: 'reject', error }
+    for (const waiter of resultWaiters) waiter.reject(error)
+    resultWaiters.clear()
+  }
+
   const finish = (iterationFailure) => {
     if (settled) return false
     settled = true
+    pendingRetryAbortPayload = null
     clearTimers()
     closeIteration(iterationFailure)
     return true
   }
 
-  const markSettledFromResult = () => {
+  const markSettledFromResult = (value) => {
     settled = true
+    pendingRetryAbortPayload = null
     clearTimers()
+    if (value !== undefined && settledOutcome === null) {
+      settledOutcome = { kind: 'resolve', value }
+    }
   }
 
   const failTimeout = (timeoutType, timeoutMs) => {
@@ -239,10 +168,35 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
     if (typeof iterator.return === 'function') {
       Promise.resolve(iterator.return()).catch(() => {})
     }
+    settledOutcome = { kind: 'reject', error }
     rejectTimeout(error)
   }
 
-  // 首个实质事件（任意非 start 事件）之前使用首事件档；产出后使用 idle 档。
+  const abortPendingRetry = () => {
+    if (settled || retryTimer === undefined) return
+    const payload = pendingRetryAbortPayload
+    settled = true
+    pendingRetryAbortPayload = null
+    clearTimers()
+    if (payload?.kind === 'reject') {
+      const abortError = createStreamAbortError(parentSignal)
+      closeIteration(abortError)
+      rejectResultWaiters(abortError)
+      return
+    }
+    const abortedMessage = createAbortedAssistantMessage(payload?.message, { modelInfo, provider, model })
+    if (!iterationStopRequested && !iterationClosed) {
+      enqueueEvent({ type: 'error', reason: 'aborted', error: abortedMessage })
+    }
+    closeIteration()
+    resolveResultWaiters(abortedMessage)
+  }
+
+  if (parentSignal) {
+    parentSignal.addEventListener('abort', abortPendingRetry, { once: true })
+    parentAbortCleanup = () => parentSignal.removeEventListener('abort', abortPendingRetry)
+  }
+
   const currentIdleDelay = () => (hasSubstantiveEvent ? idleTimeoutMs : firstEventTimeoutMs)
 
   const resetIdleTimer = () => {
@@ -251,6 +205,15 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
     const delay = currentIdleDelay()
     idleTimer = setTimeout(() => onIdleDeadline(delay), delay)
     idleTimer.unref?.()
+  }
+
+  const launchNextStream = () => {
+    currentStream = createStream()
+    iterator = currentStream[Symbol.asyncIterator]()
+    lastEventAt = Date.now()
+    startPump()
+    resetIdleTimer()
+    followCurrentStreamResult()
   }
 
   const onIdleDeadline = (delayMs) => {
@@ -264,6 +227,9 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
 
   const swapStreamForRetry = (delayMs) => {
     streamRetries += 1
+    lastRetryAttempt = streamRetries
+    lastRetryMaxAttempts = maxStreamRetries
+    retriedStreams.add(currentStream)
     logger.warn(`AI stream idle timeout after ${delayMs}ms; retrying stream (attempt ${streamRetries}/${maxStreamRetries})`, {
       ...logContext,
       provider,
@@ -276,54 +242,146 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
     if (typeof iterator.return === 'function') {
       Promise.resolve(iterator.return()).catch(() => {})
     }
-    currentStream = createStream()
-    iterator = currentStream[Symbol.asyncIterator]()
-    lastEventAt = Date.now()
-    try {
-      onStreamRetry?.({ attempt: streamRetries, maxAttempts: maxStreamRetries, timeoutMs: delayMs })
-    } catch { /* 上报失败不影响重试本身 */ }
-    startPump()
-    resetIdleTimer()
-    followCurrentStreamResult()
+    notifyStreamRetry(onStreamRetry, {
+      attempt: streamRetries,
+      maxAttempts: maxStreamRetries,
+      timeoutMs: delayMs,
+      reason: 'idle_timeout',
+    })
+    launchNextStream()
+  }
+
+  const scheduleErrorRetry = (stream, { reason, errorText, abortPayload, isEmpty = false }) => {
+    if (settled || hasSubstantiveEvent || parentSignal?.aborted) return false
+    if (stream !== currentStream || retriedStreams.has(stream) || retryTimer !== undefined) return false
+    if (errorRetries >= maxErrorRetries) return false
+    if (isEmpty && emptyRetries >= maxEmptyRetries) return false
+
+    const remainingTotalMs = totalTimeoutMs - (Date.now() - startedAt)
+    const delayMs = computeModelRetryDelayMs({
+      attempt: errorRetries + 1,
+      errorText,
+      maxRetryDelayMs,
+      remainingTotalMs,
+    })
+    if (delayMs === null) return false
+
+    retriedStreams.add(stream)
+    errorRetries += 1
+    if (isEmpty) emptyRetries += 1
+    lastRetryAttempt = errorRetries
+    lastRetryMaxAttempts = maxErrorRetries
+    pumpGeneration += 1
+    clearTimeout(idleTimer)
+    idleTimer = undefined
+    if (typeof iterator.return === 'function') {
+      Promise.resolve(iterator.return()).catch(() => {})
+    }
+
+    logger.warn(`AI stream ${reason}; retrying stream in ${delayMs}ms (attempt ${errorRetries}/${maxErrorRetries})`, {
+      ...logContext,
+      provider,
+      model,
+      purpose,
+      reason,
+      delayMs,
+      retryAttempt: errorRetries,
+      maxRetries: maxErrorRetries,
+      errorMessage: errorText ? errorText.slice(0, 300) : undefined,
+    })
+    notifyStreamRetry(onStreamRetry, {
+      attempt: errorRetries,
+      maxAttempts: maxErrorRetries,
+      delayMs,
+      reason,
+    })
+
+    if (delayMs === 0) {
+      launchNextStream()
+      return true
+    }
+
+    pendingRetryAbortPayload = abortPayload
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined
+      pendingRetryAbortPayload = null
+      if (settled || parentSignal?.aborted) return
+      launchNextStream()
+    }, delayMs)
+    retryTimer.unref?.()
+    return true
+  }
+
+  const reportRecoveryIfNeeded = () => {
+    if ((streamRetries > 0 || errorRetries > 0) && !recoveryReported) {
+      recoveryReported = true
+      notifyStreamRetry(onStreamRetry, {
+        attempt: lastRetryAttempt,
+        maxAttempts: lastRetryMaxAttempts,
+        recovered: true,
+      })
+    }
   }
 
   const publish = (value) => {
     if (value?.type === 'start') {
       if (startPublished) return
       startPublished = true
-    } else {
-      if (streamRetries > 0 && !recoveryReported) {
-        recoveryReported = true
-        try {
-          onStreamRetry?.({ attempt: streamRetries, maxAttempts: maxStreamRetries, recovered: true })
-        } catch { /* ignore */ }
-      }
+    } else if (value?.type !== 'error') {
+      reportRecoveryIfNeeded()
       hasSubstantiveEvent = true
     }
     eventCount += 1
     lastEventAt = Date.now()
     resetIdleTimer()
-    const waiter = waiting.shift()
-    if (waiter) waiter.resolve({ value, done: false })
-    else queue.push(value)
+    enqueueEvent(value)
   }
 
-  const resultWaiters = new Set()
+  const maybeRetryResult = (stream, message) => {
+    if (hasSubstantiveEvent) return false
+    if (message?.stopReason === 'error' && isRetryableModelError(message, { model: modelInfo })) {
+      return scheduleErrorRetry(stream, {
+        reason: 'stream_error',
+        errorText: message.errorMessage || '',
+        abortPayload: { kind: 'message', message },
+      })
+    }
+    if (isEmptyDoneAssistantMessage(message)) {
+      return scheduleErrorRetry(stream, {
+        reason: 'empty_response',
+        errorText: 'Empty assistant response',
+        abortPayload: { kind: 'message', message },
+        isEmpty: true,
+      })
+    }
+    return false
+  }
+
+  const maybeRetryException = (stream, error) => {
+    if (hasSubstantiveEvent || !isRetryableModelError(error, { model: modelInfo })) return false
+    return scheduleErrorRetry(stream, {
+      reason: 'stream_exception',
+      errorText: error?.message || String(error),
+      abortPayload: { kind: 'reject', error },
+    })
+  }
+
   const followCurrentStreamResult = () => {
-    if (resultWaiters.size === 0) return
+    if (resultWaiters.size === 0 || retryTimer !== undefined) return
     const stream = currentStream
+    if (retriedStreams.has(stream)) return
     stream.result().then(
       (value) => {
-        if (currentStream !== stream) return
-        markSettledFromResult()
-        for (const waiter of resultWaiters) waiter.resolve(value)
-        resultWaiters.clear()
+        if (currentStream !== stream || retriedStreams.has(stream) || retryTimer !== undefined) return
+        if (maybeRetryResult(stream, value)) return
+        markSettledFromResult(value)
+        resolveResultWaiters(value)
       },
       (error) => {
-        if (currentStream !== stream) return
+        if (currentStream !== stream || retriedStreams.has(stream) || retryTimer !== undefined) return
+        if (maybeRetryException(stream, error)) return
         finish(error)
-        for (const waiter of resultWaiters) waiter.reject(error)
-        resultWaiters.clear()
+        rejectResultWaiters(error)
       },
     )
   }
@@ -342,14 +400,34 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
           const iteration = await myIterator.next()
           if (generation !== pumpGeneration || iterationStopRequested) return
           if (iteration.done) {
+            if (retriedStreams.has(myStream) || retryTimer !== undefined || myStream !== currentStream) return
+            let resolvedResult
+            try {
+              resolvedResult = await myStream.result()
+            } catch (resultError) {
+              if (generation !== pumpGeneration || retriedStreams.has(myStream) || retryTimer !== undefined) return
+              if (maybeRetryException(myStream, resultError)) return
+              finish(resultError)
+              rejectResultWaiters(resultError)
+              return
+            }
+            if (generation !== pumpGeneration || retriedStreams.has(myStream) || retryTimer !== undefined) return
+            if (maybeRetryResult(myStream, resolvedResult)) return
             closeIteration()
-            void Promise.resolve(myStream.result()).then(markSettledFromResult, () => {})
+            markSettledFromResult(resolvedResult)
+            resolveResultWaiters(resolvedResult)
             return
           }
-          publish(iteration.value)
+          const value = iteration.value
+          if (value?.type === 'error' && maybeRetryResult(myStream, value.error)) return
+          if (value?.type === 'done' && maybeRetryResult(myStream, value.message)) return
+          publish(value)
         }
       } catch (error) {
-        if (generation === pumpGeneration) closeIteration(error)
+        if (generation !== pumpGeneration) return
+        if (maybeRetryException(myStream, error)) return
+        finish(error)
+        rejectResultWaiters(error)
       }
     })().catch(() => {})
   }
@@ -359,6 +437,11 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
   return {
     result: () => Promise.race([
       new Promise((resolve, reject) => {
+        if (settledOutcome) {
+          if (settledOutcome.kind === 'resolve') resolve(settledOutcome.value)
+          else reject(settledOutcome.error)
+          return
+        }
         resultWaiters.add({ resolve, reject })
         followCurrentStreamResult()
       }),
@@ -387,19 +470,6 @@ function wrapStreamWithTimeouts(createStream, timeoutController, {
   }
 }
 
-function createProviderStream(model, context, options) {
-  return aiHttpLogEnabled
-    ? aiHttpContext.run({
-        traceId: randomUUID(),
-        sessionId: options.sessionId,
-        purpose: options.metadata?.quickforgePurpose || 'chat',
-        provider: model?.provider,
-        api: model?.api,
-        model: model?.id,
-      }, () => streamSimple(model, context, options))
-    : streamSimple(model, context, options)
-}
-
 export function streamSimpleWithAiHttpLogging(model, context, options = {}) {
   const providerOptions = withDefaultAiProviderOptions(options)
   const legacyDeadlineMs = Number.isFinite(providerOptions.deadlineMs)
@@ -415,12 +485,15 @@ export function streamSimpleWithAiHttpLogging(model, context, options = {}) {
   const totalTimeoutMs = Number.isFinite(providerOptions.totalTimeoutMs)
     ? Math.max(1, providerOptions.totalTimeoutMs)
     : DEFAULT_AI_STREAM_TOTAL_TIMEOUT_MS
+  const maxErrorRetries = normalizeAiMaxRetries(providerOptions.maxRetries, DEFAULT_AI_MAX_RETRIES)
+  const maxStreamRetries = maxErrorRetries === 0 ? 0 : MAX_STREAM_RETRIES
+  const maxRetryDelayMs = normalizeMaxRetryDelayMs(providerOptions.maxRetryDelayMs, DEFAULT_AI_MAX_RETRY_DELAY_MS)
   const timeoutController = new AbortController()
   const parentSignal = providerOptions.signal ?? null
   const onStreamRetry = typeof providerOptions.onStreamRetry === 'function' ? providerOptions.onStreamRetry : null
   const logContext = normalizeInternalLogContext(providerOptions.quickforgeInternalLogContext)
 
-  const baseOptions = { ...providerOptions }
+  const baseOptions = { ...providerOptions, maxRetries: 0 }
   delete baseOptions.deadlineMs
   delete baseOptions.idleTimeoutMs
   delete baseOptions.firstEventTimeoutMs
@@ -436,14 +509,18 @@ export function streamSimpleWithAiHttpLogging(model, context, options = {}) {
       ...baseOptions,
       signal: combineAbortSignals(parentSignal, timeoutController.signal, attemptController.signal),
     }
-    return createProviderStream(model, context, effectiveOptions)
+    return runWithAiHttpLogContext(model, effectiveOptions, () => streamSimple(model, context, effectiveOptions))
   }
   return wrapStreamWithTimeouts(createStream, timeoutController, {
     idleTimeoutMs,
     firstEventTimeoutMs,
     totalTimeoutMs,
+    maxStreamRetries,
+    maxErrorRetries,
+    maxRetryDelayMs,
     onStreamRetry,
     parentSignal,
+    modelInfo: model,
     provider: model?.provider,
     model: model?.id,
     purpose: providerOptions.metadata?.quickforgePurpose || 'chat',

@@ -1,4 +1,5 @@
 import { getDirectBackendBaseUrl, getWebSocketBaseUrl } from './backend-url'
+import type { PersistedBrowserAction, PersistedBrowserState } from './browser-history-client'
 
 export type LiveBrowserAction = {
   tool: string
@@ -48,6 +49,9 @@ type BrowserStreamMessage =
   | { type: 'state'; state: LiveBrowserState }
   | { type: 'frame'; format?: 'png' | 'jpeg'; data: string; metadata?: LiveBrowserFrame['metadata'] }
   | { type: 'highlight'; x: number; y: number; viewportWidth: number; viewportHeight: number; kind: 'click' | 'type' }
+  | { type: 'history'; state?: PersistedBrowserState | null; action?: PersistedBrowserAction | null }
+  | { type: 'history_state'; state?: PersistedBrowserState | null }
+  | { type: 'history_cleared' }
   | { type: 'error'; message: string }
 
 export type BrowserStreamClientOptions = {
@@ -58,6 +62,9 @@ export type BrowserStreamClientOptions = {
   onState?: (state: LiveBrowserState) => void
   onFrame?: (frame: LiveBrowserFrame) => void
   onHighlight?: (highlight: LiveBrowserHighlight) => void
+  onHistoryAction?: (payload: { state: PersistedBrowserState | null; action: PersistedBrowserAction | null }) => void
+  onHistoryState?: (state: PersistedBrowserState | null) => void
+  onHistoryCleared?: () => void
   onError?: (message: string) => void
   onConnectionChange?: (status: BrowserStreamConnectionStatus) => void
 }
@@ -188,6 +195,21 @@ export function createBrowserStreamClient(options: BrowserStreamClientOptions = 
         viewportHeight: message.viewportHeight,
         kind: message.kind,
       })
+      return
+    }
+    if (message.type === 'history') {
+      options.onHistoryAction?.({
+        state: message.state ?? null,
+        action: message.action ?? null,
+      })
+      return
+    }
+    if (message.type === 'history_state') {
+      options.onHistoryState?.(message.state ?? null)
+      return
+    }
+    if (message.type === 'history_cleared') {
+      options.onHistoryCleared?.()
       return
     }
     if (message.type === 'error' && typeof message.message === 'string') {

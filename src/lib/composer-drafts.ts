@@ -29,7 +29,10 @@ type PersistedComposerDraft = {
 type PersistedComposerDrafts = Record<string, PersistedComposerDraft>
 
 let fallbackDrafts: PersistedComposerDrafts = {}
-let useFallbackDrafts = false
+let fallbackStorage: Storage | undefined
+let cachedStorage: Storage | undefined
+let cachedRaw: string | null | undefined
+let cachedDrafts: PersistedComposerDrafts | null = null
 
 function isRealSessionId(sessionId: string | undefined) {
   return Boolean(sessionId && !sessionId.startsWith('pending-'))
@@ -117,20 +120,34 @@ function pruneDrafts(drafts: PersistedComposerDrafts, limit = MAX_COMPOSER_DRAFT
 
 function readDrafts(): PersistedComposerDrafts {
   const storage = getLocalDraftStorage()
-  if (!storage || useFallbackDrafts) return fallbackDrafts
+  if (!storage || fallbackStorage === storage) return { ...fallbackDrafts }
 
   let raw: string | null
   try {
     raw = storage.getItem(COMPOSER_DRAFTS_STORAGE_KEY)
   } catch {
-    useFallbackDrafts = true
-    return fallbackDrafts
+    fallbackStorage = storage
+    cachedStorage = undefined
+    cachedRaw = undefined
+    cachedDrafts = null
+    return { ...fallbackDrafts }
+  }
+
+  if (cachedStorage === storage && cachedRaw === raw && cachedDrafts !== null) {
+    return { ...cachedDrafts }
   }
 
   try {
-    return normalizeDrafts(raw ? JSON.parse(raw) : undefined)
+    const parsed = normalizeDrafts(raw ? JSON.parse(raw) : undefined)
+    cachedStorage = storage
+    cachedRaw = raw
+    cachedDrafts = parsed
+    return { ...parsed }
   } catch {
-    return fallbackDrafts
+    cachedStorage = undefined
+    cachedRaw = undefined
+    cachedDrafts = null
+    return { ...fallbackDrafts }
   }
 }
 
@@ -139,26 +156,35 @@ function writeDrafts(drafts: PersistedComposerDrafts): void {
   fallbackDrafts = prunedDrafts
 
   const storage = getLocalDraftStorage()
-  if (!storage || useFallbackDrafts) return
+  if (!storage || fallbackStorage === storage) return
+
+  const persistSnapshot = (snapshot: PersistedComposerDrafts) => {
+    if (Object.keys(snapshot).length === 0) {
+      storage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY)
+      cachedStorage = storage
+      cachedRaw = null
+      cachedDrafts = snapshot
+      return
+    }
+    const serialized = JSON.stringify(snapshot)
+    storage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, serialized)
+    cachedStorage = storage
+    cachedRaw = serialized
+    cachedDrafts = snapshot
+  }
 
   try {
-    if (Object.keys(prunedDrafts).length === 0) {
-      storage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY)
-    } else {
-      storage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify(prunedDrafts))
-    }
+    persistSnapshot(prunedDrafts)
   } catch {
     const reducedDrafts = pruneDrafts(prunedDrafts, Math.ceil(MAX_COMPOSER_DRAFTS / 2))
     fallbackDrafts = reducedDrafts
     try {
-      if (Object.keys(reducedDrafts).length === 0) {
-        storage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY)
-      } else {
-        storage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify(reducedDrafts))
-      }
+      persistSnapshot(reducedDrafts)
     } catch {
-      useFallbackDrafts = true
-      // Keep the in-memory fallback only. Draft persistence should never block chat usage.
+      fallbackStorage = storage
+      cachedStorage = undefined
+      cachedRaw = undefined
+      cachedDrafts = null
     }
   }
 }

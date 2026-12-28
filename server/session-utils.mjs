@@ -1,4 +1,8 @@
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
+import {
+  assertCompletedAssistantMessage,
+  runAuxiliaryModelWithFormatRetry,
+} from './ai-stream-retry.mjs'
 import { DEFAULT_AI_MAX_RETRIES } from './ai-provider-options.mjs'
 import { buildInstructionsPayload, projectContextFromId } from './project-config.mjs'
 import { composeSystemPrompt } from './system-prompt.mjs'
@@ -89,30 +93,43 @@ export async function generateAiTitle(messages, model, thinkingLevel, getApiKey)
 
   try {
     const apiKey = getApiKey ? await getApiKey(model.provider) : undefined
-    const stream = streamSimpleWithAiHttpLogging(
-      model,
-      {
-        systemPrompt: '你是对话标题生成器。请用和用户相同的语言，根据对话主题生成 3 到 5 个词的短标题。只输出标题，不要解释，不要标点。',
-        messages: [{ role: 'user', content: conversationText, timestamp: Date.now() }],
-        tools: [],
+    return await runAuxiliaryModelWithFormatRetry({
+      run: async () => {
+        const stream = streamSimpleWithAiHttpLogging(
+          model,
+          {
+            systemPrompt: '你是对话标题生成器。请用和用户相同的语言，根据对话主题生成 3 到 5 个词的短标题。只输出标题，不要解释，不要标点。',
+            messages: [{ role: 'user', content: conversationText, timestamp: Date.now() }],
+            tools: [],
+          },
+          {
+            apiKey,
+            maxTokens: 160,
+            temperature: 0.2,
+            reasoning: thinkingLevel === 'off' ? undefined : 'medium',
+            maxRetries: DEFAULT_AI_MAX_RETRIES,
+            maxRetryDelayMs: 60000,
+          },
+        )
+        const titleMessage = assertCompletedAssistantMessage(
+          await stream.result(),
+          'AI title generation failed',
+        )
+        const titleText = Array.isArray(titleMessage.content)
+          ? titleMessage.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join(' ').trim()
+          : ''
+        const title = titleText ? normalizeAiTitle(titleText) : ''
+        if (!title) {
+          return {
+            retry: true,
+            error: Object.assign(new Error('AI title generation returned empty title'), { emptyTitle: true }),
+          }
+        }
+        return { retry: false, value: title }
       },
-      {
-        apiKey,
-        maxTokens: 160,
-        temperature: 0.2,
-        reasoning: thinkingLevel === 'off' ? undefined : 'medium',
-        maxRetries: DEFAULT_AI_MAX_RETRIES,
-        maxRetryDelayMs: 60000,
-      },
-    )
-    const titleMessage = await stream.result()
-    const titleText = Array.isArray(titleMessage.content)
-      ? titleMessage.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join(' ').trim()
-      : ''
-    if (!titleText) return null
-    const title = normalizeAiTitle(titleText)
-    return title || null
+    })
   } catch (error) {
+    if (error?.emptyTitle) return null
     logger.warn('Failed to generate AI title:', error.message || error)
     return null
   }

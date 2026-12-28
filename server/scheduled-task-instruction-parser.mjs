@@ -1,4 +1,8 @@
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
+import {
+  assertCompletedAssistantMessage,
+  runAuxiliaryModelWithFormatRetry,
+} from './ai-stream-retry.mjs'
 import { AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS, DEFAULT_AI_MAX_RETRIES } from './ai-provider-options.mjs'
 import { readStore } from './storage.mjs'
 import { logger } from './utils/logger.mjs'
@@ -66,29 +70,46 @@ export async function parseScheduledTaskInstructionWithAi(instruction, modelInpu
 示例输出：{"title":"生成日报","instruction":"生成销售日报","cronExpression":"0 9 * * *","scheduleRule":"每天 09:00","question":""}`
 
   try {
-    const stream = streamSimpleWithAiHttpLogging(
-      model,
-      {
-        systemPrompt,
-        messages: [{ role: 'user', content: text, timestamp: Date.now() }],
-        tools: [],
+    const apiKey = await getApiKey(model.provider)
+    const parsed = await runAuxiliaryModelWithFormatRetry({
+      totalTimeoutMs: AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS,
+      run: async ({ remainingTimeoutMs }) => {
+        const stream = streamSimpleWithAiHttpLogging(
+          model,
+          {
+            systemPrompt,
+            messages: [{ role: 'user', content: text, timestamp: Date.now() }],
+            tools: [],
+          },
+          {
+            apiKey,
+            maxTokens: 600,
+            temperature: 0,
+            reasoning: thinkingLevel === 'off' ? undefined : thinkingLevel,
+            maxRetries: DEFAULT_AI_MAX_RETRIES,
+            maxRetryDelayMs: 60000,
+            totalTimeoutMs: remainingTimeoutMs,
+          },
+        )
+        const message = assertCompletedAssistantMessage(
+          await stream.result(),
+          'AI 定时任务解析请求失败',
+        )
+        const content = Array.isArray(message.content)
+          ? message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n')
+          : ''
+        const candidate = normalizeAiJson(content)
+        if (!candidate) {
+          return {
+            retry: true,
+            error: Object.assign(new Error('AI 没有返回有效 JSON，请重试或换一个模型。'), {
+              invalidScheduledTaskJson: true,
+            }),
+          }
+        }
+        return { retry: false, value: candidate }
       },
-      {
-        apiKey: await getApiKey(model.provider),
-        maxTokens: 600,
-        temperature: 0,
-        reasoning: thinkingLevel === 'off' ? undefined : thinkingLevel,
-        maxRetries: DEFAULT_AI_MAX_RETRIES,
-        maxRetryDelayMs: 60000,
-        totalTimeoutMs: AI_SCHEDULED_TASK_PARSE_TOTAL_TIMEOUT_MS,
-      },
-    )
-    const message = await stream.result()
-    const content = Array.isArray(message.content)
-      ? message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n')
-      : ''
-    const parsed = normalizeAiJson(content)
-    if (!parsed) return { needMoreInfo: true, question: 'AI 没有返回有效 JSON，请重试或换一个模型。' }
+    })
     if (parsed.question) return { needMoreInfo: true, question: String(parsed.question) }
     if (!isValidCronExpression(parsed.cronExpression)) {
       return { needMoreInfo: true, question: 'AI 未能生成有效的 cron 表达式，请补充更明确的执行时间。' }
@@ -107,6 +128,9 @@ export async function parseScheduledTaskInstructionWithAi(instruction, modelInpu
       },
     }
   } catch (error) {
+    if (error?.invalidScheduledTaskJson) {
+      return { needMoreInfo: true, question: 'AI 没有返回有效 JSON，请重试或换一个模型。' }
+    }
     logger.warn('AI scheduled task parsing failed:', error?.message || error)
     return { needMoreInfo: true, question: `AI 解析失败：${error?.message || '请检查模型配置和 API Key 后重试。'}` }
   }

@@ -19,7 +19,8 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal, hide
   const initialPanelTabStateRef = useRef<PersistedWorkspaceInspectorTabs | undefined>(undefined)
 
   if (!initialPanelTabStateRef.current) {
-    initialPanelTabStateRef.current = project?.id ? readPersistedPanelTabs(project.id, sessionId) : { tabs: [], readerNavigationVisible: true }
+    const storageProjectId = project?.id ?? 'global-workspace'
+    initialPanelTabStateRef.current = sessionId ? readPersistedPanelTabs(storageProjectId, sessionId) : { tabs: [], readerNavigationVisible: true }
   }
 
   const [panelTabs, setPanelTabs] = useState<WorkspacePanelTab[]>(() => {
@@ -54,7 +55,7 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal, hide
 
 type TabState = ReturnType<typeof useInspectorTabsState>
 
-export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, readerNavigationVisible, projectId, sessionId }: TabState & { projectId?: string; sessionId?: string }) {
+export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, readerNavigationVisible, projectId = 'global-workspace', sessionId }: TabState & { projectId?: string; sessionId?: string }) {
   useEffect(() => {
     return subagentRunStore.subscribe((payload) => {
       setPanelTabs((current) => updateSubagentRunTab(current, payload))
@@ -68,7 +69,7 @@ export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTa
   }, [setPanelTabs])
 
   useEffect(() => {
-    if (!projectId) return
+    if (!sessionId) return
     writePersistedPanelTabs(projectId, sessionId, panelTabs, activePanelTabId, readerNavigationVisible)
   }, [activePanelTabId, panelTabs, projectId, readerNavigationVisible, sessionId])
 

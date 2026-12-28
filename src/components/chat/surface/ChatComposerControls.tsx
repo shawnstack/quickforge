@@ -1,11 +1,11 @@
-import { memo, useCallback, useMemo, type MutableRefObject, type RefObject } from 'react'
+import { memo, useCallback, useMemo, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 import type { AgentAccessMode } from '@/lib/types'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { MessageEditor } from './MessageEditor'
 import { ComposerPlusPopover, ComposerPlusTrigger, type useComposerPlusMenu } from './ComposerPlusMenu'
 import { AgentAccessMenu, AgentAccessTrigger, PlanModeTrigger } from './ComposerAccessControls'
 import { SessionLeaseStrip } from './ConnectionNotices'
-import type { ComposerStore } from './composer-store'
+import { useComposerHasText, type ComposerStore } from './composer-store'
 import type { AgentSurfaceSnapshot } from './chat-surface-agent'
 import type { WindowedChatSurfaceProps } from './chat-surface-types'
 import type { Agent, Attachment, SurfaceEditorBridgeElement } from './ChatTypes'
@@ -227,6 +227,60 @@ export const ChatComposerEditor = memo(function ChatComposerEditor({
       onDismissInlinePrediction={onDismissInlinePrediction}
       leadingControls={leadingControls}
     />
+  )
+})
+
+/** Positions the composer mascot with isolated composer-has-text subscription when next-intent pills are candidates. */
+const ComposerMascotWithNextIntentsSlot = memo(function ComposerMascotWithNextIntentsSlot({
+  composerMascot,
+  composerStore,
+}: {
+  composerMascot: ReactNode
+  composerStore: ComposerStore
+}) {
+  const composerHasText = useComposerHasText(composerStore)
+  return (
+    <div
+      className={[
+        'pointer-events-none absolute right-4 z-10 -translate-y-[80%] transition-[top]',
+        composerHasText ? 'top-0' : '-top-[2.375rem]',
+      ].join(' ')}
+    >
+      {composerMascot}
+    </div>
+  )
+})
+
+/** Renders the composer mascot overlay without letting composer text transitions re-render ChatSurface. */
+export const ComposerMascotSlot = memo(function ComposerMascotSlot({
+  composerMascot,
+  composerStore,
+  goalStripOccupiesRow,
+  hasCandidateNextIntents,
+}: {
+  composerMascot: ReactNode
+  composerStore: ComposerStore
+  goalStripOccupiesRow: boolean
+  hasCandidateNextIntents: boolean
+}) {
+  if (!composerMascot) return null
+  if (!goalStripOccupiesRow && hasCandidateNextIntents) {
+    return (
+      <ComposerMascotWithNextIntentsSlot
+        composerMascot={composerMascot}
+        composerStore={composerStore}
+      />
+    )
+  }
+  return (
+    <div
+      className={[
+        'pointer-events-none absolute right-4 z-10 -translate-y-[80%] transition-[top]',
+        goalStripOccupiesRow ? '-top-[2.375rem]' : 'top-0',
+      ].join(' ')}
+    >
+      {composerMascot}
+    </div>
   )
 })
 

@@ -1,4 +1,6 @@
+import { Globe } from 'lucide-react'
 import { t } from '@/lib/i18n'
+import { dispatchOpenAgentBrowser } from '@/lib/browser-history-client'
 import { summarizeParams } from '@/lib/tool-param-summary'
 import { extractQuickForgeTiming } from '@/lib/tool-execution-events'
 import {
@@ -99,8 +101,25 @@ export class McpToolRenderer {
             const input = detailed ? stringifyValue(params) : ''
             const output = toolOutputText(this.toolName, params, result, isStreaming)
             const details = detailed ? stringifyValue(result?.details) : ''
+            const isBrowserMcp = serverName === 'browser' || serverName === 'desktop-browser'
             return (
               <div className="mt-3 space-y-3">
+                {isBrowserMcp ? (
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      data-open-agent-browser-tool-card="true"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors duration-(--quickforge-dur-fast) hover:bg-muted hover:text-foreground active:scale-[0.97]"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        dispatchOpenAgentBrowser()
+                      }}
+                    >
+                      <Globe className="size-3.5 shrink-0" />
+                      <span>{t('liveBrowserOpenInAgentTab')}</span>
+                    </button>
+                  </div>
+                ) : null}
                 {input ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('input')}</div>{renderCodeBlock(input, 'json')}</div> : null}
                 {output ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('output')}</div>{renderCodeBlock(output, outputLanguageFromText(output))}</div> : null}
                 {details ? <div><div className="mb-1 text-xs font-medium text-muted-foreground">{t('details')}</div>{renderCodeBlock(details, 'json')}</div> : null}

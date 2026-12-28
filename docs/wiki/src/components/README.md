@@ -758,9 +758,10 @@ SSH 远端执行前端交互层：统一消费 `useSshStore` 状态与事件流�
 桌面端、npm CLI、Web 浏览器与局域网端共用右侧唯一的 `browser` 标签（原桌面端独立 `agent-browser` 标签已合并移除）：
 
 - **双模渲染**：普通 `http(s)` 网页默认经 `useLiveBrowserSession` + `browser-stream-client.ts` 连 `/api/browser/stream`，在 `LiveBrowserViewport` 的 `<canvas>` 上实时接收 CDP Screencast 画面并转发鼠标、滚轮、键盘、中文 IME 与粘贴；工作区文件预览（`/api/workspace/preview/...`）与图片预览保持原有 `<img>` / `<iframe>` 分支；未检测到本机 Chromium 或用户手动切换时回退标准 `<iframe>`。
-- **实时联动与中间态保护**：Agent 调用 `mcp__browser__*` 时 `useAppEventBridges` 自动切到/打开右侧 `browser` 标签，工具栏展示 `activeAction` 状态并在 `click` / `type` 坐标叠加 550ms 自动消失的脉冲高亮圈（无侵入目标页面 DOM）；用户聚焦编辑地址栏时后台推送不覆写输入草稿，提交新 URL 后忽略晚到的旧状态。
+- **实时联动与中间态保护**：Agent 调用 `mcp__browser__*` 时 `useAppEventBridges` 自动切到/打开右侧 `browser` 标签（切会话时自动重置去重标记，同时监听 `OPEN_AGENT_BROWSER_EVENT` 支持从对话 MCP 卡片、`+` 菜单与落地页手动重开），工具栏（`WebPreviewToolbar`）展示 `activeAction` 状态并在 `click` / `type` 坐标叠加 550ms 自动消失的脉冲高亮圈（无侵入目标页面 DOM）；用户聚焦编辑地址栏时后台推送不覆写输入草稿，提交新 URL 后忽略晚到的旧状态。
+- **会话级持久化与操作轨迹回看**：主会话 `agent-browser:<sessionId>` 标签按 `projectId + sessionId`（含无项目 `global-workspace`）持久化并在读取时按会话 ID 隔离防串台（排除 `:subagent:` 临时上下文）。后端经 SQLite v24（`session_browser_states` / `session_browser_actions`，随 `sessions` 外键级联删除）与 `session-assets` 持久化每次工具操作摘要、坐标高亮、页面快照及最新状态，通过 `GET/DELETE /api/browser/history` 与 WebSocket `history` / `history_state` / `history_cleared` 事件实时同步。前端由 `useAgentBrowserHistory`（带单调代次防晚到旧响应覆盖 + 实时推送无损合并）、`AgentBrowserSnapshotStage` 与 `BrowserActionHistoryPanel` 承担：实时浏览器空闲回收或重启后自动展示最后保存快照与操作轨迹并支持一键显式恢复（不自动反向 navigate），实时运行中也可随时展开抽屉筛选步骤与回看任意历史步骤截图。
 
-验证：`tests/frontend/live-browser.test.ts`、`tests/frontend/web-preview-image.test.ts`。设计与安全边界见 [全栈统一内嵌 CDP 浏览器架构](../../../architecture/desktop-agent-browser.zh-CN.md)。
+验证：`tests/frontend/live-browser.test.ts`、`tests/frontend/agent-browser-history.test.ts`、`tests/frontend/web-preview-image.test.ts`、`tests/server/browser-history.test.mjs`。设计与安全边界见 [全栈统一内嵌 CDP 浏览器架构](../../../architecture/desktop-agent-browser.zh-CN.md)。
 
 ## Bot 过程页签（`bot-process`，2026-12-18）
 

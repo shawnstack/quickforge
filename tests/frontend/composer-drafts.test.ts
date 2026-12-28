@@ -238,4 +238,22 @@ describe('composer drafts', () => {
     expect(guard.isCurrent(restoreVersion)).toBe(false)
     expect(guard.isCurrent(guard.version())).toBe(true)
   })
+
+  it('reuses parsed draft cache across consecutive saves while picking up external localStorage writes', async () => {
+    const parseSpy = vi.spyOn(JSON, 'parse')
+    try {
+      await saveComposerDraft('session:s1', { text: 'v1', attachments: [] }, { scope: 'global', sessionId: 's1' })
+      await saveComposerDraft('session:s1', { text: 'v2', attachments: [] }, { scope: 'global', sessionId: 's1' })
+      await loadComposerDraft('session:s1')
+      expect(parseSpy).toHaveBeenCalledTimes(0)
+
+      globalThis.localStorage.setItem(draftsKey, JSON.stringify({
+        'session:s1': { text: 'external', updatedAt: '2026-01-01T00:00:00.000Z' },
+      }))
+      await expect(loadComposerDraft('session:s1')).resolves.toEqual({ text: 'external', attachments: [] })
+      expect(parseSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      parseSpy.mockRestore()
+    }
+  })
 })

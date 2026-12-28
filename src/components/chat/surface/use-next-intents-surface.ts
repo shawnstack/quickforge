@@ -6,12 +6,12 @@ import {
   type NextIntentItem,
 } from '@/lib/next-intents-parser'
 import { useNextIntentsStore } from '@/stores/next-intents-store'
-import { useComposerHasText, type ComposerStore } from './composer-store'
-import { NextIntentsStrip } from './NextIntentsStrip'
+import type { ComposerStore } from './composer-store'
+import { ComposerNextIntentsSlot, NextIntentsStrip } from './NextIntentsStrip'
 import type { AgentSurfaceSnapshot } from './chat-surface-agent'
 import type { Attachment } from './ChatTypes'
 
-export { NextIntentsStrip }
+export { ComposerNextIntentsSlot, NextIntentsStrip }
 
 export type InlineComposerPrediction = {
   signature: string
@@ -26,13 +26,13 @@ type UseChatSurfaceNextIntentsParams = {
   isReplyWaiting: boolean
   leaseObserver: boolean
   turnSummaryVisible: boolean
-  composerStore: ComposerStore
+  composerStore?: ComposerStore
   composerDockRef: RefObject<HTMLDivElement | null>
   applyEditorText: (text: string) => void
   sendMessage: (text: string, attachments?: Attachment[]) => Promise<void> | void
 }
 
-/** Resolve visible next-intent suggestions and inline ghost prediction for the active ChatSurface. */
+/** Resolve candidate next-intent suggestions and inline ghost prediction without subscribing ChatSurface to composer typing. */
 export function useChatSurfaceNextIntents({
   sessionId,
   snapshot,
@@ -41,13 +41,11 @@ export function useChatSurfaceNextIntents({
   isReplyWaiting,
   leaseObserver,
   turnSummaryVisible,
-  composerStore,
   composerDockRef,
   applyEditorText,
   sendMessage,
 }: UseChatSurfaceNextIntentsParams) {
   const settings = useNextIntentsSettings()
-  const composerHasText = useComposerHasText(composerStore)
   const liveRecord = useNextIntentsStore((state) => (sessionId ? state.bySession[sessionId] ?? null : null))
   const dismissedPillsSignature = useNextIntentsStore((state) => (sessionId ? state.dismissedPillsSignatureBySession[sessionId] ?? null : null))
   const dismissedInlineSignature = useNextIntentsStore((state) => (sessionId ? state.dismissedInlineSignatureBySession[sessionId] ?? null : null))
@@ -85,12 +83,16 @@ export function useChatSurfaceNextIntents({
   const activeSignature = activeTurnData?.signature ?? null
   const pillsDismissed = Boolean(activeSignature && dismissedPillsSignature === activeSignature)
   const inlineDismissed = Boolean(activeSignature && dismissedInlineSignature === activeSignature)
-  const pillItems = settings.pillsEnabled && !pillsDismissed && !composerHasText && activeTurnData && activeTurnData.items.length > 0
+  const pillItems = settings.pillsEnabled && !pillsDismissed && activeTurnData && activeTurnData.items.length > 0
     ? activeTurnData.items
     : null
-  const inlinePrediction: InlineComposerPrediction | null = settings.inlineEnabled && !inlineDismissed && activeTurnData?.prediction?.text
-    ? { signature: activeTurnData.signature, text: activeTurnData.prediction.text }
+  const predictionText = settings.inlineEnabled && !inlineDismissed
+    ? (activeTurnData?.prediction?.text ?? null)
     : null
+  const inlinePrediction = useMemo<InlineComposerPrediction | null>(
+    () => (activeSignature && predictionText ? { signature: activeSignature, text: predictionText } : null),
+    [activeSignature, predictionText],
+  )
 
   const handleFillNextIntent = useCallback((item: NextIntentItem) => {
     applyEditorText(item.prompt || item.label)

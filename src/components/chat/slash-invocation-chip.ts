@@ -103,6 +103,11 @@ export type SlashChipEnv = {
   observeResize(element: HTMLElement, callback: () => void): () => void
 }
 
+const FONT_METRIC_KEYS = [
+  'fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight',
+  'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+] as const
+
 const EMPTY_METRICS: SlashChipTextMetrics = {
   fontFamily: '',
   fontSize: '',
@@ -209,6 +214,20 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
   let preeditEl: HTMLElement | null = null
   let stopTextareaResizeObserve: (() => void) | null = null
   let stopShellResizeObserve: (() => void) | null = null
+  let lastAppliedFont: SlashChipTextMetrics | null = null
+  let lastGeometry: { left: string; top: string; width: string | null; height: string | null } | null = null
+  let scrollSyncFrame: number | null = null
+
+  const cancelScheduledScrollSync = () => {
+    if (scrollSyncFrame === null) return
+    if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(scrollSyncFrame)
+    }
+    scrollSyncFrame = null
+  }
+
+  const sameFontMetrics = (a: SlashChipTextMetrics | null, b: SlashChipTextMetrics) =>
+    Boolean(a && FONT_METRIC_KEYS.every((key) => a[key] === b[key]))
 
   const readText = () => {
     const currentEditor = panel.querySelector<MessageEditorElement>('.qf-message-editor')
@@ -253,6 +272,19 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     if (typeof textarea.scrollTop === 'number' && typeof ghost.scrollTop === 'number') ghost.scrollTop = textarea.scrollTop
   }
 
+  const scheduleScrollSync = () => {
+    if (!ghost || !textarea) return
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      handleScroll()
+      return
+    }
+    if (scrollSyncFrame !== null) return
+    scrollSyncFrame = window.requestAnimationFrame(() => {
+      scrollSyncFrame = null
+      handleScroll()
+    })
+  }
+
   const handleSelectionChange = () => {
     if (!invocation || composing || !textarea) return
     if (typeof textarea.isConnected === 'boolean' && !textarea.isConnected) return
@@ -284,14 +316,12 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     textarea.addEventListener('scroll', handleScroll)
     globalThis.document?.addEventListener?.('selectionchange', handleSelectionChange)
     stopTextareaResizeObserve = env.observeResize(textarea, () => {
-      syncGeometry()
-      syncSpacer()
+      syncMetricsAndLayout()
     })
     const currentShell = shell
     if (currentShell && currentShell !== textarea) {
       stopShellResizeObserve = env.observeResize(currentShell, () => {
-        syncGeometry()
-        syncSpacer()
+        syncMetricsAndLayout()
       })
     }
   }
@@ -309,6 +339,7 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
   }
 
   const teardown = () => {
+    cancelScheduledScrollSync()
     detachListeners()
     overlay?.remove()
     overlay = null
@@ -317,6 +348,8 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     spacer = null
     textNode = null
     preeditEl = null
+    lastAppliedFont = null
+    lastGeometry = null
     textarea?.classList?.remove(SLASH_INVOCATION_TEXT_CLASS)
     invocation = null
     preeditText = null
@@ -348,20 +381,15 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     ghost.append(chipEl, spacer, textNode, preeditEl)
   }
 
-  const syncGhostFont = () => {
-    if (!ghost || !textarea) return
+  const syncGhostFont = (): SlashChipTextMetrics | null => {
+    if (!ghost || !textarea) return null
     const metrics = env.getFont(textarea)
-    const style = ghost.style
-    style.fontFamily = metrics.fontFamily
-    style.fontSize = metrics.fontSize
-    style.fontWeight = metrics.fontWeight
-    style.letterSpacing = metrics.letterSpacing
-    style.lineHeight = metrics.lineHeight
-    style.tabSize = metrics.tabSize
-    style.paddingTop = metrics.paddingTop
-    style.paddingRight = metrics.paddingRight
-    style.paddingBottom = metrics.paddingBottom
-    style.paddingLeft = metrics.paddingLeft
+    if (!sameFontMetrics(lastAppliedFont, metrics)) {
+      const style = ghost.style
+      for (const key of FONT_METRIC_KEYS) style[key] = metrics[key]
+      lastAppliedFont = metrics
+    }
+    return metrics
   }
 
   const syncGeometry = () => {
@@ -369,23 +397,44 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     if (typeof shell.getBoundingClientRect !== 'function' || typeof textarea.getBoundingClientRect !== 'function') return
     const shellRect = shell.getBoundingClientRect()
     const textareaRect = textarea.getBoundingClientRect()
-    overlay.style.left = `${textareaRect.left - shellRect.left}px`
-    overlay.style.top = `${textareaRect.top - shellRect.top}px`
-    if (Number.isFinite(textarea.clientWidth)) overlay.style.width = `${textarea.clientWidth}px`
-    if (Number.isFinite(textarea.clientHeight)) overlay.style.height = `${textarea.clientHeight}px`
+    const left = `${textareaRect.left - shellRect.left}px`
+    const top = `${textareaRect.top - shellRect.top}px`
+    const width = Number.isFinite(textarea.clientWidth) ? `${textarea.clientWidth}px` : null
+    const height = Number.isFinite(textarea.clientHeight) ? `${textarea.clientHeight}px` : null
+    if (
+      lastGeometry
+      && lastGeometry.left === left
+      && lastGeometry.top === top
+      && lastGeometry.width === width
+      && lastGeometry.height === height
+    ) {
+      return
+    }
+    overlay.style.left = left
+    overlay.style.top = top
+    if (width !== null) overlay.style.width = width
+    if (height !== null) overlay.style.height = height
+    lastGeometry = { left, top, width, height }
   }
 
-  const syncSpacer = () => {
+  const syncSpacer = (cachedMetrics?: SlashChipTextMetrics | null) => {
     if (!invocation || !spacer || !chipEl || !textarea) return
-    const metrics = env.getFont(textarea)
+    const metrics = cachedMetrics ?? env.getFont(textarea)
     const prefixWidth = env.measure(invocation.cmd, metrics)
     const chipWidth = env.measureElementWidth(chipEl)
     spacer.style.width = `${slashChipSpacerWidth(prefixWidth, chipWidth)}px`
   }
 
-  const render = (text: string) => {
+  const syncMetricsAndLayout = () => {
     if (!invocation) return
-    syncGhostFont()
+    const metrics = syncGhostFont()
+    syncGeometry()
+    syncSpacer(metrics)
+    handleScroll()
+  }
+
+  const render = (text: string, syncLayout = false) => {
+    if (!invocation) return
     let taskText = text.slice(invocation.cmd.length)
     let preedit = ''
     if (composing && preeditText !== null) {
@@ -394,11 +443,13 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
       }
       preedit = preeditText
     }
-    if (textNode) textNode.textContent = taskText
-    if (preeditEl) preeditEl.textContent = preedit
-    syncGeometry()
-    syncSpacer()
-    handleScroll()
+    if (textNode && textNode.textContent !== taskText) textNode.textContent = taskText
+    if (preeditEl && preeditEl.textContent !== preedit) preeditEl.textContent = preedit
+    if (syncLayout) {
+      syncMetricsAndLayout()
+      return
+    }
+    scheduleScrollSync()
   }
 
   const engage = (next: SlashInvocation) => {
@@ -410,12 +461,14 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
     const previous = invocation
     invocation = next
     dismissedCmd = null
+    lastAppliedFont = null
+    lastGeometry = null
     if (!overlay) buildOverlay()
     else if (overlay.parentElement !== shell) shell?.append(overlay)
     if (!chipEl || !previous || previous.cmd !== next.cmd || previous.kind !== next.kind) renderChipContent(next)
     attachListeners()
     textarea?.classList?.add(SLASH_INVOCATION_TEXT_CLASS)
-    render(readText())
+    render(readText(), true)
   }
 
   const update = (text?: string) => {
@@ -429,7 +482,10 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
       teardown()
       return
     }
-    if (!overlay || !overlay.isConnected || !textarea || (typeof textarea.isConnected === 'boolean' && !textarea.isConnected)) {
+    let rebuilt = false
+    const overlayDisconnected = !overlay || (typeof overlay.isConnected === 'boolean' ? !overlay.isConnected : !overlay.parentElement)
+    const textareaDisconnected = !textarea || (typeof textarea.isConnected === 'boolean' && !textarea.isConnected)
+    if (overlayDisconnected || textareaDisconnected) {
       detachListeners()
       if (!resolveTargets()) {
         teardown()
@@ -441,12 +497,15 @@ export function createSlashInvocationChip(options: { panel: HTMLElement; env?: P
       chipEl = null
       spacer = null
       textNode = null
+      lastAppliedFont = null
+      lastGeometry = null
       buildOverlay()
       renderChipContent(invocation)
       attachListeners()
       textarea?.classList?.add(SLASH_INVOCATION_TEXT_CLASS)
+      rebuilt = true
     }
-    render(value)
+    render(value, rebuilt)
   }
 
   const clear = () => {

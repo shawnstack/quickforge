@@ -1,11 +1,13 @@
-import { ArrowLeft, ArrowRight, Bot, ExternalLink, Globe, RefreshCw, Square } from 'lucide-react'
+import { Bot, Globe, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@/lib/i18n'
-import { Button } from '@/components/ui/button'
+import { AgentBrowserSnapshotStage } from '@/components/preview/AgentBrowserSnapshotStage'
+import { BrowserActionHistoryPanel } from '@/components/preview/BrowserActionHistoryPanel'
 import { PreviewErrorState } from '@/components/preview/PreviewErrorState'
 import { LiveBrowserViewport } from '@/components/preview/LiveBrowserViewport'
-import { WebPreviewMoreMenu } from '@/components/preview/WebPreviewMoreMenu'
+import { WebPreviewToolbar } from '@/components/preview/WebPreviewToolbar'
 import { classifyPreviewIssue, workspacePreviewCheckUrl, type PreviewIssue } from '@/components/preview/preview-error'
+import { useAgentBrowserHistory } from '@/components/preview/useAgentBrowserHistory'
 import {
   buildImagePreviewSrc,
   clampImageZoom,
@@ -33,7 +35,7 @@ type WebPreviewContentProps = {
 /** 右侧统一浏览器面板：网页默认走全栈实时 CDP 视窗，工作区文件/图片与降级态回退现有 DOM/iframe 预览。 */
 export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUrlChange, projectId, externalReloadToken = 0 }: WebPreviewContentProps) {
   const normalized = useMemo(() => normalizePreviewUrl(url, projectId), [projectId, url])
-  const [draftState, setDraftState] = useState({ sourceUrl: url, value: normalized.displayUrl })
+  const [draftState, setDraftState] = useState({ sourceUrl: url, value: normalized.displayUrl, edited: false })
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -45,6 +47,8 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   })
   const [previewCheck, setPreviewCheck] = useState<{ key: string; issue: PreviewIssue | null; contentType?: string } | null>(null)
   const [imageLoadState, setImageLoadState] = useState<{ key: string; naturalWidth: number; naturalHeight: number; failed: boolean } | null>(null)
+  const [historyOpenPreference, setHistoryOpenPreference] = useState<boolean | null>(null)
+  const [selectedActionId, setSelectedActionId] = useState<string | null>(null)
 
   const menuRef = useRef<HTMLDivElement | null>(null)
   const urlInputRef = useRef<HTMLInputElement | null>(null)
@@ -72,7 +76,13 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   const isImagePreview = isWorkspacePreview
     ? (isImageContentType(checkedContentType) || inferArtifactKind(workspacePreviewPath) === 'image')
     : isImagePreviewPath(previewUrl)
+  const isAgentBrowser = isAgentBrowserSessionId(browserSessionId)
   const liveEligible = !isWorkspacePreview && !isImagePreview
+
+  const history = useAgentBrowserHistory({
+    browserSessionId,
+    enabled: isAgentBrowser,
+  })
 
   const live = useLiveBrowserSession({
     browserSessionId,
@@ -82,8 +92,14 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
     externalReloadToken,
     isEditingAddress: () => inputFocusedRef.current || (typeof document !== 'undefined' && document.activeElement === urlInputRef.current),
     onSyncedUrl: (nextUrl) => {
-      setDraftState({ sourceUrl: nextUrl, value: nextUrl })
+      setDraftState({ sourceUrl: nextUrl, value: nextUrl, edited: false })
       onUrlChange(nextUrl)
+    },
+    onHistoryAction: history.handleLiveHistoryAction,
+    onHistoryState: history.handleLiveHistoryState,
+    onHistoryCleared: () => {
+      setSelectedActionId(null)
+      history.handleLiveHistoryCleared()
     },
   })
 
@@ -128,7 +144,10 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   const iframeSandbox = isWorkspacePreview
     ? 'allow-scripts allow-same-origin allow-forms'
     : 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals allow-pointer-lock'
-  const draftUrl = draftState.sourceUrl === url ? draftState.value : normalized.displayUrl
+  const persistedLastUrl = isAgentBrowser ? (history.state?.lastUrl || '') : ''
+  const draftUrl = draftState.sourceUrl === url && draftState.edited
+    ? draftState.value
+    : (normalized.displayUrl || persistedLastUrl)
 
   useEffect(() => {
     if (!menuOpen) return
@@ -229,7 +248,8 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
       return
     }
     setError('')
-    setDraftState({ sourceUrl: result.displayUrl, value: result.displayUrl })
+    setSelectedActionId(null)
+    setDraftState({ sourceUrl: result.displayUrl, value: result.displayUrl, edited: false })
     onUrlChange(result.displayUrl)
 
     const targetIsWorkspace = result.url.startsWith('/api/workspace/preview/')
@@ -250,6 +270,10 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
         live.stop()
         return
       }
+      if (isAgentBrowser && !live.liveState?.running && persistedLastUrl) {
+        applyUrl(persistedLastUrl)
+        return
+      }
       if (!previewUrl && !live.liveState?.url) return
       live.reload()
       return
@@ -259,20 +283,50 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   }
 
   function openInBrowser() {
-    const targetUrl = useLiveBrowser ? (live.liveState?.url || previewUrl) : previewUrl
+    const targetUrl = useLiveBrowser ? (live.liveState?.url || previewUrl || persistedLastUrl) : previewUrl
     if (!targetUrl) return
     window.open(targetUrl, '_blank', 'noopener,noreferrer')
   }
 
-  const isAgentBrowser = isAgentBrowserSessionId(browserSessionId)
-  const effectiveActiveUrl = useLiveBrowser ? (live.liveState?.url || previewUrl) : previewUrl
-  const showLiveViewport = useLiveBrowser && Boolean(
+  const effectiveActiveUrl = useLiveBrowser ? (live.liveState?.url || previewUrl || persistedLastUrl) : previewUrl
+  const selectedAction = useMemo(
+    () => (selectedActionId ? history.actions.find((item) => item.id === selectedActionId) ?? null : null),
+    [history.actions, selectedActionId],
+  )
+  const isLiveRunning = Boolean(live.liveState?.running || live.liveState?.isLoading || live.liveState?.activeAction || live.latestFrame)
+  const hasPersistedSnapshot = Boolean(
+    history.state && (history.state.lastUrl || history.state.lastScreenshotUrl || history.state.stepCount > 0),
+  )
+  const isDormantSnapshot = Boolean(
+    isAgentBrowser
+    && useLiveBrowser
+    && live.liveState
+    && !isLiveRunning
+    && hasPersistedSnapshot,
+  )
+  const isAgentEmptyState = Boolean(
+    isAgentBrowser
+    && useLiveBrowser
+    && live.connectionStatus === 'open'
+    && live.liveState
+    && !isLiveRunning
+    && history.loaded
+    && !hasPersistedSnapshot
+    && !previewUrl,
+  )
+  const showSnapshotStage = Boolean(isAgentBrowser && useLiveBrowser && (selectedAction || isDormantSnapshot))
+  const showLiveViewport = useLiveBrowser && !showSnapshotStage && !isAgentEmptyState && Boolean(
     previewUrl
     || live.liveState?.url
     || live.liveState?.running
     || live.liveState?.isLoading
     || live.liveState?.activeAction
     || isAgentBrowser,
+  )
+  const historyPanelOpen = history.active && (
+    historyOpenPreference !== null
+      ? historyOpenPreference
+      : (isDormantSnapshot && history.totalActions > 0)
   )
   const fallbackNotice = liveEligible && renderMode === 'auto' && live.liveState && !live.liveState.available
     ? (live.liveState.unavailableReason || t('liveBrowserFallbackHint'))
@@ -281,122 +335,86 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border p-3">
-        <form
-          className="flex items-center gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            applyUrl()
-          }}
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={goBack}
-            disabled={useLiveBrowser ? !live.liveState?.canGoBack : (!previewUrl || isImagePreview)}
-            aria-label={t('back')}
-            title={t('back')}
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
-          {useLiveBrowser ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={live.goForward}
-              disabled={!live.liveState?.canGoForward}
-              aria-label={t('forward')}
-              title={t('forward')}
-            >
-              <ArrowRight className="size-4" />
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={refreshPreview}
-            disabled={!effectiveActiveUrl && !live.liveState?.isLoading}
-            aria-label={useLiveBrowser && live.liveState?.isLoading ? t('stopLoading') : t('refreshPreview')}
-            title={useLiveBrowser && live.liveState?.isLoading ? t('stopLoading') : t('refreshPreview')}
-          >
-            {useLiveBrowser && live.liveState?.isLoading ? <Square className="size-3.5" /> : <RefreshCw className="size-4" />}
-          </Button>
-          <label className="mx-auto flex h-9 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-3 text-sm transition-colors focus-within:border-ring focus-within:bg-background">
-            <span className="sr-only">{t('previewUrl')}</span>
-            {isAgentBrowser ? (
-              <span
-                data-agent-browser-badge="true"
-                title={t('liveBrowserAgentSessionTooltip')}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-background/90 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-              >
-                <Bot className="size-3 shrink-0" />
-                <span>{t('liveBrowserAgentBadge')}</span>
-              </span>
-            ) : null}
-            <input
-              ref={urlInputRef}
-              value={draftUrl}
-              onFocus={() => { inputFocusedRef.current = true }}
-              onBlur={() => { inputFocusedRef.current = false }}
-              onChange={(event) => {
-                setDraftState({ sourceUrl: url, value: event.target.value })
-                if (error) setError('')
-              }}
-              placeholder={t('previewUrlPlaceholder')}
-              className="min-w-0 flex-1 bg-transparent text-center text-sm outline-none"
-            />
-          </label>
-          <Button type="button" variant="ghost" size="icon" onClick={openInBrowser} disabled={!effectiveActiveUrl} aria-label={t('openInBrowser')} title={t('openInBrowser')}>
-            <ExternalLink className="size-4" />
-          </Button>
-          <WebPreviewMoreMenu
-            menuRef={menuRef}
-            menuOpen={menuOpen}
-            onToggleMenu={() => setMenuOpen((value) => !value)}
-            onCloseMenu={() => setMenuOpen(false)}
-            isImagePreview={isImagePreview}
-            imageZoomMode={imageZoomMode}
-            zoom={zoom}
-            naturalSize={hasNaturalSize && activeImageLoad ? { width: activeImageLoad.naturalWidth, height: activeImageLoad.naturalHeight } : null}
-            liveEligible={liveEligible}
-            liveAvailable={liveAvailable}
-            useLiveBrowser={useLiveBrowser}
-            onStepZoom={(direction) => (isImagePreview ? stepImageZoom(direction) : stepFrameZoom(direction))}
-            onResetOrFitZoom={() => (isImagePreview ? setImageFitMode() : resetFrameZoom())}
-            onSetImageFitMode={setImageFitMode}
-            onSetImageActualSize={setImageActualSize}
-            onSelectRenderMode={setRenderMode}
-          />
-        </form>
-        {visibleError ? <div className="text-xs text-destructive">{visibleError}</div> : null}
-        {!visibleError && fallbackNotice ? <div className="text-xs text-muted-foreground">{fallbackNotice}</div> : null}
-      </div>
+      <WebPreviewToolbar
+        useLiveBrowser={useLiveBrowser}
+        isAgentBrowser={isAgentBrowser}
+        isImagePreview={isImagePreview}
+        canGoBack={useLiveBrowser ? Boolean(live.liveState?.canGoBack) : Boolean(previewUrl && !isImagePreview)}
+        canGoForward={Boolean(live.liveState?.canGoForward)}
+        isLoading={Boolean(live.liveState?.isLoading)}
+        effectiveActiveUrl={effectiveActiveUrl}
+        draftUrl={draftUrl}
+        urlInputRef={urlInputRef}
+        menuRef={menuRef}
+        menuOpen={menuOpen}
+        imageZoomMode={imageZoomMode}
+        zoom={zoom}
+        naturalSize={hasNaturalSize && activeImageLoad ? { width: activeImageLoad.naturalWidth, height: activeImageLoad.naturalHeight } : null}
+        liveEligible={liveEligible}
+        liveAvailable={liveAvailable}
+        historyActive={history.active}
+        historyPanelOpen={historyPanelOpen}
+        historyTotalActions={history.totalActions}
+        visibleError={visibleError}
+        fallbackNotice={fallbackNotice}
+        onSubmitUrl={() => applyUrl()}
+        onGoBack={goBack}
+        onGoForward={live.goForward}
+        onRefresh={refreshPreview}
+        onInputFocus={() => { inputFocusedRef.current = true }}
+        onInputBlur={() => { inputFocusedRef.current = false }}
+        onDraftChange={(value) => {
+          setDraftState({ sourceUrl: url, value, edited: true })
+          if (error) setError('')
+        }}
+        onToggleHistory={() => setHistoryOpenPreference((prev) => !(prev !== null ? prev : historyPanelOpen))}
+        onOpenInBrowser={openInBrowser}
+        onToggleMenu={() => setMenuOpen((value) => !value)}
+        onCloseMenu={() => setMenuOpen(false)}
+        onStepZoom={(direction) => (isImagePreview ? stepImageZoom(direction) : stepFrameZoom(direction))}
+        onResetOrFitZoom={() => (isImagePreview ? setImageFitMode() : resetFrameZoom())}
+        onSetImageFitMode={setImageFitMode}
+        onSetImageActualSize={setImageActualSize}
+        onSelectRenderMode={setRenderMode}
+      />
 
-      <div className="min-h-0 flex-1">
-        {activePreviewIssue ? (
-          <PreviewErrorState issue={activePreviewIssue} onRetry={refreshPreview} />
-        ) : checkingPreview ? (
-          <div className="flex h-full items-center justify-center text-sm">
-            <RefreshCw className="mr-2 size-4 animate-spin" />
-            {t('previewChecking')}
-          </div>
-        ) : showLiveViewport ? (
-          <LiveBrowserViewport
-            isAgentBrowser={isAgentBrowser}
-            state={live.liveState}
-            connectionStatus={live.connectionStatus}
-            latestFrame={live.latestFrame}
-            latestHighlight={live.latestHighlight}
-            onViewportChange={live.setViewport}
-            onMouse={live.sendMouse}
-            onWheel={live.sendWheel}
-            onKey={live.sendKey}
-            onInsertText={live.insertText}
-          />
-        ) : previewUrl && workspacePreviewReady ? (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1">
+          {activePreviewIssue ? (
+            <PreviewErrorState issue={activePreviewIssue} onRetry={refreshPreview} />
+          ) : checkingPreview ? (
+            <div className="flex h-full items-center justify-center text-sm">
+              <RefreshCw className="mr-2 size-4 animate-spin" />
+              {t('previewChecking')}
+            </div>
+          ) : showSnapshotStage ? (
+            <AgentBrowserSnapshotStage
+              selectedAction={selectedAction}
+              persistedState={history.state}
+              isLiveRunning={isLiveRunning}
+              onReturnToLive={() => setSelectedActionId(null)}
+              onResumeUrl={(targetUrl) => applyUrl(targetUrl)}
+            />
+          ) : isAgentEmptyState ? (
+            <div data-browser-agent-empty="true" className="flex h-full flex-col items-center justify-center px-8 text-center">
+              <Bot className="size-12 stroke-[1.5] text-muted-foreground/60" />
+              <div className="mt-4 text-base font-medium text-foreground">{t('liveBrowserAgentEmptyTitle')}</div>
+              <div className="mt-2 max-w-xs text-xs leading-5 text-muted-foreground">{t('liveBrowserAgentEmptyDescription')}</div>
+            </div>
+          ) : showLiveViewport ? (
+            <LiveBrowserViewport
+              isAgentBrowser={isAgentBrowser}
+              state={live.liveState}
+              connectionStatus={live.connectionStatus}
+              latestFrame={live.latestFrame}
+              latestHighlight={live.latestHighlight}
+              onViewportChange={live.setViewport}
+              onMouse={live.sendMouse}
+              onWheel={live.sendWheel}
+              onKey={live.sendKey}
+              onInsertText={live.insertText}
+            />
+          ) : previewUrl && workspacePreviewReady ? (
           isImagePreview ? (
             <div
               ref={imageViewportRef}
@@ -459,6 +477,29 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
             <div className="mt-4 max-w-xs text-base leading-6">{t('noPreviewUrlDescription')}</div>
           </div>
         )}
+        </div>
+        {historyPanelOpen ? (
+          <BrowserActionHistoryPanel
+            actions={history.actions}
+            totalActions={history.totalActions}
+            hasMore={history.hasMore}
+            loading={history.loading}
+            loadingMore={history.loadingMore}
+            clearing={history.clearing}
+            selectedActionId={selectedActionId}
+            onSelectAction={(action) => setSelectedActionId(action ? action.id : null)}
+            onOpenUrl={(targetUrl) => applyUrl(targetUrl)}
+            onLoadMore={() => { void history.loadMore() }}
+            onClear={() => {
+              setSelectedActionId(null)
+              void history.clearHistory()
+            }}
+            onClose={() => {
+              setSelectedActionId(null)
+              setHistoryOpenPreference(false)
+            }}
+          />
+        ) : null}
       </div>
     </div>
   )

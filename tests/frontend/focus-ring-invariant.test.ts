@@ -24,7 +24,7 @@ const EXEMPTIONS: FocusRingExemption[] = [
     reason: 'Composer 输入框，焦点反馈由 .quickforge-composer:focus-within 的边框/阴影承接（见 src/styles/chat/composer.css）；再加环会与设计里的一整块 composer 描边重复。',
   },
   {
-    file: 'src/components/preview/WebPreviewContent.tsx',
+    file: 'src/components/preview/WebPreviewToolbar.tsx',
     tag: 'input',
     classNameIncludes: 'text-center',
     reason: 'URL 输入框自身去环，焦点环由外层胶囊 <label> 的 focus-within:ring-2 承接。',

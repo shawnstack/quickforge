@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { storageDir } from './storage.mjs'
@@ -69,6 +70,26 @@ export function validateSessionAssetId(assetId) {
     throw requestError('Invalid assetId')
   }
   return assetId
+}
+
+/** 将会话关联的二进制图片资产持久化到会话资产目录并返回可安全访问的 assetId。 */
+export async function writeSessionAsset(bucket, sessionId, data, mimeType = 'image/png') {
+  const extension = MIME_TYPES.get(mimeType)
+  if (!extension) {
+    throw requestError(`Unsupported session asset mime type: ${mimeType}`)
+  }
+  const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data)
+  if (buffer.byteLength === 0) {
+    throw requestError('Image asset cannot be empty')
+  }
+  if (buffer.byteLength > MAX_SESSION_IMAGE_BYTES) {
+    throw requestError('Image asset exceeds the allowed size', 413)
+  }
+  const dir = sessionAssetsDir(bucket, sessionId)
+  const assetId = `${randomUUID()}.${extension}`
+  await fs.mkdir(dir, { recursive: true })
+  await fs.writeFile(path.join(dir, assetId), buffer)
+  return assetMetadata(assetId, mimeType, buffer.byteLength)
 }
 
 export async function readSessionAsset(bucket, sessionId, assetId) {

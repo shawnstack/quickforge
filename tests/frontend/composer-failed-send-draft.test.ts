@@ -287,4 +287,22 @@ describe('composer draft after a failed send', () => {
 
     expect(memory.get()).toBe('side draft')
   })
+
+  it('flushes a debounced empty draft immediately on view switch or unmount before the debounce timer fires', async () => {
+    vi.useFakeTimers()
+    try {
+      const harness = trackHarness(vi.fn(async () => {}))
+      typeDraft(harness, 'to be cleared')
+      expect(readStoredDrafts()[DRAFT_KEY]?.text).toBe('to be cleared')
+
+      harness.composerStore.setText('')
+      harness.wiring.handleEditorInput('')
+      expect(readStoredDrafts()[DRAFT_KEY]?.text).toBe('to be cleared')
+
+      harness.wiring.flushComposerDraft()
+      expect(readStoredDrafts()[DRAFT_KEY]).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

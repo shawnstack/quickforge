@@ -309,14 +309,14 @@ export const MessageEditor = memo(function MessageEditor({
     await addIncomingFiles(Array.from(event.dataTransfer?.files ?? []))
   }
 
-  const handleAttachClick = () => {
+  const handleAttachClick = useCallback(() => {
     fileInputRef.current?.click()
-  }
+  }, [])
 
-  const handleModelSelectClick = () => {
+  const handleModelSelectClick = useCallback(() => {
     textareaRef.current?.focus()
     requestAnimationFrame(() => onModelSelect?.())
-  }
+  }, [onModelSelect])
 
   return (
     <div

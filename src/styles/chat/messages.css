@@ -58,6 +58,11 @@
 }
 
 .qf-chat-panel .qf-assistant-message,
+.qf-chat-panel .qf-user-message {
+  contain: style;
+}
+
+.qf-chat-panel .qf-assistant-message,
 .qf-chat-panel .qf-assistant-message > .flex {
   min-width: 0;
   max-width: 100%;

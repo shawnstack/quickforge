@@ -1,4 +1,8 @@
 import { streamSimpleWithAiHttpLogging } from '../ai-http-logger.mjs'
+import {
+  assertCompletedAssistantMessage,
+  runAuxiliaryModelWithFormatRetry,
+} from '../ai-stream-retry.mjs'
 import { AI_AGENT_PROFILE_FILL_TOTAL_TIMEOUT_MS, DEFAULT_AI_MAX_RETRIES } from '../ai-provider-options.mjs'
 import { sendJson, readJsonBody, decodeSegment } from '../utils/response.mjs'
 import { readStore } from '../storage.mjs'
@@ -132,30 +136,45 @@ Rules:
 - If the user requests Chinese, write label, description, and systemPrompt in Chinese; otherwise match the user's language.`
 
   try {
-    const stream = streamSimpleWithAiHttpLogging(
-      model,
-      {
-        systemPrompt,
-        messages: [{ role: 'user', content: text, timestamp: Date.now() }],
-        tools: [],
+    const apiKey = await getApiKey(model.provider)
+    return await runAuxiliaryModelWithFormatRetry({
+      totalTimeoutMs: AI_AGENT_PROFILE_FILL_TOTAL_TIMEOUT_MS,
+      run: async ({ remainingTimeoutMs }) => {
+        const stream = streamSimpleWithAiHttpLogging(
+          model,
+          {
+            systemPrompt,
+            messages: [{ role: 'user', content: text, timestamp: Date.now() }],
+            tools: [],
+          },
+          {
+            apiKey,
+            maxTokens: 1600,
+            temperature: 0,
+            reasoning: thinkingLevel === 'off' ? undefined : thinkingLevel,
+            maxRetries: DEFAULT_AI_MAX_RETRIES,
+            maxRetryDelayMs: 60000,
+            totalTimeoutMs: remainingTimeoutMs,
+          },
+        )
+        const message = assertCompletedAssistantMessage(
+          await stream.result(),
+          'AI agent profile generation failed',
+        )
+        const content = Array.isArray(message.content)
+          ? message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n')
+          : ''
+        const parsed = normalizeAiJson(content)
+        if (!parsed) {
+          return { retry: true, error: requestError('AI did not return valid JSON', 502) }
+        }
+        try {
+          return { retry: false, value: normalizeGeneratedAgentProfile(parsed) }
+        } catch (validationError) {
+          return { retry: true, error: validationError }
+        }
       },
-      {
-        apiKey: await getApiKey(model.provider),
-        maxTokens: 1600,
-        temperature: 0,
-        reasoning: thinkingLevel === 'off' ? undefined : thinkingLevel,
-        maxRetries: DEFAULT_AI_MAX_RETRIES,
-        maxRetryDelayMs: 60000,
-        totalTimeoutMs: AI_AGENT_PROFILE_FILL_TOTAL_TIMEOUT_MS,
-      },
-    )
-    const message = await stream.result()
-    const content = Array.isArray(message.content)
-      ? message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n')
-      : ''
-    const parsed = normalizeAiJson(content)
-    if (!parsed) throw requestError('AI did not return valid JSON', 502)
-    return normalizeGeneratedAgentProfile(parsed)
+    })
   } catch (error) {
     if (error?.statusCode) throw error
     logger.warn('AI agent profile generation failed:', error?.message || error)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
 import { OPEN_BACKGROUND_TASKS_EVENT, normalizeOpenBackgroundTasksRequest } from '@/lib/background-tasks-open'
+import { OPEN_AGENT_BROWSER_EVENT, type OpenAgentBrowserDetail } from '@/lib/browser-history-client'
 import type { GoalState } from '@/lib/goal'
 import { OPEN_GOAL_SUMMARY_EVENT } from '@/lib/goal-ui'
 import { subscribeToAgentEvents } from '@/lib/server-agent'
@@ -38,15 +39,19 @@ export function useAppEventBridges(context: {
 
   const autoOpenedBrowserSessionsRef = useRef<Set<string>>(new Set())
 
-  const requestLiveBrowserPanel = useCallback((browserSessionId: string) => {
+  const requestLiveBrowserPanel = useCallback((browserSessionId: string, focusIfExisting = false) => {
     setArtifactPreviewOpen(false)
     requestWorkspaceInspector({
       projectId: currentToolProjectId,
       kind: 'browser',
       browserSessionId,
-      focusIfExisting: false,
+      focusIfExisting,
     })
   }, [currentToolProjectId, requestWorkspaceInspector, setArtifactPreviewOpen])
+
+  useEffect(() => {
+    autoOpenedBrowserSessionsRef.current.clear()
+  }, [currentSessionId])
 
   useEffect(() => subscribeToAgentEvents((event) => {
     if ((event?.type === 'agent_start' || event?.type === 'agent_end') && typeof event.sessionId === 'string') {
@@ -59,8 +64,25 @@ export function useAppEventBridges(context: {
     if (!currentSessionId || event.sessionId !== currentSessionId) return
     if (autoOpenedBrowserSessionsRef.current.has(currentSessionId)) return
     autoOpenedBrowserSessionsRef.current.add(currentSessionId)
-    requestLiveBrowserPanel(`agent-browser:${currentSessionId}`)
+    requestLiveBrowserPanel(`agent-browser:${currentSessionId}`, false)
   }), [currentSessionId, requestLiveBrowserPanel])
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<OpenAgentBrowserDetail | undefined>).detail
+      const targetSessionId = typeof detail?.sessionId === 'string' && detail.sessionId
+        ? detail.sessionId
+        : currentSessionId
+      if (!targetSessionId) return
+      if (currentSessionId && targetSessionId !== currentSessionId) return
+      const browserSessionId = typeof detail?.browserSessionId === 'string' && detail.browserSessionId
+        ? detail.browserSessionId
+        : `agent-browser:${targetSessionId}`
+      requestLiveBrowserPanel(browserSessionId, true)
+    }
+    window.addEventListener(OPEN_AGENT_BROWSER_EVENT, handler as EventListener)
+    return () => window.removeEventListener(OPEN_AGENT_BROWSER_EVENT, handler as EventListener)
+  }, [currentSessionId, requestLiveBrowserPanel])
 
   useEffect(() => {
     const handler = (event: Event) => {

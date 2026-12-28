@@ -140,8 +140,8 @@ describe('尺寸下限：球径太小就看不出 squash & stretch', () => {
   }
 
   it('输入框那只的球径不小于 46px（给过 64 → 37px，用户反馈「不如设计稿生动」）', () => {
-    const appSource = readAppSource()
-    expect(ballDiameter(appSource)).toBeGreaterThanOrEqual(46)
+    const composerMascotSource = readRepoFile('src/components/bots/mascot/ComposerBotMascot.tsx')
+    expect(ballDiameter(composerMascotSource)).toBeGreaterThanOrEqual(46)
   })
 
   it('侧栏行首那只比原来的状态圆点大，但仍只当「在动」的指示（球径 < 20px）', () => {
@@ -171,11 +171,11 @@ describe('在输入框顶上溜达', () => {
 
   it('空闲不再被强行切成走路，只有散步窗口里才演 walk', () => {
     const appSource = readAppSource()
-    const botWorkspaceSource = readRepoFile('src/hooks/useBotWorkspace.ts')
+    const composerMascotSource = readRepoFile('src/components/bots/mascot/ComposerBotMascot.tsx')
     expect(appSource).not.toContain("mascotState === 'idle' ? 'walk'")
-    expect(botWorkspaceSource).toContain('useMascotStroll(botMode && mascotState')
-    expect(appSource).toContain("state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}")
-    expect(appSource).toContain('stroll={mascotStrolling}')
+    expect(composerMascotSource).toContain('useMascotStroll(botMode && mascotState')
+    expect(composerMascotSource).toContain("state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}")
+    expect(composerMascotSource).toContain('stroll={mascotStrolling}')
   })
 
   it('两次散步之间留了 45s 安静期，首次进入延迟 12s 再走', () => {
@@ -261,8 +261,8 @@ describe('互动动作（hover / poke / dizzy）', () => {
   })
 
   it('互动给输入框上方那只与设置试玩橱窗；侧栏行不加', () => {
-    const appSource = readAppSource()
-    expect(appSource).toMatch(/<BotMascot[\s\S]{0,1200}?interactive/)
+    const composerMascotSource = readRepoFile('src/components/bots/mascot/ComposerBotMascot.tsx')
+    expect(composerMascotSource).toMatch(/<BotMascot[\s\S]{0,1200}?interactive/)
     const listSource = readRepoFile('src/components/bots/BotSidebarList.tsx')
     expect(listSource).not.toContain('interactive')
     const dialogsSource = readRepoFile('src/components/bots/BotDialogs.tsx')
@@ -375,8 +375,8 @@ describe('动作组（peek / wave / stretch / yawn / pleased / surprise）', () 
   })
 
   it('小动作只挂在输入框上方那只，且不抢业务状态（walk > action > mascotState）', () => {
-    const appSource = readAppSource()
-    expect(appSource).toContain("state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}")
+    const composerMascotSource = readRepoFile('src/components/bots/mascot/ComposerBotMascot.tsx')
+    expect(composerMascotSource).toContain("state={mascotStrolling ? 'walk' : mascotAction ?? mascotState}")
     const hookSource = readRepoFile('src/components/bots/mascot/use-mascot-actions.ts')
     expect(hookSource).toContain("businessState === 'idle' && !strolling")
     expect(hookSource).toContain("pendingPraise && businessState === 'happy'")
@@ -484,8 +484,9 @@ describe('BotMascot 设计评审回归项', () => {
     expect(titledHtml).toContain('<title>思考</title>')
 
     const appSource = readAppSource()
-    expect(appSource).toContain('resolveMascotTitle')
-    expect(appSource).toContain('title={composerMascotTitle}')
+    const composerMascotSource = readRepoFile('src/components/bots/mascot/ComposerBotMascot.tsx')
+    expect(composerMascotSource).toContain('resolveMascotTitle')
+    expect(composerMascotSource).toContain('title={composerMascotTitle}')
     expect(appSource).toContain('onActionClick={handleComposerMascotActionClick}')
 
     const appearanceSource = readRepoFile('src/components/bots/BotMascotAppearanceControls.tsx')

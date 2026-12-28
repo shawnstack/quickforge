@@ -19,7 +19,7 @@
 | `filesystem.mjs` | 269 | 文件系统浏览、目录创建与本机路径打开 |
 | `tools.mjs` | 157 | 工具定义和执行（直调端点拒绝 `run_command` 后台模式并绑定 HTTP 断连中止信号） |
 | `skills.mjs` | 217 | Skills 管理 |
-| `agent-profiles.mjs` | 231 | Agent Profile 管理 API，支持 AI 填充基础定义 |
+| `agent-profiles.mjs` | 250 | Agent Profile 管理 API，支持 AI 填充基础定义 |
 | `models.mjs` | 290 | 统一模型目录、模型连接测试与提供商级模型发现 |
 | `hooks.mjs` | 48 | Hooks 手动测试与最近执行记录查询 |
 | `scheduled-tasks.mjs` | 199 | 定时任务管理路由（薄路由层）；领域逻辑拆至 server 根目录 `scheduled-task-{store,executor,runner,instruction-parser}.mjs`，支持绑定 Agent Profile 与配置单任务执行模式 |
@@ -32,7 +32,7 @@
 | `instructions.mjs` | 28 | 系统提示词 |
 | `system.mjs` | 124 | 本机 Windows 文件粘贴路径、系统状态、网络代理、重启、关于信息、Runtime 更新和 Desktop 发布页检查 |
 | `workspace.mjs` | 294 | HTTP 路由适配与原有 17 个公共导出的兼容入口；调用下列 workspace 服务，不重复实现业务函数 |
-| `workspace-git-service.mjs` | 432 | Git 子进程、查询/解析、暂存还原（含批量 `restoreGitPaths`）、按路径精确提交/Amend、远端 Fetch/Pull/Push、AI 提交信息；历史查询/单次提交详情与历史 Diff 拆至 `workspace-git/history.mjs`；保留取消/超时和错误语义；提交信息超 4000 字符报 400 |
+| `workspace-git-service.mjs` | 449 | Git 子进程、查询/解析、暂存还原（含批量 `restoreGitPaths`）、按路径精确提交/Amend、远端 Fetch/Pull/Push、AI 提交信息；历史查询/单次提交详情与历史 Diff 拆至 `workspace-git/history.mjs`；保留取消/超时和错误语义；提交信息超 4000 字符报 400 |
 | `workspace-worktree-routes.mjs` | 307 | Git Worktree 管理路由（`GET/POST/DELETE /api/git/worktrees`、`GET /api/git/worktrees/safety`、`POST /api/git/worktrees/merge`、`POST /api/git/worktrees/prune`、`GET /api/git/worktrees/root`、`POST /api/git/worktrees/open-root`） |
 | `workspace-browser-service.mjs` | 555 | 目录树/children、分页排序、rg 与回退搜索、严格项目 mention 浏览 |
 | `workspace-presentation-service.mjs` | 60 | 本机打开与远程下载共用演示文稿路径和文件类型校验；下载时以附件形式流式返回原文件 |
@@ -190,7 +190,7 @@ Skills 管理路由。
 
 两个 `PUT` 都拿「当前加载得到的技能」给 `selectedSkills` 做白名单，但会把**原本已启用、此刻解析不出来**的名字留住：SKILL.md 正被编辑器写到一半、文件被占用、插件临时停用，loader 都把这个技能当成不存在，若照样整表覆盖，用户保存任意一次勾选（甚至只是清空）就会把它永久关掉，故障恢复也回不来。保留项等技能重新加载出来后自然回到勾选列表，用户那时再取消即可；从没启用过的野名字仍然被丢掉。
 
-## agent-profiles.mjs (231 行)
+## agent-profiles.mjs (250 行)
 
 Agent Profile 管理路由。
 

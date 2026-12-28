@@ -1,12 +1,24 @@
 @media (max-width: 767px) {
   .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer > div:first-child {
+    isolation: isolate;
     padding: 0.5rem 0.5rem 0.25rem;
     border-color: var(--qf-glass-border) !important;
     border-radius: 30px !important;
-    background: var(--qf-glass-bg-strong) !important;
+    background: transparent !important;
     box-shadow: var(--qf-glass-shadow) !important;
-    backdrop-filter: blur(26px) saturate(190%);
-    -webkit-backdrop-filter: blur(26px) saturate(190%);
+  }
+
+  .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer > div:first-child::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--qf-glass-bg-strong);
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    transform: translateZ(0);
   }
 
   .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer:focus-within > div:first-child {

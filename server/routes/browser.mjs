@@ -1,5 +1,10 @@
 import { WebSocketServer } from 'ws'
-import { getBrowserHost } from '../browser/index.mjs'
+import { getBrowserHost, peekBrowserHost } from '../browser/index.mjs'
+import {
+  clearSessionBrowserHistory,
+  getSessionBrowserHistory,
+  parseMainAgentBrowserSessionId,
+} from '../browser/history-repository.mjs'
 import { readJsonBody, sendJson } from '../utils/response.mjs'
 
 const wsServer = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 })
@@ -87,11 +92,54 @@ async function handleClientCommand(host, message) {
   }
 }
 
+function resolveHistorySessionId(url) {
+  const direct = url.searchParams.get('sessionId')
+  if (typeof direct === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(direct.trim())) {
+    return direct.trim()
+  }
+  return parseMainAgentBrowserSessionId(url.searchParams.get('browserSessionId') || '')
+}
+
 /** 处理 `/api/browser/*` REST 控制与状态查询接口。 */
 export async function handleBrowserApi(req, res, url, { host } = {}) {
-  const resolvedHost = host || getBrowserHost(url.searchParams.get('browserSessionId') || 'user-browser')
   const method = String(req.method || 'GET').toUpperCase()
   const pathname = url.pathname
+
+  if (pathname === '/api/browser/history') {
+    const sessionId = resolveHistorySessionId(url)
+    if (!sessionId) {
+      const error = new Error('Invalid or missing agent browser sessionId')
+      error.statusCode = 400
+      throw error
+    }
+    const browserSessionId = `agent-browser:${sessionId}`
+    if (method === 'GET') {
+      const limit = url.searchParams.get('limit')
+      const offset = url.searchParams.get('offset')
+      const history = await getSessionBrowserHistory(sessionId, {
+        ...(limit !== null ? { limit: Number(limit) } : {}),
+        ...(offset !== null ? { offset: Number(offset) } : {}),
+      })
+      const existingHost = host || peekBrowserHost(browserSessionId)
+      const liveState = existingHost ? existingHost.getState() : null
+      sendJson(res, 200, {
+        ...history,
+        liveRunning: Boolean(liveState?.running),
+        liveState,
+      })
+      return
+    }
+    if (method === 'DELETE') {
+      const cleared = await clearSessionBrowserHistory(sessionId)
+      const existingHost = host || peekBrowserHost(browserSessionId)
+      existingHost?.broadcastEvent?.({ type: 'history_cleared', sessionId, browserSessionId })
+      sendJson(res, 200, { ok: true, ...cleared })
+      return
+    }
+    throw methodNotAllowed()
+  }
+
+  const resolvedHost = host || getBrowserHost(url.searchParams.get('browserSessionId') || 'user-browser')
 
   if (pathname === '/api/browser/status') {
     if (method !== 'GET') throw methodNotAllowed()

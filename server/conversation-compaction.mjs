@@ -1,6 +1,10 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
+import {
+  assertCompletedAssistantMessage,
+  runAuxiliaryModelWithFormatRetry,
+} from './ai-stream-retry.mjs'
 import { cacheDir } from './storage.mjs'
 import { formatMessageInlineCardsForCompaction, inlineCardItemId } from './inline-cards/parser.mjs'
 
@@ -376,26 +380,39 @@ export async function compactConversation({
   const modelMaxTokens = Number(model.maxTokens) || 4096
   const maxTokens = Math.max(512, Math.min(modelMaxTokens, 4096))
   const apiKey = getApiKey ? await getApiKey(model.provider) : undefined
-  const stream = streamSimpleWithAiHttpLogging(
-    model,
-    {
-      systemPrompt: COMPACT_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: userPrompt, timestamp: Date.now() }],
-      tools: [],
-    },
-    {
-      apiKey,
-      maxTokens,
-      temperature: 0.2,
-      reasoning: thinkingLevel === 'off' ? undefined : 'low',
-      maxRetryDelayMs: 60000,
-      metadata: { quickforgePurpose: 'compact' },
-    },
-  )
+  const summary = await runAuxiliaryModelWithFormatRetry({
+    run: async () => {
+      const stream = streamSimpleWithAiHttpLogging(
+        model,
+        {
+          systemPrompt: COMPACT_SYSTEM_PROMPT,
+          messages: [{ role: 'user', content: userPrompt, timestamp: Date.now() }],
+          tools: [],
+        },
+        {
+          apiKey,
+          maxTokens,
+          temperature: 0.2,
+          reasoning: thinkingLevel === 'off' ? undefined : 'low',
+          maxRetryDelayMs: 60000,
+          metadata: { quickforgePurpose: 'compact' },
+        },
+      )
 
-  const summaryMessage = await stream.result()
-  const summary = redactSensitive(assistantText(summaryMessage))
-  if (!summary) throw new Error('Conversation compaction returned an empty summary.')
+      const summaryMessage = assertCompletedAssistantMessage(
+        await stream.result(),
+        'Conversation compaction model request failed.',
+      )
+      const text = redactSensitive(assistantText(summaryMessage))
+      if (!text) {
+        return {
+          retry: true,
+          error: new Error('Conversation compaction returned an empty summary.'),
+        }
+      }
+      return { retry: false, value: text }
+    },
+  })
 
   return {
     skipped: false,

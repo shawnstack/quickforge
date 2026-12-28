@@ -311,7 +311,7 @@ export function LiveBrowserViewport({
   const showConnectingOverlay = !hasRenderedFrame && (
     Boolean(state?.isLoading)
     || Boolean(state?.activeAction)
-    || isAgentBrowser
+    || (isAgentBrowser && (!state || state.running))
     || connectionStatus === 'connecting'
     || connectionStatus === 'reconnecting'
   )

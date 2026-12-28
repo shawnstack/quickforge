@@ -211,8 +211,10 @@ export const ComposerTextarea = memo(function ComposerTextarea({
     syncPredictionScroll()
   }, [hasGhostSuffix, syncPredictionScroll, visible])
 
+  const hasVisibleText = visible.length > 0
+
   useLayoutEffect(() => {
-    if (!predictionText || visible.length === 0) {
+    if (!predictionText || !hasVisibleText) {
       setCaretAtEnd(true)
       return
     }
@@ -223,7 +225,7 @@ export const ComposerTextarea = memo(function ComposerTextarea({
     }
     document.addEventListener('selectionchange', handleSelectionChange)
     return () => document.removeEventListener('selectionchange', handleSelectionChange)
-  }, [predictionText, syncCaretAtEnd, textareaRef, visible.length])
+  }, [hasVisibleText, predictionText, syncCaretAtEnd, textareaRef])
 
   const acceptPrediction = useCallback(() => {
     if (!predictionText || !predictionSignature) return

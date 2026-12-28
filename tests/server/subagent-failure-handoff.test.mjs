@@ -6,7 +6,11 @@ import { streamSimpleWithAiHttpLogging } from '../../server/ai-http-logger.mjs'
 const toolExecute = vi.hoisted(() => vi.fn(async () => ({ content: [{ type: 'text', text: 'src/a.ts:42: match\npassword="never print this"' }] })))
 
 vi.mock('../../server/ai-http-logger.mjs', () => ({ streamSimpleWithAiHttpLogging: vi.fn() }))
-vi.mock('../../server/utils/logger.mjs', () => ({ logger: { info: vi.fn(), warn: vi.fn() } }))
+vi.mock('../../server/utils/logger.mjs', () => {
+  const logger = { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }
+  logger.child = vi.fn(() => logger)
+  return { logger }
+})
 vi.mock('../../server/agent-manager.mjs', () => ({
   hasFullAccess: () => true,
   createServerTools: async () => [{

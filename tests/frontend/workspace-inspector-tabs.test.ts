@@ -116,6 +116,7 @@ describe('workspace inspector tabs persistence', () => {
     const tabs: WorkspacePanelTab[] = [
       { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
       { id: 'browser-ai', kind: 'browser', url: 'https://agent.example', browserSessionId: 'agent-browser:session-a' },
+      { id: 'browser-subagent', kind: 'browser', url: 'https://subagent.example', browserSessionId: 'agent-browser:session-a:subagent:explore:1' },
       { id: 'subagent-9', kind: 'subagent', subagentRun: { runId: 'run-1' } as WorkspacePanelTab['subagentRun'] },
       { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
       { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' }, reloadNonce: 4 },
@@ -142,6 +143,7 @@ describe('workspace inspector tabs persistence', () => {
     expect(serialized).toEqual({
       tabs: [
         { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
+        { id: 'browser-ai', kind: 'browser', url: 'https://agent.example', browserSessionId: 'agent-browser:session-a' },
         { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
         { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' } },
         { id: 'document-7', kind: 'document', document: { path: 'docs/slides.pptx', format: 'pptx' } },
@@ -154,8 +156,10 @@ describe('workspace inspector tabs persistence', () => {
     expect(normalizePersistedPanelTabs([
       ...serialized.tabs,
       { id: 'browser-stale-ai', kind: 'browser', url: 'https://stale.example', browserSessionId: 'agent-browser:old-session' },
-    ])).toEqual([
+      { id: 'browser-subagent-stale', kind: 'browser', url: 'https://subagent.example', browserSessionId: 'agent-browser:session-a:subagent:explore:2' },
+    ], 'session-a')).toEqual([
       { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
+      { id: 'browser-ai', kind: 'browser', url: 'https://agent.example', browserSessionId: 'agent-browser:session-a' },
       { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
       { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' } },
       { id: 'document-7', kind: 'document', document: { path: 'docs/slides.pptx', format: 'pptx' } },

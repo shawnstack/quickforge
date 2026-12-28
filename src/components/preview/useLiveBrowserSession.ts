@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isAgentBrowserSessionId } from '@/components/preview/web-preview-utils'
+import type { PersistedBrowserAction, PersistedBrowserState } from '@/lib/browser-history-client'
 import {
   createBrowserStreamClient,
   type BrowserStreamClient,
@@ -28,6 +29,9 @@ type UseLiveBrowserSessionOptions = {
   externalReloadToken: number
   isEditingAddress: () => boolean
   onSyncedUrl: (nextUrl: string) => void
+  onHistoryAction?: (payload: { state: PersistedBrowserState | null; action: PersistedBrowserAction | null }) => void
+  onHistoryState?: (state: PersistedBrowserState | null) => void
+  onHistoryCleared?: () => void
 }
 
 /** 管理右侧实时 CDP 浏览器的 WebSocket 生命周期、状态同步与防回环/防覆盖守卫。 */
@@ -39,6 +43,9 @@ export function useLiveBrowserSession({
   externalReloadToken,
   isEditingAddress,
   onSyncedUrl,
+  onHistoryAction,
+  onHistoryState,
+  onHistoryCleared,
 }: UseLiveBrowserSessionOptions) {
   const [liveState, setLiveState] = useState<LiveBrowserState | null>(null)
   const [connectionStatus, setConnectionStatus] = useState<BrowserStreamConnectionStatus>('idle')
@@ -54,14 +61,20 @@ export function useLiveBrowserSession({
   const prevExternalReloadRef = useRef(externalReloadToken)
   const isEditingAddressRef = useRef(isEditingAddress)
   const onSyncedUrlRef = useRef(onSyncedUrl)
+  const onHistoryActionRef = useRef(onHistoryAction)
+  const onHistoryStateRef = useRef(onHistoryState)
+  const onHistoryClearedRef = useRef(onHistoryCleared)
   const urlRef = useRef(url)
   const isAgentBrowser = isAgentBrowserSessionId(browserSessionId)
 
   useEffect(() => {
     isEditingAddressRef.current = isEditingAddress
     onSyncedUrlRef.current = onSyncedUrl
+    onHistoryActionRef.current = onHistoryAction
+    onHistoryStateRef.current = onHistoryState
+    onHistoryClearedRef.current = onHistoryCleared
     urlRef.current = url
-  }, [isEditingAddress, onSyncedUrl, url])
+  }, [isEditingAddress, onHistoryAction, onHistoryCleared, onHistoryState, onSyncedUrl, url])
 
   useEffect(() => {
     lastSyncedLiveUrlRef.current = ''
@@ -116,6 +129,15 @@ export function useLiveBrowserSession({
           highlightTimerRef.current = null
           setLatestHighlight(null)
         }, HIGHLIGHT_TTL_MS)
+      },
+      onHistoryAction(payload) {
+        onHistoryActionRef.current?.(payload)
+      },
+      onHistoryState(nextHistoryState) {
+        onHistoryStateRef.current?.(nextHistoryState)
+      },
+      onHistoryCleared() {
+        onHistoryClearedRef.current?.()
       },
       onError(message) {
         pendingNavigationRef.current = null

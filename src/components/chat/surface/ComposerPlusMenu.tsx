@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- exports the two menu halves (trigger + popover) plus their shared controller hook. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { useMobileViewport } from '@/hooks/useMobileViewport'
@@ -85,7 +85,10 @@ export function useComposerPlusMenu(onBeforeOpen?: () => void): ComposerPlusMenu
   }, [onBeforeOpen])
   const setView = useCallback((next: ComposerPlusView) => setViewState(next), [])
 
-  return { open, view, triggerRef, toggle, close, setView }
+  return useMemo(
+    () => ({ open, view, triggerRef, toggle, close, setView }),
+    [close, open, setView, toggle, view],
+  )
 }
 
 export type ComposerPlusTriggerProps = {

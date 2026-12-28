@@ -237,6 +237,33 @@ describe('useChatSurfaceNextIntents split window messageOffset', () => {
       text: '跑下测试看看',
     })
   })
+
+  it('does not subscribe ChatSurface to composerStore hasText transitions', () => {
+    const agent = createSplitTailAgent(0, 2, 8888)
+    const snapshot = readAgentSnapshot(agent)
+    const items = [
+      { id: 'n1', label: '继续', prompt: '继续', kind: 'action' as const, source: 'model' as const },
+    ]
+    useNextIntentsStore.getState().setSessionIntents('sess-stable', '1:8888', items, { text: '继续执行', source: 'model' })
+    const store = createComposerStore()
+    const subscribeHasTextSpy = vi.spyOn(store, 'subscribeHasText')
+
+    harness.begin()
+    const result = useChatSurfaceNextIntents({
+      sessionId: 'sess-stable',
+      snapshot,
+      readOnly: false,
+      isReplyWaiting: false,
+      leaseObserver: false,
+      turnSummaryVisible: false,
+      composerStore: store,
+      composerDockRef: { current: null },
+      applyEditorText: vi.fn(),
+      sendMessage: vi.fn(),
+    })
+    expect(result.inlinePrediction).toEqual({ signature: '1:8888', text: '继续执行' })
+    expect(subscribeHasTextSpy).not.toHaveBeenCalled()
+  })
 })
 
 describe('inline composer prediction suffix and Tab-only keydown rules', () => {

@@ -110,9 +110,18 @@ function defaultStorage(): WorkspaceInspectorTabsStorage | undefined {
   }
 }
 
-export function normalizePersistedPanelTabs(value: unknown): WorkspacePanelTab[] {
+function isPersistableAgentBrowserSessionId(browserSessionId: string, expectedSessionId?: string): boolean {
+  if (!browserSessionId.startsWith('agent-browser:')) return false
+  const rest = browserSessionId.slice('agent-browser:'.length)
+  if (!rest || rest.includes(':subagent:')) return false
+  if (expectedSessionId && rest !== expectedSessionId) return false
+  return true
+}
+
+export function normalizePersistedPanelTabs(value: unknown, expectedSessionId?: string): WorkspacePanelTab[] {
   if (!Array.isArray(value)) return []
   const seenReview = new Set<WorkspacePanelTabKind>()
+  const seenAgentBrowser = new Set<string>()
   const tabs: WorkspacePanelTab[] = []
   for (const item of value) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue
@@ -141,7 +150,9 @@ export function normalizePersistedPanelTabs(value: unknown): WorkspacePanelTab[]
       continue
     }
     if (raw.kind === 'browser' && typeof raw.browserSessionId === 'string' && raw.browserSessionId.startsWith('agent-browser:')) {
-      continue
+      if (!isPersistableAgentBrowserSessionId(raw.browserSessionId, expectedSessionId)) continue
+      if (seenAgentBrowser.has(raw.browserSessionId)) continue
+      seenAgentBrowser.add(raw.browserSessionId)
     }
     tabs.push({
       id: raw.id,
@@ -165,7 +176,7 @@ export function readPersistedPanelTabs(
     const raw = storage.getItem(workspaceInspectorTabsStorageKey(projectId, sessionId))
     if (!raw) return { tabs: [], readerNavigationVisible: true }
     const parsed = JSON.parse(raw) as Partial<PersistedWorkspaceInspectorTabs> | null
-    const tabs = normalizePersistedPanelTabs(parsed?.tabs)
+    const tabs = normalizePersistedPanelTabs(parsed?.tabs, sessionId)
     const activePanelTabId = typeof parsed?.activePanelTabId === 'string' && tabs.some((tab) => tab.id === parsed.activePanelTabId)
       ? parsed.activePanelTabId
       : tabs[0]?.id
@@ -184,7 +195,7 @@ export function serializePanelTabs(
   const persistedTabs = tabs.flatMap((tab): PersistedWorkspacePanelTab[] => {
     if (tab.kind === 'subagent' || tab.kind === 'workflow' || tab.kind === 'side-chat' || tab.kind === 'goal' || tab.kind === 'background-tasks') return []
     if (tab.kind === 'bot-process') return []
-    if (tab.kind === 'browser' && tab.browserSessionId?.startsWith('agent-browser:')) return []
+    if (tab.kind === 'browser' && tab.browserSessionId?.startsWith('agent-browser:') && !isPersistableAgentBrowserSessionId(tab.browserSessionId)) return []
     if (tab.kind === 'reader') {
       const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
       if (!reader || reader.mode !== 'file') return []

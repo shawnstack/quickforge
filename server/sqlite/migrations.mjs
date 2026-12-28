@@ -1,4 +1,5 @@
 import { LEGACY_COMPAT_TABLES, LEGACY_DROPPED_COLUMNS, LEGACY_MIGRATIONS } from './legacy-migrations.mjs'
+import { SESSION_BROWSER_HISTORY_SQL } from './browser-history-schema.mjs'
 
 export const BASELINE_VERSION = 19
 
@@ -314,6 +315,13 @@ export const SQLITE_MIGRATIONS = Object.freeze([
       )`)
       database.exec(`CREATE INDEX IF NOT EXISTS idx_session_inline_cards_session
         ON session_inline_cards (scope, project_id, session_id, created_at ASC)`)
+    },
+  }),
+  Object.freeze({
+    version: BASELINE_VERSION + 5,
+    name: 'session_browser_history',
+    up(database) {
+      database.exec(SESSION_BROWSER_HISTORY_SQL)
     },
   }),
 ])

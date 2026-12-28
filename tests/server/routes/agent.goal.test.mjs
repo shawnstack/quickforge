@@ -44,7 +44,11 @@ vi.mock('../../../server/agent-manager.mjs', () => ({
   updateSessionYoloMode: vi.fn(),
   stripSplitSessionState: (state) => state,
 }))
-vi.mock('../../../server/utils/logger.mjs', () => ({ logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
+vi.mock('../../../server/utils/logger.mjs', () => {
+  const logger = { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }
+  logger.child = vi.fn(() => logger)
+  return { logger }
+})
 vi.mock('../../../server/text-attachments.mjs', () => ({ createTextAttachment: vi.fn(), isTextAttachmentPath: vi.fn(), isSessionTextAttachmentPath: vi.fn() }))
 vi.mock('../../../server/utils/platform.mjs', () => ({ openPathInFileManager: vi.fn() }))
 vi.mock('../../../server/session-file-backups.mjs', () => ({

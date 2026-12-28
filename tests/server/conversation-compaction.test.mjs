@@ -235,4 +235,32 @@ describe('conversation compaction prompt', () => {
     expect(prompt).not.toContain('abcdefghijklmnopqrstuvwxyz012345')
     expect(prompt).toContain('[REDACTED]')
   })
+
+  it('surfaces upstream stopReason error instead of misreporting an empty summary', async () => {
+    const logger = await import('../../server/ai-http-logger.mjs')
+    logger.streamSimpleWithAiHttpLogging.mockReturnValueOnce({
+      result: vi.fn(async () => ({ stopReason: 'error', errorMessage: '401 Invalid API key', content: [] })),
+    })
+
+    await expect((await import('../../server/conversation-compaction.mjs')).compactConversation({
+      messages: [textMessage('user', 'u1'), textMessage('assistant', 'a1')],
+      model: { provider: 'mock', id: 'mock-model' },
+    })).rejects.toThrow('401 Invalid API key')
+  })
+
+  it('retries once when compaction completes normally with an empty summary', async () => {
+    const logger = await import('../../server/ai-http-logger.mjs')
+    const beforeCalls = logger.streamSimpleWithAiHttpLogging.mock.calls.length
+    logger.streamSimpleWithAiHttpLogging
+      .mockReturnValueOnce({ result: vi.fn(async () => ({ stopReason: 'stop', content: [] })) })
+      .mockReturnValueOnce({ result: vi.fn(async () => textMessage('assistant', 'recovered summary')) })
+
+    const result = await (await import('../../server/conversation-compaction.mjs')).compactConversation({
+      messages: [textMessage('user', 'u1'), textMessage('assistant', 'a1')],
+      model: { provider: 'mock', id: 'mock-model' },
+    })
+
+    expect(result.summary).toBe('recovered summary')
+    expect(logger.streamSimpleWithAiHttpLogging.mock.calls.length - beforeCalls).toBe(2)
+  })
 })

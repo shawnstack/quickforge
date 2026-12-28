@@ -402,6 +402,8 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             finishPanelTabDrag={finishPanelTabDrag}
             handlePanelTabDragEnd={handlePanelTabDragEnd}
             openPanelTab={handleOpenPanelTab}
+            onOpenAgentBrowser={sessionId ? () => handleOpenPanelTab('browser', 'browser', { browserSessionId: `agent-browser:${sessionId}`, reuseExistingBrowser: true, focusIfExisting: true }) : undefined}
+            agentBrowserActive={activePanelTab?.kind === 'browser' && Boolean(activePanelTab.browserSessionId?.startsWith('agent-browser:'))}
             availablePanelTabItems={availablePanelTabItems}
             fullscreen={fullscreen}
             fullscreenAnimating={fullscreenAnimating}
@@ -425,6 +427,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
                 ? availablePanelTabItems.filter((item) => !MOBILE_DESKTOP_ONLY_PANEL_KINDS.has(item.kind))
                 : availablePanelTabItems}
               onOpenPanelTab={(kind) => openPanelTab(kind, viewFromPanelKind(kind))}
+              onOpenAgentBrowser={sessionId ? () => handleOpenPanelTab('browser', 'browser', { browserSessionId: `agent-browser:${sessionId}`, reuseExistingBrowser: true, focusIfExisting: true }) : undefined}
             />
           ) : activePanelTab.kind === 'goal' ? (
             goalBinding && activePanelTab.goal && workspaceInspectorGoalMatches(activePanelTab.goal, goalBinding) ? (

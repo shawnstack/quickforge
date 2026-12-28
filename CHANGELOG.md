@@ -2,6 +2,31 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.7.5] - 2026-12-28
+
+### Added
+
+- **Browser history and live session recovery.** Added persisted browser action history, history inspection, and live browser session recovery across the unified browser tab.
+- **AI retry diagnostics.** Added resilient AI stream retries, retry-aware HTTP logging, and timeout budget coverage for transient provider failures.
+
+### Changed
+
+- **Unified browser workspace entry.** Merged the AI browser entry into a single browser tab with shared live viewport, action history, and multi-session coordination.
+- **Chat interaction polish.** Standardized tool-call icons and running-state presentation, and refined composer, inline intent, and mobile interaction details.
+
+### Fixed
+
+- Fixed browser history persistence, session state transitions, provider retry behavior, and related workspace/chat rendering edge cases.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.7.5` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.7.5.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.7.5.tgz
+  ```
+
 ## [2.7.4] - 2026-12-28
 
 ### Added

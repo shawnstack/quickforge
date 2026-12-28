@@ -3,15 +3,12 @@
 只保留日期最新的一段与 Notes；更早的条目由 `node scripts/archive-harness.mjs` 归档到 `docs/archive/progress/`（按月分文件）。
 新的段落加在最上面（时间倒序）。
 
-## 无用单元测试评审与清理（2026-12-28）
+## v2.7.5 小版本发布（2026-12-28）
 
-- 评审全仓 809 个测试文件 / 7760 项用例：0 个 `.only/.skip/.todo`、0 个无断言文件、0 个孤儿测试文件，整体健康；真正可动手的集中在「断言恒真 / 引用了不存在的东西 / 同文件重复」三类。
-- 修复 6 处恒真或测不到目标分支的断言：`ui-schema` 上限用例原本循环里反复写同一个 key 导致分支从未触发，改为造 N+1 个不同 slot 并断言精确错误文案；`network` 的 5 条用例不 mock 网卡、无网卡机器上空循环恒真，改为 `vi.spyOn(os, 'networkInterfaces')` 固定夹具后断言精确数组；`ssh-batch2` 的 `toBeGreaterThanOrEqual(0)` 改 `toBeGreaterThan(0)`；`tools/index` 的 try/catch 无保底改 `rejects.toMatchObject`；`agent-access-menu-close` 的 `closer` 从未注册改 `not.toThrow()` + DOM 断言；`agent-manager.context-references` 删源码字面量出现次数断言。
-- 清理死代码：`inspector-{git,layout,tabs}-hooks` 的 `QF_INSPECTOR_BASELINE_TEST` 分支读 `.goal-runtime-refactor-baseline/`，该目录被 gitignore 且从未入库，连同 `helpers/inspector-domain-fixture.ts` 与 4 个只服务该分支的导入一并删除；`side-chat-composer-menu-scope` 的 `vi.mock` 指向 `src/` 中不存在的 `composer-plus-menu`，vitest 静默跳过，删除。
-- 删除 5 条重复用例：`assistant-waiting-bubble` 1 条、`project-active-bot` 1 条、`tools/definitions` 3 条（对字面量常量做 `toBeTruthy`，被后续用例覆盖）。
-- 变异验证：临时破坏 `ui-schema.mjs` / `network.mjs` / `skill-resources.mjs` 的对应逻辑，改写后的测试全部变红，源码已还原。
-- 未动：第四节「源码契约测试」属项目既有模式（CSS / Electron 主进程 / `server/*.mjs` 接线 / 负向安全约束在 jsdom 无法行为验证），其中 wiring 快照类与 `process.cwd()` 读源码的 8 个文件留待独立 feature。
-- 验证通过：13 个改动文件 vitest 183/183、eslint 0/0、`npx tsc -b` 通过；全量 `npm run test` **809 / 809** 文件、**7773** 项测试通过（2 skipped）。
+- 已将 `package.json` / `package-lock.json` 从 2.7.4 提升至 2.7.5，并同步 README 与 CHANGELOG。
+- 发布内容包含 AI 重试与诊断、浏览器历史记录、统一浏览器工作区入口，以及聊天交互细节修正。
+- 已完成串行 `npm run test`（809 个文件、7773 passed、2 skipped）、`npm run lint`、`npm run build`，并生成 runtime/offline 包及 `package-offline/shawnstack-quickforge-2.7.5.tgz`。
+- 待完成：归档状态文件并创建 release commit/tag 推送；npm publish 仍由用户手动执行。
 
 ## Notes
 

@@ -27,9 +27,9 @@ export function isAgentBrowserTab(tab: Pick<WorkspacePanelTab, 'kind' | 'browser
   return tab.kind === 'browser' && isAgentBrowserSessionId(tab.browserSessionId)
 }
 
-export function browserTabLabel(previewUrl: string, isAgentBrowser = false) {
+export function browserTabLabel(previewUrl: string) {
   const value = previewUrl.trim()
-  if (!value) return isAgentBrowser ? t('liveBrowserAgentTabTitle') : 'about:blank'
+  if (!value) return t('rightPanelBrowser')
   if (/^[a-zA-Z]:[\\/]/.test(value)) return artifactFileName(value)
   try {
     const url = new URL(value)
@@ -58,7 +58,7 @@ export function panelTabLabel(tab: WorkspacePanelTab, projectName: string | unde
     return tab.subagentRun?.task ? `${label} · ${tab.subagentRun.task}` : label
   }
   if (tab.kind === 'terminal') return projectName || t('rightPanelTerminal')
-  if (tab.kind === 'browser') return browserTabLabel(tab.url || '', isAgentBrowserTab(tab))
+  if (tab.kind === 'browser') return browserTabLabel(tab.url || '')
   if (tab.kind === 'document') return artifactFileName(tab.document?.path || '')
   if (tab.kind === 'reader') {
     const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
@@ -80,7 +80,9 @@ export function panelTabTitle(tab: WorkspacePanelTab, fallbackLabel: string) {
   if (tab.kind === 'bot-process') return t('botProcessTurnLabel', { index: tab.botProcess?.turnNumber ?? 1 })
   if (tab.kind === 'browser') {
     if (isAgentBrowserTab(tab)) {
-      return tab.url ? `${t('liveBrowserAgentTabTitle')} · ${tab.url}` : t('liveBrowserAgentTabTitle')
+      return tab.url
+        ? `${tab.url} · ${t('liveBrowserAgentSessionTooltip')}`
+        : t('liveBrowserAgentSessionTooltip')
     }
     return tab.url || fallbackLabel
   }

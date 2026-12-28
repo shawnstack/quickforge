@@ -132,3 +132,33 @@ it('does not steal focus from the active tab when reusing an existing agent-brow
   expect(reused.id).toBe(aiBrowser.id)
   expect(render().activePanelTabId).toBe(files.id)
 })
+
+it('binds first manual browser tab to the active session, reuses it for AI tools, and isolates extra or preview tabs', () => {
+  const props = inputs(); const render = () => lifecycle.render(() => useTabs(props))
+
+  const artifactPreview = render().openPanelTab('browser', 'browser', { url: 'D:\\proj\\preview.html' })
+  expect(artifactPreview.browserSessionId).toBe('user-browser')
+
+  const primaryBrowser = render().openPanelTab('browser', 'browser')
+  expect(primaryBrowser.browserSessionId).toBe('agent-browser:s')
+
+  const aiReuse = render().openPanelTab('browser', 'browser', {
+    browserSessionId: 'agent-browser:s',
+    reuseExistingBrowser: true,
+    focusIfExisting: false,
+  })
+  expect(aiReuse.id).toBe(primaryBrowser.id)
+
+  const extraBrowser = render().openPanelTab('browser', 'browser')
+  expect(extraBrowser.id).not.toBe(primaryBrowser.id)
+  expect(extraBrowser.browserSessionId).toBe('user-browser')
+
+  render().closePanelTab(primaryBrowser.id)
+  const reopenedPrimary = render().openPanelTab('browser', 'browser')
+  expect(reopenedPrimary.browserSessionId).toBe('agent-browser:s')
+
+  lifecycle.unmount(); lifecycle = new HookLifecycle()
+  const sessionless = inputs(); sessionless.sessionId = undefined
+  const renderSessionless = () => lifecycle.render(() => useTabs(sessionless))
+  expect(renderSessionless().openPanelTab('browser', 'browser').browserSessionId).toBe('user-browser')
+})

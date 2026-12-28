@@ -1,4 +1,4 @@
-import { Bot, Globe, RefreshCw } from 'lucide-react'
+import { Globe, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@/lib/i18n'
 import { AgentBrowserSnapshotStage } from '@/components/preview/AgentBrowserSnapshotStage'
@@ -270,8 +270,8 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
         live.stop()
         return
       }
-      if (isAgentBrowser && !live.liveState?.running && persistedLastUrl) {
-        applyUrl(persistedLastUrl)
+      if (isAgentBrowser && !live.liveState?.running && (persistedLastUrl || previewUrl)) {
+        applyUrl(persistedLastUrl || previewUrl)
         return
       }
       if (!previewUrl && !live.liveState?.url) return
@@ -297,12 +297,13 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   const hasPersistedSnapshot = Boolean(
     history.state && (history.state.lastUrl || history.state.lastScreenshotUrl || history.state.stepCount > 0),
   )
+  const hasManualDormantUrl = Boolean(previewUrl && !hasPersistedSnapshot)
   const isDormantSnapshot = Boolean(
     isAgentBrowser
     && useLiveBrowser
     && live.liveState
     && !isLiveRunning
-    && hasPersistedSnapshot,
+    && (hasPersistedSnapshot || (live.connectionStatus === 'open' && history.loaded && hasManualDormantUrl)),
   )
   const isAgentEmptyState = Boolean(
     isAgentBrowser
@@ -328,6 +329,7 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
       ? historyOpenPreference
       : (isDormantSnapshot && history.totalActions > 0)
   )
+  const showHistoryButton = history.active && (history.totalActions > 0 || historyPanelOpen)
   const fallbackNotice = liveEligible && renderMode === 'auto' && live.liveState && !live.liveState.available
     ? (live.liveState.unavailableReason || t('liveBrowserFallbackHint'))
     : ''
@@ -352,7 +354,7 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
         naturalSize={hasNaturalSize && activeImageLoad ? { width: activeImageLoad.naturalWidth, height: activeImageLoad.naturalHeight } : null}
         liveEligible={liveEligible}
         liveAvailable={liveAvailable}
-        historyActive={history.active}
+        historyActive={showHistoryButton}
         historyPanelOpen={historyPanelOpen}
         historyTotalActions={history.totalActions}
         visibleError={visibleError}
@@ -391,13 +393,14 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
             <AgentBrowserSnapshotStage
               selectedAction={selectedAction}
               persistedState={history.state}
+              fallbackUrl={previewUrl}
               isLiveRunning={isLiveRunning}
               onReturnToLive={() => setSelectedActionId(null)}
               onResumeUrl={(targetUrl) => applyUrl(targetUrl)}
             />
           ) : isAgentEmptyState ? (
             <div data-browser-agent-empty="true" className="flex h-full flex-col items-center justify-center px-8 text-center">
-              <Bot className="size-12 stroke-[1.5] text-muted-foreground/60" />
+              <Globe className="size-12 stroke-[1.5] text-muted-foreground/60" />
               <div className="mt-4 text-base font-medium text-foreground">{t('liveBrowserAgentEmptyTitle')}</div>
               <div className="mt-2 max-w-xs text-xs leading-5 text-muted-foreground">{t('liveBrowserAgentEmptyDescription')}</div>
             </div>

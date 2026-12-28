@@ -427,18 +427,20 @@ describe('WebPreviewContent unified live CDP browser', () => {
     expect(computeCanvasStageSize(0, 600, 800, 600)).toBeNull()
   })
 
-  it('distinguishes AI browser tabs from user browser tabs in tab label and tooltip', () => {
+  it('unifies browser tab labels while distinguishing shared session browser in tooltip', () => {
     const userBlank = { id: 'browser-1', kind: 'browser' as const, url: '', browserSessionId: 'user-browser' }
     const agentBlank = { id: 'browser-2', kind: 'browser' as const, url: '', browserSessionId: 'agent-browser:s1' }
     const agentPage = { id: 'browser-3', kind: 'browser' as const, url: 'https://docs.example/guide', browserSessionId: 'agent-browser:s1' }
 
-    expect(panelTabLabel(userBlank, 'proj')).toBe('about:blank')
-    expect(panelTabLabel(agentBlank, 'proj')).toBe('AI Browser')
-    expect(panelTabTitle(agentPage, 'docs.example')).toBe('AI Browser · https://docs.example/guide')
+    expect(panelTabLabel(userBlank, 'proj')).toBe('Browser')
+    expect(panelTabLabel(agentBlank, 'proj')).toBe('Browser')
+    expect(panelTabTitle(agentBlank, 'Browser')).toBe('Shared with this chat — AI can view and act on this page')
+    expect(panelTabTitle(agentPage, 'docs.example')).toBe('https://docs.example/guide · Shared with this chat — AI can view and act on this page')
 
     applyAppLanguageFromSnapshot('zh')
-    expect(panelTabLabel(agentBlank, 'proj')).toBe('AI 浏览器')
-    expect(panelTabTitle(agentPage, 'docs.example')).toBe('AI 浏览器 · https://docs.example/guide')
+    expect(panelTabLabel(userBlank, 'proj')).toBe('浏览器')
+    expect(panelTabLabel(agentBlank, 'proj')).toBe('浏览器')
+    expect(panelTabTitle(agentPage, 'docs.example')).toBe('https://docs.example/guide · 与当前对话共享，AI 可查看并操作此页面')
   })
 
   it('auto-opens the AI browser tab once per agent turn without stealing focus on consecutive MCP tool calls', async () => {

@@ -1,4 +1,4 @@
-import { Bot, Maximize, Minimize, PanelRight, Plus, SquareTerminal } from 'lucide-react'
+import { Maximize, Minimize, PanelRight, Plus, SquareTerminal } from 'lucide-react'
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import { Button } from '@/components/ui/button'
@@ -28,8 +28,6 @@ type WorkspaceInspectorHeaderProps = {
   finishPanelTabDrag: () => void
   handlePanelTabDragEnd: (event: DragEndEvent) => void
   openPanelTab: (kind: WorkspacePanelPrimaryTabKind, nextView?: ReturnType<typeof viewFromPanelKind>) => void
-  onOpenAgentBrowser?: () => void
-  agentBrowserActive?: boolean
   availablePanelTabItems: WorkspacePanelTabMeta[]
   fullscreen: boolean
   fullscreenAnimating: boolean
@@ -39,7 +37,7 @@ type WorkspaceInspectorHeaderProps = {
   toggleFullscreen: (afterExit?: () => void) => void
 }
 
-export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectName, tabListOpen, setTabListOpen, tabListRef, menuRef, menuOpen, setMenuOpen, draggingPanelTabId, activatePanelTab, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, openPanelTab, onOpenAgentBrowser, agentBrowserActive = false, availablePanelTabItems, fullscreen, fullscreenAnimating, globalTerminalOpen, onShowGlobalTerminal, onOpenChange, toggleFullscreen }: WorkspaceInspectorHeaderProps) {
+export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectName, tabListOpen, setTabListOpen, tabListRef, menuRef, menuOpen, setMenuOpen, draggingPanelTabId, activatePanelTab, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, openPanelTab, availablePanelTabItems, fullscreen, fullscreenAnimating, globalTerminalOpen, onShowGlobalTerminal, onOpenChange, toggleFullscreen }: WorkspaceInspectorHeaderProps) {
   return (
     <div className={cn(
       'flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background pl-3 transition-opacity duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)',
@@ -82,7 +80,7 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
             <div className="absolute right-0 top-12 z-40 w-64 rounded-xl border border-border bg-popover p-1.5 shadow-quickforge" role="menu">
               {availablePanelTabItems.map((item) => {
                 const Icon = item.icon
-                const active = item.kind === activePanelTab?.kind && !(item.kind === 'browser' && agentBrowserActive)
+                const active = item.kind === activePanelTab?.kind
                 return (
                   <button
                     key={item.kind}
@@ -101,26 +99,6 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
                   </button>
                 )
               })}
-              {onOpenAgentBrowser ? (
-                <button
-                  type="button"
-                  data-open-agent-browser-menu-item="true"
-                  className={cn(
-                    'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors',
-                    agentBrowserActive
-                      ? 'bg-muted text-foreground'
-                      : 'text-[color-mix(in_oklab,var(--foreground)_80%,transparent)] hover:bg-muted hover:text-foreground',
-                  )}
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onOpenAgentBrowser()
-                  }}
-                  role="menuitem"
-                >
-                  <Bot className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate">{t('liveBrowserAgentTabTitle')}</span>
-                </button>
-              ) : null}
             </div>
           ) : null}
           </div>

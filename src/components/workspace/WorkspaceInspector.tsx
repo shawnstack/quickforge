@@ -256,7 +256,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     setPanelTabs((prev) => prev.map((tab) => tab.id === id ? updater(tab) : tab))
   }
 
-  const { createPanelTab, createReaderPanelTab, openPanelTab, activatePanelTab, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs } = useInspectorTabsActions({ ...tabState, onClearSideChat, onOpenChange, updatePanelTab })
+  const { createPanelTab, createReaderPanelTab, openPanelTab, activatePanelTab, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs } = useInspectorTabsActions({ ...tabState, sessionId, onClearSideChat, onOpenChange, updatePanelTab })
 
   useInspectorGitDemand({ ...gitState, projectId, activePanelTab, loadGitStatus: git.loadGitStatus })
 
@@ -402,8 +402,6 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             finishPanelTabDrag={finishPanelTabDrag}
             handlePanelTabDragEnd={handlePanelTabDragEnd}
             openPanelTab={handleOpenPanelTab}
-            onOpenAgentBrowser={sessionId ? () => handleOpenPanelTab('browser', 'browser', { browserSessionId: `agent-browser:${sessionId}`, reuseExistingBrowser: true, focusIfExisting: true }) : undefined}
-            agentBrowserActive={activePanelTab?.kind === 'browser' && Boolean(activePanelTab.browserSessionId?.startsWith('agent-browser:'))}
             availablePanelTabItems={availablePanelTabItems}
             fullscreen={fullscreen}
             fullscreenAnimating={fullscreenAnimating}
@@ -427,7 +425,6 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
                 ? availablePanelTabItems.filter((item) => !MOBILE_DESKTOP_ONLY_PANEL_KINDS.has(item.kind))
                 : availablePanelTabItems}
               onOpenPanelTab={(kind) => openPanelTab(kind, viewFromPanelKind(kind))}
-              onOpenAgentBrowser={sessionId ? () => handleOpenPanelTab('browser', 'browser', { browserSessionId: `agent-browser:${sessionId}`, reuseExistingBrowser: true, focusIfExisting: true }) : undefined}
             />
           ) : activePanelTab.kind === 'goal' ? (
             goalBinding && activePanelTab.goal && workspaceInspectorGoalMatches(activePanelTab.goal, goalBinding) ? (

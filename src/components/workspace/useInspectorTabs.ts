@@ -5,7 +5,7 @@ import type { WorkspacePanelView } from './workspace-types'
 import { subagentRunStore, type SubagentRunPayload } from '@/lib/subagent-run-detail'
 import { workflowRunStore, type WorkflowRunPayload } from '@/lib/workflow-run-payload'
 import { findBrowserTabToReuse } from './workspace-tab-file-path'
-import { nextPanelTabIndexFromTabs, readPersistedPanelTabs, reorderPanelTabs, updateSubagentRunTab, updateWorkflowRunTab, upsertBotProcessTab, upsertSubagentRunTab, upsertWorkflowRunTab, writePersistedPanelTabs } from './workspace-inspector-tabs'
+import { nextPanelTabIndexFromTabs, readPersistedPanelTabs, reorderPanelTabs, resolveDefaultBrowserSessionId, updateSubagentRunTab, updateWorkflowRunTab, upsertBotProcessTab, upsertSubagentRunTab, upsertWorkflowRunTab, writePersistedPanelTabs } from './workspace-inspector-tabs'
 import type { BotProcessTabPayload } from '@/lib/bot-process-turn'
 import type { PersistedWorkspaceInspectorTabs, ReaderTab, WorkspacePanelPrimaryTabKind, WorkspacePanelTab, WorkspacePanelTabKind } from './workspace-inspector-tabs'
 
@@ -79,7 +79,7 @@ export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTa
   }, [activePanelTabId, panelTabs, setActivePanelTabId])
 }
 
-export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, setDraggingPanelTabId, setMenuOpen, setTabListOpen, nextPanelTabIndexRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, onClearSideChat, onOpenChange, updatePanelTab }: TabState & { onClearSideChat: () => void; onOpenChange: (open: boolean) => void; updatePanelTab: (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => void }) {
+export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, setDraggingPanelTabId, setMenuOpen, setTabListOpen, nextPanelTabIndexRef, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef, sessionId, onClearSideChat, onOpenChange, updatePanelTab }: TabState & { sessionId?: string; onClearSideChat: () => void; onOpenChange: (open: boolean) => void; updatePanelTab: (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => void }) {
   function createPanelTab(kind: WorkspacePanelTabKind, options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; document?: { path: string; format: DocumentFormat }; reviewView?: 'review' | 'changes' }): WorkspacePanelTab {
     const id = `${kind}-${nextPanelTabIndexRef.current++}`
     if (kind === 'browser') return { id, kind, url: options?.url || '', browserSessionId: options?.browserSessionId || 'user-browser' }
@@ -96,22 +96,28 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
   }
 
   function openPanelTab(kind: WorkspacePanelPrimaryTabKind, nextView: WorkspacePanelView = viewFromPanelKind(kind), options?: { url?: string; browserSessionId?: string; readerTab?: ReaderTab; reuseExistingBrowser?: boolean; focusIfExisting?: boolean }) {
+    const resolvedBrowserSessionId = kind === 'browser'
+      ? resolveDefaultBrowserSessionId(panelTabs, sessionId, options)
+      : undefined
+    const resolvedOptions = kind === 'browser'
+      ? { ...options, browserSessionId: resolvedBrowserSessionId }
+      : options
     const existing = kind === 'review' || kind === 'side-chat' || kind === 'background-tasks'
       ? panelTabs.find((tab) => tab.kind === kind)
-      : kind === 'browser' && options?.url
-        ? findBrowserTabToReuse(panelTabs.filter((tab) => tab.kind !== 'browser' || (tab.browserSessionId || 'user-browser') === (options.browserSessionId || 'user-browser')), options.url)
-        : kind === 'browser' && options?.reuseExistingBrowser
-          ? panelTabs.find((tab) => tab.kind === 'browser' && (tab.browserSessionId || 'user-browser') === (options.browserSessionId || 'user-browser'))
+      : kind === 'browser' && resolvedOptions?.url
+        ? findBrowserTabToReuse(panelTabs.filter((tab) => tab.kind !== 'browser' || (tab.browserSessionId || 'user-browser') === resolvedBrowserSessionId), resolvedOptions.url)
+        : kind === 'browser' && resolvedOptions?.reuseExistingBrowser
+          ? panelTabs.find((tab) => tab.kind === 'browser' && (tab.browserSessionId || 'user-browser') === resolvedBrowserSessionId)
           : undefined
-    const targetTab = existing || createPanelTab(kind, { ...options, ...(kind === 'review' ? { reviewView: nextView === 'review' ? 'review' : 'changes' } : {}) })
+    const targetTab = existing || createPanelTab(kind, { ...resolvedOptions, ...(kind === 'review' ? { reviewView: nextView === 'review' ? 'review' : 'changes' } : {}) })
     if (!existing) setPanelTabs((prev) => [...prev, targetTab])
     if (existing?.kind === 'review') {
       updatePanelTab(existing.id, (tab) => ({ ...tab, reviewView: nextView === 'review' ? 'review' : 'changes' }))
     }
-    if (existing?.kind === 'browser' && options?.url) {
+    if (existing?.kind === 'browser' && resolvedOptions?.url) {
       updatePanelTab(existing.id, (tab) => ({ ...tab, reloadNonce: (tab.reloadNonce ?? 0) + 1 }))
     }
-    if (!existing || options?.focusIfExisting !== false) {
+    if (!existing || resolvedOptions?.focusIfExisting !== false) {
       setActivePanelTabId(targetTab.id)
     }
     setMenuOpen(false)

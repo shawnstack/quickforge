@@ -450,13 +450,7 @@ describe('agent browser history, dormant snapshots, and session switch recovery'
           json: async (): Promise<BrowserHistoryResponse> => ({
             sessionId: 'session-new',
             browserSessionId: 'agent-browser:session-new',
-            state: makePersistedState({
-              sessionId: 'session-new',
-              browserSessionId: 'agent-browser:session-new',
-              lastUrl: 'https://new.example/',
-              stepCount: 1,
-              updatedAt: 3000,
-            }),
+            state: makePersistedState({ sessionId: 'session-new', browserSessionId: 'agent-browser:session-new', lastUrl: 'https://new.example/', stepCount: 1, updatedAt: 3000 }),
             actions: [makeAction({ id: 'act-new', sessionId: 'session-new', browserSessionId: 'agent-browser:session-new', url: 'https://new.example/', createdAt: 3000 })],
             totalActions: 1,
             hasMore: false,
@@ -471,13 +465,7 @@ describe('agent browser history, dormant snapshots, and session switch recovery'
           json: async (): Promise<BrowserHistoryResponse> => ({
             sessionId: 'session-old',
             browserSessionId: 'agent-browser:session-old',
-            state: makePersistedState({
-              sessionId: 'session-old',
-              browserSessionId: 'agent-browser:session-old',
-              lastUrl: 'https://old.example/',
-              stepCount: 9,
-              updatedAt: 9000,
-            }),
+            state: makePersistedState({ sessionId: 'session-old', browserSessionId: 'agent-browser:session-old', lastUrl: 'https://old.example/', stepCount: 9, updatedAt: 9000 }),
             actions: [makeAction({ id: 'act-old', sessionId: 'session-old', browserSessionId: 'agent-browser:session-old', seq: 9, url: 'https://old.example/', createdAt: 9000 })],
             totalActions: 9,
             hasMore: false,
@@ -489,6 +477,51 @@ describe('agent browser history, dormant snapshots, and session switch recovery'
       expect((container.querySelector('input') as HTMLInputElement).value).toBe('https://new.example/')
       const items = [...container.querySelectorAll('[data-browser-history-item]')].map((el) => el.getAttribute('data-browser-history-item'))
       expect(items).toEqual(['act-new'])
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('hides history toggle when session has no AI actions and restores manual dormant URL on click', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async (): Promise<BrowserHistoryResponse> => ({
+        sessionId: 'session-manual',
+        browserSessionId: 'agent-browser:session-manual',
+        state: null,
+        actions: [],
+        totalActions: 0,
+        hasMore: false,
+        liveRunning: false,
+      }),
+    } as Response)
+
+    try {
+      await act(async () => {
+        root.render(createElement(WebPreviewContent, { browserSessionId: 'agent-browser:session-manual', url: 'https://localhost.example/app', onUrlChange: vi.fn() }))
+      })
+      const ws = FakeBrowserWebSocket.instances[0]
+      await act(async () => {
+        ws.open()
+        ws.receive({ type: 'state', state: makeState({ running: false, url: '', title: '', activeAction: null, isLoading: false }) })
+      })
+
+      expect(container.querySelector('[data-browser-history-toggle="true"]')).toBeNull()
+      expect(container.querySelector('[data-browser-dormant-snapshot="true"]')).not.toBeNull()
+      expect(container.textContent).toContain('https://localhost.example/app')
+
+      const resumeButton = container.querySelector('[data-browser-dormant-resume="true"]') as HTMLButtonElement | null
+      await act(async () => { resumeButton?.click() })
+      expect(ws.sent.some((message) => message.type === 'navigate' && message.url === 'https://localhost.example/app')).toBe(true)
+
+      await act(async () => {
+        ws.receive({
+          type: 'history',
+          state: makePersistedState({ sessionId: 'session-manual', browserSessionId: 'agent-browser:session-manual', lastUrl: 'https://localhost.example/app', stepCount: 1, updatedAt: 5000 }),
+          action: makeAction({ id: 'act-first', sessionId: 'session-manual', browserSessionId: 'agent-browser:session-manual', seq: 1, url: 'https://localhost.example/app', createdAt: 5000 }),
+        })
+      })
+      expect(container.querySelector('[data-browser-history-toggle="true"]')).not.toBeNull()
     } finally {
       fetchSpy.mockRestore()
     }

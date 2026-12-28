@@ -67,9 +67,14 @@ describe('unified full-stack browser security and wiring contract', () => {
     walk('desktop/')
     expect(offenders).toEqual([])
 
+    const inspectorHeader = read('src/components/workspace/WorkspaceInspectorHeader.tsx')
+    const inspectorLanding = read('src/components/workspace/WorkspacePanelLanding.tsx')
+
     expect(bridges).toContain("toolName.startsWith('mcp__browser__')")
     expect(bridges).toContain("kind: 'browser'")
     expect(inspector).not.toContain('AgentBrowserPanel')
     expect(inspector).not.toContain("'agent-browser'")
+    expect(inspectorHeader).not.toContain('data-open-agent-browser-menu-item')
+    expect(inspectorLanding).not.toContain('data-open-agent-browser-landing')
   })
 })

@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, ExternalLink, ImageOff, Play } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Globe, ImageOff, Play } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { formatBrowserStepLabel } from '@/components/preview/browser-history-utils'
@@ -73,15 +73,17 @@ function SnapshotImageFrame({
 type AgentBrowserSnapshotStageProps = {
   selectedAction: PersistedBrowserAction | null
   persistedState: PersistedBrowserState | null
+  fallbackUrl?: string
   isLiveRunning: boolean
   onReturnToLive: () => void
   onResumeUrl: (url: string) => void
 }
 
-/** 展示 AI 浏览器的历史步骤快照或休眠后的最后保存快照，并支持一键恢复实时页面。 */
+/** 展示会话浏览器的历史步骤快照或休眠后的最后保存状态，并支持一键恢复实时页面。 */
 export function AgentBrowserSnapshotStage({
   selectedAction,
   persistedState,
+  fallbackUrl = '',
   isLiveRunning,
   onReturnToLive,
   onResumeUrl,
@@ -141,13 +143,13 @@ export function AgentBrowserSnapshotStage({
 
   const imageSrc = resolveBrowserAssetUrl(persistedState?.lastScreenshotUrl)
   const timestamp = formatSnapshotTimestamp(persistedState?.updatedAt ?? 0)
-  const resumeUrl = persistedState?.lastUrl || ''
+  const resumeUrl = persistedState?.lastUrl || fallbackUrl
 
   return (
     <div data-browser-dormant-snapshot="true" className="flex h-full w-full flex-col bg-background">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-muted/25 px-3 py-2 text-xs">
         <div className="flex min-w-0 items-center gap-2">
-          <Bot className="size-3.5 shrink-0 text-muted-foreground" />
+          <Globe className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium text-foreground">{t('liveBrowserDormantTitle')}</span>
           {timestamp ? (
             <span className="min-w-0 truncate text-muted-foreground">
@@ -169,10 +171,21 @@ export function AgentBrowserSnapshotStage({
           </Button>
         ) : null}
       </div>
-      <SnapshotImageFrame
-        src={imageSrc}
-        alt={persistedState?.lastTitle || resumeUrl || t('liveBrowserAgentTabTitle')}
-      />
+      {imageSrc || persistedState ? (
+        <SnapshotImageFrame
+          src={imageSrc}
+          alt={persistedState?.lastTitle || resumeUrl || t('rightPanelBrowser')}
+        />
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+          <Globe className="size-10 stroke-[1.5] text-muted-foreground/60" />
+          {resumeUrl ? (
+            <div className="max-w-md truncate text-xs text-muted-foreground" title={resumeUrl}>
+              {resumeUrl}
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   )
 }

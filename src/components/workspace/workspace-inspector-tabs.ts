@@ -47,6 +47,19 @@ export type WorkspacePanelTab = {
   reloadNonce?: number
 }
 
+export function resolveDefaultBrowserSessionId(
+  tabs: readonly WorkspacePanelTab[],
+  sessionId: string | undefined,
+  options?: { url?: string; browserSessionId?: string },
+): string {
+  if (options?.browserSessionId) return options.browserSessionId
+  if (options?.url) return 'user-browser'
+  if (!sessionId) return 'user-browser'
+  const sessionBrowserId = `agent-browser:${sessionId}`
+  const hasSessionBrowser = tabs.some((tab) => tab.kind === 'browser' && tab.browserSessionId === sessionBrowserId)
+  return hasSessionBrowser ? 'user-browser' : sessionBrowserId
+}
+
 export function upsertGoalTab(tabs: WorkspacePanelTab[], goal: NonNullable<WorkspacePanelTab['goal']>) {
   const existing = tabs.find((tab) => tab.kind === 'goal' && tab.goal?.sessionId === goal.sessionId && tab.goal.goalId === goal.goalId)
   const id = existing?.id ?? `goal:${encodeURIComponent(goal.sessionId)}:${encodeURIComponent(goal.goalId)}`

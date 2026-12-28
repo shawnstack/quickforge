@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HookLifecycle } from './helpers/hook-lifecycle'
-import { originalInspectorDomain } from './helpers/inspector-domain-fixture'
 import * as tabs from '../../src/components/workspace/workspace-inspector-tabs'
-import { findBrowserTabToReuse } from '../../src/components/workspace/workspace-tab-file-path'
 import type { WorkspacePanelTab, WorkspacePanelPrimaryTabKind } from '../../src/components/workspace/workspace-inspector-tabs'
 import type { SubagentRunPayload } from '../../src/lib/subagent-run-detail'
 
@@ -23,10 +20,7 @@ function useCurrentTabs(props: ReturnType<typeof inputs>) {
   const updatePanelTab = (id: string, updater: (tab: WorkspacePanelTab) => WorkspacePanelTab) => state.setPanelTabs((prev) => prev.map((tab) => tab.id === id ? updater(tab) : tab))
   return { ...state, ...useInspectorTabsActions({ ...state, ...props, updatePanelTab }) }
 }
-const useTabs = (process.env.QF_INSPECTOR_BASELINE_TEST === '1'
-  ? originalInspectorDomain(readFileSync('.goal-runtime-refactor-baseline/Inspector-before-split.tsx', 'utf8'),
-    [[715, 726], [730, 730], [751, 753], [798, 798], [1342, 1359], [1432, 1541]], [[172, 174]], { ...tabs, findBrowserTabToReuse, subagentRunStore })
-  : useCurrentTabs) as (props: ReturnType<typeof inputs>) => TabResult
+const useTabs = useCurrentTabs as (props: ReturnType<typeof inputs>) => TabResult
 type TabResult = {
   panelTabs: WorkspacePanelTab[]; activePanelTabId?: string; readerNavigationVisible: boolean
   openPanelTab: (kind: WorkspacePanelPrimaryTabKind, view?: 'review' | 'changes' | 'browser', options?: { url?: string; browserSessionId?: string; reuseExistingBrowser?: boolean; focusIfExisting?: boolean }) => WorkspacePanelTab

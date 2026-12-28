@@ -10,15 +10,6 @@ describe('definitions', () => {
       expect(subagentTool.name).toBe('run_subagent')
     })
 
-    it('has a label', () => {
-      expect(subagentTool.label).toBeTruthy()
-    })
-
-    it('has a description', () => {
-      expect(subagentTool.description).toBeTruthy()
-      expect(typeof subagentTool.description).toBe('string')
-    })
-
     it('guides delegation to explore, general, custom profiles, or run_workflow without mislabeling profiles as temporary', () => {
       expect(subagentTool.description).toContain('enabled Agent Profile')
       expect(subagentTool.description).not.toContain('enabled temporary Agent Profile')
@@ -80,10 +71,6 @@ describe('definitions', () => {
   })
 
   describe('workspaceTools', () => {
-    it('is an array', () => {
-      expect(Array.isArray(workspaceTools)).toBe(true)
-    })
-
     it('includes all expected tool names', () => {
       const names = workspaceTools.map((t) => t.name)
       expect(names).toContain('run_subagent')

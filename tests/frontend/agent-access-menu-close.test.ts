@@ -49,9 +49,9 @@ describe('agent access menu close handshake', () => {
   })
 
   it('is a no-op when scoped and no surface registered a closer', () => {
-    const closer = vi.fn()
-    removeAgentAccessMenu(document.createElement('div'), true)
-    expect(closer).not.toHaveBeenCalled()
+    const element = document.createElement('div')
+    expect(() => removeAgentAccessMenu(element, true)).not.toThrow()
+    expect(document.body.querySelector('.quickforge-agent-access-menu')).toBeNull()
   })
 
   it('leaves the React menu mounted, so the unmount stays clean', () => {

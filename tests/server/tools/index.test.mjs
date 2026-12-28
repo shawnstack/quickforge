@@ -527,12 +527,10 @@ describe('toolActivateSkill', () => {
     ).rejects.toThrow('Unknown or disabled skill')
   })
 
-  it('throws error with 404 status code', async () => {
-    try {
-      await toolHandlers.activate_skill({ name: 'nope' }, {})
-    } catch (error) {
-      expect(error.statusCode).toBe(404)
-    }
+  it('marks the unknown-skill error with a 404 status code', async () => {
+    await expect(
+      toolHandlers.activate_skill({ name: 'nope' }, {}),
+    ).rejects.toMatchObject({ statusCode: 404 })
   })
 })
 

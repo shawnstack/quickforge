@@ -92,15 +92,6 @@ describe('resolveAssistantWaitingRow', () => {
     const messages = [userMessage('first'), assistantMessage([{ type: 'text', text: 'a' }]), userMessage('second')]
     expect(resolve(messages)).toBe(3)
   })
-
-  it('looks only at messages after the last user message', () => {
-    const messages = [
-      userMessage('first'),
-      assistantMessage([{ type: 'text', text: 'answer' }]),
-      userMessage('second'),
-    ]
-    expect(resolve(messages)).toBe(3)
-  })
 })
 
 describe('waiting bubble rendering', () => {

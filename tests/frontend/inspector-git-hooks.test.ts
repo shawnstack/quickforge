@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HookLifecycle, deferred, flushPromises } from './helpers/hook-lifecycle'
-import { originalInspectorDomain } from './helpers/inspector-domain-fixture'
 import { createWorkspaceInspectorProjectGuard } from '../../src/components/workspace/workspace-inspector-tabs'
-import { shouldLoadWorkspaceGit } from '../../src/components/workspace/workspace-inspector-on-demand-state'
 import type { GitChangedFile, GitFileDiffResponse } from '../../src/components/workspace/workspace-types'
 const api = vi.hoisted(() => ({ getGitStatus: vi.fn(), getGitFileDiff: vi.fn(), stageGitFile: vi.fn(), stageAllGitChanges: vi.fn(), unstageGitFile: vi.fn(), unstageAllGitChanges: vi.fn(), restoreGitFile: vi.fn(), restoreAllGitChanges: vi.fn() }))
 const dialog = vi.hoisted(() => ({ showAlert: vi.fn(), showConfirm: vi.fn() }))
@@ -19,11 +16,7 @@ function useCurrentGit(props: ReturnType<typeof inputs>) {
   useInspectorGitDemand({ ...state, projectId: props.project.id, activePanelTab: { id: 'tab', kind: props.activePanelTab.kind as 'files' | 'review' }, loadGitStatus: actions.loadGitStatus })
   return { ...state, ...actions }
 }
-const useGit = (process.env.QF_INSPECTOR_BASELINE_TEST === '1'
-  ? originalInspectorDomain(readFileSync('.goal-runtime-refactor-baseline/Inspector-before-split.tsx', 'utf8'),
-    [[694, 698], [700, 705], [728, 728], [764, 764], [770, 770], [798, 798], [825, 838], [843, 843], [847, 921], [949, 956], [1174, 1194], [1277, 1280], [1653, 1691]], [[321, 323]],
-    { ...api, ...dialog, shouldLoadWorkspaceGit, t: (key: string) => key })
-  : useCurrentGit) as (props: ReturnType<typeof inputs>) => GitResult
+const useGit = useCurrentGit as (props: ReturnType<typeof inputs>) => GitResult
 type GitResult = {
   changes: GitChangedFile[]; reviewFiles: GitChangedFile[]; gitLoadStatus: string; gitError?: string; pendingGitAction?: { action: string }
   expandedDiff?: GitFileDiffResponse; expandedDiffPath?: string; expandedDiffLoading: boolean; expandedDiffNoChanges: boolean

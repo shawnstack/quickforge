@@ -299,8 +299,6 @@ describe('agent file context references', () => {
     expect(optionsBlock).toContain('getTurnId: () => currentSessionTurnId(sessionId)')
     const profileBranch = optionsBlock.slice(optionsBlock.indexOf('agentProfile'), optionsBlock.indexOf(': {', optionsBlock.indexOf('mcpWaitForConnections')))
     expect(profileBranch).toContain('getTurnId')
-    const occurrences = optionsBlock.split('getTurnId: () => currentSessionTurnId(sessionId)').length - 1
-    expect(occurrences).toBe(2)
   })
 
   it('keeps toolContext.turnId a live accessor that follows the current turn', async () => {

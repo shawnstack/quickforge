@@ -152,13 +152,11 @@ describe('manifest integration', () => {
   })
 
   it('rejects more slots than the limit', () => {
-    const slots = {}
-    for (let index = 0; index < UI_LIMITS.maxSlotsPerPlugin + 1; index += 1) {
-      slots['composer.actions'] = [node()]
-    }
-    expect(Object.keys(slots)).toHaveLength(1)
-    expect(() => normalizeUiContribution({ slots: { 'composer.actions': [node()], 'session.header': [node()] } }, {
-      pluginName: 'demo',
-    })).not.toThrow()
+    const slots = Object.fromEntries(
+      Array.from({ length: UI_LIMITS.maxSlotsPerPlugin + 1 }, (_, index) => [`slot-${index}`, [node()]]),
+    )
+    expect(() => normalizeUiContribution({ slots }, { pluginName: 'demo' })).toThrow(
+      `Plugin demo declares ${UI_LIMITS.maxSlotsPerPlugin + 1} UI slots, limit is ${UI_LIMITS.maxSlotsPerPlugin}.`,
+    )
   })
 })

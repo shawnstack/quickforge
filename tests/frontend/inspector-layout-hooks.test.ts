@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HookLifecycle, flushPromises } from './helpers/hook-lifecycle'
-import { originalInspectorDomain } from './helpers/inspector-domain-fixture'
 
 vi.mock('react', async () => (await import('./helpers/hook-lifecycle')).hookRuntime)
 
@@ -15,10 +13,7 @@ function useCurrentLayout(props: ReturnType<typeof inputs>) {
   useInspectorWidth(options)
   return { ...state, ...useInspectorLayoutActions(options) }
 }
-const useLayout = (process.env.QF_INSPECTOR_BASELINE_TEST === '1'
-  ? originalInspectorDomain(readFileSync('.goal-runtime-refactor-baseline/Inspector-before-split.tsx', 'utf8'),
-    [[729, 729], [731, 740], [744, 750], [774, 781], [958, 988], [1050, 1081], [1697, 1924]], [[133, 139], [245, 280]])
-  : useCurrentLayout) as (props: ReturnType<typeof inputs>) => Layout
+const useLayout = useCurrentLayout as (props: ReturnType<typeof inputs>) => Layout
 type Pointer = { clientX: number; pointerId: number; preventDefault: () => void; currentTarget: { setPointerCapture: () => void; releasePointerCapture: () => void } }
 type Layout = {
   width: number; leftWidth: number; mounted: boolean; visible: boolean; fullscreen: boolean; fullscreenAnimating: boolean; mobileOverlay: boolean

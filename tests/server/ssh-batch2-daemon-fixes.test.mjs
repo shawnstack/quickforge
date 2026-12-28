@@ -463,7 +463,7 @@ describe('Remote-SSH Batch 2: remote-daemon protocol, crash guards, sandbox, bri
         expect(inspect.tools).toHaveProperty('git')
         expect(inspect.tools).toHaveProperty('rg')
         expect(inspect.tools).toHaveProperty('python3')
-        expect(timerTicks).toBeGreaterThanOrEqual(0)
+        expect(timerTicks).toBeGreaterThan(0)
       } finally {
         clearInterval(interval)
       }

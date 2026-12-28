@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
-vi.mock('../../src/components/chat/panel-decoration/composer-plus-menu', () => ({
-  hideNativeAttachmentControls: vi.fn(),
-  removeComposerPlusPopover: vi.fn(),
-  setupComposerPlusMenu: vi.fn(),
-}))
 import { disableComposerControls } from '../../src/components/chat/panel-decoration'
 import { registerAgentAccessMenuCloser, removeAgentAccessMenu } from '../../src/components/chat/panel-decoration/agent-access-menu'
 import type { MessageEditorElement } from '../../src/components/chat/chat-utils'

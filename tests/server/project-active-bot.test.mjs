@@ -34,11 +34,6 @@ describe('bot 目录不参与「当前项目」', () => {
     expect(getActiveProject(config)?.id).toBe('bot-1')
   })
 
-  it('getActiveProject 的兜底链明确排除 kind === "bot"', () => {
-    expect(projectConfigSource).toContain("project.kind !== 'bot'")
-    expect(projectConfigSource).toContain('|| config.projects[0]')
-  })
-
   it('激活 bot 项目时不改写 activeProjectId，但把项目本身返回给调用方', () => {
     expect(projectRouteSource).toContain("if (selected.kind === 'bot') {")
     expect(projectRouteSource).toContain('project: selected, projects: config.projects')

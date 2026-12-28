@@ -1,5 +1,28 @@
-import { describe, it, expect } from 'vitest'
+import os from 'node:os'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { isPrivateIpv4, isLoopbackAddress, getLanIpv4Addresses, getLanUrls } from '../../../server/utils/network.mjs'
+
+const LAN_INTERFACES = {
+  'Wi-Fi': [
+    { address: '192.168.1.10', family: 'IPv4', internal: false },
+    { address: 'fe80::1', family: 'IPv6', internal: false },
+  ],
+  'Ethernet': [
+    { address: '10.0.0.20', family: 'IPv4', internal: false },
+    { address: '192.168.1.10', family: 'IPv4', internal: false },
+  ],
+  'Loopback': [
+    { address: '127.0.0.1', family: 'IPv4', internal: true },
+    { address: '::1', family: 'IPv6', internal: true },
+  ],
+  'Public': [
+    { address: '8.8.8.8', family: 'IPv4', internal: false },
+  ],
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('network', () => {
   describe('isPrivateIpv4', () => {
@@ -67,40 +90,31 @@ describe('network', () => {
   })
 
   describe('getLanIpv4Addresses', () => {
-    it('returns an array', () => {
-      const result = getLanIpv4Addresses()
-      expect(Array.isArray(result)).toBe(true)
+    it('returns only non-internal private IPv4 addresses, deduplicated', () => {
+      vi.spyOn(os, 'networkInterfaces').mockReturnValue(LAN_INTERFACES)
+      expect(getLanIpv4Addresses()).toEqual(['192.168.1.10', '10.0.0.20'])
     })
 
-    it('includes only private IPv4 addresses', () => {
-      const result = getLanIpv4Addresses()
-      for (const addr of result) {
-        expect(isPrivateIpv4(addr)).toBe(true)
-      }
+    it('returns an empty array when no interface qualifies', () => {
+      vi.spyOn(os, 'networkInterfaces').mockReturnValue({ 'Loopback': LAN_INTERFACES.Loopback, 'Public': LAN_INTERFACES.Public })
+      expect(getLanIpv4Addresses()).toEqual([])
     })
   })
 
   describe('getLanUrls', () => {
     it('returns URLs with the specified port', () => {
-      const urls = getLanUrls(3000)
-      for (const url of urls) {
-        expect(url).toContain(':3000')
-        expect(url).toMatch(/^http:\/\//)
-      }
+      vi.spyOn(os, 'networkInterfaces').mockReturnValue(LAN_INTERFACES)
+      expect(getLanUrls(3000)).toEqual(['http://192.168.1.10:3000', 'http://10.0.0.20:3000'])
     })
 
     it('supports custom protocol', () => {
-      const urls = getLanUrls(3000, 'https')
-      for (const url of urls) {
-        expect(url).toMatch(/^https:\/\//)
-      }
+      vi.spyOn(os, 'networkInterfaces').mockReturnValue(LAN_INTERFACES)
+      expect(getLanUrls(3000, 'https')).toEqual(['https://192.168.1.10:3000', 'https://10.0.0.20:3000'])
     })
 
     it('omits port when port is 0', () => {
-      const urls = getLanUrls(0)
-      for (const url of urls) {
-        expect(url).not.toMatch(/:0/)
-      }
+      vi.spyOn(os, 'networkInterfaces').mockReturnValue(LAN_INTERFACES)
+      expect(getLanUrls(0)).toEqual(['http://192.168.1.10', 'http://10.0.0.20'])
     })
   })
 })

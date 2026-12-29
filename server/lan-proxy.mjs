@@ -139,6 +139,8 @@ export async function handleLanProxyApi(req, res, url, context = {}) {
 
   await new Promise((resolve) => {
     let settled = false
+    let clientAborted = false
+    let activeProxyRes = null
     const finish = () => {
       if (settled) return
       settled = true
@@ -155,6 +157,12 @@ export async function handleLanProxyApi(req, res, url, context = {}) {
         headers: forwardHeaders,
       },
       (proxyRes) => {
+        activeProxyRes = proxyRes
+        if (clientAborted) {
+          proxyRes.destroy()
+          finish()
+          return
+        }
         const statusCode = proxyRes.statusCode || 502
         const responseHeaders = {}
         for (const [key, value] of Object.entries(proxyRes.headers || {})) {
@@ -183,6 +191,10 @@ export async function handleLanProxyApi(req, res, url, context = {}) {
     )
 
     proxyReq.on('error', (error) => {
+      if (clientAborted) {
+        finish()
+        return
+      }
       logger.warn('LAN proxy upstream request failed', {
         hostId: hostRecord.id,
         target: targetUrl.origin,
@@ -200,12 +212,25 @@ export async function handleLanProxyApi(req, res, url, context = {}) {
       finish()
     })
 
-    req.on('close', () => {
-      if (!res.writableEnded) proxyReq.destroy()
+    // 注意：Node.js 16+ 中 req 在读完请求体后会立刻触发 close（此时响应尚未返回），
+    // 不能监听 req.on('close') 来判断断连，必须监听 res.on('close') + !res.writableEnded。
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientAborted = true
+        activeProxyRes?.destroy()
+        proxyReq.destroy()
+      }
       finish()
     })
 
-    if (req.method === 'GET' || req.method === 'HEAD') {
+    req.on('error', () => {
+      clientAborted = true
+      activeProxyRes?.destroy()
+      proxyReq.destroy()
+      finish()
+    })
+
+    if (req.method === 'GET' || req.method === 'HEAD' || req.readableEnded) {
       proxyReq.end()
     } else {
       req.pipe(proxyReq)

@@ -270,4 +270,79 @@ describe('LAN proxy forwarding & revocation feedback', () => {
       await new Promise((resolve) => upstream.close(resolve))
     }
   })
+
+  it('forwards real HTTP POST/PUT/DELETE requests with bodies without prematurely aborting on req close', async () => {
+    const upstream = createServer((req, res) => {
+      const chunks = []
+      req.on('data', (chunk) => chunks.push(chunk))
+      req.on('end', () => {
+        const rawBody = Buffer.concat(chunks).toString('utf8')
+        // 故意延迟响应，确保代理侧 req 的 end/close 早于上游响应到达（复现 Node 16+ req.close 竞态）
+        setTimeout(() => {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({
+            method: req.method,
+            url: req.url,
+            cookie: req.headers.cookie || '',
+            body: rawBody ? JSON.parse(rawBody) : null,
+          }))
+        }, 30)
+      })
+    })
+
+    const { createLanPairingRepository } = await import('../../server/sqlite/lan-pairing-repository.mjs')
+    const { getSqliteStorage } = await import('../../server/sqlite/database.mjs')
+    const { handleLanProxyApi } = await import('../../server/lan-proxy.mjs')
+
+    await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+    const upstreamPort = upstream.address().port
+
+    const proxyServer = createServer((req, res) => {
+      const url = new URL(req.url || '/', 'http://127.0.0.1')
+      void handleLanProxyApi(req, res, url, { isLocalRequest: true, allowLoopback: true })
+    })
+    await new Promise((resolve) => proxyServer.listen(0, '127.0.0.1', resolve))
+    const proxyPort = proxyServer.address().port
+
+    try {
+      const repo = createLanPairingRepository(getSqliteStorage())
+      const host = repo.upsertConnectedHost({
+        peerInstanceId: 'remote-post-test',
+        name: 'HUAWEI-MateBook-Pro',
+        platform: 'macOS',
+        baseUrl: `http://127.0.0.1:${upstreamPort}`,
+        token: 'pair.post-token',
+      })
+
+      const postRes = await fetch(`http://127.0.0.1:${proxyPort}/api/lan-proxy/${host.id}/api/agents/sess-1`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ scope: 'project', prompt: 'hello remote' }),
+      })
+      expect(postRes.status).toBe(200)
+      expect(await postRes.json()).toEqual({
+        method: 'POST',
+        url: '/api/agents/sess-1',
+        cookie: 'qf_lan_access=pair.post-token',
+        body: { scope: 'project', prompt: 'hello remote' },
+      })
+
+      const putRes = await fetch(`http://127.0.0.1:${proxyPort}/api/lan-proxy/${host.id}/api/storage/sessions-metadata/key/sess-1`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'Updated' }),
+      })
+      expect(putRes.status).toBe(200)
+      expect(await putRes.json()).toMatchObject({ method: 'PUT', body: { title: 'Updated' } })
+
+      const delRes = await fetch(`http://127.0.0.1:${proxyPort}/api/lan-proxy/${host.id}/api/agents/sess-1/lease`, {
+        method: 'DELETE',
+      })
+      expect(delRes.status).toBe(200)
+      expect(await delRes.json()).toMatchObject({ method: 'DELETE', body: null })
+    } finally {
+      await new Promise((resolve) => proxyServer.close(resolve))
+      await new Promise((resolve) => upstream.close(resolve))
+    }
+  })
 })

@@ -53,7 +53,7 @@ export function createLanPairingEventHub() {
       heartbeatTimer.unref?.()
     }
 
-    req.on('close', () => {
+    res.on('close', () => {
       subscribers.delete(res)
     })
   }

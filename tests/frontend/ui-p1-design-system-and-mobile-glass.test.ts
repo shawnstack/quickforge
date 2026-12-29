@@ -181,6 +181,7 @@ describe('P1 UI design system convergence and mobile frosted-glass fixes', () =>
     const shellCss = read('src/styles/settings/shell.css')
     const controlsCss = read('src/styles/settings/controls.css')
     const composerCss = read('src/styles/chat/composer.css')
+    const emptyStateCss = read('src/styles/chat/empty-state.css')
     const mobileCss = read('src/styles/mobile.css')
     const inputTsx = read('src/components/ui/input.tsx')
     const terminalTsx = read('src/components/terminal/TerminalDock.tsx')
@@ -193,7 +194,13 @@ describe('P1 UI design system convergence and mobile frosted-glass fixes', () =>
     expect(shellCss).not.toContain('.quickforge-settings-subtabs')
     expect(controlsCss).not.toMatch(/\.quickforge-settings-segmented-option-active\s*\{[^}]*box-shadow:/s)
     expect(inputTsx).toContain('focus-visible:ring-2 focus-visible:ring-ring')
-    expect(composerCss).toContain('border-color: var(--ring) !important;')
+    expect(composerCss).toMatch(
+      /\.quickforge-composer:focus-within > div:first-child,\s*\.quickforge-chat-panel-empty-host \.quickforge-composer:focus-within > div:first-child\s*\{[^}]*border-color: rgb\(0 0 0 \/ 0\.28\) !important;[^}]*0 10px 24px -12px rgb\(0 0 0 \/ 0\.11\) !important;/,
+    )
+    expect(composerCss).toMatch(
+      /html\.dark \.quickforge-composer:focus-within > div:first-child,\s*html\.dark \.quickforge-chat-panel-empty-host \.quickforge-composer:focus-within > div:first-child\s*\{[^}]*border-color: rgb\(255 255 255 \/ 0\.26\) !important;[^}]*0 12px 28px -12px rgb\(0 0 0 \/ 0\.66\),/,
+    )
+    expect(emptyStateCss).not.toContain('.quickforge-composer:focus-within')
     expect(composerCss).not.toContain('@media (max-width: 640px)')
     expect(terminalTsx).toContain("shrink-0 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background")
 

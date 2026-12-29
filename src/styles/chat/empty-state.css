@@ -114,21 +114,6 @@ html.dark .quickforge-chat-panel-empty-host .quickforge-composer > div:first-chi
     inset 0 1px 0 rgb(255 255 255 / 0.04) !important;
 }
 
-.quickforge-chat-panel-empty-host .quickforge-composer:focus-within > div:first-child {
-  border-color: rgb(0 0 0 / 0.28) !important;
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.04),
-    0 10px 24px -12px rgb(0 0 0 / 0.11) !important;
-}
-
-html.dark .quickforge-chat-panel-empty-host .quickforge-composer:focus-within > div:first-child {
-  border-color: rgb(255 255 255 / 0.26) !important;
-  box-shadow:
-    0 1px 3px rgb(0 0 0 / 0.38),
-    0 12px 28px -12px rgb(0 0 0 / 0.66),
-    inset 0 1px 0 rgb(255 255 255 / 0.07) !important;
-}
-
 .quickforge-chat-panel-empty-host .quickforge-composer-shell :is(
   .quickforge-command-suggestions,
   .quickforge-file-reference-suggestions

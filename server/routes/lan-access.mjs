@@ -9,6 +9,7 @@ import {
   revokeLanAccessTokens,
   updateLanAccessSettings,
 } from '../lan-access-store.mjs'
+import { handleLanPairingRoutes } from './lan-pairing.mjs'
 
 const MAX_FAILED_ATTEMPTS = 5
 const ATTEMPT_WINDOW_MS = 5 * 60 * 1000
@@ -423,6 +424,10 @@ export async function handleLanAccessApi(req, res, url, context = {}) {
     const status = await revokeLanAccessTokens()
     logger.info('LAN access tokens revoked.')
     sendJson(res, 200, { ok: true, ...status })
+    return
+  }
+
+  if (await handleLanPairingRoutes(req, res, url, context)) {
     return
   }
 

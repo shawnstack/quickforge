@@ -8,6 +8,24 @@ export function isPrivateIpv4(hostname) {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
 }
 
+export function isTailscaleIpv4(hostname) {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname || '')) return false
+  const parts = hostname.split('.').map((part) => Number(part))
+  if (parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
+  return parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127
+}
+
+export function isLanPeerHostname(hostname, { allowLoopback = false } = {}) {
+  const normalized = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (!normalized) return false
+  if (isLoopbackAddress(normalized)) return allowLoopback
+  if (isPrivateIpv4(normalized) || isTailscaleIpv4(normalized)) return true
+  if (normalized.endsWith('.local') || normalized.endsWith('.ts.net')) return true
+  // RFC 4193 IPv6 ULA (fc00::/7) / link-local (fe80::/10)
+  if (/^(fc|fd|fe[89ab])[0-9a-f:]*:/i.test(normalized)) return true
+  return false
+}
+
 export function isLoopbackAddress(address) {
   if (!address) return false
   const normalized = address.replace(/^::ffff:/, '')

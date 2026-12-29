@@ -53,6 +53,7 @@ import { formatSessionTime } from './sidebar-utils'
 import { SessionDisplayControls } from './SessionDisplayControls'
 import { SortableProjectItem } from './SortableSidebarItems'
 import { SidebarSessionRow } from './SidebarSessionRow'
+import { LanHostSwitcher } from './LanHostSwitcher'
 import type {
   SidebarSectionDragHandleProps,
   SidebarSessionRowPropsFactory,
@@ -165,6 +166,7 @@ export function SidebarProjectsSection({
 }: SidebarProjectsSectionProps) {
   return (
     <div className="px-3">
+      <LanHostSwitcher sidebarOpen={sidebarOpen} />
       <div className="mb-0.5">
         <div
           className={sectionHeaderClass}

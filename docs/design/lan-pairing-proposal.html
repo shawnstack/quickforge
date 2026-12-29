@@ -1,0 +1,2466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge 局域网配对 — 严格单向 · 项目上方小电脑切换原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --popover: oklch(1 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-hover: oklch(0.28 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.968 0 0);
+      --muted-foreground: oklch(0.54 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --success: oklch(0.54 0.14 156);
+      --warning: oklch(0.67 0.15 68);
+      --info: oklch(0.47 0.15 248);
+      --border: oklch(0.915 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: #f3f4f6;
+      --qf-sidebar-hover-bg: #e5e7eb;
+      --qf-sidebar-active-bg: #ffffff;
+      --qf-main-bg: #ffffff;
+      --qf-page-bg: #eef0f3;
+      --qf-section-bg: color-mix(in oklab, var(--background) 96%, var(--muted));
+      --qf-shadow: 0 12px 32px -14px rgb(15 23 42 / 0.22), 0 2px 6px rgb(15 23 42 / 0.06);
+      --qf-shadow-sm: 0 4px 14px -8px rgb(15 23 42 / 0.16), 0 1px 2px rgb(15 23 42 / 0.05);
+
+      --qf-dur-fast: 120ms;
+      --qf-dur-base: 180ms;
+      --qf-dur-exit: 140ms;
+      --qf-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --popover: oklch(0.245 0.008 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-hover: oklch(0.98 0.002 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.69 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.74 0.14 158);
+      --warning: oklch(0.78 0.14 75);
+      --info: oklch(0.75 0.13 242);
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+
+      --qf-sidebar-bg: oklch(0.168 0.006 260);
+      --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+      --qf-sidebar-active-bg: oklch(0.242 0.008 260);
+      --qf-main-bg: var(--background);
+      --qf-page-bg: oklch(0.138 0.006 260);
+      --qf-section-bg: color-mix(in oklab, var(--background) 92%, var(--muted));
+      --qf-shadow: 0 16px 36px -10px rgb(0 0 0 / 0.62), 0 2px 6px rgb(0 0 0 / 0.36);
+      --qf-shadow-sm: 0 6px 18px -8px rgb(0 0 0 / 0.48);
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      font-size: 13px;
+      font-family: var(--font-sans);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--qf-page-bg);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out),
+        color var(--qf-dur-fast) var(--qf-ease-out),
+        border-color var(--qf-dur-fast) var(--qf-ease-out),
+        opacity var(--qf-dur-fast) var(--qf-ease-out),
+        transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.46; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
+
+    /* ================= 顶部演示控制台 ================= */
+    .demo-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 10px 18px;
+      background: color-mix(in oklab, var(--qf-main-bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .demo-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 1px solid var(--divider);
+      background: var(--qf-main-bg);
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+    }
+
+    .demo-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .demo-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--muted) 90%, transparent);
+      color: var(--muted-foreground);
+      border: 1px solid var(--divider);
+    }
+
+    .demo-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .demo-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 9px;
+      background: color-mix(in oklab, var(--muted) 72%, transparent);
+      border: 1px solid var(--divider);
+    }
+
+    .demo-chip {
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+    .demo-chip:hover { color: var(--foreground); }
+    .demo-chip.active {
+      background: var(--qf-main-bg);
+      color: var(--foreground);
+      font-weight: 500;
+      border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+    }
+
+    .demo-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--qf-main-bg);
+      font-size: 12px;
+      color: var(--foreground);
+    }
+    .demo-btn:hover { background: var(--muted); }
+
+    /* ================= 双电脑主舞台 ================= */
+    .stage-wrap {
+      max-width: 1580px;
+      margin: 0 auto;
+      padding: 18px 18px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 1220px) {
+      .stage-wrap { grid-template-columns: 1fr; }
+    }
+
+    .panel-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+      padding: 0 2px;
+    }
+
+    .panel-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      min-width: 0;
+    }
+    .panel-label strong { color: var(--foreground); font-weight: 600; }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--muted-foreground);
+      flex: 0 0 auto;
+    }
+    .status-dot.online { background: var(--success); }
+    .status-dot.info { background: var(--info); }
+    .status-dot.pending { background: var(--warning); animation: pulse 1.3s ease-in-out infinite; }
+    .status-dot.blocked { background: var(--destructive); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.42; transform: scale(0.86); }
+    }
+
+    /* ================= 基础控件 ================= */
+    .qf-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .qf-btn-sm { height: 26px; padding: 0 9px; font-size: 11.5px; border-radius: 7px; }
+    .qf-btn-xs { height: 23px; padding: 0 7px; font-size: 11px; border-radius: 6px; }
+
+    .qf-btn-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .qf-btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+
+    .qf-btn-secondary {
+      background: var(--qf-main-bg);
+      color: var(--foreground);
+      border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+    }
+    .qf-btn-secondary:hover:not(:disabled) { background: var(--muted); }
+
+    .qf-btn-ghost { color: var(--muted-foreground); }
+    .qf-btn-ghost:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--muted) 80%, transparent);
+      color: var(--foreground);
+    }
+
+    .qf-btn-danger-subtle {
+      color: var(--muted-foreground);
+      border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+      background: transparent;
+    }
+    .qf-btn-danger-subtle:hover:not(:disabled) {
+      color: var(--destructive);
+      border-color: color-mix(in oklab, var(--destructive) 36%, transparent);
+      background: color-mix(in oklab, var(--destructive) 8%, transparent);
+    }
+
+    .qf-input, .qf-select {
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+      background: var(--qf-main-bg);
+      color: var(--foreground);
+      padding: 0 9px;
+      font: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    .qf-input:focus, .qf-select:focus {
+      border-color: color-mix(in oklab, var(--foreground) 35%, var(--border));
+    }
+
+    .qf-switch {
+      position: relative;
+      width: 34px;
+      height: 19px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--muted-foreground) 32%, transparent);
+      padding: 2px;
+      flex: 0 0 auto;
+    }
+    .qf-switch[aria-checked="true"] { background: var(--primary); }
+    .qf-switch-thumb {
+      display: block;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--primary-foreground);
+      transition: transform var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .qf-switch[aria-checked="true"] .qf-switch-thumb { transform: translateX(15px); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .pill-muted {
+      background: color-mix(in oklab, var(--muted) 88%, transparent);
+      color: var(--muted-foreground);
+      border-color: var(--divider);
+    }
+    .pill-ok {
+      background: color-mix(in oklab, var(--success) 10%, transparent);
+      color: var(--success);
+      border-color: color-mix(in oklab, var(--success) 24%, transparent);
+    }
+    .pill-info {
+      background: color-mix(in oklab, var(--info) 10%, transparent);
+      color: var(--info);
+      border-color: color-mix(in oklab, var(--info) 24%, transparent);
+    }
+    .pill-warn {
+      background: color-mix(in oklab, var(--warning) 12%, transparent);
+      color: color-mix(in oklab, var(--warning) 85%, var(--foreground));
+      border-color: color-mix(in oklab, var(--warning) 30%, transparent);
+    }
+    .pill-err {
+      background: color-mix(in oklab, var(--destructive) 10%, transparent);
+      color: var(--destructive);
+      border-color: color-mix(in oklab, var(--destructive) 25%, transparent);
+    }
+
+    /* ================= 桌面端壳体（还原 QuickForge 侧栏结构） ================= */
+    .desktop-shell {
+      position: relative;
+      display: grid;
+      grid-template-columns: 204px 1fr;
+      height: 690px;
+      border-radius: 15px;
+      background: var(--qf-sidebar-bg);
+      border: 1px solid var(--divider);
+      box-shadow: var(--qf-shadow);
+      overflow: hidden;
+    }
+
+    .desktop-sidebar {
+      display: flex;
+      flex-direction: column;
+      padding: 10px 9px;
+      gap: 2px;
+      min-width: 0;
+      position: relative;
+    }
+
+    .win-dots {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 6px 8px;
+    }
+    .win-dots-left { display: flex; gap: 5px; align-items: center; }
+    .win-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+    }
+
+    .side-nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 72%, transparent);
+      text-align: left;
+      width: 100%;
+    }
+    .side-nav-item:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .side-nav-item.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+      font-weight: 550;
+      border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+    }
+    .side-nav-inner {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .side-nav-item svg { width: 14px; height: 14px; opacity: 0.76; flex: 0 0 auto; }
+
+    /* ================= 核心新增：项目上方的小电脑标识与切换器 ================= */
+    .computer-switcher-wrap {
+      position: relative;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--divider);
+    }
+
+    .computer-switcher-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      color: color-mix(in oklab, var(--foreground) 84%, transparent);
+      font-size: 12px;
+      text-align: left;
+    }
+
+    .computer-switcher-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+
+    .computer-switcher-btn.is-remote {
+      background: color-mix(in oklab, var(--info) 9%, var(--qf-sidebar-active-bg));
+      border-color: color-mix(in oklab, var(--info) 26%, var(--border));
+      color: var(--foreground);
+      font-weight: 530;
+    }
+
+    .computer-switcher-btn.is-open {
+      background: var(--qf-sidebar-active-bg);
+      border-color: color-mix(in oklab, var(--border) 82%, transparent);
+    }
+
+    .computer-switcher-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .computer-icon-badge {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      flex: 0 0 auto;
+      color: color-mix(in oklab, var(--foreground) 78%, transparent);
+    }
+
+    .computer-switcher-btn.is-remote .computer-icon-badge {
+      color: var(--info);
+    }
+
+    .computer-dot-mini {
+      position: absolute;
+      right: -1px;
+      bottom: 0;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      border: 1.5px solid var(--qf-sidebar-bg);
+    }
+
+    .computer-switcher-btn.is-remote .computer-dot-mini {
+      background: var(--info);
+      border-color: var(--qf-sidebar-active-bg);
+    }
+
+    .computer-name-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .computer-switcher-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      color: var(--muted-foreground);
+      font-size: 11px;
+    }
+
+    /* 小电脑下拉菜单（遵循 DESIGN_LANGUAGE：从触发角生长 scale 0.96 + 上浮 4px） */
+    .computer-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      z-index: 35;
+      padding: 5px;
+      border-radius: 11px;
+      background: var(--popover);
+      border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+      box-shadow: var(--qf-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transform-origin: top center;
+      animation: dropdownIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    @keyframes dropdownIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .dropdown-label {
+      padding: 4px 8px 2px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .dropdown-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 82%, transparent);
+      text-align: left;
+    }
+    .dropdown-item:hover {
+      background: color-mix(in oklab, var(--muted) 88%, transparent);
+      color: var(--foreground);
+    }
+    .dropdown-item.selected {
+      background: color-mix(in oklab, var(--muted) 75%, transparent);
+      color: var(--foreground);
+      font-weight: 550;
+    }
+
+    .dropdown-item-main {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .dropdown-item-sub {
+      font-size: 10.5px;
+      color: var(--muted-foreground);
+      font-family: var(--font-mono);
+    }
+
+    .dropdown-sep {
+      height: 1px;
+      margin: 4px 4px;
+      background: var(--divider);
+    }
+
+    /* 侧栏「项目」分组与缩进会话 */
+    .projects-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px 3px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .project-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 78%, transparent);
+      width: 100%;
+      text-align: left;
+    }
+    .project-row:hover { background: var(--qf-sidebar-hover-bg); color: var(--foreground); }
+    .project-row.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+      font-weight: 540;
+    }
+    .project-row svg { width: 13.5px; height: 13.5px; flex: 0 0 auto; opacity: 0.78; }
+
+    .session-sub-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px 5px 27px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      color: color-mix(in oklab, var(--foreground) 68%, transparent);
+      width: 100%;
+      text-align: left;
+    }
+    .session-sub-row:hover { background: var(--qf-sidebar-hover-bg); color: var(--foreground); }
+    .session-sub-row.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+      font-weight: 520;
+      border: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+    }
+    .session-sub-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .side-group-title {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      padding: 9px 8px 3px;
+    }
+
+    .side-footer {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    /* 主内容区 */
+    .desktop-main {
+      position: relative;
+      margin-top: 7px;
+      background: var(--qf-main-bg);
+      border-top-left-radius: 15px;
+      border-top: 1px solid var(--divider);
+      border-left: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .main-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--divider);
+      flex: 0 0 auto;
+    }
+
+    .main-header-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .main-header-sub {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      margin-top: 1px;
+    }
+
+    .main-body {
+      flex: 1 1 auto;
+      padding: 15px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    /* ================= 对话区 ================= */
+    .chat-stream {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 540px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .chat-remote-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid color-mix(in oklab, var(--info) 26%, var(--border));
+      background: color-mix(in oklab, var(--info) 7%, var(--qf-main-bg));
+      font-size: 12px;
+    }
+
+    .chat-msg-user {
+      align-self: flex-end;
+      padding: 8px 12px;
+      border-radius: 11px;
+      background: color-mix(in oklab, var(--muted) 92%, transparent);
+      font-size: 12.5px;
+      max-width: 85%;
+    }
+
+    .chat-msg-ai {
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: color-mix(in oklab, var(--foreground) 90%, transparent);
+    }
+
+    .chat-tool-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: color-mix(in oklab, var(--muted) 55%, transparent);
+      border: 1px solid var(--divider);
+      font-size: 11px;
+      color: var(--muted-foreground);
+      margin-bottom: 7px;
+    }
+
+    .host-composer {
+      max-width: 540px;
+      width: 100%;
+      margin: auto auto 0;
+      padding: 10px 13px;
+      border-radius: 12px;
+      border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+      background: var(--qf-main-bg);
+      box-shadow: var(--qf-shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+
+    /* ================= 设置页 Section ================= */
+    .group-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+
+    .group-title {
+      margin: 0;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .scan-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--info);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    .qf-section {
+      border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+      border-radius: 12px;
+      background: var(--qf-section-bg);
+      overflow: hidden;
+    }
+
+    .qf-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .qf-row:last-child { border-bottom: 0; }
+    .qf-row:hover { background: color-mix(in oklab, var(--muted) 26%, transparent); }
+    .qf-row.no-hover:hover { background: transparent; }
+
+    .qf-row-main { min-width: 0; flex: 1 1 auto; }
+    .qf-row-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 520;
+      color: color-mix(in oklab, var(--foreground) 92%, transparent);
+      flex-wrap: wrap;
+    }
+    .qf-row-desc {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .qf-row-ctrl {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .peer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+      background: var(--qf-main-bg);
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .peer-row:last-child { border-bottom: 0; }
+    .peer-row:hover { background: color-mix(in oklab, var(--muted) 22%, transparent); }
+
+    .peer-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .device-avatar {
+      width: 31px;
+      height: 31px;
+      border-radius: 9px;
+      background: var(--qf-section-bg);
+      border: 1px solid var(--divider);
+      display: grid;
+      place-items: center;
+      color: var(--foreground);
+      flex: 0 0 auto;
+    }
+
+    .peer-name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .peer-name { font-size: 12.5px; font-weight: 550; }
+    .peer-meta {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      margin-top: 1px;
+      font-family: var(--font-mono);
+    }
+
+    .outgoing-bar {
+      padding: 11px 14px;
+      background: color-mix(in oklab, var(--info) 6%, var(--qf-main-bg));
+      border-top: 1px solid color-mix(in oklab, var(--info) 22%, var(--border));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      animation: popoverIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    .outgoing-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .outgoing-sas {
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 680;
+      letter-spacing: 0.14em;
+      padding: 3px 10px;
+      border-radius: 7px;
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+    }
+
+    .spinner-sm {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 1.8px solid color-mix(in oklab, var(--info) 28%, transparent);
+      border-top-color: var(--info);
+      animation: spin 0.85s linear infinite;
+      flex: 0 0 auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .manual-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 14px;
+      border-top: 1px solid var(--divider);
+      background: var(--qf-section-bg);
+    }
+    .manual-row input { flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); }
+
+    .inline-notice {
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .inline-notice.err {
+      background: color-mix(in oklab, var(--destructive) 8%, transparent);
+      border: 1px solid color-mix(in oklab, var(--destructive) 25%, transparent);
+      color: var(--destructive);
+    }
+    .inline-notice.warn {
+      background: color-mix(in oklab, var(--warning) 10%, transparent);
+      border: 1px solid color-mix(in oklab, var(--warning) 30%, transparent);
+      color: color-mix(in oklab, var(--warning) 85%, var(--foreground));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* ================= 全局居中授权模态弹窗 ================= */
+    .auth-modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgb(15 23 42 / 0.3);
+      backdrop-filter: blur(2.5px);
+      animation: backdropIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    html.dark .auth-modal-backdrop { background: rgb(0 0 0 / 0.58); }
+
+    .auth-modal {
+      width: min(396px, 100%);
+      padding: 19px 20px 16px;
+      border-radius: 15px;
+      background: var(--popover);
+      border: 1px solid color-mix(in oklab, var(--border) 95%, transparent);
+      box-shadow: var(--qf-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      animation: popoverIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    @keyframes backdropIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes popoverIn {
+      from { opacity: 0; transform: translateY(4px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .auth-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .auth-device-box {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .auth-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .auth-sub {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      margin-top: 2px;
+    }
+
+    .sas-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+      padding: 12px 14px;
+      border-radius: 11px;
+      background: var(--qf-section-bg);
+      border: 1px solid var(--divider);
+    }
+
+    .sas-code {
+      font-family: var(--font-mono);
+      font-size: 25px;
+      font-weight: 680;
+      letter-spacing: 0.18em;
+      color: var(--foreground);
+      line-height: 1.25;
+      padding-left: 0.18em;
+    }
+
+    .auth-scope-note {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: color-mix(in oklab, var(--muted) 58%, transparent);
+      border: 1px solid var(--divider);
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+
+    .auth-fields-wrap {
+      display: grid;
+      grid-template-columns: 1fr 118px;
+      gap: 8px;
+    }
+
+    .auth-field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .auth-field-label {
+      font-size: 11px;
+      color: var(--muted-foreground);
+    }
+
+    .auth-timer-track {
+      height: 2.5px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--muted-foreground) 18%, transparent);
+      overflow: hidden;
+    }
+
+    .auth-timer-fill {
+      height: 100%;
+      background: var(--foreground);
+      transition: width 0.4s linear, background-color var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .auth-timer-fill.warn { background: var(--warning); }
+
+    .auth-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .auth-actions-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    /* ================= 底部设计要点 ================= */
+    .spec-wrap {
+      max-width: 1580px;
+      margin: 0 auto 32px;
+      padding: 0 18px;
+    }
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 980px) {
+      .spec-grid { grid-template-columns: 1fr; }
+    }
+    .spec-card {
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--divider);
+      background: var(--qf-main-bg);
+    }
+    .spec-card h3 {
+      margin: 0 0 7px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .spec-card ul {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .spec-card code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 60;
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-size: 12px;
+      box-shadow: var(--qf-shadow);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity var(--qf-dur-base) var(--qf-ease-out), transform var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部交互演示控制台 -->
+  <header class="demo-bar">
+    <div class="demo-brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" stroke-linejoin="round"/>
+          <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <span class="demo-title">QuickForge 局域网配对 — 严格单向 · 项目上方小电脑切换</span>
+      <span class="demo-badge">谁发起谁获权 · 对方居中弹窗确认</span>
+    </div>
+
+    <div class="demo-controls">
+      <div class="demo-group" role="group" aria-label="快捷场景">
+        <button class="demo-chip" id="scene-discover" type="button">1. 发现与发起</button>
+        <button class="demo-chip" id="scene-a-to-b" type="button">2. A 发起 → B 居中弹窗</button>
+        <button class="demo-chip active" id="scene-oneway" type="button">3. 严格单向生效（看项目上方小电脑）</button>
+        <button class="demo-chip" id="scene-b-to-a" type="button">4. B 再发起 → A 居中弹窗</button>
+        <button class="demo-chip" id="scene-muted" type="button">5. 拒绝与静默</button>
+      </div>
+      <button class="demo-btn" id="toggle-theme" type="button">切换暗色</button>
+    </div>
+  </header>
+
+  <!-- 双电脑实时联动舞台 -->
+  <main class="stage-wrap">
+    <!-- ================= 电脑 A ================= -->
+    <section>
+      <div class="panel-label-row">
+        <span class="panel-label">
+          <span class="status-dot" id="dot-A"></span>
+          <span><strong>电脑 A</strong> · Studio-Win (Windows · 192.168.1.42:5176)</span>
+        </span>
+        <div class="demo-group" role="group" aria-label="切换电脑A视图">
+          <button class="demo-chip active" id="view-A-chat" type="button">对话工作区</button>
+          <button class="demo-chip" id="view-A-settings" type="button">网络与设备</button>
+        </div>
+      </div>
+
+      <div class="desktop-shell">
+        <aside class="desktop-sidebar" id="sidebar-A"></aside>
+        <div class="desktop-main" id="main-A"></div>
+        <div id="modal-A"></div>
+      </div>
+    </section>
+
+    <!-- ================= 电脑 B ================= -->
+    <section>
+      <div class="panel-label-row">
+        <span class="panel-label">
+          <span class="status-dot" id="dot-B"></span>
+          <span><strong>电脑 B</strong> · MacBook-Pro (macOS · 192.168.1.68:5176)</span>
+        </span>
+        <div class="demo-group" role="group" aria-label="切换电脑B视图">
+          <button class="demo-chip active" id="view-B-chat" type="button">对话工作区</button>
+          <button class="demo-chip" id="view-B-settings" type="button">网络与设备</button>
+        </div>
+      </div>
+
+      <div class="desktop-shell">
+        <aside class="desktop-sidebar" id="sidebar-B"></aside>
+        <div class="desktop-main" id="main-B"></div>
+        <div id="modal-B"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 架构与交互要点 -->
+  <section class="spec-wrap">
+    <div class="spec-grid">
+      <article class="spec-card">
+        <h3>1. 项目上方「小电脑」切换入口</h3>
+        <ul>
+          <li>位于侧栏「项目（Projects）」标题正上方，极简一行：<strong>小电脑图标 + 当前电脑名</strong>（默认 <code>本机</code>，未配对时安静克制；有可连电脑时右侧显示下拉箭头）。</li>
+          <li>点开下拉菜单可在「本机」与「已获授权的局域网电脑」之间一键切换；下方「项目」与会话列表直接展示所选电脑的工作区，菜单底部提供「配对局域网电脑…」直达设置。</li>
+          <li>处于远程电脑视角时，小电脑标识亮起轻量蓝色状态提示，项目与主区头部同步标明来源主机，随时切回本机。</li>
+        </ul>
+      </article>
+      <article class="spec-card">
+        <h3>2. 严格单向授权模型</h3>
+        <ul>
+          <li><strong>谁发起、对方同意，谁就获得访问权</strong>：A 发起 → B 居中弹窗点「允许接入」后，仅 A 可切到 B 的项目；B 的小电脑列表里<strong>不会</strong>自动出现 A。</li>
+          <li>设置页清晰拆成两张表：<strong>「我可连接的电脑」</strong>（我向别人申请并获批的）与<strong>「已授权接入本机」</strong>（别人申请并经我同意的），权责零混淆。</li>
+          <li>若 B 也想访问 A，必须由 B 主动向 A 发起配对、A 居中弹窗批准；任意一方在「已授权接入本机」点「撤销授权」，仅吊销该方向令牌。</li>
+        </ul>
+      </article>
+      <article class="spec-card">
+        <h3>3. 居中弹窗与后端实现契约</h3>
+        <ul>
+          <li>收到配对请求时，目标机器无论在对话页还是设置页，都在窗口正中弹出模态授权窗（半透明遮罩、4 位核对码、60s 倒计时、备注名、信任时长、拒绝冷却与 10 分钟静默）。</li>
+          <li>发现层用 Node 原生 <code>dgram</code> 广播非敏感身份信标；授权令牌沿用现有 SQLite <code>lan_access_tokens</code> 与 <code>http-access.mjs</code> 远程安全护栏。</li>
+          <li>发起方本机只需新增一张轻表 <code>lan_connected_hosts</code> 存已获批的远端主机地址与加密令牌，由本机后端反代/转发请求，避免浏览器跨域。</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const state = {
+        nodes: {
+          A: {
+            id: 'A',
+            name: 'Studio-Win',
+            platform: 'Windows',
+            version: 'v2.4.1',
+            ip: '192.168.1.42',
+            port: 5176,
+            view: 'chat', // 'chat' | 'settings'
+            discoverable: true,
+            allowRequests: true,
+            showManualInput: false,
+            manualAddress: '',
+            dropdownOpen: true,
+            activeHostId: 'B', // 'A' (local) or 'B' (remote)
+            activeProjectId: 'b-p1',
+            cooldownUntil: 0,
+            mutedPeers: [],
+            projects: [
+              { id: 'a-p1', name: 'quickforge', path: 'D:\\quickforge', sessions: ['局域网配对设计', 'Remote-SSH 稳定性'] },
+              { id: 'a-p2', name: 'order-service', path: 'D:\\work\\order-service', sessions: ['排查连接池超时'] },
+            ],
+          },
+          B: {
+            id: 'B',
+            name: 'MacBook-Pro',
+            platform: 'macOS',
+            version: 'v2.4.1',
+            ip: '192.168.1.68',
+            port: 5176,
+            view: 'chat',
+            discoverable: true,
+            allowRequests: true,
+            showManualInput: false,
+            manualAddress: '',
+            dropdownOpen: false,
+            activeHostId: 'B', // B 只能看本机（因为是严格单向）
+            activeProjectId: 'b-p1',
+            cooldownUntil: 0,
+            mutedPeers: [],
+            projects: [
+              { id: 'b-p1', name: 'quickforge-ios', path: '~/dev/quickforge-ios', sessions: ['SwiftUI 侧栏适配', '通知栏跳转调试'] },
+              { id: 'b-p2', name: 'design-tokens', path: '~/dev/design-tokens', sessions: ['暗色对比度校验'] },
+            ],
+          },
+        },
+        ambientPeer: {
+          id: 'C',
+          name: 'Build-Linux-02',
+          platform: 'Linux',
+          version: 'v2.4.1',
+          ip: '192.168.1.91',
+          port: 5176,
+        },
+        // 严格单向授权关系：[{ fromId, toId, aliasOnTarget, ttlLabel, grantedAt }]
+        // 含义：toId 批准了 fromId 的请求 → 仅 fromId 可以访问 toId
+        grants: [
+          {
+            fromId: 'A',
+            toId: 'B',
+            aliasOnTarget: 'Studio-Win',
+            ttlLabel: '长期信任',
+            grantedAt: '刚刚',
+          },
+        ],
+        // 当前待处理的配对请求：null | { id, fromId, toId, sasCode, secondsLeft, totalSeconds, alias, ttlKey, minimized }
+        activeRequest: null,
+        lastFeedback: { A: '', B: '' },
+      };
+
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+      }
+
+      function otherId(id) { return id === 'A' ? 'B' : 'A'; }
+
+      function randomDigits(n) {
+        let out = '';
+        for (let i = 0; i < n; i++) out += Math.floor(Math.random() * 10);
+        return out;
+      }
+
+      // 我（nodeId）获得授权可以访问的远端电脑列表
+      function getConnectableGrants(nodeId) {
+        return state.grants.filter((g) => g.fromId === nodeId);
+      }
+
+      // 经过我（nodeId）授权、允许接入本机的设备列表
+      function getAuthorizedIncomingGrants(nodeId) {
+        return state.grants.filter((g) => g.toId === nodeId);
+      }
+
+      function hasGrant(fromId, toId) {
+        return state.grants.some((g) => g.fromId === fromId && g.toId === toId);
+      }
+
+      function syncSceneChips(activeId) {
+        ['scene-discover', 'scene-a-to-b', 'scene-oneway', 'scene-b-to-a', 'scene-muted'].forEach((id) => {
+          document.getElementById(id).classList.toggle('active', id === activeId);
+        });
+      }
+
+      function monitorIconSvg(size = 14) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="2.5" y="3.5" width="19" height="13" rx="2.2"/><path d="M8 20.5h8M12 16.5v4" stroke-linecap="round"/></svg>`;
+      }
+
+      function platformIconSvg(platform, size = 15) {
+        if (platform === 'macOS') {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20" stroke-linecap="round"/></svg>`;
+        }
+        if (platform === 'Linux') {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3M13 15h4" stroke-linecap="round"/></svg>`;
+        }
+        return monitorIconSvg(size);
+      }
+
+      // ================= 核心协议流转（严格单向） =================
+      function initiatePair(fromId, toId) {
+        const from = state.nodes[fromId];
+        const to = state.nodes[toId];
+        state.lastFeedback[fromId] = '';
+
+        if (!to.discoverable || !to.allowRequests) {
+          state.lastFeedback[fromId] = `${to.name} 当前未开启「接受新设备配对请求」。`;
+          renderAll();
+          return;
+        }
+        if (to.mutedPeers.includes(fromId)) {
+          state.lastFeedback[fromId] = `${to.name} 已将本机临时静默 10 分钟，暂不接收请求。`;
+          renderAll();
+          return;
+        }
+        if (from.cooldownUntil > 0) {
+          state.lastFeedback[fromId] = `请求刚被拒绝，请 ${from.cooldownUntil} 秒后再试。`;
+          renderAll();
+          return;
+        }
+        if (hasGrant(fromId, toId)) {
+          showToast(`已获得 ${to.name} 的访问授权，可直接从项目上方小电脑切换`);
+          return;
+        }
+
+        state.activeRequest = {
+          id: 'req-' + Date.now(),
+          fromId,
+          toId,
+          sasCode: `${randomDigits(2)}-${randomDigits(2)}`,
+          secondsLeft: 60,
+          totalSeconds: 60,
+          alias: from.name,
+          ttlKey: 'forever',
+          minimized: false,
+        };
+        syncSceneChips(fromId === 'A' ? 'scene-a-to-b' : 'scene-b-to-a');
+        showToast(`${from.name} 已向 ${to.name} 发起单向配对请求（确认码 ${state.activeRequest.sasCode}）`);
+        renderAll();
+      }
+
+      function cancelRequest() {
+        if (!state.activeRequest) return;
+        const from = state.nodes[state.activeRequest.fromId];
+        state.activeRequest = null;
+        showToast(`${from.name} 已取消配对请求，对方居中弹窗已自动关闭`);
+        syncSceneChips('scene-discover');
+        renderAll();
+      }
+
+      function approveRequest() {
+        const req = state.activeRequest;
+        if (!req) return;
+        const from = state.nodes[req.fromId];
+        const to = state.nodes[req.toId];
+        const ttlMap = { forever: '长期信任', '168': '7 天后到期', '24': '24 小时后到期' };
+
+        // 严格单向：仅写入 fromId -> toId 一条授权
+        state.grants = state.grants.filter((g) => !(g.fromId === req.fromId && g.toId === req.toId));
+        state.grants.unshift({
+          fromId: req.fromId,
+          toId: req.toId,
+          aliasOnTarget: (req.alias || from.name).trim() || from.name,
+          ttlLabel: ttlMap[req.ttlKey] || '长期信任',
+          grantedAt: '刚刚',
+        });
+
+        state.activeRequest = null;
+        state.lastFeedback[req.fromId] = '';
+        // 自动帮发起方切回对话页并打开项目上方的小电脑切换菜单，直观看到新出现的电脑
+        from.view = 'chat';
+        from.dropdownOpen = true;
+        showToast(`${to.name} 已批准：仅 ${from.name} 可从项目上方小电脑切换到 ${to.name}`);
+        renderAll();
+      }
+
+      function rejectRequest(muteTenMin = false) {
+        const req = state.activeRequest;
+        if (!req) return;
+        const from = state.nodes[req.fromId];
+        const to = state.nodes[req.toId];
+        state.activeRequest = null;
+
+        if (muteTenMin) {
+          if (!to.mutedPeers.includes(from.id)) to.mutedPeers.push(from.id);
+          from.cooldownUntil = 0;
+          state.lastFeedback[from.id] = `${to.name} 拒绝了本次请求，并将本机静默 10 分钟。`;
+          syncSceneChips('scene-muted');
+          showToast(`${to.name} 已拒绝并将 ${from.name} 静默 10 分钟`);
+        } else {
+          from.cooldownUntil = 60;
+          state.lastFeedback[from.id] = `${to.name} 拒绝了配对请求（60 秒冷却后可重新发起）。`;
+          syncSceneChips('scene-discover');
+          showToast(`${to.name} 拒绝了 ${from.name} 的配对请求`);
+        }
+        renderAll();
+      }
+
+      // 撤销单向授权（仅移除 fromId -> toId）
+      function revokeGrant(fromId, toId, actorId) {
+        state.grants = state.grants.filter((g) => !(g.fromId === fromId && g.toId === toId));
+        const fromNode = state.nodes[fromId];
+        const toNode = state.nodes[toId];
+        if (fromNode.activeHostId === toId) {
+          fromNode.activeHostId = fromId;
+          fromNode.activeProjectId = fromNode.projects[0].id;
+        }
+        if (actorId === toId) {
+          showToast(`${toNode.name} 已撤销 ${fromNode.name} 的接入权限，对方已自动切回本机`);
+        } else {
+          showToast(`${fromNode.name} 已移除与 ${toNode.name} 的连接`);
+        }
+        renderAll();
+      }
+
+      // ================= 渲染单台电脑 =================
+      function renderNode(id) {
+        const node = state.nodes[id];
+        const req = state.activeRequest;
+        const isIncoming = req && req.toId === id;
+        const isOutgoing = req && req.fromId === id;
+
+        const dotEl = document.getElementById(`dot-${id}`);
+        if (!node.discoverable) dotEl.className = 'status-dot blocked';
+        else if (isIncoming || isOutgoing) dotEl.className = 'status-dot pending';
+        else if (node.activeHostId !== id) dotEl.className = 'status-dot info';
+        else dotEl.className = 'status-dot online';
+
+        document.getElementById(`view-${id}-chat`).classList.toggle('active', node.view === 'chat');
+        document.getElementById(`view-${id}-settings`).classList.toggle('active', node.view === 'settings');
+
+        renderSidebar(id);
+        if (node.view === 'chat') renderChatMain(id);
+        else renderSettingsMain(id);
+        renderCenterModal(id);
+      }
+
+      function renderSidebar(id) {
+        const node = state.nodes[id];
+        const req = state.activeRequest;
+        const isIncoming = req && req.toId === id;
+        const mount = document.getElementById(`sidebar-${id}`);
+        const connectable = getConnectableGrants(id);
+        const incomingGrants = getAuthorizedIncomingGrants(id);
+
+        const settingsBadge = isIncoming
+          ? `<span class="pill pill-warn" style="padding:1px 6px; font-size:10px;">1</span>`
+          : incomingGrants.length
+            ? `<span style="font-size:10.5px; color:var(--muted-foreground);">${incomingGrants.length}</span>`
+            : '';
+
+        if (node.view === 'chat') {
+          const isViewingRemote = node.activeHostId !== id;
+          const activeHost = state.nodes[node.activeHostId] || node;
+          const projects = activeHost.projects;
+
+          const dropdownHtml = node.dropdownOpen
+            ? `
+              <div class="computer-dropdown" role="menu" aria-label="切换电脑工作区">
+                <div class="dropdown-label">选择电脑</div>
+                <button class="dropdown-item ${!isViewingRemote ? 'selected' : ''}" data-select-host="${id}" type="button">
+                  <span class="dropdown-item-main">
+                    ${monitorIconSvg(13.5)}
+                    <span style="min-width:0;">
+                      <div style="line-height:1.25;">本机 · ${node.name}</div>
+                      <div class="dropdown-item-sub">localhost:${node.port}</div>
+                    </span>
+                  </span>
+                  ${!isViewingRemote ? '<span style="font-size:11px; color:var(--success);">✓</span>' : ''}
+                </button>
+                ${connectable.length ? `<div class="dropdown-label" style="margin-top:2px;">已获授权的局域网电脑</div>` : ''}
+                ${connectable.map((g) => {
+                  const target = state.nodes[g.toId];
+                  const sel = node.activeHostId === g.toId;
+                  return `
+                    <button class="dropdown-item ${sel ? 'selected' : ''}" data-select-host="${g.toId}" type="button">
+                      <span class="dropdown-item-main">
+                        <span style="position:relative; display:inline-flex; color:var(--info);">
+                          ${monitorIconSvg(13.5)}
+                        </span>
+                        <span style="min-width:0;">
+                          <div style="line-height:1.25;">${target.name}</div>
+                          <div class="dropdown-item-sub">${target.ip}:${target.port}</div>
+                        </span>
+                      </span>
+                      ${sel ? '<span style="font-size:11px; color:var(--info);">✓</span>' : '<span class="status-dot online"></span>'}
+                    </button>
+                  `;
+                }).join('')}
+                ${!connectable.length ? `
+                  <div style="padding:5px 8px; font-size:11px; color:var(--muted-foreground); line-height:1.45;">
+                    暂未获得其他电脑授权（配对严格单向）
+                  </div>
+                ` : ''}
+                <div class="dropdown-sep"></div>
+                <button class="dropdown-item" data-dropdown-goto-pair="${id}" type="button" style="color:var(--muted-foreground);">
+                  <span class="dropdown-item-main">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+                    <span>配对局域网电脑…</span>
+                  </span>
+                </button>
+              </div>
+            `
+            : '';
+
+          const projectsHtml = projects.map((proj, idx) => {
+            const isActiveProj = node.activeProjectId === proj.id || (idx === 0 && !projects.some((p) => p.id === node.activeProjectId));
+            return `
+              <button class="project-row ${isActiveProj ? 'active' : ''}" data-select-proj="${proj.id}" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="${isViewingRemote ? 'color:var(--info);' : ''}">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>
+                </svg>
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${proj.name}</span>
+              </button>
+              ${isActiveProj ? proj.sessions.map((s, sIdx) => `
+                <button class="session-sub-row ${sIdx === 0 ? 'active' : ''}" type="button">
+                  <span class="session-sub-title">${s}</span>
+                </button>
+              `).join('') : ''}
+            `;
+          }).join('');
+
+          mount.innerHTML = `
+            <div class="win-dots">
+              <div class="win-dots-left"><span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span></div>
+              <span style="font-size:10.5px; color:var(--muted-foreground);">QuickForge</span>
+            </div>
+
+            <button class="side-nav-item" type="button">
+              <span class="side-nav-inner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+                新对话
+              </span>
+            </button>
+            <button class="side-nav-item" type="button">
+              <span class="side-nav-inner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
+                搜索对话
+              </span>
+            </button>
+
+            <!-- ★ 核心位置：就在「项目」正上方的小电脑标识与切换器 -->
+            <div class="computer-switcher-wrap">
+              <button
+                class="computer-switcher-btn ${isViewingRemote ? 'is-remote' : ''} ${node.dropdownOpen ? 'is-open' : ''}"
+                data-toggle-computer-menu="${id}"
+                type="button"
+                aria-expanded="${node.dropdownOpen}"
+                title="切换当前查看的电脑工作区"
+              >
+                <span class="computer-switcher-left">
+                  <span class="computer-icon-badge">
+                    ${monitorIconSvg(14.5)}
+                    <span class="computer-dot-mini"></span>
+                  </span>
+                  <span class="computer-name-text">${isViewingRemote ? activeHost.name : `本机 · ${node.name}`}</span>
+                </span>
+                <span class="computer-switcher-right">
+                  ${connectable.length > 0 && !isViewingRemote ? `<span style="font-size:10.5px;">+${connectable.length}</span>` : ''}
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:${node.dropdownOpen ? 'rotate(180deg)' : 'none'}; transition:transform 140ms ease;">
+                    <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+              </button>
+              ${dropdownHtml}
+            </div>
+
+            <!-- 项目（Projects）区块 -->
+            <div class="projects-section-header">
+              <span>${isViewingRemote ? `项目 · ${activeHost.name}` : '项目'}</span>
+              <span style="font-size:10.5px; opacity:0.75;">${projects.length}</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:1px;">
+              ${projectsHtml}
+            </div>
+
+            <div class="side-footer">
+              <button class="side-nav-item" data-goto-settings="${id}" type="button">
+                <span class="side-nav-inner">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+                  网络与设备
+                </span>
+                ${settingsBadge}
+              </button>
+            </div>
+          `;
+
+          mount.querySelector('[data-toggle-computer-menu]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            node.dropdownOpen = !node.dropdownOpen;
+            renderNode(id);
+          });
+
+          mount.querySelectorAll('[data-select-host]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const targetId = btn.getAttribute('data-select-host');
+              node.activeHostId = targetId;
+              node.activeProjectId = state.nodes[targetId].projects[0].id;
+              node.dropdownOpen = false;
+              renderNode(id);
+            });
+          });
+
+          mount.querySelector('[data-dropdown-goto-pair]')?.addEventListener('click', () => {
+            node.dropdownOpen = false;
+            node.view = 'settings';
+            renderNode(id);
+          });
+
+          mount.querySelectorAll('[data-select-proj]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              node.activeProjectId = btn.getAttribute('data-select-proj');
+              renderNode(id);
+            });
+          });
+
+          mount.querySelector('[data-goto-settings]')?.addEventListener('click', () => {
+            node.dropdownOpen = false;
+            node.view = 'settings';
+            renderNode(id);
+          });
+        } else {
+          mount.innerHTML = `
+            <div class="win-dots">
+              <div class="win-dots-left"><span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span></div>
+              <button class="qf-btn qf-btn-xs qf-btn-ghost" data-goto-chat="${id}" type="button">← 返回对话</button>
+            </div>
+            <div class="side-group-title">基础</div>
+            <button class="side-nav-item" type="button">
+              <span class="side-nav-inner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3"/></svg>
+                常规
+              </span>
+            </button>
+            <button class="side-nav-item active" type="button">
+              <span class="side-nav-inner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+                网络与设备
+              </span>
+              ${settingsBadge}
+            </button>
+            <button class="side-nav-item" type="button">
+              <span class="side-nav-inner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg>
+                SSH 远程主机
+              </span>
+            </button>
+            <div class="side-group-title">记忆</div>
+            <button class="side-nav-item" type="button">
+              <span class="side-nav-inner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+                工作记忆
+              </span>
+            </button>
+          `;
+          mount.querySelector('[data-goto-chat]')?.addEventListener('click', () => {
+            node.view = 'chat';
+            renderNode(id);
+          });
+        }
+      }
+
+      function renderChatMain(id) {
+        const node = state.nodes[id];
+        const req = state.activeRequest;
+        const isIncomingMinimized = req && req.toId === id && req.minimized;
+        const isViewingRemote = node.activeHostId !== id;
+        const activeHost = state.nodes[node.activeHostId] || node;
+        const activeProj = activeHost.projects.find((p) => p.id === node.activeProjectId) || activeHost.projects[0];
+        const incomingCount = getAuthorizedIncomingGrants(id).length;
+        const mount = document.getElementById(`main-${id}`);
+
+        const topRight = isIncomingMinimized
+          ? `<button class="pill pill-warn" data-reopen-modal="${id}" type="button" style="cursor:pointer;">1 条待授权请求 · 点击弹窗</button>`
+          : isViewingRemote
+            ? `<button class="qf-btn qf-btn-xs qf-btn-secondary" data-back-local="${id}" type="button">切回本机</button>`
+            : incomingCount > 0
+              ? `<button class="pill pill-info" data-header-lan="${id}" type="button" style="cursor:pointer;">已授权 ${incomingCount} 台设备接入</button>`
+              : node.discoverable
+                ? `<button class="pill pill-ok" data-header-lan="${id}" type="button" style="cursor:pointer;">局域网可发现</button>`
+                : `<button class="pill pill-muted" data-header-lan="${id}" type="button" style="cursor:pointer;">局域网已关闭</button>`;
+
+        mount.innerHTML = `
+          <div class="main-header">
+            <div>
+              <div class="main-header-title">
+                ${isViewingRemote ? `<span style="color:var(--info); display:inline-flex;">${monitorIconSvg(14)}</span>` : ''}
+                <span>${activeProj.sessions[0]}</span>
+              </div>
+              <div class="main-header-sub">
+                ${isViewingRemote
+                  ? `远程电脑 ${activeHost.name} (${activeHost.ip}) · ${activeProj.path}`
+                  : `${activeProj.path} · main`}
+              </div>
+            </div>
+            ${topRight}
+          </div>
+          <div class="main-body">
+            <div class="chat-stream">
+              ${isViewingRemote ? `
+                <div class="chat-remote-banner">
+                  <span>正在单向访问 <strong>${activeHost.name}</strong> 的项目工作区（通过局域网配对令牌）</span>
+                  <span class="pill pill-info">LAN</span>
+                </div>
+                <div class="chat-msg-user">帮我检查 ${activeProj.name} 最近的改动并跑一遍单测</div>
+                <div class="chat-msg-ai">
+                  <div class="chat-tool-row">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                    已连上 ${activeHost.name} · ${activeProj.path}
+                  </div>
+                  <div>
+                    当前所有工具与文件读写均在 <strong>${activeHost.name}</strong> 上执行（受该机远程权限保护）。<br/><br/>
+                    <span style="color:var(--muted-foreground);">提示：你可以去右侧电脑 B 的「网络与设备」点「撤销授权」，这里会立刻断开并自动切回本机。</span>
+                  </div>
+                </div>
+              ` : `
+                <div class="chat-msg-user">看左侧「项目」上方的小电脑标识，配对严格单向</div>
+                <div class="chat-msg-ai">
+                  <div class="chat-tool-row">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                    当前处于本机工作区 · ${node.name}
+                  </div>
+                  <div>
+                    ${getConnectableGrants(id).length > 0
+                      ? `你已获得 <strong>${getConnectableGrants(id).map((g) => state.nodes[g.toId].name).join('、')}</strong> 的访问授权，点击左侧「项目」上方的小电脑标识即可随时切换过去。`
+                      : incomingCount > 0
+                        ? `你已授权 <strong>${getAuthorizedIncomingGrants(id).map((g) => g.aliasOnTarget).join('、')}</strong> 访问本机，但由于<strong>严格单向</strong>，你的小电脑列表里不会自动出现对方；如需反向连接对方，请点小电脑菜单里的「配对局域网电脑…」向对方发起请求。`
+                        : `点击左侧「项目」上方的小电脑标识，可查看已获授权的局域网电脑，或直达「网络与设备」扫描并向附近电脑发起配对。`}
+                  </div>
+                </div>
+              `}
+            </div>
+            <div class="host-composer">
+              <span>${isViewingRemote ? `在 ${activeHost.name} / ${activeProj.name} 中输入…` : `在 ${activeProj.name} 中输入…`}</span>
+              <span style="font-size:11px; opacity:.75;">Enter 发送</span>
+            </div>
+          </div>
+        `;
+
+        mount.querySelector('[data-reopen-modal]')?.addEventListener('click', () => {
+          if (state.activeRequest) {
+            state.activeRequest.minimized = false;
+            renderNode(id);
+          }
+        });
+        mount.querySelector('[data-header-lan]')?.addEventListener('click', () => {
+          node.view = 'settings';
+          renderNode(id);
+        });
+        mount.querySelector('[data-back-local]')?.addEventListener('click', () => {
+          node.activeHostId = id;
+          node.activeProjectId = node.projects[0].id;
+          renderNode(id);
+        });
+      }
+
+      function renderSettingsMain(id) {
+        const node = state.nodes[id];
+        const peerId = otherId(id);
+        const peer = state.nodes[peerId];
+        const req = state.activeRequest;
+        const isOutgoing = req && req.fromId === id && req.toId === peerId;
+        const isIncomingMinimized = req && req.toId === id && req.minimized;
+        const canAccessPeer = hasGrant(id, peerId);
+        const connectable = getConnectableGrants(id);
+        const authorizedIncoming = getAuthorizedIncomingGrants(id);
+        const mount = document.getElementById(`main-${id}`);
+
+        const discovered = [];
+        if (peer.discoverable) {
+          discovered.push({
+            peerId: peer.id,
+            name: peer.name,
+            platform: peer.platform,
+            version: peer.version,
+            ip: peer.ip,
+            port: peer.port,
+            interactive: true,
+          });
+        }
+        discovered.push({ peerId: state.ambientPeer.id, ...state.ambientPeer, interactive: false });
+
+        const nearbyRowsHtml = !node.discoverable
+          ? `<div style="padding:13px 14px; font-size:12px; color:var(--muted-foreground);">开启上方「允许局域网发现与配对」后，将自动扫描同网段中的 QuickForge。</div>`
+          : discovered.map((item) => {
+            if (!item.interactive) {
+              return `
+                <div class="peer-row" style="opacity:0.74;">
+                  <div class="peer-left">
+                    <div class="device-avatar">${platformIconSvg(item.platform, 15)}</div>
+                    <div style="min-width:0;">
+                      <div class="peer-name-line">
+                        <span class="peer-name">${item.name}</span>
+                        <span class="pill pill-muted">${item.platform}</span>
+                      </div>
+                      <div class="peer-meta">${item.ip}:${item.port} · ${item.version}</div>
+                    </div>
+                  </div>
+                  <button class="qf-btn qf-btn-sm qf-btn-secondary" data-ambient-tip="${item.name}" type="button">发起配对</button>
+                </div>
+              `;
+            }
+
+            const rightCtrl = canAccessPeer
+              ? `
+                <span class="pill pill-ok">已获授权</span>
+                <button class="qf-btn qf-btn-sm qf-btn-secondary" data-switch-to-peer="${peerId}" type="button">切换过去</button>
+              `
+              : isOutgoing
+                ? `<span class="pill pill-info">等待对方授权</span>`
+                : `
+                  <button class="qf-btn qf-btn-sm qf-btn-primary" data-start-pair="${peerId}" type="button" ${node.cooldownUntil > 0 ? 'disabled' : ''}>
+                    ${node.cooldownUntil > 0 ? `冷却中 ${node.cooldownUntil}s` : '发起配对'}
+                  </button>
+                `;
+
+            const outgoingExtra = isOutgoing
+              ? `
+                <div class="outgoing-bar">
+                  <div class="outgoing-top">
+                    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                      <span class="spinner-sm" aria-hidden="true"></span>
+                      <div style="min-width:0;">
+                        <div style="font-size:12px; font-weight:550;">正在等待 ${peer.name} 授权（单向访问）…</div>
+                        <div style="font-size:11px; color:var(--muted-foreground);" data-outgoing-text="${id}">
+                          请在对方正中弹窗核对确认码 · 剩余 ${req.secondsLeft}s
+                        </div>
+                      </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:7px; flex:0 0 auto;">
+                      <span class="outgoing-sas">${req.sasCode}</span>
+                      <button class="qf-btn qf-btn-xs qf-btn-ghost" data-cancel-req="1" type="button">取消</button>
+                    </div>
+                  </div>
+                  <div class="auth-timer-track">
+                    <div class="auth-timer-fill ${req.secondsLeft <= 15 ? 'warn' : ''}" data-outgoing-bar="${id}" style="width:${(req.secondsLeft / req.totalSeconds) * 100}%;"></div>
+                  </div>
+                </div>
+              `
+              : '';
+
+            return `
+              <div class="peer-row">
+                <div class="peer-left">
+                  <div class="device-avatar">${platformIconSvg(item.platform, 15)}</div>
+                  <div style="min-width:0;">
+                    <div class="peer-name-line">
+                      <span class="peer-name">${item.name}</span>
+                      <span class="pill pill-muted">${item.platform}</span>
+                      ${!peer.allowRequests ? '<span class="pill pill-muted">暂不接受请求</span>' : ''}
+                    </div>
+                    <div class="peer-meta">${item.ip}:${item.port} · ${item.version}</div>
+                  </div>
+                </div>
+                <div class="qf-row-ctrl">${rightCtrl}</div>
+              </div>
+              ${outgoingExtra}
+            `;
+          }).join('');
+
+        const manualBar = node.showManualInput
+          ? `
+            <div class="manual-row">
+              <input class="qf-input" id="manual-input-${id}" type="text" value="${node.manualAddress}" placeholder="跨子网/Tailscale 地址，如 ${peer.ip}:${peer.port}" />
+              <button class="qf-btn qf-btn-sm qf-btn-primary" data-manual-submit="${id}" type="button">发起配对</button>
+            </div>
+          `
+          : '';
+
+        // 表 A：我可连接的电脑（出现在项目上方小电脑列表）
+        const connectableHtml = connectable.length
+          ? connectable.map((g) => {
+            const target = state.nodes[g.toId];
+            return `
+              <div class="peer-row">
+                <div class="peer-left">
+                  <div class="device-avatar" style="color:var(--info);">${monitorIconSvg(15)}</div>
+                  <div style="min-width:0;">
+                    <div class="peer-name-line">
+                      <span class="peer-name">${target.name}</span>
+                      <span class="pill pill-ok">在线</span>
+                    </div>
+                    <div class="peer-meta">${target.ip}:${target.port} · ${g.grantedAt}获批 · ${g.ttlLabel}</div>
+                  </div>
+                </div>
+                <div class="qf-row-ctrl">
+                  <button class="qf-btn qf-btn-sm qf-btn-secondary" data-switch-to-peer="${g.toId}" type="button">切换过去</button>
+                  <button class="qf-btn qf-btn-sm qf-btn-danger-subtle" data-remove-connect="${g.toId}" type="button">移除</button>
+                </div>
+              </div>
+            `;
+          }).join('')
+          : `<div style="padding:12px 14px; font-size:12px; color:var(--muted-foreground);">暂无。向附近电脑发起配对并经对方同意后，会出现在这里和项目上方的小电脑切换器中。</div>`;
+
+        // 表 B：已授权接入本机的设备（对方发起、我点允许的）
+        const incomingGrantsHtml = authorizedIncoming.length
+          ? authorizedIncoming.map((g) => {
+            const client = state.nodes[g.fromId];
+            return `
+              <div class="peer-row">
+                <div class="peer-left">
+                  <div class="device-avatar">${platformIconSvg(client.platform, 15)}</div>
+                  <div style="min-width:0;">
+                    <div class="peer-name-line">
+                      <span class="peer-name">${g.aliasOnTarget}</span>
+                      <span class="pill pill-info">单向接入本机</span>
+                    </div>
+                    <div class="peer-meta">${client.ip} · ${g.grantedAt}授权 · ${g.ttlLabel}</div>
+                  </div>
+                </div>
+                <div class="qf-row-ctrl">
+                  <button class="qf-btn qf-btn-sm qf-btn-danger-subtle" data-revoke-incoming="${g.fromId}" type="button">撤销授权</button>
+                </div>
+              </div>
+            `;
+          }).join('')
+          : `<div style="padding:12px 14px; font-size:12px; color:var(--muted-foreground);">暂无其他电脑被授权访问本机。</div>`;
+
+        const mutedHtml = node.mutedPeers.length
+          ? `
+            <div class="qf-row no-hover" style="flex-direction:column; align-items:stretch; gap:7px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="qf-row-title">已临时静默的设备（${node.mutedPeers.length}）</span>
+                <span style="font-size:11px; color:var(--muted-foreground);">10 分钟内忽略其配对弹窗</span>
+              </div>
+              ${node.mutedPeers.map((pid) => {
+                const mp = state.nodes[pid];
+                return `
+                  <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 10px; border-radius:8px; background:var(--qf-main-bg); border:1px solid var(--divider); font-size:12px;">
+                    <span>${mp.name} <code style="font-family:var(--font-mono); font-size:11px; color:var(--muted-foreground);">${mp.ip}</code></span>
+                    <button class="qf-btn qf-btn-xs qf-btn-secondary" data-unmute="${pid}" type="button">解除静默</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `
+          : '';
+
+        mount.innerHTML = `
+          <div class="main-header">
+            <div>
+              <div class="main-header-title">网络与设备</div>
+              <div class="main-header-sub">本机：${node.name} · ${node.ip}:${node.port}（严格单向配对）</div>
+            </div>
+            <span class="pill ${node.discoverable ? 'pill-ok' : 'pill-muted'}">${node.discoverable ? '局域网可发现' : '已关闭发现'}</span>
+          </div>
+
+          <div class="main-body">
+            ${isIncomingMinimized ? `
+              <div class="inline-notice warn">
+                <span><strong>${state.nodes[req.fromId].name}</strong> 正在申请访问本机（确认码 ${req.sasCode} · 剩余 ${req.secondsLeft}s）</span>
+                <button class="qf-btn qf-btn-xs qf-btn-primary" data-reopen-modal="${id}" type="button">弹出授权窗</button>
+              </div>
+            ` : ''}
+
+            ${state.lastFeedback[id] ? `<div class="inline-notice err">${state.lastFeedback[id]}</div>` : ''}
+
+            <section class="qf-section">
+              <div class="qf-row">
+                <div class="qf-row-main">
+                  <div class="qf-row-title">允许局域网发现与配对</div>
+                  <div class="qf-row-desc">在同局域网广播本机存在，让另一台 QuickForge 直接发现你。</div>
+                </div>
+                <div class="qf-row-ctrl">
+                  <button class="qf-switch" data-toggle-discover="${id}" role="switch" aria-checked="${node.discoverable}" type="button" aria-label="允许局域网发现与配对">
+                    <span class="qf-switch-thumb"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="qf-row">
+                <div class="qf-row-main">
+                  <div class="qf-row-title">接受新设备配对请求</div>
+                  <div class="qf-row-desc">关闭后仅已获批的设备可访问本机，不再弹出新的授权弹窗。</div>
+                </div>
+                <div class="qf-row-ctrl">
+                  <button class="qf-switch" data-toggle-allow="${id}" role="switch" aria-checked="${node.allowRequests && node.discoverable}" ${!node.discoverable ? 'disabled' : ''} type="button" aria-label="接受新设备配对请求">
+                    <span class="qf-switch-thumb"></span>
+                  </button>
+                </div>
+              </div>
+              ${mutedHtml}
+            </section>
+
+            <!-- 附近发现 -->
+            <div>
+              <div class="group-header-row">
+                <h3 class="group-title">
+                  ${node.discoverable ? '<span class="scan-dot"></span>' : ''}
+                  <span>附近的 QuickForge</span>
+                </h3>
+                <div style="display:flex; gap:4px;">
+                  <button class="qf-btn qf-btn-xs qf-btn-ghost" data-rescan="${id}" type="button">刷新</button>
+                  <button class="qf-btn qf-btn-xs qf-btn-ghost" data-toggle-manual="${id}" type="button">${node.showManualInput ? '收起手动输入' : '手动输地址'}</button>
+                </div>
+              </div>
+              <section class="qf-section">
+                ${nearbyRowsHtml}
+                ${manualBar}
+              </section>
+            </div>
+
+            <!-- 严格单向拆分为两张语义明确的清单 -->
+            <div>
+              <div class="group-header-row">
+                <h3 class="group-title">我可连接的电脑（${connectable.length} · 显示在项目上方小电脑）</h3>
+              </div>
+              <section class="qf-section">${connectableHtml}</section>
+            </div>
+
+            <div>
+              <div class="group-header-row">
+                <h3 class="group-title">已授权接入本机（${authorizedIncoming.length}）</h3>
+              </div>
+              <section class="qf-section">${incomingGrantsHtml}</section>
+            </div>
+          </div>
+        `;
+
+        mount.querySelector('[data-toggle-discover]')?.addEventListener('click', () => {
+          node.discoverable = !node.discoverable;
+          if (!node.discoverable && state.activeRequest && (state.activeRequest.fromId === id || state.activeRequest.toId === id)) {
+            state.activeRequest = null;
+          }
+          showToast(`${node.name} ${node.discoverable ? '已开启局域网发现' : '已关闭局域网发现'}`);
+          renderAll();
+        });
+
+        mount.querySelector('[data-toggle-allow]')?.addEventListener('click', () => {
+          node.allowRequests = !node.allowRequests;
+          if (!node.allowRequests && state.activeRequest && state.activeRequest.toId === id) {
+            state.activeRequest = null;
+            state.lastFeedback[peerId] = `${node.name} 已关闭接收新设备配对请求。`;
+          }
+          renderAll();
+        });
+
+        mount.querySelector('[data-rescan]')?.addEventListener('click', () => {
+          showToast(`${node.name} 已刷新局域网发现列表`);
+        });
+
+        mount.querySelector('[data-toggle-manual]')?.addEventListener('click', () => {
+          node.showManualInput = !node.showManualInput;
+          renderNode(id);
+        });
+
+        mount.querySelector(`#manual-input-${id}`)?.addEventListener('input', (e) => {
+          node.manualAddress = e.target.value;
+        });
+
+        mount.querySelector('[data-manual-submit]')?.addEventListener('click', () => {
+          const val = (node.manualAddress || '').trim();
+          if (!val || val.includes(peer.ip)) {
+            initiatePair(id, peerId);
+          } else {
+            state.lastFeedback[id] = `未能连接到 ${val}（演示环境另一台电脑地址为 ${peer.ip}:${peer.port}）。`;
+            renderNode(id);
+          }
+        });
+
+        mount.querySelectorAll('[data-start-pair]').forEach((btn) => {
+          btn.addEventListener('click', () => initiatePair(id, btn.getAttribute('data-start-pair')));
+        });
+
+        mount.querySelectorAll('[data-ambient-tip]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            showToast(`${btn.getAttribute('data-ambient-tip')} 是背景示例节点，请点击 ${peer.name} 体验双端实时弹窗`);
+          });
+        });
+
+        mount.querySelector('[data-cancel-req]')?.addEventListener('click', cancelRequest);
+
+        mount.querySelectorAll('[data-switch-to-peer]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-switch-to-peer');
+            node.activeHostId = targetId;
+            node.activeProjectId = state.nodes[targetId].projects[0].id;
+            node.view = 'chat';
+            node.dropdownOpen = false;
+            renderNode(id);
+          });
+        });
+
+        mount.querySelectorAll('[data-remove-connect]').forEach((btn) => {
+          btn.addEventListener('click', () => revokeGrant(id, btn.getAttribute('data-remove-connect'), id));
+        });
+
+        mount.querySelectorAll('[data-revoke-incoming]').forEach((btn) => {
+          btn.addEventListener('click', () => revokeGrant(btn.getAttribute('data-revoke-incoming'), id, id));
+        });
+
+        mount.querySelectorAll('[data-unmute]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-unmute');
+            node.mutedPeers = node.mutedPeers.filter((x) => x !== pid);
+            state.lastFeedback[pid] = '';
+            showToast(`${node.name} 已解除对 ${state.nodes[pid].name} 的静默`);
+            renderAll();
+          });
+        });
+
+        mount.querySelector('[data-reopen-modal]')?.addEventListener('click', () => {
+          if (state.activeRequest) {
+            state.activeRequest.minimized = false;
+            renderNode(id);
+          }
+        });
+      }
+
+      // ================= 被发起方：正中模态授权弹窗（严格单向） =================
+      function renderCenterModal(id) {
+        const mount = document.getElementById(`modal-${id}`);
+        const req = state.activeRequest;
+        if (!req || req.toId !== id || req.minimized) {
+          mount.innerHTML = '';
+          return;
+        }
+
+        const from = state.nodes[req.fromId];
+        const pct = Math.max(0, Math.min(100, (req.secondsLeft / req.totalSeconds) * 100));
+
+        mount.innerHTML = `
+          <div class="auth-modal-backdrop">
+            <div class="auth-modal" role="dialog" aria-modal="true" aria-label="局域网配对授权请求">
+              <div class="auth-card-head">
+                <div class="auth-device-box">
+                  <div class="device-avatar">${platformIconSvg(from.platform, 17)}</div>
+                  <div style="min-width:0;">
+                    <div class="auth-title">允许「${from.name}」访问本机？</div>
+                    <div class="auth-sub">${from.platform} · QuickForge ${from.version} · ${from.ip}</div>
+                  </div>
+                </div>
+                <span class="pill pill-warn" data-modal-countdown="${id}">剩余 ${req.secondsLeft}s</span>
+              </div>
+
+              <div class="sas-panel">
+                <div style="font-size:11px; color:var(--muted-foreground);">请核对对方窗口显示的 4 位确认码</div>
+                <div class="sas-code">${req.sasCode}</div>
+                <div style="font-size:11px; color:var(--muted-foreground);">两端一致再允许，防局域网陌生节点抢占</div>
+              </div>
+
+              <div class="auth-scope-note">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" style="flex:0 0 auto;"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span><strong>严格单向授权</strong>：仅允许「${from.name}」查看和操作本机项目，本机不会自动获得对方访问权限。</span>
+              </div>
+
+              <div class="auth-fields-wrap">
+                <div class="auth-field-group">
+                  <label class="auth-field-label" for="modal-alias-${id}">设备备注名</label>
+                  <input class="qf-input" id="modal-alias-${id}" type="text" value="${req.alias}" placeholder="${from.name}" />
+                </div>
+                <div class="auth-field-group">
+                  <label class="auth-field-label" for="modal-ttl-${id}">授权时长</label>
+                  <select class="qf-select" id="modal-ttl-${id}">
+                    <option value="forever" ${req.ttlKey === 'forever' ? 'selected' : ''}>长期信任</option>
+                    <option value="168" ${req.ttlKey === '168' ? 'selected' : ''}>7 天</option>
+                    <option value="24" ${req.ttlKey === '24' ? 'selected' : ''}>24 小时</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="auth-timer-track">
+                <div class="auth-timer-fill ${req.secondsLeft <= 15 ? 'warn' : ''}" data-modal-bar="${id}" style="width:${pct}%;"></div>
+              </div>
+
+              <div class="auth-actions">
+                <button class="qf-btn qf-btn-xs qf-btn-ghost" id="modal-mute-${id}" type="button">拒绝并静默 10 分钟</button>
+                <div class="auth-actions-right">
+                  <button class="qf-btn qf-btn-sm qf-btn-danger-subtle" id="modal-reject-${id}" type="button">拒绝</button>
+                  <button class="qf-btn qf-btn-sm qf-btn-primary" id="modal-approve-${id}" type="button">允许接入</button>
+                </div>
+              </div>
+
+              <div style="display:flex; justify-content:center; margin-top:-4px;">
+                <button class="qf-btn qf-btn-xs qf-btn-ghost" id="modal-min-${id}" type="button" style="font-size:11px; color:var(--muted-foreground);">
+                  暂时收起到顶栏（60 秒内仍可处理）
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById(`modal-alias-${id}`).addEventListener('input', (e) => {
+          if (state.activeRequest) state.activeRequest.alias = e.target.value;
+        });
+        document.getElementById(`modal-ttl-${id}`).addEventListener('change', (e) => {
+          if (state.activeRequest) state.activeRequest.ttlKey = e.target.value;
+        });
+        document.getElementById(`modal-approve-${id}`).addEventListener('click', approveRequest);
+        document.getElementById(`modal-reject-${id}`).addEventListener('click', () => rejectRequest(false));
+        document.getElementById(`modal-mute-${id}`).addEventListener('click', () => rejectRequest(true));
+        document.getElementById(`modal-min-${id}`).addEventListener('click', () => {
+          if (state.activeRequest) {
+            state.activeRequest.minimized = true;
+            renderNode(id);
+          }
+        });
+      }
+
+      function renderAll() {
+        renderNode('A');
+        renderNode('B');
+      }
+
+      function updateCountdownsDomOnly() {
+        const req = state.activeRequest;
+        if (!req) return;
+        const pct = Math.max(0, Math.min(100, (req.secondsLeft / req.totalSeconds) * 100));
+        const warn = req.secondsLeft <= 15;
+        document.querySelectorAll(`[data-modal-countdown="${req.toId}"]`).forEach((el) => {
+          el.textContent = `剩余 ${req.secondsLeft}s`;
+        });
+        document.querySelectorAll(`[data-modal-bar="${req.toId}"]`).forEach((el) => {
+          el.style.width = `${pct}%`;
+          el.classList.toggle('warn', warn);
+        });
+        document.querySelectorAll(`[data-outgoing-text="${req.fromId}"]`).forEach((el) => {
+          el.textContent = `请在对方正中弹窗核对确认码 · 剩余 ${req.secondsLeft}s`;
+        });
+        document.querySelectorAll(`[data-outgoing-bar="${req.fromId}"]`).forEach((el) => {
+          el.style.width = `${pct}%`;
+          el.classList.toggle('warn', warn);
+        });
+      }
+
+      // 点击空白收起下拉
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('.computer-switcher-wrap')) return;
+        let changed = false;
+        for (const id of ['A', 'B']) {
+          if (state.nodes[id].dropdownOpen) {
+            state.nodes[id].dropdownOpen = false;
+            changed = true;
+          }
+        }
+        if (changed) renderAll();
+      });
+
+      // ================= 顶部快捷场景 =================
+      function resetClean() {
+        for (const id of ['A', 'B']) {
+          const n = state.nodes[id];
+          n.discoverable = true;
+          n.allowRequests = true;
+          n.mutedPeers = [];
+          n.cooldownUntil = 0;
+          n.dropdownOpen = false;
+          n.activeHostId = id;
+          n.activeProjectId = n.projects[0].id;
+        }
+        state.grants = [];
+        state.activeRequest = null;
+        state.lastFeedback.A = '';
+        state.lastFeedback.B = '';
+      }
+
+      document.getElementById('scene-discover').addEventListener('click', () => {
+        resetClean();
+        state.nodes.A.view = 'settings';
+        state.nodes.B.view = 'chat';
+        syncSceneChips('scene-discover');
+        renderAll();
+      });
+
+      document.getElementById('scene-a-to-b').addEventListener('click', () => {
+        resetClean();
+        state.nodes.A.view = 'settings';
+        state.nodes.B.view = 'chat';
+        initiatePair('A', 'B');
+      });
+
+      document.getElementById('scene-oneway').addEventListener('click', () => {
+        resetClean();
+        state.grants = [{
+          fromId: 'A',
+          toId: 'B',
+          aliasOnTarget: 'Studio-Win',
+          ttlLabel: '长期信任',
+          grantedAt: '刚刚',
+        }];
+        state.nodes.A.view = 'chat';
+        state.nodes.A.activeHostId = 'B';
+        state.nodes.A.activeProjectId = 'b-p1';
+        state.nodes.A.dropdownOpen = true;
+
+        state.nodes.B.view = 'chat';
+        state.nodes.B.activeHostId = 'B';
+        state.nodes.B.activeProjectId = 'b-p1';
+        state.nodes.B.dropdownOpen = true;
+        syncSceneChips('scene-oneway');
+        renderAll();
+      });
+
+      document.getElementById('scene-b-to-a').addEventListener('click', () => {
+        resetClean();
+        state.grants = [{
+          fromId: 'A',
+          toId: 'B',
+          aliasOnTarget: 'Studio-Win',
+          ttlLabel: '长期信任',
+          grantedAt: '2 分钟前',
+        }];
+        state.nodes.A.view = 'chat';
+        state.nodes.B.view = 'settings';
+        initiatePair('B', 'A');
+      });
+
+      document.getElementById('scene-muted').addEventListener('click', () => {
+        resetClean();
+        state.nodes.A.view = 'settings';
+        state.nodes.B.view = 'settings';
+        state.nodes.B.mutedPeers = ['A'];
+        state.lastFeedback.A = 'MacBook-Pro 拒绝了本次请求，并将本机静默 10 分钟。';
+        syncSceneChips('scene-muted');
+        renderAll();
+      });
+
+      document.getElementById('view-A-chat').addEventListener('click', () => { state.nodes.A.view = 'chat'; renderNode('A'); });
+      document.getElementById('view-A-settings').addEventListener('click', () => { state.nodes.A.view = 'settings'; renderNode('A'); });
+      document.getElementById('view-B-chat').addEventListener('click', () => { state.nodes.B.view = 'chat'; renderNode('B'); });
+      document.getElementById('view-B-settings').addEventListener('click', () => { state.nodes.B.view = 'settings'; renderNode('B'); });
+
+      document.getElementById('toggle-theme').addEventListener('click', (e) => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        e.target.textContent = isDark ? '切换浅色' : '切换暗色';
+      });
+
+      setInterval(() => {
+        let needFull = false;
+        let ticked = false;
+        if (state.activeRequest) {
+          state.activeRequest.secondsLeft -= 1;
+          ticked = true;
+          if (state.activeRequest.secondsLeft <= 0) {
+            const fromId = state.activeRequest.fromId;
+            const toName = state.nodes[state.activeRequest.toId].name;
+            state.activeRequest = null;
+            state.lastFeedback[fromId] = `向 ${toName} 发起的配对请求已超时（60 秒未响应）。`;
+            showToast('配对请求超时未处理，已自动关闭');
+            needFull = true;
+          }
+        }
+        for (const id of ['A', 'B']) {
+          if (state.nodes[id].cooldownUntil > 0) {
+            state.nodes[id].cooldownUntil -= 1;
+            needFull = true;
+          }
+        }
+        if (needFull) renderAll();
+        else if (ticked) updateCountdownsDomOnly();
+      }, 1000);
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

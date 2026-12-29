@@ -1,5 +1,6 @@
 import { LEGACY_COMPAT_TABLES, LEGACY_DROPPED_COLUMNS, LEGACY_MIGRATIONS } from './legacy-migrations.mjs'
 import { SESSION_BROWSER_HISTORY_SQL } from './browser-history-schema.mjs'
+import { LAN_PAIRING_SCHEMA_SQL } from './lan-pairing-schema.mjs'
 
 export const BASELINE_VERSION = 19
 
@@ -322,6 +323,13 @@ export const SQLITE_MIGRATIONS = Object.freeze([
     name: 'session_browser_history',
     up(database) {
       database.exec(SESSION_BROWSER_HISTORY_SQL)
+    },
+  }),
+  Object.freeze({
+    version: BASELINE_VERSION + 6,
+    name: 'lan_pairing_tables',
+    up(database) {
+      database.exec(LAN_PAIRING_SCHEMA_SQL)
     },
   }),
 ])

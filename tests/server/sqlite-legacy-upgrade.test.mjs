@@ -14,6 +14,9 @@ const BASELINE_TABLES = [
   'lan_access_maintenance_lock',
   'lan_access_state',
   'lan_access_tokens',
+  'lan_connected_hosts',
+  'lan_paired_clients',
+  'lan_pairing_config',
   'scheduled_runs_maintenance_lock',
   'scheduled_task_runs',
   'schema_migrations',
@@ -31,6 +34,8 @@ const BASELINE_TABLES = [
 
 const BASELINE_INDEXES = [
   'idx_dreaming_runs_started',
+  'idx_lan_connected_hosts_granted',
+  'idx_lan_paired_clients_issued',
   'idx_session_browser_actions_session',
   'idx_session_inline_cards_session',
   'idx_session_messages_session_id',

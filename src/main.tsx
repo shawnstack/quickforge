@@ -4,6 +4,7 @@ import { LucideProvider } from 'lucide-react'
 import { Capacitor } from '@capacitor/core'
 import './styles/index.css'
 import { applyClipboardPolyfill } from '@/lib/clipboard-polyfill'
+import { installLanHostRouting } from '@/lib/lan-host-context'
 import { isMobileShell } from '@/lib/mobile-server'
 import { logger } from '@/lib/logger'
 import { isResizeObserverLoopError } from '@/lib/error-noise'
@@ -14,6 +15,7 @@ import {
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import App from './App.tsx'
 
+installLanHostRouting()
 startBrowserConnectionDiagnostics()
 const diagnosticsWindow = window as Window & { __quickforgePerf?: () => string }
 diagnosticsWindow.__quickforgePerf = () => {

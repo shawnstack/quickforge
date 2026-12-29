@@ -1,10 +1,11 @@
 import { getDirectBackendBaseUrl } from '@/lib/backend-url'
+import { getActiveLanHost } from '@/lib/lan-host-context'
 
 export function resolveServerCacheKey(baseUrl = ''): string {
   const trimmed = baseUrl.trim()
-  if (trimmed) return trimmed.replace(/\/+$/, '')
-  const direct = getDirectBackendBaseUrl()
-  if (direct) return direct
-  if (typeof location !== 'undefined' && location.origin) return location.origin
-  return 'unknown'
+  const base = trimmed
+    ? trimmed.replace(/\/+$/, '')
+    : (getDirectBackendBaseUrl() || (typeof location !== 'undefined' && location.origin ? location.origin : 'unknown'))
+  const activeLanHost = getActiveLanHost()
+  return activeLanHost ? `${base}::lan-host:${activeLanHost.id}` : base
 }

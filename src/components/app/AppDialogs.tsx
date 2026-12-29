@@ -9,8 +9,13 @@ import { ShareConversationDialog } from '@/components/share/ShareConversationDia
 import { SkillsDialog } from '@/components/skills'
 import { ToastContainer } from '@/components/ui/toast'
 import { SshHostKeyDialog } from '@/components/ssh/SshHostKeyDialog'
+import { LanPairingApprovalDialog } from '@/components/lan/LanPairingApprovalDialog'
+import { consumeLanHostNotice } from '@/lib/lan-host-context'
+import { isRemoteQuickForgeClient } from '@/lib/mobile-server'
 import { useSshSettings } from '@/lib/ssh-settings'
+import { useLanPairingStore } from '@/stores/lan-pairing-store'
 import { useSshStore } from '@/stores/ssh-store'
+import { useTaskToastsStore } from '@/stores/task-toasts-store'
 import type { ProjectInfo } from '@/lib/types'
 import type { GitWorkbenchTab } from '@/stores/git-store'
 import type { SkillsDialogRequest } from '@/stores/ui-store'
@@ -136,9 +141,23 @@ export function AppOverlays({
     if (!sshEnabled) return undefined
     return useSshStore.getState().startEventStream()
   }, [sshEnabled])
+
+  useEffect(() => {
+    if (isRemoteQuickForgeClient()) return undefined
+    const notice = consumeLanHostNotice()
+    if (notice) {
+      useTaskToastsStore.getState().addToast({
+        sessionId: '',
+        title: notice,
+        status: 'error',
+      })
+    }
+    return useLanPairingStore.getState().startEventStream()
+  }, [])
   return (
     <>
       <SshHostKeyDialog />
+      <LanPairingApprovalDialog />
       <ProjectDirectoryPicker {...picker} />
       <SkillsDialog
         open={Boolean(skills.dialog)}

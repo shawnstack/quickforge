@@ -29,6 +29,9 @@ import { handleSharedConversationApi } from './routes/shared-conversation.mjs'
 import { handleSessionAssetsApi } from './routes/session-assets.mjs'
 import { handleSessionViewApi } from './routes/session-view.mjs'
 import { handleLanAccessApi } from './routes/lan-access.mjs'
+import { handleLanProxyApi } from './lan-proxy.mjs'
+import { initializeLanPairingService } from './lan-pairing-service.mjs'
+import { getPackageInfo } from './utils/package-update.mjs'
 import { handleMcpApi } from './routes/mcp.mjs'
 import { handlePluginsApi } from './routes/plugins.mjs'
 import { handleHooksApi } from './routes/hooks.mjs'
@@ -183,6 +186,13 @@ async function handleApi(req, res, url, requestContext = {}) {
 
   if (pathname === '/api/side-chat/stream') {
     await handleSideChatApi(req, res, url, requestContext)
+    return
+  }
+
+  if (pathname.startsWith('/api/lan-proxy/')) {
+    await handleLanProxyApi(req, res, url, {
+      isLocalRequest: requestContext.isLocalRequest === true,
+    })
     return
   }
 
@@ -451,6 +461,9 @@ server.listen(port, host, () => {
   const address = server.address()
   const boundPort = typeof address === 'object' && address ? address.port : port
   setRuntimeInfo({ host, port: boundPort })
+  void getPackageInfo(projectRoot)
+    .then((pkg) => initializeLanPairingService({ port: boundPort, version: pkg?.version ? `v${pkg.version}` : '' }))
+    .catch(() => initializeLanPairingService({ port: boundPort }))
   configureBrowserHost({ blockedPorts: isDev ? [boundPort, vitePort] : [boundPort] })
   logger.info(`QuickForge local API: http://${host}:${boundPort}`)
   if (shareLanEnabled) {

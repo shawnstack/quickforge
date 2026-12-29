@@ -3,10 +3,12 @@ import { renderLanUnlockPage } from '../routes/lan-access.mjs'
 import { serveStatic } from '../routes/static.mjs'
 import { handleTerminalUpgrade } from '../routes/terminal.mjs'
 import { handleBrowserUpgrade } from '../routes/browser.mjs'
+import { handleLanProxyUpgrade } from '../lan-proxy.mjs'
 import { agentEvents } from '../agent-session-events.mjs'
 import { isLoopbackAddress } from '../utils/network.mjs'
 import { parseCookies } from '../share-store.mjs'
 import { lanAccessCookieName, verifyLanAccessToken } from '../lan-access-store.mjs'
+import { verifyLanPairedClientToken } from '../lan-pairing-service.mjs'
 
 function normalizeHostname(value) {
   const trimmed = String(value || '').trim().toLowerCase()
@@ -34,6 +36,9 @@ function isLanAccessBootstrapPath(pathname) {
   return pathname === '/api/health'
     || pathname === '/api/lan-access/status'
     || pathname === '/api/lan-access/unlock'
+    || pathname === '/api/lan-access/identity'
+    || pathname === '/api/lan-access/pair-requests'
+    || pathname.startsWith('/api/lan-access/pair-requests/')
 }
 
 function isStaticAssetPath(pathname) {
@@ -49,8 +54,19 @@ function isSharePath(pathname) {
     || pathname.startsWith('/api/shared/')
 }
 
+function extractBearerToken(req) {
+  const auth = String(req.headers?.authorization || '').trim()
+  if (!auth.toLowerCase().startsWith('bearer ')) return ''
+  return auth.slice(7).trim()
+}
+
 async function isAuthorizedRemoteRequest(req) {
-  const token = parseCookies(req.headers.cookie).get(lanAccessCookieName())
+  const cookieToken = parseCookies(req.headers.cookie).get(lanAccessCookieName())
+  const token = cookieToken || extractBearerToken(req)
+  if (!token) return false
+  if (token.startsWith('pair.')) {
+    return verifyLanPairedClientToken(token)
+  }
   return verifyLanAccessToken(token)
 }
 
@@ -269,6 +285,14 @@ export function createHttpAccessPolicy({
         handleTerminalUpgrade(req, socket, head, url, {
           isLocalRequest: isLoopbackAddress(req.socket.remoteAddress),
         })
+        return
+      }
+      if (url.pathname.startsWith('/api/lan-proxy/')) {
+        if (!isLoopbackAddress(req.socket.remoteAddress)) {
+          writeAndDestroySocket(socket, 'HTTP/1.1 403 Forbidden')
+          return
+        }
+        handleLanProxyUpgrade(req, socket, head, url)
         return
       }
       if (url.pathname === '/api/browser/stream') {

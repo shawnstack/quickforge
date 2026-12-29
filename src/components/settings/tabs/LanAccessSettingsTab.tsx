@@ -1,7 +1,10 @@
+import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getDateLocale, t } from '@/lib/i18n'
 import { showConfirm } from '@/components/ui/confirm-dialog'
 import { InfoTip } from '@/components/ui/info-tip'
+import { useLanPairingStore } from '@/stores/lan-pairing-store'
+import { LanPairingSettingsSection } from './LanPairingSettingsSection'
 import { SettingsSwitch } from './shared'
 
 function generateLanPassword() {
@@ -76,6 +79,7 @@ async function requestLan<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function LanAccessSettingsTab({ active }: { active?: boolean } = {}) {
+  const pairingLoaded = useLanPairingStore((s) => s.loaded)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [enabled, setEnabled] = useState(false)
@@ -101,6 +105,7 @@ export function LanAccessSettingsTab({ active }: { active?: boolean } = {}) {
   useEffect(() => {
     if (active === false) return
     let cancelled = false
+    void useLanPairingStore.getState().loadState()
     void (async () => {
       setLoading(true)
       setError('')
@@ -208,196 +213,175 @@ export function LanAccessSettingsTab({ active }: { active?: boolean } = {}) {
     }
   }
 
-  if (loading) return <div className="text-sm text-muted-foreground">{t('loading')}</div>
+  if (loading && !pairingLoaded) return <div className="text-sm text-muted-foreground">{t('loading')}</div>
 
   return (
     <div className="quickforge-settings-stack">
-      <section className="quickforge-settings-section" aria-label={t('lanAccessStatus')}>
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('lanAccessEnabled')}
-              <InfoTip label={t('lanAccessEnabledDescription')} />
-            </div>
-          </div>
-          <div className="quickforge-settings-row-control quickforge-settings-readonly-value">
+      <LanPairingSettingsSection fallbackLanUrls={lanUrls} />
+
+      {/* 折叠保留：传统静态访问密码（备选，供浏览器或手机直接密码解锁） */}
+      <details className="quickforge-settings-section group">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground [&::-webkit-details-marker]:hidden">
+          <span>
+            {t('lanPairingPasswordFallbackSummary')}
+            {' · '}
             {enabled ? t('enabled') : t('disabled')}
-          </div>
-        </div>
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('lanAccessPassword')}
-              <InfoTip label={t('lanAccessPasswordStatusDescription')} />
-            </div>
-          </div>
-          <div className="quickforge-settings-row-control quickforge-settings-readonly-value">
-            {hasPassword ? t('configured') : t('notConfigured')}
-          </div>
-        </div>
-        <div className="quickforge-settings-row quickforge-settings-row-top">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('lanAccessActiveDevices', { count: activeTokenCount })}
-              <InfoTip label={t('lanAccessActiveDevicesDescription')} />
-            </div>
-          </div>
-        </div>
-        <div className="quickforge-settings-nested-list quickforge-lan-device-list">
-          {activeDevices.length
-            ? activeDevices.map((device) => (
-              <div className="quickforge-settings-subrow" key={device.id}>
-                <div className="quickforge-settings-list-item-main">
-                  <div className="quickforge-settings-row-title">{deviceLabel(device.userAgent)}</div>
-                  <div className="quickforge-settings-row-description quickforge-lan-device-meta">
-                    <span>{device.address || t('lanAccessUnknownAddress')}</span>
-                    <span>{t('lanAccessSignedInAt', { time: formatDate(device.issuedAt) })}</span>
-                    <span>{t('lanAccessExpiresAt', { time: formatDate(device.expiresAt) })}</span>
-                  </div>
-                </div>
-                <div className="quickforge-settings-list-item-actions">
-                  <button
-                    className="quickforge-settings-button quickforge-settings-button-danger quickforge-settings-button-compact"
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void revokeDevice(device)}
-                  >
-                    {t('lanAccessRevokeDevice')}
-                  </button>
-                </div>
+          </span>
+          <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90" />
+        </summary>
+
+        <div className="border-t border-[color-mix(in_oklab,var(--border)_70%,transparent)]">
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('lanAccessAllowFull')}
+                <InfoTip label={t('lanAccessAllowFullDescription')} />
               </div>
-            ))
-            : <div className="quickforge-settings-empty-row">{t('lanAccessNoActiveDevices')}</div>}
-        </div>
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('lanAccessUrls')}
-              <InfoTip label={t('lanAccessUrlsDescription')} />
+            </div>
+            <div className="quickforge-settings-row-control">
+              <SettingsSwitch checked={enabled} onChange={setEnabled} disabled={saving} />
             </div>
           </div>
-          <div className="quickforge-settings-row-control quickforge-settings-row-control-wide quickforge-settings-readonly-value">
-            {lanUrls.length ? lanUrls.map((url) => <div key={url}>{url}</div>) : '-'}
-          </div>
-        </div>
-      </section>
 
-      <section className="quickforge-settings-section" aria-label={t('lanAccess')}>
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('lanAccessAllowFull')}
-              <InfoTip label={t('lanAccessAllowFullDescription')} />
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">{t('lanAccessPassword')}</div>
+              <div className="quickforge-settings-row-description">
+                {hasPassword ? t('lanAccessPasswordPlaceholderConfigured') : t('lanAccessPasswordPlaceholder')}
+              </div>
             </div>
-          </div>
-          <div className="quickforge-settings-row-control">
-            <SettingsSwitch checked={enabled} onChange={setEnabled} disabled={saving} />
-          </div>
-        </div>
-
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">{t('lanAccessPassword')}</div>
-            <div className="quickforge-settings-row-description">
-              {hasPassword ? t('lanAccessPasswordPlaceholderConfigured') : t('lanAccessPasswordPlaceholder')}
-            </div>
-          </div>
-          <div className="quickforge-settings-row-control quickforge-settings-row-control-wide quickforge-lan-password-control">
-            <div className="quickforge-lan-password-input-wrap">
-              <input
-                className="quickforge-settings-input"
-                type={passwordVisible ? 'text' : 'password'}
-                name="qf-lan-access-password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => setPassword(event.currentTarget.value)}
-                placeholder={hasPassword ? t('lanAccessPasswordPlaceholderConfigured') : t('lanAccessPasswordPlaceholder')}
-                aria-label={t('lanAccessPassword')}
-              />
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide quickforge-lan-password-control">
+              <div className="quickforge-lan-password-input-wrap">
+                <input
+                  className="quickforge-settings-input"
+                  type={passwordVisible ? 'text' : 'password'}
+                  name="qf-lan-access-password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.currentTarget.value)}
+                  placeholder={hasPassword ? t('lanAccessPasswordPlaceholderConfigured') : t('lanAccessPasswordPlaceholder')}
+                  aria-label={t('lanAccessPassword')}
+                />
+                <button
+                  className="quickforge-lan-password-toggle"
+                  type="button"
+                  aria-label={passwordVisible ? t('hidePassword') : t('showPassword')}
+                  title={passwordVisible ? t('hidePassword') : t('showPassword')}
+                  aria-pressed={passwordVisible ? 'true' : 'false'}
+                  onClick={() => setPasswordVisible(!passwordVisible)}
+                >
+                  {passwordVisible
+                    ? (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                        <path d="m3 3 18 18" strokeLinecap="round"></path>
+                        <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7"></path>
+                        <path d="M9.9 4.3A10.9 10.9 0 0 1 12 4c5.5 0 9 5.3 9 8a7.3 7.3 0 0 1-1.5 3.2"></path>
+                        <path d="M6.6 6.6C4.3 8.1 3 10.4 3 12c0 2.7 3.5 8 9 8 1.5 0 2.8-.4 4-1"></path>
+                      </svg>
+                    )
+                    : (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                        <path d="M3 12c0-2.7 3.5-8 9-8s9 5.3 9 8-3.5 8-9 8-9-5.3-9-8Z"></path>
+                        <circle cx="12" cy="12" r="2.5"></circle>
+                      </svg>
+                    )}
+                </button>
+              </div>
               <button
-                className="quickforge-lan-password-toggle"
+                className="quickforge-settings-button quickforge-settings-button-secondary"
                 type="button"
-                aria-label={passwordVisible ? t('hidePassword') : t('showPassword')}
-                title={passwordVisible ? t('hidePassword') : t('showPassword')}
-                aria-pressed={passwordVisible ? 'true' : 'false'}
-                onClick={() => setPasswordVisible(!passwordVisible)}
+                onClick={() => setPassword(generateLanPassword())}
               >
-                {passwordVisible
-                  ? (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                      <path d="m3 3 18 18" strokeLinecap="round"></path>
-                      <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7"></path>
-                      <path d="M9.9 4.3A10.9 10.9 0 0 1 12 4c5.5 0 9 5.3 9 8a7.3 7.3 0 0 1-1.5 3.2"></path>
-                      <path d="M6.6 6.6C4.3 8.1 3 10.4 3 12c0 2.7 3.5 8 9 8 1.5 0 2.8-.4 4-1"></path>
-                    </svg>
-                  )
-                  : (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                      <path d="M3 12c0-2.7 3.5-8 9-8s9 5.3 9 8-3.5 8-9 8-9-5.3-9-8Z"></path>
-                      <circle cx="12" cy="12" r="2.5"></circle>
-                    </svg>
-                  )}
+                {t('generatePassword')}
               </button>
             </div>
-            <button
-              className="quickforge-settings-button quickforge-settings-button-secondary"
-              type="button"
-              onClick={() => setPassword(generateLanPassword())}
-            >
-              {t('generatePassword')}
-            </button>
           </div>
-        </div>
 
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('lanAccessSessionTtl')}
-              <InfoTip label={t('lanAccessSessionTtlDescription')} />
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('lanAccessSessionTtl')}
+                <InfoTip label={t('lanAccessSessionTtlDescription')} />
+              </div>
+            </div>
+            <div className="quickforge-settings-row-control">
+              <select
+                className="quickforge-settings-select"
+                value={String(sessionTtlHours)}
+                aria-label={t('lanAccessSessionTtl')}
+                onChange={(event) => setSessionTtlHours(Number(event.currentTarget.value) || 12)}
+              >
+                <option value="1">1 {t('hour')}</option>
+                <option value="12">12 {t('hours')}</option>
+                <option value="24">24 {t('hours')}</option>
+                <option value="168">7 {t('days')}</option>
+              </select>
             </div>
           </div>
-          <div className="quickforge-settings-row-control">
-            <select
-              className="quickforge-settings-select"
-              value={String(sessionTtlHours)}
-              aria-label={t('lanAccessSessionTtl')}
-              onChange={(event) => setSessionTtlHours(Number(event.currentTarget.value) || 12)}
-            >
-              <option value="1">1 {t('hour')}</option>
-              <option value="12">12 {t('hours')}</option>
-              <option value="24">24 {t('hours')}</option>
-              <option value="168">7 {t('days')}</option>
-            </select>
-          </div>
-        </div>
 
-        <div className="quickforge-settings-row">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('lanAccessActions')}
-              <InfoTip label={t('lanAccessActionsDescription')} />
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('lanAccessActions')}
+                <InfoTip label={t('lanAccessActionsDescription')} />
+              </div>
+            </div>
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
+              <button
+                className="quickforge-settings-button quickforge-settings-button-primary"
+                type="button"
+                disabled={saving}
+                onClick={() => void saveSettings()}
+              >
+                {saving ? t('saving') : t('save')}
+              </button>
+              <button
+                className="quickforge-settings-button quickforge-settings-button-danger"
+                type="button"
+                disabled={saving}
+                onClick={() => void revokeAll()}
+              >
+                {t('lanAccessRevokeAll')}
+              </button>
             </div>
           </div>
-          <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
-            <button
-              className="quickforge-settings-button quickforge-settings-button-primary"
-              type="button"
-              disabled={saving}
-              onClick={() => void saveSettings()}
-            >
-              {saving ? t('saving') : t('save')}
-            </button>
-            <button
-              className="quickforge-settings-button quickforge-settings-button-danger"
-              type="button"
-              disabled={saving}
-              onClick={() => void revokeAll()}
-            >
-              {t('lanAccessRevokeAll')}
-            </button>
+
+          <div className="quickforge-settings-row quickforge-settings-row-top">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                {t('lanAccessActiveDevices', { count: activeTokenCount })}
+                <InfoTip label={t('lanAccessActiveDevicesDescription')} />
+              </div>
+            </div>
+          </div>
+          <div className="quickforge-settings-nested-list quickforge-lan-device-list">
+            {activeDevices.length
+              ? activeDevices.map((device) => (
+                <div className="quickforge-settings-subrow" key={device.id}>
+                  <div className="quickforge-settings-list-item-main">
+                    <div className="quickforge-settings-row-title">{deviceLabel(device.userAgent)}</div>
+                    <div className="quickforge-settings-row-description quickforge-lan-device-meta">
+                      <span>{device.address || t('lanAccessUnknownAddress')}</span>
+                      <span>{t('lanAccessSignedInAt', { time: formatDate(device.issuedAt) })}</span>
+                      <span>{t('lanAccessExpiresAt', { time: formatDate(device.expiresAt) })}</span>
+                    </div>
+                  </div>
+                  <div className="quickforge-settings-list-item-actions">
+                    <button
+                      className="quickforge-settings-button quickforge-settings-button-danger quickforge-settings-button-compact"
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void revokeDevice(device)}
+                    >
+                      {t('lanAccessRevokeDevice')}
+                    </button>
+                  </div>
+                </div>
+              ))
+              : <div className="quickforge-settings-empty-row">{t('lanAccessNoActiveDevices')}</div>}
           </div>
         </div>
-      </section>
+      </details>
 
       {message ? <div className="quickforge-settings-message">{message}</div> : null}
       {error ? <div className="quickforge-settings-alert">{error}</div> : null}

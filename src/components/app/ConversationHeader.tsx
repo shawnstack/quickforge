@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { sessionTitle, type SessionWorktree, type SessionWorktreeRequest, type SshExecutionTarget, type SshRemoteInfo } from '@/lib/types'
 import { SessionSshTargetBadge } from '@/components/ssh/SessionSshTargetBadge'
+import { ActiveLanHostBadge } from '@/components/lan/ActiveLanHostBadge'
 import { useUIStore } from '@/stores/ui-store'
 import { useTaskToastsStore } from '@/stores/task-toasts-store'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
@@ -256,6 +257,7 @@ export function ConversationHeader({
               </div>
             </>
           ) : null}
+          <ActiveLanHostBadge />
           {!mobileShell && !isMobileViewport && !isBotSession ? (
             <SessionSshTargetBadge
               remote={sshRemote}

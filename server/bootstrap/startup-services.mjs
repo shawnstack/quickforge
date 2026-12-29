@@ -14,6 +14,7 @@ import { initializeSessionStateService, stopSessionStateService } from '../sessi
 import { importSessionStateFromJson } from '../session-state-import.mjs'
 import { initializeShareService, stopShareService } from '../share-service.mjs'
 import { initializeLanAccessService, stopLanAccessService } from '../lan-access-service.mjs'
+import { initializeLanPairingService, stopLanPairingService } from '../lan-pairing-service.mjs'
 import { recoverSessionStateRestorePlan } from '../session-state-backup.mjs'
 import { recoverShareRestorePlan } from '../share-backup.mjs'
 import { recoverLanAccessRestorePlan } from '../lan-access-backup.mjs'
@@ -113,6 +114,7 @@ export async function runCoreStorageServicesBootstrap() {
   await timedStartupStep('share-service', () => initializeShareService())
   await timedStartupStep('share-restore-plan', () => recoverShareRestorePlan())
   await timedStartupStep('lan-access-service', () => initializeLanAccessService())
+  await timedStartupStep('lan-pairing-service', () => initializeLanPairingService())
   await timedStartupStep('lan-access-restore-plan', () => recoverLanAccessRestorePlan())
   await timedStartupStep('default-global-skills', () => ensureDefaultGlobalSkills())
   await timedStartupStep('network-proxy', () => initializeNetworkProxy())
@@ -150,6 +152,7 @@ export async function stopRuntimeServices({ stopVite }) {
 export function stopStorageServices() {
   stopSessionStateService()
   stopShareService()
+  stopLanPairingService()
   stopLanAccessService()
 }
 

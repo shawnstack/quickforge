@@ -1,10 +1,10 @@
 import { Monitor } from 'lucide-react'
 import { t } from '@/lib/i18n'
-import { getActiveLanHost, switchActiveLanHost } from '@/lib/lan-host-context'
+import { switchActiveLanHost, useActiveLanHost } from '@/lib/lan-host-context'
 
 /** 对话顶栏远程电脑来源标识：仅在当前标签页切换到已配对局域网电脑时展示，支持一键切回本机。 */
 export function ActiveLanHostBadge() {
-  const activeLanHost = getActiveLanHost()
+  const activeLanHost = useActiveLanHost()
   if (!activeLanHost) return null
   return (
     <div className="hidden shrink-0 items-center gap-1.5 md:inline-flex">

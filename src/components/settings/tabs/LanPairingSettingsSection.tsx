@@ -1,7 +1,7 @@
 import { Copy, Loader2, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { t } from '@/lib/i18n'
-import { getActiveLanHost, switchActiveLanHost } from '@/lib/lan-host-context'
+import { switchActiveLanHost, useActiveLanHost } from '@/lib/lan-host-context'
 import { showConfirm } from '@/components/ui/confirm-dialog'
 import { useLanPairingStore } from '@/stores/lan-pairing-store'
 import { LanPairingDeviceLists, LanPlatformIcon } from './LanPairingDeviceLists'
@@ -36,7 +36,7 @@ export function LanPairingSettingsSection({ fallbackLanUrls }: { fallbackLanUrls
   const [manualAddress, setManualAddress] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
 
-  const activeLanHost = useMemo(() => getActiveLanHost(), [])
+  const activeLanHost = useActiveLanHost()
   const deviceNameValue = deviceNameEdit ?? config?.deviceName ?? ''
   const deviceNameDirty = deviceNameEdit !== null && deviceNameEdit.trim() !== (config?.deviceName ?? '')
 

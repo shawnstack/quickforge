@@ -1,4 +1,11 @@
+import { getActiveLanHost } from '@/lib/lan-host-context'
+
 export const EXPANDED_PROJECT_IDS_STORAGE_KEY = 'quickforge:expanded-project-ids:v1'
+
+function activeExpandedStorageKey(): string {
+  const hostId = getActiveLanHost()?.id
+  return hostId ? `${EXPANDED_PROJECT_IDS_STORAGE_KEY}:lan:${hostId}` : EXPANDED_PROJECT_IDS_STORAGE_KEY
+}
 
 function getLocalStorage(): Storage | undefined {
   try {
@@ -23,7 +30,7 @@ export function loadExpandedProjectIds(): Set<string> {
   if (!storage) return new Set()
 
   try {
-    const raw = storage.getItem(EXPANDED_PROJECT_IDS_STORAGE_KEY)
+    const raw = storage.getItem(activeExpandedStorageKey())
     if (!raw) return new Set()
     return new Set(normalizeIds(JSON.parse(raw)))
   } catch {
@@ -38,7 +45,7 @@ export function saveExpandedProjectIds(ids: Iterable<string>): void {
 
   try {
     const unique = [...new Set(Array.from(ids).filter((id) => typeof id === 'string' && id.length > 0))]
-    storage.setItem(EXPANDED_PROJECT_IDS_STORAGE_KEY, JSON.stringify(unique))
+    storage.setItem(activeExpandedStorageKey(), JSON.stringify(unique))
   } catch {
     // Ignore quota / access errors — expanded state is non-critical.
   }

@@ -13,6 +13,7 @@ import { resolveEffectiveNewSessionWorktreeMode, useWorktreeSettings } from '@/l
 import { useAgentSessionEvents } from '@/hooks/useAgentSessionEvents'
 import type { AgentManager } from '@/hooks/useAgentManager'
 import { useAppBootstrap } from '@/hooks/useAppBootstrap'
+import { useLanHostSwitch } from '@/hooks/useLanHostSwitch'
 import { useAppEventBridges } from '@/hooks/useAppEventBridges'
 import { useAppGit } from '@/hooks/useAppGit'
 import { useAppStartupExit } from '@/hooks/useAppLoadingTransitions'
@@ -83,6 +84,7 @@ export function useAppWorkspaceServices({
     projectLoading,
     loadProjectSessions,
     refreshSessions,
+    reloadForHostSwitch,
     updateSessionTitle,
     upsertSessionMetadata,
   } = pagination
@@ -408,6 +410,20 @@ export function useAppWorkspaceServices({
     loadSession: loadAgentSession,
     setNeedsModelSetup,
     onStorageReady: setStorage,
+  })
+
+  useLanHostSwitch({
+    ready,
+    storageRef,
+    activeModelRef,
+    agentAccessModeRef,
+    taskMapRef,
+    loadProject,
+    reloadForHostSwitch,
+    initAgentAccessMode,
+    startDeferredSession: agentManager.startDeferredSession,
+    setNeedsModelSetup,
+    addToast,
   })
 
   const updateCheck = useUpdateCheck(storageRef, ready)

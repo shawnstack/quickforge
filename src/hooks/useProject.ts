@@ -3,7 +3,7 @@ import type { ProjectInfo } from '@/lib/types'
 import { logger } from '@/lib/logger'
 import { invalidateApiCache, readApiCache, writeApiCache } from '@/lib/api-cache'
 import { isBotProject } from '@/lib/bot-project'
-import { pruneExpandedProjectIds } from '@/lib/project-expanded-ids'
+import { loadExpandedProjectIds, pruneExpandedProjectIds } from '@/lib/project-expanded-ids'
 import { useProjectStore } from '@/stores/project-store'
 
 const PROJECT_LIST_CACHE_KEY = '/api/project'
@@ -44,6 +44,7 @@ export function useProject() {
   const setProjectPickerOpen = useProjectStore((s) => s.setProjectPickerOpen)
 
   const switchRequestRef = useRef(0)
+  const loadRequestRef = useRef(0)
 
   const applyActiveProject = useCallback(
     (project: ProjectInfo | undefined) => {
@@ -53,39 +54,44 @@ export function useProject() {
   )
 
   const applyProjectListPayload = useCallback(
-    (payload: ProjectListPayload) => {
+    (payload: ProjectListPayload, options?: { reloadExpanded?: boolean }) => {
+      const nextProjects = Array.isArray(payload.projects) ? payload.projects : []
       applyActiveProject(payload.project)
-      setProjects(Array.isArray(payload.projects) ? payload.projects : [])
+      setProjects(nextProjects)
       setDefaultWorkspace(
         typeof payload.defaultWorkspaceRoot === 'string' && payload.defaultWorkspaceRoot
           ? { id: 'default', name: 'workspace', path: payload.defaultWorkspaceRoot, lastOpenedAt: '' }
           : undefined,
       )
-      setExpandedProjectIds((current) =>
-        pruneExpandedProjectIds(
-          current,
-          (Array.isArray(payload.projects) ? payload.projects : []).map((project: ProjectInfo) => project.id),
-        ),
-      )
+      const validIds = nextProjects.map((project: ProjectInfo) => project.id)
+      if (options?.reloadExpanded) {
+        setExpandedProjectIds(pruneExpandedProjectIds(loadExpandedProjectIds(), validIds))
+      } else {
+        setExpandedProjectIds((current) => pruneExpandedProjectIds(current, validIds))
+      }
     },
     [applyActiveProject, setDefaultWorkspace, setExpandedProjectIds, setProjects],
   )
 
   const loadProject = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, options?: { reloadExpanded?: boolean }) => {
+      const requestId = ++loadRequestRef.current
       try {
         if (!forceRefresh) {
           const cached = readApiCache<ProjectListPayload>(PROJECT_LIST_CACHE_KEY, PROJECT_LIST_CACHE_TTL_MS)
           if (cached) {
-            applyProjectListPayload(cached)
+            if (requestId === loadRequestRef.current) {
+              applyProjectListPayload(cached, options)
+            }
             return
           }
         }
         const response = await fetch('/api/project')
-        if (!response.ok) return
+        if (!response.ok || requestId !== loadRequestRef.current) return
         const payload = (await response.json()) as ProjectListPayload
+        if (requestId !== loadRequestRef.current) return
         writeApiCache(PROJECT_LIST_CACHE_KEY, payload)
-        applyProjectListPayload(payload)
+        applyProjectListPayload(payload, options)
       } catch (error) {
         logger.error('Failed to load project:', error)
       }

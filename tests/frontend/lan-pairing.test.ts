@@ -10,18 +10,25 @@ function createMemoryStorage() {
   }
 }
 
-describe('LAN host context routing & cache isolation', () => {
+describe('LAN host context routing, reload-free switching & cache isolation', () => {
+  let reloadMock: ReturnType<typeof vi.fn>
+
   beforeEach(() => {
     const sessionStorage = createMemoryStorage()
+    const localStorage = createMemoryStorage()
+    reloadMock = vi.fn()
     vi.stubGlobal('window', {
       location: {
         origin: 'http://127.0.0.1:5176',
         host: '127.0.0.1:5176',
         protocol: 'http:',
         port: '5176',
-        reload: vi.fn(),
+        reload: reloadMock,
       },
       sessionStorage,
+      localStorage,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
     })
     vi.stubGlobal('location', {
       origin: 'http://127.0.0.1:5176',
@@ -29,6 +36,7 @@ describe('LAN host context routing & cache isolation', () => {
       protocol: 'http:',
       port: '5176',
     })
+    vi.stubGlobal('localStorage', localStorage)
   })
 
   afterEach(() => {
@@ -60,12 +68,96 @@ describe('LAN host context routing & cache isolation', () => {
     expect(rewriteUrlForLanHost('https://example.com/api/project', 'host-1')).toBe('https://example.com/api/project')
   })
 
-  it('isolates server cache key per active LAN host', async () => {
+  it('switches hosts without calling window.location.reload and dynamically routes fetch after local boot', async () => {
+    const requestedUrls: string[] = []
+    let resolveStaleHostARevoke: ((res: Response) => void) | null = null
+
+    const baseFetch = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      requestedUrls.push(url)
+      if (url === '/api/lan-proxy/host-a/api/slow-revoked') {
+        return new Promise<Response>((resolve) => {
+          resolveStaleHostARevoke = resolve
+        })
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    })
+    ;(window as unknown as { fetch: typeof fetch }).fetch = baseFetch as unknown as typeof fetch
+
+    const lanCtx = await import('@/lib/lan-host-context')
+
+    // 启动时处于本机（activeHost === null），installLanHostRouting 仍应常驻安装
+    expect(lanCtx.getActiveLanHost()).toBeNull()
+    lanCtx.installLanHostRouting()
+
+    const hostChanges: Array<string | null> = []
+    const unsubHost = lanCtx.subscribeActiveLanHost(() => {
+      hostChanges.push(lanCtx.getActiveLanHost()?.id ?? null)
+    })
+    const notices: string[] = []
+    const unsubNotice = lanCtx.subscribeLanHostNotice((msg) => notices.push(msg))
+
+    // 本机态直连
+    await window.fetch('/api/project')
+    expect(requestedUrls.at(-1)).toBe('/api/project')
+
+    // 无刷新切到 host-a：不触发 window.location.reload
+    lanCtx.switchActiveLanHost({
+      id: 'host-a',
+      peerInstanceId: 'inst-a',
+      name: 'Mac-A',
+      baseUrl: 'http://192.168.1.10:5176',
+    })
+    expect(reloadMock).not.toHaveBeenCalled()
+    expect(hostChanges).toEqual(['host-a'])
+
+    // 紧接着的 fetch 自动路由到 host-a
+    const stalePromise = window.fetch('/api/slow-revoked')
+    expect(requestedUrls.at(-1)).toBe('/api/lan-proxy/host-a/api/slow-revoked')
+
+    // 在 host-a 慢请求返回前，用户已经切到 host-b
+    lanCtx.switchActiveLanHost({
+      id: 'host-b',
+      peerInstanceId: 'inst-b',
+      name: 'Mac-B',
+      baseUrl: 'http://192.168.1.11:5176',
+    })
+    expect(hostChanges).toEqual(['host-a', 'host-b'])
+
+    // host-a 的迟到响应带回 revoked 头，绝不能误踢当前的 host-b
+    resolveStaleHostARevoke!(new Response(JSON.stringify({ error: 'revoked' }), {
+      status: 401,
+      headers: { 'x-quickforge-lan-host-revoked': '1' },
+    }))
+    await stalePromise
+    expect(lanCtx.getActiveLanHost()?.id).toBe('host-b')
+    expect(notices).toEqual([])
+
+    // 切回本机：再次直连，且无 reload
+    lanCtx.switchActiveLanHost(null)
+    await window.fetch('/api/project')
+    expect(requestedUrls.at(-1)).toBe('/api/project')
+    expect(reloadMock).not.toHaveBeenCalled()
+
+    unsubHost()
+    unsubNotice()
+  })
+
+  it('isolates server cache key, api-cache, model-list-cache, and expanded project IDs per active LAN host', async () => {
     const { setActiveLanHost } = await import('@/lib/lan-host-context')
     const { resolveServerCacheKey } = await import('@/lib/server-cache-key')
+    const { readApiCache, writeApiCache } = await import('@/lib/api-cache')
+    const { readCachedModelList, writeCachedModelList } = await import('@/lib/model-list-cache')
+    const { loadExpandedProjectIds, saveExpandedProjectIds } = await import('@/lib/project-expanded-ids')
 
     expect(resolveServerCacheKey('http://127.0.0.1:5176')).toBe('http://127.0.0.1:5176')
 
+    // 本机写入三类缓存
+    writeApiCache('/api/project', { projects: [{ id: 'local-p1' }] })
+    writeCachedModelList([{ id: 'local-model' }] as never)
+    saveExpandedProjectIds(['local-p1'])
+
+    // 切到远端主机 host-mac：读不到本机缓存，写入也不影响本机
     setActiveLanHost({
       id: 'host-mac',
       peerInstanceId: 'inst-mac',
@@ -73,9 +165,22 @@ describe('LAN host context routing & cache isolation', () => {
       baseUrl: 'http://192.168.1.68:5176',
     })
     expect(resolveServerCacheKey('http://127.0.0.1:5176')).toBe('http://127.0.0.1:5176::lan-host:host-mac')
+    expect(readApiCache('/api/project', 60_000)).toBeNull()
+    expect(readCachedModelList(60_000)).toBeNull()
+    expect([...loadExpandedProjectIds()]).toEqual([])
 
+    writeApiCache('/api/project', { projects: [{ id: 'mac-p1' }] })
+    writeCachedModelList([{ id: 'mac-model' }] as never)
+    saveExpandedProjectIds(['mac-p1'])
+    expect(readApiCache<{ projects: Array<{ id: string }> }>('/api/project', 60_000)?.projects[0]?.id).toBe('mac-p1')
+    expect([...loadExpandedProjectIds()]).toEqual(['mac-p1'])
+
+    // 切回本机：本机原缓存与展开状态完好无损
     setActiveLanHost(null)
     expect(resolveServerCacheKey('http://127.0.0.1:5176')).toBe('http://127.0.0.1:5176')
+    expect(readApiCache<{ projects: Array<{ id: string }> }>('/api/project', 60_000)?.projects[0]?.id).toBe('local-p1')
+    expect(readCachedModelList(60_000)?.[0]?.id).toBe('local-model')
+    expect([...loadExpandedProjectIds()]).toEqual(['local-p1'])
   })
 })
 
@@ -127,7 +232,6 @@ describe('useLanPairingStore race protection & minimize state', () => {
     const { useLanPairingStore } = await import('@/stores/lan-pairing-store')
     useLanPairingStore.getState().reset()
 
-    // 先发起慢请求 loadState，再发起快写 updateConfig，最后让旧 loadState 晚到
     const slowLoadPromise = useLanPairingStore.getState().loadState()
     await useLanPairingStore.getState().updateConfig({ deviceName: 'New-Name', discoverable: true })
     expect(useLanPairingStore.getState().config?.deviceName).toBe('New-Name')
@@ -136,11 +240,9 @@ describe('useLanPairingStore race protection & minimize state', () => {
     resolveSlowLoad!(new Response(JSON.stringify(baseSnapshot), { status: 200 }))
     await slowLoadPromise
 
-    // 旧响应绝不能把新状态冲回 Old-Name / discoverable=false
     expect(useLanPairingStore.getState().config?.deviceName).toBe('New-Name')
     expect(useLanPairingStore.getState().config?.discoverable).toBe(true)
 
-    // minimize / restore 正常切换
     useLanPairingStore.getState().minimizeIncoming('req-1')
     expect(useLanPairingStore.getState().minimizedRequestIds).toEqual(['req-1'])
     useLanPairingStore.getState().restoreIncoming('req-1')

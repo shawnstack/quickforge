@@ -305,6 +305,14 @@ class GlobalAgentSseClient {
     this.connect()
   }
 
+  /** 无刷新切换局域网主机时，断开旧主机 SSE 并按当前路由重连目标主机。 */
+  reconnectForHostChange(): void {
+    this.lastKnownBootId = undefined
+    this.disconnect()
+    if (this.handlersBySession.size === 0 && this.globalHandlers.size === 0) return
+    this.connect()
+  }
+
   private emitGlobal(event: Record<string, unknown>) {
     for (const handler of this.globalHandlers) {
       try { handler(event) } catch { /* ignore */ }
@@ -354,4 +362,9 @@ export function getSseConnectionState(): SseConnectionStatus | null {
 /** 用户手动触发立即重连（重置退避与计数）。 */
 export function requestSseReconnectNow(): void {
   globalAgentSseClient.retryNow()
+}
+
+/** 无刷新切换局域网主机时重连全局 Agent SSE 通道。 */
+export function reconnectGlobalAgentSseForHostChange(): void {
+  globalAgentSseClient.reconnectForHostChange()
 }

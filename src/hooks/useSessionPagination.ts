@@ -287,6 +287,86 @@ export function useSessionPagination({
     return round.promise
   }, [backendRef, isCurrentRequest, loadGlobalSessions, loadPinnedSessions, loadProjectSessions, loadProjectTimelineSessions, nextRequestVersion, onBroadcastSessionsChanged, setProjectPages, setProjectTimelinePage, sortMode, viewMode])
 
+  /** 无刷新切换局域网主机：绕过 250ms 合并窗口、作废旧主机在飞请求，并以新主机数据原子替换各分页，避免列表闪空跳动。 */
+  const reloadForHostSwitch = useCallback(async (targetExpandedProjectIds?: Iterable<string>): Promise<void> => {
+    const backend = backendRef.current
+    if (!backend) return
+    refreshRoundRef.current = null
+    const version = nextRequestVersion()
+    const indexName = sortMode === 'createdAt' ? 'createdAt' : 'lastModified'
+    const expandedIds = targetExpandedProjectIds
+      ? [...new Set(targetExpandedProjectIds)]
+      : [...expandedProjectIdsRef.current]
+
+    const [pinnedResult, globalResult, timelineResult, projectResults] = await Promise.all([
+      backend.fetchPaginatedFromIndex<QuickForgeSessionMetadata>(
+        'sessions-metadata', 'pinnedAt',
+        { direction: 'desc', limit: PAGE_SIZE, offset: 0, pinned: 'only' },
+      ).catch(() => null),
+      backend.fetchPaginatedFromIndex<QuickForgeSessionMetadata>(
+        'sessions-metadata', indexName,
+        { direction: 'desc', limit: PAGE_SIZE, offset: 0, scope: 'global', pinned: 'exclude' },
+      ).catch(() => null),
+      viewMode === 'timeline'
+        ? backend.fetchPaginatedFromIndex<QuickForgeSessionMetadata>(
+            'sessions-metadata', indexName,
+            { direction: 'desc', limit: PAGE_SIZE, offset: 0, scope: 'projects', pinned: 'exclude' },
+          ).catch(() => null)
+        : Promise.resolve(null),
+      viewMode !== 'timeline' && expandedIds.length > 0
+        ? Promise.all(
+            expandedIds.map(async (projectId) => {
+              const res = await backend.fetchPaginatedFromIndex<QuickForgeSessionMetadata>(
+                'sessions-metadata', indexName,
+                { direction: 'desc', limit: PAGE_SIZE, offset: 0, scope: 'project', projectId, pinned: 'exclude' },
+              ).catch(() => null)
+              return [projectId, res] as const
+            }),
+          )
+        : Promise.resolve([] as ReadonlyArray<readonly [string, { values: QuickForgeSessionMetadata[]; total: number } | null]>),
+    ])
+
+    if (!isCurrentRequest(version)) return
+
+    const pinnedValues = (pinnedResult?.values ?? []).filter((session) => isValidPinnedAt(session.pinnedAt))
+    setPinnedPage({
+      items: sortSessions(pinnedValues, sortMode),
+      total: pinnedResult?.total ?? 0,
+      loading: false,
+      appending: false,
+    })
+    setGlobalPage({
+      items: sortSessions(globalResult?.values ?? [], sortMode),
+      total: globalResult?.total ?? 0,
+      loading: false,
+      appending: false,
+    })
+    setGlobalLoaded(true)
+
+    if (viewMode === 'timeline') {
+      setProjectPages({})
+      setProjectTimelinePage({
+        items: sortSessions(timelineResult?.values ?? [], sortMode),
+        total: timelineResult?.total ?? 0,
+        loading: false,
+        appending: false,
+      })
+    } else {
+      const nextPages: Record<string, SessionPage> = {}
+      for (const [projectId, res] of projectResults) {
+        if (!res) continue
+        nextPages[projectId] = {
+          items: sortSessions(res.values, sortMode),
+          total: res.total,
+          loading: false,
+          appending: false,
+        }
+      }
+      setProjectPages(nextPages)
+      setProjectTimelinePage({ items: [], total: 0, loading: false, appending: false })
+    }
+  }, [backendRef, isCurrentRequest, nextRequestVersion, setGlobalLoaded, setGlobalPage, setPinnedPage, setProjectPages, setProjectTimelinePage, sortMode, viewMode])
+
   const upsertSessionMetadata = useCallback((session: QuickForgeSessionMetadata) => {
     if (isValidPinnedAt(session.pinnedAt)) {
       setPinnedPage((page) => upsertSessionPage(page, session, sortMode))
@@ -405,6 +485,7 @@ export function useSessionPagination({
     loadGlobalSessions,
     loadProjectSessions,
     refreshSessions,
+    reloadForHostSwitch,
     upsertSessionMetadata,
     updateSessionTitle,
     removeSession,

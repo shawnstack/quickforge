@@ -1,6 +1,7 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
+import { getActiveLanHost } from '@/lib/lan-host-context'
 
-const STORAGE_KEY = 'quickforge:model-list-cache:v1'
+const STORAGE_KEY_BASE = 'quickforge:model-list-cache:v1'
 const SCHEMA_VERSION = 1
 const MODEL_LIST_CACHE_TTL_MS = 10 * 60 * 1000
 
@@ -10,16 +11,23 @@ type ModelListCacheEntry = {
   models: Model<Api>[]
 }
 
-let memoryCache: ModelListCacheEntry | null = null
+const memoryCacheByHost = new Map<string, ModelListCacheEntry>()
+
+function activeStorageKey(): string {
+  const hostId = getActiveLanHost()?.id
+  return hostId ? `${STORAGE_KEY_BASE}:lan:${hostId}` : STORAGE_KEY_BASE
+}
 
 function readEntry(): ModelListCacheEntry | null {
-  if (memoryCache) return memoryCache
+  const storageKey = activeStorageKey()
+  const cached = memoryCacheByHost.get(storageKey)
+  if (cached) return cached
   try {
-    const raw = globalThis.localStorage?.getItem(STORAGE_KEY)
+    const raw = globalThis.localStorage?.getItem(storageKey)
     if (!raw) return null
     const parsed = JSON.parse(raw) as ModelListCacheEntry
     if (parsed.v !== SCHEMA_VERSION || !Array.isArray(parsed.models)) return null
-    memoryCache = parsed
+    memoryCacheByHost.set(storageKey, parsed)
     return parsed
   } catch {
     return null
@@ -45,10 +53,11 @@ export function readCachedModelListStale(): Model<Api>[] | null {
 }
 
 export function writeCachedModelList(models: Model<Api>[]) {
+  const storageKey = activeStorageKey()
   const entry: ModelListCacheEntry = { v: SCHEMA_VERSION, cachedAt: Date.now(), models }
-  memoryCache = entry
+  memoryCacheByHost.set(storageKey, entry)
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(entry))
+    globalThis.localStorage?.setItem(storageKey, JSON.stringify(entry))
   } catch {
     // 存储不可用（隐私模式等）时仅保留内存副本
   }
@@ -58,9 +67,10 @@ export function writeCachedModelList(models: Model<Api>[]) {
  * 模型 / Provider / 密钥变更成功后调用，使下次打开选择器重新拉取后端。
  */
 export function clearModelListCache() {
-  memoryCache = null
+  const storageKey = activeStorageKey()
+  memoryCacheByHost.delete(storageKey)
   try {
-    globalThis.localStorage?.removeItem(STORAGE_KEY)
+    globalThis.localStorage?.removeItem(storageKey)
   } catch {
     // 忽略
   }
@@ -68,6 +78,8 @@ export function clearModelListCache() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) memoryCache = null
+    if (event.key && (event.key === STORAGE_KEY_BASE || event.key.startsWith(`${STORAGE_KEY_BASE}:`))) {
+      memoryCacheByHost.delete(event.key)
+    }
   })
 }

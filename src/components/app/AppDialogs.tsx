@@ -10,7 +10,7 @@ import { SkillsDialog } from '@/components/skills'
 import { ToastContainer } from '@/components/ui/toast'
 import { SshHostKeyDialog } from '@/components/ssh/SshHostKeyDialog'
 import { LanPairingApprovalDialog } from '@/components/lan/LanPairingApprovalDialog'
-import { consumeLanHostNotice } from '@/lib/lan-host-context'
+import { consumeLanHostNotice, subscribeLanHostNotice } from '@/lib/lan-host-context'
 import { isRemoteQuickForgeClient } from '@/lib/mobile-server'
 import { useSshSettings } from '@/lib/ssh-settings'
 import { useLanPairingStore } from '@/stores/lan-pairing-store'
@@ -144,15 +144,21 @@ export function AppOverlays({
 
   useEffect(() => {
     if (isRemoteQuickForgeClient()) return undefined
-    const notice = consumeLanHostNotice()
-    if (notice) {
+    const showNotice = (title: string) => {
       useTaskToastsStore.getState().addToast({
         sessionId: '',
-        title: notice,
+        title,
         status: 'error',
       })
     }
-    return useLanPairingStore.getState().startEventStream()
+    const notice = consumeLanHostNotice()
+    if (notice) showNotice(notice)
+    const unsubscribeNotice = subscribeLanHostNotice(showNotice)
+    const unsubscribeStream = useLanPairingStore.getState().startEventStream()
+    return () => {
+      unsubscribeNotice()
+      unsubscribeStream()
+    }
   }, [])
   return (
     <>

@@ -1,20 +1,25 @@
 import { Check, ChevronDown, Monitor, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getActiveLanHost, switchActiveLanHost } from '@/lib/lan-host-context'
+import { switchActiveLanHost, useActiveLanHost } from '@/lib/lan-host-context'
 import { t } from '@/lib/i18n'
 import { isRemoteQuickForgeClient } from '@/lib/mobile-server'
 import { cn } from '@/lib/utils'
 import { useLanPairingStore } from '@/stores/lan-pairing-store'
 import { useUIStore } from '@/stores/ui-store'
-import { sidebarHoverBgClass } from './sidebar-classes'
+import {
+  iconSlotClass,
+  inactiveRowClass,
+  sidebarRowClass,
+  sidebarSessionTitleClass,
+} from './sidebar-classes'
 
 /**
- * 侧栏「项目」分组正上方的小电脑标识与局域网电脑切换器。
+ * 侧栏顶部导航区（智能体下方、置顶对话上方）的小电脑标识与局域网电脑切换器。
  * 严格单向：仅展示「本机」与已获得对方单向授权的局域网电脑列表。
  */
 export function LanHostSwitcher({ sidebarOpen }: { sidebarOpen: boolean }) {
   const isExternalRemote = isRemoteQuickForgeClient()
-  const activeRemoteHost = useMemo(() => getActiveLanHost(), [])
+  const activeRemoteHost = useActiveLanHost()
   const config = useLanPairingStore((s) => s.config)
   const connectedHosts = useLanPairingStore((s) => s.connectedHosts)
   const incomingRequests = useLanPairingStore((s) => s.incomingRequests)
@@ -66,7 +71,7 @@ export function LanHostSwitcher({ sidebarOpen }: { sidebarOpen: boolean }) {
   }
 
   return (
-    <div ref={containerRef} className="relative mb-1.5">
+    <div ref={containerRef} className="relative">
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -75,27 +80,27 @@ export function LanHostSwitcher({ sidebarOpen }: { sidebarOpen: boolean }) {
           aria-haspopup="menu"
           title={t('lanPairingSwitcherTitle')}
           className={cn(
-            'group flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[12.5px] leading-4 transition-[background-color,color,border-color] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)',
+            sidebarRowClass(sidebarOpen),
+            'min-w-0 flex-1',
             isViewingRemote
-              ? 'border-sky-500/30 bg-sky-500/10 font-medium text-foreground hover:bg-sky-500/15'
+              ? 'border-sky-500/30 bg-sky-500/10 text-foreground hover:bg-sky-500/15'
               : cn(
-                  'border-transparent text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] hover:text-foreground',
-                  sidebarHoverBgClass,
+                  inactiveRowClass,
                   open && 'border-[color-mix(in_oklab,var(--border)_75%,transparent)] bg-[var(--quickforge-sidebar-active-bg)] text-foreground',
                 ),
           )}
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <span className={cn('relative inline-flex size-4 shrink-0 items-center justify-center', isViewingRemote ? 'text-sky-600 dark:text-sky-400' : 'text-muted-foreground group-hover:text-foreground')}>
-              <Monitor className="size-4" />
-              <span
-                className={cn(
-                  'absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-[var(--quickforge-sidebar-bg)]',
-                  isViewingRemote ? 'bg-sky-500' : 'bg-emerald-500',
-                )}
-              />
-            </span>
-            <span className="truncate">{displayName}</span>
+          <span className={cn(iconSlotClass, 'relative', isViewingRemote && 'text-sky-600 dark:text-sky-400')}>
+            <Monitor className="size-4" />
+            <span
+              className={cn(
+                'absolute right-0.5 bottom-0.5 size-1.5 rounded-full ring-1 ring-[var(--quickforge-sidebar-bg)]',
+                isViewingRemote ? 'bg-sky-500' : 'bg-emerald-500',
+              )}
+            />
+          </span>
+          <span className={cn(sidebarSessionTitleClass, 'min-w-0 flex-1', isViewingRemote && 'font-medium')}>
+            {displayName}
           </span>
           <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
             {!isViewingRemote && activeConnectedHosts.length > 0 ? (

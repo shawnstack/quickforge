@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { t } from '@/lib/i18n'
 import { BotMascot } from '../../bots/mascot/BotMascot'
+import { LanHostSwitcher } from './LanHostSwitcher'
 import {
   iconButtonClass,
   iconSlotClass,
@@ -135,6 +136,11 @@ export function SidebarHeaderNav({
             </>
           )}
         </div>
+        {!botMode ? (
+          <div className="mt-1.5">
+            <LanHostSwitcher sidebarOpen />
+          </div>
+        ) : null}
       </div>
     )
   }
@@ -297,6 +303,7 @@ export function SidebarHeaderNav({
             </span>
             {sidebarOpen ? <span className={sessionTitleClass}>{t('agentsTab')}</span> : null}
           </button>
+          <LanHostSwitcher sidebarOpen={sidebarOpen} />
         </>
       )}
     </div>

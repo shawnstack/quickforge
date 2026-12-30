@@ -16,6 +16,7 @@ import { useProjectActions } from '@/hooks/useProjectActions'
 import { useSessionActions } from '@/hooks/useSessionActions'
 import { useVisibleRuntimeStatuses } from '@/hooks/useVisibleRuntimeStatuses'
 import type { ChatCapabilities } from '@/lib/chat-capabilities'
+import { isBotProject } from '@/lib/bot-project'
 import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
 import {
@@ -77,6 +78,7 @@ export function useAppSessionController({
     activeProject,
     projects,
     switchActiveProject,
+    handleSelectProjectPath,
     selectProjectDirectory,
     createProjectInWorkspace,
     setActiveProject,
@@ -119,6 +121,15 @@ export function useAppSessionController({
     setRestoredDraft,
   })
 
+  const createProjectInWorkspaceAndSync = useCallback(async (name: string) => {
+    const project = await createProjectInWorkspace(name)
+    if (project) {
+      if (!isBotProject(project)) activeProjectRef.current = project
+      crossTab.notifyProjectsChanged()
+    }
+    return project
+  }, [activeProjectRef, createProjectInWorkspace, crossTab])
+
   const emptyState = useNewChatEmptyState({
     needsModelSetup,
     agent: agentManager.agent,
@@ -130,7 +141,7 @@ export function useAppSessionController({
     startNewGlobalChat: chatActions.startNewGlobalChat,
     startNewProjectChat: chatActions.startNewProjectChat,
     selectProjectDirectory,
-    createProjectInWorkspace,
+    createProjectInWorkspace: createProjectInWorkspaceAndSync,
   })
 
   const { deleteProjectInline } = useProjectActions({
@@ -182,7 +193,31 @@ export function useAppSessionController({
   })
 
   const { loadSession, renameSession, togglePinSession, archiveSession } = sessionActions
-  const { invalidateTaskLauncher } = emptyState
+  const { invalidateTaskLauncher, switchToAddedProjectChat } = emptyState
+
+  const handleProjectAdded = useCallback(async (project: ProjectInfo | undefined) => {
+    if (!project) return
+    if (!isBotProject(project)) {
+      // 后端已在添加/创建接口中将其设为活动项目；立刻同步 ref，避免紧随其后的 startNewProjectChat 触发多余切换或读到旧 ref。
+      activeProjectRef.current = project
+    }
+    crossTab.notifyProjectsChanged()
+    if (needsModelSetup || isBotProject(project)) return
+    const uiStore = useUIStore.getState()
+    if (uiStore.botMode) uiStore.setBotMode(false)
+    if (uiStore.workbenchOpen) uiStore.setWorkbenchOpen(false)
+    if (uiStore.mobileSidebarOpen) uiStore.setMobileSidebarOpen(false)
+    try {
+      await switchToAddedProjectChat(project)
+    } catch (error) {
+      logger.error('Failed to switch to newly added project chat:', error)
+    }
+  }, [activeProjectRef, crossTab, needsModelSetup, switchToAddedProjectChat])
+
+  const handleSelectProjectPathAndSwitch = useCallback(async (projectPath: string) => {
+    const project = await handleSelectProjectPath(projectPath)
+    await handleProjectAdded(project)
+  }, [handleProjectAdded, handleSelectProjectPath])
 
   const loadSessionWithTransition = useCallback((sessionId: string) => {
     invalidateTaskLauncher()
@@ -237,7 +272,15 @@ export function useAppSessionController({
   )
 
   const openSessionRequest = useUIStore((s) => s.openSessionRequest)
+  const openProjectChatRequest = useUIStore((s) => s.openProjectChatRequest)
   const workbenchActionRequest = useUIStore((s) => s.workbenchActionRequest)
+
+  useEffect(() => {
+    const request = openProjectChatRequest
+    if (!request) return
+    useUIStore.getState().clearOpenProjectChatRequest()
+    void handleProjectAdded(request.project)
+  }, [openProjectChatRequest, handleProjectAdded])
 
   const desktopTitlebarMenu = useDesktopTitlebarMenu({ openAboutSettings })
 
@@ -399,6 +442,8 @@ export function useAppSessionController({
     chatActions,
     emptyState,
     deleteProjectInline,
+    handleProjectAdded,
+    handleSelectProjectPathAndSwitch,
     setAccessMode,
     approvalActions,
     sessionActions,

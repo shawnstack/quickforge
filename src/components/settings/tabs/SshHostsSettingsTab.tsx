@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils'
 import { useSshStore } from '@/stores/ssh-store'
 import { useProjectStore } from '@/stores/project-store'
 import { useUIStore } from '@/stores/ui-store'
+import { PROJECT_LIST_CACHE_KEY } from '@/hooks/useProject'
+import { invalidateApiCache } from '@/lib/api-cache'
 import {
   fetchSshConfigImportCandidates,
   importSshConfigHostsApi,
@@ -427,8 +429,12 @@ export function SshHostsSettingsTab() {
               })
               setProjects(res.projects)
               setActiveProject(res.project)
+              invalidateApiCache(PROJECT_LIST_CACHE_KEY)
               setRemoteProjectHostId(null)
               useUIStore.getState().setSettingsDialogOpen(false)
+              if (res.project) {
+                useUIStore.getState().requestOpenProjectChat(res.project)
+              }
             }}
           />
         </>

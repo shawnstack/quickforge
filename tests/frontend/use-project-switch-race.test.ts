@@ -106,4 +106,54 @@ describe('useProject switch ordering', () => {
     expect(firstProject.id).toBe('alpha')
     expect(secondProject.id).toBe('beta')
   })
+
+  it('returns the added project from handleSelectProjectPath and ignores stale late responses', async () => {
+    const earlier = deferred<unknown>()
+    const later = deferred<unknown>()
+    let call = 0
+    fetchMock.mockImplementation(() => {
+      call += 1
+      return call === 1 ? earlier.promise : later.promise
+    })
+
+    const api = useProject()
+    const selectAlpha = api.handleSelectProjectPath('D:/work/alpha')
+    const switchBeta = api.switchActiveProject('beta')
+    expect(harness.state.selectingProject).toBe(true)
+
+    later.resolve(response({ project: project('beta'), projects: [project('beta')] }))
+    await flush()
+    earlier.resolve(response({ project: project('alpha'), projects: [project('alpha'), project('beta')] }))
+    await flush()
+
+    const [alphaResult, betaResult] = await Promise.all([selectAlpha, switchBeta])
+    expect(alphaResult).toBeUndefined()
+    expect(betaResult.id).toBe('beta')
+    expect(harness.state.activeProject?.id).toBe('beta')
+    expect(harness.state.selectingProject).toBe(false)
+  })
+
+  it('prevents an earlier loadProject response from overwriting a newly added project', async () => {
+    const loadOld = deferred<unknown>()
+    const selectNew = deferred<unknown>()
+    let call = 0
+    fetchMock.mockImplementation(() => {
+      call += 1
+      return call === 1 ? loadOld.promise : selectNew.promise
+    })
+
+    const api = useProject()
+    const loading = api.loadProject(true)
+    const adding = api.handleSelectProjectPath('D:/work/fresh')
+
+    selectNew.resolve(response({ project: project('fresh'), projects: [project('fresh')] }))
+    const added = await adding
+    expect(added?.id).toBe('fresh')
+    expect(harness.state.activeProject?.id).toBe('fresh')
+
+    loadOld.resolve(response({ project: project('stale'), projects: [project('stale')] }))
+    await loading
+    expect(harness.state.activeProject?.id).toBe('fresh')
+    expect(harness.state.projects.map((entry) => entry.id)).toEqual(['fresh'])
+  })
 })

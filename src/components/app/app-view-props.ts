@@ -400,7 +400,8 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
       initialPath: projectState.activeProject?.path,
       disabled: projectState.selectingProject,
       onOpenChange: projectState.setProjectPickerOpen,
-      onSelect: projectState.handleSelectProjectPath,
+      onSelect: session.handleSelectProjectPathAndSwitch,
+      onProjectAdded: session.handleProjectAdded,
     },
     skills: {
       dialog: ui.skillsDialog,

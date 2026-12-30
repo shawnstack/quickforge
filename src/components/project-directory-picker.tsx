@@ -4,8 +4,11 @@ import { Button } from '@/components/ui/button'
 import { SshRemoteDirectoryDialog } from '@/components/ssh/SshRemoteDirectoryDialog'
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap'
 import { useModalIsolation } from '@/hooks/useModalIsolation'
+import { PROJECT_LIST_CACHE_KEY } from '@/hooks/useProject'
+import { invalidateApiCache } from '@/lib/api-cache'
 import { registerSshProjectApi } from '@/lib/ssh-api'
 import { useSshSettings } from '@/lib/ssh-settings'
+import type { ProjectInfo } from '@/lib/types'
 import { useProjectStore } from '@/stores/project-store'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
@@ -32,6 +35,7 @@ type ProjectDirectoryPickerProps = {
   disabled?: boolean
   onOpenChange: (open: boolean) => void
   onSelect: (path: string) => Promise<void>
+  onProjectAdded?: (project: ProjectInfo) => Promise<void> | void
 }
 
 async function readJsonResponse<T>(response: Response): Promise<T> {
@@ -48,6 +52,7 @@ export function ProjectDirectoryPicker({
   disabled,
   onOpenChange,
   onSelect,
+  onProjectAdded,
 }: ProjectDirectoryPickerProps) {
   const titleId = 'project-directory-picker-title'
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -402,6 +407,10 @@ export function ProjectDirectoryPicker({
             const store = useProjectStore.getState()
             store.setProjects(res.projects)
             store.setActiveProject(res.project)
+            invalidateApiCache(PROJECT_LIST_CACHE_KEY)
+            if (res.project) {
+              await onProjectAdded?.(res.project)
+            }
             setSshPickerOpen(false)
             onOpenChange(false)
           }}

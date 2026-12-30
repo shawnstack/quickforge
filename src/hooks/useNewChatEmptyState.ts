@@ -145,8 +145,16 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
   }, [runNewChatWithLauncher, startNewGlobalChat])
 
   const handleSelectEmptyStateProject = useCallback((project: ProjectInfo) => {
+    setEmptyStateProjectDismissed(false)
     void runNewChatWithLauncher(() => startNewProjectChat(project), taskLauncherAgent === agent)
   }, [agent, runNewChatWithLauncher, startNewProjectChat, taskLauncherAgent])
+
+  const switchToAddedProjectChat = useCallback(async (project: ProjectInfo): Promise<StartNewChatResult> => {
+    if (needsModelSetup || isBotProject(project)) return 'cancelled'
+    setEmptyStateProjectDismissed(false)
+    const explicit = !showNewChatEmptyState || taskLauncherAgent === agent
+    return runNewChatWithLauncher(() => startNewProjectChat(project), explicit)
+  }, [agent, needsModelSetup, runNewChatWithLauncher, showNewChatEmptyState, startNewProjectChat, taskLauncherAgent])
 
   const handleClearEmptyStateProject = useCallback(() => {
     setEmptyStateProjectDismissed(true)
@@ -170,6 +178,7 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
     startNewGlobalChatWithInspectorReset,
     startNewProjectChatWithInspectorReset,
     handleSelectEmptyStateProject,
+    switchToAddedProjectChat,
     handleClearEmptyStateProject,
     handleSelectEmptyStateNewProject,
     handleCreateEmptyStateProject,

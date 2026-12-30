@@ -6,7 +6,7 @@ import { isBotProject } from '@/lib/bot-project'
 import { loadExpandedProjectIds, pruneExpandedProjectIds } from '@/lib/project-expanded-ids'
 import { useProjectStore } from '@/stores/project-store'
 
-const PROJECT_LIST_CACHE_KEY = '/api/project'
+export const PROJECT_LIST_CACHE_KEY = '/api/project'
 const PROJECT_LIST_CACHE_TTL_MS = 15 * 1000
 
 type ProjectListPayload = {
@@ -45,6 +45,7 @@ export function useProject() {
 
   const switchRequestRef = useRef(0)
   const loadRequestRef = useRef(0)
+  const selectingCountRef = useRef(0)
 
   const applyActiveProject = useCallback(
     (project: ProjectInfo | undefined) => {
@@ -102,6 +103,7 @@ export function useProject() {
   const switchActiveProject = useCallback(
     async (projectId: string) => {
       switchRequestRef.current += 1
+      loadRequestRef.current += 1
       const requestId = switchRequestRef.current
       const response = await fetch('/api/project/active', {
         method: 'POST',
@@ -124,7 +126,11 @@ export function useProject() {
   )
 
   const handleSelectProjectPath = useCallback(
-    async (projectPath: string) => {
+    async (projectPath: string): Promise<ProjectInfo | undefined> => {
+      switchRequestRef.current += 1
+      loadRequestRef.current += 1
+      const requestId = switchRequestRef.current
+      selectingCountRef.current += 1
       setSelectingProject(true)
       try {
         const response = await fetch('/api/project/path', {
@@ -134,6 +140,7 @@ export function useProject() {
         })
         const payload = await response.json().catch(() => null)
         if (!response.ok) throw new Error(payload?.error || `Project selection failed with HTTP ${response.status}`)
+        if (requestId !== switchRequestRef.current) return undefined
         if (payload?.project) {
           applyActiveProject(payload.project)
           setProjects(Array.isArray(payload.projects) ? payload.projects : [])
@@ -145,11 +152,13 @@ export function useProject() {
             ),
           )
         }
+        return payload?.project as ProjectInfo | undefined
       } catch (error) {
         logger.error('Failed to select project:', error)
         throw error
       } finally {
-        setSelectingProject(false)
+        selectingCountRef.current = Math.max(0, selectingCountRef.current - 1)
+        if (selectingCountRef.current === 0) setSelectingProject(false)
       }
     },
     [applyActiveProject, setExpandedProjectIds, setProjects, setSelectingProject],
@@ -160,7 +169,11 @@ export function useProject() {
   }, [setProjectPickerOpen])
 
   const createProjectInWorkspace = useCallback(
-    async (name: string) => {
+    async (name: string): Promise<ProjectInfo | undefined> => {
+      switchRequestRef.current += 1
+      loadRequestRef.current += 1
+      const requestId = switchRequestRef.current
+      selectingCountRef.current += 1
       setSelectingProject(true)
       try {
         const response = await fetch('/api/project/create', {
@@ -176,6 +189,7 @@ export function useProject() {
           if (typeof payload?.code === 'string') error.code = payload.code
           throw error
         }
+        if (requestId !== switchRequestRef.current) return undefined
         if (payload?.project) {
           applyActiveProject(payload.project)
           setProjects(Array.isArray(payload.projects) ? payload.projects : [])
@@ -187,9 +201,10 @@ export function useProject() {
             ),
           )
         }
-        return payload?.project as ProjectInfo
+        return payload?.project as ProjectInfo | undefined
       } finally {
-        setSelectingProject(false)
+        selectingCountRef.current = Math.max(0, selectingCountRef.current - 1)
+        if (selectingCountRef.current === 0) setSelectingProject(false)
       }
     },
     [applyActiveProject, setExpandedProjectIds, setProjects, setSelectingProject],

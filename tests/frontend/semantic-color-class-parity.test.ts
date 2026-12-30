@@ -23,11 +23,15 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
   'bg-muted',
   'bg-muted-foreground',
   'bg-muted-foreground/30',
+  'bg-muted-foreground/35',
+  'bg-muted/20',
   'bg-muted/25',
   'bg-muted/30',
   'bg-muted/35',
+  'bg-muted/45',
   'bg-muted/50',
   'bg-muted/60',
+  'bg-muted/75',
   'bg-popover',
   'bg-primary',
   'bg-primary-foreground/20',
@@ -36,6 +40,7 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
   'bg-secondary',
   'border-border',
   'border-destructive',
+  'border-destructive/45',
   'border-destructive/50',
   'border-input',
   'border-primary',
@@ -61,6 +66,7 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
   'hover:bg-destructive/80',
   'hover:bg-destructive/90',
   'hover:bg-muted',
+  'hover:bg-muted/25',
   'hover:bg-muted/60',
   'hover:bg-muted/70',
   'hover:bg-primary/80',
@@ -82,6 +88,7 @@ const ALIVE_SEMANTIC_COLOR_CLASSES = [
   'text-destructive',
   'text-destructive-foreground',
   'text-foreground',
+  'text-foreground/75',
   'text-muted-foreground',
   'text-muted-foreground/50',
   'text-muted-foreground/60',
@@ -187,7 +194,7 @@ describe('semantic color opacity class parity with legacy build', () => {
 
   it('白名单与旧产物条目一一对应（无重复、条目数一致）', () => {
     expect(ALIVE_SEMANTIC_COLOR_CLASSES.length).toBe(ALIVE.size)
-    expect(ALIVE.size).toBe(87)
+    expect(ALIVE.size).toBe(94)
   })
 
   it('扫描器覆盖全部语义色工具类用法（防静默失效）', () => {

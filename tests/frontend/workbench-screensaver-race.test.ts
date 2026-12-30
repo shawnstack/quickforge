@@ -85,6 +85,14 @@ function renderSettingsPanel() {
   return nodes(WorkbenchScreensaverSettingsPanel({ onError }))
 }
 
+function expandSettingsPanel() {
+  const button = renderSettingsPanel().find(
+    (node) => node.type === 'button' && node.props['aria-expanded'] === false,
+  )
+  if (!button) throw new Error('expand button not found')
+  ;(button.props.onClick as () => void)()
+}
+
 function toggleSettingsSwitch(label: string, next: boolean) {
   const control = renderSettingsPanel().find(
     (node) => node.type === SettingsSwitch && node.props.label === label,
@@ -127,6 +135,7 @@ describe('D-16 屏保设置异步加载与用户编辑双向竞态', () => {
     store.workbenchScreensaver = loadedFromServer
     renderSettingsPanel()
 
+    expandSettingsPanel()
     toggleSettingsSwitch('workbenchScreensaverDrift', false)
     await vi.advanceTimersByTimeAsync(300)
 

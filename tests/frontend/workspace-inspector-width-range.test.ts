@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../../src/components/workspace/useInspector
 describe('workspace inspector width range constants', () => {
   it('declares the min width, dynamic max cap, viewport ratio and auto expand width', () => {
     expect(source).toContain('const WORKSPACE_INSPECTOR_MIN_WIDTH = 340')
-    expect(source).toContain('const WORKSPACE_INSPECTOR_MAX_WIDTH = 1200')
+    expect(source).toContain('const WORKSPACE_INSPECTOR_MAX_WIDTH = 1440')
     expect(source).toContain('const WORKSPACE_INSPECTOR_MAX_VIEWPORT_RATIO = 0.75')
     expect(source).toContain('const WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH = 640')
     expect(inspector).toContain('conversationMinWidth?: number')

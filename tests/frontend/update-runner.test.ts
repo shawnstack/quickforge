@@ -290,4 +290,56 @@ describe('update-runner', () => {
     clearSettledUpdateNotice()
     expect(useUpdateCheckStore.getState().action).toEqual({ phase: 'idle' })
   })
+
+  it('侧栏确认弹窗携带版本 badge 与忽略/详情辅助操作，点辅助操作时不触发更新', async () => {
+    const onDismiss = vi.fn()
+    const onOpenDetails = vi.fn()
+    const fetchImpl = vi.fn<typeof fetch>()
+    const confirmImpl = vi.fn(async (opts: Parameters<NonNullable<Parameters<typeof confirmAndRunRuntimeUpdate>[0]>['confirmImpl']>[0]) => {
+      expect(opts.badge).toBe('2.3.1 → 2.4.0')
+      expect(opts.detailAlert).toBeUndefined()
+      expect(opts.secondaryActions).toHaveLength(2)
+      opts.secondaryActions?.[0].onClick()
+      return false
+    })
+
+    const ok = await confirmAndRunRuntimeUpdate({
+      confirmImpl,
+      fetchImpl,
+      onDismiss,
+      onOpenDetails,
+    })
+
+    expect(ok).toBe(false)
+    expect(onDismiss).toHaveBeenCalledOnce()
+    expect(onOpenDetails).not.toHaveBeenCalled()
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('失败态点击重试弹窗展示错误详情与查看详情/关闭提示辅助操作', async () => {
+    useUpdateCheckStore.setState({
+      action: { phase: 'error', error: 'ETIMEDOUT' },
+    })
+    const onOpenDetails = vi.fn()
+    const onClearError = vi.fn()
+    const fetchImpl = vi.fn<typeof fetch>()
+    const confirmImpl = vi.fn(async (opts: Parameters<NonNullable<Parameters<typeof confirmAndRunRuntimeUpdate>[0]>['confirmImpl']>[0]) => {
+      expect(opts.badge).toBe('2.3.1 → 2.4.0')
+      expect(opts.detailAlert).toBe('ETIMEDOUT')
+      expect(opts.secondaryActions).toHaveLength(2)
+      opts.secondaryActions?.[1].onClick()
+      return false
+    })
+
+    const ok = await confirmAndRunRuntimeUpdate({
+      confirmImpl,
+      fetchImpl,
+      onOpenDetails,
+      onClearError,
+    })
+
+    expect(ok).toBe(false)
+    expect(onClearError).toHaveBeenCalledOnce()
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
 })

@@ -112,8 +112,6 @@ export type ChatSidebarProps = {
   onOpenUpdate?: () => void
   onConfirmUpdate?: () => void
   updateChecking?: boolean
-  onClearUpdateError?: () => void
-  onDismissUpdate?: () => void
   updateAvailable?: boolean
   latestVersion?: string
   currentVersion?: string

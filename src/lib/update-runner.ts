@@ -1,4 +1,4 @@
-import { showConfirm } from '@/components/ui/confirm-dialog'
+import { showConfirm, type ConfirmSecondaryAction } from '@/components/ui/confirm-dialog'
 import { t } from '@/lib/i18n'
 import {
   INITIAL_UPDATE_ACTION_STATE,
@@ -209,9 +209,15 @@ export function runRuntimeUpdate(deps: RuntimeUpdateDeps = {}): Promise<boolean>
   return promise
 }
 
+export type UpdateConfirmSecondaryHandlers = {
+  onDismiss?: () => void
+  onOpenDetails?: () => void
+  onClearError?: () => void
+}
+
 /** 弹出统一确认框后执行运行时更新，外层侧栏与关于页共用。 */
 export async function confirmAndRunRuntimeUpdate(
-  options: RuntimeUpdateDeps & {
+  options: RuntimeUpdateDeps & UpdateConfirmSecondaryHandlers & {
     currentVersion?: string
     latestVersion?: string
   } = {},
@@ -224,17 +230,35 @@ export async function confirmAndRunRuntimeUpdate(
   const currentVersion = options.currentVersion ?? result.currentVersion
   const latestVersion = options.latestVersion ?? result.latestVersion
   const confirmImpl = options.confirmImpl ?? showConfirm
+  const isError = action.phase === 'error'
+  const versionBadge = currentVersion && latestVersion ? `${currentVersion} → ${latestVersion}` : undefined
+
+  const secondaryActions: ConfirmSecondaryAction[] = []
+  if (isError) {
+    if (options.onOpenDetails) secondaryActions.push({ label: t('viewDetails'), onClick: options.onOpenDetails })
+    if (options.onClearError) secondaryActions.push({ label: t('dismissUpdateError'), onClick: options.onClearError })
+  } else {
+    if (options.onDismiss) secondaryActions.push({ label: t('updateLater'), onClick: options.onDismiss })
+    if (options.onOpenDetails) secondaryActions.push({ label: t('viewDetails'), onClick: options.onOpenDetails })
+  }
 
   confirmDialogOpen = true
   let confirmed: boolean
   try {
     confirmed = await confirmImpl({
-      title: latestVersion ? t('updateConfirmTitle', { version: latestVersion }) : t('updateRuntimeNow'),
-      description: currentVersion
-        ? t('updateConfirmWithVersion', { current: currentVersion })
-        : t('updateConfirm'),
-      confirmLabel: t('updateRuntimeNow'),
+      title: isError
+        ? t('updateFailedShort')
+        : latestVersion ? t('updateConfirmTitle', { version: latestVersion }) : t('updateRuntimeNow'),
+      badge: versionBadge,
+      description: isError
+        ? t('updateFailedRetryHint')
+        : currentVersion
+          ? t('updateConfirmWithVersion', { current: currentVersion })
+          : t('updateConfirm'),
+      detailAlert: isError ? action.error || t('updateFailed') : undefined,
+      confirmLabel: isError ? t('retry') : t('updateRuntimeNow'),
       cancelLabel: t('cancel'),
+      ...(secondaryActions.length > 0 ? { secondaryActions } : {}),
     })
   } finally {
     confirmDialogOpen = false

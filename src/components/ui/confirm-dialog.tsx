@@ -8,12 +8,20 @@ import { useModalIsolation } from '@/hooks/useModalIsolation'
 import { Button, type ButtonProps } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-type ConfirmOptions = {
+export type ConfirmSecondaryAction = {
+  label: string
+  onClick: () => void
+}
+
+export type ConfirmOptions = {
   title?: string
   description: string
+  badge?: string
+  detailAlert?: string
   confirmLabel?: string
   cancelLabel?: string
   variant?: 'default' | 'destructive'
+  secondaryActions?: ConfirmSecondaryAction[]
 }
 
 type AlertOptions = {
@@ -33,12 +41,18 @@ type DialogAction = {
 function MessageDialog({
   title,
   description,
+  badge,
+  detailAlert,
   actions,
+  secondaryActions,
   onCancel,
 }: {
   title?: string
   description: string
+  badge?: string
+  detailAlert?: string
   actions: DialogAction[]
+  secondaryActions?: ConfirmSecondaryAction[]
   onCancel: () => void
 }) {
   const focusRef = useRef<HTMLButtonElement>(null)
@@ -59,6 +73,13 @@ function MessageDialog({
     resolvedRef.current = true
     action.onClick()
   }, [])
+
+  const runSecondaryAction = useCallback((action: ConfirmSecondaryAction) => {
+    if (resolvedRef.current) return
+    resolvedRef.current = true
+    onCancel()
+    action.onClick()
+  }, [onCancel])
 
   useEffect(() => {
     focusRef.current?.focus()
@@ -113,19 +134,49 @@ function MessageDialog({
         onMouseDown={(event) => event.stopPropagation()}
       >
         {title ? <h2 id="message-dialog-title" className="text-base font-semibold text-foreground">{title}</h2> : null}
-        <p id="message-dialog-description" className={cn('text-sm leading-6 text-muted-foreground', title ? 'mt-2' : undefined)}>{description}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          {actions.map((action, index) => (
-            <Button
-              key={`${action.label}-${index}`}
-              ref={action.autoFocus ? focusRef : undefined}
-              variant={action.variant}
-              size="sm"
-              onClick={() => runAction(action)}
-            >
-              {action.label}
-            </Button>
-          ))}
+        {badge ? (
+          <div className="mt-2.5 inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+            {badge}
+          </div>
+        ) : null}
+        <p id="message-dialog-description" className={cn('text-sm leading-6 text-muted-foreground', title || badge ? 'mt-2' : undefined)}>{description}</p>
+        {detailAlert ? (
+          <div
+            role="alert"
+            className="mt-2.5 rounded-lg border border-[color-mix(in_oklab,var(--destructive)_25%,transparent)] bg-[color-mix(in_oklab,var(--destructive)_10%,transparent)] px-2.5 py-2 text-xs leading-5 text-destructive [overflow-wrap:anywhere]"
+          >
+            {detailAlert}
+          </div>
+        ) : null}
+        <div className={cn('mt-6 flex flex-wrap items-center gap-2', secondaryActions?.length ? 'justify-between' : 'justify-end')}>
+          {secondaryActions?.length ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {secondaryActions.map((action, index) => (
+                <Button
+                  key={`${action.label}-${index}`}
+                  variant="ghost"
+                  size="sm"
+                  className="px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+                  onClick={() => runSecondaryAction(action)}
+                >
+                  {action.label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          <div className="flex items-center justify-end gap-2">
+            {actions.map((action, index) => (
+              <Button
+                key={`${action.label}-${index}`}
+                ref={action.autoFocus ? focusRef : undefined}
+                variant={action.variant}
+                size="sm"
+                onClick={() => runAction(action)}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
     </div>,
@@ -180,6 +231,9 @@ export function showConfirm(options: ConfirmOptions): Promise<boolean> {
     <MessageDialog
       title={options.title}
       description={options.description}
+      badge={options.badge}
+      detailAlert={options.detailAlert}
+      secondaryActions={options.secondaryActions}
       onCancel={() => resolve(false)}
       actions={[
         {

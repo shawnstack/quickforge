@@ -13,6 +13,7 @@ import {
   clearUpdateError,
   confirmAndRunRuntimeUpdate,
   isUpdateInProgress,
+  type UpdateConfirmSecondaryHandlers,
 } from '@/lib/update-runner'
 import type { AppStorage } from '@/storage'
 import { useUpdateCheckStore } from '@/stores/update-check-store'
@@ -74,13 +75,14 @@ export function useUpdateActions(fallbackVersion?: string) {
   const updating = isUpdateInProgress(action.phase)
   const checking = result.status === 'checking'
   const hasNewerVersion = result.hasNewerVersion ?? result.updateAvailable
-  const canUpdate = !isDesktopApp() && hasNewerVersion && !checking && !updating && action.phase !== 'completed'
-  const startUpdate = useCallback(async () => {
+  const canUpdate = !isDesktopApp() && (hasNewerVersion || action.phase === 'error') && !checking && !updating && action.phase !== 'completed'
+  const startUpdate = useCallback(async (handlers?: UpdateConfirmSecondaryHandlers) => {
     if (!canUpdate) return false
-    return confirmAndRunRuntimeUpdate({
+    const base = {
       currentVersion: result.currentVersion || fallbackVersion,
       latestVersion: result.latestVersion,
-    })
+    }
+    return confirmAndRunRuntimeUpdate(handlers ? { ...base, ...handlers } : base)
   }, [canUpdate, result.currentVersion, result.latestVersion, fallbackVersion])
   return { result, action, checking, updating, hasNewerVersion, canUpdate, startUpdate }
 }

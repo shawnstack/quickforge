@@ -36,11 +36,26 @@ function textContent(node: ReactNode): string {
   return ''
 }
 
-describe('SidebarFooter update card', () => {
-  it('展开态发现新版本：提供直接更新按钮与独立关闭按钮，且无嵌套按钮', () => {
+describe('SidebarFooter update pill', () => {
+  it('无更新时仅渲染设置按钮，不渲染多余更新入口', () => {
+    const onOpenSettings = vi.fn()
     const onConfirmUpdate = vi.fn()
-    const onDismissUpdate = vi.fn()
+
+    const elements = collectElements(SidebarFooter({
+      sidebarOpen: true,
+      updateAvailable: false,
+      onConfirmUpdate,
+      onOpenSettings,
+    }))
+    const buttons = elements.filter((el) => el.type === 'button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].props.onClick).toBe(onOpenSettings)
+  })
+
+  it('展开态发现新版本：与设置同行并排渲染轻胶囊，无嵌套按钮且点击直达更新确认', () => {
+    const onConfirmUpdate = vi.fn()
     const onOpenUpdate = vi.fn()
+    const onOpenSettings = vi.fn()
 
     const tree = SidebarFooter({
       sidebarOpen: true,
@@ -48,41 +63,33 @@ describe('SidebarFooter update card', () => {
       latestVersion: '2.4.0',
       currentVersion: '2.3.1',
       onConfirmUpdate,
-      onDismissUpdate,
       onOpenUpdate,
-      onOpenSettings: vi.fn(),
+      onOpenSettings,
     })
 
     const elements = collectElements(tree)
     const buttons = elements.filter((el) => el.type === 'button')
+    expect(buttons).toHaveLength(2)
 
     for (const button of buttons) {
       const descendants = collectElements(button.props.children as ReactNode)
       expect(descendants.some((child) => child.type === 'button' || child.props.role === 'button')).toBe(false)
     }
 
-    const updateButtons = buttons.filter((el) => el.props.onClick === onConfirmUpdate)
-    expect(updateButtons).toHaveLength(1)
-    const status = elements.find((el) => el.props.role === 'status')
-    expect(textContent(status)).toContain('2.4.0')
-    expect(textContent(status)).toContain('2.3.1')
+    const updateButton = buttons.find((el) => el.props.onClick === onConfirmUpdate)
+    expect(updateButton).toBeDefined()
+    expect(textContent(updateButton)).toContain('2.4.0')
+    expect(String(updateButton?.props.title)).toContain('2.3.1')
+    expect(String(updateButton?.props.title)).toContain('2.4.0')
+    expect(String(updateButton?.props.className)).toContain('quickforge-sidebar-update-pill')
 
-    const dismissButton = buttons.find((el) => el.props.onClick === onDismissUpdate)
-    expect(dismissButton).toBeDefined()
-
-    const details = buttons.find((el) => el.props.onClick === onOpenUpdate)
-    ;(details?.props.onClick as () => void)()
-    expect(onConfirmUpdate).not.toHaveBeenCalled()
-    expect(onOpenUpdate).toHaveBeenCalledTimes(1)
-    ;(updateButtons[0].props.onClick as () => void)()
+    ;(updateButton?.props.onClick as () => void)()
     expect(onConfirmUpdate).toHaveBeenCalledTimes(1)
-    expect(onOpenUpdate).toHaveBeenCalledTimes(1)
-
-    ;(dismissButton?.props.onClick as () => void)()
-    expect(onDismissUpdate).toHaveBeenCalledTimes(1)
+    expect(onOpenUpdate).not.toHaveBeenCalled()
+    expect(onOpenSettings).not.toHaveBeenCalled()
   })
 
-  it('收起态发现新版本：点击图标直接触发更新确认而非跳转设置页', () => {
+  it('收起态发现新版本：退化为带提示圆点的纯图标按钮，点击直接触发更新确认', () => {
     const onConfirmUpdate = vi.fn()
     const onOpenUpdate = vi.fn()
 
@@ -100,13 +107,14 @@ describe('SidebarFooter update card', () => {
     const collapsedTrigger = buttons.find((el) => el.props.onClick === onConfirmUpdate)
     expect(collapsedTrigger).toBeDefined()
     expect(String(collapsedTrigger?.props.title)).toContain('2.4.0')
+    expect(textContent(collapsedTrigger)).toBe('')
 
     ;(collapsedTrigger?.props.onClick as () => void)()
     expect(onConfirmUpdate).toHaveBeenCalledTimes(1)
     expect(onOpenUpdate).not.toHaveBeenCalled()
   })
 
-  it('更新中/重启中态：即使 updateAvailable 为 false 仍原地显示进度且无重复触发按钮', () => {
+  it('更新中/重启中态：即使 updateAvailable 为 false 仍显示流光进度胶囊且无重复触发按钮', () => {
     const onConfirmUpdate = vi.fn()
     const tree = SidebarFooter({
       sidebarOpen: true,
@@ -117,9 +125,26 @@ describe('SidebarFooter update card', () => {
     })
 
     const elements = collectElements(tree)
-    const statusBox = elements.find((el) => el.props.role === 'status')
-    expect(statusBox).toBeDefined()
+    const statusPill = elements.find((el) => el.props.role === 'status')
+    expect(statusPill).toBeDefined()
+    expect(elements.some((el) => String(el.props.className || '').includes('quickforge-text-shimmer'))).toBe(true)
     expect(elements.filter((el) => el.type === 'button' && el.props.onClick === onConfirmUpdate)).toHaveLength(0)
+  })
+
+  it('已完成态：展示只读成功胶囊且不提供点击触发', () => {
+    const onConfirmUpdate = vi.fn()
+    const elements = collectElements(SidebarFooter({
+      sidebarOpen: true,
+      updateAvailable: false,
+      updateAction: { phase: 'completed', message: 'Reloading' },
+      onConfirmUpdate,
+      onOpenSettings: vi.fn(),
+    }))
+
+    const statusPill = elements.find((el) => el.props.role === 'status')
+    expect(statusPill).toBeDefined()
+    expect(String(statusPill?.props.title)).toContain('Reloading')
+    expect(elements.some((el) => el.type === 'button' && el.props.onClick === onConfirmUpdate)).toBe(false)
   })
 
   it.each([true, false])('检查中时侧栏不再允许按旧版本更新，展开态 %s', (sidebarOpen) => {
@@ -136,19 +161,17 @@ describe('SidebarFooter update card', () => {
     expect(elements.some((el) => el.props.onClick === onConfirmUpdate)).toBe(false)
   })
 
-  it('失败态：展示错误、详情与关闭按钮，重试必须再次走更新确认', () => {
+  it.each([true, false])('失败态（展开态 %s）：播报错误详情并通过统一确认入口重试/处理', (sidebarOpen) => {
     const onConfirmUpdate = vi.fn()
     const onOpenUpdate = vi.fn()
-    const onClearUpdateError = vi.fn()
 
     const tree = SidebarFooter({
-      sidebarOpen: true,
+      sidebarOpen,
       updateAvailable: true,
       latestVersion: '2.4.0',
       updateAction: { phase: 'error', error: 'npm install failed' },
       onConfirmUpdate,
       onOpenUpdate,
-      onClearUpdateError,
       onOpenSettings: vi.fn(),
     })
 
@@ -159,9 +182,11 @@ describe('SidebarFooter update card', () => {
 
     const buttons = elements.filter((el) => el.type === 'button')
     const retry = buttons.find((el) => el.props.onClick === onConfirmUpdate)
+    expect(retry).toBeDefined()
+    expect(String(retry?.props.title)).toContain('npm install failed')
+
     ;(retry?.props.onClick as () => void)()
     expect(onConfirmUpdate).toHaveBeenCalledOnce()
-    expect(buttons.find((el) => el.props.onClick === onOpenUpdate)).toBeDefined()
-    expect(buttons.find((el) => el.props.onClick === onClearUpdateError)).toBeDefined()
+    expect(onOpenUpdate).not.toHaveBeenCalled()
   })
 })

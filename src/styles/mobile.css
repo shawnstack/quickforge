@@ -1007,6 +1007,17 @@ html.dark {
     pointer-events: auto !important;
   }
 
+  [data-mobile-sidebar="true"] .quickforge-sidebar-update-pill {
+    min-height: 32px;
+    padding-inline: 10px;
+  }
+
+  [data-mobile-sidebar="true"] .quickforge-sidebar-update-pill::after {
+    content: '';
+    position: absolute;
+    inset: -6px -4px;
+  }
+
   .quickforge-project-directory-picker {
     align-items: flex-end;
     padding: 0.625rem;

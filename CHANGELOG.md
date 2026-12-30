@@ -2,6 +2,37 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.8.0] - 2026-12-30
+
+### Added
+
+- **LAN peer discovery, one-way pairing, and hot host switching.** Added LAN peer discovery, strict one-way device pairing, in-app zero-reload host switching with isolated caches, and a redesigned LAN computer switcher and network pairing settings UI.
+- **Independent Bot reflection subagent with snapshots and rollback.** Upgraded Bot reflection into an isolated subagent workflow with workspace snapshots and one-click rollback support.
+- **SQLite persistence for Workspace Inspector and Side Chat.** Persisted per-session Workspace Inspector open state, all 12 tab types, and Side Chat history in SQLite (`session_inspector_states` and `session_side_chats`) with per-session LRU caching, async history hydration, and explicit clear support.
+- **Single-turn, Side Chat, and scope-selectable offline HTML export.** Extended offline HTML exports to single assistant responses and Side Chat transcripts, and added `ExportMenuPopover` to choose between "Questions & Answers" and "Answers only".
+- **Built-in browser large-page viewport adaptation.** Added viewport scaling and adaptation for large web pages in the built-in browser tab.
+- **Sidebar update pill with retry loop.** Redesigned the sidebar update entry into an inline light pill with a unified confirmation and failure-retry flow.
+
+### Changed
+
+- **Unified settings pages.** Merged memory settings and redesigned the SSH, Worktree, and screensaver settings views.
+- **Streamlined system prompt and tool descriptions.** Trimmed redundant system prompt and built-in tool wording for leaner context usage and documented testing invariants.
+
+### Fixed
+
+- Fixed LAN proxy write requests and SSE subscriptions aborting prematurely after request body consumption.
+- Fixed new-project creation not automatically opening a fresh conversation and hardened project-switching against race conditions.
+- Fixed session title generation prompt limits and output normalization, and unified focus border shadows across new and existing chat composers.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.8.0` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.8.0.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.8.0.tgz
+  ```
+
 ## [2.7.5] - 2026-12-28
 
 ### Added

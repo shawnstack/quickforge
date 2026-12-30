@@ -219,15 +219,19 @@ export function LanAccessSettingsTab({ active }: { active?: boolean } = {}) {
     <div className="quickforge-settings-stack">
       <LanPairingSettingsSection fallbackLanUrls={lanUrls} />
 
-      {/* 折叠保留：传统静态访问密码（备选，供浏览器或手机直接密码解锁） */}
+      {/* 折叠保留：浏览器密码访问（备选） */}
       <details className="quickforge-settings-section group">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground [&::-webkit-details-marker]:hidden">
-          <span>
-            {t('lanPairingPasswordFallbackSummary')}
-            {' · '}
-            {enabled ? t('enabled') : t('disabled')}
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 text-sm font-medium text-foreground transition-colors duration-(--quickforge-dur-fast) hover:bg-accent/50 [&::-webkit-details-marker]:hidden">
+          <span className="inline-flex items-center gap-1.5">
+            <span>{t('lanPairingPasswordFallbackSummary')}</span>
+            <span onClick={(event) => { event.preventDefault(); event.stopPropagation() }}>
+              <InfoTip label={t('lanPairingPasswordFallbackTip')} />
+            </span>
           </span>
-          <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90" />
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
+            <span>{enabled ? t('enabled') : t('lanPairingOffStatus')}</span>
+            <ChevronRight className="size-4 shrink-0 transition-transform duration-(--quickforge-dur-fast) group-open:rotate-90" />
+          </span>
         </summary>
 
         <div className="border-t border-[color-mix(in_oklab,var(--border)_70%,transparent)]">

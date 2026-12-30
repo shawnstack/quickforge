@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 import { QuickForgeBrandIcon } from '@/components/brand-icon'
 import { t } from '@/lib/i18n'
 import { BotMascot } from '../../bots/mascot/BotMascot'
-import { LanHostSwitcher } from './LanHostSwitcher'
+import { LanHostCollapsedDot, LanHostSwitcher } from './LanHostSwitcher'
 import {
   iconButtonClass,
   iconSlotClass,
@@ -136,18 +136,16 @@ export function SidebarHeaderNav({
             </>
           )}
         </div>
-        {!botMode ? (
-          <div className="mt-1.5">
-            <LanHostSwitcher sidebarOpen />
-          </div>
-        ) : null}
+        <div className="mt-1.5">
+          <LanHostSwitcher sidebarOpen variant="mobile" />
+        </div>
       </div>
     )
   }
 
   return (
     <div className="shrink-0 px-3 pt-3 pb-1">
-      <div className={cn(rowClass, 'w-full')}>
+      <div className={cn('flex w-full items-center gap-1.5 py-1.5', sidebarOpen ? 'px-2' : 'justify-center px-0')}>
         {sidebarOpen ? (
           <>
             <button
@@ -160,6 +158,7 @@ export function SidebarHeaderNav({
             >
               <QuickForgeBrandIcon className="size-5 shrink-0" />
             </button>
+            <LanHostSwitcher sidebarOpen={sidebarOpen} variant="header" />
             <button
               type="button"
               className={cn(iconButtonClass, 'ml-auto inline-flex items-center justify-center')}
@@ -175,13 +174,14 @@ export function SidebarHeaderNav({
           <div className="flex w-full flex-col items-center gap-1">
             <button
               type="button"
-              className={cn(iconButtonClass, 'inline-flex items-center justify-center')}
+              className={cn(iconButtonClass, 'relative inline-flex items-center justify-center')}
               onClick={onToggleSidebar}
               aria-label={t('toggleSidebar')}
               aria-expanded={sidebarOpen}
               title={t('toggleSidebar')}
             >
               <QuickForgeBrandIcon className="size-5 shrink-0" />
+              <LanHostCollapsedDot />
             </button>
           </div>
         )}
@@ -303,7 +303,6 @@ export function SidebarHeaderNav({
             </span>
             {sidebarOpen ? <span className={sessionTitleClass}>{t('agentsTab')}</span> : null}
           </button>
-          <LanHostSwitcher sidebarOpen={sidebarOpen} />
         </>
       )}
     </div>

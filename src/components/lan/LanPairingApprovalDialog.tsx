@@ -1,4 +1,4 @@
-import { ArrowRight, Laptop, Monitor, Terminal } from 'lucide-react'
+import { Laptop, Monitor, Terminal, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -98,48 +98,57 @@ function LanPairingApprovalDialogBody({
       closeOnEscape={false}
       closeDisabled={submitting}
       ariaLabelledBy={titleId}
-      panelClassName="max-w-[420px] p-5"
+      panelClassName="max-w-[396px] p-5"
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-muted/40 text-foreground">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-foreground">
             <PlatformIcon platform={request.platform} />
           </div>
           <div className="min-w-0">
-            <h2 id={titleId} className="text-sm font-semibold leading-snug text-foreground">
+            <h2 id={titleId} className="truncate text-sm font-semibold leading-snug text-foreground">
               {t('lanPairingApprovalTitle', { name: request.deviceName })}
             </h2>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {[request.platform, request.version ? `QuickForge ${request.version}` : '', request.address]
-                .filter(Boolean)
-                .join(' · ')}
+            <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+              {[request.platform, request.address].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-amber-500/30 bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-          {t('lanPairingRemainingSeconds', { seconds: secondsLeft })}
-        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          <span
+            className={
+              secondsLeft <= 15
+                ? 'text-xs font-medium tabular-nums text-[var(--warning)]'
+                : 'text-xs tabular-nums text-muted-foreground'
+            }
+          >
+            {t('lanPairingRemainingSeconds', { seconds: secondsLeft })}
+          </span>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => onMinimize(request.id)}
+            aria-label={t('lanPairingApprovalLater')}
+            title={t('lanPairingApprovalLater')}
+            className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-(--quickforge-dur-fast) hover:bg-muted hover:text-foreground disabled:opacity-45"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* 4 位确认码居中核对区 */}
-      <div className="mt-3.5 flex flex-col items-center rounded-xl border border-border/70 bg-muted/35 px-4 py-3 text-center">
+      <div className="mt-4 flex flex-col items-center rounded-xl bg-muted/60 px-4 py-3.5 text-center">
         <div className="text-[11.5px] text-muted-foreground">{t('lanPairingApprovalCodeHint')}</div>
-        <div className="mt-1 font-mono text-[26px] font-semibold tracking-[0.2em] text-foreground pl-[0.2em]">
+        <div className="mt-1 pl-[0.24em] font-mono text-[28px] font-semibold leading-tight tracking-[0.24em] text-foreground">
           {request.sasCode}
         </div>
-        <div className="mt-0.5 text-[11px] text-muted-foreground">{t('lanPairingApprovalCodeSub')}</div>
       </div>
 
-      {/* 严格单向授权说明 */}
-      <div className="mt-3 flex items-start gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
-        <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-foreground/70" />
-        <span>{t('lanPairingApprovalOneWayNote', { name: request.deviceName })}</span>
-      </div>
-
-      {/* 备注名与信任时长 */}
-      <div className="mt-3 grid grid-cols-[1fr_118px] gap-2">
+      {/* 备注名与有效期 */}
+      <div className="mt-3.5 grid grid-cols-[1fr_112px] gap-2">
         <div className="flex flex-col gap-1">
-          <label htmlFor={aliasInputId} className="text-[11px] text-muted-foreground">
+          <label htmlFor={aliasInputId} className="text-[11.5px] text-muted-foreground">
             {t('lanPairingApprovalAliasLabel')}
           </label>
           <input
@@ -149,11 +158,11 @@ function LanPairingApprovalDialogBody({
             onChange={(event) => setAlias(event.currentTarget.value)}
             placeholder={request.deviceName}
             disabled={submitting}
-            className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground outline-none transition-colors focus:border-foreground/40"
+            className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground outline-none transition-colors focus-visible:border-ring"
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={ttlSelectId} className="text-[11px] text-muted-foreground">
+          <label htmlFor={ttlSelectId} className="text-[11.5px] text-muted-foreground">
             {t('lanPairingApprovalTtlLabel')}
           </label>
           <select
@@ -161,7 +170,7 @@ function LanPairingApprovalDialogBody({
             value={ttlKey}
             onChange={(event) => setTtlKey(event.currentTarget.value as 'forever' | '168' | '24')}
             disabled={submitting}
-            className="h-8 rounded-lg border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors focus:border-foreground/40"
+            className="h-8 rounded-lg border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors focus-visible:border-ring"
           >
             <option value="forever">{t('lanPairingForever')}</option>
             <option value="168">{t('lanPairingTtl7d')}</option>
@@ -170,10 +179,18 @@ function LanPairingApprovalDialogBody({
         </div>
       </div>
 
+      <p className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">
+        {t('lanPairingApprovalOneWayNote', { name: request.deviceName })}
+      </p>
+
       {/* 倒计时进度条 */}
-      <div className="mt-3 h-0.5 w-full overflow-hidden rounded-full bg-muted">
+      <div className="mt-2.5 h-0.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className={secondsLeft <= 15 ? 'h-full bg-amber-500 transition-[width] duration-300' : 'h-full bg-foreground transition-[width] duration-300'}
+          className={
+            secondsLeft <= 15
+              ? 'h-full bg-[var(--warning)] transition-[width] duration-(--quickforge-dur-slow)'
+              : 'h-full bg-foreground transition-[width] duration-(--quickforge-dur-slow)'
+          }
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -189,17 +206,17 @@ function LanPairingApprovalDialogBody({
           type="button"
           disabled={submitting}
           onClick={() => void handleReject(10)}
-          className="rounded-md px-2 py-1 text-[11.5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+          className="rounded-lg px-2 py-1 text-xs text-muted-foreground transition-colors duration-(--quickforge-dur-fast) hover:bg-muted hover:text-foreground disabled:opacity-50"
         >
           {t('lanPairingApprovalMute')}
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={submitting}
-            className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+            className="hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
             onClick={() => void handleReject()}
           >
             {t('lanPairingApprovalReject')}
@@ -213,17 +230,6 @@ function LanPairingApprovalDialogBody({
             {t('lanPairingApprovalApprove')}
           </Button>
         </div>
-      </div>
-
-      <div className="mt-2.5 flex justify-center">
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={() => onMinimize(request.id)}
-          className="rounded-md px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          {t('lanPairingApprovalMinimize')}
-        </button>
       </div>
     </Dialog>
   )

@@ -81,7 +81,7 @@ server/
 ├── mcp/                      # MCP Client 配置、连接和工具适配
 ├── plugins/                  # 本地插件 manifest、加载和工具适配
 ├── share-store.mjs           # 分享数据存储 (443 行)
-├── session-utils.mjs         # 会话工具 (136 行)
+├── session-utils.mjs         # 会话工具 (336 行)
 ├── agent-session-queries.mjs # 会话查询投影（createSessionQueries；从 session store 与审批 / ask store 汇总，依赖注入避免回指 manager）
 ├── text-attachments.mjs      # 粘贴文本附件的落盘（cacheDir/global/tmp/conversations，单条上限 200 万字符）
 ├── system-prompt.mjs         # 系统提示词合成；todo_write 通用计划规则位于项目任务专属段之外
@@ -665,9 +665,9 @@ details 形状（`workflow:true` / `runId` / `status` / `startedAt` / `durationM
 
 机械判据：`x.replace(a, b)` 里 `b` 既不是字面量也不是函数时，逐个核对它是不是运行期数据。前端 `t()` 的具体口径见 `docs/wiki/src/lib/README.md` 的 `i18n.ts` 段。
 
-### session-utils.mjs (136 行)
+### session-utils.mjs (336 行)
 
-会话工具函数：构建系统提示词、生成会话标题。
+会话工具函数：构建系统提示词、生成与归一化会话标题（XML `<conversation>` 数据隔离、关闭思考与 20s 超时限额、长文本代码块折叠与首尾截断、附件名兜底、`/summary` 摘要模板头剥离与成对壳/弯引号清洗）。
 
 ### system-prompt.mjs
 

@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   Archive,
   ChevronDown,
-  Download,
   Ellipsis,
   Folder,
   GitBranch,
@@ -20,6 +19,7 @@ import {
   Share2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ExportMenuAccordionItem } from '@/components/chat/export/ExportMenuPopover'
 import { MobileConversationActionSheet, MobileConversationTitlePill } from '@/components/app/MobileConversationHeaderControls'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { WorkbenchPortal } from '@/components/workbench/WorkbenchAnalog'
@@ -172,7 +172,7 @@ export function ConversationHeader({
     exportController.current = null
   }, [sessionId])
 
-  const handleExport = async () => {
+  const handleExport = async (options?: { includeQuestions?: boolean }) => {
     if (!sessionId || exportController.current) return
     closeConversationMenu()
     const controller = new AbortController()
@@ -182,7 +182,7 @@ export function ConversationHeader({
     try {
       const { downloadTranscript } = await import('../chat/export/download')
       controller.signal.throwIfAborted()
-      const result = await downloadTranscript(sessionId, controller.signal)
+      const result = await downloadTranscript(sessionId, controller.signal, options)
       if (!controller.signal.aborted) useTaskToastsStore.getState().addToast({ ...toast, status: 'idle', message: t('exportRequested', result) })
     } catch {
       if (!controller.signal.aborted) useTaskToastsStore.getState().addToast({ ...toast, status: 'error', message: t('exportFailed') })
@@ -444,16 +444,10 @@ export function ConversationHeader({
                   <Share2 className="size-[18px]" />
                   <span>{t('shareSession')}</span>
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
-                  onClick={handleExport}
-                  disabled={exporting}
-                >
-                  <Download className="size-[18px]" />
-                  <span>{exporting ? t('exportBusy') : t('exportHtml')}</span>
-                </button>
+                <ExportMenuAccordionItem
+                  exporting={exporting}
+                  onSelect={(includeQuestions) => void handleExport({ includeQuestions })}
+                />
                 {!isBotSession ? (
                   <button
                     type="button"

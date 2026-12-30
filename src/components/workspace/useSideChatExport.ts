@@ -3,6 +3,19 @@ import { t } from '@/lib/i18n'
 import { useTaskToastsStore } from '@/stores/task-toasts-store'
 import type { SideChatAgent } from './side-chat-agent'
 
+function readSideChatExportState(agent?: SideChatAgent) {
+  const messages = agent?.state?.messages ?? []
+  const ready = Boolean(messages.length && !agent?.state?.isStreaming)
+  let hasQuestions = false
+  let hasAnswers = false
+  for (const message of messages) {
+    if (message.role === 'user' || message.role === 'user-with-attachments') hasQuestions = true
+    else if (message.role === 'assistant') hasAnswers = true
+    if (hasQuestions && hasAnswers) break
+  }
+  return { ready, canChooseQuestions: ready && hasQuestions && hasAnswers }
+}
+
 /** 管理侧边聊天整段离线 HTML 导出的就绪态、取消守卫与下载触发。 */
 export function useSideChatExport(params?: {
   agent: SideChatAgent
@@ -14,12 +27,12 @@ export function useSideChatExport(params?: {
   const revision = params?.revision ?? 0
   const sessionId = params?.sessionId
   const sessionTitle = params?.sessionTitle
-  const [ready, setReady] = useState(() => Boolean(agent?.state?.messages?.length && !agent?.state?.isStreaming))
+  const [status, setStatus] = useState(() => readSideChatExportState(agent))
   const [exporting, setExporting] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    const sync = () => setReady(Boolean(agent?.state?.messages?.length && !agent?.state?.isStreaming))
+    const sync = () => setStatus(readSideChatExportState(agent))
     sync()
     if (typeof agent?.subscribe !== 'function') return undefined
     return agent.subscribe(sync)
@@ -31,7 +44,7 @@ export function useSideChatExport(params?: {
     setExporting(false)
   }, [sessionId, revision])
 
-  const exportSideChat = useCallback(async () => {
+  const exportSideChat = useCallback(async (options?: { includeQuestions?: boolean }) => {
     if (controllerRef.current) return
     const messages = agent?.state?.messages ?? []
     if (!messages.length || agent?.state?.isStreaming) return
@@ -42,7 +55,15 @@ export function useSideChatExport(params?: {
     try {
       const { downloadMessages } = await import('../chat/export/download')
       controller.signal.throwIfAborted()
-      const result = await downloadMessages(messages, sessionTitle || t('sideChatTitle'), 'QuickForge-side-chat', controller.signal)
+      const result = await downloadMessages(
+        messages,
+        sessionTitle || t('sideChatTitle'),
+        {
+          suffix: t('sideChatTitle'),
+          signal: controller.signal,
+          includeQuestions: options?.includeQuestions,
+        },
+      )
       if (!controller.signal.aborted) {
         useTaskToastsStore.getState().addToast({ ...toast, status: 'idle', message: t('exportRequested', result) })
       }
@@ -57,7 +78,8 @@ export function useSideChatExport(params?: {
   }, [agent, sessionId, sessionTitle])
 
   return {
-    sideChatExportReady: ready,
+    sideChatExportReady: status.ready,
+    sideChatCanChooseQuestions: status.canChooseQuestions,
     sideChatExporting: exporting,
     handleExportSideChat: exportSideChat,
   }

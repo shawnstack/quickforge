@@ -1,7 +1,8 @@
-import { Download, Loader2, Maximize, Minimize, PanelRight, Plus, SquareTerminal } from 'lucide-react'
-import type { Dispatch, SetStateAction, RefObject } from 'react'
+import { useRef, useState, type Dispatch, type SetStateAction, type RefObject } from 'react'
+import { Download, Loader2, Maximize, Minimize, PanelRight, Plus, SquareTerminal, Trash2 } from 'lucide-react'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import { Button } from '@/components/ui/button'
+import { ExportOptionsPopover } from '@/components/chat/export/ExportMenuPopover'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { viewFromPanelKind } from './useInspectorTabs'
@@ -37,11 +38,15 @@ type WorkspaceInspectorHeaderProps = {
   onShowGlobalTerminal?: () => void
   onOpenChange: (open: boolean) => void
   toggleFullscreen: (afterExit?: () => void) => void
-  sideChatExport?: { agent: SideChatAgent; revision: number; sessionId?: string; sessionTitle?: string }
+  sideChatExport?: { agent: SideChatAgent; revision: number; sessionId?: string; sessionTitle?: string; onClear?: () => void }
 }
 
 export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectName, tabListOpen, setTabListOpen, tabListRef, menuRef, menuOpen, setMenuOpen, draggingPanelTabId, activatePanelTab, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, openPanelTab, availablePanelTabItems, fullscreen, fullscreenAnimating, globalTerminalOpen, onShowGlobalTerminal, onOpenChange, toggleFullscreen, sideChatExport }: WorkspaceInspectorHeaderProps) {
-  const { sideChatExportReady, sideChatExporting, handleExportSideChat } = useSideChatExport(sideChatExport)
+  const { sideChatExportReady, sideChatCanChooseQuestions, sideChatExporting, handleExportSideChat } = useSideChatExport(sideChatExport)
+  const [sideChatExportMenuOpen, setSideChatExportMenuOpen] = useState(false)
+  const sideChatExportButtonRef = useRef<HTMLButtonElement | null>(null)
+  const showSideChatExport = activePanelTab?.kind === 'side-chat' && Boolean(sideChatExport)
+  const exportMenuVisible = showSideChatExport && sideChatCanChooseQuestions && sideChatExportMenuOpen && !sideChatExporting
   return (
     <div className={cn(
       'flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background pl-3 transition-opacity duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)',
@@ -65,20 +70,60 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
         handlePanelTabDragEnd={handlePanelTabDragEnd}
       />
       <div className="flex shrink-0 items-center gap-1">
-        {activePanelTab?.kind === 'side-chat' && sideChatExport ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            className="shrink-0 rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40"
-            disabled={!sideChatExportReady || sideChatExporting}
-            onClick={handleExportSideChat}
-            aria-label={sideChatExporting ? t('exportBusy') : t('exportHtml')}
-            title={sideChatExporting ? t('exportBusy') : t('exportHtml')}
-            data-quickforge-action="export-side-chat"
-          >
-            {sideChatExporting ? <Loader2 className="size-[18px] animate-spin" /> : <Download className="size-[18px] stroke-[1.85]" />}
-          </Button>
+        {showSideChatExport ? (
+          <>
+            {sideChatExport?.onClear ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                className="shrink-0 rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40"
+                disabled={!sideChatExportReady || sideChatExporting}
+                onClick={() => {
+                  setSideChatExportMenuOpen(false)
+                  sideChatExport.onClear?.()
+                }}
+                aria-label={t('sideChatClear')}
+                title={t('sideChatClear')}
+                data-quickforge-action="clear-side-chat"
+              >
+                <Trash2 className="size-[17px] stroke-[1.85]" />
+              </Button>
+            ) : null}
+            <Button
+              ref={sideChatExportButtonRef}
+              variant="ghost"
+              size="icon"
+              type="button"
+              className={cn(
+                'shrink-0 rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40',
+                exportMenuVisible && 'bg-[var(--quickforge-sidebar-hover-bg)] text-foreground',
+              )}
+              disabled={!sideChatExportReady || sideChatExporting}
+              onClick={() => {
+                if (sideChatCanChooseQuestions) {
+                  setSideChatExportMenuOpen((value) => !value)
+                  return
+                }
+                void handleExportSideChat({ includeQuestions: true })
+              }}
+              aria-label={sideChatExporting ? t('exportBusy') : t('exportHtml')}
+              title={sideChatExporting ? t('exportBusy') : t('exportHtml')}
+              aria-haspopup={sideChatCanChooseQuestions ? 'menu' : undefined}
+              aria-expanded={sideChatCanChooseQuestions ? exportMenuVisible : undefined}
+              data-quickforge-action="export-side-chat"
+            >
+              {sideChatExporting ? <Loader2 className="size-[18px] animate-spin" /> : <Download className="size-[18px] stroke-[1.85]" />}
+            </Button>
+            <ExportOptionsPopover
+              open={exportMenuVisible}
+              anchorRef={sideChatExportButtonRef}
+              align="end"
+              ariaLabel={t('exportHtml')}
+              onClose={() => setSideChatExportMenuOpen(false)}
+              onSelect={(includeQuestions) => void handleExportSideChat({ includeQuestions })}
+            />
+          </>
         ) : null}
         {panelTabs.length > 0 || fullscreen ? (
           <div ref={menuRef} className="relative shrink-0">

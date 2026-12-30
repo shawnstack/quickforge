@@ -42,6 +42,7 @@ import { handleBrowserApi } from './routes/browser.mjs'
 import { configureBrowserHost } from './browser/index.mjs'
 import { handleModelsApi } from './routes/models.mjs'
 import { handleSideChatApi } from './routes/side-chat.mjs'
+import { handleInspectorStateApi } from './routes/inspector-state.mjs'
 import { logger, flushLogger } from './utils/logger.mjs'
 import { beginHttpRequest, endHttpRequest } from './runtime-diagnostics.mjs'
 import { installProcessErrorHandlers } from './utils/process-error-guards.mjs'
@@ -184,8 +185,13 @@ async function handleApi(req, res, url, requestContext = {}) {
     return
   }
 
-  if (pathname === '/api/side-chat/stream') {
+  if (pathname === '/api/side-chat/stream' || pathname === '/api/side-chat/history') {
     await handleSideChatApi(req, res, url, requestContext)
+    return
+  }
+
+  if (pathname === '/api/inspector-state') {
+    await handleInspectorStateApi(req, res, url)
     return
   }
 

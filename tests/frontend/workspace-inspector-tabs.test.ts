@@ -112,7 +112,7 @@ describe('workspace inspector tabs persistence', () => {
     }
   })
 
-  it('serializes only restorable tab state and restores file readers as loading', () => {
+  it('serializes all restorable tab kinds including side-chat and subagent while excluding subagent browsers and diff readers', () => {
     const tabs: WorkspacePanelTab[] = [
       { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
       { id: 'browser-ai', kind: 'browser', url: 'https://agent.example', browserSessionId: 'agent-browser:session-a' },
@@ -140,39 +140,43 @@ describe('workspace inspector tabs persistence', () => {
     ]
 
     const serialized = serializePanelTabs(tabs, 'reader-4')
-    expect(serialized).toEqual({
-      tabs: [
-        { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
-        { id: 'browser-ai', kind: 'browser', url: 'https://agent.example', browserSessionId: 'agent-browser:session-a' },
-        { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
-        { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' } },
-        { id: 'document-7', kind: 'document', document: { path: 'docs/slides.pptx', format: 'pptx' } },
-        { id: 'reader-3', kind: 'reader', reader: { mode: 'file', path: 'src/active.ts' } },
-      ],
-      activePanelTabId: 'browser-1',
-      readerNavigationVisible: true,
-    })
+    expect(serialized.activePanelTabId).toBe('browser-1')
+    expect(serialized.readerNavigationVisible).toBe(true)
+    expect(serialized.tabs.map((tab) => [tab.id, tab.kind])).toEqual([
+      ['browser-1', 'browser'],
+      ['browser-ai', 'browser'],
+      ['subagent-9', 'subagent'],
+      ['terminal-2', 'terminal'],
+      ['document-5', 'document'],
+      ['document-7', 'document'],
+      ['side-chat-6', 'side-chat'],
+      ['reader-3', 'reader'],
+    ])
 
-    expect(normalizePersistedPanelTabs([
+    const normalized = normalizePersistedPanelTabs([
       ...serialized.tabs,
       { id: 'browser-stale-ai', kind: 'browser', url: 'https://stale.example', browserSessionId: 'agent-browser:old-session' },
       { id: 'browser-subagent-stale', kind: 'browser', url: 'https://subagent.example', browserSessionId: 'agent-browser:session-a:subagent:explore:2' },
-    ], 'session-a')).toEqual([
-      { id: 'browser-1', kind: 'browser', url: 'http://localhost:5173', browserSessionId: 'user-browser' },
-      { id: 'browser-ai', kind: 'browser', url: 'https://agent.example', browserSessionId: 'agent-browser:session-a' },
-      { id: 'terminal-2', kind: 'terminal', terminalSessionId: 'terminal-session' },
-      { id: 'document-5', kind: 'document', document: { path: 'docs/report.pdf', format: 'pdf' } },
-      { id: 'document-7', kind: 'document', document: { path: 'docs/slides.pptx', format: 'pptx' } },
-      {
-        id: 'reader-3',
-        kind: 'reader',
-        readerTabs: [{ id: 'file:src/active.ts', mode: 'file', path: 'src/active.ts', loading: true }],
-        activeReaderTabId: 'file:src/active.ts',
-      },
+    ], 'session-a')
+    expect(normalized.map((tab) => [tab.id, tab.kind])).toEqual([
+      ['browser-1', 'browser'],
+      ['browser-ai', 'browser'],
+      ['subagent-9', 'subagent'],
+      ['terminal-2', 'terminal'],
+      ['document-5', 'document'],
+      ['document-7', 'document'],
+      ['side-chat-6', 'side-chat'],
+      ['reader-3', 'reader'],
     ])
+    expect(normalized.find((tab) => tab.id === 'reader-3')).toEqual({
+      id: 'reader-3',
+      kind: 'reader',
+      readerTabs: [{ id: 'file:src/active.ts', mode: 'file', path: 'src/active.ts', loading: true }],
+      activeReaderTabId: 'file:src/active.ts',
+    })
   })
 
-  it('drops command-log reader tabs from persistence because logs live outside the workspace', () => {
+  it('persists command-log reader tabs with sessionId and label and restores them as loading', () => {
     const logPath = 'C:\\Users\\me\\.quickforge\\logs\\commands\\a.log'
     const tabs: WorkspacePanelTab[] = [
       { id: 'files-1', kind: 'files', readerTabs: [], activeReaderTabId: undefined },
@@ -184,15 +188,20 @@ describe('workspace inspector tabs persistence', () => {
       },
     ]
 
-    expect(serializePanelTabs(tabs, 'reader-2').tabs).toEqual([
+    const serialized = serializePanelTabs(tabs, 'reader-2')
+    expect(serialized.tabs).toEqual([
       { id: 'files-1', kind: 'files' },
+      { id: 'reader-2', kind: 'reader', reader: { mode: 'file', path: logPath, source: 'command-log', sessionId: 'session-a', label: 'npm run build' } },
     ])
-    expect(serializePanelTabs([{
-      id: 'reader-3',
-      kind: 'reader',
-      activeReaderTabId: 'file:src/a.ts',
-      readerTabs: [{ id: 'file:src/a.ts', mode: 'file', path: 'src/a.ts', loading: false }],
-    }], 'reader-3').tabs).toEqual([{ id: 'reader-3', kind: 'reader', reader: { mode: 'file', path: 'src/a.ts' } }])
+    expect(normalizePersistedPanelTabs(serialized.tabs, 'session-a')).toEqual([
+      { id: 'files-1', kind: 'files', readerTabs: [], activeReaderTabId: undefined },
+      {
+        id: 'reader-2',
+        kind: 'reader',
+        activeReaderTabId: `file:${logPath}`,
+        readerTabs: [{ id: `file:${logPath}`, mode: 'file', path: logPath, source: 'command-log', sessionId: 'session-a', label: 'npm run build', loading: true }],
+      },
+    ])
   })
 
   it('drops invalid entries and deduplicates review tabs', () => {
@@ -242,7 +251,7 @@ describe('workspace inspector tabs persistence', () => {
     expect(appSource).toContain('runtimeScopeId={workspaceInspectorRuntimeScopeId}')
     expect(managerSource).toContain('attachTaskToView(task, previousAgent.sessionId)')
     expect(managerSource).toContain('const runtimeScopeId = deferredAgent.sessionId')
-    expect(inspectorSource).toContain('useInspectorTabsEffects({ ...tabState, projectId, sessionId })')
+    expect(inspectorSource).toContain('useInspectorTabsEffects({ ...tabState, projectId, sessionId, canUseTerminal, hideFileChanges, sideChatEnabled })')
     expect(readFileSync(new URL('../../src/components/workspace/useInspectorTabs.ts', import.meta.url), 'utf8')).toContain('writePersistedPanelTabs(projectId, sessionId, panelTabs, activePanelTabId, readerNavigationVisible)')
   })
 

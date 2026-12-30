@@ -3,6 +3,12 @@ import type { GitFileDiffResponse, WorkspaceFileResponse } from './workspace-typ
 import type { SubagentRunPayload } from '@/lib/subagent-run-detail'
 import type { WorkflowRunPayload } from '@/lib/workflow-run-payload'
 import type { BotProcessTabPayload } from '@/lib/bot-process-turn'
+import {
+  normalizePersistedBotProcess,
+  normalizePersistedGoal,
+  normalizePersistedSubagentRun,
+  normalizePersistedWorkflowRun,
+} from './workspace-inspector-tab-payloads'
 
 export type ReaderMode = 'file' | 'diff' | 'browser'
 
@@ -67,10 +73,16 @@ export function upsertGoalTab(tabs: WorkspacePanelTab[], goal: NonNullable<Works
   return { tabs: existing ? tabs.map((entry) => entry.id === id ? tab : entry) : [...tabs, tab], activePanelTabId: id }
 }
 
-type PersistedWorkspacePanelTab = Pick<WorkspacePanelTab, 'id' | 'kind' | 'url' | 'browserSessionId' | 'reviewView' | 'terminalSessionId' | 'document'> & {
+type PersistedWorkspacePanelTab = Pick<
+  WorkspacePanelTab,
+  'id' | 'kind' | 'url' | 'browserSessionId' | 'reviewView' | 'terminalSessionId' | 'document' | 'goal' | 'subagentRun' | 'workflowRun' | 'botProcess'
+> & {
   reader?: {
     mode: 'file'
     path: string
+    source?: ReaderSource
+    sessionId?: string
+    label?: string
   }
 }
 
@@ -78,6 +90,7 @@ export type PersistedWorkspaceInspectorTabs = {
   tabs: PersistedWorkspacePanelTab[]
   activePanelTabId?: string
   readerNavigationVisible?: boolean
+  open?: boolean
 }
 
 export type WorkspaceInspectorTabsStorage = Pick<Storage, 'getItem' | 'setItem'>
@@ -108,7 +121,20 @@ function readerTabId(mode: ReaderMode, path: string) {
 }
 
 function isWorkspacePanelTabKind(value: unknown): value is WorkspacePanelTabKind {
-  return value === 'files' || value === 'review' || value === 'terminal' || value === 'browser' || value === 'reader' || value === 'document'
+  return (
+    value === 'files'
+    || value === 'review'
+    || value === 'terminal'
+    || value === 'background-tasks'
+    || value === 'browser'
+    || value === 'side-chat'
+    || value === 'reader'
+    || value === 'document'
+    || value === 'subagent'
+    || value === 'workflow'
+    || value === 'goal'
+    || value === 'bot-process'
+  )
 }
 
 function isDocumentFormat(value: unknown): value is DocumentFormat {
@@ -133,25 +159,24 @@ function isPersistableAgentBrowserSessionId(browserSessionId: string, expectedSe
 
 export function normalizePersistedPanelTabs(value: unknown, expectedSessionId?: string): WorkspacePanelTab[] {
   if (!Array.isArray(value)) return []
-  const seenReview = new Set<WorkspacePanelTabKind>()
-  const seenAgentBrowser = new Set<string>()
+  const seenKeys = new Set<string>()
   const tabs: WorkspacePanelTab[] = []
+  const claim = (key: string) => (seenKeys.has(key) ? false : (seenKeys.add(key), true))
   for (const item of value) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue
     const raw = item as Partial<PersistedWorkspacePanelTab>
     if (typeof raw.id !== 'string' || !raw.id || !isWorkspacePanelTabKind(raw.kind)) continue
-    if (raw.kind === 'review') {
-      if (seenReview.has(raw.kind)) continue
-      seenReview.add(raw.kind)
-    }
+    if ((raw.kind === 'review' || raw.kind === 'side-chat' || raw.kind === 'background-tasks') && !claim(`singleton:${raw.kind}`)) continue
     if (raw.kind === 'reader') {
       const reader = raw.reader
       if (!reader || reader.mode !== 'file' || typeof reader.path !== 'string' || !reader.path) continue
+      const source: ReaderSource | undefined = reader.source === 'command-log' ? 'command-log' : reader.source === 'workspace' ? 'workspace' : undefined
+      if (source === 'command-log' && (typeof reader.sessionId !== 'string' || !reader.sessionId.trim())) continue
       const readerId = readerTabId(reader.mode, reader.path)
       tabs.push({
         id: raw.id,
         kind: raw.kind,
-        readerTabs: [{ id: readerId, mode: reader.mode, path: reader.path, loading: true }],
+        readerTabs: [{ id: readerId, mode: reader.mode, path: reader.path, ...(source ? { source } : {}), ...(source === 'command-log' && typeof reader.sessionId === 'string' ? { sessionId: reader.sessionId.trim() } : {}), ...(source === 'command-log' && typeof reader.label === 'string' && reader.label ? { label: reader.label } : {}), loading: true }],
         activeReaderTabId: readerId,
       })
       continue
@@ -162,10 +187,28 @@ export function normalizePersistedPanelTabs(value: unknown, expectedSessionId?: 
       tabs.push({ id: raw.id, kind: raw.kind, document: { path: document.path, format: document.format } })
       continue
     }
+    if (raw.kind === 'goal') {
+      const goal = normalizePersistedGoal(raw.goal, expectedSessionId)
+      if (goal && claim(`goal:${goal.sessionId}:${goal.goalId}`)) tabs.push({ id: raw.id, kind: raw.kind, goal })
+      continue
+    }
+    if (raw.kind === 'bot-process') {
+      const botProcess = normalizePersistedBotProcess(raw.botProcess)
+      if (botProcess && claim(`bot:${botProcess.turnKey}`)) tabs.push({ id: raw.id, kind: raw.kind, botProcess })
+      continue
+    }
+    if (raw.kind === 'subagent') {
+      const subagentRun = normalizePersistedSubagentRun(raw.subagentRun)
+      if (subagentRun && claim(`subagent:${subagentRun.runId}`)) tabs.push({ id: raw.id, kind: raw.kind, subagentRun })
+      continue
+    }
+    if (raw.kind === 'workflow') {
+      const workflowRun = normalizePersistedWorkflowRun(raw.workflowRun)
+      if (workflowRun && claim(`workflow:${workflowRun.runId}`)) tabs.push({ id: raw.id, kind: raw.kind, workflowRun })
+      continue
+    }
     if (raw.kind === 'browser' && typeof raw.browserSessionId === 'string' && raw.browserSessionId.startsWith('agent-browser:')) {
-      if (!isPersistableAgentBrowserSessionId(raw.browserSessionId, expectedSessionId)) continue
-      if (seenAgentBrowser.has(raw.browserSessionId)) continue
-      seenAgentBrowser.add(raw.browserSessionId)
+      if (!isPersistableAgentBrowserSessionId(raw.browserSessionId, expectedSessionId) || !claim(`browser:${raw.browserSessionId}`)) continue
     }
     tabs.push({
       id: raw.id,
@@ -194,7 +237,13 @@ export function readPersistedPanelTabs(
       ? parsed.activePanelTabId
       : tabs[0]?.id
     const readerNavigationVisible = parsed?.readerNavigationVisible !== false
-    return activePanelTabId ? { tabs, activePanelTabId, readerNavigationVisible } : { tabs, readerNavigationVisible }
+    const open = typeof parsed?.open === 'boolean' ? parsed.open : undefined
+    return {
+      tabs,
+      ...(activePanelTabId ? { activePanelTabId } : {}),
+      readerNavigationVisible,
+      ...(open !== undefined ? { open } : {}),
+    }
   } catch {
     return { tabs: [], readerNavigationVisible: true }
   }
@@ -204,20 +253,48 @@ export function serializePanelTabs(
   tabs: WorkspacePanelTab[],
   activePanelTabId: string | undefined,
   readerNavigationVisible = true,
+  open?: boolean,
 ): PersistedWorkspaceInspectorTabs {
   const persistedTabs = tabs.flatMap((tab): PersistedWorkspacePanelTab[] => {
-    if (tab.kind === 'subagent' || tab.kind === 'workflow' || tab.kind === 'side-chat' || tab.kind === 'goal' || tab.kind === 'background-tasks') return []
-    if (tab.kind === 'bot-process') return []
     if (tab.kind === 'browser' && tab.browserSessionId?.startsWith('agent-browser:') && !isPersistableAgentBrowserSessionId(tab.browserSessionId)) return []
     if (tab.kind === 'reader') {
       const reader = tab.readerTabs?.find((item) => item.id === tab.activeReaderTabId) ?? tab.readerTabs?.[0]
-      if (!reader || reader.mode !== 'file') return []
-      if (reader.source === 'command-log') return []
+      if (!reader || reader.mode !== 'file' || !reader.path) return []
+      if (reader.source === 'command-log') {
+        if (!reader.sessionId) return []
+        return [{
+          id: tab.id,
+          kind: tab.kind,
+          reader: {
+            mode: reader.mode,
+            path: reader.path,
+            source: 'command-log',
+            sessionId: reader.sessionId,
+            ...(reader.label ? { label: reader.label } : {}),
+          },
+        }]
+      }
       return [{ id: tab.id, kind: tab.kind, reader: { mode: reader.mode, path: reader.path } }]
     }
     if (tab.kind === 'document') {
       if (!tab.document) return []
       return [{ id: tab.id, kind: tab.kind, document: { path: tab.document.path, format: tab.document.format } }]
+    }
+    if (tab.kind === 'goal') {
+      const goal = normalizePersistedGoal(tab.goal)
+      return goal ? [{ id: tab.id, kind: tab.kind, goal }] : []
+    }
+    if (tab.kind === 'bot-process') {
+      const botProcess = normalizePersistedBotProcess(tab.botProcess)
+      return botProcess ? [{ id: tab.id, kind: tab.kind, botProcess }] : []
+    }
+    if (tab.kind === 'subagent') {
+      const subagentRun = normalizePersistedSubagentRun(tab.subagentRun)
+      return subagentRun ? [{ id: tab.id, kind: tab.kind, subagentRun }] : []
+    }
+    if (tab.kind === 'workflow') {
+      const workflowRun = normalizePersistedWorkflowRun(tab.workflowRun)
+      return workflowRun ? [{ id: tab.id, kind: tab.kind, workflowRun }] : []
     }
     return [{
       id: tab.id,
@@ -233,6 +310,7 @@ export function serializePanelTabs(
       ? activePanelTabId
       : persistedTabs[0]?.id,
     readerNavigationVisible,
+    ...(typeof open === 'boolean' ? { open } : {}),
   }
 }
 
@@ -243,12 +321,58 @@ export function writePersistedPanelTabs(
   activePanelTabId: string | undefined,
   readerNavigationVisible: boolean,
   storage: WorkspaceInspectorTabsStorage | undefined = defaultStorage(),
+  open?: boolean,
 ): boolean {
   if (!sessionId || !storage) return false
   try {
+    const resolvedOpen = typeof open === 'boolean'
+      ? open
+      : readPersistedInspectorOpen(projectId, sessionId, storage)
     storage.setItem(
       workspaceInspectorTabsStorageKey(projectId, sessionId),
-      JSON.stringify(serializePanelTabs(tabs, activePanelTabId, readerNavigationVisible)),
+      JSON.stringify(serializePanelTabs(tabs, activePanelTabId, readerNavigationVisible, resolvedOpen)),
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 读取本地缓存的右侧工作区面板展开态；无记录时返回 undefined。 */
+export function readPersistedInspectorOpen(
+  projectId: string,
+  sessionId: string | undefined,
+  storage: WorkspaceInspectorTabsStorage | undefined = defaultStorage(),
+): boolean | undefined {
+  if (!sessionId || !storage) return undefined
+  try {
+    const raw = storage.getItem(workspaceInspectorTabsStorageKey(projectId, sessionId))
+    if (!raw) return undefined
+    const parsed = JSON.parse(raw) as Partial<PersistedWorkspaceInspectorTabs> | null
+    return typeof parsed?.open === 'boolean' ? parsed.open : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 仅更新本地缓存中的展开态，保留已存标签页列表不覆盖。 */
+export function writePersistedInspectorOpen(
+  projectId: string,
+  sessionId: string | undefined,
+  open: boolean,
+  storage: WorkspaceInspectorTabsStorage | undefined = defaultStorage(),
+): boolean {
+  if (!sessionId || !storage) return false
+  try {
+    const current = readPersistedPanelTabs(projectId, sessionId, storage)
+    storage.setItem(
+      workspaceInspectorTabsStorageKey(projectId, sessionId),
+      JSON.stringify({
+        tabs: serializePanelTabs(current.tabs, current.activePanelTabId, current.readerNavigationVisible !== false).tabs,
+        ...(current.activePanelTabId ? { activePanelTabId: current.activePanelTabId } : {}),
+        readerNavigationVisible: current.readerNavigationVisible !== false,
+        open,
+      }),
     )
     return true
   } catch {

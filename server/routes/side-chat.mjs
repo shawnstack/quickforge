@@ -5,7 +5,12 @@ import { getSessionState } from '../agent-manager.mjs'
 import { resolveModelBinding } from '../model-catalog.mjs'
 import { serverConvertToLlm } from '../message-converters.mjs'
 import { readStore } from '../storage.mjs'
-import { readJsonBody } from '../utils/response.mjs'
+import {
+  deleteSessionSideChat,
+  readSessionSideChat,
+  writeSessionSideChat,
+} from '../sqlite/side-panel-store.mjs'
+import { readJsonBody, sendJson } from '../utils/response.mjs'
 
 const MAX_MESSAGES = 40
 const MAX_MESSAGE_CHARS = 12_000
@@ -214,7 +219,72 @@ function streamEventFailure(event) {
   return null
 }
 
+function sameSideMessage(left, right) {
+  return Boolean(
+    left
+    && right
+    && left.role === right.role
+    && left.content === right.content,
+  )
+}
+
+function mergePersistedSideMessages(existing, incoming, assistantEntry) {
+  const baseIncoming = Array.isArray(incoming) ? incoming : []
+  let merged = baseIncoming
+  if (Array.isArray(existing) && existing.length > 0 && baseIncoming.length > 0) {
+    // 若预写阶段已落盘当前 user 消息，existing 尾部直接匹配完整 incoming，保留更早的历史前段。
+    if (baseIncoming.length <= existing.length) {
+      const fullTailStart = existing.length - baseIncoming.length
+      if (baseIncoming.every((item, index) => sameSideMessage(existing[fullTailStart + index], item))) {
+        merged = existing
+      }
+    }
+    if (merged === baseIncoming) {
+      const prefix = baseIncoming.slice(0, -1)
+      if (prefix.length > 0 && prefix.length <= existing.length) {
+        const tailStart = existing.length - prefix.length
+        if (prefix.every((item, index) => sameSideMessage(existing[tailStart + index], item))) {
+          merged = [...existing, baseIncoming.at(-1)]
+        }
+      }
+    }
+  }
+  return assistantEntry ? [...merged, assistantEntry] : merged
+}
+
+function persistSideChatBestEffort(sessionId, sideMessages, assistantEntry, storage) {
+  try {
+    const existing = readSessionSideChat(sessionId, storage ? { storage } : undefined)?.messages ?? []
+    const next = mergePersistedSideMessages(existing, sideMessages, assistantEntry)
+    writeSessionSideChat(sessionId, next, storage ? { storage } : undefined)
+  } catch {
+    // 落盘失败（或单测未初始化 SQLite）不阻断侧聊流式响应。
+  }
+}
+
 export async function handleSideChatApi(req, res, url, context = {}) {
+  if (url.pathname === '/api/side-chat/history') {
+    const sessionId = typeof url.searchParams.get('sessionId') === 'string'
+      ? url.searchParams.get('sessionId').trim()
+      : ''
+    if (!sessionId) throw requestError('An active main session is required.', 400, 'SIDE_CHAT_SESSION_REQUIRED')
+    if (req.method === 'GET') {
+      const stored = readSessionSideChat(sessionId, context.storage ? { storage: context.storage } : undefined)
+      sendJson(res, 200, {
+        sessionId,
+        messages: stored?.messages ?? [],
+        updatedAt: stored?.updatedAt ?? null,
+      })
+      return
+    }
+    if (req.method === 'DELETE') {
+      deleteSessionSideChat(sessionId, context.storage ? { storage: context.storage } : undefined)
+      sendJson(res, 200, { ok: true, sessionId })
+      return
+    }
+    throw requestError('Method not allowed', 405)
+  }
+
   if (req.method !== 'POST' || url.pathname !== '/api/side-chat/stream') {
     throw requestError('Not found', 404)
   }
@@ -238,6 +308,7 @@ export async function handleSideChatApi(req, res, url, context = {}) {
   )
   const messages = [...mainConversationMessages(state, mainContextBudget), ...sideMessages]
     .map((message) => piAiContextMessage(message, model))
+  persistSideChatBestEffort(sessionId, sideMessages, null, context.storage)
   const controller = new AbortController()
   let abortedByClient = false
   const abort = () => {
@@ -254,6 +325,7 @@ export async function handleSideChatApi(req, res, url, context = {}) {
   })
   writeNdjson(res, { type: 'meta', model: { id: model.id, provider: model.provider }, tools: [] })
 
+  let emittedText = ''
   try {
     const stream = streamSimpleWithAiHttpLogging(
       model,
@@ -267,7 +339,6 @@ export async function handleSideChatApi(req, res, url, context = {}) {
         maxRetryDelayMs: 60000,
       },
     )
-    let emittedText = ''
     let blockedFailure = null
     for await (const event of stream) {
       const failure = streamEventFailure(event)
@@ -284,31 +355,76 @@ export async function handleSideChatApi(req, res, url, context = {}) {
 
     if (blockedFailure) {
       await stream.result().catch(() => {})
+      persistSideChatBestEffort(sessionId, sideMessages, {
+        role: 'assistant',
+        content: emittedText,
+        timestamp: Date.now(),
+        stopReason: 'error',
+        errorMessage: blockedFailure.message,
+      }, context.storage)
       writeNdjson(res, { type: 'error', error: blockedFailure.message, code: blockedFailure.code })
     } else if (abortedByClient) {
+      persistSideChatBestEffort(sessionId, sideMessages, {
+        role: 'assistant',
+        content: emittedText,
+        timestamp: Date.now(),
+        stopReason: 'aborted',
+        errorMessage: 'Request aborted',
+      }, context.storage)
       writeNdjson(res, { type: 'error', error: 'Side chat generation aborted.', code: 'SIDE_CHAT_ABORTED' })
     } else {
       const finalMessage = await stream.result()
       if (finalMessage?.stopReason === 'toolUse' || containsToolCall(finalMessage)) {
+        persistSideChatBestEffort(sessionId, sideMessages, {
+          role: 'assistant',
+          content: emittedText,
+          timestamp: Date.now(),
+          stopReason: 'error',
+          errorMessage: 'Side chat tool calls are blocked.',
+        }, context.storage)
         writeNdjson(res, { type: 'error', error: 'Side chat tool calls are blocked.', code: 'SIDE_CHAT_TOOL_CALL_BLOCKED' })
       } else if (finalMessage?.stopReason === 'error' || finalMessage?.stopReason === 'aborted') {
+        const stopReason = finalMessage.stopReason === 'aborted' ? 'aborted' : 'error'
+        const errorMessage = finalMessage.errorMessage || (stopReason === 'aborted' ? 'Side chat generation aborted.' : 'Side chat generation failed.')
+        persistSideChatBestEffort(sessionId, sideMessages, {
+          role: 'assistant',
+          content: emittedText,
+          timestamp: Date.now(),
+          stopReason,
+          errorMessage,
+        }, context.storage)
         writeNdjson(res, {
           type: 'error',
-          error: finalMessage.errorMessage || (finalMessage.stopReason === 'aborted' ? 'Side chat generation aborted.' : 'Side chat generation failed.'),
-          code: finalMessage.stopReason === 'aborted' ? 'SIDE_CHAT_ABORTED' : 'SIDE_CHAT_GENERATION_FAILED',
+          error: errorMessage,
+          code: stopReason === 'aborted' ? 'SIDE_CHAT_ABORTED' : 'SIDE_CHAT_GENERATION_FAILED',
         })
       } else {
         const finalText = assistantText(finalMessage)
+        const resolvedText = emittedText || finalText
         if (!emittedText && finalText) writeNdjson(res, { type: 'delta', delta: finalText })
+        persistSideChatBestEffort(sessionId, sideMessages, {
+          role: 'assistant',
+          content: resolvedText,
+          timestamp: Date.now(),
+          stopReason: 'stop',
+        }, context.storage)
         writeNdjson(res, { type: 'done' })
       }
     }
   } catch (error) {
+    const aborted = abortedByClient || error?.name === 'AbortError'
+    const errorMessage = aborted ? 'Side chat generation aborted.' : error?.message || 'Side chat generation failed.'
+    persistSideChatBestEffort(sessionId, sideMessages, {
+      role: 'assistant',
+      content: emittedText,
+      timestamp: Date.now(),
+      stopReason: aborted ? 'aborted' : 'error',
+      errorMessage,
+    }, context.storage)
     if (!res.destroyed && !res.writableEnded) {
-      const aborted = abortedByClient || error?.name === 'AbortError'
       writeNdjson(res, {
         type: 'error',
-        error: aborted ? 'Side chat generation aborted.' : error?.message || 'Side chat generation failed.',
+        error: errorMessage,
         code: aborted ? 'SIDE_CHAT_ABORTED' : error?.errorCode || error?.code || 'SIDE_CHAT_GENERATION_FAILED',
       })
     }

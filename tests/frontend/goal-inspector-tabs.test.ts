@@ -12,10 +12,12 @@ describe('runtime Goal tabs', () => {
     expect(second.tabs[0].goal?.view).toBe('edit')
     expect(upsertGoalTab(second.tabs, { ...identity, sessionId: 's2' }).tabs).toHaveLength(2)
   })
-  it('never serializes or restores Goal tabs', () => {
+  it('serializes and restores Goal tabs scoped to their session while deduplicating', () => {
     const result = upsertGoalTab([], identity)
-    expect(serializePanelTabs(result.tabs, result.activePanelTabId).tabs).toEqual([])
-    expect(normalizePersistedPanelTabs(result.tabs)).toEqual([])
+    expect(serializePanelTabs(result.tabs, result.activePanelTabId).tabs).toEqual(result.tabs)
+    expect(normalizePersistedPanelTabs(result.tabs, 's1')).toEqual(result.tabs)
+    expect(normalizePersistedPanelTabs(result.tabs, 's2')).toEqual([])
+    expect(normalizePersistedPanelTabs([...result.tabs, { ...result.tabs[0], id: 'goal-dup' }], 's1')).toEqual(result.tabs)
   })
   it('rejects stale goals, sessions and malformed authoritative ownership', () => {
     const current = { sessionId: 's1', goal: { id: 'g1', sessionId: 's1' } }

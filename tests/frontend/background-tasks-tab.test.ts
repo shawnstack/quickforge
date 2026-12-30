@@ -93,24 +93,28 @@ const renderTab = (tasks: BackgroundTaskView[]) =>
   renderToStaticMarkup(createElement(BackgroundTasksTabContent, { tasks }))
 
 describe('background tasks tab registration', () => {
-  it('declares background-tasks as a primary tab kind while keeping it out of the persisted whitelist', () => {
+  it('declares background-tasks as a primary tab kind and includes it in the persisted whitelist', () => {
     expect(inspectorTabsSource).toContain(
       "export type WorkspacePanelPrimaryTabKind = 'files' | 'review' | 'terminal' | 'background-tasks' | 'browser' | 'side-chat'",
     )
-    expect(inspectorTabsSource).toContain("tab.kind === 'background-tasks'")
     const whitelist = sourceSlice(inspectorTabsSource, 'function isWorkspacePanelTabKind', 'function isDocumentFormat')
-    expect(whitelist).not.toContain('background-tasks')
-    expect(inspectorTabsSource).not.toContain("value === 'background-tasks'")
+    expect(whitelist).toContain("value === 'background-tasks'")
   })
 
-  it('serializes and normalizes a background-tasks tab away', () => {
+  it('persists and deduplicates background-tasks tabs', () => {
     const tabs: WorkspacePanelTab[] = [
       { id: 'files-1', kind: 'files' },
       { id: 'background-tasks-2', kind: 'background-tasks' },
     ]
-    expect(serializePanelTabs(tabs, 'background-tasks-2').tabs).toEqual([{ id: 'files-1', kind: 'files' }])
-    expect(serializePanelTabs(tabs, 'background-tasks-2').activePanelTabId).toBe('files-1')
-    expect(normalizePersistedPanelTabs([{ id: 'background-tasks-1', kind: 'background-tasks' }])).toEqual([])
+    expect(serializePanelTabs(tabs, 'background-tasks-2').tabs).toEqual([
+      { id: 'files-1', kind: 'files' },
+      { id: 'background-tasks-2', kind: 'background-tasks' },
+    ])
+    expect(serializePanelTabs(tabs, 'background-tasks-2').activePanelTabId).toBe('background-tasks-2')
+    expect(normalizePersistedPanelTabs([
+      { id: 'background-tasks-1', kind: 'background-tasks' },
+      { id: 'background-tasks-2', kind: 'background-tasks' },
+    ])).toEqual([{ id: 'background-tasks-1', kind: 'background-tasks' }])
   })
 
   it('registers the panel tab meta with its title and description keys', () => {

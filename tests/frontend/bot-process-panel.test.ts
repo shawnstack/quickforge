@@ -365,7 +365,7 @@ describe('bot process panel', () => {
     expect(surfaceProps).toContain('onOpenBotProcess: !hostProps.readOnly && hasOpenBotProcess ? onOpenBotProcess : undefined')
     expect(tabStrip).toContain("tab.kind === 'bot-process'")
     expect(tabs).toContain("tab.kind === 'bot-process' && tab.botProcess?.turnKey === turnKey")
-    expect(tabs).toContain("tab.kind === 'bot-process') return []")
+    expect(tabs).toContain("if (tab.kind === 'bot-process')")
     expect(appSource).toContain("kind: 'bot-process'")
   })
 })

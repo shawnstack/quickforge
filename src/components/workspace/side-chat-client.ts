@@ -8,6 +8,11 @@ export type SideChatMessage = {
   timestamp?: number
 }
 
+export type SideChatHistoryMessage = SideChatMessage & {
+  stopReason?: 'stop' | 'error' | 'aborted'
+  errorMessage?: string
+}
+
 type SideChatStreamRequest = {
   sessionId?: string
   modelRef?: ModelReference
@@ -129,4 +134,61 @@ export async function streamSideChat(
   }
   if (buffer.trim()) consumeLine(buffer)
   if (!completed) throw new Error('Side chat stream ended unexpectedly')
+}
+
+/** 从服务端读取指定会话落盘的侧边聊天历史；请求失败返回 null 以便后续重试。 */
+export async function fetchSideChatHistory(
+  sessionId: string,
+  options: { signal?: AbortSignal; fetchFn?: typeof fetch } = {},
+): Promise<SideChatHistoryMessage[] | null> {
+  const normalizedId = sessionId.trim()
+  if (!normalizedId) return []
+  const fetchImpl = options.fetchFn ?? globalThis.fetch
+  if (typeof fetchImpl !== 'function') return null
+  try {
+    const response = await fetchImpl(`/api/side-chat/history?sessionId=${encodeURIComponent(normalizedId)}`, {
+      cache: 'no-store',
+      signal: options.signal,
+    })
+    if (!response.ok) return null
+    const payload = await response.json().catch(() => null) as { messages?: unknown } | null
+    if (!Array.isArray(payload?.messages)) return []
+    return payload.messages.flatMap((item): SideChatHistoryMessage[] => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+      const raw = item as Partial<SideChatHistoryMessage>
+      if (raw.role !== 'user' && raw.role !== 'assistant') return []
+      if (typeof raw.content !== 'string') return []
+      return [{
+        role: raw.role,
+        content: raw.content,
+        ...(typeof raw.timestamp === 'number' && Number.isFinite(raw.timestamp) ? { timestamp: raw.timestamp } : {}),
+        ...(raw.stopReason === 'stop' || raw.stopReason === 'error' || raw.stopReason === 'aborted'
+          ? { stopReason: raw.stopReason }
+          : {}),
+        ...(typeof raw.errorMessage === 'string' && raw.errorMessage ? { errorMessage: raw.errorMessage } : {}),
+      }]
+    })
+  } catch {
+    return null
+  }
+}
+
+/** 显式清空指定会话落盘的侧边聊天历史。 */
+export async function clearSideChatHistory(
+  sessionId: string,
+  options: { fetchFn?: typeof fetch } = {},
+): Promise<boolean> {
+  const normalizedId = sessionId.trim()
+  if (!normalizedId) return false
+  const fetchImpl = options.fetchFn ?? globalThis.fetch
+  if (typeof fetchImpl !== 'function') return false
+  try {
+    const response = await fetchImpl(`/api/side-chat/history?sessionId=${encodeURIComponent(normalizedId)}`, {
+      method: 'DELETE',
+      keepalive: true,
+    })
+    return response.ok
+  } catch {
+    return false
+  }
 }

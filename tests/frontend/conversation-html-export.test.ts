@@ -8,7 +8,7 @@ import { MessageList } from '../../src/components/chat/surface/MessageList'
 import type { AgentMessage } from '../../src/components/chat/surface/ChatTypes'
 import { sessionExportPage } from '../../server/routes/session-export.mjs'
 import { historyPages } from '../../src/components/chat/export/history'
-import { buildTranscript, downloadMessages, downloadTranscript } from '../../src/components/chat/export/download'
+import { buildExportFilename, buildTranscript, downloadMessages, downloadTranscript } from '../../src/components/chat/export/download'
 import { freezeMarkup } from '../../src/components/chat/export/render'
 
 vi.mock('katex/dist/katex.min.css?raw', async () => ({ default: (await import('node:fs')).readFileSync('node_modules/katex/dist/katex.min.css', 'utf8') }))
@@ -42,8 +42,24 @@ afterEach(() => {
   document.documentElement.className = ''
 })
 
+function selectExportMenuMode(mode: 'with-questions' | 'answers-only') {
+  const item = document.body.querySelector<HTMLButtonElement>(`[data-quickforge-export-mode="${mode}"]`)
+  expect(item).not.toBeNull()
+  flushSync(() => item!.click())
+}
+
 describe('offline conversation HTML', () => {
-  it('downloads the clicked turn question and final answer beside fork, not process text, private blocks or other turns', async () => {
+  it('builds safe session-titled filenames across platforms', () => {
+    const fixed = new Date(2026, 11, 30, 16, 20, 5)
+    expect(buildExportFilename('接口设计 / 评审: v2?*', { now: fixed })).toBe('接口设计 评审 v2-20261230-162005.html')
+    expect(buildExportFilename('CON', { now: fixed })).toBe('QuickForge-CON-20261230-162005.html')
+    expect(buildExportFilename('   ...   ', { now: fixed })).toBe('QuickForge-20261230-162005.html')
+    expect(buildExportFilename('会话 token=PRIVATE_SENTINEL', { suffix: '侧边聊天', now: fixed })).toBe('会话 token=[REDACTED]-侧边聊天-20261230-162005.html')
+    expect(buildExportFilename('侧边聊天', { suffix: '侧边聊天', now: fixed })).toBe('侧边聊天-20261230-162005.html')
+    expect(buildExportFilename('长'.repeat(90), { now: fixed })).toBe(`${'长'.repeat(60)}-20261230-162005.html`)
+  })
+
+  it('lets the clicked turn export choose question+answer or answer-only with session-titled filename and aligned 16px icon', async () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     const save = vi.fn<(blob: Blob) => string>(() => 'blob:answer')
@@ -73,10 +89,14 @@ describe('offline conversation HTML', () => {
       render(5)
       expect(buttons()).toHaveLength(2)
       expect(buttons()[0].previousElementSibling?.getAttribute('data-quickforge-action')).toBe('fork')
+      expect(buttons()[0].querySelector('svg')?.getAttribute('class')).toContain('size-4')
       fetcher.mockClear()
-      buttons()[0].click()
+
+      // 1) 选「导出提问与回答」
+      flushSync(() => buttons()[0].click())
+      selectExportMenuMode('with-questions')
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1))
-      expect(click.mock.instances[0].download).toMatch(/^QuickForge-answer-\d+\.html$/)
+      expect(click.mock.instances[0].download).toMatch(/^Export Session Title-\d{8}-\d{6}\.html$/)
       const html = await readHtml(save.mock.calls[0][0])
       expect(html).toContain('QUESTION_SENTINEL')
       expect(html).toContain('TARGET_ANSWER')
@@ -88,18 +108,23 @@ describe('offline conversation HTML', () => {
       expect(firstDoc.querySelector('main > header small')).toBeNull()
       const firstArticles = firstDoc.querySelectorAll('article')
       expect(firstArticles).toHaveLength(2)
+      expect(firstDoc.querySelector('article > header')).toBeNull()
       expect(firstArticles[0].className).toContain('qf-user-message')
       expect(firstArticles[0].textContent).toContain('QUESTION_SENTINEL')
       expect(firstArticles[1].className).toContain('qf-assistant-message')
       expect(firstArticles[1].textContent).toContain('TARGET_ANSWER')
-      buttons()[1].click()
+      expect(firstArticles[1].textContent).not.toContain('QuickForge')
+
+      // 2) 选「仅导出回答」
+      flushSync(() => buttons()[1].click())
+      selectExportMenuMode('answers-only')
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(2))
+      expect(click.mock.instances[1].download).toMatch(/^Export Session Title-\d{8}-\d{6}\.html$/)
       const second = await readHtml(save.mock.calls[1][0])
-      expect(second).toContain('NEXT_QUESTION')
       expect(second).toContain('LATEST_SENTINEL')
       expect(second).toContain('LAST_PART')
-      expect(second).not.toMatch(/PRIVATE_SENTINEL|QUESTION_SENTINEL|TARGET_ANSWER/)
-      expect(new DOMParser().parseFromString(second, 'text/html').querySelectorAll('article')).toHaveLength(2)
+      expect(second).not.toMatch(/NEXT_QUESTION|PRIVATE_SENTINEL|QUESTION_SENTINEL|TARGET_ANSWER/)
+      expect(new DOMParser().parseFromString(second, 'text/html').querySelectorAll('article')).toHaveLength(1)
       expect(fork).not.toHaveBeenCalled()
       expect(fetcher).not.toHaveBeenCalled()
     } finally {
@@ -148,7 +173,8 @@ describe('offline conversation HTML', () => {
       expect(buttons).toHaveLength(3)
 
       // 1) 窗口化 + 跨 compaction：仍能找到原用户提问并脱敏路径与附件
-      buttons[0].click()
+      flushSync(() => buttons[0].click())
+      selectExportMenuMode('with-questions')
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1))
       const html0 = await readHtml(save.mock.calls[0][0])
       expect(html0).toContain('spec.md check this')
@@ -158,8 +184,9 @@ describe('offline conversation HTML', () => {
       expect(html0).not.toContain(secret)
       expect(new DOMParser().parseFromString(html0, 'text/html').querySelectorAll('article')).toHaveLength(2)
 
-      // 2) 后台命令回调轮：不越界误带之前的用户提问，只导出本轮回答
-      buttons[1].click()
+      // 2) 后台命令回调轮：无用户提问时直接导出回答，不弹菜单、不越界误带
+      flushSync(() => buttons[1].click())
+      expect(document.body.querySelector('[data-quickforge-export-mode]')).toBeNull()
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(2))
       const html1 = await readHtml(save.mock.calls[1][0])
       expect(html1).toContain('BACKGROUND_REPORT')
@@ -167,8 +194,8 @@ describe('offline conversation HTML', () => {
       expect(html1).not.toContain(secret)
       expect(new DOMParser().parseFromString(html1, 'text/html').querySelectorAll('article')).toHaveLength(1)
 
-      // 3) Bot 心跳轮：同样不越界误带用户提问，只导出本轮回答
-      buttons[2].click()
+      // 3) Bot 心跳轮：同样直接导出回答、不越界误带用户提问
+      flushSync(() => buttons[2].click())
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(3))
       const html2 = await readHtml(save.mock.calls[2][0])
       expect(html2).toContain('HEARTBEAT_REPORT')
@@ -217,8 +244,10 @@ describe('offline conversation HTML', () => {
       expect(exportButtons).toHaveLength(2)
       expect(exportButtons[0].disabled).toBe(false)
 
-      exportButtons[1].click()
+      flushSync(() => exportButtons[1].click())
+      selectExportMenuMode('with-questions')
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+      expect(click.mock.instances[0].download).toMatch(/^Side Chat Session token=\[REDACTED\]-\d{8}-\d{6}\.html$/)
       const turnHtml = await readHtml(save.mock.calls[0][0])
       const turnDoc = new DOMParser().parseFromString(turnHtml, 'text/html')
       expect(turnDoc.title).toBe('Side Chat Session token=[REDACTED]')
@@ -228,10 +257,10 @@ describe('offline conversation HTML', () => {
       expect(turnHtml).toContain('SIDE_A2')
       expect(turnHtml).not.toMatch(/PRIVATE_SENTINEL|SIDE_Q1|SIDE_A1/)
 
-      const result = await downloadMessages(messages, sideChatConfig.sessionTitle)
+      const result = await downloadMessages(messages, sideChatConfig.sessionTitle, { suffix: 'Side chat' })
       expect(result.visible).toBe(4)
       expect(click).toHaveBeenCalledTimes(2)
-      expect(click.mock.instances[1].download).toMatch(/^QuickForge-side-chat-\d+\.html$/)
+      expect(click.mock.instances[1].download).toMatch(/^Side Chat Session token=\[REDACTED\]-Side chat-\d{8}-\d{6}\.html$/)
       const fullHtml = await readHtml(save.mock.calls[1][0])
       const fullDoc = new DOMParser().parseFromString(fullHtml, 'text/html')
       expect(fullDoc.title).toBe('Side Chat Session token=[REDACTED]')
@@ -241,10 +270,18 @@ describe('offline conversation HTML', () => {
       expect(fullHtml).toContain('SIDE_A2')
       expect(fullHtml).not.toContain('PRIVATE_SENTINEL')
 
+      const answersOnly = await downloadMessages(messages, sideChatConfig.sessionTitle, { suffix: 'Side chat', includeQuestions: false })
+      expect(answersOnly.visible).toBe(2)
+      expect(click).toHaveBeenCalledTimes(3)
+      const answersOnlyHtml = await readHtml(save.mock.calls[2][0])
+      expect(answersOnlyHtml).toContain('SIDE_A1')
+      expect(answersOnlyHtml).toContain('SIDE_A2')
+      expect(answersOnlyHtml).not.toMatch(/SIDE_Q1|SIDE_Q2/)
+
       const aborted = new AbortController()
       aborted.abort()
-      await expect(downloadMessages(messages, 'Aborted', 'QuickForge-side-chat', aborted.signal)).rejects.toThrow()
-      expect(click).toHaveBeenCalledTimes(2)
+      await expect(downloadMessages(messages, 'Aborted', { suffix: 'Side chat', signal: aborted.signal })).rejects.toThrow()
+      expect(click).toHaveBeenCalledTimes(3)
     } finally {
       root.unmount()
     }
@@ -285,6 +322,12 @@ describe('offline conversation HTML', () => {
     expect(doc.querySelector('.tool')?.textContent).not.toMatch(/privacy|隐私/i)
     expect(doc.querySelector('a[href],button:enabled,script,iframe,object')).toBeNull()
     expect(doc.querySelector('meta[http-equiv]')?.getAttribute('content')).toContain("default-src 'none'")
+
+    const answersOnly = await buildTranscript('workspace', undefined, { includeQuestions: false })
+    const answersOnlyHtml = await readHtml(answersOnly.blob)
+    expect(answersOnly.visible).toBe(260)
+    expect(answersOnlyHtml).not.toContain('FIRST')
+    expect(answersOnlyHtml).toContain('LAST')
   })
 
   it('has no 128-page ceiling and refuses unauthorized, empty, stale or discontinuous pages before downloading', async () => {

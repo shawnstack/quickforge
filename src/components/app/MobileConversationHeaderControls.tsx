@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Archive, ChevronDown, ChevronRight, Download, FileDiff, Loader2, Pencil, Pin, PinOff, Share2, ShieldAlert, SquarePen } from 'lucide-react'
+import { Archive, ChevronDown, ChevronRight, FileDiff, Loader2, Pencil, Pin, PinOff, Share2, ShieldAlert, SquarePen } from 'lucide-react'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { ExportMenuAccordionItem } from '@/components/chat/export/ExportMenuPopover'
 import type { TodoWriteItem } from '@/components/chat/panel-decoration/todo-write-summary'
 import type { GitChangedFile } from '@/components/workspace/workspace-types'
 import { TodoStatusIcon } from '@/lib/todo-status-icon'
@@ -155,8 +156,8 @@ export function MobileConversationActionSheet({
   onTogglePinned: () => void
   onRename: () => void
   onShare: () => void
-  exporting: boolean
-  onExport: () => void
+  exporting?: boolean
+  onExport?: (options?: { includeQuestions?: boolean }) => void
   onArchive: () => void
 }) {
   const runAction = (action: () => void) => {
@@ -215,16 +216,13 @@ export function MobileConversationActionSheet({
           <Share2 className="size-[18px] text-muted-foreground" />
           <span>{t('shareSession')}</span>
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="quickforge-mobile-sheet-action flex min-h-12 w-full items-center gap-3 px-3.5 text-left text-sm font-medium text-foreground"
-          onClick={onExport}
-          disabled={exporting}
-        >
-          <Download className="size-[18px] text-muted-foreground" />
-          <span>{exporting ? t('exportBusy') : t('exportHtml')}</span>
-        </button>
+        {onExport ? (
+          <ExportMenuAccordionItem
+            mobile
+            exporting={exporting}
+            onSelect={(includeQuestions) => onExport({ includeQuestions })}
+          />
+        ) : null}
         {!isBotSession ? (
           <button
             type="button"

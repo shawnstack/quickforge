@@ -46,28 +46,36 @@ describe('Workspace side chat tab', () => {
     expect(toolbarSource).not.toContain('lg:inline-flex')
   })
 
-  it('is a single runtime-only tab excluded from persistence', () => {
+  it('is a single-instance tab persisted per session and deduplicated on restore', () => {
     const tabs: WorkspacePanelTab[] = [
       { id: 'files-1', kind: 'files' },
       { id: 'side-chat-2', kind: 'side-chat' },
     ]
-    expect(serializePanelTabs(tabs, 'side-chat-2').tabs).toEqual([{ id: 'files-1', kind: 'files' }])
-    expect(normalizePersistedPanelTabs([{ id: 'side-chat-1', kind: 'side-chat' }])).toEqual([])
+    expect(serializePanelTabs(tabs, 'side-chat-2')).toEqual({
+      tabs: [
+        { id: 'files-1', kind: 'files' },
+        { id: 'side-chat-2', kind: 'side-chat' },
+      ],
+      activePanelTabId: 'side-chat-2',
+      readerNavigationVisible: true,
+    })
+    expect(normalizePersistedPanelTabs([
+      { id: 'side-chat-1', kind: 'side-chat' },
+      { id: 'side-chat-2', kind: 'side-chat' },
+    ])).toEqual([{ id: 'side-chat-1', kind: 'side-chat' }])
     expect(tabSource).toContain("kind === 'review' || kind === 'side-chat'")
   })
 
-  it('keeps stable agent/text memory and clears both on destructive lifecycles', () => {
+  it('isolates side chat agents and drafts per session, hydrates server history, and clears only on explicit clear', () => {
     const sideChatPanelSource = readFileSync(new URL('../../src/hooks/useSideChatPanel.ts', import.meta.url), 'utf8')
-    expect(sideChatPanelSource).toContain('useState(() => new SideChatAgent(')
-    expect(sideChatPanelSource).toContain("const sideChatDraftRef = useRef('')")
-    expect(sideChatPanelSource).toContain('set: (text: string) =>')
-    expect(sideChatPanelSource).toContain("sideChatDraftRef.current = ''")
-    expect(sideChatPanelSource).toContain('sideChatAgent.reset()')
+    expect(sideChatPanelSource).toContain('createSideChatSessionPool')
+    expect(sideChatPanelSource).toContain('fetchSideChatHistory')
+    expect(sideChatPanelSource).toContain('clearSideChatHistory')
     expect(sideChatPanelSource).toContain('sideChatAgent.setContext({ sessionId: currentSessionId, model })')
     expect(appSource).toContain('sideChatEnabled={Boolean(agentManager.currentSessionId) && !needsModelSetup}')
-    expect(tabSource).toContain("if (closingTab?.kind === 'side-chat') clearSideChat()")
-    expect(tabSource).toContain("if (activeTab.kind !== 'side-chat' && panelTabs.some((tab) => tab.kind === 'side-chat')) clearSideChat()")
-    expect(tabSource).toContain("if (panelTabs.some((tab) => tab.kind === 'side-chat')) clearSideChat()")
+    expect(tabSource).not.toContain("if (closingTab?.kind === 'side-chat') clearSideChat()")
+    expect(inspectorSource).toContain('data-quickforge-action="clear-side-chat"')
+    expect(inspectorSource).toContain('sideChatExport={{ agent: sideChatAgent, revision: sideChatRevision, sessionId, sessionTitle, onClear: onClearSideChat }}')
     expect(appSource).not.toContain('useSideChatModelActions')
     expect(appSource).not.toContain('onOpenSideChatModelSelector')
     expect(inspectorSource).not.toContain('onSideChatRevisionChange')

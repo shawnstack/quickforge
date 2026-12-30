@@ -18,6 +18,8 @@ import {
   shouldHandleWorkspaceInspectorRequest,
   workspaceInspectorRuntimeScopeMatches,
 } from '@/components/workspace/workspace-inspector-request'
+import { readPersistedInspectorOpen } from '@/components/workspace/workspace-inspector-tabs'
+import { sessionInspectorStateStore } from '@/components/workspace/inspector-state-client'
 import type { WorkspaceInspectorOpenRequestInput, WorkspaceInspectorRuntimeScope } from '@/components/workspace/workspace-types'
 import { useAppLoadingEffects, useAppLoadingTransitions } from '@/hooks/useAppLoadingTransitions'
 import { useCrossTabSync } from '@/hooks/useCrossTabSync'
@@ -96,19 +98,27 @@ function MainApp() {
   useLayoutEffect(() => {
     workspaceInspectorScopeRef.current = workspaceInspectorScope
   }, [workspaceInspectorScope, workspaceInspectorScopeRef])
+  const isMobileViewport = useMobileViewport(mobileShell)
   const workspaceInspectorOpenScopeId = useUIStore((s) => s.workspaceInspectorOpenScopeId)
   const setWorkspaceInspectorOpenScopeId = useUIStore((s) => s.setWorkspaceInspectorOpenScopeId)
+  const workspaceInspectorOpenTouchedScopeRef = useRef<string | null>(null)
   const [workspaceInspectorObservedScopeId, setWorkspaceInspectorObservedScopeId] = useState(workspaceInspectorRuntimeScopeId)
   if (workspaceInspectorObservedScopeId !== workspaceInspectorRuntimeScopeId) {
     setWorkspaceInspectorObservedScopeId(workspaceInspectorRuntimeScopeId)
-    setWorkspaceInspectorOpenScopeId(null)
+    const persistedOpen = !isMobileViewport && agentManager.currentSessionId
+      ? readPersistedInspectorOpen(workspaceInspectorProjectId, agentManager.currentSessionId) === true
+      : false
+    setWorkspaceInspectorOpenScopeId(persistedOpen ? workspaceInspectorRuntimeScopeId : null)
   }
   const workspaceInspectorOpen = workspaceInspectorOpenScopeId === workspaceInspectorRuntimeScopeId
+  const workspaceInspectorOpenRef = useRef(workspaceInspectorOpen)
+  useLayoutEffect(() => {
+    workspaceInspectorOpenRef.current = workspaceInspectorOpen
+  }, [workspaceInspectorOpen])
   const [desktopInspectorViewport, setDesktopInspectorViewport] = useState(false)
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
   const handleSidebarWidthChange = useCallback((width: number) => setSidebarWidth(width), [setSidebarWidth])
-  const isMobileViewport = useMobileViewport(mobileShell)
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined
@@ -190,13 +200,26 @@ function MainApp() {
     setRestoredDraft((current) => current?.id === id ? undefined : current)
   }, [setRestoredDraft])
 
+  const persistWorkspaceInspectorOpen = useCallback((projectId: string, open: boolean, runtimeScopeId = workspaceInspectorRuntimeScopeId) => {
+    workspaceInspectorOpenTouchedScopeRef.current = runtimeScopeId
+    const sessionId = currentSessionIdRef.current
+    if (!sessionId) return
+    sessionInspectorStateStore.patchState(projectId, sessionId, { open })
+  }, [currentSessionIdRef, workspaceInspectorRuntimeScopeId])
+
+  const handleSetWorkspaceInspectorOpenScopeId = useCallback((scopeId: string | null) => {
+    setWorkspaceInspectorOpenScopeId(scopeId)
+    persistWorkspaceInspectorOpen(workspaceInspectorProjectId, scopeId === workspaceInspectorRuntimeScopeId)
+  }, [persistWorkspaceInspectorOpen, setWorkspaceInspectorOpenScopeId, workspaceInspectorProjectId, workspaceInspectorRuntimeScopeId])
+
   const requestWorkspaceInspector = useCallback((request: WorkspaceInspectorOpenRequestInput, scope = workspaceInspectorScope) => {
     if (!workspaceInspectorRuntimeScopeMatches(scope, workspaceInspectorScopeRef.current)) return false
     workspaceInspectorRequestIdRef.current += 1
     setWorkspaceInspectorRequest({ ...request, scope, id: workspaceInspectorRequestIdRef.current })
     setWorkspaceInspectorOpenScopeId(scope.runtimeScopeId)
+    persistWorkspaceInspectorOpen(scope.projectId, true, scope.runtimeScopeId)
     return true
-  }, [setWorkspaceInspectorOpenScopeId, setWorkspaceInspectorRequest, workspaceInspectorRequestIdRef, workspaceInspectorScope, workspaceInspectorScopeRef])
+  }, [persistWorkspaceInspectorOpen, setWorkspaceInspectorOpenScopeId, setWorkspaceInspectorRequest, workspaceInspectorRequestIdRef, workspaceInspectorScope, workspaceInspectorScopeRef])
 
   const handleWorkspaceInspectorRequest = useCallback((id: number) => {
     setWorkspaceInspectorRequest((current) => {
@@ -245,7 +268,25 @@ function MainApp() {
 
   const handleWorkspaceInspectorOpenChange = useCallback((open: boolean) => {
     setWorkspaceInspectorOpenScopeId(open ? workspaceInspectorRuntimeScopeId : null)
-  }, [setWorkspaceInspectorOpenScopeId, workspaceInspectorRuntimeScopeId])
+    persistWorkspaceInspectorOpen(workspaceInspectorProjectId, open)
+  }, [persistWorkspaceInspectorOpen, setWorkspaceInspectorOpenScopeId, workspaceInspectorProjectId, workspaceInspectorRuntimeScopeId])
+
+  // 切入真实会话时从服务端 SQLite 同步右侧面板展开态与标签页；离开前先 flush 挂起写入。
+  useEffect(() => {
+    const sessionId = agentManager.currentSessionId
+    if (!sessionId) return undefined
+    let active = true
+    const scopeId = workspaceInspectorRuntimeScopeId
+    const projectId = workspaceInspectorProjectId
+    if (workspaceInspectorOpenTouchedScopeRef.current === scopeId && workspaceInspectorOpenRef.current) {
+      sessionInspectorStateStore.patchState(projectId, sessionId, { open: true })
+    }
+    void sessionInspectorStateStore.hydrateSession(projectId, sessionId).then((remote) => {
+      if (!active || !remote || isMobileViewport || workspaceInspectorScopeRef.current.runtimeScopeId !== scopeId || workspaceInspectorOpenTouchedScopeRef.current === scopeId) return
+      setWorkspaceInspectorOpenScopeId(remote.open ? scopeId : null)
+    })
+    return () => { active = false; void sessionInspectorStateStore.flushSession(sessionId, true) }
+  }, [agentManager.currentSessionId, isMobileViewport, setWorkspaceInspectorOpenScopeId, workspaceInspectorProjectId, workspaceInspectorRuntimeScopeId, workspaceInspectorScopeRef])
 
   const session = useAppSessionController({
     core,
@@ -301,7 +342,7 @@ function MainApp() {
     workspaceInspectorProjectId,
     workspaceInspectorRuntimeScopeId,
     workspaceInspectorOpen,
-    setWorkspaceInspectorOpenScopeId,
+    setWorkspaceInspectorOpenScopeId: handleSetWorkspaceInspectorOpenScopeId,
     handleWorkspaceInspectorOpenChange,
     requestWorkspaceInspector,
     handleWorkspaceInspectorRequest,

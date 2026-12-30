@@ -1,7 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- static HTML serializer, never mounted by React */
 import { Fragment, isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Bot, UserRound } from 'lucide-react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { CardElement } from 'simple-intelligent-ui'
@@ -65,14 +64,14 @@ function AssistantText({ text }: { text: string }) {
   })}{reply.issues.length || reply.pending ? <small className="missing">{t('exportCardWarning')}</small> : null}</>
 }
 
-function Tool({ name, timestamp, status }: { name?: string; timestamp?: number; status: string }) {
-  return <details className="tool"><summary>{name} · {status}</summary><Time value={timestamp} /></details>
-}
-
-function Time({ value }: { value?: number }) {
+function renderTime(value?: number) {
   if (!Number.isFinite(value)) return null
   const date = new Date(value!)
   return Number.isNaN(date.valueOf()) ? null : <time dateTime={date.toISOString()}>{date.toLocaleString()}</time>
+}
+
+function Tool({ name, timestamp, status }: { name?: string; timestamp?: number; status: string }) {
+  return <details className="tool"><summary>{name} · {status}</summary>{renderTime(timestamp)}</details>
 }
 
 function partView(part: ExportPart, user: boolean, timestamp?: number) {
@@ -101,12 +100,12 @@ export function renderRow(row: ExportRow) {
   }
   if ((row.role !== 'assistant' && row.role !== 'user') || !Array.isArray(row.parts)) throw new Error('Invalid transcript row')
   const user = row.role === 'user'
-  const Avatar = user ? UserRound : Bot
   const parts = row.parts.map(part => partView(part, user, row.timestamp)).filter(Boolean)
   if (!parts.length) return ''
+  const time = renderTime(row.timestamp)
   return renderToStaticMarkup(<article className={`qf-${row.role}-message`}>
-    <header><Avatar size={26} />{user ? t('exportUser') : 'QuickForge'}<Time value={row.timestamp} /></header>
     <div className={user ? 'user-message-container' : undefined}>{parts.map((part, i) => <Fragment key={i}>{part}</Fragment>)}</div>
+    {time ? <footer>{time}</footer> : null}
   </article>, { identifierPrefix: `msg${row.seq}-` })
 }
 

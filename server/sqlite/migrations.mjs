@@ -1,6 +1,7 @@
 import { LEGACY_COMPAT_TABLES, LEGACY_DROPPED_COLUMNS, LEGACY_MIGRATIONS } from './legacy-migrations.mjs'
 import { SESSION_BROWSER_HISTORY_SQL } from './browser-history-schema.mjs'
 import { LAN_PAIRING_SCHEMA_SQL } from './lan-pairing-schema.mjs'
+import { SESSION_SIDE_PANEL_SCHEMA_SQL } from './side-panel-schema.mjs'
 
 export const BASELINE_VERSION = 19
 
@@ -330,6 +331,13 @@ export const SQLITE_MIGRATIONS = Object.freeze([
     name: 'lan_pairing_tables',
     up(database) {
       database.exec(LAN_PAIRING_SCHEMA_SQL)
+    },
+  }),
+  Object.freeze({
+    version: BASELINE_VERSION + 7,
+    name: 'session_side_panels',
+    up(database) {
+      database.exec(SESSION_SIDE_PANEL_SCHEMA_SQL)
     },
   }),
 ])

@@ -93,7 +93,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     )),
     [canUseTerminal, hideFileChanges, sideChatEnabled],
   )
-  const tabState = useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges })
+  const tabState = useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges, sideChatEnabled })
   const { panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, draggingPanelTabId, menuOpen, setMenuOpen, tabListOpen, setTabListOpen, readerNavigationVisible, setReaderNavigationVisible, openPanelTabRef, openSubagentRunTabRef, openWorkflowRunTabRef, openBotProcessTabRef } = tabState
 
   const [reviewFilterOpen, setReviewFilterOpen] = useState(false)
@@ -261,7 +261,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
 
   useInspectorGitDemand({ ...gitState, projectId, activePanelTab, loadGitStatus: git.loadGitStatus })
 
-  useInspectorTabsEffects({ ...tabState, projectId, sessionId })
+  useInspectorTabsEffects({ ...tabState, projectId, sessionId, canUseTerminal, hideFileChanges, sideChatEnabled })
 
   const {
     openFileTab,
@@ -409,7 +409,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             globalTerminalOpen={globalTerminalOpen}
             onShowGlobalTerminal={onShowGlobalTerminal}
             onOpenChange={onOpenChange} toggleFullscreen={toggleFullscreen}
-            sideChatExport={{ agent: sideChatAgent, revision: sideChatRevision, sessionId, sessionTitle }}
+            sideChatExport={{ agent: sideChatAgent, revision: sideChatRevision, sessionId, sessionTitle, onClear: onClearSideChat }}
           />
         )}
 
@@ -418,7 +418,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
               {t('mobileDesktopOnlyHint')}
             </div>
-          ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'bot-process' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'browser' ? (
+          ) : !project?.id && activePanelTab?.kind !== 'goal' && activePanelTab?.kind !== 'subagent' && activePanelTab?.kind !== 'workflow' && activePanelTab?.kind !== 'bot-process' && activePanelTab?.kind !== 'side-chat' && activePanelTab?.kind !== 'background-tasks' && activePanelTab?.kind !== 'browser' && !(activePanelTab?.kind === 'reader' && activeReaderTab?.source === 'command-log') ? (
             <div className="p-4 text-sm text-muted-foreground">{t('workspaceSelectProject')}</div>
           ) : !activePanelTab ? (
             <WorkspacePanelLanding

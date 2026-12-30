@@ -12,6 +12,7 @@ vi.mock('react', async () => (await import('./helpers/hook-lifecycle')).hookRunt
 vi.mock('@/lib/subagent-run-detail', () => ({ subagentRunStore }))
 
 import { useInspectorTabsState, useInspectorTabsEffects, useInspectorTabsActions } from '../../src/components/workspace/useInspectorTabs'
+import { sessionInspectorStateStore } from '../../src/components/workspace/inspector-state-client'
 
 function useCurrentTabs(props: ReturnType<typeof inputs>) {
   const state = useInspectorTabsState(props)
@@ -32,8 +33,8 @@ type TabResult = {
 function inputs() { return { project: { id: 'p' }, sessionId: 's' as string | undefined, canUseTerminal: true, onOpenChange: vi.fn(), onClearSideChat: vi.fn() } }
 let lifecycle: HookLifecycle
 let storage: Map<string, string>
-beforeEach(() => { lifecycle = new HookLifecycle(); storage = new Map(); listeners.clear(); vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) }) })
-afterEach(() => { lifecycle.unmount(); vi.unstubAllGlobals() })
+beforeEach(() => { lifecycle = new HookLifecycle(); storage = new Map(); listeners.clear(); sessionInspectorStateStore.clearMemoryCache(); vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) }) })
+afterEach(() => { lifecycle.unmount(); sessionInspectorStateStore.clearMemoryCache(); vi.unstubAllGlobals() })
 
 it('reuses review and browser tabs, updates review view and reload nonce, but allows multiple files tabs', () => {
   const props = inputs(); const render = () => lifecycle.render(() => useTabs(props))
@@ -46,14 +47,14 @@ it('reuses review and browser tabs, updates review view and reload nonce, but al
   render().openPanelTab('files'); render().openPanelTab('files')
   expect(render().panelTabs.map((tab) => tab.kind)).toEqual(['review', 'browser', 'files', 'files'])
 })
-it('reorders and selects the adjacent tab on close, clearing side chat only when removed', () => {
+it('reorders and selects the adjacent tab on close without clearing persisted side chat history', () => {
   const props = inputs(); const render = () => lifecycle.render(() => useTabs(props))
   const first = render().openPanelTab('files'); const second = render().openPanelTab('files'); const side = render().openPanelTab('side-chat')
   render().handlePanelTabDragEnd({ active: { id: side.id }, over: { id: first.id } })
   expect(render().panelTabs.map((tab) => tab.id)).toEqual([side.id, first.id, second.id])
   render().closePanelTab(side.id)
   expect(render().activePanelTabId).toBe(first.id)
-  expect(props.onClearSideChat).toHaveBeenCalledOnce()
+  expect(props.onClearSideChat).not.toHaveBeenCalled()
   render().closeOtherPanelTabs(); expect(render().panelTabs).toHaveLength(1)
   render().closePanelTab(first.id); expect(render().activePanelTabId).toBeUndefined()
   expect(props.onOpenChange).toHaveBeenLastCalledWith(false)
@@ -94,7 +95,7 @@ it('drops persisted files/review tabs when file changes are hidden, keeping the 
   const renderPlain = () => lifecycle.render(() => useTabs(plain))
   expect(renderPlain().panelTabs.map((tab) => tab.kind)).toEqual(['files', 'review'])
 })
-it('does not persist deferred tabs until session promotion, and does not persist runtime Goal/subagent tabs', () => {
+it('does not persist deferred tabs until session promotion, and persists valid Goal tabs while dropping malformed subagent tabs', () => {
   const props = inputs(); props.sessionId = undefined
   const render = () => lifecycle.render(() => useTabs(props))
   const browser = render().openPanelTab('browser', 'browser', { url: 'https://example.com' }); render()
@@ -103,15 +104,15 @@ it('does not persist deferred tabs until session promotion, and does not persist
   expect(render().panelTabs[0].id).toBe(browser.id)
   render().setPanelTabs([...render().panelTabs, { id: 'goal-1', kind: 'goal', goal: { sessionId: 'promoted', goalId: 'g', view: 'progress' } }, { id: 'subagent-1', kind: 'subagent' }]); render()
   const saved = JSON.parse(storage.get(tabs.workspaceInspectorTabsStorageKey('p', 'promoted'))!)
-  expect(saved.tabs.map((tab: WorkspacePanelTab) => tab.kind)).toEqual(['browser'])
+  expect(saved.tabs.map((tab: WorkspacePanelTab) => tab.kind)).toEqual(['browser', 'goal'])
   expect(listeners.size).toBe(1)
   lifecycle.unmount(); expect(listeners.size).toBe(0)
 })
-it('close all clears side chat and closes Inspector without leaving an active tab', () => {
+it('close all closes Inspector without leaving an active tab and preserves persisted side chat history', () => {
   const props = inputs(); const render = () => lifecycle.render(() => useTabs(props))
   render().openPanelTab('side-chat'); render().openPanelTab('files'); render().closeAllPanelTabs()
   expect(render().panelTabs).toEqual([]); expect(render().activePanelTabId).toBeUndefined()
-  expect(props.onClearSideChat).toHaveBeenCalledOnce(); expect(props.onOpenChange).toHaveBeenCalledWith(false)
+  expect(props.onClearSideChat).not.toHaveBeenCalled(); expect(props.onOpenChange).toHaveBeenCalledWith(false)
 })
 
 it('does not steal focus from the active tab when reusing an existing agent-browser tab with focusIfExisting false', () => {

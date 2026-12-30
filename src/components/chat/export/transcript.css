@@ -14,11 +14,10 @@ body { margin: 0; color: var(--foreground); background: var(--background); font:
 main { margin: auto; padding: 24px clamp(14px,4vw,36px) 60px; max-width: var(--quickforge-chat-content-max-width, 900px); }
 main > header { padding-bottom: 16px; border-bottom: 1px solid var(--border); }
 main > header h1 { font-size: 1.3rem; margin: 0; }
-article { margin: 26px 0; min-width: 0; }
-article > header { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 8px; }
-article > header svg { padding: 4px; border-radius: 50%; background: var(--muted); }
-article > header time, small, .missing, .tool { color: var(--muted-foreground); font-weight: normal; font-size: 12px; }
-.qf-user-message > header { flex-direction: row-reverse; }
+article { margin: 22px 0; min-width: 0; }
+article > footer { margin-top: 6px; line-height: 1.2; }
+.qf-user-message > footer { text-align: right; }
+article > footer time, small, .missing, .tool { color: var(--muted-foreground); font-weight: normal; font-size: 12px; }
 .user-message-container { margin-left: auto; width: fit-content; max-width: 78%; padding: 8px 16px; border-radius: 15px; background: color-mix(in oklab, var(--primary) 3%, var(--card)); border: 1px solid color-mix(in oklab, var(--primary) 8%, var(--border)); }
 .dark .user-message-container { background: color-mix(in oklab, var(--primary) 6%, var(--card)); }
 .qf-markdown-block > :last-child { margin-bottom: 0; }

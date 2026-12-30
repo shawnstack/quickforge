@@ -2,7 +2,12 @@ import type { AgentEvent, AgentMessage, AgentState, ThinkingLevel } from '@earen
 import type { Api, AssistantMessage, Model, Usage } from '@earendil-works/pi-ai'
 import type { AgentAccessMode } from '@/lib/types'
 import { modelReferenceFromModel, type ModelReference } from '@/lib/model-reference'
-import { streamSideChat, type SideChatMessage, type SideChatStreamOptions } from './side-chat-client'
+import {
+  streamSideChat,
+  type SideChatHistoryMessage,
+  type SideChatMessage,
+  type SideChatStreamOptions,
+} from './side-chat-client'
 
 export const MAX_SIDE_CHAT_MESSAGES = 40
 const MAX_SIDE_CHAT_INPUT_CHARS = 12_000
@@ -103,6 +108,7 @@ export class SideChatAgent {
   private streamingMessage: AgentMessage | undefined
   private readonly pendingToolCalls = new Set<string>()
   private errorMessage: string | undefined
+  private mutationVersion = 0
 
   readonly state: SideChatAgentState
 
@@ -150,10 +156,41 @@ export class SideChatAgent {
     this.state.thinkingLevel = 'off'
   }
 
+  getMutationVersion(): number {
+    return this.mutationVersion
+  }
+
+  /** 用服务端历史水合本地消息；流式运行中或本地已有新变更时跳过，防止旧响应覆盖。 */
+  hydrate(history: readonly SideChatHistoryMessage[], expectedMutationVersion?: number): boolean {
+    if (this.activeRun || this.isStreaming) return false
+    if (expectedMutationVersion !== undefined && this.mutationVersion !== expectedMutationVersion) return false
+    const hydrated: AgentMessage[] = []
+    for (const item of history) {
+      if (!item || (item.role !== 'user' && item.role !== 'assistant') || typeof item.content !== 'string') continue
+      const timestamp = typeof item.timestamp === 'number' && Number.isFinite(item.timestamp) ? item.timestamp : Date.now()
+      if (item.role === 'user') {
+        if (!item.content.trim()) continue
+        hydrated.push({ role: 'user', content: item.content, timestamp })
+        continue
+      }
+      const message = assistantMessage(this.state.model, item.content)
+      message.timestamp = timestamp
+      message.stopReason = item.stopReason === 'error' || item.stopReason === 'aborted' ? item.stopReason : 'stop'
+      if (typeof item.errorMessage === 'string' && item.errorMessage) {
+        message.errorMessage = item.errorMessage
+      }
+      hydrated.push(message)
+    }
+    this.messages = hydrated.slice(-MAX_SIDE_CHAT_MESSAGES)
+    this.errorMessage = undefined
+    return true
+  }
+
   async prompt(input: string | AgentMessage | AgentMessage[]): Promise<void> {
     if (this.activeRun || this.isStreaming) return
     const content = promptText(input).slice(0, MAX_SIDE_CHAT_INPUT_CHARS)
     if (!content.trim()) return
+    this.mutationVersion += 1
 
     const userMessage: AgentMessage = { role: 'user', content, timestamp: Date.now() }
     const responseMessage = assistantMessage(this.state.model)
@@ -203,6 +240,7 @@ export class SideChatAgent {
   }
 
   reset(): void {
+    this.mutationVersion += 1
     this.abort()
     this.messages = []
     this.isStreaming = false

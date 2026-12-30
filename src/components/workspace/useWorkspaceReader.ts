@@ -209,14 +209,23 @@ export function useWorkspaceReader({ projectId, worktreePath, projectGuardRef, p
   }, [])
 
   useEffect(() => {
-    if (!projectId) return
     const loadingReaders = panelTabs.flatMap((tab) => {
       if (tab.kind !== 'reader') return []
       return (tab.readerTabs || [])
-        .filter((reader) => reader.loading && reader.mode === 'file' && reader.source !== 'command-log')
+        .filter((reader) => reader.loading && reader.mode === 'file')
         .map((reader) => ({ panelTabId: tab.id, reader }))
     })
     for (const { panelTabId, reader } of loadingReaders) {
+      if (reader.source === 'command-log') {
+        if (!reader.sessionId) continue
+        const scopeProjectId = projectId ?? 'global-workspace'
+        const key = `${scopeProjectId}:${reader.id}`
+        if (loadingReaderKeysRef.current.has(key)) continue
+        const projectToken = projectGuardRef.current.token(scopeProjectId)
+        void loadCommandLogIntoReaderTab(panelTabId, reader.id, reader.path, reader.sessionId, projectToken)
+        continue
+      }
+      if (!projectId) continue
       const key = `${projectId}:${reader.id}`
       if (loadingReaderKeysRef.current.has(key)) continue
       const projectToken = projectGuardRef.current.token(projectId)
@@ -224,7 +233,7 @@ export function useWorkspaceReader({ projectId, worktreePath, projectGuardRef, p
       refreshedReaderIdsRef.current.delete(reader.id)
       void loadReaderFileFromCacheOrServer(panelTabId, reader.id, reader.path, projectToken, { bypassCacheRead })
     }
-  }, [loadReaderFileFromCacheOrServer, panelTabs, projectGuardRef, projectId])
+  }, [loadCommandLogIntoReaderTab, loadReaderFileFromCacheOrServer, panelTabs, projectGuardRef, projectId])
 
   /** 打开命令日志只读标签页，绕过工作区文件缓存直接走受限命令日志接口。 */
   async function openCommandLogTab(logPath: string, logSessionId: string, label?: string) {

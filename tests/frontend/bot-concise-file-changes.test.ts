@@ -183,7 +183,7 @@ describe('bot 模式文件变更收敛的接线', () => {
   it('bot 语境下右侧检查器隐藏 files/review，并忽略 review 请求', () => {
     const inspector = sourceOf('components/workspace/WorkspaceInspector.tsx')
     expect(inspector).toContain("(!hideFileChanges || (item.kind !== 'files' && item.kind !== 'review'))")
-    expect(inspector).toContain('useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges })')
+    expect(inspector).toContain('useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges, sideChatEnabled })')
     expect(inspector).toContain("if (request.kind === 'review' && !hideFileChanges) {")
     expect(inspector).toContain("!(hideFileChanges && (request.kind === 'review' || request.kind === 'files'))")
     const viewProps = sourceOf('components/app/app-view-props.ts')

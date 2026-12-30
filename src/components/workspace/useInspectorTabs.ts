@@ -5,7 +5,8 @@ import type { WorkspacePanelView } from './workspace-types'
 import { subagentRunStore, type SubagentRunPayload } from '@/lib/subagent-run-detail'
 import { workflowRunStore, type WorkflowRunPayload } from '@/lib/workflow-run-payload'
 import { findBrowserTabToReuse } from './workspace-tab-file-path'
-import { nextPanelTabIndexFromTabs, readPersistedPanelTabs, reorderPanelTabs, resolveDefaultBrowserSessionId, updateSubagentRunTab, updateWorkflowRunTab, upsertBotProcessTab, upsertSubagentRunTab, upsertWorkflowRunTab, writePersistedPanelTabs } from './workspace-inspector-tabs'
+import { nextPanelTabIndexFromTabs, readPersistedPanelTabs, reorderPanelTabs, resolveDefaultBrowserSessionId, serializePanelTabs, updateSubagentRunTab, updateWorkflowRunTab, upsertBotProcessTab, upsertSubagentRunTab, upsertWorkflowRunTab, writePersistedPanelTabs } from './workspace-inspector-tabs'
+import { sessionInspectorStateStore } from './inspector-state-client'
 import type { BotProcessTabPayload } from '@/lib/bot-process-turn'
 import type { PersistedWorkspaceInspectorTabs, ReaderTab, WorkspacePanelPrimaryTabKind, WorkspacePanelTab, WorkspacePanelTabKind } from './workspace-inspector-tabs'
 
@@ -13,9 +14,28 @@ export function viewFromPanelKind(kind: WorkspacePanelPrimaryTabKind): Workspace
   return kind === 'review' ? 'changes' : kind === 'side-chat' ? 'files' : kind
 }
 
+function filterAvailablePanelTabs(
+  tabs: WorkspacePanelTab[],
+  options: { canUseTerminal: boolean; hideFileChanges?: boolean; sideChatEnabled?: boolean },
+): WorkspacePanelTab[] {
+  return tabs.filter((tab) => (
+    (options.canUseTerminal || tab.kind !== 'terminal')
+    && (options.sideChatEnabled !== false || tab.kind !== 'side-chat')
+    && (!options.hideFileChanges || (tab.kind !== 'files' && tab.kind !== 'review'))
+  ))
+}
+
+function tabsPersistSignature(
+  tabs: WorkspacePanelTab[],
+  activePanelTabId: string | undefined,
+  readerNavigationVisible: boolean,
+): string {
+  return JSON.stringify(serializePanelTabs(tabs, activePanelTabId, readerNavigationVisible))
+}
+
 // Preserve the original mount-only storage snapshot and ref-based counter initialization.
 /* eslint-disable react-hooks/refs */
-export function useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges = false }: { project?: { id: string }; sessionId?: string; canUseTerminal: boolean; hideFileChanges?: boolean }) {
+export function useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges = false, sideChatEnabled = true }: { project?: { id: string }; sessionId?: string; canUseTerminal: boolean; hideFileChanges?: boolean; sideChatEnabled?: boolean }) {
   const initialPanelTabStateRef = useRef<PersistedWorkspaceInspectorTabs | undefined>(undefined)
 
   if (!initialPanelTabStateRef.current) {
@@ -25,10 +45,7 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal, hide
 
   const [panelTabs, setPanelTabs] = useState<WorkspacePanelTab[]>(() => {
     const tabs = initialPanelTabStateRef.current?.tabs ?? []
-    return tabs.filter((tab) => (
-      (canUseTerminal || tab.kind !== 'terminal')
-      && (!hideFileChanges || (tab.kind !== 'files' && tab.kind !== 'review'))
-    ))
+    return filterAvailablePanelTabs(tabs, { canUseTerminal, hideFileChanges, sideChatEnabled })
   })
 
   const [activePanelTabId, setActivePanelTabId] = useState<string | undefined>(() => initialPanelTabStateRef.current?.activePanelTabId)
@@ -55,7 +72,11 @@ export function useInspectorTabsState({ project, sessionId, canUseTerminal, hide
 
 type TabState = ReturnType<typeof useInspectorTabsState>
 
-export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, readerNavigationVisible, projectId = 'global-workspace', sessionId }: TabState & { projectId?: string; sessionId?: string }) {
+export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTabId, setActivePanelTabId, readerNavigationVisible, setReaderNavigationVisible, nextPanelTabIndexRef, projectId = 'global-workspace', sessionId, canUseTerminal = true, hideFileChanges = false, sideChatEnabled = true }: TabState & { projectId?: string; sessionId?: string; canUseTerminal?: boolean; hideFileChanges?: boolean; sideChatEnabled?: boolean }) {
+  const lastPersistedSignatureRef = useRef<string | null>(null)
+  const prevSessionIdRef = useRef<string | undefined>(sessionId)
+  const localMutatedRef = useRef(false)
+
   useEffect(() => {
     return subagentRunStore.subscribe((payload) => {
       setPanelTabs((current) => updateSubagentRunTab(current, payload))
@@ -68,9 +89,53 @@ export function useInspectorTabsEffects({ panelTabs, setPanelTabs, activePanelTa
     })
   }, [setPanelTabs])
 
+  // 订阅并拉取服务端落盘的右侧面板标签页，跨浏览器/重启无损恢复；若本地已修改则不覆盖。
   useEffect(() => {
+    if (!sessionId) return undefined
+    let active = true
+    const applyRemoteSnapshot = (remoteSessionId: string, snapshot: { tabs: WorkspacePanelTab[]; activePanelTabId?: string; readerNavigationVisible: boolean }) => {
+      if (!active || remoteSessionId !== sessionId || localMutatedRef.current) return
+      const filtered = filterAvailablePanelTabs(snapshot.tabs, { canUseTerminal, hideFileChanges, sideChatEnabled })
+      const nextActive = snapshot.activePanelTabId && filtered.some((tab) => tab.id === snapshot.activePanelTabId)
+        ? snapshot.activePanelTabId
+        : filtered[0]?.id
+      const nextReaderNav = snapshot.readerNavigationVisible !== false
+      nextPanelTabIndexRef.current = Math.max(nextPanelTabIndexRef.current, nextPanelTabIndexFromTabs(filtered))
+      lastPersistedSignatureRef.current = tabsPersistSignature(filtered, nextActive, nextReaderNav)
+      setPanelTabs(filtered)
+      setActivePanelTabId(nextActive)
+      setReaderNavigationVisible(nextReaderNav)
+    }
+    const unsubscribe = sessionInspectorStateStore.subscribe(applyRemoteSnapshot)
+    void sessionInspectorStateStore.hydrateSession(projectId, sessionId).then((snapshot) => {
+      if (snapshot) applyRemoteSnapshot(sessionId, snapshot)
+    })
+    return () => {
+      active = false
+      unsubscribe()
+      void sessionInspectorStateStore.flushSession(sessionId, true)
+    }
+  }, [canUseTerminal, hideFileChanges, nextPanelTabIndexRef, projectId, sessionId, setActivePanelTabId, setPanelTabs, setReaderNavigationVisible, sideChatEnabled])
+
+  useEffect(() => {
+    const prevSessionId = prevSessionIdRef.current
+    prevSessionIdRef.current = sessionId
     if (!sessionId) return
+    const signature = tabsPersistSignature(panelTabs, activePanelTabId, readerNavigationVisible)
+    // 首次挂载仅同步初始快照签名，避免在服务端 hydrate 完成前把空数组回写覆盖服务端。
+    if (lastPersistedSignatureRef.current === null && prevSessionId === sessionId) {
+      lastPersistedSignatureRef.current = signature
+      return
+    }
+    if (lastPersistedSignatureRef.current === signature && prevSessionId === sessionId) return
+    lastPersistedSignatureRef.current = signature
+    localMutatedRef.current = true
     writePersistedPanelTabs(projectId, sessionId, panelTabs, activePanelTabId, readerNavigationVisible)
+    sessionInspectorStateStore.patchState(projectId, sessionId, {
+      tabs: panelTabs,
+      activePanelTabId,
+      readerNavigationVisible,
+    })
   }, [activePanelTabId, panelTabs, projectId, readerNavigationVisible, sessionId])
 
   useEffect(() => {
@@ -185,8 +250,6 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
   }
 
   function closePanelTab(id: string) {
-    const closingTab = panelTabs.find((tab) => tab.id === id)
-    if (closingTab?.kind === 'side-chat') clearSideChat()
     setPanelTabs((prev) => {
       const index = prev.findIndex((tab) => tab.id === id)
       const next = prev.filter((tab) => tab.id !== id)
@@ -206,14 +269,12 @@ export function useInspectorTabsActions({ panelTabs, setPanelTabs, activePanelTa
   function closeOtherPanelTabs() {
     const activeTab = panelTabs.find((tab) => tab.id === activePanelTabId) ?? panelTabs[0]
     if (!activeTab) return
-    if (activeTab.kind !== 'side-chat' && panelTabs.some((tab) => tab.kind === 'side-chat')) clearSideChat()
     setPanelTabs([activeTab])
     setActivePanelTabId(activeTab.id)
     setTabListOpen(false)
   }
 
   function closeAllPanelTabs() {
-    if (panelTabs.some((tab) => tab.kind === 'side-chat')) clearSideChat()
     setPanelTabs([])
     setActivePanelTabId(undefined)
     setTabListOpen(false)

@@ -24,7 +24,8 @@
 | `hooks.mjs` | 48 | Hooks 手动测试与最近执行记录查询 |
 | `scheduled-tasks.mjs` | 199 | 定时任务管理路由（薄路由层）；领域逻辑拆至 server 根目录 `scheduled-task-{store,executor,runner,instruction-parser}.mjs`，支持绑定 Agent Profile 与配置单任务执行模式 |
 | `shares.mjs` | 150 | 分享管理 |
-| `side-chat.mjs` | 320 | 独立、内存态 Side Chat 的纯模型 NDJSON 流路由；读取当前主会话上下文但固定 `tools: []`，不调用或写入主 Agent；纯文本安全投影在服务端最终模型解析后物化为 pi-ai 合法 user/assistant 消息，assistant 使用服务端模型字段与完整零 usage/cost |
+| `side-chat.mjs` | 430 | Side Chat 纯模型 NDJSON 流与历史落盘路由；读取当前主会话上下文但固定 `tools: []`，不写入主 Agent，并将侧聊对话自动持久化至 SQLite `session_side_chats`（随主会话外键级联删除） |
+| `inspector-state.mjs` | 70 | 右侧工作区面板（Workspace Inspector）展开态与全部标签页的 SQLite 持久化路由（`GET/PUT/DELETE /api/inspector-state`，表 `session_inspector_states`） |
 | `shared-conversation.mjs` | 520 | 共享会话查看与共享图片资产读取 |
 | `session-assets.mjs` | 49 | 当前会话生成图片资产的同源二进制读取 |
 | `backup.mjs` | 248 | 数据备份和恢复（普通 HTTP 入口仅允许 settings sections；权威会话/分享/LAN 访问备份由内部 capability + maintenance 路径使用） |
@@ -279,10 +280,18 @@ Hooks 设置页配套路由（引擎见 [server/hooks/](../README.md#hooks--hook
 
 ## side-chat.mjs
 
-- `POST /api/side-chat/stream` — 接受 `{sessionId?, modelRef, messages}`，返回 `application/x-ndjson`：`meta`、增量 `delta`、终态 `done` 或流内 `error`。
-- 有 `sessionId` 时只接受当前已激活的主会话，并通过 `getSessionState` 读取权威消息、模型、thinking 与 `contextCompaction`；压缩会话使用既有 `buildAutoCompactLoopMessages` 语义。路由不会恢复/创建/驱逐 Agent，也不会调用 `runPrompt`、ACP 或任何持久化写入口。
+- `POST /api/side-chat/stream` — 接受 `{sessionId?, modelRef, messages}`，返回 `application/x-ndjson`：`meta`、增量 `delta`、终态 `done` 或流内 `error`；流开始前与结束（完成/错误/中止）后自动将侧聊历史原子落盘至 SQLite `session_side_chats`（最多 40 条，外键随 `sessions` 级联删除）。
+- `GET /api/side-chat/history?sessionId=...` — 读取指定会话已落盘的侧聊历史（不要求主会话处于内存激活态）。
+- `DELETE /api/side-chat/history?sessionId=...` — 显式清空指定会话已落盘的侧聊历史。
+- 有 `sessionId` 时流式接口只接受当前已激活的主会话，并通过 `getSessionState` 读取权威消息、模型、thinking 与 `contextCompaction`；压缩会话使用既有 `buildAutoCompactLoopMessages` 语义。路由不会恢复/创建/驱逐 Agent，也不会写入主会话 `session_messages`。
 - 主会话沿用服务端权威模型绑定，`modelRef` 通过统一 Model Catalog 重新解析。
 - 模型上下文固定 `tools: []`，系统提示明确只读问答；主线上下文先复用 `buildAutoCompactLoopMessages` 与 `serverConvertToLlm`，再投影为仅含 user/assistant 纯文本的消息，忽略 system/tool/toolCall/thinking/非文本块与全部 details，并从最新向前按 120,000 字符确定性裁剪；存在 compact summary 时最多预留 20,000 字符尽量保留。侧聊历史最多 40 条、单条 12,000 字符；主线与侧聊上下文合计不超过 200,000 字符。任何 `toolcall_*` 或 `stopReason: toolUse` 都 fail closed；流随客户端断开中止，响应 `no-store + nosniff`。
+
+## inspector-state.mjs
+
+- `GET /api/inspector-state?sessionId=...` — 读取指定会话已落盘的右侧工作区面板展开态与全部标签页（SQLite `session_inspector_states`，随 `sessions` 外键级联删除）。
+- `PUT /api/inspector-state` — 保存指定会话的 `{ open, tabs, activePanelTabId, readerNavigationVisible }`；超过 2MB 预算时自动裁剪大 subagent trace / workflow 日志并按旧到新收敛。
+- `DELETE /api/inspector-state?sessionId=...` — 删除指定会话的右侧工作区面板落盘状态。
 
 ## shared-conversation.mjs (520 行)
 

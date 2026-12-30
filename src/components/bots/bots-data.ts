@@ -168,6 +168,15 @@ export async function saveBotMemory(botId: string, content: string, expectedRevi
   })
 }
 
+export type BotReflectionFileChange = {
+  path: string
+  action: 'created' | 'modified' | 'deleted'
+  addedLines: number
+  removedLines: number
+  beforeBytes?: number
+  afterBytes?: number
+}
+
 export type BotReflectionReport = {
   id: string
   createdAt: string
@@ -178,6 +187,12 @@ export type BotReflectionReport = {
   scripts: { path: string; duplicateOf?: string }[]
   limited: string[]
   suggestedNote?: string | null
+  toolCalls?: number
+  workspaceChanges?: BotReflectionFileChange[]
+  snapshot?: null | {
+    status: 'applied' | 'restored' | 'conflict'
+    fileCount: number
+  }
   proposal: null | {
     before: string
     after: string

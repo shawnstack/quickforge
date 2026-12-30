@@ -84,6 +84,14 @@ export async function readTimeline(bot, sessionId, cursor = null, runId = null) 
     if (event.status !== 'done') throw invalidReflection('本次没有已完成的报告。', 404)
     const report = await readReport(bot, runId)
     const duplicates = report.scripts.filter(item => item.duplicateOf).map(({ path, duplicateOf }) => ({ path, duplicateOf }))
+    const changedFiles = Array.isArray(report.workspaceChanges)
+      ? report.workspaceChanges.map(({ path: filePath, action, addedLines, removedLines }) => ({
+        path: filePath,
+        action,
+        addedLines: Number.isFinite(addedLines) ? addedLines : 0,
+        removedLines: Number.isFinite(removedLines) ? removedLines : 0,
+      }))
+      : []
     const removedLines = []
     if (event.mergedCount && report.proposal) {
       const before = report.proposal.before.split(/\r?\n/)
@@ -94,7 +102,7 @@ export async function readTimeline(bot, sessionId, cursor = null, runId = null) 
         else removedLines.push(index + 1)
       }
     }
-    return { duplicates, removedLines }
+    return { duplicates, removedLines, changedFiles }
   }
   if (cursor !== null) validateId(cursor)
   const live = active.get(bot.id)

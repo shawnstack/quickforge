@@ -29,7 +29,8 @@ export function BotReflectionMessage({ event }: Props) {
   return <ReflectionRow key={event.id} event={event} />
 }
 
-type Evidence = { duplicates: { path: string; duplicateOf: string }[]; removedLines: number[] }
+type ChangedFile = { path: string; action: 'created' | 'modified' | 'deleted'; addedLines: number; removedLines: number }
+type Evidence = { duplicates: { path: string; duplicateOf: string }[]; removedLines: number[]; changedFiles?: ChangedFile[] }
 
 function ReflectionEvidence({ event }: Props) {
   const [data, setData] = useState<Evidence | null>(null)
@@ -55,6 +56,11 @@ function ReflectionEvidence({ event }: Props) {
       <summary className="cursor-pointer">{l.evidence}</summary>
       {failed ? t('requestFailed') : !data ? t('loading') : (
         <div className="mt-1 rounded-md bg-muted/50 px-2 py-1">
+          {(data.changedFiles ?? []).map(item => (
+            <p key={`${item.action}:${item.path}`}>
+              {item.path} · {l.action[item.action]}{(item.addedLines > 0 || item.removedLines > 0) ? ` (+${item.addedLines} -${item.removedLines})` : ''}
+            </p>
+          ))}
           {data.removedLines.length > 0 && <p>MEMORY.md · {l.removed}：{data.removedLines.join(', ')}</p>}
           {data.duplicates.map(item => <p key={item.path}>{item.path} · {t('botReflectionDuplicate', { path: item.duplicateOf })}</p>)}
         </div>
@@ -149,7 +155,7 @@ function ReflectionRow({ event }: Props) {
               )
             })}
           </ol>
-          {status === 'done' && !!(event.duplicateCount || event.mergedCount) && <ReflectionEvidence event={event} />}
+          {status === 'done' && !!(event.duplicateCount || event.mergedCount || event.changedFileCount) && <ReflectionEvidence event={event} />}
           <div className="mt-2 flex items-start gap-1.5">
             <ShieldCheck className="mt-0.5 shrink-0" size={14} aria-hidden="true" />
             <span>{t(event.trigger === 'manual' ? 'botReflectionManual' : 'botReflectionScheduled')} · {t(event.depth === 'deep' ? 'botReflectionDeep' : 'botReflectionLight')} · {l.scope}</span>

@@ -1,5 +1,6 @@
 import { logger } from './utils/logger.mjs'
 import { beginHeartbeat, cancelReflections, endHeartbeat } from './bot-reflection-activity.mjs'
+import { isDreamingRunning } from './dreaming/runner.mjs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
@@ -341,11 +342,19 @@ export async function runBotHeartbeat(bot, options = {}) {
 
 function scheduleReflection(bot, now) {
   if (!bot.reflection?.enabled || Date.parse(bot.reflection.nextRunAt) > now || scheduledReflections.has(bot.id)) return
+  if (isDreamingRunning()) return
   scheduledReflections.add(bot.id)
   void import('./bot-reflection.mjs')
     .then(({ runReflection }) => scheduledReflections.has(bot.id) && runReflection(bot.id))
     .catch(error => {
-      if (error.statusCode !== 409 && error.statusCode !== 404) logger.warn('Bot reflection failed', { botId: bot.id, status: error.statusCode })
+      if (error.statusCode !== 409 && error.statusCode !== 404) {
+        logger.warn('Bot reflection failed', {
+          botId: bot.id,
+          status: error.statusCode,
+          stage: error.reflectionStage,
+          reason: error.reflectionReason || error.message,
+        })
+      }
     })
     .finally(() => scheduledReflections.delete(bot.id))
 }

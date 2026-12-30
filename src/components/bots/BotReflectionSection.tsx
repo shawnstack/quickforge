@@ -35,6 +35,12 @@ const proposalStatus = {
 } as const
 const lastStatus = { done: 'done', unchanged: 'botReflectionUnchanged', failed: 'botReflectionFailed' } as const
 
+const changeActionLabel = {
+  created: 'botReflectionChangeCreated',
+  modified: 'botReflectionChangeModified',
+  deleted: 'botReflectionChangeDeleted',
+} as const
+
 function dateTime(date: string | null) {
   return date ? new Date(date).toLocaleString(getDateLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
@@ -44,13 +50,17 @@ function ReflectionReport({ report, disabled, onRestore }: {
   disabled: boolean
   onRestore: () => void
 }) {
-  const { proposal } = report
+  const { proposal, snapshot } = report
+  const changes = report.workspaceChanges ?? []
+  const statusTag = snapshot?.status ?? proposal?.status ?? null
+  const canRestore = snapshot?.status === 'applied' || (!snapshot && proposal?.status === 'applied')
   const text = 'max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border p-2 text-[11px] leading-4'
   return (
     <details className="border-b border-border py-1 last:border-b-0">
       <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">
         {dateTime(report.createdAt)} · {t(report.trigger === 'manual' ? 'botReflectionManual' : 'botReflectionScheduled')} · {t(report.depth === 'deep' ? 'botReflectionDeep' : 'botReflectionLight')}
-        {proposal && ` · ${t(proposalStatus[proposal.status])}`}
+        {statusTag && ` · ${t(proposalStatus[statusTag])}`}
+        {typeof report.toolCalls === 'number' && report.toolCalls > 0 && ` · ${t('botReflectionToolCalls', { count: String(report.toolCalls) })}`}
         <span className="block text-foreground">{report.summary}</span>
         {report.limited.length > 0 && (
           <span className={hint}>{t('botReflectionLimited', { sources: report.limited.map((key) => {
@@ -64,6 +74,17 @@ function ReflectionReport({ report, disabled, onRestore }: {
           <div key={key} className="whitespace-pre-wrap"><span className={hint}>{t(findings[key])} · </span>{report.findings[key]}</div>
         ))}
         {report.suggestedNote && <div><span className={hint}>{t('botReflectionSuggestedNote')} · </span>{report.suggestedNote}</div>}
+        {changes.length > 0 && (
+          <div className="space-y-0.5">
+            <div className={hint}>{t('botReflectionChanges')} ({changes.length})</div>
+            {changes.map((item) => (
+              <div className="font-mono text-[11px]" key={`${item.action}:${item.path}`}>
+                {item.path} · {t(changeActionLabel[item.action])}
+                {(item.addedLines > 0 || item.removedLines > 0) && ` (+${item.addedLines} -${item.removedLines})`}
+              </div>
+            ))}
+          </div>
+        )}
         {report.scripts.map((script) => (
           <div className="font-mono text-[11px]" key={script.path}>
             {script.path}{script.duplicateOf && ` · ${t('botReflectionDuplicate', { path: script.duplicateOf })}`}
@@ -75,10 +96,10 @@ function ReflectionReport({ report, disabled, onRestore }: {
             <pre className={text} tabIndex={0}>{proposal.before}</pre>
             <div className={hint}>{t('botReflectionAfter')}</div>
             <pre className={text} tabIndex={0}>{proposal.after}</pre>
-            {proposal.status === 'applied' && (
-              <button type="button" className={smallButton} disabled={disabled} onClick={onRestore}>{t('botReflectionRestore')}</button>
-            )}
           </>
+        )}
+        {canRestore && (
+          <button type="button" className={smallButton} disabled={disabled} onClick={onRestore}>{t('botReflectionRestore')}</button>
         )}
       </div>
     </details>

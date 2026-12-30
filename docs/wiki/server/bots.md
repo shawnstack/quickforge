@@ -103,16 +103,16 @@
 - **投喂**：`POST /api/bots/:id/inbox`（`appendBotInbox`）在工作区锁内把文本带时间戳追加进 `.bot/inbox.md`；心跳开着时原子提前 `nextRunAt`（响应返回 `willWakeSoon: true`），心跳关着时提示已入收件箱并支持 `wakeNow: true` 立刻催醒。唤醒时服务端经 `claimBotInbox` 原子认领内容注入 `<bot_inbox>`：成功发出后归档至 `.bot/inbox-processed.md`（期间新到投喂写入全新 `inbox.md` 不会丢失）；启动失败则通过 `releaseClaimedInbox` 归还头部。
 - **催醒**：侧栏 bot 行 hover 出「催它一下」（`AlarmClock`），设置弹窗心跳状态卡也提供「催它一下」，调 `POST /api/bots/:id/wake` 跳过判活立刻跑一跳；busy 时禁用。
 
-### 4.4 Bot 自省：独立于心跳的私有复盘
+### 4.4 Bot 自省：独立自省 Subagent 与工作区快照回滚
 
-[自省循环图](../../design/bot-reflection-cycle.svg) · 入口：Bot 设置 → 心跳下方「自省」。独立于全局 Dreaming，不向模型会话添加消息。过程在对应 Bot 的对话时间线原地更新，完整报告和恢复快照在设置页查看。
+[自省循环图](../../design/bot-reflection-cycle.svg) · 入口：Bot 设置 → 心跳下方「自省」。独立于全局 Dreaming，不向 Bot 主会话添加消息。过程在对应 Bot 的对话时间线原地更新，完整报告、文件改动清单和一键快照恢复在设置页查看。
 
-- **触发**：`bots.mjs` 为新旧 Bot 补齐 `reflection`。定时开关默认关闭，未配置模式时默认自动合并重复记忆；开启后按本机时间每天一次（默认 03:00），周日用深度替代轻量。手动始终深度。`bot-runner.mjs` 复用 30 秒 tick，不依赖心跳开关；心跳同时到期时优先心跳，忙时等下一次检查。错过多次合并一次，跨周日按深度处理。无新资料的定时检查跳过模型；普通失败记 `failed` 并推进到下次排期。
-- **并发**：`bot-reflection-activity.mjs` 维护进程内每 Bot 互斥；`agent-run-orchestration.mjs` 中新对话抢占会中断同会话自省，定时检查不消耗窗口。`bot-reflection.mjs` 在调用前、返回后及改名写入前检查忙态，配置更新只允许时间、模式和开关，使用版本校验。
-- **资料**：`bot-reflection-source.mjs` 读取该 Bot 的完整安全记忆（最多 16 KiB）、心跳模板与工作日志尾部、实际唤醒状态和最近会话片段（最后 100 条中至多 24 条）。脚本仅检查根目录、`scripts/`、`.bot/scripts/` 第一层；至多 48 个、每个 64 KiB、合计 1 MiB。仅在本机比较内容，模型只看文件相对名与重复关系，不执行脚本。跳过疑似敏感内容、链接和超限资料，报告的 `limited` 标明范围。按资料指纹判变，不把历史报告作为新工作信号。
-- **分析**：`bot-reflection-analyzer.mjs` 使用会话、Bot、默认模型顺序解析，独立无工具请求，轻量 60 秒 / 1600 输出 token、深度 120 秒 / 4096 输出 token。把上次总结、教训、待办及建议处理状态用于下次复核。结构化结果包含记忆、心跳、脚本、待办和教训，只允许建议追加短条目，不让模型指定写入位置。
-- **写入和恢复**：`bot-reflection-reports.mjs` 仅向该 Bot 的 `MEMORY.md` 应用改动。不自动写入模型生成的内容。`safe` 只自动合并相邻完全重复的普通列表项；原有 `review` 仅生成报告，不再产生待确认操作。不自动回放旧建议。模型建议只作报告参考。报告和前后快照按 Bot ID 与创建时间隔离在服务端 `bot-reflections/`，不写 Bot 工作目录，不随现有 Bot 备份导出。先存意图再改文件，进程中断后按现有记忆版本判定。与记忆编辑器、记忆工具共用 `global-memory.mjs` 写队列；应用、恢复及带版本的人工保存均校验原文版本，冲突拒写，前端保留草稿。历史按游标分页，不按条数删除快照。
-- **执行过程**：`bot-reflection-timeline.mjs` 按 Bot、会话隔离，运行期间内存保存最新进度，通过 `bot_reflection_progress` 推送同一运行 ID、递增版本、阶段与统计。按收集、比对、分析、整理、保存的真实边界更新；完成、跳过、抢占、冲突、失败各落一条独立终态记录。SSE 不传原始记忆、脚本或推理内容，恢复原文后同步更新对应记录。
+- **触发与错峰**：`bots.mjs` 为新旧 Bot 补齐 `reflection`。定时开关默认关闭，默认本地 `03:30`（与全局 Dreaming 默认 `03:00` 错峰）；周日用深度替代轻度，手动始终深度。`bot-runner.mjs` 复用 30 秒 tick，不依赖心跳开关；心跳同时到期或全局 Dreaming 正在运行时礼貌顺延不消耗窗口。无新资料的定时检查跳过模型；普通失败自动回滚中途改动、记录结构化失败诊断并推进到下次排期。
+- **并发与中断回滚**：`bot-reflection-activity.mjs` 维护进程内每 Bot 互斥；`agent-run-orchestration.mjs` 中新对话抢占会中止同会话自省。若 Subagent 已修改部分文件后被抢占或失败，自动从动手前快照强制回滚工作区，绝不遗留半成品现场。
+- **资料收集与工作区快照**：`bot-reflection-source.mjs` 收集初始摘要（`MEMORY.md`、`.bot/heartbeat.md`/`.bot/worklog.md` 尾部、SQLite 分页读取的最近 100 条中的至多 24 条消息、脚本清单与指纹）。自动整理模式（`mode: 'safe'`）动手前由 `bot-reflection-snapshot.mjs` 在服务端 `bot-reflections/<hash>/snapshots/<runId>/` 拍摄完整工作区快照（跳过符号链接、依赖目录、敏感路径和超大文件）。
+- **独立自省 Subagent**：`bot-reflection-analyzer.mjs` 基于 `Agent` 启动独立工具循环，按会话 → Bot → 默认模型解析。`safe` 模式提供锁定在 Bot 工作区内的 `read_file`、`grep_files`、`edit_file`、`write_file`（写 `MEMORY.md` 共用 `global-memory.mjs` 写锁并校验 16 KiB 与凭据红线）和同步 `run_command`（禁用后台进程、单条限超时）；`review` 模式仅开放只读工具 `read_file`、`grep_files`。轻度 4 分钟 / 20 步工具预算 / `low` 思考档，深度 8 分钟 / 40 步工具预算 / `medium` 思考档，`maxRetries: 2`，首字超时 120s / 空闲超时 180s；输出宽容解析 JSON 围栏与纯文本总结，避免误杀 502。
+- **真实 Diff、报告与一键恢复**：`bot-reflection-reports.mjs` 在 Subagent 结束后对比快照与工作区算出真实 `workspaceChanges`（新增/修改/删除及行 diff），有改动时保留快照（最多留存 10 份）并同步填充 `MEMORY.md` 兼容 `proposal`；点击恢复时逐文件校验当前哈希与自省产出一致，若文件事后被用户手工编辑则 409 冲突拒写，保留用户最新改动。旧版仅改 `MEMORY.md` 的历史报告仍兼容恢复。
+- **执行过程**：`bot-reflection-timeline.mjs` 按 Bot、会话隔离，通过 `bot_reflection_progress` 实时推送阶段、工具步数与改动文件数；展开明细按需返回 `changedFiles`、历史 `removedLines` 与 `duplicates`，SSE 不传原始文件内容。
 
 ## 5. 上下文预算
 

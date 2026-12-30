@@ -60,7 +60,7 @@ describe('BotReflectionMessage', () => {
     expect(detail()).toBe(body)
     expect(body.textContent).toContain('18 条对话节选')
     expect(body.querySelector('[aria-current="step"]')?.textContent).toContain('复盘心跳和脚本')
-    expect(result()).toContain('正在分析')
+    expect(result()).toContain('正在排查')
     render(done)
     expect(vi.getTimerCount()).toBe(0)
     expect(host.textContent).toContain('00:16')
@@ -68,7 +68,7 @@ describe('BotReflectionMessage', () => {
     expect(detail()).toBeNull()
     expect(result()).toContain('合并了 2 条重复记忆')
     expect(result()).toContain('重复脚本：1')
-    expect(result()).toContain('脚本和心跳设置均未改动')
+    expect(result()).toContain('一键恢复')
   })
 
   it('手动收起后阶段更新不再打开；重新展开后保留阅读状态，只对本次自省生效', () => {
@@ -76,7 +76,7 @@ describe('BotReflectionMessage', () => {
     act(() => toggle().click())
     render({ ...run, stage: 'organize', revision: 4 })
     expect(detail()).toBeNull()
-    expect(result()).toContain('正在检查')
+    expect(result()).toContain('正在整理')
     act(() => toggle().click())
     const body = detail()
     render(done)
@@ -129,7 +129,7 @@ describe('BotReflectionMessage', () => {
     }
     render(history)
     expect(detail()).toBe(body)
-    expect(result()).toContain('已恢复合并前的记忆')
+    expect(result()).toContain('已恢复自省前的快照')
     expect(body.textContent).toContain('查看整理明细')
     expect(body.textContent).toContain('部分资料不完整')
     expect(host.innerHTML).not.toMatch(/建议|思考过程|私有原文|私有任务|私有记录|不可信字段/)
@@ -142,21 +142,27 @@ describe('BotReflectionMessage', () => {
   })
 
   it.each([
-    ['unchanged', '没有新资料'], ['conflict', '已跳过合并'], ['failed', '自省失败'], ['interrupted', '优先处理对话'],
+    ['unchanged', '没有新资料'], ['conflict', '已跳过改动'], ['failed', '自省失败'], ['interrupted', '优先处理对话'],
   ] as const)('终态 %s 明确说明结果，不将未执行步骤标成完成', (status, text) => {
     render({ ...done, status, stage: 'compare' })
     expect(result()).toContain(text)
     expect(result()).not.toContain('合并了')
     act(() => toggle().click())
     expect(detail().querySelector('li:last-child')?.textContent).toContain('未执行')
-    expect(detail().textContent).not.toContain('自省记录已保存')
+    expect(detail().textContent).not.toContain('自省记录与快照已保存')
   })
 
-  it('仅主动展开明细才拉取重复文件和行号，不展示原始记忆', async () => {
-    const request = vi.fn(async () => Response.json({ removedLines: [3], duplicates: [{ path: 'b.py', duplicateOf: 'a.py' }] }))
+  it('仅主动展开明细才拉取改动文件、重复文件和行号，不展示原始记忆', async () => {
+    const request = vi.fn(async () => Response.json({
+      removedLines: [3],
+      duplicates: [{ path: 'b.py', duplicateOf: 'a.py' }],
+      changedFiles: [{ path: '.bot/heartbeat.md', action: 'modified', addedLines: 4, removedLines: 2 }],
+    }))
     vi.stubGlobal('fetch', request)
-    render(done)
+    render({ ...done, changedFileCount: 1, toolCallCount: 4 })
+    expect(result()).toContain('整理并修改了 1 个文件')
     act(() => toggle().click())
+    expect(detail().textContent).toContain('4 次工具调用')
     expect(request).not.toHaveBeenCalled()
     await act(async () => {
       const evidence = host.querySelector('details')!
@@ -164,6 +170,8 @@ describe('BotReflectionMessage', () => {
       evidence.dispatchEvent(new Event('toggle'))
     })
     expect(request).toHaveBeenCalledOnce()
+    expect(detail().textContent).toContain('.bot/heartbeat.md')
+    expect(detail().textContent).toContain('+4 -2')
     expect(detail().textContent).toContain('b.py')
     expect(detail().textContent).toContain('a.py')
     expect(detail().textContent).toContain('重复行：3')

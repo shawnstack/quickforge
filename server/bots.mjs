@@ -258,7 +258,7 @@ export function normalizeReflection(input) {
   const source = input && typeof input === 'object' ? input : {}
   return {
     enabled: source.enabled === true,
-    time: typeof source.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.time) ? source.time : '03:00',
+    time: typeof source.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.time) ? source.time : '03:30',
     mode: source.mode === 'review' ? 'review' : 'safe',
     nextRunAt: typeof source.nextRunAt === 'string' ? source.nextRunAt : null,
     lastRunAt: typeof source.lastRunAt === 'string' ? source.lastRunAt : null,

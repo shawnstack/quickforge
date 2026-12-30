@@ -19,6 +19,8 @@ export type ReflectionEvent = {
   scriptCount?: number
   duplicateCount?: number
   mergedCount?: number
+  changedFileCount?: number
+  toolCallCount?: number
   limited?: string[]
   restored?: boolean
 }

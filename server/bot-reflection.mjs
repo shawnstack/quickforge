@@ -3,9 +3,23 @@ import { isSessionFileRollbackBusy } from './agent-manager.mjs'
 import { normalizeReflection, patchBotRecord, requireBotRecord } from './bots.mjs'
 import { reflecting, reflectionBusy, withReflection } from './bot-reflection-activity.mjs'
 import { beginReflectionRun, markReflectionRestored } from './bot-reflection-timeline.mjs'
-import { restoreReflection, digest, invalidReflection, listReflectionReports, saveReflectionReport } from './bot-reflection-reports.mjs'
+import {
+  digest,
+  invalidReflection,
+  listReflectionReports,
+  reflectionDirectory,
+  restoreReflection,
+  saveReflectionReport,
+} from './bot-reflection-reports.mjs'
 import { collectReflectionSource } from './bot-reflection-source.mjs'
 import { analyzeReflection } from './bot-reflection-analyzer.mjs'
+import {
+  captureWorkspaceSnapshot,
+  diffWorkspaceSnapshot,
+  removeWorkspaceSnapshot,
+  restoreWorkspaceSnapshot,
+} from './bot-reflection-snapshot.mjs'
+import { logger } from './utils/logger.mjs'
 
 export function nextReflectionAt(time, from = Date.now()) {
   const [hours, minutes] = time.split(':').map(Number)
@@ -77,6 +91,24 @@ function fingerprint(source) {
   return digest(JSON.stringify(source))
 }
 
+async function rollbackAbandonedSnapshot(bot, reflectionDir, runId, snapshot) {
+  if (!snapshot) return
+  try {
+    const { changes } = await diffWorkspaceSnapshot(bot, snapshot)
+    if (changes.length > 0) {
+      await restoreWorkspaceSnapshot(bot, reflectionDir, runId, changes, { force: true })
+    }
+  } catch (rollbackError) {
+    logger.warn('Bot reflection rollback after interruption/failure failed', {
+      botId: bot.id,
+      runId,
+      message: rollbackError?.message || String(rollbackError),
+    })
+  } finally {
+    await removeWorkspaceSnapshot(reflectionDir, runId)
+  }
+}
+
 export async function runReflection(id, { manual = false, analyze = analyzeReflection } = {}) {
   const initial = await requireBotRecord(id)
   if (initial.sessionId && !initial.sessionId.startsWith(`bot-${initial.id}-`)) throw invalidReflection('当前会话与 Bot 不匹配。', 409)
@@ -96,7 +128,12 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
     sunday.setDate(due.getDate() + (7 - due.getDay()) % 7)
     const depth = manual || sunday.getTime() <= Date.now() ? 'deep' : 'light'
     const trigger = manual ? 'manual' : 'scheduled'
+    const startedAt = Date.now()
     const run = beginReflectionRun(bot, depth, trigger)
+    const refDir = reflectionDirectory(bot)
+    let snapshot = null
+    let enteredOrganize = false
+
     try {
       const source = await collectReflectionSource(bot)
       guard()
@@ -114,30 +151,87 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
       }
       const prior = (await listReflectionReports(bot)).reports[0]
       const previous = prior?.summary ?? null
-      const followUp = prior ? { status: prior.proposal?.status ?? null, lessons: prior.findings.lessons, tasks: prior.findings.tasks } : null
+      const followUp = prior ? { status: prior.snapshot?.status ?? prior.proposal?.status ?? null, lessons: prior.findings.lessons, tasks: prior.findings.tasks } : null
       guard()
+
+      if (settings.mode !== 'review') {
+        snapshot = await captureWorkspaceSnapshot(bot, refDir, run.id)
+      }
+      guard()
+
       run.advance('analyze')
-      const analysis = await analyze(bot, source, { depth, signal, previous, followUp })
+      const analysis = await analyze(bot, source, {
+        depth,
+        mode: settings.mode,
+        signal,
+        previous,
+        followUp,
+        onProgress: (info) => {
+          if (info?.stage === 'organize' && !enteredOrganize) {
+            enteredOrganize = true
+            run.advance('organize', { toolCallCount: info.toolCalls })
+          }
+        },
+      })
       guard()
       ensureSameBot(bot, await requireBotRecord(id))
-      run.advance('organize')
-      const report = await saveReflectionReport(bot, source, analysis, { depth, trigger, guard, run })
-      if (report.proposal?.status === 'applied') source.memory = report.proposal.after
+
+      if (!enteredOrganize) {
+        enteredOrganize = true
+        run.advance('organize', { toolCallCount: Number.isFinite(analysis?.toolCalls) ? analysis.toolCalls : 0 })
+      }
+
+      const { changes: workspaceChanges, memoryChange } = snapshot
+        ? await diffWorkspaceSnapshot(bot, snapshot)
+        : { changes: [], memoryChange: null }
+
+      const report = await saveReflectionReport(bot, source, analysis, {
+        depth,
+        trigger,
+        guard,
+        run,
+        snapshot,
+        workspaceChanges,
+        memoryChange,
+      })
+
+      const latestSource = workspaceChanges.length > 0 ? await collectReflectionSource(bot) : source
       await recordCheck(bot, 'done', {
-        fingerprint: fingerprint(source),
+        fingerprint: fingerprint(latestSource),
         ...(depth === 'deep' ? { lastDeepAt: report.createdAt } : {}),
       })
-      const change = report.proposal
-      const mergedCount = change?.status === 'applied' ? change.before.split('\n').length - change.after.split('\n').length : 0
-      await run.finish(change?.status === 'conflict' ? 'conflict' : 'done', { mergedCount })
+
+      const mergedCount = memoryChange && memoryChange.before !== memoryChange.after
+        ? Math.max(0, memoryChange.before.split('\n').length - memoryChange.after.split('\n').length)
+        : 0
+      await run.finish('done', {
+        mergedCount,
+        changedFileCount: workspaceChanges.length,
+        toolCallCount: Number.isFinite(analysis?.toolCalls) ? analysis.toolCalls : 0,
+      })
     } catch (error) {
+      await rollbackAbandonedSnapshot(bot, refDir, run.id, snapshot)
       if (signal.aborted || error.errorCode === 'BOT_REFLECTION_BUSY') {
         await run.finish('interrupted')
         throw reflectionBusy()
       }
+      const stage = error?.reflectionStage || 'unknown'
+      const reason = error?.reflectionReason || error?.message || String(error)
+      logger.warn('Bot reflection execution failed', {
+        botId: bot.id,
+        runId: run.id,
+        depth,
+        trigger,
+        stage,
+        reason,
+        elapsedMs: Date.now() - startedAt,
+      })
       await run.finish('failed')
       await recordCheck(bot, 'failed')
-      throw invalidReflection('自省失败，请检查模型配置、资料和工作区后重试。', 502)
+      const wrapped = invalidReflection('自省失败，请检查模型配置、资料和工作区后重试。', 502)
+      wrapped.reflectionStage = stage
+      wrapped.reflectionReason = reason
+      throw wrapped
     }
   })
 }

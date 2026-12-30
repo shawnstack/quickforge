@@ -251,4 +251,37 @@ describe('Bot 自省与记忆草稿', () => {
     expect(jsonBody(3)).toEqual({ content: 'second', expectedRevision: 'v2' })
     expect(host.textContent).toContain(t('saved'))
   })
+
+  it('展示工作区多文件改动清单与工具调用次数，并支持无 MEMORY.md 变更时的整包快照恢复', async () => {
+    const workspaceReport: BotReflectionReport = {
+      ...report,
+      id: 'r-snap',
+      proposal: null,
+      toolCalls: 5,
+      snapshot: { status: 'applied', fileCount: 2 },
+      workspaceChanges: [
+        { path: '.bot/heartbeat.md', action: 'modified', addedLines: 3, removedLines: 1 },
+        { path: 'scripts/old.py', action: 'deleted', addedLines: 0, removedLines: 10 },
+      ],
+    }
+    const restoredReport: BotReflectionReport = {
+      ...workspaceReport,
+      snapshot: { status: 'restored', fileCount: 2 },
+    }
+    request
+      .mockResolvedValueOnce(Response.json({ ...state, reports: [workspaceReport] }))
+      .mockResolvedValueOnce(Response.json({ ...state, reports: [restoredReport] }))
+
+    await showReflection()
+    expect(host.textContent).toContain(t('botReflectionToolCalls', { count: '5' }))
+    expect(host.textContent).toContain('.bot/heartbeat.md')
+    expect(host.textContent).toContain('+3 -1')
+    expect(host.textContent).toContain('scripts/old.py')
+    const restoreBtn = button(t('botReflectionRestore'))
+    expect(restoreBtn).toBeDefined()
+    await act(async () => restoreBtn.click())
+    expect(jsonBody(1)).toEqual({ action: 'restore', reportId: 'r-snap' })
+    expect(host.textContent).toContain(t('botReflectionRestored'))
+    expect(button(t('botReflectionRestore'))).toBeUndefined()
+  })
 })
